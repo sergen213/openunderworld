@@ -1,10 +1,10 @@
 # Master brief compliance matrix and remaining-work queue
 
-Date: 2026-11-20. State checked: `int/batch11` at `ab11185` = `main` `5a646ce` (v0.59.0, batch 10 of
-[PROGRESS.md](PROGRESS.md)) plus the WineSweep10 merge (hazard / object / combat Wine sweep). First written
-2026-11-16 at `ad672cc`; re-audited at 0.58.0 (`9d2935c`) and refreshed here for batch 10: each path below was checked
-to exist, each test name was checked against `ctest -N` of a Release build of `ab11185` (1111 tests registered,
-41 of them in `ctest -L protected`).
+Date: 2026-11-28. State checked: `main` `4efab5f` (v0.62.2; batch 11 = 0.60.0 and the releases 0.60.1-0.62.2 of
+[PROGRESS.md](PROGRESS.md)), refreshed for batch 12. First written 2026-11-16 at `ad672cc`; re-audited at 0.58.0
+(`9d2935c`) and at 0.59.0 (`ab11185`, where each test name was checked against `ctest -N` of a Release build: 1111
+tests, 41 in `ctest -L protected`). This refresh re-checked the rows that the releases since touched against the repo
+files and commits; ctest counts are quoted from the release commits (no build in this pass).
 
 This document walks the master engineering brief section by section (preservation policy, Phases 0-11, the 25
 Phase 11 deliverables, the 30 execution rules, the first assignment and its report questions). For every requirement
@@ -12,12 +12,12 @@ it gives a status, the deliverable that satisfies it (repo-relative path) and th
 ordered queue of what remains, by phase.
 
 It is an index over existing evidence; numbers are quoted from the cited files (their dates apply) unless the row
-says "counted 2026-11-20".
+says "counted 2026-11-28".
 
 ## 0. Summary
 
 Rows per section by status, counted by script over the Status column of every table in §1-§15 of this revision
-(2026-11-20; the same count over the 0.58.0 revision gives its old totals 256 / 60 / 6 / 2).
+(2026-11-28; the same count over the 0.59.0 revision gives its totals 270 / 48 / 4 / 2).
 
 | Section | Met | Partly | Missing (Not met) | N/A |
 |---|---|---|---|---|
@@ -30,24 +30,24 @@ Rows per section by status, counted by script over the Status column of every ta
 | §7 Phase 5 engine specification | 21 | 1 | 0 | 0 |
 | §8 Phase 6 SDL3 engine | 9 | 4 | 0 | 0 |
 | §9 Phase 7 bug fixing | 5 | 0 | 0 | 0 |
-| §10 Phase 8 self-tests | 30 | 2 | 0 | 0 |
+| §10 Phase 8 self-tests | 32 | 0 | 0 | 0 |
 | §11 Phase 9 Windows vs Linux | 6 | 8 | 0 | 0 |
 | §12 Phase 10 performance and stability | 6 | 5 | 3 | 0 |
 | §13 Phase 11 deliverables | 26 | 3 | 0 | 2 |
 | §14 Execution rules | 26 | 4 | 0 | 0 |
 | §15 First assignment | 26 | 1 | 0 | 0 |
-| **Total** | **270** | **48** | **4** | **2** |
+| **Total** | **272** | **46** | **4** | **2** |
 
-What moved in batch 10 (0.59.0) and WineSweep10: libjpeg 6b located and tagged (P1-1), the verification table settled
-with the batch 6-9 citations (P1-2), call edges and CFG summaries in the repo (P1-3), the untagged-path inventory
-(P5-3), per-chapter checkpoint and objective lists with a respawn test per chapter (P4-1), the second matrix refresh
-(P4-2), apitrace D3D9 captures of tru.exe with runtime pass lists (P3-10) and a 19-row rendering classification
-(P9-1), the sanitizer + Vulkan validation record per release (P10-2), `game_vulkan_rt_smoke` passing again (P10-3,
-OU-VK-001), the hazard / health / push-block Wine sweep (P3-9, parts of P3-5 / P3-6), known gaps 11 → 1, the batch 10
-progress entry (P11-3) and the public progress site (tools/progress, GitHub Pages). What stays open is mostly live
-measurement of tru.exe (Phase 3 / 9: 103 comparison rows unmeasured; combat needs enemies the chapter scripts birth),
-the Lara state chart as data (P5-2), performance numbers on an idle machine (Phase 10) and the open BUGS entries
-(48 Open + 8 Reproduced + 4 Partly fixed of 114).
+What moved in batch 11 (0.60.0) and the releases 0.60.1-0.62.2: the measured hazards (P7-11: OU-SCR-006 fixed,
+OU-SCR-007 / OU-CMB-004 re-measured as matching), the capture-backed rendering defects (P7-5 part: OU-REN-010, 011,
+012, OU-WAT-015), the self-test probes, SDL-event / gamepad scenario and fighting autopilot (P8-1, P8-2, P8-3), the
+citation corrections (P11-5, OU-DOC-003), the batch 11 progress entry (P11-6), a tru.exe menu / save driver that
+reaches combat with the chapter scripts' enemies (P3-6 harness step; OU-CMB-006 / 007 / 008), and the experimental
+chart traversal controller (0.62.0-0.62.2: Lara's state chart from lara.drm run as data, `--traversal chart`; P5-2 /
+P7-2 in progress). Batch 12 adds the rendering rows of REFERENCE_LEVELS (P9-3). What stays open is mostly live
+measurement of tru.exe (Phase 3 / 9: 101 comparison rows unmeasured), finishing the chart controller (86 of 135
+gameplay self-tests pass in chart mode at 0.62.2), performance numbers on an idle machine (Phase 10) and the open BUGS
+entries (40 Open + 6 Reproduced + 5 Partly fixed of 119).
 
 ## Legend
 
@@ -89,7 +89,7 @@ that cites `work/` also cites a repo path. Test names are ctest names (`Suite.Na
 | 5 | Preservation branch / snapshot | Met | branch `baseline/pre-audit-2026-11-16` (docs/audit/PROGRESS.md batch 1) | — |
 | 6 | Full subsystem inventory | Met | PROJECT_AUDIT §3; docs/audit/PROTECTED_SYSTEMS.md | — |
 | 7 | Build the project | Met | BASELINE_2026-11 §1 | — |
-| 8 | Run all tests | Met | BASELINE_2026-11 §4; every batch since: PROGRESS.md (batch 10: 1111 of 1111, `game_vulkan_rt_smoke` included) | — |
+| 8 | Run all tests | Met | BASELINE_2026-11 §4; every batch since: PROGRESS.md (batch 11: 1123 of 1123, `game_vulkan_rt_smoke` included; release 0.61.0: 1130 of 1130 without it; 0.62.x: gameplay self-tests in both traversal modes, 133 / 135 default) | — |
 | 9 | Build failures and warnings | Met | BASELINE_2026-11 §3 | — |
 | 10 | Screenshots and performance | Partly | BASELINE_2026-11 §6; docs/audit/BASELINE_PERF_2026-11.md (tooling, validation runs) | The idle-machine tables (BASELINE_PERF §5) are still "pending" (§16 P10-1) |
 | 11 | Record SDL3/Jolt/water/AO/RT/render functionality | Met | BASELINE_2026-11 §7; `game_selftest_engine` (tests/selftests/engine.json) | — |
@@ -174,14 +174,14 @@ section per subsystem) and BASELINE_2026-11 §2 (toolchain / dependency versions
 | Per-function item | Status | Evidence | Gap |
 |---|---|---|---|
 | Address, size, boundaries | Met | docs/re/db/functions.tsv | — |
-| Assembly analysed | Partly | docs/re/VERIFICATION.md, docs/re/db/verification.tsv (120 claims, all settled: 116 match, 4 mismatch; V075–V097 = batch 6-9 citations); objdump checks in docs/re/CAMERA.md, UI.md, SAVEGAME.md, SHUTDOWN.md (tag V) | Only cited claims are checked; mismatches V020 (OU-PHY-003) and V056 (OU-PLY-016) open; wrong citation addresses OU-DOC-003 (§16 P11-5) |
+| Assembly analysed | Partly | docs/re/VERIFICATION.md, docs/re/db/verification.tsv (120 claims, all settled: 116 match, 4 mismatch; V075–V097 = batch 6-9 citations); objdump checks in docs/re/CAMERA.md, UI.md, SAVEGAME.md, SHUTDOWN.md (tag V); the wrong citation addresses of the batch 10 pass corrected (OU-DOC-003 fixed, 0.60.0) | Only cited claims are checked; mismatches V020 (OU-PHY-003) and V056 (OU-PLY-016) open |
 | Decompiler output | Met | tools/ghidra/scripts/DecompileAll.java; output `work/ghidra/exports/decomp_all.c` | Not in repo by design (size, game-derived) |
 | Arguments, calling convention, return type | Met | functions.tsv `cc`, `params`, `stack_args`, `ret_guess` (4e51373, tools/ghidra/scripts/ExportFunctionDetail.java) | — |
 | Callers, callees | Met | functions.tsv `callers` / `callees`; docs/re/db/call_edges.tsv (44,146 direct edges, tools/ghidra/scripts/ExportGraph.java); docs/re/db/vcall_edges.tsv (virtual sites) | — |
 | Control flow | Met | docs/re/db/cfg.tsv (18,766 functions: blocks, edges, exits, cyclomatic number, back edges); functions.tsv switch columns | — |
 | Global data access, constants, offsets | Met | functions.tsv globals / consts columns; docs/re/db/this_offsets.tsv | — |
 | Structure references, class relationships | Met | docs/re/STRUCTURES.md; docs/re/db/structures.tsv, class_hierarchy.tsv | — |
-| State transitions | Partly | docs/GAMEPLAY.md (state chart), docs/formats/ANIMGRAPH.md, docs/formats/SCRIPTS.md | Not linked function-by-function in the DB; Lara's chart still hand-ported per move (BUGS C-CHART) |
+| State transitions | Partly | docs/GAMEPLAY.md (state chart), docs/formats/ANIMGRAPH.md, docs/formats/SCRIPTS.md; docs/re/PLAYER_CHART.md: Lara's chart loaded from lara.drm and run as data (1445 states / 2374 transitions / 69 events, `ou-game chart-dump [--coverage]`; experimental `--traversal chart`, 0.62.0-0.62.2) | Not linked function-by-function in the DB; the default controller is still hand-ported per move (BUGS C-CHART); the chart controller has unported conditions / actions and passes 86 of 135 gameplay self-tests (0.62.2) |
 | Confidence levels | Met | functions.tsv `confidence` | — |
 | Rename functions; keep address + name | Met | tools/ghidra/names/tru_gog.csv; ApplyNames.java | Most functions still `FUN_*` (FUNCTION_DATABASE coverage table) |
 | Scripts: inventories, call graphs, xrefs, decompiled exports, structures, globals, strings, deps | Met | tools/ghidra/scripts/*.java; tools/re/function_db.py, struct_db.py | — |
@@ -304,7 +304,7 @@ Counted 2026-11-20 over docs/matrix/*.md: 661 requirement rows; status strings 1
 | Important objects | Met | "Objects" rows with uids | — |
 | Checkpoints | Met | docs/CHECKPOINTS.md (303 checkpoints in 72 units: uid, unit, position, yaw, respawn result); `ChaptersReal.CheckpointListMatchesTheData`, `ChaptersReal/CheckpointRespawn.PlacesLaraOnSolidGround/*` (one per chapter); `game_selftest_checkpoint_respawn` | 25 respawns pinned with reasons (OU-SAV-002, §16 P7-10) |
 | Level transitions, progression conditions | Met | docs/PROGRESSION.md "Gates"; `ProgressionReal.CriticalPathInOrder`, `ProgressionReal.CriticalGates` | — |
-| Chapter-by-chapter validation scenarios | Partly | 130 scenarios in tests/selftests/ (most `chNN_*`), 1 parked in tests/selftests/known_gaps/ (`ch13_temple_block_topple`) | No chapter plays end to end (OU-TST-001; §16 P4-3) |
+| Chapter-by-chapter validation scenarios | Partly | 136 scenarios in tests/selftests/ (most `chNN_*`), 1 parked in tests/selftests/known_gaps/ (`ch18_container_climb`) | No chapter plays end to end (OU-TST-001; §16 P4-3) |
 | Walkthrough not used as mechanics source | Met | matrix header | — |
 | Freshness | Met | second refresh 2026-11-20 (P4-2, Chapters10) for batches 5-9 and the legs unparked in batch 10: docs/underworld_chapter_gameplay_matrix.md "Status changes since the baseline", docs/matrix/*.md; `tools/re/ref_levels.py --check` passes | — |
 
@@ -363,8 +363,8 @@ Counted 2026-11-20 over docs/matrix/*.md: 661 requirement rows; status strings 1
 
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
-| Central bug database, IDs, subsystem, steps, expected, actual, RE evidence, cause, correction | Met | docs/audit/BUGS.md (114 index rows, counted 2026-11-20 with tools/progress/progress.py: 44 fixed, 4 partly fixed, 48 open (3 of them Needs-Windows-ref), 8 Reproduced, 7 Not reproduced, 3 Not a bug; each fix names the release that shipped it) | — |
-| Correction + regression test + verify existing functionality | Met | batches 4-10 (docs/audit/PROGRESS.md): each fix with a test, full ctest per integration (batch 10: 1111 of 1111) | Remaining open bugs: §16 P6/P7 |
+| Central bug database, IDs, subsystem, steps, expected, actual, RE evidence, cause, correction | Met | docs/audit/BUGS.md (119 index rows, counted 2026-11-28 with tools/progress/progress.py: 56 fixed, 5 partly fixed, 40 open (incl. Needs-Windows-ref), 6 Reproduced, 7 Not reproduced, 5 Not a bug; each fix names the release that shipped it) | — |
+| Correction + regression test + verify existing functionality | Met | batches 4-11 and the releases since (docs/audit/PROGRESS.md): each fix with a test, full ctest per integration (batch 11: 1123 of 1123) | Remaining open bugs: §16 P6/P7 |
 | Root-cause clusters, not symptoms | Met | BUGS.md "Root-cause clusters" | — |
 | Verify the protected areas after each change | Met | `ctest -L protected` (CMakeLists.txt `ou_protected`, 41 tests; 6627f6b) | — |
 | Small isolated changes | Met | one branch per fix (PROGRESS.md batches 6-10) | — |
@@ -390,7 +390,7 @@ Counted 2026-11-20 over docs/matrix/*.md: 661 requirement rows; status strings 1
 | Category | Status | Where | Gap |
 |---|---|---|---|
 | SDL3 initialisation | Met | `game_selftest_engine` step `sdl` (`engine.sdl.*`) | — |
-| Input | Partly | replays tests/replays/*.txt / *.events; `game_input_replay_smoke` | Self-tests drive the `Actions` path, not SDL events; no gamepad self-test step (§16 P8-2) |
+| Input | Met | replays tests/replays/*.txt / *.events; `game_input_replay_smoke`; `input_devices` self-test drives keyboard and gamepad through SDL events and the default bindings, no `Actions` (docs/SELFTEST.md, batch 11 SelfTest11) | — |
 | Window and rendering initialisation | Met | `game_selftest_engine` step `renderer`; `RendererSelect.AutoFallsBackToOpenGl`, `VulkanRenderer.ResizeRecreatesSwapchain` | — |
 | Resource loading | Met | `RealData.*`, `Level.*` | — |
 | Level loading | Met | every scenario; `StreamReal.*` | — |
@@ -404,25 +404,25 @@ Counted 2026-11-20 over docs/matrix/*.md: 661 requirement rows; status strings 1
 | Camera | Met | `camera.mode`, `camera.mode_name`, `camera.distance` probes; `StreamReal.CameraRidesTheYachtDeck`; `protected_camera_input` | — |
 | Climbing | Met | ledge / ladder / pole scenarios | — |
 | Interaction | Met | `game_selftest_ch01_bedroom_new_game`, `game_selftest_push_block` | — |
-| Combat | Met | `game_selftest_combat` | Autopilot does not fight (OU-TST-002) |
+| Combat | Met | `game_selftest_combat`; autopilot `fight` (`ch11_stairhall_spiders`, `ch18_bow_deck`; OU-TST-002 fixed, 0.60.0) | — |
 | Inventory | Met | `inventory.*` probes (tests/selftests/save_load.json); `game_selftest_ch01_hall_first_aid` | — |
-| HUD | Met | `hud.*` probes (tests/selftests/engine.json step `hud`); `Hud.*`; `protected_hud` | Reticles / toasts not probeable |
+| HUD | Met | `hud.*` probes (tests/selftests/engine.json step `hud`; `hud.reticle`, `hud.toast`, `hud.title`, `hud.hint`, `step.toasts`, batch 11); `Hud.*`; `protected_hud` | — |
 | Water shader compilation and rendering | Met | `engine.water*` probes; `WaterSurface.GlSourcesExpandAndCompile`; `render_golden_cliff_water_*`; `game_selftest_water_entry` | — |
 | AO shader compilation and rendering | Met | `engine.ao*` probes; `render_ao_opengl`, `render_ao_vulkan`, `render_ao_rt_vulkan`, `render_ao_parity` | — |
 | Ray-tracing initialisation | Met | `engine.rt*` probes; `VulkanRenderer.RayTracingBuildsUpdatesAndTearsDown`, `VulkanRenderer.RayTracingFallsBackToShadowMap`, `game_vulkan_rt_smoke` (passes, OU-VK-001 Fixed-verified 0.59.0) | — |
 | Audio | Met | `audio.*` probes (`game_selftest_engine` with SDL's dummy driver); `protected_audio` | Sound by sound not probeable |
 | Save/load | Met | `save.*` probes, `game_selftest_save_load`; `StreamReal.SaveContinuesBitIdentically` | — |
 | Level transitions | Met | `game_selftest_ch07_hubhall_statue_hall` and other unit-change scenarios | — |
-| Checkpoint position probe | Partly | `game_selftest_checkpoint_respawn` | Checkpoint position not probeable (SELFTEST.md "Not available") (§16 P8-1) |
+| Checkpoint position probe | Met | `world.checkpoint_pos.x/.y/.z`, `world.checkpoint_distance` (docs/SELFTEST.md, batch 11 SelfTest11); `game_selftest_checkpoint_respawn` | — |
 
 ---
 
 ## 11. Phase 9 — Windows vs Linux comparison
 
 docs/REFERENCE_COMPARISON.md "Counts" (generated by tools/progress/comparison_counts.py with the progress-site parser;
-`tools/progress/test_progress.py` fails when it is stale), 2026-11-20: 180 rows, 73 `matches` (5 of them with a part
-that differs), 4 `differs` (M17, M79, M103, M104), 103 `unmeasured`. Per chapter: docs/REFERENCE_LEVELS.md
-(`tools/re/ref_levels.py --check` passes).
+`tools/progress/test_progress.py` fails when it is stale), 2026-11-28: 185 rows, 78 `matches` (5 of them with a part
+that differs), 6 `differs` (M17, M31, M44, M45, M27), 101 `unmeasured`. Per chapter: docs/REFERENCE_LEVELS.md
+(`tools/re/ref_levels.py --check` passes; rendering rows from the R classification since batch 12).
 
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
@@ -437,9 +437,9 @@ that differs), 4 `differs` (M17, M79, M103, M104), 103 `unmeasured`. Per chapter
 | Audio event timing | Partly | fire-volume burn sound timing measured (OU-SCR-004, PROGRESS batch 6) | No FMOD event trace (§16 P3-11) |
 | UI captures | Partly | docs/GAMEPLAY.md "Menus" (fitted to captures) | No side-by-side image set (M109; §16 P9-2) |
 | Level progression | Partly | docs/REFERENCE_LEVELS.md; 18 matrix rows VERIFIED | — |
-| Rendering: defect vs API difference vs intentional improvement | Met | docs/REFERENCE_COMPARISON.md "Rendering" (two captured scenes × two presets × two renderers, rows R1-R19 classified); docs/re/RENDER_PIPELINE.md §13 | Defects open as bugs (OU-REN-010/011/012, OU-WAT-015; §16 P7-5, P7-3) |
+| Rendering: defect vs API difference vs intentional improvement | Met | docs/REFERENCE_COMPARISON.md "Rendering" (two captured scenes × two presets × two renderers, rows R1-R19 classified); docs/re/RENDER_PIPELINE.md §13 | The capture-backed defects are fixed (OU-REN-010/011/012, OU-WAT-015, 0.60.0); the rest open as rows / bugs (R2, R6, R7, R10-R13; §16 P7-5, P9-4) |
 | Not screenshots alone; measure | Met | REFERENCE_COMPARISON rows are numeric | — |
-| Comparison matrix for every major subsystem and level | Partly | docs/REFERENCE_LEVELS.md (21 chapters × 8 subsystems, 7b8db1b) | 103 rows unmeasured; no rendering / audio / UI rows (§16 P9-3) |
+| Comparison matrix for every major subsystem and level | Partly | docs/REFERENCE_LEVELS.md (21 chapters × 9 subsystems incl. Rendering from the R rows, tools/re/ref_levels.py, batch 12) | 101 rows unmeasured; no audio / UI rows (§16 P9-3 rest, P3-11, P9-2) |
 
 ---
 
@@ -459,7 +459,7 @@ that differs), 4 `differs` (M17, M79, M103, M104), 103 `unmeasured`. Per chapter
 | Resource loading | Partly | level-load time column in tools/bench | Idle-machine run pending |
 | Profile before optimising; keep HQ features; configurable options | Met | quality options (`ao_quality`, `--rt`, `--water`, FSR) | — |
 | AO and water paths stable | Met | `render_ao_*`, `render_golden_*` | — |
-| Leaks, lifetimes, sync, GPU validation, physics instability | Met | docs/BUILDING.md "Sanitizer + validation runs" (dated log: 0.58.0 baseline 12 / 11 validation errors → OU-VK-006 fixed, then 0 reports); docs/RELEASING.md "Sanitizer + validation run (once per release)"; tests/lsan_vulkan.supp; `game_vulkan_rt_smoke` green (OU-VK-001) | The log has no line tagged with the 0.59.0 release commit yet (§16 P10-4) |
+| Leaks, lifetimes, sync, GPU validation, physics instability | Met | docs/BUILDING.md "Sanitizer + validation runs" (dated log: 0.58.0 baseline 12 / 11 validation errors → OU-VK-006 fixed, then 0 reports); docs/RELEASING.md "Sanitizer + validation run (once per release)"; tests/lsan_vulkan.supp; `game_vulkan_rt_smoke` green (OU-VK-001) | The log has no line tagged with a release commit since 0.58.0 (0.59.0 … 0.62.2; §16 P10-4) |
 | Reproducible benchmark scenarios | Met | tools/bench/scripts/{bedroom,cliff_sea,jungle,seafloor}.txt, tools/bench/run.sh (identical `sim` digests, BASELINE_PERF §4) | — |
 
 ---
@@ -484,14 +484,14 @@ that differs), 4 `differs` (M17, M79, M103, M104), 103 `unmeasured`. Per chapter
 | 12 | Asset inspection tools | Met | tools/ou-asset/main.cpp and the other tools/ou-* | — |
 | 13 | Windows-to-Linux subsystem mapping | Met | ENGINE_ARCHITECTURE "Windows → Linux mapping" | — |
 | 14 | Bug database | Met | docs/audit/BUGS.md | — |
-| 15 | Regression test suite | Met | 1111 ctests (CMakeLists.txt), tests/selftests/, tests/replays/, tests/golden/ | — |
+| 15 | Regression test suite | Met | ctest suite (CMakeLists.txt; 1130 passed at 0.61.0), tests/selftests/, tests/replays/, tests/golden/ | — |
 | 16 | Updated SDL3 implementation | N/A | no SDL3 change needed; preserved (PROTECTED_SYSTEMS) | — |
 | 17 | Updated Jolt integration | Met | measured changes on Jolt: one-sided contacts, push-out (OU-PLY-012), joint poses (OU-PHY-001); docs/formats/PHYSICS.md | — |
 | 18 | Preserved and improved water shaders | Partly | PROTECTED_SYSTEMS "Water"; OU-WAT-006 / 014 fixed | OU-WAT-002, 007, 008 open |
 | 19 | Preserved and improved AO | Met | CORTAO + RT + off; `render_ao_*` | — |
 | 20 | Existing renderer documentation | Met | docs/RENDERING.md | — |
 | 21 | Automated self-test system | Met | docs/SELFTEST.md, src/app/game/SelfTest.cpp | — |
-| 22 | Original-versus-Linux comparison reports | Partly | docs/REFERENCE_COMPARISON.md (incl. "Rendering"), docs/REFERENCE_LEVELS.md | 103 rows unmeasured (§16 P3) |
+| 22 | Original-versus-Linux comparison reports | Partly | docs/REFERENCE_COMPARISON.md (incl. "Rendering"), docs/REFERENCE_LEVELS.md | 101 rows unmeasured (§16 P3) |
 | 23 | Chapter-by-chapter validation | Partly | docs/underworld_chapter_gameplay_matrix.md, docs/matrix/*.md, docs/PROGRESSION.md, docs/CHECKPOINTS.md | No chapter end to end (§16 P4-3) |
 | 24 | Build and installation instructions | Met | docs/BUILDING.md, docs/LAUNCHER.md, docs/RELEASING.md, docs/UPDATES.md | — |
 | 25 | Remaining limitations and unresolved questions | Met | docs/LIMITATIONS.md (8fc17a3; counts refreshed 2026-11-20) | — |
@@ -594,7 +594,8 @@ that differs), 4 `differs` (M17, M79, M103, M104), 103 `unmeasured`. Per chapter
 
 ## 16. Remaining-work queue (phases 0-11)
 
-Only what remains (refreshed 2026-11-20 after batch 10 / 0.59.0 and WineSweep10). Order: phase by phase; inside a
+Only what remains (refreshed 2026-11-28 for batch 12, after batch 11 / 0.60.0 and the releases 0.60.1-0.62.2). Items
+marked **in progress (batch 12)** have an agent on them (name in brackets). Order: phase by phase; inside a
 phase, items whose evidence is already in hand or that unblock others come first. Flags: **[Wine]** needs tru.exe under
 Wine (tools/wine-ref/; parallel sessions use a private prefix and CPU set each); **[RE]** static Ghidra / objdump
 work; **[code]** engine or test change (re-run `ctest -L protected` plus the suites named in the item); **[doc]**
@@ -656,6 +657,18 @@ marks the part of an item that a batch did not finish.
 | P11-3 batch 10 progress entry | batch 10 | docs/audit/PROGRESS.md "batch 10" |
 | Progress site (user request, outside the brief queue) | Pages10 (4c9805e) | tools/progress/progress.py, tools/progress/test_progress.py, .github/workflows/pages.yml, README.md badges |
 | P11-5 part: status drift | batch 11 (agent/Compliance11) | OU-TST-001 says 1 parked scenario; docs/REFERENCE_COMPARISON.md "Counts" generated by tools/progress/comparison_counts.py, checked by tools/progress/test_progress.py (`ComparisonCounts`) |
+| P7-11 hazards as measured | batch 11 (Hazards11, 0.60.0) | OU-SCR-006 fixed (d1fde0b: the sound wait ends with the voice, 0x4AE380 / 0x4ACC30; the "repeat" was entry order); OU-SCR-007 and OU-CMB-004 re-measured under Wine as matching (wall-clock holds); WAIT carries its overshoot (0x57CE50 / 0x57E970, 6cecca7: jellyfish 120 ticks); `ch01_fire_volume_burn_order`, `GameReal.JellyfishStingOnTouch` |
+| P7-5 part: capture-backed rendering defects | batch 11 (Render11, 0.60.0) | OU-REN-010 bloom `c · a` term (d1f21fe), OU-REN-011 two-sided draws (c31d3bf, `RenderCommon.TwoSidedBlendedDrawsSidesApart`), OU-REN-012 lit smoke colour (f831c65), OU-WAT-015 packed terrain normals (e3c340d); REFERENCE_COMPARISON R1, R3, R5, R8 "defect, fixed" |
+| P8-1 probes | batch 11 (SelfTest11, 0.60.0) | docs/SELFTEST.md: `world.checkpoint_pos.*` / `world.checkpoint_distance`, `hud.reticle`, `hud.toast` / `title` / `hint`, `step.sounds` / `toasts`; mutation checks listed there |
+| P8-2 SDL-event scenario | batch 11 (SelfTest11, 0.60.0) | tests/selftests/input_devices.json: keyboard and gamepad through SDL events and the default bindings, no `Actions` |
+| P8-3 fighting autopilot | batch 11 (SelfTest11, 0.60.0) | autopilot `fight`; `ch11_stairhall_spiders`, `ch18_bow_deck` `the_first_soldiers`; OU-TST-002 Fixed-verified |
+| P3-6 part: harness with chapter-script enemies | batch 11 (MenuDriver11, 0.60.0) | tools/wine-ref/menu.sh (tru.exe menu / save driver; refuses linked prefixes): l4_ballcourt combat reached from a save, births and health match; OU-CMB-006, 007, 008 found |
+| P11-5 rest: citation addresses (OU-DOC-003) | batch 11 (Contradict11, 0.60.0) | src comments cite 0x441FB0 etc.; omitted branches noted [U]; BUGS OU-DOC-003 Fixed |
+| P11-6 batch 11 entry; releases since | batch 11; batch 12 (Compliance12) | docs/audit/PROGRESS.md "batch 11 (released as 0.60.0)", "releases 0.60.1-0.60.4", "0.61.0", "0.62.0", "0.62.1", "0.62.2" |
+| P9-3 rendering rows | batch 12 (Compliance12) | tools/re/ref_levels.py: a Rendering column / row per chapter from REFERENCE_COMPARISON's R rows, attributed by the captured scene's unit (B l3_main_bedroom → chapters 01 / 11, C l2_cliffclimb → 07 / 10), counted by class; `ref_levels.py --check` passes |
+| P4-3 part: `ch13_temple_block_topple` unparked | batch 11 (Rope11, 0.60.0) | rope bends tug the jointed bodies (0x699A50 / 0x4E1260 / 0x6B3570); OU-PZL-008 (b) fixed; `ProgressionReal.TempleHeadToppledByTheRopeBend` |
+| P5-2 part / P7-2 part: chart runtime and experimental chart controller | releases 0.62.0-0.62.2 (int/chart agents) | docs/re/PLAYER_CHART.md; src/game/chart/ (Ground, Ledge, Jump, Climb); `ou-game chart-dump [--coverage]`, `--chart-shadow` / `--chart-trace`, `--traversal chart`; Wine chart corpus (tools/wine-ref chart sessions, tools/chart-replay.sh, chart-compare.py); chart mode 85 / 133 → 79 / 135 → 86 / 135 gameplay self-tests (release commits 1ae1a78, cf98223, 7752c66) |
+| Weather / loading screen / ragdoll (user reports, outside the queue) | releases 0.60.2-0.62.2 | PROGRESS.md: loading screen per tru.exe (96661cb), level-load weather reset (0x539A60, dde71a4), Enhanced world-space weather (0.61.0), death ragdoll (0x75AA50, a424d8f) |
 
 ### 16.1 Phase 0 — research
 
@@ -664,25 +677,25 @@ Nothing remains (P0-1 done, §16.0).
 ### 16.2 Phase 1 — binary analysis
 
 Nothing queued (P1-1, P1-2, P1-3 done, §16.0). What the batch 10 pass found is tracked as bugs: mismatches V020
-(OU-PHY-003, §16 P7-10) and V056 (OU-PLY-016, §16 P7-10), wrong citation addresses (OU-DOC-003, §16 P11-5).
+(OU-PHY-003, §16 P7-10) and V056 (OU-PLY-016, §16 P7-10); the wrong citation addresses are fixed (OU-DOC-003, §16.0).
 
 ### 16.3 Phase 2 — formats
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
-| P2-1 | [code] | Synthetic rejection tests (corrupt / truncated input) for every loader whose Validation section names none (OU-TST-003) | tests/test_formats.cpp, test_cdc.cpp, test_audio.cpp, test_locale.cpp | each docs/formats Validation row names a passing test |
+| P2-1 — **in progress (batch 12)** [Formats12] | [code] | Synthetic rejection tests (corrupt / truncated input) for every loader whose Validation section names none (OU-TST-003) | tests/test_formats.cpp, test_cdc.cpp, test_audio.cpp, test_locale.cpp | each docs/formats Validation row names a passing test |
 
 ### 16.4 Phase 3 — original runtime measurement (all [Wine])
 
 Sessions per row: docs/REFERENCE_COMPARISON.md "Unmeasured". Each item ends with rows moved to matches / differs and,
-for a difference, a BUGS entry. P3-6 comes first: its harness step (enemies present) unblocks P7-10 and P8-3.
+for a difference, a BUGS entry. The P3-6 harness step is done (tools/wine-ref/menu.sh reaches combat from a save).
 
 | ID | Goal | Rows / bugs |
 |---|---|---|
-| P3-6 rest (W3-6) | Harness: a session that starts from a chapter start or a save, so the chapter scripts birth the enemies (a `wmem goto` unit holds none); then every combat timing, enemy speeds / attack periods, shark pass bite share | M28-M46, M81-M83; OU-CMB-002 |
-| P3-5 rest (W3-7) | Lever / door times, plate thresholds, timed doors (the l4_ballcourt pole must be carried in first); grapple heave and rope weight (the grapple attach under Wine failed five times); ring-door leaf launch speed | M52-M55, M57-M62, M25, M26; OU-PZL-010 pull speed |
-| P3-9 rest (W3-12) | Hazards a teleport cannot start: spear / blade rows (adrenaline sequence started by walking in), steam vent blast timing at l5_valgrind, kraken swats (scripted fight), the rest of M70 / M106; repeat the one-trial roller burst (OU-CMB-004); check the EXTERNAL_RESEARCH speedrun leads | M69, M70, M77, M105, M106; OU-CMB-004 |
-| P3-2 (W3-4) | Shimmy / corner / pull-up / hang-jump, free-climb / ladder / pillar rates, beam, poles, perches; the Drop9 open points (plain run-off hold, S543 attach) | M01, M02, M04, M05, M96, M12, M10, M07, M09, M11, M80; OU-PLY-001, 002, 005, 009, 010 |
+| P3-6 rest (W3-6) — **in progress (batch 12)** [CombatWine12] | Every combat timing from a save-started session: enemy speeds / attack periods, the rest of the pistol cycle, shark pass bite share | M28-M46, M81-M83; OU-CMB-002 |
+| P3-5 rest (W3-7) — **in progress (batch 12)** [Mechanisms12] | Lever / door times, plate thresholds, timed doors (the l4_ballcourt pole must be carried in first); grapple heave and rope weight; ring-door leaf launch speed; re-check the WineSweep10 rows taken with the old `tp` / `tpv` holds (counted 1 ms sleeps, fixed to wall clock in batch 11) | M52-M55, M57-M62, M25, M26, WineSweep10 rows; OU-PZL-010 pull speed |
+| P3-9 rest (W3-12) | Hazards a teleport cannot start: spear / blade rows (adrenaline sequence started by walking in), steam vent blast timing at l5_valgrind, kraken swats (scripted fight), the rest of M70 / M106; check the EXTERNAL_RESEARCH speedrun leads | M69, M70, M77, M105, M106 |
+| P3-2 (W3-4) | Shimmy / corner / pull-up / hang-jump, free-climb / ladder / pillar rates, beam, poles, perches; the Drop9 open points (plain run-off hold, S543 attach). The chart corpus already has several of these on tru.exe's side (M01 shimmy / hustle / pull-up, M02 targeted hang jump: "ours not compared") | M01, M02, M04, M05, M96, M12, M10, M07, M09, M11, M80; OU-PLY-001, 002, 005, 009, 010 |
 | P3-1 (W3-3) | Ground turn rates, run stop distance, walk start / stop, crouch / roll, jump held at a ledge, mid-air stick, slide jump | M94, M15, M13, M91, M17 |
 | P3-3 (W3-5) | Drowning tick, under-water sprint drain, dive depth classes | M29, M85; OU-SWM-003 |
 | P3-4 (W3-2) | Grapple swing: rope length, period, decay, growth, jump-off, rope climb | M20, M99; OU-GRP-002 |
@@ -696,63 +709,58 @@ for a difference, a BUGS entry. P3-6 comes first: its harness step (enemies pres
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
-| P4-3 rest | [code] | Unpark the last known gap (`ch13_temple_block_topple`); chapter end-to-end self-tests (OU-TST-001) | tests/selftests/, tests/selftests/known_gaps/ | one chapter plays end to end by input |
+| P4-3 rest — **in progress (batch 12)** [Ch18Reach12] | [code] | Unpark the last known gap (`ch18_container_climb`: parked at a running jump past the measured reach); then chapter end-to-end self-tests (OU-TST-001) | tests/selftests/, tests/selftests/known_gaps/ | no parked gap; one chapter plays end to end by input |
 
 ### 16.6 Phase 5 — specification
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
-| P5-2 | [RE] | Lara's state chart as data: transition table instead of per-move ports (C-CHART: OU-PLY-001, 002, 004, 006, 010) | docs/formats/ANIMGRAPH.md, docs/GAMEPLAY.md | transitions listed with conditions and addresses |
+| P5-2 rest | [RE] + [code] | Lara's state chart as data: the chart runtime runs lara.drm's chart (0.62.0-0.62.2, `--traversal chart`, experimental). Rest: the unported conditions / actions (`chart-dump --coverage`; in-flight jump targets, foot locks 0x12E / 0x131, stamina actions), the chart-mode self-test failures (86 / 135 at 0.62.2: slope-slide face, maproom rope length, ring-door roll input among them), then make it the default (C-CHART: OU-PLY-001, 002, 004, 006, 010) | docs/re/PLAYER_CHART.md, src/game/chart/, docs/SELFTEST.md chart-default list | chart mode passes the gameplay self-tests the default controller passes; transitions listed with conditions and addresses |
 | P5-1 | [RE] | Remaining undecoded natives and chart states: `instance` 63 (OU-SCR-003), ch14 throne native (OU-PZL-015), fade to white (OU-SCR-005), flinch in water (condition 0x1F5), under-water third gate 0x69E270, LaraCombatCamera (0x16), AnchoredCamera | docs/re/SCRIPT_NATIVES.md, docs/re/CAMERA.md, docs/GAMEPLAY.md | each with a decoded rule or a recorded [U] |
 | P5-4 | [doc] + [RE] | Tag or justify the 446 non-trivial untagged definitions of docs/re/db/untagged_paths.tsv, largest files first (`script/Script.cpp`, `game/Objects.cpp`, `game/Player.cpp`, `game/Combat.cpp`, `game/ai/Enemy.cpp`); mark save / loader / glue paths as having no tru.exe counterpart | src/game, src/script, tools/re/tag_inventory.py, docs/LIMITATIONS.md | re-run of tag_inventory.py: no untagged non-trivial gameplay path without a reason |
 
 ### 16.7 Phase 6 / 7 — engine fixes with evidence (all [code])
 
 Each: the 7 policy answers in the commit, a regression test, `ctest -L protected` and the suites named in the
-batch rules (`ProgressionReal|GameReal|StreamReal|^Game|selftest|replay|ChaptersReal`). Items whose tru.exe evidence
-is already recorded come first.
+batch rules (`ProgressionReal|GameReal|StreamReal|^Game|selftest|replay|ChaptersReal`), self-tests in both traversal
+modes. Items whose tru.exe evidence is already recorded come first.
 
 | ID | Goal | Evidence needed | Bugs |
 |---|---|---|---|
-| P7-11 | Hazards as measured: fire volume repeats its 300 burn every 1.2-4.4 s; jellyfish first sting after ~2 s; roller burst then stop | REFERENCE_COMPARISON M103, M104, M79 (WineSweep10; M79 one trial: repeat under P3-9 rest first) | OU-SCR-006, OU-SCR-007, OU-CMB-004 |
-| P7-9 | Audio: help on demand by chapter index (`sc_CC`); FMOD reverb, uber mover / lever sounds, async music load | docs/CHECKPOINTS.md "Objectives" (OU-AUD-006); P3-11 for the rest | OU-AUD-006, 002, 004, 005 |
-| P7-10 | Gameplay leftovers: push speed to the M56 law; push / pull release conditions; loose-body damping; scuba slot; enemy jump-over / flyers / poacher rifle; motorcycle | M56 (in hand); 0x73F900 (OU-PLY-016); P3-3, P3-6, P3-7; Wine for OU-PHY-003 | OU-PHY-002, OU-PLY-016, OU-PHY-003, OU-SWM-003, OU-CMB-002, OU-VEH-001 |
-| P7-5 | Rendering defects, the capture-backed ones first (bloom `c · a` term, two-sided translucent order, lit smoke) | docs/re/RENDER_PIPELINE.md §13, REFERENCE_COMPARISON "Rendering"; BUGS entries (OU-REN-006 needs RE) | OU-REN-010, 011, 012, 002, 003, 004, 005, 006, 007 |
-| P7-3 | Water: Original-preset sea against the capture; spray over the dive centre; dry-deck rule per hull; under-water shafts | RENDER_PIPELINE §13.2 (OU-WAT-015); BUGS entries | OU-WAT-015, 002, 007, 008 |
-| P7-12 | Checkpoint respawn at a fresh unit load: under-water intros, floorless l7_yggdrasil_end intros, yacht deck settle (25 pinned rows of docs/CHECKPOINTS.md) | Wine respawn at the same checkpoints | OU-SAV-002 |
-| P7-6 | Progression blockers | docs/re/PUZZLE_BLOCKERS.md; P5-1; Natla grab lead 0x7296C0 / 0x7027B0 | OU-PZL-001, 008 (b), 012, 013, 015; OU-GRP-001 |
+| P7-10 combat part — **in progress (batch 12)** [CombatFix12] | l4_ballcourt panther engages from 10 950 (tru.exe keeps patrolling); pistol refire 333 vs 281 ms and damage at range | Wine (MenuDriver11; BUGS entries) | OU-CMB-006, OU-CMB-007 |
+| P7-10 rest | Poachers and door 6505; push speed to the M56 law; push / pull release conditions; loose-body damping; scuba slot; enemy jump-over / flyers / poacher rifle; motorcycle | M56 (in hand); 0x73F900 (OU-PLY-016); P3-3, P3-6, P3-7; Wine for OU-PHY-003 | OU-CMB-008, OU-PHY-002, OU-PLY-016, OU-PHY-003, OU-SWM-003, OU-CMB-002, OU-VEH-001 |
+| P7-9 | Audio: FMOD reverb, uber mover / lever sounds, async music load (help by chapter fixed, OU-AUD-006) | P3-11 | OU-AUD-002, 004, 005 |
+| P7-5 rest | Rendering defects without a fix: fire density (R2), heat-haze order (R6), Original spot-light shadow tiles (R7), cliff tone (R10), sea / glow draw order (R11, R13), above-water rays (R12); the l1_seatop sky patch; the older entries (OU-REN-006 needs RE) | docs/re/RENDER_PIPELINE.md §13, REFERENCE_COMPARISON "Rendering"; P9-4 for more scenes | OU-REN-013, 002, 003, 004, 005, 006, 007 |
+| P7-3 | Water: spray over the dive centre; dry-deck rule per hull; under-water shafts | BUGS entries | OU-WAT-002, 007, 008 |
+| P7-12 | Checkpoint respawn at a fresh unit load: floorless l7_yggdrasil_end intros, the unmeasured spider / arena checkpoints (under-water intros fixed in 0.60.0) | Wine respawn at the same checkpoints | OU-SAV-002 |
+| P7-6 | Progression blockers | docs/re/PUZZLE_BLOCKERS.md; P5-1; Natla grab lead 0x7296C0 / 0x7027B0 | OU-PZL-001, 013, 015; OU-GRP-001 |
 | P7-1 | Push-out remainder: air / hang / swim, deep-behind pull-out, walk-stop gap 66-68 vs 79, double-sided raycast | PROGRESS batch 8 open list; Wine | OU-PLY-012 remainder |
-| P7-2 | Traversal after P3-2 / P5-2: running-jump ledge aim, chimney standoff, beam fall, ladder side jumps, free hang, wall-hug shelf climb-out, jump-to-target lead / speed cap, jump-query fall-damage override | P3-2, P5-2; 0x73EDC0, 0x702E90 | OU-PLY-001, 002, 003, 004, 005, 006, 009, 010, 017, 018 |
+| P7-2 rest | Traversal: running-jump ledge aim, chimney standoff, beam fall, ladder side jumps, free hang, wall-hug shelf climb-out, the fall states' jump-query fall-damage override. The chart controller (P5-2) ports ladders (decoded hold offset, rung alignment), drop-to-hang, free-climb holds, beam balance and hurdles from tru.exe in chart mode; the default controller keeps the hand ports | P3-2, P5-2; 0x702E90 | OU-PLY-001, 002, 003, 004, 005, 006, 009, 010, 018 |
 | P7-4 | Vulkan AO / RT per-object motion vectors; wind animation motion vectors | RENDERING.md temporal passes | OU-VK-002, OU-REN-008 |
 | P7-7 | Camera: combat camera 0x16, AnchoredCamera, reveal blends, bike camera | P3-7, P3-8, P5-1 | OU-CAM-003, 004, 006 rest |
-| P7-8 | UI screens and text: chapter titles, letterbox, confirmations, PDA sub-screens; Cyrillic font | docs/re/UI.md; P9-2 | OU-UI-002, 003 |
+| P7-8 | UI screens and text: chapter titles, letterbox, confirmations, PDA sub-screens; Cyrillic font (the loading screen follows tru.exe since 0.60.3) | docs/re/UI.md; P9-2 | OU-UI-002, 003 |
 
 ### 16.8 Phase 8 — self-tests
 
-| ID | Flag | Goal | Files | Done when |
-|---|---|---|---|---|
-| P8-1 | [code] | Probes still missing: checkpoint position, HUD reticles / toasts, sound by sound | src/app/game/SelfTest.cpp, docs/SELFTEST.md "Not available" | probes used by a scenario; mutation check |
-| P8-2 | [code] | One scenario driven through SDL events (keyboard and gamepad) rather than `Actions` | src/app/game/SelfTest.cpp, tests/selftests/ | scenario fails with the gamepad mapping broken |
-| P8-3 | [code] | Self-test autopilot that fights (unblocks ch11 / ch18 combat legs) | src/app/game/SelfTest.cpp | OU-TST-002 closed |
+Nothing queued (P8-1, P8-2, P8-3 done, §16.0). End-to-end chapter play is P4-3.
 
 ### 16.9 Phase 9 — comparison
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
-| P9-3 | [doc] | Rendering subsystem rows in docs/REFERENCE_LEVELS.md from the P9-1 classification now; audio and UI rows once P3-11 / P9-2 exist | tools/re/ref_levels.py | rows generated; `--check` passes |
+| P9-3 rest | [doc] | Audio and UI rows in docs/REFERENCE_LEVELS.md once P3-11 / P9-2 exist (rendering rows done, §16.0) | tools/re/ref_levels.py | rows generated; `--check` passes |
 | P9-2 | [Wine] | Side-by-side UI image set (menus, HUD, PDA) with measured layout differences | docs/GAMEPLAY.md "Menus", REFERENCE_COMPARISON M109 | M109 measured |
-| P9-4 | [Wine] | More capture scenes for the rendering classification (under water, jungle, a cinematic) | tools/wine-ref/sessions/render_capture.sh, REFERENCE_COMPARISON "Rendering" | each new scene classified row by row |
+| P9-4 | [Wine] | More capture scenes for the rendering classification (under water, jungle, a cinematic, l1_seatop by day for OU-REN-013) | tools/wine-ref/sessions/render_capture.sh, REFERENCE_COMPARISON "Rendering" | each new scene classified row by row |
 
 ### 16.10 Phase 10 — performance and stability
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
 | P10-1 (W10-1) | [code] (run) | Fill BASELINE_PERF §5 from `tools/bench/run.sh --runs 2` on an idle machine | docs/audit/BASELINE_PERF_2026-11.md | §5 tables filled, `--compare` passes |
-| P10-4 | run | Add the 0.59.0 / 0.60.0 lines to the sanitizer + validation log at each release (P10-2 recipe) | docs/BUILDING.md "Sanitizer + validation runs" | one dated line per release, zero reports |
+| P10-4 | run | Add the 0.59.0 … 0.62.2 lines to the sanitizer + validation log (none recorded since 0.58.0; P10-2 recipe), then one per release | docs/BUILDING.md "Sanitizer + validation runs" | one dated line per release, zero reports |
 
 ### 16.11 Phase 11 — documentation
 
 | ID | Flag | Goal | Files | Done when |
 |---|---|---|---|---|
-| P11-5 rest | [doc] + [code] comments | Correct the wrong tru.exe citation addresses in src comments that the batch 10 asm pass found (V024, V048, V049, V050) | src/ comments, docs/re/db/citations.tsv | OU-DOC-003 closed |
-| P11-6 | [doc] | Batch 11 entry in the progress log | docs/audit/PROGRESS.md | entry written |
+| P11-7 | [doc] | Batch 12 entry in the progress log | docs/audit/PROGRESS.md | entry written |
