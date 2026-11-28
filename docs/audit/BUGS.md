@@ -173,7 +173,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SAV-001 | save/load | Quickload in l3_main_bedroom reported doors 4526 / 4376 as not resumed: a false difference (two colliders per door shared one state-part name) | Fixed-verified (0.59.0, GapsB10; `save_load_bedroom_doors` moved up) | pre-existing | — |
 | OU-AUD-006 | audio | Help on demand picks `sc_0<unit digit>_NN`; the lines are per chapter (`sc_CC`, CC = kChapters index), so the prologue (l3 units) plays Croft Manor's sc_03 lines instead of sc_00 | Fixed (agent/Respawn11: `audio::helpLinePath(World::chapter, …)`; tests `HelpOnDemand.LinePathUsesTheChapter`, `AudioReal.PrologueHelpLineIsTheBurningManorsLine`) | pre-existing | — |
 | OU-SAV-002 | save/load | Checkpoint respawn at a fresh unit load: under-water intros put Lara on the floor below; 5 l7_yggdrasil_end checkpoints have no floor at the intro; the l1_seatop yacht deck settles 437 below its intro (docs/CHECKPOINTS.md) | Partly fixed (agent/Respawn11): under-water intros now keep her afloat on the intro as tru.exe does (Wine, l1_seafloor 234); yacht deck, arena 8242 / 8248 and slide 8844 measured under Wine: the original moves her the same way at a fresh load; spider 3833 and 8243-8245 not measured | pre-existing | — |
-| OU-TST-003 | tests | Loaders lack synthetic rejection tests (corrupt / truncated input) in most formats | Open | pre-existing | — |
+| OU-TST-003 | tests | Loaders lack synthetic rejection tests (corrupt / truncated input) in most formats | Fixed (agent/Formats12, cc4ee26 + 540c789: every docs/formats Validation section names a passing synthetic rejection test; e305dee fixes parsePe on a cut COFF header) | pre-existing | — |
 | OU-CAM-005 | camera | Yacht deck camera distance 1264.2 vs tru.exe 948.2 | Fixed-verified (0.54.0, merge bccdaa7: camera trigger volumes, Wine-verified at two spots) | pre-existing | — |
 | OU-CAM-006 | camera | Camera trigger commands beyond distance / pitch ignored; yacht volumes stay at their intro place | Partly fixed: 0.55.0 (merge 6aa19ec: 0x12 / 0x15 / 0x17-0x1C with forces, riding volumes; Wine-verified at 3852 / 3859 / 3861), 0.56.0 (merge dece273: 1, 3-6 overrides, 7 / 8 limits; Wine-verified at 4468 / 4349), 0.58.0 (merge b9b4166: 0xC cut, 0x14 focus points Wine-verified at 3859; 9 carried by no volume); 0xC Wine-verified walking into 599, shown at the distance state (agent/WineCheck10); 0x16 (no LaraCombatCamera) and kind 1 open | pre-existing | — |
 | OU-CMB-003 | AI | l2_cliffclimb sharks attack within 5 s of entering the water (tru.exe: no bite while treading; only a Lara 497+ under the top is in reach) | Fixed-verified (0.54.0, 76cc040; presence, CloseCombat slots, bite range 0.55.0, merge a57583f) | pre-existing | — |
@@ -1729,20 +1729,26 @@ climb is the next gap (`known_gaps/ch18_container_climb`). Status · Origin: Fix
 - Status · Origin: Fixed (agent/Contradict11) · doc drift.
 
 **OU-TST-003 Loaders lack synthetic rejection tests** — listed per format in each `docs/formats/*.md` "Validation"
-section (FormatDocs, 2026-11-16). Examples:
-- UI: `ui::parseFont` and `ui::loadRaw` on broken input, and `decodeUtf8` edge cases.
-- Bigfile index: too many records, unsorted hashes, nonzero compressed size.
-- Textures: palette and unknown-format rejections.
-- Meshes: corrupt index buffer, primgroup or vertex declaration.
-- Animation: skeleton parent and segment-count checks.
-- Anim graph: all of its rejections.
-- Scripts: wrong version, unknown opcode, code starting with an operand.
-- Levels: nav, portal and irradiance rejections.
-- Text: malformed `.sch`.
-- Video: corrupt movie file.
+section (FormatDocs, 2026-11-16): UI font / RAW / UTF-8, bigfile index, texture palette / format, mesh index /
+primgroup / declaration, skeleton parents and counts, anim graph, script parse, level nav / portal / irradiance, `.sch`,
+corrupt movies.
+- Fix (agent/Formats12, cc4ee26): synthetic tests build the bytes, corrupt one field at a time and check the loader
+  rejects it (throws `cdc::FormatError`, returns nullopt or drops with a warning), then loads again once restored:
+  `Texture.RejectsPaletteAndUnknownFormat`, `Model.CorruptMeshesAreDroppedWithAWarning`,
+  `Model.MaterialTextureEntryOutOfRange`, `Level.RejectsMalformedNavPortalsIrradianceAndLightDtps`,
+  `AnimGraph.RejectsMalformedRecords`, `Anim.SkeletonRejectsBadCountsAndParents`, `Collision.LoaderRejectsMalformedMeshes`,
+  `Physics.LoaderRejectsBadCountsAndParents`, `ScriptParse.RejectsMalformedScriptTypes`,
+  `MovieSchema.MalformedLinesAreSkippedNotFatal`, `Video.RejectsMissingAndCorruptFiles`,
+  `Bigfile.RejectsCorruptIndexAndRecords`, `Art.ParseFontRejectsBrokenDtps`, `Art.DecodeUtf8EdgeCases`,
+  `Art.LoadRawRejectsBrokenImages`, `Art.LoadSonarMapRejectsBrokenMaps`, `Art.LoadArtAndRewardsRejectMissingData`,
+  `Fx.ObjectFxRejectsMissingOrShortObjects`, `Importer.ParsePeRejectsCorruptImages`. All pass in RelWithDebInfo and
+  under Debug + ASan/UBSan. Each Validation section names its test (540c789).
+- Loader bug found: `importer::parsePe` dereferenced an empty optional when the image ended right after `PE\0\0`; it
+  now returns "not a PE image" (e305dee). No other loader crashed or accepted the corrupt input.
+- Left without a synthetic test (named in the Validation sections): hair-chain index rejections, skin-palette and
+  terrain rejections, the ZIP deflate path; effects still read out-of-range values as zero by design.
 
-Effects read out-of-range values as zero; only `FxReal.EveryFxObjectParses` would catch a truncated object.
-Status · Origin: Open · pre-existing.
+Status · Origin: Fixed (agent/Formats12) · pre-existing.
 
 ### Save / load (OU-SAV)
 
