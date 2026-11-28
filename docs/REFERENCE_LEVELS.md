@@ -16,8 +16,8 @@ Unit lists come from each matrix's "Our units" line, or the units its requiremen
 |---|---|---|---|---|---|---|---|---|---|---|
 | [01](#01-prologue-no-illusions-prologue---croft-manor) | verified; 1 differs / 1 matches | verified; 2 matches / 1 unmeasured | partial; 1 matches / 2 unmeasured | n/a | n/a | partial; 1 matches; 1 open | n/a | — | 3 API difference / 4 defect / 3 defect fixed / 3 intentional / 1 within tolerance | 9 (0) |
 | [02](#02-the-path-to-avalon-level-1---mediterranean-sea-part-1) | implemented | unverified | implemented | implemented; 1 matches | partial | partial; 1 matches | n/a | 1 matches | 1 open | 2 (0) |
-| [03](#03-niflheim-level-1---mediterranean-sea-part-2) | implemented | partial | implemented | unverified | implemented | partial | n/a | — | — | 2 (0) |
-| [04](#04-the-norse-connection-level-1---mediterranean-sea-part-3) | implemented | unverified | implemented | unverified; 1 matches | n/a | implemented; 1 matches | n/a | 2 matches | 1 open | 5 (0) |
+| [03](#03-niflheim-level-1---mediterranean-sea-part-2) | implemented | partial | implemented | unverified | implemented | partial; 1 matches / 2 unmeasured | n/a | — | — | 2 (0) |
+| [04](#04-the-norse-connection-level-1---mediterranean-sea-part-3) | implemented | unverified | implemented | unverified; 1 matches | n/a | implemented; 2 matches / 2 unmeasured | n/a | 2 matches | 1 open | 5 (0) |
 | [05](#05-god-of-thunder-level-1---mediterranean-sea-part-4) | unverified | implemented | n/a | unverified | unverified | n/a | n/a | — | — | 4 (0) |
 | [06](#06-realm-of-the-dead-level-1---mediterranean-sea-part-5) | unverified | partial; 2 matches | n/a | n/a | n/a | n/a | n/a | — | — | 4 (0) |
 | [07](#07-the-remnants-level-2---coastal-thailand-part-1) | implemented; 1 differs / 4 matches / 1 unmeasured | partial; 3 matches | unverified | verified; 6 matches | unverified; 1 matches | n/a | n/a | 1 matches | 3 API difference / 5 defect / 2 defect fixed / 4 intentional | 4 (0) |
@@ -25,13 +25,13 @@ Unit lists come from each matrix's "Our units" line, or the units its requiremen
 | [09](#09-the-ancient-world-level-2---coastal-thailand-part-3) | unverified | unverified | unverified; 2 matches | n/a | unverified | partial | n/a | — | — | 4 (0) |
 | [10](#10-a-puppet-no-longer-level-2---coastal-thailand-part-4) | unverified; 1 matches / 1 unmeasured | unverified; 1 matches | unverified; 2 matches | partial; 6 matches | unverified; 1 matches | partial | n/a | 1 matches | 3 API difference / 5 defect / 2 defect fixed / 4 intentional | 2 (0) |
 | [11](#11-protected-by-the-dead-level-3---croft-manor) | unverified; 1 differs / 1 matches | implemented; 2 matches / 1 unmeasured | verified; 1 matches / 2 unmeasured | n/a | partial | partial; 1 matches; 1 open | n/a | — | 3 API difference / 4 defect / 3 defect fixed / 3 intentional / 1 within tolerance | 4 (0) |
-| [12](#12-the-unnamed-days-level-4---southern-mexico-part-1) | unverified; 2 matches | unverified | partial | n/a | unverified; 3 differs / 1 matches / 1 unmeasured; 2 open | partial; 1 matches / 1 unmeasured | partial | — | — | 2 (0) |
-| [13](#13-xibalba-level-4---southern-mexico-part-2) | unverified; 4 matches | implemented; 1 matches | partial | n/a | partial; 3 differs / 1 matches / 1 unmeasured; 2 open | unverified; 1 differs / 1 matches / 1 unmeasured | unverified | — | — | 6 (0) |
-| [14](#14-the-midgard-serpent-level-4---southern-mexico-part-3) | partial | partial; 2 matches | partial | n/a; 1 matches | partial | partial; 2 matches | partial | — | — | 5 (0) |
-| [15](#15-land-of-the-dead-level-4---southern-mexico-part-4) | unverified; 1 matches | unverified; 2 matches | partial | n/a; 1 matches | partial; 3 differs / 1 matches / 1 unmeasured; 2 open | partial; 3 matches / 1 unmeasured | unverified | — | — | 5 (0) |
+| [12](#12-the-unnamed-days-level-4---southern-mexico-part-1) | unverified; 2 matches | unverified | partial | n/a | unverified; 4 differs / 2 matches / 1 unmeasured; 3 open | partial; 1 matches / 1 unmeasured | partial | — | — | 2 (0) |
+| [13](#13-xibalba-level-4---southern-mexico-part-2) | unverified; 4 matches | implemented; 1 matches | partial | n/a | partial; 4 differs / 2 matches / 1 unmeasured; 3 open | unverified; 1 differs / 1 matches / 1 unmeasured | unverified | — | — | 6 (0) |
+| [14](#14-the-midgard-serpent-level-4---southern-mexico-part-3) | partial | partial; 2 matches | partial | n/a; 1 matches | partial | partial; 2 matches / 1 unmeasured | partial | — | — | 5 (0) |
+| [15](#15-land-of-the-dead-level-4---southern-mexico-part-4) | unverified; 1 matches | unverified; 2 matches | partial | n/a; 1 matches | partial; 4 differs / 2 matches / 1 unmeasured; 3 open | partial; 3 matches / 2 unmeasured | unverified | — | — | 5 (0) |
 | [16](#16-gate-of-the-dead-level-5---jan-mayen-island-part-1) | unverified | unverified | n/a | n/a | partial | partial; 1 unmeasured | unverified | — | — | 3 (0) |
 | [17](#17-valhalla-level-5---jan-mayen-island-part-2) | implemented | partial | partial | n/a | partial | partial; 2 matches / 1 unmeasured | unverified | — | — | 2 (0) |
-| [18](#18-rituals-old-level-6---andaman-sea) | unverified | unverified | n/a | n/a | partial | n/a | n/a | — | — | 2 (1) |
+| [18](#18-rituals-old-level-6---andaman-sea) | unverified | unverified | n/a | n/a | partial | n/a | n/a | — | — | 3 (0) |
 | [19](#19-helheim-level-7---arctic-sea-part-1) | unverified | implemented | n/a | unverified | partial | partial | n/a | — | — | 4 (0) |
 | [20](#20-yggdrasil-level-7---arctic-sea-part-2) | unverified; 1 matches | partial | unverified | n/a | partial | partial | n/a | 1 matches | — | 7 (0) |
 | [21](#21-out-of-time-level-7---arctic-sea-part-3) | partial; 1 matches | partial | unverified | n/a | partial | unverified | n/a | 1 matches | — | 1 (0) |
@@ -83,7 +83,7 @@ Matrix: [03_niflheim.md](matrix/03_niflheim.md). Units: `l1_krakenstairs_a`, `l1
 | Grapple | implemented | unmeasured here | — |
 | Swimming / water | unverified | unmeasured here | — |
 | Combat / AI | implemented | unmeasured here | — |
-| Objects / puzzles | partial | unmeasured here | — |
+| Objects / puzzles | partial | M53 Carried items: unmeasured, M55 Pressure pads: matches, M62 Timed doors: unmeasured | — |
 | Vehicle | n/a | unmeasured here | — |
 | Camera / systems | — | unmeasured here | — |
 | Rendering | — | unmeasured here | — |
@@ -101,7 +101,7 @@ Matrix: [04_norse_connection.md](matrix/04_norse_connection.md). Units: `l1_bald
 | Grapple | implemented | unmeasured here | — |
 | Swimming / water | unverified | M29 Surface turn: matches | — |
 | Combat / AI | n/a | unmeasured here | — |
-| Objects / puzzles | implemented | M104 Jellyfish: matches | — |
+| Objects / puzzles | implemented | M53 Carried items: unmeasured, M55 Pressure pads: matches, M62 Timed doors: unmeasured, M104 Jellyfish: matches | — |
 | Vehicle | n/a | unmeasured here | — |
 | Camera / systems | — | — Camera trigger cut 0xC (OU-CAM-006, 2026-11-20): matches, — Checkpoint respawn position at a fresh load (OU-SAV-002, 2026-11-20): matches | — |
 | Rendering | — | unmeasured here | OU-REN-013 |
@@ -244,7 +244,7 @@ Matrix: [12_unnamed_days.md](matrix/12_unnamed_days.md). Units: `l4_trailstart`,
 | Traversal | unverified | unmeasured here | — |
 | Grapple | partial | unmeasured here | — |
 | Swimming / water | n/a | unmeasured here | — |
-| Combat / AI | unverified | M31 Pistol damage in play (2026-11-20): differs, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs | OU-CMB-006, OU-CMB-008 |
+| Combat / AI | unverified | M31 Pistol damage in play (2026-11-20): matches, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs, M44 / M45 l4_ballcourt poachers against panther 6532 (2026-11-28): differs, M45 / M44 Enemy move speeds, l4_ballcourt (2026-11-28): differs | OU-CMB-006, OU-CMB-008, OU-CMB-009 |
 | Objects / puzzles | partial | M52 Pole lever by hanging weight: unmeasured, M56 Push / pull blocks: matches | — |
 | Vehicle | partial | unmeasured here | — |
 | Camera / systems | — | unmeasured here | — |
@@ -262,7 +262,7 @@ Matrix: [13_xibalba.md](matrix/13_xibalba.md). Units: `l4_ballcourt`, `l4_temple
 | Traversal | implemented | M03 Drop to hang: matches | — |
 | Grapple | partial | unmeasured here | — |
 | Swimming / water | n/a | unmeasured here | — |
-| Combat / AI | partial | M31 Pistol damage in play (2026-11-20): differs, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs | OU-CMB-006, OU-CMB-008 |
+| Combat / AI | partial | M31 Pistol damage in play (2026-11-20): matches, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs, M44 / M45 l4_ballcourt poachers against panther 6532 (2026-11-28): differs, M45 / M44 Enemy move speeds, l4_ballcourt (2026-11-28): differs | OU-CMB-006, OU-CMB-008, OU-CMB-009 |
 | Objects / puzzles | unverified | M52 Pole lever by hanging weight: unmeasured, M56 Push / pull blocks: matches, M27 Rope snagged round an object: differs | — |
 | Vehicle | unverified | unmeasured here | — |
 | Camera / systems | — | unmeasured here | — |
@@ -281,7 +281,7 @@ Matrix: [14_midgard_serpent.md](matrix/14_midgard_serpent.md). Units: `l4_stairc
 | Grapple | partial | unmeasured here | — |
 | Swimming / water | n/a | M66 Deadly liquid (eitr): matches | — |
 | Combat / AI | partial | unmeasured here | — |
-| Objects / puzzles | partial | M67 Crushers: matches, M68 Flame jets: matches | — |
+| Objects / puzzles | partial | M58 Switches and levers: unmeasured, M67 Crushers: matches, M68 Flame jets: matches | — |
 | Vehicle | partial | unmeasured here | — |
 | Camera / systems | — | unmeasured here | — |
 | Rendering | — | unmeasured here | — |
@@ -298,8 +298,8 @@ Matrix: [15_land_of_the_dead.md](matrix/15_land_of_the_dead.md). Units: `l4_pool
 | Traversal | unverified | M07 Pole grab from a jump: matches, M07 Pole fling to the next pole: matches | — |
 | Grapple | partial | unmeasured here | — |
 | Swimming / water | n/a | M66 Deadly liquid (eitr): matches | — |
-| Combat / AI | partial | M31 Pistol damage in play (2026-11-20): differs, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs | OU-CMB-006, OU-CMB-008 |
-| Objects / puzzles | partial | M52 Pole lever by hanging weight: unmeasured, M56 Push / pull blocks: matches, M67 Crushers: matches, M68 Flame jets: matches | — |
+| Combat / AI | partial | M31 Pistol damage in play (2026-11-20): matches, M40..M46, M82..M84 Enemies (bats, nagas, spiders, cats, poachers, thralls, mercenaries, sharks): unmeasured, M44 / M45 l4_ballcourt "combat 4": births and health (2026-11-20): matches, M44 l4_ballcourt panther 6532 against Lara (2026-11-20): differs, M45 l4_ballcourt poachers 6538 / 6539 without Lara (2026-11-20): differs, M44 / M45 l4_ballcourt poachers against panther 6532 (2026-11-28): differs, M45 / M44 Enemy move speeds, l4_ballcourt (2026-11-28): differs | OU-CMB-006, OU-CMB-008, OU-CMB-009 |
+| Objects / puzzles | partial | M52 Pole lever by hanging weight: unmeasured, M56 Push / pull blocks: matches, M58 Switches and levers: unmeasured, M67 Crushers: matches, M68 Flame jets: matches | — |
 | Vehicle | unverified | unmeasured here | — |
 | Camera / systems | — | unmeasured here | — |
 | Rendering | — | unmeasured here | — |
@@ -358,8 +358,7 @@ Matrix: [18_rituals_old.md](matrix/18_rituals_old.md). Units: `l6_ship_exterior`
 | Camera / systems | — | unmeasured here | — |
 | Rendering | — | unmeasured here | — |
 
-Self-tests: `ch18_bow_deck`, `ch18_engine_hall_to_cell`.
-Parked known gaps: `known_gaps/ch18_container_climb`.
+Self-tests: `ch18_bow_deck`, `ch18_container_climb`, `ch18_engine_hall_to_cell`.
 
 ## 19. Helheim (Level 7 - Arctic Sea, part 1)
 
@@ -425,10 +424,10 @@ Rows of REFERENCE_COMPARISON whose evidence names no chapter unit (synthetic sce
 | Traversal | 17 matches / 14 unmeasured |
 | Grapple | 9 unmeasured |
 | Swimming / water | 5 matches / 7 unmeasured |
-| Combat / AI | 1 differs / 1 matches / 15 unmeasured |
-| Objects / puzzles | 21 unmeasured |
+| Combat / AI | 3 differs / 2 matches / 15 unmeasured |
+| Objects / puzzles | 17 unmeasured |
 | Vehicle | 9 unmeasured |
 | Camera / systems | 4 matches / 12 unmeasured |
 | Rendering | — |
 
-Open bugs not tied to a chapter unit: OU-AUD-002, OU-AUD-004, OU-AUD-005, OU-CAM-003, OU-CAM-004, OU-CMB-002, OU-CMB-007, OU-GRP-001, OU-GRP-002, OU-PHY-002, OU-PHY-003, OU-PLY-001, OU-PLY-002, OU-PLY-003, OU-PLY-004, OU-PLY-005, OU-PLY-006, OU-PLY-009, OU-PLY-010, OU-PLY-016, OU-PZL-013, OU-REN-002, OU-REN-003, OU-REN-004, OU-REN-005, OU-REN-006, OU-REN-007, OU-REN-008, OU-SCR-005, OU-SWM-003, OU-TST-001, OU-TST-003, OU-UI-002, OU-UI-003, OU-VEH-001, OU-VK-005, OU-WAT-002, OU-WAT-008, OU-WAT-011, OU-WAT-013.
+Open bugs not tied to a chapter unit: OU-AUD-002, OU-AUD-004, OU-AUD-005, OU-CAM-003, OU-CAM-004, OU-CMB-002, OU-CMB-010, OU-CMB-011, OU-CMB-012, OU-GRP-001, OU-GRP-002, OU-PHY-002, OU-PHY-003, OU-PLY-001, OU-PLY-002, OU-PLY-003, OU-PLY-004, OU-PLY-005, OU-PLY-006, OU-PLY-009, OU-PLY-010, OU-PLY-016, OU-PZL-013, OU-REN-002, OU-REN-003, OU-REN-004, OU-REN-005, OU-REN-006, OU-REN-007, OU-REN-008, OU-SCR-005, OU-SWM-003, OU-TST-001, OU-UI-002, OU-UI-003, OU-VEH-001, OU-VK-005, OU-WAT-002, OU-WAT-008, OU-WAT-011, OU-WAT-013.
