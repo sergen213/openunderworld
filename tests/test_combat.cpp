@@ -622,7 +622,11 @@ TEST(Combat, AdrenalineModeDrainsAndSlowsTime) {
     game::DummyTarget t;
     t.pos = {3000, 0, 0}, t.hp = 1e6f;
     w->targets.push_back(&t);
-    for (int i = 0; i < 60 * 6; ++i) w->tick(guns(true));
+    // Fill the meter part way: a hit at 3000 deals round(32.5) = 33 = 0.066 of the 500 meter (damage dealt, 0x6F28C0,
+    // World::gainAdrenaline), one every 8/30 s (the pistols' combat_fire_overlay) = ~0.25 / s, less the 20 / s
+    // drain (0.04 / s): ~0.2 / s, so 4 s (draw included) leaves it near 0.75 [I: the old 6 s was timed to the 10-key
+    // refire and now fills it].
+    for (int i = 0; i < 60 * 4; ++i) w->tick(guns(true));
     const float meter = w->combat().adrenaline;
     ASSERT_GT(meter, 0.5f);
     ASSERT_LT(meter, 1.0f);
