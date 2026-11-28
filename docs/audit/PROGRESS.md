@@ -384,3 +384,41 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
   (11936c6). Self-test route 7 plans around walls met head on (73d83aa).
 - ou-asset `physics` / `collision` / `sections` dump subcommands (f0d6647, faf04f8).
 - Self-tests (7752c66): default 133 / 135 (the same two as 0.62.0), chart 86 / 135.
+
+## 2026-11-28 — batch 12 (release pending)
+
+Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
+
+- **Formats12** (P2-1): 19 synthetic rejection tests for the format loaders (cc4ee26); every docs/formats Validation
+  section names its tests (540c789); importer `parsePe` rejects a COFF header cut after the PE signature (e305dee);
+  OU-TST-003 fixed (0a0c699). Left for P2-2: hair-chain index, skin palette / terrain rejections, ZIP deflate,
+  effects truncation, physics parent < -1.
+- **Ch18Reach12** (P4-3): running jump (default controller) rushes (S289) only on result flag 2 / within 550, the
+  re-aimed S296 arc is timed by 0x72B5C0 → 0x7236E0, catch reach 1581 from the jump press (a1afda8; Wine traces at
+  containers 1763 / 1766); `ch18_container_climb` unparked and passing, tests/selftests/known_gaps/ gone (8203a9d).
+  Open: no chapter plays end to end (OU-TST-001); take-off run 25 vs tru.exe ~101 units; the arc aims at the hang pose,
+  tru.exe ~30 higher; chart mode fails the scenario at `down_the_stairs`.
+- **CombatWine12** (P3-6 part): l4_ballcourt panther and poachers measured from a chapter-4 save (a746a7f, 41dd756):
+  M44 / M45 sub-rows; OU-CMB-009 (enemy-vs-enemy targeting), 010 (panther blow 50 / 100 / 125), 011 (poacher fire
+  pattern, Lara's hit window), 012 (poacher walk speed) new; OU-CMB-008 now 2 of 3 runs (6a1955c). Not reached: M28,
+  M32-M39, M81-M83 (the saves carry pistols only; no thralls, spiders, bats or sharks).
+- **CombatFix12** (P7-10 combat): OU-CMB-007 fixed: enemy damage percentage by hit flag / class / type (0x63AD50 →
+  0x63AAA0 → 0x62DBD0, b4d8fe2), pistol refire on wp_handgun's combat_fire_overlay, 8 keys (717b964), comparison rows
+  match (8ac63fb). OU-CMB-006 stays Reproduced: senses match; engagement = the sense slots AddSenses fills (0x6647C0 /
+  0x664A30), not decoded (eea7557).
+- **Mechanisms12** (P3-5 + WineSweep10 recheck): M68, M67, M111, M65, M56 re-measured with wall-clock holds, no verdict
+  changed; M55 pressure pad (plate 221 / lock 70) matches; M25, M26, M52-M54, M57-M62 and OU-PZL-010 stay unmeasured
+  with the reasons in their rows (fa446b8, 07b2eb9).
+- **Compliance12** (P9-3, P11-6): REFERENCE_LEVELS rendering rows from the R classification (4b28ef1); PROGRESS entries
+  for 0.60.1-0.62.2 (ad115c0); BRIEF_COMPLIANCE refreshed (507e903, f2ff915: 273 / 45 / 4 / 2); BUGS status cells
+  carry the release (b97ab32); the M01 status format that broke `test_progress.py` on main (a11586e).
+- **Regress12** (in flight): ctest regressions that 0.62.x shipped with (found on main 4efab5f): `Game.Camera*` ×3,
+  `protected_camera_input`, `GameReal.PillarJumpLeavesASolidShaft`, `StreamReal.SaveContinuesBitIdentically`, 4
+  `game_replay_*`, 3 `render_golden_cliff_water_*`, self-tests `ch04_gate_room` and `grapple_swing`. 0.62.x ran only
+  the self-tests; every release runs the full ctest from now on.
+- **Isolation finding:** ctest entries that launch ou-game without XDG_DATA_HOME (`game_replay_*`, the smokes) read the
+  user's real profile.json; fix in flight (Regress12). Self-test save / load input now refuses a relative
+  XDG_DATA_HOME (e91d6e5).
+- **Tooling:** REA's Ghidra provider refuses the installed Ghidra 12.2 (supports 12.1.x); the user chose not to install
+  another, so decompile work stays on `decomp_all.c` (2026-11-20 export); REA's target-free tools remain usable.
+- **Comparison counts** (REFERENCE_COMPARISON "Counts"): 190 rows, 81 match, 9 differ, 100 unmeasured.
