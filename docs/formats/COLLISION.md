@@ -257,10 +257,9 @@ Terrain (0x18), a mesh or an array runs past its section, and when a face refere
 
 | Check | Enforced by |
 |---|---|
+| loader rejections (synthetic unit): face vertex ≥ vertex count; vertices / faces / BIH / terrain groups / mesh header / Terrain past the section; missing face, group or terrain pointer; section 0 not General | `Collision.LoaderRejectsMalformedMeshes` |
 | our BVH and queries (synthetic meshes) | `Collision.RaycastFloorAndWall`, `MaskAndIgnoredFaces`, `MatchesBruteForce`, `PartsMatchOneBuild`, `SphereAndCapsuleSweeps`, `ClosestPointAndMarkupFlags` |
 | real units parse and agree with the render terrain / tru.exe group gates | `CollisionRealData.PoolCollisionMarkupAndRenderAgreement`, `TerrainGroupEnableGatesQueries`, `CameraSkipsTheTerrainGroupsTruSkips`, `SightSkipsTheTerrainGroupsTruSkips`, `LaraSkipsTheTerrainGroupsTruSkipsForThePlayer` |
-
-Gap: no synthetic test feeds a malformed collision mesh (out-of-range face vertex, truncated arrays) to the loader.
 
 ## Open questions
 

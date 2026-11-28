@@ -479,10 +479,9 @@ its threads idle.
 |---|---|
 | every unit's script types and intros parse | `ScriptRealData.AllUnitsParse` |
 | VM semantics (synthetic) | `ScriptVm.ArithmeticRawWordBranchAndNativeCall`, `ScriptVm.StringCopyCompareAndConvert`, `ScriptVm.MoveUCopiesNativeWidthAndReferences`, `ScriptVm.SleepResumesNestedHandler`, `ScriptVm.SequenceReplacesParentHandler` |
+| parse rejections (synthetic): not a script section, version ≠ 4, an array without its count word, a pointer into a missing section, a header past the section, an unknown opcode; code starting with an operand | `ScriptParse.RejectsMalformedScriptTypes`, `ScriptParse.OperandWordsAndBuiltinCallU` |
 | shapes, volumes, planes, save round trips | `ScriptShapes.BoxSphereRotationAndPlane`, `ScriptRuntime.*` |
 | real behaviour | `ScriptRealData.*` (e.g. `BedroomSwitchOpensHouseDoor`), `ProgressionReal.*` |
-
-Gap: no synthetic test for the parse rejections (version, unknown opcode, operand-first code).
 
 ## Native binding table and builtin container calls
 

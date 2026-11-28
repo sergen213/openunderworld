@@ -177,10 +177,8 @@ parsing, `.sch` parsing, ticker scrolling, speaker stripping, cinematic subtitle
 | Data | Loader rejects | Enforced by |
 |---|---|---|
 | locals.bin (`locale::Strings`) | `cdc::FormatError`: header < 8 bytes; offset table past the data; an offset at or past the end; a final string without NUL. Getter: id out of range or offset 0 → no string; strings failing the exe's UTF-8 check are treated as the exe does (§1) | `Strings.RejectsTruncation`, `Strings.ExeUtf8Check`, `Strings.DecodesSyntheticTableWithExeSemantics`, `LocaleRealData.AllLocalsBinVariantsDecode`, `LocaleRealData.InstallLanguagesMapToTheirRecords` |
-| `.sch` (`parseMovieSchema`) | lenient: lines whose key is not the language (case-insensitive) or that lack a quoted text are skipped; never throws | `MovieSchema.ParsesTimedCuesPerLanguage`, `LocaleRealData.PrevontrMovieSubtitles` |
+| `.sch` (`parseMovieSchema`) | lenient: lines whose key is not the language (case-insensitive) or that lack a quoted text are skipped; a non-numeric `\(…)` reads as 0, an unclosed one ends the text, a trailing backslash is kept; never throws | `MovieSchema.ParsesTimedCuesPerLanguage`, `MovieSchema.MalformedLinesAreSkippedNotFatal`, `LocaleRealData.PrevontrMovieSubtitles` |
 | cinematic subtitles (`.mul`) | bad subtitle length / language → `FormatError` (AUDIO.md §10) | `Subtitles.CineBlobHasEveryLanguage`, `Subtitles.CineLinesDropSpeaker`, `AudioReal.SubtitleMatchesLocals` |
-
-Gap: no malformed-`.sch` test (the parser's skip behaviour is untested).
 
 ## 7. Round trip
 

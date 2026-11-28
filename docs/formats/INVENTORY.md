@@ -218,7 +218,7 @@ sources:
 | bigfile / patch index | truncated index → archive error; record past EOF; missing part; read errors | `Importer.TruncatedIndexIsArchiveError`, `Importer.RecordPastEofAndMissingPart`, `Importer.SyntheticRoundTripWithSplitParts` |
 | CDRM / DRM header (`--deep`) | DRM version ≠ 19, implausible header, CDRM block table / block truncated, stored block smaller than declared, zlib error, unknown block type, header past the payload: recorded per record, the scan continues | `Importer.SyntheticRoundTripWithSplitParts`; real `Importer.RealInstall` |
 | GOG hashdb ZIP | too small, no end of central directory, bad central / local header, member out of range or > 64 MiB, stored-size mismatch, method other than stored / deflate, inflate failure | `Importer.GogHashdbStoredZip` |
-| PE metadata | not MZ / PE, missing version resource pieces → no version info (not an error) | `Importer.RealInstall` |
+| PE metadata | not MZ / PE, a COFF header cut after the signature → not a PE image; a corrupt resource tree (entries, directory or version blob past the file) → header fields without version info (not an error) | `Importer.ParsePeRejectsCorruptImages` (synthetic), `Importer.RealInstall` |
 | manifests (`diff`) | — exit 0 identical, 1 different | `Importer.DiffDetectsFileAndRecordChanges`, `Importer.ExternalNameListFillsGapsAndCountsAgreement` |
 
-Gap: no synthetic test for the deflate path of the ZIP reader or a corrupt PE resource tree.
+Gap: no synthetic test for the deflate path of the ZIP reader.

@@ -114,8 +114,9 @@ list below describes the generic fallback.
   flags 0x80 / 0x800, shadow-caster bit and the blend < 4 rule).
 - `materialTextures`: relocation table < 20 bytes → no textures; entries whose section type is not 5 are skipped; a
   texture entry past the blob throws `cdc::FormatError`, which `decodeRenderResources` turns into a warning and drops
-  that render resource's meshes. Tested through `Model.SyntheticMesh` (material 50 → texture 9) and
-  `RealData.LaraTexturesAndModel`; **no** synthetic test of an out-of-range texture entry.
+  that render resource's meshes. Tests: `Model.MaterialTextureEntryOutOfRange` (synthetic: an entry past the blob
+  throws and drops the meshes with a warning; a 16-byte table has no textures), `Model.SyntheticMesh` (material 50 →
+  texture 9) and `RealData.LaraTexturesAndModel`.
 - ShaderLib containers: SHADERS.md "Validation".
 
 ## Open questions

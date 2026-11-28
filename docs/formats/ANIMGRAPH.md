@@ -147,6 +147,8 @@ Transition, 0x34 bytes, tag `0x2776`:
 `formats::loadAnimGraph` throws `cdc::FormatError` on: reads past the ObjectBase section; a pointer outside its
 expected section ("pointer outside the …"); an event or transition list that is missing or longer than 64; a null
 transition. `script::Runtime` catches it per object: logged to stderr, the object runs without a graph (`Script.cpp`).
-Tests: `AnimGraph.LcgAndTransitionPicks` (pick logic, synthetic), real-data `ProgressionReal.CombatCrateBreaksOnHit`,
+Tests: `AnimGraph.RejectsMalformedRecords` (synthetic one-state graph: a target outside the states, a list entry
+outside the transitions, a null transition, missing / 65-long transition and event lists, an event list past
+ObjectBase), `AnimGraph.LcgAndTransitionPicks` (pick logic, synthetic), real-data `ProgressionReal.CombatCrateBreaksOnHit`,
 `TempleRevealReopens`, `EndgameCredits`, `ChapelShadowPillars`, `CriticalGates`; survey `ProgressionReal.AnimGraphSurvey` /
-`AnimGraphRecords`. Gap: no synthetic test of the rejections above.
+`AnimGraphRecords`.
