@@ -537,8 +537,11 @@ std::optional<PeInfo> parsePe(const std::vector<uint8_t>& img) {
     if (d.size() < 0x40 || d[0] != 'M' || d[1] != 'Z') return std::nullopt;
     const uint32_t pe = *at<uint32_t>(d, 0x3C);
     if (at<uint32_t>(d, pe) != 0x00004550u) return std::nullopt;
+    // The COFF header (machine +4 .. optional-header size +20) must follow the signature (INVENTORY.md "Validation").
+    const auto machine = at<uint16_t>(d, size_t(pe) + 4);
+    if (!machine) return std::nullopt;
     PeInfo info;
-    info.machine = *at<uint16_t>(d, pe + 4);
+    info.machine = *machine;
     const uint16_t nsec = at<uint16_t>(d, pe + 6).value_or(0), optSize = at<uint16_t>(d, pe + 20).value_or(0);
     info.timestamp = at<uint32_t>(d, pe + 8).value_or(0);
     const size_t opt = pe + 24;

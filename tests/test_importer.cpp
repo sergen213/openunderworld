@@ -246,6 +246,51 @@ TEST(Importer, DiffDetectsFileAndRecordChanges) {
     EXPECT_TRUE(sizeChanged);
 }
 
+// INVENTORY.md "Validation": parsePe on synthetic images. Not MZ / no PE signature / a COFF header cut after the
+// signature -> nullopt; a corrupt resource tree (directory entries past the file, an entry offset past the file, a
+// version blob past the file) -> the header fields without version info.
+TEST(Importer, ParsePeRejectsCorruptImages) {
+    Bytes img(0x400, 0);
+    const auto put16 = [&](size_t o, uint16_t v) { std::memcpy(&img[o], &v, 2); };
+    const auto put32 = [&](size_t o, uint32_t v) { std::memcpy(&img[o], &v, 4); };
+    img[0] = 'M', img[1] = 'Z';
+    put32(0x3C, 0x40);
+    put32(0x40, 0x00004550);                                  // "PE\0\0"
+    put16(0x44, 0x14C), put16(0x46, 1), put32(0x48, 0x48A2C0E1), put16(0x54, 0xE0);
+    put16(0x58, 0x10B);                                       // PE32 optional header
+    put32(0x58 + 96 + 16, 0x1000);                            // resource directory RVA
+    put32(0x138 + 8, 0x200), put32(0x138 + 12, 0x1000), put32(0x138 + 16, 0x200), put32(0x138 + 20, 0x200);
+    put16(0x200 + 14, 1), put32(0x210, 16), put32(0x214, 0x80000018); // RT_VERSION -> directory at +0x18
+    put16(0x218 + 14, 0xFFFF);                                 // 65 535 entries: far past the file
+    const auto info = parsePe(img);
+    ASSERT_TRUE(info);
+    EXPECT_EQ(info->machine, 0x14C);
+    EXPECT_EQ(info->timestamp, 0x48A2C0E1u);
+    EXPECT_FALSE(info->fixedFileVersion);
+    EXPECT_TRUE(info->strings.empty());
+    put32(0x214, 0x80007FF0); // the name directory past the file
+    ASSERT_TRUE(parsePe(img));
+    EXPECT_FALSE(parsePe(img)->fixedFileVersion);
+    // name -> language -> data entry {rva 0x1100, size 0x10000}: the blob runs past the file
+    put32(0x214, 0x80000018), put16(0x218 + 14, 1), put32(0x22C, 0x80000030);
+    put16(0x230 + 14, 1), put32(0x244, 0x48), put32(0x248, 0x1100), put32(0x24C, 0x10000);
+    ASSERT_TRUE(parsePe(img));
+    EXPECT_FALSE(parsePe(img)->fixedFileVersion);
+
+    EXPECT_FALSE(parsePe(Bytes(img.begin(), img.begin() + 0x44))) << "COFF header cut after the signature";
+    auto bad = img;
+    bad[0x40] = 'X';
+    EXPECT_FALSE(parsePe(bad)) << "no PE signature";
+    bad = img;
+    const uint32_t farAway = 0x7FFFFFF0;
+    std::memcpy(&bad[0x3C], &farAway, 4);
+    EXPECT_FALSE(parsePe(bad)) << "e_lfanew past the file";
+    bad = img;
+    bad[1] = 'Y';
+    EXPECT_FALSE(parsePe(bad)) << "not MZ";
+    EXPECT_FALSE(parsePe(Bytes(0x3F, 'M'))) << "under 0x40 bytes";
+}
+
 TEST(Importer, GogHashdbStoredZip) {
     TempDir t;
     Bytes table;
