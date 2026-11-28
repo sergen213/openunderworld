@@ -332,6 +332,8 @@ TEST(SelfTest, SaveDirectoryGuard) {
     EXPECT_FALSE(app::selftest::unsafeSaveReason().empty()) << "the user's own";
     setenv("XDG_DATA_HOME", "/tmp/ou-selftest-home/.local/share/", 1);
     EXPECT_FALSE(app::selftest::unsafeSaveReason().empty()) << "the user's own, spelt with a slash";
+    setenv("XDG_DATA_HOME", "selftest/x.report.json.data", 1);
+    EXPECT_FALSE(app::selftest::unsafeSaveReason().empty()) << "relative: ignored, so the user's own";
     setenv("XDG_DATA_HOME", "/tmp/ou-selftest-data", 1);
     EXPECT_TRUE(app::selftest::unsafeSaveReason().empty());
     restore("XDG_DATA_HOME", data), restore("HOME", home);

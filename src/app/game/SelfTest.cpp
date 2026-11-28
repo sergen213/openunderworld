@@ -403,6 +403,8 @@ Value selftest::engineProbe(const Engine& e, std::string_view n) {
 std::string selftest::unsafeSaveReason() {
     const char* data = std::getenv("XDG_DATA_HOME");
     if (!data || !*data) return "XDG_DATA_HOME is not set (saves would go to the user's ~/.local/share)";
+    // A relative value is ignored (XDG base directory spec; config::dataHome falls back to ~/.local/share).
+    if (!std::filesystem::path(data).is_absolute()) return "XDG_DATA_HOME is relative (ignored: saves would go to the user's ~/.local/share)";
     const char* home = std::getenv("HOME");
     const auto norm = [](const std::filesystem::path& p) { // resolved, no trailing separator
         std::error_code ec;
