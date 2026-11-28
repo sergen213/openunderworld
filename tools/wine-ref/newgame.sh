@@ -10,4 +10,8 @@ i=0; until $W wkey click "Tomb Raider: Underworld - Setup" Ok | grep -q clicked 
 sleep 30
 k() { $W wkey key $1 250 > /dev/null; sleep ${2:-6}; }
 k 26; k 0D; k 25; k 0D 8; k 0D 90
+# on a loaded machine a press can be lost (seen 2026-11-28: left at the difficulty screen): Return while the front
+# end still shows (main state 10) until the player exists
+i=0; until $W wmem state | grep '^main 1 ' | grep -qv 'player 00000000' || [ $i -ge 12 ]; do
+    $W wmem state | grep -q '^main 10 ' && $W wkey key 0D 250 > /dev/null; sleep 15; i=$((i+1)); done
 $W wmem mask
