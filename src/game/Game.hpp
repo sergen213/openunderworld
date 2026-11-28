@@ -517,6 +517,7 @@ struct PlayerState {
     float runOffHold = 0; // Run: seconds left of the run-off hold over an edge with a ledge (Player::groundMove)
     float landTime = 0;   // Land: seconds since she landed (the chart's state time of the landing group S1276)
     float prepTime = 0;   // JumpPrep: seconds since the take-off state began
+    float prepRun = 0;    // JumpPrep: horizontal distance run since the running take-off began (the jump press)
     bool prepInPlace = false; // JumpPrep off a balance beam: no run-up, the stick is read when the take-off clip ends
     float pullWait = -1;  // Hang: seconds since Jump was pressed with a top to climb onto (chart S439); -1 = not waiting
     // Chimney jumps (WallJump.cpp). jumpStart: where the current jump took off (tru.exe's jump query +0x40, player state

@@ -609,6 +609,7 @@ tested behaviour happen.
 | `ch17_maze_to_relic_door` | l5_valaskjalf_entry | Valhalla: the maze's first half on foot from inside the gate to the relic-room door 7227 (41 000 units, 2530 down), which is shut and stays shut |
 | `ch17_hammer_chamber` | l5_valaskjalf | Valhalla C17-70: from checkpoint 7067 a running jump catches the chamber block's edge 1542 (790 over the floor), the pull-up (clearance class 2: the hang clearance's rays pass terrain group 5, the smooth ramp over the steps, as tru.exe's player rays skip TerrainGroupExtra 0x800 groups), up the steps into volume 6866: 250_val_hammer, chapter 6 in l6_ship_exterior, Mjolnir drawn |
 | `ch18_bow_deck` | chapter 6 start | Rituals Old leg 1: Change Weapon once = the secondary, twice = Mjolnir; a bolt; nobody on the bow, the first soldiers once she heads down to the container deck; `fight 9000 90 all` hunts both (generators 7661 / 7662) down with bolts, unhurt |
+| `ch18_container_climb` | chapter 6 start | Rituals Old leg 2: ch18_bow_deck's steps by input, then the walkthrough's container climb: the high climb onto the lone container 1765, the running jump north to the two-high stack 1763 (re-aimed at its rim) and up; from its far end the running jump south over the lone container to the three-high stack 1766 (635 up, 1278 beyond the double's edge): S296's re-aimed arc onto its rim. tru.exe under Wine (2026-11-28) catches that rim from take-offs 1151.3 .. 1466.3 short of it and not from 1487.7: the capsule entry's 1581 from her root at the jump press (`Player::aimGroundJump`); the rush (S535) only on the result record's flag 2. Not chained yet: the triple stacks to the upper deck's ledge 1775 and checkpoint 7666, the upper deck, helipad and stern (checkpoints 7667 .. 7672), the hallways and ch18_engine_hall_to_cell |
 | `ch18_engine_hall_to_cell` | l6_ship_engine_hall | Rituals Old last leg: with the hammer from checkpoint 7557 through the hall firing on the run, volume 7566, plane 7565 -> 270_shp_escape -> chapter 7 in l7_thin_ice, unhurt |
 | `ch19_thin_ice_dive` | chapter 7 start | section 19 (C19-01, C19-02): cinematic 9071 leaves her swimming under the ice in l7_arctic_sea (checkpoint 9094); the unit's constructor sets the puzzle up (wheels 9095 / 9096 vt 62, 9098 / 9103 vt 63); 63 s of diving on the tanks to the front of the building, breath 1.0 throughout (autopilot `swim` lines) |
 | `ch19_arctic_sea_stone_niche` | l7_arctic_sea | section 19 (C19-17, C19-18), swimming: the locked drawbridge wheel 9103 refuses (chains 9114 / 9115 rattle, bridge 9116 stays up); power stone 9273 lifted, carried to niche 9120 and seated (9120 vt 56, rune strip 9137 lit, the unit counts a key); with one stone the wheel still refuses |
@@ -623,13 +624,10 @@ tested behaviour happen.
 | `ch20_yggdrasil_reveal` | l7_yggdrasil → l7_yggdrasil_hall01 | section 20 (C20-17, C20-18): volume 8804 from checkpoint 8792, cinematic object 8773 leaves her at checkpoint 8775; the thralls after it met with the hammer |
 
 `tests/selftests/known_gaps/` holds scenarios for behaviour that does not work yet; they fail today and are not
-registered with ctest. Run them by hand; move one up a directory when it passes. Now (`ch13_temple_block_topple`
-moved up 2026-11-20: OU-PZL-008 (b), the rope's bends on bodies; before it `ch09_shrine_shaft_descent`,
-`ch04_column_hall_perches`, `ch05_natla_room`, `ch06_hallway_roll` and `ch06_second_shaft_exit`):
-
-| known gap | level | fails at | cause |
-|---|---|---|---|
-| `ch18_container_climb` | chapter 6 start | `running_jump_to_the_triple_stack` | ch18_bow_deck's steps by input, then the container climb: the high climb onto the lone container 1765, the running jump north to the two-high stack 1763 (re-aimed at its rim) and up; from its far end the running jump south to the three-high stack 1766 is not re-aimed: the double's edge is already 1278 from that rim, beyond our running re-aim cap (`kRunJumpReach` 1233, Player.cpp: measured under Wine on one ledge 782 over the floor, 1222.9 re-aimed, 1243.4 not). Whether tru.exe reaches farther for this lower rim (636 up), or the walkthrough's stack is another one, is not measured [U]. Then: the triple stacks to the upper deck's ledge 1775 and checkpoint 7666, the upper deck, helipad and stern (checkpoints 7667 .. 7672), the hallways and ch18_engine_hall_to_cell |
+registered with ctest. Run them by hand; move one up a directory when it passes. None now (`ch18_container_climb` moved
+up 2026-11-28: the running jump's capsule-entry reach and S289's rush / re-aim rule, measured under Wine; before it
+`ch13_temple_block_topple`, `ch09_shrine_shaft_descent`, `ch04_column_hall_perches`, `ch05_natla_room`,
+`ch06_hallway_roll` and `ch06_second_shaft_exit`).
 
 Each shipped scenario fails when its mechanic does not happen (checked by running altered copies, 2026-11-10):
 `puzzle_pole_block_door` without the two pole steps fails at `jump_to_the_pole` (state `idle`, not `polehang`);

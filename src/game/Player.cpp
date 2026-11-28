@@ -2893,9 +2893,10 @@ void Player::poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 // offset 505.69) at its hang [O], timed by the hit frame [I]. Running (tru.exe under Wine, l4_temple ledge 1204, 782
 // over the floor): close in (take-offs 204..614) S535's straight rush, 11 ticks onto the hang; farther (649..1222.9)
 // a re-aimed arc, launch ~59 up a frame, 10.5 frames in the air for 781..1218; from 1243.4 nothing [O]. Ours: a hit by
-// the record's capsule entry (2) rushes, by its box (4) arcs, rising to the hang and arriving at the arc's top (10.5
-// frames for 1204), the box no farther than kRunJumpReach [I: tru.exe's chart keys S535 / S296 on cond 0x2BA and the
-// ledge class; ledges in the hurdle bands (5..7) go to hurdle states there, which ours does not model]. Only ledges
+// the result record's flag 2 (the hit within 550 of her root) rushes (S535), any other arcs (S296), rising to the hang
+// and arriving at the arc's top (10.5 frames for 1204); the box entry (4) no farther than kRunJumpReach, the capsule
+// entry (2) under 1581 from her root at the press [O: chart S289 keys S535 / S296 on cond 0x2BA and the ledge class;
+// I: ledges in the hurdle bands (5..7) go to hurdle states there, which ours does not model]. Only ledges
 // kQueryStep or more over the root count [I: lower ones are landed on, vaulted or caught as they are]. Under Wine, a
 // standing jump on the far side of l3_main_hall's 817-high ledge 944 rose its plain 201.6 (the wall-side test refuses
 // it) [O]. Returns false (no ledge met).
@@ -3136,7 +3137,11 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
     if (running && !perch) {
         const vec2 sd = segDir(m, j.seg), out = vec2(-sd.y, sd.x) * j.side;
         const int cls = ledgeClassTable(j.markup, j.seg, j.t, hit, out, f, {j.from, q.v, q.gravity, j.frames}).value_or(0);
-        if (j.entry == 2 && (cls < 5 || cls > 7)) { // the capsule entry: S535's straight rush onto the hang
+        // S289: S535's straight rush onto the hang when the result record set flag 2 (groundAim: the hit within 550 of
+        // her root, or 448 and under 9 frames), else S296's re-aimed jump, whichever record entry hit [O-data: chart S289
+        // on cond 0x2BA; O-runtime: tru.exe under Wine, l6_ship_exterior triple stack 1766 (635 over her) from the double
+        // stack 1763: take-offs 1151.3 .. 1466.3 from its rim are S296 arcs onto it (the capsule entry), 1487.7 a plain jump]
+        if ((aim.flags & (1u << 2)) && (cls < 5 || cls > 7)) {
             s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeT = j.t, s_.ledgeSide = j.side, s_.polePara = false;
             s_.vel = (goal - s_.pos) / kRush;
             s_.flight = kRush;
@@ -3146,13 +3151,33 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
         // the box entry's reach (measured on a ledge over the hurdle bands; S289 sends classes 5..7 to the hurdle states)
         const vec3 led = hit + markupVelocity(j.markup, j.seg, hit) * (j.frames / 30.0f);
         if (j.entry == 4 && (cls < 5 || cls > 7) && glm::length(xy(led - s_.pos)) > kRunJumpReach) return false;
+        // the capsule entry's test {36, her root, the hit, 1581}: horizontally under 1581 plus the drop, from where she
+        // was at the jump press, not at the take-off [O: record 0x2AB8C entry 2; O-runtime: tru.exe under Wine at 1766
+        // above, caught from a take-off 1466.3 short of its rim and not from 1487.7, its take-off state S280 running 5
+        // ticks (106 units) after the press, so 1572.5 / 1593.9 from the press root; I: that the press-time result
+        // decides (the run state's q1 has q26's arc), no later query refusing it]
+        const vec3 press = s_.pos - vec3(f * s_.prepRun, 0);
+        if (j.entry == 2 && glm::length(xy(led - press)) >= 1581.0f + std::max(0.0f, press.z - led.z)) return false;
     }
-    // 0x73EDC0 re-aims the flight at the hang (a perch: its point, timed by the hit frame [I]); a running jump's box
-    // catch rises to it, arriving at the top, unless the hit frame comes later [I: l4_temple ledge 1204 rose 10.5 frames;
-    // stone 8368 of l7_yggdrasil_end, 18 over her, was caught 12.5 frames after the take-off (w-GapsB10/s2/j1.txt), its
-    // hit frame 12.39]. The target leads a moving markup by the flight time (reaimJump).
+    // 0x73EDC0 re-aims the flight at the hang (a perch: its point, timed by the hit frame [I]). A running jump's S296
+    // flight rising to the hang is timed as 0x72B5C0 -> 0x7236E0 solves it (gravity 5.72443 a frame^2): a launch of
+    // 44.47 up a frame reaching the rise on its way down (the earlier root within 474.08 flat, player data +0xC04), else
+    // the apex just at it, at least 8 frames (data +0xC08) [O: decomp; O-data lara.drm; O-runtime: tru.exe under Wine,
+    // l6_ship_exterior 1766 (above) 44.47 up and 10 frames from every take-off, l4_temple 1204 ~59 up and 10.5 frames;
+    // I: the 44.47 launch taken from those traces, its source not traced; ours' target is the hang pose, tru.exe's a catch
+    // point ~30 higher (1766: 11.7 frames here)]. A hang at or below her keeps the hit frame [I: stone 8368 of
+    // l7_yggdrasil_end, 18 over her, was caught 12.5 frames after the take-off (w-GapsB10/s2/j1.txt), its hit frame
+    // 12.39]. The target leads a moving markup by the flight time (reaimJump).
     const vec3 d = goal - s_.pos;
-    const float time = running && j.entry == 4 && d.z > 0 ? std::max(std::sqrt(2 * d.z / t_.gravity), j.frames / 30.0f) : j.frames / 30.0f;
+    float time = j.frames / 30.0f;
+    if (running && !perch && d.z > 0) {
+        constexpr float vz = 44.47f, g = kQueryG;
+        const float disc = vz * vz - 2 * g * d.z;
+        const float frames = disc < 0 ? std::sqrt(2 * d.z / g)
+                       : (glm::length(xy(d)) < 474.083f && vz > std::sqrt(disc)) ? (vz - std::sqrt(disc)) / g
+                                                                               : (vz + std::sqrt(disc)) / g;
+        time = std::max(frames, 8.0f) / 30.0f;
+    }
     s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side, s_.aimPerch = perch, s_.aimLeft = time;
     s_.vel = aimVelocity(s_.vel, s_.pos, goal + markupVelocity(j.markup, j.seg, hit) * time, time, t_.gravity);
     return true;
@@ -3361,7 +3386,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             s_.runJump = (s_.state == State::Run && !starting) || (wantsMove && diff > 1.75f);
             if (s_.runJump && s_.state != State::Run) s_.yaw = target;
             s_.state = State::JumpPrep; // launch velocity is set when the take-off ends
-            s_.prepTime = 0, s_.prepInPlace = false;
+            s_.prepTime = 0, s_.prepRun = 0, s_.prepInPlace = false;
             // the stick jump runs on under the run start's root motion until it leaves the ground (JumpPrep)
             play(s_.runJump ? "ng_running_jump_forwards" : wantsMove ? "ng_run_start" : "ng_standing_jump", false);
             break;
@@ -3622,7 +3647,11 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         s_.prepTime += dt;
         if (run && wantsMove) s_.yaw = approachAngle(s_.yaw, target, t_.stickJumpTurn * dt);
         const vec3 d = rotYaw(run && wantsMove ? target : s_.yaw, advanceClip(dt));
-        if (running || run) groundMove(d, dt);
+        if (running || run) {
+            const vec2 from = xy(s_.pos);
+            groundMove(d, dt);
+            s_.prepRun += glm::length(xy(s_.pos) - from);
+        }
         if (s_.state != State::JumpPrep) break; // fell off during the take-off
         if (run ? s_.prepTime * 30.0f < t_.stickJumpFrames - 1e-3f : !clipDone()) break; // still on the ground
         // off a balance beam (prepInPlace): no run-up, the stick held at the take-off gives the jump along it [I]
