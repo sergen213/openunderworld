@@ -185,7 +185,7 @@ TEST(VehicleReal, ShootsFromTheBike) {
     std::printf("bike shooting: %d shots on target (%llu fired), %.0f damage, yaw %.2f..%.2f\n", onTarget,
                 (unsigned long long)w.combat().shotsFired, shotDamage, minYaw, maxYaw);
     EXPECT_TRUE(drawnRiding);
-    EXPECT_GE(onTarget, 3); // three refires (10/30 s) while it is ahead, then it is behind
+    EXPECT_GE(onTarget, 3); // three refires (8/30 s) while it is ahead, then it is behind
     EXPECT_GE(shotDamage, 3 * w.anims().weapons[0].damage[2]);
     EXPECT_EQ(leftGun, 0);
     EXPECT_GT(maxYaw - minYaw, 0.5f); // the replay's right curve

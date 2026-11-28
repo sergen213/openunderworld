@@ -41,8 +41,11 @@ float angleBetween(glm::vec3 a, glm::vec3 b) {
 // Per weapon: Lara's clips in its DRM and their lengths [O] (keys at 30 Hz). The shot is the fire clip's animation event
 // 0x75 (0x716F30 -> message 0x19B -> fire 0x6C9E50), at frame 0 of every such clip [O]; the next shot waits for the clip
 // to end (WeaponDef::refire, decoded from the clip's length).
-// - pistols: one shot per hand's fire clip (combat_pistol_RfireA/LfireA, 10 keys, the 0x75 hand byte 0 / 1), hands
-//   alternate; equip 6 keys, unequip 19, reload 21 (wp_handgun).
+// - pistols: one shot per wp_handgun's combat_fire_overlay / _left (8 keys, 0x75 at frame 0, hand byte 0 / 1; the
+//   DRM's anim patterns 0 / 83 play them, while combat_pistol_RfireA/LfireA (10 keys, also carrying a 0x75) have no
+//   pattern), hands alternate: tru.exe fires every 281 ms under Wine (MenuDriver11 bc-pistols-run1, 21 intervals
+//   252..302 at ~16 ms frames) = 8 keys + [I] the frame on which the next request starts; equip 6 keys, unequip 19,
+//   reload 21.
 // - uzi: one shot per the uzi's own combat_fire_overlay (3 keys), hands alternate; wp_uzi's own combat_pistols_equip /
 //   unequip (15 keys each) and reload (21); the pistol aim grid and fire clips of wp_uzi.
 // - shotgun: combat_shotgun_fire_* (13 keys; the 0x75 is on _UL) then combat_shotgun_pump (25) before the next shot;
@@ -67,7 +70,7 @@ struct WeaponInfo {
     float fire = 13 / 30.0f;                   // two-handed: length of the fire_* cells
 };
 const WeaponInfo kWeapons[kWeaponCount] = {
-    {"wp_handgun", "pistols", false, "combat_pistol_RfireA", 6 / 30.0f, 19 / 30.0f, 21 / 30.0f, "combat_pistols_equip",
+    {"wp_handgun", "pistols", false, "combat_fire_overlay", 6 / 30.0f, 19 / 30.0f, 21 / 30.0f, "combat_pistols_equip",
      "combat_pistols_unequip", "combat_pistols_reload"},
     {"wp_uzi", "uzi", false, "combat_fire_overlay", 15 / 30.0f, 15 / 30.0f, 21 / 30.0f, "combat_pistols_equip",
      "combat_pistols_unequip", "combat_pistols_reload"},

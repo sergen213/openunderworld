@@ -19,8 +19,8 @@
      "expect": [{"probe": "weapon.shots_fired", "min": 12},
                 {"probe": "enemies.alive", "max": 4, "note": "three spiders shot dead"},
                 {"probe": "enemy.4035.alive", "eq": false},
-                {"probe": "target.0.hits", "min": 8},
-                {"probe": "target.0.health", "min": 60, "max": 460, "note": "8..16 hits of 30..40"},
+                {"probe": "target.0.hits", "min": 8, "max": 23, "note": "a shot every 8/30 s at most (wp_handgun combat_fire_overlay; Wine 281 ms)"},
+                {"probe": "target.0.health", "max": 460, "note": "8 or more hits of 30..40"},
                 {"probe": "player.adrenaline", "min": 0.5, "note": "the meter fills by damage dealt (500 = full)"},
                 {"probe": "player.dead", "eq": false}]}
   ]

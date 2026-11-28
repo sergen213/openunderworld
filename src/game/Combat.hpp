@@ -228,9 +228,9 @@ struct WeaponDef {
     float projectileSpeed = 0;
     std::array<float, 2> projectileGravity{0, 0};
     // Seconds between shots: the length of the clip whose event 0x75 fires (0x716F30 -> message 0x19B -> 0x6C9E50; every
-    // such clip has it at frame 0), plus the shotgun's pump: pistols / uzi combat_pistol_RfireA / the uzi's
-    // combat_fire_overlay, two-handed combat_shotgun_fire_UL / combat_rifle_fire_UL, Mjolnir ground_fire_idle.
-    float refire = 10 / 30.0f;
+    // such clip has it at frame 0), plus the shotgun's pump: pistols / uzi each DRM's combat_fire_overlay (8 / 3 keys),
+    // two-handed combat_shotgun_fire_UL / combat_rifle_fire_UL, Mjolnir ground_fire_idle.
+    float refire = 8 / 30.0f;
     // Event 0x7x commands of the weapon DRM's animation lists (info & 3 == 2: record +8 = command, frame +2): per clip name,
     // {command, 30 Hz frame}. 0x75 shot (byte +2: hand), 0x76 / 0x77 / 0x78 gun into the hand (0x6F64C0), 0x74 gun
     // stowed (0x6E8FC0), 0x4B Mjolnir's ground pound (0x6E68B0). Empty without the data.
