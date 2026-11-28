@@ -315,3 +315,72 @@ every tools/wine-ref entry point now refuses a prefix with such links (`wref_pri
 - **Rope11:** OU-PZL-008 (b): rope bends as 5 kg Jolt bodies jointed to the touched body (0x699A50 / 0x4E1260 /
   0x6B3570); the ch13 statue head topples ([I] pull 87 kg: fifth tug vs tru.exe's eighth).
 - **Full ctest on int/batch11** (private kwin, NVMe data, game_vulkan_rt_smoke included): 100 % of 1123 passed.
+
+## 2026-11-20 … 2026-11-21 — releases 0.60.1-0.60.4 (user reports, between batches)
+
+Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
+
+- **0.60.1** (7e9d159): OU-WAT-016, a flat fog-coloured band over the l2_cliffclimb horizon under Enhanced water: the
+  sea mesh (terrain section 11280, submesh 5) curls up into a rim; `render::waterRestZ` + `water.vert` clamp it to
+  its rest height (1adb0e0). All 75 units swept; the other reflective seas are single-height.
+- **0.60.2** (c07c407): the loading screen stays up and keeps drawing through the level load (window responsive),
+  then the game fades in from black over a second, as tru.exe (4dbcac3).
+- **0.60.3** (5007857): the loading screen animated as tru.exe: emblem turning clockwise, chapter title and story
+  written in letter by letter, held until the text is out (any press skips), fade-out over the game (96661cb; speeds
+  from Wine captures). Level loads cancel the old level's queued neighbour loads first (8f859ad).
+- **0.60.4** (ab13637): weather. Every level load clears the script weather and the pools (tru.exe 0x539A60,
+  dde71a4), so the prologue rain no longer follows Lara; tru.exe's snow flake pool; splash and roof rays through Jolt
+  segment queries (582c56b, b25c123; test abe6331 against the l4_ballcourt collision); docs on tru.exe weather and
+  l5_startsnow snow density (12b463d, d82c0ee, 86f6ea9). ctest 1126 / 1126 (`game_vulkan_rt_smoke` excluded).
+
+## 2026-11-22 — release 0.61.0: Enhanced weather in the world
+
+- Enhanced rain and snow fall in world space (`fx::Precip`, e3e2cb2, b7e9d44): rain as short drops with rings and
+  droplets, a Jolt cover grid keeps it off under roofs; snow builds up on open upward ground and objects and melts
+  after it stops, Lara's snow coat sheds when she moves (92a3774); GRAPHICS > SNOW BUILD-UP /
+  `--snow-accumulation`. The Original preset keeps tru.exe's camera-tied weather. Thin-ice snowflakes white again.
+- Off the main thread: `Scene::segmentCaster` (45e4727), `fx::PrecipWorker` one frame behind (63cd9a2, 0130469):
+  main-thread cost from ~2.3 ms to under 0.2 ms a frame (CHANGELOG).
+- ctest 1130 / 1130 (`game_vulkan_rt_smoke` excluded).
+
+## 2026-11-22 — release 0.62.0: experimental chart traversal (P5-2 / P7-2)
+
+- **Chart runtime** (ecb3e34, a0a290a, e796330, e47282a): Lara's state chart loaded from lara.drm (1445 states /
+  2374 transitions / 69 events) and run as tru.exe runs it; `--chart-shadow` / `--chart-trace`, `ou-game chart-dump
+  [--coverage]`; catalogue and runtime notes in docs/re/PLAYER_CHART.md. Conditions and actions ported by group:
+  A ground / landing (78c5370), B ledge / hang / shimmy / hurdle (959526a), J jump / air / jump target (a26e45a),
+  CD climb / ladder / pillar / pole / beam / wall hug / water (9c90703), plus the shared markup search (tru.exe
+  0x7296C0, d427f31) and many class tests and point sources after it.
+- **Drive mode** (47cb0fd): `--traversal chart` (or `"game": {"traversal": "chart"}`) lets the chart decide her
+  traversal; anim layer blend (0x437BA0 / 0x4428A0, 6ce3c14), ledge hang target and crossfade window (0x74ED30 /
+  0x441FB0, ca35033), family holds (8b939af), slope slide, water hand-over. Off by default.
+- **Wine corpus**: lockstep player-chart tracer `chart.exe` and corpus sessions (0c93074), `tools/chart-replay.sh` +
+  `chart-compare.py` (3bdd8c2) replay the Wine takes and score them.
+- **Shared changes** (both controllers): tru.exe's move-stick pair filter (0x483520, eb5e635, 35f4948; autopilot and
+  four self-test expectations re-measured: 21d7118, 3323efc); camera starts 7 s look-idle after a spawn / load
+  (0x5FF7F0, f348752); pole camera from the markup's command block (0x601D30, 322de95); player rays meet only objects
+  with oflags 0x08 (0x48EBC0, c73fcf2); markups carry their MUD flags (5cad9ba).
+- Self-tests (release commit 1ae1a78): default controller 131 / 133 (gate-room roll, grapple-swing jump-off, both
+  from the stick filter), chart 85 / 133.
+
+## 2026-11-23 — release 0.62.1
+
+- config.json hand edits survive: `saveChanges` writes only what a tool changed (60c14d6), the menu no longer resets
+  `game.traversal` (957e523), launcher merges on Save and gains the Traversal choice and Launch options (b0c8ab2).
+- Mirrored animations take their bone pairs from the model's mirror table (tru.exe 0x433540, bed8b29).
+- Lara's anim events fire once per pass from the clip start (0x43CC10, cd15c1b), on tru.exe's 0.50001-frame step
+  (30953ad), with the worn outfit's sound set (0x583490 / 0x583440, 9d89397); Wine-matched.
+- Chart: hurdle targets (0x73DD70, 8c15e6c), chimney wall jumps (f098b53), the 18-entry ledge class table (df54efb),
+  free-climb hold grip (abf9b50), move sweep (3a0b589, cf9f5b8), root rotation keys the short way (7416c4f).
+- Self-tests (cf98223): default 133 / 135, chart 79 / 135 (nine later-chapter regressions against 0.62.0).
+
+## 2026-11-23 — release 0.62.2
+
+- Death ragdoll: a fatal landing builds her ragdoll with the death clip at once (DeathState_Entry 0x75AA50 type 4,
+  a424d8f); joint impacts play DTP 961 through the joint-sound manager (0x4F2840, df250d1).
+- Chart: ladder hold offset decoded (0x708830 +0x4D branch, c7a5c55) and mode-3 rung alignment (1352295);
+  drop-to-hang blend (c7bf4fb) and mode-3 ledge node alignment (049ad61); free-climb flight check (0x728320,
+  60cca74), hold turn (fcbd492); air contacts keep the flight velocity (4edd4e4); too-steep ground event 457
+  (11936c6). Self-test route 7 plans around walls met head on (73d83aa).
+- ou-asset `physics` / `collision` / `sections` dump subcommands (f0d6647, faf04f8).
+- Self-tests (7752c66): default 133 / 135 (the same two as 0.62.0), chart 86 / 135.
