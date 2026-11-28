@@ -169,7 +169,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PHY-001 | physics | Body-A motion and fixed riders on a freed body A not simulated (fixed joints done, ecf03db) | Fixed-verified (0.56.0, merge 02b7a09: poses follow body A; fixed riders follow a freed body A [I: mass not merged]) | pre-existing | C-JOINT |
 | OU-PHY-002 | physics | Push-block / Thor-mechanism speed fitted to one block trace | Open | pre-existing | C-MEASURE |
 | OU-PHY-003 | physics | Damping of loose bodies without a physics record unproven (template 0.01 never reaches the integrator) | Needs-Windows-ref | pre-existing | C-MEASURE |
-| OU-TST-001 | tests | No walkthrough section plays end to end; 1 parked known-gap scenario (`ch18_container_climb` chain; 14 at the audit, 11 at 0.58.0; `ch13_temple_block_topple` moved up 2026-11-20) | Open | pre-existing | — |
+| OU-TST-001 | tests | No walkthrough section plays end to end; no parked known-gap scenario (14 at the audit, 11 at 0.58.0; `ch13_temple_block_topple` moved up 2026-11-20, `ch18_container_climb` 2026-11-28) | Open | pre-existing | — |
 | OU-TST-002 | tests | The self-test autopilot does not fight (blocks combat legs ch11 / ch18) | Fixed-verified (0.60.0, batch 11: autopilot `fight`; `ch11_stairhall_spiders`, `ch18_bow_deck` `the_first_soldiers`) | pre-existing | — |
 | OU-DOC-001 | docs | Chapter matrices mark implemented mechanics as NOT IMPLEMENTED | Fixed-verified | doc drift | C-DOC |
 | OU-DOC-002 | docs | Contradictions between ROADMAP rows / RENDERING / REFERENCE_COMPARISON / GAMEPLAY | Open (mostly fixed) | doc drift | C-DOC |
@@ -1731,9 +1731,11 @@ fitted to one block trace (ROADMAP L87, REPORT §6, §8.4). Status · Origin: Op
 (`tests/selftests/known_gaps/ch13_temple_block_topple.json`; batch 10 unparked the rest, docs/audit/PROGRESS.md).
 Batch 11: the prologue's legs do not chain (from the bedroom floor into the beam pocket, C01-05, and the molding /
 chest route, C01-09 / C01-10, have no input route), so chapter 6 was chained from its start instead
-(`known_gaps/ch18_container_climb`: bow, the first fight, two container climbs; it stops at the jump to the
-three-high stack: 1278 from its rim, past our running re-aim cap of 1233 that was measured on one 782-high ledge;
-tru.exe's reach for this 636-high rim is not measured). Status · Origin: Open · pre-existing.
+(`ch18_container_climb`: bow, the first fight, two container climbs). Batch 12 unparked it: tru.exe under Wine makes
+the jump to the three-high stack (take-offs 1151.3 .. 1466.3 short of its rim caught by S296's re-aimed arc, 1487.7
+not: the capsule entry's 1581 from her root at the press); ours had rushed onto it (S535 for any capsule-entry hit)
+and now arcs on the result record's flag-2 rule. No known-gap scenario is parked now. Status · Origin: Open ·
+pre-existing.
 
 **OU-TST-002 Autopilot does not fight** — blocked ch11 (spiders) and ch18 (deck fights) legs (REPORT §7-8). Fixed in
 batch 11: autopilot line `fight [R] [SECONDS] [all]` (`src/app/game/Autopilot.cpp`, docs/SELFTEST.md): target lock +
@@ -1741,7 +1743,7 @@ fire on the enemies aware of her (or all), backing off / closing in when blocked
 pack when low. Verified by `ch11_stairhall_spiders` (seven spiders killed on the way to checkpoint 4699) and
 `ch18_bow_deck` `the_first_soldiers` (generators 7661 / 7662 killed with bolts); both fail with the fight lines
 replaced by waits. The ch11 thrall fight stays unplayed (OU-CMB-005: the thralls do not appear); the ch18 container
-climb is the next gap (`known_gaps/ch18_container_climb`). Status · Origin: Fixed · pre-existing (test-tool gap).
+climb was the next gap (`ch18_container_climb`, unparked in batch 12). Status · Origin: Fixed · pre-existing (test-tool gap).
 
 **OU-DOC-001 Chapter matrices stale**
 - `docs/matrix/NN_*.md` keep rows `NOT IMPLEMENTED` for mechanics that landed in 0.42-0.46: chimney jumps (C08-05,
