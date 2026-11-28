@@ -144,6 +144,13 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         // takes to stagger (EnemyHealth::m_damageSinceMove, TRLAU-menu-hook) — unconfirmed.
         t->tuning.staggerDamage = read<float>(drm->sections[h->section], h->offset + 0xC);
     }
+    if (const auto r = field(0x5C); r && r->offset + 0x844 <= drm->sections[r->section].data.size()) { // EnemyTuning::DamageScale
+        const cdc::Section& s = drm->sections[r->section];
+        const auto f = [&](uint32_t off) { return read<float>(s, r->offset + off); };
+        auto& d = t->tuning.damageScale;
+        d.flag = f(0x838), d.class6 = f(0x820), d.class10 = f(0x824), d.class13 = f(0x828), d.class14 = f(0x83C), d.class16 = f(0x840);
+        d.type1 = f(0x814), d.type2 = f(0x81C), d.type3 = f(0x818);
+    }
     if (const auto s = field(0x30)) t->tuning.senses = t->tuning.combatSenses = readSenses(drm->sections[s->section], s->offset);
     if (const auto s = field(0x38)) t->tuning.combatSenses = readSenses(drm->sections[s->section], s->offset);
     if (const auto w = field(0x20)) { // 0x614400 -> 0x614950 attaches it: {+2 gun, +8 segment field} (guns 2 / 3 at +4 / +6, none here)

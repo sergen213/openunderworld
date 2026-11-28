@@ -239,6 +239,26 @@ TEST(Ai, HitReactionThenDeath) {
     EXPECT_EQ(e.state().clipTime, e.type().clip(Role::Death)->durationSeconds()); // holds the last frame
 }
 
+// 0x62DBD0: a hit loses the type's percentage by the hit's flag / class / type before it reaches the health (OU-CMB-007).
+TEST(Ai, DamageScaleByHitType) {
+    auto t = std::make_shared<game::ai::EnemyType>(*syntheticType());
+    t->tuning.damageScale.type1 = 80, t->tuning.damageScale.type2 = 75, t->tuning.damageScale.class6 = 50;
+    std::vector<game::Damageable*> targets;
+    game::ai::Enemies es(&targets);
+    auto& e = es.add(t, 1, {0, 0, 0}, 0);
+    const float full = e.health();
+    game::Hit h{40, {}, {-1, 0, 0}, game::Team::Player};
+    h.damageType = 1; // pistol bullet
+    e.onHit(h);
+    EXPECT_FLOAT_EQ(e.health(), full - 32);
+    h.damageType = 2, h.damageClass = 6; // class before type
+    e.onHit(h);
+    EXPECT_FLOAT_EQ(e.health(), full - 32 - 20);
+    h.damageClass = 0, h.damageType = 3; // no entry: 100
+    e.onHit(h);
+    EXPECT_FLOAT_EQ(e.health(), full - 32 - 20 - 40);
+}
+
 TEST(Ai, LedgesAreAvoided) {
     // Enemy on a 600-high platform (x < 1000, deeper than maxDrop); Lara below it, in sight past the edge.
     CollisionMesh m;
@@ -968,6 +988,10 @@ TEST(AiReal, DecodedSensesAttacksDeaths) {
     EXPECT_EQ(p.attacks[4].clip, "rifle_bash");                  // +0x84
     EXPECT_TRUE(poacher->ranged());
     EXPECT_EQ(poacher->weapon, 114); // wp_akrifle
+    // Damage taken (list node +0x5C record, 0x62DBD0): pistol / rifle bullets (type 1) 75 %, shotgun (type 2) 300 %
+    EXPECT_EQ(p.damageScale.type1, 75);
+    EXPECT_EQ(p.damageScale.type2, 300);
+    EXPECT_EQ(p.damageScale.flag, 10000);
     EXPECT_EQ(p.attackDamage, 100); // rifle_bash record, light
     EXPECT_EQ(p.attackType, game::kDamageLight);
     ASSERT_EQ(p.deaths.size(), 6u);
@@ -979,6 +1003,8 @@ TEST(AiReal, DecodedSensesAttacksDeaths) {
 
     const auto panther = game::ai::loadEnemyType(bf, "cat_panther");
     const auto& c = panther->tuning;
+    EXPECT_EQ(c.damageScale.type1, 80); // Wine bc-pistols-run1: 27.3..25.5 a hit against 34.1..30.9 unscaled
+    EXPECT_EQ(c.damageScale.type2, 75);
     cone(c.senses.eye, 11061, 120, 60), cone(c.senses.body[0], 9481, 60, 30), cone(c.senses.body[1], 2370, 180, 90);
     EXPECT_FALSE(c.senses.ray); // byte +0x44 set
     EXPECT_FALSE(panther->ranged()); // +0x9C names a +0x7C clip, but cats carry no weapon
@@ -2068,6 +2094,9 @@ TEST(AiReal, Survey) {
             std::fprintf(stderr, "TYPE %s class %d beh %d hp %.0f/%.0f/%.0f stagger %.0f r %.0f h %.0f weapon %u spawnable %d attacks %zu\n", n.c_str(),
                          t->enemyClass, t->behaviour, t->tuning.healthLevels[0], t->tuning.health, t->tuning.healthLevels[2],
                          t->tuning.staggerDamage, t->tuning.radius, t->tuning.height, t->weapon, t->spawnable(), t->tuning.attacks.size());
+            const auto& ds = t->tuning.damageScale;
+            std::fprintf(stderr, "  dmg%% flag %.0f c6 %.0f c10 %.0f c13 %.0f c14 %.0f c16 %.0f t1 %.0f t2 %.0f t3 %.0f\n", ds.flag, ds.class6,
+                         ds.class10, ds.class13, ds.class14, ds.class16, ds.type1, ds.type2, ds.type3);
             const auto& rg = t->tuning.regenerate;
             std::fprintf(stderr, "  regen clip '%s' up '%s' time %.2f kills", rg.clip.c_str(), rg.up.c_str(), rg.time);
             for (const auto& k : rg.kills) std::fprintf(stderr, " {src %d type %d flag %d}", k.source, k.type, k.flag);
