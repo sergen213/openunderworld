@@ -123,6 +123,10 @@ placed with `ref tpv` on the near side of trigger plane 6543 and walked over it,
 (docs/REFERENCE_COMPARISON.md M31 / M44 / M45, BUGS OU-CMB-006..008). The "no enemy after a goto" of earlier sessions
 was not the goto: l4_ballcourt's enemies are dormant intros that only its trigger planes birth, and teleports do not
 cross a one-sided plane.
+`sessions/l4_ballcourt_poachers.sh` (batch 12) runs the same births from the save, then puts Lara next to the panther
+and in view of the poachers (their fire, the panther's blows, the poachers' fight with the panther: BUGS
+OU-CMB-008..012); `sessions/save_enemies.sh` loads any save, lists its enemies and logs one enemy's blows on a Lara
+put next to it. `ours/enemytypes.cpp` dumps what ours decodes per enemy type (records, role clips' root speeds).
 
 `sessions/render_capture.sh` records every D3D9 call of a new game with apitrace's `d3d9.dll` wrapper (apitrace 14.0
 win32 release, `lib/wrappers/d3d9.dll`, copied next to tru.exe in a private game copy; it forwards to the prefix's DXVK
