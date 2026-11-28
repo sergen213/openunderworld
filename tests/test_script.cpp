@@ -9,6 +9,7 @@
 
 #include <bit>
 #include <cstdlib>
+#include <cstring>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -1354,6 +1355,43 @@ TEST(ScriptParse, OperandWordsAndBuiltinCallU) {
     EXPECT_EQ(e[0].builtinIndex, 3);
     const std::vector<CodeWord> operandFirst = {{0xBEEBBEEB, fn}, {0x7B000000}};
     EXPECT_THROW(decodeCode(operandFirst), cdc::FormatError);
+}
+
+// SCRIPTS.md "Validation": parseScriptType rejects a non-script section, a version other than 4, an array without its
+// count word and a pointer into a missing section; decodeCode rejects an unknown opcode (operand-first code above).
+TEST(ScriptParse, RejectsMalformedScriptTypes) {
+    std::vector<uint8_t> data(0x40, 0);
+    data[0] = 4;
+    std::vector<uint32_t> words{0, 0, 0, 0, 0}; // empty relocation table
+    std::vector<uint8_t> rel;
+    auto type = cdc::SectionType::Script;
+    const auto parse = [&] {
+        rel.assign(4 * words.size(), 0);
+        std::memcpy(rel.data(), words.data(), rel.size());
+        cdc::Drm d;
+        cdc::Section s{};
+        s.type = type, s.id = 77, s.data = data, s.relocations = rel;
+        d.sections.push_back(s);
+        return parseScriptType(d, 0);
+    };
+    EXPECT_EQ(parse().id, 77u);
+    EXPECT_TRUE(parse().functions.empty());
+    type = cdc::SectionType::DtpData;
+    EXPECT_THROW(parse(), cdc::FormatError) << "not a script section";
+    type = cdc::SectionType::Script;
+    data[0] = 3;
+    EXPECT_THROW(parse(), cdc::FormatError) << "version 3";
+    data[0] = 4;
+    words = {1, 0, 0, 0, 0, 0x2C, 0x00}; // members array at offset 0: no count word before it
+    EXPECT_THROW(parse(), cdc::FormatError) << "array without a count";
+    words = {0, 1, 0, 0, 0, 3 | (0x2Cu / 4) << 14, 8u << 6}; // members array -> section 3 (of 1), offset 8
+    EXPECT_THROW(parse(), cdc::FormatError) << "pointer into a missing section";
+    data.resize(8);
+    words = {0, 0, 0, 0, 0};
+    EXPECT_THROW(parse(), cdc::FormatError) << "header past the section";
+
+    EXPECT_THROW(decodeCode(std::vector<CodeWord>{{uint32_t(kOpCount) << 24}}), cdc::FormatError) << "unknown opcode";
+    EXPECT_THROW(decodeCode(std::vector<CodeWord>{{0xFF000000}}), cdc::FormatError) << "opcode 0xFF";
 }
 
 // DYNARRAY builtins (NativeBuiltInImpl records 0x8A7718) over the VM's array model: the member's field is the count,

@@ -73,10 +73,10 @@ fallback; the scene loader records a warning).
 | BC1 mip-chain sizes and decode | `Texture.Bc1MipChainAndDecode` |
 | BGRA swizzle, BC3 alpha | `Texture.Bgra8SwizzleAndBc3Alpha`, real data `RealData.Bgra8ChannelOrder` |
 | cube faces; chain one byte short, bad size, short header → rejected | `Texture.CubeFacesAndBadSizes` |
+| non-zero palette size, unknown format (0x14), bad magic → rejected with a reason | `Texture.RejectsPaletteAndUnknownFormat` |
 | real textures decode | `RealData.LaraTexturesAndModel` |
 
-Gap: no test for the palette and unknown-format rejections; the install survey (0 size errors) is a tool run
-(`ou-asset textures`), not a test.
+The install survey (0 size errors) is a tool run (`ou-asset textures`), not a test.
 
 ## Open questions
 

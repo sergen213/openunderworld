@@ -109,64 +109,92 @@ TEST(Texture, CubeFacesAndBadSizes) {
     EXPECT_FALSE(formats::decodeTexture(section(cdc::SectionType::Texture, 1, {1, 2, 3})));
 }
 
+// TEXTURES.md "Validation": a palette and an unknown format are rejected with a reason, not decoded.
+TEST(Texture, RejectsPaletteAndUnknownFormat) {
+    std::vector<uint8_t> px(8);
+    auto data = pcd(0x31545844, 4, 4, 0, 0, px);
+    ASSERT_TRUE(formats::decodeTexture(section(cdc::SectionType::Texture, 1, data)));
+    std::string why;
+    set32(data, 12, 16); // palette size
+    EXPECT_FALSE(formats::decodeTexture(section(cdc::SectionType::Texture, 1, data), &why));
+    EXPECT_FALSE(why.empty());
+    why.clear();
+    data = pcd(0x14, 4, 4, 0, 0, px); // D3DFMT_R8G8B8: never used by TRU
+    EXPECT_FALSE(formats::decodeTexture(section(cdc::SectionType::Texture, 1, data), &why));
+    EXPECT_FALSE(why.empty());
+    data = pcd(0x31545844, 4, 4, 0, 0, px);
+    data[0] = 'X'; // magic
+    EXPECT_FALSE(formats::decodeTexture(section(cdc::SectionType::Texture, 1, data)));
+}
+
+namespace {
 // Synthetic RenderResource type 26 with the layout documented in MESHES.md:
 // one batch of 3 vertices {float3 pos, D3DCOLOR normal, SHORT2 uv}, one primgroup with
-// material 0 -> material section 50 -> texture 9 (category 1).
-TEST(Model, SyntheticMesh) {
-    std::vector<uint8_t> d(16, 0); // resource header {Mesh*, tex*, mat*, ?}
-    const size_t M = d.size();
-    d.resize(M + 0x80, 0);
-    set32(d, M, 0x6873654D);
-    set32(d, M + 0x0C, 3);            // numIndices
-    const size_t decl = d.size();
-    put32(d, 0); put32(d, 0); put16(d, 3); put16(d, 20); put32(d, 0);
-    put32(d, 0xD2F7D823); put16(d, 0); put16(d, 2);
-    put32(d, 0x36F5E414); put16(d, 12); put16(d, 5);
-    put32(d, 0x8317902A); put16(d, 16); put16(d, 0x13);
-    const size_t verts = d.size();
-    const float p[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 0, 1}};
-    for (auto& q : p) {
-        for (float f : q) putf(d, f);
-        d.insert(d.end(), {127, 0, 128, 0});   // B,G,R: normal (0,-1,0) after *2-1 -> x=R
-        put16(d, 2048); put16(d, 1024);       // uv (1, 0.5)
+// material 0 -> material section 50 -> texture 9 (category 1). drm() views the members: keep the object alive.
+struct SynthMesh {
+    std::vector<uint8_t> d, rel, md, mrel;
+    size_t M = 0, decl = 0, verts = 0, idx = 0, batch = 0, pg = 0;
+    SynthMesh() : d(16, 0) { // resource header {Mesh*, tex*, mat*, ?}
+        M = d.size();
+        d.resize(M + 0x80, 0);
+        set32(d, M, 0x6873654D);
+        set32(d, M + 0x0C, 3);            // numIndices
+        decl = d.size();
+        put32(d, 0); put32(d, 0); put16(d, 3); put16(d, 20); put32(d, 0);
+        put32(d, 0xD2F7D823); put16(d, 0); put16(d, 2);
+        put32(d, 0x36F5E414); put16(d, 12); put16(d, 5);
+        put32(d, 0x8317902A); put16(d, 16); put16(d, 0x13);
+        verts = d.size();
+        const float p[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 0, 1}};
+        for (auto& q : p) {
+            for (float f : q) putf(d, f);
+            d.insert(d.end(), {127, 0, 128, 0});   // B,G,R: normal (0,-1,0) after *2-1 -> x=R
+            put16(d, 2048); put16(d, 1024);       // uv (1, 0.5)
+        }
+        idx = d.size();
+        put16(d, 0); put16(d, 1); put16(d, 2); put16(d, 0);
+        batch = d.size();
+        d.resize(batch + 0x34, 0);
+        set32(d, batch + 0x08, 1);
+        set32(d, batch + 0x14, uint32_t(verts - M));
+        set32(d, batch + 0x24, uint32_t(decl - M));
+        set32(d, batch + 0x28, 3);
+        set32(d, batch + 0x30, 1);
+        pg = d.size();
+        d.resize(pg + 0x40, 0);
+        set32(d, pg + 0x14, 1);
+        set32(d, pg + 0x28, 0);
+        const size_t mats = d.size();
+        put32(d, 1); put32(d, 50);
+        set32(d, M + 0x6C, uint32_t(pg - M));
+        set32(d, M + 0x70, uint32_t(batch - M));
+        set32(d, M + 0x78, uint32_t(idx - M));
+        d[M + 0x7C] = 1; d[M + 0x7E] = 1;
+        put32(rel, 2); for (int i = 0; i < 4; ++i) put32(rel, 0);
+        put32(rel, 0); put32(rel, uint32_t(M));
+        put32(rel, 8); put32(rel, uint32_t(mats));
+        // Material: one texture entry at offset 16, referenced by a type-5 resource relocation.
+        md.assign(32, 0);
+        set32(md, 16, 9);
+        set32(md, 24, 1); // category 1 = diffuse
+        put32(mrel, 0); put32(mrel, 0); put32(mrel, 0); put32(mrel, 0); put32(mrel, 1); // table 5
+        put32(mrel, (16 / 4) | (5u << 25));
     }
-    const size_t idx = d.size();
-    put16(d, 0); put16(d, 1); put16(d, 2); put16(d, 0);
-    const size_t batch = d.size();
-    d.resize(batch + 0x34, 0);
-    set32(d, batch + 0x08, 1);
-    set32(d, batch + 0x14, uint32_t(verts - M));
-    set32(d, batch + 0x24, uint32_t(decl - M));
-    set32(d, batch + 0x28, 3);
-    set32(d, batch + 0x30, 1);
-    const size_t pg = d.size();
-    d.resize(pg + 0x40, 0);
-    set32(d, pg + 0x14, 1);
-    set32(d, pg + 0x28, 0);
-    const size_t mats = d.size();
-    put32(d, 1); put32(d, 50);
-    set32(d, M + 0x6C, uint32_t(pg - M));
-    set32(d, M + 0x70, uint32_t(batch - M));
-    set32(d, M + 0x78, uint32_t(idx - M));
-    d[M + 0x7C] = 1; d[M + 0x7E] = 1;
-    std::vector<uint8_t> rel;
-    put32(rel, 2); for (int i = 0; i < 4; ++i) put32(rel, 0);
-    put32(rel, 0); put32(rel, uint32_t(M));
-    put32(rel, 8); put32(rel, uint32_t(mats));
+    cdc::Drm drm() const {
+        cdc::Drm drm;
+        auto s = section(cdc::SectionType::RenderResource, 1, d, rel);
+        s.packed = 26u << 1;
+        drm.sections.push_back(s);
+        drm.sections.push_back(section(cdc::SectionType::Material, 50, md, mrel));
+        return drm;
+    }
+};
+void set16(std::vector<uint8_t>& v, size_t off, uint16_t x) { v[off] = uint8_t(x), v[off + 1] = uint8_t(x >> 8); }
+} // namespace
 
-    // Material: one texture entry at offset 16, referenced by a type-5 resource relocation.
-    std::vector<uint8_t> md(32, 0);
-    set32(md, 16, 9);
-    set32(md, 24, 1); // category 1 = diffuse
-    std::vector<uint8_t> mrel;
-    put32(mrel, 0); put32(mrel, 0); put32(mrel, 0); put32(mrel, 0); put32(mrel, 1); // table 5
-    put32(mrel, (16 / 4) | (5u << 25));
-
-    cdc::Drm drm;
-    auto s = section(cdc::SectionType::RenderResource, 1, d, rel);
-    s.packed = 26u << 1;
-    drm.sections.push_back(s);
-    drm.sections.push_back(section(cdc::SectionType::Material, 50, md, mrel));
+TEST(Model, SyntheticMesh) {
+    SynthMesh sm;
+    auto drm = sm.drm();
     std::vector<std::string> w;
     const auto meshes = formats::decodeModels(drm, w, "synthetic");
     ASSERT_EQ(meshes.size(), 1u) << (w.empty() ? "" : w[0]);
@@ -181,12 +209,47 @@ TEST(Model, SyntheticMesh) {
     EXPECT_FLOAT_EQ(m.vertices[0].uv[1], 0.5f);
 
     // Without texcoords and without material textures the batch is skipped with a warning.
-    set32(d, decl + 32, 0x12345678); // texcoord element -> unknown hash (sections view `d`)
+    set32(sm.d, sm.decl + 32, 0x12345678); // texcoord element -> unknown hash (sections view `d`)
     drm.sections[1].relocations = {};
     w.clear();
     EXPECT_TRUE(formats::decodeModels(drm, w, "synthetic").empty());
     ASSERT_EQ(w.size(), 1u);
     EXPECT_NE(w[0].find("skipped"), std::string::npos);
+}
+
+// MESHES.md "Validation": a corrupt index buffer, primgroup, declaration or header drops the resource's meshes with
+// a warning naming the error (decodeRenderResources catches decodeModel's cdc::FormatError).
+TEST(Model, CorruptMeshesAreDroppedWithAWarning) {
+    const auto rejects = [](const char* error, auto&& corrupt) {
+        SynthMesh m;
+        corrupt(m);
+        std::vector<std::string> w;
+        EXPECT_TRUE(formats::decodeModels(m.drm(), w, "synthetic").empty()) << error;
+        ASSERT_EQ(w.size(), 1u) << error;
+        EXPECT_NE(w[0].find(error), std::string::npos) << w[0];
+    };
+    rejects("index out of vertex range", [](SynthMesh& m) { set16(m.d, m.idx + 4, 3); });
+    rejects("primgroup outside index buffer", [](SynthMesh& m) { set32(m.d, m.pg + 0x10, 1); });
+    rejects("primgroup count mismatch", [](SynthMesh& m) { set32(m.d, m.batch + 0x08, 2); });
+    rejects("vertex declaration without position", [](SynthMesh& m) { set32(m.d, m.decl + 16, 0x11111111); });
+    rejects("vertex element outside stride", [](SynthMesh& m) { set16(m.d, m.decl + 28, 18); }); // normal at 18 + 4 > 20
+    rejects("no Mesh header", [](SynthMesh& m) { set32(m.d, m.M, 0); });
+    rejects("past section end", [](SynthMesh& m) { set32(m.d, m.M + 0x0C, 0x30000); }); // index buffer
+    rejects("past section end", [](SynthMesh& m) { set32(m.d, m.batch + 0x28, 1000); }); // vertices
+}
+
+// MATERIALS.md "Validation": a texture entry past the material blob throws; through decodeModels the resource's
+// meshes are dropped with a warning. A relocation table under 20 bytes has no textures.
+TEST(Model, MaterialTextureEntryOutOfRange) {
+    SynthMesh m;
+    EXPECT_EQ(formats::materialTextures(section(cdc::SectionType::Material, 50, m.md, m.mrel)).size(), 1u);
+    set32(m.mrel, 20, (32 / 4) | (5u << 25)); // entry at 32: past the 32-byte blob
+    EXPECT_THROW(formats::materialTextures(section(cdc::SectionType::Material, 50, m.md, m.mrel)), cdc::FormatError);
+    std::vector<std::string> w;
+    EXPECT_TRUE(formats::decodeModels(m.drm(), w, "synthetic").empty());
+    EXPECT_EQ(w.size(), 1u);
+    const std::vector<uint8_t> shortTable(16);
+    EXPECT_TRUE(formats::materialTextures(section(cdc::SectionType::Material, 50, m.md, shortTable)).empty());
 }
 
 // ---- Real data (skipped without OU_GAME_DIR) -------------------------------------------
@@ -656,6 +719,87 @@ TEST(Level, ParseUnitLights) {
     EXPECT_FLOAT_EQ(e.sunAxes[1][1], 1.f);
 }
 
+// LEVELS.md / LIGHTING.md "Validation": parseUnit throws cdc::FormatError on a malformed nav graph, nav link, portal
+// name, irradiance region / probe or light DTP instead of reading garbage; a light whose DTP is absent is skipped.
+TEST(Level, RejectsMalformedNavPortalsIrradianceAndLightDtps) {
+    using cdc::SectionType;
+    std::vector<uint8_t> level(0x94), unitData(0x400), cells(0x40), nav(0x200), irr(0x200), terrain(0x110);
+    set32(cells, 0x1C, 50); // cell group +0x1C: the irradiance DTP (resource reference)
+    const auto cellRel = relocs({{0x00, 0x20}}, {}, {{0x1C, uint32_t(SectionType::DtpData)}});
+    std::vector<Ext> levelPtrs{{0x74, 1, 0}, {0x90, 2, 0}};
+    std::vector<uint8_t> levelRel, unitRel = relocs({}), navRel = relocs({}), irrRel = relocs({}), terrainRel = relocs({});
+    std::vector<uint8_t> lightDtp; // absent while empty
+    const std::vector<uint8_t> noRel = relocs({});
+    cdc::Drm d;
+    const auto parse = [&] {
+        levelRel = relocs({}, levelPtrs);
+        d.sections = {section(SectionType::General, 0, level, levelRel), section(SectionType::DtpData, 9, unitData, unitRel),
+                      section(SectionType::General, 0, cells, cellRel), section(SectionType::General, 0, nav, navRel),
+                      section(SectionType::DtpData, 50, irr, irrRel), section(SectionType::General, 0, terrain, terrainRel)};
+        if (!lightDtp.empty()) d.sections.push_back(section(SectionType::DtpData, 60, lightDtp, noRel));
+        return formats::parseUnit(d);
+    };
+    EXPECT_NO_THROW(parse()) << "the minimal unit parses";
+
+    // Nav graph: Level+0x60 -> {-1, ...}, resource at +0x1C {u8 0 = little-endian, ..., +4 u32 version 8, +8 count}.
+    levelPtrs.push_back({0x60, 3, 0});
+    set32(nav, 0, 0xFFFFFFFF);
+    set32(nav, 0x20, 7);
+    EXPECT_THROW(parse(), cdc::FormatError) << "version 7";
+    set32(nav, 0x20, 8), nav[0x1C] = 1;
+    EXPECT_THROW(parse(), cdc::FormatError) << "big-endian";
+    nav[0x1C] = 0;
+    set32(nav, 0x24, 1), set32(nav, 0x28 + 8, 0x1000); // one graph whose areas run past the section
+    EXPECT_THROW(parse(), cdc::FormatError) << "graph past the section";
+    set32(nav, 0x24, 0);
+    EXPECT_TRUE(parse().navGraphs.empty());
+
+    // Nav links: unit data +0x44 count, +0x48 -> record pointers; a record has 2 or 4 points (+0x6C).
+    set32(unitData, 0x44, 1);
+    unitRel = relocs({{0x48, 0x100}, {0x100, 0x110}});
+    set32(unitData, 0x110 + 0x6C, 3);
+    EXPECT_THROW(parse(), cdc::FormatError) << "3 points";
+    set32(unitData, 0x110 + 0x6C, 2);
+    EXPECT_EQ(parse().navLinks.size(), 1u);
+    set32(unitData, 0x44, 2);
+    EXPECT_THROW(parse(), cdc::FormatError) << "second record pointer missing";
+    set32(unitData, 0x44, 0);
+
+    // Portals: Level+0 -> Terrain {i16, i16 count, -> 0x100-byte portals}; the unit name must end within 128 bytes.
+    levelPtrs.push_back({0x00, 5, 0});
+    std::fill(terrain.begin() + 0x10, terrain.end(), uint8_t('a'));
+    terrain[2] = 1;
+    terrainRel = relocs({{4, 0x10}});
+    EXPECT_THROW(parse(), cdc::FormatError) << "name not terminated";
+    terrain[0x10 + 20] = 0;
+    const auto withPortal = parse();
+    ASSERT_EQ(withPortal.portals.size(), 1u);
+    EXPECT_EQ(withPortal.portals[0].toUnit, std::string(20, 'a'));
+    terrain[2] = 2;
+    EXPECT_THROW(parse(), cdc::FormatError) << "second portal past the section";
+    terrain[2] = 1;
+
+    // Irradiance DTP {u32 regions, root*, region*[]}: regions and probes must point into the DTP itself.
+    set32(irr, 0, 1);
+    irrRel = relocs({}, {{8, 0, 0}});
+    EXPECT_THROW(parse(), cdc::FormatError) << "region outside its DTP";
+    irrRel = relocs({});
+    EXPECT_THROW(parse(), cdc::FormatError) << "region pointer missing";
+    set32(irr, 0x10 + 0x20, 1);
+    irrRel = relocs({{8, 0x10}}, {{0x34, 0, 0}});
+    EXPECT_THROW(parse(), cdc::FormatError) << "probe outside its DTP";
+    irrRel = relocs({{8, 0x10}, {0x34, 0x80}});
+    EXPECT_EQ(parse().environment.irradiance.probes.size(), 1u);
+
+    // Lights: unit data +0 count, +4 -> record pointers; record +0x48 = light DTP (resource reference).
+    set32(unitData, 0x00, 1), set32(unitData, 0x200 + 0x48, 60);
+    for (int i = 0; i < 3; ++i) setf(unitData, 0x200 + 4 * (5 * i), 1.f);
+    unitRel = relocs({{0x04, 0x40}, {0x40, 0x200}}, {}, {{0x248, uint32_t(SectionType::DtpData)}});
+    EXPECT_TRUE(parse().environment.lights.empty()) << "DTP absent: skipped";
+    lightDtp.assign(0x100, 0); // a point light DTP without its 0x1C.. falloff table
+    EXPECT_THROW(parse(), cdc::FormatError) << "short light DTP";
+}
+
 TEST(Level, ObjectRenderModelsFollowsObjectBase) {
     constexpr uint32_t kDtp = 7, kRender = 12;
     std::vector<uint8_t> object(0x8C), root(0xB8), model(0x68), modelNoRender(0x68);
@@ -1027,6 +1171,54 @@ TEST(AnimGraph, LcgAndTransitionPicks) {
     g.states[2].out = {8};
     EXPECT_EQ(g.pickUse(2, 0x1, 0, seed), -1);
     EXPECT_EQ(g.pickUse(2, 0x1, 5.05f, seed), 8);
+}
+
+// ANIMGRAPH.md "Validation": loadAnimGraph on a synthetic class-6 record (one state, one transition back to it);
+// pointers outside the record lists, missing or overlong lists, null transitions and reads past ObjectBase throw.
+TEST(AnimGraph, RejectsMalformedRecords) {
+    std::vector<uint8_t> object(12), ob(0x140);
+    set32(object, 0, 10);
+    const auto objRel = relocs({}, {}, {{0, uint32_t(cdc::SectionType::DtpData)}});
+    ob[0x12] = 6, ob[0x14] = 0x0B, ob[0x15] = 0xB0; // record at 0x10: class 6, tag 0xB00B
+    ob[0x80] = 0x14, ob[0x81] = 0x27;               // state 0x2714 at 0x80
+    set32(ob, 0x80 + 0x14, 1);                      // one outgoing transition, list at +0x18
+    ob[0xB0] = 0x76, ob[0xB1] = 0x27;               // transition 0x2776 at 0xB0, target +0x14, events +0x1C/+0x20
+    // record +0x30 / +0x34 -> holders -> first state / transition; state list -> transition; transition -> state
+    std::map<uint32_t, uint32_t> ptr{{0xC8, 0x10}, {0x40, 0x60}, {0x44, 0x64}, {0x60, 0x80}, {0x64, 0xB0},
+                                     {0x98, 0x100}, {0x100, 0xB0}, {0xC4, 0x80}};
+    std::vector<uint8_t> obRel;
+    const auto load = [&] {
+        obRel = relocs({ptr.begin(), ptr.end()});
+        cdc::Drm d;
+        d.sections = {section(cdc::SectionType::Object, 572, object, objRel), section(cdc::SectionType::DtpData, 10, ob, obRel)};
+        return formats::loadAnimGraph(d);
+    };
+    const auto g = load();
+    ASSERT_TRUE(g);
+    ASSERT_EQ(g->states.size(), 1u);
+    ASSERT_EQ(g->transitions.size(), 1u);
+    EXPECT_EQ(g->states[0].out, (std::vector<uint32_t>{0}));
+    EXPECT_EQ(g->transitions[0].target, 0);
+
+    const auto throwsWith = [&](auto&& change, auto&& restore, const char* what) {
+        change();
+        EXPECT_THROW(load(), cdc::FormatError) << what;
+        restore();
+        EXPECT_NO_THROW(load()) << what << " (restored)";
+    };
+    throwsWith([&] { ptr[0xC4] = 0x90; }, [&] { ptr[0xC4] = 0x80; }, "transition target outside the states");
+    throwsWith([&] { ptr[0x100] = 0x90; }, [&] { ptr[0x100] = 0xB0; }, "state list entry outside the transitions");
+    throwsWith([&] { ptr.erase(0x100); }, [&] { ptr[0x100] = 0xB0; }, "null transition");
+    throwsWith([&] { ptr.erase(0x98); }, [&] { ptr[0x98] = 0x100; }, "transition list missing");
+    throwsWith([&] { set32(ob, 0x94, 65); }, [&] { set32(ob, 0x94, 1); }, "transition list longer than 64");
+    throwsWith([&] { set32(ob, 0xCC, 1); }, [&] { set32(ob, 0xCC, 0); }, "event list missing");
+    throwsWith([&] { set32(ob, 0xCC, 65), ptr[0xD0] = 0x120; }, [&] { set32(ob, 0xCC, 0), ptr.erase(0xD0); }, "event list longer than 64");
+    throwsWith([&] { set32(ob, 0xCC, 9), ptr[0xD0] = 0x130; }, [&] { set32(ob, 0xCC, 0), ptr.erase(0xD0); }, "event list past ObjectBase");
+    set32(ob, 0xCC, 1), ptr[0xD0] = 0x130, set32(ob, 0x130, 13);
+    ASSERT_TRUE(load());
+    EXPECT_EQ(load()->transitions[0].events, (std::vector<uint32_t>{13}));
+    ob[0x12] = 5;
+    EXPECT_FALSE(load()) << "not physical class 6: no graph";
 }
 
 // Uber objects draw every section's model (UberObjectComposite 0x4D7D50 hides the intro's own instance; 0x4D3DA0 makes

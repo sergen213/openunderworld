@@ -224,11 +224,12 @@ with a warning.
 | Check | Enforced by |
 |---|---|
 | synthetic model decode; no-texcoord batch skipped with a warning | `Model.SyntheticMesh` |
+| corrupt index, primgroup (outside the indices, count mismatch), declaration (no POSITION, element outside the stride), missing `Mesh` magic, index / vertex data past the section → meshes dropped with the error as warning | `Model.CorruptMeshesAreDroppedWithAWarning` |
 | real models / terrain | `RealData.LaraTexturesAndModel`, `RealData.UnitTerrain`, `RealData.ExteriorTerrain`, `RealData.ShadowOnlyTerrainGroups`, `RealData.BatchLodRanges` |
 | light maps without TEXCOORD1 | `RealData.LightMapsWithoutCoordinatesReadTheMean` ([LIGHTING.md](LIGHTING.md)) |
 
-Gap: no synthetic test feeds a corrupt index / primgroup / declaration; the all-DRM survey above is a tool run
-(`ou-asset stats`).
+Gap: the skin-palette and terrain (header, group, chunk) rejections have no synthetic test; the all-DRM survey above
+is a tool run (`ou-asset stats`).
 
 ## Open questions
 

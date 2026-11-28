@@ -609,5 +609,7 @@ errors) becomes a warning and the object has no effects.
 | every `fx*` object in objectlist.txt parses **without warnings** | `FxReal.EveryFxObjectParses` |
 | definitions, births, markers, glows, lights, filters, material particles, point sets on real data | `FxReal.TorchDefinitionsAndBirthEffects`, `MarkerSegmentsResolve`, `GlowsAndEffectLights`, `PrologueFireScreenFilter`, `MaterialParticlesAndUnitPointSets`, `BulletHitPicksParticlesBySurfaceMaterial` |
 | key interpolation, deterministic simulation (synthetic) | `Fx.ParsesKeysAndInterpolatesMiddleColour`, `Fx.BirthSkipsDisabledEventsAndSimulatesDeterministically` and the other `Fx.*` |
+| nullopt without an object section, for one under 12 bytes, without DTP references or with absent DTPs (synthetic) | `Fx.ObjectFxRejectsMissingOrShortObjects` |
 
-Gap: the lenient zero-read path hides truncation; only the no-warning survey above would notice a malformed object.
+Gap (by design): the lenient zero-read path hides truncation inside an object; only the no-warning survey above would
+notice a malformed one.

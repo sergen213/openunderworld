@@ -84,5 +84,6 @@ on screen). Bink 1 decode correctness rests on libavcodec.
 `video::Movie` throws `std::runtime_error` when libav cannot open or probe the file, finds no video stream, has no
 decoder for a stream's codec, or swscale cannot convert the frame format; ou-game logs the error and continues without
 the movie. Audio track selection follows the exe rule (id = language, else first). Tests:
+`Video.RejectsMissingAndCorruptFiles` (a missing file, an empty one, a cut Bink header, random bytes),
 `VideoRealData.DecodesBinkVideoAndAudio` (real Bink files), `VideoRealData.SelectsAudioTrackByLanguage`, ctest
-`movie_intro_screenshot`. Gap: no test opens a corrupt or non-Bink file.
+`movie_intro_screenshot`.

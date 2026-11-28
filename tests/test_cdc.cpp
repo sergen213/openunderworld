@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <map>
 #include <mutex>
@@ -156,6 +157,50 @@ TEST(Bigfile, SpecMaskNeedsAllBitsLikeTheExe) {
     EXPECT_EQ(str(en.read("v.mul")), "en"); // patch has no English variant
     EXPECT_EQ(str(fr.read("v.mul")), "fr2");
     EXPECT_EQ(str(en.read("missing.drm")), "<none>");
+    std::filesystem::remove_all(dir);
+}
+
+// CONTAINERS.md §7: cdc::Bigfile rejects a missing or short file, a record count of 0 or over 1 000 000, a truncated
+// index and unsorted hashes; reading a record with compressedSize != 0 or past the end of its part throws.
+TEST(Bigfile, RejectsCorruptIndexAndRecords) {
+    const auto dir = std::filesystem::temp_directory_path() / ("ou_cdc_corrupt_" + std::to_string(::getpid()));
+    std::filesystem::create_directories(dir);
+    const auto file = dir / "bigfile.000";
+    const auto write = [&](const std::vector<uint8_t>& v) {
+        std::ofstream(file, std::ios::binary | std::ios::trunc).write(reinterpret_cast<const char*>(v.data()), std::streamsize(v.size()));
+    };
+    // {count, hash[count], {size, sector, specMask, compressedSize}[count]}, then data from sector 1
+    const auto index = [](std::vector<uint32_t> hashes, std::vector<std::array<uint32_t, 4>> recs) {
+        std::vector<uint8_t> v;
+        put32(v, uint32_t(hashes.size()));
+        for (uint32_t h : hashes) put32(v, h);
+        for (const auto& r : recs) for (uint32_t x : r) put32(v, x);
+        return v;
+    };
+    EXPECT_THROW(Bigfile(dir / "missing.000"), FormatError);
+    write({1, 0});
+    EXPECT_THROW(Bigfile{file}, FormatError) << "header < 4 bytes";
+    write(index({}, {}));
+    EXPECT_THROW(Bigfile{file}, FormatError) << "count 0";
+    auto v = index({}, {});
+    const uint32_t tooMany = 1'000'001;
+    std::memcpy(v.data(), &tooMany, 4);
+    write(v);
+    EXPECT_THROW(Bigfile{file}, FormatError) << "count over 1 000 000";
+    v = index({1, 2}, {{4, 1, ~0u, 0}, {4, 1, ~0u, 0}});
+    v.resize(v.size() - 4);
+    write(v);
+    EXPECT_THROW(Bigfile{file}, FormatError) << "index truncated";
+    write(index({2, 1}, {{4, 1, ~0u, 0}, {4, 1, ~0u, 0}}));
+    EXPECT_THROW(Bigfile{file}, FormatError) << "hashes not ascending";
+
+    v = index({1, 2, 3}, {{4, 1, ~0u, 0}, {4, 1, ~0u, 4}, {4096, 1, ~0u, 0}});
+    v.resize(2048 + 4, 'x'); // sector 1 holds 4 bytes
+    write(v);
+    const Bigfile bf(file);
+    EXPECT_EQ(bf.read(bf.find(1)[0]), (std::vector<uint8_t>{'x', 'x', 'x', 'x'}));
+    EXPECT_THROW(bf.read(bf.find(2)[0]), FormatError) << "compressedSize != 0";
+    EXPECT_THROW(bf.read(bf.find(3)[0]), FormatError) << "record past the end of its part";
     std::filesystem::remove_all(dir);
 }
 

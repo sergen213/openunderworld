@@ -569,10 +569,9 @@ skipped ([LIGHTING.md §4](LIGHTING.md#4-validation)); an uber object that fails
 |---|---|
 | synthetic unit: intros, stream groups, IMFs; missing Level pointers and truncated intro arrays throw | `Level.ParseUnitIntrosStreamGroupsImfs` |
 | synthetic lights; intro matrix order; object list; object render models | `Level.ParseUnitLights`, `Level.IntroMatrixMatchesExeOrder`, `Level.ObjectList`, `Level.ObjectRenderModelsFollowsObjectBase` |
+| synthetic rejections: nav graph not version 8 / big-endian / areas past the section; nav link of 3 points or a missing record pointer; portal name of 128+ bytes, a portal past the section; irradiance region / probe outside the DTP or unrelocated; a short light DTP (an absent one is skipped) | `Level.RejectsMalformedNavPortalsIrradianceAndLightDtps` |
 | all 82 units parse | `RealData.UnitLightsAllUnits`, `RealData.UnitOutfitObjects` |
 | real placements, stream groups, uber data | `RealData.LevelL4PoolInstancesOnTerrain`, `RealData.LevelBallcourtStreamGroupsAndImfs`, `RealData.UberObjectCommandsDecode`, `RealData.UberJointsDecode`, `RealData.LevelUberSectionModels`, `RealData.UberSectionAnimReferences`; streaming `Stream.*`, `StreamReal.*` |
-
-Gap: no synthetic test for the nav-graph, nav-link, portal-name or irradiance rejections.
 
 ## Open questions
 

@@ -587,8 +587,9 @@ catches the exception (`src/game/Objects.cpp`: a warning, the object gets no phy
 | every object DRM parses | `PhysicsRealData.AllObjectsParse` |
 | real objects | `PhysicsRealData.BallcourtDoorObject`, `BallcourtLeverObject`, `CameraCollidesOnlyWithFlaggedObjects`, `PoacherRagdoll` |
 | mass formula, joints, determinism, saves (synthetic) | `Physics.MassPropsBoxMatchesExeFormula`, `Physics.DeterministicAcrossRenderRates`, `Physics.SavedSceneContinuesBitIdentically` and the other `Physics.*` |
+| rejections (synthetic): model DTP missing; segment count > 4 096 or without its pointer; a segment parent not earlier; segments past the section; HInfo count > 4 096, spheres past the section; ragdoll of 25 bones, bone parent out of order, bones past the section | `Physics.LoaderRejectsBadCountsAndParents` |
 
-Gap: no synthetic test of the count / parent-order rejections.
+Not rejected: a segment parent < −1 is read as a root (no data has one).
 
 ## Open questions
 
