@@ -3,12 +3,14 @@
 
 Inputs (all in the repository, nothing is measured here):
   docs/matrix/NN_*.md        chapter units, per-category implementation status, chapter self-tests
-  docs/REFERENCE_COMPARISON.md  rows measured against tru.exe under Wine (status matches / differs / unmeasured)
+  docs/REFERENCE_COMPARISON.md  rows measured against tru.exe under Wine (status matches / differs / unmeasured) and
+                             the "Rendering" classification (R rows by captured scene, class defect / API / intentional)
   docs/audit/BUGS.md         open bug entries and the units they name
   tests/selftests/           chapter self-tests (chNN_*) and parked known gaps (known_gaps/chNN_*)
 
-A REFERENCE_COMPARISON row is attributed to a chapter when its text names one of the chapter's units; a BUGS row
-when its location names one. Rows naming no unit are general mechanics and are listed once, not per chapter.
+A REFERENCE_COMPARISON row is attributed to a chapter when its text names one of the chapter's units (an R row: when
+one of its scenes is in one of the chapter's units); a BUGS row when its location names one. Rows naming no unit are
+general mechanics and are listed once, not per chapter.
 
 Usage: tools/re/ref_levels.py [--check]   (--check: exit 1 if the committed file is out of date)
 """
@@ -31,9 +33,10 @@ SECTION_SUBSYSTEM = {
     "Objects, puzzles, hazards": "Objects / puzzles",
     "Motorcycle": "Vehicle",
     "Systems, camera": "Camera / systems",
+    "Rendering": "Rendering",
 }
 SUBSYSTEMS = ["Locomotion", "Traversal", "Grapple", "Swimming / water", "Combat / AI", "Objects / puzzles",
-              "Vehicle", "Camera / systems"]
+              "Vehicle", "Camera / systems", "Rendering"]
 # matrix category -> subsystem column (implementation status in our port)
 CATEGORY_SUBSYSTEM = {
     "Movement": "Locomotion", "Traversal": "Traversal", "Grapple": "Grapple", "Swimming": "Swimming / water",
@@ -61,6 +64,20 @@ def short_status(s):
     if s.lower().startswith("unmeasured"):
         return "unmeasured"
     return s.split(";")[0][:40]
+
+
+def render_class(s):
+    """Class column of a Rendering R row, shortened (a row with an Original defect and an Enhanced intent is a defect)."""
+    s = s.strip().lower()
+    if s.startswith("defect, fixed"):
+        return "defect fixed"
+    if "defect" in s:
+        return "defect"
+    if s.startswith("intentional"):
+        return "intentional"
+    if s.startswith("api"):
+        return "API difference"
+    return "within tolerance" if s.startswith("none") else s.split(";")[0][:40]
 
 
 def impl_short(s):
@@ -106,7 +123,7 @@ def chapters():
 
 
 def comparison_rows():
-    rows, section = [], None
+    rows, section, scenes = [], None, {}
     for line in (ROOT / "docs/REFERENCE_COMPARISON.md").read_text().splitlines():
         if line.startswith("## "):
             name = line[3:].split(" (")[0].strip()
@@ -114,6 +131,15 @@ def comparison_rows():
             continue
         if section and line.startswith("| ") and not line.startswith("| ID") and not line.startswith("|---"):
             c = cells(line)
+            if section == "Rendering":
+                m = re.match(r"\*\*([A-Z])\*\* ", c[0])
+                if m:  # scene table: | **B** l3_main_bedroom ... |
+                    scenes[m.group(1)] = set(UNIT.findall(c[0]))
+                elif re.fullmatch(r"R\d+", c[0]) and len(c) >= 7:
+                    units = set().union(*(scenes.get(s.strip(), set()) for s in c[1].split(",")))
+                    mech = re.split(r"[:(,]", c[2])[0].strip()
+                    rows.append(dict(id=c[0], mech=mech, sub=section, status=render_class(c[5]), units=units))
+                continue
             if len(c) < 7:
                 continue
             rows.append(dict(id=c[0], mech=c[1], sub=section, status=short_status(c[-1]),
@@ -181,12 +207,14 @@ def render():
              "missing, n/a;")
     o.append("- **measured comparison rows** from REFERENCE_COMPARISON whose evidence names one of the chapter's "
              "units, counted by status (`matches` / `differs` / `unmeasured`); a mechanic measured in another "
-             "chapter is not counted here, see \"General mechanics\";")
+             "chapter is not counted here, see \"General mechanics\". Rendering counts the R rows of its "
+             "\"Rendering\" classification whose captured scene lies in one of the chapter's units, by class "
+             "(`defect`, `defect fixed`, `intentional`, `API difference`, `within tolerance`);")
     o.append("- **open bugs** from BUGS.md whose location names one of the chapter's units.")
     o.append("")
     o.append("Unit lists come from each matrix's \"Our units\" line, or the units its requirement rows name. "
-             "Rendering and audio are compared per scene, not per chapter: see REFERENCE_COMPARISON and BUGS "
-             "(OU-REN-*, OU-AUD-*).")
+             "Rendering is classified per captured scene (REFERENCE_COMPARISON \"Rendering\"), so only the chapters "
+             "holding a scene have rendering rows; audio is not compared per chapter yet (BUGS OU-AUD-*).")
     o.append("")
     o.append("## Summary")
     o.append("")
