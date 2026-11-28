@@ -160,7 +160,11 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-CMB-004 | hazards | Valaskjalf rollers: tru.exe's "stop after a 4-hit burst" (WineSweep10) | Not a bug (Wine re-measured: 400 every 1.016 s for as long as she is held in any roller, as ours) | pre-existing | — |
 | OU-CMB-006 | AI | l4_ballcourt panther 6532 alerts on Lara 10 950 units away at its birth and charges; tru.exe's keeps patrolling the lower court | Reproduced (Wine, three runs; senses decoded, engagement gate not) | pre-existing | — |
 | OU-CMB-007 | combat | Pistols fire every 333 ms (tru.exe 281 ms) and hit 6..8 harder at 1800..3600 away | Fixed (agent/CombatFix12) | pre-existing | — |
-| OU-CMB-008 | AI | l4_ballcourt poachers 6538 / 6539 never reach door 6505; in tru.exe they can walk into it and are crushed | Reproduced (Wine, one of two runs) | pre-existing | — |
+| OU-CMB-008 | AI | l4_ballcourt poachers 6538 / 6539 never reach door 6505; in tru.exe they can walk into it and are crushed | Reproduced (Wine, two of three runs) | pre-existing | — |
+| OU-CMB-009 | AI | l4_ballcourt poachers never shoot panther 6532; in tru.exe they fight it (9.6 a hit) and can kill it | Reproduced (Wine, one of two runs; the other run's poachers died at the door first) | pre-existing | — |
+| OU-CMB-010 | AI | Panther blows: ours always 50 every 1.5..1.7 s; tru.exe mixes 50 / 100 / 125 every ~1.9..2.3 s | Reproduced (Wine, one run, 26 blows) | pre-existing | — |
+| OU-CMB-011 | AI / combat | poacher_long_range fire: ours 3-shot bursts every 10 s with the 2nd / 3rd shot lost to Lara's 1 s window; tru.exe 40 a hit every 2..4.5 s, hits 65..186 ms apart all count | Reproduced (Wine, two runs) | pre-existing | — |
+| OU-CMB-012 | AI | Poachers patrol at 264..269 units/s; tru.exe's at 199..207 | Reproduced (Wine, two runs) | pre-existing | — |
 | OU-VEH-001 | motorcycle | Brake strength, slopes, coasting, top speed, pit jump unmeasured | Open | pre-existing | C-MEASURE |
 | OU-PHY-001 | physics | Body-A motion and fixed riders on a freed body A not simulated (fixed joints done, ecf03db) | Fixed-verified (0.56.0, merge 02b7a09: poses follow body A; fixed riders follow a freed body A [I: mass not merged]) | pre-existing | C-JOINT |
 | OU-PHY-002 | physics | Push-block / Thor-mechanism speed fitted to one block trace | Open | pre-existing | C-MEASURE |
@@ -1630,12 +1634,69 @@ Open · pre-existing.
 - Expected (Wine 2026-11-20, `bc-idle-run1.txt`): poachers 6539 and 6538 walk to the pole-lever door 6505
   (`ca_rb_wall_hpole_door`, crush 200, GAMEPLAY.md hazards table) and die there at 27.8 s / 38.5 s, each by 200, 200 and 100
   within 33 ms, then fall to the floor below (z −12226 against −11901); in run 2 6539 came near the door again
-  and both lived 70 s. No poacher fired at Lara in three runs.
+  and both lived 70 s. No poacher fired at Lara in three runs. Batch 12 (2026-11-28, `CombatWine12-wine/ref/bc-idle.txt`,
+  `tools/wine-ref/sessions/l4_ballcourt_poachers.sh start`): again, 6539 at **24.7 s**, 6538 at **42.7 s** after the
+  walk began, each by 200 + 200 + 100 within 33 / 83 ms (two runs of three now).
 - Actual: 6538 Idle, 6539 / 6537 Patrol elsewhere; all alive after 120 s; nobody goes near the door.
 - Files: `src/game/ai/Enemy.cpp` (patrol paths / zones), `src/game/Hazards.cpp` (crush plates against enemies).
 - Cause: [U]: which path / zone sends tru.exe's poachers to the door, and whether the crush comes from the door
-  moving or from their walking into its plate, are not traced. One run of two: possibly random.
+  moving or from their walking into its plate, are not traced.
+- Fix: none made. Status · Origin: Reproduced (Wine, two of three runs) · pre-existing.
+
+**OU-CMB-009 l4_ballcourt poachers against panther 6532**
+- Repro: as OU-CMB-006, Lara standing past plane 6543 for 70 s.
+- Expected (Wine 2026-11-28, `CombatWine12-wine/ref/bc-infight-run1.txt`, `bc-watch-states.txt`, `bc-shot-run1.txt`;
+  `sessions/l4_ballcourt_poachers.sh`): from 12.3 s after the walk began the poachers shoot the panther: **47 hits of
+  9.60** to 69 s (700 → 277.6), as pairs **159..188 ms** apart (19 pairs, the fire record's gap of 5 frames) or singles,
+  bursts **1.91..2.30 s** apart (median 2.04; 1.0 / 2.9 / 5.1 s once each); the panther was dead (health 0) 4 s later.
+  The panther sat in EnemyBehavior_Combat (vftable 0x85686C) at 1169 from poacher_long_range 6538 (Idle) and 2375 from
+  6537 (Patrol / PatrolAttack 0x85758C) and did not move from 16 s on. Run 2 (`bc-idle.txt`): the panther lost 32
+  (one 40 bullet at its 80 % bullet share, enemy data +0x5C, 0x62DBD0) before 6539 / 6538 died at the door
+  (OU-CMB-008); no more infight with 6537 alone.
+- Actual: ours targets only Lara (`src/game/ai/Enemy.cpp`: no enemy-to-enemy target); the panther charges her
+  (OU-CMB-006), the poachers never shoot it.
+- Cause: [U] what makes the poachers and the panther enemies of each other (an EnemyTargeting 0x85A1E8 process,
+  ctor 0x653750, or combat 4's script) and why a poacher hit costs it 9.60 (40 x 0.8 x 0.3?) is not traced. Probably
+  also why tru.exe's panther ignores Lara (OU-CMB-006): it is busy with the poachers.
 - Fix: none made. Status · Origin: Reproduced (Wine, one of two runs) · pre-existing.
+
+**OU-CMB-010 Panther blow mix and period**
+- Repro: l4_ballcourt combat 4 born, Lara at tru (−16373, 1457, −12900) (ours (−22254, 12244, 2536)) next to the
+  standing panther 6532, health refilled under 300/600.
+- Expected (Wine 2026-11-28, `CombatWine12-wine/ref/bc-shooter-watch.txt`, `bc-shooter-fight.txt`, run 2 of
+  `sessions/l4_ballcourt_poachers.sh`): the panther 300 off, not moving, hurts her by **50 / 100 / 125**: 30 s
+  `fight` 7 x 50, 7 x 100 (14 blows, mean **2.25 s** apart, 0.70..4.10); 21 s `watch` 5 x 50, 2 x 100, 6 x 125 (12
+  blows over 20.7 s, mean **1.88 s**). Its decoded records: 50 static1 (cooldown 4), 100 static2 (4) / 90_right (5),
+  125 moveto (5) / lunge (4) (`tools/wine-ref/ours/enemytypes.cpp` dump, `CombatWine12-wine/ours-enemytypes.txt`).
+- Actual: ours plays only simple_attack_static1, **50** every 1.50..1.72 s (World probe, `MenuDriver11-wine/ours/idle-6543.txt`;
+  `EnemyData.cpp` melee record pick, `Enemy.cpp` attackCooldown 0.5 s after the clip).
+- Cause: [U] tru.exe's choice among the attack records (cooldown per record, distance / angle) is not decoded.
+- Fix: none made. Status · Origin: Reproduced (Wine, one run, 26 blows) · pre-existing.
+
+**OU-CMB-011 poacher_long_range fire cadence and Lara's hit window**
+- Repro: as OU-CMB-010 (Lara on the lower court in view of poacher_long_range 6537 2950 off / 6538 1080 off).
+- Expected (Wine 2026-11-28): every hit on her is **40** (= record +0x6C's damage; 6537 / 6538 carry +0x68 45 x 1,
+  cooldown 2, without a shot clip, and +0x6C 40 x 3, gap 5, cooldown 10). Run 2 (`bc-shooter-fight.txt`, 6537 the only
+  poacher alive): single 40s **2.12..4.45 s** apart (8 in 21.8 s). Run 1 (`bc-shot-run1.txt`, panther dead, three
+  poachers): 40s in pairs **161..186 ms** apart (12 pairs) or singles, **1.91..2.62 s** apart, twice 4.6 / 5.0 s, once
+  120 in one 5 ms sample. Hits close together all count: 40 + 40 at 161..186 ms (12 times), 40 → panther 50 after
+  121 / 132 ms, panther 100 → 40 after 65 ms.
+- Actual: ours fires +0x6C as a burst of 3 at 167 ms, then cooldown 10 s and reload (`Enemy.cpp` Mode::Fire, readyFire);
+  `Health::damage` (`Combat.cpp`) drops a light hit inside 1 s of the last (same priority), so at most the first
+  shot of a burst and no panther blow within 1 s of a shot lands.
+- Cause: [U] the fire record's cooldown use (2..4.5 s observed against 10) and which hits tru.exe's 30-frame window
+  (M111: hazards hit 1.0 s apart) really filters; enemy hits pass it in every trace.
+- Fix: none made. Status · Origin: Reproduced (Wine, two runs) · pre-existing.
+
+**OU-CMB-012 Poacher patrol walk speed**
+- Repro: l4_ballcourt combat 4 born, 70 s.
+- Expected (Wine 2026-11-28, `bc-infight-run1.txt`, `bc-idle.txt`; speeds over 100 ms samples above 30 units/s):
+  poachers 6537 / 6538 / 6539 walk at median **199..207** units/s (p90 226..258) in both runs.
+- Actual: ours **264..269** median (p90 272..289; `MenuDriver11-wine/ours/idle-6543.txt`): the Walk role
+  `combat_walk_forward` (root 297 units/s).
+- Cause: [U] tru.exe's patrol walk clip / rate (the patrol record's move set) not traced. The panther's run matches
+  (tru p90 2416..2455, ours 2510; median 1825..2020 / 2030).
+- Fix: none made. Status · Origin: Reproduced (Wine, two runs) · pre-existing.
 
 **OU-VEH-001 Motorcycle unmeasured** — brake strength, slopes, coasting, top speed, pit jump, crash rules, water,
 ramming, dismount position, respawn with the bike (ROADMAP L77, L96; Wine session in REFERENCE_COMPARISON
