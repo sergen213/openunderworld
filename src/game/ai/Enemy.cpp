@@ -641,6 +641,23 @@ bool Enemy::perceives(const collision::CollisionMesh& col, const Target& lara) c
     return !hit || hit->t >= d - 1.0f;
 }
 
+float EnemyTuning::DamageScale::percent(bool flagged, int damageClass, int damageType) const {
+    if (flagged) return flag; // 0x62DBD0, in its order
+    switch (damageClass) {
+    case 6: return class6;
+    case 10: return class10;
+    case 13: return class13;
+    case 14: return class14;
+    case 16: return class16;
+    }
+    switch (damageType) {
+    case 1: return type1;
+    case 2: return type2;
+    case 3: return type3;
+    }
+    return 100;
+}
+
 void Enemy::onHit(const Hit& hit) {
     if (!alive()) return;
     if (hit.knockVel != vec3(0)) s_.knock = hit.knockVel, s_.vz = std::max(s_.vz, hit.knockVel.z);
@@ -664,8 +681,10 @@ void Enemy::onHit(const Hit& hit) {
         else if (s_.mode == Mode::Idle) setMode(Mode::Alert);
         return;
     }
-    s_.health -= hit.damage;
-    s_.damageSinceReaction += hit.damage;
+    // 0x63AD50 -> 0x63AAA0 -> 0x62DBD0: the type's percentage by the hit's flag / class / type (EnemyTuning::DamageScale)
+    const float damage = hit.damage * type_->tuning.damageScale.percent(hit.headshot, hit.damageClass, hit.damageType) / 100.0f;
+    s_.health -= damage;
+    s_.damageSinceReaction += damage;
     if (s_.health <= 0) {
         // 0x620380: a lethal hit the regenerate record lists (guns, blows, explosions) only knocks a thrall down
         if (type_->regenerates() && getsUp(hit)) setMode(Mode::Down);

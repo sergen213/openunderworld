@@ -150,6 +150,17 @@ struct EnemyTuning {
     float deathImpulse = 0;        // death record +0x4C (thralls 2000 for their chunks; soldiers, cats 0)
     float deathTimer = 4.0f;       // death record s16 +0x1C (120 counts): a ragdoll refused (6 live) is retried this late
     HeadShotMove headShot;         // list node +0x54: Lara's adrenaline head shot on this enemy
+    // Damage it takes (tru.exe 0x63AD50 -> 0x63AAA0 -> 0x62DBD0) from the record 0x620440 returns: list node +0x5C
+    // (0x616D70) unless instance property 0x182 or the current state names another [I: those not decoded]. Percent:
+    // +0x838 when the hit's +0x6E flag is set (Hit::headshot), else by class +0x50 (6 +0x820, 10 +0x824, 13 +0x828,
+    // 14 +0x83C, 16 +0x840), else by type +0x64 (1 +0x814, 2 +0x81C, 3 +0x818), else 100 (cat_panther: type 1 80, 2 75;
+    // poachers 75 / 300; head shot flag 10000). 0x63AD50's extra factor (+0x810 for Lara within s16 +0x85C) is left
+    // out: +0x85C is 0 in every enemy's record.
+    struct DamageScale {
+        float flag = 100, class6 = 100, class10 = 100, class13 = 100, class14 = 100, class16 = 100;
+        float type1 = 100, type2 = 100, type3 = 100;
+        float percent(bool flagged, int damageClass, int damageType) const;
+    } damageScale;
 };
 
 // Weighted animation list entry (tru.exe 0x60F450: list +0x0C count, 0xC-byte entries at +0x10 {clip ref, u32

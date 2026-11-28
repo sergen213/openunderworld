@@ -1432,6 +1432,8 @@ TEST(CombatReal, DecodedCombatNumbers) {
     const auto hg = *game::loadWeapon(bf, "wp_handgun"), uzi = *game::loadWeapon(bf, "wp_uzi"),
                sg = *game::loadWeapon(bf, "wp_shotgun"), ham = *game::loadWeapon(bf, "wp_thorhammer");
     EXPECT_EQ(hg.commandFrame("combat_pistol_RfireA", {0x75}), 0);
+    EXPECT_EQ(hg.commandFrame("combat_fire_overlay", {0x75}), 0); // the pistols' refire clip (OU-CMB-007)
+    EXPECT_FLOAT_EQ(hg.refire, 8 / 30.0f);                         // Wine: a shot every 281 ms
     EXPECT_EQ(hg.commandFrame("combat_pistols_equip", {0x76}), 3);
     EXPECT_EQ(hg.commandFrame("combat_pistols_unequip", {0x74}), 10);
     EXPECT_EQ(uzi.commandFrame("combat_pistols_equip", {0x76}), 7);
@@ -2048,7 +2050,8 @@ TEST(CombatReal, FatalityEndsADownedThrall) {
     auto& a = w.enemies().add(viking, 990001, s.pos + fwd * 900.0f, s.yaw + 3.14159f);
     auto& b = w.enemies().add(viking, 990002, s.pos - fwd * 1500.0f + left * 800.0f, s.yaw);
     // the far one: knocked down by a lethal pistol round (set-up); the near one: shot down with the pistols
-    game::Hit bullet{b.health(), b.aimPoint(), -fwd, game::Team::Player};
+    // lethal after the thrall's bullet percentage (0x62DBD0: viking_thrall type 1 = 60 %)
+    game::Hit bullet{b.health() * 100 / viking->tuning.damageScale.type1, b.aimPoint(), -fwd, game::Team::Player};
     bullet.damageClass = 0, bullet.damageType = 1;
     b.onHit(bullet);
     ASSERT_EQ(b.state().mode, game::ai::Mode::Down);
