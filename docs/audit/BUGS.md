@@ -158,8 +158,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-CMB-001 | combat | Head shot opened below a full adrenaline meter | Fixed-verified | pre-existing | — |
 | OU-CMB-002 | AI | No enemy jump-over (NavPower links), flyers patrol straight, poacher rifle undrawn | Open | pre-existing | — |
 | OU-CMB-004 | hazards | Valaskjalf rollers: tru.exe's "stop after a 4-hit burst" (WineSweep10) | Not a bug (Wine re-measured: 400 every 1.016 s for as long as she is held in any roller, as ours) | pre-existing | — |
-| OU-CMB-006 | AI | l4_ballcourt panther 6532 alerts on Lara 10 950 units away at its birth and charges; tru.exe's keeps patrolling the lower court | Reproduced (Wine, three runs) | pre-existing | — |
-| OU-CMB-007 | combat | Pistols fire every 333 ms (tru.exe 281 ms) and hit 6..8 harder at 1800..3600 away | Reproduced (Wine, one fight) | pre-existing | — |
+| OU-CMB-006 | AI | l4_ballcourt panther 6532 alerts on Lara 10 950 units away at its birth and charges; tru.exe's keeps patrolling the lower court | Reproduced (Wine, three runs; senses decoded, engagement gate not) | pre-existing | — |
+| OU-CMB-007 | combat | Pistols fire every 333 ms (tru.exe 281 ms) and hit 6..8 harder at 1800..3600 away | Fixed (agent/CombatFix12) | pre-existing | — |
 | OU-CMB-008 | AI | l4_ballcourt poachers 6538 / 6539 never reach door 6505; in tru.exe they can walk into it and are crushed | Reproduced (Wine, one of two runs) | pre-existing | — |
 | OU-VEH-001 | motorcycle | Brake strength, slopes, coasting, top speed, pit jump unmeasured | Open | pre-existing | C-MEASURE |
 | OU-PHY-001 | physics | Body-A motion and fixed riders on a freed body A not simulated (fixed joints done, ecf03db) | Fixed-verified (0.56.0, merge 02b7a09: poses follow body A; fixed riders follow a freed body A [I: mass not merged]) | pre-existing | C-JOINT |
@@ -1579,11 +1579,19 @@ Open · pre-existing.
 - Actual: Patrol, then Alert 2.5 s after the birth with Lara **10950** away, Chase, at her in 7 s, blows of 50 every
   1.50..1.72 s; she dies at 40 s.
 - Files: `src/game/ai/Enemy.cpp` (senses, alert), `src/game/ai/EnemyData.cpp` (the cat's senses / guard records).
-- Cause: [U]. An alert at 10 950 is far outside any decoded senses range (combat senses, lose-track 2528): either a
-  scripted awareness in combat 4's dispatcher reaches ours as "sees Lara", or the guard zone / region of 6532 that keeps
-  tru.exe's panther on its court (`enemy zones 6532` was not logged) is not applied. Trace both first.
-- Fix: none made. Test: proposed: a World test of the probe's placement, the panther not in Chase / Attack within 60 s
-  while Lara stands past 6543.
+- Cause: [U], narrowed (agent/CombatFix12, decomp_all.c). The cat's senses are not the difference: its eye cone is
+  11 061 / ±120° / ±60° and byte +0x44 skips the line-of-sight ray (0x664B20: no 0x493330 call when set), so tru.exe's
+  own sense test would see Lara at 10 950 too, and on the lower court (2200..4600) its all-round body cone (2370) has
+  her, yet it never engaged there in 50 s. tru.exe senses only targets in a sense slot: 0x664E80 returns at once
+  while slot +0xA8 is empty. Slots are filled by AddSenses 0x6647C0 (each instance the PositionTracker, process +0x3730,
+  active byte +0x3770, returns within max(eye +0x10, body +4, s16 +0x16, s16 +0x38) = 0x661000, valid by 0x64C040) or
+  unconditionally for Lara by 0x664A30 (from Investigate 0x61DD10, 0x61E630, 0x623D40: a disturbance message of type 3
+  from Lara inside 0x616190's range). Who sets +0x3770, and what in the Behavior tree turns a sensed Lara into an
+  attack for this cat (it saw her on its court without attacking), are not traced. Ours: `perceives` → `notice`
+  straight from Patrol.
+- Fix: none made. Next: trace the +0x3770 writer and the patrol → combat transition (Behavior process +0x1210), or log
+  slot +0xA8 / flags +0x84 of 6532 under Wine. Test: proposed: a World test of the probe's placement, the panther not in
+  Chase / Attack within 60 s while Lara stands past 6543.
 - Status · Origin: Reproduced (Wine, three runs) · pre-existing.
 
 **OU-CMB-007 Pistol refire and damage**
@@ -1596,12 +1604,25 @@ Open · pre-existing.
 - Actual: `WeaponDef::refire` = the fire clip's 10 keys / 30 = **333.3 ms** (shots exactly 20 ticks apart);
   `WeaponDef::damageAt` linear 40 → 30 over 0..4000 gives 34.1..30.9 at those distances (35.4 at 1834).
 - Files: `src/game/Combat.cpp` (`refire`, `damageAt`, `strike`).
-- Cause: [U]. Refire: tru.exe starts the next shot ~8.4 frames (at 30 Hz) after the last, before the 10-key clip ends
-  (the clip rate or an earlier re-trigger event is not decoded). Damage: not a fixed factor (×0.77..0.85); the
-  distance tru.exe feeds the falloff (muzzle, hit point), hit-zone scaling and the 9.6 hit are not decoded.
-- Fix: none made; decode the fire chart's re-trigger and 0x6C9E50's damage inputs first. Reload, draw and the other
-  weapons are unmeasured (the save carries pistols only).
-- Status · Origin: Reproduced (Wine, one fight) · pre-existing.
+- Cause: refire: wp_handgun's anim patterns 0 / 83 play combat_fire_overlay / _left (8 keys, event 0x75 at frame 0, hand
+  byte 0 / 1); combat_pistol_RfireA / LfireA (10 keys, also carrying a 0x75) have no pattern. 8 keys = 266.7 ms, the
+  next shot starting on the following game frame: 281 (252..302) at Wine's ~16 ms frames [I: the frame]. Damage:
+  0x6C64D0's falloff is ours (ammo data +0x1C / +0x28 / +0x2C = fire record +4 / +0x10 / +0x14 over 0 / S+0x20 / S+0x18,
+  only with record byte +0x1C set; distance muzzle → hit point), but the enemy's hit handler 0x63AD50 → 0x63AAA0 →
+  0x62DBD0 then multiplies by a percentage of the record 0x620440 returns (list node +0x5C, 0x616D70): +0x838 for a
+  hit with +0x6E set (head shot: 10000 for cats / soldiers), else by class +0x50 (6 / 10 / 13 / 14 / 16 → +0x820 /
+  +0x824 / +0x828 / +0x83C / +0x840), else by type +0x64 (1 / 2 / 3 → +0x814 / +0x81C / +0x818). cat_panther: type 1
+  (bullets) 80 %, type 2 (shotgun) 75 %; poachers 75 / 300 %; mercs 120 / 300 %; thralls 60..80 / 130..160 %; yeti 40 %
+  (AiReal.Survey). Ours ignored it: 0.8 × (34.1..30.9) = 27.3..24.7 against tru.exe's 27.28..25.5, poacher 0.75 × 35.4 =
+  26.5 against 27.13; the remaining ≤ 0.8 is [I] the distance (the trace has instance origins, tru.exe the muzzle → hit
+  point). 0x63AD50's own factor (+0x810 for Lara within s16 +0x85C) is 0-range in every enemy record. The 9.6 hit is [U].
+- Fix (agent/CombatFix12): `WeaponInfo` pistols fire clip = combat_fire_overlay (`WeaponDef::refire` 8 / 30);
+  `EnemyTuning::DamageScale` decoded from node +0x5C and applied in `Enemy::onHit` (0x62DBD0 order). Tests:
+  `Ai.DamageScaleByHitType`, `AiReal.DecodedSensesAttacksDeaths` (panther 80 / 75, poacher 75 / 300 / 10000),
+  `CombatReal.DecodedCombatNumbers` (refire 8 / 30, the overlay's 0x75). Ours not re-probed in play; reload, draw and
+  the other weapons stay unmeasured (the save carries pistols only). The regenerating thrall's down-body path
+  (0x682490) and darts are left unscaled [I: not traced].
+- Status · Origin: Fixed (agent/CombatFix12, 2026-11-28) · pre-existing.
 
 **OU-CMB-008 l4_ballcourt poachers and door 6505**
 - Repro: as OU-CMB-006, 120 s standing.
