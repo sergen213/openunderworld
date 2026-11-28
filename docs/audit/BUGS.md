@@ -72,8 +72,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-WAT-012 | water render / RT | RT reflection of a shadowed cliff overhang reads too dark | Not reproduced | pre-existing | — |
 | OU-WAT-013 | water render | Geometry swell small outside the tessellated window (coarse TRU sea meshes) | Open (limit) | pre-existing | C-SWELL |
 | OU-WAT-014 | water render | Under-water tint over a level view while swimming at the surface | Fixed-verified (0.58.0, merge 59e367c) | pre-existing | — |
-| OU-WAT-015 | water render | Original-preset l2_cliffclimb sea: smooth mirror reflection and a dark seam where tru.exe shows wave-broken teal water | Fixed-verified (agent/Render11 e3c340d: packed terrain normals) | pre-existing | — |
-| OU-WAT-016 | water render | Enhanced l2_cliffclimb sea: flat fog-coloured band over the horizon (the sea mesh's upturned rim) | Fixed-verified (2026-11-20, rim clamped to the rest height) | pre-existing | — |
+| OU-WAT-015 | water render | Original-preset l2_cliffclimb sea: smooth mirror reflection and a dark seam where tru.exe shows wave-broken teal water | Fixed-verified (0.60.0, agent/Render11 e3c340d: packed terrain normals) | pre-existing | — |
+| OU-WAT-016 | water render | Enhanced l2_cliffclimb sea: flat fog-coloured band over the horizon (the sea mesh's upturned rim) | Fixed-verified (0.60.1, 1adb0e0: rim clamped to the rest height) | pre-existing | — |
 | OU-REN-001 | render | Dark sky near the chapter 2 cliff | Fixed-verified (0.57.0, 471b42e: sky dome object) | pre-existing | — |
 | OU-REN-002 | render | HDR off by default: bright window highlights band | Open | pre-existing | — |
 | OU-REN-003 | render / cine | `co_*` cutscene actor faces render green | Open | pre-existing | — |
@@ -83,9 +83,9 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-007 | render | Blended foliage receives the shadow map under RT; no roughness | Open | pre-existing | — |
 | OU-REN-008 | render / FSR | Translated wind vertex animation has no motion vectors (FSR ghosting) | Open | pre-existing | — |
 | OU-REN-009 | render / log | False `texture 2 not found in loaded DRMs` for back-/depth-buffer samplers | Fixed-verified (0.54.0, f6e4264) | pre-existing | — |
-| OU-REN-010 | render | Finish bloom misses its `c · a` term (0x51AEF0 composite): up to half the original's bloom | Fixed-verified (agent/Render11 d1f21fe) | pre-existing | — |
-| OU-REN-011 | render | Two-sided translucent batches drawn in one cull-off draw; tru.exe draws back faces, then front faces | Fixed (agent/Render11 c31d3bf; code + unit test, not visible at the capture distances) | pre-existing | — |
-| OU-REN-012 | render / fx | Lit smoke material particles drawn unlit grey (prologue corridor) | Fixed-verified (agent/Render11 f831c65; colour, density gap R2 remains) | pre-existing | — |
+| OU-REN-010 | render | Finish bloom misses its `c · a` term (0x51AEF0 composite): up to half the original's bloom | Fixed-verified (0.60.0, agent/Render11 d1f21fe) | pre-existing | — |
+| OU-REN-011 | render | Two-sided translucent batches drawn in one cull-off draw; tru.exe draws back faces, then front faces | Fixed (0.60.0, agent/Render11 c31d3bf; code + unit test, not visible at the capture distances) | pre-existing | — |
+| OU-REN-012 | render / fx | Lit smoke material particles drawn unlit grey (prologue corridor) | Fixed-verified (0.60.0, agent/Render11 f831c65; colour, density gap R2 remains) | pre-existing | — |
 | OU-REN-013 | render | l1_seatop by day: dark-blue patch with straight right / bottom edges at the left screen edge; pale strip with a hard top edge in the sky over the sea | Open (0.60.0 too) | pre-existing | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
@@ -122,8 +122,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-014 | Lara | Ledge wall-side limit loosened to 0.5236 on a moving ledge (V042) | Fixed-verified (0.53.0, 21678c2) | pre-existing | — |
 | OU-PLY-015 | Lara | On the dropping yacht deck Lara enters State::Land once; tru.exe stays in one state | Fixed-verified (0.54.0, merge bccdaa7: colliders posed after a mid-game rebuild) | pre-existing | — |
 | OU-PLY-016 | Lara | Push / pull MustDetach: 0x73F900 tests the PushPull proxy's speed, spin and tilt (decoded), ours her grip point's distance | Open (decoded, values from lara.drm; ours has no proxy body) | pre-existing | — |
-| OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
-| OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
+| OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
+| OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
@@ -140,11 +140,11 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PZL-016 | progression | ch06: Crouch on bar 238 does not land on beam 233 | Fixed-verified (0.59.0, GapsA10; hang drop re-aimed at a beam below; Wine trace) | pre-existing | C-CHART |
 | OU-PZL-006 | progression | Freed slab bodies stay in place (ch09 shrine, ch08 statue floor) | Fixed-verified (0.53.0, ecf03db); the fallen ring and the scenario fixed on agent/GapsA10 (1088550) | pre-existing | C-JOINT |
 | OU-PZL-007 | progression | ch13: calendar push handle turns nothing after the mask is set | Fixed-verified (0.53.0, 2e6ef11: test bug) | pre-existing | C-JOINT |
-| OU-PZL-008 | progression | ch13 temple: (c) multibody 92/93 bound (1d3a9c1); (a) ring 4951 sight ray ended 4 under the post's floor (fixed: ends at the 0xDE feature); (b) rope bends didn't tug bodies (fixed: bend bodies, tru.exe 0x699A50 / 0x4E1260 / 0x6B3570) | Fixed ((c) 0.53.0; (a) 0.56.0, merge 02b7a09; (b) agent/Rope11, Wine-compared: the head falls after the fifth tug, tru.exe's after the eighth [I tension]) | pre-existing | — |
+| OU-PZL-008 | progression | ch13 temple: (c) multibody 92/93 bound (1d3a9c1); (a) ring 4951 sight ray ended 4 under the post's floor (fixed: ends at the 0xDE feature); (b) rope bends didn't tug bodies (fixed: bend bodies, tru.exe 0x699A50 / 0x4E1260 / 0x6B3570) | Fixed ((c) 0.53.0; (a) 0.56.0, merge 02b7a09; (b) 0.60.0, agent/Rope11, Wine-compared: the head falls after the fifth tug, tru.exe's after the eighth [I tension]) | pre-existing | — |
 | OU-PZL-009 | progression | Switch `modifiable` 7 now honoured for every switch (ch15 exit switch locked until the key) | Fixed-verified (0.53.0, 30cc49f) | pre-existing | C-VM |
 | OU-PZL-010 | progression | ch15: rune block 5609 has no joint record | Fixed-verified (0.53.0, b716e88); pull speed unverified | pre-existing | C-JOINT |
 | OU-PZL-011 | progression | ch17: no pull-up onto the hammer chamber block: hang clearance met the steps' smooth ramp (group 5, flags 0x800), which tru.exe's player rays skip | Fixed-verified (0.59.0, GapsB10; `ch17_hammer_chamber` moved up) | pre-existing | — |
-| OU-PZL-012 | progression | ch21: Natla platform jump from the walkway's edge: tru.exe's press (Up, Space 50 ms later) is the running jump, aimed at the passing stone met in its own frame; ours took the stick jump and tested the stone where it was | Fixed (agent/Contradict11: `natla_platform_ride`, `ch21_platform_ride` from 58 back, as Wine) | pre-existing | C-VM |
+| OU-PZL-012 | progression | ch21: Natla platform jump from the walkway's edge: tru.exe's press (Up, Space 50 ms later) is the running jump, aimed at the passing stone met in its own frame; ours took the stick jump and tested the stone where it was | Fixed (0.60.0, agent/Contradict11: `natla_platform_ride`, `ch21_platform_ride` from 58 back, as Wine) | pre-existing | C-VM |
 | OU-PZL-013 | progression | Motorcycle absent at level entries without a placing script | Open | pre-existing | C-VM |
 | OU-PZL-014 | progression | Freed prologue ring-door leaf stays standing in its doorway | Fixed-verified (6d6c9eb, 0.47.0; ring rides the leaf 0.56.0; landing place chaotic: ours 1.1k flat, tru.exe 656 flat) | pre-existing | C-JOINT |
 | OU-PZL-015 | progression | `multibody` 3/4 bound and saved (caller is l2_maproom planes 2637/2638, not ch08); ch14 throne native still unknown | Partly fixed (0.53.0, 171100e) | pre-existing | C-VM |
@@ -153,7 +153,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SCR-003 | script VM | Natives `instanceref` 10, `instance` 27 / 63, `gamebase` 27, `cinematic` 10, `unitref` 1 unbound | Partly fixed (0.52.0, f9676fd; `instance` 63 open, record narrowed) | pre-existing | C-VM |
 | OU-SCR-004 | script VM | Fire-volume damage loop spins to the VM budget when its sound wait does not block | Fixed-verified (0.54.0, merge b6c1b47) | pre-existing | C-VM |
 | OU-SCR-005 | script VM | Level-change fade to white unsupported (always black) | Open | pre-existing | C-VM |
-| OU-SCR-006 | script / sound | Fire volume 4517: the burn repeats only when flinch volume 4541 was entered first; ours then burnt every 1 s with SDL's dummy audio | Fixed (agent/Hazards11 d1fde0b; the "repeat" was entry order, Wine re-measured) | pre-existing | C-VM |
+| OU-SCR-006 | script / sound | Fire volume 4517: the burn repeats only when flinch volume 4541 was entered first; ours then burnt every 1 s with SDL's dummy audio | Fixed (0.60.0, agent/Hazards11 d1fde0b; the "repeat" was entry order, Wine re-measured) | pre-existing | C-VM |
 | OU-SCR-007 | script | Jellyfish first sting ~2 s after entry (WineSweep10) | Not a bug (Wine re-measured: at once, as ours); the 121-tick period fixed to 120 (6cecca7) | pre-existing | C-VM |
 | OU-CMB-001 | combat | Head shot opened below a full adrenaline meter | Fixed-verified | pre-existing | — |
 | OU-CMB-002 | AI | No enemy jump-over (NavPower links), flyers patrol straight, poacher rifle undrawn | Open | pre-existing | — |
@@ -169,10 +169,10 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-TST-002 | tests | The self-test autopilot does not fight (blocks combat legs ch11 / ch18) | Fixed-verified (0.60.0, batch 11: autopilot `fight`; `ch11_stairhall_spiders`, `ch18_bow_deck` `the_first_soldiers`) | pre-existing | — |
 | OU-DOC-001 | docs | Chapter matrices mark implemented mechanics as NOT IMPLEMENTED | Fixed-verified | doc drift | C-DOC |
 | OU-DOC-002 | docs | Contradictions between ROADMAP rows / RENDERING / REFERENCE_COMPARISON / GAMEPLAY | Open (mostly fixed) | doc drift | C-DOC |
-| OU-DOC-003 | docs | Batch 10 asm checks: wrong citation addresses and branches the comments omit | Fixed (agent/Contradict11: comments corrected; the omitted branches noted [U]) | doc drift | C-DOC |
+| OU-DOC-003 | docs | Batch 10 asm checks: wrong citation addresses and branches the comments omit | Fixed (0.60.0, agent/Contradict11: comments corrected; the omitted branches noted [U]) | doc drift | C-DOC |
 | OU-SAV-001 | save/load | Quickload in l3_main_bedroom reported doors 4526 / 4376 as not resumed: a false difference (two colliders per door shared one state-part name) | Fixed-verified (0.59.0, GapsB10; `save_load_bedroom_doors` moved up) | pre-existing | — |
-| OU-AUD-006 | audio | Help on demand picks `sc_0<unit digit>_NN`; the lines are per chapter (`sc_CC`, CC = kChapters index), so the prologue (l3 units) plays Croft Manor's sc_03 lines instead of sc_00 | Fixed (agent/Respawn11: `audio::helpLinePath(World::chapter, …)`; tests `HelpOnDemand.LinePathUsesTheChapter`, `AudioReal.PrologueHelpLineIsTheBurningManorsLine`) | pre-existing | — |
-| OU-SAV-002 | save/load | Checkpoint respawn at a fresh unit load: under-water intros put Lara on the floor below; 5 l7_yggdrasil_end checkpoints have no floor at the intro; the l1_seatop yacht deck settles 437 below its intro (docs/CHECKPOINTS.md) | Partly fixed (agent/Respawn11): under-water intros now keep her afloat on the intro as tru.exe does (Wine, l1_seafloor 234); yacht deck, arena 8242 / 8248 and slide 8844 measured under Wine: the original moves her the same way at a fresh load; spider 3833 and 8243-8245 not measured | pre-existing | — |
+| OU-AUD-006 | audio | Help on demand picks `sc_0<unit digit>_NN`; the lines are per chapter (`sc_CC`, CC = kChapters index), so the prologue (l3 units) plays Croft Manor's sc_03 lines instead of sc_00 | Fixed (0.60.0, agent/Respawn11: `audio::helpLinePath(World::chapter, …)`; tests `HelpOnDemand.LinePathUsesTheChapter`, `AudioReal.PrologueHelpLineIsTheBurningManorsLine`) | pre-existing | — |
+| OU-SAV-002 | save/load | Checkpoint respawn at a fresh unit load: under-water intros put Lara on the floor below; 5 l7_yggdrasil_end checkpoints have no floor at the intro; the l1_seatop yacht deck settles 437 below its intro (docs/CHECKPOINTS.md) | Partly fixed (0.60.0, agent/Respawn11): under-water intros now keep her afloat on the intro as tru.exe does (Wine, l1_seafloor 234); yacht deck, arena 8242 / 8248 and slide 8844 measured under Wine: the original moves her the same way at a fresh load; spider 3833 and 8243-8245 not measured | pre-existing | — |
 | OU-TST-003 | tests | Loaders lack synthetic rejection tests (corrupt / truncated input) in most formats | Open | pre-existing | — |
 | OU-CAM-005 | camera | Yacht deck camera distance 1264.2 vs tru.exe 948.2 | Fixed-verified (0.54.0, merge bccdaa7: camera trigger volumes, Wine-verified at two spots) | pre-existing | — |
 | OU-CAM-006 | camera | Camera trigger commands beyond distance / pitch ignored; yacht volumes stay at their intro place | Partly fixed: 0.55.0 (merge 6aa19ec: 0x12 / 0x15 / 0x17-0x1C with forces, riding volumes; Wine-verified at 3852 / 3859 / 3861), 0.56.0 (merge dece273: 1, 3-6 overrides, 7 / 8 limits; Wine-verified at 4468 / 4349), 0.58.0 (merge b9b4166: 0xC cut, 0x14 focus points Wine-verified at 3859; 9 carried by no volume); 0xC Wine-verified walking into 599, shown at the distance state (agent/WineCheck10); 0x16 (no LaraCombatCamera) and kind 1 open | pre-existing | — |
@@ -411,7 +411,7 @@ Status · Origin: Open (limit) · pre-existing.
   relief). Tests `Sm3Real.PackedTerrainNormalsAreRepacked`, `RealData.PackedTerrainNormalsCarryTheTangent`.
 - Remaining (not this defect): tru.exe's half-resolution refraction view with its clip plane and the ripple map are
   still approximated (RENDER_PIPELINE §7.2, §7.3, §9).
-- Status · Origin: Fixed-verified (agent/Render11) · pre-existing.
+- Status · Origin: Fixed-verified (0.60.0, agent/Render11) · pre-existing.
 
 **OU-WAT-016 Enhanced l2_cliffclimb sea: band over the horizon** (user report, 2026-11-20)
 - Repro: `ou-game --level 'pc-w\l2_cliffclimb.drm' --spawn -23868,-4146,400,0 --camera
@@ -425,6 +425,7 @@ Status · Origin: Open (limit) · pre-existing.
   with up normals. All 75 units swept: the only other reflective seas (l1 seatop / cineseatop / ship_exterior /
   cine_ship_sinking, z 1673) are single-height, so they are unchanged (l1_seatop old/new frames match). Original water
   still shows the rim (tru.exe frame of this view not captured).
+- Status · Origin: Fixed-verified (0.60.1, 1adb0e0) · pre-existing.
 
 ### Rendering (OU-REN)
 
@@ -524,7 +525,7 @@ Open · pre-existing.
 - Verified: tru.exe's `fire_rubble_close` camera (prologue fire filter, amount 2): right wall 81 / 55 / 19 → 137 / 92
   / 32 (tru.exe 148 / 97 / 32), left wall 36 / 26 / 12 → 61 / 44 / 20 (76 / 53 / 22), frame 58 / 39 / 15 → 98 / 66 / 24
   (107 / 73 / 28), Vulkan and OpenGL; bedroom goldens re-blessed after viewing.
-- Status · Origin: Fixed-verified (agent/Render11) · pre-existing.
+- Status · Origin: Fixed-verified (0.60.0, agent/Render11) · pre-existing.
 
 **OU-REN-011 Two-sided translucent batches drawn in one cull-off draw** (render capture, 2026-11-20)
 - Expected [O-runtime]: in both captures every two-sided blended batch is drawn twice in a row, the same draw with
@@ -555,7 +556,7 @@ Open · pre-existing.
 - Verified: the repro view, Vulkan and OpenGL identical: the smoke is brown, region (560..720, 150..230) R/B 1.12 → 1.33
   (tru.exe 1.60). Still thinner and darker than tru.exe's (11.9 / 10.7 / 8.9 against 22.9 / 18.6 / 14.4): the
   particle density gap of REFERENCE_COMPARISON R2 [U].
-- Status · Origin: Fixed-verified (agent/Render11; colour) · pre-existing.
+- Status · Origin: Fixed-verified (0.60.0, agent/Render11; colour) · pre-existing.
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
 
@@ -1141,7 +1142,7 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   left; `aimVelocity` applies the limit. [I] the time left counts down by the tick (the writer of `+0x77C` is not
   traced). Verified: `natla_platform_ride` / `ch21_platform_ride` (OU-PZL-012) take off at the Wine take-off point and
   hang on the passing stone; static targets solve as before (the re-aim keeps a ballistic arc's velocity).
-- Status · Origin: Fixed (agent/Contradict11) · pre-existing.
+- Status · Origin: Fixed (0.60.0, agent/Contradict11) · pre-existing.
 
 **OU-PLY-018 Fall-damage threshold override** (VERIFICATION.md V069, batch 10)
 - tru.exe 0x702F10 takes the thresholds from 0x702E90, which starts from player data `+0x4C` / `+0x50` / `+0x54`
@@ -1167,7 +1168,7 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   QueryInEffect`). Open [U]: which state a walk-off fall enters (S1006..S1012 / S1030 run q44 on entering, S1028 /
   S1029 q45, S1032 none); ours keeps the query in effect through a fall, so a walk-off after a run lands with the
   run's (the player data's) heights. The ladder, DICE, pole and wall-hug jumps do not set theirs yet.
-- Status · Origin: Partly fixed (agent/Contradict11) · pre-existing.
+- Status · Origin: Partly fixed (0.60.0, agent/Contradict11) · pre-existing.
 
 ### Swimming (OU-SWM)
 
@@ -1528,7 +1529,7 @@ Status · Origin: Open · pre-existing.
 - Test: self-test `ch01_fire_volume_burn_order` (entry order, the second burn after the first sound, no third within
   1.15 s). Under ctest's `--no-audio` the old rule passed too (that mixer drains); the dummy-driver runs above are the
   before / after evidence. Open [U]: the receiver binding of message channels (0x4A3800 needs the referrer's handle).
-- Status · Origin: Fixed (agent/Hazards11, 2026-11-20) · pre-existing.
+- Status · Origin: Fixed (0.60.0, agent/Hazards11, 2026-11-20) · pre-existing.
 
 **OU-SCR-007 Jellyfish first sting ~2 s after entry (WineSweep10)**
 - Repro: l1_seafloor, Lara held at ours (−4680, 8850, 1532) (`GameReal.JellyfishStingOnTouch` spot).
@@ -1541,7 +1542,7 @@ Status · Origin: Open · pre-existing.
   so the overshoot carries over and a timer at or below 0 goes on without yielding [O].
 - Fix: 6cecca7 (`src/script/Vm.cpp`): the same timer; now every 120 ticks.
 - Test: `GameReal.JellyfishStingOnTouch` (at once; each gap 120 ± 1 ticks, the sum 120 per sting ± 1).
-- Status · Origin: Not a bug (first sting); period fixed (agent/Hazards11, 2026-11-20) · pre-existing.
+- Status · Origin: Not a bug (first sting); period fixed (0.60.0, agent/Hazards11, 2026-11-20) · pre-existing.
 
 ### Combat, AI, vehicles, physics (OU-CMB, OU-VEH, OU-PHY)
 
@@ -1565,7 +1566,7 @@ Open · pre-existing.
   knocked her 460 along the roller, then none once she stood at the box's side. Ours hurts on every overlap once per
   window (`GameReal.RollersCost400ATouch`) and the reaction carries her out (`roller.json`): the same rule.
 - Fix: none needed.
-- Status · Origin: Not a bug (agent/Hazards11, 2026-11-20) · pre-existing.
+- Status · Origin: Not a bug (agent/Hazards11, 2026-11-20; 0.60.0) · pre-existing.
 
 **OU-CMB-006 l4_ballcourt panther 6532 engages Lara from 10 950 units**
 - Repro: l4_ballcourt, Lara spawned at ours (−32783, 3585), yaw −0.471, Forward 0.5..3.8 s over trigger plane 6543
@@ -1726,7 +1727,7 @@ climb is the next gap (`known_gaps/ch18_container_climb`). Status · Origin: Fix
   vt+0x14 record [U], and the 4-entry trigger list [U]; Enemy.hpp gives 0x6391F0 -> 0x60E4C0 and the both-children
   slot (Enemy.cpp already took Circle there [I]); Combat.cpp notes 0x6FF040's query 0xDE / 0x159 / 0x158 overrides [U].
   No behaviour change; the [U] branches stay undecoded.
-- Status · Origin: Fixed (agent/Contradict11) · doc drift.
+- Status · Origin: Fixed (0.60.0, agent/Contradict11) · doc drift.
 
 **OU-TST-003 Loaders lack synthetic rejection tests** — listed per format in each `docs/formats/*.md` "Validation"
 section (FormatDocs, 2026-11-16). Examples:
