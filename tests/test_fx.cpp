@@ -57,6 +57,27 @@ std::shared_ptr<fx::ObjectFx> flameFx() {
 }
 } // namespace
 
+// EFFECTS.md "Validation": parseObjectFx returns nullopt without an object section, for one under 12 bytes, and when
+// its event-list / generic-FX references are absent or name a DTP the DRM lacks (no clips either).
+TEST(Fx, ObjectFxRejectsMissingOrShortObjects) {
+    std::vector<uint8_t> obj(12, 0), rel(20, 0), refs;
+    for (uint32_t x : {0u, 0u, 0u, 0u, 2u, (4u / 4) | (7u << 25), (8u / 4) | (7u << 25)})
+        for (int i = 0; i < 4; ++i) refs.push_back(uint8_t(x >> (8 * i)));
+    obj[4] = 99, obj[8] = 98; // event list / generic FX DTP ids: not in the DRM
+    const auto parse = [&](size_t size, const std::vector<uint8_t>& relocs) {
+        cdc::Drm d;
+        cdc::Section s{};
+        s.type = cdc::SectionType::Object, s.data = std::span(obj).first(size), s.relocations = relocs;
+        d.sections.push_back(s);
+        std::vector<std::string> w;
+        return fx::parseObjectFx(d, &w);
+    };
+    EXPECT_FALSE(fx::parseObjectFx(cdc::Drm{}));
+    EXPECT_FALSE(parse(8, refs)) << "object section under 12 bytes";
+    EXPECT_FALSE(parse(12, rel)) << "no DTP references";
+    EXPECT_FALSE(parse(12, refs)) << "referenced DTPs absent";
+}
+
 TEST(Fx, ParsesKeysAndInterpolatesMiddleColour) {
     const auto p = fx::parseParticleDef(flameDef());
     ASSERT_EQ(p.keys.size(), 4u);

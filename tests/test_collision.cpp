@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <random>
@@ -40,6 +41,55 @@ CollisionMesh room() {
 }
 
 } // namespace
+
+// COLLISION.md "Validation": loadLevelCollision on a synthetic unit (one terrain group, one float mesh of one face);
+// a face vertex out of range, arrays past the section, missing pointers and a non-general section 0 throw.
+TEST(Collision, LoaderRejectsMalformedMeshes) {
+    std::vector<uint8_t> d(0x1C0, 0);
+    const auto set32 = [&](size_t o, uint32_t v) { std::memcpy(&d[o], &v, 4); };
+    const auto setf = [&](size_t o, float v) { std::memcpy(&d[o], &v, 4); };
+    set32(0x90 + 8, 1);                                          // Terrain: one group
+    set32(0x100 + 0x40, 1), set32(0x100 + 0x44, 1), set32(0x100 + 0x48, 3);
+    d[0x100 + 0x54] = 1;                                         // float vertices
+    setf(0x160 + 16, 100), setf(0x160 + 32 + 4, 100);            // (0,0,0) (100,0,0) (0,100,0)
+    set32(0x190, 0), set32(0x194, 1), set32(0x198, 2);
+    d[0x1B0 + 13] = 1;                                           // the BIH leaf holds the face
+    std::map<uint32_t, uint32_t> ptr{{0x00, 0x90}, {0x9C, 0xB0}, {0xB0 + 0x38, 0x100},
+                                     {0x130, 0x160}, {0x134, 0x190}, {0x138, 0x1B0}};
+    std::vector<uint8_t> rel;
+    auto type = cdc::SectionType::General;
+    const auto load = [&] {
+        rel.clear();
+        for (uint32_t v : {uint32_t(ptr.size()), 0u, 0u, 0u, 0u}) rel.insert(rel.end(), {uint8_t(v), uint8_t(v >> 8), uint8_t(v >> 16), uint8_t(v >> 24)});
+        for (auto [p, t] : ptr)
+            for (uint32_t v : {p, t}) rel.insert(rel.end(), {uint8_t(v), uint8_t(v >> 8), uint8_t(v >> 16), uint8_t(v >> 24)});
+        cdc::Drm drm;
+        cdc::Section s{};
+        s.type = type, s.data = d, s.relocations = rel;
+        drm.sections.push_back(s);
+        return collision::loadLevelCollision(drm);
+    };
+    const auto m = load();
+    ASSERT_EQ(m.faces.size(), 1u);
+    EXPECT_EQ(m.vertices.size(), 3u);
+    const auto throwsWith = [&](auto&& change, auto&& restore, const char* what) {
+        change();
+        EXPECT_THROW(load(), cdc::FormatError) << what;
+        restore();
+        EXPECT_NO_THROW(load()) << what << " (restored)";
+    };
+    throwsWith([&] { set32(0x198, 3); }, [&] { set32(0x198, 2); }, "face vertex >= the vertex count");
+    throwsWith([&] { set32(0x100 + 0x48, 100); }, [&] { set32(0x100 + 0x48, 3); }, "vertices past the section");
+    throwsWith([&] { set32(0x100 + 0x44, 10); }, [&] { set32(0x100 + 0x44, 1); }, "faces past the section");
+    throwsWith([&] { set32(0x100 + 0x40, 100); }, [&] { set32(0x100 + 0x40, 1); }, "BIH past the section");
+    throwsWith([&] { set32(0x90 + 8, 100); }, [&] { set32(0x90 + 8, 1); }, "terrain groups past the section");
+    throwsWith([&] { ptr[0xB0 + 0x38] = 0x1A0; }, [&] { ptr[0xB0 + 0x38] = 0x100; }, "mesh header past the section");
+    throwsWith([&] { ptr.erase(0x134); }, [&] { ptr[0x134] = 0x190; }, "face pointer missing");
+    throwsWith([&] { ptr.erase(0x9C); }, [&] { ptr[0x9C] = 0xB0; }, "group pointer missing");
+    throwsWith([&] { ptr.erase(0x00); }, [&] { ptr[0x00] = 0x90; }, "no Level::terrain");
+    throwsWith([&] { ptr[0x00] = 0x1B0; }, [&] { ptr[0x00] = 0x90; }, "Terrain past the section");
+    throwsWith([&] { type = cdc::SectionType::DtpData; }, [&] { type = cdc::SectionType::General; }, "section 0 not general");
+}
 
 TEST(Collision, RaycastFloorAndWall) {
     const auto m = room();

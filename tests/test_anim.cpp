@@ -79,6 +79,61 @@ TEST(Anim, RejectsTruncatedAndInconsistent) {
     EXPECT_THROW(anim::decodeClip(d), cdc::FormatError);
 }
 
+// ANIMATION.md "Validation": decodeSkeletons on a synthetic dtp Model (+4 segment count, +0xC -> 0x40-byte segments,
+// parent at +0x38, +0x64 render model resource reference). Bad counts, parents, a missing segment pointer or segments
+// past the section skip the skeleton with a warning.
+TEST(Anim, SkeletonRejectsBadCountsAndParents) {
+    std::vector<uint8_t> d(0x140, 0), rel;
+    put32(rel, 1); put32(rel, 0); put32(rel, 0); put32(rel, 0); put32(rel, 1);
+    put32(rel, 0x0C); put32(rel, 0x80);                                   // segments at 0x80
+    put32(rel, (0x64 / 4) | (uint32_t(cdc::SectionType::RenderResource) << 25));
+    const std::vector<uint8_t> noPointer(20, 0); // an empty relocation table
+    std::vector<uint8_t> resOnly;
+    put32(resOnly, 0); put32(resOnly, 0); put32(resOnly, 0); put32(resOnly, 0); put32(resOnly, 1);
+    put32(resOnly, (0x64 / 4) | (uint32_t(cdc::SectionType::RenderResource) << 25));
+    const auto parents = [&](std::vector<int32_t> ps) {
+        set32(d, 4, uint32_t(ps.size()));
+        for (size_t i = 0; i < ps.size() && 0x80 + 0x40 * i + 0x3C <= d.size(); ++i) set32(d, 0x80 + 0x40 * i + 0x38, uint32_t(ps[i]));
+    };
+    const auto decode = [&](const std::vector<uint8_t>& relocs, std::vector<std::string>& w) {
+        cdc::Drm drm;
+        cdc::Section s{};
+        s.type = cdc::SectionType::DtpData, s.id = 5, s.data = d, s.relocations = relocs;
+        drm.sections.push_back(s);
+        return anim::decodeSkeletons(drm, w);
+    };
+    std::vector<std::string> w;
+    parents({-1, 0, 1});
+    const auto ok = decode(rel, w);
+    ASSERT_EQ(ok.size(), 1u);
+    EXPECT_EQ(ok[0].bones.size(), 3u);
+    EXPECT_TRUE(w.empty());
+    const auto rejected = [&](const std::vector<uint8_t>& relocs, const char* what) {
+        std::vector<std::string> warn;
+        EXPECT_TRUE(decode(relocs, warn).empty()) << what;
+        EXPECT_EQ(warn.size(), 1u) << what;
+    };
+    set32(d, 4, 0);
+    rejected(rel, "segment count 0");
+    set32(d, 4, 4097);
+    rejected(rel, "segment count 4097");
+    parents({0});
+    rejected(rel, "segment 0 parent 0 (not < its index)");
+    parents({-1, 1});
+    rejected(rel, "parent = own index");
+    parents({-1, 2, 0});
+    rejected(rel, "parent after the segment");
+    parents({-1, -2});
+    rejected(rel, "parent < -1");
+    parents({-1, -1});
+    rejected(rel, "a second root");
+    parents({-1, 0, 1, 2});
+    rejected(rel, "segments past the section");
+    parents({-1});
+    rejected(resOnly, "no relocated segment pointer");
+    EXPECT_TRUE(decode(noPointer, w).empty()) << "no render model reference: not a skeleton DTP";
+}
+
 TEST(Anim, SamplingInterpolatesBetweenPreviousAndCurrentKey) {
     const auto c = anim::decodeClip(syntheticClip());
     const auto sk = chain();

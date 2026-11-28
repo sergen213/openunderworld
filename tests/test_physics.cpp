@@ -36,6 +36,73 @@ physics::Scene doorScene(float lo, float hi) {
 
 } // namespace
 
+// PHYSICS.md "Validation": loadObjectPhysics / loadRagdoll on a synthetic object (ObjectBase +0xA0/+0xA4 -> model DTP
+// 20 with two segments; +0x78/+0x7C ragdoll). A missing model DTP, bad segment counts or parents, an HInfo count over
+// 4 096, a ragdoll over 24 bones or with a bone parent out of order, and reads past a section throw.
+TEST(Physics, LoaderRejectsBadCountsAndParents) {
+    std::vector<uint8_t> object(12), ob(0x300), model(0x100);
+    const auto put = [](std::vector<uint8_t>& v, size_t o, uint32_t x) { std::memcpy(&v[o], &x, 4); };
+    const auto table = [](std::vector<std::pair<uint32_t, uint32_t>> in, std::vector<uint32_t> res) {
+        std::vector<uint32_t> w{uint32_t(in.size()), 0, 0, 0, uint32_t(res.size())};
+        for (auto [p, t] : in) w.push_back(p), w.push_back(t);
+        for (uint32_t p : res) w.push_back(p / 4 | uint32_t(cdc::SectionType::DtpData) << 25);
+        std::vector<uint8_t> v(4 * w.size());
+        std::memcpy(v.data(), w.data(), v.size());
+        return v;
+    };
+    put(object, 0, 10);
+    const auto objRel = table({}, {0});
+    ob[0xA0] = 1, put(ob, 0xB0, 20); // one model: DTP 20
+    std::vector<std::pair<uint32_t, uint32_t>> obPtrs{{0xA4, 0xB0}}, modelPtrs{{0x0C, 0x40}};
+    put(model, 4, 2), put(model, 0x40 + 0x38, uint32_t(-1)), put(model, 0x80 + 0x38, 0);
+    std::vector<uint8_t> obRel, modelRel;
+    const auto drm = [&] {
+        obRel = table(obPtrs, {0xB0}), modelRel = table(modelPtrs, {});
+        cdc::Drm d;
+        const auto add = [&](cdc::SectionType type, uint32_t id, const std::vector<uint8_t>& data, const std::vector<uint8_t>& rel) {
+            cdc::Section s{};
+            s.type = type, s.id = id, s.data = data, s.relocations = rel;
+            d.sections.push_back(s);
+        };
+        add(cdc::SectionType::Object, 1, object, objRel);
+        add(cdc::SectionType::DtpData, 10, ob, obRel);
+        add(cdc::SectionType::DtpData, 20, model, modelRel);
+        return d;
+    };
+    EXPECT_EQ(physics::loadObjectPhysics(drm()).segments.size(), 2u);
+    const auto throwsWith = [&](auto&& change, auto&& restore, const char* what) {
+        change();
+        EXPECT_THROW(physics::loadObjectPhysics(drm()), cdc::FormatError) << what;
+        restore();
+        EXPECT_NO_THROW(physics::loadObjectPhysics(drm())) << what << " (restored)";
+    };
+    throwsWith([&] { put(ob, 0xB0, 21); }, [&] { put(ob, 0xB0, 20); }, "model DTP missing");
+    throwsWith([&] { put(model, 4, 4097); }, [&] { put(model, 4, 2); }, "segment count over 4 096");
+    throwsWith([&] { modelPtrs.clear(); }, [&] { modelPtrs = {{0x0C, 0x40}}; }, "segments without their pointer");
+    throwsWith([&] { put(model, 0x80 + 0x38, 1); }, [&] { put(model, 0x80 + 0x38, 0); }, "segment parent = its index");
+    throwsWith([&] { put(model, 0x40 + 0x38, 0); }, [&] { put(model, 0x40 + 0x38, uint32_t(-1)); }, "segment 0 parent 0");
+    throwsWith([&] { put(model, 4, 4); }, [&] { put(model, 4, 2); }, "segments past the section");
+    // segment 0 HInfo (+0x3C) at 0xC0: slot 0 {count, -> spheres}
+    throwsWith([&] { modelPtrs.push_back({0x40 + 0x3C, 0xC0}), modelPtrs.push_back({0xC4, 0xE0}), put(model, 0xC0, 4097); },
+               [&] { put(model, 0xC0, 0); }, "HInfo count over 4 096");
+    throwsWith([&] { put(model, 0xC0, 2); }, [&] { put(model, 0xC0, 0); }, "spheres past the section");
+
+    // Ragdoll: ObjectBase +0x78 set, +0x7C -> record {+0x2C -> 0x78-byte bones, +0x30 count}; bone parent at +0x24.
+    ob[0x78] = 1;
+    obPtrs = {{0xA4, 0xB0}, {0x7C, 0xC0}, {0xC0 + 0x2C, 0x100}};
+    put(ob, 0x100 + 0x24, uint32_t(-1)), put(ob, 0x178 + 0x24, 0);
+    put(ob, 0xC0 + 0x30, 2);
+    const auto rd = physics::loadRagdoll(drm());
+    ASSERT_TRUE(rd);
+    EXPECT_EQ(rd->bones.size(), 2u);
+    put(ob, 0xC0 + 0x30, 25);
+    EXPECT_THROW(physics::loadRagdoll(drm()), cdc::FormatError) << "25 bones";
+    put(ob, 0xC0 + 0x30, 2), put(ob, 0x178 + 0x24, 1);
+    EXPECT_THROW(physics::loadRagdoll(drm()), cdc::FormatError) << "bone parent = its index";
+    put(ob, 0x178 + 0x24, 0), put(ob, 0xC0 + 0x30, 7);
+    EXPECT_THROW(physics::loadRagdoll(drm()), cdc::FormatError) << "bones past the section";
+}
+
 TEST(Physics, MassPropsBoxMatchesExeFormula) {
     physics::ObjectPhysics o;
     o.segments = {glm::mat4(1)};

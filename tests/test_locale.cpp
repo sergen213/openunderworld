@@ -3,6 +3,9 @@
 #include <cstring>
 #include <filesystem>
 
+#include <cstdio>
+#include <unistd.h>
+
 #include <gtest/gtest.h>
 
 #include "cdc/Cdc.hpp"
@@ -155,6 +158,30 @@ TEST(MovieSchema, ParsesTimedCuesPerLanguage) {
     EXPECT_TRUE(parseMovieSchema(sch, Language::German).empty());
 }
 
+// TEXT.md "Validation": the .sch reader is lenient like 0x4A0720 / 0x4A0910 and never throws. Lines without a quote
+// pair are skipped (the next matching line is used); a bad or unclosed time marker reads as 0 / the rest of the text;
+// a trailing backslash is kept; empty input gives no cues.
+TEST(MovieSchema, MalformedLinesAreSkippedNotFatal) {
+    const std::string sch = "lang_english no quote here\r\n"
+                            "LANG_ENGLISH \"only one quote\r\n"
+                            "lang_english \"A\\(x)B\\(2.5\"\r\n"
+                            "lang_french \"C\\\"\r\n"
+                            "lang_german \"\"\r\n"
+                            "lang_italian \"\\(";
+    const auto en = parseMovieSchema(sch, Language::English);
+    ASSERT_EQ(en.size(), 2u);
+    EXPECT_EQ(en[0].text, "A");
+    EXPECT_EQ(en[1].text, "B");
+    EXPECT_EQ(en[1].start, 0) << "\\(x) is not a number: 0";
+    const auto fr = parseMovieSchema(sch, Language::French);
+    ASSERT_EQ(fr.size(), 1u);
+    EXPECT_EQ(fr[0].text, "C\\");
+    EXPECT_TRUE(parseMovieSchema(sch, Language::German).empty());
+    EXPECT_TRUE(parseMovieSchema(sch, Language::Italian).empty()) << "one quote and an unclosed marker";
+    EXPECT_TRUE(parseMovieSchema("", Language::English).empty());
+    EXPECT_TRUE(parseMovieSchema("\n\n\"", Language::English).empty());
+}
+
 TEST(Subtitles, TickerScrollsLikeTheExe) {
     MovieSubtitles m({{0, "A"}, {1, "B\nC"}});
     m.update(0, 0);
@@ -261,6 +288,29 @@ TEST(LocaleRealData, PrevontrMovieSubtitles) {
         const bool present = lang != Language::Japanese && lang != Language::Portuguese && lang != Language::UkEnglish;
         EXPECT_EQ(!parseMovieSchema(text, lang).empty(), present) << languageName(lang);
     }
+}
+
+// VIDEO.md "Validation": video::Movie throws std::runtime_error (ou-game logs it and plays nothing) for a missing file,
+// an empty file, a truncated Bink header and bytes no demuxer accepts as video.
+TEST(Video, RejectsMissingAndCorruptFiles) {
+    const auto dir = std::filesystem::temp_directory_path() / ("ou_video_corrupt_" + std::to_string(::getpid()));
+    std::filesystem::create_directories(dir);
+    const auto write = [&](const char* name, const std::vector<uint8_t>& bytes) {
+        const auto p = dir / name;
+        std::FILE* f = std::fopen(p.c_str(), "wb");
+        if (!bytes.empty()) std::fwrite(bytes.data(), 1, bytes.size(), f);
+        std::fclose(f);
+        return p;
+    };
+    std::vector<uint8_t> noise(4096);
+    uint32_t x = 12345;
+    for (auto& b : noise) x = x * 1103515245u + 12345u, b = uint8_t(x >> 16);
+    std::vector<uint8_t> bink{'B', 'I', 'K', 'i', 0x00, 0x10, 0, 0, 1, 0, 0, 0}; // "BIKi", size, 1 frame, then cut
+    EXPECT_THROW(ou::video::Movie(dir / "missing.bik"), std::runtime_error);
+    EXPECT_THROW(ou::video::Movie(write("empty.bik", {})), std::runtime_error);
+    EXPECT_THROW(ou::video::Movie(write("cut.bik", bink)), std::runtime_error);
+    EXPECT_THROW(ou::video::Movie(write("noise.bik", noise)), std::runtime_error);
+    std::filesystem::remove_all(dir);
 }
 
 TEST(VideoRealData, DecodesBinkVideoAndAudio) {
