@@ -38,14 +38,10 @@ All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080
 
 | | |
 |---|---|
-| ![Rainy jungle with a motorcycle](docs/images/motorcycle.jpg) | ![Overgrown ruins in the jungle hub](docs/images/jungle-hub.jpg) |
-| Rain and foliage at the start of the motorcycle trail (chapter 4). | The jungle hub (chapter 2). |
-| ![A snowfield under falling snow](docs/images/arctic.jpg) | ![A Helheim hall with a red glow ahead](docs/images/helheim.jpg) |
-| The thin-ice plain (chapter 7). | Helheim (chapter 7). |
+| ![Overgrown ruins in the jungle hub](docs/images/jungle-hub.jpg) | ![A Helheim hall with a red glow ahead](docs/images/helheim.jpg) |
+| The jungle hub (chapter 2). | Helheim (chapter 7). |
 
 **Lara and the enemies** use the game's own skeletons and animations. Lara runs, climbs, swims, uses the grapple, fights and rides the motorcycle (see [Status](#status) for what is not finished).
-
-![A giant guarding a hall in Yggdrasil](docs/images/yggdrasil.jpg)
 
 **Also built in:** Vulkan 1.3 and OpenGL 4.5+ renderers, AMD FSR upscaling and frame generation (Vulkan), a Qt launcher with controller rebinding, saves and signed self-updates, and ten text and voice languages. See [docs/RENDERING.md](docs/RENDERING.md) and [docs/LAUNCHER.md](docs/LAUNCHER.md).
 
