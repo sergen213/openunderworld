@@ -12,13 +12,13 @@ It is far from a complete game. Many puzzles and level transitions do not work y
 
 ## Screenshots and features
 
-All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080 with no upscaler, using the Enhanced preset with `--rt full --rt-quality high --ao rt --atmosphere high --shafts on` (the default Enhanced preset uses ray-traced sun shadows and CORTAO AO; the full ray-traced set needs a GPU with ray queries). They read the files of a legally owned copy of the game. Lara, the levels and the textures are the original game's art; the repository and the releases contain none of it. Per-level and per-chapter status is in [docs/PROGRESSION.md](docs/PROGRESSION.md): a good-looking level is not a finished one.
+All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080 with no upscaler: Enhanced preset, `--rt full --rt-quality high --ao rt --atmosphere high --shafts on`, and for the water shots the procedural ocean at high water detail (`--ocean procedural --water-detail high`). The full ray-traced set needs a GPU with ray queries; the default Enhanced preset uses ray-traced sun shadows and CORTAO AO. They read the files of a legally owned copy of the game. Lara, the levels and the textures are the original game's art; the repository and the releases contain none of it. Per-level and per-chapter status is in [docs/PROGRESSION.md](docs/PROGRESSION.md): a good-looking level is not a finished one.
 
 **Original main menu and all nine chapters.** The radial menu, its sounds and the looping `medsea_loop` movie are rebuilt from the game's own UI data. New Game starts the prologue, and any chapter or level can be started directly (`--chapter 0-8`, `--level`).
 
 ![The radial main menu over the medsea_loop movie](docs/images/main-menu.jpg)
 
-**Enhanced water.** Waves, refraction, screen-space and ray-traced reflections, ripples, splashes and caustics on top of the game's own sea geometry. The `original` preset keeps the game's own water shaders. Left: the original look (`--preset original --rt off --ao off --water original`); right: Enhanced.
+**Enhanced water.** A procedural ocean (`--ocean procedural`) with waves, refraction, screen-space and ray-traced reflections, ripples, splashes and caustics on top of the game's own sea geometry. The `original` preset keeps the game's own water shaders. Left: the original look (`--preset original --rt off --ao off --water original`); right: Enhanced.
 
 ![Original versus Enhanced water at the Thailand cliffs](docs/images/water-original-vs-enhanced.jpg)
 
@@ -26,6 +26,10 @@ All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080
 |---|---|
 | ![Lara on the yacht in a turquoise cove](docs/images/yacht-cove.jpg) | ![Lara swimming underwater in caustic light](docs/images/underwater.jpg) |
 | Open water, cliffs and the yacht (chapter 2). | Underwater caustics and fog (chapter 7). |
+
+**Day and night cycle.** The game has no time of day; OpenUnderworld adds one. The sun and moon move on an arc, and ambient light, fog, sky, shadows, ray-traced lighting and the water follow them. `--time-of-day default|day|night|cycle` picks the lighting (`day` is 12:00, `night` 21:00, `cycle` runs a full 24 hours in `--day-length` real minutes). It applies to outdoor levels; caves, tombs, ship interiors and Croft Manor keep their own lighting.
+
+![Day and night at the Thailand cliffs and in the jungle hub](docs/images/day-night.jpg)
 
 **Ray-traced lighting (optional, Vulkan with ray queries).** Sun shadows, reflections, effect lights, global illumination and ambient occlusion by ray query (`--rt shadows|full`, `--ao rt`), with the CORTAO screen-space AO as the portable option. Without ray queries the renderer falls back to a cascaded shadow map.
 
