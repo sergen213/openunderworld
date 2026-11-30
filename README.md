@@ -133,6 +133,28 @@ Details, optional parts (AMD FSR, Qt launcher) and the viewer: [docs/BUILDING.md
 
 Changes are accepted only as pull requests, reviewed and merged by the maintainer. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Credits
+
+OpenUnderworld stands on other people's work. Licences and the exact files are in [docs/RESEARCH.md](docs/RESEARCH.md) §4 and §8 and in each folder under `third_party/`.
+
+**Code included or ported (third-party parts are MIT or CC0, notices kept):**
+
+- [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (MIT, © Advanced Micro Devices): FSR 3.1 upscaling and frame generation, vendored in `third_party/fidelityfx-sdk`.
+- [CORTAO](https://github.com/theagentd/CORTAO) by Daniel Isheden (MIT): the screen-space ray-traced ambient occlusion, vendored unmodified in `third_party/cortao`.
+- [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe (MIT): the physics engine, fetched at build time.
+- [NeuralSpecOcean](https://github.com/bgbg108555/NeuralSpecOcean) by Sheng Choi (MIT): the spectral ocean, the water colour palettes and optics, and the optional AgX-style tone map are ported from it.
+- [abyssal-garden](https://github.com/Noniv/abyssal-garden) by Noniv / Maksymilian Dendura (MIT): the underwater fog, caustics, Snell's window, bloom, marine snow and bubbles are ported from it.
+- [OpenGL-Water-Simulation](https://github.com/talvinckb/OpenGL-Water-Simulation) by Talvin Ackbaraly (MIT): the screen-space fluid rendering behind the water splashes is adapted from it.
+- ["Very fast procedural ocean"](https://www.shadertoy.com/view/MdXyzX) by afl_ext (MIT): its wave functions are ported into the Enhanced water shaders.
+- ["Realistic Water with Traced and Simple Reflection and Refraction V2"](https://godotshaders.com/shader/realistic-water-with-traced-and-simple-reflection-and-refraction-v2/) by smallcableboi (CC0): translated from Godot into the Enhanced water shader.
+- *Wars and Warriors: Joan of Arc* (same author, GPL-3.0): the first version of the water wave code.
+
+**Techniques and papers (written from the publications, no code copied):** Position Based Fluids (Macklin and Müller, 2013) and its kernels (Müller et al., 2003; Akinci et al., 2013) for the splash fluid; the Oklab colour space by Björn Ottosson and the [AgX](https://github.com/sobotka/AgX) working-space idea by Troy Sobotka for the tone map.
+
+**Format and reverse-engineering references (read for structure and addresses, no code copied):** [TRLAU-menu-hook](https://github.com/TheIndra55/TRLAU-menu-hook), [Yura](https://github.com/TheIndra55/Yura), [cdcResearch](https://github.com/TheIndra55/cdcResearch) and [cdcEngine](https://github.com/TheIndra55/cdcEngine) by TheIndra55, [ModLoader](https://github.com/TombRaiderModding/ModLoader), [BigfileLogger](https://github.com/TombRaiderModding/BigfileLogger) and [Templates](https://github.com/TombRaiderModding/Templates) from Tomb Raider Modding, [cdcEngineTools](https://github.com/Gh0stBlade/cdcEngineTools) by Gh0stBlade, [Gibbed.CrystalDynamics](https://github.com/gibbed/Gibbed.CrystalDynamics) by gibbed, and [vgmstream](https://github.com/vgmstream/vgmstream).
+
+**Libraries linked or used at build time:** [SDL3](https://libsdl.org/), [GLM](https://github.com/g-truc/glm), [libepoxy](https://github.com/anholt/libepoxy), [shaderc](https://github.com/google/shaderc), [libsodium](https://libsodium.org/), [OpenSSL](https://www.openssl.org/), [nlohmann/json](https://github.com/nlohmann/json), [zlib](https://zlib.net/), [libcurl](https://curl.se/), [Qt 6](https://www.qt.io/) (launcher), [FFmpeg](https://ffmpeg.org/) and [GoogleTest](https://github.com/google/googletest), each under its own licence.
+
 ## License
 
 Source-available, all rights reserved; see [LICENSE](LICENSE). Contributions via pull request only; see [CONTRIBUTING.md](CONTRIBUTING.md). Versions published before this change remain under GPL-3.0-or-later. Third-party components in `third_party/` keep their own licenses. Tomb Raider is a trademark of its owners. This project is not affiliated with or endorsed by them.
