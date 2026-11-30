@@ -8,6 +8,47 @@ Experimental. OpenUnderworld loads the levels of your own copy of the game and l
 
 It is far from a complete game. Many puzzles and level transitions do not work yet, and a full play-through has not been verified. See [docs/ROADMAP.md](docs/ROADMAP.md) for the status of each area and [docs/PROGRESSION.md](docs/PROGRESSION.md) for the state of each chapter route.
 
+![The burning Croft Manor forecourt from the prologue, rendered by OpenUnderworld](docs/images/hero-burning-manor.jpg)
+
+## Screenshots and features
+
+All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080 with no upscaler, using the Enhanced preset with `--rt full --rt-quality high --ao rt --atmosphere high --shafts on` (the default Enhanced preset uses ray-traced sun shadows and CORTAO AO; the full ray-traced set needs a GPU with ray queries). They read the files of a legally owned copy of the game. Lara, the levels and the textures are the original game's art; the repository and the releases contain none of it. Per-level and per-chapter status is in [docs/PROGRESSION.md](docs/PROGRESSION.md): a good-looking level is not a finished one.
+
+**Original main menu and all nine chapters.** The radial menu, its sounds and the looping `medsea_loop` movie are rebuilt from the game's own UI data. New Game starts the prologue, and any chapter or level can be started directly (`--chapter 0-8`, `--level`).
+
+![The radial main menu over the medsea_loop movie](docs/images/main-menu.jpg)
+
+**Enhanced water.** Waves, refraction, screen-space and ray-traced reflections, ripples, splashes and caustics on top of the game's own sea geometry. The `original` preset keeps the game's own water shaders. Left: the original look (`--preset original --rt off --ao off --water original`); right: Enhanced.
+
+![Original versus Enhanced water at the Thailand cliffs](docs/images/water-original-vs-enhanced.jpg)
+
+| | |
+|---|---|
+| ![Lara on the yacht in a turquoise cove](docs/images/yacht-cove.jpg) | ![Lara swimming underwater in caustic light](docs/images/underwater.jpg) |
+| Open water, cliffs and the yacht (chapter 2). | Underwater caustics and fog (chapter 7). |
+
+**Ray-traced lighting (optional, Vulkan with ray queries).** Sun shadows, reflections, effect lights, global illumination and ambient occlusion by ray query (`--rt shadows|full`, `--ao rt`), with the CORTAO screen-space AO as the portable option. Without ray queries the renderer falls back to a cascaded shadow map.
+
+| | |
+|---|---|
+| ![A burning corridor lit by fire](docs/images/burning-corridor.jpg) | ![A dark chapel with a few lamps](docs/images/chapel.jpg) |
+| Fire-lit corridor in the main bedroom (prologue). | The Croft Manor chapel, lit by its few lamps. |
+
+**Atmosphere, weather and the original effects.** Aerial haze, light shafts, rain and snow (with optional snow accumulation) are layered on the game's own translated shaders, particles, ribbons and screen filters.
+
+| | |
+|---|---|
+| ![Rainy jungle with a motorcycle](docs/images/motorcycle.jpg) | ![Overgrown ruins in the jungle hub](docs/images/jungle-hub.jpg) |
+| Rain and foliage at the start of the motorcycle trail (chapter 4). | The jungle hub (chapter 2). |
+| ![A snowfield under falling snow](docs/images/arctic.jpg) | ![A Helheim hall with a red glow ahead](docs/images/helheim.jpg) |
+| The thin-ice plain (chapter 7). | Helheim (chapter 7). |
+
+**Lara and the enemies** use the game's own skeletons and animations. Lara runs, climbs, swims, uses the grapple, fights and rides the motorcycle (see [Status](#status) for what is not finished).
+
+![A giant guarding a hall in Yggdrasil](docs/images/yggdrasil.jpg)
+
+**Also built in:** Vulkan 1.3 and OpenGL 4.5+ renderers, AMD FSR upscaling and frame generation (Vulkan), a Qt launcher with controller rebinding, saves and signed self-updates, and ten text and voice languages. See [docs/RENDERING.md](docs/RENDERING.md) and [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
 ## Progress
 
 [![brief](https://sergen213.github.io/openunderworld/badge-brief.svg)](https://sergen213.github.io/openunderworld/)
