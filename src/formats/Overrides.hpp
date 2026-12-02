@@ -1,0 +1,116 @@
+// Unit override registry: non-destructive edits of a unit's placement data (the OpenUnderworld Editor's project layer,
+// docs/EDITOR_HOOKS.md "Unit overrides"). The game data stays read-only; an override set is applied to every parsed
+// unit by formats::parseUnit, so all consumers (game::loadUnitData, loadLevelScene, script::Runtime, findWater,
+// findSpawn, births, enemies, cinematics) see the same edited unit. With no registry set (the game) parseUnit is the
+// original parser alone.
+#pragma once
+
+#include "cdc/Cdc.hpp"
+#include "scene/Assets.hpp"
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ou::formats {
+
+struct Unit;
+
+// Editor-created instances: unique ids with this bit, below kBornUidBit (0x20000000). Retail intros stay below 20000
+// and born ids carry kBornUidBit, so the three ranges never meet. Low 24 bits: the editor's counter (bornParent keeps
+// only those bits, so an editor instance must not give birth: see isEditorUid users).
+inline constexpr int32_t kEditorUidBit = 0x10000000;
+inline constexpr bool isEditorUid(int32_t uid) { return uid > 0 && (uid & kEditorUidBit) && !(uid & 0x20000000) && !(uid & 0x0F000000); }
+inline constexpr int32_t editorUid(int32_t n) { return kEditorUidBit | (n & 0x00FFFFFF); }
+
+// One intro's edits; unset fields keep the original record. Positions and rotations are in the unit frame (the intro
+// record's frame), never the world frame.
+struct IntroOverride {
+    std::optional<std::array<float, 3>> position, rotation; // rotation: Euler radians, Rx * Ry * Rz
+    std::optional<std::array<float, 3>> scale;              // sets Intro::scale and its flags[1] 0x10 bit
+    std::optional<uint16_t> objectId;
+    std::optional<std::array<uint8_t, 4>> flags;            // Intro::flags (+0x70..+0x73) whole
+    bool deleted = false;                                   // tombstone: the intro is left out of the unit
+};
+// An IMF placement's new matrix; applied only while the unit's record still has `original` (the data is read-only, so
+// a mismatch means the override was made for other data).
+struct ImfOverride {
+    std::array<float, 16> original{}, matrix{};
+};
+// The editable fields of a unit light (scene::Light); applied only while the record still matches `original`.
+struct LightValues {
+    std::array<float, 3> position{}, direction{}, color{};
+    float radius = 0, coneInner = 0, coneOuter = 0;
+    bool shadow = false, lit = true;
+    static LightValues of(const scene::Light& l);
+    void to(scene::Light& l) const;
+    bool operator==(const LightValues&) const = default;
+};
+struct LightOverride {
+    LightValues original, values;
+};
+// A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
+// spline: a duplicate); without it the record is blank (no data, script or spline).
+struct AddedIntro {
+    int32_t uid = 0; // isEditorUid
+    std::optional<int32_t> copyOf;
+    uint16_t objectId = 0;
+    std::array<float, 3> position{}, rotation{};
+    std::optional<std::array<float, 3>> scale;
+    std::array<uint8_t, 4> flags{};
+    uint16_t marker = 0;
+};
+struct UnitOverrides {
+    std::map<int32_t, IntroOverride> intros; // by Intro::uniqueId
+    std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
+    std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
+    std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty(); }
+    bool operator==(const UnitOverrides&) const;
+};
+
+// Applies `o` to a parsed unit. Returns what it skipped and why (unknown uids, mismatched originals, invalid added
+// uids); parseUnit drops these, the editor reports them.
+std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
+
+// JSON, one document per unit (the editor project's levels/<unit>.json):
+// {"schema": "ou-unit-overrides", "version": 1, "unit": "l4_pool",
+//  "intros": {"<uid>": {"position": [x,y,z], "rotation": [x,y,z], "scale": [x,y,z], "objectId": n,
+//                       "flags": [b0,b1,b2,b3], "deleted": true}},
+//  "imfs": {"<index>": {"original": [16], "matrix": [16]}},
+//  "lights": {"<index>": {"original": L, "values": L}},
+//    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit"}
+//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
+// Every key but schema / version / unit is optional. Throws cdc::FormatError on a malformed or newer document.
+inline constexpr int kOverridesVersion = 1;
+std::string overridesToJson(const std::string& unit, const UnitOverrides& o);
+std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view json); // {unit name, overrides}
+// Every *.json in `dir` (the project's levels/), keyed by its "unit" (which must equal the file stem). Throws
+// cdc::FormatError naming the file.
+std::map<std::string, UnitOverrides> loadOverrides(const std::filesystem::path& dir);
+
+// The process-wide set parseUnit applies. Immutable once published; replaced as a whole (setUnitOverrides), so a
+// streaming worker parsing a unit sees either the old or the new set, never half of one. A unit is matched by the
+// fingerprint of its level section (unitFingerprint), so parseUnit needs no name: setUnitOverrides reads each named
+// unit from `bigfile` to learn it.
+uint64_t unitFingerprint(const cdc::Drm& unit);
+struct OverrideRegistry {
+    std::map<std::string, UnitOverrides> units;
+    std::map<uint64_t, std::string> names; // fingerprint -> unit
+    uint64_t version = 0;                  // distinct per published set (saves / caches can tell sets apart)
+    const UnitOverrides* find(const std::string& unit) const;
+    const UnitOverrides* find(const cdc::Drm& unit) const;
+};
+// Publishes `units` (empty entries dropped). Throws cdc::FormatError when a named unit is not in the bigfile. Units
+// parsed afterwards are edited; units already loaded need a re-enter (game::World::reenterUnit) to see the change.
+void setUnitOverrides(const cdc::BigfileSet& bigfile, std::map<std::string, UnitOverrides> units);
+void clearUnitOverrides();
+std::shared_ptr<const OverrideRegistry> unitOverrides(); // null when none is set
+
+} // namespace ou::formats

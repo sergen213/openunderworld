@@ -625,6 +625,15 @@ std::vector<int32_t> Runtime::summon(const std::string& object, const std::strin
     return out;
 }
 
+bool Runtime::setPlacement(int32_t uid, vec3 pos, vec3 rot) {
+    Object* o = findMut(uid);
+    const auto unit = o ? unitRefs_.find(o->unit) : unitRefs_.end();
+    if (!o || unit == unitRefs_.end() || away_.contains(uid)) return false;
+    o->pos = pos + unit->second.offset, o->rot = rot; // as introduce
+    if (o->spline) placeSpline(*o); // body = path pose relative to the intro
+    return true;
+}
+
 void Runtime::setHidden(int32_t uid, bool hidden) {
     if (Object* o = findMut(uid); o && o->hidden != hidden) o->hidden = hidden, ++visibilityVersion_;
 }

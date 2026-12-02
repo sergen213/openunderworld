@@ -1,6 +1,7 @@
 // Unit (level) DRM structures: intros, stream groups, IMF placements; object model lists.
 // Evidence and offsets: docs/formats/LEVELS.md.
 #include "formats/Formats.hpp"
+#include "formats/Overrides.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -155,7 +156,7 @@ int32_t Unit::RainMap::height(float x, float y) const { // tru.exe 0x5C30E0 in i
     return h == kNone ? h : h + int32_t(origin.z);
 }
 
-Unit parseUnit(const cdc::Drm& d) {
+Unit parseOriginalUnit(const cdc::Drm& d) {
     if (d.sections.empty() || d.sections[0].type != cdc::SectionType::General)
         throw FormatError("unit DRM: section 0 is not a general (level) section");
     const View level(d, 0);
@@ -688,6 +689,13 @@ Unit parseUnit(const cdc::Drm& d) {
             u.portals.push_back(std::move(p));
         }
     }
+    return u;
+}
+
+Unit parseUnit(const cdc::Drm& d) {
+    Unit u = parseOriginalUnit(d);
+    if (const auto r = unitOverrides())
+        if (const UnitOverrides* o = r->find(d)) applyOverrides(u, *o); // skipped edits: the editor reports them
     return u;
 }
 

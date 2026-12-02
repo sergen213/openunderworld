@@ -318,8 +318,11 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& drm, uint32_t dtpIndex)
 // Lights of an object's effect list (DTP at object section +8: +0x3C count, +0x40 -> 0x24-byte records, light DTP id at +0x20;
 // created by tru.exe 0x546710 -> 0x5C35D0), distinct DTPs in record order. Empty without an object section.
 std::vector<scene::Light> objectLights(const cdc::Drm& object);
-// Parses the level struct (section 0) of a unit DRM. Throws cdc::FormatError on layout mismatch.
+// Parses the level struct (section 0) of a unit DRM, then applies the published unit overrides (formats/Overrides.hpp:
+// the editor's project layer) when a set names this unit. Throws cdc::FormatError on layout mismatch.
 Unit parseUnit(const cdc::Drm& unit);
+// The unit as the data has it, overrides ignored (the editor's original values, override validation).
+Unit parseOriginalUnit(const cdc::Drm& unit);
 
 // Light probes of a unit (scene::IrradianceVolume, docs/formats/LEVELS.md "Irradiance volume"): the DTP of cell group
 // +0x1C, in the unit frame. Empty volume when the unit has none.
