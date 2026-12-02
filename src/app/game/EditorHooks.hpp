@@ -24,6 +24,7 @@
 #include "save/Save.hpp"
 
 namespace ou::audio { class Mixer; }
+namespace ou::fx { class System; }
 
 namespace ou::app {
 
@@ -52,6 +53,7 @@ struct HostContext {
     const engine::FrameClock* clock = nullptr; // the fixed 60 Hz tick clock (ticks(), alpha())
     audio::Mixer* mixer = nullptr;             // always present (device-less with --no-audio)
     GameSound* sound = nullptr;                // null when the sound events failed to load
+    const fx::System* fx = nullptr; // the effects (particle / ribbon / glow / light counts: particleCount() ...)
     const config::GraphicsConfig* graphics = nullptr; // as applied
     const config::GraphicsSettings* gfx = nullptr;    // resolved
 

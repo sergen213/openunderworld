@@ -968,6 +968,7 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         return camReq;
     }
     mutable int camReqState = -2, camReq = -1;
+    int chartState() const override { return driving && rt ? rt->state() : -1; }
 };
 
 // Traversal chart boundary [I]: states whose request plays a swim / grapple / death / bike / carried-portable clip

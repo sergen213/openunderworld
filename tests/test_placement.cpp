@@ -1,6 +1,7 @@
 // Editor placement on real units: the unit override registry reaching the game's loaders, and live edits of a running
 // world (World::setIntroPlacement, reenterUnit). Skipped without OU_GAME_DIR.
 #include "formats/Overrides.hpp"
+#include "game/Chart.hpp"
 #include "game/Game.hpp"
 
 #include <gtest/gtest.h>
@@ -208,4 +209,18 @@ TEST(PlacementReal, PlacePlayerMovesLaraWithoutALoad) {
     EXPECT_FLOAT_EQ(s.yaw, 1.0f);
     for (int i = 0; i < 30; ++i) w->tick({});
     EXPECT_EQ(w->player().state().state, game::State::Idle);
+}
+
+// The PIE panels' chart readout (PlayerDriver::chartState): the chart's state once --traversal chart drives her.
+TEST(PlacementReal, ChartStateWhileTheChartDrives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::chart::Shadow chart(bf, std::nullopt, false, true);
+    ASSERT_TRUE(chart.driver());
+    game::World w(game::UnitLoader([&bf](const std::string& n) { return game::loadUnitData(bf, n); }), "l4_ballcourt",
+                  game::loadLaraAnims(bf, "lara", true), game::Spawn{{-20066, 14150, 3540}, 0});
+    w.setPlayerDriver(chart.driver());
+    for (int i = 0; i < 30; ++i) w.tick({}), chart.tick(w, {});
+    ASSERT_TRUE(w.playerDriver());
+    EXPECT_GE(w.playerDriver()->chartState(), 0);
 }

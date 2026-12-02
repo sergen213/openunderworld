@@ -3389,6 +3389,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         host.world = world.get(), host.bigfile = bigfile.get(), host.scene = &scene, host.sceneVersion = 1;
         host.objectMeshes = &objects.meshes, host.unitMeshes = &streamed.unitMeshes;
         host.mixer = &mixer, host.sound = sound ? &*sound : nullptr, host.graphics = &opt.graphics, host.gfx = &opt.gfx;
+        host.fx = &effects.system;
         host.display = display;
         host.setGraphics = [&](const ou::config::GraphicsConfig& g, const ou::app::Display& d) {
             if (!applyGraphicsConfig(g, d)) return false;

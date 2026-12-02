@@ -69,6 +69,21 @@ rebuilds the scene. `host.world` then points at the new World. Pass the unit and
 onto the floor below) facing its yaw, the camera behind her, without a level load (`World::placePlayer`, as a script
 teleport); call it after starting Play.
 
+### Runtime inspection
+
+What the PIE panels read, all const and cheap, between frames (the last tick's values):
+
+| What | Read |
+|---|---|
+| Triggers / volumes Lara is in | `world.script().objects()`: `inside` (Lara in the volume this tick), `firstIn` (she entered this tick), `holds` (other instances inside), with `uid`, `unit`, `name` |
+| Script events of the last tick | `world.script().events()` (dispatch order: kind, target, ...) |
+| Camera | `world.camera()` (position, target, yaw, pitch, fov), `cameraMode()`, `cameraDistance()`, `cameraUnit()`, `cameraPivot()`, `splineCameraActive()`, `cameraTriggerList()` |
+| Lara | `world.player().state()`: `state` (`game::stateName`), `clip`, `clipTime`, `pos`, `vel`; `world.currentUnit()`; `world.health()` |
+| Lara's chart (`--traversal chart`) | `world.playerDriver()` (null without the chart) `->chartState()`: the player chart's state index, -1 while it does not drive her |
+| Enemies | `world.enemies().all()`: `uid()`, `type().name`, `state().mode` (`ai::modeName`), `health()`, `alive()`, `position()` |
+| Tick cost | `world.tickTimes`: `scriptMs`, `physicsMs`, `playerMs` of the last tick |
+| Effects | `host.fx`: `particleCount()`, `ribbonCount()`, `glowCount()`, `emitterCount()`, `boltCount()`, `faceCount()`, `filterCount()` |
+
 Runs with hooks must use absolute scratch `XDG_DATA_HOME` / `XDG_CONFIG_HOME` like any ou-game test run: a quick
 save, a `--config` write-back and the profile go there.
 

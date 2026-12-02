@@ -1253,6 +1253,8 @@ public:
     // The gameplay camera mode the chart's states last asked for (state property 1102, tru.exe message 0x44E ->
     // CameraManager RequestMode 0x5E8210); -1 while it does not drive her or no state asked yet.
     virtual int cameraModeRequest() const { return -1; }
+    // The chart state Lara is in (ChartRuntime::state, an index into the player chart); -1 while it does not drive her.
+    virtual int chartState() const { return -1; }
 };
 
 class World {
