@@ -1589,6 +1589,28 @@ public:
     void restore(const PlayerState& s, float camYaw, float camPitch);
     void seeCamera(float yaw) { player_.seeCamera(yaw); } // the view yaw her last tick swam by (Player::seenCameraYaw), after a load
 
+    // ---- editor (docs/EDITOR_HOOKS.md "Live placement edits"; Placement.cpp). Not used by the game. ----
+    struct PlacementEdit {
+        bool scriptObject = false; // its script::Object moved, its collision with it (rebuilt now, hinge angles kept)
+        // Runtime state made from the intro when its unit loaded that this edit does not move (a loose / jointed body,
+        // a grapple target, a breakable, a bike, a bend, an enemy, an urn's birth): the edit, written to the unit
+        // overrides (formats::setUnitOverrides), shows in full after reenterUnit. `reason` names what.
+        bool needsReenter = false;
+        std::string reason;
+        // The new intro matrix in the world frame, T * Rx * Ry * Rz * S (formats::introMatrix plus the unit offset):
+        // render meshes tagged "@intro <uid>" (scene::MeshData::origin, uber sections too) take it as their transform
+        // (render::Renderer::setMeshTransform). Scale reaches only this matrix: objects and colliders have none.
+        glm::mat4 world{1};
+    };
+    // Moves intro `uid` of loaded unit `unit`: `pos` in the unit frame, `rot` Euler radians, `scale` (render only).
+    // Updates its script object (Runtime::setPlacement) and colliders, the unit's intro marker, checkpoint and pickup
+    // records. nullopt when the unit is not loaded or has no such intro. Call between ticks.
+    std::optional<PlacementEdit> setIntroPlacement(const std::string& unit, int32_t uid, vec3 pos, vec3 rot, vec3 scale = vec3(1));
+    // Loads the current unit again (enterUnit: every unit parsed anew, so with the published unit overrides; scripts,
+    // enemies and physics restart) with Lara where she stands and the camera's orbit kept: for created, deleted or
+    // retyped intros. The host drops its own unit caches (scene payloads) first.
+    void reenterUnit();
+
     // Interactive water (src/game/Water): ripple field + splash droplets around Lara, ticked with the world.
     const WaterSim& water() const { return water_; }
     bool lightEnabled(std::string_view unit, uint32_t lightId) const;

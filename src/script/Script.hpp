@@ -498,6 +498,11 @@ public:
     // Returns their uids; none when `birth` is loaded or they are known already.
     std::vector<int32_t> summon(const std::string& object, const std::string& birth, const std::string& unit);
     void setHidden(int32_t uid, bool hidden); // the instance's draw flag (instance 12 / 60; a stowed portable, message 0x1A9)
+    // Editor (World::setIntroPlacement): the object's intro placement, `pos` in its unit's frame (the unit offset is
+    // added), `rot` Euler radians. Its offset and body motion stay relative to the new placement; a spline mover keeps
+    // to its path (unit frame, not moved). Shapes (volumes, planes) follow. False for an unknown uid or an object away
+    // from its birth unit (Runtime::away: its frame is its birth unit's).
+    bool setPlacement(int32_t uid, vec3 pos, vec3 rot);
     void addObject(Object o, bool start = true); // setUnits and tests; applies pending restored state
     void endCinematic(int32_t uid); // run the object's non-virtual post-stream helper
     // Message channels: messagechannel Send (tru.exe 0x4A2E70 -> 0x5D0670) posts {id, payload} to the channel's

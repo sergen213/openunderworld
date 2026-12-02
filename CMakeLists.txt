@@ -352,12 +352,12 @@ endif()
 
 # ---- ou_formats: PCD9 textures, render models, terrain -> ou::scene; ou-asset CLI ----------
 add_library(ou_formats STATIC src/formats/Texture.cpp src/formats/Model.cpp src/formats/Scene.cpp src/formats/Level.cpp
-            src/formats/Shader.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp)
-target_link_libraries(ou_formats PUBLIC ou_cdc ou_anim)
+            src/formats/Shader.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp src/formats/Overrides.cpp)
+target_link_libraries(ou_formats PUBLIC ou_cdc ou_anim PRIVATE nlohmann_json::nlohmann_json) # nlohmann: Overrides.cpp
 add_executable(ou-asset tools/ou-asset/main.cpp)
 target_link_libraries(ou-asset PRIVATE ou_formats ou_physics)
 if(OU_BUILD_TESTS)
-  add_executable(ou_formats_tests tests/test_formats.cpp)
+  add_executable(ou_formats_tests tests/test_formats.cpp tests/test_overrides.cpp)
   target_link_libraries(ou_formats_tests PRIVATE ou_formats GTest::gtest_main)
   gtest_discover_tests(ou_formats_tests)
 endif()
@@ -534,6 +534,7 @@ add_library(ou_game STATIC src/game/Player.cpp src/game/World.cpp src/game/Input
   src/game/Melee.cpp src/game/Chart.cpp src/game/ChartShadow.cpp src/game/chart/Families.cpp src/game/chart/Generic.cpp
   src/game/chart/Ground.cpp src/game/chart/Ledge.cpp src/game/chart/Climb.cpp)
 target_sources(ou_game PRIVATE src/game/chart/Jump.cpp) # chart group J (jump / air)
+target_sources(ou_game PRIVATE src/game/Placement.cpp) # editor placement edits (docs/EDITOR_HOOKS.md)
 target_link_libraries(ou_game PUBLIC ou_collision ou_anim ou_formats ou_script ou_cine ou_input glm::glm PRIVATE SDL3::SDL3)
 # ---- ou_save: save games, atomic slots (docs/SAVES.md) ----
 add_library(ou_save STATIC src/save/Save.cpp)
@@ -551,7 +552,7 @@ add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/
 target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
-                 src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
+                 tests/test_placement.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
   target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)
