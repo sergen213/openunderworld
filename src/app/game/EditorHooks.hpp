@@ -69,7 +69,9 @@ struct HostContext {
     // Deferred: a snapshot taken with save::capture(*world) put back (save::apply, audio reset / resumed, effects
     // cleared, scene rebuilt), as a quick load from memory. Errors are logged; the world is then as apply left it.
     std::function<void(save::SaveGame snapshot)> restore;
-    std::function<void()> rebuildScene; // deferred: the render scene rebuilt and uploaded (World data edited in place)
+    // Deferred: the render scene rebuilt and uploaded, every loaded unit's scene decoded again (World data edited in
+    // place; new unit overrides published, World::reenterUnit).
+    std::function<void()> rebuildScene;
     std::function<void(std::filesystem::path ppm)> screenshot; // the next drawn frame's backbuffer written as PPM
     std::function<void()> quit; // the loop ends after this frame (EditorHooks::shutdown, then gameMain returns)
 };
