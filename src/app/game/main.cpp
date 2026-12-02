@@ -3421,6 +3421,37 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 streamed.version = ~0ull;
             });
         };
+        host.reloadWorld = [&](const std::string& unit, std::optional<ou::game::Spawn> sp, int chapter) {
+            deferred.push_back([&, unit, sp, chapter] {
+                resetAudio("editor reload");
+                try {
+                    auto fresh = world->reloaded(unit, sp); // may throw: the old World stays
+                    fresh->chapter = chapter; // then as a direct --level/--chapter start (above)
+                    fresh->script().setPlayerObjects(ou::game::chapterGear(chapter));
+                    fresh->chapterLoadout(chapter);
+                    for (const auto& d : combat.dummies) fresh->targets.push_back(d.get());
+                    world = std::move(fresh);
+                    host.world = world.get();
+                    if (sound) sound->attach(*world);
+                    for (auto& w : world->warnings) std::fprintf(stderr, "ou-game: warning: %s\n", w.c_str());
+                    world->warnings.clear();
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "ou-game: editor reload %s: %s\n", unit.c_str(), e.what());
+                }
+                effects.system.clear();
+                objects.looseTicks.clear();
+                // the new World's counters start again: what the views compare them with too
+                streamed.skyLevel = 0, effects.weatherLevel = 0;
+                streamed.version = ~0ull;
+                resumeAudio("editor reload");
+            });
+        };
+        host.playFrom = [&](const std::string& unit, ou::game::Spawn sp) {
+            deferred.push_back([&, unit, sp] {
+                if (!world->placePlayer(unit, sp)) return (void)std::fprintf(stderr, "ou-game: play from %s: not loaded\n", unit.c_str());
+                effects.system.clear();
+            });
+        };
         host.rebuildScene = [&] { deferred.push_back([&] { streamed.version = ~0ull; }); };
         host.screenshot = [&](std::filesystem::path p) { hookShot = std::move(p); };
         host.quit = [&] { running = false; };

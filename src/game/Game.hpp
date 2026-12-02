@@ -1610,6 +1610,18 @@ public:
     // enemies and physics restart) with Lara where she stands and the camera's orbit kept: for created, deleted or
     // retyped intros. The host drops its own unit caches (scene payloads) first.
     void reenterUnit();
+    // A new World exactly as a fresh load of `unit` (spawn in its frame; none = its player intro) makes it, carrying this
+    // one's host setup over: loader and background streaming, player driver, enemy freeze, camera / stick pins, fovDeg,
+    // targeting, rumble and camera-shake libraries, costume, tailoring, hints, treasureHunt, onCinematic /
+    // onLevelChange / onLoadWait, the script's and enemies' bigfile and the script's onCall. The game state (chapter,
+    // gear, finds, checkpoint, ticks) is the constructor's; `targets` holds only the new enemies. The editor's Stop
+    // (app::HostContext::reloadWorld). Call between ticks; the host re-hooks what it attached to this one.
+    std::unique_ptr<World> reloaded(const std::string& unit, std::optional<Spawn> spawn) const;
+    // Lara stands at `spawn` (in `unit`'s frame; dropped onto the floor below as a level load's spawn) facing its yaw,
+    // the camera behind her, as a script teleport (instance 26) does: no level load, the world around her as it is.
+    // `unit` must be loaded (false otherwise, nothing changed); it becomes the current unit. The editor's "Play from
+    // here" (app::HostContext::playFrom). Call between ticks.
+    bool placePlayer(const std::string& unit, Spawn spawn);
 
     // Interactive water (src/game/Water): ripple field + splash droplets around Lara, ticked with the world.
     const WaterSim& water() const { return water_; }
@@ -2054,6 +2066,7 @@ private:
     bool enemiesFrozen_ = false; // freezeEnemies
     uint64_t ticks_ = 0;
     UnitLoader loader_;
+    UnitLoader background_; // setAsyncStreaming's (reloaded)
     std::shared_ptr<UnitStreamer> streamer_; // setAsyncStreaming; null = synchronous loads (shared_ptr: incomplete type)
     struct PendingUnit {
         std::string name, from; // queued neighbour, the unit it is relocated against

@@ -587,6 +587,7 @@ public:
     Enemies(const Enemies&) = delete;
     Enemies& operator=(const Enemies&) = delete;
     void setBigfile(const cdc::BigfileSet* bigfile) { bigfile_ = bigfile; }
+    const cdc::BigfileSet* bigfile() const { return bigfile_; }
     void setHealthLevel(int level) { healthLevel_ = level; } // Tailoring::enemyHealth for enemies added from now on
     // Spawns the enemies and generators of newly loaded units; drops (and remembers) those of unloaded ones.
     void setUnits(const std::vector<script::UnitRef>& units);

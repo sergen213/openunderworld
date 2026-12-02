@@ -13,7 +13,7 @@ editor code or UI library.
 | `app::gameMain(argc, argv, hooks)`, `app::EditorHooks`, `app::HostContext`, `app::FrameControl` | `src/app/game/EditorHooks.hpp` | ou-game's host loop as the library `ou_game_app`; the editor runs it with its hooks |
 | `ou-game --editor ARGS...` | `src/app/game/entry.cpp` | Starts `ou-editor` (next to `ou-game`, else on `PATH`) with `ARGS` |
 | `formats::UnitOverrides`, `setUnitOverrides()`, `loadOverrides()`, `parseOriginalUnit()` | `src/formats/Overrides.hpp` | Non-destructive edits of intros, IMF placements and unit lights, applied by `parseUnit` for every consumer |
-| `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides |
+| `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
@@ -30,7 +30,7 @@ split. The engine's CMake works as a subproject (`add_subdirectory(engine)`: eve
 | Hook | Called | Contract |
 |---|---|---|
 | `start(HostContext&)` | once, after window, renderer, World, first scene upload, before the first frame | `false`: `gameMain` returns 1. The `HostContext` stays valid until `shutdown` returns. |
-| (deferred requests) | start of each frame, before its events | `HostContext::enterUnit`, `startChapter`, `restore`, `rebuildScene` run here, never inside a tick or between the scene build and the draw |
+| (deferred requests) | start of each frame, before its events | `HostContext::enterUnit`, `startChapter`, `restore`, `reloadWorld`, `playFrom`, `rebuildScene` run here, never inside a tick or between the scene build and the draw |
 | `event(const SDL_Event&)` | each polled event, after the game's quit / resize / gamepad hotplug handling, before its input handling | `true` = consumed. Only in interactive runs: never with `--replay-input`, `--self-test`, `--input-script` or `--autopilot`, so recorded input stays as recorded. |
 | `control()` | once a frame, after the events | `FrameControl`: relative mouse (none = the game's rule), `tick` (false = the World does not tick; the clock keeps its phase; world sound held), `step` (one tick), `timeScale` (scales the frame time fed to `FrameClock`; a tick stays 1/60 s), `playerInput` (false = empty `Actions` and no mouse look from live devices), `freeCamera` (enemies pose without game-camera culling) |
 | `rendererChanging()` | before a graphics renderer swap shuts the current renderer down | release UI resources made with the old device / context / window |
@@ -44,6 +44,30 @@ split. The engine's CMake works as a subproject (`add_subdirectory(engine)`: eve
 `FrameClock`, the mixer and `GameSound`, the applied graphics config and its resolved settings, `setGraphics` (the
 AUDIO/VISUAL > GRAPHICS apply path, renderer swap included), `resetAudio` / `resumeAudio`, `screenshot` (the next drawn
 frame as PPM) and `quit`. A snapshot is `save::capture(*host.world)`; `HostContext::restore` puts it back.
+
+## Play in Editor
+
+Stop must bring the editor's world back exactly. The editor's Edit-mode world never ticks, and a World that never
+ticked cannot be saved: before the first tick the physics scene and the units' script objects are not built yet, so
+`save::apply` of a tick-0 `save::capture` rebuilds a different physics scene (the log line `physics: saved scene not
+rebuilt alike (0 bodies missing:), state not restored`: the constraint count differs) and different object states,
+into a fresh World as much as into the played one (l2_cliffclimb and l4_ballcourt). From one tick on, a capture applied
+into the played world or a fresh one continues bit for bit (`World::stateHash`, 120 ticks checked on both units), as
+`StreamReal.SaveContinuesBitIdentically` covers; its baseline failures are unrelated (cases that no longer reach their
+saving state, the l4_temple script difference).
+
+So Stop is a reload: `HostContext::reloadWorld(unit, spawn, chapter)` destroys the World and makes a fresh one as
+`gameMain` makes it at startup (`World::reloaded`: the published unit overrides, background streaming, player driver,
+fov, targeting, rumble and shake data, costume, tailoring, hints and callbacks carried over; the chapter's gear and
+loadout as a direct `--level` / `--chapter` start), clears effects, re-attaches `GameSound`, resets and resumes audio and
+rebuilds the scene. `host.world` then points at the new World. Pass the unit and spawn the Edit world was loaded with
+(none = its player intro) and `World::chapter` read at Play: the result has a fresh load's `World::stateHash` exactly
+(`PlacementReal.ReloadedIsAFreshLoad`), on every tick after too. Game state the Edit world had beyond a fresh load
+(collected pickups, a checkpoint, finds from an earlier chapter) is not carried: Stop gives the level as it loads.
+
+`HostContext::playFrom(unit, spawn)` is "Play from here": Lara stands at `spawn` (in the loaded `unit`'s frame, dropped
+onto the floor below) facing its yaw, the camera behind her, without a level load (`World::placePlayer`, as a script
+teleport); call it after starting Play.
 
 Runs with hooks must use absolute scratch `XDG_DATA_HOME` / `XDG_CONFIG_HOME` like any ou-game test run: a quick
 save, a `--config` write-back and the profile go there.

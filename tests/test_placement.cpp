@@ -161,3 +161,51 @@ TEST(PlacementReal, ReenterUnitAppliesOverridesAndKeepsLara) {
     ASSERT_TRUE(w->script().find(6505));
     EXPECT_EQ(w->script().find(6505)->pos, doorWas);
 }
+
+// The editor's PIE Stop (World::reloaded, app::HostContext::reloadWorld): a world played for seconds (moving, jumping,
+// scripts, enemies, physics) and then reloaded is the fresh load of its unit exactly: the same World::stateHash at
+// once and on every tick after with the same input. Background streaming carries over.
+TEST(PlacementReal, ReloadedIsAFreshLoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const game::UnitLoader load([&bf](const std::string& n) { return game::loadUnitData(bf, n); });
+    const auto anims = game::loadLaraAnims(bf);
+    const std::pair<const char*, game::Spawn> cases[] = {{"l2_cliffclimb", {{-34749.2f, -14716.0f, 71.3f}, 2.35f}},
+                                                         {"l4_ballcourt", {{-20066, 14150, 3540}, 0}}};
+    for (const auto& [unit, spawn] : cases) {
+        const auto make = [&] {
+            auto w = std::make_unique<game::World>(load, unit, anims, spawn);
+            w->setAsyncStreaming(load);
+            w->script().setBigfile(&bf);
+            w->enemies().setBigfile(&bf);
+            return w;
+        };
+        auto fresh = make();
+        auto played = make();
+        hashes(*played, 300);
+        EXPECT_NE(played->stateHash(), fresh->stateHash()) << unit << ": the play changed nothing";
+        auto reloaded = played->reloaded(unit, spawn);
+        played.reset(); // the editor drops the played world: nothing of the new one may point into it
+        EXPECT_EQ(reloaded->stateHash(), fresh->stateHash()) << unit;
+        EXPECT_EQ(hashes(*reloaded, 240), hashes(*fresh, 240)) << unit;
+    }
+}
+
+// "Play from here" (World::placePlayer): Lara stands at the spot in a loaded unit, without a level load.
+TEST(PlacementReal, PlacePlayerMovesLaraWithoutALoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = ballcourt(bf);
+    for (int i = 0; i < 10; ++i) w->tick({});
+    const uint64_t loads = w->levelLoads();
+    const glm::vec3 at = w->player().state().pos - w->currentUnit().offset + glm::vec3(300, 0, 200); // 200 up: dropped to the floor
+    EXPECT_FALSE(w->placePlayer("l1_seatop", {at, 0}));
+    ASSERT_TRUE(w->placePlayer("l4_ballcourt", {at, 1.0f}));
+    const auto& s = w->player().state();
+    EXPECT_EQ(w->levelLoads(), loads);
+    EXPECT_LT(glm::distance(glm::vec2(s.pos), glm::vec2(at + w->currentUnit().offset)), 1.0f);
+    EXPECT_LT(s.pos.z, at.z + w->currentUnit().offset.z - 50) << "on the floor";
+    EXPECT_FLOAT_EQ(s.yaw, 1.0f);
+    for (int i = 0; i < 30; ++i) w->tick({});
+    EXPECT_EQ(w->player().state().state, game::State::Idle);
+}

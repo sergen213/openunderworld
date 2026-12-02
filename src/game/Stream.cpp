@@ -412,6 +412,7 @@ World::World(UnitLoader loader, const std::string& unit, AnimLibrary anims, std:
 
 void World::setAsyncStreaming(UnitLoader background) {
     joinStreams(true); // the old streamer's queue
+    background_ = background;
     streamer_ = background ? std::make_shared<UnitStreamer>(std::move(background)) : nullptr;
 }
 

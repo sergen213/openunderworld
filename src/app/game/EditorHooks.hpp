@@ -69,6 +69,15 @@ struct HostContext {
     // Deferred: a snapshot taken with save::capture(*world) put back (save::apply, audio reset / resumed, effects
     // cleared, scene rebuilt), as a quick load from memory. Errors are logged; the world is then as apply left it.
     std::function<void(save::SaveGame snapshot)> restore;
+    // Deferred: the World destroyed and a fresh one made as gameMain makes it at startup (World::reloaded: the unit
+    // overrides published then, streaming, the host setup), `chapter` set with its gear and loadout as a direct
+    // --level/--chapter start, effects cleared, GameSound re-attached, audio reset and resumed, scene rebuilt. `world`
+    // then points at the new World (the old pointer dangles). A fresh load's World::stateHash exactly: the PIE Stop.
+    // On a failed load the old World stays (logged).
+    std::function<void(const std::string& unit, std::optional<game::Spawn> spawn, int chapter)> reloadWorld;
+    // Deferred: Lara placed at `spawn` in the loaded unit `unit` (its frame) without a level load (World::placePlayer),
+    // effects cleared: the PIE "Play from here". A unit not loaded is logged and nothing changes.
+    std::function<void(const std::string& unit, game::Spawn spawn)> playFrom;
     std::function<void()> rebuildScene; // deferred: the render scene rebuilt and uploaded (World data edited in place)
     std::function<void(std::filesystem::path ppm)> screenshot; // the next drawn frame's backbuffer written as PPM
     std::function<void()> quit; // the loop ends after this frame (EditorHooks::shutdown, then gameMain returns)

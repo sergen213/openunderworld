@@ -68,4 +68,42 @@ void World::reenterUnit() {
     prevCam_ = cam_;
 }
 
+std::unique_ptr<World> World::reloaded(const std::string& unit, std::optional<Spawn> spawn) const {
+    // The order ou-game sets a world up in (app::gameMain): constructed (a synchronous level load), then configured.
+    auto w = std::make_unique<World>(loader_, unit, anims_, spawn, player_.tuning());
+    w->setPlayerDriver(driver_);
+    w->enemiesFrozen_ = enemiesFrozen_;
+    w->stickYawPin_ = stickYawPin_, w->cameraRowsPin_ = cameraRowsPin_, w->cameraPin_ = cameraPin_, w->cameraSeed_ = cameraSeed_;
+    if (background_) w->setAsyncStreaming(background_);
+    w->fovDeg = fovDeg;
+    w->targeting = targeting;
+    w->script_.setBigfile(script_.bigfile());
+    w->script_.onCall = script_.onCall;
+    w->enemies_.setBigfile(enemies_.bigfile());
+    w->rumble.setLibrary(rumble.library());
+    w->cameraShake.setLibrary(cameraShake.library());
+    w->setTailoring(tailoring_);
+    w->script_.setExperience(script_.experience());
+    w->treasureHunt = treasureHunt;
+    w->onCinematic = onCinematic, w->onLevelChange = onLevelChange, w->onLoadWait = onLoadWait;
+    w->wear(costume);
+    return w;
+}
+
+bool World::placePlayer(const std::string& unit, Spawn spawn) {
+    const LoadedUnit* u = findUnit(unit);
+    if (!u) return false;
+    const vec3 at = spawn.pos + u->offset;
+    player_.spawn(at, spawn.yaw); // standing (ng_idle), on the floor below
+    prev_ = player_.state();
+    script_.playerJumped(); // no plane crossings across the jump
+    water_.reset(), air_ = 1.0f, submerged_ = false;
+    recentre(unit);
+    cam_.yaw = spawn.yaw, cam_.pitch = CameraState{}.pitch, cameraCut_ = true; // the camera behind her
+    updateCamera({}, 0);
+    prevCam_ = cam_;
+    updatePose(0, true);
+    return true;
+}
+
 } // namespace ou::game
