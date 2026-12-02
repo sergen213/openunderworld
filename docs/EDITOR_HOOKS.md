@@ -9,6 +9,7 @@ editor code or UI library.
 |---|---|---|
 | `FrameOptions::sceneRect` | `src/render/Renderer.hpp` | The scene renders into a sub-rectangle of the window (editor viewport panel); a resize rebuilds only the scene targets, debounced (docs/RENDERING.md "Scene rect resize") |
 | `FrameOptions::debugView`, `debugDepthRange`, `Renderer::supportsDebugView()` | `src/render/Renderer.hpp` | Buffer views (albedo, wireframe, normals, depth, AO, lighting, shadow atlas, material ids, overdraw; docs/RENDERING.md "Debug views") |
+| `Renderer::uiTexture()`, `render::NativeTexture`, `Renderer::renderPreview()`, `render::previewCamera()` | `src/render/Renderer.hpp` | Scene textures for UI image widgets; off-screen thumbnails / mesh and material previews (docs/RENDERING.md "Previews and UI textures") |
 | `render::NativeUi`, `Renderer::nativeUi()`, `Renderer::withQueue()`, `FrameOptions::nativeUi` | `src/render/Renderer.hpp` | An app-side UI library draws through the backend's own API after the game UI |
 | `Renderer::setMeshTransform()` | `src/render/Renderer.hpp` | Move an uploaded mesh without re-sending vertices |
 | `app::gameMain(argc, argv, hooks)`, `app::EditorHooks`, `app::HostContext`, `app::FrameControl` | `src/app/game/EditorHooks.hpp` | ou-game's host loop as the library `ou_game_app`; the editor runs it with its hooks |

@@ -1408,6 +1408,23 @@ changing (a splitter drag) the rebuild waits until one size held `kRectSettleFra
 image is blitted stretched into the new rect (when the swapchain format can blit; else the rebuild is immediate). With
 FSR on, the rebuild recreates the swapchain (the FSR context is sized at creation), debounced the same way.
 
+## Previews and UI textures (GL + Vulkan; `Renderer::renderPreview`, `Renderer::uiTexture`, viewer `--preview NAME OUT.ppm`)
+
+`renderPreview(part, camera, w, h, look)` draws a small scene (an object DRM from `formats::loadDrmScene`) off screen
+and returns it, blocking (Vulkan: one submit on its own fence, no device-wide wait; GL: one read-back). It makes its own
+copies of the part's meshes and textures, its own RGBA8 + depth target, draws with generic shading (texture × vertex
+colour, half-Lambert from behind the camera; `look.debugView == Albedo` = unlit; opaque and alpha-tested first, then
+blended), reads back and frees everything. The uploaded scene, resident sets, histories (FSR, CORTAO, RT), the swapchain
+and the next frame are untouched; GL puts back the state it changed. Translated original shaders are not used (their
+light, fog and screen inputs come from a level). `previewCamera(part, aspect)` frames the part's bounds.
+`VulkanRenderer.PreviewRendersAnObjectOffscreenLikeGl` and `ctest -R viewer_preview_vulkan_matches_gl` (both need
+`OU_GAME_DIR`) check it draws the object, the same on both backends, without changing the scene's next frame.
+
+`uiTexture(id)` hands an app-side UI the current upload's texture `id` (Vulkan: image view, the scene sampler, layout
+SHADER_READ_ONLY_OPTIMAL; GL: texture name; plus size, mips, native format; cube maps: none). Its contents exist from the
+next `drawFrame` on; it is valid until the `upload()` / `releasePart()` that drops it (Vulkan frees it only after the
+frames already recorded retired).
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

@@ -44,6 +44,9 @@ struct Options {
     std::optional<std::array<float, 5>> cam; // x y z yawDeg pitchDeg
     std::optional<ou::render::ScreenRect> sceneRect; // --scene-rect X,Y,W,H: FrameOptions::sceneRect
     ou::render::DebugView debugView = ou::render::DebugView::Lit; // --debug-view NAME: FrameOptions::debugView
+    // --preview NAME OUT.ppm: Renderer::renderPreview of object DRM pc-w\NAME.drm (or a full DRM path) at 512x512,
+    // written after the scene upload; the viewer then runs as usual (--frames 1 to stop).
+    std::string preview, previewOut;
     // --move-mesh INDEX,X,Y,Z: Renderer::setMeshTransform moves scene mesh INDEX by (X, Y, Z) world units from frame 2
     // (after one frame drew it in place: the move takes the per-frame path, RT included).
     std::optional<std::pair<size_t, glm::vec3>> moveMesh;
@@ -66,6 +69,7 @@ void usage() {
                  "                 [--frames N] [--screenshot out.ppm] [--no-vsync] [--cam X,Y,Z,YAW,PITCH] [--level]\n"
                  "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen] [--scene-rect X,Y,W,H]\n"
                  "                 [--move-mesh INDEX,X,Y,Z] [--debug-view lit|albedo|wireframe|normals|depth|ao|lighting|shadows|materials|overdraw]\n"
+                 "                 [--preview NAME|pc-w\\\\x.drm OUT.ppm]\n"
                  "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision] [--ui-test]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
@@ -147,6 +151,11 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 return false;
             }
             o.debugView = *view;
+        }
+        else if (a == "--preview") {
+            const char* out = next();
+            if (!out) { std::fprintf(stderr, "--preview wants NAME OUT.ppm\n"); return false; }
+            o.preview = v, o.previewOut = out;
         }
         else if (a == "--move-mesh") {
             unsigned long index = 0;
@@ -381,6 +390,26 @@ int main(int argc, char** argv) {
     ou::scene::SceneData scene = loadScene(opt, source);
     std::vector<std::string> warnings = scene.warnings;
     for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
+    if (!opt.preview.empty()) {
+        if (opt.gameDir.empty()) { std::fprintf(stderr, "ou-viewer: --preview needs --game-dir\n"); return 2; }
+        const std::string path = opt.preview.find('\\') != std::string::npos ? opt.preview : "pc-w\\" + opt.preview + ".drm";
+        ou::scene::SceneData part;
+        try {
+            part = ou::formats::loadDrmScene(ou::cdc::BigfileSet(opt.gameDir), path);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "ou-viewer: --preview %s: %s\n", path.c_str(), e.what());
+            return 1;
+        }
+        ou::render::FrameOptions look;
+        look.debugView = opt.debugView;
+        const auto image = renderer->renderPreview(part, ou::render::previewCamera(part, 1.0f), 512, 512, look);
+        if (image.rgb.empty() || !writePpm(opt.previewOut, image)) {
+            std::fprintf(stderr, "ou-viewer: --preview %s: nothing rendered / not written\n", path.c_str());
+            return 1;
+        }
+        std::fprintf(stderr, "ou-viewer: preview of %s (%zu meshes, %zu textures) -> %s\n", path.c_str(), part.meshes.size(),
+                     part.textures.size(), opt.previewOut.c_str());
+    }
     size_t perFormat[5] = {}; // RGBA8, BGRA8, BC1, BC2, BC3 (scene::PixelFormat order)
     for (const auto& t : scene.textures) ++perFormat[std::min<size_t>(size_t(t.format), 4)];
     std::fprintf(stderr, "ou-viewer: %s | %zu meshes, %zu textures (rgba8 %zu, bgra8 %zu, bc1 %zu, bc2 %zu, bc3 %zu)\n",

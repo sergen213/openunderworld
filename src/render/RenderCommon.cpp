@@ -1,6 +1,7 @@
 #include "render/RenderCommon.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <string_view>
 
@@ -230,6 +231,26 @@ std::optional<DebugView> parseDebugView(std::string_view name) {
     for (int i = 0; i < kDebugViewCount; ++i)
         if (name == kDebugViewNames[i]) return DebugView(i);
     return std::nullopt;
+}
+
+Camera previewCamera(const scene::SceneData& part, float aspect) {
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+    for (const auto& m : part.meshes) {
+        const glm::mat4 model = glm::make_mat4(m.transform);
+        for (const auto& v : m.vertices) {
+            const glm::vec3 p(model * glm::vec4(v.position[0], v.position[1], v.position[2], 1.0f));
+            lo = glm::min(lo, p), hi = glm::max(hi, p);
+        }
+    }
+    Camera c;
+    c.yaw = glm::radians(60.0f), c.pitch = glm::radians(-20.0f);
+    if (lo.x > hi.x) return c; // nothing to frame
+    const float r = std::max(0.5f * glm::length(hi - lo), 1.0f);
+    const float halfFov = glm::radians(c.verticalFovDeg) * 0.5f;
+    const float d = r / std::sin(halfFov) / std::min(1.0f, std::max(aspect, 0.1f)) * 1.05f; // narrow: fit the width
+    c.position = 0.5f * (lo + hi) - c.forward() * d;
+    c.nearZ = std::max(d - r, d * 0.01f), c.farZ = d + r;
+    return c;
 }
 
 std::string rtSummary(const RtStatus& s, RayTracing requested, int rays) {

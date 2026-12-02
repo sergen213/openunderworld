@@ -115,7 +115,7 @@ file(MAKE_DIRECTORY ${OU_VK_SPV_DIR})
 set(OU_VK_SPV)
 foreach(s scene.vert scene.frag text.vert text.frag line.vert line.frag shadow.vert shadow.frag post.vert post.frag
         prepass.vert prepass.frag fsr_mask.vert fsr_mask.frag fsr_camera.frag fsr_fx.frag fsr_splash.frag
-        debug.frag debug_shadow.frag debug_post.frag)
+        debug.frag debug_shadow.frag debug_post.frag preview.vert preview.frag)
   set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/${s})
   add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
                      COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
@@ -327,8 +327,12 @@ if(OU_BUILD_TESTS)
   # The optional AgX tone mapping (shaders/tonemap.glsl) matches between the backends too.
   add_test(NAME viewer_vulkan_matches_gl_agx
            COMMAND sh -ec "\"${_v}\" --renderer opengl --no-overlay --frames 3 --ao off --tonemap agx --screenshot ${_d}/cmp_gl_agx.ppm; \"${_v}\" --renderer vulkan --no-overlay --frames 3 --ao off --tonemap agx --screenshot ${_d}/cmp_vk_agx.ppm; \"$<TARGET_FILE:ou-imgdiff>\" ${_d}/cmp_gl_agx.ppm ${_d}/cmp_vk_agx.ppm 2")
+  # Renderer::renderPreview of an object DRM (OU_GAME_DIR; 77 = skipped without it): GL and Vulkan draw the same image.
+  add_test(NAME viewer_preview_vulkan_matches_gl
+           COMMAND sh -ec "[ -n \"$OU_GAME_DIR\" ] || exit 77; for r in opengl vulkan; do \"${_v}\" --renderer $r --game-dir \"$OU_GAME_DIR\" --no-overlay --frames 1 --preview motorcycle ${_d}/preview_$r.ppm; done; \"$<TARGET_FILE:ou-imgdiff>\" ${_d}/preview_opengl.ppm ${_d}/preview_vulkan.ppm 2")
+  set_tests_properties(viewer_preview_vulkan_matches_gl PROPERTIES SKIP_RETURN_CODE 77)
   add_executable(ou_vk_tests tests/test_vk_renderer.cpp)
-  target_link_libraries(ou_vk_tests PRIVATE ou_render_vk ou_placeholder GTest::gtest_main)
+  target_link_libraries(ou_vk_tests PRIVATE ou_render_vk ou_render_gl ou_formats ou_placeholder GTest::gtest_main)
   # Mesa RADV leaks 256 bytes per process (see tests/lsan_vulkan.supp).
   set(OU_VK_TEST_ENV "LSAN_OPTIONS=fast_unwind_on_malloc=0:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan_vulkan.supp")
   gtest_discover_tests(ou_vk_tests PROPERTIES ENVIRONMENT "${OU_VK_TEST_ENV}")
