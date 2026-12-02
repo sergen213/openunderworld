@@ -80,7 +80,9 @@ struct HostContext {
     // Deferred: Lara placed at `spawn` in the loaded unit `unit` (its frame) without a level load (World::placePlayer),
     // effects cleared: the PIE "Play from here". A unit not loaded is logged and nothing changes.
     std::function<void(const std::string& unit, game::Spawn spawn)> playFrom;
-    std::function<void()> rebuildScene; // deferred: the render scene rebuilt and uploaded (World data edited in place)
+    // Deferred: the render scene rebuilt and uploaded, every loaded unit's scene decoded again (World data edited in
+    // place; new unit overrides published, World::reenterUnit).
+    std::function<void()> rebuildScene;
     std::function<void(std::filesystem::path ppm)> screenshot; // the next drawn frame's backbuffer written as PPM
     std::function<void()> quit; // the loop ends after this frame (EditorHooks::shutdown, then gameMain returns)
 };

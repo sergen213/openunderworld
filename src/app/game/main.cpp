@@ -3443,7 +3443,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 objects.looseTicks.clear();
                 // the new World's counters start again: what the views compare them with too
                 streamed.skyLevel = 0, effects.weatherLevel = 0;
-                streamed.version = ~0ull;
+                streamed.units.clear(), streamed.version = ~0ull; // scenes decoded under the overrides published now
                 resumeAudio("editor reload");
             });
         };
@@ -3453,7 +3453,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 effects.system.clear();
             });
         };
-        host.rebuildScene = [&] { deferred.push_back([&] { streamed.version = ~0ull; }); };
+        // the cached unit scenes too: they were decoded with the overrides published then
+        host.rebuildScene = [&] { deferred.push_back([&] { streamed.units.clear(), streamed.version = ~0ull; }); };
         host.screenshot = [&](std::filesystem::path p) { hookShot = std::move(p); };
         host.quit = [&] { running = false; };
     }
