@@ -5,6 +5,8 @@
 
 #include <cstdlib>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include "render/Renderer.hpp"
 #include "scene/Placeholder.hpp"
 
@@ -408,6 +410,36 @@ TEST(VulkanRenderer, SceneRectPlacesTheSceneInTheWindow) {
     EXPECT_GT(nonClearPixels(crop(atResized, resized)), size_t(resized.width * resized.height / 4));
     v.frame({});
     EXPECT_LT(meanAbsDiff(v.frame({}), plain), 0.5);
+}
+
+// setMeshTransform: a mesh moved after upload renders as if it had been uploaded there, rasterised and ray traced (RT
+// shadows: its TLAS instance moves, and the static mesh leaves its merged BLAS); an unknown index is refused.
+TEST(VulkanRenderer, MeshTransformMatchesUploadedPlacement) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    std::vector<ou::render::RayTracing> modes{ou::render::RayTracing::Off};
+    if (v.r->rtStatus().supported) modes.push_back(ou::render::RayTracing::Shadows);
+    for (const ou::render::RayTracing rt : modes) {
+        SCOPED_TRACE(rt == ou::render::RayTracing::Off ? "raster" : "ray traced");
+        ou::scene::SceneData scene = ou::scene::makePlaceholderScene();
+        const size_t mesh = 13; // the centre cube
+        float* t = scene.meshes[mesh].transform;
+        const glm::mat4 moved = glm::translate(glm::mat4(1.0f), {250.0f, 150.0f, 200.0f}) *
+                                glm::mat4(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], t[12], t[13], t[14], t[15]);
+        ASSERT_TRUE(v.r->upload(scene).empty());
+        const ou::render::FrameOptions o = enhanced(rt);
+        v.frame(o);
+        const ou::render::Image plain = v.frame(o);
+        ASSERT_TRUE(v.r->setMeshTransform(mesh, moved));
+        const ou::render::Image viaHook = v.frame(o);
+        const double movedBy = meanAbsDiff(viaHook, plain);
+        EXPECT_GT(movedBy, 0.3); // it moved, from the very next frame
+        for (int i = 0; i < 16; ++i) t[i] = moved[i / 4][i % 4];
+        ASSERT_TRUE(v.r->upload(scene).empty());
+        v.frame(o);
+        EXPECT_LT(meanAbsDiff(v.frame(o), viaHook), movedBy / 10);
+    }
+    EXPECT_FALSE(v.r->setMeshTransform(100000, glm::mat4(1.0f)));
 }
 
 // Resident meshes keep their BLASes (and the merged static BLASes of their part): a second upload of the same keyed
