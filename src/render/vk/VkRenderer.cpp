@@ -1706,7 +1706,16 @@ public:
             vkCmdBindVertexBuffers(cmd, 0, 1, &f.text.buffer, &zero);
             vkCmdDraw(cmd, overlayCount, 1, 0, 0);
         };
-        if (!fsrOn) drawOverlay();
+        // FrameOptions::nativeUi: the app's UI last, upright (the overlay above set a flipped viewport), whole display.
+        auto drawNativeUi = [&] {
+            if (!options.nativeUi) return;
+            const VkViewport upright{0, 0, float(display_.width), float(display_.height), 0, 1};
+            vkCmdSetViewport(cmd, 0, 1, &upright);
+            const VkRect2D all{{0, 0}, display_};
+            vkCmdSetScissor(cmd, 0, 1, &all);
+            options.nativeUi(cmd);
+        };
+        if (!fsrOn) drawOverlay(), drawNativeUi();
         vkCmdEndRendering(cmd);
         gpuMark(cmd, 11);
 
@@ -1734,6 +1743,7 @@ public:
                                           vkCmdSetScissor(cmd, 0, 1, &all);
                                           vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
                                           drawOverlay();
+                                          drawNativeUi();
                                           vkCmdEndRendering(cmd);
                                       });
             if (!fsrDone) { // failed dispatch: FSR off from the next frame (swapchain rebuilt without it)
@@ -1959,6 +1969,17 @@ public:
         return true;
     }
 
+    NativeUi nativeUi() const override {
+        if (!device_) return {};
+        // imageCount: recordings of FrameOptions::nativeUi that can be in flight, two per frame with frame generation;
+        // fixed for the renderer's life (unlike the swapchain's count) so an app's per-recording rings never resize.
+        return {NativeUi::Api::Vulkan, instance_, gpu_, device_, queue_, queueFamily_, uint32_t(surfaceFormat_.format), 2,
+                kFramesInFlight * 2};
+    }
+    void withQueue(const std::function<void()>& fn) override {
+        const std::lock_guard lock(queueMutex_);
+        fn();
+    }
     bool fsrSupported() const override { return device_ && fsrReason_.empty(); }
     bool antiLagSupported() const override { return antiLagUpdate_ != nullptr; }
 

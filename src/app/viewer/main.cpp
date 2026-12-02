@@ -24,6 +24,7 @@
 #include "render/Renderer.hpp"
 #include "render/Water.hpp"
 #include "scene/Placeholder.hpp"
+#include "NativeUiTest.hpp"
 
 namespace {
 
@@ -46,6 +47,7 @@ struct Options {
     bool animList = false; // --anim-list: print the object's animations and exit
     double animTime = 0.0; // --anim-time: start time in seconds
     bool showCollision = false; // --show-collision: collision wireframe + markup of --drm (unit DRMs)
+    bool uiTest = false; // --ui-test: triangles through FrameOptions::nativeUi, checked in the last frame (NativeUiTest)
     ou::config::GraphicsConfig graphics; // --preset/--msaa/--shadows/--fxaa/--hdr (or --config)
     ou::config::GraphicsSettings gfx;    // resolved
     int waterDebug = 0; // --water-debug: Enhanced water debug view (render::kWaterDebugViews)
@@ -56,7 +58,7 @@ void usage() {
                  "usage: ou-viewer [--game-dir DIR] [--drm pc-w\\\\x.drm] [--width W --height H] [--fov DEG]\n"
                  "                 [--frames N] [--screenshot out.ppm] [--no-vsync] [--cam X,Y,Z,YAW,PITCH] [--level]\n"
                  "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen]\n"
-                 "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision]\n"
+                 "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision] [--ui-test]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
                  "                 [--rt-lights on|off]\n"
@@ -93,6 +95,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         if (a == "--level") { o.level = true; continue; }
         if (a == "--anim-list") { o.animList = true; continue; }
         if (a == "--show-collision") { o.showCollision = true; continue; }
+        if (a == "--ui-test") { o.uiTest = true; continue; }
         if (a == "--help" || a == "-h") return false;
         if (!(v = next())) { std::fprintf(stderr, "missing value for %s\n", a.c_str()); return false; }
         if (a == "--config") continue; // applied above
@@ -331,6 +334,11 @@ int main(int argc, char** argv) {
     if (!window) { std::fprintf(stderr, "ou-viewer: SDL_CreateWindow: %s\n", SDL_GetError()); return 1; }
     if (!renderer->init(window.get(), error)) { std::fprintf(stderr, "ou-viewer: %s\n", error.c_str()); return 1; }
     bool vsync = renderer->setVsync(opt.vsync) && opt.vsync;
+    std::unique_ptr<ou::viewer::NativeUiTest> uiTest;
+    if (opt.uiTest && !(uiTest = ou::viewer::NativeUiTest::create(*renderer, error))) {
+        std::fprintf(stderr, "ou-viewer: --ui-test: %s\n", error.c_str());
+        return 1;
+    }
     std::fprintf(stderr, "ou-viewer: %s\n", renderer->description().c_str());
 
     std::string source;
@@ -529,17 +537,26 @@ int main(int argc, char** argv) {
         if (opt.gfx.weather >= 2) // the viewer has no unit weather: only an explicit --weather rain|snow
             fo.weather = {opt.gfx.weather == 2 ? ou::render::Weather::Kind::Rain : ou::render::Weather::Kind::Snow,
                           opt.gfx.weather == 2 ? 0.8f : 1.0f};
+        if (uiTest) fo.nativeUi = [&](void* cmd) { uiTest->record(cmd); };
         renderer->drawFrame(cam, {w, h}, fo);
         if (frame == kTimingWarmup) timingStart = SDL_GetTicksNS();
         ++frame;
         if (opt.frames && frame >= opt.frames) {
             running = false;
-            if (!opt.screenshot.empty()) {
-                if (!writePpm(opt.screenshot, renderer->readBackbuffer({w, h}))) {
-                    std::fprintf(stderr, "ou-viewer: cannot write %s\n", opt.screenshot.c_str());
-                    return 1;
+            if (!opt.screenshot.empty() || uiTest) {
+                const ou::render::Image image = renderer->readBackbuffer({w, h});
+                if (!opt.screenshot.empty()) {
+                    if (!writePpm(opt.screenshot, image)) {
+                        std::fprintf(stderr, "ou-viewer: cannot write %s\n", opt.screenshot.c_str());
+                        return 1;
+                    }
+                    std::fprintf(stderr, "ou-viewer: wrote %s (%dx%d)\n", opt.screenshot.c_str(), w, h);
                 }
-                std::fprintf(stderr, "ou-viewer: wrote %s (%dx%d)\n", opt.screenshot.c_str(), w, h);
+                if (uiTest) {
+                    const std::string fail = ou::viewer::checkNativeUiTest(image);
+                    std::fprintf(stderr, "ou-viewer: --ui-test %s%s\n", fail.empty() ? "passed" : "FAILED: ", fail.c_str());
+                    if (!fail.empty()) return 1;
+                }
             }
         }
         renderer->present();
@@ -550,6 +567,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "ou-viewer: frame time %.3f ms avg over %d frames (after %d warm-up)\n",
                      double(SDL_GetTicksNS() - timingStart) * 1e-6 / (frame - kTimingWarmup - 1),
                      frame - kTimingWarmup - 1, kTimingWarmup + 1);
+    uiTest.reset(); // its pipeline goes before the device
     renderer->shutdown();
     return 0;
 }

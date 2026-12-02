@@ -52,7 +52,9 @@ struct NativeUi {
     void* queue = nullptr;          // VkQueue (graphics + present)
     uint32_t queueFamily = 0;
     uint32_t colorFormat = 0;       // VkFormat of the display (swapchain) images the UI pass renders into
-    uint32_t minImageCount = 2, imageCount = 2; // swapchain
+    // ImGui_ImplVulkan_InitInfo Min/ImageCount. imageCount = nativeUi recordings that can be in flight (frames in flight x
+    // outputs per frame), fixed for the renderer's life: size per-recording rings by it (not the swapchain's count).
+    uint32_t minImageCount = 2, imageCount = 2;
 };
 
 // Optional hardware ray tracing (Vulkan ray queries, Enhanced only). Full = shadows + water reflections.

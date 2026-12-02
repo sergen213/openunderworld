@@ -289,8 +289,11 @@ target_include_directories(ou_render_vk PRIVATE ${OU_VK_SPV_DIR})
 target_link_libraries(ou_render_vk PUBLIC ou_render_common PRIVATE Vulkan::Vulkan)
 target_compile_options(ou_render_vk PRIVATE -Wno-missing-field-initializers) # Vk{sType} init idiom
 
-add_executable(ou-viewer src/app/viewer/main.cpp)
-target_link_libraries(ou-viewer PRIVATE ou_render_gl ou_render_vk ou_placeholder ou_formats)
+add_executable(ou-viewer src/app/viewer/main.cpp src/app/viewer/NativeUiTest.cpp)
+# NativeUiTest (--ui-test) draws through FrameOptions::nativeUi with raw Vulkan / GL, its shaders compiled by shaderc.
+target_link_libraries(ou-viewer PRIVATE ou_render_gl ou_render_vk ou_placeholder ou_formats Vulkan::Vulkan PkgConfig::SHADERC
+                      PkgConfig::EPOXY)
+set_source_files_properties(src/app/viewer/NativeUiTest.cpp PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers)
 add_executable(ou-imgdiff tools/ou-imgdiff/main.cpp)
 
 if(OU_BUILD_TESTS)
@@ -321,7 +324,14 @@ if(OU_BUILD_TESTS)
   # Mesa RADV leaks 256 bytes per process (see tests/lsan_vulkan.supp).
   set(OU_VK_TEST_ENV "LSAN_OPTIONS=fast_unwind_on_malloc=0:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan_vulkan.supp")
   gtest_discover_tests(ou_vk_tests PROPERTIES ENVIRONMENT "${OU_VK_TEST_ENV}")
-  set_tests_properties(viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx PROPERTIES
+  # FrameOptions::nativeUi (the editor's UI hook): triangles drawn by the app land upright over the whole frame, in both
+  # backends and through the FSR output path (with frame generation: once per presented image).
+  add_test(NAME viewer_native_ui_gl COMMAND ou-viewer --renderer opengl --ui-test --frames 3)
+  add_test(NAME viewer_native_ui_vk COMMAND ou-viewer --renderer vulkan --ui-test --frames 3)
+  add_test(NAME viewer_native_ui_vk_fsr
+           COMMAND ou-viewer --renderer vulkan --ui-test --frames 6 --upscaler fsr --frame-generation on)
+  set_tests_properties(viewer_native_ui_gl PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(viewer_native_ui_vk viewer_native_ui_vk_fsr viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx PROPERTIES
                        SKIP_RETURN_CODE 77 ENVIRONMENT "${OU_VK_TEST_ENV}")
   add_executable(ou_anti_lag_tests tests/test_anti_lag.cpp) # marker sequencing vs. Mesa's anti-lag layer; no GPU
   target_link_libraries(ou_anti_lag_tests PRIVATE ou_render_common GTest::gtest_main)

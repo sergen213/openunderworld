@@ -1295,6 +1295,11 @@ public:
         }
         t.hasFeedback = feedback;
         drawOverlay(vp, options.overlay, options.ui, options.uiImages);
+        if (options.nativeUi) { // the app's UI last (FrameOptions::nativeUi); it must leave the GL state as it found it
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, vp.width, vp.height);
+            options.nativeUi(nullptr);
+        }
     }
 
     // (Re)creates the texture on a size change and uploads when the version changes; empty images keep the old one.
@@ -1332,6 +1337,7 @@ public:
         if (presentStats_) presentTimes_.push_back(std::chrono::steady_clock::now());
     }
 
+    NativeUi nativeUi() const override { return {.api = NativeUi::Api::OpenGL}; }
     bool setVsync(bool enabled) override { return SDL_GL_SetSwapInterval(enabled ? 1 : 0); }
     // No ray tracing on GL; reports the AO the last frame drew (RenderCommon rtSummary).
     RtStatus rtStatus() const override {
