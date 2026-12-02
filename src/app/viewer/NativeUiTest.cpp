@@ -1,5 +1,6 @@
 #include "NativeUiTest.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8,6 +9,8 @@
 #include <epoxy/gl.h>
 #include <shaderc/shaderc.h>
 #include <vulkan/vulkan.h>
+
+#include "render/RenderCommon.hpp"
 
 namespace ou::viewer {
 namespace {
@@ -197,16 +200,29 @@ std::unique_ptr<NativeUiTest> NativeUiTest::create(render::Renderer& renderer, s
     return nullptr;
 }
 
-std::string checkNativeUiTest(const render::Image& frame) {
+std::string checkNativeUiTest(const render::Image& frame, const std::optional<render::ScreenRect>& sceneRect) {
     struct Probe {
         float x, y;
         int r, g, b; // 1 = channel full, 0 = channel dark
         const char* what;
     };
     // Inside each triangle: a flipped pass would put red and green at the bottom, blue at the top.
-    const Probe probes[] = {{0.04f, 0.04f, 1, 0, 0, "red triangle top-left"},
-                            {0.96f, 0.04f, 0, 1, 0, "green triangle top-right"},
-                            {0.50f, 0.96f, 0, 0, 1, "blue triangle bottom centre"}};
+    std::vector<Probe> probes = {{0.04f, 0.04f, 1, 0, 0, "red triangle top-left"},
+                                 {0.96f, 0.04f, 0, 1, 0, "green triangle top-right"},
+                                 {0.50f, 0.96f, 0, 0, 1, "blue triangle bottom centre"}};
+    if (sceneRect) { // FrameOptions::sceneRect: the middle of the widest margin, clear of the triangles, is black
+        const float W = float(frame.width), H = float(frame.height);
+        const render::ScreenRect r = render::fitSceneRect(*sceneRect, {frame.width, frame.height});
+        const float left = float(r.x), right = W - float(r.x + r.width), top = float(r.y), bottom = H - float(r.y + r.height);
+        const float widest = std::max({left, right, top, bottom});
+        if (widest >= 2.0f) {
+            const Probe margin = widest == left    ? Probe{left / 2 / W, 0.5f, 0, 0, 0, "black left of the scene rect"}
+                                 : widest == right ? Probe{(W - right / 2) / W, 0.5f, 0, 0, 0, "black right of the scene rect"}
+                                 : widest == top   ? Probe{0.5f, top / 2 / H, 0, 0, 0, "black above the scene rect"}
+                                                   : Probe{0.3f, (H - bottom / 2) / H, 0, 0, 0, "black below the scene rect"};
+            probes.push_back(margin);
+        }
+    }
     std::string fail;
     for (const Probe& p : probes) {
         const int x = int(p.x * float(frame.width)), y = int(p.y * float(frame.height));

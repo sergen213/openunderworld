@@ -23,6 +23,11 @@ std::vector<uint8_t> buildFontAtlas();
 // highlighted line) on top.
 std::vector<TextVertex> buildOverlayVertices(Viewport vp, std::span<const std::string> lines, std::span<const TextVertex> ui = {});
 
+// FrameOptions::sceneRect inside a `window`-sized frame: moved and cut to fit, at least kMinSceneRect pixels a side
+// (FSR's render size stays non-zero) when the window allows.
+constexpr int kMinSceneRect = 16;
+ScreenRect fitSceneRect(ScreenRect rect, Viewport window);
+
 // Bytes per 4x4 block for BCn formats, 0 for uncompressed 4-byte-per-pixel formats.
 size_t blockBytes(scene::PixelFormat format);
 // Number of leading mips forming a valid chain (0 = unusable). `problem` describes any defect.

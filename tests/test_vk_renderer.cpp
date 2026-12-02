@@ -365,6 +365,51 @@ TEST(VulkanRenderer, ScreenFeedbackUsesPreviousFrame) {
     EXPECT_LT(ratio, 1.1);
 }
 
+// FrameOptions::sceneRect: the scene lands in the rect (at the rect's size), the rest of the window is black; a move of
+// the same size shows the same pixels elsewhere; a new size and unsetting it render correctly again.
+TEST(VulkanRenderer, SceneRectPlacesTheSceneInTheWindow) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    EXPECT_TRUE(v.r->upload(ou::scene::makePlaceholderScene()).empty());
+    auto crop = [](const ou::render::Image& img, ou::render::ScreenRect r) {
+        ou::render::Image out{r.width, r.height, {}};
+        for (int y = r.y; y < r.y + r.height; ++y)
+            for (int x = r.x; x < r.x + r.width; ++x)
+                for (int c = 0; c < 3; ++c) out.rgb.push_back(img.rgb[(size_t(y) * size_t(img.width) + size_t(x)) * 3 + size_t(c)]);
+        return out;
+    };
+    auto litOutside = [](const ou::render::Image& img, ou::render::ScreenRect r) {
+        size_t n = 0;
+        for (int y = 0; y < img.height; ++y)
+            for (int x = 0; x < img.width; ++x) {
+                if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) continue;
+                const uint8_t* p = &img.rgb[(size_t(y) * size_t(img.width) + size_t(x)) * 3];
+                n += p[0] | p[1] | p[2] ? 1 : 0;
+            }
+        return n;
+    };
+    const ou::render::Image plain = v.frame({});
+    ou::render::FrameOptions o;
+    const ou::render::ScreenRect a{40, 30, 200, 150}, moved{100, 80, 200, 150}, resized{0, 0, 160, 240};
+    o.sceneRect = a;
+    v.frame(o); // the first frame at a new size rebuilds the targets; the next one is the steady state
+    const ou::render::Image atA = v.frame(o);
+    ASSERT_EQ(atA.width, plain.width); // read-back is still the whole window
+    EXPECT_EQ(litOutside(atA, a), 0u);
+    EXPECT_GT(nonClearPixels(crop(atA, a)), size_t(a.width * a.height / 4));
+    o.sceneRect = moved;
+    const ou::render::Image atMoved = v.frame(o);
+    EXPECT_EQ(litOutside(atMoved, moved), 0u);
+    EXPECT_LT(meanAbsDiff(crop(atMoved, moved), crop(atA, a)), 0.5);
+    o.sceneRect = resized;
+    v.frame(o);
+    const ou::render::Image atResized = v.frame(o);
+    EXPECT_EQ(litOutside(atResized, resized), 0u);
+    EXPECT_GT(nonClearPixels(crop(atResized, resized)), size_t(resized.width * resized.height / 4));
+    v.frame({});
+    EXPECT_LT(meanAbsDiff(v.frame({}), plain), 0.5);
+}
+
 // Resident meshes keep their BLASes (and the merged static BLASes of their part): a second upload of the same keyed
 // scene builds no BLAS, only the TLAS, and traces the same image. A mesh moved by updateVertices is re-sent by the next
 // upload (new BLAS, merged BLAS rebuilt without it), after which uploads build nothing again.

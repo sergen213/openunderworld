@@ -33,6 +33,16 @@ std::vector<uint8_t> buildFontAtlas() {
     return out;
 }
 
+ScreenRect fitSceneRect(ScreenRect r, Viewport window) {
+    auto fit = [](int& pos, int& size, int limit) {
+        size = std::clamp(size, std::min(kMinSceneRect, limit), limit);
+        pos = std::clamp(pos, 0, limit - size);
+    };
+    fit(r.x, r.width, std::max(window.width, 1));
+    fit(r.y, r.height, std::max(window.height, 1));
+    return r;
+}
+
 std::vector<TextVertex> buildOverlayVertices(Viewport vp, std::span<const std::string> lines, std::span<const TextVertex> ui) {
     const float scale = float(std::max(1, vp.height / 800)); // 2x glyphs on 1440p+ / 4K
     const float g = kGlyph * scale, lineH = g + 2 * scale, pad = 4 * scale;

@@ -873,6 +873,13 @@ public:
         if (presentOutOfDate_.exchange(false)) swapchainDirty_ = true; // reported by the present thread
         applySettings(options);
         antiLagWanted_ = options.antiLag;
+        // FrameOptions::sceneRect: a new size (or rect on / off) rebuilds the scene targets with the swapchain; a move only
+        // shifts where compose() puts the scene.
+        rectRequest_ = options.sceneRect;
+        if (swapchain_) {
+            const VkExtent2D area = sceneArea(swapExtent_).extent;
+            if (rectWanted() != rect_ || area.width != display_.width || area.height != display_.height) swapchainDirty_ = true;
+        }
         Frame& f = frames_[frameIndex_];
         {
             const auto start = std::chrono::steady_clock::now();
@@ -895,6 +902,7 @@ public:
             else check(r, "vkAcquireNextImageKHR");
             break;
         }
+        sceneOffset_ = sceneArea(swapExtent_).offset;
         // FSR frame generation presents a generated image before this frame's own: a second swapchain image. Without
         // one (out of date) this frame presents only its own.
         generatedIndex_ = UINT32_MAX;
@@ -1621,7 +1629,7 @@ public:
 
         // Post pass: resolved scene → swapchain (tonemap / FXAA), then the overlay on top. With FSR the post pass writes
         // fsrInput_ at the render resolution; FSR upscales it into the swapchain image(s), then the overlay.
-        const VkImage postTarget = fsrOn ? fsrInput_.image : target;
+        const VkImage postTarget = fsrOn ? fsrInput_.image : rect_ ? rectOut_.image : target;
         if (blurChain) recordFilterBlur(cmd, sceneColor_.image, filterBlur_.image); // leaves sceneColor_ TRANSFER_SRC
         const VkImageMemoryBarrier2 toPost[] = {
             imageBarrier(sceneColor_.image, blurChain ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1649,7 +1657,7 @@ public:
         };
         if (grade.on) recordUwComposite(cmd, [&] { drawPost(uwResolvePipeline_); });
         VkRenderingAttachmentInfo swap{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        swap.imageView = fsrOn ? fsrInput_.view : swapViews_[imageIndex_];
+        swap.imageView = fsrOn ? fsrInput_.view : rect_ ? rectOut_.view : swapViews_[imageIndex_];
         swap.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         swap.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // the fullscreen triangle covers every pixel
         swap.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1683,19 +1691,19 @@ public:
         }
         hasFeedback_ = feedback;
 
-        // UI + diagnostic overlay at the display resolution, inside a rendering on the swapchain image.
+        // UI + diagnostic overlay at the window resolution, inside a rendering on the swapchain image.
         const bool hasOverlay = !options.overlay.empty() || !options.ui.empty();
         uint32_t overlayCount = 0;
         if (hasOverlay) {
-            std::vector<TextVertex> v = buildOverlayVertices({int(display_.width), int(display_.height)}, options.overlay, options.ui);
+            std::vector<TextVertex> v = buildOverlayVertices({int(swapExtent_.width), int(swapExtent_.height)}, options.overlay, options.ui);
             overlayCount = std::min<uint32_t>(uint32_t(v.size()), kMaxTextVertices);
             std::memcpy(f.text.mapped, v.data(), overlayCount * sizeof(TextVertex)); // host-coherent, per-frame buffer
         }
         auto drawOverlay = [&] {
             if (!hasOverlay) return;
-            const VkViewport screenFlipped{0, float(display_.height), float(display_.width), -float(display_.height), 0, 1};
+            const VkViewport screenFlipped{0, float(swapExtent_.height), float(swapExtent_.width), -float(swapExtent_.height), 0, 1};
             vkCmdSetViewport(cmd, 0, 1, &screenFlipped);
-            const float screen[2] = {float(display_.width), float(display_.height)};
+            const float screen[2] = {float(swapExtent_.width), float(swapExtent_.height)};
             const VkDeviceSize zero = 0;
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, textPipeline_);
             vkCmdPushConstants(cmd, textLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof screen, screen);
@@ -1709,15 +1717,40 @@ public:
         // FrameOptions::nativeUi: the app's UI last, upright (the overlay above set a flipped viewport), whole display.
         auto drawNativeUi = [&] {
             if (!options.nativeUi) return;
-            const VkViewport upright{0, 0, float(display_.width), float(display_.height), 0, 1};
+            const VkViewport upright{0, 0, float(swapExtent_.width), float(swapExtent_.height), 0, 1};
             vkCmdSetViewport(cmd, 0, 1, &upright);
-            const VkRect2D all{{0, 0}, display_};
+            const VkRect2D all{{0, 0}, swapExtent_};
             vkCmdSetScissor(cmd, 0, 1, &all);
             options.nativeUi(cmd);
         };
-        if (!fsrOn) drawOverlay(), drawNativeUi();
+        // compose(): one rendering on a finished swapchain image for the overlay and the app's UI.
+        auto uiPass = [&](VkImageView view) {
+            VkRenderingAttachmentInfo ui{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            ui.imageView = view;
+            ui.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            ui.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            ui.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo uri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            uri.renderArea = {{0, 0}, swapExtent_};
+            uri.layerCount = 1;
+            uri.colorAttachmentCount = 1;
+            uri.pColorAttachments = &ui;
+            vkCmdBeginRendering(cmd, &uri);
+            const VkRect2D all{{0, 0}, swapExtent_};
+            vkCmdSetScissor(cmd, 0, 1, &all);
+            vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+            drawOverlay();
+            drawNativeUi();
+            vkCmdEndRendering(cmd);
+        };
+        if (!fsrOn && !rect_) drawOverlay(), drawNativeUi();
         vkCmdEndRendering(cmd);
         gpuMark(cmd, 11);
+        // sceneRect without FSR: the post output (rectOut_) into its place in the swapchain image, then the UI.
+        const bool composed = !fsrOn && rect_;
+        if (composed)
+            compose(cmd, rectOut_.image, extent_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, imageIndex_, true, uiPass);
 
         bool fsrDone = false;
         if (fsrOn) {
@@ -1726,26 +1759,7 @@ public:
                              glm::dot(eye.forward(), prevCamForward_) < 0.7f;
             const vkfsr::CameraInfo cam{eye.nearZ, eye.farZ, glm::radians(eye.verticalFovDeg), eye.position, eye.up, eye.right(),
                                         eye.forward()};
-            fsrDone = recordFsrOutput(cmd, cam, jitter, frameMs, cut, std::clamp(options.sharpness, 0.0f, 1.0f),
-                                      [&](VkImageView view) {
-                                          VkRenderingAttachmentInfo ui{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                                          ui.imageView = view;
-                                          ui.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-                                          ui.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                                          ui.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                                          VkRenderingInfo uri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-                                          uri.renderArea = {{0, 0}, display_};
-                                          uri.layerCount = 1;
-                                          uri.colorAttachmentCount = 1;
-                                          uri.pColorAttachments = &ui;
-                                          vkCmdBeginRendering(cmd, &uri);
-                                          const VkRect2D all{{0, 0}, display_};
-                                          vkCmdSetScissor(cmd, 0, 1, &all);
-                                          vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
-                                          drawOverlay();
-                                          drawNativeUi();
-                                          vkCmdEndRendering(cmd);
-                                      });
+            fsrDone = recordFsrOutput(cmd, cam, jitter, frameMs, cut, std::clamp(options.sharpness, 0.0f, 1.0f), uiPass);
             if (!fsrDone) { // failed dispatch: FSR off from the next frame (swapchain rebuilt without it)
                 std::fprintf(stderr, "ou: FSR off: %s\n", fsrError_.c_str());
                 swapchainDirty_ = true;
@@ -1754,7 +1768,7 @@ public:
             fsrHistory_ = fsrDone;
             prevViewProj_ = currentVP, prevCamPos_ = eye.position, prevCamForward_ = eye.forward();
         }
-        if (!fsrDone) { // FSR's path leaves the image(s) in PRESENT_SRC itself
+        if (!fsrDone && !composed) { // FSR's path and compose() leave the image(s) in PRESENT_SRC themselves
             const VkImageMemoryBarrier2 end = imageBarrier(
                 target, fsrOn ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
@@ -1764,9 +1778,9 @@ public:
         gpuMark(cmd, 12);
         VK_CHECK(vkEndCommandBuffer(cmd));
 
-        // FSR writes the swapchain images by blits: their acquire waits then cover the transfer stage.
-        const VkPipelineStageFlags2 acquireStage = fsrOn ? VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
-                                                         : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        // FSR and sceneRect write the swapchain images by transfers: their acquire waits then cover the transfer stages.
+        const VkPipelineStageFlags2 acquireStage = fsrOn || rect_ ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+                                                                  : VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSemaphoreSubmitInfo wait[2] = {{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, f.acquired, 0, acquireStage, 0},
                                          {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, f.acquiredGenerated, 0, acquireStage, 0}};
         VkSemaphoreSubmitInfo signal[2] = {
@@ -1797,7 +1811,7 @@ public:
 
     // Swapchain image `index` (in PRESENT_SRC, its frame submitted) as RGB8.
     Image readSwapImage(uint32_t index) {
-        const uint32_t w = display_.width, h = display_.height;
+        const uint32_t w = swapExtent_.width, h = swapExtent_.height;
         LinearAllocator temp;
         temp.init(device_, gpu_, 0);
         Buffer buf = createBuffer(temp, VkDeviceSize(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -4462,7 +4476,6 @@ private:
     bool recordFsrOutput(VkCommandBuffer cmd, const vkfsr::CameraInfo& cam, glm::vec2 jitter, float frameMs, bool reset,
                          float sharpness, const std::function<void(VkImageView)>& overlay) {
         constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-        constexpr VkPipelineStageFlags2 kBlit = VK_PIPELINE_STAGE_2_BLIT_BIT;
         const VkImageMemoryBarrier2 in[] = {
             imageBarrier(fsrInput_.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kCompute,
@@ -4502,36 +4515,57 @@ private:
         }
         const VkImageLayout outputLayout = fsr_.frameGeneration() ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
         // Blit (RGBA8 -> swapchain format) and the UI on top; the generated image first (presented first).
-        auto finish = [&](const GpuImage& src, VkImageLayout srcLayout, uint32_t index) {
-            const VkImage dst = swapImages_[index];
-            const VkImageMemoryBarrier2 toBlit[] = {
-                imageBarrier(src.image, srcLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kCompute,
-                             VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kBlit,
-                             VK_ACCESS_2_TRANSFER_READ_BIT),
-                // Chained to the acquire semaphore wait (BLIT stage); old contents discarded.
-                imageBarrier(dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kBlit, 0, kBlit,
-                             VK_ACCESS_2_TRANSFER_WRITE_BIT),
-            };
-            barriers(cmd, toBlit);
-            VkImageBlit region{};
-            region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            region.srcOffsets[1] = region.dstOffsets[1] = {int32_t(display_.width), int32_t(display_.height), 1};
-            vkCmdBlitImage(cmd, src.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                           &region, VK_FILTER_NEAREST);
-            const VkImageMemoryBarrier2 toUi = imageBarrier(dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                                                            kBlit, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                                                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                                            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            barriers(cmd, {&toUi, 1});
-            overlay(swapViews_[index]);
-            const VkImageMemoryBarrier2 end = imageBarrier(dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                                                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
-            barriers(cmd, {&end, 1});
-        };
-        if (generated) finish(fsrGenerated_, VK_IMAGE_LAYOUT_GENERAL, generatedIndex_);
-        finish(fsrOutput_, outputLayout, imageIndex_);
+        constexpr VkAccessFlags2 kSrcAccess = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        if (generated) compose(cmd, fsrGenerated_.image, display_, VK_IMAGE_LAYOUT_GENERAL, kCompute, kSrcAccess, generatedIndex_, false, overlay);
+        compose(cmd, fsrOutput_.image, display_, outputLayout, kCompute, kSrcAccess, imageIndex_, false, overlay);
         return true;
+    }
+
+    // The finished scene `src` (srcSize, written at srcStage / srcAccess, in srcLayout) into swapchain image `index` at
+    // sceneOffset_ (copy: same format, else a format-converting blit), the rest of the image black when it is smaller
+    // (FrameOptions::sceneRect), then `ui` (overlay + app UI) on top; leaves the image in PRESENT_SRC.
+    void compose(VkCommandBuffer cmd, VkImage src, VkExtent2D srcSize, VkImageLayout srcLayout, VkPipelineStageFlags2 srcStage,
+                 VkAccessFlags2 srcAccess, uint32_t index, bool copy, const std::function<void(VkImageView)>& ui) {
+        constexpr VkPipelineStageFlags2 kXfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        const VkImage dst = swapImages_[index];
+        const VkImageMemoryBarrier2 toXfer[] = {
+            imageBarrier(src, srcLayout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, srcStage, srcAccess, kXfer, VK_ACCESS_2_TRANSFER_READ_BIT),
+            // Chained to the acquire semaphore wait (transfer stages); old contents discarded.
+            imageBarrier(dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kXfer, 0, kXfer,
+                         VK_ACCESS_2_TRANSFER_WRITE_BIT),
+        };
+        barriers(cmd, toXfer);
+        if (rect_) {
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+            const VkImageMemoryBarrier2 waw = imageBarrier(dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                                           kXfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, kXfer, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            barriers(cmd, {&waw, 1});
+        }
+        const VkImageSubresourceLayers layer{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        if (copy) {
+            VkImageCopy region{layer, {0, 0, 0}, layer, {sceneOffset_.x, sceneOffset_.y, 0}, {srcSize.width, srcSize.height, 1}};
+            vkCmdCopyImage(cmd, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        } else {
+            VkImageBlit region{};
+            region.srcSubresource = region.dstSubresource = layer;
+            region.srcOffsets[1] = {int32_t(srcSize.width), int32_t(srcSize.height), 1};
+            region.dstOffsets[0] = {sceneOffset_.x, sceneOffset_.y, 0};
+            region.dstOffsets[1] = {sceneOffset_.x + int32_t(srcSize.width), sceneOffset_.y + int32_t(srcSize.height), 1};
+            vkCmdBlitImage(cmd, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
+                           VK_FILTER_NEAREST);
+        }
+        const VkImageMemoryBarrier2 toUi = imageBarrier(dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                        kXfer, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                                                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                        VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        barriers(cmd, {&toUi, 1});
+        ui(swapViews_[index]);
+        const VkImageMemoryBarrier2 end = imageBarrier(dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                                                       VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
+        barriers(cmd, {&end, 1});
     }
 
     void savePipelineCache() {
@@ -6338,9 +6372,13 @@ private:
         ci.oldSwapchain = old;
         VK_CHECK(vkCreateSwapchainKHR(device_, &ci, nullptr, &swapchain_));
         destroySwapchain(old);
-        // Scene targets at the render resolution: the display's, or FSR's for its quality mode.
-        display_ = extent;
-        extent_ = fsrActiveRequest() ? vkfsr::renderExtent(extent, fsrQuality_) : extent;
+        // Scene targets at the render resolution: the display's (the window's, or FrameOptions::sceneRect's size), or FSR's
+        // for its quality mode. The rect needs a transfer-writable swapchain (compose()); without one it is ignored.
+        swapExtent_ = extent;
+        swapTransferDst_ = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        rect_ = rectWanted();
+        display_ = sceneArea(extent).extent;
+        extent_ = fsrActiveRequest() ? vkfsr::renderExtent(display_, fsrQuality_) : display_;
 
         uint32_t n = 0;
         vkGetSwapchainImagesKHR(device_, swapchain_, &n, nullptr);
@@ -6453,6 +6491,9 @@ private:
         createFsrTargets();
         createIndirectTargets();
         createCortaoTargets();
+        if (rect_ && !fsr_.valid()) // the post output, copied into the rect by compose(); TRANSFER_SRC: + feedback copy
+            rectOut_ = createImage(swapMemory_, surfaceFormat_.format, extent_.width, extent_.height, 1,
+                                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         setMipBias(fsr_.valid() ? std::log2(float(extent_.width) / float(display_.width)) - 1.0f : 0.0f);
     }
 
@@ -6466,7 +6507,7 @@ private:
         for (GpuImage* img : {&depth_, &sceneColor_, &msColor_, &opaqueColor_, &opaqueDepth_, &filterBlur_, &feedback_, &reflColor_, &reflMsColor_,
                               &reflDepth_, &motion_, &reactive_, &splashTargets_[0], &splashTargets_[1], &uwParticles_,
                               &shaftTargets_[0], &shaftTargets_[1], &uwHdr_,
-                              &fsrInput_, &fsrOutput_, &fsrGenerated_})
+                              &fsrInput_, &fsrOutput_, &fsrGenerated_, &rectOut_})
             if (img->image) destroyImage(*img);
         for (GpuImage& img : uwBloom_)
             if (img.image) destroyImage(img);
@@ -6514,7 +6555,20 @@ private:
     VkSurfaceFormatKHR surfaceFormat_{}; // fixed at init; pipelines are built against it
     VkFormat depthFormat_ = VK_FORMAT_UNDEFINED;
     VkExtent2D extent_{};  // scene (render) resolution: display_, or FSR's for its quality mode
-    VkExtent2D display_{}; // swapchain size
+    VkExtent2D display_{}; // scene output size: the swapchain's, or FrameOptions::sceneRect's
+    VkExtent2D swapExtent_{}; // swapchain size (UI, overlay, read-back)
+    // FrameOptions::sceneRect: this frame's request, whether the targets were built for one, where it goes in the
+    // swapchain image (compose()), the non-FSR post output it is copied from.
+    std::optional<ScreenRect> rectRequest_;
+    bool rect_ = false, swapTransferDst_ = false;
+    VkOffset2D sceneOffset_{};
+    GpuImage rectOut_;
+    bool rectWanted() const { return rectRequest_ && swapTransferDst_; }
+    VkRect2D sceneArea(VkExtent2D swap) const {
+        if (!rectWanted()) return {{0, 0}, swap};
+        const ScreenRect r = fitSceneRect(*rectRequest_, {int(swap.width), int(swap.height)});
+        return {{r.x, r.y}, {uint32_t(r.width), uint32_t(r.height)}};
+    }
     Viewport requested_{};
     std::vector<VkImage> swapImages_;
     std::vector<VkImageView> swapViews_;

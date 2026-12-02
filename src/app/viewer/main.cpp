@@ -40,6 +40,7 @@ struct Options {
     std::filesystem::path screenshot;
     bool vsync = true;
     std::optional<std::array<float, 5>> cam; // x y z yawDeg pitchDeg
+    std::optional<ou::render::ScreenRect> sceneRect; // --scene-rect X,Y,W,H: FrameOptions::sceneRect
     std::string renderer = ou::config::Config{}.renderer; // auto | opengl | vulkan
     bool noOverlay = false;
     bool fullscreen = false;
@@ -57,7 +58,7 @@ void usage() {
     std::fprintf(stderr,
                  "usage: ou-viewer [--game-dir DIR] [--drm pc-w\\\\x.drm] [--width W --height H] [--fov DEG]\n"
                  "                 [--frames N] [--screenshot out.ppm] [--no-vsync] [--cam X,Y,Z,YAW,PITCH] [--level]\n"
-                 "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen]\n"
+                 "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen] [--scene-rect X,Y,W,H]\n"
                  "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision] [--ui-test]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
@@ -123,6 +124,14 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 return false;
             }
             o.cam = c;
+        }
+        else if (a == "--scene-rect") {
+            ou::render::ScreenRect r;
+            if (std::sscanf(v, "%d,%d,%d,%d", &r.x, &r.y, &r.width, &r.height) != 4 || r.width <= 0 || r.height <= 0) {
+                std::fprintf(stderr, "--scene-rect wants X,Y,W,H (W, H > 0)\n");
+                return false;
+            }
+            o.sceneRect = r;
         }
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return false; }
     }
@@ -538,6 +547,7 @@ int main(int argc, char** argv) {
             fo.weather = {opt.gfx.weather == 2 ? ou::render::Weather::Kind::Rain : ou::render::Weather::Kind::Snow,
                           opt.gfx.weather == 2 ? 0.8f : 1.0f};
         if (uiTest) fo.nativeUi = [&](void* cmd) { uiTest->record(cmd); };
+        fo.sceneRect = opt.sceneRect;
         renderer->drawFrame(cam, {w, h}, fo);
         if (frame == kTimingWarmup) timingStart = SDL_GetTicksNS();
         ++frame;
@@ -553,7 +563,7 @@ int main(int argc, char** argv) {
                     std::fprintf(stderr, "ou-viewer: wrote %s (%dx%d)\n", opt.screenshot.c_str(), w, h);
                 }
                 if (uiTest) {
-                    const std::string fail = ou::viewer::checkNativeUiTest(image);
+                    const std::string fail = ou::viewer::checkNativeUiTest(image, opt.sceneRect);
                     std::fprintf(stderr, "ou-viewer: --ui-test %s%s\n", fail.empty() ? "passed" : "FAILED: ", fail.c_str());
                     if (!fail.empty()) return 1;
                 }

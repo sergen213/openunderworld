@@ -557,6 +557,11 @@ struct Targets {
     Framebuffer uwHdrFbo;
     std::array<Texture, kUwBloomLevels> uwBloom;
     std::array<Framebuffer, kUwBloomLevels> uwBloomFbo;
+    // FrameOptions::sceneRect: the post chain's output at the rect size, blitted into the window (no rect: framebuffer 0
+    // directly, out stays null so outFbo.get() is 0).
+    bool rect = false;
+    Texture out;
+    Framebuffer outFbo;
 };
 
 struct Resources {
@@ -1086,9 +1091,13 @@ public:
 
     void resize(Viewport) override {} // GL default framebuffer follows the window; viewport set per frame
 
-    void drawFrame(const Camera& camera, Viewport vp, const FrameOptions& options) override {
+    void drawFrame(const Camera& camera, Viewport window, const FrameOptions& options) override {
         Resources& r = *res_;
-        if (vp.width <= 0 || vp.height <= 0) return;
+        if (window.width <= 0 || window.height <= 0) return;
+        // FrameOptions::sceneRect: everything below runs at the rect's size (`vp`), the post chain into Targets::outFbo.
+        const std::optional<ScreenRect> rect =
+            options.sceneRect ? std::optional(fitSceneRect(*options.sceneRect, window)) : std::nullopt;
+        const Viewport vp = rect ? Viewport{rect->width, rect->height} : window;
         ++drawFrames_;
         for (size_t i = 0; i < options.dynamicLights.size() && i < environment_.lights.size(); ++i) environment_.lights[i] = options.dynamicLights[i];
         if (options.unitLook) original::applyUnitLook(environment_, *options.unitLook);
@@ -1098,7 +1107,7 @@ public:
             pumpParts(kPartBytesPerFrame, ignored);
         }
         followExterior(r.meshes, camera.position, options.exteriorOrigin);
-        ensureTargets(vp, options);
+        ensureTargets(vp, options, rect.has_value());
         const float aspect = float(vp.width) / float(vp.height);
         const glm::mat4 viewProj = camera.projection(aspect) * camera.view();
         const bool enhancedWater = options.water == WaterQuality::Enhanced;
@@ -1267,7 +1276,7 @@ public:
                 glDrawArrays(GL_TRIANGLES, 0, 3);
             }
         }
-        glBindFramebuffer(GL_FRAMEBUFFER, grade.on ? t.uwHdrFbo.get() : 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, grade.on ? t.uwHdrFbo.get() : t.outFbo.get());
         glViewport(0, 0, vp.width, vp.height);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
@@ -1289,15 +1298,25 @@ public:
         glDrawArrays(GL_TRIANGLES, 0, 3);
         if (grade.on) drawUwComposite(vp, grade, shafts, std::clamp(options.screenFade, 0.0f, 1.0f));
         if (feedback) { // 0x509630 -> 0x51A2E0: this frame's image (before the HUD) for the next frame's feedback
-            glBlitNamedFramebuffer(0, t.feedbackFbo.get(), 0, 0, vp.width, vp.height, 0, 0, std::max(1, vp.width / 2),
+            glBlitNamedFramebuffer(t.outFbo.get(), t.feedbackFbo.get(), 0, 0, vp.width, vp.height, 0, 0, std::max(1, vp.width / 2),
                                    std::max(1, vp.height / 2), GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glGenerateTextureMipmap(t.feedback.get());
         }
         t.hasFeedback = feedback;
-        drawOverlay(vp, options.overlay, options.ui, options.uiImages);
+        if (rect) { // the scene into its rect (GL rows run bottom-up), the rest of the window black
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, window.width, window.height); // the overlay below draws over the whole window
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            const int y0 = window.height - rect->y - rect->height;
+            glBlitNamedFramebuffer(t.outFbo.get(), 0, 0, 0, vp.width, vp.height, rect->x, y0, rect->x + vp.width,
+                                   y0 + vp.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        drawOverlay(window, options.overlay, options.ui, options.uiImages);
         if (options.nativeUi) { // the app's UI last (FrameOptions::nativeUi); it must leave the GL state as it found it
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, vp.width, vp.height);
+            glViewport(0, 0, window.width, window.height);
             options.nativeUi(nullptr);
         }
     }
@@ -1402,12 +1421,18 @@ private:
         glVertexArrayAttribBinding(vao, index, 0);
     }
 
-    void ensureTargets(Viewport vp, const FrameOptions& o) {
+    void ensureTargets(Viewport vp, const FrameOptions& o, bool rect) {
         Targets& t = res_->targets;
         const int msaa = std::max(1, o.msaa);
-        if (t.width == vp.width && t.height == vp.height && t.msaa == msaa && t.hdr == o.hdr) return;
+        if (t.width == vp.width && t.height == vp.height && t.msaa == msaa && t.hdr == o.hdr && t.rect == rect) return;
         t = {};
-        t.width = vp.width, t.height = vp.height, t.msaa = msaa, t.hdr = o.hdr;
+        t.width = vp.width, t.height = vp.height, t.msaa = msaa, t.hdr = o.hdr, t.rect = rect;
+        if (rect) { // UNORM like the default framebuffer it stands in for
+            t.out = newTexture();
+            glTextureStorage2D(t.out.get(), 1, GL_RGBA8, vp.width, vp.height);
+            t.outFbo = newFramebuffer();
+            glNamedFramebufferTexture(t.outFbo.get(), GL_COLOR_ATTACHMENT0, t.out.get(), 0);
+        }
         const GLenum format = o.hdr ? GL_RGBA16F : GL_RGBA8;
         t.color = newTexture();
         glTextureStorage2D(t.color.get(), 1, format, vp.width, vp.height);
@@ -2589,7 +2614,7 @@ private:
         glBlendFunc(GL_ONE, GL_ONE);
         for (int i = kUwBloomLevels - 1; i > 0; --i) blit(i - 1, 2.0f, t.uwBloom[size_t(i)].get());
         glDisable(GL_BLEND);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, t.outFbo.get());
         glViewport(0, 0, vp.width, vp.height);
         glUseProgram(res_->uwGradeProgram.get());
         glBindTextureUnit(0, t.uwHdr.get());

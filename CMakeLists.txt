@@ -330,8 +330,13 @@ if(OU_BUILD_TESTS)
   add_test(NAME viewer_native_ui_vk COMMAND ou-viewer --renderer vulkan --ui-test --frames 3)
   add_test(NAME viewer_native_ui_vk_fsr
            COMMAND ou-viewer --renderer vulkan --ui-test --frames 6 --upscaler fsr --frame-generation on)
-  set_tests_properties(viewer_native_ui_gl PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(viewer_native_ui_vk viewer_native_ui_vk_fsr viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx PROPERTIES
+  # FrameOptions::sceneRect: the UI still covers the window, the window outside the rect is black (NativeUiTest check).
+  add_test(NAME viewer_scene_rect_gl COMMAND ou-viewer --renderer opengl --no-overlay --ui-test --scene-rect 300,80,860,520 --frames 3)
+  add_test(NAME viewer_scene_rect_vk COMMAND ou-viewer --renderer vulkan --no-overlay --ui-test --scene-rect 300,80,860,520 --frames 3)
+  add_test(NAME viewer_scene_rect_vk_fsr
+           COMMAND ou-viewer --renderer vulkan --no-overlay --ui-test --scene-rect 300,80,860,520 --frames 6 --upscaler fsr --frame-generation on)
+  set_tests_properties(viewer_native_ui_gl viewer_scene_rect_gl PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(viewer_native_ui_vk viewer_native_ui_vk_fsr viewer_scene_rect_vk viewer_scene_rect_vk_fsr viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx PROPERTIES
                        SKIP_RETURN_CODE 77 ENVIRONMENT "${OU_VK_TEST_ENV}")
   add_executable(ou_anti_lag_tests tests/test_anti_lag.cpp) # marker sequencing vs. Mesa's anti-lag layer; no GPU
   target_link_libraries(ou_anti_lag_tests PRIVATE ou_render_common GTest::gtest_main)

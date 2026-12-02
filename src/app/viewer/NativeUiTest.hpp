@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "render/Renderer.hpp"
@@ -20,7 +21,8 @@ public:
 };
 
 // Red right-angled triangle in the top-left corner, green in the top-right, blue centred at the bottom: "" when the
-// read-back frame shows them where they belong (so neither flipped nor clipped), else what is wrong.
-std::string checkNativeUiTest(const render::Image& frame);
+// read-back frame shows them where they belong (so neither flipped nor clipped), else what is wrong. With a
+// FrameOptions::sceneRect the UI still covers the whole window and the window outside the rect is black.
+std::string checkNativeUiTest(const render::Image& frame, const std::optional<render::ScreenRect>& sceneRect = std::nullopt);
 
 } // namespace ou::viewer
