@@ -126,6 +126,33 @@ void setLod(GpuMesh& g, const scene::MeshData& m) {
     g.lodNear = m.lodNear, g.lodFar = m.lodFar;
     g.lodOffset = glm::vec3(g.model * glm::vec4(m.lodCentre[0], m.lodCentre[1], m.lodCentre[2], 1.0f)) - g.center;
 }
+// Renderer::setMeshTransform: GpuMesh .model -> `model` and what upload derived from the old one, moved by the change
+// (delta = model * old⁻¹), without the mesh's vertices: .center / .radius (scaled by the largest axis), the LOD point,
+// .bounds (the moved box's corners), the planar-reflection plane .reflectZ and the water clamp .waterRestZ (their point
+// above the centre moved; shortcut: exact for translations and turns about z, a tilted plane stays horizontal).
+// .exteriorShift is zeroed as in a re-placed mesh: `model` is the whole transform.
+template <class GpuMesh>
+void moveMesh(GpuMesh& g, const glm::mat4& model) {
+    const glm::mat4 delta = model * glm::inverse(g.model);
+    auto at = [&](glm::vec3 p) { return glm::vec3(delta * glm::vec4(p, 1.0f)); };
+    if (g.reflectZ == g.reflectZ) g.reflectZ = at({g.center.x, g.center.y, g.reflectZ}).z; // NaN: none
+    if (g.waterRestZ != std::numeric_limits<float>::max()) g.waterRestZ = at({g.center.x, g.center.y, g.waterRestZ}).z;
+    const glm::vec3 lod = at(g.center + g.lodOffset);
+    g.center = at(g.center);
+    g.lodOffset = lod - g.center;
+    g.radius *= std::sqrt(std::max({glm::dot(glm::vec3(delta[0]), glm::vec3(delta[0])), glm::dot(glm::vec3(delta[1]), glm::vec3(delta[1])),
+                                    glm::dot(glm::vec3(delta[2]), glm::vec3(delta[2]))}));
+    if (!g.bounds.empty()) {
+        Bounds b;
+        for (int i = 0; i < 8; ++i) {
+            const glm::vec3 p = at({i & 1 ? g.bounds.hi.x : g.bounds.lo.x, i & 2 ? g.bounds.hi.y : g.bounds.lo.y,
+                                    i & 4 ? g.bounds.hi.z : g.bounds.lo.z});
+            b.lo = glm::min(b.lo, p), b.hi = glm::max(b.hi, p);
+        }
+        g.bounds = b;
+    }
+    g.model = model, g.exteriorShift = glm::vec3(0.0f);
+}
 template <class GpuMesh>
 bool lodShown(const GpuMesh& g, glm::vec3 eye) {
     if (g.lodNear <= 0 && g.lodFar >= std::numeric_limits<float>::max()) return true;

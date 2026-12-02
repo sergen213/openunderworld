@@ -13,6 +13,8 @@
 
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
@@ -41,6 +43,9 @@ struct Options {
     bool vsync = true;
     std::optional<std::array<float, 5>> cam; // x y z yawDeg pitchDeg
     std::optional<ou::render::ScreenRect> sceneRect; // --scene-rect X,Y,W,H: FrameOptions::sceneRect
+    // --move-mesh INDEX,X,Y,Z: Renderer::setMeshTransform moves scene mesh INDEX by (X, Y, Z) world units from frame 2
+    // (after one frame drew it in place: the move takes the per-frame path, RT included).
+    std::optional<std::pair<size_t, glm::vec3>> moveMesh;
     std::string renderer = ou::config::Config{}.renderer; // auto | opengl | vulkan
     bool noOverlay = false;
     bool fullscreen = false;
@@ -59,6 +64,7 @@ void usage() {
                  "usage: ou-viewer [--game-dir DIR] [--drm pc-w\\\\x.drm] [--width W --height H] [--fov DEG]\n"
                  "                 [--frames N] [--screenshot out.ppm] [--no-vsync] [--cam X,Y,Z,YAW,PITCH] [--level]\n"
                  "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen] [--scene-rect X,Y,W,H]\n"
+                 "                 [--move-mesh INDEX,X,Y,Z]\n"
                  "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision] [--ui-test]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
@@ -132,6 +138,15 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 return false;
             }
             o.sceneRect = r;
+        }
+        else if (a == "--move-mesh") {
+            unsigned long index = 0;
+            glm::vec3 d;
+            if (std::sscanf(v, "%lu,%f,%f,%f", &index, &d.x, &d.y, &d.z) != 4) {
+                std::fprintf(stderr, "--move-mesh wants INDEX,X,Y,Z\n");
+                return false;
+            }
+            o.moveMesh = {size_t(index), d};
         }
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return false; }
     }
@@ -548,6 +563,15 @@ int main(int argc, char** argv) {
                           opt.gfx.weather == 2 ? 0.8f : 1.0f};
         if (uiTest) fo.nativeUi = [&](void* cmd) { uiTest->record(cmd); };
         fo.sceneRect = opt.sceneRect;
+        if (opt.moveMesh && frame == 1) {
+            const auto [index, d] = *opt.moveMesh;
+            const bool ok = index < scene.meshes.size() &&
+                            renderer->setMeshTransform(index, glm::translate(glm::mat4(1.0f), d) * glm::make_mat4(scene.meshes[index].transform));
+            std::fprintf(stderr, "ou-viewer: --move-mesh %zu (%s) by %.1f %.1f %.1f: %s\n", index,
+                         index < scene.meshes.size() ? scene.meshes[index].origin.c_str() : "no such mesh", d.x, d.y, d.z,
+                         ok ? "moved" : "FAILED");
+            if (!ok) return 1;
+        }
         renderer->drawFrame(cam, {w, h}, fo);
         if (frame == kTimingWarmup) timingStart = SDL_GetTicksNS();
         ++frame;

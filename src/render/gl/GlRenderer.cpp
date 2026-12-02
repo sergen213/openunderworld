@@ -384,6 +384,7 @@ layout(location = 0) uniform mat4 uViewProj;
 layout(location = 1) uniform mat4 uModel;
 layout(location = 2) uniform mat4 uView;
 layout(location = 4) uniform mat4 uPrevViewProj;
+layout(location = 5) uniform mat4 uPrevModel; // uModel unless setMeshTransform moved the mesh since the last frame
 out vec3 vNormal; out vec3 vView; out vec2 vUv; out float vAlpha; out vec4 vCur; out vec4 vPrev;
 void main() {
     vec4 world = uModel * vec4(aPos, 1.0);
@@ -391,7 +392,7 @@ void main() {
     vView = (uView * world).xyz;
     vUv = aUv; vAlpha = aColor.a;
     gl_Position = vCur = uViewProj * world;
-    vPrev = uPrevViewProj * (uModel * vec4(aPrevPos, 1.0));
+    vPrev = uPrevViewProj * (uPrevModel * vec4(aPrevPos, 1.0));
 })";
 const char* kAoPrepassFsHead = R"(#version 460 core
 in vec3 vNormal; in vec3 vView; in vec2 vUv; in float vAlpha; in vec4 vCur; in vec4 vPrev;
@@ -517,6 +518,9 @@ struct GpuMesh {
     // (GlRenderer::drawFrames_ numbering) while AO runs; vertex binding 1 (attribute 8) of `vao`.
     Buffer prevVbo;
     uint64_t movedFrame = 0;
+    // CORTAO temporal motion of meshes moved by setMeshTransform: the model the last frame drew, for frame `placedFrame`.
+    glm::mat4 prevModel{1.0f};
+    uint64_t placedFrame = 0;
 };
 
 // Offscreen scene target (MSAA renderbuffers + single-sample resolve texture), rebuilt on size or
@@ -1084,6 +1088,20 @@ public:
                 const glm::vec4 sphere = original::boundingSphere(vertices, g.model); // skinned: follows the pose
                 g.center = glm::vec3(sphere), g.radius = sphere.w;
                 g.dirty = true; // the next upload sends the scene's vertices again
+                return true;
+            }
+        return false;
+    }
+
+    // Applied from the next drawFrame (the draws read .model; GL has no frames in flight to protect).
+    bool setMeshTransform(size_t meshIndex, const glm::mat4& model) override {
+        Resources& r = *res_;
+        for (auto& g : r.meshes)
+            if (g.source == meshIndex) {
+                if (model == g.model) return true;
+                if (g.placedFrame != drawFrames_ + 1) g.prevModel = g.model, g.placedFrame = drawFrames_ + 1;
+                moveMesh(g, model);
+                r.bounds.lo = glm::min(r.bounds.lo, g.bounds.lo), r.bounds.hi = glm::max(r.bounds.hi, g.bounds.hi); // sun shadow fit
                 return true;
             }
         return false;
@@ -1710,6 +1728,7 @@ private:
             if (d.mesh != bound) {
                 glUniformMatrix4fv(1, 1, GL_FALSE, glm::value_ptr(m.model));
                 glBindVertexArray(m.vao.get());
+                glUniformMatrix4fv(5, 1, GL_FALSE, glm::value_ptr(m.placedFrame == drawFrames_ ? m.prevModel : m.model));
                 const bool moved = m.movedFrame == drawFrames_ && m.prevVbo.get();
                 glVertexArrayVertexBuffer(m.vao.get(), 1, moved ? m.prevVbo.get() : m.vbo.get(), 0, sizeof(scene::Vertex));
                 bound = d.mesh;

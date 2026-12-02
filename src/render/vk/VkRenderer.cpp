@@ -470,6 +470,10 @@ struct GpuMesh {
     Buffer prevVertices;
     uint64_t movedFrame = 0, stagingFrame = 0;
     VkDeviceSize stagingOffset = 0;
+    // FSR motion vectors of meshes moved by setMeshTransform: the model the previous drawn frame used and the frame
+    // counter of the first move since (later moves in the same frame keep it).
+    glm::mat4 prevModel{1.0f};
+    uint64_t transformFrame = 0;
 };
 
 // Merged BLAS over the static meshes of one renderer part (or the keyed meshes outside parts, or the unkeyed ones) for
@@ -803,6 +807,52 @@ public:
         return true;
     }
 
+    // Applied from the next recorded frame: the draws read .model then; the RT instances follow in recordTransforms. The
+    // instance buffer is rewritten inside that frame's command buffer (as updateRtLods does), so frames still in flight
+    // keep what they recorded.
+    bool setMeshTransform(size_t meshIndex, const glm::mat4& model) override {
+        if (meshIndex >= meshSlot_.size() || meshSlot_[meshIndex] == SIZE_MAX) return false;
+        const size_t slot = meshSlot_[meshIndex];
+        GpuMesh& g = meshes_[slot];
+        if (model == g.model) return true;
+        if (g.transformFrame != frameCounter_ + 1) { // first move since the last recorded frame
+            g.prevModel = g.model, g.transformFrame = frameCounter_ + 1;
+            if (!g.blases.empty()) rtMoved_.push_back(slot);
+        }
+        moveMesh(g, model);
+        bounds_.lo = glm::min(bounds_.lo, g.bounds.lo), bounds_.hi = glm::max(bounds_.hi, g.bounds.hi); // sun shadow fit
+        if (g.key) movers_.insert(g.key); // later uploads keep it out of the merged BLASes
+        if (g.rtStatic) { // evictStatic: traced through its own BLASes (built in recordTransforms) from now on
+            g.rtStatic = false, rtEvicted_.push_back(slot);
+        }
+        return true;
+    }
+
+    // After recordVertexUploads: the moved meshes' TLAS instances take their new models; meshes that were in a merged
+    // static BLAS get their own BLASes built and leave it (evictStatic); either way a new instance list and TLAS build.
+    void recordTransforms(VkCommandBuffer cmd) {
+        if (rtMoved_.empty()) return;
+        if (!tlas_) { // buildRayTracing emits the current models
+            rtMoved_.clear();
+            return;
+        }
+        std::vector<size_t> unbuilt;
+        for (const size_t slot : rtMoved_) {
+            GpuMesh& m = meshes_[slot];
+            bool built = true;
+            for (RtBlas& b : m.blases) {
+                for (int r = 0; r < 3; ++r)
+                    for (int c = 0; c < 4; ++c) b.instance.transform.matrix[r][c] = m.model[c][r]; // glm is column-major
+                built &= b.built;
+            }
+            if (!built) unbuilt.push_back(slot);
+        }
+        rtMoved_.clear();
+        rebuildBlases(cmd, unbuilt);
+        if (!rtEvicted_.empty()) evictStatic(cmd); // writes the instances
+        else writeInstances(cmd);
+    }
+
     // Start of the frame's command buffer: last frame's vertices -> prevVertices (FSR), staged vertices -> the vertex
     // buffers, then the BLAS refits / rebuilds (the TLAS update follows in drawFrame).
     void recordVertexUploads(VkCommandBuffer cmd) {
@@ -921,6 +971,7 @@ public:
         recordPending(cmd);
         if (rtPipelines_ && !tlas_ && gen_) buildRayTracing(cmd); // first RT frame after upload()
         recordVertexUploads(cmd);
+        recordTransforms(cmd);
         gpuMark(cmd, 1);
         // FSR: sub-pixel jitter on every scene projection (camera.jitter); `eye` keeps the unjittered one for motion.
         Camera camera = eye;
@@ -4400,21 +4451,24 @@ private:
             const VkRect2D clip = clipScissor(mi);
             vkCmdSetScissor(cmd, 0, 1, &clip);
             const VkDeviceSize zero[2] = {0, 0};
-            const VkBuffer vb[2] = {m.vertices.buffer, m.prevVertices.buffer ? m.prevVertices.buffer : m.vertices.buffer};
+            const bool posed = m.movedFrame == frameCounter_ + 1 && m.prevVertices.buffer; // else: an older pose's copy
+            const VkBuffer vb[2] = {m.vertices.buffer, posed ? m.prevVertices.buffer : m.vertices.buffer};
             vkCmdBindVertexBuffers(cmd, 0, 2, vb, zero);
             vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-            const FsrMaskPush p{jitteredVP * m.model, currentVP * m.model, previousVP * m.model, params};
+            const glm::mat4& prevModel = m.transformFrame == frameCounter_ + 1 ? m.prevModel : m.model;
+            const FsrMaskPush p{jitteredVP * m.model, currentVP * m.model, previousVP * prevModel, params};
             vkCmdPushConstants(cmd, fsrMaskLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
             const VkDescriptorSet set = textureSet(s.textureId);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMaskLayout_, 0, 1, &set, 0, nullptr);
             vkCmdSetCullMode(cmd, cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
             vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
         };
-        // Meshes moved since the last frame (CPU-skinned characters, animated objects): their own motion.
+        // Meshes moved since the last frame (CPU-skinned characters, animated objects, setMeshTransform): their own motion.
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, fsrMotionPipeline_);
         for (uint32_t mi = 0; mi < meshes_.size(); ++mi) {
             const GpuMesh& m = meshes_[mi];
-            if (m.movedFrame != frameCounter_ + 1 || !m.prevVertices.buffer || (enhancedWater && m.water)) continue;
+            const bool posed = m.movedFrame == frameCounter_ + 1 && m.prevVertices.buffer;
+            if ((!posed && m.transformFrame != frameCounter_ + 1) || (enhancedWater && m.water)) continue;
             for (const auto& s : m.submeshes)
                 if (s.blend == scene::Blend::Opaque || s.depthWrite) draw(mi, s, {s.alphaRef / 255.0f, 0, 0, 0});
         }
@@ -5671,7 +5725,7 @@ private:
                 }
             }
             m.rtMerged.clear();
-            m.rtStatic = !m.skinned && !m.movedFrame && !m.blases.empty() && !movers_.contains(m.key);
+            m.rtStatic = !m.skinned && !m.movedFrame && !m.transformFrame && !m.blases.empty() && !movers_.contains(m.key);
             for (RtBlas& b : m.blases) {
                 emit(b, m.model);
                 if (!b.built && !m.rtStatic) pending.push_back(&b); // after the pushes: stable addresses
@@ -6215,7 +6269,7 @@ private:
         transient_.clear();
         textures_.clear();
         rtSet_ = VK_NULL_HANDLE;
-        rtEvicted_.clear();
+        rtEvicted_.clear(), rtMoved_.clear();
         tlasDirty_ = tlasRebuild_ = false;
         rtStatus_.blas = rtStatus_.instances = rtStatus_.geometries = rtStatus_.waterInstances = 0;
     }
@@ -6791,6 +6845,7 @@ private:
     std::unordered_set<uint64_t> movers_; // keys of meshes updateVertices moved out of a merged BLAS: kept out
     uint64_t rtSerials_ = 0;              // GpuMesh::rtSerial counter
     std::vector<size_t> rtEvicted_;    // meshes that left them since the last frame (evictStatic)
+    std::vector<size_t> rtMoved_;      // meshes setMeshTransform moved since the last frame (recordTransforms)
     VkDeviceAddress scratchBlas_ = 0, scratchTlas_ = 0; // aligned scratch regions: shared BLAS builds, TLAS
     VkAccelerationStructureGeometryKHR tlasGeometry_{};
     uint32_t tlasInstanceCount_ = 0, tlasInstanceCapacity_ = 0;
