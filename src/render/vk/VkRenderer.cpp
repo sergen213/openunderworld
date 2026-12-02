@@ -156,6 +156,19 @@ const uint32_t kPostVert[] = {
 const uint32_t kPostFrag[] = {
 #include "post.frag.inc"
 };
+// FrameOptions::debugView (render/shaders/debug_view.glsl): surfaces (+ the -DOU_RT variant), the shadow atlas, post.
+const uint32_t kDebugFrag[] = {
+#include "debug.frag.inc"
+};
+const uint32_t kDebugRtFrag[] = {
+#include "debug_rt.frag.inc"
+};
+const uint32_t kDebugShadowFrag[] = {
+#include "debug_shadow.frag.inc"
+};
+const uint32_t kDebugPostFrag[] = {
+#include "debug_post.frag.inc"
+};
 const uint32_t kShaftMarchFrag[] = { // Enhanced under-water sun shafts, passes 1-2 (render/Water.hpp, post.vert)
 #include "uw_shafts.frag.inc"
 };
@@ -258,7 +271,8 @@ const uint32_t kFxFrag[] = {
 enum class PipelineKind { Opaque, Alpha, Additive, Average, Shadow, Pssm, Lines, Overlay, Post, Prepass, Water, SplashSplat,
                           SplashBlur, SplashComposite, FxAlpha, FxAdditive, FxSubtract, FxMultiply, // Fx*: FxBatch::blend order
                           CausticSplat, // ONE + ONE into G only (uw_caustics.*)
-                          SkyMultiply, SkyAdd };
+                          SkyMultiply, SkyAdd,
+                          DebugFill, DebugWire, DebugOverdraw, DebugScreen }; // FrameOptions::debugView
 
 struct LineVertex {
     float pos[3];
@@ -923,12 +937,17 @@ public:
         if (presentOutOfDate_.exchange(false)) swapchainDirty_ = true; // reported by the present thread
         applySettings(options);
         antiLagWanted_ = options.antiLag;
-        // FrameOptions::sceneRect: a new size (or rect on / off) rebuilds the scene targets with the swapchain; a move only
-        // shifts where compose() puts the scene.
+        // FrameOptions::sceneRect: a new size (or the rect on / off) rebuilds the scene targets, not the swapchain
+        // (rebuildTargets). While a size keeps changing (a splitter drag) the targets wait until it holds for
+        // kRectSettleFrames frames and compose() stretches the scene into the rect meanwhile; a move only shifts it.
         rectRequest_ = options.sceneRect;
-        if (swapchain_) {
+        if (swapchain_ && !swapchainDirty_) {
             const VkExtent2D area = sceneArea(swapExtent_).extent;
-            if (rectWanted() != rect_ || area.width != display_.width || area.height != display_.height) swapchainDirty_ = true;
+            const bool resized = area.width != display_.width || area.height != display_.height;
+            if (rectWanted() != rect_ || (resized && !rectStretch_)) targetsDirty_ = true;
+            else if (!resized) rectSettle_ = 0;
+            else if (area.width != rectPending_.width || area.height != rectPending_.height) rectPending_ = area, rectSettle_ = 1;
+            else if (++rectSettle_ >= kRectSettleFrames) targetsDirty_ = true;
         }
         Frame& f = frames_[frameIndex_];
         {
@@ -944,6 +963,7 @@ public:
         followExterior(meshes_, eye.position, options.exteriorOrigin);
         for (int attempt = 0;; ++attempt) {
             if (swapchainDirty_) recreateSwapchain(vp);
+            else if (targetsDirty_) rebuildTargets();
             if (!swapchain_) return;
             VkResult r = acquireImage(f.acquired, imageIndex_);
             if (r == VK_SUBOPTIMAL_KHR) swapchainDirty_ = true; // image acquired; render it, recreate after
@@ -953,6 +973,7 @@ public:
             break;
         }
         sceneOffset_ = sceneArea(swapExtent_).offset;
+        sceneSize_ = sceneArea(swapExtent_).extent;
         // FSR frame generation presents a generated image before this frame's own: a second swapchain image. Without
         // one (out of date) this frame presents only its own.
         generatedIndex_ = UINT32_MAX;
@@ -1038,10 +1059,12 @@ public:
         // Material particles that refract / fade softly sample the same copies (FxBatch::screen).
         const bool fxScreen = std::any_of(options.fxBatches.begin(), options.fxBatches.end(), [](const FxBatch& b) { return b.screen(); });
         const bool filter = options.screenFilter && options.screenFilter->active(); // original screen filters (post)
+        // FrameOptions::debugView: the debug image replaces the scene (before the debug lines) and the post pass only copies.
+        const bool debugOn = options.debugView != DebugView::Lit && supportsDebugView(options.debugView);
         // The half-size scene + mips (recordFilterBlur): the screen filters' blur levels.
-        const bool blurChain = filter;
+        const bool blurChain = filter && !debugOn;
         // PCFeedbackEffect: copies the post output at the end of the frame; its draw needs last frame's copy (+0x3D).
-        const bool feedback = filter && options.screenFilter->feedback() && feedbackCopyable_;
+        const bool feedback = filter && options.screenFilter->feedback() && feedbackCopyable_ && !debugOn;
         wb.filter[7].w = feedback && hasFeedback_ ? 1.0f : 0.0f;
         std::memcpy(waterUbo_[frameIndex_].mapped, &wb, sizeof wb);
         const bool needDepth = enhancedWater || wb.haze.w > 0.5f || wb.weather.x > 0.5f || wb.waterPass[2].x > 0 || screenReaders || fxScreen ||
@@ -1644,6 +1667,52 @@ public:
                 vkCmdDraw(cmd, b.count, 1, b.first, 0);
             }
         }
+        if (debugOn) { // FrameOptions::debugView: the frame so far cleared, every drawn submesh with the debug shading
+            const VkClearAttachment clears[2] = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, {.color = {{0.0f, 0.0f, 0.0f, 1.0f}}}},
+                                                 {VK_IMAGE_ASPECT_DEPTH_BIT, 0, {.depthStencil = {1.0f, 0}}}};
+            const VkClearRect all{{{0, 0}, extent_}, 0, 1};
+            vkCmdClearAttachments(cmd, 2, clears, 1, &all);
+            layout = Bound::None;   // the water and effect passes bound their own layouts
+            boundMesh = UINT32_MAX; // ... and vertex buffers
+            useGeneric();           // set 1: the sun shadow set (AO, shadow map, eye)
+            clipTo(UINT32_MAX);
+            if (options.debugView == DebugView::ShadowAtlas) {
+                const VkViewport upright{0, 0, float(extent_.width), float(extent_.height), 0, 1}; // post.vert's uv
+                vkCmdSetViewport(cmd, 0, 1, &upright);
+                vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = debugShadowPipeline_);
+                vkCmdDraw(cmd, 3, 1, 0, 0);
+                vkCmdSetViewport(cmd, 0, 1, &flipped);
+            } else {
+                const VkPipeline p = options.debugView == DebugView::Wireframe  ? debugWirePipeline_
+                                     : options.debugView == DebugView::Overdraw ? debugOverdrawPipeline_
+                                     : rtOn && debugRtPipeline_                 ? debugRtPipeline_
+                                                                                : debugPipeline_;
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bound = p);
+                ScenePush dp = push; // debug.frag: lighting = the view, rt = the material id, opacity = the depth range
+                dp.lighting = int32_t(options.debugView);
+                dp.opacity = std::max(options.debugDepthRange, 1.0f);
+                for (size_t i = 0; i < order_.size(); ++i) {
+                    if (exterior && i == exterior) vkCmdClearAttachments(cmd, 1, &clears[1], 1, &all); // as the main pass
+                    const DrawRef& d = order_[i];
+                    const GpuMesh& m = meshes_[d.mesh];
+                    const scene::SubMesh& s = m.submeshes[d.sub];
+                    if (m.water || (d.sub < m.reflective.size() && m.reflective[d.sub])) continue; // water: see below it
+                    bindMesh(d.mesh);
+                    clipTo(d.mesh);
+                    dp.model = m.model;
+                    // Blended submeshes as opaque surfaces, cut at half alpha (else their clear texels would cover).
+                    dp.alphaRef = float(s.blend == scene::Blend::Opaque ? s.alphaRef : std::max<uint8_t>(s.alphaRef, 128)) / 255.0f;
+                    dp.rt = int32_t(s.materialId);
+                    vkCmdPushConstants(cmd, sceneLayout_, kPushStages, 0, sizeof dp, &dp);
+                    const VkDescriptorSet set = textureSet(s.textureId);
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
+                    vkCmdSetCullMode(cmd, options.cullBackFaces && !s.doubleSided ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+                    vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
+                }
+                clipTo(UINT32_MAX);
+            }
+        }
         if (!options.debugLines.empty()) {
             const VkDeviceSize bytes = options.debugLines.size() * 2 * sizeof(LineVertex);
             if (bytes > f.lineCapacity) { // this frame's fence was waited above: its old buffer is idle
@@ -1665,7 +1734,7 @@ public:
             vkCmdDraw(cmd, uint32_t(options.debugLines.size() * 2), 1, 0, 0);
         }
         vkCmdEndRendering(cmd);
-        const bool particles = enhancedWater && uwParticlesOn(wb) && uwSnowPipeline_; // counted in the "fx" GPU time
+        const bool particles = enhancedWater && uwParticlesOn(wb) && uwSnowPipeline_ && !debugOn; // counted in the "fx" GPU time
         if (particles) recordUwParticles(cmd, camera, wb, options, flipped, scissor);
         gpuMark(cmd, 8);
         if (fsrOn) recordFsrMasks(cmd, options, splashDrawn, push.viewProj, currentVP,
@@ -1673,7 +1742,7 @@ public:
         gpuMark(cmd, 9);
         // Submerged in Enhanced water (UwGrade): post.frag writes the linear frame into uwHdr_, the bloom chain and the
         // grade (abyssal-garden W_POST) write the post target instead (recordUwComposite); the grade adds the shafts.
-        const UwGrade grade = enhancedWater && uwGradePipeline_ ? uwGrade(wb) : UwGrade{};
+        const UwGrade grade = enhancedWater && uwGradePipeline_ && !debugOn ? uwGrade(wb) : UwGrade{};
         const bool shafts = grade.on && options.lightShafts && underwaterShaftsActive(wb);
         if (shafts) recordUnderwaterShafts(cmd);
         gpuMark(cmd, 10);
@@ -1727,7 +1796,7 @@ public:
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, uwGradeLayout_, 0, 3, sets, 0, nullptr);
             vkCmdDraw(cmd, 3, 1, 0, 0);
         } else {
-            drawPost(postPipeline_);
+            drawPost(debugOn ? debugPostPipeline_ : postPipeline_);
         }
         if (feedback) { // 0x509630 -> 0x51A2E0: this frame's image (before the HUD) for the next frame's feedback
             vkCmdEndRendering(cmd);
@@ -2047,6 +2116,9 @@ public:
     }
     bool fsrSupported() const override { return device_ && fsrReason_.empty(); }
     bool antiLagSupported() const override { return antiLagUpdate_ != nullptr; }
+    bool supportsDebugView(DebugView view) const override {
+        return int(view) < kDebugViewCount && (view != DebugView::Wireframe || fillModeNonSolid_);
+    }
 
     // Anti-Lag INPUT marker (the layer may sleep here so input is sampled later). Mode follows the last drawFrame's
     // FrameOptions::antiLag; switching it off sends one OFF update, after that nothing is called.
@@ -2161,7 +2233,7 @@ public:
             vkDestroyDescriptorPool(device_, staticPool_, nullptr);
             destroyScenePipelines();
             destroyFsr();
-            for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_,
+            for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_, debugPostPipeline_,
                                  shaftMarchPipeline_, shaftBlurPipeline_, uwResolvePipeline_, uwBloomPipeline_, uwBloomUpPipeline_,
                                  uwGradePipeline_, agWaterPipeline_, agCausticPipeline_})
                 vkDestroyPipeline(device_, p, nullptr);
@@ -2557,6 +2629,8 @@ private:
             vkDestroyPipeline(device_, std::exchange(*p, VK_NULL_HANDLE), nullptr);
         for (VkPipeline& p : fxPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
         for (VkPipeline& p : skyPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
+        for (VkPipeline* p : {&debugPipeline_, &debugRtPipeline_, &debugWirePipeline_, &debugOverdrawPipeline_, &debugShadowPipeline_})
+            vkDestroyPipeline(device_, std::exchange(*p, VK_NULL_HANDLE), nullptr);
     }
 
     // Sun shadow atlas, one tile per cascade: opaque and alpha-blended submeshes (the latter alpha-tested at 50 %),
@@ -3741,6 +3815,8 @@ private:
                           supported.shaderImageGatherExtended;
         f2.features.shaderStorageImageExtendedFormats = f2.features.shaderStorageImageArrayDynamicIndexing =
             f2.features.shaderImageGatherExtended = cortaoFeatures_;
+        fillModeNonSolid_ = supported.fillModeNonSolid; // DebugView::Wireframe
+        f2.features.fillModeNonSolid = fillModeNonSolid_;
         f2.features.shaderInt64 = rtStatus_.supported; // 64-bit buffer addresses in scene_rt.frag
         // FSR (docs/RENDERING.md "FSR"): its compute passes read and write storage images without a declared format.
         fsrReason_ = std::getenv("OU_VK_NO_FSR") ? "disabled by OU_VK_NO_FSR" : vkfsr::probe(gpu_);
@@ -3978,6 +4054,8 @@ private:
                                        VK_SAMPLE_COUNT_1_BIT, swap, VK_FORMAT_UNDEFINED);
         postPipeline_ = createPipeline(kPostVert, kPostFrag, postLayout_, nullptr, {}, PipelineKind::Post,
                                        VK_SAMPLE_COUNT_1_BIT, swap, VK_FORMAT_UNDEFINED);
+        debugPostPipeline_ = createPipeline(kPostVert, kDebugPostFrag, postLayout_, nullptr, {}, PipelineKind::Post,
+                                            VK_SAMPLE_COUNT_1_BIT, swap, VK_FORMAT_UNDEFINED);
         shaftMarchPipeline_ = createPipeline(kPostVert, kShaftMarchFrag, postLayout_, nullptr, {}, PipelineKind::Post,
                                              VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_UNDEFINED);
         shaftBlurPipeline_ = createPipeline(kPostVert, kShaftBlurFrag, postLayout_, nullptr, {}, PipelineKind::Post,
@@ -4089,6 +4167,19 @@ private:
         for (size_t m = 0; m < skyPipelines_.size(); ++m)
             skyPipelines_[m] = createPipeline(kSkyVert, kSkyFrag, skyLayout_, nullptr, {},
                                               m ? PipelineKind::SkyAdd : PipelineKind::SkyMultiply, samples_, sceneFormat_, depthFormat_);
+        // FrameOptions::debugView, drawn into the scene attachments (the main pass's last rendering).
+        debugPipeline_ = createPipeline(kSceneVert, kDebugFrag, sceneLayout_, &kSceneBinding, kSceneAttrs, PipelineKind::DebugFill,
+                                        samples_, sceneFormat_, depthFormat_);
+        if (rtPipelines_)
+            debugRtPipeline_ = createPipeline(kSceneVert, kDebugRtFrag, sceneLayout_, &kSceneBinding, kSceneAttrs,
+                                              PipelineKind::DebugFill, samples_, sceneFormat_, depthFormat_);
+        if (fillModeNonSolid_)
+            debugWirePipeline_ = createPipeline(kSceneVert, kDebugFrag, sceneLayout_, &kSceneBinding, kSceneAttrs,
+                                                PipelineKind::DebugWire, samples_, sceneFormat_, depthFormat_);
+        debugOverdrawPipeline_ = createPipeline(kSceneVert, kDebugFrag, sceneLayout_, &kSceneBinding, kSceneAttrs,
+                                                PipelineKind::DebugOverdraw, samples_, sceneFormat_, depthFormat_);
+        debugShadowPipeline_ = createPipeline(kPostVert, kDebugShadowFrag, sceneLayout_, nullptr, {}, PipelineKind::DebugScreen,
+                                              samples_, sceneFormat_, depthFormat_);
     }
 
     // `binding` null = no vertex input (fullscreen triangle). colorFormat UNDEFINED = depth-only. tesc / tese: optional
@@ -4117,7 +4208,7 @@ private:
         const VkPipelineTessellationStateCreateInfo ts{VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO, nullptr, 0, 3};
         VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, nullptr, 0, 1, nullptr, 1, nullptr};
         VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-        rs.polygonMode = VK_POLYGON_MODE_FILL;
+        rs.polygonMode = kind == PipelineKind::DebugWire ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
         rs.cullMode = VK_CULL_MODE_NONE; // dynamic
         rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
         rs.lineWidth = 1.0f;
@@ -4134,9 +4225,10 @@ private:
         // each visible pixel shades once; on for the exterior, the planar reflection and the screen readers).
         const bool prepassed = prepassPipelines_ && kind == PipelineKind::Opaque;
         const bool writesDepth = kind == PipelineKind::Opaque || kind == PipelineKind::Shadow || kind == PipelineKind::Pssm ||
-                                 kind == PipelineKind::Prepass;
+                                 kind == PipelineKind::Prepass || kind == PipelineKind::DebugFill || kind == PipelineKind::DebugWire;
         const bool sky = kind == PipelineKind::SkyMultiply || kind == PipelineKind::SkyAdd;
-        ds.depthTestEnable = depthFormat != VK_FORMAT_UNDEFINED && kind != PipelineKind::SplashComposite && !sky;
+        ds.depthTestEnable = depthFormat != VK_FORMAT_UNDEFINED && kind != PipelineKind::SplashComposite && !sky &&
+                             kind != PipelineKind::DebugOverdraw && kind != PipelineKind::DebugScreen;
         ds.depthWriteEnable = writesDepth;
         // As GL: LESS for depth writers; blended submeshes (translucent pass), debug lines and pre-passed draws LEQUAL.
         ds.depthCompareOp = writesDepth && !prepassed ? VK_COMPARE_OP_LESS : VK_COMPARE_OP_LESS_OR_EQUAL;
@@ -4158,6 +4250,7 @@ private:
             factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);
             blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_MAX;
         } else if (kind == PipelineKind::Additive) factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE);
+        else if (kind == PipelineKind::DebugOverdraw) factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);
         else if (kind == PipelineKind::Average) factors(VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_FACTOR_CONSTANT_COLOR);
         else if (kind == PipelineKind::FxAlpha) factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
         else if (kind == PipelineKind::FxAdditive || kind == PipelineKind::FxSubtract) {
@@ -4576,8 +4669,9 @@ private:
     }
 
     // The finished scene `src` (srcSize, written at srcStage / srcAccess, in srcLayout) into swapchain image `index` at
-    // sceneOffset_ (copy: same format, else a format-converting blit), the rest of the image black when it is smaller
-    // (FrameOptions::sceneRect), then `ui` (overlay + app UI) on top; leaves the image in PRESENT_SRC.
+    // sceneOffset_, sceneSize_ (copy: same format, else a format-converting blit; a blit that stretches while a resized
+    // rect's targets wait, rebuildTargets), the rest of the image black when it is smaller (FrameOptions::sceneRect), then
+    // `ui` (overlay + app UI) on top; leaves the image in PRESENT_SRC.
     void compose(VkCommandBuffer cmd, VkImage src, VkExtent2D srcSize, VkImageLayout srcLayout, VkPipelineStageFlags2 srcStage,
                  VkAccessFlags2 srcAccess, uint32_t index, bool copy, const std::function<void(VkImageView)>& ui) {
         constexpr VkPipelineStageFlags2 kXfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -4598,7 +4692,7 @@ private:
             barriers(cmd, {&waw, 1});
         }
         const VkImageSubresourceLayers layer{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        if (copy) {
+        if (copy && srcSize.width == sceneSize_.width && srcSize.height == sceneSize_.height) {
             VkImageCopy region{layer, {0, 0, 0}, layer, {sceneOffset_.x, sceneOffset_.y, 0}, {srcSize.width, srcSize.height, 1}};
             vkCmdCopyImage(cmd, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         } else {
@@ -4606,7 +4700,7 @@ private:
             region.srcSubresource = region.dstSubresource = layer;
             region.srcOffsets[1] = {int32_t(srcSize.width), int32_t(srcSize.height), 1};
             region.dstOffsets[0] = {sceneOffset_.x, sceneOffset_.y, 0};
-            region.dstOffsets[1] = {sceneOffset_.x + int32_t(srcSize.width), sceneOffset_.y + int32_t(srcSize.height), 1};
+            region.dstOffsets[1] = {sceneOffset_.x + int32_t(sceneSize_.width), sceneOffset_.y + int32_t(sceneSize_.height), 1};
             vkCmdBlitImage(cmd, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
                            VK_FILTER_NEAREST);
         }
@@ -6414,6 +6508,9 @@ private:
         vkGetPhysicalDeviceFormatProperties(gpu_, surfaceFormat_.format, &fp);
         feedbackCopyable_ = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
                             (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT);
+        // compose() can stretch the post output (swapchain format) into a resized rect while the targets wait (rebuildTargets).
+        constexpr VkFormatFeatureFlags kBlit = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+        rectStretch_ = (fp.optimalTilingFeatures & kBlit) == kBlit;
         if (fsrActiveRequest() && !(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
             fsrError_ = "swapchain images cannot be blit targets";
         ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -6426,13 +6523,9 @@ private:
         ci.oldSwapchain = old;
         VK_CHECK(vkCreateSwapchainKHR(device_, &ci, nullptr, &swapchain_));
         destroySwapchain(old);
-        // Scene targets at the render resolution: the display's (the window's, or FrameOptions::sceneRect's size), or FSR's
-        // for its quality mode. The rect needs a transfer-writable swapchain (compose()); without one it is ignored.
+        // The rect needs a transfer-writable swapchain (compose()); without one it is ignored.
         swapExtent_ = extent;
         swapTransferDst_ = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        rect_ = rectWanted();
-        display_ = sceneArea(extent).extent;
-        extent_ = fsrActiveRequest() ? vkfsr::renderExtent(display_, fsrQuality_) : display_;
 
         uint32_t n = 0;
         vkGetSwapchainImagesKHR(device_, swapchain_, &n, nullptr);
@@ -6453,8 +6546,17 @@ private:
             VK_CHECK(vkCreateSemaphore(device_, &sci, nullptr, &s));
             presentReady_.push_back(s);
         }
-        // Scene targets: own allocator, released with the swapchain. MSAA renders into msColor_ and
-        // resolves into sceneColor_, which the post pass samples.
+        createTargets();
+    }
+
+    // Scene targets at the render resolution: the display's (the window's, or FrameOptions::sceneRect's size), or FSR's
+    // for its quality mode. Own allocator (swapMemory_), released by destroyTargets. MSAA renders into msColor_ and
+    // resolves into sceneColor_, which the post pass samples.
+    void createTargets() {
+        rect_ = rectWanted();
+        display_ = sceneArea(swapExtent_).extent;
+        extent_ = fsrActiveRequest() ? vkfsr::renderExtent(display_, fsrQuality_) : display_;
+        rectSettle_ = 0, targetsDirty_ = false;
         swapMemory_.init(device_, gpu_, 0);
         depth_ = createImage(swapMemory_, depthFormat_, extent_.width, extent_.height, 1,
                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
@@ -6551,13 +6653,18 @@ private:
         setMipBias(fsr_.valid() ? std::log2(float(extent_.width) / float(display_.width)) - 1.0f : 0.0f);
     }
 
-    // Destroys the per-swapchain objects (views, semaphores, depth) and `chain` itself. Device must be idle.
+    // Destroys the per-swapchain objects (views, semaphores, the scene targets) and `chain` itself. Device must be idle.
     void destroySwapchain(VkSwapchainKHR chain) {
         for (VkImageView v : swapViews_) vkDestroyImageView(device_, v, nullptr);
         for (VkSemaphore s : presentReady_) vkDestroySemaphore(device_, s, nullptr);
         swapViews_.clear();
         presentReady_.clear();
         swapImages_.clear();
+        destroyTargets();
+        vkDestroySwapchainKHR(device_, chain, nullptr);
+    }
+    // createTargets' images and their memory. No frame in flight may use them.
+    void destroyTargets() {
         for (GpuImage* img : {&depth_, &sceneColor_, &msColor_, &opaqueColor_, &opaqueDepth_, &filterBlur_, &feedback_, &reflColor_, &reflMsColor_,
                               &reflDepth_, &motion_, &reactive_, &splashTargets_[0], &splashTargets_[1], &uwParticles_,
                               &shaftTargets_[0], &shaftTargets_[1], &uwHdr_,
@@ -6569,7 +6676,21 @@ private:
             if (img->image) destroyImage(*img);
         destroyCortaoTargets();
         swapMemory_.reset();
-        vkDestroySwapchainKHR(device_, chain, nullptr);
+    }
+    // FrameOptions::sceneRect resized (or switched on / off): new scene targets, the swapchain kept. The frames in flight
+    // finish first (their fences: the descriptor sets createTargets rewrites are bound in their command buffers) instead
+    // of vkDeviceWaitIdle; the present thread, the swapchain images and the uploads are left alone. FSR, whose contexts are
+    // sized at creation, takes the swapchain path (its context teardown wants the device idle).
+    void rebuildTargets() {
+        if (fsrActiveRequest()) {
+            recreateSwapchain(requested_);
+            return;
+        }
+        std::array<VkFence, kFramesInFlight> fences{};
+        for (size_t i = 0; i < fences.size(); ++i) fences[i] = frames_[i].fence;
+        VK_CHECK(vkWaitForFences(device_, uint32_t(fences.size()), fences.data(), VK_TRUE, UINT64_MAX));
+        destroyTargets();
+        createTargets();
     }
 
     void chooseSurfaceFormat() {
@@ -6616,6 +6737,13 @@ private:
     std::optional<ScreenRect> rectRequest_;
     bool rect_ = false, swapTransferDst_ = false;
     VkOffset2D sceneOffset_{};
+    VkExtent2D sceneSize_{}; // this frame's rect size (display_ unless the targets wait for a resize to settle)
+    // A rect resize rebuilds the targets (rebuildTargets) once the requested size held this many frames (rectPending_,
+    // rectSettle_); compose() stretches the old-size image meanwhile (rectStretch_: the swapchain format blits).
+    static constexpr uint32_t kRectSettleFrames = 4;
+    bool targetsDirty_ = false, rectStretch_ = false;
+    uint32_t rectSettle_ = 0;
+    VkExtent2D rectPending_{};
     GpuImage rectOut_;
     bool rectWanted() const { return rectRequest_ && swapTransferDst_; }
     VkRect2D sceneArea(VkExtent2D swap) const {
@@ -6670,6 +6798,11 @@ private:
     VkPipeline pssmPipeline_ = VK_NULL_HANDLE;
     VkPipeline textPipeline_ = VK_NULL_HANDLE, linePipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE,
                postPipeline_ = VK_NULL_HANDLE, prepassPipeline_ = VK_NULL_HANDLE;
+    // FrameOptions::debugView: surfaces (debug.frag; RT variant: RT AO), wireframe (fillModeNonSolid devices), overdraw,
+    // shadow atlas, all with createScenePipelines; the post copy with the post pipelines.
+    VkPipeline debugPipeline_ = VK_NULL_HANDLE, debugRtPipeline_ = VK_NULL_HANDLE, debugWirePipeline_ = VK_NULL_HANDLE,
+               debugOverdrawPipeline_ = VK_NULL_HANDLE, debugShadowPipeline_ = VK_NULL_HANDLE, debugPostPipeline_ = VK_NULL_HANDLE;
+    bool fillModeNonSolid_ = false;
     VkPipeline waterPipeline_ = VK_NULL_HANDLE, waterRtPipeline_ = VK_NULL_HANDLE;
     VkPipeline waterTessPipeline_ = VK_NULL_HANDLE, waterTessRtPipeline_ = VK_NULL_HANDLE; // waterTess_: water.tesc / .tese
     VkDescriptorSetLayout waterSetLayout_ = VK_NULL_HANDLE, postWaterSetLayout_ = VK_NULL_HANDLE;

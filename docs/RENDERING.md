@@ -1377,6 +1377,37 @@ calls `vkAntiLagUpdateAMD` after one OFF update. Launcher: Graphics page checkbo
   generation is on (`ou: AMD Anti-Lag off (frame generation)`) and back ON when it goes off.
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
+## Debug views (GL + Vulkan; `FrameOptions::debugView`, `Renderer::supportsDebugView`, viewer `--debug-view NAME`)
+
+Editor buffer views. `Lit` (default) is the normal frame; with it every debug branch is skipped, so frames are
+unchanged. Any other view draws, after the normal frame, one extra pass over the opaque and cut-out meshes into the
+cleared scene target (`shaders/debug_view.glsl`, shared by `debug.frag` / GL `kDebugFsMain`), then a plain copy to the
+window (no grade, bloom, FXAA, feedback or particles); `debugLines` stay on top. Water and reflecting surfaces are not
+drawn, so the seabed and decks under them show.
+
+| Name | View |
+|---|---|
+| `albedo` | base colour texture × vertex colour, unlit |
+| `wireframe` | triangle edges in the material colour (Vulkan: needs `fillModeNonSolid`, else unsupported) |
+| `normals` | world normal × 0.5 + 0.5 |
+| `depth` | eye distance / `FrameOptions::debugDepthRange` (default 8000) |
+| `ao` | the ambient occlusion term (CORTAO or RT AO; white when off) |
+| `lighting` | generic lighting only: 0.45 × AO + 0.55 × sun N·L × sun shadow (not the Original shaders' per-material lighting) |
+| `shadows` | the generic sun shadow map's cascades full screen (black without a map; not the Original preset's PSSM atlas) |
+| `materials` | a stable colour per material id |
+| `overdraw` | additive count of every drawn fragment: dark red 1, orange 8, white 32+ |
+
+`ctest -R viewer_debug_views_vulkan_matches_gl` checks each view matches between the backends;
+`VulkanRenderer.DebugViewsReplaceTheSceneAndLeaveLitUnchanged` checks no view leaves state behind.
+
+## Scene rect resize (Vulkan; `FrameOptions::sceneRect`)
+
+A rect move only shifts where `compose()` copies the scene. A new rect size (or the rect on / off) rebuilds the scene
+targets, not the swapchain (`rebuildTargets`: waits on the frames' fences, no `vkDeviceWaitIdle`). While the size keeps
+changing (a splitter drag) the rebuild waits until one size held `kRectSettleFrames` (4) frames; meanwhile the old
+image is blitted stretched into the new rect (when the swapchain format can blit; else the rebuild is immediate). With
+FSR on, the rebuild recreates the swapchain (the FSR context is sized at creation), debounced the same way.
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

@@ -221,6 +221,17 @@ std::string originalPrepassVertex(const std::string& translated) {
     return s;
 }
 
+namespace {
+constexpr const char* kDebugViewNames[kDebugViewCount] = {"lit",      "albedo",   "wireframe", "normals",   "depth",
+                                                          "ao",       "lighting", "shadows",   "materials", "overdraw"};
+}
+const char* debugViewName(DebugView view) { return size_t(view) < std::size(kDebugViewNames) ? kDebugViewNames[size_t(view)] : "?"; }
+std::optional<DebugView> parseDebugView(std::string_view name) {
+    for (int i = 0; i < kDebugViewCount; ++i)
+        if (name == kDebugViewNames[i]) return DebugView(i);
+    return std::nullopt;
+}
+
 std::string rtSummary(const RtStatus& s, RayTracing requested, int rays) {
     static constexpr const char* kModes[] = {"off", "shadows", "full (shadows + water reflections)"};
     static constexpr const char* kAo[] = {"AO off", "AO CORTAO", "AO ray traced"};

@@ -170,6 +170,36 @@ out vec4 oColor;
 const char* kTonemapGlsl =
 #include "tonemap.glsl.inc"
     ;
+// FrameOptions::debugView (render/shaders/debug_view.glsl): surfaces = kSceneVs + kDebugFsHead + sunGlsl() +
+// kDebugViewGlsl + kDebugFsMain; the shadow atlas = kPostVs + "#version" + sunGlsl() + kDebugViewGlsl + kDebugShadowMain;
+// the post pass's copy kDebugPostFs.
+const char* kDebugViewGlsl =
+#include "debug_view.glsl.inc"
+    ;
+const char* kDebugFsHead = R"(#version 460 core
+in vec3 vNormal; in vec2 vUv; in vec4 vColor; in vec3 vWorld;
+layout(location = 2) uniform int uView;
+layout(location = 3) uniform float uAlphaRef;
+layout(location = 4) uniform uint uMaterial;
+layout(location = 5) uniform float uDepthRange;
+layout(binding = 0) uniform sampler2D uTex;
+out vec4 oColor;
+)";
+const char* kDebugFsMain = R"(
+void main() {
+    vec4 c = texture(uTex, vUv) * vColor;
+    if (c.a < uAlphaRef) discard;
+    oColor = vec4(ouDebugSurface(uView, c, vNormal, vWorld, uMaterial, uDepthRange, gl_FrontFacing), 1.0);
+})";
+const char* kDebugShadowMain = R"(
+in vec2 vUv;
+out vec4 oColor;
+void main() { oColor = vec4(ouDebugShadowAtlas(vUv), 1.0); })";
+const char* kDebugPostFs = R"(#version 460 core
+in vec2 vUv;
+layout(binding = 0) uniform sampler2D uScene;
+out vec4 oColor;
+void main() { oColor = vec4(textureLod(uScene, vUv, 0.0).rgb, 1.0); })";
 // After kPostFsHead + kTonemapGlsl.
 const char* kPostFs = R"(
 vec3 fetch(vec2 uv) {
@@ -570,6 +600,7 @@ struct Targets {
 
 struct Resources {
     Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram;
+    Program debugProgram, debugShadowProgram, debugPostProgram; // FrameOptions::debugView
     Program waterProgram, splashSplatProgram, splashBlurProgram, splashCompositeProgram; // Enhanced water (render/Water.cpp sources)
     Program waterTessProgram; // water.tesc / water.tese (null: no tessellation): draws GL_PATCHES of 3
     std::array<Program, 2> shaftPrograms; // under-water sun shafts: march, blur (render/Water.hpp)
@@ -735,6 +766,12 @@ public:
                                    kPostFsMain; // sun: shafts
         r.postProgram = linkProgram(kPostVs, postFs.c_str(), error);
         if (!r.postProgram.get()) return false;
+        const std::string debugFs = std::string(kDebugFsHead) + sunGlsl() + kDebugViewGlsl + kDebugFsMain;
+        const std::string debugShadowFs = std::string("#version 460 core\n") + sunGlsl() + kDebugViewGlsl + kDebugShadowMain;
+        if (!(r.debugProgram = linkProgram(kSceneVs, debugFs.c_str(), error)).get() ||
+            !(r.debugShadowProgram = linkProgram(kPostVs, debugShadowFs.c_str(), error)).get() ||
+            !(r.debugPostProgram = linkProgram(kPostVs, kDebugPostFs, error)).get())
+            return false;
         // Per vertex, and tessellated where the driver builds it (render/Water.hpp: the field's waves as geometry; the
         // meshes reaching into the field's window; not with OU_WATER_NO_TESS, for comparisons).
         const std::string waterVs = waterVertexSource(false), waterFs = waterFragmentSource(false);
@@ -1137,7 +1174,9 @@ public:
             else wb.ocean[0].x = 0.0f; // afl's waves
         }
         if (!runWaterField(options, wb)) wb.rippleInfo.y = 0.0f; // the interactive waves (render/WaterField.hpp)
-        const bool feedback = options.screenFilter && options.screenFilter->feedback();
+        // FrameOptions::debugView: the debug image replaces the scene (before the debug lines) and the post pass only copies.
+        const bool debugOn = options.debugView != DebugView::Lit && supportsDebugView(options.debugView);
+        const bool feedback = options.screenFilter && options.screenFilter->feedback() && !debugOn;
         wb.filter[7].w = feedback && r.targets.hasFeedback ? 1.0f : 0.0f; // last frame's copy exists (+0x3D)
         glNamedBufferSubData(r.waterUbo.get(), 0, sizeof wb, &wb);
         glBindBufferBase(GL_UNIFORM_BUFFER, 4, r.waterUbo.get());
@@ -1257,8 +1296,9 @@ public:
             glBlitNamedFramebuffer(r.targets.scene.get(), r.targets.opaqueDepthFbo.get(), 0, 0, vp.width, vp.height, 0, 0,
                                    vp.width, vp.height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
         drawFx(camera, vp, viewProj, options);
+        if (debugOn) drawDebugView(vp, viewProj, options);
         drawLines(viewProj, options.debugLines);
-        const bool particles = enhancedWater && uwParticlesOn(wb);
+        const bool particles = enhancedWater && uwParticlesOn(wb) && !debugOn;
         if (particles) drawUwParticles(camera, vp, wb, options);
 
         Targets& t = r.targets;
@@ -1266,7 +1306,7 @@ public:
             glBlitNamedFramebuffer(t.scene.get(), t.resolve.get(), 0, 0, vp.width, vp.height, 0, 0, vp.width, vp.height,
                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
         // Half-size scene + mips: the screen filters' blur levels.
-        const ScreenFilter* sf = options.screenFilter && options.screenFilter->active() ? options.screenFilter : nullptr;
+        const ScreenFilter* sf = options.screenFilter && options.screenFilter->active() && !debugOn ? options.screenFilter : nullptr;
         if (sf) {
             glBlitNamedFramebuffer(t.msaa > 1 ? t.resolve.get() : t.scene.get(), t.filterFbo.get(), 0, 0, vp.width, vp.height,
                                    0, 0, std::max(1, vp.width / 2), std::max(1, vp.height / 2), GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -1277,7 +1317,7 @@ public:
         }
         // Submerged in Enhanced water (UwGrade): the post pass writes the linear frame into uwHdr, then the bloom chain and
         // the grade (abyssal-garden W_BLIT + W_POST) write the default framebuffer; the grade adds the shafts.
-        const UwGrade grade = enhancedWater ? uwGrade(wb) : UwGrade{};
+        const UwGrade grade = enhancedWater && !debugOn ? uwGrade(wb) : UwGrade{};
         const bool shafts = grade.on && options.lightShafts && underwaterShaftsActive(wb);
         if (shafts) { // half-size march, blur (uw_grade.frag upsamples)
             glDisable(GL_DEPTH_TEST);
@@ -1298,13 +1338,17 @@ public:
         glViewport(0, 0, vp.width, vp.height);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
-        glUseProgram(r.postProgram.get());
-        glUniform1i(0, options.fxaa ? 1 : 0);
-        glUniform1i(1, options.hdr ? 1 : 0);
-        glUniform1f(2, options.brightness);
-        glUniform1f(3, std::clamp(options.screenFade, 0.0f, 1.0f));
-        glUniform1i(4, options.tonemap == Tonemap::Agx ? 1 : 0);
-        glUniform1i(5, (particles ? 1 : 0) | (grade.on ? 2 : 0));
+        if (debugOn) {
+            glUseProgram(r.debugPostProgram.get());
+        } else {
+            glUseProgram(r.postProgram.get());
+            glUniform1i(0, options.fxaa ? 1 : 0);
+            glUniform1i(1, options.hdr ? 1 : 0);
+            glUniform1f(2, options.brightness);
+            glUniform1f(3, std::clamp(options.screenFade, 0.0f, 1.0f));
+            glUniform1i(4, options.tonemap == Tonemap::Agx ? 1 : 0);
+            glUniform1i(5, (particles ? 1 : 0) | (grade.on ? 2 : 0));
+        }
         glBindTextureUnit(17, r.targets.uwParticles.get()); // the under-water particles (unused unless submerged)
         glBindTextureUnit(0, t.color.get());
         glBindTextureUnit(6, t.opaqueDepth.get()); // underwater post (unused unless submerged)
@@ -1383,6 +1427,7 @@ public:
     bool aoDrawn_ = false;
     uint32_t waterSurfaces_ = 0; // the last frame's Enhanced water surface draws (RtStatus::waterSurfaces)
 
+    bool supportsDebugView(DebugView view) const override { return int(view) < kDebugViewCount; }
     std::string description() const override {
         auto str = [](GLenum e) { auto* s = glGetString(e); return s ? reinterpret_cast<const char*>(s) : "?"; };
         return std::string("OpenGL ") + str(GL_VERSION) + " | " + str(GL_RENDERER) + " | s3tc " +
@@ -2724,6 +2769,60 @@ private:
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
+    }
+
+    // FrameOptions::debugView: the scene target cleared, then every drawn submesh with the debug shading (debug_view.glsl;
+    // the sun shadow UBO, shadow map and AO map stay bound from the scene pass), or the shadow atlas over the whole target.
+    void drawDebugView(Viewport vp, const glm::mat4& viewProj, const FrameOptions& o) {
+        Resources& r = *res_;
+        glBindFramebuffer(GL_FRAMEBUFFER, r.targets.scene.get());
+        glViewport(0, 0, vp.width, vp.height);
+        scissorFor(UINT32_MAX, vp);
+        setBlend(int(scene::Blend::Opaque)); // depth writes on, LESS, no blending
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (o.debugView == DebugView::ShadowAtlas) {
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(r.debugShadowProgram.get());
+            glBindVertexArray(r.emptyVao.get());
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glEnable(GL_DEPTH_TEST);
+            return;
+        }
+        const bool overdraw = o.debugView == DebugView::Overdraw;
+        if (overdraw) { // every fragment added, none hidden
+            glDisable(GL_DEPTH_TEST);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+        }
+        if (o.debugView == DebugView::Wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glUseProgram(r.debugProgram.get());
+        glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(viewProj));
+        glUniform1i(2, int(o.debugView));
+        glUniform1f(5, std::max(o.debugDepthRange, 1.0f));
+        const size_t exterior = exteriorCount(r.meshes, std::span<const DrawRef>(r.order));
+        for (size_t i = 0; i < r.order.size(); ++i) {
+            if (exterior && i == exterior) { // as the scene pass: the exterior behind everything else
+                scissorFor(UINT32_MAX, vp);
+                glClear(GL_DEPTH_BUFFER_BIT);
+            }
+            const DrawRef& d = r.order[i];
+            const GpuMesh& m = r.meshes[d.mesh];
+            const scene::SubMesh& s = m.submeshes[d.sub];
+            if (m.water || (d.sub < m.reflective.size() && m.reflective[d.sub])) continue; // water: see below it
+            scissorFor(d.mesh, vp);
+            glUniformMatrix4fv(1, 1, GL_FALSE, glm::value_ptr(m.model));
+            glBindVertexArray(m.vao.get());
+            // Blended submeshes as opaque surfaces, cut at half alpha (else their clear texels would cover).
+            glUniform1f(3, float(s.blend == scene::Blend::Opaque ? s.alphaRef : std::max<uint8_t>(s.alphaRef, 128)) / 255.0f);
+            glUniform1ui(4, s.materialId);
+            drawSides(s, 1.0f, o.cullBackFaces, [&] { drawSubmesh(s); });
+        }
+        scissorFor(UINT32_MAX, vp);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glEnable(GL_DEPTH_TEST);
+        setBlend(int(scene::Blend::Opaque));
     }
 
     void drawLines(const glm::mat4& viewProj, std::span<const DebugLine> lines) {

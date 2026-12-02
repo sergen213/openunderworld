@@ -403,13 +403,49 @@ TEST(VulkanRenderer, SceneRectPlacesTheSceneInTheWindow) {
     const ou::render::Image atMoved = v.frame(o);
     EXPECT_EQ(litOutside(atMoved, moved), 0u);
     EXPECT_LT(meanAbsDiff(crop(atMoved, moved), crop(atA, a)), 0.5);
+    // A resize keeps the swapchain: the old-size image is stretched into the new rect until the size held a few frames,
+    // then the targets are rebuilt at it (the same frame as targets built directly at that size).
     o.sceneRect = resized;
-    v.frame(o);
+    const ou::render::Image stretched = v.frame(o);
+    EXPECT_EQ(litOutside(stretched, resized), 0u);
+    EXPECT_GT(nonClearPixels(crop(stretched, resized)), size_t(resized.width * resized.height / 4));
+    for (int i = 0; i < 8; ++i) v.frame(o);
     const ou::render::Image atResized = v.frame(o);
     EXPECT_EQ(litOutside(atResized, resized), 0u);
     EXPECT_GT(nonClearPixels(crop(atResized, resized)), size_t(resized.width * resized.height / 4));
     v.frame({});
+    v.frame(o); // rect on again: built directly at the resized size
+    EXPECT_LT(meanAbsDiff(crop(v.frame(o), resized), crop(atResized, resized)), 0.5);
+    EXPECT_GT(meanAbsDiff(crop(stretched, resized), crop(atResized, resized)), 0.5); // the stretch was not the rebuild
+    v.frame({});
     EXPECT_LT(meanAbsDiff(v.frame({}), plain), 0.5);
+}
+
+// FrameOptions::debugView: every view the backend draws replaces the lit frame, and none leaves state behind (lit again
+// = lit before). Only the wireframe may be unsupported (no fillModeNonSolid).
+TEST(VulkanRenderer, DebugViewsReplaceTheSceneAndLeaveLitUnchanged) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    EXPECT_TRUE(v.r->upload(ou::scene::makePlaceholderScene()).empty());
+    ou::render::FrameOptions o = enhanced();
+    v.frame(o);
+    const ou::render::Image lit = v.frame(o);
+    for (int i = 1; i < ou::render::kDebugViewCount; ++i) {
+        const auto view = ou::render::DebugView(i);
+        SCOPED_TRACE(ou::render::debugViewName(view));
+        if (!v.r->supportsDebugView(view)) {
+            EXPECT_EQ(view, ou::render::DebugView::Wireframe);
+            continue;
+        }
+        o.debugView = view;
+        v.frame(o);
+        const ou::render::Image img = v.frame(o);
+        EXPECT_GT(meanAbsDiff(img, lit), 1.0);
+        EXPECT_GT(brightness(img), 0u);
+    }
+    o.debugView = ou::render::DebugView::Lit;
+    v.frame(o);
+    EXPECT_LT(meanAbsDiff(v.frame(o), lit), 0.5);
 }
 
 // setMeshTransform: a mesh moved after upload renders as if it had been uploaded there, rasterised and ray traced (RT

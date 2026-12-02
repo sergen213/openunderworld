@@ -43,6 +43,7 @@ struct Options {
     bool vsync = true;
     std::optional<std::array<float, 5>> cam; // x y z yawDeg pitchDeg
     std::optional<ou::render::ScreenRect> sceneRect; // --scene-rect X,Y,W,H: FrameOptions::sceneRect
+    ou::render::DebugView debugView = ou::render::DebugView::Lit; // --debug-view NAME: FrameOptions::debugView
     // --move-mesh INDEX,X,Y,Z: Renderer::setMeshTransform moves scene mesh INDEX by (X, Y, Z) world units from frame 2
     // (after one frame drew it in place: the move takes the per-frame path, RT included).
     std::optional<std::pair<size_t, glm::vec3>> moveMesh;
@@ -64,7 +65,7 @@ void usage() {
                  "usage: ou-viewer [--game-dir DIR] [--drm pc-w\\\\x.drm] [--width W --height H] [--fov DEG]\n"
                  "                 [--frames N] [--screenshot out.ppm] [--no-vsync] [--cam X,Y,Z,YAW,PITCH] [--level]\n"
                  "                 [--renderer auto|opengl|vulkan] [--no-overlay] [--fullscreen] [--scene-rect X,Y,W,H]\n"
-                 "                 [--move-mesh INDEX,X,Y,Z]\n"
+                 "                 [--move-mesh INDEX,X,Y,Z] [--debug-view lit|albedo|wireframe|normals|depth|ao|lighting|shadows|materials|overdraw]\n"
                  "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision] [--ui-test]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
@@ -138,6 +139,14 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 return false;
             }
             o.sceneRect = r;
+        }
+        else if (a == "--debug-view") {
+            const auto view = ou::render::parseDebugView(v);
+            if (!view) {
+                std::fprintf(stderr, "--debug-view: unknown view %s\n", v);
+                return false;
+            }
+            o.debugView = *view;
         }
         else if (a == "--move-mesh") {
             unsigned long index = 0;
@@ -359,6 +368,9 @@ int main(int argc, char** argv) {
     if (!renderer->init(window.get(), error)) { std::fprintf(stderr, "ou-viewer: %s\n", error.c_str()); return 1; }
     bool vsync = renderer->setVsync(opt.vsync) && opt.vsync;
     std::unique_ptr<ou::viewer::NativeUiTest> uiTest;
+    if (!renderer->supportsDebugView(opt.debugView))
+        std::fprintf(stderr, "ou-viewer: --debug-view %s is not supported by this renderer (drawing lit)\n",
+                     ou::render::debugViewName(opt.debugView));
     if (opt.uiTest && !(uiTest = ou::viewer::NativeUiTest::create(*renderer, error))) {
         std::fprintf(stderr, "ou-viewer: --ui-test: %s\n", error.c_str());
         return 1;
@@ -563,6 +575,7 @@ int main(int argc, char** argv) {
                           opt.gfx.weather == 2 ? 0.8f : 1.0f};
         if (uiTest) fo.nativeUi = [&](void* cmd) { uiTest->record(cmd); };
         fo.sceneRect = opt.sceneRect;
+        fo.debugView = opt.debugView;
         if (opt.moveMesh && frame == 1) {
             const auto [index, d] = *opt.moveMesh;
             const bool ok = index < scene.meshes.size() &&
