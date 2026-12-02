@@ -5,6 +5,9 @@
 
 #include <cstdlib>
 
+#include "cdc/Cdc.hpp"
+#include "formats/Formats.hpp"
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "render/Renderer.hpp"
@@ -32,13 +35,13 @@ size_t brightness(const ou::render::Image& img) {
     return s;
 }
 
-// A 320x240 Vulkan window + renderer; `ok` false = skip (no display / no Vulkan 1.3).
+// A 320x240 window + renderer (Vulkan, or OpenGL with vulkan = false); `skip` set = skip (no display / no Vulkan 1.3).
 struct VkWindow {
-    std::unique_ptr<ou::render::Renderer> r = ou::render::createVulkanRenderer();
+    std::unique_ptr<ou::render::Renderer> r;
     SDL_Window* w = nullptr;
     std::string skip;
     ou::render::Camera cam;
-    VkWindow() {
+    explicit VkWindow(bool vulkan = true) : r(ou::render::createBackend(vulkan)) {
         if (!SDL_Init(SDL_INIT_VIDEO)) { skip = std::string("no display: ") + SDL_GetError(); return; }
         std::string err;
         if (!r->preWindowSetup(err)) { skip = "Vulkan unavailable: " + err; return; }
@@ -403,13 +406,91 @@ TEST(VulkanRenderer, SceneRectPlacesTheSceneInTheWindow) {
     const ou::render::Image atMoved = v.frame(o);
     EXPECT_EQ(litOutside(atMoved, moved), 0u);
     EXPECT_LT(meanAbsDiff(crop(atMoved, moved), crop(atA, a)), 0.5);
+    // A resize keeps the swapchain: the old-size image is stretched into the new rect until the size held a few frames,
+    // then the targets are rebuilt at it (the same frame as targets built directly at that size).
     o.sceneRect = resized;
-    v.frame(o);
+    const ou::render::Image stretched = v.frame(o);
+    EXPECT_EQ(litOutside(stretched, resized), 0u);
+    EXPECT_GT(nonClearPixels(crop(stretched, resized)), size_t(resized.width * resized.height / 4));
+    for (int i = 0; i < 8; ++i) v.frame(o);
     const ou::render::Image atResized = v.frame(o);
     EXPECT_EQ(litOutside(atResized, resized), 0u);
     EXPECT_GT(nonClearPixels(crop(atResized, resized)), size_t(resized.width * resized.height / 4));
     v.frame({});
+    v.frame(o); // rect on again: built directly at the resized size
+    EXPECT_LT(meanAbsDiff(crop(v.frame(o), resized), crop(atResized, resized)), 0.5);
+    EXPECT_GT(meanAbsDiff(crop(stretched, resized), crop(atResized, resized)), 0.5); // the stretch was not the rebuild
+    v.frame({});
     EXPECT_LT(meanAbsDiff(v.frame({}), plain), 0.5);
+}
+
+// FrameOptions::debugView: every view the backend draws replaces the lit frame, and none leaves state behind (lit again
+// = lit before). Only the wireframe may be unsupported (no fillModeNonSolid).
+TEST(VulkanRenderer, DebugViewsReplaceTheSceneAndLeaveLitUnchanged) {
+    VkWindow v;
+    if (!v.skip.empty()) GTEST_SKIP() << v.skip;
+    EXPECT_TRUE(v.r->upload(ou::scene::makePlaceholderScene()).empty());
+    ou::render::FrameOptions o = enhanced();
+    v.frame(o);
+    const ou::render::Image lit = v.frame(o);
+    for (int i = 1; i < ou::render::kDebugViewCount; ++i) {
+        const auto view = ou::render::DebugView(i);
+        SCOPED_TRACE(ou::render::debugViewName(view));
+        if (!v.r->supportsDebugView(view)) {
+            EXPECT_EQ(view, ou::render::DebugView::Wireframe);
+            continue;
+        }
+        o.debugView = view;
+        v.frame(o);
+        const ou::render::Image img = v.frame(o);
+        EXPECT_GT(meanAbsDiff(img, lit), 1.0);
+        EXPECT_GT(brightness(img), 0u);
+    }
+    o.debugView = ou::render::DebugView::Lit;
+    v.frame(o);
+    EXPECT_LT(meanAbsDiff(v.frame(o), lit), 0.5);
+}
+
+// renderPreview of `part` on one backend: the object fills a good share of the image, a second call is identical, the
+// uploaded scene's next frame is unchanged; uiTexture hands out the scene's textures and nothing else. Empty = skipped.
+static ou::render::Image checkPreview(bool vulkan, const ou::scene::SceneData& part) {
+    VkWindow v(vulkan);
+    if (!v.skip.empty()) return {};
+    const ou::scene::SceneData placeholder = ou::scene::makePlaceholderScene();
+    EXPECT_TRUE(v.r->upload(placeholder).empty());
+    const ou::render::FrameOptions o = enhanced();
+    v.frame(o);
+    const ou::render::Image before = v.frame(o);
+    const ou::render::Camera cam = ou::render::previewCamera(part, 160.0f / 120.0f);
+    const ou::render::Image a = v.r->renderPreview(part, cam, 160, 120, {}), b = v.r->renderPreview(part, cam, 160, 120, {});
+    EXPECT_EQ(a.width, 160);
+    EXPECT_EQ(a.height, 120);
+    EXPECT_LT(meanAbsDiff(a, b), 0.01);
+    size_t object = 0; // pixels off the background (0.16, 0.17, 0.19)
+    for (size_t i = 0; i + 2 < a.rgb.size(); i += 3) object += std::abs(a.rgb[i] - 41) + std::abs(a.rgb[i + 1] - 43) + std::abs(a.rgb[i + 2] - 48) > 6;
+    EXPECT_GT(object, size_t(160 * 120 / 40)); // Lara's bind pose (arms out) covers ~5 %
+    EXPECT_LT(meanAbsDiff(v.frame(o), before), 0.5);
+    const ou::scene::TextureData& t = placeholder.textures.front();
+    const ou::render::NativeTexture n = v.r->uiTexture(t.id);
+    EXPECT_EQ(n.api, vulkan ? ou::render::NativeUi::Api::Vulkan : ou::render::NativeUi::Api::OpenGL);
+    EXPECT_EQ(n.width, t.mips[0].width);
+    EXPECT_EQ(n.height, t.mips[0].height);
+    EXPECT_GE(n.mips, 1u);
+    EXPECT_TRUE(vulkan ? n.vkImageView && n.vkSampler : n.glTexture != 0);
+    EXPECT_EQ(v.r->uiTexture(0xFFFFFFF0u).api, ou::render::NativeUi::Api::None);
+    return a;
+}
+
+// Renderer::renderPreview / uiTexture with a real object DRM (OU_GAME_DIR): both backends draw it the same.
+TEST(VulkanRenderer, PreviewRendersAnObjectOffscreenLikeGl) {
+    const char* game = std::getenv("OU_GAME_DIR");
+    if (!game) GTEST_SKIP() << "OU_GAME_DIR unset";
+    const ou::scene::SceneData part = ou::formats::loadDrmScene(ou::cdc::BigfileSet(game), "pc-w\\lara.drm");
+    ASSERT_FALSE(part.meshes.empty());
+    const ou::render::Image vk = checkPreview(true, part), gl = checkPreview(false, part);
+    if (vk.rgb.empty()) GTEST_SKIP() << "no Vulkan window";
+    ASSERT_FALSE(gl.rgb.empty());
+    EXPECT_LT(meanAbsDiff(vk, gl), 2.0);
 }
 
 // setMeshTransform: a mesh moved after upload renders as if it had been uploaded there, rasterised and ray traced (RT

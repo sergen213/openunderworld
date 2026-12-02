@@ -76,7 +76,7 @@ foreach(s water.vert water.tesc water.tese water.frag splash.vert splash_splat.f
         underwater.glsl uw_medium.glsl atmosphere.glsl filter.glsl waves.glsl tonemap.glsl ocean.comp fluid.glsl fluid.comp
         water_surface.glsl water_field.comp uw_particles.glsl uw_light.glsl uw_snow.vert uw_snow.frag uw_bubble.vert uw_bubble.frag
         uw_shafts.frag uw_shafts_blur.frag uw_water.frag uw_caustics.vert uw_caustics.frag uw_bloom.frag uw_grade.frag
-        sky.vert sky.frag snow_mask.comp)
+        sky.vert sky.frag snow_mask.comp debug_view.glsl)
   set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${s})
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${src})
   file(READ ${src} OU_WATER_SRC)
@@ -114,7 +114,8 @@ set(OU_VK_SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/vk_shaders)
 file(MAKE_DIRECTORY ${OU_VK_SPV_DIR})
 set(OU_VK_SPV)
 foreach(s scene.vert scene.frag text.vert text.frag line.vert line.frag shadow.vert shadow.frag post.vert post.frag
-        prepass.vert prepass.frag fsr_mask.vert fsr_mask.frag fsr_camera.frag fsr_fx.frag fsr_splash.frag)
+        prepass.vert prepass.frag fsr_mask.vert fsr_mask.frag fsr_camera.frag fsr_fx.frag fsr_splash.frag
+        debug.frag debug_shadow.frag debug_post.frag preview.vert preview.frag)
   set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/${s})
   add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
                      COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
@@ -123,7 +124,8 @@ foreach(s scene.vert scene.frag text.vert text.frag line.vert line.frag shadow.v
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/filter.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/tonemap.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/uw_medium.glsl
-                             ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/waves.glsl VERBATIM)
+                             ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/waves.glsl
+                             ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/debug_view.glsl VERBATIM)
   list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/${s}.inc)
 endforeach()
 # Original particle effects (src/fx sprites).
@@ -215,6 +217,12 @@ foreach(stage vert frag)
                      DEPENDS ${src} ${OU_SUN_GLSL_SRC} VERBATIM)
   list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/scene_rt.${stage}.inc)
 endforeach()
+# Debug view surfaces on RT frames (-DOU_RT: the RT AO term; FrameOptions::debugView).
+add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/debug_rt.frag.inc
+                   COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -DOU_RT -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/debug_rt.frag.inc ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/debug.frag
+                   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/debug.frag ${OU_SUN_GLSL_SRC}
+                           ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/debug_view.glsl VERBATIM)
+list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/debug_rt.frag.inc)
 # Enhanced water with ray-traced reflections (-DOU_RT: water.frag traces the TLAS instead of the SSR march).
 add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/water_rt.frag.inc
                    COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -DOU_RT -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/water_rt.frag.inc ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/water.frag
@@ -319,8 +327,12 @@ if(OU_BUILD_TESTS)
   # The optional AgX tone mapping (shaders/tonemap.glsl) matches between the backends too.
   add_test(NAME viewer_vulkan_matches_gl_agx
            COMMAND sh -ec "\"${_v}\" --renderer opengl --no-overlay --frames 3 --ao off --tonemap agx --screenshot ${_d}/cmp_gl_agx.ppm; \"${_v}\" --renderer vulkan --no-overlay --frames 3 --ao off --tonemap agx --screenshot ${_d}/cmp_vk_agx.ppm; \"$<TARGET_FILE:ou-imgdiff>\" ${_d}/cmp_gl_agx.ppm ${_d}/cmp_vk_agx.ppm 2")
+  # Renderer::renderPreview of an object DRM (OU_GAME_DIR; 77 = skipped without it): GL and Vulkan draw the same image.
+  add_test(NAME viewer_preview_vulkan_matches_gl
+           COMMAND sh -ec "[ -n \"$OU_GAME_DIR\" ] || exit 77; for r in opengl vulkan; do \"${_v}\" --renderer $r --game-dir \"$OU_GAME_DIR\" --no-overlay --frames 1 --preview motorcycle ${_d}/preview_$r.ppm; done; \"$<TARGET_FILE:ou-imgdiff>\" ${_d}/preview_opengl.ppm ${_d}/preview_vulkan.ppm 2")
+  set_tests_properties(viewer_preview_vulkan_matches_gl PROPERTIES SKIP_RETURN_CODE 77)
   add_executable(ou_vk_tests tests/test_vk_renderer.cpp)
-  target_link_libraries(ou_vk_tests PRIVATE ou_render_vk ou_placeholder GTest::gtest_main)
+  target_link_libraries(ou_vk_tests PRIVATE ou_render_vk ou_render_gl ou_formats ou_placeholder GTest::gtest_main)
   # Mesa RADV leaks 256 bytes per process (see tests/lsan_vulkan.supp).
   set(OU_VK_TEST_ENV "LSAN_OPTIONS=fast_unwind_on_malloc=0:suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan_vulkan.supp")
   gtest_discover_tests(ou_vk_tests PROPERTIES ENVIRONMENT "${OU_VK_TEST_ENV}")
@@ -335,8 +347,12 @@ if(OU_BUILD_TESTS)
   add_test(NAME viewer_scene_rect_vk COMMAND ou-viewer --renderer vulkan --no-overlay --ui-test --scene-rect 300,80,860,520 --frames 3)
   add_test(NAME viewer_scene_rect_vk_fsr
            COMMAND ou-viewer --renderer vulkan --no-overlay --ui-test --scene-rect 300,80,860,520 --frames 6 --upscaler fsr --frame-generation on)
+  # FrameOptions::debugView: each view draws the same image in both backends (placeholder scene, AO off: each backend's
+  # AO accumulates on its own).
+  add_test(NAME viewer_debug_views_vulkan_matches_gl
+           COMMAND sh -ec "for v in albedo wireframe normals depth ao lighting shadows materials overdraw; do \"${_v}\" --renderer opengl --no-overlay --frames 3 --preset enhanced --rt off --ao off --debug-view $v --screenshot ${_d}/dv_gl_$v.ppm; \"${_v}\" --renderer vulkan --no-overlay --frames 3 --preset enhanced --rt off --ao off --debug-view $v --screenshot ${_d}/dv_vk_$v.ppm; echo $v; \"$<TARGET_FILE:ou-imgdiff>\" ${_d}/dv_gl_$v.ppm ${_d}/dv_vk_$v.ppm 2; done")
   set_tests_properties(viewer_native_ui_gl viewer_scene_rect_gl PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(viewer_native_ui_vk viewer_native_ui_vk_fsr viewer_scene_rect_vk viewer_scene_rect_vk_fsr viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx PROPERTIES
+  set_tests_properties(viewer_native_ui_vk viewer_native_ui_vk_fsr viewer_scene_rect_vk viewer_scene_rect_vk_fsr viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx viewer_debug_views_vulkan_matches_gl PROPERTIES
                        SKIP_RETURN_CODE 77 ENVIRONMENT "${OU_VK_TEST_ENV}")
   add_executable(ou_anti_lag_tests tests/test_anti_lag.cpp) # marker sequencing vs. Mesa's anti-lag layer; no GPU
   target_link_libraries(ou_anti_lag_tests PRIVATE ou_render_common GTest::gtest_main)

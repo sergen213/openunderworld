@@ -67,6 +67,22 @@ enum class Tonemap : uint8_t { Original, Agx };
 // Ambient occlusion (docs/RENDERING.md "Ambient occlusion"). Cortao = CORTAO screen-space ray-traced AO (third_party/cortao,
 // MIT; Vulkan + OpenGL compute), Rt = hardware ray-traced AO (Vulkan RT only; falls back to Cortao without RT).
 enum class AmbientOcclusion : uint8_t { Off, Cortao, Rt };
+// Editor debug views (FrameOptions::debugView; docs/RENDERING.md "Debug views"). Lit = the normal frame. The rest replace
+// the scene image with one term, drawn by our own debug shaders for every surface (generic and translated materials
+// alike; the frame's lighting, shadow and AO passes still run): Albedo = texture x vertex colour, unlit; Wireframe =
+// triangle edges by material colour; WorldNormals = normal x 0.5 + 0.5; Depth = view distance / debugDepthRange;
+// AmbientOcclusion = the frame's AO term (CORTAO or RT AO; white without AO); LightingOnly = the generic shading's light
+// (sun lambert x sun shadow map + ambient x AO) on white: TRU's translated programs mix their light sets with the albedo
+// inside one D3D9 program, so their own per-material lighting cannot be shown apart; ShadowAtlas = the generic sun
+// shadow map's 3 cascades (black without a map this frame); MaterialIds = a colour per SubMesh::materialId (grey: none);
+// Overdraw = fragments per pixel, every submesh drawn additively without depth test (dark red 1, orange 8, white 32+).
+// Water surfaces (and planar-reflecting materials: what lies below them shows), effects, the sky and the post pass's look
+// (tone map, FXAA, atmosphere, under water, screen filters) are left out; FrameOptions::debugLines still draw on top.
+enum class DebugView : uint8_t { Lit, Albedo, Wireframe, WorldNormals, Depth, AmbientOcclusion, LightingOnly, ShadowAtlas,
+                                 MaterialIds, Overdraw };
+constexpr int kDebugViewCount = 10;
+const char* debugViewName(DebugView view); // "lit", "albedo", "wireframe", "normals", "depth", "ao", "lighting", "shadows", "materials", "overdraw"
+std::optional<DebugView> parseDebugView(std::string_view name);
 
 // ---- water (docs/RENDERING.md "Water") ----
 // Water surface meshes draw with TRU's own shaders (Original) or with our water shading (Enhanced: waves, refraction,
@@ -344,6 +360,9 @@ struct FrameOptions {
     // no depth, load op LOAD) with an upright viewport and scissor covering the display; once per presented image (FSR
     // frame generation: per output). OpenGL: called with nullptr, framebuffer 0 bound, viewport = the display.
     std::function<void(void* commandBuffer)> nativeUi;
+    // Editor debug view (DebugView above); Renderer::supportsDebugView says which this backend draws (others: Lit).
+    DebugView debugView = DebugView::Lit;
+    float debugDepthRange = 8000.0f; // DebugView::Depth: world units shown black -> white
 };
 
 // Ray-tracing state for diagnostics and tests.
@@ -368,6 +387,22 @@ struct Image {
     int width = 0, height = 0;
     std::vector<uint8_t> rgb; // tightly packed RGB8, top row first
 };
+
+// An uploaded scene texture as an app-side UI library samples it (Renderer::uiTexture). Dear ImGui: Vulkan
+// ImGui_ImplVulkan_AddTexture(vkSampler, vkImageView, vkLayout); OpenGL ImTextureID = glTexture.
+struct NativeTexture {
+    NativeUi::Api api = NativeUi::Api::None; // None = no such 2D texture in the current upload
+    uint32_t glTexture = 0;                  // GL texture name (GL_TEXTURE_2D)
+    void* vkImageView = nullptr;             // VkImageView (2D, every mip)
+    void* vkSampler = nullptr;               // VkSampler (linear, repeat; lives as long as the renderer)
+    uint32_t vkLayout = 0;                   // VkImageLayout it is in when sampled: SHADER_READ_ONLY_OPTIMAL
+    uint32_t width = 0, height = 0, mips = 0;
+    uint32_t format = 0; // VkFormat / GL internal format (BCn stays compressed)
+};
+
+// A camera framing every mesh of `part` (its MeshData::transform applied) from the front-right, slightly above, for
+// Renderer::renderPreview at `aspect` (width / height).
+Camera previewCamera(const scene::SceneData& part, float aspect);
 
 class Renderer {
 public:
@@ -417,11 +452,28 @@ public:
     // Call right before the app samples input for the next frame (Anti-Lag INPUT marker; may sleep). The frame's
     // drawFrame + present then follow. No-op without Anti-Lag or with FrameOptions::antiLag off.
     virtual void beginInput() {}
+    // FrameOptions::debugView `view` can be drawn by this backend (after init); an unsupported one draws Lit.
+    virtual bool supportsDebugView(DebugView view) const { return view == DebugView::Lit; }
     // Handles for an app-side UI library (FrameOptions::nativeUi); Api::None = the backend has none.
     virtual NativeUi nativeUi() const { return {}; }
     // Runs `fn` holding the backend's queue lock: app-side submissions to NativeUi::queue (UI texture uploads) must not
     // race the backend's own submit / present (Vulkan frame generation presents on a thread).
     virtual void withQueue(const std::function<void()>& fn) { fn(); }
+    // Scene texture `textureId` (TextureData::id) of the current upload, for UI image widgets; api None = no such 2D
+    // texture (absent, failed, or a cube map). Its contents are defined from the next drawFrame on (uploads are copied
+    // at the start of a frame; UI drawn through FrameOptions::nativeUi in that frame sees them). Valid until the
+    // upload() / releasePart() that drops it: Vulkan destroys it only after the frames already recorded retired, so
+    // a UI frame recorded before that call is safe; GL deletes it in that call (GL orders it after earlier draws).
+    virtual NativeTexture uiTexture(uint32_t textureId) const { (void)textureId; return {}; }
+    // Renders `part` (all its meshes with their own transforms and textures; generic shading: texture x vertex colour,
+    // half-Lambert from behind the camera; look.debugView Albedo = unlit) off screen at w x h and returns it, blocking
+    // until done (thumbnails, mesh / material previews). Uses its own temporary GPU copies, targets and command buffer:
+    // the uploaded scene, resident sets, histories (FSR, CORTAO, RT), the swapchain and the next frame are untouched.
+    // Call between frames on the render thread. Empty image = unsupported / nothing drawable.
+    virtual Image renderPreview(const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) {
+        (void)part, (void)camera, (void)w, (void)h, (void)look;
+        return {};
+    }
     virtual void shutdown() = 0;
 };
 

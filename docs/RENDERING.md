@@ -1377,6 +1377,54 @@ calls `vkAntiLagUpdateAMD` after one OFF update. Launcher: Graphics page checkbo
   generation is on (`ou: AMD Anti-Lag off (frame generation)`) and back ON when it goes off.
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
+## Debug views (GL + Vulkan; `FrameOptions::debugView`, `Renderer::supportsDebugView`, viewer `--debug-view NAME`)
+
+Editor buffer views. `Lit` (default) is the normal frame; with it every debug branch is skipped, so frames are
+unchanged. Any other view draws, after the normal frame, one extra pass over the opaque and cut-out meshes into the
+cleared scene target (`shaders/debug_view.glsl`, shared by `debug.frag` / GL `kDebugFsMain`), then a plain copy to the
+window (no grade, bloom, FXAA, feedback or particles); `debugLines` stay on top. Water and reflecting surfaces are not
+drawn, so the seabed and decks under them show.
+
+| Name | View |
+|---|---|
+| `albedo` | base colour texture × vertex colour, unlit |
+| `wireframe` | triangle edges in the material colour (Vulkan: needs `fillModeNonSolid`, else unsupported) |
+| `normals` | world normal × 0.5 + 0.5 |
+| `depth` | eye distance / `FrameOptions::debugDepthRange` (default 8000) |
+| `ao` | the ambient occlusion term (CORTAO or RT AO; white when off) |
+| `lighting` | generic lighting only: 0.45 × AO + 0.55 × sun N·L × sun shadow (not the Original shaders' per-material lighting) |
+| `shadows` | the generic sun shadow map's cascades full screen (black without a map; not the Original preset's PSSM atlas) |
+| `materials` | a stable colour per material id |
+| `overdraw` | additive count of every drawn fragment: dark red 1, orange 8, white 32+ |
+
+`ctest -R viewer_debug_views_vulkan_matches_gl` checks each view matches between the backends;
+`VulkanRenderer.DebugViewsReplaceTheSceneAndLeaveLitUnchanged` checks no view leaves state behind.
+
+## Scene rect resize (Vulkan; `FrameOptions::sceneRect`)
+
+A rect move only shifts where `compose()` copies the scene. A new rect size (or the rect on / off) rebuilds the scene
+targets, not the swapchain (`rebuildTargets`: waits on the frames' fences, no `vkDeviceWaitIdle`). While the size keeps
+changing (a splitter drag) the rebuild waits until one size held `kRectSettleFrames` (4) frames; meanwhile the old
+image is blitted stretched into the new rect (when the swapchain format can blit; else the rebuild is immediate). With
+FSR on, the rebuild recreates the swapchain (the FSR context is sized at creation), debounced the same way.
+
+## Previews and UI textures (GL + Vulkan; `Renderer::renderPreview`, `Renderer::uiTexture`, viewer `--preview NAME OUT.ppm`)
+
+`renderPreview(part, camera, w, h, look)` draws a small scene (an object DRM from `formats::loadDrmScene`) off screen
+and returns it, blocking (Vulkan: one submit on its own fence, no device-wide wait; GL: one read-back). It makes its own
+copies of the part's meshes and textures, its own RGBA8 + depth target, draws with generic shading (texture × vertex
+colour, half-Lambert from behind the camera; `look.debugView == Albedo` = unlit; opaque and alpha-tested first, then
+blended), reads back and frees everything. The uploaded scene, resident sets, histories (FSR, CORTAO, RT), the swapchain
+and the next frame are untouched; GL puts back the state it changed. Translated original shaders are not used (their
+light, fog and screen inputs come from a level). `previewCamera(part, aspect)` frames the part's bounds.
+`VulkanRenderer.PreviewRendersAnObjectOffscreenLikeGl` and `ctest -R viewer_preview_vulkan_matches_gl` (both need
+`OU_GAME_DIR`) check it draws the object, the same on both backends, without changing the scene's next frame.
+
+`uiTexture(id)` hands an app-side UI the current upload's texture `id` (Vulkan: image view, the scene sampler, layout
+SHADER_READ_ONLY_OPTIMAL; GL: texture name; plus size, mips, native format; cube maps: none). Its contents exist from the
+next `drawFrame` on; it is valid until the `upload()` / `releasePart()` that drops it (Vulkan frees it only after the
+frames already recorded retired).
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

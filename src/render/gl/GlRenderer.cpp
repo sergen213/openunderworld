@@ -170,6 +170,65 @@ out vec4 oColor;
 const char* kTonemapGlsl =
 #include "tonemap.glsl.inc"
     ;
+// FrameOptions::debugView (render/shaders/debug_view.glsl): surfaces = kSceneVs + kDebugFsHead + sunGlsl() +
+// kDebugViewGlsl + kDebugFsMain; the shadow atlas = kPostVs + "#version" + sunGlsl() + kDebugViewGlsl + kDebugShadowMain;
+// the post pass's copy kDebugPostFs.
+const char* kDebugViewGlsl =
+#include "debug_view.glsl.inc"
+    ;
+const char* kDebugFsHead = R"(#version 460 core
+in vec3 vNormal; in vec2 vUv; in vec4 vColor; in vec3 vWorld;
+layout(location = 2) uniform int uView;
+layout(location = 3) uniform float uAlphaRef;
+layout(location = 4) uniform uint uMaterial;
+layout(location = 5) uniform float uDepthRange;
+layout(binding = 0) uniform sampler2D uTex;
+out vec4 oColor;
+)";
+const char* kDebugFsMain = R"(
+void main() {
+    vec4 c = texture(uTex, vUv) * vColor;
+    if (c.a < uAlphaRef) discard;
+    oColor = vec4(ouDebugSurface(uView, c, vNormal, vWorld, uMaterial, uDepthRange, gl_FrontFacing), 1.0);
+})";
+const char* kDebugShadowMain = R"(
+in vec2 vUv;
+out vec4 oColor;
+void main() { oColor = vec4(ouDebugShadowAtlas(vUv), 1.0); })";
+const char* kDebugPostFs = R"(#version 460 core
+in vec2 vUv;
+layout(binding = 0) uniform sampler2D uScene;
+out vec4 oColor;
+void main() { oColor = vec4(textureLod(uScene, vUv, 0.0).rgb, 1.0); })";
+// Renderer::renderPreview (mirrors vk/shaders/preview.vert / .frag): uN = mat3(model) columns, uN[0].w = unlit,
+// uN[1].w = alpha test; uLight.xyz = towards the light.
+const char* kPreviewVs = R"(#version 460 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aColor;
+layout(location = 0) uniform mat4 uMvp;
+layout(location = 1) uniform vec4 uN[3];
+out vec3 vNormal; out vec2 vUv; out vec4 vColor;
+void main() {
+    vNormal = mat3(uN[0].xyz, uN[1].xyz, uN[2].xyz) * aNormal;
+    vUv = aUv; vColor = aColor;
+    gl_Position = uMvp * vec4(aPos, 1.0);
+})";
+const char* kPreviewFs = R"(#version 460 core
+in vec3 vNormal; in vec2 vUv; in vec4 vColor;
+layout(binding = 0) uniform sampler2D uTex;
+layout(location = 1) uniform vec4 uN[3];
+layout(location = 4) uniform vec4 uLight;
+out vec4 oColor;
+void main() {
+    vec4 c = texture(uTex, vUv) * vColor;
+    if (c.a < uN[1].w) discard;
+    vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    float l = uN[0].w > 0.5 ? 1.0 : 0.3 + 0.7 * max(dot(n, uLight.xyz), 0.0);
+    oColor = vec4(c.rgb * l, c.a);
+})";
+constexpr float kPreviewBackground[3] = {0.16f, 0.17f, 0.19f}; // = VkRenderer's
 // After kPostFsHead + kTonemapGlsl.
 const char* kPostFs = R"(
 vec3 fetch(vec2 uv) {
@@ -570,6 +629,8 @@ struct Targets {
 
 struct Resources {
     Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram;
+    Program debugProgram, debugShadowProgram, debugPostProgram; // FrameOptions::debugView
+    Program previewProgram; // Renderer::renderPreview, linked by its first call
     Program waterProgram, splashSplatProgram, splashBlurProgram, splashCompositeProgram; // Enhanced water (render/Water.cpp sources)
     Program waterTessProgram; // water.tesc / water.tese (null: no tessellation): draws GL_PATCHES of 3
     std::array<Program, 2> shaftPrograms; // under-water sun shafts: march, blur (render/Water.hpp)
@@ -735,6 +796,12 @@ public:
                                    kPostFsMain; // sun: shafts
         r.postProgram = linkProgram(kPostVs, postFs.c_str(), error);
         if (!r.postProgram.get()) return false;
+        const std::string debugFs = std::string(kDebugFsHead) + sunGlsl() + kDebugViewGlsl + kDebugFsMain;
+        const std::string debugShadowFs = std::string("#version 460 core\n") + sunGlsl() + kDebugViewGlsl + kDebugShadowMain;
+        if (!(r.debugProgram = linkProgram(kSceneVs, debugFs.c_str(), error)).get() ||
+            !(r.debugShadowProgram = linkProgram(kPostVs, debugShadowFs.c_str(), error)).get() ||
+            !(r.debugPostProgram = linkProgram(kPostVs, kDebugPostFs, error)).get())
+            return false;
         // Per vertex, and tessellated where the driver builds it (render/Water.hpp: the field's waves as geometry; the
         // meshes reaching into the field's window; not with OU_WATER_NO_TESS, for comparisons).
         const std::string waterVs = waterVertexSource(false), waterFs = waterFragmentSource(false);
@@ -1137,7 +1204,9 @@ public:
             else wb.ocean[0].x = 0.0f; // afl's waves
         }
         if (!runWaterField(options, wb)) wb.rippleInfo.y = 0.0f; // the interactive waves (render/WaterField.hpp)
-        const bool feedback = options.screenFilter && options.screenFilter->feedback();
+        // FrameOptions::debugView: the debug image replaces the scene (before the debug lines) and the post pass only copies.
+        const bool debugOn = options.debugView != DebugView::Lit && supportsDebugView(options.debugView);
+        const bool feedback = options.screenFilter && options.screenFilter->feedback() && !debugOn;
         wb.filter[7].w = feedback && r.targets.hasFeedback ? 1.0f : 0.0f; // last frame's copy exists (+0x3D)
         glNamedBufferSubData(r.waterUbo.get(), 0, sizeof wb, &wb);
         glBindBufferBase(GL_UNIFORM_BUFFER, 4, r.waterUbo.get());
@@ -1257,8 +1326,9 @@ public:
             glBlitNamedFramebuffer(r.targets.scene.get(), r.targets.opaqueDepthFbo.get(), 0, 0, vp.width, vp.height, 0, 0,
                                    vp.width, vp.height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
         drawFx(camera, vp, viewProj, options);
+        if (debugOn) drawDebugView(vp, viewProj, options);
         drawLines(viewProj, options.debugLines);
-        const bool particles = enhancedWater && uwParticlesOn(wb);
+        const bool particles = enhancedWater && uwParticlesOn(wb) && !debugOn;
         if (particles) drawUwParticles(camera, vp, wb, options);
 
         Targets& t = r.targets;
@@ -1266,7 +1336,7 @@ public:
             glBlitNamedFramebuffer(t.scene.get(), t.resolve.get(), 0, 0, vp.width, vp.height, 0, 0, vp.width, vp.height,
                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
         // Half-size scene + mips: the screen filters' blur levels.
-        const ScreenFilter* sf = options.screenFilter && options.screenFilter->active() ? options.screenFilter : nullptr;
+        const ScreenFilter* sf = options.screenFilter && options.screenFilter->active() && !debugOn ? options.screenFilter : nullptr;
         if (sf) {
             glBlitNamedFramebuffer(t.msaa > 1 ? t.resolve.get() : t.scene.get(), t.filterFbo.get(), 0, 0, vp.width, vp.height,
                                    0, 0, std::max(1, vp.width / 2), std::max(1, vp.height / 2), GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -1277,7 +1347,7 @@ public:
         }
         // Submerged in Enhanced water (UwGrade): the post pass writes the linear frame into uwHdr, then the bloom chain and
         // the grade (abyssal-garden W_BLIT + W_POST) write the default framebuffer; the grade adds the shafts.
-        const UwGrade grade = enhancedWater ? uwGrade(wb) : UwGrade{};
+        const UwGrade grade = enhancedWater && !debugOn ? uwGrade(wb) : UwGrade{};
         const bool shafts = grade.on && options.lightShafts && underwaterShaftsActive(wb);
         if (shafts) { // half-size march, blur (uw_grade.frag upsamples)
             glDisable(GL_DEPTH_TEST);
@@ -1298,13 +1368,17 @@ public:
         glViewport(0, 0, vp.width, vp.height);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
-        glUseProgram(r.postProgram.get());
-        glUniform1i(0, options.fxaa ? 1 : 0);
-        glUniform1i(1, options.hdr ? 1 : 0);
-        glUniform1f(2, options.brightness);
-        glUniform1f(3, std::clamp(options.screenFade, 0.0f, 1.0f));
-        glUniform1i(4, options.tonemap == Tonemap::Agx ? 1 : 0);
-        glUniform1i(5, (particles ? 1 : 0) | (grade.on ? 2 : 0));
+        if (debugOn) {
+            glUseProgram(r.debugPostProgram.get());
+        } else {
+            glUseProgram(r.postProgram.get());
+            glUniform1i(0, options.fxaa ? 1 : 0);
+            glUniform1i(1, options.hdr ? 1 : 0);
+            glUniform1f(2, options.brightness);
+            glUniform1f(3, std::clamp(options.screenFade, 0.0f, 1.0f));
+            glUniform1i(4, options.tonemap == Tonemap::Agx ? 1 : 0);
+            glUniform1i(5, (particles ? 1 : 0) | (grade.on ? 2 : 0));
+        }
         glBindTextureUnit(17, r.targets.uwParticles.get()); // the under-water particles (unused unless submerged)
         glBindTextureUnit(0, t.color.get());
         glBindTextureUnit(6, t.opaqueDepth.get()); // underwater post (unused unless submerged)
@@ -1375,6 +1449,106 @@ public:
     }
 
     NativeUi nativeUi() const override { return {.api = NativeUi::Api::OpenGL}; }
+
+    NativeTexture uiTexture(uint32_t textureId) const override {
+        if (!res_) return {};
+        const auto it = res_->textures.find(textureId);
+        if (it == res_->textures.end() || cubes_.contains(textureId)) return {};
+        GLint w = 0, h = 0, levels = 0, format = 0;
+        glGetTextureLevelParameteriv(it->second, 0, GL_TEXTURE_WIDTH, &w);
+        glGetTextureLevelParameteriv(it->second, 0, GL_TEXTURE_HEIGHT, &h);
+        glGetTextureLevelParameteriv(it->second, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
+        glGetTextureParameteriv(it->second, GL_TEXTURE_IMMUTABLE_LEVELS, &levels);
+        return {.api = NativeUi::Api::OpenGL, .glTexture = it->second, .width = uint32_t(w), .height = uint32_t(h),
+                .mips = uint32_t(levels), .format = uint32_t(format)};
+    }
+
+    // Own textures, buffers and framebuffer, deleted before it returns; the GL state it changes is put back.
+    Image renderPreview(const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
+        if (!res_ || w <= 0 || h <= 0) return {};
+        Resources& r = *res_;
+        if (!r.previewProgram.get()) {
+            std::string error;
+            if (!(r.previewProgram = linkProgram(kPreviewVs, kPreviewFs, error)).get()) {
+                std::fprintf(stderr, "ou: preview program: %s\n", error.c_str());
+                return {};
+            }
+        }
+        std::vector<std::string> ignored;
+        std::unordered_map<uint32_t, Texture> tex;
+        for (const auto& t : part.textures)
+            if (!t.cube && !tex.contains(t.id))
+                if (Texture x = uploadTexture(t, ignored); x.get()) tex.emplace(t.id, std::move(x));
+        std::vector<GpuMesh> meshes;
+        for (const auto& m : part.meshes)
+            if (GpuMesh g; createMesh(m, g, ignored)) meshes.push_back(std::move(g));
+        const Renderbuffer color = newRenderbuffer(0, GL_RGBA8, w, h), depth = newRenderbuffer(0, GL_DEPTH_COMPONENT24, w, h);
+        const Framebuffer fbo = newFramebuffer();
+        glNamedFramebufferRenderbuffer(fbo.get(), GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color.get());
+        glNamedFramebufferRenderbuffer(fbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth.get());
+
+        GLint drawFbo = 0, readFbo = 0, program = 0, vao = 0, viewport[4] = {}, depthFunc = 0, src = 0, dst = 0, pack = 0;
+        GLboolean depthMask = GL_TRUE, colorMask[4] = {};
+        GLfloat clear[4] = {};
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo), glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program), glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+        glGetIntegerv(GL_VIEWPORT, viewport), glGetIntegerv(GL_DEPTH_FUNC, &depthFunc), glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &src), glGetIntegerv(GL_BLEND_DST_RGB, &dst);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask), glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+        constexpr GLenum kCaps[] = {GL_DEPTH_TEST, GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST, GL_POLYGON_OFFSET_FILL};
+        bool enabled[std::size(kCaps)];
+        for (size_t i = 0; i < std::size(kCaps); ++i) enabled[i] = glIsEnabled(kCaps[i]);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo.get());
+        glViewport(0, 0, w, h);
+        for (GLenum c : kCaps) glDisable(c);
+        glEnable(GL_DEPTH_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        glClearColor(kPreviewBackground[0], kPreviewBackground[1], kPreviewBackground[2], 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glUseProgram(r.previewProgram.get());
+        const glm::mat4 viewProj = camera.projection(float(w) / float(h)) * camera.view();
+        const glm::vec3 toLight = glm::normalize(-camera.forward() + 0.6f * camera.up + 0.4f * camera.right());
+        glUniform4f(4, toLight.x, toLight.y, toLight.z, 0.0f);
+        for (int pass = 0; pass < 2; ++pass) { // opaque (alpha-tested), then the blended submeshes over them
+            glDepthFunc(pass ? GL_LEQUAL : GL_LESS);
+            glDepthMask(pass ? GL_FALSE : GL_TRUE);
+            if (pass) glEnable(GL_BLEND), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            for (const GpuMesh& g : meshes) {
+                glBindVertexArray(g.vao.get());
+                glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(viewProj * g.model));
+                const glm::mat3 n(g.model);
+                glm::vec4 cols[3] = {{n[0], look.debugView == DebugView::Albedo ? 1.0f : 0.0f}, {n[1], 0.0f}, {n[2], 0.0f}};
+                for (const auto& s : g.submeshes) {
+                    if (s.shadowOnly || (s.blend != scene::Blend::Opaque) != (pass == 1)) continue;
+                    cols[1].w = float(s.alphaRef) / 255.0f;
+                    glUniform4fv(1, 3, glm::value_ptr(cols[0]));
+                    const auto t = tex.find(s.textureId);
+                    glBindTextureUnit(0, t != tex.end() ? t->second.get() : r.white.get());
+                    drawElements(s);
+                }
+            }
+        }
+        Image img{w, h, std::vector<uint8_t>(size_t(w) * h * 3)};
+        std::vector<uint8_t> raw(img.rgb.size());
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, raw.data());
+        const size_t row = size_t(w) * 3;
+        for (int y = 0; y < h; ++y) // GL origin is bottom-left
+            std::copy_n(raw.data() + size_t(h - 1 - y) * row, row, img.rgb.data() + size_t(y) * row);
+
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(drawFbo)), glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFbo));
+        glUseProgram(GLuint(program)), glBindVertexArray(GLuint(vao));
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        glDepthFunc(GLenum(depthFunc)), glDepthMask(depthMask), glBlendFunc(GLenum(src), GLenum(dst));
+        glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
+        glClearColor(clear[0], clear[1], clear[2], clear[3]);
+        glPixelStorei(GL_PACK_ALIGNMENT, pack);
+        for (size_t i = 0; i < std::size(kCaps); ++i) (enabled[i] ? glEnable : glDisable)(kCaps[i]);
+        return img;
+    }
     bool setVsync(bool enabled) override { return SDL_GL_SetSwapInterval(enabled ? 1 : 0); }
     // No ray tracing on GL; reports the AO the last frame drew (RenderCommon rtSummary).
     RtStatus rtStatus() const override {
@@ -1383,6 +1557,7 @@ public:
     bool aoDrawn_ = false;
     uint32_t waterSurfaces_ = 0; // the last frame's Enhanced water surface draws (RtStatus::waterSurfaces)
 
+    bool supportsDebugView(DebugView view) const override { return int(view) < kDebugViewCount; }
     std::string description() const override {
         auto str = [](GLenum e) { auto* s = glGetString(e); return s ? reinterpret_cast<const char*>(s) : "?"; };
         return std::string("OpenGL ") + str(GL_VERSION) + " | " + str(GL_RENDERER) + " | s3tc " +
@@ -2724,6 +2899,60 @@ private:
         glDisable(GL_BLEND);
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
+    }
+
+    // FrameOptions::debugView: the scene target cleared, then every drawn submesh with the debug shading (debug_view.glsl;
+    // the sun shadow UBO, shadow map and AO map stay bound from the scene pass), or the shadow atlas over the whole target.
+    void drawDebugView(Viewport vp, const glm::mat4& viewProj, const FrameOptions& o) {
+        Resources& r = *res_;
+        glBindFramebuffer(GL_FRAMEBUFFER, r.targets.scene.get());
+        glViewport(0, 0, vp.width, vp.height);
+        scissorFor(UINT32_MAX, vp);
+        setBlend(int(scene::Blend::Opaque)); // depth writes on, LESS, no blending
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (o.debugView == DebugView::ShadowAtlas) {
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(r.debugShadowProgram.get());
+            glBindVertexArray(r.emptyVao.get());
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glEnable(GL_DEPTH_TEST);
+            return;
+        }
+        const bool overdraw = o.debugView == DebugView::Overdraw;
+        if (overdraw) { // every fragment added, none hidden
+            glDisable(GL_DEPTH_TEST);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+        }
+        if (o.debugView == DebugView::Wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glUseProgram(r.debugProgram.get());
+        glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(viewProj));
+        glUniform1i(2, int(o.debugView));
+        glUniform1f(5, std::max(o.debugDepthRange, 1.0f));
+        const size_t exterior = exteriorCount(r.meshes, std::span<const DrawRef>(r.order));
+        for (size_t i = 0; i < r.order.size(); ++i) {
+            if (exterior && i == exterior) { // as the scene pass: the exterior behind everything else
+                scissorFor(UINT32_MAX, vp);
+                glClear(GL_DEPTH_BUFFER_BIT);
+            }
+            const DrawRef& d = r.order[i];
+            const GpuMesh& m = r.meshes[d.mesh];
+            const scene::SubMesh& s = m.submeshes[d.sub];
+            if (m.water || (d.sub < m.reflective.size() && m.reflective[d.sub])) continue; // water: see below it
+            scissorFor(d.mesh, vp);
+            glUniformMatrix4fv(1, 1, GL_FALSE, glm::value_ptr(m.model));
+            glBindVertexArray(m.vao.get());
+            // Blended submeshes as opaque surfaces, cut at half alpha (else their clear texels would cover).
+            glUniform1f(3, float(s.blend == scene::Blend::Opaque ? s.alphaRef : std::max<uint8_t>(s.alphaRef, 128)) / 255.0f);
+            glUniform1ui(4, s.materialId);
+            drawSides(s, 1.0f, o.cullBackFaces, [&] { drawSubmesh(s); });
+        }
+        scissorFor(UINT32_MAX, vp);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glEnable(GL_DEPTH_TEST);
+        setBlend(int(scene::Blend::Opaque));
     }
 
     void drawLines(const glm::mat4& viewProj, std::span<const DebugLine> lines) {
