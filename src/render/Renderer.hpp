@@ -36,6 +36,25 @@ struct TextVertex {
     uint32_t color;   // RGBA8
 };
 
+// A rectangle of the window in pixels from its top-left corner (FrameOptions::sceneRect).
+struct ScreenRect {
+    int x = 0, y = 0, width = 0, height = 0;
+};
+
+// What an app-side UI library needs to draw through this backend's own API (FrameOptions::nativeUi; the editor's Dear
+// ImGui). Vulkan handles are passed as their handle values. OpenGL: the window's context is current on the app thread.
+struct NativeUi {
+    enum class Api : uint8_t { None, OpenGL, Vulkan };
+    Api api = Api::None;
+    void* instance = nullptr;       // VkInstance
+    void* physicalDevice = nullptr; // VkPhysicalDevice
+    void* device = nullptr;         // VkDevice
+    void* queue = nullptr;          // VkQueue (graphics + present)
+    uint32_t queueFamily = 0;
+    uint32_t colorFormat = 0;       // VkFormat of the display (swapchain) images the UI pass renders into
+    uint32_t minImageCount = 2, imageCount = 2; // swapchain
+};
+
 // Optional hardware ray tracing (Vulkan ray queries, Enhanced only). Full = shadows + water reflections.
 enum class RayTracing : uint8_t { Off, Shadows, Full };
 // Temporal upscaler of the Vulkan backend.
@@ -314,6 +333,15 @@ struct FrameOptions {
     // Time of day in an outdoor unit (render/TimeOfDay.hpp): sun, light-map / light-probe scales, the backdrop pass after
     // the exterior terrain. nullptr = the game's own lighting.
     const Sky* sky = nullptr;
+    // ---- tool / editor hooks (docs/editor/ARCHITECTURE.md §3); unset = the game's frame, unchanged ----
+    // The 3D scene and its post chain draw into this rectangle of the window, at its size (camera aspect = its width /
+    // height); the rest of the window is cleared to black. `ui`, `overlay` and `nativeUi` still cover the whole window.
+    std::optional<ScreenRect> sceneRect;
+    // Records the app's UI pass last, after `ui` and `overlay`, at display resolution, never tone-mapped. Vulkan: called
+    // with the frame's VkCommandBuffer inside a dynamic rendering of the display image (NativeUi::colorFormat, 1 sample,
+    // no depth, load op LOAD) with an upright viewport and scissor covering the display; once per presented image (FSR
+    // frame generation: per output). OpenGL: called with nullptr, framebuffer 0 bound, viewport = the display.
+    std::function<void(void* commandBuffer)> nativeUi;
 };
 
 // Ray-tracing state for diagnostics and tests.
@@ -365,6 +393,10 @@ public:
     // Replaces the vertices of uploaded mesh `meshIndex` (index into the last upload's SceneData::meshes;
     // same vertex count). Used for CPU skinning. false = no such mesh or vertex count mismatch.
     virtual bool updateVertices(size_t meshIndex, std::span<const scene::Vertex> vertices) = 0;
+    // Moves uploaded mesh `meshIndex` (index into the last upload's SceneData::meshes) to `model` (column-major, as
+    // MeshData::transform) from the next frame, without sending its vertices again: bounds, LOD, ray-tracing instances and
+    // motion follow. false = no such mesh / unsupported.
+    virtual bool setMeshTransform(size_t meshIndex, const glm::mat4& model) { (void)meshIndex, (void)model; return false; }
     virtual void resize(Viewport viewport) = 0;
     virtual void drawFrame(const Camera& camera, Viewport viewport, const FrameOptions& options) = 0;
     virtual Image readBackbuffer(Viewport viewport) = 0; // after drawFrame, before present
@@ -383,6 +415,11 @@ public:
     // Call right before the app samples input for the next frame (Anti-Lag INPUT marker; may sleep). The frame's
     // drawFrame + present then follow. No-op without Anti-Lag or with FrameOptions::antiLag off.
     virtual void beginInput() {}
+    // Handles for an app-side UI library (FrameOptions::nativeUi); Api::None = the backend has none.
+    virtual NativeUi nativeUi() const { return {}; }
+    // Runs `fn` holding the backend's queue lock: app-side submissions to NativeUi::queue (UI texture uploads) must not
+    // race the backend's own submit / present (Vulkan frame generation presents on a thread).
+    virtual void withQueue(const std::function<void()>& fn) { fn(); }
     virtual void shutdown() = 0;
 };
 
