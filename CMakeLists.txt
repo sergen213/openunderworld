@@ -547,13 +547,17 @@ add_library(ou_ui STATIC src/ui/Ui.cpp src/ui/Hud.cpp src/ui/Art.cpp src/ui/Pda.
 target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 # ou-asset inspection subcommands (collision, script, cine, font; docs/formats/*.md "Tools").
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
-add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/Sound.cpp)
-target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
+# ou_game_app: ou-game's host loop as a library (app::gameMain, src/app/game/EditorHooks.hpp); ou-game is its entry,
+# the editor (openunderworld-editor) links it with its own hooks (docs/EDITOR_HOOKS.md).
+add_library(ou_game_app STATIC src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/Sound.cpp)
+target_link_libraries(ou_game_app PUBLIC ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
+add_executable(ou-game src/app/game/entry.cpp)
+target_link_libraries(ou-game PRIVATE ou_game_app)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
                  src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
-  target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)
   # Lara's state chart runtime (src/game/Chart.cpp; docs/re/PLAYER_CHART.md "Runtime"): loader counts and evaluation
   # order on lara.drm (OU_GAME_DIR), runtime semantics on synthetic charts.
@@ -572,7 +576,7 @@ if(OU_BUILD_TESTS)
               --render-hz "$1" --frames "$2" 2>&1 | grep 'final tick' > "$out/$1"; }
     run 30 180 & run 240 1440 & wait
     a=$(cat "$out/30") b=$(cat "$out/240"); rm -rf "$out"; echo "30 Hz:  $a"; echo "240 Hz: $b"
-    [ -n "$a" ] && [ "$a" = "$b" ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays/ballcourt_door_lever.txt)
+    [ -n "$a" ] && [ "$a" = "$b" ]]=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tests/replays/ballcourt_door_lever.txt)
   set_tests_properties(game_render_rate_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # Recorded device sessions through ou-game's own input path (--replay-input, docs/GAMEPLAY.md "Recorded input"): the
   # ballcourt lever replay as keyboard + mouse events and as gamepad events with a hotplug, each after a trip through the
@@ -594,7 +598,7 @@ if(OU_BUILD_TESTS)
     near keyboard 5 || { echo "keyboard replay ended elsewhere"; ok=0; }
     near gamepad 60 || { echo "gamepad replay ended elsewhere"; ok=0; }
     grep -q 'tick 8 gamepad none' "$out/gamepad" && grep -q 'tick 9 gamepad ' "$out/gamepad" || { echo "no hotplug"; ok=0; }
-    rm -rf "$out"; [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays)
+    rm -rf "$out"; [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tests/replays)
   set_tests_properties(game_input_replay_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # Puzzle replays (docs/GAMEPLAY.md "Receptacle replays"): from a spawn near the puzzle, input scripts recorded by
   # ou-game --autopilot pick a portable up, carry it to its receptacle and set it in (or pull it out, press a plate);
@@ -613,14 +617,14 @@ if(OU_BUILD_TESTS)
       echo "$out" | grep -E '^ou-game: (final tick|portables held|calls|object)'
       ok=1
       for p; do echo "$out" | grep -Eq -- "$p" || { echo "missing: $p"; ok=0; }; done
-      [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays/${name}.txt ${unit} ${spawn} ${frames} ${report} ${ARGN})
+      [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tests/replays/${name}.txt ${unit} ${spawn} ${frames} ${report} ${ARGN})
     set_tests_properties(game_replay_${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endfunction()
   # Gameplay self-tests (docs/SELFTEST.md): ou-game --self-test tests/selftests/<name>.json enters the scenario's level,
   # runs its steps at fixed 60 Hz ticks and exits 0 only when every step's expectations held against the World's own
   # state; the report goes to <build>/selftest/<name>.report.json. 77 = skipped (no OU_GAME_DIR or display).
   # XDG_DATA_HOME is a fresh <name>.report.json.data: a scenario's save / load input never reaches the user's saves.
-  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/selftest)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/selftest)
   function(ou_self_test name)
     add_test(NAME game_selftest_${name} COMMAND sh -c [=[
       [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
@@ -629,11 +633,11 @@ if(OU_BUILD_TESTS)
         --no-audio --no-movies --no-overlay --draw-last --sync-loads --width 160 --height 120 2>"$2.log"
       code=$?
       [ $code = 0 ] || grep -E 'self-test|error' "$2.log" | tail -n 40
-      exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/${name}.json ${CMAKE_BINARY_DIR}/selftest/${name}.report.json)
+      exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tests/selftests/${name}.json ${CMAKE_CURRENT_BINARY_DIR}/selftest/${name}.report.json)
     set_tests_properties(game_selftest_${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endfunction()
-  file(GLOB OU_SELF_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/selftests/*.json)
-  list(REMOVE_ITEM OU_SELF_TESTS ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json) # drawn, with audio: below
+  file(GLOB OU_SELF_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/selftests/*.json)
+  list(REMOVE_ITEM OU_SELF_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/selftests/engine.json) # drawn, with audio: below
   foreach(scenario ${OU_SELF_TESTS})
     get_filename_component(name ${scenario} NAME_WE)
     ou_self_test(${name})
@@ -648,7 +652,7 @@ if(OU_BUILD_TESTS)
       --self-test "$1" --self-test-report "$2" --no-movies --no-overlay --sync-loads --width 320 --height 240 2>"$2.log"
     code=$?
     [ $code = 0 ] || grep -E 'self-test|error' "$2.log" | tail -n 40
-    exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json ${CMAKE_BINARY_DIR}/selftest/engine.report.json)
+    exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tests/selftests/engine.json ${CMAKE_CURRENT_BINARY_DIR}/selftest/engine.report.json)
   set_tests_properties(game_selftest_engine PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS engine)
   # throne 5891: the weight bears its press plate into "in position" (-150..-90) -> seal 5701 vt 54
   ou_receptacle_replay(traprooms_throne_insert l4_traprooms 7400,-34900,4440,-135 900 5883,5891,5701
@@ -724,7 +728,7 @@ if(OU_BUILD_TESTS)
   gtest_discover_tests(ou_save_tests DISCOVERY_TIMEOUT 60)
   add_executable(ou_progress_tests tests/test_progress.cpp)
   target_link_libraries(ou_progress_tests PRIVATE ou_ui ou_game ou_save ou_audio ZLIB::ZLIB GTest::gtest_main)
-  target_compile_definitions(ou_progress_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/CHECKPOINTS.md
+  target_compile_definitions(ou_progress_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}") # docs/CHECKPOINTS.md
   gtest_discover_tests(ou_progress_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 2400) # CheckpointRespawn/chN: a unit load per checkpoint
   add_executable(ou_gates_tests tests/test_gates.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_gates_tests PRIVATE ou_game ou_save ZLIB::ZLIB GTest::gtest_main)
@@ -734,7 +738,7 @@ if(OU_BUILD_TESTS)
   gtest_discover_tests(ou_hud_tests DISCOVERY_TIMEOUT 30)
   add_executable(ou_vehicle_tests tests/test_vehicle.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_vehicle_tests PRIVATE ou_save GTest::gtest_main)
-  target_compile_definitions(ou_vehicle_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_compile_definitions(ou_vehicle_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   gtest_discover_tests(ou_vehicle_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 900)
 endif()
 
@@ -742,8 +746,8 @@ endif()
 if(OU_BUILD_TESTS)
   add_executable(ou-golden tests/golden/ou_golden.cpp) # PNG/PPM compare, AO darkening bounds, golden (re-)bless
   target_link_libraries(ou-golden PRIVATE ZLIB::ZLIB)
-  set(_rc sh ${CMAKE_SOURCE_DIR}/tests/golden/render_check.sh $<TARGET_FILE:ou-game> $<TARGET_FILE:ou-golden>
-      ${CMAKE_BINARY_DIR}/render ${CMAKE_SOURCE_DIR}/tests/golden)
+  set(_rc sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/render_check.sh $<TARGET_FILE:ou-game> $<TARGET_FILE:ou-golden>
+      ${CMAKE_CURRENT_BINARY_DIR}/render ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden)
   # Ambient occlusion: CORTAO (GL, Vulkan) and RT AO (Vulkan) must darken l3_main_bedroom within measured bounds, and the
   # two backends must agree with CORTAO on. The parity check compares the frames the two `render_ao_*` runs leave behind.
   add_test(NAME render_ao_opengl COMMAND ${_rc} ao opengl)
