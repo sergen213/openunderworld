@@ -3826,6 +3826,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 else if (!next->init(nw.get(), err)) next.reset(); // its destructor shuts down before `nw` goes
             }
             if (next) {
+                if (startedHooks) startedHooks->rendererChanging(); // its UI resources go before the old renderer
                 renderer->shutdown(); // before its window goes
                 renderer = std::move(next);
                 streamed.parts.clear(); // the old renderer's (syncParts sends them to this one)

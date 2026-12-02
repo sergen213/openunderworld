@@ -89,6 +89,9 @@ public:
     virtual ~EditorHooks() = default;
     // Window, renderer, World and the first scene exist, before the first frame. false: gameMain returns 1.
     virtual bool start(HostContext& host) = 0;
+    // A renderer swap is about to shut the current renderer down (its new one is ready): release what was made with
+    // its device / context and the old window (host.window / renderer are still the old ones).
+    virtual void rendererChanging() {}
     // The renderer and its window were replaced (graphics renderer change); host.window / renderer are the new ones.
     virtual void rendererChanged(HostContext&) {}
     // Each polled SDL event of an interactive run, after the game's own quit / resize / gamepad handling, before its
