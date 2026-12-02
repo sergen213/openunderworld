@@ -1,5 +1,6 @@
-// ou-game: playable Lara in a real unit. Simulation (src/game) runs on a fixed 60 Hz tick; rendering
-// interpolates between the last two ticks. Docs: docs/GAMEPLAY.md.
+// ou-game's host loop, app::gameMain (EditorHooks.hpp; ou-game's main() is entry.cpp): playable Lara in a real unit.
+// Simulation (src/game) runs on a fixed 60 Hz tick; rendering interpolates between the last two ticks. Docs:
+// docs/GAMEPLAY.md; the editor's hooks: docs/EDITOR_HOOKS.md.
 #include <algorithm>
 #include <bit>
 #include <iostream>
@@ -24,6 +25,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "app/game/EditorHooks.hpp"
 #include "app/game/Graphics.hpp"
 #include "app/game/Autopilot.hpp"
 #include "app/game/SelfTest.hpp"
@@ -2254,7 +2256,7 @@ private:
 
 } // namespace
 
-int main(int argc, char** argv) {
+int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     Options opt;
     if (argc > 1 && std::string_view(argv[1]) == "chart-dump") { // the state chart as text / its port coverage
         std::optional<int> state;
@@ -2715,18 +2717,16 @@ int main(int argc, char** argv) {
     bool graphicsDirty = false; // not yet written to --config
     std::optional<ou::render::WaterColor> loggedWaterColor; // last water colour logged (render loop)
     std::optional<std::string> swapFrom; // renderer setting before a pending backend swap
-    auto applyGraphics = [&] {
-        ou::app::Display d = display();
-        auto g = opt.graphics; // its brightness: as last written (applyVolumes persists the slider's)
-        ou::app::applyGraphicsMenu(menus.graphics, g, d);
+    // The graphics + display settings applied live (the menu's path below; HostContext::setGraphics). false: resolve()
+    // refused them, nothing changed.
+    auto applyGraphicsConfig = [&](const ou::config::GraphicsConfig& g, const ou::app::Display& d) {
         auto r = g;
         r.brightness = opt.gfx.brightness;
         try {
             opt.gfx = ou::config::resolve(r);
         } catch (const std::exception& e) { // applyGraphicsMenu sanitizes: not expected
             std::fprintf(stderr, "ou-game: graphics settings: %s\n", e.what());
-            menus.graphics = appliedGraphics;
-            return;
+            return false;
         }
         opt.graphics = g;
         effects.system.visuals = opt.gfx.effects;
@@ -2741,12 +2741,20 @@ int main(int argc, char** argv) {
         }
         if (d.renderer != opt.renderer && !swapFrom) swapFrom = opt.renderer;
         opt.renderer = d.renderer;
-        appliedGraphics = menus.graphics, graphicsDirty = true;
+        graphicsDirty = true;
         std::fprintf(stderr, "ou-game: tick %llu graphics: %s %dx%d%s vsync %d fov %.0f | %s rt %s msaa %d water %s fsr %s fx %d tonemap %s "
                              "time of day %s (%.0f min)\n",
                      (unsigned long long)world->ticks(), opt.renderer.c_str(), opt.width, opt.height, opt.fullscreen ? " fullscreen" : "",
                      int(opt.vsync), opt.fov, g.preset.c_str(), g.rt.c_str(), opt.gfx.msaa, g.water.c_str(),
                      opt.gfx.fsr ? g.fsrQuality.c_str() : "off", int(opt.gfx.effects), g.tonemap.c_str(), g.timeOfDay.c_str(), g.dayLength);
+        return true;
+    };
+    auto applyGraphics = [&] {
+        ou::app::Display d = display();
+        auto g = opt.graphics; // its brightness: as last written (applyVolumes persists the slider's)
+        ou::app::applyGraphicsMenu(menus.graphics, g, d);
+        if (!applyGraphicsConfig(g, d)) return void(menus.graphics = appliedGraphics);
+        appliedGraphics = menus.graphics;
     };
     // AUDIO/VISUAL > LANGUAGE (locale::kInstallLanguages order, its names in the current text). A switch applies at once as
     // tru.exe 0x49A900 (spec mask, locals.bin reload): menus and prompts redraw in the new text, voice lines and
@@ -2985,6 +2993,7 @@ int main(int argc, char** argv) {
     // the death wipe's [I]) while the loading screen fades out over it, still animating [O-runtime Wine captures: the
     // loading screen seen over the dark game for ~1 s; I: 1 s, linear].
     bool running = true;
+    ou::app::EditorHooks* startedHooks = nullptr; // `hooks` once EditorHooks::start accepted (loading frames before: none)
     int loadingChapter = -1; // the loading screen shown, until World::levelLoads moves past loadingLoads; -1 = none
     uint64_t loadingLoads = 0;
     uint64_t loadingSince = 0; // SDL_GetTicksNS at showLoading
@@ -3005,6 +3014,7 @@ int main(int argc, char** argv) {
         fo.ui = cv.vertices;
         fo.uiImages = {ou::render::RgbaImage{art->rgba, art->width, art->height, art->version},
                        ou::render::RgbaImage{screenImage.rgba, screenImage.width, screenImage.height, screenVersion}};
+        if (startedHooks) startedHooks->frame(fo, true);
         renderer->drawFrame(ou::render::Camera{}, {w, h}, fo);
         renderer->present();
     };
@@ -3370,12 +3380,67 @@ int main(int argc, char** argv) {
     }
     ou::app::selftest::Engine engineState; // --self-test: the engine around the World (engine.* / hud.* / audio.* probes)
     if (selfTest) selfTest->setEngine(&engineState);
+    // The editor's view of all this (EditorHooks.hpp). Its level loads / restores wait for the next frame's start.
+    std::vector<std::function<void()>> deferred;
+    std::optional<std::filesystem::path> hookShot; // HostContext::screenshot
+    ou::app::HostContext host;
+    if (hooks) {
+        host.window = window.get(), host.renderer = renderer.get(), host.rendererName = chosen;
+        host.world = world.get(), host.bigfile = bigfile.get(), host.scene = &scene, host.sceneVersion = 1;
+        host.objectMeshes = &objects.meshes, host.unitMeshes = &streamed.unitMeshes;
+        host.mixer = &mixer, host.sound = sound ? &*sound : nullptr, host.graphics = &opt.graphics, host.gfx = &opt.gfx;
+        host.display = display;
+        host.setGraphics = [&](const ou::config::GraphicsConfig& g, const ou::app::Display& d) {
+            if (!applyGraphicsConfig(g, d)) return false;
+            fillGraphicsMenu(), appliedGraphics = menus.graphics; // the menu shows what the editor set
+            return true;
+        };
+        host.resetAudio = resetAudio, host.resumeAudio = resumeAudio;
+        host.enterUnit = [&](const std::string& unit, std::optional<ou::game::Spawn> sp) {
+            deferred.push_back([&, unit, sp] {
+                resetAudio("editor level load");
+                try {
+                    world->enterUnit(unit, sp);
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "ou-game: editor level load %s: %s\n", unit.c_str(), e.what());
+                }
+                resumeAudio("editor level load");
+            });
+        };
+        host.startChapter = [&](int n) { deferred.push_back([&, n] { startChapter(n, false); }); };
+        host.restore = [&](ou::save::SaveGame s) {
+            deferred.push_back([&, s = std::move(s)] {
+                resetAudio("editor restore");
+                try {
+                    ou::save::apply(s, *world);
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "ou-game: editor restore: %s\n", e.what());
+                }
+                effects.system.clear();
+                resumeAudio("editor restore");
+                streamed.version = ~0ull;
+            });
+        };
+        host.rebuildScene = [&] { deferred.push_back([&] { streamed.version = ~0ull; }); };
+        host.screenshot = [&](std::filesystem::path p) { hookShot = std::move(p); };
+        host.quit = [&] { running = false; };
+    }
     SDL_SetWindowRelativeMouseMode(window.get(), interactive && !menuStart);
     ou::platform::DeviceState devices;
     std::map<SDL_JoystickID, ou::platform::GamepadPtr> pads; // every connected gamepad stays open (SDL sends only their events)
     std::array<uint16_t, 2> rumbleSent{}; // motor speeds last sent to the pads, and when
     uint64_t rumbleAt = 0;
     ou::engine::FrameClock clock(ou::game::kTickSeconds);
+    host.clock = &clock;
+    // EditorHooks::shutdown on every way out after start, before the renderer goes (declared after it)
+    struct HookExit {
+        ou::app::EditorHooks* hooks = nullptr;
+        ~HookExit() { if (hooks) hooks->shutdown(); }
+    } hookExit;
+    if (hooks) {
+        if (!hooks->start(host)) return 1;
+        hookExit.hooks = startedHooks = hooks;
+    }
     glm::vec2 mouse(0);
     bool overlay = !opt.noOverlay;
     uint64_t last = SDL_GetTicksNS(), fpsStart = last, appTicks = 0; // appTicks: script time, runs on in menus
@@ -3450,6 +3515,7 @@ int main(int argc, char** argv) {
     };
 
     while (running) {
+        for (auto& f : std::exchange(deferred, {})) f(); // the editor's requests (HostContext "deferred")
         const bool mainMenu = menus.mainMenu();
         renderer->beginInput(); // Anti-Lag INPUT marker: the driver's wait lands before input is sampled, not after
         SDL_Event e;
@@ -3464,12 +3530,17 @@ int main(int argc, char** argv) {
                 break;
             default: break;
             }
-            if (!replay && !selfTest) handleInput(e); // a self-test's device input is its scenario's "events" alone
+            // a self-test's device input is its scenario's "events" alone; the editor sees interactive input first
+            if (!replay && !selfTest && !(hooks && interactive && hooks->event(e))) handleInput(e);
             if (e.type == SDL_EVENT_GAMEPAD_REMOVED) pads.erase(e.gdevice.which);
         }
-        if (interactive) SDL_SetWindowRelativeMouseMode(window.get(), menus.screen() == ou::ui::Screen::None);
+        const ou::app::FrameControl control = hooks ? hooks->control() : ou::app::FrameControl{};
+        if (interactive) SDL_SetWindowRelativeMouseMode(window.get(), control.relativeMouse.value_or(menus.screen() == ou::ui::Screen::None));
         const uint64_t now = SDL_GetTicksNS();
-        const double dt = opt.renderHz > 0 ? 1.0 / opt.renderHz : double(now - last) * 1e-9;
+        const double wallDt = opt.renderHz > 0 ? 1.0 / opt.renderHz : double(now - last) * 1e-9;
+        // The editor's simulation gate: no tick (the clock keeps its phase), one tick, or a scaled frame time.
+        const double dt = !hooks ? wallDt : control.step ? clock.step() * (1 - clock.alpha()) : control.tick ? wallDt * control.timeScale : 0.0;
+        if (hooks && !control.tick && !control.step && audioOn && !soundHeld) mixer.setWorldPaused(soundHeld = true); // resumed by the next tick
         if (opt.frames && frame > 30) frameMs.push_back(double(now - last) * 1e-6); // wall time, after 30 warm-up frames
         if (opt.frames && frameTimesPath) allFrameMs.push_back(double(now - last) * 1e-6);
         last = now;
@@ -3482,6 +3553,7 @@ int main(int argc, char** argv) {
             ou::game::Actions a = selfTest    ? selfTest->actions(*world, ou::game::readDevices(opt.controls, devices))
                                   : script    ? script->at(appTicks)
                                   : autopilot ? autopilot->step(appTicks, *world)
+                                  : hooks && !control.playerInput ? (mouse = glm::vec2(0), ou::game::Actions{})
                                               : ou::game::readDevices(opt.controls, devices);
             // tru.exe samples the frame's input (0x483520) with the move stick pair filter, dt = the wall time since its
             // last update in 30 Hz frames: live, this frame's time on its first tick (the devices were read once for the
@@ -3754,6 +3826,7 @@ int main(int argc, char** argv) {
                 else if (!next->init(nw.get(), err)) next.reset(); // its destructor shuts down before `nw` goes
             }
             if (next) {
+                if (startedHooks) startedHooks->rendererChanging(); // its UI resources go before the old renderer
                 renderer->shutdown(); // before its window goes
                 renderer = std::move(next);
                 streamed.parts.clear(); // the old renderer's (syncParts sends them to this one)
@@ -3766,6 +3839,10 @@ int main(int argc, char** argv) {
                 plants.index(scene);
                 poseAll = true;
                 std::fprintf(stderr, "ou-game: tick %llu renderer swapped to %s\n", (unsigned long long)world->ticks(), renderer->description().c_str());
+                if (hooks) {
+                    host.window = window.get(), host.renderer = renderer.get(), host.rendererName = chosen, ++host.sceneVersion;
+                    hooks->rendererChanged(host);
+                }
             } else if (!err.empty()) { // keep the current one; the menu shows the setting it had
                 std::fprintf(stderr, "ou-game: %s renderer unavailable: %s; keeping %s\n", opt.renderer.c_str(), err.c_str(), chosen.c_str());
                 opt.renderer = *swapFrom;
@@ -3801,6 +3878,7 @@ int main(int argc, char** argv) {
                 const uint64_t t1 = SDL_GetTicksNS();
                 for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
                 objects.index(scene);
+                ++host.sceneVersion;
                 plants.index(scene);
                 std::fprintf(stderr, "ou-game: tick %llu stream scene %.2f ms, upload %.2f ms\n", (unsigned long long)world->ticks(),
                              double(t1 - t0) * 1e-6, double(SDL_GetTicksNS() - t1) * 1e-6);
@@ -3850,7 +3928,7 @@ int main(int argc, char** argv) {
         {
             int pw = 1, ph = 1;
             SDL_GetWindowSizeInPixels(window.get(), &pw, &ph);
-            const bool fixedCam = bool(opt.camera); // --camera: no culling against the game camera
+            const bool fixedCam = bool(opt.camera) || control.freeCamera; // --camera / editor: no culling against the game camera
             enemyMeshes.pose(*world, clock.alpha(), scene, *renderer, c.position, c.target, fixedCam || poseAll ? 360.0f : world->fovDeg,
                              float(pw) / float(std::max(ph, 1)));
         }
@@ -3886,6 +3964,7 @@ int main(int argc, char** argv) {
             if ((*k)[9] > 0) cam.verticalFovDeg = (*k)[9];
             if ((*k)[10] > 0) cam.nearZ = (*k)[10];
         }
+        if (hooks) hooks->camera(cam);
         if (audioOn) // halfway between the camera and Lara (tru.exe 0x57FD50, ou::audio::kSoundListenerToPlayer)
             mixer.setListener({glm::mix(c.position, s.pos, ou::audio::kSoundListenerToPlayer), glm::normalize(c.target - c.position), {0, 0, 1}});
 
@@ -4325,7 +4404,13 @@ int main(int argc, char** argv) {
         fo.dynamicLights = dynamicLights;
         const auto clips = ou::app::unitClips(*world, streamed.unitMeshes, world->cameraUnit(), cam, float(w) / float(std::max(1, h)));
         fo.unitClips = clips;
+        if (hooks) hooks->frame(fo, false);
         renderer->drawFrame(cam, {w, h}, fo);
+        if (hookShot) {
+            if (writePpm(*hookShot, renderer->readBackbuffer({w, h}))) std::fprintf(stderr, "ou-game: wrote %s (%dx%d)\n", hookShot->string().c_str(), w, h);
+            else std::fprintf(stderr, "ou-game: cannot write %s\n", hookShot->string().c_str());
+            hookShot.reset();
+        }
         if (selfTest) { // what this frame drew (engine.* probes)
             static constexpr const char* kAo[] = {"off", "cortao", "rt"};
             static constexpr const char* kRt[] = {"off", "shadows", "full"};
@@ -4439,6 +4524,7 @@ int main(int argc, char** argv) {
         if (!writeWav(opt.musicWav, wav, mixer.outputRate())) std::fprintf(stderr, "ou-game: cannot write %s\n", opt.musicWav.string().c_str());
         else std::fprintf(stderr, "ou-game: wrote %s (%.2f s)\n", opt.musicWav.string().c_str(), double(wav.size() / 2) / mixer.outputRate());
     }
+    if (hooks) hookExit.hooks = nullptr, hooks->shutdown();
     renderer->shutdown();
     return exitCode;
 }
