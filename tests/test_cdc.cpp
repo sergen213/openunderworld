@@ -491,3 +491,29 @@ TEST(RealData, CdrmRecompressSurvey) {
                     lib ? lib : zlibVersion());
     }
 }
+
+// readDrmHeader (leading CDRM blocks only) agrees with parseDrm of the whole record.
+TEST(RealData, DrmHeaderMatchesFullParse) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const BigfileSet set(gameDir());
+    for (const char* path : {"pc-w\\l2_puzzleroom.drm", "pc-w\\l2_cliffclimb.drm", "pc-w\\lara.drm", "pc-w\\generalbank.drm"}) {
+        SCOPED_TRACE(path);
+        const Bigfile* a = nullptr;
+        std::optional<BigfileRecord> r;
+        for (const auto& bf : set.archives())
+            if ((r = bf.find(path))) { a = &bf; break; }
+        ASSERT_TRUE(r);
+        const DrmHeader h = readDrmHeader(*a, *r);
+        const Drm d = parseDrm(a->read(*r));
+        EXPECT_EQ(h.version, d.version);
+        EXPECT_EQ(h.dependencies, d.dependencies);
+        EXPECT_EQ(h.bytes, d.bytes.size());
+        ASSERT_EQ(h.sections.size(), d.sections.size());
+        for (size_t i = 0; i < h.sections.size(); ++i) {
+            EXPECT_EQ(h.sections[i].type, d.sections[i].type);
+            EXPECT_EQ(h.sections[i].size, d.sections[i].data.size());
+            EXPECT_EQ(h.sections[i].id, d.sections[i].id);
+            EXPECT_EQ(h.sections[i].resourceType, d.sections[i].resourceType());
+        }
+    }
+}

@@ -52,6 +52,8 @@ public:
     std::optional<BigfileRecord> find(std::string_view path, uint32_t specMask = kSpecEnglish) const;
 
     std::vector<uint8_t> read(const BigfileRecord& r) const;
+    // Bytes [offset, offset + length) of the record, clamped to its size (headers without reading whole records).
+    std::vector<uint8_t> read(const BigfileRecord& r, uint64_t offset, uint64_t length) const;
     std::filesystem::path partPath(uint32_t part) const;
     const std::filesystem::path& path() const { return first_; }
 
@@ -74,6 +76,7 @@ public:
     // Live language switch (tru.exe 0x49A900 sets 1 << language on every mounted archive): later reads use `mask`.
     // Atomic: the unit streamer thread reads meanwhile.
     void setSpecMask(uint32_t mask) { specMask_.store(mask, std::memory_order_relaxed); }
+    const std::vector<Bigfile>& archives() const { return archives_; } // lookup order (patch first)
 
 private:
     std::vector<Bigfile> archives_; // lookup order
@@ -116,6 +119,21 @@ struct Drm {
 inline constexpr uint32_t kDrmVersion = 19;
 // Accepts raw DRM or CDRM-wrapped bytes.
 Drm parseDrm(std::vector<uint8_t> bytes);
+
+// A DRM's header without its section payloads (asset catalogs): version, dependency names and the section table.
+struct DrmHeader {
+    struct Entry {
+        SectionType type;
+        uint32_t size, relocBytes, id, specMask;
+        uint8_t resourceType;
+    };
+    uint32_t version = 0;
+    std::vector<std::string> dependencies; // as Drm::dependencies
+    std::vector<Entry> sections;
+    uint64_t bytes = 0; // the whole DRM, decompressed
+};
+// Reads only the leading bytes / CDRM blocks of record `r` that the header needs. Throws FormatError like parseDrm.
+DrmHeader readDrmHeader(const Bigfile& archive, const BigfileRecord& r);
 
 // Resolve a 32-bit pointer stored at `offset` inside section `s` via its internal
 // relocation table. Returns the target offset within the same section's data if relocated.

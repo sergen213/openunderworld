@@ -102,14 +102,17 @@ std::filesystem::path Bigfile::partPath(uint32_t part) const {
     return p.replace_extension(ext);
 }
 
-std::vector<uint8_t> Bigfile::read(const BigfileRecord& r) const {
+std::vector<uint8_t> Bigfile::read(const BigfileRecord& r) const { return read(r, 0, r.size); }
+
+std::vector<uint8_t> Bigfile::read(const BigfileRecord& r, uint64_t offset, uint64_t length) const {
     if (r.compressedSize != 0) throw FormatError("bigfile-level compression is not supported (never observed in TRU PC)");
+    offset = std::min<uint64_t>(offset, r.size), length = std::min<uint64_t>(length, r.size - offset);
     const uint64_t pos = uint64_t(r.sector) << 11;
     const auto part = uint32_t(pos / alignment_);
-    const uint64_t off = pos % alignment_;
+    const uint64_t off = pos % alignment_ + offset;
     std::ifstream f(partPath(part), std::ios::binary);
     if (!f) throw FormatError("cannot open " + partPath(part).string());
-    std::vector<uint8_t> out(r.size);
+    std::vector<uint8_t> out(length);
     f.seekg(std::streamoff(off));
     if (!f.read(reinterpret_cast<char*>(out.data()), std::streamsize(out.size())))
         throw FormatError("record beyond end of " + partPath(part).string());
@@ -118,6 +121,22 @@ std::vector<uint8_t> Bigfile::read(const BigfileRecord& r) const {
 
 // ---- CDRM ------------------------------------------------------------------------------
 bool isCdrm(std::span<const uint8_t> d) { return d.size() >= 16 && std::memcmp(d.data(), "CDRM", 4) == 0; }
+
+namespace {
+// One CDRM block (`src`: its stored bytes) decompressed into `dst` (`usize` bytes).
+void inflateBlock(uint32_t index, uint32_t type, uint32_t usize, std::span<const uint8_t> src, uint8_t* dst) {
+    if (type == 1) {
+        if (src.size() < usize) throw FormatError("CDRM stored block smaller than declared");
+        std::memcpy(dst, src.data(), usize);
+    } else if (type == 2) {
+        uLongf len = usize;
+        if (uncompress(dst, &len, src.data(), uLong(src.size())) != Z_OK || len != usize)
+            throw FormatError("CDRM block " + std::to_string(index) + " zlib error");
+    } else if (type != 0 || usize != 0) {
+        throw FormatError("CDRM block type " + std::to_string(type) + " unsupported");
+    }
+}
+} // namespace
 
 std::vector<uint8_t> decompressCdrm(std::span<const uint8_t> d) {
     if (!isCdrm(d)) throw FormatError("not a CDRM container");
@@ -132,16 +151,7 @@ std::vector<uint8_t> decompressCdrm(std::span<const uint8_t> d) {
         const auto csize = rd<uint32_t>(d, 20 + 8 * i);
         const uint32_t type = a & 0xFF, usize = a >> 8;
         if (pos > d.size() || d.size() - pos < csize) throw FormatError("CDRM block " + std::to_string(i) + " truncated");
-        if (type == 1) {
-            if (csize < usize) throw FormatError("CDRM stored block smaller than declared");
-            std::memcpy(out.data() + dst, d.data() + pos, usize);
-        } else if (type == 2) {
-            uLongf len = usize;
-            if (uncompress(out.data() + dst, &len, d.data() + pos, csize) != Z_OK || len != usize)
-                throw FormatError("CDRM block " + std::to_string(i) + " zlib error");
-        } else if (type != 0 || usize != 0) {
-            throw FormatError("CDRM block type " + std::to_string(type) + " unsupported");
-        }
+        inflateBlock(i, type, usize, d.subspan(pos, csize), out.data() + dst);
         dst += usize;
         pos = (pos + csize + 15) & ~size_t(15);
     }
@@ -190,6 +200,59 @@ Drm parseDrm(std::vector<uint8_t> bytes) {
         drm.sections.push_back(s);
     }
     return drm;
+}
+
+namespace {
+// The header in the leading bytes `b` of a decompressed DRM; nullopt when `b` ends before it does.
+std::optional<DrmHeader> parseDrmHeader(std::span<const uint8_t> b) {
+    if (b.size() < 24) return std::nullopt;
+    DrmHeader h;
+    h.version = rd<uint32_t>(b, 0);
+    if (h.version != kDrmVersion) throw FormatError("DRM version " + std::to_string(h.version) + " (expected 19)");
+    const auto objDeps = rd<uint32_t>(b, 4), unitDeps = rd<uint32_t>(b, 8), n = rd<uint32_t>(b, 20);
+    if (n > (1u << 24) || objDeps > (1u << 24) || unitDeps > (1u << 24)) throw FormatError("DRM header counts out of range");
+    const size_t pos = 24 + size_t(n) * 20;
+    if (b.size() < pos + objDeps + unitDeps) return std::nullopt;
+    h.dependencies = splitNames(b.subspan(pos, objDeps));
+    for (auto& s : splitNames(b.subspan(pos + objDeps, unitDeps))) h.dependencies.push_back(std::move(s));
+    h.sections.reserve(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        const size_t o = 24 + size_t(i) * 20;
+        const auto packed = rd<uint32_t>(b, o + 8);
+        h.sections.push_back({SectionType(rd<uint8_t>(b, o + 4)), rd<uint32_t>(b, o), packed >> 8, rd<uint32_t>(b, o + 12),
+                              rd<uint32_t>(b, o + 16), uint8_t((packed >> 1) & 0x7F)});
+    }
+    return h;
+}
+} // namespace
+
+DrmHeader readDrmHeader(const Bigfile& archive, const BigfileRecord& r) {
+    const auto head = archive.read(r, 0, 16);
+    if (!isCdrm(head)) { // raw DRM: grow the read until the header fits
+        for (uint64_t len = 0x10000;; len *= 4) {
+            const auto b = archive.read(r, 0, len);
+            if (auto h = parseDrmHeader(b)) return h->bytes = r.size, *h;
+            if (len >= r.size) throw FormatError("DRM header truncated");
+        }
+    }
+    const auto numBlocks = rd<uint32_t>(head, 8);
+    if (numBlocks > (r.size - 16) / 8) throw FormatError("CDRM block table truncated");
+    const auto table = archive.read(r, 0, 16 + 8 * uint64_t(numBlocks));
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < numBlocks; ++i) total += rd<uint32_t>(table, 16 + 8 * i) >> 8;
+    std::vector<uint8_t> out;
+    uint64_t pos = (16 + 8 * uint64_t(numBlocks) + 15) & ~uint64_t(15);
+    for (uint32_t i = 0; i < numBlocks; ++i) { // blocks until the header is out
+        const auto a = rd<uint32_t>(table, 16 + 8 * i), csize = rd<uint32_t>(table, 20 + 8 * i);
+        const auto src = archive.read(r, pos, csize);
+        if (src.size() < csize) throw FormatError("CDRM block " + std::to_string(i) + " truncated");
+        const size_t dst = out.size();
+        out.resize(dst + (a >> 8));
+        inflateBlock(i, a & 0xFF, a >> 8, src, out.data() + dst);
+        if (auto h = parseDrmHeader(out)) return h->bytes = total, *h;
+        pos = (pos + csize + 15) & ~uint64_t(15);
+    }
+    throw FormatError("DRM header truncated");
 }
 
 std::optional<uint32_t> internalPointer(const Section& s, uint32_t offset) {

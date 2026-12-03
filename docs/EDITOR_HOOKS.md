@@ -16,6 +16,7 @@ editor code or UI library.
 | `ou-game --editor ARGS...` | `src/app/game/entry.cpp` | Starts `ou-editor` (next to `ou-game`, else on `PATH`) with `ARGS` |
 | `formats::UnitOverrides`, `setUnitOverrides()`, `loadOverrides()`, `parseOriginalUnit()` | `src/formats/Overrides.hpp` | Non-destructive edits of intros, IMF placements and unit lights, applied by `parseUnit` for every consumer |
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
+| `cdc::BigfileSet::archives()`, `cdc::Bigfile::read(record, offset, length)`, `cdc::readDrmHeader()` | `src/cdc/Cdc.hpp` | Asset catalogs: every archive's records, ranged reads, a DRM's dependencies and section table from its leading CDRM block(s) only (`RealData.DrmHeaderMatchesFullParse`) |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
