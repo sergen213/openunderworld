@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -388,6 +389,96 @@ TEST(Physics, SavedSceneContinuesBitIdentically) {
     EXPECT_EQ(ramp.x, copy.x);
     EXPECT_EQ(a.save(), b.save());
     EXPECT_FALSE(b.restore("not a state"));
+}
+
+// The editor's debug view (Scene::debugInfo / layerTable / debugLines / recordContacts) only reads: a scene queried and
+// recording contacts every step saves the same state as one that is not, bit for bit, and the queries report what the
+// scene holds (kinds, keys, masses, layers, contacts on the floor, shape and limit lines).
+TEST(Physics, DebugViewLeavesTheSimulationAlone) {
+    collision::CollisionMesh floor;
+    collision::addBox(floor, glm::translate(glm::mat4(1), {0, 0, -50}), {6000, 6000, 100});
+    floor.build();
+    physics::ObjectPhysics o;
+    o.segments = {glm::mat4(1)};
+    physics::Prim p;
+    p.kind = physics::PrimKind::Box, p.size = {100, 100, 100}, p.pos = {0, 0, 50}, p.mass = 50;
+    p.head[1] = 1; // solid
+    o.prims = {p};
+    const std::vector<physics::Scene::Terrain> terrain{{"floor", &floor, vec3(0)}};
+    const std::vector<physics::Scene::Loose> loose{
+        {1, &o, glm::translate(glm::mat4(1), {20, 0, 400}) * glm::rotate(glm::mat4(1), 0.6f, {1, 0, 0})},
+        {2, &o, glm::translate(glm::mat4(1), {-300, 10, 650}) * glm::rotate(glm::mat4(1), 0.4f, {0, 1, 0})}};
+    physics::Joint1 ja, jb; // a hinge with limits
+    ja.hinge = true, ja.mass = 100, ja.inertia = 100 * 200 * 200, ja.axis = {0, 0, 1}, ja.arm = {200, 0, 0}, ja.pivot = {3000, 0, 500};
+    ja.limited = true, ja.lo = -0.5f, ja.hi = 0.5f, ja.motor = true, ja.speed = 0.05f;
+    jb = ja;
+    physics::Scene a, b;
+    b.recordContacts(true);
+    std::vector<collision::DebugLine> lines;
+    int contactSteps = 0, contactCount = 0, vertical = 0;
+    const auto tick = [&](physics::Scene& s, physics::Joint1& j) { s.setJoints({{9, &j}}, {}), s.setTerrain(terrain), s.setLoose(loose), s.step(kDt); };
+    for (int i = 0; i < 120; ++i) {
+        tick(a, ja), tick(b, jb);
+        (void)b.debugInfo(), (void)b.layerTable(), lines.clear(), b.debugLines(lines);
+        contactSteps += !b.contacts().empty();
+        for (const auto& c : b.contacts()) { // the cubes on the floor (each step's own; none once they sleep)
+            ++contactCount, vertical += std::abs(c.normal.z) > 0.9f;
+            EXPECT_NEAR(c.point.z, 0, 15); // landing impacts sink a few units
+        }
+    }
+    EXPECT_GT(contactSteps, 10);
+    EXPECT_GT(vertical, contactCount * 9 / 10); // a tumbling cube's edge contacts lean
+    EXPECT_EQ(a.save(), b.save());
+    EXPECT_EQ(ja.x, jb.x);
+    for (const int32_t id : {1, 2}) {
+        const auto ma = *a.loose(id), mb = *b.loose(id);
+        EXPECT_EQ(std::memcmp(&ma, &mb, sizeof ma), 0) << "body " << id;
+    }
+
+    using K = physics::Scene::DebugKind;
+    const auto info = b.debugInfo();
+    const auto find = [&](K k, uint64_t key) { return std::ranges::find_if(info, [&](const auto& d) { return d.kind == k && d.key == key; }); };
+    ASSERT_EQ(info.size(), 4u); // terrain, two loose bodies, the joint's body
+    const auto t = find(K::Terrain, 0);
+    ASSERT_NE(t, info.end());
+    EXPECT_EQ(t->name, "floor");
+    EXPECT_EQ(t->motion, physics::Scene::Motion::Static);
+    EXPECT_NEAR(t->boundsMin.x, -3000, 1);
+    EXPECT_NEAR(t->boundsMax.z, 0, 1);
+    const auto layers = b.layerTable();
+    ASSERT_LT(t->layer, layers.size());
+    EXPECT_EQ(layers[t->layer].name, "solid");
+    for (const int32_t id : {1, 2}) {
+        const auto l = find(K::Loose, uint32_t(id));
+        ASSERT_NE(l, info.end());
+        EXPECT_NEAR(l->mass, 50, 1e-3f);
+        EXPECT_EQ(layers[l->layer].name, "loose");
+        EXPECT_TRUE(layers[l->layer].collides & (1u << t->layer));
+        EXPECT_NEAR(l->pos.z, 50, 5) << "resting on the floor"; // a 100-unit cube's centre
+        const glm::mat4 m = *b.loose(id);
+        EXPECT_LT(glm::distance(l->pos, glm::vec3(m * glm::vec4(0, 0, 50, 1))), 0.5f); // its centre of mass
+    }
+    const auto j = find(K::Joint, 9);
+    ASSERT_NE(j, info.end());
+    EXPECT_NEAR(j->mass, 100, 1e-3f);
+    EXPECT_EQ(layers[j->layer].collides, 0u); // the joint layer touches nothing
+    const auto rope = std::ranges::find(layers, std::string_view("rope"), &physics::Scene::LayerDebug::name);
+    ASSERT_NE(rope, layers.end());
+    EXPECT_EQ(rope->collides, 0u);
+
+    EXPECT_TRUE(a.contacts().empty()); // not recording
+    for (const auto& d : info)
+        if (d.kind == K::Loose) EXPECT_TRUE(d.asleep) << "at rest after two seconds";
+
+    // each layer of lines on its own
+    const auto count = [&](uint32_t draw) { lines.clear(); return b.debugLines(lines, draw); };
+    EXPECT_GE(count(physics::Scene::kDrawShapes), 2u * 12u * 3u + 12u * 3u); // two cubes' 12 triangles, the floor box's
+    EXPECT_EQ(count(physics::Scene::kDrawBounds), 4u * 12u);
+    EXPECT_EQ(count(physics::Scene::kDrawCentres), 4u * 3u);
+    EXPECT_EQ(count(physics::Scene::kDrawContacts), 4u * b.contacts().size());
+    EXPECT_GT(count(physics::Scene::kDrawConstraints), 3u + 2u + 2u); // frame axes, body link, axis line, limit arc
+    b.recordContacts(false);
+    EXPECT_TRUE(b.contacts().empty());
 }
 
 // Three-axis joints (Scene::setJoints3; tru.exe engine joint 10, the Thor pillars): a 500 kg pillar rests on the floor

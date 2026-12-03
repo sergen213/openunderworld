@@ -6,6 +6,7 @@
 
 #include "cdc/Cdc.hpp"
 #include "collision/Collision.hpp"
+#include "collision/CollisionDebug.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -154,6 +155,10 @@ struct MassProps {
 // Sum of the primitives' masses and inertias with tru.exe's per-shape formulas (box 0x4E9100, sphere 0x4DC770,
 // capsule 0x4E9230), shifted to the common centre of mass.
 MassProps massProps(const ObjectPhysics& o);
+// Wireframes of the object's collision primitives at `model` (model -> world, each primitive in its segment's
+// bind-pose frame): solid ones (Prim::solid) `solid`, the others `other`. Returns the lines appended.
+size_t primLines(const ObjectPhysics& o, const mat4& model, std::vector<collision::DebugLine>& out,
+                 uint32_t solid = collision::rgba(0x40, 0xC0, 0xFF), uint32_t other = collision::rgba(0x80, 0x80, 0xA0));
 
 // Jolt simulates in metres: game units / kUnitsPerMetre (tru.exe's bike speed unit, 280 units per metre [O], Vehicle.hpp).
 inline constexpr float kUnitsPerMetre = 280.0f;
@@ -448,6 +453,52 @@ public:
     // this version wrote (the rebuilt scene stands); a scene rebuilt differently skips the recorded state.
     std::string save() const;
     bool restore(std::string_view state);
+
+    // ---- editor debug view (docs/EDITOR_HOOKS.md "Physics and collision debug"). Queries only: no body, constraint,
+    // activation or recorded state changes, so step() and save() are the same with or without them (tests/test_physics
+    // Physics.DebugViewLeavesTheSimulationAlone).
+    enum class DebugKind : uint8_t { Terrain, Collider, Loose, Joint, Plate, Joint3, Hinge, Ragdoll, Vehicle, Rope, Character };
+    enum class Motion : uint8_t { Static, Kinematic, Dynamic };
+    struct BodyDebug {
+        DebugKind kind = DebugKind::Loose;
+        // The caller's key: terrain / collider / hinge / rope: index in setTerrain / setColliders / bodies / setRopeBends
+        // order; loose, vehicle: its id; joint, plate, joint3: the setJoints / setJoints3 key; ragdoll:
+        // uint64(uint32(id)) << 32 | bone; character: 0.
+        uint64_t key = 0;
+        std::string name;          // terrain: the unit's name
+        uint8_t layer = 0;         // index into layerTable()
+        Motion motion = Motion::Dynamic;
+        bool asleep = false;       // a non-static body the solver is not stepping
+        bool sensor = false;       // reports contacts without a response (Lara's proxy while not pushing)
+        vec3 pos{0};               // world centre of mass, units
+        quat rot{1, 0, 0, 0};
+        vec3 vel{0}, angVel{0};    // units/s, rad/s (world)
+        vec3 boundsMin{0}, boundsMax{0}; // world AABB, units
+        float mass = 0;            // kg; 0: static / kinematic
+        float friction = 0, restitution = 0;
+    };
+    static std::string_view debugKindName(DebugKind k);
+    std::vector<BodyDebug> debugInfo() const;
+    // The object layers: name, broad-phase layer, and which layers each collides with (bit per layer index).
+    struct LayerDebug { std::string_view name; uint8_t broadPhase = 0; uint32_t collides = 0; };
+    std::vector<LayerDebug> layerTable() const;
+    // Wireframes as of the last step, world units. kDrawShapes: each body's Jolt shape as triangles (at most
+    // kDebugMaxTriangles a body), coloured by kind, grey while asleep; kDrawConstraints: each constraint's frame axes at
+    // its pivot with lines to its bodies, hinge / slider limit arcs and segments, three-axis joint limits, vehicle
+    // suspensions; kDrawContacts: recordContacts' points and normals; kDrawVelocities: linear (0.25 s of travel) and
+    // angular velocity; kDrawBounds: AABBs; kDrawCentres: a cross at each centre of mass. Returns the lines appended.
+    enum DebugDraw : uint32_t {
+        kDrawShapes = 1, kDrawConstraints = 2, kDrawContacts = 4, kDrawVelocities = 8, kDrawBounds = 16, kDrawCentres = 32, kDrawAll = 63
+    };
+    static constexpr int kDebugMaxTriangles = 4096;
+    size_t debugLines(std::vector<collision::DebugLine>& out, uint32_t draw = kDrawAll) const;
+    static uint32_t debugKindColor(DebugKind k);
+    // Contact points of the steps from now on (each step's own, the last step's kept), at most kDebugMaxContacts:
+    // recorded by the contact listener as Jolt reports them; recording reads the contact manifolds only.
+    struct ContactDebug { vec3 point{0}, normal{0}; float depth = 0; };
+    static constexpr size_t kDebugMaxContacts = 4096;
+    void recordContacts(bool on);
+    const std::vector<ContactDebug>& contacts() const;
 
 private:
     struct Impl;

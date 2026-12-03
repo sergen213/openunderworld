@@ -143,3 +143,25 @@ Version 2 documents are refused by version 1 readers (`overridesFromJson` reject
 `HostContext::rebuildScene()` now also drops the cached per-unit looks (`effects.unitWater`: fog, ambient, sun, water),
 so an environment override reaches `FrameOptions::unitLook` on the next frame. Tests: `Overrides.*` in
 `tests/test_overrides.cpp` (round trip, apply, version 1 records, mismatch, bad documents).
+
+## Physics and collision debug
+
+Read-only queries for the editor's physics panel and viewport overlays. None of them adds, removes, wakes or moves a
+body or constraint, so a scene that is queried steps and saves exactly as one that is not
+(`Physics.DebugViewLeavesTheSimulationAlone` compares `Scene::save()` bit for bit with contact recording on and every
+query made each step). Lines are `collision::DebugLine` (world units, RGBA8 little-endian like `render::DebugLine`).
+
+| Member | Purpose |
+|---|---|
+| `physics::Scene::debugInfo()` | Every Jolt body: `DebugKind` (terrain, collider, loose, joint, plate, joint3, hinge, ragdoll, vehicle, rope, character), the caller's key (loose / vehicle id as `uint32`, joint key, ragdoll `id << 32 \| bone`, index otherwise), terrain unit name, layer index, motion type, asleep, sensor, centre of mass, rotation, linear / angular velocity, world AABB, mass (kg, 0 = static / kinematic), friction, restitution. |
+| `physics::Scene::layerTable()` | The object layers (joint, solid, loose, vehicle, plate, lara, heavy, rope): broad-phase layer and a bit per layer it collides with, read from the scene's own filter tables. |
+| `physics::Scene::debugLines(out, draw)` | `kDrawShapes` (each body's Jolt shape as triangles, at most `kDebugMaxTriangles` a body, coloured by `debugKindColor`, grey asleep), `kDrawConstraints` (frame axes at each constraint's pivot with lines to its bodies, hinge limit arcs and slider limit segments about the joint's world axis, three-axis joint limits, gear links, vehicle suspensions / wheels / ground contacts), `kDrawContacts`, `kDrawVelocities` (0.25 s of travel; spin 30 units per rad/s), `kDrawBounds`, `kDrawCentres`. |
+| `physics::Scene::recordContacts(on)` / `contacts()` | While on, the contact listener copies each step's manifold points (point, normal, depth; at most `kDebugMaxContacts`) as Jolt reports them (added and persisted contacts; sleeping bodies report none). Off by default; turning it off clears the list. |
+| `physics::primLines(o, model, out)` | An object's collision primitives (`ObjectPhysics::prims`: box, sphere, capsule along local Z) at a world pose, solid ones and the rest in two colours. Mass properties: `physics::massProps(o)`. Friction and restitution are not decoded from the data (Jolt's defaults, or `Joint3::friction`). |
+| `collision::terrainLines / dynamicLines / markupLines / cameraLines` | `CollisionDebug.hpp`: terrain faces coloured solid / passable / disabled terrain group, the moving solids, markup polylines and MarkUp boxes (water volumes are type 10) in `markupColor(type)`, camera record polylines with tangent ticks and their markup links, focus points with their radius. `DebugFilter` limits by distance from an eye and by a line budget. |
+| `collision::CollisionMesh::terrainGroupCount / terrainGroupModel / terrainGroupIndexEnabled` | Terrain groups by index (`Face::group`): how many, the unit model-list index (the `setTerrainGroupEnabled` key), enabled. |
+| `collision::boxLines / sphereLines / capsuleLines / crossLines / probeLines` | Shape helpers. |
+| `game::laraCollisionDebug(world)` / `laraDebugLines` | `game/WorldDebug.hpp`: Lara's capsule (feet + stepUp + radius to her standing or crouched top) and her ground probe with its hit, as `Player` casts them. |
+
+Tests: `Physics.DebugViewLeavesTheSimulationAlone`, `Collision.DebugEmittersDrawWhatTheyAreGiven`,
+`CollisionRealData.DebugTerrainLinesShowDisabledGroups`.

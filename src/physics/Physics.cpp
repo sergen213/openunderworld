@@ -580,6 +580,17 @@ struct Scene::Impl {
             const bool floor = std::abs(r.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisZ()).GetZ()) >= 0.9f;
             return floor ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
         }
+        // Scene::recordContacts: copies of the manifolds Jolt reports; the settings are not touched.
+        void OnContactAdded(const JPH::Body&, const JPH::Body&, const JPH::ContactManifold& m, JPH::ContactSettings&) override { note(m); }
+        void OnContactPersisted(const JPH::Body&, const JPH::Body&, const JPH::ContactManifold& m, JPH::ContactSettings&) override { note(m); }
+        void note(const JPH::ContactManifold& m) {
+            if (!record) return;
+            for (JPH::uint i = 0; i < m.mRelativeContactPointsOn1.size() && seen.size() < kDebugMaxContacts; ++i)
+                seen.push_back({G(JPH::Vec3(m.GetWorldSpaceContactPointOn1(i))) * kUnitsPerMetre, G(m.mWorldSpaceNormal),
+                                m.mPenetrationDepth * kUnitsPerMetre});
+        }
+        bool record = false;
+        std::vector<ContactDebug> seen;
     } contacts;
     std::vector<LooseE> loose;
     struct VehicleE { int32_t id; const VehicleSpec* spec; JPH::BodyID body; vec3 com; JPH::Ref<JPH::VehicleConstraint> c; VehicleDrive drive; vec3 shift, kick; };
@@ -951,6 +962,24 @@ struct Scene::Impl {
     void dropVehicle(VehicleE& v) { sys.RemoveStepListener(v.c), sys.RemoveConstraint(v.c), remove(v.body); }
     void driveVehicles();
     void drive(const VehicleE& v);
+    // ---- editor debug view: every body with its kind and the caller's key (Scene::BodyDebug::key) ----
+    template <class F> void eachBody(F&& f) const {
+        using K = DebugKind;
+        const auto one = [&](K k, uint64_t key, std::string_view name, JPH::BodyID id) {
+            if (!id.IsInvalid()) f(k, key, name, id);
+        };
+        for (size_t i = 0; i < terrain.size(); ++i) one(K::Terrain, i, terrain[i].t.name, terrain[i].body);
+        for (size_t i = 0; i < proxies.size(); ++i) one(K::Collider, i, {}, proxies[i].body);
+        for (const auto& l : loose) one(K::Loose, uint32_t(l.id), {}, l.body);
+        for (const auto& e : joints) one(e.plate ? K::Plate : K::Joint, e.key, {}, e.body);
+        for (const auto& e : joints3) one(K::Joint3, e.key, {}, e.body);
+        for (size_t i = 0; i < hingeBodies.size(); ++i) one(K::Hinge, i, {}, hingeBodies[i]);
+        for (const auto& r : ragdolls)
+            for (size_t b = 0; b < r.bodies.size(); ++b) one(K::Ragdoll, uint64_t(uint32_t(r.id)) << 32 | b, {}, r.bodies[b]);
+        for (const auto& v : vehicles) one(K::Vehicle, uint32_t(v.id), {}, v.body);
+        for (size_t i = 0; i < rope.size(); ++i) one(K::Rope, i, {}, rope[i].body);
+        one(K::Character, 0, {}, lara);
+    }
 };
 
 Scene::Scene() : impl_(std::make_unique<Impl>()) {}
@@ -1840,6 +1869,7 @@ void Scene::step(float dt) {
         if (l.clear > 0 && glm::distance(G(m.bi->GetCenterOfMassPosition(l.body)) * kUnitsPerMetre, l.knockedAt) > l.clear)
             m.bi->SetUserData(l.body, 0), l.clear = 0;
     m.reorder();
+    if (m.contacts.record) m.contacts.seen.clear(); // Scene::recordContacts: this step's
     m.sys.Update(dt, 1, &m.temp, &m.jobs);
     for (size_t i = 0; i < bodies.size(); ++i) {
         JPH::RVec3 p;
@@ -2074,6 +2104,198 @@ std::vector<Scene::RagdollJoint> Scene::ragdollJoints(int32_t id) const {
         out.push_back({it->jointBones[k], G(impl_->bi->GetCenterOfMassPosition(child)) * kUnitsPerMetre, glm::degrees(w.Length()), limit});
     }
     return out;
+}
+
+
+// ---- editor debug view ----------------------------------------------------------------------------------------------
+namespace {
+constexpr std::string_view kLayerNames[kLayers] = {"joint", "solid", "loose", "vehicle", "plate", "lara", "heavy", "rope"};
+constexpr uint32_t kDebugAsleep = collision::rgba(0x70, 0x70, 0x70), kDebugVelocity = collision::rgba(0xFF, 0xFF, 0x40),
+                   kDebugSpin = collision::rgba(0xFF, 0x40, 0xFF), kDebugConstraint = collision::rgba(0xFF, 0xFF, 0xFF),
+                   kDebugLimit = collision::rgba(0xFF, 0x60, 0x20), kDebugContact = collision::rgba(0xFF, 0x20, 0x20),
+                   kDebugLink = collision::rgba(0x20, 0xFF, 0xA0);
+constexpr uint32_t kAxisColors[3] = {collision::rgba(0xFF, 0x40, 0x40), collision::rgba(0x40, 0xFF, 0x40), collision::rgba(0x40, 0x80, 0xFF)};
+vec3 U(JPH::Vec3 v) { return G(v) * kUnitsPerMetre; } // metres -> game units
+// Arc of `radius` about unit `axis` through `centre`, from unit `u` (perpendicular to axis) turned `from` .. `to` rad.
+void arcLines(std::vector<collision::DebugLine>& out, vec3 centre, vec3 axis, vec3 u, float radius, float from, float to, uint32_t c) {
+    const int n = std::clamp(int(std::ceil(std::abs(to - from) / 0.2f)), 1, 64);
+    const vec3 v = glm::cross(axis, u);
+    const auto at = [&](float t) { return centre + radius * (std::cos(t) * u + std::sin(t) * v); };
+    for (int i = 0; i < n; ++i) out.push_back({at(from + (to - from) * float(i) / float(n)), at(from + (to - from) * float(i + 1) / float(n)), c});
+}
+} // namespace
+
+size_t primLines(const ObjectPhysics& o, const mat4& model, std::vector<collision::DebugLine>& out, uint32_t solid, uint32_t other) {
+    const size_t before = out.size();
+    for (const Prim& p : o.prims) {
+        const mat4 seg = p.segment >= 0 && p.segment < int(o.segments.size()) ? o.segments[size_t(p.segment)] : mat4(1);
+        const mat4 f = model * seg * glm::translate(mat4(1), p.pos) * glm::mat4_cast(p.rot);
+        const uint32_t c = p.solid() ? solid : other;
+        if (p.kind == PrimKind::Box) collision::boxLines(out, f, -0.5f * p.size, 0.5f * p.size, c);
+        else if (p.kind == PrimKind::Capsule && p.length > 0) // along its local Z, centred (as looseShape builds it) [I]
+            collision::capsuleLines(out, vec3(f * glm::vec4(0, 0, -0.5f * p.length, 1)), vec3(f * glm::vec4(0, 0, 0.5f * p.length, 1)), p.radius, c);
+        else collision::sphereLines(out, vec3(f[3]), p.radius, c);
+    }
+    return out.size() - before;
+}
+
+std::string_view Scene::debugKindName(DebugKind k) {
+    static constexpr std::string_view n[] = {"terrain", "collider", "loose", "joint", "plate", "joint3", "hinge", "ragdoll", "vehicle", "rope", "character"};
+    return size_t(k) < std::size(n) ? n[size_t(k)] : "unknown";
+}
+
+uint32_t Scene::debugKindColor(DebugKind k) {
+    using collision::rgba;
+    static constexpr uint32_t c[] = {rgba(0x40, 0xE0, 0x80), rgba(0xFF, 0xA0, 0x30), rgba(0x30, 0xC0, 0xFF), rgba(0xFF, 0xE0, 0x40),
+                                     rgba(0xC0, 0xFF, 0x40), rgba(0xFF, 0x80, 0x80), rgba(0xFF, 0xD0, 0x80), rgba(0xE0, 0x60, 0xFF),
+                                     rgba(0x40, 0xFF, 0xFF), rgba(0xE0, 0xC0, 0x90), rgba(0xFF, 0x50, 0xA0)};
+    return size_t(k) < std::size(c) ? c[size_t(k)] : rgba(0xFF, 0xFF, 0xFF);
+}
+
+std::vector<Scene::BodyDebug> Scene::debugInfo() const {
+    const Impl& m = *impl_;
+    std::vector<BodyDebug> out;
+    m.eachBody([&](DebugKind kind, uint64_t key, std::string_view name, JPH::BodyID id) {
+        JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), id);
+        if (!lock.Succeeded()) return;
+        const JPH::Body& b = lock.GetBody();
+        BodyDebug d;
+        d.kind = kind, d.key = key, d.name = std::string(name), d.layer = uint8_t(b.GetObjectLayer());
+        d.motion = b.IsStatic() ? Motion::Static : b.IsKinematic() ? Motion::Kinematic : Motion::Dynamic;
+        d.asleep = !b.IsStatic() && !b.IsActive(), d.sensor = b.IsSensor();
+        d.pos = U(b.GetCenterOfMassPosition()), d.rot = G(b.GetRotation());
+        d.vel = U(b.GetLinearVelocity()), d.angVel = G(b.GetAngularVelocity());
+        d.boundsMin = U(b.GetWorldSpaceBounds().mMin), d.boundsMax = U(b.GetWorldSpaceBounds().mMax);
+        if (b.IsDynamic())
+            if (const float inv = b.GetMotionProperties()->GetInverseMass(); inv > 0) d.mass = 1 / inv;
+        d.friction = b.GetFriction(), d.restitution = b.GetRestitution();
+        out.push_back(std::move(d));
+    });
+    return out;
+}
+
+std::vector<Scene::LayerDebug> Scene::layerTable() const {
+    const Impl& m = *impl_;
+    std::vector<LayerDebug> out;
+    for (JPH::ObjectLayer a = 0; a < kLayers; ++a) {
+        LayerDebug l{kLayerNames[a], uint8_t(m.layers.GetBroadPhaseLayer(a).GetValue()), 0};
+        for (JPH::ObjectLayer b = 0; b < kLayers; ++b)
+            if (m.pairs.ShouldCollide(a, b)) l.collides |= 1u << b;
+        out.push_back(l);
+    }
+    return out;
+}
+
+void Scene::recordContacts(bool on) {
+    impl_->contacts.record = on;
+    if (!on) impl_->contacts.seen.clear();
+}
+const std::vector<Scene::ContactDebug>& Scene::contacts() const { return impl_->contacts.seen; }
+
+size_t Scene::debugLines(std::vector<collision::DebugLine>& out, uint32_t draw) const {
+    const Impl& m = *impl_;
+    const size_t before = out.size();
+    const auto line = [&](vec3 a, vec3 b, uint32_t c) { out.push_back({a, b, c}); };
+    m.eachBody([&](DebugKind kind, uint64_t, std::string_view, JPH::BodyID id) {
+        JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), id);
+        if (!lock.Succeeded()) return;
+        const JPH::Body& b = lock.GetBody();
+        const uint32_t c = !b.IsStatic() && !b.IsActive() ? kDebugAsleep : debugKindColor(kind);
+        const vec3 com = U(b.GetCenterOfMassPosition());
+        if (draw & kDrawShapes) {
+            const JPH::TransformedShape ts = b.GetTransformedShape();
+            JPH::Shape::GetTrianglesContext ctx;
+            ts.GetTrianglesStart(ctx, JPH::AABox::sBiggest(), JPH::RVec3::sZero());
+            constexpr int kBatch = JPH::Shape::cGetTrianglesMinTrianglesRequested;
+            JPH::Float3 v[3 * kBatch];
+            for (int left = kDebugMaxTriangles; left > 0;) {
+                const int n = std::min(ts.GetTrianglesNext(ctx, kBatch, v), left);
+                if (n <= 0) break;
+                left -= n;
+                for (int t = 0; t < n; ++t) {
+                    vec3 p[3];
+                    for (int k = 0; k < 3; ++k) p[k] = vec3(v[3 * t + k].x, v[3 * t + k].y, v[3 * t + k].z) * kUnitsPerMetre;
+                    line(p[0], p[1], c), line(p[1], p[2], c), line(p[2], p[0], c);
+                }
+            }
+        }
+        if (draw & kDrawCentres) collision::crossLines(out, com, 15, c);
+        if (draw & kDrawBounds) collision::boxLines(out, mat4(1), U(b.GetWorldSpaceBounds().mMin), U(b.GetWorldSpaceBounds().mMax), c);
+        if ((draw & kDrawVelocities) && !b.IsStatic()) {
+            if (const vec3 v = U(b.GetLinearVelocity()); v != vec3(0)) line(com, com + 0.25f * v, kDebugVelocity);
+            if (const vec3 w = G(b.GetAngularVelocity()); w != vec3(0)) line(com, com + 30.0f * w, kDebugSpin); // 30 units per rad/s
+        }
+    });
+    if (draw & kDrawConstraints) {
+        for (const JPH::Constraint* c : m.ordered()) {
+            if (c->GetSubType() == JPH::EConstraintSubType::User1) { // LinkConstraint: no frame of its own
+                const auto* l = static_cast<const JPH::TwoBodyConstraint*>(c);
+                line(U(l->GetBody1()->GetCenterOfMassPosition()), U(l->GetBody2()->GetCenterOfMassPosition()), kDebugLink);
+                continue;
+            }
+            if (c->GetType() != JPH::EConstraintType::TwoBodyConstraint) continue; // vehicles below
+            const auto* t = static_cast<const JPH::TwoBodyConstraint*>(c);
+            const JPH::RMat44 f = t->GetBody1()->GetCenterOfMassTransform() * t->GetConstraintToBody1Matrix();
+            const vec3 pivot = U(f.GetTranslation());
+            for (int a = 0; a < 3; ++a) line(pivot, pivot + 40.0f * G(f.GetColumn3(a).Normalized()), kAxisColors[a]);
+            if (!t->GetBody1()->IsStatic()) line(pivot, U(t->GetBody1()->GetCenterOfMassPosition()), kDebugConstraint);
+            line(pivot, U(t->GetBody2()->GetCenterOfMassPosition()), kDebugConstraint);
+        }
+        // hinge / slider limits about the joint's world axis, relative to where the body is now
+        const auto axisLimits = [&](const Axis& a) {
+            const vec3 at = U(m.bi->GetCenterOfMassPosition(a.body));
+            if (a.hinge) {
+                line(a.pivot - 60.0f * a.axis, a.pivot + 60.0f * a.axis, kDebugLimit);
+                if (!a.h()->HasLimits()) return;
+                vec3 arm = at - a.pivot;
+                arm -= a.axis * glm::dot(arm, a.axis);
+                const vec3 u = glm::length(arm) > 1 ? glm::normalize(arm) : perpendicular(a.axis);
+                const float q = a.q(), r = std::clamp(glm::length(arm), 60.0f, 300.0f);
+                const float lo = a.ref + a.h()->GetLimitsMin() - q, hi = a.ref + a.h()->GetLimitsMax() - q;
+                arcLines(out, a.pivot, a.axis, u, r, lo, hi, kDebugLimit);
+                line(a.pivot, a.pivot + r * u, kDebugLimit);
+            } else if (a.s()->HasLimits()) {
+                const float q = a.q();
+                const float lo = std::max(a.ref + a.s()->GetLimitsMin() - q, -2000 * kM), hi = std::min(a.ref + a.s()->GetLimitsMax() - q, 2000 * kM);
+                const vec3 p0 = at + a.axis * (lo * kUnitsPerMetre), p1 = at + a.axis * (hi * kUnitsPerMetre);
+                line(p0, p1, kDebugLimit), collision::crossLines(out, p0, 10, kDebugLimit), collision::crossLines(out, p1, 10, kDebugLimit);
+            }
+        };
+        for (const auto& a : m.hingeJoints) axisLimits(*a);
+        for (const auto& e : m.joints) axisLimits(*e.ax);
+        for (const auto& e : m.joints3) { // world axes through the centre of mass at x = 0
+            using A = JPH::SixDOFConstraintSettings::EAxis;
+            for (int i = 0; i < 3; ++i) {
+                const A ax = A(int(A::TranslationX) + i);
+                vec3 d(0);
+                d[i] = 1;
+                if (e.c->IsFixedAxis(ax)) collision::crossLines(out, e.com0 + e.x * d, 6, kAxisColors[i]);
+                else if (!e.c->IsFreeAxis(ax))
+                    line(e.com0 + d * std::max(e.c->GetLimitsMin(ax) * kUnitsPerMetre, -2000.0f),
+                         e.com0 + d * std::min(e.c->GetLimitsMax(ax) * kUnitsPerMetre, 2000.0f), kAxisColors[i]);
+            }
+        }
+        for (const auto& v : m.vehicles) { // suspension: attachment -> wheel centre, wheel circle, ground contact
+            JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), v.body);
+            if (!lock.Succeeded()) continue;
+            const JPH::RMat44 w = lock.GetBody().GetWorldTransform();
+            for (const JPH::Wheel* wheel : v.c->GetWheels()) {
+                const JPH::WheelSettings& s = *wheel->GetSettings();
+                const vec3 attach = U(w * s.mPosition), down = G(w.Multiply3x3(s.mSuspensionDirection).NormalizedOr(JPH::Vec3::sAxisZ()));
+                const vec3 centre = attach + down * (wheel->GetSuspensionLength() * kUnitsPerMetre);
+                line(attach, centre, kDebugConstraint);
+                arcLines(out, centre, glm::normalize(glm::cross(down, G(w.Multiply3x3(s.mWheelForward)))), -down,
+                         s.mRadius * kUnitsPerMetre, 0, 6.2831853f, kDebugConstraint);
+                if (wheel->HasContact()) {
+                    const vec3 p = U(wheel->GetContactPosition());
+                    line(p, p + 40.0f * G(wheel->GetContactNormal()), kDebugContact);
+                }
+            }
+        }
+    }
+    if (draw & kDrawContacts)
+        for (const ContactDebug& c : m.contacts.seen) collision::crossLines(out, c.point, 6, kDebugContact), line(c.point, c.point + 30.0f * c.normal, kDebugContact);
+    return out.size() - before;
 }
 
 } // namespace ou::physics

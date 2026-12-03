@@ -1,4 +1,5 @@
 #include "collision/Collision.hpp"
+#include "collision/CollisionDebug.hpp"
 #include "formats/Formats.hpp"
 #include <glm/common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -570,4 +571,64 @@ TEST(CollisionRealData, FocusPointSurvey) {
     for (const auto& [k, n] : outTypes) std::printf("out type %u: %d\n", k, n);
     std::printf("%d units, %d focus points\n", units, points);
     EXPECT_EQ(units, 82);
+}
+
+// Debug emitters (CollisionDebug.hpp): a line per face edge, the radius filter and line budget, capsule / box geometry.
+TEST(Collision, DebugEmittersDrawWhatTheyAreGiven) {
+    const CollisionMesh m = room(); // 202 faces
+    std::vector<collision::DebugLine> out;
+    EXPECT_EQ(collision::terrainLines(m, out), 3u * m.faces.size());
+    EXPECT_TRUE(std::ranges::all_of(out, [](const auto& l) { return l.color == collision::debug_color::kSolid; }));
+    out.clear();
+    // only the triangles with a corner within 10 of the grid vertex (0, 0, 0): the six that share it
+    EXPECT_EQ(collision::terrainLines(m, out, {vec3(0), 10}), 3u * 6u);
+    out.clear();
+    EXPECT_EQ(collision::terrainLines(m, out, {vec3(0), 0, 10}), 12u); // the budget stops at the face boundary past it
+    out.clear();
+    collision::capsuleLines(out, vec3(0, 0, 100), vec3(0, 0, 300), 50, 1);
+    ASSERT_FALSE(out.empty());
+    for (const auto& l : out)
+        for (const vec3 p : {l.a, l.b}) { // every point lies on the capsule's surface
+            const float z = std::clamp(p.z, 100.0f, 300.0f);
+            EXPECT_NEAR(glm::length(p - vec3(0, 0, z)), 50.0f, 0.01f);
+        }
+    out.clear();
+    collision::boxLines(out, glm::translate(glm::mat4(1), {10, 0, 0}), vec3(-1), vec3(1), 1);
+    ASSERT_EQ(out.size(), 12u);
+    for (const auto& l : out) {
+        EXPECT_NEAR(glm::length(l.b - l.a), 2.0f, 1e-5f);
+        EXPECT_NEAR(std::abs(l.a.x - 10), 1.0f, 1e-5f);
+    }
+    collision::Markup mk;
+    mk.type = 10, mk.points = {{0, 0, 0}, {100, 0, 0}}, mk.centre = {50, 0, -50}, mk.boxMin = {-50, -50, -50}, mk.boxMax = {50, 50, 50};
+    out.clear();
+    EXPECT_EQ(collision::markupLines(std::span(&mk, 1), out), 1u + 3u + 12u); // segment, first-point cross, box
+    EXPECT_EQ(out[0].color, collision::markupColor(10));
+}
+
+// A disabled terrain group's faces are drawn kDisabled and no others change colour.
+TEST(CollisionRealData, DebugTerrainLinesShowDisabledGroups) {
+    if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
+    Unit u = loadUnit("pc-w\\l4_pool.drm");
+    ASSERT_GT(u.col.terrainGroupCount(), 1u);
+    EXPECT_EQ(u.col.terrainGroupModel(1), 0u);
+    EXPECT_FALSE(u.col.terrainGroupModel(0));
+    const auto count = [&](uint32_t color) {
+        std::vector<collision::DebugLine> out;
+        collision::terrainLines(u.col, out);
+        return std::ranges::count(out, color, &collision::DebugLine::color);
+    };
+    const size_t group1 = std::ranges::count(u.col.faces, uint16_t(1), &collision::Face::group);
+    ASSERT_GT(group1, 0u);
+    EXPECT_EQ(count(collision::debug_color::kDisabled), 0);
+    ASSERT_TRUE(u.col.setTerrainGroupEnabled(0, false)); // model 0 = group 1
+    EXPECT_FALSE(u.col.terrainGroupIndexEnabled(1));
+    EXPECT_EQ(count(collision::debug_color::kDisabled), long(3 * group1));
+    ASSERT_TRUE(u.col.setTerrainGroupEnabled(0, true));
+    std::vector<collision::DebugLine> out;
+    EXPECT_EQ(collision::markupLines(u.col.markup, out, {}, false), [&] {
+        size_t n = 0;
+        for (const auto& mk : u.col.markup) n += mk.points.empty() ? 0 : mk.points.size() - 1 + 3;
+        return n;
+    }());
 }
