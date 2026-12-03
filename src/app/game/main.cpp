@@ -3394,6 +3394,17 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             const auto fx = effects.library ? effects.library->get(object) : nullptr;
             return fx && effects.system.start(fx, def, m, owner);
         };
+        host.objectFx = [&](const std::string& object) -> std::shared_ptr<const ou::fx::ObjectFx> {
+            return effects.library ? effects.library->get(object) : nullptr;
+        };
+        host.startBirth = [&](std::shared_ptr<const ou::fx::ObjectFx> fx, const glm::mat4& m, int32_t owner) {
+            return fx ? effects.system.startBirth(fx, m, owner) : 0;
+        };
+        host.startDef = [&](std::shared_ptr<const ou::fx::ObjectFx> fx, int def, const glm::mat4& m, int32_t owner) {
+            return fx && effects.system.start(fx, def, m, owner);
+        };
+        host.stopEffects = [&](int32_t owner) { effects.system.stopOwner(owner); };
+        host.tickEffects = [&](const glm::vec3& camera) { effects.system.tick(camera); };
         host.display = display;
         host.setGraphics = [&](const ou::config::GraphicsConfig& g, const ou::app::Display& d) {
             if (!applyGraphicsConfig(g, d)) return false;

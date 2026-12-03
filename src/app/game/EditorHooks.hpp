@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,7 +25,7 @@
 #include "save/Save.hpp"
 
 namespace ou::audio { class Mixer; }
-namespace ou::fx { class System; }
+namespace ou::fx { class System; struct ObjectFx; }
 
 namespace ou::app {
 
@@ -57,6 +58,16 @@ struct HostContext {
     // Starts particle definition `def` of object `object`'s effects (fx::Library: pc-w\<object>.drm) now at `world`, as
     // owner `owner` (an intro uid; < 0 transient). false: effects are off, the object has none, `def` is out of range.
     std::function<bool(const std::string& object, int def, const glm::mat4& world, int32_t owner)> startEffect;
+    // Effect previews (the editor's Effects panel): object `object`'s decoded effects (fx::Library, pc-w\<object>.drm;
+    // null: none / effects off); their birth records started at `world` as `owner` (fx::System::startBirth: `fx` may be
+    // an editor-modified copy, used only by what it starts); stopOwner; one 60 Hz fx::System::tick seen from `camera`
+    // (the world does not tick in Edit mode: the editor advances the effects while a preview runs; every live effect
+    // moves on with it).
+    std::function<std::shared_ptr<const fx::ObjectFx>(const std::string& object)> objectFx;
+    std::function<int(std::shared_ptr<const fx::ObjectFx> fx, const glm::mat4& world, int32_t owner)> startBirth;
+    std::function<bool(std::shared_ptr<const fx::ObjectFx> fx, int def, const glm::mat4& world, int32_t owner)> startDef; // fx::System::start
+    std::function<void(int32_t owner)> stopEffects;
+    std::function<void(const glm::vec3& camera)> tickEffects;
     const config::GraphicsConfig* graphics = nullptr; // as applied
     const config::GraphicsSettings* gfx = nullptr;    // resolved
 
