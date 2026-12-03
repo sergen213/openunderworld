@@ -117,3 +117,12 @@ pickup records. It returns the new world matrix for the meshes tagged `@intro <u
 (loose or jointed bodies, grapple targets, breakables, bikes, bends, enemies, urn births): the host writes the edit
 to the overrides and calls `World::reenterUnit()`, which reloads the current unit with Lara and the camera orbit kept
 (the host drops its own cached unit scenes first). Scale reaches only the render matrix.
+
+## Rendering settings from the editor
+
+| Member | Purpose |
+|---|---|
+| `HostContext::setGraphics(g, d)` | The AUDIO/VISUAL > GRAPHICS apply path (live; a renderer change swaps the backend). While an editor is attached no graphics are written back to `--config`'s file, neither the editor's nor the in-game menu's: the editor keeps its own in its preferences. |
+| `HostContext::setBrightness(b)` | The post pass's gamma (`gfx->brightness`, clamped to 0.5..2), live; `setGraphics` keeps brightness as the menu slider owns it. |
+| `HostContext::timeOfDayHours()` | The hour (0..24) the last frame's time of day showed; negative when none applies (mode Default, an indoor unit). |
+| `HostContext::setTimeOfDayHours(h)` | Re-phases the cycle (`TimeOfDay::Cycle`, game time) so it shows `h` now. Day / Night are fixed hours (12:00 / 21:00). |

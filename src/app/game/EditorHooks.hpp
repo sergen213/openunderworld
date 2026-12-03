@@ -60,8 +60,15 @@ struct HostContext {
     std::function<Display()> display; // renderer, window size, fullscreen, vsync, fov as applied
     // The AUDIO/VISUAL > GRAPHICS apply path with these values (graphics.brightness is kept: the menu slider owns it):
     // live settings, vsync / window size / fullscreen, a renderer change swaps the backend before the next frame's
-    // upload. false: config::resolve refused `g` (nothing changed).
+    // upload. false: config::resolve refused `g` (nothing changed). With an editor attached, graphics are never written
+    // back to --config's file (neither these nor the in-game menu's).
     std::function<bool(const config::GraphicsConfig& g, const Display& d)> setGraphics;
+    std::function<void(float brightness)> setBrightness; // the post pass's gamma (gfx->brightness), clamped to 0.5..2, live
+    // Time of day (render/TimeOfDay.hpp): the hour (0..24) the last frame showed, negative when none applies (mode
+    // Default, an indoor unit). setTimeOfDayHours re-phases the cycle (TimeOfDay::Cycle) to show `hours` at the current
+    // clock; it runs on game time, so it stands still while the World does not tick. Day / Night are fixed hours.
+    std::function<double()> timeOfDayHours;
+    std::function<void(double hours)> setTimeOfDayHours;
     std::function<void(const char* why)> resetAudio;  // everything stops, as a level change (tru.exe 0x593D10)
     std::function<void(const char* why)> resumeAudio; // the scripts' music slots and reverb back, as after a load
     // Deferred: a level load of `unit` (World::enterUnit; spawn in the unit frame, none = its player intro), audio reset
