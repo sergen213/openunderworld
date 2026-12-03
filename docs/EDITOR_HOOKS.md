@@ -15,6 +15,7 @@ editor code or UI library.
 | `app::gameMain(argc, argv, hooks)`, `app::EditorHooks`, `app::HostContext`, `app::FrameControl` | `src/app/game/EditorHooks.hpp` | ou-game's host loop as the library `ou_game_app`; the editor runs it with its hooks |
 | `ou-game --editor ARGS...` | `src/app/game/entry.cpp` | Starts `ou-editor` (next to `ou-game`, else on `PATH`) with `ARGS` |
 | `formats::UnitOverrides`, `setUnitOverrides()`, `loadOverrides()`, `parseOriginalUnit()` | `src/formats/Overrides.hpp` | Non-destructive edits of intros, IMF placements and unit lights, applied by `parseUnit` for every consumer |
+| `formats::TriggerShape`, `TriggerOverride`, `UnitOverrides::triggers`, `Intro::trigger`, `script::introKind()` | `src/formats/Formats.hpp`, `src/formats/Overrides.hpp`, `src/script/Script.hpp` | Trigger volume / plane shapes from the override set (resized retail volumes, editor-added volumes without data); the runtime's intro classification ("Trigger shape overrides") |
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
 | `cdc::BigfileSet::archives()`, `cdc::Bigfile::read(record, offset, length)`, `cdc::readDrmHeader()` | `src/cdc/Cdc.hpp` | Asset catalogs: every archive's records, ranged reads, a DRM's dependencies and section table from its leading CDRM block(s) only (`RealData.DrmHeaderMatchesFullParse`) |
 | `formats::ProjectMesh`, `writeProjectMesh()`, `readProjectMesh()`, `UnitOverrides::meshes` / `Unit::projectMeshes` | `src/formats/ProjectMesh.hpp`, `src/formats/Overrides.hpp` | Imported static meshes (.oumesh, RGBA8 textures) placed in a unit by the override set: drawn by `loadLevelScene` (origin tag ` @project <uid>`), solid when `collide` (`game::loadUnitData` adds their triangles, face mask 3); `ProjectMesh*` tests |
@@ -174,3 +175,17 @@ the data still reads `original`, so swimming, buoyancy, the under-water view, `F
 sea's wave registers follow. Like other unit data they take effect when the unit loads (`World::reenterUnit()`).
 `applyOverrides` only reports uids without intro data. Tests: `Overrides.WaterReadAndUnknownIntro`, the JSON round
 trip, `GameReal.FindWaterAppliesWaterOverride`.
+
+## Trigger shape overrides
+
+`UnitOverrides::triggers` (format version 2, key `"triggers"`): per trigger volume / plane intro uid a
+`formats::TriggerOverride {original?, values}` of `formats::TriggerShape` (intro data +0x30 type 1 box / 2 sphere,
+3 = a plane's; +0x34..+0x3C half extents; +0x40 radius; +0x44 one-sided for planes; `TriggerShape::read(data, plane)`
+decodes it). `applyOverrides` puts it on the intro (`Intro::trigger`, never set by the parser); `script::Runtime::introduce`
+uses `values` instead of the data's shape while the data still reads `original`, or, without `original`, for an intro
+without data: an editor-added `triggervolume` / `triggerplane` intro becomes a live volume / plane that fires
+Enter / FirstIn / In / Out (planes: Cross) events with no script. A volume takes types 1 / 2, a plane type 3; other
+combinations are ignored. With no override set nothing changes. `script::introKind(name, scriptId, types)` is the
+runtime's intro classification (by object name, volume / plane by the scripts' native base), shared with the editor's
+placement palette. Tests: `Overrides.*` (round trip, apply, bad documents), `ScriptRealData.TriggerShapeOverride`
+(l4_pool: a resized retail volume, an editor sphere entering, a mismatched original ignored).
