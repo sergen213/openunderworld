@@ -96,6 +96,17 @@ struct WaterOverride {
     WaterValues original, values;
     bool operator==(const WaterOverride&) const = default;
 };
+// An ambient sound emitter's edits (audio::SfxMarker, unit data +0xB0 records, parsed by audio::parseSfxMarkers): applied
+// by audio::applySfxOverrides (src/audio/SfxOverrides.hpp) where the game parses a unit's markers (GameSound), and only
+// while the record still has `id` and `original` (its unit-frame position). The marker's sounds are inline SoundPlex
+// graphs in the unit data: they are not editable here.
+struct SfxMarkerOverride {
+    uint32_t id = 0;
+    std::array<float, 3> original{};
+    std::optional<std::array<float, 3>> position; // unit frame
+    std::map<size_t, float> radius;               // trigger index -> perimeter radius
+    bool operator==(const SfxMarkerOverride&) const = default;
+};
 // A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
 // spline: a duplicate); without it the record is blank (no data, script or spline).
 struct AddedIntro {
@@ -115,7 +126,8 @@ struct UnitOverrides {
     std::map<int32_t, WaterOverride> water;  // by the `watervolume` intro's uniqueId (game::findWater applies them)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
     std::vector<ProjectMeshPlacement> meshes; // project meshes (Unit::projectMeshes)
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty(); }
+    std::map<size_t, SfxMarkerOverride> sfxMarkers; // by index in audio::parseSfxMarkers' list (not parseUnit's: sound data)
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty() && sfxMarkers.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -138,7 +150,8 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
 //         "flowRadius", "flowLevel"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
-//  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}]}  (asset: a .oumesh path; loadOverrides
+//  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}],
+//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}}}  (version 2)  (asset: a .oumesh path; loadOverrides
 //    resolves a relative one against the directory above `dir`, the project root)
 // Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
 // a malformed or newer document.

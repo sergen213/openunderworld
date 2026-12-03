@@ -18,6 +18,11 @@ editor code or UI library.
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
 | `cdc::BigfileSet::archives()`, `cdc::Bigfile::read(record, offset, length)`, `cdc::readDrmHeader()` | `src/cdc/Cdc.hpp` | Asset catalogs: every archive's records, ranged reads, a DRM's dependencies and section table from its leading CDRM block(s) only (`RealData.DrmHeaderMatchesFullParse`) |
 | `formats::ProjectMesh`, `writeProjectMesh()`, `readProjectMesh()`, `UnitOverrides::meshes` / `Unit::projectMeshes` | `src/formats/ProjectMesh.hpp`, `src/formats/Overrides.hpp` | Imported static meshes (.oumesh, RGBA8 textures) placed in a unit by the override set: drawn by `loadLevelScene` (origin tag ` @project <uid>`), solid when `collide` (`game::loadUnitData` adds their triangles, face mask 3); `ProjectMesh*` tests |
+| `World::onScriptTick`, `game::graph::GraphRuntime` and the graph schema (`fromJson` / `toJson`, `nodeSpecs`) | `src/game/Game.hpp`, `src/game/EventGraph.hpp` | Authored event graphs run inside the tick after the scripts (section "Event graphs") |
+| `HostContext::startEffect` | `src/app/game/EditorHooks.hpp` | Start an object's particle definition now (fx::Library + fx::System) |
+| `World::laraAnim()` | `src/game/Game.hpp` | Lara's crossfade layers (anim::AnimController, read only) for the editor's Animation panel |
+| `UnitOverrides::sfxMarkers`, `audio::applySfxOverrides` | `src/formats/Overrides.hpp`, `src/audio/SfxOverrides.hpp` | Sound emitter (sfxmarker) position / trigger radius overrides, applied where GameSound parses a unit's markers |
+| `HostContext::objectFx` / `startBirth` / `startDef` / `stopEffects` / `tickEffects` | `src/app/game/EditorHooks.hpp` | Effect previews: an object's decoded effects, started (possibly an editor-modified copy) as an editor owner, stopped, advanced in Edit mode |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
@@ -174,3 +179,42 @@ the data still reads `original`, so swimming, buoyancy, the under-water view, `F
 sea's wave registers follow. Like other unit data they take effect when the unit loads (`World::reenterUnit()`).
 `applyOverrides` only reports uids without intro data. Tests: `Overrides.WaterReadAndUnknownIntro`, the JSON round
 trip, `GameReal.FindWaterAppliesWaterOverride`.
+
+## Event graphs
+
+Authored event graphs are an editor extension layer over the original scripts (the editor repository's
+`docs/event-graph.md`): one graph per unit, stored by an editor project as `levels/<unit>.graph.json` in the schema of
+`src/game/EventGraph.hpp` (`"schema": "ou-event-graph"`, versioned; `game::graph::fromJson` validates, `toJson` writes).
+`formats::loadOverrides` skips `*.graph.json`.
+
+`World::onScriptTick` (unset in the game) is called inside `World::tick` right after `script::Runtime::tick` and the unit
+scripts' player-unit callbacks, before teleports, pickups and object physics; `World::reloaded` carries it. A
+`game::graph::GraphRuntime` attached there runs the graphs of the loaded units: events from `script().events()` (Enter,
+Out, FirstIn, Use), timers and level starts counted in ticks; conditions read the tick's state (Lara, script objects,
+its own flags and counters); actions go through public APIs only (`Runtime::call`, `sendMessage`, `birth`,
+`setHidden`, `setBody`, `World::cameraShake`, and the host callbacks `playSound` / `startEffect`). It keeps no wall
+time and no randomness, so a run is as deterministic as the World. A new World, or ticks that do not follow on (a
+restore, a reload), start a new session (its state cleared). Graph state is not saved in game saves.
+
+`HostContext::startEffect(object, def, world, owner)` starts particle definition `def` of `pc-w\<object>.drm`'s effects
+through the host loop's `fx::Library` and `fx::System` (false: effects off, no such object effects, `def` out of range).
+
+## Sound emitter overrides
+
+A unit override document may carry `"sfxMarkers": {"<index>": {"id", "original": [x,y,z], "position"?: [x,y,z],
+"radius"?: {"<trigger>": r}}}` (formats::SfxMarkerOverride, keyed by the index in `audio::parseSfxMarkers`' list; unit
+frame). `audio::applySfxOverrides` applies a record only while the marker still has that id and original position, and
+a radius only to an existing trigger; it returns what it skipped. GameSound applies the registry's overrides in
+`syncUnits` and, when the published registry version changes (the editor publishes an edit), re-reads every unit's
+markers: their playing marker sounds stop and the triggers start over. Without a registry (the game) nothing changes.
+The markers' sounds (inline SoundPlex graphs) have no override.
+
+## Effect previews
+
+`HostContext::objectFx(object)` is `fx::Library::get` (null without effects). `startBirth(fx, world, owner)` and
+`startDef(fx, def, world, owner)` run `fx::System::startBirth` / `start` with the given ObjectFx, which may be an
+editor-modified copy of the decoded one: only the effects it starts use it. `stopEffects(owner)` is `stopOwner` (live
+particles finish), `tickEffects(camera)` one 60 Hz `fx::System::tick`: the world does not tick in Edit mode, so the
+editor advances the system while its preview runs (every live effect moves with it). The editor previews as owner
+`0x7E0FFEC7`.
+

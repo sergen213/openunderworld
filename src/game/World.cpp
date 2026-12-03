@@ -802,6 +802,7 @@ void World::tick(const Actions& input) {
         script_.setPlayerUnit(streamUnitId(now), playerUnit_.empty() ? std::nullopt : std::optional<uint32_t>(streamUnitId(playerUnit_)));
         playerUnit_ = now;
     }
+    if (onScriptTick) onScriptTick(*this); // editor event graphs (docs/EDITOR_HOOKS.md); unset in the game
     if (const auto to = script_.takeTeleport(); to && !units_.empty()) // instance 26 on Lara: onto an object / its marker
         if (const auto* o = script_.find(to->first)) {
             const std::string unit = o->unit; // `o` may move when the units change

@@ -89,7 +89,7 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
            environment == o.environment && water == o.water && std::ranges::equal(added, o.added, sameAdded) &&
-           meshes == o.meshes;
+           meshes == o.meshes && sfxMarkers == o.sfxMarkers;
 }
 
 std::optional<WaterValues> WaterValues::read(std::span<const uint8_t> d) {
@@ -361,6 +361,18 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
             meshes.push_back(std::move(r));
         }
     }
+    if (!o.sfxMarkers.empty()) {
+        json& markers = j["sfxMarkers"] = json::object();
+        for (const auto& [index, e] : o.sfxMarkers) {
+            json r = {{"id", e.id}, {"original", arr(e.original)}};
+            if (e.position) r["position"] = arr(*e.position);
+            if (!e.radius.empty()) {
+                json& rad = r["radius"] = json::object();
+                for (const auto& [t, v] : e.radius) rad[std::to_string(t)] = v;
+            }
+            markers[std::to_string(index)] = std::move(r);
+        }
+    }
     return j.dump(2) + "\n";
 }
 
@@ -432,6 +444,22 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
                 if (r.contains("collide")) p.collide = r["collide"].get<bool>();
                 o.meshes.push_back(std::move(p));
             }
+        if (const auto it = j.find("sfxMarkers"); it != j.end())
+            for (const auto& [k, r] : it->items()) {
+                const int64_t index = key(k, "sfxMarkers");
+                if (index < 0) bad("sfxMarkers: negative index");
+                SfxMarkerOverride e;
+                e.id = integer<uint32_t>(r.at("id"), "sfxMarker id", 0, UINT32_MAX);
+                e.original = floats<3>(r.at("original"), "sfxMarker original");
+                if (r.contains("position")) e.position = floats<3>(r["position"], "sfxMarker position");
+                if (r.contains("radius"))
+                    for (const auto& [t, v] : r["radius"].items()) {
+                        const int64_t trigger = key(t, "sfxMarker radius");
+                        if (trigger < 0 || !v.is_number() || v.get<double>() < 0) bad("sfxMarker radius: expected a trigger index and a radius >= 0");
+                        e.radius[size_t(trigger)] = v.get<float>();
+                    }
+                o.sfxMarkers[size_t(index)] = std::move(e);
+            }
         return out;
     } catch (const json::exception& e) {
         bad(e.what());
@@ -443,6 +471,7 @@ std::map<std::string, UnitOverrides> loadOverrides(const std::filesystem::path& 
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+        if (entry.path().stem().extension() == ".graph") continue; // <unit>.graph.json: an event graph (game/EventGraph.hpp)
         std::ifstream f(entry.path(), std::ios::binary);
         std::stringstream s;
         s << f.rdbuf();

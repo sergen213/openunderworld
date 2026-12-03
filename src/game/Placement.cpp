@@ -85,7 +85,7 @@ std::unique_ptr<World> World::reloaded(const std::string& unit, std::optional<Sp
     w->setTailoring(tailoring_);
     w->script_.setExperience(script_.experience());
     w->treasureHunt = treasureHunt;
-    w->onCinematic = onCinematic, w->onLevelChange = onLevelChange, w->onLoadWait = onLoadWait;
+    w->onCinematic = onCinematic, w->onLevelChange = onLevelChange, w->onLoadWait = onLoadWait, w->onScriptTick = onScriptTick;
     w->wear(costume);
     return w;
 }

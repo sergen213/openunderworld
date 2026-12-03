@@ -1479,6 +1479,7 @@ public:
     // The script flinch overlay (FlinchState) and the clip anim section 1 shows (empty while idle).
     const FlinchState& flinch() const { return flinch_; }
     const anim::AnimController& flinchSection() const { return flinchAnim_; }
+    const anim::AnimController& laraAnim() const { return anim_; } // Lara's crossfade layers (editor inspection)
     std::optional<vec3> boneWorld(int bone) const;
 
     // Streaming (empty units() for the single-mesh constructor).
@@ -1576,6 +1577,9 @@ public:
     // background streamer (setAsyncStreaming); it should sleep a few ms. ou-game redraws its loading screen there
     // (tru.exe 0x5DDDF0 MainG2_LoadingFrame). Unset, or without async streaming, level loads block (synchronous).
     std::function<void()> onLoadWait;
+    // Editor extension (docs/EDITOR_HOOKS.md "Event graphs"): called inside each tick right after the script tick and its
+    // player-unit callbacks (World::ticks() is still the previous tick's count). Unset in the game. Carried by reloaded().
+    std::function<void(World&)> onScriptTick;
     const std::vector<Pickup>& pickedUp() const { return pickedUp_; } // last tick (world-frame positions)
 
     // An object's physical data by name for worlds without a bigfile (tools, synthetic levels); with one it is read
