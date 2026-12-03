@@ -4439,7 +4439,9 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         const auto clips = ou::app::unitClips(*world, streamed.unitMeshes, world->cameraUnit(), cam, float(w) / float(std::max(1, h)));
         fo.unitClips = clips;
         if (hooks) hooks->frame(fo, false);
+        const uint64_t drawStart = SDL_GetTicksNS();
         renderer->drawFrame(cam, {w, h}, fo);
+        host.drawMs = double(SDL_GetTicksNS() - drawStart) * 1e-6;
         if (hookShot) {
             if (writePpm(*hookShot, renderer->readBackbuffer({w, h}))) std::fprintf(stderr, "ou-game: wrote %s (%dx%d)\n", hookShot->string().c_str(), w, h);
             else std::fprintf(stderr, "ou-game: cannot write %s\n", hookShot->string().c_str());

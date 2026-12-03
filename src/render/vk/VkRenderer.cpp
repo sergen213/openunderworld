@@ -2268,6 +2268,14 @@ public:
     }
 
     RtStatus rtStatus() const override { return rtStatus_; }
+    std::vector<GpuPass> gpuPasses() const override {
+        static constexpr const char* kNames[kGpuSegments] = {"uploads + BLAS refits", "TLAS update", "shadow map", "planar reflection",
+            "scene draws", "copies + screen readers", "Enhanced water", "fx + lines", "FSR masks", "sun shafts", "post", "FSR / FG / end"};
+        std::vector<GpuPass> out;
+        if (!gpuMs_.empty())
+            for (uint32_t i = 0; i < kGpuSegments; ++i) out.push_back({kNames[i], gpuMs_.back()[i]});
+        return out;
+    }
 
     std::string upscalerSummary() const override {
         static constexpr const char* kQuality[] = {"native AA", "quality", "balanced", "performance", "ultra performance"};

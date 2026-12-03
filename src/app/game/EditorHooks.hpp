@@ -56,6 +56,7 @@ struct HostContext {
     const fx::System* fx = nullptr; // the effects (particle / ribbon / glow / light counts: particleCount() ...)
     const config::GraphicsConfig* graphics = nullptr; // as applied
     const config::GraphicsSettings* gfx = nullptr;    // resolved
+    double drawMs = 0; // CPU time of the last frame's Renderer::drawFrame (command recording / submission), ms
 
     std::function<Display()> display; // renderer, window size, fullscreen, vsync, fov as applied
     // The AUDIO/VISUAL > GRAPHICS apply path with these values (graphics.brightness is kept: the menu slider owns it):

@@ -118,3 +118,10 @@ pickup records. It returns the new world matrix for the meshes tagged `@intro <u
 (loose or jointed bodies, grapple targets, breakables, bikes, bends, enemies, urn births): the host writes the edit
 to the overrides and calls `World::reenterUnit()`, which reloads the current unit with Lara and the camera orbit kept
 (the host drops its own cached unit scenes first). Scale reaches only the render matrix.
+
+## Profiling
+
+| Hook | What | Cost |
+|---|---|---|
+| `HostContext::drawMs` | CPU time of the last frame's `Renderer::drawFrame` (command recording and submission, not the GPU), ms; written by `gameMain` after each scene draw | two clock reads per frame |
+| `Renderer::gpuPasses()` | Vulkan with `OU_VK_PRESENT_STATS` set at start: the last timed frame's GPU time per pass (`{name, ms}`: uploads + BLAS refits, TLAS update, shadow map, planar reflection, scene draws, copies + screen readers, Enhanced water, fx + lines, FSR masks, sun shafts, post, FSR / FG / end); empty otherwise and on GL | a copy of 12 values; the timestamps exist only with the variable |
