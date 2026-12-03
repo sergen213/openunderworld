@@ -1479,6 +1479,7 @@ public:
     // The script flinch overlay (FlinchState) and the clip anim section 1 shows (empty while idle).
     const FlinchState& flinch() const { return flinch_; }
     const anim::AnimController& flinchSection() const { return flinchAnim_; }
+    const anim::AnimController& laraAnim() const { return anim_; } // Lara's crossfade layers (editor inspection)
     std::optional<vec3> boneWorld(int bone) const;
 
     // Streaming (empty units() for the single-mesh constructor).

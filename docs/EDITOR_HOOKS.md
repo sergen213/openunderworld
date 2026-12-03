@@ -18,6 +18,7 @@ editor code or UI library.
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
 | `World::onScriptTick`, `game::graph::GraphRuntime` and the graph schema (`fromJson` / `toJson`, `nodeSpecs`) | `src/game/Game.hpp`, `src/game/EventGraph.hpp` | Authored event graphs run inside the tick after the scripts (section "Event graphs") |
 | `HostContext::startEffect` | `src/app/game/EditorHooks.hpp` | Start an object's particle definition now (fx::Library + fx::System) |
+| `World::laraAnim()` | `src/game/Game.hpp` | Lara's crossfade layers (anim::AnimController, read only) for the editor's Animation panel |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
