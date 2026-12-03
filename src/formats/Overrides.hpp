@@ -150,9 +150,9 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
 //         "flowRadius", "flowLevel"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
-//  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}],
-//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}}}  (version 2)  (asset: a .oumesh path; loadOverrides
+//  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}],  (asset: a .oumesh path; loadOverrides
 //    resolves a relative one against the directory above `dir`, the project root)
+//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}}}
 // Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
 // a malformed or newer document.
 inline constexpr int kOverridesVersion = 2;
