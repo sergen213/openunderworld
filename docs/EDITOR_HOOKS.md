@@ -16,6 +16,8 @@ editor code or UI library.
 | `ou-game --editor ARGS...` | `src/app/game/entry.cpp` | Starts `ou-editor` (next to `ou-game`, else on `PATH`) with `ARGS` |
 | `formats::UnitOverrides`, `setUnitOverrides()`, `loadOverrides()`, `parseOriginalUnit()` | `src/formats/Overrides.hpp` | Non-destructive edits of intros, IMF placements and unit lights, applied by `parseUnit` for every consumer |
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
+| `World::onScriptTick`, `game::graph::GraphRuntime` and the graph schema (`fromJson` / `toJson`, `nodeSpecs`) | `src/game/Game.hpp`, `src/game/EventGraph.hpp` | Authored event graphs run inside the tick after the scripts (section "Event graphs") |
+| `HostContext::startEffect` | `src/app/game/EditorHooks.hpp` | Start an object's particle definition now (fx::Library + fx::System) |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
@@ -117,3 +119,22 @@ pickup records. It returns the new world matrix for the meshes tagged `@intro <u
 (loose or jointed bodies, grapple targets, breakables, bikes, bends, enemies, urn births): the host writes the edit
 to the overrides and calls `World::reenterUnit()`, which reloads the current unit with Lara and the camera orbit kept
 (the host drops its own cached unit scenes first). Scale reaches only the render matrix.
+
+## Event graphs
+
+Authored event graphs are an editor extension layer over the original scripts (the editor repository's
+`docs/event-graph.md`): one graph per unit, stored by an editor project as `levels/<unit>.graph.json` in the schema of
+`src/game/EventGraph.hpp` (`"schema": "ou-event-graph"`, versioned; `game::graph::fromJson` validates, `toJson` writes).
+`formats::loadOverrides` skips `*.graph.json`.
+
+`World::onScriptTick` (unset in the game) is called inside `World::tick` right after `script::Runtime::tick` and the unit
+scripts' player-unit callbacks, before teleports, pickups and object physics; `World::reloaded` carries it. A
+`game::graph::GraphRuntime` attached there runs the graphs of the loaded units: events from `script().events()` (Enter,
+Out, FirstIn, Use), timers and level starts counted in ticks; conditions read the tick's state (Lara, script objects,
+its own flags and counters); actions go through public APIs only (`Runtime::call`, `sendMessage`, `birth`,
+`setHidden`, `setBody`, `World::cameraShake`, and the host callbacks `playSound` / `startEffect`). It keeps no wall
+time and no randomness, so a run is as deterministic as the World. A new World, or ticks that do not follow on (a
+restore, a reload), start a new session (its state cleared). Graph state is not saved in game saves.
+
+`HostContext::startEffect(object, def, world, owner)` starts particle definition `def` of `pc-w\<object>.drm`'s effects
+through the host loop's `fx::Library` and `fx::System` (false: effects off, no such object effects, `def` out of range).
