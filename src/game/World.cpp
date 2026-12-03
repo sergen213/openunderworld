@@ -3,6 +3,7 @@
 
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
+#include "formats/Overrides.hpp"
 #include "script/Vm.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -2222,14 +2223,18 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
     if (!listBytes) return {};
     const auto names = formats::parseObjectList({reinterpret_cast<const char*>(listBytes->data()), listBytes->size()});
     std::vector<collision::Markup> out;
+    const auto registry = formats::unitOverrides(); // the editor's water overrides (none in the game)
+    const formats::UnitOverrides* edits = registry ? registry->find(unit) : nullptr;
     for (const auto& vol : u.intros) {
         const auto n = names.find(vol.objectId);
         if (n == names.end() || n->second != "watervolume" || !vol.data) continue;
         const auto& bytes = unit.sections.at(vol.data->section).data;
         if (vol.data->offset + 0xB0 > bytes.size()) continue;
-        const auto f = [&](size_t o) { float v; std::memcpy(&v, bytes.data() + vol.data->offset + o, 4); return v; };
         const auto s16 = [&](size_t o) { int16_t v; std::memcpy(&v, bytes.data() + vol.data->offset + o, 2); return v; };
-        const vec3 half(f(0x54), f(0x58), f(0x5C));
+        formats::WaterValues w = *formats::WaterValues::read(std::span(bytes).subspan(vol.data->offset));
+        if (edits)
+            if (const auto e = edits->water.find(vol.uniqueId); e != edits->water.end() && e->second.original == w) w = e->second.values;
+        const vec3 half(w.halfExtents[0], w.halfExtents[1], w.halfExtents[2]);
         const vec3 c(vol.position[0], vol.position[1], vol.position[2]);
         const float cs = std::cos(vol.rotation[2]), sn = std::sin(vol.rotation[2]);
         const vec3 ext(std::abs(cs) * half.x + std::abs(sn) * half.y, std::abs(sn) * half.x + std::abs(cs) * half.y, half.z);
@@ -2237,11 +2242,10 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
         // 0x6AC720 reads the hook data = intro data + 4. Depth +0x34 > 0: the surface that far over the bottom (0 in
         // every unit: the box top). Waves: +0x4E bit 1 on; +0x6C height scale; wave i: kx +0x70 + 8i, ky +0x74 + 8i, height
         // share +0x90 + 4i, speed +0xA0 + 4i (rad/s) (l1_seatop / l2_cliffclimb / l1_ship_exterior / l6_ship_exterior's
-        // seas); without bit 1 the heights are 0.
-        if (f(0x34) > 0) m.points[1].z = m.points[0].z + f(0x34);
-        const bool waves = s16(0x4E) & 2;
-        for (int i = 0; i < 4; ++i) m.points.push_back(waves ? vec3(f(0x70 + 8 * i), f(0x74 + 8 * i), f(0xA0 + 4 * i)) : vec3(0));
-        for (int i = 0; i < 4; ++i) m.points.push_back({waves ? f(0x6C) * f(0x90 + 4 * i) : 0.0f, 0, 0});
+        // seas); without bit 1 the heights are 0 (formats::WaterValues).
+        if (w.depth > 0) m.points[1].z = m.points[0].z + w.depth;
+        for (const auto& k : w.wave) m.points.push_back(w.waves ? vec3(k[0], k[1], k[3]) : vec3(0));
+        for (const auto& k : w.wave) m.points.push_back({w.waves ? w.waveScale * k[2] : 0.0f, 0, 0});
         // Current (waterFlow): source / sink marker ids +0x38 / +0x3A (>= 1 on), strength +0x3C (units per 30 Hz frame), radius
         // +0x40, +0x4E bit 0 = horizontal only. A marker id names the last intro whose +0x52 is it (0x69D690); none: (0, 0, 0).
         const int16_t source = s16(0x38), sink = s16(0x3A);
@@ -2250,7 +2254,7 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
             for (int k = 0; k < 2; ++k)
                 if (int(i.marker) == (k ? source : sink)) at[k] = vec3(i.position[0], i.position[1], i.position[2]);
         m.points.push_back(at[0]), m.points.push_back(at[1]);
-        m.points.push_back({f(0x3C), f(0x40), float(s16(0x4E) & 1)});
+        m.points.push_back({w.flowStrength, w.flowRadius, float(w.flowLevel)});
         m.points.push_back({float(source), float(sink), 0});
     }
     return out;

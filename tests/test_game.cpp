@@ -6,6 +6,7 @@
 #include "cdc/Cdc.hpp"
 #include "engine/FrameClock.hpp"
 #include "formats/Formats.hpp"
+#include "formats/Overrides.hpp"
 #include "script/Vm.hpp"
 
 #include <gtest/gtest.h>
@@ -2181,6 +2182,36 @@ TEST(Game, SlopeSlideEndsOnFlatAndJumpLeavesIt) {
     EXPECT_GT(2085.9f, vx + 500);
     EXPECT_NEAR(s.vel.x, 2085.9f, 1.0f);
     EXPECT_NEAR(s.vel.z, 1043.1f, 1.0f);
+}
+
+// Editor water override (formats::WaterOverride): findWater takes the values while the intro data reads `original`.
+TEST(GameReal, FindWaterAppliesWaterOverride) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l4_pool.drm")));
+    const auto before = game::findWater(bf, unit);
+    ASSERT_EQ(before.size(), 1u);
+    const auto u = formats::parseOriginalUnit(unit);
+    const auto vol = std::ranges::find(u.intros, int32_t(before[0].id), &formats::Intro::uniqueId);
+    ASSERT_TRUE(vol != u.intros.end() && vol->data);
+    const auto original = formats::WaterValues::read(std::span(unit.sections.at(vol->data->section).data).subspan(vol->data->offset));
+    ASSERT_TRUE(original);
+    EXPECT_NEAR(before[0].points[3].z, original->halfExtents[2], 1e-3f);
+    struct Clear { ~Clear() { formats::clearUnitOverrides(); } } clear;
+
+    formats::UnitOverrides o;
+    auto& e = o.water[vol->uniqueId] = {*original, *original};
+    e.values.depth = 10, e.values.halfExtents[0] *= 2, e.values.flowStrength = 3;
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    const auto after = game::findWater(bf, unit);
+    ASSERT_EQ(after.size(), 1u);
+    EXPECT_NEAR(after[0].points[1].z, after[0].points[0].z + 10, 1e-3f) << "surface = bottom + depth";
+    EXPECT_NEAR(after[0].points[3].x, original->halfExtents[0] * 2, 1e-3f);
+    EXPECT_EQ(after[0].points[game::kWaterFlow].x, 3.f);
+
+    e.original.depth += 1; // made for other data: ignored
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    EXPECT_EQ(game::findWater(bf, unit)[0].points, before[0].points);
 }
 
 // ---- swimming (real data) ---------------------------------------------------------------------

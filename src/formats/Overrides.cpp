@@ -88,7 +88,21 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
            std::ranges::equal(lights, o.lights, [](const auto& a, const auto& b) {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
-           environment == o.environment && std::ranges::equal(added, o.added, sameAdded);
+           environment == o.environment && water == o.water && std::ranges::equal(added, o.added, sameAdded);
+}
+
+std::optional<WaterValues> WaterValues::read(std::span<const uint8_t> d) {
+    if (d.size() < 0xB0) return std::nullopt;
+    const auto f = [&](size_t o) { float v; std::memcpy(&v, d.data() + o, 4); return v; };
+    const auto s16 = [&](size_t o) { int16_t v; std::memcpy(&v, d.data() + o, 2); return v; };
+    WaterValues v;
+    v.halfExtents = {f(0x54), f(0x58), f(0x5C)};
+    v.depth = f(0x34);
+    v.waves = s16(0x4E) & 2, v.flowLevel = s16(0x4E) & 1;
+    v.waveScale = f(0x6C);
+    for (size_t i = 0; i < 4; ++i) v.wave[i] = {f(0x70 + 8 * i), f(0x74 + 8 * i), f(0x90 + 4 * i), f(0xA0 + 4 * i)};
+    v.flowStrength = f(0x3C), v.flowRadius = f(0x40);
+    return v;
 }
 
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
@@ -163,6 +177,9 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
         if (EnvironmentValues::of(unit.environment) != o.environment->original) skipped.push_back("environment: the unit's values are not the ones the override was made for");
         else o.environment->values.to(unit.environment);
     }
+    for (const auto& [uid, e] : o.water) // the values apply in game::findWater (they live in the intro's data)
+        if (std::ranges::none_of(unit.intros, [&](const Intro& in) { return in.uniqueId == uid && in.data; }))
+            skipped.push_back("water " + std::to_string(uid) + ": no such intro with data");
     return skipped;
 }
 
@@ -186,6 +203,13 @@ json environmentJson(const EnvironmentValues& v) {
             {"ambient", arr(v.ambient)},         {"sunDirection", arr(v.sunDirection)}, {"sunColor", arr(v.sunColor)},
             {"pssmSplits", arr(v.pssmSplits)},   {"shadowBias", arr(v.shadowBias)}, {"waterFogColor", arr(v.waterFogColor)},
             {"waterFogNear", v.waterFogNear},    {"waterFogFar", v.waterFogFar},   {"farPlane", v.farPlane}};
+}
+json waterJson(const WaterValues& v) {
+    json wave = json::array();
+    for (const auto& w : v.wave) wave.push_back(arr(w));
+    return {{"halfExtents", arr(v.halfExtents)}, {"depth", v.depth},         {"waves", v.waves},
+            {"waveScale", v.waveScale},          {"wave", std::move(wave)},   {"flowStrength", v.flowStrength},
+            {"flowRadius", v.flowRadius},        {"flowLevel", v.flowLevel}};
 }
 
 [[noreturn]] void bad(const std::string& why) { throw FormatError("unit overrides: " + why); }
@@ -249,6 +273,19 @@ EnvironmentValues environmentFrom(const json& j) {
     v.waterFogFar = number(j, "waterFogFar"), v.farPlane = number(j, "farPlane");
     return v;
 }
+WaterValues waterFrom(const json& j) {
+    if (!j.is_object()) bad("water: expected an object");
+    WaterValues v;
+    v.halfExtents = floats<3>(j.at("halfExtents"), "water halfExtents");
+    v.depth = number(j, "depth"), v.waveScale = number(j, "waveScale");
+    v.flowStrength = number(j, "flowStrength"), v.flowRadius = number(j, "flowRadius");
+    if (!j.at("waves").is_boolean() || !j.at("flowLevel").is_boolean()) bad("water waves / flowLevel: expected booleans");
+    v.waves = j.at("waves").get<bool>(), v.flowLevel = j.at("flowLevel").get<bool>();
+    const json& wave = j.at("wave");
+    if (!wave.is_array() || wave.size() != 4) bad("water wave: expected 4 waves");
+    for (size_t i = 0; i < 4; ++i) v.wave[i] = floats<4>(wave[i], "water wave");
+    return v;
+}
 int64_t key(const std::string& s, const char* what) {
     size_t used = 0;
     int64_t v = 0;
@@ -288,6 +325,10 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
     }
     if (o.environment) {
         j["environment"] = {{"original", environmentJson(o.environment->original)}, {"values", environmentJson(o.environment->values)}};
+    }
+    if (!o.water.empty()) {
+        json& water = j["water"] = json::object();
+        for (const auto& [uid, e] : o.water) water[std::to_string(uid)] = {{"original", waterJson(e.original)}, {"values", waterJson(e.values)}};
     }
     if (!o.added.empty()) {
         json& added = j["added"] = json::array();
@@ -341,6 +382,9 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
             }
         if (const auto it = j.find("environment"); it != j.end())
             o.environment = EnvironmentOverride{environmentFrom(it->at("original")), environmentFrom(it->at("values"))};
+        if (const auto it = j.find("water"); it != j.end())
+            for (const auto& [k, r] : it->items())
+                o.water[int32_t(key(k, "water"))] = {waterFrom(r.at("original")), waterFrom(r.at("values"))};
         if (const auto it = j.find("added"); it != j.end())
             for (const auto& r : *it) {
                 AddedIntro a;
