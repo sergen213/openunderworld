@@ -81,6 +81,7 @@ private:
     std::map<std::pair<int32_t, uint32_t>, audio::SoundPlayer::Handle> scriptHandles_; // (owner, member)
     std::map<std::tuple<std::string, uint32_t, uint32_t>, std::unique_ptr<audio::Plex>> scriptPlex_; // inline graphs
     uint64_t unitsVersion_ = ~0ull;
+    uint64_t overridesVersion_ = 0; // formats::OverrideRegistry::version the markers were parsed with (editor edits)
     audio::SoundPlayer::Handle drown_ = 0;
     audio::SoundPlayer::Handle engine_ = 0; // the bike's engine graph while ridden
     std::array<uint8_t, 256> lastVars_{};

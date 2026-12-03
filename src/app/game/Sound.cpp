@@ -1,5 +1,6 @@
 // ou-game sound events. Evidence: docs/formats/AUDIO.md §9.
 #include "app/game/Sound.hpp"
+#include "audio/SfxOverrides.hpp"
 #include "formats/Formats.hpp"
 
 #include <algorithm>
@@ -57,8 +58,21 @@ GameSound::GameSound(const cdc::BigfileSet& bigfile, audio::Mixer& mixer)
     }
 }
 
+namespace {
+// The editor's sound emitter overrides of this unit (formats::unitOverrides; none in the game).
+void overrideMarkers(const std::string& unit, const cdc::Drm& drm, std::vector<audio::SfxMarker>& markers) {
+    const auto reg = formats::unitOverrides();
+    if (const formats::UnitOverrides* o = reg ? reg->find(drm) : nullptr)
+        for (const auto& s : audio::applySfxOverrides(markers, *o)) std::fprintf(stderr, "ou-game: %s %s skipped\n", unit.c_str(), s.c_str());
+}
+uint64_t overridesVersion() {
+    const auto reg = formats::unitOverrides();
+    return reg ? reg->version : 0;
+}
+} // namespace
+
 void GameSound::attach(game::World& world) {
-    syncUnits(world), unitsVersion_ = world.unitsVersion();
+    syncUnits(world), unitsVersion_ = world.unitsVersion(), overridesVersion_ = overridesVersion();
     world.script().setSoundNative([this, &world](int32_t owner, uint32_t member, cdc::Pointer at, uint32_t fn, int32_t anchor) {
         const auto key = std::make_pair(owner, member);
         if (fn == 5) { // Stop
@@ -326,6 +340,7 @@ void GameSound::syncUnits(const game::World& world) {
             bank_.add(u.data.drm);
             mixer_.addWaves(*u.data.drm);
             auto markers = audio::parseSfxMarkers(*u.data.drm);
+            overrideMarkers(u.data.name, *u.data.drm, markers);
             audio::SfxMarkerTriggers triggers(markers);
             UnitSfx& us = units_.emplace(u.data.name, UnitSfx{u.data.drm, std::move(markers), std::move(triggers), {}, {}}).first->second;
             // Enemy chatter: single DTPs whose streams are vo\enemy\<who>\b_<voice>_<category>_<g|s>_NN (AUDIO.md §9.10)
@@ -364,6 +379,21 @@ void GameSound::syncUnits(const game::World& world) {
 void GameSound::tick(game::World& world) {
     const auto tick = (unsigned long long)world.ticks();
     if (world.unitsVersion() != unitsVersion_) syncUnits(world), unitsVersion_ = world.unitsVersion();
+    if (const uint64_t v = overridesVersion(); v != overridesVersion_) { // the editor published new overrides
+        overridesVersion_ = v;
+        for (auto& [name, us] : units_) {
+            for (const auto& [k, h] : us.handles) player_.stop(h), player_.stop(h); // cut: their plex nodes go below
+            us.handles.clear();
+            try {
+                us.markers = audio::parseSfxMarkers(*us.drm);
+                overrideMarkers(name, *us.drm, us.markers);
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "ou-game: sfxmarkers of %s: %s\n", name.c_str(), e.what());
+                us.markers.clear();
+            }
+            us.triggers = audio::SfxMarkerTriggers(us.markers);
+        }
+    }
     if (world.outfit != outfit_) {
         outfit_ = world.outfit;
         // The player object is the worn outfit (gameTracker +0x140): its DRM's copies of Lara's sound DTPs and Waves are
