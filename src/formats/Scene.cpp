@@ -1,4 +1,5 @@
 #include "formats/Formats.hpp"
+#include "formats/ProjectMesh.hpp"
 
 #include "anim/Anim.hpp"
 #include "formats/Shader.hpp"
@@ -389,6 +390,22 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
         for (const auto& [k, meshes] : o.sections) place(sc, meshes, m, tag + " @section " + std::to_string(k));
         for (const auto& [km, meshes] : o.models)
             place(sc, meshes, m, tag + " @section " + std::to_string(km.first) + " @model " + std::to_string(km.second));
+    }
+    // Project meshes (formats/ProjectMesh.hpp): the editor's imported geometry, tagged " @project <uid>".
+    for (const auto& p : u.projectMeshes) {
+        try {
+            ProjectMesh pm = readProjectMesh(p.asset);
+            Intro in{};
+            std::copy_n(p.position.begin(), 3, in.position), std::copy_n(p.rotation.begin(), 3, in.rotation), std::copy_n(p.scale.begin(), 3, in.scale);
+            in.flags[1] |= 0x10; // Intro::scaled()
+            float m[16];
+            introMatrix(in, m);
+            place(sc, {pm.mesh}, m, " @project " + std::to_string(p.uid));
+            for (auto& t : pm.textures)
+                if (std::ranges::find(sc.textures, t.id, &scene::TextureData::id) == sc.textures.end()) sc.textures.push_back(std::move(t));
+        } catch (const cdc::FormatError& e) {
+            sc.warnings.push_back(unitName + ": project mesh " + std::to_string(p.uid) + ": " + e.what());
+        }
     }
     for (const auto& [id, o] : objects)
         if (!o.problem.empty())

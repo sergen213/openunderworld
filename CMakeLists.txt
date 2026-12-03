@@ -383,7 +383,8 @@ endif()
 
 # ---- ou_formats: PCD9 textures, render models, terrain -> ou::scene; ou-asset CLI ----------
 add_library(ou_formats STATIC src/formats/Texture.cpp src/formats/Model.cpp src/formats/Scene.cpp src/formats/Level.cpp
-            src/formats/Shader.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp src/formats/Overrides.cpp)
+            src/formats/Shader.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp src/formats/Overrides.cpp
+            src/formats/ProjectMesh.cpp)
 target_link_libraries(ou_formats PUBLIC ou_cdc ou_anim PRIVATE nlohmann_json::nlohmann_json) # nlohmann: Overrides.cpp
 add_executable(ou-asset tools/ou-asset/main.cpp)
 target_link_libraries(ou-asset PRIVATE ou_formats ou_physics)
@@ -587,7 +588,7 @@ add_executable(ou-game src/app/game/entry.cpp)
 target_link_libraries(ou-game PRIVATE ou_game_app)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
-                 tests/test_placement.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
+                 tests/test_placement.cpp tests/test_project_mesh.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
   target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)

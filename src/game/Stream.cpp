@@ -4,6 +4,7 @@
 
 #include "cdc/Cdc.hpp"
 #include "cine/Cine.hpp"
+#include "formats/ProjectMesh.hpp"
 #include "script/Script.hpp"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -291,6 +292,32 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
     const auto water = findWater(bigfile, *drm);
     u.col.markup.insert(u.col.markup.end(), water.begin(), water.end());
     auto unit = formats::parseUnit(*drm);
+    // Project meshes marked `collide` (the editor's imported geometry): their triangles join the terrain faces.
+    bool added = false;
+    for (const auto& p : unit.projectMeshes) {
+        if (!p.collide) continue;
+        try {
+            const auto pm = formats::readProjectMesh(p.asset);
+            formats::Intro in{};
+            std::copy_n(p.position.begin(), 3, in.position), std::copy_n(p.rotation.begin(), 3, in.rotation), std::copy_n(p.scale.begin(), 3, in.scale);
+            in.flags[1] |= 0x10;
+            float m[16];
+            formats::introMatrix(in, m);
+            const glm::mat4 to = glm::make_mat4(m);
+            const auto base = uint32_t(u.col.vertices.size());
+            for (const auto& v : pm.mesh.vertices) u.col.vertices.push_back(glm::vec3(to * glm::vec4(v.position[0], v.position[1], v.position[2], 1)));
+            for (size_t i = 0; i + 2 < pm.mesh.indices.size(); i += 3) {
+                collision::Face f;
+                for (int k = 0; k < 3; ++k) f.v[k] = base + pm.mesh.indices[i + size_t(k)];
+                f.mask = 0x03; // as terrain faces (Collision.hpp: Lara's solid queries and the camera's)
+                u.col.faces.push_back(f);
+            }
+            added = true;
+        } catch (const cdc::FormatError&) {
+            // the scene build reports the unreadable file (loadLevelScene warnings)
+        }
+    }
+    if (added) u.col.build();
     u.portals = std::move(unit.portals);
     u.flashlightSpot = unit.flashlightSpot;
     u.cameraSplines = std::move(unit.cameraSplines);

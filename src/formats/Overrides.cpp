@@ -52,7 +52,7 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
            std::ranges::equal(lights, o.lights, [](const auto& a, const auto& b) {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
-           std::ranges::equal(added, o.added, sameAdded);
+           std::ranges::equal(added, o.added, sameAdded) && meshes == o.meshes;
 }
 
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
@@ -114,6 +114,17 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
             continue;
         }
         std::copy_n(e.matrix.begin(), 16, unit.imfs[index].matrix);
+    }
+    for (const auto& p : o.meshes) {
+        if (p.uid <= 0 || p.asset.empty()) {
+            skipped.push_back("mesh " + std::to_string(p.uid) + ": needs a positive uid and an asset");
+            continue;
+        }
+        if (std::ranges::find(unit.projectMeshes, p.uid, &ProjectMeshPlacement::uid) != unit.projectMeshes.end()) {
+            skipped.push_back("mesh " + std::to_string(p.uid) + ": uid already used");
+            continue;
+        }
+        unit.projectMeshes.push_back(p);
     }
     auto& lights = unit.environment.lights;
     for (const auto& [index, e] : o.lights) {
@@ -229,6 +240,15 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
             added.push_back(std::move(r));
         }
     }
+    if (!o.meshes.empty()) {
+        json& meshes = j["meshes"] = json::array();
+        for (const auto& p : o.meshes) {
+            json r = {{"uid", p.uid}, {"asset", p.asset}, {"position", arr(p.position)}, {"rotation", arr(p.rotation)}};
+            if (p.scale != std::array<float, 3>{1, 1, 1}) r["scale"] = arr(p.scale);
+            if (p.collide) r["collide"] = true;
+            meshes.push_back(std::move(r));
+        }
+    }
     return j.dump(2) + "\n";
 }
 
@@ -283,6 +303,18 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
                 if (r.contains("marker")) a.marker = integer<uint16_t>(r["marker"], "marker", 0, 0xFFFF);
                 o.added.push_back(a);
             }
+        if (const auto it = j.find("meshes"); it != j.end())
+            for (const auto& r : *it) {
+                ProjectMeshPlacement p;
+                p.uid = integer<int32_t>(r.at("uid"), "mesh uid", 1, INT32_MAX);
+                if (!r.at("asset").is_string() || r["asset"].get<std::string>().empty()) bad("mesh asset: expected a path");
+                p.asset = r["asset"].get<std::string>();
+                p.position = floats<3>(r.at("position"), "position");
+                p.rotation = floats<3>(r.at("rotation"), "rotation");
+                if (r.contains("scale")) p.scale = floats<3>(r["scale"], "scale");
+                if (r.contains("collide")) p.collide = r["collide"].get<bool>();
+                o.meshes.push_back(std::move(p));
+            }
         return out;
     } catch (const json::exception& e) {
         bad(e.what());
@@ -301,6 +333,8 @@ std::map<std::string, UnitOverrides> loadOverrides(const std::filesystem::path& 
         try {
             auto [unit, o] = overridesFromJson(s.str());
             if (unit != entry.path().stem().string()) bad("unit '" + unit + "' does not match the file name");
+            for (auto& p : o.meshes)
+                if (std::filesystem::path(p.asset).is_relative()) p.asset = (dir.parent_path() / p.asset).lexically_normal().string();
             out[unit] = std::move(o);
         } catch (const FormatError& e) {
             throw FormatError(entry.path().string() + ": " + e.what());

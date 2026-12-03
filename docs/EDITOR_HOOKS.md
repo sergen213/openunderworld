@@ -17,6 +17,7 @@ editor code or UI library.
 | `formats::UnitOverrides`, `setUnitOverrides()`, `loadOverrides()`, `parseOriginalUnit()` | `src/formats/Overrides.hpp` | Non-destructive edits of intros, IMF placements and unit lights, applied by `parseUnit` for every consumer |
 | `script::Runtime::setPlacement()`, `game::World::setIntroPlacement()`, `World::reenterUnit()`, `World::reloaded()`, `World::placePlayer()` | `src/script/Script.hpp`, `src/game/Game.hpp` | Move a placed instance in a running world; reload the current unit with new overrides; a fresh World for the PIE Stop; Lara placed for "Play from here" |
 | `cdc::BigfileSet::archives()`, `cdc::Bigfile::read(record, offset, length)`, `cdc::readDrmHeader()` | `src/cdc/Cdc.hpp` | Asset catalogs: every archive's records, ranged reads, a DRM's dependencies and section table from its leading CDRM block(s) only (`RealData.DrmHeaderMatchesFullParse`) |
+| `formats::ProjectMesh`, `writeProjectMesh()`, `readProjectMesh()`, `UnitOverrides::meshes` / `Unit::projectMeshes` | `src/formats/ProjectMesh.hpp`, `src/formats/Overrides.hpp` | Imported static meshes (.oumesh, RGBA8 textures) placed in a unit by the override set: drawn by `loadLevelScene` (origin tag ` @project <uid>`), solid when `collide` (`game::loadUnitData` adds their triangles, face mask 3); `ProjectMesh*` tests |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
@@ -118,3 +119,13 @@ pickup records. It returns the new world matrix for the meshes tagged `@intro <u
 (loose or jointed bodies, grapple targets, breakables, bikes, bends, enemies, urn births): the host writes the edit
 to the overrides and calls `World::reenterUnit()`, which reloads the current unit with Lara and the camera orbit kept
 (the host drops its own cached unit scenes first). Scale reaches only the render matrix.
+
+## Project meshes
+
+The editor imports glTF / OBJ models into a project as `.oumesh` files (`formats/ProjectMesh.hpp`: vertices in
+`scene::Vertex` layout, a triangle list, submeshes naming RGBA8 textures). An override document places them:
+`"meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}]` (unit frame, intro transform order
+T * Rx * Ry * Rz * S); `loadOverrides` resolves a relative `asset` against the project root. `applyOverrides` copies them
+to `Unit::projectMeshes` (uids > 0, unique per unit, their own id space). With no override set nothing changes:
+`Unit::projectMeshes` is empty for game data. Texture ids are `kProjectTextureBit | hash(path) | index`, out of the cdc
+section id range. A placement whose file cannot be read is a scene warning and no collision.

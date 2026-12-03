@@ -6,6 +6,7 @@
 #pragma once
 
 #include "cdc/Cdc.hpp"
+#include "formats/Formats.hpp"
 #include "scene/Assets.hpp"
 
 #include <array>
@@ -71,7 +72,8 @@ struct UnitOverrides {
     std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty(); }
+    std::vector<ProjectMeshPlacement> meshes; // project meshes (Unit::projectMeshes)
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty() && meshes.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -86,7 +88,9 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "imfs": {"<index>": {"original": [16], "matrix": [16]}},
 //  "lights": {"<index>": {"original": L, "values": L}},
 //    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit"}
-//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
+//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
+//  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}]}  (asset: a .oumesh path; loadOverrides
+//    resolves a relative one against the directory above `dir`, the project root)
 // Every key but schema / version / unit is optional. Throws cdc::FormatError on a malformed or newer document.
 inline constexpr int kOverridesVersion = 1;
 std::string overridesToJson(const std::string& unit, const UnitOverrides& o);

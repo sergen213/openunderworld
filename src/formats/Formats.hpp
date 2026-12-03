@@ -256,11 +256,22 @@ struct NavLink {
     float maxSnap = 0, mayUse = 0, mustUse = 0, penalty = 1;
 };
 
+// A project mesh placed in a unit by the editor's override set (UnitOverrides::meshes; formats/ProjectMesh.hpp). Unit
+// frame, transform T * Rx * Ry * Rz * S like an intro's. `asset`: the .oumesh file (absolute once published).
+struct ProjectMeshPlacement {
+    int32_t uid = 0; // > 0, unique per unit (its own id space: not an intro)
+    std::string asset;
+    std::array<float, 3> position{}, rotation{}, scale{1, 1, 1};
+    bool collide = false; // its triangles join the unit's collision (game::loadUnitData)
+    bool operator==(const ProjectMeshPlacement&) const = default;
+};
+
 struct Unit {
     std::vector<Intro> intros;
     std::vector<std::string> streamGroups; // stream DRM base names ("pc-w\\streamgroups\\<name>.drm")
     std::vector<uint32_t> exteriorTerrains; // cell group +0x14: render terrain ids drawn behind everything (SubMesh::exterior)
     std::vector<ImfPlacement> imfs;
+    std::vector<ProjectMeshPlacement> projectMeshes; // editor override set only; never in the data
     std::vector<Portal> portals;
     std::vector<CameraSpline> cameraSplines; // index = the cameraspline script value's first word
     std::vector<std::vector<PlannerNode>> plannerNodes; // [record][node] (noderef {record, node})
