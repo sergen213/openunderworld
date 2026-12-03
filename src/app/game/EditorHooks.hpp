@@ -54,6 +54,9 @@ struct HostContext {
     audio::Mixer* mixer = nullptr;             // always present (device-less with --no-audio)
     GameSound* sound = nullptr;                // null when the sound events failed to load
     const fx::System* fx = nullptr; // the effects (particle / ribbon / glow / light counts: particleCount() ...)
+    // Starts particle definition `def` of object `object`'s effects (fx::Library: pc-w\<object>.drm) now at `world`, as
+    // owner `owner` (an intro uid; < 0 transient). false: effects are off, the object has none, `def` is out of range.
+    std::function<bool(const std::string& object, int def, const glm::mat4& world, int32_t owner)> startEffect;
     const config::GraphicsConfig* graphics = nullptr; // as applied
     const config::GraphicsSettings* gfx = nullptr;    // resolved
 

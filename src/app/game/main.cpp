@@ -3390,6 +3390,10 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         host.objectMeshes = &objects.meshes, host.unitMeshes = &streamed.unitMeshes;
         host.mixer = &mixer, host.sound = sound ? &*sound : nullptr, host.graphics = &opt.graphics, host.gfx = &opt.gfx;
         host.fx = &effects.system;
+        host.startEffect = [&](const std::string& object, int def, const glm::mat4& m, int32_t owner) {
+            const auto fx = effects.library ? effects.library->get(object) : nullptr;
+            return fx && effects.system.start(fx, def, m, owner);
+        };
         host.display = display;
         host.setGraphics = [&](const ou::config::GraphicsConfig& g, const ou::app::Display& d) {
             if (!applyGraphicsConfig(g, d)) return false;
