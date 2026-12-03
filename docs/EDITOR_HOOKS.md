@@ -19,6 +19,8 @@ editor code or UI library.
 | `World::onScriptTick`, `game::graph::GraphRuntime` and the graph schema (`fromJson` / `toJson`, `nodeSpecs`) | `src/game/Game.hpp`, `src/game/EventGraph.hpp` | Authored event graphs run inside the tick after the scripts (section "Event graphs") |
 | `HostContext::startEffect` | `src/app/game/EditorHooks.hpp` | Start an object's particle definition now (fx::Library + fx::System) |
 | `World::laraAnim()` | `src/game/Game.hpp` | Lara's crossfade layers (anim::AnimController, read only) for the editor's Animation panel |
+| `UnitOverrides::sfxMarkers`, `audio::applySfxOverrides` | `src/formats/Overrides.hpp`, `src/audio/SfxOverrides.hpp` | Sound emitter (sfxmarker) position / trigger radius overrides, applied where GameSound parses a unit's markers |
+| `HostContext::objectFx` / `startBirth` / `startDef` / `stopEffects` / `tickEffects` | `src/app/game/EditorHooks.hpp` | Effect previews: an object's decoded effects, started (possibly an editor-modified copy) as an editor owner, stopped, advanced in Edit mode |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
 
@@ -139,3 +141,23 @@ restore, a reload), start a new session (its state cleared). Graph state is not 
 
 `HostContext::startEffect(object, def, world, owner)` starts particle definition `def` of `pc-w\<object>.drm`'s effects
 through the host loop's `fx::Library` and `fx::System` (false: effects off, no such object effects, `def` out of range).
+
+## Sound emitter overrides
+
+A unit override document may carry `"sfxMarkers": {"<index>": {"id", "original": [x,y,z], "position"?: [x,y,z],
+"radius"?: {"<trigger>": r}}}` (formats::SfxMarkerOverride, keyed by the index in `audio::parseSfxMarkers`' list; unit
+frame). `audio::applySfxOverrides` applies a record only while the marker still has that id and original position, and
+a radius only to an existing trigger; it returns what it skipped. GameSound applies the registry's overrides in
+`syncUnits` and, when the published registry version changes (the editor publishes an edit), re-reads every unit's
+markers: their playing marker sounds stop and the triggers start over. Without a registry (the game) nothing changes.
+The markers' sounds (inline SoundPlex graphs) have no override.
+
+## Effect previews
+
+`HostContext::objectFx(object)` is `fx::Library::get` (null without effects). `startBirth(fx, world, owner)` and
+`startDef(fx, def, world, owner)` run `fx::System::startBirth` / `start` with the given ObjectFx, which may be an
+editor-modified copy of the decoded one: only the effects it starts use it. `stopEffects(owner)` is `stopOwner` (live
+particles finish), `tickEffects(camera)` one 60 Hz `fx::System::tick`: the world does not tick in Edit mode, so the
+editor advances the system while its preview runs (every live effect moves with it). The editor previews as owner
+`0x7E0FFEC7`.
+
