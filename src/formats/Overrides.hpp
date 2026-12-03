@@ -127,7 +127,11 @@ struct UnitOverrides {
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
     std::vector<ProjectMeshPlacement> meshes; // project meshes (Unit::projectMeshes)
     std::map<size_t, SfxMarkerOverride> sfxMarkers; // by index in audio::parseSfxMarkers' list (not parseUnit's: sound data)
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty() && sfxMarkers.empty(); }
+    // Terrain groups' collision on or off at load, by unit model-list index (collision::CollisionMesh::
+    // setTerrainGroupEnabled's key; game::loadUnitData applies them, scripts may still toggle the group later).
+    std::map<uint32_t, bool> terrainGroups;
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty() && sfxMarkers.empty() &&
+                                terrainGroups.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -152,7 +156,8 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
 //  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}],  (asset: a .oumesh path; loadOverrides
 //    resolves a relative one against the directory above `dir`, the project root)
-//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}}}
+//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}},
+//  "terrainGroups": {"<model index>": true | false}}                          (version 2, optional)
 // Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
 // a malformed or newer document.
 inline constexpr int kOverridesVersion = 2;

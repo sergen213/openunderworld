@@ -186,6 +186,10 @@ std::optional<uint32_t> CollisionMesh::terrainGroupForModel(uint32_t modelIndex)
         if (groupModels_[g] == modelIndex) return g;
     return std::nullopt;
 }
+std::optional<uint32_t> CollisionMesh::terrainGroupModel(uint32_t group) const {
+    if (group >= groupModels_.size() || groupModels_[group] == ~0u) return std::nullopt;
+    return groupModels_[group];
+}
 std::optional<bool> CollisionMesh::terrainGroupEnabled(uint32_t modelIndex) const {
     const auto group = terrainGroupForModel(modelIndex);
     if (!group) return std::nullopt;

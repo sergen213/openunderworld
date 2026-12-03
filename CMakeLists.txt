@@ -395,7 +395,7 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_collision: unit collision meshes + markup, BVH, queries ---------------------------
-add_library(ou_collision STATIC src/collision/Collision.cpp src/collision/LevelCollision.cpp)
+add_library(ou_collision STATIC src/collision/Collision.cpp src/collision/LevelCollision.cpp src/collision/CollisionDebug.cpp)
 target_link_libraries(ou_collision PUBLIC ou_cdc glm::glm)
 target_link_libraries(ou-viewer PRIVATE ou_collision)
 if(OU_BUILD_TESTS)
@@ -564,7 +564,7 @@ add_library(ou_game STATIC src/game/Player.cpp src/game/World.cpp src/game/Input
   src/game/Water.cpp src/game/Climb.cpp src/game/Grapple.cpp src/game/Traverse.cpp src/game/WallJump.cpp src/game/ai/Enemy.cpp src/game/ai/EnemyData.cpp src/game/ai/Nav.cpp src/game/Progress.cpp
   src/game/Vehicle.cpp src/game/Weather.cpp src/game/Gadgets.cpp src/game/Camera.cpp src/game/Bend.cpp src/game/Feedback.cpp
   src/game/Melee.cpp src/game/Chart.cpp src/game/ChartShadow.cpp src/game/chart/Families.cpp src/game/chart/Generic.cpp
-  src/game/chart/Ground.cpp src/game/chart/Ledge.cpp src/game/chart/Climb.cpp)
+  src/game/chart/Ground.cpp src/game/chart/Ledge.cpp src/game/chart/Climb.cpp src/game/WorldDebug.cpp)
 target_sources(ou_game PRIVATE src/game/chart/Jump.cpp) # chart group J (jump / air)
 target_sources(ou_game PRIVATE src/game/Placement.cpp) # editor placement edits (docs/EDITOR_HOOKS.md)
 target_sources(ou_game PRIVATE src/game/EventGraph.cpp) # editor event graphs (docs/EDITOR_HOOKS.md)

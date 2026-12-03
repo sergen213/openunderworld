@@ -5,12 +5,14 @@
 #include "cdc/Cdc.hpp"
 #include "cine/Cine.hpp"
 #include "formats/ProjectMesh.hpp"
+#include "formats/Overrides.hpp"
 #include "script/Script.hpp"
 
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -289,6 +291,11 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
     UnitData u;
     u.name = name;
     u.col = collision::loadLevelCollision(*drm);
+    if (const auto r = formats::unitOverrides()) // the editor's terrain group overrides (none in the game)
+        if (const auto* o = r->find(name))
+            for (const auto& [model, on] : o->terrainGroups)
+                if (!u.col.setTerrainGroupEnabled(model, on))
+                    std::fprintf(stderr, "overrides: %s has no terrain group of model %u\n", name.c_str(), model);
     const auto water = findWater(bigfile, *drm);
     u.col.markup.insert(u.col.markup.end(), water.begin(), water.end());
     auto unit = formats::parseUnit(*drm);

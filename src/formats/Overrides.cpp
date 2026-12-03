@@ -89,7 +89,8 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
            environment == o.environment && water == o.water && std::ranges::equal(added, o.added, sameAdded) &&
-           meshes == o.meshes && sfxMarkers == o.sfxMarkers;
+           meshes == o.meshes && sfxMarkers == o.sfxMarkers &&
+           terrainGroups == o.terrainGroups;
 }
 
 std::optional<WaterValues> WaterValues::read(std::span<const uint8_t> d) {
@@ -342,6 +343,10 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
         json& water = j["water"] = json::object();
         for (const auto& [uid, e] : o.water) water[std::to_string(uid)] = {{"original", waterJson(e.original)}, {"values", waterJson(e.values)}};
     }
+    if (!o.terrainGroups.empty()) {
+        json& groups = j["terrainGroups"] = json::object();
+        for (const auto& [model, on] : o.terrainGroups) groups[std::to_string(model)] = on;
+    }
     if (!o.added.empty()) {
         json& added = j["added"] = json::array();
         for (const auto& a : o.added) {
@@ -418,6 +423,15 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
         if (const auto it = j.find("water"); it != j.end())
             for (const auto& [k, r] : it->items())
                 o.water[int32_t(key(k, "water"))] = {waterFrom(r.at("original")), waterFrom(r.at("values"))};
+        if (const auto it = j.find("terrainGroups"); it != j.end()) {
+            if (!it->is_object()) bad("terrainGroups: expected an object");
+            for (const auto& [k, r] : it->items()) {
+                const int64_t model = key(k, "terrainGroups");
+                if (model < 0 || model > INT32_MAX) bad("terrainGroups: bad model index " + k);
+                if (!r.is_boolean()) bad("terrainGroups " + k + ": expected true or false");
+                o.terrainGroups[uint32_t(model)] = r.get<bool>();
+            }
+        }
         if (const auto it = j.find("added"); it != j.end())
             for (const auto& r : *it) {
                 AddedIntro a;

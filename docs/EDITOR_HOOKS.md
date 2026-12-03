@@ -169,6 +169,31 @@ Version 2 documents are refused by version 1 readers (`overridesFromJson` reject
 so an environment override reaches `FrameOptions::unitLook` on the next frame. Tests: `Overrides.*` in
 `tests/test_overrides.cpp` (round trip, apply, version 1 records, mismatch, bad documents).
 
+## Physics and collision debug
+
+Read-only queries for the editor's physics panel and viewport overlays. None of them adds, removes, wakes or moves a
+body or constraint, so a scene that is queried steps and saves exactly as one that is not
+(`Physics.DebugViewLeavesTheSimulationAlone` compares `Scene::save()` bit for bit with contact recording on and every
+query made each step). Lines are `collision::DebugLine` (world units, RGBA8 little-endian like `render::DebugLine`).
+
+| Member | Purpose |
+|---|---|
+| `physics::Scene::debugInfo()` | Every Jolt body: `DebugKind` (terrain, collider, loose, joint, plate, joint3, hinge, ragdoll, vehicle, rope, character), the caller's key (loose / vehicle id as `uint32`, joint key, ragdoll `id << 32 \| bone`, index otherwise), terrain unit name, layer index, motion type, asleep, sensor, centre of mass, rotation, linear / angular velocity, world AABB, mass (kg, 0 = static / kinematic), friction, restitution. |
+| `physics::Scene::layerTable()` | The object layers (joint, solid, loose, vehicle, plate, lara, heavy, rope): broad-phase layer and a bit per layer it collides with, read from the scene's own filter tables. |
+| `physics::Scene::debugLines(out, draw)` | `kDrawShapes` (each body's Jolt shape as triangles, at most `kDebugMaxTriangles` a body, coloured by `debugKindColor`, grey asleep), `kDrawConstraints` (frame axes at each constraint's pivot with lines to its bodies, hinge limit arcs and slider limit segments about the joint's world axis, three-axis joint limits, gear links, vehicle suspensions / wheels / ground contacts), `kDrawContacts`, `kDrawVelocities` (0.25 s of travel; spin 30 units per rad/s), `kDrawBounds`, `kDrawCentres`. |
+| `physics::Scene::recordContacts(on)` / `contacts()` | While on, the contact listener copies each step's manifold points (point, normal, depth; at most `kDebugMaxContacts`) as Jolt reports them (added and persisted contacts; sleeping bodies report none). Off by default; turning it off clears the list. |
+| `physics::primLines(o, model, out)` | An object's collision primitives (`ObjectPhysics::prims`: box, sphere, capsule along local Z) at a world pose, solid ones and the rest in two colours. Mass properties: `physics::massProps(o)`. Friction and restitution are not decoded from the data (Jolt's defaults, or `Joint3::friction`). |
+| `collision::terrainLines / dynamicLines / markupLines / cameraLines` | `CollisionDebug.hpp`: terrain faces coloured solid / passable / disabled terrain group, the moving solids, markup polylines and MarkUp boxes (water volumes are type 10) in `markupColor(type)`, camera record polylines with tangent ticks and their markup links, focus points with their radius. `DebugFilter` limits by distance from an eye and by a line budget. |
+| `collision::CollisionMesh::terrainGroupCount / terrainGroupModel / terrainGroupIndexEnabled` | Terrain groups by index (`Face::group`): how many, the unit model-list index (the `setTerrainGroupEnabled` key), enabled. |
+| `collision::boxLines / sphereLines / capsuleLines / crossLines / probeLines` | Shape helpers. |
+| `BodyDebug::owner`, `game::bodyOwner(body)` | A collider's `Dynamic::id`; `bodyOwner` maps any body to the intro uid World keyed it by (loose uid or piece `-(uid*64+k+1)`, joint / plate / joint3 `uid << 32 \| index`, ragdoll / vehicle uid, collider owner; 0 none). |
+| `Scene::kDrawSleeping` | Grey for sleeping bodies in `debugLines` (part of `kDrawAll`); without it they keep their kind's colour. |
+| `game::World::recordPhysicsContacts(on)` | `Scene::recordContacts` on the World's scene (the editor's only write to it; no simulation change). A fresh World (PIE Stop) starts with it off. |
+| `game::laraCollisionDebug(world)` / `laraDebugLines` | `game/WorldDebug.hpp`: Lara's capsule (feet + stepUp + radius to her standing or crouched top) and her ground probe with its hit, as `Player` casts them. |
+
+Tests: `Physics.DebugViewLeavesTheSimulationAlone`, `Collision.DebugEmittersDrawWhatTheyAreGiven`,
+`CollisionRealData.DebugTerrainLinesShowDisabledGroups`.
+
 ## Water volume overrides
 
 `UnitOverrides::water` (format version 2): per `watervolume` intro uid a `WaterOverride {original, values}` of
@@ -218,3 +243,11 @@ particles finish), `tickEffects(camera)` one 60 Hz `fx::System::tick`: the world
 editor advances the system while its preview runs (every live effect moves with it). The editor previews as owner
 `0x7E0FFEC7`.
 
+## Terrain group overrides
+
+`UnitOverrides::terrainGroups` (optional key `"terrainGroups": {"<model index>": bool}` of a version 2 document): a
+terrain group's collision on or off as its unit's collision loads, keyed like `CollisionMesh::setTerrainGroupEnabled`
+(the unit model-list index scripts toggle groups by). `game::loadUnitData` applies them; a model the unit has no group
+for is logged (`overrides: <unit> has no terrain group of model N`). Scripts may still toggle the group afterwards, as
+in the game. Like the other unit data they reach a loaded unit when it re-enters. Tests: `Overrides.TerrainGroupsRoundTrip`,
+`GameReal.LoadUnitDataAppliesTerrainGroupOverride`.

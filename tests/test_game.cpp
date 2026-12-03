@@ -1,5 +1,6 @@
 #include "game/Game.hpp"
 #include "game/Weather.hpp"
+#include "game/WorldDebug.hpp"
 #include "config/Config.hpp"
 
 #include "cdc/Cdc.hpp"
@@ -2211,6 +2212,24 @@ TEST(GameReal, FindWaterAppliesWaterOverride) {
     e.original.depth += 1; // made for other data: ignored
     formats::setUnitOverrides(bf, {{"l4_pool", o}});
     EXPECT_EQ(game::findWater(bf, unit)[0].points, before[0].points);
+}
+
+// A terrain group override turns the group off as the unit's collision loads (l4_pool: model 0 = group 1), and the
+// published set's removal brings it back; an unknown model changes nothing.
+TEST(GameReal, LoadUnitDataAppliesTerrainGroupOverride) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    struct Clear { ~Clear() { formats::clearUnitOverrides(); } } clear;
+    EXPECT_EQ(game::loadUnitData(bf, "l4_pool").col.terrainGroupEnabled(0), true);
+    formats::UnitOverrides o;
+    o.terrainGroups = {{0, false}, {9999, false}};
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    const auto u = game::loadUnitData(bf, "l4_pool");
+    EXPECT_EQ(u.col.terrainGroupEnabled(0), false);
+    EXPECT_FALSE(u.col.terrainGroupIndexEnabled(1));
+    EXPECT_EQ(u.col.terrainGroupEnabled(5), true);
+    formats::clearUnitOverrides();
+    EXPECT_EQ(game::loadUnitData(bf, "l4_pool").col.terrainGroupEnabled(0), true);
 }
 
 // ---- swimming (real data) ---------------------------------------------------------------------
@@ -10925,4 +10944,34 @@ TEST(GameReal, EitrPitKillsInTheYggdrasilHall) {
     EXPECT_GT(died, 5) << "not before she is in it";
     EXPECT_LT(w.player().state().pos.z, -2250.0f) << "as her feet go under the surface";
     EXPECT_LT(died, 120);
+}
+
+// The editor's view of Lara's collision (game/WorldDebug.hpp): her standing capsule over her feet and the ground probe
+// meeting the floor she stands on.
+TEST(GameReal, LaraCollisionDebugIsHerCapsuleAndGroundProbe) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto bytes = bf.read("pc-w\\l2_junglehub.drm");
+    ASSERT_TRUE(bytes);
+    const auto col = collision::loadLevelCollision(cdc::parseDrm(std::move(*bytes)));
+    const auto anims = game::loadLaraAnims(bf);
+    const auto g = col.groundProbe(vec3(-7035.4f, 19594.8f, 6570.7f), 100);
+    ASSERT_TRUE(g);
+    game::World w(col, anims, game::Spawn{g->point, 0});
+    for (int i = 0; i < 10; ++i) w.tick({});
+    const auto& s = w.player().state();
+    ASSERT_EQ(s.state, State::Idle);
+    const auto& t = w.player().tuning();
+    const auto d = game::laraCollisionDebug(w);
+    EXPECT_EQ(d.radius, t.radius);
+    EXPECT_NEAR(glm::distance(d.a, s.pos + vec3(0, 0, t.stepUp + t.radius)), 0, 1e-3f);
+    EXPECT_NEAR(glm::distance(d.b, s.pos + vec3(0, 0, t.capsuleTop - t.radius)), 0, 1e-3f);
+    ASSERT_TRUE(d.ground);
+    EXPECT_NEAR(d.ground->point.z, s.pos.z, 2.0f);
+    EXPECT_GT(d.ground->normal.z, 0.9f);
+    std::vector<collision::DebugLine> lines;
+    const size_t n = game::laraDebugLines(w, lines);
+    EXPECT_EQ(n, lines.size());
+    EXPECT_GT(std::ranges::count(lines, collision::rgba(0xFF, 0xFF, 0xFF), &collision::DebugLine::color), 20);
+    EXPECT_EQ(std::ranges::count(lines, collision::rgba(0x40, 0xFF, 0x40), &collision::DebugLine::color), 4); // hit cross + normal
 }

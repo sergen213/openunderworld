@@ -223,6 +223,11 @@ public:
     std::optional<uint32_t> terrainGroupForModel(uint32_t modelIndex) const;
     std::optional<bool> terrainGroupEnabled(uint32_t modelIndex) const;
     bool setTerrainGroupEnabled(uint32_t modelIndex, bool enabled);
+    // Terrain groups by index (Face::group): how many, the unit model-list index of one (nullopt: group 0 and others
+    // without a model), whether it is enabled (a group past the table counts as enabled, as queries treat it).
+    size_t terrainGroupCount() const { return groupModels_.size(); }
+    std::optional<uint32_t> terrainGroupModel(uint32_t group) const;
+    bool terrainGroupIndexEnabled(uint32_t group) const { return group >= groupEnabled_.size() || groupEnabled_[group]; }
 
     // Merged mesh of several built meshes (World streaming: one per loaded unit) without rebuilding a BVH over all of
     // them: appendPart adds `part`'s vertices moved by `offset`, its faces and terrain groups, and its own BVH (bounds
