@@ -87,6 +87,10 @@ formats::UnitOverrides sampleOverrides() {
     env.fogNear = 1000, env.fogFar = 9000, env.ambient[2] = 0.25f;
     o.environment = formats::EnvironmentOverride{formats::EnvironmentValues::of(env), formats::EnvironmentValues::of(env)};
     o.environment->values.fogFar = 4000, o.environment->values.sunColor = {1, 0.5f, 0.25f}, o.environment->values.pssmSplits[0] = 0.03f;
+    formats::WaterValues w;
+    w.halfExtents = {100, 200, 50}, w.waves = true, w.waveScale = 2, w.wave[1] = {0.01f, 0.02f, 0.5f, 1.5f};
+    o.water[11] = {w, w};
+    o.water[11].values.depth = 30, o.water[11].values.flowLevel = true;
     o.added.push_back({formats::editorUid(1), std::nullopt, 6, {7, 8, 9}, {0, 0.5f, 0}, std::nullopt, {0, 0, 0, 0}, 4});
     o.added.push_back({formats::editorUid(2), 11, 4, {1, 1, 1}, {}, std::array{3.f, 3.f, 3.f}, {1, 0, 0, 0}, 0});
     return o;
@@ -201,12 +205,38 @@ TEST(Overrides, Version1LightsAndEnvironmentMismatch) {
     EXPECT_EQ(v.environment.fogFar, 9000.f);
 }
 
+// Water records: read from intro data, applied by game::findWater; applyOverrides reports only uids without data.
+TEST(Overrides, WaterReadAndUnknownIntro) {
+    std::vector<uint8_t> data(0xB0, 0);
+    const auto put = [&](size_t o, float v) { std::memcpy(data.data() + o, &v, 4); };
+    put(0x54, 10), put(0x58, 20), put(0x5C, 30), put(0x34, 5), put(0x6C, 2), put(0x78, 0.5f), put(0x94, 0.25f), put(0x3C, 7);
+    data[0x4E] = 3; // waves + horizontal current
+    const auto w = formats::WaterValues::read(data);
+    ASSERT_TRUE(w);
+    EXPECT_EQ(w->halfExtents[2], 30.f);
+    EXPECT_EQ(w->depth, 5.f);
+    EXPECT_TRUE(w->waves && w->flowLevel);
+    EXPECT_EQ(w->wave[1][0], 0.5f);
+    EXPECT_EQ(w->wave[1][2], 0.25f);
+    EXPECT_EQ(w->flowStrength, 7.f);
+    EXPECT_FALSE(formats::WaterValues::read(std::span(data).first(0xAF)));
+
+    formats::Unit u = syntheticUnit();
+    formats::UnitOverrides o;
+    o.water[10] = {*w, *w}; // intro 10 has no data
+    o.water[11] = {*w, *w};
+    const auto skipped = formats::applyOverrides(u, o);
+    ASSERT_EQ(skipped.size(), 1u);
+    EXPECT_NE(skipped[0].find("water 10"), std::string::npos);
+}
+
 TEST(Overrides, JsonRejectsBadDocuments) {
     const auto bad = [](const std::string& s) { EXPECT_THROW(formats::overridesFromJson(s), cdc::FormatError) << s; };
     bad("not json");
     bad(R"({"schema":"other","version":1,"unit":"u"})");
     bad(R"({"schema":"ou-unit-overrides","version":3,"unit":"u"})");
     bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","environment":{"original":{},"values":{}}})");
+    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","water":{"5":{"original":{},"values":{}}}})");
     bad(R"({"schema":"ou-unit-overrides","version":1})");
     bad(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","intros":{"x":{}}})");
     bad(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","intros":{"5":{"position":[1,2]}}})");

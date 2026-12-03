@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +76,25 @@ struct EnvironmentOverride {
     EnvironmentValues original, values;
     bool operator==(const EnvironmentOverride&) const = default;
 };
+// The editable fields of a `watervolume` intro's data (game::findWater, docs/GAMEPLAY.md "Water"; version 2): offsets
+// into the intro data. Applied by findWater only while the intro's data still reads `original`.
+struct WaterValues {
+    std::array<float, 3> halfExtents{};        // +0x54 / +0x58 / +0x5C: the box's half size in its frame
+    float depth = 0;                           // +0x34: the surface that far over the bottom; 0 = the box top
+    bool waves = false;                        // +0x4E bit 1: sea waves on
+    float waveScale = 0;                       // +0x6C: the wave heights' scale
+    std::array<std::array<float, 4>, 4> wave{}; // per wave {kx +0x70 + 8i, ky +0x74 + 8i, height share +0x90 + 4i,
+                                                //           speed +0xA0 + 4i (rad/s)}
+    float flowStrength = 0, flowRadius = 0;    // +0x3C (units per 30 Hz frame), +0x40
+    bool flowLevel = false;                    // +0x4E bit 0: the current is horizontal only
+    // The intro data from its start (at least 0xB0 bytes, else nullopt).
+    static std::optional<WaterValues> read(std::span<const uint8_t> data);
+    bool operator==(const WaterValues&) const = default;
+};
+struct WaterOverride {
+    WaterValues original, values;
+    bool operator==(const WaterOverride&) const = default;
+};
 // A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
 // spline: a duplicate); without it the record is blank (no data, script or spline).
 struct AddedIntro {
@@ -91,8 +111,9 @@ struct UnitOverrides {
     std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
     std::optional<EnvironmentOverride> environment; // Unit::environment's fog, ambient, sun, shadows (not its lights)
+    std::map<int32_t, WaterOverride> water;  // by the `watervolume` intro's uniqueId (game::findWater applies them)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && added.empty(); }
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -111,6 +132,9 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "environment": {"original": E, "values": E},                                (version 2)
 //    E = {"fogColor": [3], "fogNear", "fogFar", "ambient": [3], "sunDirection": [3], "sunColor": [3],
 //         "pssmSplits": [4], "shadowBias": [2], "waterFogColor": [3], "waterFogNear", "waterFogFar", "farPlane"}
+//  "water": {"<uid>": {"original": W, "values": W}},                           (version 2)
+//    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
+//         "flowRadius", "flowLevel"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
 // Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
 // a malformed or newer document.
