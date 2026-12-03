@@ -115,6 +115,9 @@ public:
     // The render camera after the game's (and --camera's); called every drawn frame. Changes it when FrameControl::
     // freeCamera is set; may read it otherwise. Never feeds back into a tick.
     virtual void camera(render::Camera&) {}
+    // After each World::tick of the frame (several per frame when catching up or fast-forwarding): its last-tick state
+    // (script events, tickTimes) can be read here before the next tick replaces it. Read only; never changes the World.
+    virtual void ticked(const game::World&) {}
     // Just before Renderer::drawFrame: add debug lines, sceneRect, nativeUi, meshOpacity. Spans set here must point at
     // storage the editor keeps until the next frame (the GL backend caches line uploads by pointer and size).
     // `loading`: a loading-screen frame (the game draws only its 2D loading image; no scene, the World mid-load).

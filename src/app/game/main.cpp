@@ -3681,6 +3681,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             // the music / reverb are the save's again, as after a load.
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
+            if (hooks) hooks->ticked(*world);
             if (opt.frames && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
