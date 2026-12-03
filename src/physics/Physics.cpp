@@ -600,7 +600,7 @@ struct Scene::Impl {
     struct QueryFaces { std::shared_ptr<const std::vector<uint8_t>> ok; int okMask = -1; };
     struct TerrainE { Terrain t; JPH::RefConst<JPH::Shape> shape; JPH::BodyID body; bool built = false; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
     std::vector<TerrainE> terrain;
-    struct ProxyE { std::shared_ptr<const collision::CollisionMesh> shape; mat4 transform; JPH::BodyID body; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; };
+    struct ProxyE { std::shared_ptr<const collision::CollisionMesh> shape; mat4 transform; JPH::BodyID body; JPH::RefConst<JPH::Shape> query; QueryFaces faces{}; int32_t id = 0; };
     std::vector<ProxyE> proxies;
     std::vector<Weight> weights;          // Scene::setPlates, for the next step
     std::map<uint64_t, std::vector<collision::Dynamic>> plateMeshes; // Scene::setPlates: plate joint key -> collision
@@ -965,11 +965,11 @@ struct Scene::Impl {
     // ---- editor debug view: every body with its kind and the caller's key (Scene::BodyDebug::key) ----
     template <class F> void eachBody(F&& f) const {
         using K = DebugKind;
-        const auto one = [&](K k, uint64_t key, std::string_view name, JPH::BodyID id) {
-            if (!id.IsInvalid()) f(k, key, name, id);
+        const auto one = [&](K k, uint64_t key, std::string_view name, JPH::BodyID id, int32_t owner = 0) {
+            if (!id.IsInvalid()) f(k, key, name, id, owner);
         };
         for (size_t i = 0; i < terrain.size(); ++i) one(K::Terrain, i, terrain[i].t.name, terrain[i].body);
-        for (size_t i = 0; i < proxies.size(); ++i) one(K::Collider, i, {}, proxies[i].body);
+        for (size_t i = 0; i < proxies.size(); ++i) one(K::Collider, i, {}, proxies[i].body, proxies[i].id);
         for (const auto& l : loose) one(K::Loose, uint32_t(l.id), {}, l.body);
         for (const auto& e : joints) one(e.plate ? K::Plate : K::Joint, e.key, {}, e.body);
         for (const auto& e : joints3) one(K::Joint3, e.key, {}, e.body);
@@ -1380,8 +1380,8 @@ void Scene::setColliders(std::span<const collision::Dynamic> dynamics) {
     for (const auto& d : dynamics) {
         if (!d.shape) continue;
         const auto it = std::ranges::find(m.proxies, d.shape, &Impl::ProxyE::shape);
-        if (it != m.proxies.end()) next.push_back({std::move(it->shape), d.transform, it->body, std::move(it->query), std::move(it->faces)}), it->body = JPH::BodyID();
-        else next.push_back({d.shape, d.transform, {}});
+        if (it != m.proxies.end()) next.push_back({std::move(it->shape), d.transform, it->body, std::move(it->query), std::move(it->faces), d.id}), it->body = JPH::BodyID();
+        else next.push_back({d.shape, d.transform, {}, {}, {}, d.id});
     }
     for (auto& p : m.proxies) m.remove(p.body);
     m.proxies = std::move(next);
@@ -2155,12 +2155,12 @@ uint32_t Scene::debugKindColor(DebugKind k) {
 std::vector<Scene::BodyDebug> Scene::debugInfo() const {
     const Impl& m = *impl_;
     std::vector<BodyDebug> out;
-    m.eachBody([&](DebugKind kind, uint64_t key, std::string_view name, JPH::BodyID id) {
+    m.eachBody([&](DebugKind kind, uint64_t key, std::string_view name, JPH::BodyID id, int32_t owner) {
         JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), id);
         if (!lock.Succeeded()) return;
         const JPH::Body& b = lock.GetBody();
         BodyDebug d;
-        d.kind = kind, d.key = key, d.name = std::string(name), d.layer = uint8_t(b.GetObjectLayer());
+        d.kind = kind, d.key = key, d.owner = owner, d.name = std::string(name), d.layer = uint8_t(b.GetObjectLayer());
         d.motion = b.IsStatic() ? Motion::Static : b.IsKinematic() ? Motion::Kinematic : Motion::Dynamic;
         d.asleep = !b.IsStatic() && !b.IsActive(), d.sensor = b.IsSensor();
         d.pos = U(b.GetCenterOfMassPosition()), d.rot = G(b.GetRotation());
@@ -2196,11 +2196,11 @@ size_t Scene::debugLines(std::vector<collision::DebugLine>& out, uint32_t draw) 
     const Impl& m = *impl_;
     const size_t before = out.size();
     const auto line = [&](vec3 a, vec3 b, uint32_t c) { out.push_back({a, b, c}); };
-    m.eachBody([&](DebugKind kind, uint64_t, std::string_view, JPH::BodyID id) {
+    m.eachBody([&](DebugKind kind, uint64_t, std::string_view, JPH::BodyID id, int32_t) {
         JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), id);
         if (!lock.Succeeded()) return;
         const JPH::Body& b = lock.GetBody();
-        const uint32_t c = !b.IsStatic() && !b.IsActive() ? kDebugAsleep : debugKindColor(kind);
+        const uint32_t c = (draw & kDrawSleeping) && !b.IsStatic() && !b.IsActive() ? kDebugAsleep : debugKindColor(kind);
         const vec3 com = U(b.GetCenterOfMassPosition());
         if (draw & kDrawShapes) {
             const JPH::TransformedShape ts = b.GetTransformedShape();

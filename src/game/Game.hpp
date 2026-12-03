@@ -1315,6 +1315,8 @@ public:
     // Object collision and physics doors (src/physics, docs/formats/PHYSICS.md): the solid primitives of script()'s
     // doors and push blocks are collision().dynamics (following their pose); rigid-body doors swing on a hinge.
     const physics::Scene& physics() const { return physics_; }
+    // The editor's contact view (physics::Scene::recordContacts): a copy of each step's contacts, no simulation change.
+    void recordPhysicsContacts(bool on) { physics_.recordContacts(on); }
     bool sendUberCommand(int32_t uid, uint32_t commandIndex);
     // A bullet in direction `dir` struck uber object `uid`'s collision: an impulse on each of its simulated joints that
     // has a range watch (tru.exe: the bullet's Havok impulse; l1 column 32 section 12 slides out of its range and takes

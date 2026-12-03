@@ -327,3 +327,25 @@ TEST(OverridesReal, RegistryReachesParseUnitAndScenes) {
     formats::clearUnitOverrides();
     expectSameUnit(formats::parseUnit(ball), ballOriginal);
 }
+
+// Terrain group overrides (game::loadUnitData applies them at collision load): JSON round trip, equality, and refused
+// malformed entries.
+TEST(Overrides, TerrainGroupsRoundTrip) {
+    formats::UnitOverrides o;
+    o.terrainGroups = {{0, false}, {5, true}};
+    EXPECT_FALSE(o.empty());
+    const auto [unit, back] = formats::overridesFromJson(formats::overridesToJson("l4_pool", o));
+    EXPECT_EQ(unit, "l4_pool");
+    EXPECT_EQ(back.terrainGroups, o.terrainGroups);
+    EXPECT_TRUE(back == o);
+    formats::UnitOverrides other = o;
+    other.terrainGroups[5] = false;
+    EXPECT_FALSE(other == o);
+    const auto doc = [](const char* groups) {
+        return std::string(R"({"schema": "ou-unit-overrides", "version": 2, "unit": "u", "terrainGroups": )") + groups + "}";
+    };
+    EXPECT_THROW(formats::overridesFromJson(doc(R"({"3": 1})")), cdc::FormatError);
+    EXPECT_THROW(formats::overridesFromJson(doc(R"({"-1": false})")), cdc::FormatError);
+    EXPECT_THROW(formats::overridesFromJson(doc(R"([false])")), cdc::FormatError);
+    EXPECT_EQ(formats::overridesFromJson(doc(R"({"3": false})")).second.terrainGroups.at(3), false);
+}

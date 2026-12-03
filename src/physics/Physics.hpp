@@ -466,6 +466,7 @@ public:
         // uint64(uint32(id)) << 32 | bone; character: 0.
         uint64_t key = 0;
         std::string name;          // terrain: the unit's name
+        int32_t owner = 0;         // collider: the setColliders Dynamic::id (its owner intro)
         uint8_t layer = 0;         // index into layerTable()
         Motion motion = Motion::Dynamic;
         bool asleep = false;       // a non-static body the solver is not stepping
@@ -483,12 +484,13 @@ public:
     struct LayerDebug { std::string_view name; uint8_t broadPhase = 0; uint32_t collides = 0; };
     std::vector<LayerDebug> layerTable() const;
     // Wireframes as of the last step, world units. kDrawShapes: each body's Jolt shape as triangles (at most
-    // kDebugMaxTriangles a body), coloured by kind, grey while asleep; kDrawConstraints: each constraint's frame axes at
+    // kDebugMaxTriangles a body), coloured by kind (kDrawSleeping: grey while asleep); kDrawConstraints: each constraint's frame axes at
     // its pivot with lines to its bodies, hinge / slider limit arcs and segments, three-axis joint limits, vehicle
     // suspensions; kDrawContacts: recordContacts' points and normals; kDrawVelocities: linear (0.25 s of travel) and
     // angular velocity; kDrawBounds: AABBs; kDrawCentres: a cross at each centre of mass. Returns the lines appended.
     enum DebugDraw : uint32_t {
-        kDrawShapes = 1, kDrawConstraints = 2, kDrawContacts = 4, kDrawVelocities = 8, kDrawBounds = 16, kDrawCentres = 32, kDrawAll = 63
+        kDrawShapes = 1, kDrawConstraints = 2, kDrawContacts = 4, kDrawVelocities = 8, kDrawBounds = 16, kDrawCentres = 32,
+        kDrawSleeping = 64, kDrawAll = 127
     };
     static constexpr int kDebugMaxTriangles = 4096;
     size_t debugLines(std::vector<collision::DebugLine>& out, uint32_t draw = kDrawAll) const;

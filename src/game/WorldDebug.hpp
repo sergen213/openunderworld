@@ -3,6 +3,7 @@
 #pragma once
 
 #include "collision/CollisionDebug.hpp"
+#include "physics/Physics.hpp"
 
 #include <glm/vec3.hpp>
 
@@ -22,5 +23,10 @@ struct LaraCollisionDebug {
 LaraCollisionDebug laraCollisionDebug(const World& world);
 // The capsule (white) and the probe (cyan; its hit point and normal green), returning the lines appended.
 size_t laraDebugLines(const World& world, std::vector<collision::DebugLine>& out);
+// The intro uid a body of World::physics() belongs to, by World's keys (stepPhysics, Objects.cpp): loose bodies their
+// uid (pieces and freed uber sections: -(uid * 64 + k + 1)), joints / plates / three-axis joints uid << 32 | index,
+// ragdolls and vehicles their uid, colliders their Dynamic owner; 0: none (terrain, hinge bodies, rope bends, Lara's
+// proxy and ragdoll).
+int32_t bodyOwner(const physics::Scene::BodyDebug& b);
 
 } // namespace ou::game

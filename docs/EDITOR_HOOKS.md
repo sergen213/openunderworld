@@ -161,11 +161,13 @@ query made each step). Lines are `collision::DebugLine` (world units, RGBA8 litt
 | `collision::terrainLines / dynamicLines / markupLines / cameraLines` | `CollisionDebug.hpp`: terrain faces coloured solid / passable / disabled terrain group, the moving solids, markup polylines and MarkUp boxes (water volumes are type 10) in `markupColor(type)`, camera record polylines with tangent ticks and their markup links, focus points with their radius. `DebugFilter` limits by distance from an eye and by a line budget. |
 | `collision::CollisionMesh::terrainGroupCount / terrainGroupModel / terrainGroupIndexEnabled` | Terrain groups by index (`Face::group`): how many, the unit model-list index (the `setTerrainGroupEnabled` key), enabled. |
 | `collision::boxLines / sphereLines / capsuleLines / crossLines / probeLines` | Shape helpers. |
+| `BodyDebug::owner`, `game::bodyOwner(body)` | A collider's `Dynamic::id`; `bodyOwner` maps any body to the intro uid World keyed it by (loose uid or piece `-(uid*64+k+1)`, joint / plate / joint3 `uid << 32 \| index`, ragdoll / vehicle uid, collider owner; 0 none). |
+| `Scene::kDrawSleeping` | Grey for sleeping bodies in `debugLines` (part of `kDrawAll`); without it they keep their kind's colour. |
+| `game::World::recordPhysicsContacts(on)` | `Scene::recordContacts` on the World's scene (the editor's only write to it; no simulation change). A fresh World (PIE Stop) starts with it off. |
 | `game::laraCollisionDebug(world)` / `laraDebugLines` | `game/WorldDebug.hpp`: Lara's capsule (feet + stepUp + radius to her standing or crouched top) and her ground probe with its hit, as `Player` casts them. |
 
 Tests: `Physics.DebugViewLeavesTheSimulationAlone`, `Collision.DebugEmittersDrawWhatTheyAreGiven`,
 `CollisionRealData.DebugTerrainLinesShowDisabledGroups`.
-
 
 ## Water volume overrides
 
@@ -177,3 +179,12 @@ the data still reads `original`, so swimming, buoyancy, the under-water view, `F
 sea's wave registers follow. Like other unit data they take effect when the unit loads (`World::reenterUnit()`).
 `applyOverrides` only reports uids without intro data. Tests: `Overrides.WaterReadAndUnknownIntro`, the JSON round
 trip, `GameReal.FindWaterAppliesWaterOverride`.
+
+## Terrain group overrides
+
+`UnitOverrides::terrainGroups` (optional key `"terrainGroups": {"<model index>": bool}` of a version 2 document): a
+terrain group's collision on or off as its unit's collision loads, keyed like `CollisionMesh::setTerrainGroupEnabled`
+(the unit model-list index scripts toggle groups by). `game::loadUnitData` applies them; a model the unit has no group
+for is logged (`overrides: <unit> has no terrain group of model N`). Scripts may still toggle the group afterwards, as
+in the game. Like the other unit data they reach a loaded unit when it re-enters. Tests: `Overrides.TerrainGroupsRoundTrip`,
+`GameReal.LoadUnitDataAppliesTerrainGroupOverride`.

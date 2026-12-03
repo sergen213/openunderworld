@@ -113,7 +113,12 @@ struct UnitOverrides {
     std::optional<EnvironmentOverride> environment; // Unit::environment's fog, ambient, sun, shadows (not its lights)
     std::map<int32_t, WaterOverride> water;  // by the `watervolume` intro's uniqueId (game::findWater applies them)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty(); }
+    // Terrain groups' collision on or off at load, by unit model-list index (collision::CollisionMesh::
+    // setTerrainGroupEnabled's key; game::loadUnitData applies them, scripts may still toggle the group later).
+    std::map<uint32_t, bool> terrainGroups;
+    bool empty() const {
+        return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && terrainGroups.empty();
+    }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -135,7 +140,8 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "water": {"<uid>": {"original": W, "values": W}},                           (version 2)
 //    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
 //         "flowRadius", "flowLevel"}
-//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
+//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
+//  "terrainGroups": {"<model index>": true | false}}                          (version 2, optional)
 // Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
 // a malformed or newer document.
 inline constexpr int kOverridesVersion = 2;

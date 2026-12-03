@@ -28,4 +28,19 @@ size_t laraDebugLines(const World& world, std::vector<collision::DebugLine>& out
     return out.size() - before;
 }
 
+int32_t bodyOwner(const physics::Scene::BodyDebug& b) {
+    using K = physics::Scene::DebugKind;
+    switch (b.kind) {
+    case K::Loose: {
+        const int32_t id = int32_t(uint32_t(b.key));
+        return id > 0 ? id : id < 0 ? (-id - 1) / 64 : 0; // pieceId(uid, k) = -(uid * 64 + k + 1)
+    }
+    case K::Joint: case K::Plate: case K::Joint3: return int32_t(b.key >> 32);
+    case K::Ragdoll: return std::max(int32_t(uint32_t(b.key >> 32)), 0); // Lara's: -1
+    case K::Vehicle: return int32_t(uint32_t(b.key));
+    case K::Collider: return b.owner;
+    default: return 0;
+    }
+}
+
 } // namespace ou::game

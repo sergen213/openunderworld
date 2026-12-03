@@ -2214,6 +2214,24 @@ TEST(GameReal, FindWaterAppliesWaterOverride) {
     EXPECT_EQ(game::findWater(bf, unit)[0].points, before[0].points);
 }
 
+// A terrain group override turns the group off as the unit's collision loads (l4_pool: model 0 = group 1), and the
+// published set's removal brings it back; an unknown model changes nothing.
+TEST(GameReal, LoadUnitDataAppliesTerrainGroupOverride) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    struct Clear { ~Clear() { formats::clearUnitOverrides(); } } clear;
+    EXPECT_EQ(game::loadUnitData(bf, "l4_pool").col.terrainGroupEnabled(0), true);
+    formats::UnitOverrides o;
+    o.terrainGroups = {{0, false}, {9999, false}};
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    const auto u = game::loadUnitData(bf, "l4_pool");
+    EXPECT_EQ(u.col.terrainGroupEnabled(0), false);
+    EXPECT_FALSE(u.col.terrainGroupIndexEnabled(1));
+    EXPECT_EQ(u.col.terrainGroupEnabled(5), true);
+    formats::clearUnitOverrides();
+    EXPECT_EQ(game::loadUnitData(bf, "l4_pool").col.terrainGroupEnabled(0), true);
+}
+
 // ---- swimming (real data) ---------------------------------------------------------------------
 
 // l4_pool: the watervolume intro is linked to the goo surface (ca_goo_pool_watersurface, z 2699.3). Lara
