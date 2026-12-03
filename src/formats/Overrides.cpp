@@ -294,6 +294,7 @@ std::map<std::string, UnitOverrides> loadOverrides(const std::filesystem::path& 
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+        if (entry.path().stem().extension() == ".graph") continue; // <unit>.graph.json: an event graph (game/EventGraph.hpp)
         std::ifstream f(entry.path(), std::ios::binary);
         std::stringstream s;
         s << f.rdbuf();
