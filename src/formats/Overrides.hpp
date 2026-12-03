@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,12 +50,51 @@ struct LightValues {
     std::array<float, 3> position{}, direction{}, color{};
     float radius = 0, coneInner = 0, coneOuter = 0;
     bool shadow = false, lit = true;
+    // Version 2 (scene::Light; unset in a version-1 record: neither compared nor applied): spot apex cone radius, the
+    // camera-distance fade (fadeRange 0 = none), the flicker table's period (seconds; only with a flicker table).
+    std::optional<float> nearWidth, fadeDistance, fadeRange, flickerPeriod;
     static LightValues of(const scene::Light& l);
     void to(scene::Light& l) const;
+    // `record` (of() a parsed light) is the light this was made from: every field this one has is equal there.
+    bool matches(const LightValues& record) const;
     bool operator==(const LightValues&) const = default;
 };
 struct LightOverride {
     LightValues original, values;
+};
+// The editable fields of a unit's environment (scene::Environment, version 2); applied only while the unit's own
+// values still equal `original`.
+struct EnvironmentValues {
+    std::array<float, 3> fogColor{}, ambient{}, sunDirection{}, sunColor{}, waterFogColor{};
+    float fogNear = 0, fogFar = 0, waterFogNear = 0, waterFogFar = 0, farPlane = 0;
+    std::array<float, 4> pssmSplits{};
+    std::array<float, 2> shadowBias{};
+    static EnvironmentValues of(const scene::Environment& e);
+    void to(scene::Environment& e) const;
+    bool operator==(const EnvironmentValues&) const = default;
+};
+struct EnvironmentOverride {
+    EnvironmentValues original, values;
+    bool operator==(const EnvironmentOverride&) const = default;
+};
+// The editable fields of a `watervolume` intro's data (game::findWater, docs/GAMEPLAY.md "Water"; version 2): offsets
+// into the intro data. Applied by findWater only while the intro's data still reads `original`.
+struct WaterValues {
+    std::array<float, 3> halfExtents{};        // +0x54 / +0x58 / +0x5C: the box's half size in its frame
+    float depth = 0;                           // +0x34: the surface that far over the bottom; 0 = the box top
+    bool waves = false;                        // +0x4E bit 1: sea waves on
+    float waveScale = 0;                       // +0x6C: the wave heights' scale
+    std::array<std::array<float, 4>, 4> wave{}; // per wave {kx +0x70 + 8i, ky +0x74 + 8i, height share +0x90 + 4i,
+                                                //           speed +0xA0 + 4i (rad/s)}
+    float flowStrength = 0, flowRadius = 0;    // +0x3C (units per 30 Hz frame), +0x40
+    bool flowLevel = false;                    // +0x4E bit 0: the current is horizontal only
+    // The intro data from its start (at least 0xB0 bytes, else nullopt).
+    static std::optional<WaterValues> read(std::span<const uint8_t> data);
+    bool operator==(const WaterValues&) const = default;
+};
+struct WaterOverride {
+    WaterValues original, values;
+    bool operator==(const WaterOverride&) const = default;
 };
 // A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
 // spline: a duplicate); without it the record is blank (no data, script or spline).
@@ -71,9 +111,11 @@ struct UnitOverrides {
     std::map<int32_t, IntroOverride> intros; // by Intro::uniqueId
     std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
+    std::optional<EnvironmentOverride> environment; // Unit::environment's fog, ambient, sun, shadows (not its lights)
+    std::map<int32_t, WaterOverride> water;  // by the `watervolume` intro's uniqueId (game::findWater applies them)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
     std::vector<ProjectMeshPlacement> meshes; // project meshes (Unit::projectMeshes)
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty() && meshes.empty(); }
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -82,17 +124,25 @@ struct UnitOverrides {
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 
 // JSON, one document per unit (the editor project's levels/<unit>.json):
-// {"schema": "ou-unit-overrides", "version": 1, "unit": "l4_pool",
+// {"schema": "ou-unit-overrides", "version": 2, "unit": "l4_pool",
 //  "intros": {"<uid>": {"position": [x,y,z], "rotation": [x,y,z], "scale": [x,y,z], "objectId": n,
 //                       "flags": [b0,b1,b2,b3], "deleted": true}},
 //  "imfs": {"<index>": {"original": [16], "matrix": [16]}},
 //  "lights": {"<index>": {"original": L, "values": L}},
-//    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit"}
+//    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit",
+//         "nearWidth"?, "fadeDistance"?, "fadeRange"?, "flickerPeriod"?}   (the optional ones: version 2)
+//  "environment": {"original": E, "values": E},                                (version 2)
+//    E = {"fogColor": [3], "fogNear", "fogFar", "ambient": [3], "sunDirection": [3], "sunColor": [3],
+//         "pssmSplits": [4], "shadowBias": [2], "waterFogColor": [3], "waterFogNear", "waterFogFar", "farPlane"}
+//  "water": {"<uid>": {"original": W, "values": W}},                           (version 2)
+//    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
+//         "flowRadius", "flowLevel"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
 //  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}]}  (asset: a .oumesh path; loadOverrides
 //    resolves a relative one against the directory above `dir`, the project root)
-// Every key but schema / version / unit is optional. Throws cdc::FormatError on a malformed or newer document.
-inline constexpr int kOverridesVersion = 1;
+// Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
+// a malformed or newer document.
+inline constexpr int kOverridesVersion = 2;
 std::string overridesToJson(const std::string& unit, const UnitOverrides& o);
 std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view json); // {unit name, overrides}
 // Every *.json in `dir` (the project's levels/), keyed by its "unit" (which must equal the file stem). Throws

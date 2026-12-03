@@ -137,3 +137,40 @@ section id range. A placement whose file cannot be read is a scene warning and n
 |---|---|---|
 | `HostContext::drawMs` | CPU time of the last frame's `Renderer::drawFrame` (command recording and submission, not the GPU), ms; written by `gameMain` after each scene draw | two clock reads per frame |
 | `Renderer::gpuPasses()` | Vulkan with `OU_VK_PRESENT_STATS` set at start: the last timed frame's GPU time per pass (`{name, ms}`: uploads + BLAS refits, TLAS update, shadow map, planar reflection, scene draws, copies + screen readers, Enhanced water, fx + lines, FSR masks, sun shafts, post, FSR / FG / end); empty otherwise and on GL | a copy of 12 values; the timestamps exist only with the variable |
+
+## Rendering settings from the editor
+
+| Member | Purpose |
+|---|---|
+| `HostContext::setGraphics(g, d)` | The AUDIO/VISUAL > GRAPHICS apply path (live; a renderer change swaps the backend). While an editor is attached no graphics are written back to `--config`'s file, neither the editor's nor the in-game menu's: the editor keeps its own in its preferences. |
+| `HostContext::setBrightness(b)` | The post pass's gamma (`gfx->brightness`, clamped to 0.5..2), live; `setGraphics` keeps brightness as the menu slider owns it. |
+| `HostContext::timeOfDayHours()` | The hour (0..24) the last frame's time of day showed; negative when none applies (mode Default, an indoor unit). |
+| `HostContext::setTimeOfDayHours(h)` | Re-phases the cycle (`TimeOfDay::Cycle`, game time) so it shows `h` now. Day / Night are fixed hours (12:00 / 21:00). |
+
+## Light and environment overrides (format version 2)
+
+`formats::UnitOverrides` version 2 adds two editable parts, applied by `parseUnit` like the version 1 records:
+
+- Light records (`LightValues`) gain optional `nearWidth`, `fadeDistance`, `fadeRange` and `flickerPeriod`. A record
+  without them (every version 1 document) neither compares nor sets them, so old documents still apply.
+- `environment` (`EnvironmentOverride {original, values}` of `EnvironmentValues`): the unit's fog colour / near / far,
+  under-water fog colour / near / far, ambient, sun direction and colour, PSSM split fractions, shadow depth / slope
+  bias and far plane (`scene::Environment`). Like the other records it applies only while the unit's own values equal
+  `original` (otherwise `applyOverrides` reports "environment: the unit's values are not the ones the override was
+  made for").
+
+Version 2 documents are refused by version 1 readers (`overridesFromJson` rejects a newer `version`).
+`HostContext::rebuildScene()` now also drops the cached per-unit looks (`effects.unitWater`: fog, ambient, sun, water),
+so an environment override reaches `FrameOptions::unitLook` on the next frame. Tests: `Overrides.*` in
+`tests/test_overrides.cpp` (round trip, apply, version 1 records, mismatch, bad documents).
+
+## Water volume overrides
+
+`UnitOverrides::water` (format version 2): per `watervolume` intro uid a `WaterOverride {original, values}` of
+`formats::WaterValues`: half extents (+0x54..+0x5C), depth (+0x34), sea waves on (+0x4E bit 1), wave scale (+0x6C),
+four waves (kx, ky, height share, speed), current strength / radius (+0x3C / +0x40) and horizontal-only (+0x4E bit 0).
+`WaterValues::read(data)` decodes them from the intro data; `game::findWater` applies the published set's values while
+the data still reads `original`, so swimming, buoyancy, the under-water view, `FrameOptions::waterVolumes` and the
+sea's wave registers follow. Like other unit data they take effect when the unit loads (`World::reenterUnit()`).
+`applyOverrides` only reports uids without intro data. Tests: `Overrides.WaterReadAndUnknownIntro`, the JSON round
+trip, `GameReal.FindWaterAppliesWaterOverride`.

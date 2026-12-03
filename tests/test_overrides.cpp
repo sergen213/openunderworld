@@ -32,6 +32,7 @@ formats::Unit syntheticUnit() {
     scene::Light l;
     l.position[0] = 5, l.color[1] = 2, l.radius = 300;
     u.environment.lights = {l};
+    u.environment.fogNear = 1000, u.environment.fogFar = 9000, u.environment.ambient[2] = 0.25f;
     return u;
 }
 
@@ -81,7 +82,15 @@ formats::UnitOverrides sampleOverrides() {
     l.position[0] = 5, l.color[1] = 2, l.radius = 300;
     o.lights[0].original = formats::LightValues::of(l);
     o.lights[0].values = o.lights[0].original;
-    o.lights[0].values.radius = 900, o.lights[0].values.lit = false;
+    o.lights[0].values.radius = 900, o.lights[0].values.lit = false, o.lights[0].values.fadeRange = 250.f;
+    scene::Environment env;
+    env.fogNear = 1000, env.fogFar = 9000, env.ambient[2] = 0.25f;
+    o.environment = formats::EnvironmentOverride{formats::EnvironmentValues::of(env), formats::EnvironmentValues::of(env)};
+    o.environment->values.fogFar = 4000, o.environment->values.sunColor = {1, 0.5f, 0.25f}, o.environment->values.pssmSplits[0] = 0.03f;
+    formats::WaterValues w;
+    w.halfExtents = {100, 200, 50}, w.waves = true, w.waveScale = 2, w.wave[1] = {0.01f, 0.02f, 0.5f, 1.5f};
+    o.water[11] = {w, w};
+    o.water[11].values.depth = 30, o.water[11].values.flowLevel = true;
     o.added.push_back({formats::editorUid(1), std::nullopt, 6, {7, 8, 9}, {0, 0.5f, 0}, std::nullopt, {0, 0, 0, 0}, 4});
     o.added.push_back({formats::editorUid(2), 11, 4, {1, 1, 1}, {}, std::array{3.f, 3.f, 3.f}, {1, 0, 0, 0}, 0});
     return o;
@@ -123,6 +132,12 @@ TEST(Overrides, ApplyToUnit) {
     EXPECT_EQ(u.environment.lights[0].radius, 900.f);
     EXPECT_FALSE(u.environment.lights[0].lit);
     EXPECT_EQ(u.environment.lights[0].color[1], 2.f);
+    EXPECT_EQ(u.environment.lights[0].fadeRange, 250.f);
+    EXPECT_EQ(u.environment.fogFar, 4000.f);
+    EXPECT_EQ(u.environment.fogNear, 1000.f);
+    EXPECT_EQ(u.environment.sunColor[1], 0.5f);
+    EXPECT_EQ(u.environment.pssmSplits[0], 0.03f);
+    EXPECT_EQ(u.environment.lights.size(), 1u) << "the environment override leaves the lights alone";
 
     const auto* blank = byUid(u, formats::editorUid(1));
     ASSERT_TRUE(blank);
@@ -172,11 +187,56 @@ TEST(Overrides, JsonRoundTrip) {
     EXPECT_TRUE(formats::overridesFromJson(formats::overridesToJson("u", f)).second == f);
 }
 
+// A version-1 light record (no nearWidth / fade / flicker fields) still matches and applies, leaving those fields; an
+// environment made for other values is skipped.
+TEST(Overrides, Version1LightsAndEnvironmentMismatch) {
+    const auto [name, o] = formats::overridesFromJson(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","lights":{"0":{
+        "original":{"position":[5,0,0],"direction":[0,0,0],"color":[0,2,0],"radius":300,"coneInner":0,"coneOuter":0,"shadow":false,"lit":true},
+        "values":{"position":[5,0,0],"direction":[0,0,0],"color":[0,2,0],"radius":600,"coneInner":0,"coneOuter":0,"shadow":false,"lit":true}}}})");
+    formats::Unit u = syntheticUnit();
+    u.environment.lights[0].fadeRange = 77;
+    EXPECT_TRUE(formats::applyOverrides(u, o).empty());
+    EXPECT_EQ(u.environment.lights[0].radius, 600.f);
+    EXPECT_EQ(u.environment.lights[0].fadeRange, 77.f);
+    formats::UnitOverrides e;
+    e.environment.emplace(); // made for a unit with all-zero values
+    formats::Unit v = syntheticUnit();
+    ASSERT_EQ(formats::applyOverrides(v, e).size(), 1u);
+    EXPECT_EQ(v.environment.fogFar, 9000.f);
+}
+
+// Water records: read from intro data, applied by game::findWater; applyOverrides reports only uids without data.
+TEST(Overrides, WaterReadAndUnknownIntro) {
+    std::vector<uint8_t> data(0xB0, 0);
+    const auto put = [&](size_t o, float v) { std::memcpy(data.data() + o, &v, 4); };
+    put(0x54, 10), put(0x58, 20), put(0x5C, 30), put(0x34, 5), put(0x6C, 2), put(0x78, 0.5f), put(0x94, 0.25f), put(0x3C, 7);
+    data[0x4E] = 3; // waves + horizontal current
+    const auto w = formats::WaterValues::read(data);
+    ASSERT_TRUE(w);
+    EXPECT_EQ(w->halfExtents[2], 30.f);
+    EXPECT_EQ(w->depth, 5.f);
+    EXPECT_TRUE(w->waves && w->flowLevel);
+    EXPECT_EQ(w->wave[1][0], 0.5f);
+    EXPECT_EQ(w->wave[1][2], 0.25f);
+    EXPECT_EQ(w->flowStrength, 7.f);
+    EXPECT_FALSE(formats::WaterValues::read(std::span(data).first(0xAF)));
+
+    formats::Unit u = syntheticUnit();
+    formats::UnitOverrides o;
+    o.water[10] = {*w, *w}; // intro 10 has no data
+    o.water[11] = {*w, *w};
+    const auto skipped = formats::applyOverrides(u, o);
+    ASSERT_EQ(skipped.size(), 1u);
+    EXPECT_NE(skipped[0].find("water 10"), std::string::npos);
+}
+
 TEST(Overrides, JsonRejectsBadDocuments) {
     const auto bad = [](const std::string& s) { EXPECT_THROW(formats::overridesFromJson(s), cdc::FormatError) << s; };
     bad("not json");
     bad(R"({"schema":"other","version":1,"unit":"u"})");
-    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u"})");
+    bad(R"({"schema":"ou-unit-overrides","version":3,"unit":"u"})");
+    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","environment":{"original":{},"values":{}}})");
+    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","water":{"5":{"original":{},"values":{}}}})");
     bad(R"({"schema":"ou-unit-overrides","version":1})");
     bad(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","intros":{"x":{}}})");
     bad(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","intros":{"5":{"position":[1,2]}}})");

@@ -2801,13 +2801,13 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             after.game = opt.game = g;
             after.game.traversal = traversal;
             after.controls = opt.configInput = opt.input;
-            if (graphicsDirty) {
+            if (graphicsDirty && !hooks) { // an attached editor's graphics (HostContext::setGraphics) stay out of --config
                 after.graphics = opt.graphics;
                 after.renderer = opt.renderer, after.width = opt.width, after.height = opt.height, after.fullscreen = opt.fullscreen;
                 after.fov = opt.fov, after.vsync = opt.vsync;
                 graphicsDirty = false;
             }
-            after.graphics.brightness = opt.graphics.brightness = opt.gfx.brightness;
+            if (!hooks) after.graphics.brightness = opt.graphics.brightness = opt.gfx.brightness;
             ou::config::saveChanges(opt.configPath, opt.configWritten, after);
             opt.configWritten = after;
         } catch (const std::exception& e) {
@@ -3396,6 +3396,14 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             fillGraphicsMenu(), appliedGraphics = menus.graphics; // the menu shows what the editor set
             return true;
         };
+        host.setBrightness = [&](float b) { opt.gfx.brightness = std::clamp(b, 0.5f, 2.0f); };
+        host.timeOfDayHours = [&] {
+            return effects.todActive ? ou::render::timeOfDayHours(effects.timeOfDay, effects.todSeconds, effects.dayLength, effects.cycleStart) : -1.0;
+        };
+        host.setTimeOfDayHours = [&](double h) { // the cycle re-phased so it shows `h` at the current clock
+            const double start = h - effects.todSeconds * 24.0 / (double(std::max(effects.dayLength, 1.0f)) * 60.0);
+            effects.cycleStart = start - 24.0 * std::floor(start / 24.0);
+        };
         host.resetAudio = resetAudio, host.resumeAudio = resumeAudio;
         host.enterUnit = [&](const std::string& unit, std::optional<ou::game::Spawn> sp) {
             deferred.push_back([&, unit, sp] {
@@ -3453,8 +3461,9 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 effects.system.clear();
             });
         };
-        // the cached unit scenes too: they were decoded with the overrides published then
-        host.rebuildScene = [&] { deferred.push_back([&] { streamed.units.clear(), streamed.version = ~0ull; }); };
+        // the cached unit scenes too: they were decoded with the overrides published then; so were the units' looks
+        // (fog, ambient, sun: effects.unitWater, an environment override)
+        host.rebuildScene = [&] { deferred.push_back([&] { streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); }); };
         host.screenshot = [&](std::filesystem::path p) { hookShot = std::move(p); };
         host.quit = [&] { running = false; };
     }
