@@ -55,6 +55,17 @@ struct LightValues {
 struct LightOverride {
     LightValues original, values;
 };
+// An ambient sound emitter's edits (audio::SfxMarker, unit data +0xB0 records, parsed by audio::parseSfxMarkers): applied
+// by audio::applySfxOverrides (src/audio/SfxOverrides.hpp) where the game parses a unit's markers (GameSound), and only
+// while the record still has `id` and `original` (its unit-frame position). The marker's sounds are inline SoundPlex
+// graphs in the unit data: they are not editable here.
+struct SfxMarkerOverride {
+    uint32_t id = 0;
+    std::array<float, 3> original{};
+    std::optional<std::array<float, 3>> position; // unit frame
+    std::map<size_t, float> radius;               // trigger index -> perimeter radius
+    bool operator==(const SfxMarkerOverride&) const = default;
+};
 // A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
 // spline: a duplicate); without it the record is blank (no data, script or spline).
 struct AddedIntro {
@@ -71,7 +82,8 @@ struct UnitOverrides {
     std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty(); }
+    std::map<size_t, SfxMarkerOverride> sfxMarkers; // by index in audio::parseSfxMarkers' list (not parseUnit's: sound data)
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty() && sfxMarkers.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -86,7 +98,8 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "imfs": {"<index>": {"original": [16], "matrix": [16]}},
 //  "lights": {"<index>": {"original": L, "values": L}},
 //    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit"}
-//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
+//  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
+//  "sfxMarkers": {"<index>": {"id": n, "original": [x,y,z], "position"?: [x,y,z], "radius"?: {"<trigger>": r}}}}
 // Every key but schema / version / unit is optional. Throws cdc::FormatError on a malformed or newer document.
 inline constexpr int kOverridesVersion = 1;
 std::string overridesToJson(const std::string& unit, const UnitOverrides& o);

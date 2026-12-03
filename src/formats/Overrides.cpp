@@ -52,7 +52,7 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
            std::ranges::equal(lights, o.lights, [](const auto& a, const auto& b) {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
-           std::ranges::equal(added, o.added, sameAdded);
+           std::ranges::equal(added, o.added, sameAdded) && sfxMarkers == o.sfxMarkers;
 }
 
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
@@ -229,6 +229,18 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
             added.push_back(std::move(r));
         }
     }
+    if (!o.sfxMarkers.empty()) {
+        json& markers = j["sfxMarkers"] = json::object();
+        for (const auto& [index, e] : o.sfxMarkers) {
+            json r = {{"id", e.id}, {"original", arr(e.original)}};
+            if (e.position) r["position"] = arr(*e.position);
+            if (!e.radius.empty()) {
+                json& rad = r["radius"] = json::object();
+                for (const auto& [t, v] : e.radius) rad[std::to_string(t)] = v;
+            }
+            markers[std::to_string(index)] = std::move(r);
+        }
+    }
     return j.dump(2) + "\n";
 }
 
@@ -282,6 +294,22 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
                 if (r.contains("flags")) a.flags = flagBytes(r["flags"]);
                 if (r.contains("marker")) a.marker = integer<uint16_t>(r["marker"], "marker", 0, 0xFFFF);
                 o.added.push_back(a);
+            }
+        if (const auto it = j.find("sfxMarkers"); it != j.end())
+            for (const auto& [k, r] : it->items()) {
+                const int64_t index = key(k, "sfxMarkers");
+                if (index < 0) bad("sfxMarkers: negative index");
+                SfxMarkerOverride e;
+                e.id = integer<uint32_t>(r.at("id"), "sfxMarker id", 0, UINT32_MAX);
+                e.original = floats<3>(r.at("original"), "sfxMarker original");
+                if (r.contains("position")) e.position = floats<3>(r["position"], "sfxMarker position");
+                if (r.contains("radius"))
+                    for (const auto& [t, v] : r["radius"].items()) {
+                        const int64_t trigger = key(t, "sfxMarker radius");
+                        if (trigger < 0 || !v.is_number() || v.get<double>() < 0) bad("sfxMarker radius: expected a trigger index and a radius >= 0");
+                        e.radius[size_t(trigger)] = v.get<float>();
+                    }
+                o.sfxMarkers[size_t(index)] = std::move(e);
             }
         return out;
     } catch (const json::exception& e) {
