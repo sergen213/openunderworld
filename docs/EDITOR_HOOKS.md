@@ -166,7 +166,7 @@ query made each step). Lines are `collision::DebugLine` (world units, RGBA8 litt
 Tests: `Physics.DebugViewLeavesTheSimulationAlone`, `Collision.DebugEmittersDrawWhatTheyAreGiven`,
 `CollisionRealData.DebugTerrainLinesShowDisabledGroups`.
 
-/^>>>>>>> agent/EdRenderUi-eng$/d
+
 ## Water volume overrides
 
 `UnitOverrides::water` (format version 2): per `watervolume` intro uid a `WaterOverride {original, values}` of
@@ -177,4 +177,3 @@ the data still reads `original`, so swimming, buoyancy, the under-water view, `F
 sea's wave registers follow. Like other unit data they take effect when the unit loads (`World::reenterUnit()`).
 `applyOverrides` only reports uids without intro data. Tests: `Overrides.WaterReadAndUnknownIntro`, the JSON round
 trip, `GameReal.FindWaterAppliesWaterOverride`.
->>>>>>> agent/EdRenderUi-eng
