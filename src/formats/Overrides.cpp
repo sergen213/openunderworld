@@ -88,7 +88,7 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
            std::ranges::equal(lights, o.lights, [](const auto& a, const auto& b) {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
-           environment == o.environment && water == o.water && std::ranges::equal(added, o.added, sameAdded) &&
+           environment == o.environment && water == o.water && triggers == o.triggers && std::ranges::equal(added, o.added, sameAdded) &&
            meshes == o.meshes;
 }
 
@@ -104,6 +104,17 @@ std::optional<WaterValues> WaterValues::read(std::span<const uint8_t> d) {
     for (size_t i = 0; i < 4; ++i) v.wave[i] = {f(0x70 + 8 * i), f(0x74 + 8 * i), f(0x90 + 4 * i), f(0xA0 + 4 * i)};
     v.flowStrength = f(0x3C), v.flowRadius = f(0x40);
     return v;
+}
+
+std::optional<TriggerShape> TriggerShape::read(std::span<const uint8_t> d, bool plane) {
+    if (d.size() < 0x45) return std::nullopt;
+    const auto f = [&](size_t o) { float v; std::memcpy(&v, d.data() + o, 4); return v; };
+    TriggerShape s;
+    s.type = plane ? 3 : d[0x30];
+    s.half = {f(0x34), f(0x38), f(0x3C)};
+    s.radius = f(0x40);
+    s.oneSided = plane && d[0x44] != 0;
+    return s;
 }
 
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
@@ -192,6 +203,11 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
     for (const auto& [uid, e] : o.water) // the values apply in game::findWater (they live in the intro's data)
         if (std::ranges::none_of(unit.intros, [&](const Intro& in) { return in.uniqueId == uid && in.data; }))
             skipped.push_back("water " + std::to_string(uid) + ": no such intro with data");
+    for (const auto& [uid, e] : o.triggers) { // script::Runtime reads Intro::trigger (and checks `original` against the data)
+        const auto in = std::ranges::find(unit.intros, uid, &Intro::uniqueId);
+        if (in == unit.intros.end()) skipped.push_back("trigger " + std::to_string(uid) + ": not in the unit");
+        else in->trigger = e;
+    }
     return skipped;
 }
 
@@ -298,6 +314,20 @@ WaterValues waterFrom(const json& j) {
     for (size_t i = 0; i < 4; ++i) v.wave[i] = floats<4>(wave[i], "water wave");
     return v;
 }
+TriggerShape triggerFrom(const json& j) {
+    if (!j.is_object()) bad("trigger: expected an object");
+    TriggerShape s;
+    s.type = integer<uint8_t>(j.at("type"), "trigger type", 1, 3);
+    s.half = floats<3>(j.at("half"), "trigger half");
+    s.radius = number(j, "radius");
+    if (s.radius < 0 || std::ranges::any_of(s.half, [](float h) { return h < 0; })) bad("trigger: negative size");
+    if (!j.at("oneSided").is_boolean()) bad("trigger oneSided: expected a boolean");
+    s.oneSided = j["oneSided"].get<bool>();
+    return s;
+}
+json triggerJson(const TriggerShape& s) {
+    return {{"type", s.type}, {"half", arr(s.half)}, {"radius", s.radius}, {"oneSided", s.oneSided}};
+}
 int64_t key(const std::string& s, const char* what) {
     size_t used = 0;
     int64_t v = 0;
@@ -341,6 +371,14 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
     if (!o.water.empty()) {
         json& water = j["water"] = json::object();
         for (const auto& [uid, e] : o.water) water[std::to_string(uid)] = {{"original", waterJson(e.original)}, {"values", waterJson(e.values)}};
+    }
+    if (!o.triggers.empty()) {
+        json& triggers = j["triggers"] = json::object();
+        for (const auto& [uid, e] : o.triggers) {
+            json r = {{"values", triggerJson(e.values)}};
+            if (e.original) r["original"] = triggerJson(*e.original);
+            triggers[std::to_string(uid)] = std::move(r);
+        }
     }
     if (!o.added.empty()) {
         json& added = j["added"] = json::array();
@@ -406,6 +444,13 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
         if (const auto it = j.find("water"); it != j.end())
             for (const auto& [k, r] : it->items())
                 o.water[int32_t(key(k, "water"))] = {waterFrom(r.at("original")), waterFrom(r.at("values"))};
+        if (const auto it = j.find("triggers"); it != j.end())
+            for (const auto& [k, r] : it->items()) {
+                TriggerOverride e;
+                if (r.contains("original")) e.original = triggerFrom(r["original"]);
+                e.values = triggerFrom(r.at("values"));
+                o.triggers[int32_t(key(k, "triggers"))] = e;
+            }
         if (const auto it = j.find("added"); it != j.end())
             for (const auto& r : *it) {
                 AddedIntro a;
