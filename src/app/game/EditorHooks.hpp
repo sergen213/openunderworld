@@ -56,6 +56,7 @@ struct HostContext {
     const fx::System* fx = nullptr; // the effects (particle / ribbon / glow / light counts: particleCount() ...)
     const config::GraphicsConfig* graphics = nullptr; // as applied
     const config::GraphicsSettings* gfx = nullptr;    // resolved
+    double drawMs = 0; // CPU time of the last frame's Renderer::drawFrame (command recording / submission), ms
 
     std::function<Display()> display; // renderer, window size, fullscreen, vsync, fov as applied
     // The AUDIO/VISUAL > GRAPHICS apply path with these values (graphics.brightness is kept: the menu slider owns it):
@@ -115,6 +116,9 @@ public:
     // The render camera after the game's (and --camera's); called every drawn frame. Changes it when FrameControl::
     // freeCamera is set; may read it otherwise. Never feeds back into a tick.
     virtual void camera(render::Camera&) {}
+    // After each World::tick of the frame (several per frame when catching up or fast-forwarding): its last-tick state
+    // (script events, tickTimes) can be read here before the next tick replaces it. Read only; never changes the World.
+    virtual void ticked(const game::World&) {}
     // Just before Renderer::drawFrame: add debug lines, sceneRect, nativeUi, meshOpacity. Spans set here must point at
     // storage the editor keeps until the next frame (the GL backend caches line uploads by pointer and size).
     // `loading`: a loading-screen frame (the game draws only its 2D loading image; no scene, the World mid-load).

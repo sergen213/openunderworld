@@ -441,6 +441,10 @@ public:
     virtual bool setVsync(bool enabled) = 0;
     virtual std::string description() const = 0;  // device / API version for diagnostics
     virtual RtStatus rtStatus() const { return {}; } // backends without ray tracing: unsupported
+    // OU_VK_PRESENT_STATS (Vulkan): the GPU time of each pass of the last timed frame (a few frames old), ms; empty
+    // without it (or before the first result) and on GL.
+    struct GpuPass { const char* name; double ms; };
+    virtual std::vector<GpuPass> gpuPasses() const { return {}; }
     // One overlay line on upscaling: requested / active mode, resolutions, frame generation, or why not.
     virtual std::string upscalerSummary() const { return "FSR: Vulkan only"; }
     // FSR / frame generation can run on this device (after init; Vulkan only). Menus grey the upscaler rows otherwise.

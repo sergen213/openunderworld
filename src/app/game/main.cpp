@@ -3681,6 +3681,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             // the music / reverb are the save's again, as after a load.
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
+            if (hooks) hooks->ticked(*world);
             if (opt.frames && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
@@ -4438,7 +4439,9 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         const auto clips = ou::app::unitClips(*world, streamed.unitMeshes, world->cameraUnit(), cam, float(w) / float(std::max(1, h)));
         fo.unitClips = clips;
         if (hooks) hooks->frame(fo, false);
+        const uint64_t drawStart = SDL_GetTicksNS();
         renderer->drawFrame(cam, {w, h}, fo);
+        host.drawMs = double(SDL_GetTicksNS() - drawStart) * 1e-6;
         if (hookShot) {
             if (writePpm(*hookShot, renderer->readBackbuffer({w, h}))) std::fprintf(stderr, "ou-game: wrote %s (%dx%d)\n", hookShot->string().c_str(), w, h);
             else std::fprintf(stderr, "ou-game: cannot write %s\n", hookShot->string().c_str());

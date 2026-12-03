@@ -37,6 +37,7 @@ split. The engine's CMake works as a subproject (`add_subdirectory(engine)`: eve
 | (deferred requests) | start of each frame, before its events | `HostContext::enterUnit`, `startChapter`, `restore`, `reloadWorld`, `playFrom`, `rebuildScene` run here, never inside a tick or between the scene build and the draw |
 | `event(const SDL_Event&)` | each polled event, after the game's quit / resize / gamepad hotplug handling, before its input handling | `true` = consumed. Only in interactive runs: never with `--replay-input`, `--self-test`, `--input-script` or `--autopilot`, so recorded input stays as recorded. |
 | `control()` | once a frame, after the events | `FrameControl`: relative mouse (none = the game's rule), `tick` (false = the World does not tick; the clock keeps its phase; world sound held), `step` (one tick), `timeScale` (scales the frame time fed to `FrameClock`; a tick stays 1/60 s), `playerInput` (false = empty `Actions` and no mouse look from live devices), `freeCamera` (enemies pose without game-camera culling) |
+| `ticked(const World&)` | after each `World::tick` of the frame (none while `FrameControl::tick` is false; several when the clock catches up or `timeScale` > 1) | read only: the tick's last-tick state (`script().events()`, `tickTimes`) before the next tick replaces it (the editor's runtime panels log events here) |
 | `rendererChanging()` | before a graphics renderer swap shuts the current renderer down | release UI resources made with the old device / context / window |
 | `rendererChanged(HostContext&)` | after a graphics renderer swap | `window`, `renderer`, `rendererName` are the new ones; backend resources made for the old renderer are gone |
 | `camera(render::Camera&)` | each drawn frame, after the game camera, its shake and `--camera` | the render camera only: ticks never read it (effects and AI use the tick's camera) |
@@ -129,3 +130,10 @@ T * Rx * Ry * Rz * S); `loadOverrides` resolves a relative `asset` against the p
 to `Unit::projectMeshes` (uids > 0, unique per unit, their own id space). With no override set nothing changes:
 `Unit::projectMeshes` is empty for game data. Texture ids are `kProjectTextureBit | hash(path) | index`, out of the cdc
 section id range. A placement whose file cannot be read is a scene warning and no collision.
+
+## Profiling
+
+| Hook | What | Cost |
+|---|---|---|
+| `HostContext::drawMs` | CPU time of the last frame's `Renderer::drawFrame` (command recording and submission, not the GPU), ms; written by `gameMain` after each scene draw | two clock reads per frame |
+| `Renderer::gpuPasses()` | Vulkan with `OU_VK_PRESENT_STATS` set at start: the last timed frame's GPU time per pass (`{name, ms}`: uploads + BLAS refits, TLAS update, shadow map, planar reflection, scene draws, copies + screen readers, Enhanced water, fx + lines, FSR masks, sun shafts, post, FSR / FG / end); empty otherwise and on GL | a copy of 12 values; the timestamps exist only with the variable |
