@@ -123,6 +123,19 @@ constexpr uint32_t kTriggerMover = 0x100; // ObjectBase oflags: the instance is 
 
 const char* eventName(EventKind k) { return kEventNames[size_t(k)]; }
 
+std::optional<Kind> introKind(const std::string& objectName, uint32_t scriptId, const std::function<const ScriptType*(uint32_t)>& type) {
+    auto kind = classify(objectName);
+    // The native base decides plane vs volume, not the object name: l3_main_hall "triggervolume" intros 4128 / 4129
+    // run triggerplane scripts (3529 -> triggerplanebase) whose vt 54 is the crossing handler [O bytecode].
+    if (kind == Kind::Volume || kind == Kind::Plane)
+        for (const ScriptType* t = scriptId ? type(scriptId) : nullptr; t; t = type(t->superId))
+            if (t->nativeName == "triggerplanebase" || t->nativeName == "triggervolumebase") {
+                kind = t->nativeName == "triggerplanebase" ? Kind::Plane : Kind::Volume;
+                break;
+            }
+    return kind;
+}
+
 // ---- script types ----------------------------------------------------------------------------------
 
 // tru.exe's link pass 0x57EE20 walks code with operandWords() and rewrites operands: relocated words (functions,
@@ -753,15 +766,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
     // An instance that left this unit is alive elsewhere, or saved with the unit it is in (tru.exe's Birth wants it
     // "not alive", 0x5B3950): its birth unit does not introduce it again.
     if (!materializing_ && away_.contains(in.uniqueId)) return;
-    auto kind = classify(n->second);
-    // The native base decides plane vs volume, not the object name: l3_main_hall "triggervolume" intros 4128 / 4129
-    // run triggerplane scripts (3529 -> triggerplanebase) whose vt 54 is the crossing handler [O bytecode].
-    if (kind == Kind::Volume || kind == Kind::Plane)
-        for (const ScriptType* t = in.scriptId ? program->type(in.scriptId) : nullptr; t; t = program->type(t->superId))
-            if (t->nativeName == "triggerplanebase" || t->nativeName == "triggervolumebase") {
-                kind = t->nativeName == "triggerplanebase" ? Kind::Plane : Kind::Volume;
-                break;
-            }
+    auto kind = introKind(n->second, in.scriptId, [&](uint32_t id) { return program->type(id); });
     // Scriptless receptacles stay (l4_temple pole holes 5230-5232: a pole inserted there is a swing pole) [I: "_pt_"
     // objects only, to spare loading every prop's DRM].
     if (!kind && !in.scriptId && !in.spline && !(contains(n->second, "_pt_") && receptacleGraph(n->second))) return;
@@ -782,11 +787,29 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         placeSpline(o);
     }
     if (o.kind == Kind::Volume || o.kind == Kind::Plane) {
-        if (!in.data) return;
-        const auto shape = parseShape(*u.drm, *in.data, o.kind == Kind::Plane);
+        const bool plane = o.kind == Kind::Plane;
+        std::optional<Shape> shape;
+        if (in.data) shape = parseShape(*u.drm, *in.data, plane);
+        // An editor override (formats::UnitOverrides::triggers): its values while the data still reads its original
+        // (none: an editor-added intro without data); a volume takes a box / sphere, a plane a plane.
+        if (const auto& t = in.trigger; t && (t->values.type == 3) == plane && (t->values.type >= 1 && t->values.type <= 3)) {
+            std::optional<formats::TriggerShape> data;
+            if (in.data && in.data->section < u.drm->sections.size()) {
+                const auto& d = u.drm->sections[in.data->section].data;
+                if (in.data->offset <= d.size())
+                    data = formats::TriggerShape::read(std::span(d).subspan(in.data->offset), plane);
+            }
+            if (t->original ? data == t->original : !in.data) {
+                Shape s;
+                s.kind = ShapeKind(t->values.type);
+                s.half = {t->values.half[0], t->values.half[1], t->values.half[2]};
+                s.radius = t->values.radius, s.oneSided = t->values.oneSided;
+                shape = s;
+            }
+        }
         if (!shape) return;
         o.shape = *shape;
-        if (o.kind == Kind::Volume) { // camera commands, inline lists only (kind 0; kind 1 = AnchoredCamera, not kept)
+        if (o.kind == Kind::Volume && in.data) { // camera commands, inline lists only (kind 0; kind 1 = AnchoredCamera, not kept)
             const auto& d = u.drm->sections.at(in.data->section).data;
             const uint32_t b = in.data->offset;
             uint32_t head[4] = {}; // +0x18 kind, +0x24 count

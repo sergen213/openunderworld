@@ -93,6 +93,8 @@ formats::UnitOverrides sampleOverrides() {
     o.water[11].values.depth = 30, o.water[11].values.flowLevel = true;
     o.added.push_back({formats::editorUid(1), std::nullopt, 6, {7, 8, 9}, {0, 0.5f, 0}, std::nullopt, {0, 0, 0, 0}, 4});
     o.added.push_back({formats::editorUid(2), 11, 4, {1, 1, 1}, {}, std::array{3.f, 3.f, 3.f}, {1, 0, 0, 0}, 0});
+    o.triggers[10] = {formats::TriggerShape{1, {1, 2, 3}, 4, false}, {2, {0, 0, 0}, 50, false}};
+    o.triggers[formats::editorUid(1)] = {std::nullopt, {1, {10, 20, 30}, 0, false}};
     return o;
 }
 
@@ -123,6 +125,10 @@ TEST(Overrides, ApplyToUnit) {
     ASSERT_TRUE(b);
     EXPECT_TRUE(b->scaled());
     EXPECT_EQ(b->scale[0], 2.f);
+    ASSERT_TRUE(a->trigger && a->trigger->original);
+    EXPECT_EQ(a->trigger->values.radius, 50.f);
+    ASSERT_TRUE(byUid(u, formats::editorUid(1)) && byUid(u, formats::editorUid(1))->trigger);
+    EXPECT_EQ(byUid(u, formats::editorUid(1))->trigger->values.half[2], 30.f);
     EXPECT_EQ(b->objectId, 9u);
     EXPECT_EQ(b->scriptId, 77u); // kept
     EXPECT_FALSE(byUid(u, 12)) << "deleted";
@@ -236,6 +242,8 @@ TEST(Overrides, JsonRejectsBadDocuments) {
     bad(R"({"schema":"other","version":1,"unit":"u"})");
     bad(R"({"schema":"ou-unit-overrides","version":3,"unit":"u"})");
     bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","environment":{"original":{},"values":{}}})");
+    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","triggers":{"5":{"values":{"type":4,"half":[1,1,1],"radius":0,"oneSided":false}}}})");
+    bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","triggers":{"5":{"values":{"type":1,"half":[1,-1,1],"radius":0,"oneSided":false}}}})");
     bad(R"({"schema":"ou-unit-overrides","version":2,"unit":"u","water":{"5":{"original":{},"values":{}}}})");
     bad(R"({"schema":"ou-unit-overrides","version":1})");
     bad(R"({"schema":"ou-unit-overrides","version":1,"unit":"u","intros":{"x":{}}})");

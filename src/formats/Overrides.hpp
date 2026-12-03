@@ -124,13 +124,14 @@ struct UnitOverrides {
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
     std::optional<EnvironmentOverride> environment; // Unit::environment's fog, ambient, sun, shadows (not its lights)
     std::map<int32_t, WaterOverride> water;  // by the `watervolume` intro's uniqueId (game::findWater applies them)
+    std::map<int32_t, TriggerOverride> triggers; // by trigger volume / plane intro uid (Intro::trigger; script::Runtime)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
     std::vector<ProjectMeshPlacement> meshes; // project meshes (Unit::projectMeshes)
     std::map<size_t, SfxMarkerOverride> sfxMarkers; // by index in audio::parseSfxMarkers' list (not parseUnit's: sound data)
     // Terrain groups' collision on or off at load, by unit model-list index (collision::CollisionMesh::
     // setTerrainGroupEnabled's key; game::loadUnitData applies them, scripts may still toggle the group later).
     std::map<uint32_t, bool> terrainGroups;
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && added.empty() && meshes.empty() && sfxMarkers.empty() &&
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && water.empty() && triggers.empty() && added.empty() && meshes.empty() && sfxMarkers.empty() &&
                                 terrainGroups.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
@@ -153,6 +154,8 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 //  "water": {"<uid>": {"original": W, "values": W}},                           (version 2)
 //    W = {"halfExtents": [3], "depth", "waves", "waveScale", "wave": [[kx, ky, share, speed] x 4], "flowStrength",
 //         "flowRadius", "flowLevel"}
+//  "triggers": {"<uid>": {"original"?: T, "values": T}},    (version 2; editor-added volumes have no original)
+//    T = {"type": 1 box | 2 sphere | 3 plane, "half": [3], "radius", "oneSided"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}],
 //  "meshes": [{"uid", "asset", "position", "rotation", "scale"?, "collide"?}],  (asset: a .oumesh path; loadOverrides
 //    resolves a relative one against the directory above `dir`, the project root)

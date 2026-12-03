@@ -103,6 +103,26 @@ struct MultiSpline {
 // Track value at time t (clamped to [0, end]): position xyz w, or quaternion xyzw.
 std::array<float, 4> evalSpline(const SplineTrack& track, float t, bool rotation);
 
+// A trigger volume / plane's shape as its intro data stores it (docs/formats/SCRIPTS.md "Trigger volumes and planes"):
+// +0x30 type (1 box, 2 sphere; volumes), +0x34 / +0x38 / +0x3C half extents, +0x40 radius, +0x44 one-sided (planes).
+// `type` 3 marks a plane's (the data has no type byte for planes).
+struct TriggerShape {
+    uint8_t type = 1;
+    std::array<float, 3> half{};
+    float radius = 0;
+    bool oneSided = false;
+    // From intro data (at least 0x45 bytes from its start, else nullopt); `plane`: a trigger plane's.
+    static std::optional<TriggerShape> read(std::span<const uint8_t> data, bool plane);
+    bool operator==(const TriggerShape&) const = default;
+};
+// An editor override of that shape (formats::UnitOverrides::triggers): script::Runtime uses `values` while the intro's
+// data still reads `original`; without `original` (an editor-added intro, no data) `values` alone.
+struct TriggerOverride {
+    std::optional<TriggerShape> original;
+    TriggerShape values;
+    bool operator==(const TriggerOverride&) const = default;
+};
+
 // One intro (placed object instance) of a unit: 0x90-byte record.
 struct Intro {
     float rotation[3]; // Euler radians; matrix = Rx(x) * Ry(y) * Rz(z) (cdc_Matrix_Build_XYZOrder 0x49D500)
@@ -132,6 +152,8 @@ struct Intro {
     int32_t patrolRecord = -1;
     std::vector<PatrolPath> patrolPaths;
     uint32_t patrolMode = 0; // 0 loop, 1 once, 2 ping-pong, 3 random free node, 4 random unvisited (0x637870)
+    // Editor only (formats::applyOverrides of UnitOverrides::triggers; the parser never sets it).
+    std::optional<TriggerOverride> trigger;
 };
 // Dormant intro (+0x72 & 0x82; only 0x80 occurs): not introduced when its unit loads (tru.exe 0x5C2360); a script's
 // instanceref Birth (fn 3, 0x4AC0D0 -> 0x5BD080) or a cinematic (0x4561C0) introduces it later.

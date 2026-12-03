@@ -4,6 +4,7 @@
 #include "script/Vm.hpp"
 
 #include "formats/Formats.hpp"
+#include "formats/Overrides.hpp"
 
 #include <gtest/gtest.h>
 
@@ -1617,4 +1618,58 @@ TEST(ScriptRealData, MissingNativesBound) {
     });
     EXPECT_TRUE(ramped);
     run("l3_main_hall", 2);
+}
+
+// Editor trigger shape overrides (formats::UnitOverrides::triggers, docs/EDITOR_HOOKS.md "Trigger shape overrides"):
+// a retail volume takes the new size while its data reads the recorded original; an editor-added volume without data
+// gets its shape from the override alone and fires Enter like a retail one.
+TEST(ScriptRealData, TriggerShapeOverride) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto bytes = bf.read("pc-w\\l4_pool.drm");
+    ASSERT_TRUE(bytes);
+    const auto drm = std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*bytes)));
+    const auto unit = formats::parseOriginalUnit(*drm);
+    const auto vol = std::ranges::find(unit.intros, 5513, &formats::Intro::uniqueId);
+    ASSERT_TRUE(vol != unit.intros.end() && vol->data);
+    const auto original = formats::TriggerShape::read(std::span(drm->sections.at(vol->data->section).data).subspan(vol->data->offset), false);
+    ASSERT_TRUE(original);
+    EXPECT_EQ(original->type, 1);
+    EXPECT_NEAR(original->half[0], 566.96f, 0.1f);
+    struct Clear { ~Clear() { formats::clearUnitOverrides(); } } clear;
+
+    const int32_t added = formats::editorUid(7);
+    formats::UnitOverrides o;
+    auto& e = o.triggers[5513] = {original, *original};
+    e.values.half = {100, 200, 300};
+    formats::AddedIntro a;
+    a.uid = added, a.objectId = vol->objectId;
+    a.position = {vol->position[0] + 5000, vol->position[1], vol->position[2]};
+    o.added.push_back(a);
+    o.triggers[added] = {std::nullopt, {2, {0, 0, 0}, 150, false}};
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    Runtime r;
+    r.setBigfile(&bf);
+    r.setUnits({{"l4_pool", drm, {}}});
+    const Object* v = r.find(5513);
+    const Object* n = r.find(added);
+    ASSERT_TRUE(v && n);
+    EXPECT_EQ(v->shape.half, vec3(100, 200, 300));
+    EXPECT_EQ(n->kind, Kind::Volume);
+    EXPECT_EQ(n->shape.kind, ShapeKind::Sphere);
+    EXPECT_EQ(n->shape.radius, 150.f);
+
+    r.tick({n->pos - vec3(0, 0, kTestPointHeight) + vec3(1000, 0, 0), false}); // outside
+    r.tick({n->pos - vec3(0, 0, kTestPointHeight), false});                    // in: Enter
+    EXPECT_TRUE(std::ranges::any_of(r.events(), [&](const Event& ev) { return ev.kind == EventKind::Enter && ev.source == added; }));
+    EXPECT_TRUE(n->inside);
+
+    e.original->half[0] += 1; // made for other data: the data's own shape
+    formats::setUnitOverrides(bf, {{"l4_pool", o}});
+    Runtime r2;
+    r2.setBigfile(&bf);
+    r2.setUnits({{"l4_pool", drm, {}}});
+    ASSERT_TRUE(r2.find(5513));
+    EXPECT_NEAR(r2.find(5513)->shape.half.x, 566.96f, 0.1f);
 }

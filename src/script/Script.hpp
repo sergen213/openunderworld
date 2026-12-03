@@ -171,6 +171,10 @@ enum class EventKind : uint8_t { Enter, FirstIn, In, Out, Cross, Use, Activate, 
                                  Autosave,      // uisavemenu 5: the scripts request an autosave
                                  Wetness };     // larabase 67 / 68: target 1 = soak Lara, 0 = dry (game::Wetness)
 const char* eventName(EventKind k);
+// The runtime kind of an intro of object `objectName` with intro script `scriptId` (`type`: the unit's script types by
+// section id; nullptr when unknown): by name ([I]), a volume / plane by its scripts' native base. nullopt: no kind (a
+// Scripted object when it has a script or a spline). Runtime::introduce classifies with it; the editor's palette too.
+std::optional<Kind> introKind(const std::string& objectName, uint32_t scriptId, const std::function<const ScriptType*(uint32_t)>& type);
 struct Event {
     EventKind kind;
     int32_t source = 0; // intro unique id of the object the event happened to
