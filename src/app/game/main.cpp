@@ -3461,8 +3461,9 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                 effects.system.clear();
             });
         };
-        // the cached unit scenes too: they were decoded with the overrides published then
-        host.rebuildScene = [&] { deferred.push_back([&] { streamed.units.clear(), streamed.version = ~0ull; }); };
+        // the cached unit scenes too: they were decoded with the overrides published then; so were the units' looks
+        // (fog, ambient, sun: effects.unitWater, an environment override)
+        host.rebuildScene = [&] { deferred.push_back([&] { streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); }); };
         host.screenshot = [&](std::filesystem::path p) { hookShot = std::move(p); };
         host.quit = [&] { running = false; };
     }

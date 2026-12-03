@@ -23,6 +23,7 @@ LightValues LightValues::of(const scene::Light& l) {
     std::copy_n(l.direction, 3, v.direction.begin());
     std::copy_n(l.color, 3, v.color.begin());
     v.radius = l.radius, v.coneInner = l.coneInner, v.coneOuter = l.coneOuter, v.shadow = l.shadow, v.lit = l.lit;
+    v.nearWidth = l.nearWidth, v.fadeDistance = l.fadeDistance, v.fadeRange = l.fadeRange, v.flickerPeriod = l.flickerPeriod;
     return v;
 }
 
@@ -31,6 +32,41 @@ void LightValues::to(scene::Light& l) const {
     std::copy_n(direction.begin(), 3, l.direction);
     std::copy_n(color.begin(), 3, l.color);
     l.radius = radius, l.coneInner = coneInner, l.coneOuter = coneOuter, l.shadow = shadow, l.lit = lit;
+    if (nearWidth) l.nearWidth = *nearWidth;
+    if (fadeDistance) l.fadeDistance = *fadeDistance;
+    if (fadeRange) l.fadeRange = *fadeRange;
+    if (flickerPeriod) l.flickerPeriod = *flickerPeriod;
+}
+
+bool LightValues::matches(const LightValues& r) const {
+    const auto same = [](const std::optional<float>& mine, const std::optional<float>& theirs) { return !mine || mine == theirs; };
+    return position == r.position && direction == r.direction && color == r.color && radius == r.radius && coneInner == r.coneInner &&
+           coneOuter == r.coneOuter && shadow == r.shadow && lit == r.lit && same(nearWidth, r.nearWidth) &&
+           same(fadeDistance, r.fadeDistance) && same(fadeRange, r.fadeRange) && same(flickerPeriod, r.flickerPeriod);
+}
+
+EnvironmentValues EnvironmentValues::of(const scene::Environment& e) {
+    EnvironmentValues v;
+    std::copy_n(e.fogColor, 3, v.fogColor.begin());
+    std::copy_n(e.ambient, 3, v.ambient.begin());
+    std::copy_n(e.sunDirection, 3, v.sunDirection.begin());
+    std::copy_n(e.sunColor, 3, v.sunColor.begin());
+    std::copy_n(e.waterFogColor, 3, v.waterFogColor.begin());
+    std::copy_n(e.pssmSplits, 4, v.pssmSplits.begin());
+    std::copy_n(e.shadowBias, 2, v.shadowBias.begin());
+    v.fogNear = e.fogNear, v.fogFar = e.fogFar, v.waterFogNear = e.waterFogNear, v.waterFogFar = e.waterFogFar, v.farPlane = e.farPlane;
+    return v;
+}
+
+void EnvironmentValues::to(scene::Environment& e) const {
+    std::copy_n(fogColor.begin(), 3, e.fogColor);
+    std::copy_n(ambient.begin(), 3, e.ambient);
+    std::copy_n(sunDirection.begin(), 3, e.sunDirection);
+    std::copy_n(sunColor.begin(), 3, e.sunColor);
+    std::copy_n(waterFogColor.begin(), 3, e.waterFogColor);
+    std::copy_n(pssmSplits.begin(), 4, e.pssmSplits);
+    std::copy_n(shadowBias.begin(), 2, e.shadowBias);
+    e.fogNear = fogNear, e.fogFar = fogFar, e.waterFogNear = waterFogNear, e.waterFogFar = waterFogFar, e.farPlane = farPlane;
 }
 
 namespace {
@@ -52,7 +88,7 @@ bool UnitOverrides::operator==(const UnitOverrides& o) const {
            std::ranges::equal(lights, o.lights, [](const auto& a, const auto& b) {
                return a.first == b.first && a.second.original == b.second.original && a.second.values == b.second.values;
            }) &&
-           std::ranges::equal(added, o.added, sameAdded);
+           environment == o.environment && std::ranges::equal(added, o.added, sameAdded);
 }
 
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
@@ -117,11 +153,15 @@ std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o) {
     }
     auto& lights = unit.environment.lights;
     for (const auto& [index, e] : o.lights) {
-        if (index >= lights.size() || LightValues::of(lights[index]) != e.original) {
+        if (index >= lights.size() || !e.original.matches(LightValues::of(lights[index]))) {
             skipped.push_back("light " + std::to_string(index) + ": the record is not the one the override was made for");
             continue;
         }
         e.values.to(lights[index]);
+    }
+    if (o.environment) {
+        if (EnvironmentValues::of(unit.environment) != o.environment->original) skipped.push_back("environment: the unit's values are not the ones the override was made for");
+        else o.environment->values.to(unit.environment);
     }
     return skipped;
 }
@@ -134,8 +174,18 @@ json arr(const std::array<float, N>& a) {
     return json(std::vector<float>(a.begin(), a.end()));
 }
 json lightJson(const LightValues& v) {
-    return {{"position", arr(v.position)}, {"direction", arr(v.direction)}, {"color", arr(v.color)}, {"radius", v.radius},
-            {"coneInner", v.coneInner}, {"coneOuter", v.coneOuter}, {"shadow", v.shadow}, {"lit", v.lit}};
+    json j = {{"position", arr(v.position)}, {"direction", arr(v.direction)}, {"color", arr(v.color)}, {"radius", v.radius},
+              {"coneInner", v.coneInner}, {"coneOuter", v.coneOuter}, {"shadow", v.shadow}, {"lit", v.lit}};
+    for (const auto& [k, f] : {std::pair{"nearWidth", &v.nearWidth}, {"fadeDistance", &v.fadeDistance}, {"fadeRange", &v.fadeRange},
+                               {"flickerPeriod", &v.flickerPeriod}})
+        if (*f) j[k] = **f;
+    return j;
+}
+json environmentJson(const EnvironmentValues& v) {
+    return {{"fogColor", arr(v.fogColor)},       {"fogNear", v.fogNear},           {"fogFar", v.fogFar},
+            {"ambient", arr(v.ambient)},         {"sunDirection", arr(v.sunDirection)}, {"sunColor", arr(v.sunColor)},
+            {"pssmSplits", arr(v.pssmSplits)},   {"shadowBias", arr(v.shadowBias)}, {"waterFogColor", arr(v.waterFogColor)},
+            {"waterFogNear", v.waterFogNear},    {"waterFogFar", v.waterFogFar},   {"farPlane", v.farPlane}};
 }
 
 [[noreturn]] void bad(const std::string& why) { throw FormatError("unit overrides: " + why); }
@@ -180,6 +230,23 @@ LightValues lightFrom(const json& j) {
     v.radius = number(j, "radius"), v.coneInner = number(j, "coneInner"), v.coneOuter = number(j, "coneOuter");
     if (!j.at("shadow").is_boolean() || !j.at("lit").is_boolean()) bad("light shadow / lit: expected booleans");
     v.shadow = j.at("shadow").get<bool>(), v.lit = j.at("lit").get<bool>();
+    for (const auto& [k, f] : {std::pair{"nearWidth", &v.nearWidth}, {"fadeDistance", &v.fadeDistance}, {"fadeRange", &v.fadeRange},
+                               {"flickerPeriod", &v.flickerPeriod}})
+        if (j.contains(k)) *f = number(j, k);
+    return v;
+}
+EnvironmentValues environmentFrom(const json& j) {
+    if (!j.is_object()) bad("environment: expected an object");
+    EnvironmentValues v;
+    v.fogColor = floats<3>(j.at("fogColor"), "fogColor");
+    v.ambient = floats<3>(j.at("ambient"), "ambient");
+    v.sunDirection = floats<3>(j.at("sunDirection"), "sunDirection");
+    v.sunColor = floats<3>(j.at("sunColor"), "sunColor");
+    v.waterFogColor = floats<3>(j.at("waterFogColor"), "waterFogColor");
+    v.pssmSplits = floats<4>(j.at("pssmSplits"), "pssmSplits");
+    v.shadowBias = floats<2>(j.at("shadowBias"), "shadowBias");
+    v.fogNear = number(j, "fogNear"), v.fogFar = number(j, "fogFar"), v.waterFogNear = number(j, "waterFogNear");
+    v.waterFogFar = number(j, "waterFogFar"), v.farPlane = number(j, "farPlane");
     return v;
 }
 int64_t key(const std::string& s, const char* what) {
@@ -218,6 +285,9 @@ std::string overridesToJson(const std::string& unit, const UnitOverrides& o) {
         json& lights = j["lights"] = json::object();
         for (const auto& [index, e] : o.lights)
             lights[std::to_string(index)] = {{"original", lightJson(e.original)}, {"values", lightJson(e.values)}};
+    }
+    if (o.environment) {
+        j["environment"] = {{"original", environmentJson(o.environment->original)}, {"values", environmentJson(o.environment->values)}};
     }
     if (!o.added.empty()) {
         json& added = j["added"] = json::array();
@@ -269,6 +339,8 @@ std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view text) {
                 if (index < 0) bad("lights: negative index");
                 o.lights[size_t(index)] = {lightFrom(r.at("original")), lightFrom(r.at("values"))};
             }
+        if (const auto it = j.find("environment"); it != j.end())
+            o.environment = EnvironmentOverride{environmentFrom(it->at("original")), environmentFrom(it->at("values"))};
         if (const auto it = j.find("added"); it != j.end())
             for (const auto& r : *it) {
                 AddedIntro a;

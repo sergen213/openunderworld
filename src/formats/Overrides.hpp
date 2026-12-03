@@ -48,12 +48,32 @@ struct LightValues {
     std::array<float, 3> position{}, direction{}, color{};
     float radius = 0, coneInner = 0, coneOuter = 0;
     bool shadow = false, lit = true;
+    // Version 2 (scene::Light; unset in a version-1 record: neither compared nor applied): spot apex cone radius, the
+    // camera-distance fade (fadeRange 0 = none), the flicker table's period (seconds; only with a flicker table).
+    std::optional<float> nearWidth, fadeDistance, fadeRange, flickerPeriod;
     static LightValues of(const scene::Light& l);
     void to(scene::Light& l) const;
+    // `record` (of() a parsed light) is the light this was made from: every field this one has is equal there.
+    bool matches(const LightValues& record) const;
     bool operator==(const LightValues&) const = default;
 };
 struct LightOverride {
     LightValues original, values;
+};
+// The editable fields of a unit's environment (scene::Environment, version 2); applied only while the unit's own
+// values still equal `original`.
+struct EnvironmentValues {
+    std::array<float, 3> fogColor{}, ambient{}, sunDirection{}, sunColor{}, waterFogColor{};
+    float fogNear = 0, fogFar = 0, waterFogNear = 0, waterFogFar = 0, farPlane = 0;
+    std::array<float, 4> pssmSplits{};
+    std::array<float, 2> shadowBias{};
+    static EnvironmentValues of(const scene::Environment& e);
+    void to(scene::Environment& e) const;
+    bool operator==(const EnvironmentValues&) const = default;
+};
+struct EnvironmentOverride {
+    EnvironmentValues original, values;
+    bool operator==(const EnvironmentOverride&) const = default;
 };
 // A new intro. `copyOf` (an original intro of the same unit) supplies everything not set here (intro data, script,
 // spline: a duplicate); without it the record is blank (no data, script or spline).
@@ -70,8 +90,9 @@ struct UnitOverrides {
     std::map<int32_t, IntroOverride> intros; // by Intro::uniqueId
     std::map<size_t, ImfOverride> imfs;      // by index in Unit::imfs
     std::map<size_t, LightOverride> lights;  // by index in Unit::environment.lights
+    std::optional<EnvironmentOverride> environment; // Unit::environment's fog, ambient, sun, shadows (not its lights)
     std::vector<AddedIntro> added;           // appended after the unit's intros, in this order
-    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && added.empty(); }
+    bool empty() const { return intros.empty() && imfs.empty() && lights.empty() && !environment && added.empty(); }
     bool operator==(const UnitOverrides&) const;
 };
 
@@ -80,15 +101,20 @@ struct UnitOverrides {
 std::vector<std::string> applyOverrides(Unit& unit, const UnitOverrides& o);
 
 // JSON, one document per unit (the editor project's levels/<unit>.json):
-// {"schema": "ou-unit-overrides", "version": 1, "unit": "l4_pool",
+// {"schema": "ou-unit-overrides", "version": 2, "unit": "l4_pool",
 //  "intros": {"<uid>": {"position": [x,y,z], "rotation": [x,y,z], "scale": [x,y,z], "objectId": n,
 //                       "flags": [b0,b1,b2,b3], "deleted": true}},
 //  "imfs": {"<index>": {"original": [16], "matrix": [16]}},
 //  "lights": {"<index>": {"original": L, "values": L}},
-//    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit"}
+//    L = {"position": [3], "direction": [3], "color": [3], "radius", "coneInner", "coneOuter", "shadow", "lit",
+//         "nearWidth"?, "fadeDistance"?, "fadeRange"?, "flickerPeriod"?}   (the optional ones: version 2)
+//  "environment": {"original": E, "values": E},                                (version 2)
+//    E = {"fogColor": [3], "fogNear", "fogFar", "ambient": [3], "sunDirection": [3], "sunColor": [3],
+//         "pssmSplits": [4], "shadowBias": [2], "waterFogColor": [3], "waterFogNear", "waterFogFar", "farPlane"}
 //  "added": [{"uid", "copyOf"?, "objectId", "position", "rotation", "scale"?, "flags", "marker"}]}
-// Every key but schema / version / unit is optional. Throws cdc::FormatError on a malformed or newer document.
-inline constexpr int kOverridesVersion = 1;
+// Every key but schema / version / unit is optional. Version 1 documents read as before. Throws cdc::FormatError on
+// a malformed or newer document.
+inline constexpr int kOverridesVersion = 2;
 std::string overridesToJson(const std::string& unit, const UnitOverrides& o);
 std::pair<std::string, UnitOverrides> overridesFromJson(std::string_view json); // {unit name, overrides}
 // Every *.json in `dir` (the project's levels/), keyed by its "unit" (which must equal the file stem). Throws

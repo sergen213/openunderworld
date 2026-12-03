@@ -126,3 +126,20 @@ to the overrides and calls `World::reenterUnit()`, which reloads the current uni
 | `HostContext::setBrightness(b)` | The post pass's gamma (`gfx->brightness`, clamped to 0.5..2), live; `setGraphics` keeps brightness as the menu slider owns it. |
 | `HostContext::timeOfDayHours()` | The hour (0..24) the last frame's time of day showed; negative when none applies (mode Default, an indoor unit). |
 | `HostContext::setTimeOfDayHours(h)` | Re-phases the cycle (`TimeOfDay::Cycle`, game time) so it shows `h` now. Day / Night are fixed hours (12:00 / 21:00). |
+
+## Light and environment overrides (format version 2)
+
+`formats::UnitOverrides` version 2 adds two editable parts, applied by `parseUnit` like the version 1 records:
+
+- Light records (`LightValues`) gain optional `nearWidth`, `fadeDistance`, `fadeRange` and `flickerPeriod`. A record
+  without them (every version 1 document) neither compares nor sets them, so old documents still apply.
+- `environment` (`EnvironmentOverride {original, values}` of `EnvironmentValues`): the unit's fog colour / near / far,
+  under-water fog colour / near / far, ambient, sun direction and colour, PSSM split fractions, shadow depth / slope
+  bias and far plane (`scene::Environment`). Like the other records it applies only while the unit's own values equal
+  `original` (otherwise `applyOverrides` reports "environment: the unit's values are not the ones the override was
+  made for").
+
+Version 2 documents are refused by version 1 readers (`overridesFromJson` rejects a newer `version`).
+`HostContext::rebuildScene()` now also drops the cached per-unit looks (`effects.unitWater`: fog, ambient, sun, water),
+so an environment override reaches `FrameOptions::unitLook` on the next frame. Tests: `Overrides.*` in
+`tests/test_overrides.cpp` (round trip, apply, version 1 records, mismatch, bad documents).
