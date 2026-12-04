@@ -1,0 +1,1023 @@
+address,name,confidence,evidence
+# Pass 2 (agent Names21): placeholder names (FUN_, Class::vt0xNN, <family>_unk_) in 0x401020..0x4BCE10 replaced by role
+# names from the decompile with pass-1 named callees/fields, plus the physics-body run 0x4D8AE0..0x4D9BB0 that the
+# crt address-run fill had covered. See docs/re/NAMES.md. tru_gog.csv (curated) overrides any row here.
+0x401020,bfx_FAbs,high,decompile: returns ABS(param_1); shared by fmod math callers
+0x401030,bfx_CosF,high,decompile: returns (float)CRT_cos()
+0x401050,bfx_SinF,high,decompile: returns (float)CRT_CIsin()
+0x401070,bfx_SqrtF,high,decompile: returns (float)CRT_sqrt()
+0x401090,bfx_TanF,high,decompile: returns (float)CRT_tan()
+0x4010b0,bfx_Vec3_Dot,high,decompile: returns a.x*b.x+a.y*b.y+a.z*b.z
+0x4010e0,bfx_Vec3_Cross,high,decompile: out = this x param_3 cross-product components
+0x401120,bfx_Vec3_AddAssignAndCopy,medium,decompile: this += b then copies this to out
+0x401170,bfx_Vec3_Length,high,decompile: returns sqrt(x*x+y*y+z*z)
+0x4011a0,bfx_Vec3_GetNormalized,high,decompile: out = this/len or zero if len<1e-19
+0x401220,bfx_Vec3_Normalize,high,decompile: normalizes in place or zeroes if len<1e-19
+0x401290,bfx_Quat_RotateVec3,high,decompile: q * (0,v) * conj(q) via two Quat_Multiply; returns xyz
+0x401310,bfx_Quat_CopyNormalized,high,decompile: copies 4 floats then Quat_Normalize; returns dst
+0x401360,bfx::BoolSetting::IsNonDefault,medium,decompile: returns *valuePtr(+0x10) != default byte(+0x14)
+0x4013d0,bfx_DebugDrawBoxAroundPoint,low,decompile: builds AABB point+-r and calls bfx_unk_42D5D0(&DAT_008bf0c0 debug ctx) with color arg; callers LinkImpl/LinkStripImpl
+0x4014a0,bfx_Fish_ComputeOrientation,medium,decompile: three Quat_FromAxisAngle from angles at +0xb4/+0xb8/+0xbc multiplied into out quaternion
+0x401540,bfx::Fish::GetVelocity,medium,decompile: rotates forward axis by orientation(+0x54) and scales by speed(+0xc4)
+0x401620,bfx::Fish::IsFieldE8Zero,medium,decompile: returns *(this+0xe8)==0; vt0x48 sets it to 1
+0x401630,bfx::Fish::GetFieldC0,medium,decompile: returns float at +0xc0
+0x401640,bfx::Fish::SetFieldE8,medium,decompile: sets *(this+0xe8)=1
+0x401720,bfx_Mover3D_RegisterInSpatialGrid,low,decompile: AABB pos+-sum of tune radii passed to FUN_0042b7c0; stores handle at +0xec
+0x4017b0,bfx_Mover3D_UpdateSpatialGrid,low,decompile: same AABB passed to FUN_0042b9f0 with handle +0xec
+0x401840,bfx::DummyMover3D::GetPosition,medium,decompile: copies vec3 at +4 to out; same slot as Mover3DBase position getter
+0x401860,bfx::DummyMover3D::GetOrientation,medium,decompile: writes constant quaternion (identity global DAT_0088e124) to out
+0x4018b0,bfx::DummyMover3D::GetVelocity,medium,decompile: writes constant zero vec DAT_008bf028; Fish slot 0x18 returns velocity
+0x4018e0,ret_0_4018E0,high,decompile: returns 0.0
+0x4018f0,bfx::DummyMover3D::ReturnNullPtr,medium,decompile: Ptr_Clear(out) and return out
+0x401940,bfx::Mover3DBase::Surfer::MatchesUserDataFlags,medium,decompile: (tune userDataMatchFlags & area flags +0x18)!=0
+0x401960,bfx::Mover3DBase::GetPosition,medium,decompile: copies vec3 at +0x30 to out
+0x4019a0,bfx::Mover3DBase::GetOrientation,medium,decompile: copies quaternion at +0x54 to out
+0x401a00,bfx::Mover3DBase::Translate,medium,decompile: adds delta vec to position and PointList_Translate path
+0x401ad0,bfx_Mover3DTune_Write,high,strings: writes Mover3DTune fields motionType/radius/goalRadius/desSpeed... via serializer vtable
+0x401c30,bfx_Replay_RecordCreateMover3D,high,strings: "CreateMover3D" replay record with replayID/rotVel/flockID
+0x401ce0,bfx_Replay_RecordMover3DGotoPos,high,strings: "Mover3D::GotoPos" replay record with goalPos
+0x401d40,bfx_Replay_RecordMover3DFreeze,high,strings: "Mover3D::Freeze" replay record
+0x401da0,bfx_Replay_RecordMover3DSetDebug,high,strings: "Mover3D::SetDebug" replay record
+0x401e00,bfx_Replay_RecordMover3DOverrideColor,high,strings: "Mover3D::OverrideColor" replay record
+0x401e60,bfx_Mover3DTune_Read,high,strings: reads Mover3DTune fields via serializer getters into struct
+0x402090,bfx_DebugDrawLine,medium,decompile: packs two points into array and calls FUN_0042be70(pts,2,color); callers LinkStripImpl
+0x4020e0,bfx_Mover3DTune_InitDefaults,medium,decompile: fills 15-field Mover3DTune (motionType=2 maxPitch 45 flockingWeight 0.5) scaled by unit
+0x402170,bfx::Fish::SetTune,high,strings: "Mover3D::SetTune" replay record then copies 15 dwords to +0x74
+0x402300,bfx_NBody_CreateGlobal,medium,decompile: bfx_Alloc + bfx::NBody::NBody stored in DAT_008bf000
+0x402360,bfx_Fish_DebugDrawZones,low,decompile: per fish draws spheres (bfx_unk_42DA30) of radius/repulsion/orientation/attraction zones
+0x402580,bfx::Mover3DBase::OverrideColor,high,decompile: records Mover3D::OverrideColor and stores color at +0x18
+0x4025b0,bfx::Mover3DBase::SetDebug,high,decompile: records Mover3D::SetDebug and stores flag +0x28
+0x402630,bfx::Mover3DBase::Freeze,high,decompile: records Mover3D::Freeze and stores flag +0x29
+0x402650,bfx::Mover3DBase::GetClosestSurfacePoint,low,decompile: FUN_00423fd0 on current area with point; falls back to GetPosition
+0x402710,bfx_Mover3D_GotoPosImpl,medium,decompile: finds goal area then FUN_00426110 path build; replaces path +0x64 and clears freeze flag
+0x4027e0,bfx::Mover3DBase::GotoPos,high,decompile: records Mover3D::GotoPos replay then bfx_Mover3D_GotoPosImpl
+0x402820,bfx_Mover3D_PlaceAt,low,decompile: finds area for pos (FUN_00425080) inits surfer and stores normalized quaternion at +0x54
+0x4028d0,bfx_Mover3D_GetCurrentWaypoint,low,decompile: scans path nodes from index +0x6c for flagged node position else path end pos
+0x402930,bfx_Mover3D_HasReachedWaypoint,low,decompile: compares node area with current or distance to waypoint <= goalRadius
+0x402a20,bfx_Mover3D_RepathIfNeeded,low,decompile: rebuilds path via FUN_00426110 when current area mismatches path; frees old path
+0x402b20,bfx_Mover_DebugDrawZones,low,decompile: iterates movers in DAT_008bf018 drawing radius spheres via bfx_unk_42DA30
+0x402c40,bfx_Surfer_MoveStep,low,decompile: recursive surface move step over navmesh edges returning remaining distance; called in loop by bfx_Surfer_Move
+0x403810,bfx_Surfer_Move,medium,decompile: up to 10 iterations calling bfx_Surfer_MoveStep while remaining distance > 0
+0x403860,bfx_Array4_PushBack,high,decompile: grows capacity x2 via Array4_Reserve when full then stores dword and increments count
+0x403af0,bfx::Fish::GetYawRate,medium,decompile: returns +0xc8; bfx_Fish_Update integrates yaw += +0xc8*speed*dt
+0x403b00,bfx::Fish::GetPitchRate,medium,decompile: returns +0xcc; bfx_Fish_Update integrates pitch += +0xcc*speed*dt
+0x403b10,bfx::Fish::DeletingDestructor,medium,decompile: slot 0 forwards to deleting_dtor
+0x403ba0,bfx::Fish::SetPositionOrientation,low,decompile: calls bfx_Mover3D_PlaceAt(pos,quat) then repaths if flag +0xe8==1
+0x403bd0,bfx_Fish_Update,medium,decompile: integrates yaw/pitch with wrap and pitch clamp + roll; recomputes orientation and moves by speed*dt via bfx_Surfer_Move
+0x403eb0,bfx_Fish_DebugDraw,low,decompile: gated on DAT_008bf004 debug flag; builds matrix from quat/pos and draws shapes via bfx_unk_42E030
+0x4047b0,bfx_Mover3D_GatherNeighbors,low,decompile: pushes +0x28 owner of each entry of spatial cell list (+0xec handle) into array
+0x404810,bfx_CreateMover3D,medium,decompile: finds area for pos; allocs DummyMover3D (vftable stored) when no area else full mover; callers Enemy_CreateNavSpaceMover3D
+0x404af0,bfx_Replay_PlayMover3DGotoPos,medium,strings: reads replayID/goalPos and calls mover vtable +4 (GotoPos) on matching replay mover
+0x404c70,bfx_Replay_PlayMover3DSetDebug,medium,strings: reads replayID/debug and calls mover vtable +0x3c (SetDebug)
+0x404d90,bfx_Fish_UpdateSteering,low,decompile: accelerates speed +0xc4 toward desSpeed/accTime and turns toward goal; skips when frozen +0x29
+0x405c00,bfx_DestroyMover3D,high,strings: "DestroyMover3D" replay record then removes from list and calls vtable +0x44(1)
+0x405d80,bfx_Mover3D_DebugDrawAll,medium,decompile: debug-draws all fish (bfx_Fish_DebugDraw) and dummy movers; zone draws when DAT_008bf014 set
+0x405f80,bfx_Mover3DReplay_Init,medium,decompile: allocs replay mover registry DAT_008bf010 and registers replay handlers FUN_0042c8e0(4,...)
+0x4061a0,thunk_crt_unk_813AE0,high,decompile: returns (float)crt_unk_813AE0()
+0x4061c0,bfx_Vec3Pair_Set,medium,decompile: copies two vec3 args into 6 floats
+0x4061f0,bfx_PathQuery_Init,low,decompile: clears handle and flags (+0x10/+0x14/+0x1c) then bfx_unk_40DE70; caller bfx_Playback_GeneratePathQuery
+0x406220,bfx::RVec3::Translate,medium,decompile: adds delta vec3 to +0xc..+0x14
+0x406260,bfx_Handle_NotEqual,high,decompile: returns 0 when both dwords equal else 1
+0x4062c0,bfx_ProfileTimer_Stop,medium,decompile: bfx_Stopwatch_Stop then count++ total+=us max=max(us)
+0x406300,bfx_ScopedProfileTimer_Stop,medium,decompile: same as bfx_ProfileTimer_Stop through held timer pointer
+0x406340,bfx_Vec2_IsLeftOrOn,medium,decompile: returns 2D cross(b-a,c-a)>=0
+0x406390,bfx_Vec2_IsStrictlyLeft,medium,decompile: returns 2D cross(b-a,c-a)>0
+0x4063e0,bfx_LinkParams_InitDefaults,medium,decompile: sets cost 1.0 ids -1 width scaled by unit; callers NavLink_Create
+0x406430,bfx_BitArray_Test,high,decompile: returns word[i>>5] & (1<<(i&31)) != 0
+0x406470,bfx_Orient3D_IsPositive,medium,decompile: triple product dot(n cross(b-a c-a)) > 0
+0x406540,bfx_Orient3D_IsNonNegative,medium,decompile: same triple product test >= 0
+0x406610,bfx_Segments_Intersect,medium,decompile: both segments straddle each other via four bfx_Orient3D_IsPositive tests
+0x4066a0,bfx_NavPoly_CopyAttributes,low,decompile: copies +0x28 +0x14 +0x1c +0x20 and selected bitfields of +0x30 from src to dst poly
+0x406720,bfx_EdgeLoop_FindFlaggedRunStart,low,decompile: walks circular next(+0xc) list for edge with flag 0x10 whose next lacks it
+0x406770,bfx_TreeQuery_Advance,low,decompile: pops node stack at +0x4010 pushing children whose split range overlaps query radius +0xc; sets done flag +0x4014
+0x406830,bfx_NavPoly_FindEdgeToNeighbor,medium,decompile: scans poly edges (count +0x30&0x7f stride 0x14) for neighbor == arg; outputs (poly edgeIdx) or (0 -1)
+0x406880,bfx_NavPolyEdge_GetTwin,medium,decompile: takes neighbor poly of edge and finds its edge pointing back; outputs (poly edgeIdx)
+0x4068f0,bfx_IntrusiveList_Remove,medium,decompile: unlinks node from singly linked list head +0x24 via next +0x30
+0x406930,bfx_NavPoly_Translate,medium,decompile: adds delta to poly center and every vertex (count +0x30&0x7f)
+0x406b30,bfx_NavPoly_Transform,medium,decompile: Matrix_TransformPoint center/vertices and Matrix_TransformVector normal
+0x406bd0,bfx_BitSet1024_Clear,high,decompile: zeroes 32 dwords
+0x406c40,bfx_BitSet1024_AllocFirstFree,high,decompile: finds first clear bit in 32 dwords sets it and returns index; 0x3ff when full
+0x406c80,bfx_BitSet1024_PopCount,high,decompile: counts set bits over 32 dwords
+0x406d60,bfx::LinkStripImpl::Translate,medium,decompile: adds delta vec to four endpoint vec3s +0xc..+0x38
+0x406e30,bfx::LinkImpl::GetClosestEndpoint,low,decompile: compares two distances and copies endpoint +0x54 or +0x6c to out
+0x406f40,bfx::LinkStripImpl::GetClosestPoint,low,decompile: picks nearer edge via Segment_DistanceToPointStruct then projects point onto it
+0x407120,bfx_Segment_IsSegmentOnPositiveSide,low,decompile: both endpoints of segment2 have positive triple product vs segment1 and axis
+0x407280,bfx_Segment_ProjectSegmentOnto,medium,decompile: Segment_ClosestPointToPoint for both endpoints of seg onto other segment into out pair
+0x4072f0,bfx_NavPoly_UnlinkNeighbors,medium,decompile: for each edge gets twin via bfx_NavPolyEdge_GetTwin and clears neighbor pointers both sides
+0x407370,bfx_FormatBitmaskList,high,decompile: sprintf "%u," for each set bit of 32-bit mask and trims trailing comma
+0x4073c0,bfx::BoxObstacle::ContainsPoint,medium,decompile: transforms point to local space and AABB_ContainsPoint on box extents inflated by radius
+0x4074e0,bfx::BoxObstacle::DebugDraw,medium,decompile: draws inflated local box via bfx_unk_42D5D0 with color then FUN_0042c370 with alpha 0.3
+0x4075b0,bfx_NavPools_Create,low,decompile: allocates global pools DAT_008bf2f4/2fc/300/304 via bfx_unk_428210/FUN_0042a3b0 with element sizes 0x14 0x34 0x10
+0x407690,bfx_Obstacles_DebugDrawAll,medium,decompile: when DAT_008bf308 set calls vtable +0x14 (DebugDraw) on each obstacle in list DAT_008bf2f8
+0x4077a0,bfx_EdgeLoop_IntersectsSegment,low,decompile: walks loop edges skipping shared vertices and returns 1 on bfx_Segments_Intersect hit
+0x407aa0,bfx_Area_FindCheapestLinkTo,low,decompile: over area links (+0x24 list flag 2) to target area with matching flags minimizes dist+dist+len*costFactor
+0x407d10,bfx_Area_FindNearestLinkTo,low,decompile: over area links to target area with matching flags returns the one with closest point nearest to pos
+0x407ec0,bfx_Handle_GetPtr04Locked,medium,decompile: enter/leave g_BfxHandleList critical section then returns this+4
+0x407ef0,bfx_Handle_GetPtr10Locked,medium,decompile: enter/leave g_BfxHandleList critical section then returns this+0x10
+0x407f20,bfx_Handle_GetPtr1CLocked,medium,decompile: enter/leave g_BfxHandleList critical section then returns this+0x1c
+0x407f50,bfx_Handle_GetField28Locked,medium,decompile: reads +0x28 under g_BfxHandleList critical section
+0x4080a0,bfx_Slots_GetNonEmptyMask,medium,decompile: builds 32-bit mask of slots whose pointer non-null and count +8 non-zero
+0x409420,bfx_NavPolyEdge_GetVector,medium,decompile: returns vertex[(i+1)%n] - vertex[i] for poly edge (poly idx)
+0x4094a0,bfx_PackedFlags_SetBits8to11,medium,decompile: clamps float to 1..15 rounds and stores into bits 8-11 of +4
+0x409510,bfx_PackedFlags_SetBits12to15,medium,decompile: clamps float to 1..15 rounds and stores into bits 12-15 of +4
+0x409580,bfx_PointArray_GetMinDistance,low,decompile: min sqrt over count +4 entries starting FLT_MAX
+0x409630,bfx_TreeQuery_Init,medium,decompile: transforms query point stores radius and node stack pointer at +0x4010 then bfx_TreeQuery_Advance
+0x4096a0,bfx_SlotIter_Begin,medium,decompile: sets container and advances index to first non-null of 8 slots at +0xc
+0x4096d0,bfx_QueryIter_IsAtEnd,low,decompile: returns 1 when flag +0x4028 set and index +0x4030 >= list count
+0x409970,bfx_NavPoly_ClosestPointToPoint,medium,decompile: loops poly edges (count +0x30&0x7f) testing point outside edge and returning nearest point on boundary or point itself
+0x409e20,bfx_NavPoly_FindClosestBoundaryPoint,low,decompile: over edges facing direction computes Segment_ClosestPointToPoint and keeps min with (poly edgeIdx)
+0x40a650,bfx_Polygon_ComputeCentroid,medium,decompile: area-weighted average of triangle-fan centroids ((a+b+c)/3 * area); empty -> global default
+0x40aa50,bfx_EdgeLoop_GetMaxDistance,low,decompile: max sqrt over circular edge list next +0xc
+0x40aaf0,bfx_PolyBlock_Free,medium,decompile: walks variable-size poly records clearing back pointers recursively then bfx_Free and nulls owner
+0x40b130,bfx_DebugDrawLinkStripQuad,medium,decompile: draws 4 edge lines via FUN_0042be70 and 4 triangles via FUN_0042c0e0 with alpha 0.25
+0x40b3c0,bfx_NavGraphPolyIter_LoadBlock,low,decompile: selects current static or dynamic block and loads its poly record list (+0x20 count/data) into iterator fields 5-7
+0x40b890,bfx_PointArray_GetMaxDistance,low,decompile: max sqrt over count +4 entries starting 0
+0x40bc50,bfx_NavPolyEdges_MinProjectedDistance,low,decompile: projects each edge onto the other via bfx_Segment_ProjectSegmentOnto and returns smaller sqrt distance
+0x40be00,bfx_SlotTable_FindByField10,low,decompile: scans 32 buckets x 8 slots returning entry whose +0x10 equals key
+0x40bee0,bfx_PolyQuery_AdvanceBlock,low,decompile: advances tree query or list index then loads poly block (+0x20 count/data) into iterator +0x4034..+0x403c
+0x40bf90,bfx_PolyQuery_Next,medium,decompile: steps poly pointer +0x4034 by variable record size; at block end calls bfx_PolyQuery_AdvanceBlock
+0x40c020,bfx_PolyQuery_GetCurrent,medium,decompile: returns current block or poly pointer +0x4034 of query iterator
+0x40c080,bfx::NavGraph::Translate,medium,decompile: adds delta to bounds (+0x20.. +0x88..) and calls bfx_NavPoly_Translate for every poly
+0x40c250,bfx_NavGraph_RelocateNeighborPointers,medium,decompile: adds +/- base delta (+0x10) to every non-null poly neighbor pointer
+0x40c300,bfx_NavGraph_FindBlockContainingPoly,medium,decompile: iterates graph blocks and returns block whose poly list contains the given poly
+0x40c3a0,bfx_NavPoly_DebugDraw,medium,strings: "%3.1f"; gated on DAT_008bf2e5/e6 debug flags; draws poly vertices/edges colored by edge flags
+0x40cba0,bfx::BoxObstacle::GetBoundingSphere,medium,decompile: transforms box center and writes radius = half diagonal length
+0x40cc70,bfx::BoxObstacle::DeletingDestructor,medium,decompile: slot 0 forwards to deleting_dtor
+0x40cc80,bfx_BoxObstacle_ComputePlanes,medium,decompile: builds +-axis planes (normal + d via Matrix_TransformPoint of min/max) at +0x88..; callers BoxObstacle ctor
+0x40d000,bfx::BoxObstacle::SetTransform,low,decompile: calls base func_0x00427270(arg) then recomputes box planes via bfx_BoxObstacle_ComputePlanes
+0x40d9e0,bfx_AreaHandle_GetNormal,medium,decompile: under g_BfxHandleList lock returns area +0xc vec3 (normal; bfx_NavPoly_Transform transforms it as vector) or default DAT_008bf320
+0x40daa0,bfx_AreaHandle_GetClosestPoint,medium,decompile: under lock returns bfx_NavPoly_ClosestPointToPoint(area point) or default
+0x40db70,bfx_AreaHandle_GetCenter,medium,decompile: under lock returns area +0 vec3 (center) or default DAT_008bf320
+0x40dc30,bfx_AreaHandle_GetNumEdges,high,decompile: under lock returns area +0x30 & 0x7f or 0; used by GetEdgeStartPos bounds check
+0x40dca0,bfx_AreaHandle_GetEdgeStartPos,high,strings: "AreaHandle::GetEdgeStartPos called with an edge index of %d"
+0x40dd80,bfx_AreaHandle_GetEdgeEndPos,high,strings: "AreaHandle::GetEdgeEndPos called with an edge index of %d"
+0x40de70,bfx_Handle_InitNull,medium,decompile: under g_BfxHandleList lock placement-constructs pointer slot as 0; returns this
+0x40deb0,bfx_Polyline_DebugDraw,medium,decompile: draws each segment via FUN_0042be70 in color by flag +0x10 and a box at last point
+0x40dfd0,bfx_PathHandle_GetNodeCount,medium,decompile: under lock returns path +8 count or 0
+0x40e010,bfx_PathHandle_GetNodeType,medium,decompile: under lock returns first dword of node i (stride 0x34)
+0x40e060,bfx_PathHandle_GetNodeIfType0,medium,decompile: under lock returns node i pointer when its type == 0 else null
+0x40e0c0,bfx_PathHandle_GetNodeIfType1,medium,decompile: under lock returns node i pointer when its type == 1 else null
+0x40e120,bfx_NavPoly_ClosestPointOnSharedEdge,medium,decompile: finds edge to neighbor (bfx_NavPoly_FindEdgeToNeighbor) and Segment_ClosestPointToSegment with given segment
+0x40e290,bfx_NavGraph_CountPolysByDynamicFlag,medium,decompile: iterates graph polys counting into out[0] or out[1] by bit 26 of +0x30
+0x40e2f0,bfx_PolyBlock_IndexOfPoly,medium,decompile: walks block poly list (+0x20 count/records) returning index of poly or -1
+0x40e350,bfx_AreaHandle_Write,high,strings: serializes "AreaHandle" IsValid/PlanLayer/GraphIndex/StaticAreaOffset/IsDynamic/DynamicAreaIndex
+0x40e4c0,bfx_Replay_RecordGetClosestReachableArea,high,strings: "GetClosestReachableArea" replay record with AreaHandle and path spec
+0x40e520,bfx_Replay_RecordGetClosestReachableAreas,high,strings: "GetClosestReachableAreas" replay record with radius/maxNumAreas
+0x40e5a0,bfx_Replay_RecordCreatePolylinePathImpl,high,strings: "CreatePolylinePath" record (type 0xe) pathID/startPos/goalPos; caller bfx_CreatePolylinePath_Impl
+0x40e630,bfx_Replay_RecordCreatePolylinePath,high,strings: "CreatePolylinePath" record (type 0xf) with start and goal AreaHandles; caller bfx_CreatePolylinePath
+0x40e6c0,bfx_PolyBlock_GetPolyByIndex,medium,decompile: walks variable-size poly records of block +0x20 returning record at index or 0
+0x40e720,bfx_NavEdge_ComputeCost,low,decompile: length scaled by occupancy factor and penalty nibbles of +0x34 (bits 8-15) and optional multiplier +0x10
+0x40eab0,bfx_Array8_PushBack,high,decompile: grows x2 via Array8_Reserve when full and appends 8-byte element
+0x40eb30,bfx_Array4_Assign,high,decompile: frees storage allocs count*4 and copies dwords from other array
+0x40ebb0,bfx_Array8_Resize,high,decompile: shrinks count or reserves and default-constructs 8-byte elements up to n
+0x40ec00,bfx_Array12_PushBack,high,decompile: grows x2 via Array12_Reserve when full and appends 12-byte element
+0x40eca0,bfx_Array64_Resize,high,decompile: shrinks count or reserves via Array64_Reserve and constructs 0x40-byte elements
+0x40ed00,bfx_Heap_SiftUp,medium,decompile: binary min-heap of (value float key) pairs swaps with parent i>>1 while key smaller; caller Heap_UpdateKey
+0x40ed50,bfx_Heap_SiftDown,medium,decompile: min-heap sift-down using children 2i/2i+1 bounded by count +8000; caller Heap_UpdateKey
+0x40ee50,bfx::HLink::Translate,medium,decompile: adds delta vec to two endpoints +0x10 and +0x1c
+0x40ef00,bfx_NavPolyHeader_Init,medium,decompile: packs edge count(7b)/index(10b)/layer(5b)/kind(3b) into word plus dynamic bit 0x4000000 then sets cost nibbles via bfx_PackedFlags_SetBits8to11/12to15
+0x40f810,bfx_Mesh_FloodFillIslandId,low,decompile: stack flood fill over twin edges assigning id into bits 8-17 of +0x10 for unassigned (0x3ff00) faces
+0x40f920,bfx_Mesh_ComputeIslands,low,decompile: marks all faces unassigned (0x3ff00) flags blocking edges then flood fills each unassigned face with increasing island id
+0x40f9b0,bfx_IslandPairs_Contains,medium,decompile: orders (a b) ascending and searches 16-byte pair array for match
+0x40fa00,bfx_Island_CollectAdjacencies,low,decompile: for edges joining different island ids (bits 8-17) not yet listed pushes (lo hi edgeLo edgeHi) via Array16_PushBack
+0x40fb40,bfx_NavPoly_EndianSwap,medium,decompile: bfx_EndianSwapVec3/32 on center normal header fields and each vertex record (count +0x30&0x7f stride 0x14)
+0x40fbf0,bfx_NavPoly_Init,medium,decompile: sets center/normal/radius fields and default scale then bfx_NavPolyHeader_Init
+0x40fc70,bfx::AreaHandlePath::IsValid,medium,decompile: returns 0 if any area handle in array +0x18 (count +0x1c) is null under g_BfxHandleList lock else 1
+0x40fce0,bfx_NavPoly_IntersectsConvexVolume,low,decompile: bounding-sphere distance test then copies poly vertices and Polygon_ClipByPlanes; returns 1 if clipped result non-empty
+0x4102e0,bfx_Mesh_CreateVertex,low,decompile: allocates 0x14 vertex from pool DAT_008bf2fc (pos + edge + flags) and sets it as origin on every edge around it
+0x4105f0,bfx_EdgeLoop_ComputeCentroid,medium,decompile: pushes loop vertex positions into Array12 then FUN_0040a650 (bfx_Polygon_ComputeCentroid)
+0x410a10,bfx_Array_Clear,high,decompile: count=0 bfx_Free(data) data=0 capacity=0
+0x410a40,bfx_Array12_FindOrAdd,medium,decompile: returns 12-byte element whose key == arg else pushes (key 0 0) and returns new last
+0x410ab0,bfx_IslandTable_GetOrCreate,medium,decompile: index < 0x3ff; lazily bfx_Alloc 0x20 island record (id flags array) into slot; caller Island_DumpAdjacencies
+0x410b20,bfx_UpdateForHalfLinkEnabled,high,strings: "Unexpected error in UpdateForHalfLinkEnabled()"; ORs link flags into island adjacency
+0x410eb0,bfx_Array12_RemoveByKey,medium,decompile: finds 12-byte element at +0x10 array whose key == arg shifts tail down and decrements count +0x14
+0x410f20,bfx_Island_Create,medium,strings: "ran out of available islands (limit = %d)"; allocs id via bfx_BitSet1024_AllocFirstFree and floods polys into it
+0x411280,bfx_Island_RemoveFromAllAdjacencies,medium,decompile: for each live island in bitset removes given island from its adjacency array (bfx_Array12_RemoveByKey)
+0x411360,bfx_RemoveIsland,high,strings: "Unexpected error in RemoveIsland()"; clears bitset bit frees adjacency marks poly unassigned 0x1ff80
+0x4114f0,bfx_Island_FloodReachable,medium,decompile: BFS over island adjacency filtered by flag masks setting reachable bits in output bitset
+0x4115f0,bfx_Island_CollectGroup,medium,decompile: DFS over island adjacency marking visited (+0xc) and collecting islands
+0x4116e0,bfx_Island_PrintGroupSizeHistogram,high,strings: "Island Group Size Histogram" / "group size num groups"
+0x4119c0,bfx_NavGraph_CreateIslandsForUnassigned,medium,decompile: for each graph poly with island bits 0x1ff80 calls bfx_Island_Create; fails if it fails
+0x411a40,bfx_RemoveIslandsOfPolys,medium,decompile: for each poly in array with assigned island calls bfx_RemoveIsland
+0x411a80,bfx_Island_CreateFromSeed,medium,decompile: stack loop calling bfx_Island_Create for unassigned (0x1ff80) polys starting at seed
+0x411b10,bfx::LinkImpl::DebugDraw,medium,decompile: when draw mask matches draws link segments (FUN_0042be70) arrows FUN_0042c780 and end boxes
+0x411e30,bfx::LinkImpl::DebugDrawRadii,low,decompile: draws bfx_unk_42DBB0 shapes at link endpoints with radii +0x30 and +0x34 in two colors
+0x411fb0,bfx::LinkStripImpl::LinkStripImpl,high,decompile: stores LinkBase then LinkStripImpl vftables copies two edges and link params; assigns id from DAT_008bf2e8++
+0x4120f0,bfx::LinkStripImpl::DeletingDestructor,medium,decompile: slot 0 forwards to deleting_dtor
+0x412150,bfx::LinkStripImpl::DebugDraw,medium,decompile: draws quad via bfx_DebugDrawLinkStripQuad lines and end boxes per half-link when mask matches
+0x412380,bfx::LinkStripImpl::DebugDrawRadii,low,decompile: draws bfx_unk_42DBF0 shapes at strip ends with radii +0x30/+0x34 in two colors; mirrors LinkImpl slot 0x10
+0x4128e0,bfx_NavGraphPolyIter_Next,medium,decompile: steps to next poly record (variable size 0x38+n*0x14) or next block then bfx_NavGraphPolyIter_LoadBlock
+0x412980,bfx_NavGraph_EndianSwapResource,medium,decompile: endian-swaps graph header blocks AABB polys (bfx_NavPoly_EndianSwap) and bfx_KDTree_EndianSwap; caller bfx_NavGraph_AddResource
+0x412bb0,bfx_NavPoly_CreateFromVertices,medium,decompile: needs >=3 verts; allocs record computes centroid/normal/radius bfx_NavPoly_Init and copies vertices
+0x412cc0,bfx_NavPolys_FindBestUnlinkedEdgePair,low,decompile: over unlinked edge pairs passing FUN_0040b940 keeps pair with max bfx_NavPolyEdges_MinProjectedDistance
+0x412db0,bfx_NavGraph_CollectPolysWithType1Edges,low,decompile: pushes each graph poly having an edge with type bits (0xe00)==0x200
+0x412e90,bfx_PolyQuery_NextInRange,medium,decompile: advances poly query until poly distance <= poly radius +0x18 + query radius
+0x412f60,bfx_NavGraph_QueryPolysInVolume,medium,decompile: tree query (bfx_TreeQuery_Init) plus dynamic list collecting polys passing bfx_NavPoly_IntersectsConvexVolume
+0x413060,bfx::NavGraph::NavGraph,high,decompile: stores NavGraph and KDTree vftables relocates neighbor pointers and transforms bounds; caller bfx_AddNavGraph
+0x413250,bfx_NavGraph_DebugDraw,medium,decompile: iterates all graph polys calling bfx_NavPoly_DebugDraw
+0x413460,bfx::BoxObstacle::GetPlanes,medium,decompile: pushes the 6 16-byte planes at +0x88 into output Array16
+0x4137d0,bfx_ApplyObstacleCostsToPolys,low,decompile: for each poly vertex tests obstacles via vtable +8 (ContainsPoint) accumulating max cost +0x10 and flags +0x14
+0x413b00,bfx_Obstacle_GetInflatedPlanes,low,decompile: obstacle vtable +4 bounding sphere (radius*sqrt3 margin) and vtable +0x10 planes then subtracts offset from each plane d
+0x413b90,bfx_Obstacle_QueryOverlappingPolys,medium,decompile: builds obstacle planes then bfx_NavGraph_QueryPolysInVolume into output array
+0x413c10,bfx_Obstacle_OverlapsAnyPoly,medium,decompile: returns 1 if any poly in list passes bfx_NavPoly_IntersectsConvexVolume against obstacle planes
+0x413cc0,bfx_CollectObstaclesOverlappingPolys,medium,decompile: walks obstacle list DAT_008bf2f8 pushing obstacles where bfx_Obstacle_OverlapsAnyPoly
+0x413d20,bfx_CollectObstaclesOverlappingGraph,medium,decompile: walks obstacle list DAT_008bf2f8 pushing obstacles whose bfx_Obstacle_QueryOverlappingPolys result is non-empty
+0x414530,bfx_IslandGraph_IsPolyReachable,medium,decompile: same plan layer; same island id returns 1 else bfx_Island_FloodReachable into bitset and bfx_BitArray_Test target island; callers bfx_IsAreaReachableFromArea
+0x4147b0,bfx_PathHandle_IsValid,medium,decompile: under lock checks every area node (type 0 stride 0x34) has a live handle; 0 when path null
+0x4149b0,bfx_PathIter_CollectRange,low,decompile: pushes path entries from iterator start through end position into Array4
+0x4150e0,bfx_Mesh_FreeHalfEdges,medium,decompile: returns each element to pool DAT_008bf300 (0x34 halfedge) free list marking 0x400000 then frees array
+0x415130,bfx_Mesh_FreeVertices,medium,decompile: returns each element to pool DAT_008bf2fc (0x14 vertex) free list marking 0x80 then frees array
+0x415180,bfx_Array4_CopyConstruct,high,decompile: zero-inits copies allocator reserves and pushes each dword of source
+0x4151d0,bfx_Mesh_FreeFaces,medium,decompile: returns each element to pool DAT_008bf304 (0x10 face) free list marking 2 then frees array
+0x415220,bfx_PairArray_CollectFirsts,medium,decompile: reserves and pushes first dword of each 8-byte element into output Array4
+0x4152d0,bfx_Heap_Push,medium,decompile: if count +8000 < 1000 appends (value key) and bfx_Heap_SiftUp
+0x415310,bfx_RefHandle_Create,medium,decompile: lazily allocs 8-byte control block (obj refcount) at obj+4 and increments refcount; null obj -> null
+0x415950,bfx_MeshBuilder_Clear,low,decompile: frees halfedge/vertex/face arrays via bfx_Mesh_Free* and clears remaining arrays
+0x415c80,bfx_Mesh_BridgeHoles,low,decompile: for each (outer hole) pair Polygon_FindClosestVertexPair then FUN_00413db0 adds a bridging edge pair flagged 0x2000
+0x415e60,bfx_PairArrayTable_GetOrCreate,medium,decompile: lazily bfx_Alloc 0x10 array header for slot index; caller then PairArray_SetOrAdd
+0x415eb0,bfx_IslandTable_FreeAll,medium,decompile: frees each of 0x3ff island records (and their adjacency arrays) and nulls slots
+0x415f00,bfx_IslandSet_Init,medium,decompile: zeroes 32-dword island bitset and 0x3ff island table slots
+0x415fe0,bfx_NavGraph_RemoveAllIslands,medium,decompile: iterates graph polys calling bfx_RemoveIsland for assigned ones; caller bfx::NavGraph::~NavGraph
+0x416090,bfx_LinkData_RefreshAllLayers,medium,decompile: for 32 layers lazily allocs link data and calls bfx_LinkData_Refresh when layer DAT_008bf310 present
+0x416250,bfx_Link_CreateHalfLinks,medium,decompile: allocs two bfx::HLink cross-linked (+0x2c) and pushes each onto its area link list (+0x24)
+0x416360,bfx_Link_AddToLayers,medium,decompile: for each layer bit not yet present calls link vtable +4 with layer DAT_008bf310[i] and its pair array
+0x416410,bfx_HLinkPair_Destroy,medium,decompile: unlinks both half links from area lists destroys them (vtable 0) and updates island adjacency via PairArray_SetOrAdd/bfx_LinkData_Refresh
+0x416520,bfx_Link_RemoveFromLayers,medium,decompile: for half links whose layer bit is in mask calls bfx_HLinkPair_Destroy and erases from array
+0x4165c0,bfx_CreateLink_Impl,medium,decompile: copies/validates LinkDat (bfx_LinkDat_Validate) allocs bfx::LinkImpl and NavLog_CreateLink; caller bfx_CreateLink
+0x416660,bfx_CreateLinkStrip_Impl,medium,decompile: allocs 0x88 and constructs bfx::LinkStripImpl logs bfx_CreateLinkStrip_4084C0 pushes into list and bfx_Link_AddToLayers; caller bfx_CreateLinkStrip
+0x4166e0,bfx_PlanLayer_Init,low,decompile: zero-inits layer record and allocates 0x107c island set via bfx_IslandSet_Init; caller bfx_NavGraph_AddResource
+0x416750,bfx_PlanLayer_DebugDraw,medium,decompile: optional Island_DumpAdjacencies / bfx_Island_PrintGroupSizeHistogram by debug flags then bfx_NavGraph_DebugDraw for each of 8 graph slots
+0x4167d0,bfx_CreateSurfaceConnectionPoly,low,decompile: collects 4 endpoints of two edges and bfx_NavPoly_CreateFromVertices with source poly layer/kind
+0x416a30,bfx_AddSurfaceConnectionBetweenIslands,high,strings: "Unexpected error in AddSurfaceConnectionBetweenIslands()"
+0x416f90,bfx_NavGraph_CollectUniqueLinks,medium,decompile: iterates graph polys and pushes each half-link owner (+0x38) not already in output array
+0x4173f0,bfx_PolyQuery_Begin,medium,decompile: copies query sphere inits tree query (FUN_00409630) loads first block and skips to first poly in range via bfx_PolyQuery_NextInRange
+0x417610,bfx_NavGraph_RecomputeBounds,medium,decompile: resets AABB +0x88..+0x9c from static bounds then Vec3_Min/Max with Polygon_ComputeAABB of each dynamic poly
+0x4176d0,bfx_Polys_CollectUniqueLinks,medium,decompile: for each poly in array pushes half-link owners (+0x38) of its link list not already present
+0x417b30,bfx_RefPtr_ReleaseLocked,medium,decompile: bfx_RefPtr_Release inside g_BfxHandleList critical section; 71 callers
+0x417cd0,bfx_ArrayList_Clear,low,decompile: unlinks every node of circular list +0x18 returning node to pool free list (+0x14) and freeing its owned array; count=0
+0x417e30,bfx_DestroyLink,high,strings: "DestroyLink" replay record with linkID; removes from layers destroys link and updates profile timer
+0x4180a0,bfx_RefHandle_CopyFromField2C,medium,decompile: under lock copies handle at +0x2c into out and increments its refcount +4
+0x418680,bfx_Planner_DebugDrawAndStats,high,strings: "--- Planner Module ---" / "NavGraph drawing enabled but no selected layers loaded" / islands and paths allocated counts
+0x4188c0,bfx_Replay_PlayCreateLink,medium,strings: reads linkID/start/end and LinkData (NavLog_ReadLinkData) then bfx_CreateLink and maps id
+0x418990,bfx_Replay_PlayCreateLinkStrip,medium,strings: reads linkID/start0/start1/... and LinkData then bfx_CreateLinkStrip and maps id
+0x418a90,bfx_Replay_PlayDestroyLink,medium,strings: reads linkID looks up mapped link calls bfx_DestroyLink and PairArray_RemoveKey
+0x419330,bfx_Heap_UpdateKeyForValue,medium,decompile: linear search heap entries (count +8000) for value then Heap_UpdateKey with new key
+0x419370,bfx_PairArray_GetMaxKey,medium,decompile: returns cached best (+0x14) key else scans 8-byte (value float) pairs for max float
+0x4193b0,bfx_HandleArray_Reserve,medium,decompile: allocs new capacity copies ref-counted handles (addref under lock) and releases old ones
+0x4194f0,bfx_HandleArray_Resize,medium,decompile: releases ref-counted handles from end down to new size (free control block at 0) then sets count; caller AreaHandlePath dtor
+0x4195b0,bfx_BoundedPairList_InsertIfSmaller,medium,decompile: keeps up to +0x10 (key;float) pairs; appends while not full else replaces current max (+0x14) when value smaller; recomputes PairArray_FindMaxValue
+0x419d20,bfx_RefHandle_Construct,medium,decompile: under g_BfxHandleList lock; lazily allocs 8-byte {obj;refcount} block at obj+0x1c and increments refcount
+0x419da0,bfx_BucketArray32_FreeAll,medium,decompile: loops 0x20 slots; frees each array's data then the array and nulls slot
+0x41a6e0,bfx_Link_SetEnabledImpl,medium,decompile: stores flag at +0x40; toggles bit 2 of +0x34 flags on each edge and its twin (+0x2c); calls bfx_unk_410B20 / bfx_unk_419DF0 refresh; called by bfx_Link_Enable (NavLog_LinkEnable)
+0x41a900,bfx_World_RemoveNavGraph,low,decompile: drops entries referencing the navgraph param; clears it from slot table param_1[3..] and decrements count; calls its virtual destructor
+0x41aa20,bfx_NavGraph_RemoveResource,medium,decompile: endian-checks resource version==8; for each embedded navgraph looks it up (FUN_0040be00) and calls bfx_World_RemoveNavGraph; mirrors bfx_NavGraph_AddResource
+0x41af30,bfx_CreateObstacle_Impl,high,strings: ObstacleDat::m_penaltyMult clamp / blockage-flags warning / Obstacle %s created... layer messages
+0x41b2a0,bfx_DestroyObstacle_Impl,high,strings: DestroyObstacle() called with an invalid obstacle pointer; NavLog_DestroyObstacle + virtual delete
+0x41b300,bfx_AreaHandle_GetAdjacentArea,high,strings: AreaHandle::GetAdjacentArea called with an edge index of %d
+0x41b420,bfx_LinkHandle_SetEnabled,medium,decompile: locks g_BfxHandleList; resolves handle and calls bfx_Link_SetEnabledImpl; caller Enemy_UpdateManagedLinks
+0x41b5b0,bfx_CreateObstacle,high,decompile: locked + stopwatch-timed wrapper normalizing quat then calling bfx_CreateObstacle_Impl
+0x41b6c0,bfx_DestroyObstacle,high,decompile: locked + stopwatch-timed wrapper around bfx_DestroyObstacle_Impl
+0x41b760,bfx_Link_Enable,high,decompile: locked; NavLog_LinkEnable then bfx_Link_SetEnabledImpl
+0x41b7a0,bfx_Link_SetLayerMask,high,decompile: locked; NavLog_LinkSetLayerMask; removes/adds changed layer bits and stores mask at +0x18
+0x41b820,bfx_NavLog_ReplayCreateObstacle,medium,decompile: reads obstacleID + obstacle data from log stream (NavLog_ReadObstacleData) then bfx_CreateObstacle and maps id->obstacle
+0x41b8f0,bfx_NavLog_ReplayDestroyObstacle,medium,decompile: reads obstacleID; looks up mapped obstacle; bfx_DestroyObstacle + PairArray_RemoveKey
+0x41b970,bfx_NavLog_ReplayLinkEnable,medium,strings: linkID / enable read from log stream; then NavLog_LinkEnable + bfx_Link_SetEnabledImpl
+0x41ba20,bfx_NavLog_ReplayLinkSetLayerMask,medium,strings: linkID / layerMask read from log stream; then bfx_Link_SetLayerMask
+0x41baa0,bfx_NavLog_SerializeAreaHandle,medium,strings: AreaHandle / IsValid / GraphIndex / StaticAreaOffset / IsDynamic / DynamicAreaIndex / PlanLayer fields via stream vtable; callers bfx_Playback_*
+0x41bbc0,bfx_NavLog_ReplayIsAreaReachableFromArea,medium,decompile: reads two AreaHandles + NavLog_ReadPathSpec then calls bfx_IsAreaReachableFromArea
+0x41bfc0,bfx_RefPtrArray_PushBack_41BFC0,medium,decompile: grows array (x2) when count==capacity; placement-copies refcounted pointer (+1 ref under g_BfxHandleList) at end
+0x41c0e0,bfx_ClosestAreas_ConsiderArea,low,decompile: layer/flag filter on area; computes distance to closest point (Game_unk_409970); inserts into bounded best list (bfx_BoundedPairList_InsertIfSmaller) and shrinks search radius
+0x41c200,bfx_ClosestAreas_ConsiderAreaInSet,low,decompile: same as bfx_ClosestAreas_ConsiderArea but filtered by area-group bitset ((flags>>7)&0x3ff); used by GetClosestReachableAreas path
+0x41c430,bfx::Path::GetAreaHandle,medium,decompile: builds ref handle (bfx_RefHandle_Construct) from area pointer array +4 at index param_3 and copies it out
+0x41c4b0,bfx_GetStaticNullHandle,medium,decompile: guarded one-time init of static handle DAT_008bf524 to 0 + atexit; returns its address
+0x41c510,bfx::AreaHandlePath::AreaHandlePath,high,decompile: sets bfx::Path then bfx::AreaHandlePath vftable; builds ref handles for each area of input path
+0x41c640,bfx::AreaHandlePath::GetAreaHandle,medium,decompile: copies refcounted handle from array +0x18 at index param_3 (+1 ref); same slot as bfx::Path::GetAreaHandle
+0x41ca70,bfx_RefHandle_Assign,medium,decompile: locked; releases old refcount block (clears back-pointer and frees at 0) and add-refs source
+0x41cae0,bfx_RefHandle_Reset,medium,decompile: locked; decrements refcount block, frees it at zero and nulls the handle; 19 callers
+0x41ce40,bfx_AreaTree_GatherClosestAreas,low,decompile: stack-based kd-tree descent on transformed point pruned by current radius; leaves call bfx_unk_41C330 -> bfx_ClosestAreas_ConsiderArea
+0x41d020,bfx_AreaTree_GatherClosestAreasInSet,low,decompile: identical kd-tree descent variant whose leaves call bfx_ClosestAreas_ConsiderAreaInSet
+0x41d200,bfx_NavGraph_GatherClosestAreas,low,decompile: kd-tree gather then iterates dynamic areas (+0x78/+0x7c) through bfx_ClosestAreas_ConsiderArea
+0x41d2d0,bfx_NavGraph_GatherClosestAreasInSet,low,decompile: set-filtered twin of bfx_NavGraph_GatherClosestAreas
+0x41d570,bfx_GetClosestReachableAreas_Impl,medium,strings: Unexpected error in GetClosestReachableAreas(); builds reachable set then bfx_NavGraph_GatherClosestAreasInSet
+0x41d680,bfx_GetClosestAreas,high,strings: GetClosestAreas called with invalid layer number; NavLog_GetClosestAreas + stopwatch wrapper
+0x41d8b0,bfx_GetClosestReachableAreas,high,strings: GetClosestReachableAreas called with invalid starting area; locked stopwatch wrapper
+0x41db00,bfx_CopyHandleField30,low,decompile: locked placement-copy of refcounted handle stored at this+0x30 into out param (+1 ref); caller EnemyNav_BuildAIPath
+0x41db70,bfx_NavLog_ReplayGetClosestAreas,medium,strings: PlanLayer / radius / maxNumAreas read from log; allocs handle array then bfx_GetClosestAreas
+0x41dd20,bfx_NavLog_ReplayGetClosestReachableAreas,medium,strings: radius / maxNumAreas; reads AreaHandle + path spec then bfx_GetClosestReachableAreas
+0x41df50,bfx_PathSegment_CopyConstruct,medium,decompile: copies 11 dwords of a 0x34-byte path segment and add-refs both area handles at +0x2c/+0x30; used by segment array reserve/push
+0x41e010,bfx_PathSegment_Destruct,low,decompile: releases the two refcounted area handles of a path segment (bfx_RefHandle_Reset + bfx_RefPtr_Release)
+0x41e050,bfx_GetClosestArea_Impl,medium,decompile: runs closest-areas gather (bfx_unk_41D410) with radius FLT_MAX and max 1; returns first result
+0x41e0c0,bfx_GetClosestReachableArea_Impl,medium,decompile: bfx_GetClosestReachableAreas_Impl with radius FLT_MAX and max 1; returns first result
+0x41e1c0,bfx_GetClosestArea,high,strings: GetClosestArea called with invalid layer number; NavLog_GetClosestArea + stopwatch; returns area handle
+0x41e340,bfx_GetClosestReachableArea,medium,decompile: locked stopwatch wrapper; validates start area handle (GetClosestReachableAreas invalid starting area msg) then bfx_GetClosestReachableArea_Impl
+0x41e4d0,bfx_NavLog_ReplayGetClosestArea,medium,strings: PlanLayer; reads point + path spec from log then bfx_GetClosestArea
+0x41e580,bfx_NavLog_ReplayGetClosestReachableArea,medium,decompile: reads point + AreaHandle + path spec from log then bfx_GetClosestReachableArea
+0x41e8f0,bfx_PathSegment_Construct,medium,decompile: fills 0x34-byte segment (id, 3 vec3s, value) and builds area handles at +0x2c/+0x30 via bfx_RefHandle_Construct
+0x41e9c0,bfx_PathSegmentArray_Reserve,medium,decompile: allocs n*0x34; copy-constructs each segment (bfx_PathSegment_CopyConstruct) and releases old handles
+0x41eb20,bfx_PathSegmentArray_Resize,medium,decompile: releases handles of segments past new count then sets count; caller bfx_PolylinePath_Destroy
+0x41ec30,bfx_PathSegmentArray_PushBack,medium,decompile: doubles capacity via bfx_PathSegmentArray_Reserve when full; copy-constructs 0x34-byte segment at end
+0x41ed00,bfx_PolylinePath_Construct,medium,decompile: zeroes segment array (+0..+0xc, alloc tag +0x10), stores path id +0x14, bumps live-path counter DAT_008bf314; called after bfx_Alloc(0x18) with id DAT_008bf31c
+0x41ee60,bfx_PathMapEntry_Construct,low,decompile: {id, refcounted PolylinePath*} pair; add-refs path then releases temp (bfx_PolylinePath_Destroy at zero)
+0x41ef10,bfx_PathMapEntry_CopyConstruct,low,decompile: copies id and add-refs PolylinePath ref of an 8-byte {id;path} entry
+0x41ef70,bfx_PathMapArray_Reserve,low,decompile: allocs n*8 {id;PolylinePath ref} entries; copy + release (bfx_PolylinePath_Destroy at zero)
+0x41f390,bfx_BuildPolylinePath,low,decompile: runs area search (bfx_unk_41CB60) between two areas/points, allocs PolylinePath (bfx_PolylinePath_Construct) and fills segments (bfx_PathSegment_Construct); callers bfx_CreatePolylinePath*
+0x41f710,bfx_CreatePolylinePath_PointToPoint,medium,decompile: increments path id; NavLog_CreatePolylinePath; closest area to start (bfx_GetClosestArea_Impl) + closest reachable to end then builds path
+0x41fda0,bfx_PathMap_SetOrAdd,low,decompile: finds entry with id param_2 and replaces its PolylinePath ref (releasing old) else appends; callers bfx_Playback_* path replay
+0x41ff80,bfx_NavProbe_Trace,low,decompile: core probe walk from area/point along direction; optionally records PolylinePath (alloc 0x18 + bfx_PolylinePathRef_Assign); only caller bfx_NavProbe_Run
+0x420580,bfx_NavProbe_Run,low,decompile: sets record flag at +0x1c when path recording global on; calls bfx_NavProbe_Trace then history push (bfx_unk_41B4B0) and bfx_PolylinePathRef_Release
+0x4205f0,bfx_NavProbe,medium,decompile: locked stopwatch wrapper; NavLog_NavProbe with layer from start AreaHandle; validates handle then runs probe
+0x420780,bfx_NavProbe_FromPoint,medium,decompile: locked stopwatch wrapper; NavLog_NavProbe; finds closest area (bfx_GetClosestArea_Impl) then bfx_NavProbe_Run else returns start point; caller bfx_Playback_GeneratePathQuery
+0x421190,bfx_NavGraph_RegisterSubsystem,low,decompile: locked; bfx_SubsystemList_Register(id 1, callbacks) + bfx_unk_42CC40; same pattern as VolumeGraph registration
+0x421270,bfx_Plane_IntersectThree,medium,decompile: cross products of plane normals; returns 0 when |det|<~1e-19 else writes intersection point = combination of plane distances / det
+0x4215f0,bfx_RefHandle_GetOrCreateBlock,medium,decompile: lazily allocs 8-byte {obj;short refcount} block at obj+0x1c and add-refs; callers bfx::Mover3DBase
+0x421880,bfx_Edge_GetOtherVertex,medium,decompile: edge's two vertex indices into 0x20-byte vertex array (+0x18); returns the endpoint that is not param_2 (0 if neither)
+0x4218c0,bfx_Edge_GetVertex,medium,decompile: returns vertex[idx0] for param 0 else vertex[idx1] from 0x20-byte vertex array
+0x4218f0,bfx_Edge_GetVertexReversed,medium,decompile: returns vertex[idx1] for param 0 else vertex[idx0] (reverse orientation of bfx_Edge_GetVertex)
+0x422340,bfx::VolumeGraph::Translate,medium,decompile: adds offset to bbox min/max then PlaneVolume_Translate for each volume and Polygon_Translate for each polygon
+0x422410,bfx_PlaneVolume_ClosestPoint,low,decompile: evaluates point against every plane of convex plane volume (n*plane dot - d) to produce closest contained point; callers VolumeGraph closest-volume searches
+0x422b50,bfx_PlaneVolume_FindExitPlane,low,decompile: for each plane (except two excluded indices) facing the segment direction runs Segment_IntersectPlane and keeps the nearest hit point/plane index
+0x422dc0,bfx_PlaneVolume_ClipSegment,low,decompile: Cyrus-Beck style clip of segment against all planes of convex volume; returns entry fraction in [0,1]
+0x422f90,bfx_PlaneVolume_DebugDraw,medium,decompile: intersects plane triples (bfx_Plane_IntersectThree), keeps points inside all planes and draws line segments (FUN_0042be70 lines) with given colour
+0x423140,bfx_Polygon_DebugDraw,medium,decompile: draws each polygon edge (vertex i to i+1 mod n) via FUN_0042be70 line draw with colour param
+0x4231d0,bfx_VolumeGraph_FindClosestVolume,medium,decompile: over volumes (+0x18 stride 0x20) whose mask matches, takes bfx_PlaneVolume_ClosestPoint and keeps smallest squared distance; outputs closest point
+0x4232f0,bfx_VolumeGraph_RaycastVolumes,low,decompile: over mask-matching volumes runs bfx_PlaneVolume_ClipSegment and keeps nearest hit fraction/point
+0x4233e0,bfx_VolumeGraph_FindClosestVolumeFiltered,medium,decompile: same as FindClosestVolume but filter via FUN_00425980 callback instead of mask
+0x423510,bfx_VolumeGraph_DebugDrawVolumes,medium,decompile: bfx_PlaneVolume_DebugDraw for every volume with colour chosen by volume+0x18 flag
+0x423550,bfx_VolumeGraph_DebugDrawPolygons,medium,decompile: bfx_Polygon_DebugDraw for every polygon (+0x1c count) with fixed colour
+0x423590,bfx_VolumeGraph_DebugDrawConnections,medium,decompile: for each portal draws lines from portal point to both connected volume centres (FUN_0042be70)
+0x423710,bfx_PlaneVolume_ComputeVertices,medium,decompile: triple-plane intersections (bfx_Plane_IntersectThree) kept when inside all planes (eps 1/1024), appended to vec3 array
+0x423870,bfx_VolumeNode_Construct,medium,decompile: stores owner + plane volume, flags 0xff, computes vertices (bfx_PlaneVolume_ComputeVertices) and centroid (Vec3_ComputeCentroid) at +8
+0x423900,bfx::VolumeGraph::VolumeGraph,high,decompile: Reloc base ctor then stores bfx::VolumeGraph vftable; endian-fixes header; allocs 0x20-byte volume nodes
+0x423f90,bfx_RefHandle_IsValid,high,decompile: returns 1 iff handle block non-null and its object pointer non-null
+0x423fb0,thunk_FUN_00421640,high,decompile: whole body calls FUN_00421640
+0x423fd0,thunk_bfx_VolumeGraph_FindClosestVolumeFiltered,high,decompile: whole body calls bfx_unk_4233E0
+0x4243a0,bfx_MoverPath_ComputeLengthFrom,low,decompile: sums sqrt segment lengths of path corners from index param_3 to end plus final leg
+0x4244e0,bfx_MoverPath_RelaxCornersOnce,low,decompile: for each corner from index calls FUN_00423d50 (pull corner toward line to next corner across portal polygon) then recomputes length
+0x424590,bfx_MoverPath_RelaxCorners,medium,decompile: repeats corner relaxation up to 8 times until length improves by less than 1%
+0x424600,bfx_MoverPath_DebugDraw,medium,decompile: draws path corner lines and portal points via FUN_0042be70 line draw + bfx_unk_42D440 markers with fixed colours
+0x424890,bfx_Segment_IntersectsAABB,medium,decompile: slab test over 3 axes clipping [0,len] interval against min/max; returns 0 when empty
+0x424f20,bfx_VolumeGraph_AddResource,medium,decompile: checks resource version 2; per entry allocs 0x24 and constructs bfx::VolumeGraph, applies non-zero offset via vtable Translate, pushes to list
+0x4256a0,bfx_VolumeGraph_GetVolumeHandle,medium,decompile: scans global VolumeGraph list DAT_008bf5a4 for graph id (+0xc) and returns ref handle (bfx_RefHandle_GetOrCreateBlock) to volume index param_3 if in range
+0x4257e0,bfx_Array36_CopyConstruct,medium,decompile: zeroes array, copies alloc tag, Array36_Reserve then Array36_PushBack each 0x24-byte element of source
+0x425b10,bfx_VolumePath_Construct,low,decompile: inits empty corner array with tag, stores owner/goal volume, goal point at +0x18, valid flag +0x24=1 and pushes itself to list; used for start==goal volume path
+0x425b70,bfx_VolumeGraphList_Init,medium,decompile: allocs global 0x10-byte array header DAT_008bf5a4 (data/count/cap/tag); returns success
+0x425c00,bfx_VolumePathSearch_RelaxNode,low,decompile: A*-style: cost g=prev+dist to portal point, h=dist to goal; updates existing open node via PriorityHeap_UpdateKey if cheaper else adds new node unless closed
+0x425df0,bfx_VolumePathSearch_ExpandNode,low,decompile: for every portal of current volume passing mask relaxes each portal vertex point and centre (bfx_VolumePathSearch_RelaxNode); handles reaching goal volume
+0x425ff0,bfx_VolumePathSearch_BuildPath,medium,decompile: walks parent chain (node+0xc until -1) emitting portal points (lerp 0.9375 toward vertex) via Array36_PushBack then Array36_Reverse
+0x426110,bfx_VolumeGraph_FindPath,medium,decompile: trivial path when start volume==goal (bfx_VolumePath_Construct) else portal search seeded from start volume (bfx_VolumePathSearch_RelaxNode) with node array reserve 0x40
+0x426500,bfx_VolumePath_Destroy,low,decompile: unlinks (bfx_unk_42CFC0) then frees corner array (+4) and zeroes count/capacity; callers bfx::Fish::~Fish / bfx::Mover3D
+0x4265b0,bfx_VolumeGraph_RegisterSubsystem,low,decompile: bfx_SubsystemList_Register(id 2, init/update/shutdown callbacks) + bfx_unk_42CC40 registration; lives in VolumeGraph code range
+0x427b50,bfx_MemTagStack_Push,medium,decompile: increments stack index DAT_0088ea9d and stores name pointer into tag table starting with "DEFAULT"
+0x427b70,bfx_PlacementNew,high,decompile: returns param_2 unchanged (operator new(size, where)); 62 callers in Array*_Reserve
+0x427f00,bfx::TextReplayLogOut::EndGroup,medium,decompile: decrements indent depth byte at +8 (pairs with vt0x3C BeginGroup which increments it)
+0x427f10,bfx_ReplayLogOut_WriteByteTable,medium,decompile: fills 256-byte table with 0..255 and writes it through stream vtable slot 0; caller bfx::BinaryReplayLogOut ctor
+0x427f70,bfx_ReplayLogRecord_Begin,medium,decompile: if logger set and record not open calls logger vtable+4 (begin record with name/args) and marks open; 25 NavLog callers
+0x427fb0,bfx_ReplayLogRecord_End,medium,decompile: if logger set and record open clears flag and tail-calls logger vtable+8 (end record)
+0x427fd0,bfx_Checksum32,low,decompile: sums 4-byte groups (byte + 16/24-bit shifted parts) over length rounded down to multiple of 4; returns sum
+0x428090,bfx::BoolSetting::ReadFromFile,medium,decompile: fscanf %d from FILE and stores (value==1) into bound bool
+0x4280c0,bfx::BoolSetting::WriteToFile,medium,decompile: fprintf %u;\n of bound bool to FILE
+0x4280e0,bfx_SetCoordinateSystem,medium,decompile: stores world scale float and up-axis index into globals (default -1.0/2) and caches up unit vector via Vec3_SetAxisUnit
+0x428160,bfx_GetWorldScale,medium,decompile: locked lazy-init getter of global float (default -1.0) set by bfx_SetCoordinateSystem; callers scale tolerances by it
+0x4281c0,bfx_GetUpAxis,medium,decompile: lazy-init getter returning up-axis index global (default 2)
+0x4281f0,bfx_GetUpVector,medium,decompile: copies cached up unit vector DAT_0088f030..38 into out vec3
+0x428210,bfx_FreeListPool_Construct,medium,decompile: allocs count*size block (custom alloc hook or bfx_HeapAlloc) and threads it into singly linked free list; stores head twice
+0x428270,bfx_FreeListPool_Destroy,low,decompile: frees pool storage via custom free hook DAT_008c0f1c or bfx_HeapFree
+0x428290,bfx_FreeListChunk_Alloc,medium,decompile: allocs count*size+4 chunk with link header and threads elements into free list; 12 callers
+0x4282f0,bfx_FreeListChunks_FreeAll,medium,decompile: walks chunk chain at +0xc freeing each via free hook or bfx_HeapFree
+0x428320,bfx_PrintMemoryUsage,high,strings: --- Memory Usage Data --- / memory: total = %u, allocated = %u / per-tag ct/alloc/dbg/pk lines
+0x4284a0,bfx::ScreenLog::Print,medium,decompile: forwards message to bfx_DebugPrintf
+0x428500,bfx::StdioLog::Print,medium,decompile: printf("%s", msg)
+0x428520,bfx_NavLog_RemoveResource,medium,strings: RemoveResource record with image_ptr field written to replay logger
+0x428590,bfx_NavLog_RelocateWorld,medium,strings: RelocateWorld record with offset field written to replay logger
+0x428700,bfx_Min4f,high,decompile: returns minimum of four float args
+0x428760,bfx_Array20_Reserve,medium,decompile: realloc of 0x14-byte element array to capacity param_2 via alloc/free hooks; caller bfx_Array20_PushBack
+0x428810,bfx_ArrayVec3_Reserve,medium,decompile: realloc of 0xc-byte element array to capacity; caller bfx_ArrayVec3_PushBack
+0x4288b0,bfx_ArrayU32_Reserve,medium,decompile: realloc of 4-byte element array to capacity; caller bfx_ArrayU32_PushBack
+0x428940,bfx_Array40_Reserve,medium,decompile: realloc of 0x28-byte element array to capacity; caller bfx_Array40_PushBack
+0x4289e0,bfx_Array52_Reserve,medium,decompile: realloc of 0x34-byte element array to capacity via alloc/free hooks; callers DynArray52_PushBack/DynArray_Resize
+0x428a80,bfx_ByteArray_Reserve,medium,decompile: realloc of byte array to capacity; callers ByteArray_PushBack and BinaryReplayLogOut writers
+0x428b00,bfx_Array8_Reserve,medium,decompile: realloc of 8-byte element array to capacity; caller DynArray8_PushBack
+0x428b90,bfx_String_ConstructFromCStr,medium,decompile: strlen + alloc (hook or bfx_HeapAlloc) + strcpy of C string into owned char* (null stays null)
+0x428c00,bfx_String_CopyConstruct,medium,decompile: duplicates source string object's char* (alloc + copy); null stays null
+0x428c70,bfx_String_Assign,medium,decompile: if not self frees current buffer then duplicates source char*
+0x428cf0,bfx_EndianReader_SkipU32,medium,decompile: byte-swaps the 4 bytes at cursor +0xc when swap flag +8 set, then advances cursor by 4
+0x428d20,bfx_SegmentSegment_ClosestPoints,medium,decompile: cross products of two segment directions; solves both params, accepts when both in [0,1], else falls back to endpoint distances (FLT_MAX init)
+0x4290e0,bfx_Plane_ClipRayInterval,medium,decompile: n.dir sign decides raising tmin or lowering tmax with (d - n.origin)/(n.dir); parallel case tests side; returns tmin<=tmax
+0x429220,bfx_SubsystemList_Init,medium,decompile: state 0/2 -> 1; calls each 0x14-byte entry's init callback (+4); on failure state=2 and returns 0
+0x429280,bfx_SubsystemList_Shutdown,medium,decompile: when state 1 sets 2 and calls entries' shutdown callback (+0x10) in reverse order; caller bfx_ShutdownStage1
+0x4292c0,bfx_SubsystemList_Update,medium,decompile: when initialized calls each entry's update callback (+8) with arg; caller bfx_StepWorldTimed
+0x429370,bfx::KDTree::Translate,low,decompile: shifts stored plane/offset terms by -offset projected through stored axes (relocation slot like VolumeGraph::Translate)
+0x429410,bfx_Quat_FromMatrix,medium,decompile: trace-based matrix->quaternion with largest-diagonal branches then Quat_Normalize
+0x429640,bfx_Matrix_InvertRigidInPlace,medium,decompile: transposes 3x3 rotation and sets translation = -R^T * t
+0x4296e0,bfx_AABB_DistanceSqToPoint,medium,decompile: clamps point to box (Vec3_Max/Vec3_Min) and returns squared distance
+0x429760,bfx_AABB_DistanceToPoint,medium,decompile: clamps point to box and returns sqrt distance; callers bfx::BoxObstacle
+0x4297f0,bfx_AABB_Transform,medium,decompile: transforms 8 box corners by matrix and accumulates min/max (Vec3_Min/Vec3_Max) into output box
+0x429950,bfx_Matrix_FromUpAxis,medium,decompile: switch on axis index building axis-permutation basis matrix (identity w); callers use bfx_GetUpAxis
+0x429b10,bfx_Matrix_FromDirectionAndPosition,medium,decompile: normalizes direction, picks perpendicular helper axis, builds orthonormal basis rows and sets translation from param_3
+0x429c80,bfx::NBody::Translate,medium,decompile: adds offset component to each of 3 per-axis coordinate arrays
+0x429d60,bfx_ReplayLogOut_WriteHeader,high,strings: <bfx_replay version=... NavPower_version=...> and <system_params scaleDist=%f upAxis=%d>
+0x429e50,bfx_TextReplayLogOut_WriteField,medium,decompile: tab-indents by depth, writes "name: " + vsprintf(value) + newline to output stream; 11 TextReplayLogOut callers
+0x429f40,bfx::TextReplayLogOut::WriteS8,medium,decompile: WriteField with sign-extended char and decimal format
+0x429f60,bfx::TextReplayLogOut::WriteS16,medium,decompile: WriteField with sign-extended short and decimal format
+0x429f80,bfx::TextReplayLogOut::WriteS32,medium,decompile: WriteField with int and decimal format
+0x429fa0,bfx::TextReplayLogOut::WriteU8,medium,decompile: WriteField with byte; format chosen by radix flag (hex vs dec)
+0x429fd0,bfx::TextReplayLogOut::WriteU16,medium,decompile: WriteField with ushort; format chosen by radix flag
+0x42a000,bfx::TextReplayLogOut::WriteU32,medium,decompile: WriteField with uint; format chosen by radix flag
+0x42a030,bfx::TextReplayLogOut::WriteBool,medium,decompile: WriteField with (char!=0)
+0x42a050,bfx::TextReplayLogOut::WriteFloat,medium,decompile: WriteField with float as double
+0x42a070,bfx::TextReplayLogOut::WriteVec3,high,strings: [ %f, %f, %f ]
+0x42a0a0,bfx::TextReplayLogOut::WriteVec4,high,strings: [ %f, %f, %f, %f ]
+0x42a0e0,bfx::TextReplayLogOut::WriteBytes,medium,decompile: hex-dumps byte buffer (2 nibbles per byte, newline every 128 chars) to output stream
+0x42a1f0,bfx::TextReplayLogOut::BeginGroup,medium,decompile: writes group name field then increments indent depth at +8
+0x42a210,bfx::TextReplayLogOut::BeginEvent,high,strings: <event componentID= eventID= version= time=> and <!-- %s --> comment
+0x42a2e0,bfx::TextReplayLogOut::EndEvent,high,strings: </event>
+0x42a300,bfx_ReplayLogger_Init,medium,decompile: allocs global 8-byte {logger*, recordOpen} DAT_008c0f50 used by NavLog record writers; returns success
+0x42a3b0,bfx_FreeListAllocator_Construct,medium,decompile: stores element size/count/tag and allocates first chunk via bfx_FreeListChunk_Alloc (head +0xc, free +0x10)
+0x42a630,bfx_Quat_FromForwardUp,low,decompile: locked; normalizes forward, builds orthonormal basis with cross products from up vector then converts matrix to quaternion
+0x42a820,bfx_RelocateWorld,medium,decompile: locked; bfx_NavLog_RelocateWorld then calls relocate (vtable+4) with offset on every registered object in list DAT_008c0f38
+0x42aee0,bfx_ResourceReader_Init,low,decompile: stores image base, detects need for byte swap from first dword, then endian-fixes following header dwords in place; inits fixup array
+0x42b2f0,bfx_SubsystemList_Register,medium,decompile: refuses after init (+0x10 state) or duplicate id; pushes 0x14-byte {id,init,update,?,shutdown} entry via bfx_Array20_PushBack
+0x42b5d0,bfx_SweepAndPrune_SwapEndpoints,medium,decompile: when min/max endpoints of two boxes cross tests AABB_IsDisjoint(/OnAxis) to add overlap pair or PtrArray_RemoveSwap it, then swaps endpoint records and back-pointers
+0x42b6b0,bfx_SweepAndPrune_SortEndpointDown,medium,decompile: insertion-sort step moving endpoint left while value < previous via bfx_SweepAndPrune_SwapEndpoints
+0x42b6f0,bfx_SweepAndPrune_SortEndpointUp,medium,decompile: insertion-sort step moving endpoint right while next value < current via bfx_SweepAndPrune_SwapEndpoints
+0x42b730,bfx_NBody_FreeArrays,medium,decompile: frees three internal arrays (+0,+0x10,+0x20) via free hook or bfx_HeapFree and zeroes counts; caller bfx::NBody::deleting_dtor
+0x42b7c0,bfx_SweepAndPrune_AddBox,low,decompile: allocs 0x2c-byte box proxy, pushes 6 endpoint records (FLT_MAX) to the per-axis endpoint arrays and repairs back-pointers after realloc
+0x42b9f0,bfx_SweepAndPrune_UpdateBox,medium,decompile: per axis writes new min/max endpoint values and re-sorts with SortEndpointDown/Up depending on direction of change
+0x42bb50,bfx_DebugDraw_FlushLines,medium,decompile: batches 0x28-byte line records (up to 512 per colour run) and submits via debug renderer g_NavPowerObjectA vtable+0
+0x42bcd0,bfx_DebugDraw_FlushTriangles,medium,decompile: batches 0x34-byte triangle records (up to 256 per colour run) and submits via g_NavPowerObjectA vtable+4
+0x42be70,bfx_DebugDraw_Lines,medium,decompile: if debug renderer set permutes points by up axis (Vec3_PermuteByAxisIndex) and queues/draws point pairs with colour; 15 callers incl. debug-draw helpers
+0x42c0e0,bfx_DebugDraw_Triangle,medium,decompile: if debug renderer set permutes 3 vertices by up axis and either submits immediately (g_NavPowerObjectA vtable+4) or queues triangle with colour
+0x42c370,bfx_DebugDraw_OrientedBox,medium,decompile: transforms 8 box corners by matrix and emits 12 triangles via bfx_DebugDraw_Triangle; caller bfx::BoxObstacle debug slot
+0x42c5a0,bfx_DebugDraw_Cone,medium,decompile: ring of 8 points (cos/sin * radius) in matrix frame; emits triangles to apex at length along z axis via bfx_DebugDraw_Triangle
+0x42c780,bfx_DebugDraw_Arrow,medium,decompile: normalized from->to direction, head length min(len/4, world scale); frame via bfx_Matrix_FromDirectionAndPosition then bfx_DebugDraw_Cone; callers Link/LinkStrip debug slots
+0x42c8e0,bfx_KeyedTable12_AddUnique,low,decompile: returns 0 if key already present in 12-byte {key,a,b} array else bfx_ArrayVec3_PushBack({key,a,b}) and returns 1
+0x42ca00,bfx::BinaryReplayLogOut::WriteBytes,medium,decompile: appends 4-byte length then each byte to byte buffer (+0xc) growing via bfx_ByteArray_Reserve
+0x42caa0,bfx::BinaryReplayLogOut::EndEvent,medium,decompile: appends 0x4567 end marker, writes buffered bytes to output stream and frees buffer
+0x42cb10,bfx_ReplayLogOut_Create,medium,decompile: text mode allocs bfx::TextReplayLogOut (vftable, stream, indent 1, start time) + bfx_ReplayLogOut_WriteHeader; else constructs bfx::BinaryReplayLogOut
+0x42cc40,bfx_ResourceTypeTable_Register,medium,decompile: refuses duplicate type id; pushes {type, addFn, removeFn} 12-byte entry; callers NavGraph/VolumeGraph subsystem registration
+0x42cca0,bfx_ResourceTypeTable_AddResource,high,strings: AddResource(): component "%s" has no resource type 0x%04X registered / has not been registered; dispatches to registered add callback
+0x42cd40,bfx_ResourceHeader_EndianSwap,medium,decompile: normalizes flag dword and byte-swaps the following three header dwords in place
+0x42cde0,bfx_InitSubsystems,medium,decompile: locked; bfx_SubsystemList_Init then creates replay logger (bfx_ReplayLogOut_Create) when a log stream is given and none exists; caller Physics_InitRendererCollider
+0x42ceb0,bfx_NavLog_AddResource,high,strings: AddResource record with position_offset / rotation_offset / layer_offset / image_ptr / image_size fields plus raw image bytes
+0x42cfc0,bfx_PtrArray_RemoveAll,medium,decompile: removes every element equal to *param_2 from 4-byte array by shifting tail down and decrementing count; 16 callers
+0x42d020,bfx_WarningQueue_EraseAt,medium,decompile: shifts following 8-byte {key,string} entries down (bfx_String_Assign) then frees last string and decrements count; caller bfx_WarningQueue_Flush
+0x42d080,bfx_LabelArray_Reserve,medium,decompile: realloc of 16-byte {vec3, string} entries copy-constructing strings (bfx_String_CopyConstruct) and freeing old ones
+0x42d160,bfx_LabelArray_Resize,medium,decompile: frees string (+0xc) of entries beyond new count then sets count
+0x42d1c0,bfx_SubsystemList_Create,medium,decompile: allocs global 0x14-byte list header DAT_008c0f0c (data/count/cap/tag/state) iterated as 0x14-byte subsystem entries by bfx_ResourceTypeTable_AddResource
+0x42d320,bfx_SweepAndPrune_RemoveBox,medium,decompile: drops box's overlap pairs (PtrArray_RemoveSwap), erases its 6 endpoint records from per-axis arrays and repairs back-pointers; caller bfx::Fish::~Fish
+0x42d440,bfx_DebugDraw_Cross,medium,decompile: three axis-aligned line segments of half-length param_2 through point via bfx_DebugDraw_Lines
+0x42d5d0,bfx_DebugDraw_WireBox,medium,decompile: transforms 8 box corners by matrix and draws the 12 edges with bfx_DebugDraw_Lines; caller bfx::BoxObstacle debug slot
+0x42da30,bfx_DebugDraw_Circle,medium,decompile: 16-segment circle of radius param_2 in matrix XY plane drawn with bfx_DebugDraw_Lines
+0x42dbb0,bfx_DebugDraw_OrientedCircle,medium,decompile: builds frame with bfx_Matrix_FromDirectionAndPosition then bfx_DebugDraw_Circle; caller bfx::LinkImpl debug slot
+0x42dbf0,bfx_DebugDraw_Cylinder,low,decompile: builds basis from two normalized axes and draws 8-segment rings of radius param_2 plus connecting lines; caller bfx::LinkStripImpl debug slot
+0x42e030,bfx_DebugDraw_WireSphere,medium,decompile: 16x16 latitude/longitude cos/sin rings of radius param_2 in matrix frame plus equator circle (bfx_DebugDraw_Circle)
+0x42e2c0,bfx::BinaryReplayLogOut::WriteS8,medium,decompile: appends single byte to byte buffer growing x2 via bfx_ByteArray_Reserve (slot matches TextReplayLogOut::WriteS8)
+0x42e310,bfx::BinaryReplayLogOut::WriteS16,medium,decompile: appends 2 bytes of short via ByteArray_PushBack (slot matches TextReplayLogOut::WriteS16)
+0x42e340,bfx::BinaryReplayLogOut::WriteS32,medium,decompile: appends 4 bytes of int via ByteArray_PushBack (slot matches TextReplayLogOut::WriteS32)
+0x42e380,bfx::BinaryReplayLogOut::WriteU8,medium,decompile: appends single byte growing buffer x2 (slot matches TextReplayLogOut::WriteU8)
+0x42e3d0,bfx::BinaryReplayLogOut::WriteU16,medium,decompile: appends 2 bytes (slot matches TextReplayLogOut::WriteU16)
+0x42e400,bfx::BinaryReplayLogOut::WriteU32,medium,decompile: appends 4 bytes (slot matches TextReplayLogOut::WriteU32)
+0x42e440,bfx::BinaryReplayLogOut::WriteBool,medium,decompile: appends one byte (value!=0) (slot matches TextReplayLogOut::WriteBool)
+0x42e490,bfx::BinaryReplayLogOut::WriteFloat,medium,decompile: appends 4 bytes of float (slot matches TextReplayLogOut::WriteFloat)
+0x42e540,bfx::BinaryReplayLogOut::BeginEvent,medium,decompile: appends 0x123 start marker, component id, event id and elapsed time (pairs with EndEvent 0x4567 marker)
+0x42e5f0,bfx_ResourceManager_Create,medium,decompile: allocs global 0x20-byte object DAT_008c0f54 with two empty arrays (fixups + loaded image list used by AddResource/RemoveResource)
+0x42e670,bfx_ResourceManager_AddResource,high,strings: AddResource() called twice with the same binary image / ResourceHeader version is out of date / Checksum error; dispatches entries to bfx_ResourceTypeTable_AddResource
+0x42e7d0,bfx_ResourceManager_RemoveResource,medium,decompile: bfx_NavLog_RemoveResource; finds image in loaded list, walks its entries (endian-swapped) and calls removal handlers then drops it
+0x42e990,bfx_AddResource,medium,decompile: locked + QPC-timed wrapper around bfx_ResourceManager_AddResource then bfx_unk_4062C0; caller Level_AddUnitNavData
+0x42ea20,bfx_RemoveResource,medium,decompile: locked + QPC-timed wrapper around bfx_ResourceManager_RemoveResource then bfx_unk_4062C0
+0x42eab0,bfx_WarningQueue_Reserve,medium,decompile: realloc of 8-byte {string,time} entries copy-constructing strings (bfx_String_CopyConstruct) and freeing old
+0x42eb70,bfx_WarningQueue_PushBack,medium,decompile: appends {string copy, time} entry, doubling capacity via bfx_WarningQueue_Reserve; caller bfx::ScreenWarningLog
+0x42ec30,bfx::ScreenWarningLog::Print,medium,decompile: when fewer than 20 queued, copies message (bfx_String_ConstructFromCStr) with current time and pushes to warning queue
+0x42eca0,bfx_NavLog_ReplayAddResource,medium,strings: position_offset / rotation_offset / layer_offset / image_ptr / image_size read from log stream, allocs image and reads bytes
+0x42f070,bfx_LabelArray_PushBack,medium,decompile: appends 16-byte {vec3, string} entry (string copy) doubling capacity via bfx_LabelArray_Reserve; caller bfx_DebugDraw_Text
+0x42f150,bfx_SubsystemList_Destroy,medium,decompile: clears global DAT_008c0f0c, frees its entry array and header via free hook/bfx_HeapFree; caller bfx_ShutdownStage2
+0x42f1b0,bfx_DebugDraw_FlushAll,medium,decompile: flushes queued line/triangle batches (bfx_DebugDraw_FlushLines/FlushTriangles), submits queued text labels via g_NavPowerObjectA vtable+8 and clears queues
+0x42f2f0,bfx_DebugDraw_Text,medium,decompile: vsprintf label, permutes position by up axis; queues {pos,string} label or draws immediately via g_NavPowerObjectA vtable+8
+0x42f470,bfx_DebugDrawQueue_Create,medium,decompile: allocs global 0x50-byte DAT_008c0f48 holding five empty arrays (lines, triangles x2, labels) used by debug draw functions
+0x42f4f0,bfx_DebugDrawQueue_Destroy,medium,decompile: frees label strings (bfx_LabelArray_Resize 0) and the queue's arrays; caller bfx_ShutdownStage2
+0x42f680,bfx::BinaryReplayLogOut::WriteVec3,medium,decompile: appends 3 floats (12 bytes) (slot matches TextReplayLogOut::WriteVec3)
+0x42f740,bfx::BinaryReplayLogOut::WriteVec4,medium,decompile: appends 4 floats (16 bytes) (slot matches TextReplayLogOut::WriteVec4)
+0x42f900,bfx_RenderDebugFrame,medium,decompile: locked QPC-timed; flushes warning log, optional memory report (bfx_PrintMemoryUsage), calls every subsystem's debug callback (+0xc), timing stats and bfx_DebugDraw_FlushAll; caller FrameDraw
+0x42fa00,bfx_Initialize,medium,decompile: sets coordinate system, bfx_HeapInit, creates g_BfxHandleList critical section and global subsystems (subsystem list, resource manager, debug queue, replay logger) plus ScreenWarningLog; caller Physics_InitRendererCollider
+0x42fce0,Dlmalloc_Win32Munmap,medium,decompile: VirtualQuery each region of [ptr,ptr+size) checking base/state MEM_COMMIT then VirtualFree(MEM_RELEASE); returns -1 on mismatch; callers Dlmalloc_*
+0x42fd60,Dlmalloc_SegmentHolding,medium,decompile: walks malloc state segment list (+0x1b8 {base,size,next}) to find segment containing address; caller Dlmalloc_SysTrim
+0x42fe00,Dlmalloc_InternalMallinfo,medium,decompile: zeroes 10-dword mallinfo result and walks every segment (+0x1b8 list) chunk by chunk summing free/used sizes and free-chunk count
+0x4319b0,Dlmalloc_Mallinfo,medium,decompile: copies 10-dword struct returned by Dlmalloc_InternalMallinfo to caller; used by bfx_PrintMemoryUsage
+0x431c60,thunk_crt_unk_814C42,high,decompile: whole body forwards float (as double) to crt_unk_814C42
+0x431d00,thunk_crt_unk_813510,high,decompile: whole body forwards float (as double) to crt_unk_813510 and returns result as float
+0x432410,InstanceHandle_Construct,low,decompile: InstanceHandle_Set(this, 0), zeroes +4 and returns this
+0x432820,InstanceSystem_EnsureCreated,medium,decompile: if g_InstanceSystem null allocs 0xa0 (cdc_OperatorNew) and constructs it via FUN_005b9740
+0x432f40,AnimCrossfade_SetForwardAxis,medium,decompile: copies 4 floats into g_AnimCrossfadeForwardAxis global; callers PlayerTurn_StepTowardGoal / PSCAF_TurnToGrappleLine_Update
+0x433f80,cdc::Scene::GetNumCells,medium,decompile: returns count at +0x70 (array count used by adjacent slots 4/6); pass1 role guess
+0x434270,Debug_DumpMatrixNM,medium,decompile: for each row builds line of "%.6f " per element via MatrixNM_GetElementPtr over row/column counts and prints it
+0x4351d0,Vec4_RotateByMatrix,medium,decompile: copies input vec4 then returns Matrix4_RotateVec3(matrix, v) into out; 90 callers incl. IKChain_SetTarget
+0x4352b0,Quat_MultiplyInPlace,medium,decompile: this = Quat_Multiply_49C940(this, param_2)
+0x4352e0,Quat_InvertInPlace,medium,decompile: this = Quat_Inverse(this)
+0x435390,Quat_MultiplyTo,medium,decompile: out = Quat_Multiply_49C940(a, b); returns out
+0x436140,AnimLayer_ClearClip,low,decompile: when a clip is active and end-events flag set fires AnimEvent_FireRecordsInWindow, then clears clip pointer +0x24, clip index +0x5a=-1 and +0x30/+0x34
+0x437340,AnimComponent_RemoveBoneController_437340,medium,decompile: BoneController_UnlinkFromList on +0xf0 list then FUN_00433020(+0xf2) on success
+0x437380,AnimComponent_IsBoneControllerActive,medium,decompile: BoneController_FindInList on +0xf0; returns 1 if found and flag 0x8000 (pending remove) clear
+0x4373c0,AnimComponent_GetBoneControllerState,low,decompile: BoneController_FindInList then returns state bits from entry flags; caller Lara_QueryInstance
+0x437400,AnimComponent_UpdateBoneControllers,medium,decompile: walks bone controller list +0xf0 advancing blend time by timeMult and unlinking finished (0x8000) controllers
+0x437540,BoneController_GetRotationMatrix,low,decompile: builds matrix from euler (order 1/0x15) or slerps +0x50/+0x60 quats by AnimCurve_Evaluate(t/dur)
+0x4376e0,Euler_UnwrapToward,medium,decompile: subtracts 2pi*round((b-a)/2pi) from a vec4 of angles
+0x437a20,AnimComponent_ResetLayers,medium,decompile: loops layer count +0xf6 calling FUN_00436140 then zeroes +0xe8 and count
+0x4389a0,thunk_FUN_00436fa0,high,decompile: body only calls FUN_00436fa0
+0x4389e0,AnimComponent_GetCurrentLayerField5A,medium,decompile: returns short +0x5a of layer[+0xf8] in 0x70-stride layer array +0x80
+0x438a00,AnimComponent_SetAllLayersField78,medium,decompile: for each layer (count +0xf6) with flag bit9 sets (+0x20)->+0x78 = arg
+0x438a60,AnimComponent_SetAllLayersField44_48,medium,decompile: for each layer (count +0xf6) writes +0x44/+0x48 = args; callers INSTANCE_SetModel/InitFromObject
+0x438ab0,AnimComponent_SetAllLayersTime,medium,decompile: for each layer writes time +0x28 = arg
+0x438af0,AnimComponent_SetAllLayersFrame,medium,decompile: for each layer time +0x28 = anim frameStep(+0x34)*arg and clears flag bits 0..1 of +0x4c
+0x438d00,RootMotionAdjust_SetTranslation,low,decompile: sets vec[0..3]=arg, identity quat [4..7], param [8], type [9]=2; callers PSCAF_AlignRootMotionToTarget/AlignToTarget
+0x438d70,RootMotionAdjust_SetRotation,low,decompile: sets quat [4..7]=arg, zero vec, param [8], type [9]=1
+0x438e00,RootMotionAdjust_AddTranslation,low,decompile: if type [9] is 2 or 3 adds arg vec4 to vec [0..3]
+0x438e30,RootMotionAdjust_Reset,low,decompile: zero vec, identity quat, zero param and type
+0x438ea0,AnimComponent_GetLayer0Duration,medium,decompile: returns frameCount(+0x32)*frameStep(+0x34) of layer 0 anim
+0x438ec0,AnimComponent_RemapLayer0TimeToAnim,medium,decompile: layer0 time/duration * duration of given anim
+0x438f10,AnimRegistry_LoadOrAddRef,medium,decompile: AnimRegistry_FindById; if missing loads via loader vt+0x34 and AnimRegistry_Add else increments refcount
+0x4391d0,GenericLimbLockController_ApplyRecord,medium,decompile: copies fields from record +0x154 into controller (+0x114..+0x13c flags); callers SetRecord and ctor
+0x4392f0,GenericLimbLockController_ApplyEventParams,low,decompile: like ApplyRecord but overrides with event struct values when nonzero; caller LimbLock_HandleEvent
+0x439660,LimbLockController_EnableChain,low,decompile: calls vt+4 then sets IK chain[+0x148] active flag +0xa0=1; callers TRPlayerAPI
+0x4396a0,PolynomialRegressor_Init,low,decompile: counts linear/quadratic/cubic term combos from order type 1/2 and sizes MatrixNM_ResizeIdentity
+0x4397b0,PolynomialRegressor_Evaluate,low,decompile: builds feature values (components/atan2 angles/length) per input descriptor then evaluates
+0x439af0,MatrixNMArray_Destroy,medium,decompile: destroys and frees each MatrixNM pointer in array then deletes array; caller ObjectSection::ReleaseEntry
+0x439b50,LaraAnim_ApplyBlendedBoneController,low,decompile: slerps two bone matrices quats, converts to euler 0x15, replaces bone controller 10 via FUN_005b2070
+0x439c20,IKSystem_Init,low,decompile: allocates two per-bone 0x90-stride arrays sized by model bone count and fills from model
+0x43a400,IKSystem_ActivateGroup,medium,decompile: for each chain index in group[arg] sets chain(0x120 stride)+0xa0 active=1
+0x43a450,IKSystem_ApplyChainRotations,low,decompile: for active chains with weight>0 computes quats from chain matrix into bone 0x90 entries
+0x43a5c0,IKSystem_GroupHasInactiveSibling,low,decompile: returns 1 if a group containing chain arg has another chain with active flag +0xa0 == 0
+0x43a670,IKSystem_DeactivateChainNow,medium,decompile: if no sibling clears chain active/blend flags and resets bone weights +0x78=1
+0x43a700,IKSystem_DeactivateChain,medium,decompile: if active starts blend-out with rate 1/time or calls immediate deactivate; callers GenericLimbLockController::Update
+0x43a860,IKSystem_LoadPoseFromMatrices,low,decompile: copies matrix translations and Quat_FromMatrix into per-bone 0x90 entries for root and chains
+0x43ae40,IKSystem_PropagateBoneTransforms,medium,decompile: for bones arg1+1..arg2 world quat = parent quat * local and pos = parent pos + rotated offset
+0x43af00,IKSystem_LimitBoneRotationSpeed,medium,decompile: per active bone clamps quat delta angle to deg->rad rate * timeMult via Quat_ToAxisAngle/FromAxisAngle
+0x43b0a0,IKSystem_BlendBoneRotationsByWeight,medium,decompile: per active bone with weight +0x78 != 1 slerps +0x40 to +0x10 by weight
+0x43b120,IKSystem_ComputeBoneDeltaRotations,medium,decompile: per active bone stores inverse(+0x40) * +0x10 into +0x50
+0x43b200,IKSystem_ApplyBoneDeltaRotations,low,decompile: per active bone sets +0x10 = +0x40 (weight 0) or +0x40 * delta +0x50 and copies to +0x60
+0x43b2a0,IKSystem_UpdateChainReachDistance,low,decompile: measures end bone distance to chain target, stores dist/error, returns dist < max reach
+0x43b4c0,FixedPool_Init,medium,decompile: allocates count*size element buffer and short free-index list initialised 0..n-1
+0x43b530,LimbLockToggle_Disable,low,decompile: if byte0 set clears it and stores arg in byte1; callers PuppetShowState Enter/Exit and Player_SetupLimbLocks
+0x43b840,AnimComponentArray_ResetLayers,low,decompile: loops count +0x18 calling AnimComponent_ResetLayers (FUN_00437a20)
+0x43d410,AnimLayer_ClearBlendSnapshot,medium,decompile: frees snapshot list +0x7c via AnimEventPool_FreeList and zeroes +0x70..+0x7c and sets flag 0x200
+0x43d4d0,AnimComponent_AddBoneController,medium,decompile: AnimNodePool_Alloc for bone/type then FUN_00433020(+0xf0) list update
+0x43d500,AnimComponent_FreeBoneController,medium,decompile: BoneController_FindWithPrev in +0xf0 or +0xf2 list then AnimNodePool_FreeChain and relinks prev
+0x43d580,AnimComponent_HasBoneController,medium,decompile: returns 1 if BoneController_FindInList finds it in +0xf0 or +0xf2 list
+0x43d5d0,AnimComponent_SetBoneControllerField4,medium,decompile: finds bone controller in either list and writes +4 = arg
+0x43d620,AnimComponent_SetBoneControllerFlagsLow,medium,decompile: finds bone controller and replaces low byte of flags +8
+0x43d670,AnimComponent_SetBoneControllerVector,medium,decompile: finds bone controller and writes vec3 +0x30..+0x38 and clears +9
+0x43d6d0,AnimComponent_SetBoneControllerParams,medium,decompile: finds bone controller and writes +0x20/+0x24
+0x43d720,BoneController_ApplyToMatrix,medium,decompile: switch on type 8 rotation / 0x20 set translation / 0x4c multiply / 0x54 scale / 100 add translation into matrix
+0x43d880,AnimLayer_BlendWithSnapshot,low,decompile: AnimCurve_Evaluate blend factor from snapshot time/duration and lerps pose with snapshot blocks
+0x43da40,AnimLayer_AllocBlendSnapshot,medium,decompile: allocates chained 400-byte blocks from pool 008c1200 into +0x7c list; frees on failure
+0x43db20,AnimPools_Init,medium,decompile: FixedPool_Init 0x100x400 snapshot pool and 0x800x0x70 node pool then allocs sentinel node; caller GAMELOOP_InitGameTracker
+0x43dba0,AnimComponent_ResetSnapshotsOnModelChange,low,decompile: if model bone count differs clears each layer blend snapshot; callers INSTANCE_SetModel
+0x43dcc0,AnimComponent_BlendLayerSnapshots,low,decompile: when blend weight +0xa4 nonzero copies pose and blends via AnimLayer_BlendWithSnapshot
+0x43e1f0,AnimComponent_FlushPendingCallback,low,decompile: if pending id +0x3c set pushes AnimScriptVM call frame or calls handler then clears and AnimQueue_FlushRing
+0x43e300,AnimComponent_AdvanceLayers,medium,decompile: for each non-paused layer adds dt to +0x54 and calls AnimLayer_AdvanceAndFireEvents
+0x43e350,thunk_AnimLayer_ClearBlendSnapshot,high,decompile: body only calls FUN_0043d410
+0x43e400,RootMotionAdjust_SetRotationOverAnim,low,decompile: sets quat from arg, duration = layer0 frameCount*frameStep, zero vec, type 1
+0x43e4f0,AnimTarget_FreeEntries,medium,decompile: frees each pointer in +0xc array (count +4) via memory manager then zero count; callers cdc::AnimTarget dtor
+0x43ee00,AnimComponentArray_BlendLayerSnapshots,low,decompile: loops count calling FUN_0043dcc0
+0x43ee40,AnimComponentArray_AdvanceLayers,medium,decompile: per component allocs 12000 scratch, AnimComponent_AdvanceLayers(dt), frees scratch
+0x43f7f0,Anim_ApplyIKJointConstraint,low,decompile: per IK chain joint switches on constraint type and limits joint quat using Quat_Log and degree->rad limits; callers IK_SolveChain
+0x441750,Vector48_InsertRange,medium,decompile: vector of 0x30-byte elements: grows capacity x2 via memory manager and Array_UninitCopy48 to insert range
+0x4419f0,BoneController_ApplyToPose,low,decompile: switch on controller type (8/10/0x10/0x12/0x16..) applying rotation/translation with per-axis mask flags; falls back to BoneController_ApplyToMatrix
+0x441df0,AnimLayer_ApplyBoneControllers,low,decompile: walks bone controller list +0xf0 for bones in layer range and calls BoneController_ApplyToPose with bone matrices
+0x4431b0,Matrix_ComposeTranslationScale,low,decompile: builds translation matrix, scales columns, multiplies into output unless identity scale/zero offsets
+0x443320,AnimComponent_Destroy,medium,decompile: frees +0x30c object, clears every layer blend snapshot, deletes layer array +0x80 and +0x84
+0x443690,AnimComponent_PreUpdate,low,decompile: calls pending callback slot +4, updates layer0 +0x50 range interpolation, AnimLayer_PlayNextQueued if flagged; callers INSTANCE_PreProcessAll
+0x4437b0,AnimComponent_UpdateBlendWeight,medium,decompile: ramps weight +0xa4 toward +0xac at rate +0xa8*timeMult and plays pending pattern +0xb4 when done
+0x443990,AnimComponentArray_UpdateBlendWeights,medium,decompile: per component allocs 12000 scratch and calls AnimComponent_UpdateBlendWeight
+0x444010,IKChain_SolveJoint,low,decompile: per chain joint (0x120 chain stride, 0xc joint stride) computes joint rotation toward target; called per joint by IKChain_ForEachJoint
+0x444850,IKChain_ForEachJoint,medium,decompile: iterates chain joints forward (mode 0) or backward (mode 1) calling FUN_00444010 for each
+0x444a00,AnimComponent_ApplyBoneControllersOnce,medium,decompile: if flag 8 of +0xf4 clear calls AnimLayer_ApplyBoneControllers per layer then sets flag 8
+0x444a50,BoneController_ApplyChainToBoneMatrix,low,decompile: walks bone controllers for one bone calling BoneController_ApplyToPose and composes scale/translation into bone matrix
+0x444d20,AnimComponent_SampleBoneChannels,low,decompile: blends pose into scratch, applies controllers, copies masked floats of bone arg pose record into output
+0x444da0,AnimComponent_BuildBoneMatrices,low,decompile: per bone in mask composes bone matrix from pose via FUN_004431b0 into model matrix array
+0x445030,AnimComponent_StartClipAllLayers,medium,decompile: bumps global anim serial DAT_008c7000, AnimInstance_StartClip + AnimLayer_AdvanceAndFireEvents per layer, updates mirror flags 0x10/0x400
+0x445950,LeanController_Reset,low,decompile: when inactive zeroes lean state fields +0x10..+0x53; callers LeanController_SetTarget and PuppetShowState::Exit
+0x445a80,LeanController_RequestStop,low,decompile: resets via FUN_00445950 if inactive and sets byte +2 = 1; caller Player_HandleAnimEvent
+0x445aa0,SortedVector48_FindOrInsert,medium,decompile: SortedArray_BinarySearchKey3 then inserts new 0x30 element via Vector48_InsertRange if keys differ; returns element+0x10
+0x445b40,AnimComponentArray_Destroy,medium,decompile: destroys count (stored at -0x10) components via AnimComponent_Destroy and frees array; callers INSTANCE_ReallyRemoveInstance
+0x4467f0,AnimComponent_GetBoneControllerPosition,medium,decompile: finds bone controller and returns interpolated position +0x30+t*+0x40 or bone matrix translation
+0x446900,AnimComponent_BuildBoneMatricesWithControllers,low,decompile: per masked bone uses BoneController_ApplyChainToBoneMatrix when controllers exist else FUN_004431b0
+0x446a90,BoneController_GetCurrentRotation,medium,decompile: returns quat: slerp +0x50->+0x60 by AnimCurve_Evaluate(t/dur), or bone matrix quat / identity / euler by type
+0x447be0,IKSystem_Update,low,decompile: per chain resolves target marker via InstanceHandle_Get + Model_FindHInfoMarkerById then runs IKSystem_* solve/blend steps
+0x448250,AnimComponent_BlendBoneControllerToRotation,medium,decompile: finds controller, captures current rotation into +0x50, target quat +0x60, duration +0xc, time 0, flag 0x40
+0x448360,Instance_CreateIKSetupEntries,low,decompile: PtrArray_Allocate and Formats_unk_447130 per object IK entry; caller INSTANCE_InitFromObject
+0x448490,IKSystem_BindChainData,low,decompile: points each 0x120 chain at 0x2c-stride chain descriptors from object data +0x84 and resolves groups
+0x448610,AnimComponent_BlendBoneControllerTo,medium,decompile: rotation controllers -> euler to quat and BlendBoneControllerToRotation; else sets translation velocity toward target over time
+0x448870,cdc::AnimBlendNode::GetPose,medium,decompile: if weight>=1e-5 calls each input's slot 0x10 with weight scaled by per-input weight (+0x24 array); slot 0x10 is GetPose on AnimInterpNode
+0x448940,AnimBlendNode_GetModeValueCount,low,decompile: maps blend mode 0..5 to a small count (base 1/2 plus 2/3/6/9); callers cdc::AnimBlendNode slots
+0x4489d0,cdc::AnimBoneSetNode::Update,medium,decompile: slot 0x0C (Update on AnimInterpNode) builds update record with bone set and forwards to output slot 0x14
+0x448b20,AnimParamTable_SetValue,low,decompile: copies 5-dword value into 0x20-stride slot [index] at +0x2c; caller FUN_004d5160
+0x448b80,AnimParamTable_GetValue,low,decompile: returns slot value at +0x2c or, when slot mode +0x48 == 1, calls the slot's getter function
+0x448c90,cdc::AnimDrivenRagdollNode::IsDone,low,decompile: returns byte at data +0x40 or 1 when no data; pass1 role guess IsDone
+0x448ca0,cdc::AnimDrivenRagdollNode::GetBlendValue,low,decompile: returns float at data(+0x40)+8 or 0
+0x448cb0,cdc::AnimFaceFxNode::GetPose,medium,decompile: slot 0x10 (GetPose): gets input 0 pose, optional input 1 values, writes facefx weight and pushes to output slot 0x14
+0x448da0,cdc::AnimForwardNode::Update,medium,decompile: slot 0x0C forwards Update to selected input and notifies selected output
+0x448e10,cdc::AnimForwardNode::GetPose,medium,decompile: slot 0x10 forwards GetPose to selected input and pushes result to selected output
+0x448fb0,cdc::AnimHostedNode::Activate,medium,decompile: creates hosted node via instance callback 0x3e9 and calls its slot 0x2c (Activate)
+0x449060,cdc::AnimHostedNode::Update,medium,decompile: lazily creates hosted node then forwards slot 0x0C (Update)
+0x4490d0,cdc::AnimHostedNode::RequestTransition,low,decompile: slot 0x24 forwards to hosted node or returns false
+0x449190,cdc::AnimInterpNode::Complete,low,decompile: sets weight +0x20=1 and done flag +0x28=1, zeroes +0x24/+0x2c and fires instance anim callback type 6
+0x4491e0,cdc::AnimInterpNode::IsInProgress,low,decompile: returns done flag +0x28 == 0 (flag set by slot 0x28)
+0x4491f0,cdc::AnimModifierNode::Update,medium,decompile: slot 0x0C: mode 0/1 computes time and forwards Update to inputs
+0x4493c0,cdc::AnimModifierNode::GetPose,medium,decompile: slot 0x10: if weight>=1e-5 gets input 0 pose and pushes to output 0 slot 0x14
+0x449430,cdc::AnimOverlayNode::Update,medium,decompile: slot 0x0C: forwards Update to inputs 3,2,0,1
+0x449490,cdc::AnimPipelineGraph::GetTimeRemaining,medium,decompile: forwards slot 0x04 to root node +0x20; slot 0x04 is GetTimeRemaining on AnimFragmentNode
+0x4494a0,cdc::AnimPipelineGraph::GetTimeAndDuration,medium,decompile: forwards slot 0x08 to root node +0x20; slot 0x08 is GetTimeAndDuration on AnimFragmentNode
+0x4494b0,cdc::AnimPipelineGraph::Update,medium,decompile: forwards slot 0x0C (Update) to root node +0x20
+0x4494c0,cdc::AnimPipelineGraph::GetInput,low,decompile: forwards slot 0x20 (input socket getter used by nodes) to +0x40 node
+0x4494d0,cdc::AnimPipelineGraph::GetOutput,low,decompile: forwards slot 0x1C (output socket getter) to root node; caller AnimPipelineNode::GetFirstOutput
+0x4494e0,cdc::AnimPipelineGraph::Activate,medium,decompile: forwards slot 0x2C (Activate) to root node with extra 0 arg
+0x449500,cdc::AnimPipelineNode::GetTimeAndDuration,medium,decompile: base slot 0x08 writes 0 to both out params (GetTimeAndDuration on AnimFragmentNode)
+0x449530,PoseBuffer_Init,medium,decompile: memsets 12000-byte pose (250 x 0x30 bones) and sets each bone scale xyz = arg, clears header fields
+0x449600,PoseBuffer_Mirror,medium,decompile: per bone multiplies translation/rotation by static sign vectors (1,-1,-1)/(-1,1,1); caller cdc::AnimMirrorNode::vt0x10
+0x4497c0,cdc::AnimPoseNode::Update,medium,decompile: slot 0x0C forwards Update to input 0
+0x4497e0,cdc::AnimRagdollNode::IsDone,low,decompile: returns byte at data +0x20 or 1 when no data; slot 0x3C used by Deactivate before posting msg 10
+0x4497f0,cdc::AnimRagdollNode::GetBlendValue,low,decompile: returns float data(+0x20)+4 or 0; callers AnimRagdollNode::Update
+0x449800,cdc::AnimRagdollNode::Deactivate,medium,decompile: slot 0x28: if IsDone calls FUN_004f1340 and INSTANCE_Post(inst,10,0); same slot as AnimDrivenRagdollNode deactivate
+0x449830,cdc::AnimInputSocket::SetValue,medium,decompile: slot 0x14 copies 5-dword value record into +0x10..+0x20; output pushes call slot 0x14
+0x449870,cdc::AnimInputSocket::Update,medium,decompile: slot 0x0C forwards Update to connected node +0x24 if any
+0x4498b0,cdc::AnimOutputSocket::GetTimeRemaining,medium,decompile: forwards slot 0x04 to owner node +4 with output index +0xc appended
+0x4498e0,cdc::AnimOutputSocket::GetTimeAndDuration,medium,decompile: forwards slot 0x08 to owner node with output index +0xc
+0x449920,cdc::AnimOutputSocket::Update,medium,decompile: forwards slot 0x0C to owner node with update record + output index
+0x449970,cdc::AnimOutputSocket::GetPose,medium,decompile: forwards slot 0x10 to owner node with pose request + output index
+0x4499c0,cdc::AnimPipelineInputSocket::GetTimeRemaining,medium,decompile: slot 0x04 forwards to connected source or returns FLT_MAX
+0x449a10,cdc::AnimPipelineInputSocket::Update,medium,decompile: slot 0x0C: if unconnected sets value from constant or AnimParamTable_GetValue via SetValue; else forwards Update to source
+0x449ac0,cdc::AnimStateGraph::GetTimeRemaining,medium,decompile: forwards slot 0x04 to transition node +0x7c when active else current state +0x24
+0x449af0,cdc::AnimStateGraph::GetTimeAndDuration,medium,decompile: forwards slot 0x08 to transition node +0x7c when active else current state +0x24
+0x449b20,cdc::AnimStateGraph::GetPose,medium,decompile: forwards slot 0x10 (GetPose) to +0x4c
+0x449b30,cdc::AnimStateGraph::GetFirstOutput,medium,decompile: returns this+0x30 (embedded output socket); slot 0x18
+0x449b40,cdc::AnimStateGraph::GetOutput,medium,decompile: slot 0x1C calls own slot 0x18 (GetFirstOutput)
+0x449b50,cdc::AnimStateGraph::Deactivate,medium,decompile: slot 0x28 forwards Deactivate to current state and to transition node when active
+0x449d50,cdc::AnimBlendNode::GetTimeAndDuration,medium,decompile: slot 0x08 sums inputs' GetTimeAndDuration weighted by per-input weights or 1/n
+0x449e70,cdc::AnimBlendNode::Update,medium,decompile: slot 0x0C forwards Update to each blended input with scaled weight
+0x44a0e0,AnimBlendNode_GetParamInputValue,medium,decompile: returns float +0x14 of input socket index (blend count + param index); caller AnimBlendNode_ComputeWeights
+0x44a170,AnimBlendNode_ComputeWeights,medium,decompile: memsets weight array +0x24 then per blend mode (1D/2D/directional) computes input weights from param inputs
+0x44a690,cdc::AnimDrivenRagdollNode::Deactivate,medium,decompile: removes physics joint, posts INSTANCE_Post msg 10 if IsDone, clears active flag; pass1 Deactivate_guess
+0x44a760,cdc::AnimDrivenRagdollNode::WriteBindPose,low,decompile: slot 0x44 per model bone writes zero rotation, weight scale and weight-scaled bind pivot (+0x20) into pose buffer
+0x44a990,cdc::AnimForwardNode::GetTimeRemaining,medium,decompile: slot 0x04 forwards to selected input or returns FLT_MAX
+0x44a9c0,cdc::AnimForwardNode::GetTimeAndDuration,medium,decompile: slot 0x08 forwards to selected input
+0x44a9f0,cdc::AnimFragmentNode::Deactivate,medium,decompile: slot 0x28 sets flag, sends 0x800 event and instance anim callback code 1
+0x44aa60,cdc::AnimFragmentNode::Activate,medium,decompile: slot 0x2C sets start time, clears motion accumulators, callback code 0, event 0x400
+0x44aaf0,AnimFragmentNode_GetRootMotionDelta,medium,decompile: Anim_GetRootDisplacement at t and t+dt then relative quat and rotated translation delta
+0x44ad70,AnimFragment_FillBindPose,low,decompile: per model bone writes identity rotation, unit scale and bind pivot (+0x20) scaled by weight into pose; caller AnimFragment_SampleAtTime
+0x44afd0,cdc::AnimHostedNode::Deactivate,medium,decompile: slot 0x28 forwards Deactivate to hosted node and clears it
+0x44b000,cdc::AnimInterpNode::GetTimeAndDuration,medium,decompile: slot 0x08 forwards to input 1
+0x44b1a0,cdc::AnimMirrorNode::GetPose,medium,decompile: slot 0x10: optionally mirrors pose via PoseBuffer_Mirror around input GetPose, toggles mirror flag, pushes to output
+0x44b2b0,AnimModifierNode_GetInput1ValueScaled,low,decompile: updates input 1 and returns its value +0x14 * 3000; callers AnimModifierNode slots 0x04/0x08
+0x44b3d0,cdc::AnimOverlayNode::GetTimeAndDuration,medium,decompile: slot 0x08 forwards to input 0's connected node
+0x44b3f0,cdc::AnimPipelineGraph::RequestTransition,low,decompile: slot 0x24 calls slot 0x24 on every node and returns count of acceptances (same slot as AnimStateGraph transition request)
+0x44b450,cdc::AnimPipelineGraph::Deactivate,medium,decompile: slot 0x28 calls Deactivate on every node in +0x6c list
+0x44b490,cdc::AnimPipelineNode::GetTimeRemaining,medium,decompile: slot 0x04 returns min over input sockets' slot 0x04 (start FLT_MAX)
+0x44b500,cdc::AnimPipelineNode::Update,medium,decompile: slot 0x0C calls Update on each input socket
+0x44b540,cdc::AnimPipelineNode::GetPose,medium,decompile: slot 0x10 calls GetPose on each input socket
+0x44b610,PoseBuffer_BlendBoneRanges,low,decompile: walks weighted bone-range table and writes weight-scaled source bone rot/trans/scale into destination pose
+0x44b9a0,cdc::AnimPoseNode::GetPose,medium,decompile: slot 0x10 gathers input poses into local buffer, pushes to first output, then PoseBuffer_BlendBoneRanges
+0x44ba80,cdc::AnimRagdollDataNode::Update,medium,decompile: slot 0x0C calls AnimPipelineNode::Update then pushes value to output 0 slot 0x14
+0x44bac0,AnimRagdollNode_AccumulateBoneRotationLogs,low,decompile: per ragdoll bone relative quat to parent, Quat_Log, weight-scaled add into pose bone entry; caller AnimRagdollNode::vt0x10
+0x44bc20,cdc::AnimRagdollNode::WriteBindPose,low,decompile: slot 0x44 per model bone writes zero rotation, weight scale and weight-scaled bind pivot into pose buffer
+0x44bd80,cdc::AnimOutputSocket::SetValue,medium,decompile: slot 0x14 forwards value to slot 0x14 (SetValue) of every connected input socket in +0x18 list
+0x44bdc0,AnimStateTransition_CheckConditions,low,decompile: matches state id then evaluates condition list (types 0..: time/param compare via Float_CompareByOp and AnimParamTable_GetValue)
+0x44c280,cdc::AnimBlendNode::GetTimeRemaining,medium,decompile: slot 0x04 updates param inputs, (re)allocates weight array, returns min time remaining over weighted inputs
+0x44c4a0,cdc::AnimBlendNode::Activate,medium,decompile: slot 0x2C activates each blended input's source node (slot 0x2c) with synced start time
+0x44c600,InstanceAnimGraph_Release,low,decompile: deletes graph objects +0/+4 and node list via virtual dtor, frees +0x100 and list storage; caller INSTANCE_ReallyRemoveInstance
+0x44c780,AnimDrivenRagdollNode_DriveJointMotors,medium,decompile: enables 3 joint motors and sets motor speeds from target rotation in body frames (RigidBodyJoint_SetMotorSpeed); caller AnimDrivenRagdollNode::vt0x10
+0x44c9e0,cdc::AnimForwardNode::Activate,medium,decompile: slot 0x2C activates selected input's source node
+0x44ca20,AnimFragmentNode_GetRootMotionBetween,medium,decompile: if t0<t1 AnimFragmentNode_GetRootMotionDelta(t0,t1-t0) else zero translation and identity quat
+0x44d640,cdc::AnimInterpNode::BeginInterp,low,decompile: zeroes weight, stores target, duration = arg*100, clears done flag, activates input 1 source
+0x44d6b0,cdc::AnimModifierNode::GetTimeRemaining,medium,decompile: slot 0x04 per modifier mode scales or forwards input 0 time remaining; else FLT_MAX
+0x44d750,cdc::AnimModifierNode::GetTimeAndDuration,medium,decompile: slot 0x08 per modifier mode computes or forwards time/duration; else FLT_MAX
+0x44d800,cdc::AnimModifierNode::Activate,medium,decompile: slot 0x2C per modifier mode syncs time then activates input 0 source node (slot 0x2c)
+0x44d8f0,cdc::AnimOverlayNode::GetPose,medium,decompile: slot 0x10 allocs two 12000-byte poses, gets base and overlay input poses, blends via PoseBuffer_BlendBoneRanges, pushes to output
+0x44dbe0,cdc::AnimPipelineNode::Activate,medium,decompile: slot 0x2C activates the source node of every connected input socket
+0x44dc30,cdc::AnimRagdollDataNode::Activate,medium,decompile: slot 0x2C AnimPipelineNode::Activate then binds ragdoll data record (0x34 stride) from instance data +0x7c
+0x44dc70,AnimRagdollNode_BuildBoneMatricesFromBodies,low,decompile: per ragdoll body walks model bone parents composing matrices from captured body transforms; caller AnimRagdollNode::vt0x10
+0x44e220,Matrix_ComposeFromPoseBone,low,decompile: builds matrix from pose bone (0x30 stride) translation/scale/pivot and multiplies by parent with root-motion flags
+0x44e3f0,AnimFragmentNode_AccumulateRootMotion,medium,decompile: AnimFragmentNode_GetRootMotionBetween then Quat_Exp of stored rotation and accumulates rotation/translation into +0x30/+0x40
+0x44e660,cdc::AnimFragmentNode::Update,medium,decompile: slot 0x0C advances time by rate*dt, fires events, accumulates root motion, handles anim end callback 3
+0x44f250,AnimRagdollNode_CaptureBodyTransforms,medium,decompile: resizes 0x30 array to body count, stores RigidBody_GetPosition / PhysAtom_GetOrientation / bone index per ragdoll body
+0x44f500,SortedStringMap_FindOrInsert,medium,decompile: SortedStringMap_LowerBound then strcmp; inserts {key,0} via DynArray64_InsertRange if absent; returns value ptr
+0x44f660,AnimPose_BuildBoneMatrices,low,decompile: per model bone calls Matrix_ComposeFromPoseBone with parent matrix into matrix array +0xec; caller FUN_00450d20
+0x44f7c0,cdc::AnimDrivenRagdollNode::Update,medium,decompile: slot 0x0C calls AnimRagdollNode::Update, reads inputs 2/3 values, ramps ragdoll blend timer by timeMult
+0x44fe90,cdc::AnimFragmentNode::GetPose,medium,decompile: slot 0x10 AnimFragment_SampleAtTime, adds weighted root motion into pose, pushes to output then clears accumulators
+0x44ffa0,AnimNodeRegistry_InvokeFactory,low,decompile: looks up node type index via FUN_005769d0 and calls factory function from +8 table; caller AnimGraph_BuildNodeByType
+0x450470,AnimPoseNode_CreateWithSockets,medium,decompile: allocs 0x70 cdc::AnimPoseNode, attaches new AnimInputSocket (slot 0x34) and AnimOutputSocket (slot 0x38)
+0x450670,cdc::AnimRagdollNode::GetPose,medium,decompile: slot 0x10 captures ragdoll body transforms, writes bind pose, accumulates bone rotation logs and root frame
+0x450d20,InstanceAnimGraph_EvaluatePose,low,decompile: allocs 12000-byte pose, PoseBuffer_Init, calls root GetPose (slot 0x10), handles root motion, AnimPose_BuildBoneMatrices
+0x4510f0,InstanceAnimGraph_EvaluateAndNotify,low,decompile: InstanceAnimGraph_EvaluatePose then instance anim callback code 7
+0x451280,cdc::AnimDrivenRagdollNode::GetPose,medium,decompile: slot 0x10 gets input 1 pose then AnimRagdollNode::GetPose and drives ragdoll bodies toward animated pose
+0x451b20,AnimInterpNode_CreateWithSockets,medium,decompile: allocs 0x30 cdc::AnimInterpNode with two AnimInputSockets and an AnimOutputSocket
+0x452210,AnimInputSocket_Connect,medium,decompile: disconnects old source (PtrArray_RemoveValue) and registers socket in new output's pointer list (+0x10 count, +0x18 data)
+0x452330,cdc::AnimStateGraph::Activate,medium,decompile: slot 0x2C sets current state = initial state, activates it and connects output, clears transition time
+0x452370,AnimStateGraph_TryTransition,medium,decompile: for transitions from current state checks AnimStateTransition_CheckConditions then switches state and starts blend over (end-start)*100
+0x452d00,cdc::AnimStateGraph::Update,medium,decompile: slot 0x0C advances transition time, finishes transitions (deactivate old state, free temp poses), updates current node and AnimStateGraph_TryTransition
+0x452e00,cdc::AnimStateGraph::RequestTransition,low,decompile: slot 0x24 ensures current state then AnimStateGraph_TryTransition with request args, else forwards slot 0x24 to current state
+0x453310,Instance_GetUberObjectComponent,low,decompile: returns object at (*(+0x2d0))+0x2ec - 4 when its +0x50 type tag is 0xFEA51B1E else 0; callers UberObject_Query
+0x453380,Instance_GetAnimModel,medium,decompile: returns (+0x2e8)+0x14 if anim graph present else AnimComponent(+0x280)+0x20 model
+0x4534f0,cdc::CinematicHandlerImpl::SetFieldEC,medium,decompile: writes +0xec = arg
+0x453520,CinematicHandler_ReleaseInstances,low,decompile: for each 0xb0 cinematic entry with instance flag bit0 calls INSTANCE_ClearFlag1AndNotify
+0x453a80,VirtualDelete_Slot18,low,decompile: if non-null calls object's vtable slot 0x18 with 1 (deleting dtor); callers ~MultiplexStreamImpl
+0x453d30,MultiplexStream_FlushChunksToRingBuffer,low,decompile: while chunks pending copies type-1 chunk payloads into wrapping ring buffer (+8 stream) and advances write offset
+0x453e60,Handle_Init,medium,decompile: registers object in HandlePool_Add if no handle id (+6), stores handle slot ptr and increments refcount; callers Nt*Inst ctors
+0x454480,cdc::CinematicHandlerImpl::RequestPlaceInstances,low,decompile: sets +0xdd = 1 which CinematicHandler::vt0x04 consumes to call CinematicHandler_PlaceInstancesAtTails
+0x454490,cdc::CinematicHandlerImpl::AreInstancesReady,low,decompile: returns 0 unless every cinematic instance id resolves via INSTANCE_Find/Unit_LookupIntroId/ObjectTracker_FindObject
+0x454540,cdc::CinematicHandlerImpl::IsFinished,low,decompile: returns +0x2c == -1
+0x454b80,CinematicHandlerImpl_Create,medium,decompile: allocates 0x120 bytes and runs cdc::CinematicHandlerImpl ctor; caller MultiplexStream_OpenMulDrm
+0x456fa0,cdc::CinematicHandler::ApplyPendingPlacement,low,decompile: if +0xdd set and not paused calls CinematicHandler_PlaceInstancesAtTails then clears flag; returns 1
+0x4579a0,Cinematic_PlatformUpdate,medium,decompile: if global cinematic stream active flushes chunks, releases instances, CinematicHandlerImpl::DecodeFrames, finishes when slot 0x0c true; caller MainG2_PlatformUpdate
+0x4579f0,Matrix_PostRotateXByAngle,medium,decompile: cos/sin of angle then Matrix4_PostRotateX
+0x457a30,Matrix_RotateZByAngle,medium,decompile: cos/sin of angle then cdc_Matrix_RotateZ
+0x457ae0,Cloth_SetupSimJob,low,decompile: sets job input buffers sized by particle/constraint counts and job function FUN_00460260 near JobHarness_JobClothSimulate
+0x457c30,Cloth_AllocParticleBuffers,medium,decompile: one allocation split into per-particle vec4 arrays (+0x78..+0x9c) and bitset, w=1.0 init; paired free in FUN_00457d00
+0x457d00,Cloth_FreeParticleBuffers,medium,decompile: frees +0x78 block and clears the derived array pointers +0x7c..+0x9c
+0x457d50,Cloth_InitParams,low,decompile: copies ~20 cloth parameters into struct, optional gravity vec, clamps rate field; caller Cloth_CreateFromObject
+0x457e50,Cloth_FixInvertedTetrahedra,low,decompile: for each 4-index tetra computes signed volume via cross product and reflects first vertex when negative
+0x458250,Cloth_SetupParticleAnchor,low,decompile: if particle moved more than 1e-5 from rest/anchor position stores anchor ptr and stiffness k and k^2
+0x458340,Cloth_CreateFromObject,low,decompile: reads cloth definition from object model and Cloth_InitParams with gravity -0.5*g; caller INSTANCE_InitFromObject
+0x4584a0,Cloth_Destroy,medium,decompile: if cloth valid calls Cloth_FreeParticleBuffers; caller INSTANCE_ReallyRemoveInstance
+0x4584c0,Euler_FromMatrixByAxisOrder,medium,decompile: switch axis-order code 1..5 -> Euler_FromMatrixOrder order 9/0x11/5/0xd/1 (default 0x15)
+0x458590,Matrix_ApplyEulerRotations,medium,decompile: applies per-axis rotations (Matrix4_PostRotateX/Y/cdc_Matrix_RotateZ) in the order given by axis-order code
+0x458750,Cloth_ApplyRandomDisplacement,low,decompile: every interval displaces random unpinned particles' +8 component by rand range [min,max]
+0x458830,Cloth_ApplyWindNoise,medium,decompile: adds sin(time)-based wind plus random noise scaled by +0xe4 to unpinned particles
+0x458980,Cloth_FindAttachmentById,medium,decompile: linear search of 0x28-stride attachment array (+0xe0, count +0xd4) for matching u16 id
+0x466ac0,Collision_CollectTriangleContacts,low,decompile: CollisionMesh_QueryFacesInBox then per face builds cdc::GeomTriangle and tests with FUN_00460580, appending hits up to param_2
+0x466cb0,Collision_BoxPlaneContacts,low,decompile: rotates plane normal into box frame, Vector4_Abs3 to pick dominant axis/face corners; only caller box-vs-plane wrapper FUN_0046b890
+0x467260,Collision_RayVsAABB,medium,decompile: per-axis slab test of ray (origin/dir) against box min[0..3]/max[4..7]; returns entry t and face normal sign
+0x467430,Collision_RayVsOBB,medium,decompile: rotates ray into box frame (Quat_RotateVector) with half-extents +0x20, calls Collision_RayVsAABB, rotates normal back
+0x467a40,Collision_SphereVsOBB,medium,decompile: rotates center into box frame, clamps with minps/maxps to half-extents, compares squared distance to radius^2
+0x467cf0,Collision_SweptSphereVsAABB,medium,decompile: inflates AABB by sphere radius param_3[4] then Collision_RayVsAABB; classifies hit point vs box min/max for edge/corner cases
+0x467fd0,Collision_SweptSphereVsOBB,medium,decompile: transforms ray into box frame via Matrix4_RotateVec3 then FUN_00467cf0 (swept sphere vs AABB) and transforms normal back
+0x469720,Collision_BoxVsTriangle,low,decompile: rotates triangle verts into box frame via Matrix4_RotateVec3; per-face caller FUN_0046f770 box-vs-mesh
+0x46a1d0,Collision_SphereVsTriangle,medium,decompile: triangle param_4 shrunk around centroid then plane normal; called per face by sphere-vs-mesh FUN_0046f610 with radius param_3
+0x46b0a0,Collision_PointTriangleDistSq,medium,decompile: edge dot products of triangle param_3 vs point param_2 with barycentric region tests; returns squared distance (float)
+0x46b830,Collision_SphereVsBoxShape,medium,decompile: half extents = box+0x50*0.5 then Collision_SphereVsOBB(sphere center +0x10 radius +0x60)
+0x46b890,Collision_BoxVsPlaneContacts,low,decompile: box half extents/pos/quat with other shape +0x50 normal and +0x5c distance passed to FUN_00466cb0; copies contacts out
+0x46b920,Collision_BoxVsBoxContacts,medium,decompile: half extents of both boxes (+0x50*0.5) then Game_unk_465780 box-box; copies 0x30-byte contacts into 0x80-stride output
+0x46bcb0,Collision_CollectBodyContacts,medium,decompile: walks body shape list (+0x94+0x2c), filters by flags and pair callback table, Collision_DispatchPairByShapeType into 0x80-byte contact records up to max
+0x46c870,Broadphase_Init,low,decompile: allocates n*0x50 nodes via g_MemoryManager and links free list (+0x28) plus n*0x10 pair links; tracks bytes at +0x20
+0x46c9d0,Broadphase_UpdateProxyBounds,low,decompile: validates new min/max (Vec3_IsValid min<=max), swaps proxy bounds and walks 3 per-axis endpoint lists at +0x14 (sweep-and-prune update)
+0x46d0c0,Broadphase_ShiftOrigin,medium,decompile: adds offset vector to every endpoint in the 3 axis lists (+0x14..) and to each proxy's stored min/max
+0x46d180,Broadphase_Create,medium,decompile: allocates 0x40 bytes via g_MemoryManager then FUN_0046c870 init; pair with FUN_0046d1b0 destroy (MarkupManager ctor/dtor callers)
+0x46d1b0,Broadphase_Destroy,medium,decompile: if non-null calls FUN_004632f0 cleanup then frees via g_MemoryManager; callers MultibodySystem_FreeBuffers MarkupManager::~MarkupManager
+0x46d5a0,Instance_TranslateMatrices,medium,decompile: adds offset to translation row (+0x30) of each 0x40 matrix at instance+0x90; callers INSTANCE_RelocateInstancesInUnit STREAM_RelocateUnit
+0x46d6c0,Instance_TranslateOldMatrices,medium,decompile: same as Instance_TranslateMatrices but on matrix array at instance+0x94; relocate callers
+0x46df50,Collision_OBBVsSphereContacts,low,decompile: clamps with minps/maxps then FUN_00467a40 (sphere-vs-OBB) and negates every contact normal (swapped-order wrapper)
+0x46e460,Collision_CapsuleVsOBB,medium,decompile: box half-extents inflated by radius param_7; segment endpoints param_5/param_6 rotated into box frame by inverse quat; callers CameraCollider_QueryObjects
+0x46f4f0,Collision_CapsuleVsSphere,medium,decompile: Segment_ClosestPointFraction then compares to (r1+r2)^2 and writes contact point normal and depth
+0x46f610,Collision_SphereVsMeshContacts,medium,decompile: CollisionMesh_QueryFacesInBox on sphere pos +/- radius then Collision_unk_46A1D0 per face; tags contacts with face index
+0x46f770,Collision_BoxVsMeshContacts,low,decompile: CollisionMesh_QueryFacesInBox with box bounds param_3+0x28 then FUN_00469720 per face triangle; tags contacts with face index
+0x46f8d0,Segment_ClosestPointsSegmentSegment,medium,decompile: closest points between segments (p3-p4) and (p5-p6) with 1.19e-7 degenerate cases; writes both points and returns squared distance
+0x46fc70,Collision_CapsuleShapeVsSphereShape,medium,decompile: capsule endpoints = pos -/+ quat-rotated half length (+100*0.5) then Collision_CapsuleVsSphere with radii +0x60
+0x46fd40,Collision_BoxShapeVsCapsuleShape,medium,decompile: capsule endpoints from length +100 and box half extents +0x50*0.5 passed to Collision_unk_46E460; copies contacts out
+0x470530,MultibodySystem_CollideBodies,low,decompile: walks body list +0x2044; per active body runs mesh collide FUN_0046fe90 (flag 1) and body collide FUN_0046d200 (flag 2), stores previous position
+0x4705e0,Collision_CapsuleVsCapsule,medium,decompile: Segment_ClosestPointsSegmentSegment then compares to (r1+r2)^2 and writes contact point normal depth
+0x470710,Collision_CapsuleVsSegment,low,decompile: segment-segment closest points vs single radius^2; contact point offset by radius along normal (fallback normal param_8); caller capsule-vs-triangle
+0x470830,Collision_CapsuleVsTriangle,medium,decompile: degenerate segment falls back to Collision_unk_46A1D0 (sphere vs triangle); else caches segment and triangle verts in globals for edge tests; per-face caller FUN_00471390
+0x470fe0,Collision_CapsuleShapeVsCapsuleShape,medium,decompile: builds both capsule segments from pos/quat/half length (+100) and calls FUN_004705e0 with radii +0x60
+0x471130,Collision_RegisterPairHandlers,medium,decompile: fills shape-pair handler table DAT_009ce0f8.. with box/sphere/capsule pair functions (FUN_0046b830 FUN_0046b920 FUN_0046fc70...) and swap flags if unset
+0x471390,Collision_CapsuleVsMeshContacts,medium,decompile: segment endpoints relative to mesh origin then CollisionMesh_QueryFacesInBox and FUN_00470830 per face; tags contacts with face index
+0x4714d0,Physics_CollideShapeVsMesh,low,decompile: switch on shape type +0x9c (box via half extents +0x50 / sphere / capsule) dispatching to per-shape mesh contact gatherers
+0x472970,ArchiveFileSystem::Update,medium,decompile: forwards to wrapped disk FS (+4) vtable slot 7 (+0x1C) = FileSystem Update (cf. cdc::MSFileSystem::Update)
+0x472980,ArchiveFileSystem::SyncWhileBusy,medium,decompile: forwards to wrapped disk FS slot 8 (+0x20) = VirtualStub_SyncwhileBusy slot of cdc::MSFileSystem
+0x472a00,ArchiveFileSystem::GetRequestBuffer,medium,decompile: forwards to wrapped disk FS slot 12 (+0x30) = cdc::MSFileSystem GetRequestBuffer
+0x472a10,ArchiveFileSystem::ForwardSlot13,low,decompile: forwards to wrapped disk FS slot 13 (+0x34); matches ForwardSlot6/ForwardSlot11 naming of sibling forwarders
+0x472a20,ArchiveFileSystem::Suspend,medium,decompile: forwards to wrapped disk FS slot 9 (+0x24) = cdc::MSFileSystem::Suspend
+0x472a30,ArchiveFileSystem::Resume,medium,decompile: forwards to wrapped disk FS slot 10 (+0x28) = cdc::MSFileSystem::Resume
+0x472be0,MultiFileSystem::IsBusy,medium,decompile: returns 1 if any mounted FS slot 6 (+0x18 IsBusy) returns 1
+0x472c20,MultiFileSystem::SyncWhileBusy,medium,decompile: calls slot 8 (+0x20 SyncWhileBusy) on every mounted FS
+0x472d00,MultiFileSystem_RemoveFileSystem,medium,decompile: finds mount entry (0x28 stride at +4) matching fs pointer, shifts later entries down and decrements count +0x57c
+0x472dc0,MultiFileSystem::GetSpecMask,medium,decompile: returns -1 if no mounts else forwards slot 5 (+0x14) of first FS (ArchiveFileSystem slot5 returns specMask +8)
+0x472de0,MultiFileSystem::Suspend,medium,decompile: calls slot 9 (+0x24 Suspend) on every mounted FS
+0x472e10,MultiFileSystem::Resume,medium,decompile: calls slot 10 (+0x28 Resume) on all mounts and ANDs the bool results
+0x472e50,MultiFileSystem::IsSuspended,medium,decompile: returns 1 if any mounted FS slot 11 (+0x2C IsSuspended) is true
+0x472e90,MultiFileSystem_SetFileSystemName,medium,decompile: vsprintf(format...) then strncpy 0x1f chars into name of mount entry whose fs == param_2; caller InitPatchArchive
+0x472fa0,cdc::FileUserBufferReceiver::Release,medium,decompile: if this non-null calls own vtable +0x10 with arg 1 (deleting dtor)
+0x472fe0,ArchiveFile::GetSize,medium,decompile: returns first dword (size) of bigfile record at this+4
+0x473560,MultiFileSystem_GetFileSystemForFile,medium,decompile: MultiFileSystem_FindArchiveWithFile index (default 0); returns mount fs and re-adds it to front via RemoveFileSystem+AddFileSystem when flagged
+0x4735c0,MultiFileSystem::OpenFile,medium,decompile: picks sub filesystem for name (FUN_00473560) and forwards slot 1 (+4 OpenFile)
+0x4735e0,MultiFileSystem::GetFileSize,medium,decompile: picks sub filesystem for name and forwards slot 3 (+0xC GetFileSize)
+0x473600,MultiFileSystem::RequestRead,medium,decompile: picks sub filesystem for path, forwards slot 0 RequestRead, records request->fs pair in sorted array
+0x473680,MultiFileSystem::Update,medium,decompile: calls slot 7 on all mounts then releases and removes tracked requests in state 3 (done)
+0x473760,MultiFileSystem::GetRequestBuffer,medium,decompile: looks up request in sorted request->fs array and forwards slot 12 (+0x30) with out param
+0x4737b0,MultiFileSystem::ForwardSlot13,low,decompile: looks up owning FS of request in sorted array and forwards slot 13 (+0x34)
+0x473970,cdc::MSFileSource::GetFileSize,medium,decompile: opens file via slot 0, queries size via slot 0x14, closes via slot 1
+0x4739e0,cdc::MSFileSourceDisk::OpenFile,medium,decompile: prepends base dir +0x18 to relative path then CreateFileA(GENERIC_READ, OPEN_EXISTING)
+0x473c40,cdc::MSFileSystem::Request::SetSize,medium,decompile: stores given size or queries file size into +0x13c
+0x473c90,cdc::MSFileSystem::Request::Cancel,medium,decompile: sets cancel flag +0x119 and state +0x124 = 4
+0x473d40,cdc::MSFileSystem::File::GetSize,medium,decompile: forwards handle +8 and name +0xc to source slot 0x14 (GetFileSize)
+0x473dd0,cdc::MSFileSystem::GetRequestBuffer,medium,decompile: sets lock flag +0x18, returns buffer pointer and size for the active or completed (state 4) request
+0x473e40,cdc::MSFileSystem::ReleaseRequestBuffer,medium,decompile: clears buffer-locked flag +0x18 that GetRequestBuffer (slot 12) sets
+0x473fb0,cdc::MSFileSystem::FileExists,medium,decompile: slot 2 forwards to file source (+4) vtable +0x18; FileSystem slot 2 = FileExists (MultiFileSystem::FileExists)
+0x473fc0,cdc::MSFileSystem::GetFileSize,medium,decompile: slot 3 forwards to file source (+4) slot +0x10 = cdc::MSFileSource GetFileSize
+0x473fe0,MSFileSystem_CompleteActiveRequest,medium,decompile: copies active buffer (+0xc..) to completed slot, marks active request (+0x1442c) state 4 and advances queue link +0x140; caller cdc::MSFileSystem::Update
+0x474060,MSFileSystem_DeliverBufferToReceiver,medium,decompile: feeds pending buffer bytes to request receiver (+0x120 slot 0) advancing request offset +0x130 and remaining +0x10; caller cdc::MSFileSystem::Update
+0x4743f0,cdc::MSFileSystem::Request::Submit,medium,decompile: sets state +0x124=1, stores priority +0x114 and MSFileSystem_QueueInsertByPriority
+0x474470,cdc::MSFileSystem::File::RequestRead,medium,decompile: pops free request from owner pool +0x14430 and MSFileSystem_Request_Init with this file's handle; returns request
+0x474580,cdc::MSFileSystem::RequestRead,medium,decompile: pops free request from pool +0x14430 and MSFileSystem_Request_Init by path
+0x4745c0,cdc::MSFileSystem::OpenFile,medium,decompile: allocates 0x118 bytes and constructs cdc::MSFileSystem::File linked into list +83000
+0x474ce0,Font_SetDrawOffset,low,decompile: stores 2 globals 0x9de6e8/0x9de6ec (zeroed by font init); callers Subtitle_DrawAndTick CinematicHandlerImpl::DecodeFrames
+0x474d00,Font_GetDrawOffset,low,decompile: optional out params read globals 0x9de6e8/0x9de6ec set by FUN_00474ce0
+0x474d30,Font_SetParam9CE6C4,medium,decompile: stores float global 0x9ce6c4; caller CDCRenderer::DrawTextLine
+0x474d40,Font_GetParam9CE6C4,medium,decompile: returns float global 0x9ce6c4
+0x474d70,Font_GetScale,medium,decompile: optional out params read g_FontTextScale and 0x9ce6b4 (y scale, init 1.0)
+0x474e00,Font_SetParam88FA4C,medium,decompile: stores float into global 0x88fa4c and returns previous value; caller Draw2D_PrintfColored
+0x474e90,Font_DrawHighlightRect,low,decompile: fills 0x80-byte quad desc with rect and color then g_pcRenderDevice slot 0x50; only caller key-highlight helper
+0x474f40,Text_DrawKeyHighlightBox,low,decompile: rect inflated by 4 units scaled by virtual screen 512x448 globals then FUN_00474e90; caller Text_DrawKeyHighlight
+0x474fc0,TextBox_GetActive,medium,decompile: returns global 0x9de6f8 (active text box whose flags the TextBox_Set* helpers write)
+0x474fd0,TextBox_ComputeAlignedRect,medium,decompile: alignment flags +0xf0 (1 right 2 hcenter 4 bottom 8 vcenter) offset text extents inside box rect
+0x4750c0,TextBox_CopyTransform,low,decompile: if active text box set calls Matrix4_Copy
+0x4750e0,TextBox_SetFitWidth,medium,decompile: active text box +0xe5=1 +0xe4=0; Font scale code uses x fit scale [0x32] when +0xe5 alone
+0x475100,TextBox_SetFitHeight,medium,decompile: active text box +0xe5=0 +0xe4=1; scale code then uses y fit scale [0x31]
+0x475120,TextBox_SetFitBoth,medium,decompile: active text box +0xe5=1 +0xe4=1; scale code then takes min of x/y fit scales
+0x475140,TextBox_SetAlignEnable,low,decompile: sets active box +0xe6/+0xe7 which gate horizontal/vertical alignment offsets in TextBox_ComputeAlignedRect
+0x475170,TextBox_SetFieldCC_D0,medium,decompile: stores two dwords at active text box +0xcc/+0xd0
+0x4751a0,TextBox_SetAlignment,medium,decompile: stores alignment flags at active text box +0xf0 (read as param_1[0x3c] by TextBox_ComputeAlignedRect)
+0x4751c0,TextBox_SetFieldD8,medium,decompile: stores dword at active text box +0xd8
+0x4753f0,Font_InitSystem,medium,decompile: clears font state globals, scale 1.0 color 0x80ffffff virtual screen 512x448, Font_Init and allocates g_MainFont; callers MAIN_DoMainInit Localization_SetLanguage
+0x4754d0,Font_ComputeGlyphScale,low,decompile: chooses scale from box fit flags (+0xe4/+0xe5 with fit scales [0x31]/[0x32]) or fixed pixel size; returns float; callers Font_DrawText
+0x475ac0,TextBox_MeasureFitScales,medium,decompile: walks UTF-8 text summing Font_GetGlyphSize per line; stores line count [0x35] and fit scales height/lines [0x31] width/maxwidth [0x32]
+0x475c00,TextBox_WordWrap,medium,decompile: walks UTF-8 text accumulating glyph advance (FUN_004754d0); past box width replaces last space with newline and increments line count +0xd4
+0x475d80,TextBox_MeasureSubstringWidth,medium,decompile: sums glyph advances for text bytes [start,end) of box string +0xf4 using fit/fixed scale (+0xc4/+0xc8/+0xe8); returns float
+0x475f20,TextBox_GetSpaceAdvance,low,decompile: Font_FindGlyph(' ') then FUN_004754d0 glyph advance with scale 1.0
+0x475f60,TextBox_ComputeExtents,medium,decompile: max line width via TextBox_MeasureSubstringWidth over newline-split text, sets right edge [0xc], mid y and line height from line count [0x35]
+0x4760a0,TextBox_Create,medium,decompile: allocates Font_AllocScratch box, copies rect and matrices, sets color g_FontDrawColor and defaults, copies string to +0xf4 and TextBox_MeasureFitScales
+0x476250,Font_BuildGlyphQuad,medium,decompile: fills 4-vertex quad uv from glyph record (x,y,w) and atlas scale; button glyphs 0x1800-0x18af use second atlas and greyed color
+0x477180,Font_PrintCenteredLines,medium,decompile: splits text at newlines, centers each line via Font_GetTextWidth on 512 virtual width then Font_PrintFormatted; callers Subtitle_DrawAndTick
+0x477340,Font_Print,medium,decompile: varargs wrapper: Font_Printf(format,&args)
+0x477960,Load_GetFlag9DE714,medium,decompile: returns byte global 0x9de714; callers level load/wait paths (STREAM_LevelLoadAndInit GAMELOOP_LoadLevelAndWait)
+0x478250,Options_FindClosestPresetIndex,low,decompile: returns index (0..2) of table entry with minimal abs difference from value; caller Options_LoadFromPCSettings
+0x4782c0,Options_LoadFromPCSettings,medium,decompile: copies g_PCSettings and pushes resolution/refresh/flags into HUD_SetSlotValue option slots 0x1d 0x1e 0x1f 0x12 0x19 0x17...; callers Registry_LoadSettings/SaveSettings
+0x478510,cdc::PCInternalResource::CallSlot1,medium,decompile: tail-calls own vtable slot 1 (+4)
+0x478740,Win32_MessageBoxUtf8,medium,decompile: String_ToWide text and caption then MessageBoxW; caller Win32_GameMain
+0x4798a0,Options_ApplyToPCSettings,medium,decompile: reads Options_GetValue slots (0x1d 0x1e 0x1f resolution via PCDeviceManager_FindAdapterModeFormat, 0x17.. toggles) into a g_PCSettings copy
+0x47af40,DeviceCallback::OnDeviceCreate,medium,decompile: sets active flag, copies device manager settings into g_PCSettings, PCRenderDevice_ResetFrameHeap, Window_ApplyFullscreenStyle, DRM_ReloadAllOnDeviceCreate on change
+0x47afa0,DeviceCallback::OnDeviceLost,medium,decompile: clears active flag, PCRenderDevice_ResetFrameHeap, InvalidateRect main window
+0x47b120,Win32_SetWindowTextUtf8,medium,decompile: String_ToWide then SetWindowTextW
+0x47be90,Collision_GeomSupportOverlapTest,low,decompile: uses Geom slot 0x10 positions and slot 0xC world support points of two geoms along their separation (GJK-style); returns 1 when centers coincide
+0x47c720,cdc::Geom::GetLocalCenter,medium,decompile: slot 2 writes zero vector to output (base Geom local center)
+0x47c7e0,cdc::GeomPoint::GetSupportPoint,medium,decompile: slot 1 support mapping of a point = zero vector
+0x47c820,cdc::GeomPoint::GetWorldSupportPoint,medium,decompile: slot 3 override returns position +0x10 directly (support of a point is the point)
+0x47c840,cdc::GeomRect::GetSupportPoint,medium,decompile: half extents +0x30 with z=0 and sign of direction x/y components
+0x47cad0,GeomWrap_ClearChildren,low,decompile: zeroes +0x60/+0x64 (the two child geom pointers GeomWrap support reads)
+0x47cc10,cdc::GeomWrap::GetSupportPoint,medium,decompile: world support of two child geoms (+0x60/+0x64 slot 3) offset by +0x30/+0x40; returns the one farther along direction
+0x47cf70,Spline_FindClosestPoint,low,decompile: finds nearest key position to point (min squared distance) then refines on adjacent segments; single-key spline returns the key; outputs segment/time
+0x47d240,MultiSpline_GetTime,medium,decompile: returns current time of first present track: position +0x40 time +0x4c, rotation +0x44 +0x54, other +0x48 +0x5c
+0x47d270,MultiSpline_IsAtStart,medium,decompile: compares track time (+0x4c/+0x54/+0x5c) against 0.0 for each present track
+0x47d2c0,MultiSpline_IsAtEnd,medium,decompile: compares each present track time against its spline length (track+4)
+0x47ec70,cdc::Geom::GetWorldSupportPoint,medium,decompile: rotates direction into local frame, calls slot 1 support, rotates back and adds position +0x10
+0x47ed40,cdc::Geom::SetRotation,low,decompile: stores 4 floats at +0x20 (quaternion consumed by Quat_RotateVector in GetWorldSupportPoint); callers geom setup FUN_00462440..
+0x47ed60,cdc::GeomDisc::GetSupportPoint,medium,decompile: normalizes direction xy and scales by radius +0x30 (z=0)
+0x47ee20,Spline_EvaluateTangent,medium,decompile: hermite basis derivatives (6t^2-6t, 3t^2-4t+1, 3t^2-2t) on segment keys; zero for last key
+0x47efe0,Spline_EvaluateSecondDerivative,medium,decompile: hermite second-derivative basis (12t-6, 6t-4, 6t-2) times segment time scale; zero for last key
+0x47f1a0,Spline_EvaluateTangentAt,medium,decompile: wrapper: Spline_EvaluateTangent(out, segment index param_2[1], time param_2[0])
+0x47f220,MultiSpline_SnapToClosestPoint,low,decompile: Spline_FindClosestPoint on position track +0x40 storing time +0x4c then Spline_FindSegmentPosition/Rotation for other tracks; returns point
+0x47f2e0,Spline_AdvanceCursorPosition,medium,decompile: advances (time,segment) cursor by delta over 0x40-byte position keys with loop/clamp flags (+3 &6); caller ScriptSpline_AdvanceAllTracks
+0x47f490,Spline_AdvanceCursorRotation,medium,decompile: same cursor advance as FUN_0047f2e0 but 0x20-byte key stride (rotation keys); caller ScriptSpline_AdvanceAllTracks
+0x47f660,Collision_GeomSweepTest,low,decompile: builds cdc::GeomWrap of shape at start/end, Collision_unk_47BE90 overlap then Collision_unk_47D850 along direction; returns hit fraction 1-dot/len^2 and normal; caller FUN_00480310
+0x47f840,Geom_CreateFromDesc,medium,decompile: switch on shape type (+8): 0 allocs cdc::GeomSphere(radius), 1 box via Quaternion_FromEuler..., each cdc_OperatorNew(0x40)
+0x47fd90,Spline_RefineClosestPoint,medium,decompile: Newton iteration on cursor time using Spline_EvalPosition, Spline_EvaluateTangent and Spline_EvaluateSecondDerivative to minimize distance to point
+0x480250,MultiSpline_RefineClosestPoint,low,decompile: Spline_RefineClosestPoint on position track +0x40 cursor +0x4c then syncs rotation/other tracks via Spline_FindSegmentPosition/Rotation
+0x480310,Collision_GeomRaycast,low,decompile: normalized ray from p3 to p4, support points of both geoms (slot 0xC) projected on ray scaled per axis; callers CameraCollider_RayTestMeshFaces CameraCollider_QueryObjectsInBox
+0x4806d0,Input_IsDeviceActive,low,decompile: returns 1 if g_InputSystem[idx]+8 device exists and its vtable slot 1 returns true
+0x480710,InputMap_ClearTransientFlags,low,decompile: clears bits 0x32 on 256 0x30-byte entries and on each linked action node (+0x14); caller StickRateFilter_Update
+0x480790,InputMap_SaveState,low,decompile: copies live input entry/action fields into history slot param_2 of each record (inverse of FUN_004808e0)
+0x4808e0,InputMap_RestoreState,low,decompile: copies history slot param_2 back into live input fields adding time offset param_3 (inverse of FUN_00480790)
+0x480d60,Input_IsStickDirectionHeld,low,decompile: for each stick (x,y) classifies vs 0.5 into direction bits 4/8/0x14/0x28 and returns true if mask matches
+0x480e70,Input_SaveSnapshot,low,decompile: stores time +0x1c into slot, InputMap_SaveState when present, copies per-device values into history slot param_2; caller FUN_004829d0
+0x480f10,Input_RestoreSnapshot,low,decompile: InputMap_RestoreState with time delta then copies history slot param_2 back to live per-device values; sets restored flag +0xc (inverse of Input_SaveSnapshot)
+0x481400,Rumble_StopAll,low,decompile: over effect slots: param 0 resets each active slot (scale 1.0) else marks slots with live source (+0x4c) paused; caller Sound_ShutdownThunk; same slot layout as Rumble_StopForDevice
+0x481690,Rumble_StopForDevice,low,decompile: resets every active 0x24-byte slot (16) whose owner equals param_2 (scale 1.0, flags 0); caller Input_ReleaseDevice
+0x4816f0,Rumble_PauseAll,low,decompile: clears running byte for every active slot in 4x4 groups; only caller FUN_004831c0 from SOUND_PauseWorldSound
+0x481750,Rumble_ResumeAll,low,decompile: sets running byte for every active slot in 4x4 groups; only caller FUN_004831d0 from Sound_UnpauseWorld
+0x481c40,Vibration_Enable,high,decompile: sets g_VibrationEnabled = 1
+0x481c60,Vibration_Disable,high,decompile: sets g_VibrationEnabled = 0
+0x4820c0,DInput_EnumObjectsCallback,medium,decompile: per device object: buttons (flag 4) and POVs (0x10) name via String_AssignWide; axes (flags 3) SetProperty range -1000..1000 via device slot 0x18
+0x482420,DInput_EnumKeyObjectsCallback,medium,decompile: for button/key objects (flags 0xc) with offset <0x100 stores String_AssignWide name in key table
+0x4825a0,InputDevice_GetFlag18,medium,decompile: returns byte +0x18 of global input device 0xa02b9c (0 if none); caller MainWndProc
+0x4825b0,InputDevice_SwapFlag1A,medium,decompile: returns old byte +0x1a of input device 0xa02b9c and stores !param; callers cdc::UITextEntry
+0x482660,Mouse_ClearMovedFlag,medium,decompile: clears global 0xa02bbc (set when cursor position changes)
+0x482670,Mouse_SetCursorPosition,medium,decompile: stores normalized x/y clamped to [0,0.98] in 0x8904cc/0x8904d0; on change sets moved flags; caller MainWndProc
+0x482740,Mouse_IsCursorActive,low,decompile: returns cursor-shown flag 0xa02b7b && moved flag 0xa02bbc
+0x482760,Mouse_HideCursor,medium,decompile: clears cursor-shown flags 0xa02b7b 0xa02bbc and device +0x19; caller MenuStack_Pop
+0x482780,Mouse_ShowCursor,medium,decompile: sets cursor-shown flags 0xa02b7b 0xa02bbc and device +0x19; caller MenuStack_Push
+0x4827a0,Mouse_GetCursorPosition,medium,decompile: returns normalized x/y 0x8904cc/0x8904d0 and the changed flag 0x9ef350 (cleared)
+0x482990,thunk_ftol,high,decompile: whole body is one ftol call
+0x4829d0,Input_SaveAllSnapshots,low,decompile: Input_SaveSnapshot(frame index 0xa02b7c) for each g_InputSystem entry then increments index
+0x482aa0,InputAction_IsBindingInRange,medium,decompile: reads bound axis (type 2) or button (type 1, masked) value and checks it lies within binding [min +0x10, max +0x14]
+0x482b30,InputAction_UpdateState,medium,decompile: per action state machine (0 idle,1 pressed,2,3 held,4 released) using InputAction_IsBindingInRange and binding hold/repeat times; caller Input_UpdateActions
+0x482f00,InputMap_Init,medium,decompile: counts from layout vtable +0x10/+0x14 (default 16/4) then allocates count*0x18 and count*0x30 tables; caller Input_InitActionMaps
+0x483040,Rumble_Update,medium,decompile: if active input device (0xa02b9c) slot 1 reports connected stores it as rumble target and Rumble_Tick; caller Sound_Update
+0x4831c0,thunk_Rumble_PauseAll,high,decompile: whole body calls FUN_004816f0
+0x4831d0,thunk_Rumble_ResumeAll,high,decompile: whole body calls FUN_00481750
+0x4831f0,PCSubInputDevice::GetButtonCount,medium,decompile: returns +0x888 (count incremented per button by DInput_EnumObjectsCallback)
+0x483200,PCSubInputDevice::GetAxisCount,medium,decompile: returns +0x88c; PCCombinationInputDevice slot 5 adds 0x14 axis offset to it
+0x483210,PCSubInputDevice::GetButtonName,medium,decompile: returns string pointer +8+i*4 (filled with String_AssignWide object names by DInput enum callbacks)
+0x483220,PCSubInputDevice::GetAxisName,medium,decompile: returns name pointer +0x808+i*4 (axis name table)
+0x483230,PCSubInputDevice::GetDeviceType,high,decompile: returns constant 4 (PCXInputDevice slot returns 2)
+0x4832a0,Mouse_DrawCursor,medium,decompile: fades cursor alpha 0xa02bc0 by timeMult*0.2 while moved, loads cursor image LOAD_ImageFile and draws it at normalized mouse position
+0x4834d0,Input_PushPauseState,low,decompile: saves g_RumbleManager and 3 rumble globals then zeroes them and Input_SaveAllSnapshots; callers PauseMenu_Open
+0x483810,GAMELOOP_UpdateInputFilters,medium,decompile: if input enabled and not g_InputDisabled runs StickRateFilter_Update for each g_InputSystem entry
+0x483840,Input_RestoreAllSnapshots,low,decompile: decrements snapshot index 0xa02b7c and Input_RestoreSnapshot + StickRateFilter_Update for each input system (debug print when empty)
+0x483890,Input_PopPauseState,low,decompile: Input_RestoreAllSnapshots then restores g_RumbleManager and rumble globals saved by Input_PushPauseState
+0x483a90,PCCombinationInputDevice::GetTimestamp,low,decompile: forwards to sub device +0x24 slot 3 (+0xC); slot 3 value is stored as event timestamp by PollInput implementations
+0x483aa0,PCCombinationInputDevice::GetCapabilities,low,decompile: forwards gamepad (+0x2c) slot 0x30 (PCGamepadDevice returns 2 when force-feedback device present) else 0
+0x483ac0,PCCombinationInputDevice::GetDeviceType,medium,decompile: returns gamepad (+0x2c) slot 0x34 device type or 4 when no gamepad
+0x483ae0,PCCombinationInputDevice::SetMotorValue,medium,decompile: forwards (index,value) to gamepad sub device (+0x2c) slot 0x38 (PCGamepadDevice motor value store) if present
+0x483b00,PCCombinationInputDevice::UpdateForceFeedback,medium,decompile: forwards to gamepad sub device (+0x2c) slot 0x3C (PCGamepadDevice force feedback update) if present
+0x483b20,PCCombinationInputDevice::GetButtonCount,medium,decompile: sub device +0x24 GetButtonCount + 0x80 (button index space offset)
+0x483b30,PCCombinationInputDevice::GetAxisCount,medium,decompile: sub device +0x24 GetAxisCount + 0x14
+0x483b40,PCCombinationInputDevice::SetVibration,medium,decompile: for motor index 8..15 forwards (idx-8,a,b) to gamepad sub device slot 0x18 (PCXInputDevice SetVibration)
+0x483b70,PCCombinationInputDevice::IsButtonDown,low,decompile: maps combined button index to sub devices (+0x2c from 0x40,+0x28 from 0x60,+0x24 from 0x80) and returns their slot 0x1C bool
+0x483c20,PCCombinationInputDevice::GetButtonName,medium,decompile: override name table +0x1c else maps index to sub device and forwards slot 0x20 (GetButtonName)
+0x483cf0,PCCombinationInputDevice::GetAxisName,medium,decompile: override name table +0x20 else maps index to sub device and forwards slot 0x24 (GetAxisName)
+0x483db0,PCCombinationInputDevice::PollInput,medium,decompile: concatenates sub device slot 2 event lists, offsetting button ids (+0x40) and axis ids (+8); synthesizes axis events 0x10..0x13 when no mouse
+0x484150,PCCombinationInputDevice::SetButtonName,medium,decompile: frees previous override entry at +0x1c[i] and stores copied name (CharArray_CopyConstruct) or null
+0x484200,PCCombinationInputDevice::SetAxisName,medium,decompile: frees previous override entry at +0x20[i] and stores copied name or null
+0x484910,PCXInputDevice::GetDeviceType,high,decompile: returns constant 2
+0x484920,PCXInputDevice::SetMotorValue,medium,decompile: stores motor value at +0x898 (index 0) or +0x89c (same slot 0x38 shape as PCGamepadDevice::SetMotorValue)
+0x4849c0,PCXInputDevice::SetVibration,medium,decompile: stores two motor bytes at +0x8a0/+0x8a2 (+index/2) for index < 4
+0x484b70,PCXInputDevice::PollInput,medium,decompile: calls XInputGetState fn ptr 0xa02b8c for user index, skips unchanged packet, fills button events from mask table
+0x485290,PCGamepadDevice::GetName,low,decompile: slot 0 returns pointer this+0xc90 (inline name/identity buffer)
+0x4852a0,PCGamepadDevice::GetButtonCount,medium,decompile: buttons +0x888 plus 4 per POV hat (+0xc6c)
+0x4852b0,PCGamepadDevice::GetCapabilities,low,decompile: returns 2 if force-feedback DInput device +0x89c present else 0
+0x4852c0,PCGamepadDevice::GetDeviceType,medium,decompile: returns 4 when force-feedback device +0x89c present else 2
+0x4852e0,PCGamepadDevice::SetMotorValue,medium,decompile: stores motor value at +0x894 (index 0) or +0x898; UpdateForceFeedback sums them
+0x485300,PCGamepadDevice::UpdateForceFeedback,medium,decompile: sums motor values clamped to 1, sqrt, starts/updates DInput effect (slots 0x1c/0x18) or stops it when zero
+0x485440,PCGamepadDevice_ReadDeviceState,medium,decompile: DInput Poll (slot 0x64) then GetDeviceState(0x50 DIJOYSTATE) with reacquire on DIERR_INPUTLOST/NOTACQUIRED; axes scaled /32 clamped to [-1,1] into events
+0x4855f0,PCGamepadDevice_ReadBuffered,low,decompile: DInput Poll then buffered data path (mirrors PCKeyboardDevice_ReadBuffered); called first by PCGamepadDevice::PollInput
+0x485920,PCGamepadDevice::PollInput,medium,decompile: if device present reads buffered events, on full refresh also PCGamepadDevice_ReadDeviceState (same shape as PCKeyboardDevice poll)
+0x486100,PCKeyboardDevice::PollInput,medium,decompile: PCKeyboardDevice_ReadBuffered and on full refresh PCKeyboardDevice_ReadDeviceState
+0x486380,DInput_EnumDevicesCallback,medium,decompile: by device type creates PCMouseDevice (0x12), PCKeyboardDevice (0x13) or gamepad (0x14/0x15, skips XInput via Input_IsXInputDeviceWMI) into combination device slots
+0x486af0,InputRemapDevice::ForwardSlot1,low,decompile: forwards to inner device (+0x90) vtable slot 1
+0x486b90,InputRemapDevice_FindFreeBindingSlot,low,decompile: scans the 4 ushort remap entries of button (+0x94 table, 0x10 stride); returns 0 if already bound else next slot pointer; callers Options_ClearBinding Options_BuildBindingNameString
+0x486ef0,InputRemapDevice::GetTimestamp,low,decompile: forwards to inner device (+0x90) slot 3 (+0xC, event timestamp slot)
+0x486f00,InputRemapDevice::ForwardSlot0,low,decompile: forwards to inner device (+0x90) slot 0
+0x486f10,InputRemapDevice::GetButtonName,low,decompile: forwards inner slot 0x20 for the first of up to 4 remapped buttons that is down, else for the primary binding
+0x486fd0,InputRemapDevice::IsButtonDown,medium,decompile: returns true if inner slot 0x1C reports any of up to 4 remapped buttons down
+0x487050,InputRemapDevice::GetAxisName,medium,decompile: forwards to inner device (+0x90) slot 9 (+0x24 GetAxisName)
+0x487060,InputRemapDevice::SetVibration,low,decompile: forwards slot 0x18 for each of up to 3 remapped targets (+0x98 table) not flagged 0x80008000
+0x4870c0,InputRemapDevice::GetCapabilities,low,decompile: forwards to inner device slot 12 (+0x30)
+0x4870d0,InputRemapDevice::GetDeviceType,medium,decompile: forwards to inner device slot 13 (+0x34)
+0x4870e0,InputRemapDevice::SetMotorValue,medium,decompile: forwards (index,value) to inner device slot 14 (+0x38)
+0x487100,InputRemapDevice::UpdateForceFeedback,medium,decompile: forwards to inner device slot 15 (+0x3C)
+0x489c60,FrameDraw_TickBfxCallbacks,medium,decompile: clears global 0xa03598 then bfx_unk_42F900_TimedCallbacks; caller GAMELOOP_FillMainScene
+0x48a870,CDCCollider::RayCast,medium,decompile: COLLIDE_RayQuery between the two points and writes hit point back to end point
+0x48aa30,NavObstacle_CreateBox,low,decompile: builds oriented box from matrix (cdc_Matrix_Build) and half extents with default params (15.0 height, mask 0xff) then bfx_unk_41B5B0; result stored as obstacle handle (+4) by callers
+0x48ab90,PhysBody_ComputeWorldAABB,medium,decompile: init min=FLT_MAX max=-FLT_MAX then for each body part rotates the 8 half-extent corners (Quat_RotateVector) plus position and grows the box
+0x48b0a0,NavObstacle_ComputeSweptBounds,low,decompile: if velocity^2 > 90000 builds frame aligned to velocity, transforms AABB corners (AABB_TransformCorners/AABB_FromPoints) to extend footprint along motion
+0x48b2f0,Polygon_FindMinAreaBoundingRect,low,decompile: for each hull edge direction projects all points to get extents, keeps the orientation with minimum area (rotating calipers style)
+0x48b680,NavLink_AppendWorldPoints,low,decompile: transforms each link point (+0x74 stride 0x24, count +0x6c) by matrix, adds offset and appends to Vec4Array; caller NavLink_Create
+0x48baf0,NavObstacle_BuildHullFromCorners,medium,decompile: projects 8 box corners to 2D, ConvexHull2D_Build lower/upper chains and appends hull points to Vec4Array
+0x48bcb0,NavObstacle_UpdateFromPhysBody,medium,decompile: destroys previous obstacle (bfx_unk_41B6C0), PhysBody_ComputeWorldAABB of instance body, builds swept bounds or convex hull footprint and recreates obstacle
+0x48bfb0,NavObstacle_UpdateForRestingBody,medium,decompile: every >15 tick interval checks PhysBody_IsNearlyAtRest; creates obstacle via NavObstacle_UpdateFromPhysBody when body comes to rest, removes it when moving; callers RigidBodyObject_Process UberSection_Update
+0x48c1e0,NavObstacleRegistry_Find,low,decompile: walks circular list 0xa035cc returning entry+0x10 whose key equals param_1
+0x48c220,NavObstacle_SetEnabledForUnit,low,decompile: if nav enabled finds registry entry; disable destroys obstacle handle, enable builds box from unit bounds (+0x40) and matrix via NavObstacle_CreateBox; caller Level_AddUnitNavData
+0x49a690,ObjectSection_EntryInitPair,low,decompile: stores two args to [0],[1]; caller ObjectSection::Construct
+0x49a6a0,ObjectSectionEntry_Release,medium,decompile: calls vtable release + DRM_ReleaseRef then clears fields; caller ObjectSection::ReleaseEntry
+0x49a6f0,InstanceDrawable_GetByte4,low,decompile: returns byte at +4; caller cdc::InstanceDrawable::Draw
+0x49a700,InstanceDrawable_GetEntryAt,medium,decompile: returns ((int*)this[+0xc])[idx]; caller cdc::InstanceDrawable::Draw
+0x49a740,Locals_LoadLocalsBin,medium,"decompile: sprintf ""%slocal\\locals.bin"" then FileSystem vt+8 call; caller Win32_GameMain"
+0x49aa30,Vec3Pair_Equal,medium,decompile: compares floats 0..2 and 4..6 of two structs returns 1/0; callers UI*::vt0x84
+0x49b150,Vec4_IsFinite,medium,decompile: isnan + _finite checks on 4 components
+0x49bf70,Render_MatrixInverse,medium,decompile: full 4x4 cofactor/adjugate inverse of param_2
+0x49ca40,Render_MatrixInverseRotation,medium,decompile: copies matrix zeroing translation/projection terms then Render_MatrixInverse
+0x49dcc0,Quat_ToMatrix4,medium,decompile: Matrix_FromQuaternion + Matrix4_Copy
+0x49dd30,Quat_ToEulerOrder,medium,decompile: Matrix_FromQuaternion + Euler_FromMatrixOrder(order)
+0x49e450,MatrixNM_LUDecompose,medium,decompile: permutation init + partial pivoting on max ABS column element; caller MatrixNM invert
+0x49e7e0,MatrixNM_Invert,medium,decompile: copy+identity then LU (FUN_0049e450) and forward/back substitution
+0x49f220,Euler_Canonicalize,low,decompile: cdc_Matrix_Build(euler) then Euler_FromMatrixOrder 0x15 back into param_1
+0x49fd40,CineFrameHistory_Construct,medium,decompile: allocs two float rings of size n; caller CinematicHandlerImpl ctor
+0x49fdc0,CineFrameHistory_Destruct,medium,decompile: frees the two ring arrays; caller CinematicHandlerImpl dtor
+0x49fdf0,CineFrameHistory_Reset,medium,decompile: zeros counters; caller Cine_ResetToFirstFrame
+0x49fe10,CineFrameHistory_AddSample,medium,decompile: pushes (value,dt) into ring and recomputes sums/average; caller CinematicHandlerImpl::DecodeFrames
+0x49fea0,CineFrameHistory_Extrapolate,medium,decompile: linear/rate extrapolation from ring samples by param_2
+0x49ffb0,MatrixNM_DampedPseudoInverse,medium,decompile: (A^T A + lambda^2 I)^-1 A^T via MatrixNM_Transpose/Multiply/Scale/Add/Invert
+0x4a0280,Quat_RotateTowardsClamped,medium,decompile: dot vs cos limit; Quat_FromVectorToVector/ToAxisAngle clamp angle to param_3 then rotate else copy target
+0x4d86a0,UberSection_ExecuteStateAction,high,src/game/Objects.cpp:524 a state's entry actions (Game::uberAction) cite 0x4D86A0; decompile: switch on action type (play anim 2/3, +0x234 byte 1); Ghidra had it as switch label switchD_006d5ed4::default
+0x4d9040,PhysBody_RemoveShape,medium,decompile: unlinks shape from body list +0x13C (next +0x84) and clears shape +0x80 owner / +0x84; callers PhysicsWorld_RemoveBody / PhysBody_AttachShape
+0x4d9090,PhysBody_UnlinkList140Entry,medium,decompile: unlinks param from the singly linked list at body +0x140 (next at entry +8) and clears its next
+0x4d91e0,PhysContact_MatchCachedNormals,low,decompile: per point finds nearest unused cached entry (list at +4) within radius^2; copies its normal (negated when ids differ) and marks it used; else zero
+0x4d9360,InputRemapDevice::PhysShape_GetBody,medium,decompile: returns +0x80 (owner body set/cleared by PhysBody_RemoveShape); 14 collision callers; same bytes also folded into InputRemapDevice vftable slot +0x14
+0x4d9370,PhysShape_SetField88,medium,decompile: stores pointer at shape +0x88; callers Physics_CreatePrimShape / Instance_BuildModelCollision
+0x4d9390,PhysShape_SetByte9D,medium,decompile: stores byte +0x9D (forced 1 when attached to a body and arg 0); read back by Object_GetByte9D
+0x4d93f0,PhysShape_GetRadius,medium,decompile: returns float +0x60, the radius in PhysShape_GetSurfaceArea sphere/capsule formulas
+0x4d9400,PhysShape_GetCapsuleLength,medium,decompile: returns float +0x64, the capsule length term in PhysShape_GetSurfaceArea (2*pi*r*(2r+len))
+0x4d9410,PhysShape_GetField5C,medium,decompile: returns float +0x5C (fourth word of the box size vector +0x50)
+0x4d94f0,PhysShape_SetFloat74,medium,decompile: stores float +0x74; creators pass 0 / 1.0 / 0.05; caller PhysAtom_SetAllBodiesFloatA_guess
+0x4d9500,PhysShape_GetFloat74,medium,decompile: returns float +0x74 (set by PhysShape_SetFloat74)
+0x4d9510,PhysShape_SetFloat70,medium,decompile: stores float +0x70; creators pass 0 / 1.0 / 0.1 / 0.01; caller PhysAtom_SetAllBodiesFloatB_guess
+0x4d9520,PhysShape_GetFloat70,medium,decompile: returns float +0x70 (set by PhysShape_SetFloat70)
+0x4d9530,PhysShape_GetVector30,medium,decompile: copies the vec4 at shape +0x30 to out
+0x4d9550,PhysShape_GetVector40,medium,decompile: copies the vec4 at shape +0x40 to out; 18 collision callers
+0x4d9570,PhysShape_CreateGeom,medium,decompile: switch on shape type +0x9C allocates cdc::GeomBox (half of +0x50 size) / cdc::GeomSphere (radius +0x60) / capsule parts; caller CameraCollider_QueryObjectsInBox
+0x4d97b0,Joint_IsLimitAxisValid,medium,decompile: by joint type returns whether axis index is in range (0 / 0-1 / 0-2); callers Joint_SetLimitFlag / Joint_IsLimitEnabled
+0x4d9810,Joint_IsMotorAxisValid,medium,decompile: by joint type returns whether axis index is in range; callers RigidBodyJoint_SetMotorEnabled / Joint_IsMotorEnabled
+0x4d9930,RopeJoint_SetLength,medium,decompile: stores +0x90 when the new value is positive; only caller GrappleRope_UpdateLength
+0x4d9950,Joint_SetLocalFrames,low,decompile: stores two axis pairs (+0x30/+0x40 and +0x60/+0x70) and their cross products (+0x20 / +0x50), one frame per body
+0x4d9a60,Joint_SetFrictionParams,medium,decompile: copies 6 floats to joint +0x120..+0x134 (Joint +0x120 friction, tru_gog_fields.csv); callers RopeJoint_Init and Multibody joint setup
+0x4d9aa0,Joint_SetByte17B,medium,decompile: stores byte at joint +0x17B; Multibody joint setup callers
+0x4d9ae0,Joint_SetFlag1000,medium,decompile: sets / clears bit 0x1000 of joint flags +0x174 from a bool; callers pass joint record flag bit 1
+0x4d9b10,Joint_GetType,high,decompile: returns byte +0x178 = Joint jointType (tru_gog_fields.csv: 1 hinge 2 cylindrical); 31 callers switch on it
