@@ -4674,7 +4674,9 @@ TEST(GameReal, PillarJumpLeavesASolidShaft) {
     for (int i = 0; i < 120 && s.state != State::Pillar; ++i) w.tick(forward());
     ASSERT_EQ(s.state, State::Pillar);
     EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 14);
-    for (int i = 0; i < 600 && s.pos.z < 4090; ++i) w.tick(worldStick(w, {1, 0}));
+    // Screen-relative up climbs (Player::pillar, cond 0x195). Since the spawn's camera clock starts at 7 s (0x5FF7F0)
+    // the camera turns at once, so world +x is no longer screen up here.
+    for (int i = 0; i < 600 && s.pos.z < 4090; ++i) w.tick(forward());
     ASSERT_GE(s.pos.z, 4090);
     for (int i = 0; i < 120 && s.clip != "pillar_idle"; ++i) w.tick({});
     ASSERT_EQ(s.clip, "pillar_idle");
