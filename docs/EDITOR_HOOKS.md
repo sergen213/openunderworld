@@ -266,3 +266,10 @@ combinations are ignored. With no override set nothing changes. `script::introKi
 runtime's intro classification (by object name, volume / plane by the scripts' native base), shared with the editor's
 placement palette. Tests: `Overrides.*` (round trip, apply, bad documents), `ScriptRealData.TriggerShapeOverride`
 (l4_pool: a resized retail volume, an editor sphere entering, a mismatched original ignored).
+
+## State hash log
+
+`OU_STATE_HASH_LOG=<file>`: the host loop writes `"<World::ticks> <World::stateHash, 16 hex>"` after every `World::tick`,
+in `ou-game` and in an attached editor alike (unset or empty: nothing is computed or written). The editor's
+`play_determinism` test runs the same input script through `ou-game` and through `ou-editor`'s Play and compares the two
+logs line by line, so an attached editor provably leaves the simulation as the game runs it.

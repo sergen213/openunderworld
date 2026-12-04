@@ -3509,6 +3509,10 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     // and the main-loop start (SDL init to first frame: level load + renderer setup) are written there at exit.
     const char* frameTimesPath = std::getenv("OU_FRAME_TIMES");
     std::vector<double> allFrameMs;
+    // OU_STATE_HASH_LOG=<file> (editor tests: Play vs ou-game determinism): "tick hash" of World::stateHash after every
+    // World::tick, the game's and an attached editor's alike. Unset: nothing computed.
+    const std::unique_ptr<std::FILE, int (*)(std::FILE*)> hashLog(
+        std::getenv("OU_STATE_HASH_LOG") && *std::getenv("OU_STATE_HASH_LOG") ? std::fopen(std::getenv("OU_STATE_HASH_LOG"), "w") : nullptr, [](std::FILE* f) { return f ? std::fclose(f) : 0; });
     const uint64_t loopStartNs = last;
     // GAMEPAD SELECTION shows the pad in use (locals.bin 7 "Disabled" without one).
     auto showPad = [&] {
@@ -3706,6 +3710,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
             if (hooks) hooks->ticked(*world);
+            if (hashLog) std::fprintf(hashLog.get(), "%llu %016llx\n", (unsigned long long)world->ticks(), (unsigned long long)world->stateHash());
             if (opt.frames && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
