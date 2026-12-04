@@ -368,7 +368,10 @@ def library_class(img: Image, use_fid: bool = True) -> dict[int, tuple[str, str]
                           r"\$|__|thunk_FUN_008[12])")
     for e, r in img.funcs.items():
         name, ns = r["name"], r["namespace"]
-        if r["fid"] == "1" or r["source"] == "ANALYSIS":
+        # A function Ghidra named after a switch label (`switchD_006d5ed4::default`, 0x4D86A0) is game code whose
+        # entry analysis mistook for a jump-table target, not a runtime symbol; as a seed it filled the physics-body
+        # run 0x4D8AE0..0x4D9BB0 with crt (docs/re/NAMES.md).
+        if r["fid"] == "1" or r["source"] == "ANALYSIS" and not ns.startswith(("switchD_", "caseD_")):
             lib[e] = ("crt", "ghidra-fid" if r["fid"] == "1" else "ghidra-analysis-name")
         elif r["source"] == "IMPORTED":
             lib[e] = ("crt", "imported-symbol")
