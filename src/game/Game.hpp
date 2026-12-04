@@ -710,6 +710,13 @@ public:
     // On the ground roped to an anchor with Interact held she tugs the rope (Grapple.cpp; World::stepPhysics pulls the
     // rope's bends on loose bodies with it).
     bool ropeTugging() const;
+    // The hook: at the anchor, except while she throws it from the ground (State::GrappleThrow): in her hand, then flying
+    // to the anchor (Grapple.cpp).
+    vec3 hookAt() const;
+    // The grapple's upper-body clip (g_grapple.drm, tru.exe's upper-body chart S70 equip / S72 aim / S78 holding the rope)
+    // and its time, null when none plays (World::grappleLayer lays it over her upper body); `weight` 0..1.
+    struct UpperClip { const anim::Clip* clip = nullptr; double time = 0; float weight = 0; };
+    UpperClip grappleUpper() const;
     void die(std::string_view clip);       // State::Dead playing `clip` once
     void hitReact(std::string_view clip, bool mirror = false); // State::Hit playing `clip` once (restarts it)
     // Interactions (World): where they can start: on her feet (standing, walking, running, landing) or crouched, out of
@@ -2260,6 +2267,7 @@ private:
     void tickGadgets(const Actions& a, float dt);
     void explode(vec3 at);
     void throwLayer(std::vector<anim::LocalTransform>& local) const; // throw clip over the upper body
+    void grappleLayer(std::vector<anim::LocalTransform>& local) const; // Player::grappleUpper over the upper body
     // Feet on the object she stands on, hands on the ledge she hangs from, head to her target (Ik.cpp passes; World.cpp)
     void limbLocks(std::vector<anim::LocalTransform>& local, std::vector<glm::mat4>& bones);
     IkReport ik_; // what the passes did this tick (derived from the state: not saved, not hashed)

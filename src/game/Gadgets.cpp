@@ -152,20 +152,28 @@ void World::explode(vec3 at) {
     physics_.blast(at, g.radius, g.impulse, g.edgeImpulse);
 }
 
-void World::throwLayer(std::vector<anim::LocalTransform>& local) const {
-    if (throwT_ < 0) return;
-    const anim::Clip* clip = anims_.find(kThrowClip);
-    const auto& sk = anims_.skeleton;
-    if (!clip || local.size() != sk.bones.size() || sk.bones.size() <= size_t(kSpineBone)) return;
-    const double dur = clip->durationSeconds();
-    const float w = std::clamp(float(std::min(double(throwT_), dur - throwT_)) / kLayerFade, 0.0f, 1.0f);
-    const auto p = anim::sample(*clip, sk, throwT_, false);
-    std::vector<char> upper(sk.bones.size(), 0); // spine subtree, as the weapon layer
+// `clip` at `t` over the upper body of `local` (the spine subtree, as the weapon layer) at weight `w`.
+static void upperLayer(std::vector<anim::LocalTransform>& local, const scene::Skeleton& sk, const anim::Clip& clip, double t, float w) {
+    if (local.size() != sk.bones.size() || sk.bones.size() <= size_t(kSpineBone)) return;
+    const auto p = anim::sample(clip, sk, t, false);
+    std::vector<char> upper(sk.bones.size(), 0);
     upper[size_t(kSpineBone)] = 1;
     for (size_t i = size_t(kSpineBone) + 1; i < sk.bones.size(); ++i)
         upper[i] = sk.bones[i].parent >= 0 && upper[size_t(sk.bones[i].parent)];
     for (size_t i = 0; i < local.size(); ++i)
         if (upper[i]) local[i] = anim::blend(local[i], p[i], w);
+}
+
+void World::throwLayer(std::vector<anim::LocalTransform>& local) const {
+    if (throwT_ < 0) return;
+    const anim::Clip* clip = anims_.find(kThrowClip);
+    if (!clip) return;
+    const double dur = clip->durationSeconds();
+    upperLayer(local, anims_.skeleton, *clip, throwT_, std::clamp(float(std::min(double(throwT_), dur - throwT_)) / kLayerFade, 0.0f, 1.0f));
+}
+
+void World::grappleLayer(std::vector<anim::LocalTransform>& local) const {
+    if (const auto u = player_.grappleUpper(); u.clip) upperLayer(local, anims_.skeleton, *u.clip, u.time, u.weight);
 }
 
 } // namespace ou::game

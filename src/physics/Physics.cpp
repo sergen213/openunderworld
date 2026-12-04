@@ -31,6 +31,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -2074,6 +2075,53 @@ std::vector<Scene::RagdollJoint> Scene::ragdollJoints(int32_t id) const {
         out.push_back({it->jointBones[k], G(impl_->bi->GetCenterOfMassPosition(child)) * kUnitsPerMetre, glm::degrees(w.Length()), limit});
     }
     return out;
+}
+
+namespace {
+// stepRopeSwing's own Jolt system: one rope body and the pivot, no collision layers that meet. Per thread (worlds tick
+// on their own threads in the tests); emptied after every call, so it carries nothing from one call to the next.
+struct RopeSim {
+    struct Init { Init() { initJolt(); } } init;
+    JPH::BroadPhaseLayerInterfaceTable layers{1, 1};
+    JPH::ObjectLayerPairFilterTable pairs{1};
+    std::optional<JPH::ObjectVsBroadPhaseLayerFilterTable> broad;
+    JPH::TempAllocatorMalloc temp;
+    JPH::JobSystemSingleThreaded jobs{JPH::cMaxPhysicsJobs};
+    JPH::PhysicsSystem sys;
+    RopeSim() {
+        layers.MapObjectToBroadPhaseLayer(0, JPH::BroadPhaseLayer(0));
+        broad.emplace(layers, 1, pairs, 1);
+        sys.Init(4, 0, 4, 4, layers, *broad, pairs);
+    }
+};
+} // namespace
+
+void stepRopeSwing(RopeSwing& r, float dt) {
+    thread_local RopeSim sim;
+    JPH::BodyInterface& bi = sim.sys.GetBodyInterfaceNoLock();
+    sim.sys.SetGravity(Jm(vec3(0, 0, -r.gravity)));
+    JPH::BodyCreationSettings u(new JPH::SphereShape(30.0f * kM), Jm(r.pos), JPH::Quat::sIdentity(), JPH::EMotionType::Dynamic, 0);
+    u.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
+    u.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    u.mMassPropertiesOverride.mMass = r.mass;
+    u.mLinearDamping = r.damping, u.mAngularDamping = 0, u.mAllowSleeping = false;
+    u.mMaxLinearVelocity = 1.0e4f; // m/s: Jolt's default 500 (1900 units/s) is under her swing speeds
+    u.mLinearVelocity = J(r.vel * kM);
+    const JPH::BodyID user = bi.CreateAndAddBody(u, JPH::EActivation::Activate);
+    JPH::BodyCreationSettings p(new JPH::SphereShape(3.95f * kM), Jm(r.pivot), JPH::Quat::sIdentity(), JPH::EMotionType::Static, 0);
+    const JPH::BodyID pivot = bi.CreateAndAddBody(p, JPH::EActivation::DontActivate);
+    JPH::DistanceConstraintSettings c;
+    c.mSpace = JPH::EConstraintSpace::WorldSpace;
+    c.mPoint1 = Jm(r.pivot), c.mPoint2 = Jm(r.pos);
+    c.mMinDistance = 0, c.mMaxDistance = r.length * kM;
+    JPH::TwoBodyConstraint* rope = bi.CreateConstraint(&c, pivot, user);
+    sim.sys.AddConstraint(rope);
+    sim.sys.Update(dt, 1, &sim.temp, &sim.jobs);
+    r.pos = G(bi.GetCenterOfMassPosition(user)) / kM;
+    r.vel = G(bi.GetLinearVelocity(user)) / kM;
+    sim.sys.RemoveConstraint(rope);
+    bi.RemoveBody(user), bi.DestroyBody(user);
+    bi.RemoveBody(pivot), bi.DestroyBody(pivot);
 }
 
 } // namespace ou::physics

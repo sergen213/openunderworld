@@ -2404,8 +2404,17 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   slack coming down until it is taut; before, the throw stopped her in the air for the 1 s throw clip and the rope
   kept the length at the press (`ch10_maproom_wall_run`).
 - Swing law [O tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x8D8..+0xA3C; all per 30 Hz frame]. The original swings a rigid body
-  ("[GrappleRope] User Body": sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) on the rope; ours is a point
-  pendulum (hand = root + 400 [I]) under the same forces, gravity 5.72443 [I: Lara's own].
+  ("[GrappleRope] User Body", 0x6A4570: sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) held by a rope joint
+  (0x699960 -> 0x4E03F0 Joint_InitRope: at most the current length) to a body fixed at the pivot; ours does the same on Jolt
+  (`physics::stepRopeSwing`: the sphere on a DistanceConstraint 0 .. length to a static pivot body, rebuilt from the state each
+  tick so replays and saves repeat). Hanging, the body falls at +0x8D4 ropeGravity = **8.5 units / frame^2 = 7650 units/s^2**:
+  world gravity 3 plus the force -(8.5 - 3) x mass 0x745D70 Grapple_UpdateSupportForces (chart action 712) adds every frame [O decomp,
+  Ghidra 12.2]. The body is at her position, not her hand: the rope ends there, so its length for the pendulum is our rope length
+  (to the hand, root + 400 [I]) plus 400. Under Wine (l3_chapel ring 4744, free decay) a pendulum through her position fits
+  7813 units/s^2, the data's 7650 within 2% (one 400 shorter would need 6760). Her own jump with the rope (slack) still flies
+  under her flight gravity 5.72443. Hanging, the rope's hand end (for its bends round geometry and the climb's 40-degree
+  lock) is 400 up the line from the pivot to her root, not straight over her root [I]; before, swung out at the chapel's
+  west wall that point bent the rope over the wall top and left her sitting on it (self-test `grapple_swing`).
   - The swing is driven while the stick is along her facing — |cos| of its angle over 1 - sin 12.5 deg = 0.784,
     forward or back — and for 10 frames after it left (+0x9D8 swingDriveHoldFrames); from rest only forward starts it; the stick held back
     for 150 frames (+0x9DC swingStopFrames) stops it. Interact held never drives.
@@ -2417,10 +2426,23 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   - Past 45 deg from straight down (+0xA04 swingMaxAngle), going outward: no drive, and a brake force of 2.5 x her velocity (+0xA08 swingOverBrake).
     Motion across her facing is braked (3.5, +0xA0C ropeSideBrake). Not driven and going outward: a brake of 1.0 x velocity (+0x9E0 swingOutBrake).
     Speed cap 379.27 per frame (+0xA00 ropeFreeMaxSpeed). Her facing stays while she swings.
-  - Ours matches these numbers (`Grapple.cpp` constants); [I]: the brakes and the body damping as per-frame rates over
-    the body's mass, the start of a swing from rest going forward, the point pendulum.
+  - Ours matches these numbers (`Grapple.cpp` constants); [I]: the brakes as per-frame rates over the body's mass (applied
+    to the velocity before the Jolt step), the start of a swing from rest going forward.
+  - The throw from the ground [O]: the upper-body chart plays g_grapple's `lara_equip` (S70, pattern rate 2.197), then the
+    `lara_target0..8` aim grid (S72) until 0x6C85C0 Grapple_LaunchHook sends the hook at g_grapple +0xFC = 1580.28 units/frame
+    (Projectile_Create); once it holds, the `lara_idle0..8` grid (S78) while she stands roped. The main chart stands her in
+    S723 `grapple_idle`. Under Wine (l3_chapel ring 4744): press at tick 12, S72 at 19, attached at 30 (60 Hz). Ours:
+    `lara_equip`, then `lara_target4`, then `lara_idle4` over her upper body (`World::grappleLayer`; the grids' middle cells
+    [I]), the hook drawn flying from her hand (`Player::hookAt`); attached 18 ticks after the press there
+    (`GameReal.ChapelRingThrowAndSwingMatchWine`). Mounted pull targets keep the pull clips and attach at once [I].
+  - Hanging clips [O chart]: still S382 / S391 (`grapple_rappel_free_active_middle`, the middle anim of node 198's 5-way
+    blend [I: not blended]), swinging S404 / S402 `_swing_forward` / `_swing_backward` with `_swing_forward_end` /
+    `_swing_backward_end` as she turns back [I: when], sliding down S392 `_descend_start` -> S396 `_descend` -> S393
+    `_descend_stop`, up S395 `_free_ascend` -> S394 `_ascend_stop`; the leap off (S406, node 201) by the swing clip:
+    `_jumpoff_swing_forward` / `_jumpoff_swing_backward` / `_jumpoff`. On the ground, one tug plays `grapple_pull_*_light_begin`.
 - Swing, original vs ours (l3_main_hall ring 4089, the prologue's crossing; ours `GameReal.MainHallSwingToFarBalcony`,
-  self-test `prologue_hall_swing`):
+  self-test `prologue_hall_swing`; "ours" was measured before the Jolt rope body and rope gravity 8.5, not re-measured
+  since; the self-test still crosses and lands on the far balcony):
 
   | | original [O data / code; not yet measured in the running game] | ours (measured) |
   |---|---|---|

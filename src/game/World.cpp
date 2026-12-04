@@ -414,6 +414,9 @@ const std::vector<std::string_view> kLaraClipNames = {
     "grapple_rappel_down_right_45", "ng_ground_to_wallrun_left", "ng_ground_to_wallrun_right", "grapple_rappel_left",
     "grapple_rappel_right", "grapple_rappel_walk_left", "grapple_rappel_walk_right", "grapple_rappel_overhang_descend_begin",
     "grapple_rappel_overhang_descend", "grapple_rappel_free_overhang_ascend",
+    "grapple_idle", "grapple_rappel_free_active_middle", "grapple_rappel_free_swing_forward_end", "grapple_rappel_free_swing_backward_end",
+    "grapple_rappel_free_descend_start", "grapple_rappel_free_descend_stop", "grapple_rappel_free_ascend_stop",
+    "grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_backward",
     // ladders / pillars / perches (Traverse.cpp)
     "ladder_attach_M", "ladder_attach_ground_bottom", "ladder_attach_ground_top", "ladder_idle", "ladder_climb_up",
     "ladder_climb_down", "ladder_detach_ground_top", "ladder_detach_ground_bottom", "ladder_detach_drop", "ladder_jump_back",
@@ -541,6 +544,9 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         loadClips(cdc::parseDrm(std::move(*g)), {"combat_grenade_Throw1"}, "pc-w\\g_grenade_thrower.drm", "g_grenade_thrower:");
         if (auto t = loadGrenadeTuning(bigfile)) lib.grenade = *t;
     }
+    // The grapple's upper-body clips live in g_grapple.drm (they animate her skeleton; Player::grappleUpper).
+    if (auto g = bigfile.read("pc-w\\g_grapple.drm"))
+        loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target4", "lara_idle4"}, "pc-w\\g_grapple.drm", "g_grapple:");
     if (auto d = loadDifficulty(bigfile)) lib.difficulty = *d;
     // Lara's switch clips live in the switch DRMs (they animate her skeleton); their animation ids are shared, so these
     // four hold every switch's (survey: docs/GAMEPLAY.md "Interactions"). Kept as "use:<anim id>" (World::useSwitchClip).
@@ -1910,6 +1916,7 @@ void World::updatePose(float dt, bool reset) {
     flinchLayer(local); // anim section 1 (the weapon layer replaces the upper body on top of it)
     aimLayer(local, reset ? 0 : dt);
     throwLayer(local);
+    grappleLayer(local);
     if (!local.empty()) local[0] = {{0, 0, 0}, {1, 1, 1}, glm::make_vec3(anims_.skeleton.bones[0].pivot)}; // root motion is in pos
     auto m = anim::worldMatrices(anims_.skeleton, local);
     limbLocks(local, m);
