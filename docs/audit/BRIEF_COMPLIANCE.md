@@ -533,7 +533,7 @@ with a part that differs), 9 `differs` (M17, M44, M45 and their sub-rows, M27), 
 | 14 | Verify against assembly and runtime | Partly | 120 claims asm-checked (VERIFICATION.md); 87 `[O-runtime]` mentions in REFERENCE_COMPARISON; uncited functions unchecked |
 | 15 | Don't invent structures or mechanics | Partly | [O]/[I]/[U] tags; fitted values flagged [I] (shark pass bite share, push block law, either-end sight rule) |
 | 16 | No placeholders when assets decode | Partly | real data throughout; motorcycle camera placeholder (OU-CAM-003), grapple throw stand-in clip (OU-GRP-001) |
-| 17 | Don't simplify gameplay for convenience | Partly | no parked known gap left (batch 12); A* for NavPower (documented) |
+| 17 | Don't simplify gameplay for convenience | Partly | one parked known gap: `grapple_swing_jump_off` (OU-GRP-006, roped take-off missing; re-parked in 0.63.0); A* for NavPower (documented) |
 | 18 | No unnecessary dependencies | Met | BASELINE_2026-11 §2 |
 | 19 | No parallel SDL3/physics | Met | — |
 | 20 | No silent default changes | Met | docs/RENDERING.md defaults; `game_selftest_engine` checks them |

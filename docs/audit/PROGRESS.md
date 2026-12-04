@@ -395,7 +395,7 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   effects truncation, physics parent < -1.
 - **Ch18Reach12** (P4-3): running jump (default controller) rushes (S289) only on result flag 2 / within 550, the
   re-aimed S296 arc is timed by 0x72B5C0 → 0x7236E0, catch reach 1581 from the jump press (a1afda8; Wine traces at
-  containers 1763 / 1766); `ch18_container_climb` unparked and passing, tests/selftests/known_gaps/ gone (8203a9d).
+  containers 1763 / 1766); `ch18_container_climb` unparked and passing, tests/selftests/known_gaps/ gone (8203a9d) until Regress13 parked `grapple_swing_jump_off` there (OU-GRP-006).
   Open: no chapter plays end to end (OU-TST-001); take-off run 25 vs tru.exe ~101 units; the arc aims at the hang pose,
   tru.exe ~30 higher; chart mode fails the scenario at `down_the_stairs`.
 - **CombatWine12** (P3-6 part): l4_ballcourt panther and poachers measured from a chapter-4 save (a746a7f, 41dd756):
