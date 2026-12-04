@@ -208,7 +208,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.colour0 = rd<uint32_t>(d, 0x38), p.colourLast = rd<uint32_t>(d, 0x3C);
     p.duration = rd<int16_t>(d, 0x44), p.life = std::max<uint16_t>(1, rd<uint16_t>(d, 0x46)), p.lifeVar = rd<uint8_t>(d, 0x7C);
     p.rate = rd<float>(d, 0x48);
-    p.water = (rd<uint8_t>(d, 0x88) >> 5) & 3;
+    p.water = (rd<uint8_t>(d, 0x88) >> 5) & 3, p.relativeSizes = rd<uint8_t>(d, 0x88) & 8;
     p.fadeFar = rd<uint16_t>(d, 0x5A), p.fadeNear = rd<uint16_t>(d, 0x5C);
     p.screenFadeStart = rd<float>(d, 0x60), p.screenFadeEnd = rd<float>(d, 0x64);
     p.shape = rd<uint8_t>(d, 0x68);
@@ -219,6 +219,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.spin = rd<float>(d, 0xF8), p.spinRange = rd<float>(d, 0xFC);
     p.texture = rd<uint32_t>(d, 0x110);
     p.depthBias = rd<int16_t>(d, 0x15E), p.rateLength = rd<int16_t>(d, 0x164);
+    p.eventModes = rd<uint16_t>(d, 0x14A); // the lists (+0x150 / +0x154) are resolved by parseFxSections
     p.atlasCols = rd<uint8_t>(d, 0x174), p.atlasRows = rd<uint8_t>(d, 0x175);
     p.atlasFrames = rd<uint8_t>(d, 0x176), p.atlasFirst = rd<uint8_t>(d, 0x177);
     // Keys (0x544078..0x5442B9): key 0 always; middle keys when their colour is set or their size is >= 0; last key.
@@ -357,6 +358,13 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
                     for (int l = 0; l < 2; ++l)
                         for (int c = 0; c < 3; ++c) def.lights[l][c] = float(rd<uint8_t>(td, t->second.offset + 0x18 * l + c)) / 255.0f;
                 }
+                // Particle event lists (+0x150 birth / +0x154 death, u16 event-list DTP ids: {u32 GenericFXObject id, records}); the
+                // exe runs them on this object's effects [I: every list seen names its own object, fx_fire 6702].
+                for (const auto& [at, list] : {std::pair{0x150u, &def.birthEvents}, std::pair{0x154u, &def.deathEvents}})
+                    if (const uint16_t id = rd<uint16_t>(arr.data, off + at); id) {
+                        if (const int s = dtpIndex(drm, id); s >= 0) *list = parseEvents(drm, size_t(s), 4);
+                        else if (warnings) warnings->push_back("particle definition " + std::to_string(k) + ": event list " + std::to_string(id) + " not in the DRM");
+                    }
                 fx.particles.push_back(std::move(def));
             }
         }
@@ -627,7 +635,9 @@ bool System::start(std::shared_ptr<const ObjectFx> fx, int def, const glm::mat4&
     e.segment = segment ? segment : d.segment, e.segment2 = segment2 ? segment2 : d.segment2;
     place(e, world, bones);
     e.burst = d.duration == 0;
-    e.ticksLeft = d.duration < 0 ? -1 : 2 * d.duration;
+    // Emitter +0x12 = def +0x44 as is, counted down by the elapsed 60 Hz ticks (0x538640 Fx_UpdatePrimLifetime, DAT_00ADB690, the same count that
+    // ages particles, whose +0x34 life is 2 x def frames): ticks, not 30 Hz frames [O; Wine: <= 24 sparks per fx_fire spark emitter, 10 x 5 / 2 = 25].
+    e.ticksLeft = d.duration < 0 ? -1 : d.duration;
     e.fx = std::move(fx);
     emitters_.push_back(std::move(e));
     return true;
@@ -998,7 +1008,7 @@ bool System::hasOwner(int32_t owner) const {
 }
 
 void System::clear() {
-    emitters_.clear(), particles_.clear(), sequences_.clear(), glows_.clear(), lights_.clear(), filters_.clear();
+    emitters_.clear(), particles_.clear(), sequences_.clear(), particleEvents_.clear(), glows_.clear(), lights_.clear(), filters_.clear();
     ribbons_.clear(), faces_.clear(), bolts_.clear(), poses_.clear(), fades_.clear();
 }
 // 0x5B55D0 INSTANCE_UpdateFade, every frame: fade += step x timeMult (0.5 per 60 Hz tick), stopping at the target.
@@ -1038,10 +1048,15 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
     int life = d.life;
     if (d.lifeVar) life += int(rand15() % (2u * d.lifeVar + 1u)) - d.lifeVar;
     p.life = std::max(1, life) * 2; // key times scale by 2 * life (0x54223F >> 11)
+    float prev = -1; // the last set size (relative keys)
     for (size_t k = 0; k < d.keys.size() && k < 4; ++k) {
         const auto& key = d.keys[k];
         p.sizes[k] = key.size;
         if (key.size >= 0 && key.sizeVar) p.sizes[k] = std::max(0.0f, key.size + float(int(rand15() % (2u * key.sizeVar + 1u)) - key.sizeVar));
+        // Def +0x88 & 8 (emitter +0x28 flag 0x40000000, 0x543F70): each later key's size adds to the previous set size, at least 1
+        // (0x540B80 Fx_UpdateEmitters key loop): the prologue's smoke and flames grow over their life.
+        if (d.relativeSizes && k && key.size >= 0 && prev >= 0) p.sizes[k] = std::max(1.0f, p.sizes[k] + prev);
+        if (p.sizes[k] >= 0) prev = p.sizes[k];
     }
     constexpr float kDeg = 3.14159265f / 180.0f;
     p.rot = (d.rot0 + (rand01() - 0.5f) * d.rotRange) * kDeg;
@@ -1051,6 +1066,10 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
     const size_t frames = list ? list : cells ? (d.atlasFrames ? d.atlasFrames : cells) : 1;
     p.frame = uint16_t(rand15() % frames);
     (void)camera;
+    p.owner = e.owner;
+    // 0x540B80 Fx_UpdateEmitters: a list of mode 1 starts as the particle is born (0x537E90 Fx_SpawnEmitterInstance).
+    if (d.birthMode() == 1 && !d.birthEvents.empty()) particleEvents_.push_back({e.fx, &d.birthEvents, p.pos, e.owner});
+    if (d.deathMode() == 1 && !d.deathEvents.empty()) particleEvents_.push_back({e.fx, &d.deathEvents, p.pos, e.owner});
     particles_.push_back(std::move(p));
     if (d.mode == 2) e.persistent = particles_.back().id;
 }
@@ -1100,7 +1119,17 @@ void System::tick(const glm::vec3& camera) {
         }
         if (e.ticksLeft > 0 && --e.ticksLeft == 0) e.stopped = true;
     }
+    for (const auto& p : particles_) // 0x543B00 Particle_ProcessList_guess: lists of mode 7 start where the particle dies
+        if (p.age >= p.life) {
+            if (p.def->birthMode() == 7 && !p.def->birthEvents.empty()) particleEvents_.push_back({p.fx, &p.def->birthEvents, p.pos, p.owner});
+            if (p.def->deathMode() == 7 && !p.def->deathEvents.empty()) particleEvents_.push_back({p.fx, &p.def->deathEvents, p.pos, p.owner});
+        }
     std::erase_if(particles_, [](const Particle& p) { return p.age >= p.life; });
+    // Each list runs once (sequence repeat 0, 0x535E10) on a new instance at the particle, unrotated (def +0x14A & 0x10 / 0x800 would
+    // turn it to the particle's velocity, 0x537E90; the prologue's fx_fire carriers, 0x41, set neither). shortcut: the instance stays where the particle
+    // was (mode-2 lists follow the particle while it lives, 0x543B00 -> 0x5CAC30); upgrade if a long list on a moving particle shows it.
+    for (auto& pe : particleEvents_) play(std::move(pe.fx), *pe.events, glm::translate(glm::mat4(1), pe.pos), pe.owner, 0);
+    particleEvents_.clear();
     for (auto& g : glows_) { // 0x535FA0: age, spin, growth, life; 0x536280 FX_DrawGlow: texture-list step every texRate frames
         ++g.age, g.rot += g.spin, g.scaleW += g.growW, g.scaleH += g.growH;
         if (g.left > 0) --g.left;
@@ -1488,7 +1517,7 @@ std::string System::inventory() const {
         ++n[{owner, fx ? fx->name : std::string("?"), kind, def && !defs.empty() ? long(def - defs.data()) : -1L}];
     };
     for (const auto& e : emitters_) add(e.owner, e.fx, "emitter", e.def, e.fx->particles);
-    for (const auto& p : particles_) add(0, p.fx, "particle", p.def, p.fx->particles); // particles keep no owner
+    for (const auto& p : particles_) add(p.owner, p.fx, "particle", p.def, p.fx->particles);
     for (const auto& g : glows_) add(g.owner, g.fx, "glow", g.def, g.fx->glows);
     for (const auto& l : lights_) add(l.owner, l.fx, "light", l.def, l.fx->lights);
     for (const auto& f : filters_) add(f.owner, f.fx, "filter", f.def, f.fx->filters);
