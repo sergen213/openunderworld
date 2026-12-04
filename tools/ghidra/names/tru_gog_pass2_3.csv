@@ -1,0 +1,510 @@
+address,name,confidence,evidence
+# Pass 2 (Names23): vftable slots, _unk_ and FUN_ placeholders in 0x59C400..0x65B450 renamed from the decompile with
+# pass-1 names (named callees, fields, sibling-class slots). Rows left out where the body shows no role.
+0x59c400,cdc::UIWidgetBase::OnChildChanged,low,decompile: if the child is the embedded member at +0x84 pushes slots 0x9C/0x94/0x98 values to the parent's slot 0xAC; then forwards the child to the parent (+0x10) slot 0x54
+0x59c470,cdc::UIWidgetBase::ForwardToParent_vt58,medium,decompile: when arg nonzero calls the parent (+0x10) widget's same slot 0x58; RTTI cdc::UIWidgetBase slot 22
+0x59c490,cdc::UIWidgetBase::ForwardToParent_vt5C,medium,decompile: when arg nonzero calls the parent (+0x10) widget's same slot 0x5C; RTTI cdc::UIWidgetBase slot 23
+0x59c4b0,cdc::UIWidgetBase::ForwardToParent_vt60,medium,decompile: when arg nonzero calls the parent (+0x10) widget's same slot 0x60; RTTI cdc::UIWidgetBase slot 24
+0x59c4d0,cdc::UIWidgetBase::ForwardToParent_vt64,medium,decompile: when arg nonzero calls the parent (+0x10) widget's same slot 0x64; RTTI cdc::UIWidgetBase slot 25
+0x59c510,cdc::UIWidgetBase::SetVec3Property28,medium,decompile: packs 3 floats (w=0) and sets the property object at +0x28 through its vf 0x1C (set value); RTTI slot 10
+0x59c570,cdc::UIWidgetBase::SetVec3Property2C,medium,decompile: packs 3 floats (w=0) and sets the property object at +0x2C via vf 0x1C; RTTI slot 11
+0x59c5d0,cdc::UIWidgetBase::SetVec3Property24,medium,decompile: packs 3 floats (w=0) and sets the property object at +0x24 via vf 0x1C; RTTI slot 12
+0x59c630,cdc::UIWidgetBase::SetVec3Property30,medium,decompile: packs 3 floats (w=0) and sets the property object at +0x30 via vf 0x1C; RTTI slot 13
+0x59c6d0,cdc::UIWidgetBase::SetFocusedStyle,medium,decompile: sets the 4-float property at +0x3C; if focused (slot 0xC0) makes it the current style (+0x1F0 style); RTTI slot 15
+0x59c810,cdc::UIWidgetBase::MapCloneMember_vt130,medium,decompile: returns the other widget's member matching this one's +0x20 descriptor pointer (clone pointer remap); RTTI slot 76
+0x59c830,cdc::UIWidgetBase::MapCloneMember_vt124,medium,decompile: maps this widget's property pointers +0x24/+0x28/+0x2C/+0x30 to the same members of the other widget (clone remap); RTTI slot 73
+0x59c880,cdc::UIWidgetBase::MapCloneMember_vt120,medium,decompile: maps the style pointers +0x34/+0x3C/+0x40 to the other widget's (clone remap); RTTI slot 72
+0x59cc80,cdc::UIBitmap::Draw,medium,RTTI cdc::UIBitmap slot 33 = widget Draw (docs/re/UI.md: slot 33 Draw overridden by every concrete widget); body builds quad verts with colour
+0x59cf90,cdc::UIButton::Draw,medium,RTTI cdc::UIButton slot 33 = widget Draw (docs/re/UI.md); body builds quad verts with colour
+0x59d460,cdc::UIMenuEntry::IsSelectable,medium,decompile: returns !(bool property +0x18)->value (not disabled); overrides base slot 18 which returns the +0x38 selectable flag
+0x59d470,cdc::UIMenuEntry::GetAlpha,medium,decompile: style +0x1C alpha times the menu owner's (+0x214) slot 0x68 alpha (default 1.0); slot 26 = UIWidget_GetAlpha (docs/re/UI.md)
+0x59d520,cdc::UIMenuWdgt::SetScrollbar,medium,decompile: links the arg widget at +0x260 and sets its range to item count-1 and step 1.0
+0x59d5c0,cdc::UIMenuWdgt::GetAlpha,medium,decompile: style alpha (+0x1C) times parent's slot 0x68 alpha; slot 26 = UIWidget_GetAlpha (docs/re/UI.md)
+0x59d610,cdc::UIMenuWdgt::RequestFocus,medium,decompile: if selectable (+0x38) and the parent is focused (slot 0xC0) and its focused child (0xCC GetFocusedChild) is not this calls parent slot 0xC4(this)
+0x59d6d0,cdc::UIMeter::MapCloneMember_vt130,medium,decompile: maps members +0x21C/+0x220/+0x20 to the other widget's (clone remap)
+0x59d720,cdc::UIMeter::MapCloneMember_vt12C,medium,decompile: maps members +0x214/+0x218 to the other widget's (clone remap)
+0x59d7b0,cdc::UIMeter::Draw,medium,RTTI cdc::UIMeter slot 33 = widget Draw (docs/re/UI.md)
+0x59dd90,cdc::UIMeter::SetValueFromCursor,medium,decompile: if focused converts the cursor x (0xCDCA00) within the bounds (slot 0x80) into a value between min (+0x214) and max (+0x218) and calls UIMeter_SetValueClamped
+0x59ded0,cdc::UINGAPoly::Draw,medium,RTTI cdc::UINGAPoly slot 33 = widget Draw (docs/re/UI.md)
+0x59e390,cdc::UIWidgetBase::Show,medium,decompile: sets the bool property +0x14 to false via vf 0x1C; that property gates drawing (draw only when its value is 0: UIRenderImg slot 35)
+0x59e3b0,cdc::UIWidgetBase::Hide,medium,decompile: sets the bool property +0x14 to true via vf 0x1C; drawing skipped when set
+0x59e3d0,cdc::UIRenderImg::Draw,medium,RTTI cdc::UIRenderImg slot 33 = widget Draw (docs/re/UI.md)
+0x59e570,cdc::UIRenderImg::DrawLayerB,medium,decompile: if not hidden (+0x14) and alpha (slot 0x68) > 0 and an image (+0x398) calls Draw (slot 0x84); slot 35 = DrawLayerB (docs/re/UI.md)
+0x59ee70,cdc::UIScrollbar::Draw,medium,RTTI cdc::UIScrollbar slot 33 = widget Draw (docs/re/UI.md)
+0x59f5f0,cdc::UIScrollbar::MapCloneMember_vt130,medium,decompile: maps members +0x210/+0x214/+0x218/+0x20 to the other widget's (clone remap)
+0x59f650,cdc::UIScrollbar::MapCloneMember_vt12C,medium,decompile: maps member +0x21C to the other widget's (clone remap)
+0x59f670,cdc::UIScrollbar::HitTest,low,slot 31 = cdc::UIWidgetBase::HitTest_guess; decompile: takes two floats and tests them against the bounds from slot 0x6C
+0x5a0360,cdc::UISlider::MapCloneMember_vt130,medium,decompile: maps members +0x224/+0x228/+0x20 to the other widget's (clone remap)
+0x5a03b0,cdc::UISlider::MapCloneMember_vt12C,medium,decompile: maps members +0x210..+0x21C to the other widget's (clone remap)
+0x5a0410,cdc::UISlider::MapCloneMember_vt120,medium,decompile: maps members +0x220/+0x34/+0x3C/+0x40 to the other widget's (clone remap)
+0x5a04f0,cdc::UIDebugText::GetText,medium,decompile: returns String_InitCopy of the string at (+0x210)+4
+0x5a0570,cdc::UIText::GetLocalizedText,medium,decompile: Locale_GetString of the id at (+0x210)+4 copied with String_InitCopy into the return string
+0x5a05c0,cdc::UIText::SetLocalStr,medium,decompile: assigns arg+4 to the string property +0x210 via vf 0x1C; same slot 91 as cdc::UIDebugText::SetLocalStr
+0x5a0980,cdc::UITextEntry::Draw,medium,RTTI cdc::UITextEntry slot 33 = widget Draw (docs/re/UI.md); sets Font colour and draws text
+0x5a10e0,cdc::UITextEntry::MapCloneMember_vt130,medium,decompile: maps members +0x420/+0x434/+0x20 to the other widget's (clone remap)
+0x5a1180,cdc::UIWidgetBase::SetNormalStyle,medium,decompile: sets the 4-float property +0x34; if not disabled (+0x18) and not focused (slot 0xC0) makes it the current style +0x1F0
+0x5a1200,cdc::UIWidgetBase::IsSelectable,medium,decompile: returns the bool property (+0x38)->value; that flag gates focus in slot 0xC0 / 0xF8
+0x5a1210,cdc::UIWidgetBase::SetDisabledStyle,medium,decompile: sets the 4-float property +0x40; if disabled (bool +0x18) makes it the current style +0x1F0
+0x5a25a0,cdc::UIWidgetBase::IsFocused,medium,decompile: parent focused (parent slot 0xC0) and selectable (+0x38) and parent's GetFocusedChild (0xCC) == this or parent slot 0xD0
+0x5a2d80,cdc::UIWidgetBase::RequestFocus,medium,decompile: if selectable (+0x38) and parent focused (slot 0xC0) calls the parent's slot 0xC4(this) (set focused child)
+0x5a2ee0,cdc::UIMenuWdgt::ScrollBy,medium,decompile: if focused and under the cursor adds the signed delta to the scroll offset +0x224 clamped to 0..item count - visible count
+0x5a4e80,cdc::UIMenuEntry::RemoveChild,medium,decompile: unlinks the list node holding the arg from the child list +0x210 and frees it then refreshes the owner (+0x214 slot 0xAC); slot 3 = remove child (docs/re/UI.md SetParent calls old parent's vf 0xC)
+0x5a4f40,cdc::UIMenuEntry::Enable,medium,decompile: recurses slot 0x18 into every child then sets the bool property +0x18 (disabled; selects the disabled style) to false
+0x5a4f90,cdc::UIMenuEntry::Disable,medium,decompile: recurses slot 0x1C into every child then sets the bool property +0x18 (disabled) to true
+0x5a50a0,cdc::UIMenuEntry::HitTest,low,decompile: when not disabled/hidden and alpha >= 0.001 returns true if any child's slot 0x7C (hit test, two floats) does; slot 31 = cdc::UIWidgetBase::HitTest_guess
+0x5a5120,cdc::UIMenuEntry::IsFocused,medium,decompile: the owner menu (+0x214) is focused (slot 0xC0) and its current entry node (+0x228)->item == this
+0x5a5180,cdc::UIMenuEntry::ForwardToChildren_vtFC,medium,decompile: calls slot 0xFC on every child in the list +0x210
+0x5a51c0,cdc::UIMenuEntry::OnFocus,medium,decompile: calls slot 0x104 on every child then the owner menu's slot 0xF0(this); slot 0x104 is what cdc::UISuperWidget::SetFocusedChild calls on the newly focused child
+0x5a5220,cdc::UIMenuEntry::OnUnfocus,medium,decompile: calls slot 0x108 on every child then the owner menu's slot 0xF4(this); slot 0x108 is what SetFocusedChild calls on the previously focused child
+0x5a5280,cdc::UIMenuEntry::ForwardToChildren_vt10C,medium,decompile: calls slot 0x10C on every child in the list +0x210
+0x5a52c0,cdc::UIMenuEntry::Draw,medium,decompile: calls Draw (slot 0x84) on every child in +0x210; slot 33 = Draw (docs/re/UI.md)
+0x5a5300,cdc::UIMenuEntry::DrawLayerB,medium,decompile: calls slot 0x8C on every child; slot 35 = DrawLayerB (docs/re/UI.md)
+0x5a5340,cdc::UIMenuEntry::DrawLayerA,medium,decompile: calls slot 0x88 on every child; slot 34 = DrawLayerA (docs/re/UI.md)
+0x5a5380,cdc::UIMenuEntry::DrawLayerC,medium,decompile: calls slot 0x90 on every child; slot 36 = DrawLayerC (docs/re/UI.md)
+0x5a53c0,cdc::UIMenuEntry::HandleInput,medium,decompile: forwards (button state) to slot 0xE0 of every child; slot 56 = HandleInput in cdc::UIMenuBoolItem / UIMenuEnumItem
+0x5a5400,cdc::UIMenuEntry::ForwardToChildren_vtE4,medium,decompile: forwards two args to slot 0xE4 of every child in +0x210
+0x5a5440,cdc::UIMenuEntry::HandleChar,medium,decompile: forwards the arg to slot 0xE8 of every child; slot 58 = cdc::UITextEntry::HandleChar
+0x5a65d0,cdc::UIMenuWdgt::Draw,medium,RTTI cdc::UIMenuWdgt slot 33 = widget Draw (docs/re/UI.md); draws the current entry highlight
+0x5a69f0,cdc::UIMenuWdgt::DrawLayerA,medium,decompile: if visible and alpha > 0 and InLayerA (slot 0x94) Draw; then slot 0x88 on every visible entry and the current entry's +0x218; slot 34 = DrawLayerA (docs/re/UI.md)
+0x5a6ae0,cdc::UIMenuWdgt::DrawLayerB,medium,decompile: as DrawLayerA with InLayerB (0x98) and child slot 0x8C; slot 35 (docs/re/UI.md)
+0x5a6bd0,cdc::UIMenuWdgt::DrawLayerC,medium,decompile: as DrawLayerA with InLayerC (0x9C) and child slot 0x90; slot 36 (docs/re/UI.md)
+0x5a6e60,cdc::UIMenuWdgt::ForwardToCurrentEntry_vtE4,medium,decompile: calls slot 0xE4 of the current entry (+0x228 node item) when the list +0x210 is not empty
+0x5a6e90,cdc::UIMenuWdgt::HandleChar,medium,decompile: forwards to slot 0xE8 of the current entry (+0x228); slot 58 = cdc::UITextEntry::HandleChar
+0x5a6ec0,cdc::UIModel::Draw,medium,RTTI cdc::UIModel slot 33 = widget Draw (docs/re/UI.md); sets up identity matrices and draws the model +0x214
+0x5a7460,cdc::UISuperWidget::SetParent,medium,decompile: detaches from the old parent (+0x10) via its slot 0xC then stores the new one; slot 1 = UIWidget_SetParent (docs/re/UI.md)
+0x5a74b0,cdc::UISuperWidget::RemoveChild,medium,decompile: SList_RemoveByKey on the child list, resets the focus iterator +0x230 if it was focused, recomputes the layer flags +0x238..+0x23A from the remaining children
+0x5a7650,cdc::UISuperWidget::IsFocused,medium,decompile: root (no focused parent) is focused when it is the active screen (0xCDC9FC +4); else selectable (+0x38) and the parent's GetFocusedChild == this
+0x5a7730,cdc::UISuperWidget::SetFocusedChild,medium,decompile: if the child is selectable (slot 0x48) unfocuses the current one (slot 0x108), moves the focus iterator +0x230 to its node and calls its slot 0x104
+0x5a77c0,cdc::UISuperWidget::ClearFocusIfChild,medium,decompile: if the focused node's child == arg resets the focus iterator +0x230 and calls the child's slot 0x108 (unfocus)
+0x5a7820,cdc::UISuperWidget::FocusPrevChild,medium,decompile: unfocuses the current child, steps the focus iterator +0x230 back with wrap and calls the new child's slot 0x104
+0x5a7890,cdc::UISuperWidget::FocusNextChild,medium,decompile: unfocuses the current child, steps the focus iterator +0x230 forward with wrap and calls the new child's slot 0x104
+0x5a79d0,cdc::UISuperWidget::DrawLayerA,medium,decompile: when not hidden (+0x14) walks the children +0x224 calling slot 0x88; docs/re/UI.md slots 33-36 UISuperWidget_* walk the children
+0x5a7a90,cdc::UISuperWidget::HandleNavInput,medium,decompile: button 0xE selects the focused child (slot 0xEC); other buttons (not 0xF/0x10) go to the focused child's HandleInput (0xE0); slot 55 = HandleNavInput in other UI classes
+0x5a7b00,cdc::UISuperWidget::ForwardToFocusedChild_vtE4,medium,decompile: calls slot 0xE4 of the focused child (+0x230 node) if any
+0x5a7ba0,cdc::UISuperWidget::HitTestChildren,low,decompile: if its own slot 0x7C hit test passes returns true when any child's slot 0x13C does
+0x5a9ec0,cdc::UIDebugText::Draw,medium,RTTI cdc::UIDebugText slot 33 = widget Draw (docs/re/UI.md); sets the font colour and draws the string (+0x210) with button-prompt expansion
+0x5aa0f0,cdc::UIMenuEntry::RequestFocus,medium,decompile: if the owner menu's (+0x214) current entry is not this calls UIMenuWdgt_SetSelectedEntry(this); slot 62 = cdc::UIWidgetBase::RequestFocus
+0x5aa4e0,cdc::UIMenuWdgt::HitTest,low,decompile: finds the visible entry whose slot 0x7C hit test passes for the two floats and selects it (UIMenuWdgt_SetSelectedEntry); else asks the scrollbar +0x260; slot 31 = HitTest_guess
+0x5aa9d0,cdc::UISuperWidget::AddChild,medium,decompile: calls the child's SetParent (slot 1) with this, PtrSList_AddUnique into the child list and ORs the child's layer flags (slots 0xA4/0xA0/0xA8) into +0x238..+0x23A
+0x5aac00,cdc::UIIntTimeLine::RetargetToClone,medium,decompile: for every keyed target asks the clone's slot 0x130 (MapCloneMember) for the matching member and adds it to the clone timeline's target list
+0x5aacc0,cdc::UIFloatTimeLine::RetargetToClone,medium,decompile: for every keyed target asks the clone's slot 0x12C (MapCloneMember) for the matching member and adds it to the target list
+0x5aad60,cdc::UIVec2TimeLine::RetargetToClone,medium,decompile: for every key target asks the clone's slot 0x128 (MapCloneMember) for the matching member and adds it (TimelineKeySList_AddUnique)
+0x5aae10,cdc::UIVec3TimeLine::RetargetToClone,medium,decompile: for every key target asks the clone's slot 0x124 (MapCloneMember) for the matching member and adds it (TimelineKeySList_AddUnique)
+0x5aae90,cdc::UIColorTimeLine::RetargetToClone,medium,decompile: for every key target asks the clone's slot 0x120 (MapCloneMember) for the matching member and adds it (TimelineKeySList_AddUnique)
+0x5ab2d0,cdc::UIWidgetBase::Enable,medium,decompile: sets the bool property +0x18 (disabled) false, current style +0x1F0 = normal style +0x34, plays the enable timeline +0x208 / stops +0x20C
+0x5ab330,cdc::UIWidgetBase::Disable,medium,decompile: sets the bool property +0x18 (disabled) true, current style +0x1F0 = disabled style +0x40, plays the disable timeline +0x20C / stops +0x208
+0x5ab390,cdc::UIWidgetBase::OnFocus,medium,decompile: current style +0x1F0 = focused style +0x3C, plays the focus timeline +0x204, stops +0x200, tells the parent (slot 0xF0 OnChildFocused); called by cdc::UISuperWidget::SetFocusedChild
+0x5ab3e0,cdc::UIWidgetBase::OnUnfocus,medium,decompile: current style +0x1F0 = normal style +0x34, plays the unfocus timeline +0x200, stops +0x204, tells the parent (slot 0xF4)
+0x5ab460,cdc::UIPropertyBase_bool::NotifyListeners,medium,decompile: walks the listener list +8 calling each listener's slot 0x1C with the value +4
+0x5ab4e0,cdc::UIPropertyBase_bool::AddListener,medium,decompile: PtrSList_AddUnique of the arg into the listener list then sends it the current value (+4) through its slot 0x1C
+0x5ab5b0,cdc::UIPropertyBase_float::AddListener,medium,decompile: PtrSList_AddUnique of the arg into the listener list then sends it the current value through its slot 0x1C
+0x5ab680,cdc::UIPropertyBase_int::AddListener,medium,decompile: PtrSList_AddUnique of the arg into the listener list then sends it the current value through its slot 0x1C
+0x5ab6b0,UIPropertyVec_RemoveListener,medium,decompile: SList_RemoveByKey of the arg from the listener list; shared slot of cdc::UIPropertyBase<Vector2/3/4> (the AddListener slot sits beside it)
+0x5ab760,UIPropertyVec_ClearListeners,low,decompile: LinkedList_FreeAll on the listener list; shared slot of cdc::UIPropertyBase<Vector2/3/4>
+0x5ab990,cdc::UIPropertyBase_class_cdc::ScriptSymbol::AddListener,medium,decompile: PtrSList_AddUnique of the arg then sends it a copy of the symbol string (+4) through its slot 0x1C
+0x5ac940,cdc::UISuperWidget::OnFocus,medium,decompile: cdc::UIWidgetBase::OnFocus then its own slot 0xF0 (OnChildFocused) with this
+0x5ac960,cdc::UISuperWidget::OnUnfocus,medium,decompile: cdc::UIWidgetBase::OnUnfocus then its own slot 0xF4 with this
+0x5ac980,cdc::UITextEntry::OnFocus,medium,decompile: switches the input manager to text entry (Input_GetManager; 0x4825B0(0)), UITextEntry_AppendChar, then cdc::UIWidgetBase::OnFocus
+0x5ac9b0,cdc::UITextEntry::OnUnfocus,medium,decompile: switches the input manager back (0x4825B0(1)), terminates the edit buffer at the cursor, then cdc::UIWidgetBase::OnUnfocus
+0x5ad950,cdc::UIWidgetBase::ContainsLayerA,medium,decompile: returns InLayerA (slot 0x94); cdc::UISuperWidget::AddChild ORs the child's slot 0xA0/0xA4/0xA8 into its per-layer flags
+0x5ad960,cdc::UIWidgetBase::ContainsLayerB,medium,decompile: returns InLayerB (slot 0x98); see cdc::UISuperWidget::AddChild
+0x5ad970,cdc::UIWidgetBase::ContainsLayerC,medium,decompile: returns InLayerC (slot 0x9C); see cdc::UISuperWidget::AddChild
+0x5ad980,cdc::UIWidgetBase::ForwardToParent_vtAC,medium,decompile: calls the parent (+0x10) widget's slot 0xAC if there is a parent
+0x5ad9a0,cdc::UIWidgetBase::ForwardToParent_vtEC,medium,decompile: calls the parent widget's slot 0xEC; cdc::UISuperWidget::HandleNavInput calls slot 0xEC with the focused child on button 0xE
+0x5ad9c0,cdc::UIWidgetBase::OnChildFocused,medium,decompile: forwards to the parent's slot 0xF0; OnFocus calls the parent's slot 0xF0 with itself
+0x5ad9e0,cdc::UIWidgetBase::OnChildUnfocused,medium,decompile: forwards to the parent's slot 0xF4; OnUnfocus calls the parent's slot 0xF4 with itself
+0x5ada00,cdc::UIWidgetBase::HitTestTree,low,decompile: returns its own slot 0x7C (HitTest_guess) result; cdc::UISuperWidget::HitTestChildren overrides the slot to also test children
+0x5adff0,cdc::UIMenuBoolItem::CopyTo,medium,decompile: cdc::UIMenuEntry::CopyTo then copies the sub-widgets +0x230/+0x234/+0x238 via their slot 0x118 and the value +0x248; slot 70 = CopyTo in the UI classes
+0x5ae080,cdc::UIMenuEnumItem::CopyTo,medium,decompile: cdc::UIMenuEntry::CopyTo then the sub-widget +0x230's slot 0x118; slot 70 = CopyTo
+0x5b0700,cdc::UISuperWidget::ret_this_vt14C,medium,decompile: returns the first argument (this) unchanged
+0x5b0710,cdc::UISuperWidget::OnChildSelected,low,decompile: forwards to the parent's slot 0xEC then calls the child's slot 0x10C; slot 0xEC is called by HandleNavInput with the focused child on button 0xE
+0x5b0740,cdc::UISuperWidget::ForwardToFocusedChild_vt100,medium,decompile: calls slot 0x100 of the focused child (+0x230 node) if any
+0x5b0800,cdc::UISuperWidget::Clone,medium,decompile: allocates 0x240 bytes, UISuperWidget_Construct, CopyTo (slot 0x118), then clones every child (slot 0x114) and adds it (slot 8 AddChild); slot 69 = Clone
+0x5b0f60,cdc::UIMenuBoolItem::UIMenuBoolItem,high,stores the cdc::UIMenuBoolItem vftable after UIWidgetBase::UIWidgetBase and builds its UIPropertyBool members; called by cdc::UIMenuBoolItem::Clone after a 0x260 allocation
+0x5b1440,cdc::UIMenuBoolItem::Clone,medium,decompile: allocates 0x260 bytes, constructs a UIMenuBoolItem and copies into it via slot 0x118; slot 69 = Clone
+0x5b1860,cdc::UIMenuEnumItem::Clone,medium,decompile: allocates 0x260 bytes, constructs a UIMenuEnumItem, copies via slot 0x118 and clones the option list (+0x23C); slot 69 = Clone
+0x5b2cf0,IMFObjectDrawable::GetObjectField60,low,decompile: returns ((+0xC) object)+0x60
+0x5b2d00,IMFObjectDrawable::GetBounds,medium,decompile: RMIDrawableBase bounds (min/max) scaled by the object's scale vector (+0xC)->+0x40; same slot 2 as UnderWaterRayDrawable::GetBounds
+0x5b2d90,IMFObjectDrawable::Draw,medium,decompile: passes its object (+0xC) to RMIDrawableBase::Draw; slot 7 = cdc::InstanceDrawable::Draw
+0x5b4190,cdc::InstanceDrawable::GetPassMask,low,decompile: all bits, minus bit 1 when model flag 0x200 is clear and minus bit 31 when flag 0x100 is clear (model (+4)->+0x10 flags +8)
+0x5b4600,cdc::AtomAnchor::GetRotation,medium,decompile: anchored instance rotation (+0x30) or, with a marker index (+0xC != -1), Euler_FromMatrixDefault of HInfo_GetMarkerMatrix; slot 3 = GetRotation in the anchor family
+0x5b4710,cdc::BaseInstanceAnchor::GetPosition,medium,decompile: resolves the instance (cached +8 checked by intro id, else INSTANCE_Find) and returns its position (+0x20) or zero; slot 2 = cdc::AtomAnchor::GetPosition
+0x5b4790,cdc::BaseInstanceAnchor::GetRotation,medium,decompile: resolves the instance and returns its rotation (+0x30) or zero
+0x5b4850,cdc::BaseInstanceAnchor::GetStreamUnit,medium,decompile: resolves the instance and returns +0xE0 (Instance.unit: stream unit; tru_gog_fields.csv)
+0x5b4880,cdc::BaseInstanceBoneAnchor::GetPosition,medium,decompile: INSTANCE_Find then the translation row (+0x30) of bone matrix [+8] in the instance matrix pool (+0x90)
+0x5b4910,cdc::BaseInstanceBoneAnchor::GetRotation,medium,decompile: INSTANCE_Find then Euler_FromMatrix of bone matrix [+8] (instance +0x90)
+0x5b49a0,cdc::BaseInstanceBoneAnchor::GetStreamUnit,medium,decompile: INSTANCE_Find then returns +0xE0 (Instance.unit)
+0x5b49c0,CSPCallback::ClearCurrent,low,decompile: clears the global current pointer 0xCDCC80
+0x5b49d0,CSPCallback::OnInstanceRemoved,medium,decompile: drops the current entry (0xCDCC80) and every array entry (0x8AA5D4 count 0x8AA5CC) whose key equals the instance's intro id (+0xD0)
+0x5b4a70,cdc::CenterOfMassAnchor::GetPosition,medium,decompile: returns the instance's centre-of-mass vector +0x250 (zero if unresolved); slot 2 = GetPosition
+0x5b4b00,cdc::CenterOfMassAnchor::GetRotation,medium,decompile: returns the instance rotation +0x30 (zero if unresolved)
+0x5b8100,INSTANCE_BuildMatrices,medium,decompile: builds the instance root matrix from rotation/position/scale (+splineVec4), parent marker (HInfo_GetMarkerMatrix) or intro matrix and cinematic pose (CinematicHandlerImpl::PoseInstance), then the bone matrices; called by INSTANCE_SwapMatrixBuffers / INSTANCE_SwapMatrixBuffersNoOffset
+0x5b95f0,INSTANCE_BuildMatrices_Wrapper,medium,decompile: only calls INSTANCE_BuildMatrices (0x5B8100); callers Cinematic_IntroduceActors and two others
+0x5be060,cdc::MarkerAnchor::GetPosition,medium,decompile: STREAM_FindLoadedUnitForIntro(marker id +4) and returns its vec4 +0x10 or zero
+0x5be0e0,cdc::MarkerAnchor::GetRotation,medium,decompile: STREAM_FindLoadedUnitForIntro(marker id +4) and returns its first vec4 or zero
+0x5be180,cdc::MarkerAnchor::GetStreamUnit,medium,decompile: returns the unit STREAM_FindLoadedUnitForIntro writes to its out argument; slot 4 = GetStreamUnit in the other anchors
+0x5be1e0,cdc::ModelMarkerAnchor::GetStreamUnit,medium,decompile: resolves the instance (cache +8 by intro id else INSTANCE_Find) and returns +0xE0 (Instance.unit)
+0x5beeb0,ModelParticleDrawable::GetBoundingSphere,medium,decompile: centre zero, radius = model (+4)->+0x40, returns true
+0x5beee0,ModelParticleDrawable::GetDrawFlags,medium,decompile: maps the model's slot 0x68 flags (sign / 0x40000000 / 1) to drawable flags 0x40 / 1 / 0x80; same code as RMIDrawableBase slot 3
+0x5bef20,ModelParticleDrawable::Draw,medium,decompile: sets the model alpha, shows its draw groups (RenderModel_HideDrawGroupsByMask), submits through the render interface then hides them again; slot 7 = Draw
+0x5bff90,RMIDrawableBase::GetBounds,low,called as the bounds helper by IMFObjectDrawable::GetBounds (min/max out arguments); decompile forwards to the render model (+4) slot 0x1C object's slot 0x20
+0x5bffb0,RMIDrawableBase::GetDrawFlags,medium,decompile: maps the render model's slot 0x68 flags (sign / 0x40000000 / 1) to drawable flags 0x40 / 1 / 0x80
+0x5bffe0,RMIDrawableBase::Draw,medium,decompile: prepares the material (+8) if needed then submits it through the render model (+4) slot 0x5C; called by IMFObjectDrawable::Draw
+0x5c30c0,UnitObjectDrawable::GetPassMask,low,decompile: returns -1 or 0x7FFFFFFF by the unit object's flag +0x4A; same slot 5 as cdc::InstanceDrawable::GetPassMask
+0x5c5b10,MyStreamingCallback::QueueStreamGroupLoads,medium,decompile: for every stream group of the unit without a pending load builds LOAD_StreamGroupFileName and queues it with StreamGroup_OnLoadDone as callback
+0x5c9a30,cdc::ModelMarkerAnchor::GetPosition,medium,decompile: HInfo_GetMarkerMatrix(instance, marker +0x10) and returns its translation row; slot 2 = GetPosition
+0x5c9ba0,cdc::ModelMarkerAnchor::GetRotation,medium,decompile: HInfo_GetMarkerMatrix(instance, marker +0x10) then Euler_FromMatrix; slot 3 = GetRotation
+0x5cb5b0,DefaultSunLightInterpolationCallback::Invoke,low,decompile: the class's only slot; reads the camera unit's sun-light settings (StreamTracker_FindLoadedUnit, colours) and returns the interpolated light
+0x5d4ad0,TRGameNotifier::OnUnitDumped,medium,IGameNotifier slot 0x14 is called by STREAM_DumpUnit; body removes the unit's underwater ray records (UnderwaterRays_RemoveRecordsForOwner)
+0x5d4b10,TRGameNotifier::OnWorldRelocated,medium,IGameNotifier slot 0x28 is called by STREAM_RelocateWorld
+0x5d4b60,TRGameNotifier::OnLevelLoadAndInit,low,IGameNotifier slot 0x30 is called by STREAM_LevelLoadAndInit
+0x5d4b70,TRGameNotifier::OnUnitRelocated,medium,IGameNotifier slot 0x34 is called by STREAM_RelocateUnit_5D10D0; body Camera_ForwardVt18
+0x5d4bc0,TRGameNotifier::OnInstanceInit,medium,IGameNotifier slot 0x40 is called by INSTANCE_InitFromObject; body acts for flag-0x8000 objects or the player outfit object
+0x5d4bf0,TRGameNotifier::OnInstanceRemoved,medium,IGameNotifier slot 0x44 is called by INSTANCE_ReallyRemoveInstance; body acts for flag-0x8000 objects or the player
+0x5d4c30,TRGameNotifier::OnInstanceProcessed,medium,IGameNotifier slot 0x48 is called by INSTANCE_ProcessAll after each instance's process function
+0x5d6ef0,TRMarkupManager::GetPlayerJumpTargetMarkup,medium,decompile: returns g_PlayerData->jumpTargetMarkup
+0x5d72a0,TRMarkupManager::AddInstanceBoundsBox,low,decompile: for an instance whose object flags (+0x100)+0x70 have 0x80 allocates a markup entry (MarkupManager_AllocEntry) of type arg 3 and fills its box from the instance position plus its model bounds; pattern of TRMarkupManager::AddWaterVolumeBox
+0x5dbbb0,TRMarkupManager::UpdateInstanceBounds,low,decompile: MarkupManager_FindByInstance then rewrites the entry's position and box from the instance position and model bounds
+0x5e0270,StateObj::ForwardToSubState_vt04,medium,decompile: calls the sub-state (+8) slot 4 or returns the third argument when there is none
+0x5e0290,StateObj::ForwardToSubState_vt08,medium,decompile: calls the sub-state (+8) slot 8 if present
+0x5e0ac0,AnchoredCamera::Activate,medium,decompile: caches the settings id (+0xD4) then calls Reset (slot 8) unless the previous camera's GetType is 3; ICamera vf 0x1C Activate(previous) (docs/re/CAMERA.md)
+0x5e0b00,AnchoredCamera::Deactivate,medium,decompile: releases the handle +0xDC; ICamera vf 0x20 Deactivate(next) (docs/re/CAMERA.md)
+0x5e1100,AnchoredCamera::OnUnitRelocated,medium,decompile: if the arg is its anchor unit (StreamTracker_FindLoadedUnit +0xD0) applies the offset (slot 0x50) and returns 1; TRGameNotifier::OnUnitRelocated forwards the relocation to the cameras (Camera_ForwardVt18)
+0x5e1c50,BaseCamera::CopyFrom,low,ICamera vf 0x0C CopyFrom(camera) (docs/re/CAMERA.md); the base version only calls Reset (slot 8)
+0x5e1c60,BaseCamera::GetRotation,medium,decompile: returns &this+0xA0, the euler rotation the Update slots write from Camera_EulerFromMatrixFlipped
+0x5e1c80,BaseCamera::GetInverseMatrix,high,decompile: returns this->inverseMatrix (+0x50); docs/re/CAMERA.md BaseCamera +0x50 inverseMatrix
+0x5e1ca0,BaseCamera::GetRotationZ,medium,decompile: returns the float +0xA8 (third component of the euler rotation +0xA0)
+0x5e1ea0,AnchoredCamera::Reset,medium,decompile: recomputes position and target from the anchor's camera record (unit +0xD0, record +0xD2) plus Unit_GetOffset; ICamera vf 2 (called by Activate)
+0x5e2330,AnchoredCamera::IsFlag12CSet,medium,decompile: returns byte +0x12C; slot 21 = flag getter in CombatCamera / ExplorationCamera
+0x5e2340,AnchoredCamera::SetFlag12C,medium,decompile: byte +0x12C = 1
+0x5e2350,AnchoredCamera::ClearFlag12C,medium,decompile: byte +0x12C = 0
+0x5e2360,AnchoredCamera::IsFlag12DSet,medium,decompile: returns byte +0x12D
+0x5e2370,AnchoredCamera::SetFlag12D,medium,decompile: byte +0x12D = 1
+0x5e2380,AnchoredCamera::ClearFlag12D,medium,decompile: byte +0x12D = 0
+0x5e23a0,AnchoredCamera::Update,medium,decompile: Reset if +0x12E, runs cinematic camera commands, look-at matrix, Camera_ApplyShake, inverse matrix and euler rotation; ICamera vf 1 Update (docs/re/CAMERA.md)
+0x5e25a0,AutoSplineCamera::Activate,medium,decompile: caches the settings id then calls Reset (slot 8) unless the previous camera's GetType is 3; ICamera vf 0x1C
+0x5e28f0,AutoSplineCamera::OnUnitRelocated,medium,decompile: if the arg is its spline's unit applies the offset (slot 0x50) and CameraSpline_AddOffset to both splines; returns 1
+0x5e2f50,AutoSplineCamera::Reset,medium,decompile: looks up the unit's spline camera record and resets both spline tracks (SplineTrack_Reset) and the state fields; ICamera vf 2
+0x5e30f0,AutoSplineCamera::Deactivate,medium,decompile: calls AutoSplineCamera_NotifyDone; ICamera vf 0x20 Deactivate
+0x5e3330,AutoSplineCamera::OnSplineKey,medium,decompile: spline callback with (spline, key index): for the camera spline (+0x10) copies the key's values and AutoSplineCamera_RunCameraKeyEvents; for the target spline (+0x60) SplineCamera_RunTargetEvents
+0x5e3400,AutoSplineCamera::RunSplineEvents,medium,decompile: spline callback: AutoSplineCamera_RunCameraKeyEvents for spline +0x10, SplineCamera_RunTargetEvents for spline +0x60
+0x5e3500,CheatCamera::Reset,medium,decompile: reads the camera settings DTP (id +0xD0 or the global default) and sets fov +0xB0 = degrees * pi/180; ICamera vf 2
+0x5e3550,CheatCamera::FollowTarget,low,decompile: position +0x90 = target bone translation (+0xA1 bone, +150 up) minus distance +0xF0 times the direction +0xE0
+0x5e36b0,CheatCamera::GetType,high,decompile: returns 10; ICamera vf 0x2C GetType = table index, CheatCamera is type 10 (docs/re/CAMERA.md)
+0x5e36e0,CheatCamera::OffsetFocusPosition,medium,decompile: if the instance is its target adds the offset to position +0x90 and matrix translation and rebuilds the inverse; same slot 6 as AnchoredCamera::OffsetFocusPosition
+0x5e3790,CheatCamera::Activate,medium,decompile: copies the previous camera's position (vf 0x30) and stores the direction to the target bone; ICamera vf 0x1C
+0x5e3e10,CheatCamera::Update,medium,decompile: slot 0x70 then 0x74, look-at matrix, inverse and euler rotation, fov from settings; ICamera vf 1
+0x5e40c0,CombatCamera::GetCameraResource,low,ICamera slot 0x4C get resource id (docs/re/CAMERA.md); forwards to the sub-camera +0x110 slot 0xC
+0x5e40d0,CombatCamera::SetCameraResource,low,ICamera slot 0x28 set resource id (docs/re/CAMERA.md CameraManager::SetCameraResource); forwards to the sub-camera +0x110 slot 0x14
+0x5e4110,CombatCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0x114) applies the offset (slot 0x50) and returns 1; slot 6 = AnchoredCamera::OffsetFocusPosition
+0x5e4140,CombatCamera::Activate,medium,decompile: takes the blend value from a previous camera of type 2 then Reset (slot 8); ICamera vf 0x1C
+0x5e41b0,CombatCamera::Deactivate,medium,decompile: releases the handle +0x118; ICamera vf 0x20
+0x5e41e0,CombatCamera::SetSubject,medium,decompile: stores the arg at +0x114 (read by its slot 0x48 / OffsetFocusPosition); ICamera vf 0x24 SetSubject(instance) (docs/re/CAMERA.md)
+0x5e6180,CombatCamera::IsFlag8Set,medium,decompile: returns bit 3 of flags +0x230
+0x5e6190,CombatCamera::SetFlag8,medium,decompile: sets bit 3 of flags +0x230
+0x5e61a0,CombatCamera::ClearFlag8,medium,decompile: clears bit 3 of flags +0x230
+0x5e61b0,CombatCamera::GetFocusInstance,medium,decompile: returns the subject +0x114 (set by SetSubject); slot 18 = AnchoredCamera::GetFocusInstance
+0x5e61c0,CombatCamera::DrawDebug,medium,decompile: draws debug lines/markers from the combat settings (0x5CDF90); slot 4 = DrawDebug / DrawDebugInfo in the other cameras
+0x5e6a20,CombatCamera::Update,medium,decompile: per-frame combat camera from the resource settings (+0x110 slot 0x10) and subject, builds matrices; ICamera vf 1 Update
+0x5e7390,CameraManager::IsModelViewCameraActive,medium,decompile: activeCamera (+0x44) == &modelViewCameraObj (+0xE5F0)
+0x5e73b0,CameraManager::IsCinematicCameraActive,medium,decompile: activeCamera == &cinematicCameraObj (+0x8F0)
+0x5e81c0,CameraManager::ReleaseCameraResource,medium,decompile: DTP_GetLoadedData(id) gives the camera type; if that camera's resource (slot 0x4C) is this id resets it with slot 0x28(-1)
+0x5e82f0,CameraManager::ForwardToLaraCamera_vt7C,medium,decompile: if the Lara camera (+0xB80) is active (directly or as the transition target) calls its slot 0x7C
+0x5e8320,CameraManager::ForwardToActiveCamera_vt14,medium,decompile: calls the active camera's slot 0x14 (unit relocation hook)
+0x5e8330,CameraManager::ForwardToActiveCamera_vt18,medium,decompile: calls the active camera's slot 0x18 (OffsetFocusPosition)
+0x5e8340,CameraManager::SetSubjectAllCameras,medium,decompile: calls slot 0x24 (ICamera SetSubject) on the active camera, the transition target and every embedded camera once
+0x5e8680,CameraManager::GetPendingCameraType,medium,decompile: GetType (slot 0x2C) of the camera stored at +0x48 (slot 58 arg) or 0
+0x5e8910,CinematicCamera::Update,medium,decompile: ERROR_Fatal "CinematicCamera: invalid mode %d" unless mode 0, then CinematicHandlerImpl::UpdateCamera; ICamera vf 1 Update
+0x5e9a90,ExplorationCameraResource::GetSettings,medium,decompile: lazily copies 0xA1 dwords of the default exploration settings DTP and returns them; same slot as CombatCameraResource::GetSettings
+0x5e9ae0,ExplorationCameraResource::GetSettingsId,medium,decompile: returns the settings id +0x28C written by slot 5 (SetSettings); ExplorationCamera::GetCameraResource reads it
+0x5e9af0,ExplorationCameraResource::SetSettings,medium,decompile: stores the settings id +0x28C, resets the blend time and computes the blend duration from frames; same slot as CombatCameraResource::SetSettings
+0x5e9b80,ExplorationCameraResource::FinishBlend,medium,decompile: current id = target id, copies the target settings, time = duration; same slot as CombatCameraResource::FinishBlend
+0x5e9be0,CombatCameraResource::GetPrevSettingsId,medium,decompile: returns the previous settings id +0x260 (written by slot 5)
+0x5e9bf0,CombatCameraResource::GetSettingsId,medium,decompile: returns the current settings id +0x264 (written by slot 5); CombatCamera::GetCameraResource forwards here
+0x5eb220,CameraManager::GetFlag2,medium,decompile: returns bit 1 of flags +0x80; slots 41/42 are CameraManager::SetFlag2 / ClearFlag2
+0x5eb230,CameraManager::IsCombatState,medium,decompile: state (+0x4C) == 1 (combat; docs/re/CAMERA.md state machine)
+0x5eb240,CameraManager::IsFreeCameraActive,medium,decompile: activeCamera == &freeCameraObj (+0xE4B0)
+0x5eb260,CameraManager::IsTransitionCameraActive,medium,decompile: activeCamera == &transitionCamera (+0x670)
+0x5eb280,CameraManager::IsObjectDebugCameraActive,medium,decompile: activeCamera == &objectDebugCameraObj (+0xE6D0)
+0x5eb2a0,CameraManager::IsCheatCameraActive,medium,decompile: activeCamera == &cheatCameraObj (+0xE820)
+0x5eb2c0,CameraManager::IsDebugCameraActive,medium,decompile: free camera active (slot 0xC4) without byte +0xE5E4, or object-debug camera active (slot 0xD8)
+0x5eb380,CameraManager::SwitchToFreeCamera,medium,decompile: unless the active camera is type 5 deactivates it, makes the free camera (+0x18 table) active and Activate(old), state = 5 (debug)
+0x5ee360,CameraManager::ReturnToLaraCamera,low,decompile: requests mode 0x28 (slot 0x44), then gameplay type 11 with the Lara camera +0x3370 as subject and CameraManager_StartTransition unless a scripted camera holds
+0x5ee890,Camera_PlayEffectFromField3D4,low,decompile: EffectPool_PlayResource(arg, arg+0x3D4) and sets the effect's byte +0x84
+0x5f1780,ExplorationCameraResource::UpdateBlend,medium,decompile: advances the blend time, FinishBlend (slot 7) when done, else interpolates the settings between the current and target DTPs; same slot as CombatCameraResource::UpdateBlend
+0x5f2830,CameraManager::ResetToGameplay,medium,decompile: CameraManager_EnterGameplayUnlessScripted(11, 0) then Reset (slot 8) on the active camera (slot 0xE0)
+0x5f2c60,CameraManager::SetRegisteredCamera,low,decompile: clears the current one (slot 0xBC), validates the camera block (CameraBlock_IsValid) or picks one, stores currentRegisteredCamera (+0x110) and tells the Lara camera (slot 0x6C)
+0x5f2d10,CameraManager::ClearRegisteredCamera,medium,decompile: releases currentRegisteredCamera (+0x110), sets it 0 and tells the active Lara camera (slot 0x70)
+0x5f3f30,ExplorationCamera::GetCameraResource,medium,decompile: returns the settings resource's (+0xD0) GetSettingsId (slot 0xC); ICamera slot 0x4C get resource id (docs/re/CAMERA.md)
+0x5f3f40,ExplorationCamera::LockOffset,medium,decompile: stores the position-minus-target offset (or the forced offset +0x1D0 when bit 2) at +0x1E0 and sets bit 1 of +0x1C0
+0x5f4130,ExplorationCamera::Activate,medium,decompile: Reset (slot 8) unless the previous camera is type 3, then the resource's slot 0x10; ICamera vf 0x1C
+0x5f4170,ExplorationCamera::Deactivate,medium,decompile: releases the handle +0xD8; ICamera vf 0x20
+0x5f4340,ExplorationCamera::SetCameraResource,medium,decompile: forwards the id to the resource's SetSettings (slot 0x14), finishes the blend when not the active camera; ICamera slot 0x28 (docs/re/CAMERA.md)
+0x5f45a0,ExplorationCamera::SetForcedOffsetDir,low,decompile: forced offset +0x1D0 = the arg's direction (+0x20) times the current camera distance, sets bit 2 of +0x1C0
+0x5f4640,ExplorationCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0xD4) applies the offset (slot 0x50) and moves +0x190/+0x1A0; slot 6 = AnchoredCamera::OffsetFocusPosition
+0x5f6400,ExplorationCamera::IsOffsetLocked,medium,decompile: returns bit 1 of +0x1C0 (set by LockOffset)
+0x5f6410,ExplorationCamera::UnlockOffset,medium,decompile: clears bit 1 of +0x1C0
+0x5f6f70,ExplorationCamera::Update,medium,decompile: computes the camera state (0x5F53B0), applies lock/unlock by CameraManager slot 0x94, runs the collision and smoothing helpers and builds the matrices; ICamera vf 1 Update
+0x5f7140,ExplorationCamera::Reset,medium,decompile: computes the camera state and snaps target +0x190/+0x1A0 and position +0x90 to it, clears bit 3 of +0x1C0; ICamera vf 2
+0x5f7590,FollowSplineCamera::SetSubject,medium,decompile: stores the instance at +0x134 (returned by slot 18); ICamera vf 0x24 SetSubject
+0x5f75a0,FollowSplineCamera::SetCameraResource,medium,decompile: stores the settings id +0x130 (read with DTP_GetLoadedData by Update/Reset); ICamera slot 0x28 (docs/re/CAMERA.md)
+0x5f7d10,FollowSplineCamera::OnUnitRelocated,medium,decompile: if the arg is its spline unit (+0x138) applies the offset (slot 0x50) and returns 1
+0x5f84b0,FollowSplineCamera::Reset,medium,decompile: reads the settings DTP (+0x130) and the unit's follow-spline record (+0x138/+0x13A) and places the camera along the spline for the subject +0x134; ICamera vf 2
+0x5f8bf0,FollowSplineCamera::GetType,high,decompile: returns 15; FollowSplineCamera is camera type 15 (docs/re/CAMERA.md table)
+0x5f8c00,FollowSplineCamera::GetFocusInstance,medium,decompile: returns the subject +0x134; slot 18 = AnchoredCamera::GetFocusInstance
+0x5f8c10,FollowSplineCamera::GetCameraResource,medium,decompile: returns the settings id +0x130; ICamera slot 0x4C (docs/re/CAMERA.md)
+0x5f8ee0,FollowSplineCamera::Update,medium,decompile: per-frame follow-spline placement from the settings DTP and spline record; ICamera vf 1 Update
+0x5f9130,FreeCamera::Reset,medium,decompile: fov +0xB0 from the free-camera settings DTP (degrees * pi/180), zeroes the velocity and state byte +0x134; ICamera vf 2
+0x5f91a0,FreeCamera::Deactivate,low,ICamera vf 0x20 Deactivate (docs/re/CAMERA.md); body calls 0x5D5F40 which Reset also calls
+0x5f9680,FreeCamera::GetType,high,decompile: returns 5; FreeCamera is camera type 5 (docs/re/CAMERA.md table)
+0x5f9af0,LaraCamera::PushAntic,medium,decompile: stores the arg at +0x1B4 with 0.1 at +0x1B8; same slot 22 as LaraCameraRewrite::PushAntic
+0x5f9b10,LaraCamera::ApplyAngleOverrides,medium,decompile: CameraAngleOverride_Set for each non-null argument (two override records)
+0x5f9b40,LaraCamera::ApplyDefaultAngleOverrides,medium,decompile: takes the override indices +0xE8/+0xEC of the camera settings DTP, looks them up in the global tables (+0x170/+0x174) and CameraAngleOverride_Set each
+0x5f9cc0,LaraCamera::Deactivate,low,ICamera vf 0x20 Deactivate (docs/re/CAMERA.md); body 0x5EDC90(subject +0x18C, 0, 0)
+0x5f9ce0,LaraCamera::SetSubject,medium,decompile: stores the instance in +0x18C and every sub-tracker's subject field then Reset (slot 8); ICamera vf 0x24 SetSubject
+0x5fa670,LaraCamera::ClearAntic,medium,decompile: releases +0x130C and sets +0x1B4 = -1; same slot 23 as LaraCameraRewrite::ClearAntic
+0x5fabe0,LaraCamera::SetCameraResource,medium,decompile: stores the settings id +0x190 and reapplies the settings; ICamera slot 0x28 (docs/re/CAMERA.md)
+0x5fc860,LaraCamera::Reset,medium,decompile: reloads settings (+0x190 DTP), sets the mode from CameraManager slot 8 via its SetMode (slot 0x60) and reinitialises the focus/position trackers; ICamera vf 2
+0x5fca70,LaraCamera::CopyFrom,medium,decompile: as Reset but starts from the given camera; ICamera vf 0x0C CopyFrom(camera) (docs/re/CAMERA.md)
+0x5fce30,LaraCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0x18C) applies the offset (slot 0x50), CameraFocus_ShiftOrigin and LaraCamera_ShiftTrackedPosition and moves the stored points; slot 6 = AnchoredCamera::OffsetFocusPosition
+0x5fdd20,LaraCamera::SetMode,high,docs/re/CAMERA.md: CameraManager_CommitMode calls the Lara camera's vf 0x60 SetMode; decompile stores mode +0x1A0 and reloads CameraMarkup_GetCommandRecord / LaraCamera_GetMarkupModeRecord
+0x5fddf0,LaraCamera::RefreshModeRecords,medium,decompile: recomputes the command / markup-mode records for the current mode +0x1A0 and reapplies when they changed
+0x5fde90,LaraCamera::ClearModeRecords,medium,decompile: zeroes the mode records +0x1304/+0x1308 and reapplies; same slot 26 as LaraCameraRewrite
+0x5fe5f0,LaraCamera::GetFocusInstance,medium,decompile: returns the subject +0x18C (set by SetSubject); slot 18 = AnchoredCamera::GetFocusInstance
+0x5fe600,LaraCamera::GetCameraResource,medium,decompile: returns the settings id +0x190; ICamera slot 0x4C (docs/re/CAMERA.md)
+0x5fe9f0,LaraCameraRewrite::ApplyAngleOverrides,medium,decompile: CameraAngleOverride_Set for each non-null argument
+0x5fea20,LaraCameraRewrite::ApplyDefaultAngleOverrides,medium,decompile: override indices +0xE8/+0xEC of the settings DTP looked up in the global tables and CameraAngleOverride_Set each
+0x5feba0,LaraCameraRewrite::Deactivate,low,ICamera vf 0x20 Deactivate (docs/re/CAMERA.md); body 0x5EDC90(subject +0x1CC, 0, 0)
+0x5febc0,LaraCameraRewrite::SetSubject,medium,decompile: stores the instance in +0x1CC and the sub-trackers then Reset (slot 8); ICamera vf 0x24 SetSubject
+0x5ff910,LaraCameraRewrite::SetCameraResource,medium,decompile: stores the settings id +0x1D0 then OrbitCamera_ApplySettings; ICamera slot 0x28 (docs/re/CAMERA.md)
+0x601140,LaraCameraRewrite::DrawDebug,medium,decompile: prints "ideal yaw" / "ideal pitch" / "yaw target" / "pitch target" debug labels and LaraCamera_DrawMagnetDebug; slot 4 = DrawDebug
+0x6011f0,LaraCameraRewrite::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0x1CC) applies the offset (slot 0x50) and shifts proposedPoint / focusPoint / trackers; slot 6 = AnchoredCamera::OffsetFocusPosition
+0x602250,LaraCameraRewrite::ClearModeRecords,medium,decompile: zeroes modeRecordA / modeRecordB and LaraCamera_ApplyModeAndTriggers
+0x6029b0,LaraCameraRewrite::GetFocusInstance,medium,decompile: returns the subject +0x1CC; slot 18 = AnchoredCamera::GetFocusInstance
+0x6029c0,LaraCameraRewrite::GetCameraResource,medium,decompile: returns the settings id +0x1D0; ICamera slot 0x4C (docs/re/CAMERA.md)
+0x602d70,LaraCombatCamera::Deactivate,low,ICamera vf 0x20 Deactivate (docs/re/CAMERA.md); body 0x5EDC90(subject +0x140, 0, 0)
+0x602df0,LaraCombatCamera::SetCameraResource,medium,decompile: stores the settings id +0x144 (DTP read by Update/Reset); ICamera slot 0x28
+0x604470,LaraCombatCamera::Update,medium,decompile: per-frame combat orbit from the settings DTP, CameraTracker_GetPoint and timeMult; ICamera vf 1 Update
+0x604b20,LaraCombatCamera::Reset,medium,decompile: reloads settings, takes the mode from CameraManager slot 8 (LaraCombatCamera_ApplyTriggerDistance) and reinitialises its trackers; ICamera vf 2
+0x604d30,LaraCombatCamera::CopyFrom,medium,decompile: as Reset but starting from the given camera; ICamera vf 0x0C CopyFrom
+0x604fd0,LaraCombatCamera::DrawDebug,medium,decompile: MoveHistory_GetMean and debug print stubs; slot 4 = DrawDebug
+0x605010,LaraCombatCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0x140) applies the offset (slot 0x50), CameraFocus_ShiftOrigin on every tracker and LaraCamera_ShiftTrackedPosition
+0x605120,LaraCombatCamera::GetCameraResource,medium,decompile: returns the settings id +0x144; ICamera slot 0x4C
+0x6052e0,ModelViewCamera::Reset,medium,decompile: fov +0xB0 = settings DTP +0x6C degrees * pi/180; ICamera vf 2
+0x605320,ModelViewCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0xD4) applies the offset (slot 0x50) and returns 1
+0x605350,ModelViewCamera::Activate,medium,decompile: caches the default settings id at +0xD0 when unset; ICamera vf 0x1C Activate
+0x6055d0,ObjectDebugCamera::Update,medium,decompile: runs FreeCamera::Update unless the lock byte +0x148 is set; ICamera vf 1 Update
+0x605720,ObjectDebugCamera::PickNearestInstanceOnInput,low,decompile: on an input button (bit 0x10 of two pad words) ObjectDebugCamera_FindNearestVisibleInstance and stores its distance +0x144
+0x606c70,ScopeCamera::OffsetFocusPosition,medium,decompile: if the instance is the player applies the offset (slot 0x50) and returns 1; slot 6 = AnchoredCamera::OffsetFocusPosition
+0x607130,ScopeCamera::Update,medium,decompile: CameraFocus_Update with timeMult, settings DTP (+0xE0) smoothing, builds the matrix; ICamera vf 1 Update
+0x6072c0,ScopeCamera::Reset,medium,decompile: subject = player (+0x120), tracker setup from the settings, CameraTracker_SnapToGoal, position and matrix; ICamera vf 2
+0x6074e0,ScopeCamera::CopyFrom,medium,decompile: as Reset but copies the given camera's matrix (vf 0x38 GetMatrix); ICamera vf 0x0C CopyFrom
+0x6076c0,ScopeCamera::DrawDebug,low,slot 4 = DrawDebug in the other cameras; body only reads the settings DTP
+0x60b020,TransitionCamera::OnUnitRelocated,medium,decompile: forwards to the target camera's slot 0x14 and when it accepts applies the offset to itself (slot 0x50)
+0x60b060,TransitionCamera::OffsetFocusPosition,medium,decompile: forwards to the target camera's slot 0x18 and when it accepts applies the offset (slot 0x50); slot 6 = AnchoredCamera::OffsetFocusPosition
+0x60b6a0,TransitionCamera::SetCameraResource,medium,decompile: stores transitionResourceId (+0x14C); ICamera slot 0x28 (docs/re/CAMERA.md; +0x14C transitionResourceId)
+0x60b6c0,TransitionCamera::GetCameraResource,medium,decompile: returns transitionResourceId (+0x14C); ICamera slot 0x4C
+0x60b760,VehicleCamera::OffsetFocusPosition,medium,decompile: if the instance is its subject (+0x120) applies the offset (slot 0x50) and CameraFocus_ShiftOrigin on its trackers
+0x60b7e0,VehicleCamera::SetSubject,medium,decompile: stores the instance in +0x120 and every sub-tracker's subject field; ICamera vf 0x24 SetSubject
+0x60b840,VehicleCamera::SetCameraResource,medium,decompile: stores the settings id +0x124 (DTP read by Update/Reset); ICamera slot 0x28
+0x60cb50,VehicleCamera::Reset,medium,decompile: reloads the vehicle settings DTP, FocusPoint_ClearTriggerFlags and reinitialises trackers for the subject; ICamera vf 2
+0x60cd30,VehicleCamera::CopyFrom,medium,decompile: as Reset but starting from the given camera's position (vf 0x30); ICamera vf 0x0C CopyFrom
+0x60cfe0,VehicleCamera::DrawDebug,medium,decompile: draws a debug marker (0x5CDF90) at the computed point; slot 4 = DrawDebug
+0x60d2a0,VehicleCamera::Update,medium,decompile: per-frame tracker steps, look-at matrix, Camera_ApplyShake, inverse matrix; ICamera vf 1 Update
+0x60d4d0,VehicleCamera::GetFocusInstance,medium,decompile: returns the subject +0x120; slot 18 = AnchoredCamera::GetFocusInstance
+0x60f870,EnemyBehaviorProcess::Update,low,decompile: resolves the instance handle +0x1C and runs 0x671720 on it; slot 1 = Update in EnemyFireTeam / EnemySense / EnemyWeapon
+0x60f8e0,EnemyBehavior_NonCombat::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5b0 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f910,EnemyBehavior_RangedCombat::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5b4 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f930,EnemyBehavior_RangedCombat::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5b4 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60f940,EnemyBehavior_Reload::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5bc while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f960,EnemyBehavior_Reload::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5bc that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60f970,EnemyBehavior_IdleParent::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5c0 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f990,EnemyBehavior_IdleParent::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5c0 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60f9a0,EnemyBehavior_Idle::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5c4 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f9c0,EnemyBehavior_Idle::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5c4 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60f9d0,EnemyBehavior_Nap::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5cc while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60f9f0,EnemyBehavior_Nap::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5cc that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60fa00,EnemyBehavior_Nap_Nap::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5d0 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60fa20,EnemyBehavior_Nap_Nap::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5d0 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60fa30,EnemyBehavior_Nap_Wake::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5d4 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60fa50,EnemyBehavior_Nap_Wake::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5d4 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60fa60,EnemyBehavior_Close::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5dc while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60fa80,EnemyBehavior_Close::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5dc that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x60fc40,EnemyBehavior_Spawn::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac610 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60fc70,EnemyBehavior_Despawn::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac614 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x60fc90,EnemyBehavior_Despawn::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac614 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610030,EnemyBehavior_PatrolLookTurn::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac66c while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x610050,EnemyBehavior_PatrolLookTurn::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac66c that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610060,EnemyBehavior_PatrolAnim::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac670 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x610080,EnemyBehavior_PatrolAnim::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac670 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610090,EnemyBehavior_PatrolAttack::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac674 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6100b0,EnemyBehavior_PatrolAttack::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac674 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x6100c0,EnemyBehavior_InvestigateStart::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac67c while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6100e0,EnemyBehavior_InvestigateStart::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac67c that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x6100f0,EnemyBehavior_InvestigateMove::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac680 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x610110,EnemyBehavior_InvestigateMove::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac680 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610120,EnemyBehavior_InvestigateEnd::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac684 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x610140,EnemyBehavior_InvestigateEnd::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac684 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x6101a0,EnemyBehavior_Search::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac688 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6101c0,EnemyBehavior_Search::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac688 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x6101d0,EnemyBehavior_SearchStart::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac68c while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6101f0,EnemyBehavior_SearchStart::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac68c that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610200,EnemyBehavior_SearchToLastKnownPos::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac690 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x610220,EnemyBehavior_SearchToLastKnownPos::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac690 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x610250,EnemyBehavior_SearchIdle::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac694 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x619180,EnemyBehavior_MoveToIdlePosition::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5c8 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6192b0,EnemyBehavior_CloseCombat::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac5d8 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6192d0,EnemyBehavior_CloseCombat::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5d8 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x619380,EnemyBehavior_EmergencyMelee::GetTypeId,medium,decompile: returns the class-static behaviour id 0x008ac5e4 that slot 16 SetTypeIdOnce assigns; slot 0 = GetTypeId in the other EnemyBehavior classes
+0x619b70,EnemyBehavior_Investigate::SetTypeIdOnce,medium,decompile: stores the arg in the class-static behaviour id 0x008ac678 while it is -1; slot 16 = SetTypeIdOnce in the other EnemyBehavior classes
+0x6103e0,EnemyBehavior_Combat::GetBid,medium,RTTI EnemyBehavior_Combat slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x6104d0,EnemyBehavior_RangedCombat::CanContinue,medium,RTTI EnemyBehavior_RangedCombat slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x610520,EnemyBehavior_RangedCombat::AllowChild,medium,RTTI EnemyBehavior_RangedCombat slot 12 (+0x30); behaviour-tree driver 0x670D40 asks the parent slot 0x30 (enemy, child, index) before trying each child
+0x610560,EnemyBehavior_HackMove::GetBid,medium,RTTI EnemyBehavior_HackMove slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x610680,EnemyBehavior_Attack::CanContinue,medium,RTTI EnemyBehavior_Attack slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x610820,EnemyBehavior_CloseCombat::GetBidWhileActive,medium,RTTI EnemyBehavior_CloseCombat slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x610be0,EnemyBehavior_Melee::CanContinue,medium,RTTI EnemyBehavior_Melee slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x610c30,EnemyBehavior_Melee::Enter,medium,RTTI EnemyBehavior_Melee slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x610d10,EnemyBehavior_NonCombat::GetBid,medium,RTTI EnemyBehavior_NonCombat slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x610d90,EnemyBehavior::GetBid,medium,RTTI EnemyBehavior slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x610e10,EnemyBehavior_Nap_Nap::CanContinue,medium,RTTI EnemyBehavior_Nap_Nap slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x610e20,EnemyBehavior_Nap_Nap::Start,medium,RTTI EnemyBehavior_Nap_Nap slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x610e60,EnemyBehavior_Nap_Nap::Enter,medium,RTTI EnemyBehavior_Nap_Nap slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x610eb0,EnemyBehavior_Nap_Nap::HandleQuery,medium,RTTI EnemyBehavior_Nap_Nap slot 14 (+0x38); behaviour-tree driver 0x6700A0 calls slot 0x38 (out, enemy, query id); base VirtualStub_ReturnZero
+0x610ee0,EnemyBehavior_Nap_Wake::Enter,medium,RTTI EnemyBehavior_Nap_Wake slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x610ef0,EnemyBehavior_Nap_Wake::HandleMessage,medium,RTTI EnemyBehavior_Nap_Wake slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x610f20,EnemyBehavior_Patrol::HandleMessage,medium,RTTI EnemyBehavior_Patrol slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x610f70,EnemyBehavior_Patrol::Enter,medium,RTTI EnemyBehavior_Patrol slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611430,EnemyBehavior_Close::Enter,medium,RTTI EnemyBehavior_Close slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611480,EnemyBehavior_Close::HandleQuery,medium,RTTI EnemyBehavior_Close slot 14 (+0x38); behaviour-tree driver 0x6700A0 calls slot 0x38 (out, enemy, query id); base VirtualStub_ReturnZero
+0x6114b0,EnemyBehavior_CloseInCover::GetBidWhileActive,medium,RTTI EnemyBehavior_CloseInCover slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x6115a0,EnemyBehavior_PanicDive::CanRun,medium,RTTI EnemyBehavior_PanicDive slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x6115d0,EnemyBehavior_Stunned::GetBid,medium,RTTI EnemyBehavior_Stunned slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x6117b0,EnemyBehavior_ReactToAdrenaline::GetBid,medium,RTTI EnemyBehavior_ReactToAdrenaline slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x611820,EnemyBehavior_ReactToFire::GetBid,medium,RTTI EnemyBehavior_ReactToFire slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x611850,EnemyBehavior_ReactToFire::HandleMessage,medium,RTTI EnemyBehavior_ReactToFire slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x6118b0,EnemyBehavior_ReactToPlayerDeath::HandleMessage,medium,RTTI EnemyBehavior_ReactToPlayerDeath slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x611970,EnemyBehavior_JumpOver::CanContinue,medium,RTTI EnemyBehavior_JumpOver slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x611990,EnemyBehavior_JumpOver::Enter,medium,RTTI EnemyBehavior_JumpOver slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611a20,EnemyBehavior_JumpOverJump::CanRun,medium,RTTI EnemyBehavior_JumpOverJump slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x611a80,EnemyBehavior_ReactToOutsideNavigableRegion::CanRun,medium,RTTI EnemyBehavior_ReactToOutsideNavigableRegion slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x611ab0,EnemyBehavior_Jump::Enter,medium,RTTI EnemyBehavior_Jump slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611ae0,EnemyBehavior_Investigate::Enter,medium,RTTI EnemyBehavior_Investigate slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611c30,EnemyBehavior_Search::CanContinue,medium,RTTI EnemyBehavior_Search slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x611c50,EnemyBehavior_Search::Start,medium,RTTI EnemyBehavior_Search slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x611d00,EnemyBehavior_Search::Enter,medium,RTTI EnemyBehavior_Search slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x611ff0,EnemyBehavior_Taunt::GetBid,medium,RTTI EnemyBehavior_Taunt slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x619db0,EnemyBehavior_Combat::CanRun,medium,RTTI EnemyBehavior_Combat slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x619ea0,EnemyBehavior_RangedCombat::CanRun,medium,RTTI EnemyBehavior_RangedCombat slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x619f30,EnemyBehavior_HackMove::Start,medium,RTTI EnemyBehavior_HackMove slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61a380,EnemyBehavior_Attack::GetBid,medium,RTTI EnemyBehavior_Attack slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61a3c0,EnemyBehavior_Attack::Start,medium,RTTI EnemyBehavior_Attack slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61a4f0,EnemyBehavior_Attack::Enter,medium,RTTI EnemyBehavior_Attack slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61a5f0,EnemyBehavior_Reload::GetBid,medium,RTTI EnemyBehavior_Reload slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61a6a0,EnemyBehavior_Reload::GetBidWhileActive,medium,RTTI EnemyBehavior_Reload slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x61a6e0,EnemyBehavior_CloseCombat::Enter,medium,RTTI EnemyBehavior_CloseCombat slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61a730,EnemyBehavior_Melee::Start,medium,RTTI EnemyBehavior_Melee slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61a940,EnemyBehavior_EmergencyMelee::Start,medium,RTTI EnemyBehavior_EmergencyMelee slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61aa40,EnemyBehavior_NonCombat::GetBidWhileActive,medium,RTTI EnemyBehavior_NonCombat slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x61aa90,EnemyBehavior_NonCombat::Enter,medium,RTTI EnemyBehavior_NonCombat slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61aad0,EnemyBehavior_IdleParent::CanRun,medium,RTTI EnemyBehavior_IdleParent slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61ab50,EnemyBehavior_Idle::Start,medium,RTTI EnemyBehavior_Idle slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61abf0,EnemyBehavior_MoveToIdlePosition::Start,medium,RTTI EnemyBehavior_MoveToIdlePosition slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61ad10,EnemyBehavior_Nap_Nap::GetBid,medium,RTTI EnemyBehavior_Nap_Nap slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61ad70,EnemyBehavior_Nap_Wake::CanRun,medium,RTTI EnemyBehavior_Nap_Wake slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61add0,EnemyBehavior_Nap_Wake::Start,medium,RTTI EnemyBehavior_Nap_Wake slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61b560,EnemyBehavior_Flee::Enter,medium,RTTI EnemyBehavior_Flee slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61b680,EnemyBehavior_Puppet::CanRun,medium,RTTI EnemyBehavior_Puppet slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61b6d0,EnemyBehavior_Puppet::GetBid,medium,RTTI EnemyBehavior_Puppet slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61b7e0,EnemyBehavior_EmergencyCombatIdle::GetBidWhileActive,medium,RTTI EnemyBehavior_EmergencyCombatIdle slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x61b8f0,EnemyBehavior_CombatStepIdle::GetBid,medium,RTTI EnemyBehavior_CombatStepIdle slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61c4a0,EnemyBehavior_Close::Start,medium,RTTI EnemyBehavior_Close slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61c640,EnemyBehavior_Close::CanContinue,medium,RTTI EnemyBehavior_Close slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x61c710,EnemyBehavior_Spawn::GetBid,medium,RTTI EnemyBehavior_Spawn slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61c780,EnemyBehavior_Spawn::Start,medium,RTTI EnemyBehavior_Spawn slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61c890,EnemyBehavior_Spawn::Enter,medium,RTTI EnemyBehavior_Spawn slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61ca00,EnemyBehavior_Despawn::GetBid,medium,RTTI EnemyBehavior_Despawn slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61cc20,EnemyBehavior_Despawn::Start,medium,RTTI EnemyBehavior_Despawn slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61cef0,EnemyBehavior_PanicRun::GetBid,medium,RTTI EnemyBehavior_PanicRun slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61d120,EnemyBehavior_PanicDive::GetBid,medium,RTTI EnemyBehavior_PanicDive slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61d1a0,EnemyBehavior_Adrenaline::CanRun,medium,RTTI EnemyBehavior_Adrenaline slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61d240,EnemyBehavior_Adrenaline::CanContinue,medium,RTTI EnemyBehavior_Adrenaline slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x61d290,EnemyBehavior_Adrenaline::Enter,medium,RTTI EnemyBehavior_Adrenaline slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61d2e0,EnemyBehavior::HandleMessage,medium,RTTI EnemyBehavior slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x61d2f0,EnemyBehavior_ReactToAdrenaline::CanContinue,medium,RTTI EnemyBehavior_ReactToAdrenaline slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x61d330,EnemyBehavior_ReactToFire::CanRun,medium,RTTI EnemyBehavior_ReactToFire slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61d520,EnemyBehavior_ReactToPlayerDeath::GetBid,medium,RTTI EnemyBehavior_ReactToPlayerDeath slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61d5d0,EnemyBehavior_ReactToPlayerDeath::CanRun,medium,RTTI EnemyBehavior_ReactToPlayerDeath slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61d6a0,EnemyBehavior_ReactToPlayerDeath_React::Start,medium,RTTI EnemyBehavior_ReactToPlayerDeath_React slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61d7d0,EnemyBehavior_ReactToPlayerDeath_React::CanRun,medium,RTTI EnemyBehavior_ReactToPlayerDeath_React slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61d880,EnemyBehavior_ReactToPlayerDeath_Turn::Start,medium,RTTI EnemyBehavior_ReactToPlayerDeath_Turn slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61d980,EnemyBehavior_JumpOverJump::Enter,medium,RTTI EnemyBehavior_JumpOverJump slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61db70,EnemyBehavior_Investigate::GetBidWhileActive,medium,RTTI EnemyBehavior_Investigate slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x61dbc0,EnemyBehavior_Investigate::CanContinue,medium,RTTI EnemyBehavior_Investigate slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x61dee0,EnemyBehavior_InvestigateStart::CanRun,medium,RTTI EnemyBehavior_InvestigateStart slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61e0b0,EnemyBehavior_InvestigateStart::Enter,medium,RTTI EnemyBehavior_InvestigateStart slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61e250,EnemyBehavior_InvestigateMove::Enter,medium,RTTI EnemyBehavior_InvestigateMove slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61e2c0,EnemyBehavior_InvestigateEnd::CanRun,medium,RTTI EnemyBehavior_InvestigateEnd slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61e4e0,EnemyBehavior_Search::GetBidWhileActive,medium,RTTI EnemyBehavior_Search slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x61e7c0,EnemyBehavior_SearchStart::GetBid,medium,RTTI EnemyBehavior_SearchStart slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61e830,EnemyBehavior_SearchStart::CanRun,medium,RTTI EnemyBehavior_SearchStart slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x61ea00,EnemyBehavior_SearchToLastKnownPos::Start,medium,RTTI EnemyBehavior_SearchToLastKnownPos slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61ebb0,EnemyBehavior_SearchToLastKnownPos::Enter,medium,RTTI EnemyBehavior_SearchToLastKnownPos slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61ec30,EnemyBehavior_SearchToPossiblePos::Start,medium,RTTI EnemyBehavior_SearchToPossiblePos slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61ed80,EnemyBehavior_SearchToPossiblePos::Enter,medium,RTTI EnemyBehavior_SearchToPossiblePos slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x61ee40,EnemyBehavior_SearchIdle::GetBid,medium,RTTI EnemyBehavior_SearchIdle slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61eec0,EnemyBehavior_SearchIdle::Start,medium,RTTI EnemyBehavior_SearchIdle slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61efe0,EnemyBehavior_ScriptAttack::GetBid,medium,RTTI EnemyBehavior_ScriptAttack slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61f030,EnemyBehavior_ScriptAttack::Start,medium,RTTI EnemyBehavior_ScriptAttack slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61f120,EnemyBehavior_Death::GetBid,medium,RTTI EnemyBehavior_Death slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x61f1d0,EnemyBehavior_Death::Start,medium,RTTI EnemyBehavior_Death slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x61f410,EnemyBehavior_Taunt_Anim::Enter,medium,RTTI EnemyBehavior_Taunt_Anim slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x627f80,EnemyBehavior_CloseCombat::GetBid,medium,RTTI EnemyBehavior_CloseCombat slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x628100,EnemyBehavior_CloseCombat::HandleMessage,medium,RTTI EnemyBehavior_CloseCombat slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x6281b0,EnemyBehavior_Melee::GetBid,medium,RTTI EnemyBehavior_Melee slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x628560,EnemyBehavior_Patrol::GetBidWhileActive,medium,RTTI EnemyBehavior_Patrol slot 6 (+0x18); behaviour-tree driver 0x670B70 calls slot 0x18 instead of GetBid for the currently active child
+0x628b20,EnemyBehavior_Flee::GetBid,medium,RTTI EnemyBehavior_Flee slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x628b90,EnemyBehavior_EmergencyAttack::GetBid,medium,RTTI EnemyBehavior_EmergencyAttack slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x628c90,EnemyBehavior_EmergencyCombatIdle::GetBid,medium,RTTI EnemyBehavior_EmergencyCombatIdle slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x629ae0,EnemyBehavior_Circle::CanContinue,medium,RTTI EnemyBehavior_Circle slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x629c90,EnemyBehavior_Circle::HandleMessage,medium,RTTI EnemyBehavior_Circle slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x629d00,EnemyBehavior_Circle::HandleQuery,medium,RTTI EnemyBehavior_Circle slot 14 (+0x38); behaviour-tree driver 0x6700A0 calls slot 0x38 (out, enemy, query id); base VirtualStub_ReturnZero
+0x62a0e0,EnemyBehavior_Close::HandleMessage,medium,RTTI EnemyBehavior_Close slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x62a4a0,EnemyBehavior_Flank::Enter,medium,RTTI EnemyBehavior_Flank slot 9 (+0x24); behaviour-tree driver 0x670AF0 calls slot 0x24 (enemy, new leaf, isNew) on every ancestor of the newly selected behaviour
+0x62a540,EnemyBehavior_Flank::HandleMessage,medium,RTTI EnemyBehavior_Flank slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x62a5a0,EnemyBehavior_MoveToGuardZone::GetBid,medium,RTTI EnemyBehavior_MoveToGuardZone slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x62a5f0,EnemyBehavior_MoveToGuardZone::Start,medium,RTTI EnemyBehavior_MoveToGuardZone slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62a7b0,EnemyBehavior_CloseInCover::CanRun,medium,RTTI EnemyBehavior_CloseInCover slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x62a890,EnemyBehavior_Cover::CanContinue,medium,RTTI EnemyBehavior_Cover slot 7 (+0x1C); behaviour-tree driver 0x670D40 calls slot 0x1C instead of CanRun for the active child
+0x62a9b0,EnemyBehavior_Cover::Start,medium,RTTI EnemyBehavior_Cover slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62aba0,EnemyBehavior_Cover::HandleMessage,medium,RTTI EnemyBehavior_Cover slot 13 (+0x34); behaviour-tree driver EnemyListeners_BroadcastAll / _BroadcastToType call slot 0x34 (enemy, message, data)
+0x62ae00,EnemyBehavior_PanicDive::Start,medium,RTTI EnemyBehavior_PanicDive slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62aef0,EnemyBehavior_Adrenaline::GetBid,medium,RTTI EnemyBehavior_Adrenaline slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x62afe0,EnemyBehavior_ReactToAdrenaline::CanRun,medium,RTTI EnemyBehavior_ReactToAdrenaline slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x62b180,EnemyBehavior_ReactToAdrenaline::Start,medium,RTTI EnemyBehavior_ReactToAdrenaline slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62b2e0,EnemyBehavior_ReactToFire::Start,medium,RTTI EnemyBehavior_ReactToFire slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62b8b0,EnemyBehavior_JumpOver::CanRun,medium,RTTI EnemyBehavior_JumpOver slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x62bb50,EnemyBehavior_JumpOverTurn::Start,medium,RTTI EnemyBehavior_JumpOverTurn slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62bf50,EnemyBehavior_Jump::Start,medium,RTTI EnemyBehavior_Jump slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62bf90,EnemyBehavior_Jump_Turn::Start,medium,RTTI EnemyBehavior_Jump_Turn slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x62c260,EnemyBehavior_Search::CanRun,medium,RTTI EnemyBehavior_Search slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x62c3e0,EnemyBehavior_SearchToLastKnownPos::CanRun,medium,RTTI EnemyBehavior_SearchToLastKnownPos slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x62c8a0,EnemyBehavior_ScriptAttack::CanRun,medium,RTTI EnemyBehavior_ScriptAttack slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x6348d0,EnemyBehavior_Attack::CanRun,medium,RTTI EnemyBehavior_Attack slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x634f20,EnemyBehavior_Melee::CanRun,medium,RTTI EnemyBehavior_Melee slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x635690,EnemyBehavior_EmergencyMelee::GetBid,medium,RTTI EnemyBehavior_EmergencyMelee slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x635820,EnemyBehavior_EmergencyMelee::CanRun,medium,RTTI EnemyBehavior_EmergencyMelee slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x635aa0,EnemyBehavior_EmergencyAttack::CanRun,medium,RTTI EnemyBehavior_EmergencyAttack slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x635ed0,EnemyBehavior_Close::GetBid,medium,RTTI EnemyBehavior_Close slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x636030,EnemyBehavior_Close::CanRun,medium,RTTI EnemyBehavior_Close slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x6367e0,EnemyBehavior_MoveToGuardZone::CanRun,medium,RTTI EnemyBehavior_MoveToGuardZone slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x636c50,EnemyBehavior_CloseInCover::GetBid,medium,RTTI EnemyBehavior_CloseInCover slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x636d10,EnemyBehavior_Cover::GetBid,medium,RTTI EnemyBehavior_Cover slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x636f10,EnemyBehavior_ReactToPlayerDeath_Turn::CanRun,medium,RTTI EnemyBehavior_ReactToPlayerDeath_Turn slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x637010,EnemyBehavior_Jump_Turn::CanRun,medium,RTTI EnemyBehavior_Jump_Turn slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x6370d0,EnemyBehavior_Investigate::GetBid,medium,RTTI EnemyBehavior_Investigate slot 3 (+0xC); behaviour-tree driver 0x670B70 calls slot 0xC on each inactive child and ranks the bids (-2 skip / -1 / priority)
+0x6374a0,EnemyBehavior_Taunt_Turn::CanRun,medium,RTTI EnemyBehavior_Taunt_Turn slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x639430,EnemyBehavior_CloseCombat::CanRun,medium,RTTI EnemyBehavior_CloseCombat slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x6396d0,EnemyBehavior_PatrolIncr::Start,medium,RTTI EnemyBehavior_PatrolIncr slot 5 (+0x14); behaviour-tree driver 0x670D40 calls slot 0x14 to start an inactive child once CanRun passes
+0x639850,EnemyBehavior_Flee::CanRun,medium,RTTI EnemyBehavior_Flee slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
+0x639df0,EnemyBehavior_Cover::CanRun,medium,RTTI EnemyBehavior_Cover slot 4 (+0x10); behaviour-tree driver 0x670D40 calls slot 0x10 on an inactive child before starting it (slot 0x14)
