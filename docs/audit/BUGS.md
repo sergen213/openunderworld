@@ -87,6 +87,9 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-011 | render | Two-sided translucent batches drawn in one cull-off draw; tru.exe draws back faces, then front faces | Fixed (0.60.0, agent/Render11 c31d3bf; code + unit test, not visible at the capture distances) | pre-existing | — |
 | OU-REN-012 | render / fx | Lit smoke material particles drawn unlit grey (prologue corridor) | Fixed-verified (0.60.0, agent/Render11 f831c65; colour, density gap R2 remains) | pre-existing | — |
 | OU-REN-013 | render | l1_seatop by day: dark-blue patch with straight right / bottom edges at the left screen edge; pale strip with a hard top edge in the sky over the sea | Open (0.60.0 too) | pre-existing | — |
+| OU-REN-014 | fx | Prologue fire has no sparks / embers and no flicker bloom: particle birth event lists (def `+0x150`, 0x537E90 Fx_SpawnEmitterInstance) not implemented | Reproduced (0.63.0, agent/PrologueFx13; Wine pool + winedbg) | pre-existing | — |
+| OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Reproduced (0.63.0, agent/PrologueFx13; cause not found) | pre-existing | — |
+| OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Reproduced (0.63.0, agent/PrologueFx13; cause not found) | pre-existing | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -564,6 +567,33 @@ Open · pre-existing.
   (tru.exe 1.60). Still thinner and darker than tru.exe's (11.9 / 10.7 / 8.9 against 22.9 / 18.6 / 14.4): the
   particle density gap of REFERENCE_COMPARISON R2 [U].
 - Status · Origin: Fixed-verified (0.60.0, agent/Render11; colour) · pre-existing.
+
+**OU-REN-014 Prologue fire without sparks / embers and flicker bloom** (agent/PrologueFx13, 2026-11-21)
+- Repro: `ou-game --level 'pc-w\l3_main_bedroom.drm' --spawn -4221,1119,87,-90 --camera
+  -4232.6,2380.0,563.5,-4225.1,1380.1,552.5,0.0001,-0.0110,0.9999,45` against tru.exe with Lara held at the same spot
+  (docs/formats/EFFECTS.md "Prologue effect inventory").
+- Expected [O]: fx_fire carrier particles (defs 4, 7, 12, 23, 24, 25) start their def `+0x150` event list at birth
+  (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance → 0x535EB0): sparks defs 26–29 (82–89 in view at the corridor end) and
+  fire-bloom filters 1 / 2 (resource 6697); winedbg call chain and pool census in the EFFECTS.md section.
+- Actual: no particle event lists in `src/fx`; no def 26–29 particle and no filter 1 / 2 in the whole prologue.
+- Status · Origin: Reproduced (0.63.0) · pre-existing.
+
+**OU-REN-015 Prologue flames and rolling smoke about half size** (agent/PrologueFx13, 2026-11-21)
+- Repro: as OU-REN-014, plus the stair spot `--spawn -8141,-7553,1773,-90 --camera
+  -7744.4,-6452.8,1782.0,-8057.3,-7326.5,2154.6,0.1256,0.3508,0.9280,45`.
+- Expected [O, pool]: rolling smoke (fx_rolling_smoke 6945 def 0) size median 125–135 (the brown cloud over the arch);
+  flames (fx_fire defs 0 / 1) median ~68.
+- Actual: smoke median 66 at the same count; flames median 28 and about half as many in view. Both skew to the late
+  (small) keys [U: key-time / life scale or emission rule]. Continues REFERENCE_COMPARISON R1 / R2 and OU-REN-012's
+  density note.
+- Status · Origin: Reproduced (0.63.0) · pre-existing.
+
+**OU-REN-016 Prologue pillar flames visible in ours only** (agent/PrologueFx13, 2026-11-21)
+- Repro: the stair spot of OU-REN-015.
+- Expected [O]: tru.exe's pool holds ~60 flame particles of these point sets (size ~72) but its frame shows none on the
+  left pillars.
+- Actual: ours draws them bright [U: a draw-side fade (camera band / on-screen size fade) not decoded].
+- Status · Origin: Reproduced (0.63.0) · pre-existing.
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
 
