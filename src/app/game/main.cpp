@@ -3029,13 +3029,16 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     // the original's seconds, user choice 2026-11-21); a key, mouse or pad button press skips the rest. Interactive
     // runs and input scripts only: replays, autopilot and self-tests go on at once.
     const bool holdLoading = !replay && !autopilot && !selfTest;
+    // A quit while loading: the editor (interactive runs) may keep running (EditorHooks::closeRequested).
+    const auto quitAccepted = [&] { return !(hooks && !script && holdLoading) || hooks->closeRequested(); };
     auto holdLoadingScreen = [&] {
         const float until = ou::ui::loadingRevealSeconds(*strings, loadingChapter);
         bool skip = false;
         while (running && !skip && secondsSince(loadingSince) < until) {
             SDL_PumpEvents();
             SDL_Event e;
-            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0) running = false;
+            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0)
+                if (quitAccepted()) running = false;
             // presses are taken (a key's auto-repeat, e.g. the menu's Return still held, does not count); their releases
             // stay queued for the game. Pointer, wheel and stick motion are dropped: the game would take ~10 s of it as
             // one look delta.
@@ -3069,7 +3072,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     world->onLoadWait = [&] {
         SDL_PumpEvents();
         SDL_Event e;
-        while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0) running = false;
+        while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0)
+            if (quitAccepted()) running = false;
         streamed.syncParts(*renderer);
         drawLoadingFrame(), ++loadingFrames;
         SDL_Delay(5);
@@ -3578,7 +3582,9 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
-            case SDL_EVENT_QUIT: running = false; break;
+            case SDL_EVENT_QUIT: // the editor may keep running (it asks about unsaved changes first)
+                if (!(hooks && interactive) || hooks->closeRequested()) running = false;
+                break;
             case SDL_EVENT_GAMEPAD_ADDED: // hotplug: open it (a replay's / self-test's pads come from the recording / scenario)
                 if (!replay && !selfTest) pads[e.gdevice.which].reset(SDL_OpenGamepad(e.gdevice.which));
                 break;

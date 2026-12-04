@@ -144,6 +144,10 @@ public:
     // storage the editor keeps until the next frame (the GL backend caches line uploads by pointer and size).
     // `loading`: a loading-screen frame (the game draws only its 2D loading image; no scene, the World mid-load).
     virtual void frame(render::FrameOptions&, bool /*loading*/) {}
+    // The window was asked to close (SDL_EVENT_QUIT: the close button, the desktop's quit, SIGINT/SIGTERM) in an
+    // interactive run or while a load waits. true: the loop ends (the default); false: it keeps running (the editor asks
+    // about unsaved changes first and quits through HostContext::quit later).
+    virtual bool closeRequested() { return true; }
     // The loop ended (quit, --frames, self-test end), before the renderer shuts down.
     virtual void shutdown() {}
 };

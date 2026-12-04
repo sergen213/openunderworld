@@ -266,3 +266,11 @@ combinations are ignored. With no override set nothing changes. `script::introKi
 runtime's intro classification (by object name, volume / plane by the scripts' native base), shared with the editor's
 placement palette. Tests: `Overrides.*` (round trip, apply, bad documents), `ScriptRealData.TriggerShapeOverride`
 (l4_pool: a resized retail volume, an editor sphere entering, a mismatched original ignored).
+
+## Window close
+
+`EditorHooks::closeRequested()` is asked on every `SDL_EVENT_QUIT` (window close button, desktop logout, SIGINT /
+SIGTERM) of an interactive run, and of the loading waits (loading screen hold, `World::onLoadWait`), when hooks are
+attached. `true` (the default) ends the loop as before; `false` keeps it running: the editor shows Save / Don't Save /
+Cancel for unsaved changes and ends the loop itself through `HostContext::quit`. Without hooks (`ou-game`), and in
+replay, self-test, input-script and autopilot runs, a quit ends the loop exactly as before.
