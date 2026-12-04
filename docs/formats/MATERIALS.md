@@ -12,16 +12,16 @@ Addresses are GOG tru.exe v1.1.0.0 VAs. Evidence tools (private work dir, not sh
 ## Material blob (section data, offsets from the section start)
 
 `cdc::PCMaterial` (RTTI `.?AVPCMaterial@cdc@@`) keeps the section data as its blob (`*(this+4)`). Fields used by the
-PCMaterial pass functions 0x505D80–0x506880 and `FUN_00505A90`/`FUN_00505C00` (constant upload) [O]:
+PCMaterial pass functions 0x505D80 PCMaterial_SetupShadowPass–0x506880 PCMaterial_DrawColorPass and `0x505A90` PCMaterial_SetTexturesAndPsConstants/`0x505C00` PCMaterial_SetVsConstants (constant upload) [O]:
 
 | off | type | meaning |
 |-----|------|---------|
-| +0x04 | u32 | returned by `PCMaterial` vtable slot 1 (0x505A20, `GetId` in DXHR's `CommonMaterial`) [O]; 0 in the file, patched at load [I] |
+| +0x04 | u32 | returned by `PCMaterial` vtable slot 1 (0x505A20 cdc::CommonMaterial::GetId, `GetId` in DXHR's `CommonMaterial`) [O]; 0 in the file, patched at load [I] |
 | +0x08 … +0x24 | ptr[8] | per-pass shader input specs (vertex attribute hash lists, e.g. `0xD2F7D823` position, `0x36F5E414` normal) [O] |
 | +0x28 … +0x34 | res[4] | ShaderLib (section type 9) references, resource relocations; e.g. ballcourt material 13393 → ShaderLibs 945–948 [O] |
 | +0x38 | u32 | **blend mode**, passed to `PCStateManager_SetBlendMode` (0x527A80) [O], table below |
-| +0x40 | u32 | **flags**: `0x80` = cull none (0x506040, 0x5061C0, 0x5066A0: `(flags & 0x80 or instance polyflags & 0x40) and !(flags & 0x800)` selects the no-cull entry of `DAT_008A34F8`) [O]; `0x800` = "render twice" in DXHR (`dword18 & 0x800`) [I]; `0x1000`, `0x04`, `0x20`, … [U] |
-| +0x44 | u32 | `0x40000000` = **shadow caster** (with blend mode < 4: model drawables get pass bit 2 in 0x50F7C0, terrain groups join the shadow lights' lists in 0x511E20) [O]; `0x80000000` light-set related (0x504CC0) [I]; `2` keeps the material out of the depth / composite lists (0x50F7C0) [O]. Survey: opaque rock / Lara 0xD0000000-ish, backdrop cards, foliage and tree trunks 0x10000000 / 0x90000000 |
+| +0x40 | u32 | **flags**: `0x80` = cull none (0x506040 PCMaterial_BeginOpaquePass, 0x5061C0 PCMaterial_SetCullAndAlphaState, 0x5066A0 PCDrawable_DrawTranslucent: `(flags & 0x80 or instance polyflags & 0x40) and !(flags & 0x800)` selects the no-cull entry of `0x8A34F8` kCullModeTable) [O]; `0x800` = "render twice" in DXHR (`dword18 & 0x800`) [I]; `0x1000`, `0x04`, `0x20`, … [U] |
+| +0x44 | u32 | `0x40000000` = **shadow caster** (with blend mode < 4: model drawables get pass bit 2 in 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists, terrain groups join the shadow lights' lists in 0x511E20 PCRenderTerrain_DrawShadowPass) [O]; `0x80000000` light-set related (0x504CC0 PCRenderLight_BuildSpecialLightSet) [I]; `2` keeps the material out of the depth / composite lists (0x50F7C0) [O]. Survey: opaque rock / Lara 0xD0000000-ish, backdrop cards, foliage and tree trunks 0x10000000 / 0x90000000 |
 | +0x4C | u8 | **alpha threshold** (0–255), second argument of SetBlendMode [O] |
 | +0x50 / +0x51 / +0x52 | u8 | texture-entry counts (PS instance, PS material, …) [O]; exact split [I] |
 | +0x54 | ptr | 16-byte texture entries `{textureId, f32 lodBias, u32 category, u8 class, u8 sampler, u16 filter}` [O] |
@@ -29,13 +29,13 @@ PCMaterial pass functions 0x505D80–0x506880 and `FUN_00505A90`/`FUN_00505C00` 
 | +0x68 / +0x6C | u16 / ptr | vertex-shader constants: `SetVertexShaderConstantF(25, ptr, count)` = CTAB `MaterialParams` c25+ [O] |
 | +0x70–0x73 | u8 | per-instance parameter registers/counts (PS c132+, VS c57+) [O]; source data [U] |
 
-Texture entry `class` byte (+0x0C): `FUN_00505A90` substitutes `instanceTextures[class − 1]` when the instance supplies
+Texture entry `class` byte (+0x0C): `0x505A90` PCMaterial_SetTexturesAndPsConstants substitutes `instanceTextures[class − 1]` when the instance supplies
 one, and class 10 a scene-global texture table [O]. Ballcourt foliage uses category 6 / class 1 for its second sampler
-[O]; [I] that slot is the per-instance light map (IMF record +0x4C, LEVELS.md).
+[O]; [I] that slot is the per-instance light map (IMF record +0x4C lightMap, LEVELS.md).
 
 ## Blend modes (`PCStateManager_SetBlendMode`, 0x527A80) [O]
 
-| mode | D3D9 states | alpha test (`FUN_00527940`) | ours (`scene::Blend`) |
+| mode | D3D9 states | alpha test (`0x527940` PCStateManager_SetAlphaTestRef) | ours (`scene::Blend`) |
 |------|-------------|-----------------------------|------------------------|
 | 0 | blend off | off (ref 0) | Opaque |
 | 1 | blend off | ref = material threshold | Opaque, `alphaRef` = +0x4C |
@@ -50,14 +50,14 @@ one, and class 10 a scene-global texture table [O]. Ballcourt foliage uses categ
   disassembled declares `AlphaThreshold` at c2 and does `texkill(alpha − c2)` [O], so the test keeps texels with
   `alpha ≥ ref / 255`. The translucent pass passes the negated threshold (`neg eax` at 0x506728), which disables the
   fixed-function test and leaves only the shader test [O].
-- Translucent pass (0x5066A0, pass bit 0x80): mode from the blob (forced to 4 while an instance fades),
+- Translucent pass (0x5066A0 PCDrawable_DrawTranslucent, pass bit 0x80): mode from the blob (forced to 4 while an instance fades),
   `FUN_00526BB0(LEQUAL or ALWAYS, write = 0)` → depth test without depth writes [O]. Opaque materials are drawn after a
-  depth pre-pass with `D3DCMP_EQUAL` and no writes (0x506040, `FUN_00526BB0(3, 0)`) [O]. We draw opaque with LESS +
+  depth pre-pass with `D3DCMP_EQUAL` and no writes (0x506040 PCMaterial_BeginOpaquePass, `FUN_00526BB0(3, 0)`) [O]. We draw opaque with LESS +
   writes and blended submeshes afterwards, sorted back to front per mesh, LEQUAL without writes [I: equivalent ordering;
   the original's sort key is unknown].
-- Modes 2 and 3 are not translucent-pass materials: the model list builder 0x50F7C0 gives a drawable pass bit 0x200
+- Modes 2 and 3 are not translucent-pass materials: the model list builder 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists gives a drawable pass bit 0x200
   (opaque, with the depth pre-pass) unless its opacity is below 1 or its mode is above 3, and the terrain colour pass
-  0x511810 puts groups with mode < 4 into the same sorted list as opaque ones (mode 4+ with flag 0x400 go to the
+  0x511810 PCRenderTerrain_DrawColourPass puts groups with mode < 4 into the same sorted list as opaque ones (mode 4+ with flag 0x400 go to the
   translucent list) [O decompile]. So seaweed, coral, kelp and foliage (the 95 mode 2-3 materials) are in the depth
   buffer. Ours: `SubMesh::depthWrite`, still drawn blended in the back-to-front part but with depth writes (GL
   `glDepthMask`, Vulkan dynamic depth-write state on the Alpha pipelines); fading instances drop it. Without it the

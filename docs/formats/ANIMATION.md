@@ -15,7 +15,7 @@ objects are untested unless stated.
 | What | Section | Notes |
 |------|---------|-------|
 | Object | type 11 (id 8), 140 bytes | resource relocations at +0/+4/+8 name DTP sections 850, 849, 848; +0 is the object DTP |
-| Object DTP | type 7 (id 850) | +0x54 u32 anim count (1818), +0x58 pointer to the anim list |
+| Object DTP | type 7 (id 850) | +0x54 animCount u32 anim count (1818), +0x58 animList pointer to the anim list |
 | dtp Model | type 7 (id 2267) | resource relocation at +0x64 names the render model (type 12, id 2366) |
 | Render model | type 12, resource 26 (id 2366) | the 7 skinned batches; header +12 points at the hair chains |
 | Clips | 1744 × type 2 | section id = animID |
@@ -27,7 +27,7 @@ table, `{offset/4 : 25, type : 7}`) at +0x64 has section type 12. Lara's DRM has
 ## Skeleton
 
 dtp Model (the layout matches DXHR's `dtp::Model` from `research/cdcEngineDXHR/cdcWorld/cdcWorldTypes.h` up to
-+0x64; tru.exe 0x44cac0 reads the segment list the same way) [O]:
++0x64; tru.exe 0x44cac0 AnimFragment_DecodeChannels reads the segment list the same way) [O]:
 
 | off | meaning |
 |-----|---------|
@@ -63,8 +63,8 @@ render model [O]:
 - Resource header +12 → `{groups*, u32 count}` (Lara: 3).
 - Group, 20 bytes: `{segments*, ?*, u32 attachSegment, u16 segmentCount, u16 ?, u32 ?}`. Lara: attach 113 with
   7 segments (the ponytail, back of the head) and attach 114 / 115 with 15 segments each (front strands).
-- Segment record, 48 bytes: vec4 model-space bind position at +0; +0x1C u32 = `boneIndex << 16 | flags` (flags 1 on
-  the first segment); +0x20 u32 index within the strand. Bone indices run 116..152 consecutively.
+- Segment record, 48 bytes: vec4 model-space bind position at +0; +0x1C boneIndexFlags u32 = `boneIndex << 16 | flags` (flags 1 on
+  the first segment); +0x20 strandIndex u32 index within the strand. Bone indices run 116..152 consecutively.
 
 [O] The positions are model space: each strand starts next to its attach bone. `decodeSkeletons` appends them as
 ordinary bones (parent = attach bone, then the previous strand segment; pivot = position − parent bind position).
@@ -80,15 +80,15 @@ parameters). In the bind pose the ponytail sticks straight back horizontally, wh
 
 - Byte k of the weights pairs with byte k of the indices; both go through the same D3DCOLOR swizzle, so the
   pairing does not depend on it. Weights sum to exactly 255 on every vertex of Lara's 7 batches (gated test).
-- Indices address the batch **bone palette**: when Mesh flags bit 0 is set, batch +0x0C = palette size and
-  batch +0x10 = Mesh-relative offset of `u32` bone indices (Lara: 11, 39, 42, 42, 42, 42, 11 entries; the largest
+- Indices address the batch **bone palette**: when Mesh flags bit 0 is set, batch +0x0C paletteSize = palette size and
+  batch +0x10 paletteOffset = Mesh-relative offset of `u32` bone indices (Lara: 11, 39, 42, 42, 42, 42, 11 entries; the largest
   is 42 [I] for the D3D9 vertex-shader constant budget). All indices are inside their palette.
-- Mesh header +0x74 points at a `0, 1, 2, …` table [U].
+- Mesh header +0x74 identityTable points at a `0, 1, 2, …` table [U].
 - `scene::SkinInfluence::bone` stores the palette-resolved global bone index.
 
 ## Animation clip (section type 2)
 
-Header (tru.exe `AnimFragmentNode` decompression at 0x44cac0 and mask setup at 0x44aee0) [O]:
+Header (tru.exe `AnimFragmentNode` decompression at 0x44cac0 AnimFragment_DecodeChannels and mask setup at 0x44aee0 AnimFragment_SetupComponentMasks) [O]:
 
 | off | type | meaning |
 |-----|------|---------|
@@ -118,7 +118,7 @@ channel:
 | 1 | i16 pad, one f32 constant | 8 |
 | 2 | i16 n, then `n−1` u8 segment lengths (in keys) padded to `((n+2)>>2)·4` bytes, then f32 base and `n−1` f32 deltas | 4 + 4·((n+2)>>2) + 4·n |
 
-Mode 2 is piece-wise linear (tru.exe 0x432a70): walk the lengths subtracting from the key; at each completed piece
+Mode 2 is piece-wise linear (tru.exe 0x432a70 AnimChannel_EvalPiecewiseLinear): walk the lengths subtracting from the key; at each completed piece
 add its delta to the base; inside the piece, `value = base + key_in_piece · delta / length`.
 
 - [O] Decoding all 1744 Lara clips with these rules consumes exactly up to the 0x3C offset; `decodeClip` checks
@@ -143,11 +143,11 @@ add its delta to the base; inside the piece, `value = base + key_in_piece · del
 
 ### Time and sampling
 
-- [O] Anim time unit: tru.exe feeds the anim graph `gameTracker_timeMult * 100` per update (0x435070 called from
-  0x448a10), i.e. **100 units per 30 Hz frame = 3000 units/s**. Clip length = `keyCount · timePerKey`. Typical
+- [O] Anim time unit: tru.exe feeds the anim graph `gameTracker_timeMult * 100` per update (0x435070 Anim_GetFrameTimeUnits called from
+  0x448a10 AnimGraph_UpdateTime), i.e. **100 units per 30 Hz frame = 3000 units/s**. Clip length = `keyCount · timePerKey`. Typical
   `timePerKey`: 100 (525 clips, 30 keys/s) and 200..211 (15 keys/s). Plausibility [O]: `ng_run` is 20 keys ×
   100 = 0.67 s per cycle, `walk_in_place` 15 × 200 = 1.0 s.
-- [O] Sampling (tru.exe 0x44ea20 → 0x44cac0): `k = min(floor(t / timePerKey), keyCount−1)`,
+- [O] Sampling (tru.exe 0x44ea20 AnimFragment_SampleAtTime → 0x44cac0 AnimFragment_DecodeChannels): `k = min(floor(t / timePerKey), keyCount−1)`,
   `frac = (t − k·timePerKey) / timePerKey`; the pose is `lerp(key[k−1], key[k], frac)`. When `k−1 < 0` a
   looping clip uses the last key, a one-shot clip uses key 0 with `frac = 1`.
 - [O] Rotation interpolation: if `|(B − A) / 2π|² > 0.25`, A is moved by `2π · round(|B − A| / 2π)` along its own
@@ -155,7 +155,7 @@ add its delta to the base; inside the piece, `value = base + key_in_piece · del
 
 ## Anim list and names [O]
 
-Object DTP +0x58: `count` entries of 12 bytes `{i16 animID, i16 −1, u32 ?, char* name}`. Lara: 1818 entries
+Object DTP +0x58 animList: `count` entries of 12 bytes `{i16 animID, i16 −1, u32 ?, char* name}`. Lara: 1818 entries
 (some animIDs repeat), names such as `ng_idle` (id 6), `ng_run` (id 265), `walk_in_place` (id 723). There is no
 `animlist.ids` file in the bigfile. `ou-viewer --anim-list` prints the list.
 
@@ -200,24 +200,24 @@ palette and CPU-skins every mesh linked to a skeleton (`MeshData::skeleton`), th
 
 ## Transitions (code: `src/anim/Blend.cpp`, `game::clipBlend` in `src/game/World.cpp`)
 
-**Lara has no anim state graph.** Object DTP +0x6C/+0x70 (tru.exe 0x453100 reads `hasAnimGraph` / graph at
+**Lara has no anim state graph.** Object DTP +0x6C/+0x70 animGraph (tru.exe 0x453100 AnimComponent_InitAnimGraph reads `hasAnimGraph` / graph at
 code offsets +0x64/+0x68 of the object data) are 0 in lara.drm; a scan for dtp `AnimStateGraph` layouts (tru.exe
-0x452E70: +4 states, +8 state*, +0xC edges, +0x10 edge* of 0x30 bytes, edge +0x18 = blend frames) finds none
+0x452E70 AnimGraph_BuildStateGraph: +4 states, +8 state*, +0xC edgeCount edges, +0x10 edge* of 0x30 bytes, edge +0x18 blendFrames = blend frames) finds none
 [O]. Her clips are played through **anim requests** [O]:
 
 | Where | Layout |
 |---|---|
 | object DTP +0x5C / +0x60 | count (1502) / table of 0x24-byte requests |
 | request +0x0C, +0x10 | `{u16 anim-list index, u8 primary}` × count (multi-clip = blend space, e.g. ng_run with lean/stairs variants) |
-| +0x16 | play mode: 0 hold, 1 once, 2 loop (tru.exe 0x4428A0) |
-| +0x19 | **crossfade length in 30 Hz frames**: weight step `1/frames` per frame (0x4428A0 `param_1[0x2A] = 1/frames`; 0 = cut) |
-| +0x1A | **the frame the clip is at when the crossfade ends**: 0x4428A0 passes `start·100` and `blend·100` anim units to 0x441FB0, which starts the clip at `start − blend` (its `time = param_4 − param_5`, and the two root samples it aligns are taken at `start − blend` and `start`) [O]. With the crossfade started fresh (0x4428A0: weight 0), `start −= blend`, cut at 0, and no blend is passed on. If `blend > 0 && timePerKey > 100 && start < timePerKey`: `start = timePerKey`, blend extended (not ported). tru.exe under Wine [O-runtime, docs/REFERENCE_COMPARISON.md M13 / M94 / M06]: `ng_standing_jump` (6 / 6) plays its whole 10 frames, `ng_run_start` (4 / 6) moves as from frame 2, `ng_running_jump_forwards` (2 / 1) takes 2 frames (lead cut at 0), `wall_jump_attach_air` (4 / 1, 3 frames) and `wall_jump_jump_back` (2 / 1, 5 frames) take 6 each (negative lead kept: held at the first frame). Ours: `game::clipBlend` applies the lead to these clips and `wall_jump_detach_fall`; every other row of its table still starts at the +0x1A frame [I], to be moved over clip by clip with a measurement |
+| +0x16 | play mode: 0 hold, 1 once, 2 loop (tru.exe 0x4428A0 AnimLayer_PlayPattern) |
+| +0x19 | **crossfade length in 30 Hz frames**: weight step `1/frames` per frame (0x4428A0 AnimLayer_PlayPattern `param_1[0x2A] = 1/frames`; 0 = cut) |
+| +0x1A | **the frame the clip is at when the crossfade ends**: 0x4428A0 AnimLayer_PlayPattern passes `start·100` and `blend·100` anim units to 0x441FB0 AnimLayer_StartClip, which starts the clip at `start − blend` (its `time = param_4 − param_5`, and the two root samples it aligns are taken at `start − blend` and `start`) [O]. With the crossfade started fresh (0x4428A0: weight 0), `start −= blend`, cut at 0, and no blend is passed on. If `blend > 0 && timePerKey > 100 && start < timePerKey`: `start = timePerKey`, blend extended (not ported). tru.exe under Wine [O-runtime, docs/REFERENCE_COMPARISON.md M13 / M94 / M06]: `ng_standing_jump` (6 / 6) plays its whole 10 frames, `ng_run_start` (4 / 6) moves as from frame 2, `ng_running_jump_forwards` (2 / 1) takes 2 frames (lead cut at 0), `wall_jump_attach_air` (4 / 1, 3 frames) and `wall_jump_jump_back` (2 / 1, 5 frames) take 6 each (negative lead kept: held at the first frame). Ours: `game::clipBlend` applies the lead to these clips and `wall_jump_detach_fall`; every other row of its table still starts at the +0x1A frame [I], to be moved over clip by clip with a measurement |
 | +0x1B | interp override for the *next* request (−1 none) |
-| +0x20 | bit 0x80 **mirror**: 0x4428A0 sets controller +0xF4 bit 0x200 (cleared otherwise); 0x441FB0 (the clip start / root motion) negates the root translation x and the rotation quaternion's y / z when that bit differs from the instance's +0xF4 bit 0x20 [O]. 27 of the 1502 requests have it (+ 4 with 0x40 [U]): e.g. 979 `ledgeb_jump_right` (1009 is the same clip unmirrored: the jump left), 956 `ledgeb_idlertol` (955 not), 1104 `hit_mediumright`, 623 / 637 pillar climb / jump right, 671-673 perch turns right, 288 / 299 `DICE_shared_air_attach_bad_*`, 300 `DICE_attach_*` [O]. Ours: `PlayerState::mirror`, `AnimController` layers mirror the pose through bone twins found by bind position (`anim::mirrorBones`, [I]: `cdc::AnimMirrorNode` / Mirror.dtp's table not decoded) and `Player` negates the root motion's x |
+| +0x20 | bit 0x80 **mirror**: 0x4428A0 AnimLayer_PlayPattern sets controller +0xF4 bit 0x200 (cleared otherwise); 0x441FB0 AnimLayer_StartClip (the clip start / root motion) negates the root translation x and the rotation quaternion's y / z when that bit differs from the instance's +0xF4 bit 0x20 [O]. 27 of the 1502 requests have it (+ 4 with 0x40 [U]): e.g. 979 `ledgeb_jump_right` (1009 is the same clip unmirrored: the jump left), 956 `ledgeb_idlertol` (955 not), 1104 `hit_mediumright`, 623 / 637 pillar climb / jump right, 671-673 perch turns right, 288 / 299 `DICE_shared_air_attach_bad_*`, 300 `DICE_attach_*` [O]. Ours: `PlayerState::mirror`, `AnimController` layers mirror the pose through bone twins found by bind position (`anim::mirrorBones`, [I]: `cdc::AnimMirrorNode` / Mirror.dtp's table not decoded) and `Player` negates the root motion's x |
 
 Interp frame histogram over the 1502 requests: 3 (365), 1 (275), 4 (195), 8 (176), 5 (157), 6 (135) … [O]. Other
-clips of one request are time-synced to the first by normalised phase (0x4428A0: `t_i = t_0/len_0 · len_i`) [O].
-The generic interp node (`cdc::AnimInterpNode` 0x4490F0/0x44B020) also fades linearly and weights its inputs
+clips of one request are time-synced to the first by normalised phase (0x4428A0 AnimLayer_PlayPattern: `t_i = t_0/len_0 · len_i`) [O].
+The generic interp node (`cdc::AnimInterpNode` 0x4490F0 cdc::AnimInterpNode::Update/0x44B020 cdc::AnimInterpNode::GetPose) also fades linearly and weights its inputs
 `(1−w)` / `w` [O]. Several requests name each clip; `clipBlend` picks the locomotion one [I], e.g. ng_idle 4/4,
 ng_walk 4/1, ng_run 4/4 (2/14 after ng_run_start, request 730), ng_running_stop 4/4, ng_standing_jump 6/6,
 ledgeb_idle 8/4, swim_climbout 12/6 (blend/start frames; full table in World.cpp). `ng_turn_center` has no request:
@@ -230,7 +230,7 @@ space is not decoded]. `World` watches `PlayerState` (clip/loop/rate change or r
 `clipBlend(from, to).blendSeconds`; `Player::play` starts at `startSeconds`, except loop→loop swaps inside
 {ng_walk, ng_run} and {swim_sub, _up, _down}, which keep the stride phase (`anim::syncedStartTime`; ng_walk and
 ng_run have the left/right foot offset in phase at phase 0, cross-correlation peak at offset 0.99 ≈ 0) [O]. Root
-motion still comes from the newest clip only (the original also blends root deltas, 0x44B020) [deviation].
+motion still comes from the newest clip only (the original also blends root deltas, 0x44B020 cdc::AnimInterpNode::GetPose) [deviation].
 `World::pose(alpha)` interpolates per-bone matrices between ticks (slerp + lerp). Overlay clips (`hit_light_*`: only
 the moved segments keyed, as offsets) go in as an additive layer: keyed segments get rotation `base · ref⁻¹ · now`
 and translation `base + now − ref`, ref = the clip's last key; the layer never hides the pose under it [I].
@@ -251,13 +251,13 @@ also jump at their own loop seam (ng_run bone 73: 53.6° both ways).
 ## Hair (code: `src/anim/Hair.cpp`, `anim::decodeHair`; Lara's params in `laraHair`, World.cpp)
 
 Render-model chain groups (above) are **cloth** [O]: group +4 → `{f32 rest, u16 a, u16 b}` distance constraints,
-count = group u16 at +14 (6, 36, 36; rest = bind distance within 0.01); segment +0x1C bit 0 = pinned (7 roots:
-ponytail 1, front groups 3 strands each); +0x20 = index along the strand. tru.exe simulates them in
-`JobClothSimulate` (0x460200 → 0x4601C0, substeps → 0x45FAB0): particles {pos, vel, target, invMass}, velocity
+count = group u16 at +14 (6, 36, 36; rest = bind distance within 0.01); segment +0x1C flags bit 0 = pinned (7 roots:
+ponytail 1, front groups 3 strands each); +0x20 strandIndex = index along the strand. tru.exe simulates them in
+`JobClothSimulate` (0x460200 JobHarness_JobClothSimulate::Run → 0x4601C0 Cloth_SimulateSubsteps, substeps → 0x45FAB0 Cloth_SolveSubstep): particles {pos, vel, target, invMass}, velocity
 damping, gravity on z, sequential-impulse distance constraints on velocities, collision shapes (sphere/capsule
 kinds 0/1), integrate, position correction passes, optional drive toward the animated target (`param[0x19]`) [O].
 Parameter sets (13 × 4 bytes, applied by the function at decomp line ~73478: `[0]` gravity m/s² → `−g·100·3.1605/30²`
-units/frame², `[1]` → +0x6C, `[2..5]` ints, `[6]`, `[7]` target drive, `[8]`, `[9]` count + `[10]` group byte
+units/frame², `[1]` → +0x6C damping, `[2..5]` ints, `[6]`, `[7]` target drive, `[8]`, `[9]` count + `[10]` group byte
 list) live in lara.drm object DTP 0x27420..0x274EC, selected by a 2-mode table at 0x273F0 [O]:
 
 | mode | set | groups | gravity m/s² | +0x6C (damping [I]) | ints [2..5] | [6] | drive [7] |

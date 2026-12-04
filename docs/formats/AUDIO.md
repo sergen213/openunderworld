@@ -42,16 +42,16 @@ u8  nibbles[32] // low nibble first
 
 The two decoders in TRU differ:
 
-- **`.mul` streams: tru.exe's own decoder** [V-exe]. Table setup is at `0x595670` and the MMX
-  decoder at `0x5957A0`.
+- **`.mul` streams: tru.exe's own decoder** [V-exe]. Table setup is at `0x595670` Audio_InitMulDecoderTables and the MMX
+  decoder at `0x5957A0` MUL_DecodeAdpcmBlock.
   - Output 0 is the header sample.
   - Nibble 0 is skipped: it is masked out and does not move the step index.
   - Nibbles 1–63 produce outputs 1–63.
-  - The step table is the standard 89-entry IMA table (`0x8A9588`), clamped to 0x1FFF and multiplied by 4.
+  - The step table is the standard 89-entry IMA table (`0x8A9588` kImaStepTable), clamped to 0x1FFF and multiplied by 4.
   - `delta = pmulhw(step*4, op[nibble])`, i.e. `(step*4*op) >> 16`, with
     `op = (bit0 ? 0x1800 : 0x800) + (bit1 ? 0x2000 : 0) + (bit2 ? 0x4000 : 0)`, negated when bit3 is set.
   - Samples are summed with saturating adds (`paddsw`). The step index moves by the standard IMA
-    index table (`0x8A9548`) and is clamped to 0..88.
+    index table (`0x8A9548` kImaIndexTable) and is clamped to 0..88.
   - vgmstream's `decode_cd_ima` describes the same thing [S].
 - **FSB4 samples: FMOD Xbox-IMA layout** [I].
   - Output 0 is the header sample. Nibbles 0–62 then expand with the standard IMA arithmetic; nibble 63 is unused.
@@ -112,10 +112,10 @@ Sample header, 0x50 bytes in every retail bank (the u16 `size` allows more) [V-d
 
 tru.exe evidence [V-exe]:
 
-- The `cdc::WaveSection` loader (`0x592A50`) first collects the 16-byte header. It stores the size
+- The `cdc::WaveSection` loader (`0x592A50` cdc::WaveSection::LoadData) first collects the 16-byte header. It stores the size
   minus 16, `loopStart`, `loopEnd` and `sampleRate` in the new wave object. A rate of 0 is replaced
-  by a default (`DAT_00CC9F90`).
-- It copies byte 0x0C into the wave slot at +0x0C.
+  by a default (`0xCC9F90` g_DefaultSampleRate).
+- It copies byte 0x0C into the wave slot at +0x0C byte0C.
 - `Wave_Find` (`0x584300`) indexes the slots by section id, below `CDC_MAX_WAVES` = 0x1400. A sound
   id is therefore the Wave section id.
 
@@ -171,7 +171,7 @@ u32 0
   blocks: `dataSize / channels` bytes for channel 0, then channel 1, and so on.
   - Packets alternate between 20 and 24 blocks (1280/1536 frames), about one 30 Hz frame each.
   - Packet `startSample` always equals the running frame count. `decodeMul` checks this.
-  - TR7 has the same packet framing (`ProcessStream`) [S]. tru.exe streams `"%s%s.mul"` (`0x58AA40`)
+  - TR7 has the same packet framing (`ProcessStream`) [S]. tru.exe streams `"%s%s.mul"` (`0x58AA40` MultiplexStream_OpenMulDrm)
     through `cdc::MultiplexStreamImpl` [V-exe].
 - **Cinematic (1).** The concatenated payloads form the CINE stream. The first one starts with:
   - bytes `"ENIC"`, then `u32 version` = 9, `u32 headerSize`, then the header;
@@ -211,7 +211,7 @@ throws.
 
 ## 5. Music: `.mus` + `.sam` + `.mul`
 
-`0x58BD50` builds `<music dir>\<name>\<name>` + `.mus`, `.sam` and `.mul`. It requires all three,
+`0x58BD50` MusicPlayer_LoadTrackFiles builds `<music dir>\<name>\<name>` + `.mus`, `.sam` and `.mul`. It requires all three,
 otherwise it reports "Cannot load music files for the '%s' music! Please rebuild music." [V-exe].
 
 - **`.mul`**: the music audio.
@@ -228,13 +228,13 @@ otherwise it reports "Cannot load music files for the '%s' music! Please rebuild
 
 ### 5.1 `.mus` layout [V-data, V-exe]
 
-All offsets are file offsets; slot load `0x580E20` relocates them in place.
+All offsets are file offsets; slot load `0x580E20` Music_LoadMusIntoSlot relocates them in place.
 
 | Offset | Type | Field |
 |---|---|---|
 | 0x00 | char[4] | `"Mus!"` |
-| 0x04 | u32 | 0x2560 in all 75 = first sequence offset − 8 [I]; unused by `0x580E20` |
-| 0x08 | u32 | version. `0x580E20` only warns "The musicfile %s has an incorrect version! (rebuild music)" if ≠ 0x114; all 75 are 0x114. `parseMus` throws on other values |
+| 0x04 | u32 | 0x2560 in all 75 = first sequence offset − 8 [I]; unused by `0x580E20` Music_LoadMusIntoSlot |
+| 0x08 | u32 | version. `0x580E20` Music_LoadMusIntoSlot only warns "The musicfile %s has an incorrect version! (rebuild music)" if ≠ 0x114; all 75 are 0x114. `parseMus` throws on other values |
 | 0x0C–0x17 | u32×3 | 0 in all 75 [U] |
 | 0x18 | u32 | sequence count (1 in all 75) |
 | 0x1C | u32 | stem count (1–3; 137 in total) |
@@ -245,56 +245,56 @@ All offsets are file offsets; slot load `0x580E20` relocates them in place.
 | 0x3C | {u32 id, u32 offset}×n | sequence table (id 0 in all 75) |
 | then | u32×tones, u32×programs | tone and program offsets; the 0x34-byte sample records follow |
 
-- **Instrument bank** (used by the note-on path `0x5930A0`):
+- **Instrument bank** (used by the note-on path `0x5930A0` Music_ChannelNoteOnPlay):
   - Sample (0x34): `name[0x14]` (NUL optional, uninitialised bytes after it), +0x14 offset and
-    +0x1C size in the `.sam` bank (loaded by `0x588DF0`), +0x30 runtime pointer.
+    +0x1C size in the `.sam` bank (loaded by `0x588DF0` Music_LoadSamBankSamples), +0x30 runtimePtr runtime pointer.
   - Tone (0x18 + 0x68·n): `name[0x14]`, u32 layer count, layers of 0x68 bytes; layer +0x40
-    `{keyLo, keyHi, velLo, velHi}`, +0x44 sample index. The other layer bytes are envelope/pitch
+    `{keyLo, keyHi, velLo, velHi}`, +0x44 sampleIndex sample index. The other layer bytes are envelope/pitch
     floats [U].
-  - Program (0x20 + 0xC·n): `name[0x14]`, +0x14 bank, +0x18 program, +0x1C zone count; zone =
+  - Program (0x20 + 0xC·n): `name[0x14]`, +0x14 bank, +0x18 program, +0x1C zoneCount zone count; zone =
     `{s32 (−1 in all 75) [U], keyLo, keyHi, velLo, velHi, u32 tone index}`. Channel bank/program
     (channel bytes 0x111/0x110) select the program.
   - The bank bytes (0x3C–0x2568) are identical in all 75 files, and no file has a channel
     (note) event, so the bank is unused in retail [V-data]; this matches the placeholder `.sam`.
-- **Stem** (0x58, one per `.mul` channel group): +0x00 sample rate, +0x08 channels, +0x10 frames,
-  +0x14 small id (10–24) [U], +0x18 milliseconds per beat (fade time unit), +0x1C volume, +0x20
-  fade gain, +0x24/+0x28/+0x2C/+0x30 fade target/rate/seconds left/active, +0x34 mute gain, +0x38
-  mute ramp step, +0x3C pan, +0x40–+0x4C pan fade, +0x50 runtime channel pointer. +0x04 and +0x0C
+- **Stem** (0x58, one per `.mul` channel group): +0x00 sampleRate sample rate, +0x08 channels, +0x10 frames,
+  +0x14 smallId small id (10–24) [U], +0x18 msPerBeat milliseconds per beat (fade time unit), +0x1C volume, +0x20
+  fade gain, +0x24 fadeTarget/+0x28 fadeRate/+0x2C fadeSecondsLeft/+0x30 fadeActive fade target/rate/seconds left/active, +0x34 muteGain mute gain, +0x38
+  mute ramp step, +0x3C pan, +0x40 panFade–+0x4C pan fade, +0x50 runtimeChannel runtime channel pointer. +0x04 and +0x0C
   hold uninitialised build-tool bytes in a few files.
   - In all 137 stems: channels 2, 500 ms/beat, volume = fade = mute = 1.0, pan 0.5.
   - In 74 of 75 files Σ stem channels = `.mul` channels and frames/rate equal the `.mul`
     numSamples/rate. `l1_intro` says 2 513 664 frames against 2 514 944 in the `.mul`.
   - The `.mus` encodes no stream loop points. The `.mul` loops from frame 0 (§4); no retail script
     uses the loop meta commands.
-- **Sequence** (`0x588F10`): `"QSMa"`, u32 tempo (µs per quarter note), u16 PPQN, u16 [U], u16
+- **Sequence** (`0x588F10` Music_StartSequence): `"QSMa"`, u32 tempo (µs per quarter note), u16 PPQN, u16 [U], u16
   track count, u16, u32 track offsets relative to the sequence. All 75: tempo 600 000 (100 BPM),
-  480 PPQN, +0x0A = 0x0106, one track.
-- **Track events** (`0x594520`): VLQ delta ticks, optional status byte (running status), then
+  480 PPQN, +0x0A format = 0x0106, one track.
+- **Track events** (`0x594520` MusicSeq_ProcessTracks): VLQ delta ticks, optional status byte (running status), then
   - 0x8n/0x9n/0xAn/0xBn/0xEn: 2 data bytes; 0xCn/0xDn: 1. The usual MIDI channel messages
-    (note off/on → `0x580450`/`0x593C40`, program → channel byte 0x110, pitch bend, ...).
+    (note off/on → `0x580450` MusicSeq_NoteOff/`0x593C40` MusicSeq_NoteOn, program → channel byte 0x110, pitch bend, ...).
   - 0xF0: VLQ length + data, skipped.
-  - 0xFF: `{u8 cmd, u8 len, data}` dispatched through the 256-entry table at `0x8A7B10`
-    (`0x580F80`). Any other 0xF1–0xFE status makes the exe parse garbage; `parseMus` throws.
+  - 0xFF: `{u8 cmd, u8 len, data}` dispatched through the 256-entry table at `0x8A7B10` kMusMetaHandlerTable
+    (`0x580F80` MusSeq_DispatchMeta). Any other 0xF1–0xFE status makes the exe parse garbage; `parseMus` throws.
   - A track ends at meta 0x44. Labels and jumps address byte offsets from the track start.
 
 ### 5.2 Meta commands [V-exe; names of slot/channel commands [I]]
 
-Operands `a0 a1 a2 …`; `var[x]` = global music variable byte array at `0xCCB560` (256 bytes).
+Operands `a0 a1 a2 …`; `var[x]` = global music variable byte array at `0xCCB560` g_MusicVariables (256 bytes).
 A taken jump sets track flag 4, which ends that track's processing for the frame, so the polling
 loops in the scripts re-evaluate their variables once per frame.
 
 | Cmd | Handler | Meaning |
 |---|---|---|
 | 0x00 / 0x01 / 0x02 | 0x5810D0 / 0x5810F0 / 0x591E10 | select channel (a0 − 1) / select slot (0x7F = own) / assign sequence |
-| 0x05 / 0x06 / 0x07 | 0x581120 / 0x581170 / 0x5811C0 | slot ms/beat = 24-bit µs / 1000 / tempo of sequence id a0 / ms/beat × 100 / a0 |
+| 0x05 / 0x06 / 0x07 | 0x581120 / 0x581170 MusicMeta_SetSlotTempoFromSequence / 0x5811C0 | slot ms/beat = 24-bit µs / 1000 / tempo of sequence id a0 / ms/beat × 100 / a0 |
 | 0x08, 0x0B / 0x09 / 0x0A | 0x581210 / 0x591E60 / 0x5811F0 | start / stop / pause slot [I] |
 | 0x0E / 0x0F | 0x581250 / 0x581290 | slot volume / pan = a0 / 127 |
 | 0x10 / 0x11 | 0x5812C0 / 0x5812F0 | channel volume / pan byte |
-| 0x12–0x15, 0x4B–0x4D | 0x581300 … 0x5813F0, 0x581CE0 … 0x581DC0 | channel mute/unmute (single, 16-bit mask, deferred mask) |
+| 0x12–0x15, 0x4B–0x4D | 0x581300 … 0x5813F0, 0x581CE0 … 0x581DC0 MusicMeta_ApplyDeferredMuteMask | channel mute/unmute (single, 16-bit mask, deferred mask) |
 | 0x16–0x19 | 0x581510 … 0x5815A0 | channel / slot volume or pan fade |
 | 0x1A, 0x1C–0x1E | 0x5815D0 … 0x581620 | channel byte 0x80, 0x88, flag 2 set/clear |
 | 0x22–0x29, 0x2C | 0x581630 … 0x581860 | copy slot/channel state into `var[a0]` |
-| 0x2E / 0x2F / 0x30 | 0x5818B0 / 0x581930 / 0x581970 | loop start: push {position after it, a0 passes; 0 = forever} on the track's loop stack (+0x28 depth, +0x2C {pos, count} pairs) / loop end: count down; the last pass pops and falls through, otherwise jump back / break: pop and jump to the 24-bit little-endian track offset a0 a1 a2. The jumps set track flag 4 |
+| 0x2E / 0x2F / 0x30 | 0x5818B0 / 0x581930 / 0x581970 | loop start: push {position after it, a0 passes; 0 = forever} on the track's loop stack (+0x28 loopDepth depth, +0x2C loopStack {pos, count} pairs) / loop end: count down; the last pass pops and falls through, otherwise jump back / break: pop and jump to the 24-bit little-endian track offset a0 a1 a2. The jumps set track flag 4 |
 | 0x31 | none | define label a0: no-op at run time; the label table holds its offset (571 uses) |
 | 0x32, 0x48 | 0x5819B0 | goto label a0 |
 | 0x33 / 0x34 | 0x5819E0 / 0x581A00 | `var[a1] = a0` / `var[a1] = var[a0]` |
@@ -302,39 +302,39 @@ loops in the scripts re-evaluate their variables once per frame.
 | 0x37 / 0x38 | 0x581A60 / 0x581A80 | `var[a1]` \|= a0 / &= ~a0 |
 | 0x39–0x3E | 0x581AA0 … 0x581BE0 | if `var[a0]` ==, ≠, <, >, ≤, ≥ a1 (unsigned): goto label a2 |
 | 0x3F / 0x40 | 0x581C20 / 0x581C60 | if `var[a0] & a1` ≠ 0 / = 0: goto label a2 |
-| 0x41 / 0x42 / 0x43 | 0x581CA0 … 0x581CC0 | set track flag 0x1000 / 0x2000 / 0x4000: `0x580F80` replaces operand 0/1/2 of the next meta that has a handler with `var[operand]` (on its operand copy) and clears the flag |
+| 0x41 / 0x42 / 0x43 | 0x581CA0 … 0x581CC0 | set track flag 0x1000 / 0x2000 / 0x4000: `0x580F80` MusSeq_DispatchMeta replaces operand 0/1/2 of the next meta that has a handler with `var[operand]` (on its operand copy) and clears the flag |
 | 0x44 | 0x581CD0 | end of track |
-| 0x4E / 0x4F | 0x581E90 / 0x581F00 | per-channel flag 0xAC = 0 / 1 for a 16-bit mask |
+| 0x4E / 0x4F | 0x581E90 MusicMeta_ClearChannelFlagMask / 0x581F00 MusicMeta_SetChannelFlagMask | per-channel flag 0xAC = 0 / 1 for a 16-bit mask |
 | 0x60 | 0x5865A0 | stem a0 volume (+0x1C) = a1 / 127; cancels the fade |
 | 0x61 | 0x5865F0 | stem a0 pan (+0x3C) = a1 / 127 (0.5 if a2 = 0x40) |
-| 0x62 / 0x66 | 0x5866B0 / 0x586720 | stem a0 fade (+0x20) to a2 / 127 over a1 beats (0x66: a1 / 32 beats), seconds = a1 × ms/beat × 0.001. Below 1 ms the gain is set at once (`0x586650`) |
-| 0x63 / 0x67 | 0x581FC0 / 0x582040 | stem a0 pan fade, same timing |
-| 0x64 / 0x65 | 0x5820C0 / 0x582110 | stem a0 ms/beat = 24-bit µs / 1000, or tempo of sequence id a1 / 1000 |
-| 0x68 / 0x69 | 0x582160 / 0x582180 | stem a0 mute ramp −0.2 / +0.2 per update, clamped to 0..1 (`0x5891B0`) |
-| 0xF0 / 0xF1 | 0x6457A0 (`ret`) | source path text (`…\<name>Ctl.txt`) / 4-byte sequential marker: no-ops |
+| 0x62 / 0x66 | 0x5866B0 / 0x586720 | stem a0 fade (+0x20 fadeGain) to a2 / 127 over a1 beats (0x66: a1 / 32 beats), seconds = a1 × ms/beat × 0.001. Below 1 ms the gain is set at once (`0x586650` MusStem_SetFade) |
+| 0x63 / 0x67 | 0x581FC0 MusicMeta_StemPanFade / 0x582040 MusMeta_StemPanFadeShort | stem a0 pan fade, same timing |
+| 0x64 / 0x65 | 0x5820C0 MusMeta_StemSetTempo / 0x582110 | stem a0 ms/beat = 24-bit µs / 1000, or tempo of sequence id a1 / 1000 |
+| 0x68 / 0x69 | 0x582160 / 0x582180 | stem a0 mute ramp −0.2 / +0.2 per update, clamped to 0..1 (`0x5891B0` MusSequencer_UpdateStemFades) |
+| 0xF0 / 0xF1 | 0x6457A0 DEBUG_PrintfStub (`ret`) | source path text (`…\<name>Ctl.txt`) / 4-byte sequential marker: no-ops |
 
 Used in retail (8462 events): 0xF1 4936, 0x62 1353, 0x31 571, 0x3C 495, 0x3B 494, 0x33 228,
 0x60 137, 0x32 79, 0xF0 75, 0x44 75, 0x39 13, 0x3A 6 [V-data].
 
 ### 5.3 Run time [V-exe unless tagged]
 
-- Each frame `0x5950A0` advances the slot clock and runs every track (`0x594520`). `0x5891B0`
-  ramps stem fade and mute by the frame time. `0x5864E0` then sets each stem's stream volume to
+- Each frame `0x5950A0` MusSequencer_Tick advances the slot clock and runs every track (`0x594520` MusicSeq_ProcessTracks). `0x5891B0` MusSequencer_UpdateStemFades
+  ramps stem fade and mute by the frame time. `0x5864E0` MusSlot_ApplyStemVolumes then sets each stem's stream volume to
   `fade × volume × mute × slot master (slot +0x38)`; pan goes to the stream only for mono stems.
-- Clock: with the `.mul` stream attached (normal play: loader `0x58BD50` → `0x593B70` stores the stream at slot
-  +0x10), `0x595250` reads the stream's play position (`0x595E00`: channel 0 sample counter minus half the
-  buffer), converts it to whole milliseconds at stem 0's sample rate (slot +0x18, u64; the ms delta × 0.001 is
-  the frame time slot +0x30 that fades use) and then to 8.8 fixed-point beats at the file's BPM (header 0x20):
-  slot +0x20 = `(ms << 16) / (60000 × 256 / BPM)`. `0x5950A0` makes ticks = `slot +0x20 × PPQN >> 8`. So the
+- Clock: with the `.mul` stream attached (normal play: loader `0x58BD50` MusicPlayer_LoadTrackFiles → `0x593B70` MusSlot_AttachStream stores the stream at slot
+  +0x10), `0x595250` Music_UpdateStreamClock reads the stream's play position (`0x595E00` MusStream_GetPlayPosition: channel 0 sample counter minus half the
+  buffer), converts it to whole milliseconds at stem 0's sample rate (slot +0x18 clockMs, u64; the ms delta × 0.001 is
+  the frame time slot +0x30 frameTime that fades use) and then to 8.8 fixed-point beats at the file's BPM (header 0x20):
+  slot +0x20 = `(ms << 16) / (60000 × 256 / BPM)`. `0x5950A0` MusSequencer_Tick makes ticks = `slot +0x20 × PPQN >> 8`. So the
   scripts run on 120 BPM beats of played music, not on the sequence tempo (100 BPM). A position that went
   backwards leaves the clock and frame time unchanged. Without a stream, beats += dt × 1000 / (tempo / 1000),
-  ticks = beats × PPQN. The frame time (+0x30) is zeroed after every update (0x595250's tail), and the whole update is
-  skipped while 0xCCDE88 is set (the pause, 0x5874B0 / 0x5874D0): clocks, fades and scripts hold.
+  ticks = beats × PPQN. The frame time (+0x30) is zeroed after every update (0x595250 Music_UpdateStreamClock's tail), and the whole update is
+  skipped while 0xCCDE88 g_SoundWorldPaused is set (the pause, 0x5874B0 SOUND_PauseWorldSound / 0x5874D0 Sound_UnpauseWorld): clocks, fades and scripts hold.
   - **The counter runs on through the `.mul` loop** [O, Wine 2026-11-09, `openunderworld-work/musicwine`]: new game →
-    l3_main_bedroom, player slot 0 = `l3_bedroom_mus_01` (88.002 s, 6 ch, 44 098 Hz), Mus slot 0 at 0xCCA9A0
+    l3_main_bedroom, player slot 0 = `l3_bedroom_mus_01` (88.002 s, 6 ch, 44 098 Hz), Mus slot 0 at 0xCCA9A0 g_MusSlots
     (+0x18 ms) read every ~3 s for 384 s: 40 852 → 424 737 ms, monotonic, 0.999 × wall time, through 4 loops; master
-    +0x38 = 1. So the clock keeps counting played samples and the backwards guard never fires in play (the zeroing of
-    the channel counters in 0x596010 belongs to its stream-switch path [I]).
+    +0x38 master38 = 1. So the clock keeps counting played samples and the backwards guard never fires in play (the zeroing of
+    the channel counters in 0x596010 MusStream_SwitchStream_guess belongs to its stream-switch path [I]).
 - The scripts are polling state machines. In 72 of 75 files every delta is 0. Example
   `l4_pool_mus_01`: reset `var[0x7F]`, `var[0x0E]`, `var[0x0F]` to 0, set both stem volumes to
   0x28, fade both to 0 at once, then labels L0–L8 = intensity level `var[0x7D]`. Each level first
@@ -344,7 +344,7 @@ Used in retail (8462 events): 0xF1 4936, 0x62 1353, 0x31 571, 0x3C 495, 0x3B 494
   - **Transitions.** A taken jump ends the track's frame, so a change of `var[0x7D]` walks the levels one
     label per frame without issuing fades (0 → 8 takes 8 frames), and the target level's fades start the
     frame after. There is no quantisation to a beat or bar: the musical timing is the fade length in beats.
-  - The fades are re-issued every frame: `0x5866B0` calls `0x586650` unconditionally, which recomputes
+  - The fades are re-issued every frame: `0x5866B0` calls `0x586650` MusStem_SetFade unconditionally, which recomputes
     rate = (target − current) / seconds and restarts the countdown. The gain therefore approaches the target
     exponentially, closing 1 − 1/e of the gap per fade length (per-frame step dt / fade seconds).
 - Timed scripts: `l2_waters_of_thailand`, `l4_escaping_mexico_mus_01` and `l4_laras_new_bike` fade
@@ -354,14 +354,14 @@ Used in retail (8462 events): 0xF1 4936, 0x62 1353, 0x31 571, 0x3C 495, 0x3B 494
 - Variables read by branches: `var[0x7D]` in 51 files, `0x7C` in 2, `0x7B` in 1, `0x0D` in 2. 21
   files have no branch (one-shot pieces such as `l1_intro`). Scripts write `0x7F`, `0x0E`, `0x0F`
   (all files) and `0x0D` (3 files), always 0.
-- Who writes the variables (get/set `0x583D40`/`0x583D30`):
-  - `0x618910` each update: `0x32` = enemies counted, `0x33` = those with flag 0x84 bit 0,
+- Who writes the variables (get/set `0x583D40` Music_GetVariable/`0x583D30` Music_SetVariable):
+  - `0x618910` Music_UpdateEnemyVariables each update: `0x32` = enemies counted, `0x33` = those with flag 0x84 bit 0,
     `0x37` = bit 6, `0x34` = distance to the nearest one (0xFF beyond 40 800 units). These are the
     "Show Monster Music Vars" set [I]; no retail script reads them.
-  - Engine code writes vars 0–2 (`0x721A30`, `0x52E130`, `0x539EF0`, `0x53AB30`, …); meaning [U].
-  - Data-driven writes with any index: animation command 0x66 (`0x5B69C0`), instance event data
-    (`0x5D2CA0`: +0x24 index, +0x28 value), trigger actions 2/3/4 = set/add/subtract
-    (`0x594870`), and get/set/add/subtract helpers `0x4A3E00`/`10`/`30`/`50` [I: script natives].
+  - Engine code writes vars 0–2 (`0x721A30`, `0x52E130` Weather_SetSnow, `0x539EF0` Weather_SpawnSnowFlakes, `0x53AB30` Weather_SetRain, …); meaning [U].
+  - Data-driven writes with any index: animation command 0x66 (`0x5B69C0` AnimEvent_RunCameraPadCommand), instance event data
+    (`0x5D2CA0` Stream_HandleSignalHit: +0x24 index, +0x28 value), trigger actions 2/3/4 = set/add/subtract
+    (`0x594870` SfxMarker_RunTriggerAction), and get/set/add/subtract helpers `0x4A3E00` Script_GetMusicVariable/`10`/`30`/`50` [I: script natives].
   - No engine code writes `0x7D` with a constant index: the intensity level comes from scripts — soundvolume
     scripts set it with `gamebase` 5 when Lara enters (384 volumes, values 0–19; §9.4).
 - **`MusSequencer`** models the stream clock (`updateAt`: the Mixer voice's played position, loops counted; `update`
@@ -427,7 +427,7 @@ mixing and the exact FMOD IMA rounding.
 ## 8. Open questions
 
 1. FMOD's IMA expansion inside tru.exe: is it Xbox-IMA rounding, or does it share the cdc MMX decoder?
-2. Mus! clock: does the stream sample counter behind `0x595E00` keep counting across the `.mul` loop, or does
+2. Mus! clock: does the stream sample counter behind `0x595E00` MusStream_GetPlayPosition keep counting across the `.mul` loop, or does
    it restart (which would freeze the music clock for one loop length, §5.3)? Which data sets 0x7B/0x7C/0x0D.
 3. The Wave header byte 0x0C (10 / 100): volume or priority? `.mul` header fields 0x30/0x34.
 4. Where the FSB sync points (mode 0x80004000) are stored.
@@ -462,37 +462,37 @@ variation record:
 
 ## 9. SoundPlex graphs, sfxmarkers, sound natives (`src/audio/SoundPlex.*`, `src/app/game/Sound.*`)
 
-### 9.1 Node `{i32 type, ptr data}` [V-exe `SoundPlexCollection::Create` 0x5920B0; V-data]
+### 9.1 Node `{i32 type, ptr data}` [V-exe `SoundPlexCollection::Create` 0x5920B0 SoundPlexCollection_Create; V-data]
 
 `0xBEEBBEEB` is the unrelocated value of every pointer field (the relocation fills it), not a record marker.
 
 | Type | Class | Data | Played by `SoundPlayer` |
 |---|---|---|---|
 | 0 | TimeIn (silence) | f32 seconds | waits |
-| 1 | Reference | u32 DTP id (looked up by `0x54DF80`) | resolves via `PlexBank` |
+| 1 | Reference | u32 DTP id (looked up by `0x54DF80` DTP_GetLoadedData) | resolves via `PlexBank` |
 | 2 | Wave | u32 Wave section id, u32 (30 seen), 8 bytes | `Mixer::play`; Waves with loop points loop until stopped [I] |
 | 3 | Stream | `char*` path (no `.mul`), u8, u8, u16 volume % [I] | `pc-w\audio\streams\<path>.mul`, Voice bus, subtitles |
-| 4 | Assignment (0x590970) | [0] child, [1..2] delay, [3..4] volume, each value ± variance (`0x582D50`, clamped ≥ 0), [14] f32 distance [I], [16] sound category (§9.15), byte 0x44 max instances | volume, delay, max distance (§9.12), category DSPs |
-| 5 | Envelope (0x590CE0 / 0x587A90 / 0x587B80) | {Plex*, u32 n, Curve**}; Curve {u16 param, u16 release (0 = releases on stop), Keys*}; Keys {i32 loop start, i32 loop end, u32 count, {f32 time, f32 value, u32 flags (bit 0 = loop start here, bit 1 = loop end here)}[count]} | param 0 = volume from key 0 at age 0, linear to each next key over the key time difference; at loop end (not stopped) back to loop start, loop start = loop end holds (sustain); stopping jumps a release curve from loop end (else the last key) on through the following keys; past the last key a value of 0 ends the voice [I: param meaning from shapes]; other params ignored (§9.13) |
-| 9 | Reaction (0x590F30 / 0x592640) | {Plex*, u8 flags, u8 n, Map*}; Map 0x1C {u16 map (low nibble input game parameter, 0xFF random; bits 8-11 output: 0 volume ×, 1 pitch semitones +; bits 12-13 sign mode; 0x4000 / 0x8000 zero below / above), u16 flags (bit 0 off), f32 in min/max, f32 out min/max, u32 n, {f32 x, f32 y}* curve} (0x587FF0 / 0x587F10) | per voice: Σ/Π of the maps on `SoundPlayer::setParam` inputs (sound instance +0x28) |
-| 12 | Effect (0x58DEF0) | {Plex* child, u16 type, u16, params*} → one FMOD DSP on a channel group over the child (§9.15) | child through the DSP |
-| 6 | ChoiceList (0x587920) | {n, Plex**, Plex*, i8 mode, i8, u32 counter} | mode 0 random, 1 no repeat, 2 shuffle (n ≤ 32), 3 in order |
-| 7 | MaterialList (0x58DFC0 / 0x583960) | {f32, u32 n, {u32 DTP, u16 material, u16}[n]} | the entry for the instance material (+0x44), else material 0 (DTP 0 = silent) |
-| 8 | Selector (0x583490) | {u32 n, {u32 DTP, u32 key}[n]} | key 0 [I: the exe's key is a list index from 0x583440], else key -1 |
-| 13 | Oscillator (0x587C60 / 0x5839E0 / 0x587CC0) | {f32 rate Hz, f32 seconds, i8 FMOD waveform}: System::playDSP(FMOD_DSP_TYPE_OSCILLATOR) for `seconds` at the instance volume (≤ 1) | a generated tone; the 2 retail Oscillators have duration 0 = silent |
-| 10 | Sequence (0x58E070) | {n, Plex**, …} | children one after the other |
-| 11 | Overlap (0x58B570) | {n, Plex**, …, +0x14 has delays, +0x18 {value, variance}[n]} | all children |
+| 4 | Assignment (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment) | [0] child, [1..2] delay, [3..4] volume, each value ± variance (`0x582D50` Sound_RandomVaryClampZero, clamped ≥ 0), [14] f32 distance [I], [16] sound category (§9.15), byte 0x44 max instances | volume, delay, max distance (§9.12), category DSPs |
+| 5 | Envelope (0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope / 0x587A90 cdc::SoundPlexEnvelope::StepCurveKey / 0x587B80 cdc::SoundPlexEnvelope::Stop) | {Plex*, u32 n, Curve**}; Curve {u16 param, u16 release (0 = releases on stop), Keys*}; Keys {i32 loop start, i32 loop end, u32 count, {f32 time, f32 value, u32 flags (bit 0 = loop start here, bit 1 = loop end here)}[count]} | param 0 = volume from key 0 at age 0, linear to each next key over the key time difference; at loop end (not stopped) back to loop start, loop start = loop end holds (sustain); stopping jumps a release curve from loop end (else the last key) on through the following keys; past the last key a value of 0 ends the voice [I: param meaning from shapes]; other params ignored (§9.13) |
+| 9 | Reaction (0x590F30 cdc::SoundPlexReaction::SoundPlexReaction / 0x592640 cdc::SoundPlexReaction::Update) | {Plex*, u8 flags, u8 n, Map*}; Map 0x1C {u16 map (low nibble input game parameter, 0xFF random; bits 8-11 output: 0 volume ×, 1 pitch semitones +; bits 12-13 sign mode; 0x4000 / 0x8000 zero below / above), u16 flags (bit 0 off), f32 in min/max, f32 out min/max, u32 n, {f32 x, f32 y}* curve} (0x587FF0 SoundPlexReaction_MapValue / 0x587F10 SoundPlex_EvalPiecewiseLinear) | per voice: Σ/Π of the maps on `SoundPlayer::setParam` inputs (sound instance +0x28 params) |
+| 12 | Effect (0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect) | {Plex* child, u16 type, u16, params*} → one FMOD DSP on a channel group over the child (§9.15) | child through the DSP |
+| 6 | ChoiceList (0x587920 SoundPlex_CreateChoiceList) | {n, Plex**, Plex*, i8 mode, i8, u32 counter} | mode 0 random, 1 no repeat, 2 shuffle (n ≤ 32), 3 in order |
+| 7 | MaterialList (0x58DFC0 cdc::SoundPlexMaterialList::SoundPlexMaterialList / 0x583960 SoundPlexMaterialList_FindEntry) | {f32, u32 n, {u32 DTP, u16 material, u16}[n]} | the entry for the instance material (+0x44 material_44), else material 0 (DTP 0 = silent) |
+| 8 | Selector (0x583490 SoundPlex_SelectorPick) | {u32 n, {u32 DTP, u32 key}[n]} | key 0 [I: the exe's key is a list index from 0x583440], else key -1 |
+| 13 | Oscillator (0x587C60 cdc::SoundPlexOscillator::SoundPlexOscillator / 0x5839E0 SoundPlexOscillator_PlayDSP / 0x587CC0 cdc::SoundPlexOscillator::Update) | {f32 rate Hz, f32 seconds, i8 FMOD waveform}: System::playDSP(FMOD_DSP_TYPE_OSCILLATOR) for `seconds` at the instance volume (≤ 1) | a generated tone; the 2 retail Oscillators have duration 0 = silent |
+| 10 | Sequence (0x58E070 cdc::SoundPlexSequence::SoundPlexSequence) | {n, Plex**, …} | children one after the other |
+| 11 | Overlap (0x58B570 cdc::SoundPlexOverlap::SoundPlexOverlap) | {n, Plex**, …, +0x14 hasDelays has delays, +0x18 {value, variance}[n]} | all children |
 
 Reached from all 701 sfxmarkers: 6722 Wave, 2381 Assignment, 1508 Reference, 739 ChoiceList, 717 Envelope,
 273 Silence, 186 Sequence, 79 Overlap, 17 Effect, 1 Stream; every Reference resolves inside the same unit DRM.
 Examples (test `AudioReal.SoundPlexVoiceDtps`): generalbank DTP 284 = Assignment → Stream `vo\lara\sc_01_05_hint`
 (100 %); lara.drm DTP 2315 = Assignment → ChoiceList mode 2 of `lara_drown_01..08` (80 %).
 
-### 9.2 sfxmarker [V-exe 0x594B90 / 0x594A80 / 0x594870 / 0x586C70; V-data]
+### 9.2 sfxmarker [V-exe 0x594B90 SfxMarker_UpdateTriggers / 0x594A80 SfxMarker_UpdateTrigger / 0x594870 SfxMarker_RunTriggerAction / 0x586C70 SfxMarkerTrigger_TestInsideChanged; V-data]
 
-Unit data (Level +0x74) +0xAC count, +0xB0 `sfxmarker*[]`; each loaded unit's markers update every frame
-(0x5D4520). Marker 0x3C bytes = DX:HR `dtp::sfxmarker`: position, rotation, +0x20 id, +0x24 runtime handles,
-+0x28 `Plex**` sounds, +0x2C count, +0x30 trigger count, +0x38 triggers (0x18 each: u32 bits {bit 0 armed (runtime),
+Unit data (Level +0x74 unitData) +0xAC sfxMarkerCount count, +0xB0 sfxMarkers `sfxmarker*[]`; each loaded unit's markers update every frame
+(0x5D4520 GAMELOOP_UpdateUnitsAndInstances). Marker 0x3C bytes = DX:HR `dtp::sfxmarker`: position, rotation, +0x20 id, +0x24 runtimeHandles runtime handles,
++0x28 `Plex**` sounds, +0x2C soundCount count, +0x30 triggerCount trigger count, +0x38 triggers (0x18 each: u32 bits {bit 0 armed (runtime),
 bits 1–2 condition Init/Enter/Exit, bits 3–6 action Start/End/Set/Inc/Dec music variable}, perimeter {f32 radius,
 invader, flags bit 0 always, bit 1 inside, bits 2–7 fire count}, action {u8 restart, u8, u16 refs, u32* refs} or
 {u8 variable, u8 value}). Inside = 3D distance marker → Lara ≤ radius. Init fires once; Enter/Exit fire when the
@@ -501,12 +501,12 @@ playing. Survey (test `AudioReal.SfxMarkersAllUnits`): 82 units, 701 markers, 19
 Exit/End 898, Init/Start 120); **no retail trigger uses the music-variable actions**, so sfxmarkers are not the
 writers of `0x7D` (question 2).
 
-### 9.3 Script `sound` natives [V-exe registration 0x7ACFC0, thunks 0x79C550–0x79C630]
+### 9.3 Script `sound` natives [V-exe registration 0x7ACFC0 NtSound_ScriptType::RegisterNatives, thunks 0x79C550–0x79C630]
 
-fn 0 same-handle test (0x4AE670), 1 Play3D(anchor) + wait thread (0x4AF230), 2 Play + wait (0x4AF290), 3 Play3D(anchor)
-(0x4AE380), 4 Play (0x4AE290), 5 Stop (0x4ACE30 → 0x5527F0 [I: the release request]), 6 wait thread (0x4ACDE0),
-7 cueing wait (0x4AF2E0), 8 play with a float unless playing (0x4AE500), 9 stop at once (0x4ACE70 → 0x5527F0(6)). Play
-and Play3D leave a sound that still plays on the member alone (0x4AE290 / 0x4AE380 skip to the end when the member's
+fn 0 same-handle test (0x4AE670 ScriptSound_IsSameHandle), 1 Play3D(anchor) + wait thread (0x4AF230 ScriptSound_Play3DAndWait), 2 Play + wait (0x4AF290 ScriptSound_PlayAndWait), 3 Play3D(anchor)
+(0x4AE380 ScriptSound_Play3D), 4 Play (0x4AE290 ScriptSound_Play), 5 Stop (0x4ACE30 ScriptSound_Stop → 0x5527F0 cdc::ResolveDecompressor::Slot4_ReleaseRequest [I: the release request]), 6 wait thread (0x4ACDE0 ScriptSound_CreateWaitSequence),
+7 cueing wait (0x4AF2E0 ScriptSound_CreateCueingWaitSequence), 8 play with a float unless playing (0x4AE500 ScriptSound_PlayWithFloatUnlessPlaying), 9 stop at once (0x4ACE70 ScriptSound_StopImmediate → 0x5527F0 cdc::ResolveDecompressor::Slot4_ReleaseRequest(6)). Play
+and Play3D leave a sound that still plays on the member alone (0x4AE290 ScriptSound_Play / 0x4AE380 ScriptSound_Play3D skip to the end when the member's
 handle is live); scripts call them every tick to keep a loop going (l3_main_bedroom's firetriggervolumes: 2439 calls in
 30 s). The member's initial value is an inline ScriptSound
 `{Plex, u16 endType, u16 refCount}` in the unit DRM (`Member::initAt`); 640 such members in the units reach
@@ -514,9 +514,9 @@ streams: music stingers (`music\…`), `event_triggered\…`, `vo\kraken\…` �
 fn 1–4 (3D at the anchor intro; a live sound only follows the anchor) and stops on 5.
 
 **Wait sequences [V-exe, V-data].** fn 1 / 2 play (as 3 / 4), then return a new `cdc::SoundSequence` holding the member's
-handle (0x4AF230 / 0x4AF290, vtable `cdc__SoundSequence`; fn 6 the same without playing, 0x4ACDE0); its IsActive
-(0x4ACC30) is true while the handle's sound instance lives. fn 7 returns an `NtCueingSoundSequence` (0x4AF2E0, IsActive
-0x4AF1D0 → 0x4ACD80). Survey of every script in the 82 units, generalbank and the object DRMs (call sites of `sound`
+handle (0x4AF230 ScriptSound_Play3DAndWait / 0x4AF290 ScriptSound_PlayAndWait, vtable `cdc__SoundSequence`; fn 6 the same without playing, 0x4ACDE0 ScriptSound_CreateWaitSequence); its IsActive
+(0x4ACC30) is true while the handle's sound instance lives. fn 7 returns an `NtCueingSoundSequence` (0x4AF2E0 ScriptSound_CreateCueingWaitSequence, IsActive
+0x4AF1D0 NtCueingSoundSequence::IsActive → 0x4ACD80 ScriptSound_IsCueing). Survey of every script in the 82 units, generalbank and the object DRMs (call sites of `sound`
 natives): fn 0 ×55, 1 ×105, 2 ×33, 3 ×346, 4 ×1646, 5 ×1337, 8 ×11, 9 ×6, no 6 / 7 — and every fn 1 / 2 call is an
 SSEQU (0x6B), so the calling thread waits until the sound ends. They gate script flow: l5_valaskjalf types 16266–16269
 (their function 3: STATE 4 after the sound), l4_traprooms 15087 (20 sounds one after the other), firetriggervolume 6516 f8,
@@ -533,12 +533,12 @@ reaches it.
 
 ### 9.4 Music variables [V-exe]
 
-`gamebase` natives 4/5/6/7 (thunks 0x797C10–0x797C70) call 0x4A3E00/10/30/50 = get / set / add / subtract on the
-music-variable array 0xCCB560 (§5.3). `script::Runtime::gameValues()` is that array; ou-game's `Music` sequencer
+`gamebase` natives 4/5/6/7 (thunks 0x797C10–0x797C70) call 0x4A3E00 Script_GetMusicVariable/10/30/50 = get / set / add / subtract on the
+music-variable array 0xCCB560 g_MusicVariables (§5.3). `script::Runtime::gameValues()` is that array; ou-game's `Music` sequencer
 reads it directly and logs every change (`music var 0xNN a -> b`). **Writers [V-data, V-exe]:** soundvolume scripts
 (soundvolume.drm 3485: state 0 adds Lara to the volume with `triggervolumebase` 0, `instance` 15 = her intro id) get
-`triggervolumebase` prototype 10 (vt 58, reason 1) when she enters and 11 (vt 59) when she leaves (0x5CD520 ->
-0x5C8A40); their vt 58 sets `0x7D` (gamebase 5, 0x7D, n; 384 volumes in the 82 units, values 0–19) and calls
+`triggervolumebase` prototype 10 (vt 58, reason 1) when she enters and 11 (vt 59) when she leaves (0x5CD520 TriggerVolume_TestInstancesInside ->
+0x5C8A40 TriggerVolume_UpdateInstanceInside); their vt 58 sets `0x7D` (gamebase 5, 0x7D, n; 384 volumes in the 82 units, values 0–19) and calls
 `reverb` 1 / `music` 2–3 (bus fades, passive in ours). `0x7B` is set by 28 scripted objects (l7 Yggdrasil vt 63/64,
 cinematic helpers), `0x0D` by the shared type 6516 vt 11/14. Replay `tests/replays/pool_to_ragnarok.txt`: tick 101
 enter soundvolume 5674 -> `music var 0x7D 0 -> 8` [O, log]. Unit music still switches by unit (§9.6).
@@ -551,7 +551,7 @@ sound members; the PDA strings are locals 168 "Hint" / 169 "Answer". Units send 
 trigger volumes' OnFirstIn (vt 72) call the unit script's vt 28 with `"hint_NN"`, which stores it in a string member
 (l3_main_bedroom type 12059 +168) behind a gate on an `instanceref` property (bedroom: symbol 10814 of dispatcher
 4086, set by l3_secretchamber). The handler's slot varies by unit (seafloor vt 26 +228, bedroom vt 28, cliffclimb vt 25
-shows tutorial popups instead); only 7 units store a condition. The unit script itself is the Level+0x70 DTP +0x1C0 type
+shows tutorial popups instead); only 7 units store a condition. The unit script itself is the Level+0x70 renderSettings DTP +0x1C0 type
 (LEVELS.md "Unit script") and starts with its unit.
 ou-game: T / Y (bindable `hint`/`answer`, keys ours [I]) play `vo\lara\sc_CC_<NN>_hint|answer` for
 `Runtime::helpCondition()`, CC = `World::chapter` (`audio::helpLinePath`; [O data] the prologue's l3 units need sc_00,
@@ -560,7 +560,7 @@ ou-game: T / Y (bindable `hint`/`answer`, keys ours [I]) play `vo\lara\sc_CC_<NN
 (test `ScriptRealData.SeafloorVolumeSetsHelpCondition`; replay `--level l1_seafloor --spawn 7857,-805,-3402,0`, T at
 1 s): tick 1 `help condition hint_05`, T -> `voice vo\lara\sc_01_05_hint "The other two ornate disks are missing
 axles."` with the subtitle on screen, Y -> sc_01_05_answer [O]. The bedroom gate stays closed until its property is
-set (properties are per caller member in ours, global per target uid + symbol in the exe, 0x4B0690 [U: cross-object]).
+set (properties are per caller member in ours, global per target uid + symbol in the exe, 0x4B0690 ScriptProperty_GetGlobal [U: cross-object]).
 
 ### 9.6 ou-game
 
@@ -571,16 +571,16 @@ stream subtitles (English) go to `locale::SubtitleTicker`, drawn by `ui::Hud::su
 Replays: l2_cliffclimb starts 12 ambient sounds at tick 1, l7_arctic_sea 12, l3_main_bedroom marker 1 at tick 171
 after a 2 s walk [O, logs; not listened to].
 
-### 9.7 Animation-event sounds [V-exe 0x5BA000 / 0x5BA0D0 -> 0x5B9F70]
+### 9.7 Animation-event sounds [V-exe 0x5BA000 ObjectEvents_RunMatching / 0x5BA0D0 AnimEvents_RunKeyFrameRange -> 0x5B9F70]
 
-Event records (EFFECTS.md) dispatch on `info & 3`: 0 sound (0x5B99C0), 1 effect, 2 camera / pad (0x5B69C0), 3 weighted
-sound pick (0x5B2820). Sound command (record +8): kind 0 `{u8 0, u8 flags (bit 0 follow segment), i16 segment, Plex*}` — a
+Event records (EFFECTS.md) dispatch on `info & 3`: 0 sound (0x5B99C0 AnimEvent_PlaySound), 1 effect, 2 camera / pad (0x5B69C0 AnimEvent_RunCameraPadCommand), 3 weighted
+sound pick (0x5B2820 AnimEvent_PlayWeightedSound). Sound command (record +8): kind 0 `{u8 0, u8 flags (bit 0 follow segment), i16 segment, Plex*}` — a
 SoundPlex inside the list's own DTP (lara.drm: 10 666, almost all Assignment -> Reference); kind 1 `{u8 1, u8 segment, u16,
-i16 +4 (sound instance +0x50 when ≥ 0) [U], u8 volume +6 ± u8 +7 (0..127, 0x582C20; /127 = instance +0x14), u32 DTP +8,
-f32 semitones +0xC ± +0x10 (0x582CA0, clamped ±60: instance +0x18), f32 delay +0x14 ± +0x18 (0x582D50)}` [V-exe 0x5B99C0 /
-0x5953E0; ours: volume, pitch and start delay of the whole sound, `SoundPlayer::start`]; type 3
+i16 +4 (sound instance +0x50 animParam when ≥ 0) [U], u8 volume +6 ± u8 +7 (0..127, 0x582C20 Sound_VaryVolume; /127 = instance +0x14), u32 DTP +8,
+f32 semitones +0xC ± +0x10 semitonesRange (0x582CA0 Sound_VarySemitones, clamped ±60: instance +0x18), f32 delay +0x14 ± +0x18 (0x582D50 Sound_RandomVaryClampZero)}` [V-exe 0x5B99C0 AnimEvent_PlaySound /
+0x5953E0 Sound_StartAnimEventSound; ours: volume, pitch and start delay of the whole sound, `SoundPlayer::start`]; type 3
 `{i16, u8 weight[3], volumes, u32 DTP[3] at +0xC, …}` (rand() % Σweights). Position: segment > 0 bone, < 0 HInfo marker,
-0 the instance (0x5875A0); material = the instance's surface material (sound instance +0x44, MaterialList input).
+0 the instance (0x5875A0 Sound_GetSegmentPosition); material = the instance's surface material (sound instance +0x44, MaterialList input).
 Lists run in ou-game (`fx::System::sound` -> `GameSound::animSound`, logged `anim sound <object> frame f DTP d material m`):
 Lara's clips (footsteps / efforts by MaterialList), the combat layer clip (`World::combatLayerClip`: reload / equip /
 unequip run Lara's and the weapon object's lists, e.g. wp_handgun `reload`), vehicle clips (`motorcycle:<clip>` use
@@ -589,16 +589,16 @@ motorcycle.drm), enemy clips (cat_panther, poacher, panther_thrall vocals), weap
 footstep / shot / reload waves are gone. Replays [O, logs]: panther_fight 254 wp_handgun, 89 cat_panther, 42 bullet_hit,
 40 lara, 24 poacher sounds; pool_to_ragnarok lara footsteps DTP 953/954/956 at material 17, panther_thrall DTP 12660.
 
-Lara, compared with tru.exe (Wine call log of 0x5935D0 / 0x5953E0 / 0x5B99C0 per tick, `W/LaraSound/wine/corpus/sounds`,
+Lara, compared with tru.exe (Wine call log of 0x5935D0 Sound_CreateInstance / 0x5953E0 Sound_StartAnimEventSound / 0x5B99C0 AnimEvent_PlaySound per tick, `W/LaraSound/wine/corpus/sounds`,
 nodes resolved in memory; l3_main_bedroom jump, run-jump, hang / pull-up, drop, falls) [O-runtime]:
 - **Which records, when**: the same records as ours for each clip pass (EFFECTS.md "Frame records"); tru's 60 Hz step is
   0.50001 frames, so a record at frame k fires on the tick reaching k (`fx::clipEventSpans` kEdge). Chart replays match
   tick for tick from the jump to the hang; the remaining offsets are landing times (traversal).
-- **Material** (record filter and MaterialList input): instance +0x186, the contact face of her last collision update
-  (0x5DCE20), 0xFF with no contact: every record of S1033 (falling) and the landing's frame 0 ran with 255, standing 1
+- **Material** (record filter and MaterialList input): instance +0x186 contactMaterial, the contact face of her last collision update
+  (0x5DCE20 Instance_GroundCheck), 0xFF with no contact: every record of S1033 (falling) and the landing's frame 0 ran with 255, standing 1
   (bedroom floor), hanging 1. Ours: the previous tick's floor contact, 0xFF in the air, the last floor's while hanging /
   climbing [I: tru takes the ledge face].
-- **Selector key** (0x583490 with 0x583440): the worn outfit's index in GlobalInfo's outfit list (generalbank +0xC8 -> +4
+- **Selector key** (0x583490 SoundPlex_SelectorPick with 0x583440 SoundPlex_GetOutfitSelectorKey): the worn outfit's index in GlobalInfo's outfit list (generalbank +0xC8 outfitList -> +4
   {i16 n, i16* ids}: ids 8..35, index = id - 8). lara.drm 2296 (jump effort): -1 -> 2276, 10 / 11 -> 2462, 1 -> silent.
   Ours used key 0 (always the default) [fixed: `SoundPlayer::selectorKey`, `audio::parseOutfitList`].
 - **The outfit's own DTPs**: the player object is the worn outfit, and each outfit DRM carries its own copies of Lara's
@@ -608,7 +608,7 @@ nodes resolved in memory; l3_main_bedroom jump, run-jump, hang / pull-up, drop, 
 - **Death**: S1281 (hard landing) frame records, then the death clip's (2290, 2292, 2288, 2295, 2318), then ~70 starts of
   lara.drm DTP 961 (Overlap -> Reaction on parameter 0 only: impact 30..100 -> volume 0.3..0.5, pitch -1..+3 semitones,
   nothing below 30 -> Assignment category 42, max distance 7000 -> 2288) while the ragdoll tumbles. A second Wine take
-  with 0x593C90 / 0x4F2840 hooked: every 961 start comes from the joint-sound manager's contact channels (returns
+  with 0x593C90 Sound_StartPlex / 0x4F2840 JointSound_UpdateContact hooked: every 961 start comes from the joint-sound manager's contact channels (returns
   0x4F2A26 channel 0 = impact, 0x4F28D5 channel 1 = rolling), i.e. Lara's ragdoll joints are registered joints (the
   registration call is not decoded [U]). Ours (`physics::Scene::ragdollJoints`, `World::collectJointSounds`): each joint
   whose limit acts in a step after not acting is an impact at last step's relative angular speed (degrees/s), DTP 961
@@ -636,66 +636,66 @@ Lara. Replay bike_ride: tick 66 `bike engine start`, rpm 4252 / 7224 / 8822 at t
 
 ### 9.9 Music requests, cinematics [V-exe]
 
-`music` natives (bind 0x7ACB40; thunks 0x79B990 / 0x79B9B0 / 0x79B9D0 → 0x4AA420 / 0x4AA450 / 0x4AA490) work on a
-value `{char* track, i32 slot}`; each float argument is seconds × 30.0 (double at 0x8439B8) truncated by `_ftol` (0x814D20)
+`music` natives (bind 0x7ACB40 NtMusic_ScriptType::BindNatives; thunks 0x79B990 / 0x79B9B0 / 0x79B9D0 → 0x4AA420 MusicNative_Load / 0x4AA450 NtMusic_Play / 0x4AA490 NtMusic_Stop) work on a
+value `{char* track, i32 slot}`; each float argument is seconds × 30.0 (double at 0x8439B8 kFramesPerSecond30D) truncated by `_ftol` (0x814D20)
 into 30 Hz frames, and every fade length is frames × 0.033333335 s:
 
-| fn | Script call | Exe | 0x593EB0(name, fade-out, fade-in, play) |
+| fn | Script call | Exe | 0x593EB0 MusicSlot_RequestTrack(name, fade-out, fade-in, play) |
 |---|---|---|---|
-| 1 | Load(fade-out s) | 0x5942F0 | (track, out, 0, 0) |
-| 2 | Play(fade-out s, fade-in s) | 0x594320 | (track, out, in, 1) |
-| 3 | Stop(fade-out s) | 0x594320 | (null, out, 0, 1) |
+| 1 | Load(fade-out s) | 0x5942F0 Music_RequestLoad | (track, out, 0, 0) |
+| 2 | Play(fade-out s, fade-in s) | 0x594320 Music_RequestPlay | (track, out, in, 1) |
+| 3 | Stop(fade-out s) | 0x594320 Music_RequestPlay | (null, out, 0, 1) |
 
-The player has **8 slots** at 0xCC5260 + slot × 0x528 (loop end 0xCC80C4) [V-exe], each tied to a Mus slot (+0x51C →
-0xCCA9A0 + n × 0x178, 8 of them, end 0xCCB560). Player slot fields: +0x000 loaded track name, +0x100 pending name,
-+0x200/+0x300/+0x400 `.mus` / `.sam` / `.mul` paths, +0x500 pending play flag, +0x501 abort load, +0x502 fading out,
-+0x503 keep loaded after the fade, +0x504, +0x505 play (started, or start when loaded; 0x58BD50 stores the request's
-flag), +0x506 start the stream when ready, +0x508 loading flags, +0x50C fade-in frames, +0x514/+0x518 load buffers,
-+0x51C Mus slot, +0x520 stream, +0x524 loader. Mus slot master: +0x38 gain, +0x3C seconds left, +0x40 target, +0x44
-end-in-done flag, +0x35 done. Retail scripts use slots 0, 1, 2, 6, 7 (logged requests: fn 1 in slots 0/1/7, fn 2 in
+The player has **8 slots** at 0xCC5260 g_MusicPlayerSlots + slot × 0x528 (loop end 0xCC80C4 g_MusicPlayerSlotsEnd) [V-exe], each tied to a Mus slot (+0x51C →
+0xCCA9A0 g_MusSlots + n × 0x178, 8 of them, end 0xCCB560 g_MusicVariables). Player slot fields: +0x000 trackName loaded track name, +0x100 pendingName pending name,
++0x200 musPath/+0x300 samPath/+0x400 mulPath `.mus` / `.sam` / `.mul` paths, +0x500 pendingPlay pending play flag, +0x501 abortLoad abort load, +0x502 fadingOut fading out,
++0x503 keepLoaded keep loaded after the fade, +0x504 flag504, +0x505 play (started, or start when loaded; 0x58BD50 MusicPlayer_LoadTrackFiles stores the request's
+flag), +0x506 startWhenReady start the stream when ready, +0x508 loadingFlags loading flags, +0x50C fadeInFrames fade-in frames, +0x514 loadBuffer0/+0x518 loadBuffer1 load buffers,
++0x51C musSlot Mus slot, +0x520 stream, +0x524 loader. Mus slot master: +0x38 masterVolume gain, +0x3C fadeSecondsLeft seconds left, +0x40 fadeTarget target, +0x44
+end-in-done flag, +0x35 fadeDone done. Retail scripts use slots 0, 1, 2, 6, 7 (logged requests: fn 1 in slots 0/1/7, fn 2 in
 0/1/2/6/7, fn 3 in 0/1); Load is always followed by Play of the same track (`l2_cliffclimb_mus_02` slot 1,
 `l2_waters_of_thailand` slot 7).
 
-- **0x593EB0** (request), names compared with `__stricmp`:
+- **0x593EB0 MusicSlot_RequestTrack** (request), names compared with `__stricmp`:
   - Same track as the slot's: if it is fading out, a Load sets +0x503 (the fade finishes, the track stays loaded but
-    stopped); a Play fades the master back to 1 over the fade-in (0x589370; 0 frames: at once) and drops the pending
-    name. A Play of a loaded, unstarted track starts it (0x591BE0 restarts the sequence, master 0, then the fade-in;
+    stopped); a Play fades the master back to 1 over the fade-in (0x589370 MusicSlot_FadeMaster; 0 frames: at once) and drops the pending
+    name. A Play of a loaded, unstarted track starts it (0x591BE0 Music_StartSequence_591BE0 restarts the sequence, master 0, then the fade-in;
     with a stream the start waits for it, +0x506). Otherwise nothing: **a request for the playing track never
     restarts it**.
   - Another track: becomes pending (+0x100, +0x500, +0x50C). If the slot plays a track and fade-out > 0, the master
     fades to 0 over the fade-out (+0x44 = 1, +0x502 = 1) and the request ends there; otherwise the old track is freed
-    (0x5939F0 → 0x593950) and the new one loaded (0x58BD50: name copied to +0x000, +0x505 = play). **Within one slot
+    (0x5939F0 MusicSlot_FreeTrackOrStop → 0x593950 MusicSlot_FreeTrack) and the new one loaded (0x58BD50 MusicPlayer_LoadTrackFiles: name copied to +0x000, +0x505 = play). **Within one slot
     the new track only loads after the old one has faded out** — no overlap.
   - Stop: with fade-out < 1 frame, or a track not playing (or loading), the slot is freed at once; else the master fades
     to 0 (unless a fade-out already runs) and the pending name is dropped.
-- **0x594D10** (per slot, each frame, unless loading): when the master fade is done (+0x35) the slot frees its track
-  (0x593950: stream stopped at once; 0x583CA0 clears the name, the paths and +0x501..+0x506 but not the pending name)
-  or, with +0x503, stays loaded and stopped (ours stops the voice; a later Play restarts it as the exe restarts the
-  sequence and stream [I]); a stream waiting to start (+0x506)
+- **0x594D10 MusicSlot_Update** (per slot, each frame, unless loading): when the master fade is done (+0x35) the slot frees its track
+  (0x593950 MusicSlot_FreeTrack: stream stopped at once; 0x583CA0 MusicSlot_ClearState clears the name, the paths and +0x501..+0x506 but not the pending name)
+  or, with +0x503 keepLoaded, stays loaded and stopped (ours stops the voice; a later Play restarts it as the exe restarts the
+  sequence and stream [I]); a stream waiting to start (+0x506 streamReadyStart)
   starts with the fade-in; a finished stream frees the slot. With nothing loaded the name clears; then, if not fading,
-  a pending name that differs from the slot's is requested again as (pending, 0, +0x50C, +0x500) — the next frame after
+  a pending name that differs from the slot's is requested again as (pending, 0, +0x50C fadeTime, +0x500 requestFlag) — the next frame after
   the fade-out ended.
-- **Master fade 0x58ADE0** (in 0x595250, game frame time): while |left| > 0.01 s, master += (target − master) / left ×
+- **Master fade 0x58ADE0 Music_UpdateMasterFades** (in 0x595250 Music_UpdateStreamClock, game frame time): while |left| > 0.01 s, master += (target − master) / left ×
   dt and left −= dt, or master = target when left ≤ dt; a fade with +0x44 sets +0x35 once left < 0.01 s. Linear.
-  0x5864E0 then sets each stem's stream volume to fade × volume × mute × master.
+  0x5864E0 MusSlot_ApplyStemVolumes then sets each stem's stream volume to fade × volume × mute × master.
 - **A crossfade is two slots**: e.g. pool_to_ragnarok tick 101 Play `l4_staircase_upper_mus_01` in slot 1 and Stop slot 0
   over 3 s; both play, each with its own fade. A level change, load or quit frees every slot at once and drops pending
-  names (0x593D10 → 0x593BE0). The pause (0x5874B0, 0xCCDE88) holds the whole music update; the music voices are held
+  names (0x593D10 SOUND_StopAllWorldSounds → 0x593BE0 Music_StopAllSlots). The pause (0x5874B0 SOUND_PauseWorldSound, 0xCCDE88 g_SoundWorldPaused) holds the whole music update; the music voices are held
   with the Music bus (§9.11).
 - **Ours** (`audio::MusicPlayer`, `src/audio/MusicPlayer.*`): the 8 slots with these rules, one Mixer voice per started
   track (`Mixer::playMusic` / `setMusic`: master ramped linearly over each tick, stem gains from the slot's
   MusSequencer clocked by the voice's played position, §5.3). Loads are synchronous, so the exe's frames of loading
-  (+0x508) and stream start (+0x506) take no time [I]. Script requests (`script::Runtime::takeMusicRequests`) go to it as
+  (+0x508 loading) and stream start (+0x506) take no time [I]. Script requests (`script::Runtime::takeMusicRequests`) go to it as
   Load / Play / Stop in their slot (unknown slot −1: slot 0, a Stop with −1 stops every slot [I]); ou-game logs each
   request, every slot change (`music slot N plays|loads|fades out|faded out …`), section changes per slot and, twice a
   second while a fade runs, `music masters: slot N <track> <gain> (in|out) …`. The save's `audio.music` keeps per slot
   the track the requests left there and whether it plays (`Runtime::AudioState`); a load replays them (Play with a 2 s
   fade-in, or Load) [I: the exe's scripts ask again].
 Unit music follows the
-scripts: tru.exe has no unit-change switch [V-exe]. Besides the natives, only 0x5B21D0 starts music (slot 0, 2 s fade):
-at a level load (0x5DE040, 0x5DE3E0) with the name the save game keeps at +0x278 (copied from 0xD98F64, which only
-0x5B21D0 itself writes; 0x5DF760 hands it the empty name at every level change, so it stays empty: §9.11 "Loads and the
-music"), and in 0x5B22A0 when the sound it waits for ends. Every unit
+scripts: tru.exe has no unit-change switch [V-exe]. Besides the natives, only 0x5B21D0 Music_SetLevelMusic starts music (slot 0, 2 s fade):
+at a level load (0x5DE040 GAMELOOP_LoadLevelAndWait, 0x5DE3E0 MAIN_LoadLevelWaitAndStartMusic) with the name the save game keeps at +0x278 (copied from 0xD98F64 g_CurrentLevelMusicName, which only
+0x5B21D0 Music_SetLevelMusic itself writes; 0x5DF760 GAMELOOP_LevelChange hands it the empty name at every level change, so it stays empty: §9.11 "Loads and the
+music"), and in 0x5B22A0 Music_Update when the sound it waits for ends. Every unit
 with its own `<unit>_mus_01` names it in its own DRM (31 units, survey of the `*_mus_NN` strings) [V-data]: its scripts
 request it. Ours: `<unit>_mus_01` also plays (slot 0, 1 s fade-in) when Lara enters a unit while no slot holds a track [I]. Replay pool_to_ragnarok [O]: tick 1
 l4_pool_mus_01; tick 101 soundvolume 5674 vt 58 -> unit script 14147 vt 25 -> `l4_staircase_upper_mus_01` (slot 1), stop
@@ -720,32 +720,32 @@ FDY squad mate down, SWP lost her; GAMEPLAY.md "Mercs") start a random DTP of th
   `stopTitleMusic` comes from scripts 6 (constructor), 60 (attract-mode timer), 110 ("Unmuting audio during a movie")
   and 121 (intro movie). Ours: `Music::title`, its own Music-bus voice (not a music player slot), whenever the main menu opens; it stops with a 1.05 s fade
   [I: the envelope as the release curve] when a game starts or a movie plays.
-- **Menu movie sound.** The frontend (0x5DAE20) loops `medsea_loop.bik` through the movie player 0x4A12B0, Bink audio on
-  (track 0: 44.1 kHz stereo sea ambience, about −25 dBFS). Its volume (0x4A0F20 `BinkSetVolume`) is sound category 25 of
+- **Menu movie sound.** The frontend (0x5DAE20 MAIN_FrontEnd) loops `medsea_loop.bik` through the movie player 0x4A12B0 MOVIE_Play, Bink audio on
+  (track 0: 44.1 kHz stereo sea ambience, about −25 dBFS). Its volume (0x4A0F20 Movie_SetVolume `BinkSetVolume`) is sound category 25 of
   globalsoundinfo (below). Ours: decoded once (`video::Movie::decodeAudio`), cut to the video's 30.03 s and looped with
   the picture on Bus::Sfx [I: category 25 lies under the SfxVolume category 4].
 - **Sound categories** (globalsoundinfo.drm DTP 792, struct at +0xE0): +0x04 count 77, +0x00 → 0x84-byte records
   (first word = parent); +0x24 → {music 1, sfx 4, voice 7, …, +0x14 movie 25} — the option sliders MusicVolume /
-  SfxVolume / VoVolume set categories 1 / 4 / 7 (0x477CA0 → 0x589520 / 0x589590 / 0x587140); +0x1C/+0x20 the pause
+  SfxVolume / VoVolume set categories 1 / 4 / 7 (0x477CA0 Options_ApplySettings → 0x589520 Sound_SetMusicVolume / 0x589590 Sound_SetSfxVolume / 0x587140 Sound_SetVoiceVolume); +0x1C/+0x20 the pause
   list {6, 25, 3, 9}: 3 = the only child of music, 6 and 9 = children of sfx, 25 = movie. The voice category and sfx's
   third child 54 are not in it.
-- **Pause.** Opening the pause menu (0x5D4780) calls 0x5874B0 → 0x5873A0(1): the paused bit of every listed category;
-  0x5874D0 clears it. Ours: `Mixer::setWorldPaused` holds every world voice of the Sfx and Music buses while the pause
+- **Pause.** Opening the pause menu (0x5D4780 PauseMenu_Open) calls 0x5874B0 SOUND_PauseWorldSound → 0x5873A0 Sound_SetCategoriesPaused(1): the paused bit of every listed category;
+  0x5874D0 Sound_UnpauseWorld clears it. Ours: `Mixer::setWorldPaused` holds every world voice of the Sfx and Music buses while the pause
   menu or the PDA is open (`world sound held` / `resumed` in the log); Bus::Voice (help lines) plays on, and menu sounds
   pass `PlayParams::world = false` [I: menu sounds are category 54].
-- **Leaving play.** Level change (0x5DF760, 0x5DF8C0) and quitting to the frontend (0x5DAB40) call 0x593D10, which stops
-  every sound and the music and resets the category volumes (0x5895F0); 0x5DF760 then clears the paused bits (0x5874D0)
-  and calls 0x5B21D0 with the empty name, so the next level starts without music until its scripts ask [O, decomp].
+- **Leaving play.** Level change (0x5DF760 GAMELOOP_LevelChange, 0x5DF8C0 GAMELOOP_RequestLevelChangeByName) and quitting to the frontend (0x5DAB40 GAMELOOP_ProcessModeChange) call 0x593D10 SOUND_StopAllWorldSounds, which stops
+  every sound and the music and resets the category volumes (0x5895F0 Sound_ResetCategoryVolumes); 0x5DF760 GAMELOOP_LevelChange then clears the paused bits (0x5874D0 Sound_UnpauseWorld)
+  and calls 0x5B21D0 Music_SetLevelMusic with the empty name, so the next level starts without music until its scripts ask [O, decomp].
   Ours (`audio reset` in the log): New Game, Continue, Load, Treasure Hunt, Revisit, quick load, Quit to Menu and a
   level end's chapter change (`World::onLevelChange`, after the end cinematic and its scripts' last events, before
   `World::startChapter`) stop the music (`Music` state cleared; the unit's music starts afresh), `GameSound::reset`
   (every SoundPlayer instance incl. pending parts, sfxmarker triggers re-armed, script / drowning / bike engine / help
   handles, subtitles, reverb off), `Mixer::stopWorld`, and drop the music requests still queued
   (`script::Runtime::stopAudio`). Movies hold the world sound while they play and stop the main menu sound.
-- **Loads and the music.** A save's music name (+0x278, copied from 0xD98F64 by 0x555CBE) restarts at a level load
-  (0x5DE040 / 0x5DE3E0 → 0x5B21D0, slot 0); 0x5B21D0 is the only writer of 0xD98F64 and 0x5DF760 hands it the empty
+- **Loads and the music.** A save's music name (+0x278 musicName, copied from 0xD98F64 g_CurrentLevelMusicName by 0x555CBE) restarts at a level load
+  (0x5DE040 GAMELOOP_LoadLevelAndWait / 0x5DE3E0 MAIN_LoadLevelWaitAndStartMusic → 0x5B21D0 Music_SetLevelMusic, slot 0); 0x5B21D0 is the only writer of 0xD98F64 g_CurrentLevelMusicName and 0x5DF760 GAMELOOP_LevelChange hands it the empty
   name, so the field is always empty and a load's music comes from the rebuilt level's scripts [O, asm: writers of
-  0xD98F64, callers of 0x5B21D0 / 0x5B2230]. Ours resumes objects without their constructors and keeps Lara's
+  0xD98F64 g_CurrentLevelMusicName, callers of 0x5B21D0 Music_SetLevelMusic / 0x5B2230]. Ours resumes objects without their constructors and keeps Lara's
   trigger-volume membership, so those requests (and the soundvolume's `reverb`) would not come again: the runtime keeps
   per music slot the track the requests left there and whether it plays (§9.9), and the last `reverb` 1 as
   `script::Runtime::AudioState`, saved under `"audio"` (`music`: `[{slot, track, playing}]`), and ou-game replays both
@@ -786,24 +786,24 @@ FDY squad mate down, SWP lost her; GAMEPLAY.md "Mercs") start a random DTP of th
   [I: one mapping for all screens; the main menu script 8 has no sound members of its own]. DTPs 100 / 101 (members
   1589 / 467, scripts 39–45, 121, 128–134) and 140–143, 209–211 (PDA scripts 7, 37) are not mapped [U: their events].
 
-### 9.12 3D rolloff and listener [V-exe 0x5850E0 / 0x585070 / 0x57FD50; V-data globalsoundinfo]
+### 9.12 3D rolloff and listener [V-exe 0x5850E0 Sound_Compute3DAttenuation / 0x585070 Sound_RolloffCurve / 0x57FD50 SoundListener_Update; V-data globalsoundinfo]
 
-globalsoundinfo.drm object data (ObjectBase DTP 792 +0xC8) +0x28 → {f32 max distance 3160.56, f32 min distance 158.03,
-f32 curve 1.0, …, +0x20 0.5, +0x24 0}. A 3D sound's gain (0x5850E0 → 0x585070(−d, −max, −min, curve)): 1 within min,
+globalsoundinfo.drm object data (ObjectBase DTP 792 +0xC8) +0x28 rolloff → {f32 max distance 3160.56, f32 min distance 158.03,
+f32 curve 1.0, …, +0x20 0.5, +0x24 0}. A 3D sound's gain (0x5850E0 Sound_Compute3DAttenuation → 0x585070 Sound_RolloffCurve(−d, −max, −min, curve)): 1 within min,
 0 beyond max, else f = (max − d) / (max − min), gain = (f² − f)·curve + f = f². The emitter's own max (its +0, set when
 > 0) replaces the global one: ours = the innermost Assignment's [14] distance (lara.drm footsteps 5000) [I: which field
-fills the emitter]. The listener (0x8A7F40, updated each frame by 0x57FD50 from the camera position) sits at
+fills the emitter]. The listener (0x8A7F40 g_SoundListener, updated each frame by 0x57FD50 SoundListener_Update from the camera position) sits at
 camera + 0.5 · (Lara − camera) for distances (+0x20) and at the camera for panning (+0x24 = 0); ours puts the one mixer
 listener at that midpoint (`ou::audio::rolloff`, `kSound*`, `GameSound` → `Mixer::setAttenuation`, main.cpp
 `setListener`). Before this the Mixer's FMOD default `1 / clamp(d, 1, 10000)` applied with the listener at the camera:
 Lara's own footsteps ~300 units away played at about −50 dB, every unit ambience further down — the "most chapter
 sounds do not play" report.
 
-### 9.13 Envelope sustain and release [V-exe 0x590CE0 / 0x587A90 / 0x587B80; V-data]
+### 9.13 Envelope sustain and release [V-exe 0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope / 0x587A90 cdc::SoundPlexEnvelope::StepCurveKey / 0x587B80 cdc::SoundPlexEnvelope::Stop; V-data]
 
-0x590CE0 marks key flags bit 0 / bit 1 as the curve's loop start / end; 0x587A90 steps key to key, and on reaching the
+0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope marks key flags bit 0 / bit 1 as the curve's loop start / end; 0x587A90 cdc::SoundPlexEnvelope::StepCurveKey steps key to key, and on reaching the
 loop end while not stopped jumps to loop start + 1 (loop start = loop end: holds there). A loop end without a loop
-start only requests the release (vfunc 4). Stop (0x587B80, states 1/4/5) sets every curve whose second u16 is 0 to its
+start only requests the release (vfunc 4). Stop (0x587B80 cdc::SoundPlexEnvelope::Stop, states 1/4/5) sets every curve whose second u16 is 0 to its
 loop end (or the last key) so the following keys play out; an envelope with no sustain and no such curve stops at once.
 Survey of the 1120 sfxmarker sounds (82 units): 717 volume curves, 514 hold a sustain key, 53 end at 0 without a loop,
 150 hold a non-zero last key; all 717 carry the release u16 = 0. Ours ignored the loops: every sustained ambience
@@ -813,12 +813,12 @@ curve past its last key ends the voice even when that key is not 0]. generalbank
 1.0 until stopped, then fades over 1.05 s. Tests `SoundPlex.EnvelopeSustainHoldsUntilStopThenReleases`,
 `SoundPlex.RolloffFollowsGlobalSoundInfo`.
 
-### 9.14 SoundComponent slots (object loops) [V-exe 0x58D6A0 / 0x593D50 / 0x5B69C0; V-data]
+### 9.14 SoundComponent slots (object loops) [V-exe 0x58D6A0 / 0x593D50 SoundComponent::Command / 0x5B69C0 AnimEvent_RunCameraPadCommand; V-data]
 
-ObjectBase +0xA8 count, +0xAC {Plex*, i16 segment, i16}[count] (0x58D6A0 builds instance +0x248 from it). Event
-records of kind 2 with command 0x60 (0x5B69C0: a1 & 0xFF ≠ 0xFF, slot = a2 & 0xFF, action = a2 >> 8) run 0x593D50:
+ObjectBase +0xA8 soundSlotCount count, +0xAC soundSlots {Plex*, i16 segment, i16}[count] (0x58D6A0 SoundComponent::SoundComponent builds instance +0x248 soundComponent from it). Event
+records of kind 2 with command 0x60 (0x5B69C0 AnimEvent_RunCameraPadCommand: a1 & 0xFF ≠ 0xFF, slot = a2 & 0xFF, action = a2 >> 8) run 0x593D50:
 action 0 releases the slot's sound, 1 starts it unless it plays, others restart it, at the slot segment with the
-instance material; the component's sounds end with the instance (0x58D740). 129 of 794 objects have slots, 114 hold
+instance material; the component's sounds end with the instance (0x58D740 SoundComponent::Destroy). 129 of 794 objects have slots, 114 hold
 2619 such records: waterfalls and gutters (birth list: start), sa_uo_flush_gate / ar_uo_reward_door / grinders / gears
 (clip start / stop), ignitables, motorcycle (accelerate / donut), bats, thralls, tigers. Ours: `fx::ObjectFx::soundSlots`,
 `Event::slotSound`, `fx::System::slotSound` from birth lists and every clip span (Lara, enemies, script objects),
@@ -834,30 +834,30 @@ script; RMS of the Sfx + Voice mix) [O]:
 | `--load chapter-1` (l1_seatop) | −76.8 dB | −20.2 dB | 142 anim (0) |
 | `--load chapter-2` (l2_cliffclimb) | −71.0 dB | −15.2 dB | 871 anim (3), 13 sfxmarker, 7 slot (waterfalls) |
 
-### 9.15 FMOD DSPs, sound categories, SFX reverb [V-exe 0x587620 / 0x582EC0 / 0x58DAD0 / 0x58DD80 / 0x586DB0 / 0x582200 / 0x582270 / 0x582B70; V-data]
+### 9.15 FMOD DSPs, sound categories, SFX reverb [V-exe 0x587620 SOUND_CreateDspForEffectType / 0x582EC0 SOUND_SetDspEffectParams / 0x58DAD0 SoundEffect_AttachDsp / 0x58DD80 SoundCategories_Update / 0x586DB0 SOUND_InitFmod / 0x582200 SfxReverb_Attach / 0x582270 SOUND_SetSfxReverbParams / 0x582B70 SOUND_SetReverbEnvironment; V-data]
 
-- **Effect types** (0x587620 → System::createDSPByType): 1 chorus, 2 compressor, 3 distortion, 4 echo, 5 parametric EQ,
-  6 flange, 7 highpass, 8 lowpass, 9 normalize, 10 pitch shift, 11 (Free)reverb; 0 or other = no DSP. 0x582EC0 sets the
+- **Effect types** (0x587620 SOUND_CreateDspForEffectType → System::createDSPByType): 1 chorus, 2 compressor, 3 distortion, 4 echo, 5 parametric EQ,
+  6 flange, 7 highpass, 8 lowpass, 9 normalize, 10 pitch shift, 11 (Free)reverb; 0 or other = no DSP. 0x582EC0 SOUND_SetDspEffectParams sets the
   parameters from `params*` (seconds × 1000 → ms for chorus/echo/normalize delays, compressor makeup × 100, bytes →
   float); `audio::Effect` keeps them in FMOD parameter order. Highpass / lowpass: {cutoff Hz, resonance}; EQ {centre Hz,
   bandwidth octaves, linear gain}.
-- **Effect nodes** (0x58DEF0 → 0x58DAD0): an own channel group with the DSP added (ChannelGroup::addDSP), the child plays
+- **Effect nodes** (0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect → 0x58DAD0 SoundEffect_AttachDsp): an own channel group with the DSP added (ChannelGroup::addDSP), the child plays
   into it. Survey (`ou-audio scan`, 25 138 SoundPlex DTPs in the install; test `AudioReal.EffectAndOscillatorNodesAllUnits`:
   6147 in the 82 units + lara / generalbank / motorcycle): 8 Effect nodes in the units, 4 without a DSP, 2 highpass
   (2500 Hz, l2_cliffhall(_b) DTP 11053), 2 lowpass (7000 Hz, DTP 11054); the install adds lowpasses at 1825 / 2182 Hz.
   No other type occurs. The 2–3 Oscillator nodes have duration ≤ 0 (silent).
 - **Sound categories**: globalsoundinfo object data (ObjectBase +0xC8) +4 count 77, +8 records of 0x84: +0x68 parent
-  (-1 root, walked by 0x5832C0), +0x7C effect {u16 type, u16, params*} attached by 0x58DD80 each update. Only 58
+  (-1 root, walked by 0x5832C0 SoundCategory_IsDescendantOf), +0x7C effect {u16 type, u16, params*} attached by 0x58DD80 SoundCategories_Update each update. Only 58
   (parametric EQ 175 Hz, 3.5 oct, ×1.75) and its child 59 (8200 Hz, 4.4 oct, ×0.2) carry one; 18 Assignments name
   category 59. Ours: a voice runs its Effect nodes (inner first), then its innermost Assignment's category chain up to the
   root [I: the group order].
-- **SFX reverb**: at init (0x586DB0) a FMOD_DSP_TYPE_SFXREVERB unit is created and hung on the master group's DSP head
-  with dry level −10000 mB (0x582200), i.e. a wet send. Each update 0x582270 sets its 13 I3DL2 parameters from the
-  environment block globalsoundinfo +0x2C (default room −10000 mB = off). The script `reverb` native 1 (0x4AA750 →
-  0x582B70) copies 13 words over that block: soundvolumes' vt 58 calls it on a member of the unit's globals script (e.g.
+- **SFX reverb**: at init (0x586DB0 SOUND_InitFmod) a FMOD_DSP_TYPE_SFXREVERB unit is created and hung on the master group's DSP head
+  with dry level −10000 mB (0x582200 SfxReverb_Attach), i.e. a wet send. Each update 0x582270 SOUND_SetSfxReverbParams sets its 13 I3DL2 parameters from the
+  environment block globalsoundinfo +0x2C reverbEnvironment (default room −10000 mB = off). The script `reverb` native 1 (0x4AA750 ScriptNative_Reverb →
+  0x582B70 SOUND_SetReverbEnvironment) copies 13 words over that block: soundvolumes' vt 58 calls it on a member of the unit's globals script (e.g.
   +16, its value points to inline floats in the unit DRM). Replay pool_to_ragnarok [O, log]: tick 100 `reverb
   l4_ragnarok_room: room -2538 mB, decay 2.01 s, reverb 2000 mB` (room HF −1918, HF ratio 0.20, diffusion 60, density 92,
-  HF ref 12000). The preset path 0x582B90 ("FX Reverb changed", index 0..9 from saves / unit data) only stores an index
+  HF ref 12000). The preset path 0x582B90 SOUND_SetFxReverb ("FX Reverb changed", index 0..9 from saves / unit data) only stores an index
   that nothing applies to the DSP [I]; registry `UseReverb` [U].
 - **Ours** (`audio::Dsp`, `audio::SfxReverb`, `Mixer::setReverb`): biquads per voice; the reverb is a Freeverb-style tank
   whose comb feedback gives the decay time, HF damping the HF ratio, an input one-pole the room HF, pre-delays the
@@ -865,16 +865,16 @@ script; RMS of the Sfx + Voice mix) [O]:
   World voices of the Sfx and Voice buses feed it, music does not [I]. It is reset to off on leaving play. Render a DTP
   offline: `ou-audio render <game> 'pc-w\l2_cliffhall.drm' --id 11054 -o out.wav [--reverb <13 values from the log>]`.
 
-### 9.16 Physics joint sounds (doors, gates, levers, gears, plates) [V-exe 0x4F2B00 / 0x4F3540 / 0x4F2840 / 0x4E76A0; V-data]
+### 9.16 Physics joint sounds (doors, gates, levers, gears, plates) [V-exe 0x4F2B00 JointSoundManager::Register / 0x4F3540 JointSoundManager::Update / 0x4F2840 JointSound_UpdateContact / 0x4E76A0 PhysicsJoint_UpdateLimits; V-data]
 
 Moving uber sections and rigid bodies are heard through their Havok joints, not their animations.
 
-- **Registration.** Uber joint records (0x74 bytes, created by state action 9 / `multibody` 0x4D8340 → 0x4D8000) hold
-  +0x10 a SoundPlex and +0x24 where it plays; 0x4D8000 hands them to the joint-sound manager (global 0xA14028, built by
-  0x4F3410 at physics init) with 0x4F2B00(joint, sound, where) and sets joint flag 0x800 (0x4D9AB0). Class-34 rigid
-  bodies do the same from their joint record (physical data +0x2C → +0x64 sound, +0x61 where; 0x6B6440); the rope
-  joint 0x493B50 registers too [U: not decoded]. 0x4F2B50 drops a joint when it goes (0x4D6220, 0x4D5120, the world's
-  joint-removed callback 0x48E1E0). Where (0x4F1E10): 0 the pivot in body A's frame (the world: fixed), 1 in body B's,
+- **Registration.** Uber joint records (0x74 bytes, created by state action 9 / `multibody` 0x4D8340 Uber_ReadMultibodyJoints → 0x4D8000 Uber_CreateJoint) hold
+  +0x10 a SoundPlex and +0x24 soundWhere where it plays; 0x4D8000 Uber_CreateJoint hands them to the joint-sound manager (global 0xA14028 g_JointSoundManager, built by
+  0x4F3410 JointSoundManager_Init at physics init) with 0x4F2B00 JointSoundManager::Register(joint, sound, where) and sets joint flag 0x800 (0x4D9AB0 PhysJoint_SetSoundFlag). Class-34 rigid
+  bodies do the same from their joint record (physical data +0x2C jointRecord → +0x64 sound, +0x61 where; 0x6B6440 RigidObject_CreatePhysics); the rope
+  joint 0x493B50 RopeJoint_Init registers too [U: not decoded]. 0x4F2B50 JointSoundManager_RemoveJoint drops a joint when it goes (0x4D6220 Physics_RemoveJointById, 0x4D5120 Uber_RemoveAllJoints, the world's
+  joint-removed callback 0x48E1E0). Where (0x4F1E10 JointSound_GetPosition): 0 the pivot in body A's frame (the world: fixed), 1 in body B's,
   2 halfway. Survey (all 794 object DRMs, joints reachable from state actions and transitions): 230 uber joint records,
   every one with a sound; 85 not a TimeIn (silent) — doors (ma_uo_bedroom_door, ma_rb_shadow_door_b, ar_ei_thor_slide /
   valgrind doors, ms_rb_tomb_door), gates (ms_ani_entrance_gate, chapel gates), levers (ar_uo_wall_lever,
@@ -883,38 +883,38 @@ Moving uber sections and rigid bodies are heard through their Havok joints, not 
   the press plates, ca_rb_traproom_door, ca_rb_crusher_slim, ca_rb_wall_hpole_door, ar_rb_jammed_gear,
   ca_rb_calendar_center_a, ca_rb_active_throne_b. Push blocks' joints (type 7) are TimeIns except ma_pu_thor_pillar's.
 - **The graphs** are Overlaps of layers under Reactions on the sound instance's game parameters (§9.1 type 9): parameter
-  0 = instance +0x28 (impact), 1 = +0x2C (linear speed, units/s), 2 = +0x30 (angular speed, degrees/s). E.g.
+  0 = instance +0x28 params (impact), 1 = +0x2C linearSpeed (linear speed, units/s), 2 = +0x30 angularSpeed (angular speed, degrees/s). E.g.
   ms_ani_entrance_gate: three Envelope loops on parameter 1 (1..3 units/s → volume 0..0.5 / 0.4 / 0.8, pitch on 0..5) and
   a clunk on parameter 0; ms_rb_tomb_door: creaks on parameter 2 in bands (0.01..1 zero below / zero above) and hits on 0;
   sa_uo_shiva_left_scale: three layers on parameter 2 (0.01..2 degrees/s).
-- **Every frame** (0x4F3540 from the game loop): 0x4F3120 makes a contact for each registered joint whose bodies are both
-  awake (body +0x15C bit 0 clear, 0x4D9000; 0x4D8FD0 wakes, 0x4D8FF0 puts to sleep) and 0x4F22C0 fills it by engine
-  joint type: 1 (hinge) parameter 2 = relative angular velocity · axis (0x4DA560) × 57.2958; 3 (prismatic) parameter 1
-  = relative linear velocity · axis (0x4DA5F0); 2 both; 0xB (fixed), 5, 8, 9, 0x10, 0x11 other measures. Contacts are
-  sorted by body pair (0x4F20E0 key), merged (0x4F3450), matched with last frame's (0x4F31A0 hands the voices over);
-  0x4F32E0 releases channel 1 of the contacts that went (0x5527F0(4)) and runs 0x4F2CD0 → 0x4F2840 on the rest:
+- **Every frame** (0x4F3540 JointSoundManager::Update from the game loop): 0x4F3120 JointSoundManager_CollectContacts makes a contact for each registered joint whose bodies are both
+  awake (body +0x15C flags bit 0 clear, 0x4D9000 PhysBody_IsAsleep; 0x4D8FD0 PhysBody_ClearFixed wakes, 0x4D8FF0 PhysBody_Sleep puts to sleep) and 0x4F22C0 JointSound_FillContact fills it by engine
+  joint type: 1 (hinge) parameter 2 = relative angular velocity · axis (0x4DA560 PhysJoint_GetRelAngularSpeed) × 57.2958; 3 (prismatic) parameter 1
+  = relative linear velocity · axis (0x4DA5F0 PhysJoint_GetRelLinearSpeed); 2 both; 0xB (fixed), 5, 8, 9, 0x10, 0x11 other measures. Contacts are
+  sorted by body pair (0x4F20E0 JointSound_MakeBodyPairKey key), merged (0x4F3450 JointSound_MergeDuplicateContacts), matched with last frame's (0x4F31A0 JointSound_MatchPreviousContacts hands the voices over);
+  0x4F32E0 JointSound_ReleaseGoneContacts releases channel 1 of the contacts that went (0x5527F0 cdc::ResolveDecompressor::Slot4_ReleaseRequest(4)) and runs 0x4F2CD0 JointSound_UpdateContact_4F2CD0 → 0x4F2840 JointSound_UpdateContact on the rest:
   channel 1 (rolling) starts when the contact has no live voice and gets parameters 1 / 2 and the position every frame;
   channel 0 (impact) starts on a frame with an impact (else, when it lives: the stronger impact replaces parameter 0, a
   weaker one sets 0). Both play the same graph, so a voice hears only its own layers.
-- **Impacts.** The Havok constraint setup (0x4E76A0) checks each limited axis (flag 2): inside lo < x < hi → state 0;
-  found at a limit after being inside → state 1 / 2, and with flag 0x800 the world's joint-impact callback (+0x201C =
-  0x48E1C0 → 0x4F2E40) gets {joint, speed along the axis (rad/s or units/s), 0, upper?}; 0x4F2200 makes a channel-0
+- **Impacts.** The Havok constraint setup (0x4E76A0 PhysicsJoint_UpdateLimits) checks each limited axis (flag 2): inside lo < x < hi → state 0;
+  found at a limit after being inside → state 1 / 2, and with flag 0x800 the world's joint-impact callback (+0x201C jointImpactCallback =
+  0x48E1C0 → 0x4F2E40 JointSound_OnJointImpact) gets {joint, speed along the axis (rad/s or units/s), 0, upper?}; 0x4F2200 JointSound_InitImpactContact makes a channel-0
   contact with that speed (× 57.2958 for angular joints).
-- **Joint FX** (record +0x60 on, +0x64 body, +0x68 / +0x6C linear / angular thresholds, +0x70 event list; 0x4D5E60):
+- **Joint FX** (record +0x60 fxOn on, +0x64 fxBody body, +0x68 linearThreshold / +0x6C angularThreshold linear / angular thresholds, +0x70 eventList event list; 0x4D5E60 JointFx_Update):
   event records with selector 0 run at creation, 9 / 0xB when the angular speed rises above / falls below +0x6C, 10 / 0xC
-  for the linear one (0x5BA1C0). Only 8 joints have them (ar_ei_thor_valgrind_door, ms_ani_tentacle_gearl, the shiva
+  for the linear one (0x5BA1C0 ObjectEvents_RunWithMatrix). Only 8 joints have them (ar_ei_thor_valgrind_door, ms_ani_tentacle_gearl, the shiva
   scales, ca_uo_thor_statue_arms), all effect records (particles), no sounds [V-data]; not run by ours.
 - **Ours** (`formats::UberJoint::sound`, `physics::ObjectPhysics::jointSound`, `game::World::jointSounds`,
   `game::LimitHit`, `game::WakeTimer`, `GameSound::jointSounds`): every tick after the physics step, each simulated uber
   joint (hinge / prismatic) and each class-34 joint the game moves (press plates, `multibody` motor joints, hinge doors)
   that has a sound and is awake — moving (uber joints: above 1 unit/s or 1 degree/s), or within 0.5 s of moving; a joint
   never seen moving (spawned at rest) is asleep, as a settled Havok body is deactivated [I: Havok's thresholds and timer,
-  body +0x108; our Jolt joint bodies never sleep] — is listed with its speed (hinge degrees/s, prismatic units/s, signed) and an impact when it
+  body +0x108 sleepTimer; our Jolt joint bodies never sleep] — is listed with its speed (hinge degrees/s, prismatic units/s, signed) and an impact when it
   reached a limit this tick (the speed before the step [I]; a joint found at a limit is no impact; limits within 0.5 units
-  / 0.25 degrees [I]); GameSound keeps the two voices per joint as 0x4F2840 does and releases them when the joint leaves
+  / 0.25 degrees [I]); GameSound keeps the two voices per joint as 0x4F2840 JointSound_UpdateContact does and releases them when the joint leaves
   the list (logged `joint sound <object> uid u joint j start / impact / stop`). Multi-axis uber joints (types 5 / 7:
   shiva scales, push blocks) and fixed joints are not simulated, so they stay silent [U]; rigid-body collision sounds
-  (0x48DF90: contacts with material-pair sounds 0x5893D0, dust 0x4F1EB0) are not done.
+  (0x48DF90 PhysWorld_ProcessCollisionContacts: contacts with material-pair sounds 0x5893D0 CollisionSound_PlayMaterialPair, dust 0x4F1EB0 JointSound_SpawnDust) are not done.
 
 ## 10. Validation
 

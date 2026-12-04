@@ -23,18 +23,18 @@
   ]
  },
  "status": {
-  "Library": 2560,
-  "Named-only": 1051,
+  "Library": 2559,
+  "Named-only": 1052,
   "Reimplemented-cited": 1889,
   "Unknown": 13268
  },
  "status_bytes": {
-  "Library": 540967,
-  "Named-only": 295466,
+  "Library": 540649,
+  "Named-only": 295446,
   "Reimplemented-cited": 846711,
-  "Unknown": 2322439
+  "Unknown": 2322777
  },
- "nonlib_bytes": 3464616,
+ "nonlib_bytes": 3464934,
  "cited_bytes": 846711,
  "cited_pct_of_nonlib_bytes": 24.44,
  "library_families": {
@@ -135,32 +135,32 @@
    "bytes": 28
   }
  },
- "citations": 12581,
- "citing_files": 297,
+ "citations": 12604,
+ "citing_files": 298,
  "citation_kinds": {
   "data": 1,
-  "data_symbol": 862,
-  "func_entry": 11233,
-  "func_interior": 413,
+  "data_symbol": 864,
+  "func_entry": 11235,
+  "func_interior": 432,
   "vftable": 72
  },
  "distinct_addresses_by_kind": {
   "data": 1,
   "data_symbol": 333,
-  "func_entry": 2922,
-  "func_interior": 270,
+  "func_entry": 2923,
+  "func_interior": 271,
   "vftable": 62
  },
  "citations_by_subsystem": {
-  "docs/re": 3396,
-  "game": 3006,
-  "docs/formats": 1346,
-  "docs/gameplay": 1236,
+  "docs/re": 3403,
+  "game": 3011,
+  "docs/formats": 1351,
+  "docs/gameplay": 1239,
   "docs/audit": 572,
   "script": 498,
   "tests": 346,
   "fx": 275,
-  "formats": 224,
+  "formats": 227,
   "docs/roadmap": 214,
   "tools/wine-ref": 190,
   "docs/research": 125,
@@ -425,8 +425,8 @@
  },
  "confidence": {
   "none": 7457,
-  "low": 7221,
-  "medium": 4068,
+  "low": 7220,
+  "medium": 4069,
   "high": 22
  },
  "with_switch": 464,

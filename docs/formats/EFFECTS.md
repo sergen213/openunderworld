@@ -10,7 +10,7 @@ Evidence scripts (private work dir): `scratch/fxd.py`, `pdef.py`, `pdefsurvey.py
 ## Survey [O]
 
 - 232 `fx_*` objects in the bigfile namelist (torches, waterfalls/splashes/spouts, steam, snow, surf, sun, sparks, …),
-  plus `particle.drm` (always loaded, tru.exe 0x5D4090) and effect data on weapons, enemies, crates, Lara.
+  plus `particle.drm` (always loaded, tru.exe 0x5D4090 FX_LoadParticleObjects) and effect data on weapons, enemies, crates, Lara.
 - Across all units: 424 placed objects carry particle definitions (3269 intros, 5434 definitions); heaviest units
   l6_ship_exterior 236, l5_valaskjalf 201, l2_junglehub 163 particle-object intros. `fx*` objects alone: 205 objects
   with effect data, 2011 definitions, 389 enabled birth records, 1908 particle textures (all present in their DRM).
@@ -20,41 +20,41 @@ Evidence scripts (private work dir): `scratch/fxd.py`, `pdef.py`, `pdefsurvey.py
 ## Object section [O]
 
 Object section (type 11) +0 / +4 / +8 are DTP resource references: +0 ObjectBase (rtype 25), +4 event list (rtype 20),
-+8 **GenericFXObject** (rtype 32). (`formats::objectLights` reads the light list from ObjectBase +0x3C; tru.exe
-0x546710 reads it from GenericFXObject +0x3C/+0x40 — [U] whether that helper's input is right for every object.)
++8 **GenericFXObject** (rtype 32). (`formats::objectLights` reads the light list from ObjectBase +0x3C numAnims; tru.exe
+0x546710 FX_CreateEffectLight reads it from GenericFXObject +0x3C lightCount/+0x40 lights_40 — [U] whether that helper's input is right for every object.)
 
-### GenericFXObject (tru.exe 0x547B40 command switch and the per-class creators)
+### GenericFXObject (tru.exe 0x547B40 FX_RunEffectCommand command switch and the per-class creators)
 
 | off | class | record | creator |
 |-----|-------|--------|---------|
 | +0x04 / +0x08 | effect map | u16 n, 4-byte `{id, class, index}` | case 0x2F |
-| +0x0C / +0x10 | particle emitters | 0x17C | 0x543F70 |
-| +0x14 / +0x18 | class 1 | 0x2C | 0x545810 [U: ribbon?] |
-| +0x1C / +0x20 | class 2 glows (prim 0x82) | 0x58 | 0x536B70, update 0x535FA0, draw 0x536280 — implemented, "Glows" |
-| +0x24 / +0x28 | class 3 | 0xB8 | 0x537230 [U] |
-| +0x2C / +0x30 | class 4 | 0x64 | 0x53D100 [U] |
-| +0x34 / +0x38 | class 5 screen filters (prim 0x85) | 0x28 | 0x535CC0, draw 0x5469A0 ("Screen filters" below) |
-| +0x3C / +0x40 | effect lights (prim 6) | 0x24 | 0x546710 → 0x5C35D0 — implemented, "Lights" |
-| +0x44 / +0x48 | class 7 instance fades | 0x0C | 0x52C920: instance fade (+0x1B4/+0x1B8, 4096 = 1) [O] — implemented, "Instance fades" |
-| +0x54 / +0x58 | class 8 | 0x3C | 0x5310A0 |
-| +0x5C / +0x60 | class 9 | 0x10 | 0x5471A0 |
-| +0x64 / +0x68 | texture lists `{u32 n, ids[n]}` | | referenced by particle +0x114 |
+| +0x0C / +0x10 | particle emitters | 0x17C | 0x543F70 FX_StartParticleEmitter |
+| +0x14 / +0x18 | class 1 | 0x2C | 0x545810 FX_CreateRibbon_545810 [U: ribbon?] |
+| +0x1C / +0x20 | class 2 glows (prim 0x82) | 0x58 | 0x536B70 FX_CreateGlow, update 0x535FA0, draw 0x536280 FX_DrawGlow — implemented, "Glows" |
+| +0x24 / +0x28 | class 3 | 0xB8 | 0x537230 FX_StartLightning [U] |
+| +0x2C / +0x30 | class 4 | 0x64 | 0x53D100 FX_StartClass4Effect [U] |
+| +0x34 / +0x38 | class 5 screen filters (prim 0x85) | 0x28 | 0x535CC0 FX_StartScreenFilter, draw 0x5469A0 FX_DrawScreenFilter ("Screen filters" below) |
+| +0x3C / +0x40 | effect lights (prim 6) | 0x24 | 0x546710 FX_CreateEffectLight → 0x5C35D0 LIGHT_CreateDynamic — implemented, "Lights" |
+| +0x44 / +0x48 | class 7 instance fades | 0x0C | 0x52C920 FX_StartInstanceFade: instance fade (+0x1B4/+0x1B8 fadeTarget, 4096 = 1) [O] — implemented, "Instance fades" |
+| +0x54 / +0x58 | class 8 | 0x3C | 0x5310A0 FX_StartBurnMap |
+| +0x5C / +0x60 | class 9 | 0x10 | 0x5471A0 FX_StartClass9Effect |
+| +0x64 / +0x68 | texture lists `{u32 n, ids[n]}` | | referenced by particle +0x114 textureList |
 
 ### Event list (object +4) and commands [O]
 
-Records `{u16 info, u16 frame, u8 event, …, command}`, size `8 + (info >> 12) * 4`, end `0xFFFF` (0x5BA000). `info & 3`:
+Records `{u16 info, u16 frame, u8 event, …, command}`, size `8 + (info >> 12) * 4`, end `0xFFFF` (0x5BA000 ObjectEvents_RunMatching). `info & 3`:
 1 effect callback; `info & 4` disabled; `info & 0x3F0` filter. Instance birth runs event 0 unless ObjectBase byte 3 bit 0
-(oflags 0x01000000) is set (0x5BA480 / 0x5BA650). Animation event lists (DTP rtype 19, per clip) use the same records,
-gated by key frame (0x5BA0D0) [not used yet]. Command: u16 type + 3 u16 args. Particles: 3 (idx, segment, segment 2),
+(oflags 0x01000000) is set (0x5BA480 INSTANCE_InitModelBirthEffects / 0x5BA650 INSTANCE_InitAfterModelChange). Animation event lists (DTP rtype 19, per clip) use the same records,
+gated by key frame (0x5BA0D0 AnimEvents_RunKeyFrameRange) [not used yet]. Command: u16 type + 3 u16 args. Particles: 3 (idx, segment, segment 2),
 0x1D, 0x20, 4 (on every segment). Other types: lights 0x11, sounds, camera shake, pad rumble, … [not implemented].
 
-### Particle emitter definition (0x17C) — from 0x543F70 (emitter copy) and disassembly
+### Particle emitter definition (0x17C) — from 0x543F70 FX_StartParticleEmitter (emitter copy) and disassembly
 
 | off | meaning |
 |-----|---------|
 | +0x00 | key 0 size (ftol → emitter key +4) [O]; sprite half-width [I] |
 | +0x04 / +0x05 | flags; +0x04 & 0x80 model particle [O] |
-| +0x06 | mode: 0 free, 1 attached, 2 one persistent particle [I from 0x540B80 `local_430`] |
+| +0x06 | mode: 0 free, 1 attached, 2 one persistent particle [I from 0x540B80 Fx_UpdateEmitters `local_430`] |
 | +0x0A / +0x0C | segment / second segment (shape 7 line), −127 none [O] |
 | +0x10 / +0x6C | shell radius max / min (emitter +0x90 / +0x92, 0x5445B8) [O] |
 | +0x14 / +0x20 | velocity / random range per axis; spawn velocity = (v + rand·range) × 0.5 [O 0x542112] |
@@ -64,33 +64,33 @@ gated by key frame (0x5BA0D0) [not used yet]. Command: u16 type + 3 u16 args. Pa
 | +0x46 / +0x7C | particle life (30 Hz frames; key times scale ×2 ticks, 0x54223F) / ± variance [O] |
 | +0x48 | rate: per 60 Hz tick rate×0.5, < 0: 0.5/−rate; < 0.5 → random spawn (0x5446EB, 0x540C0B) [O] |
 | +0x4C | position offset [O] |
-| +0x5A / +0x5C | camera-distance fade band (particle +0xB8/+0xBA, 0x54B1A6) [O] |
-| +0x60 / +0x64 | on-screen size fade ×255 (particle +0xA4/+0xA5) [O] |
+| +0x5A / +0x5C | camera-distance fade band (particle +0xB8 camFadeNear/+0xBA camFadeFar, 0x54B1A6) [O] |
+| +0x60 / +0x64 | on-screen size fade ×255 (particle +0xA4 screenSizeFadeMin/+0xA5 screenSizeFadeMax) [O] |
 | +0x68 | spawn shape: 0 sphere shell, 1 hemisphere, 2/3/4 circle XY/XZ/YZ, 7 line + sphere, 5/6 mesh, 8 camera circle, 9 ? [O switch; geometry partly I] |
-| +0x74 / +0x78 | camera range for emitting (emitter +0x2C/+0x30 squared) [O] |
+| +0x74 / +0x78 | camera range for emitting (emitter +0x2C camRangeMinSq/+0x30 camRangeMaxSq squared) [O] |
 | +0x80 / +0x84 / +0x86 | last size (≥ 0) / its variance / key 0 variance [O] |
 | +0x94 / +0x96 / +0xAA | radial-velocity / velocity-frame / offset-frame segments (−127 none) [O] |
 | +0xB1 / +0x91 | texture frame rate (0 random) / start frame [O]; 255 = over life [I] |
 | +0xB8 / +0xBC / +0xC0 / +0xCE | key 1 colour / size / variance / time % [O] |
 | +0xC4 / +0xC8 / +0xCC / +0xD0 | key 2 likewise [O]; key present if colour ≠ 0 or size ≥ 0; colour 0 = interpolated |
 | +0xE0..+0xEC | per-key height/width ×16 [O] |
-| +0x88 | `>> 5 & 3` water side (emitter `+0x3D >> 4`, particle `+0xA7 & 3`): 1 only while the camera is under water (0x5EA390 → DAT_00AD7DBC, view `+0xEC`), 2 only while it is not; checked at spawn (0x540B80, before the camera range) and draw (0x54AEC0 / 0x549C00) [O]. Bubbles are 1 (wp_* fire defs 22–26, the speargun's all, fx_bubbles_*), flashes / smoke / rain / falls 2; 107 objects use it. Class 4 (0x53D100) has the same pair at its def `+0x1D` (0x5488A0) [not implemented] |
+| +0x88 | `>> 5 & 3` water side (emitter `+0x3D >> 4`, particle `+0xA7 & 3`): 1 only while the camera is under water (0x5EA390 Camera_IsUnderwater → 0xAD7DBC g_CameraUnderwater, view `+0xEC`), 2 only while it is not; checked at spawn (0x540B80 Fx_UpdateEmitters, before the camera range) and draw (0x54AEC0 FX_DrawParticleSprites / 0x549C00 FX_DrawParticleWaterGated) [O]. Bubbles are 1 (wp_* fire defs 22–26, the speargun's all, fx_bubbles_*), flashes / smoke / rain / falls 2; 107 objects use it. Class 4 (0x53D100 FX_StartClass4Effect) has the same pair at its def `+0x1D` (0x5488A0 FX_DrawGlow_guess) [not implemented] |
 | +0xF4 / +0xF6 / +0xF8 / +0xFC | rotation / range / spin / spin range, degrees (×4096/360) [O]; spin unit [I] |
 | +0x110 / +0x114 | texture id / → texture list (list wins) [O] |
-| +0x11C..+0x11F | per-key blend, low 3 bits: 1 alpha, 2 additive, 3 opaque, 4 rev-subtract, 5 DESTCOLOR/SRCALPHA (0x52AE60) [O] |
+| +0x11C..+0x11F | per-key blend, low 3 bits: 1 alpha, 2 additive, 3 opaque, 4 rev-subtract, 5 DESTCOLOR/SRCALPHA (0x52AE60 FX_BlendModeFromKey) [O] |
 | +0x174..+0x177 | atlas cols, rows, frames, first frame (1-based) [O] |
 
-Runtime: emitter 0x19x bytes, particle 0x130 bytes (`JobHarness_fxParticleUpdate` 0x54D810 → type switch on +0xB0 & 0x1F;
-draw `JobHarness_fxParticleDraw` 0x54BAB0 → sprites 0x54AEC0). RNG: LCG ×0x41C64E6D + 0x3039, bits 16..30 (as tru.exe).
+Runtime: emitter 0x19x bytes, particle 0x130 bytes (`JobHarness_fxParticleUpdate` 0x54D810 JobHarness_fxParticleUpdate::Run → type switch on +0xB0 & 0x1F;
+draw `JobHarness_fxParticleDraw` 0x54BAB0 JobHarness_fxParticleDraw::Run → sprites 0x54AEC0 FX_DrawParticleSprites). RNG: LCG ×0x41C64E6D + 0x3039, bits 16..30 (as tru.exe).
 
 ## Rendering
 
 Instances of objects with oflags 0x40000000 (fx proxies, bullet hits, squibs, camera anchors, …) are not drawn:
-`InstanceDrawable` 0x5B5CA0 returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing,
+`InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing,
 back-to-front, depth-tested without writes, `tex × colour × 2`.
 
-- Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80, unless def
-  `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 then builds the quad with 0x549500 on the world XY plane at the
+- Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80 Fx_UpdateEmitters, unless def
+  `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 FX_DrawParticleSprites then builds the quad with 0x549500 FX_BuildFlatSpriteQuad on the world XY plane at the
   particle's z (half sizes `size` × `size·yScale`, rotated), not facing the camera. TRU's water rings around a
   treading Lara or a shark use it (drawn camera-facing they stood up as a halo). Those rings (lara particles 171/172,
   176, 179–182, 190, …) are refraction materials (screen-space offset of the back buffer by a ring normal map), drawn
@@ -98,11 +98,11 @@ back-to-front, depth-tested without writes, `tex × colour × 2`.
   water for them (GL blits before the fx anyway); sampling the pre-water copy showed the seabed through the sea as
   dark brown rings.
 
-- Depth bias [O]: def `+0x15E` (s16) → emitter `+0x10C` → particle `+0x28`, flag 0x200; the sprite draw (0x54B0E8)
+- Depth bias [O]: def `+0x15E` depthBias (s16) → emitter `+0x10C` depthBias → particle `+0x28` depthBias, flag 0x200; the sprite draw (0x54B0E8)
   uses `z + bias` (≥ 16) for fades and, with flag 0x400, as the projected depth. Torch flames use −158 (their origin
   sits inside the sconce). We scale the quad about the eye by `(z + bias) / z`: same screen footprint, nearer depth [I].
 - Segment fields < 0 name HInfo markers (slot 2, 0x20 bytes: `+4` u16 id, `+8` float3 position, `+0x14` float3 Euler,
-  segment frame) by `-id` (0x46DA20; ids ≥ 100 come from a runtime list and −125 from 0x538570 [U], both fall back to
+  segment frame) by `-id` (0x46DA20 Instance_GetHInfoMarkerMatrix; ids ≥ 100 come from a runtime list and −125 from 0x538570 FX_BuildMarker125Matrix_guess [U], both fall back to
   the root as the exe does when nothing matches). Splash edges emit along the line between markers −7 and −8 with
   velocity/offset in marker −5's frame (`physics::HMarker`, `FxReal.MarkerSegmentsResolve`).
 
@@ -117,43 +117,43 @@ back-to-front, depth-tested without writes, `tex × colour × 2`.
 
 ## Animation events and combat [O unless marked]
 
-- An object's animation list (ObjectBase `+0x54` count, `+0x58` 12-byte entries `{i16 anim, i16, u32 event-list DTP
+- An object's animation list (ObjectBase `+0x54` animCount count, `+0x58` animList_58 12-byte entries `{i16 anim, i16, u32 event-list DTP
   id, char* name}`) gives each clip an event list (DTP rtype 19): a u32 header, then records in the object-event
   layout (`8 + (info >> 12) * 4` bytes, end `0xFFFF`). `frame` = 30 Hz clip frame. `info & 0x3F0 >> 4` = surface
-  material filter (0 any, else it must equal the instance material, instance `+0x186`, tru.exe 0x5BBFD0), `info & 4`
-  disabled, `info & 0xC00` variant: frame-windowed runs take variant 0 only; a run with a variant (tru.exe 0x5B26C0,
+  material filter (0 any, else it must equal the instance material, instance `+0x186` material_186, tru.exe 0x5BBFD0 AnimEvent_RunEffectRecords), `info & 4`
+  disabled, `info & 0xC00` variant: frame-windowed runs take variant 0 only; a run with a variant (tru.exe 0x5B26C0 AnimEvent_FireRecordsInWindow,
   `param >> 10 & 3`) takes that variant's records whatever their frame (`System::runVariant`; rewards' `pickup` lists
   keep their fade there, info 0x2401). Type-0 records with a pointer at `+0xC` are skipped.
   Parsed into `ObjectFx::clips`; `System::runEvents` (frame span) and `System::play` (one-shot instance, later frames
   fire as ticks pass).
   An effect record of event byte 0x2C runs only with the snow amount (never set); event byte 0x2D only on an instance
-  not in water (material ≠ 2, 3; 0x5BBFD0): bullet_hit / bullet_hit_shotgun(_underwater) sparks 61/63 (11/14) and
+  not in water (material ≠ 2, 3; 0x5BBFD0 AnimEvent_RunEffectRecords): bullet_hit / bullet_hit_shotgun(_underwater) sparks 61/63 (11/14) and
   glow 2, the only users (`Event::suppressed`). The fire lists themselves carry no water condition: `fire` and
-  `fire_submerged` differ only in their sounds; the water side is the particle defs' (`+0x88` above).
-- Material = collision face byte `+0x10` (tru.exe 0x6F06B0 copies the floor face's to Lara's `+0x186`). From
+  `fire_submerged` differ only in their sounds; the water side is the particle defs' (`+0x88` flags_88 above).
+- Material = collision face byte `+0x10` (tru.exe 0x6F06B0 Lara_UpdateSurfaceMaterial copies the floor face's to Lara's `+0x186` contactMaterial). From
   bullet_hit's per-material lists and Lara's footstep lists: 1 stone (most faces), 2/3 water (Lara: 2 in water),
   4 dirt, 5 ice, 6 wood, 7 metal, 8 carpet, 9 snow, 11 plaster, 12 glass, 13 unbreakable glass, 14 sand, 15 mud,
   16 pipe, 17/18/19/20 stone/unpaved variants, 21 thin metal, 22 grass, 23 flesh (dark-red blood), 24 flesh?,
   25 electrical, 26 wood, 27 stone, 28 leaves, 29 goo [names I, from bullet_hit's state names + colours].
-- Hitscan impacts (0x6C64D0 → 0x6B7030): the ammo object's data `+0x3C` (above water) / `+0xA8` (under water) is an
+- Hitscan impacts (0x6C64D0 Weapon_HitscanHit → 0x6B7030 Weapon_SpawnHitObject): the ammo object's data `+0x3C` hitObject (above water) / `+0xA8` hitObjectUnderwater (under water) is an
   object id (`pr_handgunbullet` 53 `bullet_hit` / 61 `bullet_hit_underwater`; shotgun 68); that object is born at
   the hit (Z on the normal) with the hit material and its `idle` clip events start the surface's particles (stone:
-  87–90 + sparks 61/63; flesh: blood 20–24). Weapon data `+0xE6` names the ammo object. Bodies use material 23 [I].
+  87–90 + sparks 61/63; flesh: blood 20–24). Weapon data `+0xE6` ammoObject names the ammo object. Bodies use material 23 [I].
 - Muzzle: the weapon object's `fire` / `fire_submerged` clip events (`wp_handgun` defs 0–7, 9, 10, 22–26 at frame
   0) run on the weapon instance, so their segment fields resolve to the gun model's own HInfo markers in the gun's
   world frame (the drawn model). Flashes sit on −10 (handgun, shotgun, speargun, rifles; −30 / −40..−45 the rifles'
   star), −1 (tranquilizer, which has no −10), −13 the ejection port, −20..−25 points along the barrel; every marker's
-  −Y is the barrel. Lara's guns ride her grip markers (weapon data `+0xB8` / `+0xBA`: 7 right, 5 left; two-handed 5)
-  with the marker's frame; enemies' ride the marker their weapon record names (enemy data component `+0x20` record
-  `{+2 gun object, +8 segment field}`, 0x614950: poachers −75 on segment 48), and ou-game draws that gun there.
-  The shot origin is a separate field, weapon data S+0x14 (`+0xF4`; 0x6ADBB0 → 0x615930, < 0 marker, ≥ 0 segment):
+  −Y is the barrel. Lara's guns ride her grip markers (weapon data `+0xB8` gripMarkerRight / `+0xBA` gripMarkerLeft: 7 right, 5 left; two-handed 5)
+  with the marker's frame; enemies' ride the marker their weapon record names (enemy data component `+0x20` componentListHead record
+  `{+2 gun object, +8 segment field}`, 0x614950 EnemyWeapon_Attach: poachers −75 on segment 48), and ou-game draws that gun there.
+  The shot origin is a separate field, weapon data S+0x14 (`+0xF4` shotOrigin_F4; 0x6ADBB0 Weapon_GetShotOrigin → 0x615930 Model_GetSegmentFieldFrame, < 0 marker, ≥ 0 segment):
   handgun / speargun −10, uzi / assault rifle −1, tranquilizer −15, akrifle −30, shotgun / Mjolnir 0 (the root
   segment). A shotgun blast's pellets share one run of the `fire` list (it is the weapon's animation, once per
   trigger pull). `CombatReal.MuzzleAtGunMarkers`, `AiReal.PoachersFireAndBatsBite`.
 - `ou-game` runs Lara's and every enemy's current clip events each tick on their posed bones (Lara: `lara` object,
   floor material / 2 swimming / 3 submerged [I]); `object:clip` clips (weapon, vehicle) are skipped.
 - Other commands in these lists: 6 glows and 0x11 lights (muzzle / metal-hit light), 0x15/0x1A/0x18/0x1B stops — see
-  "Glows" / "Lights"; 9 (class 3), 0xD (0x481B50), 0xE/0xF (0x481CC0/CF0) — not implemented.
+  "Glows" / "Lights"; 9 (class 3), 0xD (0x481B50 Padshock_StartByName), 0xE/0xF (0x481CC0 Rumble_SetShock0/CF0) — not implemented.
 - Model particles (def `+4 & 0x80`, e.g. casings) are drawn as 1.5-unit sprites in their key colour [I]. Defs with a
   material (`+0x168`, or `+0x16C` list) are material particles — see "Material particles".
 - Viewed 2026-10-29 (GL + Vulkan, `tests/replays/poacher_firefight.txt`, l4_ballcourt `--spawn 17520,10383,2650,180`,
@@ -162,9 +162,9 @@ back-to-front, depth-tested without writes, `tex × colour × 2`.
 
 ## Material particles [O data, I reduction]
 
-`0x543F70` takes the material path when def `+0x168` (one material, resource relocation to a type-10 section) or
-`+0x16C` (pointer to `{u32 n, material ids[n]}`, picked per particle like a texture list; 993 defs) is set; `+0x110` /
-`+0x114` are then unused. Survey of every object: 1077 `+0x168` defs over ~25 material families. The material's own
+`0x543F70` FX_StartParticleEmitter takes the material path when def `+0x168` (one material, resource relocation to a type-10 section) or
+`+0x16C` material2 (pointer to `{u32 n, material ids[n]}`, picked per particle like a texture list; 993 defs) is set; `+0x110` textureId /
+`+0x114` textureList are then unused. Survey of every object: 1077 `+0x168` defs over ~25 material families. The material's own
 shaders draw the sprite; we reduce the composite pixel shaders (disassembled) to three cases:
 
 - **Refraction** (a material texture entry from the engine-global table class 9 `BackBufferTexture` plus a category-3
@@ -183,12 +183,12 @@ shaders draw the sprite; we reduce the composite pixel shaders (disassembled) to
   in the sprite frame (tru.exe's particle vertices: normal toward the viewer, tangent −∂pos/∂u, the VS's binormal
   cross(tangent, normal) = −∂pos/∂v; rendercap10 VB of call 19971575); f = sat(−n.z) (world down), t =
   sat((2f − c100.x) / (c100.y − c100.x)), s = t²(3 − 2t); rgb = texture × (mix(c135, c133, s) + vertex colour), alpha
-  = texture alpha × vertex alpha, both raw bytes / 255 (0x5498C0 repacks the particle colour unscaled), then the fog
-  LUT (c22 = 0 for 6946: none). c133 / c135 are the colours of lights 0 and 1 of the effect's light record: def `+0x170`
-  → three 0x18-byte lights `{u8 r, g, b, a, …, +0x14 kind}` (the GenericFXObject header holds them, e.g. 6945 `+0xD8`:
-  (75, 44, 14) and two black lights); 0x543F70 gives the emitter a slot for (owner, record) (0x52D4D0, emitter
-  `+0x18F`, particle `+0xA6`), 0x53E320 fills its 0xA0-byte InstanceParams each frame (direction from the kind, colour
-  bytes / 255; c132 / c134 = light directions, unread by 655), 0x5498C0 hands the slot to the draw. Captured c133 =
+  = texture alpha × vertex alpha, both raw bytes / 255 (0x5498C0 FxEmitter_SubmitLitDraw repacks the particle colour unscaled), then the fog
+  LUT (c22 = 0 for 6946: none). c133 / c135 are the colours of lights 0 and 1 of the effect's light record: def `+0x170` lightRecord
+  → three 0x18-byte lights `{u8 r, g, b, a, …, +0x14 kind}` (the GenericFXObject header holds them, e.g. 6945 `+0xD8` lights_D8:
+  (75, 44, 14) and two black lights); 0x543F70 FX_StartParticleEmitter gives the emitter a slot for (owner, record) (0x52D4D0 FxLight_AcquireSlot, emitter
+  `+0x18F`, particle `+0xA6`), 0x53E320 FxEmitter_UpdateLightParams fills its 0xA0-byte InstanceParams each frame (direction from the kind, colour
+  bytes / 255; c132 / c134 = light directions, unread by 655), 0x5498C0 FxEmitter_SubmitLitDraw hands the slot to the draw. Captured c133 =
   (0.294, 0.173, 0.055), c135 = 0, c100 = (0, 1) in all 172 smoke draws of the frame.
 - Others: the first non-normal-map texture × colour with the material's blend.
 
@@ -198,9 +198,9 @@ before the water surfaces), so refraction does not see the sea or earlier sprite
 
 ## FX point sets [O]
 
-Unit data (Level `+0x74`) `+0x120` u32 count, `+0x124` → 0x70-byte records (l3_main_bedroom: 230): `+0x00` matrix
-(identity seen), `+0x40` name* ("FXPointSet50069", "fx_heat_haze50001"), `+0x44` id, `+0x58` event-list DTP id,
-`+0x5C` float (12642 / 9482; cull distance [U]), `+0x60` u32 point count (2 in all), `+0x64` → points, 0x50 bytes
+Unit data (Level `+0x74` unitData) `+0x120` fxPointSets_120 u32 count, `+0x124` fxPointSets_124 → 0x70-byte records (l3_main_bedroom: 230): `+0x00` matrix
+(identity seen), `+0x40` name* ("FXPointSet50069", "fx_heat_haze50001"), `+0x44` id, `+0x58` eventListDtpId event-list DTP id,
+`+0x5C` cullDistance float (12642 / 9482; cull distance [U]), `+0x60` pointCount u32 point count (2 in all), `+0x64` → points, 0x50 bytes
 `{D3D row-major matrix, u8 0xFF, …}`. The event list (DTP rtype 34) is `{u32 GenericFXObject DTP id, records as the
 object event list}`; the GenericFXObject (here fx_fire's 6702, its materials and textures) is bundled in the unit DRM.
 Records `cmd 3 (def, 1, 2)` run line emitters from point 0 (segment 1) to point 1 (segment 2); cmd 0xB starts a class-5
@@ -219,16 +219,16 @@ point sets' class-5 screen filter (finish bloom, "Screen filters"), drawn since.
 Command 6 (a1 index, a2 segment) or the effect map; at birth only records with `+0 & 1`. Record: `+0` flags (1 birth,
 2 rotation jitter, 4 ignores the instance fade, 0x10 random colour phase, 0x20 fixed start position, `>> 6 == 1`
 draw mode 2), `+1` kind (1 sprite; all 415 records), `+2` segment, `+8` → colour list `{n, rgba[n]}` cycled every
-`+0x10` frames (± `+0xF`) with a prev→cur lerp (0x548D40), `+0xC` id (stop commands), `+0x12`/180 facing threshold,
+`+0x10` colourFrames frames (± `+0xF` colourFrameJitter) with a prev→cur lerp (0x548D40 Color_LerpRGBA), `+0xC` id (stop commands), `+0x12` facingThreshold/180 facing threshold,
 `+0x14/+0x16` start size, `+0x18/+0x1A` end size (growth `(end/start − 1)/life` per frame), `+0x1C` life (≤ 0 forever),
-`+0x20/+0x22` fade in/out frames, `+0x24` depth bias (z ≥ 20), `+0x26` low nibble facing mode (±1/2/3 = local ±X/Y/Z of
+`+0x20/+0x22` fade in/out frames, `+0x24` depthBias depth bias (z ≥ 20), `+0x26` facingMode low nibble facing mode (±1/2/3 = local ±X/Y/Z of
 `+0x28`, or `+0x28 → +0x2A` vector; alpha × (dot − 1 + threshold) [I scale]), `+0x2C..+0x38` rotation / spin (degrees),
-`+0x3C` texture-list rate, `+0x3D` draw condition on 0x5EA390 (a camera mode [U]; 1 = never drawn by us), `+0x40`
-texture (0 → `particle.drm` texture 130, the 0x8AA77C model's first frame), `+0x44` texture list, `+0x48` offset,
-`+0x4E/+0x50` camera-distance fade band. Mode 1 fades RGB (0x52AE20) → drawn additive, mode 2 fades alpha → alpha
-[I: D3D states]. Size [O 0x536280 -> 0x49F820 / 0x52B670]: the sprite's NDC half-size is 2 × size × scale / z × 4/3
-(x also × 1 / aspect: 0x5C59F0), with no projection term, so a glow keeps its screen size whatever the field of view;
-ours draws world half-sizes of size × (8/3) tan(fov y / 2) (1.105 × at 45°). A faded instance (`+0x1B4` ≠ 0, not
+`+0x3C` textureListRate texture-list rate, `+0x3D` drawCondition draw condition on 0x5EA390 Camera_IsUnderwater (a camera mode [U]; 1 = never drawn by us), `+0x40`
+texture (0 → `particle.drm` texture 130, the 0x8AA77C g_ParticleModel model's first frame), `+0x44` textureList texture list, `+0x48` offset,
+`+0x4E/+0x50` camera-distance fade band. Mode 1 fades RGB (0x52AE20 Color_ScaleRGB) → drawn additive, mode 2 fades alpha → alpha
+[I: D3D states]. Size [O 0x536280 FX_DrawGlow -> 0x49F820 View_ProjectPointToNDC / 0x52B670]: the sprite's NDC half-size is 2 × size × scale / z × 4/3
+(x also × 1 / aspect: 0x5C59F0 Display_GetAspectXScale), with no projection term, so a glow keeps its screen size whatever the field of view;
+ours draws world half-sizes of size × (8/3) tan(fov y / 2) (1.105 × at 45°). A faded instance (`+0x1B4` fade ≠ 0, not
 instance flag 0x400000, glow flag 4 clear) draws its glows at 1 − fade (< 4 / 4096: not drawn) in place of their own
 fade in / out.
 Commands 0x15/0x1A fade out the instance's glows with id a1 (−1 all), 0x18/0x1B remove them. Glows of transient
@@ -239,8 +239,8 @@ Used by: muzzle flashes (`wp_*` `fire`), impact flashes (`bullet_hit` `idle` by 
 ## Lights (class 6) [O unless marked]
 
 Command 0x11 (a1 index, a2 segment). Record: `+0` kind, `+2` timed life, `+6` segment, `+0xA` rgb, `+0xE` rgb2,
-`+0x11 & 1` birth, `+0x12` radius, `+0x14` radius2, `+0x16` duration (−1 forever), `+0x18/+0x1A` fade in/out [I],
-`+0x20` light DTP id (type, cone, falloff, flicker; `formats::lightFromDtp`). Colour rgb/255 → rgb2 and radius →
+`+0x11 & 1` birth, `+0x12` radius_12 radius, `+0x14` radius2, `+0x16` duration (−1 forever), `+0x18/+0x1A` fade in/out [I],
+`+0x20` lightDtpId light DTP id (type, cone, falloff, flicker; `formats::lightFromDtp`). Colour rgb/255 → rgb2 and radius →
 radius2 over a timed life [I]. ou-game: endless lights born with placed objects are scene lights with their DTP
 falloff; all others (muzzle 300 units / 2 frames, metal impacts 400) use 4 reserved slots (linear falloff, point) [I].
 Fixtures switched by clips (`fx_light_chapel_fill` / `fx_light_source_chapel` / `ma_ani_dynamic_light` `on` / `off`
@@ -255,28 +255,28 @@ that spawn (also at the parent commit; RenderPerf investigating).
 ## Screen filters (class 5) [O unless marked]
 
 Command 0xB (a1 index) or the effect map; at birth only records with `+1 & 1` (none in the game data). Record (0x28):
-`+0x02` fade-in, `+0x04` rgba, `+0x09` id (stop commands), `+0x0A` fade-out, `+0x0C` hold (−1 forever), `+0x0E` / 128
-intensity, `+0x10` radius, `+0x12` / 4096 player mix, `+0x14` filter-resource DTP id (plain), `+0x18` screen-centre
-term, `+0x1C` second effect (0x546340); 30 Hz frames. Prim type 0x85 on the 0xAE4D04 list, drawn by 0x548BF0 → 0x5469A0:
+`+0x02` fadeIn fade-in, `+0x04` rgba, `+0x09` id (stop commands), `+0x0A` fadeOut fade-out, `+0x0C` hold (−1 forever), `+0x0E` intensity / 128
+intensity, `+0x10` radius, `+0x12` playerMix / 4096 player mix, `+0x14` filterResourceDtpId filter-resource DTP id (plain), `+0x18` screenCentreTerm screen-centre
+term, `+0x1C` secondEffect second effect (0x546340 FX_DrawFilterSecondEffect); 30 Hz frames. Prim type 0x85 on the 0xAE4D04 g_FxPrimList list, drawn by 0x548BF0 FX_DrawPrimList → 0x5469A0 FX_DrawScreenFilter:
 weight = intensity × fade-in / hold / fade-out × (1 − d² / radius²) when radius ≠ 0, d from mix(camera, player instance
-0xE7F094, player mix) to the owner; `+0x18` ≠ 0 also scales by the owner's projected distance from the screen centre and
+0xE7F094 g_PlayerInstance, player mix) to the owner; `+0x18` ≠ 0 also scales by the owner's projected distance from the screen centre and
 an occlusion fade (sun glares). With a resource the weight goes to `0x52C480(resource, w)` → render device vfunc 0x5C
-(0x5074E0), which sums it into the device's effect accumulators; without one a full-screen colour quad (`0x52B860`,
-mode 1 when alpha = 0x80, else 2). A stop fades an endless filter out from the end of its fade-in (0x52F580 type 0x85).
+(0x5074E0 cdc::PCRenderDevice::AddScreenFilter), which sums it into the device's effect accumulators; without one a full-screen colour quad (`0x52B860` FX_DrawScreenTintQuad,
+mode 1 when alpha = 0x80, else 2). A stop fades an endless filter out from the end of its fade-in (0x52F580 FX_StopPrim type 0x85).
 
-Filter resource (DTP rtype 16, 0x31C0 bytes; also 0x4547D0's cinematic tables, CINEMATICS.md): each block sums
+Filter resource (DTP rtype 16, 0x31C0 bytes; also 0x4547D0 Cinematic_ApplyDofFilter's cinematic tables, CINEMATICS.md): each block sums
 weight × value (tables + round(t × w), saturating) and is topped up with the identity for what the weights leave below
-1 (0x517570 / 0x51AE50). Curves are 9 tables of 256 bytes = a 3×3 matrix: `0x519470` packs tables 3c..3c+2 into one
+1 (0x517570 PCColorDOFEffect_FillIdentity / 0x51AE50 PCFinishEffect_FillIdentity). Curves are 9 tables of 256 bytes = a 3×3 matrix: `0x519470` PCFinishEffect_PackCurveTexture packs tables 3c..3c+2 into one
 256×1 texture (R, G, B) per input channel c [I which channel].
 
 | block | effect | fields | drawn |
 |---|---|---|---|
-| +0x0000 | PCColorDOFEffect (sum 0x516E70, draw 0x5177E0) | `+0x130E` enable, `+0x130C` depth curve, `+0x130D` scene matrix, `+0x1300` blur (sum ≤ 4) × device +0x1330 [U, 1 here], `+0x1304` alpha (≤ 1), `+0x1308` tint RGB, `+0x1310` / `+0x1314` depth range (own with `+0x130F`, else the scene's [U]), `+0x0000` scene matrix, `+0x0900` overlay matrix, `+0x1200` depth curve | scene through the scene matrix; half-size copy through the overlay matrix [I: ours after the blur], blurred, × tint, blended over by alpha (× depth curve over the view distance [I: distance, not z]) |
+| +0x0000 | PCColorDOFEffect (sum 0x516E70 PCColorDOFEffect_Accumulate, draw 0x5177E0 cdc::PCColorDOFEffect::EffectDrawable::EffectDrawable) | `+0x130E` enable, `+0x130C` useDepthCurve depth curve, `+0x130D` useSceneMatrix scene matrix, `+0x1300` blur (sum ≤ 4) × device +0x1330 blurScale [U, 1 here], `+0x1304` alpha (≤ 1), `+0x1308` tint RGB, `+0x1310` depthNear / `+0x1314` depthFar depth range (own with `+0x130F` ownDepthRange, else the scene's [U]), `+0x0000` scene matrix, `+0x0900` overlayMatrix overlay matrix, `+0x1200` depthCurve depth curve | scene through the scene matrix; half-size copy through the overlay matrix [I: ours after the blur], blurred, × tint, blended over by alpha (× depth curve over the view distance [I: distance, not z]) |
 | +0x1320 | second ColorDOF accumulator | as above | not enabled by the data seen [U] |
-| +0x2640 | PCFinishEffect (sum 0x51AAB0, draw 0x51AEF0) | `+0x909` enable, `+0x900` blur (≤ 4), `+0x904` amount (≤ 2), `+0x90A` curves, `+0x908` all 9 tables (else the diagonal) | half-size copy blurred (0x519F20: down to level ceil(r), back up by 4-tap bilinear steps, the fraction blended), composited by PS `oC0.rgb = M(c) + c · (c.a · a)`, `oC0.a = a` (rendercap10 calls 1565373 / 13365863), blended SRCALPHA/ONE with a = amount × 127.5 / 255: the frame gains a · (M(c) + α_b · a · c), α_b = w² + (1 − w) after a fraction pass blended at w = 1 − round((ceil(r) − r) · 255) / 255 (the 4-tap passes write their vertex alpha), else 1 (ours since 2026-11-20, BUGS OU-REN-010) |
-| +0x2F74 | PCFeedbackEffect (sum 0x51A190, draw 0x51A530) | floats keep (<= 1), amount (<= 1), blur (<= 4), zoom x / y (<= 4), two angles; `+0x1C` colour, `+0x20` enable | scene x keep, + the (blurred, zoomed / turned) previous frame x colour x amount; ours as well: the post output (before the HUD) is copied at the end of each frame the effect runs into a persistent half-size texture with mips (0x509630 -> 0x51A2E0), the next frame draws it (nothing on the first frame: no copy yet, +0x3D) |
-| +0x2F60 | PCNoiseEffect (sum 0x51B110, draw 0x51B1D0) | `+0` colour, `+4` alpha (<= 255), `+8` cells (<= 255), `+0xC` [U], `+0x10` enable | 10 x 8 quads of a noise texture at random offsets, alpha-blended; ours: hash noise |
-| +0x2FA4 | view fog (0x512D60, always, also with fullscreen effects off) | `+0` enable, `+4` colour R, G, B, `+8` near, `+0xC` far, `+0x10` curve (256), `+0x110`/`+0x114`/`+0x118` height fog near / far / curve | the frame's fog for TRU's shaders (`fx::FogSum`, RENDERING.md "After geometry"); height fog unused |
+| +0x2640 | PCFinishEffect (sum 0x51AAB0 PCFinishEffect_Accumulate, draw 0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw) | `+0x909` enable, `+0x900` blur (≤ 4), `+0x904` amount (≤ 2), `+0x90A` useCurves curves, `+0x908` allTables all 9 tables (else the diagonal) | half-size copy blurred (0x519F20 PCRender_MipBlur: down to level ceil(r), back up by 4-tap bilinear steps, the fraction blended), composited by PS `oC0.rgb = M(c) + c · (c.a · a)`, `oC0.a = a` (rendercap10 calls 1565373 / 13365863), blended SRCALPHA/ONE with a = amount × 127.5 / 255: the frame gains a · (M(c) + α_b · a · c), α_b = w² + (1 − w) after a fraction pass blended at w = 1 − round((ceil(r) − r) · 255) / 255 (the 4-tap passes write their vertex alpha), else 1 (ours since 2026-11-20, BUGS OU-REN-010) |
+| +0x2F74 | PCFeedbackEffect (sum 0x51A190 PCFeedbackEffect_Accumulate, draw 0x51A530 cdc::PCFeedbackEffect::EffectDrawable::EffectDrawable) | floats keep (<= 1), amount (<= 1), blur (<= 4), zoom x / y (<= 4), two angles; `+0x1C` colour, `+0x20` enable | scene x keep, + the (blurred, zoomed / turned) previous frame x colour x amount; ours as well: the post output (before the HUD) is copied at the end of each frame the effect runs into a persistent half-size texture with mips (0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame), the next frame draws it (nothing on the first frame: no copy yet, +0x3D) |
+| +0x2F60 | PCNoiseEffect (sum 0x51B110 PCNoiseEffect_Accumulate, draw 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable) | `+0` colour, `+4` alpha (<= 255), `+8` cells (<= 255), `+0xC` [U], `+0x10` enable | 10 x 8 quads of a noise texture at random offsets, alpha-blended; ours: hash noise |
+| +0x2FA4 | view fog (0x512D60 ViewFog_AddFogBlock, always, also with fullscreen effects off) | `+0` enable, `+4` colour R, G, B, `+8` near, `+0xC` fogFar far, `+0x10` curve (256), `+0x110` heightFogNear/`+0x114` heightFogFar/`+0x118` heightFogCurve height fog near / far / curve | the frame's fog for TRU's shaders (`fx::FogSum`, RENDERING.md "After geometry"); height fog unused |
 
 Ours: `fx::System::screenFilter` sums the running filters (camera, Lara) into `render::ScreenFilter`; the post pass
 (`shaders/filter.glsl`, GL + Vulkan) applies the scene matrix, the ColorDOF overlay and the finish bloom; blur level r =
@@ -289,13 +289,13 @@ The prologue corridor fire's point sets run fx_fire 6702 record 0 (resource 4190
 0.625, radius 1580 around Lara): the strong amber glow on the walls and Lara in the close capture, nothing in the near /
 far captures (Lara > 1580 from every set), as there. Compared 2026-10-29 (`fire_rubble_close.png` vs GL + Vulkan,
 `--fov 50`): the walls now glow as in the original; the flames stay smaller than its large white-hot tongues. Flame
-defs scale their rate by segment distance / def `+0x164` (3160 here; 0x543F70 → 0x5386F0 `rate × dist / v`); applied,
-the fire is ~5× sparser than the capture. Resolved: 0x53F430 / 0x53F200 build each point set as an instance of the particle object whose segments 1.. are the points (segment 0 at their mean) and run its list as an event sequence (0x535EB0, not a birth), so the factor is the line length / 3160 as applied now (`Emitter::rateScale`); the remaining density difference is not in the rate rule [U].
+defs scale their rate by segment distance / def `+0x164` (3160 here; 0x543F70 FX_StartParticleEmitter → 0x5386F0 FX_EmitterLineRateScale `rate × dist / v`); applied,
+the fire is ~5× sparser than the capture. Resolved: 0x53F430 FX_StartPointSets / 0x53F200 FX_StartPointSetInstance build each point set as an instance of the particle object whose segments 1.. are the points (segment 0 at their mean) and run its list as an event sequence (0x535EB0 Fx_StartEventSequence, not a birth), so the factor is the line length / 3160 as applied now (`Emitter::rateScale`); the remaining density difference is not in the rate rule [U].
 
-Tints (no resource, 0x5469A0 -> 0x52B860): the record colour over the screen, added when its alpha is 0x80 (mode 1),
+Tints (no resource, 0x5469A0 FX_DrawScreenFilter -> 0x52B860 FX_DrawScreenTintQuad): the record colour over the screen, added when its alpha is 0x80 (mode 1),
 else blended by alpha / 128; faded in / out; intensity and radius do not apply. Sun glares (`+0x18` = s): weight x max(0,
 1 - (r / 0.65) / s), r = the owner's distance from the screen centre in half-screens (x / 512, y / 448), x an occlusion
-fade moving 0.25 per frame (0x535C50; ours: a collision ray from the camera [I]).
+fade moving 0.25 per frame (0x535C50 FX_ScreenFilterOwnerVisible; ours: a collision ray from the camera [I]).
 
 Lara's death / damage filters: every `death_*` clip starts filter 1 at frame 0 (resource 858: fade in 80, hold 61,
 out 20 frames, intensity 70 / 128, player mix 1) and filter 2 at frame 20 (black tint `7f000000`, fade in 90, hold 120);
@@ -324,36 +324,36 @@ per frame (ticks + draw) after 30 warm-up frames; mean of 3 runs each (live effe
 (*) runs 1-2; run 3 was 10.66 / p95 15.11 (a stall in that run alone). The effects cost 0.04-0.2 ms on Vulkan and
 0.13-0.4 ms on GL ([I] GL is draw-call bound: one draw per effect batch).
 
-## Commands (0x547B40) and classes [O]
+## Commands (0x547B40 FX_RunEffectCommand) and classes [O]
 
 Every command type the switch dispatches; "used" = records in object birth / animation lists (survey of every object
 DRM, `scratch/cmdsurvey.py`). Classes by GenericFXObject list:
 
 | cmd | target | used | ours |
 |---|---|---|---|
-| 1 / 2 | 0x536070 / 0x536250 glow prims from a global colour table | 0 | — |
-| 3, 0x1D, 0x20, 4 | particles (0x543F70) | 32 512 | yes |
-| 5, 0x16 | class 1 ribbons (0x545810) | 107 (Lara birth, tiger / merc / tentacle clips) | yes ("Ribbons") |
+| 1 / 2 | 0x536070 FX_CreateGlowPrim / 0x536250 FX_CreateGlowPrimWithByte glow prims from a global colour table | 0 | — |
+| 3, 0x1D, 0x20, 4 | particles (0x543F70 FX_StartParticleEmitter) | 32 512 | yes |
+| 5, 0x16 | class 1 ribbons (0x545810 FX_CreateRibbon_545810) | 107 (Lara birth, tiger / merc / tentacle clips) | yes ("Ribbons") |
 | 6 | class 2 glows | 563 | yes |
-| 7 / 8 | 0x52E130 / 0x53AB30 (global switches) [U] | 0 | — |
-| 9, 0x19 | class 3 lightning / beams (0x537230) | 100 | yes ("Lightning") |
-| 0xA, 0xC | class 4 (0x53D100, 0x64 bytes; prim with own segments) [U: blast ring] | 0 (only particle.drm has records) | no |
+| 7 / 8 | 0x52E130 Weather_SetSnow / 0x53AB30 Weather_SetRain (global switches) [U] | 0 | — |
+| 9, 0x19 | class 3 lightning / beams (0x537230 FX_StartLightning) | 100 | yes ("Lightning") |
+| 0xA, 0xC | class 4 (0x53D100 FX_StartClass4Effect, 0x64 bytes; prim with own segments) [U: blast ring] | 0 (only particle.drm has records) | no |
 | 0xB | class 5 screen filters | 369 | yes |
-| 0xD | padshock sequence by name 0x481B50 {u16 player-only, char*, f32 rate, f32 scale} | 931 | yes (GAMEPLAY.md "Vibration and camera shake") |
-| 0xE / 0xF / 0x10 | pad rumble 0x481CC0 / 0x481CF0, distance-scaled (0x10) | 175 / 322 / 11 | yes |
+| 0xD | padshock sequence by name 0x481B50 Padshock_StartByName {u16 player-only, char*, f32 rate, f32 scale} | 931 | yes (GAMEPLAY.md "Vibration and camera shake") |
+| 0xE / 0xF / 0x10 | pad rumble 0x481CC0 Rumble_SetShock0 / 0x481CF0 Rumble_SetShock1, distance-scaled (0x10) | 175 / 322 / 11 | yes |
 | 0x11 | class 6 lights | 73 | yes |
 | 0x12, 0x1F | debug print | 35 | — |
-| 0x15 / 0x1A, 0x18 / 0x1B | fade / remove prims by id (self, +0x218, 0x5B36F0, parent) | 467 / 13 | yes (own instance) |
-| 0x17 | 0x5B3EC0 instance model switch [I] | 41 | no |
+| 0x15 / 0x1A, 0x18 / 0x1B | fade / remove prims by id (self, +0x218, 0x5B36F0 INSTANCE_Query, parent) | 467 / 13 | yes (own instance) |
+| 0x17 | 0x5B3EC0 INSTANCE_SetDrawGroupVisible instance model switch [I] | 41 | no |
 | 0x1C, 0x2F | effect map id -> class 0..8 | 220 (Lara) | yes, classes 0-3, 5, 6, 7 |
-| 0x1E | clears 0xAE5144 (weather lightning timer, 0x545950) | 0 | — |
-| 0x21 / 0x22 | instance fade: 0x52C890 (to a1 / 255 over a2 frames from the current fade; a3 != 0 the instance at +0x218) / class 7 record a1 (0x52C920; a2 != 0 the +0x218 instance) | 0 / 122 (rewards, keys, chunkdolls, natla_end; none with a2 / a3 != 0) | yes ("Instance fades"; +0x218 targets: no data) |
-| 0x23 | 0x52B2C0: births object list entry a1 as a child instance playing animation a2 (not a fade) | 0 | no |
-| 0x25 | class 8 (0x5310A0, 0x3C bytes): per-vertex burn map on the instance mesh (instance +0x1B0) [I: BurnFX] | 0 (particle.drm records only) | no |
-| 0x26 | class 9 (0x5471A0, 0x10 bytes) | 0 (no records) | no |
-| 0x27 / 0x28 / 0x29 / 0x2B / 0x2C / 0x2D / 0x2E | 0x531510, 0x531430, 0x52B5C0, 0x52CE90, 0x52CF30, 0x53B780 (Lara, x a3), 0x53B650 [U] | 0x2C 18, 0x2D 250 | no |
-| 0x32 | event sequence 0x535EB0 | 1 | no |
-| 0x34 | global float 0xAE3C90 eased over a frames (Lara clips; read by the sound code 0x5B?) [U] | 40 | no |
+| 0x1E | clears 0xAE5144 g_LightningTimer (weather lightning timer, 0x545950 Weather_UpdateRain) | 0 | — |
+| 0x21 / 0x22 | instance fade: 0x52C890 INSTANCE_SetFadeOverFrames (to a1 / 255 over a2 frames from the current fade; a3 != 0 the instance at +0x218) / class 7 record a1 (0x52C920 FX_StartInstanceFade; a2 != 0 the +0x218 instance) | 0 / 122 (rewards, keys, chunkdolls, natla_end; none with a2 / a3 != 0) | yes ("Instance fades"; +0x218 targets: no data) |
+| 0x23 | 0x52B2C0 FX_BirthChildInstanceAnim: births object list entry a1 as a child instance playing animation a2 (not a fade) | 0 | no |
+| 0x25 | class 8 (0x5310A0 FX_StartBurnMap, 0x3C bytes): per-vertex burn map on the instance mesh (instance +0x1B0 burnMap) [I: BurnFX] | 0 (particle.drm records only) | no |
+| 0x26 | class 9 (0x5471A0 FX_StartClass9Effect, 0x10 bytes) | 0 (no records) | no |
+| 0x27 / 0x28 / 0x29 / 0x2B / 0x2C / 0x2D / 0x2E | 0x531510, 0x531430 FX_SetBurnMapSegmentValue_guess, 0x52B5C0 FX_SetInstanceSegmentByte, 0x52CE90 FX_RemovePrimsByOwner, 0x52CF30 FX_RemovePrimsByType, 0x53B780 FX_LaraSegmentEffect_unk (Lara, x a3), 0x53B650 FX_LaraSegmentEffectReset_unk [U] | 0x2C 18, 0x2D 250 | no |
+| 0x32 | event sequence 0x535EB0 Fx_StartEventSequence | 1 | no |
+| 0x34 | global float 0xAE3C90 g_FxEasedGlobalFloat eased over a frames (Lara clips; read by the sound code 0x5B?) [U] | 40 | no |
 
 Scripts: the native type `effect` (NtEffect, tru.exe 0x705871) is never referenced by any script in the data (survey of
 every unit and object DRM); script objects reach effects only through their animation clips (below).
@@ -365,10 +365,10 @@ impacts are the hit objects' particles, glows and lights. Not implemented by des
 
 Record 0x2C: `+0` id, `+1` flags (1 birth, `>> 6` face blend: 1 alpha, else additive [I]), `+4` material (face
 `+0xC0`; spears, tentacles, Natla, Amanda), `+8 / +0xA` segments (command a2 / a3 win), `+0xC` kind (1 = chain of
-segments, unused), `+0xD` owner select, `+0xE` ribbon life (-1 endless), `+0x10` face life, `+0x12` start fade (x2,
-0x2000 = clear), `+0x14 / +0x18` colours, `+0x1C` subdivision (spline 0x52DA30 between frames: not done), `+0x20`
-texture (0: particle.drm model 0 frame 4 = texture 131), `+0x25 / +0x26` fade in / out frames. 0x539500 per frame:
-records both segment positions; with the last pair a quad 0x52DBC0 (a type-3 particle) whose edges fade from the start
+segments, unused), `+0xD` ownerSelect owner select, `+0xE` ribbonLife ribbon life (-1 endless), `+0x10` faceLife face life, `+0x12` startFade start fade (x2,
+0x2000 = clear), `+0x14 / +0x18` colours, `+0x1C` subdivision (spline 0x52DA30 Ribbon_SplineInterpolate between frames: not done), `+0x20` texture
+texture (0: particle.drm model 0 frame 4 = texture 131), `+0x25 / +0x26` fade in / out frames. 0x539500 Ribbon_Update per frame:
+records both segment positions; with the last pair a quad 0x52DBC0 Ribbon_AddFaceQuad (a type-3 particle) whose edges fade from the start
 fade to clear over the face life; the colour goes to `+0x18` [I]. Not added while the owner is hidden (flags 0x800 /
 +0x18 & 0x4000000).
 
@@ -384,22 +384,22 @@ draws no claw or blade trails; viewed in the l4_ballcourt `panther_fight` replay
 in ours either. Lara's four arm / leg ribbons (segments 4-6, 11-9, 87-79, 62-54, gold `3c476c7c` to black, additive,
 endless, face life 15) are on her object list's events 50 and 80 (with filter 8, a time-scale ease to 0.5 / 1.0 by
 command 0x34, stopped by events 51 / 81), not on its birth (event 0). tru.exe runs object-list events only through
-0x5BA000 / 0x5BA0D0 / 0x5BA1C0 (every caller in the binary: events 0 at birth, 9..0xE, 0x2E / 0x2F rain, 0x30, 0x77,
-0x78 / 0x79; 0x52B1E0's handler table holds only 0x77), so events 50 / 51 / 80 / 81 never fire and the original never
+0x5BA000 ObjectEvents_RunMatching / 0x5BA0D0 AnimEvents_RunKeyFrameRange / 0x5BA1C0 ObjectEvents_RunWithMatrix (every caller in the binary: events 0 at birth, 9..0xE, 0x2E / 0x2F rain, 0x30, 0x77,
+0x78 / 0x79; 0x52B1E0 FX_DispatchEventHandler's handler table holds only 0x77), so events 50 / 51 / 80 / 81 never fire and the original never
 shows these ribbons [O]. Ours: only event 0 is a birth, so they do not start either (`FxReal.LaraRibbonsAreOnUnfiredEventsAndVisualsOffStartsNothing`).
-The 0x539500 gate `+0x18 & 0x4000000` is never set by any code in tru.exe (no OR / write of that bit on instance +0x18).
+The 0x539500 Ribbon_Update gate `+0x18 & 0x4000000` is never set by any code in tru.exe (no OR / write of that bit on instance +0x18).
 
 ## Lightning and beams (class 3) [O unless marked]
 
-Record 0xB8 (0x537230 -> prim 0x84, update 0x5370C0, draw 0x53F8C0 -> 0x531770): `+0` kind (0 bolt, 2 colours along
+Record 0xB8 (0x537230 FX_StartLightning -> prim 0x84, update 0x5370C0 Lightning_Update, draw 0x53F8C0 Lightning_Draw -> 0x531770 Lightning_DrawStrip): `+0` kind (0 bolt, 2 colours along
 the bolt, 3 beam: colours and widths along), `+1` owner select, `+2` life, `+4` wave phase (-1 random), `+0x10 / +0x16`
-start offset / segment, `+0x18 / +0x20` end offset / segment (0x46DA20: -100 - n = the n-th world-point entry, segment
--1, of the instance's runtime marker list +0x160, its position at entry +8 [O]; for a weapon that point is the shot's
-end [I: the writer is not traced]), `+0x22` steps, `+0x24 / +0x52` core width start / end, `+0x26 / +0x54` glow width, `+0x28` wave and
-`+0x2A` jag amplitude, `+0x2C..+0x38` core / glow colours start / end, `+0x4C` flags (1 birth, 0xC0 == 0x40 alpha
+start offset / segment, `+0x18 / +0x20` end offset / segment (0x46DA20 Instance_GetHInfoMarkerMatrix: -100 - n = the n-th world-point entry, segment
+-1, of the instance's runtime marker list +0x160 markerList, its position at entry +8 [O]; for a weapon that point is the shot's
+end [I: the writer is not traced]), `+0x22` steps, `+0x24 / +0x52` core width start / end, `+0x26 / +0x54` glow width, `+0x28` waveAmplitude wave and
+`+0x2A` jagAmplitude jag amplitude, `+0x2C..+0x38` core / glow colours start / end, `+0x4C` flags (1 birth, 0xC0 == 0x40 alpha
 blend), `+0x4D` id, `+0x56 / +0x58` fade in / out, `+0x64 / +0x68` core / glow textures (0: texture 131), `+0x6C /
-+0x6E` random end offsets, `+0xA8 / +0xAA` moving section (speed per frame, length; handgun tracers 1300 / 1200).
-0x531770 steps the line, jitters each point across the view (random jag x a sine envelope, wave) every frame and draws
++0x6E randomEndOffsetB` random end offsets, `+0xA8 movingSpeed / +0xAA movingLength` moving section (speed per frame, length; handgun tracers 1300 / 1200).
+0x531770 Lightning_DrawStrip steps the line, jitters each point across the view (random jag x a sine envelope, wave) every frame and draws
 two camera-facing bands; alpha fades below 896 units of view depth.
 
 Ours: `LightningDef`, drawn as quads in the effect pass (hash-random jitter per 30 Hz frame [I: the exe's sine-table
@@ -423,14 +423,14 @@ every running uber section clip (one per section instance, in its joint frame; S
 anim-graph objects' state / transition clips (light fixtures, fire 4818, plates), as the characters' (owner = intro
 uid).
 
-Clip variants [O 0x43C9C0 -> 0x5B26C0]: when an animated instance starts a clip, the clip it leaves runs its
+Clip variants [O 0x43C9C0 AnimInstance_StartClip -> 0x5B26C0]: when an animated instance starts a clip, the clip it leaves runs its
 variant-2 records (info 0x800) and the new clip its variant-1 records (0x400), whatever their frame (a request for the
 clip already playing runs variant 3, 0xC00); effects, sounds and slot sounds alike. Data: fixtures' `on` / `off`
 (`fx_light_chapel_fill` 2 + 2, `fx_torch_med_*` `off` 5), Lara's clip-start sounds (162 clips per outfit), enemies'
 and weapons'. Ours (`EffectsView::clipEvents`, `fx::System::runVariant`): Lara, enemies and script objects; a script
 object's clip that ends runs its variant 2 then. Variant 3 is not run [I: re-requests are not visible to ou-game].
 
-Frame records [O 0x43CC10 -> 0x5B26C0]: each advance of a sub-layer whose events are on fires the variant-0 records
+Frame records [O 0x43CC10 AnimLayer_AdvanceAndFireEvents -> 0x5B26C0]: each advance of a sub-layer whose events are on fires the variant-0 records
 of frames in [time before, time after) (layer times in frames × 0.01), so each record fires once per pass; a clip
 starts at (start − blend) frames, and the lead before frame 0 fires nothing. Ours (`fx::clipEventSpans`, test
 `Fx.ClipEventSpansFireEachFrameOnceFromTheClipStart`): Lara's window counts from `PlayerState::clipStart` on a
@@ -441,28 +441,28 @@ replay `maproom_south_run_birth` against 160 after (legacy 47 -> 38) [ours, OU_A
 
 ## Instance fades
 
-Class 7 records (`+0x44` count, `+0x48` records of 0x0C bytes) [O 0x52C920]: `+0x00` / `+0x02` s16 fade from / to
-(4096 = 1), `+0x04` s16 frames (0: `to` at once), `+0x06` model index and `+0x08..+0x0A` model parameters, `+0x0B`
-flags (0x80: crossfade, below). The record sets instance `+0x1B4` (fade) = from, `+0x1B8` = to, `+0x1BC` = (to − from) / frames and
-instance flag 0x40000000; 0x5B55D0 adds `+0x1BC × timeMult` every frame (0.5 per 60 Hz tick) until it passes the
-target, and copies the fade to the instances chained from `+0x218`. Fade 0 = drawn, 1 = gone [O: rewards fade 0 → 1
-when picked up, keys' `fx_fade_in` 1 → 0, natla_end's `poof_in` sets 1 then fades to 0]. Command 0x21 (0x52C890) moves
+Class 7 records (`+0x44` recordCount count, `+0x48` records of 0x0C bytes) [O 0x52C920]: `+0x00` fadeFrom / `+0x02` fadeTo s16 fade from / to
+(4096 = 1), `+0x04` s16 frames (0: `to` at once), `+0x06` modelIndex model index and `+0x08..+0x0A` model parameters, `+0x0B` flags
+flags (0x80: crossfade, below). The record sets instance `+0x1B4` (fade) = from, `+0x1B8` fadeTarget = to, `+0x1BC` fadeRate = (to − from) / frames and
+instance flag 0x40000000; 0x5B55D0 INSTANCE_UpdateFade adds `+0x1BC × timeMult` every frame (0.5 per 60 Hz tick) until it passes the
+target, and copies the fade to the instances chained from `+0x218` childList. Fade 0 = drawn, 1 = gone [O: rewards fade 0 → 1
+when picked up, keys' `fx_fade_in` 1 → 0, natla_end's `poof_in` sets 1 then fades to 0]. Command 0x21 (0x52C890 INSTANCE_SetFadeOverFrames) moves
 the fade from its current value to a1 / 255 over a2 frames.
 
-Model crossfades [O 0x52C920 / 0x5B55D0 / 0x5B3EC0]: flag 0x80 stores `+0x1C0` = 0x80 + model − 1, shows draw group
-`model` (clears bit model − 1 of instance `+0x240`, and of `+0x23C` on child models) and moves `+0x238` instead of
+Model crossfades [O 0x52C920 FX_StartInstanceFade / 0x5B55D0 INSTANCE_UpdateFade / 0x5B3EC0]: flag 0x80 stores `+0x1C0` crossfadeModel = 0x80 + model − 1, shows draw group
+`model` (clears bit model − 1 of instance `+0x240` drawGroupHideMask2, and of `+0x23C` hiddenDrawGroups on child models) and moves `+0x238` crossfade instead of
 `+0x1B4` from → to; at the end a value ≥ 1 hides the group again and `+0x238` returns to 0. Lara's 17 records (every
 outfit) are of this kind: groups 10 / 11 / 12 (Thor's gauntlets and belt, GAMEPLAY.md), 0 → 1 or 1 → 0 over 1 / 19 /
 49 / 50 frames. Nothing reaches them: no effect map has a class-7 entry and no list of Lara's has command 0x21 /
 0x22 (survey of every object; `FxReal.FixtureClipVariantsAndLaraCrossfades`), and the script's gear natives switch
-the groups at once (0x5B3DD0). Not implemented (unreachable).
+the groups at once (0x5B3DD0 INSTANCE_HideUnhideDrawGroup). Not implemented (unreachable).
 
 Drawing [O 0x5066A0]: a fading instance (opacity = 1 − fade < 1) goes through the translucent pass; opaque materials
 (blob mode 0) draw as mode 4 (SRCALPHA / INVSRCALPHA), the others keep their mode; MaterialOpacity (PS c98) = the
 opacity; no depth writes. Ours: `FrameOptions::meshOpacity` (RENDERING.md "Instance opacity") with alpha = opacity for
 opaque materials and alpha × opacity for the others [I: the opacity PS variant, composite slot 1, is not translated].
-The instance's glows fade with it unless their flag 4 is set [O 0x536280, "Glows"]. Particles do not: neither the
-particle draw 0x54AEC0 nor the emitter code reads `+0x1B4` [O].
+The instance's glows fade with it unless their flag 4 is set [O 0x536280 FX_DrawGlow, "Glows"]. Particles do not: neither the
+particle draw 0x54AEC0 FX_DrawParticleSprites nor the emitter code reads `+0x1B4` [O].
 
 ou-game (`EffectsView::pickedUp`): a collected reward runs its `pickup` list's variant-1 records (the 0x2401 fade,
 0 → 1 over 35 frames = 70 ticks) and is hidden (meshes collapsed, its effects stopped) when the fade ends; rewards
@@ -475,7 +475,7 @@ tick 31) in GL and Vulkan, the floor showing through; the tablet's mean grey 3.4
 Classes 4, 8, 9 (above); class 7 model crossfades (unreached) and +0x218 targets (no data); ribbon subdivision;
 lightning's exact jitter tables; noise uses a hash, not the device texture;
 particles that follow their segment (mode 1), casing meshes, per-enemy hit materials, the line emitters' view-angle
-density rule (def `+0x8C / +0x90`, 0x5386F0 second branch: no data sets it in the fire defs checked).
+density rule (def `+0x8C / +0x90`, 0x5386F0 FX_EmitterLineRateScale second branch: no data sets it in the fire defs checked).
 
 Fire pair (2026-11-06, l3_main_bedroom corridor, Wine capture `postfx/orig_bed.png`, ours `effectsleft/after_bed_*`):
 region |diff| 1.7 (Vulkan) / 1.8 (OpenGL), unchanged by this round (the scene has no glows). The capture's flames on
@@ -490,34 +490,34 @@ Code: `src/fx/Weather.*` (`fx::Weather`, `fx::WeatherDef`), `ou-game` `EffectsVi
 `Fx.WeatherRainFillsFallsAndFlashes`, `Fx.WeatherSnowFlakesFillTheView`, `FxReal.WeatherObjectAndRainMap`,
 `FxReal.WeatherEmittersFromData`, `Physics.SegmentQueriesStopUnderCover`.
 
-tru.exe's weather (0x546FC0 each frame, after the prims) is a legacy system beside the GenericFXObject effects:
-- Amounts come from scripts: `globaleffect` 11 Rain(%) (0x4A4FC0 -> 0x53AB30, DAT_00AE4D84 = % x 1024 / 100), 8
-  Snow(%) (0x4A4F90 -> 0x52E130, DAT_00AE4D80; each clears the other), 12 Lightning(min s, max s) (0x4A4FD0 -> 0x52E080;
-  default 20 / 30 s, 0x539A60). Command types 7 / 8 of 0x547B40 call the same setters (no data uses them). Under Wine
+tru.exe's weather (0x546FC0 Weather_Process each frame, after the prims) is a legacy system beside the GenericFXObject effects:
+- Amounts come from scripts: `globaleffect` 11 Rain(%) (0x4A4FC0 GlobalEffect_SetRain -> 0x53AB30 Weather_SetRain, 0xAE4D84 g_WeatherRainAmount = % x 1024 / 100), 8
+  Snow(%) (0x4A4F90 GlobalEffect_SetSnow -> 0x52E130 Weather_SetSnow, 0xAE4D80 g_WeatherSnowAmount; each clears the other), 12 Lightning(min s, max s) (0x4A4FD0 GlobalEffect_SetLightning -> 0x52E080 Weather_SetLightningInterval;
+  default 20 / 30 s, 0x539A60 Weather_Reset). Command types 7 / 8 of 0x547B40 FX_RunEffectCommand call the same setters (no data uses them). Under Wine
   l4_ballcourt runs rain 40 % (0x199) with 509 of the 512 drops alive; `script::Runtime::weather` keeps the values
-  (saved). Every level load resets them (0x5DDED0 / 0x5DE480 / 0x5D5680 -> 0x53CAF0 -> 0x539A60: rain, snow 0, the
+  (saved). Every level load resets them (0x5DDED0 GAMELOOP_ResetAndLoadLevel / 0x5DE480 GAMELOOP_LevelLoadWait / 0x5D5680 MAIN_State7_ResetEffectsAndReload -> 0x53CAF0 FX_ResetEffectsSystem -> 0x539A60 Weather_Reset: rain, snow 0, the
   pool cleared, lightning 600 / 900 frames) and the new level's scripts set their own: under Wine the prologue
   bedroom reads rain 0xCC (l3_mansion_exterior_afterburn's Rain 20) and a `wmem goto` away reads 0 (2026-11-21). Ours:
   `script::Runtime::resetWeather` from `World::enterUnit`, `fx::Weather::clear` on `World::levelLoads` (before, the
   prologue's rain carried into every later chapter). No script sets snow in the snow units: `ou-game` logs every
   script weather change, and l5_startsnow / l5_valaskjalf / l7_thin_ice / l7_himalaya_end and the chapter 5 / 7 starts
   log none (2026-11-21); the snow there is the placed `fx_snow_*` particle objects (below).
-- The weather object: Level+0x70 DTP +0x290 (objectlist id; l4_ballcourt / temple / templepath / trailstart
-  `rainfx_mex`, l6_ship_upper_hallway `rainfx`), else the always-loaded `rainfx` (0x8AA774, the 0x8AA768 name table).
-  Its ObjectBase +0xC8 data block (Object +0x5C at run time) is `fx::WeatherDef`: +0x00 three sheet textures (3711 /
+- The weather object: Level+0x70 renderSettings DTP +0x290 weatherObjectId (objectlist id; l4_ballcourt / temple / templepath / trailstart
+  `rainfx_mex`, l6_ship_upper_hallway `rainfx`), else the always-loaded `rainfx` (0x8AA774 g_RainFxObject, the 0x8AA768 g_WeatherObjectNameTable name table).
+  Its ObjectBase +0xC8 data block (Object +0x5C at run time) is `fx::WeatherDef`: +0x00 sheetTextures three sheet textures (3711 /
   757 / 3712: 256x256 DXT1 tiles of white streaks on black), +0x0C..+0x18 rain levels of the tiers (0, 0.2167, 0.6067,
-  1), +0x20 min half-width 160, +0x24 width 256, +0x28 streak length 10, +0x2C near 448, +0x30 far 6000, +0x34 wind
-  3, +0x38 / +0x3C colours 0x141414, +0x40 far colour 0x101010, +0x44 alpha 0x80, +0x48 flags (1 cross-fade, 2
-  lightning), +0x4C light colour, +0x50 light DTP 4214, +0x54 radius 100000, +0x64 / +0x68 light placement [I].
-- Drops (0x545950, pool 0xAD7E00, 28 bytes): refilled to 512 at up to 32 a frame at screen y 5 of the 512 x 448
-  virtual screen (0x539C00: x' = (sx - 256) / ((4/3) / aspect) x d tan(fov/2) / 192, y' = (sy - 224) x the same, along
+  1), +0x20 minHalfWidth min half-width 160, +0x24 width 256, +0x28 streakLength streak length 10, +0x2C nearDist near 448, +0x30 farDist far 6000, +0x34 wind
+  3, +0x38 colour0 / +0x3C colour1 colours 0x141414, +0x40 farColour far colour 0x101010, +0x44 alpha 0x80, +0x48 flags (1 cross-fade, 2
+  lightning), +0x4C lightColour light colour, +0x50 lightDtp light DTP 4214, +0x54 lightRadius radius 100000, +0x64 lightPlacement0 / +0x68 lightPlacement1 light placement [I].
+- Drops (0x545950 Weather_UpdateRain, pool 0xAD7E00 g_WeatherDropPool, 28 bytes): refilled to 512 at up to 32 a frame at screen y 5 of the 512 x 448
+  virtual screen (0x539C00 Weather_ScreenToWorld: x' = (sx - 256) / ((4/3) / aspect) x d tan(fov/2) / 192, y' = (sy - 224) x the same, along
   the camera's right / down / forward), depth `rand & 0x1FFF` scaled down when the camera pitches past +-1500 / 4096
-  rad (looking down also widens x). A drop starts only above the unit's precipitation height map (Level+0x54,
-  tru.exe's frame = unit frame - Level+0x80; the max over the loaded units, 0x5C32C0) and a water surface below it
-  (0x5C8F50), else retries once anywhere in view. Velocity z (-14 - rand & 3) x 8 / 3 per 60 Hz frame (x depth / 4096
-  beyond 4096), x / y = the unit wind x +0x34 (0x53C9F0), life 30 + depth x 45 / 8000 frames; it ends at the map
-  height (0x52DFA0).
-- Drawn (0x5346A0, from the effect draw 0x548CF0 unless 0x5EA390): each drop a quad from its head to head - velocity
+  rad (looking down also widens x). A drop starts only above the unit's precipitation height map (Level+0x54 precipitationHeightMap,
+  tru.exe's frame = unit frame - Level+0x80 origin; the max over the loaded units, 0x5C32C0 Level_GetPrecipitationHeight) and a water surface below it
+  (0x5C8F50 Weather_FindWaterSurfaceZ), else retries once anywhere in view. Velocity z (-14 - rand & 3) x 8 / 3 per 60 Hz frame (x depth / 4096
+  beyond 4096), x / y = the unit wind x +0x34 (0x53C9F0 Wind_GetAtPoint), life 30 + depth x 45 / 8000 frames; it ends at the map
+  height (0x52DFA0 Weather_UpdateRainDrops).
+- Drawn (0x5346A0 Weather_DrawRainDrops, from the effect draw 0x548CF0 FX_DrawEffects unless 0x5EA390 Camera_IsUnderwater): each drop a quad from its head to head - velocity
   x 10 + the camera's motion, in tru.exe's scaled view space (x x (4/3)/aspect, y x 7/6 [I: one 16:9 sample]), half
   width max(256 x 512 / head depth, 160) across the (dy, dx) of the streak, one of four UV flips (rand & 3); only
   where the tail is deeper than 448. The rain level picks two tier textures: drops below a split index (slot order)
@@ -525,37 +525,37 @@ tru.exe's weather (0x546FC0 each frame, after the prims) is a legacy system besi
   half, cross-faded by alpha. Colour 0x80141414 | far colour x depth / 6000. Ours: additive FxBatches (tex x colour x 2)
   [I: the device flags 0x611045 are not decoded; the black tiles need additive]; drawn unless the Enhanced weather
   layer shows the unit's rain / snow.
-- Splashes (0x53A860): (ramp x level x 10) >> 22 a frame (3 at 40 %): a vertical screen line at depth 512..4607 meets
+- Splashes (0x53A860 Weather_SpawnRainSplashes): (ramp x level x 10) >> 22 a frame (3 at 40 %): a vertical screen line at depth 512..4607 meets
   the height map, a segment +-128 there finds the surface; the weather object's event 0x2E runs on Lara at the hit,
   filtered by its material (rainfx_mex: particles 0 and 2, 1 on material 2, and a sound); half as many behind the
-  camera run event 0x2F (sounds only). Ours: `fx::System::runEvent`. The segment (0x4935F0, flags 0x10003) is the only
+  camera run event 0x2F (sounds only). Ours: `fx::System::runEvent`. The segment (0x4935F0 Collision_CastSegment, flags 0x10003) is the only
   geometry query of tru.exe's weather; ours casts it with Jolt (`physics::Scene::castSegments`: TransformedShape::CastRay
   on face-indexed copies of the physics scene's terrain and collider mesh shapes, faces filtered by
   `collision::queryable(kSolidMask)` like `CollisionMesh::raycast`; no body is added) [I: Jolt as the backend; the
   0x10003 class is not decoded beyond terrain + level solids]. A few segments a frame: well under the 0.01 ms
   resolution of the tick timings.
-- Snow (0x539EF0 spawn, 0x539CD0 fall, 0x534DF0 draw), in the same 28-byte pool as the drops (they share its 512
+- Snow (0x539EF0 Weather_SpawnSnowFlakes spawn, 0x539CD0 Weather_UpdateSnowFlakes fall, 0x534DF0 Weather_DrawSnowFlakes draw), in the same 28-byte pool as the drops (they share its 512
   records): up to snow / 2 flakes (512 at 100 %), at most 20 + |yaw change| x 2048 (<= 50) new a frame; a flake starts
   at screen y 5 (anywhere while the camera turns faster than 16 / 4096 rad a frame), x `rand & 0x1FF`, 1024 .. 13311
-  deep (0x539C00; 0x401910, its y divisor, returns 1), falls 14 .. 17 units a 60 Hz frame for 300 frames with a sway
-  phase (+0x10) walking by `rand & 63` - fall / 2 and drawn at x + cos(phase) / 128, y - cos(phase) / 128 (0x52EF50:
-  cos x 4096), its two twinkle bytes (+0x18 / +0x19, one 127 .. 253, the other 0) stepping by 8. The draw keeps a
+  deep (0x539C00 Weather_ScreenToWorld; 0x401910 Vehicle::ReturnOne, its y divisor, returns 1), falls 14 .. 17 units a 60 Hz frame for 300 frames with a sway
+  phase (+0x10) walking by `rand & 63` - fall / 2 and drawn at x + cos(phase) / 128, y - cos(phase) / 128 (0x52EF50 Math_Cos12:
+  cos x 4096), its two twinkle bytes (+0x18 twinkle0 / +0x19 twinkle1, one 127 .. 253, the other 0) stepping by 8. The draw keeps a
   flake only within +-1.1 of the projected view and 1024 .. 12288 deep and otherwise sets z = ground, so the next fall
-  restarts it at a random point of the view (0x52DF00): the pool always fills the view. A glow-texture quad
+  restarts it at a random point of the view (0x52DF00 Weather_RandomFlakeViewPoint): the pool always fills the view. A glow-texture quad
   (particle.drm model 0 frame 3), half size 12 x proj / depth + 0.5 virtual pixels (<= 2.5), x / y scaled by the
   twinkle bytes' triangle wave / 128 (>= 16, more nearer than 1536), grey 0x40, alpha 0x80, faded in over 8 frames.
   Coordinates are kept as s16 in tru.exe's frame (ftol + movsx), so they wrap beyond +-32768. tru.exe calls the
-  height map 0x5C32C0 at every start but drops its result (asm 0x539E18, 0x53A0AE, 0x53A159: the x87 compare reads the
+  height map 0x5C32C0 Level_GetPrecipitationHeight at every start but drops its result (asm 0x539E18, 0x53A0AE, 0x53A159: the x87 compare reads the
   point's own z): flakes only need z > -29968 there and fall through roofs; the camera's z >= -29872 turns 80 % of
-  the flakes started nearer than 1536 into "drift" flakes with screen coordinates, which 0x534DF0 draws unprojected,
-  so they never show and only hold records. Ours: `fx::Weather::setSnow` and the flake pool, 1:1 [I: 0x49F730's
+  the flakes started nearer than 1536 into "drift" flakes with screen coordinates, which 0x534DF0 Weather_DrawSnowFlakes draws unprojected,
+  so they never show and only hold records. Ours: `fx::Weather::setSnow` and the flake pool, 1:1 [I: 0x49F730 Camera_ProjectPoint_49F730's
   projection taken through the rain sheets' view space (y x 7/6); additive like the drops].
 - Placed snow / rain emitters (`fx_snow_*`, `fx_rain_*`, `rainfx*` particle defs) do not collide with the level in
-  tru.exe: the particle update (0x54D810 -> 0x54C300) clips a particle only at a floor height found at its birth
-  (particle +0xBC, flag 0x4000000: a water instance's surface from the 0x5C3FA0 rays down 3160 / 12642 / 25284,
-  0x540B80), and kills it inside / outside instance-relative boxes (flags 0x4020, +0x8C). The emitter flags for
-  rain-driven rates (def +0x88 & 0x80: rate lerped by the rain %, stopped without rain) and for open-sky emission
-  (def +0x89 & 2: only while the height map at the instance is not above it) exist in 0x540B80 but no particle
+  tru.exe: the particle update (0x54D810 JobHarness_fxParticleUpdate::Run -> 0x54C300 Particle_Update) clips a particle only at a floor height found at its birth
+  (particle +0xBC floorHeight, flag 0x4000000: a water instance's surface from the 0x5C3FA0 Collision_RayQueryInstances rays down 3160 / 12642 / 25284,
+  0x540B80 Fx_UpdateEmitters), and kills it inside / outside instance-relative boxes (flags 0x4020, +0x8C killBox). The emitter flags for
+  rain-driven rates (def +0x88 flags_88 & 0x80: rate lerped by the rain %, stopped without rain) and for open-sky emission
+  (def +0x89 flags89 & 2: only while the height map at the instance is not above it) exist in 0x540B80 Fx_UpdateEmitters but no particle
   definition in the data sets either (survey of every object, 2026-11-21) [O]. l5_startsnow's snow is its 17
   `fx_snow_blizzard_arc_startsnow_ist` intros (`FxReal.WeatherEmittersFromData`): veils of speckle sheets (defs 1 / 3:
   textures 349 / 165 alpha-blended, key blend 1 [O 0x52AE60]; 146 / 150 additive) blown 79 units a 30 Hz frame along
@@ -576,20 +576,20 @@ tru.exe's weather (0x546FC0 each frame, after the prims) is a legacy system besi
   (`weather/wine/cap4/shot2.png`) shows far more specks, but over the black, fogless background of a partly streamed
   l5_startsnow, so it does not compare with a loaded, fogged scene. Under Wine the chapter-5 start plays the
   l5_startsnow intro into l5_valgrind_tunnel with script snow and rain both 0 (2026-11-21).
-- Lightning (0x545950 -> 0x53A650, 0x53A550): every min..max seconds a flash of one of six patterns (0x8A3804
+- Lightning (0x545950 Weather_UpdateRain -> 0x53A650 Weather_LightningFarLight, 0x53A550 Weather_UpdateLightningFlicker): every min..max seconds a flash of one of six patterns (0x8A3804 kLightningFlickerIntensities
   intensities / 4096 per 30 Hz frame; 2-4 twice, 5 reversed, 6 short) on a light of the +0x4C colour and +0x54
   radius, and the object's event 0x30 there (particles 3 and 6, bolt 0, screen filter 1, thunder). Ours: the light
   takes the first effect-light slot; it stands flashDistance ahead of the camera and flashHeight above it [I: the
-  0x4532A0 placement from the camera's angles is not decoded].
-- Rain starting from none (0x53AB30) runs event 0x2E on every instance (0x5BA000): only rainfx / rainfx_mex have such
+  0x4532A0 Vector4_SetXYZ placement from the camera's angles is not decoded].
+- Rain starting from none (0x53AB30 Weather_SetRain) runs event 0x2E on every instance (0x5BA000 ObjectEvents_RunMatching): only rainfx / rainfx_mex have such
   records (3 effects and a sound), and only l6_ship_exterior places one (rainfx 7719); ours runs them on placed
   instances (`EffectsView::rainIntros`, `fx::Weather::started`).
-- The rain sound bus 0x583D30(2, x) is music variable 2 (AUDIO.md §5.3): 0 when rain stops or snow starts, 1 when
-  it starts, then every rain / snow frame unit flag 2 (Level+0x2C, 0x545950 / 0x539EF0). No unit sets the flag (all
+- The rain sound bus 0x583D30 Music_SetVariable(2, x) is music variable 2 (AUDIO.md §5.3): 0 when rain stops or snow starts, 1 when
+  it starts, then every rain / snow frame unit flag 2 (Level+0x2C unitFlags, 0x545950 Weather_UpdateRain / 0x539EF0 Weather_SpawnSnowFlakes). No unit sets the flag (all
   82 read 0) and no `.mus` reads variable 2: in retail it stays 0. Ours writes it from `Weather::musicVar`.
 - Unit flag 0x20000 (Level+0x2C, also none set): drops start rand % 18000 deep and fall faster only beyond 8192
   (× depth / 8192). Ours: `Weather::World::unitFlags`.
-- Not done: the other two callers of the reset (0x5D5680, main state 7; 0x5DE480, a load wait) [I: whether either is
+- Not done: the other two callers of the reset (0x5D5680 MAIN_State7_ResetEffectsAndReload, main state 7; 0x5DE480 GAMELOOP_LevelLoadWait, a load wait) [I: whether either is
   a save load]; ours restores a save's own amounts (saved since 0.30).
 
 Same-camera pair l4_ballcourt (Wine capture `orig_bc.png`, 1280x720, `postfx/cmp.py`): region |diff| 8.8 -> 8.2

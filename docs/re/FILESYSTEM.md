@@ -10,13 +10,13 @@ RTTI (from `ExportRtti`) gives the class layout:
 
 | Class | vftable | Notes |
 |---|---|---|
-| `cdc::FileSystem` | 0x843F54 | abstract, 15 slots |
-| `MultiFileSystem` | 0x8440EC | `MultiFileSystem_ctor` 0x4737F0; 0x23 mount slots of 0x28 bytes (fs pointer + name) |
-| `ArchiveFileSystem` | 0x843FCC | bigfile reader, object size 0x20 |
-| `cdc::MSFileSystem` | 0x84425C | Win32 disk files (`CreateFileA`), `GetDiskFS` 0x472B60 → `g_diskFileSystem` 0x9CE27C |
-| `cdc::ResolveDecompressor` | 0x84CD74 | a `cdc::FileSystem` that wraps another and inflates CDRM |
-| `cdc::FileUserBufferReceiver` | 0x844014 | read-into-caller-buffer receiver |
-| `ResolveReceiver` | 0x84C654 | DRM stream receiver (slot 0 = `ResolveReceiver_ReceiveData`) |
+| `cdc::FileSystem` | 0x843F54 cdc::FileSystem::vftable | abstract, 15 slots |
+| `MultiFileSystem` | 0x8440EC MultiFileSystem::vftable | `MultiFileSystem_ctor` 0x4737F0; 0x23 mount slots of 0x28 bytes (fs pointer + name) |
+| `ArchiveFileSystem` | 0x843FCC ArchiveFileSystem::vftable | bigfile reader, object size 0x20 |
+| `cdc::MSFileSystem` | 0x84425C cdc::MSFileSystem::vftable | Win32 disk files (`CreateFileA`), `GetDiskFS` 0x472B60 → `g_diskFileSystem` 0x9CE27C |
+| `cdc::ResolveDecompressor` | 0x84CD74 cdc::ResolveDecompressor::vftable | a `cdc::FileSystem` that wraps another and inflates CDRM |
+| `cdc::FileUserBufferReceiver` | 0x844014 cdc::FileUserBufferReceiver::vftable | read-into-caller-buffer receiver |
+| `ResolveReceiver` | 0x84C654 ResolveReceiver::vftable | DRM stream receiver (slot 0 = `ResolveReceiver_ReceiveData`) |
 
 `InitArchive` 0x473840 (called from `Win32_GameMain`):
 
@@ -54,18 +54,18 @@ patch archive overrides the base one [INF: mount order + TRLAU-menu-hook ModLoad
 Our `src/cdc` matches this: `Bigfile::find(path, specMask = kSpecEnglish)` uses the same superset
 test, and `BigfileSet` puts patch.000 in front. [OBS] The language bits are set after startup:
 `0x49A900(language)` calls `0x54F2E0(1 << language)`, which reaches every mounted archive through the
-multi-FS setter `0x472D80` (vtable +0x10). Details are in docs/formats/LEVELS.md.
+multi-FS setter `0x472D80` MultiFileSystem::SetSpecMask (vtable +0x10). Details are in docs/formats/LEVELS.md.
 
 Other ArchiveFileSystem slots:
 
-* `RequestRead` 0x472890:
+* `RequestRead` 0x472890 ArchiveFileSystem_RequestRead:
   * part = `sector*0x800 / 0x7FF00000`;
   * offset inside the part = the remainder;
   * it forwards a request to the part's disk file, and a missing file is fatal: "Can't open file %s".
-* `OpenFile` 0x473020 builds an `ArchiveFile` (part handle, record, part offset).
-* `FileExists` 0x472920.
-* `GetFileSize` 0x472940 returns `record.size`.
-* Slots 0x472960…0x472A40 forward to the underlying disk FS.
+* `OpenFile` 0x473020 ArchiveFileSystem_OpenFile builds an `ArchiveFile` (part handle, record, part offset).
+* `FileExists` 0x472920 ArchiveFileSystem_FileExists.
+* `GetFileSize` 0x472940 ArchiveFileSystem_GetFileSize returns `record.size`.
+* Slots 0x472960 ArchiveFileSystem::ForwardSlot6…0x472A40 ArchiveFileSystem::ForwardSlot11 forward to the underlying disk FS.
 
 ## CDRM [OBS]
 
@@ -74,11 +74,11 @@ Other ArchiveFileSystem slots:
 * It peeks the first 16 bytes of the stream for the magic `"CDRM"`.
 * If the magic is absent, it passes the bytes straight through.
 * If present, `ResolveDecompressor_ParseCdrm` 0x552BF0 runs a 3-state machine:
-  0. header: `"CDRM"`, `u32`, `u32 numBlocks` (fatal "CDRM file corrupt" if the count is implausible), `u32` (stored at +0x34, bytes to skip before the blocks [INF]);
+  0. header: `"CDRM"`, `u32`, `u32 numBlocks` (fatal "CDRM file corrupt" if the count is implausible), `u32` (stored at +0x34 skipBytes, bytes to skip before the blocks [INF]);
   1. block table `numBlocks * 8` bytes;
   2. block data.
 
-Inflation runs as a job (`JobHarness_JobInflate` RTTI; `FUN_004A1700`/`FUN_00552720`).
+Inflation runs as a job (`JobHarness_JobInflate` RTTI; `0x4A1700` Job_InvokeExecute_guess/`0x552720` CDRM_SubmitInflateJob).
 Our parser `decompressCdrm` (type 1 = stored, 2 = zlib, data 16-byte aligned) reads the same
 header fields [INF: the exe's block-type handling is in the inflate job, not traced].
 
@@ -108,7 +108,7 @@ Section header (20 bytes):
 **States 1..6** stream the dependency names, then for each section the relocation block and
 the data. Per section the handler's `Allocate` (vtable +8, `(id, resType, …)`) or
 `AllocateNoType` (+0xC) creates the resource. Data then streams into it (`HandleResourceData`,
-e.g. 0x550C70). Relocations are applied by `ResolveSection_ApplyRelocations` 0x54EC60.
+e.g. 0x550C70 RenderResourceSection_HandleResourceData). Relocations are applied by `ResolveSection_ApplyRelocations` 0x54EC60.
 
 Relocations (5 counts at the start of each reloc block):
 
@@ -134,24 +134,24 @@ Paths: `LOAD_UnitFileName` 0x477970 = `"%s%s.drm"`; `LOAD_StreamGroupFileName` 0
 
 | type | handler (vftable) | content |
 |---|---|---|
-| 0 | GenericSection 0x84C754 | generic data |
-| 1 | EmptySection 0x84C6F4 | |
-| 2 | AnimationSection 0x84C7B4 | |
+| 0 | GenericSection 0x84C754 GenericSection::vftable | generic data |
+| 1 | EmptySection 0x84C6F4 EmptySection::vftable | |
+| 2 | AnimationSection 0x84C7B4 AnimationSection::vftable | |
 | 3, 4 | (none) | pushbuffer types, unused on PC |
-| 5 | RenderResourceSection 0x84CB84 | textures (PCD9) |
-| 6 | cdc::WaveSection 0x850D2C | audio |
-| 7 | DTPDataSection 0x84C994 | |
-| 8 | ScriptSection 0x84C934 | |
-| 9 | ShaderLibSection 0x84C874 | |
-| 10 | MaterialSection 0x84C8D4 | |
-| 11 | ObjectSection 0x84C814 | |
+| 5 | RenderResourceSection 0x84CB84 RenderResourceSection::vftable | textures (PCD9) |
+| 6 | cdc::WaveSection 0x850D2C cdc::WaveSection::vftable | audio |
+| 7 | DTPDataSection 0x84C994 DTPDataSection::vftable | |
+| 8 | ScriptSection 0x84C934 ScriptSection::vftable | |
+| 9 | ShaderLibSection 0x84C874 ShaderLibSection::vftable | |
+| 10 | MaterialSection 0x84C8D4 MaterialSection::vftable | |
+| 11 | ObjectSection 0x84C814 ObjectSection::vftable | |
 | 12 | RenderResourceSection (second instance) | meshes / terrain |
-| 13 | PDAMapSection 0x8552BC | |
+| 13 | PDAMapSection 0x8552BC PDAMapSection::vftable | |
 
 This matches `research/Templates/tr8_section.bt` and our `SectionType` enum.
 
 `RenderResourceSection_AllocateResource` 0x551F30 switches on the resource type (header
-+0x08). It calls `g_pcRenderDevice` 0xA1407C:
++0x08 typeAndRelocSize). It calls `g_pcRenderDevice` 0xA1407C:
 
 | res type | device slot | factory | object |
 |---|---|---|---|
@@ -193,8 +193,8 @@ This matches `research/Templates/tr8_section.bt` and our `SectionType` enum.
 | +0x04 | flags (bit0: optional extra block at +0x74) |
 | +0x0C | index count; index data at `Mesh + [+0x78]` |
 | +0x44 | -1 sentinel [?] |
-| +0x6C | offset → primitive groups, count u16 at +0x7C, stride 0x40: +0x28 material index (via material table), +0x2C/+0x30/+0x34/+0x38 texture indices (via texture table, -1 = none) |
-| +0x70 | offset → vertex buffers, count u16 at +0x7E, stride 0x34: +0x10 rel ptr (if flags&1), +0x14 rel ptr vertex data, +0x24 rel ptr `VertexDecl`, +0x28 vertex count |
+| +0x6C | offset → primitive groups, count u16 at +0x7C primGroupCount, stride 0x40: +0x28 materialIndex material index (via material table), +0x2C textureIndices/+0x30/+0x34/+0x38 texture indices (via texture table, -1 = none) |
+| +0x70 | offset → vertex buffers, count u16 at +0x7E vertexBufferCount, stride 0x34: +0x10 extraPtr rel ptr (if flags&1), +0x14 vertexData rel ptr vertex data, +0x24 rel ptr `VertexDecl`, +0x28 vertexCount vertex count |
 
 * Offsets are relative to the Mesh start.
 * Static buffers: `PCStaticVertexBuffer_Init` 0x528720, `PCStaticIndexBuffer_Init` 0x5280F0.
@@ -227,5 +227,5 @@ Formats 0x13/0x14 get a shader-side scale of 1/2048 (short texcoords).
 * `PCStreamDecl_CreateFromVertexDecl` 0x529020 matches the vertex shader's input semantics against the attribute hashes. It builds a sorted `D3DVERTEXELEMENT9[]` ending with `D3DDECL_END`.
 * `VertexKindToD3DDeclUsage` 0x528A90 maps the attribute kind to (usage, index).
 * `PCStreamDecl_CreateD3DResource` 0x528DB0 is the **only** caller of `IDirect3DDevice9::CreateVertexDeclaration` (vt+0x158).
-* Callers of 0x529020: 0x50EE60 (render model), 0x510DD0 (terrain), 0x5033E0 [?].
+* Callers of 0x529020 PCStreamDecl_CreateFromVertexDecl: 0x50EE60 PCModelDrawable_DrawGeometry (render model), 0x510DD0 cdc::PCTerrainDrawable::Draw (terrain), 0x5033E0 cdc::PCNGAPrimitive::Draw [?].
 * [?] The DXHR attribute-hash constants do not appear as immediates in tru.exe. The TR8 hash values must be read from the mesh data.

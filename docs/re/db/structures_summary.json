@@ -449,26 +449,26 @@
  "structures": {
   "by_confidence": {
    "inference": 417,
-   "observed": 2784,
+   "observed": 2783,
    "reference": 1,
-   "stated": 2006,
+   "stated": 2009,
    "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
    "mirror": 328,
-   "names": 3733,
-   "prose": 666,
+   "names": 3732,
+   "prose": 669,
    "table": 472
   },
   "checks": 20,
   "checks_match": 18,
-  "disp_found_in_a_cited_func": 460,
-  "fields": 5249,
+  "disp_found_in_a_cited_func": 461,
+  "fields": 5251,
   "named_fields": 4685,
-  "names_only_rows": 3733,
-  "structs": 758,
+  "names_only_rows": 3732,
+  "structs": 761,
   "top_structs": {
    "AnimNode": 22,
    "BalanceWobble": 23,
@@ -511,6 +511,6 @@
    "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 672
+  "with_cited_funcs": 673
  }
 }

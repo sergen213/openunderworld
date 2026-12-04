@@ -30,19 +30,19 @@ All five are Bink 1 (`BIKi`), demuxed by libavformat `bink`, video `binkvideo`, 
 
 ## 2. How tru.exe plays a movie [V-exe]
 
-Unnamed functions `0x4A0C70` (open) / `0x4A12B0` (loop) / `0x4A0F70` (per frame) / `0x4A1100` (draw):
+Unnamed functions `0x4A0C70` MOVIE_Open (open) / `0x4A12B0` MOVIE_Play (loop) / `0x4A0F70` MOVIE_UpdateFrame (per frame) / `0x4A1100` MOVIE_DrawFrame (draw):
 
-- File: `0x4A0B00` builds `movies\<name>.bik` and checks it with `fopen`. When the display aspect
+- File: `0x4A0B00` MOVIE_FindFile builds `movies\<name>.bik` and checks it with `fopen`. When the display aspect
   ratio ×10000 (`g_pcDeviceManager+0x170`) is below 13334, `<name>_nw.bik` is tried first.
 - Audio track: `BinkSetSoundTrack(1, &lang)` with `lang = 0x49A730()` (the language index, 0..12,
   else 0), then `BinkOpen(..., 0x4000)`. If no track has `BinkGetTrackID == lang`, the movie is closed and
   reopened with track 0. Our `Movie(file, audioTrackId)` does the same selection on libav streams.
 - Frame loop: `BinkWait` / `BinkDoFrame` / `BinkCopyToBuffer` into a texture, `BinkNextFrame`; Bink's own
   clock paces it. Volume via `BinkSetVolume` from the movie volume setting.
-- Subtitles: `0x4A0720` loads `\tr8\local\localization\movies\<name>.sch`; each frame `0x4A0910` is called
+- Subtitles: `0x4A0720` MovieSubtitles_Load loads `\tr8\local\localization\movies\<name>.sch`; each frame `0x4A0910` MovieSubtitle_Update is called
   with `t = FrameNum / (FrameRate / FrameRateDiv)` seconds. See [TEXT.md §2](TEXT.md#2-movie-subtitles-sch).
-- The quad is letterboxed by the movie/display aspect ratio (`0x4A1100`).
-- Skippable when the caller's flag allows it (`0x4A12B0` second argument); the input check itself was not
+- The quad is letterboxed by the movie/display aspect ratio (`0x4A1100` MOVIE_DrawFrame).
+- Skippable when the caller's flag allows it (`0x4A12B0` MOVIE_Play second argument); the input check itself was not
   traced. ?
 
 ## 3. Our player

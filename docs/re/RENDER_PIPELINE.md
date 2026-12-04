@@ -24,15 +24,15 @@ Confidence (h/m/l) is given per row where it is not obvious from the tag. Functi
 
 Class names come from RTTI (`openunderworld-work/ghidra/exports/rtti.tsv`, `docs/re/db/rtti.tsv`): `cdc::PCRenderDevice`
 (vftable 0x8492CC, 70 slots), `cdc::PCScene` (0x849A28: slot 1 = `PCScene_Draw` 0x5150E0), `cdc::PCModelDrawable`
-(0x849754: Draw 0x50F4A0), `cdc::PCTerrainDrawable` (0x849944: Draw 0x510DD0), `cdc::PCPrimitive`, the four
-`cdc::PC*Effect::EffectDrawable` screen filters, `cdc::PCShadowMap` (0x849AA8), `cdc::PCWaterSurface` / `cdc::IRippleMap`
-(0x849BA4/0x849BAC/0x849BC4), `cdc::Scene` (0x84DECC, the portal scene graph), `UnderWaterRayDrawable` (0x85D5C4).
+(0x849754 cdc::PCModelDrawable::vftable: Draw 0x50F4A0 cdc::PCModelDrawable::Draw), `cdc::PCTerrainDrawable` (0x849944 cdc::PCTerrainDrawable::vftable: Draw 0x510DD0 cdc::PCTerrainDrawable::Draw), `cdc::PCPrimitive`, the four
+`cdc::PC*Effect::EffectDrawable` screen filters, `cdc::PCShadowMap` (0x849AA8 cdc::PCShadowMap::vftable), `cdc::PCWaterSurface` / `cdc::IRippleMap`
+(0x849BA4 cdc::PCWaterSurface::vftable_16/0x849BAC cdc::PCWaterSurface::vftable_4/0x849BC4 cdc::PCWaterSurface::vftable), `cdc::Scene` (0x84DECC cdc::Scene::vftable, the portal scene graph), `UnderWaterRayDrawable` (0x85D5C4 UnderWaterRayDrawable::vftable).
 
 ## 1. Architecture in one paragraph
 
 tru.exe does not draw while it traverses. Each frame the game code opens one or more **scenes** on the render device
 (`PCRenderDevice` vt 0x20 = BeginScene 0x5081A0, vt 0x34 = EndScene 0x507BF0, vt 0x38 = a scene that must draw *before*
-the current one, 0x507060). While a scene is open, the portal scene graph (`cdc::Scene`) and other systems add
+the current one, 0x507060 cdc::PCRenderDevice::BeginPrecedingScene). While a scene is open, the portal scene graph (`cdc::Scene`) and other systems add
 **drawables** to it. Each drawable is filed into up to six of the scene's eight **pass lists** by a pass bit mask.
 Nothing reaches Direct3D until `PCRenderDevice` vt 0x10 = **EndFrame 0x509630**. EndFrame renders the shadow-map atlas,
 then draws every finished scene in order (each through `PCScene_Draw`), copies the feedback frame and presents.
@@ -84,57 +84,57 @@ GAMELOOP_DrawFrame 0x5DA1C0
 
 So the **submission order** of scenes in a normal frame is: planar reflection (if any) → (nested scenes such as the
 water refraction, §7.3) → main 3-D scene → 2-D/text scene. EndScene appends a finished scene to the device's root list
-(device +0xFAA8, **A** 0x507CF2) unless its depth target is shared with a scene still open, in which case it joins that
-scene's sub-scene list (+0x1D4, **A** 0x507CB4); sub-scenes are drawn from inside the parent's depth pass (§4 step 3,
+(device +0xFAA8 rootSceneList, **A** 0x507CF2) unless its depth target is shared with a scene still open, in which case it joins that
+scene's sub-scene list (+0x1D4 subSceneList, **A** 0x507CB4); sub-scenes are drawn from inside the parent's depth pass (§4 step 3,
 [INFERENCE m]). The root list is drawn in this order (§5 step 9).
 
 ## 3. Scene traversal, visibility and list building
 
-`cdc::Scene::Render` = Scene vt 0x04 = 0x572320 (**D**; called from 0x5CC6A0 and 0x5CE800):
+`cdc::Scene::Render` = Scene vt 0x04 = 0x572320 (**D**; called from 0x5CC6A0 Render_RenderMainScene and 0x5CE800 Reflection_RenderMirroredScene):
 
 | Step | Address | What | Tag |
 |---|---|---|---|
-| 1 | 0x559B20 | set the view (matrices, frustum) | D |
-| 2 | 0x566170 | view setup: far × 1.05, camera cell lookup (0x55F6B0), user clip plane (+0x169: reflection / refraction views) | D |
-| 3 | 0x570F70 → 0x570960 | portal traversal from the camera cell: visible cells and their portal-clipped frusta | D, [INFERENCE h] |
-| 4 | 0x56D5C0 | visible lights: type-10 entries, the sun (`+0x17C == 2`) picks its PSSM camera (vfunc 0x60 → 0x40) | D |
-| 5 | 0x5663A0 → 0x5640C0 | per visible cell: cell drawable callbacks (frustum test, clip boxes) | D |
-| 6 | 0x56CBA0 → 0x56BBC0 / 0x56BAA0 | per visible cell: terrain (0x56ABF0) and per-leaf light masks (SHADERS.md) | D, C |
-| 7 | 0x55FB60 | per visible entity: bounding-volume test, light set (≤ 6 slots, device vt 0x70 = 0x5076A0), irradiance (vt 0x68 = 0x508570), then the entity's drawable (instance +0x6C) | D, C |
+| 1 | 0x559B20 RenderView_Copy | set the view (matrices, frustum) | D |
+| 2 | 0x566170 SceneView_Setup | view setup: far × 1.05, camera cell lookup (0x55F6B0 OcclusionTree::OcclusionTree), user clip plane (+0x169 userClipPlane: reflection / refraction views) | D |
+| 3 | 0x570F70 SceneTraversal_PortalTraverseFromCamera → 0x570960 SceneTraversal_TraverseCellPortals | portal traversal from the camera cell: visible cells and their portal-clipped frusta | D, [INFERENCE h] |
+| 4 | 0x56D5C0 SceneTraversal_CollectVisibleLights | visible lights: type-10 entries, the sun (`+0x17C == 2`) picks its PSSM camera (vfunc 0x60 → 0x40) | D |
+| 5 | 0x5663A0 SceneTraversal_VisitCellDrawables → 0x5640C0 SceneTraversal_TestCellDrawable | per visible cell: cell drawable callbacks (frustum test, clip boxes) | D |
+| 6 | 0x56CBA0 SceneTraversal_VisitCellTerrain → 0x56BBC0 SceneTraversal_BuildTerrainLightMasks / 0x56BAA0 SceneTraversal_SubmitTerrain | per visible cell: terrain (0x56ABF0 Terrain_BuildLeafLightMasks) and per-leaf light masks (SHADERS.md) | D, C |
+| 7 | 0x55FB60 RenderEntity_SetupLights | per visible entity: bounding-volume test, light set (≤ 6 slots, device vt 0x70 = 0x5076A0 cdc::PCRenderDevice::SetLights), irradiance (vt 0x68 = 0x508570 cdc::PCRenderDevice::SetIrradianceState), then the entity's drawable (instance +0x6C drawable_6C) | D, C |
 
-Drawables are filed into the **current** scene (device +0xFA50) by pass bits. The model list builder is 0x50F7C0 (**D**)
-and the filing function is 0x50F720 (**A**, bit → list):
+Drawables are filed into the **current** scene (device +0xFA50 currentScene) by pass bits. The model list builder is 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists (**D**)
+and the filing function is 0x50F720 PCScene_FileDrawableByPassBits (**A**, bit → list):
 
 | Pass bit | List (scene offset) | Who sets it | Meaning |
 |---|---|---|---|
-| 0x0001 | list 0, +0x5F8 | opaque models/terrain (with 0x200), opaque primitives | depth pre-pass |
-| 0x0002 | per-light caster lists (0x504EE0) | material +0x44 & 0x40000000 and blend < 4, shadow scenes only | shadow caster |
-| 0x0200 | list 1, +0x608 | blend mode 0–3 and opacity 1 (models: 0x201) | opaque colour pass after the depth pre-pass |
-| 0x0100 | list 2, +0x618 | models whose drawable +0x38 is 0 (no pre-pass), opaque primitives (0x502820) | opaque without pre-pass [INFERENCE m: +0x38 meaning] |
-| 0x0080 | list 3, +0x628 | opacity < 1 or blend mode ≥ 4 (models: 0x80, 0x81 with material flag 0x400) | translucent, sorted |
-| 0x0800 | list 4, +0x638 | material flags (+0x40) bit 1 (0x2), added to the colour bit | alpha-only mask pass |
-| 0x0400 | list 5, +0x648 | material +0x44 bit 1 (0x2): the sea / refracting materials | screen readers (back-buffer copy) |
-| 0x1000 | list 6, +0x658 | primitive flag 0x01000000 (0x502FF0, **A** 0x5032B0); the screen-filter drawables (0x512FA0 → 0x517DE0) | full-screen filters |
-| 0x2000 | list 7, +0x668 | primitive flag 0x40000 (0x502820 / 0x502FF0); sets scene +0x678 when the primitive reads the screen | after the filters |
+| 0x0001 | list 0, +0x5F8 list0 | opaque models/terrain (with 0x200), opaque primitives | depth pre-pass |
+| 0x0002 | per-light caster lists (0x504EE0 PCRenderDevice_AddShadowCaster) | material +0x44 flags_44 & 0x40000000 and blend < 4, shadow scenes only | shadow caster |
+| 0x0200 | list 1, +0x608 list1 | blend mode 0–3 and opacity 1 (models: 0x201) | opaque colour pass after the depth pre-pass |
+| 0x0100 | list 2, +0x618 list2 | models whose drawable +0x38 is 0 (no pre-pass), opaque primitives (0x502820 PCPrimitive::PCPrimitive) | opaque without pre-pass [INFERENCE m: +0x38 meaning] |
+| 0x0080 | list 3, +0x628 list3 | opacity < 1 or blend mode ≥ 4 (models: 0x80, 0x81 with material flag 0x400) | translucent, sorted |
+| 0x0800 | list 4, +0x638 list4 | material flags (+0x40 flags_40) bit 1 (0x2), added to the colour bit | alpha-only mask pass |
+| 0x0400 | list 5, +0x648 list5 | material +0x44 bit 1 (0x2): the sea / refracting materials | screen readers (back-buffer copy) |
+| 0x1000 | list 6, +0x658 list6 | primitive flag 0x01000000 (0x502FF0 PCNGAPrimitive::PCNGAPrimitive, **A** 0x5032B0); the screen-filter drawables (0x512FA0 PCScene_AddScreenFilters → 0x517DE0 ScreenFilter_InsertDrawables) | full-screen filters |
+| 0x2000 | list 7, +0x668 list7 | primitive flag 0x40000 (0x502820 PCPrimitive::PCPrimitive / 0x502FF0 PCNGAPrimitive::PCNGAPrimitive); sets scene +0x678 readsScreen when the primitive reads the screen | after the filters |
 
 Sort keys (**A**, comparators read in the disassembly):
 
-- Lists 0, 1, 2 (`0x4F63E0` → merge sort 0x4F60C0): by drawable class (vtable pointer), then the class's own comparator
-  (drawable vt +0x08: model 0x50E800, terrain 0x5106E0) with the pass bit in 0xA14100. State/material order, not
+- Lists 0, 1, 2 (`0x4F63E0` DrawableList_SortByState → merge sort 0x4F60C0 DrawList_MergeSortByClass): by drawable class (vtable pointer), then the class's own comparator
+  (drawable vt +0x08: model 0x50E800 cdc::PCModelDrawable::Compare, terrain 0x5106E0 cdc::PCTerrainDrawable::Compare) with the pass bit in 0xA14100 g_DrawListSortPassBit. State/material order, not
   depth order.
-- Lists 3 to 7 (`0x4F6410` → 0x4F6240): **descending** float key at drawable +0x08, ties by ascending int +0x0C (**A**
-  0x4F6289–0x4F62AF). For primitives +0x08 = view-space z of the centre + a bias (0x502820, **D**); models fill it the
-  same way in 0x50F7C0 (**D**). [INFERENCE m] with z growing away from the eye this is back to front.
-- Screen-filter drawables use fixed keys (**D**, constructors 0x51B5B0, 0x51AD20, 0x51A390, 0x5172B0): Noise
-  +1e7, Finish +5e6, ColorDOF = effect +0x153C, Feedback −1e7. With the descending sort, Noise draws first and Feedback
+- Lists 3 to 7 (`0x4F6410` DrawList_SortByDepthDescending → 0x4F6240 DrawList_MergeSortByDepthKey): **descending** float key at drawable +0x08 sortKey, ties by ascending int +0x0C sortTie (**A**
+  0x4F6289–0x4F62AF). For primitives +0x08 = view-space z of the centre + a bias (0x502820 PCPrimitive::PCPrimitive, **D**); models fill it the
+  same way in 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists (**D**). [INFERENCE m] with z growing away from the eye this is back to front.
+- Screen-filter drawables use fixed keys (**D**, constructors 0x51B5B0 PCNoiseEffect_CreateDrawable, 0x51AD20 PCFinishEffect_EffectDrawable_Construct, 0x51A390 PCFeedbackEffect_EffectDrawable_Construct, 0x5172B0 PCColorDOFEffect_EffectDrawable_Construct): Noise
+  +1e7, Finish +5e6, ColorDOF = effect +0x153C sortKey, Feedback −1e7. With the descending sort, Noise draws first and Feedback
   last.
 
-`cdc::PCModelDrawable::Draw` 0x50F4A0 (**D**) dispatches by pass: 1 → 0x5064F0 (depth program, material +0x28),
-2 → 0x505D80 (shadow-caster program, +0x2C, per light type), 0x200 → 0x506880 opaque (0x506040: Z EQUAL, no writes),
-0x80 / 0x400 → 0x506880 translucent (0x5066A0: material blend, Z LEQUAL, no writes), 0x800 → 0x505F40. Before the
-colour passes it binds the light set (0x5042B0) and irradiance (0x5043D0). Composite program selection is in
+`cdc::PCModelDrawable::Draw` 0x50F4A0 (**D**) dispatches by pass: 1 → 0x5064F0 PCModelDrawable_DrawDepthPass (depth program, material +0x28 shaderLibs),
+2 → 0x505D80 PCMaterial_SetupShadowPass (shadow-caster program, +0x2C shadowCasterPS, per light type), 0x200 → 0x506880 PCMaterial_DrawColorPass opaque (0x506040 PCMaterial_BeginOpaquePass: Z EQUAL, no writes),
+0x80 / 0x400 → 0x506880 PCMaterial_DrawColorPass translucent (0x5066A0 PCDrawable_DrawTranslucent: material blend, Z LEQUAL, no writes), 0x800 → 0x505F40 PCShader_SetupPass800. Before the
+colour passes it binds the light set (0x5042B0 PCRender_AssignLightSlots) and irradiance (0x5043D0 PCRenderDevice_SetIrradianceState). Composite program selection is in
 SHADERS.md (PS slot from opacity and PSSM variant, VS slot from geometry flags). 0x100 has no material call in
-0x50F4A0, only the geometry call 0x50EE60 [U: which state it inherits].
+0x50F4A0 cdc::PCModelDrawable::Draw, only the geometry call 0x50EE60 PCModelDrawable_DrawGeometry [U: which state it inherits].
 
 ## 4. `PCScene_Draw` 0x5150E0 (cdc::PCScene vt slot 1) — **A**
 
@@ -142,43 +142,43 @@ Order verified instruction by instruction (0x515105–0x515415):
 
 | # | Address | Action | D3D9 state / targets |
 |---|---|---|---|
-| 1 | 0x515115–0x51513B | colour target: scene +0x1C0 (own target, 0x5104C0) or the device default (vt 0xEC → 0x521D30) | SetRenderTarget |
-| 2 | 0x51514D–0x51518A | clear flags from view +0xB0 (scene +0xD0): 1 → TARGET, 2 → ZBUFFER\|STENCIL, 3 → all; colour +0x220, alpha forced to 0 when scene +0xEA (main view) | |
-| 3 | 0x51518C | 0x514680: fog registers (VS c22, PS c0, attenuation LUT fog row) | RENDERING.md "After geometry" |
-| 4 | 0x5151F1 | cull for this scene: if the view matrix determinant is negative (mirror), swap CW/CCW (0x8A34FC / 0x8A3500 = 3/2 or 2/3) | D3DRS_CULLMODE values |
-| 5 | 0x51522F / 0x51523D | PS c140 / VS c65 ← 16 registers at scene +0x49C (engine globals) | SetPixel/VertexShaderConstantF |
-| 6 | 0x51526B / 0x51528A | when the scene differs from the last drawn one (+0xFA54): colour / depth surfaces from +0x1CC / +0x1D0 (0x519A50 / 0x519050), dropping the matching clear bits | |
-| 7 | 0x5152AB | 0x521E80 Clear(flags, colour, z = 1.0, stencil +0xE4) | IDirect3DDevice9::Clear (vt 0xAC) |
-| 8 | 0x5152B2 | **0x514F50 depth pre-pass**: list 0, pass 1, Z LEQUAL + write (0x526BB0(4,1)). When the target needs a depth texture (own target +0x54, or the default target's +0x1D == 0) the pass renders into a colour target (colour writes 0xF, cleared to 0xFFFFFFFF / 1.0 for clear modes 2 and 3) and 0x525000 StretchRects it into the DepthBufferTexture (global class 10); otherwise colour writes 0. Then the sub-scene list (+0x1D4, draw call with pass 0) [INFERENCE m] | ZFUNC 4, ZWRITE 1, COLORWRITEENABLE 0 or 0xF |
-| 9 | 0x5152C4–0x5152D0 | **list 1, pass 0x200: opaque colour**, state-sorted, Z EQUAL no writes (0x506040) | per material blend (0–3), alpha test |
+| 1 | 0x515115–0x51513B | colour target: scene +0x1C0 renderTarget (own target, 0x5104C0 PCRenderTarget_Bind) or the device default (vt 0xEC → 0x521D30 PCDeviceManager_SetRenderTarget) | SetRenderTarget |
+| 2 | 0x51514D–0x51518A | clear flags from view +0xB0 (scene +0xD0 clearFlags): 1 → TARGET, 2 → ZBUFFER\|STENCIL, 3 → all; colour +0x220, alpha forced to 0 when scene +0xEA isMainView (main view) | |
+| 3 | 0x51518C | 0x514680 PCScene_UploadFogConstants: fog registers (VS c22, PS c0, attenuation LUT fog row) | RENDERING.md "After geometry" |
+| 4 | 0x5151F1 | cull for this scene: if the view matrix determinant is negative (mirror), swap CW/CCW (0x8A34FC g_CullModeFront / 0x8A3500 g_CullModeBack = 3/2 or 2/3) | D3DRS_CULLMODE values |
+| 5 | 0x51522F / 0x51523D | PS c140 / VS c65 ← 16 registers at scene +0x49C shaderGlobals (engine globals) | SetPixel/VertexShaderConstantF |
+| 6 | 0x51526B / 0x51528A | when the scene differs from the last drawn one (+0xFA54 lastScene): colour / depth surfaces from +0x1CC colourSurface / +0x1D0 depthSurface (0x519A50 PCScene_CopyColorSurface / 0x519050 PCScene_CopyDepthSurface), dropping the matching clear bits | |
+| 7 | 0x5152AB | 0x521E80 PCDeviceManager_Clear Clear(flags, colour, z = 1.0, stencil +0xE4 clearStencil) | IDirect3DDevice9::Clear (vt 0xAC) |
+| 8 | 0x5152B2 | **0x514F50 PCScene_DrawDepthPrepass depth pre-pass**: list 0, pass 1, Z LEQUAL + write (0x526BB0 PCStateManager_SetDepthState(4,1)). When the target needs a depth texture (own target +0x54, or the default target's +0x1D == 0) the pass renders into a colour target (colour writes 0xF, cleared to 0xFFFFFFFF / 1.0 for clear modes 2 and 3) and 0x525000 StretchRects it into the DepthBufferTexture (global class 10); otherwise colour writes 0. Then the sub-scene list (+0x1D4 subSceneList, draw call with pass 0) [INFERENCE m] | ZFUNC 4, ZWRITE 1, COLORWRITEENABLE 0 or 0xF |
+| 9 | 0x5152C4–0x5152D0 | **list 1, pass 0x200: opaque colour**, state-sorted, Z EQUAL no writes (0x506040 PCMaterial_BeginOpaquePass) | per material blend (0–3), alpha test |
 | 10 | 0x5152E4–0x5152F7 | **list 2, pass 0x100** (if any): opaque without pre-pass | |
 | 11 | 0x51530D–0x515319 | **list 3, pass 0x80: translucent**, back to front | Z LEQUAL, no writes, material blend |
-| 12 | 0x515338–0x515381 | **list 4, pass 0x800** (only with scene +0xEA, i.e. the main view): stencil off (D3DRS 0x34 = 0), colour writes = ALPHA only (0x526C40(8)), Z LEQUAL no writes | writes the alpha channel the clear zeroed [U: consumer] |
-| 13 | 0x51538E | **0x512F30: list 5, pass 0x400 screen readers**, back to front, only when the scene draws to the device back buffer: 0x524F90 StretchRects the back buffer into an A8R8G8B8 texture (BackBufferTexture, global class 9) first, 0x525190 releases it after | |
+| 12 | 0x515338–0x515381 | **list 4, pass 0x800** (only with scene +0xEA isMainView, i.e. the main view): stencil off (D3DRS 0x34 = 0), colour writes = ALPHA only (0x526C40 PCStateManager_SetColorWriteEnable(8)), Z LEQUAL no writes | writes the alpha channel the clear zeroed [U: consumer] |
+| 13 | 0x51538E | **0x512F30 PCScene_DrawScreenReaders: list 5, pass 0x400 screen readers**, back to front, only when the scene draws to the device back buffer: 0x524F90 PCRenderTarget_CopyBackBufferTexture StretchRects the back buffer into an A8R8G8B8 texture (BackBufferTexture, global class 9) first, 0x525190 PCRenderTarget_ReleaseBackBufferTexture releases it after | |
 | 14 | 0x5153A4–0x5153B0 | **list 6, pass 0x80: full-screen filters** (and 0x1000 primitives), only for scenes without their own target | |
-| 15 | 0x5153D6–0x515401 | **list 7, pass 0x80** (0x2000 primitives); with scene +0x678 bracketed by the back-buffer copy 0x524F90 / 0x525190 | |
-| 16 | 0x515410 | 0x510050: pop render-target / depth stacks (own target) | |
-| 17 | 0x51541F, 0x51544F.. | reset D3DRS 0xC3 (depth bias); free the eight lists (0x512FE0) | |
+| 15 | 0x5153D6–0x515401 | **list 7, pass 0x80** (0x2000 primitives); with scene +0x678 readsScreen bracketed by the back-buffer copy 0x524F90 PCRenderTarget_CopyBackBufferTexture / 0x525190 PCRenderTarget_ReleaseBackBufferTexture | |
+| 16 | 0x515410 | 0x510050 PCDeviceManager_PopRenderTargetAndDepth: pop render-target / depth stacks (own target) | |
+| 17 | 0x51541F, 0x51544F.. | reset D3DRS 0xC3 (depth bias); free the eight lists (0x512FE0 PCDrawList_Splice) | |
 
 ## 5. EndFrame 0x509630 (PCRenderDevice vt 0x10) — **A**
 
 | # | Address | Action |
 |---|---|---|
 | 1 | 0x509646 | vt 0x88(0,0) |
-| 2 | 0x509672 / 0x50967A | resource manager tick (vt 0x18 of +0xFC94), 0x5249B0 (dynamic resource flush) |
-| 3 | 0x509699 / 0x5096A2 | SetRenderTarget(default), 0x5228A0(1) |
+| 2 | 0x509672 / 0x50967A | resource manager tick (vt 0x18 of +0xFC94 resourceManager), 0x5249B0 PCDynamicResources_Flush (dynamic resource flush) |
+| 3 | 0x509699 / 0x5096A2 | SetRenderTarget(default), 0x5228A0 PCDeviceManager_SetInScene(1) |
 | 4 | 0x5096B9 | IDirect3DDevice9::BeginScene (vt 0xA4) |
 | 5 | 0x509711 / 0x509721 | `TimeVector` PS c53 / VS c23 = (ms mod 10⁶ × 0.001, dt) (SHADERS.md) |
-| 6 | 0x50972E | 0x504A60: attenuation LUT (light falloff rows, fog row) |
-| 7 | 0x509756 | **0x5050C0: shadow maps** (§6) |
-| 8 | 0x509766–0x5097E3 | only while a queue at +0x11600 (count) is non-empty: Z EQUAL, blend 0, full-screen textured quad 0x524DF0 [U: loading / transition images] |
-| 9 | 0x509816–0x50982E | SetRenderTarget(default); **root scene list (+0xFAA8)** sorted (pass 1) and drawn: every scene's `PCScene_Draw` in submission order |
-| 10 | 0x509847 | 0x519360 (screen effects object +0xFDD4): 0x51A2E0 copies the back buffer, half size, into the Feedback texture (A8R8G8B8, +0x38) when a feedback effect ran this frame; with +0x64 / +0x6C a second full-size copy after drawing it back with alpha (1 − +0x6C) [U: which effect] |
+| 6 | 0x50972E | 0x504A60 PCLightManager_BuildAttenuationAtlas: attenuation LUT (light falloff rows, fog row) |
+| 7 | 0x509756 | **0x5050C0 PCShadowManager_RenderShadowMaps: shadow maps** (§6) |
+| 8 | 0x509766–0x5097E3 | only while a queue at +0x11600 fullscreenQuadQueueCount (count) is non-empty: Z EQUAL, blend 0, full-screen textured quad 0x524DF0 PCRenderDevice_DrawFullscreenQuad [U: loading / transition images] |
+| 9 | 0x509816–0x50982E | SetRenderTarget(default); **root scene list (+0xFAA8 rootSceneList)** sorted (pass 1) and drawn: every scene's `PCScene_Draw` in submission order |
+| 10 | 0x509847 | 0x519360 PCScreenEffects_CopyFeedback (screen effects object +0xFDD4 fullscreenEffects): 0x51A2E0 PCFeedbackEffect_CopyFrame copies the back buffer, half size, into the Feedback texture (A8R8G8B8, +0x38 feedbackTexture) when a feedback effect ran this frame; with +0x64 secondCopyFlag / +0x6C a second full-size copy after drawing it back with alpha (1 − +0x6C) [U: which effect] |
 | 11 | 0x509860 loop | reset sampler state on all 16 stages |
 | 12 | 0x509879 | IDirect3DDevice9::EndScene (vt 0xA8) |
-| 13 | 0x509888 | 0x5228A0(0) |
-| 14 | 0x5098B5 | Present through +0xFC90 vt 0x18(0,0,0); or, with a capture object at +0xFC8C, set its "frame ready" byte instead |
-| 15 | 0x5098CA.. | light manager end-frame (0x504C50), transient render targets released (0x507F60), deferred deletes (0x4F3900), heap reset (0x47AB90) |
+| 13 | 0x509888 | 0x5228A0 PCDeviceManager_SetInScene(0) |
+| 14 | 0x5098B5 | Present through +0xFC90 swapChain vt 0x18(0,0,0); or, with a capture object at +0xFC8C captureObject, set its "frame ready" byte instead |
+| 15 | 0x5098CA.. | light manager end-frame (0x504C50 PCLightManager_EndFrame), transient render targets released (0x507F60 PCRenderDevice_ReleaseTransientTargets), deferred deletes (0x4F3900 PCRender_FlushDeferredDeletes), heap reset (0x47AB90 PCRenderDevice_ResetFrameHeap) |
 
 Because step 9 draws the whole root list before step 10, the feedback copy contains the 2-D/text scene too
 ([INFERENCE m]: the HUD text is drawn in that scene).
@@ -187,70 +187,70 @@ Because step 9 draws the whole root list before step 10, the feedback copy conta
 
 | Item | Evidence |
 |---|---|
-| 0x5050C0: sampler 14 unbound; every light whose PCRenderLight is shadow-capable is given atlas tiles by 0x504F30: tile size ≤ 2048, tiles per light = light +0xF4 (4 for the sun's PSSM splits), ≤ 16 tiles in total, at most two 2048² tiles, within a pixel budget (+0x144). The sun (type 2) is placed first. With `EnableShadows` off (device manager +0x184 = 0) only the first light whose DTP byte +0x144D is set still gets a map | D |
-| Render: 0x515980 (atlas target; colour writes 0 when hardware shadow maps, +0x167C) → 0x504960 → per light 0x50DB20: type 1 (spot) 0x50C420 (perspective map), type 2 (sun) 0x50CCB0 (PSSM, 4 splits). Each clears (0x521E80 flags 3, z 1.0) and draws pass 2 (0x4F63E0/0x4F6080 with 2) with depth bias / slope bias D3DRS 0xC3 / 0xAF from the light | A (call sequence of 0x50CCB0 / 0x50C420) |
+| 0x5050C0 PCShadowManager_RenderShadowMaps: sampler 14 unbound; every light whose PCRenderLight is shadow-capable is given atlas tiles by 0x504F30 ShadowAtlas_AllocateLightTiles: tile size ≤ 2048, tiles per light = light +0xF4 (4 for the sun's PSSM splits), ≤ 16 tiles in total, at most two 2048² tiles, within a pixel budget (+0x144). The sun (type 2) is placed first. With `EnableShadows` off (device manager +0x184 = 0) only the first light whose DTP byte +0x144D is set still gets a map | D |
+| Render: 0x515980 Shadow_BindAtlasTarget (atlas target; colour writes 0 when hardware shadow maps, +0x167C) → 0x504960 Shadow_RenderAllLights → per light 0x50DB20 Shadow_RenderLightMap: type 1 (spot) 0x50C420 PCRenderLight_RenderSpotShadowMap (perspective map), type 2 (sun) 0x50CCB0 PCRenderLight_RenderPssmShadows (PSSM, 4 splits). Each clears (0x521E80 PCDeviceManager_Clear flags 3, z 1.0) and draws pass 2 (0x4F63E0 DrawableList_SortByState/0x4F6080 DrawableList_DrawAll with 2) with depth bias / slope bias D3DRS 0xC3 / 0xAF from the light | A (call sequence of 0x50CCB0 / 0x50C420) |
 | After: Z LEQUAL write, colour 0xF; sampler 14 = the atlas, with `GET4` (0x34544547) in D3DSAMP_MIPMAPLODBIAS when Fetch4 is used (+0x167D) | D |
 | Atlas layout, split distances, matrices, PS variants (Fetch4 / 4-tap / hardware PCF): SHADERS.md "PSSM" (Wine-read) | C |
 
 Settings bytes of `g_pcDeviceManager` used by the render path, matched against `PCDisplaySettings_LoadFromRegistry`
-0x51E120 (settings block copied at device manager +0x15C; **D**, consistent for every byte below, [INFERENCE h]):
+0x51E120 PCDisplaySettings_LoadFromRegistry (settings block copied at device manager +0x15C deviceSettings; **D**, consistent for every byte below, [INFERENCE h]):
 
 | Device manager byte | Registry value | Used by |
 |---|---|---|
-| +0x181 | EnableFullscreenEffects | filters (0x51CD90, 0x516E70) |
-| +0x182 | EnableDepthOfField | ColorDOF (0x516E70, RENDERING.md) |
-| +0x184 | EnableShadows | 0x5050C0, 0x504CC0, 0x506880 |
+| +0x181 | EnableFullscreenEffects | filters (0x51CD90 PCFullscreenFilters_Configure, 0x516E70 PCColorDOFEffect_Accumulate) |
+| +0x182 | EnableDepthOfField | ColorDOF (0x516E70 PCColorDOFEffect_Accumulate, RENDERING.md) |
+| +0x184 | EnableShadows | 0x5050C0 PCShadowManager_RenderShadowMaps, 0x504CC0 PCRenderLight_BuildSpecialLightSet, 0x506880 PCMaterial_DrawColorPass |
 | +0x192 | AlwaysRenderZPassFirst | [U] no reader found by text search |
-| +0x198 | EnableReflection | planar reflection 0x5CE800 |
-| +0x199 | EnableWaterFX | ripple map 0x515FD0 (§7.2) |
-| +0x19A | EnableVolumetricFX | under-water light rays 0x6D8C20 / 0x6D9660 |
+| +0x198 | EnableReflection | planar reflection 0x5CE800 Reflection_RenderMirroredScene |
+| +0x199 | EnableWaterFX | ripple map 0x515FD0 cdc::PCWaterSurface::CreateResource (§7.2) |
+| +0x19A | EnableVolumetricFX | under-water light rays 0x6D8C20 Water_DrawUnderwaterPass / 0x6D9660 UnderwaterRays_DrawInterior |
 
 ## 7. Water
 
 ### 7.1 Surface shading
 
-The sea / pool materials are translated D3D9 programs (SHADERS.md). A material with +0x44 bit 1 is a **screen reader**:
+The sea / pool materials are translated D3D9 programs (SHADERS.md). A material with +0x44 flags_44 bit 1 is a **screen reader**:
 it skips the depth pre-pass and the opaque list and draws in list 5 (pass 0x400) after the translucent list, with the
 back buffer copied into BackBufferTexture (class 9) and the pre-pass depth in DepthBufferTexture (class 10) (§4 steps
-8 and 13, **A**/**D**). It uses the translucent material state (0x5066A0: blend from the material, Z LEQUAL, no writes).
+8 and 13, **A**/**D**). It uses the translucent material state (0x5066A0 PCDrawable_DrawTranslucent: blend from the material, Z LEQUAL, no writes).
 
-Per-drawable water parameters come from the water volume's draw hook **0x69DFB0** (registered by the volume type
-hook 0x6AC720 through 0x774230, **D**):
+Per-drawable water parameters come from the water volume's draw hook **0x69DFB0 Water_SetWaveShaderParams** (registered by the volume type
+hook 0x6AC720 WaterVolume_TypeHookInit through 0x774230 DrawHook_Register, **D**):
 
 - VS InstanceParams 3–6 (c60–c63): wave numbers, phases, heights of the four sea waves (RENDERING.md "Planar
   reflection", Wine-read values). The program lowers each vertex by Σ h (1 − sin(k·x + phase)) (C; verified in the l2
   sea program, RENDERING.md).
-- Gameplay surface: **0x69DA80** returns Σ_{i=0..3} h_i (sin(a_i) − 1) with h at volume +0x110..+0x11C (**D**; four calls
-  of 0x813680, sin per GAMEPLAY.md / memory note "SIN not cos", **V** in ENGINE_ARCHITECTURE.md). Callers 0x6ACFD0,
-  0x6AD010, 0x6ADA00 (volume queries). Render and gameplay use the same four waves.
+- Gameplay surface: **0x69DA80 Water_GetWaveHeight** returns Σ_{i=0..3} h_i (sin(a_i) − 1) with h at volume +0x110..+0x11C (**D**; four calls
+  of 0x813680 CRT_CIsin, sin per GAMEPLAY.md / memory note "SIN not cos", **V** in ENGINE_ARCHITECTURE.md). Callers 0x6ACFD0 WaterVolume_GetWaveOffset,
+  0x6AD010 WaterVolume_GetSurfaceZ, 0x6ADA00 Water_UpdateVolumeQueries_guess (volume queries). Render and gameplay use the same four waves.
 - Ripple map (§7.2) as instance texture 0, and, with component flag 8, the refraction target's two textures as
   instance textures 1 and 2 (§7.3).
 
 ### 7.2 Ripple map (`cdc::PCWaterSurface`, interface `cdc::IRippleMap`) — new finding
 
-- Created by the volume type hook 0x6AC720 when the water component flags (+0x7C) have bit 2 (0x4) set, sized to the
-  volume box, through device vt 0xBC = 0x507370 → ctor 0x515ED0 (**D**). The l2_cliffclimb sea's +0x7C = 0xF
+- Created by the volume type hook 0x6AC720 WaterVolume_TypeHookInit when the water component flags (+0x7C) have bit 2 (0x4) set, sized to the
+  volume box, through device vt 0xBC = 0x507370 cdc::PCRenderDevice::CreateWaterSurface → ctor 0x515ED0 cdc::PCWaterSurface::PCWaterSurface (**D**). The l2_cliffclimb sea's +0x7C = 0xF
   (RENDERING.md, Wine-read), so it has one [INFERENCE h].
-- Resource create 0x515FD0 (only with EnableWaterFX): a G16R16 texture (D3DFMT 0x22 checked by 0x5215B0), one texel
+- Resource create 0x515FD0 cdc::PCWaterSurface::CreateResource (only with EnableWaterFX): a G16R16 texture (D3DFMT 0x22 checked by 0x5215B0 PCDeviceManager_CheckTextureFormat), one texel
   per 50 world units (extent × 0.02), at most 384 × 384, and three CPU float buffers (**D**).
-- Update 0x516490 (IRippleMap vt +0x0C), called from 0x69DFB0 every time the water drawable is drawn with the list of
-  disturbances from 0x5C0480; it returns early unless more than 1/30 s passed since the last step (**D**: compare with
+- Update 0x516490 (IRippleMap vt +0x0C), called from 0x69DFB0 Water_SetWaveShaderParams every time the water drawable is drawn with the list of
+  disturbances from 0x5C0480 Water_GetRippleDisturbances; it returns early unless more than 1/30 s passed since the last step (**D**: compare with
   0.033333335). So the ripple simulation runs at most at 30 Hz on the CPU and is uploaded to the texture the water
   program samples.
 - This contradicts GAMEPLAY.md "Interactive surface … TRU does not simulate ripples": tru.exe has a render-side ripple
-  height map (it does not feed gameplay). Its disturbance sources (0x5C0480) and solver are not decoded yet.
+  height map (it does not feed gameplay). Its disturbance sources (0x5C0480 Water_GetRippleDisturbances) and solver are not decoded yet.
 
 ### 7.3 Refraction view (water component flag 8)
 
-0x69DBC0 (**D**), at most once per frame (flag 0xED00C4, reset by 0x69D740 at the start of GAMELOOP_DrawFrame), when
-at least one such volume is visible (0xED00C0 counts them, 0x6AC720):
+0x69DBC0 Water_RenderRefractionView (**D**), at most once per frame (flag 0xED00C4 g_WaterRefractionDrawnThisFrame, reset by 0x69D740 Water_ResetFrameFlags at the start of GAMELOOP_DrawFrame), when
+at least one such volume is visible (0xED00C0 g_VisibleRefractionWaterCount counts them, 0x6AC720 WaterVolume_TypeHookInit):
 
-- creates a transient target with device vt 0xCC(50, 50, 0x5B). Target flags (0x5103D0 / 0x5101A0 / 0x50FEC0, **D**):
+- creates a transient target with device vt 0xCC(50, 50, 0x5B). Target flags (0x5103D0 cdc::PCBaseRenderTarget::PCBaseRenderTarget / 0x5101A0 cdc::PCBaseRenderTarget::CreateSurfaces / 0x50FEC0 cdc::PCBaseRenderTarget::GetWidth, **D**):
   0x10 = sizes in percent of the back buffer, 0x01 colour texture (A8R8G8B8), 0x02 depth as a texture, 0x08 transient.
   So a half-resolution colour + depth target.
 - renders the scene into it through Scene vt 0x7C with a horizontal clip plane at water height + 30 (camera above
   water, facing down, keeps what is under the surface) or −(height − 30) facing up (camera under water).
-- 0x69DFB0 then binds its textures (vt +0x24 and +0x2C [INFERENCE m: colour and depth]) as instance textures 1 and 2,
+- 0x69DFB0 Water_SetWaveShaderParams then binds its textures (vt +0x24 and +0x2C [INFERENCE m: colour and depth]) as instance textures 1 and 2,
   i.e. the material texture classes 2 and 3.
 
 SHADERS.md treats classes 2 / 3 of the l1_seatop sea (5990) as "unsupplied … [I]" and feeds full-resolution copies of
@@ -261,16 +261,16 @@ half-resolution target.
 
 ### 7.4 Planar reflection
 
-- Plane registration 0x5C5B80 / 0x5C5890 ("Multiple reflection planes visible at once!") happens while the main scene
-  is filled; 0x5CE800 consumes the plane at the start of the **next** frame (it runs in 0x5CEBC0 before 0x5D9F90) and
-  clears it (0xDA61C4 = 0 at exit) (**A** for the order in 0x5CEBC0, **D** for the body). So the reflection lags the
+- Plane registration 0x5C5B80 TerrainCallback::RegisterReflection / 0x5C5890 Reflection_AddPlane ("Multiple reflection planes visible at once!") happens while the main scene
+  is filled; 0x5CE800 Reflection_RenderMirroredScene consumes the plane at the start of the **next** frame (it runs in 0x5CEBC0 Render_SetupFrameAndMainScene before 0x5D9F90 GAMELOOP_FillMainScene) and
+  clears it (0xDA61C4 g_ReflectionPlane = 0 at exit) (**A** for the order in 0x5CEBC0 Render_SetupFrameAndMainScene, **D** for the body). So the reflection lags the
   plane by one frame. Gated by EnableReflection (+0x198).
-- Target: 0x5CAE70 vt 0xCC(50, 50, 25 = 0x19): 50 % × 50 % colour target (C for the call, flags decoded above).
+- Target: 0x5CAE70 Reflection_InitTarget vt 0xCC(50, 50, 25 = 0x19): 50 % × 50 % colour target (C for the call, flags decoded above).
 - The mirror view's negative determinant flips the cull mode in PCScene_Draw step 4 (**A**).
 
 ### 7.5 Under-water pass and light rays
 
-0x6D9DA0 → 0x6D8C20 / 0x6D9660 (RENDERING.md "Under water", Wine-confirmed). New detail from this pass: the ray target
+0x6D9DA0 Underwater_UpdateState → 0x6D8C20 Water_DrawUnderwaterPass / 0x6D9660 UnderwaterRays_DrawInterior (RENDERING.md "Under water", Wine-confirmed). New detail from this pass: the ray target
 is created with vt 0xCC(0x32, 0x32, 0x19) and a second one with vt 0xCC(0x19, 0x19, 0x19) (**D**). With flag 0x10 the
 sizes are **percent of the back buffer** (50 % and 25 %), not 50 × 50 pixels as RENDERING.md says. The rays need
 EnableVolumetricFX (+0x19A). Which pass list the full-screen draw lands in is not decoded [U]; the cdc design (list 7 =
@@ -280,10 +280,10 @@ after the filters) fits RENDERING.md's placement after the screen filters [INFER
 
 | Item | Original | Evidence |
 |---|---|---|
-| Lights per drawable | 6 slots: ≤ 3 special (cookie spots ≤ 2 in slots 0–1, shadow casters) + ≤ 3 plain (slots 3–5), overflow into free special slots; chosen per entity from the lights touching it (entity +0x10C, +0x12C minus the sun, receiver masks) | C (0x55FB60, 0x504CC0, 0x5042B0) |
-| Terrain | two 64-bit masks per node-tree leaf over the cell's light table | C (0x5128B0 → 0x511810, 0x56ABF0) |
+| Lights per drawable | 6 slots: ≤ 3 special (cookie spots ≤ 2 in slots 0–1, shadow casters) + ≤ 3 plain (slots 3–5), overflow into free special slots; chosen per entity from the lights touching it (entity +0x10C, +0x12C minus the sun, receiver masks) | C (0x55FB60 RenderEntity_SetupLights, 0x504CC0 PCRenderLight_BuildSpecialLightSet, 0x5042B0 PCRender_AssignLightSlots) |
+| Terrain | two 64-bit masks per node-tree leaf over the cell's light table | C (0x5128B0 cdc::PCRenderTerrain::DrawNodes → 0x511810 PCRenderTerrain_DrawColourPass, 0x56ABF0 Terrain_BuildLeafLightMasks) |
 | Sun | separate registers c208–c212 + b6, cookie c176/c177 | C |
-| Ambient / irradiance | dynamic objects: unit light-probe SH sampled at the entity centre per frame (0x55F530 → 0x52A450), PS c70–c76; static geometry: light maps (class-1 instance textures, texcoord1) and the unit ambient `g_Ambient` c15 | C |
+| Ambient / irradiance | dynamic objects: unit light-probe SH sampled at the entity centre per frame (0x55F530 SceneEntity_SampleIrradiance → 0x52A450 IrradianceVolume_SampleProbes), PS c70–c76; static geometry: light maps (class-1 instance textures, texcoord1) and the unit ambient `g_Ambient` c15 | C |
 | Shadow maps | sun PSSM 4 splits; spot lights with DTP +0x144C get atlas tiles (≤ 16 tiles total, §6) | C, D |
 | Light-map scale | PS c148/c149 GlobalParams | C |
 
@@ -333,7 +333,7 @@ removal); **reordered** = same pass, different position; **missing** = no equiva
 | List 7 (0x2000 primitives, §4 step 15) | under-water pass / rays in post after the filters | same | translated [INFERENCE l] | capture: fixed-function sprite primitives and one 1024x256 textured quad after the filters (§13.2 row 10) |
 | Under-water full-screen pass + rays (§7.5) | `ouWaterPass` / `ouRays` in post | same | translated; **missing above water** | the ray target is 50 % / 25 % of the screen in tru.exe (capture: 640x360 / 320x180 at 1280x720), OU rasterises 50 × 50 texels (RENDERING.md) → OU's rays are much blurrier at high resolutions [INFERENCE m]. tru.exe also renders the ray volume with the camera above the water (l2_cliffclimb deck, §13.2 row 5) and composites it before the filters; OU only under water. Visible effect above water not established [U] |
 | 2-D/text scene (§2) | overlay after post (`drawOverlay`) | `drawOverlay` | translated | none |
-| Brightness: D3D gamma ramp (0x5222D0, whole display) | post-pass gamma before the overlay | same | translated | in tru.exe the HUD is brightened too; in OU it is not |
+| Brightness: D3D gamma ramp (0x5222D0 PCDeviceManager_ApplyGammaRamp, whole display) | post-pass gamma before the overlay | same | translated | in tru.exe the HUD is brightened too; in OU it is not |
 | Feedback copy after all scenes (§5 step 10) | copy of the post output before the overlay (VkRenderer.cpp:1610) | before the overlay (GlRenderer.cpp:1240) | translated, **reordered** | tru.exe's copy includes the text/HUD scene [INFERENCE m]; in feedback effects tru.exe shows ghosted HUD trails, OU does not |
 | AO (none in tru.exe) | CORTAO / RT AO | CORTAO | enhanced (added) | n/a |
 | RT sun shadows, RT reflections, FSR, frame generation, Anti-Lag | VkRenderer | — | enhanced (added) | n/a |
@@ -343,7 +343,7 @@ removal); **reordered** = same pass, different position; **missing** = no equiva
 
 | Document | Statement | Correction | Confidence |
 |---|---|---|---|
-| TIMING.md "Per-frame order" | GAMELOOP_Frame = Process, poll, DrawFrame, UpdateTime | there are also 0x483810, 0x78BCC0, 0x5D4520 before and 0x5C1B50, 0x5B8FC0 after DrawFrame (**A** 0x5DFFE1–0x5E003A); none is render code [INFERENCE m] | high (calls) |
+| TIMING.md "Per-frame order" | GAMELOOP_Frame = Process, poll, DrawFrame, UpdateTime | there are also 0x483810, 0x78BCC0, 0x5D4520 GAMELOOP_UpdateUnitsAndInstances before and 0x5C1B50 StreamTracker_FindLoadedUnit, 0x5B8FC0 Stream_UpdateStreamingSet after DrawFrame (**A** 0x5DFFE1–0x5E003A); none is render code [INFERENCE m] | high (calls) |
 | `Font_Flush` 0x5C5A30 (tru_gog.csv, medium) | font flush | it ends the main scene, draws the 2-D scene and calls EndFrame (vt 0x10): the frame end | high |
 | GAMEPLAY.md "Interactive surface" | "TRU does not simulate ripples" | tru.exe has a render-side ripple map at ≤ 30 Hz (§7.2) | medium-high |
 | RENDERING.md "Under water" light rays | "50 × 50 A8R8G8B8 target" | 50 % × 50 % of the back buffer (target flag 0x10), plus a 25 % target | medium-high |
@@ -353,10 +353,10 @@ removal); **reordered** = same pass, different position; **missing** = no equiva
 
 Questions 1, 2, 3, 4, 6, 9 and 11 are answered or narrowed by the D3D9 capture: §13.6.
 
-1. Consumer of the alpha-only pass 0x800 (materials with flags +0x40 bit 1) and of the alpha the main scene clears to
+1. Consumer of the alpha-only pass 0x800 (materials with flags +0x40 flags_40 bit 1) and of the alpha the main scene clears to
    0: Finish (bloom) mask, DOF or something else? Needs the filter shaders' CTAB or a Wine capture of the back-buffer
    alpha.
-2. The ripple map: disturbance list 0x5C0480, solver in 0x516490, how the water programs sample the G16R16 texture;
+2. The ripple map: disturbance list 0x5C0480 Water_GetRippleDisturbances, solver in 0x516490 cdc::PCWaterSurface::Update, how the water programs sample the G16R16 texture;
    which shipped volumes set component bit 0x4 and bit 0x8.
 3. Refraction view: confirm Scene vt 0x7C's clip-plane use and that vt +0x24 / +0x2C of the target are colour and depth
    (Wine: dump instance textures 1/2 of the l1_seatop sea).
@@ -364,19 +364,19 @@ Questions 1, 2, 3, 4, 6, 9 and 11 are answered or narrowed by the D3D9 capture: 
 5. ColorDOF keys (+0x153C) for the two ColorDOF effects (+0x0C and +0x10 of the effects object), to fix the filter
    order relative to Finish.
 6. Clear colour of the main view (+0x220) and the clear mode (+0xB0) for the main scene.
-7. List 2 (pass 0x100) for models: which drawables have +0x38 = 0, and what state 0x50EE60 uses without a material call.
+7. List 2 (pass 0x100) for models: which drawables have +0x38 = 0, and what state 0x50EE60 PCModelDrawable_DrawGeometry uses without a material call.
 8. The queued full-screen image draw in EndFrame (§5 step 8, +0x11600).
 9. Sub-scene lists (+0x1D4): which scenes share a depth target with an open scene and where exactly they draw.
 10. `AlwaysRenderZPassFirst` (+0x192): no reader found by text search of the decompile; check indirect reads.
 11. Does OU's mirrored reflection camera reproduce the cull flip of PCScene_Draw step 4 (both renderers use a fixed
     CCW front face)? Check by rendering a single-sided mesh in the reflection.
-12. Second copy in 0x519360 (+0x64 / +0x6C): which effect uses a full-size frame copy faded by (1 − +0x6C).
+12. Second copy in 0x519360 PCScreenEffects_CopyFeedback (+0x64 / +0x6C): which effect uses a full-size frame copy faded by (1 − +0x6C).
 
 ## 12. How to reproduce the key reads
 
 - Call order: `objdump -d -M intel --start-address=0x5150e0 --stop-address=0x515470 tru.exe` (PCScene_Draw), the same
-  for 0x509630 (EndFrame), 0x50F720 (pass → list), 0x507BF0 (EndScene), 0x517DE0 (filter insertion), 0x4F6240 (sort
-  direction), 0x5DFFE0 / 0x5DA1C0 / 0x5CEBC0 / 0x5C5A30 / 0x5BFD60 / 0x5D9F90 (frame driver).
+  for 0x509630 (EndFrame), 0x50F720 PCScene_FileDrawableByPassBits (pass → list), 0x507BF0 (EndScene), 0x517DE0 ScreenFilter_InsertDrawables (filter insertion), 0x4F6240 DrawList_MergeSortByDepthKey (sort
+  direction), 0x5DFFE0 GAMELOOP_Frame / 0x5DA1C0 GAMELOOP_DrawFrame / 0x5CEBC0 Render_SetupFrameAndMainScene / 0x5C5A30 Font_Flush / 0x5BFD60 Render_Draw2DScene / 0x5D9F90 GAMELOOP_FillMainScene (frame driver).
 - Bodies: `decomp_all.c` sections `/* ==== 005150e0 ... */` etc.; vtables from `rtti.tsv` (slot lists).
 
 ## 13. Runtime capture under Wine (2026-11-20)
@@ -409,7 +409,7 @@ with a `D3DFMT_NULL` colour target (§6 "hardware shadow maps"). A GPU without t
 | 7 | 20004260..447 | same | alpha only (`COLORWRITEENABLE` = A), SRCALPHA / ONE: 42 heat-haze cards whose PS fades by the INTZ depth and writes luminance × c100.x / 3 | §4 12 |
 | 8 | 20004448..478 | same | `StretchRect` back buffer → 1280x720 A8R8G8B8 (BackBufferTexture), then the heat-haze screen reader (the copy's rgb at a normal-mapped screen offset; it does not read the copy's alpha) | §4 13 |
 | 9 | 20004479..583 | 640x360 targets | Finish: `StretchRect` → 640x360, 4-tap ps_2_0 blur passes (a fraction pass blended at 0.839), composite onto the back buffer SRCALPHA / ONE through three 256-entry curve textures (vertex alpha 0x38) | §4 14 |
-| 10 | 20004613 | back buffer | one fixed-function textured quad (a 1024x256 texture made at load, call 1437), z off [U] | §4 15 / 0x5CDF30 |
+| 10 | 20004613 | back buffer | one fixed-function textured quad (a 1024x256 texture made at load, call 1437), z off [U] | §4 15 / 0x5CDF30 ScreenOverlay_DrawSlots |
 | 11 | 20004626..640 | same | `Clear(z \| stencil)`: the 2-D scene, no draws (no HUD while idle); `EndScene`, `Present` | §2 |
 
 ### 13.2 l2_cliffclimb, yacht deck (frame calls 82812962..82830881, 5204 draws)
@@ -420,7 +420,7 @@ with a `D3DFMT_NULL` colour target (§6 "hardware shadow maps"). A GPU without t
 | 2 | 82816140..82817874 | 640x360 A8R8G8B8 / 640x360 D24S8 | **planar reflection**: `Clear(all, 0x006F7A7D)`, user clip plane 0 (`SetClipPlane`, clip space), pre-pass cull **CCW** (the main view's CW flipped), opaque EQUAL, translucent with colour writes RGBA, two-sided pairs CW + CCW | §7.4, §4 4 |
 | 3 | 82817880..82821058 | 640x360 A8R8G8B8 / 640x360 INTZ texture | **refraction view**: same clear, its own clip plane 0, cull CW, pre-pass / opaque / translucent | §7.3 |
 | 4 | 82821059..82823749 | back buffer / INTZ 1280x720 | main view `Clear(all, 0x006F7A7D)`: rgb (111, 122, 125), alpha 0; depth pre-pass | §4 7, 8 |
-| 5 | 82823750..82823881 | 640x360 + the reflection's 640x360 D24S8; 320x180 | inside the depth pass: a full-screen quad with depth ALWAYS writing `oDepth` from the INTZ main depth (half-size depth copy), `Clear(target \| stencil)`, a 384-primitive volume mesh drawn additively and depth-tested (VS reads InstanceParams c57–c63), a 9-tap blur to 320x180 and back: the volumetric ray targets (50 % / 25 %) [INFERENCE m: sizes and passes as 0x6D8C20 / 0x6D9660], drawn with the camera **above** the water | §4 8 sub-scene, §7.5 |
+| 5 | 82823750..82823881 | 640x360 + the reflection's 640x360 D24S8; 320x180 | inside the depth pass: a full-screen quad with depth ALWAYS writing `oDepth` from the INTZ main depth (half-size depth copy), `Clear(target \| stencil)`, a 384-primitive volume mesh drawn additively and depth-tested (VS reads InstanceParams c57–c63), a 9-tap blur to 320x180 and back: the volumetric ray targets (50 % / 25 %) [INFERENCE m: sizes and passes as 0x6D8C20 Water_DrawUnderwaterPass / 0x6D9660], drawn with the camera **above** the water | §4 8 sub-scene, §7.5 |
 | 6 | 82823938..82828042 | back buffer | opaque EQUAL (~1100 draws) | §4 9 |
 | 7 | 82828116..82830112 | same | translucent, 403 draws: the sea (material PS of call 13277874: refraction colour + depth of row 3, reflection of row 2, two 1024² normal maps) in pieces among the other translucent draws, Lara's two-sided pairs, FX particles alternating ONE / INVSRCALPHA, fixed-function sprites, and last the ray composite (screen-space, z off, ONE, × c100.x × c132) | §4 11 |
 | 8 | 82830113..82830404 | same | `StretchRect` → BackBufferTexture; 22 screen readers (copy + INTZ depth; one of 183 primitives with an environment cube) | §4 13 |
@@ -435,7 +435,7 @@ with a `D3DFMT_NULL` colour target (§6 "hardware shadow maps"). A GPU without t
   translucent LEQUAL without writes, alpha-only pass, back-buffer copy then screen readers, filters (§4 8–15); the
   mirror view's cull flip (§4 4, **A**); the refraction view's user clip plane and half-size colour + depth targets
   bound to the sea (§7.3, open question 3); 50 % / 25 % ray targets (§7.5 correction of RENDERING.md); the Finish
-  blur "down to level ceil(r), back up by 4-tap steps, the fraction blended" (EFFECTS.md 0x519F20); G16R16 ripple
+  blur "down to level ceil(r), back up by 4-tap steps, the fraction blended" (EFFECTS.md 0x519F20 PCRender_MipBlur); G16R16 ripple
   textures of at most 384² (§7.2: three dynamic 384x384 G16R16 textures for the l2_cliffclimb sea, three 177x129 and
   three 257x285 for other volumes; none of them was bound in the captured frames, so how the sea samples them stays
   open).
