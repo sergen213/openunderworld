@@ -80,7 +80,7 @@ void GameSound::attach(game::World& world) {
         std::optional<glm::vec3> pos;
         if (anchor)
             if (const auto* a = world.script().find(anchor)) pos = a->pos;
-        // Play / Play3D (0x4AE290 / 0x4AE380) leave a sound that still plays on the member alone: scripts call them every
+        // Play / Play3D (0x4AE290 ScriptSound_Play / 0x4AE380 ScriptSound_Play3D) leave a sound that still plays on the member alone: scripts call them every
         // tick to keep a loop going (l3_main_bedroom's firetriggervolumes). "Still plays" is the member's sound instance
         // being alive, the same test the sequence latent's IsActive (0x4ACC30) makes, so it is scriptSoundBusy's rule:
         // the burn sequence of a fire volume starts its next sound as soon as its wait ended, not when the mixer's voice
@@ -97,7 +97,7 @@ void GameSound::attach(game::World& world) {
                      scriptHandles_[key] ? "" : " (silent)");
         return true;
     });
-    // reverb 1 (0x4AA750 -> 0x582B70): the 13 SFX-reverb floats the member's value points to (AUDIO.md §9.15).
+    // reverb 1 (0x4AA750 ScriptNative_Reverb -> 0x582B70 SOUND_SetReverbEnvironment): the 13 SFX-reverb floats the member's value points to (AUDIO.md §9.15).
     world.script().setSoundBusy([this](int32_t owner, uint32_t member) { return scriptSoundBusy(owner, member); });
     world.script().setReverbNative([this, &world](const std::string& name, cdc::Pointer at) { reverb(world, name, at); });
     resume(world); // a game loaded before the sound existed (--load)
@@ -190,7 +190,7 @@ void GameSound::slotSound(const fx::ObjectFx& fx, uint8_t slot, uint8_t action, 
     addObject(fx);
     const auto key = std::make_tuple(owner, fx.drm.get(), slot);
     const auto it = slots_.find(key);
-    if (action == 0) { // 0x593D50: the playing sound gets its release (vfunc 4)
+    if (action == 0) { // 0x593D50 SoundComponent::Command: the playing sound gets its release (vfunc 4)
         if (it != slots_.end()) player_.stop(it->second), slots_.erase(it);
         return;
     }
@@ -239,10 +239,10 @@ const audio::Plex* GameSound::jointPlex(const std::string& object, cdc::Pointer 
     return slot->type == audio::PlexType::Silence ? nullptr : slot.get(); // most joint records hold a TimeIn
 }
 
-// tru.exe 0x4F2840 per contact: channel 1 (the rolling voice) starts when it has none or its sound ended and gets
+// tru.exe 0x4F2840 JointSound_UpdateContact per contact: channel 1 (the rolling voice) starts when it has none or its sound ended and gets
 // parameters 1 / 2 every frame; channel 0 (impact) starts on a frame with an impact when it has none or it ended, else
-// takes the stronger impact (a weaker one sets 0). A contact gone (bodies asleep, 0x4F32E0) releases channel 1
-// (0x5527F0(4)); ours releases the impact voice too [I: the exe drops its reference and lets it play out].
+// takes the stronger impact (a weaker one sets 0). A contact gone (bodies asleep, 0x4F32E0 JointSound_ReleaseGoneContacts) releases channel 1
+// (0x5527F0 cdc::ResolveDecompressor::Slot4_ReleaseRequest(4)); ours releases the impact voice too [I: the exe drops its reference and lets it play out].
 void GameSound::jointSounds(const game::World& world) {
     const auto tick = (unsigned long long)world.ticks();
     std::set<std::pair<int32_t, int32_t>> live;
@@ -290,7 +290,7 @@ void GameSound::animSound(const fx::ObjectFx& fx, const fx::Event& e, glm::vec3 
         p = objectPlex(fx, s.plex);
     } else {
         dtp = s.dtp[0];
-        if (s.kind == 3) { // 0x5B2820: rand() % (w0 + w1 + w2) picks one of three DTPs
+        if (s.kind == 3) { // 0x5B2820 AnimEvent_PlayWeightedSound: rand() % (w0 + w1 + w2) picks one of three DTPs
             const int sum = s.weight[0] + s.weight[1] + s.weight[2];
             if (!sum) return;
             int r = std::uniform_int_distribution<int>(0, sum - 1)(rng_);
@@ -301,7 +301,7 @@ void GameSound::animSound(const fx::ObjectFx& fx, const fx::Event& e, glm::vec3 
         p = bank_.find(dtp);
     }
     if (!p) return;
-    // kind 1 (0x5B99C0): volume (u8 / 127), semitones and delay, each ± its variance (0x582C20 / 0x582CA0 / 0x582D50).
+    // kind 1 (0x5B99C0 AnimEvent_PlaySound): volume (u8 / 127), semitones and delay, each ± its variance (0x582C20 Sound_VaryVolume / 0x582CA0 Sound_VarySemitones / 0x582D50 Sound_RandomVaryClampZero).
     const auto vary = [&](float v, float var) { return var ? v + std::uniform_real_distribution<float>(-var, var)(rng_) : v; };
     const float volume = s.kind == 1 ? std::clamp(vary(s.volume, s.volumeVar), 0.0f, 1.0f) : 1;
     const float semitones = s.kind == 1 ? std::clamp(vary(s.semitones, s.semitonesVar), -60.0f, 60.0f) : 0;
@@ -374,7 +374,7 @@ void GameSound::tick(game::World& world) {
                 std::fprintf(stderr, "ou-game: outfit sounds %s: %s\n", outfit_.c_str(), e.what());
             }
         if (drm) mixer_.addWaves(*drm), bank_.add(drm, true);
-        // The worn outfit's index in GlobalInfo's list keys Selector nodes (0x583440).
+        // The worn outfit's index in GlobalInfo's list keys Selector nodes (0x583440 SoundPlex_GetOutfitSelectorKey).
         const auto id = objectIds_.find(outfit_);
         const auto at = id == objectIds_.end() ? outfitIds_.end() : std::find(outfitIds_.begin(), outfitIds_.end(), id->second);
         player_.selectorKey = at == outfitIds_.end() ? ~0u : uint32_t(at - outfitIds_.begin());
@@ -382,7 +382,7 @@ void GameSound::tick(game::World& world) {
                      drm ? "" : " (no DRM)");
     }
     const glm::vec3 lara = world.player().state().pos;
-    // Enemies' slot sounds (owners -(0x10000000 | uid), ou-game's EffectsView) end with the enemy (0x58D740 stops a
+    // Enemies' slot sounds (owners -(0x10000000 | uid), ou-game's EffectsView) end with the enemy (0x58D740 SoundComponent::Destroy stops a
     // SoundComponent's sounds when its instance goes).
     for (auto it = slots_.begin(); it != slots_.end();) {
         const int32_t owner = std::get<0>(it->first);
@@ -404,7 +404,7 @@ void GameSound::tick(game::World& world) {
         const auto it = units_.find(u.data.name);
         if (it == units_.end()) continue;
         UnitSfx& s = it->second;
-        for (const auto& f : s.triggers.update(s.markers, lara - u.offset)) { // 0x594870
+        for (const auto& f : s.triggers.update(s.markers, lara - u.offset)) { // 0x594870 SfxMarker_RunTriggerAction
             const auto& m = s.markers[f.marker];
             const auto& t = m.triggers[f.trigger];
             auto& vars = world.script().gameValues();

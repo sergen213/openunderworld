@@ -20,7 +20,7 @@ struct ObjData {
 };
 // pc-w\<object>.drm's object data; nullopt when the DRM or its ObjectBase is missing.
 std::optional<ObjData> objData(const cdc::BigfileSet& bf, std::string_view object);
-// An object's clip command events (anim list entry's event DTP, records with info & 3 == 2; tru.exe 0x716F30 runs
+// An object's clip command events (anim list entry's event DTP, records with info & 3 == 2; tru.exe 0x716F30 Player_HandleAnimEvent runs
 // them): {command, parameter, frame (30 Hz)}, and the clip's animation id. clipEvents: by clip name (Melee.cpp).
 struct ClipEvents {
     uint32_t animId = 0;

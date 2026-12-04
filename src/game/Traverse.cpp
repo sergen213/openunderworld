@@ -28,13 +28,13 @@ vec3 clipMove(const AnimLibrary& a, std::string_view clip) {
     return c ? rootTranslation(*c, c->durationSeconds(), false) - rootTranslation(*c, 0, false) : vec3(0);
 }
 
-// Ladder rungs from lara.drm's player data, as tru.exe places Lara on them (0x734B70 rung count, 0x72B920 current
+// Ladder rungs from lara.drm's player data, as tru.exe places Lara on them (0x734B70 Ladder_GetRungCount rung count, 0x72B920 Ladder_GetCurrentRung current
 // rung, 0x74DCD0 the LadderRungAlignAnimTarget) [O]: rung r's root lies kRungTop + r * kRungSpacing below the top
 // point, half the ladder's width along it plus kLadderBack out from the wall; rungs 0 .. trunc(trunc(length) / spacing) + 1 -
 // kRungMargin (the lowest one has her feet at the bottom point: l1_ship_sinking_hall 234, 933.6 vs 940).
-constexpr float kRungSpacing = 110.619f; // +0x770 (35 x 3.1605)
-constexpr float kRungTop = 575.221f;     // +0x784 (ladder_detach_ground_top rises 575.4 onto the top)
-constexpr float kLadderBack = 110.619f;  // -(+0x778)
+constexpr float kRungSpacing = 110.619f; // +0x770 ladderRungSpacing (35 x 3.1605)
+constexpr float kRungTop = 575.221f;     // +0x784 ladderRungTopOffset (ladder_detach_ground_top rises 575.4 onto the top)
+constexpr float kLadderBack = 110.619f;  // -(+0x778 ladderWallOffset_778)
 constexpr int kRungMargin = 6;           // byte +0x774
 int lowestRung(const collision::Markup& m) {
     const float len = glm::length(m.points[1] - m.points[0]);
@@ -44,14 +44,14 @@ vec3 rungPos(const collision::Markup& m, int r, vec3 out) {
     const vec3 hint = m.points.size() >= 3 ? m.points[2] - m.points[1] : vec3(0);
     return m.points[0] - vec3(0, 0, kRungTop + kRungSpacing * float(r)) + vec3(xy(hint) * 0.5f, 0) + out * kLadderBack;
 }
-// The rung nearest to root height z (0x72B920 rounds the same way; its half-rung bias toward the motion is dropped).
+// The rung nearest to root height z (0x72B920 Ladder_GetCurrentRung rounds the same way; its half-rung bias toward the motion is dropped).
 int rungAt(const collision::Markup& m, float z) {
     return std::clamp(int(std::floor((m.points[0].z - z - kRungTop) / kRungSpacing + 0.5f)), 0, lowestRung(m));
 }
 
 // Pillars: the root on the axis, the clips holding her body round the shaft (tru.exe under Wine, l4_temple 1189 / 1194:
 // Lara's instance stays on the axis while on a pillar) [O]; she attaches within kPillarReach of it [I]; from the floor
-// she lands kPillarGroundRise up the shaft (player data short +0x7EE, the PillarAttachGroundAnimTarget 0x753F80; Wine:
+// she lands kPillarGroundRise up the shaft (player data short +0x7EE pillarAttachGroundHeight, the PillarAttachGroundAnimTarget 0x753F80; Wine:
 // 198.6) [O]; climbing stops where pillar_detach_perch (rise 341.8) lifts her onto the top and where
 // pillar_detach_ground (drop 193) sets her on the floor [I]. Wine (1194): she climbs a steady kPillarClimbSpeed and goes
 // round the shaft a steady kPillarRoundRate while the stick is held.
@@ -152,10 +152,10 @@ bool Player::tryLadder(bool fromAir) {
 
 namespace {
 // Jumping up a ladder (tru.exe player chart, ladder group: jump with the stick up, T1871 / T1872 [O-data]): from the
-// top kJumpUpRung + 1 rungs (0x72B920's rung <= chart variable 195 = 2; [U] the LookaheadResult 642 they exclude),
+// top kJumpUpRung + 1 rungs (0x72B920 Ladder_GetCurrentRung's rung <= chart variable 195 = 2; [U] the LookaheadResult 642 they exclude),
 // with nothing within kJumpUpHeadroom over her (cond 0x20: variable 396 = 325 x 3.1605). With the
-// top clear (cond 0x28A: player +0xEDC == 2, two 0x4935F0 sweeps: up to the ladder top + 110.62 (+0x770), then 297
-// (+0x788) on over the top, both clear) ladder_jump_up_at_top leaps her off the top onto the floor up there, else
+// top clear (cond 0x28A: player +0xEDC clearanceResult == 2, two 0x4935F0 Collision_CastSegment sweeps: up to the ladder top + 110.62 (+0x770), then 297
+// (+0x788 ladderOverTop) on over the top, both clear) ladder_jump_up_at_top leaps her off the top onto the floor up there, else
 // ladder_jump_up leaps with query q23 (80.15 up a 30 Hz frame, gravity 5.72443, lara.drm query table) onto the ledge its
 // arc meets, or straight up. Climbing off the top (T1817) needs the same clear top [O-data]; with it blocked, the stick
 // up on the top rung leans into the jump (ladder_idle_to_jump_up_prepare, the ladder_jump_up_prepare loop, released:
@@ -171,7 +171,7 @@ bool topClear(const collision::CollisionMesh& col, const collision::Markup& m, v
 // T1868 to S1111 — all under S1109, whose query is q22 (prop 541; prop 543 = 412 / 413 / 411 the way) and whose take-off
 // clips are ladder_jump_left / ladder_jump_right (0.17 s: 60 / 70 aside and 47 / 85 up of root motion, a quarter turn
 // toward the jump) and ladder_jump_back (a half turn). q22 (lara.drm query table): 47.41 that way + 60.05 up a 30 Hz
-// frame, gravity 5.72443, frames 1..40 (object +0xBDE). At the end of the take-off, S289 flies her onto what the query met
+// frame, gravity 5.72443, frames 1..40 (object +0xBDE jumpMaxFrames). At the end of the take-off, S289 flies her onto what the query met
 // by its markup class (ledge, ladder 611, balance beam 625, ...), else the free leap at q22's launch [O-data]. Ours: the
 // first ledge (ledgeOnArc: q22 starts at the attach point 568.9 down and 63.21 out, its ledge target type 3 at the
 // attach point's height (+0x8C); taken as her root and 568.9 over it [I]), ladder or beam the root's arc meets [I: the
@@ -179,7 +179,7 @@ bool topClear(const collision::CollisionMesh& col, const collision::Markup& m, v
 constexpr float kLeapFrames = 40.0f;
 constexpr float kLadderCatch = 220.0f; // the root within this of a rung's (tryLadder's air reach) [I]
 constexpr float kLadderHands = 568.9f; // q22 / q23: the attach point over the query's start for q22 [O-data, I: root]
-constexpr float kBeamCatch = 252.84f;  // lara.drm's balance-beam markup record +0x58 (its use as a reach is [I])
+constexpr float kBeamCatch = 252.84f;  // lara.drm's balance-beam markup record +0x58 polyLine (its use as a reach is [I])
 // Leaning to the side (S1083 left / S1082 right, entered on the stick's quadrant from the ladder idle S1084): their move
 // queries q91 / q90 (lara.drm: from the hand, bones 53 / 78, 15.80 a 30 Hz frame sideways for frames 1..10, beyond 158
 // (+0x28) horizontally [O-data]) finding a ladder (class 611, T1858 / T1859: not a beam, 625) take her to the reach states
@@ -249,14 +249,14 @@ vec3 Player::ladderCatch(int markup, int rung) const {
 }
 
 // The chart drive's hold pose on a ladder, pillar or perch it attached (nullopt for other markup). A ladder with an
-// attach clip `clip`: 0x74DCD0's target, the rung root 0x7350B0 gives for the point `from` (player +0x9F0, the jump
-// target's point) [O decomp]: 0x734C00 takes the rung point nearest the point's projection on the ladder line (rounded;
-// rung count from 0x734B70), at most the lowest (count - byte +0x774); when her root `body` (instance +0x20) is a rung
-// or more under the top it first casts a ray from 20.54 above her down +0x784 + 20.54 (0x493330 flags 0x187) and a
+// attach clip `clip`: 0x74DCD0 LadderRungAlignAnimTarget's target, the rung root 0x7350B0 Ladder_GetAttachRungRoot gives for the point `from` (player +0x9F0 jumpTargetPoint, the jump
+// target's point) [O decomp]: 0x734C00 Ladder_NearestRungPoint takes the rung point nearest the point's projection on the ladder line (rounded;
+// rung count from 0x734B70 Ladder_GetRungCount), at most the lowest (count - byte +0x774); when her root `body` (instance +0x20 position) is a rung
+// or more under the top it first casts a ray from 20.54 above her down +0x784 + 20.54 (0x493330 COLLIDE_RayQuery flags 0x187) and a
 // hit's point +0x784 up, if higher up the ladder, becomes that lowest; a point beyond the lowest takes it unrounded.
-// The root is the rung point less +0x784 (575.221) down and +0x780 (-110.619) along the normal, centred on the width,
+// The root is the rung point less +0x784 ladderRungTopOffset (575.221) down and +0x780 ladderWallOffset_780 (-110.619) along the normal, centred on the width,
 // facing the ladder (the player data values in lara.drm) [O]. Wine lad_a234_attach (WineChartTrace-2, ladray.txt): the
-// 0x187 ray from her root + 20.54 misses (the hallway floor she stands on included), +0x9F0 = (1401.3, 29.43, 1507.2):
+// 0x187 ray from her root + 20.54 misses (the hallway floor she stands on included), +0x9F0 jumpTargetPoint = (1401.3, 29.43, 1507.2):
 // the lowest rung, root z 933.91 [O-runtime]; the ray here meets terrain only [I: 0x187 lacks the object-filter bit
 // 0x40 of the player rays, and the miss over the hallway box agrees]. Wine then holds at 940.24, 6.33 higher and 6.33
 // further out: the attach / hold clips' own motion after the alignment, as on ledges [U]. Without a clip the rung
@@ -270,9 +270,9 @@ std::optional<std::pair<vec3, float>> Player::familyPose(int markup, vec3 from, 
     if (m.type == 9 && m.points.size() >= 2) {
         const vec3 out = ladderOut(m);
         if (clip.empty()) return std::pair{rungPos(m, rungAt(m, from.z), out), yawOf(-xy(out))};
-        // 0x734C00 works on the rung points (the root lies +0x784 under them): drops under the top point
+        // 0x734C00 Ladder_NearestRungPoint works on the rung points (the root lies +0x784 under them): drops under the top point
         const vec3 top = m.points[0], axis = glm::normalize(m.points[1] - m.points[0]);
-        const int count = int(std::trunc(std::trunc(glm::length(m.points[1] - m.points[0])) / kRungSpacing)) + 1; // 0x734B70
+        const int count = int(std::trunc(std::trunc(glm::length(m.points[1] - m.points[0])) / kRungSpacing)) + 1; // 0x734B70 Ladder_GetRungCount
         const float at = top.z - from.z;
         float lowest = kRungSpacing * float(lowestRung(m));
         const vec3 root = body.value_or(from);
@@ -295,12 +295,12 @@ std::optional<std::pair<vec3, float>> Player::familyPose(int markup, vec3 from, 
 }
 
 // The ladder hold's offset over the rung root. WineChartTrace-2 ladwatch (lad_a234_attach t28, climb_up t177): from the
-// attach window's end on, every frame, 0x708830 (action 420's attach update, from 0x771267) sets her root through its
-// record +0x4D branch [O decomp]: root = the attached point +0xCA0 (on the ladder's edge line at the grip +0xC98)
-// - R x +0xCF0 (0x74DCD0: half the width along) - (bone [player data +0x214] = 107, less her root, in the current
+// attach window's end on, every frame, 0x708830 Chart_AttachUpdate_Hold (action 420's attach update, from 0x771267) sets her root through its
+// record +0x4D branch [O decomp]: root = the attached point +0xCA0 attachPoint (on the ladder's edge line at the grip +0xC98 ledgeGrip)
+// - R x +0xCF0 ladderHalfWidth (0x74DCD0 LadderRungAlignAnimTarget: half the width along) - (bone [player data +0x214 ladderBone] = 107, less her root, in the current
 // pose). So the hold puts bone 107 on the ladder's centre at the rung point. Ours takes bone 107 from ladder_idle's
 // first frame [I: tru re-places her every frame from the playing pose] and returns that root less the rung root
-// (+0x784 under, +0x778 out). Wine lad_a234: (-78.77, 117.11, 568.90) from the edge point, 6.33 up / 6.32 out over the
+// (+0x784 under, +0x778 ladderWallOffset_778 out). Wine lad_a234: (-78.77, 117.11, 568.90) from the edge point, 6.33 up / 6.32 out over the
 // rung root.
 vec3 Player::ladderHoldFit(int markup) const {
     if (markup < 0 || size_t(markup) >= col_.markup.size()) return vec3(0);
@@ -476,8 +476,8 @@ void Player::ladder(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             start("ladder_jump_up_at_top", to, s_.yaw);
             return;
         }
-        // q23: from 63.21 over the attach point (+0x58), its ledge target type 3 at it, coming down only (+0x2C bit
-        // 0x80), from frame 0 (+0x20) [O-data]
+        // q23: from 63.21 over the attach point (+0x58 upOffset), its ledge target type 3 at it, coming down only (+0x2C flags bit
+        // 0x80), from frame 0 (+0x20 startFrame) [O-data]
         JumpQuery q;
         q.start = s_.pos + vec3(0, 0, kLadderHands + 63.21f), q.root = q.start, q.hang = s_.pos + vec3(0, 0, kLadderHands);
         q.base = q.hang, q.attach = 9, q.record = JumpRecord::HangLadder, q.classify = true; // 0x2A9EC, +0x2C 0x18D0
@@ -820,17 +820,17 @@ bool ledgeMove(const collision::Markup& m, int& seg, float& t, float ds) { // tr
     t = std::clamp(t, 0.0f, len);
     return end;
 }
-// The wall-hug shelf test, tru.exe 0x74B920 with lara.drm player data [O]: in the segment frame (0x737D60: X = the
-// horizontal of p[i] - p[i+1], Z up, Y = Z x X) rays at +0x6F0 = 252 above the line from +0x6E8 = 100 on the hang
-// side toward -Y (the ledge's top, the left normal of p[i] -> p[i+1]) must hit a wall within +0x6EA = 139 behind the
-// line but not within +0x71C = 88.496, and floor must lie 30 below to 40 above the line 88.496 behind it (0x72BAE0).
+// The wall-hug shelf test, tru.exe 0x74B920 WallHug_ShelfClass with lara.drm player data [O]: in the segment frame (0x737D60 Markup_GetSegmentFrame: X = the
+// horizontal of p[i] - p[i+1], Z up, Y = Z x X) rays at +0x6F0 markupMoveVector = 252 above the line from +0x6E8 clearanceRayBack = 100 on the hang
+// side toward -Y (the ledge's top, the left normal of p[i] -> p[i+1]) must hit a wall within +0x6EA clearanceRayOver = 139 behind the
+// line but not within +0x71C shelfDepth = 88.496, and floor must lie 30 below to 40 above the line 88.496 behind it (0x72BAE0 Ledge_FloorWithinClearanceBand).
 constexpr float kShelfRayZ = 252.0f, kShelfRayBack = 100.0f, kShelfWall = 139.0f, kShelfDepth = 88.496f;
 // Stepping onto a shelf: within 30 vertically and 200 horizontally of the ledge, the stick along it (query 96's rule
 // 0x2BD80) [O]; "along" as within 45 degrees of the line is [I].
 constexpr float kHugReachZ = 30.0f, kHugReach = 200.0f;
 } // namespace
 
-// 0x74B920's answer: 0 no wall within 139 over the top, 2 a wall within 88.496 or no floor at ledge height there, 1 the
+// 0x74B920 WallHug_ShelfClass's answer: 0 no wall within 139 over the top, 2 a wall within 88.496 or no floor at ledge height there, 1 the
 // shelf [O: decomp, disasm 0x74B920..0x74BB3C].
 int Player::shelfClass(int markup, int seg, float t) const {
     const auto& m = col_.markup[size_t(markup)];
@@ -892,7 +892,7 @@ void Player::startHangToWallHug() {
 
 // Climbing out of the water onto a higher ledge: the chart's S237 plays swim_climbout_A (request 890: the grab, no root
 // motion) -> swim_climbout_B (889: the hang, a loop) -> swim_climbout_C (888: up and in, root 123.2 forward and 172.8
-// up) when the ledge point is 90 or more over her root (cond 0x32F, 0x756FF0 against player data +0x138 = 90; under it
+// up) when the ledge point is 90 or more over her root (cond 0x32F, 0x756FF0 Player_GetClimbOutTargetHeight against player data +0x138 climbOutMinHeight = 90; under it
 // the single swim_climbout, request 891) [O: lara.drm chart, requests, clips]. The target is the swim markup query's
 // ledgegrab (cond 0x262 = 610). tru.exe under Wine (2026-11-20, l2_cliffclimb ledge 936, treading 180..214 out facing
 // it, Forward held; w2/WineCheck10/a, c, d): requests 890 -> 889 -> 888, her heading set square to the ledge, carried to
@@ -900,7 +900,7 @@ void Player::startHangToWallHug() {
 // decoded: the query's reach and its point rule (from 30 / 50 / 64 / 72 along it attached at 79.0, never inside the
 // notch at 48..80; from 90 / 110 at 93.9 / 109.1) [U]. Ours: the nearest ledge point within kLedgeOutReach of her root,
 // she on its hang side facing it within 45 degrees, 90..kLedgeOutHigh over her root (the line point over her root [I:
-// 0x756FF0's reference points], the upper bound and the 45 degrees [I]); her heading square to it, carried linearly over
+// 0x756FF0 Player_GetClimbOutTargetHeight's reference points], the upper bound and the 45 degrees [I]); her heading square to it, carried linearly over
 // _A into the hang, put so that _C from its start frame ends 62 in; one _B cycle [I: cond 0xDA].
 constexpr float kLedgeOutReach = 250.0f; // [I] tru.exe attached from 214 out
 constexpr float kLedgeOutIn = 62.0f;     // [O-runtime] her root's distance in from the line after _C
@@ -942,12 +942,12 @@ bool Player::tryClimbOutToLedge() {
 }
 
 namespace {
-// Corners [O: lara.drm chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 -> 0x733E00 (the angle,
-// radians x 57.29578) compared by 0x783BD0 (mode 1: >=, mode 2: <=)]: while shimmying with the stick held, a corner
+// Corners [O: lara.drm chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 -> 0x733E00 WallHug_CornerAngle (the angle,
+// radians x 57.29578) compared by 0x783BD0 ChartCond_CompareFloat (mode 1: >=, mode 2: <=)]: while shimmying with the stick held, a corner
 // angle of 70..110 plays Wall_Hug_Shimmy_to_Concave_left_* (request 1400), 250..290 Wall_Hug_Shimmy_to_Convex_left_*
 // (1399); the right-hand shimmy's transitions carry flag 2 (mirrored [I]). Ours measures the angle on the wall side
 // between the segment she leaves and the one she goes onto (a straight line 180, a 90 degree inside corner 90, an
-// outside one 270) [I: 0x733E00 takes it from the lookahead's point, 0x74BCF0 not decoded].
+// outside one 270) [I: 0x733E00 WallHug_CornerAngle takes it from the lookahead's point, 0x74BCF0 Ledge_WallHugShelfLookahead not decoded].
 constexpr float kConcaveLo = 70.0f, kConcaveHi = 110.0f, kConvexLo = 250.0f, kConvexHi = 290.0f;
 // The clip of the request's three (blended by the angle in the original) nearest to the corner: concave _70 / _90 /
 // _110 at that angle, convex at 360 minus it (Convex_left_70 turns 55 degrees, _110 35: a 290 / 250 corner) [O: clip
@@ -960,9 +960,9 @@ std::string cornerClip(float angle) {
 }
 // Jumps off the wall hug [O: lara.drm chart S1232 T2070 / T2066 / T2067 -> S272 Wall_Hug_Jump_Forward (1416), S273
 // Wall_Hug_jump_left (1410), S274 the same with property 201 (mirrored: right); all under S275, whose jump query is
-// q68 (prop 541): from the attach point (+0xCA0, +0xCC 1) 63.21 out along the jump, 74.32 that way + 42.54 up a 30 Hz
-// frame, cone 90, +0x28 20, +0x2C 0x1850 (the ledge classes), class record 0x2A9EC, target types 1 from that start
-// and 3 from 505.7 over it (+0x8C); then S289 flies her onto what it met. Jump with the stick neutral or back
+// q68 (prop 541): from the attach point (+0xCA0, +0xCC attachFlag 1) 63.21 out along the jump, 74.32 that way + 42.54 up a 30 Hz
+// frame, cone 90, +0x28 unk28 20, +0x2C 0x1850 (the ledge classes), class record 0x2A9EC, target types 1 from that start
+// and 3 from 505.7 over it (+0x8C targetTypeOffsets); then S289 flies her onto what it met. Jump with the stick neutral or back
 // (T2060: not MoveDir 410 / 412 / 413) -> S1261 (query q55, prop 546: straight up 50.82 a frame from the attach
 // point, frames 1..17, cone 180, +0x28 -1, +0x2C 0x38A0 (coming down), record 0x2A9EC, types 1 / 3 at 0 / 505.7)
 // -> S1258 Wall_hug_Jump_Up_Twist (1403: up 63, a 150 degree turn) -> S1256 in the air onto the target; with none
@@ -970,8 +970,8 @@ std::string cornerClip(float angle) {
 // to Wall_Hug_Idle.] Ours: the stick's dominant axis relative to her picks the way [I: MoveDir 426 / 427 / 428].
 constexpr float kHugQueryOut = 63.21f, kHugQueryHang = 505.7f, kTwistFrames = 17.0f;
 // Drop to water [O: chart T2069 c66:1 (input 0x32) + c32d:1 -> S1270 Wall_Hug_Drop_to_Water (1377, mirrored) -> S1012
-// (the fall); c32d = tru.exe 0x7420D0: a ray from 15 (+0x72C) over her root and 47.41 (+0x730) in front of it down
-// 632.11 (+0x734) whose first hit is water]. c66 as the drop button is [I].
+// (the fall); c32d = tru.exe 0x7420D0 Player_WallHugWaterBelow: a ray from 15 (+0x72C waterProbeHeight) over her root and 47.41 (+0x730 waterProbeForward) in front of it down
+// 632.11 (+0x734 waterProbeDepth) whose first hit is water]. c66 as the drop button is [I].
 constexpr float kDropProbeUp = 15.0f, kDropProbeOut = 47.408f, kDropProbeDown = 632.111f;
 } // namespace
 

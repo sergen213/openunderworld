@@ -64,7 +64,7 @@ void Autopilot::set(uint64_t tick, const std::string& action, float value, game:
 }
 
 void Autopilot::next(uint64_t tick, const char* why) {
-    // A step ending on a release the stick filter holds a tick (centre(): StickRateFilter, tru.exe 0x483520) ends once it
+    // A step ending on a release the stick filter holds a tick (centre(): StickRateFilter, tru.exe 0x483520 StickRateFilter_Update) ends once it
     // has landed, as it did on its own tick without the filter; the next step then starts with her stopped.
     if (!why && releaseUntil_ > tick + 1 && !finishAt_) {
         finishAt_ = tick + 1;
@@ -90,7 +90,7 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
     if (!started_) started_ = true, stepStart_ = tick;
     const uint64_t t = tick - stepStart_;
     const auto& lara = w.player().state();
-    // Her motion this tick; the stick lands a tick late through StickRateFilter (tru.exe 0x483520) when it steps by more
+    // Her motion this tick; the stick lands a tick late through StickRateFilter (tru.exe 0x483520 StickRateFilter_Update) when it steps by more
     // than 0.2, so `go` / `engage` aim from where she will be a tick on (pos + this tick's motion).
     // A unit switch re-expresses the world around the new unit (World::streamAround): her position jumps by the origin
     // change, so a plan's points (written in the unit frame of the step) are shifted along with it.
@@ -185,7 +185,7 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
         } else if (dist <= radius) {
             // Another coarse point (both radii >= 80) straight on: within 30 deg of both her heading and her motion (when
             // she moves). Then keep the stick and re-aim at once: without the filter the release lasted one tick and she
-            // ran on; held (StickRateFilter, tru.exe 0x483520) and then left to land it would stop her for two. Fine
+            // ran on; held (StickRateFilter, tru.exe 0x483520 StickRateFilter_Update) and then left to land it would stop her for two. Fine
             // placements (either point) and turns still stop her first (ch05_container_deck's 1600 -> 900 leg ends at a
             // radius-60 point; ch01_bedroom_new_game's point 3 slides her along a wall toward point 4 while she faces 66
             // deg off it, and running on put her into the corner).
@@ -211,7 +211,7 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
             // across (l7_arctic_sea's niches); a player eases off the stick until she faces it, as this does.
             // On land a run turns ~1.7 deg a tick at ~21 units a tick (a circle ~720 units across), so a point behind her
             // and nearer than that is orbited for good; a player lets go until she stops, then pushes towards it (she
-            // turns on the spot from a stand). The stick's one-tick hold (StickRateFilter, tru.exe 0x483520) can leave her
+            // turns on the spot from a stand). The stick's one-tick hold (StickRateFilter, tru.exe 0x483520 StickRateFilter_Update) can leave her
             // still running when a step starts (the last step's release lands a tick late).
             const float err = std::abs(std::remainder(std::atan2(d.y, d.x) - lara.yaw, glm::two_pi<float>()));
             float ease = 1;
@@ -234,7 +234,7 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
             set(tick, "jump", d.z > radius * 0.5f ? 1.0f : 0.0f, a), set(tick, "drop", d.z < -radius * 0.5f ? 1.0f : 0.0f, a);
         }
     } else if (s.op == "face") {
-        // The release lands a tick late (StickRateFilter, tru.exe 0x483520) and she turns on meanwhile: stop once the
+        // The release lands a tick late (StickRateFilter, tru.exe 0x483520 StickRateFilter_Update) and she turns on meanwhile: stop once the
         // yaw a tick on is within 8 deg while the current one is within 12, else (a slowing turn) on the current one.
         const float yaw = glm::radians(std::stof(s.args[0]));
         const float now = std::abs(std::remainder(lara.yaw - yaw, glm::two_pi<float>()));
@@ -264,7 +264,7 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
             next(tick, nullptr);
         }
     } else if (s.op == "stick") { // stick FORWARD RIGHT SECONDS [ACTION AT]: ACTION pressed AT seconds in (running jumps)
-        // AT counts from when the stick lands (a step over 0.2 lands a tick late: StickRateFilter, tru.exe 0x483520)
+        // AT counts from when the stick lands (a step over 0.2 lands a tick late: StickRateFilter, tru.exe 0x483520 StickRateFilter_Update)
         if (t == 0) {
             const auto held = [&](const char* k) { const auto it = held_.find(k); return it == held_.end() ? 0.0f : it->second; };
             const float f = std::stof(s.args[0]), r = std::stof(s.args[1]);

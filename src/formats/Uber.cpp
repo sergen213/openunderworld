@@ -25,7 +25,7 @@ void bounded(uint32_t n, uint32_t offset, size_t stride, size_t bytes) {
         (!n && offset > bytes))
         throw FormatError("uber: nested array outside object section");
 }
-// Condition list {?, count, entries}: entries {section, kind, value} (0x4D1360).
+// Condition list {?, count, entries}: entries {section, kind, value} (0x4D1360 UberObject_ConditionListHolds).
 std::vector<UberCondition> conditionList(const cdc::Section& ob, uint32_t list) {
     std::vector<UberCondition> out;
     const uint32_t n = at<uint32_t>(ob, list + 4);
@@ -54,7 +54,7 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
     const uint32_t ns = at<uint32_t>(ob, rec + 8), nc = at<uint32_t>(ob, rec + 0x10), ne = at<uint32_t>(ob, rec + 0x18);
     const uint32_t sections = ns ? ptr(ob, rec + 0x0C) : 0, commands = nc ? ptr(ob, rec + 0x14) : 0,
                    events = ne ? ptr(ob, rec + 0x1C) : 0;
-    // Section records are 0x54 apart (the section component's +0x78; states 0x1C, transitions 0x38: 0x4D4BE0, 0x4D4A00).
+    // Section records are 0x54 apart (the section component's +0x78 sectionRecords; states 0x1C, transitions 0x38: 0x4D4BE0 UberSection_StartTransitionByTrigger, 0x4D4A00 UberSection_StartTransition).
     bounded(ns, sections, 0x54, ob.data.size());
     bounded(nc, commands, 0x0C, ob.data.size());
     bounded(ne, events, 0x1C, ob.data.size());
@@ -153,7 +153,7 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
                 }
             }
             section.stateOut.push_back(std::move(out));
-            std::vector<UberAction> actions; // {type, 3 words} records 0x10 apart (0x4D5C60, 0x4D86A0)
+            std::vector<UberAction> actions; // {type, 3 words} records 0x10 apart (0x4D5C60 UberSection_RunStateActions, 0x4D86A0 switchD_006d5ed4::default)
             if (const uint32_t na = at<uint32_t>(ob, st + 0x14)) {
                 const uint32_t list = ptr(ob, st + 0x18);
                 bounded(na, list, 0x10, ob.data.size());
@@ -191,7 +191,7 @@ std::optional<UberObjectData> loadUberObject(const cdc::Drm& drm) {
             const uint32_t t = targets + 0x0C * j;
             const int32_t section = at<int32_t>(ob, t);
             const uint32_t type = at<uint32_t>(ob, t + 4);
-            // tru.exe 0x4D7680 switches on the type (1 state, 2-4 section actions); type 0 is a no-op there.
+            // tru.exe 0x4D7680 UberSection_ExecuteCommandTarget switches on the type (1 state, 2-4 section actions); type 0 is a no-op there.
             if (section < 0 || uint32_t(section) >= ns || type > 4)
                 throw FormatError("uber: invalid command target");
             command.targets.push_back({section, type, at<uint32_t>(ob, t + 8)});

@@ -97,7 +97,7 @@ struct AnimLibrary {
     GrenadeTuning grenade; // g_grenade_thrower + pr_grenade (loadGrenadeTuning); throw clip "g_grenade_thrower:combat_grenade_Throw1"
     GrappleTuning grapple; // g_grapple data (loadGrappleTuning): throw range, rope limits, bend pool
     AdrenalineTuning adrenaline; // Lara data +0x2C8..+0x31C (loadAdrenalineTuning): meter, drains, time scales
-    IkTuning ik; // Lara data +0x5C8 limb locks, head look-at limits (loadIkTuning; Ik.hpp)
+    IkTuning ik; // Lara data +0x5C8 limbLockCount limb locks, head look-at limits (loadIkTuning; Ik.hpp)
     DifficultyTable difficulty; // generalbank's (loadDifficulty): PLAYER TAILORING health / saving grab levels
     // Lara's HInfo markers (lara.drm model): id -> (segment, frame in it, R = Rx * Ry * Rz); weapons mount there.
     std::map<int, std::pair<int, glm::mat4>> markers;
@@ -126,15 +126,15 @@ struct AnimLibrary {
     std::optional<vec3> boneAt(const anim::Clip& clip, double t, size_t bone) const;
 };
 // Lara's script flinch overlay (World::tickFlinch; docs/GAMEPLAY.md "Script flinch overlay"). tru.exe: her upper-body
-// chart (player data +0x12530) in state S90 plays chart +0x488 (the pattern larabase 21 / 22 stored) on anim section 1;
-// the section's weight +0xA4 steps toward its target +0xAC by +0xA8 per 30 Hz frame.
+// chart (player data +0x12530 upperBodyChart_12530) in state S90 plays chart +0x488 scriptPattern (the pattern larabase 21 / 22 stored) on anim section 1;
+// the section's weight +0xA4 steps toward its target +0xAC targetWeight by +0xA8 weightStep per 30 Hz frame.
 struct FlinchState {
     bool playing = false; // the chart in S90 (else S0)
     uint32_t pattern = 0; // the last posted pattern (lara.drm anim pattern index; AnimLibrary::patterns)
-    uint32_t playingPattern = 0; // the pattern S90's entry action (0x760530) started
+    uint32_t playingPattern = 0; // the pattern S90's entry action (0x760530 PSCPF_PlayScriptUpperBodyAnim) started
     float weight = 0, target = 0, step = 0;
 };
-// Anim section 1's bone mask (lara.drm ObjectBase +0xC0 mask 1, globalaniminfo id 1; Wine: section +0xD8 runs
+// Anim section 1's bone mask (lara.drm ObjectBase +0xC0 masks mask 1, globalaniminfo id 1; Wine: section +0xD8 runs
 // {0, 0..13} {1, 14..106} {0, 107..152}).
 inline constexpr int kUpperSectionFirst = 14, kUpperSectionLast = 106;
 // World::ik(): the limb-lock passes of one tick (docs/GAMEPLAY.md "Animation layers and IK").
@@ -172,7 +172,7 @@ vec3 rootTranslation(const anim::Clip& clip, double t, bool loop);
 // ---- player -----------------------------------------------------------------------------------
 inline constexpr float kCameraRestPitch = -0.0225f; // tru.exe's rest pitch of the orbit camera (CameraState::pitch)
 // Lara's push / pull of a gripped object (her PushPull state; docs/GAMEPLAY.md "Thor's gauntlets"). lara.drm player
-// data +0xC7C / +0xC80 / +0xC84 / +0xC88 / +0xC8C / +0xC90 / +0xC98 [O; tru.exe 0x74AC00, 0x73F390, 0x6F1450]: speed
+// data +0xC7C pushVelocity / +0xC80 pushForce / +0xC84 pushImpulseMassScale / +0xC88 pushImpulseMax / +0xC8C pushForwardAngle / +0xC90 pullBackAngle / +0xC98 gripParam [O; tru.exe 0x74AC00 PushPull_StateUpdate, 0x73F390 PushPull_ApplyProxyImpulse, 0x6F1450]: speed
 // per unit of pull strength (units a 30 Hz frame), its momentum cap, the impulse per step per unit of mass and its cap, the
 // stick arcs (degrees) that mean forward / back, the PushPull proxy's share of the object's mass.
 inline constexpr float kPushSpeed = 23.704172f, kPushMomentum = 2054.3616f, kPushImpulsePerMass = 0.75853348f,
@@ -181,16 +181,16 @@ inline constexpr float kPushSpeed = 23.704172f, kPushMomentum = 2054.3616f, kPus
 // (within 15 of straight back), 2 left, -2 right; 0 no input.
 int pushWay(vec2 stick);
 // The velocity her stick asks of a free body she grips, in her frame (x right, y forward), length = the stick's (at
-// most 1) [O 0x6F1450 / 0x6F14B0]: straight ahead inside the forward arc, straight back inside the back arc, and in
+// most 1) [O 0x6F1450 PushPull_PickStickDirection / 0x6F14B0]: straight ahead inside the forward arc, straight back inside the back arc, and in
 // between the forward direction turned toward the stick's side by 180 degrees x (angle - 30) / (165 - 30): a stick
 // square to her facing (90) moves it 80 degrees off forward. 0 without input.
 vec2 pushDirection(vec2 stick);
 // She lets go when the body she grips gets away [I: ours measures her grip point's distance from her against these].
-// tru.exe 0x73F900 "PlayerSC_PushPull::MustDetach" tests the PushPull proxy ([0xFAE504]) instead, which ours does not
-// have: its velocity at the grip anchor (0x4D8EA0 / 0x4D8F70: v + w x r) more than player data +0xCA0 = 63.21 level
-// or +0xCA4 = 15.80 upward, its angular speed (0x4D8E70) more than +0xCB4 = 0.3, each unless the gripped object's flag
+// tru.exe 0x73F900 PlayerSC_PushPull_MustDetach "PlayerSC_PushPull::MustDetach" tests the PushPull proxy ([0xFAE504]) instead, which ours does not
+// have: its velocity at the grip anchor (0x4D8EA0 PhysBody_LocalToWorldPoint / 0x4D8F70 PhysBody_GetPointVelocity: v + w x r) more than player data +0xCA0 attachPoint = 63.21 level
+// or +0xCA4 pushDetachDistZ = 15.80 upward, its angular speed (0x4D8E70 PhysBody_GetAngularVelocity) more than +0xCB4 pushDetachRelSpeed = 0.3, each unless the gripped object's flag
 // bit 21; or, always, the gripped object's axis nearest her tilted out of her frame (0x73FCD1..0x73FD95) past sin
-// +0xCB0 = 25 degrees one way, +0xCA8 = 10 / +0xCAC = 25 the other (BUGS OU-PLY-016) [O decomp, lara.drm player data;
+// +0xCB0 markupDownhill = 25 degrees one way, +0xCA8 pushDetachHeading0 = 10 / +0xCAC pushDetachTiltPos = 25 the other (BUGS OU-PLY-016) [O decomp, lara.drm player data;
 // I: the velocities taken per 30 Hz frame].
 inline constexpr float kPushDetachLevel = 63.211128f, kPushDetachHeight = 15.802782f;
 // Her push on a sliding body of `mass` with pull strength `strength` (1; the Thor scripts raise it while she grips)
@@ -201,7 +201,7 @@ inline constexpr float kPushDetachLevel = 63.211128f, kPushDetachHeight = 15.802
 struct PushDrive { float speed = 0, impulse = 0; };
 PushDrive pushDrive(float mass, float strength, float brake);
 // An engagement record naming objects (`needs`) admits Lara only with one of them in her hands (`held`) or, empty-
-// handed, among the objects she carries (tru.exe 0x6F3BB0: Thor's gauntlets and belt on the heavy mechanisms).
+// handed, among the objects she carries (tru.exe 0x6F3BB0 Player_FindCarriedObject: Thor's gauntlets and belt on the heavy mechanisms).
 bool carriesNeeded(std::span<const std::string> needs, const std::string* held, const std::set<std::string>& carried);
 enum class State {
     Idle, Walk, Run, Stop, Turn, JumpPrep, Jump, Fall, Land, Hang, Shimmy, ClimbUp,
@@ -245,17 +245,17 @@ struct Tuning {
     // Ground snap window. tru.exe (Wine, l3_main_bedroom): Lara runs up the 97..100-unit stair risers with the
     // root snapping to each step top; the 121-unit hearth edge blocks her. 110 lies between (GAMEPLAY.md Numbers).
     float stepUp = 110.0f, stepDown = 110.0f;
-    // The floor rule of tru.exe's ground check 0x5DCE20 [O] (docs/GAMEPLAY.md "Slopes and slides"): a floor face
-    // steeper than lara.drm player data short +0x100E = 52 degrees (normal z < cos 52) is too steep to stand on; a face
-    // with a slide flag (collision::kClientSlide) is slid down from player data short +0x100C = 28 degrees to 52.
+    // The floor rule of tru.exe's ground check 0x5DCE20 Instance_GroundCheck [O] (docs/GAMEPLAY.md "Slopes and slides"): a floor face
+    // steeper than lara.drm player data short +0x100E maxWalkAngle = 52 degrees (normal z < cos 52) is too steep to stand on; a face
+    // with a slide flag (collision::kClientSlide) is slid down from player data short +0x100C slideMinAngle = 28 degrees to 52.
     float minFloorNormalZ = 0.61566148f;       // cos 52 deg
     float slideMaxNormalZ = 0.88294759f;       // cos 28 deg
     // Slide speed on flagged faces [O: state group S814 props 0x204 / 0x205 / 0x1FE / 0x1FF, controller 0x73FF50]:
     // along the fall line, 35 units per 30 Hz frame up to 45 by the slope angle, approached at 5 (up) / 10 (down) per
     // frame^2 x the frame's time multiplier: at 60 Hz 2.5 / 5 (Wine, l2_junglehub: +1.25 per 60 Hz tick). The angle
     // range is 29..51 degrees [O-runtime: twelve 0x0004 faces of 28.4..48.3 degrees fit it within 0.03 units per
-    // frame]. The controller (0x73FFC0, the 0x740036 / 0x740049 reads) seeds the angle range with player data 28 / 52,
-    // then reads the state's props 0x192 / 0x193 into it (0x783F50 / 0x784BF0) [I: S814's give 29 / 51]; it decides no
+    // frame]. The controller (0x73FFC0 PlayerSC_Slide_Update, the 0x740036 / 0x740049 reads) seeds the angle range with player data 28 / 52,
+    // then reads the state's props 0x192 / 0x193 into it (0x783F50 SCAgent_FindEnumNode / 0x784BF0 StateProp_GetFloat) [I: S814's give 29 / 51]; it decides no
     // slide entry or exit (the 28-degree bound is the ground check's: slideMaxNormalZ).
     float slideSpeedMin = 35.0f * 30.0f, slideSpeedMax = 45.0f * 30.0f;
     float slideAngleMin = 29.0f, slideAngleMax = 51.0f; // degrees
@@ -267,7 +267,7 @@ struct Tuning {
     // she turns round) 42.53 up + 65.83 forward. Delays from the press: 359 / 290 / 109 ms (GAMEPLAY.md Numbers).
     float jumpVz = 1441.2f, standMoveJumpVz = 1499.1f, standJumpSpeed = 1200.0f; // units/s
     float runJumpVz = 1275.9f, runJumpSpeed = 1974.9f;                          // units/s
-    // A free jump's brake (Player::airBrake; jump query +0x74 / +0x68 of the ground and hang jump queries [O-data]): the
+    // A free jump's brake (Player::airBrake; jump query +0x74 airBrakeStickLimit / +0x68 airBrakeScale of the ground and hang jump queries [O-data]): the
     // stick more than 0.2 back of her heading scales the take-off's horizontal velocity, by up to 0.6 straight back.
     float airBrakeStick = -0.2f, airBrake = 0.6f;
     // The jump with the stick (chart S245 / S247, query q43). tru.exe under Wine [O-runtime, docs/REFERENCE_COMPARISON.md
@@ -283,48 +283,48 @@ struct Tuning {
     float runTurnRate = 1.755f, sprintTurnRate = 1.835f; // rad/s in the run / sprint loops [O Wine, l4_temple]
     float runStopFrames = 15.0f; // frames in the run loop before letting go plays ng_running_stop (chart variable 374)
     float grabReach = 60.0f, grabWindow = 40.0f; // hand-to-ledge horizontal / vertical tolerance
-    // Grab only while -13 <= zVel <= 9 units/frame * 5.72443 (30 Hz): player data bytes +0x834 / +0x833 (0x759260)
+    // Grab only while -13 <= zVel <= 9 units/frame * 5.72443 (30 Hz): player data bytes +0x834 grabMaxVz / +0x833 grabMinVz (0x759260 WallJump_Anticipate)
     float grabMinVz = -13 * 5.72443f * 30.0f, grabMaxVz = 9 * 5.72443f * 30.0f; // units/s
     // Saving grab ("TIME FOR SAVING GRABS"): a ledge or hold caught after coming down more than badAttachJump (a jump)
     // / badAttachFall (a fall) from where the flight began (Player::badAttach) is held one handed (ledgeb_bad_attach_M)
     // for this long; Interact pulls her up (ledgeb_bad_attach_recover), else she falls.
     // DifficultyTable::savingGrabSeconds by Tailoring::savingGrab (World::setTailoring).
     float savingGrabSeconds = 50 / 30.0f;
-    float badAttachJump = 711.13f, badAttachFall = 1280.03f; // lara.drm jump query records +0xC4 -> +0xC [O-data]
+    float badAttachJump = 711.13f, badAttachFall = 1280.03f; // lara.drm jump query records +0xC4 fallRecord -> +0xC [O-data]
     // Input timing (ButtonTime): a press stays usable this long [I: one 30 Hz chart frame; used by the saving grab's
-    // Interact]; a hold counts as long past Lara data +0x6E2 = 15 frames [O].
+    // Interact]; a hold counts as long past Lara data +0x6E2 holdFrames = 15 frames [O].
     float pressBuffer = 1.0f / 30.0f, holdLongFrames = 15.0f;
-    // Water test box (0x710A20): half extents player data shorts +0xC3E (x, y) / +0xC40 (z), centred
-    // +0xC42 above the feet; overlapping a water volume puts Lara in it.
+    // Water test box (0x710A20 Player_FindWaterVolume): half extents player data shorts +0xC3E waterProbeHalfXY (x, y) / +0xC40 waterProbeHalfZ (z), centred
+    // +0xC42 waterProbeCentreZ above the feet; overlapping a water volume puts Lara in it.
     vec3 waterProbeHalf{221.0f, 221.0f, 572.0f};
     float waterProbeCenterZ = 320.0f;
     // Swimming, surface and under water (tru.exe, Wine, l2_cliffclimb sea): 44.95 units per 30 Hz frame at full
-    // stick. tru.exe 0x755A00 ramps the swim speed (player globals +0x8E8) at the state's accel / decel properties
+    // stick. tru.exe 0x755A00 PSCAF_AnalogLocomotionVelocity_Update ramps the swim speed (player globals +0x8E8 swimSpeed) at the state's accel / decel properties
     // 0x1FE / 0x1FF and pulls the velocity a quarter of the way to heading x that speed every 30 Hz frame (player data
-    // +0x240 = 0.25, Player::swim); accel / decel are fitted to the Wine ramps through that lag (units/s^2): from rest
+    // +0x240 turnRate = 0.25, Player::swim); accel / decel are fitted to the Wine ramps through that lag (units/s^2): from rest
     // 1.1 / 10.4 / 36.5 / 44.6 a frame at 0.05 / 0.2 / 0.5 / 0.87 s (tru.exe 0.54 / 8.3 / 33.1 / 44.3), after the
     // release 22.1 a frame at 0.18 s (tru.exe 21.6).
     float swimSpeed = 1348.6f, swimAccel = 2800.0f, swimDecel = 7000.0f;
     // Sprint (Shift held) swims 1.2x as fast, surface and under water: 53.94 vs 44.95 units per 30 Hz frame (tru.exe,
     // Wine, l2_cliffclimb sea; player +0x2A0 velocity), on the run sprint's stamina (sprintSeconds, sprintResume).
     float swimSprintFactor = 1.2f;
-    // Water at least this deep (surface - floor) is swum, shallower walked: lara.drm player data +0xAE / +0xB0 = 391, the
-    // classes of tru.exe 0x5D3860 (< +0xAC 154: 0x200, < 391: 0x100 wading, then 0x40 surface / 0x20 / 0x10 swimming).
+    // Water at least this deep (surface - floor) is swum, shallower walked: lara.drm player data +0xAE depthClass1 / +0xB0 depthClass2 = 391, the
+    // classes of tru.exe 0x5D3860 Water_GetDepthClass (< +0xAC wadeDepth 154: 0x200, < 391: 0x100 wading, then 0x40 surface / 0x20 / 0x10 swimming).
     float swimDepth = 391.0f;
     float wadeDepth = 154.0f;   // +0xAC: water this deep up to swimDepth is waded (class 0x100), shallower walked (0x200)
     float diveDepth = 948.0f;   // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340)
     float swimRadius = 100.0f;  // sphere around the swimming root
     // Root under the wave surface treading / swimming at the surface (tru.exe, Wine, l2_cliffclimb sea: z fits
-    // player+0x8E0 top + the 0x69DA80 waves - 44.1 at rms < 1 in both states).
+    // player+0x8E0 waterTop top + the 0x69DA80 Water_GetWaveHeight waves - 44.1 at rms < 1 in both states).
     float swimSurfaceDepth = 44.1f;
     // Water entry from the air (docs/GAMEPLAY.md "Water entry"; tru.exe under Wine, l2_cliffclimb sea, 2026-11-15,
-    // openunderworld-work/waterentry-wine). She goes in once her root is under the volume's top (0x5D77E0 classes the
+    // openunderworld-work/waterentry-wine). She goes in once her root is under the volume's top (0x5D77E0 Water_ClassifyInstanceDepth classes the
     // depth against the volume's +0x58 top, without the waves), keeps her velocity without gravity, and every 60 Hz
     // frame it shrinks by 0.875 (= 1 - waterDrag x timeMult, timeMult = 30 dt; all three axes, measured 0.8750) and
-    // moves her by its trapezoid. On top of that the chart's state actions move her root [O 0x8B1550 action table]:
-    // - action 1302 (0x75DC20) pushes her down while she is over the wave surface by at most prop 1307 x timeMult;
-    // - action 1301 (0x76D710) takes her to the wave surface - swimSurfaceDepth, rising at most prop 1307 x timeMult,
-    //   sinking at most player data float +0xEC (-6.5) x 3.1605 / timeMult.
+    // moves her by its trapezoid. On top of that the chart's state actions move her root [O 0x8B1550 kLaraChartActionTable_Swim action table]:
+    // - action 1302 (0x75DC20 PSCAF_SinkToWaterDepth_Update) pushes her down while she is over the wave surface by at most prop 1307 x timeMult;
+    // - action 1301 (0x76D710 PSCAF_FloatAtWaterSurface_Update) takes her to the wave surface - swimSurfaceDepth, rising at most prop 1307 x timeMult,
+    //   sinking at most player data float +0xEC maxSurfaceDescent (-6.5) x 3.1605 / timeMult.
     // The jump / fall entry (S102 > S104, swim_jump_land) runs both with prop 1307 = 30; the swan-dive entry (S105,
     // swim_swan_land) only 1302 with 1307 = -100 and no surface target: she sinks swanSink a 30 Hz frame for
     // swanSinkSeconds [O-runtime: 0.20..0.22 s in two dives; the stop's rule is not decoded], plus the clip's root.
@@ -353,12 +353,12 @@ struct Tuning {
     // Jumps off the wall hug (lara.drm query q68, the in-air group S275's: 74.32 that way + 42.54 up a 30 Hz frame) and
     // its twist jump up (q55: 50.82 straight up), x 30 (Traverse.cpp Player::wallHugJump).
     float wallHugJumpOut = 74.32f * 30, wallHugJumpVz = 42.54f * 30, wallHugTwistVz = 50.82f * 30;
-    // Chimney / wall jumps (WallJump.cpp; lara.drm player data +0x820..+0x843 read by tru.exe 0x7594C0 / 0x758F70 /
-    // 0x758BB0 / 0x7660D0 [O]): she plants her feet on a wall her jump meets within `wallJumpLook` 30 Hz frames while
-    // -byte +0x834 x g <= zVel <= byte +0x833 x g (g = 5.72443 a frame); the wall at most +0x831 degrees off vertical,
-    // her velocity within +0x830 and her heading within +0x832 degrees of square to it; two rays from the pelvis, +0x824
-    // over and +0x828 under it, must both meet it; no floor within +0x82C under her; the wall within +0x838 of where the
-    // jump began; she holds on +0x83C out of it. At most byte +0x843 jumps back in a row (chart cond 0x21C). She lets go
+    // Chimney / wall jumps (WallJump.cpp; lara.drm player data +0x820..+0x843 read by tru.exe 0x7594C0 WallJump_Probe / 0x758F70 WallJump_AcceptWallFace /
+    // 0x758BB0 WallJump_ComputeAttachTarget / 0x7660D0 [O]): she plants her feet on a wall her jump meets within `wallJumpLook` 30 Hz frames while
+    // -byte +0x834 grabMaxVz x g <= zVel <= byte +0x833 grabMinVz x g (g = 5.72443 a frame); the wall at most +0x831 wallJumpMaxTilt degrees off vertical,
+    // her velocity within +0x830 wallJumpVelAngle and her heading within +0x832 wallJumpHeadingAngle degrees of square to it; two rays from the pelvis, +0x824
+    // over and +0x828 wallJumpRayBelow under it, must both meet it; no floor within +0x82C wallJumpA under her; the wall within +0x838 wallJumpB of where the
+    // jump began; she holds on +0x83C wallJumpHoldTime out of it. At most byte +0x843 maxWallJumps jumps back in a row (chart cond 0x21C). She lets go
     // after chart variable 208 = 12 frames in wall_jump_idle [O-data; the 30 Hz unit I]. The jump back is query q12:
     // 46.81 along the wall's normal + 77.27 up a 30 Hz frame.
     float wallJumpMinVz = -13 * 5.72443f * 30.0f, wallJumpMaxVz = 9 * 5.72443f * 30.0f; // units/s
@@ -389,7 +389,7 @@ enum class GrappleKind : uint8_t { Ceiling, Wall, Post, Mounted };
 
 // One button's timing, as tru.exe's player chart reads an input action (0x7607C0, conditions 0x65..0x6D; the compare
 // modes of its table 0x7609C0): down (> 0), up (< 0), pressed this frame (== 1), released this frame (== -1) and held
-// longer than Lara data +0x6E2 = 15 frames [O]. Ours keeps the time since the last change in seconds, and a press that
+// longer than Lara data +0x6E2 holdFrames = 15 frames [O]. Ours keeps the time since the last change in seconds, and a press that
 // nothing has acted on yet for Tuning::pressBuffer (`buffer`, ours [I]: tru.exe flags a press for one frame only).
 struct ButtonTime {
     bool down = false, edge = false; // edge: it changed this tick
@@ -424,7 +424,7 @@ struct PlayerState {
     std::string clip;
     double clipTime = 0; // unbounded for looping clips (anim time = fmod(clipTime, duration))
     // Where `clip` last (re)started on its own clock (a request's lead is negative) and a count of those starts:
-    // the animation-event window of a clip's first tick runs from its start (tru.exe 0x43CC10 -> 0x5B26C0 fires the
+    // the animation-event window of a clip's first tick runs from its start (tru.exe 0x43CC10 AnimLayer_AdvanceAndFireEvents -> 0x5B26C0 AnimEvent_FireRecordsInWindow fires the
     // events of frames in [time before, time after) of each advance; nothing in the lead before frame 0).
     double clipStart = 0;
     uint32_t clipSerial = 0;
@@ -434,14 +434,14 @@ struct PlayerState {
     // `clipMix` is the other, weighted `mix`, phase-synced; root motion is blended the same way. Empty = single clip.
     std::string clipMix;
     float mix = 0;
-    // The anim layer blend (chart drive only; anim::layerBlendWeights, tru.exe layer +0xF9 / +0x8C / +0x90 / +0x84):
+    // The anim layer blend (chart drive only; anim::layerBlendWeights, tru.exe layer +0xF9 blendType / +0x8C blendX / +0x90 blendY / +0x84 subLayerWeights):
     // `clip` is sub-layer 0, `blendClips` the pattern's further anims, `blendWeights` one weight per sub-layer (`clip`
     // first), rewritten every tick from the chart's parameters. Empty = `clip` alone (legacy never sets it).
     std::vector<std::string> blendClips;
     std::vector<float> blendWeights;
-    // `clip` reflected left / right (lara.drm anim request +0x20 bit 0x80, e.g. request 979 = ledgeb_jump_right mirrored:
-    // the jump left; 1009 is the unmirrored one). The pose and the root motion's X are mirrored (tru.exe 0x441FB0,
-    // reached from 0x4428A0).
+    // `clip` reflected left / right (lara.drm anim request +0x20 flags bit 0x80, e.g. request 979 = ledgeb_jump_right mirrored:
+    // the jump left; 1009 is the unmirrored one). The pose and the root motion's X are mirrored (tru.exe 0x441FB0 AnimLayer_StartClip,
+    // reached from 0x4428A0 AnimLayer_PlayPattern).
     bool mirror = false;
     // Obstacle move in progress (State::ClimbUp hurdle_* clips, Player::tryHurdle / tryHurdleDown): what follows the
     // attach clip, its blend weight and pair (over: the long clips; onto the far side: 65 / 100 cm deep), the
@@ -473,7 +473,7 @@ struct PlayerState {
     float pitch = 0; // under water: swim direction pitch, rad (+ = up); the model is pitched by it
     float roll = 0;  // on the motorcycle: its roll, rad (+ = left side down); the model is rolled by it
     float flight = 0; // HangJump: seconds left until the target is reached
-    float fallStartZ = 0; // z when Lara last became airborne (tru.exe player +0x6DC, set on FallState entry 0x75C550)
+    float fallStartZ = 0; // z when Lara last became airborne (tru.exe player +0x6DC, set on FallState entry 0x75C550 PSCAF_FallExit_StoreFallStartZ)
     float fallHeight = 0; // set by land(): fallStartZ - pos.z; 0 on every other tick
     // Free climbing (State::Climb): the hold she is at (CollisionMesh::markup index, -1 = not on a wall), its hand stance
     // (0..4 = DICE B / L / LW / R / RW, markup type - 16) and the rock's outward normal there. climbWarp: an attach /
@@ -490,9 +490,9 @@ struct PlayerState {
     // wrapRope): ropeBend[0..ropeBends) are its bends from the anchor side (the last one is the pivot she swings on),
     // ropeBendClear[i] the ticks bend i's straight-through path has been clear (it slides off 15 more per tick).
     // Hanging free (State::GrappleSwing) the swing drive keeps its timers in fields the rope states do not use
-    // otherwise: `flight` = seconds the drive stays on after the stick left her facing's axis (tru.exe 0xFAE3E4 /
-    // 0xFAE3E8 against player data +0x9D8), `savingGrab` = seconds the stick has been held back (0xFAE3E0, +0x9DC),
-    // `wallTime` = seconds she has been turning on the rope (0xFAE3D8, +0x9FC).
+    // otherwise: `flight` = seconds the drive stays on after the stick left her facing's axis (tru.exe 0xFAE3E4 g_GrappleSwingFlightA /
+    // 0xFAE3E8 g_GrappleSwingFlightB against player data +0x9D8 swingDriveHoldFrames), `savingGrab` = seconds the stick has been held back (0xFAE3E0 g_GrappleSwingSavingGrab, +0x9DC swingStopFrames),
+    // `wallTime` = seconds she has been turning on the rope (0xFAE3D8 g_GrappleSwingWallTime, +0x9FC ropeTurnTime).
     int32_t grappleUid = 0;
     vec3 grappleAnchor{0};
     float ropeLength = 0;
@@ -502,8 +502,8 @@ struct PlayerState {
     std::array<vec3, kRopeBends> ropeBend{};
     std::array<uint8_t, kRopeBends> ropeBendClear{};
     // The object whose collision bend i touched (0: the terrain) and the bend in that object's first collider frame:
-    // the bend rides the object (tru.exe 0x6C5490 reads each bend back from its body, 0x4D8D90; 0x699A50 / 0x6B3570 hold
-    // the bend body to the touched instance's body by a type-11 joint at the bend, 0x4E1260).
+    // the bend rides the object (tru.exe 0x6C5490 GrappleRope_WrapBends reads each bend back from its body, 0x4D8D90 RigidBody_GetPosition; 0x699A50 RopeBend_CreateBody / 0x6B3570 RopeBend_UpdateAndRepin hold
+    // the bend body to the touched instance's body by a type-11 joint at the bend, 0x4E1260 Joint_BindBodies).
     std::array<int32_t, kRopeBends> ropeBendOn{};
     std::array<vec3, kRopeBends> ropeBendLocal{};
     float sprintUsed = 0; // sprint stamina spent, seconds (Tuning::sprintSeconds)
@@ -521,12 +521,12 @@ struct PlayerState {
     bool prepInPlace = false; // JumpPrep off a balance beam: no run-up, the stick is read when the take-off clip ends
     float pullWait = -1;  // Hang: seconds since Jump was pressed with a top to climb onto (chart S439); -1 = not waiting
     // Chimney jumps (WallJump.cpp). jumpStart: where the current jump took off (tru.exe's jump query +0x40, player state
-    // +0x9C0); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the
+    // +0x9C0 jumpQueryState); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the
     // ground jump was aimed at markup (a ledge, a landing: no wall jump, chart cond 0x262 = 0). wallJumps: jumps back
-    // off a wall since she last stood, hung or fell (tru.exe chart context +0x4EC). wallTime: seconds in State::WallJump.
+    // off a wall since she last stood, hung or fell (tru.exe chart context +0x4EC wallJumpCount). wallTime: seconds in State::WallJump.
     // On the wall climbNormal is its outward normal and climbFrom / climbTo / climbYawFrom / climbYawTo the attach blend.
     // jumpLedge (jumpFromLedge): the ledge point she hung at when the jumps began; the wall jumps' query does not go
-    // back to that ledge (tru.exe keeps the markup she was attached to through the jump, player state +0xA84) [I].
+    // back to that ledge (tru.exe keeps the markup she was attached to through the jump, player state +0xA84 jumpQuery) [I].
     vec3 jumpStart{0};
     float jumpTime = 0;
     bool jumpAimed = false;
@@ -535,16 +535,16 @@ struct PlayerState {
     vec3 jumpLedge{0};
     bool jumpFromLedge = false;
     // Player::airBrake: the free jump's horizontal take-off velocity and the stick's forward part against her heading
-    // then (tru.exe chart context +0x430 / +0x420, stored on entering the flight by 0x73ECE0).
+    // then (tru.exe chart context +0x430 jumpVel0 / +0x420 jumpStick0, stored on entering the flight by 0x73ECE0 PlayerChart_AirSteerEnter).
     vec2 jumpVel0{0};
     float jumpStick0 = 0;
-    // An aimed ground jump's markup target (tru.exe player +0xA64 / +0xA68; the flight time left +0x77C), which the
-    // flight re-aims at every frame (Player::reaimJump, 0x73EDC0): the markup (-1 none), its segment, the point along
+    // An aimed ground jump's markup target (tru.exe player +0xA64 jumpTargetMarkup / +0xA68 jumpTargetParam; the flight time left +0x77C jumpTimeLeft), which the
+    // flight re-aims at every frame (Player::reaimJump, 0x73EDC0 Player_ReaimJumpToTarget): the markup (-1 none), its segment, the point along
     // it, the hang side, a perch (landed on: the point itself) and the seconds left.
     int aimMarkup = -1, aimSeg = 0;
     float aimT = 0, aimSide = 1, aimLeft = 0;
     bool aimPerch = false;
-    // The aimed jump's result flags (player +0xAC0, the query's +0x9C record; bit 2 close) and target type (+0xA80, the
+    // The aimed jump's result flags (player +0xAC0 jumpTargetFlags, the query's +0x9C record; bit 2 close) and target type (+0xA80 jumpTargetType, the
     // ledge class), for the state chart only (Player::aimGroundJump); not saved, not read by the controller.
     uint16_t aimFlags = 0;
     int8_t aimClass = 0;
@@ -555,8 +555,8 @@ struct PlayerState {
     uint8_t jumpQuery = 0;
     // Off balance on a balance beam (Player::beam). `build`: 30 Hz frames the stick has been held across the beam
     // (ours [I]: the escalation into the about-to-fall state). `aboutFall`: the about-to-fall state (chart S895 / S896,
-    // bbeam_aboutfall_*) runs tru.exe's balance controller (chart context +0x358: enter 0x742330, update 0x742770, exit
-    // 0x72A5E0; lara.drm objdata +0xF88 tuning), all in 30 Hz frames: grace (+0x24), unbalanced (+0x1C) / balanced
+    // bbeam_aboutfall_*) runs tru.exe's balance controller (chart context +0x358 balanceController: enter 0x742330 BalanceController_Enter, update 0x742770 BalanceController_Update, exit
+    // 0x72A5E0 BalanceController_Exit; lara.drm objdata +0xF88 beamBalanceTuning tuning), all in 30 Hz frames: grace (+0x24), unbalanced (+0x1C) / balanced
     // (+0x20) / not-improving (+0x28) / full-lean (+0x18) times, its clock (+0xC), the stick-wiggle filter (last
     // flip +0x54, mean period +0x58, last direction +0x68 and its stick angle +0x50), the held stick heading (+0x5C),
     // the signed lean `blend` (+0x44, < 0 = left) and its target weight `lean`, the side (+0x60: 1 left, 2 right) and the
@@ -574,13 +574,13 @@ struct PlayerState {
 // The rope's pivot (its last bend, else the anchor) and its length from the anchor to the pivot along the bends.
 vec3 ropePivot(const PlayerState& s);
 float ropeBentLength(const PlayerState& s);
-// What lies past ledge point q for a hurdle along f (tru.exe 0x73DFF0's class, player +0x6C): -1 blocked, 0 over,
+// What lies past ledge point q for a hurdle along f (tru.exe 0x73DFF0 Hurdle_ClassifyPastLedge's class, player +0x6C hurdleClass): -1 blocked, 0 over,
 // 1 onto, 2 onto the far side into a hang (Player.cpp hurdleClass; the flair classes 3..5 are not modelled).
 int hurdlePastClass(const collision::CollisionMesh& col, vec3 q, vec2 f);
 // A ladder's (markup 9) outward direction from its wall, flat; zero without a third point (Traverse.cpp).
 vec3 ladderOut(const collision::Markup& m);
 
-// A lara.drm markup-query class record's test and entry (tru.exe 0x729540 / 0x729420 / 0x728F00): a test {kind, point
+// A lara.drm markup-query class record's test and entry (tru.exe 0x729540 MarkupQueryClass_EvalEntries / 0x729420 MarkupQuery_TestEntry / 0x728F00 MarkupQuery_EvalEntryTests): a test {kind, point
 // sources a1 / a2, flags: bit 0 the value given, bit 1 negated, bit 2 active, value}; an entry {flags: 0x10 candidate
 // type gate (0x01 the list excludes), 0x04 attached type gate (0x08 excludes), 0x02 active; type / attach lists, tests,
 // the flag bits it sets on a candidate that passes (`bits`: bit n of word n >> 4 at candidate +0xA0)} [O: decomp].
@@ -590,55 +590,55 @@ struct MarkupEntry {
     std::span<const uint8_t> types, attach;
     std::span<const MarkupTest> tests;
     std::span<const uint16_t> bits = {};
-    // +0 / +4 / +8: the entry's point offset in her model frame (x, y, z): 0x728F00's point source 5 is her root plus
-    // it turned by her rotation (0x729420 takes it while the query's own +0x90 offset is zero, as 0x716220 leaves it)
+    // +0 / +4 / +8: the entry's point offset in her model frame (x, y, z): 0x728F00 MarkupQuery_EvalEntryTests's point source 5 is her root plus
+    // it turned by her rotation (0x729420 MarkupQuery_TestEntry takes it while the query's own +0x90 queryOffset offset is zero, as 0x716220 MarkupQuery_InitState leaves it)
     vec3 offset{0};
 };
-// One lara.drm query profile (object data +0xDE4 count, +0xDE8 {id, record}; tru.exe 0x6F1950) decoded for the
-// data-driven markup search 0x7296C0 (chart/Ground.cpp decodeProfile -> Player::markupSearch). Fields as 0x771830 /
-// 0x76FFC0 / 0x724F50 / 0x7296C0 read them [O: decomp, lara.drm records].
+// One lara.drm query profile (object data +0xDE4 queryProfiles count, +0xDE8 queryProfileCount {id, record}; tru.exe 0x6F1950 Player_GetQueryProfile) decoded for the
+// data-driven markup search 0x7296C0 Player_MarkupSearch (chart/Ground.cpp decodeProfile -> Player::markupSearch). Fields as 0x771830 JumpQuery_BuildArc /
+// 0x76FFC0 JumpQuery_ComputeVelocity / 0x724F50 JumpQuery_GetHeading / 0x7296C0 Player_MarkupSearch read them [O: decomp, lara.drm records].
 struct MarkupProfile {
     int id = -1;
     uint32_t base = 0;            // +0xCC: the query's base point source (0 her root or bone +0xC8, 1 the attach point, ...)
     int bone = 0;                 // +0xC8 low byte: the bone over the root (0 none)
-    vec3 offset{0};               // +0x58 up, +0x5C along -model Y (her facing), +0x60 along model X
+    vec3 offset{0};               // +0x58 offsetUp up, +0x5C offsetForward along -model Y (her facing), +0x60 offsetSide along model X
     float lead = 0;               // +0xD0 > 0: the start led by that many frames of the carrier's velocity (markupSearch)
     bool fixedVelocity = false;   // record +0 bit 0 and +4 mode 0: the velocity is +0x08..+0x10 itself
-    uint32_t velocityMode = 0;    // +4 (0x76FFC0: 1 the query object's, 2 a bone's motion, 3 her own, 4 the stick's)
+    uint32_t velocityMode = 0;    // +4 (0x76FFC0 JumpQuery_ComputeVelocity: 1 the query object's, 2 a bone's motion, 3 her own, 4 the stick's)
     vec3 velocity{0};             // +0x08..+0x10: model (x, along the heading, up), a 30 Hz frame
-    uint32_t heading = 0;         // +0xA0: the heading source (0x724F50)
-    float snap[3] = {0, 0, 0};    // +0xAC / +0xB0 / +0xB4: 0x724F50's snaps to her yaw (degrees)
+    uint32_t heading = 0;         // +0xA0: the heading source (0x724F50 JumpQuery_GetHeading)
+    float snap[3] = {0, 0, 0};    // +0xAC / +0xB0 / +0xB4: 0x724F50 JumpQuery_GetHeading's snaps to her yaw (degrees)
     float minT = 0, coneDeg = 0;  // +0x20 (frames), +0x24
     int minDist = 0;              // +0x28 (short)
-    // the ledge markup-class record's (Lara data +0x584, 0x5D5930) short +0x9E: how near a segment end a candidate
-    // must lie for the corner tests 0x737B30 / 0x723540 (kinds 28..30)
+    // the ledge markup-class record's (Lara data +0x584 ledgeClassRecord, 0x5D5930 Player_GetLedgeMarkupClassRecord) short +0x9E cornerZone: how near a segment end a candidate
+    // must lie for the corner tests 0x737B30 Markup_FindCornerNeighbourSegment / 0x723540 Markup_CornerTurnTest (kinds 28..30)
     int cornerZone = 0;
-    // 0x6FE040 [O decomp]: an open markup's candidate range starts its class record's short +0x98 in from its first
-    // point and ends +0x9A in from its last (along the segment). Here the beam record (Lara data +0x5BC, MUD 0x10000):
+    // 0x6FE040 Markup_ApplyEndInsets [O decomp]: an open markup's candidate range starts its class record's short +0x98 startInset in from its first
+    // point and ends +0x9A endInset in from its last (along the segment). Here the beam record (Lara data +0x5BC beamClassRecord, MUD 0x10000):
     // Wine ch_beam_walk met beam 1031 at +0xA68 0.945235 = 48.0 = +0x9A in from its end.
     int beamInset[2] = {0, 0};
-    // The markup-class records' capsules (0x5D57A0: Lara data +0x594 a horizontal pole, +0x58C an upright one, +0x5B8
-    // a free-climb hold (MUD 0x8000); record +0x30 / +0x34 / +0x38 the offset in her model frame, +0x54 height, +0x58
-    // radius) for kind 10 (0x6FCB10)
+    // The markup-class records' capsules (0x5D57A0 Markup_GetClassRecord: Lara data +0x594 poleHClassRecord a horizontal pole, +0x58C tuningValue58C an upright one, +0x5B8
+    // a free-climb hold (MUD 0x8000); record +0x30 capsuleOffset / +0x34 / +0x38 the offset in her model frame, +0x54 capsuleHeight height, +0x58
+    // radius) for kind 10 (0x6FCB10 MarkupClass_CapsuleContainsPoint)
     struct Capsule { vec3 offset{0}; float height = 0, radius = 0; };
     Capsule poleH, poleV, hold;
-    // Lara data byte +0x775: the ladder class test's angle in degrees (0x72B860: the way in against the ladder's
+    // Lara data byte +0x775 ladderFaceDeg: the ladder class test's angle in degrees (0x72B860 MarkupQuery_LadderFacingTest: the way in against the ladder's
     // normal, cos of it < -dot)
     float ladderFaceDeg = 0;
     uint32_t flags = 0;           // +0x2C (0x80 coming down, 0x40 the ledge class table, 0x400 no gravity)
     int frames = 0;               // +0xA4, else object data +0xBDE
-    // 0x728320's flight check on a picked candidate (0x727F50 builds the flight to the root it would hold, 0x727100
-    // sweeps it): +0x14 added to the start velocity, +0xB8 the flat reach (else object data +0xC04) choosing 0x7236E0's
-    // root, +0xBC the shortest flight in frames (else data +0xC08), +0xE8 the mode (0 / 1 sweep every candidate), +0xEC
+    // 0x728320 FreeClimb_CandidateFlightCheck's flight check on a picked candidate (0x727F50 MarkupQuery_BuildFlightToHold builds the flight to the root it would hold, 0x727100 Markup_SweepFlight
+    // sweeps it): +0x14 startVelocityAdd added to the start velocity, +0xB8 flatReach the flat reach (else object data +0xC04 defaultFlatReach) choosing 0x7236E0 Jump_SolveGravityFlight's
+    // root, +0xBC minFlightFrames the shortest flight in frames (else data +0xC08 defaultMinFlightFrames), +0xE8 flightMode the mode (0 / 1 sweep every candidate), +0xEC
     // the ray offset off her root and the flight [O: decomp]
     struct Flight { vec3 v0{0}; float flatReach = 0, minFrames = 0; uint32_t mode = 0; vec3 offset{0}; };
     Flight flight;
     struct Start { int type; float up, out; };
-    std::vector<Start> starts;    // +0x8C (+0x88 count): per target type, offsets from the base point
+    std::vector<Start> starts;    // +0x8C (+0x88 startCount count): per target type, offsets from the base point
     uint32_t classRecord = 0;     // +0x94's offset in the player data block (0: none)
     uint8_t recordFlags = 0, resultRecordFlags = 0; // the class / result records' +8 (bit 1: their type list excludes)
-    std::vector<uint8_t> recordTypes, resultTypes;  // their +0xC / +0x10 (0x7232E0)
-    std::vector<MarkupEntry> classes, result; // +0x94's entries, +0x9C's (the result record setting +0xAC0's bits)
+    std::vector<uint8_t> recordTypes, resultTypes;  // their +0xC / +0x10 (0x7232E0 MarkupQuery_RecordTypeGate)
+    std::vector<MarkupEntry> classes, result; // +0x94 classRecord's entries, +0x9C resultRecord's (the result record setting +0xAC0 jumpTargetFlags's bits)
     // backing storage of the entries' spans (stable addresses)
     std::vector<std::unique_ptr<std::vector<MarkupTest>>> testStore;
     std::vector<std::unique_ptr<std::vector<uint8_t>>> listStore;
@@ -662,10 +662,10 @@ public:
     // none. rideFrame: that markup's frame moved by `d` this tick: her root, heading and the world-space points of
     // her move in progress go with it. addVelocity: World::tick, when she leaves what carried her into free flight.
     int attachedMarkup() const;
-    // tru.exe 0x74E290's hang clearance class of the ledge she hangs on, as player +0xEDC holds it: 2 climb up, 5
-    // crouching, 8 wall-hug shelf, 11 a wall in front of the top (0x74E160), 1 none (hangClearance plays 11 as 1).
+    // tru.exe 0x74E290 Player_ComputeHangClearanceClass's hang clearance class of the ledge she hangs on, as player +0xEDC clearanceResult holds it: 2 climb up, 5
+    // crouching, 8 wall-hug shelf, 11 a wall in front of the top (0x74E160 Player_HangShelfClearanceTest), 1 none (hangClearance plays 11 as 1).
     int hangClearanceClass() const;
-    bool ledgeShelf(int markup, int seg, float t) const { return shelfAt(markup, seg, t); } // tru.exe 0x74BB50 == 1
+    bool ledgeShelf(int markup, int seg, float t) const { return shelfAt(markup, seg, t); } // tru.exe 0x74BB50 Ledge_JunctionShelfTest == 1
     void rideFrame(const glm::mat4& d);
     void addVelocity(vec3 v) { s_.vel += v; }
     void letGo() { startFall(vec3(0)); } // what she held or stood on is gone (a breakable broke): she falls from here
@@ -703,7 +703,7 @@ public:
     // Grapple.cpp: target attachment; ropeMax = the target's longest rope (GrappleTarget::rope), 0 = g_grapple's
     void attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind = GrappleKind::Ceiling, float ropeMax = 0);
     void releaseGrapple(bool jump);               // let go, keeping the swing's momentum
-    float maxRope() const { return s_.ropeMax > 0 ? s_.ropeMax : anims_.grapple.maxRope; } // 0x698B40
+    float maxRope() const { return s_.ropeMax > 0 ? s_.ropeMax : anims_.grapple.maxRope; } // 0x698B40 Grapple_GetMaxRope
     // Object collision the rope's bends meet besides the collision mesh's (World::ropeSolids_: fixed rigid bodies that
     // collide with nothing else in ours). Kept by pointer; World sets it before each tick.
     void setRopeSolids(const std::vector<collision::Dynamic>* solids) { ropeSolids_ = solids; }
@@ -734,30 +734,30 @@ public:
     // Water: the volume overlapping the water probe box at `feet` (index into the collision markup), else -1.
     int waterAt(vec3 feet) const;
     bool roomToStand() const; // the crouched capsule can grow to the standing one (no PSCCF_LowCeiling)
-    // tru.exe 0x7594C0 == 2 as tryWallJump tests it (WallJump.cpp): the wall hit of the lower ray, nullopt when no wall
+    // tru.exe 0x7594C0 WallJump_Probe == 2 as tryWallJump tests it (WallJump.cpp): the wall hit of the lower ray, nullopt when no wall
     // a free jump can plant her feet on is ahead (chart condition 0x203 reads it too).
     std::optional<collision::Hit> wallJumpWall() const;
-    // tru.exe 0x7594C0's whole answer: 0 the upper ray meets no wall to jump at, 1 it does but the rest of the test fails
+    // tru.exe 0x7594C0 WallJump_Probe's whole answer: 0 the upper ray meets no wall to jump at, 1 it does but the rest of the test fails
     // (chart condition 0x217), 2 = wallJumpWall.
     int wallJumpProbe() const;
-    bool wallJumpAnticipate(float lookFrames) const; // tru.exe 0x759260 (chart condition 0x20B), WallJump.cpp
+    bool wallJumpAnticipate(float lookFrames) const; // tru.exe 0x759260 WallJump_Anticipate (chart condition 0x20B), WallJump.cpp
 private:
     std::optional<collision::Hit> wallJumpTest(int& result, float lookFrames, bool anticipate) const;
-    // player +0x5D0: the wall face's normal 0x7594C0 stores when it answers 2 (kept until the next such answer); the
-    // jump queries' heading source 0x13 (0x724F50) reads it (q12, the jump back off the wall)
+    // player +0x5D0 wallNormal: the wall face's normal 0x7594C0 WallJump_Probe stores when it answers 2 (kept until the next such answer); the
+    // jump queries' heading source 0x13 (0x724F50 JumpQuery_GetHeading) reads it (q12, the jump back off the wall)
     mutable std::optional<vec3> wallJumpNormal_;
     void storeWallJumpNormal(const collision::Hit& h) const;
 public:
-    // tru.exe 0x5DCE20 posting message 0x1C9 (too steep) for the face under her root, as floorKind judges it (the chart's
+    // tru.exe 0x5DCE20 Instance_GroundCheck posting message 0x1C9 (too steep) for the face under her root, as floorKind judges it (the chart's
     // wall-slide stamp, agent +0x90, condition 0x206).
     bool steepUnder() const;
-    bool slideUnder() const; // the floor under her is a slide face (floorKind Slide: tru.exe player +0x11D0 / +0x11CF)
+    bool slideUnder() const; // the floor under her is a slide face (floorKind Slide: tru.exe player +0x11D0 slideKind / +0x11CF onSlopeSlide)
     // One slide step on floor hit g (dl its horizontal normal length); false off the slide's end (no floor).
     bool slideStep(const collision::Hit& g, float dl, float dt);
-    // tru.exe's ground check 0x5DCE20 as the player process calls it (0x71B910), on `feet` alone (no controller state):
+    // tru.exe's ground check 0x5DCE20 Instance_GroundCheck as the player process calls it (0x71B910 Player_GroundCheck), on `feet` alone (no controller state):
     // a ray from `above` over her feet down to `below` under them. floor: a face that supports standing within that span
     // (message 0x1C7, chart event 455); steep: a too-steep face there (0x1C9); neither: no floor (0x1CC, bit 19).
-    // onBody: a dynamic body's face. stairs: 0x5DCE20's Lara +0x11D4, 0x5D3AF0(hit, 0x100, 0x20): a terrain face's
+    // onBody: a dynamic body's face. stairs: 0x5DCE20 Instance_GroundCheck's Lara +0x11D4 onStairs, 0x5D3AF0 Collision_GetHitSurfaceFlags(hit, 0x100, 0x20): a terrain face's
     // client flags & 0x0100 (an object's: its own flags & 0x20, not modelled: nullopt); false without a floor hit.
     // normal: the floor hit's normal (zero without a hit).
     struct GroundCheck { bool floor = false, steep = false, onBody = false; float z = 0; std::optional<bool> stairs = false; vec3 normal{0}; };
@@ -774,12 +774,12 @@ public:
         uint8_t window = 1;         // the pattern's crossfade window mode (+0x18, Request::window)
         // window mode 3's alignment (ChartContext::align): xyz the displacement in her frame, w the turn (radians)
         std::optional<glm::vec4> align;
-        // The anim layer blend (anim::layerBlendWeights of the pattern's +0x17 type over the chart's +0x8C / +0x90):
+        // The anim layer blend (anim::layerBlendWeights of the pattern's +0x17 blendType type over the chart's +0x8C / +0x90):
         // the pattern's further anims (sub-layers 1..) and one weight per sub-layer (`clip` first); empty: `clip` alone.
         std::vector<std::string> blendClips;
         std::vector<float> blendWeights;
         // Ground: root motion with her ground collision (no fall: the chart's ground check decides that). Air: the
-        // instance velocity under gravity (tru.exe 0x5DB370) with the capsule's contacts. Hang: on the chart's attached
+        // instance velocity under gravity (tru.exe 0x5DB370 Instance_IntegrateVelocity) with the capsule's contacts. Hang: on the chart's attached
         // markup (markup, seg, t, side), the root motion along it (snap) or free (take-offs, the pull up). Blend: from
         // blendFrom / yawFrom onto blendTo / yawTo by `blend` (the attach's root alignment, action 236 [I]).
         // Slide: down the fall line of a slide / too-steep floor (slideStep, legacy State::Slide's integration).
@@ -790,40 +790,40 @@ public:
         float t = 0, side = 1;
         bool snap = false;
         bool slide = false; // Hang + snap: the root motion along the markup moves the grip (the shimmy)
-        // Hang + snap, the hang idles (prop 551): tru.exe 0x708830 -> 0x708210 each frame projects the clip's root
+        // Hang + snap, the hang idles (prop 551): tru.exe 0x708830 Chart_AttachUpdate_Hold -> 0x708210 HangGrip_ProjectRootMotion each frame projects the clip's root
         // displacement off the hang root onto the markup and moves the grip by its part along it (to the segment end)
         bool follow = false;
-        // Hang without snap, the attach update's pin (0x770ED0 -> 0x708830 flag +0x46: property 412 = 0x298, the beam
-        // states S873..): her root is set on the attached point (+0xCA0, at the grip +0xC98) minus her rotation x the
-        // offset +0xCE0..+0xCE8 (0x6FDC90) every frame; with flag +0x47 (property 418) the root motion's part along the
-        // markup first moves the grip (0x708210). The rest of the root motion is dropped.
+        // Hang without snap, the attach update's pin (0x770ED0 PSCAF_MarkupAttachFrameCallback -> 0x708830 Chart_AttachUpdate_Hold flag +0x46: property 412 = 0x298, the beam
+        // states S873..): her root is set on the attached point (+0xCA0 attachPoint, at the grip +0xC98 gripParam) minus her rotation x the
+        // offset +0xCE0..+0xCE8 (0x6FDC90 PlayerAttach_PinRootToGrip) every frame; with flag +0x47 (property 418) the root motion's part along the
+        // markup first moves the grip (0x708210 HangGrip_ProjectRootMotion). The rest of the root motion is dropped.
         bool pin = false, pinFollow = false;
         // Ground without the floor: the chimney wall jump's hold (S1291 / S1294 / S1295, wall_jump_ clips) keeps the height
         // she reached the wall at and moves by the clip's root motion only (Wine jh_stick_jump_rebound: root z 4463.34 on
         // every row from the attach to the jump back) [O-runtime; I: the hold's own action not found]
         bool hover = false;
         vec3 pinOffset{0};
-        // 0x708830's heading (property 425, 0x1A9): flag +0x41 (0x29D) sets her yaw to `pinYaw` (the markup edge
-        // +0xCB0's yaw + player +0xCDC), flag +0x40 (0x29C) turns her toward it by at most `pinTurn` rad per 30 Hz
-        // frame (0x701FA0). nullopt: her yaw is left alone.
+        // 0x708830 Chart_AttachUpdate_Hold's heading (property 425, 0x1A9): flag +0x41 (0x29D) sets her yaw to `pinYaw` (the markup edge
+        // +0xCB0's yaw + player +0xCDC beamFacing2), flag +0x40 (0x29C) turns her toward it by at most `pinTurn` rad per 30 Hz
+        // frame (0x701FA0 Player_TurnTowardYawClamped). nullopt: her yaw is left alone.
         std::optional<float> pinYaw;
         float pinTurn = -1; // < 0: set outright
         vec3 blendFrom{0}, blendTo{0};
         float yawFrom = 0, yawTo = 0, blend = 0;
-        // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 -> 0x43B870) moving
-        // her onto a hurdle's AnimTarget (0x73DD70) by a share of the gap per step [I: linear share, see ChartShadow].
+        // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
+        // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
         State coarse = State::Idle; // what World's subsystems read as her state (camera, interactions, carriers)
     };
     void drive(const DriveStep& d, float dt);
     void setVelocity(vec3 v) { s_.vel = v; }
-    // The drive's launch: the flight the wall probe (WallJump.cpp, 0x7594C0) reads: take-off point, launch velocity, time.
+    // The drive's launch: the flight the wall probe (WallJump.cpp, 0x7594C0 WallJump_Probe) reads: take-off point, launch velocity, time.
     void setFlight(vec3 v) { s_.vel = v, s_.jumpStart = s_.pos, s_.jumpVel0 = vec2(v), s_.jumpTime = 0; }
     void setYaw(float yaw) { s_.yaw = yaw; }
     std::pair<vec3, float> hangPose(int markup, int seg, float t, float side) const { return attachPose(markup, seg, t, side); }
     // The chart drive's hold pose on an attached ladder (rung where the attach clip `clip` ends), pillar (axis) or perch
     // (Traverse.cpp); nullopt else.
-    // `body`: her root for a ladder attach's floor ray (0x734C00 casts from the instance, `from` is player +0x9F0).
+    // `body`: her root for a ladder attach's floor ray (0x734C00 Ladder_NearestRungPoint casts from the instance, `from` is player +0x9F0 jumpTargetPoint).
     std::optional<std::pair<vec3, float>> familyPose(int markup, vec3 from, float yaw, std::string_view clip = {},
                                                      std::optional<vec3> body = {}) const;
     // The fitted offset of a ladder hold over the rung root (Traverse.cpp; zero for other markup) [I].
@@ -831,14 +831,14 @@ public:
     // A clip's root motion between t0 and t1 (s, played once): model-space translation (x reflected when mirrored) and
     // turn (radians, negated when mirrored); nullopt for an unknown clip.
     std::optional<std::pair<vec3, float>> rootSpan(std::string_view clip, double t0, double t1, bool mirror) const;
-    // 0x702D20's clip offset for a mode-3 alignment: the clip header's alignment translation and turn (+0x18 / +0x24,
-    // 0x435D70 / 0x435E10: the whole clip's root motion from its frame 0, whatever frame the request starts on), x and
-    // the turn negated when mirrored (0x435EC0 / 0x435F20) [O]; nullopt for an unknown clip.
+    // 0x702D20 AnimTarget_AlignToPointLessClipOffset's clip offset for a mode-3 alignment: the clip header's alignment translation and turn (+0x18 alignTranslation / +0x24 alignTurn,
+    // 0x435D70 AnimClip_GetAlignPos / 0x435E10 AnimClip_GetAlignRot: the whole clip's root motion from its frame 0, whatever frame the request starts on), x and
+    // the turn negated when mirrored (0x435EC0 AnimClip_GetAlignPosMirrored / 0x435F20 AnimClip_GetAlignRotMirrored) [O]; nullopt for an unknown clip.
     std::optional<std::pair<vec3, float>> clipAlign(std::string_view clip, bool mirror) const;
     // The walkable floor under her root within maxDrop (and the step-up over it), or nullopt.
     std::optional<float> floorBelow(float maxDrop) const;
     // A ledge hang's root offset from the ledge point in her frame (x right, y forward, z up; attachPose's hand offset):
-    // the chart drive sets tru.exe's (0x74ED30), legacy keeps ledgeb_idle's hands (unset).
+    // the chart drive sets tru.exe's (0x74ED30 Chart_LedgeHangTarget_Set), legacy keeps ledgeb_idle's hands (unset).
     void setLedgeHang(vec3 off) { ledgeHang_ = off; }
     // drive(): this tick's air motion set her down on a floor (the capsule's floor contact)
     bool driveLanded() const { return driveLanded_; }
@@ -857,7 +857,7 @@ private:
     vec3 toWorld(vec3 model) const; // model-space vector -> world, by yaw
     float capHeight() const;        // capsule height (crouched or standing)
     enum class Floor { Stand, Slide, Steep };
-    Floor floorKind(const collision::Hit& g) const;        // tru.exe 0x5DCE20's verdict on the face under her
+    Floor floorKind(const collision::Hit& g) const;        // tru.exe 0x5DCE20 Instance_GroundCheck's verdict on the face under her
     bool standable(vec3 p, const collision::Hit& g) const; // floor hit under p supports standing
     void groundMove(vec3 delta, float dt);
     void airMove(float dt, vec2 move);
@@ -875,7 +875,7 @@ private:
     bool trySafetyDrop(vec3 vel, std::string_view clip = "drop_to_ledgeb", bool act = true, float extra = 0);
     void dropToHang(int ledge, int seg, float t, float side, std::string_view clip = "drop_to_ledgeb", bool blend = false);
     bool badAttach(float attachZ) const; // a catch that rests her root at this height is a saving grab
-    int hangClearance() const; // tru.exe 0x74E290's class: 2 climb up, 5 crouching, 8 wall-hug shelf, 1 none
+    int hangClearance() const; // tru.exe 0x74E290 Player_ComputeHangClearanceClass's class: 2 climb up, 5 crouching, 8 wall-hug shelf, 1 none
     bool tryHangToBeam();      // hanging beside a balance beam: bbeam_ledgeu_climbup onto it
     bool tryHurdle(bool jumped); // onto / over a ledge from the ground (State::ClimbUp, hurdle_* clips)
     void startHurdleFollowUp(bool low); // the onto / over / far-side hang clip after the attach (or S958)
@@ -884,15 +884,15 @@ private:
     // A ledge (markup 1) to jump onto: segment point, hang side, and the jump query frame it is met at.
     struct JumpTarget { int markup = -1, seg = 0; float t = 0, side = 1, frames = 0; int entry = -1; uint16_t resultFlags = 0, resultUncertain = 0; vec3 from{0}; };
     // from: the arc start (the hit's target type) the hit time belongs to; entry: the class record entry that passed (-1: the default checks); resultFlags: the result record's bits for the
-    // hit (JumpQuery::result: candidate +0xA0 word 0, which becomes player +0xAC0); resultUncertain: the bits of result
+    // hit (JumpQuery::result: candidate +0xA0 resultBits word 0, which becomes player +0xAC0); resultUncertain: the bits of result
     // entries whose tests ours cannot evaluate (strict searches; the rest of the answer stands)
     JumpTarget hangJumpTarget(int kind) const; // startHangJump's target; markup -1 = none
     bool startHangJump(int kind); // 0 up, 1 right, -1 left, 2 back (ledge)
-    // A jump query's arc (lara.drm query table; tru.exe 0x771830 builds it, 0x70F300 / 0x70EC60 test it, Player.cpp):
-    // `start` = the query's base point + its up (+0x58) / out (+0x5C) offsets, `hang` / `root` = the arc starts for
-    // ledge target types 3 / 1 (its +0x8C entries; the start where it has none), `v` a 30 Hz frame under gravity 5.72443,
-    // frames minT..frames, `dir` its heading (capsule offset, cone axis), `cone` +0x24, `falling` +0x2C bit 0x80.
-    // `record`: the class record its +0x94 names (lara.drm 0x2AB8C ground jumps q2 / q26 / q43, 0x2AA4C hang sides q7 /
+    // A jump query's arc (lara.drm query table; tru.exe 0x771830 JumpQuery_BuildArc builds it, 0x70F300 JumpQuery_TestArcMarkup / 0x70EC60 JumpQuery_CheckLedgeHit test it, Player.cpp):
+    // `start` = the query's base point + its up (+0x58 upOffset) / out (+0x5C outOffset) offsets, `hang` / `root` = the arc starts for
+    // ledge target types 3 / 1 (its +0x8C targetTypeOffsets entries; the start where it has none), `v` a 30 Hz frame under gravity 5.72443,
+    // frames minT..frames, `dir` its heading (capsule offset, cone axis), `cone` +0x24, `falling` +0x2C flags bit 0x80.
+    // `record`: the class record its +0x94 classRecord names (lara.drm 0x2AB8C ground jumps q2 / q26 / q43, 0x2AA4C hang sides q7 /
     // q8 and DICE sides q28 / q29, 0x2A9EC hang up / back q10 / q9 and ladder q22 / q23, 0x2AE2C the DICE jump up q31);
     // None = the default path.
     // `base` the query's base point (point source 28: the attach point, hold point or root), `minDist` its +0x28,
@@ -902,34 +902,34 @@ private:
         vec3 start{0}, hang{0}, root{0}, v{0}, base{0};
         vec2 dir{0, 1};
         float frames = 40, minT = 1, cone = 3.1415927f, minDist = 20;
-        float gravity = 5.72443f; // a 30 Hz frame^2 (0x771830: 5.72443, +0x2C bit 0x400 0.001)
+        float gravity = 5.72443f; // a 30 Hz frame^2 (0x771830 JumpQuery_BuildArc: 5.72443, +0x2C bit 0x400 0.001)
         bool falling = false, classify = false;
         JumpRecord record = JumpRecord::None;
         int attach = 0;
-        int attachMarkup = -2, attachSeg = 0; // +0xC94's markup / segment (-1 none); -2: her controller's ledge
-        vec3 attachPoint{0};                  // +0xCA0, the attach point (0x771830's attached-segment skip)
+        int attachMarkup = -2, attachSeg = 0; // +0xC94 attachedMarkup's markup / segment (-1 none); -2: her controller's ledge
+        vec3 attachPoint{0};                  // +0xCA0, the attach point (0x771830 JumpQuery_BuildArc's attached-segment skip)
         float minZ = -1e9f; // ours: ledge points under this do not count
         bool sight = false; // ours: ledge points hidden from the arc's start by solid geometry do not count (WallJump.cpp)
-        bool ownFrame = false; // meet a moving markup in its own frame (0x70F300; ledgeOnArc)
+        bool ownFrame = false; // meet a moving markup in its own frame (0x70F300 JumpQuery_TestArcMarkup; ledgeOnArc)
         vec3 frameVel{0};      // ledgeOnArc: the moving markup's velocity (a frame) taken off `v` for its own frame
         // A data-driven class record (MarkupProfile, Player::markupSearch) instead of `record`'s built-in table, and its
         // result record; `strict`: a test kind or candidate type ours does not evaluate sets `unknown` (the answer is
         // then not tru.exe's) instead of passing.
         std::span<const MarkupEntry> classes, result;
-        std::span<const uint8_t> recordTypes, resultTypes; // the records' own type lists (0x7232E0)
+        std::span<const uint8_t> recordTypes, resultTypes; // the records' own type lists (0x7232E0 MarkupQuery_RecordTypeGate)
         uint8_t recordFlags = 0, resultRecordFlags = 0;     // their +8 (bit 1: the list excludes)
         bool strict = false;
-        uint32_t profileFlags = 0; // data-driven searches: the profile's +0x2C (0x771830's skip list reads bits 0x10 / 0x20)
+        uint32_t profileFlags = 0; // data-driven searches: the profile's +0x2C flags (0x771830 JumpQuery_BuildArc's skip list reads bits 0x10 / 0x20)
         int lastDetached = -1;     // and player +0xEA0 (bits 0x200 / 0x8000)
         mutable bool unknown = false;
         // The data-driven tests' input frame: the stick's world direction (point source 8, 0xFADFB0 +0xB0 +8) and the
-        // control yaw (kind 9, 0x6EBA90); markupSearch fills them.
+        // control yaw (kind 9, 0x6EBA90 PlayerInput_GetControlYaw); markupSearch fills them.
         vec2 stickDir{0};
         float controlYaw = 0;
         float cornerZone = 0; // MarkupProfile::cornerZone (kinds 28..30)
         int moveZone = -1;    // the chart state's property 499 (0x1F3) markupSearch is asked under; < 0 not known
         float beamInset[2] = {0, 0}; // MarkupProfile::beamInset (strict sweeps of beams, type 14)
-        const MarkupProfile::Flight* flight = nullptr; // data-driven searches: 0x728320's flight check (markupSearch)
+        const MarkupProfile::Flight* flight = nullptr; // data-driven searches: 0x728320 FreeClimb_CandidateFlightCheck's flight check (markupSearch)
         MarkupProfile::Capsule poleH, poleV, hold; // MarkupProfile's class-record capsules (kind 10 on poles / holds)
         float ladderFaceDeg = 0;                   // MarkupProfile::ladderFaceDeg (kind 21 on ladders)
         // The profile's arc starts per target type (+0x8C) for the strict sweep's ladders / pillars (markupSearch).
@@ -937,7 +937,7 @@ private:
         int typeStarts = 0;
     };
     // The first ledge the query meets: a ledge point within the ledge record's capsule round the query's own arc, or
-    // (`record`) passing one of its class record's entries. A moving markup is met in its own frame (0x70F300).
+    // (`record`) passing one of its class record's entries. A moving markup is met in its own frame (0x70F300 JumpQuery_TestArcMarkup).
     JumpTarget ledgeOnArc(const JumpQuery& q) const;
     // ledgeOnArc over every markup where it is (only -2), the static markup (-1) or markup `only` alone
     JumpTarget ledgeOnArcIn(const JumpQuery& q, int only) const;
@@ -950,7 +950,7 @@ private:
     // HangJump velocity / flight time from here onto the target (after the take-off clip); vz: the take-off vertical
     // speed (units/s; 0 = the hang jump's by its clip)
     void launchHangJump(float vz = 0);
-    void airBrake(vec2 move); // State::Jump: the stick pulled back brakes a free jump (tru.exe 0x750040)
+    void airBrake(vec2 move); // State::Jump: the stick pulled back brakes a free jump (tru.exe 0x750040 PlayerChart_AirSteerUpdate)
     void assistJump();
     // ground jump query (forward, up a 30 Hz frame; start `up` over the root, +0x2C bit 0x80, cone in radians) meeting a
     // ledge: aim at its hang
@@ -961,26 +961,26 @@ private:
 public:
     // The take-off query (0 standing, 1 stick, 2 running) as aimGroundJump runs it, without acting on it (chart shadow).
     GroundAim groundJumpAim(int kind) const;
-    // tru.exe's markup search 0x7296C0 on one decoded lara.drm query profile (chartMarkupSearch), without acting on it:
-    // the query 0x771830 builds from the profile, swept (ledgeOnArc) against its class record's entries, the hit's
-    // result-record bits (+0xAC0) and ledge class (+0xA80). `known` false: the profile needs a source, test kind or
+    // tru.exe's markup search 0x7296C0 Player_MarkupSearch on one decoded lara.drm query profile (chartMarkupSearch), without acting on it:
+    // the query 0x771830 JumpQuery_BuildArc builds from the profile, swept (ledgeOnArc) against its class record's entries, the hit's
+    // result-record bits (+0xAC0 jumpTargetFlags) and ledge class (+0xA80 jumpTargetType). `known` false: the profile needs a source, test kind or
     // candidate type ours does not model, so the answer would not be tru.exe's.
     struct MarkupFound { JumpTarget target; uint16_t flags = 0, uncertain = 0; int8_t cls = 0; bool known = false; };
     // The markup the search counts her attached to (tru.exe player +0xC94, its segment and point +0xCA0); markup -1 none.
     struct SearchAttach { int markup = -1; int seg = 0; vec3 point{0}; };
-    // controlYaw / stickOn: the camera-relative stick heading (0x6EBA90) and whether the stick is off rest
+    // controlYaw / stickOn: the camera-relative stick heading (0x6EBA90 PlayerInput_GetControlYaw) and whether the stick is off rest
     // boneLift: profile bone +0xC8's world origin minus the root segment's (World::boneWorld) for a bone-based query;
-    // lastDetached: the markup action 510's entry released (player +0xEA0, 0x6FDBE0), -1 none;
-    // objectVelocity: the query object's +0xC0 (player +0xA40) for a velocity-mode-1 profile, per 30 Hz frame, world;
+    // lastDetached: the markup action 510's entry released (player +0xEA0 detachedMarkup, 0x6FDBE0 Player_DetachMarkup), -1 none;
+    // objectVelocity: the query object's +0xC0 (player +0xA40 carrierVelocity) for a velocity-mode-1 profile, per 30 Hz frame, world;
     // attach: the caller's +0xC94 (the chart's attached markup), else her controller's ledge;
-    // moveZone: the chart state's property 499 (0x1F3), read by the ledge class table's junction shelf test (0x74BB50)
+    // moveZone: the chart state's property 499 (0x1F3), read by the ledge class table's junction shelf test (0x74BB50 Ledge_JunctionShelfTest)
     MarkupFound markupSearch(const MarkupProfile& p, bool mirrored, float controlYaw, bool stickOn,
                              std::optional<vec3> boneLift = std::nullopt, int lastDetached = -1,
                              std::optional<vec3> objectVelocity = std::nullopt,
                              std::optional<SearchAttach> attach = std::nullopt, int moveZone = -1) const;
 private:
     // State::Jump: an aimed ground jump re-aimed at its markup target (PlayerState::aimMarkup) with the time left
-    // (tru.exe 0x73EDC0 every frame of the flight, 0x752410)
+    // (tru.exe 0x73EDC0 Player_ReaimJumpToTarget every frame of the flight, 0x752410 PlayerChart_AirborneUpdate)
     void reaimJump(float dt);
     void placeOnLedge(); // ledge (type 1) or pole (4, 6) attachment from ledge/ledgeSeg/ledgeT/ledgeSide
     // Ledge corners (a polyline joint turning more than 45 degrees): shimmying onto one plays ledgeb_<concave|convex>_
@@ -1001,7 +1001,7 @@ private:
     bool beamFalling(float dt);
     float surfaceZ() const;
     bool enterWater(); // from the ground or the air; false if not in deep enough water
-    bool wading() const; // on her feet in water of class 0x100 (wadeDepth..swimDepth deep, tru.exe 0x5D3860)
+    bool wading() const; // on her feet in water of class 0x100 (wadeDepth..swimDepth deep, tru.exe 0x5D3860 Water_GetDepthClass)
     void swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt);
     vec3 swimSlide(vec3 pos, vec3 delta, bool clampToSurface = true) const;
     void waterEntry(float dt); // State::SwimSplash: the entry from the air (Tuning "Water entry")
@@ -1026,12 +1026,12 @@ private:
     void pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, float dt); // stick: camera-relative
     bool tryPerch(bool fromAir);
     void perch(vec2 move, bool jumpPressed, bool dropPressed, float dt);
-    bool shelfAt(int markup, int seg, float t) const; // a ledge point whose top is a wall-hug shelf (tru.exe 0x74B920 == 1)
-    int shelfClass(int markup, int seg, float t) const; // 0x74B920: 0 no wall over the top, 1 a shelf, 2 neither
-    // The ledge class table (0x728650) on a candidate: hit h on markup / seg (`along` its distance from the segment start),
+    bool shelfAt(int markup, int seg, float t) const; // a ledge point whose top is a wall-hug shelf (tru.exe 0x74B920 WallHug_ShelfClass == 1)
+    int shelfClass(int markup, int seg, float t) const; // 0x74B920 WallHug_ShelfClass: 0 no wall over the top, 1 a shelf, 2 neither
+    // The ledge class table (0x728650 Ledge_ClassifyMarkup) on a candidate: hit h on markup / seg (`along` its distance from the segment start),
     // out the hang side, dir for kind 2's facing, and its query arc (start, launch velocity per 30 Hz frame, gravity,
     // hit time); nullopt when an entry ours cannot evaluate decides it.
-    // cornerZone: the ledge class record's +0x9E (0x737B30's corner reach; <= 0 not known: every differing corner
+    // cornerZone: the ledge class record's +0x9E (0x737B30 Markup_FindCornerNeighbourSegment's corner reach; <= 0 not known: every differing corner
     // junction is unknown); moveZone: the chart state's property 499 (0x1F3, EnumSCCondComparison_MoveZone; < 0 not known)
     struct LedgeArc { vec3 from{0}, v{0}; float gravity = 0, t = 0; float cornerZone = -1; int moveZone = -1; };
     std::optional<int> ledgeClassTable(int markup, int seg, float along, vec3 h, vec2 out, vec2 dir, const LedgeArc& arc) const;
@@ -1046,7 +1046,7 @@ private:
     bool tryWallJump();
     void wallJump(bool jumpPressed, float dt);
     JumpQuery wallJumpQuery() const; // q12 from where she holds on
-    bool wallHugWaterBelow() const;         // tru.exe 0x7420D0: water under the point in front of her (drop to water)
+    bool wallHugWaterBelow() const;         // tru.exe 0x7420D0 Player_WallHugWaterBelow: water under the point in front of her (drop to water)
     bool tryRail(bool fromAir);
     void rail(bool jumpPressed, bool dropPressed, float dt);
     void grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPressed, float dt); // Grapple.cpp
@@ -1070,7 +1070,7 @@ private:
     std::pair<int, int> lastReindex_{-1, -1};
     std::optional<vec3> ledgeHang_; // setLedgeHang()
     bool driveLanded_ = false; // driveLanded()
-    // The crossfade window (0x441FB0's record r = *(L+0x7C), moved through by 0x43B870 by the pattern's +0x18 mode):
+    // The crossfade window (0x441FB0 AnimLayer_StartClip's record r = *(L+0x7C), moved through by 0x43B870 AnimCrossfade_StepWindowMotion by the pattern's +0x18 mode):
     // mode 1 the speeds vOut / vIn along her forward axis, mode 2 the velocities vOutV / vInV (her frame), mode 0 the
     // incoming clip's root displacement `disp` (her frame) over the window.
     struct Fade {
@@ -1098,8 +1098,8 @@ struct CameraState {
     float fovDeg = 0;              // vertical; 0 = World::fovDeg (spline cameras use their own)
 };
 // The Wine harness's CAMFOLLOW (tools/wine-ref/src/chart.c): every frame end it writes g_camera +0x90 (position) and
-// +0x150 (proposed point) = her position - (dx, dy, 0) x dist + (0, 0, height); tru.exe's next camera update reads its
-// angles back from there (0x600200 -> 0x5FF320), keeps its distance state +0x1D4, and follows (0x600710).
+// +0x150 proposedPoint (proposed point) = her position - (dx, dy, 0) x dist + (0, 0, height); tru.exe's next camera update reads its
+// angles back from there (0x600200 LaraCamera_ProposePoint -> 0x5FF320 LaraCamera_AnglesFromProposedPoint), keeps its distance state +0x1D4 distanceState, and follows (0x600710 LaraCameraRewrite_Follow).
 struct CameraFollow { float dx = 0, dy = -1, dist = 1264, height = 300; };
 // A Wine unpinned take's camera (case "camera_at_key", our frame): the replay's orbit camera starts its update of trace
 // tick `tick` from `pos` (World::seedCamera), its distance state the distance to the pivot.
@@ -1116,16 +1116,16 @@ struct Spawn {
 // ---- units, streaming, checkpoints (docs/formats/LEVELS.md "Streaming", docs/SAVES.md) -------
 // Grapple-target intro (`*_ei_grapple_ceiling/_wall/_post` etc.): position in its unit's frame. Its intro data's 0x404
 // block (tag 0x404, byte +4 flag, +8 throw range, +12 longest rope) overrides g_grapple's range and rope when the flag is
-// set (tru.exe 0x698A70: instance +0x104, else its parent's; 0x698AC0 / 0x698B40) [O]; 0 = g_grapple's.
+// set (tru.exe 0x698A70 Grapple_FindTargetDataBlock: instance +0x104 introData, else its parent's; 0x698AC0 Grapple_GetThrowRange / 0x698B40 Grapple_GetMaxRope) [O]; 0 = g_grapple's.
 struct GrappleTarget {
     int32_t uid = 0;
     vec3 pos{0};
     GrappleKind kind = GrappleKind::Ceiling;
     float range = 0, rope = 0;
     int model = 0; // the object model carrying the grapple feature: offered while a section shows it (uber objects)
-    vec3 sight{0}; // the grapple feature (0x6FF040: query 0xDE), where the line of sight ends (0x713090); == pos unless named
+    vec3 sight{0}; // the grapple feature (0x6FF040 Grapple_GetTargetPoint: query 0xDE), where the line of sight ends (0x713090 Targeting_CastSightRay); == pos unless named
 };
-// A `checkpoint` / `invis_checkpoint` intro: respawn transform in its unit's frame (tru.exe 0x5D40C0).
+// A `checkpoint` / `invis_checkpoint` intro: respawn transform in its unit's frame (tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint).
 struct Checkpoint {
     int32_t id = 0; // intro unique id
     vec3 pos{0};
@@ -1161,8 +1161,8 @@ struct UnitData {
     std::string weatherObject;             // formats::Unit::weatherObjectId name; empty = none
     uint32_t levelFlags = 0;               // formats::Unit::flags
     formats::Unit::RainMap rainMap;        // formats::Unit::rainMap (unit frame)
-    // Every intro's +0x52 marker id and position (unit frame), in intro order: water volumes resolve their flow and level
-    // markers through them (tru.exe 0x69D690 / 0x7781D0 / 0x6AC340 mode 3; World::bindWater).
+    // Every intro's +0x52 markerId marker id and position (unit frame), in intro order: water volumes resolve their flow and level
+    // markers through them (tru.exe 0x69D690 WaterVolume_ResolveFlowMarkers / 0x7781D0 WaterVolumeNative_SetFlow / 0x6AC340 WaterVolume_HandleMessage mode 3; World::bindWater).
     struct IntroMarker { int32_t uid = 0; uint16_t marker = 0; vec3 pos{0}; };
     std::vector<IntroMarker> markers;
     // Class-30 breakable intros (game/Breakables.hpp: falling floors, breaking ledges, braced doors): intro matrix, unit frame.
@@ -1177,15 +1177,15 @@ using UnitLoader = std::function<UnitData(const std::string& name)>;
 class UnitStreamer; // Stream.cpp: the background loader thread
 struct LoadedUnit {
     UnitData data;
-    vec3 offset{0};        // world = unit frame + offset (portal relocation, tru.exe 0x5D13E0)
+    vec3 offset{0};        // world = unit frame + offset (portal relocation, tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal)
     size_t markupBase = 0; // first index of this unit's markup in World::collision().markup
 };
-// tru.exe 0x5D13E0 (LEVELS.md "Streaming"): offset that places `unit` (its portal to `from`) at `from`'s matching portal.
+// tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal (LEVELS.md "Streaming"): offset that places `unit` (its portal to `from`) at `from`'s matching portal.
 std::optional<vec3> relocation(const UnitData& unit, const LoadedUnit& from);
-// tru.exe 0x5C7CA0 (docs/RENDERING.md "Neighbour units"): the weight a unit's look takes from the neighbour behind portal
+// tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks (docs/RENDERING.md "Neighbour units"): the weight a unit's look takes from the neighbour behind portal
 // `p` (unit frame, moved by `offset`) at `pos` (the camera's focus: Lara). Inside the portal box grown by its radius r:
 // (r - d) / r, d = distance to the portal plane, or to the quad's nearest edge when `pos` projects outside the quad
-// (0x5C7690 / 0x4A03B0); 0 elsewhere.
+// (0x5C7690 Portal_PointInQuadDistance / 0x4A03B0 Segment_DistanceToPoint); 0 elsewhere.
 float portalBlendWeight(const formats::Portal& p, vec3 offset, vec3 pos);
 // The camera unit's look blended with its neighbours' (`others`: environment, portalBlendWeight): fog and water fog
 // sets (colour, near, far), far plane, ambient and PSSM split fractions = (own + sum w x other) / (1 + sum w).
@@ -1193,7 +1193,7 @@ float portalBlendWeight(const formats::Portal& p, vec3 offset, vec3 pos);
 void blendUnitLook(scene::Environment& out, const scene::Environment& own,
                    std::span<const std::pair<const scene::Environment*, float>> others);
 class World;
-// The look of World::currentUnit() at Lara (0x5C7CA0 over its loaded portal neighbours). `environment` returns a
+// The look of World::currentUnit() at Lara (0x5C7CA0 Unit_BlendNeighbourLooks over its loaded portal neighbours). `environment` returns a
 // loaded unit's render settings by name (null: skipped).
 void unitLook(const World& w, const std::function<const scene::Environment*(const std::string&)>& environment,
               scene::Environment& out);
@@ -1203,24 +1203,24 @@ struct CheckpointRef {
     bool operator==(const CheckpointRef&) const = default;
 };
 
-// Lara's wetness (docs/GAMEPLAY.md "Wetness"; tru.exe object 0xFADF98, ticked by 0x709D10 -> 0x6FF200 each game frame):
-// seven body regions soak in water and dry slowly; the per-bone values follow their region along bone chains (0x6ED130)
-// and reach her shaders as the 4th skin-palette row (0x5B60F0, mask 1 = x) = COLOR0.x: darker diffuse, wet sheen.
+// Lara's wetness (docs/GAMEPLAY.md "Wetness"; tru.exe object 0xFADF98 g_LaraWetness, ticked by 0x709D10 Wetness_UpdateFrame -> 0x6FF200 Wetness_TickRegions each game frame):
+// seven body regions soak in water and dry slowly; the per-bone values follow their region along bone chains (0x6ED130 Wetness_UpdateBoneChain)
+// and reach her shaders as the 4th skin-palette row (0x5B60F0 ModelInstance_SetBoneParamRows, mask 1 = x) = COLOR0.x: darker diffuse, wet sheen.
 // Dirt (the y channel, the 0x3C region mask, PS InstanceParams c132 = the unit's dirt colour) and rain soaking (0x44,
-// 0x52E180) are not modelled: nothing of ours posts them.
+// 0x52E180 Weather_GetRainSoakAmount) are not modelled: nothing of ours posts them.
 struct Wetness {
     static constexpr int kRegions = 7, kBones = 160;
-    // lara.drm object data (also the lara_wetsuit_* outfits) [O]: +0xB70 max, +0xB78 drying, +0xB84 soaking, per 30 Hz frame.
+    // lara.drm object data (also the lara_wetsuit_* outfits) [O]: +0xB70 wetnessMax max, +0xB78 wetnessDrying drying, +0xB84 wetnessSoaking soaking, per 30 Hz frame.
     static constexpr float kMax = 1.0f, kDry = 0.0002f, kSoak = 1.0f;
     std::array<float, kRegions> region{}; // +0x00
     std::array<float, kBones> bone{};     // +0x60 + 16 bone (.x)
     uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050; swimming 0x7F [O Wine])
     void tick(float frames);              // frames = timeMult (dt / 33.3 ms)
-    void soak() { region.fill(kMax); }    // larabase 67 (0x778140 -> 0x6ED510)
-    void reset() { *this = {}; }          // larabase 68 (0x778150 -> 0x6ED460)
+    void soak() { region.fill(kMax); }    // larabase 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll)
+    void reset() { *this = {}; }          // larabase 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset)
 };
 
-// A damaging collision primitive of a loaded object (Hazards.cpp; tru.exe 0x48E040 / 0x4923C0), posed this tick.
+// A damaging collision primitive of a loaded object (Hazards.cpp; tru.exe 0x48E040 HInfo_GetPrimitiveDamage / 0x4923C0 Collision_ApplyHazardContactDamage), posed this tick.
 struct HazardShape {
     int32_t uid = 0;
     int section = -1;  // uber section whose model holds it; -1 the object's own model
@@ -1252,7 +1252,7 @@ public:
     virtual nlohmann::json save() const = 0;           // the chart state for a save (docs/SAVES.md "chart")
     virtual void load(const nlohmann::json& j) = 0;    // null: start afresh
     // The gameplay camera mode the chart's states last asked for (state property 1102, tru.exe message 0x44E ->
-    // CameraManager RequestMode 0x5E8210); -1 while it does not drive her or no state asked yet.
+    // CameraManager RequestMode 0x5E8210 CameraManager_RequestMode); -1 while it does not drive her or no state asked yet.
     virtual int cameraModeRequest() const { return -1; }
 };
 
@@ -1292,13 +1292,13 @@ public:
     // tru.exe's pinned camera had it; nullopt (default): the camera's.
     void pinStickYaw(std::optional<float> yaw) { stickYawPin_ = yaw; }
     // Input replays of Wine takes with the camera matrix (InputScript::cameraRows, var_cam38 rows right / down / look):
-    // tru.exe's g_camera +0x10 rows that frame, which the chart's stick class (0x6F89A0 -> 0x195) reads; nullopt
+    // tru.exe's g_camera +0x10 matrix rows that frame, which the chart's stick class (0x6F89A0 InputController_UpdateStickDirectionClass -> 0x195) reads; nullopt
     // (default): the live camera's.
     void pinCameraRows(std::optional<std::array<vec3, 3>> rows) { cameraRowsPin_ = rows; }
     const std::optional<std::array<vec3, 3>>& cameraRowsPin() const { return cameraRowsPin_; }
     // Replays only (--camera-follow, a case's camera_follow): the Wine harness's CAMFOLLOW, the orbit camera's position
     // and proposed point put at her position - (dx, dy) x dist + (0, 0, height) before every update, as chart.c writes
-    // g_camera +0x90 / +0x150 between frames; the update then runs as in play from there. nullopt (default): play.
+    // g_camera +0x90 position / +0x150 proposedPoint between frames; the update then runs as in play from there. nullopt (default): play.
     void pinCamera(std::optional<CameraFollow> f) { cameraPin_ = f; }
     void seedCamera(std::optional<CameraSeed> s) { cameraSeed_ = s; }
     const CameraState& previousCamera() const { return prevCam_; }
@@ -1320,7 +1320,7 @@ public:
     // trigger 15). Zero `dir`: along each joint's axis.
     void uberShot(int32_t uid, vec3 dir = vec3(0));
     // Joints with a sound whose bodies are awake, as of this tick (tickObjects -> collectJointSounds; tru.exe's joint-sound
-    // manager 0x4F3540, docs/formats/AUDIO.md §9.16): simulated uber joints and the class-34 rigid bodies' own joints.
+    // manager 0x4F3540 JointSoundManager::Update, docs/formats/AUDIO.md §9.16): simulated uber joints and the class-34 rigid bodies' own joints.
     const std::vector<JointSound>& jointSounds() const { return jointSounds_; }
     // Where scripted object `uid`'s origin stands now: its intro position, moved by its script offset (a fallen or
     // carried body) and by the three-axis joint its model rides (push blocks, Thor pillars). nullopt: no such object.
@@ -1365,14 +1365,14 @@ public:
     // Uber objects whose model-0 section was removed (action 28: broken urns, exploded barrels); drawn no more.
     std::set<int32_t> removedObjects() const;
     int32_t heldPortable() const { return held_; } // the portable Lara carries, 0 none
-    // The key items stowed on her (at most 8: Lara's slots, tru.exe 0x6E7DC0), oldest first.
+    // The key items stowed on her (at most 8: Lara's slots, tru.exe 0x6E7DC0 Lara_StowPortable), oldest first.
     const std::vector<int32_t>& stowedPortables() const { return stowed_; }
     // The receptacle portable `uid` is inserted in, 0 none (docs/GAMEPLAY.md "Inserting a portable").
     int32_t insertedIn(int32_t uid) const { const auto it = inserted_.find(uid); return it == inserted_.end() ? 0 : it->second.receptacle; }
-    // Lara's query points (tru.exe 0x719520 / 0x715DD0, [O] Wine): her feet + z0, + step, + 2 x step, z0 = sensor shape
-    // +0x10 (-25 cm) and step = half its +0x20 (225 cm), x 3.1605: -79.01, 276.54, 632.10 above her feet.
+    // Lara's query points (tru.exe 0x719520 Lara_FindEngagementRecord / 0x715DD0 Lara_GetEngageQueryPoints, [O] Wine): her feet + z0, + step, + 2 x step, z0 = sensor shape
+    // +0x10 z0 (-25 cm) and step = half its +0x20 height (225 cm), x 3.1605: -79.01, 276.54, 632.10 above her feet.
     static constexpr float kEngageZ0 = -25 * 3.1605f, kEngageStep = 225 * 3.1605f * 0.5f;
-    // The record Lara engages now (0x719520, docs/GAMEPLAY.md "Inserting a portable"): `uid` the instance (an uber
+    // The record Lara engages now (0x719520 Lara_FindEngagementRecord, docs/GAMEPLAY.md "Inserting a portable"): `uid` the instance (an uber
     // section's object with `section` >= 0), `record` in its current set; uid 0 none.
     struct Engaged {
         int32_t uid = 0;
@@ -1388,7 +1388,7 @@ public:
     // kind 0 = any live record. ou-game --autopilot steers Lara to them (app/game/Autopilot.hpp).
     std::vector<vec3> engagementCentres(int32_t uid, int kind = 0);
     // Model-space motion of uber object `uid`'s section `section` riding its simulated hinge / prismatic joint (each
-    // section is an instance of its own model, 0x4D3DA0: the grapple handles' model 1), nullopt without one; `removed`
+    // section is an instance of its own model, 0x4D3DA0 UberObject_CreateSectionInstances: the grapple handles' model 1), nullopt without one; `removed`
     // reports action 28 on that section.
     std::optional<glm::mat4> uberSectionBody(int32_t uid, int32_t section, bool* removed = nullptr) const;
     // Unit-frame motion of grapple target `uid`'s feature (on object model `model`) since its intro (Objects.cpp).
@@ -1397,15 +1397,15 @@ public:
     GrappleTarget liveGrapple(const GrappleTarget& g, vec3 offset) const;
     std::optional<GrappleTarget> grappleTargetNow(int32_t uid) const;
     // Skin palette (model space) of uber object `uid`'s section `section` at the animation its section instance's anim
-    // component plays (transitions 0x4D4A00, state actions 2 / 3 0x4D86A0), nullopt while it stands in the bind pose.
+    // component plays (transitions 0x4D4A00 UberSection_StartTransition, state actions 2 / 3 0x4D86A0 switchD_006d5ed4::default), nullopt while it stands in the bind pose.
     std::optional<std::vector<glm::mat4>> uberSectionPose(int32_t uid, int32_t section) const;
-    // The object model uber section `section` draws now (instance +0x234: its record's +0x18 until state action 1 sets
+    // The object model uber section `section` draws now (instance +0x234: its record's +0x18 initialModel until state action 1 sets
     // another), -1 unknown; `record` (optional) receives the record's model.
     int32_t uberSectionModel(int32_t uid, int32_t section, int32_t* record = nullptr) const;
     // Uber objects whose model-0 section (the object's own mesh, formats::loadLevelScene) draws another model now
     // (state action 1: ms_uo_break_pipe's broken pipe).
     std::set<int32_t> switchedObjects() const;
-    // Uber state action 0x1A set instance +0x1C bit 2 on it (0x19 clears it): no grapple target (0x6ECCA0).
+    // Uber state action 0x1A set instance +0x1C flags_1C bit 2 on it (0x19 clears it): no grapple target (0x6ECCA0 Grapple_IsValidTarget).
     bool uberGrappleOff(int32_t uid) const {
         const auto it = uberRuntime_.find(uid);
         return it != uberRuntime_.end() && it->second.grappleOff;
@@ -1421,7 +1421,7 @@ public:
             if (!rt->second.sections[i].removed && uberSectionModel(uid, int32_t(i)) == model) return true;
         return false;
     }
-    // Hit message 0x11C on an uber object's sections (0x6D4690): shots, Mjolnir's bolts, the ground pound.
+    // Hit message 0x11C on an uber object's sections (0x6D4690 UberObjectSection_TR8_OnHitMessage): shots, Mjolnir's bolts, the ground pound.
     void damageObject(int32_t uid, float damage, int damageClass);
     // Class-30 breakables of the loaded units (Breakables.cpp, docs/GAMEPLAY.md "Breakables"): whole they collide and
     // carry markup as their piece models; Lara's contact (standing on one, hanging from its ledge, on its pole or beam)
@@ -1439,7 +1439,7 @@ public:
     // the touches that hit Lara this tick.
     const std::vector<HazardShape>& hazards() const { return hazards_; }
     const std::vector<HazardHit>& hazardHits() const { return hazardHits_; }
-    // An explosion record's area hit at `at` (0x69F1E0): targets, Lara, damageable objects, loose bodies.
+    // An explosion record's area hit at `at` (0x69F1E0 Combat_AreaHit): targets, Lara, damageable objects, loose bodies.
     void blast(vec3 at, const ExplosionRecord& x, int32_t parent = 0);
     // Enemies of the loaded units (src/game/ai), ticked after Lara; registered in `targets`. Set its bigfile
     // before ticking (as script()).
@@ -1501,15 +1501,15 @@ public:
     // Drops every unit, loads `unit` at offset 0 + neighbours, spawns Lara (unit frame) at `spawn`, else
     // at checkpoint `checkpointId` of that unit, else at its player intro.
     void enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32_t checkpointId = 0);
-    // Death (the black wipe's end, Combat.cpp) = tru.exe "Restore Game" 0x557130: the checkpoint save comes back
+    // Death (the black wipe's end, Combat.cpp) = tru.exe "Restore Game" 0x557130 SAVE_RestoreGame: the checkpoint save comes back
     // (restoreCheckpointSave) and Lara is born at the checkpoint's intro, else the start unit's spawn, at full health.
     void respawn();
     uint32_t respawns() const { return respawns_; } // deaths restored so far (the app resets its audio as after a load)
     const std::optional<CheckpointRef>& checkpoint() const { return checkpoint_; }
     void setCheckpoint(std::optional<CheckpointRef> c) { checkpoint_ = std::move(c); }
-    // The checkpoint save (docs/GAMEPLAY.md "Checkpoints and respawn"; tru.exe "Save Game" 0x5570F0): the world as it
+    // The checkpoint save (docs/GAMEPLAY.md "Checkpoints and respawn"; tru.exe "Save Game" 0x5570F0 SAVE_SaveGame): the world as it
     // was at the end of the tick in which a checkpoint was activated, a reward was collected with a checkpoint active
-    // (0x5DB6A0 posts the checkpoint its activation again) or the level started (0x5D40C0 saves after Lara's birth):
+    // (0x5DB6A0 Rewards_Collect posts the checkpoint its activation again) or the level started (0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint saves after Lara's birth):
     // the clock, collected / born / found, grenades, the light, scripts (with music and reverb), enemies, vehicles,
     // weapons with clips / reserves / adrenaline, objects with the physics scene, hinge limits and water levels.
     // Null until the first tick ends (and after a load of a save without one: that tick's state stands in).
@@ -1533,7 +1533,7 @@ public:
         return v;
     }
     // Lara's maximum health now: the data's x PLAYER TAILORING's health level x (1 + relics collected / 6)
-    // (tru.exe 0x6E7990; Progress.hpp kRelicCount).
+    // (tru.exe 0x6E7990 Player_GetMaxHealth; Progress.hpp kRelicCount).
     float maxHealth() const;
     int relicsFound() const;
     int chapter = 0;             // kChapters index being played; saved
@@ -1566,10 +1566,10 @@ public:
     // Called when a script activates a cinematic_object that has a stream (UnitData::cinematics), between its cinematic
     // events 0 and 1, before a level end's chapter change (`levelEnd`). ou-game plays the cutscene here
     // (src/app/game/Cinematic.*); unset = skipped. Afterwards World places Lara and the bikes where the stream leaves
-    // them (its header tails, 0x455D90).
+    // them (its header tails, 0x455D90 CinematicHandler_PlaceInstancesAtTails).
     std::function<void(const std::string& cinematic, bool levelEnd)> onCinematic;
     // A level end leaves the chapter: called after its cinematic and its scripts' last events, right before
-    // startChapter(next) builds the next one (tru.exe 0x5DF760 -> 0x593D10 stops every sound and the music there).
+    // startChapter(next) builds the next one (tru.exe 0x5DF760 GAMELOOP_LevelChange -> 0x593D10 SOUND_StopAllWorldSounds stops every sound and the music there).
     std::function<void(int next)> onLevelChange;
     // Called again and again while a level load (enterUnit: new game, chapter, save, respawn) waits for its units on the
     // background streamer (setAsyncStreaming); it should sleep a few ms. ou-game redraws its loading screen there
@@ -1601,8 +1601,8 @@ public:
     void splashWater(vec3 pos, float strength = 1.0f) { water_.splash(pos, strength); }
     // Grapple: best target within range, aim cone and line of sight (World.cpp), for attach + the HUD marker.
     std::optional<GrappleTarget> grappleTarget() const;
-    // tru.exe rope attach 0x6A35E0: a target whose object has a script (+0x60) gets instance prototype 64 = vt 46
-    // ("attached", thunk 0x799840) at the start of the next tick.
+    // tru.exe rope attach 0x6A35E0 GrappleRope_Attach: a target whose object has a script (+0x60 clipTable) gets instance prototype 64 = vt 46
+    // ("attached", thunk 0x799840 ScriptThunk_CallAttached) at the start of the next tick.
     void attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind = GrappleKind::Ceiling, float ropeMax = 0) {
         player_.attachGrapple(anchor, uid, kind, ropeMax);
         if (const auto* o = script_.find(uid); o && o->script && player_.state().grappleUid == uid) script_.call(uid, 46);
@@ -1620,15 +1620,15 @@ public:
     // The yaw (rad) the orbit camera's forces turned it by this tick (World.cpp updateOrbitCamera; ou-game logs it).
     float cameraSwing() const { return cameraSwing_; }
     // The orbit camera's mode, as the player's state machine requests it from tru.exe's CameraManager (request slot 17
-    // 0x5E8210, Wine; the committed mode is the manager's field +0x54, written by 0x5E7FE0 and read by slot 2 0x5EB190 --
+    // 0x5E8210 CameraManager_RequestMode, Wine; the committed mode is the manager's field +0x54, written by 0x5E7FE0 CameraManager_CommitMode and read by slot 2 0x5EB190 CameraManager_GetMode --
     // not to be confused with vtable offset 0x54 = slot 21, the blended camera-type switch: docs/re/CAMERA.md): 1 on
     // foot, 4 free climb, 11 hang, 19 / 20 under water / surface; -1 before its first update; and its current distance
     // from the pivot (ou-game --self-test probes).
     int cameraMode() const { return orbit_.mode; }
     float cameraDistance() const { return orbit_.dist; }
-    // The camera mode and the active camera trigger volumes (uids, CameraManager +0x8C order) the last 0x601D30 saw.
+    // The camera mode and the active camera trigger volumes (uids, CameraManager +0x8C activeTriggers order) the last 0x601D30 LaraCamera_ApplyModeAndTriggers saw.
     const std::vector<int32_t>& cameraTriggerList() const { return orbit_.triggers; }
-    // The point the orbit camera turns about (LaraCameraRewrite +0x100, the focus tracker's) as its last update left it;
+    // The point the orbit camera turns about (LaraCameraRewrite +0x100 focusPoint, the focus tracker's) as its last update left it;
     // camera().target is where it looks: that point (while swimming the look tracker's point, which trails it) moved by
     // a trigger's look offset (commands 0x1A / 0x1C) and turned toward the focus points (World.cpp).
     vec3 cameraPivot() const { return pivot_; }
@@ -1637,21 +1637,21 @@ public:
         return orbit_.hintMarkup <= -2 ? std::optional<int32_t>(-2 - orbit_.hintMarkup) : std::nullopt;
     }
     // A trigger's yaw (false) / pitch (true) angle override (commands 3..6, World.cpp): {cur angle, speed, hold, target
-    // angle, speed, hold, clock, time} as tru.exe's +0x1248 / +0x1278 +4..+0x20 (angles in the force sets' frame, rad).
+    // angle, speed, hold, clock, time} as tru.exe's +0x1248 yawOverride / +0x1278 pitchOverride +4..+0x20 (angles in the force sets' frame, rad).
     std::array<float, 8> cameraOverride(bool pitch) const {
         const auto& o = pitch ? orbit_.pitchOverride : orbit_.yawOverride;
         return {o.cur[0], o.cur[1], o.cur[2], o.tgt[0], o.tgt[1], o.tgt[2], o.clock, o.time};
     }
     void releaseGrapple(bool jump) { player_.releaseGrapple(jump); }
-    // Breath 0..1 (tru.exe 0x755230: drains while the head is under water; World::tickAir).
+    // Breath 0..1 (tru.exe 0x755230 Player_UpdateBreathUnderwater: drains while the head is under water; World::tickAir).
     float air() const { return std::max(0.0f, air_); }
     bool submerged() const { return submerged_; } // head under water this tick
-    // Scuba gear: tru.exe 0x6EEF50 tests flag 0x4000 (in use) of the gadget in Lara's inventory slot 10; while it is set
-    // 0x755230 takes the not-submerged branch (no drain, no drowning) and 0x7572F0 keeps the breath meter (HUD element
+    // Scuba gear: tru.exe 0x6EEF50 Player_IsScubaInUse tests flag 0x4000 (in use) of the gadget in Lara's inventory slot 10; while it is set
+    // 0x755230 Player_UpdateBreathUnderwater takes the not-submerged branch (no drain, no drowning) and 0x7572F0 Player_SwimUpdate keeps the breath meter (HUD element
     // 2) hidden under water. [I] slot 10 is g_tanks and the wetsuit outfits are what switch it on (Wine: the wetsuits'
     // mask / regulator draw group shows while she swims, laraHiddenGroups; the slot's object was not read live).
     bool scuba() const { return outfit.starts_with("lara_wetsuit"); }
-    // The breath meter takes the adrenaline meter's place (0x7572F0: element 2 shown, 1 flagged) while she is under
+    // The breath meter takes the adrenaline meter's place (0x7572F0 Player_SwimUpdate: element 2 shown, 1 flagged) while she is under
     // water without scuba gear; ours also until the 2 s refill at the surface is done [I].
     bool breathShown() const { return (submerged_ && !scuba()) || air_ < 1.0f; }
     // watervolumebase natives on volume `uid` (script::Runtime::WaterNative; World::bindWater): false =
@@ -1662,7 +1662,7 @@ public:
 
     // ---- combat (Combat.cpp; docs/GAMEPLAY.md "Combat") ----
     std::vector<Damageable*> targets; // lock-on / hitscan targets, non-owning (src/game/ai registers its enemies)
-    bool damageLara(float amount, vec3 from, int type = kDamageLight); // enemy blows, hazards (tru.exe 0x6F5030); false: ignored
+    bool damageLara(float amount, vec3 from, int type = kDamageLight); // enemy blows, hazards (tru.exe 0x6F5030 PLAYER_TakeDamage); false: ignored
     void kill();                                                      // message 4: damage = current health
     const Health& health() const { return health_; }
     // saves (after restore(), which heals fully, and restoreCombat, which set the window / regeneration clocks)
@@ -1698,7 +1698,7 @@ public:
     // PDA WEAPON SELECTION's EQUIP: `w` (a secondary, or Pistols for none) becomes the secondary with the clip and
     // reserve it already has (no refill); drawn, Lara switches to it as Change Weapon would.
     void equipWeapon(Weapon w);
-    // A level start (tru.exe 0x7198D0): every secondary a full clip and its start amount in reserve (WeaponDef::
+    // A level start (tru.exe 0x7198D0 Player_GiveLevelLoadout): every secondary a full clip and its start amount in reserve (WeaponDef::
     // startReserve at the AMMUNITION CAPACITY level), holstered; the secondary is `chosen` (the weapon picked for a
     // level started from the menu) or else the level list's (chapterSecondary).
     void chapterLoadout(int chapter, std::optional<Weapon> chosen = std::nullopt);
@@ -1725,7 +1725,7 @@ public:
     // The melee target (targeting slot 5): the nearest living enemy-team target within MeleeTuning::range of her eye and
     // coneDeg of her facing; `fatality`: slot 6, a regenerating thrall in range. Null: none.
     Damageable* meleeTarget(bool fatality = false);
-    // Uber sections' impulse triggers 6 / 7 / 8 (0x4D5560: the lengths of the message's three vectors over the
+    // Uber sections' impulse triggers 6 / 7 / 8 (0x4D5560 UberSection_OnImpulseMessage: the lengths of the message's three vectors over the
     // transition's float): `applied` = an impulse applied to object `uid` at a point (a blow, a shot; trigger 6),
     // `contact` = the speed of a body running into it, units/s (triggers 7 / 8 [I]). Thrown and falling portables call
     // it with their speed; the bike's ram and Lara's roll can.
@@ -1770,7 +1770,7 @@ private:
     void updatePose(float dt, bool reset); // after the player moved; reset = spawn/teleport (no blends, hair at rest)
     void updateCamera(const Actions& a, float dt); // Camera.cpp
     void updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove);
-    // The look point turned toward the gathered focus points (0x5F1540 / 0x6009C0): `look` the look tracker's point, `last`
+    // The look point turned toward the gathered focus points (0x5F1540 CameraFocusPoints_Update / 0x6009C0 LaraCamera_UpdateLookDirection): `look` the look tracker's point, `last`
     // last tick's camera, `idle` the look-idle weight, `stick` the move stick's length, `move` her move this tick.
     vec3 updateFocusPoints(vec3 look, const CameraState& last, float idle, float stick, float move, float dt);
     bool startSplineCamera(const std::string& unit, uint32_t index, uint32_t value); // autosplinecamera 0
@@ -1857,7 +1857,7 @@ private:
     void restoreHazards(const nlohmann::json& j);
     std::map<std::pair<int32_t, int>, vec3> hazardRestored_; // (uid, its n-th primitive) -> centre, until the next sync
     void syncHazards();  // Hazards.cpp: the loaded objects' damaging collision primitives
-    void tickHazards();  // pose them; one touching Lara's capsule hits her (tru.exe 0x4923C0)
+    void tickHazards();  // pose them; one touching Lara's capsule hits her (tru.exe 0x4923C0 Collision_ApplyHazardContactDamage)
     std::vector<HazardShape> hazards_;
     std::vector<HazardHit> hazardHits_; // this tick's
     size_t hazardObjects_ = ~size_t(0); // script object count hazards_ was built for
@@ -1876,19 +1876,19 @@ private:
     std::vector<PendingBlast> pendingBlasts_;                             // born squibs going off (tickBlasts)
     void birthBlast(uint16_t object, vec3 at, int32_t parent);
     void tickBlasts();
-    // Its attach marker in the world (section >= 0: that uber section's, query 0x173 -> 0x6D59C0).
+    // Its attach marker in the world (section >= 0: that uber section's, query 0x173 -> 0x6D59C0 UberObjectSection_Query).
     std::optional<glm::mat4> attachFrame(const script::Object& receptacle, int section = -1);
     bool engages(const script::Object& o, const physics::Engagement& e); // Lara inside the record's shape
     // ... of the record, `p`'s HInfo marker (its segment) in `frame` (the instance's world frame), the segment posed by
     // `skin` (an anim-graph object's running clip, null = bind).
     bool engagesAt(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin = nullptr);
     // Uber receptacles: section `section`'s engagement set now (UberSectionState::engagement; null none), its world frame
-    // and its model's physics; a portable in / out of it starts its insert / removal transition (0x6D4890).
+    // and its model's physics; a portable in / out of it starts its insert / removal transition (0x6D4890 UberObjectSection_TriggerInsertRemove).
     const physics::EngagementSet* uberEngagement(int32_t uid, size_t section);
     const physics::ObjectPhysics* uberSectionPhysics(const script::Object& o, size_t section);
     std::optional<glm::mat4> uberSectionFrame(const script::Object& o, size_t section);
     bool uberInsert(int32_t uid, size_t section, bool inserted);
-    bool uberTrigger(int32_t uid, size_t section, uint32_t trigger, uint32_t param); // 0x6D4790 / 0x6D4810
+    bool uberTrigger(int32_t uid, size_t section, uint32_t trigger, uint32_t param); // 0x6D4790 UberObjectSection_TriggerEngage / 0x6D4810 UberSection_TriggerRelease
     int32_t uberSectionJoint(int32_t uid, int32_t section) const; // the simulated joint moving the section, -1 none
     void uberFreeSection(int32_t uid, int32_t section, const glm::mat4& pose, vec3 vel = vec3(0)); // its last joint went: a loose body
     bool pushUberHandle(const Actions& a, float speed); // kind-1 records (calendar push handles, Thor mechanisms): grip, push, let go
@@ -1898,12 +1898,12 @@ private:
     void recordReveal(); // mapReveal: Lara's unit-frame position once kSonarRevealStep from every recorded point
     void tickCombat(const Actions& a, float dt);
     // Aim.cpp: manual aim, the head shot move, dual targeting, shot-only hit shapes, the two time scales.
-    void tickTimeScales(float real);                 // the ramps in progress (0x78C4E0), by real time
+    void tickTimeScales(float real);                 // the ramps in progress (0x78C4E0 TimeRamp_Step), by real time
     void tickManualAim(const Actions& a, bool manualPressed, bool aimPressed);
-    void tickSecondTarget(bool dual, float dt);      // 0x71E490
+    void tickSecondTarget(bool dual, float dt);      // 0x71E490 Combat_UpdateSecondTarget
     bool startHeadShot();                            // 0x71D4F0; false: the target has no move for her
     void tickHeadShot(const Actions& a, bool firePressed, int hand, float dt);
-    void endHeadShot();                              // 0x718FD0: the aim closes, time returns, the move is over
+    void endHeadShot();                              // 0x718FD0 HeadShot_End: the aim closes, time returns, the move is over
     // Nearest hit of a ray on what a shot strikes: world faces and solid objects, living targets, shot-only shapes.
     struct RayHit { float t = 0; Damageable* target = nullptr; int32_t object = 0; bool hit = false; };
     // `skip`, `skip2`: instances whose shot-only shapes the ray passes (a fired weapon object and what carries it).
@@ -1929,15 +1929,15 @@ private:
     void reloadWeapon(); // refill the current weapon's clips from its reserve
     void collectPickups(bool pressed);
     void tickAir(float dt); // oxygen / drowning (World.cpp)
-    // lara.drm player data (every outfit): breath +0xF8 = 4000 frames, refilled from empty in +0xFA = 60 frames; once spent,
-    // +0xFC = 10 % of max health (damage type 3) every +0xFE = 20 frames (tru.exe 0x755230 / 0x756C40).
+    // lara.drm player data (every outfit): breath +0xF8 breathMax = 4000 frames, refilled from empty in +0xFA breathRefillFrames = 60 frames; once spent,
+    // +0xFC breathLowPercent = 10 % of max health (damage type 3) every +0xFE breathDelayFrames = 20 frames (tru.exe 0x755230 Player_UpdateBreathUnderwater / 0x756C40 Player_RefillBreathSurfaced).
     static constexpr float kAirSeconds = 4000 / 30.0f, kAirRefillSeconds = 60 / 30.0f;
     static constexpr float kDrownDamage = 0.10f, kDrownPeriodSeconds = 20 / 30.0f;
     static constexpr float kAirSprintDrain = 1.5f; // chart property 914 of the under-water sprint state S159
     // Script Activate of a cinematic_object: cinematic event 0, onCinematic, placeAfterCinematic, event 1, the post-stream
     // helper; a level end's -> startChapter(next).
     void checkLevelEnd();
-    void placeAfterCinematic(const std::string& stream); // Lara + bike header tails (0x455D90)
+    void placeAfterCinematic(const std::string& stream); // Lara + bike header tails (0x455D90 CinematicHandler_PlaceInstancesAtTails)
     void recentre(const std::string& unit); // Lara moved into loaded `unit`: it becomes the current one (streamAround)
     void registerCinematicUnits();
     struct CinematicEnd { std::string stream; std::vector<std::string> chapters; };
@@ -1954,7 +1954,7 @@ private:
     std::vector<glm::mat4> bones_, prevBones_; // model space, this tick and the previous one
     CameraState cam_, prevCam_;
     std::optional<vec3> focus_; // orbit camera focus point (tru.exe LaraCameraRewrite +0x3B0), lagging its goal (World.cpp)
-    std::optional<vec3> lookPoint_; // its look point (+0x620), lagging the same goal while swimming (World.cpp)
+    std::optional<vec3> lookPoint_; // its look point (+0x620 lookPoint), lagging the same goal while swimming (World.cpp)
     std::optional<float> stickYawPin_; // pinStickYaw
     std::optional<std::array<vec3, 3>> cameraRowsPin_; // pinCameraRows
     std::optional<CameraFollow> cameraPin_; // pinCamera
@@ -1964,7 +1964,7 @@ private:
     // she stands on). The orbit camera rides it (updateCamera takes it, so it is never applied twice and never outlives
     // its tick).
     vec3 carrierMove_{0};
-    struct OrbitState {      // orbit camera (World.cpp): +0x150 desired point, +0x1D4 distance, +0x1D8 its return speed
+    struct OrbitState {      // orbit camera (World.cpp): +0x150 proposedPoint desired point, +0x1D4 distance, +0x1D8 distanceReturnSpeed its return speed
         vec3 desired{0};
         float dist = 0, speed = 0;
         bool valid = false;
@@ -1974,34 +1974,34 @@ private:
             float yawRange = 0, pitchLo = 0, pitchHi = 0;
         } from, now;
         int mode = -1;
-        float modeTime = 0, idle = 0; // seconds in this mode / since the last look input (+0x1E4)
-        float moves[10] = {}; // her last per-tick moves (units per frame) for force type 7 (0x5E9E30 / 0x5E9D70)
-        // A force controller (yaw, pitch; LaraCameraRewrite 0x608B60, built 0x607AD0): set B is the camera mode's (yaw
-        // sets global data DTP 0x1C, pitch 0x1D; -1 none), set A the one it blends from over 0.25 s (0x609C40).
+        float modeTime = 0, idle = 0; // seconds in this mode / since the last look input (+0x1E4 lookIdleClock)
+        float moves[10] = {}; // her last per-tick moves (units per frame) for force type 7 (0x5E9E30 MoveHistory_Push / 0x5E9D70 MoveHistory_GetMean)
+        // A force controller (yaw, pitch; LaraCameraRewrite 0x608B60 CameraForceController_Update, built 0x607AD0 CameraForces_Construct): set B is the camera mode's (yaw
+        // sets global data DTP 0x1C, pitch 0x1D; -1 none), set A the one it blends from over 0.25 s (0x609C40 CameraForces_SwitchSet).
         struct Forces {
             int set = -1, fromSet = -1;
             float fromBase = 0, fromSpeed = 0;  // A's blended target angle / speed (rad, rad/s)
-            float fromSign = 0, sign = 0;      // A's / B's side sign for dir-type sets (0x608A50)
-            float blend = 0.25f;               // seconds since the switch, 0.25 = done (+0x474)
+            float fromSign = 0, sign = 0;      // A's / B's side sign for dir-type sets (0x608A50 CameraForces_UpdateDirSign)
+            float blend = 0.25f;               // seconds since the switch, 0.25 = done (+0x474 forceBlend)
         } yawForce, pitchForce;
-        float along = -1; // her position along the markup she is on (0x6EC660; +0x4A0), -1 none
+        float along = -1; // her position along the markup she is on (0x6EC660 Lara_GetPositionAlongMarkup; +0x4A0 markupAlong), -1 none
         vec3 lastPos{0};
-        vec3 hint{0};         // level camera record point (+0x12B0), eased toward the record's
+        vec3 hint{0};         // level camera record point (+0x12B0 hintPoint), eased toward the record's
         int hintMarkup = -1;  // what its record hangs off: the markup index, -2 - uid for a trigger volume, -1 = none
         struct InlineSet {    // a camera trigger's own force set (commands 0x17 / 0x18): {angle deg, speed deg/s, dir}
             float angle = 0, speed = 0;
             uint8_t dir = 0, count = 0;
             struct Force { uint8_t type = 0; float k = 0; std::array<uint8_t, 64> curve{}; } force[2];
-        } yawInline, pitchInline; // kept after she leaves it: the controller blends out of it (0x609C40)
+        } yawInline, pitchInline; // kept after she leaves it: the controller blends out of it (0x609C40 CameraForces_SwitchSet)
         // Trigger commands 0x19 / 0x1B and 0x1A / 0x1C: offsets added to the focus (pivot) and look trackers (+0x3B0 /
-        // +0x620 +0x20, 0x608280), blended over the command's time when it asks (0x608200).
+        // +0x620 +0x20, 0x608280 CameraTracker_SetOffset), blended over the command's time when it asks (0x608200 CameraTracker_SetBlendTime).
         struct TrackerAdd {
             vec3 from{0}, to{0};
             float t = 0, time = 0; // seconds since `to` changed, blend length (0 = at once)
             vec3 now() const { return time > 0 && t < time ? glm::mix(from, to, t / time) : to; }
         } pivotAdd, lookAdd;
-        // Trigger commands 3 / 5 (yaw) and 4 / 6 (pitch): an angle override (+0x1248 / +0x1278, 0x609F10 / 0x609D40) that
-        // drives the angle in place of the force set while its speed is not 0 (0x5FA4A0). cur = what the last one had got
+        // Trigger commands 3 / 5 (yaw) and 4 / 6 (pitch): an angle override (+0x1248 yawOverride / +0x1278 pitchOverride, 0x609F10 CameraAngleOverride_Set / 0x609D40 CameraAngleOverride_Update) that
+        // drives the angle in place of the force set while its speed is not 0 (0x5FA4A0 CameraOverride_IsActive). cur = what the last one had got
         // to, tgt = {angle rad (in the force sets' frame: +90 deg), speed rad/s, hold s}; clock = +0x1C (0.25 = blended),
         // time = +0x20 seconds since it was set.
         struct Override {
@@ -2009,12 +2009,12 @@ private:
             float clock = 0.25f, time = 0;
             bool active() const { return std::abs(tgt[1]) > 0.001f; }
         } yawOverride, pitchOverride;
-        float limitTime = 0;     // seconds since the look limits' target changed (0x609C00: +0x30, blended over 0.25 s)
+        float limitTime = 0;     // seconds since the look limits' target changed (0x609C00 CameraLimits_SetTarget: +0x30, blended over 0.25 s)
         vec3 limitTo{0, 0, -1};  // that target (yawRange, pitchLo, pitchHi); z < y: none yet
-        std::vector<int32_t> triggers; // the camera trigger volumes she was inside when 0x601D30 last ran (+ the mode)
-        // Focus points (World::updateFocusPoints; tru.exe 0x5F1540 with the lists at +0x14C0 +0x10): the ones gathered
+        std::vector<int32_t> triggers; // the camera trigger volumes she was inside when 0x601D30 LaraCamera_ApplyModeAndTriggers last ran (+ the mode)
+        // Focus points (World::updateFocusPoints; tru.exe 0x5F1540 CameraFocusPoints_Update with the lists at +0x14C0 focusPointLists +0x10): the ones gathered
         // (fading in) and the ones dropped (fading out), each {unit, id, weight t, its curved value}; the ones the
-        // triggers' 0x14 flag (0x20 on +0xFC) since 0x601D30 last ran; the look's blend toward their point (+0x204).
+        // triggers' 0x14 flag (0x20 on +0xFC) since 0x601D30 LaraCamera_ApplyModeAndTriggers last ran; the look's blend toward their point (+0x204 focusLookBlend).
         struct FocusEntry {
             std::string unit;
             int id = 0;
@@ -2094,8 +2094,8 @@ private:
     // A unit's stream unit id: the id a loaded unit's portal to it carries (unitref values; 0 = no loaded portal names it).
     uint32_t streamUnitId(const std::string& unit) const;
     // A water volume the scripts changed (tru.exe water data, docs/GAMEPLAY.md "Water"): surface +0x58 moving toward
-    // target +0x5C at rate +0x60 units per 30 Hz frame (0x6C10D0), flow markers +0x64 / +0x66 with their positions
-    // (0x69D690) and strength +0x68. Unit frame; World::applyWaterState writes it into the volume's markup.
+    // target +0x5C targetSurface at rate +0x60 units per 30 Hz frame (0x6C10D0 WaterVolume_Process), flow markers +0x64 flowMarkerA / +0x66 flowMarkerB with their positions
+    // (0x69D690 WaterVolume_ResolveFlowMarkers) and strength +0x68 flowStrength. Unit frame; World::applyWaterState writes it into the volume's markup.
     struct WaterState {
         float surface = 0, target = 0, rate = 0;
         int16_t source = 0, sink = 0;
@@ -2108,7 +2108,7 @@ private:
     std::vector<physics::Scene::Water> physicsWater_; // stepPhysics: the loaded volumes for buoyancy (reused)
     void bindWater();
     void bindFeedback();
-    std::map<uint64_t, uint32_t> padshocks_; // padshock member key -> its last rumble handle (NtPadshockInst +0xC)
+    std::map<uint64_t, uint32_t> padshocks_; // padshock member key -> its last rumble handle (NtPadshockInst +0xC rumbleHandle)
     void tickWaterStates(float dt);
     void applyWaterState(collision::Markup& m, vec3 offset) const; // a volume of rebuildCollision / a changed one
     // The volume `uid`'s markup in collision() and its unit; nulls when it is not loaded.
@@ -2121,22 +2121,22 @@ private:
     std::map<int32_t, std::pair<float, float>> hingePull_;
     // Class-34 rigid bodies with a grapple feature (the tomb gate): their hinge has no motor, the pull moves it.
     bool pulledHinge(const script::Object& o);
-    std::set<int32_t> multibodyLimitOff_; // `multibody` 75: objects whose joint limit is switched off (joint +0x174 bit 2)
-    std::set<int32_t> multibodyFixed_; // `multibody` 3 (Disable) minus 2 (Enable): objects whose bodies are fixed again (+0x15C bit 0)
+    std::set<int32_t> multibodyLimitOff_; // `multibody` 75: objects whose joint limit is switched off (joint +0x174 flags bit 2)
+    std::set<int32_t> multibodyFixed_; // `multibody` 3 (Disable) minus 2 (Enable): objects whose bodies are fixed again (+0x15C flags bit 0)
     std::map<std::string, std::shared_ptr<const cdc::Drm>> objectDrms_;
     std::map<int32_t, std::optional<formats::UberObjectData>> uberData_;
     std::map<int32_t, std::vector<uint32_t>> uberStates_; // per section: current state, 0xFFFFFFFF in a transition
-    // Section components (tru.exe 0x4D7550 update): current state (+0x84) or running transition (+0x80), seconds in the
-    // state (+0x88) / transition; events fired once (+0x60); commanded: a command changed a section.
+    // Section components (tru.exe 0x4D7550 UberSection_Update update): current state (+0x84 currentState) or running transition (+0x80), seconds in the
+    // state (+0x88 stateTime) / transition; events fired once (+0x60 eventsFired); commanded: a command changed a section.
     // Joints: the simulated physics joints (action 9 creates, 10 removes; types 0 / 2, links 11); watches: range watches
-    // (action 0x14, 0x49A5C0 record: inside starts true, 0x4937A0).
-    // health: section +0xDC (damage lowers it, 0x6D4690); removed: action 28 took the section's instance away.
+    // (action 0x14, 0x49A5C0 PhysJoint_AddRangeWatch record: inside starts true, 0x4937A0 PhysMultibody_CheckRangeWatches).
+    // health: section +0xDC health_DC (damage lowers it, 0x6D4690 UberObjectSection_TR8_OnHitMessage); removed: action 28 took the section's instance away.
     // engagement: the section's engagement set (+0xD4: UberSection::engagement, then state actions 0x1D), its offset in
     // the object section, -1 none.
-    // clip / clipTime / rate / loop: the section instance's anim component (instance +0x280 -> +0x14): the
+    // clip / clipTime / rate / loop: the section instance's anim component (instance +0x280 animComponent_280 -> +0x14): the
     // animation-list clip it plays (-1 bind pose), seconds into it, its rate (channel +0x50), looping (channel +0x58
     // bit 2); a clip played once holds its last frame. model: state action 1 set the instance's model (+0x234) to it,
-    // -1 the record's (+0x18).
+    // -1 the record's (+0x18 model).
     struct UberSectionState {
         int32_t state = -1, transition = -1; float time = 0, length = 0, health = 0; bool removed = false; int32_t engagement = -1;
         int32_t clip = -1; float clipTime = 0, rate = 1; bool loop = false;
@@ -2144,7 +2144,7 @@ private:
         // Root motion of looping clips that end away from where they start (UberAnims::rootStep): the model-space
         // transform the passed loops (and the clips before this one) left the section with. Saved when not identity.
         glm::mat4 carry{1};
-        // A section instance is a rigid body its joints hold (0x4D3DA0 / 0x4D8000). `held`: a joint was created on it;
+        // A section instance is a rigid body its joints hold (0x4D3DA0 UberObject_CreateSectionInstances / 0x4D8000 Uber_CreateJoint). `held`: a joint was created on it;
         // `freed`: its last joint was removed (action 10) while it had one: it falls as a loose body from `freedAt`
         // (model -> world), as ma_uo_bedroom_door's leaf once pulled or blown off its hinge. Saved.
         bool held = false, freed = false;
@@ -2174,7 +2174,7 @@ private:
     // without a skeleton.
     glm::mat4 uberRootAt(int32_t uid, int32_t section, int32_t clip, float t) const;
     std::map<std::string, std::shared_ptr<const UberAnims>> uberAnims_;
-    // Plays an anim reference (0x444BA0) on section `section`'s anim component: kind 0 an animation-list index, 1 a
+    // Plays an anim reference (0x444BA0 AnimComponent_PlayAnimRequest) on section `section`'s anim component: kind 0 an animation-list index, 1 a
     // pattern (its first animation at its rate); 2 (switch the anim set) is not in the data. Returns the clip's length
     // in seconds at that rate, 0 when nothing plays.
     float uberPlay(int32_t uid, size_t section, uint32_t kind, uint32_t index, bool loop);
@@ -2187,12 +2187,12 @@ private:
         std::map<int32_t, physics::Joint1> joints;
         std::map<int32_t, physics::Joint3> joints3; // created type-7 (three-axis) joints: the Thor pillars
         std::set<int32_t> links; // created type-11 link joints
-        // created type-8 fixed joints (engine fixed constraint, 0x4D1040): body B holds still on body A (the world: as
-        // posed at rest) until action 10 removes the joint (0x4D6220) and frees it (sa_uo_naga_statue's floor slabs)
+        // created type-8 fixed joints (engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType): body B holds still on body A (the world: as
+        // posed at rest) until action 10 removes the joint (0x4D6220 Physics_RemoveJointById) and frees it (sa_uo_naga_statue's floor slabs)
         std::set<int32_t> fixed;
         std::vector<UberWatch> watches;
-        bool intangible = false;            // action 5: instance +0x18 bit 0x20000000, collision callbacks skip it
-        bool grappleOff = false;            // action 0x1A / 0x19: instance +0x1C bit 2 set / cleared, not a grapple target
+        bool intangible = false;            // action 5: instance +0x18 flags_18 bit 0x20000000, collision callbacks skip it
+        bool grappleOff = false;            // action 0x1A / 0x19: instance +0x1C flags_1C bit 2 set / cleared, not a grapple target
     };
     std::map<int32_t, UberRuntime> uberRuntime_;
     std::vector<std::pair<int32_t, uint32_t>> uberEvents_; // (uid, event index) for the script's vt 54
@@ -2201,7 +2201,7 @@ private:
     void uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value);
     bool uberHolds(int32_t uid, const std::vector<formats::UberCondition>& conditions) const;
     void tickUber(float dt);
-    void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0)
+    void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 switchD_006d5ed4::default)
     std::optional<physics::Joint1> makeUberJoint(int32_t uid, int32_t joint); // frame, mass, gravity; at rest at 0
     std::optional<physics::Joint3> makeUberJoint3(int32_t uid, int32_t joint); // a type-7 joint's body; at rest at 0
     int32_t uberSectionJoint3(int32_t uid, int32_t section) const; // the type-7 joint the section rides (through hinges / fixed joints), -1 none
@@ -2219,7 +2219,7 @@ private:
     // `faceAt`: the hinge's angle when `face` was taken (the handle's facing turns with its hinge; `faceSet` once taken).
     struct UberHandle { int32_t uid = 0, section = -1, kind = 0; vec3 face{0}; std::optional<vec3> hold; bool gear = false; int32_t segment = -1; int8_t across = -1; bool faceSet = false; float faceAt = 0; } uberHandle_;
     physics::Joint3* uberSlide(int32_t uid); // the three-axis joint the object's model 0 rides (push blocks, Thor pillars), null none
-    uint32_t pushCameraData_ = 0xFFFFFFFFu; // gamebase 50: DTP id given to CameraManager's type-4 camera (0x779C60)
+    uint32_t pushCameraData_ = 0xFFFFFFFFu; // gamebase 50: DTP id given to CameraManager's type-4 camera (0x779C60 GameBase_SetPushCameraData)
     int uberMoving_ = 0; // this tick, gripping it: the way her stick moves it (1 forward, -1 back, 2 left, -2 right; 0 not)
     std::map<std::pair<std::string, uint32_t>, std::shared_ptr<const physics::ObjectPhysics>> modelPhysics_; // (object, model)
     std::map<int32_t, nlohmann::json> uberSaved_; // restored uber state of objects not prepared since (prepareUber applies it)
@@ -2241,7 +2241,7 @@ private:
     std::vector<glm::mat4> shotOnlyLocal_; // each shape's segment frame in its object's model space
     void poseShotOnly();                   // their world frames: the object's intro, or the marker it is anchored to
     // Fixed rigid bodies (class 34, no joint, not loose, not a grapple anchor) that collide with nothing in ours: the
-    // rope's bends meet them (Player::setRopeSolids; tru.exe's rope casts 0x6B1CC0 meet every instance body), at their
+    // rope's bends meet them (Player::setRopeSolids; tru.exe's rope casts 0x6B1CC0 Rope_CastAgainstBodies meet every instance body), at their
     // intro frames. A bend on one enables it (stepPhysics: it turns loose). l4_temple's statue head 5236.
     std::vector<collision::Dynamic> ropeSolids_;
     std::map<std::string, std::shared_ptr<const physics::ObjectPhysics>> objectPhysics_; // by object name; null = none
@@ -2270,7 +2270,7 @@ private:
     float throwT_ = -1;              // seconds into the throw clip; -1 = not throwing
     vec3 throwAt_{0};                // landing point chosen on the press
     // Script flinch (World::tickFlinch; docs/GAMEPLAY.md "Script flinch overlay"): Lara's upper-body chart (tru.exe chart
-    // object *(player globals +0xF14)) enters S90 on message 0x1DA / 0x1DB and plays pattern +0x488 on anim section 1
+    // object *(player globals +0xF14 upperBodyChart)) enters S90 on message 0x1DA / 0x1DB and plays pattern +0x488 on anim section 1
     // (segments 14..106). `flinchAnim_` crossfades the section's requests; both saved (serializeRuntime "flinch").
     void tickFlinch(float dt);
     void flinchLayer(std::vector<anim::LocalTransform>& local) const;
@@ -2313,19 +2313,19 @@ private:
 // The unit's `player` intro (objectlist.txt name), else the first intro; nullopt if the unit has none.
 std::optional<Spawn> findSpawn(const cdc::BigfileSet& bigfile, const cdc::Drm& unit);
 // Water volumes of a unit as type-10 ("water", MUD flag 0x100000) markup boxes, as tru.exe builds them
-// for each `watervolume` instance (0x5D7130): its intro data's box around the instance, surface = top.
+// for each `watervolume` instance (0x5D7130 TRMarkupManager::AddWaterVolumeBox): its intro data's box around the instance, surface = top.
 // points = {AABB min, AABB max (max.z = surface), centre, half extents, (cos yaw, sin yaw, 0), 4 x wave (kx, ky, speed),
-// 4 x (height, 0, 0) (zero without waves: data +0x4E bit 1), then the current: kWaterSink / kWaterSource positions,
+// 4 x (height, 0, 0) (zero without waves: data +0x4E flags bit 1), then the current: kWaterSink / kWaterSource positions,
 // kWaterFlow (strength in units per 30 Hz frame, radius, horizontal only), kWaterIds (source, sink marker ids)
 // (docs/GAMEPLAY.md "Water").
 std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const cdc::Drm& unit);
 inline constexpr size_t kWaterSink = 13, kWaterSource = 14, kWaterFlow = 15, kWaterIds = 16;
-// The current at `p` in volume `m` (tru.exe 0x6ACB60), units/s; zero for still water and two-point markups.
+// The current at `p` in volume `m` (tru.exe 0x6ACB60 WaterVolume_GetFlow), units/s; zero for still water and two-point markups.
 vec3 waterFlow(const collision::Markup& m, vec3 p);
 // `p` inside water box `m` (a findWater markup) grown by `grow` per axis in the box frame.
 bool insideWater(const collision::Markup& m, vec3 p, vec3 grow = vec3(0));
-// Sea waves of a water volume (tru.exe 0x69DA80): sum_i height_i (sin(kx_i x + ky_i y + speed_i t) - 1), <= 0, with t =
-// game seconds mod 200 pi (0x6ADB70, 0x6C10D0); 0 for volumes without waves.
+// Sea waves of a water volume (tru.exe 0x69DA80 Water_GetWaveHeight): sum_i height_i (sin(kx_i x + ky_i y + speed_i t) - 1), <= 0, with t =
+// game seconds mod 200 pi (0x6ADB70 Water_AdvanceWaveClock, 0x6C10D0 WaterVolume_Process); 0 for volumes without waves.
 float waveHeight(const collision::Markup& m, vec2 xy, double seconds);
 // The drawn sea's swell over tru.exe's waves (ou-game: render::ocean::Swell while Enhanced water draws the FFT ocean, in
 // world units on the sim's sea clock; null = none: Original water, the afl sea, tests). Process-wide (one game per
@@ -2336,11 +2336,11 @@ using SeaSwell = float (*)(const void* user, vec2 xy, double seconds);
 void setSeaSwell(SeaSwell fn, const void* user);
 // The surface's height over the top: waveHeight, plus on a sea the swell set by setSeaSwell (clipped at 0).
 float surfaceHeight(const collision::Markup& m, vec2 xy, double seconds);
-// Water surface z of volume `m` at `xy` (top + surfaceHeight, tru.exe 0x6AD010).
+// Water surface z of volume `m` at `xy` (top + surfaceHeight, tru.exe 0x6AD010 WaterVolume_GetSurfaceZ).
 inline float waterSurface(const collision::Markup& m, vec2 xy, double seconds) { return m.points[1].z + surfaceHeight(m, xy, seconds); }
-// The sea program's VS InstanceParams 3-6 (c60-c63: kx, ky, phase, height per wave; 0x69DFB0); zero without waves.
+// The sea program's VS InstanceParams 3-6 (c60-c63: kx, ky, phase, height per wave; 0x69DFB0 Water_SetWaveShaderParams); zero without waves.
 std::array<vec4, 4> waveRegisters(const collision::Markup& m, double seconds);
-// The water the camera looks at Lara in (tru.exe 0x5EA200, the under-water pass / fog test): the volume Lara is
+// The water the camera looks at Lara in (tru.exe 0x5EA200 Water_GetCameraDepthUnderSurface, the under-water pass / fog test): the volume Lara is
 // swimming in, else the one her feet are below the (wave) surface of; `surface` = that surface at `eye`'s xy, `seconds`
 // the sea clock. nullopt = Lara is not in water: no under-water look, even if her box (l2 yacht deck) is inside a sea
 // volume whose top is above her.
@@ -2371,13 +2371,13 @@ struct Controls {
     int menuNav(const platform::InputRef& r) const;
 };
 Actions readDevices(const Controls& controls, const platform::DeviceState& devices);
-// tru.exe's input system update (0x483520, InputSystem 0xA02B68, once per frame at the end of the frame in
-// MainG2_PlatformUpdate, before PumpWindowMessages) filters each stick axis pair: before the poll, output (+0x04)
-// <- the last output and the axis takes its pending raw value (+0x08); the device's events (the remap device 0x488C70
+// tru.exe's input system update (0x483520 StickRateFilter_Update, InputSystem 0xA02B68 g_InputSystem, once per frame at the end of the frame in
+// MainG2_PlatformUpdate, before PumpWindowMessages) filters each stick axis pair: before the poll, output (+0x04 lastOutput)
+// <- the last output and the axis takes its pending raw value (+0x08 pendingRaw); the device's events (the remap device 0x488C70 InputRemapDevice::Poll
 // turns bound keys into axis events, key pairs as max / -max) write the new raw value; then if the pair's raw step
 // |raw - pending| exceeds the axis rate (+0x0C) x dt, dt = elapsed ms x 30 / 1000, the pair keeps its previous output
 // for this frame; pending <- raw either way, so the step lands one frame later. Buttons are not filtered. The move
-// stick (axes 0 / 1) gets rate = Lara's data +0x658 (0.4, 0x721F80 when > 0); every other axis keeps FLT_MAX (0x480FC0)
+// stick (axes 0 / 1) gets rate = Lara's data +0x658 moveStickRate (0.4, 0x721F80 PLAYER_Init when > 0); every other axis keeps FLT_MAX (0x480FC0 Input_ResetAxes)
 // [O: decomp]. A key press therefore reaches the stick record (0x706540 +0x18) a frame after its button would, as
 // WineChartTrace measured (4 of 5 takes; the fifth, the first after a checkpoint birth, had a long frame and passed).
 // Ours runs it per 60 Hz tick with dt = 0.5 (a tick in 30 Hz frames) [I: tru.exe measures wall time].
@@ -2395,9 +2395,9 @@ private:
     float rate_;
     glm::vec2 out_{0}, pending_{0};
 };
-// Lara's move stick rate (lara.drm data +0x658), nullopt without the object or when not positive (no filter).
+// Lara's move stick rate (lara.drm data +0x658 moveStickRate), nullopt without the object or when not positive (no filter).
 std::optional<float> moveStickRate(const cdc::BigfileSet& bigfile);
-// What button placeholders in locals.bin text name (ui::PromptNames, tru.exe 0x5A7C20): per tru.exe virtual button
+// What button placeholders in locals.bin text name (ui::PromptNames, tru.exe 0x5A7C20 UIText_ExpandButtonPrompts): per tru.exe virtual button
 // 0..24 (GAMEPLAY.md "Controls") and the keys Return / Escape / BackSpace (25..27: menu_accept / menu_back / menu_delete),
 // the control bound in `controls` on the device in use. Keyboard: the first key, else the mouse button ("L Mouse",
 // locals.bin 5050..5052); the pad: the first pad control's name as the Xbox 360 pad lists them (5061..5076: icon code

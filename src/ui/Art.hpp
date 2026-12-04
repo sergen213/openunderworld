@@ -22,7 +22,7 @@ struct AtlasRect {
     int width = 0, height = 0;
 };
 
-// Font DTP (tru.exe Font_GetTextWidth 0x4758C0, glyph lookup 0x475350): header {u32 texture, u32 texture2,
+// Font DTP (tru.exe Font_GetTextWidth 0x4758C0, glyph lookup 0x475350 Font_FindGlyph): header {u32 texture, u32 texture2,
 // u32 cellHeight, u32 count, glyph*, i16 spacing, i16, f32 scaleX, f32 scaleY}; glyph {u32 code, u8 width, u8,
 // u16 x, u16 y, u8, u8}. Codes U+1800..U+18FF (controller buttons) are cut from the second texture.
 // A glyph advances (spacing + width) * scaleX - 1 at text scale 1; missing codes draw U+18AF.
@@ -65,7 +65,7 @@ std::optional<Image> loadRaw(const cdc::BigfileSet& bigfile, std::string_view na
 
 // PDA sonar map of a unit: pc-w\<unit>_map.drm, two pdamap sections. Section 0 +0 -> the map header in section 1:
 // bbox min, max (vec4 each), +0x30 vertices* (vec4, unit frame), +0x34 triangles* ({u32 a, b, c, u32 flags, u32}),
-// +0x38 kd nodes* (16 bytes), +0x40 u32 node / triangle / vertex counts [O l1_seafloor_map]. Section 0 also lists the
+// +0x38 kdNodes kd nodes* (16 bytes), +0x40 nodeCount u32 node / triangle / vertex counts [O l1_seafloor_map]. Section 0 also lists the
 // neighbouring units (not read). nullopt: the unit has no map.
 struct SonarMap {
     std::vector<std::array<float, 3>> vertices;

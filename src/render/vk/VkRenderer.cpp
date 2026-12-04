@@ -981,7 +981,7 @@ public:
         const bool filter = options.screenFilter && options.screenFilter->active(); // original screen filters (post)
         // The half-size scene + mips (recordFilterBlur): the screen filters' blur levels.
         const bool blurChain = filter;
-        // PCFeedbackEffect: copies the post output at the end of the frame; its draw needs last frame's copy (+0x3D).
+        // PCFeedbackEffect: copies the post output at the end of the frame; its draw needs last frame's copy (+0x3D needsLastFrameCopy).
         const bool feedback = filter && options.screenFilter->feedback() && feedbackCopyable_;
         wb.filter[7].w = feedback && hasFeedback_ ? 1.0f : 0.0f;
         std::memcpy(waterUbo_[frameIndex_].mapped, &wb, sizeof wb);
@@ -1670,7 +1670,7 @@ public:
         } else {
             drawPost(postPipeline_);
         }
-        if (feedback) { // 0x509630 -> 0x51A2E0: this frame's image (before the HUD) for the next frame's feedback
+        if (feedback) { // 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame: this frame's image (before the HUD) for the next frame's feedback
             vkCmdEndRendering(cmd);
             recordFilterBlur(cmd, postTarget, feedback_.image);
             const VkImageMemoryBarrier2 back = imageBarrier(postTarget, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -5876,7 +5876,7 @@ private:
 
     static bool hasLod(const GpuMesh& m) { return m.lodNear > 0 || m.lodFar < std::numeric_limits<float>::max(); }
 
-    // Per frame after lodEye_: batch LODs (as the raster passes, 0x50F7C0) mask their merged groups' and moving meshes'
+    // Per frame after lodEye_: batch LODs (as the raster passes, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists) mask their merged groups' and moving meshes'
     // TLAS instances. Only a changed LOD rewrites the instance list (TLAS rebuild, no BLAS work).
     void updateRtLods(VkCommandBuffer cmd) {
         bool changed = false;
@@ -6515,7 +6515,7 @@ private:
     // Planar reflection (original::reflection): half size, the scene's sample count, resolved into reflColor_.
     GpuImage reflColor_, reflMsColor_, reflDepth_;
     GpuImage filterBlur_;        // screen filters: the half-size scene + mips (recordFilterBlur)
-    GpuImage feedback_;          // PCFeedbackEffect: the previous frame's final image, half size + mips (0x51A2E0)
+    GpuImage feedback_;          // PCFeedbackEffect: the previous frame's final image, half size + mips (0x51A2E0 PCFeedbackEffect_CopyFrame)
     uint32_t filterLevels_ = 0;
     bool hasFeedback_ = false;   // feedback_ holds last frame's copy (+0x3D)
     bool feedbackCopyable_ = false; // the post target can be a blit source (swapchain usage / format)
@@ -6636,7 +6636,7 @@ private:
     Bounds bounds_;
     std::vector<DrawRef> order_;
     std::vector<float> opacity_; // per frame: FrameOptions::meshOpacity per mesh (empty: all 1)
-    glm::vec3 lodEye_{0.0f};     // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0)
+    glm::vec3 lodEye_{0.0f};     // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists)
     std::span<const UnitClip> unitClips_; // per frame: FrameOptions::unitClips
     std::vector<int> meshClip_;           // per frame and GPU mesh: index into unitClips_, -1 = unclipped
 

@@ -902,7 +902,7 @@ struct StreamedScene {
     std::vector<size_t> grenadeIndices;
     ou::scene::SceneData hook;                         // pr_grapplinghook's mesh, posed at the grapple anchor (GadgetView::pose)
     std::vector<size_t> hookIndices;
-    // The sky dome (formats::Unit::skyObject; tru.exe 0x6D4480 / 0x6D4360 / 0x6D4560): one object for the whole world,
+    // The sky dome (formats::Unit::skyObject; tru.exe 0x6D4480 SkyDome_OnUnitEnter / 0x6D4360 SkyDome_SetObject / 0x6D4560 SkyDome_FollowCamera): one object for the whole world,
     // picked when Lara enters a unit naming one (a unit naming none keeps the current dome), drawn as exterior that
     // follows the eye (SubMesh::followEye) at the camera + (0, 0, offset). A level load (new game, chapter, save) ends
     // every instance of the old level, the dome too (World::levelLoads): it does not carry into the next level.
@@ -923,7 +923,7 @@ struct StreamedScene {
         const auto& u = w.currentUnit().data;
         if (u.name == skyUnit) return changed;
         skyUnit = u.name;
-        // 0x6D4480 stores the unit's offset before it tests the object: a unit keeping the dome still moves it.
+        // 0x6D4480 SkyDome_OnUnitEnter stores the unit's offset before it tests the object: a unit keeping the dome still moves it.
         std::string want = skyObject;
         const float z = u.skyOffsetZ;
         if (!u.skyObject.empty()) want = u.skyObject;
@@ -992,7 +992,7 @@ struct StreamedScene {
     }
     // Lara's skinned meshes and pose rig from World::outfit's DRM (GAMEPLAY.md "Outfits") when it changed: level loads
     // and saves pick the outfit. Returns the parsed DRM (for its waves) on a change; the scene then needs a rebuild.
-    // A missing DRM falls back to lara.drm, as tru.exe 0x5DE2B0 falls back to the unit's object.
+    // A missing DRM falls back to lara.drm, as tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit falls back to the unit's object.
     std::optional<ou::cdc::Drm> dress(const ou::cdc::BigfileSet& bf, ou::game::World& w, std::vector<std::string>& warnings) {
         if (w.outfit == laraOutfit) return std::nullopt;
         auto bytes = bf.read("pc-w\\" + w.outfit + ".drm");
@@ -1202,7 +1202,7 @@ struct StreamedScene {
 };
 
 // Original particle effects (src/fx, docs/formats/EFFECTS.md): every loaded unit's intros run their object's birth
-// effects (enabled event-0 records, tru.exe 0x5BA480), simulated each game tick, drawn as sprites. Owner = intro uid.
+// effects (enabled event-0 records, tru.exe 0x5BA480 INSTANCE_InitModelBirthEffects), simulated each game tick, drawn as sprites. Owner = intro uid.
 // Combat: each shot plays its weapon object's "fire" clip events at the muzzle and its ammo's hit object (bullet_hit,
 // ...) "idle" clip events at the impact, filtered by the hit surface's material; Lara's and the enemies' clips run
 // their animation events (footstep dust, splashes, ...) on their posed bones. Owners < 0: transient.
@@ -1273,7 +1273,7 @@ struct EffectsView {
     }
 
     // The original weather (fx::Weather, docs/formats/EFFECTS.md "Weather"): script rain on the camera unit's weather
-    // object (formats::Unit::weatherObjectId, else rainfx as tru.exe 0x546FC0), its splashes and lightning run as that
+    // object (formats::Unit::weatherObjectId, else rainfx as tru.exe 0x546FC0 Weather_Process), its splashes and lightning run as that
     // object's events on Lara (owner -1).
     ou::fx::Weather weather;
     std::string weatherObject;
@@ -1304,14 +1304,14 @@ struct EffectsView {
         return w;
     }
     // Placed instances whose object list has event-0x2E records, per loaded unit (only rainfx / rainfx_mex in the data;
-    // l6_ship_exterior places rainfx 7719): rain starting runs them (tru.exe 0x53AB30 -> 0x5BA000 on every instance).
+    // l6_ship_exterior places rainfx 7719): rain starting runs them (tru.exe 0x53AB30 Weather_SetRain -> 0x5BA000 ObjectEvents_RunMatching on every instance).
     std::map<std::string, std::vector<std::tuple<std::shared_ptr<const ou::fx::ObjectFx>, glm::mat4, int32_t>>> rainIntros;
     uint64_t weatherLevel = 0; // World::levelLoads() the drops / flakes belong to
     // Returns music variable 2 as the weather wrote it (fx::Weather::musicVar) for the script's music variables.
     std::optional<uint8_t> weatherTick(const ou::game::World& w, const ou::render::Camera& cam) {
         if (!library || w.units().empty()) return std::nullopt;
         const auto& unit = w.currentUnit().data;
-        if (w.levelLoads() != weatherLevel) weatherLevel = w.levelLoads(), weather.clear(); // 0x53CAF0 -> 0x539A60 / 0x52DDD0
+        if (w.levelLoads() != weatherLevel) weatherLevel = w.levelLoads(), weather.clear(); // 0x53CAF0 FX_ResetEffectsSystem -> 0x539A60 Weather_Reset / 0x52DDD0 Weather_ClearAll
         if (const std::string name = unit.weatherObject.empty() ? "rainfx" : unit.weatherObject; name != weatherObject)
             weatherObject = name, weatherDef = library->weather(name), weatherFx = library->get(name);
         const auto& s = w.script().weather();
@@ -1326,7 +1326,7 @@ struct EffectsView {
                 for (const auto& [fx, m, uid] : list) system.runEvent(fx, 0x2E, m, uid);
         if (!system.visuals) return weather.musicVar();
         ou::fx::Weather::World q;
-        q.ceiling = [&w](glm::vec3 p) { // 0x5C32C0: the current unit, then the first other loaded unit with data
+        q.ceiling = [&w](glm::vec3 p) { // 0x5C32C0 Level_GetPrecipitationHeight: the current unit, then the first other loaded unit with data
             const auto at = [&](const ou::game::LoadedUnit& u) {
                 const int32_t h = u.data.rainMap.height(p.x - u.offset.x, p.y - u.offset.y);
                 return h == ou::formats::Unit::RainMap::kNone ? h : h + int32_t(u.offset.z);
@@ -1337,7 +1337,7 @@ struct EffectsView {
                     if (const int32_t h = at(u); h != ou::formats::Unit::RainMap::kNone) return std::max(best, h);
             return best;
         };
-        q.water = [&w](glm::vec3 p) -> std::optional<float> { // 0x5C8F50: a water volume within +3160 / -9481 of p [I: no waves]
+        q.water = [&w](glm::vec3 p) -> std::optional<float> { // 0x5C8F50 Weather_FindWaterSurfaceZ: a water volume within +3160 / -9481 of p [I: no waves]
             for (const auto& m : w.collision().markup)
                 if (m.type == 10 && m.points.size() >= 2 && m.points[1].z > p.z - 9481.5f && m.points[1].z < p.z + 3160.5f &&
                     ou::game::insideWater(m, {p.x, p.y, m.points[1].z - 1}))
@@ -1345,7 +1345,7 @@ struct EffectsView {
             return std::nullopt;
         };
         q.wind = [&w, &unit](glm::vec3 p) { return w.bends().wind(unit.name, p); };
-        // The splash segment (0x4935F0 flags 0x10003): Jolt's narrow phase on the physics scene's terrain and collider
+        // The splash segment (0x4935F0 Collision_CastSegment flags 0x10003): Jolt's narrow phase on the physics scene's terrain and collider
         // shapes (physics::Scene::castSegments); dynamic solids carry no material (0), as collision::Hit's.
         q.ray = [&w](glm::vec3 a, glm::vec3 b) -> std::optional<std::pair<glm::vec3, uint8_t>> {
             if (glm::distance(a, b) < 1) return std::nullopt;
@@ -1459,8 +1459,8 @@ struct EffectsView {
     }
     // One bullet: the weapon's "fire" events in the gun model's world frame `gun` (tru.exe: the weapon instance's anim
     // events, segment fields its markers: muzzle -10 / -1 / -30 flashes, -13 ejection port), once per trigger pull
-    // (`flash`: not per shotgun pellet), then the ammo's hit object (ammo data +0x3C, +0xA8 under water: 0x6C64D0 ->
-    // 0x6B7030) at the impact with Z on the normal, filtered by the surface material (bodies: 23, flesh / blood [I]).
+    // (`flash`: not per shotgun pellet), then the ammo's hit object (ammo data +0x3C hitObject, +0xA8 hitObjectUnderwater under water: 0x6C64D0 Weapon_HitscanHit ->
+    // 0x6B7030 Weapon_SpawnHitObject) at the impact with Z on the normal, filtered by the surface material (bodies: 23, flesh / blood [I]).
     void shot(const ou::game::World& w, const std::string& weapon, const glm::mat4& gun, bool flash, glm::vec3 from, glm::vec3 to,
               bool body, bool hit, bool wet) {
         const glm::vec3 d = to - from;
@@ -1471,7 +1471,7 @@ struct EffectsView {
             if (const auto* fire = g->clip(wet ? "fire_submerged" : "fire"); fire || (fire = g->clip("fire")))
                 system.play(g, *fire, gun, -1, 0, to); // tracers end at -100 [I]
         if (!hit) return;
-        const auto ammo = names.find(library->dataU16(weapon, 0xE6)); // weapon data +0xE6: ammo object (game::loadWeapon)
+        const auto ammo = names.find(library->dataU16(weapon, 0xE6)); // weapon data +0xE6 ammoObject: ammo object (game::loadWeapon)
         if (ammo == names.end()) return;
         const auto obj = names.find(library->dataU16(ammo->second, wet ? 0xA8 : 0x3C));
         const auto fx = obj == names.end() ? nullptr : library->get(obj->second);
@@ -1494,9 +1494,9 @@ struct EffectsView {
         system.runVariant(fx, *ev, world, owner, v, mat, b);
     }
     // Clip events of one animated instance between the last tick and this one (30 Hz frames, looping clips wrap). A new
-    // clip (tru.exe 0x43C9C0) first runs the left clip's variant-2 records and its own variant-1 records, whatever their
+    // clip (tru.exe 0x43C9C0 AnimInstance_StartClip) first runs the left clip's variant-2 records and its own variant-1 records, whatever their
     // frame (light fixtures' `on` / `off`, Lara's clip-start sounds).
-    // Each advance fires the records of frames in [time before, time after) (0x43CC10 -> 0x5B26C0, times in frames
+    // Each advance fires the records of frames in [time before, time after) (0x43CC10 AnimLayer_AdvanceAndFireEvents -> 0x5B26C0 AnimEvent_FireRecordsInWindow, times in frames
     // x 0.01); a clip (re)started this tick (`start`: its time at the start, Lara's PlayerState::clipStart) counts from
     // there, and the lead before frame 0 (a request's blend, negative time) fires nothing [O decomp]. Without `start`
     // a new clip counts from before frame 0.
@@ -1543,7 +1543,7 @@ struct EffectsView {
     uint8_t laraFloorMat = 0; // Lara's last floor contact material (events(): kept while she hangs / climbs)
     // Placed objects with class-7 fades (rewards, keys): intro uid -> effects, world matrix.
     std::map<int32_t, std::pair<std::shared_ptr<const ou::fx::ObjectFx>, glm::mat4>> intros;
-    // A reward picked up: its "pickup" list's variant-1 records (tru.exe 0x5B26C0 with variant 0x400 [I: the pickup
+    // A reward picked up: its "pickup" list's variant-1 records (tru.exe 0x5B26C0 AnimEvent_FireRecordsInWindow with variant 0x400 [I: the pickup
     // script's request]) start its fade out (class 7: 0 -> 1 over 35 frames); it is hidden when the fade ends.
     void pickedUp(int32_t uid) {
         const auto it = intros.find(uid);
@@ -1556,7 +1556,7 @@ struct EffectsView {
         const auto& c = w.combat();
         const std::string gun(ou::game::weaponObject(c.weapon));
         int flashed = 0; // hands whose fire events ran this tick: one flash per trigger pull, not per pellet
-        laraShot = true; // her weapon's records count as hers (0x547B40: the instance's parent +0x214 is the player)
+        laraShot = true; // her weapon's records count as hers (0x547B40 FX_RunEffectCommand: the instance's parent +0x214 parent_214 is the player)
         for (const auto& s : c.shots) {
             shot(w, gun, s.gun, !s.impact && !(flashed & (1 << s.hand)), s.from, s.to, s.target != nullptr, s.hit, w.submerged());
             flashed |= 1 << s.hand;
@@ -1573,9 +1573,9 @@ struct EffectsView {
         };
         const auto &ps = w.player().state(), &pp = w.previous();
         if (const auto* clip = w.anims().find(ps.clip)) {
-            // Lara's material (0x6F06B0 reads instance +0x186): the floor face's, 2 with the feet under a water surface
+            // Lara's material (0x6F06B0 Lara_UpdateSurfaceMaterial reads instance +0x186 material_186): the floor face's, 2 with the feet under a water surface
             // [I: swimming], 3 under water [I]. +0x186 is the contact face's material from her last collision update
-            // (0x5DCE20), 0xFF with no contact: in the air and on the landing tick (Wine fall / jump sound logs: material
+            // (0x5DCE20 Instance_GroundCheck), 0xFF with no contact: in the air and on the landing tick (Wine fall / jump sound logs: material
             // 255 for S1033's records and the landing's frame 0, 1 once standing) [O]. Ours: the previous tick's contact
             // (feet within 4 units of the floor); hanging / climbing keeps the last floor's [I: tru takes the ledge's
             // face; the bedroom wall read 1 as its floor].
@@ -1636,7 +1636,7 @@ struct EffectsView {
                        [&] { return pose.empty() ? e->pose(1.0) : pose; }, enemyOwner(e->uid()), restarted ? std::optional<double>(0.0) : std::nullopt);
         }
         // Script objects (switches, doors, uber objects, anim-graph objects such as light fixtures): their clips' events
-        // as the characters' (tru.exe runs every instance's animation events, 0x5BA0D0), owner = intro uid.
+        // as the characters' (tru.exe runs every instance's animation events, 0x5BA0D0 AnimEvents_RunKeyFrameRange), owner = intro uid.
         // Uber objects: one entry per section instance running a clip (each has its own anim component).
         std::map<std::pair<int32_t, int>, ObjectClipAt> seen;
         for (const auto& oc : w.objectClips()) {
@@ -1652,7 +1652,7 @@ struct EffectsView {
                        oc.loop ? std::max(oc.duration, 1e-3) : 1e9, 0, oc.model,
                        [&] { return pose.empty() ? w.objectBones(oc.uid, oc.section) : pose; }, oc.uid);
         }
-        for (const auto& [key, l] : objectClipAt) // clips that ended: their variant-2 records (0x43C9C0 on the next clip)
+        for (const auto& [key, l] : objectClipAt) // clips that ended: their variant-2 records (0x43C9C0 AnimInstance_StartClip on the next clip)
             if (!seen.contains(key)) {
                 std::vector<glm::mat4> b;
                 variant(library->get(l.object), l.clip, 2, 0, l.model, b, [&] { return w.objectBones(key.first, key.second); }, key.first);
@@ -1709,7 +1709,7 @@ struct EffectsView {
         }
         snowCoat.build(precipFrame, vertices, batches);
         fo.fxVertices = vertices, fo.fxBatches = batches;
-        // Sun-glare filters fade while the owner point is occluded (0x535C50): a collision ray from the camera [I].
+        // Sun-glare filters fade while the owner point is occluded (0x535C50 FX_ScreenFilterOwnerVisible): a collision ray from the camera [I].
         const glm::mat4 viewProj = cam.projection(aspect) * cam.view();
         system.screenFilter(cam.position, w.player().state().pos, filter, &viewProj, [&](const glm::vec3& p) {
             const glm::vec3 d = p - cam.position;
@@ -1719,7 +1719,7 @@ struct EffectsView {
         fo.screenFilter = filter.active() ? &filter : nullptr;
         finishFog(fo, &effectFog);
     }
-    // Under water (docs/RENDERING.md "Under water"; tru.exe 0x6D9DA0, 0x5C1F50, 0x5C78A0, 0x5C7CA0): while Lara is in a
+    // Under water (docs/RENDERING.md "Under water"; tru.exe 0x6D9DA0 Underwater_UpdateState, 0x5C1F50 Unit_GetFogSet, 0x5C78A0 Unit_ApplyOwnScreenFilter, 0x5C7CA0 Unit_BlendNeighbourLooks): while Lara is in a
     // water volume, the camera unit's water look below its surface (full-screen pass, fog set + the filters' fog, the
     // deep / surface screen filters by depth, enter / leave lists on Lara) and less than 600 units above it (the
     // surface filter, the pass fading out). Before frame(): it passes waterFilters on.
@@ -1727,7 +1727,7 @@ struct EffectsView {
         ou::scene::Environment env; // the water* fields, the unit fog set
         std::shared_ptr<const ou::fx::FilterResource> filter[2]; // deep, surface
         // The unit's own filter (Environment::filter) without its ColorDOF block: tru.exe draws ColorDOF only with
-        // the EnableDepthOfField display setting (0x516E70, device manager +0x182), off by default and in the Wine
+        // the EnableDepthOfField display setting (0x516E70 PCColorDOFEffect_Accumulate, device manager +0x182), off by default and in the Wine
         // reference [O]. Its Finish (bloom) and fog blocks apply.
         std::shared_ptr<const ou::fx::FilterResource> own;
         bool outdoor = false; // the time of day applies (render::timeOfDayApplies)
@@ -1752,7 +1752,7 @@ struct EffectsView {
         }
         return it->second;
     }
-    // The camera unit's look blended with its loaded neighbours' at Lara (game::unitLook, tru.exe 0x5C7CA0; RENDERING.md
+    // The camera unit's look blended with its loaded neighbours' at Lara (game::unitLook, tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks; RENDERING.md
     // "Neighbour units"): FrameOptions::unitLook, the fog set below, the Original preset's far plane.
     ou::scene::Environment look;
     void updateLook(const ou::game::World& w) {
@@ -1812,7 +1812,7 @@ struct EffectsView {
         }
     }
     ou::render::Underwater underwater;
-    ou::render::UnderwaterRays rays; // the camera unit's light rays (tru.exe 0x6D8C20), reset on a unit change
+    ou::render::UnderwaterRays rays; // the camera unit's light rays (tru.exe 0x6D8C20 Water_DrawUnderwaterPass), reset on a unit change
     std::string raysUnit;
     bool submerged = false;
     glm::vec3 waterAt{0};
@@ -1827,10 +1827,10 @@ struct EffectsView {
         fo.exteriorOrigin = w.exteriorOrigin(); // the sky follows the camera (FrameOptions::exteriorOrigin)
         const glm::vec3 lara = w.player().state().pos, eye = cam.position;
         bool under = false;
-        float ownWeight = 1; // the unit's own filter (0x5C78A0): crossfaded with the water filters near / under water
+        float ownWeight = 1; // the unit's own filter (0x5C78A0 Unit_ApplyOwnScreenFilter): crossfaded with the water filters near / under water
         underwater = {};
         system.spritesBelowZ = 1e30f;
-        // tru.exe 0x5EA200: only the water Lara is in, against its wave surface at the eye (the l2 yacht deck lies inside
+        // tru.exe 0x5EA200 Water_GetCameraDepthUnderSurface: only the water Lara is in, against its wave surface at the eye (the l2 yacht deck lies inside
         // the sea's box, under its top, but above the waves: no water look there); render::eyeUnderWater: no bottom test
         // while water holds the eye, so l1's sea (l1_seatop's box down to -7177 over l1_seafloor's) stays under water down
         // to the bed instead of losing the whole look 30 m down.
@@ -1841,9 +1841,9 @@ struct EffectsView {
             const auto eu = ou::render::eyeUnderWater(eye, lo, hi, ew->surface, fo.waterVolumes);
             const float h = eu.height, d = std::abs(h);
             under = eu.under;
-            // Above the surface (0x6D9DA0): only less than 600 over it and looking down into the water, acos(the camera
-            // matrix's row 2 z = forward z) > 2.0 rad (0x5EA200 → 0x431CA0 = acos); a level view while treading or
-            // swimming at the surface gets no pass. [U]: its third gate, 0x69E270 (the water's +0x2D0 → +0x2EC flags +0x7C
+            // Above the surface (0x6D9DA0 Underwater_UpdateState): only less than 600 over it and looking down into the water, acos(the camera
+            // matrix's row 2 z = forward z) > 2.0 rad (0x5EA200 Water_GetCameraDepthUnderSurface → 0x431CA0 Math_Acos = acos); a level view while treading or
+            // swimming at the surface gets no pass. [U]: its third gate, 0x69E270 Water_HasFlag7CBit1 (the water's +0x2D0 flexComponent → +0x2EC flags +0x7C
             // bit 1), is not applied.
             const bool lookingDown = cam.forward().z < std::cos(2.0f);
             underwater.strength = under ? 1.0f : xy && lookingDown && h > 0 && h < 600 ? 1.0f - h / 600.0f : 0.0f;
@@ -1854,7 +1854,7 @@ struct EffectsView {
             // of the gamma scene before the medium relit and fogged it (RENDERING.md "Under water"). The unit's own
             // filter stays off under water as in tru.exe; effect filters still run.
             const bool enhancedUnder = under && fo.water == ou::render::WaterQuality::Enhanced;
-            if (range > 0) { // 0 range: no water filters, the unit's own stays (0x5C78A0)
+            if (range > 0) { // 0 range: no water filters, the unit's own stays (0x5C78A0 Unit_ApplyOwnScreenFilter)
                 const float ws = 1.0f - std::min(d, range) / range;
                 if (!enhancedUnder) waterFilters.push_back({uw.filter[1].get(), ws});
                 if (under && !enhancedUnder) waterFilters.push_back({uw.filter[0].get(), 1.0f - ws});
@@ -1866,7 +1866,7 @@ struct EffectsView {
         system.cameraUnderwater = under; // particle defs' water side (fx::ParticleDef::water): bubbles only under water
         if (uw.own && ownWeight > 0) waterFilters.push_back({uw.own.get(), ownWeight});
         std::copy(&uw.env.waterPass[0][0], &uw.env.waterPass[0][0] + 8, &underwater.pass[0][0]);
-        // The fog set (0x5C1F50: under water the water set), replaced by the filters' fog blocks as far as their
+        // The fog set (0x5C1F50 Unit_GetFogSet: under water the water set), replaced by the filters' fog blocks as far as their
         // weights go (finishFog).
         fogValid = look.valid;
         fogBase.nearZ = under ? look.waterFogNear : look.fogNear, fogBase.farZ = under ? look.waterFogFar : look.fogFar;
@@ -1894,7 +1894,7 @@ struct EffectsView {
             rays.reset(r), raysUnit = unit.name;
         }
         rays.step(dt);
-        // 0x6D8C20 draws them only fully under water, with the volume's waves; weight 1 - murk / 0.7 (murk 0). Enhanced
+        // 0x6D8C20 Water_DrawUnderwaterPass draws them only fully under water, with the volume's waves; weight 1 - murk / 0.7 (murk 0). Enhanced
         // water draws abyssal-garden's W_RAYS shafts instead (underwater.glsl agRays): TRU's white columns added over the
         // fogged gamma frame were a second, pale layer of streaks over the upper half.
         if (under && fo.water != ou::render::WaterQuality::Enhanced)
@@ -1927,7 +1927,7 @@ struct EffectsView {
 // flash [I] are the scene's first environment lights (StreamedScene::reservedLights), moved every frame through
 // FrameOptions::dynamicLights; pr_grenade's mesh is posed at the live grenades. Logs toggles, throws and explosions.
 struct GadgetView {
-    static constexpr int kSlots = 5; // grenades drawn at once (tru.exe tracks 5 attached ones, 0xED0128 cleared by 0x6988E0)
+    static constexpr int kSlots = 5; // grenades drawn at once (tru.exe tracks 5 attached ones, 0xED0128 g_AttachedGrenadeSlots cleared by 0x6988E0)
     std::vector<ou::scene::Light> base, lights; // spot, omni, flash
     std::vector<ou::scene::Vertex> scratch;
     glm::vec3 flashAt{0};
@@ -1951,7 +1951,7 @@ struct GadgetView {
             lights = base;
             streamed.reservedLights = base;
         }
-        // The grapple's hook (g_grapple data +0xF8: object 77) [O]; its model's prongs point along +Y.
+        // The grapple's hook (g_grapple data +0xF8 hookObject: object 77) [O]; its model's prongs point along +Y.
         if (auto hk = ou::formats::loadDrmScene(bf, "pc-w\\pr_grapplinghook.drm"); !hk.meshes.empty()) {
             streamed.hook.textures = std::move(hk.textures), streamed.hook.materials = std::move(hk.materials);
             streamed.hook.shaders = std::move(hk.shaders);
@@ -1991,7 +1991,7 @@ struct GadgetView {
         lights = base; // same sizes: no allocation
         const auto [pos, dir] = w.flashlightPose(alpha);
         for (int i = 0; i < 2; ++i) {
-            if (!w.flashlight || (i == 0 && !w.flashlightSpot())) continue; // omni alone outside spot units (0x6B17C0)
+            if (!w.flashlight || (i == 0 && !w.flashlightSpot())) continue; // omni alone outside spot units (0x6B17C0 Flashlight_UpdateMode)
             auto& l = lights[size_t(i)];
             for (int c = 0; c < 3; ++c) l.position[c] = pos[c], l.direction[c] = dir[c];
         }
@@ -2076,7 +2076,7 @@ bool quickLoad(ou::game::World& w, const std::string& slot) {
 // Scripts request tracks with `music` natives (script::Runtime::MusicRequest: unit scripts called from soundvolumes,
 // cinematics); a crossfade is a Play in one slot and a Stop in another. Without any request the unit's own
 // "<unit>_mus_01" plays in slot 0 [I]. The music variables are the script runtime's gamebase values (tru.exe keeps one
-// array, 0xCCB560, for scripts and the sequencer; AUDIO.md §5.3, §9.4). The main menu's title music is a SoundPlex
+// array, 0xCCB560 g_MusicVariables, for scripts and the sequencer; AUDIO.md §5.3, §9.4). The main menu's title music is a SoundPlex
 // stream, not the music player: its own voice.
 struct Music {
     std::unique_ptr<ou::audio::MusicPlayer> player;
@@ -2196,7 +2196,7 @@ std::optional<ou::ui::Nav> scriptNav(const ou::game::Actions& a, const ou::game:
     return std::nullopt;
 }
 
-// The main menu's medsea_loop.bik (frontend 0x5DAE20 replays it through the movie player 0x4A12B0 while the menu runs).
+// The main menu's medsea_loop.bik (frontend 0x5DAE20 MAIN_FrontEnd replays it through the movie player 0x4A12B0 MOVIE_Play while the menu runs).
 // Its sound track loops with it: decoded once, trimmed / padded to the movie's duration so both share one period.
 class MenuMovie {
 public:
@@ -2313,7 +2313,7 @@ int main(int argc, char** argv) {
 
     // ---- load: simulation data first (no window needed to fail early) ----
     std::optional<ou::game::InputScript> script;
-    std::optional<ou::game::StickRateFilter> moveFilter; // tru.exe 0x483520's move stick pair filter (Game.hpp)
+    std::optional<ou::game::StickRateFilter> moveFilter; // tru.exe 0x483520 StickRateFilter_Update's move stick pair filter (Game.hpp)
     std::optional<ou::app::Autopilot> autopilot; // --autopilot: steers Lara by a plan and records the input script
     std::vector<std::pair<int32_t, int16_t>> reportedCalls; // --report-objects
     std::optional<ou::platform::EventLog> replay; // --replay-input: recorded device events instead of the devices
@@ -2436,7 +2436,7 @@ int main(int argc, char** argv) {
         world->enemies().setBigfile(&bf);
         // Pad rumble sequences and camera shakes (game/Feedback.hpp), and the effect records' rumble commands: 0xD by
         // name, 0xE / 0xF the shocks, 0x10 motor 1 by distance ((8000 - d) * a1 / 8000, + 50 up to a1, from Lara [I]);
-        // records flagged player-only (0xD a1, else a3) only for Lara or her weapons (0x547B40).
+        // records flagged player-only (0xD a1, else a3) only for Lara or her weapons (0x547B40 FX_RunEffectCommand).
         try {
             if (auto t = bf.read("pc-w\\padshock\\padshocklib.tfb")) world->rumble.setLibrary(ou::game::parsePadshockLib(*t));
             if (auto d = bf.read("pc-w\\camerashakes.drm")) world->cameraShake.setLibrary(ou::game::parseCameraShakes(*d));
@@ -2749,7 +2749,7 @@ int main(int argc, char** argv) {
                      opt.gfx.fsr ? g.fsrQuality.c_str() : "off", int(opt.gfx.effects), g.tonemap.c_str(), g.timeOfDay.c_str(), g.dayLength);
     };
     // AUDIO/VISUAL > LANGUAGE (locale::kInstallLanguages order, its names in the current text). A switch applies at once as
-    // tru.exe 0x49A900 (spec mask, locals.bin reload): menus and prompts redraw in the new text, voice lines and
+    // tru.exe 0x49A900 Localization_SetLanguage (spec mask, locals.bin reload): menus and prompts redraw in the new text, voice lines and
     // cinematics read the language's records from their next stream on.
     bool languageChanged = false; // prompts to rebuild (nav)
     auto fillLanguages = [&] {
@@ -2809,7 +2809,7 @@ int main(int argc, char** argv) {
     };
     applyVolumes();
     // Main menu sound: the title music (Music::title) and medsea_loop.bik's own track (movie volume = category 25 of
-    // globalsoundinfo, which sits under the SfxVolume category: Bus::Sfx [I: 0x4A0F20 BinkSetVolume]).
+    // globalsoundinfo, which sits under the SfxVolume category: Bus::Sfx [I: 0x4A0F20 Movie_SetVolume BinkSetVolume]).
     ou::audio::VoiceId menuAmbience = 0;
     bool soundHeld = false; // Mixer::setWorldPaused state
     auto menuAudio = [&](bool on, const char* why) {
@@ -2827,8 +2827,8 @@ int main(int argc, char** argv) {
                          double(menuMovie->sound()->frames()) / menuMovie->sound()->sampleRate);
         }
     };
-    // Leaving play, starting a game, loading one, a level end's chapter change: everything stops (tru.exe 0x593D10 on
-    // level change 0x5DF760 / 0x5DF8C0 and on quitting 0x5DAB40), the music requests still queued go with it, and the
+    // Leaving play, starting a game, loading one, a level end's chapter change: everything stops (tru.exe 0x593D10 SOUND_StopAllWorldSounds on
+    // level change 0x5DF760 GAMELOOP_LevelChange / 0x5DF8C0 GAMELOOP_RequestLevelChangeByName and on quitting 0x5DAB40 GAMELOOP_ProcessModeChange), the music requests still queued go with it, and the
     // unit music starts afresh.
     auto resetAudio = [&](const char* why) {
         world->script().stopAudio();
@@ -2980,8 +2980,8 @@ int main(int argc, char** argv) {
         if (pad != padActive) padActive = pad, refreshPrompts();
     };
     // The loading screen stays up until its level load is done: World::onLoadWait redraws it while the units load
-    // (tru.exe 0x5DDDF0 each Sleep(5)), its emblem turning and its texts revealed (ui::drawLoading). Then the game fades
-    // in from black over 30 frames (0x5DE040's end: GAMELOOP_SetScreenWipe(9, 100, 0), (9, 0, 30); frames at 30/s as
+    // (tru.exe 0x5DDDF0 MainG2_LoadingFrame each Sleep(5)), its emblem turning and its texts revealed (ui::drawLoading). Then the game fades
+    // in from black over 30 frames (0x5DE040 GAMELOOP_LoadLevelAndWait's end: GAMELOOP_SetScreenWipe(9, 100, 0), (9, 0, 30); frames at 30/s as
     // the death wipe's [I]) while the loading screen fades out over it, still animating [O-runtime Wine captures: the
     // loading screen seen over the dark game for ~1 s; I: 1 s, linear].
     bool running = true;
@@ -3055,7 +3055,7 @@ int main(int argc, char** argv) {
         }
     };
     // While a level load waits for its units: the window keeps answering (only quits are taken; input waits for the
-    // game), decoded unit scenes go to the GPU and the loading screen is drawn again (tru.exe 0x5DDDF0, Sleep(5)).
+    // game), decoded unit scenes go to the GPU and the loading screen is drawn again (tru.exe 0x5DDDF0 MainG2_LoadingFrame, Sleep(5)).
     world->onLoadWait = [&] {
         SDL_PumpEvents();
         SDL_Event e;
@@ -3141,7 +3141,7 @@ int main(int argc, char** argv) {
             [[fallthrough]];
         case Action::NewGame:
             std::fprintf(stderr, "ou-game: new game\n");
-            if (!opt.noMovies) playMovieQuiet("explode.bik"); // frontend state 8 PlayNewGameMovie (tru.exe 0x5DB110)
+            if (!opt.noMovies) playMovieQuiet("explode.bik"); // frontend state 8 PlayNewGameMovie (tru.exe 0x5DB110 Frontend_PlayNewGameMovie)
             world->treasureHunt = false;
             startChapter(0, false);
             break;
@@ -3483,7 +3483,7 @@ int main(int argc, char** argv) {
                                   : script    ? script->at(appTicks)
                                   : autopilot ? autopilot->step(appTicks, *world)
                                               : ou::game::readDevices(opt.controls, devices);
-            // tru.exe samples the frame's input (0x483520) with the move stick pair filter, dt = the wall time since its
+            // tru.exe samples the frame's input (0x483520 StickRateFilter_Update) with the move stick pair filter, dt = the wall time since its
             // last update in 30 Hz frames: live, this frame's time on its first tick (the devices were read once for the
             // frame; later ticks see no step); a Wine case's recorded dt ("frame_dt"); else a tick (0.5). A script carrying
             // the recorded stick record replays the filter's output already.
@@ -3499,11 +3499,11 @@ int main(int argc, char** argv) {
             // A take's recorded camera heading ("camera_yaw"): tru.exe's free camera turns during the take and the stick
             // is read against it, so the pin follows it per tick (harness only; the camera view itself stays pinned).
             if (script && script->cameraYawRecord()) world->pinStickYaw(script->cameraYaw(appTicks));
-            if (script) // and its camera matrix rows ("camera_rows"): the chart's camera axes (stick class 0x6F89A0)
+            if (script) // and its camera matrix rows ("camera_rows"): the chart's camera axes (stick class 0x6F89A0 InputController_UpdateStickDirectionClass)
                 if (auto rows = script->cameraRows(appTicks)) world->pinCameraRows(rows);
             ++appTicks;
             if (const bool hold = audioOn && menus.screen() != ou::ui::Screen::None && !menus.mainMenu(); hold != soundHeld) {
-                mixer.setWorldPaused(soundHeld = hold); // pause menu / PDA (tru.exe 0x5D4780 -> 0x5874B0)
+                mixer.setWorldPaused(soundHeld = hold); // pause menu / PDA (tru.exe 0x5D4780 PauseMenu_Open -> 0x5874B0 SOUND_PauseWorldSound)
                 std::fprintf(stderr, "ou-game: tick %llu world sound %s (%zu voices)\n", (unsigned long long)world->ticks(),
                              hold ? "held" : "resumed", mixer.activeVoices());
             }
@@ -3572,7 +3572,7 @@ int main(int argc, char** argv) {
                 ou::game::setSeaSwell(nullptr, nullptr);
             world->tick(a);
             if (chartShadow && !menus.mainMenu()) chartShadow->tick(*world, a, keyMove);
-            // A death restored the checkpoint save: the level reload stops every sound (tru.exe 0x5DAB40 -> 0x593D10) and
+            // A death restored the checkpoint save: the level reload stops every sound (tru.exe 0x5DAB40 GAMELOOP_ProcessModeChange -> 0x593D10 SOUND_StopAllWorldSounds) and
             // the music / reverb are the save's again, as after a load.
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
@@ -3607,7 +3607,7 @@ int main(int argc, char** argv) {
                 if (const auto& k = opt.camera)
                     tc.position = {(*k)[0], (*k)[1], (*k)[2]}, tc.lookAt({(*k)[3], (*k)[4], (*k)[5]}), tc.up = {(*k)[6], (*k)[7], (*k)[8]};
                 if (opt.camera && (*opt.camera)[9] > 0) tc.verticalFovDeg = (*opt.camera)[9];
-                // after the prims, as 0x547807 after their update loop; music variable 2 = the rain bus (0x583D30)
+                // after the prims, as 0x547807 after their update loop; music variable 2 = the rain bus (0x583D30 Music_SetVariable)
                 if (const auto v = effects.weatherTick(*world, tc)) world->script().gameValues()[2] = *v;
             }
             if (const auto* b = world->ridden(); b || bikePhase != "parked") { // bike phase changes + 1 Hz while riding
@@ -3812,8 +3812,8 @@ int main(int argc, char** argv) {
             for (auto& w : world->warnings) std::fprintf(stderr, "ou-game: warning: %s\n", w.c_str());
             world->warnings.clear();
         }
-        // Pad rumble (game/Feedback.hpp): the last tick's motors, 0 in menus or with VIBRATION off (0x4817B0 times
-        // DAT_008904C4), 0 -> 65535 on SDL's low (left) / high (right) frequency motors as XInput's (0x484940). A running
+        // Pad rumble (game/Feedback.hpp): the last tick's motors, 0 in menus or with VIBRATION off (0x4817B0 Rumble_Tick times
+        // 0x8904C4 g_VibrationEnabled), 0 -> 65535 on SDL's low (left) / high (right) frequency motors as XInput's (0x484940 PCXInputDevice::SetMotors). A running
         // rumble is renewed every 0.1 s for 0.25 s, so a stalled game stops shaking the pad.
         {
             const auto m = world->rumble.motors();
@@ -3871,7 +3871,7 @@ int main(int argc, char** argv) {
         cam.lookAt(c.target);
         cam.up = c.up;
         // Camera shake (game/Feedback.hpp): rendered only, between the last two ticks; camera-local translation and
-        // rotation (0x5EEA10; x right, y down, z forward; [I] rotation order z, y, x) and FOV (0x5E2150, 0.1 .. 3.0416 rad).
+        // rotation (0x5EEA10 Camera_ApplyShake; x right, y down, z forward; [I] rotation order z, y, x) and FOV (0x5E2150 AnchoredCamera::GetFov, 0.1 .. 3.0416 rad).
         if (const auto sh = world->cameraShake.offset(float(clock.alpha()));
             !opt.camera && (sh.move != glm::vec3(0) || sh.turn != glm::vec3(0) || sh.fov != 0)) {
             const glm::vec3 f = glm::normalize(c.target - c.position), r = glm::normalize(glm::cross(f, c.up)), down = glm::cross(f, r);
@@ -3886,7 +3886,7 @@ int main(int argc, char** argv) {
             if ((*k)[9] > 0) cam.verticalFovDeg = (*k)[9];
             if ((*k)[10] > 0) cam.nearZ = (*k)[10];
         }
-        if (audioOn) // halfway between the camera and Lara (tru.exe 0x57FD50, ou::audio::kSoundListenerToPlayer)
+        if (audioOn) // halfway between the camera and Lara (tru.exe 0x57FD50 SoundListener_Update, ou::audio::kSoundListenerToPlayer)
             mixer.setListener({glm::mix(c.position, s.pos, ou::audio::kSoundListenerToPlayer), glm::normalize(c.target - c.position), {0, 0, 1}});
 
         // Presented frames: with frame generation the real ones (fpsFrames) plus the generated ones in between.
@@ -4296,7 +4296,7 @@ int main(int argc, char** argv) {
         effects.todSeconds = waveSeconds;
         effects.todClearSky = fo.weather.kind == ou::render::Weather::Kind::None && world->currentUnit().data.weatherObject.empty();
         if (!mainMenu) effects.water(cam, float(w) / float(std::max(1, h)), float(dt), *world, fo, opt.gfx.effects, warnings);
-        // Original: the camera's far plane is the blended unit look's (0x5C7CA0 -> view +0x3C; l4_ballcourt 113 570 [O]).
+        // Original: the camera's far plane is the blended unit look's (0x5C7CA0 Unit_BlendNeighbourLooks -> view +0x3C farPlane; l4_ballcourt 113 570 [O]).
         // Enhanced keeps 200 000 but never less than the look's: the exterior (l1_seatop's 240 000-unit sky dome) cut
         // by a nearer far plane showed the clear colour through a round hole in the middle of the view.
         if (!mainMenu && fo.unitLook && fo.unitLook->farPlane > 0 &&

@@ -29,34 +29,34 @@ struct VehicleIntro {
 // list) and its default tuning record (+0x10 -> 0x20C bytes, tru.exe Bike +0x4C4); the model's wheel spheres / markers;
 // the skeleton's axle bones. What is inferred is marked [I].
 struct BikeTuning {
-    float maxSpeed = 5008.0f;       // record +0x00 40 mph -> units/s (280 units = 1 m, tru.exe 0x105B30C)
-    float stopSpeed = 250.4f;       // +0x04 2 mph: slower = stopped (brake holds, back = reverse; 0x790E40)
+    float maxSpeed = 5008.0f;       // record +0x00 40 mph -> units/s (280 units = 1 m, tru.exe 0x105B30C g_BikeSpeedMphScale)
+    float stopSpeed = 250.4f;       // +0x04 2 mph: slower = stopped (brake holds, back = reverse; 0x790E40 Vehicle_UpdateDriveState)
     float steerFraction = 0.3f;     // +0x1C: the steering limits blend over [steerFraction, 1] * maxSpeed
     float steerLow = 0.5236f, steerHigh = 0.1745f;       // +0x10 / +0x14: front wheel limit, 30 / 10 degrees
     float steerRateLow = 1.658f, steerRateHigh = 1.309f; // +0x18 / +0x1B4: 95 / 75 degrees/s
-    float brakeRamp = 1.25f;        // +0x30: seconds for the brakes to bite fully (0x792900 states 3 / 5)
-    float maxTilt = 0.7418f;        // +0x40 42.5 degrees: the body's tilt limit (0x795080 constraint)
-    // Engine (0x791D10): torque (N m) quadratic through (rpm, torque) at +0x78 / +0x90, +0x7C / +0x94, +0x80 / +0x98,
-    // none above the top rpm; one gear (+0x70 count 1, ratio +0x54); rpm = top rpm at top speed (0x78F860).
+    float brakeRamp = 1.25f;        // +0x30: seconds for the brakes to bite fully (0x792900 Vehicle_UpdateWheels states 3 / 5)
+    float maxTilt = 0.7418f;        // +0x40 42.5 degrees: the body's tilt limit (0x795080 Vehicle::Vehicle constraint)
+    // Engine (0x791D10 Vehicle_ComputeEngineTorque): torque (N m) quadratic through (rpm, torque) at +0x78 / +0x90 wheels, +0x7C / +0x94, +0x80 / +0x98,
+    // none above the top rpm; one gear (+0x70 gearCount count 1, ratio +0x54); rpm = top rpm at top speed (0x78F860 Vehicle_ComputeGearRatio).
     float rpm[3] = {1000, 10000, 18000}, torque[3] = {30, 20, 20};
-    float reverseSpeed = 1877.6f;   // +0x74 15 mph, reverse ratio +0x6C 4 against gear +0x54 6: rpm top at 10 mph
-    float gearRatio = 6, reverseRatio = 4, reverseTorque = 20; // +0x54, +0x6C; +0xBC N m in reverse (0x791D10)
-    // Reverse (0x790E40 state 3 -> 2): standing with only the brake held, the reverse gear engages once a frame counter
-    // passes +0x1F8 (6 frames at 30 Hz): 7 frames.
+    float reverseSpeed = 1877.6f;   // +0x74 reverseTorque 15 mph, reverse ratio +0x6C 4 against gear +0x54 6: rpm top at 10 mph
+    float gearRatio = 6, reverseRatio = 4, reverseTorque = 20; // +0x54, +0x6C; +0xBC reverseParam N m in reverse (0x791D10 Vehicle_ComputeEngineTorque)
+    // Reverse (0x790E40 Vehicle_UpdateDriveState state 3 -> 2): standing with only the brake held, the reverse gear engages once a frame counter
+    // passes +0x1F8 reverseDelay (6 frames at 30 Hz): 7 frames.
     float reverseDelay = 7 / 30.f;
-    // Launch / speed burst (0x793680 flag bits 23 / 22, 0x791D10): throttle with the brake or hand brake held revs the
-    // engine from +0x88 to +0x8C rpm over +0x1C4 s (the charge); letting the brake go with the throttle still held
-    // drives for +0x1C0 s with the torque read at the revved rpm, times +0x0C x (charge / +0x1C4).
+    // Launch / speed burst (0x793680 Bike::Update flag bits 23 / 22, 0x791D10 Vehicle_ComputeEngineTorque): throttle with the brake or hand brake held revs the
+    // engine from +0x88 launchRpmLow to +0x8C launchRpmHigh rpm over +0x1C4 launchCharge s (the charge); letting the brake go with the throttle still held
+    // drives for +0x1C0 launchTime s with the torque read at the revved rpm, times +0x0C launchTorque x (charge / +0x1C4).
     float launchRpm[2] = {3000, 18000}, launchCharge = 0.3f, launchTime = 0.1f, launchTorque = 10;
-    float springHz = 1.8f, springDamping = 0.35f; // +0xA4 / +0xA8, times each wheel's +0x18 (0x792900)
-    float forceRaise = 0.7f;        // +0x28: wheel forces act 0.7 x (attach -> contact) above the contact (0x792900)
-    struct Wheel {                  // vehicle data +0x90 list (0x28 bytes) + the model's HInfo
+    float springHz = 1.8f, springDamping = 0.35f; // +0xA4 / +0xA8, times each wheel's +0x18 (0x792900 Vehicle_UpdateWheels)
+    float forceRaise = 0.7f;        // +0x28: wheel forces act 0.7 x (attach -> contact) above the contact (0x792900 Vehicle_UpdateWheels)
+    struct Wheel {                  // vehicle data +0x90 wheels list (0x28 bytes) + the model's HInfo
         float rest = 0;             // +0x00 suspension ray beyond the radius (spring rest), units
-        float friction = 0;         // +0x08 [I: the tyres' friction peak]
+        float friction = 0;         // +0x08 frictionScale [I: the tyres' friction peak]
         float brake = 0;            // +0x0C brake friction [I: units/frame^2 per mass share]
         float slide = 0;            // +0x10 hand brake friction (record +0x52 bit 2), the same units
         float drive = 0;            // +0x14 share of the engine torque
-        float springScale = 1;      // +0x18 spring frequency factor
+        float springScale = 1;      // +0x18 suspensionTravel spring frequency factor
         uint32_t flags = 0;         // +0x1C bit 0 steered
         uint8_t sphere = 0;         // +0x22
         glm::vec3 attach{0};        // sphere (+0x22 = its head[3]) x, y at marker (+0x23) z, model space
@@ -65,26 +65,26 @@ struct BikeTuning {
     std::vector<Wheel> wheels;
     std::shared_ptr<const physics::ObjectPhysics> body; // motorcycle.drm model 0: chassis primitives and mass
     physics::VehicleSpec vehicle;   // the above for physics::Scene (wheels, engine; vehicle.physics = body)
-    // Fall damage (tru.exe 0x793680): drop below the take-off height (units) and health damage (kDamageAbsolute).
+    // Fall damage (tru.exe 0x793680 Bike::Update): drop below the take-off height (units) and health damage (kDamageAbsolute).
     float fallMin = 3792.67f, fallMid = 4819.85f, fallMax = 4977.88f; // +0x190 / +0x194 / +0x198
-    float damageA = 5, damageB = 100, damageLethal = 1650;           // +0x184 / +0x188 / +0x18C
+    float damageA = 5, damageB = 100, damageLethal = 1650;           // +0x184 fallDamage / +0x188 / +0x18C
     glm::vec3 frontAxle{0, -206.6f, 104.1f}, rearAxle{0, 256.8f, 98.8f}; // model space, bones 5 / 8 of the skeleton
     float wheelRadius = 104.0f;     // axle height in the bind pose
-    // Lean (0x793680): the body's roll servo targets (steer / limit) x min(1, |v| / (leanSpeed x maxSpeed)) x leanMax into
+    // Lean (0x793680 Bike::Update): the body's roll servo targets (steer / limit) x min(1, |v| / (leanSpeed x maxSpeed)) x leanMax into
     // the turn with a wheel on the ground, 0 in the air; it corrects 0.1 of the error per 30 Hz frame [I units: 3/s].
     float leanMax = 0.5236f, leanSpeed = 0.675f; // +0xB0 30 degrees, +0xB8
-    // Air control (0x793680, no wheel on the ground): f = (steer / limit) x v / maxSpeed; a torque +0x44 x f N m about the
-    // body's up and a force +0x48 x f N along its side (record N m / N: x 280^2/30^2 and 280/30^2 into game units).
+    // Air control (0x793680 Bike::Update, no wheel on the ground): f = (steer / limit) x v / maxSpeed; a torque +0x44 airTorque x f N m about the
+    // body's up and a force +0x48 airForce x f N along its side (record N m / N: x 280^2/30^2 and 280/30^2 into game units).
     float airYaw = 300, airSide = 2600;
-    // Stunts (0x790E40 states, 0x792900, 0x7918B0, 0x790920); times in seconds (the record's frames / 30).
-    uint8_t stuntFlags = 5;         // +0x52: bit 0 burnout state 7, bit 2 hand brake slide friction, bit 3 launch wheelie
-    float handBrakeRamp = 0.5f;     // +0x38: the hand brake bites over it
-    float burnoutCharge = 0.2f, burnoutSpin = 52.36f; // +0x34 s; +0x144 500 / 286.48 rad per frame -> rad/s, rear wheel
-    float slideSpeed = 2087;        // +0xE0 15 mph: power slide above it, donut below (units/s)
-    float slideLean = 0.2618f, slideBrakeRamp = 4.25f; // +0xE4 15 degrees, +0x1B8
-    glm::vec3 slidePush{1523.8f, 1015.9f, -160.7f};     // rear wheel, N: +0x1D4 outward, -+0x1D8 back, +0xC4 down
-    float slideIn = 5 / 30.f, slideHold = 10 / 30.f, slideOut = 5 / 30.f; // +0x1E4, +0x1EC, +0x1F4
-    float donutPush = 6750, donutIn = 10 / 30.f, donutLean = 0.1745f;   // +0xEC N rear outward, +0xF4, +0x114 10 degrees
+    // Stunts (0x790E40 Vehicle_UpdateDriveState states, 0x792900 Vehicle_UpdateWheels, 0x7918B0 Vehicle_UpdatePowerSlide, 0x790920 Vehicle_UpdateDonut); times in seconds (the record's frames / 30).
+    uint8_t stuntFlags = 5;         // +0x52 flags: bit 0 burnout state 7, bit 2 hand brake slide friction, bit 3 launch wheelie
+    float handBrakeRamp = 0.5f;     // +0x38 handBrakeBiteTime: the hand brake bites over it
+    float burnoutCharge = 0.2f, burnoutSpin = 52.36f; // +0x34 burnoutSpinUpTime s; +0x144 burnoutWheelSpin 500 / 286.48 rad per frame -> rad/s, rear wheel
+    float slideSpeed = 2087;        // +0xE0 powerSlideMinSpeed 15 mph: power slide above it, donut below (units/s)
+    float slideLean = 0.2618f, slideBrakeRamp = 4.25f; // +0xE4 powerSlideExitSpeed 15 degrees, +0x1B8
+    glm::vec3 slidePush{1523.8f, 1015.9f, -160.7f};     // rear wheel, N: +0x1D4 powerSlidePushOut outward, -+0x1D8 powerSlidePushBack back, +0xC4 powerSlideLean down
+    float slideIn = 5 / 30.f, slideHold = 10 / 30.f, slideOut = 5 / 30.f; // +0x1E4 powerSlideFramesIn, +0x1EC powerSlideFramesHold, +0x1F4
+    float donutPush = 6750, donutIn = 10 / 30.f, donutLean = 0.1745f;   // +0xEC donutForce N rear outward, +0xF4 donutRampFrames, +0x114 10 degrees
     // [I] Jolt's tyres let the data's stunt pushes spin the bike round several times a second (the exe's wheel
     // constraints and donut anchor body hold it): the spin is capped in a power slide / donut.
     float stuntYawRate = 2.5f;      // rad/s
@@ -101,7 +101,7 @@ extern const std::vector<std::string_view> kBikeClipNames;
 enum class BikePhase : uint8_t { Parked, Mount, Ride, Dismount };
 std::string_view bikePhaseName(BikePhase p);
 
-// Stunts (0x790E40 states 7 / 11 / 10); the launch wheelie of the record's flags is off in the data (+0x52 bit 3 clear).
+// Stunts (0x790E40 Vehicle_UpdateDriveState states 7 / 11 / 10); the launch wheelie of the record's flags is off in the data (+0x52 bit 3 clear).
 enum class BikeStunt : uint8_t { None, Burnout, PowerSlide, Donut };
 
 struct Bike {
@@ -118,7 +118,7 @@ struct Bike {
     float airT = -1, landT = -1; // seconds since the take-off / the landing, -1 = none
     float brakeT = 0;     // seconds the brakes have been on (BikeTuning::brakeRamp)
     float rpm = 0, throttle = 0; // engine, as of the last step
-    float launchCharge = 0, launchT = -1, launchRpm = 0; // s revved (+0x43C); s since the launch (+0x778), -1 none; its rpm (+0x770)
+    float launchCharge = 0, launchT = -1, launchRpm = 0; // s revved (+0x43C); s since the launch (+0x778), -1 none; its rpm (+0x770 launchRpm_770)
     float reverseT = 0;   // seconds the brake has been held at a standstill (BikeTuning::reverseDelay)
     BikeStunt stunt = BikeStunt::None;
     float stuntT = 0;     // seconds in the stunt (burnout: the charge)

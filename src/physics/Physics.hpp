@@ -30,66 +30,66 @@ enum class PrimKind : uint8_t { Sphere, Box, Capsule };
 // One HInfo collision primitive of a model segment (sphere 0x24, box 0x50, capsule 0x40 bytes).
 struct Prim {
     PrimKind kind = PrimKind::Box;
-    uint8_t head[4] = {};   // the flag bytes (sphere +0, box +0x30, capsule +0x20); head[1] & 1 = solid [I]
+    uint8_t head[4] = {};   // the flag bytes (sphere +0, box +0x30 flags, capsule +0x20 flags); head[1] & 1 = solid [I]
     int segment = 0;        // model segment (bone) whose frame `pos`/`rot` are in
     vec3 pos{0};
     quat rot{1, 0, 0, 0};
-    vec3 size{0};           // box: full side lengths (tru.exe box inertia 0x4E9100 uses them as such)
+    vec3 size{0};           // box: full side lengths (tru.exe box inertia 0x4E9100 MassProps_SetBoxInertia uses them as such)
     float radius = 0;       // sphere, capsule
     float length = 0;       // capsule, along its local Z [I]
     uint16_t id = 0, mass = 0;
-    // What touching it costs (sphere +0x1C, box +0x3E, capsule +0x32, s16; tru.exe 0x48E040 read by the instance-contact
-    // handler 0x4923C0): 0 on almost every primitive, the traps' blades / flames / grinders carry it.
+    // What touching it costs (sphere +0x1C damage, box +0x3E damage, capsule +0x32 damage, s16; tru.exe 0x48E040 HInfo_GetPrimitiveDamage read by the instance-contact
+    // handler 0x4923C0 Collision_ApplyHazardContactDamage): 0 on almost every primitive, the traps' blades / flames / grinders carry it.
     int16_t damage = 0;
     // Share of a blast's push the primitive's shape takes, in percent (sphere +0x18, box +0x3A, capsule +0x2E, s8;
-    // tru.exe 0x492CC0: 0 = none at all).
+    // tru.exe 0x492CC0 Physics_BlastApplyShapeImpulse: 0 = none at all).
     int8_t blast = 0;
-    // How it floats, in percent (sphere +0x16 / +0x17, box +0x38 / +0x39, capsule +0x2C / +0x2D, s8; tru.exe 0x6AD070
+    // How it floats, in percent (sphere +0x16 buoyancy / +0x17, box +0x38 buoyancy / +0x39, capsule +0x2C buoyancy / +0x2D, s8; tru.exe 0x6AD070 WaterVolume_UpdateContents
     // reads them per primitive in a water volume): `buoyancy` scales the water's density and drags, and a buoyant
-    // primitive in a volume with waves enables (un-fixes) its body (0x4D8FD0); `flow` is the share of the current that
+    // primitive in a volume with waves enables (un-fixes) its body (0x4D8FD0 PhysBody_ClearFixed); `flow` is the share of the current that
     // carries it.
     int8_t buoyancy = 0, flow = 0;
     bool solid() const { return head[1] & 1; }
 };
-// Model marker (dtp Model +0x38 count, +0x3C list, 0x30 bytes): frame of e.g. a joint [I].
+// Model marker (dtp Model +0x38 markerCount count, +0x3C markers list, 0x30 bytes): frame of e.g. a joint [I].
 struct Marker {
     vec3 pos{0}, rot{0}; // model space; Euler radians, R = Rx * Ry * Rz
     uint32_t kind = 0;   // +0x20; 2 on ca_rb_wall_hpole_door ([I] its joint type: 2 = cylindrical in tru.exe)
     int32_t link = -1;   // +0x24
 };
-// HInfo slot-2 marker (0x20 bytes): an effect / attach point in its segment's frame, found by id (tru.exe 0x46DA20;
+// HInfo slot-2 marker (0x20 bytes): an effect / attach point in its segment's frame, found by id (tru.exe 0x46DA20 Instance_GetHInfoMarkerMatrix;
 // effect definitions name it with a negative segment, -id).
 struct HMarker {
     int segment = 0;
     uint16_t id = 0;
     vec3 pos{0}, rot{0}; // segment frame; Euler radians, R = Rx * Ry * Rz [I] (cdc_Matrix_Build_XYZOrder)
-    // +6: the id uber birth records name (tru.exe 0x4705B0 -> 0x46D7D0 compares this word, where the effect / attach
-    // lookup 0x46DA20 compares +4).
+    // +6: the id uber birth records name (tru.exe 0x4705B0 Model_FindHInfoMarkerById_4705B0 -> 0x46D7D0 Model_FindHInfoMarkerById compares this word, where the effect / attach
+    // lookup 0x46DA20 Instance_GetHInfoMarkerMatrix compares +4).
     uint16_t birthId = 0;
 };
-// Engagement record (0x8C bytes; tru.exe [Engagement] 0x6F3C60 tested by Lara's scan 0x719520): where Lara can interact
+// Engagement record (0x8C bytes; tru.exe [Engagement] 0x6F3C60 Engagement_TestRecord tested by Lara's scan 0x719520 Lara_FindEngagementRecord): where Lara can interact
 // with an object. The instance answers query 0x53 with its active set {+0 id, +4 -> records, +8 count}.
 struct Engagement {
     int kind = 0;       // +0: 0 off, 4 pick up (portables), 5 insert into (receptacles), 8 use (switches)
     int segment = -1;   // +4: frame = that segment's, -1 the instance's; also the insert's script argument (vt 49)
-    int shape = 0;      // +0x10: 0 sphere, 1 cylinder (centre = middle), 2 cylinder + facing cone (0x6F3A50)
+    int shape = 0;      // +0x10: 0 sphere, 1 cylinder (centre = middle), 2 cylinder + facing cone (0x6F3A50 Engagement_TestFacingCone)
     vec3 centre{0};     // +0x14, units (the data's centimetres x 3.1605)
     float radius = 0, height = 0; // +0x20 / +0x24, units
-    float heading = 0, half = 0;  // +0x28 / +0x2C, radians: the cone about the frame's Z, measured from +X
-    std::vector<uint16_t> needs;  // +0x6C -> u16 object ids, +0x70 count: Lara must hold one of them (0x6F3BB0)
+    float heading = 0, half = 0;  // +0x28 / +0x2C coneHalfAngle, radians: the cone about the frame's Z, measured from +X
+    std::vector<uint16_t> needs;  // +0x6C -> u16 object ids, +0x70 needCount count: Lara must hold one of them (0x6F3BB0 Player_FindCarriedObject)
 };
 struct EngagementSet {
     int32_t id = -1; // selectable by instance message 0x1B1 (scripts' UseEngagementProperties) when 0 < id < 10000
     std::vector<Engagement> records;
 };
 struct ObjectPhysics {
-    uint32_t oflags = 0;   // ObjectBase +0; bit 0x80000000 = "physical" object family (tru.exe 0x5BF0E0)
+    uint32_t oflags = 0;   // ObjectBase +0; bit 0x80000000 = "physical" object family (tru.exe 0x5BF0E0 OBTABLE_SelectObjectFamily)
     int physClass = -1;    // physical data class (ObjectBase+0xC8: u16 +2 when u16 +4 == 0xB00B), 34 = rigid body
-    // A rigid body's joint limit (physical data +0x2C -> {+4 lo, +8 hi}): prismatic units, hinge degrees.
+    // A rigid body's joint limit (physical data +0x2C jointRecord -> {+4 lo, +8 hi}): prismatic units, hinge degrees.
     struct Limit { float lo = 0, hi = 0; };
     std::optional<Limit> jointLimit;
-    // The rigid body joint's sound (record +0x64 SoundPlex*; +0x61 where it plays: 0 the pivot, 1 on the body, 2 between;
-    // tru.exe 0x6B6440 -> 0x4F2B00, docs/formats/AUDIO.md §9.16) and whether its limit is on (+0x34 bit 0).
+    // The rigid body joint's sound (record +0x64 SoundPlex*; +0x61 soundPlace where it plays: 0 the pivot, 1 on the body, 2 between;
+    // tru.exe 0x6B6440 RigidObject_CreatePhysics -> 0x4F2B00 JointSoundManager::Register, docs/formats/AUDIO.md §9.16) and whether its limit is on (+0x34 jointFlags bit 0).
     std::optional<cdc::Pointer> jointSound;
     uint8_t jointSoundAt = 0;
     bool jointLimitOn = false;
@@ -97,38 +97,38 @@ struct ObjectPhysics {
     std::vector<Prim> prims;
     std::vector<Marker> markers;
     std::vector<HMarker> hmarkers;
-    vec3 boxMin{0}, boxMax{0}; // segment 0's box (dtp segment +0 / +0x10): the model's bounds (tru.exe 0x696B00)
-    // Engagement sets: physical record +0x68 (+0x6C count) of anim-graph objects, +0xA8 (+0xAC) of portables (class 50).
+    vec3 boxMin{0}, boxMax{0}; // segment 0's box (dtp segment +0 / +0x10): the model's bounds (tru.exe 0x696B00 ChunkDoll_GetModelBoxCentre)
+    // Engagement sets: physical record +0x68 engagementSets (+0x6C engagementSetCount count) of anim-graph objects, +0xA8 portableEngagementSets (+0xAC portableEngagementSetCount) of portables (class 50).
     std::vector<EngagementSet> engagements;
-    // Receptacles: the model marker a portable attaches at (record +0x3C -> byte; query 0x173 -> 0x6B55D0), -1 none.
+    // Receptacles: the model marker a portable attaches at (record +0x3C attachMarker -> byte; query 0x173 -> 0x6B55D0 Portable_AttachToReceptacleMarker), -1 none.
     int attachMarker = -1;
-    // The rigid body joint's motor (record +0x1C speed per second, +0x20 bound, <= 0 unbounded, +0x34 bit 3 on; tru.exe
-    // 0x6B6440 -> 0x4DA160 / 0x4DA190 / 0x4DA0C0), as the uber joints' (formats::UberJoint): ms_rb_press_plate 40 / 400,
+    // The rigid body joint's motor (record +0x1C motorSpeed speed per second, +0x20 motorBound bound, <= 0 unbounded, +0x34 bit 3 on; tru.exe
+    // 0x6B6440 RigidObject_CreatePhysics -> 0x4DA160 RigidBodyJoint_SetMotorSpeed / 0x4DA190 RigidBodyJoint_SetMotorParam / 0x4DA0C0 RigidBodyJoint_SetMotorEnabled), as the uber joints' (formats::UberJoint): ms_rb_press_plate 40 / 400,
     // ms_rb_tomb_lock 0 / 1000 (its script sets the speed, multibody 89).
     struct Motor { float speed = 0, bound = 0; bool on = false; };
     Motor jointMotor;
-    // Traversal markup of the model (model DTP +0x54 count, +0x58 -> 0x5C-byte items: +0x28 flags (0 = from the type),
+    // Traversal markup of the model (model DTP +0x54 markupCount count, +0x58 markupItems -> 0x5C-byte items: +0x28 flags_28 flags (0 = from the type),
     // +0x2E id, +0x33 type, +0x58 -> polyline {u32 n, pad, float4 points[n]}), points in model space. tru.exe adds them
-    // per instance (0x5D0610 -> 0x5CE4F0 with the instance as the markup box's owner, box +0x0C) when the instance's
-    // current model has any (0x4D78D0, 0x5BA480, 0x5BA650, 0x5D07E0): push blocks' top-edge ledges, poles, cog rings.
+    // per instance (0x5D0610 Instance_AddModelMarkupItems -> 0x5CE4F0 MarkupManager_AddMarkupBoxes with the instance as the markup box's owner, box +0x0C) when the instance's
+    // current model has any (0x4D78D0 UberObjectSection::UberObjectSection, 0x5BA480 INSTANCE_InitModelBirthEffects, 0x5BA650 INSTANCE_InitAfterModelChange, 0x5D07E0 INSTANCE_CreateInstance): push blocks' top-edge ledges, poles, cog rings.
     std::vector<collision::Markup> markup;
     // Item +0x30 (s16): the model segment each item rides. tru.exe places a markup box by its owner's matrix of that
-    // segment (0x5C41A0: instance +0x90 + 0x40 * item[+0x30]) and takes the velocity Lara inherits on it from the same
-    // matrix now and one frame ago (0x7027B0 -> 0x5D75B0). Parallel to `markup`.
+    // segment (0x5C41A0 MarkupBox_UpdatePlacement: instance +0x90 segmentMatrices + 0x40 * item[+0x30]) and takes the velocity Lara inherits on it from the same
+    // matrix now and one frame ago (0x7027B0 Player_GetCarrierVelocity -> 0x5D75B0 Instance_GetSegmentPointVelocity). Parallel to `markup`.
     std::vector<int16_t> markupSegment;
-    // Target features of the model (model DTP +0x5C count, +0x60 -> 0x20-byte records {u16 segment, u16 mask, float3
+    // Target features of the model (model DTP +0x5C featureCount count, +0x60 -> 0x20-byte records {u16 segment, u16 mask, float3
     // position in that segment's frame}; tru.exe's instance queries 0xDE / 0xDF / 0x14C walk them per model). Mask bit
     // kFeatureGrapple = a grapple point (every `*_ei_grapple_*` anchor has one, and so do the manor's ring door, the
     // tomb gate, the snake heads, ...: survey docs/GAMEPLAY.md "Grapple"); enemies carry 0x41 (lock-on points).
     struct Feature { int segment = 0; uint16_t mask = 0; vec3 pos{0}; };
     std::vector<Feature> features;
-    // Bind-pose model-space frame of a segment field (tru.exe 0x615930): >= 0 a segment, < 0 the HInfo marker -id
-    // (0x46DA20) in its segment's frame; nullopt when there is no such segment / marker.
+    // Bind-pose model-space frame of a segment field (tru.exe 0x615930 Model_GetSegmentFieldFrame): >= 0 a segment, < 0 the HInfo marker -id
+    // (0x46DA20 Instance_GetHInfoMarkerMatrix) in its segment's frame; nullopt when there is no such segment / marker.
     std::optional<mat4> frame(int field) const;
 };
-inline constexpr int kClassRigidBody = 34; // tru.exe 0x6BA570 (0x6D00E0 dispatch); 28 objects, the "*_rb_*" ones
+inline constexpr int kClassRigidBody = 34; // tru.exe 0x6BA570 PhysClass_RigidBody_Init (0x6D00E0 PhysicalObject_Init dispatch); 28 objects, the "*_rb_*" ones
 inline constexpr uint16_t kFeatureGrapple = 0x4; // ObjectPhysics::Feature::mask
-// Model `model` (ObjectBase +0xA4 list) of an object DRM. Empty without an object section or that model; throws
+// Model `model` (ObjectBase +0xA4 models list) of an object DRM. Empty without an object section or that model; throws
 // cdc::FormatError on bad layouts.
 ObjectPhysics loadObjectPhysics(const cdc::Drm& object, uint32_t model = 0);
 // The engagement set at `offset` in the object DRM's object section (an uber section's: formats::UberSection /
@@ -136,8 +136,8 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& object, uint32_t model = 0);
 std::optional<EngagementSet> loadEngagementSet(const cdc::Drm& object, uint32_t offset);
 // Face mask of object collision shapes: our own convention, outside the terrain bits (l4_pool terrain faces are 3) [I];
 // mask-0x0F queries see terrain only. Objects the gameplay camera collides with (ObjectBase oflags bit 0x02, tru.exe
-// 0x5E94C0; 101 of the 335 solid objects placed in units) also carry kCameraObjectMask (collision::kCameraMask); those
-// that block the targeting line of sight (oflags bit 0x08, tru.exe 0x713090) carry kSightObjectMask
+// 0x5E94C0 CameraCollider_QueryObjects; 101 of the 335 solid objects placed in units) also carry kCameraObjectMask (collision::kCameraMask); those
+// that block the targeting line of sight (oflags bit 0x08, tru.exe 0x713090 Targeting_CastSightRay) carry kSightObjectMask
 // (collision::kSightMask).
 inline constexpr uint8_t kObjectMask = 0x10, kCameraObjectMask = 0x20, kSightObjectMask = 0x40;
 // Solid primitives of `segment` as one collision shape (faces masked kObjectMask, plus kCameraObjectMask for camera
@@ -151,8 +151,8 @@ struct MassProps {
     vec3 com{0};         // model space
     mat3 inertia{1};     // about com, model axes
 };
-// Sum of the primitives' masses and inertias with tru.exe's per-shape formulas (box 0x4E9100, sphere 0x4DC770,
-// capsule 0x4E9230), shifted to the common centre of mass.
+// Sum of the primitives' masses and inertias with tru.exe's per-shape formulas (box 0x4E9100 MassProps_SetBoxInertia, sphere 0x4DC770 MassProps_SetSphere,
+// capsule 0x4E9230 MassProps_SetCapsuleInertia), shifted to the common centre of mass.
 MassProps massProps(const ObjectPhysics& o);
 
 // Jolt simulates in metres: game units / kUnitsPerMetre (tru.exe's bike speed unit, 280 units per metre [O], Vehicle.hpp).
@@ -181,7 +181,7 @@ struct Hinge {
     float maxSpeed = 1.0f, maxTorque = 0;
 };
 
-// One-degree-of-freedom joint of a body against a fixed frame (tru.exe uber-object joints, 0x4D8000; docs/formats/
+// One-degree-of-freedom joint of a body against a fixed frame (tru.exe uber-object joints, 0x4D8000 Uber_CreateJoint; docs/formats/
 // PHYSICS.md "Uber joints"), simulated by Scene as a Jolt slider / hinge. Units are tru.exe's: per 30 Hz frame.
 // Prismatic: x in units along `axis`; hinge: x in radians about `axis` through the pivot (not wrapped), `arm` = pivot ->
 // centre of mass at x = 0.
@@ -200,7 +200,7 @@ struct Joint1 {
     float pushBound = 0;        // the push's impulse bound per 1/60 s step, as `force` (<= 0: unbounded)
     bool grip = false;          // Lara holds it this step: `push` is its target speed even at 0 (cleared by step)
 };
-// Three-axis translational joint of a body against the world (tru.exe engine joint 10, 0x4E0F40: uber joint type 7,
+// Three-axis translational joint of a body against the world (tru.exe engine joint 10, 0x4E0F40 PhysJoint3Axis_Construct: uber joint type 7,
 // the Thor pillars; docs/formats/PHYSICS.md "Uber joints"): the body keeps its rotation and moves along the world's
 // X / Y / Z, each axis with its own limit and motor. Simulated by Scene as a translation-only Jolt body with the
 // object's collision (it rests on the terrain and the colliders under gravity) on a SixDOF constraint.
@@ -218,13 +218,13 @@ struct Joint3 {
     vec3 push{0};                           // next step only: velocity per frame imposed on X / Y (Lara pushing)
     float pushBound = 0;                    // its impulse bound per 1/60 s step (<= 0: unbounded)
     bool grip = false;                      // Lara holds it this step: `push` is its X / Y target even at 0
-    float pushGain = 1;                     // the share of the velocity error a step takes before the bound (0x73F390: 0.25 on the proxy)
+    float pushGain = 1;                     // the share of the velocity error a step takes before the bound (0x73F390 PushPull_ApplyProxyImpulse: 0.25 on the proxy)
 };
 // Gravity, units per 30 Hz frame^2 (Lara's, tru.exe 5.72443).
 inline constexpr float kJointGravity = 5.72443f;
 
 // A raycast-wheel vehicle (tru.exe Vehicle / Bike: one Havok body, a spring per wheel along a down ray from its
-// attachment, 0x792900; docs/GAMEPLAY.md "Motorcycle"), simulated by Scene as a Jolt VehicleConstraint with a
+// attachment, 0x792900 Vehicle_UpdateWheels; docs/GAMEPLAY.md "Motorcycle"), simulated by Scene as a Jolt VehicleConstraint with a
 // WheeledVehicleController for the wheels (springs, friction, brakes) and tru.exe's engine as wheel forces, kept
 // upright. Model space and game units; kg; torques in N m.
 struct VehicleSpec {
@@ -272,8 +272,8 @@ struct VehicleState {
     float rpm = 0;
 };
 
-// Ragdoll of an object (ObjectBase +0x78 flag, +0x7C -> record; tru.exe 0x4F1920 builds it, 0x4F1390 a bone,
-// 0x4F0B40 its Havok body and joint; docs/formats/PHYSICS.md "Ragdolls"). One capsule body per bone; offsets and axes
+// Ragdoll of an object (ObjectBase +0x78 hasRagdoll flag, +0x7C -> record; tru.exe 0x4F1920 Ragdoll_Build builds it, 0x4F1390 Ragdoll_ReadBone a bone,
+// 0x4F0B40 Ragdoll_CreateBoneBodyAndJoint its Havok body and joint; docs/formats/PHYSICS.md "Ragdolls"). One capsule body per bone; offsets and axes
 // in the model's (rotation-free) bind frame [I].
 struct RagdollBone {
     int segment = 0, endSegment = 0;   // +4 (+6 when >= 0): capsule start; +0x14 (else the start's): its end
@@ -331,9 +331,9 @@ public:
     struct Loose { int32_t id = 0; const ObjectPhysics* physics = nullptr; mat4 model{1}; uint64_t rail = 0; vec3 vel{0}, angVel{0}; Hang hang; };
     void setLoose(std::span<const Loose> loose);
     std::optional<mat4> loose(int32_t id) const; // model -> world as of the last step
-    // The grapple rope's bends on loose bodies, for the next steps. tru.exe makes each bend a body of its own (0x6A4D40 ->
-    // 0x699A50: a sphere of radius 4.74, 0x4DC770(5.0, 4.74), damping 0.02) held to the instance's body it touched by a
-    // type-11 joint at the bend (0x4E1260; 0x6B3570 re-pins it there each frame), and the rope pulls the bends. Ours: a
+    // The grapple rope's bends on loose bodies, for the next steps. tru.exe makes each bend a body of its own (0x6A4D40 GrappleRope_AddBend ->
+    // 0x699A50 RopeBend_CreateBody: a sphere of radius 4.74, 0x4DC770 MassProps_SetSphere(5.0, 4.74), damping 0.02) held to the instance's body it touched by a
+    // type-11 joint at the bend (0x4E1260 Joint_BindBodies; 0x6B3570 RopeBend_UpdateAndRepin re-pins it there each frame), and the rope pulls the bends. Ours: a
     // 5 kg sphere that touches nothing, joined to loose body `on` by a point constraint at `local` (the bend in that
     // body's model frame: the constraint is the same however often the scene is rebuilt, so a save continues exactly),
     // made at world `at`, pulled by `force` (kg x units / s^2, world) each step. By order: a bend whose body is gone or is
@@ -358,7 +358,7 @@ public:
     // `pushes` false: the proxy stays (the scene's bodies, and so a recorded state, stay the same) but touches nothing.
     struct Character { vec3 feet{0}; float radius = 0, height = 0, mass = 0; bool pushes = true; };
     void setCharacter(const Character* c);
-    // Water for the next steps (tru.exe 0x6AD070 per water volume): a yaw-rotated box (centre, half extents, (cos, sin)
+    // Water for the next steps (tru.exe 0x6AD070 WaterVolume_UpdateContents per water volume): a yaw-rotated box (centre, half extents, (cos, sin)
     // of its yaw) with its surface z (the top), raised / lowered at xy by `waves` (user data, xy, `seconds`; null = flat:
     // game::waveHeight); `flow` (user data, point) -> the current's velocity in units/s, null = still. Every primitive of
     // a loose body with a buoyancy percent gets the volume's buoyancy and drags at the surface over its own centre
@@ -405,7 +405,7 @@ public:
     std::optional<RagdollPose> ragdoll(int32_t id) const;
     // Per joint of ragdoll `id` as of the last step (a query: nothing changes): the child bone, its body's position, the
     // child's angular speed relative to its parent (degrees/s) and whether a limited rotation axis's limit acted in the
-    // step (its constraint lambda) - what tru.exe's joint-sound manager hears (0x4E76A0 impacts -> 0x4F2840).
+    // step (its constraint lambda) - what tru.exe's joint-sound manager hears (0x4E76A0 PhysicsJoint_UpdateLimits impacts -> 0x4F2840 JointSound_UpdateContact).
     struct RagdollJoint { int bone = 0; vec3 at{0}; float angular = 0; bool atLimit = false; };
     std::vector<RagdollJoint> ragdollJoints(int32_t id) const;
     void step(float dt); // one fixed tick

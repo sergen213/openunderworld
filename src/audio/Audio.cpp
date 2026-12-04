@@ -51,7 +51,7 @@ void decodeImaBlock(const uint8_t* b, ImaVariant v, int16_t* out, size_t stride)
             if (code & 4) delta += step;
             if (code & 8) delta = -delta;
         } else {
-            int op = (code & 1) ? 0x1800 : 0x800; // tru.exe 0x595670 op table, used with pmulhw
+            int op = (code & 1) ? 0x1800 : 0x800; // tru.exe 0x595670 Audio_InitMulDecoderTables op table, used with pmulhw
             if (code & 2) op += 0x2000;
             if (code & 4) op += 0x4000;
             if (code & 8) op = -op;

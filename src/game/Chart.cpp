@@ -174,8 +174,8 @@ std::optional<Charts> loadCharts(const ObjData& o) {
     c.player = std::move(*player), c.upper = std::move(*upper);
     if (const auto vt = ptr(o.offset + 0x18CC))
         for (const uint32_t v : array(*vt, 4096)) c.variables.push_back({rd<uint32_t>(d, v), rd<uint32_t>(d, v + 4)});
-    // Anim requests: the object's patterns, each named by its first clip, with the clip's length (header +0x32 key
-    // count x +0x34 time per key, anim::Clip).
+    // Anim requests: the object's patterns, each named by its first clip, with the clip's length (header +0x32 keyCount key
+    // count x +0x34 keyTime time per key, anim::Clip).
     const auto list = anim::animList(o.drm);
     std::unordered_map<uint32_t, const cdc::Section*> clips;
     for (const auto& s : o.drm.sections)
@@ -199,14 +199,14 @@ std::optional<Charts> loadCharts(const ObjData& o) {
                 const auto& cd = it->second->data;
                 r.seconds = float(double(rd<uint16_t>(cd, 0x32)) * rd<uint16_t>(cd, 0x34) / anim::kTimeUnitsPerSecond);
                 r.keys = rd<uint16_t>(cd, 0x32), r.keyTime = rd<uint16_t>(cd, 0x34);
-                // 0x75BD30: -(+0x1C) x 100 / (+0x34 x +0x32) (s16 products)
+                // 0x75BD30 PSCAF_StickScaledAnimRate_Process: -(+0x1C) x 100 / (+0x34 x +0x32) (s16 products)
                 const float span = float(int(rd<int16_t>(cd, 0x34)) * int(rd<int16_t>(cd, 0x32)));
                 if (span > 0) r.rootSpeed = -rd<float>(cd, 0x1C) * 100.0f / span;
             }
         }
         c.requests.push_back(std::move(r));
     }
-    // The anim graph's nodes (kind-2 requests): ObjectBase +0x4C count, +0x50 -> {u32 DTP id, u32} [O-data, lara: 218].
+    // The anim graph's nodes (kind-2 requests): ObjectBase +0x4C animNodeCount count, +0x50 animNodeTable -> {u32 DTP id, u32} [O-data, lara: 218].
     const auto& base = o.drm.sections[o.base];
     if (base.data.size() >= 0x54)
         if (const auto table = cdc::internalPointer(base, 0x50)) {
@@ -307,20 +307,20 @@ float ChartRuntime::remainingFrames() const {
 }
 
 namespace {
-// tru.exe's anim graph VM (0x432B20) over one node program, enough to learn which pattern a kind-2 node plays: the stack
+// tru.exe's anim graph VM (0x432B20 AnimGraphVM_Run) over one node program, enough to learn which pattern a kind-2 node plays: the stack
 // opcodes (1 pop, 2 push the next word, 0x47..0x52 float arithmetic / compares / logic, 0x5A round, 0x5C int to float,
-// 0x63 jump, 0x64 jump if false, 0x7B return) and module 0's natives (table 0x8AC128 -> 0x88F238): 0 Play (0x448100:
-// pattern, flags, two floats), 1 IsPlaying (0x43B390: pattern or -1, from / to frame (-1 open), flags; flags & 1: false
+// 0x63 jump, 0x64 jump if false, 0x7B return) and module 0's natives (table 0x8AC128 kAnimGraphNativeModules -> 0x88F238 g_AnimGraphModule0Natives): 0 Play (0x448100 AnimGraphNative_Play:
+// pattern, flags, two floats), 1 IsPlaying (0x43B390 AnimGraphNative_IsPlaying: pattern or -1, from / to frame (-1 open), flags; flags & 1: false
 // unless the mirror request differs from the playing clip's), 2 / 3 / 4 the node's result slot (0x434EE0 store /
 // 0x434F00 commit / 0x434F30 push a selector), 5 / 6 open / close a blend node (0x434F50 / 0x444950) [O: decomp,
-// natives disassembled]. Module 1's natives (table 0x8ABF90) pop nothing and push one player value (Module1, filled
-// from the context): 4 (0x6E9680) +0xA80 the jump target type; 5 (0x6E96A0) 1 when the jump target +0xA64 has an owner
-// object (+0x24) with flag bit 0 of +0x50, else +0xEE8; 7 (0x6E9700) +0xED4 == 0 and not bit 26 of game flags
-// (0xE7F094 -> +0x50 -> +0xB90); 8 (0x6E9760) +0xEDC; 16 (0x6E98F0) the context's held object (VM context +0x24 ->
-// first word, 0 until module 1's 17 sets it; consumed by the result slot); 76 (0x6EA1E0) 0x74FD70 on Lara's agent +0x460,
+// natives disassembled]. Module 1's natives (table 0x8ABF90 kAnimGraphModule1Natives) pop nothing and push one player value (Module1, filled
+// from the context): 4 (0x6E9680) +0xA80 jumpTargetType the jump target type; 5 (0x6E96A0) 1 when the jump target +0xA64 jumpTargetMarkup has an owner
+// object (+0x24) with flag bit 0 of +0x50, else +0xEE8 grabHelperFlag; 7 (0x6E9700) +0xED4 attachSurfaceClass == 0 and not bit 26 of game flags
+// (0xE7F094 g_PlayerInstance -> +0x50 -> +0xB90); 8 (0x6E9760) +0xEDC clearanceResult; 16 (0x6E98F0 AnimVM_Native16_HeldObject) the context's held object (VM context +0x24 ->
+// first word, 0 until module 1's 17 sets it; consumed by the result slot); 76 (0x6EA1E0) 0x74FD70 SprintStamina_CanSprint on Lara's agent +0x460 agent460,
 // the sprint stamina record = condition 0x205, ctx.canSprint(). A native value the context cannot give is unknown and a
 // branch on it runs both ways; the run resolves when both agree. Any other native leaves it unresolved. Every Play is
-// collected in queue order (a blend node's records are queued in turn by 0x4482C0); the first plays, the rest follow.
+// collected in queue order (a blend node's records are queued in turn by 0x4482C0 AnimBlendNode_QueueRecords); the first plays, the rest follow.
 enum class GraphOutcome { Played, Nothing, Unresolved };
 struct GraphRun {
     GraphOutcome outcome = GraphOutcome::Unresolved;
@@ -335,7 +335,7 @@ struct GraphVm {
     bool mirrorChange;
     const std::unordered_map<uint32_t, std::optional<uint32_t>>& module1; // fn -> value (nullopt unknown)
     struct V { uint32_t v; bool known; };
-    // The node's play state: the result slot (fn 2 stores a selector, fn 4's static one picks a random entry, 0x448320;
+    // The node's play state: the result slot (fn 2 stores a selector, fn 4's static one picks a random entry, 0x448320 cdc::RandomTarget::PlayRandomEntry;
     // module 1's 16 the context's held one), its entries (one blend node each, fn 5 / fn 6), and the anim queue.
     struct Ctx {
         std::vector<V> st;
@@ -396,15 +396,15 @@ struct GraphVm {
                     push(m1->second.value_or(0), m1->second.has_value());
                 } else if (module != 0) {
                     return {};
-                } else if (fn == 0) { // Play (0x448100): into the open blend node, else queued (0x446BD0; type 2 flushes)
+                } else if (fn == 0) { // Play (0x448100 AnimGraphNative_Play): into the open blend node, else queued (0x446BD0 AnimLayer_QueuePattern; type 2 flushes)
                     pop(), pop();
                     const V flags = pop(), pat = pop();
                     if (!pat.known || !flags.known) return {};
                     if (c.active && c.inNode) {
                         c.node.push_back(int32_t(pat.v));
                     } else {
-                        // 0x446BD0: types 2 and 4 flush the ring (0x4388B0); 0x444EA0 starts the head at once
-                        // (0x443430) unless its type is 4, which waits for the playing clip's end (0x43E0C0)
+                        // 0x446BD0 AnimLayer_QueuePattern: types 2 and 4 flush the ring (0x4388B0 AnimQueue_FlushRing); 0x444EA0 AnimLayer_StartQueue starts the head at once
+                        // (0x443430 AnimLayer_PlayNextQueued) unless its type is 4, which waits for the playing clip's end (0x43E0C0)
                         if ((flags.v & 7) == 2 || (flags.v & 7) == 4) c.queue.clear();
                         if (c.queue.empty()) c.afterCurrent = (flags.v & 7) == 4;
                         c.queue.push_back(int32_t(pat.v));
@@ -419,11 +419,11 @@ struct GraphVm {
                 } else if (fn == 2) { // 0x434EE0: the result slot holds the selector
                     const V sel = pop();
                     c.active = true, c.random = sel.v == 0x88F26C, c.entries.clear();
-                } else if (fn == 3) { // 0x434F00: the selector plays one entry (0x448320 picks it at random)
+                } else if (fn == 3) { // 0x434F00: the selector plays one entry (0x448320 cdc::RandomTarget::PlayRandomEntry picks it at random)
                     if (c.active && !c.entries.empty()) {
                         for (const auto& e : c.entries)
                             if (e != c.entries[0]) return {}; // [U] which entry the random pick takes
-                        c.queue.insert(c.queue.end(), c.entries[0].begin(), c.entries[0].end()); // 0x4482C0 queues it
+                        c.queue.insert(c.queue.end(), c.entries[0].begin(), c.entries[0].end()); // 0x4482C0 AnimBlendNode_QueueRecords queues it
                     }
                     c.active = false, c.entries.clear();
                 } else if (fn == 4) {
@@ -446,9 +446,9 @@ struct GraphVm {
 };
 } // namespace
 
-// The state's request (0x444BA0): kinds 0 / 1 play that pattern (0x4428A0); kind 2 runs its anim graph node's enter
-// program (0x443720 -> 0x43E250 -> 0x4370C0 -> 0x432B20) against the clip playing until now: the pattern its Play
-// native starts is what plays, in the pattern's own mode [U: Play's flags & 7 (0x448100) is not that mode: node 213's
+// The state's request (0x444BA0 AnimComponent_PlayAnimRequest): kinds 0 / 1 play that pattern (0x4428A0 AnimLayer_PlayPattern); kind 2 runs its anim graph node's enter
+// program (0x443720 AnimComponent_SelectGraphNode -> 0x43E250 AnimGraph_SelectNode -> 0x4370C0 AnimScriptVM_PushCallFrame -> 0x432B20 AnimGraphVM_Run) against the clip playing until now: the pattern its Play
+// native starts is what plays, in the pattern's own mode [U: Play's flags & 7 (0x448100 AnimGraphNative_Play) is not that mode: node 213's
 // else branch passes 2, yet Wine ends S245 once ng_planted_jump_forward has played through]. A node that plays nothing
 // leaves the clip and its clock running (false: no restart). Unresolved: no clip.
 bool markupLevel(ChartContext& ctx, const ChartContext::MarkupSlot& m) {
@@ -469,18 +469,18 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
     else if (t) type = ctx.jumpTargetType();
     if (type) v[4] = uint32_t(*type);
     else v[4] = std::nullopt;
-    // [I] an owner object = a markup riding a live instance (MarkupSlot::live); its +0x50 bit 0 is not modelled
+    // [I] an owner object = a markup riding a live instance (MarkupSlot::live); its +0x50 flags_50 bit 0 is not modelled
     if (t && t.live) v[5] = std::nullopt;
     else v[5] = uint32_t(ctx.playerInt(0xEE8));
-    // game flag bit 26 (0xE7F094 -> +0x50 -> +0xB90) is clear in every Wine anim recording (var_gb90 0x78004000, the
-    // bedroom and chimney units) [O-runtime there, I elsewhere]: 7 = +0xED4 == 0
+    // game flag bit 26 (0xE7F094 g_PlayerInstance -> +0x50 -> +0xB90) is clear in every Wine anim recording (var_gb90 0x78004000, the
+    // bedroom and chimney units) [O-runtime there, I elsewhere]: 7 = +0xED4 attachSurfaceClass == 0
     v[7] = uint32_t(ctx.playerInt(0xED4) == 0);
     v[8] = uint32_t(ctx.playerInt(0xEDC));
     v[16] = 0u;
-    // 13 (0x6E9780): an attached markup (+0xC94) that 0x733F60 accepts (0x733EC0: markup flags & 0xA000000 and the
-    // pitch of its first segment, |atan2(-dz, |dxy|)| wrapped to (-pi, pi], within the global limit *(0xE7EE50)+0x184
-    // = 40 degrees [O-runtime: Wine, l4_traprooms]) and whose first segment runs along her facing (0x733690: |dot| of
-    // the flattened unit segment and model -Y over cos(object float +0x740 degrees); a segment with no horizontal part
+    // 13 (0x6E9780 AnimVM_Native13_MarkupPitchOk): an attached markup (+0xC94 attachedMarkup) that 0x733F60 Markup_IsLevelEnough accepts (0x733EC0 Markup_IsPitchWithinLimit: markup flags & 0xA000000 and the
+    // pitch of its first segment, |atan2(-dz, |dxy|)| wrapped to (-pi, pi], within the global limit *(0xE7EE50 g_GlobalInfo)+0x184
+    // = 40 degrees [O-runtime: Wine, l4_traprooms]) and whose first segment runs along her facing (0x733690 ChartMarkup_IsFacingAlongSegment: |dot| of
+    // the flattened unit segment and model -Y over cos(object float +0x740 markupFacingAngle degrees); a segment with no horizontal part
     // passes with dot 1) [O: decomp].
     v[13] = 0u;
     if (const auto a = ctx.attachedMarkup(); a && markupLevel(ctx, a))
@@ -493,11 +493,11 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
                 v[13] = uint32_t(glm::length(dir) <= 1e-2f || dot > std::cos(glm::radians(lim)));
             }
         }
-    // 64 (0x6EA050): the byte the class-603 attach setter 0x74C8D0 stores in the VM context (+0x24 -> +0x10): the side
-    // she takes the pole on (the layer's +0xF4 0x20 it sets alongside) [O]; ChartContext::vmPoleSide (poleAttachSetter).
+    // 64 (0x6EA050 AnimVM_Native64_PoleSide): the byte the class-603 attach setter 0x74C8D0 Chart_PoleAttachSetter stores in the VM context (+0x24 -> +0x10): the side
+    // she takes the pole on (the layer's +0xF4 flags 0x20 it sets alongside) [O]; ChartContext::vmPoleSide (poleAttachSetter).
     v[64] = std::nullopt;
     if (ctx.vmPoleSide) v[64] = uint32_t(*ctx.vmPoleSide);
-    // 65 (0x6EA070): the attached markup's (+0xC94) class from its flags +0x28 & 0xFFFF7C10: 0x4000 -> 1, 0x2000 -> 2,
+    // 65 (0x6EA070): the attached markup's (+0xC94) class from its flags +0x28 flags_28 & 0xFFFF7C10: 0x4000 -> 1, 0x2000 -> 2,
     // 0x1000 -> 3, 0x800 -> 4, 0x400 -> 5, else (or none attached) -1 [O: disassembly]. Hold states' node 172 (S600 /
     // S591) switches its attach clip on it.
     {
@@ -513,7 +513,7 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
         }
         v[65] = r;
     }
-    // 3 (0x6E9660): byte player +0xEE0, which property 205's handler 0x767900 sets (a bool property's byte, else 1) [O:
+    // 3 (0x6E9660): byte player +0xEE0 property205Byte, which property 205's handler 0x767900 sets (a bool property's byte, else 1) [O:
     // disassembly, Lara's property table 0x8B2280]; the pull up's node 26 (S456) reads it. Ours: playerInt(0xEE0),
     // Generic.cpp's handler.
     v[3] = uint32_t(ctx.playerInt(0xEE0) != 0);
@@ -575,7 +575,7 @@ bool ChartRuntime::unported(const Cond&) {
     return false;
 }
 
-// 0x785920: every condition, in order, through its registered function; the first false one stops.
+// 0x785920 ChartRuntime_ConditionsHold: every condition, in order, through its registered function; the first false one stops.
 bool ChartRuntime::holds(ChartContext& ctx, const Transition& t) {
     for (const Cond& c : t.conds) {
         ++stats.evaluations;
@@ -595,9 +595,9 @@ bool ChartRuntime::holds(ChartContext& ctx, const Transition& t) {
     return true;
 }
 
-// 0x787570: the queued transition when its moment has come; else the state's own transitions in order (the first
+// 0x787570 ChartRuntime_FindTransition: the queued transition when its moment has come; else the state's own transitions in order (the first
 // whose conditions hold wins), else its parent's, recursively. A winner flagged 1 waits for the animation-end tick,
-// one flagged 7 for +0x53C to clear: it is queued instead.
+// one flagged 7 for +0x53C waitFlag to clear: it is queued instead.
 int ChartRuntime::find(ChartContext& ctx, int s) {
     if (const Transition* q = transition(queued_); q && ((animCounter_ == 1 && q->hasFlag(1)) || (!deferFlag7 && q->hasFlag(7))))
         return queued_;
@@ -632,7 +632,7 @@ void ChartRuntime::call(ChartContext& ctx, uint16_t action, ActFn ActionFns::*wh
     if (const ActFn f = e->fns.*which) f(ctx, action);
 }
 
-// 0x7859A0: the old state's actions (parent first) that the new state's chain does not run too get their Exit.
+// 0x7859A0 ChartRuntime_RunExitActions: the old state's actions (parent first) that the new state's chain does not run too get their Exit.
 void ChartRuntime::runExit(ChartContext& ctx, int from, int to) {
     const State* s = data_.state(from);
     if (!s) return;
@@ -641,7 +641,7 @@ void ChartRuntime::runExit(ChartContext& ctx, int from, int to) {
         if (to < 0 || !chainHasAction(to, a)) call(ctx, a, &ActionFns::exit);
 }
 
-// 0x785AE0 (pre-anim) / 0x785A30: the new state's actions, parent first: (PreAnim)Entry for the ones new to the
+// 0x785AE0 ChartAgent_RunPreAnimEntryActions (pre-anim) / 0x785A30 ChartAgent_RunStateEntryActions: the new state's actions, parent first: (PreAnim)Entry for the ones new to the
 // chain, (PreAnim)Reentry for the ones the old state ran too.
 void ChartRuntime::runEnter(ChartContext& ctx, int to, int from, bool preAnim) {
     const State* s = data_.state(to);
@@ -653,7 +653,7 @@ void ChartRuntime::runEnter(ChartContext& ctx, int to, int from, bool preAnim) {
     }
 }
 
-// 0x7857D0: Process of every action of the state's chain, parent first, while the agent stays active.
+// 0x7857D0 ChartAgent_RunStateProcessActions: Process of every action of the state's chain, parent first, while the agent stays active.
 void ChartRuntime::runProcess(ChartContext& ctx, int state) {
     const State* s = data_.state(state);
     if (!s) return;
@@ -665,7 +665,7 @@ void ChartRuntime::runProcess(ChartContext& ctx, int state) {
     }
 }
 
-// 0x785E70 -> 0x785CC0: the state's properties, then its parent's ..., then the root's chain; each id once per pass
+// 0x785E70 ChartAgent_ApplyProperties -> 0x785CC0 ChartAgent_ApplyStateChainProperties: the state's properties, then its parent's ..., then the root's chain; each id once per pass
 // (stamp), so the most derived state's value wins. Ids none of them sets keep their last value.
 void ChartRuntime::applyProperties(ChartContext& ctx, int state) {
     ++stamp_;
@@ -687,12 +687,12 @@ void ChartRuntime::applyProperties(ChartContext& ctx, int state) {
     }
 }
 
-// 0x783470: the state's anim request plays; the animation-end counter restarts. 0x4428A0 -> 0x441FB0 starts the clip at
+// 0x783470 ChartRuntime_EnterAnim: the state's anim request plays; the animation-end counter restarts. 0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip starts the clip at
 // (start - blend) frames, uncut, so that it stands at the pattern's start frame when the crossfade ends (Request::
-// startFrame). Lara's layer always takes 0x4428A0's crossfade branch: +0xA4 1, +0xA8 0, +0xAC 1 in every Wine anim
+// startFrame). Lara's layer always takes 0x4428A0 AnimLayer_PlayPattern's crossfade branch: +0xA4 crossfadeA4 1, +0xA8 crossfadeA8 0, +0xAC crossfadeAC 1 in every Wine anim
 // recording; its other branch (start - blend cut at 0, blend 0) is not ours to take [O-runtime: W/chart/wine/*_anim:
-// 0x441FB0 (100, 400) -> 680's time -300; (100, 200) -> 678's -100; (600, 600) -> 52's 0; (207, 207) -> 1463's 0].
-// 0x4428A0: the blend is the previous pattern's +0x1B when it set one (layer +0x314, then replaced by this one's).
+// 0x441FB0 AnimLayer_StartClip (100, 400) -> 680's time -300; (100, 200) -> 678's -100; (600, 600) -> 52's 0; (207, 207) -> 1463's 0].
+// 0x4428A0 AnimLayer_PlayPattern: the blend is the previous pattern's +0x1B nextBlend when it set one (layer +0x314, then replaced by this one's).
 void ChartRuntime::startClip(const Request& r) {
     animFrames_ = clipStart_ = r.startFrame(nextBlend_);
     nextBlend_ = r.nextBlend == 0xFF ? -1 : int(r.nextBlend);
@@ -703,15 +703,15 @@ void ChartRuntime::enterAnim(ChartContext& ctx) {
     if (!resolveRequest(ctx)) return;
     ++clipStarts_;
     const Request* p = pattern();
-    // Kind 2 reaches the same start: Play (0x448100) queues a record (0x446BD0) that 0x443430 plays through 0x4428A0 [O].
+    // Kind 2 reaches the same start: Play (0x448100 AnimGraphNative_Play) queues a record (0x446BD0 AnimLayer_QueuePattern) that 0x443430 AnimLayer_PlayNextQueued plays through 0x4428A0 AnimLayer_PlayPattern [O].
     if (p) startClip(*p);
     else animFrames_ = clipStart_ = 0.0f;
-    // 0x444BA0 hands the pattern's rate (+0x14 / 4096) to every sub-layer (0x438C40), the store actions 501 / 509 write
+    // 0x444BA0 AnimComponent_PlayAnimRequest hands the pattern's rate (+0x14 / 4096) to every sub-layer (0x438C40 AnimComponent_SetLayerRate), the store actions 501 / 509 write
     // after it (S634..S637's 509: 1.0, so Hpole_PerptoPara runs 45 frames as under Wine, not 45 / 1.709) [O: decomp].
     if (p && layerRate) ctx.animRate = p->rate;
 }
 
-// 0x787890
+// 0x787890 ChartAgent_ChangeState
 void ChartRuntime::change(ChartContext& ctx, int t) {
     const Transition* tr = transition(t);
     if (!tr) return;
@@ -738,7 +738,7 @@ void ChartRuntime::change(ChartContext& ctx, int t) {
     ++stats.changes;
 }
 
-// 0x787C50: transitions until none fires; a change chains on in the same frame while property 0x65 is true.
+// 0x787C50 ChartAgent_Evaluate: transitions until none fires; a change chains on in the same frame while property 0x65 is true.
 void ChartRuntime::evaluate(ChartContext& ctx) {
     ++frame_;
     const int orig = state_;
@@ -776,15 +776,15 @@ void ChartRuntime::tick(ChartContext& ctx, float timeMult) {
     if (!active_) return;
     totalTime_ += ctx.timeMult, stateTime_ += ctx.timeMult;
     animCounter_ += animCounter_ < 1 ? -1 : 1;
-    for (const int f : {0x3C4, 0x3C8, 0x8C, 0x94}) ++fields_[f]; // agent frame counters (0x787E60; +0x8C: since a floor)
+    for (const int f : {0x3C4, 0x3C8, 0x8C, 0x94}) ++fields_[f]; // agent frame counters (0x787E60 ChartAgent_Tick; +0x8C framesSinceFloor: since a floor)
     runProcess(ctx, state_);
     if (active_ && data_.state(state_)) evaluate(ctx);
     // The requested clip's clock [I: the anim system's notification order relative to the chart tick is not pinned]:
-    // a clip played to its end (once) or across a loop wrap notifies the end (0x7181A0 reasons 1 / 2 -> 0x768CF0).
+    // a clip played to its end (once) or across a loop wrap notifies the end (0x7181A0 LaraAnim_NotifyCallback reasons 1 / 2 -> 0x768CF0 Chart_AnimEnded).
     const Request* p = pattern();
     const float len = animLengthFrames(), before = animFrames_;
     float rate = layerRate ? ctx.animRate : p ? p->rate : 1.0f;
-    // Drive: blend types 2 / 3 / 4 / 9 rewrite every sub-layer's rate each tick (0x433360, after 0x437BA0 in 0x4385A0),
+    // Drive: blend types 2 / 3 / 4 / 9 rewrite every sub-layer's rate each tick (0x433360 AnimLayer_SyncSubLayerRates, after 0x437BA0 AnimLayer_ComputeBlendWeights in 0x4385A0 AnimLayer_UpdateBlend),
     // over the layer rate: sub-layer 0 runs at keys_0 / sum_i w_i keys_i [O].
     if (layerRate && p && p->clips.size() > 1 && p->clipKeys.size() == p->clips.size() && anim::layerBlendSyncsRates(p->blendType)) {
         const auto w = anim::layerBlendWeights(p->blendType, ctx.animBlend.x, ctx.animBlend.y, p->clips.size());
@@ -794,15 +794,15 @@ void ChartRuntime::tick(ChartContext& ctx, float timeMult) {
     }
     animFrames_ += ctx.timeMult * rate;
     if (len > 0 && (animLoops() ? std::floor(animFrames_ / len) > std::floor(before / len) : before < len && animFrames_ >= len)) {
-        // A queued pattern follows (0x43E0C0 -> 0x443430 plays the next record through 0x4428A0); the chart hears the
-        // end only when the queue has drained (0x43E0C0 calls the saved callback +0x304 then) [O].
+        // A queued pattern follows (0x43E0C0 -> 0x443430 AnimLayer_PlayNextQueued plays the next record through 0x4428A0 AnimLayer_PlayPattern); the chart hears the
+        // end only when the queue has drained (0x43E0C0 calls the saved callback +0x304 endCallback then) [O].
         if (!queue_.empty()) {
             const int next = queue_.front();
             queue_.erase(queue_.begin());
             if (next >= 0 && size_t(next) < charts_.requests.size()) {
                 playing_ = charts_.requests[size_t(next)], playingIndex_ = next, playingMirror_ = mirror_;
                 startClip(*playing_);
-                if (layerRate) ctx.animRate = playing_->rate; // the record's rate (0x448100 +8) [I: 0x443430 applies it]
+                if (layerRate) ctx.animRate = playing_->rate; // the record's rate (0x448100 AnimGraphNative_Play +8) [I: 0x443430 AnimLayer_PlayNextQueued applies it]
                 ++clipStarts_;
             }
         } else {
@@ -821,7 +821,7 @@ void ChartRuntime::fastForward(float frames) {
             break;
         }
         animFrames_ += need * rate, left -= need;
-        const int next = queue_.front(); // a queued pattern follows the one that ended (0x43E0C0 -> 0x443430)
+        const int next = queue_.front(); // a queued pattern follows the one that ended (0x43E0C0 -> 0x443430 AnimLayer_PlayNextQueued)
         queue_.erase(queue_.begin());
         if (next < 0 || size_t(next) >= charts_.requests.size()) break;
         playing_ = charts_.requests[size_t(next)], playingIndex_ = next, playingMirror_ = mirror_;
@@ -867,7 +867,7 @@ void ChartRuntime::animEnded(ChartContext& ctx) {
     if (active_ && stateTime_ > 0) post(ctx, 0x15);
 }
 
-// 0x7876E0: the state's (else the nearest ancestor's) handlers of the event, in order; the first transition whose
+// 0x7876E0 ChartRuntime_FireEvent: the state's (else the nearest ancestor's) handlers of the event, in order; the first transition whose
 // conditions hold is the result. 4 = no state in the chain handles it; 0 / 1 fire `found`; 2 / 3 nothing fires (or
 // it was queued: flags 1 / 7). The low bit is the handler's result byte.
 int ChartRuntime::fire(ChartContext& ctx, int s, uint32_t event, int& found) {
@@ -962,7 +962,7 @@ int dump(const cdc::BigfileSet& bigfile, std::optional<int> only, bool coverage,
         const State& s = ch.states[size_t(i)];
         std::snprintf(buf, sizeof buf, "S%d req %d/k%d [%s] parent %d w8 %u", i, s.request, s.requestKind, clip(i).c_str(), s.parent, unsigned(s.word8));
         out << buf;
-        // the anim layer blend of a pattern request (+0x17 type; sub-layer clips)
+        // the anim layer blend of a pattern request (+0x17 blendType type; sub-layer clips)
         if (s.requestKind != 2 && s.request >= 0 && size_t(s.request) < charts->requests.size())
             if (const Request& r = charts->requests[size_t(s.request)]; r.clips.size() > 1 || r.blendType) {
                 out << " blend " << int(r.blendType) << " {";

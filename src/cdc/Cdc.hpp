@@ -33,7 +33,7 @@ struct BigfileRecord {
 };
 
 // Specialisation (language) masks. tru.exe opens archives with mask 1 (InitArchive 0x473840) and
-// then sets 1 << Language for every mounted archive (0x49A900); bits 0-4 = EN FR DE IT ES.
+// then sets 1 << Language for every mounted archive (0x49A900 Localization_SetLanguage); bits 0-4 = EN FR DE IT ES.
 inline constexpr uint32_t kSpecEnglish = 1u << 0, kSpecFrench = 1u << 1, kSpecGerman = 1u << 2,
                           kSpecItalian = 1u << 3, kSpecSpanish = 1u << 4;
 
@@ -48,7 +48,7 @@ public:
     // All records with this hash (several specialisations may share one hash).
     std::span<const BigfileRecord> find(uint32_t hash) const;
     // First record whose mask contains every bit of `specMask`, as ArchiveFileSystem_FindEntry
-    // 0x4726E0 does: (record.specMask & specMask) == specMask.
+    // 0x4726E0 ArchiveFileSystem_FindEntry does: (record.specMask & specMask) == specMask.
     std::optional<BigfileRecord> find(std::string_view path, uint32_t specMask = kSpecEnglish) const;
 
     std::vector<uint8_t> read(const BigfileRecord& r) const;
@@ -63,7 +63,7 @@ private:
 
 // The archives the game mounts: patch.000 (if present) in front of bigfile.000, so a path present
 // in both comes from the patch (InitPatchArchive 0x478930 adds at the front; the multi-FS lookup
-// 0x472B70 takes the first archive that has the file). The exe aborts without patch.000; we accept
+// 0x472B70 MultiFileSystem_FindArchiveWithFile takes the first archive that has the file). The exe aborts without patch.000; we accept
 // installs without it.
 class BigfileSet {
 public:
@@ -71,7 +71,7 @@ public:
     std::optional<std::vector<uint8_t>> read(std::string_view path) const;
     bool hasPatch() const { return archives_.size() > 1; }
     uint32_t specMask() const { return specMask_.load(std::memory_order_relaxed); }
-    // Live language switch (tru.exe 0x49A900 sets 1 << language on every mounted archive): later reads use `mask`.
+    // Live language switch (tru.exe 0x49A900 Localization_SetLanguage sets 1 << language on every mounted archive): later reads use `mask`.
     // Atomic: the unit streamer thread reads meanwhile.
     void setSpecMask(uint32_t mask) { specMask_.store(mask, std::memory_order_relaxed); }
 

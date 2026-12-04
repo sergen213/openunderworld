@@ -16,22 +16,22 @@
 
 namespace ou::game {
 
-// One limb lock as tru.exe's cdc::GenericLimbLockController (constructor 0x445160, record parser 0x443C60) reads it
-// from the player object data: lara.drm object data +0x5C8 u16 count (30), +0x5CC records of 0x4C bytes [O].
+// One limb lock as tru.exe's cdc::GenericLimbLockController (constructor 0x445160, record parser 0x443C60 GenericLimbLockController_SetRecord) reads it
+// from the player object data: lara.drm object data +0x5C8 limbLockCount u16 count (30), +0x5CC limbLocks records of 0x4C bytes [O].
 struct LimbLock {
-    uint32_t chain = 0;     // +0x00 IK chain of the instance's IK system (instance +0x2E0, 0x120-byte chains)
-    uint32_t type = 0;      // +0x04 target callback (controller +0x14C, chosen at 0x6EFDA0): 1 the floor under a foot
-                            //       (0x73E6F0), 7 the ledge under a hand (0x737790), 9 the bike's grips and pegs
-                            //       (0x741490), 0xB wading (0x7406E0), 5 / 6 / 8 / 10 others, 0 / 2 none
+    uint32_t chain = 0;     // +0x00 IK chain of the instance's IK system (instance +0x2E0 ikSystem, 0x120-byte chains)
+    uint32_t type = 0;      // +0x04 target callback (controller +0x14C targetCallback, chosen at 0x6EFDA0 Player_SetupLimbLocks): 1 the floor under a foot
+                            //       (0x73E6F0 LimbLock_TargetFootFloor), 7 the ledge under a hand (0x737790 LimbLock_TargetLedgeHand), 9 the bike's grips and pegs
+                            //       (0x741490 LimbLock_TargetBikeGrips), 0xB wading (0x7406E0 LimbLock_TargetWading), 5 / 6 / 8 / 10 others, 0 / 2 none
     uint32_t group = 0;     // +0x08
-    uint16_t limb = 0;      // +0x0C 0x30 / 0x31 left / right foot, 0x40 / 0x41 left / right hand (0x6F1A60)
+    uint16_t limb = 0;      // +0x0C limbId0 0x30 / 0x31 left / right foot, 0x40 / 0x41 left / right hand (0x6F1A60 Player_FindLimbLock)
     uint16_t limb2 = 0;     // +0x0E
-    float up = 0, down = 0; // +0x14 / +0x18 the probe: from `up` over the effector to `down` under it (0x438F60)
+    float up = 0, down = 0; // +0x14 probeReachUp / +0x18 probeReachDown the probe: from `up` over the effector to `down` under it (0x438F60 LimbLock_ProbeRay)
     glm::vec3 offset{0};    // +0x1C; z = how far off the hit the effector is held, along the hit's normal
-    uint32_t framesIn = 2, framesOut = 3; // +0x28 / +0x2C blend in / out in 30 Hz frames (controller +0x10E / +0x10F)
-    int16_t ignoreSegment = 0, segment = 0; // +0x34 / +0x36: the effector segment when > 0 (else the chain's last)
-    uint32_t flags = 0;     // +0x40: 1 and 2 = on from the start (0x443C60), 8 = object hits count, 0x10 = the
-                            //        effector turns to the hit's normal (0x443B50)
+    uint32_t framesIn = 2, framesOut = 3; // +0x28 blendInFrames / +0x2C blendOutFrames blend in / out in 30 Hz frames (controller +0x10E blendFrames2 / +0x10F blendFrames)
+    int16_t ignoreSegment = 0, segment = 0; // +0x34 segment0 / +0x36 segment1: the effector segment when > 0 (else the chain's last)
+    uint32_t flags = 0;     // +0x40: 1 and 2 = on from the start (0x443C60 GenericLimbLockController_SetRecord), 8 = object hits count, 0x10 = the
+                            //        effector turns to the hit's normal (0x443B50 GenericLimbLockController_SetTarget)
 };
 
 struct IkTuning {
@@ -43,17 +43,17 @@ struct IkTuning {
         {14, 7, 0, 0x40, 0x42, 0, 0, {0, 0, 0}, 2, 3, 0, 0, 1},
         {15, 7, 0, 0x41, 0x43, 0, 0, {0, 0, 0}, 2, 3, 0, 0, 1},
     };
-    // Effector bones. Feet: the foot records' +0x36 [O]. Hands: the last arm segment before the fingers, the bones
+    // Effector bones. Feet: the foot records' +0x36 effectorSegment [O]. Hands: the last arm segment before the fingers, the bones
     // the hang pose is fitted by (AnimLibrary::hangHandOffset) [I: the IK chains' own effector segments are not decoded].
     std::array<int, 2> foot{6, 11}, hand{55, 80}; // left, right
-    int pelvis = 1;                // object data +0x168 [O]
-    // Head look-at (0x6FD080) [O]: head / neck segments +0x1B0 / +0x1A8; the head turns at most +0xCD4 degrees aside
-    // and +0xCD8 up / down of the neck; a change over +0xB68 degrees restarts the +0xB6C-frame interpolation; a
-    // scripted look-at point is sighted from +0xCC8 units short of it.
+    int pelvis = 1;                // object data +0x168 pelvisSegment [O]
+    // Head look-at (0x6FD080 Lara_HeadLookAt) [O]: head / neck segments +0x1B0 headSegment / +0x1A8 neckSegment; the head turns at most +0xCD4 headLookMaxYaw degrees aside
+    // and +0xCD8 headLookMaxPitch up / down of the neck; a change over +0xB68 headLookRestartAngle degrees restarts the +0xB6C headLookInterpFrames-frame interpolation; a
+    // scripted look-at point is sighted from +0xCC8 lookSightShort units short of it.
     int head = 17, neck = 16;
     float lookYaw = glm::radians(60.0f), lookPitch = glm::radians(15.0f);
     float lookRestart = glm::radians(30.0f), lookFrames = 3, lookSightGap = 60;
-    float ledgeEndGap = 20.0f;     // 0x737790: a hand comes no nearer than this to the end of the ledge's polyline [O]
+    float ledgeEndGap = 20.0f;     // 0x737790 LimbLock_TargetLedgeHand: a hand comes no nearer than this to the end of the ledge's polyline [O]
     const LimbLock* lock(uint32_t type, uint16_t limb) const; // the first record of that type for that limb
 };
 // From lara.drm's object data; nullopt when the file or the data is missing.

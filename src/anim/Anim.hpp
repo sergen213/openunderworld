@@ -35,8 +35,8 @@ struct Clip {
     // tracks[segment][channel]: keyCount values, or empty = default (rot 0, scale 1, trans = bind pivot).
     // Rotations are axis-angle vectors (direction = axis, length = angle in radians).
     std::vector<std::array<std::vector<float>, kChannels>> tracks;
-    // Header +0x18..+0x20 / +0x24..+0x2C: the clip's alignment translation and rotation, read by tru.exe 0x435D70 /
-    // 0x435E10 for an attach's alignment target (0x741130 -> 0x702D20: target = markup point - R(rot) x pos) [O].
+    // Header +0x18..+0x20 / +0x24..+0x2C: the clip's alignment translation and rotation, read by tru.exe 0x435D70 AnimClip_GetAlignPos /
+    // 0x435E10 AnimClip_GetAlignRot for an attach's alignment target (0x741130 AnimTarget_SetAlignmentTarget -> 0x702D20 AnimTarget_AlignToPointLessClipOffset: target = markup point - R(rot) x pos) [O].
     std::array<float, 3> alignPos{}, alignRot{};
     double durationSeconds() const { return double(keyCount) * timePerKey / kTimeUnitsPerSecond; }
 };
@@ -44,15 +44,15 @@ struct Clip {
 // Decodes a type-2 section payload. Throws cdc::FormatError on malformed or unsupported data.
 Clip decodeClip(std::span<const uint8_t> sectionData);
 
-// The object's animation list (Object DTP +0x54 count, +0x58 entries {i16 animID, i16, u32, char* name}).
+// The object's animation list (Object DTP +0x54 animCount count, +0x58 animList entries {i16 animID, i16, u32, char* name}).
 struct AnimEntry {
     uint32_t animId = 0;
     std::string name;
 };
 std::vector<AnimEntry> animList(const cdc::Drm& drm);
-// The object's animation patterns (Object DTP +0x5C count, +0x60 records of 0x24 bytes; an anim reference of kind 1,
-// tru.exe 0x444BA0 -> 0x4428A0): +0xC -> {u16 animation-list index, u8 weight} x +0x10, +0x14 u16 playback rate in
-// 1/4096 (0x438C40: channel +0x50), +0x16 mode (1 once, 2 loop), +0x19 blend frames, +0x1A start frame, +0x1B the
+// The object's animation patterns (Object DTP +0x5C data count, +0x60 animPatterns records of 0x24 bytes; an anim reference of kind 1,
+// tru.exe 0x444BA0 AnimComponent_PlayAnimRequest -> 0x4428A0 AnimLayer_PlayPattern): +0xC -> {u16 animation-list index, u8 weight} x +0x10, +0x14 u16 playback rate in
+// 1/4096 (0x438C40 AnimComponent_SetLayerRate: channel +0x50 rate), +0x16 mode (1 once, 2 loop), +0x19 blend frames, +0x1A start frame, +0x1B nextBlend the
 // next request's blend frames instead of its own (0xFF none; docs/formats/ANIMATION.md; Wine: after a fire_* pattern
 // (+0x1B 5) the empty request 121 (blend 4) fades anim section 1 out at 1/5 per 30 Hz frame). `anims` holds the indices.
 struct AnimPattern {
@@ -60,10 +60,10 @@ struct AnimPattern {
     float rate = 1;
     uint8_t mode = 1;
     uint8_t blend = 0, start = 0, nextBlend = 0xFF;
-    bool mirror = false; // +0x20 bit 0x80: the clip plays reflected (0x4428A0 -> controller +0xF4 0x200)
-    uint8_t blendType = 0; // +0x17: the layer's blend type (0x4428A0 -> layer +0xF9; layerBlendWeights)
-    // +0x18: the crossfade window's motion mode, copied to every sub-layer channel's +0x64 (0x4428A0) and from there to
-    // +0x60 by 0x441FB0 [O]; 0x43B870 moves her through the window by it (Chart.hpp Request::window).
+    bool mirror = false; // +0x20 bit 0x80: the clip plays reflected (0x4428A0 AnimLayer_PlayPattern -> controller +0xF4 0x200)
+    uint8_t blendType = 0; // +0x17: the layer's blend type (0x4428A0 AnimLayer_PlayPattern -> layer +0xF9; layerBlendWeights)
+    // +0x18: the crossfade window's motion mode, copied to every sub-layer channel's +0x64 windowMode (0x4428A0 AnimLayer_PlayPattern) and from there to
+    // +0x60 incomingRootSpeed by 0x441FB0 AnimLayer_StartClip [O]; 0x43B870 AnimCrossfade_StepWindowMotion moves her through the window by it (Chart.hpp Request::window).
     uint8_t window = 1;
 };
 std::vector<AnimPattern> animPatterns(const cdc::Drm& drm);
@@ -99,26 +99,26 @@ LocalTransform blend(const LocalTransform& a, const LocalTransform& b, float w);
 void blendPoses(std::span<const LocalTransform> a, std::span<const LocalTransform> b, float w, std::span<LocalTransform> out);
 // Phase sync for looping locomotion: the time in `to` at the same cycle fraction as `fromTime` in `from`.
 double syncedStartTime(const Clip& from, double fromTime, const Clip& to);
-// The anim layer's blend (tru.exe 0x4428A0 copies the pattern's +0x17 to layer +0xF9; every tick 0x4385A0 -> 0x438520
-// -> 0x437BA0 turns the layer's parameters +0x8C (x) / +0x90 (y) into one weight per sub-layer, +0x84[i], sub-layer i
-// playing the pattern's i-th anim). Types >= 0x14 call the layer's weight callback +0xDC: Lara's 0x7162C0 maps 21 / 22
-// to 0x437BA0's 6 / 5, 23 to a 3 x 3 grid (0x6EAAA0: x, y in [-1, 1], the beam walk R192 / ng_walk R738) and 30 to a
-// 3 x 2 x 2 box (0x7055F0, z = +0x94); 24..29 and 31..35 are not ported (weights {1, 0..}) [U].
-// Exact port of 0x437BA0 [O]: 0 / 1 / other: {1, 0..}; 2, 8: {1-x, x}; 3: {(1-x)(1-y), x(1-y), y}; 4: bilinear
+// The anim layer's blend (tru.exe 0x4428A0 AnimLayer_PlayPattern copies the pattern's +0x17 to layer +0xF9; every tick 0x4385A0 AnimLayer_UpdateBlend -> 0x438520 AnimLayer_ComputeBlendWeights_438520
+// -> 0x437BA0 AnimLayer_ComputeBlendWeights turns the layer's parameters +0x8C blendX (x) / +0x90 blendY (y) into one weight per sub-layer, +0x84[i], sub-layer i
+// playing the pattern's i-th anim). Types >= 0x14 call the layer's weight callback +0xDC blendCallback: Lara's 0x7162C0 maps 21 / 22
+// to 0x437BA0 AnimLayer_ComputeBlendWeights's 6 / 5, 23 to a 3 x 3 grid (0x6EAAA0 PlayerAnim_BlendWeights_Grid3x3: x, y in [-1, 1], the beam walk R192 / ng_walk R738) and 30 to a
+// 3 x 2 x 2 box (0x7055F0 AnimBlend_Box3x2x2Weights, z = +0x94 blendZ); 24..29 and 31..35 are not ported (weights {1, 0..}) [U].
+// Exact port of 0x437BA0 AnimLayer_ComputeBlendWeights [O]: 0 / 1 / other: {1, 0..}; 2, 8: {1-x, x}; 3: {(1-x)(1-y), x(1-y), y}; 4: bilinear
 // {(1-x)(1-y), x(1-y), (1-x)y, xy}; 5: a 3 x 2 grid, x in [-1, 1] over the columns {-1, 0, +1}, y in [0, 1] over the
 // rows; 6: {-x, 1+x, 0} for x < 0 else {0, 1-x, x}; 7: {1+x, -x, 0} for x < 0 else {1-x, 0, x}; 9: a diamond, |x|+|y|
 // clamped to 1: {1-|x|-|y|, max(-x,0), max(x,0), max(-y,0), max(y,0)}; 10: a 3 x 3 grid (y doubled), 11: a 3 + 1
 // strip. `count` = the sub-layers (the pattern's anims); slots beyond it are dropped, missing ones are 0.
 std::vector<float> layerBlendWeights(uint8_t type, float x, float y, size_t count, float z = 0);
-// Types whose sub-layer rates follow the weights (0x433360 after 0x437BA0: types 2, 3, 4, 9): rate_i = keys_i /
-// sum_j w_j keys_j, so every sub-layer runs one cycle in the weighted mean length. Others keep the rates 0x4428A0
+// Types whose sub-layer rates follow the weights (0x433360 AnimLayer_SyncSubLayerRates after 0x437BA0 AnimLayer_ComputeBlendWeights: types 2, 3, 4, 9): rate_i = keys_i /
+// sum_j w_j keys_j, so every sub-layer runs one cycle in the weighted mean length. Others keep the rates 0x4428A0 AnimLayer_PlayPattern
 // gave them (keys_i / keys_0, sub-layer 0 at 1) [O].
 bool layerBlendSyncsRates(uint8_t type);
 // Weighted pose of several poses: the incremental normalised blend (pose_k mixed in at w_k / (w_0 + .. + w_k));
-// zero weights skipped; all zero gives poses[0] [I: tru.exe's accumulation 0x4361C0 is not decoded beyond its weight
-// argument +0xA4 x +0x84[i]; the weights of every type sum to 1].
+// zero weights skipped; all zero gives poses[0] [I: tru.exe's accumulation 0x4361C0 Anim_AccumulateBlendedPose is not decoded beyond its weight
+// argument +0xA4 crossfadeA4 x +0x84[i]; the weights of every type sum to 1].
 std::vector<LocalTransform> blendPosesWeighted(std::span<const std::vector<LocalTransform>> poses, std::span<const float> weights);
-// Sub-layer i's time when sub-layer 0 (clip `first`) stands at `t` seconds: the same cycle fraction (0x4428A0 starts
+// Sub-layer i's time when sub-layer 0 (clip `first`) stands at `t` seconds: the same cycle fraction (0x4428A0 AnimLayer_PlayPattern starts
 // sub-layer i at t_0 / len_0 x len_i with rate keys_i / keys_0; equal per-key times keep them in phase) [O].
 inline double partnerTime(const Clip& first, const Clip& partner, double t) {
     const double d0 = first.durationSeconds();
@@ -128,7 +128,7 @@ inline double partnerTime(const Clip& first, const Clip& partner, double t) {
 // itself [I: tru.exe's cdc::AnimMirrorNode (Mirror.dtp) table is not decoded; Lara's legs / arms mirror in X].
 std::vector<uint32_t> mirrorBones(const scene::Skeleton& skeleton);
 // The pose reflected in the model's X = 0 plane: bone i takes its twin's transform with X translation and the
-// Y / Z rotation axes negated (as tru.exe mirrors a mirrored request's root motion, 0x441FB0: -x, -qy, -qz).
+// Y / Z rotation axes negated (as tru.exe mirrors a mirrored request's root motion, 0x441FB0 AnimLayer_StartClip: -x, -qy, -qz).
 void mirrorPose(std::span<LocalTransform> pose, std::span<const uint32_t> twins);
 
 // Crossfading player. Each play() fades the new clip in over `blendSeconds` (linear weight, as tru.exe's
@@ -140,7 +140,7 @@ public:
     explicit AnimController(const scene::Skeleton& skeleton);
     // `clip` may be null (bind pose). `startTime` in seconds; looping clips may pass unbounded times.
     // `mixClip` / `mix`: the second clip of a blend-space request, weighted `mix` and phase-synced to `clip`.
-    // `mirror`: the clip reflected left / right (anim request +0x20 bit 0x80, tru.exe 0x4428A0 -> controller +0xF4 0x200).
+    // `mirror`: the clip reflected left / right (anim request +0x20 flags bit 0x80, tru.exe 0x4428A0 AnimLayer_PlayPattern -> controller +0xF4 flags 0x200).
     void play(const Clip* clip, float blendSeconds, bool loop, float rate = 1, double startTime = 0, bool additive = false,
               const Clip* mixClip = nullptr, float mix = 0, bool mirror = false, std::vector<const Clip*> partners = {},
               std::vector<float> weights = {});

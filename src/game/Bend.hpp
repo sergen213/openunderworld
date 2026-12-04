@@ -20,10 +20,10 @@
 
 namespace ou::game {
 
-// Object data (ObjectBase +0xC8, class 57 / 0xB00B) of a bend_* object [O 0x48FD70, 0x499B40].
+// Object data (ObjectBase +0xC8, class 57 / 0xB00B) of a bend_* object [O 0x48FD70 Bendie_Setup, 0x499B40].
 struct BendType {
-    bool physical = false; // +0x08: has a physics phantom; Lara pushes it by contact (0x490590), else by distance (0x490450)
-    struct Bone {          // +0x24 -> 0x48-byte records, count +0x28
+    bool physical = false; // +0x08: has a physics phantom; Lara pushes it by contact (0x490590 Bend_PushByContact), else by distance (0x490450 Bend_PushByDistance)
+    struct Bone {          // +0x24 bones -> 0x48-byte records, count +0x28
         int segment = 0;   // +0x3C s16
         float mass = 1, linear = 0, quadratic = 0, omega = 0, damping = 0; // +0x08 .. +0x18
         float push = 0, pushRadius = 0, pushPad = 0, wind = 0;            // +0x1C .. +0x28
@@ -43,11 +43,11 @@ struct BendIntro {
     std::shared_ptr<const BendType> type;
 };
 
-// A unit's global wind (formats::Unit::wind; tru.exe wind source type 1: retargeted by 0x53C3F0, evaluated by 0x52E460).
+// A unit's global wind (formats::Unit::wind; tru.exe wind source type 1: retargeted by 0x53C3F0 Wind_Retarget, evaluated by 0x52E460 Wind_Evaluate).
 class Wind {
 public:
     explicit Wind(std::vector<formats::Unit::Wind> records = {});
-    void tick();                      // one 60 Hz tick (the wind clock DAT_008A5074 counts them)
+    void tick();                      // one 60 Hz tick (the wind clock 0x8A5074 g_WindClock counts them)
     glm::vec2 at(glm::vec3 pos) const; // world-frame wind at `pos` (z = 0)
 
 private:
@@ -58,7 +58,7 @@ private:
         Channel strength, heading, wavelength;
         float frequency = 0; // radians per tick
     };
-    float random(float lo, float hi); // 0x52E750 with its own LCG (DAT_00A038E0)
+    float random(float lo, float hi); // 0x52E750 Wind_RandomRange with its own LCG (0xA038E0 g_AnimGraphRandomSeed)
     std::vector<Source> sources_;
     uint32_t seed_ = 0, ticks_ = 0;
 };
@@ -77,7 +77,7 @@ public:
     void tick(glm::vec3 lara, glm::vec3 laraPrev);
     // Bend vectors of intro `uid`, one per model segment: (a.x, a.y, b.x, b.y), s = a * v.xy + b; empty if none.
     std::span<const glm::vec4> bend(int32_t uid) const;
-    // The wind of loaded unit `unit` (world frame) at `pos`; 0 for units without one (the rain drops' drift, 0x53C9F0).
+    // The wind of loaded unit `unit` (world frame) at `pos`; 0 for units without one (the rain drops' drift, 0x53C9F0 Wind_GetAtPoint).
     glm::vec2 wind(const std::string& unit, glm::vec3 pos) const;
     size_t size() const { return instances_.size(); }
 

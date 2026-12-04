@@ -356,7 +356,7 @@ void UnderwaterRays::reset(const scene::Environment::WaterRays& r) {
     const size_t n = size_t(r.grid) * size_t(r.grid);
     life.resize(n), darkUntil.resize(n);
     time = 0, cursor = 0;
-    for (size_t i = 0; i < n; ++i) // 0x6D64D0 (texcoord u random, v 0), 0x6D6EA0 (dark for up to 20 s)
+    for (size_t i = 0; i < n; ++i) // 0x6D64D0 UnderwaterRays_InitTexcoords (texcoord u random, v 0), 0x6D6EA0 UnderwaterRays_InitDarkTimes (dark for up to 20 s)
         life[i] = {rayRandom(rng), 0.0f}, darkUntil[i] = rayRandom(rng) * 20.0f;
 }
 
@@ -374,7 +374,7 @@ void UnderwaterRays::step(float dt) {
 bool UnderwaterRays::draw(const Camera& camera, float aspect, const float (&wv)[4][4], std::array<uint8_t, 2500>& out) {
     const int g = rec.grid;
     if (g < 2 || life.size() != size_t(g) * size_t(g)) return false;
-    // 0x6D8C20: the rays fade in between the two depth markers (camera z), and are drawn only above 0
+    // 0x6D8C20 Water_DrawUnderwaterPass: the rays fade in between the two depth markers (camera z), and are drawn only above 0
     float depth = (camera.position.z - rec.depthZ[0]) / (rec.depthZ[1] - rec.depthZ[0]);
     if (!(depth <= 1.0f)) depth = 1.0f;
     if (!(depth > 0.0f)) return false;
@@ -402,7 +402,7 @@ bool UnderwaterRays::draw(const Camera& camera, float aspect, const float (&wv)[
         const glm::vec3 in = glm::normalize(glm::vec3(p, o.z) - sun);
         glm::vec3 pos(p, h);
         float ext, scatter = 0;
-        if (k < n) { // forward scattering toward the eye, extinction over the view distance (+0xAC)
+        if (k < n) { // forward scattering toward the eye, extinction over the view distance (+0xAC vsExtinction)
             const float c = glm::dot(glm::normalize(glm::vec3(p, o.z) - eye), -in);
             scatter = std::min(2.0f * std::clamp(0.0795774683f * (std::pow((1.0f + c) * 0.4f, 5.0f) * 4.5f + 0.8f), 0.0f, 1.0f), 1.0f);
             ext = std::exp(-glm::distance(pos, eye) * rec.vsExtinction * rec.extinction[1]);
@@ -454,7 +454,7 @@ bool UnderwaterRays::draw(const Camera& camera, float aspect, const float (&wv)[
         }
         for (int i = 1; i + 1 < m; ++i) fill(poly[0], poly[i], poly[i + 1]);
     };
-    for (size_t ca = 0; ca + 2 <= size_t(g); ++ca) // 0x6D6640: the four side walls of every masked cell
+    for (size_t ca = 0; ca + 2 <= size_t(g); ++ca) // 0x6D6640 UnderwaterRays_BuildMesh: the four side walls of every masked cell
         for (size_t cb = 0; cb + 2 <= size_t(g); ++cb) {
             if (!rec.mask[cb * size_t(g) + ca]) continue;
             const size_t A = size_t(g) * ca + cb, B = A + size_t(g);

@@ -95,7 +95,7 @@ std::optional<RewardTable> loadRewardTable(const cdc::BigfileSet& bigfile) {
         std::memcpy(&v, s.data.data() + o, sizeof(v));
         return true;
     };
-    // GlobalInfo (tru.exe DAT_00e7ee50) = generalbank's object data (ObjectBase +0xC8); +0x194 = the table's DTP id
+    // GlobalInfo (tru.exe 0xE7EE50 g_GlobalInfo) = generalbank's object data (ObjectBase +0xC8); +0x194 rewardTable = the table's DTP id
     const auto base = formats::objectBaseSection(drm);
     if (!base) return std::nullopt;
     const auto info = cdc::internalPointer(drm.sections[*base], 0xC8);

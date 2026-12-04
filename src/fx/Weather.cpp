@@ -14,10 +14,10 @@ template <class T> T rd(std::span<const uint8_t> d, size_t o) {
     return v;
 }
 constexpr int32_t kNone = -8000000;
-// 0x53A550's lightning light intensities (0x8A3804, x 1/4096 per 30 Hz frame; -1 ends).
+// 0x53A550 Weather_UpdateLightningFlicker's lightning light intensities (0x8A3804 kLightningFlickerIntensities, x 1/4096 per 30 Hz frame; -1 ends).
 constexpr int16_t kFlicker[26] = {1300, 800, 1400, 1500, 1400, 1300, 0, 2600, 1700, 1400, 1000, 2800, 4000,
                                   3100, 1400, 0, 1100, 1400, 1300, 1000, 600, 800, 500, 400, 0, -1};
-// tru.exe's view space (0xE804A0, 0x49F900) scales x by 0x5C59F0 = (4 / 3) / aspect and y by 7 / 6 [I: the y scale
+// tru.exe's view space (0xE804A0 g_ViewSpaceMatrix, 0x49F900 Math_TransformPointToView) scales x by 0x5C59F0 Display_GetAspectXScale = (4 / 3) / aspect and y by 7 / 6 [I: the y scale
 // from one 16:9 Wine read; its aspect dependence is not checked]. Screen y points down.
 constexpr float kViewY = 224.0f / 192.0f;
 float viewX(float aspect) { return (4.0f / 3.0f) / aspect; }
@@ -47,22 +47,22 @@ int32_t Weather::rand() {
 }
 
 void Weather::setScript(int32_t rainPercent, int32_t lightningMin, int32_t lightningMax) {
-    // 0x53AB30: rain stopping sets music variable 2 to 0; rain starting from none sets it to 1 (overwritten by the same
-    // frame's 0x545950), restarts the camera-motion reference and runs event 0x2E on every instance (started()).
+    // 0x53AB30 Weather_SetRain: rain stopping sets music variable 2 to 0; rain starting from none sets it to 1 (overwritten by the same
+    // frame's 0x545950 Weather_UpdateRain), restarts the camera-motion reference and runs event 0x2E on every instance (started()).
     const int32_t rain = rainPercent * 0x400 / 100;
     started_ = rain && !rain_;
     if (started_) ticks_ = 0;
     if (!rain && rain_) musicVar_ = 0;
     rain_ = rain;
     if (!rain_) ramp_ = 0;
-    if (lightningMin * 30 != lightningMin_ || lightningMax * 30 != lightningMax_) { // 0x52E080
+    if (lightningMin * 30 != lightningMin_ || lightningMax * 30 != lightningMax_) { // 0x52E080 Weather_SetLightningInterval
         if (lightningMin) timer_ = step_ = kind_ = 0;
         lightningMin_ = lightningMin * 30, lightningMax_ = lightningMax * 30;
     }
 }
 
 void Weather::setSnow(int32_t percent) {
-    snow_ = percent * 0x400 / 100; // 0x52E130: snow clears the rain (music variable 2 to 0 when it was raining)
+    snow_ = percent * 0x400 / 100; // 0x52E130 Weather_SetSnow: snow clears the rain (music variable 2 to 0 when it was raining)
     if (percent) {
         if (rain_) musicVar_ = 0;
         rain_ = ramp_ = 0;
@@ -75,14 +75,14 @@ void Weather::clear() {
     flakeSlots_ = {};
     flakes_ = 0;
     ramp_ = timer_ = kind_ = step_ = 0;
-    rain_ = snow_ = 0; // 0x539A60: the next setScript / setSnow starts them afresh (rain from none runs event 0x2E)
+    rain_ = snow_ = 0; // 0x539A60 Weather_Reset: the next setScript / setSnow starts them afresh (rain from none runs event 0x2E)
     lightningMin_ = 600, lightningMax_ = 900;
     flashOn_ = false;
     ticks_ = 0;
     events_.clear();
 }
 
-// 0x539C00: a point of the 512 x 448 virtual screen at view depth `depth` (projection distance 192 / tan(fov / 2)).
+// 0x539C00 Weather_ScreenToWorld: a point of the 512 x 448 virtual screen at view depth `depth` (projection distance 192 / tan(fov / 2)).
 glm::vec3 Weather::fromScreen(const Camera& cam, float sx, float sy, float depth) const {
     const float f = depth * cam.tanHalfFovY / 192.0f;
     return cam.eye + cam.right * ((sx - 256.0f) / viewX(cam.aspect) * f) + cam.down * ((sy - 224.0f) * f) + cam.forward * depth;
@@ -93,14 +93,14 @@ void Weather::tick(const WeatherDef* def, const Camera& cam, const World& world,
     eyeDelta_ = ticks_++ ? cam.eye - prevEye_ : glm::vec3(0);
     prevEye_ = cam.eye;
     exeOrigin_ = world.exeOrigin;
-    if (rain_) musicVar_ = uint8_t((world.unitFlags & 2) != 0); // 0x545950 every rain frame
-    if (!def) return; // 0x546FC0: no weather object, no weather
-    if (flakes_) snowFall(cam); // 0x546FC0's order: flakes fall, spawn, then the drops
+    if (rain_) musicVar_ = uint8_t((world.unitFlags & 2) != 0); // 0x545950 Weather_UpdateRain every rain frame
+    if (!def) return; // 0x546FC0 Weather_Process: no weather object, no weather
+    if (flakes_) snowFall(cam); // 0x546FC0 Weather_Process's order: flakes fall, spawn, then the drops
     if (snow_) {
-        musicVar_ = uint8_t((world.unitFlags & 2) != 0); // 0x539EF0 every snow frame
+        musicVar_ = uint8_t((world.unitFlags & 2) != 0); // 0x539EF0 Weather_SpawnSnowFlakes every snow frame
         snowSpawn(cam, world);
     }
-    if (live_) // 0x52DFA0, one 60 Hz step
+    if (live_) // 0x52DFA0 Weather_UpdateRainDrops, one 60 Hz step
         for (auto& d : drops_) {
             if (!d.life) continue;
             const int16_t life = int16_t(std::max(0, d.life - (d.life > 0)));
@@ -108,12 +108,12 @@ void Weather::tick(const WeatherDef* def, const Camera& cam, const World& world,
             if (d.z > d.ground && life) d.life = life, d.x += d.vx, d.y += d.vy;
             else d.life = 0, --live_;
         }
-    if (rain_) { // 0x545950: fade in, lightning timer, refill
+    if (rain_) { // 0x545950 Weather_UpdateRain: fade in, lightning timer, refill
         if (ramp_ < 0x1000) ramp_ = std::min(0x1000, ramp_ + 16); // timeMult x 4096 x 32 / 4096 per 60 Hz frame
         lightning(def, cam, cinematic);
         spawn(*def, cam, world);
     }
-    if (kind_ && (ticks_ & 1)) { // 0x53A550 on 30 Hz frames
+    if (kind_ && (ticks_ & 1)) { // 0x53A550 Weather_UpdateLightningFlicker on 30 Hz frames
         int32_t v = -1;
         switch (kind_) {
         case 5: v = step_ < 24 ? kFlicker[24 - step_] : -1; break;
@@ -125,10 +125,10 @@ void Weather::tick(const WeatherDef* def, const Camera& cam, const World& world,
         else intensity_ = float(v) / 4096.0f, ++step_;
     }
     if (rain_) splashes(cam, world);
-    if (flakes_ && !cinematic) snowCull(cam); // the draw (0x534DF0, skipped in cinematics) right after this tick
+    if (flakes_ && !cinematic) snowCull(cam); // the draw (0x534DF0 Weather_DrawSnowFlakes, skipped in cinematics) right after this tick
 }
 
-// 0x545950: refill the 512 drops at up to 32 a frame, at the top of the view (screen y 5), below the precipitation
+// 0x545950 Weather_UpdateRain: refill the 512 drops at up to 32 a frame, at the top of the view (screen y 5), below the precipitation
 // height map only; a drop that would start under a roof retries once anywhere in view.
 void Weather::spawn(const WeatherDef& def, const Camera& cam, const World& world) {
     const int32_t pitch = int32_t(std::asin(std::clamp(cam.forward.z, -1.0f, 1.0f)) * 4096.0f); // camera rot.x x 4096
@@ -166,17 +166,17 @@ void Weather::spawn(const WeatherDef& def, const Camera& cam, const World& world
 }
 
 namespace {
-// tru.exe's ftol (0x814D20, truncating) of a flake coordinate, kept through movsx as an s16 (0x539EF0, 0x539CD0).
+// tru.exe's ftol (0x814D20, truncating) of a flake coordinate, kept through movsx as an s16 (0x539EF0 Weather_SpawnSnowFlakes, 0x539CD0 Weather_UpdateSnowFlakes).
 int32_t flakeCoord(float v) { return int32_t(int16_t(int32_t(v))); }
-// 0x52EF50: cos of a 4096-unit angle, x 4096 (the table at 0x8A0840).
+// 0x52EF50 Math_Cos12: cos of a 4096-unit angle, x 4096 (the table at 0x8A0840 kCosTable12).
 int32_t cos12(int32_t a) { return int32_t(std::lround(std::cos(float(a & 0xFFF) * (6.2831853f / 4096.0f)) * 4096.0f)); }
 uint8_t twinkle(uint8_t v) { const int32_t n = v + 8; return uint8_t(n > 0xFF ? n - 0xFF : n); }
 } // namespace
 
-// 0x539CD0, one 60 Hz frame: falling flakes drop by +0x14 and sway (the phase walks by rand & 63 - fall / 2); drifting
-// ones move by (+0x10, +0x12). A flake whose z reaches its ground + 32 (0x534DF0 sets z = ground when it leaves the
-// view) starts again at a random point of the view (0x52DF00 -> 0x539C00) while snow is on, else ends. tru.exe calls the
-// precipitation height map there (0x5C32C0) but drops its result: only the point's own z must exceed -29968 in its
+// 0x539CD0 Weather_UpdateSnowFlakes, one 60 Hz frame: falling flakes drop by +0x14 and sway (the phase walks by rand & 63 - fall / 2); drifting
+// ones move by (+0x10 driftX, +0x12 driftY). A flake whose z reaches its ground + 32 (0x534DF0 Weather_DrawSnowFlakes sets z = ground when it leaves the
+// view) starts again at a random point of the view (0x52DF00 Weather_RandomFlakeViewPoint -> 0x539C00 Weather_ScreenToWorld) while snow is on, else ends. tru.exe calls the
+// precipitation height map there (0x5C32C0 Level_GetPrecipitationHeight) but drops its result: only the point's own z must exceed -29968 in its
 // frame, so flakes fall through roofs [O: asm 0x539E18 .. 0x539E2F].
 void Weather::snowFall(const Camera& cam) {
     for (auto& f : flakeSlots_) {
@@ -201,7 +201,7 @@ void Weather::snowFall(const Camera& cam) {
             if (!placed) { f.life = 0, --flakes_; continue; }
             f.x = flakeCoord(p.x), f.y = flakeCoord(p.y), f.z = flakeCoord(p.z), f.ground = -30000;
             f.variant = uint8_t(rand() & 7);
-            if (f.drift) f.a = f.b = 0; // 0x52DF50
+            if (f.drift) f.a = f.b = 0; // 0x52DF50 Weather_SnowFlakeInitDrift
             else if ((rand() & 0xFFF) < 0xC00) f.a = 0, f.b = uint8_t((rand() & 0x7F) + 0x7F);
             else f.b = 0, f.a = uint8_t((rand() & 0x7F) + 0x7F);
         }
@@ -210,10 +210,10 @@ void Weather::snowFall(const Camera& cam) {
     }
 }
 
-// 0x539EF0: up to snow / 2 flakes (512 at 100 %), at most 20 + |yaw change| x 4096 / 2 (<= 50) new a frame, at the top
+// 0x539EF0 Weather_SpawnSnowFlakes: up to snow / 2 flakes (512 at 100 %), at most 20 + |yaw change| x 4096 / 2 (<= 50) new a frame, at the top
 // of the view (screen y 5; anywhere while the camera turns by more than 16 / 4096 rad a frame), 1024 .. 13311 deep,
 // falling 14 .. 17 units a frame for 300 frames. 80 % of those nearer than 1536 (while the camera's z is above -29872)
-// get screen coordinates and a screen drift instead; 0x534DF0 draws them unprojected, so they leave the +-1.1 view
+// get screen coordinates and a screen drift instead; 0x534DF0 Weather_DrawSnowFlakes draws them unprojected, so they leave the +-1.1 view
 // test at once and only hold their record (and turn up again as invisible respawns) [O: asm 0x53A17E .. 0x53A2A6].
 void Weather::snowSpawn(const Camera& cam, const World& world) {
     const float yaw = std::atan2(cam.forward.x, cam.forward.y);
@@ -248,7 +248,7 @@ void Weather::snowSpawn(const Camera& cam, const World& world) {
             p.z = float((rand() & 0x3FF) + 0x480);
             ground = int32_t(p.z - 448.0f);
         }
-        if (live_ + flakes_ >= kDrops) return; // 0x52DE50: no free record
+        if (live_ + flakes_ >= kDrops) return; // 0x52DE50 Weather_AllocFlakeRecord: no free record
         Flake& f = *std::find_if(flakeSlots_.begin(), flakeSlots_.end(), [](const Flake& s) { return !s.life; });
         f.x = flakeCoord(p.x), f.y = flakeCoord(p.y), f.z = flakeCoord(p.z), f.ground = ground;
         f.phase = phase, f.drift = drift, f.vz = vz, f.life = kFlakeLife;
@@ -260,7 +260,7 @@ void Weather::snowSpawn(const Camera& cam, const World& world) {
     }
 }
 
-// 0x534DF0's position and view test: a falling flake at (x + cos(phase) / 128, y - cos(phase) / 128, z), projected; a
+// 0x534DF0 Weather_DrawSnowFlakes's position and view test: a falling flake at (x + cos(phase) / 128, y - cos(phase) / 128, z), projected; a
 // drifting one takes its coordinates as projected ones. Kept only within +-1.1 of the view and 1024 .. 12288 deep.
 bool Weather::flakeView(const Flake& f, const Camera& cam, glm::vec3& view) const {
     if (f.drift) view = glm::vec3(float(f.x), float(f.y), float(f.z));
@@ -269,8 +269,8 @@ bool Weather::flakeView(const Flake& f, const Camera& cam, glm::vec3& view) cons
         const glm::vec3 rel = glm::vec3(float(f.x) + c, float(f.y) - c, float(f.z)) + exeOrigin_ - cam.eye;
         const float depth = glm::dot(cam.forward, rel), proj = 192.0f / cam.tanHalfFovY;
         if (!(depth > 0)) return false;
-        // [I] 0x49F730 is taken to project through the same scaled view space as the rain sheets (y x kViewY), so
-        // y = +-1 is the screen's edge; the quad's own height uses 0x401910 = 1 [O]
+        // [I] 0x49F730 Camera_ProjectPoint_49F730 is taken to project through the same scaled view space as the rain sheets (y x kViewY), so
+        // y = +-1 is the screen's edge; the quad's own height uses 0x401910 Vehicle::ReturnOne = 1 [O]
         view = {viewX(cam.aspect) * glm::dot(cam.right, rel) * proj / (256.0f * depth),
                 kViewY * glm::dot(cam.down, rel) * proj / (224.0f * depth), depth};
     }
@@ -283,7 +283,7 @@ void Weather::snowCull(const Camera& cam) {
         if (f.life && !flakeView(f, cam, v)) f.z = f.ground;
 }
 
-// 0x545950's lightning timer -> 0x53A650: a far light (and the weather object's event 0x30) every lightningMin..Max.
+// 0x545950 Weather_UpdateRain's lightning timer -> 0x53A650 Weather_LightningFarLight: a far light (and the weather object's event 0x30) every lightningMin..Max.
 void Weather::lightning(const WeatherDef* def, const Camera& cam, bool cinematic) {
     if (timer_ >= 1 || flashOn_ || !lightningMin_) {
         timer_ -= int32_t(ticks_ & 1); // 30 Hz frames
@@ -301,7 +301,7 @@ void Weather::lightning(const WeatherDef* def, const Camera& cam, bool cinematic
             events_.push_back({0x30, flashPos_, 0});
         }
     }
-    const uint32_t r = uint32_t(rand()) << 15 | uint32_t(rand()); // [I] 0x597780 is another generator
+    const uint32_t r = uint32_t(rand()) << 15 | uint32_t(rand()); // [I] 0x597780 Rng_LaggedFibonacciNext is another generator
     timer_ = int32_t(r % uint32_t(std::max(1, lightningMax_ - lightningMin_ + 1))) + lightningMin_;
 }
 
@@ -310,7 +310,7 @@ std::optional<Weather::Flash> Weather::flash() const {
     return Flash{flashPos_, flashColour_ * intensity_, flashRadius_};
 }
 
-// 0x53A860: rain hitting the ground in view (event 0x2E) and, half as often, behind the camera (0x2F): a vertical
+// 0x53A860 Weather_SpawnRainSplashes: rain hitting the ground in view (event 0x2E) and, half as often, behind the camera (0x2F): a vertical
 // screen line at a random depth meets the height map, a segment there finds the surface material.
 void Weather::splashes(const Camera& cam, const World& world) {
     int32_t n = int32_t((int64_t(ramp_) * rain_ * 10) >> 22);
@@ -332,13 +332,13 @@ void Weather::splashes(const Camera& cam, const World& world) {
     }
 }
 
-// 0x5346A0: each drop a quad from its head to its tail (velocity x length back, stretched by the camera's motion)
+// 0x5346A0 Weather_DrawRainDrops: each drop a quad from its head to its tail (velocity x length back, stretched by the camera's motion)
 // in tru.exe's view space, max(width x 512 / depth, minWidth) wide. Drops below the split index use the denser tier's
 // texture, the rest the next one: the split moves with the rain amount (flags & 1, or the lightest tier: half and
 // half, cross-faded by alpha). Additive [I: device draw flags 0x611045 not decoded; black sheets].
 void Weather::build(const WeatherDef& def, const Camera& cam, std::vector<render::FxVertex>& vertices,
                     std::vector<render::FxBatch>& batches) const {
-    if (flakes_) { // 0x534DF0: a quad of particle.drm model 0 frame 3 (0x52B0B0(0x8AA77C, 0, 3): the glow texture) per flake
+    if (flakes_) { // 0x534DF0 Weather_DrawSnowFlakes: a quad of particle.drm model 0 frame 3 (0x52B0B0 FX_GetAnimatedTextureFrame(0x8AA77C g_ParticleModel, 0, 3): the glow texture) per flake
         const float proj = 192.0f / cam.tanHalfFovY, ax = viewX(cam.aspect);
         std::vector<render::FxVertex> quads;
         for (const Flake& f : flakeSlots_) {

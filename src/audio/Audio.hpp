@@ -33,8 +33,8 @@ struct Pcm {
 inline constexpr size_t kImaBlockBytes = 36, kImaBlockSamples = 64;
 enum class ImaVariant {
     Xbox,            // FMOD FSB4: header sample, then nibbles 0..62 (standard IMA expansion)
-    CrystalDynamics, // tru.exe .mul decoder 0x5957A0: header sample, nibble 0 skipped, nibbles 1..63,
-                     // delta = (min(step,0x1FFF)*4 * op[nibble]) >> 16 (table init 0x595670)
+    CrystalDynamics, // tru.exe .mul decoder 0x5957A0 MUL_DecodeAdpcmBlock: header sample, nibble 0 skipped, nibbles 1..63,
+                     // delta = (min(step,0x1FFF)*4 * op[nibble]) >> 16 (table init 0x595670 Audio_InitMulDecoderTables)
 };
 // Decodes one block into out[0], out[stride], ... (64 samples).
 void decodeImaBlock(const uint8_t* block, ImaVariant v, int16_t* out, size_t stride = 1);
@@ -45,7 +45,7 @@ inline constexpr uint32_t kFsbModePcm16 = 0x10, kFsbModeMono = 0x20, kFsbModeSte
 struct Fsb4Sample {
     std::string name;
     uint32_t numSamples = 0, dataSize = 0, loopStart = 0, loopEnd = 0, mode = 0;
-    int32_t defaultRate = 0; // 8000/32000/44100/48000 seen; Wave sections override it (tru.exe 0x592A50)
+    int32_t defaultRate = 0; // 8000/32000/44100/48000 seen; Wave sections override it (tru.exe 0x592A50 cdc::WaveSection::LoadData)
     uint16_t channels = 0;
     float minDistance = 0, maxDistance = 0;
     size_t dataOffset = 0;   // from the start of the bank
@@ -134,7 +134,7 @@ struct MusSequence {           // "QSMa"
 };
 struct MusFile {
     uint32_t header04 = 0, version = 0; // header04 = first sequence offset - 8 [I]
-    uint32_t bpm = 0; // header 0x20 (120 in all retail files): the beat of the stream clock (0x595250)
+    uint32_t bpm = 0; // header 0x20 (120 in all retail files): the beat of the stream clock (0x595250 Music_UpdateStreamClock)
     std::vector<MusSequence> sequences;
     std::vector<MusStem> stems;
     std::vector<uint32_t> labels; // track byte offsets by label number
@@ -146,24 +146,24 @@ struct MusFile {
 // commands MusSequencer executes that are out of range (stem, label).
 MusFile parseMus(std::span<const uint8_t> d);
 
-// The exe's music sequencer (0x5950A0 tick, 0x594520 track loop, 0x580F80 meta dispatch, stem
-// fades 0x5891B0), reduced to what drives stem gains: variables, branches/gotos, loops (0x2E-0x30),
+// The exe's music sequencer (0x5950A0 MusSequencer_Tick tick, 0x594520 MusicSeq_ProcessTracks track loop, 0x580F80 MusSeq_DispatchMeta meta dispatch, stem
+// fades 0x5891B0 MusSequencer_UpdateStemFades), reduced to what drives stem gains: variables, branches/gotos, loops (0x2E-0x30),
 // operand substitution (0x41-0x43), end of track, stem volume/fade/mute ramp/tempo. Channel, slot and
 // pan commands are ignored (no retail file uses them; pan only reaches mono stems). Keeps a reference to `f`.
 class MusSequencer {
 public:
     explicit MusSequencer(const MusFile& f, size_t sequence = 0);
     // Ramps fades by `seconds`, advances the music clock and runs due events against the global
-    // music variables (exe byte array 0xCCB560). A taken jump ends that track's frame, so scripts
-    // poll their variables once per update. The clock is the exe's stream clock (0x595250): `seconds`
+    // music variables (exe byte array 0xCCB560 g_MusicVariables). A taken jump ends that track's frame, so scripts
+    // poll their variables once per update. The clock is the exe's stream clock (0x595250 Music_UpdateStreamClock): `seconds`
     // of the attached .mul played, in beats of `MusFile::bpm`, ticks = beats * PPQN.
     // `seconds` of play added to the clock (offline rendering, tests).
     void update(float seconds, std::span<uint8_t, 256> vars);
     // The same with the attached stream's play position (seconds of the .mul played, loops counted) as the clock,
-    // as 0x595250 reads it: the frame time is the whole-millisecond advance; a position behind the last one holds
+    // as 0x595250 Music_UpdateStreamClock reads it: the frame time is the whole-millisecond advance; a position behind the last one holds
     // the clock and gives a frame time of 0. False when it held.
     bool updateAt(double streamSeconds, std::span<uint8_t, 256> vars);
-    std::vector<float> stemGains() const; // per stem: volume * fade * mute (0x5864E0)
+    std::vector<float> stemGains() const; // per stem: volume * fade * mute (0x5864E0 MusSlot_ApplyStemVolumes)
     bool finished() const;                // every track hit meta 0x44
     uint64_t ticks() const { return now_; }
     double beats() const { return double(now_) / seq_.ppqn; }
@@ -187,7 +187,7 @@ private:
     std::vector<Fade> fades_;
     void step(float seconds, uint64_t ms, std::span<uint8_t, 256> vars);
     double seconds_ = 0; // update()'s accumulated play time
-    uint64_t ms_ = 0;    // updateAt()'s last stream position, whole ms (Mus slot +0x18)
+    uint64_t ms_ = 0;    // updateAt()'s last stream position, whole ms (Mus slot +0x18 streamPosMs)
     uint64_t now_ = 0;
     int section_ = -1;
 };

@@ -18,8 +18,8 @@ namespace ou::game::ai {
 namespace {
 
 constexpr float kPi = 3.14159265f;
-constexpr uint32_t kEnemyDataMagic = 0xDAF00018; // tru.exe 0x63C190 refuses enemy data without it
-constexpr uint32_t kEnemyFamily = 0x400000;     // ObjectBase oflags2 (+4) bit: "enemy" family (0x5BF0E0)
+constexpr uint32_t kEnemyDataMagic = 0xDAF00018; // tru.exe 0x63C190 Enemy_Init refuses enemy data without it
+constexpr uint32_t kEnemyFamily = 0x400000;     // ObjectBase oflags2 (+4) bit: "enemy" family (0x5BF0E0 OBTABLE_SelectObjectFamily)
 constexpr int kUnknownPath = -2;                // EnemyState::path of a save without patrol fields
 
 template <class T> T read(const cdc::Section& s, uint32_t off) {
@@ -49,7 +49,7 @@ std::optional<cdc::Pointer> ptrAt(const cdc::Drm& d, uint32_t section, uint32_t 
 
 float deg(int16_t d) { return float(d) * kPi / 180.0f; }
 
-// Chunk object `id` (objectlist) of a death record (ChunkDoll in Enemy.hpp; tru.exe 0x696F90 / 0x696B90); nullopt when
+// Chunk object `id` (objectlist) of a death record (ChunkDoll in Enemy.hpp; tru.exe 0x696F90 ChunkDoll_TryStart / 0x696B90 ChunkDoll_CreatePiece); nullopt when
 // it is missing or has no pieces.
 std::optional<ChunkDoll> loadChunkDoll(const cdc::BigfileSet& bf, uint16_t id) {
     const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
@@ -118,7 +118,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     t->name = name;
     for (const auto& s : drm->sections)
         if (s.type == cdc::SectionType::Object) t->objectId = uint16_t(s.id); // object section id = objectlist id
-    // Enemy data: ObjectBase +0xC8 (the instance+0x50 data tru.exe 0x63C190 reads).
+    // Enemy data: ObjectBase +0xC8 (the instance+0x50 data tru.exe 0x63C190 Enemy_Init reads).
     const auto data = ptrAt(*drm, *base, 0xC8);
     if (!data) throw cdc::FormatError(name + ": ObjectBase +0xC8 has no enemy data");
     const cdc::Section& ed = drm->sections[data->section];
@@ -127,7 +127,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     t->enemyClass = int32_t(read<uint32_t>(ed, o + 4));
     t->behaviour = read<uint8_t>(ed, o + 0xC);
     t->tuning.radius = read<float>(ed, o + 0x2C);
-    // Component list (+0x20, next +0x1C): each field is read from the first node where it is non-null (getters
+    // Component list (+0x20 componentListHead, next +0x1C): each field is read from the first node where it is non-null (getters
     // 0x614400..0x614940).
     const auto field = [&](uint32_t off) -> std::optional<cdc::Pointer> {
         auto node = ptrAt(*drm, data->section, o + 0x20);
@@ -135,12 +135,12 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
             if (const auto p = ptrAt(*drm, node->section, node->offset + off)) return p;
         return std::nullopt;
     };
-    // Hit points: node +0x3C health block {casual, tomb raider, master} floats; tru.exe 0x63C190 -> 0x620CC0 -> 0x6E77B0 picks
-    // by the enemy health tailoring level 0x6E7710 (non-positive -> the middle one) into the health object at comp+0x2C64.
+    // Hit points: node +0x3C health_3C health block {casual, tomb raider, master} floats; tru.exe 0x63C190 Enemy_Init -> 0x620CC0 Enemy_GetMaxHealth -> 0x6E77B0 HealthBlock_GetForLevel picks
+    // by the enemy health tailoring level 0x6E7710 Tailoring_GetEnemyHealthLevel (non-positive -> the middle one) into the health object at comp+0x2C64 health_2C64.
     if (const auto h = field(0x3C)) {
         for (uint32_t l = 0; l < 3; ++l) t->tuning.healthLevels[l] = read<float>(drm->sections[h->section], h->offset + 4 * l);
         t->tuning.health = t->tuning.healthLevels[1];
-        // [I] block +0xC (cats 80, thralls 0), copied to comp+0x2C6C next to the health object: read as the damage it
+        // [I] block +0xC staggerDamage (cats 80, thralls 0), copied to comp+0x2C6C damageSinceMove next to the health object: read as the damage it
         // takes to stagger (EnemyHealth::m_damageSinceMove, TRLAU-menu-hook) — unconfirmed.
         t->tuning.staggerDamage = read<float>(drm->sections[h->section], h->offset + 0xC);
     }
@@ -153,7 +153,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     }
     if (const auto s = field(0x30)) t->tuning.senses = t->tuning.combatSenses = readSenses(drm->sections[s->section], s->offset);
     if (const auto s = field(0x38)) t->tuning.combatSenses = readSenses(drm->sections[s->section], s->offset);
-    if (const auto w = field(0x20)) { // 0x614400 -> 0x614950 attaches it: {+2 gun, +8 segment field} (guns 2 / 3 at +4 / +6, none here)
+    if (const auto w = field(0x20)) { // 0x614400 EnemyData_GetWeaponRecord -> 0x614950 EnemyWeapon_Attach attaches it: {+2 gun, +8 segment field} (guns 2 / 3 at +4 / +6, none here)
         t->weapon = read<uint16_t>(drm->sections[w->section], w->offset + 2);
         t->gunMarker = read<int16_t>(drm->sections[w->section], w->offset + 8);
     }
@@ -169,8 +169,8 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
             t->gunSegment = seg, t->gunMount = glm::inverse(phys.segments[size_t(seg)]) * *f;
     }
 
-    // Clip refs {s16 type, s16 idx}: type 1 -> ObjectBase +0x60 table (count +0x5C, 0x24-byte entries), entry +4 -> s16
-    // animation-list index (FUN_00626F10 / FUN_004325d0). Type 2 (anim requests) is not resolved: "".
+    // Clip refs {s16 type, s16 idx}: type 1 -> ObjectBase +0x60 clipTable table (count +0x5C clipCount, 0x24-byte entries), entry +4 -> s16
+    // animation-list index (0x626F10 Enemy_SetAnimSlotClip / 0x4325D0 ObjectBase_GetAnimEntry). Type 2 (anim requests) is not resolved: "".
     const auto list = anim::animList(*drm);
     const auto table = ptrAt(*drm, *base, 0x60);
     const uint32_t tableCount = read<uint32_t>(drm->sections[*base], 0x5C);
@@ -253,7 +253,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
                 break;
             }
 
-    // NavPower links: node +0x14C u8[16] -> PathSpec linkUsageFlags (0x6148B0, read by 0x662EC0). The cats' jump
+    // NavPower links: node +0x14C u8[16] -> PathSpec linkUsageFlags (0x6148B0 EnemyData_GetNavLinkUsageFlags, read by 0x662EC0 EnemyNav_QueryPath). The cats' jump
     // records (start, -1, in-air, landing clip refs, then -9, a distance, ...; 0x44 bytes) sit in their enemy data
     // block (down / up / over), whose reader is not traced [U]: the clips go by name, across [I] for level links;
     // small spiders have one jump set (jump_start / _loop / _end) for every kind [I].
@@ -275,7 +275,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         t->jumpUp = t->jumpDown = t->jumpAcross = jumpSet("jump_start", "jump_loop", "jump_end");
 
     // Adrenaline head shot record (list node +0x54, HeadShotMove). The hosted clips' events: the ObjectBase animation
-    // list (+0x54 count, +0x58 {i16 anim, i16, u32 event-list DTP id, char* name}), each list's command records (info & 3
+    // list (+0x54 animCount count, +0x58 animList_58 {i16 anim, i16, u32 event-list DTP id, char* name}), each list's command records (info & 3
     // == 2: byte +8 = command, u16 +2 = frame; docs/formats/EFFECTS.md).
     if (const auto p = field(0x54)) {
         const cdc::Section& s = drm->sections[p->section];
@@ -309,8 +309,8 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
     }
 
     // Patrol (list node +0x48) and search (+0xD8) parameters (Enemy.hpp PatrolStyle / SearchStyle). MoveNav sets
-    // (0x61B0C0): the walk clip at +0x18 (+0x14 start, +0x1C stop, +0x20 end idle in every set read), the arrival
-    // distance s16 max(+0x1C0, +0x1C2) (0x628990). Weighted lists (0x60F450): count +0x0C, entries at +0x10.
+    // (0x61B0C0 EnemyBehavior_PatrolMove::SelectMoveNav): the walk clip at +0x18 (+0x14 startClip start, +0x1C stopClip stop, +0x20 endIdleClip end idle in every set read), the arrival
+    // distance s16 max(+0x1C0, +0x1C2) (0x628990 EnemyBehavior_PatrolMove::Method4). Weighted lists (0x60F450 AnimList_PickWeighted): count +0x0C, entries at +0x10.
     constexpr float kCount = 1.0f / 30.0f; // [I] record counts are 30 Hz frames (as Enemy.cpp)
     const auto moveSet = [&](const cdc::Pointer& p, std::string& walk, float& arrive) {
         const cdc::Section& s = drm->sections[p.section];
@@ -372,7 +372,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
             if (!loadClip(d.left) || !loadClip(d.right)) d.left.clear(), d.right.clear(); // type-2 refs (soldiers): no sidestep
         }
     }
-    if (const auto p = field(0x4C)) { // InvestigateStyle: +0x08 MoveNav set, +0x0C / +0x10 clip refs, +0x18
+    if (const auto p = field(0x4C)) { // InvestigateStyle: +0x08 moveSet MoveNav set, +0x0C / +0x10 clip refs, +0x18
         const cdc::Section& s = drm->sections[p->section];
         auto& iv = t->investigate;
         if (const auto set = ptrAt(*drm, p->section, p->offset + 8)) moveSet(*set, iv.walk, iv.arrive);
@@ -381,7 +381,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         if (!loadClip(iv.end)) iv.end.clear();
         iv.hear = read<float>(s, p->offset + 0x18);
     }
-    if (const auto p = field(0xD8)) { // 0x61E480: searches when the record's +0x00 set is there
+    if (const auto p = field(0xD8)) { // 0x61E480 EnemyBehavior_Search::CheckAvailable: searches when the record's +0x00 moveSet set is there
         const cdc::Section& s = drm->sections[p->section];
         if (const auto set = ptrAt(*drm, p->section, p->offset)) {
             auto& se = t->search;
@@ -430,7 +430,7 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         t->tuning.attackCooldown = 1.5f;
     }
     if (t->aquatic()) {
-        // Sharks have no attack records (+0x68..+0x9C). Their bite: node +0xC4 record (0x61FF40 keeps it at AI +0x3724) +0x50:
+        // Sharks have no attack records (+0x68..+0x9C). Their bite: node +0xC4 swimRecord record (0x61FF40 AI_ResolveSharkBiteRecord_guess keeps it at AI +0x3724) +0x50:
         // blueshark 200, the bite measured under Wine (6 of 6, OU-CMB-003), greenland 300; which code reads it for the bite is
         // not traced [I]. Use the actual fast-swim root cycle rather than the bat's speed.
         if (const auto b = field(0xC4)) t->tuning.attackDamage = read<float>(drm->sections[b->section], b->offset + 0x50);
@@ -438,15 +438,15 @@ std::shared_ptr<const EnemyType> loadEnemyType(const cdc::BigfileSet& bigfile, c
         // 196..405 (w2/SharkAi6/s2: a shark origin 0..172 under hers, 196..367 across).
         t->tuning.attackRange = 370.0f;
         t->tuning.attackReach = 405.0f;
-        // EnemyBehavior_CloseCombat's slots (0x6108A0, rolled at its start 0x627F00 and again once a slot ran out): a slot
-        // lasts the combat record's (node +0xCC) s32 +4 .. +8 counts (blueshark 60 / 120 = 2..4 s) and goes to its Circle or
+        // EnemyBehavior_CloseCombat's slots (0x6108A0 EnemyBehavior_CloseCombat_RollSlot, rolled at its start 0x627F00 EnemyBehavior_CloseCombat::Start and again once a slot ran out): a slot
+        // lasts the combat record's (node +0xCC combatRecord) s32 +4 .. +8 counts (blueshark 60 / 120 = 2..4 s) and goes to its Circle or
         // Sidestep child by the record's bytes +0xC / +0xD (blueshark 50 / 50). Wine: Close phases 2.0..5.6 s, one per 14 s.
         if (const auto c = field(0xCC)) {
             const auto& sec = drm->sections[c->section];
             t->tuning.closeTime = {float(read<int32_t>(sec, c->offset + 4)) / 30.0f, float(read<int32_t>(sec, c->offset + 8)) / 30.0f};
             t->tuning.slotShare = {read<uint8_t>(sec, c->offset + 0xC), read<uint8_t>(sec, c->offset + 0xD)};
         }
-        // Reach: enemy data +0x88 (395.1; +0x84 948.2 across), the limits 0x6391F0 and 0x6298C0 hand to 0x64A5B0.
+        // Reach: enemy data +0x88 reachHeight (395.1; +0x84 navReachHorizontal 948.2 across), the limits 0x6391F0 EnemyBehavior_CloseCombat_CanRun and 0x6298C0 EnemyBehavior_Circle::CanRun hand to 0x64A5B0 Enemy_SwimSpaceNearestPointInReach.
         t->tuning.reachHeight = read<float>(ed, o + 0x88);
         // Swim speed: the fast-swim clip's root cycle; the blueshark's has none, so [O Wine] the median speed of its passes
         // (EnemyBehavior_Close) in tru.exe, 1780 units/s (OU-CMB-003 traces; greenland unmeasured).
@@ -558,7 +558,7 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
         navs_.clear();
         for (const auto& [name, graphs] : graphs_)
             for (const auto& g : graphs) navs_[g.layer].add(g, offsets_[name]);
-        for (auto& [layer, m] : navs_) // every layer: 0x48B770 keeps bfx's default layer mask (all)
+        for (auto& [layer, m] : navs_) // every layer: 0x48B770 NavLink_Create keeps bfx's default layer mask (all)
             for (const auto& [name, links] : links_)
                 for (const auto& l : links) m.addLink(l, offsets_[name]);
     };
@@ -580,7 +580,7 @@ void Enemies::setUnits(const std::vector<script::UnitRef>& units) {
         rebuildNodes();
         for (const auto& in : parsed.intros) {
             if (formats::dormant(in) && !(born && born(in.uniqueId))) {
-                dormant_.insert_or_assign(in.uniqueId, std::pair{u.name, in}); // not introduced at load (0x5C2360)
+                dormant_.insert_or_assign(in.uniqueId, std::pair{u.name, in}); // not introduced at load (0x5C2360 Unit_IntroduceInstancesAtLoad)
                 continue;
             }
             spawnIntro(u.name, in);
@@ -600,7 +600,7 @@ void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in) {
     const auto n = objectNames_.find(in.objectId);
     if (n == objectNames_.end()) return;
     const vec3 offset = offsets_[unit];
-    // Patrol paths (intro data +0x34 / +0x38 / +0x40..): planner nodes of its record, world frame.
+    // Patrol paths (intro data +0x34 waterDepth / +0x38 flowSourceMarker / +0x40..): planner nodes of its record, world frame.
     const auto patrol = [&] {
         std::vector<std::vector<PatrolPoint>> out;
         const auto& records = nodes_[unit];
@@ -619,7 +619,7 @@ void Enemies::spawnIntro(const std::string& unit, const formats::Intro& in) {
     const vec3 pos = vec3(in.position[0], in.position[1], in.position[2]) + offset;
     const float yaw = in.rotation[2] - kPi / 2; // intro rotation z is the model yaw (as findSpawn)
     if (n->second.ends_with("_generator")) {
-        // [O] generator ObjectBase +0xDE u16 = the spawned object (mayan_thrall_pool_generator -> 600 mayan_thrall)
+        // [O] generator ObjectBase +0xDE spawnedObject u16 = the spawned object (mayan_thrall_pool_generator -> 600 mayan_thrall)
         auto& spawned = generatorObjects_[n->second];
         if (spawned.empty())
             if (const auto d = readObject(*bigfile_, n->second))

@@ -1,21 +1,21 @@
 // Contact hazards: collision primitives that hurt what touches them.
 //
 // [O] tru.exe: every HInfo collision primitive carries a damage amount (sphere +0x1C, box +0x3E, capsule +0x32, s16;
-// 0x48E040). When the collision pair handlers of Lara's category meet a primitive whose amount is not 0 they call
-// 0x4923C0: the primitive's owner (not flagged +0x1C & 0x100) is the attacker, the other instance the victim; the
-// damage manager's slot +0x58 (0x5D4C60) posts the hit message 0x11C with the amount and damage class 6 to the victim
-// (not to one flagged +0x14 & 0x20), then both instances' scripts get prototype 34 (vt 21: attacker, victim, ...; the
+// 0x48E040 HInfo_GetPrimitiveDamage). When the collision pair handlers of Lara's category meet a primitive whose amount is not 0 they call
+// 0x4923C0 Collision_ApplyHazardContactDamage: the primitive's owner (not flagged +0x1C flags_1C & 0x100) is the attacker, the other instance the victim; the
+// damage manager's slot +0x58 (0x5D4C60 TRGameNotifier::PostContactDamage) posts the hit message 0x11C with the amount and damage class 6 to the victim
+// (not to one flagged +0x14 flags_14 & 0x20), then both instances' scripts get prototype 34 (vt 21: attacker, victim, ...; the
 // trap scripts play their impact sound there, the Xibalba spear / blade rows also lock her weapons) and prototype 35.
-// Lara takes the message like an enemy's blow (0x6F5030): class 6 has priority 4, so a second touch inside the
-// invulnerability window (player data +0x60, 30 frames) is ignored.
+// Lara takes the message like an enemy's blow (0x6F5030 PLAYER_TakeDamage): class 6 has priority 4, so a second touch inside the
+// invulnerability window (player data +0x60 hitPriorityTimer, 30 frames) is ignored.
 //
 // The amounts are the campaign's trap numbers (survey: docs/GAMEPLAY.md "Hazards"): 12345 = dead at once (Thor's
 // hammers, the crusher jaws, the falling snake head), 1000 the Xibalba blades and spears, 800 the flame jets, 500 the
 // kraken's tentacles and Valaskjalf's weights, 400 the grinders, 9999 the sinking ship's barrel run.
 //
-// Two ways in [O]: the handlers of overlap pairs (0x4928C0 / 0x492980) call 0x4923C0 for every overlap; the rigid
-// contact handler (0x496220, pair categories 1-1 and 11-1) only when one of the pair's contact points moves at 5 or
-// more (v.v >= 25.0), then posts the collision message 0x3B, and Lara's handler of 0x3B (0x75A020) calls 0x4923C0. [I]
+// Two ways in [O]: the handlers of overlap pairs (0x4928C0 Collision_OverlapPairHandlerA / 0x492980 Collision_OverlapPairHandlerB) call 0x4923C0 Collision_ApplyHazardContactDamage for every overlap; the rigid
+// contact handler (0x496220 Collision_RigidContactHandler, pair categories 1-1 and 11-1) only when one of the pair's contact points moves at 5 or
+// more (v.v >= 25.0), then posts the collision message 0x3B, and Lara's handler of 0x3B (0x75A020 PhysicsRollStateImpl::HandleMessage) calls 0x4923C0 Collision_ApplyHazardContactDamage. [I]
 // which primitives take which way: those whose flag bytes 2-3 are not 0 (the flame jets, the roller sets, the weights'
 // under-plates, the ship's barrel run, the squib spheres) are overlap volumes; the others (crusher and door plates,
 // blades, spears, tentacles, the hammer) are solid collision and hurt only while they move at 5 units a second or
@@ -38,7 +38,7 @@
 namespace ou::game {
 
 namespace {
-constexpr float kContactSpeed = 5.0f; // [O] 0x496220: 25.0 = its square; units a second [I]
+constexpr float kContactSpeed = 5.0f; // [O] 0x496220 Collision_RigidContactHandler: 25.0 = its square; units a second [I]
 constexpr float kContactSkin = 6.0f; // [I] units; the controller rests about a skin width off solid collision
 
 glm::mat4 introModel(const script::Object& o) { // T * Rx * Ry * Rz, as the intros (formats::introMatrix)
@@ -183,7 +183,7 @@ void World::tickHazards() {
         h.active = false;
         const vec3 before = h.last;
         const bool placed = std::exchange(h.placed, false);
-        if (!o || o->dead || o->hidden) continue; // Kill / hide: instance flag +0x1C & 0x100 [I: the same flag]
+        if (!o || o->dead || o->hidden) continue; // Kill / hide: instance flag +0x1C flags_1C & 0x100 [I: the same flag]
         if (h.collider >= 0 && size_t(h.collider) < colliders_.size() && size_t(h.collider) < col_.dynamics.size() &&
             colliders_[size_t(h.collider)].uid == h.uid) {
             h.world = col_.dynamics[size_t(h.collider)].transform * h.local; // intro * motion * bind segment frame

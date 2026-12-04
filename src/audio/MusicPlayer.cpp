@@ -7,26 +7,26 @@
 
 namespace ou::audio {
 
-// One player slot (0x528 bytes at 0xCC5260 + slot * 0x528) with its Mus slot (+0x51C -> 0xCCA9A0 + n * 0x178).
+// One player slot (0x528 bytes at 0xCC5260 g_MusicPlayerSlots + slot * 0x528) with its Mus slot (+0x51C musSlot -> 0xCCA9A0 g_MusSlots + n * 0x178).
 struct MusicPlayer::Slot {
-    std::string name;           // +0x000 the loaded track; cleared by 0x594D10 once nothing is loaded
-    std::string pending;        // +0x100 requested while the slot fades out; requested again when the fade ends
+    std::string name;           // +0x000 trackName the loaded track; cleared by 0x594D10 MusicSlot_Update once nothing is loaded
+    std::string pending;        // +0x100 pendingName requested while the slot fades out; requested again when the fade ends
     bool pendingPlay = false;   // +0x500
-    int fadeIn = 0;             // +0x50C fade-in frames for the pending / loaded track
+    int fadeIn = 0;             // +0x50C fadeInFrames fade-in frames for the pending / loaded track
     bool play = false;          // +0x505 started, or starts when loaded
     bool fadingOut = false;     // +0x502
     bool keepLoaded = false;    // +0x503 a Load of the fading track: stay loaded (stopped) when the fade ends
     // Mus slot
-    bool loaded = false;        // +0x51C != 0
+    bool loaded = false;        // +0x51C musLoaded != 0
     Track track;
     std::unique_ptr<MusSequencer> seq;
-    bool started = false;       // sequence started (0x591BE0, +0x36) and the stream playing
+    bool started = false;       // sequence started (0x591BE0 Music_StartSequence_591BE0, +0x36) and the stream playing
     VoiceId voice = 0;
     float master = 0;           // +0x38
-    float fadeLeft = 0;         // +0x3C seconds
+    float fadeLeft = 0;         // +0x3C fadeSecondsLeft seconds
     float fadeTarget = 0;       // +0x40
-    bool stopAfter = false;     // +0x44: the fade ends in fadeDone
-    bool fadeDone = false;      // +0x35 (also: the stream ended, 0x5950A0)
+    bool stopAfter = false;     // +0x44 endInDone: the fade ends in fadeDone
+    bool fadeDone = false;      // +0x35 (also: the stream ended, 0x5950A0 MusSequencer_Tick)
     int section = -2;           // last logged MusSequencer::section()
     std::vector<float> gains() const { return seq ? seq->stemGains() : std::vector<float>{}; }
 };
@@ -56,8 +56,8 @@ void MusicPlayer::log(const std::string& line) const {
 
 std::string MusicPlayer::name(int index) const { return slots_[size_t(index)]->name; }
 
-// 0x593950: the stream stops at once, the Mus slot is freed, and 0x583CA0 clears the name and the flags +0x501..+0x506;
-// the pending name (+0x100, +0x500, +0x50C) stays.
+// 0x593950 MusicSlot_FreeTrack: the stream stops at once, the Mus slot is freed, and 0x583CA0 MusicSlot_ClearState clears the name and the flags +0x501..+0x506;
+// the pending name (+0x100 pendingName, +0x500 requestFlag, +0x50C fadeTime) stays.
 void MusicPlayer::unload(Slot& s) {
     if (!s.loaded) return;
     mixer_.stop(s.voice);
@@ -66,8 +66,8 @@ void MusicPlayer::unload(Slot& s) {
     s.name.clear(), s.play = s.fadingOut = s.keepLoaded = false;
 }
 
-// 0x591BE0 restarts the sequence, the master drops to 0 (+0x38 = 0, 0x5864E0), then the stream starts and the master
-// fades to 1 over the fade-in frames (0x589370; 0 frames: 1 at once) — 0x593A50 after a load, 0x594D10 (+0x506) once
+// 0x591BE0 Music_StartSequence_591BE0 restarts the sequence, the master drops to 0 (+0x38 = 0, 0x5864E0 MusSlot_ApplyStemVolumes), then the stream starts and the master
+// fades to 1 over the fade-in frames (0x589370 MusicSlot_FadeMaster; 0 frames: 1 at once) — 0x593A50 MusicStream_StartAfterLoad after a load, 0x594D10 MusicSlot_Update (+0x506 streamReadyStart) once
 // the stream is ready, both in the frame of the request for us (our loads are synchronous).
 void MusicPlayer::startTrack(Slot& s, int fadeInFrames) {
     mixer_.stop(s.voice);
@@ -79,7 +79,7 @@ void MusicPlayer::startTrack(Slot& s, int fadeInFrames) {
     s.voice = mixer_.playMusic(s.track.pcm, s.master, s.gains());
 }
 
-// 0x58BD50: +0x505 = play; the name becomes the slot's track when the load is issued.
+// 0x58BD50 MusicPlayer_LoadTrackFiles: +0x505 = play; the name becomes the slot's track when the load is issued.
 bool MusicPlayer::loadTrack(int index, const std::string& n, bool play) {
     Slot& s = *slots_[size_t(index)];
     s.name = n, s.play = play;
@@ -119,7 +119,7 @@ void MusicPlayer::request(int index, std::string_view n, int fadeOut, int fadeIn
         }
         s.pending = n, s.pendingPlay = play, s.fadeIn = fadeIn;
         if (s.loaded) {
-            if (fadeOut > 0 && s.play) { // fade the slot's track out first; 0x594D10 requests the pending one after
+            if (fadeOut > 0 && s.play) { // fade the slot's track out first; 0x594D10 MusicSlot_Update requests the pending one after
                 s.stopAfter = true, s.fadeLeft = float(fadeOut) * kFrameSeconds, s.fadeTarget = 0;
                 s.fadingOut = true, s.keepLoaded = false;
                 log(fmt("music slot %d %s fades out (%.2f s), then %s", index, s.name.c_str(), fadeOut * kFrameSeconds,
@@ -147,7 +147,7 @@ void MusicPlayer::request(int index, std::string_view n, int fadeOut, int fadeIn
 }
 
 void MusicPlayer::update(float dt, std::span<uint8_t, 256> vars) {
-    // 0x594D10 per player slot.
+    // 0x594D10 MusicSlot_Update per player slot.
     for (int i = 0; i < kSlots; ++i) {
         Slot& s = *slots_[size_t(i)];
         if (s.loaded && s.fadeDone) {
@@ -167,7 +167,7 @@ void MusicPlayer::update(float dt, std::span<uint8_t, 256> vars) {
             request(i, next, 0, s.fadeIn, s.pendingPlay);
         }
     }
-    // 0x595250: master fades by the game frame time (0x58ADE0), then the stream clock and the sequencer (0x5950A0).
+    // 0x595250 Music_UpdateStreamClock: master fades by the game frame time (0x58ADE0 Music_UpdateMasterFades), then the stream clock and the sequencer (0x5950A0 MusSequencer_Tick).
     bool fading = false;
     for (int i = 0; i < kSlots; ++i) {
         Slot& s = *slots_[size_t(i)];
@@ -180,7 +180,7 @@ void MusicPlayer::update(float dt, std::span<uint8_t, 256> vars) {
         }
         if (!s.started) continue;
         const auto pos = mixer_.position(s.voice);
-        if (!pos) { // the stream ended (non-looping): 0x5950A0 stops the sequence and flags the slot done
+        if (!pos) { // the stream ended (non-looping): 0x5950A0 MusSequencer_Tick stops the sequence and flags the slot done
             s.fadeDone = true, s.started = false, s.voice = 0;
             continue;
         }

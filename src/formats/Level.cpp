@@ -106,7 +106,7 @@ std::shared_ptr<const MultiSpline> parseMultiSpline(const cdc::Drm& d, cdc::Poin
 
 } // namespace
 
-// Cursor 0x47D320 / 0x47D3B0 (segment = first key whose end time t1 >= t) and evaluation 0x47CD40 / 0x47D180.
+// Cursor 0x47D320 Spline_FindSegmentRotation / 0x47D3B0 Spline_FindSegmentPosition (segment = first key whose end time t1 >= t) and evaluation 0x47CD40 Spline_EvalPosition / 0x47D180 Spline_EvalRotation.
 std::array<float, 4> evalSpline(const SplineTrack& track, float t, bool rotation) {
     const size_t stride = rotation ? 8 : 16, count = track.keys.size() / stride;
     t = std::clamp(t, 0.0f, track.end);
@@ -119,7 +119,7 @@ std::array<float, 4> evalSpline(const SplineTrack& track, float t, bool rotation
     const float u = (t - k[rotation ? 4 : 12]) * k[rotation ? 7 : 15];
     if (u == 0) return out;
     if (u == 1) return {n[0], n[1], n[2], n[3]};
-    if (rotation) { // slerp (FUN_0049D860), shortest arc
+    if (rotation) { // slerp (0x49D860 Quat_Slerp), shortest arc
         float dot = k[0] * n[0] + k[1] * n[1] + k[2] * n[2] + k[3] * n[3];
         const float sign = dot < 0 ? -1.0f : 1.0f;
         dot *= sign;
@@ -144,7 +144,7 @@ std::array<float, 4> evalSpline(const SplineTrack& track, float t, bool rotation
     return out;
 }
 
-int32_t Unit::RainMap::height(float x, float y) const { // tru.exe 0x5C30E0 in its frame (unit frame - origin)
+int32_t Unit::RainMap::height(float x, float y) const { // tru.exe 0x5C30E0 Unit_GetRainMapHeight in its frame (unit frame - origin)
     const uint32_t ux = uint32_t(int32_t(x - origin.x) + 0x40000), uy = uint32_t(int32_t(y - origin.y) + 0x40000);
     if (ux >= 0x80000 || uy >= 0x80000) return kNone;
     const int32_t c = cells[(uy >> 15) * 16 + (ux >> 15)];
@@ -161,12 +161,12 @@ Unit parseUnit(const cdc::Drm& d) {
     const View level(d, 0);
     Unit u;
 
-    // Level+0x74 -> unit data; two intro arrays {u32 count @+0x0C, Intro* @+0x10} and
-    // {count @+0x1C, Intro* @+0x20}, 0x90 bytes each (searched by FUN_005B3860).
+    // Level+0x74 unitData -> unit data; two intro arrays {u32 count @+0x0C numIntros, Intro* @+0x10 introList} and
+    // {count @+0x1C numIntros2, Intro* @+0x20 introList2}, 0x90 bytes each (searched by 0x5B3860 Level_FindIntroByUniqueId).
     const auto up = level.ptr(0x74, "Level.unitData");
     const View ud(d, up.section);
-    // Enemy intro data (LEVELS.md "Enemy intro data"): its +0x34 planner record is named by pointer; the records
-    // array is unit data +0x11C (0x60 bytes each).
+    // Enemy intro data (LEVELS.md "Enemy intro data"): its +0x34 plannerRecord planner record is named by pointer; the records
+    // array is unit data +0x11C plannerRecords (0x60 bytes each).
     std::optional<cdc::Pointer> records;
     if (const auto it = ud.ptrs.find(up.offset + 0x11C); it != ud.ptrs.end()) records = it->second;
     std::map<uint32_t, View> views; // intro data sections (most intros share one)
@@ -174,14 +174,14 @@ Unit parseUnit(const cdc::Drm& d) {
     const auto patrol = [&](Intro& in) {
         const View& dv = view(in.data->section);
         const uint32_t o = in.data->offset;
-        if (dv.at<uint32_t>(o) != 13) return; // 13: enemy (0x63C7A0)
+        if (dv.at<uint32_t>(o) != 13) return; // 13: enemy (0x63C7A0 Enemy_IntroBirth)
         const auto rec = dv.ptrs.find(o + 0x34);
         if (rec == dv.ptrs.end() || !records || rec->second.section != records->section || rec->second.offset < records->offset ||
             (rec->second.offset - records->offset) % 0x60)
             return;
         in.patrolRecord = int32_t((rec->second.offset - records->offset) / 0x60);
         in.patrolMode = dv.at<uint32_t>(o + 0x88);
-        const auto path = [&](cdc::Pointer p) { // 0x62F520: {?, ?, byte speed, ?, u32 count, -> u32 nodes}, at most 16
+        const auto path = [&](cdc::Pointer p) { // 0x62F520 EnemyPatrolPath_BuildFromPath: {?, ?, byte speed, ?, u32 count, -> u32 nodes}, at most 16
             const View& pv = view(p.section);
             Intro::PatrolPath r;
             r.pointMode = pv.at<uint8_t>(p.offset + 2);
@@ -194,7 +194,7 @@ Unit parseUnit(const cdc::Drm& d) {
         };
         if (const auto p = dv.ptrs.find(o + 0x38); p != dv.ptrs.end()) {
             in.patrolPaths.push_back(path(p->second));
-        } else if (dv.at<uint32_t>(o + 0x6C) & 0x80000000u) { // 0x62F2C0: the record's nodes in order, at most 16
+        } else if (dv.at<uint32_t>(o + 0x6C) & 0x80000000u) { // 0x62F2C0 EnemyPatrolPath_BuildFromRecordNodes: the record's nodes in order, at most 16
             const View& rv = view(records->section);
             auto& r = in.patrolPaths.emplace_back();
             for (uint32_t k = 0, n = std::min(rv.at<uint32_t>(rec->second.offset + 0x4C), 16u); k < n; ++k) r.nodes.push_back(k);
@@ -236,8 +236,8 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Planner nodes (0x5C8EA0 / 0x669D00): +0x118 count, +0x11C -> 0x60-byte records {matrix, +0x4C node count,
-    // +0x50 -> 0x60-byte nodes {matrix, +0x40 u8 mode, +0x44 angle, +0x48 depth, +0x4C height, +0x50 flags}}
+    // Planner nodes (0x5C8EA0 Unit_GetPlannerNodePoint / 0x669D00 Planner_BuildNodeCoverFlags): +0x118 plannerRecordCount count, +0x11C plannerRecords -> 0x60-byte records {matrix, +0x4C nodeCount node count,
+    // +0x50 -> 0x60-byte nodes {matrix, +0x40 pointMode u8 mode, +0x44 angle, +0x48 depth, +0x4C height, +0x50 flags}}
     // (PlannerNode). Scripts name one as a noderef {record, node} (enemybase 27 GuardNode).
     if (const auto n = ud.at<uint32_t>(up.offset + 0x118); n && ud.ptrs.count(up.offset + 0x11C)) {
         const auto rp = ud.ptr(up.offset + 0x11C, "unit planner records");
@@ -262,7 +262,7 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Nav graphs (NavGraph; tru.exe NavPower AddResource 0x41C8C0 / AddNavGraph 0x41C7D0): Level +0x60 -> the
+    // Nav graphs (NavGraph; tru.exe NavPower AddResource 0x41C8C0 bfx_NavGraph_AddResource / AddNavGraph 0x41C7D0 bfx_AddNavGraph): Level +0x60 -> the
     // section holding the resource at +0x1C after a {-1, 0, 1, size, ...} header; other units point it elsewhere.
     if (const auto np = level.ptrs.find(0x60); np != level.ptrs.end() && np->second.offset == 0 &&
                                                d.sections[np->second.section].data.size() >= 0x28 &&
@@ -301,7 +301,7 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Nav links (NavLink; tru.exe 0x48BAB0 -> 0x48B770): unit data +0x44 count, +0x48 -> record pointers. Two
+    // Nav links (NavLink; tru.exe 0x48BAB0 NavLinks_CreateForUnit -> 0x48B770 NavLink_Create): unit data +0x44 navLinkCount count, +0x48 navLinks -> record pointers. Two
     // points: a link from point 0 when its +0x20 flag is set (bidirectional when point 1's is), else from point 1
     // one way. Four points: a strip from points 0-1 (either flag) to 2-3, bidirectional when 2 or 3 is flagged.
     if (const auto n = ud.at<uint32_t>(up.offset + 0x44); n && ud.ptrs.count(up.offset + 0x48)) {
@@ -333,7 +333,7 @@ Unit parseUnit(const cdc::Drm& d) {
                 l.fromA = start[0], l.fromB = start[1];
             } else {
                 l.strip = true;
-                l.a = {p[0], p[1]}, l.b = {p[3], p[2]}; // 0x48B770 hands bfx {0, 1} -> {2, 3}; 3 faces 0
+                l.a = {p[0], p[1]}, l.b = {p[3], p[2]}; // 0x48B770 NavLink_Create hands bfx {0, 1} -> {2, 3}; 3 faces 0
                 l.fromA = start[0] || start[1] || start[2] || start[3];
                 l.fromB = (start[0] || start[1]) && (start[2] || start[3]);
             }
@@ -341,12 +341,12 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Camera splines (LEVELS.md "Camera splines"): record +0x30 offset, +0x44 time mode, +0x48 duration, +0x4C FOV,
-    // +0x50 count / +0x54 -> 0xC0-byte camera keys, +0x58 -> target track, +0x5C has target, +0x5D target fits.
-    // Camera key: +0x00 position, +0x10 quaternion, +0x20 tangent, +0x30 time, +0x34 u16[64] ease, +0xB4 event
-    // count, +0xB8 -> 8-byte {type, arg}. Target track: +0x44 mode, +0x48 duration, +0x4C count / +0x50 -> 0xB0-byte
-    // keys {+0x00 position, +0x10 tangent, +0x20 time, +0x24 ease, +0xA4 follow Lara, +0xA8 count, +0xAC -> 12-byte
-    // {type, arg, arg2}}. Time modes map to the player's (0x60AC00: 0 -> 1, 2 -> 2, 3 -> 3; 0x60ADA0: 0 -> 2,
+    // Camera splines (LEVELS.md "Camera splines"): record +0x30 offset, +0x44 timeMode time mode, +0x48 duration, +0x4C FOV,
+    // +0x50 cameraKeyCount count / +0x54 cameraKeys -> 0xC0-byte camera keys, +0x58 targetTrack -> target track, +0x5C hasTarget has target, +0x5D targetFitted target fits.
+    // Camera key: +0x00 position, +0x10 rotation quaternion, +0x20 tangent, +0x30 time, +0x34 ease_34 u16[64] ease, +0xB4 eventCount event
+    // count, +0xB8 events_B8 -> 8-byte {type, arg}. Target track: +0x44 mode, +0x48 duration, +0x4C keyCount count / +0x50 keys -> 0xB0-byte
+    // keys {+0x00 position, +0x10 tangent, +0x20 time, +0x24 ease, +0xA4 followLara follow Lara, +0xA8 eventCount count, +0xAC events -> 12-byte
+    // {type, arg, arg2}}. Time modes map to the player's (0x60AC00 CameraSpline_SetupCameraTrack: 0 -> 1, 2 -> 2, 3 -> 3; 0x60ADA0 CameraSpline_SetupTargetTrack: 0 -> 2,
     // 1 -> 1, 2 -> 3).
     if (const auto n = ud.at<uint32_t>(up.offset + 0x68); n && ud.ptrs.count(up.offset + 0x6C)) {
         const auto lp = ud.ptr(up.offset + 0x6C, "unit camera splines");
@@ -416,13 +416,13 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Unit data +0x00 numLights, +0x04 -> pointers to 0xE0-byte light records {+0x00 matrix rows X, Y, Z = direction,
-    // pos; +0x48 light DTP; +0x4C intensity (if +0x50); +0x51..+0x53 colour (if +0x54); +0x58 radius (if +0x5C)}.
-    // The light DTP is copied to PCLightResource +0x42C (0x50A000): +0x00 u32 type (0 point, 1 spot, 2 sun),
-    // +0x04 radius, +0x08 intensity, +0x0C/+0x10 spot cone angles, +0x14 spot near width, +0x18 u8 rgb,
-    // +0x1C f32[255] falloff curve, +0x41C flicker flag, +0x420 period, +0x424 f32[256] flicker curve,
-    // +0x824 cookie flag, +0x828 cookie texture, +0x82C scale, +0x830 rotation, +0x834 scroll, +0x144C shadows
-    // (tru.exe 0x5CEC60, 0x5C6530, 0x50A3C0, 0x50AFB0, 0x50B910; LEVELS.md "Lights").
+    // Unit data +0x00 numLights, +0x04 lights -> pointers to 0xE0-byte light records {+0x00 matrix rows X, Y, Z = direction,
+    // pos; +0x48 lightDtp light DTP; +0x4C intensity (if +0x50 intensityOverride); +0x51..+0x53 colour (if +0x54 colourOverride); +0x58 radius_58 radius (if +0x5C radiusOverride)}.
+    // The light DTP is copied to PCLightResource +0x42C (0x50A000 cdc::PCLightResource::CopyData): +0x00 u32 type (0 point, 1 spot, 2 sun),
+    // +0x04 radius, +0x08 intensity, +0x0C spotConeInner/+0x10 spotConeOuter spot cone angles, +0x14 spotNearWidth spot near width, +0x18 u8 rgb,
+    // +0x1C falloffCurve f32[255] falloff curve, +0x41C flicker flag, +0x420 flickerPeriod period, +0x424 flickerCurve f32[256] flicker curve,
+    // +0x824 cookieFlag cookie flag, +0x828 cookieTexture cookie texture, +0x82C cookieScale scale, +0x830 cookieRotation rotation, +0x834 cookieScroll scroll, +0x144C shadows
+    // (tru.exe 0x5CEC60 STREAM_PreStreamIn, 0x5C6530 Light_ApplyRecordOverrides, 0x50A3C0 cdc::PCRenderLight::ApplyResourceDefaults, 0x50AFB0 cdc::PCLightResource::Init, 0x50B910 PCRenderLight_BuildRegisters; LEVELS.md "Lights").
     if (const auto n = ud.at<uint32_t>(up.offset); n && ud.ptrs.count(up.offset + 4)) {
         const auto lp = ud.ptr(up.offset + 4, "unit light list");
         const View ll(d, lp.section);
@@ -477,7 +477,7 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Level+0x54 precipitation height map (tru.exe 0x5C30E0): 16 x 16 cell pointers -> 16 x 16 leaf pointers -> leaf
+    // Level+0x54 precipitationHeightMap precipitation height map (tru.exe 0x5C30E0 Unit_GetRainMapHeight): 16 x 16 cell pointers -> 16 x 16 leaf pointers -> leaf
     // {i32 header, s16[64]}: header low byte != 0 = one height header >> 8, else header >> 8 + s16 (-0x7FFF none).
     u.rainMap.cells.fill(-1);
     u.flags = level.at<uint32_t>(0x2C);
@@ -509,8 +509,8 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Level+0x70 -> render-settings DTP: fog colour u8[3] +0x18, far plane +0x38, fog far +0x3C (0 = far plane),
-    // fog near +0x40, ambient u8[3] +0x1E4 x f32 +0x1E8 (tru.exe 0x5C7CA0, 0x5CAFF0; SHADERS.md).
+    // Level+0x70 renderSettings -> render-settings DTP: fog colour u8[3] +0x18 fogColor, far plane +0x38 farPlane, fog far +0x3C fogFar (0 = far plane),
+    // fog near +0x40 fogNear, ambient u8[3] +0x1E4 ambientColor x f32 +0x1E8 ambientScale (tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks, 0x5CAFF0 Render_SetupViewFogAmbient; SHADERS.md).
     if (const auto it = level.ptrs.find(0x70); it != level.ptrs.end()) {
         const View rs(d, it->second.section);
         const uint32_t o = it->second.offset;
@@ -522,8 +522,8 @@ Unit parseUnit(const cdc::Drm& d) {
         e.fogFar = rs.at<float>(o + 0x3C);
         e.farPlane = rs.at<float>(o + 0x38);
         if (e.fogFar == 0) e.fogFar = rs.at<float>(o + 0x38);
-        e.fogNear = std::min(rs.at<float>(o + 0x40), e.fogFar - 1); // near >= far -> far - 1 (0x5C1F50)
-        // PSSM split fractions +0x28..+0x34, kept ordered and the last <= 1 as device vfunc 0x80 (0x508350) stores them.
+        e.fogNear = std::min(rs.at<float>(o + 0x40), e.fogFar - 1); // near >= far -> far - 1 (0x5C1F50 Unit_GetFogSet)
+        // PSSM split fractions +0x28..+0x34, kept ordered and the last <= 1 as device vfunc 0x80 (0x508350 cdc::PCRenderDevice::SetPssmSplits) stores them.
         float split = 0;
         for (int k = 0; k < 4; ++k)
             e.pssmSplits[k] = split = std::max(split, k == 3 ? std::min(rs.at<float>(o + 0x34), 1.0f) : rs.at<float>(o + 0x28 + 4 * k));
@@ -535,7 +535,7 @@ Unit parseUnit(const cdc::Drm& d) {
             const View sv(d, f->second.section);
             const uint32_t s = f->second.offset;
             u.flashlightSpot = sv.at<uint8_t>(s + 0x0A) != 0;
-            // Sky dome (0x6D4480): the unit's own override, else the shared sky DTP (resource id S+0) in this DRM.
+            // Sky dome (0x6D4480 SkyDome_OnUnitEnter): the unit's own override, else the shared sky DTP (resource id S+0) in this DRM.
             const cdc::Section* sky = findSection(d, cdc::SectionType::DtpData, sv.at<uint32_t>(s));
             if (sky && sky->data.size() < 0x28) sky = nullptr;
             if (sv.at<uint8_t>(s + 0x0C)) u.skyObject = sv.at<uint16_t>(s + 0x0E), u.skyOffsetZ = sv.at<float>(s + 0x14);
@@ -557,7 +557,7 @@ Unit parseUnit(const cdc::Drm& d) {
             }
         }
         // Under water (RENDERING.md "Under water"): fog set +0x1C / +0x4C / +0x48 (0 -> far plane; near >= far ->
-        // far - 1, 0x5C1F50), screen filters +0x84 / +0x88 over +0x90 / +0x8C (0x5C78A0), event lists +0x68 / +0x6C.
+        // far - 1, 0x5C1F50 Unit_GetFogSet), screen filters +0x84 / +0x88 over +0x90 / +0x8C (0x5C78A0 Unit_ApplyOwnScreenFilter), event lists +0x68 / +0x6C.
         for (int k = 0; k < 3; ++k) e.waterFogColor[k] = rs.at<uint8_t>(o + 0x1C + k) / 255.0f;
         e.waterFogFar = rs.at<float>(o + 0x48);
         if (e.waterFogFar == 0) e.waterFogFar = rs.at<float>(o + 0x38);
@@ -570,10 +570,10 @@ Unit parseUnit(const cdc::Drm& d) {
             if (fv.at<uint8_t>(f->second.offset + 8)) e.filter = fv.at<uint32_t>(f->second.offset);
         }
     }
-    // Full-screen water pass (tru.exe 0x5D4AB0 -> 0x6DA130 registers unit data +0x160 count / +0x164 0x100-byte
-    // records; 0x6D9DA0 draws those with +0x84 bit 0 through 0x6D8C20 while the camera is under water): the +0x74
+    // Full-screen water pass (tru.exe 0x5D4AB0 TRGameNotifier::OnUnitLoaded_guess -> 0x6DA130 UnderWaterRay_RegisterUnitRecords registers unit data +0x160 waterRecords count / +0x164 underwaterRecords 0x100-byte
+    // records; 0x6D9DA0 Underwater_UpdateState draws those with +0x84 flags bit 0 through 0x6D8C20 Water_DrawUnderwaterPass while the camera is under water): the +0x74
     // material's MaterialParams, and the record's light rays (scene::Environment::WaterRays; markers index the unit
-    // data +0x20 intro list). The +0x80 flashlight beam and the bit-0-clear interior ray records are not drawn [U].
+    // data +0x20 intro list). The +0x80 flashlightBeam flashlight beam and the bit-0-clear interior ray records are not drawn [U].
     if (const auto n = d.sections[up.section].data.size() >= up.offset + 0x168 ? ud.at<uint32_t>(up.offset + 0x160) : 0;
         n && n < 64 && ud.ptrs.count(up.offset + 0x164)) {
         const auto rp = ud.ptr(up.offset + 0x164, "unit water records");
@@ -619,7 +619,7 @@ Unit parseUnit(const cdc::Drm& d) {
         }
     }
 
-    // Level+0x90 -> cell group data {header*, ?, streamGroups*, symbols*, cells*, ?, imfs*}.
+    // Level+0x90 cellGroupData -> cell group data {header*, ?, streamGroups*, symbols*, cells*, ?, imfs*}.
     const auto cp = level.ptr(0x90, "Level.cellGroupData");
     const View cg(d, cp.section);
     const auto hp = cg.ptr(cp.offset, "cell group header");
@@ -635,9 +635,9 @@ Unit parseUnit(const cdc::Drm& d) {
             if (it != sg.ptrs.end()) u.streamGroups.push_back(sg.str(it->second));
         }
     }
-    // +0x14 -> {count, CellTerrainData[count] {terrain ref, flags, light mask, user data}}: the unit's exterior
-    // terrains (panorama cylinders / sky domes), added to the scene's "Exterior Cellgroup" (tru.exe 0x572BD0 ->
-    // 0x56DE80) and drawn in the far 2 % of the depth range (PCRenderTerrain +0xC8, 0x51D0A0; LEVELS.md).
+    // +0x14 exteriorTerrains -> {count, CellTerrainData[count] {terrain ref, flags, light mask, user data}}: the unit's exterior
+    // terrains (panorama cylinders / sky domes), added to the scene's "Exterior Cellgroup" (tru.exe 0x572BD0 SceneCellGroup_InitCells ->
+    // 0x56DE80 SceneCellGroup_AddTerrain) and drawn in the far 2 % of the depth range (PCRenderTerrain +0xC8 farDepthRange, 0x51D0A0 PCRenderTerrain_SetExteriorViewport; LEVELS.md).
     if (const auto it = cg.ptrs.find(cp.offset + 0x14); it != cg.ptrs.end()) {
         const View ev(d, it->second.section);
         const auto n = ev.at<uint32_t>(it->second.offset);
@@ -647,7 +647,7 @@ Unit parseUnit(const cdc::Drm& d) {
                 u.exteriorTerrains.push_back(id);
     }
     if (numImfs) {
-        // 0x70 bytes: D3D row-major matrix, +0x44 name*, +0x48 DTP id (resource relocation).
+        // 0x70 bytes: D3D row-major matrix, +0x44 name*, +0x48 dtpId DTP id (resource relocation).
         const auto ip = cg.ptr(cp.offset + 0x18, "IMF list");
         const View im(d, ip.section);
         for (uint32_t k = 0; k < numImfs; ++k) {
@@ -655,7 +655,7 @@ Unit parseUnit(const cdc::Drm& d) {
             ImfPlacement p{};
             for (int i = 0; i < 16; ++i) p.matrix[i] = im.at<float>(b + 4 * i);
             p.dtpId = im.at<uint32_t>(b + 0x48);
-            // +0x4C..+0x58: instance textures (classes 1-4, light map in +0x4C) for every primgroup (IMFObjectDrawable 0x5B5160).
+            // +0x4C..+0x58: instance textures (classes 1-4, light map in +0x4C) for every primgroup (IMFObjectDrawable 0x5B5160 IMFObjectDrawable_ctor).
             for (int t = 0; t < 4; ++t)
                 p.textures[t] = resourceId(d.sections[ip.section], uint32_t(b + 0x4C + 4 * t), cdc::SectionType::Texture);
             if (const auto it = im.ptrs.find(uint32_t(b + 0x44)); it != im.ptrs.end()) p.name = im.str(it->second);
@@ -664,7 +664,7 @@ Unit parseUnit(const cdc::Drm& d) {
     }
     u.environment.irradiance = parseIrradianceVolume(d);
     // Level+0 -> Terrain {i16 ?, i16 numPortals, StreamUnitPortal*, ...}; portals are 0x100 bytes, stored like
-    // the collision meshes relative to the Level+0x80 offset, which we add (LEVELS.md "Streaming").
+    // the collision meshes relative to the Level+0x80 origin offset, which we add (LEVELS.md "Streaming").
     if (!level.ptrs.count(0)) return u; // no Terrain (synthetic levels): no portals
     const auto tp = level.ptr(0, "Level.terrain");
     const View tv(d, tp.section);
@@ -692,11 +692,11 @@ Unit parseUnit(const cdc::Drm& d) {
 }
 
 scene::IrradianceVolume parseIrradianceVolume(const cdc::Drm& d) {
-    // DTP {u32 regions, root*, region*[regions]}; region {f32[6] ?, settings* @+0x18, u32 tint slot @+0x1C (tru.exe
-    // 0xAD7C90 table, set by 0x773BF0, 1 in l1_kraken_entrance), u32 probes @+0x20, probe*[] @+0x24}; probe {pos, f32
-    // sh[27] @+0x0C, u32 neighbours @+0x78, probe*[] @+0x7C}. The root is a sphere tree over the probes (node {centre,
+    // DTP {u32 regions, root*, region*[regions]}; region {f32[6] ?, settings* @+0x18, u32 tint slot @+0x1C tintSlot (tru.exe
+    // 0xAD7C90 g_IrradianceTintTable table, set by 0x773BF0 ColourRamp_Update, 1 in l1_kraken_entrance), u32 probes @+0x20 numProbes, probe*[] @+0x24}; probe {pos, f32
+    // sh[27] @+0x0C, u32 neighbours @+0x78 numNeighbours, probe*[] @+0x7C}. The root is a sphere tree over the probes (node {centre,
     // radius, region*, probe index or -1, child*[] null-ended}) that tru.exe searches for the nearest probe
-    // (0x529B00); we take the probes from the regions instead.
+    // (0x529B00 IrradianceVolume_FindNearestProbe); we take the probes from the regions instead.
     scene::IrradianceVolume out;
     const View level(d, 0);
     const auto lit = level.ptrs.find(0x90);
@@ -743,13 +743,13 @@ scene::IrradianceVolume parseIrradianceVolume(const cdc::Drm& d) {
 namespace {
 using Probe = scene::IrradianceVolume::Probe;
 glm::vec3 posOf(const Probe& p) { return {p.pos[0], p.pos[1], p.pos[2]}; }
-// tru.exe 0x529D40: weight of neighbour n along `axis` = projection of (pos - from) on (n - from), over |n - from|^2.
+// tru.exe 0x529D40 Irradiance_BlendProbeNeighbours: weight of neighbour n along `axis` = projection of (pos - from) on (n - from), over |n - from|^2.
 float axisWeight(const Probe& from, const Probe& n, glm::vec3 pos, int axis) {
     const glm::vec3 e = posOf(n) - posOf(from);
     const float l = glm::dot(e, e);
     return l > 0 ? e[axis] * (pos[axis] - from.pos[axis]) / l : 0.0f;
 }
-// tru.exe 0x529D40: the probe's SH offset toward `pos` from its best x neighbour (weight wx) and, through its best y
+// tru.exe 0x529D40 Irradiance_BlendProbeNeighbours: the probe's SH offset toward `pos` from its best x neighbour (weight wx) and, through its best y
 // neighbour, that one's best x neighbour (weight wy); the best z neighbour is returned for the caller's z blend.
 const Probe* blendNeighbours(const scene::IrradianceVolume& v, const Probe& p, glm::vec3 pos, float out[27], bool wantZ) {
     const Probe *nx = nullptr, *ny = nullptr, *nz = nullptr;
@@ -790,10 +790,10 @@ bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[
     const Probe* z = blendNeighbours(v, *p, pos, a, true);
     if (z) {
         const glm::vec3 e = posOf(*z) - posOf(*p);
-        t = e.z * (pos.z - p->pos[2]) / glm::dot(e, e); // not clamped (0x52A450)
+        t = e.z * (pos.z - p->pos[2]) / glm::dot(e, e); // not clamped (0x52A450 IrradianceVolume_SampleProbes)
         blendNeighbours(v, *z, pos, b, false);
     }
-    // 0x52ABF0: x region tint x scale (the tint table / global multipliers are 1 [O l1_kraken_entrance]), + L00 offset.
+    // 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset: x region tint x scale (the tint table / global multipliers are 1 [O l1_kraken_entrance]), + L00 offset.
     const auto& r = v.regions.at(p->region);
     for (int i = 0; i < 27; ++i) {
         const float s = p->sh[i / 3][i % 3];
@@ -830,7 +830,7 @@ std::vector<uint32_t> objectRenderModels(const cdc::Drm& d) {
     const uint32_t rootId = resourceId(*object, 0, cdc::SectionType::DtpData);
     if (!rootId || !findSection(d, cdc::SectionType::DtpData, rootId, &rootIndex))
         throw FormatError("object section without its ObjectBase DTP");
-    // ObjectSection construct (0x54E200): Object.numModels = base+0xA0 (u16), Object.modelList = base+0xA4.
+    // ObjectSection construct (0x54E200): Object.numModels = base+0xA0 numModels_A0 (u16), Object.modelList = base+0xA4 models.
     const View root(d, rootIndex);
     const auto n = root.at<uint16_t>(0xA0);
     if (n == 0) return {};
@@ -868,7 +868,7 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& d, uint32_t dtpIndex) {
     l.radius = dtp.at<float>(0x04);
     l.coneInner = dtp.at<float>(0x0C), l.coneOuter = dtp.at<float>(0x10);
     l.nearWidth = dtp.at<float>(0x14);
-    // AttenuationSampler row: texel k = round(curve[k] * 255) in R for k < 255, texel 255 = 0 (0x50AFB0).
+    // AttenuationSampler row: texel k = round(curve[k] * 255) in R for k < 255, texel 255 = 0 (0x50AFB0 cdc::PCLightResource::Init).
     l.falloff.assign(256, 0);
     for (int t = 0; t < 255; ++t)
         l.falloff[t] = uint8_t(std::lround(std::clamp(dtp.at<float>(0x1C + 4 * t), 0.0f, 1.0f) * 255.0f));
@@ -877,7 +877,7 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& d, uint32_t dtpIndex) {
         l.flicker.resize(256);
         for (int t = 0; t < 256; ++t) l.flicker[t] = dtp.at<float>(0x424 + 4 * t);
     }
-    // Spot cookie (0x50AFB0: texture when +0x824 and +0x828; 0x50B910 projects it): spots only (points take no slot 0/1).
+    // Spot cookie (0x50AFB0 cdc::PCLightResource::Init: texture when +0x824 cookieFlag and +0x828 cookieTexture; 0x50B910 PCRenderLight_BuildRegisters projects it): spots only (points take no slot 0/1).
     if (type == 1 && dtp.at<uint8_t>(0x824)) {
         l.cookie = resourceId(d.sections[dtpIndex], 0x828, cdc::SectionType::Texture);
         l.cookieScale = dtp.at<float>(0x82C), l.cookieRotation = dtp.at<float>(0x830);
@@ -887,7 +887,7 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& d, uint32_t dtpIndex) {
 }
 
 std::vector<scene::Light> objectLights(const cdc::Drm& d) {
-    // tru.exe 0x546710 reads the effect list from *(Object +8): the object section's third DTP reference, not ObjectBase.
+    // tru.exe 0x546710 FX_CreateEffectLight reads the effect list from *(Object +8): the object section's third DTP reference, not ObjectBase.
     const auto obj = std::find_if(d.sections.begin(), d.sections.end(), [](const cdc::Section& s) { return s.type == cdc::SectionType::Object; });
     if (obj == d.sections.end() || obj->data.size() < 12) return {};
     uint32_t fxIndex = 0;

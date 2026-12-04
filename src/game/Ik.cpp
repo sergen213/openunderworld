@@ -58,7 +58,7 @@ FootPlant plantFeet(const scene::Skeleton& sk, std::span<anim::LocalTransform> l
         ft.bone = ft.rec->segment > 0 ? ft.rec->segment : tuning.foot[size_t(f)];
         if (!has(sk, world, ft.bone)) continue;
         ft.ankle = glm::vec3(toWorld * world[size_t(ft.bone)][3]);
-        // 0x438F60: one ray from `up` over the effector to `down` under it, along the instance's up axis
+        // 0x438F60 LimbLock_ProbeRay: one ray from `up` over the effector to `down` under it, along the instance's up axis
         const auto hit = col.raycast(ft.ankle + up * ft.rec->up, -up, ft.rec->up + ft.rec->down);
         const float nz = hit ? glm::dot(hit->normal, up) : 0.0f;
         if (!hit || nz < minNormalZ) continue;
@@ -67,11 +67,11 @@ FootPlant plantFeet(const scene::Skeleton& sk, std::span<anim::LocalTransform> l
         ft.normal = hit->normal;
         ft.clipHeight = glm::dot(ft.ankle - origin, up);
         // The floor's height over the root plane, and the room a tilted sole needs: the record holds the ankle
-        // offset.z off the floor along its normal (0x438F60: hit + normal * offset.z), which is offset.z / nz above it.
+        // offset.z off the floor along its normal (0x438F60 LimbLock_ProbeRay: hit + normal * offset.z), which is offset.z / nz above it.
         ft.move = glm::dot(hit->point - origin, up) + ft.rec->offset.z * (1.0f / nz - 1.0f);
         // A lifted foot is the clip's: full hold while the floor is in the nearer half of the probe under the ankle,
         // none where the probe ends [I: tru.exe locks a foot for its support phase (anim events 0x34..0x36 -> player
-        // +0xF3C; controller messages 0x37 / 0x38), which the clips' events would give; the fade keeps the
+        // +0xF3C supportFoot; controller messages 0x37 / 0x38), which the clips' events would give; the fade keeps the
         // pose continuous without them].
         const float gap = glm::dot(ft.ankle - hit->point, up);
         ft.w = weight * std::clamp((ft.rec->down - gap) / (ft.rec->down * 0.5f), 0.0f, 1.0f);
@@ -90,7 +90,7 @@ FootPlant plantFeet(const scene::Skeleton& sk, std::span<anim::LocalTransform> l
         const bool level = glm::dot(ft.normal, up) > 0.99999f;
         if (std::abs(ft.move) > 1e-3f || out.pelvis > 0)
             anim::solveTwoBone(sk, local, world, uint32_t(ft.bone), glm::vec3(toModel * glm::vec4(ft.ankle + up * (ft.move * ft.w), 1)));
-        if ((ft.rec->flags & 0x10) && !level) { // 0x443B50: the effector turns with the surface
+        if ((ft.rec->flags & 0x10) && !level) { // 0x443B50 GenericLimbLockController_SetTarget: the effector turns with the surface
             const glm::vec3 n = glm::normalize(glm::vec3(toModel * glm::vec4(ft.normal, 0)));
             anim::rotateBoneModel(sk, local, world, uint32_t(ft.bone), glm::slerp(glm::quat(1, 0, 0, 0), between(upModel, n), ft.w));
         }
@@ -144,7 +144,7 @@ glm::vec2 lookAt(const scene::Skeleton& sk, std::span<anim::LocalTransform> loca
     if (glm::dot(to, to) < 1e-6f) return {0, 0};
     const glm::vec3 d = glm::normalize(to), fwd(0, -1, 0);
     const glm::vec3 nf = rotationOf(world[size_t(tuning.neck)]) * fwd, hf = rotationOf(world[size_t(tuning.head)]) * fwd;
-    // 0x6FD080: the angles to the target less the neck's own, each clamped to its limit
+    // 0x6FD080 Lara_HeadLookAt: the angles to the target less the neck's own, each clamped to its limit
     const float yaw = std::clamp(wrap(yawOf(d) - yawOf(nf)), -tuning.lookYaw, tuning.lookYaw);
     const float pitch = std::clamp(pitchOf(d) - pitchOf(nf), -tuning.lookPitch, tuning.lookPitch);
     weight = std::clamp(weight, 0.0f, 1.0f);

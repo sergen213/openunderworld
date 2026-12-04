@@ -10,7 +10,7 @@ namespace ou::game {
 namespace {
 constexpr int kChestBone = 15, kRightHand = 80, kSpineBone = 14;
 constexpr float kLightForward = 25.0f;     // [I] light origin in front of the chest bone, model -Y = forward
-constexpr float kLightCooldown = 4 / 30.0f; // g_personal_light data +0xEA = 4 frames [O]
+constexpr float kLightCooldown = 4 / 30.0f; // g_personal_light data +0xEA cooldownFrames = 4 frames [O]
 constexpr float kGrenadeRadius = 15.0f;    // [I] collision sphere of a flying grenade
 constexpr float kMaxFlight = 3.0f;         // [I] a grenade that never sticks goes off this long after the throw
 constexpr float kRelease = 0.45f;          // [I] fraction of combat_grenade_Throw1 at which it leaves the hand
@@ -41,7 +41,7 @@ void World::tickGadgets(const Actions& a, float dt) {
     const PlayerState& s = player_.state();
     const bool alive = !health_.dead();
     // Flashlight (gadget "Personal Light", use 0x6CBDC0): the press toggles it after the cooldown. Its battery never
-    // drains: data +0xF0 / +0xF2 (drain / recharge frames) are -1, which 0x6B1810 skips [O].
+    // drains: data +0xF0 drainFrames / +0xF2 rechargeFrames (drain / recharge frames) are -1, which 0x6B1810 skips [O].
     lightCooldown_ = std::max(0.0f, lightCooldown_ - dt);
     if (a.light && !lightHeld_ && lightCooldown_ <= 0 && alive) flashlight = !flashlight, lightCooldown_ = kLightCooldown;
     lightHeld_ = a.light;
@@ -127,7 +127,7 @@ void World::tickGadgets(const Actions& a, float dt) {
         } else ++i;
 }
 
-// Area damage after 0x69F1E0: every target and Lara inside the radius, linear from the centre damage to the edge damage,
+// Area damage after 0x69F1E0 Combat_AreaHit: every target and Lara inside the radius, linear from the centre damage to the edge damage,
 // no occlusion test [O]; the knock speed (centre -> edge) pushes physics bodies away [I as velocity].
 void World::explode(vec3 at) {
     const GrenadeTuning& g = anims_.grenade;

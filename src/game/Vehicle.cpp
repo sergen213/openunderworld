@@ -15,7 +15,7 @@ namespace ou::game {
 namespace {
 constexpr float kPi = 3.14159265f;
 constexpr float kDeg = kPi / 180.0f;
-constexpr float kMphToUnits = 280.0f / 2.237f; // tru.exe speed (0x105B30C): v * 30/280 m/s * 2.237 mph; 280 units = 1 m
+constexpr float kMphToUnits = 280.0f / 2.237f; // tru.exe speed (0x105B30C g_BikeSpeedMphScale): v * 30/280 m/s * 2.237 mph; 280 units = 1 m
 
 constexpr std::string_view kMount = "motorcycle:motorcycle_mount_cycle", kDismount = "motorcycle:motorcycle_dismount_cycle";
 
@@ -81,7 +81,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     const cdc::Section& ds = drm.sections[data->section];
     if (read<uint16_t>(ds, data->offset + 4) != 0xB00B || read<uint32_t>(ds, data->offset + 8) != 1)
         throw cdc::FormatError("motorcycle: vehicle data is not a Bike (0xB00B, type 1)");
-    const auto rec = ptrAt(drm, data->section, data->offset + 0x10); // tru.exe 0x6AB960 -> Bike(+0x4C4)
+    const auto rec = ptrAt(drm, data->section, data->offset + 0x10); // tru.exe 0x6AB960 Vehicle_CreateBike -> Bike(+0x4C4 tuning)
     if (!rec) throw cdc::FormatError("motorcycle: no default tuning record");
     const cdc::Section& rs = drm.sections[rec->section];
     const auto f = [&](uint32_t off) { return read<float>(rs, rec->offset + off); };
@@ -93,7 +93,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     t.steerFraction = f(0x1C);
     t.brakeRamp = f(0x30);
     t.maxTilt = f(0x40) * kDeg;
-    // ponytail: first gear only; the record has one (+0x70 = 1), more would need Jolt gears and 0x791D10's shift rpm.
+    // ponytail: first gear only; the record has one (+0x70 gearCount = 1), more would need Jolt gears and 0x791D10 Vehicle_ComputeEngineTorque's shift rpm.
     t.gearRatio = f(0x54);
     t.reverseRatio = f(0x6C), t.reverseSpeed = f(0x74) * kMphToUnits, t.reverseTorque = f(0xBC);
     t.reverseDelay = (f(0x1F8) + 1) / 30;
@@ -103,7 +103,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     t.forceRaise = f(0x28);
     t.damageA = f(0x184), t.damageB = f(0x188), t.damageLethal = f(0x18C);
     t.fallMin = f(0x190), t.fallMid = f(0x194), t.fallMax = f(0x198);
-    // Lean, air control, stunts (0x793680, 0x790E40, 0x7918B0, 0x790920). Forces in the record's game units (kg units
+    // Lean, air control, stunts (0x793680 Bike::Update, 0x790E40 Vehicle_UpdateDriveState, 0x7918B0 Vehicle_UpdatePowerSlide, 0x790920 Vehicle_UpdateDonut). Forces in the record's game units (kg units
     // per 30 Hz frame^2) -> N: / (280 / 30^2).
     constexpr float kForce = 280.0f / 900.0f;
     t.leanMax = f(0xB0) * kDeg, t.leanSpeed = f(0xB8);
@@ -116,8 +116,8 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     t.slidePush = vec3(f(0x1D4), -f(0x1D8), f(0xC4)) / kForce;
     t.slideIn = f(0x1E4) / 30, t.slideHold = f(0x1EC) / 30, t.slideOut = f(0x1F4) / 30;
     t.donutPush = f(0xEC) / kForce, t.donutIn = f(0xF4) / 30, t.donutLean = f(0x114) * kDeg;
-    // Wheels (0x6AB960): up to four definitions; each names the model's wheel sphere (HInfo head[3]) and the marker
-    // at its suspension top; 0x7953F0 keeps the sphere's x, y at the marker's z and the sphere's radius.
+    // Wheels (0x6AB960 Vehicle_CreateBike): up to four definitions; each names the model's wheel sphere (HInfo head[3]) and the marker
+    // at its suspension top; 0x7953F0 Vehicle_AddWheel keeps the sphere's x, y at the marker's z and the sphere's radius.
     auto body = std::make_shared<physics::ObjectPhysics>(physics::loadObjectPhysics(drm));
     for (uint32_t i = 0; i < 4; ++i) {
         const auto w = ptrAt(drm, data->section, data->offset + 0x90 + 4 * i);
@@ -145,7 +145,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     std::erase_if(body->prims, [&](const physics::Prim& p) {
         return p.kind == physics::PrimKind::Sphere && p.head[2] != 2 && std::ranges::any_of(t.wheels, [&](const BikeTuning::Wheel& w) { return w.sphere == p.head[3]; });
     });
-    // physics::Scene's vehicle (docs/formats/PHYSICS.md "Vehicles"). Ratio (0x78F860): top rpm at top speed, the
+    // physics::Scene's vehicle (docs/formats/PHYSICS.md "Vehicles"). Ratio (0x78F860 Vehicle_ComputeGearRatio): top rpm at top speed, the
     // wheels' drive-weighted radius; rpm = 30 * 60 / (2 pi) * wheel rad/frame * ratio.
     physics::VehicleSpec& v = t.vehicle;
     t.body = body, v.physics = body.get();
@@ -155,7 +155,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
     v.ratio = t.rpm[2] * (2 * kPi / 60) * driveRadius / t.maxSpeed;
     v.reverseRatio = t.rpm[2] * (2 * kPi / 60) * driveRadius / t.reverseSpeed * t.gearRatio / t.reverseRatio;
     v.minRpm = t.rpm[0], v.maxRpm = t.rpm[2], v.reverseTorque = t.reverseTorque;
-    const auto torqueAt = [&](float r) { // 0x791D10: Lagrange quadratic, rpm clamped to [min, max]
+    const auto torqueAt = [&](float r) { // 0x791D10 Vehicle_ComputeEngineTorque: Lagrange quadratic, rpm clamped to [min, max]
         const float* x = t.rpm;
         r = std::clamp(r, x[0], x[2]);
         return t.torque[0] * (r - x[1]) * (r - x[2]) / ((x[0] - x[1]) * (x[0] - x[2])) +
@@ -171,7 +171,7 @@ BikeTuning loadBikeTuning(const cdc::Drm& drm) {
         w.attach = wh.attach, w.travel = wh.rest, w.radius = wh.radius, w.mass = wh.mass; // ray: rest + radius to the contact
         w.frequency = t.springHz * wh.springScale, w.damping = t.springDamping;
         w.drive = wh.drive;
-        // [I] brake: +0x0C as a velocity change per 30 Hz frame of the wheel's mass share -> N m; hand brake: +0x10 alike
+        // [I] brake: +0x0C as a velocity change per 30 Hz frame of the wheel's mass share -> N m; hand brake: +0x10 slide alike
         const float brakeScale = 900.0f * (mass / float(t.wheels.size())) * wh.radius / (physics::kUnitsPerMetre * physics::kUnitsPerMetre);
         w.brake = wh.brake * brakeScale;
         w.handBrake = t.stuntFlags & 4 ? wh.slide * brakeScale : 0.0f;
@@ -265,7 +265,7 @@ void World::syncVehicles() {
 
 // The motorcycle is one instance per chapter that goes where she rides it. tru.exe [O]: its intro is in the chapter's
 // first units only (l4_trailstart 5482; l5_startsnow 7528, l5_valgrind_tunnel 7229), an instance's unit is instance
-// +0xE0 (set by 0x5B3A20 when it crosses a stream portal, 0x5D2AA0), a save holds every instance with the unit it is
+// +0xE0 (set by 0x5B3A20 INSTANCE_SetUnitRecursive when it crosses a stream portal, 0x5D2AA0 Stream_HitPortal), a save holds every instance with the unit it is
 // in, and the l4 units she rides through name `motorcycle` among their DRM's object dependencies without placing one
 // (l4_trailtube, l4_ballcourt, l4_templepath, l4_temple, l4_staircase_upper / _xibalba / _mictlan, l4_traprooms): a
 // game loaded there gives the bike its object. Their scripts address it by its uid (l4_traprooms' arrival cinematic
@@ -303,7 +303,7 @@ void World::syncBikeObjects() {
     }
 }
 
-// `instance` 26 with a motorcycle as its receiver (0x4A4140 places the instance at its argument's transform): the parked
+// `instance` 26 with a motorcycle as its receiver (0x4A4140 InstanceScript_SetTransformFrom places the instance at its argument's transform): the parked
 // bike stands at the target object, or at its marker, heading as an intro there would (the frame's -Y, as findSpawn),
 // on the ground under it. l5_valgrind's 235_val_shaft end handler (7403 vt 60) moves bike 7229 to marker object 7404
 // beside where the cutscene leaves Lara, when she rode through its plane [O bytecode]. While she sits on it the
@@ -336,7 +336,7 @@ void World::placeBike(int32_t uid, int32_t target, int32_t marker) {
     b.prevPos = b.pos + bikeOffset(b), b.prevYaw = b.yaw, b.prevPitch = b.pitch, b.prevRoll = b.roll;
 }
 
-// larabase 52 (0x777DD0 posts message 0x85 to the bike and to Lara): she sits on it at once, riding (the original's ch4
+// larabase 52 (0x777DD0 LaraBase_MountBike posts message 0x85 to the bike and to Lara): she sits on it at once, riding (the original's ch4
 // and ch5 starts after their intro cinematics); the bike's unit becomes the current one (l5_valgrind_tunnel's 7229).
 void World::mountBike(int32_t uid) {
     const auto it = bikes_.find(uid);
@@ -394,21 +394,21 @@ void World::ramEnemies(Bike& b) {
 }
 
 // The rider's input for the bike's next physics step (World::stepPhysics simulates it, readBikes takes the result).
-// Throttle / brake / reverse follow 0x790E40's states: back while rolling forward faster than stopSpeed (and throttle
+// Throttle / brake / reverse follow 0x790E40 Vehicle_UpdateDriveState's states: back while rolling forward faster than stopSpeed (and throttle
 // while rolling back) brakes, back below it reverses; with no input under stopSpeed the brakes hold it; above it the
 // bike coasts; standing, the reverse gear takes after the brake has been held reverseDelay. The brakes bite over
-// brakeRamp (0x792900); the hand brake over handBrakeRamp, without drive. The hand brake is the jump key: tru.exe's
-// "Vehicle Brake" (button 22, Space by default); the bike has no hop (none in 0x790E40's states or the record).
-// Stunts (0x790E40 states 7 / 11 / 10): throttle + hand brake = burnout (no drive, the rear wheel spins up); with the
-// stick past half (0x790920 / 0x7918B0) and below slideSpeed it becomes a donut; brake or hand brake with the stick
-// past half above slideSpeed is a power slide. Lean and air control: 0x793680 (BikeTuning).
+// brakeRamp (0x792900 Vehicle_UpdateWheels); the hand brake over handBrakeRamp, without drive. The hand brake is the jump key: tru.exe's
+// "Vehicle Brake" (button 22, Space by default); the bike has no hop (none in 0x790E40 Vehicle_UpdateDriveState's states or the record).
+// Stunts (0x790E40 Vehicle_UpdateDriveState states 7 / 11 / 10): throttle + hand brake = burnout (no drive, the rear wheel spins up); with the
+// stick past half (0x790920 Vehicle_UpdateDonut / 0x7918B0 Vehicle_UpdatePowerSlide) and below slideSpeed it becomes a donut; brake or hand brake with the stick
+// past half above slideSpeed is a power slide. Lean and air control: 0x793680 Bike::Update (BikeTuning).
 void World::driveBike(Bike& b, const Actions& a, float dt) {
     const BikeTuning& t = anims_.bike;
     if (b.airT >= 0) b.airT += dt;
     if (b.landT >= 0) b.landT += dt;
     const float throttle = std::max(0.0f, a.move.y), back = std::max(0.0f, -a.move.y), v = b.speed, stick = -a.move.x;
     const bool hand = a.jump, turning = std::abs(stick) > 0.5f, braking = (back > 0 && v > t.stopSpeed) || hand;
-    // Steering (tru.exe 0x793680): the wheel limit and its rate blend from the low- to the high-speed values over
+    // Steering (tru.exe 0x793680 Bike::Update): the wheel limit and its rate blend from the low- to the high-speed values over
     // [steerFraction, 1] * maxSpeed; Jolt turns the front wheel to it (+ steer = left).
     const float lo = t.steerFraction * t.maxSpeed;
     const float f = std::clamp((std::abs(v) - lo) / std::max(1.0f, t.maxSpeed - lo), 0.0f, 1.0f);
@@ -441,18 +441,18 @@ void World::driveBike(Bike& b, const Actions& a, float dt) {
     const auto ramp = [](float x, float over) { return std::min(1.0f, x / std::max(over, 1e-3f)); };
     const int rear = int(std::ranges::find_if(t.wheels, [](const BikeTuning::Wheel& w) { return !(w.flags & 1); }) - t.wheels.begin());
     const float out = -float(b.stuntDir); // model +X is the bike's left; the rear swings out of the turn [I sign]
-    // Launch (0x793680 bits 23 / 22): revving against the brake charges it; the brake let go with the throttle held
+    // Launch (0x793680 Bike::Update bits 23 / 22): revving against the brake charges it; the brake let go with the throttle held
     // fires it, the throttle let go first drops it.
     const bool revving = throttle > 0 && hand;
     if (revving) {
-        if (b.launchCharge <= 0) b.launchRpm = std::max(t.rpm[2] * std::abs(v) / t.maxSpeed, t.launchRpm[0]); // +0x774: not below the engine's now
+        if (b.launchCharge <= 0) b.launchRpm = std::max(t.rpm[2] * std::abs(v) / t.maxSpeed, t.launchRpm[0]); // +0x774 launchRpm_774: not below the engine's now
         b.launchCharge = std::min(b.launchCharge + dt, t.launchCharge), b.launchT = -1;
         b.launchRpm = std::max(b.launchRpm, std::min(glm::mix(t.launchRpm[0], t.launchRpm[1], b.launchCharge / std::max(t.launchCharge, 1e-3f)), t.launchRpm[1]));
     } else if (b.launchT < 0 && b.launchCharge > 0) {
         if (throttle > 0 && !b.air) b.launchT = 0;
         else b.launchCharge = 0;
     }
-    // 0x790E40 state 3: the counter runs while only the brake is held at a standstill and is cleared when the reverse
+    // 0x790E40 Vehicle_UpdateDriveState state 3: the counter runs while only the brake is held at a standstill and is cleared when the reverse
     // gear takes, so a hold cut short keeps what it counted (Wine: 0.14 s after an earlier brake to a stop, else 0.25 s).
     if (back > 0 && throttle == 0 && !hand && std::abs(v) < t.stopSpeed) b.reverseT += dt;
     else if (b.reverseT > t.reverseDelay || throttle > 0 || std::abs(v) >= t.stopSpeed) b.reverseT = 0;
@@ -472,27 +472,27 @@ void World::driveBike(Bike& b, const Actions& a, float dt) {
         }
         d.lean = b.air ? 0.0f : steerFrac * std::min(1.0f, std::abs(v) / std::max(1.0f, t.leanSpeed * t.maxSpeed)) * t.leanMax;
         break;
-    case BikeStunt::Burnout: // state 7: no drive; the hand brake holds it (0x792900 bit 25)
+    case BikeStunt::Burnout: // state 7: no drive; the hand brake holds it (0x792900 Vehicle_UpdateWheels bit 25)
         d.handBrake = ramp(b.stuntT, t.handBrakeRamp);
         break;
-    case BikeStunt::PowerSlide: { // state 11: brakes over slideBrakeRamp; the rear kicked out (0x7918B0 envelope)
+    case BikeStunt::PowerSlide: { // state 11: brakes over slideBrakeRamp; the rear kicked out (0x7918B0 Vehicle_UpdatePowerSlide envelope)
         d.brake = ramp(b.stuntT, t.slideBrakeRamp);
         const float s = b.stuntT, e = s < t.slideIn ? s / t.slideIn : s < t.slideIn + t.slideHold ? 1.0f
                                                                        : 1.0f - std::min(1.0f, (s - t.slideIn - t.slideHold) / t.slideOut);
         d.pushWheel = rear, d.push = e * vec3(out * t.slidePush.x, t.slidePush.y, t.slidePush.z);
-        d.lean = float(b.stuntDir) * t.slideLean, d.maxYawRate = t.stuntYawRate; // 0x793680 bit 17: +0xE4 into the turn
+        d.lean = float(b.stuntDir) * t.slideLean, d.maxYawRate = t.stuntYawRate; // 0x793680 Bike::Update bit 17: +0xE4 into the turn
         break;
     }
-    case BikeStunt::Donut: // state 10: hand brake, the rear pushed round the front (0x790920)
+    case BikeStunt::Donut: // state 10: hand brake, the rear pushed round the front (0x790920 Vehicle_UpdateDonut)
         d.handBrake = ramp(b.stuntT, t.handBrakeRamp);
         d.pushWheel = rear, d.push = vec3(out * t.donutPush * ramp(b.stuntT, t.donutIn), 0, 0);
-        d.pinWheel = rear == 0 ? 1 : 0; // the "Donut Anchor Body" (0x78F520) holds it: here the front contact [I]
+        d.pinWheel = rear == 0 ? 1 : 0; // the "Donut Anchor Body" (0x78F520 Vehicle_CreateDonutAnchor) holds it: here the front contact [I]
         d.lean = float(b.stuntDir) * t.donutLean, d.maxYawRate = t.stuntYawRate; // bit 18: +0x114
         break;
     }
     b.brakeT = brakes ? b.brakeT + dt : 0.0f;
     if (b.stunt != BikeStunt::None && !revving) b.launchT = -1, b.launchCharge = 0;
-    if (b.air) { // air control (0x793680 with no wheel on the ground)
+    if (b.air) { // air control (0x793680 Bike::Update with no wheel on the ground)
         const float k = steerFrac * v / t.maxSpeed;
         d.yawTorque = t.airYaw * k, d.sideForce = t.airSide * k;
     }
@@ -529,11 +529,11 @@ void World::readBikes(float dt) {
     b.yaw = std::atan2(fwd.y, fwd.x), b.pitch = std::asin(std::clamp(fwd.z, -1.0f, 1.0f));
     b.roll = std::asin(std::clamp(-st->model[0].z / std::max(std::cos(b.pitch), 1e-3f), -1.0f, 1.0f)); // model +X = left
     b.vel = st->vel, b.speed = glm::dot(st->vel, fwd);
-    b.rpm = std::clamp(t.rpm[2] * std::abs(b.speed) / t.maxSpeed, t.rpm[0], t.rpm[2]); // 0x791D10: from the wheel speed
+    b.rpm = std::clamp(t.rpm[2] * std::abs(b.speed) / t.maxSpeed, t.rpm[0], t.rpm[2]); // 0x791D10 Vehicle_ComputeEngineTorque: from the wheel speed
     const bool air = st->contacts == 0;
     if (air && !b.air) b.airStartZ = p.z, b.airT = 0;
     if (air && b.airStartZ - p.z >= t.fallMax && !health_.dead()) damageLara(t.damageLethal, p, kDamageAbsolute); // in-air lethal check
-    if (!air && b.air) { // landing damage (tru.exe 0x793680 state 2, fall = take-off z - landing z, damage type 8)
+    if (!air && b.air) { // landing damage (tru.exe 0x793680 Bike::Update state 2, fall = take-off z - landing z, damage type 8)
         b.landT = 0, b.airT = -1;
         const float fall = b.airStartZ - p.z;
         if (fall > t.fallMin && !health_.dead()) {

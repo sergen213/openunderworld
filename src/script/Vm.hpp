@@ -1,4 +1,4 @@
-// Bounded cdc SCMD interpreter. Opcode semantics: tru.exe 0x57CE50; layouts in Script.hpp.
+// Bounded cdc SCMD interpreter. Opcode semantics: tru.exe 0x57CE50 ScriptExec_Interpret; layouts in Script.hpp.
 #pragma once
 
 #include "script/Script.hpp"
@@ -27,7 +27,7 @@ public:
     const char* nativeName(uint32_t id) const;
     bool isA(uint32_t derived, uint32_t base) const;
     const Function* method(uint32_t typeId, int16_t vt) const;
-    const Function* startup(uint32_t typeId) const; // first function if vt -1 (a vt 20 state callback is not run at birth: l7 puzzle_cheat_button 9279 lowered drawbridge 9116); state 0 (Run, 0x57B560) is not used [U: breaks the l2 elevator chain]
+    const Function* startup(uint32_t typeId) const; // first function if vt -1 (a vt 20 state callback is not run at birth: l7 puzzle_cheat_button 9279 lowered drawbridge 9116); state 0 (Run, 0x57B560 ScriptObject_Run) is not used [U: breaks the l2 elevator chain]
     const Function* state(uint32_t typeId, uint32_t n) const; // most-derived state table with entry n
     const Function* mainFunction(uint32_t typeId) const; // function 2: WAIT-based multibody polling script
     const Function* method(cdc::Pointer p) const; // Function record or Prototype
@@ -80,7 +80,7 @@ public:
     bool tick(float seconds);                // resume after SLEEP/WAIT; false on execution failure
     bool active() const { return !frames_.empty(); }
     const std::string& failure() const { return failure_; } // why the last call/tick failed ("op 0x78", "native x fn 3", ...)
-    // A STATE ran on that object (uid): its other threads end (tru.exe 0x57C830).
+    // A STATE ran on that object (uid): its other threads end (tru.exe 0x57C830 ScriptObject_ChangeState).
     std::optional<int32_t> takeStateChange() { return std::exchange(stateChanged_, std::nullopt); }
     // States entered by objects called from another object's frames: the runtime starts each as its own thread.
     std::vector<std::pair<int32_t, const Function*>> takeStarts() { return std::exchange(starts_, {}); }

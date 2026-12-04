@@ -40,8 +40,8 @@ struct CineView {
     bool depthOfField = false;         // graphics cine_dof: draw the DOF cameras' focus (the original's filter has it off)
     const ui::Art* art = nullptr;      // the game font for the subtitles (null: none drawn)
     int language = 0;                  // subtitle language (locale::Language index)
-    // The frame's fog (RENDERING.md "After geometry"): the unit's own filter (weight 1, 0x5C78A0) and the DOF cameras'
-    // filter (0x4547D0, while the camera has the flag) sum their fog blocks, topped up by fogSet (the unit look's set).
+    // The frame's fog (RENDERING.md "After geometry"): the unit's own filter (weight 1, 0x5C78A0 Unit_ApplyOwnScreenFilter) and the DOF cameras'
+    // filter (0x4547D0 Cinematic_ApplyDofFilter, while the camera has the flag) sum their fog blocks, topped up by fogSet (the unit look's set).
     bool fog = false;
     const fx::FilterResource* unitFilter = nullptr;
     render::Fog fogSet;

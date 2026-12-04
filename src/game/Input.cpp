@@ -73,7 +73,7 @@ std::optional<float> moveStickRate(const cdc::BigfileSet& bigfile) {
     if (size_t(o->offset) + 0x658 + 4 > d.size()) return std::nullopt;
     float rate = 0;
     std::memcpy(&rate, d.data() + o->offset + 0x658, 4);
-    return rate > 0 ? std::optional<float>(rate) : std::nullopt; // 0x721F80 sets it only when positive
+    return rate > 0 ? std::optional<float>(rate) : std::nullopt; // 0x721F80 PLAYER_Init sets it only when positive
 }
 
 namespace {
@@ -111,7 +111,7 @@ std::string keyName(const platform::InputRef& r, const locale::Strings& strings)
 std::array<std::string, 28> promptNames(const Controls& c, bool gamepad, const locale::Strings& strings) {
     using platform::InputRef;
     // Virtual button -> config::bindableActions() index (-1: none of ours), then the menu keys Return / Escape / BackSpace
-    // (25..27: menu_accept / menu_back / menu_delete); and the placeholder naming it by default (tru.exe 0x8A9EF8
+    // (25..27: menu_accept / menu_back / menu_delete); and the placeholder naming it by default (tru.exe 0x8A9EF8 kButtonPromptVirtualButtons
     // inverted), shown on the pad when it is unbound.
     static constexpr int8_t kAction[28] = {8, 15, 7, 6, 11, 10, 5, 22, 23, 34, 25, 20, 14, 24, 21, 13, 3, 2, 1, 0, 4, 10, 7, 0, 1, 30, 31, 32};
     static constexpr char32_t kIcon[28] = {0x1801, 0x1800, 0x1802, 0x1803, 0x1805, 0x1807, 0x1804, 0x1806, 0x180E, 0x180F, 0x1810, 0x1811, 0x1808,
@@ -222,7 +222,7 @@ bool parseMaskScript(std::string_view text, std::vector<std::tuple<uint64_t, std
             }
             stickRecord = true;
         }
-        // "frame_dt": [[tick, dt], ...], the dt tru.exe's input update (0x483520) used for the frame that tick reads, in
+        // "frame_dt": [[tick, dt], ...], the dt tru.exe's input update (0x483520 StickRateFilter_Update) used for the frame that tick reads, in
         // 30 Hz frames (elapsed ms x 30 / 1000; WineChartTrace var_indt): the replay runs StickRateFilter with it.
         if (j.contains("frame_dt")) {
             const auto& fd = j["frame_dt"];
@@ -246,9 +246,9 @@ bool parseMaskScript(std::string_view text, std::vector<std::tuple<uint64_t, std
                 cameraYaw[e[0].get<uint64_t>() + shift] = e[1].get<float>();
             }
         }
-        // "camera_rows": [[tick, rx, ry, rz, dx, dy, dz, lx, ly, lz], ...], tru.exe's g_camera +0x10 rows right / down /
+        // "camera_rows": [[tick, rx, ry, rz, dx, dy, dz, lx, ly, lz], ...], tru.exe's g_camera +0x10 matrix rows right / down /
         // look at that tick (var_cam38 rows 0 / 1 / 2), each holding until the next; the replay pins the chart's camera
-        // axes to them (World::pinCameraRows), which the stick class (0x6F89A0 -> 0x195) reads.
+        // axes to them (World::pinCameraRows), which the stick class (0x6F89A0 InputController_UpdateStickDirectionClass -> 0x195) reads.
         if (j.contains("camera_rows")) {
             const auto& cr = j["camera_rows"];
             if (!cr.is_array()) throw std::runtime_error("input script: \"camera_rows\" is not [[tick, 9 floats], ...]");

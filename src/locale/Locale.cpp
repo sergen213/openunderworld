@@ -128,7 +128,7 @@ std::string movieSchemaPath(std::string_view movieStem) {
 }
 
 std::vector<Cue> parseMovieSchema(std::string_view sch, Language lang) {
-    // 0x4A0720: first line starting with the key (strnicmp) that has a quote; text runs to the last
+    // 0x4A0720 MovieSubtitles_Load: first line starting with the key (strnicmp) that has a quote; text runs to the last
     // quote of that line.
     const std::string_view key = languageName(lang);
     std::string_view text;
@@ -144,7 +144,7 @@ std::vector<Cue> parseMovieSchema(std::string_view sch, Language lang) {
         break;
     }
 
-    // 0x4A0910: "\(seconds)" sets the start of the following text; "\n" is a line break and any
+    // 0x4A0910 MovieSubtitle_Update: "\(seconds)" sets the start of the following text; "\n" is a line break and any
     // other "\c" stands for c. The text before the first marker starts at 0.
     std::vector<Cue> cues;
     Cue cur;
@@ -174,7 +174,7 @@ std::vector<Cue> parseMovieSchema(std::string_view sch, Language lang) {
 void SubtitleTicker::push(std::string_view line) {
     if (!lines_[1].empty()) lines_[0] = lines_[1];
     lines_[1] = line;
-    timer_ = 90; // 0x583DB0 sets max(timer, 90) after zeroing it on a shift; the timer never exceeds 90
+    timer_ = 90; // 0x583DB0 Subtitle_Push sets max(timer, 90) after zeroing it on a shift; the timer never exceeds 90
 }
 
 void SubtitleTicker::advance(double ticks) {

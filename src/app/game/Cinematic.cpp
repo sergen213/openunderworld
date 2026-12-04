@@ -57,8 +57,8 @@ struct Actor {
     glm::vec3 fxHome{0}, fxAt{0};    // where its effects were started (the intro) / are now
 };
 
-// globalaniminfo's cinematic settings (ObjectBase +0xC8; tru.exe 0x4533A0 keeps the pointer at handler +0x10C):
-// +0x14 the 20 light DTP templates (cine::Light::table), +0x68 the filter resource of the DOF cameras (0x4547D0).
+// globalaniminfo's cinematic settings (ObjectBase +0xC8 data; tru.exe 0x4533A0 cdc::CinematicHandlerImpl::Init keeps the pointer at handler +0x10C):
+// +0x14 lightTemplates the 20 light DTP templates (cine::Light::table), +0x68 dofFilter the filter resource of the DOF cameras (0x4547D0 Cinematic_ApplyDofFilter).
 struct CineSettings {
     std::array<std::optional<scene::Light>, 20> lights;
     std::shared_ptr<const fx::FilterResource> dofFilter;
@@ -119,7 +119,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     cine::Player player(cine::demux(*mul));
     const auto& h = player.header();
 
-    // Intros of the loaded units, the cinematic's own unit first (ids are looked up per unit, 0x5B38D0).
+    // Intros of the loaded units, the cinematic's own unit first (ids are looked up per unit, 0x5B38D0 Unit_LookupIntroId).
     struct UnitIntros { const game::LoadedUnit* unit; std::vector<formats::Intro> intros; };
     std::vector<UnitIntros> units;
     for (const auto& u : v.world.units()) units.push_back({&u, formats::parseUnit(*u.data.drm).intros});
@@ -131,7 +131,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         return {nullptr, glm::vec3(0)};
     };
 
-    // Scene origin from the first area marker present (0x457100 takes the one in the player's unit).
+    // Scene origin from the first area marker present (0x457100 CinematicHandlerImpl::DecodeFrames takes the one in the player's unit).
     const cine::Marker* marker = nullptr;
     glm::mat4 markerIntro(1.0f);
     for (const auto& m : h.markers)
@@ -209,11 +209,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (a.skelIndex >= 0) a.skeleton = &sc.skeletons[size_t(a.skelIndex)];
         for (const size_t i : a.meshes)
             for (const auto& sm : sc.meshes[i].submeshes) a.rows |= a.inst->intro == -1 || rowMaterials.contains(sm.materialId);
-        // Instance channel 2 -> render component +0x20: the receiver mask the rig lights test (16 for most actors) [I].
+        // Instance channel 2 -> render component +0x20 lightReceiverMask: the receiver mask the rig lights test (16 for most actors) [I].
         for (const size_t i : a.meshes) sc.meshes[i].lightMask = uint32_t(std::lround(player.raw(a.inst->channel + 2)));
     }
 
-    // Lights (0x454BD0): one environment slot each, first in the list (OriginalShading takes the first lights that
+    // Lights (0x454BD0 CinematicHandlerImpl::PoseInstance): one environment slot each, first in the list (OriginalShading takes the first lights that
     // reach an object), template from globalaniminfo, posed per frame through FrameOptions::dynamicLights.
     const CineSettings settings = cineSettings(v.bigfile);
     std::vector<scene::Light> lights;
@@ -319,7 +319,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 const auto& m = sc.meshes[i];
                 if (a.skeleton && !m.skin.empty()) anim::skinVertices(m, palette, scratch);
                 else anim::skinVertices(m, {}, scratch, bones[0]); // rigid: model space = bone 0
-                // COLOR0 = the weighted 4th palette rows the skinned VS blends (bones the stream lacks: 0, 0x5B60F0
+                // COLOR0 = the weighted 4th palette rows the skinned VS blends (bones the stream lacks: 0, 0x5B60F0 ModelInstance_SetBoneParamRows
                 // after a memset), each component a byte of the sum (weights sum to 255), as LaraMeshes::pose.
                 for (size_t vx = 0; vx < m.skin.size() && vx < scratch.size() && !rows.empty(); ++vx) {
                     glm::vec4 s(0);
@@ -346,8 +346,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx)
             for (fxTime += step; fxTime >= 1.0 / 60; fxTime -= 1.0 / 60) v.fx->tick(pose.position);
-        // Depth of field (camera flag bit 6, 0x4547D0): globalaniminfo's filter with the camera's depthOfField. That
-        // filter has its ColorDOF block off (+0x130E 0), so the original draws nothing; Enhanced turns it on (without
+        // Depth of field (camera flag bit 6, 0x4547D0 Cinematic_ApplyDofFilter): globalaniminfo's filter with the camera's depthOfField. That
+        // filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the original draws nothing; Enhanced turns it on (without
         // its scene matrix) to show the cameras' focus.
         render::ScreenFilter* screenFilter = nullptr;
         if (v.depthOfField && pose.dof && settings.dofFilter) {

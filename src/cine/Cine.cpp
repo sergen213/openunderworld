@@ -38,7 +38,7 @@ glm::vec3 lerp3(const std::vector<float>& a, const std::vector<float>& b, uint32
     return glm::mix(glm::vec3(a[c], a[c + 1], a[c + 2]), glm::vec3(b[c], b[c + 1], b[c + 2]), t);
 }
 
-glm::quat euler(const std::vector<float>& v, uint32_t c) { // R = Rz * Ry * Rx (0x49C6F0; camera survey in the doc)
+glm::quat euler(const std::vector<float>& v, uint32_t c) { // R = Rz * Ry * Rx (0x49C6F0 Quaternion_FromEuler; camera survey in the doc)
     return glm::angleAxis(v[c + 2], glm::vec3(0, 0, 1)) * glm::angleAxis(v[c + 1], glm::vec3(0, 1, 0)) *
            glm::angleAxis(v[c], glm::vec3(1, 0, 0));
 }
@@ -87,7 +87,7 @@ Header parseHeader(std::span<const uint8_t> cine) {
         in.bones = r.u32();
         in.channel = r.u32();
         r.need(64ull * in.bones);
-        for (uint32_t b = 0; b < in.bones; ++b) { // 4x4 floats (0x453630), translation dropped by the exe
+        for (uint32_t b = 0; b < in.bones; ++b) { // 4x4 floats (0x453630 CineReader_ReadBoneMatrix), translation dropped by the exe
             float m[16];
             for (float& f : m) f = r.f32();
             glm::mat4 fix = glm::make_mat4(m);
@@ -195,7 +195,7 @@ Player::Player(std::vector<uint8_t> cine)
     : bytes_(std::move(cine)), header_(parseHeader(bytes_)), dec_(bytes_, header_) {
     if (!dec_.next()) throw FormatError("cine: no frames");
     cur_.assign(dec_.values().begin(), dec_.values().end());
-    prev_ = cur_; // 0x453C00: both halves start at the first values
+    prev_ = cur_; // 0x453C00 Cine_ResetToFirstFrame: both halves start at the first values
     locale::appendCineSubtitles(dec_.subtitleBlob(), 0, subs_);
 }
 
@@ -204,7 +204,7 @@ bool Player::seek(double pos) {
     fresh_ = false;
     pos_ = std::max(pos, pos_);
     const double whole = std::floor(pos_ + 1e-6); // n / 30 s * 30 may land just below n
-    // Decode until the current frame is floor(pos) + 1 (0x457100), so values lerp from floor(pos).
+    // Decode until the current frame is floor(pos) + 1 (0x457100 CinematicHandlerImpl::DecodeFrames), so values lerp from floor(pos).
     while (!finished_ && dec_.frame() <= int(whole)) {
         if (!dec_.next()) {
             finished_ = true;
@@ -222,19 +222,19 @@ bool Player::seek(double pos) {
 
 bool Player::cutAhead() const {
     if (header_.cameras.empty() || finished_) return false;
-    return (int(std::lround(cur_[header_.cameras[0] + 10])) & 1) != 0; // 0x453CE0, flag of camera 0's channel 10
+    return (int(std::lround(cur_[header_.cameras[0] + 10])) & 1) != 0; // 0x453CE0 CinePlayer_IsCutAhead, flag of camera 0's channel 10
 }
 
 float Player::value(uint32_t c) const { return prev_[c] + (cur_[c] - prev_[c]) * frac_; }
 
 glm::quat Player::rotation(uint32_t c) const {
     glm::quat a = euler(prev_, c), b = euler(cur_, c);
-    if (a.w < 0) a = -a; // 0x453F80 flips both to w >= 0 before the slerp
+    if (a.w < 0) a = -a; // 0x453F80 CinePlayer_SlerpRotation flips both to w >= 0 before the slerp
     if (b.w < 0) b = -b;
     return glm::slerp(a, b, frac_);
 }
 
-glm::mat4 Player::transform(uint32_t c) const { // 0x454970: scale columns of R(q), translation in row 3
+glm::mat4 Player::transform(uint32_t c) const { // 0x454970 CinePlayer_BuildTransformLerp: scale columns of R(q), translation in row 3
     glm::mat4 m = glm::mat4_cast(rotation(c + 3));
     const glm::vec3 s = lerp3(prev_, cur_, c, frac_);
     m[0] *= s.x, m[1] *= s.y, m[2] *= s.z;
@@ -245,7 +245,7 @@ glm::mat4 Player::transform(uint32_t c) const { // 0x454970: scale columns of R(
 CameraPose Player::camera() const {
     CameraPose p;
     if (header_.cameras.empty()) return p;
-    // 0x455910: the first camera whose flags have bit 2, else camera 0.
+    // 0x455910 CinematicHandlerImpl::UpdateCamera: the first camera whose flags have bit 2, else camera 0.
     uint32_t c = header_.cameras[0];
     for (const uint32_t k : header_.cameras)
         if (int(std::lround(cur_[k + 10])) & 4) { c = k; break; }
@@ -285,7 +285,7 @@ std::vector<glm::mat4> Player::bones(const Instance& in, const scene::Skeleton& 
         out[b] = world[b] * (b < in.boneFix.size() ? in.boneFix[b] : glm::mat4(1.0f));
         out[b][3] = world[b][3];
     }
-    for (size_t b = animated; b < n; ++b) { // bones the stream does not animate ride on their parent (0x454BD0)
+    for (size_t b = animated; b < n; ++b) { // bones the stream does not animate ride on their parent (0x454BD0 CinematicHandlerImpl::PoseInstance)
         const int32_t parent = sk.bones[b].parent;
         const glm::mat4 base = parent >= 0 && size_t(parent) < b ? out[size_t(parent)] : origin;
         out[b] = base * glm::translate(glm::mat4(1.0f), glm::vec3(sk.bones[b].pivot[0], sk.bones[b].pivot[1], sk.bones[b].pivot[2]));
@@ -325,7 +325,7 @@ std::vector<glm::vec4> Player::boneRows(const Instance& in) const {
 }
 
 DepthOfField depthOfField(float focus, float fStop, float focalLength) {
-    // 0x4545C0, arguments (table, c+11, c+12, c+13); FPU stack traced from the disassembly.
+    // 0x4545C0 Cine_ComputeDepthOfField, arguments (table, c+11, c+12, c+13); FPU stack traced from the disassembly.
     const double a = focus, b = fStop, c = focalLength;
     DepthOfField d;
     const double q = 4.0 / b; // blur = 4 / f-stop clamped to [0, 4] (+inf -> 4 as the exe's compare)
@@ -404,7 +404,7 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
     uint32_t model = 0;
     if (auto bytes = bigfile.read(path)) {
         const auto drm = cdc::parseDrm(std::move(*bytes));
-        // Effect proxies (co_fx_*, fx_cine_lightning: oflags 0x40000000) draw nothing (0x5B5CA0); their skeleton carries
+        // Effect proxies (co_fx_*, fx_cine_lightning: oflags 0x40000000) draw nothing (0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags); their skeleton carries
         // their effects.
         if (formats::objectFlags(drm) & formats::kObjectNoInstanceDraw) {
             s.meshes.clear();
@@ -413,7 +413,7 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
         for (const uint32_t id : formats::objectRenderModels(drm))
             if ((model = id)) break;
     }
-    // The instance wears another of its models when model 0's skeleton is short of the stream's bones (0x454BD0 would
+    // The instance wears another of its models when model 0's skeleton is short of the stream's bones (0x454BD0 CinematicHandlerImpl::PoseInstance would
     // skip it) and another has exactly them: ms_ani_sunsphere_plat's model 1 (33 bones) in 049_med_kraken_death [I].
     auto skeletonOf = [&](uint32_t id) -> const scene::Skeleton* {
         for (const auto& m : s.meshes)

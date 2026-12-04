@@ -13,7 +13,7 @@
 
 namespace ou::locale {
 
-// tru.exe language index (the order of its lang_* name table at 0x4A0720, the BINK audio track id,
+// tru.exe language index (the order of its lang_* name table at 0x4A0720 MovieSubtitles_Load, the BINK audio track id,
 // the cinematic subtitle language number and the spec-mask bit: mask = 1 << index).
 enum class Language : int {
     English = 0, French, German, Italian, Spanish, Japanese, Portuguese, Polish, UkEnglish,
@@ -26,7 +26,7 @@ std::string_view languageCode(Language l);        // "en" ... "hu" (config "game
 std::optional<Language> parseLanguage(std::string_view s); // "en", "english", "lang_english", "11"
 inline uint32_t specMask(Language l) { return 1u << static_cast<int>(l); }
 
-// The languages a TRU PC install can be set to: the installer's LanguageString values (tru.exe 0x4791D0 maps English
+// The languages a TRU PC install can be set to: the installer's LanguageString values (tru.exe 0x4791D0 Registry_LoadSettings maps English
 // French German Italian Spanish Dutch Polish Russian Czech Hungarian to the index; Japanese, Portuguese and UkEnglish
 // never), in the order of the in-game LANGUAGE names, locals.bin 110..119 (ENGLISH, French, Italian, German, Spanish,
 // Russian, Polish, Czech, Hungarian, Dutch) [V-data]. A language reads the archive records of spec mask 1 << index
@@ -57,7 +57,7 @@ public:
     // missing NUL) is truncated.
     explicit Strings(std::vector<uint8_t> bytes);
 
-    // Same results as tru.exe's getter (0x49A7A0) after its loader (0x49A800): out-of-range ids give
+    // Same results as tru.exe's getter (0x49A7A0 Locale_GetString) after its loader (0x49A800 Locale_LoadLocalsBin): out-of-range ids give
     // "ERROR OUT OF TABLE RANGE", offset 0 gives "", strings failing the exe's UTF-8 check give
     // "Invalid UTF8 encoding".
     std::string_view get(int id) const;
@@ -81,7 +81,7 @@ std::optional<Strings> loadStrings(const std::filesystem::path& gameDir, Languag
 // byte for byte (CONTAINERS.md §8; LocaleRealData.LocalsBinRoundTrip).
 std::vector<uint8_t> encodeLocals(uint32_t headerLanguage, std::span<const std::optional<std::string>> strings);
 
-// tru.exe's UTF-8 check (0x597DC0): no C0 C1 F5..FF anywhere, lead-byte length classes,
+// tru.exe's UTF-8 check (0x597DC0 Utf8_Validate): no C0 C1 F5..FF anywhere, lead-byte length classes,
 // continuation bytes must have the top bit set.
 bool exeUtf8Valid(std::string_view s);
 
@@ -101,10 +101,10 @@ struct CineSubtitle {
     int language = 0;   // Language index
     std::string text;   // as stored ('\n' separated lines, "Speaker: " prefixes kept)
 };
-// One frame's subtitle blob (0x4538D0): repeated "<language>\r<text>\r", text cut at 255 bytes.
+// One frame's subtitle blob (0x4538D0 CineStream_ParseSubtitles): repeated "<language>\r<text>\r", text cut at 255 bytes.
 void appendCineSubtitles(std::string_view blob, int frame, std::vector<CineSubtitle>& out);
 
-// ---- On-screen subtitle state, as tru.exe's two-line ticker (0x583D50/0x583DB0/0x583E20) ----
+// ---- On-screen subtitle state, as tru.exe's two-line ticker (0x583D50 Subtitle_Reset/0x583DB0 Subtitle_Push/0x583E20 Subtitle_DrawAndTick) ----
 // A pushed line goes to the bottom slot (the previous bottom line moves up); every 90 ticks
 // (1 tick = 1/30 s, gameTracker timeMult units) the bottom line moves up and the top one drops off.
 class SubtitleTicker {
@@ -119,11 +119,11 @@ private:
     double timer_ = 0;
 };
 
-// On-screen lines of one cinematic subtitle text, as 0x4538D0: split at '\n', and drop everything
+// On-screen lines of one cinematic subtitle text, as 0x4538D0 CineStream_ParseSubtitles: split at '\n', and drop everything
 // up to the first ": " of a line (the speaker name).
 std::vector<std::string> cineSubtitleLines(std::string_view text);
 
-// Movie playback driver for SubtitleTicker, as 0x4A0910: every cue with start <= t is pushed (each
+// Movie playback driver for SubtitleTicker, as 0x4A0910 MovieSubtitle_Update: every cue with start <= t is pushed (each
 // "\n"-separated line separately) exactly once.
 class MovieSubtitles {
 public:

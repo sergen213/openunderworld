@@ -11,10 +11,10 @@ namespace ou::game {
 namespace {
 constexpr float kPi = 3.14159265f;
 // The head shot on a target without an enemy record (a plain Damageable: ou-game --target, synthetic tests): the
-// record's numbers every enemy type shares (+0x10 = 316.06 units, +0x14 = 6 frames) [O] and an aim window in the
+// record's numbers every enemy type shares (+0x10 headShotRange = 316.06 units, +0x14 headShotFrames = 6 frames) [O] and an aim window in the
 // move's seconds [I: no hosted clip to read events 5 / 4 from].
 constexpr float kHeadShotDistance = 316.056f, kHeadShotOpen = 0.4f, kHeadShotClose = 1.0f, kHeadShotLength = 1.4f;
-// The pip [I: 0x70DB20 starts the accurate aim on the target's head marker; its steering is not decoded]: it starts
+// The pip [I: 0x70DB20 AccurateAim_Start starts the accurate aim on the target's head marker; its steering is not decoded]: it starts
 // kPipStart reticle radii off in a random direction; the look input moves it kPipLook radii per radian turned, the
 // move stick kPipStick radii per second; inside 1 radius fire is the head shot.
 constexpr float kPipStart = 2.5f, kPipLook = 10.0f, kPipStick = 2.0f;
@@ -40,9 +40,9 @@ size_t hostedKind(Weapon w) {
 } // namespace
 
 // ---- time scales --------------------------------------------------------------------------------
-// 0x78C4E0: while the record runs (seconds > 0, or 0 for a jump), value = from + (target - from) x ease(u), u =
-// elapsed / seconds, ease 0x78C120 = 2u^2 below a half, 1 - 2(1 - u)^2 above; at u >= 1 the target, and the record
-// goes idle (-1). The exe's clock is its game timer 0xE7F15C; ours real seconds [I].
+// 0x78C4E0 TimeRamp_Step: while the record runs (seconds > 0, or 0 for a jump), value = from + (target - from) x ease(u), u =
+// elapsed / seconds, ease 0x78C120 Math_EaseInOutQuad = 2u^2 below a half, 1 - 2(1 - u)^2 above; at u >= 1 the target, and the record
+// goes idle (-1). The exe's clock is its game timer 0xE7F15C g_GameTimerMs; ours real seconds [I].
 float CombatState::TimeRamp::step(float value, float dt) {
     if (!(seconds >= 0)) return value;
     elapsed += dt;
@@ -65,7 +65,7 @@ void World::setTimeScale(bool world, float target, float seconds) {
     CombatState& c = combat_;
     target = std::clamp(target, kMinScale, kMaxScale);
     float& value = world ? c.worldScale : c.timeScale;
-    if (seconds < 0) value = target; // 0x4A3DC0 / 0x4A3DD0 write the scale only: a ramp still running goes on from its record
+    if (seconds < 0) value = target; // 0x4A3DC0 Script_SetWorldTimeScale / 0x4A3DD0 Script_SetGlobalTimeScale write the scale only: a ramp still running goes on from its record
     else (world ? c.worldRamp : c.timeRamp).start(target, seconds, value);
 }
 
@@ -115,10 +115,10 @@ vec3 World::manualAimPoint() const {
 }
 
 // ---- dual targeting -----------------------------------------------------------------------------
-// 0x71E490, each frame: with a primary target, a two-gun weapon (stats S+0x88 bit 0x20), no paired move and outside
-// adrenaline mode, the best candidate of targeting slot 4 (Lara data +0x470, our soft set) other than the primary
+// 0x71E490 Combat_UpdateSecondTarget, each frame: with a primary target, a two-gun weapon (stats S+0x88 bit 0x20), no paired move and outside
+// adrenaline mode, the best candidate of targeting slot 4 (Lara data +0x470 softDualTarget, our soft set) other than the primary
 // becomes the second target (weapon controller +0x10, flag 0x4000); one already held stays for `Lara data +0x286`
-// frames before another candidate (or none) replaces it. 0x7035F0 then hands the second target to one of the two arm
+// frames before another candidate (or none) replaces it. 0x7035F0 Combat_GetArmSecondTarget then hands the second target to one of the two arm
 // aimers. Ours: the left gun fires at it (World::fire); the arms' pose still follows the primary [I].
 void World::tickSecondTarget(bool dual, float dt) {
     CombatState& c = combat_;
@@ -156,9 +156,9 @@ bool World::headShotAvailable() const {
     return true;
 }
 
-// 0x71D4F0: the target's clip for her starts (0x444BA0 with the target's object), she is carried to `distance` from it
-// facing it (0x438DC0 over the record's frames; ours at once [I]), the target gets message 0xBE (its reaction), the
-// meter is spent (0x6E6670) and the move flag 0x200000 set.
+// 0x71D4F0: the target's clip for her starts (0x444BA0 AnimComponent_PlayAnimRequest with the target's object), she is carried to `distance` from it
+// facing it (0x438DC0 AnimLayer_SetAlignmentRecord over the record's frames; ours at once [I]), the target gets message 0xBE (its reaction), the
+// meter is spent (0x6E6670 Combat_SpendHeadShotMeter) and the move flag 0x200000 set.
 bool World::startHeadShot() {
     CombatState& c = combat_;
     c.headShotRequest = false;
@@ -198,8 +198,8 @@ bool World::startHeadShot() {
     return true;
 }
 
-// The move's clock runs on her (scaled) time, as the clip. At its event 5 (0x715020) the game's time scale ramps to
-// Lara data +0x2C8 = 0.2 and the aim opens; at event 4 (0x718EA0), or once she has fired, it ramps back and the aim
+// The move's clock runs on her (scaled) time, as the clip. At its event 5 (0x715020 Combat_OpenHeadShotAim) the game's time scale ramps to
+// Lara data +0x2C8 headShotScale = 0.2 and the aim opens; at event 4 (0x718EA0 Combat_CloseHeadShotAim), or once she has fired, it ramps back and the aim
 // closes. In between: the pip (kPip*), and fire with it in the reticle kills (Hit::headshot).
 void World::tickHeadShot(const Actions& a, bool firePressed, int hand, float dt) {
     CombatState& c = combat_;
@@ -233,7 +233,7 @@ void World::tickHeadShot(const Actions& a, bool firePressed, int hand, float dt)
     if (c.headShot >= c.headShotLength && c.slowMo <= 0) c.headShot = -1, c.headShotClip.clear();
 }
 
-// 0x718FD0 (a hit on her, 0x71F1D0 message 0x11C; her death): the aim closes, time returns.
+// 0x718FD0 HeadShot_End (a hit on her, 0x71F1D0 PlayerSM::HandleMessage message 0x11C; her death): the aim closes, time returns.
 void World::endHeadShot() {
     CombatState& c = combat_;
     if (c.headShot < 0) return;

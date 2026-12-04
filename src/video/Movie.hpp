@@ -12,7 +12,7 @@ namespace ou::video {
 
 struct AudioTrack {
     int stream = -1;     // libav stream index
-    int id = 0;          // Bink track id (tru.exe requests its language index, 0x4A0C70)
+    int id = 0;          // Bink track id (tru.exe requests its language index, 0x4A0C70 MOVIE_Open)
     int sampleRate = 0;
     int channels = 0;
     std::string codec;
@@ -34,7 +34,7 @@ struct VideoFrame {
 class Movie {
 public:
     // Plays the audio track with Bink id `audioTrackId` and falls back to the first track when no
-    // track has that id (as tru.exe 0x4A0C70). -1 = decode no audio. Throws std::runtime_error.
+    // track has that id (as tru.exe 0x4A0C70 MOVIE_Open). -1 = decode no audio. Throws std::runtime_error.
     explicit Movie(const std::filesystem::path& file, int audioTrackId = 0);
     ~Movie();
     Movie(const Movie&) = delete;

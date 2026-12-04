@@ -51,31 +51,31 @@ struct SubMesh {
     Blend blend = Blend::Opaque;
     uint8_t alphaRef = 0;      // alpha test: keep texels with alpha >= alphaRef / 255; 0 = off
     // Blend modes 2-3 (alpha-blended, alpha test ref 1): tru.exe sorts them into its opaque pass, not the translucent one
-    // (models 0x50F7C0: modes <= 3 at full opacity; terrain 0x511810: modes < 4), so they write depth: seaweed, coral,
+    // (models 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists: modes <= 3 at full opacity; terrain 0x511810 PCRenderTerrain_DrawColourPass: modes < 4), so they write depth: seaweed, coral,
     // foliage occlude later draws and the post passes reading the depth see them. Still alpha-blended.
     bool depthWrite = false;
     bool doubleSided = false;  // draw back faces too
     uint32_t materialId = 0;   // cdc material section id (SceneData::materials[].id); 0 = none
     // Per-instance textures of material classes 1-4 (light map, "Setup" blend masks; SHADERS.md): terrain group
-    // +0x10, model primgroup +0x2C, overridden by IMF placements (+0x4C). 0 = the material's own texture.
+    // +0x10 instanceTextures, model primgroup +0x2C instanceTextures, overridden by IMF placements (+0x4C). 0 = the material's own texture.
     uint32_t instanceTextures[4] = {};
-    // Model primgroup +0x20 draw group: 0 = always drawn, n = hidden while bit n-1 of the instance's hidden-group
-    // mask is set (tru.exe 0x4F50F0 / 0x5B4150; Lara's Thor gear: 10, 11 gauntlets, 12 belt).
+    // Model primgroup +0x20 drawGroup draw group: 0 = always drawn, n = hidden while bit n-1 of the instance's hidden-group
+    // mask is set (tru.exe 0x4F50F0 cdc::CommonRenderModelInstance::SetDrawGroupHidden / 0x5B4150 RenderModel_HideDrawGroupsByMask; Lara's Thor gear: 10, 11 gauntlets, 12 belt).
     uint8_t drawGroup = 0;
     // Sun-shadow caster (shadow map + RT shadow rays): tru.exe queues a drawable for its shadow pass only when the
-    // material blob +0x44 has 0x40000000 and blend mode +0x38 < 4, terrain groups also need +0x0C bit 2 clear
-    // (models 0x50F7C0 / terrain 0x511E20; docs/formats/MATERIALS.md). True for non-cdc meshes.
+    // material blob +0x44 flags_44 has 0x40000000 and blend mode +0x38 < 4, terrain groups also need +0x0C flags bit 2 clear
+    // (models 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists / terrain 0x511E20 PCRenderTerrain_DrawShadowPass; docs/formats/MATERIALS.md). True for non-cdc meshes.
     bool castsShadow = true;
-    // Shadow-only terrain group (+0x0C bit 1): tru.exe's colour pass 0x511810 skips it, the shadow pass 0x511E20 keeps
+    // Shadow-only terrain group (+0x0C bit 1): tru.exe's colour pass 0x511810 PCRenderTerrain_DrawColourPass skips it, the shadow pass 0x511E20 PCRenderTerrain_DrawShadowPass keeps
     // it (caster rule above). Not in drawOrder; RT colour rays pass through it, shadow rays hit it.
     bool shadowOnly = false;
     // Exterior terrain (Unit::exteriorTerrains: panorama cylinders, sky domes): tru.exe draws it in the far 2 % of the
-    // depth range ([0.98, 1], the rest in [0, 0.98]; PCRenderTerrain +0xC8 -> 0x51D0A0), so it lies behind all other
+    // depth range ([0.98, 1], the rest in [0, 0.98]; PCRenderTerrain +0xC8 exteriorDraw -> 0x51D0A0 PCRenderTerrain_SetExteriorViewport), so it lies behind all other
     // geometry wherever it is placed. Renderers draw exterior submeshes first and then clear the depth. It follows the
-    // camera (FrameOptions::exteriorOrigin, render::followExterior) and casts no shadows (0x511E20 skips +0xC8 terrain).
+    // camera (FrameOptions::exteriorOrigin, render::followExterior) and casts no shadows (0x511E20 PCRenderTerrain_DrawShadowPass skips +0xC8 terrain).
     bool exterior = false;
     // Exterior that follows the eye itself rather than eye - exteriorOrigin: the unit's sky dome object (Unit::skyObject),
-    // which tru.exe moves to the camera + (0, 0, offset) every frame (0x6D4560); its mesh is built at (0, 0, offset).
+    // which tru.exe moves to the camera + (0, 0, offset) every frame (0x6D4560 SkyDome_FollowCamera); its mesh is built at (0, 0, offset).
     bool followEye = false;
     // Terrain light group (MeshData::lightBoxes index; 0xFFFF = none, lights picked by the mesh's bounding sphere).
     uint16_t lightGroup = 0xFFFF;
@@ -88,7 +88,7 @@ struct ShaderCode {
     std::vector<uint8_t> bytecode;
 };
 
-// Material texture bound to sampler register `reg` (blob +0x54 entries, PCMaterial 0x505A90). `source` 1:
+// Material texture bound to sampler register `reg` (blob +0x54 textureEntries entries, PCMaterial 0x505A90 PCMaterial_SetTexturesAndPsConstants). `source` 1:
 // engine-global table slot `cls` (9 back buffer, 10 depth buffer; textureId is the fallback); 2: per-instance
 // texture SubMesh::instanceTextures[cls - 1] (light maps), textureId when the instance has none.
 struct MaterialSampler {
@@ -112,14 +112,14 @@ struct Material {
     std::vector<MaterialSampler> samplers;
     uint8_t blendMode = 0;        // cdc blend mode (blob +0x38)
     uint8_t alphaThreshold = 0;   // blob +0x4C
-    uint32_t flags = 0;           // blob +0x40 (0x04 = fogged: the VS gets fogScaleAndOffset)
+    uint32_t flags = 0;           // blob +0x40 flags_40 (0x04 = fogged: the VS gets fogScaleAndOffset)
     // The skinned VS variant (slot 0x21) outputs COLOR0 = the weighted 4th skin-palette rows (c88 + 4 bone: per-bone
-    // wetness / dirt, tru.exe 0x5B60F0); our unskinned slot writes 0 there. Set: the translated VS takes COLOR0 from
+    // wetness / dirt, tru.exe 0x5B60F0 ModelInstance_SetBoneParamRows); our unskinned slot writes 0 there. Set: the translated VS takes COLOR0 from
     // the vertex's color0 instead, which CPU skinning fills (docs/GAMEPLAY.md "Wetness").
     bool skinParams = false;
 };
 
-// Point / spot light of a unit (0xE0-byte record + light DTP, tru.exe 0x5C6530 / PCRenderLight 0x50B910).
+// Point / spot light of a unit (0xE0-byte record + light DTP, tru.exe 0x5C6530 Light_ApplyRecordOverrides / PCRenderLight 0x50B910 PCRenderLight_BuildRegisters).
 struct Light {
     uint8_t type = 0;            // 0 point, 1 spot
     bool shadow = false;         // DTP +0x144C: the engine binds it to a shadow-light slot (0-2)
@@ -127,21 +127,21 @@ struct Light {
     float direction[3] = {};     // record row 2: the way a spot points
     float axes[2][3] = {};       // record rows 0 / 1 (light-space X, Y: spot cookie orientation); 0 = unknown
     float color[3] = {};         // colour x intensity (record overrides +0x51 / +0x4C, else DTP +0x18 / +0x08)
-    float radius = 0;            // record +0x58 when +0x5C, else DTP +0x04
-    float coneInner = 0, coneOuter = 0; // spot: full cone angles, radians (DTP +0x0C / +0x10)
-    float nearWidth = 0;         // spot: DTP +0x14, cone radius at the light position (apex moved back)
+    float radius = 0;            // record +0x58 radius_58 when +0x5C radiusOverride, else DTP +0x04
+    float coneInner = 0, coneOuter = 0; // spot: full cone angles, radians (DTP +0x0C spotInnerAngle / +0x10 spotOuterAngle)
+    float nearWidth = 0;         // spot: DTP +0x14 spotWidth, cone radius at the light position (apex moved back)
     std::vector<uint8_t> falloff; // 256 AttenuationSampler texels (R) over d / radius: DTP +0x1C floats x 255, last 0
-    float flickerPeriod = 0;     // DTP +0x420 seconds when DTP +0x41C is set, else 0 (steady)
+    float flickerPeriod = 0;     // DTP +0x420 seconds when DTP +0x41C flickerFlag is set, else 0 (steady)
     // Light mask (SceneLight +0x154): the light reaches receivers with (mask & MeshData::lightMask) != 0 (tru.exe
-    // 0x55FB60 entities, 0x56ABF0 terrain). Unit lights: all (their 0x8300000F is not applied); cinematic rigs: ch6.
+    // 0x55FB60 RenderEntity_SetupLights entities, 0x56ABF0 Terrain_BuildLeafLightMasks terrain). Unit lights: all (their 0x8300000F is not applied); cinematic rigs: ch6.
     uint32_t mask = ~0u;
-    std::vector<float> flicker;  // DTP +0x424: 256 intensity multipliers over one period
-    // Spot cookie (DTP +0x824 flag, +0x828 texture; LEVELS.md "Lights"): projected texture id (0 = none), scale
-    // (+0x82C), rotation deg/s (+0x830), uv scroll per second (+0x834 / +0x838).
+    std::vector<float> flicker;  // DTP +0x424 flickerCurve: 256 intensity multipliers over one period
+    // Spot cookie (DTP +0x824 cookieEnabled flag, +0x828 cookieTexture texture; LEVELS.md "Lights"): projected texture id (0 = none), scale
+    // (+0x82C cookieScale), rotation deg/s (+0x830 cookieRotation), uv scroll per second (+0x834 cookieScrollU / +0x838 cookieScrollV).
     uint32_t cookie = 0;
     float cookieScale = 1, cookieRotation = 0, cookieScroll[2] = {};
-    // Visibility (tru.exe 0x5CC190, every frame per unit light; LEVELS.md "Lights"): record +0x8A clear = never lit;
-    // record +0x80 set = lit only while the camera is near: fadeDistance (+0x7C), fadeRange (+0x84), measured from
+    // Visibility (tru.exe 0x5CC190 SceneLight_UpdateDistanceSwitch, every frame per unit light; LEVELS.md "Lights"): record +0x8A alwaysOn clear = never lit;
+    // record +0x80 distanceFade set = lit only while the camera is near: fadeDistance (+0x7C), fadeRange (+0x84), measured from
     // `fadeRadius` (DTP +0x04) for points (render::original::lightFade). fadeRange 0 = no fade.
     bool lit = true;
     float fadeDistance = 0, fadeRange = 0, fadeRadius = 0;
@@ -149,7 +149,7 @@ struct Light {
 
 // Light probes of a unit (docs/formats/LEVELS.md "Irradiance volume"): the DTP of cell group +0x1C. Dynamic objects
 // sample them for their spherical-harmonic lighting (formats::sampleIrradiance), which the render device turns into the
-// shaders' IrradianceState c70-c76 (render::original::irradianceState, tru.exe 0x508570).
+// shaders' IrradianceState c70-c76 (render::original::irradianceState, tru.exe 0x508570 cdc::PCRenderDevice::SetIrradianceState).
 struct IrradianceVolume {
     struct Probe {
         float pos[3] = {};                // unit frame (or the scene's world frame once merged)
@@ -157,7 +157,7 @@ struct IrradianceVolume {
         std::vector<uint32_t> neighbours; // probe indices
         uint32_t region = 0;
     };
-    // Region settings (region +0x18 -> record): +0x4A..+0x4C tint bytes / 255, +0x50 SH scale, +0x54 added to L00.
+    // Region settings (region +0x18 -> record): +0x4A..+0x4C tint bytes / 255, +0x50 shScale SH scale, +0x54 l00Add added to L00.
     struct Region {
         float color[3] = {1, 1, 1};
         float scale = 1, add = 0;
@@ -166,12 +166,12 @@ struct IrradianceVolume {
     std::vector<Region> regions;
 };
 
-// Per-unit render settings (unit DTP at Level+0x70; SHADERS.md "Engine inputs"). valid = false: none loaded.
+// Per-unit render settings (unit DTP at Level+0x70 renderSettings; SHADERS.md "Engine inputs"). valid = false: none loaded.
 struct Environment {
     bool valid = false;
     float fogColor[3] = {};   // 0..1 (U+0x18 bytes)
-    float fogNear = 0, fogFar = 0; // U+0x40, U+0x3C (0 -> U+0x38)
-    float ambient[3] = {};    // g_Ambient: U+0x1E4 bytes x U+0x1E8 / 255
+    float fogNear = 0, fogFar = 0; // U+0x40, U+0x3C (0 -> U+0x38 farPlane)
+    float ambient[3] = {};    // g_Ambient: U+0x1E4 ambientColor bytes x U+0x1E8 ambientScale / 255
     // Sun: the unit's directional (type 2) light record (unit data +0x04 list; SHADERS.md, LEVELS.md "Lights").
     bool sun = false;
     float sunDirection[3] = {}; // record matrix row 2: the direction light travels (PS SunLight c209)
@@ -184,42 +184,42 @@ struct Environment {
     float sunAxes[2][3] = {}, sunOrigin[3] = {};
     float cookieScale = 1, cookieRotation = 0, cookieScroll[2] = {};
     // Sun shadows (tru.exe PSSM, render::original::pssm): split far distances as fractions of the far plane, nearest
-    // first (render settings +0x28..+0x34 -> device vfunc 0x80 = 0x508350; engine default 1/64, 1/16, 1/4, 1), and the
-    // sun record's depth bias / slope bias (+0x60 / +0x64 when +0x5D, else 2^-16 / 2.2: PCRenderLight +0x10C / +0x110).
+    // first (render settings +0x28..+0x34 -> device vfunc 0x80 = 0x508350 cdc::PCRenderDevice::SetPssmSplits; engine default 1/64, 1/16, 1/4, 1), and the
+    // sun record's depth bias / slope bias (+0x60 / +0x64 when +0x5D, else 2^-16 / 2.2: PCRenderLight +0x10C depthBias / +0x110 slopeBias).
     float pssmSplits[4] = {0.015625f, 0.0625f, 0.25f, 1.0f};
-    float farPlane = 0; // render settings +0x38: the camera context's far plane (0x513BE0 param_1[0xF]), 0 = unknown
+    float farPlane = 0; // render settings +0x38: the camera context's far plane (0x513BE0 cdc::PCScene::PCScene param_1[0xF]), 0 = unknown
     float shadowBias[2] = {1.52587891e-5f, 2.2f};
-    // Under water (docs/RENDERING.md "Under water"). Render settings +0x1C fog colour u8[3], +0x4C near, +0x48 far
-    // (0 -> +0x38): the fog while the camera is below Lara's water surface (tru.exe 0x5C1F50).
+    // Under water (docs/RENDERING.md "Under water"). Render settings +0x1C waterFogColour fog colour u8[3], +0x4C waterFogNear near, +0x48 waterFogFar far
+    // (0 -> +0x38): the fog while the camera is below Lara's water surface (tru.exe 0x5C1F50 Unit_GetFogSet).
     float waterFogColor[3] = {};
     float waterFogNear = 0, waterFogFar = 0;
-    // +0x84 deep / +0x88 surface screen-filter DTPs, faded over +0x90 units below / +0x8C above the surface (0x5C78A0);
-    // +0x68 / +0x6C event lists run on Lara when the camera goes under / comes out (0x5C7CA0). 0 = none.
+    // +0x84 deepFilterDtp deep / +0x88 surfaceFilterDtp surface screen-filter DTPs, faded over +0x90 filterFadeBelow units below / +0x8C filterFadeAbove above the surface (0x5C78A0 Unit_ApplyOwnScreenFilter);
+    // +0x68 enterWaterEvents / +0x6C leaveWaterEvents event lists run on Lara when the camera goes under / comes out (0x5C7CA0 Unit_BlendNeighbourLooks). 0 = none.
     uint32_t waterFilter[2] = {}, waterList[2] = {};
-    // The unit's own screen filter (render settings +0x0C -> {u32 DTP id, f32 [U], u8 enable}, used when +0x08 != 0):
-    // started forever at weight 1 when the unit loads (tru.exe 0x5D2310 -> 0x5C2170 slot list, summed by 0x5C78A0).
+    // The unit's own screen filter (render settings +0x0C screenFilter -> {u32 DTP id, f32 [U], u8 enable}, used when +0x08 filterUsed != 0):
+    // started forever at weight 1 when the unit loads (tru.exe 0x5D2310 STREAM_OnLevelUnitLoaded -> 0x5C2170 ScreenFilter_StartSlot slot list, summed by 0x5C78A0 Unit_ApplyOwnScreenFilter).
     // Every shipped unit has one: its fog block is the level's haze, its Finish block the bloom. 0 = none.
     uint32_t filter = 0;
     float waterFilterRange[2] = {}; // [0] below, [1] above
-    // Full-screen water pass: the unit data +0x160 / +0x164 record with +0x84 bit 0, drawn by 0x6D8C20 with its
+    // Full-screen water pass: the unit data +0x160 waterRecords / +0x164 underwaterRecords record with +0x84 bit 0, drawn by 0x6D8C20 Water_DrawUnderwaterPass with its
     // +0x74 material; that material's PS MaterialParams c100 = surface colour + alpha at the eye, c101 = deep colour +
     // full-fog distance. waterPass[1].w = 0: none.
     float waterPass[2][4] = {};
-    // Under-water light rays of that record (0x6D8C20 -> 0x6D75C0 / VS lib 403; RENDERING.md "Under water"): a grid of
+    // Under-water light rays of that record (0x6D8C20 Water_DrawUnderwaterPass -> 0x6D75C0 UnderwaterRays_SetShaderParams / VS lib 403; RENDERING.md "Under water"): a grid of
     // light columns hanging from the waved surface along the refracted sun. grid = 0: none.
     struct WaterRays {
-        int grid = 0;              // +0xC8 DTP +0x00: vertices per side
+        int grid = 0;              // +0xC8 gridDtp DTP +0x00: vertices per side
         std::vector<uint8_t> mask; // DTP +0x10 + 4 i, byte 2: column i drawn (index row-major as tru.exe reads it)
         float origin[3] = {};      // +0x40: grid centre xy, surface z
-        bool follow = false;       // +0xF0: the grid centre xy follows Lara (0x6D8C20; set in every shipped record)
+        bool follow = false;       // +0xF0: the grid centre xy follows Lara (0x6D8C20 Water_DrawUnderwaterPass; set in every shipped record)
         float halfSize = 0;        // +0x8C: grid half extent
         float length = 0;          // +0x50: column length along the refracted sun
         float sun[3] = {};         // marker +0x88 position: where the sun rays come from
-        float depthZ[2] = {};      // markers +0xD0 / +0xD4 z: the rays fade in from the first to the second
-        float life[2] = {};        // +0x90 base, +0x94 random column life (s)
-        float dark[2] = {};        // +0xA0 random dark spell (s), +0xA4 longest spell kept lit
-        float extinction[2] = {};  // +0xA8 bottom, +0xAC top vertices, x the material's VS c25.x
-        float vsExtinction = 0;    // +0x68 material VS MaterialParams c25.x
+        float depthZ[2] = {};      // markers +0xD0 fadeStartMarker / +0xD4 fadeEndMarker z: the rays fade in from the first to the second
+        float life[2] = {};        // +0x90 lifeBase base, +0x94 lifeRandom random column life (s)
+        float dark[2] = {};        // +0xA0 darkRandom random dark spell (s), +0xA4 darkMaxLit longest spell kept lit
+        float extinction[2] = {};  // +0xA8 extinctionBottom bottom, +0xAC extinctionTop top vertices, x the material's VS c25.x
+        float vsExtinction = 0;    // +0x68 vsConstCount material VS MaterialParams c25.x
     } waterRays;
     std::vector<Light> lights; // point and spot lights (type 0/1 records), unit frame
     IrradianceVolume irradiance; // unit frame
@@ -241,8 +241,8 @@ struct Skeleton {
     std::vector<Bone> bones;   // parents come before children
     uint32_t renderModelId = 0; // cdc render-model section the skeleton deforms
     std::string origin;
-    // The model's mirror table (DTP +0x4C -> {u8 a, u8 b, u8 count} records, count 0 ends it): a mirrored pose swaps
-    // segments a.. and b.. (count each) after reflecting every segment (tru.exe 0x433540). Empty: the model has none.
+    // The model's mirror table (DTP +0x4C mirrorTable -> {u8 a, u8 b, u8 count} records, count 0 ends it): a mirrored pose swaps
+    // segments a.. and b.. (count each) after reflecting every segment (tru.exe 0x433540 AnimPose_ApplyMirror). Empty: the model has none.
     std::vector<std::array<uint8_t, 3>> mirrorSwaps;
 };
 
@@ -254,18 +254,18 @@ struct MeshData {
     std::string origin;        // provenance, as for TextureData::origin
     std::vector<SkinInfluence> skin; // empty, or one per vertex (vertices are the bind pose)
     int32_t skeleton = -1;     // SceneData::skeletons index when skinned
-    // Receiver light mask (entity +0xE4, terrain cell data +0x08 = 1 in l3_main_bedroom) tested against Light::mask.
+    // Receiver light mask (entity +0xE4 lightReceiverMask, terrain cell data +0x08 lightMask = 1 in l3_main_bedroom) tested against Light::mask.
     // [I] 1 for everything but cinematic actors (their instance channel 2).
     uint32_t lightMask = 1;
     // bend_* plants: per-vertex bend basis (cdc TEXCOORD3-5, FLOAT4 each), empty otherwise. The bend VS moves a vertex by
     // t3 s.x + t4 s.x² + t5 s.y + (t3.w, t4.w, t5.w) s.y² with s = bendA * v.xy + bendB of its bone (game/Bend.hpp).
     std::vector<std::array<float, 12>> bend;
-    // Render terrain (tru.exe 0x511810): a draw takes the lights whose sphere reaches the bounding box of the node tree
+    // Render terrain (tru.exe 0x511810 PCRenderTerrain_DrawColourPass): a draw takes the lights whose sphere reaches the bounding box of the node tree
     // leaf it draws, not of the whole terrain. SubMesh::lightGroup indexes this: mesh-space leaf boxes {min xyz, max xyz}
     // of the submeshes in that group (leaves sharing their unit's light set; formats::decodeRenderResources).
     std::vector<std::vector<std::array<float, 6>>> lightBoxes;
-    // Batch LOD (render model batch +0x00 / +0x04; tru.exe model list builder 0x50F7C0): the batch draws, in every pass,
-    // while lodNear <= d <= lodFar, d = the camera's distance to its model's bounding-sphere centre (Mesh header +0x10,
+    // Batch LOD (render model batch +0x00 lodNear / +0x04 lodFar; tru.exe model list builder 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists): the batch draws, in every pass,
+    // while lodNear <= d <= lodFar, d = the camera's distance to its model's bounding-sphere centre (Mesh header +0x10 boundingSphereCenter,
     // model space, transformed by the instance matrix; no scale factor). Most batches: 0 .. FLT_MAX.
     float lodNear = 0, lodFar = std::numeric_limits<float>::max();
     float lodCentre[3] = {0, 0, 0};

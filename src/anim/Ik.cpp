@@ -1,6 +1,6 @@
 // Inverse kinematics on a sampled pose: bone turns in model space and the two-bone limb solver the limb locks use.
 // The original's rules (which limbs are locked when, the probe numbers): docs/GAMEPLAY.md "Animation layers and IK".
-// tru.exe solves its IK chains joint by joint (0x443D00, chain records of the instance's IK system at +0x2E0); the
+// tru.exe solves its IK chains joint by joint (0x443D00 IK_SolveChain, chain records of the instance's IK system at +0x2E0 ikSystem); the
 // chain records are not decoded, so ours solves the three-segment limbs analytically [I].
 #include "anim/Anim.hpp"
 

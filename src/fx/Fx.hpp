@@ -22,17 +22,17 @@ namespace ou::fx {
 
 inline constexpr int16_t kNoSegment = -127; // "none" in every segment field
 inline constexpr size_t kParticleDefSize = 0x17C;
-// One colour/size key of a particle definition (emitter +0x148 + 12 * k, tru.exe 0x543F70).
+// One colour/size key of a particle definition (emitter +0x148 colourKeys + 12 * k, tru.exe 0x543F70 FX_StartParticleEmitter).
 struct Key {
     uint32_t rgba = 0;    // bytes R,G,B,A; 0x80 = 1.0; 0 on a middle key = interpolated from its neighbours
     float size = -1;      // sprite half-width in world units; < 0 = no size key (interpolated)
     int16_t sizeVar = 0;  // +- random per particle
     float time = 0;       // fraction of the particle's life, 0..1
-    uint8_t blend = 0;    // def +0x11C + k, low 3 bits (fx::Blend mapping in blendFor)
-    float yScale = 1;     // def +0xE0 + 4k: height / width
+    uint8_t blend = 0;    // def +0x11C keyBlend + k, low 3 bits (fx::Blend mapping in blendFor)
+    float yScale = 1;     // def +0xE0 keyYScale + 4k: height / width
 };
 
-// Material particle (def +0x168 material or +0x16C list {u32 n, materials[n]}: 0x543F70 takes the material path when
+// Material particle (def +0x168 material or +0x16C materialList list {u32 n, materials[n]}: 0x543F70 FX_StartParticleEmitter takes the material path when
 // either is set, the material's shaders then draw the sprite). Reduced to what the composite pixel shaders do (EFFECTS.md
 // "Material particles"): a colour texture times the vertex colour, a soft depth fade, a screen-space refraction, or a
 // sprite lit from below by its effect's light record.
@@ -50,7 +50,7 @@ struct ParticleMaterial {
     float litLow = 0, litHigh = 1;
 };
 
-// 0x17C-byte particle emitter definition (GenericFXObject +0x10 array).
+// 0x17C-byte particle emitter definition (GenericFXObject +0x10 particleEmitters array).
 struct ParticleDef {
     float size0 = 0;
     uint8_t flags4 = 0, flags5 = 0;
@@ -67,10 +67,10 @@ struct ParticleDef {
     uint16_t fadeFar = 0, fadeNear = 0;    // +0x5A / +0x5C camera-distance fade-in band
     float screenFadeStart = 0, screenFadeEnd = 0; // +0x60 / +0x64 on-screen size fade (NDC half-size / 2)
     uint8_t shape = 0;                     // +0x68 spawn shape
-    // +0x88 >> 5 & 3 (0x543F70 -> emitter +0x3D >> 4, particle +0xA7): 1 only while the camera is under water
-    // (bubbles), 2 only while it is not (flashes, smoke): spawned (0x540B80) and drawn (0x54AEC0 / 0x549C00) only then.
+    // +0x88 flags88 >> 5 & 3 (0x543F70 FX_StartParticleEmitter -> emitter +0x3D >> 4, particle +0xA7): 1 only while the camera is under water
+    // (bubbles), 2 only while it is not (flashes, smoke): spawned (0x540B80 Fx_UpdateEmitters) and drawn (0x54AEC0 FX_DrawParticleSprites / 0x549C00 FX_DrawParticleWaterGated) only then.
     uint8_t water = 0;
-    float maxDistance = 0, minDistance = 0; // +0x74 / +0x78 emit only while the camera is in range (0 = off)
+    float maxDistance = 0, minDistance = 0; // +0x74 spawnRangeNear / +0x78 spawnRangeFar emit only while the camera is in range (0 = off)
     int16_t radialSegment = kNoSegment, velocitySegment = kNoSegment, offsetSegment = kNoSegment; // +0x94/+0x96/+0xAA
     uint8_t animRate = 0;                  // +0xB1 texture frame rate (0 random frame per particle)
     int8_t animStart = 0;                  // +0x91
@@ -78,12 +78,12 @@ struct ParticleDef {
     float rot0 = 0, rotRange = 0, spin = 0, spinRange = 0; // degrees, degrees per 30 Hz frame
     uint32_t texture = 0;                  // +0x110 texture section id, 0 = none
     int16_t depthBias = 0;                 // +0x15E view-depth offset (< 0 = toward the camera)
-    int16_t rateLength = 0;                // +0x164: rate x |segment2 - segment| / this (0x543F70 -> 0x5386F0); 0 = off
-    std::vector<uint32_t> textures;        // +0x114 -> {u32 n, ids[n]} (wins over +0x110)
+    int16_t rateLength = 0;                // +0x164: rate x |segment2 - segment| / this (0x543F70 FX_StartParticleEmitter -> 0x5386F0 FX_EmitterLineRateScale); 0 = off
+    std::vector<uint32_t> textures;        // +0x114 textureList -> {u32 n, ids[n]} (wins over +0x110)
     uint8_t atlasCols = 0, atlasRows = 0, atlasFrames = 0, atlasFirst = 0; // +0x174..+0x177
-    std::vector<ParticleMaterial> materials; // +0x168 / +0x16C (wins over the textures)
-    // +0x170 -> the effect's light record (three 0x18-byte lights {u8 rgba, ...}; 0x543F70 -> 0x52D4D0 gives the emitter a
-    // slot, 0x53E320 fills its InstanceParams each frame): colours of lights 0 and 1 (c133 / c135 of lit materials).
+    std::vector<ParticleMaterial> materials; // +0x168 material / +0x16C materialList (wins over the textures)
+    // +0x170 -> the effect's light record (three 0x18-byte lights {u8 rgba, ...}; 0x543F70 FX_StartParticleEmitter -> 0x52D4D0 FxLight_AcquireSlot gives the emitter a
+    // slot, 0x53E320 FxEmitter_UpdateLightParams fills its InstanceParams each frame): colours of lights 0 and 1 (c133 / c135 of lit materials).
     glm::vec3 lights[2]{glm::vec3(0), glm::vec3(0)};
     bool model() const { return flags4 & 0x80; } // model particles (casings, debris): drawn as small sprites [I]
     // Drawn with bubble textures only (fx::isBubbleTexture; Enhanced water hands these to the bubble pass).
@@ -94,12 +94,12 @@ struct ParticleDef {
 // every ParticleDef with water 1, 2026-11-15].
 bool isBubbleTexture(uint32_t id);
 
-// Class 2 glow (GenericFXObject +0x1C / +0x20, 0x58 bytes): creator tru.exe 0x536B70 -> 0x536070, update 0x535FA0,
-// draw 0x536280 (prim type 0x82, drawn from the 0xAE4D04 list by 0x548BF0). Times in 30 Hz frames.
+// Class 2 glow (GenericFXObject +0x1C glowCount / +0x20 glows, 0x58 bytes): creator tru.exe 0x536B70 FX_CreateGlow -> 0x536070 FX_CreateGlowPrim, update 0x535FA0,
+// draw 0x536280 FX_DrawGlow (prim type 0x82, drawn from the 0xAE4D04 g_FxPrimList list by 0x548BF0 FX_DrawPrimList). Times in 30 Hz frames.
 struct GlowDef {
     uint8_t flags = 0;               // +0x00: 1 birth-enabled, 2 rotation jitter, 4 ignores instance fade,
                                      // 0x10 random colour phase, 0x20 fixed at its start position; >> 6 == 1: alpha
-    int8_t kind = 1;                 // +0x01: 1 one sprite at `segment` (every record); >= 2 beams (0x5361E0): not drawn
+    int8_t kind = 1;                 // +0x01: 1 one sprite at `segment` (every record); >= 2 beams (0x5361E0 FX_CreateBeam): not drawn
     int16_t segment = 0, segment2 = 0; // +0x02 / +0x04 (-126 = the instance origin)
     std::vector<uint32_t> colours;   // +0x08 -> {u32 n, rgba[n]}; none = 0x80808080
     uint8_t id = 0;                  // +0x0C prim id (stop commands 0x15 / 0x1A / 0x18 / 0x1B)
@@ -116,24 +116,24 @@ struct GlowDef {
     int16_t axisSegment = 0, axisSegment2 = 0; // +0x28 / +0x2A
     float rot0 = 0, rotRange = 0, spin = 0, spinRange = 0; // +0x2C.. degrees, degrees per 30 Hz frame [I]
     uint8_t texRate = 0;             // +0x3C texture-list frames per step (0 = one random frame)
-    uint8_t condition = 0;           // +0x3D: 1 / 2 draw only when / unless 0x5EA390 (a camera mode [U]) is set
+    uint8_t condition = 0;           // +0x3D: 1 / 2 draw only when / unless 0x5EA390 Camera_IsUnderwater (a camera mode [U]) is set
     uint32_t texture = 0;            // +0x40; 0 = kGlowTexture
     std::vector<uint32_t> textures;  // +0x44 -> {u32 n, ids[n]}
     glm::vec3 offset{0};             // +0x48 s16 x3 in the segment's frame
     uint16_t fadeFar = 0, fadeNear = 0; // +0x4E / +0x50 camera-distance fade band
     bool alphaBlend() const { return (flags >> 6) == 1; } // draw mode 2 (alpha fades); else 1 (RGB fades: additive) [I]
 };
-// Glows without a texture draw particle.drm model 0's animated texture frame 3 (0x52B0B0(0x8AA77C, 0, 3); list 127..133).
+// Glows without a texture draw particle.drm model 0's animated texture frame 3 (0x52B0B0 FX_GetAnimatedTextureFrame(0x8AA77C g_ParticleModel, 0, 3); list 127..133).
 inline constexpr uint32_t kGlowTexture = 130;
-// Ribbons and lightning without a texture draw particle.drm model 0's frame 4 (0x52B0B0(0x8AA77C, 0, 4)).
+// Ribbons and lightning without a texture draw particle.drm model 0's frame 4 (0x52B0B0 FX_GetAnimatedTextureFrame(0x8AA77C g_ParticleModel, 0, 4)).
 inline constexpr uint32_t kRibbonTexture = 131;
 
-// Class 1 ribbon (GenericFXObject +0x14 / +0x18, 0x2C bytes; command 5 / 0x16; tru.exe 0x545810 -> 0x545570, update
-// 0x539500, faces 0x52DBC0): every frame one quad between the last and the current positions of two segments; each
+// Class 1 ribbon (GenericFXObject +0x14 class1Count / +0x18 class1Defs, 0x2C bytes; command 5 / 0x16; tru.exe 0x545810 FX_CreateRibbon_545810 -> 0x545570 FX_CreateRibbon, update
+// 0x539500 Ribbon_Update, faces 0x52DBC0 Ribbon_AddFaceQuad): every frame one quad between the last and the current positions of two segments; each
 // quad fades from `startFade` to clear over `faceLife`. Times in 30 Hz frames.
 struct RibbonDef {
     uint8_t id = 0;                  // +0x00 prim id (stop commands)
-    bool birth = false;              // +0x01 & 1
+    bool birth = false;              // +0x01 flags & 1
     bool alphaBlend = false;         // +0x01 >> 6 == 1 (face prim +0x30 mode 1); default 2 = additive [I]
     std::optional<ParticleMaterial> material; // +0x04 material (face +0xC0), else `texture`
     int16_t segment = 0, segment2 = 0; // +0x08 / +0x0A (command a2 / a3 win)
@@ -146,49 +146,49 @@ struct RibbonDef {
     uint8_t fadeIn = 0, fadeOut = 0; // +0x25 / +0x26 ribbon fade in / out (frames)
 };
 
-// Class 3 lightning / beam (GenericFXObject +0x24 / +0x28, 0xB8 bytes; command 9 / 0x19; tru.exe 0x537230, update
-// 0x5370C0, draw 0x53F8C0 -> 0x531770, prim type 0x84). A strip of `segments` steps from the start segment to the
+// Class 3 lightning / beam (GenericFXObject +0x24 class3Count / +0x28 class3Defs, 0xB8 bytes; command 9 / 0x19; tru.exe 0x537230 FX_StartLightning, update
+// 0x5370C0 Lightning_Update, draw 0x53F8C0 Lightning_Draw -> 0x531770 Lightning_DrawStrip, prim type 0x84). A strip of `segments` steps from the start segment to the
 // end segment, two camera-facing bands (core and glow), jittered across the view every frame.
 struct LightningDef {
     uint8_t id = 0;                  // +0x4D prim id (stop commands)
     uint8_t kind = 0;                // +0x00: 0 bolt (constant colours), 2 colours along, 3 beam (colours + widths along)
-    bool birth = false;              // +0x4C & 1
-    bool alphaBlend = false;         // +0x4C >> 6 == 1 (blend 2), else additive
+    bool birth = false;              // +0x4C flags & 1
+    bool alphaBlend = false;         // +0x4C flags >> 6 == 1 (blend 2), else additive
     int16_t life = 1;                // +0x02 frames
-    int16_t segment = 0, segment2 = 0; // +0x16 / +0x20 (command a2 / a3 win); -100: the shot's end [I]
-    glm::vec3 offset{0}, offset2{0}; // +0x10 / +0x18 s16 x3 in the segments' frames
-    float spread = 0, spread2 = 0;   // +0x6C / +0x6E random end offsets (+-)
+    int16_t segment = 0, segment2 = 0; // +0x16 / +0x20 endSegment (command a2 / a3 win); -100: the shot's end [I]
+    glm::vec3 offset{0}, offset2{0}; // +0x10 / +0x18 endOffset s16 x3 in the segments' frames
+    float spread = 0, spread2 = 0;   // +0x6C randomEndOffsetA / +0x6E randomEndOffsetB random end offsets (+-)
     int segments = 1;                // +0x22
-    float width = 0, width2 = 0;     // +0x24 / +0x52 core width at start / end
-    float glow = 0, glow2 = 0;       // +0x26 / +0x54 glow width
-    float wave = 0, jag = 0;         // +0x28 / +0x2A amplitudes
-    uint32_t core = 0, core2 = 0, outer = 0, outer2 = 0; // +0x2C / +0x30 / +0x34 / +0x38 rgba, start / end
+    float width = 0, width2 = 0;     // +0x24 coreWidthStart / +0x52 coreWidthEnd core width at start / end
+    float glow = 0, glow2 = 0;       // +0x26 glowWidthStart / +0x54 glowWidthEnd glow width
+    float wave = 0, jag = 0;         // +0x28 waveAmplitude / +0x2A jagAmplitude amplitudes
+    uint32_t core = 0, core2 = 0, outer = 0, outer2 = 0; // +0x2C colours / +0x30 / +0x34 / +0x38 rgba, start / end
     int16_t fadeIn = 0, fadeOut = 0; // +0x56 / +0x58
-    float speed = 0, length = 0;     // +0xA8 / +0xAA moving section (tracers): head speed per frame, length
-    uint32_t texture = 0, texture2 = 0; // +0x64 core / +0x68 glow (0 = kRibbonTexture)
+    float speed = 0, length = 0;     // +0xA8 movingSpeed / +0xAA movingLength moving section (tracers): head speed per frame, length
+    uint32_t texture = 0, texture2 = 0; // +0x64 coreTexture core / +0x68 glowTexture glow (0 = kRibbonTexture)
 };
 
-// Class 6 effect light (GenericFXObject +0x3C / +0x40, 0x24 bytes; tru.exe 0x546710 -> 0x5C35D0).
+// Class 6 effect light (GenericFXObject +0x3C lightCount / +0x40 lights_40, 0x24 bytes; tru.exe 0x546710 FX_CreateEffectLight -> 0x5C35D0 LIGHT_CreateDynamic).
 struct LightDef {
     uint8_t kind = 0;                // +0x00 (1 = timed light prim)
     int16_t life = 0;                // +0x02 timed prim life (0 = the +0x16 duration applies)
     int16_t segment = 0;             // +0x06
     glm::vec3 colour{0}, colour2{0}; // +0x0A / +0x0E rgb / 255; colour2 = end colour [I]
-    bool birth = false;              // +0x11 & 1
+    bool birth = false;              // +0x11 flags & 1
     float radius = 0, radius2 = 0;   // +0x12 / +0x14 (radius2 0 = constant) [I]
     int16_t duration = -1;           // +0x16, -1 forever
     int16_t fadeIn = 0, fadeOut = 0; // +0x18 / +0x1A [I]
     std::optional<scene::Light> dtp; // +0x20 light DTP: type, cone, falloff curve, flicker
 };
 
-// Class 7 instance fade (GenericFXObject +0x44 / +0x48, 0x0C bytes; command 0x22 / effect map class 7, tru.exe
-// 0x52C920; per frame 0x5B55D0). The instance fade is instance +0x1B4 (0 drawn, 1 gone; 4096 = 1 in the record): set to
+// Class 7 instance fade (GenericFXObject +0x44 fadeDef / +0x48 fadeDef2, 0x0C bytes; command 0x22 / effect map class 7, tru.exe
+// 0x52C920 FX_StartInstanceFade; per frame 0x5B55D0 INSTANCE_UpdateFade). The instance fade is instance +0x1B4 (0 drawn, 1 gone; 4096 = 1 in the record): set to
 // `from`, then moved to `to` over `frames` 30 Hz frames (0: `to` at once).
 struct FadeDef {
     float from = 0, to = 0;  // +0x00 / +0x02 s16 / 4096
     int16_t frames = 0;      // +0x04
     int16_t model = 0;       // +0x06 model index (flags & 0x80)
-    uint8_t flags = 0;       // +0x0B: 0x80 = crossfade of draw group `model` (instance +0x238, 0x5B3EC0): Lara's 17
+    uint8_t flags = 0;       // +0x0B: 0x80 = crossfade of draw group `model` (instance +0x238, 0x5B3EC0 INSTANCE_SetDrawGroupVisible): Lara's 17
                              // records, which no data reaches (EFFECTS.md "Model crossfades"); skipped
 };
 
@@ -196,44 +196,44 @@ struct FadeDef {
 // of 256 bytes, a 3x3 matrix: tables 3c..3c+2 = what input channel c adds to R, G, B.
 struct FilterResource {
     using Matrix = std::array<uint8_t, 256 * 9>;
-    // PCColorDOFEffect block (+0x0000, accumulated by tru.exe 0x516E70, drawn by 0x5177E0)
+    // PCColorDOFEffect block (+0x0000, accumulated by tru.exe 0x516E70 PCColorDOFEffect_Accumulate, drawn by 0x5177E0 cdc::PCColorDOFEffect::EffectDrawable::EffectDrawable)
     bool colorDof = false, dof = false, matrix1 = false; // +0x130E enable, +0x130C depth curve, +0x130D scene matrix
     float blur = 0, alpha = 0;                           // +0x1300 (sum <= 4), +0x1304 (sum <= 1)
     uint32_t tint = 0xFFFFFF;                            // +0x1308 bytes R, G, B
     float dofNear = 0, dofFar = 0;                       // +0x1310 / +0x1314
     Matrix m1{}, m2{};                                   // +0x0000 scene matrix, +0x0900 overlay matrix
     std::array<uint8_t, 256> dofCurve{};                 // +0x1200 overlay alpha over the depth range
-    // PCFinishEffect block (+0x2640, 0x51AAB0 / 0x51AEF0): the blurred scene added on top (bloom)
-    bool finish = false, finishCurves = false, finishFull = false; // +0x909, +0x90A, +0x908 (all 9 tables, else diagonal)
-    float finishBlur = 0, finishAmount = 0;              // +0x900 (sum <= 4), +0x904 (sum <= 2; drawn x 0.5)
+    // PCFinishEffect block (+0x2640 finishEffect, 0x51AAB0 PCFinishEffect_Accumulate / 0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw): the blurred scene added on top (bloom)
+    bool finish = false, finishCurves = false, finishFull = false; // +0x909 enable, +0x90A useCurves, +0x908 allTables (all 9 tables, else diagonal)
+    float finishBlur = 0, finishAmount = 0;              // +0x900 blur (sum <= 4), +0x904 amount (sum <= 2; drawn x 0.5)
     Matrix mf{};                                         // +0x2640
-    // PCFeedbackEffect block (+0x2F74, sum 0x51A190, draw 0x51A530): floats keep (<= 1), amount (<= 1), blur (<= 4),
+    // PCFeedbackEffect block (+0x2F74 feedbackEffect, sum 0x51A190 PCFeedbackEffect_Accumulate, draw 0x51A530 cdc::PCFeedbackEffect::EffectDrawable::EffectDrawable): floats keep (<= 1), amount (<= 1), blur (<= 4),
     // zoom x / y (<= 4), angles (+-1), colour, `+0x20` enable
     bool feedback = false;
     float fbKeep = 0, fbAmount = 0, fbBlur = 0, fbZoomX = 0, fbZoomY = 0, fbAngle = 0, fbAngle2 = 0;
-    uint32_t fbColour = 0;                               // +0x1C bytes R, G, B
-    // PCNoiseEffect block (+0x2F60, sum 0x51B110, draw 0x51B1D0): colour, alpha (<= 255), cells (<= 255), +0x0C [U]
+    uint32_t fbColour = 0;                               // +0x1C colour bytes R, G, B
+    // PCNoiseEffect block (+0x2F60 noiseEffect, sum 0x51B110 PCNoiseEffect_Accumulate, draw 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable): colour, alpha (<= 255), cells (<= 255), +0x0C unknownC [U]
     bool noise = false;                                  // +0x10
     uint32_t noiseColour = 0;
     float noiseAlpha = 0, noiseCells = 0;
-    // Fog block (+0x2FA4, 0x512D60 into the view's fog): +0 enable, +4 colour bytes R, G, B, +8 near, +0xC far,
-    // +0x10 the fog curve (256 bytes: fog amount over the fog coordinate, the attenuation LUT's fog row, R).
-    // Its +0x110 / +0x114 / +0x118 height fog (near, far, curve: LUT G, PS HeightFogParams c54.xy) is not used: no
+    // Fog block (+0x2FA4, 0x512D60 ViewFog_AddFogBlock into the view's fog): +0 enable, +4 colour bytes R, G, B, +8 near, +0xC fogFar_C far,
+    // +0x10 fogCurve_10 the fog curve (256 bytes: fog amount over the fog coordinate, the attenuation LUT's fog row, R).
+    // Its +0x110 heightFogNear / +0x114 heightFogFar / +0x118 heightFogCurve height fog (near, far, curve: LUT G, PS HeightFogParams c54.xy) is not used: no
     // pixel shader of l1_seatop, l2_junglehub, l3_main_bedroom, l4_ballcourt, l7_arctic_sea reads c54.xy.
     bool fog = false;
     uint32_t fogColour = 0;
     float fogNear = 0, fogFar = 0;
     std::array<uint8_t, 256> fogCurve{};
 };
-// Fog blocks summed as tru.exe 0x512D60 sums them into the view (+0x224 weight, +0x230 colour, +0x234 near,
-// +0x238 far, +0x23C curve): bytes and curve + round(value x weight) saturating at 255 (0x512B80 / 0x512C80).
+// Fog blocks summed as tru.exe 0x512D60 ViewFog_AddFogBlock sums them into the view (+0x224 fogWeight weight, +0x230 fogColour colour, +0x234 fogNear near,
+// +0x238 fogFar far, +0x23C fogCurve curve): bytes and curve + round(value x weight) saturating at 255 (0x512B80 Fog_AddScaledColor / 0x512C80 Fog_AddScaledCurve).
 struct FogSum {
     float weight = 0, nearZ = 0, farZ = 0;
     std::array<uint8_t, 3> colour{};
     std::array<uint8_t, 256> curve{};
     void add(const FilterResource& r, float w); // no-op unless r.fog
     void add(const FogSum& o);
-    // The view's fog (0x514D90 / 0x514680): what the weights leave below 1 filled with `set` (the unit's fog set, under
+    // The view's fog (0x514D90 ViewFog_FillRemainingWeight / 0x514680 PCScene_UploadFogConstants): what the weights leave below 1 filled with `set` (the unit's fog set, under
     // water its water set) and the identity curve; far at most set.farZ, far - near >= 1.
     render::Fog resolve(const render::Fog& set) const;
 };
@@ -241,8 +241,8 @@ FilterResource parseFilterResource(std::span<const uint8_t> data); // data.size(
 // The filter resource DTP `id` of `drm` (null when absent or too small).
 std::shared_ptr<const FilterResource> loadFilterResource(const cdc::Drm& drm, uint32_t id);
 
-// Class 5 screen filter (GenericFXObject +0x34 / +0x38, 0x28 bytes; command 0xB, creator tru.exe 0x535CC0, per-frame
-// weight 0x5469A0). Times in 30 Hz frames.
+// Class 5 screen filter (GenericFXObject +0x34 screenFilterCount / +0x38 screenFilters, 0x28 bytes; command 0xB, creator tru.exe 0x535CC0 FX_StartScreenFilter, per-frame
+// weight 0x5469A0 FX_DrawScreenFilter). Times in 30 Hz frames.
 struct FilterDef {
     bool birth = false;              // +0x01 & 1
     int16_t fadeIn = 0;              // +0x02
@@ -253,30 +253,30 @@ struct FilterDef {
     float radius = 0;                // +0x10: weight x (1 - d^2 / r^2), 0 = everywhere
     float playerMix = 0;             // +0x12 / 4096: d measured from mix(camera, player, playerMix) to the owner
     float screen = 0;                // +0x18 screen-centre term (sun glares) [not drawn]
-    uint32_t other = 0;              // +0x1C second effect (0x546340) [not drawn]
-    std::shared_ptr<const FilterResource> resource; // +0x14 DTP id
+    uint32_t other = 0;              // +0x1C second effect (0x546340 FX_DrawFilterSecondEffect) [not drawn]
+    std::shared_ptr<const FilterResource> resource; // +0x14 resourceId DTP id
 };
 
-// Effect command (8 bytes at +8 of an event record, tru.exe 0x547B40): u16 type, then 3 u16 arguments. Type 0xD
-// (padshock by name, 0x481B50) is 16 bytes: u16 0xD, u16 player-only, char* name, f32 rate, f32 scale.
+// Effect command (8 bytes at +8 of an event record, tru.exe 0x547B40 FX_RunEffectCommand): u16 type, then 3 u16 arguments. Type 0xD
+// (padshock by name, 0x481B50 Padshock_StartByName) is 16 bytes: u16 0xD, u16 player-only, char* name, f32 rate, f32 scale.
 struct Command {
     uint16_t type = 0, a1 = 0, a2 = 0, a3 = 0;
     std::string padshock;
     float rate = 1, scale = 1;
 };
 // Object / animation event record {u16 info, u16 frame, u8 event, ...; command}, 8 + (info >> 12) * 4 bytes
-// (tru.exe 0x5BA000). info & 3 kind (1 effect callback), & 4 disabled, & 0x3F0 surface-material filter (0 any,
-// else the instance material, tru.exe 0x5BBFD0 / instance +0x186), & 0xC00 variant (matched against 0).
-// Sound record payload (info & 3 == 0: tru.exe 0x5B99C0, == 3: 0x5B2820; AUDIO.md §9.7).
+// (tru.exe 0x5BA000 ObjectEvents_RunMatching). info & 3 kind (1 effect callback), & 4 disabled, & 0x3F0 surface-material filter (0 any,
+// else the instance material, tru.exe 0x5BBFD0 AnimEvent_RunEffectRecords / instance +0x186 material_186), & 0xC00 variant (matched against 0).
+// Sound record payload (info & 3 == 0: tru.exe 0x5B99C0 AnimEvent_PlaySound, == 3: 0x5B2820 AnimEvent_PlayWeightedSound; AUDIO.md §9.7).
 struct SoundCall {
     uint8_t kind = 0xFF;       // 0 SoundPlex in the list's DRM (`plex`), 1 SoundPlex DTP `dtp[0]`, 3 weighted pick of dtp[0..2]
-    bool follow = false;       // kind 0 flags bit 0: the sound follows its segment [I: 0x582EA0 stores it]
-    int16_t segment = 0;       // >0 segment, <0 HInfo marker, 0 the instance position (0x5875A0)
+    bool follow = false;       // kind 0 flags bit 0: the sound follows its segment [I: 0x582EA0 SoundCall_SetFollow stores it]
+    int16_t segment = 0;       // >0 segment, <0 HInfo marker, 0 the instance position (0x5875A0 Sound_GetSegmentPosition)
     cdc::Pointer plex{~0u, 0}; // kind 0
     uint32_t dtp[3] = {};
     uint8_t weight[3] = {};    // kind 3 rand() % sum picks
-    // kind 1 (0x5B99C0 -> 0x5953E0): u8 volume +6 ± u8 +7 (0..127, /127: sound instance +0x14), f32 semitones +0xC
-    // ± +0x10 (clamped ±60: instance +0x18), f32 delay s +0x14 ± +0x18 (clamped >= 0). Each value ± variance per play.
+    // kind 1 (0x5B99C0 AnimEvent_PlaySound -> 0x5953E0 Sound_StartAnimEventSound): u8 volume +6 ± u8 +7 (0..127, /127: sound instance +0x14), f32 semitones +0xC
+    // ± +0x10 semitonesVar (clamped ±60: instance +0x18), f32 delay s +0x14 ± +0x18 (clamped >= 0). Each value ± variance per play.
     float volume = 1, volumeVar = 0, semitones = 0, semitonesVar = 0, delay = 0, delayVar = 0;
 };
 struct Event {
@@ -292,10 +292,10 @@ struct Event {
     // Anim-list record that runs on an instance standing on / hit at `material`.
     bool runsOn(uint8_t mat) const { return effect() && matches(mat); }
     bool soundOn(uint8_t mat) const { return isSound() && matches(mat); }
-    // An effect record tru.exe 0x5BBFD0 skips on an instance of material `mat`: event byte 0x2C needs the snow amount
+    // An effect record tru.exe 0x5BBFD0 AnimEvent_RunEffectRecords skips on an instance of material `mat`: event byte 0x2C needs the snow amount
     // (never set, System::runEvents), 0x2D is dry only (not on material 2 / 3, in water: bullet_hit's dust and sparks).
     bool suppressed(uint8_t mat) const { return event == 0x2C || (event == 0x2D && (mat == 2 || mat == 3)); }
-    // Kind 2 command 0x60 (tru.exe 0x5B69C0 -> 0x593D50): the instance's SoundComponent slot a2 & 0xFF, action a2 >> 8
+    // Kind 2 command 0x60 (tru.exe 0x5B69C0 AnimEvent_RunCameraPadCommand -> 0x593D50): the instance's SoundComponent slot a2 & 0xFF, action a2 >> 8
     // (0 stop = release, 1 start unless it plays, else restart); a1 & 0xFF == 0xFF or slot 0xFF: nothing.
     bool slotSound() const { return (info & 3) == 2 && !(info & 4) && cmd.type == 0x60 && (cmd.a1 & 0xFF) != 0xFF && (cmd.a2 & 0xFF) != 0xFF; }
 };
@@ -310,23 +310,23 @@ struct ObjectFx {
     std::vector<LightningDef> bolts;     // class 3
     std::vector<FadeDef> fades;          // class 7
     struct MapEntry { uint8_t id = 0; int8_t cls = -1; uint8_t index = 0; };
-    std::vector<MapEntry> effectMap;     // +0x04 / +0x08 (commands 0x1C / 0x2F look effects up by id)
+    std::vector<MapEntry> effectMap;     // +0x04 effectMapCount / +0x08 (commands 0x1C / 0x2F look effects up by id)
     std::vector<Event> events;           // object section +4 list
     std::string name;                    // object name (Library::get)
     std::shared_ptr<const cdc::Drm> drm; // the object DRM (sound records' SoundPlex graphs); set by Library::get
-    // SoundComponent slots (ObjectBase +0xA8 n, +0xAC {Plex*, i16 segment, i16}[n]; 0x58D6A0): looping object sounds
+    // SoundComponent slots (ObjectBase +0xA8 soundSlotCount n, +0xAC soundSlots {Plex*, i16 segment, i16}[n]; 0x58D6A0): looping object sounds
     // (waterfalls, fires, gears, switches) started / stopped by `slotSound` events.
     struct SoundSlot { cdc::Pointer plex{~0u, 0}; int16_t segment = 0; };
     std::vector<SoundSlot> soundSlots;
-    // Animation list (ObjectBase +0x54 / +0x58 {i16 anim, i16, u32 event-list DTP, char* name}) -> that clip's
+    // Animation list (ObjectBase +0x54 animCount / +0x58 animList_58 {i16 anim, i16, u32 event-list DTP, char* name}) -> that clip's
     // event list (DTP rtype 19: u32 header, then records as `events`). Only clips with an event list.
     std::map<std::string, std::vector<Event>> clips;
     std::vector<glm::mat4> segments;     // bind frames of model 0's segments, object frame
     std::map<int, Marker> markers;       // HInfo marker id -> marker
     std::vector<uint32_t> textureIds() const; // every texture a drawn particle or glow references (kGlowTexture apart)
     bool usesGlowTexture() const;             // a glow without a texture of its own
-    // Object-frame transform of a definition's segment field: >= 0 a segment, -id an HInfo marker (tru.exe 0x46DA20);
-    // unknown ones are the root (as 0x46DA20's fallback). `bones` = posed segment frames (object frame); empty = bind.
+    // Object-frame transform of a definition's segment field: >= 0 a segment, -id an HInfo marker (tru.exe 0x46DA20 Instance_GetHInfoMarkerMatrix);
+    // unknown ones are the root (as 0x46DA20 Instance_GetHInfoMarkerMatrix's fallback). `bones` = posed segment frames (object frame); empty = bind.
     glm::mat4 frame(int16_t segment, std::span<const glm::mat4> bones = {}) const;
     const std::vector<Event>* clip(const std::string& name) const {
         const auto it = clips.find(name);
@@ -338,7 +338,7 @@ std::optional<ObjectFx> parseObjectFx(const cdc::Drm& object, std::vector<std::s
 // Decodes one particle definition from raw bytes (texture list resolved by the caller); for tests.
 ParticleDef parseParticleDef(std::span<const uint8_t> def);
 
-// Unit FX point sets (unit data +0x120 count, +0x124 -> 0x70-byte records; EFFECTS.md "FX point sets"): fires, heat
+// Unit FX point sets (unit data +0x120 fxPointSets_120 count, +0x124 fxPointSets_124 -> 0x70-byte records; EFFECTS.md "FX point sets"): fires, heat
 // haze, smoke placed in the level without an object. Each runs an event list (DTP rtype 34: u32 GenericFXObject DTP id,
 // then event records) at birth with its two points as segments 1 and 2 (line emitters run between them).
 struct PointSet {
@@ -346,7 +346,7 @@ struct PointSet {
     std::string name;                   // +0x40, e.g. "FXPointSet50069", "fx_heat_haze50001"
     std::shared_ptr<const ObjectFx> fx; // the list's GenericFXObject (bundled in the unit DRM)
     std::vector<Event> events;          // +0x58 list
-    std::vector<glm::mat4> segments;    // 0 = the points' mean (0x53F430), then the +0x64 points (0x50 bytes, matrix first)
+    std::vector<glm::mat4> segments;    // 0 = the points' mean (0x53F430 FX_StartPointSets), then the +0x64 points (0x50 bytes, matrix first)
     float distance = 0;                 // +0x5C [U: cull distance]
 };
 std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::string>* warnings = nullptr);
@@ -355,10 +355,10 @@ std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::stri
 std::optional<PointSet> parseEffectList(const cdc::Drm& unit, uint32_t listId, std::vector<std::string>* warnings = nullptr);
 
 enum class Blend : uint8_t { Alpha, Additive, Subtract, Multiply };
-Blend blendFor(uint8_t keyBlend); // tru.exe 0x52AE60: 1 -> mode 4, 2 -> 5, 3 -> 0, 4 -> 6, 5 -> 7, else 5
+Blend blendFor(uint8_t keyBlend); // tru.exe 0x52AE60 FX_BlendModeFromKey: 1 -> mode 4, 2 -> 5, 3 -> 0, 4 -> 6, 5 -> 7, else 5
 
-// The frame windows [a, z) of a clip's records one tick fires (System::runEvents), 30 Hz frames: tru.exe 0x43CC10 ->
-// 0x5B26C0 fires the records of frames in [time before, time after) of each advance (times in frames x 0.01) [O]. A clip
+// The frame windows [a, z) of a clip's records one tick fires (System::runEvents), 30 Hz frames: tru.exe 0x43CC10 AnimLayer_AdvanceAndFireEvents ->
+// 0x5B26C0 AnimEvent_FireRecordsInWindow fires the records of frames in [time before, time after) of each advance (times in frames x 0.01) [O]. A clip
 // (re)started this tick counts from `start` (its time at the start; a request's lead before frame 0, negative, holds
 // none); `sameClip` without `start`: from `prevT`; else a new clip counts from before frame 0 (standing at 0: nothing
 // until its first advance). Looping clips (unbounded time) wrap; a window reaching the end takes the last frame.
@@ -371,7 +371,7 @@ public:
     // `bones`: posed segment frames in the object frame (empty = bind pose). Returns false for out-of-range defs.
     bool start(std::shared_ptr<const ObjectFx> fx, int def, const glm::mat4& world, int32_t owner,
                int16_t segment = 0, int16_t segment2 = 0, std::span<const glm::mat4> bones = {});
-    // Runs an instance's birth effects: enabled event-0 records of fx->events (tru.exe 0x5BA480 -> 0x5BA000), slot sounds
+    // Runs an instance's birth effects: enabled event-0 records of fx->events (tru.exe 0x5BA480 INSTANCE_InitModelBirthEffects -> 0x5BA000 ObjectEvents_RunMatching), slot sounds
     // included; `commands` false: only the slot sounds (instances born before `slotSound` was set).
     int startBirth(const std::shared_ptr<const ObjectFx>& fx, const glm::mat4& world, int32_t owner, bool commands = true);
     // A unit FX point set's birth records (as startBirth) with its points as the segments; `world` = the unit offset.
@@ -385,17 +385,17 @@ public:
     int runEvents(const std::shared_ptr<const ObjectFx>& fx, const std::vector<Event>& events, const glm::mat4& world,
                   int32_t owner, uint8_t material, float from, float to, std::span<const glm::mat4> bones = {});
     // The records of `events` of event variant `variant` (info >> 10 & 3, >= 1) at once whatever their frame (tru.exe
-    // 0x5B26C0 with a variant: no frame window): effects, sounds and slot sounds. 0x43C9C0 runs them when an animated
+    // 0x5B26C0 AnimEvent_FireRecordsInWindow with a variant: no frame window): effects, sounds and slot sounds. 0x43C9C0 AnimInstance_StartClip runs them when an animated
     // instance's clip changes: the new clip's variant 1 ("start"), the clip it leaves variant 2. Rewards' "pickup"
     // lists keep their fade-out there (0x2401).
     int runVariant(const std::shared_ptr<const ObjectFx>& fx, const std::vector<Event>& events, const glm::mat4& world,
                    int32_t owner, int variant, uint8_t material = 0, std::span<const glm::mat4> bones = {});
-    // An object list's records of event byte `event` (tru.exe 0x5BA000: not disabled, material filter), effects and
+    // An object list's records of event byte `event` (tru.exe 0x5BA000 ObjectEvents_RunMatching: not disabled, material filter), effects and
     // sounds at once: the weather's splashes (0x2E / 0x2F) and lightning (0x30) on fx->events.
     int runEvent(const std::shared_ptr<const ObjectFx>& fx, uint8_t event, const glm::mat4& world, int32_t owner,
                  uint8_t material = 0);
     // A one-shot instance playing `events` from frame 0 at a fixed `world` as the game ticks (bullet hits, weapon
-    // fire: tru.exe births the hit object, whose clip events filter on its material, 0x6B7030).
+    // fire: tru.exe births the hit object, whose clip events filter on its material, 0x6B7030 Weapon_SpawnHitObject).
     // `target`: the shot's end, the position of segment -100 (lightning tracers: wp_* `fire` class 3 records) [I].
     void play(std::shared_ptr<const ObjectFx> fx, const std::vector<Event>& events, const glm::mat4& world, int32_t owner,
               uint8_t material, std::optional<glm::vec3> target = std::nullopt);
@@ -407,15 +407,15 @@ public:
     // Event::slotSound records (anim clips and birth lists): slot, action, owner, the slot segment's world position.
     std::function<void(const ObjectFx&, uint8_t slot, uint8_t action, int32_t owner, glm::vec3 position, uint8_t material)> slotSound;
     std::function<void(int32_t owner)> ownerStopped; // stopOwner: the instance is gone (its slot sounds end)
-    // Pad rumble commands 0xD..0x10 (0x547B40): owner and its position (0x10 scales by the distance to it).
+    // Pad rumble commands 0xD..0x10 (0x547B40 FX_RunEffectCommand): owner and its position (0x10 scales by the distance to it).
     std::function<void(const Command&, int32_t owner, glm::vec3 position)> rumble;
     bool visuals = true; // false (ou-game --fx off): commands start nothing but instance fades; sequences run for `sound`
-    bool cameraUnderwater = false; // tru.exe 0x5EA390 (DAT_00AD7DBC, view +0xEC): gates ParticleDef::water
+    bool cameraUnderwater = false; // tru.exe 0x5EA390 Camera_IsUnderwater (0xAD7DBC g_CameraUnderwater, view +0xEC): gates ParticleDef::water
     // Ours (Enhanced water, camera submerged; ou-game sets the eye's water surface z, else +inf): sprites (particles,
     // glows) above it are built only where the eye sees them through Snell's window, the limits water.frag's restore of
     // the scene above the water uses: the view ray within 48.6 deg of vertical (its refracted ray reaches the air) and
     // within 60 m, faded out over 45..48.6 deg and 50..60 m (windowVisibility). The rest lie behind the surface: tru.exe
-    // veils them with its full-screen water pass (0x6D8C20, >= 0.6 of the water colour); Enhanced draws that surface black
+    // veils them with its full-screen water pass (0x6D8C20 Water_DrawUnderwaterPass, >= 0.6 of the water colour); Enhanced draws that surface black
     // outside the window (water.frag), and a sprite over it showed as a flat pale disc (l1_seatop: a texture-160 smoke
     // sprite 72 m up, ~190 m away).
     float spritesBelowZ = 1e30f;
@@ -447,8 +447,8 @@ public:
     void lights(std::vector<LiveLight>& out) const; // replaces out's contents
     // The running screen filters at the camera / player, summed as tru.exe's PCColorDOF / PCFinish / PCFeedback /
     // PCNoise accumulators plus the tints. `viewProj` + `visible` (owner point not occluded): screen-centre filters
-    // (sun glares, record +0x18); without them those filters are skipped.
-    // `extra`: resources added at a weight without a filter record (the unit's default and water filters, 0x5C78A0).
+    // (sun glares, record +0x18 screenCentre); without them those filters are skipped.
+    // `extra`: resources added at a weight without a filter record (the unit's default and water filters, 0x5C78A0 Unit_ApplyOwnScreenFilter).
     // `fog`: also sums the running filters' fog blocks (not the extras') into it.
     void screenFilter(const glm::vec3& camera, const glm::vec3& player, render::ScreenFilter& out,
                       const glm::mat4* viewProj = nullptr, const std::function<bool(const glm::vec3&)>& visible = {},
@@ -492,7 +492,7 @@ private:
         glm::vec3 pos{0};
         int32_t owner = 0, age = 0;  // ticks
         int32_t holdEnd = -1;        // ticks; -1 forever (until stopped)
-        mutable float hidden = 0;    // screen-centre filters: occlusion fade 0..1 (0x5469A0 prim +0x48, 0.25 / frame)
+        mutable float hidden = 0;    // screen-centre filters: occlusion fade 0..1 (0x5469A0 FX_DrawScreenFilter prim +0x48, 0.25 / frame)
     };
     bool startFilter(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                      int16_t segment, std::span<const glm::mat4> bones);
@@ -501,11 +501,11 @@ private:
         const ParticleDef* def = nullptr;
         int16_t segment = 0, segment2 = kNoSegment; // resolved (command or def); re-read every tick from a tracked pose
         glm::vec3 origin{0}, origin2{0};
-        glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 / +0xAA frames (identity when "none")
+        glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 velFrameSegment / +0xAA offsetFrameSegment frames (identity when "none")
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever
         float accum = 0;
-        float rateScale = 1; // def +0x164: |origin2 - origin| / +0x164 (0x5386F0)
+        float rateScale = 1; // def +0x164: |origin2 - origin| / +0x164 (0x5386F0 FX_EmitterLineRateScale)
         bool burst = false, stopped = false;
         uint32_t persistent = 0; // mode 2: id + 1 of its particle
     };
@@ -541,7 +541,7 @@ private:
         glm::vec3 prev[2]{};
         float prevFade = 0;                   // fade of the last quad's newer edge (0 opaque .. 1 clear)
     };
-    struct Face { // one ribbon quad (0x52DBC0: a type-3 particle with 4 corners)
+    struct Face { // one ribbon quad (0x52DBC0 Ribbon_AddFaceQuad: a type-3 particle with 4 corners)
         std::shared_ptr<const ObjectFx> fx;
         const RibbonDef* def = nullptr;
         glm::vec3 p[4]{};                     // old a, old b, new b, new a
@@ -575,9 +575,9 @@ private:
     std::vector<Face> faces_;
     std::vector<Bolt> bolts_;
     std::unordered_map<int32_t, Pose> poses_;
-    struct Fade { float value = 0, target = 0, step = 0; }; // instance +0x1B4 / +0x1B8 / +0x1BC (step per 30 Hz frame)
+    struct Fade { float value = 0, target = 0, step = 0; }; // instance +0x1B4 / +0x1B8 fadeTarget / +0x1BC fadeRate (step per 30 Hz frame)
     std::unordered_map<int32_t, Fade> fades_;
-    void setFade(int32_t owner, float from, float to, int frames); // from < 0: from the current value (0x52C890)
+    void setFade(int32_t owner, float from, float to, int frames); // from < 0: from the current value (0x52C890 INSTANCE_SetFadeOverFrames)
     std::optional<glm::vec3> target_; // segment -100 while a sequence with a target runs its events
 };
 
@@ -587,7 +587,7 @@ public:
     explicit Library(const cdc::BigfileSet& bigfile) : bigfile_(bigfile) {}
     // nullptr when pc-w\<name>.drm is missing or has neither an event list nor a GenericFXObject.
     std::shared_ptr<const ObjectFx> get(const std::string& objectName, std::vector<std::string>* warnings = nullptr);
-    // ObjectBase oflags (0 before get()); birth effects are skipped for bit 0x01000000 (tru.exe 0x5BA480).
+    // ObjectBase oflags (0 before get()); birth effects are skipped for bit 0x01000000 (tru.exe 0x5BA480 INSTANCE_InitModelBirthEffects).
     uint32_t flags(const std::string& objectName) const;
     // u16 at `off` of the object data block (ObjectBase +0xC8), 0 when absent (loads the object like get()).
     uint16_t dataU16(const std::string& objectName, uint32_t off);

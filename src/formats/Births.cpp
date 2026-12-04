@@ -1,4 +1,4 @@
-// Objects a unit's uber intros give birth to (state action 0x13, tru.exe 0x4D3B50): the treasures inside the
+// Objects a unit's uber intros give birth to (state action 0x13, tru.exe 0x4D3B50 UberAction_BirthObject): the treasures inside the
 // reward urns. Evidence: docs/GAMEPLAY.md "Collectibles".
 #include "formats/Formats.hpp"
 #include "formats/Uber.hpp"
@@ -20,7 +20,7 @@ template <typename T> T at(const cdc::Section& s, size_t off) {
 
 // Model-space position of HInfo marker `id` of object model `model` (dtp Model +4 segment count, +0xC segments of
 // 0x40 bytes: pivot +0x20, parent +0x38, HInfo +0x3C; HInfo slot 2 = markers of 0x20 bytes: +6 u16 the id births
-// name, +8 position; tru.exe 0x4705B0 -> 0x46D7D0). The pivots are summed down the parents as physics::loadObjectPhysics does.
+// name, +8 position; tru.exe 0x4705B0 Model_FindHInfoMarkerById_4705B0 -> 0x46D7D0 Model_FindHInfoMarkerById). The pivots are summed down the parents as physics::loadObjectPhysics does.
 std::optional<glm::vec3> hinfoMarker(const cdc::Drm& d, uint32_t model, int32_t id) {
     const auto base = objectBaseSection(d);
     if (!base) return std::nullopt;
@@ -73,7 +73,7 @@ std::vector<BirthIntro> birthIntros(const cdc::BigfileSet& bigfile, const Unit& 
             const auto uber = loadUberObject(drm);
             if (!uber) continue;
             for (const auto& b : uber->births) {
-                // 0x4D3B50: without a model byte / marker, or when the lookup fails, the instance's own transform
+                // 0x4D3B50 UberAction_BirthObject: without a model byte / marker, or when the lookup fails, the instance's own transform
                 glm::vec3 at(0);
                 if (b.model != -1 && b.marker != -1)
                     if (const auto m = hinfoMarker(drm, uint32_t(uint8_t(b.model)), b.marker)) at = *m;
