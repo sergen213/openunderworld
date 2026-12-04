@@ -127,8 +127,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
-| OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Open | pre-existing | — |
-| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Open | pre-existing | C-MEASURE |
+| OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
+| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; chapel period 4.06 s as Wine; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
 | OU-GRP-004 | grapple | ch10 leap to wall ring 2595: a throw in the air stopped her for the throw clip; the jump's rope is taut at the least distance (Wine) | Fixed-verified (0.59.0, GapsB10; `ch10_maproom_wall_run` moved up) | pre-existing | — |
 | OU-GRP-005 | grapple | ch12 lever 6695: rope attach calls vt 46, larabase 26 bound, she stays roped while Interact is held | Fixed-verified (0.53.0, f832536) | pre-existing | C-VM |
@@ -1225,13 +1225,24 @@ input window and dodge side flag [I] (ROADMAP L82). Status · Origin: Open · pr
 ### Grapple (OU-GRP)
 
 **OU-GRP-001 Throw stand-in; hook attaches at once**
-- Actual: free (non-mounted) targets play `grapple_rappel_free_jumpon` as the throw (`Grapple.cpp:170-181`); hook flight
-  absent, rope strip look [U] (ROADMAP L74, AUDIT_A L297 "placeholder").
-- Fix: find the throw clip in `g_grapple` animations, add hook flight time. Status · Origin: Open · pre-existing (46b2ef4).
+- Was: free (non-mounted) targets played `grapple_rappel_free_jumpon` as the throw; the hook held at once.
+- Fix (agent/GrappleJolt13): the upper body plays g_grapple's `lara_equip` (upper chart S70, rate 2.197) then `lara_target4`
+  (S72) over S723 `grapple_idle`; the hook flies from her hand at g_grapple +0xFC = 1580.28 units/frame (0x6C85C0
+  Grapple_LaunchHook) and holds when it arrives; roped on the ground `lara_idle4` (S78). Wine (l3_chapel ring 4744):
+  press tick 12, S72 at 19, attached at 30; ours attaches 18 ticks after the press (`GameReal.ChapelRingThrowAndSwingMatchWine`).
+  [I]: the aim / hold grids' middle cells only; mounted pull targets keep their pull clips and attach at once.
+  Status · Origin: Fixed · pre-existing (46b2ef4).
 
-**OU-GRP-002 Swing unmeasured** — rope length at hang, period, decay, growth, jump-off speed unmeasured; five Wine
-sessions failed; next: l4_temple ring 4951 / l3_chapel (REFERENCE_COMPARISON M20 / M99, ROADMAP L91).
-Status · Origin: Open · pre-existing.
+**OU-GRP-002 Swing unmeasured** — was: a point pendulum under her flight gravity 5.72 / frame^2, period unmeasured.
+Measured (tru.exe under Wine, `chart/wine/grapple/chapel_swing_jump_off_birth_hp`, ring 4744): free decay period ~4.06 s
+through her position (radius ~2975), a fit gravity of 7813 units/s^2. Decoded: 0x745D70 Grapple_UpdateSupportForces adds
+-(+0x8D4 8.5 - 3) x mass to world gravity 3: 8.5 / frame^2 = 7650 units/s^2 on the rope body (0x6A4570, 55 kg, damping
+0.022, on a rope joint to the pivot). Fix (agent/GrappleJolt13): the swing runs that body on Jolt (`physics::stepRopeSwing`)
+at her position under 7650; the chapel free-swing period is 4.06 s within 0.15 s as Wine, the forward-held peak speed 5014
+(Wine 5177; before 3894). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
+sank her through the balcony after the teleport, trace `GrappleJolt13-wine/out/grapple/mh_swing.tsv`); rope climb rates
+measured 525 / 1017 units/s against the data's 711 / 1233 (not changed).
+Status · Origin: Partly fixed · pre-existing.
 
 **OU-GRP-003 Jump into the gap / leap off a wall** — AUDIT_A L166 / L207 / L213 (incorrect). Now only a mounted pull
 target releases on Jump (`Grapple.cpp:364`); roped at an edge Jump starts the jump into the gap keeping the rope
