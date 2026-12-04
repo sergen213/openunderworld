@@ -125,6 +125,7 @@ address,name,confidence,evidence
 0x798290,ScriptCall_gamebase_proto14,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 14 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers PropertyStore_unk_4AF630
 0x7982e0,ScriptCall_gamebase_proto15,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 15 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Input_DispatchScriptEvents_guess
 0x798330,ScriptCall_gamebase_proto16,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 16 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ad200
+0x798480,ScriptCall_gamebase_proto56,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 56 (symbol DAT_0105b43c set in NsGameBase_ScriptType bind); caller NtSightSensorInst::vt0x08
 0x7984e0,NsGameGlobalsBase_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
 0x798540,ScriptCall_gameglobalsbase_proto0,medium,decompile: calls the bound script object function whose vt index is gameglobalsbase prototype 0 (symbol set in NsGameGlobalsBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ad940
 0x798590,NtGameValue_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
@@ -151,6 +152,7 @@ address,name,confidence,evidence
 0x7998c0,ScriptCall_instance_proto66,medium,decompile: calls the bound script object function whose vt index is instance prototype 66 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers AnimGraph_HandleMessage
 0x7999a0,ScriptCall_instance_proto69,medium,decompile: calls the bound script object function whose vt index is instance prototype 69 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Breakable_BreakNow Breakable_BreakNowWithImpulse
 0x7999e0,ScriptCall_instance_proto70,medium,decompile: calls the bound script object function whose vt index is instance prototype 70 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Instance_GroundCheck
+0x799a20,ScriptCall_instance_proto71,medium,decompile: calls the bound script function for instance prototype 71 (DAT_0105b8bc set in NsInstance_ScriptType bind at +0x7ca); caller Player_ClearSupport
 0x799be0,NtInvSlot_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
 0x799e10,NtJumpHelper_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to ScriptHandle_ResolveLoadedUnit
 0x79a6e0,NtLight_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtLight_Start
@@ -273,6 +275,7 @@ address,name,confidence,evidence
 0x7a5840,ScriptCall_uiscreen_proto69,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 69 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x188
 0x7a5880,thunk_cdc_ScriptObject_CallFunction_7A5880,high,decompile: body only calls cdc_ScriptObject_CallFunction
 0x7a58a0,thunk_cdc_ScriptObject_CallFunction_7A58A0,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a58d0,ScriptCall_uiscreen_proto111,medium,decompile: calls the bound script function for uiscreen prototype 111 (DAT_0105b7f4 set in NsUIScreen_ScriptType bind at +0xc2a); caller cdc::ScriptUIScreen::vt0x140
 0x7a5910,NtUIScrollbar_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
 0x7a5940,NtUIScrollbar_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce730
 0x7a5fd0,NtUISlider_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
@@ -361,6 +364,10 @@ address,name,confidence,evidence
 0x7b7a50,NtStickyBool_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
 0x7b7c00,NtStickyFloat_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
 0x7b7c50,NtStickyInt_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b9027,FMOD::SystemI::setFileSystemCallbacks_guess,low,decompile: stores three callbacks at +0x130..+0x138; caller the FMOD memory/system init 0x7B904A
+0x7b904a,FMOD::Memory_Initialize,medium,decompile: refuses when a system exists; checks pool length alignment and stores the memory flags/callbacks (pool or alloc/realloc/free); caller SOUND_InitFmod
+0x7b9169,FMOD::Memory_GetStats,medium,decompile: returns current and max allocated bytes from the FMOD memory pool (+0x1c/+0x120); caller game sound stats
+0x7b919d,FMOD::System_Create,high,string ..\src\fmod.cpp; allocates 0xa288 bytes and constructs FMOD::SystemI then assigns the first free system index; caller SOUND_InitFmod
 0x7b928e,fmod_ReturnErrUnsupported_7B928E,high,decompile: returns FMOD_RESULT 0x4E (Unsupported per FMOD_ErrorString)
 0x7b9294,FMOD::DSP::release,medium,validate then DSPI vtable +0x14 with 1 (DSPI release removes it from the network and frees it)
 0x7b92b7,FMOD::DSP::getSystemObject,medium,validate then DSPI vtable +0x18 (DSPI::vt0x18 returns +0x10 the system)
@@ -436,6 +443,7 @@ address,name,confidence,evidence
 0x7b9f1b,FMOD::Channel::isVirtual,medium,ChannelI::validate then FMOD::ChannelI::isVirtual
 0x7b9f4b,FMOD::Channel::setMode,medium,ChannelI::validate then FMOD::ChannelI::setMode
 0x7b9f6f,FMOD::Channel::getMode,medium,ChannelI::validate then FMOD::ChannelI::getMode
+0x7b9ff3,FMOD::DSPConnection::setMix,medium,validate (folded 0x7C4CD3) then FMOD::DSPConnectionI::setMix
 0x7baac8,FMOD::File::ReturnErrTagNotFound,high,decompile: returns FMOD_RESULT 0x4A (TagNotFound per FMOD_ErrorString)
 0x7babc9,FMOD::SystemI::getInstance,medium,decompile: finds the SystemI with index (+0x2552*4) in the global system list; used by FMOD::ChannelI::validate
 0x7bac01,FMOD::SystemI::validate,medium,decompile: null/out-pointer check then LinkedList_Contains of the system list; first call of every System API wrapper
@@ -471,6 +479,7 @@ address,name,confidence,evidence
 0x7bdd9f,FMOD::SystemI::createDSPByType,medium,internal builds built-in DSP units by type (type 1 = "FMOD Mixer unit"); caller SOUND_CreateDspForEffectType; called by the FMOD::System::createDSPByType wrapper 0x7B98EA
 0x7bde85,FMOD::SystemI::createChannelGroup,medium,internal allocates a 0x5c ChannelGroupI (fmod_systemi.cpp); called by the FMOD::System::createChannelGroup wrapper 0x7B9911
 0x7bdffb,FMOD::SystemI::playSound,medium,internal (channelid sound paused channel) with FMOD_CHANNEL_REUSE (-2) handling; called by the FMOD::System::playSound wrapper 0x7B9938
+0x7c04ac,FMOD::SystemI::SystemI,medium,decompile: constructor of the 0xa288-byte object allocated by FMOD system create 0x7B919D (fmod.cpp); initializes channel/list members
 0x7c09f0,FMOD::SystemI::update,medium,wrapper with no args called by Sound_Update every frame; called by the FMOD::System::update wrapper 0x7B9854
 0x7c0c24,FMOD::SystemI::createSound,medium,wrapper (name mode exinfo sound) called by the game sound loader; called by the FMOD::System::createSound wrapper 0x7B98BD
 0x7c1360,thunk_fmod_systemi_unk_7C0F18,high,decompile: body only calls fmod_systemi_unk_7C0F18
@@ -556,7 +565,13 @@ address,name,confidence,evidence
 0x7c7706,FMOD::SoundI::getLength,medium,SoundI vftable slot +0x54; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
 0x7c788a,FMOD::SoundI::readData,medium,SoundI vftable slot +0x6C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
 0x7c7b9a,FMOD::SoundI::addSyncPoint,medium,SoundI vftable slot +0x88; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c7e46,FMOD::ChannelI::isStampCurrent_guess,low,decompile: compares the stored handle +0x70 with the current stamp +0x24; caller ChannelI::isPlaying
 0x7c7e5a,FMOD::ChannelI::validate,medium,decompile: decodes a channel handle (system index >>0x1c and channel index bits 0x10..0x1b) into the ChannelI array (0x1b8 stride) returning FMOD_ERR_INVALID_PARAM/0x4d; first call of every Channel API wrapper 0x7B9BBF..0x7B9FC3
+0x7c7ee4,FMOD::ChannelI::returnToFreeList,medium,decompile: unlinks the channel node from its list and relinks it into the system free list; INVALID_PARAM without a system
+0x7c7f30,FMOD::ChannelI::referenceStamp,medium,decompile: builds the public handle from index and a 16-bit reference counter that is bumped when a new stamp is requested
+0x7c7f83,FMOD::ChannelI::getRealChannel,medium,decompile: copies the real channel pointers (+0x30 array count +0x2c) to the caller unless the channel is virtual
+0x7c7ffc,FMOD::ChannelI::calc3DGain_guess,low,decompile: accumulates 3D attenuation factors per real channel; caller FMOD::ChannelI::update3D_guess
+0x7c8603,FMOD::ChannelI::init,medium,decompile: zeroes the channel state fields (+0x24 +0x28 +0x70 and level arrays); caller the channel list initializer
 0x7c8739,FMOD::ChannelI::allocSound_guess,low,decompile: prepares the real channel for a sound (slot +0x1C) and resets fields; caller the play path 0x7CB10D
 0x7c892c,FMOD::ChannelI::allocDSP_guess,low,decompile: per real channel sets index/dsp fields and calls slot +0x18; caller the play-DSP path 0x7CB2B0
 0x7c8a84,FMOD::ChannelI::start_guess,low,decompile: calls real channel slot +0x20 and clears/sets flags +0x68; callers play paths 0x7CB10D/0x7CB2B0
@@ -579,6 +594,7 @@ address,name,confidence,evidence
 0x7c95b4,FMOD::ChannelI::isVirtual,medium,decompile: bool out from real channel slot +0x80; wrapper 0x7B9F1B follows isPlaying
 0x7c95dd,FMOD::ChannelI::getAudibility,medium,decompile: float out = volume * channel-group/sound volume products (2D) - the audibility value used by FMOD::ChannelI virtual voice sorting 0x7CB4B2
 0x7c966c,FMOD::ChannelI::getCurrentSound,medium,decompile: returns the real channel's sound (+0x5c -> +0xa0) or 0
+0x7c969f,FMOD::ChannelI::getCurrentDSP_guess,low,decompile: returns the real channel's DSP pointer +0x60 (sibling getCurrentSound reads +0x5c)
 0x7c96c3,FMOD::ChannelI::setCallback,medium,decompile: callback type < 3 stores callback +0x19c[type] and command +0x1a8[type]
 0x7c9738,FMOD::ChannelI::getPosition,medium,decompile: (position unit) forwarded to the real channel slot +0x5c
 0x7c9757,FMOD::ChannelI::getDSPHead,medium,decompile: dsp out from the real channel slot +0x8c; FMOD::ChannelI::addDSP calls it first
@@ -602,9 +618,22 @@ address,name,confidence,evidence
 0x7cb380,FMOD::ChannelI::stop,medium,decompile: calls the internal stop 0x7CA80C with all reset flags; wrapper 0x7B9BBF first in the Channel API run
 0x7cb5ac,FMOD::ChannelI::setPriority,medium,decompile: value <= 0x100 stored at +0x7c then re-evaluates virtual state; else FMOD_ERR_INVALID_PARAM
 0x7cb5c7,FMOD::ChannelI::set3DOcclusion,medium,decompile: requires 3D; clamps direct and reverb occlusion to 0..1 and calls real channel slot +0x70
+0x7cb6a3,FMOD::ChannelI::update3D_guess,low,decompile: recomputes 3D state for each real channel unless the channel is muted by flag 0x100; callers set3DAttributes paths
 0x7cbae9,FMOD::ChannelI::set3DMinMaxDistance,medium,decompile: requires 3D mode (else FMOD_ERR_NEEDS3D 0x2f) and 0<=min<=max then stores +0x154..
 0x7cbbf1,FMOD::ChannelI::set3DPanLevel_guess,low,decompile: requires 3D mode and value 0..1 stored at +0x194
 0x7cbc5f,FMOD::ChannelI::setMode,medium,decompile: forwards the mode to each real channel slot +0x90; wrapper 0x7B9F4B precedes the getMode wrapper
+0x7cbf00,FMOD::DSPConnectionI::init_guess,low,decompile: stores input/output channel counts +0x1c/+0x1e and clears the level rows; callers the DSP connection pool
+0x7cbf72,FMOD::DSPConnectionI::reset_guess,low,decompile: mix +0xec=1 and zeroes the level matrix rows; called when connections are made
+0x7cbfe5,FMOD::DSPConnectionI::checkUnity_guess,low,decompile: scans the level matrix rows; caller FMOD::DSPFilter::vt0x04
+0x7cc056,FMOD::DSPConnectionI::mixRamped_guess,low,decompile: per-sample level-ramped mix loop; caller FMOD::DSPConnectionI::mix_guess
+0x7cc144,FMOD::DSPConnectionI::rebuildLevelMatrix_guess,low,decompile: recomputes the per-speaker level matrix from mix +0xec and the speaker levels
+0x7cc32f,FMOD::DSPConnectionI::isIdentity_guess,low,decompile: true when mix==1 and the in/out channel counts match with unit diagonal levels
+0x7cc38f,FMOD::DSPConnectionI::rampLevels_guess,low,decompile: steps the current levels toward the target levels; caller FMOD::DSPFilter::vt0x04
+0x7cc8ba,FMOD::DSPConnectionI::setLevels,medium,decompile: (speaker levels numlevels) argument checks then stores input levels; callers ChannelSoftware setSpeakerLevels slots
+0x7cc9ee,FMOD::DSPConnectionI::getLevels,low,decompile: copies the stored levels of each output channel into the caller array
+0x7cca59,FMOD::DSPConnectionI::setMix,medium,decompile: clamps to -1..1 stores mix +0xec and rebuilds the level matrix (0x7CC144); wrapper 0x7B9FF3 called by SoundPlexOscillator::Update
+0x7ccaae,FMOD::DSPConnectionI::copyFrom_guess,low,decompile: copies mix and level rows from another connection; caller addInputInternal
+0x7ccb85,FMOD::DSPConnectionI::mix_guess,low,decompile: mixes the input buffer into the output with the level matrix (called from FMOD::DSPFilter read)
 0x7cece5,nullsub_7CECE5,high,decompile: empty body
 0x7d0506,nullsub_7D0506,high,decompile: empty body
 0x7d2d7d,FMOD::DiskFile::thunk_SysFile_Seek,high,decompile: body only calls SysFile_Seek
@@ -617,11 +646,32 @@ address,name,confidence,evidence
 0x7d59b1,thunk_fmod_unk_7D5523,high,decompile: body only calls fmod_unk_7D5523
 0x7d5e44,thunk_fmod_unk_7D5B20,high,decompile: body only calls fmod_unk_7D5B20
 0x7d67f1,thunk_fmod_unk_7D60BA,high,decompile: body only calls fmod_unk_7D60BA
+0x7d71c3,FMOD_DSPPitchShift_GetParameter,medium,decompile: DSP getParameter callback (index 0/1 -> float + sprintf string); sits in the FMOD Pitch Shifter block before FMOD_DSPPitchShift_GetDescription
+0x7d72f6,FMOD_DSPPitchShift_Process,medium,decompile: the FFT pitch-shift kernel; caller FMOD_DSPPitchShift_Read
+0x7d92b7,FMOD_DSPParamEQ_GetParameter,medium,decompile: getParameter callback (center/bandwidth/gain +0x11c..) between FMOD_DSPParamEQ_SetParameter and its read callback
 0x7d979f,thunk_fmod_unk_7D9559,high,decompile: body only calls fmod_unk_7D9559
 0x7d9daa,thunk_fmod_unk_7D98F7,high,decompile: body only calls fmod_unk_7D98F7
 0x7da3e4,thunk_fmod_unk_7D9FFC,high,decompile: body only calls fmod_unk_7D9FFC
 0x7db44a,thunk_fmod_unk_7DA593,high,decompile: body only calls fmod_unk_7DA593
-0x7ddd2b,thunk_FUN_007dd343,high,decompile: body only calls FUN_007dd343
+0x7dc32e,FmodHighpass_GetParameter,medium,decompile: getParameter callback (cutoff +0x114 / resonance) in the block that ends with FmodHighpass_GetDescription
+0x7dc3ec,FmodHighpass_Create_guess,low,decompile: sets g_FmodGlobal from the DSP state and applies each default parameter through slot +0x28; just before FmodHighpass_GetDescription
+0x7dc5fc,FmodLowpassSimple_Process,medium,decompile: one-pole filter over the buffer; caller FmodLowpassSimple_ReadCallback
+0x7dd018,FmodLowpassSimple_SetParameter,medium,decompile: parameter 0 stores the cutoff +0x114; between FmodLowpassSimple_Process and its read callback
+0x7dd02e,FmodLowpassSimple_GetParameter,medium,decompile: returns cutoff +0x114 and sprintf string
+0x7dd1f4,FMOD_ITLowpass_ResetHistory,medium,decompile: zeroes 16 channel state pairs at +0x120; callers the IT lowpass create/reset
+0x7dd20f,FMOD_ITLowpass_UpdateCoefficients,medium,decompile: 2pi/samplerate*cutoff and 10^(resonance*0.1875/-20) (Impulse Tracker filter)
+0x7dd343,FMOD_ITLowpass_Process,medium,decompile: filters the buffer with the IT coefficients; caller the IT lowpass read callback
+0x7ddcaf,FMOD_ITLowpass_SetParameter,medium,decompile: params 0/1 store +0x11c/+0x114; in the IT lowpass block
+0x7ddcd6,FMOD_ITLowpass_GetParameter,medium,decompile: returns +0x11c/+0x114 with sprintf text
+0x7ddd2b,FMOD_ITLowpass_ReadCallback,medium,decompile: read callback registered in FMOD_ITLowpass_GetDescription; forwards to FMOD_ITLowpass_Process
+0x7ddd94,FMOD_ITLowpass_Create_guess,low,decompile: sets g_FmodGlobal and applies the default parameters via slot +0x28
+0x7ddec5,FMOD_Lowpass_PrewarpSection_guess,low,decompile: Math_AtanFloat based frequency prewarp; caller FMOD_Lowpass_DesignSection_guess
+0x7ddf1f,FMOD_Lowpass_BilinearTransform_guess,low,decompile: s-plane to z-plane coefficient transform; caller FMOD_Lowpass_DesignSection_guess
+0x7ddfeb,FMOD_Lowpass_DesignSection_guess,low,decompile: builds one filter section from prototype coefficients; caller FMOD_Lowpass_UpdateCoefficients_guess
+0x7de080,FMOD_Lowpass_SetParameter,medium,decompile: params 0/1 store cutoff +0x11c / resonance +0x114; in the FMOD Lowpass block
+0x7de0a9,FMOD_Lowpass_UpdateCoefficients_guess,low,decompile: designs the filter sections (atan/bilinear helpers 0x7DDEC5..0x7DDFEB) when the cutoff changes
+0x7de1cf,FMOD_Lowpass_Create_guess,low,decompile: sets g_FmodGlobal and unit section gains then applies default parameters
+0x7de2bc,FMOD_Lowpass_Process,medium,decompile: cascaded filter over the buffer; caller FMOD_Lowpass_ReadCallback
 0x7df603,thunk_fmod_codec_unk_7EC697,high,decompile: body only calls fmod_codec_unk_7EC697
 0x7e0751,thunk_fmod_unk_7E03E1,high,decompile: body only calls fmod_unk_7E03E1
 0x7e5e98,FMOD::Sample::ReturnOk,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
@@ -810,26 +860,50 @@ address,name,confidence,evidence
 0x810213,FMOD::ChannelDSoundEAX4::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
 0x81139a,FMOD::SampleDSound::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
 0x811ab9,FMOD::ChannelRealManual3D::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
-0x813a7b,thunk_thunk__unlock,high,decompile: body only calls thunk__unlock
-0x813db5,thunk_crt_unk_814836,high,decompile: body only calls crt_unk_814836
-0x813ef4,thunk_crt_unk_814836_813EF4,high,decompile: body only calls crt_unk_814836
-0x813fff,thunk_crt_unk_814836_813FFF,high,decompile: body only calls crt_unk_814836
-0x8140c1,thunk_crt_unk_814836_8140C1,high,decompile: body only calls crt_unk_814836
+0x81346f,thunk___fload_withFB_81346F,high,decompile: tail-calls __fload_withFB (x87 math error path)
+0x813510,_CIfmod,medium,decompile: x87/SSE2 dispatch of a two-operand remainder; callers Math_WrapAngleTwoPi/Math_WrapAnglePi
+0x8136cf,thunk___fload_withFB_8136CF,high,decompile: tail-calls __fload_withFB
+0x813784,thunk___fload_withFB_813784,high,decompile: tail-calls __fload_withFB
+0x8138bf,thunk___fload_withFB_8138BF,high,decompile: tail-calls __fload_withFB
+0x81395d,__onexit_nolock,medium,decompile: decodes __onexitbegin/__onexitend and grows the table with _realloc before appending; caller __onexit
+0x813a7b,__onexit_finally,medium,decompile: SEH __finally of __onexit (unlock exit)
+0x813db5,_fprintf_finally,medium,decompile: SEH __finally of fprintf (_unlock_file)
+0x813ef4,vfscanf_finally,medium,decompile: SEH __finally of vfscanf (_unlock_file)
+0x813f19,_fclose_nolock,medium,decompile: null stream -> errno EINVAL; flushes/frees the buffer and closes the handle of a stream with _flag & 0x83; caller fclose
+0x813fff,_fclose_finally,medium,decompile: SEH __finally of fclose (_unlock_file)
+0x8140c1,__fsopen_finally,medium,decompile: SEH __finally of __fsopen (_unlock_file)
+0x81410b,srand,high,decompile: stores the seed into ptd->_holdrand; callers MAIN_DoMainInit/Lightning_DrawStrip
+0x8144cb,_wprintf_finally,medium,decompile: SEH __finally of wprintf (_unlock_file2 on stdout from __iob_func)
+0x8144de,_get_printf_count_output,medium,decompile: returns whether the %n enable flag equals cookie|1; callers _output_l/_woutput_l
 0x8146f5,__iob_func,medium,decompile: returns the CRT stream table pointer; caller wprintf (MSVC CRT)
+0x8147cc,_lock_file,high,decompile: locks a stream: table streams via _lock(0x10+index) else EnterCriticalSection(stream+0x20)
+0x814808,_lock_file2,high,decompile: index < 0x14 -> _lock(0x10+index) and sets _IOLOCKED else EnterCriticalSection(stream+0x20)
+0x814836,_unlock_file,high,decompile: reverse of _lock_file (LeaveCriticalSection or _unlock(0x10+index))
+0x81486c,_unlock_file2,high,decompile: reverse of _lock_file2
 0x814c1a,thunk___cintrindisp2,high,decompile: body only calls __cintrindisp2
 0x814c42,_finite,medium,decompile: exponent bits of a double != 0x7ff (MSVC CRT _finite); caller Vec3_IsNonZero
-0x816170,thunk__unlock,high,decompile: body only calls _unlock
-0x8161ee,thunk__unlock_8161EE,high,decompile: body only calls _unlock
-0x816a07,thunk___lock,high,decompile: body only calls __lock
-0x816a10,thunk__unlock_816A10,high,decompile: body only calls _unlock
-0x81721b,thunk__unlock_81721B,high,decompile: body only calls _unlock
-0x817368,thunk__unlock_817368,high,decompile: body only calls _unlock
-0x817c74,thunk__unlock_817C74,high,decompile: body only calls _unlock
-0x817fde,thunk_crt_unk_814836_817FDE,high,decompile: body only calls crt_unk_814836
-0x81812e,thunk_crt_unk_81486C,high,decompile: body only calls crt_unk_81486C
-0x81815d,thunk__unlock_81815D,high,decompile: body only calls _unlock
+0x814d56,_ftol2,medium,decompile: rounds ST0 to a 64-bit integer with truncation fix-up; callers TIMER_MeasureTSCRate/MusSequencer_Tick
+0x816170,_free_finally,medium,decompile: SEH __finally of free (_unlock heap lock 4)
+0x8161ee,_V6_HeapAlloc_finally,medium,decompile: SEH __finally of _V6_HeapAlloc (_unlock 4)
+0x8162ba,wcsstr,medium,decompile: wide substring search; caller Input_IsXInputDeviceWMI (looks for "IG_" in device ids)
+0x8169cc,__crtCorExitProcess,high,decompile: GetModuleHandleA("mscoree.dll") + GetProcAddress("CorExitProcess"); caller ___crtExitProcess
+0x816a07,_lockexit,high,decompile: __lock(8) (the exit lock); caller __onexit
+0x816a10,_unlockexit,high,decompile: _unlock(8); caller __onexit_finally
+0x816a19,_initterm,medium,decompile: calls every non-null function pointer in [begin end)
+0x816b56,doexit,high,decompile: runs the onexit table and terminators then ___crtExitProcess; callers _exit/__exit/__cexit
+0x816c23,doexit_finally,medium,decompile: SEH __finally of doexit (_unlock 8 when retcaller)
+0x816d0c,_CIexp,medium,decompile: x87/SSE2 dispatch to __CIexp_pentium4 (0x8270F0)
+0x81721b,__msize_finally,medium,decompile: SEH __finally of _msize (_unlock 4)
+0x817368,_realloc_finally,medium,decompile: SEH __finally of realloc (_unlock 4)
+0x81743f,_recalloc,medium,decompile: overflow-checked count*size then _msize/_realloc and zeroes the grown tail
+0x817c74,__calloc_impl_finally,medium,decompile: SEH __finally of _calloc_impl (_unlock 4)
+0x817e07,_fwrite_nolock,medium,decompile: count*size overflow check then buffered/direct writes to the FILE; caller fwrite
+0x817fde,_fwrite_finally,medium,decompile: SEH __finally of fwrite (_unlock_file)
+0x81812e,flsall_finally,medium,decompile: SEH __finally of flsall (_unlock_file2)
+0x81815d,flsall_finally2,medium,decompile: SEH __finally of flsall (_unlock 1)
 0x8188a5,thunk___security_check_cookie,high,decompile: body only calls __security_check_cookie
-0x81a149,thunk_crt_unk_814836_81A149,high,decompile: body only calls crt_unk_814836
+0x8188b4,abs,low,decompile: negates a negative int; callers in FMOD
+0x81a149,_fseek_finally,medium,decompile: SEH __finally of fseek (_unlock_file)
 0x81b15a,type_info::_Type_info_dtor_finally,medium,decompile: SEH __finally funclet of type_info::_Type_info_dtor (unlock / cleanup only; reached through the scope table)
 0x81b163,_NMSG_WRITE,medium,decompile: looks up the runtime-error message table (0x17 entries) and writes it via __set_error_mode; callers purecall/abort/malloc
 0x81b3a8,_encode_pointer,medium,decompile: XORs through the FLS-stored EncodePointer; callers __init_pointers/__initp_misc_cfltcvt_tab
