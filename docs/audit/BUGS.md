@@ -132,6 +132,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
 | OU-GRP-004 | grapple | ch10 leap to wall ring 2595: a throw in the air stopped her for the throw clip; the jump's rope is taut at the least distance (Wine) | Fixed-verified (0.59.0, GapsB10; `ch10_maproom_wall_run` moved up) | pre-existing | — |
 | OU-GRP-005 | grapple | ch12 lever 6695: rope attach calls vt 46, larabase 26 bound, she stays roped while Interact is held | Fixed-verified (0.53.0, f832536) | pre-existing | C-VM |
+| OU-GRP-006 | grapple | Roped stick jump into the gap leaps at once (no S752 take-off): the rope is ~451 short, so the chapel jump_off lands alive on a ledge instead of tru.exe's lethal fall | Open (parked: `known_gaps/grapple_swing_jump_off`) | pre-existing | — |
 | OU-PZL-001 | progression | ch01: no input route into the pocket north of the bedroom beams | Open | pre-existing | — |
 | OU-PZL-002 | progression | ch04: jump to perch 30 lands on pillar 29 | Fixed-verified (0.59.0, GapsA10; 43b506c) | pre-existing | C-MEASURE |
 | OU-PZL-003 | progression | ch05: west recess from the T junction is shut | Not a bug (wrong route in the scenario; d66d67a) | pre-existing | — |
@@ -169,7 +170,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PHY-001 | physics | Body-A motion and fixed riders on a freed body A not simulated (fixed joints done, ecf03db) | Fixed-verified (0.56.0, merge 02b7a09: poses follow body A; fixed riders follow a freed body A [I: mass not merged]) | pre-existing | C-JOINT |
 | OU-PHY-002 | physics | Push-block / Thor-mechanism speed fitted to one block trace | Open | pre-existing | C-MEASURE |
 | OU-PHY-003 | physics | Damping of loose bodies without a physics record unproven (template 0.01 never reaches the integrator) | Needs-Windows-ref | pre-existing | C-MEASURE |
-| OU-TST-001 | tests | No walkthrough section plays end to end; no parked known-gap scenario (14 at the audit, 11 at 0.58.0; `ch13_temple_block_topple` moved up 2026-11-20, `ch18_container_climb` 2026-11-28) | Open | pre-existing | — |
+| OU-TST-001 | tests | No walkthrough section plays end to end; known-gap scenarios parked (14 at the audit, 11 at 0.58.0; `ch13_temple_block_topple` moved up 2026-11-20, `ch18_container_climb` 2026-11-28; `grapple_swing_jump_off` parked 2026-12-04, OU-GRP-006) | Open | pre-existing | — |
 | OU-TST-002 | tests | The self-test autopilot does not fight (blocks combat legs ch11 / ch18) | Fixed-verified (0.60.0, batch 11: autopilot `fight`; `ch11_stairhall_spiders`, `ch18_bow_deck` `the_first_soldiers`) | pre-existing | — |
 | OU-DOC-001 | docs | Chapter matrices mark implemented mechanics as NOT IMPLEMENTED | Fixed-verified | doc drift | C-DOC |
 | OU-DOC-002 | docs | Contradictions between ROADMAP rows / RENDERING / REFERENCE_COMPARISON / GAMEPLAY | Open (mostly fixed) | doc drift | C-DOC |
@@ -178,6 +179,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-AUD-006 | audio | Help on demand picks `sc_0<unit digit>_NN`; the lines are per chapter (`sc_CC`, CC = kChapters index), so the prologue (l3 units) plays Croft Manor's sc_03 lines instead of sc_00 | Fixed (0.60.0, agent/Respawn11: `audio::helpLinePath(World::chapter, …)`; tests `HelpOnDemand.LinePathUsesTheChapter`, `AudioReal.PrologueHelpLineIsTheBurningManorsLine`) | pre-existing | — |
 | OU-SAV-002 | save/load | Checkpoint respawn at a fresh unit load: under-water intros put Lara on the floor below; 5 l7_yggdrasil_end checkpoints have no floor at the intro; the l1_seatop yacht deck settles 437 below its intro (docs/CHECKPOINTS.md) | Partly fixed (0.60.0, agent/Respawn11): under-water intros now keep her afloat on the intro as tru.exe does (Wine, l1_seafloor 234); yacht deck, arena 8242 / 8248 and slide 8844 measured under Wine: the original moves her the same way at a fresh load; spider 3833 and 8243-8245 not measured | pre-existing | — |
 | OU-TST-003 | tests | Loaders lack synthetic rejection tests (corrupt / truncated input) in most formats | Fixed (agent/Formats12, cc4ee26 + 540c789: every docs/formats Validation section names a passing synthetic rejection test; e305dee fixes parsePe on a cut COFF header) | pre-existing | — |
+| OU-TST-004 | tests | 0.62.x shipped with 10 ctest failures (pillar test, ch04 / grapple_swing self-tests, 4 replays, 3 cliff_water goldens) | Fixed (agent/Regress13: tests follow the tru.exe-evidenced 0.62.0 camera clock and stick filter; grapple_swing's lethal take parked as OU-GRP-006; full ctest 1205/1205) | regression | — |
+| OU-TST-005 | tests | ctest entries that start ou-game / ou-viewer / ou-movie without their own XDG dirs read the user's saves/profile.json | Fixed (agent/Regress13, 657e951: per-build `xdg-test` dirs; strace shows nothing under the user's dirs) | pre-existing | — |
 | OU-CAM-005 | camera | Yacht deck camera distance 1264.2 vs tru.exe 948.2 | Fixed-verified (0.54.0, merge bccdaa7: camera trigger volumes, Wine-verified at two spots) | pre-existing | — |
 | OU-CAM-006 | camera | Camera trigger commands beyond distance / pitch ignored; yacht volumes stay at their intro place | Partly fixed: 0.55.0 (merge 6aa19ec: 0x12 / 0x15 / 0x17-0x1C with forces, riding volumes; Wine-verified at 3852 / 3859 / 3861), 0.56.0 (merge dece273: 1, 3-6 overrides, 7 / 8 limits; Wine-verified at 4468 / 4349), 0.58.0 (merge b9b4166: 0xC cut, 0x14 focus points Wine-verified at 3859; 9 carried by no volume); 0xC Wine-verified walking into 599, shown at the distance state (agent/WineCheck10); 0x16 (no LaraCombatCamera) and kind 1 open | pre-existing | — |
 | OU-CMB-003 | AI | l2_cliffclimb sharks attack within 5 s of entering the water (tru.exe: no bite while treading; only a Lara 497+ under the top is in reach) | Fixed-verified (0.54.0, 76cc040; presence, CloseCombat slots, bite range 0.55.0, merge a57583f) | pre-existing | — |
@@ -1269,6 +1272,19 @@ Interact stays out (joint 1264); tru.exe holds it by rope tension and it returns
 weight unmeasured (M25 / M26). Fixed-verified (0.53.0, f832536); `tests/selftests/ch12_trailstart_lever_gate.json`
 passes (4 of 4 steps, re-run 2026-11-20 on agent/GapsB10). Status · Origin: Fixed · pre-existing.
 
+**OU-GRP-006 Roped stick jump without its take-off** — l3_chapel column top, roped to ceiling ring 4744, stick + Jump.
+- Expected (tru.exe under Wine, `chart/wine/grapple/chapel_swing_jump_off_birth_hp`, cited in
+  `tests/selftests/known_gaps/grapple_swing_jump_off.json`): chart S752 `combat_jumpf_takeoff` runs her ~18 ticks
+  along the ground past the edge before S753's launch; the rope she then swings on is ~451 longer than ours; the later
+  jump off the rope falls 2109.9 to the chapel floor, `ng_land_hard`, death 8 ticks after touchdown.
+- Actual: ours leaps at once from the press (`grapple_rappel_free_jumpon`, `Grapple.cpp`), hangs higher and the
+  jump off lands alive on the ledge 855 below (`ng_generic_land_forwards`).
+- The tru.exe expectation came in 1e47f28 (after 0.61.0); it failed `grapple_swing` since. The shipped step now holds
+  what ours and the take share (off the rope, the 1896 units/s leap, a landing); the full take is the known gap.
+  An unverified draft of the take-off is on agent/Regress12 5217f31 (it did not reach the take either: the rope climb's
+  easing and the delayed death are also missing).
+Status · Origin: Open (parked) · pre-existing.
+
 ### Progression blockers (OU-PZL)
 
 Each is a parked scenario in `tests/selftests/known_gaps/` (cause text in docs/SELFTEST.md) or a blocker in
@@ -1834,6 +1850,34 @@ corrupt movies.
   terrain rejections, the ZIP deflate path; effects still read out-of-range values as zero by design.
 
 Status · Origin: Fixed (agent/Formats12) · pre-existing.
+
+**OU-TST-004 Ctest failures 0.62.x shipped with** — main 3fc7761 failed 10 entries that passed at 0.61.0. Each was
+checked against the two 0.62.0 changes by disabling one at a time (agent/Regress13):
+- `render_golden_cliff_water_{original_vk,enhanced_vk,enhanced_gl}`: mean_abs 28, 15.9 dB. With the spawn camera
+  clock line disabled (`World::updateOrbitCamera`, 7 s at a reset, tru.exe 0x5FF7F0, Wine camclock_birth, f348752)
+  all three pass, so the clock alone moved them: the camera is pitched flatter from the spawn. Re-blessed (6fb6b3e),
+  old | new viewed: same deck and water per mode, horizon lower.
+- `GameReal.PillarJumpLeavesASolidShaft`: the camera now turns at once, and the pillar reads the stick as on screen
+  (cond 0x195); the test steered with world +x. It climbs with screen up now (abf512e).
+- `game_selftest_ch04_gate_room` `roll_through_the_door`: x -4001.9 for min -4000, the step ending mid-roll; passes
+  with the clock disabled. The step waits 1 s for the roll to end (abf512e).
+- `game_replay_{valgrind_cog_gem_insert,ballcourt_pole_lever_block,ballcourt_calendar_handle_turn,baldrs_plates_gate}`:
+  still failed with the clock disabled, so the move-stick filter (tru.exe 0x483520) moved them; re-recorded from
+  their plans, every downstream expectation unchanged (4463ad7).
+- `game_selftest_grapple_swing` `jump_off`: not a regression; the expectation was set to the Wine take in 1e47f28
+  without the mechanism behind it. Parked as OU-GRP-006 (de56541).
+- Result: full ctest `-E game_vulkan_rt_smoke` in a private KWin, 1205 / 1205 passed (18 skipped by design).
+  `--traversal chart` over every self-test JSON but engine (same binary): 86 / 136 with main's JSONs, 87 / 136 with
+  these (grapple_swing passes; nothing else changed).
+Status · Origin: Fixed (agent/Regress13) · regression.
+
+**OU-TST-005 Ctest ou-game entries read the user's XDG dirs** — `game_replay_*`, `game_render_rate_smoke`,
+`game_input_replay_smoke`, `game_vulkan_rt_smoke`, `vulkan_lavapipe`, `movie_intro_screenshot` and `viewer_*` ran
+with the caller's XDG environment, so ou-game read (and could write) `~/.local/share/openunderworld/saves/profile.json`.
+Fix (657e951): `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_STATE_HOME` under `<build>/xdg-test`, appended to each
+entry's ENVIRONMENT. Checked with `strace -f` over three of them with no XDG variables set: profile.json opened under
+`xdg-test/data`, nothing under the user's dirs.
+Status · Origin: Fixed (agent/Regress13) · pre-existing.
 
 ### Save / load (OU-SAV)
 
