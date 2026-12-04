@@ -3079,7 +3079,9 @@ void Runtime::tick(const TickInput& in) {
     }
     used_ = 0;
     const vec3 up(0, 0, kTestPointHeight), p = in.pos + up, prev = (hasLast_ ? lastPos_ : in.pos) + up;
-    const bool pressed = in.interact && !interactHeld_;
+    // a use World names comes on her press or when her walk-up to the switch ends (Player::approach; the press itself
+    // started the walk-up, S1390 -> S1411)
+    const bool pressed = (in.interact && !interactHeld_) || in.engagedUse > 0;
 
     Object* useSwitch = nullptr;
     float best = kReach;

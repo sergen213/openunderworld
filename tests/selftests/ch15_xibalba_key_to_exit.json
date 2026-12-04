@@ -30,7 +30,7 @@
                 {"calls": ["5469:62"], "note": "the socket tells the switch"},
                 {"probe": "object.5464.graph", "eq": 0},
                 {"probe": "step.teleports", "eq": 0}]},
-    {"step": "pull_the_switch", "plan": ["engage 5469 walk", "press", "wait 2"], "duration": 40,
+    {"step": "pull_the_switch", "plan": ["engage 5469 walk", "press", "wait 4"], "duration": 40,
      "expect": [{"calls": ["5464:54"], "note": "ReopenFromXibalba"},
                 {"probe": "object.5464.graph", "over": "max", "min": 3}]},
     {"step": "exit_open", "duration": 200,

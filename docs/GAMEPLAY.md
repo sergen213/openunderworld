@@ -3487,10 +3487,13 @@ door / block object; Lara's clips = 113-track animations on her skeleton):
   switches' list is at physical record (+0xC8 physicalRecord) +0x70 defaultEngagementSet: +4 → records, +8 count (wall switch: cylinder r 175 h 200 centred
   100 up, heading 0, ±95°). Script message 0x1B1 (`UseEngagementProperties`) picks a set from object data +0xA8 physicalSets / +0xAC engagementSetB.
   [I] record +0x44 useDistance = how far out Lara stands (wall switches 135 units; her hand arc in `obj_pull_lever` centres 139
-  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); +0x48 unk48, +0x58 unk58, +0x60 unk60 [U]. [O] The stand
-  target (0x704730 Engagement_StartSwitchUse -> 0x6F4740 Engagement_ComputeStandPoint): the point of the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint; box 0x46AE20 Collision_BoxClosestPoint) and
-  the shape's normal there, made horizontal. Wine: at `ma_ei_wall_switch_electric` 4525 she ends 174.0 out of its
-  origin along its +X and 3.0 aside (box face 44.4 out, so 129.6 past the face).
+  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); [O] +0x44 is the walk-up's "in range"
+  distance and +0x48 its facing tolerance in degrees, +0x30 / +0x34 / +0x38 the stand pose, +0x4C the last slide's
+  frames ("Walking up to a switch" below); +0x58 unk58, +0x60 unk60 [U]. [O] The stand target (0x704730 Engagement_StartSwitchUse ->
+  0x6F4740 Engagement_ComputeStandPoint -> 0x703B50 Engagement_ComputeSwitchUsePose_guess): for pose type 3 the switch's HInfo marker +0x34; the collision-shape query of
+  0x6F4740 Engagement_ComputeStandPoint (0x4DF090 CollisionShape_NearestPoint) is not where the wall switches put her. Wine: at `ma_ei_wall_switch_electric` 4525 she ends
+  176.4 out of its origin along its +X and 4.9 aside, marker 10 to 2-3 units (an earlier reading gave 174.0 / 3.0; why
+  it differs is [U]).
 
 Ours:
 
@@ -3511,14 +3514,31 @@ Ours:
   `GameReal.RuneSymbolIsUsedThroughItsUseRecord`, `GameReal.LaraPlaysInteractionClips` (4525 from in front),
   `ProgressionReal.TempleRevealReopens` (5469), `ProgressionReal.CriticalGates`, self-test `ch20_helheim01_rune_symbols`.
 - Using a switch: Lara's clip = the switch DRM's `obj_pull_lever`, else `obj_pushbutton`
-  / `hosted_push_button`, else `interact` [I: by name; `obj_pull_fail` unused]. She is placed `useDistance` (record
-  +0x44) out of the nearest point of the switch's solid collision boxes along that box face's horizontal normal, facing
-  it ([O] 0x6F4740 Engagement_ComputeStandPoint's target; [I] the distance, the box queried at its centre height; Wine 4525: 174.0 / 3.0 aside, ours
-  179.4 / 1.6); without a solid box, `useDistance` out of its origin on her side of its local axis she is most along [I].
+  / `hosted_push_button`, else `interact` [I: by name; `obj_pull_fail` unused]. Where its record has a stand pose
+  (+0x30 pose type 3, the wall switches: "Walking up to a switch" below) she walks there first; otherwise she is placed
+  `useDistance` (record +0x44) out of the nearest point of the switch's solid collision boxes along that box face's
+  horizontal normal, facing it [I]; without a solid box, `useDistance` out of its origin on her side of its local axis
+  she is most along [I].
   She plays the clip in
   `State::Use` with the input locked (move, jump, drop, interact, grapple, weapons); Idle at its end. The use handler
   still fires when the switch's own clip ends (src/script), inside her clip. Clip-less switches (pole lever 6502) play
   `obj_pushbutton` as she stands (position and heading kept) and fire at once [I].
+- Walking up to a switch (OU-PLY-019) [O decomp, Wine 4525]. The stand point is the switch's HInfo marker +0x34 (10:
+  (174.47, 0, 336.53) turned -90 degrees in the wall switches) plus the record's +0x38 offset, facing against the
+  marker's Y axis (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3; `World::usePose`). Interact goes S38 T66 -> S1390 (3.5 s for the walk-up,
+  action 1409). S1390: within record +0x44 (135) of the point (0x72CB70) and facing within +0x48 (25 degrees, 0x738F50)
+  -> the use; else S1392 (through S1393 when only the facing is off, whose exit makes the facing the aim; before, the
+  aim is the direction to the point from where she pressed). S1392 plays node 173: one of 20 entries
+  (`engagement_90_left` / `_180_left`, `_walk_one_step`, `_walk_forward`, `_idle_turn_45` / `_90` / `_180`, `_walk_turn_90`
+  / `_180` + `_walk_one_step` / `_two_step`, each mirrored or not) scored |point - end| / |point - root| + |turn -
+  facing difference| / 2 pi from the clips' header alignment, + length / 5000 for those within 0.05 (0x7389D0 EngagementAnim_SelectBestEntry_guess); action
+  231 warps it onto the point and the aim (0x43E480 AnimLayer_SetAlignTargetPosRot); when it ends S1390 tests again. The use (S1413 -> S1411) slides her
+  linearly the rest of the way over record +0x4C (3) 30 Hz frames while her clip plays (0x72C8A0 Player_UpdateStowAlignTarget_guess); the switch's
+  use starts then. Wine: 44 out the slide alone; 270 out `engagement_walk_one_step` (53 ticks, ending on the point);
+  166 out 40 degrees off two `engagement_idle_turn_45` (21 + 22 ticks; she turns to face the point, then the facing),
+  a 58-unit slide. Ours (`Player::approach`): the walks' warp is spread over the entry; [I] a turn-only entry carries her
+  0.41 of the way over its first 9 ticks, a standing turn starts 5 ticks before its first key (both fitted to Wine).
+  Tests: `GameReal.LaraWalksUpToSwitch`, `GameReal.LaraPlaysInteractionClips`.
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
 - Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I].

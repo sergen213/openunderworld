@@ -124,6 +124,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-016 | Lara | Push / pull MustDetach: 0x73F900 tests the PushPull proxy's speed, spin and tilt (decoded), ours her grip point's distance | Open (decoded, values from lara.drm; ours has no proxy body) | pre-existing | — |
 | OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
 | OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
+| OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
@@ -1176,6 +1177,24 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   S1029 q45, S1032 none); ours keeps the query in effect through a fall, so a walk-off after a run lands with the
   run's (the player data's) heights. The ladder, DICE, pole and wall-hug jumps do not set theirs yet.
 - Status · Origin: Partly fixed (0.60.0, agent/Contradict11) · pre-existing.
+
+**OU-PLY-019 Switch walk-up** (user report 0.63.0: "she doesn't move to the place, she plays the animation where she is")
+- tru.exe: Interact on a use record (kind 8) goes S38 T66 -> S1390, which uses the switch only once she is within the
+  record's +0x44 useDistance (135) of the stand point and faces its facing within +0x48 (25 degrees); else S1392 plays
+  lara.drm anim-graph node 173: 0x7389D0 EngagementAnim_SelectBestEntry_guess picks one of 20 engagement clip entries by the alignment they end at, action 231
+  warps it onto the point; S1394 -> S1390 tests again; 3.5 s at most (action 1409). The use (S1413 -> S1411) slides her
+  the rest over the record's +0x4C 3 frames while `obj_pull_lever` plays. The stand point is the switch's HInfo
+  marker +0x34 (10) for pose type +0x30 3 (0x703B50 Engagement_ComputeSwitchUsePose_guess), not the nearest collision box [O decomp].
+- Wine, l3_main_bedroom switch 4525 (lockstep chart traces, 60 Hz, `SwitchWalk13-wine/out/`): 44 away and facing: the
+  use at once, a 6-tick slide; 270 out: `engagement_walk_one_step` 53 ticks; 166 out 40 degrees off: two
+  `engagement_idle_turn_45` (21 + 22 ticks) then a 58-unit slide. All end at (-8507.17, -8314.97) facing 169.84
+  (marker 10 to 2-3 units; the engagement block +0xE0 read live) [O-runtime].
+- Fixed (agent/SwitchWalk13): `Player::approach` / `World::usePose`; the switch's use waits for her walk-up.
+  `GameReal.LaraWalksUpToSwitch` (both walk-ups: first clip, use tick, end point), `GameReal.LaraPlaysInteractionClips`
+  (the near case, now the marker point). [I]: a turn-only entry carries her 0.41 of the way over 9 ticks and the
+  standing turns lead 5 ticks (fitted to the 166-out case); a second switch type not measured (the chapel switches did
+  not engage under Wine); the rune symbols (uber sections) and receptacles keep the old placement.
+- Status · Origin: Fixed (agent/SwitchWalk13) · pre-existing.
 
 ### Swimming (OU-SWM)
 

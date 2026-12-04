@@ -422,13 +422,152 @@ bool Player::canInteract() const {
     return s_.water < 0 && (s == Idle || s == Walk || s == Run || s == Stop || s == Turn || s == Land || s == Crouch);
 }
 
-bool Player::use(std::string_view clip, vec3 pos, float yaw) {
-    if (!canInteract() || !anims_.find(clip)) return false;
+bool Player::use(std::string_view clip, vec3 pos, float yaw, float settle) {
+    if ((!canInteract() && !approachDone()) || !anims_.find(clip)) return false;
+    walkUp_ = {};
     s_.state = State::Use;
-    s_.vel = vec3(0), s_.pos = pos, s_.yaw = yaw;
+    s_.vel = vec3(0);
+    settle_ = {pos, yaw, settle};
+    if (settle <= 0) s_.pos = pos, s_.yaw = yaw;
     s_.clip.clear(), s_.clipMix.clear(), s_.mix = 0;
     play(clip, false);
     return true;
+}
+
+// The walk-up (lara.drm chart, tru.exe; docs/GAMEPLAY.md "Walking up to a switch"). Interact on a use record: S38 T66 -> S1390,
+// whose action 1409 gives the walk-up 3.5 s; S1390 goes on to the use (T2300 -> S1413 -> S1411) once she is within the
+// record's useDistance of the stand point (0x72CB70) and faces its facing within its tolerance (0x738F50), else to S1392
+// (through S1393 when only the facing is off). S1392 plays anim-graph node 173: 0x7389D0 EngagementAnim_SelectBestEntry_guess picks one of
+// its 20 entries (one or two engagement clips) and action 231 (0x75F470 -> 0x43E480 AnimLayer_SetAlignTargetPosRot) warps it onto the stand
+// point and the aimed yaw; when it ends S1394 -> S1390 tests again [O decomp]. The aimed yaw is the direction to the
+// point from where she pressed (+0xF0), the record's facing once S1393's exit (action 1407) copies it (+0x100) [O decomp;
+// Wine l3_main_bedroom switch 4525 d250l40: the first turn ends at -105.4, the direction to the point, not the facing].
+namespace {
+struct WalkUpEntry { const char* a; const char* b; bool mirror; };
+// lara.drm anim-graph node 173's entries in order (requests 1235..1245, flag 16 = mirrored) [O data]
+constexpr WalkUpEntry kWalkUpEntries[] = {
+    {"engagement_90_left", nullptr, false}, {"engagement_90_left", nullptr, true}, {"engagement_180_left", nullptr, false},
+    {"engagement_180_left", nullptr, true}, {"engagement_walk_one_step", nullptr, false}, {"engagement_idle_turn_45", nullptr, false},
+    {"engagement_idle_turn_45", nullptr, true}, {"engagement_idle_turn_90", nullptr, false}, {"engagement_idle_turn_90", nullptr, true},
+    {"engagement_idle_turn_180", nullptr, false}, {"engagement_idle_turn_180", nullptr, true}, {"engagement_walk_forward", nullptr, false},
+    {"engagement_walk_turn_90", "engagement_walk_one_step", false}, {"engagement_walk_turn_90", "engagement_walk_one_step", true},
+    {"engagement_walk_turn_180", "engagement_walk_one_step", false}, {"engagement_walk_turn_180", "engagement_walk_one_step", true},
+    {"engagement_walk_turn_90", "engagement_walk_two_step", false}, {"engagement_walk_turn_90", "engagement_walk_two_step", true},
+    {"engagement_walk_turn_180", "engagement_walk_two_step", false}, {"engagement_walk_turn_180", "engagement_walk_two_step", true}};
+constexpr float kWalkUpSeconds = 3.5f; // action 1409: deadline now + 3500 ms [O decomp]
+// A turn-only entry (no root translation) carries her 0.41 of the way to the point over its first 9 ticks: Wine
+// d250l40's two engagement_idle_turn_45 entries 68.6 of 166 and 40.2 of 98.3 [I: fitted, the warp of a kind-2 request's
+// crossfade window (0x43B870 case 3) is not decoded].
+constexpr float kTurnShare = 0.41f, kTurnShareSeconds = 9.0f / 60.0f;
+// The standing turns start 250 / 300 time units before their first key (Wine d250l40: 21 and 22 ticks for 16 ticks of
+// engagement_idle_turn_45), the walks at once (d450: engagement_walk_one_step's 52 ticks in 53) [I: the node's blend
+// for the request is not decoded; 5 ticks].
+constexpr double kTurnLead = 5.0 / 60.0;
+} // namespace
+
+bool Player::approach(const UsePose& p) {
+    if (!canInteract()) return false;
+    walkUp_ = {};
+    walkUp_.pose = p;
+    const vec2 to = xy(p.pos - s_.pos);
+    walkUp_.dirYaw = glm::length(to) > 1e-3f ? yawOf(to) : p.yaw;
+    walkUp_.aimYaw = walkUp_.dirYaw;
+    s_.state = State::Use;
+    s_.vel = vec3(0);
+    settle_ = {};
+    walkUp_.phase = walkUpEntry() ? 1 : 2;
+    return true;
+}
+
+bool Player::walkUpEntry() {
+    WalkUp& w = walkUp_;
+    const float dist = glm::length(xy(w.pose.pos - s_.pos));
+    const bool near = dist < w.pose.range, facing = std::abs(wrapAngle(s_.yaw - w.pose.yaw)) < w.pose.facing;
+    if ((near && facing) || w.timer >= kWalkUpSeconds) return false; // S1390 -> the use (T2300); past the deadline as well
+    if (near) w.aimYaw = w.pose.yaw; // S1393's exit (action 1407): the facing becomes the aim
+    // 0x7389D0 EngagementAnim_SelectBestEntry_guess: an entry's end = her root + its clips' header alignment (rotated in turn), its turn
+    // their sum; score = |point - end| / |point - root| + |turn - (facing - yaw)| / 2 pi, + total length / 5000 time
+    // units within 0.05 of the best: the shorter wins [O decomp].
+    const vec3 target(vec2(w.pose.pos), s_.pos.z);
+    const float yawDiff = wrapAngle(w.pose.yaw - s_.yaw), d0 = std::max(glm::length(target - s_.pos), 1e-3f);
+    int best = -1;
+    float bestScore = 1e30f, bestLen = 0;
+    for (int i = 0; i < int(std::size(kWalkUpEntries)); ++i) {
+        const WalkUpEntry& e = kWalkUpEntries[i];
+        vec3 end = s_.pos;
+        float turn = 0, len = 0;
+        bool ok = true;
+        for (const char* c : {e.a, e.b}) {
+            if (!c) continue;
+            const auto al = clipAlign(c, e.mirror);
+            const anim::Clip* clip = anims_.find(c);
+            if (!al || !clip) { ok = false; break; }
+            end += rotYaw(s_.yaw + turn, al->first), turn += al->second;
+            len += float(clip->keyCount) * float(clip->timePerKey);
+        }
+        if (!ok) continue;
+        end.z = s_.pos.z;
+        const float score = glm::length(target - end) / d0 + std::abs(wrapAngle(turn - yawDiff)) / (2 * kPi), total = score + len / 5000.0f;
+        if (total < bestScore + 0.05f && (bestScore > total || len < bestLen)) best = i, bestScore = score, bestLen = len;
+    }
+    if (best < 0) return false; // no engagement clips: the use as she stands
+    const WalkUpEntry& e = kWalkUpEntries[best];
+    w.entry.clear();
+    w.entry.emplace_back(e.a, e.mirror);
+    if (e.b) w.entry.emplace_back(e.b, e.mirror);
+    // the entry's clips as they run (each from its request's start; a lead holds its first frame), and where they alone
+    // would leave her: the warp spreads the rest over the entry
+    w.total = 0;
+    vec3 rawEnd = s_.pos;
+    float rawTurn = 0;
+    for (const auto& [c, m] : w.entry) {
+        const anim::Clip* clip = anims_.find(c);
+        w.total += float(clip->durationSeconds() + (c.find("idle_turn") != std::string::npos ? kTurnLead : 0.0));
+        const auto r = rootSpan(c, 0, clip->durationSeconds(), m); // the root as the clip moves it (walkUpTick's raw*)
+        rawEnd += rotYaw(s_.yaw + rawTurn, r->first), rawTurn += r->second;
+    }
+    w.translates = glm::length(xy(rawEnd - s_.pos)) > 50.0f; // the walks; the turns carry 0..22 [I]
+    w.start = w.rawPos = s_.pos, w.rawYaw = w.clipBase = s_.yaw;
+    w.fixPos = w.translates ? target - vec3(vec2(rawEnd), s_.pos.z) : (target - s_.pos) * kTurnShare;
+    w.fixPos.z = 0;
+    w.fixYaw = wrapAngle(w.aimYaw - (s_.yaw + rawTurn));
+    w.elapsed = 0, w.clip = 0;
+    startWalkUpClip();
+    return true;
+}
+
+void Player::startWalkUpClip() {
+    const auto& [c, m] = walkUp_.entry[walkUp_.clip];
+    s_.clip.clear();
+    play(c, false, 1, m);
+    s_.clipTime = s_.clipStart = c.find("idle_turn") != std::string::npos ? -kTurnLead : 0.0; // held at its first frame
+}
+
+void Player::walkUpTick(float dt) {
+    WalkUp& w = walkUp_;
+    w.timer += dt, w.elapsed += dt;
+    const double t0 = s_.clipTime;
+    advanceClip(dt);
+    if (const auto r = rootSpan(s_.clip, t0, s_.clipTime, s_.mirror)) {
+        w.rawPos += rotYaw(w.clipBase, r->first);
+        w.rawYaw += r->second;
+    }
+    const float p = std::min(w.elapsed / std::max(w.total, 1e-3f), 1.0f);
+    const float share = w.translates ? p : std::min(w.elapsed / kTurnShareSeconds, 1.0f);
+    vec3 pos = w.rawPos + w.fixPos * share;
+    if (const auto g = col_.groundProbe(vec3(vec2(pos), s_.pos.z + t_.stepUp), 2 * t_.stepUp); g && g->normal.z >= t_.slideMinNormalZ)
+        pos.z = g->point.z;
+    else
+        pos.z = s_.pos.z;
+    s_.pos = pos;
+    s_.yaw = wrapAngle(w.rawYaw + w.fixYaw * p);
+    if (!clipDone()) return;
+    if (++w.clip < w.entry.size()) { // the entry's next clip, from where the last one turned her
+        w.clipBase = w.rawYaw;
+        startWalkUpClip();
+        return;
+    }
+    if (!walkUpEntry()) w.phase = 2, play("ng_idle", true);
 }
 
 // [O] lara.drm requests 60 obj_block_grab, 61 obj_block_idle, 62 / 58 obj_block_front/left/right/back, 1452
@@ -4003,7 +4142,14 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     case State::Knocked:
         actTick(dt);
         break;
-    case State::Use: // in place, input locked (the interaction clips have no root motion)
+    case State::Use: // input locked; the interaction clips have no root motion
+        if (walkUp_.phase == 1) { walkUpTick(dt); break; }
+        if (walkUp_.phase == 2) { walkUp_ = {}, s_.state = State::Idle; break; } // at the point and nothing to use: she stands
+        if (settle_.left > 0) { // use()'s slide onto the stand point (S1411: linear over the record's frames, Wine 4525)
+            const float k = std::min(dt / settle_.left, 1.0f);
+            s_.pos += (settle_.to - s_.pos) * k, s_.yaw = wrapAngle(s_.yaw + wrapAngle(settle_.yaw - s_.yaw) * k);
+            settle_.left -= dt;
+        }
         advanceClip(dt);
         if (clipDone()) { s_.state = State::Idle; play("ng_idle", true); }
         break;

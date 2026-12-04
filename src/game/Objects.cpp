@@ -998,16 +998,22 @@ std::set<int32_t> World::switchedObjects() const {
 
 // Lara's side of a switch (docs/GAMEPLAY.md "Interactions"). [O] The switch's DRM carries her clip (Object::laraClip,
 // AnimLibrary "use:<id>"), without root motion; the use handler still runs when the switch's own clip ends (src/script).
-// [O] Where she stands: tru.exe 0x6F4740 Engagement_ComputeStandPoint takes the point of the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint; a box:
-// 0x46AE20 Collision_BoxClosestPoint) and the shape's normal there, made horizontal (|z| < 1 -> 0). [I] She stands useDistance (engagement record
-// +0x44 useDistance) out of that point along that normal, facing it; the box is queried at its own centre height. Wine (l3_main_bedroom
-// switch 4525, useDistance 135): she ends 174.0 out of its origin and 3.0 aside; this rule 179.4 / 1.6, the old one
-// (useDistance out of the origin) 135. Switches without a solid box: useDistance out of the origin along the local
-// horizontal axis she is most along [I]. Switches without a clip of their own (l4_ballcourt pole lever 6502) play the
+// Where she stands: after her walk-up (World::usePose, Player::approach) the record's stand pose, the switch's HInfo
+// marker [O 0x703B50 Engagement_ComputeSwitchUsePose_guess, Wine 4525]. Without one [I]: useDistance (engagement record +0x44) out of the point of the
+// switch's solid collision boxes nearest her (0x6F4740 Engagement_ComputeStandPoint's query) along that face's horizontal normal, facing it, the box queried at
+// its own centre height; without a solid box, useDistance out of its origin along the local horizontal axis she is
+// most along. Switches without a clip of their own (l4_ballcourt pole lever 6502) play the
 // button press as she stands.
 void World::useSwitchClip(const script::Object& o) {
     const auto& s = player_.state();
     const std::string own = "use:" + std::to_string(o.laraClip);
+    if (pendingUse_.uid) { // after her walk-up: at the record's stand point, the last stretch a slide while the clip plays
+        const PendingUse p = std::exchange(pendingUse_, {});
+        if (p.uid == o.uid) {
+            player_.use(o.laraClip && anims_.find(own) ? own : std::string("use:2441"), vec3(vec2(p.pos), s.pos.z), p.yaw, p.settle);
+            return;
+        }
+    }
     if (!o.laraClip || !anims_.find(own)) {
         player_.use("use:2441", s.pos, s.yaw);
         return;
@@ -3383,7 +3389,26 @@ void World::collectJointSounds(float dt) {
 // high from its origin up, cone 95 degrees about its front): objects carrying such records are marked
 // (script::Object::useRecords) and the one she engages on this press is returned (0 none). Empty-handed only: a held
 // portable admits kinds 3 / 5 / 7 (World::engaged). l1_seafloor eye pieces 231-233 [O data: one kind-8 record each].
+std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e) {
+    if (e.poseType != 3 || e.poseMarker < 0) return std::nullopt;
+    const auto m = markerFrame(o, e.poseMarker);
+    if (!m) return std::nullopt;
+    // [O decomp 0x703B50] the marker's point (+ the record's offset, in the marker's frame [I]: zero in every switch
+    // seen), facing against the marker's Y axis. l3_main_bedroom switch 4525: marker 10 (174.47, 0, 336.53) turned -90
+    // about Z: Wine ends her at (-8507.17, -8314.97) facing 169.84, this point to 2-3 units [O-runtime].
+    const vec3 at = vec3(*m * glm::vec4(e.poseOffset, 1)), y = vec3((*m)[1]);
+    Player::UsePose p;
+    p.pos = at;
+    p.yaw = std::atan2(-y.y, -y.x);
+    if (e.useDistance > 0) p.range = e.useDistance;
+    if (e.facing > 0) p.facing = e.facing;
+    return p;
+}
+
 int32_t World::engagedUse(bool pressed) {
+    // a walk-up done (Player::approach): its switch's use starts now (S1411)
+    if (pendingUse_.uid && player_.state().state != State::Use) pendingUse_ = {}; // cut short (a hit, a fall)
+    if (pendingUse_.uid && player_.approachDone()) return pendingUse_.uid;
     if (!pressed) return 0;
     for (const auto& o : script_.objects()) {
         const bool sw = o.kind == script::Kind::Switch;
@@ -3412,6 +3437,11 @@ int32_t World::engagedUse(bool pressed) {
     // switches as before the records: in whatever state her press comes (walking up, landing, swimming at the Arctic
     // sea's wheels); the anim-graph objects standing or swimming [I: both]
     const auto* o = script_.find(e.uid);
+    if (o && o->kind == script::Kind::Switch)
+        if (const auto pose = usePose(*o, *e.record); pose && player_.approach(*pose)) { // she walks up first
+            pendingUse_ = {e.uid, pose->pos, pose->yaw, float(std::max(e.record->settleFrames, 0)) / 30.0f};
+            return player_.approachDone() ? e.uid : 0;
+        }
     return (o && o->kind == script::Kind::Switch) || carryReady() ? e.uid : 0;
 }
 

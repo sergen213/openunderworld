@@ -130,6 +130,10 @@ std::optional<EngagementSet> engagementSetAt(const cdc::Section& ob, uint32_t se
         g.centre = vec3(f32(q + 0x14), f32(q + 0x18), f32(q + 0x1C)) * kCm;
         g.radius = f32(q + 0x20) * kCm, g.height = f32(q + 0x24) * kCm;
         g.heading = glm::radians(f32(q + 0x28)), g.half = glm::radians(f32(q + 0x2C));
+        g.poseType = int32_t(u32(q + 0x30)), g.poseMarker = int32_t(u32(q + 0x34));
+        g.poseOffset = vec3(f32(q + 0x38), f32(q + 0x3C), f32(q + 0x40)) * kCm;
+        g.useDistance = f32(q + 0x44), g.facing = glm::radians(f32(q + 0x48));
+        g.settleFrames = int32_t(u32(q + 0x4C)), g.noAlign = int32_t(u32(q + 0x50));
         if (const auto ids = cdc::internalPointer(ob, q + 0x6C))
             for (uint32_t k = 0; k < u32(q + 0x70) && k < 16 && *ids + 2 * k + 2 <= ob.data.size(); ++k)
                 g.needs.push_back(at<uint16_t>(ob, *ids + 2 * k));

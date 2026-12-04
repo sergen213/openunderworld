@@ -4942,8 +4942,10 @@ TEST(GameReal, ElevatorUberCommandCreatesMovingCollision) {
     Actions use;
     use.interact = true;
     for (int i = 0; i < 30; ++i) w.tick(use);
-    for (int i = 0; i < 120; ++i) w.tick({});
-    EXPECT_NE(it->transform, initial);
+    // her walk-up (20 ticks from the switch's origin), the switch's clip, then the elevator's rumble (~60 ticks)
+    bool moved = false;
+    for (int i = 0; i < 300 && !moved; ++i) w.tick({}), moved = it->transform != initial;
+    EXPECT_TRUE(moved);
 }
 
 // l7_yggdrasil_end natla_end_mover 8404: intro +0x68 path (200 Bezier keys, loop from the start, 0x5BA280). Its world
@@ -5630,11 +5632,13 @@ TEST(GameReal, LaraPlaysInteractionClips) {
         EXPECT_EQ(s.state, game::State::Use);
         EXPECT_EQ(s.clip, "use:" + std::to_string(sw->laraClip));
         EXPECT_EQ(s.clip, "use:2605") << "obj_pull_lever";
-        // Wine (tru.exe, prologue frame): she ends 174.0 out of the switch's origin along its +X and 3.0 aside; the box rule
-        // (World::useSwitchClip) gives 179.4 / 1.6.
+        // Within the record's 135 of its stand point (HInfo marker 10) and facing it: the use at once, her last stretch a
+        // 6-tick slide (record +0x4C 3 frames). Wine (tru.exe, prologue frame): she ends at (-8507.17, -8314.97) facing
+        // 169.84 degrees, 176.4 out of the switch's origin along its +X and 4.9 aside.
+        for (int i = 0; i < 6; ++i) w->tick({});
         const glm::vec2 lx(std::cos(sw->rot.z), std::sin(sw->rot.z)), rel(glm::vec2(s.pos - sw->pos));
-        EXPECT_NEAR(glm::dot(rel, lx), 174.0f, 6.0f);
-        EXPECT_NEAR(glm::dot(rel, glm::vec2(-lx.y, lx.x)), -3.0f, 3.0f);
+        EXPECT_NEAR(glm::dot(rel, lx), 176.4f, 3.0f);
+        EXPECT_NEAR(glm::dot(rel, glm::vec2(-lx.y, lx.x)), -4.9f, 3.0f);
         bool fired = false;
         for (int i = 0; i < 200 && !fired; ++i) {
             w->tick(i % 2 ? use : game::Actions{}); // presses are ignored while the clip plays
@@ -5678,6 +5682,41 @@ TEST(GameReal, LaraPlaysInteractionClips) {
             break;
         }
         EXPECT_TRUE(pushed);
+    }
+}
+
+// The walk-up to a switch (docs/GAMEPLAY.md "Walking up to a switch"): further than the use record's 135 from its stand
+// point or facing away, Lara walks / turns there on lara.drm's engagement clips first, then plays the use clip.
+// tru.exe under Wine at l3_main_bedroom switch 4525 (lockstep chart traces, 60 Hz, press on tick 10), prologue frame:
+// 270 out facing it: engagement_walk_one_step for 53 ticks, the use (S1411) on tick 63; 166 out 40 degrees off:
+// engagement_idle_turn_45 twice, the use on tick 53. Both end at (-8507.17, -8314.97) facing 169.84 degrees.
+TEST(GameReal, LaraWalksUpToSwitch) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::Actions use;
+    use.interact = true;
+    struct Case { glm::vec2 at; float yawDeg; const char* first; int useTick; };
+    const Case cases[] = {{{-8236.8f, -8358.2f}, 169.9f, "engagement_walk_one_step", 53},
+                          {{-8463.0f, -8154.6f}, -150.1f, "engagement_idle_turn_45", 43}};
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.first);
+        const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{c.at.x, c.at.y, 1767}, glm::radians(c.yawDeg)})();
+        w->tick({});
+        ASSERT_TRUE(w->script().find(4525));
+        w->tick(use);
+        EXPECT_EQ(w->player().state().state, game::State::Use);
+        EXPECT_EQ(w->player().state().clip, c.first);
+        int used = -1;
+        for (int i = 1; i < 300 && used < 0; ++i) {
+            w->tick({});
+            if (w->player().state().clip == "use:2605") used = i;
+            else EXPECT_EQ(w->player().state().state, game::State::Use) << "tick " << i;
+        }
+        EXPECT_NEAR(used, c.useTick, 6) << "the use clip starts once she is there";
+        for (int i = 0; i < 6; ++i) w->tick({});
+        const auto& s = w->player().state();
+        EXPECT_LT(glm::length(glm::vec2(s.pos) - glm::vec2(-8507.17f, -8314.97f)), 4.0f) << s.pos.x << " " << s.pos.y;
+        EXPECT_NEAR(glm::degrees(s.yaw), 169.84f, 1.5f);
     }
 }
 
@@ -5885,9 +5924,9 @@ TEST(GameReal, ElevatorUberIndependentOfRenderRate) {
     for (const auto& in : formats::parseUnit(*game::loadUnitData(bf, "l2_puzzleroom").drm).intros)
         if (in.uniqueId == 2961) at = {in.position[0], in.position[1], in.position[2]};
     const auto input = game::InputScript::parse("1.0 interact 1\n1.5 interact 0\n");
-    // 200 ticks: mid-way through the elevator's rumble transition (its section clip; the pole in hole 2969 still holds
-    // it, so the switch alone does not drop it).
-    const auto w = expectRateIndependent(worldMaker(bf, "l2_puzzleroom", game::Spawn{at, 0}), input, 200);
+    // 220 ticks: mid-way through the elevator's rumble transition (its section clip; the pole in hole 2969 still holds
+    // it, so the switch alone does not drop it), after her 20-tick walk-up from the switch's origin to its stand point.
+    const auto w = expectRateIndependent(worldMaker(bf, "l2_puzzleroom", game::Spawn{at, 0}), input, 220);
     const auto& d = w->collision().dynamics;
     const auto it = std::find_if(d.begin(), d.end(), [](const auto& x) { return x.id == 2973; });
     ASSERT_NE(it, d.end());

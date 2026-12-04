@@ -715,8 +715,20 @@ public:
     // Interactions (World): where they can start: on her feet (standing, walking, running, landing) or crouched, out of
     // the water. use() plays `clip` once in State::Use at `pos` facing `yaw` with the input locked, then Idle; false
     // (nothing changes) when she cannot interact or without the clip.
+    // `settle` > 0: she slides and turns onto pos / yaw linearly over that many seconds while the clip plays (the use's
+    // last alignment, 0x72C8A0 Player_UpdateStowAlignTarget_guess), else she is put there at once.
     bool canInteract() const;
-    bool use(std::string_view clip, vec3 pos, float yaw);
+    bool use(std::string_view clip, vec3 pos, float yaw, float settle = 0);
+    // The walk-up to a use record's stand point (State::Use, input locked; docs/GAMEPLAY.md "Walking up to a switch"):
+    // engagement clips of lara.drm anim-graph node 173 chosen and warped onto the point until she is within `range` of it
+    // and facing `yaw` within `facing` (radians), at most 3.5 s; then approachDone() until World starts the use (use(),
+    // else she stands). False when she cannot interact.
+    struct UsePose {
+        vec3 pos{0};
+        float yaw = 0, range = 135, facing = 0.4363323f;
+    };
+    bool approach(const UsePose& p);
+    bool approachDone() const { return walkUp_.phase == 2; }
     // Close combat / carried objects (Melee.cpp). act: `clip` once in `st` (State::Melee / Knocked) with its root motion
     // and the input locked, then Idle. launch: airborne at `vel` (units/s) playing `clip` (an evasive jump, thrown by a
     // blast); she lands as from any fall. setEncumbered: PlayerState::encumbered.
@@ -1070,6 +1082,23 @@ private:
     std::pair<int, int> lastReindex_{-1, -1};
     std::optional<vec3> ledgeHang_; // setLedgeHang()
     bool driveLanded_ = false; // driveLanded()
+    // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
+    // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
+    struct WalkUp {
+        int phase = 0;
+        UsePose pose;
+        float dirYaw = 0, aimYaw = 0, timer = 0;
+        std::vector<std::pair<std::string, bool>> entry;
+        size_t clip = 0;
+        float elapsed = 0, total = 0, clipBase = 0, rawYaw = 0;
+        vec3 start{0}, rawPos{0}, fixPos{0};
+        float fixYaw = 0;
+        bool translates = false;
+    } walkUp_;
+    struct Settle { vec3 to{0}; float yaw = 0, left = 0; } settle_; // use()'s slide
+    bool walkUpEntry();         // picks and starts the next entry; false: at the point
+    void walkUpTick(float dt);
+    void startWalkUpClip();      // the entry's clip walkUp_.clip, from its start
     // The crossfade window (0x441FB0 AnimLayer_StartClip's record r = *(L+0x7C), moved through by 0x43B870 AnimCrossfade_StepWindowMotion by the pattern's +0x18 mode):
     // mode 1 the speeds vOut / vIn along her forward axis, mode 2 the velocities vOutV / vInV (her frame), mode 0 the
     // incoming clip's root displacement `disp` (her frame) over the window.
@@ -1384,6 +1413,10 @@ public:
     bool pullGrappled(const Actions& a);
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
+    // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
+    struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; } pendingUse_;
+    // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
+    std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e);
     // Where object `uid`'s engagement records are now (world centres of its current sets; uber objects: every section's),
     // kind 0 = any live record. ou-game --autopilot steers Lara to them (app/game/Autopilot.hpp).
     std::vector<vec3> engagementCentres(int32_t uid, int kind = 0);
