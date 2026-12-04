@@ -51,7 +51,7 @@ json toJson(const SaveGame& s) {
     }
     json cp = nullptr;
     if (s.checkpoint) cp = {{"unit", s.checkpoint->unit}, {"id", s.checkpoint->id}};
-    return {
+    json j = {
         {"unit", s.unit},
         {"ticks", s.ticks},
         {"player", {{"state", std::string(game::stateName(p.state))}, {"pos", vec(p.pos)}, {"yaw", p.yaw}, {"vel", vec(p.vel)},
@@ -86,6 +86,8 @@ json toJson(const SaveGame& s) {
         {"objects", s.objects},
         {"reveal", reveal},
     };
+    if (!s.project.empty()) j["project"] = s.project; // absent without a project: such saves are as before
+    return j;
 }
 
 // Version 1 (development draft, docs/SAVES.md): no camera/collected/script, checkpoint was a bare intro id in
@@ -108,6 +110,10 @@ SaveGame fromJson(const json& j) {
     s.unit = j.at("unit").get<std::string>();
     if (s.unit.empty()) throw SaveError("empty unit");
     s.ticks = j.value("ticks", uint64_t(0));
+    if (const auto pr = j.find("project"); pr != j.end()) {
+        if (!pr->is_string()) throw SaveError("bad project " + pr->dump());
+        s.project = pr->get<std::string>();
+    }
     const json& p = j.at("player");
     auto& ps = s.player;
     ps.state = stateFromName(p.at("state").get<std::string>());

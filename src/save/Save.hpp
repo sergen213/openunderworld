@@ -56,6 +56,9 @@ struct SaveGame {
     nlohmann::json objects; // World::serializeObjects() (uber state machines, the carried portable); null (older saves) = afresh
     std::map<std::string, std::vector<glm::vec3>> reveal; // World::mapReveal (unit-frame points per unit)
     uint64_t ticks = 0;        // simulation ticks played when saved (informational)
+    // `ou-game --project DIR`: the editor project the save was made with ("<name> <content fingerprint>",
+    // app/game/PlayProject.hpp); empty = none (the key is then absent from the file: saves without a project are unchanged).
+    std::string project;
 };
 
 // World <-> SaveGame. capture() needs a streaming World (units() not empty).
