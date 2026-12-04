@@ -481,6 +481,25 @@ static ou::render::Image checkPreview(bool vulkan, const ou::scene::SceneData& p
     EXPECT_LT(meanAbsDiff(v.r->renderPreviewKept(7, posed, cam, 160, 120, {}, true), vulkan ? a : fresh), 0.01);
     EXPECT_LT(meanAbsDiff(v.r->renderPreviewKept(7, posed, cam, 160, 120, {}), fresh), 0.01);
     v.r->releasePreview(7);
+    // For the UI (renderPreviewUi): the image stays on the GPU (readPreview reads it back, row 0 at the top); a new pose
+    // shows at once, a size change hands out a new image; frames in between do not disturb it.
+    const ou::render::NativeTexture ui = v.r->renderPreviewUi(8, part, cam, 160, 120, {});
+    EXPECT_EQ(ui.api, vulkan ? ou::render::NativeUi::Api::Vulkan : ou::render::NativeUi::Api::OpenGL);
+    EXPECT_EQ(ui.width, 160u);
+    EXPECT_TRUE(vulkan ? ui.vkImageView && ui.vkLayout : ui.glTexture != 0);
+    EXPECT_LT(meanAbsDiff(v.r->readPreview(8), a), 0.01);
+    v.frame(o);
+    v.r->renderPreviewUi(8, posed, cam, 160, 120, {});
+    v.frame(o);
+    EXPECT_LT(meanAbsDiff(v.r->readPreview(8), fresh), 0.01);
+    const ou::render::NativeTexture bigger = v.r->renderPreviewUi(8, part, cam, 200, 150, {});
+    if (vulkan) EXPECT_NE(bigger.vkImageView, ui.vkImageView);
+    const ou::render::Image big = v.r->readPreview(8);
+    EXPECT_EQ(big.width, 200);
+    EXPECT_LT(meanAbsDiff(big, v.r->renderPreview(part, cam, 200, 150, {})), 0.01);
+    v.frame(o);
+    v.r->releasePreview(8);
+    EXPECT_TRUE(v.r->readPreview(8).rgb.empty());
     const ou::scene::TextureData& t = placeholder.textures.front();
     const ou::render::NativeTexture n = v.r->uiTexture(t.id);
     EXPECT_EQ(n.api, vulkan ? ou::render::NativeUi::Api::Vulkan : ou::render::NativeUi::Api::OpenGL);

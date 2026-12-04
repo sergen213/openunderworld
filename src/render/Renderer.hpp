@@ -491,6 +491,19 @@ public:
         return renderPreview(part, camera, w, h, look);
     }
     virtual void releasePreview(uint64_t slot) { (void)slot; }
+    // renderPreviewKept for a UI image (a preview shown every frame): the image stays on the GPU in `slot`, returned as
+    // a texture an app-side UI library samples (as uiTexture; row 0 at the top: uv (0,0) = top-left), defined for UI
+    // drawn through FrameOptions::nativeUi from this frame on. No CPU wait or readback: Vulkan orders the draw on the
+    // queue before the frame's UI pass and the slot's next draw after the frames that sampled it; GL by command order.
+    // The handle changes with the size or the part's layout; the old one stays valid for the frames already recorded
+    // (Vulkan buries it), then is freed. releasePreview(slot) / shutdown free the current one. api None = unsupported.
+    virtual NativeTexture renderPreviewUi(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h,
+                                          const FrameOptions& look) {
+        (void)slot, (void)part, (void)camera, (void)w, (void)h, (void)look;
+        return {};
+    }
+    // The slot's newest image read back, waiting for the GPU (tests, saving a preview); empty = none.
+    virtual Image readPreview(uint64_t slot) { (void)slot; return {}; }
     virtual void shutdown() = 0;
 };
 

@@ -2179,6 +2179,43 @@ public:
     }
     Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool pipelined) override {
         if (!device_ || w <= 0 || h <= 0) return {};
+        PreviewParts& p = submitKept(slot, part, camera, w, h, look, false);
+        if (!pipelined || p.last.width != w || p.last.height != h) collectPreview(p); // waits: this call's image
+        return p.last;
+    }
+    NativeTexture renderPreviewUi(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
+        if (!device_ || w <= 0 || h <= 0) return {};
+        const PreviewTargets& t = submitKept(slot, part, camera, w, h, look, true).targets;
+        return {.api = NativeUi::Api::Vulkan, .vkImageView = t.color.view, .vkSampler = sceneSampler_,
+                .vkLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, .width = uint32_t(w), .height = uint32_t(h), .mips = 1,
+                .format = uint32_t(VK_FORMAT_R8G8B8A8_UNORM)};
+    }
+    Image readPreview(uint64_t slot) override {
+        const auto it = keptPreviews_.find(slot);
+        if (it == keptPreviews_.end() || !it->second.targets.gen) return {};
+        PreviewParts& p = it->second;
+        collectPreview(p);
+        if (!p.uiDraw) return p.last;
+        const GpuImage& color = p.targets.color;
+        oneShot([&](VkCommandBuffer cmd) { // UI frames in flight may sample it: after them, and readable again for later ones
+            const VkImageMemoryBarrier2 toCopy = imageBarrier(color.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                                              0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            barriers(cmd, {&toCopy, 1});
+            copyPreviewOut(cmd, p.targets);
+            const VkImageMemoryBarrier2 back = imageBarrier(color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, 0,
+                                                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            barriers(cmd, {&back, 1});
+        });
+        return readTargets(p.targets);
+    }
+    void releasePreview(uint64_t slot) override {
+        if (const auto it = keptPreviews_.find(slot); it != keptPreviews_.end()) destroyPreview(it->second), keptPreviews_.erase(it);
+    }
+    // renderPreviewKept / renderPreviewUi: the slot's part made current, the draw submitted (not waited for). `ui`: the
+    // image is left SHADER_READ_ONLY for UI sampling instead of read back.
+    PreviewParts& submitKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool ui) {
         auto it = keptPreviews_.find(slot);
         const bool reuse = it != keptPreviews_.end() && it->second.layout == previewLayout(part);
         if (!reuse) {
@@ -2186,7 +2223,7 @@ public:
             it = keptPreviews_.insert_or_assign(slot, previewParts(part)).first;
         }
         PreviewParts& p = it->second;
-        collectPreview(p); // the previous call's draw (pipelined: normally done by now); its staging is free again
+        collectPreview(p); // the previous call's draw (pipelined / UI: normally done by now); its staging is free again
         if (reuse) // the same layout: the pose's vertices (copied in drawPreview) and the transforms only
             for (size_t i = 0; i < p.meshes.size(); ++i) {
                 const auto& m = part.meshes[p.source[i]];
@@ -2198,12 +2235,9 @@ public:
                 p.meshes[i].model = glm::make_mat4(m.transform);
             }
         if (p.targets.w != w || p.targets.h != h) destroyTargets(p.targets), p.targets = previewTargets(w, h);
-        std::tie(p.cmd, p.fence) = submitOneShot([&](VkCommandBuffer cmd) { recordPreview(cmd, p, p.targets, camera, look, reuse); });
-        if (!pipelined || p.last.width != w || p.last.height != h) collectPreview(p); // waits: this call's image
-        return p.last;
-    }
-    void releasePreview(uint64_t slot) override {
-        if (const auto it = keptPreviews_.find(slot); it != keptPreviews_.end()) destroyPreview(it->second), keptPreviews_.erase(it);
+        p.targets.ui |= ui, p.uiDraw = ui;
+        std::tie(p.cmd, p.fence) = submitOneShot([&](VkCommandBuffer cmd) { recordPreview(cmd, p, p.targets, camera, look, reuse, ui); });
+        return p;
     }
 
     PreviewTargets previewTargets(int w, int h) {
@@ -2211,16 +2245,22 @@ public:
         t.gen = newGeneration(0, 0), t.w = w, t.h = h;
         const uint32_t uw = uint32_t(w), uh = uint32_t(h);
         t.color = createImage(t.gen->memory, VK_FORMAT_R8G8B8A8_UNORM, uw, uh, 1,
-                              VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+                              VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                              VK_IMAGE_ASPECT_COLOR_BIT);
         t.depth = createImage(t.gen->memory, depthFormat_, uw, uh, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
                               VK_IMAGE_ASPECT_DEPTH_BIT);
         t.out = createBuffer(t.gen->memory, VkDeviceSize(uw) * uh * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         return t;
     }
-    // No draw into them is in flight (collectPreview / oneShot waited).
+    // No draw into them is in flight (collectPreview / oneShot waited). Handed to the UI: UI frames already recorded may
+    // still sample the colour image, so they go once those retired.
     void destroyTargets(PreviewTargets& t) {
         if (!t.gen) return;
+        if (t.ui) {
+            bury([this, t = std::exchange(t, {})]() mutable { t.ui = false, destroyTargets(t); });
+            return;
+        }
         destroyImage(t.color), destroyImage(t.depth);
         vkDestroyBuffer(device_, t.out.buffer, nullptr);
         t = {};
@@ -2230,15 +2270,26 @@ public:
         for (size_t i = 0, n = size_t(t.w) * t.h; i < n; ++i) std::memcpy(&img.rgb[i * 3], t.out.mapped + i * 4, 3);
         return img;
     }
-    // A kept part's draw in flight (renderPreviewKept): waited for, its image read back into p.last.
+    // A kept part's draw in flight (renderPreviewKept): waited for, its image read back into p.last (not for UI draws).
     void collectPreview(PreviewParts& p) {
         if (!p.fence) return;
         finishOneShot(std::exchange(p.cmd, VK_NULL_HANDLE), std::exchange(p.fence, VK_NULL_HANDLE));
-        p.last = readTargets(p.targets);
+        if (!p.uiDraw) p.last = readTargets(p.targets);
     }
-    // The preview draw into `t` and its readback into t.out. `vertices`: p.staging copied into the meshes first.
+    // t.color (TRANSFER_SRC) into t.out, visible to the host.
+    void copyPreviewOut(VkCommandBuffer cmd, const PreviewTargets& t) {
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {uint32_t(t.w), uint32_t(t.h), 1};
+        vkCmdCopyImageToBuffer(cmd, t.color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t.out.buffer, 1, &region);
+        const VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
+        barriers(cmd, {}, &host);
+    }
+    // The preview draw into `t` and its readback into t.out (`ui`: left SHADER_READ_ONLY for the UI instead).
+    // `vertices`: p.staging copied into the meshes first.
     void recordPreview(VkCommandBuffer cmd, PreviewParts& p, const PreviewTargets& t, const Camera& camera, const FrameOptions& look,
-                       bool vertices) {
+                       bool vertices, bool ui = false) {
         if (!previewOpaque_) createPreviewPipelines();
         const auto& tex = p.tex;
         const auto& meshes = p.meshes;
@@ -2246,7 +2297,6 @@ public:
         const uint32_t uw = uint32_t(w), uh = uint32_t(h);
         const GpuImage& color = t.color;
         const GpuImage& depth = t.depth;
-        const Buffer& out = t.out;
         std::vector<Pending> copies = std::exchange(p.copies, {});
         const glm::mat4 zRemap(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 1);
         const glm::mat4 viewProj = zRemap * camera.projection(float(w) / float(h)) * camera.view();
@@ -2266,7 +2316,9 @@ public:
             barriers(cmd, {}, &toVertex);
         }
         const VkImageMemoryBarrier2 toTarget[] = {
-            imageBarrier(color.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
+            // after earlier UI frames' sampling and readback copies of the slot's image (queue submission order)
+            imageBarrier(color.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT, 0,
                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT),
             imageBarrier(depth.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
                          VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -2312,19 +2364,21 @@ public:
             }
         }
         vkCmdEndRendering(cmd);
+        if (ui) {
+            const VkImageMemoryBarrier2 toUi = imageBarrier(color.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            return barriers(cmd, {&toUi, 1});
+        }
         const VkImageMemoryBarrier2 toCopy = imageBarrier(color.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
                                                           VK_ACCESS_2_TRANSFER_READ_BIT);
         barriers(cmd, {&toCopy, 1});
-        VkBufferImageCopy region{};
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageExtent = {uw, uh, 1};
-        vkCmdCopyImageToBuffer(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.buffer, 1, &region);
-        const VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT,
-                                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
-        barriers(cmd, {}, &host);
+        copyPreviewOut(cmd, t);
     }
     bool fsrSupported() const override { return device_ && fsrReason_.empty(); }
     bool antiLagSupported() const override { return antiLagUpdate_ != nullptr; }
@@ -6408,6 +6462,7 @@ private:
         GpuImage color, depth;
         Buffer out;
         int w = 0, h = 0;
+        bool ui = false; // handed to the UI (renderPreviewUi): destroyed after the frames that may sample it (bury)
     };
     struct PreviewParts {
         std::shared_ptr<Generation> gen;
@@ -6422,6 +6477,7 @@ private:
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;
         Image last;
+        bool uiDraw = false; // the newest draw was renderPreviewUi's: its image stays on the GPU (readPreview copies it)
     };
     std::map<uint64_t, PreviewParts> keptPreviews_; // renderPreviewKept slots
     static constexpr size_t kPartBytesPerFrame = size_t(8) << 20; // ~1 ms of memcpy + create per frame

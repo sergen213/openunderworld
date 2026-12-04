@@ -633,6 +633,11 @@ struct PreviewParts {
     std::vector<GpuMesh> meshes;
     std::vector<size_t> source; // part.meshes index of each
     uint64_t layout = 0;        // previewLayout
+    // renderPreviewUi's target (row 0 = the image's top), kept while the size stays
+    Texture uiColor;
+    Renderbuffer uiDepth;
+    Framebuffer uiFbo;
+    int uiW = 0, uiH = 0;
 };
 
 struct Resources {
@@ -1493,24 +1498,60 @@ public:
     }
     Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool) override {
         if (!res_ || w <= 0 || h <= 0) return {};
-        auto it = res_->keptPreviews.find(slot);
-        if (it == res_->keptPreviews.end() || it->second.layout != previewLayout(part)) {
-            it = res_->keptPreviews.insert_or_assign(slot, previewParts(part)).first;
-        } else { // the same layout: the pose's vertices and the transforms only
-            PreviewParts& p = it->second;
-            for (size_t i = 0; i < p.meshes.size(); ++i) {
-                const auto& m = part.meshes[p.source[i]];
-                glNamedBufferSubData(p.meshes[i].vbo.get(), 0, GLsizeiptr(m.vertices.size() * sizeof(scene::Vertex)), m.vertices.data());
-                p.meshes[i].model = glm::make_mat4(m.transform);
-            }
+        return drawPreview(keptParts(slot, part), camera, w, h, look);
+    }
+    NativeTexture renderPreviewUi(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
+        if (!res_ || w <= 0 || h <= 0) return {};
+        PreviewParts& p = keptParts(slot, part);
+        if (p.uiW != w || p.uiH != h) { // GL orders the old texture's deletion after the draws that sampled it
+            p.uiColor = newTexture();
+            glTextureStorage2D(p.uiColor.get(), 1, GL_RGBA8, w, h);
+            glTextureParameteri(p.uiColor.get(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTextureParameteri(p.uiColor.get(), GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            p.uiDepth = newRenderbuffer(0, GL_DEPTH_COMPONENT24, w, h);
+            p.uiFbo = newFramebuffer();
+            glNamedFramebufferTexture(p.uiFbo.get(), GL_COLOR_ATTACHMENT0, p.uiColor.get(), 0);
+            glNamedFramebufferRenderbuffer(p.uiFbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, p.uiDepth.get());
+            p.uiW = w, p.uiH = h;
         }
-        return drawPreview(it->second, camera, w, h, look);
+        drawPreview(p, camera, w, h, look, p.uiFbo.get());
+        return {.api = NativeUi::Api::OpenGL, .glTexture = p.uiColor.get(), .width = uint32_t(w), .height = uint32_t(h), .mips = 1,
+                .format = GL_RGBA8};
+    }
+    Image readPreview(uint64_t slot) override {
+        if (!res_) return {};
+        const auto it = res_->keptPreviews.find(slot);
+        if (it == res_->keptPreviews.end() || !it->second.uiFbo.get()) return {};
+        const PreviewParts& p = it->second;
+        Image img{p.uiW, p.uiH, std::vector<uint8_t>(size_t(p.uiW) * p.uiH * 3)};
+        GLint pack = 0;
+        glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glGetTextureImage(p.uiColor.get(), 0, GL_RGB, GL_UNSIGNED_BYTE, GLsizei(img.rgb.size()), img.rgb.data()); // row 0 = top
+        glPixelStorei(GL_PACK_ALIGNMENT, pack);
+        return img;
     }
     void releasePreview(uint64_t slot) override {
         if (res_) res_->keptPreviews.erase(slot);
     }
+    // The slot's GPU copies for `part`: kept when the layout is the same (only the pose's vertices and the transforms
+    // sent), else made anew.
+    PreviewParts& keptParts(uint64_t slot, const scene::SceneData& part) {
+        auto it = res_->keptPreviews.find(slot);
+        if (it == res_->keptPreviews.end() || it->second.layout != previewLayout(part))
+            return res_->keptPreviews.insert_or_assign(slot, previewParts(part)).first->second;
+        PreviewParts& p = it->second;
+        for (size_t i = 0; i < p.meshes.size(); ++i) {
+            const auto& m = part.meshes[p.source[i]];
+            glNamedBufferSubData(p.meshes[i].vbo.get(), 0, GLsizeiptr(m.vertices.size() * sizeof(scene::Vertex)), m.vertices.data());
+            p.meshes[i].model = glm::make_mat4(m.transform);
+        }
+        return p;
+    }
 
-    Image drawPreview(const PreviewParts& parts, const Camera& camera, int w, int h, const FrameOptions& look) {
+    // `target` 0: into its own framebuffer, read back; else into that framebuffer upside down (row 0 = the image's top,
+    // as UI libraries sample) and not read back (empty image).
+    Image drawPreview(const PreviewParts& parts, const Camera& camera, int w, int h, const FrameOptions& look, GLuint target = 0) {
         Resources& r = *res_;
         if (!r.previewProgram.get()) {
             std::string error;
@@ -1521,12 +1562,18 @@ public:
         }
         const auto& tex = parts.tex;
         const auto& meshes = parts.meshes;
-        const Renderbuffer color = newRenderbuffer(0, GL_RGBA8, w, h), depth = newRenderbuffer(0, GL_DEPTH_COMPONENT24, w, h);
-        const Framebuffer fbo = newFramebuffer();
-        glNamedFramebufferRenderbuffer(fbo.get(), GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color.get());
-        glNamedFramebufferRenderbuffer(fbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth.get());
+        const bool ui = target != 0;
+        Renderbuffer color, depth;
+        Framebuffer fbo;
+        if (!ui) {
+            color = newRenderbuffer(0, GL_RGBA8, w, h), depth = newRenderbuffer(0, GL_DEPTH_COMPONENT24, w, h), fbo = newFramebuffer();
+            glNamedFramebufferRenderbuffer(fbo.get(), GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color.get());
+            glNamedFramebufferRenderbuffer(fbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth.get());
+            target = fbo.get();
+        }
 
-        GLint drawFbo = 0, readFbo = 0, program = 0, vao = 0, viewport[4] = {}, depthFunc = 0, src = 0, dst = 0, pack = 0;
+        GLint drawFbo = 0, readFbo = 0, program = 0, vao = 0, viewport[4] = {}, depthFunc = 0, src = 0, dst = 0, pack = 0, front = 0;
+        glGetIntegerv(GL_FRONT_FACE, &front);
         GLboolean depthMask = GL_TRUE, colorMask[4] = {};
         GLfloat clear[4] = {};
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo), glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
@@ -1539,7 +1586,8 @@ public:
         bool enabled[std::size(kCaps)];
         for (size_t i = 0; i < std::size(kCaps); ++i) enabled[i] = glIsEnabled(kCaps[i]);
 
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo.get());
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glFrontFace(ui ? GL_CW : GL_CCW); // the flip below mirrors the winding (the shader lights by gl_FrontFacing)
         glViewport(0, 0, w, h);
         for (GLenum c : kCaps) glDisable(c);
         glEnable(GL_DEPTH_TEST);
@@ -1548,7 +1596,8 @@ public:
         glClearColor(kPreviewBackground[0], kPreviewBackground[1], kPreviewBackground[2], 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glUseProgram(r.previewProgram.get());
-        const glm::mat4 viewProj = camera.projection(float(w) / float(h)) * camera.view();
+        const glm::mat4 flip = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, ui ? -1.0f : 1.0f, 1.0f)); // ui: row 0 = top
+        const glm::mat4 viewProj = flip * camera.projection(float(w) / float(h)) * camera.view();
         const glm::vec3 toLight = glm::normalize(-camera.forward() + 0.6f * camera.up + 0.4f * camera.right());
         glUniform4f(4, toLight.x, toLight.y, toLight.z, 0.0f);
         for (int pass = 0; pass < 2; ++pass) { // opaque (alpha-tested), then the blended submeshes over them
@@ -1570,17 +1619,20 @@ public:
                 }
             }
         }
-        Image img{w, h, std::vector<uint8_t>(size_t(w) * h * 3)};
-        std::vector<uint8_t> raw(img.rgb.size());
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, raw.data());
-        const size_t row = size_t(w) * 3;
-        for (int y = 0; y < h; ++y) // GL origin is bottom-left
-            std::copy_n(raw.data() + size_t(h - 1 - y) * row, row, img.rgb.data() + size_t(y) * row);
+        Image img;
+        if (!ui) {
+            img = {w, h, std::vector<uint8_t>(size_t(w) * h * 3)};
+            std::vector<uint8_t> raw(img.rgb.size());
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, raw.data());
+            const size_t row = size_t(w) * 3;
+            for (int y = 0; y < h; ++y) // GL origin is bottom-left
+                std::copy_n(raw.data() + size_t(h - 1 - y) * row, row, img.rgb.data() + size_t(y) * row);
+        }
 
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(drawFbo)), glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(readFbo));
         glUseProgram(GLuint(program)), glBindVertexArray(GLuint(vao));
-        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]), glFrontFace(GLenum(front));
         glDepthFunc(GLenum(depthFunc)), glDepthMask(depthMask), glBlendFunc(GLenum(src), GLenum(dst));
         glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
         glClearColor(clear[0], clear[1], clear[2], clear[3]);
