@@ -444,9 +444,13 @@ address,name,confidence,evidence
 0x7b9f4b,FMOD::Channel::setMode,medium,ChannelI::validate then FMOD::ChannelI::setMode
 0x7b9f6f,FMOD::Channel::getMode,medium,ChannelI::validate then FMOD::ChannelI::getMode
 0x7b9ff3,FMOD::DSPConnection::setMix,medium,validate (folded 0x7C4CD3) then FMOD::DSPConnectionI::setMix
+0x7ba4f7,FMOD::MemPool::free_guess,low,decompile: under the pool lock +0x140 clears the block bits of a pool allocation
+0x7ba8b8,FMOD::MemPool::close,medium,string ..\..\src\fmod_memory.cpp; frees the pool block when owned and clears its fields
+0x7ba949,FMOD::MemPool::init,medium,decompile: closes the old pool then aligns the caller buffer to 256 bytes and builds the block bitmap
 0x7baac8,FMOD::File::ReturnErrTagNotFound,high,decompile: returns FMOD_RESULT 0x4A (TagNotFound per FMOD_ErrorString)
 0x7babc9,FMOD::SystemI::getInstance,medium,decompile: finds the SystemI with index (+0x2552*4) in the global system list; used by FMOD::ChannelI::validate
 0x7bac01,FMOD::SystemI::validate,medium,decompile: null/out-pointer check then LinkedList_Contains of the system list; first call of every System API wrapper
+0x7bb88d,FMOD::SystemI::setUpPlugins,medium,string ..\..\src\fmod_systemi.cpp; allocates the 0x284-byte plugin factory and stores it at +0x93b4
 0x7bbc23,FMOD::SystemI::setOutput,medium,internal compares the output type with +0x4d4 and (re)creates the output plugin; called by the FMOD::System::setOutput wrapper 0x7B9620
 0x7bbd04,FMOD::SystemI::getOutput,medium,internal returns output type +0x4d4; called by the FMOD::System::getOutput wrapper 0x7B9644
 0x7bbd1e,FMOD::SystemI::setSoftwareFormat,medium,internal checks samplerate >= 8000 and channel counts <= 16 before init; called by the FMOD::System::setSoftwareFormat wrapper 0x7B970D
@@ -467,6 +471,8 @@ address,name,confidence,evidence
 0x7bc7e2,FMOD::SystemI::playDSP,medium,internal like playSound but for a DSP; caller SoundPlexOscillator_PlayDSP; called by the FMOD::System::playDSP wrapper 0x7B9965
 0x7bc8a3,FMOD::SystemI::getChannel,medium,internal builds the channel handle from system index +0x9548 and channel id; called by the FMOD::System::getChannel wrapper 0x7B9992
 0x7bc8da,FMOD::SystemI::getMasterChannelGroup,medium,internal returns +0x9568; called by the FMOD::System::getMasterChannelGroup wrapper 0x7B99B9
+0x7bc938,FMOD::SystemI::SetByteA1FC,medium,decompile: stores a byte at +0xa1fc
+0x7bc947,FMOD::SystemI::GetByteA1FC,medium,decompile: returns the byte at +0xa1fc through a pointer
 0x7bc95c,FMOD::SystemI::setReverbProperties_guess,low,decompile: reverb instance 0..3 (0x84 stride at +0x9b30) creates/updates the reverb unit
 0x7bcb51,FMOD::SystemI::getDSPHead,medium,decompile: returns the DSP head +0x1148; caller FMOD::ProfileDsp
 0x7bcb73,FMOD::SystemI::lockDSP,medium,decompile: enters the DSP critical section +0x113c
@@ -483,6 +489,7 @@ address,name,confidence,evidence
 0x7c09f0,FMOD::SystemI::update,medium,wrapper with no args called by Sound_Update every frame; called by the FMOD::System::update wrapper 0x7B9854
 0x7c0c24,FMOD::SystemI::createSound,medium,wrapper (name mode exinfo sound) called by the game sound loader; called by the FMOD::System::createSound wrapper 0x7B98BD
 0x7c1360,thunk_fmod_systemi_unk_7C0F18,high,decompile: body only calls fmod_systemi_unk_7C0F18
+0x7c1368,FMOD::SystemI::release,medium,decompile: the only implementation call of the public wrapper FMOD::System::release (0x7b95ff) after its handle validation
 0x7c13c6,FMOD::SystemI::init,medium,wrapper (maxchannels flags extradriverdata) from SOUND_InitFmod after the setup calls; called by the FMOD::System::init wrapper 0x7B982A
 0x7c1dab,FMOD::DSPI::ReturnErrInternal,high,decompile: returns FMOD_RESULT 0x21 (Internal per FMOD_ErrorString)
 0x7c351f,FMOD::DSPI::addInputInternal,medium,decompile: allocates a connection from the connection pool and links input/output lists; called by DSPI addInput slot +0x1C and ChannelGroupI
@@ -683,7 +690,7 @@ address,name,confidence,evidence
 0x7e6ff9,thunk_fmod_unk_7E6D4A,high,decompile: body only calls fmod_unk_7E6D4A
 0x7e7023,thunk_fmod_unk_7E6DC0,high,decompile: body only calls fmod_unk_7E6DC0
 0x7e7247,thunk_fmod_unk_7E7060,high,decompile: body only calls fmod_unk_7E7060
-0x7e73df,FMOD::Output::thunk_fmod_unk_7BA4F7,high,decompile: body only calls fmod_unk_7BA4F7
+0x7e73df,FMOD::Output::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
 0x7e8dca,FMOD::DSPFilter::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
 0x7e9d9c,FMOD::Sample::ReturnErrSubsounds,high,decompile: returns FMOD_RESULT 0x49 (Subsounds per FMOD_ErrorString)
 0x7e9da2,FMOD::Sample::ReturnErrNeedsSoftware,high,decompile: returns FMOD_RESULT 0x31 (NeedsSoftware per FMOD_ErrorString)
@@ -725,8 +732,8 @@ address,name,confidence,evidence
 0x7edadd,FMOD::ChannelStream::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
 0x7edd6d,FMOD::ChannelStream::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
 0x7eedfe,fmod_ReturnErrUnsupported_7EEDFE,high,decompile: returns FMOD_RESULT 0x4E (Unsupported per FMOD_ErrorString)
-0x7f0974,FMOD::ProfileCpu::thunk_fmod_unk_7BA4F7,high,decompile: body only calls fmod_unk_7BA4F7
-0x7f0fd7,FMOD::Plugin::thunk_fmod_unk_7BA4F7,high,decompile: body only calls fmod_unk_7BA4F7
+0x7f0974,FMOD::ProfileCpu::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
+0x7f0fd7,FMOD::Plugin::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
 0x7f1736,thunk_InterlockedExchange,high,decompile: body only calls InterlockedExchange
 0x7f27b5,FMOD::DSPCodec::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
 0x7f2889,fmod_ReturnOk_7F2889,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
