@@ -8,6 +8,47 @@ Experimental. OpenUnderworld loads the levels of your own copy of the game and l
 
 It is far from a complete game. Many puzzles and level transitions do not work yet, and a full play-through has not been verified. See [docs/ROADMAP.md](docs/ROADMAP.md) for the status of each area and [docs/PROGRESSION.md](docs/PROGRESSION.md) for the state of each chapter route.
 
+![The burning Croft Manor forecourt from the prologue, rendered by OpenUnderworld](docs/images/hero-burning-manor.jpg)
+
+## Screenshots and features
+
+All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080 with no upscaler: Enhanced preset, `--rt full --rt-quality high --ao rt --atmosphere high --shafts on`, and for the water shots the procedural ocean at high water detail (`--ocean procedural --water-detail high`). The full ray-traced set needs a GPU with ray queries; the default Enhanced preset uses ray-traced sun shadows and CORTAO AO. They read the files of a legally owned copy of the game. Lara, the levels and the textures are the original game's art; the repository and the releases contain none of it. Per-level and per-chapter status is in [docs/PROGRESSION.md](docs/PROGRESSION.md): a good-looking level is not a finished one.
+
+**Original main menu and all nine chapters.** The radial menu, its sounds and the looping `medsea_loop` movie are rebuilt from the game's own UI data. New Game starts the prologue, and any chapter or level can be started directly (`--chapter 0-8`, `--level`).
+
+![The radial main menu over the medsea_loop movie](docs/images/main-menu.jpg)
+
+**Enhanced water.** A procedural ocean (`--ocean procedural`) with waves, refraction, screen-space and ray-traced reflections, ripples, splashes and caustics on top of the game's own sea geometry. The `original` preset keeps the game's own water shaders. Left: the original look (`--preset original --rt off --ao off --water original`); right: Enhanced.
+
+![Original versus Enhanced water at the Thailand cliffs](docs/images/water-original-vs-enhanced.jpg)
+
+| | |
+|---|---|
+| ![Lara on the yacht in a turquoise cove](docs/images/yacht-cove.jpg) | ![Lara swimming underwater in caustic light](docs/images/underwater.jpg) |
+| Open water, cliffs and the yacht (chapter 2). | Underwater caustics and fog (chapter 7). |
+
+**Day and night cycle.** The game has no time of day; OpenUnderworld adds one. The sun and moon move on an arc, and ambient light, fog, sky, shadows, ray-traced lighting and the water follow them. `--time-of-day default|day|night|cycle` picks the lighting (`day` is 12:00, `night` 21:00, `cycle` runs a full 24 hours in `--day-length` real minutes). It applies to outdoor levels; caves, tombs, ship interiors and Croft Manor keep their own lighting.
+
+![Day and night at the Thailand cliffs and in the jungle hub](docs/images/day-night.jpg)
+
+**Ray-traced lighting (optional, Vulkan with ray queries).** Sun shadows, reflections, effect lights, global illumination and ambient occlusion by ray query (`--rt shadows|full`, `--ao rt`), with the CORTAO screen-space AO as the portable option. Without ray queries the renderer falls back to a cascaded shadow map.
+
+| | |
+|---|---|
+| ![A burning corridor lit by fire](docs/images/burning-corridor.jpg) | ![A dark chapel with a few lamps](docs/images/chapel.jpg) |
+| Fire-lit corridor in the main bedroom (prologue). | The Croft Manor chapel, lit by its few lamps. |
+
+**Atmosphere, weather and the original effects.** Aerial haze, light shafts, rain and snow (with optional snow accumulation) are layered on the game's own translated shaders, particles, ribbons and screen filters.
+
+| | |
+|---|---|
+| ![Overgrown ruins in the jungle hub](docs/images/jungle-hub.jpg) | ![A Helheim hall with a red glow ahead](docs/images/helheim.jpg) |
+| The jungle hub (chapter 2). | Helheim (chapter 7). |
+
+**Lara and the enemies** use the game's own skeletons and animations. Lara runs, climbs, swims, uses the grapple, fights and rides the motorcycle (see [Status](#status) for what is not finished).
+
+**Also built in:** Vulkan 1.3 and OpenGL 4.5+ renderers, AMD FSR upscaling and frame generation (Vulkan), a Qt launcher with controller rebinding, saves and signed self-updates, and ten text and voice languages. See [docs/RENDERING.md](docs/RENDERING.md) and [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
 ## Progress
 
 [![brief](https://sergen213.github.io/openunderworld/badge-brief.svg)](https://sergen213.github.io/openunderworld/)
@@ -91,6 +132,28 @@ Details, optional parts (AMD FSR, Qt launcher) and the viewer: [docs/BUILDING.md
 ## Contributing
 
 Changes are accepted only as pull requests, reviewed and merged by the maintainer. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+OpenUnderworld stands on other people's work. Licences and the exact files are in [docs/RESEARCH.md](docs/RESEARCH.md) §4 and §8 and in each folder under `third_party/`.
+
+**Code included or ported (third-party parts are MIT or CC0, notices kept):**
+
+- [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (MIT, © Advanced Micro Devices): FSR 3.1 upscaling and frame generation, vendored in `third_party/fidelityfx-sdk`.
+- [CORTAO](https://github.com/theagentd/CORTAO) by Daniel Isheden (MIT): the screen-space ray-traced ambient occlusion, vendored unmodified in `third_party/cortao`.
+- [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe (MIT): the physics engine, fetched at build time.
+- [NeuralSpecOcean](https://github.com/bgbg108555/NeuralSpecOcean) by Sheng Choi (MIT): the spectral ocean, the water colour palettes and optics, and the optional AgX-style tone map are ported from it.
+- [abyssal-garden](https://github.com/Noniv/abyssal-garden) by Noniv / Maksymilian Dendura (MIT): the underwater fog, caustics, Snell's window, bloom, marine snow and bubbles are ported from it.
+- [OpenGL-Water-Simulation](https://github.com/talvinckb/OpenGL-Water-Simulation) by Talvin Ackbaraly (MIT): the screen-space fluid rendering behind the water splashes is adapted from it.
+- ["Very fast procedural ocean"](https://www.shadertoy.com/view/MdXyzX) by afl_ext (MIT): its wave functions are ported into the Enhanced water shaders.
+- ["Realistic Water with Traced and Simple Reflection and Refraction V2"](https://godotshaders.com/shader/realistic-water-with-traced-and-simple-reflection-and-refraction-v2/) by smallcableboi (CC0): translated from Godot into the Enhanced water shader.
+- *Wars and Warriors: Joan of Arc* (same author, GPL-3.0): the first version of the water wave code.
+
+**Techniques and papers (written from the publications, no code copied):** Position Based Fluids (Macklin and Müller, 2013) and its kernels (Müller et al., 2003; Akinci et al., 2013) for the splash fluid; the Oklab colour space by Björn Ottosson and the [AgX](https://github.com/sobotka/AgX) working-space idea by Troy Sobotka for the tone map.
+
+**Format and reverse-engineering references (read for structure and addresses, no code copied):** [TRLAU-menu-hook](https://github.com/TheIndra55/TRLAU-menu-hook), [Yura](https://github.com/TheIndra55/Yura), [cdcResearch](https://github.com/TheIndra55/cdcResearch) and [cdcEngine](https://github.com/TheIndra55/cdcEngine) by TheIndra55, [ModLoader](https://github.com/TombRaiderModding/ModLoader), [BigfileLogger](https://github.com/TombRaiderModding/BigfileLogger) and [Templates](https://github.com/TombRaiderModding/Templates) from Tomb Raider Modding, [cdcEngineTools](https://github.com/Gh0stBlade/cdcEngineTools) by Gh0stBlade, [Gibbed.CrystalDynamics](https://github.com/gibbed/Gibbed.CrystalDynamics) by gibbed, and [vgmstream](https://github.com/vgmstream/vgmstream).
+
+**Libraries linked or used at build time:** [SDL3](https://libsdl.org/), [GLM](https://github.com/g-truc/glm), [libepoxy](https://github.com/anholt/libepoxy), [shaderc](https://github.com/google/shaderc), [libsodium](https://libsodium.org/), [OpenSSL](https://www.openssl.org/), [nlohmann/json](https://github.com/nlohmann/json), [zlib](https://zlib.net/), [libcurl](https://curl.se/), [Qt 6](https://www.qt.io/) (launcher), [FFmpeg](https://ffmpeg.org/) and [GoogleTest](https://github.com/google/googletest), each under its own licence.
 
 ## License
 
