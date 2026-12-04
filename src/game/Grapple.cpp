@@ -1,12 +1,12 @@
 // Grapple: throw at a *_ei_grapple_* anchor (World::grappleTarget selects it); roped she stands, walks and jumps on
 // the ground, off an edge or into a gap she hangs on the rope: a rope-constrained pendulum driven by tru.exe's swing
-// law (0x746F60: the stick along her facing pushes her the way she is moving), Interact + forward / back climbs the
+// law (0x746F60 PlayerGrapple_UpdateFreeSwing: the stick along her facing pushes her the way she is moving), Interact + forward / back climbs the
 // rope, left / right turns her; Jump leaps off. Feet on a wall it becomes a rappel (Interact + forward / back, run
-// along the wall with left / right, Jump leaps left / right / back off it; 0x745FA0), and from the ground a sideways
+// along the wall with left / right, Jump leaps left / right / back off it; 0x745FA0 PlayerGrapple_UpdateWallRappel), and from the ground a sideways
 // start runs onto the anchor's wall.
-// The rope bends round geometry and straightens again as tru.exe's (wrapRope: 0x6C8840 per frame -> 0x6C5490); it
+// The rope bends round geometry and straightens again as tru.exe's (wrapRope: 0x6C8840 GrappleRope_UpdatePerFrame per frame -> 0x6C5490 GrappleRope_WrapBends); it
 // swings her on its last bend. Overhangs: off a wall that recedes below her feet she drops into a free swing, and
-// climbing the rope beside a wall below the pivot she gets onto it (PlayerSC_Grapple::OverhangDetected 0x73AB70).
+// climbing the rope beside a wall below the pivot she gets onto it (PlayerSC_Grapple::OverhangDetected 0x73AB70 PlayerSC_Grapple_OverhangDetected).
 // The original runs the swing on a [GrappleRope] rigid body; ours is a point pendulum under the same forces.
 #include "game/Game.hpp"
 
@@ -19,37 +19,37 @@ namespace {
 vec2 xy(vec3 v) { return {v.x, v.y}; }
 float yawOf(vec2 d) { return std::atan2(d.y, d.x); }
 constexpr float kHandZ = 400.0f; // rope attaches this far above the root [I]
-// Rope inputs and swing law [O lara.drm player data, read by tru.exe 0x746F60 (hanging free) / 0x745FA0 (on a wall) /
-// 0x73C640 (jump-offs); per 30 Hz frame in the data, per second here]. Stick: dead below +0x9C8, "along her facing"
-// = |cos| of its angle from her facing over 1 - sin(+0x9CC = 12.5 deg), climbing / turning over 1 - sin(32.5 deg).
+// Rope inputs and swing law [O lara.drm player data, read by tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing (hanging free) / 0x745FA0 PlayerGrapple_UpdateWallRappel (on a wall) /
+// 0x73C640 PlayerGrapple_JumpOff (jump-offs); per 30 Hz frame in the data, per second here]. Stick: dead below +0x9C8 ropeStickDeadZone, "along her facing"
+// = |cos| of its angle from her facing over 1 - sin(+0x9CC unk9CC = 12.5 deg), climbing / turning over 1 - sin(32.5 deg).
 constexpr float kStickDead = 0.35f, kPumpAxis = 0.78356f, kClimbAxis = 0.46270f;
-constexpr float kPumpHold = 10.0f / 30.0f;   // +0x9D8: the swing stays driven this long after the stick leaves the axis
-constexpr float kPumpBackCut = 150.0f / 30.0f; // +0x9DC: the stick held back this long stops driving it
-constexpr float kRopeShort = 948.16693f, kRopeLong = 2844.50073f; // +0x8E4 / +0x8E8: the force table's rope lengths
+constexpr float kPumpHold = 10.0f / 30.0f;   // +0x9D8 swingDriveHoldFrames: the swing stays driven this long after the stick leaves the axis
+constexpr float kPumpBackCut = 150.0f / 30.0f; // +0x9DC swingStopFrames: the stick held back this long stops driving it
+constexpr float kRopeShort = 948.16693f, kRopeLong = 2844.50073f; // +0x8E4 ropeShortLength / +0x8E8 swimSpeed: the force table's rope lengths
 // Drive acceleration along her facing by free rope length (0 -> short, short -> long, long -> longest), units/frame^2:
 // moving forward +0xA10.. / moving backward +0xA18..
 constexpr float kPumpFwd[3][2] = {{3.00253f, 3.16056f}, {3.00253f, 3.16056f}, {4.26675f, 4.42478f}};
 constexpr float kPumpBack[3][2] = {{3.00253f, 3.00253f}, {3.31858f, 3.47661f}, {4.42478f, 4.74083f}};
 constexpr float kWallRun[3][2] = {{1.89633f, 2.52845f}, {3.16056f, 3.95070f}, {5.53097f, 6.32111f}}; // on a wall, x the stick sideways: +0x95C..
-constexpr float kWallMaxAngle = 0.9599311f, kWallMaxSpeed = 97.97725f * 30.0f; // +0x944 = 55 deg, +0x940
+constexpr float kWallMaxAngle = 0.9599311f, kWallMaxSpeed = 97.97725f * 30.0f; // +0x944 rappelWalkMaxAngle = 55 deg, +0x940
 // A force table's value for the free rope length `len` of a rope `longest` long, units/s^2.
 float ropeTable(const float (&tab)[3][2], float len, float longest) {
     const int seg = len < kRopeShort ? 0 : len < kRopeLong ? 1 : 2;
     const float lo = seg == 0 ? 0.0f : seg == 1 ? kRopeShort : kRopeLong, hi = seg == 0 ? kRopeShort : seg == 1 ? kRopeLong : std::max(longest, kRopeLong + 1.0f);
     return glm::mix(tab[seg][0], tab[seg][1], std::clamp((len - lo) / (hi - lo), 0.0f, 1.0f)) * 900.0f;
 }
-constexpr float kSwingMaxAngle = 0.7853982f; // +0xA04 = 45 deg from straight down: beyond it, going out, no drive but a brake
-constexpr float kClimbLockAngle = 0.6981317f; // +0x9EC = 40 deg: no rope climbing swung out farther
-constexpr float kOverBrake = 2.5f, kRestBrake = 1.0f, kSideBrake = 3.5f; // +0xA08 / +0x9E0 / +0xA0C: forces per velocity
-constexpr float kBodyMass = 55.0f;  // +0x8D8: the rope body's mass (0x72E5xx -> 0x6A48B0 -> 0x6A4570); the brakes divide by it
-constexpr float kBodyDamp = 0.022f; // +0x8DC: the body's own damping (0x4D8D00), per frame [I time base]
+constexpr float kSwingMaxAngle = 0.7853982f; // +0xA04 swingMaxAngle = 45 deg from straight down: beyond it, going out, no drive but a brake
+constexpr float kClimbLockAngle = 0.6981317f; // +0x9EC ropeClimbParam2 = 40 deg: no rope climbing swung out farther
+constexpr float kOverBrake = 2.5f, kRestBrake = 1.0f, kSideBrake = 3.5f; // +0xA08 swingOverBrake / +0x9E0 swingOutBrake / +0xA0C ropeSideBrake: forces per velocity
+constexpr float kBodyMass = 55.0f;  // +0x8D8 ropeBodyMass: the rope body's mass (0x72E5xx -> 0x6A48B0 Rope_CreateBodyAtTarget -> 0x6A4570 Rope_CreateBody); the brakes divide by it
+constexpr float kBodyDamp = 0.022f; // +0x8DC waterVolume: the body's own damping (0x4D8D00 RigidBody_SetLinearDamping), per frame [I time base]
 constexpr float kFreeMaxSpeed = 379.26675f * 30.0f;                         // +0xA00
-constexpr float kFreeAscend = 23.70417f * 30.0f, kFreeDescend = 41.08723f * 30.0f; // +0x9E4 / +0x9E8, x stick
-constexpr float kWallAscend = 34.76612f * 30.0f, kWallDescend = 44.24779f * 30.0f; // +0x924 / +0x928, x stick
-constexpr float kTurnRate = 3.5f * 30.0f * 0.017453292f, kTurnRamp = 50.0f / 30.0f; // +0x9F4 deg / frame, eased in over +0x9FC frames
-// Jump-offs (state chart S406 / S322 / S327 / S326, property 710 = 734 / 730 / 731): hanging free max(+0xA48, +0xA50 x
-// her horizontal speed) along her facing and max(+0xA4C, +0xA54 x her vertical speed) up; off a wall to its left /
-// right +0x994 along it, +0x998 up; back off it +0x9A4 out, +0x9A8 up.
+constexpr float kFreeAscend = 23.70417f * 30.0f, kFreeDescend = 41.08723f * 30.0f; // +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1, x stick
+constexpr float kWallAscend = 34.76612f * 30.0f, kWallDescend = 44.24779f * 30.0f; // +0x924 rappelAscendSpeed / +0x928 rappelDescendSpeed, x stick
+constexpr float kTurnRate = 3.5f * 30.0f * 0.017453292f, kTurnRamp = 50.0f / 30.0f; // +0x9F4 ropeTurnRate deg / frame, eased in over +0x9FC ropeTurnTime frames
+// Jump-offs (state chart S406 / S322 / S327 / S326, property 710 = 734 / 730 / 731): hanging free max(+0xA48 rappelJumpoffParams, +0xA50 ropeFreeJumpKeep x
+// her horizontal speed) along her facing and max(+0xA4C ropeFreeJumpUp, +0xA54 ropeFreeJumpKeepUp x her vertical speed) up; off a wall to its left /
+// right +0x994 wallJumpParams along it, +0x998 wallJumpSideUp up; back off it +0x9A4 wallJumpBackOut out, +0x9A8 wallJumpBackUp up.
 constexpr float kFreeJumpFwd = 63.21113f * 30.0f, kFreeJumpUp = 47.40834f * 30.0f, kFreeJumpKeep = 0.45f, kFreeJumpKeepUp = 0.85f;
 constexpr float kWallJumpSide = 45.82807f * 30.0f, kWallJumpBack = 53.72946f * 30.0f, kWallJumpUp = 44.24779f * 30.0f;
 constexpr float kHangClear = 316.0f; // her jump becomes a hang with no floor this near under her feet [I: GroundDetected 0x739D70 not decoded; over a standing jump's 202]
@@ -62,12 +62,12 @@ bool wallLand(std::string_view c) {
     return c.starts_with("grapple_rappel_wall_land") || c.starts_with("ng_ground_to_wallrun") || c == "grapple_rappel_free_overhang_ascend";
 }
 bool overhangDrop(std::string_view c) { return c.starts_with("grapple_rappel_overhang_descend"); }
-// Rope bends [O tru.exe]: segments are tested shortened at both ends by min(9.4815, 0.45 x length) (0x6B2CC0), a
-// new bend sits 7.90125 off the surface it touched, none within 15.8 (sqrt 249.719, 0x6A50B0) of another; a clear
-// bend slides toward its neighbours' line by 15 x the clear ticks (15..200) and goes once nearer than that (0x6B3570).
+// Rope bends [O tru.exe]: segments are tested shortened at both ends by min(9.4815, 0.45 x length) (0x6B2CC0 GrappleRope_TestSegmentTrimmed), a
+// new bend sits 7.90125 off the surface it touched, none within 15.8 (sqrt 249.719, 0x6A50B0 GrappleRope_IsBendPointFree) of another; a clear
+// bend slides toward its neighbours' line by 15 x the clear ticks (15..200) and goes once nearer than that (0x6B3570 RopeBend_UpdateAndRepin).
 constexpr float kRopeTrim = 9.481501f, kBendLift = 7.90125f, kBendApart2 = 249.719f;
-// OverhangDetected [O lara.drm player data]: on a wall, nothing within +0x984 (553.1) into it +0x980 (-110.6) below
-// her feet; hanging free, a wall within +0xA44 (63.2) at +0xA40 (316.1) over her root, 60..120 degrees from up, whose
+// OverhangDetected [O lara.drm player data]: on a wall, nothing within +0x984 overhangWallDepth (553.1) into it +0x980 grappleOverhangParams (-110.6) below
+// her feet; hanging free, a wall within +0xA44 overhangHangWallDist (63.2) at +0xA40 carrierVelocity (316.1) over her root, 60..120 degrees from up, whose
 // lip is more than 158.025 under the pivot.
 constexpr float kOverhangDrop = -110.6195f, kOverhangReach = 553.0974f, kOverhangUp = 316.0556f, kOverhangNear = 63.2111f;
 
@@ -118,12 +118,12 @@ float ropeBentLength(const PlayerState& s) {
     return l;
 }
 
-// tru.exe 0x6C5490 [O rules; one ray per segment instead of its 4.74-radius sphere casts, I]: first straighten from
+// tru.exe 0x6C5490 GrappleRope_WrapBends [O rules; one ray per segment instead of its 4.74-radius sphere casts, I]: first straighten from
 // the hand side (each bend whose neighbours see each other slides off, then goes), then bend the pivot -> hand segment
 // where it first touched between last tick's hand and this one. The total rope length stays: the free part between
 // the pivot and the hand takes up what the bends add or give back.
-// A bend on an object rides it (PlayerState::ropeBendOn): 0x6B3570 re-pins a touching bend body to the instance it
-// touches each frame (0x4E1260 with the instance's body +0x274) and a clear one to the world (0x4E1260 with body 0).
+// A bend on an object rides it (PlayerState::ropeBendOn): 0x6B3570 RopeBend_UpdateAndRepin re-pins a touching bend body to the instance it
+// touches each frame (0x4E1260 Joint_BindBodies with the instance's body +0x274) and a clear one to the world (0x4E1260 with body 0).
 void Player::wrapRope(vec3 oldHand, vec3 hand) {
     auto& s = s_;
     for (size_t k = 0; k < s.ropeBends; ++k)
@@ -252,7 +252,7 @@ void Player::releaseGrapple(bool jump) {
     play("NG_InAir_Feet_Forward_stage3", true);
 }
 
-// Jump on the rope [O tru.exe 0x73C640, chart S406 hanging free / S320 -> S322 / S327 / S326 on a wall]: she leaps off
+// Jump on the rope [O tru.exe 0x73C640 PlayerGrapple_JumpOff, chart S406 hanging free / S320 -> S322 / S327 / S326 on a wall]: she leaps off
 // with a launch of her own (the swing's speed counts only where 0.45 / 0.85 of it is more), hanging free along her
 // facing, on a wall to the side the stick is held (she turns to it and leaps along the wall) or back off it. The rope
 // is let go [I: the chart's jump-off states are outside its rope states; a kept rope would catch her again, T291].
@@ -534,7 +534,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     const float angle = ropeNow > 1.0f ? std::acos(std::clamp(-ropeV.z / ropeNow, -1.0f, 1.0f)) : 0.0f; // from straight down
     const bool outward = glm::dot(xy(ropeV), xy(vel)) > 0; // getting farther from under the pivot
     const vec2 f = xy(forward());
-    // The stick in its own frame, not the camera's (tru.exe reads the pad's angle and deflection, input +0x10 / +0x18):
+    // The stick in its own frame, not the camera's (tru.exe reads the pad's angle and deflection, input +0x10 stickAngle / +0x18 stickDeflection):
     // forward = along her facing, `side` > 0 = left.
     const float m = glm::length(a.move) < kStickDead ? 0.0f : std::min(1.0f, glm::length(a.move));
     const float fwd = m > 0 ? a.move.y / glm::length(a.move) : 0.0f, side = m > 0 ? -a.move.x / glm::length(a.move) : 0.0f;

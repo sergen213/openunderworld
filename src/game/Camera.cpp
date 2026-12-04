@@ -12,21 +12,21 @@ namespace ou::game {
 namespace {
 constexpr float kCameraBlendSeconds = 0.5f; // [I] blend from the last spline pose back to the orbit camera
 constexpr float kCameraHoldSeconds = 10.0f; // [I] safety: a finished spline nobody switches away from ends anyway
-constexpr uint32_t kAutoSplineCamera = 8;    // camera type of the AutoSplineCamera (0x7759F0: CameraManager +0xE4(8))
+constexpr uint32_t kAutoSplineCamera = 8;    // camera type of the AutoSplineCamera (0x7759F0 ScriptNative_autosplinecamera: CameraManager +0xE4(8))
 }
 
 struct SplineCamera {
-    // CameraSpline (0x60A000..0x60AF90): state 1 active, 2 paused, 3 done (names: 0x60A030).
+    // CameraSpline (0x60A000..0x60AF90): state 1 active, 2 paused, 3 done (names: 0x60A030 CameraSpline_DebugPrintState).
     struct Track {
         const formats::CameraSplineTrack* data = nullptr;
-        vec3 offset{0}; // unit offset + spline offset (0x60A3A0)
+        vec3 offset{0}; // unit offset + spline offset (0x60A3A0 CameraSpline_AddOffset)
         int state = 1, resume = 1;
         float pause = 0, time = 0, u = 0;
         size_t node = 0;
-        std::vector<float> lengths; // constant-speed mode: arc length of each segment (0x60A3F0, 128 steps)
-        float length = 0, duration = 0, scale = 1; // constant-speed seconds; key-time scale (0x60A270)
+        std::vector<float> lengths; // constant-speed mode: arc length of each segment (0x60A3F0 CameraSpline_ComputeSegmentLengths, 128 steps)
+        float length = 0, duration = 0, scale = 1; // constant-speed seconds; key-time scale (0x60A270 CameraSpline_RescaleDuration)
         vec3 pos{0};
-        const std::vector<formats::CameraSplineEvent>* events = nullptr; // pending key events (0x5E3100 / 0x5E25E0)
+        const std::vector<formats::CameraSplineEvent>* events = nullptr; // pending key events (0x5E3100 AutoSplineCamera_RunCameraKeyEvents / 0x5E25E0 SplineCamera_RunTargetEvents)
         size_t next = 0;
     };
     std::string unit;
@@ -37,7 +37,7 @@ struct SplineCamera {
     Track camera, target;
     bool hasTarget = false, ended = false, notified = false;
     float held = 0; // seconds since it finished
-    int fovMode = 0; // 0 spline FOV, 1 towards fovTo, 2 back from fovFrom (0x5E2950)
+    int fovMode = 0; // 0 spline FOV, 1 towards fovTo, 2 back from fovFrom (0x5E2950 AutoSplineCamera_UpdateFov)
     float fov = 50, fovTo = 0, fovFrom = 0, fovTime = 0, fovDuration = 0;
 };
 
@@ -45,20 +45,20 @@ namespace {
 
 vec3 v3(const float* f) { return {f[0], f[1], f[2]}; }
 
-// 0x5F7340: cubic Hermite through p0, p1 with tangents m0, m1.
+// 0x5F7340 Spline_HermiteEval: cubic Hermite through p0, p1 with tangents m0, m1.
 vec3 hermite(vec3 p0, vec3 m0, vec3 p1, vec3 m1, float u) {
     const float u2 = u * u, u3 = u2 * u;
     return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (u3 - u2) * m1 + (3 * u2 - 2 * u3) * p1;
 }
 
-// 0x60A880: the segment's 64-entry u16 ease curve at u.
+// 0x60A880 SplineTrack_EvalEaseCurve: the segment's 64-entry u16 ease curve at u.
 float ease(const formats::CameraSplineKey& k, float u) {
     const float x = std::clamp(u, 0.0f, 1.0f) * 63;
     const int i = int(x), j = std::min(i + 1, 63);
     return float(int(float(k.ease[j] - k.ease[i]) * (x - float(i)) + float(k.ease[i])) & 0xFFFF) / 65535.0f;
 }
 
-// 0x60A100: a target key may follow Lara.
+// 0x60A100 CameraSpline_GetKeyPosition: a target key may follow Lara.
 vec3 nodePos(const SplineCamera::Track& t, size_t i, vec3 lara) {
     const auto& k = t.data->keys[i];
     return k.followPlayer ? lara : v3(k.pos) + t.offset;
@@ -71,11 +71,11 @@ vec3 segment(const SplineCamera::Track& t, vec3 lara) {
                    v3(k[t.node + 1].tangent), t.u);
 }
 
-float trackLength(const formats::CameraSplineTrack& d) { // 0x60A240, seconds
+float trackLength(const formats::CameraSplineTrack& d) { // 0x60A240 SplineTrack_GetLength, seconds
     return d.mode == 2 ? d.duration : d.keys.empty() ? 0.0f : d.keys.back().time;
 }
 
-// 0x60AC00 / 0x60ADA0 setup, 0x60A310 reset to key 0, 0x60A350 play. `duration` > 0: 0x60A270 rescales the track
+// 0x60AC00 CameraSpline_SetupCameraTrack / 0x60ADA0 CameraSpline_SetupTargetTrack setup, 0x60A310 SplineTrack_Reset reset to key 0, 0x60A350 SplineTrack_Play play. `duration` > 0: 0x60A270 CameraSpline_RescaleDuration rescales the track
 // to that length (a target track fitted to its camera track).
 void setup(SplineCamera::Track& t, const formats::CameraSplineTrack& data, vec3 offset, float duration, vec3 lara) {
     t = {};
@@ -113,7 +113,7 @@ bool World::startSplineCamera(const std::string& unit, uint32_t index, uint32_t 
         splineCam_->unitOffset = u->offset;
     }
     SplineCamera& c = *splineCam_;
-    // 0x5E26F0: both tracks get unit offset + spline offset; a fitting target track takes the camera track's length.
+    // 0x5E26F0 AutoSplineCamera_Start: both tracks get unit offset + spline offset; a fitting target track takes the camera track's length.
     c.spline = &c.splines[index];
     c.value = value;
     c.ended = c.notified = false, c.held = 0;
@@ -133,7 +133,7 @@ bool World::cameraNative(int op, const std::string& unit, uint32_t index, uint32
     if (op == 0) return startSplineCamera(unit, index, value);
     if (op == 2) return (splineCam_ ? kAutoSplineCamera : 1u) == index;
     if (op == 3) return pushCameraData_ = index, true; // gamebase 50: the type-4 camera's data (not modelled: Script.cpp)
-    // op 1, CameraManager +0x50 (0x5EDFC0): switching to the AutoSplineCamera keeps the spline autosplinecamera 0
+    // op 1, CameraManager +0x50 (0x5EDFC0 CameraManager_SwitchType): switching to the AutoSplineCamera keeps the spline autosplinecamera 0
     // started (ours plays from there [I]: the exe updates it only while current); any other type leaves it.
     if (index != kAutoSplineCamera && splineCam_) splineCam_->ended = true;
     return true;
@@ -144,8 +144,8 @@ bool World::tickSplineCamera(float dt) {
     const auto self = splineCam_;
     SplineCamera& c = *self;
     const vec3 lara = player_.state().pos;
-    // Key event lists (camera 0x5E3100, target 0x5E25E0) run until one pauses the track. False: the camera spline
-    // switched (event 1, 0x5E26F0 with the event's spline) or ended.
+    // Key event lists (camera 0x5E3100 AutoSplineCamera_RunCameraKeyEvents, target 0x5E25E0 SplineCamera_RunTargetEvents) run until one pauses the track. False: the camera spline
+    // switched (event 1, 0x5E26F0 AutoSplineCamera_Start with the event's spline) or ended.
     auto runEvents = [&](SplineCamera::Track& t, bool camera) {
         for (int guard = 0; t.events && t.next < t.events->size() && t.state != 2 && guard < 64; ++guard) {
             const auto e = (*t.events)[t.next++];
@@ -156,13 +156,13 @@ bool World::tickSplineCamera(float dt) {
             if (camera && e.type == 2) { c.ended = true; return false; } // camera manager +0x50(1, 0) [I: back to gameplay]
             if (!camera && e.type == 1) c.fovMode = 1, c.fovTo = e.value, c.fovDuration = e.value2, c.fovTime = 0;
             if (!camera && e.type == 2) c.fovMode = 2, c.fovFrom = c.fov, c.fovDuration = e.value, c.fovTime = 0;
-            if (e.type == 3 && (t.state == 1 || t.state == 3)) t.resume = t.state, t.pause = e.value, t.state = 2; // 0x609FD0
+            if (e.type == 3 && (t.state == 1 || t.state == 3)) t.resume = t.state, t.pause = e.value, t.state = 2; // 0x609FD0 SplineTrack_Pause
             // 0 none, 7 [U] (0x5EE890 on its argument), 5/6 screen wipes: no shipped spline has them
         }
         return true;
     };
-    // 0x60AF90: paused tracks count down (0x60A000 resumes and the listener continues the event list); active ones
-    // advance by key times (0x60A950, modes 1/3) or at constant speed (0x60A540, mode 2).
+    // 0x60AF90 CameraSpline_Update: paused tracks count down (0x60A000 CameraSpline_Resume resumes and the listener continues the event list); active ones
+    // advance by key times (0x60A950 SplineTrack_AdvanceByKeyTimes, modes 1/3) or at constant speed (0x60A540 SplineTrack_AdvanceConstantSpeed, mode 2).
     auto advance = [&](SplineCamera::Track& t, bool camera) {
         if (t.state == 2) {
             if (t.pause < dt) t.pause = 0, t.state = t.resume, runEvents(t, camera);
@@ -201,7 +201,7 @@ bool World::tickSplineCamera(float dt) {
         t.time += dt;
         if (finished) {
             t.state = 3;
-            if (!enter(n - 1)) return false; // 0x5E3430: the last key's events (a final hold)
+            if (!enter(n - 1)) return false; // 0x5E3430 AutoSplineCamera::OnTrackEnd: the last key's events (a final hold)
         }
         return true;
     };
@@ -217,7 +217,7 @@ bool World::tickSplineCamera(float dt) {
     for (int i = 0; i < 8 && !runEvents(c.camera, true); ++i)
         if (c.ended) return end();
     if (c.camera.state == 3) {
-        // 0x5E2CA0: dispatchers are told once; the camera holds its last pose until a script switches cameras
+        // 0x5E2CA0 AutoSplineCamera_NotifyDone: dispatchers are told once; the camera holds its last pose until a script switches cameras
         // (gamebase 52, the reveal scripts' done callbacks).
         if (!c.notified) {
             c.notified = true;
@@ -228,8 +228,8 @@ bool World::tickSplineCamera(float dt) {
         return true;
     }
     if (!advance(c.camera, true)) return c.ended ? end() : true;
-    // Orientation: slerp of the keys' quaternions over the segment (0x5E2510 -> 0x49D860); local x right, y down,
-    // z forward. A target track replaces the view direction (look-at, 0x5E2AB0) keeping the roll reference.
+    // Orientation: slerp of the keys' quaternions over the segment (0x5E2510 SplineTrack_GetSegmentRotation -> 0x49D860 Quat_Slerp); local x right, y down,
+    // z forward. A target track replaces the view direction (look-at, 0x5E2AB0 SplineCamera_LookAtTarget) keeping the roll reference.
     const auto& keys = c.camera.data->keys;
     auto quat = [](const formats::CameraSplineKey& k) { return glm::quat(k.rotation[3], k.rotation[0], k.rotation[1], k.rotation[2]); };
     const glm::quat q = c.camera.node + 1 < keys.size() ? glm::slerp(quat(keys[c.camera.node]), quat(keys[c.camera.node + 1]), c.camera.u)
@@ -240,7 +240,7 @@ bool World::tickSplineCamera(float dt) {
         advance(c.target, false);
         if (const vec3 d = c.target.pos - c.camera.pos; glm::length(d) > 1e-3f) forward = glm::normalize(d);
     }
-    // FOV (0x5E2950): the spline's, or blending towards / back from a target-key FOV event.
+    // FOV (0x5E2950 AutoSplineCamera_UpdateFov): the spline's, or blending towards / back from a target-key FOV event.
     const float base = c.spline->fovDeg;
     const float f = c.fovDuration < 1e-6f ? 1.0f : std::min(1.0f, c.fovTime / c.fovDuration);
     if (c.fovMode == 1) c.fov = base + f * (c.fovTo - base);
