@@ -82,8 +82,10 @@
   },
   {
    "step": "roll_through_the_door",
+   "note": "The wait lets the roll end inside this step: the step used to end on the plan's last tick, mid-roll, so its x was the roll's progress at that tick, which the spawn camera clock (7 s at a reset, tru.exe 0x5FF7F0) shifted by a few units through the camera-relative stick.",
    "plan": [
-    "run 0 1.6 drop 1.2"
+    "run 0 1.6 drop 1.2",
+    "wait 1"
    ],
    "duration": 10,
    "expect": [

@@ -294,6 +294,11 @@ target_link_libraries(ou-viewer PRIVATE ou_render_gl ou_render_vk ou_placeholder
 add_executable(ou-imgdiff tools/ou-imgdiff/main.cpp)
 
 if(OU_BUILD_TESTS)
+  # Absolute per-build XDG dirs for every ctest entry that starts ou-game / ou-viewer / ou-movie without its own: they
+  # never read or write the user's saves, config or Vulkan pipeline cache. Appended to each test's ENVIRONMENT below.
+  set(OU_TEST_XDG ${CMAKE_BINARY_DIR}/xdg-test)
+  file(MAKE_DIRECTORY ${OU_TEST_XDG}/data ${OU_TEST_XDG}/config ${OU_TEST_XDG}/state)
+  set(OU_TEST_XDG_ENV XDG_DATA_HOME=${OU_TEST_XDG}/data XDG_CONFIG_HOME=${OU_TEST_XDG}/config XDG_STATE_HOME=${OU_TEST_XDG}/state)
   add_executable(ou_viewer_tests tests/test_viewer.cpp)
   target_link_libraries(ou_viewer_tests PRIVATE ou_placeholder glm::glm GTest::gtest_main)
   gtest_discover_tests(ou_viewer_tests)
@@ -615,6 +620,7 @@ if(OU_BUILD_TESTS)
       for p; do echo "$out" | grep -Eq -- "$p" || { echo "missing: $p"; ok=0; }; done
       [ $ok = 1 ]]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/replays/${name}.txt ${unit} ${spawn} ${frames} ${report} ${ARGN})
     set_tests_properties(game_replay_${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    set_property(TEST game_replay_${name} APPEND PROPERTY ENVIRONMENT ${OU_TEST_XDG_ENV})
   endfunction()
   # Gameplay self-tests (docs/SELFTEST.md): ou-game --self-test tests/selftests/<name>.json enters the scenario's level,
   # runs its steps at fixed 60 Hz ticks and exits 0 only when every step's expectations held against the World's own
@@ -800,6 +806,9 @@ if(OU_BUILD_TESTS)
   set_tests_properties(game_input_replay_smoke game_render_rate_smoke game_selftest_locomotion viewer_placeholder_screenshot
                        viewer_vulkan_matches_gl viewer_vulkan_matches_gl_agx vulkan_lavapipe movie_intro_screenshot
                        PROPERTIES LABELS protected)
+  set_property(TEST game_input_replay_smoke game_render_rate_smoke game_vulkan_rt_smoke vulkan_lavapipe movie_intro_screenshot
+               viewer_placeholder_screenshot viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl
+               viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx APPEND PROPERTY ENVIRONMENT ${OU_TEST_XDG_ENV})
   if(TEST launcher_self_test)
     set_tests_properties(launcher_self_test PROPERTIES LABELS protected)
   endif()
