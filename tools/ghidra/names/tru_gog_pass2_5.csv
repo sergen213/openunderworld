@@ -1,0 +1,1237 @@
+address,name,confidence,evidence
+# Pass 2 (range 0x788170..end): FUN_/vt0xNN/_unk_ placeholders renamed from the decompile with pass-1 names, named callers/callees,
+# sibling vftable slots, script bind tables and FMOD Ex 4.16.09 API order (wrapper -> internal). low = _guess.
+0x788170,PatrolMover_SyncInstanceFromBfxMover,medium,decompile: copies bfx mover (+0x54) position/rotation into instance (+0x50) +0x20/+0x30 and advances EnemyAI_NextPatrolPoint when the mover reports arrival
+0x788380,PatrolMover_Init,medium,decompile: stores instance; EnemyPatrolPath ctor at +0x60; INSTANCE_AllocSelfHandle; message handler; creates bfx mover via bfx_unk_404810 from instance pos/rot
+0x788620,PhysicalObject_CreatePatrolMover,medium,caller PhysicalObject_Init; allocs 0x770 and runs PatrolMover_Init unless flag 0x20000 in which case it frees the +0x2d0 object
+0x788670,Struct_InitZero_Size0x2C_guess,low,decompile: writes {0 0x2c 0} into a 3-dword header
+0x7886b0,AsyncTaskManager::Task::GetName,medium,slot +0x10 is GetName in EnumerationTask/Screenshots tasks; body returns a constant string pointer
+0x7886f0,AsyncTaskManager::EnumerationTask::Update,low,slot +0x8 is Update in Screenshots::GenerateUniqueFilenameTask; body stores the result in the owner and sets state 2 (done) on task and owner
+0x788b50,thunk_FUN_00789de0,high,decompile: body only calls FUN_00789de0
+0x788b60,thunk_VirtualStub_ReturnOne_5F6420,high,decompile: body only calls VirtualStub_ReturnOne_5F6420
+0x788b70,Storage_SyncPrevState_guess,low,caller MainG2_ServiceLevelChangeRequest_guess; copies DAT_00faf79c into DAT_00faf268 (debug print when they differ)
+0x788ba0,SaveSlots_GetCount_guess,low,returns DAT_00faf794 which SaveFile_StartSlotSequence_8B72C0 uses as slot-index bound
+0x788bb0,Storage_BeginRequest_guess,low,when state DAT_00faf270==1 stores (param1 param2) sets state 2 and calls the DAT_00faf278 callback with 2
+0x788cb0,GameState_SetLevelDescriptionSlot,medium,caller UIGameData_SetLevelDescription; writes g_GameState+0x1ac[slot<4] (0xfffffd66 when null)
+0x788d70,AsyncTaskManager::EnumerationTask::Start,low,slot +0x0 is Start in Screenshots::CaptureAndSaveTask; body calls own slot +0x8 with (0 0)
+0x788db0,SaveSlots_GetEntryValue_guess,low,bounds-checks slot index in the faf2dc/faf2e4 slot table (0x48-byte entries) and passes the value to DAT_00faf2f4 slot +0x18
+0x788e10,SaveSlots_GetEntryByte40,low,returns byte +0x40 of entry i (0x48 stride) in the faf2e4 slot table with bounds check
+0x788e40,SaveSlots_FindMostRecent,medium,scans 0x48-byte entries of the faf2e4 slot table for the largest 64-bit stamp at +0x10; returns index or -1
+0x788eb0,SaveSlots_FindMostRecentOfKind,medium,as SaveSlots_FindMostRecent but only entries whose byte +0x40 equals the argument
+0x788f20,SaveSlots_IsEntryCurrentLevel_guess,low,compares entry dword +0 with short g_GlobalInfo+0x1bc->+0x20a
+0x788f50,SaveSlots_GetMostRecentByte41,medium,calls SaveSlots_FindMostRecent and returns byte +0x41 of that entry (-1 if none)
+0x789200,SaveSystem_IsBusy,medium,returns 1 when DAT_00faf254 or g_MainTaskQueue is non-zero
+0x789300,MainTask_QueueAndPump,medium,DList_PushBack of the task then MainG2_PumpTaskQueue; callers Screenshots_StartSaveTask/StartLoadTask
+0x789320,Locale_GetStringByCode_789320,low,decompile: switch over codes 0..0x10 each returning a Locale_GetString entry; no callers
+0x789580,SaveFile_IsSequenceActive,medium,returns DAT_00faf7a0 (current op sequence table used by SaveFile_Update) != 0
+0x789590,SaveFile_AdvanceSequence,medium,caller SaveFile_Update; steps index DAT_00faf7a4 by the success/fail delta (+8/+0xc) of the 16-byte op entry; 0xffff ends the sequence
+0x789610,SaveFile_ResumeLevelChange_guess,low,caller SaveFile_Update; LevelChange_SetState(4) unless DAT_00faf270==1
+0x789690,SaveFile_ReleasePendingTaskIfDone,medium,caller SaveFile_Update; if pending task slot +0x10 (state) is 3 releases it via slot +4 and returns 1 else 0
+0x789a50,SaveFile_StartSequence_8B7160,low,sets op sequence table 0x8B7160 and resets step state (DAT_00faf7a0/a4/a8)
+0x789a70,SaveSlots_GetSlotRecord,low,returns &DAT_00fb0328 + i*0x250
+0x789d80,SaveFile_StartNamedSequence_8B71F0,low,copies a wide filename into DAT_00faf338 and starts op sequence 0x8B71F0
+0x789dc0,thunk_SaveFile_StartNamedSequence_8B71F0,high,decompile: body only calls SaveFile_StartNamedSequence_8B71F0
+0x789de0,SaveFile_StartSlotSequence_8B7280,low,stores slot index DAT_00faf7c0 and starts op sequence 0x8B7280
+0x789e10,SaveFile_StartSlotSequence_8B72C0,low,slot index < DAT_00faf794 then stores it and starts op sequence 0x8B72C0
+0x789e70,SaveFile_SetFlagFAF7BD_guess,low,sets byte DAT_00faf7bd=1 (save-file state block)
+0x789e80,SaveSlotInfo_CopyConstruct,medium,copies 0x104 wchars + String_Assign_599DA0 at +0x208 + fields 0x218/0x21c + two 16-byte blocks
+0x789f20,LevelChange_ResetFromSaveStates_guess,low,caller LevelChange_SetState; for states 4..6 sets state 1 and LevelChange_ClearCallbacks
+0x78a3b0,SaveSlotRecord_GetField00_guess,low,returns dword (&DAT_00fb031c)[i*0x94] = first field of the 0x250-byte slot records next to SaveSlots_GetSlotRecord
+0x78a3d0,SaveSlotRecord_GetField38_guess,low,returns dword (&DAT_00fb0354)[i*0x94] = +0x38 of the 0x250-byte slot records
+0x78b900,DefaultMenuManager::ForEachMenuCall0x14,medium,decompile: calls slot +0x14 with the argument on every stacked menu (count +0x14) and the pending menu +0x18 and ORs the bool results; pass-1 guess DispatchInput
+0x78b9e0,DefaultMenuManager::ReplaceTopMenu,medium,slot after PopMenu (+0x18); decompile: decrements stack count +0x14 and stores the argument as pending menu +0x18
+0x78b9f0,DefaultMenuManager::SetCloseFlag,medium,decompile: sets byte +0x1c = 1
+0x78bb70,DefaultMenuManager::ForEachMenuCall0x28,medium,decompile: calls slot +0x28 on every stacked menu then on the pending menu; pass-1 guess Draw
+0x78be10,cdc::UIDynamicBitmap::Draw,medium,slot +0x84 is Draw in cdc::UIText/UIPDAMapWidget; body builds a colored quad (Color_ToARGB32) from the widget rect
+0x78c180,BoneBlendCtrl_ApplyIfActive_guess,low,if +0x90 calls FUN_0043d500(+0x94 0x80) - the bone-controller id that BoneBlendCtrl_BlendIn removes
+0x78c1b0,thunk_Matrix4_Copy,high,decompile: body only calls Matrix4_Copy
+0x78c1c0,BoneBlendCtrl_BlendIn,low,decompile: target +0xac=1 rate +0xa8=1/time (FLT_MAX instant); first call removes bone controller 0x80 via AnimComponent_RemoveBoneController
+0x78c230,BoneBlendCtrl_BlendOut,low,decompile: target +0xac=0 rate +0xa8=-1/time (-FLT_MAX instant)
+0x78c270,BoneBlendCtrl_SetMode2Params,low,decompile: +0xa0=2 and stores two params at +0x98/+0x9c
+0x78c2a0,BoneBlendCtrl_SetVector80,low,decompile: copies a vec4 into +0x80..+0x8c
+0x78c300,CameraInput_UpdateFullTiltTimer,low,decompile: +4 accumulates dt while |input| is ~1 (within 0.001) else resets to 0; callers the two camera-rate functions
+0x78c370,CameraInput_MapStickCircleToSquare_guess,low,decompile: magnitude>0.1 then atan2/sin/cos rescale of a 2D stick vector; callers in camera code 0x5E9A10/0x5ED4A0
+0x78c570,StreamTracker_FindLoadedUnitFor,medium,decompile: scans g_streamTracker entries (stride 0xd8) with state 2 matching the object (or StreamTracker_FindLoadedUnit); callers ScriptCameraSpline_SetUnit/NtPlannerObstacle_Resolve
+0x78c600,Collision_SweptSphereVsEdge_guess,low,decompile: FUN_0046f8d0 segment-segment closest points then distance <= radius and contact normal facing test
+0x78c770,Collision_SweptSphereVsTriEdges_guess,low,decompile: calls Collision_SweptSphereVsEdge_guess for the 3 edges of a 0x30-stride vertex triple
+0x78c840,Collision_SweptSphereVsTriangle_guess,low,decompile: sweep direction normalize; zero length uses Collision_unk_46A1D0; tests face then edges
+0x78d040,Collision_SweptSphereVsMesh_guess,low,decompile: CollisionMesh_QueryFacesInBox then per-face Collision_SweptSphereVsTriangle_guess
+0x78d1a0,CameraInput_GetRampedScale,medium,decompile: returns +4 until timer exceeds +0x14 then lerps toward +0x10 over +0x18 seconds
+0x78d210,CameraInput_EvalResponseCurve,medium,decompile: Curve64_Evaluate of curve i in DTP data g_GlobalInfo+0x18c with |x| then reapplies the sign
+0x78d2a0,CameraInput_ComputeRate_guess,low,decompile: EvalResponseCurve * GetRampedScale * 3.1605 with deceleration toward zero; caller 0x5E9A10
+0x78d5a0,CameraInput_ComputeRateDeg_guess,low,same shape as CameraInput_ComputeRate_guess but scaled by deg-to-rad 0.0174533; caller 0x5ED4A0
+0x78d8f0,BoneBlendCtrl_Update_guess,low,decompile: steps blend weight +0xb0 by rate +0xa8*timeMult toward +0xac clamped 0..1 then applies (same object as BoneBlendCtrl_BlendIn)
+0x78dd90,BoneBlendCtrl_Init_guess,low,caller FUN_006e6080; sets identity matrices at +0 and +0x40 and default fields
+0x78e130,Instance_ComputeBoundingSphere_guess,low,decompile: writes center + radius (-1 when no model) from the instance model/bone matrix; caller ObjectDebugCamera_FindNearestVisibleInstance
+0x78e450,Instance_CallCurrentModelSlot0x50_guess,low,decompile: model list +0x244 entry +0x234 then calls its slot +0x50 with two args
+0x78e740,BasicRenderMesh_BuildTriangleBatches,medium,decompile: BasicRenderMesh_AcquireScratchBuffer then splits triangles into allocated batches; callers Underwater_BuildFlashlightCones
+0x78ea70,BasicRenderMesh::Draw,medium,caller Water_DrawUnderwaterPass; batches the mesh triangles and draws through the render device (pass-1 guess DrawTriangles)
+0x78f290,Bike::GetAdjustedParam4,medium,override of Vehicle::GetAdjustedParam4; lerps arg+4 toward tuning +0xd4/+0xcc by timer +0x6e4/tuning+200 when flag 0x20000
+0x78f3f0,Bike::GetAdjustedParam8,medium,override of Vehicle::GetAdjustedParam8; lerps arg+8 toward tuning +0xd8/+0xd0 by the same timer
+0x78f4b0,Bike::OnMount_guess,low,calls Vehicle::OnMount_guess then clears flag 0x1000000 and +0x744
+0x78f4d0,Bike::OnDismount_guess,low,calls Vehicle::OnDismount_guess then clears flag 0x1000000 and +0x744
+0x78f4f0,Bike::RemovePhysicsJoints,medium,calls Vehicle::RemovePhysicsJoints then PhysicsWorld_RemoveJoint on +0x4c0
+0x78f750,Bike_InitOwnTuningCopy,medium,decompile: copies tuning +0x4c4 (0x83 dwords) into the private copy +0x4c8 and the 4 wheel blocks (10 dwords) into +0x10c then points +0x4c4/+0xfc at the copies
+0x791740,VehicleWheel_ComputeContactVelocity_guess,low,callers Vehicle_UpdateWheels/Vehicle_ForEachWheelUpdate; checks the wheel belongs to the vehicle and combines vehicle velocity +0x428..+0x430 with the wheel position
+0x7923b0,VehicleWheel_SpawnSurfaceEffects_guess,low,caller Vehicle_UpdateWheels; g_ParticleModel and a switch on the surface material byte +0x10 choose particle color/count
+0x794c30,Vehicle::OnMount_guess,low,decompile: sets mode +0x438=3 and calls own slot +8 with 3 then player handle-slot 6 checks; Bike::vt0x0C extends it
+0x794d00,Vehicle::OnDismount_guess,low,decompile: sets mode +0x438=0 and calls own slot +8 with 0 then posts message 0x19b to the player handle-slot 6 instance
+0x794d70,Vehicle::RemovePhysicsJoints,medium,decompile: PhysicsWorld_RemoveJoint on +0xf8 and each wheel joint (+0x220 stride 0x90 count +0x410)
+0x795360,Vehicle::GetAdjustedParam4,medium,decompile: returns float arg+4 unchanged; Bike override interpolates it by boost/wheelie timers
+0x795370,Vehicle::GetAdjustedParam8,medium,decompile: returns float arg+8 unchanged; Bike override interpolates it
+0x795860,Vehicle_GetWeightedWheelSum01_guess,low,decompile: sums wheel value +0x14 times per-wheel weight over count +0x410 clamped to 0..1; caller PlayerJump_TakeoffQuery
+0x7959b0,NtAnchoredCamera_ScriptType::ConstructInstance,medium,slot +0x18 constructs a value in place (other ScriptTypes ConstructInstance); calls NtAnchoredCamera ctor when dest non-null
+0x7959c0,NtAutoSplineCamera_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtAutoSplineCamera ctor on dest
+0x7959f0,NtCameraAnchor_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_00775730
+0x795a40,NtCameraSplineEvent_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; clears or copy-inits (FUN_00775890) from the source
+0x795a90,NtCombatCamera_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtCombatCamera ctor on dest
+0x795ac0,NtExplorationCamera_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtExplorationCamera ctor on dest
+0x795b80,NtRotationTarget_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; default-init or copy-init from the source
+0x795bd0,NtTransitionCamera_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtTransitionCamera ctor on dest
+0x795be0,NtClock_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtClock_CreateRef or copy from source
+0x795c10,NtClock_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004a3400; reaches NtRef_AssignFromObject
+0x7961e0,NtMessageChannel_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; NtMessageChannel default or copy ctor
+0x796210,NtMessageChannel_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x796230,NtMessageChannel_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004a37f0; reaches NtRef_AssignFromObject
+0x796290,NtPosition_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; init FUN_004a2eb0 on dest
+0x7964f0,NtSymbol_ScriptType::ConstructInstance,medium,slot +0x18 ConstructInstance; writes the source symbol short or 0
+0x7965a0,NtPatchBase_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x796690,NtAnchor_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x796890,NtAnimated_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7968a0,NtAnimated_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to NtAnimated_Start; reaches NtRef_AssignFromObject
+0x796980,NtAnimation_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7969b0,NtAnimation_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtAnimation_Start
+0x796aa0,NtBark_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x796ad0,NtBark_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x796af0,NtBark_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtBark_Start
+0x796b70,NtCamera_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x796d70,NtCell_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtCell_Start
+0x796e20,NsCheckpointBase_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x796f50,NtCinematic_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x797050,NtCinematicEvent_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x797440,NtEffect_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x797470,NtEffect_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x797490,NtEffect_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtEffect_InitFromInstance
+0x797940,ScriptCall_enemybase_proto7,medium,decompile: calls the bound script object function whose vt index is enemybase prototype 7 (symbol set in NsEnemyBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers EnemyBehavior_PatrolIncr::vt0x14
+0x797980,ScriptCall_enemybase_proto8,medium,decompile: calls the bound script object function whose vt index is enemybase prototype 8 (symbol set in NsEnemyBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers EnemyPatrolPath::vt0x04
+0x7979c0,ScriptCall_enemybase_proto9,medium,decompile: calls the bound script object function whose vt index is enemybase prototype 9 (symbol set in NsEnemyBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers EnemyPatrolPath::vt0x04
+0x797a00,ScriptCall_enemybase_proto10,medium,decompile: calls the bound script object function whose vt index is enemybase prototype 10 (symbol set in NsEnemyBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers EnemyBehavior_PatrolMove::vt0x28
+0x797a60,ScriptCall_enemybase_proto11,medium,decompile: calls the bound script object function whose vt index is enemybase prototype 11 (symbol set in NsEnemyBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_00618bc0
+0x7980d0,ScriptCall_gamebase_proto8,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 8 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers ScriptSound_PlayWithFloatUnlessPlaying
+0x798110,ScriptCall_gamebase_proto9,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 9 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers NtSoundThread::vt0x10
+0x798150,ScriptCall_gamebase_proto10,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 10 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers NtPadshockThread::vt0x10
+0x798190,ScriptCall_gamebase_proto11,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 11 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers NtRangeSensorInst::vt0x08
+0x798240,ScriptCall_gamebase_proto13,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 13 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004af550
+0x798290,ScriptCall_gamebase_proto14,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 14 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers PropertyStore_unk_4AF630
+0x7982e0,ScriptCall_gamebase_proto15,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 15 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Input_DispatchScriptEvents_guess
+0x798330,ScriptCall_gamebase_proto16,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 16 (symbol set in NsGameBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ad200
+0x798480,ScriptCall_gamebase_proto56,medium,decompile: calls the bound script object function whose vt index is gamebase prototype 56 (symbol DAT_0105b43c set in NsGameBase_ScriptType bind); caller NtSightSensorInst::vt0x08
+0x7984e0,NsGameGlobalsBase_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x798540,ScriptCall_gameglobalsbase_proto0,medium,decompile: calls the bound script object function whose vt index is gameglobalsbase prototype 0 (symbol set in NsGameGlobalsBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ad940
+0x798590,NtGameValue_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7985c0,NtGameValue_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x798690,NsGeneratorBase_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x798770,ScriptCall_generatorbase_proto0,medium,decompile: calls the bound script object function whose vt index is generatorbase prototype 0 (symbol set in NsGeneratorBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers EnemyGenerator_Spawn
+0x798990,NtHealth_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtHealth_Start
+0x798a90,NtInput_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x798ac0,NtInput_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x798ae0,NtInput_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004afae0; reaches NtRef_AssignFromObject
+0x799340,ScriptCall_instance_proto43,medium,decompile: calls the bound script object function whose vt index is instance prototype 43 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_0062e180
+0x799390,ScriptCall_instance_proto44,medium,decompile: calls the bound script object function whose vt index is instance prototype 44 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004b0850
+0x7993d0,ScriptCall_instance_proto45,medium,decompile: calls the bound script object function whose vt index is instance prototype 45 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_0062e180
+0x799410,ScriptCall_instance_proto46,medium,decompile: calls the bound script object function whose vt index is instance prototype 46 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers none
+0x799570,ScriptCall_instance_proto50,medium,decompile: calls the bound script object function whose vt index is instance prototype 50 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers PhysMultibody_CheckRangeWatches
+0x7995d0,ScriptCall_instance_proto51,medium,decompile: calls the bound script object function whose vt index is instance prototype 51 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers PhysMultibody_CheckRangeWatches
+0x799630,ScriptCall_instance_proto53,medium,decompile: calls the bound script object function whose vt index is instance prototype 53 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers SplineMover_ReportKeyRanges
+0x799690,ScriptCall_instance_proto54,medium,decompile: calls the bound script object function whose vt index is instance prototype 54 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers SplineMover_ReportKeyRanges
+0x7996f0,ScriptCall_instance_proto55,medium,decompile: calls the bound script object function whose vt index is instance prototype 55 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Spline_SetPlayMode
+0x799750,ScriptCall_instance_proto56,medium,decompile: calls the bound script object function whose vt index is instance prototype 56 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Spline_SetDirection Spline_PlayToKey
+0x7997a0,ScriptCall_instance_proto57,medium,decompile: calls the bound script object function whose vt index is instance prototype 57 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers SplineMover_Update
+0x799800,ScriptCall_instance_proto58,medium,decompile: calls the bound script object function whose vt index is instance prototype 58 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers INSTANCE_ProcessEffectEvent_guess AnimEvent_RunEffectRecords
+0x799880,ScriptCall_instance_proto65,medium,decompile: calls the bound script object function whose vt index is instance prototype 65 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers AnimGraph_HandleMessage
+0x7998c0,ScriptCall_instance_proto66,medium,decompile: calls the bound script object function whose vt index is instance prototype 66 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers AnimGraph_HandleMessage
+0x7999a0,ScriptCall_instance_proto69,medium,decompile: calls the bound script object function whose vt index is instance prototype 69 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Breakable_BreakNow Breakable_BreakNowWithImpulse
+0x7999e0,ScriptCall_instance_proto70,medium,decompile: calls the bound script object function whose vt index is instance prototype 70 (symbol set in NsInstance_ScriptType bind) via cdc_ScriptObject_CallFunction; callers Instance_GroundCheck
+0x799a20,ScriptCall_instance_proto71,medium,decompile: calls the bound script function for instance prototype 71 (DAT_0105b8bc set in NsInstance_ScriptType bind at +0x7ca); caller Player_ClearSupport
+0x799be0,NtInvSlot_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x799e10,NtJumpHelper_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to ScriptHandle_ResolveLoadedUnit
+0x79a6e0,NtLight_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtLight_Start
+0x79a870,NtMarker_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default- or copy-constructs the value at dest when non-null
+0x79a8c0,NtMarkup_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79a8f0,NtMarkup_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtMarkup_Start
+0x79a9a0,NtMicrophone_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79aaa0,NtModelMarker_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default- or copy-constructs the value at dest when non-null
+0x79aac0,NtModelMarker_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x79ab00,NtModifiable_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtModifiable_Start
+0x79ac70,NtMultibody_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtMultibody_Start
+0x79b920,NtMusic_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79b950,NtMusic_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x79b9f0,NsOLBase_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x79bc30,thunk_cdc::UISuperWidget::vt0x14C,high,decompile: body only calls cdc::UISuperWidget::vt0x14C
+0x79bcd0,NtPadshock_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79bd00,NtPadshock_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004ac680; reaches NtRef_AssignFromObject
+0x79be10,NtPlannerObstacle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79be40,NtPlannerObstacle_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtPlannerObstacle_Resolve
+0x79beb0,NtPlannerVolume_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004aca50
+0x79bf30,NtPlayerSensor_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79bf60,NtPlayerSensor_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x79bf80,NtPlayerSensor_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_00779d90; reaches NtRef_AssignFromObject
+0x79c040,NtRangeSensor_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79c0b0,NtReverb_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x79c2b0,ScriptCall_scenario_proto9,medium,decompile: calls the bound script object function whose vt index is scenario prototype 9 (symbol set in NsScenario_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004a4270
+0x79c2f0,ScriptCall_scenario_proto10,medium,decompile: calls the bound script object function whose vt index is scenario prototype 10 (symbol set in NsScenario_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004a42a0 FUN_004b0610
+0x79c330,ScriptCall_scenario_proto11,medium,decompile: calls the bound script object function whose vt index is scenario prototype 11 (symbol set in NsScenario_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ab540
+0x79c370,ScriptCall_scenario_proto12,medium,decompile: calls the bound script object function whose vt index is scenario prototype 12 (symbol set in NsScenario_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004a42d0
+0x79c410,ScriptCall_scenariomanager_proto0,medium,decompile: calls the bound script object function whose vt index is scenariomanager prototype 0 (symbol set in NsScenarioManager_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ab540
+0x79c450,NtSightSensor_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79c4e0,NtSound_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79c530,NtSound_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004acd60; reaches NtRef_AssignFromObject
+0x79c640,NtSoundEndType_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79c730,NtSpline_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtSpline_Init
+0x79c9f0,NtTerrainGroup_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79ca20,NtTerrainGroup_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to NtTerrainGroup_Init; reaches NtRef_AssignFromObject
+0x79cb20,ScriptCall_triggerplanebase_proto6,medium,decompile: calls the bound script object function whose vt index is triggerplanebase prototype 6 (symbol set in NsTriggerPlaneBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_TestInstancesInside
+0x79cd80,ScriptCall_triggervolumebase_proto10,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 10 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79cdc0,ScriptCall_triggervolumebase_proto11,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 11 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79ce00,ScriptCall_triggervolumebase_proto12,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 12 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79ce40,ScriptCall_triggervolumebase_proto13,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 13 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79ce80,ScriptCall_triggervolumebase_proto14,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 14 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_TestInstancesInside
+0x79cf60,ScriptCall_triggervolumebase_proto18,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 18 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79cfa0,ScriptCall_triggervolumebase_proto19,medium,decompile: calls the bound script object function whose vt index is triggervolumebase prototype 19 (symbol set in NsTriggerVolumeBase_ScriptType bind) via cdc_ScriptObject_CallFunction; callers TriggerVolume_UpdateInstanceInside
+0x79d140,NtUberObjectCommand_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79d170,NtUberObjectCommand_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtUberObjectCommand_Assign
+0x79d210,NtUberObjectSectionID_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79d240,NtUnderWaterRay_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79d2c0,NsUnit_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x79d5b0,ScriptCall_unit_proto9,medium,decompile: calls the bound script object function whose vt index is unit prototype 9 (symbol set in NsUnit_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_004ab410
+0x79d5f0,ScriptCall_unit_proto16,medium,decompile: calls the bound script object function whose vt index is unit prototype 16 (symbol set in NsUnit_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_0077a4f0
+0x79d690,NtUnitRef_ScriptType::AssignFromObject,medium,slot +0x24 forwards (value object) to FUN_004b0d20; reaches NtRef_AssignFromObject
+0x79ddc0,NtUnlockableMovie_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79e180,NtWaypointNode_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79e1b0,NtWaypointNode_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtWaypointNode_Start
+0x79e230,NtWaypointSet_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_00779100
+0x79e900,ScriptCall_screenshotsystem_proto9,medium,decompile: calls the bound script object function whose vt index is screenshotsystem prototype 9 (symbol set in NsScreenshotSystem_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_0077f920
+0x79e940,ScriptCall_screenshotsystem_proto15,medium,decompile: calls the bound script object function whose vt index is screenshotsystem prototype 15 (symbol set in NsScreenshotSystem_ScriptType bind) via cdc_ScriptObject_CallFunction; callers FUN_0077f960
+0x79eb50,NtUIAnimation_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79eb80,NtUIAnimation_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c8490
+0x79ec70,NtUIBitmap_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79eca0,NtUIBitmap_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce000
+0x79f0e0,NtUIBoolProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f130,NtUIBoolProperty_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c86c0
+0x79f200,NtUIButton_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f250,NtUIButton_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce0e0
+0x79f5a0,NtUIColorProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f5d0,NtUIColorProperty_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c9380
+0x79f700,NtUIColorTimeline_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f8b0,NtUIColorTLStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f8e0,NtUIColorTLStyle_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c4c70
+0x79f940,NtUIDebugText_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x79f970,NtUIDebugText_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce250
+0x7a03a0,NtUIDynamicBitmap_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_0077e0c0
+0x7a0930,NtUIFloatTimeline_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ca070
+0x7a1870,NtUIIntProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a18a0,NtUIIntProperty_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ca110
+0x7a1930,NtUIIntTimeline_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a1d20,NtUILocalStrProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a1e70,NtUIMenu_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a1ea0,NtUIMenu_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ca180
+0x7a2840,NtUIMenuBoolItem_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a2870,NtUIMenuBoolItem_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ca3b0
+0x7a2ae0,NtUIMenuEnumItem_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a2b10,NtUIMenuEnumItem_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce3e0
+0x7a2d80,NtUIMenuItem_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a2db0,NtUIMenuItem_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ca2a0
+0x7a2f10,NtUIMeter_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a2f40,NtUIMeter_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce490
+0x7a3410,NtUIModel_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a3440,NtUIModel_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c1b40
+0x7a3720,NtUINGAPoly_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a3750,NtUINGAPoly_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce570
+0x7a3bc0,NtUIPDAMapWidget_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a3bf0,NtUIPDAMapWidget_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_0077e500
+0x7a4180,NtUIRenderImage_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a41b0,NtUIRenderImage_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c1ec0
+0x7a46b0,NsUIScreen_ScriptType::CreateInstance,medium,slot +0x10 is CreateInstance in other script types (NsActor_ScriptType...); body allocates through g_MemoryManager and constructs the instance object
+0x7a50e0,thunk_cdc_ScriptObject_CallFunction,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a5100,thunk_cdc_ScriptObject_CallFunction_7A5100,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a51a0,thunk_cdc_ScriptObject_CallFunction_7A51A0,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a53d0,ScriptCall_uiscreen_proto41,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 41 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x15C
+0x7a5410,ScriptCall_uiscreen_proto42,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 42 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x160
+0x7a5450,ScriptCall_uiscreen_proto46,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 46 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0xE0
+0x7a54a0,ScriptCall_uiscreen_proto47,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 47 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0xE4
+0x7a54f0,ScriptCall_uiscreen_proto48,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 48 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x168
+0x7a5540,ScriptCall_uiscreen_proto49,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 49 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0xEC
+0x7a5580,ScriptCall_uiscreen_proto50,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 50 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x16C
+0x7a55c0,ScriptCall_uiscreen_proto51,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 51 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x170
+0x7a5600,ScriptCall_uiscreen_proto60,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 60 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0xF0
+0x7a5640,ScriptCall_uiscreen_proto61,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 61 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0xF4
+0x7a5680,ScriptCall_uiscreen_proto62,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 62 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x110
+0x7a56c0,ScriptCall_uiscreen_proto63,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 63 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptStdScreen::vt0x1C
+0x7a5700,ScriptCall_uiscreen_proto64,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 64 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x174
+0x7a5740,ScriptCall_uiscreen_proto65,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 65 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x178
+0x7a5780,ScriptCall_uiscreen_proto66,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 66 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x180
+0x7a57c0,ScriptCall_uiscreen_proto67,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 67 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x17C
+0x7a5800,ScriptCall_uiscreen_proto68,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 68 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x184
+0x7a5840,ScriptCall_uiscreen_proto69,medium,decompile: calls the bound script object function whose vt index is uiscreen prototype 69 (symbol set in NsUIScreen_ScriptType bind) via cdc_ScriptObject_CallFunction; callers cdc::ScriptUIScreen::vt0x188
+0x7a5880,thunk_cdc_ScriptObject_CallFunction_7A5880,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a58a0,thunk_cdc_ScriptObject_CallFunction_7A58A0,high,decompile: body only calls cdc_ScriptObject_CallFunction
+0x7a58d0,ScriptCall_uiscreen_proto111,medium,decompile: calls the bound script function for uiscreen prototype 111 (DAT_0105b7f4 set in NsUIScreen_ScriptType bind at +0xc2a); caller cdc::ScriptUIScreen::vt0x140
+0x7a5910,NtUIScrollbar_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a5940,NtUIScrollbar_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce730
+0x7a5fd0,NtUISlider_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a6000,NtUISlider_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce650
+0x7a65c0,NtUISpecialItemStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a6750,NtUIStringProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a6870,NtUIText_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a68a0,NtUIText_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce810
+0x7a6dd0,NtUITextEntry_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a6e00,NtUITextEntry_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004ce8f0
+0x7a73c0,NtUITexTLStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a73f0,NtUITexTLStyle_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c4ce0
+0x7a7410,NtUITextureProperty_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7480,NtUITextureTimeline_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7650,NtUIVec2Property_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7680,NtUIVec2Property_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c3990
+0x7a77a0,NtUIVec2Timeline_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a79d0,NtUIVec2TLStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7a00,NtUIVec2TLStyle_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c4b60
+0x7a7a20,NtUIVec3Property_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7a50,NtUIVec3Property_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004cc970
+0x7a7b70,NtUIVec3Timeline_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7d40,NtUIVec3TLStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7d70,NtUIVec3TLStyle_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to FUN_004c4c00
+0x7a7dd0,NtUIWidgetRef_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default- or copy-constructs the value at dest when non-null
+0x7a7e10,NtUIWidgetStyle_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7e60,NtUIWinButtonConfig_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7a7fc0,NtUIWinDisplayMode_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7ab6f0,NtCameraRef_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ab830,NtMessageChannel_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ab880,NtPosition_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ab910,NtPosition_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ab920,NtPosition_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x7ab960,NtRotation_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7abcf0,NtAnchor_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7abe60,NtCamera_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7abf90,NtCameraPathSpline_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7abff0,NtCell_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ac100,NtCinematic_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ac110,NtCinematicEvent_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ac4e0,NtInput_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ac890,NtMarkup_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ac930,NtMicrophone_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7aca10,NtMotor_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7acc00,NtOLFeed_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7acc70,NtOLFileEntry_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7accd0,NtOLFriend_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ace70,NtRangeSensor_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7acf70,NtSightSensor_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ad060,NtSound_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ad070,NtSoundGroup_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ad260,NtTerrainGroup_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7ad3e0,NtUnitRef_ScriptType::ConstructInstance,medium,slot +0x18 is ConstructInstance in other script types; body default-constructs or copy-constructs the value at dest (param_1) when non-null
+0x7ad410,NtUnitRef_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ad420,NtUnitRef_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x7aded0,NtUIAnimation_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ae140,NtUIBitmap_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ae3d0,NtUIButton_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7ae900,NtUIDebugText_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7aedd0,NtUIDynamicBitmap_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7af0b0,NtUIFloatTimeline_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b0600,NtUIMeter_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b09e0,NtUINGAPoly_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b0be0,NtUIPDAMapWidget_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1320,NtUIScrollbar_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1410,NtUISignal_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1720,NtUISlider_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1800,NtUIStringFactory_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1bb0,NtUIText_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b1ef0,NtUITextEntry_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b2510,NtUIWidgetRef_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b2800,NtUIWinGamepad_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b28a0,NtUIWinSave_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b2b20,NtAnimated_ScriptType::AssignInstance,medium,slot +0x20 is Assign/CopyData in other script types; body copies the source value into dest
+0x7b3800,NtCameraSpline_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b3db0,NtAnimated_ScriptType::DestructInstance,medium,slot +0x1C follows ConstructInstance; body releases/clears the value (handle refcount drop / pointer clear)
+0x7b3df0,NsCheckpointBase_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b5d30,NsOLBase_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b6180,NsScenarioManager_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b61e0,NtStickyBool_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to Sticky_Init
+0x7b6230,NtStickyFloat_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtStickyFloat_Bind
+0x7b6250,NtStickyInt_ScriptType::AssignFromObject_guess,low,slot +0x24 forwards (value object) to NtStickyInt_Bind
+0x7b7970,NtAnchoredCamera_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b79a0,NtAutoSplineCamera_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b79d0,NtCameraSplineEvent_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b7a50,NtStickyBool_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b7c00,NtStickyFloat_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b7c50,NtStickyInt_ScriptType::RegisterNatives,high,slot +0xC is the bind slot (docs/formats/SCRIPTS.md native tables); body calls cdc::NativeScriptType::Bind then ScriptType_BindNative per native
+0x7b9027,FMOD::SystemI::setFileSystemCallbacks_guess,low,decompile: stores three callbacks at +0x130..+0x138; caller the FMOD memory/system init 0x7B904A
+0x7b904a,FMOD::Memory_Initialize,medium,decompile: refuses when a system exists; checks pool length alignment and stores the memory flags/callbacks (pool or alloc/realloc/free); caller SOUND_InitFmod
+0x7b9169,FMOD::Memory_GetStats,medium,decompile: returns current and max allocated bytes from the FMOD memory pool (+0x1c/+0x120); caller game sound stats
+0x7b919d,FMOD::System_Create,high,string ..\src\fmod.cpp; allocates 0xa288 bytes and constructs FMOD::SystemI then assigns the first free system index; caller SOUND_InitFmod
+0x7b928e,fmod_ReturnErrUnsupported_7B928E,high,decompile: returns FMOD_RESULT 0x4E (Unsupported per FMOD_ErrorString)
+0x7b9294,FMOD::DSP::release,medium,validate then DSPI vtable +0x14 with 1 (DSPI release removes it from the network and frees it)
+0x7b92b7,FMOD::DSP::getSystemObject,medium,validate then DSPI vtable +0x18 (DSPI::vt0x18 returns +0x10 the system)
+0x7b92db,FMOD::DSP::addInput,medium,validate then DSPI vtable +0x1C (input connection) = addInputInternal 0x7C351F; caller SfxReverb_Attach
+0x7b9302,FMOD::DSP::disconnectFrom,medium,validate then FMOD::DSPI::disconnectFrom 0x7C3623 (target)
+0x7b9326,FMOD::DSP::disconnectAll,medium,validate then FMOD::DSPI::disconnectAll 0x7C36CB (inputs outputs)
+0x7b934d,FMOD::DSP::remove,medium,validate then DSPI vtable +0x20 (disconnect and splice inputs to outputs)
+0x7b936e,FMOD::DSP::getNumInputs,medium,validate then FMOD::DSPI::getNumInputs(n 1)
+0x7b9394,FMOD::DSP::getInput,medium,validate then FMOD::DSPI::getInput(index dsp connection 1)
+0x7b93c0,FMOD::DSP::getOutput,medium,validate then FMOD::DSPI::getOutput(index dsp connection 1); caller SoundPlexOscillator_PlayDSP
+0x7b93ec,FMOD::DSP::setActive,medium,validate then sets/clears flag bit 1 at +0xf4; follows getOutput in the DSP API order; caller SfxReverb_Attach
+0x7b9420,FMOD::DSP::setParameter,high,validate then DSPI vtable +0x28 (index value) whose body bounds-checks the index against the parameter count +0x90; callers SOUND_SetSfxReverbParams/SOUND_SetDspEffectParams
+0x7b944b,FMOD::DSP::getType,medium,validate then DSPI vtable +0x40 which returns the DSP type +0xc0
+0x7b946f,FMOD::ChannelGroup::release,medium,validate then FMOD::ChannelGroupI::release 0x7C4C23; caller SoundOwner_Destroy
+0x7b9490,FMOD::ChannelGroup::setPaused,medium,validate then FMOD::ChannelGroupI::setPaused(paused 1); callers pause-all sound code
+0x7b94b6,FMOD::ChannelGroup::addGroup,medium,validate then FMOD::ChannelGroupI::addGroup 0x7C4A30
+0x7b94da,FMOD::ChannelGroup::getDSPHead,low,validate then returns +0x10 via the folded getter DSPI vt0x18; sits before addDSP in the ChannelGroup API order; caller SfxReverb_Attach
+0x7b94fe,FMOD::ChannelGroup::addDSP,medium,validate then FMOD::ChannelGroupI::addDSP 0x7C493D (dsp connection); caller SoundEffect_AttachDsp
+0x7b9525,FMOD::SystemI::getSoftwareFormat,medium,internal writes samplerate +0x4dc format +0x4d8 channels +0x4e8 ... through optional out pointers; called by the FMOD::System::getSoftwareFormat wrapper 0x7B973D
+0x7b95e5,FMOD::SystemI::getSpeakerMode,medium,decompile: returns +0x9618 which setSpeakerMode stores
+0x7b95ff,FMOD::System::release,low,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::release; wrapper first in the System API run; caller FUN_00587030 (sound shutdown)
+0x7b9620,FMOD::System::setOutput,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setOutput; internal compares the output type with +0x4d4 and (re)creates the output plugin
+0x7b9644,FMOD::System::getOutput,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getOutput; internal returns output type +0x4d4
+0x7b9668,FMOD::System::getNumDrivers,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getNumDrivers; internal creates the output if needed and returns its driver count; used by getDriverInfo/getDriverCaps
+0x7b968c,FMOD::System::getDriverInfo,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getDriverInfo; internal (id name namelen guid) bounds-checks id against getNumDrivers
+0x7b96b9,FMOD::System::getDriverCaps,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getDriverCaps; internal (id caps minfreq maxfreq speakermode) after getNumDrivers
+0x7b96e9,FMOD::System::setDriver,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setDriver; internal stores driver +0x954c; FMOD_ERR_INITIALIZED (0x20) after init
+0x7b970d,FMOD::System::setSoftwareFormat,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setSoftwareFormat; internal checks samplerate >= 8000 and channel counts <= 16 before init
+0x7b973d,FMOD::System::getSoftwareFormat,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getSoftwareFormat; internal writes samplerate +0x4dc format +0x4d8 channels +0x4e8 ... through optional out pointers
+0x7b9770,FMOD::System::setDSPBufferSize,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setDSPBufferSize; internal stores bufferlength +0x4f8 and length*numbuffers +0x4fc before init
+0x7b9797,FMOD::System::getDSPBufferSize,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getDSPBufferSize; internal returns +0x4f8 and +0x4fc/+0x4f8
+0x7b97be,FMOD::System::setAdvancedSettings,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setAdvancedSettings; internal validates the FMOD_ADVANCEDSETTINGS cbsize/ranges then copies it
+0x7b97e2,FMOD::System::getAdvancedSettings,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getAdvancedSettings; internal memcpy of the stored settings (+0x94c4) back into the caller struct keeping cbsize
+0x7b9806,FMOD::System::setSpeakerMode,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setSpeakerMode; internal switch on speaker mode stores +0x9618 and output channel count +0x4e8 and speaker positions
+0x7b982a,FMOD::System::init,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::init; wrapper (maxchannels flags extradriverdata) from SOUND_InitFmod after the setup calls
+0x7b9854,FMOD::System::update,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::update; wrapper with no args called by Sound_Update every frame
+0x7b9875,FMOD::System::getVersion,high,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getVersion; internal writes 0x41609 (FMOD Ex 4.16.09 version word)
+0x7b98bd,FMOD::System::createSound,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::createSound; wrapper (name mode exinfo sound) called by the game sound loader
+0x7b98ea,FMOD::System::createDSPByType,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::createDSPByType; internal builds built-in DSP units by type (type 1 = "FMOD Mixer unit"); caller SOUND_CreateDspForEffectType
+0x7b9911,FMOD::System::createChannelGroup,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::createChannelGroup; internal allocates a 0x5c ChannelGroupI (fmod_systemi.cpp)
+0x7b9938,FMOD::System::playSound,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::playSound; internal (channelid sound paused channel) with FMOD_CHANNEL_REUSE (-2) handling
+0x7b9965,FMOD::System::playDSP,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::playDSP; internal like playSound but for a DSP; caller SoundPlexOscillator_PlayDSP
+0x7b9992,FMOD::System::getChannel,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getChannel; internal builds the channel handle from system index +0x9548 and channel id
+0x7b99b9,FMOD::System::getMasterChannelGroup,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getMasterChannelGroup; internal returns +0x9568
+0x7b99dd,FMOD::System::getDSPClock,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getDSPClock; internal returns hi +0x91dc and lo +0x91d8
+0x7b9a04,FMOD::Sound::release,medium,validate then SoundI vtable +0xC with 1; caller WaveCache_FreeForNewWave
+0x7b9a27,FMOD::Sound::setDefaults,medium,validate; FMOD_ERR_NOTREADY (0x36) while opening; SoundI vtable +0x1C (freq volume pan priority)
+0x7b9a6f,FMOD::Sound::getDefaults,medium,validate; NOTREADY check; SoundI vtable +0x20
+0x7b9aa9,FMOD::Sound::set3DMinMaxDistance,medium,validate; NOTREADY check; SoundI vtable +0x2C (min max)
+0x7b9ae6,FMOD::Sound::getSubSound,medium,validate; NOTREADY check; SoundI vtable +0x48 (index sound)
+0x7b9b1a,FMOD::Sound::setMode,medium,validate; NOTREADY check; SoundI vtable +0x90
+0x7b9b4e,FMOD::Sound::setLoopCount,medium,validate; NOTREADY check; SoundI vtable +0x98
+0x7b9b82,FMOD::Sound::setLoopPoints,medium,validate; NOTREADY check; SoundI vtable +0xA0 (start unit end unit)
+0x7b9bbf,FMOD::Channel::stop,medium,ChannelI::validate then FMOD::ChannelI::stop
+0x7b9be0,FMOD::Channel::setPaused,medium,ChannelI::validate then FMOD::ChannelI::setPaused
+0x7b9c04,FMOD::Channel::getPaused,medium,ChannelI::validate then FMOD::ChannelI::getPaused (zeros the out value on bad handle)
+0x7b9c34,FMOD::Channel::setVolume,medium,ChannelI::validate then FMOD::ChannelI::setVolume(v 0)
+0x7b9c5d,FMOD::Channel::getVolume,medium,ChannelI::validate then FMOD::ChannelI::getVolume
+0x7b9c8e,FMOD::Channel::setFrequency,medium,ChannelI::validate then FMOD::ChannelI::setFrequency
+0x7b9cb6,FMOD::Channel::setPan,medium,ChannelI::validate then FMOD::ChannelI::setPan(p 1); callers music stem code
+0x7b9ce0,FMOD::Channel::setDelay,medium,ChannelI::validate then FMOD::ChannelI::setDelay(type hi lo)
+0x7b9d0a,FMOD::Channel::setSpeakerMix,medium,ChannelI::validate then FMOD::ChannelI::setSpeakerMix with 8 levels
+0x7b9d67,FMOD::Channel::setPriority,medium,ChannelI::validate then FMOD::ChannelI::setPriority
+0x7b9d8b,FMOD::Channel::getPriority,medium,ChannelI::validate then FMOD::ChannelI::getPriority
+0x7b9dbb,FMOD::Channel::getPosition,medium,ChannelI::validate then FMOD::ChannelI::getPosition
+0x7b9dee,FMOD::Channel::setChannelGroup,medium,ChannelI::validate then FMOD::ChannelI::setChannelGroup
+0x7b9e12,FMOD::Channel::setCallback,medium,ChannelI::validate then FMOD::ChannelI::setCallback(type cb command)
+0x7b9e3c,FMOD::Channel::set3DAttributes,medium,ChannelI::validate then FMOD::ChannelI::set3DAttributes(pos vel)
+0x7b9e63,FMOD::Channel::set3DMinMaxDistance,medium,ChannelI::validate then FMOD::ChannelI::set3DMinMaxDistance
+0x7b9e93,FMOD::Channel::set3DPanLevel_guess,low,ChannelI::validate then FMOD::ChannelI::set3DPanLevel_guess
+0x7b9ebb,FMOD::Channel::getDSPHead,medium,ChannelI::validate then FMOD::ChannelI::getDSPHead
+0x7b9eeb,FMOD::Channel::isPlaying,medium,ChannelI::validate then FMOD::ChannelI::isPlaying
+0x7b9f1b,FMOD::Channel::isVirtual,medium,ChannelI::validate then FMOD::ChannelI::isVirtual
+0x7b9f4b,FMOD::Channel::setMode,medium,ChannelI::validate then FMOD::ChannelI::setMode
+0x7b9f6f,FMOD::Channel::getMode,medium,ChannelI::validate then FMOD::ChannelI::getMode
+0x7b9ff3,FMOD::DSPConnection::setMix,medium,validate (folded 0x7C4CD3) then FMOD::DSPConnectionI::setMix
+0x7ba4f7,FMOD::MemPool::free_guess,low,decompile: under the pool lock +0x140 clears the block bits of a pool allocation
+0x7ba8b8,FMOD::MemPool::close,medium,string ..\..\src\fmod_memory.cpp; frees the pool block when owned and clears its fields
+0x7ba949,FMOD::MemPool::init,medium,decompile: closes the old pool then aligns the caller buffer to 256 bytes and builds the block bitmap
+0x7baac8,FMOD::File::ReturnErrTagNotFound,high,decompile: returns FMOD_RESULT 0x4A (TagNotFound per FMOD_ErrorString)
+0x7babc9,FMOD::SystemI::getInstance,medium,decompile: finds the SystemI with index (+0x2552*4) in the global system list; used by FMOD::ChannelI::validate
+0x7bac01,FMOD::SystemI::validate,medium,decompile: null/out-pointer check then LinkedList_Contains of the system list; first call of every System API wrapper
+0x7bb88d,FMOD::SystemI::setUpPlugins,medium,string ..\..\src\fmod_systemi.cpp; allocates the 0x284-byte plugin factory and stores it at +0x93b4
+0x7bbc23,FMOD::SystemI::setOutput,medium,internal compares the output type with +0x4d4 and (re)creates the output plugin; called by the FMOD::System::setOutput wrapper 0x7B9620
+0x7bbd04,FMOD::SystemI::getOutput,medium,internal returns output type +0x4d4; called by the FMOD::System::getOutput wrapper 0x7B9644
+0x7bbd1e,FMOD::SystemI::setSoftwareFormat,medium,internal checks samplerate >= 8000 and channel counts <= 16 before init; called by the FMOD::System::setSoftwareFormat wrapper 0x7B970D
+0x7bbd8b,FMOD::SystemI::getNumDrivers,medium,internal creates the output if needed and returns its driver count; used by getDriverInfo/getDriverCaps; called by the FMOD::System::getNumDrivers wrapper 0x7B9668
+0x7bbe10,FMOD::SystemI::getDriverInfo,medium,internal (id name namelen guid) bounds-checks id against getNumDrivers; called by the FMOD::System::getDriverInfo wrapper 0x7B968C
+0x7bbecb,FMOD::SystemI::getDriverCaps,medium,internal (id caps minfreq maxfreq speakermode) after getNumDrivers; called by the FMOD::System::getDriverCaps wrapper 0x7B96B9
+0x7bc10b,FMOD::SystemI::setDriver,medium,internal stores driver +0x954c; FMOD_ERR_INITIALIZED (0x20) after init; called by the FMOD::System::setDriver wrapper 0x7B96E9
+0x7bc12d,FMOD::SystemI::setDSPBufferSize,medium,internal stores bufferlength +0x4f8 and length*numbuffers +0x4fc before init; called by the FMOD::System::setDSPBufferSize wrapper 0x7B9770
+0x7bc162,FMOD::SystemI::getDSPBufferSize,medium,internal returns +0x4f8 and +0x4fc/+0x4f8; called by the FMOD::System::getDSPBufferSize wrapper 0x7B9797
+0x7bc191,FMOD::SystemI::setAdvancedSettings,medium,internal validates the FMOD_ADVANCEDSETTINGS cbsize/ranges then copies it; called by the FMOD::System::setAdvancedSettings wrapper 0x7B97BE
+0x7bc3ea,FMOD::SystemI::getAdvancedSettings,medium,internal memcpy of the stored settings (+0x94c4) back into the caller struct keeping cbsize; called by the FMOD::System::getAdvancedSettings wrapper 0x7B97E2
+0x7bc462,FMOD::SystemI::set3DSpeakerPosition,medium,decompile: speaker < 8 stores x/y/active at +0x9620 + speaker*0x1c; called from setSpeakerMode
+0x7bc56d,FMOD::SystemI::get3DNumListeners,medium,decompile: returns +0x93a0 (listener count bounding the 0x70-byte listener array at +0x91e0)
+0x7bc587,FMOD::SystemI::get3DListenerAttributes,medium,decompile: listener < 4 copies pos/vel/forward/up from +0x91e0 + listener*0x70
+0x7bc5f7,FMOD::SystemI::get3DSettings,medium,decompile: returns doppler/distance/rolloff scales +0x93ac..
+0x7bc62c,FMOD::SystemI::getVersion,high,internal writes 0x41609 (FMOD Ex 4.16.09 version word); called by the FMOD::System::getVersion wrapper 0x7B9875
+0x7bc68f,FMOD::SystemI::getCPUUsage,medium,decompile: sums the profile timers (dsp stream update) into optional float outs; caller FMOD::ProfileCpu
+0x7bc7e2,FMOD::SystemI::playDSP,medium,internal like playSound but for a DSP; caller SoundPlexOscillator_PlayDSP; called by the FMOD::System::playDSP wrapper 0x7B9965
+0x7bc8a3,FMOD::SystemI::getChannel,medium,internal builds the channel handle from system index +0x9548 and channel id; called by the FMOD::System::getChannel wrapper 0x7B9992
+0x7bc8da,FMOD::SystemI::getMasterChannelGroup,medium,internal returns +0x9568; called by the FMOD::System::getMasterChannelGroup wrapper 0x7B99B9
+0x7bc938,FMOD::SystemI::SetByteA1FC,medium,decompile: stores a byte at +0xa1fc
+0x7bc947,FMOD::SystemI::GetByteA1FC,medium,decompile: returns the byte at +0xa1fc through a pointer
+0x7bc95c,FMOD::SystemI::setReverbProperties_guess,low,decompile: reverb instance 0..3 (0x84 stride at +0x9b30) creates/updates the reverb unit
+0x7bcb51,FMOD::SystemI::getDSPHead,medium,decompile: returns the DSP head +0x1148; caller FMOD::ProfileDsp
+0x7bcb73,FMOD::SystemI::lockDSP,medium,decompile: enters the DSP critical section +0x113c
+0x7bcb82,FMOD::SystemI::unlockDSP,medium,decompile: leaves the DSP critical section +0x113c
+0x7bcb91,FMOD::SystemI::getDSPClock,medium,internal returns hi +0x91dc and lo +0x91d8; called by the FMOD::System::getDSPClock wrapper 0x7B99DD
+0x7bce77,FMOD::SystemI::getListener,low,decompile: returns &listener[i] (0x70 stride at +0x91e0) with bounds check
+0x7bd037,FMOD::SystemI::setReverbAmbientProperties_guess,low,decompile: copies a 0x7c-byte reverb properties block into +0xa200 and marks reverb dirty
+0x7bd068,FMOD::SystemI::getReverbAmbientProperties_guess,low,decompile: copies the 0x7c-byte block back from +0xa200
+0x7bd88b,FMOD::SystemI::setSpeakerMode,medium,internal switch on speaker mode stores +0x9618 and output channel count +0x4e8 and speaker positions; called by the FMOD::System::setSpeakerMode wrapper 0x7B9806
+0x7bdd9f,FMOD::SystemI::createDSPByType,medium,internal builds built-in DSP units by type (type 1 = "FMOD Mixer unit"); caller SOUND_CreateDspForEffectType; called by the FMOD::System::createDSPByType wrapper 0x7B98EA
+0x7bde85,FMOD::SystemI::createChannelGroup,medium,internal allocates a 0x5c ChannelGroupI (fmod_systemi.cpp); called by the FMOD::System::createChannelGroup wrapper 0x7B9911
+0x7bdffb,FMOD::SystemI::playSound,medium,internal (channelid sound paused channel) with FMOD_CHANNEL_REUSE (-2) handling; called by the FMOD::System::playSound wrapper 0x7B9938
+0x7c04ac,FMOD::SystemI::SystemI,medium,decompile: constructor of the 0xa288-byte object allocated by FMOD system create 0x7B919D (fmod.cpp); initializes channel/list members
+0x7c09f0,FMOD::SystemI::update,medium,wrapper with no args called by Sound_Update every frame; called by the FMOD::System::update wrapper 0x7B9854
+0x7c0c24,FMOD::SystemI::createSound,medium,wrapper (name mode exinfo sound) called by the game sound loader; called by the FMOD::System::createSound wrapper 0x7B98BD
+0x7c1360,thunk_fmod_systemi_unk_7C0F18,high,decompile: body only calls fmod_systemi_unk_7C0F18
+0x7c1368,FMOD::SystemI::release,medium,decompile: the only implementation call of the public wrapper FMOD::System::release (0x7b95ff) after its handle validation
+0x7c13c6,FMOD::SystemI::init,medium,wrapper (maxchannels flags extradriverdata) from SOUND_InitFmod after the setup calls; called by the FMOD::System::init wrapper 0x7B982A
+0x7c1dab,FMOD::DSPI::ReturnErrInternal,high,decompile: returns FMOD_RESULT 0x21 (Internal per FMOD_ErrorString)
+0x7c351f,FMOD::DSPI::addInputInternal,medium,decompile: allocates a connection from the connection pool and links input/output lists; called by DSPI addInput slot +0x1C and ChannelGroupI
+0x7c3623,FMOD::DSPI::disconnectFrom,medium,decompile: under the DSP lock unlinks connections to the target (all when null)
+0x7c36cb,FMOD::DSPI::disconnectAll,medium,decompile: (inputs outputs) flags; disconnects every input and/or output connection under the DSP lock
+0x7c385e,FMOD::DSPI::getNumInputs,medium,decompile: optional flush of pending connections then returns the input count +0x3c
+0x7c38b1,FMOD::DSPI::getNumOutputs,medium,decompile: same as getNumInputs for the output count +0x40
+0x7c3904,FMOD::DSPI::reset,medium,DSPI vftable slot +0x24; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c391b,FMOD::DSPI::setParameter,medium,DSPI vftable slot +0x28; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c398e,FMOD::DSPI::getParameter,medium,DSPI vftable slot +0x2C; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3a1a,FMOD::DSPI::getNumParameters,medium,DSPI vftable slot +0x30; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3a34,FMOD::DSPI::getParameterInfo,medium,DSPI vftable slot +0x34; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3afe,FMOD::DSPI::showConfigDialog,medium,DSPI vftable slot +0x38; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3b22,FMOD::DSPI::getInfo,medium,DSPI vftable slot +0x3C; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3b7c,FMOD::DSPI::getType,medium,DSPI vftable slot +0x40; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3b91,FMOD::DSPI::setDefaults,medium,DSPI vftable slot +0x44; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3c19,FMOD::DSPI::getDefaults,medium,DSPI vftable slot +0x48; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3cdb,FMOD::DSPI::setUserData,medium,DSPI vftable slot +0x4C; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3ce7,FMOD::DSPI::getUserData,medium,DSPI vftable slot +0x50; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c3d1c,FMOD::LocalCriticalSection::LocalCriticalSection,medium,decompile: stores the critical section and enters it when the flag is set (RAII lock helper)
+0x7c3d41,FMOD::LocalCriticalSection::leave,medium,decompile: leaves the stored critical section if entered and clears the flag
+0x7c3d58,FMOD::DSPI::getInput,medium,decompile: (index dsp connection lock) walks the input connection list
+0x7c3df6,FMOD::DSPI::getOutput,medium,decompile: (index dsp connection lock) walks the output connection list
+0x7c3f02,FMOD::DSPI::addInput,medium,DSPI vftable slot +0x1C; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c45a1,FMOD::DSPI::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c474f,FMOD::DSPI::remove,medium,DSPI vftable slot +0x20; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c4757,FMOD::ChannelGroupI::validate,medium,decompile: null checks then *out = handle; first call of the ChannelGroup API wrappers 0x7B946F..0x7B94FE
+0x7c4774,FMOD::ChannelGroupI::updateChildVolumes_guess,low,decompile: volume +0x38 times parent volume -> +0x3c then pushes FMOD::ChannelI::setVolume to its channels
+0x7c4805,FMOD::ChannelGroupI::updateChildPitch_guess,low,decompile: +0x50 times parent +0x54 then reapplies channel frequency
+0x7c4875,FMOD::ChannelGroupI::setPaused,medium,decompile: stores byte +0x59 and recurses into child groups (setMute twin at +0x58)
+0x7c48cd,FMOD::ChannelGroupI::setMute,medium,decompile: stores byte +0x58 and recurses into child groups
+0x7c4926,FMOD::DSPI::getSystemObject,medium,DSPI vftable slot +0x18; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7c493d,FMOD::ChannelGroupI::addDSP,medium,decompile: inserts the DSP after the group's DSP head (disconnect/addInput)
+0x7c4a30,FMOD::ChannelGroupI::addGroup,medium,decompile: unlinks the child group from its list and links it under this group then reconnects its DSP head (addInputInternal)
+0x7c4b0c,FMOD::ChannelGroupI::releaseInternal,medium,decompile: moves its channels back to the master group (setChannelGroup) and frees the group
+0x7c4c23,FMOD::ChannelGroupI::release,medium,decompile: refuses the master group (+0x9568) else frees via 0x7C4B0C
+0x7c4cd3,FMOD::SoundI::validate,medium,decompile: null checks then *out = handle; shared (identical-code folded) by the Sound and DSP API wrappers 0x7B9294..0x7B9B82
+0x7c4d4c,FMOD::SoundI::getSystemObject,medium,SoundI vftable slot +0x10; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4d66,FMOD::SoundI::lock,medium,SoundI vftable slot +0x14; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4d6c,FMOD::SoundI::unlock,medium,SoundI vftable slot +0x18; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4d72,FMOD::SoundI::setDefaults,medium,SoundI vftable slot +0x1C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4dee,FMOD::SoundI::getDefaults,medium,SoundI vftable slot +0x20; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4e27,FMOD::SoundI::setVariations,medium,SoundI vftable slot +0x24; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4e62,FMOD::SoundI::getVariations,medium,SoundI vftable slot +0x28; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4e8e,FMOD::SoundI::set3DMinMaxDistance,medium,SoundI vftable slot +0x2C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4ecf,FMOD::SoundI::get3DMinMaxDistance,medium,SoundI vftable slot +0x30; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4eee,FMOD::SoundI::set3DConeSettings,medium,SoundI vftable slot +0x34; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4f6d,FMOD::SoundI::get3DConeSettings,medium,SoundI vftable slot +0x38; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4f99,FMOD::SoundI::set3DCustomRolloff,medium,SoundI vftable slot +0x3C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c4ffb,FMOD::SoundI::get3DCustomRolloff,medium,SoundI vftable slot +0x40; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c501a,FMOD::SoundI::setSubSound,medium,SoundI vftable slot +0x44; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5432,FMOD::SoundI::getName,medium,SoundI vftable slot +0x50; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c546e,FMOD::SoundI::getNumSubSounds,medium,SoundI vftable slot +0x5C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5488,FMOD::SoundI::getNumTags,medium,SoundI vftable slot +0x60; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c54cf,FMOD::SoundI::getTag,medium,SoundI vftable slot +0x64; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c54f8,FMOD::SoundI::getOpenState,medium,SoundI vftable slot +0x68; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c55e3,FMOD::SoundI::seekData,medium,SoundI vftable slot +0x70; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5607,FMOD::SoundI::setSoundGroup,medium,SoundI vftable slot +0x74; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c56f3,FMOD::SoundI::getSoundGroup,medium,SoundI vftable slot +0x78; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c570d,FMOD::SoundI::getNumSyncPoints,medium,SoundI vftable slot +0x7C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5762,FMOD::SoundI::getSyncPoint,medium,SoundI vftable slot +0x80; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c57db,FMOD::SoundI::deleteSyncPoint,medium,SoundI vftable slot +0x8C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c581a,FMOD::SoundI::setMode,medium,SoundI vftable slot +0x90; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5940,FMOD::SoundI::getMode,medium,SoundI vftable slot +0x94; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5957,FMOD::SoundI::setLoopCount,medium,SoundI vftable slot +0x98; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c597d,FMOD::SoundI::getLoopCount,medium,SoundI vftable slot +0x9C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c59b7,FMOD::SoundI::getMusicNumChannels,medium,SoundI vftable slot +0xA8; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c59da,FMOD::SoundI::setMusicChannelVolume,medium,SoundI vftable slot +0xAC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5a05,FMOD::SoundI::getMusicChannelVolume,medium,SoundI vftable slot +0xB0; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5a2c,FMOD::SoundI::setUserData,medium,SoundI vftable slot +0xB4; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5a3b,FMOD::SoundI::getUserData,medium,SoundI vftable slot +0xB8; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c5b8c,fmod_ReturnOk_7C5B8C,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x7c5b8f,FMOD::SoundI::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c6089,FMOD::SoundI::setSubSoundSentence,medium,SoundI vftable slot +0x4C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c63c4,FMOD::SoundI::getFormat,medium,SoundI vftable slot +0x58; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c645c,FMOD::SoundI::getSyncPointInfo,medium,SoundI vftable slot +0x84; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c65bc,FMOD::SoundI::setLoopPoints,medium,SoundI vftable slot +0xA0; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c6834,FMOD::SoundI::getLoopPoints,medium,SoundI vftable slot +0xA4; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c755b,FMOD::SoundI::getSubSound,medium,SoundI vftable slot +0x48; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c7706,FMOD::SoundI::getLength,medium,SoundI vftable slot +0x54; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c788a,FMOD::SoundI::readData,medium,SoundI vftable slot +0x6C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c7b9a,FMOD::SoundI::addSyncPoint,medium,SoundI vftable slot +0x88; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7c7e46,FMOD::ChannelI::isStampCurrent_guess,low,decompile: compares the stored handle +0x70 with the current stamp +0x24; caller ChannelI::isPlaying
+0x7c7e5a,FMOD::ChannelI::validate,medium,decompile: decodes a channel handle (system index >>0x1c and channel index bits 0x10..0x1b) into the ChannelI array (0x1b8 stride) returning FMOD_ERR_INVALID_PARAM/0x4d; first call of every Channel API wrapper 0x7B9BBF..0x7B9FC3
+0x7c7ee4,FMOD::ChannelI::returnToFreeList,medium,decompile: unlinks the channel node from its list and relinks it into the system free list; INVALID_PARAM without a system
+0x7c7f30,FMOD::ChannelI::referenceStamp,medium,decompile: builds the public handle from index and a 16-bit reference counter that is bumped when a new stamp is requested
+0x7c7f83,FMOD::ChannelI::getRealChannel,medium,decompile: copies the real channel pointers (+0x30 array count +0x2c) to the caller unless the channel is virtual
+0x7c7ffc,FMOD::ChannelI::calc3DGain_guess,low,decompile: accumulates 3D attenuation factors per real channel; caller FMOD::ChannelI::update3D_guess
+0x7c8603,FMOD::ChannelI::init,medium,decompile: zeroes the channel state fields (+0x24 +0x28 +0x70 and level arrays); caller the channel list initializer
+0x7c8739,FMOD::ChannelI::allocSound_guess,low,decompile: prepares the real channel for a sound (slot +0x1C) and resets fields; caller the play path 0x7CB10D
+0x7c892c,FMOD::ChannelI::allocDSP_guess,low,decompile: per real channel sets index/dsp fields and calls slot +0x18; caller the play-DSP path 0x7CB2B0
+0x7c8a84,FMOD::ChannelI::start_guess,low,decompile: calls real channel slot +0x20 and clears/sets flags +0x68; callers play paths 0x7CB10D/0x7CB2B0
+0x7c8b4f,FMOD::ChannelI::getPaused,medium,decompile: writes bit 0 of flags +0x74 (the bit FMOD::ChannelI::setPaused sets); wrapper 0x7B9C04
+0x7c8b73,FMOD::ChannelI::setVolume,medium,decompile: clamps to 0..1 and stores +0xb8 then updates real channels; getter 0x7C8C48 reads +0xb8; wrapper 0x7B9C34 called by music volume code
+0x7c8c48,FMOD::ChannelI::getVolume,medium,decompile: returns float +0xb8 written by FMOD::ChannelI::setVolume
+0x7c8c6c,FMOD::ChannelI::getFrequency,medium,decompile: returns float +0xbc written by FMOD::ChannelI::setFrequency
+0x7c8c90,FMOD::ChannelI::setPan,medium,decompile: clamps to -1..1 stores +0xc0 and sets speaker mode +0x78=0 (pan)
+0x7c8d6b,FMOD::ChannelI::setDelay,medium,decompile: delay type 0 stores +0xa4 type 1 stores hi/lo +0xac/+0xa8 (DSP clock start)
+0x7c8e14,FMOD::ChannelI::setSpeakerMix,medium,decompile: 8 speaker floats clamped 0..5 plus apply flag; called from FMOD::ChannelI copy-settings with mode +0x78==1
+0x7c904d,FMOD::ChannelI::setSpeakerLevels_guess,low,decompile: per-speaker level array checked against the system speaker mode (+0x9618)
+0x7c923c,FMOD::ChannelI::getSpeakerLevels_guess,low,decompile: (speaker levels numlevels) argument check then copies the stored levels
+0x7c92b5,FMOD::ChannelI::setMute,medium,decompile: sets/clears bit 1 of flags +0x74 and updates the real channels
+0x7c9346,FMOD::ChannelI::getMute,medium,decompile: returns bit 1 of flags +0x74
+0x7c9362,FMOD::ChannelI::getPriority,medium,decompile: returns +0x7c which FMOD::ChannelI::setPriority stores (<= 256)
+0x7c9379,FMOD::ChannelI::set3DAttributes,medium,decompile: needs 3D mode (flag 0x10) and compares/stores position and velocity at +0x138..
+0x7c9461,FMOD::ChannelI::setReverbProperties_guess,low,decompile: forwards the properties to real channel slot +0x74 for each real channel; called by FMOD::SystemI reverb setters
+0x7c94a8,FMOD::ChannelI::getReverbProperties_guess,low,decompile: forwards to real channel slot +0x78; twin of setReverbProperties_guess
+0x7c94ef,FMOD::ChannelI::isPlaying,medium,decompile: bool out cleared then asks each real channel; wrapper 0x7B9EEB used by SoundPlexWave
+0x7c95b4,FMOD::ChannelI::isVirtual,medium,decompile: bool out from real channel slot +0x80; wrapper 0x7B9F1B follows isPlaying
+0x7c95dd,FMOD::ChannelI::getAudibility,medium,decompile: float out = volume * channel-group/sound volume products (2D) - the audibility value used by FMOD::ChannelI virtual voice sorting 0x7CB4B2
+0x7c966c,FMOD::ChannelI::getCurrentSound,medium,decompile: returns the real channel's sound (+0x5c -> +0xa0) or 0
+0x7c969f,FMOD::ChannelI::getCurrentDSP_guess,low,decompile: returns the real channel's DSP pointer +0x60 (sibling getCurrentSound reads +0x5c)
+0x7c96c3,FMOD::ChannelI::setCallback,medium,decompile: callback type < 3 stores callback +0x19c[type] and command +0x1a8[type]
+0x7c9738,FMOD::ChannelI::getPosition,medium,decompile: (position unit) forwarded to the real channel slot +0x5c
+0x7c9757,FMOD::ChannelI::getDSPHead,medium,decompile: dsp out from the real channel slot +0x8c; FMOD::ChannelI::addDSP calls it first
+0x7c9779,FMOD::ChannelI::addDSP,medium,decompile: getDSPHead then inserts the DSP between head and its inputs (getNumInputs/getInput)
+0x7c9863,FMOD::ChannelI::getMode,medium,decompile: returns the real channel mode word +100
+0x7c9885,FMOD::ChannelI::setLoopCount,medium,decompile: forwards the count to real channel slot +0x64 (ChannelStream's override calls the sound's setLoopCount slot +0x98)
+0x7c98ee,FMOD::ChannelI::ChannelI_guess,low,decompile: initializes list heads (+0 +0xc +0x90) and -1 index; called when the system builds its channel array
+0x7c991d,FMOD::ChannelI::init_guess,low,decompile: same list/head initialization as 0x7C98EE; called from FMOD system init 0x7C13C6
+0x7c9beb,FMOD::ChannelI::setPaused,medium,decompile: sets/clears bit 0 of flags +0x74 on the channel and its real channels; wrapper 0x7B9BE0
+0x7c9c9f,FMOD::ChannelI::setFrequency,medium,decompile: clamps to the sound's min/max frequency (+0x8c/+0x88) and stores +0xbc
+0x7c9d81,FMOD::ChannelI::setChannelGroupInternal,medium,decompile: unlinks the channel from its group list (+0x8c/+0x90) and links into the new group; FMOD::ChannelI::setChannelGroup calls it with 1
+0x7c9fc6,FMOD::ChannelI::setChannelGroup,medium,decompile: calls FMOD::ChannelI::setChannelGroupInternal(group 1)
+0x7c9fd4,FMOD::ChannelI::setLoopPoints,medium,decompile: loop start/end with time units 1/2/4 (MS PCM PCMBYTES) checked against the sound length
+0x7ca268,FMOD::ChannelI::getLoopPoints,medium,decompile: same unit checks as setLoopPoints writing the converted loop start/end
+0x7ca71f,FMOD::ChannelI::getRealChannelInfo_guess,low,decompile: fills a 0x74-byte info block (mode position loop points dsp head) from the channel
+0x7ca80c,FMOD::ChannelI::stopEx,medium,decompile: stop with reset/callback/free flags called by FMOD::ChannelI::stop
+0x7caa4d,FMOD::ChannelI::setPosition,medium,decompile: position with time-unit checks (MS/PCM/PCMBYTES and sentence units) then real channel slot +0x58
+0x7caf4d,FMOD::ChannelI::copySettingsToReal_guess,low,decompile: reapplies mode volume frequency pan/speakermix delay callbacks from the ChannelI fields
+0x7cb10d,FMOD::ChannelI::play_guess,low,decompile: (sound paused reset) allocSound_guess then sets paused and starts; callers playSound 0x7BDFFB
+0x7cb2b0,FMOD::ChannelI::playDSP_guess,low,decompile: allocDSP_guess then setPaused/start; caller playDSP 0x7BC7E2
+0x7cb380,FMOD::ChannelI::stop,medium,decompile: calls the internal stop 0x7CA80C with all reset flags; wrapper 0x7B9BBF first in the Channel API run
+0x7cb5ac,FMOD::ChannelI::setPriority,medium,decompile: value <= 0x100 stored at +0x7c then re-evaluates virtual state; else FMOD_ERR_INVALID_PARAM
+0x7cb5c7,FMOD::ChannelI::set3DOcclusion,medium,decompile: requires 3D; clamps direct and reverb occlusion to 0..1 and calls real channel slot +0x70
+0x7cb6a3,FMOD::ChannelI::update3D_guess,low,decompile: recomputes 3D state for each real channel unless the channel is muted by flag 0x100; callers set3DAttributes paths
+0x7cbae9,FMOD::ChannelI::set3DMinMaxDistance,medium,decompile: requires 3D mode (else FMOD_ERR_NEEDS3D 0x2f) and 0<=min<=max then stores +0x154..
+0x7cbbf1,FMOD::ChannelI::set3DPanLevel_guess,low,decompile: requires 3D mode and value 0..1 stored at +0x194
+0x7cbc5f,FMOD::ChannelI::setMode,medium,decompile: forwards the mode to each real channel slot +0x90; wrapper 0x7B9F4B precedes the getMode wrapper
+0x7cbf00,FMOD::DSPConnectionI::init_guess,low,decompile: stores input/output channel counts +0x1c/+0x1e and clears the level rows; callers the DSP connection pool
+0x7cbf72,FMOD::DSPConnectionI::reset_guess,low,decompile: mix +0xec=1 and zeroes the level matrix rows; called when connections are made
+0x7cbfe5,FMOD::DSPConnectionI::checkUnity_guess,low,decompile: scans the level matrix rows; caller FMOD::DSPFilter::vt0x04
+0x7cc056,FMOD::DSPConnectionI::mixRamped_guess,low,decompile: per-sample level-ramped mix loop; caller FMOD::DSPConnectionI::mix_guess
+0x7cc144,FMOD::DSPConnectionI::rebuildLevelMatrix_guess,low,decompile: recomputes the per-speaker level matrix from mix +0xec and the speaker levels
+0x7cc32f,FMOD::DSPConnectionI::isIdentity_guess,low,decompile: true when mix==1 and the in/out channel counts match with unit diagonal levels
+0x7cc38f,FMOD::DSPConnectionI::rampLevels_guess,low,decompile: steps the current levels toward the target levels; caller FMOD::DSPFilter::vt0x04
+0x7cc8ba,FMOD::DSPConnectionI::setLevels,medium,decompile: (speaker levels numlevels) argument checks then stores input levels; callers ChannelSoftware setSpeakerLevels slots
+0x7cc9ee,FMOD::DSPConnectionI::getLevels,low,decompile: copies the stored levels of each output channel into the caller array
+0x7cca59,FMOD::DSPConnectionI::setMix,medium,decompile: clamps to -1..1 stores mix +0xec and rebuilds the level matrix (0x7CC144); wrapper 0x7B9FF3 called by SoundPlexOscillator::Update
+0x7ccaae,FMOD::DSPConnectionI::copyFrom_guess,low,decompile: copies mix and level rows from another connection; caller addInputInternal
+0x7ccb85,FMOD::DSPConnectionI::mix_guess,low,decompile: mixes the input buffer into the output with the level matrix (called from FMOD::DSPFilter read)
+0x7cece5,nullsub_7CECE5,high,decompile: empty body
+0x7d0506,nullsub_7D0506,high,decompile: empty body
+0x7d2d7d,FMOD::DiskFile::thunk_SysFile_Seek,high,decompile: body only calls SysFile_Seek
+0x7d2d91,FMOD::DiskFile::thunk_fmod_ReturnOk_7D3773,high,decompile: body only calls fmod_ReturnOk_7D3773
+0x7d3773,fmod_ReturnOk_7D3773,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x7d37d1,fmod_ReturnOk_7D37D1,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x7d3a2e,thunk_fmod_unk_7F3281,high,decompile: body only calls fmod_unk_7F3281
+0x7d4dda,thunk_fmod_unk_7D4B2E,high,decompile: body only calls fmod_unk_7D4B2E
+0x7d5362,thunk_fmod_unk_7D4EEF,high,decompile: body only calls fmod_unk_7D4EEF
+0x7d59b1,thunk_fmod_unk_7D5523,high,decompile: body only calls fmod_unk_7D5523
+0x7d5e44,thunk_fmod_unk_7D5B20,high,decompile: body only calls fmod_unk_7D5B20
+0x7d67f1,thunk_fmod_unk_7D60BA,high,decompile: body only calls fmod_unk_7D60BA
+0x7d71c3,FMOD_DSPPitchShift_GetParameter,medium,decompile: DSP getParameter callback (index 0/1 -> float + sprintf string); sits in the FMOD Pitch Shifter block before FMOD_DSPPitchShift_GetDescription
+0x7d72f6,FMOD_DSPPitchShift_Process,medium,decompile: the FFT pitch-shift kernel; caller FMOD_DSPPitchShift_Read
+0x7d92b7,FMOD_DSPParamEQ_GetParameter,medium,decompile: getParameter callback (center/bandwidth/gain +0x11c..) between FMOD_DSPParamEQ_SetParameter and its read callback
+0x7d979f,thunk_fmod_unk_7D9559,high,decompile: body only calls fmod_unk_7D9559
+0x7d9daa,thunk_fmod_unk_7D98F7,high,decompile: body only calls fmod_unk_7D98F7
+0x7da3e4,thunk_fmod_unk_7D9FFC,high,decompile: body only calls fmod_unk_7D9FFC
+0x7db44a,thunk_fmod_unk_7DA593,high,decompile: body only calls fmod_unk_7DA593
+0x7dc32e,FmodHighpass_GetParameter,medium,decompile: getParameter callback (cutoff +0x114 / resonance) in the block that ends with FmodHighpass_GetDescription
+0x7dc3ec,FmodHighpass_Create_guess,low,decompile: sets g_FmodGlobal from the DSP state and applies each default parameter through slot +0x28; just before FmodHighpass_GetDescription
+0x7dc5fc,FmodLowpassSimple_Process,medium,decompile: one-pole filter over the buffer; caller FmodLowpassSimple_ReadCallback
+0x7dd018,FmodLowpassSimple_SetParameter,medium,decompile: parameter 0 stores the cutoff +0x114; between FmodLowpassSimple_Process and its read callback
+0x7dd02e,FmodLowpassSimple_GetParameter,medium,decompile: returns cutoff +0x114 and sprintf string
+0x7dd1f4,FMOD_ITLowpass_ResetHistory,medium,decompile: zeroes 16 channel state pairs at +0x120; callers the IT lowpass create/reset
+0x7dd20f,FMOD_ITLowpass_UpdateCoefficients,medium,decompile: 2pi/samplerate*cutoff and 10^(resonance*0.1875/-20) (Impulse Tracker filter)
+0x7dd343,FMOD_ITLowpass_Process,medium,decompile: filters the buffer with the IT coefficients; caller the IT lowpass read callback
+0x7ddcaf,FMOD_ITLowpass_SetParameter,medium,decompile: params 0/1 store +0x11c/+0x114; in the IT lowpass block
+0x7ddcd6,FMOD_ITLowpass_GetParameter,medium,decompile: returns +0x11c/+0x114 with sprintf text
+0x7ddd2b,FMOD_ITLowpass_ReadCallback,medium,decompile: read callback registered in FMOD_ITLowpass_GetDescription; forwards to FMOD_ITLowpass_Process
+0x7ddd94,FMOD_ITLowpass_Create_guess,low,decompile: sets g_FmodGlobal and applies the default parameters via slot +0x28
+0x7ddec5,FMOD_Lowpass_PrewarpSection_guess,low,decompile: Math_AtanFloat based frequency prewarp; caller FMOD_Lowpass_DesignSection_guess
+0x7ddf1f,FMOD_Lowpass_BilinearTransform_guess,low,decompile: s-plane to z-plane coefficient transform; caller FMOD_Lowpass_DesignSection_guess
+0x7ddfeb,FMOD_Lowpass_DesignSection_guess,low,decompile: builds one filter section from prototype coefficients; caller FMOD_Lowpass_UpdateCoefficients_guess
+0x7de080,FMOD_Lowpass_SetParameter,medium,decompile: params 0/1 store cutoff +0x11c / resonance +0x114; in the FMOD Lowpass block
+0x7de0a9,FMOD_Lowpass_UpdateCoefficients_guess,low,decompile: designs the filter sections (atan/bilinear helpers 0x7DDEC5..0x7DDFEB) when the cutoff changes
+0x7de1cf,FMOD_Lowpass_Create_guess,low,decompile: sets g_FmodGlobal and unit section gains then applies default parameters
+0x7de2bc,FMOD_Lowpass_Process,medium,decompile: cascaded filter over the buffer; caller FMOD_Lowpass_ReadCallback
+0x7df603,thunk_fmod_codec_unk_7EC697,high,decompile: body only calls fmod_codec_unk_7EC697
+0x7e0751,thunk_fmod_unk_7E03E1,high,decompile: body only calls fmod_unk_7E03E1
+0x7e5e98,FMOD::Sample::ReturnOk,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x7e61f2,thunk_fmod_unk_7CFFDD,high,decompile: body only calls fmod_unk_7CFFDD
+0x7e623e,thunk_fmod_unk_7E7BFB,high,decompile: body only calls fmod_unk_7E7BFB
+0x7e656f,thunk_fmod_unk_7E64CB,high,decompile: body only calls fmod_unk_7E64CB
+0x7e66bd,thunk_fmod_output_nosound_unk_7E6599,high,decompile: body only calls fmod_output_nosound_unk_7E6599
+0x7e677f,thunk_fmod_unk_7CFFDD_7E677F,high,decompile: body only calls fmod_unk_7CFFDD
+0x7e6ff9,thunk_fmod_unk_7E6D4A,high,decompile: body only calls fmod_unk_7E6D4A
+0x7e7023,thunk_fmod_unk_7E6DC0,high,decompile: body only calls fmod_unk_7E6DC0
+0x7e7247,thunk_fmod_unk_7E7060,high,decompile: body only calls fmod_unk_7E7060
+0x7e73df,FMOD::Output::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
+0x7e8dca,FMOD::DSPFilter::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7e9d9c,FMOD::Sample::ReturnErrSubsounds,high,decompile: returns FMOD_RESULT 0x49 (Subsounds per FMOD_ErrorString)
+0x7e9da2,FMOD::Sample::ReturnErrNeedsSoftware,high,decompile: returns FMOD_RESULT 0x31 (NeedsSoftware per FMOD_ErrorString)
+0x7e9da8,FMOD::Sample::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7e9e21,FMOD::Sample::setDefaults,medium,SoundI vftable slot +0x1C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7e9e92,FMOD::Sample::setVariations,medium,SoundI vftable slot +0x24; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7e9efd,FMOD::Sample::set3DMinMaxDistance,medium,SoundI vftable slot +0x2C; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7e9f58,FMOD::Sample::set3DConeSettings,medium,SoundI vftable slot +0x34; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7e9fc3,FMOD::Sample::setMode,medium,SoundI vftable slot +0x90; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7ea007,FMOD::Sample::setLoopCount,medium,SoundI vftable slot +0x98; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7ea04b,FMOD::Sample::setLoopPoints,medium,SoundI vftable slot +0xA0; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7ea0a3,FMOD::Sample::lock,medium,SoundI vftable slot +0x14; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7ea7af,FMOD::Sample::unlock,medium,SoundI vftable slot +0x18; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7eb3a7,FMOD::DSPResampler::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7eb3fb,FMOD::DSPResampler::ReturnErrDspConnection,high,decompile: returns FMOD_RESULT 0xE (DspConnection per FMOD_ErrorString)
+0x7eca9c,FMOD::Stream::setLoopCount,medium,SoundI vftable slot +0x98; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x7ed02f,FMOD::ChannelReal::stop,medium,ChannelReal vftable slot +0x2C is what FMOD::ChannelI::stopEx calls on each real channel
+0x7ed093,FMOD::ChannelStream::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x7ed21a,FMOD::ChannelStream::start_guess,low,ChannelReal vftable slot +0x20 is what the ChannelI start step 0x7C8A84 after setup calls on each real channel
+0x7ed28d,FMOD::ChannelStream::setMode,medium,ChannelReal vftable slot +0x90 is what FMOD::ChannelI::setMode calls on each real channel
+0x7ed2d9,FMOD::ChannelStream::stop,medium,ChannelReal vftable slot +0x2C is what FMOD::ChannelI::stopEx calls on each real channel
+0x7ed43d,FMOD::ChannelStream::setPaused,medium,ChannelReal vftable slot +0x34 is what FMOD::ChannelI::setPaused calls on each real channel
+0x7ed468,FMOD::ChannelStream::setVolume,medium,ChannelReal vftable slot +0x3C is what FMOD::ChannelI::setVolume and setMute calls on each real channel
+0x7ed4ca,FMOD::ChannelStream::setFrequency,medium,ChannelReal vftable slot +0x40 is what FMOD::ChannelI::setFrequency calls on each real channel
+0x7ed4f9,FMOD::ChannelStream::setPan,medium,ChannelReal vftable slot +0x44 is what FMOD::ChannelI::setPan calls on each real channel
+0x7ed562,FMOD::ChannelStream::setDelay,medium,ChannelReal vftable slot +0x48 is what FMOD::ChannelI::setDelay calls on each real channel
+0x7ed587,FMOD::ChannelStream::setSpeakerMix,medium,ChannelReal vftable slot +0x4C is what FMOD::ChannelI::setSpeakerMix calls on each real channel
+0x7ed5ec,FMOD::ChannelStream::setSpeakerLevels,medium,ChannelReal vftable slot +0x50 is what FMOD::ChannelI::setSpeakerLevels_guess calls on each real channel
+0x7ed61f,FMOD::ChannelStream::setLoopPoints,medium,ChannelReal vftable slot +0x60 is what FMOD::ChannelI::setLoopPoints calls on each real channel
+0x7ed654,FMOD::ChannelStream::setLoopCount,medium,ChannelReal vftable slot +0x64 is what FMOD::ChannelI::setLoopCount (ChannelStream forwards it to the sound setLoopCount slot) calls on each real channel
+0x7ed679,FMOD::ChannelStream::set3DAttributes,medium,ChannelReal vftable slot +0x68 is what FMOD::ChannelI::set3DAttributes calls on each real channel
+0x7ed69e,FMOD::ChannelStream::set3DMinMaxDistance,medium,ChannelReal vftable slot +0x6C is what FMOD::ChannelI::set3DMinMaxDistance calls on each real channel
+0x7ed6c3,FMOD::ChannelStream::set3DOcclusion,medium,ChannelReal vftable slot +0x70 is what FMOD::ChannelI::set3DOcclusion calls on each real channel
+0x7ed6fb,FMOD::ChannelStream::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x7ed726,FMOD::ChannelStream::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x7ed756,FMOD::ChannelStream::isPlaying,medium,ChannelReal vftable slot +0x7C is what FMOD::ChannelI::isPlaying calls on each real channel
+0x7ed782,FMOD::ChannelStream::getDSPHead,medium,ChannelReal vftable slot +0x8C is what FMOD::ChannelI::getDSPHead calls on each real channel
+0x7ed7c9,ret_1_7ED7C9,high,decompile: returns 1
+0x7edadd,FMOD::ChannelStream::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
+0x7edd6d,FMOD::ChannelStream::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
+0x7eedfe,fmod_ReturnErrUnsupported_7EEDFE,high,decompile: returns FMOD_RESULT 0x4E (Unsupported per FMOD_ErrorString)
+0x7f0974,FMOD::ProfileCpu::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
+0x7f0fd7,FMOD::Plugin::thunk_free_guess,high,decompile: body only calls FMOD::MemPool::free_guess
+0x7f1736,thunk_InterlockedExchange,high,decompile: body only calls InterlockedExchange
+0x7f27b5,FMOD::DSPCodec::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7f2889,fmod_ReturnOk_7F2889,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x7f2c59,thunk_fmod_unk_7F28DD,high,decompile: body only calls fmod_unk_7F28DD
+0x7f5249,FMOD::DSPSoundCard::release,medium,DSPI vftable slot +0x14; DSP API wrappers 0x7B9294.. call +0x14 release(1) +0x18 getSystemObject +0x1C addInput +0x20 remove +0x28 setParameter +0x40 getType in FMOD Ex DSP API order; body: see wrapper
+0x7f5a85,fmod_ReturnErrInvalidParam_7F5A85,high,decompile: returns FMOD_RESULT 0x25 (InvalidParam per FMOD_ErrorString)
+0x7f5a8b,fmod_ReturnErrInvalidParam_7F5A8B,high,decompile: returns FMOD_RESULT 0x25 (InvalidParam per FMOD_ErrorString)
+0x7f5b76,FMOD::ChannelOpenAL::getDSPHead,medium,ChannelReal vftable slot +0x8C is what FMOD::ChannelI::getDSPHead calls on each real channel
+0x7f69cd,fmod_ReturnErrDspNotFound_7F69CD,high,decompile: returns FMOD_RESULT 0x10 (DspNotFound per FMOD_ErrorString)
+0x7f6a0d,thunk_fmod_unk_7F5E87,high,decompile: body only calls fmod_unk_7F5E87
+0x7f6ac3,thunk_fmod_unk_7F685B,high,decompile: body only calls fmod_unk_7F685B
+0x7f6aed,thunk_fmod_unk_7F6891,high,decompile: body only calls fmod_unk_7F6891
+0x7f7467,thunk_fmod_output_openal_unk_7F6B85,high,decompile: body only calls fmod_output_openal_unk_7F6B85
+0x7fa867,thunk_fmod_unk_7FA3AD,high,decompile: body only calls fmod_unk_7FA3AD
+0x7fad07,thunk_fmod_output_asio_unk_7FAB96,high,decompile: body only calls fmod_output_asio_unk_7FAB96
+0x7fad44,thunk_FMOD::Sample::ReturnOk,high,decompile: body only calls FMOD::Sample::ReturnOk
+0x7fb4d9,thunk_fmod_output_asio_unk_7FADCA,high,decompile: body only calls fmod_output_asio_unk_7FADCA
+0x7fb52f,thunk_fmod_unk_7FB389,high,decompile: body only calls fmod_unk_7FB389
+0x7fd010,thunk_fmod_unk_7FBF29,high,decompile: body only calls fmod_unk_7FBF29
+0x7fd034,thunk_fmod_unk_7FBF94,high,decompile: body only calls fmod_unk_7FBF94
+0x7fd105,thunk_fmod_unk_7FC955,high,decompile: body only calls fmod_unk_7FC955
+0x7fd129,thunk_fmod_unk_7FC9C0,high,decompile: body only calls fmod_unk_7FC9C0
+0x7fd188,thunk_fmod_unk_7FCF69,high,decompile: body only calls fmod_unk_7FCF69
+0x7fd3f2,thunk_fmod_unk_7FD1B2,high,decompile: body only calls fmod_unk_7FD1B2
+0x7fd41c,thunk_fmod_unk_7FD2FE,high,decompile: body only calls fmod_unk_7FD2FE
+0x7fdf17,thunk_fmod_unk_7FD8E2,high,decompile: body only calls fmod_unk_7FD8E2
+0x7fdf5a,thunk_fmod_unk_7FDA39,high,decompile: body only calls fmod_unk_7FDA39
+0x7fdfd2,thunk_fmod_unk_7FDDC2,high,decompile: body only calls fmod_unk_7FDDC2
+0x7fe318,thunk_fmod_unk_7FDFFC,high,decompile: body only calls fmod_unk_7FDFFC
+0x7ff301,thunk_fmod_unk_7FE738,high,decompile: body only calls fmod_unk_7FE738
+0x7ff392,thunk_fmod_unk_7FF29C,high,decompile: body only calls fmod_unk_7FF29C
+0x7ff3bc,thunk_fmod_unk_7FF2BB,high,decompile: body only calls fmod_unk_7FF2BB
+0x7ff43b,thunk_fmod_unk_81166E,high,decompile: body only calls fmod_unk_81166E
+0x7ff4b3,thunk_fmod_unk_811952,high,decompile: body only calls fmod_unk_811952
+0x7ff4dd,thunk_fmod_unk_81197B,high,decompile: body only calls fmod_unk_81197B
+0x7fff7c,thunk_fmod_unk_7FF537,high,decompile: body only calls fmod_unk_7FF537
+0x800d42,FMOD::ChannelSoftware::start_guess,low,ChannelReal vftable slot +0x20 is what the ChannelI start step 0x7C8A84 after setup calls on each real channel
+0x800dc0,FMOD::ChannelSoftware::stop,medium,ChannelReal vftable slot +0x2C is what FMOD::ChannelI::stopEx calls on each real channel
+0x800f22,FMOD::ChannelSoftware::setPaused,medium,ChannelReal vftable slot +0x34 is what FMOD::ChannelI::setPaused calls on each real channel
+0x8013f0,FMOD::ChannelSoftware::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x801436,FMOD::ChannelSoftware::set3DOcclusion,medium,ChannelReal vftable slot +0x70 is what FMOD::ChannelI::set3DOcclusion calls on each real channel
+0x8014d2,FMOD::ChannelSoftware::setVolume,medium,ChannelReal vftable slot +0x3C is what FMOD::ChannelI::setVolume and setMute calls on each real channel
+0x801572,FMOD::ChannelSoftware::setFrequency,medium,ChannelReal vftable slot +0x40 is what FMOD::ChannelI::setFrequency calls on each real channel
+0x80169a,FMOD::ChannelSoftware::setPan,medium,ChannelReal vftable slot +0x44 is what FMOD::ChannelI::setPan calls on each real channel
+0x8017a3,FMOD::ChannelSoftware::setDelay,medium,ChannelReal vftable slot +0x48 is what FMOD::ChannelI::setDelay calls on each real channel
+0x801851,FMOD::ChannelSoftware::setSpeakerMix,medium,ChannelReal vftable slot +0x4C is what FMOD::ChannelI::setSpeakerMix calls on each real channel
+0x801976,FMOD::ChannelSoftware::setSpeakerLevels,medium,ChannelReal vftable slot +0x50 is what FMOD::ChannelI::setSpeakerLevels_guess calls on each real channel
+0x8019f1,FMOD::ChannelSoftware::setLoopPoints,medium,ChannelReal vftable slot +0x60 is what FMOD::ChannelI::setLoopPoints calls on each real channel
+0x801a35,FMOD::ChannelSoftware::setLoopCount,medium,ChannelReal vftable slot +0x64 is what FMOD::ChannelI::setLoopCount (ChannelStream forwards it to the sound setLoopCount slot) calls on each real channel
+0x801a5e,FMOD::ChannelSoftware::setMode,medium,ChannelReal vftable slot +0x90 is what FMOD::ChannelI::setMode calls on each real channel
+0x801a89,FMOD::ChannelSoftware::isPlaying,medium,ChannelReal vftable slot +0x7C is what FMOD::ChannelI::isPlaying calls on each real channel
+0x801d54,FMOD::ChannelSoftware::getDSPHead,medium,ChannelReal vftable slot +0x8C is what FMOD::ChannelI::getDSPHead calls on each real channel
+0x801f75,FMOD::ChannelSoftware::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x802295,FMOD::ChannelSoftware::allocDSP_guess,low,ChannelReal vftable slot +0x18 is what the ChannelI play-DSP setup 0x7C892C calls on each real channel
+0x8024f7,FMOD::ChannelSoftware::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x802796,FMOD::ChannelSoftware::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
+0x802976,FMOD::ChannelSoftware::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
+0x802db7,FMOD::SampleSoftware::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x807379,FMOD::ChannelReal::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x80738a,FMOD::ChannelReal::allocDSP_guess,low,ChannelReal vftable slot +0x18 is what the ChannelI play-DSP setup 0x7C892C calls on each real channel
+0x8073c1,FMOD::ChannelReal::setPaused,medium,ChannelReal vftable slot +0x34 is what FMOD::ChannelI::setPaused calls on each real channel
+0x8073f4,FMOD::ChannelReal::ReturnOk,high,decompile: returns FMOD_RESULT 0x0 (Ok per FMOD_ErrorString)
+0x8073f9,FMOD::ChannelReal::setSpeakerMix,medium,ChannelReal vftable slot +0x4C is what FMOD::ChannelI::setSpeakerMix calls on each real channel
+0x807679,FMOD::ChannelReal::setSpeakerLevels,medium,ChannelReal vftable slot +0x50 is what FMOD::ChannelI::setSpeakerLevels_guess calls on each real channel
+0x80779e,FMOD::ChannelReal::setLoopPoints,medium,ChannelReal vftable slot +0x60 is what FMOD::ChannelI::setLoopPoints calls on each real channel
+0x8077d7,FMOD::ChannelReal::setLoopCount,medium,ChannelReal vftable slot +0x64 is what FMOD::ChannelI::setLoopCount (ChannelStream forwards it to the sound setLoopCount slot) calls on each real channel
+0x8077e3,FMOD::ChannelReal::set3DOcclusion,medium,ChannelReal vftable slot +0x70 is what FMOD::ChannelI::set3DOcclusion calls on each real channel
+0x8077fc,FMOD::ChannelReal::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80784c,FMOD::ChannelReal::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80789c,FMOD::ChannelReal::isPlaying,medium,ChannelReal vftable slot +0x7C is what FMOD::ChannelI::isPlaying calls on each real channel
+0x8078bc,FMOD::ChannelReal::isVirtual,medium,ChannelReal vftable slot +0x80 is what FMOD::ChannelI::isVirtual calls on each real channel
+0x8078d1,FMOD::ChannelReal::ReturnErrNeedsSoftware,high,decompile: returns FMOD_RESULT 0x31 (NeedsSoftware per FMOD_ErrorString)
+0x8078d7,FMOD::ChannelReal::ReturnErrNeedsSoftware_8078D7,high,decompile: returns FMOD_RESULT 0x31 (NeedsSoftware per FMOD_ErrorString)
+0x8078dd,FMOD::ChannelReal::getDSPHead,medium,ChannelReal vftable slot +0x8C is what FMOD::ChannelI::getDSPHead calls on each real channel
+0x8078ea,FMOD::ChannelReal::setMode,medium,ChannelReal vftable slot +0x90 is what FMOD::ChannelI::setMode calls on each real channel
+0x807a0c,FMOD::ChannelReal::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
+0x807b64,FMOD::ChannelReal::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
+0x808254,FMOD::ChannelEmulated::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x808296,FMOD::ChannelEmulated::stop,medium,ChannelReal vftable slot +0x2C is what FMOD::ChannelI::stopEx calls on each real channel
+0x8084eb,FMOD::ChannelEmulated::isVirtual,medium,ChannelReal vftable slot +0x80 is what FMOD::ChannelI::isVirtual calls on each real channel
+0x808500,FMOD::ChannelEmulated::getDSPHead,medium,ChannelReal vftable slot +0x8C is what FMOD::ChannelI::getDSPHead calls on each real channel
+0x8089a7,FMOD::ChannelOpenAL::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x808d4f,FMOD::ChannelOpenAL::start_guess,low,ChannelReal vftable slot +0x20 is what the ChannelI start step 0x7C8A84 after setup calls on each real channel
+0x809103,FMOD::ChannelOpenAL::stop,medium,ChannelReal vftable slot +0x2C is what FMOD::ChannelI::stopEx calls on each real channel
+0x8092cc,FMOD::ChannelOpenAL::setPaused,medium,ChannelReal vftable slot +0x34 is what FMOD::ChannelI::setPaused calls on each real channel
+0x809371,FMOD::ChannelOpenAL::setVolume,medium,ChannelReal vftable slot +0x3C is what FMOD::ChannelI::setVolume and setMute calls on each real channel
+0x80944f,FMOD::ChannelOpenAL::setFrequency,medium,ChannelReal vftable slot +0x40 is what FMOD::ChannelI::setFrequency calls on each real channel
+0x8094ba,FMOD::ChannelOpenAL::setPan,medium,ChannelReal vftable slot +0x44 is what FMOD::ChannelI::setPan calls on each real channel
+0x80955e,FMOD::ChannelOpenAL::setLoopPoints,medium,ChannelReal vftable slot +0x60 is what FMOD::ChannelI::setLoopPoints calls on each real channel
+0x8095a2,FMOD::ChannelOpenAL::setLoopCount,medium,ChannelReal vftable slot +0x64 is what FMOD::ChannelI::setLoopCount (ChannelStream forwards it to the sound setLoopCount slot) calls on each real channel
+0x8095cb,FMOD::ChannelOpenAL::setMode,medium,ChannelReal vftable slot +0x90 is what FMOD::ChannelI::setMode calls on each real channel
+0x8095f6,FMOD::ChannelOpenAL::set3DAttributes,medium,ChannelReal vftable slot +0x68 is what FMOD::ChannelI::set3DAttributes calls on each real channel
+0x809b19,FMOD::ChannelOpenAL::set3DMinMaxDistance,medium,ChannelReal vftable slot +0x6C is what FMOD::ChannelI::set3DMinMaxDistance calls on each real channel
+0x809ba6,FMOD::ChannelOpenAL::set3DOcclusion,medium,ChannelReal vftable slot +0x70 is what FMOD::ChannelI::set3DOcclusion calls on each real channel
+0x809c97,FMOD::ChannelOpenAL::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x809ca9,FMOD::ChannelOpenAL::isPlaying,medium,ChannelReal vftable slot +0x7C is what FMOD::ChannelI::isPlaying calls on each real channel
+0x80a2ac,FMOD::ChannelOpenAL::allocDSP_guess,low,ChannelReal vftable slot +0x18 is what the ChannelI play-DSP setup 0x7C892C calls on each real channel
+0x80a5aa,FMOD::ChannelOpenAL::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
+0x80a776,FMOD::ChannelOpenAL::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
+0x80abed,FMOD::ChannelOpenALEAX3::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80ad01,FMOD::ChannelOpenALEAX3::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80af5d,FMOD::ChannelOpenALEAX4::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80b1ed,FMOD::ChannelOpenALEAX4::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80b62a,FMOD::ChannelOpenALEAX5::setSpeakerMix,medium,ChannelReal vftable slot +0x4C is what FMOD::ChannelI::setSpeakerMix calls on each real channel
+0x80b948,FMOD::ChannelOpenALEAX5::setSpeakerLevels,medium,ChannelReal vftable slot +0x50 is what FMOD::ChannelI::setSpeakerLevels_guess calls on each real channel
+0x80bb0a,FMOD::ChannelOpenALEAX5::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80bdf1,FMOD::ChannelOpenALEAX5::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80d7ef,FMOD::ChannelOpenALEAX2::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80d8e5,FMOD::ChannelOpenALEAX2::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80d9ef,FMOD::SampleOpenAL::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x80e285,thunk_fmod_unk_80DA99,high,decompile: body only calls fmod_unk_80DA99
+0x80e8f3,fmod_ReturnField4_80E8F3,medium,decompile: returns dword +4 of the argument; callers ASIO output code
+0x80ea02,thunk_fmod_unk_80E8DC,high,decompile: body only calls fmod_unk_80E8DC
+0x80eb64,FMOD::ChannelDSound::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x80ed75,FMOD::ChannelDSound::start_guess,low,ChannelReal vftable slot +0x20 is what the ChannelI start step 0x7C8A84 after setup calls on each real channel
+0x80ee69,FMOD::ChannelDSound::setPaused,medium,ChannelReal vftable slot +0x34 is what FMOD::ChannelI::setPaused calls on each real channel
+0x80ef12,FMOD::ChannelDSound::setVolume,medium,ChannelReal vftable slot +0x3C is what FMOD::ChannelI::setVolume and setMute calls on each real channel
+0x80f034,FMOD::ChannelDSound::setFrequency,medium,ChannelReal vftable slot +0x40 is what FMOD::ChannelI::setFrequency calls on each real channel
+0x80f089,FMOD::ChannelDSound::setPan,medium,ChannelReal vftable slot +0x44 is what FMOD::ChannelI::setPan calls on each real channel
+0x80f14f,FMOD::ChannelDSound::set3DAttributes,medium,ChannelReal vftable slot +0x68 is what FMOD::ChannelI::set3DAttributes calls on each real channel
+0x80f44c,FMOD::ChannelDSound::set3DMinMaxDistance,medium,ChannelReal vftable slot +0x6C is what FMOD::ChannelI::set3DMinMaxDistance calls on each real channel
+0x80f4d7,FMOD::ChannelDSound::set3DOcclusion,medium,ChannelReal vftable slot +0x70 is what FMOD::ChannelI::set3DOcclusion calls on each real channel
+0x80f5c8,FMOD::ChannelDSound::isPlaying,medium,ChannelReal vftable slot +0x7C is what FMOD::ChannelI::isPlaying calls on each real channel
+0x80f621,FMOD::ChannelDSound::setMode,medium,ChannelReal vftable slot +0x90 is what FMOD::ChannelI::setMode calls on each real channel
+0x80f67f,FMOD::ChannelDSound::setPosition,medium,ChannelReal vftable slot +0x58 is what FMOD::ChannelI::setPosition calls on each real channel
+0x80f857,FMOD::ChannelDSound::getPosition,medium,ChannelReal vftable slot +0x5C is what FMOD::ChannelI::getPosition calls on each real channel
+0x80faaf,FMOD::ChannelDSoundEAX2::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80fbd7,FMOD::ChannelDSoundEAX2::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x80fd10,FMOD::ChannelDSoundEAX3::setReverbProperties_guess,low,ChannelReal vftable slot +0x74 is what FMOD::ChannelI::setReverbProperties_guess calls on each real channel
+0x80fe59,FMOD::ChannelDSoundEAX3::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x810213,FMOD::ChannelDSoundEAX4::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
+0x81139a,FMOD::SampleDSound::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
+0x811ab9,FMOD::ChannelRealManual3D::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
+0x81346f,thunk___fload_withFB_81346F,high,decompile: tail-calls __fload_withFB (x87 math error path)
+0x813510,_CIfmod,medium,decompile: x87/SSE2 dispatch of a two-operand remainder; callers Math_WrapAngleTwoPi/Math_WrapAnglePi
+0x8136cf,thunk___fload_withFB_8136CF,high,decompile: tail-calls __fload_withFB
+0x813784,thunk___fload_withFB_813784,high,decompile: tail-calls __fload_withFB
+0x8138bf,thunk___fload_withFB_8138BF,high,decompile: tail-calls __fload_withFB
+0x81395d,__onexit_nolock,medium,decompile: decodes __onexitbegin/__onexitend and grows the table with _realloc before appending; caller __onexit
+0x813a7b,__onexit_finally,medium,decompile: SEH __finally of __onexit (unlock exit)
+0x813db5,_fprintf_finally,medium,decompile: SEH __finally of fprintf (_unlock_file)
+0x813ef4,vfscanf_finally,medium,decompile: SEH __finally of vfscanf (_unlock_file)
+0x813f19,_fclose_nolock,medium,decompile: null stream -> errno EINVAL; flushes/frees the buffer and closes the handle of a stream with _flag & 0x83; caller fclose
+0x813fff,_fclose_finally,medium,decompile: SEH __finally of fclose (_unlock_file)
+0x8140c1,__fsopen_finally,medium,decompile: SEH __finally of __fsopen (_unlock_file)
+0x81410b,srand,high,decompile: stores the seed into ptd->_holdrand; callers MAIN_DoMainInit/Lightning_DrawStrip
+0x8144cb,_wprintf_finally,medium,decompile: SEH __finally of wprintf (_unlock_file2 on stdout from __iob_func)
+0x8144de,_get_printf_count_output,medium,decompile: returns whether the %n enable flag equals cookie|1; callers _output_l/_woutput_l
+0x8146f5,__iob_func,medium,decompile: returns the CRT stream table pointer; caller wprintf (MSVC CRT)
+0x8147cc,_lock_file,high,decompile: locks a stream: table streams via _lock(0x10+index) else EnterCriticalSection(stream+0x20)
+0x814808,_lock_file2,high,decompile: index < 0x14 -> _lock(0x10+index) and sets _IOLOCKED else EnterCriticalSection(stream+0x20)
+0x814836,_unlock_file,high,decompile: reverse of _lock_file (LeaveCriticalSection or _unlock(0x10+index))
+0x81486c,_unlock_file2,high,decompile: reverse of _lock_file2
+0x814c1a,thunk___cintrindisp2,high,decompile: body only calls __cintrindisp2
+0x814c42,_finite,medium,decompile: exponent bits of a double != 0x7ff (MSVC CRT _finite); caller Vec3_IsNonZero
+0x814d56,_ftol2,medium,decompile: rounds ST0 to a 64-bit integer with truncation fix-up; callers TIMER_MeasureTSCRate/MusSequencer_Tick
+0x816170,_free_finally,medium,decompile: SEH __finally of free (_unlock heap lock 4)
+0x8161ee,_V6_HeapAlloc_finally,medium,decompile: SEH __finally of _V6_HeapAlloc (_unlock 4)
+0x8162ba,wcsstr,medium,decompile: wide substring search; caller Input_IsXInputDeviceWMI (looks for "IG_" in device ids)
+0x8169cc,__crtCorExitProcess,high,decompile: GetModuleHandleA("mscoree.dll") + GetProcAddress("CorExitProcess"); caller ___crtExitProcess
+0x816a07,_lockexit,high,decompile: __lock(8) (the exit lock); caller __onexit
+0x816a10,_unlockexit,high,decompile: _unlock(8); caller __onexit_finally
+0x816a19,_initterm,medium,decompile: calls every non-null function pointer in [begin end)
+0x816b56,doexit,high,decompile: runs the onexit table and terminators then ___crtExitProcess; callers _exit/__exit/__cexit
+0x816c23,doexit_finally,medium,decompile: SEH __finally of doexit (_unlock 8 when retcaller)
+0x816d0c,_CIexp,medium,decompile: x87/SSE2 dispatch to __CIexp_pentium4 (0x8270F0)
+0x81721b,__msize_finally,medium,decompile: SEH __finally of _msize (_unlock 4)
+0x817368,_realloc_finally,medium,decompile: SEH __finally of realloc (_unlock 4)
+0x81743f,_recalloc,medium,decompile: overflow-checked count*size then _msize/_realloc and zeroes the grown tail
+0x817c74,__calloc_impl_finally,medium,decompile: SEH __finally of _calloc_impl (_unlock 4)
+0x817e07,_fwrite_nolock,medium,decompile: count*size overflow check then buffered/direct writes to the FILE; caller fwrite
+0x817fde,_fwrite_finally,medium,decompile: SEH __finally of fwrite (_unlock_file)
+0x81812e,flsall_finally,medium,decompile: SEH __finally of flsall (_unlock_file2)
+0x81815d,flsall_finally2,medium,decompile: SEH __finally of flsall (_unlock 1)
+0x8188a5,thunk___security_check_cookie,high,decompile: body only calls __security_check_cookie
+0x8188b4,abs,low,decompile: negates a negative int; callers in FMOD
+0x81a149,_fseek_finally,medium,decompile: SEH __finally of fseek (_unlock_file)
+0x81b15a,type_info::_Type_info_dtor_finally,medium,decompile: SEH __finally funclet of type_info::_Type_info_dtor (unlock / cleanup only; reached through the scope table)
+0x81b163,_NMSG_WRITE,medium,decompile: looks up the runtime-error message table (0x17 entries) and writes it via __set_error_mode; callers purecall/abort/malloc
+0x81b3a8,_encode_pointer,medium,decompile: XORs through the FLS-stored EncodePointer; callers __init_pointers/__initp_misc_cfltcvt_tab
+0x81b41f,_decode_pointer,medium,decompile: twin of _encode_pointer; callers purecall/__amsg_exit decode stored handlers
+0x81b4ab,crt_GetGlobal_8BDC18,medium,decompile: returns the global DAT_8BDC18
+0x81b4b1,__set_flsgetvalue,medium,decompile: TlsGetValue(slot) else decodes the FlsGetValue pointer and TlsSetValue; callers __beginthreadex/_getptd_noexit
+0x81b4e3,__crtFlsSetValue_guess,low,decompile: calls the decoded gpFlsSetValue pointer (DAT_010d35bc) with two arguments
+0x81b539,_initptd,high,decompile: GetModuleHandleA("KERNEL32.DLL") and fills the per-thread data defaults (MSVC CRT tidtable.c)
+0x81b5ef,_initptd_finally,medium,decompile: SEH __finally funclet of _initptd (unlock / cleanup only; reached through the scope table)
+0x81b5f8,_getptd_noexit,high,decompile: GetLastError then FLS lookup; allocates the 0x214-byte _tiddata with __calloc_crt and _initptd on first use
+0x81b793,__freefls_finally,medium,decompile: SEH __finally funclet of __freefls (unlock / cleanup only; reached through the scope table)
+0x81b79f,__freefls_finally2,medium,decompile: SEH __finally funclet of __freefls (unlock / cleanup only; reached through the scope table)
+0x81b995,__initp_misc_purevirt,medium,decompile: stores the encoded purecall handler; caller __init_pointers
+0x81b9a0,thunk_crt_unk_81B9BE,high,decompile: body only calls crt_unk_81B9BE
+0x81c0e3,nullsub_81C0E3,high,decompile: empty body
+0x81c165,nullsub_81C165,high,decompile: empty body
+0x81c34c,crt_GetGlobal_8BDC2A,medium,decompile: returns the global DAT_8BDC2A
+0x81c610,__CIcos_pentium4,medium,decompile: moves ST0 into XMM and calls _cos_pentium4; caller CRT_cos
+0x81c62e,_cos_pentium4,medium,decompile: SSE2 cosine reduction (10.1859 = 32/pi); reached from CRT_cos through the x87 wrapper 0x81C610
+0x81cb5e,_sin_pentium4,medium,decompile: SSE2 sine reduction (32/pi); caller CRT_sin_SSE2Dispatch
+0x81cd10,__CItan_pentium4,medium,decompile: ST0 to XMM then _tan_pentium4; caller CRT_tan
+0x81cd2e,_tan_pentium4,medium,decompile: SSE2 tangent reduction; reached from CRT_tan via 0x81CD10
+0x81d0f0,thunk_crt_unk_81D10E,high,decompile: body only calls crt_unk_81D10E
+0x81d949,_output_l,high,decompile: the printf format engine with locale and security cookie; callers sprintf/fprintf/_vsprintf_l
+0x81e2dd,__initp_misc_invarg,medium,decompile: stores the encoded invalid-parameter handler DAT_010d38fc that _invalid_parameter decodes; caller __init_pointers
+0x81e3e3,_invalid_parameter,high,decompile: decodes the stored handler (DAT_010d38fc) and calls it else _invoke_watson
+0x81e407,_get_errno_from_oserr,high,decompile: maps a Win32 error through the 0x2d-entry errtable (MSVC CRT dosmap.c)
+0x81e442,_errno,high,decompile: returns &ptd->_terrno (+8) or a static fallback
+0x81e455,__doserrno,high,decompile: returns &ptd->_tdoserrno (+0xc) or a static fallback
+0x81e468,_dosmaperr,high,decompile: stores the OS error in __doserrno and the mapped value in errno
+0x81f5eb,__close_finally,medium,decompile: SEH __finally funclet of __close (unlock / cleanup only; reached through the scope table)
+0x81f621,_openfile,medium,decompile: parses the fopen mode string (skips spaces; r/w/a/+/t/b/c/n...) then _sopen; caller __fsopen
+0x81f8c1,_getstream,medium,decompile: locks and scans the stream table for a free FILE (allocating one); caller __fsopen
+0x81f9e8,_getstream_finally,medium,decompile: SEH __finally funclet of _getstream (unlock / cleanup only; reached through the scope table)
+0x81fd4d,_read_nolock,medium,decompile: fh -2 check sets errno 9 (EBADF); reads through ReadFile with text-mode translation; caller _read
+0x82030e,_read,medium,decompile: validates the handle then __lock_fhandle + _read_nolock; callers __filbuf/__filwbuf
+0x820401,_read_finally,medium,decompile: SEH __finally funclet of _read (unlock / cleanup only; reached through the scope table)
+0x8205d9,_raise_finally,medium,decompile: SEH __finally funclet of _raise (unlock / cleanup only; reached through the scope table)
+0x820752,_unlock,high,decompile: LeaveCriticalSection(_locktable[n]) (MSVC CRT mlock.c)
+0x820821,__mtinitlocknum_finally,medium,decompile: SEH __finally funclet of __mtinitlocknum (unlock / cleanup only; reached through the scope table)
+0x821fa9,nullsub_821FA9,high,decompile: empty body
+0x822080,__CIatan_pentium4,medium,decompile: ST0 to XMM then _atan_pentium4; caller CRT_atan
+0x82209e,_atan_pentium4,medium,decompile: SSE2 arctangent with 0.03125/0.375 range splits; reached from CRT_atan via 0x822080
+0x82236c,CPtoLCID,medium,decompile: maps code pages 932/936/949/950 to their LCIDs; caller _setmbcp_nolock
+0x822615,___updatetmbcinfo_finally,medium,decompile: SEH __finally funclet of ___updatetmbcinfo (unlock / cleanup only; reached through the scope table)
+0x822698,_setmbcp_nolock,medium,decompile: getSystemCP then fills the multibyte code page tables; caller __setmbcp
+0x8229d2,__setmbcp_finally,medium,decompile: SEH __finally funclet of __setmbcp (unlock / cleanup only; reached through the scope table)
+0x822d23,___updatetlocinfo_finally,medium,decompile: SEH __finally funclet of ___updatetlocinfo (unlock / cleanup only; reached through the scope table)
+0x822ec0,thunk_crt_unk_822ED9,high,decompile: body only calls crt_unk_822ED9
+0x823f0b,ret_1_823F0B,high,decompile: returns 1
+0x824034,__sbh_find_block,medium,decompile: walks the small-block-heap region headers (0x14 stride) for the region containing the pointer; callers free/_msize/realloc
+0x824af3,wcslen,high,decompile: counts wide chars to the terminator; callers vscan_fn/__wcstombs_l_helper
+0x82591a,__strgtold12_l,medium,decompile: decimal string to 12-byte long double scanner; callers __fltin2/__atoflt_l
+0x825fda,_XcptFilter,medium,decompile: searches ptd->_pxcptacttab (+0x5c) for the exception code; caller __callthreadstartex
+0x826615,_woutput_l,high,decompile: the wide printf format engine; caller _vswprintf_l
+0x8270f0,__CIexp_pentium4,medium,decompile: ST0 to XMM then _exp_pentium4
+0x82710e,_exp_pentium4,medium,decompile: SSE2 exponential (92.33 = 64/ln2 table index); reached via 0x8270F0
+0x8273b0,thunk_crt_unk_8273CE,high,decompile: body only calls crt_unk_8273CE
+0x827620,thunk_crt_unk_82763E,high,decompile: body only calls crt_unk_82763E
+0x8279e4,_NLG_Call_guess,low,decompile: calls the EAX target; callers __local_unwind4/__local_unwind2
+0x8280ca,__write_finally,medium,decompile: SEH __finally funclet of __write (unlock / cleanup only; reached through the scope table)
+0x8281ab,__commit_finally,medium,decompile: SEH __finally funclet of __commit (unlock / cleanup only; reached through the scope table)
+0x8281b5,__CxxUnhandledExceptionFilter,medium,decompile: recognizes the C++ exception code 0xE06D7363 with magic 0x19930520..; calls terminate
+0x8288e5,___FrameUnwindToState_finally,medium,decompile: SEH __finally funclet of ___FrameUnwindToState (unlock / cleanup only; reached through the scope table)
+0x828ba6,CallCatchBlock_finally,medium,decompile: SEH __finally funclet of CallCatchBlock (unlock / cleanup only; reached through the scope table)
+0x8295d8,__getcwd_finally,medium,decompile: SEH __finally funclet of __getcwd (unlock / cleanup only; reached through the scope table)
+0x829725,__lseek_finally,medium,decompile: SEH __finally funclet of __lseek (unlock / cleanup only; reached through the scope table)
+0x82a042,__crtMessageBoxA,high,decompile: LoadLibraryA("USER32.DLL") and GetProcAddress MessageBoxA/GetActiveWindow...; caller _NMSG_WRITE
+0x82a476,__crt_debugger_hook,medium,decompile: clears the debugger-hook dummy; callers __report_gsfailure/__invoke_watson
+0x82a610,__lseeki64_finally,medium,decompile: SEH __finally funclet of __lseeki64 (unlock / cleanup only; reached through the scope table)
+0x82a9bc,_ungetc_finally,medium,decompile: SEH __finally funclet of _ungetc (unlock / cleanup only; reached through the scope table)
+0x82acf6,___lock_fhandle_finally,medium,decompile: SEH __finally funclet of ___lock_fhandle (unlock / cleanup only; reached through the scope table)
+0x82adf4,__alloc_osfhnd_finally,medium,decompile: SEH __finally funclet of __alloc_osfhnd (unlock / cleanup only; reached through the scope table)
+0x82aeb7,__alloc_osfhnd_finally2,medium,decompile: SEH __finally funclet of __alloc_osfhnd (unlock / cleanup only; reached through the scope table)
+0x82aec0,_sopen_nolock,medium,decompile: builds SECURITY_ATTRIBUTES/flags from the open mode and CreateFile; caller __sopen_helper
+0x82b6b7,_sopen_nolock_finally,medium,decompile: SEH __finally funclet of _sopen_nolock (unlock / cleanup only; reached through the scope table)
+0x82d7c6,std::exception::what,high,decompile: returns the stored message or "Unknown exception"
+0x82db6e,_I10_OUTPUT,medium,decompile: long-double to decimal digits converter; caller __fltout2
+0x82ead5,_get_fmode,medium,decompile: null pointer -> errno EINVAL (0x16) + _invalid_parameter else returns _fmode
+0x8301d0,StaticInit_Matrix_8301D0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830220,StaticInit_Matrix_830220,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x8303e0,StaticInit_Matrix_8303E0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830430,StaticInit_Matrix_830430,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830870,StaticInit_Matrix_830870,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8308c0,StaticInit_Matrix_8308C0,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830e70,StaticInit_Matrix_830E70,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830ec0,StaticInit_Matrix_830EC0,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830f20,StaticInit_Matrix_830F20,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830f70,StaticInit_Matrix_830F70,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x831130,StaticInit_Matrix_831130,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8313c0,_dynamic_initializer_for__g_AnimCrossfadeForwardAxis__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimCrossfadeForwardAxis
+0x831400,_dynamic_initializer_for__g_AnimAlignPendingRotation__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimAlignPendingRotation
+0x831440,_dynamic_initializer_for__g_AnimAlignPendingDisplacement__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimAlignPendingDisplacement
+0x831670,StaticInit_Matrix_831670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831770,StaticInit_Matrix_831770,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8319b0,StaticInit_A03800,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03800
+0x831a60,StaticInit_A03890,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03890
+0x831af0,StaticInit_Matrix_831AF0,low,decompile: static initializer filling identity matrices on the stack for a global (no callers)
+0x831c70,StaticInit_Matrix_831C70,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831e10,StaticInit_Matrix_831E10,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831ed0,StaticInit_Matrix_831ED0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831f20,StaticInit_A13FF0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A13FF0
+0x8323a0,StaticInit_A14120,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A14120
+0x832430,StaticInit_A141A0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A141A0
+0x8327f0,_dynamic_initializer_for__g_IrradianceTintTable__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_IrradianceTintTable
+0x832830,StaticInit_AD7CB0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00AD7CB0
+0x832940,StaticInit_Matrix_832940,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x832990,StaticInit_AFBEA0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00AFBEA0
+0x835f40,StaticInit_Matrix_835F40,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836020,StaticInit_8A7370,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x008A7370
+0x836670,StaticInit_Matrix_836670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8367a0,StaticInit_Matrix_8367A0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836890,StaticInit_Matrix_836890,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836980,StaticInit_E498C0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E498C0
+0x8369e0,StaticInit_DBA300,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBA300
+0x836ac0,StaticInit_DBAB30,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBAB30
+0x836b10,StaticInit_DBAB20,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBAB20
+0x836b60,StaticInit_DBC640,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBC640
+0x836ca0,StaticInit_E7F290,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F290
+0x836ce0,StaticInit_E7F280,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F280
+0x836d20,StaticInit_E7F250,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F250
+0x836d60,_dynamic_initializer_for__g_unk_E7F210_Stride10Array__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_unk_E7F210_Stride10Array
+0x836da0,StaticInit_E7F220,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F220
+0x836de0,StaticInit_E7F270,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F270
+0x836e20,StaticInit_E7F240,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F240
+0x836e60,StaticInit_E7F260,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F260
+0x837050,_dynamic_initializer_for__g_PlayerPlatformRelativeMove__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_PlayerPlatformRelativeMove
+0x838360,StaticInit_E92050,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92050
+0x8383a0,StaticInit_E92040,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92040
+0x838410,StaticInit_E92180,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92180
+0x838450,StaticInit_E92150,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92150
+0x838490,StaticInit_E92170,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92170
+0x8384d0,StaticInit_E92070,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92070
+0x838510,StaticInit_E92160,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92160
+0x8392f0,StaticInit_ECFB20,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00ECFB20
+0x839330,_dynamic_initializer_for__g_WorldUpVector__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_WorldUpVector
+0x839370,StaticInit_ECFB10,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00ECFB10
+0x839fb0,StaticInit_Matrix_839FB0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83a390,StaticInit_HandleSlots_FAE170,medium,decompile: static initializer clearing 5 handle records at DAT_00fae170 (HandlePool_Init(0x2000) on first use)
+0x83aa00,StaticInit_Matrix_83AA00,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83ab50,StaticInit_PhysicsRollIdleFactory,medium,decompile: DAT_00fae658 = FUN_006edc50(PhysicsRollIdle_Construct 0x40) at static-init time
+0x83ab70,StaticInit_PhysicsRollAttachFactory,medium,decompile: DAT_00fae64c = FUN_006edc50(PhysicsRollAttach_Construct 0x70)
+0x83ab90,StaticInit_PhysicsRollDetachFactory,medium,decompile: DAT_00fae650 = FUN_006edc50(PhysicsRollDetach::Construct 0x18)
+0x83ae10,StaticInit_Matrix_83AE10,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83ae80,StaticInit_Matrix_83AE80,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b020,StaticInit_Matrix_83B020,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b470,StaticInit_SaveSlotRecords_guess,low,decompile: static initializer allocating the dynamic arrays of the 0x38 records at DAT_00fb0318 (the 0x250-byte save-slot record table)
+0x83b670,StaticInit_Matrix_83B670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b8c0,StaticInit_Matrix_83B8C0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83c180,StaticDtor_FreeBuffer_8CCF7C,medium,decompile: atexit destructor freeing the global buffer DAT_008ccf7c through g_MemoryManager (no callers)
+0x83c1a0,thunk_FUN_005987e0,high,decompile: body only calls FUN_005987e0
+0x83c1b0,StaticDtor_ReleaseRef_9CDFE4,medium,decompile: atexit destructor dropping the refcount of DAT_009cdfe4 and pushing it on g_FreeListHead (no callers)
+0x83c1e0,StaticDtor_FreeBuffer_88F778,medium,decompile: atexit destructor freeing the global buffer DAT_0088f778 through g_MemoryManager (no callers)
+0x83c200,StaticDtor_ReleaseRef_9EEE2C,medium,decompile: atexit destructor dropping the refcount of DAT_009eee2c and pushing it on g_FreeListHead (no callers)
+0x83c230,StaticDtor_FreeBuffer_A0356C,medium,decompile: atexit destructor freeing the global buffer DAT_00a0356c through g_MemoryManager (no callers)
+0x83c250,thunk_FUN_005987e0_83C250,high,decompile: body only calls FUN_005987e0
+0x83c270,thunk_bfx_unk_417B30,high,decompile: body only calls bfx_unk_417B30
+0x83c280,thunk_List32_Clear,high,decompile: body only calls List32_Clear
+0x83c290,thunk_CircularList_FreeAll,high,decompile: body only calls CircularList_FreeAll
+0x83c2a0,thunk_List_FreeAll,high,decompile: body only calls List_FreeAll
+0x83c2e0,StaticDtor_ReleaseRef_A03960,medium,decompile: atexit destructor dropping the refcount of DAT_00a03960 and pushing it on g_FreeListHead (no callers)
+0x83c350,thunk_FUN_005987e0_83C350,high,decompile: body only calls FUN_005987e0
+0x83c360,thunk_FUN_005987e0_83C360,high,decompile: body only calls FUN_005987e0
+0x83c370,StaticDtor_ReleaseRef_A13ED4,medium,decompile: atexit destructor dropping the refcount of DAT_00a13ed4 and pushing it on g_FreeListHead (no callers)
+0x83c3a0,StaticDtor_ReleaseRef_A13F44,medium,decompile: atexit destructor dropping the refcount of DAT_00a13f44 and pushing it on g_FreeListHead (no callers)
+0x83c3d0,thunk_List_FreeAll_83C3D0,high,decompile: body only calls List_FreeAll
+0x83c3e0,StaticDtor_FreeBuffer_890E6C,medium,decompile: atexit destructor freeing the global buffer DAT_00890e6c through g_MemoryManager (no callers)
+0x83c460,StaticDtor_ReleaseRef_A13FE0,medium,decompile: atexit destructor dropping the refcount of DAT_00a13fe0 and pushing it on g_FreeListHead (no callers)
+0x83c490,thunk_FUN_005987e0_83C490,high,decompile: body only calls FUN_005987e0
+0x83c4a0,StaticDtor_FixedAllocator_83C4A0,medium,decompile: atexit destructor calling cdc::FixedAllocator::~FixedAllocator on a global allocator
+0x83c4b0,thunk_FUN_005987e0_83C4B0,high,decompile: body only calls FUN_005987e0
+0x83c4c0,StaticDtor_ReleaseRef_A14070,medium,decompile: atexit destructor dropping the refcount of DAT_00a14070 and pushing it on g_FreeListHead (no callers)
+0x83c4f0,thunk_FUN_005987e0_83C4F0,high,decompile: body only calls FUN_005987e0
+0x83c500,StaticDtor_FreeBuffer_8A2928,medium,decompile: atexit destructor freeing the global buffer DAT_008a2928 through g_MemoryManager (no callers)
+0x83c520,StaticDtor_FreeBuffer_8A2934,medium,decompile: atexit destructor freeing the global buffer DAT_008a2934 through g_MemoryManager (no callers)
+0x83c540,StaticDtor_FreeBuffer_8A2940,medium,decompile: atexit destructor freeing the global buffer DAT_008a2940 through g_MemoryManager (no callers)
+0x83c560,StaticDtor_FreeBuffer_8A291C,medium,decompile: atexit destructor freeing the global buffer DAT_008a291c through g_MemoryManager (no callers)
+0x83c580,StaticDtor_FreeBuffer_AD75D4,medium,decompile: atexit destructor freeing the global buffer DAT_00ad75d4 through g_MemoryManager (no callers)
+0x83c5a0,StaticDtor_FreeBuffer_8A2C8C,medium,decompile: atexit destructor freeing the global buffer DAT_008a2c8c through g_MemoryManager (no callers)
+0x83c5e0,nullsub_83C5E0,high,decompile: empty body
+0x83c5f0,StaticDtor_ReleaseRef_AFCE60,medium,decompile: atexit destructor dropping the refcount of DAT_00afce60 and pushing it on g_FreeListHead (no callers)
+0x83c620,nullsub_83C620,high,decompile: empty body
+0x83c630,thunk_FUN_005987e0_83C630,high,decompile: body only calls FUN_005987e0
+0x83c640,thunk_FUN_005987e0_83C640,high,decompile: body only calls FUN_005987e0
+0x83c650,StaticDtor_ReleaseRef_C57218,medium,decompile: atexit destructor dropping the refcount of DAT_00c57218 and pushing it on g_FreeListHead (no callers)
+0x83c680,StaticDtor_FreeBuffer_8A6EEC,medium,decompile: atexit destructor freeing the global buffer DAT_008a6eec through g_MemoryManager (no callers)
+0x83c6a0,StaticDtor_FreeBuffer_8A6EC4,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ec4 through g_MemoryManager (no callers)
+0x83c6d0,StaticDtor_FreeBuffer_8A6EF8,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ef8 through g_MemoryManager (no callers)
+0x83c700,StaticDtor_FreeBuffer_8A6ED8,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ed8 through g_MemoryManager (no callers)
+0x83c730,thunk_FUN_005987e0_83C730,high,decompile: body only calls FUN_005987e0
+0x83c740,StaticDtor_ReleaseRef_C592A4,medium,decompile: atexit destructor dropping the refcount of DAT_00c592a4 and pushing it on g_FreeListHead (no callers)
+0x83c770,thunk_FUN_005987e0_83C770,high,decompile: body only calls FUN_005987e0
+0x83c7a0,StaticDtor_FreeBuffer_8A739C,medium,decompile: atexit destructor freeing the global buffer DAT_008a739c through g_MemoryManager (no callers)
+0x83c7c0,StaticDtor_FreeBuffer_8A7390,medium,decompile: atexit destructor freeing the global buffer DAT_008a7390 through g_MemoryManager (no callers)
+0x83c7e0,thunk_FUN_005987e0_83C7E0,high,decompile: body only calls FUN_005987e0
+0x83c7f0,thunk_FUN_005987e0_83C7F0,high,decompile: body only calls FUN_005987e0
+0x83c800,thunk_FUN_005987e0_83C800,high,decompile: body only calls FUN_005987e0
+0x83c810,thunk_FUN_005987e0_83C810,high,decompile: body only calls FUN_005987e0
+0x83c820,thunk_FUN_005987e0_83C820,high,decompile: body only calls FUN_005987e0
+0x83c830,thunk_FUN_005987e0_83C830,high,decompile: body only calls FUN_005987e0
+0x83c840,thunk_FUN_005987e0_83C840,high,decompile: body only calls FUN_005987e0
+0x83c850,nullsub_83C850,high,decompile: empty body
+0x83c860,StaticDtor_ReleaseRef_CC4FA4,medium,decompile: atexit destructor clearing DAT_00cc4fa4 and dropping its 16-bit refcount
+0x83c890,thunk_ScriptType_Destroy,high,decompile: body only calls ScriptType_Destroy
+0x83c8a0,thunk_ScriptType_Destroy_83C8A0,high,decompile: body only calls ScriptType_Destroy
+0x83c8b0,thunk_ScriptType_Destroy_83C8B0,high,decompile: body only calls ScriptType_Destroy
+0x83c8c0,thunk_ScriptType_Destroy_83C8C0,high,decompile: body only calls ScriptType_Destroy
+0x83c8d0,thunk_ScriptType_Destroy_83C8D0,high,decompile: body only calls ScriptType_Destroy
+0x83c8e0,thunk_ScriptType_Destroy_83C8E0,high,decompile: body only calls ScriptType_Destroy
+0x83c8f0,StaticDtor_FreeBuffer_8A77F8,medium,decompile: atexit destructor freeing the global buffer DAT_008a77f8 through g_MemoryManager (no callers)
+0x83c910,StaticDtor_FreeBuffer_8A7804,medium,decompile: atexit destructor freeing the global buffer DAT_008a7804 through g_MemoryManager (no callers)
+0x83c950,StaticDtor_ReleaseGCHandles_8A77F0,medium,decompile: GCHandle_ReleaseRange over the DAT_008a7804 array then zeroes its count
+0x83c980,thunk_FUN_005987e0_83C980,high,decompile: body only calls FUN_005987e0
+0x83c990,thunk_FUN_005987e0_83C990,high,decompile: body only calls FUN_005987e0
+0x83c9a0,nullsub_83C9A0,high,decompile: empty body
+0x83c9b0,StaticDtor_ReleaseRef_CD1100,medium,decompile: atexit destructor dropping the refcount of DAT_00cd1100 and pushing it on g_FreeListHead (no callers)
+0x83c9e0,StaticDtor_ClearArray_CD1104,medium,decompile: zeroes the DAT_00cd1104 pointer array (count DAT_00cd1124)
+0x83ca10,thunk_FUN_005846d0,high,decompile: body only calls FUN_005846d0
+0x83ca30,StaticDtor_ClearArray_CCE0DC,medium,decompile: zeroes the DAT_00cce0dc pointer array (count DAT_00cd10dc)
+0x83ca60,StaticDtor_FreeList_8A8110,medium,decompile: walks the singly linked list DAT_008a8110 freeing each node through allocator DAT_009eee34 slot +0x38
+0x83ca90,StaticDtor_FreeBuffer_8A7F2C,medium,decompile: atexit destructor freeing the global buffer DAT_008a7f2c through g_MemoryManager (no callers)
+0x83cac0,StaticDtor_ReleaseRef_CD4010,medium,decompile: atexit destructor dropping the refcount of DAT_00cd4010 and pushing it on g_FreeListHead (no callers)
+0x83cb00,StaticDtor_ReleaseShared_CDA0CC_A,low,decompile: decrements shared refcount DAT_00cda0cc and deletes DAT_00cdb4d0 at zero then clears its table slot
+0x83cb40,StaticDtor_ReleaseShared_CDA0CC_B,low,decompile: same as StaticDtor_ReleaseShared_CDA0CC_A for another slot index
+0x83cb80,StaticDtor_FreeBuffer_CDB508,medium,decompile: atexit destructor freeing the global buffer DAT_00cdb508 through g_MemoryManager (no callers)
+0x83cbd0,StaticDtor_FreeBuffer_CDC9D4,medium,decompile: atexit destructor freeing the global buffer DAT_00cdc9d4 through g_MemoryManager (no callers)
+0x83cbf0,StaticDtor_FreeBuffer_CDCC1C,medium,decompile: atexit destructor freeing the global buffer DAT_00cdcc1c through g_MemoryManager (no callers)
+0x83cc10,thunk_DList_Clear,high,decompile: body only calls DList_Clear
+0x83cc20,thunk_FUN_005a9710,high,decompile: body only calls FUN_005a9710
+0x83cc30,thunk_FUN_005987e0_83CC30,high,decompile: body only calls FUN_005987e0
+0x83cc40,thunk_FUN_005987e0_83CC40,high,decompile: body only calls FUN_005987e0
+0x83cc90,StaticDtor_FreeBuffer_8AA5D4,medium,decompile: atexit destructor freeing the global buffer DAT_008aa5d4 through g_MemoryManager (no callers)
+0x83ccb0,thunk_FUN_005987e0_83CCB0,high,decompile: body only calls FUN_005987e0
+0x83ccc0,nullsub_83CCC0,high,decompile: empty body
+0x83ccd0,StaticDtor_FixedAllocator_83CCD0,medium,decompile: atexit destructor calling cdc::FixedAllocator::~FixedAllocator on a global allocator
+0x83cce0,thunk_FUN_005987e0_83CCE0,high,decompile: body only calls FUN_005987e0
+0x83ccf0,thunk_FUN_005987e0_83CCF0,high,decompile: body only calls FUN_005987e0
+0x83cd40,StaticDtor_FreeBuffer_8AA870,medium,decompile: atexit destructor freeing the global buffer DAT_008aa870 through g_MemoryManager (no callers)
+0x83cd60,StaticDtor_FreeBuffer_8AA87C,medium,decompile: atexit destructor freeing the global buffer DAT_008aa87c through g_MemoryManager (no callers)
+0x83cd80,StaticDtor_Array32_5C7610,medium,decompile: calls FUN_005c7610 on each of 32 global elements (array destructor)
+0x83cdb0,StaticDtor_FreeBuffer_8AA894,medium,decompile: atexit destructor freeing the global buffer DAT_008aa894 through g_MemoryManager (no callers)
+0x83cdd0,StaticDtor_Array768_5B97E0,medium,decompile: calls FUN_005b97e0 on each of 0x300 global elements (array destructor)
+0x83cf20,StaticDtor_FreeBuffer_8ACFBC,medium,decompile: atexit destructor freeing the global buffer DAT_008acfbc through g_MemoryManager (no callers)
+0x83cf40,StaticDtor_FreeBuffer_8ACFE4,medium,decompile: atexit destructor freeing the global buffer DAT_008acfe4 through g_MemoryManager (no callers)
+0x83cf60,StaticDtor_Array56_bfx417B30,medium,decompile: calls bfx_unk_417B30 twice for each of 0x38 global elements (array destructor)
+0x83cf90,thunk_FUN_00670220,high,decompile: body only calls FUN_00670220
+0x83cfa0,thunk_FUN_00670220_83CFA0,high,decompile: body only calls FUN_00670220
+0x83cfb0,thunk_FUN_00670220_83CFB0,high,decompile: body only calls FUN_00670220
+0x83cfc0,thunk_FUN_00670220_83CFC0,high,decompile: body only calls FUN_00670220
+0x83cfd0,thunk_FUN_00670220_83CFD0,high,decompile: body only calls FUN_00670220
+0x83cfe0,thunk_FUN_00670220_83CFE0,high,decompile: body only calls FUN_00670220
+0x83cff0,thunk_FUN_00670220_83CFF0,high,decompile: body only calls FUN_00670220
+0x83d000,thunk_FUN_00670220_83D000,high,decompile: body only calls FUN_00670220
+0x83d010,thunk_FUN_00670220_83D010,high,decompile: body only calls FUN_00670220
+0x83d020,thunk_FUN_00670220_83D020,high,decompile: body only calls FUN_00670220
+0x83d030,thunk_FUN_00670220_83D030,high,decompile: body only calls FUN_00670220
+0x83d040,thunk_FUN_00670220_83D040,high,decompile: body only calls FUN_00670220
+0x83d050,thunk_FUN_00670220_83D050,high,decompile: body only calls FUN_00670220
+0x83d060,thunk_FUN_00670220_83D060,high,decompile: body only calls FUN_00670220
+0x83d070,thunk_FUN_00670220_83D070,high,decompile: body only calls FUN_00670220
+0x83d0b0,thunk_FUN_005987e0_83D0B0,high,decompile: body only calls FUN_005987e0
+0x83d0c0,thunk_FUN_005987e0_83D0C0,high,decompile: body only calls FUN_005987e0
+0x83d100,StaticDtor_ReleaseGCHandle_ED0110,medium,decompile: drops the g_GCHandleTable refcount of DAT_00ed0110
+0x83d150,StaticDtor_ReleaseGCHandle_ED00E8,medium,decompile: drops the g_GCHandleTable refcount of DAT_00ed00e8
+0x83d1a0,StaticDtor_FreeBuffer_8AFDB0,medium,decompile: atexit destructor freeing the global buffer DAT_008afdb0 through g_MemoryManager (no callers)
+0x83d1f0,StaticDtor_FreeBuffer_8AFDF4,medium,decompile: atexit destructor freeing the global buffer DAT_008afdf4 through g_MemoryManager (no callers)
+0x83d210,StaticDtor_FreeBuffer_8AFDE8,medium,decompile: atexit destructor freeing the global buffer DAT_008afde8 through g_MemoryManager (no callers)
+0x83d230,StaticDtor_FreeBuffer_8AFE00,medium,decompile: atexit destructor freeing the global buffer DAT_008afe00 through g_MemoryManager (no callers)
+0x83d2b0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
+0x83d2c0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0_83D2C0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
+0x83d2d0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0_83D2D0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
+0x83d2e0,StaticDtor_FreeBuffer_8AFE9C,medium,decompile: atexit destructor freeing the global buffer DAT_008afe9c through g_MemoryManager (no callers)
+0x83d300,StaticDtor_FreeBuffer_8AFEA8,medium,decompile: atexit destructor freeing the global buffer DAT_008afea8 through g_MemoryManager (no callers)
+0x83d320,StaticDtor_FreeUnderwaterRaysTable,medium,decompile: frees g_UnderwaterRaysTable through g_MemoryManager when allocated
+0x83d340,StaticDtor_FreeBuffers_EDF22C,medium,decompile: frees the 0x80 buffers of the array ending at DAT_00edf22c through g_MemoryManager
+0x83d3b0,StaticDtor_FreeBuffer_8AFF60,medium,decompile: atexit destructor freeing the global buffer DAT_008aff60 through g_MemoryManager (no callers)
+0x83d3d0,StaticDtor_FreeBuffer_8AFF18,medium,decompile: atexit destructor freeing the global buffer DAT_008aff18 through g_MemoryManager (no callers)
+0x83d3f0,StaticDtor_FreeBuffer_8AFF24,medium,decompile: atexit destructor freeing the global buffer DAT_008aff24 through g_MemoryManager (no callers)
+0x83d410,StaticDtor_FreeBuffer_8AFF30,medium,decompile: atexit destructor freeing the global buffer DAT_008aff30 through g_MemoryManager (no callers)
+0x83d430,StaticDtor_FreeBuffer_8AFF3C,medium,decompile: atexit destructor freeing the global buffer DAT_008aff3c through g_MemoryManager (no callers)
+0x83d450,StaticDtor_FreeBuffer_8AFF48,medium,decompile: atexit destructor freeing the global buffer DAT_008aff48 through g_MemoryManager (no callers)
+0x83d470,StaticDtor_FreeBuffer_8AFF54,medium,decompile: atexit destructor freeing the global buffer DAT_008aff54 through g_MemoryManager (no callers)
+0x83d4c0,thunk_FUN_005987e0_83D4C0,high,decompile: body only calls FUN_005987e0
+0x83d4d0,thunk_FUN_005987e0_83D4D0,high,decompile: body only calls FUN_005987e0
+0x83d4e0,thunk_FUN_005987e0_83D4E0,high,decompile: body only calls FUN_005987e0
+0x83d4f0,thunk_FUN_005987e0_83D4F0,high,decompile: body only calls FUN_005987e0
+0x83d500,thunk_FUN_005987e0_83D500,high,decompile: body only calls FUN_005987e0
+0x83d510,thunk_FUN_005987e0_83D510,high,decompile: body only calls FUN_005987e0
+0x83d520,thunk_FUN_005987e0_83D520,high,decompile: body only calls FUN_005987e0
+0x83d530,thunk_FUN_005987e0_83D530,high,decompile: body only calls FUN_005987e0
+0x83d540,thunk_FUN_005987e0_83D540,high,decompile: body only calls FUN_005987e0
+0x83d550,thunk_FUN_005987e0_83D550,high,decompile: body only calls FUN_005987e0
+0x83d5d0,thunk_List_FreeAll_83D5D0,high,decompile: body only calls List_FreeAll
+0x83d5e0,thunk_FUN_005987e0_83D5E0,high,decompile: body only calls FUN_005987e0
+0x83d5f0,thunk_FUN_005987e0_83D5F0,high,decompile: body only calls FUN_005987e0
+0x83d600,thunk_FUN_005987e0_83D600,high,decompile: body only calls FUN_005987e0
+0x83d610,thunk_FUN_005987e0_83D610,high,decompile: body only calls FUN_005987e0
+0x83d620,thunk_FUN_005987e0_83D620,high,decompile: body only calls FUN_005987e0
+0x83d630,thunk_FUN_005987e0_83D630,high,decompile: body only calls FUN_005987e0
+0x83d640,StaticDtor_FreeBuffer_FAE2F8,medium,decompile: atexit destructor freeing the global buffer DAT_00fae2f8 through g_MemoryManager (no callers)
+0x83d660,StaticDtor_FreeBuffer_FAE358,medium,decompile: atexit destructor freeing the global buffer DAT_00fae358 through g_MemoryManager (no callers)
+0x83d680,StaticDtor_FreeBuffer_FAE2DC,medium,decompile: atexit destructor freeing the global buffer DAT_00fae2dc through g_MemoryManager (no callers)
+0x83d6a0,StaticDtor_FreeBuffer_FAE364,medium,decompile: atexit destructor freeing the global buffer DAT_00fae364 through g_MemoryManager (no callers)
+0x83d6c0,thunk_FUN_005987e0_83D6C0,high,decompile: body only calls FUN_005987e0
+0x83d6d0,thunk_FUN_005987e0_83D6D0,high,decompile: body only calls FUN_005987e0
+0x83d6e0,thunk_FUN_005987e0_83D6E0,high,decompile: body only calls FUN_005987e0
+0x83d7d0,thunk_DEBUG_PrintfStub,high,decompile: body only calls DEBUG_PrintfStub
+0x83d840,thunk_List_FreeAll_83D840,high,decompile: body only calls List_FreeAll
+0x83d8e0,thunk_List_FreeAll_83D8E0,high,decompile: body only calls List_FreeAll
+0x83d980,thunk_FUN_005987e0_83D980,high,decompile: body only calls FUN_005987e0
+0x83d990,thunk_FUN_005987e0_83D990,high,decompile: body only calls FUN_005987e0
+0x83d9a0,thunk_FUN_005987e0_83D9A0,high,decompile: body only calls FUN_005987e0
+0x83d9b0,thunk_FUN_005987e0_83D9B0,high,decompile: body only calls FUN_005987e0
+0x83d9c0,thunk_FUN_005987e0_83D9C0,high,decompile: body only calls FUN_005987e0
+0x83d9d0,thunk_FUN_005987e0_83D9D0,high,decompile: body only calls FUN_005987e0
+0x83d9e0,thunk_FUN_005987e0_83D9E0,high,decompile: body only calls FUN_005987e0
+0x83d9f0,thunk_FUN_005987e0_83D9F0,high,decompile: body only calls FUN_005987e0
+0x83da00,thunk_cdc::UIPropertyLocalStr::UIPropertyLocalStr_5AC690,high,decompile: body only calls cdc::UIPropertyLocalStr::UIPropertyLocalStr_5AC690
+0x83da10,nullsub_83DA10,high,decompile: empty body
+0x83da50,StaticDtor_FreeBuffers_FAF2FC,medium,decompile: frees the 2 buffers of the array ending at DAT_00faf2fc through g_MemoryManager
+0x83da90,thunk_List_FreeAll_83DA90,high,decompile: body only calls List_FreeAll
+0x83daa0,thunk_FUN_006db5b0,high,decompile: body only calls FUN_006db5b0
+0x83dab0,thunk_FUN_006db260,high,decompile: body only calls FUN_006db260
+0x83db40,thunk_FUN_005987e0_83DB40,high,decompile: body only calls FUN_005987e0

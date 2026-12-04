@@ -1,0 +1,489 @@
+struct,offset,field,type,confidence,evidence
+# Pass 2: names for structures.tsv rows that had no field name (see docs/re/NAMES.md). Evidence: meaning text, then the citing path.
+.mus layout,0x0,magic,char[4],high,"char[4] | `""Mus!""` (docs/formats/AUDIO.md:235)"
+.mus layout,0x4,firstSequenceOffsetMinus8,u32,medium,u32 | 0x2560 in all 75 = first sequence offset − 8 [I]; unused by `0x580E20` Music_LoadMusIntoSlot (docs/formats/AUDIO.md:236)
+.mus layout,0x8,version,u32,high,"u32 | version. `0x580E20` Music_LoadMusIntoSlot only warns ""The musicfile %s has an incorrect version! (rebuild music)"" if ≠ 0x114; all 75 are 0x114. `parseMus` (docs/formats/AUDIO.md:237)"
+.mus layout,0xc,reserved0C,u32[3],low,u32×3 | 0 in all 75 [U] (docs/formats/AUDIO.md:238)
+.mus layout,0x18,sequenceCount,u32,high,u32 | sequence count (1 in all 75) (docs/formats/AUDIO.md:239)
+.mus layout,0x1c,stemCount,u32,high,u32 | stem count (1–3; 137 in total) (docs/formats/AUDIO.md:240)
+.mus layout,0x20,streamBpm,u32,high,u32 | BPM of the stream clock (§5.3): 120 in all 75 (= the stems' 500 ms/beat; the sequence tempo says 100) (docs/formats/AUDIO.md:241)
+.mus layout,0x24,stemRecordsOffset,u32,high,u32 | offset of the stem records (0x58 bytes each) (docs/formats/AUDIO.md:242)
+.mus layout,0x28,labelCount,u32,medium,u32 | label count (11–20) / offset of the label table (u32 track offsets) (docs/formats/AUDIO.md:243)
+.mus layout,0x2c,labelTableOffset,u32,medium,u32 | label count (11–20) / offset of the label table (u32 track offsets) (docs/formats/AUDIO.md:243)
+.mus layout,0x30,sampleCount,u32,medium,u32 | sample / tone / program counts (4 / 52 / 50 in all 75) (docs/formats/AUDIO.md:244)
+.mus layout,0x34,toneCount,u32,medium,u32 | sample / tone / program counts (4 / 52 / 50 in all 75) (docs/formats/AUDIO.md:244)
+.mus layout,0x38,programCount,u32,medium,u32 | sample / tone / program counts (4 / 52 / 50 in all 75) (docs/formats/AUDIO.md:244)
+.mus layout,0x3c,sequenceTable,u32[2*n],high,"{u32 id, u32 offset}×n | sequence table (id 0 in all 75) (docs/formats/AUDIO.md:245)"
+Action,0x1c,breakDelayFrames,float,high,float delay = 0; // +0x1C: 30 Hz frames from the first contact to the break (src/game/Breakables.hpp:32)
+Action,0x20,waitShake,vec3,high,"glm::vec3 shake{0}; // +0x20: the pieces' random jitter while it waits (units, per axis) (src/game/Breakables.hpp:33)"
+Action,0x38,graceFrames,float,high,float grace = 0; // +0x38: frames (src/game/Breakables.hpp:34)
+AdrenalineTuning,0x286,secondTargetHoldFrames,u16,high,float secondTargetHold = 1000 / 30.0f; // +0x286 u16 frames a second (dual) target is kept before another may take over (src/game/Combat.hpp:466)
+AdrenalineTuning,0x2c8,headShotTimeScale,float,high,float headShotScale = 0.2f; // +0x2C8 world time scale while aiming the head shot (0x715020 Combat_OpenHeadShotAim) (src/game/Combat.hpp:464)
+AdrenalineTuning,0x2cc,adrenalineRampFrames,float,high,"float ease = 10 / 30.0f; // +0x2CC adrenalineRampFrames frames for each time-scale ramp (x 33.33 ms, 0x78C160 TimeScaleRamp_Set) (src/game/Combat.hpp:465)"
+AdrenalineTuning,0x2d0,adrenalineMax,float,high,"float max = 500.0f; // +0x2D0 adrenalineMax: the full meter, in damage dealt (src/game/Combat.hpp:460)"
+AdrenalineTuning,0x2d4,adrenalineDrain,float,high,float drain = 20.0f; // +0x2D4 adrenalineDrain per second (0x6F2930 Combat_DrainAdrenaline: x timeMult / 30 per frame) (src/game/Combat.hpp:461)
+AdrenalineTuning,0x2d8,adrenalineModeDrain,float,high,float modeDrain = 225.0f; // +0x2D8 adrenalineModeDrain per second in adrenaline mode (flag 0x8000000) (src/game/Combat.hpp:462)
+AdrenalineTuning,0x31c,adrenalineModeScale,float,high,float modeScale = 0.5f; // +0x31C adrenalineModeScale world time scale in adrenaline mode (0x7189C0 Combat_StartAdrenalineMode) (src/game/Combat.hpp:463)
+AgainstData,0x10,minPieces,s32,medium,instance slots (0x3FC - live instances) against data +0x10 minPieces (minimum) (docs/formats/PHYSICS.md:284)
+Animation clip,0x0,rootBounds,float[],low,"floats | [U] (first clip: −100.6, −146.5, −3.36, 121, 20.4, 473.7, …); [I] bounds or root data (docs/formats/ANIMATION.md:95)"
+Animation clip,0x30,animId,s16,high,i16 | animID = the section id (all 1744 clips) (docs/formats/ANIMATION.md:96)
+Animation clip,0x32,keyCount,u16,high,u16 | key count (the update code tests `> 1`) (docs/formats/ANIMATION.md:97)
+Animation clip,0x34,timePerKey,s16,high,"i16 | time per key, in anim time units (below) (docs/formats/ANIMATION.md:98)"
+Animation clip,0x36,segmentCount,u8,high,"u8 | segment count (Lara clips: 113, so hair attach bones 113..115 stay at bind) (docs/formats/ANIMATION.md:99)"
+Animation clip,0x37,sectionCount,u8,high,u8 | section count (1 in all 1744 clips; others are rejected) (docs/formats/ANIMATION.md:100)
+Animation clip,0x38,extraChannelCount,u8,high,u8 | extra-channel count (0 in 1398 clips; up to 8) (docs/formats/ANIMATION.md:101)
+Animation clip,0x3c,extraChannelsOffset,u32,high,u32 | self-relative offset of the extra channels = end of the bone channel data (docs/formats/ANIMATION.md:102)
+Animation clip,0x40,unknown40,u32,low,u32 | [U] (0 in the first clip) (docs/formats/ANIMATION.md:103)
+Animation clip,0x44,boneChannelsOffset,u32,high,u32 | self-relative offset of the bone channel data (one per section) (docs/formats/ANIMATION.md:104)
+AnimData,0x2c,animYaw,float,medium,"get - yaw - animYaw) (animYaw = current anim +0x2C total rotation, 0 if anim has none, negated for mirror flag 0x20 or anim entry (docs/re/PLAYER_CHART.md:957)"
+AnimNode,0xc,unknown0C,u32,low,The first header bytes (two vec4s) and node +0x0C unknown0C. (docs/formats/MESHES.md:106)
+AnimNode,0x20,weaponRecord,ptr,medium,"| node +0x20 | weapon `{u16 +2 object, s16 +8, f +0x10}`: poacher/long_range 114 `wp_akrifle (docs/GAMEPLAY.md:3695)"
+AnimNode,0x30,defaultSenses,ptr,medium,| node +0x30 / +0x34 / +0x38 | senses: default / mode 2 / combat (layout below) | [O] 0x6144 (docs/GAMEPLAY.md:3696)
+AnimNode,0x3c,healthBlock,ptr,medium,"| node +0x3C | health block {easy, normal, hard, +0xC} | [O] 0x620CC0 Enemy_GetMaxHealth → 0 (docs/GAMEPLAY.md:3697)"
+AnimNode,0x40,pointFlags,u8,low,path +0x48 defaultPointMode): a point's node +0x40 byte (docs/GAMEPLAY.md:4002)
+AnimNode,0x44,sleepSenses,ptr,medium,| node +0x44 / +0x4C | pointers to sleep / investigate senses | [O] | (docs/GAMEPLAY.md:3698)
+AnimNode,0x48,patrolRecord,ptr,high,Patrol record [O] (behaviour-list node +0x48 patrolRecord): +0x00 moveNavSet → MoveNav set (merc `idle_passive_to_passive_wa (docs/GAMEPLAY.md:3976)
+AnimNode,0x4c,heightLine,float,low,"+ 632.1, within node +0x44°, under the node +0x4C height line. (docs/GAMEPLAY.md:4029)"
+AnimNode,0x50,pointTurnFlags,u32,medium,r_PatrolLookTurn::Start): a point whose node +0x50 has bit 1 turns to the node's facing (cdc -Y of its frame) with (docs/GAMEPLAY.md:4006)
+AnimNode,0x54,adrenalineAttack,ptr,high,"node +0x54 adrenalineAttack: distance 316.06, blend 6 frames); clip events 5 / 4 open and (docs/GAMEPLAY.md:5027)"
+AnimNode,0x5c,damageScaleRecord,ptr,medium,"EnemyTuning_ScaleDamageByHitType, list node +0x5C record; `EnemyTuning::DamageScale`): pistol bullets are type 1, cat_panther +0x (docs/REFERENCE_COMPARISON.md:284)"
+AnimNode,0x64,deathRecord,ptr,high,"| node +0x64 | death record (below), with the regenerate fields | [O] 0x614610 EnemyData_Fin (docs/GAMEPLAY.md:3699)"
+AnimNode,0x68,attackRecords,ptr[],medium,"| node +0x68..+0x9C | attack records (below) | [O] 0x642D80 EnemyAttack_ApplyHit, EnemyState (docs/GAMEPLAY.md:3700)"
+AnimNode,0xc4,swimRecord,ptr,high,"370 to start, 405 to land. Bite damage: node +0xC4 swimRecord record +0x50 (blueshark 200 = (docs/GAMEPLAY.md:3891)"
+AnimNode,0xc8,tauntRecord,ptr,high,"ly `panther_thrall` has a taunt record (node +0xC8 tauntRecord, flag AI +0x3718 set when its Adrenaline behaviour (docs/GAMEPLAY.md:4069)"
+AnimNode,0xcc,combatRecord,ptr,high,RollSlot rolls a slot of combat record (node +0xCC combatRecord) s32 +4 .. +8 counts (docs/GAMEPLAY.md:3877)
+AnimNode,0xd8,searchRecord,ptr,high,Search record [O] (node +0xD8; 0x61E480 EnemyBehavior_Search::CheckAvailable needs its +0x00 set): +0x00 → Mo (docs/GAMEPLAY.md:3981)
+AnimNode,0xe4,sidestepParams,ptr,medium,"| node +0xE4 | `""Sidestep""` behaviour parameters `{300, ptr, 948.2/790.1, 60/100, …}` — not (docs/GAMEPLAY.md:3701)"
+AnimNode,0x134,pathUserDataFlags,u32,high,"blockage 0xFF, user-data match from node +0x134 pathUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the (docs/GAMEPLAY.md:4051)"
+AnimNode,0x14c,linkUsageFlags,u8[16],high,"thUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the (docs/GAMEPLAY.md:4051)"
+AnimNode,0x154,navSpace,ptr,high,node +0x154 navSpace at its birth) and accepts it only when the nearest point is within ene (docs/GAMEPLAY.md:3865)
+AnimNode,0x4e68,plannerNode,ptr,high,or_Cover picks the AI's current planner node +0x4E68 plannerNode with cover flags (+0x84 coverFlags bits 6 / 12..14) that (src/game/ai/Enemy.cpp:449)
+AnimPattern,0x60,incomingRootSpeed,float,high,// +0x60 incomingRootSpeed by 0x441FB0 AnimLayer_StartClip [O]; 0x43B870 AnimCrossfade_StepWindowMotion moves her through the window by it (Chart.hpp Request::w (src/anim/Anim.hpp:66)
+AttackRecord,0x35eb8,attackRecord,struct,medium,"s) as lara.drm holds them: section 850, attack record +0x35EB8 (class 13, (tests/test_combat.cpp:867)"
+BelowData,0x70,regenThreshold,float,high,"Regeneration `0x6F5160` Health_Tick: below data+0x70 regenThreshold = 25 % of max, 45 frames (+0x78 regenDelay) after the last damag (docs/GAMEPLAY.md:4250)"
+BetweenFrame,0x20,frameStart,s32,high,the first markup box it enters between frame +0x20 frameStart and +0xA4 frameEnd (0x70F300 JumpQuery_TestArcMarkup / 0x70EC60 Jump (src/game/Climb.cpp:24)
+BetweenRecord,0xd8,circleMinDist,float,high,while she is reachable and the shark is between record +0xD8 circleMinDist (0) and +0xDC circleMaxDist (63211) of its circle point (docs/GAMEPLAY.md:3882)
+BikeTuning,0x0,suspensionRest,float,high,"float rest = 0; // +0x00 suspension ray beyond the radius (spring rest), units (src/game/Vehicle.hpp:54)"
+BikeTuning,0x4,stopSpeed,float,high,"float stopSpeed = 250.4f; // +0x04 2 mph: slower = stopped (brake holds, back = reverse; 0x790E40 Vehicle_UpdateDriveState) (src/game/Vehicle.hpp:33)"
+BikeTuning,0x8,frictionScale,float,medium,float friction = 0; // +0x08 frictionScale [I: the tyres' friction peak] (src/game/Vehicle.hpp:55)
+BikeTuning,0xc,brakeFriction,float,medium,float brake = 0; // +0x0C brake friction [I: units/frame^2 per mass share] (src/game/Vehicle.hpp:56)
+BikeTuning,0x10,steerLimitLow,float,high,"float steerLow = 0.5236f, steerHigh = 0.1745f; // +0x10 / +0x14: front wheel limit, 30 / 10 degrees (src/game/Vehicle.hpp:35)"
+BikeTuning,0x14,driveTorqueShare,float,medium,float drive = 0; // +0x14 share of the engine torque (src/game/Vehicle.hpp:58)
+BikeTuning,0x18,steerRateLow,float,high,"float steerRateLow = 1.658f, steerRateHigh = 1.309f; // +0x18 / +0x1B4: 95 / 75 degrees/s (src/game/Vehicle.hpp:36)"
+BikeTuning,0x1c,steerFraction,float,high,"float steerFraction = 0.3f; // +0x1C: the steering limits blend over [steerFraction, 1] * maxSpeed (src/game/Vehicle.hpp:34)"
+BikeTuning,0x22,sphereFlag,u8,low,uint8_t sphere = 0; // +0x22 (src/game/Vehicle.hpp:61)
+BikeTuning,0x28,forceRaise,float,high,float forceRaise = 0.7f; // +0x28: wheel forces act 0.7 x (attach -> contact) above the contact (0x792900 Vehicle_UpdateWheels) (src/game/Vehicle.hpp:52)
+BikeTuning,0x30,brakeRampSeconds,float,high,float brakeRamp = 1.25f; // +0x30: seconds for the brakes to bite fully (0x792900 Vehicle_UpdateWheels states 3 / 5) (src/game/Vehicle.hpp:37)
+BikeTuning,0x40,maxTilt,float,high,float maxTilt = 0.7418f; // +0x40 42.5 degrees: the body's tilt limit (0x795080 Vehicle::Vehicle constraint) (src/game/Vehicle.hpp:38)
+BikeTuning,0x54,gearRatio,float,high,"float gearRatio = 6, reverseRatio = 4, reverseTorque = 20; // +0x54, +0x6C; +0xBC reverseParam N m in reverse (0x791D10 Vehicle_ComputeEngineTorque) (src/game/Vehicle.hpp:43)"
+BikeTuning,0x74,reverseSpeed,float,high,"float reverseSpeed = 1877.6f; // +0x74 reverseTorque 15 mph, reverse ratio +0x6C 4 against gear +0x54 6: rpm top at 10 mph (src/game/Vehicle.hpp:42)"
+BikeTuning,0xa4,springHz,float,high,"float springHz = 1.8f, springDamping = 0.35f; // +0xA4 / +0xA8, times each wheel's +0x18 (0x792900 Vehicle_UpdateWheels) (src/game/Vehicle.hpp:51)"
+Bone,0x3c,segment,s16,high,int segment = 0; // +0x3C s16 (src/game/Bend.hpp:27)
+BuildsInstance,0x248,soundComponent,ptr,high,0x58D6A0 SoundComponent::SoundComponent builds instance +0x248 soundComponent from it). Event (docs/formats/AUDIO.md:818)
+CameraManager,0xe4,autoSplineCamera_E4,u8[8],low,0x7759F0 ScriptNative_autosplinecamera: CameraManager +0xE4(8)) (src/game/Camera.cpp:15)
+cdc RAW image,0x0,magic,char[4],high,char[4] | `!WAR` (docs/formats/UI.md:93)
+cdc RAW image,0x4,headerSize,u32,high,u32 | header size = pixel data offset (docs/formats/UI.md:94)
+cdc RAW image,0x8,pixelByteCount,u32,high,u32 | pixel byte count = width × height × 4 (docs/formats/UI.md:95)
+cdc RAW image,0xc,unknown0C,u32,low,u32 | [U] (docs/formats/UI.md:96)
+cdc RAW image,0x10,flags,u32,low,u32 | [U] flags (docs/formats/UI.md:97)
+cdc RAW image,0x14,width,u32,high,u32 | width (docs/formats/UI.md:98)
+cdc RAW image,0x18,height,u32,high,u32 | height (docs/formats/UI.md:99)
+cdc RAW image,0x1c,rowPitch,u32,high,u32 | row pitch in bytes = width × 4 (docs/formats/UI.md:100)
+cdc RAW image,0x20,bitsPerPixel,u32,high,u32 | bits per pixel (docs/formats/UI.md:101)
+cdc RAW image,0x24,channelBitCounts,u32[4],high,u32 × 4 | channel bit counts (docs/formats/UI.md:102)
+cdc RAW image,0x34,channelMasks,u32[4],high,u32 × 4 | channel masks (docs/formats/UI.md:103)
+CellData,0x8,lightMask,u32,high,"entity +0xE4 lightReceiverMask, terrain cell data +0x08 lightMask = 1 in l3_main_bedroom) tested against Light::mask. (src/scene/Assets.hpp:257)"
+ChartHeader,0x12508,stateChart,ptr,high,"[O-data] lara.drm player object data (chart header +0x12508 stateChart: 1445 states, 2374 transitions). Reachability: breadth-first from th (docs/re/PLAYER_CHART.md:662)"
+Charts,0x4c,animNodeCount,u32,high,"// +0x4C animNodeCount count / +0x50 animNodeTable table of {u32 DTP section id, u32}; each node is a DTP of the anim graph VM's bytecode (src/game/Chart.hpp:149)"
+Charts,0x12500,playerChart,ChartData,high,"ChartData player, upper; // +0x12500 Lara (agent 0), +0x12528 upper body / weapons (agent 1) (src/game/Chart.hpp:145)"
+ChecksInstance,0x284,multiSpline,ptr,high,!object->spline) { // every thunk null-checks instance +0x284 multiSpline (0x4AA8B0..) (src/script/Script.cpp:2164)
+CloseCombat,0x1c,slotTimer,s32,high,keeps a slot timer (CloseCombat +0x1C slotTimer .. +0x40). 0x6108A0 EnemyBehavior_CloseCombat_RollSlot rolls a slot o (docs/GAMEPLAY.md:3877)
+Collision mesh,0x20,position,float4,high,float4 | position: world = vertex + position (+ levelOffset) (docs/formats/COLLISION.md:40)
+Collision mesh,0x3c,clientData,ptr,high,ptr | client data = owning TerrainGroup (docs/formats/COLLISION.md:44)
+Collision mesh,0x40,numNodes,u32,high,"u32 ×5 | numNodes, numFaces, numVertices, numDegenerateFaces, numNonManifoldEdges (docs/formats/COLLISION.md:45)"
+Collision mesh,0x54,vertexType,u16,high,"u16 | vertex type: 1 = float4 (x, y, z, w); 0 (int16 xyz in TRL/TRA) never occurs in TRU (docs/formats/COLLISION.md:46)"
+Collision mesh,0x56,treeHeight,u16,high,u16 | tree height (max 27 over all units) (docs/formats/COLLISION.md:47)
+CollisionFace,0xc0,materialId,u32,high,"t = rd<uint32_t>(r, 4)) // material id (face +0xC0) (src/fx/Fx.cpp:432)"
+CollisionQuery,0x40,takeoffState,s32,low,"e current jump took off (tru.exe's jump query +0x40, player state (src/game/Game.hpp:523)"
+CollisionQuery,0x68,verticalScale,float,low,"x (1 - clamp((-0.2 - s) / 0.8, 0, 1) x query +0x68 (0.6))`, the vertical (docs/GAMEPLAY.md:5228)"
+CollisionQuery,0x70,timeLimitFrames,s32,high,e limits (frames since context +0x444 > query +0x70 timeLimitFrames = 15 once +0x444 is set - its setter (docs/GAMEPLAY.md:5232)
+CollisionQuery,0x74,airBrakeStickLimit,float,high,"is off centre, |s - s0| > 0.05 and s < query +0x74 airBrakeStickLimit (-0.2; -1 (docs/GAMEPLAY.md:5226)"
+CollisionQuery,0x94,hitTestCallback,ptr,medium,its list's first]. This default path (query +0x94 = 0: 0x70FFB0 JumpQuery_DefaultHitTest → 0x70EC60 JumpQuery_CheckLedgeHit) is n (docs/GAMEPLAY.md:2593)
+CollisionQuery,0xa84,lowCeiling,u8,medium,"A, jumpQueryIs, ""PSCCF_LowCeiling (jump query +0xA84)"", g); (src/game/chart/Ground.cpp:1126)"
+Contacts,0x158,angularDamping,float,high,"// +0x158 angularDamping, v *= 1 - frames x damping in 0x4EFB20 PhysBody_Integrate; every record read in memory holds 0.01 / 0.01) = 0.3 / s, (src/physics/Physics.cpp:755)"
+Context,0x10,poleSide,s32,medium,"(0x6E9EB0 AnimVMContext_SetPoleSide, VM context +0x10) that (src/game/Chart.hpp:258)"
+Context,0x24,heldObject,ptr,high,ldObject) the context's held object (VM context +0x24 -> (src/game/Chart.cpp:319)
+Context,0x358,balanceController,ptr,high,"Balance controller [O] (chart context +0x358 balanceController; action 301: enter 0x742330 BalanceController_Enter, update 0 (docs/GAMEPLAY.md:1583)"
+Context,0x390,controllerAngle,float,high,"the sign of the controller angle chart context +0x390 controllerAngle, (docs/GAMEPLAY.md:1575)"
+Context,0x430,stickForward,float,low,"context +0x430) and the stick's forward part against her heading s0 (+0x420). Each frame, when (docs/GAMEPLAY.md:5224)"
+Context,0x444,timeLimitStartFrame,s32,medium,rUpdate's two time limits (frames since context +0x444 > query +0x70 timeLimitFrames = 15 once +0x444 is set - its setter (docs/GAMEPLAY.md:5232)
+Context,0x4ec,wallJumpCount,s32,high,"allJumpAllowed` (0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < byte +0x843 wallJumpMaxCount = (docs/GAMEPLAY.md:3017)"
+Context,0x854,engagementState,s32,low,"offset), 0x591 / 0x60F (engagement context +0x854), 0x5DE / 0x5DF (portable data +0x18), 0x7D3 / 0x7D7 / 0x7D8 (src/game/chart/Jump.cpp:12)"
+Controller,0x10,targetMode,s32,medium,"ricLimbLockController::SetTargetMode -> controller +0x10), +8 mode (-> +0x114), +0x10..+0x18 (docs/re/PLAYER_CHART.md:627)"
+Controller,0x34,grappleInstance,ptr,high,"controller +0x34 grappleInstance, the instance's +0x20 position) [O], stowed at her HInfo marker (src/game/Combat.cpp:1182)"
+Controller,0x65,fallFlag,u8,medium,"780 → 0x7868F0), fall flag cond 0x200 = controller +0x65 [O]; root rotation of turning clips drives the heading; crouch capsule 260 = pl (docs/ROADMAP.md:48)"
+Controller,0xf4,flags,u32,medium,u.exe 0x4428A0 AnimLayer_PlayPattern -> controller +0xF4 flags 0x200). (src/anim/Anim.hpp:143)
+Controller,0x14c,targetCallback,ptr,high,(controller +0x14C targetCallback): 1 → 0x73E6F0 LimbLock_TargetFootFloor (the floor under a foot) (docs/GAMEPLAY.md:5370)
+DamageRecord,0x1c,damage,s32,high,"damage record +0x1C (spear 250, +0x84 record 550; dart 500 dose); every hit posts class 4, type 0. (docs/GAMEPLAY.md:4319)"
+DeathRecord,0x64,deathRecord,ptr,high,"cooldown, clips via ObjectBase +0x60), death record +0x64, via the enemy-data getters 0x614400..0x614940; behaviour trees (Soldier 0x6120 (docs/ROADMAP.md:57)"
+DistanceState,0x1d4,distance,float,high,same frame ends with the camera at the distance state +0x1D4 (1111.8 → 1097.6; repeat 1207.8 → 1193.7) at those angles; +0x1D4 then eases in (docs/REFERENCE_COMPARISON.md:376)
+DriveStep,0xcb0,pinYaw,float,low,"// +0xCB0's yaw + player +0xCDC beamFacing2), flag +0x40 (0x29C) turns her toward it by at most `pinTurn` rad per 30 Hz (src/game/Game.hpp:807)"
+DrmData,0x658,moveStickRate,float,high,"Lara's move stick rate (lara.drm data +0x658 moveStickRate), nullopt without the object or when not positive (no filter). (src/game/Game.hpp:2398)"
+DrmRequest,0x20,flags,u32,medium,Mirrored anim requests (lara.drm request +0x20 bit 0x80) reflect the pose in X: each bone takes its twin's transform. (tests/test_anim.cpp:251)
+DrmSectionHeader,0x10,specMask,u32,high,| DRM section header +0x10 | language/spec mask | position matches other cdc games [INF]; not read in the (docs/re/FUNCTIONS.md:55)
+DrmSectionHeader,0x18,alignTranslation,vec3,high,"ignPos / 0x435E10 AnimClip_GetAlignRot: section header +0x18 alignTranslation / +0x24 alignRotation, the whole clip's root motion from (docs/re/PLAYER_CHART.md:449)"
+DTP,0x0,type,u32,high,"u32 type: 0 point, 1 spot, 2 sun (directional) (docs/formats/LEVELS.md:151)"
+DTP,0x4,radius,float,medium,radius / intensity (docs/formats/LEVELS.md:152)
+DTP,0x8,intensity,float,medium,radius / intensity (docs/formats/LEVELS.md:152)
+DTP,0xc,coneOuter,float,medium,"spot cone angles (full, radians; bedroom 1.14 / 1.66) (docs/formats/LEVELS.md:153)"
+DTP,0x10,coneInner,float,medium,"spot cone angles (full, radians; bedroom 1.14 / 1.66) (docs/formats/LEVELS.md:153)"
+DTP,0x14,spotApexOffset,float,medium,spot width at the light: apex moved back by it / tan(outer/2) (docs/formats/LEVELS.md:154)
+DTP,0x18,color,u8[3],high,u8 rgb colour (docs/formats/LEVELS.md:155)
+DTP,0x1c,falloffCurve,f32[255],high,"f32[255] falloff curve over d / radius → AttenuationSampler row (texel k = curve[k]·255 in R, texel 255 = 0) (docs/formats/LEVELS.md:156)"
+DTP,0x41c,flickerFlag,u32,medium,"flicker flag, period, f32[256] intensity curve (docs/formats/LEVELS.md:157)"
+DTP,0x420,flickerPeriod,float,medium,"flicker flag, period, f32[256] intensity curve (docs/formats/LEVELS.md:157)"
+DTP,0x424,intensityCurve,f32[256],medium,"flicker flag, period, f32[256] intensity curve (docs/formats/LEVELS.md:157)"
+DTP,0x824,cookieFlag,u32,medium,"cookie flag, cookie texture (type-5 ref), scale, rotation, scroll (docs/formats/LEVELS.md:158)"
+DTP,0x828,cookieTexture,u32,medium,"cookie flag, cookie texture (type-5 ref), scale, rotation, scroll (docs/formats/LEVELS.md:158)"
+DTP,0x82c,cookieScale,float,medium,"cookie flag, cookie texture (type-5 ref), scale, rotation, scroll (docs/formats/LEVELS.md:158)"
+DTP,0x838,cookieScroll,float[2],low,"cookie flag, cookie texture (type-5 ref), scale, rotation, scroll (docs/formats/LEVELS.md:158)"
+EffectRecord,0x153c,sortKey,float,high,"+1e7, Finish +5e6, ColorDOF = effect +0x153C sortKey, Feedback −1e7. With the descending sort, Noise draws first and Feedbac (docs/re/RENDER_PIPELINE.md:129)"
+ElseData,0xc08,defaultMinFlightFrames,s32,high,"htFrames the shortest flight in frames (else data +0xC08 defaultMinFlightFrames), +0xE8 flightMode the mode (0 / 1 sweep every candidate (src/game/Game.hpp:632)"
+EnemyTuning,0x838,headShotPercent,float,high,"// +0x838 headShotPercent when the hit's +0x6E adrenalineHeadShot flag is set (Hit::headshot), else by class +0x50 damageClass (6 +0x820 class6Scale, 10 +0x824  (src/game/ai/Enemy.hpp:155)"
+Environment,0x68,enterWaterEvents,ptr,high,// +0x68 enterWaterEvents / +0x6C leaveWaterEvents event lists run on Lara when the camera goes under / comes out (0x5C7CA0 Unit_BlendNeighbourLooks). 0 = none. (src/scene/Assets.hpp:197)
+Environment,0x74,material,ptr,high,"// +0x74 material; that material's PS MaterialParams c100 = surface colour + alpha at the eye, c101 = deep colour + (src/scene/Assets.hpp:205)"
+Environment,0x84,deepFilterDtp,u32,high,"// +0x84 deepFilterDtp deep / +0x88 surfaceFilterDtp surface screen-filter DTPs, faded over +0x90 filterFadeBelow units below / +0x8C filterFadeAbove above the  (src/scene/Assets.hpp:196)"
+Environment,0x830,rotationDegPerSec,float,high,"// +0x830 rotation (deg/s), +0x834/+0x838 scroll (1/s). (src/scene/Assets.hpp:182)"
+EveryData,0xfe,breathDelayFrames,u16,high,"0x755230 Player_UpdateBreathUnderwater: every data+0xFE breathDelayFrames frames, data+0xFC breathLowPercent % of max (src/game/Combat.hpp:111)"
+Fade,0x64,fadeInType,u32,high,"} in, out; // +0x64 fadeInType type / +0x68 fadeInLength length / +0x6C fadeInCurve curve / +0xAC fadeInCurved curved; +0xB0 fadeOutType / +0xB4 fadeOutLength / (src/collision/Collision.hpp:113)"
+Fade,0xfc,flags,u32,high,"uint32_t flags = 0; // +0xFC: 0x01 not hidden from the camera, 0x02 radius, 0x04 enabled, 0x08 in view, 0x10 falloff (src/collision/Collision.hpp:114)"
+File,0x0,rgmhMetadata,struct,medium,"0x2028 | `RGMH` metadata: `u32 'RGMH' (0x484D4752)`, `u32 1`, `u32 0x2028`, `u32 extra offset (0x1C + 12·n, relative to 0x2028)`, `u32 0`, `u32 extra size`, 16- (docs/re/SAVEGAME.md:129)"
+File,0x2028,pcudHeader,struct,medium,"0x1C | header: `u32 'PCUD' (0x44554350)`, `u32 0x100`, `u32 game 'SURT' (0x54525553)`, `u32 game version 0x100`, `u32 block count n (1)`, `u32 CRC32(block table (docs/re/SAVEGAME.md:130)"
+File,0x2044,blockTable,struct,medium,"12·n | block table `{u32 size, u32 absolute offset, u32 CRC32(data)}` (docs/re/SAVEGAME.md:131)"
+FilterResource,0x10,noise,bool,high,bool noise = false; // +0x10 (src/fx/Fx.hpp:216)
+FilterResource,0x1c,fbColour,u8[3],high,"uint32_t fbColour = 0; // +0x1C colour bytes R, G, B (src/fx/Fx.hpp:214)"
+FilterResource,0x909,finish,bool,high,"bool finish = false, finishCurves = false, finishFull = false; // +0x909 enable, +0x90A useCurves, +0x908 allTables (all 9 tables, else diagonal) (src/fx/Fx.hpp:207)"
+FloatsData,0x4c,fallDamageMinHeight,float,high,"eath) at **2215.55**, death above | [O] floats data+0x4C fallDamageMinHeight/+0x50 fallDamageMidHeight/+0x54 fallDeathHeight and the cur (docs/GAMEPLAY.md:262)"
+FocusPointsRecord,0xfc,flags,u32,high,unit data +0x204 focusPoints record +0xFC flags) until 0x601D30 LaraCamera_ApplyModeAndTriggers runs again (its 0x5FEE10 (src/game/World.cpp:1069)
+FocusRecord,0x3b0,deadZoneRecord,struct,low,"urve byte-equal to mode 20's, while the focus record +0x3B0 +0x1C0 has no dead zones (record 41); tru.exe settles 42.0° off the camera-to-p (docs/GAMEPLAY.md:264)"
+FontHeader,0x16,unknown16,u16,low,[U] Font header +0x16 unknown16 and +0x20..+0x2F; glyph bytes +0x05 unknown05 / +0x0A unknown0A / +0x (docs/formats/UI.md:156)
+Foot,0xf3c,supportFoot,s32,high,"// +0xF3C supportFoot; controller messages 0x37 / 0x38), which the clips' events would give; the fade keeps the (src/game/Ik.cpp:74)"
+Forces,0x620,offset,vec3,medium,"// +0x620 +0x20, 0x608280 CameraTracker_SetOffset), blended over the command's time when it asks (0x608200 CameraTracker_SetBlendTime). (src/game/Game.hpp:1997)"
+ForData,0x60,hitPriorityTimer,s32,high,"invulnerable for data+0x60 hitPriorityTimer = 30 frames, during which only a type of higher priority (tabl (docs/GAMEPLAY.md:4247)"
+Function,0xc,argCount,u32,high,"std::vector<Member> locals; // +0x0C argCount: DataMember records (offset = byte offset in the frame, init = initial value) (src/script/Script.hpp:114)"
+Game-state block,0x1ec,playStatsCounter,u64,low,u64 + 4×u32 | counter kept at its maximum across RestoreGame [I: play time / statistics] (docs/re/SAVEGAME.md:82)
+Game-state block,0x218,unknown218,float,low,f32 | 2.0 default (docs/re/SAVEGAME.md:91)
+Game-state block,0x224,gamebaseValue28,s16,low,i16 | 100 each; +0x224 → gamebase 0x28 (docs/re/SAVEGAME.md:93)
+Game-state block,0x22c,flags,u32,medium,u32 | flags; bit 0 = gamebase 0x12 ≠ 0 (docs/re/SAVEGAME.md:94)
+Game-state block,0x230,checkpointInventory,u16[10],high,10×u16 | inventory words (checkpoint) (docs/re/SAVEGAME.md:95)
+Game-state block,0x260,chapterInventory,u16[10],high,10×u16 | inventory words used when the chapter's flag byte `+0x424 + 20·chapter` is set (docs/re/SAVEGAME.md:96)
+Game-state block,0x278,currentUnitName,char[],high,char[] | current unit name (0x5B2230 Music_GetCurrentName) (docs/re/SAVEGAME.md:97)
+Game-state block,0x338,musicState0,u32,medium,u32 | 0x5870A0 Music_GetState0 / 0x5870F0 Music_GetState1 / 0x587190 Music_GetState2 [I: music state] (docs/re/SAVEGAME.md:98)
+Game-state block,0x33c,musicState1,u32,medium,u32 | 0x5870A0 Music_GetState0 / 0x5870F0 Music_GetState1 / 0x587190 Music_GetState2 [I: music state] (docs/re/SAVEGAME.md:98)
+Game-state block,0x340,musicState2,u32,medium,u32 | 0x5870A0 Music_GetState0 / 0x5870F0 Music_GetState1 / 0x587190 Music_GetState2 [I: music state] (docs/re/SAVEGAME.md:98)
+Game-state block,0x344,reverbSetting,u32,medium,u32 | reverb / music settings → 0x582B90 SOUND_SetFxReverb (docs/re/SAVEGAME.md:99)
+Game-state block,0x348,musicSetting,u32,low,u32 | reverb / music settings → 0x582B90 SOUND_SetFxReverb (docs/re/SAVEGAME.md:99)
+Game-state block,0x3ed90,collectedRewardBits,u32[],medium,bits / u32 | collected rewards / count (docs/re/SAVEGAME.md:101)
+Game-state block,0x3ee90,collectedRewardCount,u32,low,bits / u32 | collected rewards / count (docs/re/SAVEGAME.md:101)
+Game-state block,0x3ef94,difficultyPreset,u32,medium,"difficulty preset, EnemyHP, AmmoAdj … (docs/re/SAVEGAME.md:102)"
+GAMELOOP_UpdateTime 0x5DA230,0xcc,gameTimeMs,u32,high,accumulates +0xD8: game time in ms (docs/re/TIMING.md:83)
+GAMELOOP_UpdateTime 0x5DA230,0xd4,accumulatedTime,u32,low,accumulated in `GAMELOOP_Process` (docs/re/TIMING.md:84)
+GAMELOOP_UpdateTime 0x5DA230,0xd8,stepMs,s32,high,"step in ms, int (`dt/1000`, or `round(timeMult*33)` in fixed mode) (docs/re/TIMING.md:82)"
+GAMELOOP_UpdateTime 0x5DA230,0xdc,timeMultFixed,s32,high,`timeMult * 4096` (fixed point) (docs/re/TIMING.md:85)
+GAMELOOP_UpdateTime 0x5DA230,0x110,savedTimeMult,float,high,saved `timeMult` (docs/re/TIMING.md:86)
+GameTracker,0xc5,playerRayFlagsActive,u8,high,"00e7f14d g_PlayerRayFlagsActive: width 1, 4 readers, 4 writers (docs/re/PLAYER_CHART.md:578)"
+GameTracker,0x124,altRayFlagsActive,u8,high,"00e7f1ac g_AltRayFlagsActive: width 1, 4 readers, 1 writers (docs/re/PLAYER_CHART.md:783)"
+GameTracker,0x160,gameClockUs,u32,high,"00e7f1e8 g_GameClockUs: width 4, 4 readers, 4 writers (docs/re/SAVEGAME.md:81)"
+GameTracker,0x17c,chosenStartWeaponId,s32,high,"00e7f204 g_ChosenStartWeaponId: width 4, 1 readers, 2 writers (docs/GAMEPLAY.md:4184)"
+GlobalData,0xe8,scriptTypeIdE8,u32,low,GetType / ScriptHUDMenu_GetType | vf 0: global data +0xE8 / +0xE0 / +0x08 / +0xE4 / +0x198 → 0x551560 ScriptType_LookupById | high | V (4 (docs/re/UI.md:30)
+GlobalData,0x144,cameraSettingsId,u32,high,. The camera settings are DTP 0x14 (the global data +0x144 cameraSettingsId's id): distance +0x60 (src/game/World.cpp:921)
+GlobalData,0x160,cameraModeRecordId,u32,medium,"0x5FF080 CameraModeList_ApplyCommands: global data +0x160 record id × 0x68), and the reset (docs/re/CAMERA.md:433)"
+GlobalData,0x198,hudMenuScriptType,u32,high,UDMenu` std screen whose script type is global data +0x198 (D); the HUD elements are widgets of that (docs/re/UI.md:91)
+GlobalData,0x1bc,unusedStringId,u32,medium,"1828 unusedString (localised title from global data +0x1BC → +0x20C, description, slot name, empty) | (docs/re/SAVEGAME.md:129)"
+Glyph record,0x0,codePoint,u32,high,u32 | code point (Unicode; U+1800..U+18FF = private controller/button glyphs) (docs/formats/UI.md:48)
+Glyph record,0x4,width,u8,high,u8 | width in texels (advance before spacing/scale) (docs/formats/UI.md:49)
+Glyph record,0x5,unknown05,u8,low,u8 | [U] (docs/formats/UI.md:50)
+Glyph record,0x6,cellX,u16,high,u16 | x of the cell in its texture (docs/formats/UI.md:51)
+Glyph record,0x8,cellY,u16,high,u16 | y of the cell (docs/formats/UI.md:52)
+Glyph record,0xa,unknown0A,u8,low,u8 | [U] (docs/formats/UI.md:53)
+Glyph record,0xb,pad0B,u8,low,"u8 | [U] pad; **the last record's byte is not stored** (the section ends at +0x9CB, table end +0x9CC) (docs/formats/UI.md:54)"
+GrappleTuning,0xb4,handMarkers,u8[4],high,"// +0xB4..+0xB7 Lara's HInfo markers {in hand, stowed, ...} as a weapon's +0xB8 gripMarkerRight (g_grapple: 30, 9). Stowed, the (src/game/Combat.hpp:428)"
+GravityRecord,0x4c,gravity,float,medium,"n S+0x10 projectileSpeed (1000 / 1500), gravity record +0x4C (−2 / −1; the +0x84 record −6 / −3), per 30 Hz frame [I unit]; (docs/GAMEPLAY.md:4318)"
+GrenadeTuning,0x58,impulse,float,medium,"float impulse = 300.0f, edgeImpulse = 100.0f; // +0x58 / +0x5C: knock speed at the centre / the edge [I meaning] (src/game/Combat.hpp:410)"
+GrenadeTuning,0xe6,maxCarried2,u16,high,"std::array<int, 3> maxCarried{10, 6, 4}; // +0xE6 maxCarried2 / +0xE4 maxCarried1 / +0xE2 maxCarried0 by Tailoring::ammo (0x6E7760 Tailoring_GetGrenadeMaxCarrie (src/game/Combat.hpp:404)"
+GrenadeTuning,0xea,cooldownFrames,u16,high,float cooldown = 20 / 30.0f; // +0xEA frames (src/game/Combat.hpp:405)
+GrenadeTuning,0x10c,launchVz,float,medium,float launchVz = 632.1f; // +0x10C units/s [I meaning] (src/game/Combat.hpp:406)
+GrenadeTuning,0x110,gravity,float,medium,float gravity = 4741.0f; // +0x110 units/s^2 [I meaning] (src/game/Combat.hpp:407)
+GrenadeTuning,0x134,minRange,float,medium,"float minRange = 200.0f, maxRange = 1000.0f; // +0x134 / +0x138 [I meaning] (src/game/Combat.hpp:408)"
+Header,0x0,sampleRate,u32,high,u32 | sampleRate (docs/formats/AUDIO.md:140)
+Header,0x4,loopStart,s32,high,s32 | loopStart (docs/formats/AUDIO.md:141)
+Header,0x8,numSamples,u32,high,u32 | numSamples (docs/formats/AUDIO.md:142)
+Header,0xc,channels,u32,high,u32 | channels (docs/formats/AUDIO.md:143)
+Header,0x12,height,u16,high,u16 | height [O] (docs/formats/TEXTURES.md:27)
+Header,0x14,bitsPerPixel,u8,high,"u8 | bits per pixel: 32 for 0x15, 0 for DXT [O] (docs/formats/TEXTURES.md:28)"
+Header,0x15,mipLevelsMinus1,u8,high,u8 | mip levels − 1 [O] (tru.exe 0x515B40 PCTexture_ReceiveData and the size check below) (docs/formats/TEXTURES.md:29)
+Header,0x16,flags,u16,high,"u16 | flags; 0x8000 = cube map with 6 faces [O]. Bits 0 / 1 / 2 = wrap U / V / W, else clamp (0, 1, 3 observed) [O]: PCTexture_ReceiveData 0x515B40 keeps flags  (docs/formats/TEXTURES.md:30)"
+Header,0x18,scaleX,float,high,"f32 | scaleX | 0.5 | copied to font `+0x424`, multiplies every advance [O] (docs/formats/UI.md:40)"
+Header,0x20,hasCinematic,u32,high,u32 | hasCinematic (docs/formats/AUDIO.md:145)
+Header,0x24,hasSubtitles,u32,high,u32 | hasSubtitles (docs/formats/AUDIO.md:146)
+Header,0x2c,loopStartFileOffset,u32,high,u32 | loopStartFileOffset (docs/formats/AUDIO.md:147)
+Header,0x32,keyCount,u16,medium,"its first clip, with the clip's length (header +0x32 keyCount key (src/game/Chart.cpp:177)"
+Header,0x38,mediaLength,float,high,f32 | mediaLength (docs/formats/AUDIO.md:150)
+Header,0x3c,volLeft,float[12],high,f32[12] | volLeft (docs/formats/AUDIO.md:151)
+Header,0x44,geomOff,u32,medium,"n, u8 drawn}; a drawn node's chunk list is header +0x44 geomOff [node]. tru.exe draws per leaf with the lights (src/formats/Model.cpp:395)"
+Header,0x6c,volRight,float[12],high,f32[12] | volRight (docs/formats/AUDIO.md:152)
+Header,0x74,field74,u32,low,batch +0x10 bonePaletteOffset field and the header +0x74 field74 field are used (tru.exe 0x50EB30 PCRenderModel_Finalize) [O]. Meaning [ (docs/formats/MESHES.md:32)
+Header,0x9c,loopStartSamplesToSkip,u32[12],low,u32[12] | loopStartSamplesToSkip? (docs/formats/AUDIO.md:153)
+Health,0x63c,lastType,s32,high,int lastType_ = 0; // +0x63C (src/game/Combat.hpp:175)
+HerInstance,0x38,yaw,float,high,at 0xFADF90 g_PlayerStickReferenceYaw (her instance +0x38 yaw) [O: decomp]: the stick against her heading through the live (src/game/ChartShadow.cpp:175)
+HerInstance,0x90,matrix,mat4,medium,"her model X axis), the matrix rows of her instance +0x90 normalized (src/game/chart/Jump.cpp:212)"
+HerInstance,0x228,standOnInstance,ptr,high,and segment she stands on (her instance +0x228 standOnInstance / +0x226 standOnSegment). `0x5D75B0` Instance_GetSegmentPointVe (docs/GAMEPLAY.md:2811)
+HInfo,0x3c,hInfo,ptr,high,"0x40 bytes: pivot +0x20, parent +0x38, HInfo +0x3C; HInfo slot 2 = markers of 0x20 bytes: +6 u16 the id births (src/formats/Births.cpp:22)"
+Hurdle,0x9c0,jumpQueryState,s32,high,// +0x9C0 jumpQueryState); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the (src/game/Game.hpp:524)
+InputRecord,0xc,stickAngle,float,high,stick mode 3): input record +0xC (the stick's angle) + input +0x190 angleOffset + her instance's heading (+0x38) (src/game/ChartShadow.cpp:232)
+Instance,0x24,positionY,float,medium,"inst ? rdf(inst + 0x20) : 0, inst ? rdf(inst + 0x24) : 0, inst ? rdf(inst + 0x28) : 0, rd32(e + 0x14), rd32(e + 0x18)); (tools/wine-ref/src/enemy.c:94)"
+Instance,0x34,boxCentre,vec3,high,"probe box against the volume's own box (instance data +0x34 boxCentre centre, +0x40..+0x54 extents; no surface-mesh footprint), as `findWat (docs/GAMEPLAY.md:1834)"
+Instance,0xdb,cameraPoint,s32,low,ts queries 0xDE / 0x159 / 0x158 replace the instance + 0xDB point; 0x601D30 LaraCamera_ApplyModeAndTriggers applies one more record (docs/re/VERIFICATION.md:72)
+Instance,0xc18,animWord,u32,medium,"ar_ub (upper-body chart state), var_an (Instance +0xC18 anim word), (tools/wine-ref/src/chart.c:33)"
+IntroData,0x2c,cameraPriority,u8,high,"ose priority byte (+0x14 of the block = intro data +0x2C cameraPriority) is 0, the mode records (docs/re/CAMERA.md:221)"
+IntroData,0x30,rewardIndex,s32,high,0; // index in the game's reward table (intro data +0x30 rewardIndex; the urn's for a born treasure); 0: none (src/game/Progress.hpp:78)
+IntroData,0x38,sourceMarkerId,u16,high,ACB60 WaterVolume_GetFlow): watervolume intro data +0x38 sourceMarkerId / +0x3A sinkMarkerId source / sink marker ids (the last (docs/GAMEPLAY.md:1825)
+Irradiance volume,0x40,internalPtr,ptr,low,internal pointer [U] (docs/formats/LEVELS.md:251)
+Irradiance volume,0x44,name,char*,high,"name* (e.g. ""alowpolybush_bakedInstGroup"") (docs/formats/LEVELS.md:252)"
+Irradiance volume,0x48,dtpRef,ptr,high,"resource ref to a DTP `{?, renderModel ref @+4}` (docs/formats/LEVELS.md:253)"
+Irradiance volume,0x4c,textureRef,ptr,low,optional texture ref [U] (lightmap?) (docs/formats/LEVELS.md:254)
+Irradiance volume,0x60,unknown60,u32,low,u32 1 [U] (docs/formats/LEVELS.md:255)
+JumpQuery,0xc94,attachMarkup,s32,high,"int attachMarkup = -2, attachSeg = 0; // +0xC94 attachedMarkup's markup / segment (-1 none); -2: her controller's ledge (src/game/Game.hpp:909)"
+JumpQuery,0xca0,attachPoint,vec3,high,"vec3 attachPoint{0}; // +0xCA0, the attach point (0x771830 JumpQuery_BuildArc's attached-segment skip) (src/game/Game.hpp:910)"
+LeanControllerController,0x40,leanController,ptr,high,em): the procedural lean (player +0xF18 leanController controller +0x40) and the root alignment (src/game/Chart.hpp:301)
+Light,0xf4,tilesPerLight,s32,high,"es: tile size ≤ 2048, tiles per light = light +0xF4 (4 for the sun's PSSM splits), ≤ 16 tiles in total, at most two 2048² tiles, wi (docs/re/RENDER_PIPELINE.md:190)"
+Light,0x2cc,receiverMask,u32,high,r mask entity +0xE4 lightReceiverMask & light +0x2CC receiverMask_2CC) to SetLights (device vfunc 0x70 = 0x5076A0 → 0x505530 PCRende (docs/formats/SHADERS.md:91)
+MainTracker,0x0,mainTracker,u32,low,"00e7ed60 mainTracker: width 4, 5 readers, 7 writers, 2 address-taken (docs/RESEARCH.md:194)"
+MainTracker,0x55,gameMainExited,u8,high,"00e7edb5 g_GameMainExited: width 1, 0 readers, 1 writers (docs/re/SHUTDOWN.md:82)"
+MainTracker,0x64,frameDeltaRingIndex,s32,high,"00e7edc4 g_FrameDeltaRingIndex: width 4, 1 readers, 1 writers (docs/re/TIMING.md:60)"
+MarkUp,0x28,mudFlags,u32,medium,r.flags = collision::mud(mk); // MarkUp +0x28 (src/game/ChartShadow.cpp:394)
+MarkUp,0x2c,introId,u16,high,| 0x4A | u16 (copied to MarkUp+0x2C introId) | (docs/formats/COLLISION.md:123)
+MarkUp,0x2e,id,u16,high,| 0x48 | u16 id (copied to MarkUp+0x2E) | (docs/formats/COLLISION.md:122)
+MarkUp,0x34,boxCentre,vec3,high,"The MarkUp box (tru.exe MarkUp +0x34 boxCentre centre, +0x40 / +0x4C mudOverride its min / max corner as offsets fro (src/collision/Collision.hpp:133)"
+MarkUp,0x58,polyLine,ptr,high,(0x5CE4F0 MarkupManager_AddMarkupBoxes; MarkUp+0x58 → PolyLine `{int n; pad; float4 points[n]}`) (docs/formats/COLLISION.md:171)
+Markup,0x0,transform,mat4,high,"4×4 matrix, rows = basis, row 3 = translation; identity in l4_pool, a half turn + translation on l4_traprooms' poles [O]. Points are transformed by it (0x49BA20 (docs/formats/COLLISION.md:121)"
+Markup,0x4d,type_4D,u8,high,u8 type (docs/formats/COLLISION.md:125)
+Markup,0x98,typeByte,ptr,medium,ptr → byte (equals type in l4_pool) (docs/formats/COLLISION.md:127)
+Markup,0x9c,pointCount,u32,high,u32 point count (docs/formats/COLLISION.md:128)
+Markup,0xa64,jumpTargetMarkup,ptr,medium,"7114F0 FreeClimb_RootFromHoldDefault on markup +0xA64, offset rotated by pi), origin = owner pos +0x20, or when attached (+0xC94) ori (docs/re/PLAYER_CHART.md:757)"
+Markup,0xc94,attachedMarkup,ptr,high,"djacentSegmentTest(0x1D): when attached markup +0xC94 is at a vertex (0x731EA0 Markup_IsAtSegmentVertex), 0x723540 Markup_CornerTurnT (docs/re/PLAYER_CHART.md:825)"
+Markup,0xcb0,markupDownhill,vec3,medium,"SlideSurfaceNormal (from attached slide markup +0xCB0 if markup flag 0x800000, else ground normal player+0x5F0 groundNormal if recent (docs/re/PLAYER_CHART.md:935)"
+Markup,0xeac,secondaryMarkup,ptr,high,"achInit), the +0xF0 bit 0x40 (secondary markup +0xEAC secondaryMarkup handed to the attach update instead) cleared; (src/game/chart/Ground.cpp:969)"
+MarkupBox,0x30,flags,u8,high,"] = {}; // the flag bytes (sphere +0, box +0x30 flags, capsule +0x20 flags); head[1] & 1 = solid [I] (src/physics/Physics.hpp:33)"
+MarkupBox,0x38,buoyancyPercent,u8,high,"percent (sphere +0x16 buoyancyPercent, box +0x38 buoyancyPercent, capsule +0x2C buoyancyPercent; 0 = (docs/GAMEPLAY.md:1708)"
+MarkupBox,0x3a,shapePercent,s8,low,"shape takes, in percent (sphere +0x18, box +0x3A, capsule +0x2E, s8; (src/physics/Physics.hpp:44)"
+MarkupBox,0x3e,damage,s16,high,"carries a damage amount (sphere +0x1C, box +0x3E, capsule +0x32, s16; (src/game/Hazards.cpp:3)"
+MarkupBox,0x914,rockCount,s32,low,(2844) and rocks (2865) inside the same box +0x914 > 0 and she lives. Ours gives the same outcome at the same eight spots (dies at (docs/GAMEPLAY.md:1834)
+Material,0x10,material,u8,high,"u8 mask +0xD, u16 client +0xE, u8 material +0x10) (docs/formats/COLLISION.md). Dumps faces 13583..13591 and (tools/wine-ref/sessions/chart_terrainfaces.sh:6)"
+Material blob,0x24,passInputSpecs,ptr[8],high,"ptr[8] | per-pass shader input specs (vertex attribute hash lists, e.g. `0xD2F7D823` position, `0x36F5E414` normal) [O] (docs/formats/MATERIALS.md:20)"
+Material blob,0x73,instanceParamCount,u8,medium,"u8 | per-instance parameter registers/counts (PS c132+, VS c57+) [O]; source data [U] (docs/formats/MATERIALS.md:30)"
+MinusController,0xc0,lengthRate,float,low,"t length plus what the bends give back, minus controller +0xC0 x timeMult once the (docs/audit/BUGS.md:1247)"
+Mode,0x18,yawRange,float,high,"// +0x18 = the range, +0x1C = 100000): 0x600200 LaraCamera_ProposePoint's 0x608560 CameraMode_ClampYawSoftLimit takes the proposed yaw beyond +0x18 back toward  (src/game/World.cpp:958)"
+Model,0x88,model,ptr,high,reads it through the anim controller's model +0x88): (src/anim/Anim.cpp:102)
+MusicPlayer,0x0,trackName,std::string,high,std::string name; // +0x000 trackName the loaded track; cleared by 0x594D10 MusicSlot_Update once nothing is loaded (src/audio/MusicPlayer.cpp:12)
+MusicPlayer,0x35,fadeDone,bool,high,"bool fadeDone = false; // +0x35 (also: the stream ended, 0x5950A0 MusSequencer_Tick) (src/audio/MusicPlayer.cpp:29)"
+MusicPlayer,0x38,masterVolume,float,high,float master = 0; // +0x38 (src/audio/MusicPlayer.cpp:25)
+MusicPlayer,0x3c,fadeSecondsLeft,float,high,float fadeLeft = 0; // +0x3C fadeSecondsLeft seconds (src/audio/MusicPlayer.cpp:26)
+MusicPlayer,0x40,fadeTarget,float,high,float fadeTarget = 0; // +0x40 (src/audio/MusicPlayer.cpp:27)
+MusicPlayer,0x44,endInDone,bool,high,bool stopAfter = false; // +0x44 endInDone: the fade ends in fadeDone (src/audio/MusicPlayer.cpp:28)
+MusicPlayer,0x100,pendingName,std::string,high,std::string pending; // +0x100 pendingName requested while the slot fades out; requested again when the fade ends (src/audio/MusicPlayer.cpp:13)
+MusicPlayer,0x500,pendingPlay,bool,high,bool pendingPlay = false; // +0x500 (src/audio/MusicPlayer.cpp:14)
+MusicPlayer,0x502,fadingOut,bool,high,bool fadingOut = false; // +0x502 (src/audio/MusicPlayer.cpp:17)
+MusicPlayer,0x503,keepLoaded,bool,high,bool keepLoaded = false; // +0x503 a Load of the fading track: stay loaded (stopped) when the fade ends (src/audio/MusicPlayer.cpp:18)
+MusicPlayer,0x505,play,bool,high,"bool play = false; // +0x505 started, or starts when loaded (src/audio/MusicPlayer.cpp:16)"
+MusicPlayer,0x50c,fadeInFrames,s32,high,int fadeIn = 0; // +0x50C fadeInFrames fade-in frames for the pending / loaded track (src/audio/MusicPlayer.cpp:15)
+MusicPlayer,0x51c,musLoaded,bool,high,bool loaded = false; // +0x51C musLoaded != 0 (src/audio/MusicPlayer.cpp:20)
+NeedGroup,0xc,flags,u32,medium,"end mode +0x38 < 4; terrain groups also need group +0x0C bit 2 clear (models 0x50F7C0, terrain 0x511E20) [O decompile]. The casters over (docs/RENDERING.md:1421)"
+NeedsInstance,0x248,soundComponent,ptr,high,"if air < 0, pd+0x94 (962) and air = 0 (needs instance +0x248 sound component); if prop 802 true and air < 0: air = 0. HUD = air*100/max.; up (docs/re/PLAYER_CHART.md:966)"
+ObjectData,0x18,skyObject,u32,high,"resource id is S+0 (in the unit DRM): object +0x18 skyObject, mode +0x1C, offset +0x20. Mode and offset are stored first (docs/formats/LEVELS.md:228)"
+ObjectData,0x28,birthObject,u32,high,hPack_Construct; update 0x62E3E0 births object +0x28 at marker +0x2C through 0x622BF0 Enemy_BirthObjectAtMarker (docs/GAMEPLAY.md:3793)
+ObjectData,0xdc,weaponClass,s32,high,dual pistols plus one secondary (weapon object data +0xDC weaponClass = 1; picking up another (src/game/Combat.hpp:179)
+ObjectData,0x70c,hudButtonIcon,u32,high,"nter, exit 0x75E7D0): births the helper object data +0x70C hudButtonIcon over her (0x70CC50 PlayerHelperObject_Spawn); exit releases it (src/game/chart/Jump.cpp:749)"
+ObjectData,0xb10,secondaryJumpTarget,ptr,low,"0xA64 jumpTargetMarkup; the secondary's object +0xB10 has no chart-side store yet (counted), nor has a search ours cannot model. (src/game/chart/Ground.cpp:791)"
+ObjectData,0xcd4,neckLimit,float,low,"the neck [O tru.exe 0x6FD080, lara.drm object data +0xCD4 / +0xCD8]. Hanging in ledgeb_idle the hand locks (records 4 / 7, type 7; state (tests/selftests/ik_pose.json:5)"
+ObjectData,0xfdd4,fullscreenEffects,ptr,high,"eenEffects_CopyFeedback (screen effects object +0xFDD4 fullscreenEffects): 0x51A2E0 PCFeedbackEffect_CopyFrame copies the back buffer, (docs/re/RENDER_PIPELINE.md:176)"
+ObjectFx,0x4,effectMapCount,u32,high,std::vector<MapEntry> effectMap; // +0x04 effectMapCount / +0x08 (commands 0x1C / 0x2F look effects up by id) (src/fx/Fx.hpp:313)
+ObjectPhysics,0x2e,id,u16,high,"// +0x2E id, +0x33 type, +0x58 -> polyline {u32 n, pad, float4 points[n]}), points in model space. tru.exe adds them (src/physics/Physics.hpp:111)"
+Particle,0x114,textureList,ptr,high,"sts `{u32 n, ids[n]}` | | referenced by particle +0x114 textureList | (docs/formats/EFFECTS.md:41)"
+Particle emitter definition,0xec,keySize,float[32],medium,per-key height/width ×16 [O] (docs/formats/EFFECTS.md:76)
+Particle emitter definition,0x11f,keyBlend,u8[],high,"per-key blend, low 3 bits: 1 alpha, 2 additive, 3 opaque, 4 rev-subtract, 5 DESTCOLOR/SRCALPHA (0x52AE60 FX_BlendModeFromKey) [O] (docs/formats/EFFECTS.md:80)"
+PCD9 textures,0x0,magic,char[4],high,char[4] | `PCD9` (docs/re/FILESYSTEM.md:170)
+PCD9 textures,0x4,format,u32,high,"u32 | D3DFORMAT: 0x15 A8R8G8B8, 0x16 X8R8G8B8, 0x17–0x1A/0x33 16 bpp, 0x1C 8 bpp, `DXT1`…`DXT5` FourCC (docs/re/FILESYSTEM.md:171)"
+PCD9 textures,0x8,dataSize,u32,low,u32 | [?] (data size in other cdc games) (docs/re/FILESYSTEM.md:172)
+PCD9 textures,0xc,unknown0C,u32,low,u32 | [?] (docs/re/FILESYSTEM.md:173)
+PCD9 textures,0x10,width,u16,high,u16 | width (docs/re/FILESYSTEM.md:174)
+PCD9 textures,0x12,height,u16,high,u16 | height (docs/re/FILESYSTEM.md:175)
+PCD9 textures,0x14,unknown14,u8,low,u8 | [?] (docs/re/FILESYSTEM.md:176)
+PCD9 textures,0x15,extraMipCount,u8,high,u8 | extra mip count (levels = n+1) (docs/re/FILESYSTEM.md:177)
+PCD9 textures,0x16,flags,u16,high,u16 | flags; 0x8000 = cube map (6 faces) (docs/re/FILESYSTEM.md:178)
+PegData,0x4c,pegData,u8,low,"imbLock_TargetWading, the bike's grip / peg data +0x4C / +0x4D / +0x710) are the next thing to decode | (docs/GAMEPLAY.md:5476)"
+PhysicsBody,0x38,ropeBody,ptr,low,"4E03F0 Joint_InitRope, between the rope body +0x38 and the bend, (docs/re/PUZZLE_BLOCKERS.md:327)"
+Piece,0xa,model,s32,high,int model = 0; // +0x0A (src/game/Breakables.hpp:22)
+PitchController,0xda0,pitchController,ptr,medium,"ra +0x8F8 = set 11 (2 forces, speed π), pitch controller +0xDA0 = set 4 blended out (B none) at the surface, side flag +0x4A4 = 1, look clock + (docs/GAMEPLAY.md:263)"
+PivotFrame,0xd0,pivotFrame,mat4,high,"lended over the limits' 0.25 s [I]. The pivot frame +0xD0 pivotFrame is her yaw (0x6022F0 LaraCamera_UpdateTrackers: Euler (0, 0, instanc (docs/re/CAMERA.md:424)"
+PlayerData,0x6f2,lookaheadDist,u16,high,"se nowhere) for the lookahead distance (Lara data +0x6F2 lookaheadDist, +0x6F4 lookaheadDistClassed when player +0xED4 != 0), meeting (src/game/chart/Ledge.cpp:479)"
+PlayerData,0x8b8,playRequest,u32,low,"ammoStartCap1, game ms), plays request lara data +0x8B8 (src/game/chart/Ledge.cpp:449)"
+PlayerData,0xbb8,quadrantThresholds,float[8],medium,"adrant thresholds (anim-graph bytecode, Lara data +0xBB8..+0xBD4), adrenaline toggle button (input +0x6F0 & 0x10; ours interact) and hea (docs/ROADMAP.md:58)"
+PlayerData,0xf60,positionRing,float4[31],medium,"PDRING=n (experimental): player data +0xF60.. holds a ring of n float4 positions (31: +0xF60..+0x1140, all = (tools/wine-ref/src/chart.c:501)"
+PlayerInstance,0x2c,lastTurnDiff,float,high,"r update while the turn keeps its sign (player +0x2C lastTurnDiff, the last wrapped difference), else (src/game/ChartShadow.cpp:1340)"
+PlayerInstance,0x7a,cameraVariationEnabled,u8,high,e7f144 g_InputDisableFlags&1. Only when player+0x7A cameraVariationEnabled != 0: if the active camera position (0x5e7850 Camera_Get (docs/re/PLAYER_CHART.md:888)
+PlayerInstance,0x80,overhealMax,u8,high,"0xE on tuning bone 0xfad764+0x168, sets player+0x80 overhealMax flag 1 for modes 2/6/8), player+0x234 targetHeading target heading, (docs/re/PLAYER_CHART.md:952)"
+PlayerInstance,0x234,targetHeading,float,high,"238 = mode; mode 1 sets player+0x240=0, player+0x234 = yaw; leaving modes 0/1/7/B/D removes the tuning+0x168 type-14 controller and (docs/re/PLAYER_CHART.md:950)"
+PlayerInstance,0x238,headingMode,s32,high,"x76A860 PlayerTurn_StepTowardGoal step; player +0x238 headingMode mode, +0x240 turnRate rate, +0x244 turnStartYaw start yaw, +0x248 t (docs/re/PLAYER_CHART.md:883)"
+PlayerInstance,0x244,turnStartYaw,float,high,0 update 0x76AB20 | ground | I | enter: player+0x244 = instance yaw; rotation mode 1 (0x6ed910 PlayerTurn_SetMode: player+0x238 = mo (docs/re/PLAYER_CHART.md:950)
+PlayerInstance,0x248,turnTarget,float,medium,"(0x433d10 AnimSection_IsTransitioning): player+0x248=pi, turn mode 0. Else target heading = player+0xA60 jumpHeading + prop 607 (0x2 (docs/re/PLAYER_CHART.md:954)"
+PlayerInstance,0x2c8,markupQueryResult,s32,high,returns a count; 0 clears player +0x2C8 markupQueryResult). (docs/re/PLAYER_CHART.md:569)
+PlayerInstance,0x428,carrierSegment2,s32,high,lears a referenced instance handle) and player+0x428 carrierSegment2 = 0. | 5 | — | (docs/re/PLAYER_CHART.md:929)
+PlayerInstance,0x50d,selectedWeapon,u8,high,"+0x24; player +0x50D selectedWeapon = 2 selects it, the HUD names `wp_thorhammer`, icon 97). S block (docs/GAMEPLAY.md:353)"
+PlayerInstance,0x588,obstacleClass,s32,low,"r+0x500)+0x134 is 3/4 or flags bits, or player+0x588>0, or input acti… | obstacle/edge class from probe table: 2 -> edge_stop transi (docs/re/PLAYER_CHART.md:765)"
+PlayerInstance,0x58c,edgeClass,u8,medium,x588 = tuning byte 0xfad764+0x27C; 9 -> player+0x58C = byte +0x294; 10 -> player+0x58C = byte +0x295; 11 -> player+0x58C = byte +0x2 (docs/re/PLAYER_CHART.md:972)
+PlayerInstance,0x5d0,wallNormal,vec3,high,player +0x5D0 wallNormal: the wall face's normal 0x7594C0 WallJump_Probe stores when it answe (src/game/Game.hpp:746)
+PlayerInstance,0x628,health,float,high,"Meter(0x6e7990 Player_GetMaxHealth); if player+0x628 health < target, 0x6f4ef0 Player_Heal adds difference to… | 39 | Game.hpp | (docs/re/PLAYER_CHART.md:970)"
+PlayerInstance,0x6d0,variationRecord,ptr,medium,"riation record pd+0xD2C (unless already player+0x6D0). Else, if a record is running (player+0x6D0): duration = rec+0x18,… | 1 | Feed (docs/re/PLAYER_CHART.md:888)"
+PlayerInstance,0x6e4,velocityScale,float,high,"from her velocity scaled by player +0x6E4 velocityScale (DiceJumps), not measured yet; the far-ledge search radius of que (docs/GAMEPLAY.md:216)"
+PlayerInstance,0x6f0,markupMoveVector,vec3,high,ce +0x20 position - +0xC0 oldPosition - player +0x6F0 markupMoveVector) and d = v . +0xCB0 markupDownhill; within (docs/re/PLAYER_CHART.md:516)
+PlayerInstance,0x7d8,twistYaw,float,high,"8, +0x19C, +0x198.; exit: agent+0x88=0; player+0x7D8 twistYaw = instance yaw (+0x38 heading); player+0x7DC twistActive=0; blends the (docs/re/PLAYER_CHART.md:899)"
+PlayerInstance,0x7dc,twistActive,u32,high,wistYaw = instance yaw (+0x38 heading); player+0x7DC twistActive=0; blends the three type-14 controllers out over _0x855f14 = 300 (0 (docs/re/PLAYER_CHART.md:899)
+PlayerInstance,0x7f0,startedFromMenu,u8,high,"0xE7F204 g_ChosenStartWeaponId with player +0x7F0 startedFromMenu), then 0x6F57F0 Player_RefillAmmoSlots(1): every ammunition slo (src/game/Combat.cpp:905)"
+PlayerInstance,0x800,desiredMoveDir,vec3,medium,"dir from owner pos (+0x20 position) to player +0x800; 418..421: control yaw - yaw of the surface/wall nor… | 410 stick forward, 411 (docs/re/PLAYER_CHART.md:746)"
+PlayerInstance,0x85c,timestampMs,u32,medium,"GetValueInt, kind 1000 -> variable). If player+0x85C (u32 ms timestamp) + n*33.333 ms < 0xe7f154 g_GameTimeMs (u32 game time ms): pl (docs/re/PLAYER_CHART.md:877)"
+PlayerInstance,0x8c0,moveTargetDir,vec3,medium,er+0x800): player+0x244 = instance yaw; player+0x8C0..+0x8CC = player+0x800 vector (desired move/target direction); 0x6ed910 PlayerT (docs/re/PLAYER_CHART.md:953)
+PlayerInstance,0x918,stateFlags,u32,low,"layer+0x910 waterHeight) >= pd+0xB2; if player+0x918 & 0x400 -> 800. Compare: id 0x324 -> equality, 0x325 -> mode 2, 0x326 -> mode 1 (docs/re/PLAYER_CHART.md:841)"
+PlayerInstance,0x92c,rappelIdleBrake0,float,high,"B20 | beam | I | enter: Thunk 0x7544f0: player+0x92C rappelIdleBrake0 = 0, +0x244 = Lara heading, +0x924 rappelAscendSpeed = 1, head (docs/re/PLAYER_CHART.md:955)"
+PlayerInstance,0xa20,jumpTargetFrame,s32,high,"ng (0x758DD0 WallJump_PredictPelvisPos: player +0xA20 jumpTargetFrame, the (docs/GAMEPLAY.md:3091)"
+PlayerInstance,0xa44,vectorA44,float,low,"718==0. player+0xA40..0xA4C = s*v, then player+0xA44 negated. Exact meaning of the vector unknown.; reenter: same; exit: same | 1 | (docs/re/PLAYER_CHART.md:983)"
+PlayerInstance,0xa7c,markupHeadingSource,s32,high,"he query object's +0xFC headingSource = player +0xA7C markupHeadingSource, which the running take-off 0x7726D0 Player_LaunchFromJumpQ (src/game/Player.cpp:3027)"
+PlayerInstance,0xa90,jumpStartTime,u64,high,C g_GameTimerMs ms (516: jump start/end player +0xA90/+0xA98). (docs/re/PLAYER_CHART.md:883)
+PlayerInstance,0xa98,jumpEndTime,u64,high,"r), +0xA94 = 0 (u64 start time).; exit: player+0xA98 jumpEndTime = 0xe7f15c, +0xA9C = 0 (u64 end time). Elapsed (A98-A90) is used el (docs/re/PLAYER_CHART.md:943)"
+PlayerInstance,0xae8,jumpTargetZOffset,float,high,"tachedMarkupType) is 8, 9 or 10, A.z -= player+0xAE8 jumpTargetZOffset resp. player+0xE88 attachedZOffset (typ… | 8 | Game.hpp, Obje (docs/re/PLAYER_CHART.md:893)"
+PlayerInstance,0xbc0,lookAtTarget,vec3,high,alue==0 or == +0xC94). dir = normalized player+0xBC0 lookAtTarget (skip if zero). By attach class player+0xC14 defaultBadAttachLimit (docs/re/PLAYER_CHART.md:927)
+PlayerInstance,0xbf4,animNative78Value,float,high,olves with it. Native 1/78 (0x6EA460) = player +0xBF4 animNative78Value != 0 (a float written by (docs/re/PLAYER_CHART.md:540)
+PlayerInstance,0xbf8,secondaryMarkupParam,float,high,"h M = player+0xBF4 secondaryMarkup, f = player+0xBF8 secondaryMarkupParam (another markup slot [I]). Markup class test 0x782810(agen (docs/re/PLAYER_CHART.md:802)"
+PlayerInstance,0xc14,defaultBadAttachLimit,s32,high,"tTarget (skip if zero). By attach class player+0xC14 defaultBadAttachLimit: 7,8,28,29,38 -> dir.z=0, scale 500; 9,30 -> dir = player (docs/re/PLAYER_CHART.md:927)"
+PlayerInstance,0xc8c,attachPointBlock,struct,low,d: functions that take a pointer to player+0xC8C..+0xCA0 (lea; the store goes through it): 0x7296C0 0x74C8D0 (tools/wine-ref/sessions/chart_snap.sh:28)
+PlayerInstance,0xe20,attachedMarkupType,s32,high,"type (player+0xA80 jumpTargetType resp. player+0xE20 attachedMarkupType) is 8, 9 or 10, A.z -= player+0xAE8 jumpTargetZOffset resp. (docs/re/PLAYER_CHART.md:893)"
+PlayerInstance,0xe88,attachedZOffset,float,high,"= player+0xAE8 jumpTargetZOffset resp. player+0xE88 attachedZOffset (typ… | 8 | Game.hpp, Objects.cpp, src/anim/Anim.hpp | (docs/re/PLAYER_CHART.md:893)"
+PlayerInstance,0xeac,secondaryMarkup,ptr,high,) else 452 (-0.1); probes param+-0.1 on player+0xEAC (secondary markup) or the attached markup (falls back to player+0xEB0 fallbackM (docs/re/PLAYER_CHART.md:928)
+PlayerInstance,0xeb0,fallbackMarkup,ptr,high,") or the attached markup (falls back to player+0xEB0 fallbackMarkup); if not n… | 68 | Game.hpp, src/audio/MusicPlayer.hpp, src/fx/F (docs/re/PLAYER_CHART.md:928)"
+PlayerInstance,0xee0,property205Byte,u8,high,"3 (0x6E9660): byte player +0xEE0 property205Byte, which property 205's handler 0x767900 sets (a bool property's (src/game/Chart.cpp:516)"
+PlayerInstance,0xeec,grabHelperObject,u32,high,"r: If player+0xEE8 != 1: agent+0x340=0, player+0xEEC grabHelperObject=0, return. Else 0x70cc50 PlayerHelperObject_Spawn: (if game op (docs/re/PLAYER_CHART.md:921)"
+PlayerInstance,0x11ce,slideActive,u8,high,"tZ update 0x75C620 | slide | I | enter: player+0x11CE slideActive = 1. 0x70dee0 Player_SetVelocityFrame(inst,0,0): switch velocity/ac (docs/re/PLAYER_CHART.md:935)"
+PlayerInstance,0x11d5,velocityRotated,u8,high,y 0x70b830 Player_LocalToWorldVector if player+0x11D5 velocityRotated) + carrier velocity (Player_GetCarrierVelocity). value 410..413 (docs/re/PLAYER_CHART.md:751)
+PlayerInstance,0x1298,orientationMode,s32,high,"(+0x90 segmentMatrices)+0x40 matrix and player+0x1298 orientationMode orientation mode). Returns dot(fwd, cam) < 0. value and negate (docs/re/PLAYER_CHART.md:854)"
+Portal records,0x8c,targetStreamUnit,ptr,high,runtime `StreamUnit*` of the target (written by `0x5D13E0` STREAM_HookUnitPortalsBySignal) (docs/formats/LEVELS.md:280)
+PositionInstance,0xf0,birthPosition,vec3,high,MoveToIdlePosition 2 (back to the birth position instance +0xF0 birthPosition when more than (docs/GAMEPLAY.md:3963)
+ReadsInstance,0x20,position,vec3,high,root (0x7784F0 WeaponBase_FireAtTarget reads instance +0x20) (src/game/Combat.cpp:1360)
+ReadsInstance,0x90,segmentMatrices,ptr,high,"every frame (0x540B80 Fx_UpdateEmitters reads instance +0x90 segmentMatrices + 0x40 × segment), so they follow her onto the deck; ours did n (docs/GAMEPLAY.md:2062)"
+ReadsInstance,0x186,material,u8,high,"al (0x6F06B0 Lara_UpdateSurfaceMaterial reads instance +0x186 material_186): the floor face's, 2 with the feet under a water surface (src/app/game/main.cpp:1576)"
+record Lights,0x53,colourOverride,u8[3],medium,"colour override u8 rgb / flag (bedroom torches 246,154,36) (docs/formats/LEVELS.md:139)"
+record Lights,0x68,attenuation,float[3],medium,"vfunc 0x48 (PCRenderLight +0x10C..+0x114, default (1.5e-5, 2.2, 0)) (docs/formats/LEVELS.md:141)"
+record Lights,0x78,fadeDistances,float[3],medium,vfunc 0x68: fade/LOD distances (bedroom 2000/4000/8000) [I] (docs/formats/LEVELS.md:142)
+record Lights,0xa6,renderLightFlags,u8,medium,"render-light flag bits, shadow mode, misc (docs/formats/LEVELS.md:143)"
+record Lights,0xa7,shadowMode,u8,low,"render-light flag bits, shadow mode, misc (docs/formats/LEVELS.md:143)"
+record Lights,0xb7,receiverMaskBytes,u8[],medium,two 32-bit receiver masks built from bytes (vfuncs 0x6C / 0x74) (docs/formats/LEVELS.md:144)
+Records,0x0,tag,u16,high,u16 | tag 0x2714 (docs/formats/ANIMGRAPH.md:40)
+Records,0x2,id,s16,high,"s16 | id (modifiable 7 / 8, script vt 20); negative = lowest id < 32 no other state uses (docs/formats/ANIMGRAPH.md:41)"
+Records,0x4,flags,u16,high,u16 | flags: 2 loop the clip (else once and hold); 0x40 reported by modifiable 2 (query 0xED); 0x800 / 0x400 / 0x200 / 0x100 / 0x80 post INSTANCE message 0x138  (docs/formats/ANIMGRAPH.md:42)
+Records,0x7,entryAnimIndex,s8,high,"s8 | animation-list index played on entry, -1 keeps the pose (docs/formats/ANIMGRAPH.md:43)"
+Records,0x8,entryMessageValue,u32,medium,"u32 | posted on entry as INSTANCE message 0x1E2, which `0x6B5890` Portable_MessageHandler stores in the anim record `+0x80` state [U: no reader found]; 0xBEEBBE (docs/formats/ANIMGRAPH.md:44)"
+Records,0x9,onceAnimIndex,s8,high,s8 | animation-list index played once; its end enters the target (docs/formats/ANIMGRAPH.md:55)
+Records,0xc,threshold,float,high,f32 | threshold the stimulus value must reach (timer: 30 Hz frames in the state) (docs/formats/ANIMGRAPH.md:56)
+Records,0x10,window,float,high,"f32 | > 0: window, the stimulus' running total since the state's entry must reach it instead (only `ca_ei_flame_trap` transition 0, mask 0) (docs/formats/ANIMGRAPH.md:57)"
+Records,0x14,transitionCount,u32,medium,u32 / ptr | count / list of pointers to the transitions leaving the state (docs/formats/ANIMGRAPH.md:45)
+Records,0x18,transitions,ptr,medium,u32 / ptr | count / list of pointers to the transitions leaving the state (docs/formats/ANIMGRAPH.md:45)
+Records,0x1c,damageClassCount,u32,medium,"u32 / ptr | count / list of hit damage classes (message 0x11C `+0x50`) that start it, with mask 0x800; such a transition ignores plain stimuli (docs/formats/ANIMGRAPH.md:59)"
+Records,0x20,damageClasses,ptr,medium,"u32 / ptr | count / list of hit damage classes (message 0x11C `+0x50`) that start it, with mask 0x800; such a transition ignores plain stimuli (docs/formats/ANIMGRAPH.md:59)"
+Regenerate,0x20,regenClip,u32,high,"std::string clip, up; // +0x20 regenClip clip ref: falls (played on entering, 0x67ED20 EnemyState_RegenerateDeath_vf7); +0x24 regenUpClip: gets back up (src/game/ai/Enemy.hpp:91)"
+Regenerate,0x28,regenTime,float,high,float time = 0; // +0x28 regenTime s down ([I] 30 Hz counts); used only with a clip (0x67F040 Enemy_HitMatchesRegenerate: ref +0x22 or +0x26 set) (src/game/ai/Enemy.hpp:92)
+Render model,0x0,magic,char[4],high,u32 | magic `Mesh` (0x6873654D) [O] (docs/formats/MESHES.md:31)
+Render model,0x8,primGroupCount_8,u32,medium,number of consecutive primgroups belonging to this batch (docs/formats/MESHES.md:58)
+Render model,0xc,totalIndexCount,u32,high,u32 | total index count [O] (docs/formats/MESHES.md:33)
+Render model,0x14,vertexDataOffset,u32,medium,vertex data offset (docs/formats/MESHES.md:59)
+Render model,0x20,boundsMin,vec4,medium,vec4 | bounding box min / max [O data: Lara max.z 510.97] (docs/formats/MESHES.md:35)
+Render model,0x24,vertexDeclOffset,u32,medium,VertexDecl offset (docs/formats/MESHES.md:60)
+Render model,0x28,vertexCount,u32,medium,vertex count (docs/formats/MESHES.md:61)
+Render model,0x30,boundsMax,vec4,medium,vec4 | bounding box min / max [O data: Lara max.z 510.97] (docs/formats/MESHES.md:35)
+Render model,0x40,boundingSphereRadius,float,high,f32 | bounding-sphere radius (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists near-plane test) [O] (docs/formats/MESHES.md:36)
+Render model,0x44,materialFlagsMode,u32,medium,"u32 | 0 or 2 in models with geometry (2 with flags bit 0: skinned), −1 makes 0x4F36D0 CommonRenderModelInstance_BuildMaterialFlags leave the model instance's fl (docs/formats/MESHES.md:37)"
+Render model,0x6c,primGroupsOffset,u32,high,"u32 | offset of the primgroups, 0x40 bytes each [O] (docs/formats/MESHES.md:38)"
+Render model,0x70,batchesOffset,u32,high,"u32 | offset of the batches (vertex buffers), 0x34 bytes each [O] (docs/formats/MESHES.md:39)"
+Render model,0x78,indexBufferOffset,u32,high,u32 | offset of the u16 index buffer [O] (docs/formats/MESHES.md:40)
+Render model,0x7c,primGroupCount_7C,u16,high,u16 | primgroup count [O] (docs/formats/MESHES.md:41)
+Render model,0x7e,batchCount,u16,high,u16 | batch count [O] (docs/formats/MESHES.md:42)
+RenderBatch,0x0,lodNear,float,high,Batch LOD (render model batch +0x00 lodNear / +0x04 lodFar; tru.exe model list builder 0x50F7C0 cdc::PCRenderModelI (src/scene/Assets.hpp:267)
+RenderBatch,0xc,paletteSize,u32,high,"alette**: when Mesh flags bit 0 is set, batch +0x0C paletteSize = palette size and (docs/formats/ANIMATION.md:83)"
+RenderBatch,0x10,paletteOffset,u32,high,"batch +0x10 paletteOffset = Mesh-relative offset of `u32` bone indices (Lara: 11, 39, 42, 4 (docs/formats/ANIMATION.md:84)"
+RenderBatch,0x14,vertexDataOffset,u32,medium,"set32(d, batch + 0x14, uint32_t(verts - M)); (tests/test_formats.cpp:159)"
+RenderBatch,0x24,vertexDeclOffset,u32,medium,"set32(d, batch + 0x24, uint32_t(decl - M)); (tests/test_formats.cpp:160)"
+RenderSettings,0x50,focusRecords,ptr,medium,"ix: read the swim modes' focus records (settings +0x50) and check the z dead zone; if tru.exe follows exactly, (docs/audit/BUGS.md:763)"
+RenderSettings,0x60,lookPitchLimits,ptr,low,"aCamera_ApplyModeAndTriggers: record 1, settings +0x60). Look pitch limits from command 8 (0x607A30 CameraLimit_FromCommandArgs: centr (src/game/World.cpp:946)"
+RenderSettings,0xc4,lookIdleDelay,float,high,"(0x5FFA90 LaraCamera_GetLookIdleWeight, settings +0xC4 lookIdleDelay / +0xC8 lookIdleRamp: 0 until 5 s after the last (docs/re/CAMERA.md:377)"
+RenderSettings,0xd0,pullInRadius,float,medium,"LaraCamera_ProposePoint with 0x13 set; settings +0xD0 radius 0) pulls it in to what it sees, never under 300. (src/game/World.cpp:1656)"
+RenderSettings,0xe4,defaultMode,struct,low,"02f, nullptr}}}, // default (settings +0xE4) (src/game/World.cpp:65)"
+Request,0x17,blendType,u8,high,"// +0x17 blendType: the anim layer's blend type (layer +0xF9 blendType, anim::layerBlendWeights) and every anim of the pattern by name (src/game/Chart.hpp:104)"
+Request,0x18,crossfadeMotion,u8,medium,"// +0x18: the crossfade window's motion (0x441FB0 AnimLayer_StartClip records r = *(L+0x7C crossfadeRecord) by it, 0x43B870 AnimCrossfade_StepWindowMotion moves (src/game/Chart.hpp:107)"
+Request,0x1b,nextBlend,u8,high,uint8_t nextBlend = 0xFF; // +0x1B: the next pattern's blend frames instead of its own (0xFF none) (src/game/Chart.hpp:102)
+Request,0x1c,rootDisplacement,float,high,"// +0x1C rootDisplacement, the clip's whole root displacement y) x 100 / (keys x time per key); 0 unknown. (src/game/Chart.hpp:116)"
+Request,0x20,flags,u32,high,"bool mirror = false; // +0x20 flags bit 0x80: a mirrored request (the clip reflected, XOR the agent's bit) (src/game/Chart.hpp:103)"
+SectionInstance,0x234,stateActionByte,u8,medium,State action 1 (0x4D86A0: section instance +0x234 = the action's low byte): l1_ship_sinking_hall pipe 1190 (tests/test_gates.cpp:1206)
+SectionRecord,0x52,flags,u8,high,berObjectSection_TR8_OnHitMessage) when section record +0x52 flags bit 0 is set: (docs/GAMEPLAY.md:390)
+SetInstance,0x1c,flags_1C,u32,high,Uber state action 0x1A set instance +0x1C flags_1C bit 2 on it (0x19 clears it): no grapple target (0x6ECCA0 Grapple_IsVa (src/game/Game.hpp:1408)
+SetsController,0x40,leanTarget,float,high,"s: 0x445a50 LeanController_SetTarget(0) sets controller+0x40 = 0 (lean off).; update: maxDeg = prop 217 (0xD9), gain = prop 218 (0xDA), rate (docs/re/PLAYER_CHART.md:898)"
+SetsController,0xf4,flags,u32,high,"im requests [O]: request +0x20 bit 0x80 sets controller +0xF4 0x200 (tru.exe 0x4428A0), which reflects the root motion (x, quat y / z negated (docs/ROADMAP.md:48)"
+SetsInstance,0x1c,flags_1C,u32,high,"A3FD0 InstanceScript_SetFlag100: clears/sets instance +0x1C flags_1C flag 0x100), 18 (bool, 0x4A3F50 InstanceScript_ToggleComponent2D8: tog (src/script/Script.cpp:2173)"
+ShaderLib section,0x0,kind,u32,high,"u32 | kind: 0 vertex (`PCVertexShaderTable` 0x5263A0), 1 pixel (`PCPixelShaderTable` 0x526440); PCShaderLib fill 0x515530 cdc::PCShaderLib::Fill (docs/formats/SHADERS.md:17)"
+ShaderLib section,0x4,tableHeaderSize,u32,high,u32 | table header bytes; slot count = value / 4 (docs/formats/SHADERS.md:18)
+ShaderLib section,0x8,unknown08,u32,low,u32 | [U] (docs/formats/SHADERS.md:19)
+ShaderLib section,0xc,entryOffsets,u32[],high,"u32[slots] | entry offset relative to +0x04, `~0` = empty slot (docs/formats/SHADERS.md:20)"
+Shadow,0x8,wrappedYaw,float,medium,"// +0x8 = frac((C + v) / 2pi) * 2pi with C the camera yaw (0x5E78F0 Camera_GetYaw), and +0x10 = 0x431D70 Math_WrapAnglePi(+0x8 - Y), Y the yaw (src/game/ChartShadow.cpp:174)"
+ShortsData,0xc3e,waterProbeHalfXY,s16,high,"× ±572 centred 320 above the feet | [O] shorts data+0xC3E waterProbeHalfXY/+0xC40 waterProbeHalfZ/+0xC42 waterProbeCentreZ (221, 572, 320 (docs/GAMEPLAY.md:256)"
+Skeleton,0x0,bounds,float[7],low,"7 floats, zero on bones without vertices; [I] a bounding box. [U] exact meaning (docs/formats/ANIMATION.md:42)"
+Skeleton,0x4,segmentCount,u32,high,u32 segment count (Lara: 116) (docs/formats/ANIMATION.md:34)
+Skeleton,0xc,segments,ptr,high,"pointer to the segments, 0x40 bytes each (docs/formats/ANIMATION.md:35)"
+Skeleton,0x20,pivot,vec4,high,vec4 pivot: bind offset from the parent (w = 1) (docs/formats/ANIMATION.md:43)
+Skeleton,0x34,vertexFlags,u32,low,"u32, `0xFFFF0000` on bones without vertices; [U] (docs/formats/ANIMATION.md:44)"
+Skeleton,0x38,parent,s32,high,i32 parent index (−1 for segment 0; always lower than the segment's own index) (docs/formats/ANIMATION.md:45)
+Skeleton,0x64,renderModelSectionId,u32,high,u32 render-model section id (resource relocation) (docs/formats/ANIMATION.md:36)
+StreamData,0x2b4,settings,ptr,medium,"3430 GrappleRope::GrappleRope). A unit (stream data +0x2B4 settings: +0x18 flag, +0x1C / +0x20) or the target (its 0x404 block: flag, (src/game/Combat.hpp:420)"
+SubMesh,0x10,instanceTextures,ptr,high,"// +0x10 instanceTextures, model primgroup +0x2C instanceTextures, overridden by IMF placements (+0x4C). 0 = the material's own texture. (src/scene/Assets.hpp:60)"
+SunRecord,0x60,depthBias,float,high,"0000), depth bias / slope bias from the sun record +0x60 depthBias / +0x64 (docs/formats/SHADERS.md:141)"
+SwimRecordRecord,0x50,biteDamage,s32,high,"t, 405 to land. Bite damage: node +0xC4 swimRecord record +0x50 (blueshark 200 = (docs/GAMEPLAY.md:3891)"
+TargetFrame,0xa20,targetFrame,mat4,medium,rgetA74 / +0x77C flightTimeLeft and the target frame +0xA20..+0xA3C); it drops a jump-landing / beam target (docs/re/PLAYER_CHART.md:552)
+TargetingTuning,0x470,softDualTarget,float,high,float softRange = 5000.0f; // +0x470 softDualTarget: 2D distance (src/game/Combat.hpp:454)
+Terrain,0xe,clientFlags,u16,high,0x5DD56C) and the face's client flags (terrain +0x0E clientFlags through 0x5D3AF0 Collision_GetHitSurfaceFlags): a (src/game/Player.cpp:498)
+The SAVE buffer,0x0,blockHeader,u32,medium,"blocks, each `u32 header = (size_in_dwords << 8) | 0x556310 SAVE_AllocBlock (V) (docs/re/SAVEGAME.md:48)"
+TheirRecord,0x30,animations,ptr,medium,"jointless sections drawn in bind pose (their record +0x30 animations not run); skydomes are the units' exterior terrain, drawn behind eve (docs/ROADMAP.md:29)"
+TrackerRecord,0x620,lookTrackerRecord,struct,low,dive and in mode 20 treading): the look tracker record +0x620 +0x1C0 is (docs/audit/BUGS.md:1207)
+Tuning,0xac,wadeDepth,s16,high,"float wadeDepth = 154.0f; // +0xAC: water this deep up to swimDepth is waded (class 0x100), shallower walked (0x200) (src/game/Game.hpp:314)"
+Tuning,0xb2,diveDepth,s16,high,"float diveDepth = 948.0f; // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340) (src/game/Game.hpp:315)"
+Tuning,0x240,turnRate,float,high,"// +0x240 turnRate = 0.25, Player::swim); accel / decel are fitted to the Wine ramps through that lag (units/s^2): from rest (src/game/Game.hpp:304)"
+Tuning,0x288,capsuleRadius,float,low,"// +0x288: radius +0x65C 79.01, cylinder +0x660 189.63, centre 315.4 above the feet), so its top is 489.2; on the (src/game/Game.hpp:241)"
+Tuning,0xc42,waterProbeCentreZ,s16,high,// +0xC42 waterProbeCentreZ above the feet; overlapping a water volume puts Lara in it. (src/game/Game.hpp:298)
+Unit,0x24,removeDome,u8,high,"// +0x24 removeDome byte, 0 in every retail unit). The mode (S+0x10 / DTP +0x1C) is 0 in every retail unit and not decoded. (src/formats/Formats.hpp:279)"
+UnlessRecord,0x8a,alwaysOn,u8,high,"ch switches each light every frame: off unless record +0x8A alwaysOn, and with +0x80 distanceFade off from camera distance d ≥ D + range − (docs/formats/LEVELS.md:169)"
+UsesRecord,0x10,attackMode2,ptr,high,B260 EnemyBehavior_PatrolAttack::Start) uses record +0x10 attackMode2 (point mode 2) / +0x14 attackMode3 (3). (src/game/ai/Enemy.hpp:176)
+Voice lines are referenced from SoundPlex DTPs,0x0,marker,u32,high,"u32 | 0xBEEBBEEB (record marker, also used as an empty slot) (docs/formats/AUDIO.md:445)"
+Voice lines are referenced from SoundPlex DTPs,0x4,reserved04,u16,low,u16 | 0 (docs/formats/AUDIO.md:446)
+Voice lines are referenced from SoundPlex DTPs,0x6,volumePercent,u16,medium,u16 | 0x50 / 0x5A / 0x64 (80/90/100) [I] volume percent (docs/formats/AUDIO.md:447)
+Voice lines are referenced from SoundPlex DTPs,0x8,reserved08,u8[8],low,8 bytes | 0 (docs/formats/AUDIO.md:448)
+Voice lines are referenced from SoundPlex DTPs,0x10,streamPath,char[],high,"char[] | NUL-terminated stream path without extension, e.g. `vo\lara\lara_drown_01` (docs/formats/AUDIO.md:449)"
+VolumeData,0x4e,waveFlags,u8,high,"e open seas have tru.exe's waves (water volume data +0x4E bit 1: four long swells, 0x69DA80 / 0x69DFB0): the sea (CHANGELOG.md:1264)"
+WaterRays,0x68,vsExtinction,float,high,float vsExtinction = 0; // +0x68 vsConstCount material VS MaterialParams c25.x (src/scene/Assets.hpp:222)
+Wheel,0x8,gripScale,float,low,s scaled to peak 1.5 front / 1.7 rear | wheel +0x08 [V-data]; its meaning [I] | (docs/GAMEPLAY.md:3377)
+Wheel,0xc,brakeTorque,float,low,"er 1.25 s; held at rest (below 2 mph) | wheel +0x0C, record +0x30 / +0x04 [V-data]; units [I] | (docs/GAMEPLAY.md:3378)"
+Wheel,0x10,handBrakeTorque,float,high,"bit 25, no hop): hand brake torque from wheel +0x10 (front 2.8, rear 0.5, as the brakes' units), biting over 0.5 s, no drive | +0x1 (docs/GAMEPLAY.md:3382)"
+Wheel,0x14,forceForwardAxis,float,low,"ward axis at each wheel's force point | wheel +0x14 [V-data], 0x792900 Vehicle_UpdateWheels [V-exe] | (docs/GAMEPLAY.md:3373)"
+Wheel,0x18,springScale,float,medium,"vel above the contact | +0xA4 / +0xA8 / wheel +0x18 / +0x28 [V-data], 0x792900 Vehicle_UpdateWheels [V-exe]; one fixed point in Jol (docs/GAMEPLAY.md:3376)"
+WhichRecord,0xc4,ringRecord,struct,low,"knock-at-outer < 0, angle × π/180). [I] which record +0xC4 holds: the only one with rings and class 13. (docs/GAMEPLAY.md:385)"
+WhileInstance,0x131,underWater,u8,high,"9E770 Weapon_GetFireModeRecord picks it while instance +0x131 underWater is set, [I] under water: its hit object is `bullet_hit_thor_underwat (docs/GAMEPLAY.md:356)"
+Widget model,0x10,parent,ptr,high,parent widget (docs/re/UI.md:80)
+Widget model,0x14,owner,ptr,high,owner / screen (its +4 byte gates child drawing) (docs/re/UI.md:81)
+Widget model,0x20,descriptor,ptr,high,"descriptor; +4 flags, bits 7-8 = draw layer (docs/re/UI.md:82)"
+Widget model,0x1f0,currentStyle,ptr,high,current style; +0x1C alpha (docs/re/UI.md:83)
+Widget model,0x224,children,ptr,high,(UISuperWidget) children list (docs/re/UI.md:84)
+YawInstance,0x38,yaw,float,high,")->+8 : (+0x60)->+0xC + (+0x190) + Lara yaw instance+0x38) - bearing(Lara owner+0x20 -> player+0x9F0)), then Classifier 0x785fb0 PSCCF_Mo (docs/re/PLAYER_CHART.md:755)"
