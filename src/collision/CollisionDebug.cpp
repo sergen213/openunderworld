@@ -51,12 +51,30 @@ bool DebugFilter::near(vec3 p) const {
     return glm::dot(d, d) <= radius * radius;
 }
 
+
+bool DebugFilter::shows(std::span<const vec3> points) const {
+    if (points.empty() || std::ranges::none_of(points, [&](vec3 p) { return near(p); })) return false;
+    if (!clip) return true;
+    unsigned outside = 0x3F; // bit per plane (-x, +x, -y, +y, -z, +z) all points are beyond
+    for (const vec3 p : points) {
+        const glm::vec4 c = *clip * glm::vec4(p, 1);
+        unsigned out = 0;
+        for (int axis = 0; axis < 3; ++axis) out |= (c[axis] < -c.w ? 1u : 0u) << (2 * axis) | (c[axis] > c.w ? 2u : 0u) << (2 * axis);
+        if (!(outside &= out)) return true;
+    }
+    return false;
+}
+
+bool DebugFilter::shows(vec3 a, vec3 b, vec3 c) const {
+    const vec3 p[3] = {a, b, c};
+    return shows(std::span<const vec3>(p));
+}
 size_t terrainLines(const CollisionMesh& m, std::vector<DebugLine>& out, const DebugFilter& f) {
     const size_t before = out.size();
     for (const Face& face : m.faces) {
         if (full(out, before, f)) break;
         const vec3 a = m.vertices[face.v[0]], b = m.vertices[face.v[1]], c = m.vertices[face.v[2]];
-        if (!f.near(a) && !f.near(b) && !f.near(c)) continue;
+        if (!f.shows(a, b, c)) continue;
         const uint32_t k = !m.terrainGroupIndexEnabled(face.group) ? debug_color::kDisabled
                            : (face.mask & kSolidMask)                ? debug_color::kSolid
                                                                      : debug_color::kPassable;
@@ -67,12 +85,14 @@ size_t terrainLines(const CollisionMesh& m, std::vector<DebugLine>& out, const D
 
 size_t dynamicLines(std::span<const Dynamic> dynamics, std::vector<DebugLine>& out, const DebugFilter& f, uint32_t color) {
     const size_t before = out.size();
+    const DebugFilter frustum{.clip = f.clip}; // per face: the shape's origin passed the radius
     for (const Dynamic& d : dynamics) {
         if (!d.shape || !f.near(vec3(d.transform[3]))) continue;
         for (const Face& face : d.shape->faces) {
             if (full(out, before, f)) return out.size() - before;
             vec3 p[3];
             for (int i = 0; i < 3; ++i) p[i] = place(d.transform, d.shape->vertices[face.v[i]]);
+            if (f.clip && !frustum.shows(p[0], p[1], p[2])) continue;
             line(out, p[0], p[1], color), line(out, p[1], p[2], color), line(out, p[2], p[0], color);
         }
     }
@@ -83,7 +103,7 @@ size_t markupLines(std::span<const Markup> markup, std::vector<DebugLine>& out, 
     const size_t before = out.size();
     for (const Markup& m : markup) {
         if (full(out, before, f)) break;
-        if (m.points.empty() || std::ranges::none_of(m.points, [&](vec3 p) { return f.near(p); })) continue;
+        if (!f.shows(m.points)) continue;
         const uint32_t k = markupColor(m.type);
         for (size_t i = 1; i < m.points.size(); ++i) line(out, m.points[i - 1], m.points[i], k);
         crossLines(out, m.points[0], 12, k);

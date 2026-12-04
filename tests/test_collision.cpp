@@ -585,6 +585,18 @@ TEST(Collision, DebugEmittersDrawWhatTheyAreGiven) {
     out.clear();
     EXPECT_EQ(collision::terrainLines(m, out, {vec3(0), 0, 10}), 12u); // the budget stops at the face boundary past it
     out.clear();
+    // a frustum from (0, 0, 100) looking along +x: the faces wholly behind it (x <= 0) go, the wall at x = 200 stays
+    collision::DebugFilter view{.clip = glm::perspective(glm::radians(60.0f), 1.0f, 1.0f, 10000.0f) *
+                                        glm::lookAt(vec3(0, 0, 100), vec3(100, 0, 100), vec3(0, 0, 1))};
+    const size_t shown = collision::terrainLines(m, out, view);
+    EXPECT_GT(shown, 0u);
+    EXPECT_LT(shown, 3u * m.faces.size() / 2);
+    EXPECT_TRUE(std::ranges::none_of(out, [](const auto& l) { return l.a.x <= 0 && l.b.x <= 0; }));
+    EXPECT_TRUE(std::ranges::any_of(out, [](const auto& l) { return l.a.z == 400 || l.b.z == 400; })) << "the wall";
+    view.clip = glm::perspective(glm::radians(60.0f), 1.0f, 1.0f, 10000.0f) * glm::lookAt(vec3(0, 0, 100), vec3(0, 0, 1000), vec3(1, 0, 0));
+    out.clear();
+    EXPECT_EQ(collision::terrainLines(m, out, view), 0u) << "looking up: nothing of the floor or the wall's lower part";
+    out.clear();
     collision::capsuleLines(out, vec3(0, 0, 100), vec3(0, 0, 300), 50, 1);
     ASSERT_FALSE(out.empty());
     for (const auto& l : out)

@@ -10,6 +10,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstddef>
+#include <optional>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -36,13 +37,18 @@ inline constexpr uint32_t kFocus = rgba(0xFF, 0xFF, 0x60);    // focus points
 // past the named ones a stable hashed colour.
 uint32_t markupColor(uint8_t type);
 
-// What an emitter draws: elements with any point within `radius` of `eye` (radius <= 0: all), at most `maxLines` new
-// lines per call (the rest are skipped). Each emitter returns the lines it appended.
+// What an emitter draws: elements with any point within `radius` of `eye` (radius <= 0: all) and, with `clip` (a
+// view-projection, OpenGL clip space), not wholly outside one side of its frustum; at most `maxLines` new lines per call
+// (the rest are skipped). Each emitter returns the lines it appended.
 struct DebugFilter {
     vec3 eye{0};
     float radius = 0;
     size_t maxLines = 300000;
+    std::optional<glm::mat4> clip;
     bool near(vec3 p) const;
+    // Some point of a, b, c is near and the triangle (or segment: c = b) is not wholly outside one frustum plane.
+    bool shows(vec3 a, vec3 b, vec3 c) const;
+    bool shows(std::span<const vec3> points) const;
 };
 // Every terrain face's edges: kDisabled when its terrain group is disabled, else kSolid / kPassable by its mask.
 size_t terrainLines(const CollisionMesh& m, std::vector<DebugLine>& out, const DebugFilter& f = {});
