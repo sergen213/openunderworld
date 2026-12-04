@@ -253,6 +253,21 @@ Camera previewCamera(const scene::SceneData& part, float aspect) {
     return c;
 }
 
+uint64_t previewLayout(const scene::SceneData& part) {
+    uint64_t h = 1469598103934665603ull; // FNV-1a over the counts, indices, submesh ranges and texture ids
+    const auto mix = [&](uint64_t v) {
+        for (int i = 0; i < 8; ++i) h = (h ^ ((v >> (8 * i)) & 0xFF)) * 1099511628211ull;
+    };
+    mix(part.meshes.size()), mix(part.textures.size());
+    for (const auto& m : part.meshes) {
+        mix(m.vertices.size()), mix(m.indices.size()), mix(m.submeshes.size());
+        for (const uint32_t i : m.indices) mix(i);
+        for (const auto& s : m.submeshes) mix(s.firstIndex), mix(s.indexCount), mix(s.textureId), mix(uint64_t(s.blend));
+    }
+    for (const auto& t : part.textures) mix(t.id), mix(t.cube);
+    return h;
+}
+
 std::string rtSummary(const RtStatus& s, RayTracing requested, int rays) {
     static constexpr const char* kModes[] = {"off", "shadows", "full (shadows + water reflections)"};
     static constexpr const char* kAo[] = {"AO off", "AO CORTAO", "AO ray traced"};

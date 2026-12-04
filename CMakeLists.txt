@@ -583,7 +583,7 @@ target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
 # ou_game_app: ou-game's host loop as a library (app::gameMain, src/app/game/EditorHooks.hpp); ou-game is its entry,
 # the editor (openunderworld-editor) links it with its own hooks (docs/EDITOR_HOOKS.md).
-add_library(ou_game_app STATIC src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/Sound.cpp)
+add_library(ou_game_app STATIC src/app/game/main.cpp src/app/game/PlayProject.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/Sound.cpp)
 target_link_libraries(ou_game_app PUBLIC ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
 add_executable(ou-game src/app/game/entry.cpp)
 target_link_libraries(ou-game PRIVATE ou_game_app)

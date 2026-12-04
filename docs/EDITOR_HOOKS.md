@@ -274,3 +274,36 @@ SIGTERM) of an interactive run, and of the loading waits (loading screen hold, `
 attached. `true` (the default) ends the loop as before; `false` keeps it running: the editor shows Save / Don't Save /
 Cancel for unsaved changes and ends the loop itself through `HostContext::quit`. Without hooks (`ou-game`), and in
 replay, self-test, input-script and autopilot runs, a quit ends the loop exactly as before.
+
+## State hash log
+
+`OU_STATE_HASH_LOG=<file>`: the host loop writes `"<World::ticks> <World::stateHash, 16 hex>"` after every `World::tick`,
+in `ou-game` and in an attached editor alike (unset or empty: nothing is computed or written). The editor's
+`play_determinism` test runs the same input script through `ou-game` and through `ou-editor`'s Play and compares the two
+logs line by line, so an attached editor provably leaves the simulation as the game runs it.
+
+## Playing a project (`ou-game --project DIR`)
+
+`ou-game --project DIR` plays an OpenUnderworld Editor project in the standalone game (`app/game/PlayProject.hpp`):
+before the first World loads, every `DIR/levels/<unit>.json` override document is published as the editor publishes it
+(`formats::loadOverrides` + `formats::setUnitOverrides`), and every `DIR/levels/<unit>.graph.json` event graph runs in a
+`game::graph::GraphRuntime` on `World::onScriptTick` (hooked again on any new World; its sounds and effects play through
+the game's mixer and effect system). Without the flag none of this runs. A malformed project stops the game with the
+file named. The project id is `"<project.json name> <FNV-1a 64 of levels/ names and bytes, 16 hex>"`; quick saves and
+autosaves record it (`SaveGame::project`, key `"project"`, absent without a project, so other saves are unchanged), and
+loading a save whose project is not the one in play (or one in play when the save has none) prints a warning. The flag
+is for the standalone game: with an editor attached it is an error (`ou-editor --project DIR` opens the project
+itself). Tests: `Save.RecordsTheProject`; the editor's `editor_game_project_play` (an editor-made project changes the
+ballcourt lever run's stateHash, and `ou-game --project` matches `ou-editor --project`'s Play tick for tick).
+
+## Kept previews and culled collision debug
+
+`Renderer::renderPreviewKept(slot, part, camera, w, h, look)`: `renderPreview` for a part drawn every frame with only
+its vertices changing (the editor's animation preview). The renderer keeps the part's GPU buffers and textures under
+`slot` while `previewLayout(part)` (counts, indices, submeshes, textures) is unchanged and uploads only the vertices;
+`releasePreview(slot)` frees them. `pipelined` (a preview drawn every frame): Vulkan keeps the draw's targets and returns
+the previous call's image instead of waiting for the GPU (the first call and a size change wait). The default
+implementation is `renderPreview`. `collision::DebugFilter::clip`
+(optional clip-space matrix): the debug line emitters drop triangles, faces and markup outside the view frustum, besides
+the radius test (`DebugFilter::shows`). Unset, nothing changes. Tests: `Collision.DebugEmittersDrawWhatTheyAreGiven`,
+`VulkanRenderer.PreviewRendersAnObjectOffscreenLikeGl` (kept and pipelined previews on both backends).

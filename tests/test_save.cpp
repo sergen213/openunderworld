@@ -208,6 +208,17 @@ TEST(Save, RoundTripIsExact) {
     EXPECT_EQ(save::serialize(r), save::serialize(s));
 }
 
+// ou-game --project records the project a save was made with; without one the file has no "project" key (as before).
+TEST(Save, RecordsTheProject) {
+    auto s = sample();
+    const std::string plain = save::serialize(s);
+    EXPECT_EQ(plain.find("\"project\""), std::string::npos);
+    EXPECT_EQ(save::parse(plain).project, "");
+    s.project = "PlayFixture 0123456789abcdef";
+    EXPECT_EQ(save::parse(save::serialize(s)).project, "PlayFixture 0123456789abcdef");
+    EXPECT_THROW(save::parse(withHeader(2, R"({"unit":"a","player":{"state":"idle","pos":[1,2,3],"yaw":0},"project":5})")), save::SaveError);
+}
+
 TEST(Save, RejectsCorruptAndTruncated) {
     const std::string good = save::serialize(sample());
     EXPECT_NO_THROW(save::parse(good));

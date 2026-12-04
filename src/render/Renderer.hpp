@@ -403,6 +403,8 @@ struct NativeTexture {
 // A camera framing every mesh of `part` (its MeshData::transform applied) from the front-right, slightly above, for
 // Renderer::renderPreview at `aspect` (width / height).
 Camera previewCamera(const scene::SceneData& part, float aspect);
+// What renderPreviewKept compares to reuse a slot: the meshes' vertex counts, indices and submeshes, the texture ids.
+uint64_t previewLayout(const scene::SceneData& part);
 
 class Renderer {
 public:
@@ -478,6 +480,17 @@ public:
         (void)part, (void)camera, (void)w, (void)h, (void)look;
         return {};
     }
+    // renderPreview keeping `part`'s GPU copies (meshes, textures) in `slot` (an id the caller owns) between calls, until
+    // releasePreview(slot) or a call whose part has another previewLayout: with the same layout only the vertices and
+    // the mesh transforms are sent again (a skinned pose each frame: no mesh or texture re-upload). `pipelined` (a
+    // preview drawn every frame): the call returns the previous call's image instead of waiting for the GPU (Vulkan;
+    // the first call and a size change still wait). Default: renderPreview.
+    virtual Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h,
+                                    const FrameOptions& look, bool pipelined = false) {
+        (void)slot, (void)pipelined;
+        return renderPreview(part, camera, w, h, look);
+    }
+    virtual void releasePreview(uint64_t slot) { (void)slot; }
     virtual void shutdown() = 0;
 };
 

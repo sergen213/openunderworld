@@ -31,6 +31,7 @@
 #include "app/game/SelfTest.hpp"
 #include "app/game/Cinematic.hpp"
 #include "app/game/Sound.hpp"
+#include "app/game/PlayProject.hpp"
 #include "anim/Anim.hpp"
 #include "audio/Audio.hpp"
 #include "audio/Mixer.hpp"
@@ -105,6 +106,7 @@ struct Options {
     bool syncLoads = false; // --sync-loads: neighbour units load on the main thread (World::setAsyncStreaming off)
     std::filesystem::path musicWav; // --music-wav FILE: no device; every tick's mixer output goes to a WAV
     std::string loadSlot; // --load SLOT: start from $XDG_DATA_HOME/openunderworld/saves/SLOT.ousave
+    std::filesystem::path project; // --project DIR: play an editor project's overrides and event graphs (PlayProject.hpp)
     std::string cine;     // --cine NAME: play pc-w\cinstream\NAME.mul in its unit (--frames/--screenshot apply), then exit
     int cineShots = 0;    // --cine-shots N: N frames spread over the stream, written as <--screenshot stem>-<frame>.ppm
     double die = -1;      // --die SECONDS: Lara dies then (death clip) and respawns at the last checkpoint
@@ -134,6 +136,7 @@ void usage() {
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
+                 "               [--project DIR] (play an OpenUnderworld Editor project: its level overrides and event graphs)\n"
                  "               [--show-collision] [--show-triggers] [--show-enemies] [--draw-last]\n"
                  "               [--no-enemies] (replay harness: enemy AI frozen, for Wine takes without enemy contact)\n"
                  "               [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off] [--hdr on|off]\n"
@@ -268,6 +271,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
             o.camera = c;
         }
         else if (a == "--load") o.loadSlot = v;
+        else if (a == "--project") o.project = v;
         else if (a == "--die") o.die = std::atof(v);
         else if (a == "--cine") o.cine = v;
         else if (a == "--cine-shots") o.cineShots = std::atoi(v);
@@ -2043,6 +2047,8 @@ void logState(const char* what, const ou::game::World& w) {
                  u.data.name.c_str(), std::string(ou::game::stateName(s.state)).c_str(), s.pos.x - u.offset.x, s.pos.y - u.offset.y,
                  s.pos.z - u.offset.z, s.yaw, s.clip.c_str(), s.clipTime, w.checkpoint() ? w.checkpoint()->id : 0);
 }
+
+std::string g_projectId; // --project's PlayProject::id: saves record it, loads compare it
 bool quickSave(const ou::game::World& w, const std::string& slot) {
     // ponytail: no saving while Lara is dead (her death state does not round-trip; the respawn reloads the checkpoint
     // anyway). [I] whether the original allows it.
@@ -2052,7 +2058,9 @@ bool quickSave(const ou::game::World& w, const std::string& slot) {
     }
     try {
         const auto path = ou::save::slotPath(slot);
-        ou::save::writeFile(path, ou::save::serialize(ou::save::capture(w)));
+        auto save = ou::save::capture(w);
+        save.project = g_projectId;
+        ou::save::writeFile(path, ou::save::serialize(save));
         logState(("saved " + path.string()).c_str(), w);
         return true;
     } catch (const std::exception& e) {
@@ -2064,7 +2072,12 @@ bool quickLoad(ou::game::World& w, const std::string& slot) {
     try {
         const auto path = ou::save::slotPath(slot);
         bool backup = false;
-        ou::save::apply(ou::save::readFile(path, &backup), w);
+        const auto save = ou::save::readFile(path, &backup);
+        if (save.project != g_projectId) // overrides / graphs it was made with are not (or other ones are) in play
+            std::fprintf(stderr, "ou-game: warning: %s was saved %s%s%s but this run plays %s%s%s\n", path.string().c_str(),
+                         save.project.empty() ? "without a project" : "with project '", save.project.c_str(), save.project.empty() ? "" : "'",
+                         g_projectId.empty() ? "no project" : "project '", g_projectId.c_str(), g_projectId.empty() ? "" : "' (--project)");
+        ou::save::apply(save, w);
         logState(("loaded " + path.string() + (backup ? " (from .bak)" : "")).c_str(), w);
         return true;
     } catch (const std::exception& e) {
@@ -2321,6 +2334,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     std::optional<ou::platform::EventLog> replay; // --replay-input: recorded device events instead of the devices
     std::ofstream record;                         // --record-input
     std::unique_ptr<ou::cdc::BigfileSet> bigfile; // outlives `world`: its unit loader reads from it
+    std::optional<ou::app::PlayProject> playProject; // --project
+    ou::game::graph::GraphRuntime projectGraphs;     // --project's event graphs (World::onScriptTick)
     std::unique_ptr<ou::game::chart::Shadow> chartShadow; // --chart-shadow / --chart-trace
     // Text, voice and subtitle language (config game.language / --lang; AUDIO/VISUAL > LANGUAGE switches it live):
     // the archives' spec mask (voice streams, cinematics), locals.bin (locale::textLanguage) and the subtitle lines.
@@ -2356,6 +2371,14 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         bigfile = std::make_unique<ou::cdc::BigfileSet>(opt.gameDir, ou::locale::specMask(language));
         if (const auto rate = ou::game::moveStickRate(*bigfile)) moveFilter.emplace(*rate);
         const auto& bf = *bigfile;
+        if (!opt.project.empty()) { // before the first World: its units parse with the overrides
+            if (hooks) throw std::runtime_error("--project is for the standalone game: the editor opens projects itself");
+            playProject.emplace(ou::app::loadPlayProject(opt.project, bf));
+            g_projectId = playProject->id;
+            projectGraphs.setGraphs(playProject->graphs);
+            std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs (%s)\n", playProject->name.c_str(),
+                         playProject->levels, playProject->graphs.size(), opt.project.string().c_str());
+        }
         // --traversal chart: the chart drives her (docs/re/PLAYER_CHART.md "Drive mode"); it also writes --chart-trace.
         const bool chartDrive = opt.game.traversal == "chart";
         if (opt.chartShadow || !opt.chartTrace.empty() || chartDrive)
@@ -3513,6 +3536,10 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     // and the main-loop start (SDL init to first frame: level load + renderer setup) are written there at exit.
     const char* frameTimesPath = std::getenv("OU_FRAME_TIMES");
     std::vector<double> allFrameMs;
+    // OU_STATE_HASH_LOG=<file> (editor tests: Play vs ou-game determinism): "tick hash" of World::stateHash after every
+    // World::tick, the game's and an attached editor's alike. Unset: nothing computed.
+    const std::unique_ptr<std::FILE, int (*)(std::FILE*)> hashLog(
+        std::getenv("OU_STATE_HASH_LOG") && *std::getenv("OU_STATE_HASH_LOG") ? std::fopen(std::getenv("OU_STATE_HASH_LOG"), "w") : nullptr, [](std::FILE* f) { return f ? std::fclose(f) : 0; });
     const uint64_t loopStartNs = last;
     // GAMEPAD SELECTION shows the pad in use (locals.bin 7 "Disabled" without one).
     auto showPad = [&] {
@@ -3705,6 +3732,14 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
                                       &ou::render::ocean::swell(opt.gfx.waterDetail ? ou::render::ocean::kMaxN : ou::render::ocean::kMaxN / 2));
             else
                 ou::game::setSeaSwell(nullptr, nullptr);
+            if (playProject && !world->onScriptTick) { // --project's event graphs, inside the tick (a new World: hooked again)
+                projectGraphs.host.playSound = [&](uint32_t dtp) { return sound && (sound->menuSound(dtp), true); };
+                projectGraphs.host.startEffect = [&](const std::string& object, int def, const glm::mat4& m, int32_t owner) {
+                    const auto fx = effects.library ? effects.library->get(object) : nullptr;
+                    return fx && effects.system.start(fx, def, m, owner);
+                };
+                world->onScriptTick = [&](ou::game::World& w) { projectGraphs.tick(w); };
+            }
             world->tick(a);
             if (chartShadow && !menus.mainMenu()) chartShadow->tick(*world, a, keyMove);
             // A death restored the checkpoint save: the level reload stops every sound (tru.exe 0x5DAB40 -> 0x593D10) and
@@ -3712,6 +3747,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             if (world->respawns() != respawnsBefore) resetAudio("respawn"), resumeAudio("respawn");
             if (selfTest) selfTest->observe(*world);
             if (hooks) hooks->ticked(*world);
+            if (hashLog) std::fprintf(hashLog.get(), "%llu %016llx\n", (unsigned long long)world->ticks(), (unsigned long long)world->stateHash());
             if (opt.frames && frame > 30) tickMs.push_back(double(SDL_GetTicksNS() - tickStart) * 1e-6);
             if (world->unitsVersion() != unitsBefore) // streaming cost on the main thread (ROADMAP "Unit streaming")
                 std::fprintf(stderr, "ou-game: tick %llu stream world %.2f ms\n", (unsigned long long)world->ticks(),
