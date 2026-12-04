@@ -54,7 +54,7 @@ std::shared_ptr<const BendType> loadBendType(const cdc::Drm& object) {
         bone.omega = rd<float>(bs, b + 0x14), bone.damping = rd<float>(bs, b + 0x18), bone.push = rd<float>(bs, b + 0x1C);
         bone.pushRadius = rd<float>(bs, b + 0x20), bone.pushPad = rd<float>(bs, b + 0x24), bone.wind = rd<float>(bs, b + 0x28);
         bone.segment = rd<int16_t>(bs, b + 0x3C);
-        // The bone's first hit primitive (instance +0x160 list, byte 3 = segment): a box {size, centre} (0x48FD70). Its
+        // The bone's first hit primitive (instance +0x160 markerList list, byte 3 = segment): a box {size, centre} (0x48FD70 Bendie_Setup). Its
         // two corners, rotated by the box quaternion [I], bound the bend (+0xC0 min / +0xD0 max, from +-10000).
         const auto box = std::find_if(phys.prims.begin(), phys.prims.end(), [&](const physics::Prim& p) { return p.segment == bone.segment; });
         if (box == phys.prims.end() || box->kind != physics::PrimKind::Box || bone.mass == 0) return nullptr;
@@ -81,7 +81,7 @@ float Wind::random(float lo, float hi) {
     return (hi - lo) * std::sin(float((seed_ >> 16) & 0x7FFF) / 32767.0f * kPi) + lo;
 }
 
-// 0x53C3F0 with one tick elapsed: when the countdown runs out, new targets (strength x 8, heading degrees -> radians,
+// 0x53C3F0 Wind_Retarget with one tick elapsed: when the countdown runs out, new targets (strength x 8, heading degrees -> radians,
 // wavelength x 100.60183) and a new countdown (seconds x 60) are drawn; each channel then moves to its target at
 // |target - current| / countdown per tick. The frequency is set directly (Hz x 2 pi / 60).
 void Wind::tick() {
@@ -102,7 +102,7 @@ void Wind::tick() {
     }
 }
 
-// 0x52E460: strength x |sin| of phase = ticks x frequency + |x + y| / wavelength (the phase is reduced modulo pi by
+// 0x52E460 Wind_Evaluate: strength x |sin| of phase = ticks x frequency + |x + y| / wavelength (the phase is reduced modulo pi by
 // truncation, so the wind pulses along its heading and never reverses), along (cos, sin) heading.
 glm::vec2 Wind::at(glm::vec3 pos) const {
     glm::vec2 w(0);
@@ -145,15 +145,15 @@ void Bends::sync(std::span<const Unit> units) {
     for (size_t k = 0; k < instances_.size(); ++k) index_[instances_[k].uid] = k;
 }
 
-// 0x499B40 per bone: wind (0x490900: unit wind in instance axes x gain; rain gusts are not modelled) and Lara's push,
+// 0x499B40 Bendie_UpdateInstance per bone: wind (0x490900 Bend_ApplyWind: unit wind in instance axes x gain; rain gusts are not modelled) and Lara's push,
 // then F -= 2 w zeta v + w^2 x, a = F / mass, v += a dt, x += a dt^2 / 2 + v dt, x clamped to the unit square (the
 // outward velocity zeroed) and disc; the bend vector a = |x| x quadratic / span, b = linear x - |x| x quadratic / 2 -
 // (min + max) a / 2 with span = min - max for x >= 0, else max - min.
-// ponytail: tru.exe updates a plant only while it was drawn last frame (instance flag 0x200) or within data +0x14 of
+// ponytail: tru.exe updates a plant only while it was drawn last frame (instance flag 0x200) or within data +0x14 updateDistance of
 // Lara; we update every loaded one (off-screen plants keep swaying instead of freezing; nobody sees the difference).
 void Bends::tick(glm::vec3 lara, glm::vec3 laraPrev) {
     for (auto& [name, w] : winds_) w.tick();
-    const glm::vec3 step = (lara - laraPrev) * 2.0f; // per 30 Hz frame, as instance +0x20 - +0xC0
+    const glm::vec3 step = (lara - laraPrev) * 2.0f; // per 30 Hz frame, as instance +0x20 position - +0xC0
     const float speed2 = glm::dot(step, step);
     for (auto& inst : instances_) {
         const BendType& t = *inst.type;
@@ -165,8 +165,8 @@ void Bends::tick(glm::vec3 lara, glm::vec3 laraPrev) {
             Bone& s = inst.bones[k];
             s.force += p.wind * wind;
             // Push: away from Lara in the plane, scaled by 1 - reach while the bend is below that. Distance plants
-            // (0x490450, data +0x08 clear) within the push radius, by (speed^2 + 1); physical ones by contact
-            // (0x490590 from the collision callback 0x491CF0, 0.75 speed^2 + 150) [I: contact = Lara within 100 of the box].
+            // (0x490450 Bend_PushByDistance, data +0x08 clear) within the push radius, by (speed^2 + 1); physical ones by contact
+            // (0x490590 Bend_PushByContact from the collision callback 0x491CF0, 0.75 speed^2 + 150) [I: contact = Lara within 100 of the box].
             const glm::vec3 d = s.pos - lara;
             const float d2 = glm::length(glm::vec2(d)), reach = std::min(d2, d2 - 3.1f * p.pushPad);
             const glm::vec2 dir = d2 > 1e-6f ? glm::vec2(d) / d2 : glm::vec2(0);

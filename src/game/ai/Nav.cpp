@@ -1,5 +1,5 @@
 // Enemy path finding on the units' NavPower nav meshes (formats::NavGraph; tru.exe's planner asks NavPower, e.g.
-// MoveNav -> 0x60E690). Ours: A* over the convex areas through their shared edges and the units' NavPower links
+// MoveNav -> 0x60E690 MoveNav_Init). Ours: A* over the convex areas through their shared edges and the units' NavPower links
 // (formats::NavLink) an agent's usage flags allow, then the funnel (string pulling) for the corners of each stretch
 // between links. Evidence and deviations: docs/GAMEPLAY.md "Navigation" and "Nav links".
 #include "game/ai/Enemy.hpp"
@@ -39,7 +39,7 @@ void NavMesh::add(const formats::NavGraph& g, vec3 offset) {
     }
 }
 
-// NavPower snaps each end to the nearest area of every layer in the link's layer mask (all: 0x48B770 keeps the
+// NavPower snaps each end to the nearest area of every layer in the link's layer mask (all: 0x48B770 NavLink_Create keeps the
 // default -1) within maxSnapDist [I: nearest by horizontal distance among areas whose floor is within kNavZ].
 void NavMesh::addLink(const formats::NavLink& l, vec3 offset) {
     Link n;

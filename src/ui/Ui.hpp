@@ -28,7 +28,7 @@ using render::TextVertex;
 // Colours, 0xAABBGGRR as TextVertex::color.
 inline constexpr uint32_t kWhite = 0xFFFFFFFFu, kGold = 0xFF40C0FFu, kGrey = 0xFFA0A0A0u, kShade = 0xB0000000u;
 
-// Button prompts (tru.exe 0x5A7C20, run on UI text that asks for it): a placeholder U+1800 + i (TEXT.md) names the
+// Button prompts (tru.exe 0x5A7C20 UIText_ExpandButtonPrompts, run on UI text that asks for it): a placeholder U+1800 + i (TEXT.md) names the
 // control bound to tru.exe virtual button 0x8A9EF8[i] (0..24, GAMEPLAY.md "Controls"; U+182A..U+182C hold the keys
 // Return / Escape / BackSpace, codes 0x9C / 0x81 / 0x8E) and becomes "\x1B" name "\x1B"; placeholders without a
 // virtual button stay (the font draws them as pad icons). promptControl: the PromptNames index (virtual button, 25..27
@@ -63,10 +63,10 @@ public:
     // sprite turned by `radians` about its centre (clockwise on screen for positive angles).
     void spriteRotated(uint32_t id, float cx, float cy, float w, float h, float radians, uint32_t color);
     // Original font at virtual (x, y) = top-left of the glyph cells; `scale` multiplies the font's own scale; `tracking`
-    // adds virtual pixels per glyph. As tru.exe's text draw (0x476D80): "\x1B" toggles the highlight colour (bound key
+    // adds virtual pixels per glyph. As tru.exe's text draw (0x476D80 Text_DrawKeyHighlight): "\x1B" toggles the highlight colour (bound key
     // names), 0x01 / 0x02 draw nothing, '\\' draws '/', pad icons (U+1800..U+18AF but U+1820/1821) keep only `color`'s
-    // alpha (0x476540). Returns the advance (Font_GetTextWidth 0x4758C0): sum of (spacing + width) * scale - 1 per glyph.
-    // `reveal`: visible characters, as UIText's count (tru.exe 0x477360): characters past it are not drawn, the last one
+    // alpha (0x476540 Font_DrawText). Returns the advance (Font_GetTextWidth 0x4758C0): sum of (spacing + width) * scale - 1 per glyph.
+    // `reveal`: visible characters, as UIText's count (tru.exe 0x477360 Font_FlushUITextReveal): characters past it are not drawn, the last one
     // only to its fractional part of its width (a left-to-right wipe as the count grows).
     float fontText(float x, float y, float scale, std::string_view utf8, uint32_t color, float tracking = 0,
                    float reveal = std::numeric_limits<float>::infinity());
@@ -91,8 +91,8 @@ enum class Screen : uint8_t { None, Main, Pause, Load, Save, GameOptions, AudioV
                               TailoringOptions, GfxDisplay, GfxSettings, GfxQuality, GfxRayTracing, GfxWater, GfxUpscaling,
                               ControlConfig, ButtonConfig, GamepadConfig, RevisitWeapon };
 // RevisitWeapon: after REVISIT LOCATION's chapter, the secondary weapon the level starts with (PdaData::weapons; tru.exe
-// keeps the choice for a level started from the menu at 0xE7F204, script native 0x77BD60, and gives it in place of the
-// level list's last weapon, 0x7198D0) [I: the page as the other PDA lists, not captured].
+// keeps the choice for a level started from the menu at 0xE7F204 g_ChosenStartWeaponId, script native 0x77BD60 ScriptNative_SetChosenWeapon, and gives it in place of the
+// level list's last weapon, 0x7198D0 Player_GiveLevelLoadout) [I: the page as the other PDA lists, not captured].
 // Continue: load the autosave, else the newest save (the app starts a new game when there is none). Save/Load/Delete act
 // on selectedSave() (Save: empty = a new slot). Hint/Answer: PDA Field Assistance.
 // Equip: PDA WEAPON SELECTION, the weapon in equipWeapon(). SonarReset: the sonar view's E (RESET VIEW). TreasureHunt: the
@@ -125,7 +125,7 @@ struct Item {
     int choiceMin = 0, choiceStep = 1;
 };
 
-// A Load/Save slot: its file (save::slotPath), the name shown (empty: "<AREA> - <TITLE>", as tru.exe 0x789770 names
+// A Load/Save slot: its file (save::slotPath), the name shown (empty: "<AREA> - <TITLE>", as tru.exe 0x789770 SaveSlot_BuildAutosaveName names
 // autosaves), where it was saved (`area` = the chapter name, locals.bin 52..58; `title` = levelTitle) and when
 // ("HH:MM:SS", "DD-MM-YYYY"). The autosave cannot be overwritten (message 17).
 struct SaveSlot {
@@ -136,7 +136,7 @@ struct SaveSlot {
 };
 inline constexpr std::string_view kAutosaveSlot = "autosave";
 // Level title (locals.bin 386..407) of `unit` in chapter `chapter` (kChapters index): tru.exe keeps it in the scene
-// object (+0x1B0, set per area; no exe table found). [O] chapter starts l2_cliffclimb 393, l4_trailstart 398,
+// object (+0x1B0 levelTitle, set per area; no exe table found). [O] chapter starts l2_cliffclimb 393, l4_trailstart 398,
 // l5_startsnow 402; [I] the other units by name (docs/GAMEPLAY.md "Menus"). 0 = none.
 int16_t levelTitle(int chapter, std::string_view unit);
 
@@ -152,7 +152,7 @@ struct Unlocks {
 bool unlocked(int code, const Unlocks& u);
 // EXTRAS OUTFITS: Lara's outfit objects (objectlist.txt names; pc-w\<object>.drm) by their locals.bin names 67..75, the
 // character concept (`concept`, Rewards::character name) shown beside, and when each unlocks (`unlock`, as
-// Reward::unlock). [O] tru.exe's own costume list (generalbank DTP 36 +0x44, the `unlockablecostume` natives
+// Reward::unlock). [O] tru.exe's own costume list (generalbank DTP 36 +0x44 costumeList, the `unlockablecostume` natives
 // 0x778C60..0x778CA0) holds all twelve lara* objects (objectlist 8..19) under leftover names 357..359 ("Legend",
 // "Biker", "Evening Gown") and unlock record 1, which needs no unlock bit; only g_pda's game globals script uses it.
 // [I] the name-to-object mapping, and the unlocks: each chapter's outfit when that chapter ends, the two no level

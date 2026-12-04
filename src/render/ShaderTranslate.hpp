@@ -24,7 +24,7 @@ namespace ou::render::sm3 {
 //                                                  flags: 1 = fogged (VS c22 live), 2 = additive (PS c0 FogColor = 0),
 //                                                  4 = RT water (sun.glsl), 8 = opaque material (PS alpha is no opacity))
 //   object  (VK push constant, GL UBO binding 2): vec4 v[8] = vs c0..c7 (WorldViewProject, World columns);
-//                                                  uvec2 lightSet: the object's light set (tru.exe 0x5042B0), one byte
+//                                                  uvec2 lightSet: the object's light set (tru.exe 0x5042B0 PCRender_AssignLightSlots), one byte
 //                                                  per PS light slot 0-5 (x: slots 0-3, y: 4-5), 0xFF = empty;
 //                                                  float opacity: instance fade (< 1: final alpha = (flags & 8 ? 1 :
 //                                                  alpha) x opacity, FrameOptions::meshOpacity);

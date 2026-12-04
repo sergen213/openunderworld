@@ -29,12 +29,12 @@ Both lists have the form `{u32 count, u32 ids[count]}`. The material ids are mat
 | off | type | meaning |
 |-----|------|---------|
 | 0x00 | u32 | magic `Mesh` (0x6873654D) [O] |
-| 0x04 | u32 | flags. When bit 0 is set, the batch +0x10 field and the header +0x74 field are used (tru.exe 0x50EB30) [O]. Meaning [U] |
+| 0x04 | u32 | flags. When bit 0 is set, the batch +0x10 bonePaletteOffset field and the header +0x74 field74 field are used (tru.exe 0x50EB30 PCRenderModel_Finalize) [O]. Meaning [U] |
 | 0x0C | u32 | total index count [O] |
-| 0x10 | vec4 | bounding-sphere centre (model space); the batch LOD distance is measured to it (0x50F7C0) [O] |
+| 0x10 | vec4 | bounding-sphere centre (model space); the batch LOD distance is measured to it (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists) [O] |
 | 0x20 / 0x30 | vec4 | bounding box min / max [O data: Lara max.z 510.97] |
-| 0x40 | f32 | bounding-sphere radius (0x50F7C0 near-plane test) [O] |
-| 0x44 | u32 | 0 or 2 in models with geometry (2 with flags bit 0: skinned), −1 makes 0x4F36D0 leave the model instance's flag word 0 (below) [O]; meaning [U] |
+| 0x40 | f32 | bounding-sphere radius (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists near-plane test) [O] |
+| 0x44 | u32 | 0 or 2 in models with geometry (2 with flags bit 0: skinned), −1 makes 0x4F36D0 CommonRenderModelInstance_BuildMaterialFlags leave the model instance's flag word 0 (below) [O]; meaning [U] |
 | 0x6C | u32 | offset of the primgroups, 0x40 bytes each [O] |
 | 0x70 | u32 | offset of the batches (vertex buffers), 0x34 bytes each [O] |
 | 0x78 | u32 | offset of the u16 index buffer [O] |
@@ -42,11 +42,11 @@ Both lists have the form `{u32 count, u32 ids[count]}`. The material ids are mat
 | 0x7E | u16 | batch count [O] |
 
 - [O] Models with an index count of 0 or a batch count of 0 also have −1 offsets. They are skipped silently as placeholders.
-- [O] Flag word of a model instance (`cdc::CommonRenderModelInstance` +0x0C, built by 0x4F36D0, read through vtable
-  +0x68 by `cdc::InstanceDrawable` 0x5B5CA0): the OR over the primgroups of their material's `+0x44` flags (MATERIALS.md),
+- [O] Flag word of a model instance (`cdc::CommonRenderModelInstance` +0x0C flags, built by 0x4F36D0 CommonRenderModelInstance_BuildMaterialFlags, read through vtable
+  +0x68 by `cdc::InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags): the OR over the primgroups of their material's `+0x44` flags (MATERIALS.md),
   where primgroup `+0x1C` bit 0x80 clears `0x40000000` and bit 0x40 clears `0x80000001`; the Mesh `+0x04` flags mask the
-  result the same way. 0x5B5CA0 turns bit 31 / 30 / 0 into drawable flags `0x40` / `0x01` / `0x80` (+ `0x200` / `0x400`
-  from ObjectBase `+0x5C` / Object `+0x3A`). It is not a visibility gate [O data]: translucent-only models (skydomes,
+  result the same way. 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags turns bit 31 / 30 / 0 into drawable flags `0x40` / `0x01` / `0x80` (+ `0x200` / `0x400`
+  from ObjectBase `+0x5C` clipCount / Object `+0x3A` brokenModel1). It is not a visibility gate [O data]: translucent-only models (skydomes,
   goo water surfaces, `ar_uo_rune_glow_strip`, material flags `0x10000000`) get none of those bits and are drawn.
   `co_monitor_frame`'s model has material flags `0x90000000`, like ordinary props.
 
@@ -54,7 +54,7 @@ Batch (0x34 bytes) [O]:
 
 | off | meaning |
 |-----|---------|
-| +0x00, +0x04 | **LOD range** f32 near, far: the batch is listed, in every pass, while near ≤ d ≤ far, d = the length of the header +0x10 centre in view space (camera · instance matrix; tru.exe model list builder 0x50F7C0, no scale factor) [O] |
+| +0x00, +0x04 | **LOD range** f32 near, far: the batch is listed, in every pass, while near ≤ d ≤ far, d = the length of the header +0x10 centre in view space (camera · instance matrix; tru.exe model list builder 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists, no scale factor) [O] |
 | +0x08 | number of consecutive primgroups belonging to this batch |
 | +0x14 | vertex data offset |
 | +0x24 | VertexDecl offset |
@@ -100,10 +100,10 @@ Header fields used (u32, offsets relative to Header) [O]:
 - [O] Chunk list: `{u16 count, u16 ?, count × {u16 group, u16 indexCount, u32 firstIndex}}`.
   A chunk is a triangle list drawn from the group's vertex buffer.
 - [O] Node: `{f32 centre[3], ?, f32 half extents[3], u16 subtree size (this node + descendants), u8 children,
-  u8 drawn}`, depth first (tru.exe 0x5128B0, 0x511810, 0x55D830; l3_main_bedroom node centres = the ones tru.exe drew,
+  u8 drawn}`, depth first (tru.exe 0x5128B0 cdc::PCRenderTerrain::DrawNodes, 0x511810 PCRenderTerrain_DrawColourPass, 0x55D830 Terrain_MarkLightInNodeMasks; l3_main_bedroom node centres = the ones tru.exe drew,
   read under Wine). Drawn nodes (leaves) have a chunk list. tru.exe lights each leaf with the lights whose volume
   reaches its box (SHADERS.md "light set per object").
-- [U] The first header bytes (two vec4s) and node +0x0C.
+- [U] The first header bytes (two vec4s) and node +0x0C unknown0C.
 - `decodeTerrain` emits one `MeshData` per vertex buffer. Its submeshes are per (light group, group texture): leaves
   reached by the same lights of the unit (`decodeRenderResources(…, lights)`) form one light group, whose leaf boxes
   are `MeshData::lightBoxes[SubMesh::lightGroup]`; renderers pick a group's lights from its boxes each frame
@@ -112,8 +112,8 @@ Header fields used (u32, offsets relative to Header) [O]:
 ## VertexDecl and attributes
 
 - [O] VertexDecl layout: `{u64 hash, u16 numAttr, u8 stride, u8, u32, numAttr × {u32 attribHash, u16 offset, u8 format, u8 stream}}`.
-  This is the layout of `research/cdcEngineDXHR/cdcRender/VertexDeclaration.h`. tru.exe builds the D3D declaration at 0x529020.
-- [O] Format → D3DDECLTYPE mapping (switch at 0x5289D0):
+  This is the layout of `research/cdcEngineDXHR/cdcRender/VertexDeclaration.h`. tru.exe builds the D3D declaration at 0x529020 PCStreamDecl_CreateFromVertexDecl.
+- [O] Format → D3DDECLTYPE mapping (switch at 0x5289D0 VertexFormatToD3DDeclType):
 
   | format | D3DDECLTYPE |
   |--------|-------------|
@@ -130,7 +130,7 @@ Header fields used (u32, offsets relative to Header) [O]:
   | 0x10 | UDEC3 |
   | 0x11 | DEC3N |
 
-  Formats 0x13 and 0x14 (texcoords) are multiplied by 1/2048 (the constant at 0x84BA10).
+  Formats 0x13 and 0x14 (texcoords) are multiplied by 1/2048 (the constant at 0x84BA10 kTexcoordShortScale).
   The decoder does not implement 0x10 or 0x11; a vertex using them produces a warning. None has been seen in the survey.
 - Attribute hashes:
 
@@ -148,7 +148,7 @@ Header fields used (u32, offsets relative to Header) [O]:
   Lara batch 0's decl is observed as stride 44 with 9 attributes in the order: pos, normal, 6, 7, uv, uv2, colour, tangent?, binormal?.
   The names come from DXHR's VertexElem constants [I]. The hash values are not immediates in tru.exe.
 - [O] Vertices are stored in the bind pose (Lara's T-pose). Skin influences, the batch bone palette (Mesh flags bit 0:
-  batch +0x0C count, +0x10 offset) and the skeleton are documented in [ANIMATION.md](ANIMATION.md).
+  batch +0x0C bonePaletteCount count, +0x10 bonePaletteOffset offset) and the skeleton are documented in [ANIMATION.md](ANIMATION.md).
 - [O] Axes: Z-up and game units (Lara is about 511 tall). Front faces wind CCW: 99–100 % of vertex normals agree with
   `(b−a)×(c−a)` on Lara and on terrain.
 
@@ -165,7 +165,7 @@ Header fields used (u32, offsets relative to Header) [O]:
 - [I] Fallback: a material with no category-1 entry (e.g. Lara's hair, where every entry is category 0) uses its category-0 slot-0
   texture. This is visually right for the hair; it is a heuristic.
 - `SubMesh::textureId` = the selected texture id, or 0 when there is none. `SubMesh::blend/alphaRef/doubleSided` come from
-  the material blob (+0x38 blend mode, +0x40 flags, +0x4C alpha threshold), see [MATERIALS.md](MATERIALS.md).
+  the material blob (+0x38 blendMode blend mode, +0x40 flags_40 flags, +0x4C alphaThreshold alpha threshold), see [MATERIALS.md](MATERIALS.md).
 - [O] Skipped batches: a model batch that has no texcoord attribute **and** no material texture references is not emitted. It produces the
   warning `…: skipped (no texcoords, no material textures)`. All 259 such batches in the survey are unit models
   that use material 0xd78 (e.g. `l4_pool` sections 13938/13941/13944). They are boxes enclosing whole terrain blocks.
@@ -235,6 +235,6 @@ is a tool run (`ou-asset stats`).
 
 - Placement of objects in units is solved in [LEVELS.md](LEVELS.md) (`loadLevelScene`). `loadDrmScene(…, withDependencies)` still stacks the models at the origin.
 - [U] Primgroup texture indices +0x2C..0x38; the second terrain UV.
-- [U] Mesh header +0x74 (an identity `0, 1, 2, …` table on Lara); batch +0x10 is the bone palette (ANIMATION.md).
+- [U] Mesh header +0x74 field74 (an identity `0, 1, 2, …` table on Lara); batch +0x10 bonePaletteOffset is the bone palette (ANIMATION.md).
 - [U] The terrain node tree.
 - [U] Cube-map texture use.

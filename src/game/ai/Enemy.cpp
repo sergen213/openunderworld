@@ -20,14 +20,14 @@ constexpr float kAlertSeconds = 0.4f; // [I] pause facing Lara before the chase 
 constexpr float kSleepSeconds = 20.0f; // [I] sleep_loop time (EnemyNapData +4 not tied to the cats' data)
 constexpr float kFaceToAttack = 0.5f; // rad: attack only roughly facing Lara [I]
 constexpr float kBlowCone = 1.05f;    // rad: half angle a blow reaches [I]
-constexpr float kCount = 1.0f / 30.0f; // s per record timer count: tru.exe's enemy clock (0xECFAF0) runs 30.0 counts/s [O Wine]
+constexpr float kCount = 1.0f / 30.0f; // s per record timer count: tru.exe's enemy clock (0xECFAF0 g_EnemyClock) runs 30.0 counts/s [O Wine]
 constexpr float kMissChance = 0.35f;  // [I] fraction of enemy shots aimed off Lara
 constexpr float kShotRange = 12000.0f; // [I] a shot travels this far past nothing
 constexpr float kTipSeconds = 0.5f;   // [I] a body whose death clip ends upright tips onto its side this fast
 constexpr float kClingUpZ = 0.5f;     // [I] crawler intros whose up axis is flatter than 60° from vertical cling
 constexpr float kSpitRange = 2528.45f; // [I] a spit reaches as far as the lose-track distance (8 m)
-constexpr float kZoneHeight = 320.0f;  // [O] 0x61F810: a zone holds points within 320 along the up axis
-constexpr float kZoneClamp = 0.8f;     // [O] 0x61F990 callers: goals pulled to 0.8 x the outer radius
+constexpr float kZoneHeight = 320.0f;  // [O] 0x61F810 EnemyAI_GuardZoneContains: a zone holds points within 320 along the up axis
+constexpr float kZoneClamp = 0.8f;     // [O] 0x61F990 EnemyAI_ClampGoalToGuardZone callers: goals pulled to 0.8 x the outer radius
 constexpr float kCoverReach = 1500.0f; // [I] cover nodes this close (flat) are considered
 constexpr float kCoverLow = 150.0f;    // [I] crouched eye height: its ray to Lara must hit the cover
 constexpr float kCoverSeconds = 2.5f;  // [I] crouched behind cover before standing up to fire
@@ -36,7 +36,7 @@ constexpr float kCoverRunSeconds = 4.0f; // [I] gives up a cover it has not reac
 constexpr float kPatrolGiveUp = 20.0f;   // [I] s walking to a patrol point before taking the next one
 constexpr float kSearchWalkSeconds = 8.0f; // [I] s walking to a search position before idling there anyway
 constexpr int kSearchTries = 4;          // [I] random possible positions tried per step
-constexpr float kFlankRest = 600 * kCount; // [I] s between flank tries (0x62D930 re-evaluates its side 600 counts on)
+constexpr float kFlankRest = 600 * kCount; // [I] s between flank tries (0x62D930 EnemyFlank_UpdateSide re-evaluates its side 600 counts on)
 constexpr float kFlankRunSeconds = 8.0f;   // [I] gives up a flank node it has not reached by then
 constexpr float kInvestigateSeconds = 40.0f; // [I] gives up walking to a disturbance by then
 constexpr float kLinkTakeoff = 60.0f;  // [I] a link starts within its radius + this (flat) of the take-off (ledge avoidance stops it a radius short)
@@ -44,13 +44,13 @@ constexpr float kLinkLevel = 158.0f;   // [I] a link whose ends differ less in h
 constexpr float kLinkHop = 158.0f;     // [I] the flight's top above the higher end
 // Sharks (OU-CMB-003; tru.exe under Wine, l2_cliffclimb, 2026-11-19: tools/wine-ref/sessions/l2_cliffclimb_sharks.sh).
 // [O Wine] their origins never rose above 892.2 under the sea volume's top in 14 min of traces (one 740 mid-pass); the
-// space itself is a NavPower 3D space per shark (AI +0x5030, bfx Mover3D from node +0x154, 0x637B20) we do not decode.
+// space itself is a NavPower 3D space per shark (AI +0x5030 navSpace3D, bfx Mover3D from node +0x154, 0x637B20 Enemy_CreateNavSpaceMover3D) we do not decode.
 constexpr float kSwimCeiling = 892.2f;
-// Between passes (EnemyBehavior_CloseCombat 0x6108A0, rolled at its start 0x627F00 and whenever its slot ran out): a slot
-// of the combat record's +4 .. +8 counts (blueshark 2..4 s) goes to its Circle child or (record bytes +0xC / +0xD of
+// Between passes (EnemyBehavior_CloseCombat 0x6108A0 EnemyBehavior_CloseCombat_RollSlot, rolled at its start 0x627F00 EnemyBehavior_CloseCombat::Start and whenever its slot ran out): a slot
+// of the combat record's +4 .. +8 counts (blueshark 2..4 s) goes to its Circle child or (record bytes +0xC circleChance / +0xD sidestepChance of
 // rand % 101: blueshark 50 / 50) to its Sidestep child; a shark has no sidestep, so [I] that slot is a pass (Close). Runs
 // of one child merge: [O Wine] a pass every 14 s per engaged shark, Close 2.0..5.6 s (median 3.0), Circle median 7.0 s.
-// Circle's own timer (record s16 +0xBE .. +0xBC counts, 0x629BC0) is 0 / 0 for both sharks: no limit of its own.
+// Circle's own timer (record s16 +0xBE circleTimerMax .. +0xBC circleTimerMin counts, 0x629BC0 EnemyBehavior_Circle::Update) is 0 / 0 for both sharks: no limit of its own.
 // [O Wine] median distance from her while circling 4164, median speed 1492 (Close 1780).
 constexpr float kCircleRadius = 4164.0f;
 constexpr float kCircleSpeed = 1492.0f / 1780.0f; // x flySpeed
@@ -181,7 +181,7 @@ void Enemy::setMode(Mode m) {
             const auto [length, circle] = closeCombatSlot();
             s_.phaseTime = 0, s_.phaseLength = length;
             s_.phase = frand(s_.rng) < kPassBite ? 1 : 0; // 1: this pass comes in to bite
-            if (circle && prev != Mode::Circle) setMode(Mode::Circle); // CloseCombat starts with a Circle slot (0x627F00)
+            if (circle && prev != Mode::Circle) setMode(Mode::Circle); // CloseCombat starts with a Circle slot (0x627F00 EnemyBehavior_CloseCombat::Start)
         }
         break;
     case Mode::Circle:
@@ -211,7 +211,7 @@ void Enemy::setMode(Mode m) {
         s_.tilt = glm::vec2(0), s_.vz = 0;
         if (!type_->fallClip.empty()) playClip(type_->fallClip, true);
         break;
-    case Mode::Down: { // 0x67ED20: full health at once, the fall clip, then lies for the record's time
+    case Mode::Down: { // 0x67ED20 EnemyState_RegenerateDeath_vf7: full health at once, the fall clip, then lies for the record's time
         const Regenerate& r = type_->tuning.regenerate;
         s_.health = start_.health, s_.damageSinceReaction = 0, s_.down = r.time;
         if (r.clip.empty()) play(Role::Death, false);
@@ -230,7 +230,7 @@ void Enemy::setMode(Mode m) {
         else play(Role::Run, true);
         break;
     case Mode::Dodge: break; // dodge() plays the side's clip
-    case Mode::Investigate: // InvestigateStart: the record's +0x0C clip, then InvestigateMove
+    case Mode::Investigate: // InvestigateStart: the record's +0x0C investigateStartClip clip, then InvestigateMove
         s_.phase = 1, s_.phaseTime = 0;
         if (!type_->investigate.start.empty()) s_.phase = 0, playClip(type_->investigate.start, false);
         break;
@@ -241,7 +241,7 @@ std::pair<float, bool> Enemy::closeCombatSlot() {
     const auto& t = type_->tuning;
     if (t.closeTime[1] <= 0) return {0.0f, false}; // no combat record: one pass without a limit
     const float length = t.closeTime[0] + (t.closeTime[1] - t.closeTime[0]) * frand(s_.rng);
-    // 0x6108A0: r = rand % 101; below +0xC Circle's timer is cleared (Sidestep has the slot), below +0xC + +0xD
+    // 0x6108A0 EnemyBehavior_CloseCombat_RollSlot: r = rand % 101; below +0xC Circle's timer is cleared (Sidestep has the slot), below +0xC + +0xD
     // Sidestep's (Circle has it), else both run [I: Circle].
     const int r = int(frand(s_.rng) * 101.0f);
     return {length, r >= t.slotShare[0]};
@@ -285,8 +285,8 @@ void Enemy::alert(vec3 at) {
     setMode(Mode::Alert);
 }
 
-// 0x61DD10 (message 0xBF): a disturbance more than 1580 from the one it investigates (0x611BA0) restarts it; the
-// behaviour runs when its time is within 30 counts of the message (0x61DA60) [I: at once].
+// 0x61DD10 EnemyBehavior_Investigate_vf13_OnMessage (message 0xBF): a disturbance more than 1580 from the one it investigates (0x611BA0 EnemyInvestigate_IsNewDisturbance) restarts it; the
+// behaviour runs when its time is within 30 counts of the message (0x61DA60 EnemyBehavior_Investigate_vf4) [I: at once].
 void Enemy::hear(vec3 at) {
     const InvestigateStyle& iv = type_->investigate;
     if (!alive() || iv.walk.empty() || !calm(s_.mode) || flatDist(s_.pos, at) > iv.hear) return;
@@ -299,7 +299,7 @@ const std::vector<PatrolPoint>* Enemy::patrolPoints() const {
     return s_.path >= 0 && size_t(s_.path) < patrolPaths.size() && !patrolPaths[size_t(s_.path)].empty() ? &patrolPaths[size_t(s_.path)] : nullptr;
 }
 
-// 0x63AC40 -> 0x63A410: the first point (modes 3 / 4: 0x637870 mode 3, a random free one). Also the placement state,
+// 0x63AC40 EnemyAI_SelectPatrolPath -> 0x63A410 EnemyPatrol_PickStartPoint: the first point (modes 3 / 4: 0x637870 EnemyAI_NextPatrolPoint mode 3, a random free one). Also the placement state,
 // so a respawn patrols again [I].
 void Enemy::setPatrol(int path) {
     s_.path = path, s_.patrolIndex = -1, s_.patrolStep = 1, s_.visited = 0;
@@ -311,8 +311,8 @@ void Enemy::setPatrol(int path) {
     start_.path = s_.path, start_.patrolIndex = s_.patrolIndex, start_.patrolStep = s_.patrolStep, start_.visited = s_.visited;
 }
 
-// 0x637870 by the path's order mode: 0 loop, 1 once (then done), 2 ping-pong (a one-point path is done), 3 a random
-// other point no other enemy has claimed (0x633F10; ours: one another enemy walks to or idles at), 4 a random point
+// 0x637870 EnemyAI_NextPatrolPoint by the path's order mode: 0 loop, 1 once (then done), 2 ping-pong (a one-point path is done), 3 a random
+// other point no other enemy has claimed (0x633F10 PatrolClaim_FindOwner; ours: one another enemy walks to or idles at), 4 a random point
 // not visited this round ([I] done when all are).
 bool Enemy::nextPatrolPoint(uint32_t mode) {
     const auto* p = patrolPoints();
@@ -365,7 +365,7 @@ void Enemy::playIdle(const std::vector<IdleAnim>& idles) {
 }
 
 const EnemyType::LinkClips* EnemyType::linkClips(vec3 from, vec3 to) const {
-    const float dz = to.z - from.z; // 0x647CA0: a link segment rising is kind 1, else kind 2
+    const float dz = to.z - from.z; // 0x647CA0 EnemyNav_BuildAIPath: a link segment rising is kind 1, else kind 2
     const LinkClips* c = std::abs(dz) <= kLinkLevel && jumpAcross.valid() ? &jumpAcross : dz > 0 ? &jumpUp : &jumpDown;
     return c->valid() ? c : nullptr;
 }
@@ -380,7 +380,7 @@ vec3 Enemy::steer(vec3 goal) {
 }
 
 // [I] NavPower hands the link to the game, which runs it as a jump (the path's link segments keep no length for
-// walking, 0x649F50): faces the landing, the kind's take-off clip in place, a ballistic flight (the agent's gravity,
+// walking, 0x649F50 EnemyNav_ComputeSegmentLengths): faces the landing, the kind's take-off clip in place, a ballistic flight (the agent's gravity,
 // the top kLinkHop above the higher end) with the in-air loop, the landing clip; then the mode carries on.
 void Enemy::startLeap(const NavStep& step) {
     const auto* c = type_->linkClips(step.at, step.land);
@@ -439,15 +439,15 @@ bool Enemy::walkTo(vec3 goal, float arrive, const std::string& clip, float dt, v
     return false;
 }
 
-// SearchStart (0x61E8F0: the record's +0x04 clip once), then SearchToLastKnownPos.
+// SearchStart (0x61E8F0 EnemyBehavior_SearchStart::Start: the record's +0x04 searchStartClip clip once), then SearchToLastKnownPos.
 void Enemy::startSearch() {
     s_.phase = 0, s_.phaseTime = 0, s_.searchTime = 0, s_.goal = s_.lastSeen;
     if (type_->clips.count(type_->search.start)) playClip(type_->search.start, false);
     else s_.phase = 1;
 }
 
-// [I] EnemyBehavior_Cover picks the AI's current planner node +0x4E68 with cover flags (+0x84 bits 6 / 12..14) that
-// tru.exe derives from 14 probes of 200 around each node (0x669D00); ours: the nearest planner node within reach (and
+// [I] EnemyBehavior_Cover picks the AI's current planner node +0x4E68 plannerNode with cover flags (+0x84 coverFlags bits 6 / 12..14) that
+// tru.exe derives from 14 probes of 200 around each node (0x669D00 Planner_BuildNodeCoverFlags); ours: the nearest planner node within reach (and
 // the guard zone), not towards her, reachable in a straight run, where a crouched body's view of Lara is blocked. It stands up after a while and
 // hunts on (a tall cover: it steps out, as AtCoverStepOutOfCover).
 bool Enemy::seekCover(const collision::CollisionMesh& col, const Target& lara) {
@@ -477,16 +477,16 @@ bool Enemy::seekCover(const collision::CollisionMesh& col, const Target& lara) {
     return true;
 }
 
-// EnemyBehavior_Flank (0x639B20 -> 0x637D10 -> 0x632F80). Lara must be inside [min, max) of it (R+0x04 bit 0; else
-// outside). The side (0x62D930): out of the side range (s16 R+0x3A) 3; closer than R+0x1C and more than R+0x28 degrees
-// off its facing 4; else 1 / 2 by the sign. The query direction (0x615090) = towards Lara, turned +45 (1) / -45 (2)
-// degrees, kept (3) or reversed (4). Candidates: planner nodes in a box of `gather` around it (0x660CE0), not claimed
-// (0x61F5D0), in a guard zone (0x622C80); cost (0x622670):
+// EnemyBehavior_Flank (0x639B20 EnemyBehavior_Flank::FindPosition -> 0x637D10 EnemyFlank_FindPosition -> 0x632F80 EnemyFlank_SearchPlannerNodes). Lara must be inside [min, max) of it (R+0x04 flags bit 0; else
+// outside). The side (0x62D930 EnemyFlank_UpdateSide): out of the side range (s16 R+0x3A preferredLaraDist) 3; closer than R+0x1C closeDistance_1C and more than R+0x28 facingAngle degrees
+// off its facing 4; else 1 / 2 by the sign. The query direction (0x615090 CoverQuery_InitDirection) = towards Lara, turned +45 (1) / -45 (2)
+// degrees, kept (3) or reversed (4). Candidates: planner nodes in a box of `gather` around it (0x660CE0 Planner_GatherNodesInBox), not claimed
+// (0x61F5D0 EnemyAI_IsNodeClaimed), in a guard zone (0x622C80 EnemyAI_IsInGuardZone); cost (0x622670 EnemyFlank_NodeCost):
 //   |dist(node, it) - travel| travelW + |dist(node, Lara) - lara| laraW + (1 - dir . toward(node)) dirW / 2
 //   + closeCost (closer than closeDist to Lara) + nearCost (closer than nearDist to it) + coneW (Lara outside the
-//   node's cover cone, 0x623610) + 2000 (one of its last 8 destinations within 640, 0x61F6B0);
+//   node's cover cone, 0x623610 CoverNode_IsInCoverCone) + 2000 (one of its last 8 destinations within 640, 0x61F6B0 EnemyFlank_FindRecentDestination);
 // the cheapest under maxCost wins (strictly: the first of equals [I: nearest first, for tru.exe's kd-tree order]),
-// if it can get there (0x6498D0: its nav mesh). Every soldier type reads the same record: all weights 0, closeCost /
+// if it can get there (0x6498D0 NavMesh_CanReachPoint: its nav mesh). Every soldier type reads the same record: all weights 0, closeCost /
 // nearCost 1e11 (4 m from Lara, 0.8 m from itself), so it takes the nearest free node at least 4 m from her.
 bool Enemy::flank(const Target& lara) {
     const FlankStyle& f = type_->flank;
@@ -508,7 +508,7 @@ bool Enemy::flank(const Target& lara) {
         order.push_back({flatDist(ai, p), i});
     }
     std::sort(order.begin(), order.end());
-    const float eye = type_->tuning.height * 0.5f; // [I] 0x6746C0: crouched half height (or the eye marker)
+    const float eye = type_->tuning.height * 0.5f; // [I] 0x6746C0 Enemy_GetEyeHeight: crouched half height (or the eye marker)
     bool best = false;
     float bestCost = f.maxCost;
     for (const auto& [travel, i] : order) {
@@ -516,7 +516,7 @@ bool Enemy::flank(const Target& lara) {
         const vec3 p = n.pos();
         if (std::any_of(claimed.begin(), claimed.end(), [&](vec3 c) { return glm::distance(c, p) < 1.0f; })) continue;
         if (!zones.empty() && !std::any_of(zones.begin(), zones.end(), [&](const GuardZone& z) { return z.contains(p, true); })) continue;
-        const vec3 local(glm::inverse(n.frame) * glm::vec4(lara.pos, 1)); // 0x623610: Lara in the node's cover cone
+        const vec3 local(glm::inverse(n.frame) * glm::vec4(lara.pos, 1)); // 0x623610 CoverNode_IsInCoverCone: Lara in the node's cover cone
         const float ahead = -local.y, across = glm::length(glm::vec2(local));
         const bool cone = ahead > n.depth + 632.1f && std::abs(std::atan2(local.x, ahead)) < glm::radians(n.angle) && across > 0 &&
                           (local.z - eye) / across <= (n.height - eye) / (n.depth + 632.1f);
@@ -536,8 +536,8 @@ bool Enemy::flank(const Target& lara) {
     return true;
 }
 
-// EnemyBehavior_Sidestep (0x677D70: Lara closer than `trigger`, its timer run out; 0x678530: a random side, `step`
-// away, checked on the nav mesh by 0x67A560; 0x678B50 / 0x674320 re-arm the timer with +0x10 after a failed try, +0x0C
+// EnemyBehavior_Sidestep (0x677D70 EnemyBehavior_Sidestep_vf3: Lara closer than `trigger`, its timer run out; 0x678530 EnemySidestep_TryStep: a random side, `step`
+// away, checked on the nav mesh by 0x67A560 Sidestep_FindNavSide; 0x678B50 EnemyBehavior_Sidestep::Start / 0x674320 EnemyBehavior_Sidestep::End re-arm the timer with +0x10 failRearm after a failed try, +0x0C
 // after a step). Ours: it faces her and plays the side's clip (root motion carries it).
 bool Enemy::dodge(const collision::CollisionMesh& col, const Target& lara) {
     const DodgeStyle& d = type_->dodge;
@@ -602,8 +602,8 @@ bool Enemy::crawl(const collision::CollisionMesh& col, const Target& lara, float
 
 vec3 Enemy::up() const { return tiltMatrix(s_.tilt) * vec3(0, 0, 1); }
 
-// 0x67F040: an entry {class (-1 any), type (0 any), flag} matching the hit message's +0x50 / +0x64 / +0x6E. The +0x6E
-// byte is the head shot's (0x620380 hands it to 0x613B40, which answers death category 3 for it): no thrall's entry
+// 0x67F040 Enemy_HitMatchesRegenerate: an entry {class (-1 any), type (0 any), flag} matching the hit message's +0x50 damageClass / +0x64 damageType / +0x6E. The +0x6E
+// byte is the head shot's (0x620380 Enemy_RegenerateDecideOnLethalHit hands it to 0x613B40 Enemy_GetDeathCategory, which answers death category 3 for it): no thrall's entry
 // has the flag, so an adrenaline head shot matches none and kills.
 bool Enemy::getsUp(const Hit& hit) const {
     for (const auto& k : type_->tuning.regenerate.kills)
@@ -633,7 +633,7 @@ bool Enemy::perceives(const collision::CollisionMesh& col, const Target& lara) c
         return !hit || hit->t >= d - 1.0f;
     }
     const vec3 eye = s_.pos + vec3(0, 0, type_->tuning.height * 0.8f);
-    // [I] body cones measured from the eye too (the exe's 0x60DBA0 uses the body matrix)
+    // [I] body cones measured from the eye too (the exe's 0x60DBA0 Enemy_InBodyCone uses the body matrix)
     if (!inCone(se.eye, eye, s_.yaw, at) && !inCone(se.body[0], eye, s_.yaw, at) && !inCone(se.body[1], eye, s_.yaw, at)) return false;
     const float d = glm::length(at - eye);
     if (!se.ray || d < 1) return true;
@@ -642,7 +642,7 @@ bool Enemy::perceives(const collision::CollisionMesh& col, const Target& lara) c
 }
 
 float EnemyTuning::DamageScale::percent(bool flagged, int damageClass, int damageType) const {
-    if (flagged) return flag; // 0x62DBD0, in its order
+    if (flagged) return flag; // 0x62DBD0 EnemyTuning_ScaleDamageByHitType, in its order
     switch (damageClass) {
     case 6: return class6;
     case 10: return class10;
@@ -663,11 +663,11 @@ void Enemy::onHit(const Hit& hit) {
     if (hit.knockVel != vec3(0)) s_.knock = hit.knockVel, s_.vz = std::max(s_.vz, hit.knockVel.z);
     s_.lastSeen = s_.pos - hit.dir * 1000.0f; // [I] turns towards where the shot came from
     s_.unseenTime = 0;
-    if (s_.mode == Mode::Down || s_.mode == Mode::Rise) { // 0x682490: hits it would get up from are absorbed
+    if (s_.mode == Mode::Down || s_.mode == Mode::Rise) { // 0x682490 EnemyState_RegenerateDeath::FilterHit: hits it would get up from are absorbed
         if (getsUp(hit)) return;
         // Anything else (Mjolnir) hurts the full-health body. Lara's finishing move (hit class 16, her fatality attack
-        // record) ends it whatever its health [I: the regenerating body's damage path 0x682680 -> 0x65AC80 is not traced;
-        // 0x613B40 gives a death in the RegenerateDeath state its own category].
+        // record) ends it whatever its health [I: the regenerating body's damage path 0x682680 EnemyState_Regenerate::HandleMessage -> 0x65AC80 Enemy_RegenBodyTakeDamage_guess is not traced;
+        // 0x613B40 Enemy_GetDeathCategory gives a death in the RegenerateDeath state its own category].
         if (hit.damageClass == kFinisherClass || (s_.health -= hit.damage) <= 0) {
             s_.health = std::min(s_.health, 0.0f);
             die(hit);
@@ -681,12 +681,12 @@ void Enemy::onHit(const Hit& hit) {
         else if (s_.mode == Mode::Idle) setMode(Mode::Alert);
         return;
     }
-    // 0x63AD50 -> 0x63AAA0 -> 0x62DBD0: the type's percentage by the hit's flag / class / type (EnemyTuning::DamageScale)
+    // 0x63AD50 Enemy_ApplyHitDamage_63AD50 -> 0x63AAA0 Enemy_ApplyHitDamage -> 0x62DBD0 EnemyTuning_ScaleDamageByHitType: the type's percentage by the hit's flag / class / type (EnemyTuning::DamageScale)
     const float damage = hit.damage * type_->tuning.damageScale.percent(hit.headshot, hit.damageClass, hit.damageType) / 100.0f;
     s_.health -= damage;
     s_.damageSinceReaction += damage;
     if (s_.health <= 0) {
-        // 0x620380: a lethal hit the regenerate record lists (guns, blows, explosions) only knocks a thrall down
+        // 0x620380 Enemy_RegenerateDecideOnLethalHit: a lethal hit the regenerate record lists (guns, blows, explosions) only knocks a thrall down
         if (type_->regenerates() && getsUp(hit)) setMode(Mode::Down);
         else die(hit);
     } else if (s_.leap) {
@@ -720,13 +720,13 @@ void Enemy::headShotReact(vec3 lara) {
     if (const auto& clip = type_->tuning.headShot.reaction; !clip.empty() && type_->clips.count(clip)) playClip(clip, false);
 }
 
-// Death clip as FUN_00642210: the attacker's quadrant relative to the heading (1 front ±45°, 3 left, 5 back, 7
-// right) picks a record entry (category, flag) at random among the matching ones (FUN_00642170); none -> front/back by
+// Death clip as 0x642210 EnemyDeath_PickClip: the attacker's quadrant relative to the heading (1 front ±45°, 3 left, 5 back, 7
+// right) picks a record entry (category, flag) at random among the matching ones (0x642170 EnemyDeath_PickRandomEntry); none -> front/back by
 // ±90° -> front. The heading then turns so the clip falls away from the attacker. Flag [I]: 3 on a head shot
 // (death_adren / death_placed_shot), 5 when hit while running (death_running), else 0. A type-2 entry (anim request,
-// not resolved) plays the role death clip. The entry's min / max set when physics takes the body (0x66C500 ->
-// ragdollAt): min + rand(max - min) counts; no entry: at once. [O] 0x66C500 hands over at once instead when the
-// hits' summed impulses / damage reach death record +8 / +0xC; those are 1e9 / 101138 (soldiers, cats) and 2.8e6
+// not resolved) plays the role death clip. The entry's min / max set when physics takes the body (0x66C500 EnemyState_Death_vf7 ->
+// ragdollAt): min + rand(max - min) counts; no entry: at once. [O] 0x66C500 EnemyState_Death_vf7 hands over at once instead when the
+// hits' summed impulses / damage reach death record +8 / +0xC damageThreshold; those are 1e9 / 101138 (soldiers, cats) and 2.8e6
 // (thralls), beyond any hit, so ours always waits.
 void Enemy::die(const Hit& hit) {
     const bool running = s_.clip == type_->clipName(Role::Run) && s_.mode == Mode::Chase;
@@ -774,7 +774,7 @@ int Enemy::readyFire() const {
 
 // One shot of the current fire record: a ray from the gun's shot origin (EnemyType::muzzle on the gun riding its
 // marker; [I] eye height, one radius ahead without one) at Lara's chest, [I] kMissChance of them aimed 1.5..3 of her
-// radii aside; it stops at the first wall (line of fire) or Lara's capsule, which takes rec+0x154.
+// radii aside; it stops at the first wall (line of fire) or Lara's capsule, which takes rec+0x154 damage.
 void Enemy::shoot(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, std::vector<Shot>* shots) {
     const Attack& a = type_->tuning.attacks[size_t(s_.fire)];
     const EnemyTuning& t = type_->tuning;
@@ -888,7 +888,7 @@ std::optional<float> Enemy::swimCeiling(const collision::CollisionMesh& col) con
     return std::nullopt;
 }
 
-// 0x64A5B0 (AI +0x5030 set): the swim space's nearest point to her within enemy data +0x84 across and +0x88 up / down.
+// 0x64A5B0 Enemy_SwimSpaceNearestPointInReach (AI +0x5030 mover3D set): the swim space's nearest point to her within enemy data +0x84 navReachHorizontal across and +0x88 reachHeight up / down.
 // Ours: the space is its water box under swimCeiling, so only her height above that top counts [I].
 bool Enemy::reachable(const collision::CollisionMesh& col, const Target& lara) const {
     if (!lara.inWater) return false;
@@ -921,7 +921,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         s_.unseenTime += dt;
         if (s_.mode != Mode::Idle && s_.mode != Mode::Patrol && s_.mode != Mode::Investigate && s_.mode != Mode::Dead && lara.alive &&
             inReach && glm::distance(s_.pos, lara.pos) < senses().loseTrack)
-            s_.lastSeen = lara.pos; // [I] senses +0x20: still tracked this close, unseen
+            s_.lastSeen = lara.pos; // [I] senses +0x20 loseTrack: still tracked this close, unseen
     }
     // Ground enemies measure Lara flat, centre to centre; flyers from their centre to her head; aquatic enemies origin to
     // origin (the Wine shark traces: bites at 196..405 between the origins, a shark origin 0..172 under hers).
@@ -957,7 +957,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
             else playClip(type_->landClip, false);
         }
         break;
-    case Mode::Down: // lies for the record's time, then gets up (0x682510 counts it down)
+    case Mode::Down: // lies for the record's time, then gets up (0x682510 EnemyState_RegenerateDeath::GetDownTime counts it down)
         delta = vec3(0);
         if ((s_.down -= dt) <= 0) setMode(type_->tuning.regenerate.up.empty() ? Mode::Chase : Mode::Rise);
         break;
@@ -976,7 +976,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     case Mode::Spawning:
         if (clipDone()) setMode(Mode::Chase);
         break;
-    case Mode::Idle: // NonCombat: Patrol (priority 15) before MoveToGuardZone (10) before Idle (soldier tree 0x612030)
+    case Mode::Idle: // NonCombat: Patrol (priority 15) before MoveToGuardZone (10) before Idle (soldier tree 0x612030 EnemyBehaviorTree_Soldier::Register)
         if (sees) {
             notice();
         } else if (patrolPoints() && s_.patrolIndex >= 0) {
@@ -985,7 +985,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
             setMode(Mode::Return);
         }
         break;
-    case Mode::Patrol: { // PatrolMove to the point (pulled into the guard zone, 0x61F990), PatrolLookTurn, PatrolAnim, PatrolIncr
+    case Mode::Patrol: { // PatrolMove to the point (pulled into the guard zone, 0x61F990 EnemyAI_ClampGoalToGuardZone), PatrolLookTurn, PatrolAnim, PatrolIncr
         const auto* p = patrolPoints();
         if (!p || s_.patrolIndex < 0 || size_t(s_.patrolIndex) >= p->size()) {
             if (sees) notice();
@@ -994,13 +994,13 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         }
         const PatrolPoint& point = (*p)[size_t(s_.patrolIndex)];
         const PatrolStyle& ps = type_->patrol;
-        if (sees) { // PatrolAttack (priority 20, 0x635920): a point of mode 2 / 3 attacks with record +0x10 / +0x14 at once
+        if (sees) { // PatrolAttack (priority 20, 0x635920 EnemyBehavior_PatrolAttack_vf4): a point of mode 2 / 3 attacks with record +0x10 attackMode2 / +0x14 attackMode3 at once
             const int a = point.mode == 2 || point.mode == 3 ? ps.attack[size_t(point.mode - 2)] : -1;
             const Attack* rec = a >= 0 ? &t.attacks[size_t(a)] : nullptr;
             if (rec && rec->ranged() && type_->clips.count(rec->shotClip) && dist <= senses().eye.range && size_t(a) < s_.fireCooldown.size()) {
                 s_.fire = a, s_.lastSeen = lara.pos;
                 setMode(Mode::Fire);
-            } else if (rec && !rec->ranged() && type_->clips.count(rec->clip) && dist <= t.attackRange) { // [I] the 0x634B20 range
+            } else if (rec && !rec->ranged() && type_->clips.count(rec->clip) && dist <= t.attackRange) { // [I] the 0x634B20 EnemyPatrolAttack_CanAttack range
                 s_.melee = a;
                 setMode(Mode::Attack);
             } else {
@@ -1016,7 +1016,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
                 if (s_.phase == 1) playIdle(ps.idles); // none (cats): straight on
                 delta = flight = vec3(0);
             }
-        } else if (s_.phase == 2) { // PatrolLookTurn (0x628800): faces the node with the set's turn clips
+        } else if (s_.phase == 2) { // PatrolLookTurn (0x628800 EnemyBehavior_PatrolLookTurn::Start): faces the node with the set's turn clips
             delta = vec3(0);
             const vec3 look = s_.pos + point.facing * 100.0f;
             const float off = wrapAngle(bearing(s_.pos, look) - s_.yaw);
@@ -1033,7 +1033,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         }
         break;
     }
-    case Mode::Search: { // 0x61E570 steps 0 start, 1 to last known, 2 idle, 3 to a possible position, then 2 / 3 again
+    case Mode::Search: { // 0x61E570 EnemyBehavior_Search::OnStepDone steps 0 start, 1 to last known, 2 idle, 3 to a possible position, then 2 / 3 again
         if (sees) {
             notice();
             break;
@@ -1104,7 +1104,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
         break;
     }
     case Mode::Chase: {
-        const vec3 goal = zoneGoal(s_.lastSeen); // the guard zone bounds the chase (0x61F990)
+        const vec3 goal = zoneGoal(s_.lastSeen); // the guard zone bounds the chase (0x61F990 EnemyAI_ClampGoalToGuardZone)
         const bool held = flatDist(s_.pos, goal) < t.radius; // at the last seen spot, or the zone's edge
         const bool stands = sees && (dist <= t.attackRange || (type_->ranged() && dist <= senses().eye.range));
         // [I] a shark's pass that does not bite swims by her once as near as those passes came under Wine, until its slot
@@ -1118,7 +1118,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
             setMode(Mode::Idle);
         } else if (s_.unseenTime > t.loseTime) { // lost her: searches (ground enemies with a search record), else idle
             setMode(!flyer && type_->search.time > 0 ? Mode::Search : Mode::Idle);
-        } else if (aquatic && s_.phaseLength > 0 && s_.modeTime >= s_.phaseLength) { // the slot ran out (0x6108A0)
+        } else if (aquatic && s_.phaseLength > 0 && s_.modeTime >= s_.phaseLength) { // the slot ran out (0x6108A0 EnemyBehavior_CloseCombat_RollSlot)
             nextSlot();
         } else if (swimBy) {
             play(Role::Run, true);
@@ -1200,7 +1200,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     case Mode::Dodge: // the side clip's root motion; then the step's timer (+0x0C)
         if (clipDone()) s_.dodgeWait = type_->dodge.rest, setMode(Mode::Chase);
         break;
-    case Mode::Investigate: { // InvestigateStart clip, InvestigateMove (pulled into its zone: 0x61F990 x 0.8), InvestigateEnd
+    case Mode::Investigate: { // InvestigateStart clip, InvestigateMove (pulled into its zone: 0x61F990 EnemyAI_ClampGoalToGuardZone x 0.8), InvestigateEnd
         if (sees) {
             notice();
             break;
@@ -1230,7 +1230,7 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
             setMode(Mode::Idle);
             break;
         }
-        if (s_.phaseLength > 0 && s_.modeTime >= s_.phaseLength) nextSlot(); // the slot ran out (0x6108A0)
+        if (s_.phaseLength > 0 && s_.modeTime >= s_.phaseLength) nextSlot(); // the slot ran out (0x6108A0 EnemyBehavior_CloseCombat_RollSlot)
         if (s_.mode != Mode::Circle) break;                                    // the next pass (EnemyBehavior_Close)
         turnTowards(s_.pos + vec3(roundDir(s_.pos, s_.lastSeen, s_.yaw, kCircleRadius), 0) * 100.0f, dt);
         flight = vec3(std::cos(s_.yaw), std::sin(s_.yaw), 0) * (t.flySpeed * kCircleSpeed * dt);
@@ -1242,10 +1242,10 @@ void Enemy::tick(const collision::CollisionMesh& col, const Target& lara, const 
     case Mode::Dead:
         if (aquatic && clipDone() && s_.clip != "death_float_loop" && type_->clips.count("death_float_loop"))
             playClip("death_float_loop", true);
-        // The death timer (0x66C950, armed by die(): ragdollAt) hands the body to physics mid-clip: the chunk object
-        // when it has one and fewer than 4 sets are live (0x696F90), else its ragdoll when fewer than 6 are live
-        // (0x617EE0 -> 0x60EF50 -> 0x4F1920), else the timer re-arms for death record +0x1C. A pure ragdoll from the
-        // pose and segment velocities the clip had: no blend into it (0x4F1920 builds it unpowered). Without either it
+        // The death timer (0x66C950 EnemyState_Death::OnDeathTimerExpired, armed by die(): ragdollAt) hands the body to physics mid-clip: the chunk object
+        // when it has one and fewer than 4 sets are live (0x696F90 ChunkDoll_TryStart), else its ragdoll when fewer than 6 are live
+        // (0x617EE0 Enemy_DeathRagdollOnce -> 0x60EF50 Enemy_TryStartRagdoll -> 0x4F1920 Ragdoll_Build), else the timer re-arms for death record +0x1C ragdollRetryCount. A pure ragdoll from the
+        // pose and segment velocities the clip had: no blend into it (0x4F1920 Ragdoll_Build builds it unpowered). Without either it
         // tips onto its side once the clip is done.
         if ((type_->ragdoll || type_->chunks) && !aquatic && s_.modeTime >= s_.ragdollAt) {
             if (type_->chunks && chunkSets < 4) {
@@ -1405,13 +1405,13 @@ void Enemies::reset() {
     sync();
 }
 
-// tru.exe 0x781510: an enabled generator spawns on its own; ours when Lara is within range [I].
+// tru.exe 0x781510 Generator_Update: an enabled generator spawns on its own; ours when Lara is within range [I].
 void Enemies::tick(const collision::CollisionMesh& col, const Target& lara, const HurtFn& hurt, float dt) {
     for (auto& g : generators_)
         if (!g.fired && g.enabled && flatDist(g.pos, lara.pos) <= g.range && std::abs(g.pos.z - lara.pos.z) <= 2000.0f)
             spawn(g);
     shots.clear();
-    // Claims (0x633F10 / 0x633F60 / 0x61F5D0 reserve a planner node): the patrol point each patrolling enemy walks to
+    // Claims (0x633F10 PatrolClaim_FindOwner / 0x633F60 PatrolClaim_Add / 0x61F5D0 EnemyAI_IsNodeClaimed reserve a planner node): the patrol point each patrolling enemy walks to
     // or idles at, a flanker's node; kept current within the tick so two enemies never pick the same one.
     const auto claim = [](const Enemy& e) {
         const auto& s = e.state();
@@ -1434,7 +1434,7 @@ void Enemies::tick(const collision::CollisionMesh& col, const Target& lara, cons
         e->tick(col, lara, hurt, dt, &shots);
         claims_[k] = claim(*e);
     }
-    // [I] EnemyFireTeam (0x62E590) links soldiers; ours: a soldier that spots Lara alerts the idle soldiers within
+    // [I] EnemyFireTeam (0x62E590 EnemyFireTeam::Update) links soldiers; ours: a soldier that spots Lara alerts the idle soldiers within
     // kSquadRadius of it. Barks (the ship units' vo\enemy\merc lines, category = the file names' third token) on
     // spotting her (EAR), taking cover (CBR), a squad mate's death (FDY) and losing her (SWP) [I: the categories'
     // meaning; tru.exe's BarkTimer / NtBark choice is not decoded]; one at a time, kBarkGap apart.
@@ -1475,7 +1475,7 @@ void Enemies::disturb(vec3 at) {
 }
 
 // [I] the smallest loaded layer built for at least its radius (soldiers 94.8 -> 100), else the widest; tru.exe picks
-// the layer from AI +0x1C50 (not traced). Flyers swim / fly free (NavPower's VolumeGraph is not decoded).
+// the layer from AI +0x1C50 navLayer (not traced). Flyers swim / fly free (NavPower's VolumeGraph is not decoded).
 const NavMesh* Enemies::navFor(const EnemyType& t) const {
     if (t.flyer()) return nullptr;
     const NavMesh* best = nullptr;
@@ -1494,7 +1494,7 @@ void Enemies::guard(int32_t uid, uint32_t record, uint32_t node, float r1, float
         if (e->uid() == uid) resolveZones(*e);
 }
 
-// 0x63AC40: n < 1 the intro's own path, 1..count an alternative, else none (the point list is cleared first).
+// 0x63AC40 EnemyAI_SelectPatrolPath: n < 1 the intro's own path, 1..count an alternative, else none (the point list is cleared first).
 bool Enemies::selectPatrol(int32_t uid, int path) {
     bool found = false;
     for (auto& e : enemies_)
@@ -1524,8 +1524,8 @@ void Enemies::spawn(Generator& g) {
     }
 }
 
-// 1/2 Spawn (0x780EB0; ours: once per generator), 3 Enable, 4 Disable (flag 0x84 bit 0, read by the update
-// 0x781510), 5 kill every spawn (0x779350 flags them 0x20), 6 spawn count (+0x70).
+// 1/2 Spawn (0x780EB0 EnemyGenerator_Spawn; ours: once per generator), 3 Enable, 4 Disable (flag 0x84 bit 0, read by the update
+// 0x781510 Generator_Update), 5 kill every spawn (0x779350 EnemyGenerator_KillAllSpawns flags them 0x20), 6 spawn count (+0x70 spawnCount).
 bool Enemies::generatorNative(int32_t uid, uint32_t function, uint32_t& result) {
     const auto g = std::find_if(generators_.begin(), generators_.end(), [&](const Generator& x) { return x.uid == uid; });
     if (g == generators_.end()) return false;

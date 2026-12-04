@@ -77,7 +77,7 @@ struct WaterField {
 };
 // Water volume: world AABB, max[2] = surface z (a sea's: lowered by its waves under the camera this frame; game water
 // markup, type 10). Underwater post and caustics.
-// waves: the sea's VS InstanceParams 3-6 (c60-c63) this frame, tru.exe 0x69DFB0 (rows: x and y wave numbers, phases,
+// waves: the sea's VS InstanceParams 3-6 (c60-c63) this frame, tru.exe 0x69DFB0 Water_SetWaveShaderParams (rows: x and y wave numbers, phases,
 // heights; the surface is lowered by sum heights x (1 - sin(x c60 + y c61 + c62))); zero = flat (original::fillWaves).
 struct WaterVolume { float min[3], max[3]; float waves[4][4] = {}; };
 // A splash of Enhanced water's particle fluid (render/Fluid.hpp emits it on the GPU; game::SplashBurst has the meaning of
@@ -118,7 +118,7 @@ struct FxBatch {
 // summed over the running ones by fx::System::screenFilter. Post pass, on the tonemapped scene:
 //   scene = M1(scene) when colourMatrix; scene = mix(scene, M2(blur(scene, blurA)) x tintA, alphaA [x DOF curve]);
 //   scene += (MF(c) + c x alphaB x amountC) x amountC, c = blur(scene, blurC), alphaB = the blur's fraction-pass alpha
-//   (filter.glsl; 0x51AEF0's composite PS, BUGS OU-REN-010);
+//   (filter.glsl; 0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw's composite PS, BUGS OU-REN-010);
 //   scene = scene x feedbackKeep + blur(scene, feedbackBlur) zoomed / turned about the centre x feedbackColour x
 //   feedbackAmount (PCFeedbackEffect); scene += tintAdd; scene = mix(scene, tintMix.rgb, tintMix.a);
 //   scene = mix(scene, noiseColour x noise, noiseAlpha) (PCNoiseEffect: 10 x 8 cells of `noiseCells` / 64 of a noise
@@ -177,7 +177,7 @@ struct Sky {
     bool sun = false;                         // sunDirection / sunColor replace the scene's sun (false: keep the scene's)
     float sunDirection[3] = {0, 0, -1};       // as scene::Environment: the direction the light travels
     float sunColor[3] = {};                   // intensity x colour; 0 = unlit (the sun below the horizon, no moon)
-    float lightMaps[3] = {1, 1, 1};           // light-map scale: TRU's GlobalParams c148 / c149 (default 1, 0x7731B0)
+    float lightMaps[3] = {1, 1, 1};           // light-map scale: TRU's GlobalParams c148 / c149 (default 1, 0x7731B0 ColourRamp_ResetToWhite)
     float probes[3] = {1, 1, 1};              // light-probe (IrradianceState slot 1..) scale of the dynamic objects
     float backdrop[3] = {1, 1, 1};            // multiplies the exterior terrain (sky domes, panoramas) and the empty sky
     float stars = 0;                          // star field over the backdrop, 0..1
@@ -194,7 +194,7 @@ struct RgbaImage {
 };
 
 // Opacity of one uploaded mesh (SceneData::meshes index) for a frame: instance fades (fx::System::fade, tru.exe instance
-// +0x1B4). As tru.exe's translucent pass 0x5066A0 draws a fading instance: opaque materials alpha-blended (mode 4) with
+// +0x1B4 fade). As tru.exe's translucent pass 0x5066A0 PCDrawable_DrawTranslucent draws a fading instance: opaque materials alpha-blended (mode 4) with
 // alpha = opacity [I: the opacity PS variant's alpha], other materials with their own blend and alpha x opacity; all
 // without depth writes, after the opaque ones. 0 = not drawn.
 struct MeshOpacity { uint32_t mesh = 0; float opacity = 1; };
@@ -204,7 +204,7 @@ struct MeshOpacity { uint32_t mesh = 0; float opacity = 1; };
 struct UnitClip { uint32_t firstMesh = 0, meshCount = 0; float rect[4] = {-1, -1, 1, 1}; };
 // Under water (docs/RENDERING.md "Under water"): the camera unit's look for this frame, filled by the app from
 // scene::Environment every frame (Enhanced water tints its surface by `pass`); strength / fog only while the camera is
-// below Lara's water surface or less than 600 units above it (tru.exe 0x6D9DA0).
+// below Lara's water surface or less than 600 units above it (tru.exe 0x6D9DA0 Underwater_UpdateState).
 struct Underwater {
     float strength = 0;    // full-screen pass alpha scale: 1 below the surface, 1 - height / 600 above; 0 = no pass
     float pass[2][4] = {}; // scene::Environment::waterPass (surface rgb + alpha at the eye, deep rgb + full-fog distance)
@@ -219,7 +219,7 @@ struct Underwater {
     float rayWeight = 0;
     std::array<uint8_t, 2500> rays{};
 };
-// TRU's distance fog for the translated shaders this frame (tru.exe 0x514D90 / 0x514680): the running screen filters'
+// TRU's distance fog for the translated shaders this frame (tru.exe 0x514D90 ViewFog_FillRemainingWeight / 0x514680 PCScene_UploadFogConstants): the running screen filters'
 // fog blocks (the unit's own filter is the level's haze), topped up to weight 1 by the camera unit's fog set (under
 // water: its water set) with the identity curve. VS c22 = (-near / (far - near), 1 / (far - near), ., far), PS c0 =
 // colour, the attenuation LUT's fog row (R) = curve.
@@ -301,7 +301,7 @@ struct FrameOptions {
     std::span<const UnitClip> unitClips;     // meshes in no range: unclipped
     const Underwater* underwater = nullptr;  // nullptr = above water
     const Fog* fog = nullptr;                // nullptr = the uploaded scene's unit fog, identity curve
-    // The camera unit's look blended with its neighbours' (game::unitLook, tru.exe 0x5C7CA0): its ambient, PSSM split
+    // The camera unit's look blended with its neighbours' (game::unitLook, tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks): its ambient, PSSM split
     // fractions, far plane and fog far replace the uploaded scene's for this frame. nullptr = the uploaded unit's.
     const scene::Environment* unitLook = nullptr;
     // tru.exe draws the exterior terrain (SubMesh::exterior: sky domes, panorama cylinders) with the exterior cell group's

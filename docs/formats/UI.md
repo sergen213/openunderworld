@@ -18,7 +18,7 @@ inference, **[U]** unknown. Data facts marked [O-probe] come from the read-only 
 | `pc-w\generalbank.drm` | CDRM-wrapped DRM v19; the **patch.000** copy overrides bigfile.000 (CONTAINERS.md §2) | 1 261 sections: 627 DTP, 398 script, 118 wave, **117 textures (ids 1..117)**, 1 object. DTP 46 = the game font | [O-probe] |
 | `pc-w\g_pda.drm` | CDRM DRM v19 (also patched) | PDA picture windows / tab bars / frame icons / first-aid picture: textures **680..706** (27 sections, ids clear of generalbank's) | [O-probe] |
 | `pc-w\g_binoculars.drm` | CDRM DRM v19 | texture 649 (1024 × 512), the field camera viewfinder (`ui::kViewfinder`) | [O] `MenusReal`/HUD use |
-| `pc-w\image\<name>.raw` | bare bigfile record (no CDRM), magic `!WAR` | full-screen images: loading screens, PDA bezel, EXTRAS concept art | [O] 270 records [O-probe]; path built by tru.exe 0x4779F0 `"%simage\\%s.raw"` |
+| `pc-w\image\<name>.raw` | bare bigfile record (no CDRM), magic `!WAR` | full-screen images: loading screens, PDA bezel, EXTRAS concept art | [O] 270 records [O-probe]; path built by tru.exe 0x4779F0 LOAD_BuildImagePath `"%simage\\%s.raw"` |
 | `pc-w\<unit>_map.drm` | DRM v19 whose first section is PDA_MAP (type 13) | PDA sonar map (§6) | [O] |
 
 ## 2. Font DTP (generalbank.drm DTP section id 46)
@@ -28,18 +28,18 @@ pointer (+0x10 → +0x30) and two resource16 relocations at +0x00 and +0x04, bot
 
 ### 2.1 Header (0x30 bytes before the glyph table)
 
-| off | type | field | generalbank value | tru.exe use (0x475260 font init, confidence) |
+| off | type | field | generalbank value | tru.exe use (0x475260 Font_Init font init, confidence) |
 |---|---|---|---|---|
-| 0x00 | u32 | texture (resource16 → texture section id) | 109 (1024 × 256 A8R8G8B8) | `*font+0x04`; width/height via its vtable +0x1C/+0x20 → reciprocal texel size at +0x08/+0x0C [O] |
-| 0x04 | u32 | texture2 (resource16 → texture section id) | 110 (512 × 256 DXT5) | `+0x10`, reciprocals at +0x14/+0x18 [O] |
+| 0x00 | u32 | texture (resource16 → texture section id) | 109 (1024 × 256 A8R8G8B8) | `*font+0x04`; width/height via its vtable +0x1C/+0x20 → reciprocal texel size at +0x08 invTexWidth/+0x0C invTexHeight [O] |
+| 0x04 | u32 | texture2 (resource16 → texture section id) | 110 (512 × 256 DXT5) | `+0x10`, reciprocals at +0x14 invTex2Width/+0x18 invTex2Height [O] |
 | 0x08 | u32 | cell height in texels | 46 | glyph quad height [I from the draw path; ours uses it as the cell top] |
-| 0x0C | u32 | glyph count | 205 | binary-search bound `count × 12` in 0x475260 / 0x475350 [O] |
-| 0x10 | ptr | glyph table (internal relocation; raw value `0xBEEBBEEB` before relocation) | → +0x30 | font `+0x20` [O] |
+| 0x0C | u32 | glyph count | 205 | binary-search bound `count × 12` in 0x475260 Font_Init / 0x475350 Font_FindGlyph [O] |
+| 0x10 | ptr | glyph table (internal relocation; raw value `0xBEEBBEEB` before relocation) | → +0x30 | font `+0x20` glyphTable [O] |
 | 0x14 | i16 | spacing (added to every glyph width) | 4 | `Font_GetTextWidth` 0x4758C0 reads DTP+0x14 [O] |
 | 0x16 | i16 | [U] | 0 | no reader found [U] |
 | 0x18 | f32 | scaleX | 0.5 | copied to font `+0x424`, multiplies every advance [O] |
 | 0x1C | f32 | scaleY | 0.5 | copied to font `+0x428` [O]; vertical use [I] |
-| 0x20 | u8[16] | [U] | `00 00 26 00` then 12 zero bytes | not read by 0x475260 [O]; meaning [U] |
+| 0x20 | u8[16] | [U] | `00 00 26 00` then 12 zero bytes | not read by 0x475260 Font_Init [O]; meaning [U] |
 
 ### 2.2 Glyph record (12 bytes, `count` records, sorted by code)
 
@@ -54,20 +54,20 @@ pointer (+0x10 → +0x30) and two resource16 relocations at +0x00 and +0x04, bot
 | 0x0B | u8 | [U] pad; **the last record's byte is not stored** (the section ends at +0x9CB, table end +0x9CC) | 0 in the 204 stored [O-probe] |
 
 - Indexing [O]: the table is sorted ascending by code with no duplicates (205/205 [O-probe]); tru.exe binary-searches it
-  (0x4751E0, a lower-bound over 12-byte records with comparator 0x4F1BA0 [I: compares the leading u32]).
-  0x475260 pre-resolves codes 0..0xFF into a 256-entry cache at font `+0x24`; 0x475350 maps 0xA0 to the cached space,
+  (0x4751E0 Font_GlyphLowerBound, a lower-bound over 12-byte records with comparator 0x4F1BA0 [I: compares the leading u32]).
+  0x475260 Font_Init pre-resolves codes 0..0xFF into a 256-entry cache at font `+0x24` glyphCache; 0x475350 Font_FindGlyph maps 0xA0 to the cached space,
   uses the cache below 0x100 and the binary search above, and when the found record's code differs it sets font
-  byte `+0x00` (a "missing glyph seen" flag) and returns U+18AF, else the first record [O].
+  byte `+0x00` missingGlyphSeen (a "missing glyph seen" flag) and returns U+18AF, else the first record [O].
 - Counts [O-probe]: 161 codes below 0x100, 39 in U+1800..U+18FF, U+18AF present, U+00A0 absent (the remap above
   covers it).
 - Texture choice [O ours, I mapping]: codes U+1800..U+18FF are cut from texture2 (110), every other code from texture
-  (109) (`Glyph::second`); the tru.exe draw path that picks the texture (0x4759B0 family) was not traced field by field.
+  (109) (`Glyph::second`); the tru.exe draw path that picks the texture (0x4759B0 Font_ExtendTextBounds family) was not traced field by field.
 
 ### 2.3 Runtime interpretation
 
-- Advance per glyph [O 0x4758C0 / 0x475960]: `(spacing + width) × textScale(0x9CE6B8) × scaleX − 1`, summed over the
+- Advance per glyph [O 0x4758C0 Font_GetTextWidth / 0x475960]: `(spacing + width) × textScale(0x9CE6B8) × scaleX − 1`, summed over the
   decoded string; codes 1, 2 and 0x1B are control codes with no advance (0x1B toggles the key highlight,
-  GAMEPLAY.md). Strings are UTF-8 decoded by 0x597BF0 / 0x597C40; ours: `ui::decodeUtf8` (invalid bytes → U+FFFD).
+  GAMEPLAY.md). Strings are UTF-8 decoded by 0x597BF0 Utf8_GetSequenceLength / 0x597C40 Utf8_DecodeCodepoint; ours: `ui::decodeUtf8` (invalid bytes → U+FFFD).
 - Ours: `ui::Font::find` (0xA0 → space, missing → U+18AF, then nullptr), `ui::Canvas::fontWidth`; menu text scale
   0.625 × the font's 0.5, half-texel inset (GAMEPLAY.md "Menus").
 
@@ -108,8 +108,8 @@ weapons, 690 inventory, GAMEPLAY.md "PDA"), 696 512 × 128 DXT5, 697 512 × 16 D
   15 × 480 × 185, 11 × 1 280 × 720, … Language: 260 records have specMask 0xFFFFFFFF; 2 images exist once per voice
   language (EN, FR, DE, IT, ES: 10 records; CONTAINERS.md §1.4).
 - Field semantics beyond size/width/height/pitch follow cdcengine.re `/docs/files/image/` [S]; not cross-checked in the exe.
-- tru.exe [O, medium]: `LOAD_ImageFile` 0x54F430 builds the path (0x4779F0), streams the file into a
-  `cdc::ImageLoader` (vtable 0x0087CF28: 0x54F390 forwards chunks, 0x54F3B0 asks the render device, `g_pcRenderDevice`
+- tru.exe [O, medium]: `LOAD_ImageFile` 0x54F430 builds the path (0x4779F0 LOAD_BuildImagePath), streams the file into a
+  `cdc::ImageLoader` (vtable 0x0087CF28 g_vtbl_cdc_ImageLoader: 0x54F390 cdc::ImageLoader::WriteChunk forwards chunks, 0x54F3B0 cdc::ImageLoader::BeginLoad asks the render device, `g_pcRenderDevice`
   vfunc +0xB8, for an image object of the file size) and calls `ERROR_Fatal("Cannot open image: %s")` when the file is
   missing. **The `!WAR` header parse lives in that render-device image object and was not located [U]** (no
   `0x52415721` / `0x21574152` constant in `decomp_all.c`).
@@ -126,8 +126,8 @@ indexed by category (stride 8), 0x1C-byte records `{u32 locals id, i32 unlock, u
 ## 6. PDA sonar map (`pc-w\<unit>_map.drm`)
 
 Two sections; section 0 (PDA_MAP) `+0` is an external pointer to the map header in section 1: bbox min / max (vec4 each),
-`+0x30` vertices* (vec4, unit frame), `+0x34` triangles* (20-byte `{u32 a, b, c, u32 flags, u32}`), `+0x38` kd nodes*
-(16 bytes), `+0x40` u32 node / `+0x44` triangle / `+0x48` vertex counts [O l1_seafloor_map, l4_trailstart]. Neighbour
+`+0x30` vertices* (vec4, unit frame), `+0x34` triangles* (20-byte `{u32 a, b, c, u32 flags, u32}`), `+0x38` kdNodes kd nodes*
+(16 bytes), `+0x40` nodeCount u32 node / `+0x44` triangleCount triangle / `+0x48` vertexCount vertex counts [O l1_seafloor_map, l4_trailstart]. Neighbour
 unit list in section 0 not read [U].
 
 ## 7. Relationships
@@ -153,8 +153,8 @@ relocation types at +0x00/+0x04 (we read the stored ids), RAW header fields 0x0C
 
 ## 9. Open questions
 
-- [U] Font header +0x16 and +0x20..+0x2F; glyph bytes +0x05 / +0x0A / +0x0B.
-- [U] RAW header +0x0C (3) and +0x10 (0x10 vs 0x70 on 3 records), and where tru.exe parses the header.
+- [U] Font header +0x16 unknown16 and +0x20..+0x2F; glyph bytes +0x05 unknown05 / +0x0A unknown0A / +0x0B unknown0B.
+- [U] RAW header +0x0C unknown0C (3) and +0x10 unknown10 (0x10 vs 0x70 on 3 records), and where tru.exe parses the header.
 - [I] Which tru.exe draw function selects texture2 for controller glyphs (we assume the U+1800..U+18FF range).
 
 ## 10. Tools

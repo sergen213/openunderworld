@@ -165,7 +165,7 @@ const std::vector<std::string>& bindableActions() {
     return a;
 }
 
-// tru.exe's defaults (0x487710: virtual pad button -> key; docs/GAMEPLAY.md "Controls" has the full table). Keys of
+// tru.exe's defaults (0x487710 Input_SetDefaultBindings: virtual pad button -> key; docs/GAMEPLAY.md "Controls" has the full table). Keys of
 // actions the original lacks (draw, switch, save, load, hint, answer) are ours.
 InputConfig::InputConfig()
     : bindings{{"forward", {"W", "Up"}},

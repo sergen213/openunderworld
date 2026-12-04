@@ -40,7 +40,7 @@ std::optional<BreakableData> loadBreakable(const cdc::Drm& d) {
     b.hits = rd<int16_t>(ob, *rec + 0x10);
     const uint32_t pieces = rd<uint32_t>(ob, *rec + 0x1C);
     const auto list = cdc::internalPointer(ob, *rec + 0x18);
-    if (pieces > 0x1C || (pieces && !list)) throw cdc::FormatError("breakable: bad piece list"); // 0x6D4030's bound
+    if (pieces > 0x1C || (pieces && !list)) throw cdc::FormatError("breakable: bad piece list"); // 0x6D4030 Breakable_SpawnPieces's bound
     for (uint32_t k = 0; k < pieces; ++k) {
         BreakableData::Piece p;
         p.model = rd<uint8_t>(ob, *list + 0x20 * k + 0x0A);
@@ -89,7 +89,7 @@ std::optional<ExplosionRecord> loadExplosion(const cdc::Drm& d) {
     x.radius = float(rd<int16_t>(ob, e + 0xC));
     x.knock = float(rd<int16_t>(ob, e + 0xE)), x.knockEdge = float(rd<int16_t>(ob, e + 0x10));
     x.angle = float(rd<uint16_t>(ob, e + 0x12));
-    if (!(x.damage > 0) || !(x.radius > 0)) return std::nullopt; // 0x69F1E0 does nothing without damage
+    if (!(x.damage > 0) || !(x.radius > 0)) return std::nullopt; // 0x69F1E0 Combat_AreaHit does nothing without damage
     return x;
 }
 
@@ -167,11 +167,11 @@ void World::startBreak(int32_t uid, int action) {
     if (b == breakables_.end() || st.phase != BreakPhase::Whole || action < 0 || size_t(action) >= b->second.data->actions.size()) return;
     const auto& a = b->second.data->actions[size_t(action)];
     st.action = action;
-    if (a.type == 2 || a.type == 3) st.phase = BreakPhase::Waiting, st.timer = a.delay, st.away = 0; // 0x6D2C80: now + delay frames
+    if (a.type == 2 || a.type == 3) st.phase = BreakPhase::Waiting, st.timer = a.delay, st.away = 0; // 0x6D2C80 Breakable_StartAction: now + delay frames
     else breakNow(uid);
 }
 
-// 0x6D2960 / 0x6D2A50: the pieces become rigid bodies of the physics world (0x69BC70), its collision and markup go.
+// 0x6D2960 Breakable_BreakNow / 0x6D2A50 Breakable_BreakNowWithImpulse: the pieces become rigid bodies of the physics world (0x69BC70 Breakable_PiecesToRigidBodies), its collision and markup go.
 void World::breakNow(int32_t uid) {
     auto& st = breakableStates_[uid];
     if (st.phase == BreakPhase::Broken) return;
@@ -194,7 +194,7 @@ bool World::breakBreakable(int32_t uid, int actionId) {
     return false;
 }
 
-// Message 0x11C (0x6D3160 -> 0x6D20C0 -> 0x69BFC0): a hit counts when a condition lists its damage class, or by the
+// Message 0x11C (0x6D3160 Breakable_MessageHandler_6D3160 -> 0x6D20C0 Breakable_FindHitCondition -> 0x69BFC0 BreakCondition_MatchesHit): a hit counts when a condition lists its damage class, or by the
 // condition's flags (0x400 class 6; 0x800.. classes 0-2 dealt by Lara); the last one starts that condition's action.
 bool World::hitBreakable(int32_t uid, int damageClass, bool fromLara) {
     const auto b = breakables_.find(uid);
@@ -212,8 +212,8 @@ bool World::hitBreakable(int32_t uid, int damageClass, bool fromLara) {
     return true;
 }
 
-// Lara's contacts (0x6EC510 for the markup she is attached to, the ground contact for what she stands on) meet the
-// conditions' flags; a waiting break counts its frames down (0x6D2D70).
+// Lara's contacts (0x6EC510 Lara_ReportAttachedMarkupContact for the markup she is attached to, the ground contact for what she stands on) meet the
+// conditions' flags; a waiting break counts its frames down (0x6D2D70 Breakable_Update).
 void World::tickBreakables(float dt) {
     broken_.clear();
     if (breakableUnits_ != unitsVersion_) bindBreakables();
@@ -308,12 +308,12 @@ void World::restoreBreakables(const nlohmann::json& j) {
 
 // ---- World: explosions ---------------------------------------------------------------------------------
 
-// The area hit 0x69F1E0 of an explosion record: every living target and Lara within its radius take the damage
+// The area hit 0x69F1E0 Combat_AreaHit of an explosion record: every living target and Lara within its radius take the damage
 // (class kDamageClassBlast) and are thrown; objects that take damage (other barrels, crates, breakables) are hit; loose
 // bodies and ragdolls get the knock.
-// `parent`: the loose body (a freed uber section) of the instance that gave birth to the exploding object. 0x69F1E0
-// measures that one instance from the explosion's own position (instance +0x214), so its knock message 0x91 has the
-// full knock and the heading of a zero vector: atan2(-0, -0) = -pi in 0x49EFC0, which is world -X [O decomp]. tru.exe
+// `parent`: the loose body (a freed uber section) of the instance that gave birth to the exploding object. 0x69F1E0 Combat_AreaHit
+// measures that one instance from the explosion's own position (instance +0x214 parent_214), so its knock message 0x91 has the
+// full knock and the heading of a zero vector: atan2(-0, -0) = -pi in 0x49EFC0 Math_YawFromDirection, which is world -X [O decomp]. tru.exe
 // under Wine (2026-11-10, gameplaygoal/prologue/wine/s4.txt): ring door 4526's leaf, 36 out on its slide at 174
 // units/s, has (-870, 0, +364) units/s two frames after its squib (knock 1000, elevation 0) and lands flat 650 from
 // its frame. Ours [I: that the freed body takes the message as its velocity]: the body's velocity becomes the knock
@@ -356,7 +356,7 @@ void World::blast(vec3 at, const ExplosionRecord& x, int32_t parent) {
 }
 
 // Uber state action 0x13 gave birth to objectlist id `object` at `at`: an effect object with an explosion record goes
-// off there on the next tick (its anim graph's first record hands the record to the area hit, 0x6A5C50).
+// off there on the next tick (its anim graph's first record hands the record to the area hit, 0x6A5C50 AnimGraph_StartTransition).
 void World::birthBlast(uint16_t object, vec3 at, int32_t parent) {
     const std::string* name = script_.objectName(object);
     if (!name) return;

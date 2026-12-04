@@ -18765,3 +18765,5 @@ entry	callers	callees	vcallers	vcallees	vftables	ptr_refs_to	data_refs	g_reads	g
 0083db50	0	0	0	0	0	1	2	2	1	0
 0083db80	0	1	0	0	0	1	3	0	1	0
 0083dc00	0	0	0	0	0	1	2	2	1	0
+010d5000	0	0	0	0	0	2	0			
+010d9fff	0	0	0	0	0	0	0			

@@ -1,5 +1,5 @@
-// See Fx.hpp and docs/formats/EFFECTS.md. tru.exe references: particle start 0x543F70, emitter update 0x540B80,
-// particle update 0x54C300, sprite draw 0x54AEC0, effect command switch 0x547B40, birth events 0x5BA480 -> 0x5BA000.
+// See Fx.hpp and docs/formats/EFFECTS.md. tru.exe references: particle start 0x543F70 FX_StartParticleEmitter, emitter update 0x540B80 Fx_UpdateEmitters,
+// particle update 0x54C300 Particle_Update, sprite draw 0x54AEC0 FX_DrawParticleSprites, effect command switch 0x547B40 FX_RunEffectCommand, birth events 0x5BA480 INSTANCE_InitModelBirthEffects -> 0x5BA000 ObjectEvents_RunMatching.
 #include "fx/Fx.hpp"
 
 #include "formats/Formats.hpp"
@@ -62,7 +62,7 @@ int objectDtp(const cdc::Drm& drm, const cdc::Section& obj, uint32_t off) {
 float frac(int16_t percent) { return std::clamp(float(percent) / 100.0f, 0.0f, 1.0f); }
 constexpr float kModelSprite = 1.5f; // half-size of a model particle's stand-in sprite, units [I]
 
-// MaterialParams float (c100 + i / 4) that scales the refraction offset, by composite pixel ShaderLib (material +0x30),
+// MaterialParams float (c100 + i / 4) that scales the refraction offset, by composite pixel ShaderLib (material +0x30 compositePS),
 // from the disassembled shaders' `mad r.yz, n, c10x.s, vPos * ScreenExtents`: lib 174 (Thor's hammer) c100.x, 159 / 163
 // (fireball, explosions) c101.z, 487 / 1624 (Amanda, thralls) c100.w, 21 / 167 / 228 / 483 c100.z. Others: c100.z [I].
 int distortParam(uint32_t pixelLib) {
@@ -199,8 +199,8 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     ParticleDef p;
     p.size0 = rd<float>(d, 0x00);
     p.flags4 = rd<uint8_t>(d, 0x04), p.flags5 = rd<uint8_t>(d, 0x05), p.mode = rd<int8_t>(d, 0x06);
-    // Flat on the world XY plane (water rings): def +0x05 & 1 -> emitter +0x24 & 1 -> particle +0x2C & 4 unless
-    // def +0x14C & 2 (0x540B80 spawn) or mode 2; drawn by 0x54AEC0 -> 0x549500 as a horizontal quad.
+    // Flat on the world XY plane (water rings): def +0x05 flags5 & 1 -> emitter +0x24 flags_24 & 1 -> particle +0x2C flags & 4 unless
+    // def +0x14C flags14C & 2 (0x540B80 Fx_UpdateEmitters spawn) or mode 2; drawn by 0x54AEC0 FX_DrawParticleSprites -> 0x549500 FX_BuildFlatSpriteQuad as a horizontal quad.
     p.flat = (p.flags5 & 1) && !(rd<uint8_t>(d, 0x14C) & 2) && p.mode != 2;
     p.segment = rd<int16_t>(d, 0x0A), p.segment2 = rd<int16_t>(d, 0x0C);
     p.radiusMax = rd<float>(d, 0x10), p.radiusMin = rd<float>(d, 0x6C); // emitter +0x90 / +0x92 (0x5445B8)
@@ -232,7 +232,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.keys.push_back({p.colourLast, size(last), last >= 0 ? rd<int16_t>(d, 0x84) : rd<int16_t>(d, 0x86), 1.0f,
                       rd<uint8_t>(d, 0x11F), rd<float>(d, 0xEC)});
     for (size_t k = 1; k < p.keys.size(); ++k) p.keys[k].time = std::max(p.keys[k].time, p.keys[k - 1].time);
-    // Middle colour 0 = interpolated between its neighbours (0x5441F6 loop over emitter +0x148 keys, 0x548D40).
+    // Middle colour 0 = interpolated between its neighbours (0x5441F6 loop over emitter +0x148 colourKeys keys, 0x548D40 Color_LerpRGBA).
     for (size_t k = 1; k + 1 < p.keys.size(); ++k)
         if (!p.keys[k].rgba) {
             const auto& a = p.keys[k - 1];
@@ -272,7 +272,7 @@ static std::vector<Event> parseEvents(const cdc::Drm& drm, size_t section, size_
             } else if (kind == 1 && size >= 20) {
                 e.sound = {1, false, int16_t(int8_t(d[c + 1])), {~0u, 0}, {rd<uint32_t>(d, c + 8)}};
                 e.sound.volume = d[c + 6] / 127.0f, e.sound.volumeVar = d[c + 7] / 127.0f;
-                if (size >= 8 + 0x1C) // 0x5B99C0: semitones and delay, each ± variance
+                if (size >= 8 + 0x1C) // 0x5B99C0 AnimEvent_PlaySound: semitones and delay, each ± variance
                     e.sound.semitones = rd<float>(d, c + 0xC), e.sound.semitonesVar = rd<float>(d, c + 0x10),
                     e.sound.delay = rd<float>(d, c + 0x14), e.sound.delayVar = rd<float>(d, c + 0x18);
             }
@@ -313,7 +313,7 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
                 if (std::any_of(events.begin(), events.end(), [](const Event& x) { return x.effect() || x.isSound() || x.slotSound(); }))
                     fx.clips.emplace(std::move(nm), std::move(events));
             }
-        const uint32_t slots = rd<uint32_t>(s.data, 0xA8); // SoundComponent slots {Plex*, i16 segment, i16} (0x58D6A0, 0x593D50)
+        const uint32_t slots = rd<uint32_t>(s.data, 0xA8); // SoundComponent slots {Plex*, i16 segment, i16} (0x58D6A0, 0x593D50 SoundComponent::Command)
         if (const auto arr = ptrs.find(0xAC); arr != ptrs.end() && slots < 256)
             for (uint32_t i = 0; i < slots; ++i) {
                 const auto& as = drm.sections[arr->second.section];
@@ -343,7 +343,7 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
                     const auto cnt = rd<uint32_t>(td, t->second.offset);
                     for (uint32_t i = 0; i < cnt && i < 256; ++i) def.textures.push_back(rd<uint32_t>(td, t->second.offset + 4 + 4 * i));
                 }
-                // Materials: +0x168 one, else +0x16C {u32 n, material ids[n]} picked per frame like a texture list.
+                // Materials: +0x168 one, else +0x16C materialList {u32 n, material ids[n]} picked per frame like a texture list.
                 if (cdc::resourceRefType(arr, uint32_t(off + 0x168)) == int(cdc::SectionType::Material))
                     def.materials.push_back(particleMaterial(drm, rd<uint32_t>(arr.data, off + 0x168)));
                 else if (const auto t = aptrs.find(uint32_t(off + 0x16C)); t != aptrs.end()) {
@@ -351,7 +351,7 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
                     for (uint32_t i = 0, cnt = rd<uint32_t>(td, t->second.offset); i < cnt && i < 256; ++i)
                         def.materials.push_back(particleMaterial(drm, rd<uint32_t>(td, t->second.offset + 4 + 4 * i)));
                 }
-                // Light record (+0x170): 0x53E320 copies each light's rgba bytes / 255 into the emitter's InstanceParams.
+                // Light record (+0x170 lights): 0x53E320 FxEmitter_UpdateLightParams copies each light's rgba bytes / 255 into the emitter's InstanceParams.
                 if (const auto t = aptrs.find(uint32_t(off + 0x170)); t != aptrs.end()) {
                     const auto td = drm.sections[t->second.section].data;
                     for (int l = 0; l < 2; ++l)
@@ -494,7 +494,7 @@ std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::stri
     std::vector<PointSet> out;
     if (unit.sections.empty()) return out;
     const auto level = cdc::sectionPointers(unit, 0);
-    const auto ud = level.find(0x74); // Level+0x74 -> unit data (LEVELS.md)
+    const auto ud = level.find(0x74); // Level+0x74 unitData -> unit data (LEVELS.md)
     if (ud == level.end()) return out;
     const auto& us = unit.sections[ud->second.section];
     const auto uptrs = cdc::sectionPointers(unit, ud->second.section);
@@ -540,7 +540,7 @@ std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::stri
                 ps.segments.push_back(m);
             }
         }
-        if (ps.segments.size() > 1) { // the exe's set instance sits at the mean of the points (0x53F430 -> record +0x30)
+        if (ps.segments.size() > 1) { // the exe's set instance sits at the mean of the points (0x53F430 FX_StartPointSets -> record +0x30 center)
             glm::vec3 c(0);
             for (size_t i = 1; i < ps.segments.size(); ++i) c += glm::vec3(ps.segments[i][3]);
             ps.segments[0][3] = glm::vec4(c / float(ps.segments.size() - 1), 1);
@@ -569,7 +569,7 @@ glm::mat4 ObjectFx::frame(int16_t s, std::span<const glm::mat4> bones) const {
     };
     if (s >= 0) return seg(s);
     const auto it = markers.find(-s);
-    return it != markers.end() ? seg(it->second.segment) * it->second.local : glm::mat4(1); // -125 (0x538570), ids >= 100: root [U]
+    return it != markers.end() ? seg(it->second.segment) * it->second.local : glm::mat4(1); // -125 (0x538570 FX_BuildMarker125Matrix_guess), ids >= 100: root [U]
 }
 
 std::vector<uint32_t> ObjectFx::textureIds() const {
@@ -633,9 +633,9 @@ bool System::start(std::shared_ptr<const ObjectFx> fx, int def, const glm::mat4&
     return true;
 }
 
-// Emitter position from its segments in `world` / `bones`. 0x540B80 re-reads them every frame from the instance's
-// current matrices (instance +0x90 + 0x40 segment; HInfo markers 0x46DF20), so an emitter follows a moving owner (the
-// drips swim_climbout starts on Lara's head); -126 (the emitter's own matrix, 0x43B760) stays where it started.
+// Emitter position from its segments in `world` / `bones`. 0x540B80 Fx_UpdateEmitters re-reads them every frame from the instance's
+// current matrices (instance +0x90 segmentMatrices + 0x40 segment; HInfo markers 0x46DF20 HInfo_GetMarkerMatrix), so an emitter follows a moving owner (the
+// drips swim_climbout starts on Lara's head); -126 (the emitter's own matrix, 0x43B760 Matrix_SetTranslation) stays where it started.
 void System::place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4> bones) const {
     const ParticleDef& d = *e.def;
     auto at = [&](int16_t s) { return segmentFrame(*e.fx, s, world, bones); };
@@ -643,13 +643,13 @@ void System::place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4
     e.origin = at(s1)[3], e.origin2 = d.shape == 7 && s2 != kNoSegment ? glm::vec3(at(s2)[3]) : e.origin;
     if (d.velocitySegment != kNoSegment) e.velocityFrame = glm::mat3(at(d.velocitySegment));
     if (d.offsetSegment != kNoSegment) e.offsetFrame = glm::mat3(at(d.offsetSegment));
-    // 0x543F70 -> 0x5386F0: def +0x164 scales the rate by the distance between the emitter's two segments (the second
+    // 0x543F70 FX_StartParticleEmitter -> 0x5386F0 FX_EmitterLineRateScale: def +0x164 lineLength scales the rate by the distance between the emitter's two segments (the second
     // = the first when none: no emission) over +0x164, i.e. +0x164 units of line per authored rate.
     if (d.rateLength) e.rateScale = glm::length(glm::vec3(at(s2 == kNoSegment ? s1 : s2)[3]) - glm::vec3(at(s1)[3])) / float(d.rateLength);
 }
 
 glm::mat4 System::segmentFrame(const ObjectFx& fx, int16_t s, const glm::mat4& world, std::span<const glm::mat4> bones) const {
-    if (s == -100 && target_) return glm::translate(glm::mat4(1), *target_); // 0x46DA20 runtime marker list [I: the shot]
+    if (s == -100 && target_) return glm::translate(glm::mat4(1), *target_); // 0x46DA20 Instance_GetHInfoMarkerMatrix runtime marker list [I: the shot]
     return world * fx.frame(s, bones);
 }
 
@@ -660,7 +660,7 @@ void System::track(int32_t owner, const glm::mat4& world, std::span<const glm::m
 
 bool System::startRibbon(const std::shared_ptr<const ObjectFx>& fx, int def, int32_t owner, int16_t s1, int16_t s2) {
     const RibbonDef& d = fx->ribbons[size_t(def)];
-    if (d.kind == 1 || !d.faceLife) return false; // 0x545570: chains [U, unused]; no face life: nothing
+    if (d.kind == 1 || !d.faceLife) return false; // 0x545570 FX_CreateRibbon: chains [U, unused]; no face life: nothing
     Ribbon r;
     r.fx = fx, r.def = &d, r.owner = owner;
     r.segment = s1 || s2 ? s1 : d.segment, r.segment2 = s1 || s2 ? s2 : d.segment2;
@@ -672,12 +672,12 @@ bool System::startRibbon(const std::shared_ptr<const ObjectFx>& fx, int def, int
 bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                        int16_t s1, int16_t s2, std::span<const glm::mat4> bones) {
     const LightningDef& d = fx->bolts[size_t(def)];
-    if (!d.life) return false; // 0x537230: +2 == 0 starts nothing
+    if (!d.life) return false; // 0x537230 FX_StartLightning: +2 == 0 starts nothing
     Bolt b;
     b.fx = fx, b.def = &d, b.owner = owner, b.id = nextId_++;
     b.segment = s1 ? s1 : d.segment, b.segment2 = s2 ? s2 : d.segment2;
     b.left = d.life < 0 ? -1 : 2 * d.life;
-    // +0x6C / +0x6E: random end offsets, fixed for the bolt's life (0x537230 rand & 0x1FFF - 0x1000) / 4096 x range.
+    // +0x6C randomEndOffsetA / +0x6E randomEndOffsetB: random end offsets, fixed for the bolt's life (0x537230 FX_StartLightning rand & 0x1FFF - 0x1000) / 4096 x range.
     auto jitter = [&](float r) { return r ? glm::vec3(randSigned(), randSigned(), randSigned()) * r : glm::vec3(0); };
     b.jitterA = jitter(d.spread), b.jitterB = jitter(d.spread2);
     b.a = glm::vec3(segmentFrame(*fx, b.segment, world, bones) * glm::vec4(d.offset, 1)) + b.jitterA;
@@ -688,9 +688,9 @@ bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const
 
 bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command& c, const glm::mat4& world, int32_t owner,
                         std::span<const glm::mat4> bones, bool birth) {
-    // a2 = segment (0xFF: the record's own), a3 = second segment (0x547B40). At birth particles / glows / lights /
-    // ribbons / lightning need their record's birth bit (0x543F70 +4 & 1, 0x536B70 +0 & 1, 0x546710 +0x11 & 1,
-    // 0x545810 +1 & 1, 0x537230 +0x4C & 1).
+    // a2 = segment (0xFF: the record's own), a3 = second segment (0x547B40 FX_RunEffectCommand). At birth particles / glows / lights /
+    // ribbons / lightning need their record's birth bit (0x543F70 FX_StartParticleEmitter +4 & 1, 0x536B70 FX_CreateGlow +0 & 1, 0x546710 +0x11 flags & 1,
+    // 0x545810 FX_CreateRibbon_545810 +1 & 1, 0x537230 +0x4C flags & 1).
     if (c.type >= 0xD && c.type <= 0x10) { // pad rumble (also with --fx off); starts no effect
         if (rumble) rumble(c, owner, glm::vec3(world[3]));
         return false;
@@ -706,7 +706,7 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
     auto light = [&](int i, int16_t s) {
         return size_t(i) < fx->lights.size() && (!birth || fx->lights[size_t(i)].birth) && startLight(fx, i, world, owner, s, bones);
     };
-    auto filter = [&](int i) { // 0x535CC0: at birth only records with +1 & 1 (none in the game data)
+    auto filter = [&](int i) { // 0x535CC0 FX_StartScreenFilter: at birth only records with +1 & 1 (none in the game data)
         return size_t(i) < fx->filters.size() && (!birth || fx->filters[size_t(i)].birth) && startFilter(fx, i, world, owner, -126, bones);
     };
     auto ribbon = [&](int i, int16_t s, int16_t s2) {
@@ -717,7 +717,7 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
     auto bolt = [&](int i, int16_t s, int16_t s2) {
         return size_t(i) < fx->bolts.size() && (!birth || fx->bolts[size_t(i)].birth) && startBolt(fx, i, world, owner, s, s2, bones);
     };
-    auto fade = [&](int i) { // 0x52C920 (model crossfades, flags 0x80, not done)
+    auto fade = [&](int i) { // 0x52C920 FX_StartInstanceFade (model crossfades, flags 0x80, not done)
         if (size_t(i) >= fx->fades.size() || (fx->fades[size_t(i)].flags & 0x80)) return false;
         const FadeDef& d = fx->fades[size_t(i)];
         setFade(owner, d.frames ? d.from : d.to, d.to, d.frames);
@@ -733,15 +733,15 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
         for (int s = c.a2; s < n; ++s) any |= particle(c.a1, int16_t(s), 0);
         return any;
     }
-    case 5: return ribbon(c.a1, seg, int16_t(c.a3));   // 0x545810 (a1, seg, seg2)
-    case 0x16: return ribbon(c.a1, int16_t(c.a2), int16_t(c.a3)); // 0x545810 with its own life a2 [I] / face life a3
+    case 5: return ribbon(c.a1, seg, int16_t(c.a3));   // 0x545810 FX_CreateRibbon_545810 (a1, seg, seg2)
+    case 0x16: return ribbon(c.a1, int16_t(c.a2), int16_t(c.a3)); // 0x545810 FX_CreateRibbon_545810 with its own life a2 [I] / face life a3
     case 6: return glow(c.a1, seg);
-    case 9: return bolt(c.a1, seg, int16_t(c.a3));     // 0x537230 (a1, seg, seg2)
+    case 9: return bolt(c.a1, seg, int16_t(c.a3));     // 0x537230 FX_StartLightning (a1, seg, seg2)
     case 0x19: return bolt(c.a1, 0, 0);
     case 0x11: return light(c.a1, seg);
     case 0xB: return filter(c.a1);
-    case 0x22: return !c.a2 && fade(c.a1); // a2 != 0: the instance at +0x218 instead [U]
-    case 0x21: // 0x52C890: to a1 / 255 over a2 frames from the current fade (a3 != 0: the +0x218 instance)
+    case 0x22: return !c.a2 && fade(c.a1); // a2 != 0: the instance at +0x218 childList instead [U]
+    case 0x21: // 0x52C890 INSTANCE_SetFadeOverFrames: to a1 / 255 over a2 frames from the current fade (a3 != 0: the +0x218 instance)
         if (c.a3) return false;
         setFade(owner, c.a2 ? -1.0f : float(c.a1) / 255.0f, float(c.a1) / 255.0f, c.a2);
         return true;
@@ -758,8 +758,8 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
                 return false;
             }
         return false;
-    case 0x15: case 0x1A: stopId(owner, int16_t(c.a1), false); return false; // 0x53D070: prims with id a1 fade out
-    case 0x18: case 0x1B: stopId(owner, int16_t(c.a1), true); return false;  // 0x52F4D0: removed
+    case 0x15: case 0x1A: stopId(owner, int16_t(c.a1), false); return false; // 0x53D070 FX_FadeOutPrimsById: prims with id a1 fade out
+    case 0x18: case 0x1B: stopId(owner, int16_t(c.a1), true); return false;  // 0x52F4D0 Fx_RemovePrimsById: removed
     default: return false; // the other commands: docs/formats/EFFECTS.md "Commands"
     }
 }
@@ -767,8 +767,8 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
 int System::startPointSet(const PointSet& set, const glm::mat4& world, int32_t owner) {
     int n = 0;
     if (!set.fx || !visuals) return 0;
-    // 0x53F430 -> 0x53F200: an instance of the particle object with the points as segments 1.., at their mean (segment
-    // 0), plays the list as an event sequence (0x535EB0, not a birth: no birth bits).
+    // 0x53F430 FX_StartPointSets -> 0x53F200 FX_StartPointSetInstance: an instance of the particle object with the points as segments 1.., at their mean (segment
+    // 0), plays the list as an event sequence (0x535EB0 Fx_StartEventSequence, not a birth: no birth bits).
     for (const auto& e : set.events)
         if (e.effect() && e.event == 0 && !(e.info & 0x3F0))
             n += e.cmd.type == 0xB ? startFilter(set.fx, e.cmd.a1, world, owner, 0, set.segments)
@@ -776,7 +776,7 @@ int System::startPointSet(const PointSet& set, const glm::mat4& world, int32_t o
     return n;
 }
 
-// Event::slotSound -> System::slotSound at the slot's segment (0x593D50 -> 0x5875A0).
+// Event::slotSound -> System::slotSound at the slot's segment (0x593D50 SoundComponent::Command -> 0x5875A0 Sound_GetSegmentPosition).
 static void runSlotSound(const System& s, const ObjectFx& fx, const Event& e, const glm::mat4& world, int32_t owner, uint8_t material,
                       std::span<const glm::mat4> bones) {
     const uint8_t slot = uint8_t(e.cmd.a2 & 0xFF);
@@ -804,7 +804,7 @@ bool System::startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const
     g.fx = fx, g.def = &d, g.owner = owner;
     const glm::mat4 m = at(segment ? segment : d.segment);
     g.pos = glm::vec3(m * glm::vec4(d.offset, 1));
-    if (d.facingMode && d.facingMode != 4) { // 0x52F660: axis of axisSegment, or axisSegment -> axisSegment2
+    if (d.facingMode && d.facingMode != 4) { // 0x52F660 FX_GlowFacingFactor: axis of axisSegment, or axisSegment -> axisSegment2
         const glm::mat4 a = at(d.axisSegment);
         g.axisFrom = a[3];
         if (d.axisSegment == d.axisSegment2) g.axis = glm::vec3(a[std::abs(d.facingMode) - 1]) * (d.facingMode < 0 ? -1.0f : 1.0f);
@@ -816,7 +816,7 @@ bool System::startGlow(const std::shared_ptr<const ObjectFx>& fx, int def, const
     if (d.flags & 0x10) g.phase = uint16_t(rand15() & 0xFFF);
     // Transient owners (< 0: one-shot sequences, characters) have no instance to outlive: endless glows last 1 s [I].
     g.left = d.life > 0 ? 2 * d.life : owner < 0 ? 60 : -1;
-    // Size growth per tick: ((end / start) - 1) / life (0x536B70 -> prim +0x54 / +0x5C).
+    // Size growth per tick: ((end / start) - 1) / life (0x536B70 FX_CreateGlow -> prim +0x54 growW / +0x5C growH).
     if (d.life > 0 && d.endWidth >= 0 && d.width > 0) g.growW = (d.endWidth / d.width - 1.0f) / float(g.left);
     if (d.life > 0 && d.endHeight >= 0 && d.height > 0) g.growH = (d.endHeight / d.height - 1.0f) / float(g.left);
     constexpr float kDeg = 3.14159265f / 180.0f;
@@ -834,7 +834,7 @@ bool System::startLight(const std::shared_ptr<const ObjectFx>& fx, int def, cons
     l.fx = fx, l.def = &d, l.owner = owner;
     const glm::mat4 m = world * fx->frame(segment ? segment : d.segment, bones);
     l.pos = glm::vec3(m[3]), l.dir = glm::normalize(glm::vec3(m[1])); // spots point along the segment's Y [I]
-    const int frames = d.life ? d.life : d.duration; // timed prim (0x5463E0) or the attached light's duration
+    const int frames = d.life ? d.life : d.duration; // timed prim (0x5463E0 FX_UpdateTimedLight) or the attached light's duration
     l.life = frames < 0 ? (owner < 0 ? 60 : -1) : 2 * std::max(1, frames);
     lights_.push_back(std::move(l));
     return true;
@@ -845,13 +845,13 @@ void System::stopId(int32_t owner, int id, bool now) {
         if (g.owner == owner && (id < 0 || g.def->id == id) && g.fadeOut < 0) g.fadeOut = now ? 0 : 2 * g.def->fadeOut;
     for (auto& l : lights_)
         if (l.owner == owner && l.fadeOut < 0) l.fadeOut = now ? 0 : 2 * std::max<int16_t>(0, l.def->fadeOut);
-    // Filters (0x52F580 type 0x85): an endless one jumps to the end of its fade-in and fades out; timed ones run on.
+    // Filters (0x52F580 FX_StopPrim type 0x85): an endless one jumps to the end of its fade-in and fades out; timed ones run on.
     for (auto& f : filters_)
         if (f.owner == owner && (id < 0 || f.def->id == id)) {
             if (now) f.age = std::numeric_limits<int32_t>::max() / 2, f.holdEnd = 0;
             else if (f.holdEnd < 0) f.age = f.holdEnd = 2 * std::max<int16_t>(0, f.def->fadeIn);
         }
-    // Ribbons stop adding quads (their quads fade on); lightning fades over its fade-out (0x53D070 / 0x52F4D0).
+    // Ribbons stop adding quads (their quads fade on); lightning fades over its fade-out (0x53D070 FX_FadeOutPrimsById / 0x52F4D0 Fx_RemovePrimsById).
     for (auto& r : ribbons_)
         if (r.owner == owner && (id < 0 || r.def->id == id)) r.left = 0;
     for (auto& b : bolts_)
@@ -904,8 +904,8 @@ int System::runEvents(const std::shared_ptr<const ObjectFx>& fx, const std::vect
     for (const auto& e : events) {
         if (float(e.frame) < from || float(e.frame) >= to) continue;
         // Effect records with event byte 0x2C (Lara's breath condensation in ng_idle & co.) run only while the snow amount
-        // DAT_00ae4d80 is set (tru.exe 0x7181A0 Lara, 0x5B9C40 others). Only globaleffect 8 (0x4A4F90) and effect command
-        // 7 (0x547B40) set it, and no script or effect list in the data uses either: the breath never shows.
+        // 0xAE4D80 g_WeatherSnowAmount is set (tru.exe 0x7181A0 LaraAnim_NotifyCallback Lara, 0x5B9C40 INSTANCE_ProcessEffectEvent_guess others). Only globaleffect 8 (0x4A4F90 GlobalEffect_SetSnow) and effect command
+        // 7 (0x547B40 FX_RunEffectCommand) set it, and no script or effect list in the data uses either: the breath never shows.
         if (e.runsOn(material)) n += e.suppressed(material) ? 0 : runCommand(fx, e.cmd, world, owner, bones);
         else if (sound && fx && e.soundOn(material))
             sound(*fx, e, glm::vec3((world * (e.sound.kind == 3 ? glm::mat4(1) : fx->frame(e.sound.segment, bones)))[3]), material);
@@ -1001,7 +1001,7 @@ void System::clear() {
     emitters_.clear(), particles_.clear(), sequences_.clear(), glows_.clear(), lights_.clear(), filters_.clear();
     ribbons_.clear(), faces_.clear(), bolts_.clear(), poses_.clear(), fades_.clear();
 }
-// 0x5B55D0, every frame: fade += step x timeMult (0.5 per 60 Hz tick), stopping at the target.
+// 0x5B55D0 INSTANCE_UpdateFade, every frame: fade += step x timeMult (0.5 per 60 Hz tick), stopping at the target.
 static void advance(float& value, float target, float step) {
     const float v = value + step * 0.5f;
     value = step == 0 || (step < 0 && v <= target) || (step > 0 && v >= target) ? target : v;
@@ -1011,7 +1011,7 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
     const ParticleDef& d = *e.def;
     Particle p;
     p.def = &d, p.fx = e.fx, p.id = nextId_++;
-    // Shell radius in [min, max] (0x5416E0), shape offset (switch on emitter +0x3C = def +0x68).
+    // Shell radius in [min, max] (0x5416E0), shape offset (switch on emitter +0x3C = def +0x68 spawnShape).
     const float r = d.radiusMin + rand01() * (d.radiusMax - d.radiusMin);
     glm::vec3 off(0);
     if (r != 0) switch (d.shape) {
@@ -1027,10 +1027,10 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
         case 4: { const float a = rand01() * 6.2831853f; off = {0, std::cos(a) * r, std::sin(a) * r}; break; }
         default: break; // 5/6 mesh surface, 9 camera: [U]
         }
-    const glm::vec3 base = e.offsetFrame * (d.offset + off); // def +0xAA: offset in that segment's frame
+    const glm::vec3 base = e.offsetFrame * (d.offset + off); // def +0xAA offsetSegment: offset in that segment's frame
     const float t = rand01();
     p.pos = e.origin + t * (e.origin2 - e.origin) + base;
-    // Velocity: base + random range, in a segment frame when +0x96 is set, halved (30 Hz authoring -> 60 Hz ticks).
+    // Velocity: base + random range, in a segment frame when +0x96 velocitySegment is set, halved (30 Hz authoring -> 60 Hz ticks).
     glm::vec3 v = d.velocity + glm::vec3(randSigned() * d.velocityRandom.x, randSigned() * d.velocityRandom.y,
                                          randSigned() * d.velocityRandom.z);
     p.vel = e.velocityFrame * v * 0.5f;
@@ -1076,7 +1076,7 @@ void System::tick(const glm::vec3& camera) {
             if (const auto pose = poses_.find(e.owner); pose != poses_.end()) place(e, pose->second.world, pose->second.bones);
         const ParticleDef& d = *e.def;
         const float dist2 = glm::dot(camera - e.origin, camera - e.origin);
-        // Emitter +0x2C / +0x30 = def +0x74 / +0x78 squared: outside that camera range nothing spawns (0x540D82); nor
+        // Emitter +0x2C camRangeMinSq / +0x30 camRangeMaxSq = def +0x74 spawnRangeNear / +0x78 spawnRangeFar squared: outside that camera range nothing spawns (0x540D82); nor
         // while the camera's side of the water is not the def's (ParticleDef::water, just before 0x540D82).
         const bool inRange = !(d.maxDistance > 0 && dist2 > d.maxDistance * d.maxDistance) &&
                              !(d.minDistance > 0 && dist2 < d.minDistance * d.minDistance) && waterShows(d);
@@ -1089,7 +1089,7 @@ void System::tick(const glm::vec3& camera) {
             int n = 0;
             if (e.burst) n = std::max(1, int(d.rate)), e.stopped = true;
             else {
-                // emitter +0x34 (0x5446EB), x the +0x164 line-length factor (0x5386F0)
+                // emitter +0x34 rate (0x5446EB), x the +0x164 lineLengthFactor line-length factor (0x5386F0 FX_EmitterLineRateScale)
                 const float rate = (d.rate < 0 ? 0.5f / -d.rate : d.rate * 0.5f) * e.rateScale;
                 if (rate >= 0.5f) {
                     const float a = e.accum + rate;
@@ -1101,7 +1101,7 @@ void System::tick(const glm::vec3& camera) {
         if (e.ticksLeft > 0 && --e.ticksLeft == 0) e.stopped = true;
     }
     std::erase_if(particles_, [](const Particle& p) { return p.age >= p.life; });
-    for (auto& g : glows_) { // 0x535FA0: age, spin, growth, life; 0x536280: texture-list step every texRate frames
+    for (auto& g : glows_) { // 0x535FA0: age, spin, growth, life; 0x536280 FX_DrawGlow: texture-list step every texRate frames
         ++g.age, g.rot += g.spin, g.scaleW += g.growW, g.scaleH += g.growH;
         if (g.left > 0) --g.left;
         if (g.fadeOut > 0) --g.fadeOut;
@@ -1117,8 +1117,8 @@ void System::tick(const glm::vec3& camera) {
     std::erase_if(lights_, [](const FxLight& l) { return l.life == 0 || l.fadeOut == 0; });
     for (auto& f : filters_) ++f.age;
     std::erase_if(filters_, [](const Filter& f) { return f.holdEnd >= 0 && f.age >= f.holdEnd + 2 * std::max<int16_t>(0, f.def->fadeOut); });
-    // Ribbons (0x539500): the segment pair now; with the last pair a quad (0x52DBC0) whose newer edge has the ribbon's
-    // fade (start fade, eased from clear over the ribbon's fade-in / out frames, prim +0x4E / +0x4F) and whose older
+    // Ribbons (0x539500 Ribbon_Update): the segment pair now; with the last pair a quad (0x52DBC0 Ribbon_AddFaceQuad) whose newer edge has the ribbon's
+    // fade (start fade, eased from clear over the ribbon's fade-in / out frames, prim +0x4E fadeInFrames / +0x4F fadeOutFrames) and whose older
     // edge continues the last quad's; both edges fade toward clear (0x2000) by (0x2000 - start) / face life per frame.
     for (auto& f : faces_) ++f.age, f.fadeOld += f.step, f.fadeNew += f.step;
     std::erase_if(faces_, [](const Face& f) { return f.age >= f.life; });
@@ -1141,7 +1141,7 @@ void System::tick(const glm::vec3& camera) {
         if (r.left > 0) --r.left;
     }
     std::erase_if(ribbons_, [](const Ribbon& r) { return r.left == 0; });
-    for (auto& b : bolts_) { // 0x5370C0: life / fade; endpoints follow a tracked owner (0x53F8C0 reads the segments)
+    for (auto& b : bolts_) { // 0x5370C0 Lightning_Update: life / fade; endpoints follow a tracked owner (0x53F8C0 Lightning_Draw reads the segments)
         ++b.age;
         if (b.left > 0) --b.left;
         if (b.fadeOut > 0) --b.fadeOut;
@@ -1210,18 +1210,18 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         }
         if (s0 < 0) s0 = s1;
         if (s1 < 0) s1 = s0;
-        // Model particles (def +0x04 & 0x80: shell casings, debris meshes) are not decoded as meshes; drawn as a small
+        // Model particles (def +0x04 flags & 0x80: shell casings, debris meshes) are not decoded as meshes; drawn as a small
         // sprite in their key colour, alpha-blended [I] (ponytail: no mesh, upgrade = the particle's model segment).
         const float size = d.model() ? kModelSprite : s0 < 0 ? 0.0f : t1 > t0 ? s0 + (s1 - s0) * (t - t0) / (t1 - t0) : s0;
         if (size <= 0) continue;
         if (d.model()) rgba[3] = 255;
         const float ys = a.yScale * (1 - f) + b.yScale * f;
-        // Camera-distance fade band (particle +0xB8 / +0xBA from def +0x5A / +0x5C, 0x54B1A6).
+        // Camera-distance fade band (particle +0xB8 camFadeNear / +0xBA camFadeFar from def +0x5A fadeNear / +0x5C fadeFar, 0x54B1A6).
         if (d.fadeFar > d.fadeNear) {
             if (depth < d.fadeNear) continue;
             if (depth < d.fadeFar) rgba[3] *= (depth - d.fadeNear) / float(d.fadeFar - d.fadeNear);
         }
-        // On-screen size fade (particle +0xA4 / +0xA5 = def +0x60 / +0x64 * 255; 2x / 255 in NDC, 0x54B130).
+        // On-screen size fade (particle +0xA4 screenSizeFadeMin / +0xA5 screenSizeFadeMax = def +0x60 screenFadeStart / +0x64 screenFadeEnd * 255; 2x / 255 in NDC, 0x54B130).
         const float half = size * cot / depth, s4 = d.screenFadeStart * 2, s5 = d.screenFadeEnd * 2;
         if (s5 > s4) {
             if (half > s5) continue;
@@ -1235,7 +1235,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             bubbles->push_back({{p.pos.x, p.pos.y, p.pos.z}, size, std::min(1.0f, rgba[3] / 128.0f), float(h >> 8) / 16777216.0f});
             continue;
         }
-        // Depth bias (def +0x15E -> emitter +0x10C -> particle +0x28, flag 0x200; 0x54B0E8): z += bias, >= 16. Drawn by
+        // Depth bias (def +0x15E depthBias -> emitter +0x10C depthBias -> particle +0x28 depthBias, flag 0x200; 0x54B0E8): z += bias, >= 16. Drawn by
         // scaling the quad about the eye so its screen footprint stays put [I] (0x400 = biased projection depth).
         const float biased = std::max(16.0f, depth + float(d.depthBias));
         Sprite sp{biased, p.pos, size, size * (ys > 0 ? ys : 1), p.rot, 0, 0, 0, 0, 1, 1,
@@ -1270,15 +1270,15 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         }
         sprites.push_back(sp);
     }
-    // Glows (0x536280): one sprite each at the projected position, depth >= 20 after the bias.
+    // Glows (0x536280 FX_DrawGlow): one sprite each at the projected position, depth >= 20 after the bias.
     for (const auto& g : glows_) {
         const GlowDef& d = *g.def;
-        if (d.condition == 1) continue; // drawn only while 0x5EA390 (a camera mode [U]) is set: taken as unset
+        if (d.condition == 1) continue; // drawn only while 0x5EA390 Camera_IsUnderwater (a camera mode [U]) is set: taken as unset
         const float window = windowVisibility(g.pos, camera.position, spritesBelowZ); // spritesBelowZ
         if (window <= 0.0f) continue;
         const float depth = glm::dot(g.pos - camera.position, fwd);
         if (depth < 20.0f) continue;
-        // Colour: one, or the list cycled with `period` frames per entry, prev -> current lerp (0x548D40) [I: weights].
+        // Colour: one, or the list cycled with `period` frames per entry, prev -> current lerp (0x548D40 Color_LerpRGBA) [I: weights].
         const size_t n = d.colours.size();
         uint32_t c = n ? d.colours[0] : 0x80808080u;
         if (n >= 2) {
@@ -1289,7 +1289,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             for (int k = 0; k < 32; k += 8)
                 c |= uint32_t(std::lround(float((d.colours[prev] >> k) & 0xFF) * (1 - w) + float((d.colours[cur] >> k) & 0xFF) * w)) << k;
         }
-        // 0x536280: a faded instance's opacity (1 - fade, < 4 / 4096 not drawn) replaces the fade in / out, unless flag 4.
+        // 0x536280 FX_DrawGlow: a faded instance's opacity (1 - fade, < 4 / 4096 not drawn) replaces the fade in / out, unless flag 4.
         float fade = 1;
         if (const float f = d.flags & 4 ? 0.0f : System::fade(g.owner); f != 0) {
             if ((fade = 1.0f - f) < 4.0f / 4096.0f) continue;
@@ -1297,22 +1297,22 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         else if (g.fadeOut >= 0 && d.fadeOut) fade = float(g.fadeOut) / float(2 * d.fadeOut);
         else if (g.left >= 0 && g.left < 2 * d.fadeOut) fade = float(g.left) / float(2 * d.fadeOut);
         fade *= window;
-        if (d.facingMode && d.facingMode != 4 && glm::dot(g.axis, g.axis) > 0) { // 0x52F660 facing threshold
+        if (d.facingMode && d.facingMode != 4 && glm::dot(g.axis, g.axis) > 0) { // 0x52F660 FX_GlowFacingFactor facing threshold
             const float t = glm::dot(glm::normalize(camera.position - g.axisFrom), g.axis) - 1.0f + d.facing;
             if (t <= 0) continue;
-            fade *= std::min(1.0f, t / std::max(d.facing, 1e-3f)); // [I] the exe's scale (0x814D20) is not decoded
+            fade *= std::min(1.0f, t / std::max(d.facing, 1e-3f)); // [I] the exe's scale (0x814D20 ftol) is not decoded
         }
         if (d.fadeFar > d.fadeNear && depth < d.fadeFar) { // prim +0x78 / +0x7A band
             if (depth <= d.fadeNear) continue;
             fade *= (depth - d.fadeNear) / float(d.fadeFar - d.fadeNear);
         }
-        // Mode 1 fades RGB (0x52AE20; drawn additive), mode 2 alpha [I: which D3D blend each mode is].
+        // Mode 1 fades RGB (0x52AE20 Color_ScaleRGB; drawn additive), mode 2 alpha [I: which D3D blend each mode is].
         float rgba[4];
         for (int k = 0; k < 4; ++k) rgba[k] = float((c >> (8 * k)) & 0xFF);
         if (d.alphaBlend()) rgba[3] *= fade;
         else for (int k = 0; k < 3; ++k) rgba[k] *= fade;
         if (rgba[3] < 0.5f || (!d.alphaBlend() && rgba[0] + rgba[1] + rgba[2] < 1.5f)) continue;
-        // 0x536280 -> 0x52B670: NDC half-size 2 size scale / z x (4/3) (x also / aspect), whatever the field of view: in
+        // 0x536280 FX_DrawGlow -> 0x52B670 FX_BuildScreenSprite: NDC half-size 2 size scale / z x (4/3) (x also / aspect), whatever the field of view: in
         // world units size x (8/3) tan(fov y / 2) at our camera (1.105 at 45 degrees).
         const float k = 8.0f / 3.0f / cot, hw = d.width * g.scaleW * k, hh = d.height * g.scaleH * k;
         if (hw <= 0 || hh <= 0) continue;
@@ -1336,7 +1336,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         }
         return o;
     };
-    // Ribbon quads (0x52DBC0 type-3 particles): colour new -> old over the fade [I], 1 - fade = opacity.
+    // Ribbon quads (0x52DBC0 Ribbon_AddFaceQuad type-3 particles): colour new -> old over the fade [I], 1 - fade = opacity.
     for (const auto& f : faces_) {
         const RibbonDef& d = *f.def;
         Sprite sp{};
@@ -1356,7 +1356,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         sp.corner[0] = sp.corner[3] = edge(f.fadeOld), sp.corner[1] = sp.corner[2] = edge(f.fadeNew);
         sprites.push_back(sp);
     }
-    // Lightning / beams (0x531770): `segments` steps from a to b; per step the core and glow colours / widths (constant
+    // Lightning / beams (0x531770 Lightning_DrawStrip): `segments` steps from a to b; per step the core and glow colours / widths (constant
     // for kind 0, along the bolt for 2, colours and widths along for 3), points jittered across the view by the jag
     // (random, re-drawn every frame) and wave amplitudes under a sine envelope [I: the exe's sine-table indexing];
     // camera-facing bands, glow under core; faded by life, fade in / out and below 896 units of view depth (0x531B40).
@@ -1366,7 +1366,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         glm::vec3 a = bt.a, b = bt.b;
         const float len = glm::length(b - a);
         if (len < 1) continue;
-        if (d.speed > 0) { // moving section (prim +0x70 / +0x72, flag 0x200): tracers
+        if (d.speed > 0) { // moving section (prim +0x70 / +0x72 length, flag 0x200): tracers
             const float head = d.speed * 0.5f * float(bt.age), tail = std::max(0.0f, head - d.length);
             if (tail >= len) continue;
             const glm::vec3 dir = (b - a) / len;
@@ -1475,8 +1475,8 @@ void System::lights(std::vector<LiveLight>& out) const {
     out.clear();
     for (const auto& l : lights_) {
         const LightDef& d = *l.def;
-        // Record colour / radius win over the DTP's (0x5C35D0 takes them as arguments); colour -> colour2 and radius ->
-        // radius2 over a timed light's life, fades by +0x18 / +0x1A frames [I: the timed update 0x5463E0 not decoded].
+        // Record colour / radius win over the DTP's (0x5C35D0 LIGHT_CreateDynamic takes them as arguments); colour -> colour2 and radius ->
+        // radius2 over a timed light's life, fades by +0x18 fadeInFrames / +0x1A fadeOutFrames frames [I: the timed update 0x5463E0 FX_UpdateTimedLight not decoded].
         const float total = float(l.age + std::max(0, l.life)), t = l.life < 0 || total <= 0 ? 0.0f : float(l.age) / total;
         glm::vec3 c = glm::mix(d.colour, d.colour2 != glm::vec3(0) ? d.colour2 : d.colour, t);
         float k = 1;
@@ -1493,9 +1493,9 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
                           std::span<const std::pair<const FilterResource*, float>> extra, FogSum* fog) const {
     out = {};
     if (filters_.empty() && extra.empty()) return;
-    // tru.exe sums each running filter's resource x weight into the effects' accumulators (0x516E70 ColorDOF,
-    // 0x51AAB0 Finish; tables: + round(t x w), saturating at 255) and fills what the weights leave below 1 with the
-    // identity (0x517570, 0x51AE50).
+    // tru.exe sums each running filter's resource x weight into the effects' accumulators (0x516E70 PCColorDOFEffect_Accumulate ColorDOF,
+    // 0x51AAB0 PCFinishEffect_Accumulate Finish; tables: + round(t x w), saturating at 255) and fills what the weights leave below 1 with the
+    // identity (0x517570 PCColorDOFEffect_FillIdentity, 0x51AE50 PCFinishEffect_FillIdentity).
     using Acc = std::array<float, 256 * 9>;
     Acc m1{}, m2{}, mf{};
     std::array<float, 256> curve{};
@@ -1512,11 +1512,11 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
                 for (int x = 0; x < 256; ++x) acc[size_t(4 * c * 256 + x)] += float(x) * w;
     };
     auto accumulate = [&](const FilterResource& r, float w) {
-        if (r.feedback) { // 0x51A190
+        if (r.feedback) { // 0x51A190 PCFeedbackEffect_Accumulate
             wFb += w, fbKeep += r.fbKeep * w, fbAmount += r.fbAmount * w, fbBlur += r.fbBlur * w;
             fbZoomX += r.fbZoomX * w, fbZoomY += r.fbZoomY * w, fbAngle += r.fbAngle * w, fbColour += rgb(r.fbColour) * w;
         }
-        if (r.noise) wN += w, noiseAlpha += r.noiseAlpha * w, noiseCells += r.noiseCells * w, noiseColour += rgb(r.noiseColour) * w; // 0x51B110
+        if (r.noise) wN += w, noiseAlpha += r.noiseAlpha * w, noiseCells += r.noiseCells * w, noiseColour += rgb(r.noiseColour) * w; // 0x51B110 PCNoiseEffect_Accumulate
         if (r.colorDof) {
             wA += w, blurA += r.blur * w, alphaA += r.alpha * w;
             tint += glm::vec3(float(r.tint & 0xFF), float((r.tint >> 8) & 0xFF), float((r.tint >> 16) & 0xFF)) * w;
@@ -1537,13 +1537,13 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
         }
     };
     for (const auto& f : filters_) {
-        // Weight (0x5469A0): intensity x fade in / out x (1 - d^2 / radius^2), d from mix(camera, player) to the owner.
+        // Weight (0x5469A0 FX_DrawScreenFilter): intensity x fade in / out x (1 - d^2 / radius^2), d from mix(camera, player) to the owner.
         const FilterDef& d = *f.def;
         const int32_t in = 2 * std::max<int16_t>(0, d.fadeIn), fade = 2 * std::max<int16_t>(0, d.fadeOut);
         float k = 1; // fade in / out
         if (f.age < in) k = float(f.age) / float(in);
         else if (f.holdEnd >= 0 && f.age > f.holdEnd) k = fade ? std::max(0.0f, 1.0f - float(f.age - f.holdEnd) / float(fade)) : 0.0f;
-        if (!d.resource) { // a tint (0x52B860): the record colour over the screen, mode 1 (alpha 0x80) added, else blended
+        if (!d.resource) { // a tint (0x52B860 FX_DrawScreenTintQuad): the record colour over the screen, mode 1 (alpha 0x80) added, else blended
             const float a = float(d.rgba >> 24) / 128.0f * k;
             if ((d.rgba >> 24) == 0x80) {
                 const glm::vec3 c = rgb(d.rgba) * a;
@@ -1568,7 +1568,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             if (clip.w <= 16.0f) continue;
             const float r2 = glm::length(glm::vec2(clip) / clip.w); // x / 512, y / 448 of the 1024 x 896 screen
             w *= std::max(0.0f, 1.0f - r2 / 0.65f / d.screen);
-            const bool seen = !visible || visible(f.pos); // 0x535C50; the fade moves 0.25 per 30 Hz frame [I: 60 fps]
+            const bool seen = !visible || visible(f.pos); // 0x535C50 FX_ScreenFilterOwnerVisible; the fade moves 0.25 per 30 Hz frame [I: 60 fps]
             f.hidden = std::clamp(f.hidden + (seen ? -0.125f : 0.125f), 0.0f, 1.0f);
             w *= 1 - f.hidden;
         }
@@ -1577,7 +1577,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             if (fog) fog->add(r, w);
         }
     }
-    // Resources added without a filter record: the unit's under-water filters (0x5C78A0 -> 0x52C480).
+    // Resources added without a filter record: the unit's under-water filters (0x5C78A0 Unit_ApplyOwnScreenFilter -> 0x52C480 ScreenFilter_QueueResource).
     for (const auto& [r, w] : extra)
         if (r && w > 0) accumulate(*r, w);
     identity(m1, 1.0f - wM1), identity(m2, 1.0f - wA), identity(mf, 1.0f - wF);
@@ -1588,7 +1588,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
     if (wDof > 0 && dofFar != dofNear) { // DOF range: weighted mean (the scene's default range for the rest is [U])
         out.dofScale = wDof / (dofFar - dofNear), out.dofBias = -dofNear / (dofFar - dofNear);
     }
-    out.blurC = std::min(blurC, 4.0f), out.amountC = std::min(amountC, 2.0f) * 0.5f; // vertex alpha f x 127.5 (0x51AEF0)
+    out.blurC = std::min(blurC, 4.0f), out.amountC = std::min(amountC, 2.0f) * 0.5f; // vertex alpha f x 127.5 (0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw)
     if (wFb > 0) { // the rest of the weight keeps the scene as it is [I: the exe's accumulators start at 0]
         const float rest = std::max(0.0f, 1.0f - wFb);
         out.feedbackKeep = std::min(fbKeep + rest, 1.0f), out.feedbackAmount = std::min(fbAmount, 1.0f);
@@ -1602,7 +1602,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
         out.noiseAlpha = std::min(noiseAlpha, 255.0f) / 255.0f, out.noiseCells = std::min(noiseCells, 255.0f);
         const glm::vec3 c = noiseColour / wN;
         for (int i = 0; i < 3; ++i) out.noiseColour[i] = std::min(c[i], 1.0f);
-        out.noiseSeed = filters_.empty() ? 0.0f : float(filters_.front().age % 997); // 0x51B1D0 re-rolls every frame
+        out.noiseSeed = filters_.empty() ? 0.0f : float(filters_.front().age % 997); // 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable re-rolls every frame
     }
     auto byte = [](float v) { return uint8_t(std::clamp(std::lround(v), 0L, 255L)); };
     const Acc* mats[3] = {&m1, &m2, &mf};
@@ -1659,7 +1659,7 @@ std::shared_ptr<const ObjectFx> Library::get(const std::string& name, std::vecto
         if (!fx || (fx->particles.empty() && fx->glows.empty() && fx->lights.empty() && fx->events.empty() && fx->clips.empty()))
             return nullptr;
         loadTextures(drm, name, fx->textureIds(), warnings);
-        if (fx->usesGlowTexture() && !textureIds_.contains(kRibbonTexture)) // particle.drm: always loaded by the exe (0x5D4090)
+        if (fx->usesGlowTexture() && !textureIds_.contains(kRibbonTexture)) // particle.drm: always loaded by the exe (0x5D4090 FX_LoadParticleObjects)
             if (auto p = bigfile_.read("pc-w\\particle.drm")) loadTextures(cdc::parseDrm(std::move(*p)), "particle", {kGlowTexture, kRibbonTexture}, warnings);
         fx->drm = shared, fx->name = name;
         e.fx = std::make_shared<const ObjectFx>(std::move(*fx));

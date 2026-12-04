@@ -1,14 +1,14 @@
 // Lara's close combat and carried objects. Evidence and numbers: docs/GAMEPLAY.md "Close combat", "Carried objects".
 //
-// [O] lara.drm's player state chart (player data +0x12508; tru.exe conditions 0x8B2838, actions 0x8B0A50):
+// [O] lara.drm's player state chart (player data +0x12508 stateChart; tru.exe conditions 0x8B2838 kUpperBodyChartConditionTable, actions 0x8B0A50 kLaraChartActionTable):
 // - Interact (chart input 32) with melee allowed (state property 1002: the ground and combat families) and the melee
-//   target (targeting slot 5, 0x71CAF0(5)) kicks it by its height (condition 0x7D8 = 0x765810: melee_kick_low / _mid /
+//   target (targeting slot 5, 0x71CAF0 Targeting_GetSlotInstance(5)) kicks it by its height (condition 0x7D8 = 0x765810: melee_kick_low / _mid /
 //   _high / _highest, transitions T36 / T2367..T2370). Without a target and with nothing to interact with (0x591 = 0,
 //   T38): melee_kick_move while the stick runs her forward (S1424), else melee_kick_mid. From the sprint (S59, T177):
 //   melee_kick_move with its own attack record (S1432: 3 damage). All kick states inherit S1426's record (60, class 2).
 // - Interact with a fatality target (slot 6, condition 0x7DA; T1347): melee_thrall_fatality (S738), whose animation
-//   event 0x6D at frame 23 posts the hit to it (0x6E6840: record S737, 100 damage, class 16).
-// - The blow of a kick is a limb contact: animation event 0xE opens it, 0xD closes it (0x716F30 -> 0x6FFED0 posts 0x8F /
+//   event 0x6D at frame 23 posts the hit to it (0x6E6840 Melee_PostFatalityHit: record S737, 100 damage, class 16).
+// - The blow of a kick is a limb contact: animation event 0xE opens it, 0xD closes it (0x716F30 Player_HandleAnimEvent -> 0x6FFED0 Melee_PostLimbContact posts 0x8F /
 //   0x94 with the limb to Lara and to the portable she holds). Ours [I]: her leading foot's sphere over those frames.
 // - Jump while she runs at the melee target in combat (condition 0x7DB, T1405 -> S736): the enemy vault; her clip is
 //   the enemy's own hosted_enemy_vault, the record 0 damage, class 1.
@@ -16,11 +16,11 @@
 //   relative to her; + jump (T1367 -> S751): the combat_jump<b|l|r> leaps (forward and neutral stay the plain jump).
 // - Carried portables (S1313 family): chart input 101 puts it down (S1302, the portable's hosted clip slot 4 =
 //   hosted_putdown, event 0x4F -> message 0x156), the weapon chart's input 102 throws it (S100 -> S780, slot 5 =
-//   hosted_throw, event 0x53 -> message 0x1AF -> 0x6B53A0), Interact with the melee target swings it (S1311, slot 10 =
+//   hosted_throw, event 0x53 -> message 0x1AF -> 0x6B53A0 Portable_Throw), Interact with the melee target swings it (S1311, slot 10 =
 //   hosted_melee / hosted_melee_front, record 100, class 2). A weight (data +0x18) walks with the
 //   portable_encumbered_* clips (S1316..S1322).
-// [O] The keys of inputs 101 / 102: Crouch and Grenade. generalbank.drm's action map (DTP 47, GlobalInfo +0x1C, tru.exe
-// 0x480BC0) binds action 101 to its control 1 (virtual button 2, Crouch/Roll) and 102 to control 5 (button 7, which the
+// [O] The keys of inputs 101 / 102: Crouch and Grenade. generalbank.drm's action map (DTP 47, GlobalInfo +0x1C actionMap, tru.exe
+// 0x480BC0 InputMapper_Init) binds action 101 to its control 1 (virtual button 2, Crouch/Roll) and 102 to control 5 (button 7, which the
 // Control Configuration names "Grenade (throw held object)"); 32 and 99 to control 2 (button 0, Interact).
 #include "game/Game.hpp"
 
@@ -50,9 +50,9 @@ float wrap(float a) { return std::remainder(a, 2 * kPi); }
 // [I] numbers of ours (docs/GAMEPLAY.md "Close combat"): the foot's blow sphere, how far her leg reaches the target she
 // kicks at (gap between the two capsules), how fast she closes on it before the blow, the gap she stops at.
 constexpr float kFootRadius = 70.0f, kKickReach = 190.0f, kApproachSpeed = 1200.0f, kContactGap = 60.0f;
-constexpr float kThrownSeconds = 1.5f;   // [O] a thrown portable's weapon time (0x6B5890 case 0x1AF: now + 1500 ms)
+constexpr float kThrownSeconds = 1.5f;   // [O] a thrown portable's weapon time (0x6B5890 Portable_MessageHandler case 0x1AF: now + 1500 ms)
 constexpr float kDropShove = 300.0f;     // [O value, I unit] message 0x156 with parameter 0: along her heading
-constexpr float kThrowGravity = 3.0f;    // [O] units per frame^2 in the launch solve (0x6B53A0: 0xC0400000)
+constexpr float kThrowGravity = 3.0f;    // [O] units per frame^2 in the launch solve (0x6B53A0 Portable_Throw: 0xC0400000)
 constexpr float kLieSeconds = 1.0f;      // [I] knocked down: how long she lies before getting up by herself
 constexpr float kEvadeSpeed = 1200.0f, kEvadeVz = 900.0f; // [I] the evasive leaps' launch (units/s)
 
@@ -65,7 +65,7 @@ T rd(std::span<const uint8_t> d, size_t o) {
 
 } // namespace
 
-// The ObjectBase animation list (+0x54 count, +0x58 {i16 anim, i16, u32 event-list DTP id, char* name}): each clip's
+// The ObjectBase animation list (+0x54 animCount count, +0x58 animList_58 {i16 anim, i16, u32 event-list DTP id, char* name}): each clip's
 // command events (records with info & 3 == 2: +8 i16 command, +0xA i16 parameter, +2 frame) and its animation id.
 std::map<std::string, ClipEvents, std::less<>> clipEvents(const ObjData& o) {
     std::map<std::string, ClipEvents, std::less<>> out;
@@ -150,7 +150,7 @@ std::optional<MeleeTuning> loadMeleeTuning(const cdc::BigfileSet& bigfile) {
     };
     // Melee target height classes.
     t.low = rd<float>(d, o->offset + 0x2B4), t.mid = rd<float>(d, o->offset + 0x2B8), t.high = rd<float>(d, o->offset + 0x2BC);
-    // The state chart: +0x12508 {u16 states, u16 transitions, -> states[]}; state +0xA property count, +0x14 ->
+    // The state chart: +0x12508 stateChart {u16 states, u16 transitions, -> states[]}; state +0xA propertyCount property count, +0x14 properties ->
     // properties {u16 id, u16 type, u32 value}; property 1005 (type 27) -> the attack record.
     const uint32_t chart = o->offset + 0x12508;
     const uint32_t states = rd<uint16_t>(d, chart);
@@ -169,7 +169,7 @@ std::optional<MeleeTuning> loadMeleeTuning(const cdc::BigfileSet& bigfile) {
     if (const auto r = record(737)) t.fatality = *r;
     if (const auto r = record(1311)) t.swing = *r;
     if (const auto r = record(736)) t.vault = *r;
-    // Targeting slot 5 (+0x474): {flags, sets, -> set {-> order, criteria, flag, -> criterion {u16 type, u16, f32}...}}.
+    // Targeting slot 5 (+0x474 meleeTargetSlot5): {flags, sets, -> set {-> order, criteria, flag, -> criterion {u16 type, u16, f32}...}}.
     if (const auto slot = ptr(o->offset + 0x474))
         if (const auto set = ptr(*slot + 8))
             for (uint32_t k = 0, n = std::min(rd<uint32_t>(d, *set + 4), 8u); k < n; ++k)
@@ -196,9 +196,9 @@ glm::vec3 throwVelocity(glm::vec3 origin, glm::vec3 aim, float speed, float cap)
     const glm::vec2 d(aim - origin);
     const float dist = glm::length(d);
     if (dist < 1.0f || speed <= 0) return glm::vec3(0, 0, cap) * 30.0f;
-    const float frames = dist / speed; // 0x6A6F40: the flight time that covers the distance at `speed`
+    const float frames = dist / speed; // 0x6A6F40 Physics_SolveBallisticLaunch: the flight time that covers the distance at `speed`
     float vz = (aim.z - origin.z) / frames + 0.5f * kThrowGravity * frames;
-    if (std::abs(vz) > cap) vz = speed; // 0x6A7510: over the cap the vertical speed is the horizontal one
+    if (std::abs(vz) > cap) vz = speed; // 0x6A7510 Portable_ComputeThrowVelocity: over the cap the vertical speed is the horizontal one
     return glm::vec3(d / frames, vz) * 30.0f;
 }
 
@@ -433,8 +433,8 @@ bool World::meleeHit(vec3 at, float radius, const AttackRecord& rec, Damageable*
     return any;
 }
 
-// 0x4D5560 per section in a state and idle: its first transition of trigger 6 / 7 / 8 whose float the length of the
-// message's vector A / B / C exceeds. A is an impulse applied at a point (0x4ECFA0: a blow, a shot): `applied`. [I] B /
+// 0x4D5560 UberSection_OnImpulseMessage per section in a state and idle: its first transition of trigger 6 / 7 / 8 whose float the length of the
+// message's vector A / B / C exceeds. A is an impulse applied at a point (0x4ECFA0 RigidBody_ApplyImpulseAtPoint: a blow, a shot): `applied`. [I] B /
 // C read as a body contact's speed, units/s: `contact` (the urns: 6 over 0 = any blow, 7 over 379.27 = 1.2 m/s).
 void World::impulseObject(int32_t uid, float applied, float contact) {
     const auto rt = uberRuntime_.find(uid);
@@ -509,7 +509,7 @@ void World::carryCollide(float dt) {
 }
 
 // Picking `o` up: with its hosted_pickup clip she bends for it and it comes into her hands on the clip's event 0x4E
-// (message 0x17B, 0x716F30); swimming, or without the clip, at once.
+// (message 0x17B, 0x716F30 Player_HandleAnimEvent); swimming, or without the clip, at once.
 void World::pickUp(script::Object& o) {
     const PlayerState& s = player_.state();
     const PortableDef* def = portableDef(o.name);
@@ -804,7 +804,7 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
         }
         if (!m.landed && frame >= float(w.open)) {
             m.landed = true;
-            if (e && e->alive() && e->regenerating()) { // 0x6E6840: the hit goes to the target, no contact test
+            if (e && e->alive() && e->regenerating()) { // 0x6E6840 Melee_PostFatalityHit: the hit goes to the target, no contact test
                 Hit h{mt.fatality.damage, e->aimPoint(), fwd, Team::Player};
                 h.damageClass = mt.fatality.hitClass;
                 e->onHit(h);
@@ -841,8 +841,8 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
         const int at = def ? def->frame("hosted_throw", 0x53).value_or(0) : 0;
         if (!m.landed && o && frame >= float(at)) {
             m.landed = true;
-            // 0x6B53A0: from 0.7 of her height over her feet (0x6EFC40) at the point `aimDist` along her heading (a lock:
-            // the target), stopped by what is in the way (0x6F2530); the near speed when that point is closer than
+            // 0x6B53A0 Portable_Throw: from 0.7 of her height over her feet (0x6EFC40 Lara_GetThrowOriginHeight) at the point `aimDist` along her heading (a lock:
+            // the target), stopped by what is in the way (0x6F2530 Lara_RaycastThrowAim); the near speed when that point is closer than
             // `nearDist`.
             const PortableDef none;
             const PortableDef& d = def ? *def : none;
@@ -918,7 +918,7 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
         return;
     }
     // 0x591: the kind of the engagement record she is in. 3 (the urns' and other breakables' record): chart S1301, whose
-    // action 0x72C790 posts 0x158 to the object and starts the kick (0x71EF60): she kicks at it. Any other record: an
+    // action 0x72C790 posts 0x158 to the object and starts the kick (0x71EF60 Player_StartKick): she kicks at it. Any other record: an
     // interaction, no kick at the air.
     const Engaged en = engaged();
     if (en.record && en.record->kind != 3) return;

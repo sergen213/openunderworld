@@ -92,7 +92,7 @@ void decodeMesh(Unit& u, Pointer m, uint16_t group, vec3 offset, CollisionMesh& 
     }
 }
 
-// markup2 items (0xB0 bytes) listed by the unit data at Level+0x74 (+0x2C count, +0x30 item pointers).
+// markup2 items (0xB0 bytes) listed by the unit data at Level+0x74 unitData (+0x2C numMarkup2 count, +0x30 markup2Items item pointers).
 void decodeMarkup(Unit& u, Pointer level, CollisionMesh& out, std::vector<std::string>& warn) {
     const auto ud = u.ptr({level.section, level.offset + 0x74});
     if (!ud) return;
@@ -104,7 +104,7 @@ void decodeMarkup(Unit& u, Pointer level, CollisionMesh& out, std::vector<std::s
         items[i] = u.ptr({list->section, list->offset + 4 * i});
         if (items[i]) idAt[{items[i]->section, items[i]->offset}] = u.at<uint16_t>(*items[i], 0x48);
     }
-    // Camera records (unit data +0x208 count, +0x20C records of 0x70 bytes; tru.exe 0x606160 / 0x606310 / 0x605ED0).
+    // Camera records (unit data +0x208 cameraRecordCount count, +0x20C cameraRecords records of 0x70 bytes; tru.exe 0x606160 CameraRecord_UpdatePoint / 0x606310 CameraRecord_ApplyTowardPoint / 0x605ED0 CameraRecord_PointByMarkupIndex).
     const uint32_t numRecords = u.at<uint32_t>(*ud, 0x208);
     const auto records = numRecords ? u.ptr({ud->section, ud->offset + 0x20C}) : std::nullopt;
     const auto record = [&](Pointer r, bool quiet = false) { // quiet: the unit's whole list (volumes' records)
@@ -131,8 +131,8 @@ void decodeMarkup(Unit& u, Pointer level, CollisionMesh& out, std::vector<std::s
         out.recordsSection = records->section, out.recordsOffset = records->offset;
         for (uint32_t i = 0; i < numRecords; ++i) out.cameraRecords.push_back(record({records->section, records->offset + 0x70 * i}, true));
     }
-    // Focus points (unit data +0x200 count, +0x204 records of 0x100 bytes; tru.exe 0x5F0B30 / 0x5F0F70 / 0x5F1060 /
-    // 0x5F12F0 read them).
+    // Focus points (unit data +0x200 focusPointCount count, +0x204 focusPoints records of 0x100 bytes; tru.exe 0x5F0B30 FocusPoint_Gather / 0x5F0F70 FocusPoints_UpdateFadeIn / 0x5F1060 FocusPoints_UpdateFadingOut /
+    // 0x5F12F0 FocusPoint_BlendLookPoint read them).
     if (const uint32_t n = u.at<uint32_t>(*ud, 0x200); n)
         if (const auto p = u.ptr({ud->section, ud->offset + 0x204}))
             for (uint32_t i = 0; i < n; ++i) {
@@ -168,16 +168,16 @@ void decodeMarkup(Unit& u, Pointer level, CollisionMesh& out, std::vector<std::s
                 const vec3 p = vec(u, pts, 32 * size_t(k)); // +16: (0,0,1000,0) in every point seen, unknown
                 mk.points.push_back(r0 * p.x + r1 * p.y + r2 * p.z + r3);
             }
-            // 0x5C9DA0: the box's centre is the transformed points' mean, its corners their bounds less the centre
+            // 0x5C9DA0 Markup_AddUnitMarkup: the box's centre is the transformed points' mean, its corners their bounds less the centre
             vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max()), sum(0);
             for (const vec3& p : mk.points) lo = glm::min(lo, p), hi = glm::max(hi, p), sum += p;
             mk.centre = sum / float(n);
             mk.boxMin = lo - mk.centre, mk.boxMax = hi - mk.centre;
         }
-        // 0x5BE650: item +0x4C 0 takes the type's MUD bits (the markup manager's vfuncs +0x1C | +0x20 = 0x5D6F90 |
-        // 0x5D70A0); every box gets 0x8 and a closed polyline 0x4 (collision::mud) [O disassembly]
+        // 0x5BE650 Markup_InitBoxMudFlags: item +0x4C mudOverride 0 takes the type's MUD bits (the markup manager's vfuncs +0x1C | +0x20 = 0x5D6F90 TRMarkupManager::GetTypeMudFlags |
+        // 0x5D70A0 TRMarkupManager::GetTypeMudFlagsExtra); every box gets 0x8 and a closed polyline 0x4 (collision::mud) [O disassembly]
         mk.mud = (u.at<uint8_t>(*item, 0x4C) == 0 ? markupFlags(mk.type) : 0u) | (mud(mk) & 0xCu);
-        // Camera commands {u32 command, args} x 0x18 bytes (+0x64 count, +0x68 list; tru.exe 0x5FE800 -> 0x6019D0):
+        // Camera commands {u32 command, args} x 0x18 bytes (+0x64 cameraCommandCount count, +0x68 rootOffset list; tru.exe 0x5FE800 CameraMarkup_GetCommandRecord -> 0x6019D0 LaraCamera_ApplyCommandList):
         // all of them are kept (Markup::cameraCommands); command 0x12 points at one of the unit's camera records.
         if (const uint32_t nc = u.at<uint32_t>(*item, 0x64); nc && nc < 64)
             if (const auto cmds = u.ptr({item->section, item->offset + 0x68}))
@@ -223,7 +223,7 @@ uint32_t mud(const Markup& m) {
     uint32_t f = markupFlags(m.type) | 0x8u;
     if (m.points.size() >= 2) {
         const vec3 d = m.points.front() - m.points.back();
-        constexpr float e = 6.1035156e-05f; // 0x49AFA0
+        constexpr float e = 6.1035156e-05f; // 0x49AFA0 Vec3_IsZero
         if (std::abs(d.x) < e && std::abs(d.y) < e && std::abs(d.z) < e) f |= 0x4u;
     }
     return f;
@@ -248,7 +248,7 @@ CollisionMesh loadLevelCollision(const cdc::Drm& drm, std::vector<std::string>* 
     if (!terrain) throw FormatError("not a unit DRM (no Level::terrain)");
     u.need(level, 0x8C, "Level");
     u.need(*terrain, 0x18, "Terrain");
-    // Collision vertices are stored relative to the Level offset at +0x80 (render terrain, markup
+    // Collision vertices are stored relative to the Level offset at +0x80 origin (render terrain, markup
     // and portals are not); adding it aligns collision with the render terrain (COLLISION.md).
     const vec3 levelOffset = vec(u, level, 0x80);
 
@@ -270,7 +270,7 @@ CollisionMesh loadLevelCollision(const cdc::Drm& drm, std::vector<std::string>* 
             const Pointer group{groups.section, groups.offset + 0x50 * g};
             bool cameraIgnores = false, sightIgnores = false, playerIgnores = false, playerRaysSkip = false;
             if (const auto extra = u.ptr({group.section, group.offset + 0x30})) {
-                // tru.exe 0x5C2440 sets both disabled bits; 0x5C2480 confusingly returns them as IsEnabled.
+                // tru.exe 0x5C2440 TerrainGroup_SetEnabled sets both disabled bits; 0x5C2480 TerrainGroup_IsEnabled confusingly returns them as IsEnabled.
                 const uint32_t flags = u.at<uint32_t>(*extra);
                 out.groupEnabled_[g] = (flags & 4) == 0 || (flags & 8) == 0;
                 cameraIgnores = flags & 0x200;

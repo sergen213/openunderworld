@@ -44,6 +44,11 @@ running it twice). The inputs:
 | `globals.tsv` | 11 650 | One row per data address referenced from a function. Columns: section (`.data(bss)` = beyond raw data); kind (`data`, `object` = static instance of an RTTI class, `float-const`, `rdata`, `string`, `vftable`, `import`, `rtti`); name (user symbol, names CSV, repo citation, class/string/import); `nearest_named` (`name+0xNN` within 0x400 bytes, an [INFERENCE] grouping); gap to the next referenced address (a size upper bound); access widths; indexed use; reader/writer/address-taken function counts; objdump vs Ghidra agreement; top subsystems of the referencing functions; first writers/readers; repo citations; meaning (below) |
 | `structures_summary.json` | | every number quoted here |
 
+Since 2026-12-04 `structures.tsv` has two more columns, `field_name` and `type`, joined from
+`tools/ghidra/names/tru_gog_fields.csv` ([NAMES.md](NAMES.md)); cited fields the prose harvest missed are added
+as rows of source `names`. It now has 5 249 rows over 758 structures, 4 685 of them with a field name. The same
+fields are Ghidra structure types (`ApplyStructs.java`), and `globals.tsv` names come from the global names too.
+
 ## Method
 
 ### RTTI
@@ -87,12 +92,12 @@ Each step below works on the disassembly.
      up to the first `ret`; a derived constructor stores its vftable after the base constructor's.
    - That walk also gives `ctor_min_size`: the highest `this+offset+width` the constructor writes, a lower
      bound.
-3. **Allocators.** The deallocator most deleting destructors call is 0x596B10 (105), then 0x44DB20 (16)
-   and 0x5977D0 (11). Allocators are the functions with at least 3 allocation sites (step 4):
-   - 0x574940 (128 sites). It is cdc `operator new`: `[[*0xCD9CAC]+0x48]` vfunc +0x34 (size, 0) [O].
-     0x596B10 is the matching delete, vfunc +0x38 (ptr) [O].
-   - 0x427B00 (6), 0x558DA0 (5): which subsystems [U].
-   - 0x7BA2E2 (10), 0x7BA5B7 (13): inside the FMOD Ex range.
+3. **Allocators.** The deallocator most deleting destructors call is 0x596B10 cdc_OperatorDelete (105), then 0x44DB20 (16)
+   and 0x5977D0 cdc::RCObject::Destructor (11). Allocators are the functions with at least 3 allocation sites (step 4):
+   - 0x574940 cdc_OperatorNew (128 sites). It is cdc `operator new`: `[[*0xCD9CAC]+0x48]` vfunc +0x34 (size, 0) [O].
+     0x596B10 cdc_OperatorDelete is the matching delete, vfunc +0x38 (ptr) [O].
+   - 0x427B00 bfx_Alloc (6), 0x558DA0 LinearAllocator_Alloc (5): which subsystems [U].
+   - 0x7BA2E2 FMOD_MemPool_Alloc (10), 0x7BA5B7 FMOD_MemPool_AllocWrapper (13): inside the FMOD Ex range.
 4. **Allocation sites.** The scan matches this sequence:
    - `push imm` (the first argument, within 8 instructions) and `call <allocator>`;
    - then, within 30 instructions and before any unrelated call, either `mov [eax-alias],<vftable>` or
@@ -187,46 +192,46 @@ the new instance.
 
 | Field | Function | Instruction | Result |
 |---|---|---|---|
-| Intro +0x00 rotation | 0x5BCC30 | 5BCDEC `mov eax,[edi]` → 5BCDEE `mov [esi+0x30],eax` | match |
-| Intro +0x10 position | 0x5BCC30 | 5BCDA8 `mov edx,[edi+0x10]` → `[esi+0x20]` | match |
-| Intro +0x50 u16 object id | 0x5BCC30 | 5BCC7D `movzx eax,WORD PTR [edi+0x50]` | match |
-| Intro +0x52 u16 → instance +0x40 | 0x5BCC30 | 5BCD67 `mov dx,[edi+0x52]`, 5BCD6D `mov [esi+0x40],dx` | match (two checks) |
-| Intro +0x58 i32 id | 0x5BCC30 | 5BCC3F `mov esi,[edi+0x58]` | match |
-| Intro +0x71 bit 0x10 (scale) | 0x5BCC30 | 5BCE03 `test BYTE PTR [edi+0x71],0x10` | match |
-| Instance +0x30 rotation | 0x5BCC30 | 5BCDEE | match |
-| Instance +0xE0 unit | 0x5B3A20 | 5B3A56 `mov [edi+0xe0],ebx` | match |
-| Instance +0x100 → +0x78 intro data | 0x5CD1B0 | 5CD244 `mov eax,[esi+0x100]`; 5CD252 `mov edi,[eax+0x78]` | match |
-| Instance +0x1B4 fade (float) | 0x52C920 | 52CA60 `fstp DWORD PTR [esi+0x1b4]` | match |
-| Instance +0x2A0 velocity (float4) | 0x5DB370 | 5DB40D `movups [eax+0x2a0],xmm2` | match |
-| Instance +0x23C draw-group mask | 0x5B3DD0 | 5B3E23 `and [ecx+0x23c],ebp` | match |
-| Level +0x74 unit data | 0x5B3860 | 5B3872 `mov edi,[edx+0x74]` (edx = arg 1) | match |
-| Collision face +0x0E u8 flags | 0x5D3BA0 | 5D3BBB `movzx ecx,BYTE PTR [esi+0xe]` | match |
-| Render settings +0x38 far plane (float) | 0x513BE0 | 513E0A `fld DWORD PTR [ebx+0x38]` | match |
-| Texture header +0x15 u8 mips | 0x515B40 | 515BE2 `cmp BYTE PTR [eax+0x15],0` | match |
-| CameraManager +0xE4 | 0x7759F0 | 7759FE `mov eax,[edx+0xe4]`, edx = vftable | match as a **vfunc** (see below) |
-| GameTracker +0xB8 | 0x5E0050 | 5E0055 `mov al,BYTE PTR [esi+0xb8]` | **partial** |
-| CameraManager +0x54 | 0x7767C0 | 7767CD `mov edx,[edx+0x54]`; 7767D8 `call edx` | vftable +0x54 confirmed; the field +0x54 also exists (see below) |
+| Intro +0x00 rotation | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCDEC `mov eax,[edi]` → 5BCDEE `mov [esi+0x30],eax` | match |
+| Intro +0x10 position | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCDA8 `mov edx,[edi+0x10]` → `[esi+0x20]` | match |
+| Intro +0x50 u16 object id | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCC7D `movzx eax,WORD PTR [edi+0x50]` | match |
+| Intro +0x52 u16 → instance +0x40 | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCD67 `mov dx,[edi+0x52]`, 5BCD6D `mov [esi+0x40],dx` | match (two checks) |
+| Intro +0x58 i32 id | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCC3F `mov esi,[edi+0x58]` | match |
+| Intro +0x71 bit 0x10 (scale) | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCE03 `test BYTE PTR [edi+0x71],0x10` | match |
+| Instance +0x30 rotation | 0x5BCC30 INSTANCE_IntroduceInstance | 5BCDEE | match |
+| Instance +0xE0 unit | 0x5B3A20 INSTANCE_SetUnitRecursive | 5B3A56 `mov [edi+0xe0],ebx` | match |
+| Instance +0x100 → +0x78 intro data | 0x5CD1B0 TriggerVolume_TestPlayer | 5CD244 `mov eax,[esi+0x100]`; 5CD252 `mov edi,[eax+0x78]` | match |
+| Instance +0x1B4 fade (float) | 0x52C920 FX_StartInstanceFade | 52CA60 `fstp DWORD PTR [esi+0x1b4]` | match |
+| Instance +0x2A0 velocity (float4) | 0x5DB370 Instance_IntegrateVelocity | 5DB40D `movups [eax+0x2a0],xmm2` | match |
+| Instance +0x23C draw-group mask | 0x5B3DD0 INSTANCE_HideUnhideDrawGroup | 5B3E23 `and [ecx+0x23c],ebp` | match |
+| Level +0x74 unit data | 0x5B3860 Level_FindIntroByUniqueId | 5B3872 `mov edi,[edx+0x74]` (edx = arg 1) | match |
+| Collision face +0x0E u8 flags | 0x5D3BA0 WallJump_FaceIsWall | 5D3BBB `movzx ecx,BYTE PTR [esi+0xe]` | match |
+| Render settings +0x38 far plane (float) | 0x513BE0 cdc::PCScene::PCScene | 513E0A `fld DWORD PTR [ebx+0x38]` | match |
+| Texture header +0x15 u8 mips | 0x515B40 PCTexture_ReceiveData | 515BE2 `cmp BYTE PTR [eax+0x15],0` | match |
+| CameraManager +0xE4 | 0x7759F0 ScriptNative_autosplinecamera | 7759FE `mov eax,[edx+0xe4]`, edx = vftable | match as a **vfunc** (see below) |
+| GameTracker +0xB8 | 0x5E0050 MAIN_PlayGame | 5E0055 `mov al,BYTE PTR [esi+0xb8]` | **partial** |
+| CameraManager +0x54 | 0x7767C0 Script_CameraManagerSetModeBlended | 7767CD `mov edx,[edx+0x54]`; 7767D8 `call edx` | vftable +0x54 confirmed; the field +0x54 also exists (see below) |
 
 ## Mismatches and corrections found
 
 - **CameraManager "+0x54" names two different things, and both are real** [O; corrected 2026-11-16 by
   [CAMERA.md](CAMERA.md)]:
-  - vftable +0x54 = slot 21 (0x5EE190), the camera-type switch blended through the TransitionCamera. 0x7767C0
+  - vftable +0x54 = slot 21 (0x5EE190 CameraManager_SwitchTypeBlended), the camera-type switch blended through the TransitionCamera. 0x7767C0 Script_CameraManagerSetModeBlended
     calls `[edx+0x54]` with `(arg, 1)`.
-  - The field +0x54 = the committed camera mode. 0x5E7FE0 writes it and slot 2 (0x5EB190) reads it. Mode requests
-    go through slot 17 (0x5E8210).
+  - The field +0x54 = the committed camera mode. 0x5E7FE0 CameraManager_CommitMode writes it and slot 2 (0x5EB190 CameraManager_GetMode) reads it. Mode requests
+    go through slot 17 (0x5E8210 CameraManager_RequestMode).
   - So `src/game/Game.hpp:1178` (the orbit camera's mode 1 / 4 / 11 / 19 / 20) correctly describes the field, and
-    0x7767C0 / `Script.cpp:1989` describe the vfunc. The earlier "not a field" verdict here was wrong.
-  - vftable +0xE4 = slot 57 (0x5EB300) returns the camera of a type (a table at +4+4*type); 0x7759F0 calls it with 8.
+    0x7767C0 Script_CameraManagerSetModeBlended / `Script.cpp:1989` describe the vfunc. The earlier "not a field" verdict here was wrong.
+  - vftable +0xE4 = slot 57 (0x5EB300 CameraManager_GetCamera) returns the camera of a type (a table at +4+4*type); 0x7759F0 ScriptNative_autosplinecamera calls it with 8.
 - **gameTracker +0xB8 is a u8 state, not a flag** [O]:
-  - `MAIN_PlayGame` 0x5E0050 calls 0x5DAB40 only when the byte is neither 0 nor 8 (5E0055..5E0061).
-    0x5DAB40 then tests `== 0xC` (5DAB48).
-  - The global copy 0xE7F140 is written as a byte: 0 (0x5DE9E9), 8 (0x5DEA49), 0xA (0x77C29C); 0x5DFC07 compares it with 3.
-  - FUNCTIONS.md:36 ("taken when != 0") and `tru_gog.csv` (0x5E0050, "unless gameTracker+0xB8 is set")
+  - `MAIN_PlayGame` 0x5E0050 calls 0x5DAB40 GAMELOOP_ProcessModeChange only when the byte is neither 0 nor 8 (5E0055..5E0061).
+    0x5DAB40 GAMELOOP_ProcessModeChange then tests `== 0xC` (5DAB48).
+  - The global copy 0xE7F140 g_GameTrackerLevelState is written as a byte: 0 (0x5DE9E9), 8 (0x5DEA49), 0xA (0x77C29C); 0x5DFC07 compares it with 3.
+  - FUNCTIONS.md:36 ("taken when != 0") and `tru_gog.csv` (0x5E0050 MAIN_PlayGame, "unless gameTracker+0xB8 is set")
     both miss the value-8 exclusion.
-  - That `esi` in 0x5E0050 is the gameTracker comes from those docs and the 0xE7F140 writes [I].
+  - That `esi` in 0x5E0050 MAIN_PlayGame is the gameTracker comes from those docs and the 0xE7F140 g_GameTrackerLevelState writes [I].
 - **Intro +0x70..+0x73** is one table row in LEVELS.md, so the harvest indexes +0x70 and +0x73 only.
-  +0x71 (scale bit 0x10) and +0x72 (bits 0x80/0x01/0x10, all in 0x5BCC30) are separate bytes [O].
+  +0x71 (scale bit 0x10) and +0x72 (bits 0x80/0x01/0x10, all in 0x5BCC30 INSTANCE_IntroduceInstance) are separate bytes [O].
 - **Prose ambiguity:**
   - "settings +0x.." in src means the unit's *render settings* DTP, so it is indexed as `RenderSettings`.
     It is not the same record as LEVELS.md's `Level +0x70` settings DTP without further proof.
@@ -262,28 +267,28 @@ column adds the ones established in this pass.
 
 | Address | Funcs | R / W | Width | Main subsystems | Meaning |
 |---|---:|---|---|---|---|
-| 0xCD9CAC | 1 895 | 1 895 / 1 | 4 | formats, game | **memory manager pointer** [O]: set to static object 0xCDB538 by 0x59A1E0; `operator new` 0x574940 / delete 0x596B10 go through `[[p+0x48]]` vfuncs +0x34 / +0x38 |
-| 0xFADB58 | 728 | 728 / 1 | 4 | game | player data pointer: only writer is player init 0x721F80 [O]; `*(p+0x500)` larabase slots (GAMEPLAY.md:912) |
-| 0xE7F094 | 644 | 642 / 2 | 4 | game | gameTracker+0x0C, Lara's instance (GAMEPLAY.md:271); writers 0x5D3DF0 / 0x5D40C0 [O] |
-| 0x8BD7E8 | 453 | 452 / 4 | 4 | all, FMOD | `__security_cookie` [O]: 447 `/GS` prologs `mov eax,[0x8BD7E8]; xor eax,esp` |
-| 0xECFAEC / 0xECFAF0 | 223 / 187 | 185 / 2 | 4 | game AI (0x60D…–0x63C…) | [U]: compared with record fields in 0x60DD0A; a pair written by 0x63A460 / 0x63C550 |
-| 0x8B929C | 209 | 186 / 36 | 4 | FMOD | FMOD global [U] |
+| 0xCD9CAC g_MemoryManager | 1 895 | 1 895 / 1 | 4 | formats, game | **memory manager pointer** [O]: set to static object 0xCDB538 g_MemoryManagerInstance by 0x59A1E0 MEMORY_InitAllocator; `operator new` 0x574940 cdc_OperatorNew / delete 0x596B10 cdc_OperatorDelete go through `[[p+0x48]]` vfuncs +0x34 / +0x38 |
+| 0xFADB58 g_PlayerData | 728 | 728 / 1 | 4 | game | player data pointer: only writer is player init 0x721F80 PLAYER_Init [O]; `*(p+0x500)` larabase slots (GAMEPLAY.md:912) |
+| 0xE7F094 g_PlayerInstance | 644 | 642 / 2 | 4 | game | gameTracker+0x0C, Lara's instance (GAMEPLAY.md:271); writers 0x5D3DF0 GAMELOOP_ResetLevelTime / 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint [O] |
+| 0x8BD7E8 g_SecurityCookie | 453 | 452 / 4 | 4 | all, FMOD | `__security_cookie` [O]: 447 `/GS` prologs `mov eax,[0x8BD7E8]; xor eax,esp` |
+| 0xECFAEC g_AISystemStamp / 0xECFAF0 g_EnemyClock | 223 / 187 | 185 / 2 | 4 | game AI (0x60D…–0x63C…) | [U]: compared with record fields in 0x60DD0A; a pair written by 0x63A460 AI_ResetSystemStamp / 0x63C550 AI_InitSystem |
+| 0x8B929C g_FmodGlobal | 209 | 186 / 36 | 4 | FMOD | FMOD global [U] |
 | 0xE7F188 | 191 | 188 / 8 | 4 | game | `gameTracker_timeMult` ([TIMING.md](TIMING.md)) |
-| 0xE7EE50 | 173 | 173 / 1 | 4 | game, script | `GlobalInfo` pointer |
-| 0xCDA0C4 | 164 | 163 / 164 | 4 | game, fx | **free-list head** [O]: inlined `[eax]=head; head=eax` push in ~160 functions (e.g. 0x453ECC); which pool [U] |
-| 0x105BBEC | 162 | 162 / 0 | addr | FMOD | FMOD table [U] |
-| 0xCC5038 | 155 | 154 / 0 | 4 | formats, game, script | **debug/log channel** [O]: first argument of the printf-style 0x6457A0 (format strings like `NtCell::SetEnabled(%s) => Cell could not be found.`) |
+| 0xE7EE50 g_GlobalInfo | 173 | 173 / 1 | 4 | game, script | `GlobalInfo` pointer |
+| 0xCDA0C4 g_FreeListHead | 164 | 163 / 164 | 4 | game, fx | **free-list head** [O]: inlined `[eax]=head; head=eax` push in ~160 functions (e.g. 0x453ECC); which pool [U] |
+| 0x105BBEC g_FmodTable | 162 | 162 / 0 | addr | FMOD | FMOD table [U] |
+| 0xCC5038 g_DebugLogChannel | 155 | 154 / 0 | 4 | formats, game, script | **debug/log channel** [O]: first argument of the printf-style 0x6457A0 DEBUG_PrintfStub (format strings like `NtCell::SetEnabled(%s) => Cell could not be found.`) |
 | 0xAD75E4 | 154 | 154 / 2 | 4 | render | `g_pcDeviceManager` |
-| 0xFAD764 | 119 | 119 / 1 | 4 | game | [U]: pointer to an object whose +0x62C / +0x630 are read at 0x5D7B42 / 0x5D7BA9 |
-| 0xC59264 | 116 | 116 / 1 | 4 | game | game state / options (GAMEPLAY.md:4022) |
-| 0xCC4F70 / 0xCC4F6C | 114 / 71 | | 4 | script | script table with 8-byte entries (`[p+idx*8]`, 0x4A2987) [U] |
-| 0xECFB00 | 109 | 81 / 1 | 4/16 | game, collision | 16-byte value read with `movaps` (0x615636) [U] |
-| 0xFADFB0 | 107 | 107 / 3 | 4 | game | aim controller (GAMEPLAY.md:1899) |
-| 0x8C0F34 | 104 | 103 / 2 | 4 | bfx | pointer tested for null and walked by bfx code (0x407E11) [U] |
-| 0xA037F4 | 90 | 90 / 2 | 4 | game, physics | object passed as `this` to 0x4E9A80 / 0x4E9B00 [U] |
-| 0x8A9C78 | 89 | address only | | fx, game | lagged-Fibonacci RNG state (`src/game/Feedback.hpp:120`) |
+| 0xFAD764 g_PlayerTuningData | 119 | 119 / 1 | 4 | game | [U]: pointer to an object whose +0x62C / +0x630 are read at 0x5D7B42 / 0x5D7BA9 |
+| 0xC59264 g_GameState | 116 | 116 / 1 | 4 | game | game state / options (GAMEPLAY.md:4022) |
+| 0xCC4F70 g_GCHandleTable / 0xCC4F6C g_GCHandleTableAlt | 114 / 71 | | 4 | script | script table with 8-byte entries (`[p+idx*8]`, 0x4A2987) [U] |
+| 0xECFB00 g_WorldUpVector | 109 | 81 / 1 | 4/16 | game, collision | 16-byte value read with `movaps` (0x615636) [U] |
+| 0xFADFB0 g_PlayerControl | 107 | 107 / 3 | 4 | game | aim controller (GAMEPLAY.md:1899) |
+| 0x8C0F34 g_BfxHandleList | 104 | 103 / 2 | 4 | bfx | pointer tested for null and walked by bfx code (0x407E11) [U] |
+| 0xA037F4 | 90 | 90 / 2 | 4 | game, physics | object passed as `this` to 0x4E9A80 PhysicsWorld_AllocJoint / 0x4E9B00 PhysicsWorld_RemoveJoint [U] |
+| 0x8A9C78 g_LaggedFibRng | 89 | address only | | fx, game | lagged-Fibonacci RNG state (`src/game/Feedback.hpp:120`) |
 | 0xA1407C | 85 | 84 / 2 | 4 | render | `g_pcRenderDevice` |
-| 0xA02B68 | 73 | 73 / 2 | 4 | game | `InputSystem*` |
+| 0xA02B68 g_InputSystem | 73 | 73 / 2 | 4 | game | `InputSystem*` |
 
 ## Class families
 
@@ -307,7 +312,7 @@ secondary-vftable offsets are in `classes.tsv` (`secondary_vftables`).
 
 - `sizeof` for 900 of 1 015 types. 284 have a constructor lower bound only. A register-sized allocation,
   a factory, or embedded members would need data-flow (Ghidra) to resolve.
-- Allocators 0x427B00 and 0x558DA0 (subsystem unknown); pools behind the free-list head 0xCDA0C4.
+- Allocators 0x427B00 bfx_Alloc and 0x558DA0 LinearAllocator_Alloc (subsystem unknown); pools behind the free-list head 0xCDA0C4 g_FreeListHead.
 - High fan-in globals still marked [U] in the table above.
 - The original script-VM frame, script-instance and save layouts are not documented in the repo; only our
   own reimplementations are.

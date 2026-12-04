@@ -65,44 +65,44 @@ struct Reader {
         switch (x.type) {
         case PlexType::Silence: x.delay = f32(*d); break; // SoundPlexTimeIn(*(float*)data)
         case PlexType::Reference: x.id = u32(*d); break;
-        case PlexType::Wave: x.id = u32(*d); break;      // Wave_Find(data->id) (0x591220)
+        case PlexType::Wave: x.id = u32(*d); break;      // Wave_Find(data->id) (0x591220 SoundPlexWave::SoundPlexWave)
         case PlexType::Stream:                            // {char* path, u8, u8, u16 volume%} [I volume]
             x.stream = str(need(*d));
             x.volume = float(u32(at(*d, 4)) >> 16) / 100.0f;
             break;
-        case PlexType::Assignment: // 0x590970: [0] child, [1..2] delay, [3..4] volume, [14] distance [I]
+        case PlexType::Assignment: // 0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment: [0] child, [1..2] delay, [3..4] volume, [14] distance [I]
             x.delay = f32(at(*d, 4)), x.delayVar = f32(at(*d, 8));
             x.volume = f32(at(*d, 12)), x.volumeVar = f32(at(*d, 16));
             x.maxDistance = std::max(0.0f, f32(at(*d, 56)));
-            x.category = u32(at(*d, 64)); // [16]: globalsoundinfo category index unless the instance names one (0x590970)
+            x.category = u32(at(*d, 64)); // [16]: globalsoundinfo category index unless the instance names one (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment)
             [[fallthrough]];
         case PlexType::Envelope:
         case PlexType::Reaction:
             if (const auto c = ptr(*d)) x.children.push_back(node(*c, depth + 1));
             break;
-        case PlexType::Effect: // 0x58DEF0: {Plex* child, u16 type, u16, params*}
+        case PlexType::Effect: // 0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect: {Plex* child, u16 type, u16, params*}
             if (const auto c = ptr(*d)) x.children.push_back(node(*c, depth + 1));
             x.effect = effect(at(*d, 4));
             break;
-        case PlexType::Oscillator: // 0x587C60 / 0x5839E0 / 0x587CC0: {f32 rate Hz, f32 seconds, i8 waveform}
+        case PlexType::Oscillator: // 0x587C60 cdc::SoundPlexOscillator::SoundPlexOscillator / 0x5839E0 SoundPlexOscillator_PlayDSP / 0x587CC0 cdc::SoundPlexOscillator::Update: {f32 rate Hz, f32 seconds, i8 waveform}
             x.rate = f32(*d), x.delay = f32(at(*d, 4)), x.mode = u8(at(*d, 8));
             break;
-        case PlexType::ChoiceList: // {n, Plex** sounds, Plex* data, i8 mode, i8, u32 counter} (0x587920)
+        case PlexType::ChoiceList: // {n, Plex** sounds, Plex* data, i8 mode, i8, u32 counter} (0x587920 SoundPlex_CreateChoiceList)
             x.children = list(*d, depth);
             x.mode = u8(at(*d, 12));
             break;
-        case PlexType::Sequence: // {n, Plex**, ...} children in order (0x58E070)
+        case PlexType::Sequence: // {n, Plex**, ...} children in order (0x58E070 cdc::SoundPlexSequence::SoundPlexSequence)
             x.children = list(*d, depth);
             break;
-        case PlexType::Overlap: // {n, Plex**, ..., +0x14 delays?, +0x18 {value, variance}[n]} (0x58B570)
+        case PlexType::Overlap: // {n, Plex**, ..., +0x14 delays?, +0x18 {value, variance}[n]} (0x58B570 cdc::SoundPlexOverlap::SoundPlexOverlap)
             x.children = list(*d, depth);
             if (u32(at(*d, 0x14)))
                 if (const auto dl = ptr(at(*d, 0x18)))
                     for (size_t k = 0; k < x.children.size(); ++k)
                         x.delays.emplace_back(f32(at(*dl, uint32_t(8 * k))), f32(at(*dl, uint32_t(8 * k + 4))));
             break;
-        case PlexType::MaterialList: // {f32, u32 n, {u32 DTP, u16 material, u16}[n]} (0x583960)
-        case PlexType::Selector: {   // {u32 n, {u32 DTP, u32 key}[n]} (0x583490)
+        case PlexType::MaterialList: // {f32, u32 n, {u32 DTP, u16 material, u16}[n]} (0x583960 SoundPlexMaterialList_FindEntry)
+        case PlexType::Selector: {   // {u32 n, {u32 DTP, u32 key}[n]} (0x583490 SoundPlex_SelectorPick)
             const uint32_t base = x.type == PlexType::MaterialList ? 4 : 0, n = u32(at(*d, base));
             if (n > 1024) throw FormatError("soundplex: list count " + std::to_string(n));
             for (uint32_t k = 0; k < n; ++k) {
@@ -132,7 +132,7 @@ struct Reader {
                 if (count > 1024) throw FormatError("soundplex: envelope keys");
                 for (uint32_t i = 0; i < count; ++i) {
                     cv.keys.emplace_back(f32(at(*keys, 12 + 12 * i)), f32(at(*keys, 16 + 12 * i)));
-                    const uint32_t flags = u32(at(*keys, 20 + 12 * i)); // 0x590CE0: bit 0 loop start, bit 1 loop end here
+                    const uint32_t flags = u32(at(*keys, 20 + 12 * i)); // 0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope: bit 0 loop start, bit 1 loop end here
                     if (flags & 1) cv.loopStart = int32_t(i);
                     if (flags & 2) cv.loopEnd = int32_t(i);
                 }
@@ -165,12 +165,12 @@ struct Reader {
         return x;
     }
 
-    // {u16 type, u16, params*}: 0x587620 maps the type to an FMOD DSP, 0x582EC0 sets its parameters from params.
+    // {u16 type, u16, params*}: 0x587620 SOUND_CreateDspForEffectType maps the type to an FMOD DSP, 0x582EC0 SOUND_SetDspEffectParams sets its parameters from params.
     Effect effect(cdc::Pointer e) {
         Effect out;
         const uint32_t type = u32(e) & 0xFFFF;
         const auto p = ptr(at(e, 4));
-        if (!type || type > uint32_t(DspType::Reverb) || !p) return out; // 0x587620 default: no DSP
+        if (!type || type > uint32_t(DspType::Reverb) || !p) return out; // 0x587620 SOUND_CreateDspForEffectType default: no DSP
         out.type = DspType(type);
         const auto f = [&](uint32_t k) { return f32(at(*p, 4 * k)); };
         auto& q = out.param;
@@ -230,7 +230,7 @@ std::vector<uint16_t> parseOutfitList(const cdc::Drm& drm) {
         if (s.type == cdc::SectionType::Object && s.data.size() >= 4) { std::memcpy(&baseId, s.data.data(), 4); break; }
     for (uint32_t s = 0; s < drm.sections.size(); ++s) {
         if (drm.sections[s].type != cdc::SectionType::DtpData || drm.sections[s].id != baseId) continue;
-        const auto info = r.need({s, 0xC8}); // ObjectBase +0xC8: GlobalInfo
+        const auto info = r.need({s, 0xC8}); // ObjectBase +0xC8 data: GlobalInfo
         const auto list = r.need(Reader::at(info, 4));
         const uint32_t n = r.u32(list) & 0xFFFF;
         if (n > 256) throw FormatError("generalbank: outfit count");
@@ -274,7 +274,7 @@ std::vector<SfxMarker> parseSfxMarkers(const cdc::Drm& unit) {
     std::vector<SfxMarker> out;
     if (unit.sections.empty()) return out;
     Reader r{unit, {}};
-    const auto ud = r.ptr({0, 0x74}); // Level +0x74: unit data
+    const auto ud = r.ptr({0, 0x74}); // Level +0x74 unitData: unit data
     if (!ud) return out;
     const uint32_t n = r.u32(Reader::at(*ud, 0xAC));
     if (!n) return out;
@@ -331,7 +331,7 @@ std::vector<SfxMarkerTriggers::Fired> SfxMarkerTriggers::update(const std::vecto
         for (size_t k = 0; k < markers[i].triggers.size(); ++k) {
             const SfxTrigger& t = markers[i].triggers[k];
             State& s = state_[i][k];
-            auto test = [&] { // 0x586C70: true when the inside flag changed
+            auto test = [&] { // 0x586C70 SfxMarkerTrigger_TestInsideChanged: true when the inside flag changed
                 const bool inside = glm::distance(markers[i].position, player) <= t.radius;
                 const bool changed = inside != s.inside;
                 s.inside = inside;
@@ -351,7 +351,7 @@ std::vector<SfxMarkerTriggers::Fired> SfxMarkerTriggers::update(const std::vecto
     return out;
 }
 
-float rolloff(float d, float mn, float mx) { // 0x585070 (curve 1)
+float rolloff(float d, float mn, float mx) { // 0x585070 Sound_RolloffCurve (curve 1)
     if (d >= mx) return 0;
     if (d <= mn || mx <= mn) return 1;
     const float f = (mx - d) / (mx - mn);
@@ -385,7 +385,7 @@ Pcm oscillator(uint8_t wave, float hz, float seconds, uint32_t rate, uint32_t se
     return p;
 }
 
-float SoundPlayer::vary(float v, float var) { // 0x582D50: v ± var, clamped at 0
+float SoundPlayer::vary(float v, float var) { // 0x582D50 Sound_RandomVaryClampZero: v ± var, clamped at 0
     if (var == 0) return v;
     return std::max(0.0f, v + std::uniform_real_distribution<float>(-var, var)(rng_));
 }
@@ -455,7 +455,7 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
         if (p.effect.type != DspType::None) m.push_back({&p, at});
         return fire(in, p.children[0], volume, at, m, depth + 1);
     }
-    case PlexType::Oscillator: { // 0x5839E0: System::playDSP(oscillator); 0x587CC0 runs it for `delay` s at the volume
+    case PlexType::Oscillator: { // 0x5839E0 SoundPlexOscillator_PlayDSP: System::playDSP(oscillator); 0x587CC0 cdc::SoundPlexOscillator::Update runs it for `delay` s at the volume
         if (!(p.delay > 0) || !(p.rate > 0)) return 0; // the retail Oscillators have no duration: silent
         play(mixer_.play(std::make_shared<const Pcm>(oscillator(p.mode, p.rate, p.delay, mixer_.outputRate(), rng_())), pp));
         return p.delay;
@@ -508,7 +508,7 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
     }
 }
 
-// 0x587FF0: the input normalised into [inMin, inMax], through the piecewise-linear keys (0x587F10), scaled to the output.
+// 0x587FF0 SoundPlexReaction_MapValue: the input normalised into [inMin, inMax], through the piecewise-linear keys (0x587F10 SoundPlex_EvalPiecewiseLinear), scaled to the output.
 float SoundPlayer::mapValue(const Plex::Map& m, float x) {
     if (m.random) return std::uniform_real_distribution<float>(m.outMin, m.outMax)(rng_);
     if ((m.absolute && x < 0) || m.negate) x = -x;
@@ -528,7 +528,7 @@ float Plex::Curve::value(float t, float releasedAt, bool* ended) const {
     if (ended) *ended = false;
     if (keys.empty()) return 1;
     bool past = false;
-    // From value v0 at key j's time through keys j+1.. (0x587A90 moves linearly from the current value to the next key).
+    // From value v0 at key j's time through keys j+1.. (0x587A90 cdc::SoundPlexEnvelope::StepCurveKey moves linearly from the current value to the next key).
     const auto walk = [&](float u, size_t j, float v0) {
         float a = keys[j].first, va = v0;
         for (size_t k = j + 1; k < keys.size(); ++k) {
@@ -564,7 +564,7 @@ float Plex::Curve::value(float t, float releasedAt, bool* ended) const {
     return v;
 }
 
-// Envelope volume curves (param 0, Plex::Curve::value) at the node's age; one ending ends the voice (0x587A90). Reaction
+// Envelope volume curves (param 0, Plex::Curve::value) at the node's age; one ending ends the voice (0x587A90 cdc::SoundPlexEnvelope::StepCurveKey). Reaction
 // maps: output 0 multiplies the volume, output 1 adds semitones.
 bool SoundPlayer::apply(Instance& in, Voice& v) {
     float gain = 1, semitones = in.semitones;
@@ -616,7 +616,7 @@ bool SoundPlayer::busy(Handle h) const {
     return it != ends_.end() && it->second > now_ + 1e-9;
 }
 
-// 0x587B80: stopping an Envelope with a sustain or a release curve plays its release instead of cutting the voice;
+// 0x587B80 cdc::SoundPlexEnvelope::Stop: stopping an Envelope with a sustain or a release curve plays its release instead of cutting the voice;
 // pending parts never start. A second stop (or one without such an envelope) cuts.
 void SoundPlayer::stop(Handle h, float fade) {
     const auto it = instances_.find(h);

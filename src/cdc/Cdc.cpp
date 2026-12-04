@@ -221,7 +221,7 @@ std::unordered_map<uint32_t, Pointer> sectionPointers(const Drm& drm, uint32_t i
     const auto internal = rd<uint32_t>(r, 0), external = rd<uint32_t>(r, 4);
     size_t p = 20;
     for (uint32_t i = 0; i < internal; ++i, p += 8) out[rd<uint32_t>(r, p)] = {index, rd<uint32_t>(r, p + 4)};
-    // External: {lo: section:14 | patch/4 low 18}, {hi: patch/4 high 6 | target:26} (0x54EC60).
+    // External: {lo: section:14 | patch/4 low 18}, {hi: patch/4 high 6 | target:26} (0x54EC60 ResolveSection_ApplyRelocations).
     for (uint32_t i = 0; i < external; ++i, p += 8) {
         const auto lo = rd<uint32_t>(r, p), hi = rd<uint32_t>(r, p + 4);
         const uint32_t section = lo & 0x3FFF;

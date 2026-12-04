@@ -363,7 +363,7 @@ void apply(const SaveGame& save, game::World& world) {
     if (save.tailoring) world.setTailoring(*save.tailoring); // first: the units' enemies spawn with its health level
     world.setTicks(save.ticks); // before enterUnit: its stream timers count from the saved clock (waves run on it too)
     // An airborne save resumes at its checkpoint (else its unit's spawn), as tru.exe's loads always do (checkpoint
-    // restore 0x556E90): one taken mid-fall holds no place to come down on. The chapter-1 start slot of older builds held
+    // restore 0x556E90 SAVE_RestoreCheckpoint): one taken mid-fall holds no place to come down on. The chapter-1 start slot of older builds held
     // Lara on l1_cineseatop's set, 166000 units off the yacht, falling through the sky [user report].
     const bool airborne = save.player.state == game::State::Fall || save.player.state == game::State::Jump;
     bool objectLedge = false;
@@ -408,7 +408,7 @@ void apply(const SaveGame& save, game::World& world) {
     if (save.grenades) world.grenades = *save.grenades;
     world.flashlight = save.flashlight;
     world.treasureHunt = save.treasureHunt;
-    // tru.exe 0x5DE2B0: a load keeps the saved outfit (game state +0x20C), except l1_seatop forces lara_wetsuit_warm.
+    // tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit: a load keeps the saved outfit (game state +0x20C currentOutfit), except l1_seatop forces lara_wetsuit_warm.
     // A chosen costume (World::costume, not saved) still wins.
     if (!save.outfit.empty()) world.levelOutfit = save.unit == "l1_seatop" ? "lara_wetsuit_warm" : save.outfit;
     world.wear(world.costume);

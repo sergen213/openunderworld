@@ -6,8 +6,9 @@
 #   --decompile-all  additionally decompile every function into exports/decomp_all.c
 #   --exports-only   skip import/analysis, only (re)run post-scripts (default if program exists)
 #
-# Post-scripts (in order): ApplyNames (names/tru_gog.csv), ExportRtti (also labels vftables),
-# ExportFunctions, ExportStrings, ExportImports. Names/labels are saved into the project.
+# Post-scripts (in order): ApplyNames (names/tru_gog_*.csv, then the curated names/tru_gog.csv), ExportRtti
+# (also labels vftables), ApplyStructs (names/tru_gog_fields.csv + tru_gog_types.csv), ExportFunctions,
+# ExportStrings, ExportImports. Names, labels and types are saved into the project (docs/re/NAMES.md).
 #
 # Environment overrides:
 #   GHIDRA_HOME   Ghidra install (default /opt/ghidra)
@@ -32,7 +33,7 @@ for arg in "$@"; do
         --overwrite) OVERWRITE=1 ;;
         --decompile-all) DECOMPILE_ALL=1 ;;
         --exports-only) EXPORTS_ONLY=1 ;;
-        -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
@@ -41,9 +42,12 @@ done
 mkdir -p "$PROJECT_DIR" "$EXPORT_DIR" "$LOG_DIR"
 
 sha256sum "$TRU_EXE" | cut -d' ' -f1 > "$GHIDRA_WORK/input.sha256"
+NAMES=("$SCRIPT_DIR"/names/tru_gog_{library,uncited,rtti,globals,cited}.csv "$SCRIPT_DIR/names/tru_gog.csv")
 POST=(
-    -postScript ApplyNames.java "$SCRIPT_DIR/names/tru_gog.csv"
+    -postScript ApplyNames.java "${NAMES[@]}"
     -postScript ExportRtti.java "$EXPORT_DIR" apply
+    -postScript ApplyStructs.java "$SCRIPT_DIR/names/tru_gog_fields.csv" "$SCRIPT_DIR/names/tru_gog_types.csv"
+        "$REPO_ROOT/docs/re/db/functions.tsv"
     -postScript ExportFunctions.java "$EXPORT_DIR"
     -postScript ExportStrings.java "$EXPORT_DIR"
     -postScript ExportImports.java "$EXPORT_DIR"

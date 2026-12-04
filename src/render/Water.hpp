@@ -106,7 +106,7 @@ bool cameraUnderwater(const Camera& camera, std::span<const WaterVolume> volumes
 // stacked over it, i.e. whose box holds the point (p.xy, top) and reaches higher. A sea split into stacked boxes (l1_seatop
 // z -7177..1400 over l1_seafloor -48412..-6295, separate units) is one water column up to its highest surface.
 float waterColumnTop(glm::vec3 p, float top, std::span<const WaterVolume> volumes);
-// tru.exe 0x5EA200's "camera under water" for the water Lara is in (box lo..hi, wave surface `surface` at the eye): the
+// tru.exe 0x5EA200 Water_GetCameraDepthUnderSurface's "camera under water" for the water Lara is in (box lo..hi, wave surface `surface` at the eye): the
 // eye's height over that water's surface (the whole column's, waterColumnTop, when the eye is in water) and whether it
 // is under it. The exe has no bottom test; ours keeps one where no water holds the eye (a room or cave under a water box
 // stays dry), so a sea in stacked boxes stays under water below its upper box.
@@ -115,10 +115,10 @@ EyeUnder eyeUnderWater(glm::vec3 eye, glm::vec3 lo, glm::vec3 hi, float surface,
 WaterBlock waterBlock(const Camera& camera, Viewport vp, const glm::mat4& viewProj, const scene::Environment& env,
                       const FrameOptions& options);
 
-// tru.exe's under-water light rays (RENDERING.md "Under water"): the water record's grid of light columns (0x6D6640:
+// tru.exe's under-water light rays (RENDERING.md "Under water"): the water record's grid of light columns (0x6D6640 UnderwaterRays_BuildMesh:
 // the four side walls of every masked cell), hanging from the waved surface along the refracted sun (VS lib 403
-// slot 32), drawn additively into a 50 x 50 target (0x6D8C20, material +0x68, PS lib 402) that the +0x6C material adds
-// over the screen. Each column corner relights on its own clock (0x6D7CB0). The app steps it and draws it on the CPU.
+// slot 32), drawn additively into a 50 x 50 target (0x6D8C20 Water_DrawUnderwaterPass, material +0x68 raysMaterial, PS lib 402) that the +0x6C rayMaterial material adds
+// over the screen. Each column corner relights on its own clock (0x6D7CB0 UnderwaterRays_UpdateCornerClocks). The app steps it and draws it on the CPU.
 struct UnderwaterRays {
     static constexpr int kSize = 50;
     scene::Environment::WaterRays rec;
@@ -128,7 +128,7 @@ struct UnderwaterRays {
     size_t cursor = 0;
     uint32_t rng = 1;
     void reset(const scene::Environment::WaterRays& r);
-    void step(float dt); // 0x6D7CB0: 100 corners per call
+    void step(float dt); // 0x6D7CB0 UnderwaterRays_UpdateCornerClocks: 100 corners per call
     // Draws into out (Underwater::rays); false = nothing drawn (no grid, the camera above depthZ[0]). The caller only
     // asks with the camera fully below the surface. waves: the water volume's (WaterVolume::waves).
     bool draw(const Camera& camera, float aspect, const float (&waves)[4][4], std::array<uint8_t, 2500>& out);

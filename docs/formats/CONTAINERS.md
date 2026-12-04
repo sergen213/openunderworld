@@ -37,11 +37,11 @@ struct { u32 size; u32 sector; u32 specMask; u32 compressedSize; } record[count]
 | `count` = 7339; index ends at 4 + 20·7339 = 146784; first payload at sector 72 (= 147456, i.e. the index is padded to the next 2048-byte boundary). | [V-data] |
 | `hash[]` is sorted ascending; 3218 distinct hashes (1030 hashes have several records, see §1.3). 3218 is also the size of gibbed's TR8 `bigfile.filelist`. | [V-data], [S] |
 | `compressedSize` is 0 in all 7339 records. Bigfile-level compression is never used; compression lives inside payloads (CDRM, §3). | [V-data] |
-| Lookup is a binary search over `hash[]`, then a scan of equal-hash neighbours for a matching `specMask` (§1.3). `FUN_004726e0`. | [V-exe] |
+| Lookup is a binary search over `hash[]`, then a scan of equal-hash neighbours for a matching `specMask` (§1.3). `0x4726E0` ArchiveFileSystem_FindEntry. | [V-exe] |
 
 ### 1.2 Offsets and split parts
 
-- Absolute offset = `sector << 11` (×2048). Part index = `offset / 0x7FF00000`; offset within part = `offset % 0x7FF00000`. [V-exe]: `__aulldvrm(sector * 0x800, 0x7ff00000)` in `FUN_00472890` and `FUN_00473020`; `ArchiveFileSystem_Open` (`0x4730B0`) uses the same constant to count parts. [V-data]: every record resolves inside its part and no record straddles a part boundary; every CDRM record starts with the `CDRM` magic under this mapping.
+- Absolute offset = `sector << 11` (×2048). Part index = `offset / 0x7FF00000`; offset within part = `offset % 0x7FF00000`. [V-exe]: `__aulldvrm(sector * 0x800, 0x7ff00000)` in `0x472890` ArchiveFileSystem_RequestRead and `0x473020` ArchiveFileSystem_OpenFile; `ArchiveFileSystem_Open` (`0x4730B0`) uses the same constant to count parts. [V-data]: every record resolves inside its part and no record straddles a part boundary; every CDRM record starts with the `CDRM` magic under this mapping.
 - Part sizes: `.000` 2145345536, `.001` 2139930624, `.002` 2146330624, `.003` 857427968 bytes. Records reference parts 0–3. [V-data]
 - The game opens the archive as `"BIGFILE.DAT"`; `ArchiveFileSystem_Open` strips the extension and appends `.000` (literal `0x3030302e`), and logs `"Num of files in big file %d"`. [V-exe] (call in `InitArchive`, `0x473840`)
 - Yura agrees: "in Underworld and later use 0x7FF00000"; Legend/Anniversary use `0x9600000` (`Yura/OpenDialog.xaml:69-76`). [S]
@@ -55,7 +55,7 @@ struct { u32 size; u32 sector; u32 specMask; u32 compressedSize; } record[count]
 
 ### 1.4 Specialisation mask (`specMask`)
 
-**Selection rule** [V-exe]: a record matches when `(record.specMask & fs.specMask) == fs.specMask`, i.e. the record's mask must contain **all** bits of the file system's current mask (`FUN_004726e0`). The archive file system's mask is initialised to `1` (`DAT_009ce288[2] = 1` in `InitArchive`, `0x473840`) and later changed through the `SetSpecialisationMask` vtable slot. DRM sections use the same superset rule (§4.4).
+**Selection rule** [V-exe]: a record matches when `(record.specMask & fs.specMask) == fs.specMask`, i.e. the record's mask must contain **all** bits of the file system's current mask (`0x4726E0` ArchiveFileSystem_FindEntry). The archive file system's mask is initialised to `1` (`DAT_009ce288[2] = 1` in `InitArchive`, `0x473840`) and later changed through the `SetSpecialisationMask` vtable slot. DRM sections use the same superset rule (§4.4).
 
 > `ou::cdc::Bigfile::find(path, specMask)` implements this rule (default mask `kSpecEnglish` = 1); `ou::cdc::BigfileSet` puts patch.000 first (§2).
 
@@ -96,7 +96,7 @@ Interpretation:
 
 - Same layout as the bigfile (§1.1), single part. 9 records; index ends at 184; all 9 hashes also exist in `bigfile.000`. [V-data]
 - Contents: `pc-w\l2_puzzleroom.drm` (13751556 B), `pc-w\g_pda.drm` (2037679 B), `pc-w\generalbank.drm` (4445187 B), all CDRM with mask `0xFFFFFFFF`; plus the six `locals.bin` language variants with the same masks as in `bigfile.000`. [V-data]
-- **Priority** [V-exe]: `Win32_GameMain` (`0x479C80`) calls `InitPatchArchive("PATCH.000")` (`0x478930`) after language selection and aborts with `"Error loading %s"` on failure. `InitPatchArchive` opens a second `ArchiveFileSystem` and calls `MultiFileSystem::Add(fs, bReprioritize=0, bAddToFront=1)` (`0x472C50`), which shifts existing entries and inserts at index 0. The `MultiFileSystem` lookup (`FUN_00472b70`) walks entries from index 0 and returns the first one whose `FileExists` succeeds, so **patch.000 overrides bigfile**. `MultiFileSystem` entries are 0x28 bytes, entry count at `+0x57C`.
+- **Priority** [V-exe]: `Win32_GameMain` (`0x479C80`) calls `InitPatchArchive("PATCH.000")` (`0x478930`) after language selection and aborts with `"Error loading %s"` on failure. `InitPatchArchive` opens a second `ArchiveFileSystem` and calls `MultiFileSystem::Add(fs, bReprioritize=0, bAddToFront=1)` (`0x472C50` MultiFileSystem_AddFileSystem), which shifts existing entries and inserts at index 0. The `MultiFileSystem` lookup (`0x472B70` MultiFileSystem_FindArchiveWithFile) walks entries from index 0 and returns the first one whose `FileExists` succeeds, so **patch.000 overrides bigfile**. `MultiFileSystem` entries are 0x28 bytes, entry count at `+0x57C` entryCount.
 - ModLoader and TRLAU hook exactly this function to insert their own file system (ModLoader `src/ModLoader.cpp:87-94,124`; TRLAU `src/modules/ModLoader.cpp:62`). [S]
 
 ---
@@ -187,7 +187,7 @@ Sources: Templates `tr8_section.bt` [S]; cdcEngineTools `DRM/DRM.cpp:156-160` (T
 
 - First section: OBJECT in 793 DRMs (object DRMs; 793 OBJECT sections in total, so exactly one per object DRM), GENERAL in 83, PDA_MAP in 82, DTPDATA in 54, RENDERRESOURCE in 43, SHADERLIB in 1. All 82 DRMs with a dependency list start with GENERAL (probably level units). [V-data], [I] for the "level" label.
 - Texture ids: 36220 texture sections carry only 6438 distinct ids, and 2882 ids occur once. Textures are therefore duplicated across DRMs and keyed by id. [V-data]; sharing at runtime by id is [I].
-- `PDA MAP DRM "%s" Has a mesh and/or waterMesh!` and related strings (`FUN_006df600`) confirm PDA-map DRMs carry their own mesh. [V-exe]
+- `PDA MAP DRM "%s" Has a mesh and/or waterMesh!` and related strings (`0x6DF600` PDAMap_LoadDrm) confirm PDA-map DRMs carry their own mesh. [V-exe]
 
 ### 4.4 Section loading and spec masks [V-exe]
 

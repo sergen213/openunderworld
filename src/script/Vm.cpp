@@ -90,7 +90,7 @@ const Function* Program::state(uint32_t typeId, uint32_t n) const {
         if (!t->states.empty()) return n < t->states.size() ? method(t->states[n]) : nullptr;
     return nullptr;
 }
-// StartObject: Run enters state 0 of the type's state table (0x57B560); types without a table keep the older rule.
+// StartObject: Run enters state 0 of the type's state table (0x57B560 ScriptObject_Run); types without a table keep the older rule.
 const Function* Program::startup(uint32_t typeId) const {
     if (const Function* s = state(typeId, 0)) return s;
     for (const ScriptType* t = type(typeId); t; t = type(t->superId))
@@ -173,7 +173,7 @@ bool Machine::start(Instance& object, const Function& f, std::span<const Value> 
 }
 
 // The thread timer (ScriptExec +8, update 0x57E970): each update takes dt off it and runs the thread once it is no longer
-// positive; WAIT (0x57CE50 case 0x7F) adds its seconds to it, so the overshoot of one wait is taken off the next and a
+// positive; WAIT (0x57CE50 ScriptExec_Interpret case 0x7F) adds its seconds to it, so the overshoot of one wait is taken off the next and a
 // WAIT 2.0 loop runs every 2.0 s on average, not every whole tick after it. After the run a timer at or below 0 is 0.
 bool Machine::tick(float seconds) {
     if (frames_.empty()) return true;
@@ -224,7 +224,7 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
             fr.locals[l.offset] = Value::scalar(*l.init2);
             continue;
         }
-        // `marker` locals name an intro (its +0x52 marker id is what watervolumebase 0 / 2 look up): l7_yggdrasil_end's
+        // `marker` locals name an intro (its +0x52 markerId marker id is what watervolumebase 0 / 2 look up): l7_yggdrasil_end's
         // pool 8309 sets its level to marker intros 8680..8683 from locals of its constructor and its rise states.
         if (l.init && !std::strcmp(type, "marker")) {
             if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
@@ -234,8 +234,8 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
         // `damagetype` locals are constants a hit's damage class is compared with (damagetype 0): the base script of
         // l7_yggdrasil_end's Natla holds 13, Mjolnir's class, in her hit callback (vt 22).
         const bool damage = l.init && !std::strcmp(type, "damagetype");
-        // BOOL / INT / FLOAT locals start at their record's value too: the frame setup 0x57A850 constructs every local
-        // record (Function +0xC, 0x14 bytes) at frame + offset from its init (+0x10) through 0x579770 (a BOOL copies one
+        // BOOL / INT / FLOAT locals start at their record's value too: the frame setup 0x57A850 ScriptFrame_Construct constructs every local
+        // record (Function +0xC argCount, 0x14 bytes) at frame + offset from its init (+0x10 initValue) through 0x579770 ScriptLocal_ConstructFromInit (a BOOL copies one
         // byte). 6515 fn 1 (the fire volumes' side test) compares against its FLOAT local +12 = pi so.
         if (const uint8_t base = l.type & 0x8F; l.init && base >= 1 && base <= 3) {
             if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
@@ -325,7 +325,7 @@ int Machine::invoke(Instance& current, const Function& f, Value receiver, Frame&
         return v;
     };
     // A native whose receiver address is null (a member of a null object, 0x11/0x12/0x15) is skipped by the exe
-    // (0x57CE50 native call: the prototype's receiver flag set and a null receiver -> next instruction).
+    // (0x57CE50 ScriptExec_Interpret native call: the prototype's receiver flag set and a null receiver -> next instruction).
     const bool nullNative = f.native && receiver.kind == Value::Kind::Scalar && receiver.bits == 0 && !receiver.text;
     const Value receiverAddress = receiver;
     receiver = deref(receiver); // object or native value held in a local
@@ -397,14 +397,14 @@ Value Machine::valueAt(Value a) const {
 // instance data; the interpreter passes their address as receiver and as native-typed argument, 0x57DE34). Thunks
 // `handler(receiver*, argc, args*, result*)`:
 // vector  0 / 3, 1 / 4, 2 / 5 get x / y / z (0x796540 / 0x7962A0 / 0x796440); 6 / 7 / 8 set x / y / z (0x796550 /
-//         0x796560 / 0x796450); 9 copy from args[0] (0x796570, null: nothing); 10 Set(x, y, z), w = 0 (0x796460);
-//         11 length sqrt(x²+y²+z²) (0x7ABAB0); 12 scale all four by args[0] (0x7ABAF0).
-// rotation 0 between args[0] and args[1] (0x796360 -> 0x4A2F40: 0x49DA10 normalises both, h = (a + b) / 2, quaternion
-//         (a × h, a · h), normalised (0x49B000); 0x49D450 -> matrix 0x49CF90 -> euler 0x49B440: x = atan2(m12, m22),
+//         0x796560 / 0x796450); 9 copy from args[0] (0x796570, null: nothing); 10 Set(x, y, z), w = 0 (0x796460 NtVector_Native_Set);
+//         11 length sqrt(x²+y²+z²) (0x7ABAB0 NtVector_Native_Length); 12 scale all four by args[0] (0x7ABAF0 NtVector_Native_Scale).
+// rotation 0 between args[0] and args[1] (0x796360 -> 0x4A2F40 Euler_FromVectorToVector: 0x49DA10 Quat_FromVectorToVector normalises both, h = (a + b) / 2, quaternion
+//         (a × h, a · h), normalised (0x49B000 Quat_IsZero); 0x49D450 Euler_FromQuat -> matrix 0x49CF90 Matrix_FromQuaternion -> euler 0x49B440 Euler_FromMatrix: x = atan2(m12, m22),
 //         y = atan2(-m02, |(m00, m01)|), z = atan2(m01, m00) of the row-vector matrix); 1 / 2 / 3 rows 0 / 1 / 2 of its
-//         matrix (0x4A3840 / 0x4A3870 / 0x4A38A0 over 0x49D500: identity, then z, y, x applied); 4 / 7, 5 / 8, 6 / 9
+//         matrix (0x4A3840 Rotation_GetAxisX / 0x4A3870 Rotation_GetAxisY / 0x4A38A0 Rotation_GetAxisZ over 0x49D500 cdc_Matrix_Build_XYZOrder: identity, then z, y, x applied); 4 / 7, 5 / 8, 6 / 9
 //         get x / y / z; 10 / 11 / 12 set x / y / z; 13 copy; 14 Set(x, y, z); 15 z += args[0] degrees (0x7964B0,
-//         x 0.0174533). Not modelled: vector 13 / 14, rotation 16 / 17 (bool-argument engine calls 0x79D8E0 / 0x7987B0;
+//         x 0.0174533). Not modelled: vector 13 / 14, rotation 16 / 17 (bool-argument engine calls 0x79D8E0 Stub_EmptyStdcall / 0x7987B0 Stub_EmptyStdcallB;
 //         no shipped bytecode calls them).
 bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, std::span<const Value> args,
                           const Value* resultAddress, bool& ok) {
@@ -420,7 +420,7 @@ bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, 
     auto returnsVec = [&](glm::vec4 v) { return !resultAddress || setVec(valueAt(*resultAddress), v); };
     auto isNull = [](const Value& v) { return v.kind == Value::Kind::Scalar && v.bits == 0 && !v.text; };
     const auto argf = [&](size_t i) { return i < args.size() ? asFloat(load(args[i])) : 0.0f; };
-    // rotation -> matrix rows (0x49D500): column-vector R = Rx * Ry * Rz, row i of the exe's matrix = R e_i.
+    // rotation -> matrix rows (0x49D500 cdc_Matrix_Build_XYZOrder): column-vector R = Rx * Ry * Rz, row i of the exe's matrix = R e_i.
     auto rows = [&](const Value& at) {
         const glm::mat4 r = glm::rotate(glm::mat4(1), get(at, 0), glm::vec3(1, 0, 0)) *
                             glm::rotate(glm::mat4(1), get(at, 1), glm::vec3(0, 1, 0)) *
@@ -449,10 +449,10 @@ bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, 
     case 0: { // RotationBetween(a, b): both null -> nothing
         if (isNull(args[0]) && isNull(args[1])) break;
         const glm::vec3 a = glm::normalize(glm::vec3(getVec(valueAt(args[0])))), b = glm::normalize(glm::vec3(getVec(valueAt(args[1]))));
-        if (!std::isfinite(a.x + b.x)) { ok = setVec(self, glm::vec4(0)); break; } // a zero vector [I: 0x49DA10 bails out]
+        if (!std::isfinite(a.x + b.x)) { ok = setVec(self, glm::vec4(0)); break; } // a zero vector [I: 0x49DA10 Quat_FromVectorToVector bails out]
         const glm::vec3 h = (a + b) * 0.5f, xyz = glm::cross(a, h);
         glm::quat q(glm::dot(a, h), xyz.x, xyz.y, xyz.z);
-        // a = -b: no half vector; 0x49DA10 then turns pi about an axis normal to a [I: about z for a horizontal a].
+        // a = -b: no half vector; 0x49DA10 Quat_FromVectorToVector then turns pi about an axis normal to a [I: about z for a horizontal a].
         q = glm::length(q) > 1e-6f ? glm::normalize(q)
                                    : glm::angleAxis(std::numbers::pi_v<float>, std::abs(a.z) < 0.999f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0));
         const glm::mat3 r = glm::mat3_cast(q); // column-vector; the exe's row-vector m_ij = r[i][j] (glm r[column][row])
@@ -472,7 +472,7 @@ bool Machine::valueNative(const char* type, uint32_t fn, const Value& receiver, 
     return true;
 }
 
-// Builtin container methods (cdc::NativeBuiltInImpl 0x57BF90; records 0x8A7718 DYNARRAY, 0x8A7688 MAP), called by CALLU
+// Builtin container methods (cdc::NativeBuiltInImpl 0x57BF90; records 0x8A7718 kScriptDynArrayBuiltins DYNARRAY, 0x8A7688 kScriptMapBuiltins MAP), called by CALLU
 // with the stack as for a native (0x57DE34): arguments, then a result address for non-void ones, then the receiver; a
 // null receiver or a null result address skips the call. DYNARRAY: 0 Size -> int (0x574A30), 1 Clear (0x5795A0),
 // 2 Resize(int) (0x579520), 3 Remove(int) (0x57CE30: 0 <= i < count), 4 Push(value) (0x57BE50), 5 Pop (0x5795B0).
@@ -515,18 +515,18 @@ bool Machine::builtin(const Instr& in, Frame& fr) {
     };
     switch (in.builtinIndex) {
     case 0: return write(address, Value::scalar(count)); // Size
-    case 1: // Clear (0x579540: destroys every element)
+    case 1: // Clear (0x579540 ScriptDynArray_Clear: destroys every element)
         for (uint32_t i = 0; i < count; ++i) erase(i);
         count = 0;
         return true;
-    case 2: { // Resize (0x5794A0): new elements start zeroed, dropped ones are destroyed
+    case 2: { // Resize (0x5794A0 ScriptDynArray_Resize): new elements start zeroed, dropped ones are destroyed
         const uint32_t n = args[0].bits;
         if (n > kMaxElements) return unsupported(": size out of range");
         for (uint32_t i = std::min(n, count); i < std::max(n, count); ++i) erase(i);
         count = n;
         return true;
     }
-    case 3: { // Remove (0x57CE30 -> 0x57CDD0): out of range does nothing; later elements move down
+    case 3: { // Remove (0x57CE30 -> 0x57CDD0 ScriptDynArray_RemoveAt): out of range does nothing; later elements move down
         const uint32_t i = args[0].bits;
         if (i >= count) return true;
         erase(i);
@@ -795,7 +795,7 @@ Machine::Step Machine::step() {
             if (!callee) return fail();
             if (callee->native) {
                 // A null receiver drops the arguments and the result slot without a call, the result untouched
-                // (0x5766F0); a non-void native whose result address is null is not called either.
+                // (0x5766F0 ScriptVm_DropNullReceiverCallArgs); a non-void native whose result address is null is not called either.
                 const bool nullReceiver = receiver.kind == Value::Kind::Scalar && receiver.bits == 0 && !receiver.text;
                 const Value* slot = callee->returnType && fr.stack.size() > callee->argCount
                     ? &fr.stack[fr.stack.size() - callee->argCount - 1] : nullptr;
@@ -826,7 +826,7 @@ Machine::Step Machine::step() {
                 wait_ = 0;
                 return suspend();
             }
-            // A native sequence (0x57CE50 case 0x6A: 0x574960 starts its latent object, the thread waits on it) resumes
+            // A native sequence (0x57CE50 ScriptExec_Interpret case 0x6A: 0x574960 ScriptVM_StartLatentNative starts its latent object, the thread waits on it) resumes
             // after the SSEQU once it is done: l1_cine_ship_sinking vt 11 waits until cinematic 1005 is birthed, then plays.
             if (invoked == 1) {
                 ++pc;
@@ -837,8 +837,8 @@ Machine::Step Machine::step() {
         }
         case 0x7B: return done();
         case 0x77: { // START: replace this frame with a fresh fiber at the next statement boundary
-            // With a function word (0x57CE50 switch case 0x76 = op - 1: a non-null word is called on the object via
-            // 0x57AF00, then the thread goes on): plate subclasses' state 0 runs base 3938's constructor this way.
+            // With a function word (0x57CE50 ScriptExec_Interpret switch case 0x76 = op - 1: a non-null word is called on the object via
+            // 0x57AF00 ScriptVM_CallConstructorFunction, then the thread goes on): plate subclasses' state 0 runs base 3938's constructor this way.
             if (!in.ptrs.empty()) return called(direct(false, false));
             const uint32_t target = in.word + 1 + uint32_t(in.arg);
             fr.stack.clear();
@@ -850,7 +850,7 @@ Machine::Step Machine::step() {
         }
         case 0x78: case 0x79: case 0x7A:
             // TSSTART / TPSTART n start a thread at the next word and skip the parent past the block; TEND parks the
-            // thread (0x57CE50 cases 0x77-0x79). Ours run the block inline in this thread [I] (one l7 type uses them).
+            // thread (0x57CE50 ScriptExec_Interpret cases 0x77-0x79). Ours run the block inline in this thread [I] (one l7 type uses them).
             ++pc; break;
         case 0x1D: case 0x1E: { // DREF32 / DREFA: index on top, element 0 address below; null stays null
             if (fr.stack.size() < 2) return fail();
@@ -897,7 +897,7 @@ Machine::Step Machine::step() {
             if (wait_ > 0) return suspend();
             break;
         }
-        case 0x7D: { // STATE: pop the state index; tru.exe 0x57C830 ends this object's threads and enters that state
+        case 0x7D: { // STATE: pop the state index; tru.exe 0x57C830 ScriptObject_ChangeState ends this object's threads and enters that state
             if (fr.stack.empty()) return fail();
             const uint32_t n = load(pop());
             Instance& self = object;
@@ -905,7 +905,7 @@ Machine::Step Machine::step() {
             size_t k = 0;
             while (frames_[k].object != &self) ++k;
             frames_.erase(frames_.begin() + ptrdiff_t(k), frames_.end());
-            // 0x57B560 runs the state's function (type +0x40 table) as the object's new thread; state 0 is only
+            // 0x57B560 ScriptObject_Run runs the state's function (type +0x40 stateTable table) as the object's new thread; state 0 is only
             // entered by Run(). This machine's own object continues here; another object's state starts beside the
             // caller, which resumes at once.
             const Function* sf = n > 0 ? self.program->state(self.typeId, n) : nullptr;

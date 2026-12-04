@@ -100,7 +100,7 @@ std::string format(const Dst& d);
 // ---- TRU ShaderLib section (type 9) ------------------------------------------------------------
 // data: {u32 kind (0 vertex, 1 pixel), table}; table: {u32 headerBytes, u32 ?, u32 offsets[headerBytes / 4]}
 // with offsets relative to the table (~0 = no shader); each entry {u32 libHash, u16 size (incl. this header), u16 flags, u64 hash, bytecode[size - 16]}
-// (tru.exe PCShaderLib fill 0x515530, PCVertexShaderTable 0x5263A0, PCPixelShaderTable 0x526440).
+// (tru.exe PCShaderLib fill 0x515530 cdc::PCShaderLib::Fill, PCVertexShaderTable 0x5263A0, PCPixelShaderTable 0x526440).
 struct ShaderLibEntry {
     uint32_t index = 0;   // table slot (variant flags, SHADERS.md)
     uint32_t libHash = 0;

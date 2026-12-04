@@ -892,6 +892,23 @@ def namespace_or_root(name: str, root: str) -> str:
     return root
 
 
+# Prose structure names of the harvest that tru_gog_fields.csv spells differently (same record).
+FIELD_ALIASES = {
+    "ParticleEmitterDefinition": "EmitterDef", "RecordLights": "LightRecord", "MaterialBlob": "Material",
+    "CameraRecords": "CameraRecord", "SectionType8": "ScriptTypeStreamData", "PortalRecords": "Portal",
+    "DRMLoader": "DRMSectionHeader", "SectionHeader": "DRMSectionHeader", "PhysicsBody": "Body", "Capsule": "HCapsule",
+}
+
+
+def field_struct_key(struct: str) -> str:
+    """CamelCase key of a harvested structure name, as tru_gog_fields.csv writes it."""
+    if "::" in struct:
+        key = "::".join(re.sub(r"[^A-Za-z0-9_]", "", p) for p in struct.split("::"))
+    else:
+        key = "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", struct.strip()) if p) or "Unknown"
+    return FIELD_ALIASES.get(key, key)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--exe", type=Path, default=Path(os.environ.get("OU_GAME_DIR", "/mnt/1st4TB/Tomb Raider Underworld"))
@@ -1069,13 +1086,15 @@ def main() -> int:
     user_syms = {int(r["address"], 16): r["name"] for r in read_tsv(fdir / "data_symbols.tsv")
                  if r["source"] == "USER_DEFINED"}
     csv_names = {}
-    with (REPO / "tools" / "ghidra" / "names" / "tru_gog.csv").open(encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("0x"):
-                p = line.split(",")
-                v = int(p[0], 16)
-                if DATA_LO <= v <= DATA_HI:
-                    csv_names[v] = p[1]
+    for path in (REPO / "tools" / "ghidra" / "names" / "tru_gog_globals.csv",
+                 REPO / "tools" / "ghidra" / "names" / "tru_gog.csv"):  # curated last: it wins
+        with path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("0x"):
+                    p = line.split(",")
+                    v = int(p[0], 16)
+                    if DATA_LO <= v <= DATA_HI:
+                        csv_names[v] = p[1]
     rtti_addrs = set(rtti.td) | set(rtti.col) | set(rtti.chd)
     for c in rtti.chd.values():
         rtti_addrs.add(c["va"])
@@ -1212,14 +1231,39 @@ def main() -> int:
     for (struct, off) in missing:
         ck = checks[(struct, off)]
         srows.append([struct, f"0x{off:x}", ck[1], "check", "observed", 0, 0, "", ck[0], "", f"{ck[0]} {ck[2]}"])
+    # Field names (tools/ghidra/names/tru_gog_fields.csv, docs/re/NAMES.md): join on the CamelCase struct name
+    # (plus the aliases below for the harvest's prose names); fields the harvest lacks become rows of source `names`.
+    names = {}
+    with (REPO / "tools" / "ghidra" / "names" / "tru_gog_fields.csv").open(encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith(("#", "struct,")) or not line.strip():
+                continue
+            p = line.rstrip("\n").split(",", 5)
+            names[(p[0], int(p[1], 16))] = p
+    used = set()
+    for r in srows:
+        key = (field_struct_key(r[0]), int(r[1], 16))
+        p = names.get(key)
+        r += [p[2], p[3]] if p else ["", ""]
+        if p:
+            used.add(key)
+    conf_of = {"high": "observed", "medium": "stated", "low": "inference"}
+    for key in sorted(set(names) - used, key=lambda k: (k[0].lower(), k[0], k[1])):
+        p = names[key]
+        srcs = p[5][p[5].rfind("(") + 1:].rstrip(")") if p[5].endswith(")") else ""
+        srows.append([p[0], f"0x{key[1]:x}", p[5][:p[5].rfind(" (")] if srcs else p[5], "names", conf_of[p[4]],
+                      len(srcs.split("; ")) if srcs else 0, len({s.split(":")[0] for s in srcs.split("; ") if s}),
+                      srcs.replace("; ", ";"), "", "", "", p[2], p[3]])
+    srows.sort(key=lambda r: (r[0].lower(), r[0], int(r[1], 16)))
     write_tsv(a.out / "structures.tsv",
               ["struct", "offset", "meaning", "sources", "confidence", "evidence_count", "files", "evidence",
-               "cited_funcs", "disp_in_cited_funcs", "asm_check"], srows)
+               "cited_funcs", "disp_in_cited_funcs", "asm_check", "field_name", "type"], srows)
     summary["structures"] = {
         "fields": len(srows), "structs": len({r[0] for r in srows}),
         "by_source": dict(sorted(collections.Counter(s for r in srows for s in r[3].split(";")).items())),
         "by_confidence": dict(sorted(collections.Counter(r[4] for r in srows).items())),
         "with_cited_funcs": sum(1 for r in srows if r[8]),
+        "named_fields": sum(1 for r in srows if r[11]), "names_only_rows": sum(1 for r in srows if r[3] == "names"),
         "disp_found_in_a_cited_func": sum(1 for r in srows if r[9] and not r[9].startswith("0/")),
         "top_structs": dict(sorted(collections.Counter(r[0] for r in srows).items(),
                                    key=lambda kv: (-kv[1], kv[0]))[:40]),

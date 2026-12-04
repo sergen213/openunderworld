@@ -13,14 +13,14 @@ entry 0x818421 -> ___tmainCRTStartup 0x818241
 
 `Win32_GameMain` does, in order:
 
-1. Duplicates the main thread handle, `GetModuleFileNameW` check (0x479BA0), loads
+1. Duplicates the main thread handle, `GetModuleFileNameW` check (0x479BA0 Win32_CheckGameExplorer), loads
    registry settings (`Registry_LoadSettings` 0x4791D0, `Registry_LoadOptions` 0x477EA0).
 2. Command line (lower-cased, `strstr`):
    - `-setup` → mode 1 (show launcher/setup dialog, then quit without running the game)
    - `-config` → mode 2 (show dialog, then run)
-   - `-relaunchmce` → sets flag 0x9EEDCA (Media Center relaunch) [INF from name]
+   - `-relaunchmce` → sets flag 0x9EEDCA g_RelaunchMediaCenter (Media Center relaunch) [INF from name]
 3. `TIMER_Init` 0x597EE0, `InitArchive` 0x473840 (BIGFILE), language probe over 4 entries
-   at 0x890428 (fatal "No language specified"), `InitPatchArchive("PATCH.000")` 0x478930.
+   at 0x890428 g_LanguageTable (fatal "No language specified"), `InitPatchArchive("PATCH.000")` 0x478930.
 4. Single-instance: `CreateMutexW(L"TRUMUTEX")`; if another window of class `TOMBRAIDER8`
    exists it is brought forward (EnumWindows).
 5. OS/driver checks with localized message boxes (string ids 0x138D..0x1396).
@@ -30,7 +30,7 @@ entry 0x818421 -> ___tmainCRTStartup 0x818241
    pinned to CPU 0** — and `SystemParametersInfoW(0x3A/0x3B ...)` (sticky/toggle keys off).
 8. Loop: `CreateGameWindow` 0x4790A0 (class `TOMBRAIDER8`, `WS_POPUP|WS_SYSMENU`, title
    "Tomb Raider: Underworld", WndProc `MainWndProc` 0x478BC0, cursor clipped), `Win32_InitRenderDevice`
-   0x478640 (`g_pcDeviceManager` vt+0 with the settings block 0x890388, installs `DeviceCallback`), then `MainG2(0)` 0x5E0190 at normal priority; on device-creation failure a
+   0x478640 Win32_InitRenderDevice (`g_pcDeviceManager` vt+0 with the settings block 0x890388 g_PCSettings, installs `DeviceCallback`), then `MainG2(0)` 0x5E0190 at normal priority; on device-creation failure a
    message box and the setup dialog are shown again.
 9. Shutdown: save registry (`Registry_SaveSettings` 0x4796B0), restore accessibility keys.
 
@@ -51,7 +51,7 @@ MainG2 0x5E0190:
 
 `MAIN_ProcessMainState` switches on `mainTracker.mainState`: 1 = play
 (`MAIN_PlayGame` 0x5E0050 → `GAMELOOP_Frame` 0x5DFFE0), 2/5/6/7/9/10 = other states
-(load, menu, etc. — not yet named), 8 = quit (sets `+0xC`).
+(load, menu, etc. — not yet named), 8 = quit (sets `+0xC` quitFlag).
 
 `GAMELOOP_Frame` 0x5DFFE0 = `GAMELOOP_Process` 0x5DFBE0 → `STREAM_PollLoadQueue` →
 `GAMELOOP_DrawFrame` 0x5DA1C0 → `GAMELOOP_UpdateTime` 0x5DA230 → `gameTracker+0x24++`.
@@ -59,9 +59,9 @@ So the timing for frame N+1 is computed **after** frame N is simulated and drawn
 [TIMING.md](TIMING.md).
 
 `MainG2_PlatformUpdate` 0x47AFD0: passes `dt_seconds = arg/30` to two sound/stream
-updaters (0x5904D0, 0x5954D0), updates input/jobs (0x4AAFF0, 0x4AFF70, 0x4AB030, 0x4B05B0,
-0x778820, 0x77A020), `0x5790B0(gameTracker.timeMult/30)`, ticks the script manager
-(0xCC4F80), then `PumpWindowMessages` 0x47AC30 (`PeekMessageW`/`GetMessageW`/
+updaters (0x5904D0 Sound_DrainPendingQueue_guess, 0x5954D0 Sound_Update), updates input/jobs (0x4AAFF0 Script_GetStoreA13EF4, 0x4AFF70 Input_DispatchScriptEvents_guess, 0x4AB030 Script_GetStoreA13F14, 0x4B05B0,
+0x778820 MainG2_GetGlobalFAE844, 0x77A020 NtPlayerSensor_UpdateAll), `0x5790B0(gameTracker.timeMult/30)`, ticks the script manager
+(0xCC4F80 g_ScriptGC), then `PumpWindowMessages` 0x47AC30 (`PeekMessageW`/`GetMessageW`/
 `DispatchMessageW`; `Sleep(100)` while minimized/inactive; device-lost re-setup dialog).
 
 ## Configuration [OBS]
@@ -72,11 +72,11 @@ HKEY from caller):
 | Key | Values (loader / saver) |
 |---|---|
 | (root) | SfxVolume, MusicVolume, VoVolume, DontSleepOnFocusLoss, DontPauseOnFocusLoss, DisableForceFeedback, UseReverb, EAXSupport, MouseSensitivity, Topmost, LanguageString, SKUType, FullInstall (`Registry_LoadSettings` 0x4791D0 / `Registry_SaveSettings` 0x4796B0); AimY/XInverted, CameraY/XInverted, CombatMode, Vibration, Language, SubtitleLanguage (`Registry_LoadOptions` 0x477EA0 / `Registry_SaveOptions` 0x478010) |
-| `\Graphics` | AdapterID, AdapterIdentifier, FullscreenModeID, Fullscreen, Lock\*Window\*, AspectRatio, TextureDetail, Brightness, AntiAliasing, EnableFullscreenEffects, EnableDepthOfField, EnableVSync, EnableTripleBuffer, EnableShadows, EnableWaterFX, EnableReflection, EnableVolumetricFX, BestTextureFilter, Disable\* driver workarounds, UseRefDevice, UseD3DFPUPreserve, CreateGameFourCC, PresentationIntervalTwo, ... (`PCDisplaySettings_LoadFromRegistry` 0x51E120 / `_SaveToRegistry` 0x51DA80; in-memory block at 0x890388, 0x15 dwords) |
-| `\Input` | key bindings (0x47AF20 / 0x478230) |
+| `\Graphics` | AdapterID, AdapterIdentifier, FullscreenModeID, Fullscreen, Lock\*Window\*, AspectRatio, TextureDetail, Brightness, AntiAliasing, EnableFullscreenEffects, EnableDepthOfField, EnableVSync, EnableTripleBuffer, EnableShadows, EnableWaterFX, EnableReflection, EnableVolumetricFX, BestTextureFilter, Disable\* driver workarounds, UseRefDevice, UseD3DFPUPreserve, CreateGameFourCC, PresentationIntervalTwo, ... (`PCDisplaySettings_LoadFromRegistry` 0x51E120 / `_SaveToRegistry` 0x51DA80 PCDisplaySettings_SaveToRegistry; in-memory block at 0x890388 g_PCSettings, 0x15 dwords) |
+| `\Input` | key bindings (0x47AF20 Config_LoadInputBindings / 0x478230 Input_SaveBindingsToRegistry) |
 
 Also read: `HKLM\SOFTWARE\Microsoft\Direct3D\LoadDebugRuntime` (`PCDeviceManager_ctor`
-0x523810) and the Explorer Shell Folders key (saves location, 0x78B340).
+0x523810 PCDeviceManager_ctor) and the Explorer Shell Folders key (saves location, 0x78B340 Win32_QueryShellFolder).
 
 ## Direct3D 9 device [OBS]
 
@@ -93,5 +93,5 @@ Also read: `HKLM\SOFTWARE\Microsoft\Direct3D\LoadDebugRuntime` (`PCDeviceManager
   `D3DERR_DEVICENOTRESET` → `Reset` with the saved present parameters.
 * Vertex declarations: only `PCStreamDecl_CreateD3DResource` 0x528DB0 calls
   `IDirect3DDevice9::CreateVertexDeclaration` (vt+0x158); declarations are built by
-  `PCStreamDecl_CreateFromVertexDecl` 0x529020 (callers 0x50EE60 model, 0x510DD0 terrain,
-  0x5033E0). Details in [FILESYSTEM.md](FILESYSTEM.md#render-resources).
+  `PCStreamDecl_CreateFromVertexDecl` 0x529020 (callers 0x50EE60 PCModelDrawable_DrawGeometry model, 0x510DD0 cdc::PCTerrainDrawable::Draw terrain,
+  0x5033E0 cdc::PCNGAPrimitive::Draw). Details in [FILESYSTEM.md](FILESYSTEM.md#render-resources).

@@ -1,4 +1,4 @@
-// Combat: Lara's health (tru.exe 0x6F5030 / 0x6F5160 / 0x702FC0 family), death and respawn, dual pistols
+// Combat: Lara's health (tru.exe 0x6F5030 PLAYER_TakeDamage / 0x6F5160 Health_Tick / 0x702FC0 Health_ApplyFallDamage family), death and respawn, dual pistols
 // (stats from wp_handgun / pr_handgunbullet, aim grid + fire clips from wp_handgun.drm), lock-on targeting
 // (Lara's targeting tiers) and hitscan. Numbers and provenance: Combat.hpp, docs/GAMEPLAY.md "Combat".
 #include "game/Combat.hpp"
@@ -19,9 +19,9 @@ namespace ou::game {
 
 namespace {
 constexpr float kPi = 3.14159265f;
-constexpr int kPriority[] = {0, 1, 2, 4, 3, 5, 4, 4, 5, 4, 4}; // tru.exe DAT_0085de28
+constexpr int kPriority[] = {0, 1, 2, 4, 3, 5, 4, 4, 5, 4, 4}; // tru.exe 0x85DE28 kDamageTypePriority
 int priority(int type) { return type >= 0 && type < int(std::size(kPriority)) ? kPriority[type] : 0; }
-// tru.exe 0x6E79D0: from + (to - from) * ((1 - e) t + e t^3), t clamped to [0, 1].
+// tru.exe 0x6E79D0 Math_EaseCubicBlend: from + (to - from) * ((1 - e) t + e t^3), t clamped to [0, 1].
 float ease(float t, float from, float to, float e) {
     if (t <= 0) return from;
     if (t >= 1) return to;
@@ -39,7 +39,7 @@ float angleBetween(glm::vec3 a, glm::vec3 b) {
 }
 
 // Per weapon: Lara's clips in its DRM and their lengths [O] (keys at 30 Hz). The shot is the fire clip's animation event
-// 0x75 (0x716F30 -> message 0x19B -> fire 0x6C9E50), at frame 0 of every such clip [O]; the next shot waits for the clip
+// 0x75 (0x716F30 Player_HandleAnimEvent -> message 0x19B -> fire 0x6C9E50 Weapon_Fire), at frame 0 of every such clip [O]; the next shot waits for the clip
 // to end (WeaponDef::refire, decoded from the clip's length).
 // - pistols: one shot per wp_handgun's combat_fire_overlay / _left (8 keys, 0x75 at frame 0, hand byte 0 / 1; the
 //   DRM's anim patterns 0 / 83 play them, while combat_pistol_RfireA/LfireA (10 keys, also carrying a 0x75) have no
@@ -92,9 +92,9 @@ constexpr float kHammerShot = 10 / 30.0f, kHammerSwimShot = 12 / 30.0f, kHammerP
 const float kHammerCols[] = {-52 * kPi / 180, 0, 32 * kPi / 180};
 constexpr float kPump = 25.0f / 30.0f;                                   // combat_shotgun_pump
 constexpr float kSubEquip = 17.0f / 30.0f, kSubUnequip = 19.0f / 30.0f; // speargun under water
-// DeathState (0x75AA50 entry, 0x75AF90 process): at once the screen wipe 10 fades to black over 90 frames
+// DeathState (0x75AA50 DeathState_Entry entry, 0x75AF90 DeathState_Process process): at once the screen wipe 10 fades to black over 90 frames
 // (GAMELOOP_SetScreenWipe(10, 100, 90); 210 for death type 1, or the request's own count [U: which deaths those are]);
-// when it is done, 0x6F55A0 reloads the checkpoint (flag 0x80000), whose level load clears the wipes (0x52E850).
+// when it is done, 0x6F55A0 Player_RequestCheckpointRestore reloads the checkpoint (flag 0x80000), whose level load clears the wipes (0x52E850 GAMELOOP_ClearScreenWipes).
 constexpr float kDeathFade = 90 / 30.0f;
 constexpr float kShoulderHeight = 418.0f; // bind-pose shoulder joints 53 / 78 above the feet
 constexpr float kDeg = kPi / 180;
@@ -216,15 +216,15 @@ Handling handling(const AnimLibrary& lib, const PlayerState& s, Weapon w) {
     return {std::string(in.equipClip), std::string(in.unequipClip), std::string(in.reloadClip), in.equip, in.unequip, in.reload};
 }
 
-// Health packs (g_healthpack data; use = gadget fnC 0x6CBB20): heal +0xF0 = 640 through 0x6F4EF0 (clamped to max),
+// Health packs (g_healthpack data; use = gadget fnC 0x6CBB20 Healthpack_HandleMessage): heal +0xF0 = 640 through 0x6F4EF0 Player_Heal (clamped to max),
 // cooldown +0xEA = 60 frames [I 30 Hz]; no full-health check in the exe.
 constexpr float kHealthPackHeal = 640.0f, kHealthPackCooldown = 2.0f;
 // Adrenaline numbers: AdrenalineTuning (Lara data) and the enemy's HeadShotMove; the pip is [I] (Aim.cpp).
 
 bool swimHit(State s) { return s == State::SwimUnder || s == State::Surfacing || s == State::SwimDive || s == State::SwimDodge || s == State::Hit; }
 // Guns out on the ground (and in a hit reaction) and in the water. tru.exe's weapon stats carry no under-water flag
-// (S+0x88: 0x80 infinite, 0x40, 0x20 dual, 0x08 two-handed) and every wp_* DRM has Lara's submerged and surface equip /
-// unequip clips, a `fire_submerged` gun clip and (bullets) an under-water damage record (ammo +0x84) [O data]; the
+// (S+0x88 flags: 0x80 infinite, 0x40, 0x20 dual, 0x08 two-handed) and every wp_* DRM has Lara's submerged and surface equip /
+// unequip clips, a `fire_submerged` gun clip and (bullets) an under-water damage record (ammo +0x84 underwaterRecord) [O data]; the
 // chart has under-water aim sets for one-handed guns, two-handed guns and Mjolnir (requests 924 / 926 / 925). So every
 // weapon can be drawn and fired while swimming [I: no refusal found in the exe; the walkthrough calls the spear gun
 // the best under-water choice, not the only one]. Not during the surface dive, the entry splash or the climb out.
@@ -282,7 +282,7 @@ T rd(std::span<const uint8_t> d, size_t o) {
     if (o + sizeof(T) <= d.size()) std::memcpy(&v, d.data() + o, sizeof(T));
     return v;
 }
-// The ObjectBase animation list (+0x54 count, +0x58 {i16 anim, i16, u32 event-list DTP id, char* name}) -> each clip's
+// The ObjectBase animation list (+0x54 animCount count, +0x58 animList_58 {i16 anim, i16, u32 event-list DTP id, char* name}) -> each clip's
 // event list (DTP: u32 header, records {u16 info, u16 frame, ...} of 8 + (info >> 12) * 4 bytes until 0xFFFF; EFFECTS.md):
 // the command records (info & 3 == 2), {record +8, frame}, by clip name.
 std::map<std::string, std::vector<std::pair<int, int>>, std::less<>> clipCommands(const ObjectData& o) {
@@ -334,12 +334,12 @@ float Health::fallDamage(float h, const std::array<float, 3>& at) const {
     return 0;
 }
 
-// lara.drm's 106 jump query records (object data +0xDE8): +0xC4 points at one of three triples [O-data]: the player
+// lara.drm's 106 jump query records (object data +0xDE8 markupQueries): +0xC4 fallDamageTriple points at one of three triples [O-data]: the player
 // data's own (1280.03 / 1817.32 / 2215.55: the ground, running, wall, hang-up q10 and DICE-up q31 jumps, the run q56, ...)
 // or 1912.14 / 2449.43 / 2847.66 (the hang side / back jumps q7 / q8 / q9, ladder q21..q23, DICE sides q28..q30, poles
 // q32..q36, q38, the fall states' q44 / q46 / q47, q51, q64, q69..q71, q98, q106), or 1343.24 / 1817.32 / 2215.55 (q107);
 // the queries without a record keep the player data's. tru.exe under Wine (2026-11-20, l4_ballcourt, Contradict11-wine/
-// ref): with +0xA84 written to q44 a fall from rest of 1500 does no damage and one of 2000 does 81.7 (= this triple),
+// ref): with +0xA84 jumpQuery written to q44 a fall from rest of 1500 does no damage and one of 2000 does 81.7 (= this triple),
 // with the level's q45 the same fall of 1500 does 204.8 (= the player data's) [O-runtime].
 std::array<float, 3> Health::fallHeights(int query) const {
     switch (query) {
@@ -354,7 +354,7 @@ std::array<float, 3> Health::fallHeights(int query) const {
 
 void Health::hurt(float amount, int type) {
     value_ -= amount;
-    regenStart_ = now_ + t_.regenDelaySeconds; // 0x6E7880(1)
+    regenStart_ = now_ + t_.regenDelaySeconds; // 0x6E7880 Health_ResetRegenTimer(1)
     regenBase_ = value_;
     invuln_ = t_.invulnSeconds;
     lastType_ = type;
@@ -385,7 +385,7 @@ void Health::tick(float dt) {
             const float frac = float(now_ - regenStart_) / t_.regenDurationSeconds;
             const float target = std::min(cap, ease(frac, 0, cap, t_.regenEase) + regenBase_);
             if (value_ <= target) delta = target - value_;
-            else regenStart_ = now_, regenBase_ = value_; // 0x6E7880(0)
+            else regenStart_ = now_, regenBase_ = value_; // 0x6E7880 Health_ResetRegenTimer(0)
         }
         if (value_ > t_.max) // overheal decays to max over overhealDecaySeconds
             delta = std::max(-(t_.max * t_.overhealMax - t_.max) / t_.overhealDecaySeconds * dt, t_.max - value_);
@@ -457,7 +457,7 @@ WeaponDef weaponDefaults(Weapon w) {
         d.wetDamage[0] = 23, d.wetDamage[1] = 23, d.wetDamage[2] = 18;
         d.refire = 3 / 30.0f;
         break;
-    case Weapon::Tranquilizer: // pr_tranquilizerdart: a projectile (mode 2) whose +0x1C is the 500 dose
+    case Weapon::Tranquilizer: // pr_tranquilizerdart: a projectile (mode 2) whose +0x1C falloffStart is the 500 dose
         d.object = "wp_tranq", d.ammo = "pr_tranquilizerdart", d.ammoSlot = 3, d.maxReserve = {25, 15, 10}, d.clip = 1;
         d.hand = {5, 7}, d.stow = {15, 6}, d.muzzleMarker = -15;
         d.infinite = d.dual = false, d.shortRange = 4000, d.maxRange = 6000, d.spreadDeg = d.maxSpreadDeg = 5, d.mode = 2;
@@ -471,7 +471,7 @@ WeaponDef weaponDefaults(Weapon w) {
     return d;
 }
 
-// The secondary of each chapter's level loadout list (level settings +0x2B4, GAMEPLAY.md "Collectibles"); the
+// The secondary of each chapter's level loadout list (level settings +0x2B4 loadoutList, GAMEPLAY.md "Collectibles"); the
 // prologue runs in Croft Manor's units (their list: wp_handgun, wp_shotgun).
 Weapon chapterSecondary(int chapter) {
     static constexpr Weapon k[] = {Weapon::Shotgun, Weapon::Speargun, Weapon::Uzi, Weapon::Shotgun, Weapon::Tranquilizer,
@@ -603,7 +603,7 @@ std::optional<IkTuning> loadIkTuning(const cdc::BigfileSet& bf) {
 std::optional<WeaponDef> loadWeapon(const cdc::BigfileSet& bf, std::string_view object) {
     const auto w = objectData(bf, object);
     if (!w) return std::nullopt;
-    constexpr uint32_t S = 0xE0; // stats block (query 0x36, 0x6C1CF0)
+    constexpr uint32_t S = 0xE0; // stats block (query 0x36, 0x6C1CF0 Weapon_QueryStats)
     const auto slot = w->at<uint8_t>(S + 0x04);
     const auto pellets = w->at<int8_t>(S + 0x05), clip = w->at<int8_t>(S + 0x0B);
     const auto ammoId = w->at<int16_t>(S + 0x06);
@@ -622,7 +622,7 @@ std::optional<WeaponDef> loadWeapon(const cdc::BigfileSet& bf, std::string_view 
     if (ammoName == names.end()) return std::nullopt;
     const auto ammo = objectData(bf, ammoName->second);
     if (!ammo) return std::nullopt;
-    constexpr uint32_t R = 0x18, R2 = 0x84; // fire-mode records (0x69E770: +0x84 while instance +0x131 is set [I under water])
+    constexpr uint32_t R = 0x18, R2 = 0x84; // fire-mode records (0x69E770 Weapon_GetFireModeRecord: +0x84 underwaterRecord while instance +0x131 underWater is set [I under water])
     const auto mode = ammo->at<int32_t>(R);
     if (!mode) return std::nullopt;
     const auto d0 = ammo->at<float>(*mode == 2 ? R + 0x1C : R + 4), d1 = ammo->at<float>(*mode == 2 ? R + 0x1C : R + 0x10),
@@ -639,7 +639,7 @@ std::optional<WeaponDef> loadWeapon(const cdc::BigfileSet& bf, std::string_view 
     if (def.ammoSlot >= 0) { // Lara's reserve tables: u16 per slot, a column per ammunition capacity level
         const auto lara = objectData(bf, "lara");
         for (size_t l = 0; l < 3; ++l) {
-            constexpr uint32_t kMax[3] = {0x868, 0x87C, 0x872}, kStart[3] = {0x848, 0x85C, 0x852}; // 0x6EEAE0, 0x6EE930
+            constexpr uint32_t kMax[3] = {0x868, 0x87C, 0x872}, kStart[3] = {0x848, 0x85C, 0x852}; // 0x6EEAE0 Tailoring_GetAmmoMaxAmount, 0x6EE930 Tailoring_GetAmmoStartAmount
             const auto max = lara ? lara->at<uint16_t>(kMax[l] + 2 * uint32_t(def.ammoSlot)) : std::nullopt;
             const auto start = lara ? lara->at<uint16_t>(kStart[l] + 2 * uint32_t(def.ammoSlot)) : std::nullopt;
             if (!max || !start) return std::nullopt;
@@ -652,7 +652,7 @@ std::optional<WeaponDef> loadWeapon(const cdc::BigfileSet& bf, std::string_view 
     def.spreadDeg = *spread, def.maxSpreadDeg = *maxSpread, def.spreadPerShot = *perShot, def.spreadRecovery = *recovery;
     def.mode = *mode;
     if (*mode == 1) def.hitClass = ammo->at<int32_t>(R + 8).value_or(0), def.hitType = ammo->at<int32_t>(R + 0xC).value_or(1);
-    else def.hitClass = 4, def.hitType = 0; // 0x6C9670 posts every projectile hit as class 4, type 0
+    else def.hitClass = 4, def.hitType = 0; // 0x6C9670 Projectile_OnHit posts every projectile hit as class 4, type 0
     if (*mode == 2) {
         const auto speed = w->at<float>(S + 0x10), g0 = ammo->at<float>(R + 0x4C), g1 = ammo->at<float>(R2 + 0x4C);
         if (!speed || !g0 || !g1) return std::nullopt;
@@ -705,8 +705,8 @@ std::optional<GrenadeTuning> loadGrenadeTuning(const cdc::BigfileSet& bf) {
     if (!g || !p) return std::nullopt;
     const auto max0 = g->at<int16_t>(0xE6), max1 = g->at<int16_t>(0xE4), max2 = g->at<int16_t>(0xE2), cooldown = g->at<int16_t>(0xEA);
     const auto vz = g->at<float>(0x10C), gravity = g->at<float>(0x110), lo = g->at<float>(0x134), hi = g->at<float>(0x138);
-    // pr_grenade explosion record (+0x44 = 2): +0x48 damage, +0x4C radius, +0x50 edge damage, +0x58 / +0x5C knock speeds,
-    // +0x80 frames (0x69F1E0 parameters [I mapping])
+    // pr_grenade explosion record (+0x44 kind = 2): +0x48 damage, +0x4C radius, +0x50 edgeDamage edge damage, +0x58 knockSpeed0 / +0x5C knockSpeed1 knock speeds,
+    // +0x80 frames (0x69F1E0 Combat_AreaHit parameters [I mapping])
     const auto kind = p->at<int32_t>(0x44), fuse = p->at<int32_t>(0x80);
     const auto dmg = p->at<float>(0x48), radius = p->at<float>(0x4C), edge = p->at<float>(0x50);
     const auto imp = p->at<float>(0x58), edgeImp = p->at<float>(0x5C);
@@ -733,7 +733,7 @@ std::optional<GrappleTuning> loadGrappleTuning(const cdc::BigfileSet& bf) {
 }
 
 std::optional<DifficultyTable> loadDifficulty(const cdc::BigfileSet& bf) {
-    const auto g = objectData(bf, "generalbank"); // its object data is GlobalInfo (tru.exe DAT_00e7ee50)
+    const auto g = objectData(bf, "generalbank"); // its object data is GlobalInfo (tru.exe 0xE7EE50 g_GlobalInfo)
     if (!g) return std::nullopt;
     const auto ptrs = cdc::sectionPointers(g->drm, g->section);
     const auto table = ptrs.find(g->offset + 0x24);
@@ -779,7 +779,7 @@ std::optional<float> rayCapsule(glm::vec3 ro, glm::vec3 rd, glm::vec3 base, floa
 }
 
 // ---- World: damage, hit reactions, death --------------------------------------------------------
-// Hit reactions: tru.exe picks the clip in Lara's anim graph from the attacker's angle to her heading (0x6EB250;
+// Hit reactions: tru.exe picks the clip in Lara's anim graph from the attacker's angle to her heading (0x6EB250 Lara_SetHitReactAngle;
 // thresholds not decoded) and mirrors for the other side (flag 0x20). Ours [I]: light (type 1) hit_light_*,
 // heavy (2) hit_medium*; front within 45 deg of her heading, back beyond 135, else side (no mirroring: the side /
 // right clip plays for both sides); swimming the *_swim variants. Only on the ground or swimming, and only when
@@ -794,7 +794,7 @@ int hitReaction(int damageClass, float damage) {
 bool World::damageLara(float amount, vec3 from, int type) {
     const int react = hitReaction(type, amount);
     const bool hurt = health_.damage(amount, type);
-    if (hurt) endHeadShot(); // 0x71F1D0 message 0x11C -> 0x718FD0: a hit on her ends the move
+    if (hurt) endHeadShot(); // 0x71F1D0 PlayerSM::HandleMessage message 0x11C -> 0x718FD0 HeadShot_End: a hit on her ends the move
     if (!hurt || health_.dead() || !react) return hurt;
     const PlayerState& s = player_.state();
     const bool swim = s.water >= 0;
@@ -806,7 +806,7 @@ bool World::damageLara(float amount, vec3 from, int type) {
     const int dir = a <= 45 * kDeg ? 0 : a >= 135 * kDeg ? 1 : 2;
     static constexpr std::string_view kLight[] = {"hit_light_front", "hit_light_back", "hit_light_side"};
     static constexpr std::string_view kHeavy[] = {"hit_mediumfront", "hit_mediumback", "hit_mediumright"};
-    // 0x6EB320: the anim graph's mirror flag 0x20 is set when the attacker's angle from her heading is positive (her left)
+    // 0x6EB320 Lara_StartHitReaction: the anim graph's mirror flag 0x20 is set when the attacker's angle from her heading is positive (her left)
     player_.hitReact(std::string(react == 2 ? kHeavy[dir] : kLight[dir]) + (swim ? "_swim" : ""), rel > 0);
     return hurt;
 }
@@ -817,8 +817,8 @@ void World::kill() { health_.damage(health_.value(), kDamageKill); }
 std::optional<std::pair<int, glm::mat4>> World::gunMount(Weapon w, int hand) const {
     const CombatState& c = combat_;
     const WeaponDef& d = anims_.weapons[size_t(w)];
-    // [O] the gun goes into her hand on the equip clip's event 0x76 / 0x77 / 0x78 (0x6F64C0) and back on the unequip
-    // clip's 0x74 (0x6E8FC0); without the data half way through [I].
+    // [O] the gun goes into her hand on the equip clip's event 0x76 / 0x77 / 0x78 (0x6F64C0 Weapon_MountInHand) and back on the unequip
+    // clip's 0x74 (0x6E8FC0 Player_HolsterHeldItem); without the data half way through [I].
     const bool inHand = [&] {
         if (w != c.weapon) return false;
         const Handling hd = handling(anims_, player_.state(), w);
@@ -900,10 +900,10 @@ void World::equipWeapon(Weapon w) {
     c.secondary = w;
 }
 
-// tru.exe 0x7198D0 (player message 0x23 at a level start): the level's weapon list (GAMEPLAY.md "Collectibles":
+// tru.exe 0x7198D0 Player_GiveLevelLoadout (player message 0x23 at a level start): the level's weapon list (GAMEPLAY.md "Collectibles":
 // wp_handgun + one secondary; the last entry gives way to the weapon chosen for a level started from the menu,
-// 0xE7F204 with player +0x7F0), then 0x6F57F0(1): every ammunition slot's count = its start amount at the
-// AMMUNITION CAPACITY level (0x6EE930), its maximum 0x6EEAE0. Clips full [I: the guns are born loaded].
+// 0xE7F204 g_ChosenStartWeaponId with player +0x7F0 startedFromMenu), then 0x6F57F0 Player_RefillAmmoSlots(1): every ammunition slot's count = its start amount at the
+// AMMUNITION CAPACITY level (0x6EE930 Tailoring_GetAmmoStartAmount), its maximum 0x6EEAE0 Tailoring_GetAmmoMaxAmount. Clips full [I: the guns are born loaded].
 void World::chapterLoadout(int chapter, std::optional<Weapon> chosen) {
     CombatState& c = combat_;
     const auto level = size_t(std::clamp(tailoring_.ammo, 0, 2));
@@ -1068,7 +1068,7 @@ int World::relicsFound() const {
     return n;
 }
 
-// 0x6E7990: GlobalInfo difficulty table[level] +8 x Lara data +0x44 x (0x5D6170: found[relics] / total[relics] + 1).
+// 0x6E7990 Player_GetMaxHealth: GlobalInfo difficulty table[level] +8 x Lara data +0x44 healthScale x (0x5D6170 Rewards_GetRelicHealthFactor: found[relics] / total[relics] + 1).
 float World::maxHealth() const {
     return HealthTuning{}.max * anims_.difficulty.healthScale[size_t(std::clamp(tailoring_.laraHealth, 0, 2))] *
            (1.0f + float(relicsFound()) / float(kRelicCount));
@@ -1135,11 +1135,11 @@ std::vector<Damageable*> World::candidates(bool hard) const {
     };
     const auto byDist = [](const C& c) { return c.d3; };
     const auto byCam = [](const C& c) { return c.cam; };
-    if (hard) { // +0x480: three tiers, the first non-empty one wins
+    if (hard) { // +0x480 targetCriteria: three tiers, the first non-empty one wins
         tier([&](const C& c) { return c.d3 <= targeting.closeRange; }, byDist);
         tier([&](const C& c) { return c.d3 <= targeting.lockRange && c.cam <= targeting.cameraConeDeg * rad; }, byCam);
         tier([&](const C& c) { return c.d3 <= targeting.lockRange && c.horiz <= targeting.cameraConeDeg * rad; }, byCam);
-    } else { // +0x470: nearest within the soft cone in front of Lara
+    } else { // +0x470 softDualTarget: nearest within the soft cone in front of Lara
         tier([&](const C& c) {
             return c.d2 <= targeting.softRange && c.horiz <= targeting.softConeDeg * rad && c.cam <= targeting.cameraConeDeg * rad;
         }, byDist);
@@ -1148,10 +1148,10 @@ std::vector<Damageable*> World::candidates(bool hard) const {
 }
 
 // A unit's grapple target as it is now, in the world frame. The feature is read off the live instance at every query
-// (0x713090 -> 0x6FF040: instance +0x20 plus its query-0xDB offset) [O decomp]: a pull target's feature moves with the
+// (0x713090 Targeting_CastSightRay -> 0x6FF040 Grapple_GetTargetPoint: instance +0x20 position plus its query-0xDB offset) [O decomp]: a pull target's feature moves with the
 // section showing its model (the naga statue 2794's ring lies with the toppled statue). The named anchors keep their
-// intro origin (Stream.cpp). [U] 0x6FF040 also lets queries 0xDE / 0x159 (before) and 0x158 (after, player flag bit 6)
-// replace the instance's +0x20 and the query-0xDB point; ours does not.
+// intro origin (Stream.cpp). [U] 0x6FF040 Grapple_GetTargetPoint also lets queries 0xDE / 0x159 (before) and 0x158 (after, player flag bit 6)
+// replace the instance's +0x20 position and the query-0xDB point; ours does not.
 GrappleTarget World::liveGrapple(const GrappleTarget& g, vec3 offset) const {
     GrappleTarget t = g;
     t.pos += offset, t.sight += offset;
@@ -1167,9 +1167,9 @@ std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid) const {
     return std::nullopt;
 }
 
-// Grapple target: Lara's grapple targeting slot, player data +0x464 [O lara.drm]: flags 0xEC000000 (line of sight from
+// Grapple target: Lara's grapple targeting slot, player data +0x464 grappleTargetSets [O lara.drm]: flags 0xEC000000 (line of sight from
 // her eye, 0x04000000 as the combat slots), six target sets tried in order, the first one with a candidate wins
-// (criteria 0x712090; d = 3D distance from the eye, horiz = horizontal angle from her facing, cam = angle from the
+// (criteria 0x712090 TargetSet_EvalCriteria; d = 3D distance from the eye, horiz = horizontal angle from her facing, cam = angle from the
 // camera's view, elevation = the target's angle over the horizontal; range = within GrappleTuning::range of her,
 // criterion 15):
 //   0: horiz <= 25, d <= 2880, cam <= 90       1: range, horiz <= 15, d <= 5120, cam <= 90
@@ -1177,9 +1177,9 @@ std::optional<GrappleTarget> World::grappleTargetNow(int32_t uid) const {
 //   4: range, cam <= 90, elevation >= 5         5: range, horiz <= 90, elevation >= 5
 // Candidates are the *_ei_grapple_* anchors only: no enemy or other object has a grapple clip or reaction in the data
 // [O: lara / weapon / kraken DRMs alone name grapple clips], so grappling an enemy is not a thing in TRU. Within a set
-// the one nearest the camera's view wins [I]; distances are from her eye (0x6ECE40) [O], "range" is the target's own
+// the one nearest the camera's view wins [I]; distances are from her eye (0x6ECE40 Targeting_GetEyePosition) [O], "range" is the target's own
 // (its 0x404 block) else g_grapple's, measured from the g_grapple instance (case 0xE: player message 0x175 -> grapple
-// controller +0x34, the instance's +0x20) [O], stowed at her HInfo marker GrappleTuning::stowMarker (the eye without
+// controller +0x34 grappleInstance, the instance's +0x20 position) [O], stowed at her HInfo marker GrappleTuning::stowMarker (the eye without
 // markers: synthetic skeletons).
 std::optional<GrappleTarget> World::grappleTarget() const {
     const PlayerState& s = player_.state();
@@ -1201,9 +1201,9 @@ std::optional<GrappleTarget> World::grappleTarget() const {
             const vec3 v = t.pos - eye;
             const float d = glm::length(v);
             if (d < 1) continue;
-            // Line of sight from her eye (0x713200 -> 0x713090): what tru.exe's targeting ray sees blocks (kSightMask:
+            // Line of sight from her eye (0x713200 Targeting_CheckLineOfSight -> 0x713090 Targeting_CastSightRay): what tru.exe's targeting ray sees blocks (kSightMask:
             // terrain except the groups its filter skips, objects with oflags bit 8), not the target's own object.
-            // tru.exe's ray ends at the target's feature (0x6FF040: query 0xDE) [O]; for the named anchors ours keeps
+            // tru.exe's ray ends at the target's feature (0x6FF040 Grapple_GetTargetPoint: query 0xDE) [O]; for the named anchors ours keeps
             // their origin as the rope's point, and either end seen counts [I: our feature is the bind-pose feature
             // through the intro matrix; from l4_pool's floor the ceiling anchor 5511's origin is seen and its feature,
             // 213 off, is not]. l4_temple's post 4951 stands 4 under the top of its floor: only its feature is seen.
@@ -1215,7 +1215,7 @@ std::optional<GrappleTarget> World::grappleTarget() const {
                 return !hit || (hit->dynamic >= 0 && col_.dynamics[size_t(hit->dynamic)].id == t.uid);
             };
             if (!seen(t.pos) && (t.sight == t.pos || !seen(t.sight))) continue;
-            const float range = t.range > 0 ? t.range : anims_.grapple.range; // 0x698AC0: the target's own, else g_grapple's
+            const float range = t.range > 0 ? t.range : anims_.grapple.range; // 0x698AC0 Grapple_GetThrowRange: the target's own, else g_grapple's
             cs.push_back({t, d, angleBetween(laraFwd, vec3(vec2(v), 0)), angleBetween(camFwd, t.pos - cam_.position),
                           std::asin(std::clamp(v.z / d, -1.0f, 1.0f)), glm::length(t.pos - gadget) < range});
         }
@@ -1246,7 +1246,7 @@ float rnd(uint64_t& rng) {
 }
 } // namespace
 
-// 0x6F28C0: nothing is added while the head shot is latched; reaching the max latches it (0x6E6630) unless she is in
+// 0x6F28C0 Combat_AddAdrenaline: nothing is added while the head shot is latched; reaching the max latches it (0x6E6630 Combat_LatchHeadShot) unless she is in
 // adrenaline mode.
 void World::gainAdrenaline(float dealt) {
     CombatState& c = combat_;
@@ -1271,13 +1271,13 @@ bool World::strike(Weapon wpn, vec3 from, vec3 dir, float len, float dist0, bool
         hit.damageClass = w.hitClass, hit.damageType = w.hitType;
         const float before = struck->health();
         struck->onHit(hit);
-        gainAdrenaline(before - std::max(0.0f, struck->health())); // message 0xD9: the health it lost (0x63AD50)
+        gainAdrenaline(before - std::max(0.0f, struck->health())); // message 0xD9: the health it lost (0x63AD50 Enemy_ApplyHitDamage_63AD50)
     }
     if (!struck && object) { // the hit message 0x11C reaches an anim-graph object too (docs/formats/ANIMGRAPH.md)
         uberShot(object, dir);
         script_.graphHit(object, uint32_t(w.hitClass), damage);
         damageObject(object, damage, w.hitClass); // breakable uber objects (urns)
-        script_.weaponHit(object, damage, w.hitClass); // its script's hit callback (0x6C64D0 -> 0x799100)
+        script_.weaponHit(object, damage, w.hitClass); // its script's hit callback (0x6C64D0 Weapon_HitscanHit -> 0x799100 ScriptInstance_CallOnHit)
     }
     return hitAny;
 }
@@ -1287,18 +1287,18 @@ void World::fire(int hand) {
     const WeaponDef& w = anims_.weapons[size_t(c.weapon)];
     const glm::mat4 gun = gunMatrix(hand);
     const vec3 from(gun * w.muzzle[3]);
-    // dual targeting (0x7035F0): the left gun's shots go to the second target while she has one
+    // dual targeting (0x7035F0 Combat_GetArmSecondTarget): the left gun's shots go to the second target while she has one
     vec3 aim = (hand == 1 && c.second ? c.second->aimPoint() : c.aimPoint) - from;
     if (glm::length(aim) < 1) aim = vec3(std::cos(player_.state().yaw), std::sin(player_.state().yaw), 0);
     aim = glm::normalize(aim);
     const vec3 right = glm::normalize(glm::cross(aim, vec3(0, 0, 1)) + vec3(1e-6f, 0, 0));
     const bool wet = submerged();
     for (int pellet = 0; pellet < std::max(1, w.pellets); ++pellet) {
-        // spread: yaw and pitch offsets within +-spread/2 degrees (0x69E300), per pellet
+        // spread: yaw and pitch offsets within +-spread/2 degrees (0x69E300 Weapon_ApplySpread), per pellet
         const float dy = rnd(c.rng) * c.spread * kDeg, dp = rnd(c.rng) * c.spread * kDeg;
         const vec3 dir = glm::normalize(glm::angleAxis(dy, vec3(0, 0, 1)) * (glm::angleAxis(dp, right) * aim));
         Shot shot{from, from, hand, false, nullptr, 0, gun};
-        if (w.mode == 2 && w.projectileSpeed > 0) // a projectile (0x6C95F0): flies from the muzzle, World::tickProjectiles
+        if (w.mode == 2 && w.projectileSpeed > 0) // a projectile (0x6C95F0 Weapon_SpawnProjectile): flies from the muzzle, World::tickProjectiles
             c.projectiles.push_back({from, from, dir * w.projectileSpeed, w.projectileGravity[wet ? 1 : 0], 0, c.weapon, hand, wet});
         else
             strike(c.weapon, from, dir, w.maxRange, 0, wet, shot);
@@ -1357,7 +1357,7 @@ bool World::fireObjectWeapon(int32_t weapon, int32_t target) {
     const ObjectWeaponDef* def = w ? objectWeapon(w->name) : nullptr;
     if (!def) return false;
     vec3 at;
-    if (!target) at = player_.state().pos; // the instance position: her root (0x7784F0 reads instance +0x20)
+    if (!target) at = player_.state().pos; // the instance position: her root (0x7784F0 WeaponBase_FireAtTarget reads instance +0x20)
     else if (const script::Object* t = script_.find(target)) at = objectPoint(*t);
     else return false;
     const vec3 from = objectPoint(*w);
@@ -1369,8 +1369,8 @@ bool World::fireObjectWeapon(int32_t weapon, int32_t target) {
 }
 
 // Fired weapon objects' projectiles: a straight flight; the first world face, target or Lara it reaches sets it off
-// (0x6C9670): a direct hit on Lara takes the projectile's own damage first, then the explosion record's area hit
-// (0x69F1E0: damage centre -> edge, the knock throws her off her feet, message 0x91).
+// (0x6C9670 Projectile_OnHit): a direct hit on Lara takes the projectile's own damage first, then the explosion record's area hit
+// (0x69F1E0 Combat_AreaHit: damage centre -> edge, the knock throws her off her feet, message 0x91).
 void World::tickHostile(float dt) {
     for (size_t i = 0; i < hostile_.size();) {
         HostileShot& p = hostile_[i];
@@ -1405,11 +1405,11 @@ float World::screenFade() const {
     return std::max(script_.screenFade(), death);
 }
 
-// 0x6E68B0 (event 0x4B) runs one 0x69F1E0 area hit per ring of the current attack record (weapon controller +0xC4,
-// Lara's object data: the record with damage class 13, rings at +0x24 / count +0x20; GAMEPLAY.md "Mjolnir").
-// 0x69F1E0: every instance but Lara whose origin lies strictly between the inner and outer radius (3D) takes hit
+// 0x6E68B0 Mjolnir_GroundPoundHits (event 0x4B) runs one 0x69F1E0 Combat_AreaHit area hit per ring of the current attack record (weapon controller +0xC4,
+// Lara's object data: the record with damage class 13, rings at +0x24 damageType / count +0x20 damageClass; GAMEPLAY.md "Mjolnir").
+// 0x69F1E0 Combat_AreaHit: every instance but Lara whose origin lies strictly between the inner and outer radius (3D) takes hit
 // message 0x11C, damage lerped from `damage` at the inner to `edge` at the outer radius, class 13, type 0; rings with a
-// knock-back speed (+0x14 > 0) also throw it off its feet (message 0x91; ours Hit::knock).
+// knock-back speed (+0x14 knockbackSpeed > 0) also throw it off its feet (message 0x91; ours Hit::knock).
 void World::groundPound() {
     const vec3 p = player_.state().pos;
     const auto ring = [&](vec3 at) -> const PoundRing* {
@@ -1448,7 +1448,7 @@ void World::tickCombat(const Actions& a, float dt) {
     hostileBlasts_.clear();
     tickHostile(dt);
     const PlayerState& s = player_.state();
-    if (s.fallHeight > 0) health_.fall(s.fallHeight, s.jumpQuery); // landing (tru.exe 0x75D080 -> 0x702FC0 -> 0x702F10)
+    if (s.fallHeight > 0) health_.fall(s.fallHeight, s.jumpQuery); // landing (tru.exe 0x75D080 PSCAF_ApplyLandingDamage -> 0x702FC0 Health_ApplyFallDamage -> 0x702F10 Player_ApplyFallDamage)
     health_.tick(dt);
     const bool drawPressed = a.draw && !c.drawHeld, switchPressed = a.switchTarget && !c.switchHeld,
                weaponPressed = a.weapon && !c.weaponHeld, healPressed = a.heal && !c.healHeld,
@@ -1464,11 +1464,11 @@ void World::tickCombat(const Actions& a, float dt) {
         c.healCooldown = kHealthPackCooldown;
         ++c.healthPacksUsed;
     }
-    // adrenaline: the meter drains by her (scaled) time unless the head shot is latched (0x6F2930)
+    // adrenaline: the meter drains by her (scaled) time unless the head shot is latched (0x6F2930 Combat_DrainAdrenaline)
     const AdrenalineTuning& at = anims_.adrenaline;
     if (c.adrenaline > 0 && !c.headShotReady)
         c.adrenaline = std::max(0.0f, c.adrenaline - (c.adrenalineMode ? at.modeDrain : at.drain) / at.max * dt);
-    // 0x718AD0: adrenaline mode ends, the time scale ramps back
+    // 0x718AD0 Combat_EndAdrenalineMode: adrenaline mode ends, the time scale ramps back
     const auto endMode = [&] {
         if (c.adrenalineMode) c.adrenalineMode = false, c.timeRamp.start(1, at.ease, c.timeScale);
     };
@@ -1480,7 +1480,7 @@ void World::tickCombat(const Actions& a, float dt) {
         return;
     }
     if (health_.dead() && !airborne(s.state)) { // [I] dies on the ground; fatal falls die on landing
-        // out of breath (0x755230: periodic damage, death type 8) under water: death_drown [I: the type-8 clip]
+        // out of breath (0x755230 Player_UpdateBreathUnderwater: periodic damage, death type 8) under water: death_drown [I: the type-8 clip]
         const bool drowned = health_.lastType() == kDamagePeriodic && s.water >= 0;
         // a fatal landing out of a swan dive: death_fall_swan (lara.drm request 104) [I: by the name]
         const bool swan = s.clip == "ng_swan_land" && anims_.find("death_fall_swan");
@@ -1497,7 +1497,7 @@ void World::tickCombat(const Actions& a, float dt) {
         c = d;
         return;
     }
-    // weapon switch: the weapon in hand holsters (unequip clip), then the next is drawn; tru.exe 0x704930 cycles
+    // weapon switch: the weapon in hand holsters (unequip clip), then the next is drawn; tru.exe 0x704930 Lara_CycleWeapon cycles
     // pistols -> secondary -> Mjolnir, skipping what she lacks
     if (c.want == Weapon::ThorHammer && !hasHammer()) c.want = Weapon::Pistols, c.hammer = {};
     // On the bike (riding, not mounting / dismounting) and on the rope (swinging, on a wall) only the pistols and the
@@ -1539,7 +1539,7 @@ void World::tickCombat(const Actions& a, float dt) {
     c.drawT = approach(c.drawT, c.drawn ? 1.0f : 0.0f, dt / (c.drawn ? hd.equip : hd.unequip));
     for (float& t : c.sinceShot) t += dt;
     c.cooldown = std::max(0.0f, c.cooldown - dt);
-    // spread: reset on draw (0x6E6C60), grows per shot, recovers S+0x34 per 30 Hz frame [I unit]
+    // spread: reset on draw (0x6E6C60 WeaponController_ResetSpread), grows per shot, recovers S+0x34 spreadRecovery_34 per 30 Hz frame [I unit]
     c.spread = c.drawn ? std::max(w.spreadDeg, c.spread - w.spreadRecovery * 30 * dt) : w.spreadDeg;
     if (c.reload > 0 && (c.reload -= dt) <= 0) c.reload = 0, reloadWeapon();
     const bool known = std::find(targets.begin(), targets.end(), c.target) != targets.end();
@@ -1578,7 +1578,7 @@ void World::tickCombat(const Actions& a, float dt) {
         c.aimPoint = c.target->aimPoint();
     } else if (c.manualAim) { // what the reticle covers
         c.aimPoint = manualAimPoint();
-    } else { // free aim: the camera's view ray (DAT_00fadb58+0x800 free-aim point)
+    } else { // free aim: the camera's view ray (DAT_00fadb58+0x800 targetPoint free-aim point)
         const vec3 d = glm::normalize(cam_.target - cam_.position);
         const auto hit = col_.raycast(cam_.position, d, w.maxRange);
         c.aimPoint = cam_.position + d * (hit ? hit->t : w.maxRange);
@@ -1602,9 +1602,9 @@ void World::tickCombat(const Actions& a, float dt) {
     }
 
     tickSecondTarget(dual, dt);
-    // 0x718BD0, each frame: with the meter not empty, a hard lock (flag 0x400), no head shot under way (0x200000) and
+    // 0x718BD0 WeaponController_UpdateAdrenalineToggle, each frame: with the meter not empty, a hard lock (flag 0x400), no head shot under way (0x200000) and
     // not Mjolnir [I: the exe's weapon id 3], Manual Aim (input action 37) toggles adrenaline mode; without them the
-    // mode ends. Starting it (0x7189C0) gives the latched head shot up (0x6E6670: the latch only, in the mode).
+    // mode ends. Starting it (0x7189C0 Combat_StartAdrenalineMode) gives the latched head shot up (0x6E6670 Combat_SpendHeadShotMeter: the latch only, in the mode).
     if (c.adrenaline <= 0 || !c.locked || c.headShot >= 0 || hammer) endMode();
     else if (manualPressed && c.adrenalineMode) endMode();
     else if (manualPressed) c.adrenalineMode = true, c.headShotReady = false, c.timeRamp.start(at.modeScale, at.ease, c.timeScale);
@@ -1642,7 +1642,7 @@ void World::tickCombat(const Actions& a, float dt) {
             else if (c.weapon != Weapon::Pistols) c.want = Weapon::Pistols, c.redraw = true; // [I] dry: back to the pistols
         } else {
             fire(hand);
-            --c.clip[wi][hand]; // the clip empties even with infinite reserve (0x6C9E50)
+            --c.clip[wi][hand]; // the clip empties even with infinite reserve (0x6C9E50 Weapon_Fire)
             if (dual) c.hand ^= 1;
             c.cooldown = w.refire;
             if ((dual ? c.clip[wi][0] <= 0 && c.clip[wi][1] <= 0 : c.clip[wi][0] <= 0) && canReload) c.reload = hd.reload;

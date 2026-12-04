@@ -1,5 +1,5 @@
 // Enhanced precipitation (docs/RENDERING.md "Weather"): rain drops and snow flakes in world space. Ours, not tru.exe's:
-// the original keeps its drops and flakes in a camera-relative pool (fx::Weather, 0x5346A0 / 0x539EF0: spawned in the
+// the original keeps its drops and flakes in a camera-relative pool (fx::Weather, 0x5346A0 Weather_DrawRainDrops / 0x539EF0 Weather_SpawnSnowFlakes: spawned in the
 // view frustum each frame and culled when they leave it), so they slide and rotate with the camera. Here every
 // particle belongs to a fixed world cell (kRainCell / kSnowCell: x, y tiles and a vertical layer); its offset, phase,
 // speed and size are hashes of the cell and its fall cycle, and its position is a closed form of the game time. The

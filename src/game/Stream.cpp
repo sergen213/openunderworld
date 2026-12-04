@@ -22,8 +22,8 @@ namespace ou::game {
 
 namespace {
 constexpr float kPi = 3.14159265f;
-// [I] The game crosses portals when the instance's collision hits the unit's signal faces (0x5D2CA0 ->
-// 0x5D2AA0); we test Lara's path at mid-body height against the portal quad's plane and bounds.
+// [I] The game crosses portals when the instance's collision hits the unit's signal faces (0x5D2CA0 Stream_HandleSignalHit ->
+// 0x5D2AA0 Stream_HitPortal); we test Lara's path at mid-body height against the portal quad's plane and bounds.
 constexpr float kPortalProbeHeight = 250.0f, kPortalMargin = 50.0f;
 // Checkpoints activate by script (checkpointbase 3 -> tru.exe message 0x196 / 1, World::touchCheckpoints). [I] Beside
 // that, touching one activates it: feet within this cylinder around the checkpoint intro.
@@ -78,7 +78,7 @@ std::shared_ptr<const BendType> bendType(const cdc::BigfileSet& bigfile, const s
 }
 
 // Grapple point of object `name`: the first model feature with mask bit physics::kFeatureGrapple (tru.exe's grapple
-// candidates are these features, 0x7131A0 -> 0x6ECCA0; docs/GAMEPLAY.md "Grapple"), in the object's model space.
+// candidates are these features, 0x7131A0 Grapple_SelectTarget -> 0x6ECCA0 Grapple_IsValidTarget; docs/GAMEPLAY.md "Grapple"), in the object's model space.
 // `drm` is kept for objects that have one (their script types). Cached as isMusic.
 struct GrappleObject {
     std::shared_ptr<const cdc::Drm> drm;
@@ -197,9 +197,9 @@ private:
     std::thread worker_; // last: starts after the members it uses
 };
 
-// tru.exe 0x5D13E0: (1) a portal P of the new unit to `from` and the portal Q of `from` whose signal is P.toSignal,
+// tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal: (1) a portal P of the new unit to `from` and the portal Q of `from` whose signal is P.toSignal,
 // else (2) a portal Q of `from` to the new unit and the new unit's portal P whose signal is Q.toSignal; offset =
-// Q.min - P.min (the first match; 0x5D10D0 relocates). Neither step checks the other portal's target [O]: it is what
+// Q.min - P.min (the first match; 0x5D10D0 STREAM_RelocateUnit_5D10D0 relocates). Neither step checks the other portal's target [O]: it is what
 // pairs l2_cliffhall_b and l2_hubhall, whose portals to each other name signals of portals to l2_junglehub (LEVELS.md
 // "Streaming").
 std::optional<vec3> relocation(const UnitData& unit, const LoadedUnit& from) {
@@ -222,10 +222,10 @@ float portalBlendWeight(const formats::Portal& p, vec3 offset, vec3 pos) {
     const vec3 n = v3(p.normal);
     vec3 q[4];
     for (int c = 0; c < 4; ++c) q[c] = v3(p.quad[c]) + offset;
-    const vec3 on = pos - (glm::dot(n, pos) - glm::dot(n, q[0])) * n; // 0x49F290: the plane point under pos
+    const vec3 on = pos - (glm::dot(n, pos) - glm::dot(n, q[0])) * n; // 0x49F290 Plane_ProjectPoint: the plane point under pos
     float d = glm::distance(pos, on);
     if (d >= r) return 0;
-    // 0x5C7690 (the quad as two triangles, the normal's largest axis dropped); outside: the nearest edge (0x4A03B0).
+    // 0x5C7690 Portal_PointInQuadDistance (the quad as two triangles, the normal's largest axis dropped); outside: the nearest edge (0x4A03B0 Segment_DistanceToPoint).
     const vec3 a = glm::abs(n);
     const int u = a.x > a.y && a.x > a.z ? 1 : 0, v = a.z >= a.x && a.z >= a.y ? 1 : 2;
     const auto cross = [&](vec3 o, vec3 b, vec3 c) { return (b[u] - o[u]) * (c[v] - o[v]) - (b[v] - o[v]) * (c[u] - o[u]); };
@@ -297,18 +297,18 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
     u.wind = std::move(unit.wind);
     u.rainMap = std::move(unit.rainMap);
     u.levelFlags = unit.flags;
-    // tru.exe 0x5D40C0 picks the respawn intro among objects "checkpoint" / "invis_checkpoint".
+    // tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint picks the respawn intro among objects "checkpoint" / "invis_checkpoint".
     const auto list = bigfile.read("\\tr8\\pc-w\\objectlist.txt");
     const auto names = list ? formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()})
                             : std::map<uint16_t, std::string>{};
-    // tru.exe 0x5DE2B0: the level loads Lara as the object named by its settings DTP (GAMEPLAY.md "Outfits").
+    // tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit: the level loads Lara as the object named by its settings DTP (GAMEPLAY.md "Outfits").
     if (const auto p = names.find(unit.playerObjectId); unit.playerObjectId && p != names.end()) u.playerObject = p->second;
     if (const auto p = names.find(unit.weatherObjectId); unit.weatherObjectId && p != names.end()) u.weatherObject = p->second;
     if (const auto p = names.find(unit.skyObject); unit.skyObject && p != names.end()) u.skyObject = p->second;
     u.skyOffsetZ = unit.skyOffsetZ, u.skyClears = unit.skyClears;
-    // The reward table index of a reward intro (treasure, urn, relic): intro data +0x30 [O: every one of the 185 has
+    // The reward table index of a reward intro (treasure, urn, relic): intro data +0x30 rewardIndex [O: every one of the 185 has
     // its own, 1..205, and the table lists it in a treasure or relic group; health packs carry no data]. The born
-    // treasure records it through its parent (0x4D3B50 hands the urn's intro to the birth, message 0x1E8).
+    // treasure records it through its parent (0x4D3B50 UberAction_BirthObject hands the urn's intro to the birth, message 0x1E8).
     const auto rewardIndex = [&](const formats::Intro& in) -> uint16_t {
         if (!in.data || in.data->section >= drm->sections.size()) return 0;
         const auto& d = drm->sections[in.data->section].data;
@@ -354,7 +354,7 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
                                   : n->second.find("post") != std::string::npos ? GrappleKind::Post
                                   : n->second.find("ceiling") != std::string::npos || anchor ? GrappleKind::Ceiling
                                                                                              : GrappleKind::Mounted;
-            // The target point: the feature (0x6FF040: the instance's origin + its query-0xDB offset). The named
+            // The target point: the feature (0x6FF040 Grapple_GetTargetPoint: the instance's origin + its query-0xDB offset). The named
             // anchors keep their intro origin [I: every rope / swing replay was recorded on it; their features lie
             // 118..261 along the anchor's axis, the handles' 214 out on the hinged handle].
             float im[16];
@@ -363,8 +363,8 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
             const vec3 at = named ? v3(in.position) : feature;
             GrappleTarget t{in.uniqueId, at, k};
             t.model = g->model;
-            t.sight = feature; // 0x713090's ray ends at the feature for every target (l4_temple post 4951: 4 under its floor's top at its origin)
-            // its intro data's 0x404 block: flag +4, own throw range +8 and longest rope +12 (0x698A70) [O]
+            t.sight = feature; // 0x713090 Targeting_CastSightRay's ray ends at the feature for every target (l4_temple post 4951: 4 under its floor's top at its origin)
+            // its intro data's 0x404 block: flag +4, own throw range +8 and longest rope +12 (0x698A70 Grapple_FindTargetDataBlock) [O]
             if (in.data && in.data->section < drm->sections.size()) {
                 const auto& d = drm->sections[in.data->section].data;
                 uint32_t tag = 0;
@@ -423,7 +423,7 @@ LoadedUnit* World::findUnit(const std::string& name) {
 
 // A level load with onLoadWait set (ou-game: its loading screen) loads on the streamer's worker thread and calls
 // onLoadWait until each load it needs is done, as tru.exe's level loads loop Sleep(5) + MainG2_LoadingFrame (0x5DDDF0:
-// one frame, input and the stream queue) until STREAM_PollLoadQueue is idle (0x5DE040, 0x5DDED0).
+// one frame, input and the stream queue) until STREAM_PollLoadQueue is idle (0x5DE040 GAMELOOP_LoadLevelAndWait, 0x5DDED0 GAMELOOP_ResetAndLoadLevel).
 UnitData World::loadWaiting(const std::string& name) {
     if (!streamer_ || !onLoadWait) return loader_(name);
     // The old level's queued neighbours would run first (one FIFO worker): drop them. A failed load keeps pending_;
@@ -448,7 +448,7 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     if (!costume.empty() || !base.data.playerObject.empty()) wear(costume);
     for (const auto& p : pending_) streamer_->cancel(p.name);
     pending_.clear();
-    script_.resetWeather(); // tru.exe 0x539A60 on every level load; the new units' scripts set theirs (a save restores its own)
+    script_.resetWeather(); // tru.exe 0x539A60 Weather_Reset on every level load; the new units' scripts set theirs (a save restores its own)
     units_.clear();
     units_.push_back(std::move(base));
     current_ = 0;
@@ -474,11 +474,11 @@ void World::enterUnit(const std::string& unit, std::optional<Spawn> spawn, int32
     updatePose(0, true);
 }
 
-// tru.exe [O]: DeathState's wipe done -> 0x6F55A0 sets game flag 0x80000 -> the game loop (0x5DAB40 case 6) calls
-// "Restore Game" 0x557130: the committed save buffer is copied back over the working one, the script variable
-// tables (0x5558A0) and the game state (0x556E90: clock, inventory, outfit, reverb) come back and the level loads
-// again, every instance born from its saved block; 0x5D40C0 puts Lara on the checkpoint's intro and message 0x2A
-// (0x700060) gives her full health.
+// tru.exe [O]: DeathState's wipe done -> 0x6F55A0 Player_RequestCheckpointRestore sets game flag 0x80000 -> the game loop (0x5DAB40 GAMELOOP_ProcessModeChange case 6) calls
+// "Restore Game" 0x557130 SAVE_RestoreGame: the committed save buffer is copied back over the working one, the script variable
+// tables (0x5558A0 SAVE_LoadScriptTables) and the game state (0x556E90 SAVE_RestoreCheckpoint: clock, inventory, outfit, reverb) come back and the level loads
+// again, every instance born from its saved block; 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint puts Lara on the checkpoint's intro and message 0x2A
+// (0x700060 Player_ResetHealthFull) gives her full health.
 void World::respawn() {
     // The secondary, clips, reserves and the meter stay; the hands are empty (a born player holds nothing).
     const auto holster = [&] {
@@ -508,7 +508,7 @@ void World::respawn() {
             enemies_.reset();
         }
     }
-    health_.reset(); // tru.exe 0x700060 on the born player
+    health_.reset(); // tru.exe 0x700060 Player_ResetHealthFull on the born player
     air_ = 1.0f, submerged_ = false;
     checkpointDue_ = false;
     ++respawns_;
@@ -701,7 +701,7 @@ void World::touchCheckpoints() {
                     checkpoint_ = next;
                     enemies_.checkpoint();
                 }
-                checkpointDue_ = true; // tru.exe 0x196 / 1: every activation saves (0x5570F0), the active one's too
+                checkpointDue_ = true; // tru.exe 0x196 / 1: every activation saves (0x5570F0 SAVE_SaveGame), the active one's too
             }
     }
     const vec3 p = player_.state().pos;
@@ -724,11 +724,11 @@ void World::startChapter(int n, std::optional<Weapon> chosen) {
     startUnit_ = unit, startSpawn_.reset();
     checkpoint_.reset();
     checkpointSave_ = nullptr, checkpointDue_ = false; // the level start is saved when its first tick ends
-    // tru.exe 0x71FFE0 message 0x23 -> 0x7198D0 [O]: a level start gives Lara the unit's loadout (level settings
-    // +0x2B4 -> DTP: weapons and gadgets); no unit's lists g_healthpack, so she starts every level without packs.
+    // tru.exe 0x71FFE0 Player_HandleMessage message 0x23 -> 0x7198D0 Player_GiveLevelLoadout [O]: a level start gives Lara the unit's loadout (level settings
+    // +0x2B4 loadoutDtp -> DTP: weapons and gadgets); no unit's lists g_healthpack, so she starts every level without packs.
     found[size_t(PickupKind::HealthPack)] = 0;
     health_.raiseMax(maxHealth()); // the relics kept (Treasure Hunt) or given up (New Game)
-    health_.reset(); // [I] a chapter starts at full health, as a respawn (tru.exe 0x700060)
+    health_.reset(); // [I] a chapter starts at full health, as a respawn (tru.exe 0x700060 Player_ResetHealthFull)
     script_.setPlayerObjects(chapterGear(n));
     chapterLoadout(n, chosen);
     announceChapter();
@@ -759,14 +759,14 @@ void World::collectPickups(bool pressed) {
         bestD = d, bestPos = w;
         return true;
     };
-    // 0x6F5E70 takes rounds only while the gun is below its max reserve
+    // 0x6F5E70 Player_PickupAmmoOrHealthPack takes rounds only while the gun is below its max reserve
     const auto room = [&](const std::string& object) {
         const auto w = ammoWeapon(object);
         return w && combat_.reserve[size_t(*w)] < maxReserve(*w) ? w : std::nullopt;
     };
     for (const auto& u : units_) {
         for (const auto& k : u.data.pickups) {
-            // 0x6F5E70: a health pack is taken only while she carries fewer than the most she can
+            // 0x6F5E70 Player_PickupAmmoOrHealthPack: a health pack is taken only while she carries fewer than the most she can
             if (k.kind == PickupKind::HealthPack && found[size_t(PickupKind::HealthPack)] >= kHealthPackMax) continue;
             if (nearer(k.pos + u.offset, k.id)) best = &k, ammoId = 0;
         }
@@ -793,11 +793,11 @@ void World::collectPickups(bool pressed) {
     collected.insert(best->id);
     ++found[size_t(best->kind)];
     pickedUp_.push_back({best->id, best->kind, bestPos, best->parent, best->reward});
-    // tru.exe 0x5DB6A0 [O]: a reward's first collection posts the active checkpoint its activation (0x196 / 1) again,
+    // tru.exe 0x5DB6A0 Rewards_Collect [O]: a reward's first collection posts the active checkpoint its activation (0x196 / 1) again,
     // which saves the game as it is now: what she has found stays found after a death.
     if (checkpoint_ && best->kind != PickupKind::HealthPack) checkpointDue_ = true;
     if (best->kind == PickupKind::Relic) {
-        // tru.exe 0x5DB6A0 [O]: the maximum rises with the count (health as it is), then the relic heals 300, to no more
+        // tru.exe 0x5DB6A0 Rewards_Collect [O]: the maximum rises with the count (health as it is), then the relic heals 300, to no more
         // than the new maximum + 50; health over the maximum decays (Health::tick).
         health_.raiseMax(maxHealth());
         health_.heal(std::max(0.0f, std::min(kRelicHeal, health_.max() + kRelicHeadroom - health_.value())), true);
@@ -831,9 +831,9 @@ void World::checkLevelEnd() {
     }
 }
 
-// The stream's header tails (tru.exe 0x455D90 places every instance that has one): position relative to the area
+// The stream's header tails (tru.exe 0x455D90 CinematicHandler_PlaceInstancesAtTails places every instance that has one): position relative to the area
 // marker of its end unit, heading from the tail rotation (intro yaw - 90 degrees, as findSpawn). Lara (intro -1) and
-// the bikes. Lara's (0, 0, 0) tails (180_mex_intro, 230_val_intro) are none (0x49AFA0). A loaded unit whose water box
+// the bikes. Lara's (0, 0, 0) tails (180_mex_intro, 230_val_intro) are none (0x49AFA0 Vec3_IsZero). A loaded unit whose water box
 // holds her end becomes the current one (275_hel_explosion: under the ice, in l7_arctic_sea), else the marker's [I].
 // A tail over no loaded floor or water leaves her where she was [I]: 120_man_vault's (-2704.7, -4321, -7.3) is in
 // l3_main_hall, five portals from l3_caverns_start, whose player intro on the cavern stairs is where the original

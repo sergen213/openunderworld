@@ -1,41 +1,41 @@
 class	vftable	slots	slots_cited	vftable_cited	bases
 AccurateAimState	0085e1b0	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 AnchoredCamera	008555cc	28	2	1	BaseGameplayCamera;BaseCamera;ICamera
-AnimationSection	0084c7b4	17	3	1	ResolveSection
+AnimationSection	0084c7b4	17	4	1	ResolveSection
 ArchiveFile	0084402c	3	0	0	cdc::File
 ArchiveFileSystem	00843fcc	15	0	1	cdc::FileSystem
-AsyncTaskManager::EnumerationTask	008611e4	4	0	0	AsyncTaskManager::Task
-AsyncTaskManager::Task	008611c4	4	1	0	
+AsyncTaskManager::EnumerationTask	008611e4	4	1	0	AsyncTaskManager::Task
+AsyncTaskManager::Task	008611c4	4	2	0	
 AutoSplineCamera	008556a0	4	1	0	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera;ICameraSplineListener
-AutoSplineCamera	008556b4	23	3	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera;ICameraSplineListener
+AutoSplineCamera	008556b4	23	4	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera;ICameraSplineListener
 BFXWarningLogDevice	008451ec	2	1	0	bfx::LogDevice
 BarkTimer	00850424	1	0	0	GameTimer
 BaseCamera	0085556c	9	0	0	ICamera
 BasePlayerState	0085decc	4	1	0	StateObj
 BaseScriptCamera	0085fdd4	1	0	0	
 BasicRenderMesh	00861928	2	0	0	
-Bike	00861974	14	2	1	Vehicle
+Bike	00861974	14	4	1	Vehicle
 CDCCollider	0084523c	2	0	0	bfx::Collider
 CDCRenderer	00845224	5	0	0	bfx::Renderer
 CSPCallback	008538b8	4	0	0	StreamingCallback
-CameraManager	00855ae4	59	6	1	ICameraManager
+CameraManager	00855ae4	59	7	1	ICameraManager
 CameraShakeResourceTypeHandler	00855be0	2	1	0	cdc::ResourceTypeHandler
 CellGroupUserData	008545c8	2	0	0	cdc::RCObject
-CheatCamera	0085575c	29	1	1	BaseDebugCamera;BaseCamera;ICamera
-CinematicCamera	00855c54	17	2	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera
+CheatCamera	0085575c	29	2	1	BaseDebugCamera;BaseCamera;ICamera
+CinematicCamera	00855c54	17	3	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera
 CombatCamera	0085581c	28	2	1	BaseGameplayCamera;BaseCamera;ICamera
 CombatCameraResource	00855abc	8	0	0	ICameraResource
 CompressionState	0085e1e0	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 CrawlState	0085e210	4	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 CrouchState	0085e168	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
-DTPDataSection	0084c994	20	3	1	ResolveSection
+DTPDataSection	0084c994	20	4	1	ResolveSection
 DeCompressionState	0085e030	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 DeathState	0085e0c0	5	2	0	TopLevelPlayerState;BasePlayerState;StateObj
-DefaultGameNotifier	008538cc	7	3	0	IGameNotifier
+DefaultGameNotifier	008538cc	7	4	0	IGameNotifier
 DefaultMenuManager	008616bc	11	0	0	df::IMenuManager
 DefaultSunLightInterpolationCallback	0085447c	1	0	0	ISunLightInterpolationCallback
 DeviceCallback	008445bc	10	0	0	cdc::PCInternalResource
-EmptySection	0084c6f4	15	3	1	ResolveSection
+EmptySection	0084c6f4	15	4	1	ResolveSection
 EnemyBehavior	0085666c	12	3	0	
 EnemyBehaviorProcess	00858028	5	0	0	EnemyCameraDistPrioritizedProcess;EnemyProcess
 EnemyBehaviorTree_Creature	0085796c	1	0	0	EnemyBehaviorTree
@@ -56,7 +56,7 @@ EnemyBehavior_CircleTurn	0085aaac	18	3	0	EnemyBehavior
 EnemyBehavior_Close	00856b3c	18	2	1	EnemyBehavior
 EnemyBehavior_CloseCombat	008580ec	17	3	1	EnemyBehavior
 EnemyBehavior_CloseInCover	0085818c	16	3	0	EnemyBehavior
-EnemyBehavior_Combat	0085686c	15	3	0	EnemyBehavior
+EnemyBehavior_Combat	0085686c	15	3	1	EnemyBehavior
 EnemyBehavior_CombatStepIdle	00856d1c	15	3	0	EnemyBehavior
 EnemyBehavior_Cover	00856e0c	18	2	0	EnemyBehavior
 EnemyBehavior_Death	008578ac	15	3	0	EnemyBehavior
@@ -94,7 +94,7 @@ EnemyBehavior_PanicDive	00856f4c	16	3	0	EnemyBehavior
 EnemyBehavior_PanicRun	00856efc	15	3	0	EnemyBehavior
 EnemyBehavior_Patrol	008573fc	15	4	0	EnemyBehavior
 EnemyBehavior_PatrolAnim	0085753c	15	4	0	EnemyBehavior
-EnemyBehavior_PatrolAttack	0085758c	15	5	0	EnemyBehavior
+EnemyBehavior_PatrolAttack	0085758c	15	5	1	EnemyBehavior
 EnemyBehavior_PatrolIncr	0085744c	14	3	0	EnemyBehavior
 EnemyBehavior_PatrolLookTurn	008574ec	15	5	0	EnemyBehavior
 EnemyBehavior_PatrolMove	0085749c	16	6	0	EnemyBehavior
@@ -122,21 +122,21 @@ EnemyBehavior_Taunt	0085730c	14	2	0	EnemyBehavior
 EnemyBehavior_Taunt_Anim	008573ac	15	3	0	EnemyBehavior
 EnemyBehavior_Taunt_Turn	0085735c	15	3	0	EnemyBehavior
 EnemyCameraDistPrioritizedProcess	0085a584	5	0	0	EnemyProcess
-EnemyCombat	008583ac	4	0	0	EnemyProcess
-EnemyCombat::EnemyAdrenaline	00857df0	3	0	0	EnemyProcess
-EnemyFireTeam	00857e74	4	1	0	EnemyProcess
-EnemyFirstThings	00857e08	4	0	0	EnemyProcess
+EnemyCombat	008583ac	4	1	0	EnemyProcess
+EnemyCombat::EnemyAdrenaline	00857df0	3	1	0	EnemyProcess
+EnemyFireTeam	00857e74	4	2	0	EnemyProcess
+EnemyFirstThings	00857e08	4	1	0	EnemyProcess
 EnemyGrounding	0085a23c	5	0	0	EnemyCameraDistPrioritizedProcess;EnemyProcess
-EnemyHealthPack	00857e5c	4	0	0	EnemyProcess
-EnemyPatrolPath	00858424	4	0	0	EnemyProcess
-EnemyPositionTracker	0085a218	4	0	0	EnemyProcess
-EnemyProcess	00856650	4	0	0	
-EnemyProxyAdjust	00857e20	4	0	0	EnemyProcess
-EnemyRouting	0085a264	4	0	0	EnemyProcess
-EnemySense	0085a2f8	4	0	0	EnemyProcess
-EnemySensesControl	0085a3cc	4	0	0	EnemyProcess
-EnemySensesPositionUpdate	00857dd8	4	0	0	EnemyProcess
-EnemySpawnData	00857eac	4	0	0	EnemyProcess
+EnemyHealthPack	00857e5c	4	1	0	EnemyProcess
+EnemyPatrolPath	00858424	4	1	0	EnemyProcess
+EnemyPositionTracker	0085a218	4	1	0	EnemyProcess
+EnemyProcess	00856650	4	1	0	
+EnemyProxyAdjust	00857e20	4	1	0	EnemyProcess
+EnemyRouting	0085a264	4	1	0	EnemyProcess
+EnemySense	0085a2f8	4	1	0	EnemyProcess
+EnemySensesControl	0085a3cc	4	1	0	EnemyProcess
+EnemySensesPositionUpdate	00857dd8	4	1	0	EnemyProcess
+EnemySpawnData	00857eac	4	1	0	EnemyProcess
 EnemyState_AdrenalineMeleeHit	00858e74	13	1	0	EnemyState
 EnemyState_AnimTurn	00859f04	12	1	0	EnemyState
 EnemyState_AnimatedTurn	00859bac	12	1	0	EnemyState
@@ -216,12 +216,12 @@ EnemyState_Stunned	00858d4c	12	1	0	EnemyState
 EnemyState_StunnedFinishingMove	00858dac	13	2	0	EnemyState
 EnemyState_Vaulted	00858e14	13	1	0	EnemyState
 EnemyState_WaitForMeleeHit	00859e14	13	1	0	EnemyState
-EnemyTacticTracker	008583e4	4	0	0	EnemyProcess
-EnemyTargeting	0085a1e8	4	0	0	EnemyProcess
-EnemyTurn	00857e8c	4	0	0	EnemyProcess
-EnemyWeapon	00857e44	4	0	0	EnemyProcess
+EnemyTacticTracker	008583e4	4	1	0	EnemyProcess
+EnemyTargeting	0085a1e8	4	1	1	EnemyProcess
+EnemyTurn	00857e8c	4	1	0	EnemyProcess
+EnemyWeapon	00857e44	4	1	0	EnemyProcess
 EngagementAnimTarget	0085fa6c	2	0	0	cdc::AnimTarget
-ExplorationCamera	00855d04	28	1	1	BaseGameplayCamera;BaseCamera;ICamera
+ExplorationCamera	00855d04	28	2	1	BaseGameplayCamera;BaseCamera;ICamera
 ExplorationCameraResource	00855bfc	8	0	0	ICameraResource
 FMOD::ChannelDSound	00868714	35	0	0	FMOD::ChannelReal
 FMOD::ChannelDSoundEAX2	008687ac	35	0	0	FMOD::ChannelDSound;FMOD::ChannelReal
@@ -276,10 +276,10 @@ FMOD::Thread	008655e8	2	0	0
 FMOD::UserFile	00865638	7	0	0	FMOD::File;FMOD::LinkedListNode
 FallState	0085e270	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 FollowSplineCamera	00855dcc	21	1	1	BaseGameplayCamera;BaseCamera;ICamera
-FreeCamera	00855e54	27	1	1	BaseDebugCamera;BaseCamera;ICamera
+FreeCamera	00855e54	27	2	1	BaseDebugCamera;BaseCamera;ICamera
 GameTerrainCallback	0085faf4	4	0	0	cdc::ISceneTerrainCallback
 GameTimer	0085041c	1	0	0	
-GenericSection	0084c754	16	3	1	ResolveSection
+GenericSection	0084c754	16	4	1	ResolveSection
 GetupState	0085e090	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 HPoleAirAttachAnimTarget	0085ec28	2	0	0	cdc::AnimTarget
 HandMatchingFullAnimInterpTarget	0085ec34	2	0	1	cdc::AnimTarget
@@ -288,11 +288,11 @@ ICamera	008554a4	2	0	0
 ICameraManager	008558e4	2	0	0	
 ICameraResource	00855a98	2	0	0	
 ICameraSplineListener	00855668	1	0	0	
-IGameNotifier	0085379c	4	1	0	
+IGameNotifier	0085379c	4	2	0	
 IMFObjectDrawable	0085380c	12	2	0	RMIDrawableBase;cdc::IDrawable
 InAirAnimTarget	0085ec40	2	0	0	cdc::AnimTarget
 InputDevice	00844a64	4	2	0	
-InputRemapDevice	0084500c	16	1	0	InputDevice
+InputRemapDevice	0084500c	16	2	0	InputDevice
 JobHarness_JobClothSimulate	00843ce8	1	0	0	cdc::JobHarness
 JobHarness_JobInflate	0084d754	1	0	0	cdc::JobHarness
 JobHarness_JobMemCopy	0084d788	1	0	0	cdc::JobHarness
@@ -300,18 +300,18 @@ JobHarness_JobOcclTreeIntersections	0084da6c	1	0	0	cdc::JobHarness
 JobHarness_fxParticleDraw	0084c458	1	0	0	cdc::JobHarness
 JobHarness_fxParticleUpdate	0084c4b0	1	0	0	cdc::JobHarness
 JumpState	0085e258	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
-LadderRungAlignAnimTarget	0085ec5c	2	0	0	cdc::AnimTarget
+LadderRungAlignAnimTarget	0085ec5c	2	1	0	cdc::AnimTarget
 LaraCamera	00855f54	30	0	1	LaraCameraAbstract;BaseGameplayCamera;BaseCamera;ICamera
-LaraCameraRewrite	0085600c	30	2	1	LaraCameraAbstract;BaseGameplayCamera;BaseCamera;ICamera
+LaraCameraRewrite	0085600c	30	5	1	LaraCameraAbstract;BaseGameplayCamera;BaseCamera;ICamera
 LaraCombatCamera	008560c4	21	0	1	BaseGameplayCamera;BaseCamera;ICamera
 LightResourceType	0084ca80	3	1	0	cdc::ResourceTypeHandler
 LookAroundState	0085e000	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 MantleState	0085e150	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 MarkupManager	00853f54	3	1	0	
-MaterialSection	0084c8d4	20	3	1	ResolveSection
+MaterialSection	0084c8d4	20	4	1	ResolveSection
 ModelParticleDrawable	00853ffc	14	3	0	cdc::IDrawable
-ModelViewCamera	0085614c	27	1	1	BaseDebugCamera;BaseCamera;ICamera
-MonitorDrawable	0085d468	12	4	0	cdc::InstanceDrawable;cdc::IDrawable;InstanceComponent
+ModelViewCamera	0085614c	27	2	1	BaseDebugCamera;BaseCamera;ICamera
+MonitorDrawable	0085d468	12	5	0	cdc::InstanceDrawable;cdc::IDrawable;InstanceComponent
 MoveToPositionState	0085e060	5	0	0	TopLevelPlayerState;BasePlayerState;StateObj
 MultiFileSystem	008440ec	15	0	1	cdc::FileSystem
 MusicReceiver	00850860	5	0	0	cdc::FileAllocatedReceiver;cdc::FileReceiver
@@ -325,7 +325,7 @@ NsActor	008463e4	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::
 NsActor_ScriptType	0086213c	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsCheckpointBase	0085fea4	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsCheckpointBase_ScriptType	00862414	10	3	0	cdc::NativeScriptType;cdc::RCObject
-NsCommunityInfoScreen	008603f4	37	1	0	NsUIScreen;NsCoreBase;cdc::ScriptObject;cdc::GCObject
+NsCommunityInfoScreen	008603f4	37	2	0	NsUIScreen;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsCommunityInfoScreen_ScriptType	00863b50	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsCoreBase	008457dc	9	0	0	cdc::ScriptObject;cdc::GCObject
 NsCoreBase_ScriptType	00861eec	10	4	0	cdc::NativeScriptType;cdc::RCObject
@@ -351,7 +351,7 @@ NsOLBase	008473ec	9	0	0	NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsOLBase_ScriptType	00862cfc	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsPortableBase	00860018	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsPortableBase_ScriptType	00862fe8	10	3	0	cdc::NativeScriptType;cdc::RCObject
-NsProfileScreen	00861a94	37	1	0	NsUIScreen;NsCoreBase;cdc::ScriptObject;cdc::GCObject
+NsProfileScreen	00861a94	37	2	0	NsUIScreen;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsProfileScreen_ScriptType	00863c3c	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsScenario	008459bc	10	1	0	NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsScenarioManager	008476c8	10	1	0	NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
@@ -363,7 +363,7 @@ NsTriggerPlaneBase	008464ec	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptO
 NsTriggerPlaneBase_ScriptType	00863474	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsTriggerVolumeBase	00846520	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsTriggerVolumeBase_ScriptType	008634c0	10	3	0	cdc::NativeScriptType;cdc::RCObject
-NsUIScreen	00847724	37	1	1	NsCoreBase;cdc::ScriptObject;cdc::GCObject
+NsUIScreen	00847724	37	2	1	NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsUIScreen_ScriptType	00864794	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NsUberObjectBase	00846554	11	1	0	NsInstance;NsGameBase;NsCoreBase;cdc::ScriptObject;cdc::GCObject
 NsUberObjectBase_ScriptType	0086350c	10	3	0	cdc::NativeScriptType;cdc::RCObject
@@ -377,8 +377,8 @@ NtAchievement_ScriptType	008620e0	11	3	0	cdc::NativeScriptType;cdc::RCObject
 NtAnchor_ScriptType	0086217c	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtAnchoredCamera	0085fddc	1	0	0	BaseScriptCamera
 NtAnchoredCamera_ScriptType	00861b58	11	2	0	cdc::NativeScriptType;cdc::RCObject
-NtAnimatedSequence	00845a5c	6	1	0	cdc::ScriptSequence;cdc::GCObject
-NtAnimatedThread	008465f8	7	1	0	cdc::ScriptThread;cdc::RCObject
+NtAnimatedSequence	00845a5c	6	2	0	cdc::ScriptSequence;cdc::GCObject
+NtAnimatedThread	008465f8	7	2	0	cdc::ScriptThread;cdc::RCObject
 NtAnimated_ScriptType	008621bc	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtAnimation_ScriptType	00862200	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtAtom_ScriptType	00862244	10	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -394,17 +394,17 @@ NtCameraSplineEvent_ScriptType	00861cdc	12	2	0	cdc::NativeScriptType;cdc::RCObje
 NtCameraSpline_ScriptType	00861c94	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCamera_ScriptType	008622c4	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCell_ScriptType	008623d4	12	2	0	cdc::NativeScriptType;cdc::RCObject
-NtCineSequence	00845b50	6	1	1	cdc::ScriptSequence;cdc::GCObject
+NtCineSequence	00845b50	6	2	1	cdc::ScriptSequence;cdc::GCObject
 NtCinematicEvent_ScriptType	008624a0	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCinematic_ScriptType	0086245c	13	3	0	cdc::NativeScriptType;cdc::RCObject
 NtClockInst	00845860	2	0	0	cdc::RCObject
-NtClockThread	0084583c	8	1	0	cdc::ScriptThread;cdc::RCObject
+NtClockThread	0084583c	8	2	0	cdc::ScriptThread;cdc::RCObject
 NtClock_ScriptType	00861e94	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtCombatCamera	0085fdec	1	0	0	BaseScriptCamera
 NtCombatCamera_ScriptType	00861d28	11	2	0	cdc::NativeScriptType;cdc::RCObject
-NtCueingSoundSequence	00847494	6	1	0	cdc::ScriptSequence;cdc::GCObject
+NtCueingSoundSequence	00847494	6	2	0	cdc::ScriptSequence;cdc::GCObject
 NtDamageType_ScriptType	008624e8	13	3	0	cdc::NativeScriptType;cdc::RCObject
-NtEffectSequence	008468f0	6	1	0	cdc::ScriptSequence;cdc::GCObject
+NtEffectSequence	008468f0	6	2	0	cdc::ScriptSequence;cdc::GCObject
 NtEffect_ScriptType	008625b8	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtExplorationCamera	0085fdf4	1	0	0	BaseScriptCamera
 NtExplorationCamera_ScriptType	00861d70	11	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -439,8 +439,8 @@ NtOLFileEntry_ScriptType	00862dc0	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtOLFriend_ScriptType	00862e04	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtOLMsg_ScriptType	00862e48	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtPadshockInst	00846db0	2	0	0	cdc::RCObject
-NtPadshockSequence	00847448	6	1	0	cdc::ScriptSequence;cdc::GCObject
-NtPadshockThread	00846d78	6	1	0	cdc::ScriptThread;cdc::RCObject
+NtPadshockSequence	00847448	6	2	0	cdc::ScriptSequence;cdc::GCObject
+NtPadshockThread	00846d78	6	2	0	cdc::ScriptThread;cdc::RCObject
 NtPadshock_ScriptType	00862e88	13	3	0	cdc::NativeScriptType;cdc::RCObject
 NtPatchBase	0085fe50	1	0	0	
 NtPatchBase_ScriptType	00862080	11	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -465,9 +465,9 @@ NtSightSensor_ScriptType	008631cc	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundEndType_ScriptType	00863250	13	3	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundGroup_ScriptType	00863298	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundInst	00846f94	2	0	0	cdc::RCObject
-NtSoundThread	00846330	6	1	0	cdc::ScriptThread;cdc::RCObject
+NtSoundThread	00846330	6	2	0	cdc::ScriptThread;cdc::RCObject
 NtSound_ScriptType	00863210	13	2	0	cdc::NativeScriptType;cdc::RCObject
-NtSplineSequence	00846354	6	0	0	cdc::ScriptSequence;cdc::GCObject
+NtSplineSequence	00846354	6	1	0	cdc::ScriptSequence;cdc::GCObject
 NtSpline_ScriptType	008632dc	10	3	0	cdc::NativeScriptType;cdc::RCObject
 NtStdScreenMgr_ScriptType	00863d14	11	2	0	cdc::NativeScriptType;cdc::RCObject
 NtStickyBool_ScriptType	0086331c	13	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -571,19 +571,19 @@ NtUnlockablesSystem_ScriptType	008639ec	11	2	0	cdc::NativeScriptType;cdc::RCObje
 NtVector_ScriptType	00862040	12	2	0	cdc::NativeScriptType;cdc::RCObject
 NtWaypointNode_ScriptType	00863a80	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtWaypointSet_ScriptType	00863ac8	12	2	0	cdc::NativeScriptType;cdc::RCObject
-ObjectDebugCamera	008561f4	28	1	1	FreeCamera;BaseDebugCamera;BaseCamera;ICamera
-ObjectSection	0084c814	18	4	1	ResolveSection
-ObjectThread	00845818	7	1	0	cdc::ScriptThread;cdc::RCObject
+ObjectDebugCamera	008561f4	28	2	1	FreeCamera;BaseDebugCamera;BaseCamera;ICamera
+ObjectSection	0084c814	18	5	1	ResolveSection
+ObjectThread	00845818	7	2	0	cdc::ScriptThread;cdc::RCObject
 PCCombinationInputDevice	00844c54	17	0	0	InputDevice
 PCGamepadDevice	00844ebc	16	2	0	PCSubInputDevice;InputDevice
-PCKeyboardDevice	00844f5c	14	3	0	PCSubInputDevice;InputDevice
-PCMouseDevice	00844f14	14	3	0	PCSubInputDevice;InputDevice
-PCSubInputDevice	00844be4	14	3	0	InputDevice
+PCKeyboardDevice	00844f5c	14	4	1	PCSubInputDevice;InputDevice
+PCMouseDevice	00844f14	14	4	0	PCSubInputDevice;InputDevice
+PCSubInputDevice	00844be4	14	4	0	InputDevice
 PCXInputDevice	00844dcc	16	2	0	PCSubInputDevice;InputDevice
 PDAMap::RevealedInfo_Box	0085d744	7	1	0	PDAMap::RevealedInfo_Geom
 PDAMap::RevealedInfo_Capsule	0085d724	7	0	0	PDAMap::RevealedInfo_Geom
 PDAMap::RevealedInfo_Sphere	0085d704	7	0	0	PDAMap::RevealedInfo_Geom
-PDAMapSection	008552bc	16	3	1	ResolveSection
+PDAMapSection	008552bc	16	4	1	ResolveSection
 PhysicsKickStateImpl	0085fa54	5	0	0	PhysicsKickState;TopLevelPlayerState;BasePlayerState;StateObj
 PhysicsRollAttach	0085f95c	4	1	0	PlayerSubState;BasePlayerState;StateObj
 PhysicsRollDetach	0085ee08	5	1	0	PlayerSubState;BasePlayerState;StateObj
@@ -592,45 +592,45 @@ PhysicsRollStateImpl	0085fa30	5	2	0	PhysicsRollState;TopLevelPlayerState;BasePla
 PillarAttachGroundAnimTarget	0085ed20	2	0	0	cdc::AnimTarget
 PillarDetachAnimTarget	0085ed14	2	0	0	cdc::AnimTarget
 PlayerSM	0085e2a8	2	1	0	StateMachine
-PrimAirAttachAnimTarget	0085ec1c	2	0	0	cdc::AnimTarget
+PrimAirAttachAnimTarget	0085ec1c	2	1	0	cdc::AnimTarget
 PuppetShowState	0085e048	5	0	0	TopLevelPlayerState;BasePlayerState;StateObj
 RMIDrawableBase	00854078	11	2	0	cdc::IDrawable
-RenderResourceSection	0084cb84	18	2	1	ResolveSection
+RenderResourceSection	0084cb84	18	3	1	ResolveSection
 ResolveObject	0084ca90	1	0	0	
 ResolveReceiver	0084c654	5	1	1	cdc::FileReceiver
-ResolveSection	0084c52c	11	3	0	
-RollState	0085e180	5	0	0	TopLevelPlayerState;BasePlayerState;StateObj
+ResolveSection	0084c52c	11	4	0	
+RollState	0085e180	5	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 SampleReceiver	00850878	5	1	0	cdc::FileReceiver
 ScopeCamera	00856304	20	2	1	BaseGameplayCamera;BaseCamera;ICamera
-Screenshots::CaptureAndSaveTask	0085fcd4	4	0	0	AsyncTaskManager::Task
-Screenshots::DeleteLocalFileTask	0085fd40	3	1	0	AsyncTaskManager::Task
-Screenshots::GenerateUniqueFilenameTask	0085fc10	4	0	0	AsyncTaskManager::Task
-Screenshots::LoadToWidgetsTask	0085fc64	3	0	0	Screenshots::LoadingTask;AsyncTaskManager::Task
-Screenshots::LoadingTask	0085fbac	3	0	0	AsyncTaskManager::Task
-Screenshots::RaiseScriptEventTask	0085fd7c	4	1	0	AsyncTaskManager::Task
-Screenshots::SaveAsNewFileTask	0085fc9c	4	0	0	AsyncTaskManager::Task
-Screenshots::SavingTask	0085fbe0	4	0	0	AsyncTaskManager::Task
-Screenshots::SetInfoTask	0085fd0c	4	0	0	AsyncTaskManager::Task
+Screenshots::CaptureAndSaveTask	0085fcd4	4	1	0	AsyncTaskManager::Task
+Screenshots::DeleteLocalFileTask	0085fd40	3	2	0	AsyncTaskManager::Task
+Screenshots::GenerateUniqueFilenameTask	0085fc10	4	1	0	AsyncTaskManager::Task
+Screenshots::LoadToWidgetsTask	0085fc64	3	1	0	Screenshots::LoadingTask;AsyncTaskManager::Task
+Screenshots::LoadingTask	0085fbac	3	1	0	AsyncTaskManager::Task
+Screenshots::RaiseScriptEventTask	0085fd7c	4	2	0	AsyncTaskManager::Task
+Screenshots::SaveAsNewFileTask	0085fc9c	4	1	0	AsyncTaskManager::Task
+Screenshots::SavingTask	0085fbe0	4	1	0	AsyncTaskManager::Task
+Screenshots::SetInfoTask	0085fd0c	4	1	0	AsyncTaskManager::Task
 ScriptHUDMenu	00860354	8	0	0	cdc::ScriptStdScreen
-ScriptInstanceRefIsUnBindableSequence	00845c78	6	1	0	cdc::ScriptSequence;cdc::GCObject
+ScriptInstanceRefIsUnBindableSequence	00845c78	6	2	0	cdc::ScriptSequence;cdc::GCObject
 ScriptInstanceSensor	008471c0	2	1	0	
 ScriptInstanceSensorInst	008475b4	3	0	0	cdc::RCObject
-ScriptInstanceSensorThread	008472ac	6	1	0	cdc::ScriptThread;cdc::RCObject
+ScriptInstanceSensorThread	008472ac	6	2	0	cdc::ScriptThread;cdc::RCObject
 ScriptLoadScreen	00847ce8	8	0	0	cdc::ScriptStdScreen
 ScriptMainMenu	00847cc4	8	0	0	cdc::ScriptStdScreen
 ScriptOptionsScreen	00847ca0	8	0	0	cdc::ScriptStdScreen
 ScriptPauseScreen	00847c7c	8	0	0	cdc::ScriptStdScreen
-ScriptPlayerScriptIsNotLoadedSequence	00846dbc	6	1	0	cdc::ScriptSequence;cdc::GCObject
-ScriptSection	0084c934	20	3	1	ResolveSection
+ScriptPlayerScriptIsNotLoadedSequence	00846dbc	6	2	0	cdc::ScriptSequence;cdc::GCObject
+ScriptSection	0084c934	20	4	1	ResolveSection
 Sense	0085e28c	1	0	0	
-ShaderLibSection	0084c874	20	3	1	ResolveSection
+ShaderLibSection	0084c874	20	4	1	ResolveSection
 SkiSlopeSlideState	0085e1f8	3	1	0	SlopeSlideState;TopLevelPlayerState;BasePlayerState;StateObj
 SlideLandState	0085e240	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 SlideState	0085e198	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 SlopeSlideState	0085e018	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 SndReceiver	008505d0	5	0	0	cdc::FileAllocatedReceiver;cdc::FileReceiver
 SplatState	0085e0a8	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
-StateControlState	0085e1c8	5	0	0	TopLevelPlayerState;BasePlayerState;StateObj
+StateControlState	0085e1c8	5	3	0	TopLevelPlayerState;BasePlayerState;StateObj
 StateMachine	00855458	2	0	0	
 StateObj	00855440	4	1	0	
 SwimClimbOutState	0085e108	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
@@ -644,10 +644,10 @@ TRMarkupManager	00855214	12	4	0	MarkupManager
 TRPlayerAPI	0085e3fc	31	1	0	cdc::PlayerAPI
 TRScriptUnitManager	00860160	1	0	0	cdc::ScriptUnitManager
 TerrainCallback	00854468	3	1	0	cdc::ISceneTerrainCallback
-TerrainGroupThread	0084719c	6	1	0	cdc::ScriptThread;cdc::RCObject
+TerrainGroupThread	0084719c	6	2	0	cdc::ScriptThread;cdc::RCObject
 ThrownState	0085e228	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 TopLevelPlayerState	0085df70	4	1	0	BasePlayerState;StateObj
-TransitionCamera	008564a4	20	2	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera
+TransitionCamera	008564a4	20	3	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera
 UberObjectComposite	00847f70	6	1	0	ObjState;InstanceUserData
 UberObjectComposite_TR8	0085d55c	6	1	0	UberObjectComposite;ObjState;InstanceUserData
 UberObjectSection	00847f30	5	1	0	ObjState;InstanceUserData
@@ -656,17 +656,17 @@ UberObjectSection_TR8	0085d544	5	2	0	UberObjectSection;ObjState;InstanceUserData
 UnderWaterRayDrawable	0085d5c4	12	3	1	cdc::IDrawable
 UnitObjectDrawable	008542fc	12	2	0	RMIDrawableBase;cdc::IDrawable
 VPoleAttachGroundAnimTarget	0085ec8c	2	0	0	cdc::AnimTarget
-Vehicle	00861a18	13	1	1	
+Vehicle	00861a18	13	3	1	
 VehicleCamera	00856544	21	1	1	BaseGameplayCamera;BaseCamera;ICamera
-WaitForAllSectionsBirthSequence	008459ec	6	1	0	cdc::ScriptSequence;cdc::GCObject
+WaitForAllSectionsBirthSequence	008459ec	6	2	0	cdc::ScriptSequence;cdc::GCObject
 `anonymous namespace'::EnemyBehavior_Root	0085a524	12	3	0	EnemyBehavior
 bfx::AreaHandlePath	0084220c	3	0	0	bfx::Path
-bfx::BinaryReplayLogOut	00842dcc	16	1	0	bfx::ReplayLogOut
+bfx::BinaryReplayLogOut	00842dcc	16	2	0	bfx::ReplayLogOut
 bfx::BoolSetting	00841144	5	0	0	bfx::Setting
 bfx::BoxObstacle	00841bf4	2	0	0	bfx::ObstacleImpl;bfx::Obstacle;bfx::Reloc
 bfx::BoxObstacle	00841c00	6	0	0	bfx::ObstacleImpl;bfx::Obstacle;bfx::Reloc
 bfx::Collider	008451cc	2	0	0	
-bfx::DummyMover3D	00841194	12	4	0	bfx::Mover3D
+bfx::DummyMover3D	00841194	12	5	0	bfx::Mover3D
 bfx::Fish	00841444	2	0	0	bfx::Mover3DBase;bfx::Mover3D;bfx::Reloc
 bfx::Fish	00841454	19	0	0	bfx::Mover3DBase;bfx::Mover3D;bfx::Reloc
 bfx::HLink	00841d68	2	0	0	bfx::HandleTargetBase<class bfx::HLink>;bfx::Reloc
@@ -724,13 +724,13 @@ cdc::AnimTarget	00843124	2	1	0
 cdc::AtomAnchor	00845da4	7	1	0	cdc::IAnchor
 cdc::BaseInstanceAnchor	00853738	7	0	0	cdc::IAnchor
 cdc::BaseInstanceBoneAnchor	0084644c	7	0	0	cdc::IAnchor
-cdc::CapturedModel	00848cd0	6	1	0	cdc::RenderResource
+cdc::CapturedModel	00848cd0	6	2	0	cdc::RenderResource
 cdc::CenterOfMassAnchor	00845dc4	6	1	0	cdc::IAnchor
 cdc::CinematicHandler	0084399c	6	0	0	cdc::MediaStreamHandler
 cdc::CinematicHandlerImpl	008439d0	7	1	0	cdc::CinematicHandler;cdc::MediaStreamHandler
 cdc::CommonMaterial	0084902c	3	0	0	cdc::IMaterial
-cdc::CommonRenderModelInstance	00848c5c	21	2	0	cdc::RenderModelInstance;cdc::RenderResource
-cdc::DP_Checkpts	00853c10	3	1	0	cdc::DP_Obj
+cdc::CommonRenderModelInstance	00848c5c	21	3	0	cdc::RenderModelInstance;cdc::RenderResource
+cdc::DP_Checkpts	00853c10	3	2	0	cdc::DP_Obj
 cdc::DP_Obj	00853758	2	0	0	
 cdc::DefaultCullingAllocator	0084dd64	2	0	0	cdc::CullingAllocator
 cdc::DefaultNativeScript	0084e2bc	10	3	0	cdc::NativeScriptType;cdc::RCObject
@@ -741,7 +741,7 @@ cdc::FileRequest	008441c0	3	0	0
 cdc::FileSystem	00843f54	2	0	1	
 cdc::FileUserBufferReceiver	00844014	4	1	1	cdc::FileReceiver
 cdc::FixedAllocator	008517bc	18	0	0	cdc::Allocator
-cdc::GCObject	0084e290	3	0	0	
+cdc::GCObject	0084e290	3	1	0	
 cdc::GameHeapAllocator	0085180c	26	0	0	cdc::HeapAllocator;cdc::Allocator
 cdc::GarbageCollector	0084e16c	2	0	0	
 cdc::GarbageCollector::Impl	0084e354	10	0	0	cdc::GarbageCollector
@@ -760,12 +760,12 @@ cdc::Heap	008516e4	2	0	0
 cdc::IAnchor	008458e8	2	0	0	
 cdc::IAnimGraphNode	008431ac	2	0	0	
 cdc::IDrawable	00853704	5	2	0	
-cdc::ILightResource	008494c4	3	0	0	cdc::RenderResource
+cdc::ILightResource	008494c4	3	1	0	cdc::RenderResource
 cdc::IMaterial	00848ffc	2	0	0	
 cdc::IMatrixState	00849060	2	0	0	
 cdc::IMessageChannelReferrer	00845804	2	0	0	
-cdc::IRenderLight	0084951c	3	0	0	cdc::RenderResource
-cdc::IRenderTerrain	00849954	3	0	0	cdc::RenderResource
+cdc::IRenderLight	0084951c	3	1	0	cdc::RenderResource
+cdc::IRenderTerrain	00849954	3	1	0	cdc::RenderResource
 cdc::IRippleMap	00849b90	2	0	0	
 cdc::IScene	0084db24	2	0	0	
 cdc::ISceneCell	0084dbb4	2	0	0	
@@ -776,10 +776,10 @@ cdc::IScenePortal	0084dcb4	2	0	0
 cdc::ISceneTerrainCallback	00853f20	2	0	0	
 cdc::IShaderLib	00849a60	2	0	0	
 cdc::ImageLoader	0084c9f0	5	0	0	cdc::FileReceiver
-cdc::InstanceDrawable	00853abc	12	4	0	cdc::IDrawable;InstanceComponent
+cdc::InstanceDrawable	00853abc	12	5	0	cdc::IDrawable;InstanceComponent
 cdc::JobChainImpl	008456b4	2	0	0	
-cdc::JobChainImplWithThreads	0084572c	7	0	0	cdc::JobChainImpl
-cdc::JobChainImplWithoutThreads	0084574c	5	0	0	cdc::JobChainImpl
+cdc::JobChainImplWithThreads	0084572c	7	1	0	cdc::JobChainImpl
+cdc::JobChainImplWithoutThreads	0084574c	5	1	0	cdc::JobChainImpl
 cdc::LimbLockController	00843084	2	0	0	
 cdc::MSFileSource	00844178	4	0	0	
 cdc::MSFileSourceDisk	008441f8	8	0	0	cdc::MSFileSource
@@ -799,8 +799,8 @@ cdc::OSHeap	0085198c	3	0	0	cdc::Heap
 cdc::OSHeapAllocator	0085199c	26	0	0	cdc::GameHeapAllocator;cdc::HeapAllocator;cdc::Allocator
 cdc::OSHeapWithSmallPoolAllocator	00851a0c	26	0	0	cdc::OSHeapAllocator;cdc::GameHeapAllocator;cdc::HeapAllocator;cdc::Allocator
 cdc::OcclusionTree	0084dd80	2	0	1	cdc::RCObject
-cdc::PCBaseRenderTarget	008498a8	13	1	0	cdc::IRenderTarget;cdc::RenderResource
-cdc::PCBaseTexture	0084986c	5	1	0	cdc::TextureMap;cdc::RenderResource
+cdc::PCBaseRenderTarget	008498a8	13	2	0	cdc::IRenderTarget;cdc::RenderResource
+cdc::PCBaseTexture	0084986c	5	2	0	cdc::TextureMap;cdc::RenderResource
 cdc::PCBufferTexture	00849d8c	1	0	0	cdc::PCDeviceTexture;cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
 cdc::PCBufferTexture	00849d94	14	0	0	cdc::PCDeviceTexture;cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
 cdc::PCColorDOFEffect	00849c2c	1	0	0	cdc::PCRenderEffect
@@ -815,7 +815,7 @@ cdc::PCDeviceCubeTexture	0084a788	12	0	0	cdc::PCDeviceBaseTexture;cdc::PCInterna
 cdc::PCDeviceCubeTexture::PCCubeMapSurface	0084a780	1	0	0	cdc::PCSurface
 cdc::PCDeviceManager	0084b54c	4	0	0	
 cdc::PCDeviceTexture	0084b674	1	0	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
-cdc::PCDeviceTexture	0084b67c	14	0	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
+cdc::PCDeviceTexture	0084b67c	14	1	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
 cdc::PCDynamicTexture	0084b63c	13	1	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource
 cdc::PCDynamicVertexBuffer	0084b734	5	0	0	cdc::PCVertexBuffer
 cdc::PCExternalResource	00848ec4	1	0	0	
@@ -830,35 +830,35 @@ cdc::PCIndexBuffer	0084b6f0	2	0	0
 cdc::PCIndexPool	0084b7ac	5	0	0	cdc::PCInternalResource
 cdc::PCInternalResource	0084b7e0	4	0	0	
 cdc::PCLightManager	00848f44	5	0	0	cdc::PCInternalResource
-cdc::PCLightResource	008494ec	8	1	0	cdc::ILightResource;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCLightResource	008494ec	8	2	0	cdc::ILightResource;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCLightResource	00849514	1	0	0	cdc::ILightResource;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCMaterial	00849010	1	0	0	cdc::CommonMaterial;cdc::IMaterial;cdc::PCExternalResource
 cdc::PCMaterial	00849018	4	0	0	cdc::CommonMaterial;cdc::IMaterial;cdc::PCExternalResource
-cdc::PCMatrixState	00849084	8	0	0	cdc::IMatrixState
+cdc::PCMatrixState	00849084	8	1	0	cdc::IMatrixState
 cdc::PCModelDrawable	00849754	3	0	1	cdc::PCDeferredPrimGroup;cdc::RenderDrawable
 cdc::PCNGAPrimitive	00848f14	3	0	0	cdc::RenderDrawable
 cdc::PCNoiseEffect	00849d4c	1	0	0	cdc::PCRenderEffect
 cdc::PCNoiseEffect::EffectDrawable	00849d30	3	1	0	cdc::RenderDrawable
-cdc::PCPixelShader	0084b814	5	0	0	cdc::PCInternalResource
+cdc::PCPixelShader	0084b814	5	1	0	cdc::PCInternalResource
 cdc::PCPixelShaderTable	0084b8f0	1	0	0	cdc::PCShaderTable
 cdc::PCPrimitive	00848f00	3	0	0	cdc::RenderDrawable
 cdc::PCRenderColorSurface	00849864	1	0	0	cdc::IRenderColorSurface;cdc::IRenderSurface;cdc::PCRenderSurface
 cdc::PCRenderContext	0084b84c	8	0	0	cdc::PCInternalResource
 cdc::PCRenderDepthSurface	0084985c	1	0	0	cdc::IRenderDepthSurface;cdc::IRenderSurface;cdc::PCRenderSurface
-cdc::PCRenderDevice	008492cc	69	9	1	cdc::RenderDevice;cdc::PCInternalResource
+cdc::PCRenderDevice	008492cc	69	10	1	cdc::RenderDevice;cdc::PCInternalResource
 cdc::PCRenderDevice	008493e8	5	0	0	cdc::RenderDevice;cdc::PCInternalResource
 cdc::PCRenderEffect	00849c04	1	0	0	
-cdc::PCRenderImage	00849474	9	2	0	cdc::IRenderImage;cdc::RenderResource
+cdc::PCRenderImage	00849474	9	3	0	cdc::IRenderImage;cdc::RenderResource
 cdc::PCRenderLight	0084958c	1	0	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderLight	00849594	26	4	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderLight	00849594	26	5	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderModel	008496fc	1	0	0	cdc::RenderMesh;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderModel	00849704	15	1	0	cdc::RenderMesh;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderModelInstance	00849764	27	3	0	cdc::CommonRenderModelInstance;cdc::RenderModelInstance;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderModel	00849704	15	2	0	cdc::RenderMesh;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderModelInstance	00849764	27	4	0	cdc::CommonRenderModelInstance;cdc::RenderModelInstance;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderModelInstance	008497d8	1	0	0	cdc::CommonRenderModelInstance;cdc::RenderModelInstance;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderTarget	008491b4	13	1	0	cdc::PCBaseRenderTarget;cdc::IRenderTarget;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderTarget	008491b4	13	2	0	cdc::PCBaseRenderTarget;cdc::IRenderTarget;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderTarget	008491f0	1	0	0	cdc::PCBaseRenderTarget;cdc::IRenderTarget;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderTerrain	008499a4	1	0	0	cdc::IRenderTerrain;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderTerrain	008499ac	18	1	0	cdc::IRenderTerrain;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderTerrain	008499ac	18	2	0	cdc::IRenderTerrain;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCScene	00849a28	4	1	1	cdc::RenderDrawable
 cdc::PCShaderLib	00849a70	1	0	0	cdc::IShaderLib;cdc::PCExternalResource
 cdc::PCShaderLib	00849a78	3	1	0	cdc::IShaderLib;cdc::PCExternalResource
@@ -866,21 +866,21 @@ cdc::PCShaderManager	0084b8b8	1	0	0
 cdc::PCShaderTable	0084b8e0	1	0	0	
 cdc::PCShadowMap	00849aa8	5	0	1	cdc::PCInternalResource
 cdc::PCStateManager	0084b918	5	0	0	cdc::PCInternalResource
-cdc::PCStaticIndexBuffer	0084b94c	5	0	0	cdc::PCIndexBuffer;cdc::PCInternalResource
+cdc::PCStaticIndexBuffer	0084b94c	5	1	0	cdc::PCIndexBuffer;cdc::PCInternalResource
 cdc::PCStaticIndexBuffer	0084b964	3	0	0	cdc::PCIndexBuffer;cdc::PCInternalResource
-cdc::PCStaticPool	0084b990	4	0	0	cdc::PCInternalResource
-cdc::PCStaticVertexBuffer	0084b9c4	5	0	0	cdc::PCVertexBuffer;cdc::PCInternalResource
+cdc::PCStaticPool	0084b990	4	1	0	cdc::PCInternalResource
+cdc::PCStaticVertexBuffer	0084b9c4	5	1	0	cdc::PCVertexBuffer;cdc::PCInternalResource
 cdc::PCStaticVertexBuffer	0084b9dc	5	0	0	cdc::PCVertexBuffer;cdc::PCInternalResource
 cdc::PCStreamDecl	0084ba18	5	0	0	cdc::PCInternalResource
 cdc::PCSurface	00849df0	1	0	0	
 cdc::PCTerrainDrawable	00849944	3	0	1	cdc::RenderDrawable
 cdc::PCTexture	00849b18	1	0	0	cdc::PCBaseTexture;cdc::TextureMap;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCTexture	00849b20	14	0	0	cdc::PCBaseTexture;cdc::TextureMap;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCTransientRenderTarget	008491f8	12	1	0	cdc::PCBaseRenderTarget;cdc::IRenderTarget;cdc::RenderResource
-cdc::PCTransientTexture	008498e4	11	2	0	cdc::PCBaseTexture;cdc::TextureMap;cdc::RenderResource
+cdc::PCTexture	00849b20	14	1	0	cdc::PCBaseTexture;cdc::TextureMap;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCTransientRenderTarget	008491f8	12	2	0	cdc::PCBaseRenderTarget;cdc::IRenderTarget;cdc::RenderResource
+cdc::PCTransientTexture	008498e4	11	3	0	cdc::PCBaseTexture;cdc::TextureMap;cdc::RenderResource
 cdc::PCVertexBuffer	0084b71c	2	0	0	
-cdc::PCVertexBufferMemPool	0084ba54	7	0	0	cdc::PCInternalResource
-cdc::PCVertexShader	0084ba90	5	0	0	cdc::PCInternalResource
+cdc::PCVertexBufferMemPool	0084ba54	7	1	0	cdc::PCInternalResource
+cdc::PCVertexShader	0084ba90	5	1	0	cdc::PCInternalResource
 cdc::PCVertexShaderTable	0084b8e8	1	0	0	cdc::PCShaderTable
 cdc::PCWaterSurface	00849ba4	1	0	1	cdc::IRippleMap;cdc::PCInternalResource;cdc::PCExternalResource
 cdc::PCWaterSurface	00849bac	5	0	1	cdc::IRippleMap;cdc::PCInternalResource;cdc::PCExternalResource
@@ -888,11 +888,11 @@ cdc::PCWaterSurface	00849bc4	4	0	1	cdc::IRippleMap;cdc::PCInternalResource;cdc::
 cdc::Package	0084e550	2	0	0	cdc::RCObject
 cdc::PlayerAPI	0085e37c	2	0	0	
 cdc::RCObject	008457c4	2	0	0	
-cdc::RandomTarget	0084314c	2	0	0	cdc::AnimTarget
-cdc::RenderDevice	008490cc	6	1	0	
+cdc::RandomTarget	0084314c	2	1	0	cdc::AnimTarget
+cdc::RenderDevice	008490cc	6	2	0	
 cdc::RenderDrawable	00848ef0	2	0	0	
-cdc::RenderMesh	008496bc	4	0	0	cdc::RenderResource
-cdc::RenderResource	00848c3c	3	0	0	
+cdc::RenderMesh	008496bc	4	1	0	cdc::RenderResource
+cdc::RenderResource	00848c3c	3	1	0	
 cdc::ResolveDecompressor	0084cd74	15	1	1	cdc::FileSystem
 cdc::ResolveDecompressor::Receiver	0084cdb4	5	0	0	cdc::FileReceiver
 cdc::RingBuffer	008508e8	2	0	0	cdc::DebugRingBuffer;cdc::IRingBuffer;cdc::DebugIRingBuffer
@@ -909,16 +909,16 @@ cdc::ScriptDataCursor	0084e118	2	0	0
 cdc::ScriptDispatcherManager	008475ac	1	0	0	
 cdc::ScriptDtpStructRef	0084e10c	2	0	0	cdc::RCObject
 cdc::ScriptDynArrayImpl	0084e32c	4	0	0	cdc::GCObject
-cdc::ScriptExec	0084e4a8	7	1	0	cdc::ScriptSequence;cdc::GCObject
+cdc::ScriptExec	0084e4a8	7	2	0	cdc::ScriptSequence;cdc::GCObject
 cdc::ScriptManager	0084e7f0	2	0	0	cdc::RCObject
 cdc::ScriptMapImpl	0084e52c	4	0	0	cdc::GCObject
-cdc::ScriptObject	0084e5e4	9	0	0	cdc::GCObject
+cdc::ScriptObject	0084e5e4	9	1	0	cdc::GCObject
 cdc::ScriptScope	0084e4e0	2	0	0	cdc::RCObject
-cdc::ScriptSequence	008458b8	4	0	0	cdc::GCObject
-cdc::ScriptSequenceThread	00847c34	7	1	0	cdc::ScriptThread;cdc::RCObject
+cdc::ScriptSequence	008458b8	4	1	0	cdc::GCObject
+cdc::ScriptSequenceThread	00847c34	7	2	0	cdc::ScriptThread;cdc::RCObject
 cdc::ScriptStdScreen	00847c58	8	1	1	
 cdc::ScriptType	0084e4d4	2	0	0	cdc::RCObject
-cdc::ScriptUIScreen	00847a9c	96	3	0	cdc::UISuperWidget;cdc::UIWidgetBase
+cdc::ScriptUIScreen	00847a9c	96	4	0	cdc::UISuperWidget;cdc::UIWidgetBase
 cdc::ScriptUniqueDataCursor	0084e594	2	0	0	cdc::ScriptDataCursor
 cdc::SoundOwner	00851240	2	0	0	cdc::RCObject;cdc::SoundTypes
 cdc::SoundPlex	0085042c	4	2	0	cdc::SoundTypes
@@ -935,32 +935,32 @@ cdc::SoundPlexStream	008513fc	5	1	0	cdc::SoundPlexSingleChild;cdc::SoundPlex;cdc
 cdc::SoundPlexTimeIn	00850824	5	1	0	cdc::SoundPlex;cdc::SoundTypes
 cdc::SoundPlexWave	00851414	6	3	0	cdc::SoundPlex;cdc::SoundTypes
 cdc::SoundResourceType	0084ca70	2	1	0	cdc::ResourceTypeHandler
-cdc::SoundSequence	00846f64	6	2	1	cdc::ScriptSequence;cdc::GCObject
+cdc::SoundSequence	00846f64	6	3	1	cdc::ScriptSequence;cdc::GCObject
 cdc::SoundStreamHandlerImpl	0085159c	4	0	0	cdc::SoundStreamHandler;cdc::MediaStreamHandler
 cdc::StackAllocator	0085187c	17	1	0	cdc::Allocator
 cdc::UIAnimation	00851fcc	1	0	0	
-cdc::UIBitmap	0085211c	65	4	0	cdc::UIWidgetBase
-cdc::UIButton	00852264	66	4	0	cdc::UIWidgetBase
+cdc::UIBitmap	0085211c	65	5	0	cdc::UIWidgetBase
+cdc::UIButton	00852264	66	5	0	cdc::UIWidgetBase
 cdc::UIColorTimeLine	00851fb8	4	0	0	cdc::UITimeline<class cdc::Vector4>
-cdc::UIDebugText	008523ac	76	4	0	cdc::UIWidgetBase
-cdc::UIDynamicBitmap	00861714	65	4	0	cdc::UIWidgetBase
+cdc::UIDebugText	008523ac	76	5	0	cdc::UIWidgetBase
+cdc::UIDynamicBitmap	00861714	65	5	0	cdc::UIWidgetBase
 cdc::UIFloatTimeLine	00851f7c	4	0	0	cdc::UITimeline<float>
 cdc::UIIntTimeLine	00851f68	4	0	0	cdc::UITimeline<int>
-cdc::UIMenuBoolItem	0085266c	69	4	0	cdc::UIMenuEntry;cdc::UIWidgetBase
-cdc::UIMenuEntry	00852524	70	4	0	cdc::UIWidgetBase
-cdc::UIMenuEnumItem	008527b4	70	4	0	cdc::UIMenuEntry;cdc::UIWidgetBase
-cdc::UIMenuWdgt	008528fc	74	4	0	cdc::UIWidgetBase
-cdc::UIMeter	00852a44	67	4	0	cdc::UIWidgetBase
-cdc::UIModel	00852b8c	65	4	0	cdc::UIWidgetBase
-cdc::UINGAPoly	00852cd4	66	4	0	cdc::UIWidgetBase
-cdc::UIPDAMapWidget	0085da7c	63	4	0	cdc::UIWidgetBase
-cdc::UIPropertyBase<bool>	00851ce8	9	0	0	
-cdc::UIPropertyBase<class cdc::ScriptSymbol>	00851dd8	9	0	0	
-cdc::UIPropertyBase<class cdc::Vector2>	00851d88	9	0	0	
-cdc::UIPropertyBase<class cdc::Vector3>	00851d60	9	0	0	
-cdc::UIPropertyBase<class cdc::Vector4>	00851db0	9	0	0	
-cdc::UIPropertyBase<float>	00851d10	9	0	0	
-cdc::UIPropertyBase<int>	00851d38	9	0	0	
+cdc::UIMenuBoolItem	0085266c	69	5	0	cdc::UIMenuEntry;cdc::UIWidgetBase
+cdc::UIMenuEntry	00852524	70	5	0	cdc::UIWidgetBase
+cdc::UIMenuEnumItem	008527b4	70	5	0	cdc::UIMenuEntry;cdc::UIWidgetBase
+cdc::UIMenuWdgt	008528fc	74	5	0	cdc::UIWidgetBase
+cdc::UIMeter	00852a44	67	5	0	cdc::UIWidgetBase
+cdc::UIModel	00852b8c	65	5	0	cdc::UIWidgetBase
+cdc::UINGAPoly	00852cd4	66	5	0	cdc::UIWidgetBase
+cdc::UIPDAMapWidget	0085da7c	63	5	0	cdc::UIWidgetBase
+cdc::UIPropertyBase<bool>	00851ce8	9	1	0	
+cdc::UIPropertyBase<class cdc::ScriptSymbol>	00851dd8	9	1	0	
+cdc::UIPropertyBase<class cdc::Vector2>	00851d88	9	1	0	
+cdc::UIPropertyBase<class cdc::Vector3>	00851d60	9	1	0	
+cdc::UIPropertyBase<class cdc::Vector4>	00851db0	9	1	0	
+cdc::UIPropertyBase<float>	00851d10	9	1	0	
+cdc::UIPropertyBase<int>	00851d38	9	1	0	
 cdc::UIPropertyBool	00851e00	10	0	0	cdc::UIPropertyBase<bool>
 cdc::UIPropertyColor	00851e2c	10	0	0	cdc::UIPropertyBase<class cdc::Vector4>
 cdc::UIPropertyFloat	00851e58	10	0	0	cdc::UIPropertyBase<float>
@@ -969,22 +969,22 @@ cdc::UIPropertyLocalStr	00851eb0	10	0	0	cdc::UIPropertyBase<int>
 cdc::UIPropertyString	00851edc	10	0	0	cdc::UIPropertyBase<class cdc::ScriptSymbol>
 cdc::UIPropertyVec2	00851f3c	10	0	0	cdc::UIPropertyBase<class cdc::Vector2>
 cdc::UIPropertyVec3	00851f10	10	0	0	cdc::UIPropertyBase<class cdc::Vector3>
-cdc::UIRenderImg	00852e1c	61	4	0	cdc::UIWidgetBase
-cdc::UIScrollbar	00852f6c	68	4	0	cdc::UIWidgetBase
-cdc::UISlider	008530bc	66	4	0	cdc::UIWidgetBase
-cdc::UISuperWidget	0085321c	77	3	0	cdc::UIWidgetBase
-cdc::UIText	008533ac	76	4	0	cdc::UIWidgetBase
-cdc::UITextEntry	00853564	75	4	0	cdc::UIWidgetBase
-cdc::UITimeline<class cdc::Vector2>	00851cac	4	1	0	
-cdc::UITimeline<class cdc::Vector3>	00851cc0	4	1	0	
-cdc::UITimeline<class cdc::Vector4>	00851cd4	4	1	0	
-cdc::UITimeline<float>	00851c98	4	1	0	
-cdc::UITimeline<int>	00851c84	4	1	0	
+cdc::UIRenderImg	00852e1c	61	5	0	cdc::UIWidgetBase
+cdc::UIScrollbar	00852f6c	68	5	0	cdc::UIWidgetBase
+cdc::UISlider	008530bc	66	5	0	cdc::UIWidgetBase
+cdc::UISuperWidget	0085321c	77	4	0	cdc::UIWidgetBase
+cdc::UIText	008533ac	76	5	0	cdc::UIWidgetBase
+cdc::UITextEntry	00853564	75	5	0	cdc::UIWidgetBase
+cdc::UITimeline<class cdc::Vector2>	00851cac	4	2	0	
+cdc::UITimeline<class cdc::Vector3>	00851cc0	4	2	0	
+cdc::UITimeline<class cdc::Vector4>	00851cd4	4	2	0	
+cdc::UITimeline<float>	00851c98	4	2	0	
+cdc::UITimeline<int>	00851c84	4	2	0	
 cdc::UIVec2TimeLine	00851f90	4	0	0	cdc::UITimeline<class cdc::Vector2>
 cdc::UIVec3TimeLine	00851fa4	4	0	0	cdc::UITimeline<class cdc::Vector3>
-cdc::UIWidgetBase	00851fd4	63	4	1	
+cdc::UIWidgetBase	00851fd4	63	5	1	
 cdc::VoiceBuffer	00851590	2	1	0	cdc::RingBuffer;cdc::DebugRingBuffer;cdc::IRingBuffer;cdc::DebugIRingBuffer
-cdc::WaveSection	00850d2c	23	3	1	cdc::IWaveSection;ResolveSection
+cdc::WaveSection	00850d2c	23	4	1	cdc::IWaveSection;ResolveSection
 df::IMenuManager	0086168c	2	0	0	
 std::bad_exception	00874d38	2	0	0	std::exception
 std::exception	00877668	2	0	0	

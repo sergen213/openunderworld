@@ -9,13 +9,13 @@ namespace ou::game::chart {
 
 namespace {
 
-// tru.exe 0x781FF0: a condition's mode; group 1000 makes it 1000 (no case matches it).
+// tru.exe 0x781FF0 SCCond_GetMode: a condition's mode; group 1000 makes it 1000 (no case matches it).
 int mode(const Cond& c) { return c.fromVariable() ? 1000 : c.value; }
 
 // 0x782700 (id 1): always true.
 bool always(ChartContext&, const Cond&) { return true; }
 
-// 0x783B70 (id 0x14): the state's time, +0x508 truncated to whole 30 Hz frames, >= the value (0x782B40 mode 1).
+// 0x783B70 (id 0x14): the state's time, +0x508 truncated to whole 30 Hz frames, >= the value (0x782B40 SCCond_CompareInt mode 1).
 bool stateTime(ChartContext& ctx, const Cond& c) { return int(ctx.chart().stateTime()) >= ctx.chart().value(c); }
 
 // Player conditions 0x65..0x6E (0x760A30..0x760B30 -> 0x7607C0): one input action's timing each.
@@ -42,13 +42,13 @@ bool button(ChartContext& ctx, const Cond& c) {
     case 1: return v > 0;    // down
     case 2: return v == -1;  // released this frame
     case 3: return v == 1;   // pressed this frame
-    case 0x65: return int(ctx.chart().charts().data<int16_t>(0x6E2)) < v; // held longer than Lara data +0x6E2 (15)
+    case 0x65: return int(ctx.chart().charts().data<int16_t>(0x6E2)) < v; // held longer than Lara data +0x6E2 holdFrames (15)
     default: return false;   // "PSCCF_Button unhandled condition"
     }
 }
 
 // Player conditions 0x96..0x99 / 0x9E (0x760B50 / 0x760BC0 / 0x760C40 / 0x760CB0): the flags of the action the
-// value names (resolved through the variables, 0x7820E0): 0x04 down, 0x10 pressed, 0x20 released this frame.
+// value names (resolved through the variables, 0x7820E0 ChartCond_GetValueInt): 0x04 down, 0x10 pressed, 0x20 released this frame.
 bool actionFlag(ChartContext& ctx, const Cond& c) {
     const ChartContext::Action a = ctx.action(ctx.chart().value(c));
     if (!a.known) return ctx.chart().unported(c);
@@ -61,7 +61,7 @@ bool actionFlag(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// Player condition 0x1E (0x764B40 -> 0x783BD0 mode 1): the fall so far (player +0x6DC - z) >= the value.
+// Player condition 0x1E (0x764B40 -> 0x783BD0 ChartCond_CompareFloat mode 1): the fall so far (player +0x6DC fallStartZ - z) >= the value.
 bool fall(ChartContext& ctx, const Cond& c) { return ctx.fallDistance() >= ctx.chart().valueF(c); }
 
 // Base condition 0xC9 (0x783840, SCCondFunction_AnimationEnded) on the agent's end counter +0x24, counting the clip as
@@ -69,7 +69,7 @@ bool fall(ChartContext& ctx, const Cond& c) { return ctx.fallDistance() >= ctx.c
 bool animationEnded(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
     int v = rt.animCounter();
-    // 0x783840: the channel time (0x438910) past the clip's last key time (0x438930) counts as ended.
+    // 0x783840 SCCondFunction_AnimationEnded: the channel time (0x438910 AnimLayer_GetCurrentTime) past the clip's last key time (0x438930 AnimLayer_GetClipLength) counts as ended.
     if (const float len = rt.animLengthFrames(); len > 0 && !rt.animLoops() && rt.animFrames() > len && v < 2) v = 1;
     switch (mode(c)) {
     case 0: return v < 1;
@@ -114,7 +114,7 @@ bool moveSpeed(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// Property 205 (handler 0x767900, Lara's property table 0x8B2280 [O: disassembly]): player byte +0xEE0 = the property's
+// Property 205 (handler 0x767900, Lara's property table 0x8B2280 kLaraChartPropertyTable [O: disassembly]): player byte +0xEE0 property205Byte = the property's
 // byte when it is a bool (type 2), else 1. Anim graph native 1/3 (0x6E9660) pushes it (Chart.cpp module1Values).
 void prop205(ChartContext& ctx, const Property& p) { ctx.playerInt(0xEE0) = p.type == 2 ? int(p.raw & 0xFF) : 1; }
 

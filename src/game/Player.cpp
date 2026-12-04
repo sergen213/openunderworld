@@ -14,7 +14,7 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 // Swim turning, surface and under water (Player::swim, swimTurn). tru.exe under Wine (2026-11-16, Forward + Right /
-// Left held, camera free; w2/WineMeasure/s1/swim-turn.txt, s2/under-turn.txt, heading +0x38 against the camera's
+// Left held, camera free; w2/WineMeasure/s1/swim-turn.txt, s2/under-turn.txt, heading +0x38 yaw against the camera's
 // view line): her heading's angle off the view line runs to the stick's angle at a constant 3.3 deg a 33 ms sample -
 // 97..101 deg/s on the press and 101..103 deg/s on the release, while her world turn rate goes 96 -> 118 deg/s on the
 // press (the camera follows her) and 57 -> 92 deg/s on the release (it is still swinging the other way): the turn is
@@ -22,11 +22,11 @@ constexpr float kPi = 3.14159265f;
 // turns at most kSwimTurnAccel / her speed rad/s in the world: with the camera turning after her the press tops out at
 // 118..123 deg/s at 1290..1340 units/s while the angle off the view falls behind its 100 deg/s (camfollow-wine/
 // turn1.txt: 117.5 deg/s at full speed 1348.6) [O-runtime; the 1 / speed form [I]]. The view line is the look point's
-// (World::stickYaw, camera +0x160), which trails the camera-to-pivot line in a turn: the circle settles 44.5 deg off the
+// (World::stickYaw, camera +0x160 lookVector), which trails the camera-to-pivot line in a turn: the circle settles 44.5 deg off the
 // view, 42.1 off that line (Wine 2026-11-20, w2/Swim9/s3, s4).
 constexpr float kSwimTurnRate = 1.755f, kSwimTurnAccel = 2765.0f;
-// tru.exe 0x755A00: the swim velocity moves this share of the way to heading x swim speed every 30 Hz frame (lara.drm
-// player data +0x240 = 0.25, passed with the difference to 0x6E6FE0 for the controller DAT_00FAE030). In a steady
+// tru.exe 0x755A00 PSCAF_AnalogLocomotionVelocity_Update: the swim velocity moves this share of the way to heading x swim speed every 30 Hz frame (lara.drm
+// player data +0x240 turnRate = 0.25, passed with the difference to 0x6E6FE0 Controller_SetParams for the controller 0xFAE030 g_SwimVelocityController). In a steady
 // turn at w rad/s the velocity trails the heading by atan(w / 8.63): Wine 5.4 deg at 46.5 deg/s (surface), 5.6 at 48.2
 // (under water), up to 12.8 still rising in the 118 deg/s press [O; O-runtime].
 constexpr float kSwimVelocityBlend = 0.25f;
@@ -46,11 +46,11 @@ constexpr float kPoleTopRise = 19.0f, kPoleTopLand = 40.0f;
 constexpr float kSkin = 1.0f;       // gap kept to surfaces after a sweep, units
 constexpr float kEdgePush = 200.0f; // units/s: a capsule resting on an edge corner slides off at least this fast [I]
 // Balance beams off balance (docs/GAMEPLAY.md "Balance beams"). The about-to-fall states' balance tuning [O]: lara.drm
-// objdata +0xF88 (the record 0x72A430 picks for state property 0x209 = 0x191, chart S895 / S896): tolerance 15 and fall
+// objdata +0xF88 balanceTuning401 (the record 0x72A430 Balance_GetTuningBlock picks for state property 0x209 = 0x191, chart S895 / S896): tolerance 15 and fall
 // angle 100 degrees, wiggle filter (smoothing 0.35, period 10 frames, penalty 1), grace 20 frames, not-improving 30,
 // unbalanced 45, recovery 2 and full-lean 10 frames, flags 3 (bit 0: re-aim the sway on recovery, bit 1: the side
-// holds once leaning); its sway rates are 0 (no sway). Objdata +0xE94 bit 3 is set: the fall flag needs a full lean.
-// Lean target = 2 x the weight + 2 x the unbalanced time (objdata +0xE78 / +0xE7C = 2, 2) [O]; ours divides that time
+// holds once leaning); its sway rates are 0 (no sway). Objdata +0xE94 balanceFlags bit 3 is set: the fall flag needs a full lean.
+// Lean target = 2 x the weight + 2 x the unbalanced time (objdata +0xE78 leanWeightScale / +0xE7C leanUnbalancedTimeScale = 2, 2) [O]; ours divides that time
 // by 30 frames and moves the lean 0.1 a frame (the record's +0x28) [I: the exe's spring 0x7431F1..0x7437D5 is not
 // reproduced]. Frames are tru.exe's 30 Hz ones (gameTracker_timeMult).
 struct BalanceTuning {
@@ -59,7 +59,7 @@ struct BalanceTuning {
 };
 constexpr BalanceTuning kAboutFall{0.2617994f, 1.7453293f, 0.35f, 10, 1, 20, 30, 45, 2, 10, 0.1f, 30, true};
 constexpr float kBeamTipFrames = 45; // ours [I]: the stick held across the beam this long tips her (the record's 45)
-// Falling off: tru.exe's fall states (S890 / S893, action 416 = 0x76D4D0) run query 64 from her root moved 47.4075
+// Falling off: tru.exe's fall states (S890 / S893, action 416 = 0x76D4D0 PSCAF_BeamFallSearchLedge_Update) run query 64 from her root moved 47.4075
 // to the fall side (prop 912 = 452: +90 degrees, 453: -90) [O]; q64: 0.32 out + 0.32 up a frame, falling, gravity
 // 5.72443, cone 90 degrees, from frame 1 [O-data]; a ledge (markup flag 610) found -> bbeam_fall_<side> then the
 // ledge hang (S526 / S527), none -> bbeam_fall_<side>_no_ledge then the fall (S894 -> S1012) [O-data].
@@ -180,11 +180,11 @@ bool openBelow(const collision::CollisionMesh& col, const collision::Markup& m, 
     }
     return false;
 }
-// tru.exe's jump-to-target solver 0x73EDC0: the velocity that carries the root by `delta` in `time` under gravity g.
+// tru.exe's jump-to-target solver 0x73EDC0 Player_ReaimJumpToTarget: the velocity that carries the root by `delta` in `time` under gravity g.
 vec3 jumpVelocity(vec3 delta, float time, float g) { return vec3(xy(delta), delta.z + 0.5f * g * time * time) / time; }
-// 0x73EDC0 with the velocity she has: corrected by the miss of her ballistic arc at `target` after `time`, divided by
+// 0x73EDC0 Player_ReaimJumpToTarget with the velocity she has: corrected by the miss of her ballistic arc at `target` after `time`, divided by
 // the time; only while she is under the speed limit, and the result clamped to it (0x73EE2F..0x73EE51: the jump
-// query's +0xD4 when positive, else player data +0xC10; every query record of lara.drm has -1 there, +0xC10 =
+// query's +0xD4 speedLimit when positive, else player data +0xC10; every query record of lara.drm has -1 there, +0xC10 =
 // 18963.34 units a 30 Hz frame; 0x73EFA0..0x73EFD6 normalise x limit) [O-data, decomp]. The limit is never reached
 // by a jump.
 constexpr float kAimSpeedLimit = 18963.338f * 30.0f; // units/s
@@ -309,7 +309,7 @@ static vec3 rootDelta(const AnimLibrary& anims, const PlayerState& s, const anim
     vec3 d = rootTranslation(c, t1, s.loop) - rootTranslation(c, t0, s.loop);
     if (!s.blendWeights.empty()) {
         // The anim layer blend (chart drive): each sub-layer's root motion at its phase-synced time, weighted as its pose
-        // (anim::layerBlendWeights) and normalised [I: tru.exe takes the blended pose's root, 0x4385A0 -> 0x4361C0].
+        // (anim::layerBlendWeights) and normalised [I: tru.exe takes the blended pose's root, 0x4385A0 AnimLayer_UpdateBlend -> 0x4361C0].
         vec3 sum = s.blendWeights[0] * d;
         float total = s.blendWeights[0];
         for (size_t i = 1; i < s.blendWeights.size() && i <= s.blendClips.size(); ++i) {
@@ -324,7 +324,7 @@ static vec3 rootDelta(const AnimLibrary& anims, const PlayerState& s, const anim
         const double k = m->durationSeconds() / c.durationSeconds();
         d = glm::mix(d, rootTranslation(*m, t1 * k, s.loop) - rootTranslation(*m, t0 * k, s.loop), s.mix);
     }
-    if (s.mirror) d.x = -d.x; // tru.exe 0x441FB0: a mirrored request's root translation x negated
+    if (s.mirror) d.x = -d.x; // tru.exe 0x441FB0 AnimLayer_StartClip: a mirrored request's root translation x negated
     return d;
 }
 
@@ -377,7 +377,7 @@ vec3 Player::advanceRoot(float dt) {
     const double t0 = s_.clipTime;
     const vec3 d = advanceClip(dt);
     if (!c) return vec3(0);
-    // A mirrored request turns the other way: tru.exe negates the root quaternion's y / z (0x441FB0: 0x442786 /
+    // A mirrored request turns the other way: tru.exe negates the root quaternion's y / z (0x441FB0 AnimLayer_StartClip: 0x442786 /
     // 0x44278E fchs), i.e. the yaw.
     const float k = s_.mirror ? -1.0f : 1.0f;
     const float base = s_.yaw - k * rootYaw(*c, t0, s_.loop);
@@ -390,7 +390,7 @@ void Player::spawn(vec3 feet, float yaw) {
     ++placements_;
     s_.pos = feet;
     s_.yaw = yaw;
-    // tru.exe 0x5D40C0 -> 0x698180 births her on the intro's position. Ours drops a dry spawn onto the floor under it
+    // tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint -> 0x698180 Checkpoint_PlacePlayerAtIntro births her on the intro's position. Ours drops a dry spawn onto the floor under it
     // (intros sit on or a little in their floor) [I]; one under water further than a step above the floor stays where
     // it is, as the original's does: tru.exe under Wine, l1_seafloor checkpoint 234 (803 over the sea floor), born
     // swimming there and settling 13 units in 0.9 s (BUGS OU-SAV-002).
@@ -473,7 +473,7 @@ vec3 Player::slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) c
         // is skipped by the sweep (kSweepSkipLeaving), so the faces ahead still stop her. Before, such a contact was the
         // earliest hit and the whole move was applied past every face ahead: brushing one wall walked her through
         // the next (OU-PLY-012).
-        // One-sided (kSweepOneSided, tru.exe 0x461640's rule): a face met from behind does not stop her; the ch01 roll
+        // One-sided (kSweepOneSided, tru.exe 0x461640 COLLIDE_SegmentTriangleOneSided's rule): a face met from behind does not stop her; the ch01 roll
         // under the bedroom's leaning beam passes its south and end faces (965 / 966, 907) from behind as in the game.
         const auto hit = col_.sweepCapsule(a, b, t_.radius, delta, collision::kSolidMask,
                                            collision::kSweepSkipLeaving | collision::kSweepOneSided);
@@ -493,11 +493,11 @@ vec3 Player::slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) c
     return pos;
 }
 
-// tru.exe 0x5DCE20 on the face under her root [O]: with L = cos(player data +0x100E = 52 deg), U = cos(+0x100C =
-// 28 deg; the check's slope limit, word 3 of its query record from 0x5C0CA0 = Lara +0x644, set at 0x71B550 / 0x720170,
-// read as [edi+0xC] at 0x5DD3A2 / 0x5DD4E8 / 0x5DD56C) and the face's client flags (terrain +0x0E through 0x5D3AF0): a
+// tru.exe 0x5DCE20 Instance_GroundCheck on the face under her root [O]: with L = cos(player data +0x100E maxWalkAngle = 52 deg), U = cos(+0x100C slideMinAngle =
+// 28 deg; the check's slope limit, word 3 of its query record from 0x5C0CA0 Collision_AllocQueryRecord = Lara +0x644 cosSlideAngle, set at 0x71B550 / 0x720170,
+// read as [edi+0xC] at 0x5DD3A2 / 0x5DD4E8 / 0x5DD56C) and the face's client flags (terrain +0x0E clientFlags through 0x5D3AF0 Collision_GetHitSurfaceFlags): a
 // slide-flagged face with L <= nz <= U and nz < 1 is a
-// slope slide (message 0x1CA; Lara +0x11D0 = kind, +0x11CF, the chart's PSCCF_OnSlopeSlide); any face with 0 < nz < L
+// slope slide (message 0x1CA; Lara +0x11D0 slopeSlideKind = kind, +0x11CF slideFlag, the chart's PSCCF_OnSlopeSlide); any face with 0 < nz < L
 // is too steep (message 0x1C9) unless flagged 0x0020 (never tested, when not slide-flagged) or 0x0100 (stood on).
 // [U] object faces (their flags come from the object: masks 0xA00 / 0x400 / 0x20): taken as unflagged.
 Player::Floor Player::floorKind(const collision::Hit& g) const {
@@ -577,9 +577,9 @@ bool Player::standable(vec3 p, const collision::Hit& g) const {
 // (l3_main_bedroom, the prologue wall under ledge 973; `ref tpv` for 3..15 ms, then per-frame traces): her root put
 // 10..116 units past where a walk into the wall stops (y -4066.2 in tru's frame) is back at that contact
 // (-4062.0..-4065.6) on the next frame, every depth, moved only along the wall's normal (x unchanged) [O-runtime]; the
-// code doing it (her proxy, instance +0x288: 0x7018E0 / 0x494E60) is not decoded [U]. The moves that used to end inside
+// code doing it (her proxy, instance +0x288 havokProxy: 0x7018E0 PlayerProxy_Create / 0x494E60 Player_CreateProxyBody) is not decoded [U]. The moves that used to end inside
 // our collision were slide()'s (it skipped the faces ahead after brushing one; it stopped her on faces met from behind,
-// which tru.exe's one-sided test 0x461640 passes) and the roll's stand-up under a low ceiling (it crouches now, chart
+// which tru.exe's one-sided test 0x461640 COLLIDE_SegmentTriangleOneSided passes) and the roll's stand-up under a low ceiling (it crouches now, chart
 // T250). Ours: the deepest overlapping terrain face pushes her out along its horizontal normal by the
 // depth + kSkin, up to 4 passes (corners) [I: closest points, the sweep's frame]. Ignored [I]: overlaps under
 // kDepenetrateSlop (touching contacts as slide() leaves them); faces with a normal steeper than 60 degrees from
@@ -687,7 +687,7 @@ void Player::startSlide(vec3 vel, bool fromGround) {
 }
 
 // Landing: lara.drm's player chart sends every landing through the dispatcher S1275, whose transitions are tried in
-// this order [O-data; the fall = z on becoming airborne (player +0x6DC) - z, cond 0x1E = tru.exe 0x764B40]:
+// this order [O-data; the fall = z on becoming airborne (player +0x6DC fallStartZ) - z, cond 0x1E = tru.exe 0x764B40]:
 // - T2100: Crouch down (cond 0x96, action 51) but not held long (not cond 0x9B: tru.exe under Wine, Crouch held from
 //   0.7 s before the landing with the stick forward lands in the stumble and then crouches; [I] the limit is the
 //   buttons' 15 frames), the stick pushed forward of her heading (0x191 not neutral, 0x192 = 410), nothing carried ->
@@ -734,7 +734,7 @@ void Player::land(vec2 move) {
     }
 }
 
-// tru.exe 0x5D3860 classes the water under her by floor depth (surface - feet on the floor): class 0x100 = wading.
+// tru.exe 0x5D3860 Water_GetDepthClass classes the water under her by floor depth (surface - feet on the floor): class 0x100 = wading.
 bool Player::wading() const {
     const int w = waterAt(s_.pos);
     if (w < 0 || !anims_.find("wading_idle") || !anims_.find("wading_walk")) return false;
@@ -745,7 +745,7 @@ bool Player::wading() const {
 constexpr float kWedgeStep = 2.0f, kWedgeTime = 0.25f; // units a tick, seconds
 void Player::airMove(float dt, vec2 move) {
     const vec3 prevPos = s_.pos;
-    // tru.exe integrator 0x5DB370: pos += v t + a t^2 / 2; v += a t (constant acceleration, exact for any t).
+    // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity: pos += v t + a t^2 / 2; v += a t (constant acceleration, exact for any t).
     // No terminal velocity: the exe never clamps zVel.
     vec3 d = s_.vel * dt + vec3(0, 0, -0.5f * t_.gravity * dt * dt);
     s_.vel.z -= t_.gravity * dt;
@@ -826,13 +826,13 @@ void Player::airMove(float dt, vec2 move) {
 // side: pressed square against the wall under a ledge at its face, the capsule (radius 79) holds the root 79 short of
 // the line and the hands, 141.7 ahead, reach 63 over it (a running jump into l2_cliffclimb's ledge 911 missed it).
 // A catch is a bad attach - the saving grab - when her root comes to rest more than a limit under where the fall or
-// jump began (tru.exe 0x74FDF0, run on every markup attach: player +0x6DC fall start z + 0x6E0 - attach point +0x9F8 +
-// the markup's +0x68 > limit -> player +0xEE8 = 1 [O]; +0x68 read as the root's offset under the attach point [I],
+// jump began (tru.exe 0x74FDF0 Player_CheckBadAttach, run on every markup attach: player +0x6DC fall start z + 0x6E0 fallStartZOffset - attach point +0x9F8 attachPointZ +
+// the markup's +0x68 > limit -> player +0xEE8 badAttach = 1 [O]; +0x68 read as the root's offset under the attach point [I],
 // which makes it root to root: the game's stacked drop-down ledges are 1304 (l1_ship_sinking_hall 242 -> 241) to 1427
-// (l5_valaskjalf 1488 -> 1485 -> 1484 -> 1483) apart, just over the fall limit). The limit is the +0xC of the fall record (+0xC4) of the jump query in effect (player +0xA84,
+// (l5_valaskjalf 1488 -> 1485 -> 1484 -> 1483) apart, just over the fall limit). The limit is the +0xC of the fall record (+0xC4 fallRecord) of the jump query in effect (player +0xA84 jumpQuery,
 // lara.drm): 711.13 for the ground, hang, pole and ladder jump queries, 1280.03 for the fall states' air grab q44 (and
-// q35 / q46 / q47 / q51 / q64 / q71 / q98 / q106); with no query Lara data +0xC14 = 951.33 [O-data]. A markup whose
-// record has bit 0 of +0x50 set is always a bad attach, and state property 0x1A7 forces either [O; neither is in our
+// q35 / q46 / q47 / q51 / q64 / q71 / q98 / q106); with no query Lara data +0xC14 defaultBadAttachLimit = 951.33 [O-data]. A markup whose
+// record has bit 0 of +0x50 flags_50 set is always a bad attach, and state property 0x1A7 forces either [O; neither is in our
 // markup data: U]. Which query each of our states stands for: State::Jump / HangJump = a jump query, else q44 [I].
 bool Player::badAttach(float attachZ) const { // attachZ: her root at the catch
     const bool jump = s_.state == State::Jump || s_.state == State::HangJump || s_.state == State::WallJump;
@@ -957,7 +957,7 @@ std::pair<vec3, float> Player::attachPose(int markup, int seg, float t, float si
     para = pole && para;
     const float yaw = yawOf(para ? dir * side : pole ? out : -out);
     vec3 off = para ? anims_.poleParaHandOffset : pole ? anims_.poleHandOffset : anims_.hangHandOffset;
-    // The chart drive sets tru.exe's ledge hang offset (setLedgeHang, 0x74ED30); legacy keeps ledgeb_idle's hands on
+    // The chart drive sets tru.exe's ledge hang offset (setLedgeHang, 0x74ED30 Chart_LedgeHangTarget_Set); legacy keeps ledgeb_idle's hands on
     // the line (its hand IK and ik_pose depend on that).
     if (!pole && ledgeHang_) off = *ledgeHang_;
     return {pointOn(m, seg, t) - rotYaw(yaw, off), yaw};
@@ -1164,17 +1164,17 @@ void Player::dropToHang(int ledge, int seg, float t, float side, std::string_vie
     s_.pos = from, s_.yaw = fromYaw;
 }
 
-// The hang's clearance class, tru.exe 0x74E290 (run on the attached ledgegrab by 0x76D010 in the segment frame of
-// 0x737D60; result in player data +0xEDC, read by the chart's PSCCF_Markup_ClearanceResult) with lara.drm player data
-// [O: decomp]: a ray 252 (+0x6F0) above the ledge from 100 (+0x6E8) on her side to 139 (+0x6EA) over the top hitting
-// something = the shelf test 0x74E160 (0x74BB50 == 1: 8, the wall-hug shelf; == 2: 11, wall too close), else 1; no
-// hit: the first surface down from 252 over the point 139 over the top 30 below to 40 above the ledge (0x72BAE0), then
+// The hang's clearance class, tru.exe 0x74E290 Player_ComputeHangClearanceClass (run on the attached ledgegrab by 0x76D010 PlayerChart_MarkupAttachInit in the segment frame of
+// 0x737D60 Markup_GetSegmentFrame; result in player data +0xEDC clearanceResult, read by the chart's PSCCF_Markup_ClearanceResult) with lara.drm player data
+// [O: decomp]: a ray 252 (+0x6F0 markupMoveVector) above the ledge from 100 (+0x6E8 clearanceRayBack) on her side to 139 (+0x6EA clearanceRayOver) over the top hitting
+// something = the shelf test 0x74E160 Player_HangShelfClearanceTest (0x74BB50 Ledge_JunctionShelfTest == 1: 8, the wall-hug shelf; == 2: 11, wall too close), else 1; no
+// hit: the first surface down from 252 over the point 139 over the top 30 below to 40 above the ledge (0x72BAE0 Ledge_FloorWithinClearanceBand), then
 // the room above 69.5 over the top from 252 up to +0x10 = 512.01: all of it = 2 (ledgeb_climbup_fast), from +0x14 =
 // 260 = 5 (onto the top crouching), less = 1; no top = 1 (a beam narrower than 139, a top that drops away).
 // The chart (S530 T558 / T573 / T563, S439): 2 climbs up, 11 jumps up, anything else goes on to S439 (5 crouching,
-// 8 the wall hug, a balance beam as the jump target bbeam_ledgeu_climbup). Classes 0 / 12 (0x7375C0's check of what
+// 8 the wall hug, a balance beam as the jump target bbeam_ledgeu_climbup). Classes 0 / 12 (0x7375C0 Player_CheckGroundUnderHang's check of what
 // is under her) are not modelled [I].
-// Its rays are the player code's (0x74E290: 0x4935F0, and 0x72BAE0 / 0x7144B0 -> 0x70B5A0 -> 0x493330; ray flags 0x2C19E7 [O decomp]):
+// Its rays are the player code's (0x74E290 Player_ComputeHangClearanceClass: 0x4935F0 Collision_CastSegment, and 0x72BAE0 Ledge_FloorWithinClearanceBand / 0x7144B0 Player_CastLineQuery_7144B0 -> 0x70B5A0 Player_CastLineQuery -> 0x493330 COLLIDE_RayQuery; ray flags 0x2C19E7 [O decomp]):
 // they pass terrain groups flagged 0x800 (CollisionMesh::playerRay). l5_valaskjalf's central steps to the hammer
 // chamber carry such a group (5, 0x6005FB00): a smooth ramp over the treads from ledge 1542 up, face mask 1,
 // client flags 0xA0, material 0x14; with it the point 139 over the top is 69.5 up (class 1), without it the first
@@ -1192,7 +1192,7 @@ int Player::hangClearanceClass() const {
     if (col_.playerRay(q - top * kBack + vec3(0, 0, kRayZ), top, kBack + kOver)) {
         const vec2 d = segDir(m, s_.ledgeSeg);
         if (glm::dot(vec2(-d.y, d.x), xy(top)) > 0.7f && shelfAt(s_.ledge, s_.ledgeSeg, s_.ledgeT)) return 8;
-        return 11; // 0x74E160: 0x74BB50's 2 (a wall in front of the top)
+        return 11; // 0x74E160 Player_HangShelfClearanceTest: 0x74BB50 Ledge_JunctionShelfTest's 2 (a wall in front of the top)
     }
     const auto floor = col_.playerRay(q + top * kOver + vec3(0, 0, kRayZ), vec3(0, 0, -1), kRayZ + 30.0f);
     const float dz = floor ? floor->point.z - q.z : -30.0f;
@@ -1243,9 +1243,9 @@ bool Player::tryHangToBeam() {
 }
 
 // ---- obstacles: ledges (markup 1) met from the ground (docs/GAMEPLAY.md "Obstacles") ----
-// lara.drm's obstacle anim requests are blend spaces (object DTP +0x60, 0x24-byte records; tru.exe 0x4428A0 syncs
+// lara.drm's obstacle anim requests are blend spaces (object DTP +0x60 animPatterns, 0x24-byte records; tru.exe 0x4428A0 AnimLayer_PlayPattern syncs
 // their clips by phase) whose clips are named by height and depth in cm, 1 cm = 3.16050 units: the exe's own
-// 158.02501 / 316.05002 / 474.075 / 632.1 (0x707C60, 0x72CCD0, 0x7396E0, our probe of the clips' root motion).
+// 158.02501 / 316.05002 / 474.075 / 632.1 (0x707C60 FreeClimb_RootFromHold, 0x72CCD0 Ledge_WithinDepth316, 0x7396E0, our probe of the clips' root motion).
 //   127 hurdle_ground_attach_low_50 / _low_100, 128 _mid_100 / _mid_150, 129 _high_150 / _high_200: no root motion; the
 //       mid / high ones end with the hands 103 ahead on an edge that high (323 / 477 / 480 / 642), the low ones hop
 //   132 hurdle_low_onto / _100 (rise 162.7 / 316.1), 133 hurdle_onto (317.3): onto the top
@@ -1257,28 +1257,28 @@ bool Player::tryHangToBeam() {
 //   147 / 149 / 148 hurdle_ground_attach_*_cancel: back off the attach (low / mid / high), 107-110 back
 // Selection: lara.drm's player state chart (decoded, docs/GAMEPLAY.md "Obstacles"; tool openunderworld-work/hurdles/sc.py):
 // - the ground locomotion states (chart S724 / S730) run markup query 96 (state property 0x21D); its winning ledge is
-//   classed by the ledge markup table (objdata +0x121C0, evaluated by 0x728650): the floor 94.8 out from the ledge on
+//   classed by the ledge markup table (objdata +0x121C0 ledgeClassTable, evaluated by 0x728650 Ledge_ClassifyMarkup): the floor 94.8 out from the ledge on
 //   her side 154.87..312.90 / 312.90..474.08 / 474.08..635.27 below it = class 5 / 6 / 7 (up), the same drop beyond a
-//   ledge she stands on = 8 / 9 / 10 (down), each also needing the clearance test 0x727BF0. On the ground, class 5 goes
+//   ledge she stands on = 8 / 9 / 10 (down), each also needing the clearance test 0x727BF0 Ledge_ClearanceTest. On the ground, class 5 goes
 //   straight into S958 (no attach clip: low onto / over / far-side hang), 6 only bumps (wall_collide_mid, not played),
 //   8 / 9 / 10 play the down clips (S996 / S995 / S994); from the jump states (S289, running jump S775) class 6 / 7 play
 //   the mid / high attach (S959 / S957; 5 again S958): mid / high need the jump.
-// - the hurdle parent S954 runs action 0x201 = 0x73DFF0 on entry, which classes what is past the ledge (player +0x6C,
+// - the hurdle parent S954 runs action 0x201 = 0x73DFF0 Hurdle_ClassifyPastLedge on entry, which classes what is past the ledge (player +0x6C hurdleClass,
 //   condition 0x1D1): see hurdleClass. 0 over (S971 / S981), 1 onto (S974 / S980), 2 onto the far side into a hang
 //   (S966 / S983, the jump target a ledge); unclassed (-1) falls to onto. (3 / 4 / 5 = the same with flair clips when
-//   0x72F360 finds room around her; not played.)
-// - anim target 0x273 (0x73DD70, state property 0x19A): the root is drawn to the ledge point + 86.94 out (property
+//   0x72F360 Hurdle_CheckFlairRoom finds room around her; not played.)
+// - anim target 0x273 (0x73DD70 Player_AnimTargetHurdleAlign, state property 0x19A): the root is drawn to the ledge point + 86.94 out (property
 //   0x119 of S954) at her own height (0x11A = 0); down (S997): on the line, heading the normal + 180 (0x11C). We measure
 //   from the face under the line (l4_pool 1253's line sits up to ~180 back: on the line she sank into the rock).
 // - cancel: stick back (conditions 0x192 MoveDir 411) during the attach (S959 -> S961, request 149 / 148 / 147).
 namespace {
 constexpr float kCm50 = 158.02501f, kCm100 = 316.05002f, kCm150 = 474.075f, kCm200 = 632.1f;
-// ledge markup class table (objdata +0x121C0): class 5..7 / 8..10 bands of the floor 94.815 out below the ledge
+// ledge markup class table (objdata +0x121C0 ledgeClassTable): class 5..7 / 8..10 bands of the floor 94.815 out below the ledge
 constexpr float kBand0 = 154.86726f, kBand1 = 312.89508f, kBand2 = 474.08347f, kBand3 = 635.27185f;
-constexpr float kFloorOut = 94.815f, kAttachOut = 86.94f; // 0x728650; S954 property 0x119
+constexpr float kFloorOut = 94.815f, kAttachOut = 86.94f; // 0x728650 Ledge_ClassifyMarkup; S954 property 0x119
 float span(float v, float a, float b) { return std::clamp((v - a) / (b - a), 0.0f, 1.0f); }
 
-// What is past the ledge point q for a hurdle along f (tru.exe 0x73DFF0, tuning objdata +0x530): rays along f from 6.32
+// What is past the ledge point q for a hurdle along f (tru.exe 0x73DFF0 Hurdle_ClassifyPastLedge, tuning objdata +0x530 hurdleTuning): rays along f from 6.32
 // behind q to 474.08 past it at 237.04 and then 31.61 above q: a hit within 237.04 = -1, beyond = 1 (onto); else a
 // down ray 347 + 6.32 past q from 37.9 above to 53.7 below it: a top there = 1; none = 2 when a ledge along the top's far
 // end can be hung from (query 100 in the original; ours the nearest ledge within 200 of where the top ends) unless a
@@ -1313,7 +1313,7 @@ Past hurdleClass(const collision::CollisionMesh& col, vec3 q, vec2 f) {
     }
     return p;
 }
-// Ledge class test 0 (0x727BF0; tuning +0x6E8 100, +0x6EA 139, +0x6F0 252, +0x10 height 512), its segments in the
+// Ledge class test 0 (0x727BF0 Ledge_ClearanceTest; tuning +0x6E8 100, +0x6EA 139, +0x6F0 252, +0x10 height 512), its segments in the
 // ledge's frame (out = away from the top, up): over the top 252 above the ledge from 100 out to 139 onto it (both ways)
 // and a standing column 69.5 onto the top from 31.6 to 543.6 above it must be clear. Its first segment (100 out,
 // 252 below to 252 above) would cross the floor under every low ledge as we read the frame: not applied [U].
@@ -1433,7 +1433,7 @@ bool Player::tryHurdleDown() {
             if (!g || g->normal.z < t_.minFloorNormalZ || std::abs(g->point.z - s_.pos.z) > 40.0f) break;
         }
         if (k > t_.radius + 40.0f || std::abs(glm::dot(xy(s_.pos) + out * k - xy(o.q), out)) > 200.0f) continue; // no edge near / not at this ledge
-        if (o.q.z - s_.pos.z >= 6.3281126f || !ledgeClear(col_, o.q, out)) continue; // 0x7260B0 kind 2, test 0
+        if (o.q.z - s_.pos.z >= 6.3281126f || !ledgeClear(col_, o.q, out)) continue; // 0x7260B0 Ledge_ClassKindTest kind 2, test 0
         const auto below = col_.groundProbe(vec3(xy(s_.pos) + out * (k + kFloorOut), s_.pos.z + 60), kBand3 + 120.0f);
         if (!below || below->normal.z < t_.minFloorNormalZ) continue;
         const float d = o.q.z - below->point.z;
@@ -1557,7 +1557,7 @@ bool Player::hurdleTick(vec2 move, float dt) {
 
 // Targeted jump from a hang (kind 0 up, +-1 right/left, 2 back) to another ledge: the hang states' jump queries
 // (lara.drm; tru.exe runs them in the lean states S434 / S456 / S457 [O: Wine, l3_main_bedroom]), from the attach point
-// (+0xCC = 1: player data +0xCA0, the ledge point she hangs from [I]) along her facing f [O-data]:
+// (+0xCC = 1: player data +0xCA0 attachPoint, the ledge point she hangs from [I]) along her facing f [O-data]:
 // - q10 up: from 79 out of the wall (-79 along f; its target type 3 there too), 75.85 up a 30 Hz frame, coming down
 //   (+0x2C 0x3890), cone 65 degrees about f, record 0x2A9EC, no class table;
 // - q7 / q8 to the sides: from 474.1 under it and 63.21 out, target type 3 from the attach point, type 1 474.08 under
@@ -1603,7 +1603,7 @@ bool Player::startHangJump(int kind) {
 }
 
 namespace {
-// Times in [0, frames] where |r0 + r1 t + r2 t^2| has a local minimum, at most two (tru.exe 0x6F9940's cubic
+// Times in [0, frames] where |r0 + r1 t + r2 t^2| has a local minimum, at most two (tru.exe 0x6F9940 JumpArc_SegmentClosestTimes's cubic
 // (r . r' = 0), its roots clamped to the frame range) [O].
 int arcMinima(vec3 r0, vec3 r1, vec3 r2, float frames, float out[2]) {
     const float c0 = glm::dot(r0, r1), c1 = glm::dot(r1, r1) + 2 * glm::dot(r0, r2), c2 = 3 * glm::dot(r1, r2),
@@ -1635,29 +1635,29 @@ int arcMinima(vec3 r0, vec3 r1, vec3 r2, float frames, float out[2]) {
     return found;
 }
 
-// lara.drm's default markup record (player data +0x584; ledges, MUD 0x40000000): target types 3 / 1, the capsule
+// lara.drm's default markup record (player data +0x584 ledgeClassRecord; ledges, MUD 0x40000000): target types 3 / 1, the capsule
 // offset from the query's arc point (12.64 behind her heading, 219.03 down), height, radius and end insets [O].
 constexpr float kCapsuleBack = 12.64f, kCapsuleDown = 219.03f, kCapsuleHeight = 252.84f, kCapsuleRadius = 316.06f;
 constexpr float kLedgeInset = 79.0f;
 constexpr float kQueryG = 5.72443f;
 constexpr float kLedgeSide = -1; // a ledge's hang side: right of its direction (attachPose side -1) [O-data]
-// Lara's jump queries name a class record at +0x94, so 0x7296C0 runs it (0x729670 -> 0x729540) on every swept candidate
-// instead of the default checks: a candidate counts when one of the record's entries passes (0x729540 returns at the
-// first). An entry is gated by the candidate markup's type (0x723330: entry flags 0x10, bit 0 = not in the list) and,
-// while she is attached to one (query state +0x280 = the candidate of player data +0xC94), by the attached markup's
-// type (0x723380: flags 0x04, bit 3 = not in the list); then all its tests must hold (0x729420 -> 0x728F00). A test
+// Lara's jump queries name a class record at +0x94, so 0x7296C0 Player_MarkupSearch runs it (0x729670 JumpQuery_RunClassRecordAll -> 0x729540 MarkupQueryClass_EvalEntries) on every swept candidate
+// instead of the default checks: a candidate counts when one of the record's entries passes (0x729540 MarkupQueryClass_EvalEntries returns at the
+// first). An entry is gated by the candidate markup's type (0x723330 MarkupEntry_TypeListed: entry flags 0x10, bit 0 = not in the list) and,
+// while she is attached to one (query state +0x280 = the candidate of player data +0xC94 attachedMarkup), by the attached markup's
+// type (0x723380 MarkupEntry_AttachTypeListed: flags 0x04, bit 3 = not in the list); then all its tests must hold (0x729420 MarkupQuery_TestEntry -> 0x728F00 MarkupQuery_EvalEntryTests). A test
 // is {kind, point source a1, a2, value, flags: bit 0 the value given, else the query's own (kind 1: +0x28, 13: +0x20,
-// 22: +0x24 = query state +0x50 / +0x4C / +0x54), bit 1 negated, bit 2 active} [O: decomp]. Point sources (0x723AB0):
+// 22: +0x24 = query state +0x50 / +0x4C / +0x54), bit 1 negated, bit 2 active} [O: decomp]. Point sources (0x723AB0 MarkupTest_GetPointSource):
 // 0 her root, 4 / 31 the hit (the ledge point), 9 / 10 the query's heading / right, 13 the target type's arc at the
 // hit time, 24 the hit less the query start (22 / 23 its direction), 28 the query's base point, 33 the target markup's point
 // (holds). Kinds: 1 horizontal distance a1..a2 < v; 4 z(a2) - z(a1) <= v; 10 the ledge record's capsule round source
-// 13 holds the hit (0x725B50 -> 0x6FCB10); 11 a moving markup's angle (static: passes, 0x6EC2E0); 12 the arc's vertical
-// speed at the hit < v (no value: only for +0x2C bit 0x80); 13 hit time < v; 14 / 18 / 19 / 20 the ledge class (0x728A80:
-// not 3 / 11 / 12 / 13, = 6, = 5, 8..10); 21 the wall side (0x725D00 -> 0x6FC6B0); 22 the cone (0x6FC530); 31 the hit
-// at most player data +0xC18 = 1583.44 under her (sources 27 / 32: her z + the record's +0x68, the hit less it; the
+// 13 holds the hit (0x725B50 Ledge_CapsuleHitHolds -> 0x6FCB10 MarkupClass_CapsuleContainsPoint); 11 a moving markup's angle (static: passes, 0x6EC2E0 LedgeQuery_CheckMarkupAngle); 12 the arc's vertical
+// speed at the hit < v (no value: only for +0x2C bit 0x80); 13 hit time < v; 14 / 18 / 19 / 20 the ledge class (0x728A80 MarkupTest_GetLedgeClass:
+// not 3 / 11 / 12 / 13, = 6, = 5, 8..10); 21 the wall side (0x725D00 LedgeQuery_CheckWallSide -> 0x6FC6B0 Markup_TestApproachSide); 22 the cone (0x6FC530 JumpQuery_CheckDirectionCone); 31 the hit
+// at most player data +0xC18 maxDropDepth = 1583.44 under her (sources 27 / 32: her z + the record's +0x68, the hit less it; the
 // ledge record's is 0); 33 for classes 5 / 6 the class table's +0xA4 value > v; 34 source a1 along direction a2 < v
-// (0x7256F0 0x22); 36 horizontal distance < v + the drop when the hit is below her, applied only while neither she
-// (query state +0x30, her base's velocity) nor the markup moves faster than 3.1605 a frame (0x725F40) [O: decomp].
+// (0x7256F0 LedgeQuery_CheckDistance 0x22); 36 horizontal distance < v + the drop when the hit is below her, applied only while neither she
+// (query state +0x30, her base's velocity) nor the markup moves faster than 3.1605 a frame (0x725F40 MarkupTest_HorizDistStill) [O: decomp].
 using ClassTest = MarkupTest;
 using ClassEntry = MarkupEntry;
 constexpr uint8_t kHoldTypes[] = {16, 17, 18, 19, 20}, kHoldTypes15[] = {16, 17, 18, 19, 20, 15};
@@ -1711,13 +1711,13 @@ std::span<const ClassEntry> classRecord(int r) { // Player::JumpRecord: 1 Ground
     default: return {};
     }
 }
-// 0x723330 / 0x723380: `type` in `list`, or not in it with `exclude`
+// 0x723330 MarkupEntry_TypeListed / 0x723380 MarkupEntry_AttachTypeListed: `type` in `list`, or not in it with `exclude`
 bool listed(std::span<const uint8_t> list, int type, bool exclude) {
     return (std::find(list.begin(), list.end(), uint8_t(type)) != list.end()) != exclude;
 }
-constexpr float kPlayerDepth = 1583.4387f; // player data +0xC18 (kind 31) [O-data]
-// The ledge class table (0x728650; only for queries with +0x2C bit 0x40; lara.drm objdata +0x116B0: enabled +0x8C,
-// entries +0x90 = objdata +0x121C0, count +0x94 = 18): {class, min, max, kind (0x7260B0), test (0x728500)}, first entry
+constexpr float kPlayerDepth = 1583.4387f; // player data +0xC18 maxDropDepth (kind 31) [O-data]
+// The ledge class table (0x728650 Ledge_ClassifyMarkup; only for queries with +0x2C flags bit 0x40; lara.drm objdata +0x116B0 ledgeMarkupTable: enabled +0x8C,
+// entries +0x90 = objdata +0x121C0, count +0x94 = 18): {class, min, max, kind (0x7260B0 Ledge_ClassKindTest), test (0x728500 LedgeClassTable_RunTest)}, first entry
 // whose kind and test hold (and class != 13) wins, none = 0 (0x728A73) [O-data, decomp].
 struct LedgeClassRow { int cls; float min, max; int kind, test; };
 constexpr LedgeClassRow kLedgeClasses[] = {
@@ -1737,25 +1737,25 @@ constexpr float kSweepPad = 424.5f;
 constexpr float kRunJumpReach = 1240.0f;
 } // namespace
 
-// 0x728650 on one candidate [O: decomp 0x728650 / 0x7260B0 / 0x728500 / 0x726420, lara.drm]:
-// - the floor: 0x493330 from 94.815 out of the hang side, 31.605 over the ledge point down to 31.605 under the lowest
+// 0x728650 Ledge_ClassifyMarkup on one candidate [O: decomp 0x728650 / 0x7260B0 Ledge_ClassKindTest / 0x728500 LedgeClassTable_RunTest / 0x726420 LedgeClass_ComputeValueA4, lara.drm]:
+// - the floor: 0x493330 COLLIDE_RayQuery from 94.815 out of the hang side, 31.605 over the ledge point down to 31.605 under the lowest
 //   kind-1 band (284450); kinds 0 / 1 / 2 / 3 / 4 read d = its z - the point's.
-// - kind 0: +0xA4 (0x726420, below) inside (min, max), a floor and d < -628.94; 1 / 2: d inside (min, max), 2 also her
+// - kind 0: +0xA4 (0x726420 LedgeClass_ComputeValueA4, below) inside (min, max), a floor and d < -628.94; 1 / 2: d inside (min, max), 2 also her
 //   standing on it (the point < 6.33 over her, facing out of its face, as before [I: ours' facing]); 3 / 4 / 5: the
-//   query's launch velocity (candidate +0xC0, 0x724BB0 copies the query's +0xB0) under 9.4815 a frame horizontally,
+//   query's launch velocity (candidate +0xC0 launchVelocity, 0x724BB0 LedgeCandidate_CopyLaunchVelocity copies the query's +0xB0 launchVelocity) under 9.4815 a frame horizontally,
 //   then 5 its vz < 9.4815, 4 its vz > 9.4815 and 3 / 4 a floor with d < -628.94; 6 passes.
-// - tests (each run once per candidate), 0 / 2 / 3 the casts of 0x7277E0 in the ledge's frame (y along `out`, up), each
-//   a one-sided player ray (0x4935F0 -> 0x493330, flags 0x2C19E7 -> 0x461640: a face counts only met from its front, so
-//   the cast up from 252 under the ledge passes the floors it starts under) [O: decomp 0x727BF0 / 0x727960 / 0x727880;
-//   the frame's axes as ledgeClear reads them [I]]: 0 0x727BF0 = up at 100 out from 252 under to 252 over, over the
-//   top to 139 onto it and back, and the column 69.5 onto the top from 31.605 to 543.6 over it; 1 0x74BB50 (the shelf
-//   0x74B920 == 1; at a corner junction both sides' shelf answers, which differing go to state property 499 and
-//   0x741B30, below [I: 0x731DD0's first side taken as the candidate's own]); 2 0x727960 = test 0's first three casts;
-//   3 0x727880 = its first cast up to 31.605 over the ledge; 4 passes.
-// - +0xA4: ledges only; 0 unless the launch moves 10 a frame horizontally; the arc height over the ledge point as if
+// - tests (each run once per candidate), 0 / 2 / 3 the casts of 0x7277E0 Chart_LedgeClassRayTest in the ledge's frame (y along `out`, up), each
+//   a one-sided player ray (0x4935F0 Collision_CastSegment -> 0x493330 COLLIDE_RayQuery, flags 0x2C19E7 -> 0x461640 COLLIDE_SegmentTriangleOneSided: a face counts only met from its front, so
+//   the cast up from 252 under the ledge passes the floors it starts under) [O: decomp 0x727BF0 Ledge_ClearanceTest / 0x727960 LedgeClass_TestThreeCasts / 0x727880 LedgeClass_TestCastUp;
+//   the frame's axes as ledgeClear reads them [I]]: 0 0x727BF0 Ledge_ClearanceTest = up at 100 out from 252 under to 252 over, over the
+//   top to 139 onto it and back, and the column 69.5 onto the top from 31.605 to 543.6 over it; 1 0x74BB50 Ledge_JunctionShelfTest (the shelf
+//   0x74B920 WallHug_ShelfClass == 1; at a corner junction both sides' shelf answers, which differing go to state property 499 and
+//   0x741B30 WallHugCheckClearance, below [I: 0x731DD0 Ledge_GetCornerSideAnswers's first side taken as the candidate's own]); 2 0x727960 LedgeClass_TestThreeCasts = test 0's first three casts;
+//   3 0x727880 LedgeClass_TestCastUp = its first cast up to 31.605 over the ledge; 4 passes.
+// - +0xA4 arcHeight: ledges only; 0 unless the launch moves 10 a frame horizontally; the arc height over the ledge point as if
 //   launched from her root (her z - the arc start's z added): at the hit time when the segment is degenerate or the
-//   motion runs within 75 degrees of the ledge line (|cos| under cos(1.3089969), 0x85E4C0 through the CRT at 0x813420
-//   [I: cos]), else where the arc's straight motion meets the ledge's vertical plane (0x6FAD70).
+//   motion runs within 75 degrees of the ledge line (|cos| under cos(1.3089969), 0x85E4C0 kLedgeArcMaxAngle75Deg through the CRT at 0x813420 CRT_cos
+//   [I: cos]), else where the arc's straight motion meets the ledge's vertical plane (0x6FAD70 Ledge_IntersectArcWithPlane).
 std::optional<int> Player::ledgeClassTable(int li, int si, float along, vec3 h, vec2 out, vec2 dir, const LedgeArc& arc) const {
     const auto& m = col_.markup[size_t(li)];
     const auto floor = col_.groundProbe(vec3(xy(h) + out * kFloorOut, h.z + 31.605f), 31.605f + 284450.0f + 31.605f);
@@ -1801,13 +1801,13 @@ std::optional<int> Player::ledgeClassTable(int li, int si, float along, vec3 h, 
         const auto top = [&] { return clear(p(100, -252), p(100, 252)) && clear(p(100, 252), p(-139, 252)) && clear(p(-139, 252), p(100, 252)); };
         switch (id) {
         case 0: r = top() && clear(p(-69.5f, 31.605f), p(-69.5f, 512.0f + 31.605f)) ? 1 : 2; break;
-        case 1: { // 0x74BB50
+        case 1: { // 0x74BB50 Ledge_JunctionShelfTest
             const float len = segLen(m, si), frac = len > 1e-4f ? along / len : 0.0f;
             const int here = shelfClass(li, si, along);
             const auto plain = [&] { return here == 1 ? 1 : 2; };
-            // 0x731EA0: within 0.05 of a segment end; 0x737B30: a corner there (ours' markup is never closed, +0x28 bit
-            // 2): the neighbour (0x72BC40, before when the fraction is under 0.5) turns by over 30 degrees (|2-D cross|
-            // > 0.5) and the candidate lies within the class record's +0x9E of that end [O: decomp]
+            // 0x731EA0 Markup_IsAtSegmentVertex: within 0.05 of a segment end; 0x737B30 Markup_FindCornerNeighbourSegment: a corner there (ours' markup is never closed, +0x28 flags_28 bit
+            // 2): the neighbour (0x72BC40 MarkUp_GetNeighbourSegment, before when the fraction is under 0.5) turns by over 30 degrees (|2-D cross|
+            // > 0.5) and the candidate lies within the class record's +0x9E cornerZone of that end [O: decomp]
             const int nb = frac < 0.5f ? si - 1 : si + 1;
             if (!(frac < 0.05f || frac > 0.95f) || nb < 0 || size_t(nb) + 2 > m.points.size()) { r = plain(); break; }
             const vec2 sd = segDir(m, si), nd = segDir(m, nb);
@@ -1817,8 +1817,8 @@ std::optional<int> Player::ledgeClassTable(int li, int si, float along, vec3 h, 
             const float len3 = glm::distance(m.points[size_t(si)], m.points[size_t(si) + 1]), zone = len3 > 0 ? arc.cornerZone / len3 : 0.0f;
             if (frac < 0.5f ? !(frac < zone) : !(0.99999f - zone < frac)) { r = plain(); break; }
             if (here == there) { r = plain(); break; }
-            // the two sides differ: state property 499 (0x784BC0); 0x1C2 fails; else 0x741B30 (WallHugCheckClearance)
-            // picks a side: true -> the neighbour's answer, false -> this one's. 0x741B30: 0x1C5 true, any value but
+            // the two sides differ: state property 499 (0x784BC0 ChartState_GetPropertyBool); 0x1C2 fails; else 0x741B30 (WallHugCheckClearance)
+            // picks a side: true -> the neighbour's answer, false -> this one's. 0x741B30 WallHugCheckClearance: 0x1C5 true, any value but
             // 0x1C4 / 0x1C6 true (its "invalid MoveZone" branch), 0x1C4 / 0x1C6 its clearance casts [U: not ported]
             if (arc.moveZone < 0 || arc.moveZone == 0x1C4 || arc.moveZone == 0x1C6) r = 3;
             else if (arc.moveZone == 0x1C2) r = 2;
@@ -1840,22 +1840,22 @@ std::optional<int> Player::ledgeClassTable(int li, int si, float along, vec3 h, 
     return 0;
 }
 
-// Jump queries meeting ledges [O: tru.exe 0x70F300 sweep, 0x70EC60 checks, 0x6FCB10 capsule; lara.drm player data
-// +0x584]. For each of the ledge record's target types (3, 1) the arc from that type's start (the query's +0x8C entry
-// for it) gives the times of closest approach to each segment's line (0x6F9940: at most two minima, clamped to the
+// Jump queries meeting ledges [O: tru.exe 0x70F300 JumpQuery_TestArcMarkup sweep, 0x70EC60 JumpQuery_CheckLedgeHit checks, 0x6FCB10 MarkupClass_CapsuleContainsPoint capsule; lara.drm player data
+// +0x584 ledgeClassRecord]. For each of the ledge record's target types (3, 1) the arc from that type's start (the query's +0x8C typeStarts entry
+// for it) gives the times of closest approach to each segment's line (0x6F9940 JumpArc_SegmentClosestTimes: at most two minima, clamped to the
 // frame range); the nearest segment point there (the polyline's first / last ends inset 79), or, past an end, the
-// arc's closest approach to that end, is the hit. It counts when (0x70EC60): later than the query's minimum time
-// (+0x20); for queries with +0x2C bit 0x80 the arc is coming down (vz < 0.05 a frame, 0x6EC3D0); the point lies in the
-// record's capsule (0x6FCB10: upright, centred 219.03 under and 12.64 behind the QUERY'S OWN arc point at that time —
+// arc's closest approach to that end, is the hit. It counts when (0x70EC60 JumpQuery_CheckLedgeHit): later than the query's minimum time
+// (+0x20 minTime); for queries with +0x2C bit 0x80 the arc is coming down (vz < 0.05 a frame, 0x6EC3D0 JumpArc_IsComingDown); the point lies in the
+// record's capsule (0x6FCB10 MarkupClass_CapsuleContainsPoint: upright, centred 219.03 under and 12.64 behind the QUERY'S OWN arc point at that time —
 // the arc from its start, not the target type's — half-height 126.42, radius 316.06 round its axis and end points);
-// it is within the query's cone (+0x24) of its heading (0x6FC530); and the arc's horizontal motion (or, standing
-// still, the way to the point) is not away from the ledge's wall (0x6FC6B0 MUD 0x40000000: dot with the ledge's
-// outward normal, 0x737D60, <= 0.2618) [O]. A ledge hangs to the right of its polyline's direction (kLedgeSide: every
+// it is within the query's cone (+0x24) of its heading (0x6FC530 JumpQuery_CheckDirectionCone); and the arc's horizontal motion (or, standing
+// still, the way to the point) is not away from the ledge's wall (0x6FC6B0 Markup_TestApproachSide MUD 0x40000000: dot with the ledge's
+// outward normal, 0x737D60 Markup_GetSegmentFrame, <= 0.2618) [O]. A ledge hangs to the right of its polyline's direction (kLedgeSide: every
 // ledge with a wall under one side and its top behind it in l2 / l3 / l4 / l7 units is wound so) [O-data], so from
 // behind (its top) the way to it points out of its face and is refused: l3_main_hall ledge 944 hangs toward -x and the
 // standing jump under Wine that catches nothing was made on its +x side, 113 behind its line. Ours adds that the hang
-// has room under it (openBelow) and keeps the earliest hit [I: 0x710100 keeps the first of its list]. Queries naming
-// a class record (`record`) take its entries instead of 0x70EC60's checks (above the anonymous namespace's tables).
+// has room under it (openBelow) and keeps the earliest hit [I: 0x710100 JumpQuery_KeepFirstAccepted keeps the first of its list]. Queries naming
+// a class record (`record`) take its entries instead of 0x70EC60 JumpQuery_CheckLedgeHit's checks (above the anonymous namespace's tables).
 Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
     const vec3 a2(0, 0, -0.5f * q.gravity), dir3(q.dir, 0);
     const vec2 right(q.dir.y, -q.dir.x);
@@ -1880,12 +1880,12 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         return glm::dot(xy(s_.pos - m.points[0]), xy(c)) < 0 ? -c : c;
     };
     const std::span<const ClassEntry> record = !q.classes.empty() ? q.classes : classRecord(int(q.record));
-    // 0x7232E0: a record's own type list gates the candidate (listed: !(flags bit 1), else flags bit 1)
+    // 0x7232E0 MarkupQuery_RecordTypeGate: a record's own type list gates the candidate (listed: !(flags bit 1), else flags bit 1)
     const auto recordGate = [](std::span<const uint8_t> types, uint8_t flags, int type) {
         return listed(types, type, false) ? !(flags & 2) : (flags & 2) != 0;
     };
-    // 0x729540 walks a record's entries: 0x723330 (types, +0x14 bit 0x10 / 1), 0x723380 (attach types, bit 4 / 8, open
-    // while she is attached to nothing), then 0x729420, which passes no entry without +0x14 bit 2 [O: decomp]
+    // 0x729540 MarkupQueryClass_EvalEntries walks a record's entries: 0x723330 MarkupEntry_TypeListed (types, +0x14 flags bit 0x10 / 1), 0x723380 MarkupEntry_AttachTypeListed (attach types, bit 4 / 8, open
+    // while she is attached to nothing), then 0x729420 MarkupQuery_TestEntry, which passes no entry without +0x14 bit 2 [O: decomp]
     const auto entryGate = [&](const ClassEntry& e, int type) {
         if (!(e.flags & 2)) return false;
         if ((e.flags & 0x10) && !listed(e.types, type, e.flags & 1)) return false;
@@ -1893,8 +1893,8 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
     };
     // from: the target type's arc start the hit time t belongs to
     const auto check = [&](int li, int si, float t, vec3 h, vec3 from) {
-        // +0x2C bit 0x80, the arc coming down (0x6EC3D0): a default check (0x70EC60), not in the class record path
-        // (0x7296C0) [O: decomp]; ours keeps it for both to time the re-aimed flight (the record path's box test holds
+        // +0x2C bit 0x80, the arc coming down (0x6EC3D0 JumpArc_IsComingDown): a default check (0x70EC60 JumpQuery_CheckLedgeHit), not in the class record path
+        // (0x7296C0 Player_MarkupSearch) [O: decomp]; ours keeps it for both to time the re-aimed flight (the record path's box test holds
         // at every time, its first hit is the take-off) [I]
         // a perch (13) is landed on, the [I] step rule (q.minZ) is the ledges' (1) alone
         const bool perch = col_.markup[size_t(li)].type == 13;
@@ -1912,9 +1912,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         const vec2 sd = segDir(m, si), n(-sd.y, sd.x), toHit = xy(h - q.start);
         constexpr float side = kLedgeSide;
         const auto cone = [&](float c) { return glm::length(toHit) <= 1e-3f || glm::dot(glm::normalize(toHit), q.dir) >= std::cos(c); };
-        // MUD 0x40000000 (0x6FC6B0): the 2-D dot of the way in with the ledge's outward normal against 0.2618 (0x855314),
-        // loosened to 0.5236 (0x85DBF4) when the ledge itself moves: the length of the candidate's +0x80 (the velocity
-        // at the attach point of the markup's owner, 0x6F6C50 -> 0x6EC930 -> 0x5D75B0, units per 30 Hz frame) above
+        // MUD 0x40000000 (0x6FC6B0 Markup_TestApproachSide): the 2-D dot of the way in with the ledge's outward normal against 0.2618 (0x855314 kLedgeWallSideDotLimit),
+        // loosened to 0.5236 (0x85DBF4 kLedgeWallSideDotMovingLimit) when the ledge itself moves: the length of the candidate's +0x80 ownerVelocity (the velocity
+        // at the attach point of the markup's owner, 0x6F6C50 LedgeCandidate_Init -> 0x6EC930 Markup_GetOwnerPointVelocity -> 0x5D75B0 Instance_GetSegmentPointVelocity, units per 30 Hz frame) above
         // 3.1605 (0x6FCAD2..0x6FCAE4). Ours: Markup::velocity interpolated to the hit, x 1/30 s.
         const auto ledgeSpeed = [&] {
             if (m.velocity.size() != m.points.size()) return 0.0f;
@@ -1922,7 +1922,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             const float ll = glm::dot(ab, ab), u = ll > 1e-6f ? std::clamp(glm::dot(h - a, ab) / ll, 0.0f, 1.0f) : 0.0f;
             return glm::length(glm::mix(m.velocity[size_t(si)], m.velocity[size_t(si) + 1], u));
         };
-        // 0x6FC6B0 switches on the candidate's MUD flags: only a ledge (0x40000000) tests the way in against its face;
+        // 0x6FC6B0 Markup_TestApproachSide switches on the candidate's MUD flags: only a ledge (0x40000000) tests the way in against its face;
         // jump landings, perches, rail slides and beams (0x20000000 / 0x800000 / 0x20000 / 0x10000) pass [O: decomp]
         const auto wallSide = [&] {
             if (perch) return true;
@@ -1931,12 +1931,12 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             const float limit = ledgeSpeed() > 3.1605f * 30.0f ? 0.5235988f : 0.2617994f;
             return glm::dot(glm::normalize(motion), n * side) <= limit;
         };
-        if (record.empty()) { // the default checks (0x70EC60)
+        if (record.empty()) { // the default checks (0x70EC60 JumpQuery_CheckLedgeHit)
             if (t <= q.minT || !capsule(arcAt(q.start, t), h) || !cone(q.cone) ||
                 !wallSide())
                 return;
         } else {
-            int cls = -1; // the ledge class, worked out on first use (0x728A80)
+            int cls = -1; // the ledge class, worked out on first use (0x728A80 MarkupTest_GetLedgeClass)
             const auto ledgeClass = [&] {
                 if (cls >= 0) return cls;
                 if (!q.classify) return cls = 0;
@@ -1951,25 +1951,25 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             const auto point = [&](uint8_t src) {
                 switch (src) {
                 case 0: return s_.pos; // her root (her instance's position)
-                case 1: // 0x723AB0 case 1: the MarkUp box's centre (+0x34), in the world (the built-in records: the hit)
+                case 1: // 0x723AB0 MarkupTest_GetPointSource case 1: the MarkUp box's centre (+0x34 boxCentre), in the world (the built-in records: the hit)
                     return q.strict ? m.centre : h;
-                case 5: { // 0x729420 / 0x728F00: her root plus the entry's offset turned by her rotation (model X = left,
-                    // -Y = facing, Z = up) [O: disasm 0x729443..0x72947C; the query state 0x7296C0 builds on its stack
-                    // is constructed by 0x716220, which zeroes +0x90..+0x9C, and nothing in the search writes them]
+                case 5: { // 0x729420 MarkupQuery_TestEntry / 0x728F00 MarkupQuery_EvalEntryTests: her root plus the entry's offset turned by her rotation (model X = left,
+                    // -Y = facing, Z = up) [O: disasm 0x729443..0x72947C; the query state 0x7296C0 Player_MarkupSearch builds on its stack
+                    // is constructed by 0x716220 MarkupQuery_InitState, which zeroes +0x90..+0x9C, and nothing in the search writes them]
                     const vec3 o = curEntry ? curEntry->offset : vec3(0);
                     const vec2 f = xy(forward()), left(-f.y, f.x);
                     return s_.pos + vec3(left * o.x - f * o.y, o.z);
                 }
-                case 8: return vec3(q.stickDir, 0); // 0x49F5D0 of the stick's world yaw (0xFADFB0 +0xB0 +8)
-                case 9: return vec3(xy(forward()), 0); // her facing axis (instance matrix +0x10, negated)
-                case 11: // 0x6FE7E0, the markup's normal by its MUD flags
-                    if (m.type == 9) return ladderOut(m); // 0x400000: 0x72BA40 [I: its manager call untraced; ours' wall side]
-                    if (m.type == 4 || m.type == 6) { // 0x8000000 / 0x2000000: 0x72B4A0, cross(segment, up), toward her [I sign]
+                case 8: return vec3(q.stickDir, 0); // 0x49F5D0 Vec_DirFromYaw of the stick's world yaw (0xFADFB0 +0xB0 +8)
+                case 9: return vec3(xy(forward()), 0); // her facing axis (instance matrix +0x10 object, negated)
+                case 11: // 0x6FE7E0 Markup_GetNormal, the markup's normal by its MUD flags
+                    if (m.type == 9) return ladderOut(m); // 0x400000: 0x72BA40 MarkUp_LadderOutNormal [I: its manager call untraced; ours' wall side]
+                    if (m.type == 4 || m.type == 6) { // 0x8000000 / 0x2000000: 0x72B4A0 MarkUp_PoleSideNormal, cross(segment, up), toward her [I sign]
                         const vec3 c = glm::cross(m.points[size_t(si) + 1] - m.points[size_t(si)], vec3(0, 0, 1));
                         const vec3 nn = unitOr(vec3(xy(c), 0), vec3(xy(forward()), 0));
                         return glm::dot(xy(s_.pos - h), xy(nn)) < 0 ? -nn : nn;
                     }
-                    if (m.type >= 16 && m.type <= 20) // 0x8000: 0x5C3CC0, the manager's normal [I: the hold triangle's, out toward her]
+                    if (m.type >= 16 && m.type <= 20) // 0x8000: 0x5C3CC0 MarkUpBox_GetNormal, the manager's normal [I: the hold triangle's, out toward her]
                         return holdOut(m);
                     if (m.type == 15 || m.type == 5) { // 0x10 / 0x4000000 (default branch): her root less the point, off the segment's axis
                         const vec3 axis = unitOr(m.points[size_t(si)] - m.points[size_t(si) + 1], vec3(0, 0, 1));
@@ -1977,31 +1977,31 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         return unitOr(r - axis * glm::dot(r, axis), vec3(xy(forward()), 0));
                     }
                     return vec3(n * side, 0); // 0x40000000: the ledge's horizontal normal, out toward her
-                // 14 / 15: 0x6E5A10, her velocity's direction (14 flattened); none: straight down
+                // 14 / 15: 0x6E5A10 Instance_GetVelocityScaled, her velocity's direction (14 flattened); none: straight down
                 case 14: return unitOr(vec3(xy(s_.vel), 0), vec3(0, 0, -1));
                 case 15: return unitOr(s_.vel, vec3(0, 0, -1));
-                // 22 / 23: the hit less the start led by the markup's own motion (0x7233E0; static here), as a direction
+                // 22 / 23: the hit less the start led by the markup's own motion (0x7233E0 MarkUpQuery_StartPlusMotion; static here), as a direction
                 // [I: 0x16 / 0x17 told apart by a step Ghidra folded]; none: straight down
                 case 22: case 23: return unitOr(h - q.start, vec3(0, 0, -1));
-                case 34: { // 0x5C3AA0: the markup's two ends; the one nearer the candidate point
+                case 34: { // 0x5C3AA0 MarkUp_GetSegmentEnds: the markup's two ends; the one nearer the candidate point
                     const vec3 e0 = m.points.front(), e1 = m.points.back();
                     return glm::distance(e1, h) < glm::distance(e0, h) ? e1 : e0;
                 }
                 case 13: return arcAt(from, t);
-                // 24: the same vector as 22 / 23 unnormalized (0x723AB0 cases 0x16..0x18 share it: the hit plus the
-                // candidate's +0x70 motion less 0x7233E0, the start plus that same motion) [O: decomp]
+                // 24: the same vector as 22 / 23 unnormalized (0x723AB0 MarkupTest_GetPointSource cases 0x16..0x18 share it: the hit plus the
+                // candidate's +0x70 motion less 0x7233E0 MarkUpQuery_StartPlusMotion, the start plus that same motion) [O: decomp]
                 case 24: return h - q.start;
                 // 2 / 3: MarkUpBox_GetSegmentPos (0x5C39D0) of point 0 / of the candidate's segment (+0x34): the polyline's
-                // point, in the world [O: 0x723AB0 cases 2 / 3]
+                // point, in the world [O: 0x723AB0 MarkupTest_GetPointSource cases 2 / 3]
                 case 2: return m.points.front();
                 case 3: return m.points[size_t(si)];
-                // 28 / 29: 0x723AB0 cases 0x1C / 0x1D, the query block's +0xA0 = the profile's start (base plus its
+                // 28 / 29: 0x723AB0 MarkupTest_GetPointSource cases 0x1C / 0x1D, the query block's +0xA0 = the profile's start (base plus its
                 // offset, q.start) [O-runtime: Wine ch_beam_walk frame 120, source 29 x 8000.73 = her attach point
                 // less 63.21 along her facing, profile 84's offset], 29 plus t times its velocity (+0x30 = the query
-                // object's +0x20, 0x771830's velocity), both plus the candidate's +0x90 (taken as 0) [O decomp]
+                // object's +0x20, 0x771830 JumpQuery_BuildArc's velocity), both plus the candidate's +0x90 offset90 (taken as 0) [O decomp]
                 case 28: return q.start;
                 case 29: return q.start + q.v * t;
-                case 21: { // 0x723AB0 case 0x15 -> 0x711530 by the candidate's MUD flags & 0xFFFFFC10, then 0x431FD0 against
+                case 21: { // 0x723AB0 MarkupTest_GetPointSource case 0x15 -> 0x711530 MarkUp_GetPointByMudFlags by the candidate's MUD flags & 0xFFFFFC10, then 0x431FD0 Vec4_Subtract against
                     // the block's base (+0xA0, with t x its velocity +0x30): for 0x800000 / 0x40000 / 0x20000 / 0x10000 /
                     // 0x1000000 / 0x20000000 / 0x40000000 the candidate point less source 29 [O decomp + O-runtime: Wine
                     // ch_beam_walk frame 120, beam 1031: source 21 = (-95.23, 55.60, -0.02) = source 4 (7905.50, 1754.03)
@@ -2015,9 +2015,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     return h - (q.start + q.v * t);
                 }
                 case 4: case 31: return h;
-                case 25: // 0x723AB0 case 0x19: candidate +0x70 + 0x72AD10(markup) less 0x7233E0 (the block's start + t x
-                    // the candidate's velocity: source 29). 0x72AD10 = the centre of 0x6EBEF0's box: the markup's points
-                    // projected into the plane through point 0 normal to 0x5C3CC0's normal, bounded along a1 = normal x up
+                case 25: // 0x723AB0 MarkupTest_GetPointSource case 0x19: candidate +0x70 motion + 0x72AD10 Markup_GetBoxCentre(markup) less 0x7233E0 MarkUpQuery_StartPlusMotion (the block's start + t x
+                    // the candidate's velocity: source 29). 0x72AD10 Markup_GetBoxCentre = the centre of 0x6EBEF0 MarkUp_ComputeBox's box: the markup's points
+                    // projected into the plane through point 0 normal to 0x5C3CC0 MarkUpBox_GetNormal's normal, bounded along a1 = normal x up
                     // (unit; segment 0's direction when that is nil) and a2 = a1 x normal, origin and both extents taken
                     // with 0 included [O: decomp]. Ours for a hold (the triangle's normal, holdOut [I]); +0x70 taken as 0 for
                     // a static markup [I]; other types unknown.
@@ -2048,8 +2048,8 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 if (!(c.flags & 4)) return true;
                 const bool given = c.flags & 1;
                 bool r = true, neg = c.flags & 2;
-                // 0x725870 with a2 = source 1 (kinds 3 / 4 / 5 alike): a1's z strictly within the MarkUp box's height
-                // (centre +0x34 plus +0x48 .. +0x54) grown by v
+                // 0x725870 MarkupTest_HeightDelta with a2 = source 1 (kinds 3 / 4 / 5 alike): a1's z strictly within the MarkUp box's height
+                // (centre +0x34 boxCentre plus +0x48 boxMin .. +0x54 boxMax) grown by v
                 if (q.strict && c.kind >= 3 && c.kind <= 5 && c.a2 == 1) {
                     const float z = point(c.a1).z;
                     r = m.centre.z + m.boxMin.z - c.value < z && z < m.centre.z + m.boxMax.z + c.value;
@@ -2057,21 +2057,21 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 }
                 switch (c.kind) {
                 case 1: r = glm::length(xy(point(c.a2) - point(c.a1))) < (given ? c.value : q.minDist); break;
-                case 0: r = glm::length(point(c.a2) - point(c.a1)) < (given ? c.value : q.minDist); break; // 0x7256F0: 3-D
+                case 0: r = glm::length(point(c.a2) - point(c.a1)) < (given ? c.value : q.minDist); break; // 0x7256F0 LedgeQuery_CheckDistance: 3-D
                 case 4: r = point(c.a2).z - point(c.a1).z <= c.value; break;
-                case 5: r = point(c.a2).z - point(c.a1).z > -c.value; break; // 0x725870 kind 5
-                case 2: case 9: { // 0x725610: |yaw - the heading from a1 to a2| < v degrees (no way: 0); kind 2 her
-                    // heading (instance +0x38), kind 9 the control yaw (0x6EBA90)
+                case 5: r = point(c.a2).z - point(c.a1).z > -c.value; break; // 0x725870 MarkupTest_HeightDelta kind 5
+                case 2: case 9: { // 0x725610 MarkUpCond_CheckHeadingWithin: |yaw - the heading from a1 to a2| < v degrees (no way: 0); kind 2 her
+                    // heading (instance +0x38), kind 9 the control yaw (0x6EBA90 PlayerInput_GetControlYaw)
                     const vec2 d = xy(point(c.a2) - point(c.a1));
                     const float yaw = c.kind == 9 ? q.controlYaw : s_.yaw;
                     const float x = glm::length(d) > 1e-4f ? std::abs(wrapAngle(yaw - std::atan2(d.y, d.x))) : 0.0f;
                     r = x < glm::radians(c.value);
                     break;
                 }
-                case 6: case 7: { // 0x725980: the angle between the two points as vectors (6: flattened) under v
+                case 6: case 7: { // 0x725980 MarkupTest_AngleBetween: the angle between the two points as vectors (6: flattened) under v
                     // degrees; either one nil passes. A limit of 180 passes any pair short of exactly opposite (cos 180 =
-                    // -1, strict), so the screen-space sources 6 / 7 (the camera-projected point 0x48A3F0 / 0x5E7900, the
-                    // stick direction 0x49F5D0, unported) are not read for it [O-runtime: Wine cc_dice_up_hold t100,
+                    // -1, strict), so the screen-space sources 6 / 7 (the camera-projected point 0x48A3F0 Camera_ProjectPoint / 0x5E7900 Camera_GetProjScale, the
+                    // stick direction 0x49F5D0 Vec_DirFromYaw, unported) are not read for it [O-runtime: Wine cc_dice_up_hold t100,
                     // profile 80's kind 6 on 7 / 6 limit 180: AL 1 on all 8 candidates, source 7 (0, 1, 0), source 6
                     // (-122.0, -1804.4, 463.5)]
                     const auto screen = [](int s) { return s == 6 || s == 7; };
@@ -2082,12 +2082,12 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         glm::dot(glm::normalize(a), glm::normalize(b)) > std::cos(glm::radians(c.value));
                     break;
                 }
-                case 15: r = ledgeClass() == 4; break;                                          // 0x728A80
-                case 17: { const int k = ledgeClass(); r = k == 0 || k == 1 || k == 2 || k == 12; break; } // 0x728A80
-                case 10: // 0x725B50 -> 0x6FCB10 with the markup's class record (0x5D57A0)
+                case 15: r = ledgeClass() == 4; break;                                          // 0x728A80 MarkupTest_GetLedgeClass
+                case 17: { const int k = ledgeClass(); r = k == 0 || k == 1 || k == 2 || k == 12; break; } // 0x728A80 MarkupTest_GetLedgeClass
+                case 10: // 0x725B50 Ledge_CapsuleHitHolds -> 0x6FCB10 MarkupClass_CapsuleContainsPoint with the markup's class record (0x5D57A0 Markup_GetClassRecord)
                     if (q.strict && (m.type == 4 || m.type == 6 || m.type == 5)) {
-                        // a pole's record: horizontal (MUD 0x2000000, or 0x8000000 that 0x733F60 accepts) +0x594, else
-                        // +0x58C [O: 0x733F60's limit 40 degrees from level (Wine, Chart.cpp markupLevel); 0x74B5F0 not ported]; the capsule round the
+                        // a pole's record: horizontal (MUD 0x2000000, or 0x8000000 that 0x733F60 Markup_IsLevelEnough accepts) +0x594 poleHorizCapsule, else
+                        // +0x58C poleVertCapsule [O: 0x733F60 Markup_IsLevelEnough's limit 40 degrees from level (Wine, Chart.cpp markupLevel); 0x74B5F0 MarkUpType_PoleTableTest not ported]; the capsule round the
                         // arc point plus the record's offset in her model frame (X left, Y back, Z up) against the hit
                         const vec3 d = m.points[size_t(si) + 1] - m.points[size_t(si)];
                         const bool flat = m.type == 6 ||
@@ -2102,7 +2102,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         r = dist <= k.radius;
                         break;
                     }
-                    if (q.strict && m.type >= 16 && m.type <= 20) { // a hold's record +0x5B8, as a pole's capsule
+                    if (q.strict && m.type >= 16 && m.type <= 20) { // a hold's record +0x5B8 holdCapsule, as a pole's capsule
                         const MarkupProfile::Capsule& k = q.hold;
                         const vec2 f = xy(forward()), left(-f.y, f.x);
                         const vec3 c0 = arcAt(from, t) + vec3(left * k.offset.x - f * k.offset.y, k.offset.z);
@@ -2117,7 +2117,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     break;
                 case 12:
                     if (!given && !q.falling) break;
-                    if (!given) neg = true; // 0x728F00 forces the negation with -1
+                    if (!given) neg = true; // 0x728F00 MarkupQuery_EvalEntryTests forces the negation with -1
                     r = q.v.z - q.gravity * t < (given ? c.value : -1.0f);
                     break;
                 case 13: r = t < (given ? c.value : q.minT); break;
@@ -2125,20 +2125,20 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 case 18: r = ledgeClass() == 6; break;
                 case 19: r = ledgeClass() == 5; break;
                 case 20: r = ledgeClass() >= 8 && ledgeClass() <= 10; break;
-                case 21: // 0x725D00 -> 0x6FC6B0 both ways, which switches on the candidate's MUD flags
+                case 21: // 0x725D00 LedgeQuery_CheckWallSide -> 0x6FC6B0 Markup_TestApproachSide both ways, which switches on the candidate's MUD flags
                     if (q.strict && (m.type == 4 || m.type == 5 || m.type == 6 || m.type == 15 || m.type == 13 || m.type == 14 || m.type == 2)) {
-                        // poles (0x8000000 unless 0x74B5F0 claims it [I: not ported, taken as no]; 0x2000000 /
+                        // poles (0x8000000 unless 0x74B5F0 MarkUpType_PoleTableTest claims it [I: not ported, taken as no]; 0x2000000 /
                         // 0x4000000), pillars (0x10), perches (0x20000), balance beams (0x10000) and jump landings (0x20000000) pass
                         r = true;
                     } else if (q.strict && ((m.type >= 16 && m.type <= 20) || m.type == 9 || m.type == 1)) {
-                        // 0x725D00 builds two ways and calls 0x6FC6B0 twice with them swapped; both calls must pass
+                        // 0x725D00 LedgeQuery_CheckWallSide builds two ways and calls 0x6FC6B0 Markup_TestApproachSide twice with them swapped; both calls must pass
                         // [O: disasm 0x725EF0 / 0x725F12]:
-                        // - vel: her own velocity (0x6E5A10) flattened, then normalized; (0,0,-1) when nil (0x4354D0);
-                        // - hit: the hit (plus the candidate's +0x70 motion) less 0x7233E0 (the query start plus the
-                        //   candidate's +0x80, the markup's own velocity, times its +0xC), normalized, (0,0,-1) when nil,
-                        //   as point source 22 / 23 (static markup here [I]); when its x/y are nil (0x49AF50) the
-                        //   direction 0x49F5D0 makes of the query's +0x48 [I: taken as the query's facing q.dir].
-                        // 0x6FC6B0 takes its third argument flattened, the second flattened when that one's x/y are
+                        // - vel: her own velocity (0x6E5A10 Instance_GetVelocityScaled) flattened, then normalized; (0,0,-1) when nil (0x4354D0 Vec3_IsNonZero);
+                        // - hit: the hit (plus the candidate's +0x70 motion) less 0x7233E0 MarkUpQuery_StartPlusMotion (the query start plus the
+                        //   candidate's +0x80, the markup's own velocity, times its +0xC time), normalized, (0,0,-1) when nil,
+                        //   as point source 22 / 23 (static markup here [I]); when its x/y are nil (0x49AF50 Vector_IsXYZero) the
+                        //   direction 0x49F5D0 Vec_DirFromYaw makes of the query's +0x48 [I: taken as the query's facing q.dir].
+                        // 0x6FC6B0 Markup_TestApproachSide takes its third argument flattened, the second flattened when that one's x/y are
                         // nil, and passes when both are [O: decomp 0x6FC6B0]
                         const auto nilXY = [](const vec3& v) {
                             return std::abs(v.x) < 6.1035156e-05f && std::abs(v.y) < 6.1035156e-05f;
@@ -2151,17 +2151,17 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                             if (nilXY(way)) way = vec3(xy(second), 0);
                             if (nilXY(way)) return true;
                             if (m.type == 1) {
-                                // 0x40000000: the way, renormalized (0x49D420), . the ledge's outward normal (0x737D60,
+                                // 0x40000000: the way, renormalized (0x49D420 Vec_Normalized), . the ledge's outward normal (0x737D60 Markup_GetSegmentFrame,
                                 // normalized) <= 0.2618, 0.5236 while the ledge moves, as the default check's wallSide
-                                // [O: disasm 0x6FCA6D..0x6FCAFD]. Before that 0x6FC6B0 passes when the hit stands above
-                                // her root z + tunable 0x1AC (0x6EEED0) + (0xE7F094+0x50)+0x728 (0x731C30) and 0x7511C0's
-                                // shelf test (0x74BB50 == 1) holds [I: not ported, taken as no]
+                                // [O: disasm 0x6FCA6D..0x6FCAFD]. Before that 0x6FC6B0 Markup_TestApproachSide passes when the hit stands above
+                                // her root z + tunable 0x1AC (0x6EEED0 Chart_GetStateFloatProperty) + (0xE7F094+0x50)+0x728 heightOffset728 (0x731C30 Player_HitAboveRootThreshold) and 0x7511C0 Ledge_ShelfTest's
+                                // shelf test (0x74BB50 Ledge_JunctionShelfTest == 1) holds [I: not ported, taken as no]
                                 const float limit = ledgeSpeed() > 3.1605f * 30.0f ? 0.5235988f : 0.2617994f;
                                 return glm::dot(glm::normalize(xy(way)), n * side) <= limit;
                             }
                             if (m.type == 9) {
-                                // 0x400000: 0x72B860(normal . way): cos(Lara data byte +0x775 degrees) < -dot [O: disasm
-                                // 0x72B860..0x72B8B8]; the normal (0x5C3CC0) the ladder's wall side, ladderOut [I]
+                                // 0x400000: 0x72B860 MarkupQuery_LadderFacingTest(normal . way): cos(Lara data byte +0x775 ladderFaceDeg degrees) < -dot [O: disasm
+                                // 0x72B860..0x72B8B8]; the normal (0x5C3CC0 MarkUpBox_GetNormal) the ladder's wall side, ladderOut [I]
                                 return std::cos(glm::radians(q.ladderFaceDeg)) < -glm::dot(ladderOut(m), way);
                             }
                             // 0x8000: normal . way under 0.2 [O]; the normal the hold triangle's, out toward her [I]
@@ -2175,15 +2175,15 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 case 22: r = cone(given ? c.value : q.cone); break;
                 case 3: r = std::abs(point(c.a2).z - point(c.a1).z) <= c.value; break;
                 case 16: r = ledgeClass() >= 5 && ledgeClass() <= 11; break;
-                case 25: { // 0x725980: the angle between her motion (15) and the way from the arc's linear point to the
+                case 25: { // 0x725980 MarkupTest_AngleBetween: the angle between her motion (15) and the way from the arc's linear point to the
                     // hit (23), both flattened (the instance's up axis), under v degrees; either one nil passes
                     const vec2 a = xy(q.v), b = xy(h - (q.start + q.v * t));
                     r = glm::length(a) < 1e-4f || glm::length(b) < 1e-4f ||
                         glm::dot(glm::normalize(a), glm::normalize(b)) > std::cos(glm::radians(c.value));
                     break;
                 }
-                case 24: { // 0x725980 kind 0x18: a1 and a2 as directions, each less its part along the attached markup's
-                    // normal (0x6FE7E0 on the query block's +0x280 record = player +0xC94 / +0xC98 / +0xCA0; skipped when
+                case 24: { // 0x725980 MarkupTest_AngleBetween kind 0x18: a1 and a2 as directions, each less its part along the attached markup's
+                    // normal (0x6FE7E0 Markup_GetNormal on the query block's +0x280 attached record = player +0xC94 attachedMarkup / +0xC98 gripParam / +0xCA0 attachPoint; skipped when
                     // she is not attached or the normal is nil), then their angle under v degrees; either one nil passes
                     // [O decomp]. The normal is ported for ledges / beams (0x40000000 / 0x40000 / 0x10000: cross(segment, up),
                     // 0x6FEBD9) only.
@@ -2220,11 +2220,11 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     r = glm::length(xy(b - a)) < c.value + std::max(0.0f, a.z - b.z);
                     break;
                 }
-                case 28: case 29: case 30: { // 0x723540 (data-driven searches; the built-in records pass)
+                case 28: case 29: case 30: { // 0x723540 Markup_CornerTurnTest (data-driven searches; the built-in records pass)
                     if (!q.strict) break;
-                    // a ledge (0x5BE340 == 1) whose candidate lies within the class record's +0x9E of a segment end
-                    // that turns by more than 30 degrees (0x737B30: |2-D cross| > 0.5) onto the neighbour segment
-                    // (0x72BC40: the one before when the fraction is under 0.5, else after; none past the ends)
+                    // a ledge (0x5BE340 MarkUp_GetType == 1) whose candidate lies within the class record's +0x9E cornerZone of a segment end
+                    // that turns by more than 30 degrees (0x737B30 Markup_FindCornerNeighbourSegment: |2-D cross| > 0.5) onto the neighbour segment
+                    // (0x72BC40 MarkUp_GetNeighbourSegment: the one before when the fraction is under 0.5, else after; none past the ends)
                     r = false;
                     if (m.type != 1) break;
                     const int nSeg = int(m.points.size()) - 1;
@@ -2238,12 +2238,12 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     const float zone = q.cornerZone / len3;
                     if (frac < 0.5f ? !(frac < zone) : !(0.99999f - zone < frac)) break;
                     // the corner's turn seen walking from the candidate's segment onto the neighbour (negated when the
-                    // neighbour lies before); 29 left of sin 60 degrees (0x813680(pi / 3)), 30 right of it
+                    // neighbour lies before); 29 left of sin 60 degrees (0x813680 CRT_CIsin(pi / 3)), 30 right of it
                     const float cross = nb == si - 1 ? -turn : turn;
                     r = c.kind == 28 || (c.kind == 29 ? cross > 0.8660254f : cross < -0.8660254f);
                     break;
                 }
-                case 33: // 0x726420's value against v, read for ledge classes 5 / 6 only; any other class passes
+                case 33: // 0x726420 LedgeClass_ComputeValueA4's value against v, read for ledge classes 5 / 6 only; any other class passes
                     if (q.strict && (ledgeClass() == 5 || ledgeClass() == 6)) q.unknown = true;
                     break;
                 default: // 11 (a static markup)
@@ -2259,19 +2259,19 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             });
             if (hit == record.end()) return;
             entry = int(hit - record.begin());
-            // 0x728C30 keeps a passing candidate only when 0x728320 clears it. Profile +0xE8 0 / 1 sweep every one (3:
+            // 0x728C30 MarkupSearch_PickClassCandidate keeps a passing candidate only when 0x728320 FreeClimb_CandidateFlightCheck clears it. Profile +0xE8 flightMode 0 / 1 sweep every one (3:
             // only the attached markup and segment, 4: the attached markup; others pass unswept) [O: asm 0x728320].
-            // 0x727F50 builds the flight from the arc's start to the root she would hold it with (FreeClimb_RootFromHold:
-            // a hold's point 0 less 158.025): start velocity the query's plus +0x14; with +0x2C bit 0x1000 and a static
-            // markup, 0x7236E0 solves a gravity flight (-5.72443) keeping that vertical speed, its time the later root of
-            // z(t) = dz, the earlier root instead when the flat reach |d.xy| is under +0xB8 / data +0xC04 (0x7238A0) and
-            // the speed allows it, at least +0xBC / data +0xC08 frames (then the vertical speed is re-solved for that
+            // 0x727F50 MarkupQuery_BuildFlightToHold builds the flight from the arc's start to the root she would hold it with (FreeClimb_RootFromHold:
+            // a hold's point 0 less 158.025): start velocity the query's plus +0x14 startVelocity; with +0x2C flags bit 0x1000 and a static
+            // markup, 0x7236E0 Jump_SolveGravityFlight solves a gravity flight (-5.72443) keeping that vertical speed, its time the later root of
+            // z(t) = dz, the earlier root instead when the flat reach |d.xy| is under +0xB8 flatReachLimit / data +0xC04 jumpMaxFlatDistance (0x7238A0 Jump_IsShortReach) and
+            // the speed allows it, at least +0xBC minFrames / data +0xC08 jumpMinFrames frames (then the vertical speed is re-solved for that
             // time); the candidate time becomes the flight's [O: decomp; Wine cc_dice_right: hold 898's 13.48 -> 15.547,
-            // as this solves]. 0x727100 sweeps it with player line queries (flags 0x3E11E7) offset by +0xEC: her root to
+            // as this solves]. 0x727100 Markup_SweepFlight sweeps it with player line queries (flags 0x3E11E7) offset by +0xEC sweepOffset: her root to
             // the start, then every 3 frames from frame 1 (4, 7, ...) to the end; a static hit farther than 31.605 from the
             // flight's end drops the candidate [O: decomp; Wine cc_dice_right: hold 894's candidates dropped (AL 1), 898
             // kept]. Ours for holds with a static markup and bit 0x400 clear; the others pass unswept [I: their roots,
-            // 0x723850 (moving) / 0x727070 (0x400) and the object hits (local_f4) are not ported]; ours' rays are
+            // 0x723850 Jump_SolveVelocityMoving (moving) / 0x727070 Jump_SolveVelocityFlag400 (0x400) and the object hits (local_f4) are not ported]; ours' rays are
             // playerRay [I: 0x3E11E7's class not decoded].
             if (q.strict && q.flight && m.type >= 16 && m.type <= 20 && m.points.size() == 3 && m.velocity.empty() &&
                 !(q.profileFlags & 0x400)) {
@@ -2318,8 +2318,8 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     t = T;
                 }
             }
-            // The result record on the hit (0x7296C0 -> 0x729540 with every entry): each passing entry's bits of word 0
-            // (candidate +0xA0, copied to player +0xAC0) [O: decomp]. An entry ours cannot evaluate (strict) leaves its
+            // The result record on the hit (0x7296C0 Player_MarkupSearch -> 0x729540 MarkupQueryClass_EvalEntries with every entry): each passing entry's bits of word 0
+            // (candidate +0xA0 resultBits, copied to player +0xAC0 jumpResultBits) [O: decomp]. An entry ours cannot evaluate (strict) leaves its
             // own bits uncertain, not the whole answer.
             resultBits = 0, resultUncertain = 0;
             if (!q.result.empty() && recordGate(q.resultTypes, q.resultRecordFlags, m.type))
@@ -2336,18 +2336,18 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             resultUncertain &= uint16_t(~resultBits);
         }
         const float along = glm::length(xy(h - m.points[size_t(si)]));
-        // ours' room-to-hang rule (openBelow, [I]) is not 0x7296C0's: the data-driven record's own tests decide there
+        // ours' room-to-hang rule (openBelow, [I]) is not 0x7296C0 Player_MarkupSearch's: the data-driven record's own tests decide there
         // (its hurdle classes 5..11 are ledges with no drop) [O: decomp, lara.drm 0x19AC / 0x17AC]
         if (perch || q.strict || openBelow(col_, m, si, along, side))
             best = {li, si, along, side, t, entry, resultBits, resultUncertain, from};
     };
-    // The class path's candidates: the markup sweep-and-prune pass over x / y (0x70F300 -> 0x463DE0, axes mask 3) of
+    // The class path's candidates: the markup sweep-and-prune pass over x / y (0x70F300 JumpQuery_TestArcMarkup -> 0x463DE0 SweepAndPrune_Query, axes mask 3) of
     // the query's start -> start + its whole-range displacement against each ledge segment's box grown by kSweepPad.
     // The sweep takes every markup; the class record's entries gate them by type (lara.drm 0x2AB8C lists 14, 15, 2, 13,
     // 4 and 1) [O-data]. Ours sweeps ledges (1) and, for the ground jumps' record (its entry 3 names 2 / 13), perches
     // (13): a perch is met by the root's arc alone, at its nearest point (no end insets) [I: the perch's own markup
     // record (target types, insets) is not decoded]. The data-driven searches (strict) also sweep ladders (9) and
-    // pillars (15), every polyline segment with no end insets, from the profile's arc start for that type (+0x8C,
+    // pillars (15), every polyline segment with no end insets, from the profile's arc start for that type (+0x8C targetTypeOffsets,
     // else the query's start) [I: as the perch]. Jump landings (2), beams (14) and the other records' non-ledge
     // candidates are not swept [U].
     const vec3 end = arcAt(q.start, q.frames);
@@ -2356,17 +2356,17 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         const auto& m = col_.markup[li];
         // perches: the ground record's (0x2AB8C) and every data-driven search's (a pillar's top perch, S1201 T2009)
         const bool perch = m.type == 13 && (q.record == JumpRecord::Ground || q.strict);
-        // free-climb holds (16..20, MUD 0x8000 + a sub-bit): live only with exactly 3 points (0x5D6F00 disables the rest)
+        // free-climb holds (16..20, MUD 0x8000 + a sub-bit): live only with exactly 3 points (0x5D6F00 Markup_DisableBadPointCount disables the rest)
         const bool hold = m.type >= 16 && m.type <= 20 && m.points.size() == 3;
         const bool climb = q.strict && (m.type == 9 || m.type == 15 || m.type == 4 || m.type == 5 || m.type == 6 || m.type == 2 ||
                                         m.type == 14 || hold);
         if (m.type >= 16 && m.type <= 20 && !hold) continue;
-        // 0x771830's skip list (0x6F9660 in the sweep): the attached markup unless the profile's +0x2C bit 0x10, the
-        // whole markup with bit 0x20 or a one-segment markup (+0x34 0), else only the attached segment (0x814D20 of
+        // 0x771830 JumpQuery_BuildArc's skip list (0x6F9660 MarkupSweep_IsSkipped in the sweep): the attached markup unless the profile's +0x2C bit 0x10, the
+        // whole markup with bit 0x20 or a one-segment markup (+0x34 boxCentre 0), else only the attached segment (0x814D20 ftol of
         // the attach point, segment + fraction) [O: decomp]; and the markup the airborne action's entry released
-        // (player +0xEA0, 0x7522A0 -> 0x6FDBE0) whole, with bit 0x200, or 0x8000 while nothing is attached [O: decomp
+        // (player +0xEA0 releasedMarkup, 0x7522A0 PlayerChart_AirborneEnter -> 0x6FDBE0 Player_DetachMarkup) whole, with bit 0x200, or 0x8000 while nothing is attached [O: decomp
         // 0x771830]. Built-in records skip the attached markup whole.
-        // +0xC94: the caller's attach (the chart's) when given, else her controller's ledge
+        // +0xC94 attachTarget: the caller's attach (the chart's) when given, else her controller's ledge
         const bool callerAttach = q.attachMarkup != -2;
         const int atM = callerAttach ? q.attachMarkup : s_.ledge, atSeg = callerAttach ? q.attachSeg : s_.ledgeSeg;
         const bool attachedHere = int(li) == atM && (!q.strict || !(q.profileFlags & 0x10));
@@ -2395,7 +2395,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                               glm::any(glm::lessThan(glm::max(xy(a), xy(b)) + kSweepPad, sLo))))
                 continue;
             const vec3 u = (b - a) / len;
-            // beams (strict): 0x6FE040's class-record insets, +0x98 at the first point, +0x9A at the last, skipped for a
+            // beams (strict): 0x6FE040 Markup_ApplyEndInsets's class-record insets, +0x98 startInset at the first point, +0x9A endInset at the last, skipped for a
             // closed markup (MUD bit 0x4, `flags >> 2 & 1`) [O decomp]
             const bool beam = m.type == 14 && q.strict && !(collision::mud(m) & 0x4u);
             const float inset = perch || climb ? 0.0f : kLedgeInset;
@@ -2410,28 +2410,28 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 // pole 1337 from the hang start 633 over the root]; ladders / pillars from their own type's start, else
                 // the query's start
                 // jump landings (2) and balance beams (14) are landed on: the root's arc [I: as a perch]
-                // free-climb holds by the hands' arc too [I: 0x707C60 puts her root 158.025 under the hold's point 0]
+                // free-climb holds by the hands' arc too [I: 0x707C60 FreeClimb_RootFromHold puts her root 158.025 under the hold's point 0]
                 starts[0] = m.type == 4 || m.type == 5 || m.type == 6 || hold ? q.hang : m.type == 2 || m.type == 14 ? q.root : q.start,
                 nStarts = 1;
                 for (int k = 0; k < q.typeStarts; ++k)
                     if (q.typeStart[size_t(k)].first == m.type) starts[0] = q.typeStart[size_t(k)].second;
             }
-            // Candidate times (strict searches) [O: decomp 0x6F9940 / 0x6F96C0]. A polyline segment (0x6F9940): the real
+            // Candidate times (strict searches) [O: decomp 0x6F9940 JumpArc_SegmentClosestTimes / 0x6F96C0]. A polyline segment (0x6F9940): the real
             // roots of the cubic r . r' = 0 for the arc's offset r from the (end-inset) segment line, perpendicular to it
-            // (0x6EBBE0). A root before the start is clamped to t = 0 unconditionally, past the last frame to it. A root
+            // (0x6EBBE0 Math_SolveCubic). A root before the start is clamped to t = 0 unconditionally, past the last frame to it. A root
             // counts when the distance has a minimum there (r'.r' + r.r'' > 0 at the clamped time), at most two. So the
             // start counts whenever the distance grows from it (r . r' >= 0 at t = 0 has a root at or before it) with
             // r'.r' + r.r'' > 0 there: beam 1031 level with hang ledge 1009 at l3_chapel, met by profile 84's straight-up
             // probe from the attach point (Wine ch_beam_walk: S439 -> S882 on JumpTargetClass 625 at the jump press).
-            // When the arc's nearest point on the segment is an end (0x46AB60 fraction 0 / 1), or for a point record
-            // (+0x74 = 1), 0x6F96C0 runs on the point: the same cubic in 3-D, with a root before the start clamped to 0
-            // only when the profile's +0x2C has bit 0x10000 (byte +0x2E bit 0, its last argument), else dropped [O:
+            // When the arc's nearest point on the segment is an end (0x46AB60 Segment_ClosestPointFraction fraction 0 / 1), or for a point record
+            // (+0x74 isPointRecord = 1), 0x6F96C0 JumpArc_PointClosestTimes runs on the point: the same cubic in 3-D, with a root before the start clamped to 0
+            // only when the profile's +0x2C has bit 0x10000 (byte +0x2E flagsByte2 bit 0, its last argument), else dropped [O:
             // decomp]. Ours gates the point records (holds) and the polyline ends so [O-runtime: Wine cc_dice_right's
-            // spawn grab, profile 45 (no 0x10000): 0x6F9940 on hang ledge 934's segment 2 trimmed 79 at its last point
+            // spawn grab, profile 45 (no 0x10000): 0x6F9940 JumpArc_SegmentClosestTimes on hang ledge 934's segment 2 trimmed 79 at its last point
             // returns no time, the arc 627 along a 599 segment, 30 under it and moving down]; a beam's inset end keeps
             // the polyline's clamp [I: gating it lost profile 84's beam 1031 hit 48 in from its end (ch_beam_walk /
-            // _walk_back / _jump_along), which Wine makes: ours' beam insets or the fraction test differ from 0x6FE040 /
-            // 0x46AB60 there].
+            // _walk_back / _jump_along), which Wine makes: ours' beam insets or the fraction test differ from 0x6FE040 Markup_ApplyEndInsets /
+            // 0x46AB60 Segment_ClosestPointFraction there].
             const auto lineTimes = [&](vec3 r0, vec3 r1, vec3 r2, float out[2]) {
                 float in[2];
                 const int n = arcMinima(r0, r1, r2, q.frames, in);
@@ -2453,10 +2453,10 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             };
             for (int fi = 0; fi < nStarts; ++fi) {
                 const vec3 from = starts[fi];
-                // A record whose +0x74 is 1 (the free-climb hold record, Lara data +0x5B8; lara.drm: the only one) meets
-                // the arc at the candidate segment's two end points (0x70F300: 0x5C3AA0 of the segment, 0x6F96C0 on each):
+                // A record whose +0x74 is 1 (the free-climb hold record, Lara data +0x5B8 freeClimbHoldRecord; lara.drm: the only one) meets
+                // the arc at the candidate segment's two end points (0x70F300 JumpQuery_TestArcMarkup: 0x5C3AA0 MarkUp_GetSegmentEnds of the segment, 0x6F96C0 JumpArc_PointClosestTimes on each):
                 // the arc's 3-D closest approaches to the point, which is the hit [O: decomp]
-                // the class record's segment window +0x78 / +0x7C (0x70F300 skips a candidate segment outside it): the
+                // the class record's segment window +0x78 segmentWindowStart / +0x7C segmentWindowEnd (0x70F300 JumpQuery_TestArcMarkup skips a candidate segment outside it): the
                 // hold record's +0x78 is 1, so only segment 1 (points 1 and 2) [O: decomp + lara.drm]
                 if (hold && q.strict && si < 1) continue;
                 if (hold && q.strict) {
@@ -2481,13 +2481,13 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         }
     }
     // Strict (data-driven) searches: "nothing met" is tru.exe's answer only when no markup of a type ours does not sweep
-    // could have been met: such a type admitted by the record (0x7232E0 and an entry's gate) and present in the level
+    // could have been met: such a type admitted by the record (0x7232E0 MarkupQuery_RecordTypeGate and an entry's gate) and present in the level
     // makes the answer unknown [I: a hit of another type earlier than ours would also win; kept]. Judged on the whole
     // sweep, not on ledgeOnArc's per-moving-markup passes (`only` >= 0: one markup, which says nothing of the others).
     // Type 0 carries MUD 0x80000000 (disabled: markupFlags), never a candidate. Only a markup within the sweep's own
     // bounds (the prefilter the swept types pass, kSweepPad round the arc's horizontal extent) counts: its points, or for
-    // MUD 0x100000 (type 10) the MarkUp box's diagonal, centre + min to centre + max, the segment 0x70F300 sweeps for it
-    // (0x706770) [O: decomp; I: the bound]
+    // MUD 0x100000 (type 10) the MarkUp box's diagonal, centre + min to centre + max, the segment 0x70F300 JumpQuery_TestArcMarkup sweeps for it
+    // (0x706770 MarkUp_BuildBoxDiagonal_guess) [O: decomp; I: the bound]
     if (q.strict && only < 0 && best.markup < 0 && !record.empty()) {
         uint64_t present = 0;
         for (const auto& m : col_.markup) {
@@ -2520,14 +2520,14 @@ vec3 Player::markupVelocity(int li, int seg, vec3 at) const {
     return glm::mix(m.velocity[size_t(seg)], m.velocity[size_t(seg) + 1], u);
 }
 
-// The sweep 0x70F300 meets a markup that has an owner in the owner's frame: the velocity of the candidate segment's
-// point (0x5D75B0, units per 30 Hz frame; one faster than 500 is skipped) comes off the query's arc velocity and,
-// times the query's +0xD0 (0 for the ground jumps, 6 / 10 / 14 for the hang jumps q7 / q8, q9, q10), off its
+// The sweep 0x70F300 JumpQuery_TestArcMarkup meets a markup that has an owner in the owner's frame: the velocity of the candidate segment's
+// point (0x5D75B0 Instance_GetSegmentPointVelocity, units per 30 Hz frame; one faster than 500 is skipped) comes off the query's arc velocity and,
+// times the query's +0xD0 ownerVelocityScale (0 for the ground jumps, 6 / 10 / 14 for the hang jumps q7 / q8, q9, q10), off its
 // start, so the jump meets where the markup will be [O: decomp 0x70F6F1..0x70F795, lara.drm query records]. Ours does
 // so for the queries whose flight does not ride its target (`ownFrame`: the aimed ground jumps, aimGroundJump), per
 // markup with the velocity of its first segment's midpoint (Markup::velocity, per second) [I: tru.exe per candidate
 // segment]; the others meet a moving markup where it is, since ours flies them in the target's frame from the take-off
-// on (HangJump, rideFrame) [I]. The wall-side test keeps her own motion (OU-PLY-014's reading of 0x6FC6B0 [I]). The
+// on (HangJump, rideFrame) [I]. The wall-side test keeps her own motion (OU-PLY-014's reading of 0x6FC6B0 Markup_TestApproachSide [I]). The
 // earliest hit of the static and the moving markup counts.
 Player::JumpTarget Player::ledgeOnArc(const JumpQuery& q) const {
     if (!q.ownFrame) return ledgeOnArcIn(q, -2);
@@ -2551,7 +2551,7 @@ Player::JumpTarget Player::ledgeOnArc(const JumpQuery& q) const {
 // ledgeOnArc's `record`) took ledges 782 and 830 over her feet from 100..424 out of their line but none from 425
 // (no candidate reaches the class tests there), 892 and 907 ones from 100 but not from 125 / 200 (above the box's 885:
 // only the capsule round the hands' apex, root + 707.27, takes them), a 1233 one from nowhere. A hit makes S278 go to
-// S289, whose ledge class (0x728650: the floor 94.8 out below it) picks S535 for classes 0 / 2 / 12 and the hurdle
+// S289, whose ledge class (0x728650 Ledge_ClassifyMarkup: the floor 94.8 out below it) picks S535 for classes 0 / 2 / 12 and the hurdle
 // attaches for 5 / 6 / 7 (S958 / S959 / S957: ledges up to the bands' top, 635.27, are hurdled: a 610 one
 // hurdle_ground_attach_high) [O-data]. S535 is no ballistic arc: her root rushes straight, at a constant speed
 // whatever the distance, for 11 ticks of 60 Hz to 113.8 out of the line and 604.2 under it, then blends into the hang
@@ -2574,7 +2574,7 @@ bool Player::standJumpToLedge() {
     return true;
 }
 
-// The flight onto the HangJump target, as tru.exe's jump-to-target solver 0x73EDC0 aims it: v = (target - pos -
+// The flight onto the HangJump target, as tru.exe's jump-to-target solver 0x73EDC0 Player_ReaimJumpToTarget aims it: v = (target - pos -
 // g t^2 / 2) / t, the root arriving exactly on the target's hang pose after t. The take-off vertical speed is the jump
 // query's (q10 up 75.85, q7 / q8 sideways 34.77, q9 back 42.54 a frame) and t when that rise and fall reaches the
 // target's height (rising for a target above, else falling) [I: tru.exe times it by the query arc's first box hit];
@@ -2754,7 +2754,7 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 }
 
 // The leap off a pole after the fling clip (and the pole-top jumps forward / back, q33 / q34). tru.exe under Wine flies
-// her onto what lies ahead, re-aimed by its solver 0x73EDC0 (v = (target - pos - g t^2 / 2) / t) [O]: l4_traprooms
+// her onto what lies ahead, re-aimed by its solver 0x73EDC0 Player_ReaimJumpToTarget (v = (target - pos - g t^2 / 2) / t) [O]: l4_traprooms
 // 1336 -> pole 1337 (1264 ahead, same height; presses 1.6 s and 2.8 s into the swing, identical flights): caught 242
 // short of it and 357 below, 23.5 frames after leaving, 52.10 up a 30 Hz frame; l3_main_hall pole 948 -> ledge 946
 // (1052 ahead, 152 under the axis, the edge of a platform): she lands on the edge 23.0 frames after leaving, (35.9
@@ -2762,7 +2762,7 @@ void Player::pole(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 // crossing the heading), reached kFlingFrames after leaving [I: one time fits both samples within half a frame; the
 // fling query q32's sweep does not]: a pole's hang (HangJump; the root on the hang pose, so the catch has no jump [I]),
 // a ledge with a floor on top: the ledge's own point at the floor's height [O: polefid2/mhsw.txt, the launch (35.87,
-// 74.1) a frame from (2850.33, -416.17) solves 0x73EDC0's v = (target - pos - g t^2 / 2) / t for l3_main_hall ledge
+// 74.1) a frame from (2850.33, -416.17) solves 0x73EDC0 Player_ReaimJumpToTarget's v = (target - pos - g t^2 / 2) / t for l3_main_hall ledge
 // 946's point (3678.41, -230.93; ours 2094.6, 1708.6) at t = 23.09 frames to 0.2 units; she touches down 3.3 short of
 // it, the next tick would be under the floor, and comes to rest on the line, 3678.41], where she lands when the flight
 // time runs out (State::Jump, flight); a ledge without one: its hang [I]. Nothing ahead: q33 as it is (73.72 forward,
@@ -2889,7 +2889,7 @@ void Player::poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 // S247 with the stick q43 40 along + 50 up, S249 running q26 90.25 forward + 42.54 up a 30 Hz frame, frames 1..40; q2
 // / q26 start 300 over the root, q43 at it; q2 only while coming down (+0x2C bit 0x80); cones 120 / 90 / 90 degrees;
 // the ledge's target types start 505.69 over the root (3, the hands) and at it (1)) [O]; ledgeOnArc tests its hits with
-// the queries' shared class record (`record` 0x2AB8C) and 0x73EDC0 re-aims the flight at the first, a ledge (target type
+// the queries' shared class record (`record` 0x2AB8C) and 0x73EDC0 Player_ReaimJumpToTarget re-aims the flight at the first, a ledge (target type
 // offset 505.69) at its hang [O], timed by the hit frame [I]. Running (tru.exe under Wine, l4_temple ledge 1204, 782
 // over the floor): close in (take-offs 204..614) S535's straight rush, 11 ticks onto the hang; farther (649..1222.9)
 // a re-aimed arc, launch ~59 up a frame, 10.5 frames in the air for 781..1218; from 1243.4 nothing [O]. Ours: a hit by
@@ -2911,9 +2911,9 @@ Player::JumpQuery Player::groundJumpQuery(vec2 query, float up, bool falling, fl
     return q;
 }
 // The query's result record (+0x9C, lara.drm 0x2AA8C for q1 / q2 / q26 / q43) flags the hit for the chart (player
-// +0x980 +0x140 = +0xAC0, cond 0x2BA; 0x7296C0 -> 0x729540 -> 0x729420 sets each passing entry's flags) [O-data]: flag
+// +0x980 +0x140 = +0xAC0 jumpTargetFlags, cond 0x2BA; 0x7296C0 Player_MarkupSearch -> 0x729540 MarkupQueryClass_EvalEntries -> 0x729420 MarkupQuery_TestEntry sets each passing entry's flags) [O-data]: flag
 // 2 when the hit lies within 550 (horizontally) of the query's base point, or within 448 and under 9 frames; flag 9
-// needs point source 34 [U: not decoded, never set here]. The target type (+0xA80, cond 0x294 group 661) is the ledge
+// needs point source 34 [U: not decoded, never set here]. The target type (+0xA80 jumpTargetType, cond 0x294 group 661) is the ledge
 // class (ledgeClassTable). For the chart only; the controller does not read them.
 Player::GroundAim Player::groundAim(const JumpQuery& q, const JumpTarget& j) const {
     GroundAim a;
@@ -2923,7 +2923,7 @@ Player::GroundAim Player::groundAim(const JumpQuery& q, const JumpTarget& j) con
     const vec3 hit = pointOn(m, j.seg, j.t);
     const float dist = glm::length(xy(hit - q.base));
     a.flags = (dist < 550.0f || (j.frames < 9.0f && dist < 448.0f)) ? uint16_t(1u << 2) : uint16_t(0);
-    // +0xA80 = the query object's +0x100, copied from the chosen candidate's +0xC0 (0x770240), which the ledge class table
+    // +0xA80 = the query object's +0x100, copied from the chosen candidate's +0xC0 (0x770240 JumpTarget_SetFromCandidate), which the ledge class table
     // fills [O: decomp; Wine run_jump_bedroom ledge 973: S289 T313 = cond 0x294 group 661 value 0]. A class ours cannot
     // settle reads 0 here [U]: the legacy aim keeps no uncertainty.
     const vec2 sd = segDir(m, j.seg);
@@ -2939,14 +2939,14 @@ Player::GroundAim Player::groundJumpAim(int kind) const {
                                   : groundJumpQuery({0.0f, 48.04f}, 300.0f, true, glm::radians(120.0f));
     return groundAim(q, ledgeOnArc(q));
 }
-// 0x7296C0 on one decoded query profile. The query (0x771830): base point by +0xCC (0 her root, +0xC8 a bone over it;
-// 1 the attach point player +0xCA0 while attached (+0xC94), else her root), then up +0x58, +0x5C along her model -Y
+// 0x7296C0 Player_MarkupSearch on one decoded query profile. The query (0x771830 JumpQuery_BuildArc): base point by +0xCC (0 her root, +0xC8 a bone over it;
+// 1 the attach point player +0xCA0 attachPoint while attached (+0xC94 attachedMarkup), else her root), then up +0x58, +0x5C along her model -Y
 // axis (her facing) and +0x60 along model X (rotYaw: her left), led by +0xD0 frames of the velocity; the velocity
-// (0x76FFC0) +0x08..+0x10 when record +0 bit 0 is set and +4 is 0, its +0x0C along the heading 0x724F50 picks by +0xA0
+// (0x76FFC0 JumpQuery_ComputeVelocity) +0x08..+0x10 when record +0 bit 0 is set and +4 is 0, its +0x0C along the heading 0x724F50 JumpQuery_GetHeading picks by +0xA0
 // (1 her yaw, 2 / 4 yaw + pi, 3 yaw - pi/2, 5 the control yaw, 6 / 7 / 8 that + pi/2 / - pi/2 / + pi, 9 / 10 the control
-// yaw with the stick off rest, else yaw + pi / yaw, 17 the attached segment's direction (+0xCC0), else her yaw, 18 0),
+// yaw with the stick off rest, else yaw + pi / yaw, 17 the attached segment's direction (+0xCC0 markupNormal), else her yaw, 18 0),
 // snapped to her yaw within +0xAC degrees; gravity 5.72443 (+0x2C 0x400: -0.001); frames +0x20 .. +0xA4 (else
-// object data +0xBDE); cone +0x24; +0x28 the distance tests' default; target-type starts +0x8C {type, up, out} from the
+// object data +0xBDE jumpMaxFrames); cone +0x24; +0x28 the distance tests' default; target-type starts +0x8C {type, up, out} from the
 // base point [O: decomp]. Ours runs ledgeOnArc strictly with the profile's class and result records; anything else
 // (bone bases, other velocity modes, headings 0 / 11..16 / 19, the +0xB0 / +0xB4 snaps, a model-X velocity) leaves the
 // answer unknown. [I] a mirrored chart state reverses the attached-segment heading (17).
@@ -2955,28 +2955,28 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
                                          std::optional<vec3> objectVelocity, std::optional<SearchAttach> attach,
                                          int moveZone) const {
     MarkupFound out;
-    // 0x76FFC0: a fixed record velocity (+0 bit 0, mode 0); record bit 0 clear or mode 3 take her instance velocity
-    // (+0x2A0 x player +0x6E4), mode 1 the query object's stored +0xC0 (player +0xA40, the take-off's velocity),
+    // 0x76FFC0 JumpQuery_ComputeVelocity: a fixed record velocity (+0 bit 0, mode 0); record bit 0 clear or mode 3 take her instance velocity
+    // (+0x2A0 x player +0x6E4 velocityScale), mode 1 the query object's stored +0xC0 (player +0xA40, the take-off's velocity),
     // mode 2 a bone's motion, 4 the stick's. Ours: modes 1 / 3 / bit-0-clear = her live velocity per 30 Hz frame
-    // [I: +0xA40 / +0x2A0 as her flight velocity]; 2 and 4 unknown.
+    // [I: +0xA40 carrierVelocity / +0x2A0 as her flight velocity]; 2 and 4 unknown.
     const bool liveVelocity = !p.fixedVelocity && p.velocityMode != 2 && p.velocityMode != 4;
     if (p.classes.empty() || (!p.fixedVelocity && !liveVelocity) || (p.fixedVelocity && p.velocity.x != 0) || p.snap[1] > 0 ||
         p.snap[2] > 0)
         return out;
-    // +0xC94 (0x771830 base 1, 0x724F50 heading 17, 0x723380's attach types): the caller's when given, else her ledge
+    // +0xC94 (0x771830 JumpQuery_BuildArc base 1, 0x724F50 JumpQuery_GetHeading heading 17, 0x723380 MarkupEntry_AttachTypeListed's attach types): the caller's when given, else her ledge
     const int atM = attach ? attach->markup : s_.ledge, atSeg = attach ? attach->seg : s_.ledgeSeg;
     const bool attached = atM >= 0 && size_t(atM) < col_.markup.size();
     vec3 base;
     if (p.base == 0 && p.bone == 0) base = s_.pos;
-    // base 0 with bone +0xC8 (0x771830): her position plus that segment's world matrix translation minus segment 0's
-    // (instance +0x90 matrices, 0x40 each from +0x30), then offset +0x58 as for the root [O: decomp; our posed
+    // base 0 with bone +0xC8 (0x771830 JumpQuery_BuildArc): her position plus that segment's world matrix translation minus segment 0's
+    // (instance +0x90 segmentMatrices matrices, 0x40 each from +0x30), then offset +0x58 as for the root [O: decomp; our posed
     // skeleton's matrices, World::boneWorld, I]
     else if (p.base == 0 && boneLift) base = s_.pos + *boneLift;
     else if (p.base == 1) base = !attached ? s_.pos : attach ? attach->point : pointOn(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT);
-    // 3..7 with +0xC94 attached (0x771830; her root otherwise): 3 the centre of 0x6EBEF0's box (0x72AD10; ours for a
-    // hold only, as point source 25), 4 / 5 the higher / lower end of segment 1 (0x5C3AA0(1): the second point when
+    // 3..7 with +0xC94 attached (0x771830 JumpQuery_BuildArc; her root otherwise): 3 the centre of 0x6EBEF0 MarkUp_ComputeBox's box (0x72AD10 Markup_GetBoxCentre; ours for a
+    // hold only, as point source 25), 4 / 5 the higher / lower end of segment 1 (0x5C3AA0 MarkUp_GetSegmentEnds(1): the second point when
     // its z is not below the first's, for 4), 6 / 7 points 1 / 2 (MarkUpBox_GetSegmentPos) [O: decomp]. 2 (the jump
-    // target's point +0x9F0) is not passed in: unknown.
+    // target's point +0x9F0 jumpTargetPoint) is not passed in: unknown.
     else if (p.base >= 3 && p.base <= 7 && !attached) base = s_.pos;
     else if (p.base >= 3 && p.base <= 7) {
         const auto& am = col_.markup[size_t(atM)];
@@ -3005,7 +3005,7 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
             base = am.points[size_t(p.base - 5)];
         } else {
             if (n < 2) return out;
-            const size_t s1 = n >= 3 ? 1 : 0; // 0x5C3AA0 clamps the segment index to the last
+            const size_t s1 = n >= 3 ? 1 : 0; // 0x5C3AA0 MarkUp_GetSegmentEnds clamps the segment index to the last
             const vec3 a = am.points[s1], b = am.points[s1 + 1];
             const bool bLower = b.z < a.z;
             base = (p.base == 4) == bLower ? a : b;
@@ -3024,17 +3024,17 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     case 8: th = controlYaw + pi; break;
     case 9: th = stickOn ? controlYaw : yaw + pi; break;
     case 10: th = stickOn ? controlYaw : yaw; break;
-    // 12: the query object's +0xFC = player +0xA7C, which the running take-off 0x7726D0 sets to heading source 5
-    // (the control yaw, 0x6EBA90) right before it searches [O: decomp 0x724F50 case 0xC, 0x7726D0]
+    // 12: the query object's +0xFC headingSource = player +0xA7C markupHeadingSource, which the running take-off 0x7726D0 Player_LaunchFromJumpQuery sets to heading source 5
+    // (the control yaw, 0x6EBA90 PlayerInput_GetControlYaw) right before it searches [O: decomp 0x724F50 JumpQuery_GetHeading case 0xC, 0x7726D0]
     case 12: th = controlYaw; break;
-    // 14 / 16 / 17 (jump table 0x7255BC entries 13 / 15 / 16: 0x7251C4 / 0x7252E5 / 0x725280): A(n) = 0x49EFC0(+0xCC0) =
+    // 14 / 16 / 17 (jump table 0x7255BC entries 13 / 15 / 16: 0x7251C4 / 0x7252E5 / 0x725280): A(n) = 0x49EFC0 Math_YawFromDirection(+0xCC0 markupNormal) =
     // atan2(-n.y, -n.x) - pi/2 (0x8133CA _CIatan2 of the negated components), the yaw that faces along n; 14 takes it,
-    // 16 adds pi, 17 subtracts pi/2 (0x842EE0); her yaw without an attached markup (+0xC94 0) [O: disassembly]. A yaw A
-    // flies the record velocity along (sin A, -cos A) (0x70F300 rotates 0x771830's (x, -y, z) by it), so in ours'
+    // 16 adds pi, 17 subtracts pi/2 (0x842EE0 kHalfPiD); her yaw without an attached markup (+0xC94 attachedMarkup 0) [O: disassembly]. A yaw A
+    // flies the record velocity along (sin A, -cos A) (0x70F300 JumpQuery_TestArcMarkup rotates 0x771830 JumpQuery_BuildArc's (x, -y, z) by it), so in ours'
     // heading terms 14 = atan2(n), 16 = atan2(n) + pi, 17 = atan2(n) - pi/2. +0xCC0 of a ledge, beam or 0x40000 markup is
-    // unit cross(segment, up) (0x74ED30 / 0x738050 / 0x707730 via 0x6FE7E0) [O], so 17 is the segment reversed: a hang's
+    // unit cross(segment, up) (0x74ED30 Chart_LedgeHangTarget_Set / 0x738050 PlayerAttach_BeamMarkup / 0x707730 PlayerAttach_SetMarkup via 0x6FE7E0 Markup_GetNormal) [O], so 17 is the segment reversed: a hang's
     // side leap (profile 7) flies against the ledge's point order, whichever way the chart state is mirrored. Other
-    // markups' +0xCC0 (0x707990's negated 0x5C3CC0, poles' 0x72B4A0) [I]: 17 keeps the segment heading, reversed in a
+    // markups' +0xCC0 (0x707990 MarkUpAttach_SetTargetNegated's negated 0x5C3CC0 MarkUpBox_GetNormal, poles' 0x72B4A0 MarkUp_PoleSideNormal) [I]: 17 keeps the segment heading, reversed in a
     // mirrored chart state; 14 / 16 unknown.
     case 14: case 16: case 17:
         if (attached) {
@@ -3054,7 +3054,7 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
         }
         break;
     case 18: th = 0; break;
-    // 19: player +0x5D0, the wall normal 0x7594C0 stored (0x724F50 case 0x13: its yaw) [O: decomp]; none stored: unknown
+    // 19: player +0x5D0 wallNormal, the wall normal 0x7594C0 WallJump_Probe stored (0x724F50 JumpQuery_GetHeading case 0x13: its yaw) [O: decomp]; none stored: unknown
     case 19:
         if (!wallJumpNormal_ || glm::length(xy(*wallJumpNormal_)) < 1e-4f) return out;
         th = std::atan2(wallJumpNormal_->y, wallJumpNormal_->x);
@@ -3065,14 +3065,14 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     const vec2 f = xy(forward()), left(-f.y, f.x), hd(std::cos(th), std::sin(th));
     JumpQuery q;
     q.v = liveVelocity ? s_.vel / 30.0f : vec3(hd * p.velocity.y, p.velocity.z);
-    // mode 1 reads the query object's +0xC0 (0x76FFC0); a caller that set it (0x74C850's 0x744310 vector) passes it
+    // mode 1 reads the query object's +0xC0 objectVelocity (0x76FFC0 JumpQuery_ComputeVelocity); a caller that set it (0x74C850 Player_DropDownTargetSearch's 0x744310 Player_ComputeStickRelativeVelocity vector) passes it
     if (p.velocityMode == 1 && objectVelocity) q.v = *objectVelocity;
     q.dir = hd;
     q.base = base;
     q.start = base + vec3(f * p.offset.y + left * p.offset.z, p.offset.x);
-    // +0xD0 leads the start by that many frames of the CARRIER's velocity (0x771830's param_4 = 0x7694B0: the velocity of
-    // the instance she rides, Player_GetCarrierVelocity on an empty handle, or with +0x2C bit 0x4000 the query object's
-    // +0x120; under 3.1605 a frame it is 0) [O: decomp], not the arc's: ours models no carrier here, so no lead [I].
+    // +0xD0 leadFrames leads the start by that many frames of the CARRIER's velocity (0x771830 JumpQuery_BuildArc's param_4 = 0x7694B0 JumpQuery_GetCarrierFrameVelocity: the velocity of
+    // the instance she rides, Player_GetCarrierVelocity on an empty handle, or with +0x2C flags bit 0x4000 the query object's
+    // +0x120 carrierVelocity; under 3.1605 a frame it is 0) [O: decomp], not the arc's: ours models no carrier here, so no lead [I].
     q.hang = q.root = q.start;
     bool hang = false, root = false;
     for (const auto& s : p.starts) {
@@ -3088,17 +3088,17 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     q.moveZone = moveZone;
     q.poleH = p.poleH, q.poleV = p.poleV, q.hold = p.hold, q.ladderFaceDeg = p.ladderFaceDeg, q.flight = &p.flight;
     q.falling = p.flags & 0x80, q.classify = p.flags & 0x40, q.profileFlags = p.flags, q.lastDetached = lastDetached;
-    q.gravity = (p.flags & 0x400) ? 0.001f : kQueryG; // 0x771830: -5.72443, or -0.001 with +0x2C bit 0x400
+    q.gravity = (p.flags & 0x400) ? 0.001f : kQueryG; // 0x771830 JumpQuery_BuildArc: -5.72443, or -0.001 with +0x2C bit 0x400
     q.attach = attached ? int(col_.markup[size_t(atM)].type) : 0;
     q.attachMarkup = attached ? atM : -1, q.attachSeg = atSeg;
     if (attached) q.attachPoint = attach ? attach->point : pointOn(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT);
     q.record = p.classRecord == 0x1C0C ? JumpRecord::Ground : JumpRecord::None; // lara.drm 0x2AB8C: perches swept too
-    q.ownFrame = true; // 0x70F300 meets a moving markup in its own frame
+    q.ownFrame = true; // 0x70F300 JumpQuery_TestArcMarkup meets a moving markup in its own frame
     q.classes = p.classes, q.result = p.result;
     q.recordTypes = p.recordTypes, q.recordFlags = p.recordFlags;
     q.resultTypes = p.resultTypes, q.resultRecordFlags = p.resultRecordFlags;
     q.strict = true;
-    // kind 9's control yaw is 0x6EBA90, the same call heading sources 5..8 make (0x728F00 case 9, 0x724F50 case 5):
+    // kind 9's control yaw is 0x6EBA90 PlayerInput_GetControlYaw, the same call heading sources 5..8 make (0x728F00 MarkupQuery_EvalEntryTests case 9, 0x724F50 JumpQuery_GetHeading case 5):
     // the caller's controlYaw; source 8's stick yaw: the stick's world heading while it is pushed, else that same yaw
     // [I: the input record keeps its last heading]
     q.controlYaw = controlYaw;
@@ -3108,12 +3108,12 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     out.target = j;
     if (j.markup < 0) return out;
     out.flags = j.resultFlags, out.uncertain = j.resultUncertain;
-    // +0xA80 = the candidate's +0xC0, which only the ledge class table fills (+0x2C bit 0x40) [O: decomp]; the class
+    // +0xA80 jumpTargetType = the candidate's +0xC0, which only the ledge class table fills (+0x2C bit 0x40) [O: decomp]; the class
     // table's "none of the bands" (ours 4) left 0 under Wine (groundAim) [I]
     if (q.classify) {
         const auto& m = col_.markup[size_t(j.markup)];
         const vec2 sd = segDir(m, j.seg);
-        // only a ledge's class tests fill +0xC0 (0x728A80); a perch, ladder or pillar keeps 0
+        // only a ledge's class tests fill +0xC0 ledgeClass (0x728A80 MarkupTest_GetLedgeClass); a perch, ladder or pillar keeps 0
         if (m.type == 1) {
             const auto c = ledgeClassTable(j.markup, j.seg, j.t, pointOn(m, j.seg, j.t), vec2(-sd.y, sd.x) * j.side, q.dir,
                                            {j.from, q.v, q.gravity, j.frames});
@@ -3159,10 +3159,10 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
         const vec3 press = s_.pos - vec3(f * s_.prepRun, 0);
         if (j.entry == 2 && glm::length(xy(led - press)) >= 1581.0f + std::max(0.0f, press.z - led.z)) return false;
     }
-    // 0x73EDC0 re-aims the flight at the hang (a perch: its point, timed by the hit frame [I]). A running jump's S296
-    // flight rising to the hang is timed as 0x72B5C0 -> 0x7236E0 solves it (gravity 5.72443 a frame^2): a launch of
-    // 44.47 up a frame reaching the rise on its way down (the earlier root within 474.08 flat, player data +0xC04), else
-    // the apex just at it, at least 8 frames (data +0xC08) [O: decomp; O-data lara.drm; O-runtime: tru.exe under Wine,
+    // 0x73EDC0 Player_ReaimJumpToTarget re-aims the flight at the hang (a perch: its point, timed by the hit frame [I]). A running jump's S296
+    // flight rising to the hang is timed as 0x72B5C0 Chart_RefineJumpAim -> 0x7236E0 Jump_SolveGravityFlight solves it (gravity 5.72443 a frame^2): a launch of
+    // 44.47 up a frame reaching the rise on its way down (the earlier root within 474.08 flat, player data +0xC04 jumpMaxFlatDistance), else
+    // the apex just at it, at least 8 frames (data +0xC08 jumpMinFrames) [O: decomp; O-data lara.drm; O-runtime: tru.exe under Wine,
     // l6_ship_exterior 1766 (above) 44.47 up and 10 frames from every take-off, l4_temple 1204 ~59 up and 10.5 frames;
     // I: the 44.47 launch taken from those traces, its source not traced; ours' target is the hang pose, tru.exe's a catch
     // point ~30 higher (1766: 11.7 frames here)]. A hang at or below her keeps the hit frame [I: stone 8368 of
@@ -3183,9 +3183,9 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
     return true;
 }
 
-// tru.exe 0x73EDC0, every frame of an aimed flight (0x752410 with the time left, player +0x77C; target +0xA64 /
-// +0xA68): the target is the markup point (0x5C9310) plus the time left x the velocity of the markup's owner there
-// (0x6EC930, 0x73EEF1), less her offset from it (+0xA50), and the velocity becomes v + (target - (pos + v t + g t^2 / 2))
+// tru.exe 0x73EDC0 Player_ReaimJumpToTarget, every frame of an aimed flight (0x752410 PlayerChart_AirborneUpdate with the time left, player +0x77C jumpTimeLeft; target +0xA64 jumpTargetMarkup /
+// +0xA68 jumpTargetParam): the target is the markup point (0x5C9310 Markup_GetPoint) plus the time left x the velocity of the markup's owner there
+// (0x6EC930 Markup_GetOwnerPointVelocity, 0x73EEF1), less her offset from it (+0xA50 ropeFreeJumpKeep), and the velocity becomes v + (target - (pos + v t + g t^2 / 2))
 // / t (0x73EF16..0x73EF91) [O]. Ours re-aims every tick with the seconds left; the time left counts down by the tick
 // [I: the writer that counts +0x77C down is not traced].
 void Player::reaimJump(float dt) {
@@ -3205,7 +3205,7 @@ void Player::reaimJump(float dt) {
     s_.aimLeft -= dt;
 }
 
-// Jump assist (tru.exe 0x73EDC0 retargets in-air velocity at markup with MUD flags 0x20830000: jump landing,
+// Jump assist (tru.exe 0x73EDC0 Player_ReaimJumpToTarget retargets in-air velocity at markup with MUD flags 0x20830000: jump landing,
 // rail slide, perch, balance beam): of the jump-landing (2) and beam (14) polylines, the point nearest to the
 // natural landing at its height, if within assistRadius, becomes the landing; the horizontal velocity is set
 // so the ballistic flight (same vertical speed) ends there.
@@ -3236,17 +3236,17 @@ void Player::assistJump() {
 }
 
 // The one thing the stick does to a free jump: pulled back, it brakes her. The free-flight state S287 (and the wall
-// jump's S1292) runs chart action 511 beside the flight's 510: enter 0x73ECE0 stores the horizontal take-off velocity
-// (context +0x430) and the stick's forward part s0 against her heading (+0x420); every frame 0x750040, when the jump has
-// no markup target (player +0xA64 = 0) and its query's +0x64 >= 0.05 (0.9 for the ground and hang jumps, 0 for the
+// jump's S1292) runs chart action 511 beside the flight's 510: enter 0x73ECE0 PlayerChart_AirSteerEnter stores the horizontal take-off velocity
+// (context +0x430) and the stick's forward part s0 against her heading (+0x420); every frame 0x750040 PlayerChart_AirSteerUpdate, when the jump has
+// no markup target (player +0xA64 jumpTargetMarkup = 0) and its query's +0x64 airBrakeThreshold >= 0.05 (0.9 for the ground and hang jumps, 0 for the
 // straight DICE leap q27), the stick is off centre, its forward part s has moved from s0 by more than 0.05 and
-// s < query +0x74 (-0.2): horizontal velocity = the TAKE-OFF velocity x (1 - clamp((-0.2 - s) / 0.8, 0, 1) x query
-// +0x68 (0.6)); the vertical speed stays. So the stick straight back flies on at 40 % of the take-off speed, half back
+// s < query +0x74 airBrakeStickLimit (-0.2): horizontal velocity = the TAKE-OFF velocity x (1 - clamp((-0.2 - s) / 0.8, 0, 1) x query
+// +0x68 airBrakeScale (0.6)); the vertical speed stays. So the stick straight back flies on at 40 % of the take-off speed, half back
 // at 78 %; easing off afterwards does not give speed back (nothing writes it while s >= -0.2), and the stick held back
 // since the take-off does nothing. Nothing in the flight reads the Jump button: no chart transition out of S287 /
-// S294 tests it (conds 0x65, 0x96..0x99 with action 52) and the flight tick 0x752410 reads no input, so a held press
-// flies the same arc as a tap [O: decomp, chart]. [U]: the two time limits of 0x750040 (frames since the first brake
-// > query +0x70 = 15 with context +0x444 set; frames in the air > 2 x *(*0xFAD764 + 0x4C) / g) are not applied.
+// S294 tests it (conds 0x65, 0x96..0x99 with action 52) and the flight tick 0x752410 PlayerChart_AirborneUpdate reads no input, so a held press
+// flies the same arc as a tap [O: decomp, chart]. [U]: the two time limits of 0x750040 PlayerChart_AirSteerUpdate (frames since the first brake
+// > query +0x70 timeLimitFrames = 15 with context +0x444 set; frames in the air > 2 x *(*0xFAD764 + 0x4C) / g) are not applied.
 void Player::airBrake(vec2 move) {
     if (s_.jumpTime == 0) {
         const float m0 = glm::length(move);
@@ -3272,7 +3272,7 @@ int Player::attachedMarkup() const {
     }
 }
 
-// tru.exe keeps her on a markup box through the box itself, which follows its owner's segment matrix (0x5C41A0); ours
+// tru.exe keeps her on a markup box through the box itself, which follows its owner's segment matrix (0x5C41A0 MarkupBox_UpdatePlacement); ours
 // stores world-space state, so the frame's motion is applied to it: root, heading (the motion's turn about Z; a
 // tilting frame does not pitch or roll her [I]) and the points and directions of a corner / hold-to-hold / hurdle
 // move in progress.
@@ -3522,7 +3522,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // the controller runs there). On a too-steep floor (Floor::Steep) gravity along it without friction or cap
         // (Wine: l3_main_bedroom roof, normal z 0.45: 51 -> 69 -> 91 units per 30 Hz frame, ~4.7k units/s^2 =
         // g sin 63 deg). A standable floor ends it through slope_slide_stumble_off (S821, T1699), nothing below falls.
-        // Jump on a slide face [O chart + lara.drm query table; launch 0x7726D0 -> 0x76FFC0: the state's jump query
+        // Jump on a slide face [O chart + lara.drm query table; launch 0x7726D0 Player_LaunchFromJumpQuery -> 0x76FFC0 JumpQuery_ComputeVelocity: the state's jump query
         // (prop 541) +8 / +0xC / +0x10 = right / forward / up per 30 Hz frame in her frame, unscaled (its +0x2C bit 3
         // is clear), nothing of the slide's velocity kept]: sliding (S813 / S814, T1703) -> S805 slope_jumpF, q3 =
         // 69.53 forward + 34.77 up a frame; during slope_transitionto (S819) by the stick: forward T1704 slope_jumpF,
@@ -3719,7 +3719,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             // tru.exe's chart tests the wall jump every game frame (half a 30 Hz frame apart at the 60 Hz of the Wine
             // traces, as ours' ticks: chimney4-wine.txt h1 takes the walls 6.0 and 5.5 frames into the rebounds). A jump
             // back off a wall (77.27 up a frame) comes inside the attach's zVel window (<= 9 x 5.72443) 4.5 frames in.
-            // 0x7594C0 first asks the jump query in effect (player +0xA84 -> 0x6F1950): flag 0x80 of its +0x2C means no
+            // 0x7594C0 WallJump_Probe first asks the jump query in effect (player +0xA84 -> 0x6F1950 Player_GetQueryProfile): flag 0x80 of its +0x2C flags means no
             // wall jump at all. The queries that carry it are the falls and the jumps launched straight up (q2 the
             // standing jump, q10 hang up, q23 ladder up, q31 DICE up, q35 pole top up, q55 the wall hug's twist), none
             // of the ones with a horizontal launch [O-data]; tru.exe under Wine: a standing jump 111 from l2_junglehub's
@@ -3772,8 +3772,8 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         const float lateral = glm::dot(move, right);
         // The saving grab (chart S528 with action 2101: enter 0x75E5C0, exit 0x75E6E0; S565 -> S566 / S567
         // ledgeb_bad_attach_*): the Interact press pulls her up (input action 75 = virtual button 0, message 0x200004B
-        // -> 0x768C90: result 2 -> T734 / T736, ledgeb_bad_attach_recover); when player timer 2 (the difficulty's frames,
-        // 0x75E5EC; counted down at 0x6EE24E) runs out, message 0x9E -> 0x768CC0: result 3 -> T735, she falls; Crouch
+        // -> 0x768C90 Player_BadAttachRecover: result 2 -> T734 / T736, ledgeb_bad_attach_recover); when player timer 2 (the difficulty's frames,
+        // 0x75E5EC; counted down at 0x6EE24E) runs out, message 0x9E -> 0x768CC0 Player_BadAttachTimeout: result 3 -> T735, she falls; Crouch
         // lets go (T553); Jump does nothing [O]. The press may come one chart frame early (ButtonTime::buffer [I]).
         if (s_.savingGrab > 0) {
             s_.savingGrab = std::max(0.0f, s_.savingGrab - dt);
@@ -3795,7 +3795,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             startFall(vec3(0));
             // A balance beam below is a target: tru.exe under Wine (l1_ship_sinking_hall, Crouch on bar 238 60 beside
             // beam 233's line) flies onto the beam's line, 116 down, in 0.25 s from a start 5.55 up a frame, a
-            // jump-to-target solve (0x73EDC0 re-aims at MUD 0x10000 markup) [O-runtime]. Ours: the beam point nearest her
+            // jump-to-target solve (0x73EDC0 Player_ReaimJumpToTarget re-aims at MUD 0x10000 markup) [O-runtime]. Ours: the beam point nearest her
             // root within 150 horizontally and 0..600 down [I], reached at the free fall's time for that drop [I];
             // tryBeam catches her on arrival.
             bool found = false;
@@ -4062,7 +4062,7 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     // bbeam_unbalance_walk_left / _right (lara.drm anim request 192: the walk's blend space with them [O]); standing she
     // wobbles (bbeam_idle_wobble_fwd, requests 158 / 159 [O]). Held across like that (beyond 30 degrees off the line) for
     // kBeamTipFrames she tips into the about-to-fall state [I: tru.exe's walk enters it (chart S934 -> S897) on
-    // conditions of kind 1000 that are not decoded; its walk balance tuning (objdata +0xE98: a fall angle of 180
+    // conditions of kind 1000 that are not decoded; its walk balance tuning (objdata +0xE98 walkBalanceTuning: a fall angle of 180
     // degrees) never sets the fall flag].
     const float side = glm::length(move) > 0.1f ? glm::dot(glm::normalize(move), vec2(dir.y, -dir.x)) : 0.0f;
     const bool landing = (s_.clip == "bbeam_walk_attach" || s_.clip == "bbeam_jumpland") && !clipDone();
@@ -4072,7 +4072,7 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         b = {};
         b.aboutFall = true;
         b.grace = kAboutFall.grace;
-        b.period = (2.0f - kAboutFall.smooth) * kAboutFall.period; // 0x742330: +0x58 = (2 - rec[7]) * rec[8]
+        b.period = (2.0f - kAboutFall.smooth) * kAboutFall.period; // 0x742330 BalanceController_Enter: +0x58 = (2 - rec[7]) * rec[8]
         b.stickYaw = yawOf(move);
         play("bbeam_aboutfall_center", true);
         return;
@@ -4116,9 +4116,9 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 }
 
 // About to fall (chart S895 / S896, bbeam_aboutfall_center blended with _left / _right: request 177 [O]): tru.exe's
-// balance controller update 0x742770 on the about-to-fall tuning (kAboutFall), in 30 Hz frames [O]. Its error is the
+// balance controller update 0x742770 BalanceController_Update on the about-to-fall tuning (kAboutFall), in 30 Hz frames [O]. Its error is the
 // stick's heading against hers (the record has no sway); with the stick released the last stick heading holds
-// (+0x5C). Within the tolerance she is balanced; beyond it the weight (error - tolerance) / (fall angle - tolerance)
+// (+0x5C lastStickHeading). Within the tolerance she is balanced; beyond it the weight (error - tolerance) / (fall angle - tolerance)
 // leans her to that side (stick to her left: left), the unbalanced time runs and, with the side lock (flag 2), the stick
 // swung over to the other side counts as balanced. Balanced for more than kAboutFall.recover frames after leaning she
 // has recovered [O], and goes back to the beam idle (ours: the chart leaves on the fall flag clear, which it is from
@@ -4299,7 +4299,7 @@ bool Player::beamFalling(float dt) {
 }
 
 // ---- water ----------------------------------------------------------------------------------
-// tru.exe 0x710A20: the player's probe box against every water volume box; of the overlapping volumes the
+// tru.exe 0x710A20 Player_FindWaterVolume: the player's probe box against every water volume box; of the overlapping volumes the
 // one with the highest surface wins (the exe first compares a priority short we do not have).
 int Player::waterAt(vec3 feet) const {
     const vec3 c = feet + vec3(0, 0, t_.waterProbeCenterZ), h = t_.waterProbeHalf;
@@ -4323,8 +4323,8 @@ bool Player::enterWater() {
     const auto& vol = col_.markup[size_t(w)];
     const float surf = waterSurface(vol, vec2(s_.pos), waveSeconds_);
     const bool airborne = s_.state == State::Jump || s_.state == State::Fall;
-    // From the air she is in once her root is under the volume's top: tru.exe 0x5D77E0 classes the depth (0x5D3860:
-    // class 0x400 = dry while z - top > 0) against the volume's +0x58 top without the waves [O]; Wine (l2_cliffclimb
+    // From the air she is in once her root is under the volume's top: tru.exe 0x5D77E0 Water_ClassifyInstanceDepth classes the depth (0x5D3860 Water_GetDepthClass:
+    // class 0x400 = dry while z - top > 0) against the volume's +0x58 surfaceZ top without the waves [O]; Wine (l2_cliffclimb
     // sea): the entry state S104 / S105 began the frame after her root passed the top, up to 356 over a wave trough.
     if (s_.pos.z > (airborne ? vol.points[1].z : surf)) return false;
     // Supported by a moving solid (a floating boat's deck: Scene loose bodies are collision dynamics) - standing on it,
@@ -4377,7 +4377,7 @@ vec3 Player::swimSlide(vec3 pos, vec3 delta, bool clampToSurface) const {
 
 // The entry from the air (tru.exe SwimSplashDownState; Tuning "Water entry", docs/GAMEPLAY.md "Water entry"). Each
 // 60 Hz frame (timeMult tm = 30 dt) the chart's actions move the root first, then her velocity, which shrinks by
-// 1 - waterDrag x tm, moves her by its trapezoid (as the instance integrator 0x5DB370 with that deceleration), then the
+// 1 - waterDrag x tm, moves her by its trapezoid (as the instance integrator 0x5DB370 Instance_IntegrateVelocity with that deceleration), then the
 // clip's root motion. Measured in tru.exe under Wine (l2_cliffclimb sea; her root's deepest under the wave surface, the
 // rest level being 44.1 under it): a fall from 762 over the volume's top 119, from 3000 367, from 6000 783; a running
 // jump off the yacht's bow 66; the swan dive off the bow 1170 after 1 s. The jump entry ends after swim_jump_land
@@ -4396,11 +4396,11 @@ void Player::waterEntry(float dt) {
         return;
     }
     float z = s_.pos.z;
-    if (swan) { // action 1302 (0x75DC20), S105 prop 1307 = -100, no target: 12 frames from the second (Wine: 12, 13)
+    if (swan) { // action 1302 (0x75DC20 PSCAF_SinkToWaterDepth_Update), S105 prop 1307 = -100, no target: 12 frames from the second (Wine: 12, 13)
         if (t0 < t_.swanSinkSeconds + 0.5 * dt) z -= t_.swanSink * tm;
     } else {
         if (z > wave) z += std::max(wave - z, -t_.splashRise * tm); // action 1302: down to the wave surface
-        const float dl = rest - z;                                   // action 1301 (0x76D710): to the rest level
+        const float dl = rest - z;                                   // action 1301 (0x76D710 PSCAF_FloatAtWaterSurface_Update): to the rest level
         z += dl >= 0 ? std::min(t_.splashRise * tm, dl) : std::max(dl, -t_.splashSinkCap / tm);
     }
     const vec3 v0 = s_.vel, v1 = v0 * (1.0f - t_.waterDrag * tm);
@@ -4492,7 +4492,7 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
         if (wading() && anims_.find("swim_to_wade")) s_.state = State::Land, play("swim_to_wade", false); // [I] its use
     };
     const float surf = surfaceZ();
-    // The water left her: tru.exe classes her water every frame (0x5D77E0 -> 0x5D3860) from her volume's surface as it
+    // The water left her: tru.exe classes her water every frame (0x5D77E0 Water_ClassifyInstanceDepth -> 0x5D3860 Water_GetDepthClass) from her volume's surface as it
     // is now, and the class is 0x400 (dry) as soon as her root is over it (+0x20 = z - surface > 0, +0x24 likewise) [O].
     // A scripted level that drops away faster than she floats down with it (l7_yggdrasil_end's 8309 is set to its marker
     // 13 986 below at once by its constructor) therefore leaves her in the air: she falls from where she is [I: the
@@ -4526,7 +4526,7 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
         }
         return swimSprintClip(s_.clip) ? t_.swimSprintFactor : 1.0f;
     };
-    // Swim velocity (tru.exe 0x755A00): the swim speed ramps to `swimSpeed * wish` at swimAccel (swimDecel when
+    // Swim velocity (tru.exe 0x755A00 PSCAF_AnalogLocomotionVelocity_Update): the swim speed ramps to `swimSpeed * wish` at swimAccel (swimDecel when
     // slowing), and the velocity moves kSwimVelocityBlend of the way to `dir * speed` each 30 Hz frame, so it trails her
     // heading in a turn and eases into the ramp's ends.
     if (s_.state != State::SwimSurface && s_.state != State::SwimTread && s_.state != State::SwimUnder) s_.swimSpeed = -1;
@@ -4537,7 +4537,7 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
         sp = want > sp ? std::min(want, sp + t_.swimAccel * dt) : std::max(want, sp - t_.swimDecel * dt);
         if (wish <= 0 && speed > 1e-4f) dir = s_.vel / speed; // coasting keeps its heading
         s_.vel += (dir * sp - s_.vel) * (1.0f - std::pow(1.0f - kSwimVelocityBlend, dt * 30.0f));
-        // plus the volume's current (0x755A00 adds 0x6ACB60 to the swim velocity it steers to [I: added straight on])
+        // plus the volume's current (0x755A00 PSCAF_AnalogLocomotionVelocity_Update adds 0x6ACB60 WaterVolume_GetFlow to the swim velocity it steers to [I: added straight on])
         s_.pos = swimSlide(s_.pos, (s_.vel + waterFlow(col_.markup[size_t(s_.water)], s_.pos)) * dt);
     };
     // Turning toward the stick (kSwimTurnRate): her heading's angle off the camera's view line runs to the stick's at
@@ -4704,7 +4704,7 @@ void Player::drive(const DriveStep& d, float dt) {
     s_.fallHeight = 0;
     s_.regrabCooldown = std::max(0.0f, s_.regrabCooldown - dt);
     // Sprint stamina as Player::tick runs it (the chart reads it through condition 0x205 and nodes 46 / 99) [I: tru.exe's
-    // stamina actions 0x74FD70 are not ported].
+    // stamina actions 0x74FD70 SprintStamina_CanSprint are not ported].
     if (s_.clip == "sprint_loop") s_.sprintUsed += dt;
     else if (s_.clip != "ng_sprint_to_exhaust" && s_.clip != "ng_run_exhaust") s_.sprintUsed = std::max(0.0f, s_.sprintUsed - dt);
     double t0 = s_.clipTime, t1 = t0;
@@ -4714,15 +4714,15 @@ void Player::drive(const DriveStep& d, float dt) {
         if (fresh) {
             t0 = s_.clipStart = d.start;
             ++s_.clipSerial;
-            // The crossfade (tru.exe 0x441FB0 at the new request, over the pattern's blend frames): the window holds the
+            // The crossfade (tru.exe 0x441FB0 AnimLayer_StartClip at the new request, over the pattern's blend frames): the window holds the
             // new clip's lead at its first frame and moves her by the pattern's window mode (+0x18 -> channel +0x64 ->
-            // +0x60, 0x4428A0 / 0x441FB0) each step of 0x43B870 (via 0x43C8E0), w linear at each step's midpoint (0x4332C0
+            // +0x60, 0x4428A0 AnimLayer_PlayPattern / 0x441FB0 AnimLayer_StartClip) each step of 0x43B870 AnimCrossfade_StepWindowMotion (via 0x43C8E0 AnimChannel_GetWindowStepMotion), w linear at each step's midpoint (0x4332C0 AnimCurve_Evaluate
             // without a curve); the clip's own root motion counts after the window [O decomp]:
-            // - 1: along her forward axis (DAT_008C9F30) at lerp(|outgoing root speed| r+0x50, |incoming root speed at its
+            // - 1: along her forward axis (0x8C9F30 g_AnimCrossfadeForwardAxis) at lerp(|outgoing root speed| r+0x50, |incoming root speed at its
             //   start| r+0x60, w) [O: WineChartTrace, W/chart/wine/README.md "Drive-mode findings"; S245: 0 -> 85.05 per
-            //   frame over 4 frames = 170.1]. Mode 3 (a carried global velocity, DAT_008C7020) is taken as 1 [U].
+            //   frame over 4 frames = 170.1]. Mode 3 (a carried global velocity, 0x8C7020 g_AnimAlignPendingDisplacement) is taken as 1 [U].
             // - 2: the same lerp of the two root velocities as vectors.
-            // - 0: the incoming clip's root displacement from the window's start to its end (r+0x10 / r+0x20 = 0x4358E0
+            // - 0: the incoming clip's root displacement from the window's start to its end (r+0x10 / r+0x20 = 0x4358E0 Anim_GetRootDisplacement
             //   from 0 to start - blend / start, the time before the clip counting as the origin), times each step's
             //   share of the window: a constant speed (Wine ch_beam_walk_back S943 bbeam_stepback, start 5 blend 5: 4.356
             //   a tick backward for 10 ticks = its root at 500 time units, 43.56, then the clip's last 27.0) [O-runtime].
@@ -4787,7 +4787,7 @@ void Player::drive(const DriveStep& d, float dt) {
                 // (a held outgoing clip carries the window's own speed along her forward axis, above)
                 fade_.vOutV = held ? vec3(0, -heldOut, 0) : ended ? vec3(0) : velocity(*oc, s_.clipTime, s_.loop, s_.mirror);
                 fade_.vOut = glm::length(fade_.vOutV);
-                // mode 0: 0x4358E0 from 0 to t sums the root's motion from the origin (0 at t <= 0)
+                // mode 0: 0x4358E0 Anim_GetRootDisplacement from 0 to t sums the root's motion from the origin (0 at t <= 0)
                 const auto fromOrigin = [&](double t) { return t <= 1e-6 ? vec3(0) : at(t); };
                 fade_.disp = fromOrigin(t0 + fade_.total) - fromOrigin(t0);
                 // mode 3 with an alignment taken from the context (a ported AnimTarget setter); without one ours keeps
@@ -4797,14 +4797,14 @@ void Player::drive(const DriveStep& d, float dt) {
             } else {
                 fade_ = {};
             }
-            // The new clip's lead holds its first frame while the fade runs (0x433D40's layer fade): its root motion
+            // The new clip's lead holds its first frame while the fade runs (0x433D40 AnimLayer_SetFade's layer fade): its root motion
             // starts once the fade is done (Wine S432: 6 ticks of ~0.2 units, then the shimmy clip from its start;
             // ours ran the clip at once and led Wine by those 6 ticks, reaching S448 early) [O-runtime].
             rootLead_ = {t0, fade_.total};
         }
         s_.clip = d.clip, s_.loop = d.loop, s_.mirror = d.mirror, s_.clipRate = 1;
         s_.clipMix.clear(), s_.mix = 0;
-        // the anim layer blend's sub-layers and this tick's weights (tru.exe writes +0x84 each tick, 0x437BA0)
+        // the anim layer blend's sub-layers and this tick's weights (tru.exe writes +0x84 animBlendWeights each tick, 0x437BA0 AnimLayer_ComputeBlendWeights)
         s_.blendClips = d.blendClips, s_.blendWeights = d.blendWeights;
         t1 = d.time;
     } else if (const anim::Clip* c = anims_.find(s_.clip)) {
@@ -4837,7 +4837,7 @@ void Player::drive(const DriveStep& d, float dt) {
         const float step = std::min(dt, fade_.left);
         const float w = 1.0f - (fade_.left - 0.5f * step) / fade_.total; // the step's midpoint
         fade_.left = std::max(0.0f, fade_.left - dt);
-        if (fade_.mode == 0) world += toWorld(fade_.disp * (step / fade_.total)); // 0x43B870 case 0
+        if (fade_.mode == 0) world += toWorld(fade_.disp * (step / fade_.total)); // 0x43B870 AnimCrossfade_StepWindowMotion case 0
         else if (fade_.mode == 2) world += toWorld(glm::mix(fade_.vOutV, fade_.vInV, w) * step); // case 2
         else if (fade_.mode == 3) { // case 3: the alignment's share of the step, in the frame the window began in
             world += rotYaw(fade_.baseYaw, fade_.disp * (step / fade_.total));
@@ -4878,7 +4878,7 @@ void Player::drive(const DriveStep& d, float dt) {
         break;
     }
     case DriveStep::Motion::Air: {
-        // tru.exe integrator 0x5DB370 (airMove's); a floor stops the descent (the chart's landing comes from its ground
+        // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity (airMove's); a floor stops the descent (the chart's landing comes from its ground
         // check, event 455). A wall or overhang the capsule meets moves only her position: the flight's velocity keeps
         // pushing into it, so she slides along a leaning face [O-runtime: Wine jh_stick_jump_rebound ticks 90..105, vx
         // 1404.2 on every row while column B's overhang (normal -0.98, 0, -0.18) holds her and carries her 37 out as she
@@ -4925,9 +4925,9 @@ void Player::drive(const DriveStep& d, float dt) {
         s_.ledgeT = std::clamp(d.t, 0.0f, gripLen(s_.ledgeSeg));
         if (!d.snap) {
             if (d.pin) {
-                // 0x708830 flag +0x47 (0x708210): the root motion's part along the markup moves the grip (to the
-                // segment end, then the next); flag +0x46 (0x6FDC90): the root is the point at the grip minus her
-                // rotation x the offset +0xCE0. Nothing else of the root motion moves her (l2_hubhall beam 759 S935:
+                // 0x708830 Chart_AttachUpdate_Hold flag +0x47 (0x708210 HangGrip_ProjectRootMotion): the root motion's part along the markup moves the grip (to the
+                // segment end, then the next); flag +0x46 (0x6FDC90 PlayerAttach_PinRootToGrip): the root is the point at the grip minus her
+                // rotation x the offset +0xCE0 gripRootOffset. Nothing else of the root motion moves her (l2_hubhall beam 759 S935:
                 // y stays on the line in Wine h759) [O].
                 if (d.pinFollow) {
                     if (segLen(m, s_.ledgeSeg) > 1e-3f)
@@ -4938,7 +4938,7 @@ void Player::drive(const DriveStep& d, float dt) {
                         if (el > 1e-4f) s_.ledgeT = std::clamp(s_.ledgeT + glm::dot(world, e / el), 0.0f, el);
                     }
                 }
-                // flag +0x41 / +0x40 (property 425): her yaw onto / toward the markup's heading (0x701FA0)
+                // flag +0x41 / +0x40 (property 425): her yaw onto / toward the markup's heading (0x701FA0 Player_TurnTowardYawClamped)
                 if (d.pinYaw)
                     s_.yaw = d.pinTurn < 0 ? wrapAngle(*d.pinYaw) : approachAngle(s_.yaw, *d.pinYaw, d.pinTurn * dt * 30.0f);
                 const float len = gripLen(s_.ledgeSeg);
@@ -4957,9 +4957,9 @@ void Player::drive(const DriveStep& d, float dt) {
         // grip stays (tru.exe +0xC98) and the rest of the clip's motion is the hang pose
         if (d.slide) moveAlong(m, s_.ledgeSeg, s_.ledgeT, glm::dot(xy(world), segDir(m, s_.ledgeSeg)));
         else if (d.follow)
-            // 0x708830 -> 0x708210 [O]: the root's displacement this frame (instance +0x20 - +0xC0, the clip having
+            // 0x708830 Chart_AttachUpdate_Hold -> 0x708210 HangGrip_ProjectRootMotion [O]: the root's displacement this frame (instance +0x20 position - +0xC0 oldPosition, the clip having
             // placed its root off the projected hang root) along the markup moves the grip; past the room to the end
-            // (no next segment, 0x6FE790) it clamps there. Wine l3_chapel S447: (79.7, -303, 41.7) a frame, grip
+            // (no next segment, 0x6FE790 Markup_NextSegmentIndex) it clamps there. Wine l3_chapel S447: (79.7, -303, 41.7) a frame, grip
             // 0.898 -> 0.9999 on the first frame. Ours: the clip's root translation at its time in her frame [I].
             if (const anim::Clip* c = anims_.find(s_.clip)) {
                 vec3 r = rootTranslation(*c, s_.clipTime, s_.loop);
@@ -4981,7 +4981,7 @@ void Player::drive(const DriveStep& d, float dt) {
     }
     }
     // The water entry hands her to the swim controller (the chart's swim states are its boundary): from the air once
-    // her root passes the volume's top, on foot past swimDepth (enterWater, tru.exe 0x5D77E0's depth class [O]); the
+    // her root passes the volume's top, on foot past swimDepth (enterWater, tru.exe 0x5D77E0 Water_ClassifyInstanceDepth's depth class [O]); the
     // next drive tick sees SwimSplash / SwimTread and parks the chart (self-test ch20_yggdrasil_hall_eitr_pit fell
     // through the eitr without entering it).
     if (d.motion == DriveStep::Motion::Air || d.motion == DriveStep::Motion::Ground || d.motion == DriveStep::Motion::Slide) enterWater();

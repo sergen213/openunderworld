@@ -117,7 +117,7 @@ std::optional<Kind> classify(const std::string& n) {
 constexpr float kReach = 200;          // [I] switch use distance (horizontal) from Lara's root
 constexpr float kReachHeight = 250;    // [I]
 constexpr double kDt = 1.0 / 60.0;     // ticks are game::kTickSeconds
-constexpr uint32_t kTriggerMover = 0x100; // ObjectBase oflags: the instance is on the triggers' list (0x5BA810 -> 0x5CF680)
+constexpr uint32_t kTriggerMover = 0x100; // ObjectBase oflags: the instance is on the triggers' list (0x5BA810 INSTANCE_InitFromObject -> 0x5CF680 TRIGGER_AddMoverInstance)
 
 } // namespace
 
@@ -125,7 +125,7 @@ const char* eventName(EventKind k) { return kEventNames[size_t(k)]; }
 
 // ---- script types ----------------------------------------------------------------------------------
 
-// tru.exe's link pass 0x57EE20 walks code with operandWords() and rewrites operands: relocated words (functions,
+// tru.exe's link pass 0x57EE20 Script_LinkCode walks code with operandWords() and rewrites operands: relocated words (functions,
 // prototypes, strings, type references), and CALLU words with bit 0 set and no relocation, builtin container methods
 // {u8 1, u8 DataType, u16 index}. The earlier rule (an unrelocated word ends the operands) decoded the fire volumes'
 // CALLU 0x00000701 as CALLU without operand + NOP 1793, and START's null function word as NOP 0.
@@ -178,7 +178,7 @@ ScriptType parseScriptType(const cdc::Drm& drm, uint32_t index) {
         t.nativeName.assign(c, strnlen(c, d.size() - p->offset));
     }
 
-    // The initial value at `ip` (a member's +0x10, a dynamic-array element's pointer) of a record whose type is set.
+    // The initial value at `ip` (a member's +0x10 init, a dynamic-array element's pointer) of a record whose type is set.
     auto readInit = [&](Member& m, cdc::Pointer ip) {
         const View& iv = views[ip.section];
         const uint8_t base = m.type & 0x0F;
@@ -196,7 +196,7 @@ ScriptType parseScriptType(const cdc::Drm& drm, uint32_t index) {
                     m.init2 = views[vp->section].at<uint32_t>(vp->offset + 4);
                     for (size_t w = 0; w < m.initWords.size() && drm.sections[vp->section].data.size() - vp->offset >= 8 + 4 * w; ++w)
                         m.initWords[w] = views[vp->section].at<uint32_t>(uint32_t(vp->offset + 4 + 4 * w));
-                    // messagechannel {mode, name}: the channel is the name (0x4A3680 registers it by name, 0x5D0700)
+                    // messagechannel {mode, name}: the channel is the name (0x4A3680 NtMessageChannel::NtMessageChannel registers it by name, 0x5D0700 MessageChannel_FindByName)
                     if (const auto np = views[vp->section].ptr(vp->offset + 4); m.initText.empty() && np &&
                         np->section < drm.sections.size())
                         for (size_t i = np->offset, n = drm.sections[np->section].data.size(); i < n; ++i) {
@@ -251,7 +251,7 @@ ScriptType parseScriptType(const cdc::Drm& drm, uint32_t index) {
     };
     const auto [mp, mn] = views.array(s, 0x2C);
     for (uint32_t k = 0; k < mn; ++k) t.members.push_back(dataMember(views[mp.section], mp.offset + 0x14 * k));
-    // Prototypes: 0x1C bytes, +6 = i16 vtIndex (NsDispatcherBase bind 0x7B3E60 reads entries 7/8 by index).
+    // Prototypes: 0x1C bytes, +6 = i16 vtIndex (NsDispatcherBase bind 0x7B3E60 NsDispatcherBase_ScriptType::Bind reads entries 7/8 by index).
     if (const auto [pp, pn] = views.array(s, 0x34); pn)
         for (uint32_t k = 0; k < pn; ++k) t.prototypes.push_back(views[pp.section].at<int16_t>(pp.offset + 0x1C * k + 6));
 
@@ -354,8 +354,8 @@ bool crosses(const Shape& s, vec3 pos, vec3 rot, vec3 a, vec3 b) {
     const glm::mat3 rt = glm::transpose(rotation(rot));
     const vec3 la = rt * (a - pos), lb = rt * (b - pos);
     // One-sided (data +0x44 != 0): tru.exe tests the segment as it is against the quad's triangles (v0 (-x, -z), v1 (x, -z),
-    // v2 (x, z); 0x461640 culls by -(dir . (v1 - v0) x (v2 - v0)) > 0, the normal being local -Y), so only a move toward
-    // local +Y counts [O decomp 0x5CCC20; data: l3_bedroom_hall 4375 faces the hallway she comes along, l3_main_hall 4129
+    // v2 (x, z); 0x461640 COLLIDE_SegmentTriangleOneSided culls by -(dir . (v1 - v0) x (v2 - v0)) > 0, the normal being local -Y), so only a move toward
+    // local +Y counts [O decomp 0x5CCC20 ScriptTrigger_TestPlane; data: l3_bedroom_hall 4375 faces the hallway she comes along, l3_main_hall 4129
     // lies flat and fires as she drops through it, l1_ship_sinking_hall 1074 as she climbs up through it].
     if (s.oneSided ? !(la.y <= 0 && lb.y > 0) : !((la.y > 0) != (lb.y > 0))) return false;
     if (la.y == lb.y) return false;
@@ -366,7 +366,7 @@ bool crosses(const Shape& s, vec3 pos, vec3 rot, vec3 a, vec3 b) {
 // ---- runtime ---------------------------------------------------------------------------------------
 
 namespace {
-// 0x5C0980 / 0x5C6F60: the path value at t is the instance's position and rotation; ours as Object::body (model space).
+// 0x5C0980 ScriptSpline_UpdatePlacement / 0x5C6F60 ScriptSpline_GoToKey: the path value at t is the instance's position and rotation; ours as Object::body (model space).
 void placeSpline(Object& o) {
     const auto& s = *o.spline;
     const auto& p = *s.path;
@@ -705,7 +705,7 @@ void Runtime::addUnit(const UnitRef& u) {
     }
 
     for (const auto& in : unit.intros) {
-        if (formats::dormant(in)) { // not introduced at unit load (0x5C2360); born ones: introduceBorn
+        if (formats::dormant(in)) { // not introduced at unit load (0x5C2360 Unit_IntroduceInstancesAtLoad); born ones: introduceBorn
             dormant_.insert_or_assign(in.uniqueId, Dormant{u, program, in});
             continue;
         }
@@ -719,7 +719,7 @@ void Runtime::addUnit(const UnitRef& u) {
         objects_[i].mainPending = true;
         fire(EventKind::Main, objects_[i]);
     }
-    // The unit script (Level+0x70 DTP +0x1C0, an NsUnit type; LEVELS.md "Unit script") is created with its unit and
+    // The unit script (Level+0x70 renderSettings DTP +0x1C0, an NsUnit type; LEVELS.md "Unit script") is created with its unit and
     // enters state 0 as its own thread (e.g. l3_main_bedroom: Run, then the hint_01 help condition via vt 28).
     // unitref.Get returns the same instance. [I: started after the unit's intros so its instancerefs resolve]
     // A unit script without a startup function still listens (l1_cine_ship_sinking 5997: only vt 11 / 13).
@@ -732,7 +732,7 @@ void Runtime::addUnit(const UnitRef& u) {
         if (!unitResumed) {
             if (u.resident) deferredUnits_.insert(u.name);
             else startUnitScript(u.name);
-            notifyPlayerUnit(self->uid); // 0x4B0050: a new listener gets the player's current unit(s)
+            notifyPlayerUnit(self->uid); // 0x4B0050 UnitScripts_SendCurrentUnitToNew: a new listener gets the player's current unit(s)
         }
     }
     attachSavedThreads();
@@ -742,7 +742,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
     const auto n = objectNames_.find(in.objectId);
     if (n == objectNames_.end()) return;
     // An instance that left this unit is alive elsewhere, or saved with the unit it is in (tru.exe's Birth wants it
-    // "not alive", 0x5B3950): its birth unit does not introduce it again.
+    // "not alive", 0x5B3950 INSTANCE_Find): its birth unit does not introduce it again.
     if (!materializing_ && away_.contains(in.uniqueId)) return;
     auto kind = classify(n->second);
     // The native base decides plane vs volume, not the object name: l3_main_hall "triggervolume" intros 4128 / 4129
@@ -760,7 +760,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
     o.uid = in.uniqueId, o.unit = u.name, o.name = n->second, o.kind = kind.value_or(Kind::Scripted);
     o.pos = vec3(in.position[0], in.position[1], in.position[2]) + u.offset;
     o.rot = {in.rotation[0], in.rotation[1], in.rotation[2]};
-    if (in.spline) { // 0x5BA280 (no saved spline state): key 0, then the intro's mode, direction, key / clip
+    if (in.spline) { // 0x5BA280 INSTANCE_SetupSplineMover (no saved spline state): key 0, then the intro's mode, direction, key / clip
         Object::Spline s;
         s.path = in.spline, s.offset = u.offset;
         const uint32_t m = in.splineMode & 0xF;
@@ -791,7 +791,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                         Object::CameraCommand cc;
                         cc.command = c.at<uint32_t>(at);
                         for (uint32_t i = 0; i < 5; ++i) cc.arg[i] = c.at<float>(at + 4 + 4 * i);
-                        // 0x17 / 0x18 {angle, speed, dir, count, forces*} (0x609C40 reads the set as the global ones)
+                        // 0x17 / 0x18 {angle, speed, dir, count, forces*} (0x609C40 CameraForces_SwitchSet reads the set as the global ones)
                         if (cc.command == 0x17 || cc.command == 0x18)
                             if (const uint32_t n = c.at<uint32_t>(at + 0x10); n && n < 16)
                                 if (const auto f = c.ptr(at + 0x14); f && f->section < u.drm->sections.size()) {
@@ -879,8 +879,8 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                     for (const std::string_view want : {"obj_pull_lever", "obj_pushbutton", "hosted_push_button", "interact"})
                         if (const auto* e = pick([&](const anim::AnimEntry& x) { return x.name == want; }); e && !set->laraClip)
                             set->laraClip = e->animId;
-                // [O] Switch reset: physical-class record (object base +0xC8) +0x34 -> its first state record: +4 flags
-                // (bit 0 one-way: ms_ei_switch_oneway_wall, ma_ei_wall_switch_electric), +0xC reset delay in frames
+                // [O] Switch reset: physical-class record (object base +0xC8 data) +0x34 stateRecords -> its first state record: +4 flags
+                // (bit 0 one-way: ms_ei_switch_oneway_wall, ma_ei_wall_switch_electric), +0xC resetDelay reset delay in frames
                 // (ma_ei_switch_wall_chapel 1, ca_ei_switch_wall_autoreset 60, ms_ei_resetting_switch 150) [I: units].
                 if (const auto base = formats::objectBaseSection(drm); base && o.kind == Kind::Switch) {
                     const auto& ob = drm.sections[*base];
@@ -895,8 +895,8 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                         if (!(flags & 1) && delay > 0) set->resetAfter = delay / 30.0f;
                     }
                     // [O] Engagement list (tru.exe 0x719620: instance query 0x53, 0x8C-byte records, shape test
-                    // 0x6F3C60): record +4 -> records, +8 count, at physical record +0x70 on the switches. [I] record
-                    // +0x44 = where Lara stands, units in front of the switch (wall switch 135; 139 from her hand arc).
+                    // 0x6F3C60 Engagement_TestRecord): record +4 -> records, +8 count, at physical record +0x70 on the switches. [I] record
+                    // +0x44 useDistance = where Lara stands, units in front of the switch (wall switch 135; 139 from her hand arc).
                     const auto recs = rec ? cdc::internalPointer(ob, *rec + 0x74) : std::nullopt;
                     uint32_t count = 0;
                     if (recs && *rec + 0x7C <= ob.data.size()) std::memcpy(&count, ob.data.data() + *rec + 0x78, 4);
@@ -913,7 +913,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
     }
     // Objects whose scripts reach their anim component (a `modifiable` / `animated` member) run its state graph
     // (docs/formats/ANIMGRAPH.md). [O] The intro's physob data word 15 picks the initial state (record index; <= 0:
-    // the first), 0x6B5890 message 0x23 -> 0x6B4440 -> 0x6A5660; its vt 20 is not sent [I: no script yet].
+    // the first), 0x6B5890 Portable_MessageHandler message 0x23 -> 0x6B4440 AnimGraph_HandleMessage -> 0x6A5660 AnimGraph_EnterState; its vt 20 is not sent [I: no script yet].
     // [I] Switches keep their own use flow (Object::state) and get no Object::graph, but their scripts' modifiable
     // member answers fn 8 (state id, query 0xE8) from its field: it holds the intro's state id, and each use moves
     // it along the use transition (Runtime::switchUsed). l5_valaskjalf_entryb lever 7188 acts only while switch
@@ -926,8 +926,8 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                 const char* native = program->nativeName(m.typeId);
                 uses |= !std::strcmp(native, "modifiable") || !std::strcmp(native, "animated");
             }
-        // [O] 0x6B4B10 gives every instance with graph data an anim component; ours those whose scripts reach it and
-        // every receptacle: a graph taking the insert stimulus (0x6C2530 posts it; World::insertHeld), switches too
+        // [O] 0x6B4B10 AnimGraph_SetupComponent gives every instance with graph data an anim component; ours those whose scripts reach it and
+        // every receptacle: a graph taking the insert stimulus (0x6C2530 AnimGraphObject_MessageHandler posts it; World::insertHeld), switches too
         // (l4_ballcourt pole lever 6502 polls its modifiable state id), scriptless ones too (l4_temple holes 5230-5232).
         auto set = uses ? graphSet(o.name) : nullptr;
         const auto receptacle = receptacleGraph(o.name);
@@ -943,7 +943,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         }
         // [I] A receptacle whose start record is the one its insert transition enters (the pole holes and levers, keyholes,
         // l1 eye pieces, portable_key_preinsert) starts empty, in the state that transition leaves; a portable placed in it
-        // (World: the portable's intro reference, 0x6B5890 message 0x23 -> 0x6A6DC0) then inserts itself.
+        // (World: the portable's intro reference, 0x6B5890 Portable_MessageHandler message 0x23 -> 0x6A6DC0 Portable_PlaceInReceptacle) then inserts itself.
         if (receptacle) {
             const auto& G = *set->graph;
             const auto inserts = [&](uint32_t ti) { return (G.transitions[ti].mask & formats::kStimulusInsert) && G.transitions[ti].target == initial; };
@@ -1065,7 +1065,7 @@ void Runtime::recordFailure(int32_t uid, const std::string& name, const vm::Mach
         std::fprintf(stderr, "script: uid %d (%s) handler stopped: %s\n", uid, name.c_str(), m.failure().c_str());
 }
 
-// STATE (0x57C830) ends every thread of the object but the one now running its new state.
+// STATE (0x57C830 ScriptObject_ChangeState) ends every thread of the object but the one now running its new state.
 void Runtime::endOtherThreads(int32_t uid, const vm::Machine* keep) {
     std::erase_if(threads_, [&](const auto& t) { return t.first == uid && t.second.get() != keep; });
     Object* o = findMut(uid);
@@ -1141,7 +1141,7 @@ uint32_t Runtime::cameraSplineValue(const vm::Value& v) {
     const Member* m = holder->program->member(holder->typeId, v.offset);
     const auto field = holder->fields.find(v.offset);
     if (field == holder->fields.end() && (!m || !m->init)) return 0xFFFFFFFFu;
-    // The unit is the owner's (0x775760); unit/global scripts (auxiliary instances) use the unit of their program.
+    // The unit is the owner's (0x775760 ScriptCameraSpline_SetUnit); unit/global scripts (auxiliary instances) use the unit of their program.
     const auto owner = std::find_if(objects_.begin(), objects_.end(), [&](const Object& o) {
         return o.uid == holder->uid || (holder->uid < 0 && o.script && o.script->program == holder->program);
     });
@@ -1216,7 +1216,7 @@ void Runtime::setPlayerUnit(uint32_t unit, std::optional<uint32_t> previous) {
 void Runtime::notifyPlayerUnit(int32_t uid) {
     if (!playerUnit_) return;
     const auto& [unit, previous] = *playerUnit_;
-    // gamebase prototypes 17 / 18 / 19 = vt 11 / 12 / 13 (bind 0x7B44A0 -> 0x798370 / 0x7983B0 / 0x7983F0).
+    // gamebase prototypes 17 / 18 / 19 = vt 11 / 12 / 13 (bind 0x7B44A0 NsGameBase_ScriptType::BindNatives -> 0x798370 GameBase_NotifyScriptFn17 / 0x7983B0 GameBase_NotifyScriptFn18 / 0x7983F0 GameBase_NotifyScriptFn19).
     if (previous) {
         const auto now = vm::Value::scalar(unit), before = vm::Value::scalar(*previous);
         callback(uid, "gamebase", 17, std::span(&now, 1));
@@ -1351,7 +1351,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
         };
         auto native = [this, source, resolve, auxiliary](vm::NativeContext& nc) -> bool {
             const char* name = nc.name;
-            // Tutorial popups (takePopups): uilocalstrproperty 1 Get (0x7A1D70) yields the property's locals.bin id (the
+            // Tutorial popups (takePopups): uilocalstrproperty 1 Get (0x7A1D70 UiLocalStrProperty_Get) yields the property's locals.bin id (the
             // exe's string object; ours keeps the id), uipopupmgr 0 Show(text, condition, seconds) and 8 Hide.
             if (!std::strcmp(name, "uilocalstrproperty") && nc.function == 1) {
                 uint32_t id = 0;
@@ -1368,13 +1368,13 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             }
             // Natives with no per-object state (tru.exe thunks that ignore the receiver value).
             if (!std::strcmp(name, "globaleffect") && (nc.function == 5 || nc.function == 6) && nc.args.size() == 1) {
-                // FadeOut / FadeIn over N frames (0x4A4EB0 / 0x4A4EF0: GAMELOOP_SetScreenWipe(10, 100 | 0, max(N, 1))).
+                // FadeOut / FadeIn over N frames (0x4A4EB0 NtGlobalEffect_FadeOut / 0x4A4EF0 NtGlobalEffect_FadeIn: GAMELOOP_SetScreenWipe(10, 100 | 0, max(N, 1))).
                 fadeTarget_ = nc.function == 5 ? 1.0f : 0.0f;
                 fadeStep_ = 1.0f / float(std::max<int32_t>(int32_t(nc.args[0].bits), 1));
                 return true;
             }
-            // globaleffect 8 Snow(%) (0x4A4F90 -> 0x52E130) and 11 Rain(%) (0x4A4FC0 -> 0x53AB30): the weather amounts
-            // (one clears the other); 12 Lightning(min s, max s) (0x4A4FD0 -> 0x52E080). fx::Precipitation runs them.
+            // globaleffect 8 Snow(%) (0x4A4F90 GlobalEffect_SetSnow -> 0x52E130 Weather_SetSnow) and 11 Rain(%) (0x4A4FC0 GlobalEffect_SetRain -> 0x53AB30 Weather_SetRain): the weather amounts
+            // (one clears the other); 12 Lightning(min s, max s) (0x4A4FD0 GlobalEffect_SetLightning -> 0x52E080 Weather_SetLightningInterval). fx::Precipitation runs them.
             if (!std::strcmp(name, "globaleffect") && (nc.function == 8 || nc.function == 11) && nc.args.size() == 1) {
                 const int32_t p = int32_t(nc.args[0].bits);
                 (nc.function == 8 ? weather_.snow : weather_.rain) = p;
@@ -1386,13 +1386,13 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "larabase") && (nc.function == 58 || nc.function == 59 || nc.function == 60) && nc.args.empty()) {
-                // INSTANCE_Post(player, 0x1D4 | 0x1D5 | 0x1D6, 0) (0x778000 / 0x778020 / 0x778040); the messages' meaning
+                // INSTANCE_Post(player, 0x1D4 | 0x1D5 | 0x1D6, 0) (0x778000 LaraBase_PostMessage1D4 / 0x778020 LaraBase_PostPlayerMessage1D5 / 0x778040 LaraBase_PostPlayerMessage1D6); the messages' meaning
                 // is [U]. 0x1D4 comes from l5_valgrind's steam columns (fx_steam_val_column vt 14) just before they take
                 // 250 health: [I] the scald that makes her let go; ours only records it.
                 events_.push_back({EventKind::PlayerMessage, source, int32_t(0x1D4 + nc.function - 58), tick_});
                 return true;
             }
-            // larabase 52 (thunk 0x79A4B0 -> 0x777DD0): INSTANCE_Post 0x85 to the bike in the instanceref argument and to
+            // larabase 52 (thunk 0x79A4B0 -> 0x777DD0 LaraBase_MountBike): INSTANCE_Post 0x85 to the bike in the instanceref argument and to
             // Lara, who is on it at once (the chapter-start intros' event-1 handlers: l4 5484 -> 5482, l5 7530 -> 7229).
             if (!std::strcmp(name, "larabase") && nc.function == 52 && nc.args.size() == 1) {
                 const vm::Value& a = nc.args[0];
@@ -1402,13 +1402,13 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (bike) mounts_.push_back(bike), lastBike_ = bike;
                 return true;
             }
-            // larabase 53 (0x79A4D0 -> 0x777E10): post 0x85 again to the bike 52 last named (Lara +0xF00), if any:
+            // larabase 53 (0x79A4D0 -> 0x777E10 LaraBase_RemountVehicle): post 0x85 again to the bike 52 last named (Lara +0xF00 vehicle), if any:
             // l4_ballcourt's 190_mex end handler (6389 vt 58) puts her back on bike 5482 for the ride out.
             if (!std::strcmp(name, "larabase") && nc.function == 53 && nc.args.empty()) {
                 if (lastBike_) mounts_.push_back(lastBike_);
                 return true;
             }
-            // larabase 54 (0x79A4E0 -> 0x777E40): true when the instance in the instanceref argument is her vehicle
+            // larabase 54 (0x79A4E0 -> 0x777E40 LaraBase_IsHerVehicle): true when the instance in the instanceref argument is her vehicle
             // (Lara +0xF00, non-null): the bike 52 last named here, else the one the world says she rides (the world
             // binding below; one binding answered alone before, so l4_trailstart's reveal 6677 never set her down beside
             // bike 5482). l5_valgrind's 240_val_gate (7464 vt 58) remembers with it that she rode in on bike 7229, to put
@@ -1423,9 +1423,9 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     return true;
                 }
             }
-            // larabase 19 / 20 (0x79A0E0 / 0x79A100 -> 0x777A30 / 0x777A40 -> 0x698850 / 0x698860): set / get the global
-            // byte 0xECFC88, "gauntlet charged" (l5_valgrind volume 7511: charged outside the gate's area, not charged
-            // inside it until the gate is open). 0x6A6530 passes it (1 / 0) in the instance's shader constant 6 (the
+            // larabase 19 / 20 (0x79A0E0 / 0x79A100 -> 0x777A30 LaraBase_SetGauntletCharged / 0x777A40 Lara_GetGauntletCharged -> 0x698850 Gauntlet_SetCharged / 0x698860 Lara_GetGauntletCharged): set / get the global
+            // byte 0xECFC88 g_GauntletCharged, "gauntlet charged" (l5_valgrind volume 7511: charged outside the gate's area, not charged
+            // inside it until the gate is open). 0x6A6530 Instance_SetMaterialShaderConstants passes it (1 / 0) in the instance's shader constant 6 (the
             // gear's glow); the player save holds it (0x6F5910 +0xD4). Ours keeps and saves it (Runtime::gauntletCharged);
             // nothing draws by it yet.
             if (!std::strcmp(name, "larabase") && nc.function == 19 && nc.args.size() == 1) {
@@ -1437,12 +1437,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // anchor (type 54; NtAnchor {anchor object*}: vtable +8 position, +0xC rotation; a null anchor reads zeros,
-            // 0x4A3CB0 / 0x4A3D20). Results are 16-byte vectors (NativeContext::words). 0 Position (0x7966B0); 1 VectorTo
-            // (0x7966F0 -> 0x4AB870: position(args[0]) - position(receiver), w = 0; a null argument skips the call);
-            // 3 / 4 / 5 rows 0 / 1 / 2 of the rotation's matrix (0x4A3D20 then 0x4A3840 / 0x4A3870 / 0x4A38A0 over
-            // 0x49D500), i.e. its local x / y / z axis. Anchors here are object values (`instance` 4 / 6 / 8 results,
+            // 0x4A3CB0 NtAnchor_GetPosition / 0x4A3D20 NtAnchor_GetRotation). Results are 16-byte vectors (NativeContext::words). 0 Position (0x7966B0 ScriptNative_Anchor_Position); 1 VectorTo
+            // (0x7966F0 Anchor_NativeVectorTo -> 0x4AB870 Anchor_VectorTo: position(args[0]) - position(receiver), w = 0; a null argument skips the call);
+            // 3 / 4 / 5 rows 0 / 1 / 2 of the rotation's matrix (0x4A3D20 NtAnchor_GetRotation then 0x4A3840 Rotation_GetAxisX / 0x4A3870 Rotation_GetAxisY / 0x4A38A0 Rotation_GetAxisZ over
+            // 0x49D500 cdc_Matrix_Build_XYZOrder), i.e. its local x / y / z axis. Anchors here are object values (`instance` 4 / 6 / 8 results,
             // marker anchors with kAnchorBit): Lara's script = her root (TickInput) and rotation (0, 0, yaw + pi/2);
-            // another object = its origin or HInfo marker (setAnchorAt) and intro rotation. Anchor 2 (0x4AB8F0) is not
+            // another object = its origin or HInfo marker (setAnchorAt) and intro rotation. Anchor 2 (0x4AB8F0 ScriptAnchor_GetOffset2) is not
             // called by any shipped script.
             if (!std::strcmp(name, "anchor") && (nc.function <= 1 || (nc.function >= 3 && nc.function <= 5))) {
                 // The anchor as an object value; one stored in a member (l1_seafloor's planes keep Lara's, `instance` 6,
@@ -1501,7 +1501,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
             }
             // larabase 21 / 22 (playerAnimPosts): the argument is the address of an `animation` member, {u16 object,
-            // u16 1, u32 pattern} (0x4A4800 reads the record word +2 behind value +4: the pattern); a null one skips it.
+            // u16 1, u32 pattern} (0x4A4800 ScriptAnimation_GetPattern reads the record word +2 behind value +4: the pattern); a null one skips it.
             if (!std::strcmp(name, "larabase") && (nc.function == 21 || nc.function == 22) && nc.args.size() == 1) {
                 const vm::Value& a = nc.args[0];
                 if (a.kind == vm::Value::Kind::Scalar && a.bits == 0) return true;
@@ -1511,8 +1511,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 playerAnimPosts_.push_back({nc.function == 21 ? 0x1DAu : 0x1DBu, m->initWords[0]});
                 return true;
             }
-            // gamebase 50 (0x7B2BB0 -> 0x779C60): the camera data named by its first argument (a DTP id whose record is
-            // of type 4, 0x54DF80) becomes the data of CameraManager's type-4 camera (vt 0x3C, +0xD0; 0x5E1180), which
+            // gamebase 50 (0x7B2BB0 -> 0x779C60 GameBase_SetPushCameraData): the camera data named by its first argument (a DTP id whose record is
+            // of type 4, 0x54DF80 DTP_GetLoadedData) becomes the data of CameraManager's type-4 camera (vt 0x3C, +0xD0 type4Camera; 0x5E1180 CameraManager_SetType4CameraData), which
             // the towers' vt 49 then switches to (gamebase 53 (4)) while Lara pushes them. Ours hands the id to the
             // camera (op 3); the type-4 camera itself is not modelled, so the view stays the gameplay camera's.
             if (!std::strcmp(name, "gamebase") && nc.function == 50 && !nc.args.empty()) {
@@ -1524,12 +1524,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // Thor's gear objects (g_gauntletleft / g_gauntletright / g_belt) Lara carries in her object slots, set by
-            // the type 205 equip helpers vt 59-61 that unit/chapter scripts call: larabase 38 (0x777E90: an object of
-            // that name is in one of her 15 slots), 37 (0x7161F0: attach it), 42 (0x6F5A10: drop a slot's object). The
+            // the type 205 equip helpers vt 59-61 that unit/chapter scripts call: larabase 38 (0x777E90 Lara_HasObjectNamed: an object of
+            // that name is in one of her 15 slots), 37 (0x7161F0 LaraBase_AttachObjectByName: attach it), 42 (0x6F5A10 Lara_DropSlotObject: drop a slot's object). The
             // show helpers vt 62-64 only unhide a draw group while its object is carried. [I] our 42 drops every gear
             // object (its slot argument is not tracked; the equip helpers call it together) but not Mjolnir
             // ("wp_thorhammer", given by 37 at the end of 250_val_hammer; no script drops it [O string survey]). 14
-            // (0x7793F0: post 0x19B/0x146 to a slot) has nothing to stow.
+            // (0x7793F0 LaraBase_PostSlotMessage: post 0x19B/0x146 to a slot) has nothing to stow.
             if (!std::strcmp(name, "larabase") && (nc.function == 14 || nc.function == 37 || nc.function == 38 || nc.function == 42)) {
                 const auto text = std::find_if(nc.args.begin(), nc.args.end(), [](const vm::Value& a) { return a.text; });
                 if (nc.function == 37 && text != nc.args.end()) playerObjects_.insert(*text->text);
@@ -1537,9 +1537,9 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(nc.function == 38 && text != nc.args.end() && playerObjects_.contains(*text->text));
                 return true;
             }
-            // cinematic 9 / 10 (thunks 0x797020 / 0x797040 -> 0x4A4C70 / 0x4A4CC0): a latent NtCineSequence on the
+            // cinematic 9 / 10 (thunks 0x797020 / 0x797040 -> 0x4A4C70 Cinematic_NewCineSequenceWait / 0x4A4CC0): a latent NtCineSequence on the
             // receiver's stream; its update 0x4ADAA0 first waits until that stream is the one playing, then until the
-            // player's time passes the float given (9) or FLT_MAX (10, constant 0x845884): until it has finished [O].
+            // player's time passes the float given (9) or FLT_MAX (10, constant 0x845884 kFltMax): until it has finished [O].
             // Ours plays (or skips) a cutscene at the end of the tick that activated it (World::checkLevelEnd), so
             // the call blocks through the tick of an activation and returns from the next on [I: a time inside the
             // stream (9) is not told apart from its end]; a receiver not activated this tick does not block (ours
@@ -1558,13 +1558,13 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 });
                 return true;
             }
-            // microphone (bind 0x7AC8A0): the audio listener's placement between camera and Lara (1/2 two floats ->
-            // 0x5852F0 / 0x585320, 3-5 one float, 6 attach to an instance, 7 detach -> 0x585350). Ours: the listener
+            // microphone (bind 0x7AC8A0 NtMicrophone_ScriptType::Bind): the audio listener's placement between camera and Lara (1/2 two floats ->
+            // 0x5852F0 Microphone_SetBlendA / 0x585320 Microphone_SetBlendB, 3-5 one float, 6 attach to an instance, 7 detach -> 0x585350 Microphone_AttachInstance). Ours: the listener
             // stays on the camera [U: the blend].
             if (!std::strcmp(name, "microphone") && nc.function >= 1 && nc.function <= 7) return true;
             // Receiver-independent bindings whose side effects other engine systems own (sound: below, once bound).
-            // reverb 1 (0x4AA750 -> 0x582B70) copies the 13 SFX-reverb settings its value points to into the audio
-            // environment (globalsoundinfo +0x2C; AUDIO.md §9.15). The value is a member of a unit's globals script
+            // reverb 1 (0x4AA750 ScriptNative_Reverb -> 0x582B70 SOUND_SetReverbEnvironment) copies the 13 SFX-reverb settings its value points to into the audio
+            // environment (globalsoundinfo +0x2C reverbEnvironment; AUDIO.md §9.15). The value is a member of a unit's globals script
             // (soundvolumes pass e.g. globals +16 [O]); its initial value lives in that unit's DRM. A null receiver is skipped.
             if (!std::strcmp(name, "reverb") && nc.function == 1 && reverb_ && nc.receiver.kind == vm::Value::Kind::Member)
                 if (const auto owner = resolve(nc.receiver.uid); owner && owner->program)
@@ -1575,22 +1575,22 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                         nc.result = vm::Value::scalar(0);
                         return true;
                     }
-            // cinematic (bind 0x7AC050): 0 Create (0x4ABD30 -> 0x4A4D10) and 2 IsCreated (0x4ABD40) the member's stream,
-            // which the cinematic base's preload state (3523 fn 13) polls; 1 Play(create) (0x796F90 -> 0x4ADB50: plays the
+            // cinematic (bind 0x7AC050 NtCinematic_ScriptType::Bind): 0 Create (0x4ABD30 Cinematic_CreateStream -> 0x4A4D10 Cinematic_CreateUnitStream) and 2 IsCreated (0x4ABD40 CinematicScript_IsStreamCreated) the member's stream,
+            // which the cinematic base's preload state (3523 fn 13) polls; 1 Play(create) (0x796F90 -> 0x4ADB50 Cinematic_Play: plays the
             // stream, creating it first when asked; 1) from the play state 3523 fn 12 after its fade. Ours loads a cutscene
             // when it plays and plays it at the vt 57 activation (World::checkLevelEnd), so it is always ready [I].
             if (!std::strcmp(name, "cinematic") && (nc.function == 0 || nc.function == 2 || (nc.function == 1 && nc.args.size() == 1))) {
                 nc.result = vm::Value::scalar(1);
                 return true;
             }
-            // unlockable (bind 0x7AD470): 1 IsUnlocked (0x5DB8A0), 2 Unlock (0x5D6600) the extras item; ours has no extras.
+            // unlockable (bind 0x7AD470 NtUnlockable_ScriptType::BindNatives): 1 IsUnlocked (0x5DB8A0 Unlockable_IsUnlocked), 2 Unlock (0x5D6600 Unlockable_Unlock) the extras item; ours has no extras.
             for (const char* passive : {"soundgroup", "corebase", "uipopupmgr", "uilocalstrproperty", "globaleffect", "reverb",
                                         "unlockable"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
-            // gamebase 32 (0x797E50 -> 0x714DE0) frees a global effect list at a cinematic's start (cinematic_object base
+            // gamebase 32 (0x797E50 -> 0x714DE0 GlobalEffect_FreeList) frees a global effect list at a cinematic's start (cinematic_object base
             // vt 45 event 0); no effect on play.
             if (!std::strcmp(name, "gamebase") && nc.function == 32 && nc.args.empty()) return true;
-            // gamebase 27 SetColourRamp(slot, r, g, b, seconds) (0x797D90 -> 0x776130 -> 0x773290): colourRamps(); the
+            // gamebase 27 SetColourRamp(slot, r, g, b, seconds) (0x797D90 -> 0x776130 GameBase_SetColourRamp -> 0x773290 ColourRamp_SetTarget): colourRamps(); the
             // yacht scripts (ms_uo_yacht 7651, co_yacht 7714) call it. Runtime::tick moves the current colours.
             if (!std::strcmp(name, "gamebase") && nc.function == 27 && nc.args.size() == 5) {
                 const uint32_t slot = nc.args[0].bits;
@@ -1620,8 +1620,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(index == nc.receiver.bits);
                 return true;
             }
-            // uberobjectbase 3 (0x79D0D0 -> 0x4A4490): AttachTo(anchor): the receiver's uber instance (0x4D12D0) goes to the
-            // anchor's vtable slot 6 (ModelMarkerAnchor 0x4D3180 / cdc 0x5BE250 -> INSTANCE link 0x5B4DE0 at the anchor's
+            // uberobjectbase 3 (0x79D0D0 -> 0x4A4490 UberObject_AttachTo): AttachTo(anchor): the receiver's uber instance (0x4D12D0 UberObject_GetInstanceByIndex) goes to the
+            // anchor's vtable slot 6 (ModelMarkerAnchor 0x4D3180 UberObjectSection::ModelMarkerAnchor::AttachInstance / cdc 0x5BE250 cdc::ModelMarkerAnchor::AttachInstance -> INSTANCE link 0x5B4DE0 INSTANCE_AttachToParent at the anchor's
             // marker); a null anchor does nothing. l1 ship props and l7's endgame gun 8401 (a section onto marker 33) run it
             // in their constructors. Ours draws an uber object as one model, its sections in place [I: no visible change].
             if (!std::strcmp(name, "uberobjectbase") && nc.function == 3 && nc.args.size() == 2) return true; // the anchor value: two words
@@ -1646,7 +1646,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             uint32_t localValue = refObject ? uint32_t(nc.receiver.uid) : nc.receiver.bits;
             if (inLocal && !std::strcmp(name, "instanceref")) {
                 auto target = resolve(int32_t(localValue));
-                if (nc.function == 7 && nc.args.empty()) { // Get: null when unbound (0x4AC070)
+                if (nc.function == 7 && nc.args.empty()) { // Get: null when unbound (0x4AC070 InstanceRef_Get)
                     nc.result = target ? vm::Value::object(target->uid) : vm::Value::scalar(0);
                     return true;
                 }
@@ -1664,10 +1664,10 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const Member* m = holder->program->member(holder->typeId, v.offset);
                 return m && m->init ? *m->init : 0;
             };
-            // instanceref 10 SetFloatProperty(symbol, float) (thunk 0x799B30 -> 0x4B1870): args[0] the address of the
-            // 2-byte property symbol (null: no call), args[1] the float; 0x4B1700 finds / creates the (instance, symbol)
-            // slot in the dynamic property store's (*0xA13F18) float block and stores it. 13 / 16 GetFloatProperty(symbol)
-            // (0x799B70 -> 0x4B1700) read it, 0 when unset. The owner notification 0x4AF7B0 is not modelled [U: who listens;
+            // instanceref 10 SetFloatProperty(symbol, float) (thunk 0x799B30 -> 0x4B1870 InstanceRef_SetFloatProperty): args[0] the address of the
+            // 2-byte property symbol (null: no call), args[1] the float; 0x4B1700 PropertyStore_FindOrCreateFloatSlot finds / creates the (instance, symbol)
+            // slot in the dynamic property store's (*0xA13F18 g_ScriptDynamicPropertyStore) float block and stores it. 13 / 16 GetFloatProperty(symbol)
+            // (0x799B70 -> 0x4B1700 PropertyStore_FindOrCreateFloatSlot) read it, 0 when unset. The owner notification 0x4AF7B0 PropertyStore_NotifyOwner is not modelled [U: who listens;
             // l7_arctic_sea's constructor and vt 13 pass the god-ray strength 0.8 to dispatcher 9089 so].
             if (!std::strcmp(name, "instanceref") && ((nc.function == 10 && nc.args.size() == 2) ||
                                                       ((nc.function == 13 || nc.function == 16) && nc.args.size() == 1))) {
@@ -1683,7 +1683,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
                 return true;
             }
-            // unitref 1 IsLoaded (0x79D6B0 -> 0x4AAEC0 -> 0x5C1B50): the unit is in g_streamTracker in state 2 (loaded).
+            // unitref 1 IsLoaded (0x79D6B0 -> 0x4AAEC0 UnitRef_IsLoaded -> 0x5C1B50 StreamTracker_FindLoadedUnit): the unit is in g_streamTracker in state 2 (loaded).
             // Ours: a unit setUnits loaded (not a cinematic-only resident) whose stream unit id is the value's low 16 bits.
             if (!std::strcmp(name, "unitref") && nc.function == 1 && nc.args.empty()) {
                 const uint32_t id = nativeValue(nc.receiver) & 0xFFFF;
@@ -1693,7 +1693,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(loaded);
                 return true;
             }
-            // instanceref 0 (0x79A940 -> 0x4A52E0, as unitref 0): receiver and argument name the same instance; either may
+            // instanceref 0 (0x79A940 -> 0x4A52E0 InstanceRef_Equals, as unitref 0): receiver and argument name the same instance; either may
             // be a member, a local's value or an object (instance 14 GetInstanceRef results; l1_seafloor 978, l7_arctic_sea
             // 9280 compare the entering instance with their refs).
             if (!std::strcmp(name, "instanceref") && nc.function == 0 && nc.args.size() == 1) {
@@ -1710,7 +1710,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(a != 0 && a == b);
                 return true;
             }
-            // unitref 0 (0x4A52E0): receiver and argument name the same unit. Values are stream unit ids: a unitref member's
+            // unitref 0 (0x4A52E0 InstanceRef_Equals): receiver and argument name the same unit. Values are stream unit ids: a unitref member's
             // initial value, or the unit a gamebase callback passes (l1_cine_ship_sinking unit script vt 11: the player's
             // new unit == its own 41).
             if (!std::strcmp(name, "unitref") && nc.function == 0 && nc.args.size() == 1) {
@@ -1727,7 +1727,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // Equality whose receiver is an argument held in a local (OnMessage's channel: `channel == this.channel`,
-            // 0x4A2E90 compares the channels) against a member.
+            // 0x4A2E90 MessageChannel_Equals compares the channels) against a member.
             if (inLocal && !std::strcmp(name, "messagechannel") && nc.function == 3 && nc.args.size() == 1) {
                 const auto& a = nc.args[0];
                 const auto other = a.kind == vm::Value::Kind::Member ? resolve(a.uid) : nullptr;
@@ -1750,7 +1750,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
-            // damagetype 0 (bind 0x7AC4F0: 0x796FD0 -> 0x4AA4D0): equality of the two 4-byte values, the damage class of
+            // damagetype 0 (bind 0x7AC4F0 NtDamageType_ScriptType::BindCompare: 0x796FD0 -> 0x4AA4D0 DamageType_Equals): equality of the two 4-byte values, the damage class of
             // a hit (instance prototype 35's last argument) against a script's constant.
             if (!std::strcmp(name, "damagetype") && nc.function == 0 && nc.args.size() == 1) {
                 const auto value = [&](const vm::Value& v) -> uint32_t {
@@ -1769,9 +1769,9 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             const auto program = self->program;
             const uint32_t off = nc.receiver.offset;
             auto field = [&]() -> uint32_t& { return self->fields[off]; };
-            // modifiable (bind 0x7AC970) / animated on an object with an anim graph: the member is its owner's anim
-            // component (Instance +0x294; docs/formats/ANIMGRAPH.md). 0 same component (0x4A52E0), 1 post 0x30 (two
-            // floats, not modelled), 2 the state's flag 0x40 (query 0xED), 3 stimulus(stimulus, value) (0x4AC390:
+            // modifiable (bind 0x7AC970 NtModifiable_ScriptType::BindNatives) / animated on an object with an anim graph: the member is its owner's anim
+            // component (Instance +0x294 animComponent_294; docs/formats/ANIMGRAPH.md). 0 same component (0x4A52E0 InstanceRef_Equals), 1 post 0x30 (two
+            // floats, not modelled), 2 the state's flag 0x40 (query 0xED), 3 stimulus(stimulus, value) (0x4AC390 Modifiable_PostStimulus:
             // message 0x33, value < 0 = any), 4 start transition by id (0x32), 5 / 6 running transition id or -1 (0xE9),
             // 7 enter state by id (0x2E), 8 state id (0xE8). animated 1(animation {object, list index}) plays the clip.
             if (Object* owner = (!std::strcmp(name, "modifiable") || !std::strcmp(name, "animated")) ? findMut(self->uid) : nullptr;
@@ -1859,7 +1859,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const Member* m = program->member(self->typeId, off);
                 if (!m || !m->init || !m->init2 || !terrain_ || (nc.function == 2 ? nc.args.size() != 1 : !nc.args.empty()))
                     return false;
-                // Natural enabled semantics: tru.exe 0x5C2480 reports the disabled flag pair instead.
+                // Natural enabled semantics: tru.exe 0x5C2480 TerrainGroup_IsEnabled reports the disabled flag pair instead.
                 uint32_t result = 0;
                 if (!terrain_(self->uid, uint16_t(*m->init), *m->init2, nc.function, nc.args, result)) return false;
                 nc.result = vm::Value::scalar(result);
@@ -1874,7 +1874,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // health on Lara's script: 9 current value; 1 / 2 hit her (death volumes and planes; non-player targets unsupported);
-            // 3 heals her (0x4A5180: INSTANCE_Post(5, amount) = the health pack message, l3_main_hall 4129 passes 400).
+            // 3 heals her (0x4A5180 ScriptHealth_Heal: INSTANCE_Post(5, amount) = the health pack message, l3_main_hall 4129 passes 400).
             if (!std::strcmp(name, "health") && health_ &&
                 (nc.function == 9 || ((nc.function == 1 || nc.function == 2 || nc.function == 3) && playerScript_ && self == playerScript_))) {
                 uint32_t result = 0;
@@ -1882,9 +1882,9 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(result);
                 return true;
             }
-            if (!std::strcmp(name, "triggerplanebase") && (nc.function == 0 || nc.function == 1)) return true; // 0x79D8E0: empty
+            if (!std::strcmp(name, "triggerplanebase") && (nc.function == 0 || nc.function == 1)) return true; // 0x79D8E0 Stub_EmptyStdcall: empty
             if (!std::strcmp(name, "triggervolumebase") && (nc.function == 0 || nc.function == 1) && nc.args.size() == 1) {
-                // Add (0x4A43E0) / Remove (0x4A4410) an instance the volume tests: Lara (Object::tracksLara) or another
+                // Add (0x4A43E0 TriggerVolume_AddInstance) / Remove (0x4A4410 TriggerVolume_RemoveInstance) an instance the volume tests: Lara (Object::tracksLara) or another
                 // instance (Object::added, tickTrackedInstances; l4_ballcourt 6519 adds push block 6504). Null: nothing.
                 const vm::Value& a = nc.args[0];
                 int32_t uid = a.kind == vm::Value::Kind::Object ? a.uid : int32_t(a.bits);
@@ -1928,7 +1928,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return false;
             }
             if (!std::strcmp(name, "messagechannel") && (nc.function == 0 || nc.function == 1)) return true; // debug stubs
-            // Send (tru.exe 0x4A2E70): the app's native subscribers (message_), then the script listeners (sendMessage).
+            // Send (tru.exe 0x4A2E70 MessageChannel_Send): the app's native subscribers (message_), then the script listeners (sendMessage).
             if (!std::strcmp(name, "messagechannel") && nc.function == 2 && nc.args.size() == 2) {
                 const std::string* text = nc.args[1].text;
                 if (message_ && !message_(field(), nc.args[0].bits, text ? *text : std::string())) return false;
@@ -1941,7 +1941,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 field() = nc.args[0].kind == vm::Value::Kind::Member ? value->fields[nc.args[0].offset] : nc.args[0].bits;
                 return true;
             }
-            // Sticky equality (0x7B3390 -> 0x7B2940) compares identity (owner key, sticky id), not values.
+            // Sticky equality (0x7B3390 -> 0x7B2940 Sticky_Equals) compares identity (owner key, sticky id), not values.
             if ((!std::strcmp(name, "stickybool") || !std::strcmp(name, "stickyint") || !std::strcmp(name, "stickyfloat")) &&
                 nc.function == 3 && nc.args.size() == 1) {
                 nc.result = vm::Value::scalar(nc.args[0].kind == vm::Value::Kind::Member && nc.args[0].uid == self->uid &&
@@ -1981,15 +1981,15 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     }
                     return true;
                 }
-            // modifiable 7 (0x4A5A90) posts message 0x2E with the value to the instance: an anim-graph object (handler
-            // 0x6B4440) enters the state with that id at once (state list query 0xE6, 0x6A5660); other receivers [U].
+            // modifiable 7 (0x4A5A90 ScriptTarget_PostSetState) posts message 0x2E with the value to the instance: an anim-graph object (handler
+            // 0x6B4440 AnimGraph_HandleMessage) enters the state with that id at once (state list query 0xE6, 0x6A5660 AnimGraph_EnterState); other receivers [U].
             if (!std::strcmp(name, "modifiable") && nc.function == 7 && nc.args.size() == 1) {
                 // A switch keeps its graph state as the id in this member (switchUsed): scripts lock and free their
                 // switches with it. l7_arctic_sea's constructor: 9103 vt 63 -> 7 (2), free again by vt 62 -> 7 (1) once four
                 // stones and four swords are counted; l4_ballcourt exit switch 5469's constructor: 7 (2) until keyhole 6501
                 // (vt 62 -> vt 60 -> 7 (1)); l1_kraken_room 498: 7 (2) until the "Kraken dead" broadcast (vt 0 -> 7 (1)).
                 // In the locked state 2 a use is a failed try (Runtime::fire). A switch whose new state can be used is free.
-                // [O tru.exe] thunk 0x79ABA0 -> 0x4A5A90 posts 0x2E for every receiver; anim-graph handler 0x6B4440 ->
+                // [O tru.exe] thunk 0x79ABA0 -> 0x4A5A90 ScriptTarget_PostSetState posts 0x2E for every receiver; anim-graph handler 0x6B4440 AnimGraph_HandleMessage ->
                 // 0x6B453B enters the state by id (no class check).
                 if (Object* o = findMut(self->uid); o && o->kind == Kind::Switch && !o->graph) {
                     if (const auto set = graphSet(o->name); set && set->graph)
@@ -2004,14 +2004,14 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                     if (const int state = o->graph->set->graph->stateById(int32_t(nc.args[0].bits)); state >= 0) graphEnter(self->uid, state);
                 return true;
             }
-            // uigamedata 1 (0x60D630) always returns 0; 14 (0x77BBF0) sets a global UI byte no gameplay reads [U].
+            // uigamedata 1 (0x60D630 Stub_ReturnFalse) always returns 0; 14 (0x77BBF0 UIGameData_SetGlobalByte) sets a global UI byte no gameplay reads [U].
             if (!std::strcmp(name, "uigamedata") && nc.function == 1 && nc.args.empty()) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
             if (!std::strcmp(name, "uigamedata") && nc.function == 14 && nc.args.size() == 1) return true;
             // padshock (NtPadshock: gamepad rumble) and camerashake -> feedback_ (game/Feedback.hpp); 0 = same member
-            // (0x4AE670 compares the instances). Anything unmodelled returns 0 and runs on (l5_valaskjalf_entryb lever
+            // (0x4AE670 ScriptSound_IsSameHandle compares the instances). Anything unmodelled returns 0 and runs on (l5_valaskjalf_entryb lever
             // 7188's vt 55 continues past them to its sound and WAIT).
             if (!std::strcmp(name, "padshock") || !std::strcmp(name, "camerashake")) {
                 const bool shake = name[0] == 'c';
@@ -2043,7 +2043,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // Birth (thunk 0x799AB0 -> 0x4AC0D0): introduces the intro if it is in a loaded unit and neither alive nor dead
-            // (0x555A10 dead bits, 0x5B3950 alive -> 0x5B38F0 -> 0x5BD080); else it prints "InstanceRef::Birth FAILED" and
+            // (0x555A10 GameTracker_IsInstanceDead dead bits, 0x5B3950 INSTANCE_Find alive -> 0x5B38F0 STREAM_FindLoadedUnitForIntro -> 0x5BD080 INSTANCE_IntroduceIntro); else it prints "InstanceRef::Birth FAILED" and
             // returns. Not latent. Ours: dormant intros only (every other one is alive while its unit is loaded).
             if (!std::strcmp(name, "instanceref") && nc.function == 3) {
                 birth(int32_t(field()));
@@ -2054,7 +2054,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
-            if (!std::strcmp(name, "instanceref") && nc.function == 7) { // Get: null when unbound (0x4AC070)
+            if (!std::strcmp(name, "instanceref") && nc.function == 7) { // Get: null when unbound (0x4AC070 InstanceRef_Get)
                 auto target = resolve(int32_t(field()));
                 nc.result = target ? vm::Value::object(target->uid) : vm::Value::scalar(0);
                 return true;
@@ -2066,10 +2066,10 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::object(auxiliary(program, m->argTypeId)->uid);
                 return true;
             }
-            // Experience-adjustment settings (registration 0x7AEDE0, thunks 0x7A06B0..0x7A07F0 -> 0x77BA80..0x77BB60) [O]:
-            // 4 SetTrainingText (+0x3EFB1), 5 set +0x3EFB0, 6 EnemyHP (+0x3EF98), 7 AmmoAdj (+0x3EF9C), 8 PlayerHP
-            // (+0x3EFA4), 9 SavingGrabAdj (+0x3EFA8), 10 the fifth (+0x3EFAC); 11..17 read them in that order, 18 the
-            // preset (+0x3EF94). Levels above 2 are refused (0x6E75A0..). Unit Run() scripts compare 17 with 2.
+            // Experience-adjustment settings (registration 0x7AEDE0 NtUIExperienceAdjustmentMenu_ScriptType::RegisterNatives, thunks 0x7A06B0..0x7A07F0 -> 0x77BA80..0x77BB60) [O]:
+            // 4 SetTrainingText (+0x3EFB1 trainingText), 5 set +0x3EFB0 experienceSet, 6 EnemyHP (+0x3EF98 enemyHPAdj), 7 AmmoAdj (+0x3EF9C), 8 PlayerHP
+            // (+0x3EFA4 playerHPAdj), 9 SavingGrabAdj (+0x3EFA8), 10 the fifth (+0x3EFAC fifthAdj); 11..17 read them in that order, 18 the
+            // preset (+0x3EF94 experiencePreset). Levels above 2 are refused (0x6E75A0..). Unit Run() scripts compare 17 with 2.
             // 0..3 [U] (the menu's own entries; ours is src/ui) read 0.
             if (!std::strcmp(name, "uiexperienceadjustmentmenu")) {
                 Experience& e = experience_;
@@ -2088,11 +2088,11 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 events_.push_back({EventKind::Checkpoint, self->uid, self->uid, tick_});
                 return true;
             }
-            // watervolumebase (thunks 0x79E080..0x79E130, bind 0x7B6930): 0 SetFlow(source, sink, strength), 1 SetLevel(depth,
+            // watervolumebase (thunks 0x79E080..0x79E130, bind 0x7B6930 NsWaterVolumeBase_ScriptType::BindNatives): 0 SetFlow(source, sink, strength), 1 SetLevel(depth,
             // speed), 2 SetLevelToMarker(instance, speed), 3 SetFlowStrength(strength), 4 GetDepth. The volume is the
-            // receiver (its own script) or the calling object. larabase 3 (0x777780): Lara's water volume (+0x8DC) is the
-            // argument and its surface is over her floor (+0x914 < 0); World answers both as type "larabase". larabase 26
-            // (0x79A1A0 -> 0x777C30): her grapple controller (query 0x175, then 0x17C) has its rope's target (+0x4C -> +0x44)
+            // receiver (its own script) or the calling object. larabase 3 (0x777780 LaraBaseNative_IsInWaterVolume): Lara's water volume (+0x8DC waterVolume) is the
+            // argument and its surface is over her floor (+0x914 waterSurfaceDepth < 0); World answers both as type "larabase". larabase 26
+            // (0x79A1A0 -> 0x777C30 LaraBase_IsRopeAttachedTo): her grapple controller (query 0x175, then 0x17C) has its rope's target (+0x4C -> +0x44 target_44)
             // on the argument instance; World answers it from her rope.
             const auto uidOf = [&](const vm::Value& a) -> int32_t {
                 if (a.kind == vm::Value::Kind::Object) return a.uid;
@@ -2124,10 +2124,10 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "playersensor") && nc.receiver.kind == vm::Value::Kind::Member) {
-                // bind 0x7ACDD0.. [O]: 0 SetEnabled / 1 IsEnabled (byte +0xF, thunks 0x7ACE40 / 0x7ACE60), 2 attach to an
-                // anchor (0x4A3420 -> sensor +0x18: an instance or a uberobjectbase 2 marker anchor), 3 the same sensor.
+                // bind 0x7ACDD0.. [O]: 0 SetEnabled / 1 IsEnabled (byte +0xF enabled, thunks 0x7ACE40 / 0x7ACE60), 2 attach to an
+                // anchor (0x4A3420 RefPtr_Release_4A3420 -> sensor +0x18: an instance or a uberobjectbase 2 marker anchor), 3 the same sensor.
                 // The enable byte starts as the member's init (word 1 byte 3); a sensor that was never attached never
-                // fires (0x7799F0 tests +0x18).
+                // fires (0x7799F0 NtPlayerSensorInst_TestPlayerInside tests +0x18).
                 const Member* m = program->member(self->typeId, off);
                 const uint64_t key = (uint64_t(uint32_t(self->uid)) << 32) | off;
                 const bool initial = !m || !m->init2 || (*m->init2 >> 24 & 0xFF) != 0;
@@ -2161,7 +2161,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             }
             if (!std::strcmp(name, "spline")) {
                 Object* object = findMut(self->uid);
-                if (!object || !object->spline) { // every thunk null-checks instance +0x284 (0x4AA8B0..)
+                if (!object || !object->spline) { // every thunk null-checks instance +0x284 multiSpline (0x4AA8B0..)
                     nc.result = vm::Value::scalar(nc.function == 3 ? 0xFFFFFFFFu : 0u);
                     return true;
                 }
@@ -2170,10 +2170,10 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(result);
                 return true;
             }
-            // instance 21 (bool, 0x4A3FD0: clears/sets instance +0x1C flag 0x100), 18 (bool, 0x4A3F50: toggles the
-            // instance's +0x2D8 component via 0x5B5A60 / 0x5B5AB0): no modelled system reads them [U: their effect].
-            // 23 (0x4A41D0) calls vt +0x18 of its native object argument with the instance: given a `uberobjectbase` 2
-            // marker anchor (0x4D3110 ModelMarkerAnchor) the instance rides that marker from then on (anchor()); other
+            // instance 21 (bool, 0x4A3FD0 InstanceScript_SetFlag100: clears/sets instance +0x1C flags_1C flag 0x100), 18 (bool, 0x4A3F50 InstanceScript_ToggleComponent2D8: toggles the
+            // instance's +0x2D8 markupBoxes component via 0x5B5A60 InstanceComponent_ClearHiddenFlagRecursive / 0x5B5AB0 InstanceComponent_SetHiddenFlagRecursive): no modelled system reads them [U: their effect].
+            // 23 (0x4A41D0 ScriptInstance_AttachToAnchor) calls vt +0x18 of its native object argument with the instance: given a `uberobjectbase` 2
+            // marker anchor (0x4D3110 UberObjectSection_ModelMarkerAnchor_ctor ModelMarkerAnchor) the instance rides that marker from then on (anchor()); other
             // arguments [U].
             if (!std::strcmp(name, "instance") && nc.function == 23 && nc.args.size() == 1 && nc.args[0].kind == vm::Value::Kind::Object &&
                 (nc.args[0].bits & kAnchorBit) && find(nc.args[0].uid))
@@ -2181,8 +2181,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             if (!std::strcmp(name, "instance") && (nc.function == 18 || nc.function == 21 || nc.function == 23) &&
                 nc.args.size() == 1)
                 return true;
-            // modifiable 1 (two floats, 0x4A59F0) posts message 0x30 {short, short} to the instance like 7 does with 0x2E.
-            // A water volume takes it as its damage (0x6AC340 case 0x30: water record +0xBA amount, +0xBC time left;
+            // modifiable 1 (two floats, 0x4A59F0 Modifiable_PostMessage30) posts message 0x30 {short, short} to the instance like 7 does with 0x2E.
+            // A water volume takes it as its damage (0x6AC340 WaterVolume_HandleMessage case 0x30: water record +0xBA damageAmount amount, +0xBC damageTimeLeft time left;
             // World::waterNative "modifiable"): the eitr of l7_helheim01 8937 and the l7_yggdrasil halls' pit 8742,
             // whose scripts send (6000, 30) once a second. [U] other receivers.
             if (!std::strcmp(name, "modifiable") && nc.function == 1 && nc.args.size() == 2) {
@@ -2194,12 +2194,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
                 return true;
             }
-            if (!std::strcmp(name, "unitref") && nc.function == 2 && nc.args.empty()) return true; // 0x79C670: returns 0
+            if (!std::strcmp(name, "unitref") && nc.function == 2 && nc.args.empty()) return true; // 0x79C670 Stub_ReturnZero: returns 0
             if (!std::strcmp(name, "larabase") && (nc.function == 55 || nc.function == 56 || nc.function == 29) &&
                 nc.args.size() == 1) {
-                // 56 SetControlEnabled (0x777FC0: input flag 0x8AB4E6 that zeroes the move axes, "Lara.
+                // 56 SetControlEnabled (0x777FC0 LaraBase_SetControlEnabledForReveal: input flag 0x8AB4E6 g_PlayerControlEnabled that zeroes the move axes, "Lara.
                 // SetControlEnabledForReveal"); World applies it only while a spline camera plays [I: safety]. 55
-                // weapons (0x777F70 holsters when false), 29 a global byte (0x698890) [U].
+                // weapons (0x777F70 LaraBase_SetWeaponsEnabled holsters when false), 29 a global byte (0x698890 Flashlight_SetSpotEnabled) [U].
                 if (nc.function == 56) playerControl_ = (nc.args[0].bits & 0xFF) != 0;
                 return true;
             }
@@ -2207,7 +2207,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const uint32_t value = cameraSplineValue(nc.args[0]);
                 return value != 0xFFFFFFFFu && camera_(0, cameraUnits_[value >> 16], value & 0xFFFF, value);
             }
-            // gamebase 53 (0x7767C0) is 52 through CameraManager +0x54 instead of +0x50; reveals whose flag +44 is set
+            // gamebase 53 (0x7767C0 Script_CameraManagerSetModeBlended) is 52 through CameraManager +0x54 mode instead of +0x50 stateBeforeScope; reveals whose flag +44 is set
             // (l1_kraken_room 53) use it [I: the same switch, +0x54's difference unknown].
             if (!std::strcmp(name, "gamebase") && (nc.function == 52 || nc.function == 53 || nc.function == 43) &&
                 nc.args.size() == 1 && camera_) {
@@ -2215,12 +2215,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(r);
                 return nc.function == 43 || r;
             }
-            // gamebase 30 (0x7761B0 -> 0x60F5B0): bool clears/sets game flag 0x4000 of 0xE7F0B4 and UI element 0xC
-            // (0x655280); reveal scripts call it with true after their camera [U: what the flag gates].
+            // gamebase 30 (0x7761B0 GameBase_SetGameFlag4000Native -> 0x60F5B0 GAME_SetFlag4000AndUiElement): bool clears/sets game flag 0x4000 of 0xE7F0B4 g_GameFlags and UI element 0xC
+            // (0x655280 Message_Broadcast); reveal scripts call it with true after their camera [U: what the flag gates].
             if (!std::strcmp(name, "gamebase") && nc.function == 30 && nc.args.size() == 1) return true;
-            // gamebase 2 / 24 set / ramp (target, seconds) the global time scale 0xE7F1D4, 1 / 23 the second one 0xE7F1A0
-            // (0x4A3DD0 / 0x776090, 0x4A3DC0 [I: 1 by its pairing with 2 in every script that restores both] /
-            // 0x776030 -> ramp records read by 0x78C4E0); the game loop multiplies timeMult by both and Lara's update
+            // gamebase 2 / 24 set / ramp (target, seconds) the global time scale 0xE7F1D4 g_GlobalTimeScale, 1 / 23 the second one 0xE7F1A0 g_WorldTimeScale
+            // (0x4A3DD0 Script_SetGlobalTimeScale / 0x776090 Script_RampGlobalTimeScale, 0x4A3DC0 Script_SetWorldTimeScale [I: 1 by its pairing with 2 in every script that restores both] /
+            // 0x776030 Script_RampWorldTimeScale -> ramp records read by 0x78C4E0 TimeRamp_Step); the game loop multiplies timeMult by both and Lara's update
             // divides the second back out. The adrenaline trackers ramp both (situational adrenaline) and set them
             // back to 1; World applies them (CombatState::timeScale / worldScale).
             if (!std::strcmp(name, "gamebase") && (((nc.function == 1 || nc.function == 2) && nc.args.size() == 1) ||
@@ -2229,48 +2229,48 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (time_) time_(nc.function == 1 || nc.function == 23, f(nc.args[0]), nc.args.size() == 2 ? std::max(0.0f, f(nc.args[1])) : -1.0f);
                 return true;
             }
-            if (!std::strcmp(name, "cameraspline") && nc.function == 0 && nc.args.size() == 1) { // equal (0x775790)
+            if (!std::strcmp(name, "cameraspline") && nc.function == 0 && nc.args.size() == 1) { // equal (0x775790 CameraSpline_Equal)
                 nc.result = vm::Value::scalar(cameraSplineValue(nc.receiver) == cameraSplineValue(nc.args[0]));
                 return true;
             }
             if (!std::strcmp(name, "larabase") && (nc.function == 25 || nc.function == 27 || nc.function == 28) && nc.args.empty()) {
-                // 27 posts 0x10D (8) to Lara (0x777C90), 28 posts 0x106 (8) (0x777CB0, a cinematic's end); 25 posts 0x156
-                // to a global instance (0x777C10) [U].
+                // 27 posts 0x10D (8) to Lara (0x777C90 LaraBase_PostMessage10D), 28 posts 0x106 (8) (0x777CB0 LaraBase_PostCinematicEnd, a cinematic's end); 25 posts 0x156
+                // to a global instance (0x777C10 LaraBase_PostMessage156ToGlobal) [U].
                 if (nc.function != 25) events_.push_back({EventKind::PlayerMessage, source, nc.function == 27 ? 0x10D : 0x106, tick_});
                 return true;
             }
-            // 16 (0x79A090 -> 0x779480): hide (false) / show the two models of a weapon slot (flag 0x800); cinematics show
+            // 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible): hide (false) / show the two models of a weapon slot (flag 0x800); cinematics show
             // her weapons again at their end. Ours draws weapons from the combat state [I].
             if (!std::strcmp(name, "larabase") && nc.function == 16 && nc.args.size() == 2) return true;
-            // 30 (0x777CE0) posts 0x146 to the slot-6 object [U: no effect on ours]. 67 (0x778140 -> 0x6ED510) soaks Lara:
-            // every wetness region at its maximum, dirt 0; 68 (0x778150 -> 0x6ED460) resets wetness and dirt (they run
+            // 30 (0x777CE0 LaraBase_PostMessage146ToSlot6) posts 0x146 to the slot-6 object [U: no effect on ours]. 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll) soaks Lara:
+            // every wetness region at its maximum, dirt 0; 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset) resets wetness and dirt (they run
             // around a cinematic; docs/GAMEPLAY.md "Wetness").
             if (!std::strcmp(name, "larabase") && (nc.function == 30 || nc.function == 67 || nc.function == 68) && nc.args.empty()) {
                 if (nc.function != 30) events_.push_back({EventKind::Wetness, source, nc.function == 67, tick_});
                 return true;
             }
-            // 31 (0x7975F0 -> 0x776EF0) posts INSTANCE message 0xC (!arg) to Lara; 61 (0x79A590 -> 0x778060) copies a global
-            // clock into Lara +0x6DC and zeroes +0x6E0. The endgame warps (340 / 342 end handlers) run them [U: no effect on ours].
-            // 35 (0x79A270 -> 0x777DA0 -> 0x6EE920) stores its float in player +0x1240, her pull strength (0x74AC00 /
-            // 0x73F390 read it): the calendars' vt 54 and the Thor mechanisms' vt 49 / 50 run it.
+            // 31 (0x7975F0 -> 0x776EF0 LaraBase_PostMessage0xC) posts INSTANCE message 0xC (!arg) to Lara; 61 (0x79A590 -> 0x778060 LaraBase_ResetClockFields) copies a global
+            // clock into Lara +0x6DC fallStartZ and zeroes +0x6E0 fallStartZOffset. The endgame warps (340 / 342 end handlers) run them [U: no effect on ours].
+            // 35 (0x79A270 -> 0x777DA0 LaraBase_SetPullStrength -> 0x6EE920 Lara_SetPullStrength) stores its float in player +0x1240 pullStrength, her pull strength (0x74AC00 PushPull_StateUpdate /
+            // 0x73F390 PushPull_ApplyProxyImpulse read it): the calendars' vt 54 and the Thor mechanisms' vt 49 / 50 run it.
             if (!std::strcmp(name, "larabase") && nc.function == 35 && nc.args.size() == 1) { // her pull strength (Script.hpp)
                 pullStrength_ = std::bit_cast<float>(nc.args[0].bits);
                 return true;
             }
             if (!std::strcmp(name, "larabase") && ((nc.function == 31 && nc.args.size() == 1) || (nc.function == 61 && nc.args.empty())))
                 return true;
-            // uitext 57 (0x7A6D10 -> 0x4C32E0): returns member +0x210 of the text's lazily created widget (a localized
-            // string handle) [U]; we have no widget, so null. uigamedata 106 (0x7A14F0 -> 0x77C8B0) stores that string as
+            // uitext 57 (0x7A6D10 -> 0x4C32E0 UIText_GetWidgetString210): returns member +0x210 of the text's lazily created widget (a localized
+            // string handle) [U]; we have no widget, so null. uigamedata 106 (0x7A14F0 -> 0x77C8B0 UIGameData_SetLevelDescription) stores that string as
             // the level description when it is non-null (globals vt 20, "Setting level description text...") [U: unused].
-            // uitext 54 (0x7A6C80 -> 0x4C31F0) is the same kind of getter; uitext 4 is UIText vtable slot 1 [U].
+            // uitext 54 (0x7A6C80 -> 0x4C31F0 UIText_GetWidgetString34) is the same kind of getter; uitext 4 is UIText vtable slot 1 [U].
             if (!std::strcmp(name, "uitext") && (nc.function == 54 || nc.function == 57) && nc.args.empty()) {
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
             if (!std::strcmp(name, "uitext") && nc.function == 4) return true;
             if (!std::strcmp(name, "uigamedata") && nc.function == 106) return true;
-            // uigamedata 17 / 18 (0x7A0C90 / 0x7A0CB0 -> 0x77BB70 / 0x77BB90): set / get byte 0xFAE8DB; while set, level
-            // changes fade to white instead of black (0x5DAB40, GAMELOOP_RequestLevelChangeByName) [U: ours always black].
+            // uigamedata 17 / 18 (0x7A0C90 / 0x7A0CB0 -> 0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 UIGameData_GetFadeWhiteFlag): set / get byte 0xFAE8DB g_FadeToWhiteFlag; while set, level
+            // changes fade to white instead of black (0x5DAB40 GAMELOOP_ProcessModeChange, GAMELOOP_RequestLevelChangeByName) [U: ours always black].
             if (!std::strcmp(name, "uigamedata") && nc.function == 17 && nc.args.size() == 1) {
                 uiFlag_ = (nc.args[0].bits & 0xFF) != 0;
                 return true;
@@ -2279,45 +2279,45 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(uiFlag_);
                 return true;
             }
-            // uisavemenu 5 (0x7A4620 -> 0x77D880 -> 0x788A70(arg, 0, 1, -1)): copies the save header, stores the byte
-            // argument at +0x1F8 and requests the autosave (0x789E40(1)); returns 0. Cinematic bases call it after
+            // uisavemenu 5 (0x7A4620 -> 0x77D880 UiSaveMenu_RequestAutosave -> 0x788A70 SaveMenu_RequestAutosave(arg, 0, 1, -1)): copies the save header, stores the byte
+            // argument at +0x1F8 autosaveByte and requests the autosave (0x789E40 SaveFile_SetAutosaveRequest(1)); returns 0. Cinematic bases call it after
             // their cutscene.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 5 && nc.args.size() == 1) {
                 events_.push_back({EventKind::Autosave, source, source, tick_});
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
-            // uisavemenu 6 (0x7A4640 -> 0x77D8A0 -> 0x788A70(arg, 0, 1, unit)): the same request with the unitref argument
-            // as the save's unit (0x4AA530), when that is set: the endgame cinematics' "end game save" (l7_monastery 8138
+            // uisavemenu 6 (0x7A4640 -> 0x77D8A0 UiSaveMenu_RequestUnitSave -> 0x788A70 SaveMenu_RequestAutosave(arg, 0, 1, unit)): the same request with the unitref argument
+            // as the save's unit (0x4AA530 UnitRef_GetHandle), when that is set: the endgame cinematics' "end game save" (l7_monastery 8138
             // vt 60) the Treasure Hunt starts from [I]. Ours: an autosave request.
             if (!std::strcmp(name, "uisavemenu") && nc.function == 6 && nc.args.size() == 2) {
                 events_.push_back({EventKind::Autosave, source, source, tick_});
                 nc.result = vm::Value::scalar(0);
                 return true;
             }
-            // unlockablemovie 3 (0x79DE20 -> 0x778F50 -> 0x5D6A80): queues Movies\<name>.bik (global 0xE7ECE0) and leaves
-            // the game for the frontend movie state (0x77BBC0(5)); the endgame plays "credits" so [O bytecode].
+            // unlockablemovie 3 (0x79DE20 -> 0x778F50 UnlockableMovie_Play -> 0x5D6A80 MOVIE_QueueAndLeaveGame): queues Movies\<name>.bik (global 0xE7ECE0 g_ExtrasMovieName) and leaves
+            // the game for the frontend movie state (0x77BBC0 FrontEnd_SetScreenState(5)); the endgame plays "credits" so [O bytecode].
             if (!std::strcmp(name, "unlockablemovie") && nc.function == 3 && nc.args.size() == 1 && nc.args[0].text) {
                 movies_.push_back(*nc.args[0].text);
                 return true;
             }
-            // hudscreenmgr 4 (0x79E3E0 -> 0x77DAF0): HUD manager vtable slot 0x10 [U: ours has no script HUD]; uigamedata 43
-            // (0x7A0EF0 -> 0x77C160) is a debug print; uisavemenu 9 (0x7A4680 -> 0x788D10) stores its byte at save header
-            // +0x1F9 [U: no field of ours].
+            // hudscreenmgr 4 (0x79E3E0 -> 0x77DAF0 HudScreenMgr_CallVtable10): HUD manager vtable slot 0x10 [U: ours has no script HUD]; uigamedata 43
+            // (0x7A0EF0 -> 0x77C160 UIGameData_DebugPrint) is a debug print; uisavemenu 9 (0x7A4680 -> 0x788D10 UISaveMenu_SetSaveHeaderByte1F9) stores its byte at save header
+            // +0x1F9 saveHeaderByte [U: no field of ours].
             if ((!std::strcmp(name, "hudscreenmgr") && nc.function == 4) || (!std::strcmp(name, "uigamedata") && nc.function == 43) ||
                 (!std::strcmp(name, "uisavemenu") && nc.function == 9 && nc.args.size() == 1))
                 return true;
             // Screen presentation the cinematic base and its letterbox / saving screens run (uiscreen 6/7 = UIScreen vtable
-            // slots 0x24/0x28 show/hide, 22 colour, 90/92 = 0x4B2030/0x4B2050; uicolortimeline 0/10 set, 12/13 =
-            // 0x4BF370/0x4BF3C0 play/stop; uigamedata 3 = 0x77BC00 flag). Ours draws no script UI screens [U].
+            // slots 0x24/0x28 show/hide, 22 colour, 90/92 = 0x4B2030 UIScreen_Script90/0x4B2050 UIScreen_Script92; uicolortimeline 0/10 set, 12/13 =
+            // 0x4BF370 UIColorTimeline_Play/0x4BF3C0 UIColorTimeline_Stop play/stop; uigamedata 3 = 0x77BC00 UIGameData_SetFlag flag). Ours draws no script UI screens [U].
             if ((!std::strcmp(name, "uiscreen") && (nc.function == 6 || nc.function == 7 || nc.function == 22 ||
                                                     nc.function == 90 || nc.function == 92)) ||
                 (!std::strcmp(name, "uicolortimeline") && (nc.function == 0 || nc.function == 10 || nc.function == 12 ||
                                                            nc.function == 13)) ||
                 (!std::strcmp(name, "uigamedata") && nc.function == 3) ||
-                (!std::strcmp(name, "uivec3timeline") && nc.function == 15)) // 0x4C49E0 play (chapter title animation)
+                (!std::strcmp(name, "uivec3timeline") && nc.function == 15)) // 0x4C49E0 UIVec3Timeline_Play play (chapter title animation)
                 return true;
-            // cinematic 7 (0x79EB10 -> 0x60D630) always returns 0.
+            // cinematic 7 (0x79EB10 -> 0x60D630 Stub_ReturnFalse) always returns 0.
             if (!std::strcmp(name, "cinematic") && nc.function == 7 && nc.args.empty()) { nc.result = vm::Value::scalar(0); return true; }
             if (!std::strcmp(name, "stickybool") || !std::strcmp(name, "stickyint") || !std::strcmp(name, "stickyfloat")) {
                 if (nc.function == 0 && nc.args.size() == 1) { // Set (a bool keeps one bit); the owner hears of it
@@ -2358,7 +2358,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "instance") && nc.function == 27 && nc.args.empty()) {
-                // GetUnit (thunk 0x7B2C20 -> 0x4B06F0): a 12-byte unitref of the instance's unit (+0x20 -> +0xE0), which
+                // GetUnit (thunk 0x7B2C20 -> 0x4B06F0 Instance_GetUnitRef): a 12-byte unitref of the instance's unit (+0x20 position -> +0xE0), which
                 // unitref 0 compares by stream unit id (l2_cliffclimb's unit script: Lara's unit == its own, then the god
                 // rays go off). Ours: that stream unit id (setStreamUnitId), 0 when unknown. Receivers: a World object (its
                 // unit), Lara's script (the unit she is in, setPlayerUnit; l7_arctic_sea's constructor asks whether she came
@@ -2390,7 +2390,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (Object* object = findMut(self->uid)) { object->engagement = int32_t(nc.args[0].bits); return true; }
                 return false;
             }
-            // 60 hides / shows; 12 (0x798D30 -> 0x4A4000) also sets the hide flag 0x800 with its collision and update
+            // 60 hides / shows; 12 (0x798D30 -> 0x4A4000 ScriptInstance_SetHidden) also sets the hide flag 0x800 with its collision and update
             // flags (230_val_intro's event 1 hides the startsnow bike 7528 when Lara rides on in the tunnel).
             if (!std::strcmp(name, "instance") && (nc.function == 60 || nc.function == 12) && nc.args.size() == 1) {
                 if (Object* object = findMut(self->uid)) {
@@ -2401,7 +2401,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return false;
             }
             if (!std::strcmp(name, "instance") && nc.function == 10 && nc.args.empty()) {
-                // Kill (0x4A3EC0 -> 0x5B5740 sets the dead flag 0x20): the object leaves the scene for good.
+                // Kill (0x4A3EC0 ScriptInstance_Kill -> 0x5B5740 INSTANCE_Kill sets the dead flag 0x20): the object leaves the scene for good.
                 Object* object = findMut(self->uid);
                 if (!object) return false;
                 if (!object->hidden) object->hidden = true, ++visibilityVersion_;
@@ -2409,8 +2409,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             if (!std::strcmp(name, "instance") && nc.function == 61 && nc.args.size() == 2) {
-                // HideUnhideDrawGroup(bit, show) (0x798F10 -> 0x5B3DD0): bit = draw group - 1 of the instance mask
-                // +0x23C. Only Lara's model is drawn per group here (SubMesh::drawGroup); other receivers are ignored [I].
+                // HideUnhideDrawGroup(bit, show) (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup): bit = draw group - 1 of the instance mask
+                // +0x23C hiddenDrawGroups. Only Lara's model is drawn per group here (SubMesh::drawGroup); other receivers are ignored [I].
                 if (self == playerScript_) {
                     const uint32_t bit = 1u << (nc.args[0].bits & 31), mask = nc.args[1].bits & 0xFF
                                                                                    ? playerHiddenGroups_ & ~bit
@@ -2419,8 +2419,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
                 return true;
             }
-            // instance 26 (0x4A4140): place the receiver at the transform its argument holds; an `instance` 4 result
-            // (0x4AB2A0: the target's transform, ours the object) or a `uberobjectbase` 2 marker anchor. l1_ship_sinking_hall
+            // instance 26 (0x4A4140 InstanceScript_SetTransformFrom): place the receiver at the transform its argument holds; an `instance` 4 result
+            // (0x4AB2A0 Instance_GetTransformResult: the target's transform, ours the object) or a `uberobjectbase` 2 marker anchor. l1_ship_sinking_hall
             // plane 1074 moves Lara onto cinematic_object 1005 in l1_cine_ship_sinking, whose unit script then plays it
             // (World::tick); 030_med_yacht's end (997 fn 5) puts her on ms_uo_yacht's stern marker 13.
             if (!std::strcmp(name, "instance") && nc.function == 26 && nc.args.size() == 1 && self == playerScript_ &&
@@ -2437,15 +2437,15 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 const uint32_t b = nc.args[0].bits;
                 placements_.push_back({self->uid, nc.args[0].uid, b & kAnchorBit ? int32_t(b & 0xFFFF) : -1});
             }
-            // uberobjectbase 2 (0x79D090 -> 0x4AB800): a ModelMarkerAnchor (0x4D3110) on section `args[0]` at HInfo
-            // marker id `args[1]` (0x4D4820 -> 0x46DF20); instance 26 / 23 take it. Ours: the object, tagged with the
+            // uberobjectbase 2 (0x79D090 -> 0x4AB800 UberObject_CreateModelMarkerAnchor): a ModelMarkerAnchor (0x4D3110 UberObjectSection_ModelMarkerAnchor_ctor) on section `args[0]` at HInfo
+            // marker id `args[1]` (0x4D4820 UberObjectSection::ModelMarkerAnchor::GetMatrix -> 0x46DF20 HInfo_GetMarkerMatrix); instance 26 / 23 take it. Ours: the object, tagged with the
             // marker id [I: section 0 = the object itself; every caller passes an unset section id].
             if (!std::strcmp(name, "uberobjectbase") && nc.function == 2 && nc.args.size() == 2) {
                 nc.result = vm::Value::object(self->uid);
                 nc.result.bits = kAnchorBit | (nc.args[1].bits & 0xFFFF);
                 return true;
             }
-            // instance 8 (thunk 0x798CA0 -> 0x4AB320 -> 0x5BE1A0): a marker anchor on this instance's HInfo marker `args[0]`,
+            // instance 8 (thunk 0x798CA0 ScriptInstance_GetMarkerAnchor_Thunk -> 0x4AB320 Instance_NewModelMarkerAnchor -> 0x5BE1A0 ModelMarkerAnchor::ModelMarkerAnchor): a marker anchor on this instance's HInfo marker `args[0]`,
             // as uberobjectbase 2 makes for a section; instance 23 / 26 and playersensor 2 take it (l7_yggdrasil_end:
             // each natla_end hangs its fireball weapon on its marker 13).
             if (!std::strcmp(name, "instance") && nc.function == 8 && nc.args.size() == 1) {
@@ -2476,7 +2476,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 // fn 1 is invoked on the command member itself, or on the object with the command member as argument.
                 const uint32_t commandOff = nc.args.size() == 1 && nc.args[0].kind == vm::Value::Kind::Member &&
                                                     nc.args[0].uid == self->uid ? nc.args[0].offset : off;
-                // fn 0 (0x79D040 -> 0x4AB6A0) queries the same way: {object, query index} member, receiver or argument.
+                // fn 0 (0x79D040 -> 0x4AB6A0 UberObject_Query) queries the same way: {object, query index} member, receiver or argument.
                 const uint32_t command = nc.function <= 1 ? self->fields[commandOff + 4] : 0;
                 uint32_t commandIndex = 0;
                 if (nc.function == 1)
@@ -2501,7 +2501,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 auto& j = *jo->joint;
                 const auto range = [&](const vm::Value& lo, const vm::Value& hi, const vm::Value& id) {
                     const float a = std::bit_cast<float>(lo.bits), b = std::bit_cast<float>(hi.bits);
-                    j.ranges.push_back({a, b, int32_t(id.bits), true}); // 0x49A5C0: a new watch starts inside
+                    j.ranges.push_back({a, b, int32_t(id.bits), true}); // 0x49A5C0 PhysJoint_AddRangeWatch: a new watch starts inside
                 };
                 if (!std::strcmp(name, "joint")) j.prismatic = true;
                 if (!std::strcmp(name, "limit") && nc.args.size() == 4) range(nc.args[1], nc.args[2], nc.args[3]);
@@ -2510,7 +2510,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 nc.result = vm::Value::scalar(0);
                 if (!plateLimit || !multibody_) return true;
             }
-            // multibody 80 (0x4A9D90 -> 0x493A80): drops the range watches of joint args[0], limit args[1] (1..3) with id
+            // multibody 80 (0x4A9D90 Multibody_RemoveJointRangeWatches -> 0x493A80 RangeWatch_Remove): drops the range watches of joint args[0], limit args[1] (1..3) with id
             // args[2] (-1: all) — l5_valaskjalf jammed gear 6985 stops its 45..180 watch (id 3) once it ran vt 34. Ours
             // keep one degree of freedom's watches: limit 1.
             if (!std::strcmp(name, "multibody") && nc.function == 80 && nc.args.size() == 3) {
@@ -2529,8 +2529,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 }
             }
             if (!std::strcmp(name, "sound") && nc.function >= 1 && nc.function <= 5 && nc.receiver.kind == vm::Value::Kind::Member) {
-                // 1 / 2 return a SoundSequence latent (0x4AF230 / 0x4AF290 allocate it whether or not the sound started) and
-                // SSEQU on a latent always suspends the thread (0x57CE50 case 0x6A: 0x574960, then 0x576A30 queues it and the
+                // 1 / 2 return a SoundSequence latent (0x4AF230 ScriptSound_Play3DAndWait / 0x4AF290 ScriptSound_PlayAndWait allocate it whether or not the sound started) and
+                // SSEQU on a latent always suspends the thread (0x57CE50 ScriptExec_Interpret case 0x6A: 0x574960 ScriptVM_StartLatentNative, then 0x576A30 ScriptThread_QueueLatent queues it and the
                 // interpreter returns). The thread update 0x57E970 runs the thread again only once IsActive (0x4ACC30: the
                 // handle's sound instance lives) is false, checked from the next update on. So the call costs at least one
                 // tick; the retries (one a tick, stack untouched) only ask whether the sound still plays.
@@ -2562,11 +2562,11 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                                         "uilocalstrproperty", "globaleffect"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
             if (!std::strcmp(name, "unit") && nc.function == 15 && nc.args.size() == 1) {
-                unitEffect_ = nc.args[0].bits; // tru.exe 0x6D6F20 writes the global post-effect scalar
+                unitEffect_ = nc.args[0].bits; // tru.exe 0x6D6F20 Script_SetPostEffectScalar writes the global post-effect scalar
                 return true;
             }
-            // unit 12 (0x776BA0): the instance's model markers flagged 4 join Lara's marker list (0x7164D0, her grapple
-            // attach points); 13 (0x776C30 -> 0x71DB90) drops them. l4_pool volume 5625 turns invisible ceiling grapple
+            // unit 12 (0x776BA0 Unit_AddMarkersToLara): the instance's model markers flagged 4 join Lara's marker list (0x7164D0 LaraMarkers_AddInstance, her grapple
+            // attach points); 13 (0x776C30 Unit_RemoveMarkersFromLara -> 0x71DB90 LaraMarkers_RemoveInstance) drops them. l4_pool volume 5625 turns invisible ceiling grapple
             // 5511 off while its instance is in, on again 3 s after. Ours: World::grappleTarget skips grappleOff().
             if (!std::strcmp(name, "unit") && (nc.function == 12 || nc.function == 13) && nc.args.size() == 1) {
                 const int32_t target = uidOf(nc.args[0]);
@@ -2659,10 +2659,10 @@ uint32_t Runtime::objectFlags(const std::string& name) {
     return objectFlags_[name] = flags;
 }
 
-// Instances besides Lara on the triggers (0x5CD520, after Lara's tests): a volume tests the instances it added
+// Instances besides Lara on the triggers (0x5CD520 TriggerVolume_TestInstancesInside, after Lara's tests): a volume tests the instances it added
 // (triggervolumebase Add) and every mover (oflags 0x100); one entering / leaving runs its prototype 8 / 9 (vt 56 / 57,
-// 0x79CD00 / 0x79CD40) with the instance, an added one then prototype 16 / 17 (0x5C8A40 -> 0x79CEC0 / 0x79CF10) with
-// reason 1 [I: as Lara's] and the instance. A plane runs prototype 7 (vt 55, 0x79CB60) with each mover crossing it
+// 0x79CD00 ScriptObject_CallOnEnter / 0x79CD40 ScriptObject_CallOnLeave) with the instance, an added one then prototype 16 / 17 (0x5C8A40 TriggerVolume_UpdateInstanceInside -> 0x79CEC0 ScriptObject_CallOnAdded / 0x79CF10 ScriptObject_CallOnRemoved_guess) with
+// reason 1 [I: as Lara's] and the instance. A plane runs prototype 7 (vt 55, 0x79CB60 ScriptObject_CallOnPlaneCrossed) with each mover crossing it
 // (l4_temple 5247: the falling statue head 5236 breaks floor 5234). [I] An instance's point is its origin as it is
 // drawn: displaced (Object::offset) and moved by its body (Object::body: a joint, a pushed block); enemies' AI
 // positions are not mirrored here.
@@ -2703,10 +2703,10 @@ void Runtime::tickTrackedInstances() {
         if (Object* m = findMut(id)) m->lastAt = origin(*m);
 }
 
-// 0x6A5660: the state's clip starts (once, or looping with flag 2; none keeps the pose), its timer and stimulus totals
-// restart, then the script's vt 20 (instance prototype 33, 0x799060) gets the state id. Not modelled: the entry posts
+// 0x6A5660 AnimGraph_EnterState: the state's clip starts (once, or looping with flag 2; none keeps the pose), its timer and stimulus totals
+// restart, then the script's vt 20 (instance prototype 33, 0x799060 ScriptInstance_CallStateEntered) gets the state id. Not modelled: the entry posts
 // INSTANCE message 0x1E2 (state +8, kept in the anim record +0x80; no reader found) and, for state flags 0x800 / 0x400
-// / 0x200 / 0x100 / 0x80, message 0x138 (1 / 3 / 5 / 0 / -1) to the burn component (0x6B0C00; ma_ei_ignitable only).
+// / 0x200 / 0x100 / 0x80, message 0x138 (1 / 3 / 5 / 0 / -1) to the burn component (0x6B0C00 BurnComponent_HandleMessage; ma_ei_ignitable only).
 void Runtime::graphEnter(int32_t uid, int state) {
     Object* o = findMut(uid);
     if (!o || !o->graph || !o->graph->set->graph) return;
@@ -2718,8 +2718,8 @@ void Runtime::graphEnter(int32_t uid, int state) {
     callback(uid, "instance", 33, std::span(&arg, 1));
 }
 
-// 0x6A5C50 / 0x6B3DD0: the transition's clip plays once (its end enters the target, World ticks: tickGraph); vt 19
-// (instance prototype 32, 0x799020) gets its id. Without a clip the target is entered at once.
+// 0x6A5C50 AnimGraph_StartTransition / 0x6B3DD0 AnimGraph_StartTransition_6B3DD0: the transition's clip plays once (its end enters the target, World ticks: tickGraph); vt 19
+// (instance prototype 32, 0x799020 ScriptInstance_CallTransitionStarted) gets its id. Without a clip the target is entered at once.
 void Runtime::graphBegin(int32_t uid, int transition) {
     Object* o = findMut(uid);
     if (!o || !o->graph || !o->graph->set->graph) return;
@@ -2733,7 +2733,7 @@ void Runtime::graphBegin(int32_t uid, int transition) {
     if (o && o->graph && o->graph->transition == transition && t.anim < 0) graphEnter(uid, t.target < 0 ? o->graph->state : t.target);
 }
 
-// 0x6B3DD0 / 0x6B3BD0: a value >= 0 is accepted only between transitions (the accepted mask is cleared while one
+// 0x6B3DD0 AnimGraph_StartTransition_6B3DD0 / 0x6B3BD0 AnimGraph_PickAnyTransition: a value >= 0 is accepted only between transitions (the accepted mask is cleared while one
 // runs) and starts AnimGraph::pick's draw among the reached transitions; a value < 0 (scripts' "any") starts
 // pickAny's, also while one runs (then among the running transition's target state's).
 bool Runtime::graphStimulus(int32_t uid, uint32_t mask, float value) {
@@ -2753,7 +2753,7 @@ bool Runtime::graphStimulus(int32_t uid, uint32_t mask, float value) {
     return true;
 }
 
-// 0x699D60 then 0x6B3DD0: an engine stimulus adds `amount` to its lowest bit's total (also while a transition runs),
+// 0x699D60 AnimGraph_AddStimulusTotal then 0x6B3DD0 AnimGraph_StartTransition_6B3DD0: an engine stimulus adds `amount` to its lowest bit's total (also while a transition runs),
 // which becomes the last posted total, then `value` is offered.
 bool Runtime::graphPost(int32_t uid, uint32_t mask, float amount, float value) {
     Object* o = findMut(uid);
@@ -2790,7 +2790,7 @@ bool Runtime::graphAccepts(int32_t uid, uint32_t mask) const {
     return std::ranges::any_of(G.states[size_t(o->graph->state)].out, [&](uint32_t ti) { return G.transitions[ti].mask & mask; });
 }
 
-// 0x6B4090 (messages 0x166 / 0x168): mask 1 [U: 2 while Lara's +0x68 flag 0x40000 is set], AnimGraph::pickUse.
+// 0x6B4090 AnimGraph_PickUseTransition (messages 0x166 / 0x168): mask 1 [U: 2 while Lara's +0x68 flags flag 0x40000 is set], AnimGraph::pickUse.
 bool Runtime::graphUse(int32_t uid, float value) {
     const Object* o = find(uid);
     if (!o || !o->graph || !o->graph->set->graph || o->graph->transition >= 0) return false;
@@ -2801,7 +2801,7 @@ bool Runtime::graphUse(int32_t uid, float value) {
 }
 
 // A switch's use moves the state id its modifiable member holds (Runtime::addUnit) along that state's use transition
-// (0x6B4090, AnimGraph::pickUse); a null target stays. No callbacks: the Use event dispatches the switch's handlers
+// (0x6B4090 AnimGraph_PickUseTransition, AnimGraph::pickUse); a null target stays. No callbacks: the Use event dispatches the switch's handlers
 // with what this returns: the state id now held, and whether the transition taken led back into the same state.
 Runtime::SwitchUse Runtime::switchUsed(Object& o) {
     const auto off = o.script ? modifiableMember(*o.script) : std::nullopt;
@@ -2817,8 +2817,8 @@ Runtime::SwitchUse Runtime::switchUsed(Object& o) {
     return {int32_t(id), G.transitions[size_t(ti)].index, target < 0 || target == state};
 }
 
-// 0x6B4440 message 0x11C: the event mask (+0xA8, the state's transitions' damage classes; cleared while one runs)
-// gates 0x6A52E0. [I] A transition without a clip enters its target at once (the exe flags the clip done, 0x100000).
+// 0x6B4440 AnimGraph_HandleMessage message 0x11C: the event mask (+0xA8 eventMask, the state's transitions' damage classes; cleared while one runs)
+// gates 0x6A52E0 AnimGraph_PickHitTransition. [I] A transition without a clip enters its target at once (the exe flags the clip done, 0x100000).
 bool Runtime::graphHit(int32_t uid, uint32_t damageClass, float damage) {
     Object* o = findMut(uid);
     if (!o || !o->graph || !o->graph->set->graph) return false;
@@ -2829,7 +2829,7 @@ bool Runtime::graphHit(int32_t uid, uint32_t damageClass, float damage) {
     return true;
 }
 
-// Per tick: the clip advances; the hits' damage is posted as stimulus 0x800 (0x6B4390); a transition ends with its
+// Per tick: the clip advances; the hits' damage is posted as stimulus 0x800 (0x6B4390 AnimGraph_PostUpdateStimuli); a transition ends with its
 // clip; else the timer stimulus (0x8000) carries the frames spent in the state.
 void Runtime::tickGraph(int32_t uid) {
     Object* o = findMut(uid);
@@ -2853,9 +2853,9 @@ void Runtime::tickGraph(int32_t uid) {
     graphPost(uid, formats::kStimulusTimer, step, g.frames);
 }
 
-// 0x5CF260 at 60 Hz: time advances dir * 30 frames/s (timeMult); a key target (flag 1) stops there, the clip range
+// 0x5CF260 SplineMover_Update at 60 Hz: time advances dir * 30 frames/s (timeMult); a key target (flag 1) stops there, the clip range
 // (flag 2, else the whole path) ends per mode: once stops, loop wraps, loop-count wraps `count` times, ping-pong
-// turns. Then 0x5CC8F0 calls vt 40 (entered) / vt 41 (left) for each range of fn 19 the time crossed, with the
+// turns. Then 0x5CC8F0 SplineMover_ReportKeyRanges calls vt 40 (entered) / vt 41 (left) for each range of fn 19 the time crossed, with the
 // arguments (spline handle, range id, direction). [O] callback slots: functions 53/54 of script type 3 (0x7120B0
 // reads their vt indices). Mode (vt 42), direction (vt 43) and wrap (vt 44) callbacks are not sent.
 void Runtime::tickSpline(Object& o) {
@@ -2893,13 +2893,13 @@ void Runtime::tickSpline(Object& o) {
     }
 }
 
-// `spline` natives (bind 0x7AD0D0, thunks 0x79C750..0x79C970) on the object's own path (instance +0x284).
+// `spline` natives (bind 0x7AD0D0 NtSpline_ScriptType::BindNatives, thunks 0x79C750..0x79C970) on the object's own path (instance +0x284 multiSpline).
 bool Runtime::splineNative(Object& o, uint32_t function, std::span<const vm::Value> args, uint32_t& result) {
     auto& s = *o.spline;
     const int32_t end = int32_t(std::lround(s.path->end())), now = int32_t(std::lround(s.t));
     const auto arg = [&](size_t i) { return int32_t(args[i].bits); };
     const auto need = [&](size_t n) { return args.size() == n; };
-    const auto playMode = [&](uint8_t mode, int32_t from, int32_t to) { // 0x4AA930
+    const auto playMode = [&](uint8_t mode, int32_t from, int32_t to) { // 0x4AA930 Spline_PlayMode
         s.mode = mode;
         if (from == 0 && to == -1) return;
         s.clip = true, s.from = int16_t(from), s.to = int16_t(to == -1 ? end : to);
@@ -2907,27 +2907,27 @@ bool Runtime::splineNative(Object& o, uint32_t function, std::span<const vm::Val
     switch (function) {
     case 0: result = uint32_t(end); return need(0);                                   // KeyCount (last key)
     case 1: result = uint32_t(now); return need(0);                                   // CurrentKey
-    case 2:                                                                           // GoToKey (0x5C6F60)
+    case 2:                                                                           // GoToKey (0x5C6F60 ScriptSpline_GoToKey)
         if (!need(1)) return false;
         s.t = arg(0) < 0 || arg(0) > end ? float(end) : float(arg(0));
         placeSpline(o);
         return true;
     case 3: result = s.mode; return need(0);                                          // PlayMode
     case 4: if (!need(3)) return false; playMode(uint8_t(std::clamp(arg(0), 0, 4)), arg(1), arg(2)); return true;
-    case 5: s.playing = true; return need(0);                                         // Play (0x5C0950)
-    case 6: s.playing = false; return need(0);                                        // Stop (0x5C0960)
+    case 5: s.playing = true; return need(0);                                         // Play (0x5C0950 Spline_Play)
+    case 6: s.playing = false; return need(0);                                        // Stop (0x5C0960 Spline_Stop)
     case 7: result = s.playing; return need(0);                                       // IsPlaying
     case 8: {                                                                         // PlayToKey(key, direction)
         if (!need(2)) return false;
         const int32_t key = arg(0), dir = arg(1);
-        if (now == key) { s.t = float(key), s.playing = false; placeSpline(o); return true; } // 0x5CC760 / 0x5CC830
+        if (now == key) { s.t = float(key), s.playing = false; placeSpline(o); return true; } // 0x5CC760 Spline_PlayToKey / 0x5CC830 Spline_PlayToKeyWithDirection
         s.toKey = s.playing = true, s.target = int16_t(key);
         if (!dir) s.dir = key < now ? -1 : 1;
         else if (s.dir = dir < 1 ? -1 : 1; (s.dir == 1) == (key < now)) s.mode = 2; // passes the end: loop round
         return true;
     }
     case 9: result = uint32_t(s.dir); return need(0);                                 // Direction
-    case 10: if (!need(1)) return false; s.dir = arg(0) < 1 ? -1 : 1; return true;    // SetDirection (0x5C7080)
+    case 10: if (!need(1)) return false; s.dir = arg(0) < 1 ? -1 : 1; return true;    // SetDirection (0x5C7080 Spline_SetDirection)
     case 11: result = uint32_t(int32_t(s.count)); return need(0);                     // LoopCount
     case 12: if (!need(1)) return false; s.count = int16_t(arg(0)); return true;
     case 13: if (!need(2)) return false; playMode(2, arg(0), arg(1)); return true;     // Loop(from, to)
@@ -2936,18 +2936,18 @@ bool Runtime::splineNative(Object& o, uint32_t function, std::span<const vm::Val
     case 16: if (!need(2)) return false; playMode(4, arg(0), arg(1)); return true;     // PingPong(from, to)
     case 17: result = s.clip; return need(0);
     case 18: s.clip = false; return need(0);
-    case 19: {                                                                        // AddRange(from, to, id) 0x5D12D0
+    case 19: {                                                                        // AddRange(from, to, id) 0x5D12D0 Spline_AddRange
         if (!need(3)) return false;
         const auto it = std::ranges::find_if(s.ranges, [&](const auto& r) { return r[2] == arg(2); });
         if (it != s.ranges.end()) (*it)[0] = arg(0), (*it)[1] = arg(1);
         else s.ranges.push_back({arg(0), arg(1), arg(2)});
         return true;
     }
-    case 20:                                                                          // HasRange(id) 0x5D1350
+    case 20:                                                                          // HasRange(id) 0x5D1350 Spline_HasRange
         if (!need(1)) return false;
         result = std::ranges::any_of(s.ranges, [&](const auto& r) { return r[2] == arg(0); });
         return true;
-    case 21:                                                                          // RemoveRange(id) 0x5D1390
+    case 21:                                                                          // RemoveRange(id) 0x5D1390 Spline_RemoveRange
         if (!need(1)) return false;
         std::erase_if(s.ranges, [&](const auto& r) { return r[2] == arg(0); });
         return true;
@@ -2968,10 +2968,10 @@ std::string Runtime::helpCondition() const {
     return {};
 }
 
-// NtPlayerSensor update (0x77A020): each enabled sensor tests Lara's root against its anchor (0x7799F0: distance^2 <=
-// radius^2, the radius straight from the member's init, in world units) and calls the owner's vt 14 (0x798430: sensor,
+// NtPlayerSensor update (0x77A020 NtPlayerSensor_UpdateAll): each enabled sensor tests Lara's root against its anchor (0x7799F0 NtPlayerSensorInst_TestPlayerInside: distance^2 <=
+// radius^2, the radius straight from the member's init, in world units) and calls the owner's vt 14 (0x798430 ScriptObject_CallSensorCallback: sensor,
 // inside) on entering when its onEnter byte is set and on leaving when onExit is; a oneShot sensor disables itself as
-// it fires (0x779950). [I] tru.exe tests a sensor every other frame; ours every tick.
+// it fires (0x779950 NtPlayerSensorInst_Fire). [I] tru.exe tests a sensor every other frame; ours every tick.
 void Runtime::tickSensors(vec3 lara) {
     if (!anchorAt_ || sensors_.empty()) return;
     std::vector<std::pair<uint64_t, bool>> fired;
@@ -3014,7 +3014,7 @@ void Runtime::tick(const TickInput& in) {
     // Queued messages: the recipients are taken per message (a handler's own Sends wait for the next tick).
     for (auto& msg : std::exchange(messages_, {})) {
         std::vector<int32_t> uids;
-        // 0x5D0670: each referrer of the named channel receives when its mode (the member's first init word) is 1 or 2;
+        // 0x5D0670 MessageChannel_Post: each referrer of the named channel receives when its mode (the member's first init word) is 1 or 2;
         // mode 3 receives only its own posts. Mode 0 only sends.
         auto subscribed = [&](const vm::Instance& in) {
             if (!in.program) return false;
@@ -3037,7 +3037,7 @@ void Runtime::tick(const TickInput& in) {
         for (const int32_t uid : uids) run(uid, 0, args);
     }
     // Clocks (NtClockThread update 0x4A3960): a running clock reaching its alarm fires once (Start and SetAlarm re-arm
-    // it) and calls its owner's corebase prototype-25 slot with the clock (0x7961A0; NsCoreBase bind 0x7B3920).
+    // it) and calls its owner's corebase prototype-25 slot with the clock (0x7961A0 CoreBase_CallClockAlarm; NsCoreBase bind 0x7B3920 NsCoreBase_ScriptType::BindNatives).
     std::vector<uint64_t> alarms;
     for (auto& [key, c] : clocks_)
         if (c.state == 2 && (c.elapsed += float(dt_)) >= c.alarm && !c.fired) c.fired = true, alarms.push_back(key);
@@ -3048,7 +3048,7 @@ void Runtime::tick(const TickInput& in) {
     }
     tickSensors(in.pos);
     fade_ = fade_ < fadeTarget_ ? std::min(fadeTarget_, fade_ + fadeStep_) : std::max(fadeTarget_, fade_ - fadeStep_);
-    // Colour ramps (0x773BF0): the current colour covers dt / remaining of the way to the target each update.
+    // Colour ramps (0x773BF0 ColourRamp_Update): the current colour covers dt / remaining of the way to the target each update.
     for (ColourRamp& c : colourRamps_) {
         const float dt = float(dt_);
         if (c.seconds > dt) c.current += (c.target - c.current) * (dt / c.seconds), c.seconds -= dt;
@@ -3087,7 +3087,7 @@ void Runtime::tick(const TickInput& in) {
         if (o.dead || residentOnly_.contains(o.unit)) continue; // a resident unit is not loaded: nothing in it meets her
         switch (o.kind) {
         case Kind::Volume: {
-            // tru.exe tests the instance's transform now (0x5CD1B0): a volume anchored to a moving host rides it (World::
+            // tru.exe tests the instance's transform now (0x5CD1B0 TriggerVolume_TestPlayer): a volume anchored to a moving host rides it (World::
             // poseAnchored gives it the body; Wine: l2_cliffclimb's deck volume 3852 at its intro + the yacht's motion).
             const bool moved = o.body != glm::mat4(1) || o.offset != vec3(0);
             const bool now = !moved ? inside(o.shape, o.pos, o.rot, p)
@@ -3099,7 +3099,7 @@ void Runtime::tick(const TickInput& in) {
                 if (!o.firstIn) o.firstIn = true, fire(EventKind::FirstIn, o);
                 o.inside = true;
                 fire(EventKind::In, o);
-                // A tracked instance entering (0x5CD520 -> 0x5C8A40): Lara calls prototype 10 (vt 58) with reason 1
+                // A tracked instance entering (0x5CD520 TriggerVolume_TestInstancesInside -> 0x5C8A40 TriggerVolume_UpdateInstanceInside): Lara calls prototype 10 (vt 58) with reason 1
                 // [I: 2/3 = the first update / teleport cases, not distinguished]; soundvolumes set music variable 0x7D.
                 if (o.tracksLara) callback(o.uid, "triggervolumebase", 10, std::array{vm::Value::scalar(1)});
             } else if (!now && o.inside) { // Exit (vt 55)
@@ -3125,7 +3125,7 @@ void Runtime::tick(const TickInput& in) {
             }
             // Receptacles have no use engagement (only kind-5 insert records): l4_ballcourt pole lever 6502 waits for its pole.
             if (o.kind == Kind::Switch && o.state == 0 && pressed && !receptacleGraph(o.name)) {
-                // By the "use" record she engages [O 0x719520 / 0x6F3C60: the record's cylinder and facing cone, three
+                // By the "use" record she engages [O 0x719520 Lara_FindEngagementRecord / 0x6F3C60 Engagement_TestRecord: the record's cylinder and facing cone, three
                 // points of hers; World::engagedUse], whatever is nearer. The reach below is the rule of a Runtime
                 // without a World (TickInput::engagedUse -1) and of switches without a record [I].
                 if (o.useRecords && in.engagedUse >= 0) {
@@ -3144,7 +3144,7 @@ void Runtime::tick(const TickInput& in) {
             break;
         case Kind::Scripted:
             // Lara uses an anim-graph object whose state leaves by the use stimulus (buttress mounts; tru.exe messages
-            // 0x166 / 0x168 -> 0x6B4090 mask 1) [I: reach as switches', measured from any bone's bind position].
+            // 0x166 / 0x168 -> 0x6B4090 AnimGraph_PickUseTransition mask 1) [I: reach as switches', measured from any bone's bind position].
             if (pressed && o.graph && o.graph->set->graph && o.graph->transition < 0 && !o.hidden) {
                 const auto& G = *o.graph->set->graph;
                 const bool usable = std::ranges::any_of(G.states[size_t(o.graph->state)].out,
@@ -3293,7 +3293,7 @@ void Runtime::AudioState::apply(const MusicRequest& r) {
     if (r.function == 2) s = {r.track, true};
     else if (!std::equal(s.track.begin(), s.track.end(), r.track.begin(), r.track.end(),
                          [](char a, char b) { return std::tolower(uint8_t(a)) == std::tolower(uint8_t(b)); }))
-        s = {r.track, false}; // a Load of the slot's own track leaves it as it is (0x593EB0)
+        s = {r.track, false}; // a Load of the slot's own track leaves it as it is (0x593EB0 MusicSlot_RequestTrack)
 }
 
 nlohmann::json Runtime::serialize() const {

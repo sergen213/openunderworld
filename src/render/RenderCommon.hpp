@@ -97,7 +97,7 @@ struct DrawRef { uint32_t mesh, sub; };
 inline scene::Blend drawBlend(const scene::SubMesh& s, float opacity) {
     return opacity < 1 && s.blend == scene::Blend::Opaque ? scene::Blend::Alpha : s.blend;
 }
-// Whether a blended submesh writes depth (SubMesh::depthWrite); fading instances go to the translucent pass (0x50F7C0).
+// Whether a blended submesh writes depth (SubMesh::depthWrite); fading instances go to the translucent pass (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists).
 inline bool drawDepthWrite(const scene::SubMesh& s, float opacity) { return s.depthWrite && opacity >= 1; }
 // Two-sided blended draws go out as two draws in a row, back faces then front faces (rendercap10: every two-sided
 // translucent batch is a D3DCULL_CCW + D3DCULL_CW pair, the mirror view's flipped; BUGS OU-REN-011), so a mesh that
@@ -113,7 +113,7 @@ inline void meshOpacities(std::span<const MeshOpacity> list, size_t meshes, std:
     for (const auto& m : list)
         if (m.mesh < meshes) out[m.mesh] = std::clamp(m.opacity, 0.0f, 1.0f);
 }
-// Batch LOD (scene::MeshData::lodNear / lodFar, tru.exe 0x50F7C0): GpuMesh .lodNear / .lodFar and .lodOffset = the model
+// Batch LOD (scene::MeshData::lodNear / lodFar, tru.exe 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists): GpuMesh .lodNear / .lodFar and .lodOffset = the model
 // centre minus .center at upload. Meshes posed on the CPU (updateVertices moves .center) keep the offset, so the point
 // follows the pose's translation [I: exact for static meshes; a turned pose drifts by the offset's turn].
 template <class GpuMesh>
@@ -180,13 +180,13 @@ void followExterior(std::vector<GpuMesh>& meshes, glm::vec3 eye, const std::opti
 
 // ---- Stream-unit portals (docs/RENDERING.md "Portal clipping") ----
 // One loaded unit: its scene meshes and its portals to other loaded units (world space; `normal` points into this unit,
-// as the StreamUnitPortal +0xF0 normals of l1_seatop, l1_cineseatop, l4_pool and l4_ragnarok_room do).
+// as the StreamUnitPortal +0xF0 normal normals of l1_seatop, l1_cineseatop, l4_pool and l4_ragnarok_room do).
 struct PortalUnit {
     struct Link { size_t to; glm::vec3 quad[4]; glm::vec3 normal; };
     uint32_t firstMesh = 0, meshCount = 0;
     std::vector<Link> links;
 };
-// tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a cdc::ScenePortal of the unit's cell group: a neighbour
+// tru.exe binds every stream portal (0x5CEC60 STREAM_PreStreamIn / 0x5CF070 STREAM_BindPortal) as a cdc::ScenePortal of the unit's cell group: a neighbour
 // is drawn only through its portal. From the camera's unit, depth first through the portals facing the camera, each
 // unit gets the union of its portal paths' screen rects (projected quad bounds, intersected along the path). A camera
 // in a portal of its own unit, or behind it within 1500 units of the quad, sees that neighbour whole; behind it farther

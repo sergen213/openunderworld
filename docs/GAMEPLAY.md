@@ -156,7 +156,7 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
 | PoleHang (grab) | `Hpole_perp_attach_M` (1541) | 45, 1.5 s | ignored | no |
 | PoleHang | `HPole_idleHangPerp` (127); swing `HPole_StartSwing` (143) → `HPole_swing` (146); stop `Hpole_swingstopA` (152) | 30, 1.0 s; 70, 2.33 s → 41, 1.37 s; 41, 1.37 s | none | idle/swing yes |
 | Pole fling | `hpole_perp_fling` (423) | 7, 0.5 s | (−1.1, −382.6, 69.5) not applied (ballistic flight) | no |
-| ClimbUp (obstacles, `Player::tryHurdle` / `tryHurdleDown`) | lara.drm anim requests (blend spaces, the second clip weighted by height / depth): 127 `hurdle_ground_attach_low_50`/`_100`, 128 `_mid_100`/`_150`, 129 `_high_150`/`_200`; 132 `hurdle_low_onto`/`_100`, 133 `hurdle_onto`; 130 `hurdle_low_over`/`_100` (long: `hurdle_over_low_long_50`/`_100`), 131 `hurdle_over`/`_long_100`; 134 / 135 `hurdle_to_ledgeb_low_*` / `_mid_*` (25 / 65 / 100); 139 / 141 / 140 `hurdle_down_*`; 147 / 149 / 148 `*_cancel` | attach 0.17 / 0.33 / 0.57 s; onto 0.3 / 0.8; over 0.5 / 0.6; to_ledgeb 1.0 / 1.13; down 0.3 / 0.63; cancel 0.3 | blended between the request's clips (`PlayerState::clipMix` / `mix`, phase-synced as tru.exe 0x4428A0); onto / down rise scaled to the top / floor, over drawn to her floor, to_ledgeb drawn onto the far hang pose | no |
+| ClimbUp (obstacles, `Player::tryHurdle` / `tryHurdleDown`) | lara.drm anim requests (blend spaces, the second clip weighted by height / depth): 127 `hurdle_ground_attach_low_50`/`_100`, 128 `_mid_100`/`_150`, 129 `_high_150`/`_200`; 132 `hurdle_low_onto`/`_100`, 133 `hurdle_onto`; 130 `hurdle_low_over`/`_100` (long: `hurdle_over_low_long_50`/`_100`), 131 `hurdle_over`/`_long_100`; 134 / 135 `hurdle_to_ledgeb_low_*` / `_mid_*` (25 / 65 / 100); 139 / 141 / 140 `hurdle_down_*`; 147 / 149 / 148 `*_cancel` | attach 0.17 / 0.33 / 0.57 s; onto 0.3 / 0.8; over 0.5 / 0.6; to_ledgeb 1.0 / 1.13; down 0.3 / 0.63; cancel 0.3 | blended between the request's clips (`PlayerState::clipMix` / `mix`, phase-synced as tru.exe 0x4428A0 AnimLayer_PlayPattern); onto / down rise scaled to the top / floor, over drawn to her floor, to_ledgeb drawn onto the far hang pose | no |
 
 - [O] No exe string names these clips; they are the TR8 anim-list debug names in lara.drm. The state → clip choice is
   ours [I]. `ledgeb_*` (braced: feet on the wall) was chosen over `ledgeu_*` (free hang) [I].
@@ -166,44 +166,44 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
   rise takes 0.27 s and ends exactly on the ledge height, ~220 forward, and she runs on. The 121-unit hearth has no
   ledge markup and stays a wall; the 725-high wall at the far end of the left corridor (ledge 973) is taken with a
   standing jump from the rubble in front of it (50 and 101 steps), a ledge grab and a climb-up. Ours
-  (`Player::tryHurdle`). Blend spaces [O-data]: the requests above (object DTP +0x60, 0x24-byte records, `+4` clip list,
-  `+0x10` count; dumped from lara.drm) name heights / depths in cm, 1 cm = 3.1605 units: the exe's own floats
-  158.02501 / 316.05002 / 474.075 / 632.1 (0x707C60, 0x72CCD0, 0x7396E0). Bands (the ledge class table below):
+  (`Player::tryHurdle`). Blend spaces [O-data]: the requests above (object DTP +0x60 animPatterns, 0x24-byte records, `+4` clip list,
+  `+0x10` clipCount count; dumped from lara.drm) name heights / depths in cm, 1 cm = 3.1605 units: the exe's own floats
+  158.02501 / 316.05002 / 474.075 / 632.1 (0x707C60 FreeClimb_RootFromHold, 0x72CCD0 Ledge_WithinDepth316, 0x7396E0). Bands (the ledge class table below):
   low 154.87..312.90 (132 / 130 / 134 / 139), mid ..474.08 (128 / 131 / 135 / 141), high ..635.27 (129 / 133 / 140),
   replacing our old 340 / 650 guesses; the weight is the position on the request's axis. The Wine slab confirms request 132:
   0.267 s = its 0.3 s from start frame 1, ~220 forward = the blend's 237 at 253 high. Clip geometry [O-data, our
   probe]: attach clips have no root motion (mid / high hands end 103 ahead on the edge); `hurdle_over` / `_onto` /
   `_to_ledgeb_mid_*` start in the mid attach's end pose; `_to_ledgeb_*` turn half round and end in the hang pose
   (forward 332 / 459 / 571 for 25 / 65 / 100 cm deep tops); over forward 640 / 860 (low), 594 / 722 (mid); down
-  forward ~310 (low) / ~360. 0x759260 / 0x7594C0 are not the ledge grab: they are the `PSCCF_WallJumpAnticipate` /
+  forward ~310 (low) / ~360. 0x759260 WallJump_Anticipate / 0x7594C0 WallJump_Probe are not the ledge grab: they are the `PSCCF_WallJumpAnticipate` /
   `WallJumpAttach` / `WallJumpCollide` conditions (wrappers 0x763330 / 0x7633E0 / 0x763490).
 - Player state chart [O-data + O] (lara.drm object data = ObjectBase +0xC8 block; dump tool
   openunderworld-work/hurdles/sc.py). Header +0x12508: u16 states 1445, u16 transitions 2374, ptr states[], ptr
   transitions[], ptr events[] (69); the runtime chart object is 8 bytes earlier (0x12500: tru.exe reads +0xC / +0x10
   / +0x14); a second chart at +0x12530 (103 / 203 / 14). State (0x28): +4 s16 anim request (played on entry,
-  0x783470), +6 s16 parent (transitions inherited, 0x787570), +0xA / +0x14 properties `{u16 id, u16 type, u32 value}`,
-  +0xC / +0x18 entry actions (u16 ids into the PSCPF table 0x8B0A50 `{id, f1..f6}`), +0xE / +0x1C transition indices,
-  +0x10 / +0x20 events. Transition (0x14): +0 s16 target, +2 / +8 flags, +4 / +0xC conditions `{s16 kind, s16 id, s16
-  value, u8 negate}` (all must hold, 0x785920); the condition registry is `{id, group, fn}` at 0x8B2CE8 / 0x8B2838.
+  0x783470 ChartRuntime_EnterAnim), +6 s16 parent (transitions inherited, 0x787570 ChartRuntime_FindTransition), +0xA propertyCount / +0x14 properties `{u16 id, u16 type, u32 value}`,
+  +0xC entryActionCount / +0x18 entryActions entry actions (u16 ids into the PSCPF table 0x8B0A50 kLaraChartActionTable `{id, f1..f6}`), +0xE transitionCount / +0x1C transitionIndices transition indices,
+  +0x10 eventCount / +0x20 events. Transition (0x14): +0 s16 target, +2 / +8 flags, +4 / +0xC conditions `{s16 kind, s16 id, s16
+  value, u8 negate}` (all must hold, 0x785920); the condition registry is `{id, group, fn}` at 0x8B2CE8 kLaraChartConditionTable / 0x8B2838 kUpperBodyChartConditionTable.
   For obstacles:
   - Ground locomotion (S724 / S730) runs markup query 96 (property 0x21D). The winning ledge is classed by the ledge
-    markup table (FUN_005D5930 → objdata +0x116B0 → +0x90 / +0x94 = objdata +0x121C0, 18 × `{class, min, max, kind,
-    test}`, evaluated in order by 0x728650; kind 1 / 2 test 0x7260B0 on the floor 94.815 out from the ledge point):
+    markup table (0x5D5930 Player_GetLedgeMarkupClassRecord → objdata +0x116B0 ledgeMarkupTable → +0x90 / +0x94 = objdata +0x121C0 ledgeClassTable, 18 × `{class, min, max, kind,
+    test}`, evaluated in order by 0x728650 Ledge_ClassifyMarkup; kind 1 / 2 test 0x7260B0 Ledge_ClassKindTest on the floor 94.815 out from the ledge point):
     floor 154.87..312.90 / ..474.08 / ..635.27 below the ledge = class 5 / 6 / 7 (up), the same past a ledge she
-    stands on (ledge < 6.33 above her feet, facing it) = 8 / 9 / 10 (down); each also needs test 0 (0x727BF0,
+    stands on (ledge < 6.33 above her feet, facing it) = 8 / 9 / 10 (down); each also needs test 0 (0x727BF0 Ledge_ClearanceTest,
     clearance; we apply its over-the-top and standing-column segments, not its first one [U: frame]). Class 5 on the
     ground → S958 with no attach clip (low onto / over / far-side hang); 6 → wall_collide_mid only; 8 / 9 / 10 →
     S996 / S995 / S994 (requests 139 / 141 / 140). Mid / high (6 / 7) climb only from the jump states (S289, running
     jump S775 → S959 / S957 attach mid / high); a low obstacle jumped at is S958 again. So the jump is required for
     mid / high and not for low (Wine: the 253 slab).
-  - The hurdle parent S954 runs action 0x201 = 0x73DFF0 on entry (tuning objdata +0x530): rays along her heading
+  - The hurdle parent S954 runs action 0x201 = 0x73DFF0 Hurdle_ClassifyPastLedge on entry (tuning objdata +0x530 hurdleTuning): rays along her heading
     from 6.32 behind the ledge point to 474.08 past it at 237.04 and then 31.61 above it (a hit within 237.04 = class
     −1, beyond = 1); else a down ray 353.3 past the point from 37.9 above to 53.7 below it: a top = 1 (onto); none →
     query 100 for a ledge along the far end: found = 2 (hang on the far side) unless a floor lies within 632 below 158
-    past it (then 0), not found = 0 (over). Condition 0x1D1 (player +0x6C) then picks S971 / S981 (0 over), S974 /
+    past it (then 0), not found = 0 (over). Condition 0x1D1 (player +0x6C hurdleClass) then picks S971 / S981 (0 over), S974 /
     S980 (1 onto), S966 / S983 (2, jump target a ledge); −1 falls through to onto. 3 / 4 / 5 are the same with flair
-    clips when 0x72F360 finds room (not played).
-  - Positioning: anim target 0x273 (0x73DD70, property 0x19A = 627): root at the ledge point + property 0x119 out
+    clips when 0x72F360 Hurdle_CheckFlairRoom finds room (not played).
+  - Positioning: anim target 0x273 (0x73DD70 Player_AnimTargetHurdleAlign, property 0x19A = 627): root at the ledge point + property 0x119 out
     (S954: 86.94) at her own height (0x11A = 0); down (S997): on the line, heading the normal + 180 (0x11C).
   - Blend axes (properties 0x0E5..0x0EA, floats): attach / onto / down 158.1..316.2 / 316.2..474.1 / 474.1..632.2 by
     height; far-side hang 79.06 / 205.4 / 316.2 by depth; over 316.2..632.2 × 158.1..316.2 (which distance the first
@@ -213,7 +213,7 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
   instead of the line (l4_pool rock 1253's sits up to ~180 back from the face: its floor 94.8 out is the rock top, so it
   is no hurdle at all — a standing jump grabs it, as `GameReal.PoolRockGrabNotHurdle`). [U]: query 96's reach (ours:
   the root within radius + 40 of the face, radius + 120 jumping) — the query sweep is v·t + ½gt² over 40 frames with v
-  from her velocity scaled by player +0x6E4 (DiceJumps), not measured yet; the far-ledge search radius of query 100.
+  from her velocity scaled by player +0x6E4 velocityScale (DiceJumps), not measured yet; the far-ledge search radius of query 100.
 - [O] The air clips have no root motion: flight is physics-driven (below). There is no `ledgeb_left` or
   `ledgeb_jump_left`; [I] the game probably mirrors the right clips. We play the right clips for both sides.
 - Clips whose root rotates (`drop_to_ledgeb`, `bbeam_walk_turn180`, `ledgeb_jump_back`, `ng_turn_center`) turn the
@@ -235,44 +235,44 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
 |---|---|---|
 | Unit scale | 3.1605 units = 1 cm | [O] hair chain converts m/s² with `* 100 * 3.1605 / 30 / 30` (`decomp_all.c` ~line 73478) |
 | Simulation tick | 1/60 s fixed, render interpolated | ours; exe uses variable `timeMult = dt / 33.3 ms` (TIMING.md) |
-| Gravity | 5.72443 units/frame² at 30 Hz = **5151.99 units/s²** (≈ 16.3 m/s²) | [O] bit pattern 0xC0B72E88 passed to the gravity setters 0x70E100 / 0x70E050 (27 occurrences); literal −5.72443 in the jump-to-target solver `FUN_0073EDC0` |
-| Air integration | `pos += v·t + a·t²/2; v += a·t` | [O] `FUN_005DB370` (Instance +0x2A0 velocity, +0x2B0 acceleration); ported exactly, so results do not depend on the step |
+| Gravity | 5.72443 units/frame² at 30 Hz = **5151.99 units/s²** (≈ 16.3 m/s²) | [O] bit pattern 0xC0B72E88 passed to the gravity setters 0x70E100 Instance_SetGravityResetVelocity / 0x70E050 Instance_SetGravityAndVelocity (27 occurrences); literal −5.72443 in the jump-to-target solver `0x73EDC0` Player_ReaimJumpToTarget |
+| Air integration | `pos += v·t + a·t²/2; v += a·t` | [O] `0x5DB370` Instance_IntegrateVelocity (Instance +0x2A0 velocity, +0x2B0 acceleration); ported exactly, so results do not depend on the step |
 | Terminal fall speed | none | [O] no clamp of zVel found; we do not clamp |
-| Walk / run speed | root motion: 348 / 1274 units/s | [O] clips above; [O] "ART WARNING: Walk-onto-slope animation covers no distance!" (0x73FE10) shows ground locomotion is animation-driven; [O] physics mode 3 (ground) is not integrated by 0x715340 |
+| Walk / run speed | root motion: 348 / 1274 units/s | [O] clips above; [O] "ART WARNING: Walk-onto-slope animation covers no distance!" (0x73FE10 Player_AnimTargetWalkOntoSlope) shows ground locomotion is animation-driven; [O] physics mode 3 (ground) is not integrated by 0x715340 Physics_UpdateInstanceMode_guess |
 | Jump take-offs | standing, no stick: **1441.2** up (apex 201.6, 0.56 s air), leaving the ground when `ng_standing_jump` ends (its whole 10 frames, 0.33 s: the request starts it at start − blend = 0); stick held at the press (or pushed during the standing take-off: chart S248's T280): **1499.1** up + **1200** along the stick, 8 frames after the press, running on 128 under `ng_run_start`'s root motion meanwhile; running: **1275.9** up + **1974.9** forward (apex 158, 0.50 s air) after `ng_running_jump_forwards` (2 frames); the stick behind her (> 1.75 rad from her heading): she turns round and takes the running jump; to a side: the standing stick jump that way (units/s) | [O-runtime] tru.exe under Wine, `wmem trace` of Instance +0x20 position / +0x2A0 velocity (Lara-local, units per 30 Hz frame: 48.04 / 49.97 + 40.00 / 42.53 + 65.83; take-off 359 / 290 / 109 ms after the press, back + jump 121 ms; horizontal speed constant in the air), l3_main_bedroom start, traces openunderworld-work/screens/stairs `j_*.txt`; docs/REFERENCE_COMPARISON.md M13. [I] the stick jump's run-up taken as the run start's root motion (`Tuning::stickJumpFrames`) and the 1.75 rad back threshold (our turn-in-place threshold); free leaps (back off a ledge, pole fling without a target, slide jump) reuse these speeds [I]. Off a balance beam the stick jump has no run-up [I] |
-| Capsule | radius **79.01**, top **489.2** (height 512) | [O-runtime] tru.exe under Wine, Lara's Havok proxy (instance +0x288) while standing: radius +0x65C = 79.0139, cylinder +0x660 = 189.633 (targets +0x6B0 / +0x6B4 equal: steady), centre 315.4 above the feet (proxy +0x648 vs Instance +0x28), so the capsule spans 141.6..489.2; swimming it is 80 / 228. 0x490E60 steps radius / cylinder towards those targets by ≤ 20 / 40 per frame; 0x7018E0 creates it (`FUN_0049a410(inst, 100.0, …, 28.82, …)`); [U] which data sets the per-state targets. Height [O] player data +0x10 = 512.01 (used as Lara's height: ×0.5 centre, ×0.75 head, capsule test `FUN_007144b0(pos, height, …)`), TRLAU-menu-hook `GeneralAttributes.height` [I name]. Ours: on the ground the capsule's bottom is the step height (110), not 141.6, so the 121-unit hearth stops her one radius short (tru.exe: 38..72 short, pushed to and fro, trace t2); what stops tru.exe there [U] (the proxy's bottom clears it). Walls climbed / hung on keep the root 100 out (`wallOffset`) [I] |
+| Capsule | radius **79.01**, top **489.2** (height 512) | [O-runtime] tru.exe under Wine, Lara's Havok proxy (instance +0x288 havokProxy) while standing: radius +0x65C = 79.0139, cylinder +0x660 = 189.633 (targets +0x6B0 targetRadius / +0x6B4 targetCylinder equal: steady), centre 315.4 above the feet (proxy +0x648 vs Instance +0x28 posZ), so the capsule spans 141.6..489.2; swimming it is 80 / 228. 0x490E60 PlayerProxy_Resize steps radius / cylinder towards those targets by ≤ 20 / 40 per frame; 0x7018E0 PlayerProxy_Create creates it (`FUN_0049a410(inst, 100.0, …, 28.82, …)`); [U] which data sets the per-state targets. Height [O] player data +0x10 = 512.01 (used as Lara's height: ×0.5 centre, ×0.75 head, capsule test `FUN_007144b0(pos, height, …)`), TRLAU-menu-hook `GeneralAttributes.height` [I name]. Ours: on the ground the capsule's bottom is the step height (110), not 141.6, so the 121-unit hearth stops her one radius short (tru.exe: 38..72 short, pushed to and fro, trace t2); what stops tru.exe there [U] (the proxy's bottom clears it). Walls climbed / hung on keep the root 100 out (`wallOffset`) [I] |
 | Step up / down | **110 / 110** units: the root takes the floor height under it within ±110 (capsule slide starts 110 above the feet), so 97..100-unit stair risers are climbed and descended walking or running without a fall | [O-runtime] tru.exe under Wine (`wmem trace`/`tp`, l3_main_bedroom, unit offset ours + (9622, 333, −2977)): running up the manor staircase (risers 97..100, treads 186) her z jumps by each riser exactly as the root crosses the riser line, at unchanged run speed; the 121-unit hearth edge beside the start stops her ~56 units short. [I] 110 is between the two. [O-runtime] Lara's Havok proxy (instance+0x288) capsule: radius 79.01 (+0x65C), cylinder 189.63 (+0x660), centre 315.4 above the feet (+0x640): its bottom is 141.6 up, so the 121 block is not the capsule; which probe stops her is [U]. Our capsule stays radius 100 [I]. Regression: `GameReal.StairsWalkAndRunUpAndDown` (every riser of seven units' staircases, the bedroom flight up and down, the hearth) |
-| Walkable slope | by face: unflagged faces of normal z ≥ cos 52° = 0.6157 are stood on; faces with client flag 0x0004 / 0x0040 are slid down between 52° and 28° (normal z 0.6157..0.8829) and stood on when flatter; 0x0020 faces are never too steep, 0x0100 faces are stood on however steep. A too-steep face is still stood on when one of four probes 60 units around the root finds a standable face within 20 units of its height (bumps, seams) | [O] tru.exe ground check 0x5DCE20 with lara.drm player data shorts +0x100C = 28, +0x100E = 52 and the face's client flags; [O-runtime] Wine ramp series in l2_junglehub (section "Slopes and slides"). [I] the four-probe exception (ours) |
+| Walkable slope | by face: unflagged faces of normal z ≥ cos 52° = 0.6157 are stood on; faces with client flag 0x0004 / 0x0040 are slid down between 52° and 28° (normal z 0.6157..0.8829) and stood on when flatter; 0x0020 faces are never too steep, 0x0100 faces are stood on however steep. A too-steep face is still stood on when one of four probes 60 units around the root finds a standable face within 20 units of its height (bumps, seams) | [O] tru.exe ground check 0x5DCE20 Instance_GroundCheck with lara.drm player data shorts +0x100C slideMinAngle = 28, +0x100E maxWalkAngle = 52 and the face's client flags; [O-runtime] Wine ramp series in l2_junglehub (section "Slopes and slides"). [I] the four-probe exception (ours) |
 | Slide | on a slide-flagged face: along the fall line at 35..45 units per 30 Hz frame (1050..1350 units/s) by the slope angle 29°..51°, approached at 2250 (up) / 4500 (down) units/s²; on a too-steep floor (normal z 0.3..0.6157): accelerated by gravity along the slope (g·sinθ), no friction, no cap; the descent rate is carried into a fall | [O] slide controller 0x73FF50 with the props of chart group S814 (0x204 / 0x205 / 0x1FE / 0x1FF); [O-runtime] Wine: +1.25 units per frame each 60 Hz tick, steady 35.0 .. 43.8 per frame on twelve 0x0004 faces of 28.4° .. 48.3° in l2_junglehub (the 29°..51° range is their fit); l3_main_bedroom roof, normal z 0.45, trace slide1.txt: speed 51.0 → 69.0 → 91.3 units per 30 Hz frame over 0.25 s = ~4.7k units/s² against g·sin 63.3° = 4601, no cap up to 2738 units/s. [I] the 0.3 lower bound |
 | Edge slide-off | a capsule resting on an edge corner (floor-like contact, no floor under the root) gets ≥ 200 units/s outwards | [I] ours (fixes the Fall/Land alternation walking slowly off a ledge) |
-| Crouch capsule height | **260** | [O] player data +0x14 |
+| Crouch capsule height | **260** | [O] player data +0x14 crouchHeight |
 | Turn rate (walk/run steering, swimming) | 6 rad/s; swimming (surface and under water): her heading's angle off the view line (the look point's, Camera look point row) runs to the stick's at **1.755 rad/s** (a turning camera carries her with it), and in the world she turns at most **2765 / speed** rad/s (**117.5°/s** at full swim speed) | [I] from `ng_turn_center`; turning in place uses the clip's root rotation instead (above). [O-runtime] swim: tru.exe under Wine (2026-11-16, Forward + Right / Left held, camera free; `w2/WineMeasure/s1/swim-turn.txt`, `s2/under-turn.txt`, heading +0x38 against the camera-to-pivot line): the angle off that line changes 3.3° a 33 ms sample (95..97°/s over the first 0.2 s of the press, 101..103°/s on the release) while the world rate goes 96 → 118°/s on the press and 57 → 92°/s on the release; the press tops out at 118..123°/s at 1290..1340 units/s (camfollow-wine/turn1.txt: 117.5°/s at full speed, faster from a slow swim) [I: the 1 / speed form; the rate is the run loop's 1.755 rad/s]. The circle settles at 46.7 / 46.4°/s (48.3 / 48.0 under water) 42.1° off the camera-to-pivot line but **44.5° off the view** (camera +0x160; 2026-11-20, `w2/Swim9/s3/under-turn.txt`, `s4/swim-turn-long.txt`: 46.8°/s both ways, 42.3 off the line, 44.45 off the view): the stick is read against the view. Ours: `Player::swim` (`swimTurn`), `World::stickYaw`, `Game.SwimCircleTurnsLikeTru` (46.2 / 47.2°/s, 42.2° off the line) |
-| Ledge grab | hands from 60 units short of the line to anywhere over it (the root on her side; within 60 along it past its ends), ledge between hand height −40 and +10, falling, facing the ledge (cos ≥ 0.5), **−2232.5 ≤ zVel ≤ 1545.6 units/s** [I: the window is the one below, from the wall-jump test]; a standing jump whose query (q2) class tests meet a ledge more than 635.27 over her feet instead leaps straight onto its hang (`Player::standJumpToLedge`: line within 424.5, 782 / 830 ones out to 424, 892 / 907 ones only within ~108; see "Air-grab window") [O] | Correction (2026-10-31): 0x759260 / 0x7594C0 are the state-chart conditions `PSCCF_WallJumpAnticipate` / `WallJumpAttach` / `WallJumpCollide` (registry 0x8B2840; wrappers 0x763330 / 0x7633E0 / 0x763490 name them), not the ledge grab. What they do [O]: zVel window `−byte[data+0x834]·5.72443 ≤ zVel ≤ byte[data+0x833]·5.72443` (bytes 13 and 9, units per 30 Hz frame); 0x758DD0 gives the pelvis (segment 1) position and its prediction N frames ahead (N = byte +0x820 = 0, resp. +0x821 = 3), both raised by int +0x824 (**+63**), swept with collision query 0x4935F0 (mask 0x2C19E7); a kind 3 / 5 hit accepted by 0x5D3BA0 / 0x758F70 is repeated at int +0x828 (**−158**); 0x7591E0: no floor within int +0x82C (**31**) below the root; 0x758B00: within float +0x838 (**951.3**) of player-state +0x9C0. The ledge grab's own test is in the state chart (not decoded) [U] |
+| Ledge grab | hands from 60 units short of the line to anywhere over it (the root on her side; within 60 along it past its ends), ledge between hand height −40 and +10, falling, facing the ledge (cos ≥ 0.5), **−2232.5 ≤ zVel ≤ 1545.6 units/s** [I: the window is the one below, from the wall-jump test]; a standing jump whose query (q2) class tests meet a ledge more than 635.27 over her feet instead leaps straight onto its hang (`Player::standJumpToLedge`: line within 424.5, 782 / 830 ones out to 424, 892 / 907 ones only within ~108; see "Air-grab window") [O] | Correction (2026-10-31): 0x759260 WallJump_Anticipate / 0x7594C0 WallJump_Probe are the state-chart conditions `PSCCF_WallJumpAnticipate` / `WallJumpAttach` / `WallJumpCollide` (registry 0x8B2840 kUpperBodyChartConditionTable_Entry0Fn; wrappers 0x763330 / 0x7633E0 / 0x763490 name them), not the ledge grab. What they do [O]: zVel window `−byte[data+0x834]·5.72443 ≤ zVel ≤ byte[data+0x833]·5.72443` (bytes 13 and 9, units per 30 Hz frame); 0x758DD0 WallJump_PredictPelvisPos gives the pelvis (segment 1) position and its prediction N frames ahead (N = byte +0x820 = 0, resp. +0x821 = 3), both raised by int +0x824 (**+63**), swept with collision query 0x4935F0 Collision_CastSegment (mask 0x2C19E7); a kind 3 / 5 hit accepted by 0x5D3BA0 WallJump_FaceIsWall / 0x758F70 WallJump_AcceptWallFace is repeated at int +0x828 (**−158**); 0x7591E0 WallJump_CheckNoFloorBelow: no floor within int +0x82C (**31**) below the root; 0x758B00 WallJump_CheckReachFromJumpStart: within float +0x838 (**951.3**) of player-state +0x9C0. The ledge grab's own test is in the state chart (not decoded) [U] |
 | Ledge targets (drop to hang, hang jumps) | the hang side must drop > 200 within 240 units of the ledge line | [I] ours; l4_pool's ledge 1253 sits up to ~180 inside the collision top, so a fixed 60-unit probe misses the drop |
 | Balance beam | root within 30 (x/y and z) of a type-14 line, heading within 45° of it from the ground (any heading from the air); walk 140 units/s (clip) | [I] attach distances ours; [O] markup type 14 = MUD 0x10000 BALANCEBEAM |
-| Jump assist | at take-off, of the jump-landing (2) and beam (14) lines the point nearest the natural landing (at its height) within **300** becomes the landing: horizontal velocity = Δxy / flight time, vertical unchanged | [O] solver 0x73EDC0: `v = (target − pos − ½·g·t²) / t` with g = −5.72443/frame², re-aimed every frame with the remaining time (0x751D10, player-state +0x77C) at the markup in +0xA64 whose MUD flags match 0x20830000 (jump landing, rail slide, perch, balance beam); speed cap player data +0xC10 = 18963 (never reached). [I] the 300 radius and solving the assist once at take-off. The ground jumps aimed at a ledge or perch (`aimGroundJump`) keep their target and re-aim at it every tick with the time left, the target led by its markup's velocity (0x6EC930) and the speed clamped to the query's +0xD4 else +0xC10 (every query has -1: 18963.34 a frame) [O decomp, lara.drm; `Player::reaimJump`]. Ground jumps: the take-off state's query (S248 standing q2, S245 / S247 q43, S249 running q26) meets ledges as the "Jump query hit test" (`Player::ledgeOnArc`, `aimGroundJump`) — its own arc's capsule — and the flight is re-aimed onto the hang pose by the hit frame; only ledges 158 or more over the root count [I: lower ones are landed on, vaulted or hurdled]. The same record (0x2AB8C) admits perches in its entry 3 (types 2 / 13) [O-data], and 0x6FC6B0's wall test passes them (it tests only MUD 0x40000000 ledges) [O decomp]: ours sweeps perches for it, met by the root's arc at their nearest point, the flight re-aimed onto the perch by the hit frame [I: the perch's own markup record is not decoded] — l1_baldrs_sideroom ledge 35 -> perch 30, 1618 out and 135 up (`ch04_column_hall_perches`). Standing jumps at higher ledges (635..907 over her feet, up to ~410 out) are a straight 11-tick leap onto the hang ("Air-grab window", `Player::standJumpToLedge`). Wine: under the prologue slab (ledge 974, 1100 ahead) a running jump left at the plain 65.83 (no re-aim); the reach q26 gives a running jump (l2_junglehub ledge 851, `GameReal.JunglehubRunningJumpReachesHigherLedge`) is [I] |
-| Hang jumps | from a hang (up: stick forward/neutral, no top to climb; back turns her round): the first ledge met by the hang jump query from the attach point — q10 up (from 79 out, 75.85 up a frame, coming down, cone 65°, record 0x2A9EC), q7 / q8 sides (from 474.1 under and 63.21 out, the hands' arc from the attach point, 70.80 aside + 34.77 up, cone 45°, the hit **553** or more aside, record 0x2AA4C), q9 back (the same starts, 57.33 out + 42.54 up, cone 90°, record 0x2A9EC); classes 6 and 8..13 refused ("Jump query hit test"). Back / side play their take-off clip first (root motion), then launch: vertical speed **75.85 / 34.77 / 42.54** a frame (up / side / back), flight time when that rise and fall reaches the target's height (rising for a target above), horizontal speed set to arrive exactly on its hang pose; a target above that arc rises 60 above the higher end. With nothing to jump to: back / side leap off at **53.73 out / 70.80 aside + 34.77 up** a frame after the clip | [O-runtime] free leaps: tru.exe under Wine, l3_main_bedroom ledge 973 (`GameReal.HangLeapsMatchTruTraces`): back leaves 0.23 s after the clip starts, 61.6 out and 32.2 up of the hang, rise 105.6, 932 to the corridor floor in 0.578 s; right leaves after ~0.15 s, ~122 aside, turned a quarter round, 70.80 + 34.77 (= queries q7 / q8). [O-data] launch speeds of the jump queries q10 / q7 / q8 / q9 (lara.drm, states S254 / S257 / S259; dice/queries.py), solver 0x73EDC0. [O-data] the queries, their records and test lists (decoded, tru.exe 0x7296C0 / 0x728F00); [I] the attach point = the ledge point she hangs from, flight time (the exe times it by the query arc's first markup box hit) |
+| Jump assist | at take-off, of the jump-landing (2) and beam (14) lines the point nearest the natural landing (at its height) within **300** becomes the landing: horizontal velocity = Δxy / flight time, vertical unchanged | [O] solver 0x73EDC0 Player_ReaimJumpToTarget: `v = (target − pos − ½·g·t²) / t` with g = −5.72443/frame², re-aimed every frame with the remaining time (0x751D10 Jump_RefineTargetVelocity_guess, player-state +0x77C jumpTimeLeft) at the markup in +0xA64 jumpTargetMarkup whose MUD flags match 0x20830000 (jump landing, rail slide, perch, balance beam); speed cap player data +0xC10 = 18963 (never reached). [I] the 300 radius and solving the assist once at take-off. The ground jumps aimed at a ledge or perch (`aimGroundJump`) keep their target and re-aim at it every tick with the time left, the target led by its markup's velocity (0x6EC930 Markup_GetOwnerPointVelocity) and the speed clamped to the query's +0xD4 else +0xC10 (every query has -1: 18963.34 a frame) [O decomp, lara.drm; `Player::reaimJump`]. Ground jumps: the take-off state's query (S248 standing q2, S245 / S247 q43, S249 running q26) meets ledges as the "Jump query hit test" (`Player::ledgeOnArc`, `aimGroundJump`) — its own arc's capsule — and the flight is re-aimed onto the hang pose by the hit frame; only ledges 158 or more over the root count [I: lower ones are landed on, vaulted or hurdled]. The same record (0x2AB8C) admits perches in its entry 3 (types 2 / 13) [O-data], and 0x6FC6B0 Markup_TestApproachSide's wall test passes them (it tests only MUD 0x40000000 ledges) [O decomp]: ours sweeps perches for it, met by the root's arc at their nearest point, the flight re-aimed onto the perch by the hit frame [I: the perch's own markup record is not decoded] — l1_baldrs_sideroom ledge 35 -> perch 30, 1618 out and 135 up (`ch04_column_hall_perches`). Standing jumps at higher ledges (635..907 over her feet, up to ~410 out) are a straight 11-tick leap onto the hang ("Air-grab window", `Player::standJumpToLedge`). Wine: under the prologue slab (ledge 974, 1100 ahead) a running jump left at the plain 65.83 (no re-aim); the reach q26 gives a running jump (l2_junglehub ledge 851, `GameReal.JunglehubRunningJumpReachesHigherLedge`) is [I] |
+| Hang jumps | from a hang (up: stick forward/neutral, no top to climb; back turns her round): the first ledge met by the hang jump query from the attach point — q10 up (from 79 out, 75.85 up a frame, coming down, cone 65°, record 0x2A9EC), q7 / q8 sides (from 474.1 under and 63.21 out, the hands' arc from the attach point, 70.80 aside + 34.77 up, cone 45°, the hit **553** or more aside, record 0x2AA4C), q9 back (the same starts, 57.33 out + 42.54 up, cone 90°, record 0x2A9EC); classes 6 and 8..13 refused ("Jump query hit test"). Back / side play their take-off clip first (root motion), then launch: vertical speed **75.85 / 34.77 / 42.54** a frame (up / side / back), flight time when that rise and fall reaches the target's height (rising for a target above), horizontal speed set to arrive exactly on its hang pose; a target above that arc rises 60 above the higher end. With nothing to jump to: back / side leap off at **53.73 out / 70.80 aside + 34.77 up** a frame after the clip | [O-runtime] free leaps: tru.exe under Wine, l3_main_bedroom ledge 973 (`GameReal.HangLeapsMatchTruTraces`): back leaves 0.23 s after the clip starts, 61.6 out and 32.2 up of the hang, rise 105.6, 932 to the corridor floor in 0.578 s; right leaves after ~0.15 s, ~122 aside, turned a quarter round, 70.80 + 34.77 (= queries q7 / q8). [O-data] launch speeds of the jump queries q10 / q7 / q8 / q9 (lara.drm, states S254 / S257 / S259; dice/queries.py), solver 0x73EDC0 Player_ReaimJumpToTarget. [O-data] the queries, their records and test lists (decoded, tru.exe 0x7296C0 Player_MarkupSearch / 0x728F00 MarkupQuery_EvalEntryTests); [I] the attach point = the ledge point she hangs from, flight time (the exe times it by the query arc's first markup box hit) |
 | Poles | types 4 (`pole`) and 6 (`horizpole`); hands (pole pose) within 60 of the axis, rising or falling within the ledges' zVel window, from 40 below to **138** above the axis, facing across it (cos ≥ 0.5). Fling (and pole-top jumps forward / back): to the nearest pole or ledge 300..1800 ahead (±300 aside, ±500 height) in **23.5** frames — a pole's / a bare ledge's hang, a ledge with a floor on top: landing on the ledge's point (the launch solves to it, `polefid2/mhsw.txt`) — else q33's free leap | [I] ours; the 138 [O-data, I meaning]: `Hpole_perp_attach_M` starts with the hands 481 above the root against the pole pose's 619, so the catch pulls her down 138 onto the hang (a standing stick jump at the measured speed passes l4_traprooms pole 1336 with the pole-pose hands 62 above it); l4_traprooms' poles are 1264 apart; [O] the markup's matrix carries real translations there (COLLISION.md) |
-| Water probe | box ±221 × ±221 × ±572 centred 320 above the feet | [O] shorts data+0xC3E/+0xC40/+0xC42 (221, 572, 320), box overlap against each water volume box in 0x710A20; the highest surface wins |
-| Swim speed | **1348.6 units/s** (surface and under water). tru.exe 0x755A00 ramps a swim speed (player globals +0x8E8) at the state's accel / decel (chart properties 0x1FE / 0x1FF) and moves the velocity **a quarter** of the way to heading x that speed every 30 Hz frame (player data +0x240 = 0.25, passed with the difference to 0x6E6FE0) [O]; ours ramps at **2800 units/s²** up, **7000 units/s²** down (fitted through that lag), so the velocity trails her heading in a turn by atan(turn rate / 8.63 s⁻¹) and dips in speed | [O-runtime] tru.exe under Wine (l2_cliffclimb sea, traces swim_l2b / swim_l2c): 44.95 units per 30 Hz frame at full stick both at the surface and after a dive; from rest 0.54 → 8.3 → 33.1 → 44.3 per frame at 0.05 / 0.2 / 0.5 / 0.87 s (ours 1.1 / 10.4 / 36.5 / 44.6), after the release 44.6 → 21.6 in 0.18 s (ours 22.1). In a steady turn the velocity trails the heading by **5.4°** at 46.5°/s (surface) and **5.6°** at 48.2°/s (under water), 12.8° and rising in the 118°/s press (`w2/WineMeasure/s1/swim-turn.txt`, `s2/under-turn.txt`, velocity +0x2A0); the 0.25 lag gives 5.4 / 5.6 / 13.4. The old 562 (root speed of `swim_surfaceidle_to_swim` / `swim_surfacedive`) was the clips', not the controller's |
-| Swim depth | water at least **391** deep (surface − floor) is swum, shallower walked | [O] tru.exe 0x700530 → 0x5D77E0 → 0x5D3860 classes the water with lara.drm player data shorts +0xAC/+0xAE/+0xB0/+0xB2 = 154 / 391 / 391 / 948 (every outfit): floor depth < 154 → 0x200, < 391 → 0x100 (wading), else 0x40 (at the surface) / 0x20 (root ≤ 391 under) / 0x10 (≤ 948 under); dry 0x400; stored at player +0x8EC (query 9, SCCondFunction_InWater 0x7824F0 tests 0x400 / 0x4800 / 0x3000). Ours: class 0x100 plays `wading_idle` / `wading_walk` (walk pace at any stick), landing in it `swim_land_wading`, standing up into it from swimming `swim_to_wade`; class 0x200 keeps the on-foot clips [I: the wading graph; `wading_walk_low`, the wading turns, jumps and combat clips unused] (`Game.WadingClipsAtTheDecodedDepth`) |
+| Water probe | box ±221 × ±221 × ±572 centred 320 above the feet | [O] shorts data+0xC3E waterProbeHalfXY/+0xC40 waterProbeHalfZ/+0xC42 waterProbeCentreZ (221, 572, 320), box overlap against each water volume box in 0x710A20 Player_FindWaterVolume; the highest surface wins |
+| Swim speed | **1348.6 units/s** (surface and under water). tru.exe 0x755A00 PSCAF_AnalogLocomotionVelocity_Update ramps a swim speed (player globals +0x8E8 swimSpeed) at the state's accel / decel (chart properties 0x1FE / 0x1FF) and moves the velocity **a quarter** of the way to heading x that speed every 30 Hz frame (player data +0x240 turnRate = 0.25, passed with the difference to 0x6E6FE0 Controller_SetParams) [O]; ours ramps at **2800 units/s²** up, **7000 units/s²** down (fitted through that lag), so the velocity trails her heading in a turn by atan(turn rate / 8.63 s⁻¹) and dips in speed | [O-runtime] tru.exe under Wine (l2_cliffclimb sea, traces swim_l2b / swim_l2c): 44.95 units per 30 Hz frame at full stick both at the surface and after a dive; from rest 0.54 → 8.3 → 33.1 → 44.3 per frame at 0.05 / 0.2 / 0.5 / 0.87 s (ours 1.1 / 10.4 / 36.5 / 44.6), after the release 44.6 → 21.6 in 0.18 s (ours 22.1). In a steady turn the velocity trails the heading by **5.4°** at 46.5°/s (surface) and **5.6°** at 48.2°/s (under water), 12.8° and rising in the 118°/s press (`w2/WineMeasure/s1/swim-turn.txt`, `s2/under-turn.txt`, velocity +0x2A0); the 0.25 lag gives 5.4 / 5.6 / 13.4. The old 562 (root speed of `swim_surfaceidle_to_swim` / `swim_surfacedive`) was the clips', not the controller's |
+| Swim depth | water at least **391** deep (surface − floor) is swum, shallower walked | [O] tru.exe 0x700530 Player_UpdateWaterClass → 0x5D77E0 Water_ClassifyInstanceDepth → 0x5D3860 Water_GetDepthClass classes the water with lara.drm player data shorts +0xAC wadeDepth/+0xAE depthClass1/+0xB0 depthClass2/+0xB2 diveDepth = 154 / 391 / 391 / 948 (every outfit): floor depth < 154 → 0x200, < 391 → 0x100 (wading), else 0x40 (at the surface) / 0x20 (root ≤ 391 under) / 0x10 (≤ 948 under); dry 0x400; stored at player +0x8EC waterClass (query 9, SCCondFunction_InWater 0x7824F0 tests 0x400 / 0x4800 / 0x3000). Ours: class 0x100 plays `wading_idle` / `wading_walk` (walk pace at any stick), landing in it `swim_land_wading`, standing up into it from swimming `swim_to_wade`; class 0x200 keeps the on-foot clips [I: the wading graph; `wading_walk_low`, the wading turns, jumps and combat clips unused] (`Game.WadingClipsAtTheDecodedDepth`) |
 | Swim sprint | **1.2 × swim speed = 1618.3 units/s** while Shift is held (surface and under water), same ramps; stamina shared with the run sprint (`sprintSeconds` 9.7, `sprintResume` 0.9); at exhaustion the exhausted clip plays once at normal speed without refill | [O-runtime] tru.exe under Wine (l2_cliffclimb sea, 2026-10-30; player velocity +0x2A0, traces in openunderworld-work/scratch/swimsprint): 53.94 units per 30 Hz frame sprinting vs 44.95, at the surface and ~2000 under it; 44.8 → 53.4 in 0.36 s after the press; with Shift held 9.95 s of sprint, then 2.13 s at 44.95 and 0.95 s bursts (the run sprint's 9.5..9.9 / 2.2 / 0.9 s). Clips [O-runtime, rms 18.7 vs 21+ for any other clip, z of the body bones over 14 snapshots]: the surface sprint pose fits `swim_surface_sprint_forward` (= `swim_sprint_butterfly`), lara.drm request 896; under water request 934's `swim_submerged_sprint` [I: pose not compared]. Ours: `Tuning::swimSprintFactor`, `Player::swim` |
-| Water entry (from the air) | in when the root passes the volume's **top** (no waves); first frame: velocity alone; then each 60 Hz frame velocity **× 0.875** (all axes, trapezoid), the root pulled to **44.1** under the waves (up ≤ **15**, down ≤ **41.09** a frame; pushed down ≤ **15** while over the waves); swan dive: **−50** a frame for **0.2 s** + `swim_swan_land`'s root, no pull up | [O-runtime] tru.exe under Wine 2026-11-15 ("Water entry" below); [O] actions 1301 / 1302 = 0x76D710 / 0x75DC20 |
-| Breath | **4000 frames = 133.3 s** under water (**× 1.5** drain in the under-water sprint; **no drain with scuba gear**, "Water moves"), refilled from empty in **60 frames = 2 s**; once spent, **10 %** of max health (damage type 3) every **20 frames** (every other one lands: 40) | [O] tru.exe 0x755230 (under water, while state-chart variable 0x322 is set) / 0x756C40 (surfacing: a spent meter restarts at 0; sounds +0x94 / +0x98 = 962 / 963 [U: not played]): player data +0xF8 / +0xFA / +0xFC / +0xFE; the HUD gets the percent (0x5D5100(0x2E)), death type 8 (ours: `death_drown` when the periodic damage kills her in the water [I]). Buoyancy of bodies: water density 4.556e-5 kg/unit³ = 1000 kg/m³, linear drag 0.5, angular 0.01 (0x69D350 defaults, scaled per object by physics property bytes [I: 1], 0x6AD070). Ours: `physics::Scene::setWater` gives every loose body in a volume Jolt's `ApplyBuoyancyImpulse` with factor 1000 × volume / mass, drag 0.5 / 0.01 and the current as the fluid velocity (`Physics.LooseBodiesFloatOrSinkInWater`); ragdolls not [U] |
-| Fall damage | 0 up to **1280.03**, linear to 500 at **1817.32**, linear to 1000 (= death) at **2215.55**, death above | [O] floats data+0x4C/+0x50/+0x54 and the curve 0x6F1790; height = z on becoming airborne (player +0x6DC, set on FallState entry 0x75C550) − landing z; applied on landing (0x75D080 → 0x702FC0), never scaled by difficulty (Combat below). The three heights are the jump query in effect's (player +0xA84, 0x702E90: its record's +0xC4) when it has them: **1912.14 / 2449.43 / 2847.66** for the hang side / back jumps, ladder, DICE side and pole jumps and the fall states' q44 (Wine: a fall of 1500 costs 0 with q44 in effect, 204.8 with q45; 2000 costs 81.7); `Health::fallHeights`, `PlayerState::jumpQuery` (the ground, run and hang jumps; the fall states' own query [U], BUGS OU-PLY-018) |
-| Camera | Orbit at the mode's distance (**1264.22**; hanging and ladders **1896.3**) round a pivot; its yaw/pitch are read back each tick from where it ended up relative to the moved pivot, so it **drags after her** (a held sideways stick circles her round the camera; running away flattens a looked-down pitch; climbing up a wall leaves it below her, pulled in by the rock) and keeps whatever the collider swung it to; rest pitch **−0.0225 rad**. Pivot = focus after the clearance; focus goal = bone **108** (a helper the clips carry: 320 over her feet standing, by the pelvis ~95 off the rock climbing) through the mode's focus record: **(0, 0, 142.23)** on foot, **(0, 0, 79.01)** free climbing, **(0, 63.21, 316.06)** (63 out behind her) hanging, **0** under water; it lags its goal per axis of the camera's horizontal frame by dead zones **3.16 / 126.42 / 252.84** (none under water): past a zone caught up at once, the rest at up to **1896.3** units/s along the record's 64-step ease curve; a new record blends in over 0.5 s, new limits over 0.25 s. Clearance: when the **474.075** above her root is blocked the pivot is pulled toward bone 1 to keep **27.82** clear. Distance returns at up to **4741.4** units/s, accelerating **1106.36** /s². Collider (r **13.91**): the proposed point stands if a sphere swept from the pivot reaches it; else the straight pull-in competes with the smallest swing round the pivot that clears (45° about the vertical, the way it was moving 10 bisection steps, the other way 5; 25° up/down 5 steps; those three cost 5×): the swing wins when cheaper than the pull-in. Climbing, hanging, ladders, perches, pillars, beams and poles use only the pull-in (contacts nearer than 10 ignored, never nearer than **97.98**). On foot (and on beams) a ray probe pulls it in to what it sees, never under **300**. What it collides with [O]: terrain faces through mask 2 (0x5EB9B0 → 0x5EAF60 → 0x462E10), skipping terrain groups whose TerrainGroupExtra flags have **0x200** (0x5EB9B0 / 0x5EC360; its rays 0x493330 → filter 0x48EF50 skip 0x300): 21 903 faces in 76 groups over the 82 units, e.g. l1_kraken_entrance group 3 (5667 faces), l3_chapel group 5; and only objects with ObjectBase oflags bit **0x02** (0x5E94C0 / 0x5E91D0 / 0x5E8940: 101 of the 335 solid placed objects, e.g. big doors and towers, not poles, gears, breakables or pickups). Ours: `collision::kCameraMask` [not modelled: the rays' extra 0x100-only skip, 5 groups]. Look limits: climbing, hanging and ladders yaw within **90°** of her heading (camera on her back side), pitch **±55°** (pillars pitch ±55°); surface swimming pitch **−70..−10°**, under water **−85..75°**; on foot our −1.2..0.7 rad [I]. Forces (after **5 s** without look input, full at 7 s; never while the camera is turned): each camera mode has a yaw and a pitch force set (generalbank DTP 0x1C / 0x1D; the mode list's command 0x10 / 1, else yaw set **11** and no pitch set) turning the angle toward the set's target at speed × the product of its forces. On foot, swimming and on ladders (yaw set 11) the camera **swings round behind her at up to 180°/s × curve(angle off behind / 180°) × min(1, 0.02 × her move per frame across the view)**: the curve is 0 within ~20° of behind or of in front and peaks at 0.6 at her side, so it swings only while she runs or swims sideways to the view (≈ 0.6 × 0.42 × 180 = **45°/s** running at her side), never while she stands or runs straight away; free climbing / hanging (set 15) **10°/s** × min(1, 20 × her mean move), toward **60°** off behind her on the side she moves along the ledge (sign 0 = behind her until she moves); on foot pitch toward **−7.5°** at **5°/s** × min(1, her move); ladders and pillars pitch toward **+45°** while she climbs up / **−45°** while she climbs down at 5°/s × curve(|stick|); poles 15°/s × curve(|stick|), perches 70°/s (pitch −10° at 70°/s × min(1, dt)), pillars 20°/s × min(1, 0.1 × her move), beams speed 0. A mode change blends the sets over 0.25 s (rate × f × (1 − f) × the old set's strength meanwhile). Ours logs `camera swing starts / stops`. [O-runtime] tru.exe under Wine (l1_seatop sea, camfollow-wine traces swim_right*.txt): yaw controller camera +0x8F8 = set 11 (2 forces, speed π), pitch controller +0xDA0 = set 4 blended out (B none) at the surface, side flag +0x4A4 = 1, look clock +0x1E4 not reset by the move stick; her move history 21.97 a frame at 1318 units/s (60 fps); the camera's x row = its right (row 2 = the look); holding the stick right after a mouse nudge the camera circles her at **60°/s** for 5 s, ramps, and holds **101°/s** from 7 s (the swing adds 41°/s against 41–43 predicted by set 11 from her heading and velocity there). **Level camera records**: on a markup carrying one (COLLISION.md "Camera records"), in a mode the settings list for the markup's type, the camera turns toward the record's point (a Hermite spline point chosen by her markup) at speed × strength (l2_cliffclimb's hold wall: 300°/s × min(1, 0.2 × dt) = **1°/s** at 60 Hz) and its distance toward the point's (948.17 × the same = 3.16 units/s), after the same 5 s look delay, instead of the forces and the distance return. It follows its point at **3793.1** units/s plus how far the proposed point moved. Bike: 1711 [I] | [O] LaraCameraRewrite (runtime vtable 0x85600C; update 0x602690; angles 0x5FF320; distance/forces 0x5FFB00; proposal and probe 0x600200; follow 0x600710; focus 0x609830 / 0x609440 / 0x607D40; clearance 0x5EA050; collider 0x5ED010 → 0x5EC5B0 / 0x5ECCE0 / 0x5EC8F0 / 0x5EC660, pull-in 0x5F0810; limits 0x609C00 / 0x607A30 / 0x608700; forces 0x608B60 / 0x5F2180 weighted by 0x5FFA90; records 0x601D30 / 0x5FE800 → 0x606690, point 0x606160 / 0x605ED0 / 0x605A20 / 0x5F7340, pull 0x606B00 / 0x606310). Settings DTP = global data (*0xE7EE50) +0x144 = 0x14: +0x60 distance, +0x68 radius, +0x6C / +0x70 return cap / acceleration, +0x74 follow speed, +0x78 record blend 0.5, +0xC4 / +0xC8 force delay 5 / ramp 2, +0x50 focus records (0x6C bytes: bone, offset, zones, speed, curve), +0x148 mode list (0x5F99F0 / 0x5FF080 commands: 2 distance, 7 / 8 yaw / pitch limit, 10 pivot record, 15 pull-in only, 0x10 / 1 yaw / pitch force set in global data +0x164 / +0x168, 0x13 floor probe; defaults 0x601D30 / 0x5FEE10), +0x14C markup type → modes (ledge 1 → 11 / 14 / 15 / 42, 37–39, 21 / 22; beam 14 → 3 / 43; ladder 9 → 10; perch 13 → 16; pillar 15 → 17; pole 4 → 9 / 3; holds 16–20 → 4). Mode = CameraManager 0xE804F0 +0x54, requested by the player's state machine with message 0x44E (0x7683B0 → 0x5E8210). [O-runtime] tru.exe under Wine (0x5E8210 hooked, l2_cliffclimb): standing, jumping, falling 1; free climb 4; ledge hang and shimmy 11; surface swim 20; under water 19. l1_seatop / l2_cliffclimb rest distance 1264.2, pivot 462.6 over her feet = bone 108 + 142.2; hold wall (hold 11): pivot = root + (−3.5, −93.8, 203.9) = bone 108 + 79.01; climbing up to hold 908 the camera ended 229 from the pivot, 32° below it; idle there (after a mouse turn) it held 5 s, then turned 1.0°/s toward the record's point (spline u = 0.1 / 0.3 / 0.5 at holds 900 / 901 / 908 = list index / 10); ledge hang: pivot 628 over her root, camera pulled in to 864. l3_main_bedroom: 1260.8 behind / 491.1 above / pitch −0.0225 at rest; running forward after a look down to −1.05: pitch −0.47 / −0.25 / −0.10 at 1.0 / 1.6 / 2.3 s (the drag; ours within 0.08: Game.CameraRestAndPitchReturn). [I] ladder / perch / pillar / beam / pole modes from the markup-type table (not observed); record types 1 / 2 use our ledge distance over its length. [O] force sets: generalbank GlobalInfo +0x164 / +0x168 = DTP 0x1C (18 yaw sets) / 0x1D (36 pitch sets), entries {angle, speed, dir, count, forces} loaded by 0x6088B0, forces 0x5F2180 (1 |move · camera x row| × k, 2 |move| × k, 3 curve(|off behind| / π), 4 curve(|stick|), 5 k × dt, 6 |move z| × k, 7 mean move × k), dir signs 0x608A50 (1 move across the view, 2 move z, 3 her position along her markup 0x6EC660), blend 0x609C40 / 0x608B60, controller ctor 0x607AD0 (side flag +0x4A4 = 1); mode list (DTP 0x14 +0x144 / +0x148, 25 entries) yaw sets: 1/2 → 11 (default +0xE4), 3 → 6, 4 / 11 / 14 / 15 → 15, 9 → 4, 10 → 11, 16 → 5, 17 → 1, 19 / 20 → 11; pitch sets 1/2 → 4, 10 / 17 → 16, 16 → 17, others none; look clock rate while moving +0xCC = 1. [I] which side of behind is + for the dir-type sets (ours: the camera looks the way she moves along the ledge). Surface swimming in a circle (Wine swim_right.txt): the camera that dropped in 37° above her levels out to the mode-20 limit −10° within ~6 s (29.5 / 23.1 / 18.5 / 12.5° at 2 / 3 / 4 / 6 s): her velocity lags her heading through the turn (vector-steered at the swim acceleration, Turn rate / Swim speed rows), so she drifts away from the camera; the pivot (bone 108, 43 ahead and 26 aside of her root in the stroke, the same in tru.exe) swinging round with her heading would otherwise pull it toward the camera and steepen it (ours did, toward −70°, while her velocity turned with her heading at once). [U] grapple states (on-foot mode); command 3–6 rotation targets (0x609D40; modes 18 / 42 / 43 / 46); record force types other than 5 / 7; moving platforms (0x7027B0 / 0x5FF650); the look-target blend 0x6009C0 |
-| Camera look point | The camera looks at the look tracker's point (+0x620; 0x6009C0: +0x160 = look point − camera, through the same clearance 0x5FE930 → 0x5EA050), updated with the focus (0x6022F0: 0x609830 → 0x609440 toward the same goal, bone 108 + record offset) but with the focus record's right and forward dead zones swapped: **126.42 / 3.16 / 252.84**, speed 1896.33 and the ease curve unchanged. In a turn it trails the pivot sideways, so the view trails the camera-to-pivot line: **2.1..2.4°** in a 46.8°/s swim circle (the pivot from ~50 ms earlier). The focus points (0x5F1540) turn that same look point (0x6022F0 hands it over through 0x607F50 → 0x5FE930 after both trackers' updates); a cut (0x6017D0 → 0x6084A0(1)) snaps both trackers. Ours (`World::updateOrbitCamera`, `lookPoint_`): camera modes 19 / 20 only; the other modes look at the pivot [U: their look records] | [O-runtime] tru.exe under Wine 2026-11-20 (`w2/Swim9/s4/cam-*.txt`, `wmem rd` of LaraCamera 0xE83860 in camera mode 20: +0x3B0 / +0x620 trackers, +0x1C0 zones, +0x1D0 curve, +0x210 speed; `s3/under-turn.txt`, `s4/swim-turn-long.txt`: `ref rec` columns `lk` +0x160 and `mx` +0x10). Under water (mode 19) the same look record: `w2/WineCheck10/a/cam-under.bin`, `cam-dive1.bin` (Wine 2026-11-20, after a Ctrl dive in the l2_cliffclimb sea) +0x620 +0x1C0 = (126.42, 3.16, 252.84), speed 1896.33, curve byte-equal to mode 20's, while the focus record +0x3B0 +0x1C0 has no dead zones (record 41); tru.exe settles 42.0° off the camera-to-pivot line there as at the surface |
-| Camera trigger volumes | A `triggervolume` whose intro data carries camera commands (459 in the game; survey in docs/re/CAMERA.md §9) overrides the mode's settings while her root + 200 is inside it, in every gameplay-camera mode: commands **2** / **0xD** set the distance (l2_cliffclimb yacht deck, volume 3852: **948.17**; volume 3857 on the cliff path: **790.14**), **0x17** / **0x18** an inline yaw / pitch force set {angle, speed, dir, count, forces} (deck: pitch **+5°** at 250°/s, the camera 83 under the pivot; 3857: **−17°** at 300°/s, 231 over it; 3859: **−6°** at 300°/s × min(1, 2 dt), i.e. 10°/s), switched in and out like a mode's set (0.25 s blend), after the same 5 s look delay; **0x15** turns off the on-foot ray probe; **0x19** / **0x1B** add an offset to the pivot and **0x1A** / **0x1C** to the point the camera looks at (deck: 79 under the pivot, so the view is level while the camera sits 5° under her); **0x12** applies a level camera record of the unit (3861: one point at 0°/s, the camera holds); **0xC** cuts on entering (l1_krakenstairs_b 599, l7_arctic_sea 9226): the camera jumps to the set's angles (599: behind her, −7.5°) at its distance state, which goes on easing toward the target distance (tru.exe puts it at the target distance only mid-frame: the same frame's follow takes it back out, Wine `w2/WineCheck10/b/walk1.txt`); **0x14** flags one of the unit's **focus points** while she is inside (53 volumes): after the 5..7 s look delay the camera looks part of the way toward it, weight / (1 + weight) of the way when fully faded in (3859, point 3 at 65 %: **0.394**), fading in and out over the point's own times. Volumes with priority 0 apply before the mode's records, those with priority ≠ 0 after; the last writer wins. A volume anchored to a moving object rides it (the yacht's 3851..3854 sit at its markers) | [O] intro data +0x18 block (kind 0: +0x24 count, +0x28 0x18-byte commands, +0x2C priority), tru.exe 0x5CD520 → CameraManager 0x5F29A0 / 0x5F2A70 (+0x8C, ≤ 4, 0x5E85B0), 0x601D30 → 0x6019D0 (jump table 0x601CC0: 2 / 0xD → +0x1320, 0x17 / 0x18 → 0x609C40 on +0x8F8 / +0xDA0, strength = the product of its forces, 0x607B90; 0x15 → +0x1338; 0x19..0x1C → 0x608280 on +0x3B0 / +0x620; 0x12 → the record +0x12B0; 0xC → 0x6017D0; 0x14 → 0x5ED2D0, focus points 0x5F0B30..0x5F12F0 and 0x6009C0). [O-runtime] Wine 2026-11-19 (`w2/DeckCam6/`, `w2/CamZones7/`): deck distance 948.2, look tracker +0x20 = (0, 0, −79.01), look 0.22° up; 3857: 790.1, camera − pivot z +231.0; 3859: −6.00°, 19.5°/s at ~31 fps, look at 0.38..0.42 of the way to focus point 3; 3861: record (unit 9, 7), camera held 13 s. Ours: `World::updateOrbitCamera`, `World::updateFocusPoints` (`StreamReal.CameraRidesTheYachtDeck`, `StreamReal.CameraTriggerVolumeSetsDistanceAndPitch`, `StreamReal.CameraTriggerForceSetEasesPitch`, `StreamReal.CameraTriggerRecordHoldsTheCamera`, `StreamReal.CameraTriggerFocusPointTurnsTheLook`, `StreamReal.CameraTriggerCutPutsTheCameraAtItsAngles`). Not modelled [U]: command 0x16 (the LaraCombatCamera's distance cap), kind-1 (AnchoredCamera) blocks, the focuspoint script type's Enable / Disable (BUGS OU-CAM-006) |
-| FOV | config / `--fov` (default 60° vertical, Hor+) | [O] BaseCamera ctor 0x5E1B60 defaults fov to π/2; the gameplay camera takes the camera settings DTP 0x14 +0x64 = **45°** (0x602690: +0xB0 = degrees × π/180); with `--fov 45` l2_cliffclimb climb captures match the original's framing |
+| Water entry (from the air) | in when the root passes the volume's **top** (no waves); first frame: velocity alone; then each 60 Hz frame velocity **× 0.875** (all axes, trapezoid), the root pulled to **44.1** under the waves (up ≤ **15**, down ≤ **41.09** a frame; pushed down ≤ **15** while over the waves); swan dive: **−50** a frame for **0.2 s** + `swim_swan_land`'s root, no pull up | [O-runtime] tru.exe under Wine 2026-11-15 ("Water entry" below); [O] actions 1301 / 1302 = 0x76D710 PSCAF_FloatAtWaterSurface_Update / 0x75DC20 PSCAF_SinkToWaterDepth_Update |
+| Breath | **4000 frames = 133.3 s** under water (**× 1.5** drain in the under-water sprint; **no drain with scuba gear**, "Water moves"), refilled from empty in **60 frames = 2 s**; once spent, **10 %** of max health (damage type 3) every **20 frames** (every other one lands: 40) | [O] tru.exe 0x755230 Player_UpdateBreathUnderwater (under water, while state-chart variable 0x322 is set) / 0x756C40 Player_RefillBreathSurfaced (surfacing: a spent meter restarts at 0; sounds +0x94 / +0x98 = 962 / 963 [U: not played]): player data +0xF8 breathMax / +0xFA breathRefillFrames / +0xFC breathLowPercent / +0xFE breathDelayFrames; the HUD gets the percent (0x5D5100 HUD_SetSlotValue(0x2E)), death type 8 (ours: `death_drown` when the periodic damage kills her in the water [I]). Buoyancy of bodies: water density 4.556e-5 kg/unit³ = 1000 kg/m³, linear drag 0.5, angular 0.01 (0x69D350 WaterVolume_InitFromMarkup defaults, scaled per object by physics property bytes [I: 1], 0x6AD070 WaterVolume_UpdateContents). Ours: `physics::Scene::setWater` gives every loose body in a volume Jolt's `ApplyBuoyancyImpulse` with factor 1000 × volume / mass, drag 0.5 / 0.01 and the current as the fluid velocity (`Physics.LooseBodiesFloatOrSinkInWater`); ragdolls not [U] |
+| Fall damage | 0 up to **1280.03**, linear to 500 at **1817.32**, linear to 1000 (= death) at **2215.55**, death above | [O] floats data+0x4C fallDamageMinHeight/+0x50 fallDamageMidHeight/+0x54 fallDeathHeight and the curve 0x6F1790 FallDamage_Curve; height = z on becoming airborne (player +0x6DC fallStartZ, set on FallState entry 0x75C550 PSCAF_FallExit_StoreFallStartZ) − landing z; applied on landing (0x75D080 PSCAF_ApplyLandingDamage → 0x702FC0 Health_ApplyFallDamage), never scaled by difficulty (Combat below). The three heights are the jump query in effect's (player +0xA84, 0x702E90 FallDamage_GetThresholds: its record's +0xC4) when it has them: **1912.14 / 2449.43 / 2847.66** for the hang side / back jumps, ladder, DICE side and pole jumps and the fall states' q44 (Wine: a fall of 1500 costs 0 with q44 in effect, 204.8 with q45; 2000 costs 81.7); `Health::fallHeights`, `PlayerState::jumpQuery` (the ground, run and hang jumps; the fall states' own query [U], BUGS OU-PLY-018) |
+| Camera | Orbit at the mode's distance (**1264.22**; hanging and ladders **1896.3**) round a pivot; its yaw/pitch are read back each tick from where it ended up relative to the moved pivot, so it **drags after her** (a held sideways stick circles her round the camera; running away flattens a looked-down pitch; climbing up a wall leaves it below her, pulled in by the rock) and keeps whatever the collider swung it to; rest pitch **−0.0225 rad**. Pivot = focus after the clearance; focus goal = bone **108** (a helper the clips carry: 320 over her feet standing, by the pelvis ~95 off the rock climbing) through the mode's focus record: **(0, 0, 142.23)** on foot, **(0, 0, 79.01)** free climbing, **(0, 63.21, 316.06)** (63 out behind her) hanging, **0** under water; it lags its goal per axis of the camera's horizontal frame by dead zones **3.16 / 126.42 / 252.84** (none under water): past a zone caught up at once, the rest at up to **1896.3** units/s along the record's 64-step ease curve; a new record blends in over 0.5 s, new limits over 0.25 s. Clearance: when the **474.075** above her root is blocked the pivot is pulled toward bone 1 to keep **27.82** clear. Distance returns at up to **4741.4** units/s, accelerating **1106.36** /s². Collider (r **13.91**): the proposed point stands if a sphere swept from the pivot reaches it; else the straight pull-in competes with the smallest swing round the pivot that clears (45° about the vertical, the way it was moving 10 bisection steps, the other way 5; 25° up/down 5 steps; those three cost 5×): the swing wins when cheaper than the pull-in. Climbing, hanging, ladders, perches, pillars, beams and poles use only the pull-in (contacts nearer than 10 ignored, never nearer than **97.98**). On foot (and on beams) a ray probe pulls it in to what it sees, never under **300**. What it collides with [O]: terrain faces through mask 2 (0x5EB9B0 CameraCollider_QueryTerrainFaces → 0x5EAF60 CameraCollider_QueryMeshFaces → 0x462E10 CollisionMesh_QueryFacesInBox), skipping terrain groups whose TerrainGroupExtra flags have **0x200** (0x5EB9B0 / 0x5EC360 CameraCollider_RayTerrain; its rays 0x493330 COLLIDE_RayQuery → filter 0x48EF50 skip 0x300): 21 903 faces in 76 groups over the 82 units, e.g. l1_kraken_entrance group 3 (5667 faces), l3_chapel group 5; and only objects with ObjectBase oflags bit **0x02** (0x5E94C0 CameraCollider_QueryObjects / 0x5E91D0 CameraCollider_QueryObjectsInBox / 0x5E8940 Collision_GatherObjectContacts_guess: 101 of the 335 solid placed objects, e.g. big doors and towers, not poles, gears, breakables or pickups). Ours: `collision::kCameraMask` [not modelled: the rays' extra 0x100-only skip, 5 groups]. Look limits: climbing, hanging and ladders yaw within **90°** of her heading (camera on her back side), pitch **±55°** (pillars pitch ±55°); surface swimming pitch **−70..−10°**, under water **−85..75°**; on foot our −1.2..0.7 rad [I]. Forces (after **5 s** without look input, full at 7 s; never while the camera is turned): each camera mode has a yaw and a pitch force set (generalbank DTP 0x1C / 0x1D; the mode list's command 0x10 / 1, else yaw set **11** and no pitch set) turning the angle toward the set's target at speed × the product of its forces. On foot, swimming and on ladders (yaw set 11) the camera **swings round behind her at up to 180°/s × curve(angle off behind / 180°) × min(1, 0.02 × her move per frame across the view)**: the curve is 0 within ~20° of behind or of in front and peaks at 0.6 at her side, so it swings only while she runs or swims sideways to the view (≈ 0.6 × 0.42 × 180 = **45°/s** running at her side), never while she stands or runs straight away; free climbing / hanging (set 15) **10°/s** × min(1, 20 × her mean move), toward **60°** off behind her on the side she moves along the ledge (sign 0 = behind her until she moves); on foot pitch toward **−7.5°** at **5°/s** × min(1, her move); ladders and pillars pitch toward **+45°** while she climbs up / **−45°** while she climbs down at 5°/s × curve(|stick|); poles 15°/s × curve(|stick|), perches 70°/s (pitch −10° at 70°/s × min(1, dt)), pillars 20°/s × min(1, 0.1 × her move), beams speed 0. A mode change blends the sets over 0.25 s (rate × f × (1 − f) × the old set's strength meanwhile). Ours logs `camera swing starts / stops`. [O-runtime] tru.exe under Wine (l1_seatop sea, camfollow-wine traces swim_right*.txt): yaw controller camera +0x8F8 = set 11 (2 forces, speed π), pitch controller +0xDA0 = set 4 blended out (B none) at the surface, side flag +0x4A4 = 1, look clock +0x1E4 not reset by the move stick; her move history 21.97 a frame at 1318 units/s (60 fps); the camera's x row = its right (row 2 = the look); holding the stick right after a mouse nudge the camera circles her at **60°/s** for 5 s, ramps, and holds **101°/s** from 7 s (the swing adds 41°/s against 41–43 predicted by set 11 from her heading and velocity there). **Level camera records**: on a markup carrying one (COLLISION.md "Camera records"), in a mode the settings list for the markup's type, the camera turns toward the record's point (a Hermite spline point chosen by her markup) at speed × strength (l2_cliffclimb's hold wall: 300°/s × min(1, 0.2 × dt) = **1°/s** at 60 Hz) and its distance toward the point's (948.17 × the same = 3.16 units/s), after the same 5 s look delay, instead of the forces and the distance return. It follows its point at **3793.1** units/s plus how far the proposed point moved. Bike: 1711 [I] | [O] LaraCameraRewrite (runtime vtable 0x85600C LaraCameraRewrite::vftable; update 0x602690; angles 0x5FF320 LaraCamera_AnglesFromProposedPoint; distance/forces 0x5FFB00 LaraCamera_ApplyForcesAndDistance; proposal and probe 0x600200 LaraCamera_ProposePoint; follow 0x600710 LaraCameraRewrite_Follow; focus 0x609830 CameraFocus_Update / 0x609440 CameraFocus_DeadZoneLag / 0x607D40 CameraFocus_ComputeGoal; clearance 0x5EA050 Camera_PivotClearance; collider 0x5ED010 CameraCollider_Resolve → 0x5EC5B0 CameraCollider_SweepBlocked / 0x5ECCE0 CameraCollider_StraightPullIn / 0x5EC8F0 CameraCollider_SearchSwing / 0x5EC660 CameraCollider_SwingBisect, pull-in 0x5F0810 CameraCollider_PlainPullIn; limits 0x609C00 CameraLimits_SetTarget / 0x607A30 CameraLimit_FromCommandArgs / 0x608700 CameraLimit_ClampAngle; forces 0x608B60 CameraForceController_Update / 0x5F2180 CameraForce_EvalStrength weighted by 0x5FFA90 LaraCamera_GetLookIdleWeight; records 0x601D30 LaraCamera_ApplyModeAndTriggers / 0x5FE800 CameraMarkup_GetCommandRecord → 0x606690 CameraRecordTracker_Init, point 0x606160 CameraRecord_UpdatePoint / 0x605ED0 CameraRecord_PointByMarkupIndex / 0x605A20 CameraRecord_NearestSplinePoint / 0x5F7340 Spline_HermiteEval, pull 0x606B00 CameraRecord_Update / 0x606310 CameraRecord_ApplyTowardPoint). Settings DTP = global data (*0xE7EE50 g_GlobalInfo) +0x144 = 0x14: +0x60 distance, +0x68 radius, +0x6C / +0x70 return cap / acceleration, +0x74 follow speed, +0x78 record blend 0.5, +0xC4 / +0xC8 force delay 5 / ramp 2, +0x50 focus records (0x6C bytes: bone, offset, zones, speed, curve), +0x148 mode list (0x5F99F0 CameraModeList_FindEntryForMode / 0x5FF080 CameraModeList_ApplyCommands commands: 2 distance, 7 / 8 yaw / pitch limit, 10 pivot record, 15 pull-in only, 0x10 / 1 yaw / pitch force set in global data +0x164 / +0x168, 0x13 floor probe; defaults 0x601D30 / 0x5FEE10 LaraCamera_ResetModeSettings), +0x14C markup type → modes (ledge 1 → 11 / 14 / 15 / 42, 37–39, 21 / 22; beam 14 → 3 / 43; ladder 9 → 10; perch 13 → 16; pillar 15 → 17; pole 4 → 9 / 3; holds 16–20 → 4). Mode = CameraManager 0xE804F0 +0x54, requested by the player's state machine with message 0x44E (0x7683B0 → 0x5E8210 CameraManager_RequestMode). [O-runtime] tru.exe under Wine (0x5E8210 hooked, l2_cliffclimb): standing, jumping, falling 1; free climb 4; ledge hang and shimmy 11; surface swim 20; under water 19. l1_seatop / l2_cliffclimb rest distance 1264.2, pivot 462.6 over her feet = bone 108 + 142.2; hold wall (hold 11): pivot = root + (−3.5, −93.8, 203.9) = bone 108 + 79.01; climbing up to hold 908 the camera ended 229 from the pivot, 32° below it; idle there (after a mouse turn) it held 5 s, then turned 1.0°/s toward the record's point (spline u = 0.1 / 0.3 / 0.5 at holds 900 / 901 / 908 = list index / 10); ledge hang: pivot 628 over her root, camera pulled in to 864. l3_main_bedroom: 1260.8 behind / 491.1 above / pitch −0.0225 at rest; running forward after a look down to −1.05: pitch −0.47 / −0.25 / −0.10 at 1.0 / 1.6 / 2.3 s (the drag; ours within 0.08: Game.CameraRestAndPitchReturn). [I] ladder / perch / pillar / beam / pole modes from the markup-type table (not observed); record types 1 / 2 use our ledge distance over its length. [O] force sets: generalbank GlobalInfo +0x164 / +0x168 = DTP 0x1C (18 yaw sets) / 0x1D (36 pitch sets), entries {angle, speed, dir, count, forces} loaded by 0x6088B0 CameraForceSet_Load, forces 0x5F2180 (1 |move · camera x row| × k, 2 |move| × k, 3 curve(|off behind| / π), 4 curve(|stick|), 5 k × dt, 6 |move z| × k, 7 mean move × k), dir signs 0x608A50 CameraForces_UpdateDirSign (1 move across the view, 2 move z, 3 her position along her markup 0x6EC660 Lara_GetPositionAlongMarkup), blend 0x609C40 CameraForces_SwitchSet / 0x608B60, controller ctor 0x607AD0 CameraForces_Construct (side flag +0x4A4 = 1); mode list (DTP 0x14 +0x144 / +0x148, 25 entries) yaw sets: 1/2 → 11 (default +0xE4), 3 → 6, 4 / 11 / 14 / 15 → 15, 9 → 4, 10 → 11, 16 → 5, 17 → 1, 19 / 20 → 11; pitch sets 1/2 → 4, 10 / 17 → 16, 16 → 17, others none; look clock rate while moving +0xCC = 1. [I] which side of behind is + for the dir-type sets (ours: the camera looks the way she moves along the ledge). Surface swimming in a circle (Wine swim_right.txt): the camera that dropped in 37° above her levels out to the mode-20 limit −10° within ~6 s (29.5 / 23.1 / 18.5 / 12.5° at 2 / 3 / 4 / 6 s): her velocity lags her heading through the turn (vector-steered at the swim acceleration, Turn rate / Swim speed rows), so she drifts away from the camera; the pivot (bone 108, 43 ahead and 26 aside of her root in the stroke, the same in tru.exe) swinging round with her heading would otherwise pull it toward the camera and steepen it (ours did, toward −70°, while her velocity turned with her heading at once). [U] grapple states (on-foot mode); command 3–6 rotation targets (0x609D40 CameraAngleOverride_Update; modes 18 / 42 / 43 / 46); record force types other than 5 / 7; moving platforms (0x7027B0 Player_GetCarrierVelocity / 0x5FF650 LaraCamera_CarryWithPlatform); the look-target blend 0x6009C0 LaraCamera_UpdateLookDirection |
+| Camera look point | The camera looks at the look tracker's point (+0x620; 0x6009C0 LaraCamera_UpdateLookDirection: +0x160 = look point − camera, through the same clearance 0x5FE930 LaraCamera_ClearLookPoint → 0x5EA050 Camera_PivotClearance), updated with the focus (0x6022F0 LaraCamera_UpdateTrackers: 0x609830 CameraFocus_Update → 0x609440 CameraFocus_DeadZoneLag toward the same goal, bone 108 + record offset) but with the focus record's right and forward dead zones swapped: **126.42 / 3.16 / 252.84**, speed 1896.33 and the ease curve unchanged. In a turn it trails the pivot sideways, so the view trails the camera-to-pivot line: **2.1..2.4°** in a 46.8°/s swim circle (the pivot from ~50 ms earlier). The focus points (0x5F1540 CameraFocusPoints_Update) turn that same look point (0x6022F0 hands it over through 0x607F50 CameraTracker_GetPoint → 0x5FE930 after both trackers' updates); a cut (0x6017D0 LaraCamera_Cut → 0x6084A0 CameraTracker_SnapToGoal(1)) snaps both trackers. Ours (`World::updateOrbitCamera`, `lookPoint_`): camera modes 19 / 20 only; the other modes look at the pivot [U: their look records] | [O-runtime] tru.exe under Wine 2026-11-20 (`w2/Swim9/s4/cam-*.txt`, `wmem rd` of LaraCamera 0xE83860 in camera mode 20: +0x3B0 / +0x620 trackers, +0x1C0 zones, +0x1D0 curve, +0x210 speed; `s3/under-turn.txt`, `s4/swim-turn-long.txt`: `ref rec` columns `lk` +0x160 and `mx` +0x10). Under water (mode 19) the same look record: `w2/WineCheck10/a/cam-under.bin`, `cam-dive1.bin` (Wine 2026-11-20, after a Ctrl dive in the l2_cliffclimb sea) +0x620 +0x1C0 = (126.42, 3.16, 252.84), speed 1896.33, curve byte-equal to mode 20's, while the focus record +0x3B0 +0x1C0 has no dead zones (record 41); tru.exe settles 42.0° off the camera-to-pivot line there as at the surface |
+| Camera trigger volumes | A `triggervolume` whose intro data carries camera commands (459 in the game; survey in docs/re/CAMERA.md §9) overrides the mode's settings while her root + 200 is inside it, in every gameplay-camera mode: commands **2** / **0xD** set the distance (l2_cliffclimb yacht deck, volume 3852: **948.17**; volume 3857 on the cliff path: **790.14**), **0x17** / **0x18** an inline yaw / pitch force set {angle, speed, dir, count, forces} (deck: pitch **+5°** at 250°/s, the camera 83 under the pivot; 3857: **−17°** at 300°/s, 231 over it; 3859: **−6°** at 300°/s × min(1, 2 dt), i.e. 10°/s), switched in and out like a mode's set (0.25 s blend), after the same 5 s look delay; **0x15** turns off the on-foot ray probe; **0x19** / **0x1B** add an offset to the pivot and **0x1A** / **0x1C** to the point the camera looks at (deck: 79 under the pivot, so the view is level while the camera sits 5° under her); **0x12** applies a level camera record of the unit (3861: one point at 0°/s, the camera holds); **0xC** cuts on entering (l1_krakenstairs_b 599, l7_arctic_sea 9226): the camera jumps to the set's angles (599: behind her, −7.5°) at its distance state, which goes on easing toward the target distance (tru.exe puts it at the target distance only mid-frame: the same frame's follow takes it back out, Wine `w2/WineCheck10/b/walk1.txt`); **0x14** flags one of the unit's **focus points** while she is inside (53 volumes): after the 5..7 s look delay the camera looks part of the way toward it, weight / (1 + weight) of the way when fully faded in (3859, point 3 at 65 %: **0.394**), fading in and out over the point's own times. Volumes with priority 0 apply before the mode's records, those with priority ≠ 0 after; the last writer wins. A volume anchored to a moving object rides it (the yacht's 3851..3854 sit at its markers) | [O] intro data +0x18 block (kind 0: +0x24 count, +0x28 0x18-byte commands, +0x2C priority), tru.exe 0x5CD520 TriggerVolume_TestInstancesInside → CameraManager 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger (+0x8C, ≤ 4, 0x5E85B0 CameraManager_AddActiveTrigger), 0x601D30 LaraCamera_ApplyModeAndTriggers → 0x6019D0 LaraCamera_ApplyCommandList (jump table 0x601CC0: 2 / 0xD → +0x1320, 0x17 / 0x18 → 0x609C40 CameraForces_SwitchSet on +0x8F8 / +0xDA0, strength = the product of its forces, 0x607B90 CameraForceSet_GetStrength; 0x15 → +0x1338; 0x19..0x1C → 0x608280 CameraTracker_SetOffset on +0x3B0 / +0x620; 0x12 → the record +0x12B0; 0xC → 0x6017D0 LaraCamera_Cut; 0x14 → 0x5ED2D0 FocusPoint_SetTriggerFlag, focus points 0x5F0B30..0x5F12F0 and 0x6009C0 LaraCamera_UpdateLookDirection). [O-runtime] Wine 2026-11-19 (`w2/DeckCam6/`, `w2/CamZones7/`): deck distance 948.2, look tracker +0x20 = (0, 0, −79.01), look 0.22° up; 3857: 790.1, camera − pivot z +231.0; 3859: −6.00°, 19.5°/s at ~31 fps, look at 0.38..0.42 of the way to focus point 3; 3861: record (unit 9, 7), camera held 13 s. Ours: `World::updateOrbitCamera`, `World::updateFocusPoints` (`StreamReal.CameraRidesTheYachtDeck`, `StreamReal.CameraTriggerVolumeSetsDistanceAndPitch`, `StreamReal.CameraTriggerForceSetEasesPitch`, `StreamReal.CameraTriggerRecordHoldsTheCamera`, `StreamReal.CameraTriggerFocusPointTurnsTheLook`, `StreamReal.CameraTriggerCutPutsTheCameraAtItsAngles`). Not modelled [U]: command 0x16 (the LaraCombatCamera's distance cap), kind-1 (AnchoredCamera) blocks, the focuspoint script type's Enable / Disable (BUGS OU-CAM-006) |
+| FOV | config / `--fov` (default 60° vertical, Hor+) | [O] BaseCamera ctor 0x5E1B60 defaults fov to π/2; the gameplay camera takes the camera settings DTP 0x14 +0x64 fovDegrees = **45°** (0x602690 LaraCameraRewrite::Update: +0xB0 = degrees × π/180); with `--fov 45` l2_cliffclimb climb captures match the original's framing |
 
 ### Lara's player data (lara.drm) [O]
 
 - The object section (type 11, id 8) holds resource references (+0 → DTP 850, +4 → 849, +8 → 848). DTP 850 is the
   ObjectBase: ObjectSection construct 0x54E200 sets `Object+0x5C (data) = ObjectBase+0xC8` when non-null. In lara.drm
-  that points to DTP 850 + 0x28F80. Player init 0x721F80 copies it to instance+0x50; the exe reads every player tuning
-  value as `*(DAT_00e7f094 + 0x50) + offset` (DAT_00e7f094 = player instance, set by 0x5BD080 at level start).
-- Identified fields: +0x10 height 512.01, +0x14 260 (crouch height, TRLAU name [I]), +0x44 1000 (max health
-  [I], health regen 0x6F5160), +0x4C/+0x50/+0x54 fall-damage heights, +0x820..+0x838 ledge-grab probes, +0xC3E..+0xC42
+  that points to DTP 850 + 0x28F80. Player init 0x721F80 PLAYER_Init copies it to instance+0x50 data; the exe reads every player tuning
+  value as `*(DAT_00e7f094 + 0x50) + offset` (0xE7F094 g_PlayerInstance = player instance, set by 0x5BD080 INSTANCE_IntroduceIntro at level start).
+- Identified fields: +0x10 height 512.01, +0x14 crouchHeight 260 (crouch height, TRLAU name [I]), +0x44 healthScale 1000 (max health
+  [I], health regen 0x6F5160 Health_Tick), +0x4C/+0x50/+0x54 fall-damage heights, +0x820..+0x838 ledge-grab probes, +0xC3E..+0xC42
   water probe box (Numbers). 250 distinct offsets up to +0xFDA are read by the exe (direct `DAT_00e7f094 + 0x50`
   accesses); the rest are not mapped [U].
 - [U] Jump take-off speeds, step heights and swim speeds were not found in this block; the swim loops and the air clips
@@ -280,25 +280,25 @@ Measured with `rootTranslation` (segment 0 translation; 3000 anim units/s). Mode
 
 ## Outfits (Lara's player object per level)
 
-Selection rule (tru.exe 0x5DE2B0, run by the main-state level load 0x5DE7E0):
+Selection rule (tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit, run by the main-state level load 0x5DE7E0 MAIN_LevelLoadState):
 
-- [O] Default: the unit's settings DTP (`Level+0x70`, the render-settings block) holds at `+0x294` a u16 objectlist id;
-  `name = g_objectList[id]` is the object Lara is loaded as (`pc-w\<name>.drm`). Read again in 0x5D4340 (player
-  reload) when the requested object does not exist. [O] 0x5D40C0 then rewrites the unit's `player` intro (object
+- [O] Default: the unit's settings DTP (`Level+0x70`, the render-settings block) holds at `+0x294` playerObjectId a u16 objectlist id;
+  `name = g_objectList[id]` is the object Lara is loaded as (`pc-w\<name>.drm`). Read again in 0x5D4340 PLAYER_ReloadDefaultObject (player
+  reload) when the requested object does not exist. [O] 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint then rewrites the unit's `player` intro (object
   id from `OBTABLE_GetObjectID("player")`, or any id in the outfit list `GlobalInfo+4`) to that object id, so the
   player instance *is* the outfit object.
-- [O] Override: game-state buffer `DAT_00c59264 +0x20C` (`+0x210` when `+500` is set, a mode we do not know [U]) is
-  written with the current outfit by every checkpoint save (0x555BE0) and read back by checkpoint restore (0x556E90);
-  it is cleared by the reset 0x556940. If non-zero and its DRM exists (0x5BF7B0 file check), the level load keeps it,
+- [O] Override: game-state buffer `DAT_00c59264 +0x20C` (`+0x210` currentOutfitAlt when `+500` is set, a mode we do not know [U]) is
+  written with the current outfit by every checkpoint save (0x555BE0 SAVE_WriteGameState) and read back by checkpoint restore (0x556E90 SAVE_RestoreCheckpoint);
+  it is cleared by the reset 0x556940 SAVE_ClearMemory. If non-zero and its DRM exists (0x5BF7B0 LOAD_UnitFileExists file check), the level load keeps it,
   except that a load into `l1_seatop` forces `lara_wetsuit_warm`.
-- [O] Script natives: 0x77BD50 → 0x5D9F40 sets the outfit by object name; `unlockablecostume` 0x778CA0 sets the next
-  outfit from the costume record (+8) and reloads the player (0x6F0A90, also `PLAYER_DebugSwitchPlayerCharacter`).
-- [O] Costume records (0x5D6940): generalbank DTP 36 `+0x40` count / `+0x44` list of 0xC-byte records {u16 locals id,
-  u16, i32 unlock, u16 objectlist id, u16}; natives 0x778C90 name, 0x778C60 unlocked (unlock `-1` or 0x5DB8A0), 0x778CA0
+- [O] Script natives: 0x77BD50 ScriptNative_SetOutfit → 0x5D9F40 GAME_SetOutfitByName sets the outfit by object name; `unlockablecostume` 0x778CA0 UnlockableCostume_Wear sets the next
+  outfit from the costume record (+8) and reloads the player (0x6F0A90 PLAYER_SwitchCharacter, also `PLAYER_DebugSwitchPlayerCharacter`).
+- [O] Costume records (0x5D6940 Costume_GetRecord): generalbank DTP 36 `+0x40` costumeCount count / `+0x44` costumeList list of 0xC-byte records {u16 locals id,
+  u16, i32 unlock, u16 objectlist id, u16}; natives 0x778C90 UnlockableCostume_GetName name, 0x778C60 Costume_IsUnlocked unlocked (unlock `-1` or 0x5DB8A0 Unlockable_IsUnlocked), 0x778CA0 UnlockableCostume_Wear
   wear. The shipped list holds all twelve `lara*` objects, objectlist 8..19 (lara, bikini, casual, doppelganger,
   jungle_a, jungle_b, jungle_heavy, mom_thrall, snow_heavy, snow_light, wetsuit_cold, wetsuit_warm), named 357..359
   "Legend" / "Biker" / "Evening Gown" (Legend-era leftovers) four each, all with unlock record 1. Unlock records (DTP
-  `+0xC`, 0x20 bytes, 0x5DB8A0): `+0x17` set = needs the game-state bit (`+0x3EE10`, set by `unlockable` 2 = 0x5D6600);
+  `+0xC` unlockRecords, 0x20 bytes, 0x5DB8A0 Unlockable_IsUnlocked): `+0x17` needsGameStateBit set = needs the game-state bit (`+0x3EE10` unlockBits, set by `unlockable` 2 = 0x5D6600 Unlockable_Unlock);
   record 1 has it clear and no percentage needs, so data alone does not lock any costume [U: its `+0xC` index 0 test
   reads before the list]. Of every object and unit DRM only g_pda (its game-globals / REVISIT LOCATION scripts) imports
   `unlockablecostume`; no level script does. locals.bin names the outfits 67..75 (Jungle Shorts .. Bathing Suit) and
@@ -311,12 +311,12 @@ Selection rule (tru.exe 0x5DE2B0, run by the main-state level load 0x5DE7E0):
   once; saves keep the level's own outfit (`World::levelOutfit`), so DEFAULT restores it.
 
 - [O] Wine (2026-10-29, `GAMELOOP_RequestLevelChangeByName(unit, gameTracker, 4)` from a remote thread): a type-4 level
-  change keeps `+0x20C`, so jumping from a new game's prologue (its checkpoint save wrote 10, casual) into
+  change keeps `+0x20C` outfitOverride, so jumping from a new game's prologue (its checkpoint save wrote 10, casual) into
   l2_cliffclimb shows Lara in `lara_casual` - the outfit the earlier Thor's-gear captures showed there. With `+0x20C`
-  cleared first (as a new chapter starts: the reset 0x556940), the outfit id `0xE7F1C8` after each load is the start
-  unit's `+0x294` object: l1_seatop 19, l2_cliffclimb 12, l3_caverns_start 10, l4_trailstart 14, l5_startsnow 16,
+  cleared first (as a new chapter starts: the reset 0x556940 SAVE_ClearMemory), the outfit id `0xE7F1C8` g_PlayerOutfitId after each load is the start
+  unit's `+0x294` playerObject object: l1_seatop 19, l2_cliffclimb 12, l3_caverns_start 10, l4_trailstart 14, l5_startsnow 16,
   l6_ship_exterior 13, l7_thin_ice (-> l7_arctic_sea) 18 - the table below, as ours (`StreamReal.ChapterOutfits`).
-  Level-change types 2/3/8/10 also zero `0xE7F1C8` (0x5DF760).
+  Level-change types 2/3/8/10 also zero `0xE7F1C8` g_PlayerOutfitId (0x5DF760 GAMELOOP_LevelChange).
 
 Data (all 82 units of `unitlist.txt`, `RealData.UnitOutfitObjects`) [V-data]: one outfit per chapter.
 
@@ -342,32 +342,32 @@ but their own pivots (up to 13.4 units apart, `lara_wetsuit_warm`); every outfit
 Wetsuits carry extra Wave sections (556 vs 493) and each outfit one extra script type (280 bytes) [U] content.
 
 Ours: `UnitData::playerObject`; `World::enterUnit` (level load, respawn, chapter start, save load) sets
-`World::outfit`; saves store it (`outfit`) and loading applies the 0x5DE2B0 override rule above. ou-game loads the
+`World::outfit`; saves store it (`outfit`) and loading applies the 0x5DE2B0 LEVEL_SelectPlayerOutfit override rule above. ou-game loads the
 outfit's skinned meshes and textures, re-rigs the pose skeleton, hair and hand offsets from it (`rigOutfit`; clips
 stay lara.drm's, identical) and adds its waves. Cutscenes pose the same meshes. Streaming into a neighbour keeps the
 outfit (the original only reads `+0x294` on a level load).
 
 ## Mjolnir
 
-- [O] Object `wp_thorhammer` (objectlist 42), ammo `pr_thorbolt` (71): weapon data +0xDC = 2 (its own inventory slot
-  +0x24; player +0x50D = 2 selects it, the HUD names `wp_thorhammer`, icon 97). S block: no ammo slot, clip −1 (never
-  empties, no reload; the HUD clip fraction is 0, 0x6E8370), range 1000 / 8000, spread 1, flags 0xC8 (infinite, one
-  hand). pr_thorbolt record +0x18: hitscan, 1000 damage at every range (record +8 = 13, +0xC = 3 [U]); record +0x84
-  (0x69E770 picks it while instance +0x131 is set, [I] under water: its hit object is `bullet_hit_thor_underwater`)
-  1000 / 400 / 100. Hit object +0x3C `bullet_hit_thor`.
+- [O] Object `wp_thorhammer` (objectlist 42), ammo `pr_thorbolt` (71): weapon data +0xDC weaponId = 2 (its own inventory slot
+  +0x24; player +0x50D selectedWeapon = 2 selects it, the HUD names `wp_thorhammer`, icon 97). S block: no ammo slot, clip −1 (never
+  empties, no reload; the HUD clip fraction is 0, 0x6E8370 Hud_UpdateWeaponClip), range 1000 / 8000, spread 1, flags 0xC8 (infinite, one
+  hand). pr_thorbolt record +0x18: hitscan, 1000 damage at every range (record +8 = 13, +0xC unkC = 3 [U]); record +0x84
+  (0x69E770 Weapon_GetFireModeRecord picks it while instance +0x131 underWater is set, [I] under water: its hit object is `bullet_hit_thor_underwater`)
+  1000 / 400 / 100. Hit object +0x3C hitObject `bullet_hit_thor`.
 - [O] Acquisition: l5_valaskjalf's level-end cinematic object 6846 (250_val_hammer), end handler: `larabase` 37
-  ("wp_thorhammer", 1, 1) on `playerref` 0 (0x7161F0 -> 0x716130: births the object, adds it to her inventory and posts
+  ("wp_thorhammer", 1, 1) on `playerref` 0 (0x7161F0 LaraBase_AttachObjectByName -> 0x716130 LaraBase_AttachObjectById: births the object, adds it to her inventory and posts
   its max ammo), then `uigamedata` 27 "L6_ship_exterior". No other unit script names it (string survey of every DRM:
   only l5_valaskjalf and generalbank's HUD); the `wp_thorhammer` intro in l7_yggdrasil_end and `co_thorhammer` are
   cinematic props. Ours: "wp_thorhammer" joins `script::Runtime::playerObjects` (larabase 37), `World::hasHammer`;
   `chapterGear(6..8)` carry it [I: the Andaman Sea start has it, walkthroughs]; our larabase 42 drops only `g_*` gear.
-- [O] Change Weapon (tru.exe 0x704930) cycles pistols -> secondary -> hammer, skipping what she lacks.
+- [O] Change Weapon (tru.exe 0x704930 Lara_CycleWeapon) cycles pistols -> secondary -> hammer, skipping what she lacks.
 - [O] Clips in wp_thorhammer.drm: ground_equip / ground_unequip (26 keys), aim poses ground_aim_right / _front / _left
   (ours: by aim yaw −52 / 0 / +32 deg [I], measured from the pointing right hand), the throw ground_fire_idle (29 keys,
   Lara animation event 0x75 at frame 10 fires), the ground pound ground_melee_idle (61 keys, event 0x4B at frame 12 ->
-  0x6E68B0: one 0x69F1E0 area hit per ring of the weapon controller's attack record (+0xC4 -> +0x20 count, +0x24
+  0x6E68B0 Mjolnir_GroundPoundHits: one 0x69F1E0 Combat_AreaHit area hit per ring of the weapon controller's attack record (+0xC4 attackRecord -> +0x20 ringCount count, +0x24
   rings), under water swim_submerge_thorhammer_attack_* (ours: _front, shot at frame 10 [I]). Fire = throw, target lock + interact = ground pound (walkthroughs).
-- [O] Mount: weapon data +0xB8 / +0xB9 = Lara HInfo markers 5 (segment 71, the LEFT hand's grip child of 55) and 31
+- [O] Mount: weapon data +0xB8 gripMarkerRight / +0xB9 stowMarker = Lara HInfo markers 5 (segment 71, the LEFT hand's grip child of 55) and 31
   (chest segment 15, on her back): she draws it from her back with the left hand, holds it up and points with the
   right. (Handgun +0xB8..BB = markers 7/6/5/4: right grip seg 96, right thigh, left grip seg 71, left thigh.)
 - Effects: each bolt plays wp_thorhammer's `fire` events at the hammer head (bolt 2 from the hammer to the shot end,
@@ -377,9 +377,9 @@ outfit (the original only reads `+0x294` on a level load).
   replay `tests/replays/mjolnir_thralls.txt`, viewed GL + Vulkan). No scripted Thor mechanism checks for the hammer in
   our data survey (Thor doors / pillars / rune switches react to the gauntlets' sensors); its hits break urns (below).
 - [O] Ground pound rings (`game::kPoundRings`, `CombatReal.GroundPoundRings`): lara.drm section 850, attack record
-  +0x35EB8 {+4 120.0, +0xC damage class 13, +0x20 2, +0x24 -> +0x399F0}; rings of 0x1C bytes {inner, outer, damage at
+  +0x35EB8 {+4 120.0, +0xC hitClass damage class 13, +0x20 2, +0x24 -> +0x399F0}; rings of 0x1C bytes {inner, outer, damage at
   outer, damage at inner, knock at outer, knock at inner, knock angle}: {0, 500, 1200, 1200, 400, 500, 65°},
-  {500, 3000, 100, 400, −1, 0, 0}. 0x69F1E0 (disassembly at 0x6E68B0: 17 stack arguments, 0x814D20 = ftol): every
+  {500, 3000, 100, 400, −1, 0, 0}. 0x69F1E0 Combat_AreaHit (disassembly at 0x6E68B0 Mjolnir_GroundPoundHits: 17 stack arguments, 0x814D20 = ftol): every
   instance but Lara whose origin is strictly inside (inner, outer) in 3D takes message 0x11C, damage lerped
   inner → outer, class 13, type ((class != 4) − 1) & 3 = 0; rings with a knock speed post 0x91 (knock lerped the same
   way unless knock-at-outer < 0, angle × π/180). [I] which record +0xC4 holds: the only one with rings and class 13.
@@ -387,16 +387,16 @@ outfit (the original only reads `+0x294` on a level load).
 
 ## Breakables
 
-- [O] Uber sections take hit message 0x11C (UberObjectSection_TR8 0x6D4690) when section record +0x52 bit 0 is set:
+- [O] Uber sections take hit message 0x11C (UberObjectSection_TR8 0x6D4690 UberObjectSection_TR8_OnHitMessage) when section record +0x52 flags bit 0 is set:
   health (+0xDC, from record +0x3C) −= damage, floored at 0; an idle section in a state starts its first transition of
-  trigger 17 (damage > param float) or 19 (damage class == param); trigger 18 (0x6D49D0) fires when health <= param +
-  0.001. Triggers 6 / 7 / 8 are impulses (0x4D5560; "Carried objects": thrown and falling portables pass theirs on, a
+  trigger 17 (damage > param float) or 19 (damage class == param); trigger 18 (0x6D49D0 UberObjectSection_TR8::CheckTransitionTrigger) fires when health <= param +
+  0.001. Triggers 6 / 7 / 8 are impulses (0x4D5560 UberSection_OnImpulseMessage; "Carried objects": thrown and falling portables pass theirs on, a
   kick delivers the hit message; the bike and falls of Lara herself do not yet).
 - [O] Users (survey of all class-79 objects): the urns `*_pt_weightbreak(_b)` (l1 32, l2 48, l4 41, l5 78, l7 50) and
   l3's `ma_ei_breakable_b..v`: health 30, 0 → 2 on trigger 17 param 0 (any hit), 7 (impulse > 379.3) or 6; state 2
-  actions 5 (instance +0x18 |= 0x20000000: collision callbacks skip it, 0x48D590 / 0x697970) and 29 (section +0xD4 = 0);
-  2 → 1 always, playing `fx_smash` (1 s, effects only) to its end; state 1 action 28 (0x6D5D90 -> 0x6D54F0: the
-  section's removal record, all of them one fade over 0 s, then 0x6D5E20 removes the instance). `sh_ei_exploading_barrel`
+  actions 5 (instance +0x18 flags_18 |= 0x20000000: collision callbacks skip it, 0x48D590 Collision_ShouldProcessInstancePair / 0x697970 Collision_OnContactRecordHit) and 29 (section +0xD4 engagementSet = 0);
+  2 → 1 always, playing `fx_smash` (1 s, effects only) to its end; state 1 action 28 (0x6D5D90 UberSection_RunRemovalRecord -> 0x6D54F0 UberSection_StartRemovalRecord: the
+  section's removal record, all of them one fade over 0 s, then 0x6D5E20 UberSection_UpdateRemoval removes the instance). `sh_ei_exploading_barrel`
   (health 50): 0 → 2 on trigger 18, state 2 = 5 + two action-19 births (`squib_exploding_barrel`: "Explosion records" below),
   `fx_boom` (3 s), removed.
 - Ours (`World::damageObject`): Lara's bullets / bolts on an uber object's collider and the pound's rings; action 5
@@ -404,14 +404,14 @@ outfit (the original only reads `+0x294` on a level load).
   is gone (`World::removedObjects`); transition clips with flag 1 run their events (`objectClips`). Health, removal and
   collision state are saved (`StreamReal.MjolnirHitBreaksUrnAndItStaysBroken`). The treasure urns
   (`*_pt_weightbreak_reward`) are the same machine plus a birth action: "Collectibles" below.
-- [O] Class-30 breakables (0x6D3160; `ca_uo_ledgebreak*`, `ar_ei_break_braced_*`, `ar_ei_breakable_hpole`,
-  `ar_rb_falling_floor_straight`, `ca_rb_breakable_temple_floor`): record +0x10 hits (3), +0x18 / +0x1C pieces
-  (0x20 each, spawned as instances), +0x28 / +0x34 break conditions (0x1C: flags, two floats, damage-class list). 0x11C
-  counts a hit when the class is listed (0x69BFC0; only the temple floor lists one: 6, explosions) or by flags 0x400
-  (class 6) / 0x800.. (classes 0-2 from Lara); the others break on Lara's contact (message 0x2B, 0x69C0A0). None lists
+- [O] Class-30 breakables (0x6D3160 Breakable_MessageHandler_6D3160; `ca_uo_ledgebreak*`, `ar_ei_break_braced_*`, `ar_ei_breakable_hpole`,
+  `ar_rb_falling_floor_straight`, `ca_rb_breakable_temple_floor`): record +0x10 hits (3), +0x18 pieceCount / +0x1C pieces
+  (0x20 each, spawned as instances), +0x28 conditionCount / +0x34 break conditions (0x1C: flags, two floats, damage-class list). 0x11C
+  counts a hit when the class is listed (0x69BFC0 BreakCondition_MatchesHit; only the temple floor lists one: 6, explosions) or by flags 0x400
+  (class 6) / 0x800.. (classes 0-2 from Lara); the others break on Lara's contact (message 0x2B, 0x69C0A0 BreakCondition_MatchesContact). None lists
   Mjolnir's class 13. Implemented: "Class-30 breakables" below.
 - **Class-30 breakables** (`src/game/Breakables.*`, `UnitData::breakables`). Record [O data, all 9 objects]: +0x10 hits
-  (3 everywhere), +0x18 / +0x1C pieces (model byte +0x0A), +0x28 / +0x34 conditions (0x1C: flags, speed, spin, class
+  (3 everywhere), +0x18 pieceCount / +0x1C pieces (model byte +0x0A), +0x28 conditionCount / +0x34 conditions (0x1C: flags, speed, spin, class
   list, +0x14 flags2, +0x18 action), action: +0 id, +2 type, +8 flags, +0x1C delay in 30 Hz frames, +0x20 shake, +0x38
   grace. Lara's contact kinds by condition flag [O flags / I which contact]: 0x08 standing on it, 0x40 hanging from its
   ledge, 0x20 on its pole, flags2 bit 0 on its beam; 0x200 + class list = damage of that class (temple floor: 6).
@@ -431,22 +431,22 @@ outfit (the original only reads `+0x294` on a level load).
   counted for contact breaks. Saved ("breakables"). `GameReal.FallingFloorBreaksUnderLara`: l5 6975 breaks 46 ticks
   after she steps on it walking north, she catches ledge 1551; the jump across works too.
 - **Explosion records** [O layout from data; I field meanings beyond damage / radius]: tag 0x2775 at an object's
-  physical record +0x70: +4 damage, +6 damage at the edge [I], +0xC radius, +0xE knock, +0x10 knock at the edge, +0x12
+  physical record +0x70: +4 damage, +6 damage at the edge [I], +0xC radius_C radius, +0xE knock, +0x10 knock at the edge, +0x12
   cone angle. `squib_exploding_barrel` 800 / 800, radius 948, knock 500 / 250, angle 30; `squib_explode_door` 5 / 2,
   radius 1896, knock 1000 / 400, angle 0 (record words `2775 b00b 0005 0002 0768 000a 0768 03e8 0190 0000`; the
   measured +364 units/s up of the leaf below is not from the record [U]). An uber action-19 birth of such an object blasts at the section's marker one tick later
   (`World::birthBlast` / `tickBlasts` / `blast`): damage class 4 to Lara, enemies and damageable objects in the radius
-  (so tanks set each other off). The knock [O decomp]: the area hit 0x69F1E0 (called from 0x6A5C50's record hand-over
-  with +4 damage, +6, +0xC radius, +0xE knock, +0x10 knock at the edge, +0x12 elevation) sends instances message 0x91 at knock .. edge
-  by distance, heading away from the centre at the elevation, and ends in 0x493170 → 0x492CC0 for the Havok shapes in
+  (so tanks set each other off). The knock [O decomp]: the area hit 0x69F1E0 Combat_AreaHit (called from 0x6A5C50 AnimGraph_StartTransition's record hand-over
+  with +4 damage, +6, +0xC radius, +0xE knock, +0x10 knockEdge knock at the edge, +0x12 elevation) sends instances message 0x91 at knock .. edge
+  by distance, heading away from the centre at the elevation, and ends in 0x493170 Physics_BlastShapesInRadius → 0x492CC0 Physics_BlastApplyShapeImpulse for the Havok shapes in
   the radius: per shape an impulse of the primitive's blast share (HInfo byte, docs/formats/PHYSICS.md) × 0.0004 × its
   surface area × knock × (1 − distance / radius), capped at the body's mass × 200, at the shape's point nearest the
-  centre (0x4DF090), along (shape − centre) raised by half their distance, unless level collision lies between the two
+  centre (0x4DF090 CollisionShape_NearestPoint), along (shape − centre) raised by half their distance, unless level collision lies between the two
   centres. Ours: `physics::Scene::blast` gives loose bodies exactly that per primitive (hinge bodies and ragdolls [I]:
   one velocity change of knock .. edge along the raised line).
-  **The instance that gave birth to the explosion** [O decomp + runtime]: 0x69F1E0 measures the born object's parent
-  (instance +0x214) from the explosion's own position, so the parent's knock is the full one and its heading that of a
-  zero vector: 0x49EFC0's atan2(−0, −0) = −π, which is world −X whatever the object's rotation. tru.exe under Wine
+  **The instance that gave birth to the explosion** [O decomp + runtime]: 0x69F1E0 Combat_AreaHit measures the born object's parent
+  (instance +0x214 parent_214) from the explosion's own position, so the parent's knock is the full one and its heading that of a
+  zero vector: 0x49EFC0 Math_YawFromDirection's atan2(−0, −0) = −π, which is world −X whatever the object's rotation. tru.exe under Wine
   (2026-11-10, `gameplaygoal/prologue/wine/s4.txt`): ring door 4526's leaf, drawn out at 586 units/s² from 0.05 s
   after Interact (0.2, 6.4, 18.7, 35.9 out at 0.1 s steps) and free at 31.6, has a centre of mass velocity of
   (−870, 0, +364) units/s two frames after `squib_explode_door` (knock 1000, elevation 0), yaws at −8 rad/s, tips its
@@ -460,7 +460,7 @@ outfit (the original only reads `+0x294` on a level load).
 - **Freed uber sections** [O action 10 removes a joint; I the body's motion]: a non-main section left without a joint
   (13 objects: `ma_uo_bedroom_door`, tentacle gears, the snake head, ship floor panels / grates / console, thor slide
   doors, chain debris, the naga statue) becomes a loose body with its collider, as do sections riding on it; the main
-  section uses the object's own loose flag. A rider's hinge stays [O: action 10, 0x4D6220, removes only the joint it
+  section uses the object's own loose flag. A rider's hinge stays [O: action 10, 0x4D6220 Physics_RemoveJointById, removes only the joint it
   names]: the rider is a loose body of its own hinged to the freed one (`physics::Scene::Loose::hang`, a Jolt hinge
   between the two bodies, angle 0 and limits about its pose at the freeing; the joint's motor is dropped [I]; saved
   with the section state). The hinge's pivot and axis are where the freed body's motion carries them, and the rider
@@ -484,20 +484,20 @@ ours does. Two mechanisms carry every trap of the game [O]: **damaging collision
 
 ### Damaging collision primitives (`src/game/Hazards.cpp`)
 
-- **Data** [O]: every HInfo collision primitive of a model carries an s16 amount: sphere `+0x1C`, box `+0x3E`, capsule
-  `+0x32` (the mesh type 13 `+0x62`, not decoded); tru.exe reads it with `0x48E040`. 72 primitives of 30 objects have
+- **Data** [O]: every HInfo collision primitive of a model carries an s16 amount: sphere `+0x1C` damage, box `+0x3E` damage, capsule
+  `+0x32` damage (the mesh type 13 `+0x62`, not decoded); tru.exe reads it with `0x48E040` HInfo_GetPrimitiveDamage. 72 primitives of 30 objects have
   one (all the others 0): the table below.
-- **Rule** [O]: a collision pair handler that meets such a primitive calls `0x4923C0`: the primitive's owner is the
+- **Rule** [O]: a collision pair handler that meets such a primitive calls `0x4923C0` Collision_ApplyHazardContactDamage: the primitive's owner is the
   attacker (skipped when its instance flag `+0x1C & 0x100` is set), the other instance the victim. The damage manager
-  (`0x5B2990`, slot `+0x58` = `0x5D4C60`) posts the hit message `0x11C` with the amount and **damage class 6** to the
+  (`0x5B2990` DamageManager_GetInstance, slot `+0x58` = `0x5D4C60` TRGameNotifier::PostContactDamage) posts the hit message `0x11C` with the amount and **damage class 6** to the
   victim (skipped when its flag `+0x14 & 0x20` is set); then the scripts of both instances get instance prototype 34
-  (**vt 21**, `0x7990A0`, arguments attacker, victim and each side's query `0xF7`) and prototype 35 (`0x799100`).
-  Lara takes `0x11C` in `0x6F5030`: class 6 has priority 4, so the touches of the next 30 frames (player data `+0x60`)
+  (**vt 21**, `0x7990A0` ScriptInstance_CallOnHazardTouch, arguments attacker, victim and each side's query `0xF7`) and prototype 35 (`0x799100` ScriptInstance_CallOnHit).
+  Lara takes `0x11C` in `0x6F5030` PLAYER_TakeDamage: class 6 has priority 4, so the touches of the next 30 frames (player data `+0x60` hitPriorityTimer)
   are ignored; 1000 health at the normal difficulty, so 1000 and more is death at once.
-- **Two ways in** [O]: the overlap handlers (`0x4928C0`, `0x492980`) call `0x4923C0` for every overlap whose two
-  bodies have an owner; the rigid contact handler (`0x496220`, registered for the category pairs 1-1 and 11-1) only
+- **Two ways in** [O]: the overlap handlers (`0x4928C0` Collision_OverlapPairHandlerA, `0x492980` Collision_OverlapPairHandlerB) call `0x4923C0` Collision_ApplyHazardContactDamage for every overlap whose two
+  bodies have an owner; the rigid contact handler (`0x496220` Collision_RigidContactHandler, registered for the category pairs 1-1 and 11-1) only
   when a contact point moves at 5 or more (`v.v >= 25.0`), then posts the collision message `0x3B`, which Lara's
-  handler (`0x75A020`) passes to `0x4923C0`. **[I]** which primitive takes which way: flag bytes 2-3 not 0 (flame
+  handler (`0x75A020` PhysicsRollStateImpl::HandleMessage) passes to `0x4923C0` Collision_ApplyHazardContactDamage. **[I]** which primitive takes which way: flag bytes 2-3 not 0 (flame
   jets, rollers, the weights' under-plates, the barrel run, the squib spheres) = an overlap volume that hurts whenever
   she is in it; 0 = solid collision that hurts only while the primitive moves at 5 units a second or more (the unit
   and "her own walking into a resting one does not count" are [I]: the door plates are inset in their slabs so a
@@ -534,22 +534,22 @@ ours does. Two mechanisms carry every trap of the game [O]: **damaging collision
 
 ### Script damage (`health` natives; survey of every intro script calling `health` 1 / 2)
 
-`health` 1 (`0x4A50F0`) posts message 0xD with the amount, `health` 2 (`0x4A50D0` -> `0x5D3C90`) the hit message
+`health` 1 (`0x4A50F0` ScriptNative_HealthPostDamage) posts message 0xD with the amount, `health` 2 (`0x4A50D0` ScriptNative_HealthPostHit -> `0x5D3C90` INSTANCE_PostTypedDamageHit) the hit message
 0x11C with amount and type; ours `World::bindScripts` (`setHealthNative`).
 
 | Kind | Units x instances | Rule [O bytecode] | Ours |
 |---|---|---|---|
-| `firetriggervolume` (script 6516) | l3_main_bedroom x14, l3_main_hall x14, l3_bedroom_hall x7, l1_ship_sinking_hall x5, l1_ship_lower_hallway x4, l3_mansion_exterior_afterburn x2 | while Lara is in the volume (vt 70 -> state 1): `health` 2 with member +12 (300), then the burn sound as a sequence (`sound` 1), again when the sound ended; leaving (vt 71) ends it. Its player sensors count on global byte 13 ("fireanim": her arm raised against the heat [I]) | the first 300 at once (`GameReal.FireVolumeBurns300`); the repeats run on the app's sound clock (`GameSound::scriptSoundBusy`), so a World without sound burns once per entry [open]. The constructor completes: its sensor loop's length call is the DYNARRAY builtin Size (tru.exe 0x57EE20 operand decoding, 0x574A30), and it attaches its four player sensors to the volume (`ScriptRealData.FireVolumeConstructorBuildsSensors`), so "fireanim" counts; nothing in ours reads global byte 13 yet [I] |
+| `firetriggervolume` (script 6516) | l3_main_bedroom x14, l3_main_hall x14, l3_bedroom_hall x7, l1_ship_sinking_hall x5, l1_ship_lower_hallway x4, l3_mansion_exterior_afterburn x2 | while Lara is in the volume (vt 70 -> state 1): `health` 2 with member +12 (300), then the burn sound as a sequence (`sound` 1), again when the sound ended; leaving (vt 71) ends it. Its player sensors count on global byte 13 ("fireanim": her arm raised against the heat [I]) | the first 300 at once (`GameReal.FireVolumeBurns300`); the repeats run on the app's sound clock (`GameSound::scriptSoundBusy`), so a World without sound burns once per entry [open]. The constructor completes: its sensor loop's length call is the DYNARRAY builtin Size (tru.exe 0x57EE20 Script_LinkCode operand decoding, 0x574A30), and it attaches its four player sensors to the volume (`ScriptRealData.FireVolumeConstructorBuildsSensors`), so "fireanim" counts; nothing in ours reads global byte 13 yet [I] |
 | `slowfiretriggervolume`, `deathfiretriggervolume` | l3_main_hall x5, x5 | the same script type; their amounts come from the intro data [U: not dumped] | 300 measured in ours for both [U] |
 | fire flinch `triggervolume`s (script 6515: l3_main_bedroom 4529..4557, l3_main_hall 4171, ...) | beside the burners | no damage: while Lara is inside (sticky +168 → state 1, fn 7), every 1/30 s the side of the fire relative to her (front / left / right / back from the yaw between the volume→Lara vector and her back axis, ±π/4, ±3π/4) and whether she moved pick her fire overlay (`larabase` 22 on a change, 21 while it holds): `fire_walk_front / _left / _right` (patterns 1501 / 1500 / 1499) or `fire_standing_*` (1493 / 1494 / 1495); none for back (docs/re/SCRIPT_NATIVES.md "The fire volumes' burn flinch"); the clip plays on her upper body ("Script flinch overlay") | the chain runs (`ScriptRealData.FireVolumeFlinchSide`; `Runtime::playerAnimPosts`) and the overlay plays on anim section 1 (`World::tickFlinch`, `GameReal.FireVolumeFlinchPlaysUpperBodySection`) |
 | `jellyfish_a` | l1_seafloor x31, l1_norse_hallway_a x12 | 100 every 2 s inside its sensors | yes (`GameReal.JellyfishStingOnTouch`) |
-| `fx_steam_val_column` | l5_valgrind x16 | two player sensors on markers 2101 / 2102 of cog wheel 7314, on during the blast clip; a hit sends player message 0x1D4 (`larabase` 58, `0x778000`; [I] the scald that breaks her grip), takes 250 (`health` 1) and switches the sensors off until the next blast; a dispatcher of the unit takes 350 | `larabase` 58 is bound (the handler ran into it and stopped before the damage); message 0x1D4 has no effect on her yet [U]; untested by input |
+| `fx_steam_val_column` | l5_valgrind x16 | two player sensors on markers 2101 / 2102 of cog wheel 7314, on during the blast clip; a hit sends player message 0x1D4 (`larabase` 58, `0x778000` LaraBase_PostMessage1D4; [I] the scald that breaks her grip), takes 250 (`health` 1) and switches the sensors off until the next blast; a dispatcher of the unit takes 350 | `larabase` 58 is bound (the handler ran into it and stopped before the damage); message 0x1D4 has no effect on her yet [U]; untested by input |
 | kill planes, `health` 1 99999 | l5_valaskjalf x4, l3_bedroom_hall x2, l4_staircase_upper x2, l1_baldrsstairs_a, l4_ballcourt, l4_staircase_xibalba, l4_trailstart x1 | pits (the spike pits of the Mexican roads and stairs are these and the volumes below: no spike object exists) | yes (one-sided planes fire toward local +Y since 0.42) |
 | kill volumes, `health` 1 99999 | l4_ballcourt x8 | the road's spike pits | yes |
 | planes `health` 2 2000 / 12345 / 9999 | l3_main_bedroom x6, l3_main_hall x4, l2_maproom x2; l1_ship_sinking_hall x2, l5_valaskjalf x1; l4_pool x1 | fire pits, shafts | yes |
 | volumes `health` 2 2000 / 1000 / 300 | l2_towerconnector x2, l4_traprooms x1, l2_maproom x2 + 1 + 1, l2_hubhall x1 | drops | yes |
 | eitr: volumes `health` 2 12345 (l4_pool x3), 6000 (l7_helheim01 x1), `watervolume` 12345 (l4_pool, l7_yggdrasil_end), l7_yggdrasil_end volumes x66 (amount in a member) | | the pool and its falls (`ca_ani_goo_falls` x6, `ar_uo_goo_fall` x6, `floater_goo` x10 carry no damage of their own) | l4_pool verified against the original (Water); the others run the same natives, untested by input |
-| eitr: damaging water volumes, `modifiable` 1 (6000, 30) sent by the volume's own script once a second = volume message 0x30 [O 0x4A59F0 -> 0x6AC340: water record +0xBA amount, +0xBC time left, run down by 0x6C10D0; 0x6AD070 sends every instance the volume holds at or under its surface the hit 0x11C with the amount each frame] | l7_helheim01 8937, the l7_yggdrasil halls' pit 8742 (l7_yggdrasil_hall02; script types 19504 / 19292, both `super 821`) | the eitr under the Helheim entrance and at the foot of the Yggdrasil hall's slide | yes: `World::tickWaterStates` (Lara by the test of `larabase` 3, enemies inside the volume's box under its surface; time in 30 Hz frames [I]); `GameReal.EitrPitKillsInTheYggdrasilHall`, self-test `ch20_yggdrasil_hall_eitr_pit`. Her death there is the swimmer's ordinary one [U: `death_drown` / a dissolve] |
+| eitr: damaging water volumes, `modifiable` 1 (6000, 30) sent by the volume's own script once a second = volume message 0x30 [O 0x4A59F0 Modifiable_PostMessage30 -> 0x6AC340 WaterVolume_HandleMessage: water record +0xBA amount, +0xBC time left, run down by 0x6C10D0 WaterVolume_Process; 0x6AD070 WaterVolume_UpdateContents sends every instance the volume holds at or under its surface the hit 0x11C with the amount each frame] | l7_helheim01 8937, the l7_yggdrasil halls' pit 8742 (l7_yggdrasil_hall02; script types 19504 / 19292, both `super 821`) | the eitr under the Helheim entrance and at the foot of the Yggdrasil hall's slide | yes: `World::tickWaterStates` (Lara by the test of `larabase` 3, enemies inside the volume's box under its surface; time in 30 Hz frames [I]); `GameReal.EitrPitKillsInTheYggdrasilHall`, self-test `ch20_yggdrasil_hall_eitr_pit`. Her death there is the swimmer's ordinary one [U: `death_drown` / a dissolve] |
 | `sh_ei_exploading_barrel` | l1_ship_exterior x29, l6_ship_exterior x14, engine halls and hallways x13 | explosion records | Breakables |
 
 No object or script of the game deals damage as darts, lava, electricity or poison gas: the electrical boxes are
@@ -568,11 +568,11 @@ interactions, `Player::actTick`), enemy reactions in `src/game/ai/Enemy.cpp` (`M
 checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. Decode notes:
 `openunderworld-work/gameplaygoal/melee/` (chart dumps `m1.py`..`m6.py` over hurdles/sc.py, event probe `ev.cpp`).
 
-- **Chart** [O lara.drm state chart, player data +0x12508; conditions 0x8B2838, actions 0x8B0A50]: the chart's input
+- **Chart** [O lara.drm state chart, player data +0x12508 stateChart; conditions 0x8B2838 kUpperBodyChartConditionTable, actions 0x8B0A50]: the chart's input
   ids are game actions, not buttons (0x760C40 indexes a 0x30-byte action table): 32 = Interact (melee), 99 = Interact
   (an engaged object), 50 / 51 = Crouch, 52 = Jump, 42 = Sprint, 101 = put a carried object down, 102 = throw it (the
   weapon chart).
-  - **The action map** [O generalbank.drm DTP 47, named by GlobalInfo +0x1C; tru.exe 0x4868F0 hands it to the mapper
+  - **The action map** [O generalbank.drm DTP 47, named by GlobalInfo +0x1C actionMap; tru.exe 0x4868F0 hands it to the mapper
     0x480BC0]: `+0` 167 bindings of 4 bytes {action id, context, control, second control (0xFF none)}, `+8` 63 controls
     of 0x18 bytes {u16 kind (0x10xx button, 0x20xx axis), u16 code, u32 hold time in ms, ..., float range}. A control's
     code under 25 is one of the Control Configuration's virtual buttons ("Controls": 0 Interact, 1 Grapple, 2 Crouch,
@@ -581,7 +581,7 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
     2, Crouch), 52 -> control 0 (button 3, Jump), 42 -> control 6 (button 6, Sprint), **101 -> control 1: Crouch puts
     the carried object down, 102 -> control 5 (button 7): Grenade throws it**. Dump:
     `openunderworld-work/gameplaygoal/melee/am.cpp` (`am.txt`). Condition 0x7D1 = state property 1002 "melee allowed" (the ground and combat families and the carry
-  family S1313); 0x7D3 = the melee target (targeting slot 5, 0x71CAF0(5)) is the combat target; 0x7D8 (0x765810) its
+  family S1313); 0x7D3 = the melee target (targeting slot 5, 0x71CAF0 Targeting_GetSlotInstance(5)) is the combat target; 0x7D8 (0x765810) its
   height class; 0x7DA the fatality target (slot 6); 0x7DB a vault target; 0x591 the kind of the engagement record she
   stands in (0 none); 0x5DD / 0x5DE she holds a portable / one that encumbers her.
   - T36 (Interact + 0x7D1 + 0x7D3) -> S1422 -> by 0x7D8: S1429 `melee_kick_low`, S1430 `_mid`, S1428 `_high`, S1431
@@ -594,9 +594,9 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
     quadrant relative to her (condition 0x193 = 414..417); T1367 (Jump, in combat) -> S751 -> `combat_jump<f|b|U>_takeoff`
     and the side leaps.
   - Kind-3 engagement records (the urns): S1390 T2306 -> S1301, whose action 1406 (0x72C790) posts 0x158 to the object
-    and starts the kick (0x71EF60). `Phys_kick_low` / `_high` (requests 13 / 64) have no caller state [O].
-- **Attack records** [O player data, 0x28 bytes: +1 hit effect id, +4 damage, +0xC hit class, +0x20 / +0x24 rings;
-  state property 1005 (type 27) names the one in force, weapon controller +0xC4]:
+    and starts the kick (0x71EF60 Player_StartKick). `Phys_kick_low` / `_high` (requests 13 / 64) have no caller state [O].
+- **Attack records** [O player data, 0x28 bytes: +1 hit effect id, +4 damage, +0xC hitClass hit class, +0x20 ringCount / +0x24 rings;
+  state property 1005 (type 27) names the one in force, weapon controller +0xC4 attackRecord]:
 
   | state | move | damage | class |
   |---|---|---|---|
@@ -608,15 +608,15 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
   | S788 / S795 / S796 | Mjolnir's pound (see "Weapons") | 120 | 13 |
 
   `loadMeleeTuning` reads them through the chart (`CombatReal.MeleeDataDecodes`).
-- **Targets** [O]: slot 5 (+0x474) = within **640** of her eye (3D) and **90°** [I: criterion type 5 read as the
-  horizontal angle from her facing]; slot 6 (+0x478) = within 640 and criterion 0xE [I: a regenerating thrall]. Height
+- **Targets** [O]: slot 5 (+0x474 meleeTargetSlot5) = within **640** of her eye (3D) and **90°** [I: criterion type 5 read as the
+  horizontal angle from her facing]; slot 6 (+0x478 meleeTargetSlot6) = within 640 and criterion 0xE [I: a regenerating thrall]. Height
   class (0x765810): the target's top over her feet (target z - her z + its query 0xD4) under **63.21** low, under
-  **316.06** mid, under **537.29** high, else highest (+0x2B4 / +0x2B8 / +0x2BC = 0.2 / 1 / 1.7 m). Ours: the top is the
+  **316.06** mid, under **537.29** high, else highest (+0x2B4 heightClassLow / +0x2B8 heightClassMid / +0x2BC heightClassHigh = 0.2 / 1 / 1.7 m). Ours: the top is the
   enemy's highest bind-pose bone (`EnemyTuning::top`) [I].
-- **Hit windows** [O clip events, 30 Hz frames; 0x716F30 cases 0xE / 0xD post 0x8F / 0x94 with the limb to Lara and to
+- **Hit windows** [O clip events, 30 Hz frames; 0x716F30 Player_HandleAnimEvent cases 0xE / 0xD post 0x8F / 0x94 with the limb to Lara and to
   the portable she holds: the limb's contacts deliver the record]: low 4..10 (0.70 s clip), mid 4..10 (1.20 s), high
   3..13 (0.93 s), highest 5..10 (1.03 s), move 6..11 (0.70 s); weight swing `hosted_melee` 10..20, pole swing
-  `hosted_melee_front` 3..14. The fatality's blow is event 0x6D at frame **23** (0x6E6840: message 0x11C straight to
+  `hosted_melee_front` 3..14. The fatality's blow is event 0x6D at frame **23** (0x6E6840 Melee_PostFatalityHit: message 0x11C straight to
   the target with the record's damage and class, no contact test); `combat_killing_stomp` carries the same events but
   no chart state plays it [O].
 - **Ours**: Interact (a press no pickup, portable, switch, block or handle took) starts the move; the input is locked
@@ -632,10 +632,10 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
   `hitreact_heavy_getup` (rear: `heavy_hitreact_knockdown_rear` + `heavy_hitreact_getup_rear`), cats
   `hitreact_thrown_back` / `_forward` + `hitreact_thrown_getup`, nagas `stun_start` + `stun_end`; types without them
   (spiders, bats) stagger. A small spider (2 hit points, top under 63.2) dies to the low kick: the stomp.
-- **Thralls** [O 0x67F040 / 0x620380 / 0x613B40]: bullets, kicks and explosions (viking / mayan) only put them down to
+- **Thralls** [O 0x67F040 Enemy_HitMatchesRegenerate / 0x620380 Enemy_RegenerateDecideOnLethalHit / 0x613B40]: bullets, kicks and explosions (viking / mayan) only put them down to
   regenerate ("Enemies"). The finishing move's class 16 is in no regenerate list; ours: it ends a regenerating thrall
-  whatever its health [I: the lying body's damage path 0x682680 -> 0x65AC80 is not traced], with `death_permanent`
-  (viking / mayan), then its chunks. An adrenaline head shot is the hit's +0x6E flag, which no thrall's entry carries,
+  whatever its health [I: the lying body's damage path 0x682680 EnemyState_Regenerate::HandleMessage -> 0x65AC80 Enemy_RegenBodyTakeDamage_guess is not traced], with `death_permanent`
+  (viking / mayan), then its chunks. An adrenaline head shot is the hit's +0x6E adrenalineHeadShot flag, which no thrall's entry carries,
   so it kills standing and lying thralls [O] (`Enemy::getsUp`). Not done: `death_drown` in the eitr pool, the pole's
   `hosted_melee_thrall`.
 - **Enemy vault**: with the target locked, running at the melee target, Jump: her clip is the enemy's own
@@ -650,8 +650,8 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
   her back), else `Hit_ThrownFront` -> `Hit_LandFront` -> `Hit_GetupFront` (onto her front) [O clips: `Hit_LandFront`'s
   root moves 215 forwards, `hitReact_landBack`'s 60 backwards; I: which blast picks which]. She skids with the knock, lies
   1 s [I] and gets up; Jump gets her up at once (the controls page). tru.exe's ThrownState and the reaction types 7 / 9 /
-  10 / 12 / 15 (0x6EB590 passes those hit classes through) are not traced [U].
-- **Open** [U]: the lying thrall's damage path (0x682680 -> 0x65AC80), `death_drown` in the eitr pool and the pole's
+  10 / 12 / 15 (0x6EB590 Lara_HitReactionType passes those hit classes through) are not traced [U].
+- **Open** [U]: the lying thrall's damage path (0x682680 EnemyState_Regenerate::HandleMessage -> 0x65AC80 Enemy_RegenBodyTakeDamage_guess), `death_drown` in the eitr pool and the pole's
   `hosted_melee_thrall` (chart S740); tru.exe's ThrownState and its reaction types; any invulnerability of the evasive
   moves; the interpolation of action 1007 that closes her on the target; soldiers' `hitreact_vault_adren`.
 - Saved with the objects (`melee`: the move, its target, phase and timers; docs/SAVES.md).
@@ -668,8 +668,8 @@ checked against https://tombraiders.net/stella/walks/controls/TR8controls.html. 
 Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal), `src/game/Melee.cpp` (`portableDef`,
 `pickUp`, `heldPoint`, `releaseHeld`, `tickThrown`, `throwVelocity`, `Player::encumberedMove`).
 
-- **Portable data** [O object data, ObjectBase +0xC8, magic 0xB00B]: +0x18 it encumbers her; the throw (0x6B53A0):
-  +0x34 near distance, +0x38 aim distance, +0x3C / +0x40 horizontal launch speed for a near / far aim point (units per
+- **Portable data** [O object data, ObjectBase +0xC8, magic 0xB00B]: +0x18 it encumbers her; the throw (0x6B53A0 Portable_Throw):
+  +0x34 nearDistance near distance, +0x38 aimDistance aim distance, +0x3C nearLaunchSpeed / +0x40 farLaunchSpeed horizontal launch speed for a near / far aim point (units per
   30 Hz frame), +0x44..+0x50 the same with a combat target.
 
   | object | encumbers | near / aim | speed near / far | with a target |
@@ -686,10 +686,10 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   (`World::portableDef`). The weights' walk is lara.drm's `portable_encumbered_idle` / `_idle_to_walk` / `_walk` /
   `_walk_to_idle` (chart S1316..S1322; the `_turn45` / `_turn90` clips are not used).
 - **Messages** [O 0x6B5890]: 0x156 = let go: the body takes her velocity, with parameter 0 plus 300 [I unit: units/s]
-  along her heading; 0x1AF = thrown: velocity from 0x6B53A0, and it is a weapon for **1500 ms**; 0x1A9 / 0x188 stow /
+  along her heading; 0x1AF = thrown: velocity from 0x6B53A0 Portable_Throw, and it is a weapon for **1500 ms**; 0x1A9 / 0x188 stow /
   unstow (not done).
-- **The throw** [O 0x6B53A0 -> 0x6A7510 -> 0x6A6F40]: from 0.7 of her height over her feet (0x6EFC40) at the point
-  `aim distance` along her heading (with a combat target: the target), stopped at the first thing in the way (0x6F2530);
+- **The throw** [O 0x6B53A0 Portable_Throw -> 0x6A7510 Portable_ComputeThrowVelocity -> 0x6A6F40]: from 0.7 of her height over her feet (0x6EFC40 Lara_GetThrowOriginHeight) at the point
+  `aim distance` along her heading (with a combat target: the target), stopped at the first thing in the way (0x6F2530 Lara_RaycastThrowAim);
   the horizontal speed is the data's (the near one when that point is closer than `near`), the flight time the distance
   over it, the vertical speed what reaches the point under gravity **3 per frame²**, replaced by the horizontal speed
   when it exceeds the far speed. A weight thrown down a room leaves at 1612 units/s forward and 1612 up.
@@ -724,7 +724,7 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   pick-up, put-down, throw and swing clips (her hands go to the floor). Let go, it is a Jolt body from that point
   (`releaseHeld`), moved out along her heading until it clears her proxy capsule.
 - **Breakables by contact** [O 0x4D5560]: the uber sections' triggers 6 / 7 / 8 test the lengths of an impulse
-  message's three vectors against the transition's float; vector A is an impulse applied at a point (0x4ECFA0). The urns:
+  message's three vectors against the transition's float; vector A is an impulse applied at a point (0x4ECFA0 RigidBody_ApplyImpulseAtPoint). The urns:
   6 over **0** (any blow), 7 over **379.27**. Ours (`World::impulseObject(uid, applied, contact)`): a let-go or thrown
   portable moving faster than 30 units/s passes its speed as the contact [I: B / C read as a contact speed in units/s]
   to every uber object its bounds reach: a weight thrown or dropped onto an urn breaks it. The bike's ram and Lara's
@@ -734,21 +734,21 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   `ar_pt_arcticsea_gem` carry the same events: `hosted_pickup` 0x4E at frame 26 (message 0x17B: into her hands) and
   **0x52 at frame 50**; `hosted_insert` **0x51 at frame 20** and 0x4D at 42 (the headdress 10 / 30; the swim clips
   0x4E 20 / 0x52 30 and 0x51 10 / 0x4D 20). Lara's clip-event handler posts the portable **0x1A9 on 0x52** (after
-  0x6E7DC0 put the instance into the first free of her 8 stow slots, player +0x854 +0xF4), **0x188 on 0x51** (0x6E7E90
+  0x6E7DC0 Lara_StowPortable put the instance into the first free of her 8 stow slots, player +0x854 stowData +0xF4), **0x188 on 0x51** (0x6E7E90 Lara_UnstowPortable
   frees the slot), and on 0x4D with empty hands 0x188 + 0x165 (insert) to the stowed instance her engaged record
-  names (+0x114, 0x6E7EE0). The portable (0x6B5890): 0x1A9 = out of her hands (0x69AD30), collision mode 3, state bit
-  2, instance flag 2 (not drawn), attached to the player instance (0x5B4DE0(player, 0, 0, 0, 0)); 0x188 the reverse
-  onto her hand marker (data +0xE); a save's restore (message 0x23) stows and attaches it again. Her engagement test
-  finds a record's named object among the stowed instances when her hands are empty (0x6F3BB0 -> 0x6E7E10, before her
+  names (+0x114, 0x6E7EE0 Lara_IsPortableStowed). The portable (0x6B5890 Portable_MessageHandler): 0x1A9 = out of her hands (0x69AD30 Portable_ReleaseFromHands), collision mode 3, state bit
+  2, instance flag 2 (not drawn), attached to the player instance (0x5B4DE0 INSTANCE_AttachToParent(player, 0, 0, 0, 0)); 0x188 the reverse
+  onto her hand marker (data +0xE handMarker); a save's restore (message 0x23) stows and attaches it again. Her engagement test
+  finds a record's named object among the stowed instances when her hands are empty (0x6F3BB0 Player_FindCarriedObject -> 0x6E7E10 Player_FindStowedInstance, before her
   15 object slots). The weights, poles, thor gears and the valgrind power gems have no 0x52: they stay in her hands.
   Ours (`World::stow`, `insertStowed`, `stowedPortables`; `PortableDef::stows` reads the clip's event): at the pick-up
   clip's 0x52 the key leaves her hands, is hidden and kept at her root; Interact at a receptacle whose record names
   it takes it out and sets it in. [I] The insert is at once (no `hosted_insert`, as for every portable here); a key
   that reaches her hands outside the pick-up clip (taken while swimming or without the clip data) is stowed at once.
   Crouch / Grenade / Jump / drawing a gun do nothing to a stowed key. Saved (`objects.stowed`).
-- **What she carries changes unit with her** [O]. An instance's unit is instance +0xE0; 0x5B3A20 sets it and, down
-  the attach list (+0x218 first child, +0x21C next), the unit of everything attached to it; attaching (0x5B4DE0: a
-  portable on her hand marker or stowed on her) gives the child its parent's unit. (The frame loop 0x5B6DC0 also moves
+- **What she carries changes unit with her** [O]. An instance's unit is instance +0xE0; 0x5B3A20 INSTANCE_SetUnitRecursive sets it and, down
+  the attach list (+0x218 childList first child, +0x21C childListNext next), the unit of everything attached to it; attaching (0x5B4DE0 INSTANCE_AttachToParent: a
+  portable on her hand marker or stowed on her) gives the child its parent's unit. (The frame loop 0x5B6DC0 INSTANCE_PreProcessAll also moves
   instances whose object flags have +4 & 8 or +8 & 0x20 into the player's unit: `g_grapple`, the gauntlets, the belt;
   portables and the motorcycle have neither.) So a held or stowed portable is not removed with the unit it was born
   in, and put down or inserted elsewhere it belongs to (and is saved with) that unit: l4_ballcourt's planes 6515 /
@@ -785,17 +785,17 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
 (`src/formats/Births.cpp`), `World::collectPickups` (`src/game/Stream.cpp`), `World::uberAction` case 0x13,
 `World::maxHealth`. Player-visible counts checked against https://tombraiders.net/stella/walks/TR8walk/rewards.html.
 
-- **The reward table** [O]: generalbank.drm's DTP 36, named by GlobalInfo `+0x194` (`*0xE7EE50`; loaded on first use,
-  0x5D5F80 builds the totals). `+0` reward count 206 (index 0 unused), `+4` -> rewards of 8 bytes {u16 type}, `+0x10`
-  13 groups, `+0x14` -> groups of 0x10 bytes {category, found (runtime), count, -> reward indices}, `+0x58` float[3]
-  health given per category (0, 0, 300), `+0x64` float[3] headroom (0, 0, 50). Category 1 = treasures, 2 = relics,
+- **The reward table** [O]: generalbank.drm's DTP 36, named by GlobalInfo `+0x194` rewardTable (`*0xE7EE50`; loaded on first use,
+  0x5D5F80 Rewards_BuildTotals builds the totals). `+0` reward count 206 (index 0 unused), `+4` -> rewards of 8 bytes {u16 type}, `+0x10` groupCount
+  13 groups, `+0x14` -> groups of 0x10 bytes {category, found (runtime), count, -> reward indices}, `+0x58` healthPerCategory float[3]
+  health given per category (0, 0, 300), `+0x64` headroomPerCategory float[3] headroom (0, 0, 50). Category 1 = treasures, 2 = relics,
   0 = twenty rewards (59..78) no unit places. A reward's type is its area and equals our chapter index: 1
   Mediterranean, 2 Thailand, 3 Croft Manor, 4 Mexico, 5 Jan Mayen, 7 Arctic Sea; types 1..7 add into type 0 (the
-  0x5D5F80 / 0x5DB6A0 switch; 8..13 -> 14, 0 and 14 -> 15 are unused levels of the same tree). The script type
-  `rewardsystem` (NtRewardSystem, 9 natives 0x79C0E0..) reads it for the PDA: 0x5D60A0 "is reward n collected",
-  0x5D60D0 found[category][type], 0x5D6120 total[category][type], 0x5D6380 "group complete". `game::loadRewardTable`
+  0x5D5F80 Rewards_BuildTotals / 0x5DB6A0 Rewards_Collect switch; 8..13 -> 14, 0 and 14 -> 15 are unused levels of the same tree). The script type
+  `rewardsystem` (NtRewardSystem, 9 natives 0x79C0E0..) reads it for the PDA: 0x5D60A0 Rewards_IsCollected "is reward n collected",
+  0x5D60D0 Rewards_GetFoundCount found[category][type], 0x5D6120 Rewards_GetTotalCount total[category][type], 0x5D6380 Rewards_IsGroupComplete "group complete". `game::loadRewardTable`
   reads it; `ChaptersReal.RewardSurveyMatchesTheRewardTable`.
-- **Totals** [O table = units]: every treasure / urn / relic intro carries its reward index in its intro data `+0x30`
+- **Totals** [O table = units]: every treasure / urn / relic intro carries its reward index in its intro data `+0x30` rewardIndex
   (185 intros, indices 1..205, each once). Per area, treasures (lying in the world + in urns) and relics:
 
   | area (reward type) | treasures | lying | in urns | relic (intro) | health packs |
@@ -813,9 +813,9 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   lists them per chapter in table order (the PDA's AREA INFO and TREASURES rows, the EXTRAS "every treasure" / "every
   relic" unlocks); a treasure in an urn is listed by its born id.
 - **Treasure urns** [O]: `*_pt_weightbreak_reward` (ar_ in l1 / l5 / l7, sa_, ma_, ca_) is the plain urn's uber machine
-  (health 30, 0 -> 2 on any hit / impulse, "Breakables") with one more state-2 action: 0x13 (0x4D86A0 -> 0x4D3B50) gives
+  (health 30, 0 -> 2 on any hit / impulse, "Breakables") with one more state-2 action: 0x13 (0x4D86A0 switchD_006d5ed4::default -> 0x4D3B50 UberAction_BirthObject) gives
   birth to the record's object {u16 object 103 `tp_rw_artifact_spawned`, s8 model 0, i32 marker 0, no messages} with
-  INSTANCE_BirthObjectNoParent at the section's HInfo marker (0x4705B0; the urn models' only one: id 0 at (0, 0,
+  INSTANCE_BirthObjectNoParent at the section's HInfo marker (0x4705B0 Model_FindHInfoMarkerById_4705B0; the urn models' only one: id 0 at (0, 0,
   79.01)), then posts it message 0x1E8 with the urn. The born artifact's script (type 3664 over the artifact's 3671)
   differs from a placed artifact's only in the clip its birth plays (animation 10 of its list, a 100-byte still clip,
   against 8) and its sound's delay (0.5 against 0.2): it appears in place, nothing flies. Other users of action 0x13
@@ -823,7 +823,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   `revisit_motorcycle_spawner`): `ObjectsReal.OnlyRewardUrnsGiveBirthToPickups`.
 - Ours: `formats::birthIntros` describes each urn's treasure as a dormant intro of object 103 at the marker, id
   `formats::bornUid(urn)` (urn id | 0x20000000 [ours]); `loadUnitData` makes it a `Pickup` with `parent` = the urn and the
-  urn's reward index [I: 0x4D3B50 hands the urn's intro to the birth; the index is the urn's]. `World::uberAction`
+  urn's reward index [I: 0x4D3B50 UberAction_BirthObject hands the urn's intro to the birth; the index is the urn's]. `World::uberAction`
   0x13 puts the id into `World::born` when the urn enters state 2, whatever sent the hit (`World::damageObject`: bullets,
   the pound, any other caller). From then on it is a pickup like a placed treasure; before, interact finds nothing
   there. The level scene carries its meshes tagged ` @dormant @intro <id>` and ou-game shows them and starts its
@@ -833,27 +833,27 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   `PickupsReal.{Mediterranean,Thailand}UrnGivesItsTreasure` (l1_baldrs_sideroom 94 = reward 12, l2_towerroom 1909 =
   reward 53: break, save with the treasure lying there, load, collect, save), `PickupsReal.BornTreasureSurvivesStreaming`,
   `PickupsReal.BornTreasureIsInTheLevelScene`; self-test `tests/selftests/treasure_urn.json`.
-- **Collecting** (0x5DB6A0) [O]: sets bit n of the saved 2048-bit set (game state `+0x3ED90`), counts
-  found[category][type] up the type tree (`+0x3EE90`), then for the group's category: heal = table `+0x58`[category],
-  capped so that health <= maximum + `+0x64`[category], through 0x6F4EF0(amount, overheal = 1). Treasures give
+- **Collecting** (0x5DB6A0 Rewards_Collect) [O]: sets bit n of the saved 2048-bit set (game state `+0x3ED90` collectedRewards), counts
+  found[category][type] up the type tree (`+0x3EE90` foundCounts), then for the group's category: heal = table `+0x58`[category],
+  capped so that health <= maximum + `+0x64`[category], through 0x6F4EF0 Player_Heal(amount, overheal = 1). Treasures give
   nothing (0 / 0). [I] the reach: interact within 200 units / 250 up or down of the item (`kPickupRadius`; the reward
   scripts use a `playersensor`, its size is not decoded) and the HUD line format.
 - **First-pickup popups** [O, not shown in ours]: the reward base script 3674 opens a `uipopupmgr` popup once per
   game (a global stickybool): title locals 1287 "Rewards", text 1286 "The number of Treasures and Relics found so far
   is tracked in the PDA"; the health pack script 3924 uses 1291 / 1292 the same way. Ours shows the HUD line
   `TREASURES|RELICS|HEALTH PACKS  <count>` (1251 / 1252 / 1274) [I format].
-- **Relics** [O]: Lara's maximum health is `difficulty table[level] +8 x Lara data +0x44 x (1 + found[relics] /
-  total[relics])` (0x6E7990 -> 0x5D6170), read live: each relic adds a sixth of the base, all six double it. The
+- **Relics** [O]: Lara's maximum health is `difficulty table[level] +8 x Lara data +0x44 healthScale x (1 + found[relics] /
+  total[relics])` (0x6E7990 Player_GetMaxHealth -> 0x5D6170 Rewards_GetRelicHealthFactor), read live: each relic adds a sixth of the base, all six double it. The
   pickup does not rescale health; it then heals 300, to no more than the new maximum + 50 (so a relic taken at full
   health leaves her 50 over, which decays as after a health pack). The game also adds 50 to a float at game state
-  `+0x3EF90` per relic; no reader was found. The walkthrough's "heals fully" is the visible effect in most cases; the
+  `+0x3EF90` relicHealthBonus per relic; no reader was found. The walkthrough's "heals fully" is the visible effect in most cases; the
   exe's numbers are used. Ours: `World::maxHealth` (base x PLAYER TAILORING level x (1 + `relicsFound()` / 6)),
   `Health::raiseMax` on the pickup, on a load (`World::syncMaxHealth`) and at a chapter start; `World::setTailoring`
-  rescales as before (0x6F5160 keeps the fraction on a level change only). Tests: `Pickups.RelicRaisesMaxHealthAndHeals`,
+  rescales as before (0x6F5160 Health_Tick keeps the fraction on a level change only). Tests: `Pickups.RelicRaisesMaxHealthAndHeals`,
   `PickupsReal.RelicRaisesMaxHealthAndHeals` (l1_kraken_room 321: 400 of 1000 -> 700 of 1166.7).
-- **Health packs** [O]: g_healthpack data `+0xE8` = 1 per pickup, `+0xE2 / +0xE4 / +0xE6` = 100 carried at every AMMO
-  level; 0x6F5E70 takes a pack only while she carries fewer (`kHealthPackMax`). A level start (player message 0x23,
-  0x71FFE0 -> 0x7198D0) gives the unit's loadout: level settings `+0x2B4` -> {DTP id, alternate DTP id}, each DTP {->
+- **Health packs** [O]: g_healthpack data `+0xE8` pickupCount = 1 per pickup, `+0xE2 / +0xE4 / +0xE6` = 100 carried at every AMMO
+  level; 0x6F5E70 Player_PickupAmmoOrHealthPack takes a pack only while she carries fewer (`kHealthPackMax`). A level start (player message 0x23,
+  0x71FFE0 Player_HandleMessage -> 0x7198D0 Player_GiveLevelLoadout) gives the unit's loadout: level settings `+0x2B4` loadoutDtp -> {DTP id, alternate DTP id}, each DTP {->
   u16 weapon objects, count, -> u16 gadget objects, count}:
 
   | units | weapons | gadgets |
@@ -868,21 +868,21 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   | alternate, every unit (838) | wp_handgun, wp_uzi | binoculars .. personal_light, g_lighter, g_tanks |
 
   No list has g_healthpack, so Lara starts each level with none (the walkthrough's note that the inventory resets per
-  level). Ours: `World::startChapter` zeroes the carried count. [U] the other branch of message 0x23 (game state `+0x390`
-  set: 0x715EF0 rebuilds the saved slots and ammunition fractions): when it is taken was not traced.
+  level). Ours: `World::startChapter` zeroes the carried count. [U] the other branch of message 0x23 (game state `+0x390` levelStartFlag
+  set: 0x715EF0 Player_RebuildSavedWeaponSlots rebuilds the saved slots and ammunition fractions): when it is taken was not traced.
   `Pickups.HealthPacksCapAndLevelStart`.
 
 ## Thor's gear (draw groups)
 
 - [O] Every outfit model (all 8 Lara DRMs) carries Thor's gauntlets and belt as model primgroups with a draw group
-  (primgroup `+0x20`, DXHR `dword20`): 10 and 11 the two gauntlets (T-pose hands), 12 the belt; the wetsuits also
+  (primgroup `+0x20` drawGroup, DXHR `dword20`): 10 and 11 the two gauntlets (T-pose hands), 12 the belt; the wetsuits also
   use 1-3 for diving gear. An instance hides group n while bit n-1 of its mask `+0x23C | +0x240` is set
-  (draw 0x5BBA90 -> 0x5B4150 -> PCRenderModelInstance vt 0x30 = 0x4F50F0); `+0x23C` is saved with the player.
-- [O] Script instance native 61 = HideUnhideDrawGroup(bit, show) (0x798F10 -> 0x5B3DD0). Lara's script type 205
+  (draw 0x5BBA90 cdc::InstanceDrawable::Draw -> 0x5B4150 RenderModel_HideDrawGroupsByMask -> PCRenderModelInstance vt 0x30 = 0x4F50F0 cdc::CommonRenderModelInstance::SetDrawGroupHidden); `+0x23C` is saved with the player.
+- [O] Script instance native 61 = HideUnhideDrawGroup(bit, show) (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup). Lara's script type 205
   (lara.drm) holds the group ids as INT member defaults stored inline in the member records `+40/+44/+48` = 10, 11, 12 and wraps them: vt 62-64
   show one piece and set its stickybool (`+52/+80/+108`, ids 4033-4035), vt 65-67 hide it, but a show helper does
   nothing unless Lara carries the piece's object (`g_gauntletleft`, `g_gauntletright`, `g_belt`: larabase 38
-  0x777E90); the equip helpers vt 59-61 attach (larabase 37) or drop (42) that object.
+  0x777E90 Lara_HasObjectNamed); the equip helpers vt 59-61 attach (larabase 37) or drop (42) that object.
 - [O] Callers: Thor mechanisms show all three while Lara is at them and hide them after - trigger volumes
   (l2_maproom 9632, l3_secretchamber 12379: OnIn/OnOut) and player sensors (Thor doors/pillars 9744, cog wheels
   17325, rune switches 19581, l7_arctic_sea 19969: vt 14); l2_maproom 9626 shows the left gauntlet after its
@@ -900,15 +900,15 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   and harness). [O] Wine, player mask `+0x23C` / `+0x240`: chapter-1 start on l1_seatop's boat `0xE03` / `2` (1 and 2
   hidden, the harness drawn, as the capture shows), swimming at the l1_seafloor and l7_arctic_sea starts `0xE02` / `2`
   (only 2 hidden: the mask is on); treasure-hunt l1_seatop `0xE07` (3 hidden too); `+0x240` is 2 in every capture.
-  tru.exe sets masks from instance data (`0x63C7A0` -> `0x698250`: visible-group bits of instance `+0x104` data;
-  player intros have none), anim-effect commands 0x17 / 0x22 (`0x547B40`; none in Lara's clip lists; `0x69EB50` is
-  registered in the table at `0xDA2024`) and scripts; what switches them on entering the water is not found [U].
+  tru.exe sets masks from instance data (`0x63C7A0` Enemy_IntroBirth -> `0x698250` INSTANCE_SetDrawGroupsFromMask: visible-group bits of instance `+0x104` introData data;
+  player intros have none), anim-effect commands 0x17 / 0x22 (`0x547B40` FX_RunEffectCommand; none in Lara's clip lists; `0x69EB50` INSTANCE_InitWithDrawGroupMask is
+  registered in the table at `0xDA2024` g_AnimEffectCallbackTable) and scripts; what switches them on entering the water is not found [U].
   Ours (`World::laraHiddenGroups`): wetsuits hide 2 always and 1 unless Lara swims [I: the switch point]; 3 follows the
   scripts' mask.
 - [O] Grants in story order: l2_maproom volume 9626 gives the left gauntlet after its cinematic (intro 2636: it
   activates cinematic 2624, waits for its end with `cinematic` 10 - a latent NtCineSequence, tru.exe 0x4A4CC0 /
-  0x4ADAA0 - and then calls the equip helper; the cinematic's handlers set the gauntlet's glow flag with `larabase`
-  19, 0x777A30 -> 0x698850; both natives are bound since 2026-11-10, before that the gauntlet never came by play:
+  0x4ADAA0 NtCineSequence::Update - and then calls the equip helper; the cinematic's handlers set the gauntlet's glow flag with `larabase`
+  19, 0x777A30 LaraBase_SetGauntletCharged -> 0x698850 Gauntlet_SetCharged; both natives are bound since 2026-11-10, before that the gauntlet never came by play:
   `ProgressionReal.MaproomCinematicGivesTheLeftGauntlet`, self-test `ch09_maproom_gauntlet_door`), volume 9628 takes it
   back; l3_secretchamber cinematic 4654 gives the right one at its end (vt 60), 4655 takes it at its start (vt 58);
   l5_startsnow's chapter-start cinematic 7530 takes both at its start and gives both at its end (also sets story
@@ -917,7 +917,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   what Lara carries entering chapter n (0-4 none, 5-8 both gauntlets and the belt), applied by
   `World::startChapter`, `ou-game --chapter` and loads of saves without gear state (`StreamReal.ChapterThorGear`).
 - [O] Checked in the original (tru.exe under Wine, 2026-10-29; chapters reached with GAMELOOP_RequestLevelChangeByName
-  0x5DF8C0(unit, gameTracker 0xE7F088, 4) from a remote thread; carried objects read from larabase 38's slots,
+  0x5DF8C0 GAMELOOP_RequestLevelChangeByName(unit, gameTracker 0xE7F088, 4) from a remote thread; carried objects read from larabase 38's slots,
   `*(*0xFADB58+0x500)+4+16i` = (instance, id) handle pairs left/right, name `*(instance+0x10)+0x60`; mask = player
   `*(0xE7F094)` `+0x23C`). Carried / mask / visible:
 
@@ -945,8 +945,8 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   `g_belt` 56; larabase 37 gives, 38 tests, 42 drops: "Thor's gear" above; ours `script::Runtime::playerObjects`,
   saved, `game::chapterGear`). No global flag: what asks for them is the **engagement record** of each mechanism.
 - **The requirement** [O data + tru.exe]: a push / pull record (kind 1) lists object ids at `+0x6C / +0x70`
-  (`physics::Engagement::needs`). 0x6F3C60 admits Lara to a record with a list only if 0x6F3BB0 finds one of the
-  objects: the portable in her hands (`+0x858`), else her weapon slots (0x6E7E10), else her 15 object slots. Records
+  (`physics::Engagement::needs`). 0x6F3C60 Engagement_TestRecord admits Lara to a record with a list only if 0x6F3BB0 Player_FindCarriedObject finds one of the
+  objects: the portable in her hands (`+0x858` heldPortable), else her weapon slots (0x6E7E10 Player_FindStowedInstance), else her 15 object slots. Records
   (dump `OU_UBER_SECTIONS=<object>`, now with the needs and every section set):
 
   | object (units) | record | needs | script strength |
@@ -962,17 +962,17 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   `playerObjects`). Before: a record with a list never admitted an empty-handed Lara, so the Thor records were dead, and
   `World::pushUberJoints` instead gripped ANY uber object riding a level prismatic joint from within 120 units of its
   collision and slid it at 120 units/s whatever its record, gear or brake (even while she swam): removed.
-- **Engaging** [O]: Interact inside the record puts her in the PushPull state; its entry 0x73F4D0 builds the "PushPull
-  Proxy" body, posts message 0x158 to the object (uber trigger 20) and calls its script's vt 49 (0x701310 -> 0x799900,
-  prototype 67) with (record segment, kind); leaving posts 0x14F (trigger 21) and calls vt 50 (0x701350 -> 0x799950,
-  68). The Thor base script (type 9744) answers vt 49 with `larabase` 35 (0x79A270 -> player `+0x1240`, **her pull
+- **Engaging** [O]: Interact inside the record puts her in the PushPull state; its entry 0x73F4D0 PushPull_StateEnter builds the "PushPull
+  Proxy" body, posts message 0x158 to the object (uber trigger 20) and calls its script's vt 49 (0x701310 Instance_PushPullGrab -> 0x799900 ScriptObject_CallProto67_Engage,
+  prototype 67) with (record segment, kind); leaving posts 0x14F (trigger 21) and calls vt 50 (0x701350 Instance_PushPullRelease -> 0x799950 ScriptObject_CallProto68_Disengage,
+  68). The Thor base script (type 9744) answers vt 49 with `larabase` 35 (0x79A270 -> player `+0x1240` pullStrength, **her pull
   strength**, 1 at birth; debug text "Overriding Lara pull strength to =") = its member +12 (table above) and vt 50
   with 1; the slide doors add uber command 0 / 1: braked state 2 (motor 0 speed, 3.16e6) <-> free state 1 (no motor);
   the rubble block does the same by triggers 20 / 21; the towers' vt 49 / 50 also switch a push camera (gamebase 50 +
   53 (4), back 53 (1); "Natives" below).
   Ours: `script::Runtime::engage`, `pullStrength()`.
-- **The move** [O 0x74AC00 / 0x73F390 / 0x6F1450, lara.drm player data]: every frame the stick picks one of four ways
-  by its angle off her facing: forward within 30 deg (+0xC8C = 60), back within 15 deg of straight back (+0xC90 =
+- **The move** [O 0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse / 0x6F1450 PushPull_PickStickDirection, lara.drm player data]: every frame the stick picks one of four ways
+  by its angle off her facing: forward within 30 deg (+0xC8C pushForwardAngle = 60), back within 15 deg of straight back (+0xC90 pullBackAngle =
   30), else left / right; the velocity asked is `min(23.704 (+0xC7C) x strength, 2054.36 (+0xC80) x strength / M)`
   and the impulse applied per step, on the proxy, is a quarter of the velocity error x M, at most `min(M x 0.7585
   (+0xC84), 142.225 (+0xC88)) x strength`, M = the proxy's mass = 0.125 (+0xC98) x the object's. The units as "Push
@@ -1014,15 +1014,15 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   (`ProgressionReal.EndgameCredits`, from floors inside it; before, the test pushed them while she swam). Synthetic:
   `Game.ThorGauntletsMoveHeavyObjects`; self-test `tests/selftests/gauntlet_move.json`.
 - **The pillars' joint** [O data + tru.exe]: `ma_pu_thor_pillar` and `ca_pu_thor_pillar` ride uber joint type 7 =
-  engine joint 10 (0x4D1040; constructor 0x4E0F40 takes only the anchor): body B keeps its rotation (three constrained
+  engine joint 10 (0x4D1040 UberJoint_TypeToEngineType; constructor 0x4E0F40 PhysJoint3Axis_Construct takes only the anchor): body B keeps its rotation (three constrained
   rows) and is free along the world's X / Y / Z, each axis with its own limit, motor and friction (record: limits
-  +0x2C, motors +0x44, bits +0x5C, friction +0x18; limit / motor / range records of kind 7: docs/formats/PHYSICS.md
+  +0x2C limits, motors +0x44, bits +0x5C, friction +0x18; limit / motor / range records of kind 7: docs/formats/PHYSICS.md
   "Uber joints"). Not a plane: the pillar stands on the floor by its own collision under gravity. Both records have
   no limit and no motor (friction 1e-7). Ours: `physics::Joint3` / `Scene::setJoints3` (a translation-only Jolt body
   with the section's solid primitives on a SixDOF constraint, resting on the terrain and the colliders; it does not
   meet Lara's 55 kg proxy), `World::makeUberJoint3`, saved as `joints3` (saves before it: the joint at rest where its
   record creates it). `World::pushUberHandle` pushes a section on such a joint where she pushes: forward / back
-  along her facing, left / right across it [O 0x74AC00 picks the way off her facing; the PushPull state knows no
+  along her facing, left / right across it [O 0x74AC00 PushPull_StateUpdate picks the way off her facing; the PushPull state knows no
   joint], with `pushDrive`'s speed and impulse for the mass on the joint; she is carried with it over her floor.
   - `ca_pu_thor_pillar` 5610 (l4_pool, C15-03; 500 kg, belt, strength 4): section 0 watches the joint's Z in
     -31.6 .. 31605.6 (range record {axis 2, lo, hi}); leaving it (the pillar dropped) takes it from state 1 / 2 through
@@ -1031,7 +1031,7 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
     the groove runs +Y and the hollow is 1434.89 from the start. By input (the pool drained as chapter 14 leaves it):
     gripped from behind and pushed forward it slides 94.8 units/s (4 x 23.704), drops into the hollow after 14.6 s
     (Z -79) and stays (`ProgressionReal.ThorPillarsSlideOnTheirPlane`). [U] actions 8 of its states 1 / 2 set the
-    instance's hidden draw groups (+0x23C, 0x4D86A0 case 8: the rune glow); +0x28 bit 0 of its joint record.
+    instance's hidden draw groups (+0x23C hiddenDrawGroups, 0x4D86A0 switchD_006d5ed4::default case 8: the rune glow); +0x28 flags bit 0 of its joint record.
   - `ma_pu_thor_pillar` 4674 (l3_secretchamber, C11-28 / -29; right gauntlet, strength 3): the joint holds section 1 (a
     60 kg sphere without a solid primitive); the pillar proper (section 0, 150 kg, the collision and the record) turns
     on hinge joint 0 on it. Section 1 watches the hinge's speed: while it turns faster than 1 deg/s (state 1) the
@@ -1045,19 +1045,19 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
 - **Valgrind gate 7334** [O data + scripts] (C17-04): three sections: the leaves 0 / 1 on linked prismatic joints
   (limit 0..663.7) and the lock, section 2. Dispatcher 7318's vt 62 ("Valgrind column in solved position", reported by
   the four cog wheels 7312-7315) calls the gate's vt 55: uber command 1 = section 2's transition (trigger 2) with its
-  opening clip; its state 1 has action 11 (0x4D86A0 case 0xB: the composite's vt 1 with the action's word, [I] its
+  opening clip; its state 1 has action 11 (0x4D86A0 switchD_006d5ed4::default case 0xB: the composite's vt 1 with the action's word, [I] its
   command dispatch) = command 0: sections 0 / 1 -> state 1 (action 0x1D: their record sets 464 / 476) -> state 3
   (motor 0, bound 31605: braked). Gripping (vt 49: strength 8, command 2) frees the leaf (state 2), letting go (vt 50:
   command 3) brakes it. Volume 7511 in front of it does not open anything: it starts cinematic 7464 (240_val_gate)
   once with an autosave and sets `larabase` 19. Ours: action 11 bound (`World::uberAction`); with vt 62 run, the gate
   slides its 663.7 units in 1.7 s by input (5.3 s under the earlier reading) (`ProgressionReal.ThorMechanismsNeedTheGearAndSlide`); before, no grip.
   The cog-wheel puzzle itself (C17-01..03) is not played by input in that test.
-- **Natives** [O]: `larabase` 19 / 20 (0x79A0E0 / 0x79A100 -> 0x698850 / 0x698860) set / get the global byte 0xECFC88,
-  "gauntlet charged": 0x6A6530 passes it as 1 / 0 in the instances' shader constant 6 (the gear's glow) and the player
-  save holds it (0x6F5910 +0xD4); volume 7511 clears it inside the gate's area while the gate is shut and sets it on
+- **Natives** [O]: `larabase` 19 / 20 (0x79A0E0 / 0x79A100 -> 0x698850 Gauntlet_SetCharged / 0x698860 Lara_GetGauntletCharged) set / get the global byte 0xECFC88 g_GauntletCharged,
+  "gauntlet charged": 0x6A6530 Instance_SetMaterialShaderConstants passes it as 1 / 0 in the instances' shader constant 6 (the gear's glow) and the player
+  save holds it (0x6F5910 +0xD4 gauntletCharged); volume 7511 clears it inside the gate's area while the gate is shut and sets it on
   leaving. Ours: `script::Runtime::gauntletCharged`, saved (`player.gauntletCharged`); [U] nothing draws by it yet.
-  `larabase` 54 (0x79A4E0 -> 0x777E40): the instance is the bike `larabase` 52 last named (Lara +0xF00): 7464's vt 58
-  remembers with it that she rode in. `gamebase` 50 (0x7B2BB0 -> 0x779C60): a type-4 camera record (DTP id) becomes
+  `larabase` 54 (0x79A4E0 -> 0x777E40 LaraBase_IsHerVehicle): the instance is the bike `larabase` 52 last named (Lara +0xF00 vehicle): 7464's vt 58
+  remembers with it that she rode in. `gamebase` 50 (0x7B2BB0 -> 0x779C60 GameBase_SetPushCameraData): a type-4 camera record (DTP id) becomes
   the data of CameraManager's type-4 camera, which the towers' vt 49 then switches to (`gamebase` 53 (4)); ours hands
   the id on (`World::cameraNative` op 3) and the towers' handlers run to their end; [U] the type-4 camera itself
   is not modelled (the view stays the gameplay camera's).
@@ -1118,21 +1118,21 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
 - **Her strength** [O scripts]: the blocks' scripts answer vt 49 (the PushPull entry, "Thor's gauntlets") with
   `larabase` 35 as the Thor mechanisms do: `ca_pu_block_a` sets her pull strength to 1.4 (measured in ours while she
   grips 6504).
-- **The move** [O tru.exe]. The PushPull state is the one of "Thor's gauntlets": entry 0x73F4D0 builds the "PushPull
-  Proxy" body at her feet (half extent +0xC94 = 101.1, mass +0xC98 = 0.125 of a body's [U whose: 0x4D8C70's object],
-  layer flags 0xF / 7) and binds it to the engaged body (0x4E1260 at the record's anchor, +0xC9C = 25 [U]); each frame
-  0x74AC00 turns the stick into a velocity for it and 0x73F390 applies a quarter of the velocity error x mass as an
-  impulse, at most min(mass x 0.7585 (+0xC84), 142.2 (+0xC88)) x strength; 0x74AA40 feeds her clip blend with the
-  proxy's velocity in her frame over +0xC7C and plays the clip at 0.3 (+0xC74) .. 1.2 (+0xC78) of its rate as the
-  speed goes 0 .. 23.7 (+0xC70).
-  The direction [O 0x6F1450 / 0x6F14B0, arcs +0xC8C = 60 / +0xC90 = 30 degrees]: a stick within 30 degrees of her
+- **The move** [O tru.exe]. The PushPull state is the one of "Thor's gauntlets": entry 0x73F4D0 PushPull_StateEnter builds the "PushPull
+  Proxy" body at her feet (half extent +0xC94 attachedMarkup = 101.1, mass +0xC98 gripParam = 0.125 of a body's [U whose: 0x4D8C70 RigidBody_GetMass's object],
+  layer flags 0xF / 7) and binds it to the engaged body (0x4E1260 Joint_BindBodies at the record's anchor, +0xC9C pushAnchorParam = 25 [U]); each frame
+  0x74AC00 PushPull_StateUpdate turns the stick into a velocity for it and 0x73F390 PushPull_ApplyProxyImpulse applies a quarter of the velocity error x mass as an
+  impulse, at most min(mass x 0.7585 (+0xC84 pushImpulseMassScale), 142.2 (+0xC88 pushImpulseMax)) x strength; 0x74AA40 PushPull_UpdateClipBlend feeds her clip blend with the
+  proxy's velocity in her frame over +0xC7C and plays the clip at 0.3 (+0xC74 pushClipRateMin) .. 1.2 (+0xC78 pushClipRateMax) of its rate as the
+  speed goes 0 .. 23.7 (+0xC70 pushClipRateSpeed).
+  The direction [O 0x6F1450 PushPull_PickStickDirection / 0x6F14B0 PushPull_StickToVelocity, arcs +0xC8C pushForwardAngle = 60 / +0xC90 pullBackAngle = 30 degrees]: a stick within 30 degrees of her
   facing pushes straight ahead, one within 15 degrees of straight back pulls straight back, and in between the
   velocity is her forward direction turned toward the stick's side by 180 x (angle - 30) / (165 - 30) degrees: a stick
-  square to her moves the body 80 degrees off forward. Its length is the stick's times the speed, min(23.704 (+0xC7C)
-  x strength, 2054.36 (+0xC80) x strength / M): 33.2 for 6504, units a 30 Hz frame [I, fitted to the trace below].
-  Letting go [O 0x73F900 "PlayerSC_PushPull::MustDetach"]: the state ends when the proxy is more than 63.2 (+0xCA0,
-  20 cm) level or 15.8 (+0xCA4, 5 cm) in height from its anchor on the body, when their relative speed passes +0xCB4
-  (0.3) or their headings part (+0xCA8 / +0xCAC / +0xCB0 = 10 / 25 / 25 degrees) [U the last two: not implemented].
+  square to her moves the body 80 degrees off forward. Its length is the stick's times the speed, min(23.704 (+0xC7C pushVelocity)
+  x strength, 2054.36 (+0xC80 pushForce) x strength / M): 33.2 for 6504, units a 30 Hz frame [I, fitted to the trace below].
+  Letting go [O 0x73F900 PlayerSC_PushPull_MustDetach "PlayerSC_PushPull::MustDetach"]: the state ends when the proxy is more than 63.2 (+0xCA0 attachPoint,
+  20 cm) level or 15.8 (+0xCA4 pushDetachDistZ, 5 cm) in height from its anchor on the body, when their relative speed passes +0xCB4
+  (0.3) or their headings part (+0xCA8 pushDetachHeading0 / +0xCAC pushDetachTiltPos / +0xCB0 markupDownhill = 10 / 25 / 25 degrees) [U the last two: not implemented].
 - **Ours** (`World::pushUberHandle`, `game::pushDirection`, `game::pushDrive`, `physics::Joint3`): the name rule
   (`pu_block`, `rb_pushblock`, `pushable` = `script::Kind::Block`) and the kinematic stand-in of src/script (a script
   offset moved 120 units a second along the block's two axes, stopped by one terrain ray) are gone. The block is the
@@ -1169,14 +1169,14 @@ Treasures, relics and health packs. Code: `src/game/Progress.*` (tables), `forma
   sections are instances of their own, so the block's own speed was read from her (she is bound to it).
   **The law as ours has it now** [I, fitted; the decoded functions with these units]: velocities are per 30 Hz frame
   (asked: 23.704 x 1.4 = 33.2 units a frame = 995 units a second, not reached within the trace), the impulse and its
-  bound are the PROXY's (0x73F390 reads the mass of the body it pushes: M = 0.125 x 90 kg) per 1/60 s step, and the
+  bound are the PROXY's (0x73F390 PushPull_ApplyProxyImpulse reads the mass of the body it pushes: M = 0.125 x 90 kg) per 1/60 s step, and the
   proxy is bound to the block, so the pair gains M x 0.7585 x 1.4 / (m + M) = 0.118 units a frame each step =
   **212 units/s^2** (measured 190 .. 255; `GameReal.PushBlockGainsSpeedAsTheOriginal`: 231 units after 1.47 s pushed,
   477 after 2.18 s pulled, within 10 %). The floor takes nothing while she pushes or holds it (the body's friction
-  is 0 in `Scene` then; the motion is impulse-limited both ways) [I]; let go, the floor's friction is back. Without the stick the velocity asked is zero with the same bound (0x74AC00 runs every
+  is 0 in `Scene` then; the motion is impulse-limited both ways) [I]; let go, the floor's friction is back. Without the stick the velocity asked is zero with the same bound (0x74AC00 PushPull_StateUpdate runs every
   frame of the state). Let go, the block is at rest within the second (`GameReal.PushBlockIndependentOfRenderRate`;
   [I] by the brake of its locked state 3 and the floor's friction).
-  What the trace does not settle [I / U]: whose mass 0x4D8C70 returns at the proxy's creation (90 kg, the block's two
+  What the trace does not settle [I / U]: whose mass 0x4D8C70 RigidBody_GetMass returns at the proxy's creation (90 kg, the block's two
   sections, fits; 30 or 60 would give 76 or 147 units/s^2); whether the bound is per rendered frame (the trace ran at
   60 Hz); how a brake or a joint's friction counts against her (the towers' and doors' thresholds above are the
   earlier reading on the object's own mass); the quick stop with the stick let go while gripped (trial c: 171 -> 44
@@ -1201,7 +1201,7 @@ rule in code: the level scripts run in the VM and call general natives).
 - **Flight** [O scripts]. She does not fly a path of her own: on every "warp" the manager poofs her out (graph state 4,
   message `natla_poofedOut_warpHer` on channel `natla_warp_channel`), then a warp point (`natla_end_mover` 8598-8637, a
   spline mover circling its zone) calls `instance` 25 on her and hangs her on its marker anchor: `instance` 8 (13) →
-  `instance` 23 (thunk 0x798CA0 → 0x4AB320 → 0x5BE1A0: a marker anchor on an instance's HInfo marker; 23 = 0x4A41D0).
+  `instance` 23 (thunk 0x798CA0 ScriptInstance_GetMarkerAnchor_Thunk → 0x4AB320 Instance_NewModelMarkerAnchor → 0x5BE1A0 ModelMarkerAnchor::ModelMarkerAnchor: a marker anchor on an instance's HInfo marker; 23 = 0x4A41D0 ScriptInstance_AttachToAnchor).
   She rides that mover until the next warp (`natla_warp_done`). Ours: `script::Runtime::anchors`, `World::objectFrame`
   (anchor chains) and `World::poseAnchored` (the anchored object's body follows, so it is drawn and found there).
   The marker sits on its bone as the host's anim-graph clip poses it (bind frame without a clip); [I] a host without
@@ -1222,8 +1222,8 @@ rule in code: the level scripts run in the VM and call general natives).
   `GameReal.OrbitRigsCarryTheRunestonesRound` (8368-8370: a circle about the tower, 135 degrees in 10 s, no step
   back, the ledge loops with them). [I] tru.exe's root motion for object instances was not decoded.
 - **Fireballs** [O exe + data]. Each `natla_end` hangs its weapon intro (`wp_natla_fireball` 8433, `_adren` 8238-8258)
-  on its own marker 13 and fires it with `weaponbase` 0 (bind 0x7B69F0, thunk 0x79E2E0 → 0x7784F0): the weapon's stats
-  block (query 0x36, data +0xE0) gives the launch speed (+0x10) and the fire message 0x19B carries the **position of the
+  on its own marker 13 and fires it with `weaponbase` 0 (bind 0x7B69F0 NsWeaponBase_ScriptType::BindFire, thunk 0x79E2E0 → 0x7784F0 WeaponBase_FireAtTarget): the weapon's stats
+  block (query 0x36, data +0xE0) gives the launch speed (+0x10 launchSpeed) and the fire message 0x19B carries the **position of the
   target instance at that moment**: no homing. Decoded (`game::loadObjectWeapon`, `CombatReal.NatlaFireballWeaponsDecoded`):
 
   | | wp_natla_fireball → pr_natla_fireball | wp_natla_fireball_adren → pr_natla_fireball_adren |
@@ -1237,7 +1237,7 @@ rule in code: the level scripts run in the VM and call general natives).
 
   Ours: `World::fireObjectWeapon` / `tickHostile` (Combat.cpp): the ball flies from the weapon's point (its anchor chain)
   straight to the target point; the first world face, enemy or Lara's capsule it meets sets it off; a direct hit takes
-  the projectile's own damage, then the explosion record goes through `World::blast` (the squibs' area hit 0x69F1E0),
+  the projectile's own damage, then the explosion record goes through `World::blast` (the squibs' area hit 0x69F1E0 Combat_AreaHit),
   which now also throws Lara off her feet (message 0x91 → `throwLara`) as it throws every other instance. Balls in
   flight are saved (`hostile` in the combat block, written only while one flies). [U] the knock's unit (50 is used as
   units/s like the grenade's 300: a small shove, but she is thrown down); whether +0x70..+0x80 describe a burn.
@@ -1255,10 +1255,10 @@ rule in code: the level scripts run in the VM and call general natives).
 - **Timed dodges** [O scripts]. Volumes 8323 (tower top), 8324, 8325, 8327, 8329 (climbing walls) start adrenaline
   trackers 8318-8322 (time scale down), reveal the matching hidden Natla with a camera (reveals 8313-8317) and have her
   throw the slow ball(s) at Lara: 1500 units/s and 3000 on a direct hit, so only leaving the line saves her.
-- **Hitting her** [O exe + scripts]. tru.exe's weapon hit (0x6C64D0) posts the hit message 0x11C to the struck
+- **Hitting her** [O exe + scripts]. tru.exe's weapon hit (0x6C64D0 Weapon_HitscanHit) posts the hit message 0x11C to the struck
   instance and then, when shooter and struck instance both have a script, calls the scripts' instance prototype 34
-  (vt 21, 0x7990A0) and prototype 35 (**vt 22**, 0x799100) with (attacker, victim, damage, `damagetype` = the hit's
-  damage class, 0x4A4D90). `damagetype` 0 (bind 0x7AC4F0 → 0x796FD0 → 0x4AA4D0) is equality of the two 4-byte values.
+  (vt 21, 0x7990A0 ScriptInstance_CallOnHazardTouch) and prototype 35 (**vt 22**, 0x799100 ScriptInstance_CallOnHit) with (attacker, victim, damage, `damagetype` = the hit's
+  damage class, 0x4A4D90 DamageType_Set). `damagetype` 0 (bind 0x7AC4F0 NtDamageType_ScriptType::BindCompare → 0x796FD0 → 0x4AA4D0 DamageType_Equals) is equality of the two 4-byte values.
   The `natla_end` base script 19035 compares the class with its constant **13** (a `damagetype` local's initial value),
   the class of Mjolnir's bolts and ground pound: the guns (class 0 / 2 / 4) never count. On a match it posts
   `hit_by_player` on `natla_greatest_hits`; 8403's own vt 22 passes hits on only while manager 8450's flag +44 is clear.
@@ -1302,9 +1302,9 @@ rule in code: the level scripts run in the VM and call general natives).
   x −6647.0, launched 89 along + 41 up a 30 Hz frame at the stone and re-aimed every frame, hanging from its ledge near
   its corner 12.5 frames later (root 490 under the loop: the ledge height is ours). Ours: the same press is the
   running jump (`Player::tick`, T56); its query (q26 / q1 velocity 90.25 + 42.54) meets the stone in the stone's frame
-  (0x70F300: the markup's velocity off the arc's), at frame 12.39; the box catch's reach (`kRunJumpReach`, now 1240)
+  (0x70F300 JumpQuery_TestArcMarkup: the markup's velocity off the arc's), at frame 12.39; the box catch's reach (`kRunJumpReach`, now 1240)
   is measured to the ledge point led by the flight; the flight aims at that led point and is re-aimed every tick
-  (0x73EDC0, `Player::reaimJump`): take-off at −6647.2, 2660 units/s level, hanging on stone 8368 (self-tests
+  (0x73EDC0 Player_ReaimJumpToTarget, `Player::reaimJump`): take-off at −6647.2, 2660 units/s level, hanging on stone 8368 (self-tests
   `natla_platform_ride`, `ch21_platform_ride`, OU-PZL-012). The rope down from the ring ledge (C21-02) is untested.
 
 Tests: `CombatReal.NatlaFireballWeaponsDecoded`, `CombatReal.NatlaFireballsBlastThrowAndBurn` (throw from her warp
@@ -1358,20 +1358,20 @@ Open (the fight is not yet playable from the entry to the credits by input alone
   pad's back buttons bind as `Pad paddle1` .. `Pad paddle4`, Steam Deck trackpads reach the game as Steam Input's mouse.
 - Recenter camera [I: the press snaps the orbit camera's yaw behind Lara at the rest pitch; the orbit reseeds from those
   angles at its distance]. Q is also the grapple's key, as in the original.
-- Field camera (tru.exe `LookAroundState`, vtable 0x8842C0; viewfinder `pc-w\g_binoculars.drm` texture 649, a
+- Field camera (tru.exe `LookAroundState`, vtable 0x8842C0 g_vtbl_LookAroundState; viewfinder `pc-w\g_binoculars.drm` texture 649, a
   translucent black frame with zoom - / + marks [O data]): the press, while she is on foot (idle, walk, run, stop,
   turn), switches to a view from her eyes along her facing; she holds still, look input aims it, forward / back zoom
   (full in 1 s, 0.75 x FOV down to 6 degrees, look slowed with the zoom), the next press or leaving those states ends
   it and the orbit camera swings back behind her. [I] the eye view, the zoom range and keys: the state's tuning (player
-  variables 0x200..0x25F read by 0x75B7F0 / 0x75BD30) is not decoded, and its clips (g_binoculars.drm animations
+  variables 0x200..0x25F read by 0x75B7F0 PSCAF_TurnToSlopeDir_Enter / 0x75BD30 PSCAF_StickScaledAnimRate_Process) is not decoded, and its clips (g_binoculars.drm animations
   2329..2331) are not played. Inputs: SDL scancode names (`W`, `Space`, `Left Shift`, `F5`), `Mouse Left/Right/Middle`,
   `Pad <SDL button>` (`Pad a`, `Pad dpright`, `Pad leftshoulder`, `Pad leftstick`), `Pad lefttrigger/righttrigger`
   (pressed past half). Case-insensitive.
-- Defaults are tru.exe's [O]: `FUN_00487710` (0x487710) binds the 25 virtual buttons below (key code = 0x80 + DirectInput
+- Defaults are tru.exe's [O]: `0x487710` Input_SetDefaultBindings (0x487710) binds the 25 virtual buttons below (key code = 0x80 + DirectInput
   scan code, 0x60 / 0x61 = mouse left / right; arrows as the second key of 16..19 and 23 / 24); the registry
   `HKCU\Software\Crystal Dynamics\Tomb Raider: Underworld\Input` holds the same list ("6"="170" = Left Shift) and
-  `Input\Xbox 360 Controller` maps button i to pad code 64 + i, whose order is the PS2 pad's (tru.exe 0x844E40 /
-  0x844E78: Y, X, B, A, LT, RT, LB, RB, LS, RS, Start, Back, d-pad up / down / left / right). Names: the Control
+  `Input\Xbox 360 Controller` maps button i to pad code 64 + i, whose order is the PS2 pad's (tru.exe 0x844E40 kXInputButtonPadCodeOrder /
+  0x844E78 kXInputButtonPadCodeOrderDpad: Y, X, B, A, LT, RT, LB, RB, LS, RS, Start, Back, d-pad up / down / left / right). Names: the Control
   Configuration screen (`openunderworld-work/screens/controls/buttons1.png`, `buttons2.png`).
 
   | button | original name | key | pad | ours |
@@ -1469,8 +1469,8 @@ downstream reaction as tru.exe's scripts define it (`--report-objects`; PROGRESS
 | `baldrs_plates_gate` | l1_baldrs_tomb -5000,-10000,2560,180 (west room) | the room's full solution: weights 220 and 218 picked up (Interact), carried onto press plate 219 (door 223 opens while she stands on it) and thrown through the door (Grenade, `press grenade`), a running roll through the door before it shuts, both weights put down (Crouch, `press drop`) side by side on plate 222, gate 45's ring grappled from in front, she walks back roped onto plate 221 and holds Interact | plates 221 / 222 at their pressed joint (-50), door 223 vt 57 / 58, locks 69 / 70 out (-1250), gate 45 vt 54 and its joint pulled open (>= 85°, 91), the weights lying on plate 222 |
 | `ballcourt_calendar_handle_turn` | l4_ballcourt -14240,10200,3700,90 | round calendar 6506's east side, grip a push handle and push 4 s | the ring turned on hinge joint 2 (> 0.2 rad, ~0.56), section 1 back in 3 |
 
-Objects' ledges and poles [O data, tru.exe 0x5D0610 -> 0x5CE4F0]: an instance whose model carries markup items (model
-DTP +0x54 / +0x58, docs/formats/COLLISION.md) owns them as markup boxes that move with it. Push block `ca_pu_block_a`
+Objects' ledges and poles [O data, tru.exe 0x5D0610 Instance_AddModelMarkupItems -> 0x5CE4F0]: an instance whose model carries markup items (model
+DTP +0x54 markupCount / +0x58 markupItems, docs/formats/COLLISION.md) owns them as markup boxes that move with it. Push block `ca_pu_block_a`
 (l4_ballcourt 6504) has a ledgegrab loop round its top, 410.8 up; `ar_pu_valaskjalf_entry` (l5 7191) the same at
 410.9 (Wine, session 5: a jump next to where it stands put Lara on it, 414 over the floor). Ours (`World::tickObjectMarkup`):
 each object's model-0 items after the units' markup in the merged collision, re-placed every tick by its first collision
@@ -1484,7 +1484,7 @@ Wine [O, openunderworld-work/poleattach/session6.sh -> s6.txt]: block 6504 at (-
 -2.7737 (tru.exe frame); a standing jump with Lara placed 260 from its centre, facing it, squares her to the face
 (heading -1.2029 = the block's yaw + 90°), attaches and ends standing on the top at +409.8 (the ledge 410.8). Walking
 into the face and jumping with the stick still held vaults over it instead (root up to +425.6, down 350 past the far
-face) [U: why 0x73DFF0 classes that one 0 (over): its down ray 353 past the ledge point should meet the 379-deep top;
+face) [U: why 0x73DFF0 Hurdle_ClassifyPastLedge classes that one 0 (over): its down ray 353 past the ledge point should meet the 379-deep top;
 ours climbs onto it both ways].
 
 Not replayed [U]: hanging on the inserted l5 pole (door 7227, `PoleHoleLeverOpensRewardDoor` drops her onto it). The
@@ -1507,8 +1507,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   puts her back at the wall's contact within one frame from 10..116 units in, every frame: OU-PLY-012). Then the
   current clip's root delta (rotated by heading) is the desired move. A capsule from `feet + stepUp` to the head is
   swept and slid along walls (up to 4 iterations, contact normals flattened). The sweep is one-sided (only faces met
-  from their CCW front: tru.exe's segment-triangle test 0x461640, which serves the player-code ray 0x493330 through
-  0x4E8FC0 / 0x46C450 [O]; Wine, l3_main_bedroom wall face 236 (plane x -10672, facing -x, open behind): walked into
+  from their CCW front: tru.exe's segment-triangle test 0x461640 COLLIDE_SegmentTriangleOneSided, which serves the player-code ray 0x493330 COLLIDE_RayQuery through
+  0x4E8FC0 Terrain_RayCast / 0x46C450 BIH_SegmentQuery [O]; Wine, l3_main_bedroom wall face 236 (plane x -10672, facing -x, open behind): walked into
   from behind she passes it and, her axis past the plane, is put 79 out in front of it within one frame; from the front
   she stops 68 short of it [O-runtime]; which routine her proxy's wall contacts use is still [U]) and skips faces
   touched at the start that the move does not close on (it used to apply the whole move past every face ahead after
@@ -1533,12 +1533,12 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   at that time lie on the ledge (x/y) and its root at the clip end lands on the ledge height (z = hand height − rise
   from the start time to the end); then the full 3-D root motion plays (no collision) and the end snaps to the floor.
   On ledge 1253 the remaining snap is 8.7 units, the rock top sitting 9 above the ledge markup (it was ~150 before).
-- Which way up from the hang (jump, stick neutral or up) is the hang's clearance class, tru.exe 0x74E290 (run on the
-  attached ledgegrab in its segment frame by 0x76D010, kept in player data +0xEDC, read by the chart's
+- Which way up from the hang (jump, stick neutral or up) is the hang's clearance class, tru.exe 0x74E290 Player_ComputeHangClearanceClass (run on the
+  attached ledgegrab in its segment frame by 0x76D010 PlayerChart_MarkupAttachInit, kept in player data +0xEDC clearanceResult, read by the chart's
   `PSCCF_Markup_ClearanceResult`) with lara.drm's player data [O: decomp]: a ray 252 above the ledge from 100 on her
-  side to 139 over the top hitting something sends it to the shelf test 0x74E160 (0x74BB50 == 1: class 8, the
+  side to 139 over the top hitting something sends it to the shelf test 0x74E160 Player_HangShelfClearanceTest (0x74BB50 Ledge_JunctionShelfTest == 1: class 8, the
   wall-hug shelf; == 2: 11), else 1; otherwise the first surface down from 252 over the point 139 over the top must lie
-  30 below to 40 above the ledge (0x72BAE0, else 1), and the room from 252 up to 512.01 over the point 69.5 over the
+  30 below to 40 above the ledge (0x72BAE0 Ledge_FloorWithinClearanceBand, else 1), and the room from 252 up to 512.01 over the point 69.5 over the
   top gives 2 (all of it), 5 (from 260) or 1. The hang states (S530 / S531 / S542 / S548): class 2 → S551
   `ledgeb_climbup_fast` (T558), 11 → `ledgeb_jump_up` (T573; ours: the hang jump up, which needs a target), anything else → S439: 5 → S455 (onto the top
   crouching, `crouch_Idle` after; ours `ledgeb_jumpuptocrouch` [I: clip by name]), 8 with the attached markup 628 →
@@ -1554,7 +1554,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   towards the stick direction, clamped to the remaining angle.
 - Interpolation: position, heading, swim pitch and clip time are blended between the last two ticks.
 - Crouch (drop held on the ground): `crouch_idleToCrouch` → `crouch_Idle` / `Crouch_Front` (328 units/s root
-  motion), capsule height 260 (player data +0x14); releasing drop stands up only with headroom (a capsule sweep up to
+  motion), capsule height 260 (player data +0x14 crouchHeight); releasing drop stands up only with headroom (a capsule sweep up to
   512). Drop pressed while running: `ng_roll_front` (1364 units/s root motion), then run or idle.
 - Slide: down the fall line of the floor under the root (heading = downhill): on a slide-flagged face at the slide
   controller's speed, on a too-steep floor accelerated by g·sinθ (section "Slopes and slides"); a standable floor ends
@@ -1571,32 +1571,32 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   3.57 s cycle), standing with it more than 0.5 across `bbeam_idle_wobble_fwd` (request 158).
   About to fall, falling off, the catch (2026-11-09, `Player::beamAboutFall` / `startBeamFall`):
   - Chart [O-data] (lara.drm player chart, openunderworld-work/hurdles/sc.py): beam root S873 (action 572: the beam
-    heading, 0x76DCD0 / 0x7326B0 / 0x732500), walking S934, standing S876 / S921, idle S949. S897 dispatches on
-    `PSCCF_MoveDirUnbalanced` (cond 0x199, 0x761780 → 0x7868F0: the sign of the controller angle chart context +0x390,
+    heading, 0x76DCD0 PSCAF_YawConstraintFrame_Enter / 0x7326B0 Beam_PushHeadingConstraint_guess / 0x732500 Beam_ComputeHeadingFrame), walking S934, standing S876 / S921, idle S949. S897 dispatches on
+    `PSCCF_MoveDirUnbalanced` (cond 0x199, 0x761780 → 0x7868F0 PSCCF_MoveDirLeftOrRight: the sign of the controller angle chart context +0x390 controllerAngle,
     hysteresis = property 0x1FB degrees; value 412 = positive = left, 413 = right) to the about-to-fall states S896 /
     S895 (request 177: `bbeam_aboutfall_center` / `_left` / `_right`, loops of 1.2 s without root motion). The fall
-    flag is cond 0x200 (byte +0x3BD = balance controller +0x65, 0x764C30). From about to fall: flag + side → S893 / S890
+    flag is cond 0x200 (byte +0x3BD balanceFallFlag = balance controller +0x65 fallFlag, 0x764C30). From about to fall: flag + side → S893 / S890
     (`bbeam_fall_left` / `_right`, requests 187 / 190); flag clear → back to the beam (S935 with the stick, S919
     without); jump → the beam jumps. From walking (S934) the flag drops her straight off (T1578 / T1579); it enters
     S897 on kind-1000 conditions (T1597 / T1602 / T1604) not decoded [U]. From idle (S949) she falls only on a
-    scripted wobbly beam (cond 0x294: an object spawned on entry, 0x75E5C0 → 0x70CC50, reports state 3).
-  - Balance controller [O] (chart context +0x358; action 301: enter 0x742330, update 0x742770 every frame, exit
-    0x72A5E0; slots: the action node's f1 runs on entry 0x785A30, f4 every tick 0x7857D0, f3 on exit 0x7859A0). Tuning
-    by state property 0x209 through 0x72A430: walk (0x193) objdata +0xE98 = sway ±50° at 0.5..1°/frame, tolerance 10°,
-    fall angle 180°, limits 2 frames, a 1000-frame grace when entered without property 912 (objdata +0xE94 bit 0
-    clear) — it never sets the fall flag; about to fall (0x191) +0xF88 = no sway, tolerance 15°, fall angle 100°,
+    scripted wobbly beam (cond 0x294: an object spawned on entry, 0x75E5C0 → 0x70CC50 PlayerHelperObject_Spawn, reports state 3).
+  - Balance controller [O] (chart context +0x358 balanceController; action 301: enter 0x742330 BalanceController_Enter, update 0x742770 BalanceController_Update every frame, exit
+    0x72A5E0 BalanceController_Exit; slots: the action node's f1 runs on entry 0x785A30 ChartAgent_RunStateEntryActions, f4 every tick 0x7857D0 ChartAgent_RunStateProcessActions, f3 on exit 0x7859A0 ChartRuntime_RunExitActions). Tuning
+    by state property 0x209 through 0x72A430 Balance_GetTuningBlock: walk (0x193) objdata +0xE98 balanceTuningDefault = sway ±50° at 0.5..1°/frame, tolerance 10°,
+    fall angle 180°, limits 2 frames, a 1000-frame grace when entered without property 912 (objdata +0xE94 balanceFlags bit 0
+    clear) — it never sets the fall flag; about to fall (0x191) +0xF88 balanceTuning401 = no sway, tolerance 15°, fall angle 100°,
     wiggle smoothing 0.35 / period 10 frames / penalty 1, grace 20, not improving 30, unbalanced 45, recovery 2,
     full lean 10 frames, flags 3. Every 30 Hz frame: error = stick heading − (beam heading + sway), the last stick
-    heading held while the stick is released (+0x5C); |error| ≤ tolerance: balanced time; beyond: weight
+    heading held while the stick is released (+0x5C lastStickHeading); |error| ≤ tolerance: balanced time; beyond: weight
     (|error| − tolerance) / (fall angle − tolerance), to the stick's side (left negative), unbalanced time, and with
     flag 2 the stick swung to the other side counts as balanced (the side holds). The fall flag needs a full lean
-    (|+0x44| ≥ 0.99, objdata +0xE94 bit 3) held 10 frames while the stick is pushed, then: |error| > fall angle, not
+    (|+0x44 lean| ≥ 0.99, objdata +0xE94 bit 3) held 10 frames while the stick is pushed, then: |error| > fall angle, not
     improving > 30 frames, or unbalanced > 45 frames. Balanced > 2 frames after leaning: recovered (flag, side and
     times cleared). Quick stick flips (mean period < 10 frames) narrow the tolerance and the limits by
-    (10 − period) / 10. Lean target = 2·weight + 2·unbalanced time·side (objdata +0xE78 / +0xE7C) [O]; ours divides the
-    time by 30 frames and moves the lean 0.1 a frame (the record's +0x28) [I: the spring 0x7431F1..0x7437D5 not
+    (10 − period) / 10. Lean target = 2·weight + 2·unbalanced time·side (objdata +0xE78 leanWeightFactor / +0xE7C leanUnbalancedFactor) [O]; ours divides the
+    time by 30 frames and moves the lean 0.1 a frame (the record's +0x28 leanRate) [I: the spring 0x7431F1..0x7437D5 not
     reproduced].
-  - Falling off [O]: the fall states' action 416 (0x76D4D0) runs query 64 (0.32 out + 0.32 up a frame, falling,
+  - Falling off [O]: the fall states' action 416 (0x76D4D0 PSCAF_BeamFallSearchLedge_Update) runs query 64 (0.32 out + 0.32 up a frame, falling,
     gravity 5.72443, cone 90°, from frame 1) from her root moved 47.4075 to the fall side (property 912: 452 = +90°,
     453 = −90°); a ledge (flag 610) → `bbeam_fall_<side>` then the ledge hang (S526 / S527, under the hang superstate
     S556), none → `bbeam_fall_<side>_no_ledge` then the fall (S894 → S1012). Clips [O]: `bbeam_fall_left` 0.33 s, root
@@ -1606,7 +1606,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   - Ours: the stick held more than 30° off the line for 45 frames (90 ticks) tips her into about to fall [I: the walk's
     entry conditions are not decoded]; there the controller above runs on the +0xF88 tuning [O]; recovered → the beam
     idle [I: the chart leaves on the flag being clear, which it is from entry]; the fall side = her lean (toward the
-    stick) [I: the factor of +0x38 not traced]. The catch: a ledge (markup 1) whose hang faces the fall side with
+    stick) [I: the factor of +0x38 fallSideFactor not traced]. The catch: a ledge (markup 1) whose hang faces the fall side with
     room under it, inside the ledge capsule round q64's arc within 10 frames and 200 of her [I: q64's class record
     0x31C40 not decoded; the wall-side test would refuse a fall from the top]; `bbeam_fall_<side>` carries her onto
     its hang (`warpStep`), then `ledgeb_idle`. No ledge: the `_no_ledge` clip's root motion (stopping on a floor met),
@@ -1631,7 +1631,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   root motion (as tru.exe: she leaves the hang only when it ends); flight: ballistic with the exe gravity at the jump
   query's take-off vertical speed, timed to arrive exactly on the target's hang pose (`Player::launchHangJump`); then
   `ledgeb_attach_U/S/F`. The jump left is `ledgeb_jump_right` mirrored: lara.drm
-  request 979 (its +0x20 bit 0x80; 1009 is the clip unmirrored) [O], pose reflected through the bone twins
+  request 979 (its +0x20 flags bit 0x80; 1009 is the clip unmirrored) [O], pose reflected through the bone twins
   (docs/formats/ANIMATION.md "+0x20").
 - Poles (markup 4 / 6): grabbed like ledges while falling, squared to the pole (`Hpole_perp_attach_M`) or, falling
   along it, parallel (`Hpole_para_attach_S`). Perpendicular: forward held swings (`HPole_StartSwing` → `HPole_swing`,
@@ -1655,7 +1655,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   pole or ledge ahead in 23.5 frames (both samples within half a frame; the fling query q32's sweep fits neither) [I],
   the root onto a pole's hang pose (no jump at the catch) [I], onto a ledge with a floor on top its own point at that
   floor's height, landing there when the flight time runs out [O: the launch (35.87, 74.1) a frame from (2850.33,
-  -416.17) solves 0x73EDC0 for ledge 946's point (3678.41, -230.93) at t = 23.09 frames to 0.2 units; tru.exe touches
+  -416.17) solves 0x73EDC0 Player_ReaimJumpToTarget for ledge 946's point (3678.41, -230.93) at t = 23.09 frames to 0.2 units; tru.exe touches
   down 3.3 short of it, the tick before the floor, and rests on the line, 3678.41; ours: moved in to where our
   collision's top begins, 1 unit there, I], else onto the ledge's hang [I]
   (`GameReal.MainHallPoleFlingLandsOnPlatform`). Pole-top jumps forward / back aim the same way. Nothing in reach: q33 as it is (**73.72** forward, 52.10 up a frame) [O]. Jump from the
@@ -1678,11 +1678,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 
 ## Water
 
-- Volumes [O]: each `watervolume` intro's data holds its box: half extents at intro data +0x54/+0x58/+0x5C (centre
-  offsets +0x60/+0x64 are 0 in all 82 units), centred on the intro and rotated with it (only yaw occurs). tru.exe gives
-  each instance a type-10 markup box from it (0x5D7130, MUD flag 0x100000); the water component takes its bottom/top
-  from the box (0x69D350: +0x50 bottom, +0x54 top, +0x58 surface, set to the top). Intro data +0x10/+0x12 are marker
-  intro ids (0x69D690, the surface-to-marker message 0x1B4 case 3), not the surface. The volume's handler (0x6AC340)
+- Volumes [O]: each `watervolume` intro's data holds its box: half extents at intro data +0x54 halfExtentX/+0x58 halfExtentY/+0x5C halfExtentZ (centre
+  offsets +0x60 centreOffsetX/+0x64 centreOffsetY are 0 in all 82 units), centred on the intro and rotated with it (only yaw occurs). tru.exe gives
+  each instance a type-10 markup box from it (0x5D7130 TRMarkupManager::AddWaterVolumeBox, MUD flag 0x100000); the water component takes its bottom/top
+  from the box (0x69D350 WaterVolume_InitFromMarkup: +0x50 bottom, +0x54 top, +0x58 surface, set to the top). Intro data +0x10 markerIntroId0/+0x12 markerIntroId1 are marker
+  intro ids (0x69D690 WaterVolume_ResolveFlowMarkers, the surface-to-marker message 0x1B4 case 3), not the surface. The volume's handler (0x6AC340 WaterVolume_HandleMessage)
   moves the surface on script messages (0x1B4: absolute, relative to the bottom, to a marker intro, or by a delta).
   Open sea is such a box too: l2_cliffclimb 2563 (top z 108), l1_seatop 1851 (1672.7), l1_seafloor, l6/l1 ship
   exteriors, l7_arctic_sea's 11 volumes; l4_pool 5608's top is 2661.5 (the goo plane is at 2699.3).
@@ -1690,34 +1690,34 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   box frame); `loadUnitData` appends them to the unit's markup. Scripted surface moves are not run. Freshly loaded units
   get their scripted objects and colliders before Lara's first tick, so the l2_cliffclimb start stands on the yacht deck
   (z 71) instead of dropping into the sea under it (`StreamReal.OpenSeaWater`).
-- Sea waves [O: decomp; register values read in tru.exe under Wine]: the volume's type hook 0x6AC720 gets intro data
-  + 4; when data +0x4E has bit 1 (l1_seatop, l1_cineseatop, l1_seafloor, l1/l6 ship exteriors, l2_cliffclimb) the
-  water component keeps four waves: kx at data +0x70 + 8i, ky at +0x74 + 8i, height = data +0x6C × share at +0x90 + 4i,
-  speed (rad/s) at +0xA0 + 4i (l2: kx (1, 5, −14, −16)·10⁻⁴, ky (3, 0, −14, 2)·10⁻⁴, heights (100, 75, 50, 25), speeds
+- Sea waves [O: decomp; register values read in tru.exe under Wine]: the volume's type hook 0x6AC720 WaterVolume_TypeHookInit gets intro data
+  + 4; when data +0x4E flags has bit 1 (l1_seatop, l1_cineseatop, l1_seafloor, l1/l6 ship exteriors, l2_cliffclimb) the
+  water component keeps four waves: kx at data +0x70 waveKx + 8i, ky at +0x74 waveKy + 8i, height = data +0x6C waveHeight × share at +0x90 waveShare + 4i,
+  speed (rad/s) at +0xA0 waveSpeed + 4i (l2: kx (1, 5, −14, −16)·10⁻⁴, ky (3, 0, −14, 2)·10⁻⁴, heights (100, 75, 50, 25), speeds
   (0.7, 1, 0.7, 0.3); l1_seatop heights × 0.885, last speed 2). The surface at (x, y) is the top + Σ heightᵢ (sin(kxᵢ x +
-  kyᵢ y + speedᵢ t) − 1) (0x69DA80: CRT sin 0x813680, used by 0x6AD010 / 0x6ACFD0 for Lara and floating objects; the sea
+  kyᵢ y + speedᵢ t) − 1) (0x69DA80 Water_GetWaveHeight: CRT sin 0x813680 CRT_CIsin, used by 0x6AD010 WaterVolume_GetSurfaceZ / 0x6ACFD0 WaterVolume_GetWaveOffset for Lara and floating objects; the sea
   program computes the same sin, RENDERING.md "Sea waves"; [O Wine 2026-11-15: Lara's tread z fits the sin surface at
   rms 0.1 over 13 s, every wave π/2 off with cos], which ours used until 0.49.1), t = game seconds
-  (0x6ADB70, 1/30 per frame unit) mod 200π (0x6C10D0); the sea drawable's vertex shader lowers its vertices by the same
-  sum (VS InstanceParams 3–6, 0x69DFB0; RENDERING.md "Planar reflection"). The surface is never above the top: the
+  (0x6ADB70 Water_AdvanceWaveClock, 1/30 per frame unit) mod 200π (0x6C10D0 WaterVolume_Process); the sea drawable's vertex shader lowers its vertices by the same
+  sum (VS InstanceParams 3–6, 0x69DFB0 Water_SetWaveShaderParams; RENDERING.md "Planar reflection"). The surface is never above the top: the
   l2_cliffclimb sea at the yacht swings between z 53 and −363 (mean −142, the deck is at 71–87) and l1_seatop's between
   1648 and 1245 under the deck at 1728, so both chapter starts are dry. Ours: `findWater` appends the waves to the
   markup (4 × (kx, ky, speed), 4 × (height, 0, 0)); `waterSurface` / `waveHeight` give the surface the player swims on
   (tread rides the waves) and `waveRegisters` the shader's c60–c63 (`StreamReal.YachtDecksAboveSea`).
 - Floating objects [O: decomp; tru.exe under Wine 2026-11-15]: each frame every water volume buoys the Havok
-  primitives in its box (0x6AD070 → 0x4DEE60) by their buoyancy percent (sphere +0x16, box +0x38, capsule +0x2C; 0 =
-  none; flow percent +1 scales the current): plane at the top + the 0x69DA80 waves over the primitive's centre, force
-  = submerged volume (sphere cap 0x4D90D0) × density +0x80 (4.56e-5 kg/unit³) × g up at its centre, plus drag (0.5 /
-  0.01, read live) × mass / shape count × V / Vfull. The engine's velocities are per 30 Hz frame (body +0xA0 linear,
-  +0xB0 angular; read live: +0xA0.z = the centre's rise per 1/30 s) and forces integrate over frames (0x4EFB20), so
+  primitives in its box (0x6AD070 WaterVolume_UpdateContents → 0x4DEE60 PhysPrimitive_ApplyBuoyancy) by their buoyancy percent (sphere +0x16 buoyancyPercent, box +0x38 buoyancyPercent, capsule +0x2C buoyancyPercent; 0 =
+  none; flow percent +1 scales the current): plane at the top + the 0x69DA80 Water_GetWaveHeight waves over the primitive's centre, force
+  = submerged volume (sphere cap 0x4D90D0 Sphere_SubmergedVolume) × density +0x80 (4.56e-5 kg/unit³) × g up at its centre, plus drag (0.5 /
+  0.01, read live) × mass / shape count × V / Vfull. The engine's velocities are per 30 Hz frame (body +0xA0 linearVelocity linear,
+  +0xB0 angularVelocity angular; read live: +0xA0.z = the centre's rise per 1/30 s) and forces integrate over frames (0x4EFB20 PhysBody_Integrate), so
   per second both drags are 30 × the coefficient. A buoyant primitive in a volume with waves enables its body
-  (0x4D8FD0). So the yachts float: ms_uo_yacht's six 70 % hull spheres; its section instance heaves top − 320 .. − 72
+  (0x4D8FD0 PhysBody_ClearFixed). So the yachts float: ms_uo_yacht's six 70 % hull spheres; its section instance heaves top − 320 .. − 72
   (l1_seatop, mean − 201) / − 379 .. − 52 (l2_cliffclimb, mean − 218), rolls / pitches 2–4°, Lara riding the deck;
-  the air tank 999 rides the l1 stern. Its body (read live at both levels): mass 4225 (+0x14C), 59 shapes (+0x3C),
-  inertia (+0x00) diag 2.86e9 / 1.84e10 / 2.07e10 kg·unit², linear / angular damping +0x154 / +0x158 0.01 per frame
-  (`v *= 1 − dt × damping` in 0x4EFB20; from the section's physics record +8 / +0xC via 0x48E690, every such record
-  in memory holds 0.01 / 0.01; the body constructor 0x4DD820 leaves 0), deactivation below 1 unit / 0.03 rad per
-  frame for 30 (+0x100..+0x108; 0x6AD070 re-arms it while afloat). After its splash-down transient the l1 yacht
+  the air tank 999 rides the l1 stern. Its body (read live at both levels): mass 4225 (+0x14C), 59 shapes (+0x3C shapeCount),
+  inertia (+0x00) diag 2.86e9 / 1.84e10 / 2.07e10 kg·unit², linear / angular damping +0x154 linearDamping / +0x158 angularDamping 0.01 per frame
+  (`v *= 1 − dt × damping` in 0x4EFB20 PhysBody_Integrate; from the section's physics record +8 / +0xC angularDamping via 0x48E690 PhysBody_ApplyPhysicsRecord, every such record
+  in memory holds 0.01 / 0.01; the body constructor 0x4DD820 PhysicsBodyTemplate_Init leaves 0), deactivation below 1 unit / 0.03 rad per
+  frame for 30 (+0x100..+0x108; 0x6AD070 WaterVolume_UpdateContents re-arms it while afloat). After its splash-down transient the l1 yacht
   holds within ~5 units and turns 0.7° a minute (heading −0.415 .. −0.4275 rad over 57 s). The ship exteriors' yacht
   floats too (Wine, section instance sampled every 2.6 s for 29 s; the root instance never moves): l1_ship_exterior
   heaves 19381 .. 19622 about its root's 19472.5, l6_ship_exterior 15520 .. 15856 about 15878, both rolling /
@@ -1730,7 +1730,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   recorded physics state) (`StreamReal.YachtsFloatOnTheWaves`: ch1 − 317 .. − 75 mean − 184, 103 units / 4° in
   50 s; ch2 − 379 .. − 54 mean − 228, 6 units / 1°). Deck heights in tests: her root in the yacht's frame
   (self-test probe `object.<uid>.lara.z`). Loose bodies take the record's damping, 0.01 per frame = 0.3 / s linear and
-  angular (Jolt's 0.05 / s default before 0.50); boxes use an exact clipped volume [I: 0x4DDC50 not decoded].
+  angular (Jolt's 0.05 / s default before 0.50); boxes use an exact clipped volume [I: 0x4DDC50 Physics_BoxVolumeUnderPlane_guess not decoded].
 - Floating motion against tru.exe [O Wine 2026-11-15, every frame, openunderworld-work/yb]: the l1 / l2 yacht origin
   heaves 239 / 339 peak to peak in 40 s, 0.62 / 0.78 × the (sin) waves at its origin (corr 0.989 / 0.956; with waves at
   ±2000 units around it a fit leaves 1–3 units, ours alike: 0.60 / 0.26 / 0.29 / −0.02 / −0.13 vs tru 0.62 / 0.26 /
@@ -1772,14 +1772,14 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   (standing on a deep floor) → Surfacing.
 - **Water entry** [O-runtime: tru.exe under Wine, 2026-11-15, l2_cliffclimb sea and the yacht's bow; traces, tools and
   fits in `openunderworld-work/waterentry-wine` (weref.c `drop`: pin, release with a velocity, per-frame trace of
-  position, velocity +0x2A0, chart state *(player+0xF10)+0x510 request / parent, the wave surface)]:
-  - Entry: the state begins the frame after her root passes the volume's top +0x58 (0x5D77E0 / 0x5D3860 class the
+  position, velocity +0x2A0, chart state *(player+0xF10 stateMachine)+0x510 request / parent, the wave surface)]:
+  - Entry: the state begins the frame after her root passes the volume's top +0x58 (0x5D77E0 Water_ClassifyInstanceDepth / 0x5D3860 Water_GetDepthClass class the
     depth without the waves), up to 356 over a wave trough. That first frame moves her by her velocity alone.
   - Jump / fall (S102 > S104, `swim_jump_land`, played from its first frame for its whole 1.0995 s): her velocity
     shrinks by 0.8750 every 60 Hz frame (all three axes; = 1 − 0.25 × timeMult [I form]) and moves her by its
-    trapezoid; before it, the state's actions [O action table 0x8B1550]: 1302 (0x75DC20) pushes her down to the wave
-    surface by at most prop 1307 × timeMult = 15 a frame, 1301 (0x76D710) takes her to the wave surface − 44.1
-    (0x69E2A0), up at most 15, down at most player data float +0xEC (−6.5) × 3.1605 / timeMult = 41.09. The law fits
+    trapezoid; before it, the state's actions [O action table 0x8B1550]: 1302 (0x75DC20 PSCAF_SinkToWaterDepth_Update) pushes her down to the wave
+    surface by at most prop 1307 × timeMult = 15 a frame, 1301 (0x76D710 PSCAF_FloatAtWaterSurface_Update) takes her to the wave surface − 44.1
+    (0x69E2A0 Water_GetSwimSurfaceOffset), up at most 15, down at most player data float +0xEC maxSurfaceDescent (−6.5) × 3.1605 / timeMult = 41.09. The law fits
     the traces to 2.4 units. Deepest root under the waves: a fall from 762 over the top 119 (entry 94.45 a 30 Hz
     frame), 3000 367, 6000 783; a running jump off the bow (295 over the waves) 66. On still water the same law gives
     177 / 496 / 819 for 762 / 3000 / 6000. Still under at the clip's end she floats up in the surface group (S111,
@@ -1797,7 +1797,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   - Tests: `GameReal.WaterEntryDepthAndRiseMatchTru`, `GameReal.SwanDiveIntoWaterAndOntoLand`,
     `GameReal.CliffSwanDiveIntoTheSea`; self-tests `water_entry`, `swan_dive`.
 - Surface (SwimTread / SwimSurface): root **44.1** under the wave surface in both [O-runtime: tru.exe under Wine,
-  l2_cliffclimb sea, 2026-10-30: Lara's z fits the player's water top (player +0x8E0, −18895.8 there) + the 0x69DA80
+  l2_cliffclimb sea, 2026-10-30: Lara's z fits the player's water top (player +0x8E0 waterTop, −18895.8 there) + the 0x69DA80 Water_GetWaveHeight
   waves − 44.1 at rms < 1 treading and swimming at full speed; `swimSurfaceDepth`]. Treading plays
   `swim_surfaceidle` (its bones fit tru.exe's at rms 1.2, same root); swimming plays `swim_surface_fast_forward`
   [O-runtime: of the candidate clips it fits tru.exe's whole body best and its spine as well as `swim_sub` does (clip
@@ -1820,18 +1820,18 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   SwimDive / Surfacing / SwimSplash with root + 150 below the surface [I]: tru.exe's state-chart property 0x322 = 802,
   set on the submerged swim group S155, the surface dive S106 and the swan-dive entry S105 [O chart]) and refills it at
   the surface. Spent, `damageLara(10 % max, kDamagePeriodic)` every 20 frames (the health invulnerability window drops
-  every other one, as 0x6F5030's priorities do: 10 % every 40 frames, dead 12 s after the meter ran out). Not with
+  every other one, as 0x6F5030 PLAYER_TakeDamage's priorities do: 10 % every 40 frames, dead 12 s after the meter ran out). Not with
   scuba gear, 1.5 times as fast sprinting, and the HUD rule: "Water moves" below. Saved with the runtime state.
-- Currents (`waterFlow`, tru.exe 0x6ACB60): watervolume intro data +0x38 / +0x3A source / sink marker ids (the last
-  intro whose +0x52 is the id; 0x69D690), +0x3C strength in units per 30 Hz frame, +0x40 radius, +0x4E bit 0 level only.
+- Currents (`waterFlow`, tru.exe 0x6ACB60 WaterVolume_GetFlow): watervolume intro data +0x38 sourceMarkerId / +0x3A sinkMarkerId source / sink marker ids (the last
+  intro whose +0x52 markerId is the id; 0x69D690 WaterVolume_ResolveFlowMarkers), +0x3C flowStrength strength in units per 30 Hz frame, +0x40 flowRadius radius, +0x4E flowFlags bit 0 level only.
   Data: l7_yggdrasil_end's ten volumes pull toward marker 1 at 47.41 (1422 units/s), l7_arctic_sea's six at 15.8 / 47.41
-  toward marker 10. Lara's swim adds it to her stroke (0x755A00) [I: added straight on, the exe steers to the sum].
-- Scripted levels (`World::waterNative`, `waterStates_`, saved in the runtime state and hashed): watervolumebase natives (bind 0x7B6930): 0 SetFlow(source, sink, strength)
-  (0x7781D0 → message 0x1B3), 1 SetLevel(depth, speed) and 2 SetLevelToMarker(instance, speed) (0x7782D0 / 0x778370 →
+  toward marker 10. Lara's swim adds it to her stroke (0x755A00 PSCAF_AnalogLocomotionVelocity_Update) [I: added straight on, the exe steers to the sum].
+- Scripted levels (`World::waterNative`, `waterStates_`, saved in the runtime state and hashed): watervolumebase natives (bind 0x7B6930 NsWaterVolumeBase_ScriptType::BindNatives): 0 SetFlow(source, sink, strength)
+  (0x7781D0 WaterVolumeNative_SetFlow → message 0x1B3), 1 SetLevel(depth, speed) and 2 SetLevelToMarker(instance, speed) (0x7782D0 WaterVolumeNative_SetLevel / 0x778370 WaterVolumeNative_SetLevelToMarker →
   0x1B4 {mode 2 bottom + depth / 3 the marker intro's z, speed}; script lengths × 3.1605 + 0.5), 3 SetFlowStrength
-  (0x778430), 4 GetDepth ((surface − bottom) × 0.3164); handler 0x6AC340 sets target +0x5C and rate +0x60 (units per
-  frame), 0x6C10D0 moves the surface. l7_yggdrasil_end's 8309 calls 2 at load (GameReal.ScriptSurvey), larabase 3
-  (0x777780: Lara's volume +0x8DC is the argument and +0x914 < 0; 0x5D77E0 sets +0x914 = floor under her − surface when she is below the surface, else her z − surface; ours: `World::waterNative` "larabase", her probe box's volume with its surface over her feet [I]) is bound: l4_pool's 5608 polls it every 3 ticks and calls health 2 (12345, 0) on Lara in the goo, a kill. [O] tru.exe under Wine (l4_pool, 2026-11-06; tru = ours + (4003.8, 158, −6637)): 0x710A20 tests her probe box against the volume's own box (instance data +0x34 centre, +0x40..+0x54 extents; no surface-mesh footprint), as `findWater`; +0x914 = −79.5 on the goo bed (floor 2582) and she dies; on the walkways (2844) and rocks (2865) inside the same box +0x914 > 0 and she lives. Ours gives the same outcome at the same eight spots (dies at (0, 0), (−2000, 2000), (−6072, 2898), (3210, 2429); lives at (1884, −3042), (5000, 3000), (−6610, −4845), (−3000, −4000)). A save goes on the same (`StreamReal.SaveContinuesBitIdentically` goo case: saved with the loop sleeping, both runs die in the goo); the earlier "loaded run takes no damage" was a save taken while dead, which loads at full health by design. `GameReal.ScriptedWaterLevelsRun`: the watervolumebase calls of 8209 / 8309 / 5608 run. 8309's instance argument is null in our runtime (an unbound instanceref) and the exe's thunk skips a null one [U: what it names]; `GameReal.ScriptedWaterLevelMoves` drives SetLevel (100, 10 -> 316 units, 32 per frame), GetDepth and a save. Marker ids resolve through the unit's intros (`UnitData::markers`).
+  (0x778430 WaterVolumeNative_SetFlowStrength), 4 GetDepth ((surface − bottom) × 0.3164); handler 0x6AC340 WaterVolume_HandleMessage sets target +0x5C targetSurface and rate +0x60 surfaceRate (units per
+  frame), 0x6C10D0 WaterVolume_Process moves the surface. l7_yggdrasil_end's 8309 calls 2 at load (GameReal.ScriptSurvey), larabase 3
+  (0x777780 LaraBaseNative_IsInWaterVolume: Lara's volume +0x8DC waterVolume is the argument and +0x914 < 0; 0x5D77E0 Water_ClassifyInstanceDepth sets +0x914 = floor under her − surface when she is below the surface, else her z − surface; ours: `World::waterNative` "larabase", her probe box's volume with its surface over her feet [I]) is bound: l4_pool's 5608 polls it every 3 ticks and calls health 2 (12345, 0) on Lara in the goo, a kill. [O] tru.exe under Wine (l4_pool, 2026-11-06; tru = ours + (4003.8, 158, −6637)): 0x710A20 Player_FindWaterVolume tests her probe box against the volume's own box (instance data +0x34 boxCentre centre, +0x40..+0x54 extents; no surface-mesh footprint), as `findWater`; +0x914 = −79.5 on the goo bed (floor 2582) and she dies; on the walkways (2844) and rocks (2865) inside the same box +0x914 > 0 and she lives. Ours gives the same outcome at the same eight spots (dies at (0, 0), (−2000, 2000), (−6072, 2898), (3210, 2429); lives at (1884, −3042), (5000, 3000), (−6610, −4845), (−3000, −4000)). A save goes on the same (`StreamReal.SaveContinuesBitIdentically` goo case: saved with the loop sleeping, both runs die in the goo); the earlier "loaded run takes no damage" was a save taken while dead, which loads at full health by design. `GameReal.ScriptedWaterLevelsRun`: the watervolumebase calls of 8209 / 8309 / 5608 run. 8309's instance argument is null in our runtime (an unbound instanceref) and the exe's thunk skips a null one [U: what it names]; `GameReal.ScriptedWaterLevelMoves` drives SetLevel (100, 10 -> 316 units, 32 per frame), GetDepth and a save. Marker ids resolve through the unit's intros (`UnitData::markers`).
 - Interactive surface (`src/game/Water.{hpp,cpp}`, `World::water()`; tru.exe's ripples are render-side only: a ≤ 30 Hz
   CPU ripple map per water drawable with EnableWaterFX, no gameplay feedback, docs/re/RENDER_PIPELINE.md §7.2): the game tick
   decides what makes waves; the waves themselves run on the GPU (docs/RENDERING.md "Interactive waves": a spectral
@@ -1883,10 +1883,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 
 ### Water moves: scuba, breath meter, dodges, swan dive, surface turns, climb out, weapons, jellyfish (2026-11-10)
 
-- **Scuba** [O rule, I mapping]. tru.exe 0x6EEF50 looks at the gadget in Lara's inventory slot 10 (player +0x500, 15
-  slots of 0x10) and returns its in-use flag (weapon component +0x54 bit 0x4000, the flag 0x6A2990 / 0x6B17C0 set for
-  the binoculars and the light). While it is set the breath function 0x755230 takes its not-submerged branch (the
-  meter refills, no drowning) and the swim update 0x7572F0 hides HUD element 2 (the breath meter) under water. Ours:
+- **Scuba** [O rule, I mapping]. tru.exe 0x6EEF50 Player_IsScubaInUse looks at the gadget in Lara's inventory slot 10 (player +0x500 inventorySlots, 15
+  slots of 0x10) and returns its in-use flag (weapon component +0x54 flags bit 0x4000, the flag 0x6A2990 Gadget_ActivateBinoculars_guess / 0x6B17C0 Flashlight_UpdateMode set for
+  the binoculars and the light). While it is set the breath function 0x755230 Player_UpdateBreathUnderwater takes its not-submerged branch (the
+  meter refills, no drowning) and the swim update 0x7572F0 Player_SwimUpdate hides HUD element 2 (the breath meter) under water. Ours:
   `World::scuba()` = the outfit is `lara_wetsuit_*` [I: slot 10 = `g_tanks`, in use in the wetsuits; Wine had shown
   the wetsuits' mask / regulator draw group on while she swims, `laraHiddenGroups`; the slot object was not read
   live]. So the Mediterranean (l1_*, wetsuit_warm) and Arctic (l7_arctic_sea .., wetsuit_cold) dives never drain;
@@ -1894,19 +1894,19 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   `GameReal.SeafloorScubaSwimKeepsTheBreath` (150 s under water in l1_seafloor: full), `GameReal.
   ThailandDiveDrownsAtTheBreathTime` (l2_cliffclimb river: first loss 4020 frames after going under, dead 12 s later,
   `death_drown`).
-- **Breath numbers** [O]: lara.drm player data (identical in every outfit DRM) +0xF8 4000 frames, +0xFA 60 frames to
-  refill, +0xFC 10 %, +0xFE 20 frames (Numbers, "Breath"). The drain is multiplied by chart property 0x392 = 914 of the
-  current state (0x6EEED0): the chart root S0 has 1.0 and only the under-water sprint state S159 overrides it with
+- **Breath numbers** [O]: lara.drm player data (identical in every outfit DRM) +0xF8 breathMax 4000 frames, +0xFA breathRefillFrames 60 frames to
+  refill, +0xFC breathLowPercent 10 %, +0xFE breathDelayFrames 20 frames (Numbers, "Breath"). The drain is multiplied by chart property 0x392 = 914 of the
+  current state (0x6EEED0 Chart_GetStateFloatProperty): the chart root S0 has 1.0 and only the under-water sprint state S159 overrides it with
   {3, 1.5}, so a sprint under water spends the breath 1.5 times as fast (`World::kAirSprintDrain`; `GameReal.
-  SwimSprintSpendsBreathFaster`). Surfacing (0x756C40) plays sound +0x94 = 962 when the meter was spent and +0x98 =
+  SwimSprintSpendsBreathFaster`). Surfacing (0x756C40 Player_RefillBreathSurfaced) plays sound +0x94 breathSpentSound = 962 when the meter was spent and +0x98 breathLowSound =
   963 when it was just not full [U: not played, no sound path from the game layer].
 - **Breath meter** [O 0x7572F0]: under water without scuba the swim update shows HUD element 2 and flags element 1
   (the adrenaline meter): the breath meter takes the adrenaline meter's place, full or not; out of the water (or with
   scuba) element 2 is hidden. Ours: `World::breathShown()` -> `ui::HudState::breathBar`; also while the 2 s refill
   runs at the surface [I]. Test `Hud.BreathBarReplacesAdrenalineUnderWater`.
-- **Depth classes** [O]: player data +0xAC 154, +0xAE 391, +0xB0 391, +0xB2 948, +0xA8 / +0xAA −44 (the surface
+- **Depth classes** [O]: player data +0xAC wadeDepth 154, +0xAE depthClass1 391, +0xB0 depthClass2 391, +0xB2 diveDepth 948, +0xA8 surfaceSwimOffsetA / +0xAA surfaceSwimOffsetB −44 (the surface
   swim's root offset, measured 44.1). 0x764340 (conditions 0x321..0x323) classes the water depth at her spot (surface −
-  floor): > 0 0x321, ≥ 154 0x322 (wading), ≥ 391 0x324 (swimming), ≥ 948 0x325; 0x764550 (0x324..0x326) the same with
+  floor): > 0 0x321, ≥ 154 0x322 (wading), ≥ 391 0x324 (swimming), ≥ 948 0x325; 0x764550 PSCCF_WaterDepthClassOwn (0x324..0x326) the same with
   her own depth for 0x325. The surface dive (S115 -> S106 on the crouch button, cond 0x98 = 118) needs water of class
   0x325: at least 948 deep [O chart T887]; ours: `Tuning::diveDepth`, no floor within 948 under the surface, else the
   crouch button does nothing at the surface (`Game.SwimNoSurfaceDiveInShallowWater`). Request 903
@@ -1915,13 +1915,13 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 - **Under-water steering** [O-runtime fit]: the stick's forward share swims along the camera's view line, back against
   it, sideways level; jump / drop add straight up / down (`Player::setCamera`, `Player::swim`). tru.exe under Wine
   (l2_cliffclimb sea, a dive then forward / sprint held; openunderworld-work/scratch/swimsprint/under1.txt: velocity
-  player +0x2A0 and the camera position): with the camera looking down at her after the dive (root-to-camera pitch p)
+  player +0x2A0 velocity and the camera position): with the camera looking down at her after the dive (root-to-camera pitch p)
   her velocity's pitch is p + 9.2° for p below −14° (−28.8 at −36.8, −21.3 at −30.5, −13.4 at −22.5, −5.5 at −13.9)
   and the lead shrinks to nothing near p = +8.5° (0.9 at −6.4, 5.7 at −0.3, 7.8 at 3.7, 8.2 at 7.5); the speed along
   the path is the swim speed (54.0 a frame sprinting). So she goes on down after a dive (1034 units there), levels
   out within ~3.5 s as the camera trails behind her, and ends rising gently. Ours: lead = 9.2° × sqrt((8.5° − p) /
   22.5°) clamped [I: the form of the fit]. The under-water camera (mode 19) is free in pitch (command 8, no pitch
-  force set [O]). tru.exe's own function (0x755A00: chart properties 0x200..0x20F, speed table 512..519 = 10.5 / 20 /
+  force set [O]). tru.exe's own function (0x755A00 PSCAF_AnalogLocomotionVelocity_Update: chart properties 0x200..0x20F, speed table 512..519 = 10.5 / 20 /
   28.5 / 34 / 42.5 / 45 / 46 / 54 a frame) is not ported [U]. Test `Game.SwimFollowsTheCameraPitchUnderWater`.
 - **Evasive dodge under water** [O chart, clips]: in combat mode (the lock held) the submerged idle S185 goes to S167
   on the roll button (cond 0x98 = 51) and to S196 on the jump button (52); there the stick's quadrant as on screen
@@ -1959,8 +1959,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   Test `GameReal.SwimSurfaceIdleTurns`.
 - **Climb out** [O chart, I geometry]: no button. Chart: the swim root S101 goes to S237 (T882) when a markup query
   found a ledge (cond 0x262 = 610) and the stick is pushed, not neutral (0x191 = 401) and not behind her (0x192 = 411);
-  S237 then plays `swim_climbout` (request 891, S242) when cond 0x32F holds (0x764890: the ledge point's height over
-  her root, 0x756FF0, under player data +0x138 = 90), else `swim_climbout_A` (890) -> the `_B` hang (889) -> `_C` (888)
+  S237 then plays `swim_climbout` (request 891, S242) when cond 0x32F holds (0x764890 PSCCF_ClimbOutHeightOK: the ledge point's height over
+  her root, 0x756FF0 Player_GetClimbOutTargetHeight, under player data +0x138 climbOutMinHeight = 90), else `swim_climbout_A` (890) -> the `_B` hang (889) -> `_C` (888)
   on cond 0xDA, or `swim_climbout_to_wallhug` (887) onto a shelf (clearance result 657). Ours: swimming at the surface
   with the stick within 45° of her heading, a wall within 230 ahead (the clip's hands start 205.4 before the root)
   whose top is 50..400 over the water starts `swim_climbout` (`Player::tryClimbOut`: geometry, not the ledge markup
@@ -1974,7 +1974,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   ~216 ms), 888 ~150 ms later, and _C ends with her root 62 in from the line at its height, still facing the wall, after
   ~1.5 s; with the stick still held she runs on inland. Clearance stays 2. Ours (`Player::tryClimbOutToLedge`, tried
   before `tryClimbOut`): the nearest ledge point within **250** of her root [I: tru.exe attached from 214], she on its
-  hang side facing it within 45°, 90..500 over her root [O: 90 = player data +0x138; I: 0x756FF0's reference points
+  hang side facing it within 45°, 90..500 over her root [O: 90 = player data +0x138; I: 0x756FF0 Player_GetClimbOutTargetHeight's reference points
   (ours the line point over her root) and the 500]; her heading set square to it, carried linearly over _A into the
   hang (placed so that _C from its start frame ends 62 in, i.e. 61.9 out), one _B cycle [I: cond 0xDA not decoded],
   then _C's root motion. Test `GameReal.SwimClimbOutOntoHigherLedge` (936, approached at 79 along). Our timing: _A
@@ -1984,9 +1984,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 - **Climb out onto a wall-hug shelf** [O chart, decomp, clip; not ported]: S237's first transition T1110 (ahead of
   T1115 `swim_climbout` and T1117 `_A`) → S1253 `swim_climbout_to_wallhug` (request 887: blend 4, start frame 4) →
   S1250 T2045 → `Wall_Hug_Idle`; it needs the swim query's target to be a ledgegrab (0x262 = 610), the stick pushed
-  and not back, and clearance result 8 (cond 0x28A = 657, player +0xEDC). 0x76D270 → 0x76D010 → 0x74E290 compute it
+  and not back, and clearance result 8 (cond 0x28A = 657, player +0xEDC clearanceResult). 0x76D270 Player_ComputeMarkupAttachFrame → 0x76D010 PlayerChart_MarkupAttachInit → 0x74E290 Player_ComputeHangClearanceClass compute it
   on the target at the query point: when the ray 252 over the ledge from 100 on her side to 139 over the top hits (or
-  the point is within 0.05 of a segment end, 0x731EA0), 0x74E160 runs the shelf test 0x74BB50 (when its flag argument
+  the point is within 0.05 of a segment end, 0x731EA0 Markup_IsAtSegmentVertex), 0x74E160 Player_HangShelfClearanceTest runs the shelf test 0x74BB50 Ledge_JunctionShelfTest (when its flag argument
   is set) and its 1 sets +0xEDC = 8 (2 sets 11, else 1); no hit: 2 / 5 / 1 from a floor probe. The clip has no root
   translation: the root stands on the shelf from its first frame, facing the wall, and its yaw turns evenly +π (to her
   left) to the hug; her pelvis starts 186 out over the water and 78 under the root. The only shelves over open water
@@ -1994,10 +1994,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   (agent/ShelfOut9, 0.58.0: the nearest ledge point where `shelfAt` holds) was removed after the Wine check of 936
   (above): tru.exe never attaches inside that notch and plays `_A / _B / _C` there. Which targets reach T1110 needs the
   swim query's point rule [U] (OU-PLY-003).
-- **Weapons in the water** [O data, I rule]: the weapon stats have no under-water flag (S+0x88: 0x80 infinite, 0x40,
+- **Weapons in the water** [O data, I rule]: the weapon stats have no under-water flag (S+0x88 flags: 0x80 infinite, 0x40,
   0x20 dual, 0x08 two-handed); every wp_* DRM has Lara's `combat_water_submerged_equip / _unequip` and
   `combat_water_surface_equip / _unequip` clips (wp_handgun and wp_uzi reloads of both too), a `fire_submerged` gun
-  clip, and the bullets an under-water record (ammo +0x84: handgun 40 / 40 / 20, rifle 23 / 23 / 18); the chart has
+  clip, and the bullets an under-water record (ammo +0x84 underwaterRecord: handgun 40 / 40 / 20, rifle 23 / 23 / 18); the chart has
   under-water aim sets for one-handed guns, two-handed guns and Mjolnir (requests 924 / 926 / 925). Ours: every weapon
   draws and fires while she swims (surface or under water; not during the surface dive, the entry or the climb out),
   with those handling clips at their own lengths (`handling()`), bullets with the +0x84 record, spears as before
@@ -2013,8 +2013,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   inside any of them and a loop then runs the shock command, takes 100 health (its float member +36) and waits, again
   and again until she leaves. Ours: the script runs as it is once sensors fire (below); 100 a sting, every 1.8-3 s.
   Test `GameReal.JellyfishStingOnTouch` (also: far from it nothing, swimming away ends it, a save goes on the same).
-- **Player sensors** [O] (`script::Runtime::tickSensors`): NtPlayerSensorInst (ctor 0x77A120, update 0x77A020, test
-  0x7799F0, callback 0x779950 -> 0x798430). Member init {u32 0, u8 onEnter, u8 onExit, u8 oneShot, u8 enabled, float
+- **Player sensors** [O] (`script::Runtime::tickSensors`): NtPlayerSensorInst (ctor 0x77A120, update 0x77A020 NtPlayerSensor_UpdateAll, test
+  0x7799F0 NtPlayerSensorInst_TestPlayerInside, callback 0x779950 NtPlayerSensorInst_Fire -> 0x798430 ScriptObject_CallSensorCallback). Member init {u32 0, u8 onEnter, u8 onExit, u8 oneShot, u8 enabled, float
   radius}; natives (bind 0x7ACDD0..): 0 SetEnabled, 1 IsEnabled, 2 attach to an anchor (an instance or a marker
   anchor), 3 same sensor. An enabled, attached sensor tests |Lara root − anchor| ≤ radius and calls the owner's vt 14
   (sensor, inside) on entering (onEnter) and leaving (onExit); a oneShot sensor disables itself as it fires. tru.exe
@@ -2032,25 +2032,25 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 
 ### Wetness (`game::Wetness`, `World::wetness()`)
 
-- tru.exe [O: decomp] keeps one wetness object (global 0xFADF98, 0xA70 bytes, built by 0x6FF1E0): wetness of seven
-  body regions at +0x00, dirt at +0x1C, region masks +0x38 (in water), +0x3C (in mud), +0x40 (soaking slowly), rain
-  +0x44, the dirt colour +0x50 (PS InstanceParams 0 = c132, starts (0.625, 0.5, 0.359, 1), eases to the unit's colour
-  bytes while muddy) and per-bone vec4 (wetness, dirt) from +0x60. The game loop ticks it (0x5DFF0A → 0x709D10 →
-  0x6FF200, `timeMult` frames): a region in water gains +0xB84 per frame (lara.drm object data: 1, so at once) and loses
-  dirt at +0xB80 (0.05); else it dries at +0xB78 (0.0002: 1 → 0 in 5000 frames, 167 s); 0x6ED3F0 clamps to +0xB70 /
-  +0xB74 (1, 1). 0x6ED130 then walks bone lists (0x85DC60.., Lara's skeleton): head and face 17–51 (region 6), spine
+- tru.exe [O: decomp] keeps one wetness object (global 0xFADF98 g_LaraWetness, 0xA70 bytes, built by 0x6FF1E0 Wetness_Construct): wetness of seven
+  body regions at +0x00 regionWetness, dirt at +0x1C regionDirt, region masks +0x38 inWaterMask (in water), +0x3C inMudMask (in mud), +0x40 soakSlowMask (soaking slowly), rain
+  +0x44 rainMask, the dirt colour +0x50 dirtColour (PS InstanceParams 0 = c132, starts (0.625, 0.5, 0.359, 1), eases to the unit's colour
+  bytes while muddy) and per-bone vec4 (wetness, dirt) from +0x60 boneWetDirt. The game loop ticks it (0x5DFF0A → 0x709D10 Wetness_UpdateFrame →
+  0x6FF200 Wetness_TickRegions, `timeMult` frames): a region in water gains +0xB84 wetGainRate per frame (lara.drm object data: 1, so at once) and loses
+  dirt at +0xB80 dirtLossRate (0.05); else it dries at +0xB78 dryRate (0.0002: 1 → 0 in 5000 frames, 167 s); 0x6ED3F0 Wetness_ClampRegions clamps to +0xB70 wetMax /
+  +0xB74 dirtMax (1, 1). 0x6ED130 Wetness_UpdateBoneChain then walks bone lists (0x85DC60.., Lara's skeleton): head and face 17–51 (region 6), spine
   and neck 14–16, 52, 77, 102–105 (5), pelvis 1–3 (4), legs 4–13 (1), arms 53/54/72–76 and 78/79/97–101 (3), fingers
   55–70 and 80–95 (2); region 0 has no bones. A bone takes its region's value when that is higher; a wetter bone dries
   (same rate) only once the bone before it in the chain fell below 1 − 1/(5 n), so drying runs from the head down and the
-  feet stay wet longest. 0x5B60F0 copies (wetness, dirt) into the model instance's per-bone rows, uploaded as the 4th
-  row of every skin-palette bone (`SkinMatrices` c88 + 4 i, 0x50F0E0); Lara's skinned VS (slot 0x21) blends them into
+  feet stay wet longest. 0x5B60F0 ModelInstance_SetBoneParamRows copies (wetness, dirt) into the model instance's per-bone rows, uploaded as the 4th
+  row of every skin-palette bone (`SkinMatrices` c88 + 4 i, 0x50F0E0 SkinPalette_UploadBones); Lara's skinned VS (slot 0x21) blends them into
   COLOR0 and her PS (lara.drm lib 25..) darkens the diffuse by `c110.y × wet` and adds a wet specular / environment
   sheen (`× c104`) masked by `s9` and the setup map; dirt lerps the albedo to c132.
 - The region masks come from INSTANCE message 0x641 (handler 0x7686F0 → 0x6ED050: 1 = all regions, 2–8 one region,
   9–16 the same for mud, 17 slow soak, 0 / other clear). Read live in tru.exe under Wine (l2_cliffclimb sea, 2026-10-30):
-  mask 0x7F and every region 1.0 while she swims. larabase 67 (0x778140 → 0x6ED510) soaks every region, 68 (0x778150 →
-  0x6ED460) resets wetness and dirt; the chapter start cinematics run 68.
-- Drying timeline [O: tru.exe under Wine, l1_seatop stern, 2026-10-30, *0xFADF98 sampled every 0.75 s]: the mask
+  mask 0x7F and every region 1.0 while she swims. larabase 67 (0x778140 LaraBase_Native67_SoakWetness → 0x6ED510 Wetness_SoakAll) soaks every region, 68 (0x778150 LaraBase_Native68_ResetWetness →
+  0x6ED460 Wetness_Reset) resets wetness and dirt; the chapter start cinematics run 68.
+- Drying timeline [O: tru.exe under Wine, l1_seatop stern, 2026-10-30, *0xFADF98 g_LaraWetness sampled every 0.75 s]: the mask
   clears the frame she leaves the water; regions dry at 0.006 / s (0 after 166 s); per bone, seconds from leaving until
   it starts drying / is dry: head 17 0 / 166, face 51 33 / 199, neck 16 37 / 203, arm 53 38 / 204, spine 14 67 / 233,
   pelvis 1 78 / 244, hand 95 100 / 266, thigh 4 116 / 283, shin 5 133 / 300, feet 8 / 13 166 / 333. Ours matches to
@@ -2058,8 +2058,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 - Drips [O: lara.drm, Wine]: swim_climbout (and _A/_B/_C) frame 0 runs command 3 particle 208 on segment 17 (head):
   65 frames at 1 per frame, life 30, size 6 → 1, gravity −1.58, grey-white texture 164 (_A adds the 209 spray); in
   tru.exe the droplets fall from her head and shoulders for about 2 s after she climbs out, then stop. No other drip
-  source exists [I: no wetness-driven emitter; 0x6FF200 and its callers start no effects]. Emitters re-read their
-  segment every frame (0x540B80 reads instance +0x90 + 0x40 × segment), so they follow her onto the deck; ours did not
+  source exists [I: no wetness-driven emitter; 0x6FF200 Wetness_TickRegions and its callers start no effects]. Emitters re-read their
+  segment every frame (0x540B80 Fx_UpdateEmitters reads instance +0x90 segmentMatrices + 0x40 × segment), so they follow her onto the deck; ours did not
   (now `fx::System::place`, re-run each tick from the owner's tracked pose), which left the drips in the sea.
 - Ours: `World::tick` sets the mask to 0x7F while Lara swims (`PlayerState::water` ≥ 0) and clears it otherwise [I:
   the poster of 0x641 is data we have not traced], then ticks `Wetness` with the same constants, bone lists and order;
@@ -2068,53 +2068,53 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   there]. ou-game writes the weighted bone wetness into each skinned vertex's color0 (the
   sum tru.exe's VS forms) and translates the materials whose skinned VS reads the palette's 4th row
   (`scene::Material::skinParams`, 7 of lara.drm's 25) with COLOR0 taken from that attribute (`sm3::translate`
-  `colorFromVertex`; formats/SHADERS.md). Not modelled: dirt / mud and its colour, rain soaking (0x52E180), partial
+  `colorFromVertex`; formats/SHADERS.md). Not modelled: dirt / mud and its colour, rain soaking (0x52E180 Weather_GetRainSoakAmount), partial
   wetness while wading; the generic (non-original) shading shows no wetness. Test `Game.WetnessSoaksAndDries`.
 
 ## Bend plants (src/game/Bend.*)
 
-- [O] tru.exe "Bendie" (per-instance update 0x499B40, setup 0x48FD70) drives the 14 `bend_*` objects (kelp a/b/c,
-  palm kelp, jungle broadleaf, bamboo, red plants, ...). Object data = ObjectBase +0xC8, class 57 / 0xB00B: +0x08 byte
-  physical (phantom body; contact push), +0x14 activation distance (0 on all kelp), +0x24 -> 0x48-byte bone records,
-  +0x28 count (kelp 1 bone = segment 1; jungle plants 3-5). Bone: +0x08 mass, +0x0C linear, +0x10 quadratic,
-  +0x14 omega, +0x18 damping ratio, +0x1C push gain, +0x20 push radius, +0x24 push pad (x 3.1), +0x28 wind gain,
-  +0x30/+0x34 rain-gust rate/gain, +0x3C s16 segment, +0x40/+0x44 sound thresholds.
-- [O] Setup: the segment's first HInfo box gives the bend range (corners centre -/+ size/2 = state +0xC0 min / +0xD0
+- [O] tru.exe "Bendie" (per-instance update 0x499B40 Bendie_UpdateInstance, setup 0x48FD70 Bendie_Setup) drives the 14 `bend_*` objects (kelp a/b/c,
+  palm kelp, jungle broadleaf, bamboo, red plants, ...). Object data = ObjectBase +0xC8, class 57 / 0xB00B: +0x08 physical byte
+  physical (phantom body; contact push), +0x14 activationDistance activation distance (0 on all kelp), +0x24 bones -> 0x48-byte bone records,
+  +0x28 boneCount count (kelp 1 bone = segment 1; jungle plants 3-5). Bone: +0x08 mass, +0x0C linear, +0x10 quadratic,
+  +0x14 omega, +0x18 dampingRatio damping ratio, +0x1C pushGain push gain, +0x20 pushRadius push radius, +0x24 pushPad push pad (x 3.1), +0x28 windGain wind gain,
+  +0x30 rainGustRate/+0x34 rainGustGain rain-gust rate/gain, +0x3C s16 segment, +0x40 soundThreshold0/+0x44 soundThreshold1 sound thresholds.
+- [O] Setup: the segment's first HInfo box gives the bend range (corners centre -/+ size/2 = state +0xC0 rangeMin min / +0xD0
   max) and 1/(2 size.xy). Wine, l1_seafloor kelp 886: min (-407.7, -348.2, -34.9), max (407.7, 348.2, 3188.4),
   0.000613 / 0.000718 — exactly the box of `bend_kelp_a`.
 - [O] Update (dt = timeMult/30): F += unit wind in instance axes x wind gain (+ rain gusts while it rains,
-  DAT_00AE4D84, set by effect type 8; not modelled); Lara's push; then F -= 2 w zeta v + w^2 x (not scaled by mass),
+  0xAE4D84 g_WeatherRainAmount, set by effect type 8; not modelled); Lara's push; then F -= 2 w zeta v + w^2 x (not scaled by mass),
   a = F/mass, v += a dt, x += a dt^2/2 + v dt, x clamped to the unit square (outward v zeroed) and disc. Output per
   segment (a.x, a.y, b.x, b.y): a = |x| x quadratic / span (span = min - max for x >= 0, else max - min), b = linear
-  x - |x| x quadratic / 2 - (min + max) a / 2, uploaded as the 4th skin-palette row (0x5B60F0 mask 0xF) = the bend
+  x - |x| x quadratic / 2 - (min + max) a / 2, uploaded as the 4th skin-palette row (0x5B60F0 ModelInstance_SetBoneParamRows mask 0xF) = the bend
   VS's c88: s = a v.xy + b, pos += t3 s.x + t4 s.x^2 + t5 s.y + (t3.w, t4.w, t5.w) s.y^2 (TEXCOORD3-5, decl hashes
   0x6E3DDDE9 / 0x637EFB30 / 0x67BFE687, FLOAT4).
 - [O] tru.exe updates a plant only when it was drawn the frame before (instance flag 0x200: cleared for all instances
-  by 0x5C0380, toggles on screen in Wine) or within +0x14 of Lara: on-screen kelp sways (Wine: kelp_b 873 x ~0..0.12,
+  by 0x5C0380 Instance_ClearDrawnFlags, toggles on screen in Wine) or within +0x14 of Lara: on-screen kelp sways (Wine: kelp_b 873 x ~0..0.12,
   20 s series), off-screen kelp is frozen (state all zero).
-- [O] Push: distance plants (+0x08 clear, 0x490450) within the push radius: away from Lara in the plane x
+- [O] Push: distance plants (+0x08 clear, 0x490450 Bend_PushByDistance) within the push radius: away from Lara in the plane x
   push gain / (2 size) x (1 - reach/radius) x (Lara frame speed^2 + 1) while |x| < 1 - reach/radius; physical ones by
-  the collision callback (0x490590 from 0x491CF0, 0.75 speed^2 + 150). Ours: [I] contact = Lara within 100 of the box.
-- [O] Unit wind = settings DTP +0x2A4 (`formats::Unit::wind`), wind source type 1 (0x546170). Per 60 Hz wind tick
-  (0x53C3F0): when the countdown (rand(+0x04, +0x08) x 60 ticks; constant 60.0 at 0x84BD00) runs out, targets
-  strength rand(+0x0C, +0x10) x 8, heading rand(+0x14, +0x18) deg, wavelength rand(+0x1C, +0x20) x 100.6, rate
-  |target - cur| / countdown; frequency +0x24 x 2 pi/60. rand(lo, hi) = lo + (hi - lo) sin(u pi) (0x52E750, LCG
-  0x41C64E6D/0x3039). Evaluate (0x52E460): strength x sin(phase mod pi) along (cos, sin) heading, phase = ticks x
+  the collision callback (0x490590 Bend_PushByContact from 0x491CF0, 0.75 speed^2 + 150). Ours: [I] contact = Lara within 100 of the box.
+- [O] Unit wind = settings DTP +0x2A4 (`formats::Unit::wind`), wind source type 1 (0x546170 Wind_RegisterUnitSources). Per 60 Hz wind tick
+  (0x53C3F0 Wind_Retarget): when the countdown (rand(+0x04 periodMin, +0x08 periodMax) x 60 ticks; constant 60.0 at 0x84BD00 kWindTicksPerSecond_60) runs out, targets
+  strength rand(+0x0C strengthMin, +0x10 strengthMax) x 8, heading rand(+0x14 headingMin, +0x18 headingMax) deg, wavelength rand(+0x1C wavelengthMin, +0x20 wavelengthMax) x 100.6, rate
+  |target - cur| / countdown; frequency +0x24 x 2 pi/60. rand(lo, hi) = lo + (hi - lo) sin(u pi) (0x52E750 Wind_RandomRange, LCG
+  0x41C64E6D/0x3039). Evaluate (0x52E460 Wind_Evaluate): strength x sin(phase mod pi) along (cos, sin) heading, phase = ticks x
   frequency + |x + y| / wavelength — the wind pulses and never reverses (period 5 s on l1_seafloor). Wine l1_seafloor:
   strength 0.04..0.79, heading 6..72 deg, wavelength 700..1006, frequency 0.01047, clock ~60 ticks/s.
 - Ours: `game::Bends` ticks every loaded plant (ponytail: off-screen ones keep swaying); `ou-game` applies the bend
   on the CPU each tick to plants within the fog range (`BendMeshes`), so both presets and the shadow pass sway; c88
-  stays zero. Not modelled: rain gusts, bend sounds (0x5BA000 events 0xD/0xE), point/cylinder/vortex wind objects.
+  stays zero. Not modelled: rain gusts, bend sounds (0x5BA000 ObjectEvents_RunMatching events 0xD/0xE), point/cylinder/vortex wind objects.
   Tests `Game.BendSettlesUnderSteadyWind`, `Game.BendGivesWayToLara`, `GameReal.SeafloorKelpSwaysInTheUnitWind`.
 
 ## Free climbing (src/game/Climb.cpp)
 
 - Climbable rock = the free-climb holds the level places [O]: markup types 16-20 (MUD 0x8000 plus one of
   0x4000/0x2000/0x1000/0x800/0x400), 3-point triangles ~150-250 across lying 20-35 units off the rock,
-  100-250 apart along a route. tru.exe disables 0x8000 markup unless it has exactly 3 points (0x5D6F00),
-  accepts it as an attach candidate after a vector test (0x6FC6B0, a 0x49D270/0x4898E0 result < 0.2; operands
+  100-250 apart along a route. tru.exe disables 0x8000 markup unless it has exactly 3 points (0x5D6F00 Markup_DisableBadPointCount),
+  accepts it as an attach candidate after a vector test (0x6FC6B0 Markup_TestApproachSide, a 0x49D270 Vector4_Normalize/0x4898E0 Vector_Dot2D result < 0.2; operands
   [U]) and places Lara at point 0
-  − 158.025 z (0x707C60). Only 8 units have any (l1_baldrsstairs_a, l1_ship_sinking_hall, l2_cliffclimb,
+  − 158.025 z (0x707C60 FreeClimb_RootFromHold). Only 8 units have any (l1_baldrsstairs_a, l1_ship_sinking_hall, l2_cliffclimb,
   l2_norsehub, l2_puzzleroom, l4_temple, l4_traprooms, l7_yggdrasil_end; COLLISION.md markup survey).
   Before 2026-10-29 we treated faces with flags bits 0x01..0x20 as climbable; that byte is the
   `adjacencyFlags` of TRLAU's IndexedFace and is set on ~99.5-100 % of all walls, so Lara could climb
@@ -2125,7 +2125,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   [I: tru.exe's test of hold boxes against q10 is not decoded; l1_ship_sinking_hall's lowest valve wheel 227 has its
   root point 491 over the grating's edge 250, the only way up both escape shafts]. `ledgeb_jump_up` carries her onto the
   hold [I: clip]. Self-test `ch06_second_shaft_valves`.
-- Hold to hold [O]: Lara's root is always at a hold — point 0 − 158.025 z (tru.exe 0x707C60) — or travelling between
+- Hold to hold [O]: Lara's root is always at a hold — point 0 − 158.025 z (tru.exe 0x707C60 FreeClimb_RootFromHold) — or travelling between
   two. The holds lie on a 158-unit grid (l2_cliffclimb columns at z 614, 772, 932, 1058, 1217, 1377, …) and every
   `DICE_<from>_to_<to>_<dir>` clip's root motion is one grid step in Lara's frame (`DICE_B_to_B_Up` (0, 157),
   `DICE_B_to_B_Left` 159 left, `DICE_B_to_Lw_Left` 236 left for the wide stances, 0.8-1.3 s). The stick (as on
@@ -2148,23 +2148,23 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   normal, up to 0.067 rad a tick) and the settle clips looping as a "moving" pose: feet sliding, jitter, pops.
   Ladders likewise moved with their clips' root motion; since 2026-11-06 they climb rung to rung (see "Ladders, pillars,
   perches").
-- Markup-detection queries [O]: lara.drm object data +0xDE4 = 106 queries, +0xDE8 = (id, record) pairs (tru.exe
-  0x6F1950; dump: openunderworld-work/dice/queries.py). 0x771830 builds a query from its record: launch velocity
-  +0x08..+0x10 per 30 Hz frame turned to the direction +0xA0 (0x724F50: 1 facing, 2/3 ±90°, 4 back, 5 the stick,
-  14-17 relative to the attached hold), gravity −5.72443 a frame² (−0.001 with flag 0x400), start offset +0x58 / +0x5C
-  / +0x60 (down / out / sideways) from bone +0xC8, hits from frame +0x20 to +0xA4 (≤ 0: object +0xBDE = 40); 0x70F300
-  sweeps it through the markup boxes, 0x70EC60 then needs the horizontal distance > +0x28 (0x6EC360), the direction
-  within +0x24 (0x6FC530) and +0x90; 0x710100 keeps the first accepted. Per target type +0x8C adds an offset. The DICE
+- Markup-detection queries [O]: lara.drm object data +0xDE4 markupQueryCount = 106 queries, +0xDE8 markupQueries = (id, record) pairs (tru.exe
+  0x6F1950 Player_GetQueryProfile; dump: openunderworld-work/dice/queries.py). 0x771830 JumpQuery_BuildArc builds a query from its record: launch velocity
+  +0x08..+0x10 per 30 Hz frame turned to the direction +0xA0 (0x724F50 JumpQuery_GetHeading: 1 facing, 2/3 ±90°, 4 back, 5 the stick,
+  14-17 relative to the attached hold), gravity −5.72443 a frame² (−0.001 with flag 0x400), start offset +0x58 startOffsetDown / +0x5C
+  / +0x60 startOffsetSide (down / out / sideways) from bone +0xC8, hits from frame +0x20 firstFrame to +0xA4 lastFrame (≤ 0: object +0xBDE jumpMaxFrames = 40); 0x70F300 JumpQuery_TestArcMarkup
+  sweeps it through the markup boxes, 0x70EC60 JumpQuery_CheckLedgeHit then needs the horizontal distance > +0x28 minHorizDistance (0x6EC360 JumpQuery_CheckHorizontalReach), the direction
+  within +0x24 coneAngle (0x6FC530 JumpQuery_CheckDirectionCone) and +0x90 coneAngle2; 0x710100 JumpQuery_KeepFirstAccepted keeps the first accepted. Per target type +0x8C targetTypeOffset adds an offset. The DICE
   queries: moves q73 (sideways along the stick, 15.80 / frame), q80 / q81 (19.28 up / down), q76 / q77 (left / right
-  from the hands, bones 55 / 80), frames 1..10, no gravity, cone 90°, +0x6C 30; jumps q31 (74.12 up), q28 / q29
+  from the hands, bones 55 / 80), frames 1..10, no gravity, cone 90°, +0x6C boxMargin 30; jumps q31 (74.12 up), q28 / q29
   (63.21 sideways + 34.77 up), q30 (50.57 out + 34.77 up: back), gravity 5.72443, frames 1..40, sideways beyond 410,
   cone 120° (up 180°), start 316.06 (sideways) / 158.03 (up) down and 63.21 out with the same offsets for target type 1.
-  Player state chart [O] (lara.drm objdata +0x12508, decoded with Hurdles' openunderworld-work/hurdles/sc.py; tru.exe
-  under Wine reading player+0xB00 / +0xC90, the query ids of state props 541 / 546, and the current state at
-  *(player+0xF10)+0x510): on a hold (S571) the stick's quadrant (cond 0x195 = 450..453, 0x764270) picks S575..S578,
+  Player state chart [O] (lara.drm objdata +0x12508 stateChart, decoded with Hurdles' openunderworld-work/hurdles/sc.py; tru.exe
+  under Wine reading player+0xB00 moveQueryId / +0xC90 jumpQueryId, the query ids of state props 541 / 546, and the current state at
+  *(player+0xF10 stateMachine)+0x510 currentState): on a hold (S571) the stick's quadrant (cond 0x195 = 450..453, 0x764270) picks S575..S578,
   whose props pair a move query with a jump query — up q80 / q31, down q81 / q30, left q82 / q28, right q83 / q29
   (live: 80/31 idle, 82/28 holding A, 83/29 D, 81/30 S); action 423 (0x75EB50) runs both every frame into player+0x980
-  / +0xB10. The jump button (cond 0x98 = 52) from the hold or the lean states S583..S587 goes to S601..S604, which run
+  / +0xB10 jumpQueryResult. The jump button (cond 0x98 = 52) from the hold or the lean states S583..S587 goes to S601..S604, which run
   the jump query of the stick's quadrant (neutral or down: q30), then the jump (S605). The jump goes even with no
   target: tru.exe jumping with the stick neutral at hold 1 ran q30 and leapt 1517 units/s out (= 50.57 a frame), g
   5100. With a target (16 → 1 pushing right: 1064 away, 152 up) the launch clip plays first (~0.15 s before she
@@ -2174,9 +2174,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   to cancel), a hold's box = half its points' extent in its own plane + the record's +0x6C (30 moves, 25 jumps; its
   reader not traced); moves take the first box touched from frame 0 (tru.exe steps down to the adjacent hold, which
   this 2D model overlaps at frame 0; its 3D sweep starts at the chest), jumps from frame 1; a jump up only to holds
-  above (its arc falls back past the holds below; 0x6FC6B0's direction test not traced). The lean (antic) plays when
+  above (its arc falls back past the holds below; 0x6FC6B0 Markup_TestApproachSide's direction test not traced). The lean (antic) plays when
   no move but a jump target lies straight that way; the chart enters its lean states from the move states on a move
-  query result whose markup lacks flag 0x10000 and whose direction class (cond 0x19E, 0x786490) matches — not
+  query result whose markup lacks flag 0x10000 and whose direction class (cond 0x19E, 0x786490 PSCCF_MoveDirSpherical_786490) matches — not
   reproduced exactly.
 - DICE jumps to far holds: the lean `DICE_<s>_antic_<dir>` plays (lara.drm request flag b16 = 2) until jump is
   pressed or, with the stick held, until its clip is done: S583's T702 (cond 0xC9, the jump target's flags any but a
@@ -2279,29 +2279,29 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   0x1A: no grapple target), command 0 -> state 2 (0x19: a target again); l2_towerconnector volume 2038 switches 2042
   off while Lara is inside it [O data]. Their main loop (onAttach / onDettach to a type-3588 helper) never runs: its
   instanceref +36 is unset in every placement. None is a pull gate. [U] where the hook attaches (the handle's instance
-  carries the bit 0x6ECCA0 reads; ours anchors at the intro origin, on the plate).
-- Tuning [O g_grapple data, `GrappleTuning`]: hook object 77 = `pr_grapplinghook` (+0xF8), hook launch speed 1580.28
-  (+0xFC, the projectile's speed in 0x6C85C0 -> 0x6A1980), throw range 4424.78 = 14 m (+0x100, 0x698AC0), rope
-  553.1..4424.78 (+0x108 / +0x104, clamped along anchor -> bends -> hand by 0x6A4A40), 8 bends (+0x10C, 0x6A3430).
-  A target's intro data 0x404 block (tag 0x404, byte +4 flag, +8 throw range, +12 longest rope; tru.exe 0x698A70 reads
-  instance +0x104, else its parent's) overrides both when flagged [O]: `GrappleTarget::range / rope`, the rope kept in
+  carries the bit 0x6ECCA0 Grapple_IsValidTarget reads; ours anchors at the intro origin, on the plate).
+- Tuning [O g_grapple data, `GrappleTuning`]: hook object 77 = `pr_grapplinghook` (+0xF8 hookObject), hook launch speed 1580.28
+  (+0xFC hookSpeed, the projectile's speed in 0x6C85C0 Grapple_LaunchHook -> 0x6A1980 Projectile_Create), throw range 4424.78 = 14 m (+0x100 throwRange, 0x698AC0 Grapple_GetThrowRange), rope
+  553.1..4424.78 (+0x108 ropeMin / +0x104 ropeMax, clamped along anchor -> bends -> hand by 0x6A4A40 GrappleRope_UpdateLength), 8 bends (+0x10C maxBends, 0x6A3430 GrappleRope::GrappleRope).
+  A target's intro data 0x404 block (tag 0x404, byte +4 flag, +8 throw range, +12 longest rope; tru.exe 0x698A70 Grapple_FindTargetDataBlock reads
+  instance +0x104 introData, else its parent's) overrides both when flagged [O]: `GrappleTarget::range / rope`, the rope kept in
   `PlayerState::ropeMax` (saved). 24 of the 37 grapple intros set it, e.g. l3_chapel 4744 4424.78, l3_main_hall 4089
-  3792.67, l4_temple 4951 5689, l2_norsehall 2457 rope 6005. A unit's settings record (+0x2B4: +0x18 flag, +0x1C / +0x20,
-  0x5D3FF0 -> 0x698BC0) could override them too; no unit sets it [O data]. The hook does
+  3792.67, l4_temple 4951 5689, l2_norsehall 2457 rope 6005. A unit's settings record (+0x2B4: +0x18 grappleOverride flag, +0x1C grappleRange / +0x20 grappleRope,
+  0x5D3FF0 Unit_OnPlayerEnter -> 0x698BC0 Grapple_SetUnitOverrides) could override them too; no unit sets it [O data]. The hook does
   not fly in ours (it attaches at once; at 1580 units per 30 Hz frame [I unit] it would take 1-3 frames) [I].
-- Selection [O lara.drm player data +0x464, criteria 0x712090]: flags 0xEC000000 (line of sight from her eye), six
+- Selection [O lara.drm player data +0x464 grappleTargetSets, criteria 0x712090]: flags 0xEC000000 (line of sight from her eye), six
   target sets in order, the first with a candidate wins: (0) horizontal angle from her facing <= 25, distance <= 2880,
   camera angle <= 90; (1) in range, <= 15, <= 5120, camera <= 90; (2) <= 2880, camera <= 90; (3) <= 2880, horizontal <=
   90, no more than 60 below level; (4) in range, camera <= 90, at least 5 above level; (5) in range, horizontal <= 90,
-  at least 5 above level (`World::grappleTarget`). Distances from her eye (0x6ECE40: position + data +0x48C) to the
-  target point (0x6FF040: the live instance's +0x20 plus its message-0xDB offset, read at every query; ours the intro
+  at least 5 above level (`World::grappleTarget`). Distances from her eye (0x6ECE40 Targeting_GetEyePosition: position + data +0x48C eyeOffset) to the
+  target point (0x6FF040 Grapple_GetTargetPoint: the live instance's +0x20 plus its message-0xDB offset, read at every query; ours the intro
   origin for the named `*_grapple*` anchors, the feature riding the section that shows its model for the other pull
   targets (`World::liveGrapple`): the naga statue 2794's ring goes down the shaft with the toppled statue) [O];
   "in range" (criterion 15) is
-  measured by tru.exe from the instance message 0x175 returns (grapple controller +0x34: the g_grapple instance, stowed
-  at Lara's HInfo marker 9 on her pelvis, g_grapple data +0xB4 {in hand 30, stowed 9}) [O; Wine idle: 30 ahead, 37
+  measured by tru.exe from the instance message 0x175 returns (grapple controller +0x34 grappleInstance: the g_grapple instance, stowed
+  at Lara's HInfo marker 9 on her pelvis, g_grapple data +0xB4 attachMarker {in hand 30, stowed 9}) [O; Wine idle: 30 ahead, 37
   right, 295 up of her root; ours marker 9 at 22 / 37 / 303], ours from that marker (`GrappleTuning::stowMarker`). Line of
-  sight (0x713200 -> 0x713090, ray flags 0xC5AC1983 -> 0x4935F0 -> 0x493330): terrain faces with mask bit 1 block
+  sight (0x713200 Targeting_CheckLineOfSight -> 0x713090 Targeting_CastSightRay, ray flags 0xC5AC1983 -> 0x4935F0 Collision_CastSegment -> 0x493330 COLLIDE_RayQuery): terrain faces with mask bit 1 block
   except in groups whose flags have 0x8 / 0x20000 / 0x40000 / 0x80000 (filter 0x48EF50), instances only with object
   flag 8, never the target or its parent [O]; ours the same (`collision::kSightMask`: the loader gives the other mask-1
   terrain faces bit 0x04, `physics::solidShape` objects with oflags 8 bit 0x40), the target's own colliders excepted.
@@ -2319,31 +2319,31 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   and rows +-45 by the names [I]; aims to her left clamp (`_switchhands` unused) [U].
 - Q / pad X (`Actions::grapple`, virtual button 1) throws (`grapple_rappel_free_jumpon`) and attaches; Q again or
   Ctrl/C releases. Space: see "Rope inputs" below. tru.exe's keyboard
-  defaults put Recenter Camera (button 8) on Q too [O: 0x487710 binds button i to key 0x80 + DirectInput scan code,
+  defaults put Recenter Camera (button 8) on Q too [O: 0x487710 Input_SetDefaultBindings binds button i to key 0x80 + DirectInput scan code,
   buttons 1 and 8 both 0x90 = 0x80 + DIK_Q 0x10; the registry Input list holds "1"="144" and "8"="144"]; a press that
   throws or releases the grapple does not also recenter, a press with no target offered recenters (`World::tick`)
   [I]. ou-game logs every press: `grapple thrown at UID: attached`, `grapple released`, or `grapple pressed: no
   target offered, recentered the camera (shared key)` with her position.
-- Rope vs world [O rules, tru.exe 0x6C8840 -> 0x6C5490]: the rope wraps. Its bends ("Bend Body", 0x699A50) are a chain
+- Rope vs world [O rules, tru.exe 0x6C8840 GrappleRope_UpdatePerFrame -> 0x6C5490]: the rope wraps. Its bends ("Bend Body", 0x699A50 RopeBend_CreateBody) are a chain
   from the anchor; she swings on the last one (`ropePivot`), the free part = total - anchor -> bends length. Each tick,
   from the hand side, a bend whose neighbours see each other slides toward their line by 15 x its clear ticks
-  (15..200) and goes once nearer than that (0x6B3570); then a pivot -> hand segment newly blocked between last tick's
+  (15..200) and goes once nearer than that (0x6B3570 RopeBend_UpdateAndRepin); then a pivot -> hand segment newly blocked between last tick's
   hand and this one gets a bend where it first touched, 7.90125 off the surface, none within 15.8 of another
-  (0x6A50B0). Segments are tested shortened by min(9.48, 0.45 x length) at each end (0x6B2CC0). Ours: one ray per
+  (0x6A50B0 GrappleRope_IsBendPointFree). Segments are tested shortened by min(9.48, 0.45 x length) at each end (0x6B2CC0 GrappleRope_TestSegmentTrimmed). Ours: one ray per
   segment instead of the 4.74-radius sphere casts, the touch point by bisection [I]. Saved in `player.controller`.
 - **Rope bends on bodies** (OU-PZL-008 (b); l4_temple's statue head 5236, `ProgressionReal.TempleHeadToppledByTheRopeBend`,
   self-test `ch13_temple_block_topple`).
-  - tru.exe [O decomp]: a new bend (0x6A4D40, from the rope's free list +0xA4 into its list +0xA0, prev +0x40 / next
-    +0x44) is a body of its own (0x699A50 "Bend Body": sphere 4.74 = 0x4097B43A via 0x4EE2B0, 0x4DC770(5.0, 4.74),
-    damping 0.02 both, 0x4D8D00 / 0x4D8D20) held to the body of the instance it touched (+0x274; 0 = the world) by a
-    type-11 joint at the bend point (0x4E1260; type byte +0x5E = 0xB, two frames). Each frame 0x6B3570 casts again:
+  - tru.exe [O decomp]: a new bend (0x6A4D40 GrappleRope_AddBend, from the rope's free list +0xA4 bendFreeList into its list +0xA0 bendList, prev +0x40 / next
+    +0x44 next) is a body of its own (0x699A50 RopeBend_CreateBody "Bend Body": sphere 4.74 = 0x4097B43A via 0x4EE2B0 PhysShape_InitSphere, 0x4DC770 MassProps_SetSphere(5.0, 4.74),
+    damping 0.02 both, 0x4D8D00 RigidBody_SetLinearDamping / 0x4D8D20 RigidBody_SetAngularDamping) held to the body of the instance it touched (+0x274; 0 = the world) by a
+    type-11 joint at the bend point (0x4E1260 Joint_BindBodies; type byte +0x5E = 0xB, two frames). Each frame 0x6B3570 RopeBend_UpdateAndRepin casts again:
     touching, it pins the bend anew to the touched instance at the contact + 7.90 along its normal; clear, it moves it
-    toward its neighbours' line and pins it to the world. Removing the previous joint (0x4E9B00) clears the fixed bit 0
-    of +0x15C of both its bodies, as `multibody` 2 does (0x4D8FD0): a bend enables a fixed rigid body. The rope's end
-    beyond the last bend is the "[GrappleRope] Rappel Body" (0x6996F0: radius 3.95, 55 kg, pinned to the world at the
-    bend by a type-5 joint, 0x4E0220) with a type-6 rope joint (0x4E03F0: a maximum distance, the current one when
-    given 0) to her; 0x698BE0 is the joints' removal callback (it unlinks the bend). 0x6C5490 reads each bend back from
-    its body (0x4D8D90). [U] the tension law of the type-6 joints and her pull.
+    toward its neighbours' line and pins it to the world. Removing the previous joint (0x4E9B00 PhysicsWorld_RemoveJoint) clears the fixed bit 0
+    of +0x15C flags of both its bodies, as `multibody` 2 does (0x4D8FD0 PhysBody_ClearFixed): a bend enables a fixed rigid body. The rope's end
+    beyond the last bend is the "[GrappleRope] Rappel Body" (0x6996F0 GrappleRope_CreateRappelBody: radius 3.95, 55 kg, pinned to the world at the
+    bend by a type-5 joint, 0x4E0220 Joint_InitFixedPoint) with a type-6 rope joint (0x4E03F0 Joint_InitRope: a maximum distance, the current one when
+    given 0) to her; 0x698BE0 is the joints' removal callback (it unlinks the bend). 0x6C5490 GrappleRope_WrapBends reads each bend back from
+    its body (0x4D8D90 RigidBody_GetPosition). [U] the tension law of the type-6 joints and her pull.
   - Wine (2026-11-20, `openunderworld-work/Rope11-wine`, tru = ours + (500.97, 9432.56, -19910.26)): the rope leaves
     post 4951 at its top (its feature, not its origin 4 under its floor's top); stepped north along the ledge to y
     -12940 the rope wrapped the head's south-east corner and the head stirred (0.2 units, 0.003 rad). Each Interact
@@ -2363,11 +2363,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     head rocks on its pillar edge, so the tug that topples it is chaotic in the tension: 85 .. 90 kg on the fifth ..
     seventh tug, 80 after the eighth, 83 not at all]. From y -12940 (the test) ours tips it off on the fifth tug
     (tru.exe: after the eighth); in the self-test it comes to rest at z -2523 (tru.exe -2523, the test's run -2806).
-- Rope inputs [O state chart + tru.exe 0x746F60 / 0x745FA0; input actions 44 / 48 = Interact, 47 / 52 = Jump, 46 =
+- Rope inputs [O state chart + tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing / 0x745FA0 PlayerGrapple_UpdateWallRappel; input actions 44 / 48 = Interact, 47 / 52 = Jump, 46 =
   Grapple (generalbank DTP 0x2F)]. On the rope the stick is read in its own frame (the pad's angle and deflection,
-  input +0x10 / +0x18; dead below 0.35, player data +0x9C8 / +0x920), not the camera's:
+  input +0x10 stickAngle / +0x18 stickDeflection; dead below 0.35, player data +0x9C8 ropeStickDeadZone / +0x920 air), not the camera's:
   - On the ground with the rope in hand she is in the ordinary ground set (chart S705, `grapple_idle` S722): she walks
-    and the rope's length is her distance (0x6A47E0), up to the target's longest. Walking off an edge under the anchor
+    and the rope's length is her distance (0x6A47E0 GrappleRope_FollowOnGround), up to the target's longest. Walking off an edge under the anchor
     she hangs on it (T1409). **Jump keeps the rope**: at an edge `grapple_rappel_free_jumpon` (T1407), else the
     ordinary jump (S752 -> S753 `combat_jumpf_inair_grapple_attached`), which becomes the hang on its way down with no
     ground under her (T1387 / T291) — the rope she hangs on is as long as her distance then. Ours: one launch (the
@@ -2375,16 +2375,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     within 316 under her feet [I].
   - Hanging free (S381): **Interact held + forward / back climbs / slides** (S391 -> S395 `grapple_rappel_free_ascend`
     / S392 -> S396 `_descend`; stick within 1 - sin 32.5 deg of the axis; 23.70 up / 41.09 down units per frame x the
-    stick, +0x9E4 / +0x9E8; not while swung out past 40 deg, +0x9EC; rope 553.1..longest). Without Interact the stick
+    stick, +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1; not while swung out past 40 deg, +0x9EC ropeClimbParam2; rope 553.1..longest). Without Interact the stick
     forward / back drives the swing (below). Not swinging, **left / right turns her** on the rope (S413..S416
-    `grapple_rappel_free_rotate_left/right`, 3.5 deg per frame eased in over 50 frames, +0x9F4 / +0x9FC). **Jump leaps
+    `grapple_rappel_free_rotate_left/right`, 3.5 deg per frame eased in over 50 frames, +0x9F4 ropeTurnRate / +0x9FC ropeTurnTime). **Jump leaps
     off** (S406, `grapple_rappel_free_jumpoff`): along her facing max(63.21, 0.45 x her horizontal speed), up max(47.41,
-    0.85 x her vertical speed) per frame (0x73C640 case 734, +0xA48..+0xA54); Crouch lets go; Grapple again lets go.
+    0.85 x her vertical speed) per frame (0x73C640 PlayerGrapple_JumpOff case 734, +0xA48..+0xA54); Crouch lets go; Grapple again lets go.
   - Feet on a wall (S311): **Interact held + forward / back** climbs / descends (34.77 / 44.25 per frame x the stick,
-    +0x924 / +0x928, where the stick is more up / down than sideways); without Interact left / right runs along the
+    +0x924 rappelAscendSpeed / +0x928 rappelDescendSpeed, where the stick is more up / down than sideways); without Interact left / right runs along the
     wall. **Jump leaps off the wall** (T379 -> S320): the stick left / right -> `grapple_rappel_jumpoff_left/right`
-    (she turns that way: 45.83 along the wall + 44.25 up per frame, +0x994 / +0x998), else `grapple_rappel_jumpoff_back`
-    (53.73 out + 44.25 up, +0x9A4 / +0x9A8). [I] ours turns her at once and reads left / right as the stick's 90
+    (she turns that way: 45.83 along the wall + 44.25 up per frame, +0x994 wallJumpParams / +0x998 wallJumpSideUp), else `grapple_rappel_jumpoff_back`
+    (53.73 out + 44.25 up, +0x9A4 wallJumpBackOut / +0x9A8 wallJumpBackUp). [I] ours turns her at once and reads left / right as the stick's 90
     degree sectors. Jump with the stick back during a wall run (T424 -> S324 `grapple_rappel_jumpoff_back_dynamic_*`,
     +0x9B4.. 53.73 sideways + 53.73 up) is not implemented.
   - The jump-offs let the rope go [I: their chart states S321 / S406 are outside the rope states; a kept rope would
@@ -2403,20 +2403,20 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   in the air keeps her velocity in the jump-with-the-rope state, whose rope follows her while she rises and takes up
   slack coming down until it is taut; before, the throw stopped her in the air for the 1 s throw clip and the rope
   kept the length at the press (`ch10_maproom_wall_run`).
-- Swing law [O tru.exe 0x746F60, player data +0x8D8..+0xA3C; all per 30 Hz frame]. The original swings a rigid body
-  ("[GrappleRope] User Body": sphere radius 30, mass +0x8D8 = 55, damping +0x8DC = 0.022) on the rope; ours is a point
+- Swing law [O tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x8D8..+0xA3C; all per 30 Hz frame]. The original swings a rigid body
+  ("[GrappleRope] User Body": sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) on the rope; ours is a point
   pendulum (hand = root + 400 [I]) under the same forces, gravity 5.72443 [I: Lara's own].
   - The swing is driven while the stick is along her facing — |cos| of its angle over 1 - sin 12.5 deg = 0.784,
-    forward or back — and for 10 frames after it left (+0x9D8); from rest only forward starts it; the stick held back
-    for 150 frames (+0x9DC) stops it. Interact held never drives.
+    forward or back — and for 10 frames after it left (+0x9D8 swingDriveHoldFrames); from rest only forward starts it; the stick held back
+    for 150 frames (+0x9DC swingStopFrames) stops it. Interact held never drives.
   - Driven, a force along her facing pushes her **the way she is moving** (forward while she swings forward or hangs
     still, backward while she swings back): mass x stick x the table value by the rope's free length (0 -> 948.2 ->
-    2844.5 -> longest, +0x8E4 / +0x8E8): forward 3.003..3.161 / 3.003..3.161 / 4.267..4.425, backward 3.003 / 3.319..3.477
+    2844.5 -> longest, +0x8E4 ropeShortLength / +0x8E8 swimSpeed): forward 3.003..3.161 / 3.003..3.161 / 4.267..4.425, backward 3.003 / 3.319..3.477
     / 4.425..4.741 units per frame^2 (+0xA10..+0xA3C; gravity is 5.72). So holding Forward builds the swing every pass;
     there is no phase to hit — the phase is taken from her motion.
-  - Past 45 deg from straight down (+0xA04), going outward: no drive, and a brake force of 2.5 x her velocity (+0xA08).
-    Motion across her facing is braked (3.5, +0xA0C). Not driven and going outward: a brake of 1.0 x velocity (+0x9E0).
-    Speed cap 379.27 per frame (+0xA00). Her facing stays while she swings.
+  - Past 45 deg from straight down (+0xA04 swingMaxAngle), going outward: no drive, and a brake force of 2.5 x her velocity (+0xA08 swingOverBrake).
+    Motion across her facing is braked (3.5, +0xA0C ropeSideBrake). Not driven and going outward: a brake of 1.0 x velocity (+0x9E0 swingOutBrake).
+    Speed cap 379.27 per frame (+0xA00 ropeFreeMaxSpeed). Her facing stays while she swings.
   - Ours matches these numbers (`Grapple.cpp` constants); [I]: the brakes and the body damping as per-frame rates over
     the body's mass, the start of a swing from rest going forward, the point pendulum.
 - Swing, original vs ours (l3_main_hall ring 4089, the prologue's crossing; ours `GameReal.MainHallSwingToFarBalcony`,
@@ -2434,7 +2434,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   | rope climb / slide (Interact + forward / back) | 23.70 / 41.09 per frame | 711.1 / 1232.6 units/s (self-test: 711.1 in 1 s) |
   | rappel up / down | 34.77 / 44.25 per frame | 1043.0 / 1327.4 units/s |
 
-  A Wine trace of player +0x2A0 on this ring (period, growth per pass, the rope length the hang starts with, the
+  A Wine trace of player +0x2A0 velocity on this ring (period, growth per pass, the rope length the hang starts with, the
   roped walk's speed) was attempted twice and not obtained: teleported to the balcony (unit offset from the ring's
   instance position: tru = ours + (1583.83, 1911.31, -1939.58)) she falls through the world after the first camera
   calibration run. Scripts and notes: `openunderworld-work/gameplaygoal/grapin/` (`wine2.sh`, `an.py`, `NOTES.md`).
@@ -2448,7 +2448,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 - Landing from the rope [I]: swinging down onto a floor (> 300 u/s down) off a taut rope, or coming down just over a
   floor out at the end of the arc (more than 0.3 x the free rope from under the pivot), she lets go standing; landing
   her own jump with the rope slack keeps it.
-- Overhangs [O PlayerSC_Grapple::OverhangDetected 0x73AB70, player data +0x980..+0xA44]: climbing down a wall, nothing
+- Overhangs [O PlayerSC_Grapple::OverhangDetected 0x73AB70 PlayerSC_Grapple_OverhangDetected, player data +0x980..+0xA44]: climbing down a wall, nothing
   within 553.1 into it at 110.6 below her feet -> `grapple_rappel_overhang_descend_begin`, `_descend` into a free swing
   (S379 -> S378); climbing the rope with a wall within 63.2 at 316.1 over her root (60..120 degrees from up) whose lip
   is more than 158 under the pivot -> `grapple_rappel_free_overhang_ascend` onto that wall (S421 -> S314).
@@ -2466,10 +2466,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
 - Wall run: on the wall, a sideways stick (no Interact) runs along it (`grapple_rappel_left/right`,
   `grapple_rappel_walk_*` below 0.6 deflection [I]). Drive [O tru.exe 0x745FA0]: a force along the wall of mass x
   stick x 1.896..2.528 / 3.161..3.951 / 5.531..6.321 units per frame^2 by rope length (+0x95C..+0x970, the lengths as
-  the swing's), not past 55 deg from under the pivot (+0x944), where going outward she is braked (2.5, +0x948); speed
-  cap 97.98 per frame (+0x940). So she runs the rope's arc down past the point below the anchor and up the other
-  side. Not decoded: the reversal rule (+0x94C / +0x950 / +0x954, flags 0x4000 / 0x8000 / 0x40000), the idle brake
-  (+0x92C / +0x930) and the body damping it switches (0.02 / 0.05) [U]. From the ground: roped to a Wall anchor, on
+  the swing's), not past 55 deg from under the pivot (+0x944 rappelWalkMaxAngle), where going outward she is braked (2.5, +0x948 rappelWalkOuterBrake); speed
+  cap 97.98 per frame (+0x940 rappelWalkSpeedCap). So she runs the rope's arc down past the point below the anchor and up the other
+  side. Not decoded: the reversal rule (+0x94C rappelReversal0 / +0x950 rappelReversal1 / +0x954 rappelReversal2, flags 0x4000 / 0x8000 / 0x40000), the idle brake
+  (+0x92C rappelIdleBrake0 / +0x930 rappelIdleBrake1) and the body damping it switches (0.02 / 0.05) [U]. From the ground: roped to a Wall anchor, on
   a floor with the anchor's wall (the surface closest to the anchor) within 400 of her capsule, a stick along that
   wall toward the point below the anchor plays `ng_ground_to_wallrun_left/right` and starts the run (700 u/s, 350
   up); while that clip plays or she runs downhill along a floor the rope reels in its slack. Use sites [O]: the Wall
@@ -2485,7 +2485,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   `Game.GrappleWallRunFromGround`, `GameReal.PoolGrappleTargetAndSwing`, `GameReal.MountedGrapplePullsBlockWithoutSwinging`,
   `GameReal.GrapplePullsUberTargets` (replay `tests/replays/grapple_pull.txt` at l4_trailstart lever 6695,
   l2_puzzleroom shiva 2982), `GameReal.GrappleLeverReturnsWhenReleased` (the rope attach calls the target's script vt 46,
-  tru.exe 0x6A35E0 -> instance prototype 64 / 0x799840; a target whose script polls `larabase` 26, 0x777C30 "her rope
+  tru.exe 0x6A35E0 GrappleRope_Attach -> instance prototype 64 / 0x799840 ScriptThunk_CallAttached; a target whose script polls `larabase` 26, 0x777C30 LaraBase_IsRopeAttachedTo "her rope
   is on me", keeps her on the rope after the one-second heave until Interact is let go), `ProgressionReal.GrappleHandlesSwivel`, `GameReal.KrakenRoomRappel` (replay
   `tests/replays/kraken_rappel.txt`: swing onto 326's wall, Interact + back / forward down and up, Jump leaps back off
   the wall), `Game.GrappleSwingDrive`, `Game.GrappleJumpIntoGapKeepsRope`, `Game.GrappleRopeClimbNeedsInteract`,
@@ -2513,9 +2513,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   in the valve wall y = 29 and 235 in y = −1247, open toward −Y; l7_arctic_sea 2044 / 2045 (width −X) and 2046 / 2047
   (width +X) face each other across their chamber. Ours had the width as outward, so every real ladder stood turned
   90° in its wall's plane (which is also why the Wine teleport below never attached). `ladderOut`, `rungPos`.
-- Ladder rungs [O]: tru.exe 0x734B70 / 0x72B920 / 0x74DCD0 (`LadderRungAlignAnimTarget`) with lara.drm player data:
-  rung r's root lies **575.221** (+0x784) + r × **110.619** (+0x770) below the top point, half the ladder's width along it and
-  **110.619** (−(+0x778)) out from the wall; rungs run 0 .. trunc(trunc(length) / 110.619) + 1 − **6** (byte +0x774),
+- Ladder rungs [O]: tru.exe 0x734B70 Ladder_GetRungCount / 0x72B920 Ladder_GetCurrentRung / 0x74DCD0 (`LadderRungAlignAnimTarget`) with lara.drm player data:
+  rung r's root lies **575.221** (+0x784 ladderRungTopOffset) + r × **110.619** (+0x770 ladderRungSpacing) below the top point, half the ladder's width along it and
+  **110.619** (−(+0x778 ladderWallOffset_778)) out from the wall; rungs run 0 .. trunc(trunc(length) / 110.619) + 1 − **6** (byte +0x774 ladderRungCountTrim),
   the lowest putting her feet at the bottom point (l1_ship_sinking_hall 234: 933.6 vs 940). Every climb clip
   (`ladder_climb_up` 98.4 / `_down` −89.9 of root motion) carries her from one rung to the next (scaled to 110.619, as
   the align target corrects it); attaches end on a rung (from the floor the lowest, `ladder_attach_ground_bottom`; from
@@ -2524,9 +2524,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   downward `ladder_detach_ground_bottom` (95 back, half turn), Space = `ladder_jump_back` (half turn; q22 below),
   Ctrl = `ladder_detach_drop`.
 - Ladder jump up [O-data, player chart ladder group T1871 / T1872 / T1817]: jump with the stick up, only on the top
-  three rungs (0x72B920's rung ≤ chart variable 195 = 2; [U] the LookaheadResult 642 the chart also excludes) and
+  three rungs (0x72B920 Ladder_GetCurrentRung's rung ≤ chart variable 195 = 2; [U] the LookaheadResult 642 the chart also excludes) and
   with nothing within 1027 over her (cond 0x20, variable 396 = 325 × 3.1605). Top clear (cond 0x28A, player +0xEDC
-  == 2: sweeps from her root up to 110.62 over the ladder top, then 297 (+0x788) on over it): `ladder_jump_up_at_top`
+  == 2: sweeps from her root up to 110.62 over the ladder top, then 297 (+0x788 ladderOverTop) on over it): `ladder_jump_up_at_top`
   (910 up, 215 forward of root motion; ours ends on the floor there, or falls) — else `ladder_jump_up` with query q23
   (80.15 up a 30 Hz frame) onto the ledge its arc meets (as the DICE jumps above; `ledgeb_attach_U`), or straight up.
   Climbing off the top needs the clear top too; with it blocked the stick up on rung 0 leans
@@ -2555,7 +2555,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   released `ladder_jump_back_antic_to_idle`) when no floor is where `ladder_detach_ground_bottom` ends [I: 640 = floor].
   Real spot: l7_arctic_sea ladder 2044 hangs over a pit, balance beam 2042 (between ledges 2065 / 2066) crossing 853 out
   from its wall (behind her) at z −18899: rungs ~9..12 jump back onto the beam (`GameReal.ArcticSeaLadderJumpBackOntoBeam`). Not measured under Wine [U]: teleporting into that chamber
-  works (tru = ours − Level+0x80 = (5610.33, −22439.56, −19571.3)), but she did not attach to the ladder from a
+  works (tru = ours − Level+0x80 origin = (5610.33, −22439.56, −19571.3)), but she did not attach to the ladder from a
   teleported fall; side-by-side ladders (reach) exist in no unit (stacked ones: l1_ship_sinking_hall 28 / 30, reached up
   by q88 S1095, not done).
 - Ledge corners [O: clips; I: chart]: lara.drm's hang corner set (requests 1030..1046): `ledgeb_concave_right_phase1`
@@ -2567,62 +2567,62 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   the stick up / back leans, the stick on along the ledge phase2 onto the next segment (back: phase2 mirrored onto the
   first); left = mirrored. The hang group's states use local request numbers, so which state plays which is [I];
   jumps at a corner are the hang's; corner attaches (`ledgeb_<kind>_attach_*`) are not used [U].
-- Jump query hit test [O: decomp 0x771830 / 0x70F300 / 0x6F9940 / 0x70FFB0 / 0x70EC60 / 0x6FCB10 / 0x6FC530 /
-  0x6FC6B0, disassembly of 0x70EC60's stack]: 0x771830 builds the query: start = base + up (+0x58) + out (+0x5C) along
+- Jump query hit test [O: decomp 0x771830 JumpQuery_BuildArc / 0x70F300 JumpQuery_TestArcMarkup / 0x6F9940 JumpArc_SegmentClosestTimes / 0x70FFB0 JumpQuery_DefaultHitTest / 0x70EC60 JumpQuery_CheckLedgeHit / 0x6FCB10 MarkupClass_CapsuleContainsPoint / 0x6FC530 JumpQuery_CheckDirectionCone /
+  0x6FC6B0 Markup_TestApproachSide, disassembly of 0x70EC60 JumpQuery_CheckLedgeHit's stack]: 0x771830 JumpQuery_BuildArc builds the query: start = base + up (+0x58) + out (+0x5C) along
   her facing (+ +0x60 sideways), the base being her root (+0xCC = 0; + bone +0xC8's offset when set), the attach point
-  (player +0xCA0, +0xCC = 1) or a point of the markup she is on (+0xCC = 3, 0x72AD10); velocity +0x08 turned by the
-  query's yaw, gravity 5.72443 (0.001 with +0x2C bit 0x400), frames +0xA4 or 40 (object +0xBDE). For each markup the
-  sweep 0x70F300 takes each target type of the markup's record (lara.drm player data +0x584..+0x5C0, chosen by MUD
-  flags in 0x5D57A0; ledges: the default record, types 3 then 1) with its own arc start (the query's +0x8C entry for it
-  replaces the start offset, 0x6F9560; none: the start), the times of closest approach of that arc to the segment's
-  line (0x6F9940: a cubic, at most two minima, clamped to the frame range) and the nearest segment point (the
-  polyline's first / last ends inset by the record's +0x98 / +0x9A), past an end the closest approach to that end
-  (0x6F96C0). 0x70EC60 then accepts a hit when: its time > +0x20; for +0x2C bit 0x80 the query's own arc is coming down
-  (vz < 0.05 a frame, 0x6EC3D0), otherwise it is farther than +0x28 horizontally (0x6EC360); the point lies in the
-  record's capsule round the **query's own arc point** at that time (0x6FCB10, `this` = 0x70EC60's arc argument, not the
-  target type's arc): centre = arc point + the record's +0x30 offset turned by the query's yaw (+Y = behind her),
-  half-height +0x54 / 2, distance to the axis or the nearer end point ≤ +0x58 (+ the query's +0x78, and +0x7A on the
-  offset, when the query's +0x65 flag is set); unless that flag: within +0x24 of its heading (0x6FC530) and, for ledges
+  (player +0xCA0 attachPoint, +0xCC = 1) or a point of the markup she is on (+0xCC = 3, 0x72AD10 Markup_GetBoxCentre); velocity +0x08 turned by the
+  query's yaw, gravity 5.72443 (0.001 with +0x2C bit 0x400), frames +0xA4 or 40 (object +0xBDE jumpMaxFrames). For each markup the
+  sweep 0x70F300 JumpQuery_TestArcMarkup takes each target type of the markup's record (lara.drm player data +0x584..+0x5C0, chosen by MUD
+  flags in 0x5D57A0 Markup_GetClassRecord; ledges: the default record, types 3 then 1) with its own arc start (the query's +0x8C entry for it
+  replaces the start offset, 0x6F9560 JumpQuery_GetTargetStartOffset; none: the start), the times of closest approach of that arc to the segment's
+  line (0x6F9940 JumpArc_SegmentClosestTimes: a cubic, at most two minima, clamped to the frame range) and the nearest segment point (the
+  polyline's first / last ends inset by the record's +0x98 insetFirst / +0x9A insetLast), past an end the closest approach to that end
+  (0x6F96C0 JumpArc_PointClosestTimes). 0x70EC60 JumpQuery_CheckLedgeHit then accepts a hit when: its time > +0x20; for +0x2C bit 0x80 the query's own arc is coming down
+  (vz < 0.05 a frame, 0x6EC3D0 JumpArc_IsComingDown), otherwise it is farther than +0x28 horizontally (0x6EC360 JumpQuery_CheckHorizontalReach); the point lies in the
+  record's capsule round the **query's own arc point** at that time (0x6FCB10 MarkupClass_CapsuleContainsPoint, `this` = 0x70EC60 JumpQuery_CheckLedgeHit's arc argument, not the
+  target type's arc): centre = arc point + the record's +0x30 capsuleOffset offset turned by the query's yaw (+Y = behind her),
+  half-height +0x54 capsuleHeight / 2, distance to the axis or the nearer end point ≤ +0x58 capsuleRadius (+ the query's +0x78, and +0x7A on the
+  offset, when the query's +0x65 flag is set); unless that flag: within +0x24 of its heading (0x6FC530 JumpQuery_CheckDirectionCone) and, for ledges
   (MUD 0x40000000), the arc's horizontal motion (standing still: the way from the start to the point) has a dot ≤ 0.2618
-  with the ledge's outward normal (0x737D60; 0.5236 for a moving markup, 0x6FC6B0); the record's height window (+0x84 ..
-  +0x8A, −900..300 for ledges) is tested against 0 (0x6EC320). Records: ledges (0, 12.64, −219.03), height 252.84,
+  with the ledge's outward normal (0x737D60 Markup_GetSegmentFrame; 0.5236 for a moving markup, 0x6FC6B0 Markup_TestApproachSide); the record's height window (+0x84 heightWindow ..
+  +0x8A, −900..300 for ledges) is tested against 0 (0x6EC320 MarkupClass_HeightWindowTest). Records: ledges (0, 12.64, −219.03), height 252.84,
   radius 316.06, insets 79; ladders (0, 0, 100) + 189.63, 150, 379.27; balance beams 252.84, 252.84; holds 284.45,
   221.24. Ledges hang to the right of their polyline's direction: all 106 ledges with a wall under one side and their
   top behind it in twelve surveyed units are wound so [O-data]. Ours (`Player::ledgeOnArc`): exactly this for ledges
-  (types 3 and 1, the hang side by winding), plus a clear hang (`openBelow`) and the earliest hit [I: 0x710100 keeps
-  its list's first]. This default path (query +0x94 = 0: 0x70FFB0 → 0x70EC60) is not what Lara's jump queries take:
+  (types 3 and 1, the hang side by winding), plus a clear hang (`openBelow`) and the earliest hit [I: 0x710100 JumpQuery_KeepFirstAccepted keeps
+  its list's first]. This default path (query +0x94 = 0: 0x70FFB0 JumpQuery_DefaultHitTest → 0x70EC60 JumpQuery_CheckLedgeHit) is not what Lara's jump queries take:
   every one checked (q2, q26, q43, q31, q28 / q29, q22 / q23, q7 / q9 / q10, q32 / q33) names a class record at +0x94,
-  so 0x7296C0 runs it (0x729670 → 0x729540) on each swept candidate instead, then classes the winner by +0x9C
-  (0x728C30 picks it, 0x729540 sets the class bits) [O: decomp; Wine hooks below]. A candidate counts when one entry
-  passes (0x729540 stops at the first). An entry is gated by the candidate markup's type (0x723330: entry flags 0x10,
+  so 0x7296C0 Player_MarkupSearch runs it (0x729670 JumpQuery_RunClassRecordAll → 0x729540 MarkupQueryClass_EvalEntries) on each swept candidate instead, then classes the winner by +0x9C
+  (0x728C30 MarkupSearch_PickClassCandidate picks it, 0x729540 MarkupQueryClass_EvalEntries sets the class bits) [O: decomp; Wine hooks below]. A candidate counts when one entry
+  passes (0x729540 MarkupQueryClass_EvalEntries stops at the first). An entry is gated by the candidate markup's type (0x723330 MarkupEntry_TypeListed: entry flags 0x10,
   bit 0 = not in its list) and, while she is attached (query state +0x280 = the candidate built from player data
-  +0xC94), the attached markup's type (0x723380: flags 0x04, bit 3 = not in the list), then is an AND of test records
+  +0xC94 attachedMarkup), the attached markup's type (0x723380 MarkupEntry_AttachTypeListed: flags 0x04, bit 3 = not in the list), then is an AND of test records
   `{kind, point source a1, point source a2, value, …, flags: bit 0 the record's value (else the query's own: kind 1
-  +0x28, 13 +0x20, 22 +0x24), bit 1 negate, bit 2 active}` (0x728F00); point sources (0x723AB0): 0 her root, 4 / 31 the
+  +0x28, 13 +0x20, 22 +0x24), bit 1 negate, bit 2 active}` (0x728F00 MarkupQuery_EvalEntryTests); point sources (0x723AB0 MarkupTest_GetPointSource): 0 her root, 4 / 31 the
   hit (ledge point), 9 / 10 the heading / right, 13 the target type's arc at the hit time, 24 the hit less the query
   start and linear motion, 27 / 32 her z / the hit less the record's +0x68, 28 the query's base point, 33 a hold's
   point. Kinds [O: decomp]: 1 horizontal distance < v; 4 z(a2) − z(a1) ≤ v; 10 the ledge record's capsule round source
   13 holds the hit; 11 a moving markup's angle (static: passes); 12 the arc's vertical speed at the hit < v; 13 hit
-  time < v; 14 / 18 / 19 / 20 the ledge class (0x728A80: not 3 / 11 / 12 / 13, = 6, = 5, 8..10); 21 wall side; 22
-  cone; 31 the hit at most player data +0xC18 = **1583.44** under her; 33 for classes 5 / 6 the class table's +0xA4
-  value (0x726420) > v; 34 source a1 along direction a2 < v; 36 horizontal distance < v + the drop when the hit is
-  below her, only while her base and the markup are still (≤ 3.1605 a frame, 0x725F40: always in the static world).
-  The ledge class (only for queries with +0x2C bit 0x40; table objdata +0x121C0 by 0x728650): the floor 94.815 out of
+  time < v; 14 / 18 / 19 / 20 the ledge class (0x728A80 MarkupTest_GetLedgeClass: not 3 / 11 / 12 / 13, = 6, = 5, 8..10); 21 wall side; 22
+  cone; 31 the hit at most player data +0xC18 maxDropDepth = **1583.44** under her; 33 for classes 5 / 6 the class table's +0xA4
+  value (0x726420 LedgeClass_ComputeValueA4) > v; 34 source a1 along direction a2 < v; 36 horizontal distance < v + the drop when the hit is
+  below her, only while her base and the markup are still (≤ 3.1605 a frame, 0x725F40 MarkupTest_HorizDistStill: always in the static world).
+  The ledge class (only for queries with +0x2C bit 0x40; table objdata +0x121C0 by 0x728650 Ledge_ClassifyMarkup): the floor 94.815 out of
   the face below the ledge point 0..154.87 down = 11, 154.87..312.90 / ..474.08 / ..635.27 down = 5 / 6 / 7, or 8 / 9
   / 10 when she stands on the ledge (< 6.33 over her feet, facing out of it), each needing the clearance test 0; later
-  entries need a moving markup (0), the chart's test 1 (0x74BB50, class 4) or 0x726420's value, a floor over 632.1
+  entries need a moving markup (0), the chart's test 1 (0x74BB50 Ledge_JunctionShelfTest, class 4) or 0x726420 LedgeClass_ComputeValueA4's value, a floor over 632.1
   down with clearance = 12, the rest 3 [O-data, decomp]. Ours: 4 for everything past the bands [I: test 1 not decoded;
   the Wine standing jumps catching 782..907 ledges need a class kind 14 admits]. The records (ledges = markup type 1;
   holds 16..20) [O-data, `openunderworld-work/runjump/cls.py`]:
   - **0x2AB8C** (q2 / q26 / q43, and q1, q6, q20, q94, q102..q104): entry 4 (types 4 / 1, the "box") = rise of the
     ledge over her root in (300, 885] (kind 4), source 24 along her heading in [−150, 632) and to her right in
     [−316, 316) (kind 34), wall side, cone, class 14, not 19, not 20; entry 2 (not types 14 / 15 / 2 / 13: ledges) =
-    the capsule (kind 10) round source 13 — the TARGET TYPE's own arc point, not the query's: a hook on 0x6FCB10 under
+    the capsule (kind 10) round source 13 — the TARGET TYPE's own arc point, not the query's: a hook on 0x6FCB10 MarkupClass_CapsuleContainsPoint under
     Wine logged its centre at root + 707.27 (the hands' apex, 505.69 + 201.6) for type 3 and root + 201.6 for type 1
     — with the hit within **1581** of her (kind 36), cone, wall side, after +0x20, depth (31), class 14, not 20, not
     19, kind 33; entries 0 / 1 / 3 for beams (14, the arc's vertical speed < 1, 1700), type 15 and types 2 / 13.
   - **0x2AA4C** (q7 / q8 hang sides, q28 / q29 DICE sides, q30, q38): from a hold (entry 3, any target) the hit 360
-    or more (kind 1 a2 = hit; the flags read +0x28 = 410, but tru.exe under Wine takes bar 238's end 394 from hold 209's point, so ours uses the record's 360 [I]) from the base point, capsule, cone, wall side, after
+    or more (kind 1 a2 = hit; the flags read +0x28 reachDistance = 410, but tru.exe under Wine takes bar 238's end 394 from hold 209's point, so ours uses the record's 360 [I]) from the base point, capsule, cone, wall side, after
     +0x20, depth — no class; not from a hold (entries 1 / 2, any target) the hit **553** or more from the base point
     (q7 / q8 +0x28), capsule, cone, wall side, after +0x20, depth, class 14, not 18 (6), kind 33, and either a rise
     over her root ≤ 700 (entry 1) or not 20 (entry 2); entry 0: beams.
@@ -2634,16 +2634,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     no 0x04); capsule, cone, wall side, after +0x20, depth, class 14} — ledges from a hold by entry 1.
   - **0x2A9CC** (q44, the air grab of the in-air states S1006..S1012, S1013..S1015, S1030, S267, S1296; q45 = record
     0x2AB0C, the same entries 1..4 with an entry 0 for ledges beside her, S1028 / S1029): entry 0 type 8; entry 1 any
-    type but needs her base moving (kind 27: query state +0x30 squared > 1); entry 2 (not holds: ledges) = capsule,
+    type but needs her base moving (kind 27: query state +0x30 baseVelocity squared > 1); entry 2 (not holds: ledges) = capsule,
     cone, wall side, after +0x20, her motion within **24°** of the way from the query's linear point to the hit (kind 25,
-    0x725980: both flattened; a nil one passes), the hit within **316** of the target type's arc point (kind 1), at most
-    **1106** under her (kind 31's own value), the ledge class not 5..11 (kind 16, 0x728A80); entries 3 / 4 holds (45° /
-    hold point within 120 / |Δz| ≤ 900, kind 3 = 0x725870's absolute variant). q44 starts 505.7 over her root (target
-    types 3 there, 1 at the root), velocity (0, 0, −0.01) with +0x04 = 1 [I: plus hers], frames 0..24 (+0xA4), cone
-    120°, +0x2C 0x99E0 (coming down, the ledge classes) [O-data].
+    0x725980 MarkupTest_AngleBetween: both flattened; a nil one passes), the hit within **316** of the target type's arc point (kind 1), at most
+    **1106** under her (kind 31's own value), the ledge class not 5..11 (kind 16, 0x728A80 MarkupTest_GetLedgeClass); entries 3 / 4 holds (45° /
+    hold point within 120 / |Δz| ≤ 900, kind 3 = 0x725870 MarkupTest_HeightDelta's absolute variant). q44 starts 505.7 over her root (target
+    types 3 there, 1 at the root), velocity (0, 0, −0.01) with +0x04 velocityFlag = 1 [I: plus hers], frames 0..24 (+0xA4 frameRange), cone
+    120°, +0x2C classFlags 0x99E0 (coming down, the ledge classes) [O-data].
   Ours (`ledgeOnArc` with `JumpQuery::record`): these entries and tests as listed for ledges (an interpreter over the
   decoded tables, Player.cpp), the sweep's candidate pad below for every record query, and two of ours: a clear hang
-  (`openBelow`) and, for queries with +0x2C bit 0x80, only hits while the arc comes down (a default check, 0x70EC60,
+  (`openBelow`) and, for queries with +0x2C bit 0x80, only hits while the arc comes down (a default check, 0x70EC60 JumpQuery_CheckLedgeHit,
   not in the record path; ours keeps it to time the re-aimed flight [I]). The winning entry is kept (`entry`). q44 /
   q45 are decoded only: ours keeps `tryGrab` for catches in the air [I].
   Ground jumps: q2 standing (from 300 over the root, 48.04 up, coming down only, cone 120°), q43 with the stick (from
@@ -2652,11 +2652,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   on its back (it hangs toward −x; Lara 113 behind its line on +x), which the wall-side test refuses.
 - Air-grab window [O: tru.exe under Wine, l4_temple, Lara teleported to rest facing the ledge, then the jump key;
   openunderworld-work/ledgecatch, runjump]: a **standing jump** (S248, q2) catches ledges 782 and 830 over her feet from
-  100..**424** out of their line but none from 425 (a plain 201.6 rise; hooks on 0x723AB0 / 0x6FCB10: at 425 no class
-  test runs at all — the sweep-and-prune pass over x / y, 0x70F300 → 0x463DE0 axes mask 3, yields no candidate), the
+  100..**424** out of their line but none from 425 (a plain 201.6 rise; hooks on 0x723AB0 MarkupTest_GetPointSource / 0x6FCB10 MarkupClass_CapsuleContainsPoint: at 425 no class
+  test runs at all — the sweep-and-prune pass over x / y, 0x70F300 JumpQuery_TestArcMarkup → 0x463DE0 SweepAndPrune_Query axes mask 3, yields no candidate), the
   892 and 907 ones from 100 but not from 125 / 150 / 175 / 200 (over the box's 885 only the capsule round the hands'
   apex reaches them: 907 from 107.6 at most), a 1233 one not even from 100, and 698 / 748 / 802 / 883 ones from 100.
-  A hit sends S278 (T256) to S289, which picks by the ledge class (0x728650, the floor 94.8 out below the ledge): 0 /
+  A hit sends S278 (T256) to S289, which picks by the ledge class (0x728650 Ledge_ClassifyMarkup, the floor 94.8 out below the ledge): 0 /
   2 / 12 → S535, 5 / 6 / 7 → the hurdle attaches S958 / S959 / S957 — so ledges up to the obstacle bands' top (635.27)
   are hurdled (a 610 one from 100..200 out: `hurdle_ground_attach_high`) [O-data]. S535 is no arc: the root rushes
   straight at a constant speed, whatever the distance, for 11 ticks of 60 Hz to 113.8 out of the line and 604.2 under
@@ -2668,29 +2668,29 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   [I].
 - Running jump reach [O: tru.exe under Wine, l4_temple ledge 1204 (782 over the floor, hanging toward −y), Lara run
   along +y from 2400 short with the camera pinned behind her (the stick is camera-relative: the camera's position +0x90
-  and its target +0x150 written each millisecond 1264 behind her, so her heading follows the axis; locking her yaw
-  +0x38 alone fought the steering), jump at varied times; openunderworld-work/runjump2 rj2.sh / tk.sh]: from a take-off
+  and its target +0x150 proposedPoint written each millisecond 1264 behind her, so her heading follows the axis; locking her yaw
+  +0x38 yaw alone fought the steering), jump at varied times; openunderworld-work/runjump2 rj2.sh / tk.sh]: from a take-off
   **1222.9** short of the line she is caught, from **1243.4** not (a plain 65.83 + 42.54 jump, landing 285..300 short);
   from 1218..649 the flight is re-aimed (state 0x…550): launch 59 up and Δ / 10.5 forward a 30 Hz frame (92.9 from
   1222.9, 50.3 from 806), **10.5 frames** in the air for take-offs 781..1218 (8.0 from 649..678, 11.5 from 741..763), to
   a catch 239..259 out of the line and 477..501 under it, then the blend into the hang (161 out, 494 under); from 614
   and closer (204, 614) S535's straight rush: 11 ticks at constant speed to 153.6 out / 579 under, then the hang. In
-  the chart S289 picks S535 when cond 0x2BA = 2 (a class bit of the winner, set by the query's +0x9C record in
-  0x729540) and the ledge class is 0 / 2 / 12, else S296 (the re-aimed jump) [O-data]. Ours
+  the chart S289 picks S535 when cond 0x2BA = 2 (a class bit of the winner, set by the query's +0x9C classRecord record in
+  0x729540 MarkupQueryClass_EvalEntries) and the ledge class is 0 / 2 / 12, else S296 (the re-aimed jump) [O-data]. Ours
   (`Player::aimGroundJump`, running): q26's class hit by entry 2 (and a ledge class outside the hurdle bands) = the
   straight rush (11/60 s onto the hang pose; ours switches near 634..719 out against tru.exe's 614..649); by entry 4
   (the box) = the re-aimed arc, rising to the hang pose and arriving at the top of the arc (vz = √(2 g Δz): 10.5 frames
   for 1204's hang) [I: tru.exe's flight time is not the query's hit time — constant over 781..1218 — and the rise fits
   59 = √(2 g · 306) to the catch point]; box hits farther than **1233** from her root are refused for ledges outside the hurdle bands [O: the limit; I:
   its mechanism — kind 34's along-heading window does not cut there with the query's own motion].
-- Hang leans [O: tru.exe under Wine, l3_main_bedroom ledge 973, chart states read at *(player+0xF10)+0x510]: the stick
+- Hang leans [O: tru.exe under Wine, l3_main_bedroom ledge 973, chart states read at *(player+0xF10 stateMachine)+0x510]: the stick
   held up keeps her in S434 (no climb, the top climbable), back S456, right at the ledge's end S457 → S449, until
   released (S444, the idle). These states run the hang jump queries (q10 up, q7 / q8 sides, q9 back). Ours plays
   `ledgeb_idle_to_jump_<up|right|back>_antic`, its `ledgeb_jump_<…>_antic` loop, and `_antic_to_idle` on release
   (left: right mirrored); jump from the side lean takes off with `ledgeb_jump_right_from_antic` (it starts in the
   lean's pose, as `ledgeb_jump_back` starts in the back lean's) [I: clip by name, the group's requests are not decoded].
 - Pillars: attach facing the shaft from the floor (`pillar_attach_ground`, **199** up the shaft: player data short
-  +0x7EE read by the `PillarAttachGroundAnimTarget` 0x753F80 [O]) or the air (`pillar_attach_M`); the root on the axis
+  +0x7EE pillarAttachGroundHeight read by the `PillarAttachGroundAnimTarget` 0x753F80 [O]) or the air (`pillar_attach_M`); the root on the axis
   (tru.exe under Wine, l4_temple 1189 / 1194: Lara's instance stays on it; the clips hold her body round the shaft) [O].
   The stick is screen-relative like the original's quadrant (cond 0x195; Wine: W climbed whichever way she faced):
   up = `pillar_climb_up` at a steady **312 units/s** (10.40 a frame [O]), down = `pillar_slide_down_start` (its root
@@ -2722,23 +2722,23 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   `perch_jump_up` on **q36** (63.21 straight up), back down onto the perch; the launch at the press is [I] (the chart
   plays `perch_jump_up` on the perch, then `perch_jump_up_inair`). `GameReal.CavernsPerchJumpReaches`.
 - Wall hug [O: chart and exe; FINDINGS in openunderworld-work/poleshimmy/wallhug]: a ledgegrab (1) point whose top is a
-  narrow shelf — tru.exe 0x74B920 / 0x74BB50 (markup condition value 628) in the segment frame of 0x737D60 (X = the
-  horizontal of p[i] − p[i+1], Y = Z × X): rays 252 (+0x6F0) above the line from 100 (+0x6E8) on the hang side toward
-  −Y hit a wall within 139 (+0x6EA) but not within 88.496 (+0x71C), and floor lies 30 below to 40 above the line 88.496
+  narrow shelf — tru.exe 0x74B920 WallHug_ShelfClass / 0x74BB50 Ledge_JunctionShelfTest (markup condition value 628) in the segment frame of 0x737D60 Markup_GetSegmentFrame (X = the
+  horizontal of p[i] − p[i+1], Y = Z × X): rays 252 (+0x6F0 markupMoveVector) above the line from 100 (+0x6E8 clearanceRayBack) on the hang side toward
+  −Y hit a wall within 139 (+0x6EA clearanceRayOver) but not within 88.496 (+0x71C shelfDepth), and floor lies 30 below to 40 above the line 88.496
   behind it. 92 of the 1 227 ledgegrab markups in 26 units have such stretches. Walking along the stick onto one within
   30 / 200 of it (query 96's rule): `bbeam_walk_turn180` (request 193) turns her back to the wall, `Wall_Hug_Idle`;
   sideways `Wall_Hug_Shimmy_Left` (mirrored to the right [I]); where the shelf ends `Wall_Hug_Walk_Off` (mirrored);
   She stands 88.496 in from the line [I]. Out of the water onto one: "Climb out onto a wall-hug shelf". Not done: the
   jump-landing attach and its bad-attach clips (`bbeam_idle_adjust_fwd` → `Wall_Hug_attach_bad_*`), the stick-forward
   / back wobble states (S1233 / S1234), combat in the hug (S1272).
-- Wall-hug corners [O: chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 → 0x733E00, radians ×
-  57.29578, compared by 0x783BD0 (mode 1 ≥, mode 2 ≤)]: shimmying with the stick held onto a corner of 70..110 plays
+- Wall-hug corners [O: chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 → 0x733E00 WallHug_CornerAngle, radians ×
+  57.29578, compared by 0x783BD0 ChartCond_CompareFloat (mode 1 ≥, mode 2 ≤)]: shimmying with the stick held onto a corner of 70..110 plays
   `Wall_Hug_Shimmy_to_Concave_left_<70|90|110>` (request 1400), of 250..290 `Wall_Hug_Shimmy_to_Convex_left_*`
   (1399); the right-hand shimmy's transitions carry flag 2 (mirrored [I]). The clips turn the root only 45° (±0.61 /
   0.79 / 0.96 rad for 110 / 90 / 70) and move it ~100 sideways; their states set property 425 = 0 [I: root motion
   off] and go on to `bbeam_idle_adjust_fwd` (156 / 157, property 1102 = 22; [U] which clip that resolves to, ours
   skips it). Ours: the angle on the wall side between the segment she leaves and the next (inside corner 90, outside
-  270) [I: 0x733E00 measures it from the 0x74BCF0 lookahead's point, not decoded]; her stand line turns D·tan(φ/2)
+  270) [I: 0x733E00 WallHug_CornerAngle measures it from the 0x74BCF0 Ledge_WallHugShelfLookahead lookahead's point, not decoded]; her stand line turns D·tan(φ/2)
   before the joint (D = 88.496, φ the turn toward the wall), the corner starts s before that point and ends s past it
   on the next segment, s making the chord the clip's own travel (≈73 for 90°) [I], the clip carrying her between
   them (`warpStep`) and the heading turning a quarter round; the clip of the three nearest the angle (concave at it,
@@ -2762,8 +2762,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   shelves as q68 targets (S289's other classes) are [U].
 - Wall-hug drop to water [O: chart T2069 c66:1 (input action 0x32) + c32d:1 → S1270 `Wall_Hug_Drop_to_Water` (1377,
   mirrored; 214 forward, 188 down of root motion) → S1012, the fall; from the swim group S1326 → S1327 → S101 swim;
-  c32d = tru.exe 0x7420D0: a ray from **15** (+0x72C) over her root and **47.41** (+0x730) in front of it down
-  **632.11** (+0x734) whose first hit is water]. Ours: the drop button (c66 [I]), our water volumes against a terrain
+  c32d = tru.exe 0x7420D0 Player_WallHugWaterBelow: a ray from **15** (+0x72C waterProbeHeight) over her root and **47.41** (+0x730 waterProbeForward) in front of it down
+  **632.11** (+0x734 waterProbeDepth) whose first hit is water]. Ours: the drop button (c66 [I]), our water volumes against a terrain
   ray; standing 88.496 in [I], the probe lies 41 in from the line, over the shelf's own floor wherever that floor
   runs the full depth, so it fires only over a narrower lip (and only l2_cliffclimb 936 sits within reach of water at
   all, FINDINGS) [U: her real stand depth, which decides this].
@@ -2789,37 +2789,37 @@ Code: `World::tickObjectMarkup`, `World::tickObjects` (the ride), `World::tick` 
 
 ### The original [O tru.exe, object data]
 
-- **Where moving markup comes from.** Only from object models. A model DTP lists markup items (+0x54 count, +0x58 ->
-  0x5C-byte items: +0x28 flags, +0x2E id, +0x30 s16 **segment**, +0x33 type, +0x58 -> polyline). `0x5D0610` hands the
-  items of an instance's current model to `0x5CE4F0` with the instance as owner: one markup box per item (box +0x0C = the
-  instance, +0x20 = the item), listed on the instance (+0x2D8). It runs at instance creation (`0x5D07E0`), on a model
-  change (`0x5BA480` / `0x5BA650`) and for uber object sections (`0x4D78D0`), which are instances of their own with their
-  own models. The earlier note that `0x5D0610` "parses a global list" was wrong: the level's 0x5C list (Level +0x08) is
+- **Where moving markup comes from.** Only from object models. A model DTP lists markup items (+0x54 markupCount count, +0x58 markupItems ->
+  0x5C-byte items: +0x28 flags, +0x2E id, +0x30 s16 **segment**, +0x33 type, +0x58 -> polyline). `0x5D0610` Instance_AddModelMarkupItems hands the
+  items of an instance's current model to `0x5CE4F0` MarkupManager_AddMarkupBoxes with the instance as owner: one markup box per item (box +0x0C = the
+  instance, +0x20 = the item), listed on the instance (+0x2D8 markupBoxes). It runs at instance creation (`0x5D07E0` INSTANCE_CreateInstance), on a model
+  change (`0x5BA480` INSTANCE_InitModelBirthEffects / `0x5BA650` INSTANCE_InitAfterModelChange) and for uber object sections (`0x4D78D0` UberObjectSection::UberObjectSection), which are instances of their own with their
+  own models. The earlier note that `0x5D0610` Instance_AddModelMarkupItems "parses a global list" was wrong: the level's 0x5C list (Level +0x08 markupList) is
   empty in every unit, and the function is called per instance with that instance's model.
-- **No level markup is tied to an instance.** A unit ("markup2") item's +0x4A is copied to the box's +0x2C, which
-  `0x5C41A0`'s debug text calls the box's introID; it is 0 on every markup item of the 75 units reachable through
+- **No level markup is tied to an instance.** A unit ("markup2") item's +0x4A introId is copied to the box's +0x2C introId, which
+  `0x5C41A0` MarkupBox_UpdatePlacement's debug text calls the box's introID; it is 0 on every markup item of the 75 units reachable through
   portals (survey 2026-11-10), and unit boxes have no owner (+0x0C = 0). So a ledge that moves is always an object's.
-- **How it moves.** `0x5C41A0` places a box by its owner's matrix of the item's segment (instance +0x90 + 0x40 x item
+- **How it moves.** `0x5C41A0` MarkupBox_UpdatePlacement places a box by its owner's matrix of the item's segment (instance +0x90 segmentMatrices + 0x40 x item
   +0x30): item points are in that segment's space, and the box follows whatever moves the segment — a joint, a clip, a
   spline, a push — with no per-mover code. Examples: `ar_ani_infinite_chain` has one pole item on each of segments 1-6,
   all with the same local points; `ar_ani_thor_hammer_*` ledges ride segment 2 of 5, `ca_ani_adren_blades` a ledge and
   a beam on each blade segment.
-- **How Lara is carried.** She is on a box (player +0xC94), and her place is a position on that box, so she moves with
-  it. Her carrier's velocity is one function, `0x7027B0`: the instance and segment are taken from, in this order, an
-  explicit handle, player +0x610 (+0x618 segment), her markup box (owner +0x0C, segment item +0x30; `0x5BE2F0` first
-  checks the box is enabled and its owner not flagged 0x2 / 0x20000000), player +0x420 (+0x428), and last the instance
-  and segment she stands on (her instance +0x228 / +0x226). `0x5D75B0` then gives (segment matrix now x its inverse one
+- **How Lara is carried.** She is on a box (player +0xC94 attachedMarkup), and her place is a position on that box, so she moves with
+  it. Her carrier's velocity is one function, `0x7027B0` Player_GetCarrierVelocity: the instance and segment are taken from, in this order, an
+  explicit handle, player +0x610 carrierInstance (+0x618 carrierSegment segment), her markup box (owner +0x0C, segment item +0x30; `0x5BE2F0` MarkupBox_IsEnabled first
+  checks the box is enabled and its owner not flagged 0x2 / 0x20000000), player +0x420 carrierInstance2 (+0x428 carrierSegment2), and last the instance
+  and segment she stands on (her instance +0x228 standOnInstance / +0x226 standOnSegment). `0x5D75B0` Instance_GetSegmentPointVelocity then gives (segment matrix now x its inverse one
   frame ago) applied to her last position, minus that position, per frame. So hanging on moving markup and standing on
   a moving floor are the same case with a different source of the segment.
-- **Leaving it.** `0x714630` = her velocity (instance +0x2A0) + `0x7027B0`: every reader of "Lara's velocity" gets the
-  carrier's added. `0x7726D0` (a launch from the current jump query, `0x76FFC0`) adds it to the launch velocity
-  (player +0xA40). `0x7694B0` is the same velocity for the jump queries' solver (`0x7296C0`), zeroed when it is no more
+- **Leaving it.** `0x714630` Player_GetVelocityWithCarrier = her velocity (instance +0x2A0) + `0x7027B0` Player_GetCarrierVelocity: every reader of "Lara's velocity" gets the
+  carrier's added. `0x7726D0` Player_LaunchFromJumpQuery (a launch from the current jump query, `0x76FFC0` JumpQuery_ComputeVelocity) adds it to the launch velocity
+  (player +0xA40 carrierVelocity). `0x7694B0` JumpQuery_GetCarrierFrameVelocity is the same velocity for the jump queries' solver (`0x7296C0` Player_MarkupSearch), zeroed when it is no more
   than 3.1605 units per frame (94.8 units/s). So a jump or a let-go off a moving ledge, pole or platform inherits its
   velocity.
 - [U] Not decoded: what a held markup's owner feels of her weight (the walkthrough's counterweight column in
   l4_staircase_xibalba, the snake-head poles of l4_pool and the scales of l2_puzzleroom come down under her; no
   message or force from the player's markup states to the owner was found yet), the camera's use of the same velocity
-  (`0x5E7EF0`, `0x5FA920`, `0x5FF650`, `0x609830`), and what happens to her on a link of `ar_ani_infinite_chain` when
+  (`0x5E7EF0` Camera_PlayerSelfMotion, `0x5FA920` Camera_ApplyCarrierMotion, `0x5FF650` LaraCamera_CarryWithPlatform, `0x609830` CameraFocus_Update), and what happens to her on a link of `ar_ani_infinite_chain` when
   its clip loops (every link segment steps back one spacing, 1264.2).
 
 ### Ours
@@ -2982,11 +2982,11 @@ openunderworld-work/gameplaygoal/wj.py, disassembly openunderworld-work/gameplay
   `wall_jump_anticipate` (1154) and S1293 (the plain wall collision) beside them.
 - Into it [O-data]: T2348 from S288 (the parent of every free jump's flight: S289 sends all jump take-offs, from the
   ground, a hang, a ladder, a pole or a wall, on to S294 / S306 under it), S293 and S1292, when the jump has no markup
-  target (cond 0x262 kind 600 = 0) and `PSCCF_WallJumpAttach` holds (cond 0x203, 0x7633E0: 0x7594C0 returns 2). T2349
-  goes to S1292 on `PSCCF_WallJumpAnticipate` (0x20B, 0x763330 -> 0x759260), T2350 to S1293 on `PSCCF_WallJumpCollide`
-  (0x217, 0x763490: 0x7594C0 returns 1) once 5 frames into the state (cond 0x14).
-- The wall test 0x7594C0 [O] (player data = lara.drm object data, offsets from its start):
-  - The jump query in effect (player +0xA84 -> 0x6F1950) must not carry flag 0x80 in its +0x2C word, else the test
+  target (cond 0x262 kind 600 = 0) and `PSCCF_WallJumpAttach` holds (cond 0x203, 0x7633E0: 0x7594C0 WallJump_Probe returns 2). T2349
+  goes to S1292 on `PSCCF_WallJumpAnticipate` (0x20B, 0x763330 -> 0x759260 WallJump_Anticipate), T2350 to S1293 on `PSCCF_WallJumpCollide`
+  (0x217, 0x763490: 0x7594C0 WallJump_Probe returns 1) once 5 frames into the state (cond 0x14).
+- The wall test 0x7594C0 WallJump_Probe [O] (player data = lara.drm object data, offsets from its start):
+  - The jump query in effect (player +0xA84 jumpQuery -> 0x6F1950 Player_GetQueryProfile) must not carry flag 0x80 in its +0x2C flags word, else the test
     returns 0 at once. The queries that carry it [O-data, lara.drm]: q2 (the standing jump), q10 (hang jump up), q23
     (ladder jump up), q31 (DICE jump up), q35 (pole-top jump up), q55 (the wall hug's twist jump), q13, q36, and the
     falls / drops (q44..q47, q49, q62, q64, q65, q72, q92, q93, q104, q106): the jumps launched straight up and the
@@ -2995,33 +2995,33 @@ openunderworld-work/gameplaygoal/wj.py, disassembly openunderworld-work/gameplay
     unflagged column face, facing it, is a plain jump (apex 201.6, 0.55 s; three runs,
     `openunderworld-work/gameplaygoal/reference/chimney-wine2.txt` ja / jb / jc). An earlier reading of this gate as
     "not attached to markup with flag 0x80" was wrong.
-  - 0x758DD0: the pelvis (segment 1) now and N frames on, N = byte +0x821 = **3** (the anticipate test uses byte
-    +0x820 = 0, a ray of no length): along her heading by N x |velocity| (a frame's), and 2.862215 x N^2 down.
-  - Ray 1 (0x4935F0, mask 0x2C19E7) between the two points raised by int +0x824 = **63**; ray 2 lowered by int +0x828 =
+  - 0x758DD0 WallJump_PredictPelvisPos: the pelvis (segment 1) now and N frames on, N = byte +0x821 wallJumpLookaheadFrames = **3** (the anticipate test uses byte
+    +0x820 wallJumpAnticipateFrames = 0, a ray of no length): along her heading by N x |velocity| (a frame's), and 2.862215 x N^2 down.
+  - Ray 1 (0x4935F0 Collision_CastSegment, mask 0x2C19E7) between the two points raised by int +0x824 wallJumpRay1Raise = **63**; ray 2 lowered by int +0x828 wallJumpRay2Lower =
     **-158**. Both must hit terrain or an object (hit kinds 3 / 5); no hit on ray 1 = 0 (no wall).
-  - 0x5D3BA0 refuses a terrain face whose client flags (face +0x0E) have **0x80**, and an object whose data byte +0x30
+  - 0x5D3BA0 WallJump_FaceIsWall refuses a terrain face whose client flags (face +0x0E clientFlags) have **0x80**, and an object whose data byte +0x30
     has 0x10. 372 023 of the 814 628 collision faces of the 70 units carry the flag (all of l1_ship_lower_hallway,
     17 % of l2_cliffclimb), so the level builders chose the walls she may kick off.
-  - 0x758F70: the wall's normal at most byte +0x831 = **7** degrees off horizontal (|n.z| <= sin 7); her horizontal
-    velocity (her heading when she has none) within byte +0x830 = **45** degrees of square into the wall; her heading
-    within byte +0x832 = **65** degrees of it.
-  - zVel between -byte +0x834 (**13**) x 5.72443 and byte +0x833 (**9**) x 5.72443 a frame (-2232.5 .. 1545.6 units/s).
-  - 0x7591E0: no floor within int +0x82C = **31** under her root.
-  - 0x758B00: ray 2's hit within float +0x838 = **951.33** (horizontally) of player state +0x9C0, the jump query's
-    +0x40 [I: taken as where the jump began].
-  - All true = 2: the wall's normal goes to player state +0x5D0 and ray 2's hit to +0x5E0. A wall met that fails a later
+  - 0x758F70 WallJump_AcceptWallFace: the wall's normal at most byte +0x831 wallJumpMaxNormalTilt = **7** degrees off horizontal (|n.z| <= sin 7); her horizontal
+    velocity (her heading when she has none) within byte +0x830 wallJumpVelocityAngle = **45** degrees of square into the wall; her heading
+    within byte +0x832 wallJumpHeadingAngle = **65** degrees of it.
+  - zVel between -byte +0x834 wallJumpMinZVel (**13**) x 5.72443 and byte +0x833 wallJumpMaxZVel (**9**) x 5.72443 a frame (-2232.5 .. 1545.6 units/s).
+  - 0x7591E0 WallJump_CheckNoFloorBelow: no floor within int +0x82C wallJumpFloorClearance = **31** under her root.
+  - 0x758B00 WallJump_CheckReachFromJumpStart: ray 2's hit within float +0x838 wallJumpMaxDistance = **951.33** (horizontally) of player state +0x9C0 jumpQueryState, the jump query's
+    +0x40 jumpStart [I: taken as where the jump began].
+  - All true = 2: the wall's normal goes to player state +0x5D0 wallNormal and ray 2's hit to +0x5E0 wallHitPos. A wall met that fails a later
     test = 1 (collide).
-- On the wall [O]: S1291's anim target 0xEB (property 410, action 230 -> 0x758BB0) is ray 2's hit + int +0x83C = **110**
+- On the wall [O]: S1291's anim target 0xEB (property 410, action 230 -> 0x758BB0 WallJump_ComputeAttachTarget) is ray 2's hit + int +0x83C wallJumpStandoff = **110**
   along the normal at her own height, facing the wall. Its clip done (cond 0xC9) -> S1294; there state time >= chart
   variable 208 = **12** -> S1296 -> the fall S1006 (jump query q44). From S1291 and S1294 T2352: the jump button (cond
-  0x98 value 136, the pressed bit) and `PSCCF_WallJumpAllowed` (0x21C, 0x7660D0: chart context +0x4EC < byte +0x843 =
+  0x98 value 136, the pressed bit) and `PSCCF_WallJumpAllowed` (0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < byte +0x843 wallJumpMaxCount =
   **5**) -> S1295.
 - The jump back [O-data]: S1295 has property 917, so action 917 (0x75E350) adds 1 to +0x4EC; its exit function
   (0x75E390) zeroes it. The action is listed by S287 (the jump flights), S289, S1290 and S1292, so the count runs
   through a chain of wall jumps and ends with it [I: that an action common to both states is not exited between them].
   S1295's jump query is **q12** (property 541; run on entry, property 479 = 597): velocity **46.81** along direction
   source 0x13 (the wall normal at +0x5D0, 0x724F.. switch) + **77.27** up a 30 Hz frame under gravity 5.72443, start
-  79.01 out, cone 90 degrees, +0x28 20, flags 0x1850, class record 0x2A9EC (the hang / ladder one), ledge target types
+  79.01 out, cone 90 degrees, +0x28 unk28 20, flags 0x1850, class record 0x2A9EC (the hang / ladder one), ledge target types
   1 at the start and 3 **372.95** over it (the hands of the wall pose are 370..377 over the root). Its clip done ->
   S289, which flies her onto what the query met or lets her fly free.
 - Timing that follows [I]: off the wall she rises 77.27 a frame, more than the attach allows (51.52), for 4.5 frames,
@@ -3033,7 +3033,7 @@ openunderworld-work/gameplaygoal/wj.py, disassembly openunderworld-work/gameplay
 frames of a State::Jump flight that was not aimed at markup (`jumpAimed`: `aimGroundJump` / `assistJump` found a
 target) and was not launched straight up (the flag-0x80 jump queries q2 / q10 / q23 / q31 / q35 / q55 all launch with
 no horizontal speed, so ours tests the launch's horizontal speed [I: two straight-up queries, q27 (50.57 up) and
-q110 (80.15 up), lack the flag; ours refuses the wall jump for them as well]), with collision rays for 0x4935F0 and
+q110 (80.15 up), lack the flag; ours refuses the wall jump for them as well]), with collision rays for 0x4935F0 Collision_CastSegment and
 the bind pose's segment 1 height for the pelvis [I] (300 without a
 skeleton). On the wall she is drawn to the 110 standoff over two frames, turned to face it, and holds her height:
 nothing moves her up but the jumps. A jump press (edge) while `wallJumps` < 5 plays wall_jump_jump_back; when it ends
@@ -3046,7 +3046,7 @@ to through the jump, player state +0xA84, and its chart has a `JumpTargetSameAsA
 hidden from the arc's start by solid geometry (`JumpQuery::sight`: the query's 316 capsule reaches through the 320
 thick column to ledge 804 on its far side). Saves carry the state (`controller.wallJump`; a save in the air still
 resumes at its checkpoint, as before). Not ported [U]: wall_jump_anticipate (its test's ray has no length with the
-data as shipped), the wall-collision state S1293, objects' refusal bit (data byte +0x30 & 0x10: every dynamic counts
+data as shipped), the wall-collision state S1293, objects' refusal bit (data byte +0x30 flags_30 & 0x10: every dynamic counts
 as a wall).
 
 **Where the game uses it** [O-data geometry; the first also by the walkthrough]:
@@ -3088,7 +3088,7 @@ A's unflagged east face; `openunderworld-work/gameplaygoal/reference/chimney-win
   5-frame clip a frame before its first; ours the same), then the flight starts 22.8 out and 37.0 up of the wall
   position at **46.81** out + **77.27** up a frame (first sample 74.48): q12's velocity, as ours. A press while she is
   still drawn onto the wall does nothing and is not kept (`chimney4-wine.txt` h1); ours the same.
-- The next wall is taken when it comes inside rays 3 x the jump's **launch** speed long (0x758DD0: player +0xA20, the
+- The next wall is taken when it comes inside rays 3 x the jump's **launch** speed long (0x758DD0 WallJump_PredictPelvisPos: player +0xA20 jumpTargetFrame, the
   velocity the launch function stored; 271 for a rebound), tested every game frame: 6.0 and 5.5 frames into the
   rebounds of `chimney4-wine.txt` h1, 360.6 and 338.4 higher (ours 360.6 twice: docs/REFERENCE_COMPARISON.md M06).
 
@@ -3106,8 +3106,8 @@ the fall's air grab takes the ledge) [O-runtime]:
 - **Ours differs**: its rays (3 frames x speed from the pelvis) reach the facing column only on the 8th frame, so she
   arrives at the wall itself and has risen **435** a rebound (holds at +138, +573, +1008;
   `GameReal.JunglehubChimneyJumpClimbsColumns` asserts that 435). What lets tru.exe take the wall from ~110 farther out
-  is not decoded [U]: the vector at player state +0xA20 that 0x758DD0 scales may be the jump's launch velocity
-  (90.3 a frame for q12, not the current 69.6), and 0x4935F0 may cast with a radius.
+  is not decoded [U]: the vector at player state +0xA20 that 0x758DD0 WallJump_PredictPelvisPos scales may be the jump's launch velocity
+  (90.3 a frame for q12, not the current 69.6), and 0x4935F0 Collision_CastSegment may cast with a radius.
 - No press after the leap back (h3): 0.200 s of draw, **0.404 s** idle, `wall_jump_detach_fall` 0.259 s (32.6 back,
   149.4 down), then the fall.
 - Five in a row (h2: from the hang on 797, where the walls give no more height, a press every 150 ms): the leap back
@@ -3127,15 +3127,15 @@ not by one normal-z threshold (decoded 2026-11-10; before that ours stood from n
 
 ### The original's rule [O]
 
-- **Where**: tru.exe's ground check `0x5DCE20` (called for Lara from `0x71B910` every frame): a line down through her
+- **Where**: tru.exe's ground check `0x5DCE20` Instance_GroundCheck (called for Lara from `0x71B910` Player_GroundCheck every frame): a line down through her
   root, then for the face hit (terrain: `clientFlags` = face +0x0E; objects: flags of the object's collision, masks in
-  brackets; both read through `0x5D3AF0`):
+  brackets; both read through `0x5D3AF0` Collision_GetHitSurfaceFlags):
   - slide kind = 2 when the face has 0x0004 (object 0x200), 1 when it has 0x0040 (object 0x800), else 0; stored in
-    the player globals +0x11D0;
-  - L = cos(player data short +0x100E) = cos 52° = **0.6157**; U = cos(player data short +0x100C) = cos 28° =
-    **0.8829** (U is computed once at spawn, `0x71B54A`, into the globals +0x644 and passed as the check's slope limit);
+    the player globals +0x11D0 slideKind;
+  - L = cos(player data short +0x100E maxWalkAngle) = cos 52° = **0.6157**; U = cos(player data short +0x100C slideMinAngle) = cos 28° =
+    **0.8829** (U is computed once at spawn, `0x71B54A`, into the globals +0x644 slopeLimitCos and passed as the check's slope limit);
   - **slope slide**: kind != 0 and L <= normal z <= U (and < 1): message 0x1CA to the player, not grounded;
-    +0x11CF = 1 (L < normal z), which with +0x11D0 >= 1 is the chart condition `PSCCF_OnSlopeSlide` (0x1FD,
+    +0x11CF onSlopeSlide = 1 (L < normal z), which with +0x11D0 >= 1 is the chart condition `PSCCF_OnSlopeSlide` (0x1FD,
     `0x763670`);
   - **too steep**: 0 < normal z < L on any face that is slide-flagged or lacks 0x0020 (object 0x400): message
     0x1C9, not grounded (she falls along it), unless the face has 0x0100 (object 0x20): then she stands;
@@ -3160,7 +3160,7 @@ not by one normal-z threshold (decoded 2026-11-10; before that ours stood from n
   - `slope_slide_off_to_ledgeb` (request 1480) is played by no chart state: the slide-to-ledge-grab at a slide's end
     goes through the air states and the ordinary ledge catch [O: no state requests 1480; U: where 1480 is used].
 - **Slide speed** (controller `0x73FF50`, props of group S814; lara.drm tuning data): target speed along the fall
-  line (direction (n x z) x n of the floor normal, `0x7308B0`) = prop 0x204 .. 0x205 = **35 .. 45 units per 30 Hz
+  line (direction (n x z) x n of the floor normal, `0x7308B0` Player_GetDownhillVector) = prop 0x204 .. 0x205 = **35 .. 45 units per 30 Hz
   frame** (1050 .. 1350 units/s) interpolated over the slope angle (mode prop 0x209 = 0x194); approached at prop
   0x1FE = 5 (speeding up) / 0x1FF = 10 (slowing) units per frame², both multiplied by the frame's time multiplier and
   applied as an acceleration: at 60 Hz 2.5 / 5 per frame² (2250 / 4500 units/s²) [O-runtime: +1.25 per 60 Hz tick];
@@ -3168,7 +3168,7 @@ not by one normal-z threshold (decoded 2026-11-10; before that ours stood from n
   data's 28 / 52 (overridable by props 0x192 / 0x193, which no state of the group carries), but the measured steady
   speeds fit **29° .. 51°** (table below, within 0.03 units per frame over twelve faces) and not 28 .. 52 (up to 0.35
   off) [O-runtime; U: where the 29 / 51 come from]. Slide kind 1 scales speed and rate by player data floats +0x1010
-  / +0x1014 (both 1.0). During `slope_transitionto` (group S818) the props are 1.0 / 1.0. Steering props of S814
+  / +0x1014 slideRateScale (both 1.0). During `slope_transitionto` (group S818) the props are 1.0 / 1.0. Steering props of S814
   (0x1F5..0x1F8 = ±45 / ±135, 0x23B = 45, 0x259 = 140) do not enter the velocity: the controller always drives along
   the fall line [O]; what they turn (her facing) is [U].
 - **Too-steep floors** are not this controller: she is in the falling physics on the surface, gravity along the
@@ -3190,8 +3190,8 @@ not by one normal-z threshold (decoded 2026-11-10; before that ours stood from n
 - A standable floor ends the slide through `slope_slide_stumble_off` (State::Land, root motion). Off the end into the
   air: an edge that carries a ledge is caught as by the safety drop (`trySafetyDrop`, chart T1713 -> S534 -> the hang
   attach states; [I] played with `slope_slide_off_to_ledgeb`), else a fall with the slide velocity.
-- Jump during a slide [O chart + lara.drm query table; launch `0x7726D0` -> `0x76FFC0`: the state's jump query (prop
-  541), its +8 / +0xC / +0x10 = right / forward / up per 30 Hz frame in her frame; +0x2C bit 3 (the speed scaling of
+- Jump during a slide [O chart + lara.drm query table; launch `0x7726D0` Player_LaunchFromJumpQuery -> `0x76FFC0` JumpQuery_ComputeVelocity: the state's jump query (prop
+  541), its +8 / +0xC / +0x10 = right / forward / up per 30 Hz frame in her frame; +0x2C flags bit 3 (the speed scaling of
   the running jump's q26) is clear on these, and nothing of the slide's velocity is kept]: sliding (S813 / S814, T1703)
   -> S805 `slope_jumpF`, **q3 = 69.53 forward + 34.77 up** a frame (2086 + 1043 units/s: 845 over level ground, further
   down a slope's foot); during `slope_transitionto` (S819) by the stick: forward T1704 `slope_jumpF`, left / right
@@ -3243,9 +3243,9 @@ faces, Jump at 0.7 s, A / D / S / W held); tru.exe did not come up / did not loa
 
 ## Motorcycle (src/game/Vehicle.*)
 
-- Script queries of the ride [O]: larabase 52 (0x777DD0) puts her on the bike named, 53 (0x777E10) posts the mount
-  again to her vehicle (+0xF00), 54 (0x777E40) answers whether the instance named is the vehicle she is on (+0xF00 is
-  set by the mount 0x741570 and cleared by the dismount 0x731530). l4_trailstart's temple reveal (plane 6712 ->
+- Script queries of the ride [O]: larabase 52 (0x777DD0 LaraBase_MountBike) puts her on the bike named, 53 (0x777E10 LaraBase_RemountVehicle) posts the mount
+  again to her vehicle (+0xF00), 54 (0x777E40 LaraBase_IsHerVehicle) answers whether the instance named is the vehicle she is on (+0xF00 is
+  set by the mount 0x741570 Player_MountVehicle and cleared by the dismount 0x731530 Player_DismountVehicle). l4_trailstart's temple reveal (plane 6712 ->
   dispatcher 6704 vt 64 -> reveal 6677 vt 62) asks 54 of bike 5482 and then sets her down beside it on the upper road
   (self-test `ch12_trailstart_ride_in`, ctest `game_selftest_ch12_trailstart_ride_in`: in ou-game she is off the bike
   2 s after the plane, standing where it stopped; with the native unbound the handler stopped and she rode on. A bare
@@ -3265,7 +3265,7 @@ bike. No new bindable actions.
 Evidence:
 
 - **One bike per chapter, going where she rides it** [O]. Its intro is in the chapter's first units only (below); an
-  instance's unit is instance +0xE0, set when it crosses a stream portal (0x5D2AA0 -> 0x5B3A20), and a save holds
+  instance's unit is instance +0xE0, set when it crosses a stream portal (0x5D2AA0 Stream_HitPortal -> 0x5B3A20 INSTANCE_SetUnitRecursive), and a save holds
   every instance with the unit it is in. The l4 units she rides through name `motorcycle` among their DRM's object
   dependencies without placing one (l4_trailtube, l4_ballcourt, l4_templepath, l4_temple, l4_staircase_upper,
   l4_staircase_xibalba, l4_staircase_mictlan, l4_traprooms; not l4_pool, l4_ragnarok_room, nor any l5 unit), so a
@@ -3295,7 +3295,7 @@ Evidence:
   (657) in `l4_trailstart` 6699 and `l5_valgrind_tunnel` 6715; `co_motorcycle` (641, a cinematic copy) in
   `l4_ballcourt` 6403 and `l7_thin_ice` 9078. No Thailand (l2) unit places a bike. `UnitData::vehicles` keeps the
   `motorcycle` intros; spawners and cinematic copies are not instantiated [U: the spawner's script for revisits].
-- Placed by script [O bytecode]: `instance` 26 (0x4A4140: the receiver takes its argument's transform) with a bike as
+- Placed by script [O bytecode]: `instance` 26 (0x4A4140 InstanceScript_SetTransformFrom: the receiver takes its argument's transform) with a bike as
   the receiver. l5_valgrind's 235_val_shaft (cinematic object 7403, plane 7472 behind the tunnel's Thor door): its
   start handler (vt 58) asks `larabase` 54 whether she rode in on 7229 and keeps the answer in a member, hides the
   bike for the cutscene (`instance` 60) and kills volume 7380; its end handler (vt 60) shows it again and, when she
@@ -3307,32 +3307,32 @@ Evidence:
   until the stream's end takes her off it (`World::tickVehicles`; her own dismount drops it; [I] at most 120 s).
   `VehicleReal.ShaftCinematicStandsTheBikeOnItsMarker`; by input in the self-test `ch16_tunnel_door`. Other
   receivers of `instance` 26 (not Lara, not a bike) are still not moved [U]. `larabase` 53 in the start handler posts
-  message 0x85 to the bike alone (0x777E10); ours treats 53 as "mount" (l4_ballcourt's use), which changes nothing
+  message 0x85 to the bike alone (0x777E10 LaraBase_RemountVehicle); ours treats 53 as "mount" (l4_ballcourt's use), which changes nothing
   here because she sits on it [U: what the bike does with 0x85 while ridden].
-- Classes [V-exe] RTTI `Bike : Vehicle` (vtables 0x861974 / 0x861A18; 0x886064 / 0x8860E4 are their RTTI locators), `VehicleCamera`, `NtMotor_ScriptType`; state-chart
-  conditions `PSCCF_Vehicle_SteerDirection/StuntDirection/IdlePose/DismountClearance/State`. 0x6AB960 creates the Bike
-  (0x790 bytes, ctor 0x78EDA0) when the instance's vehicle data (+0x50 = ObjectBase +0xC8) has `+8 == 1`, with the tuning
-  record `+0x10`; 0x793680 is its per-frame update (throttle, steering, gear/torque 0x791D10, Havok wheel forces 0x792900,
+- Classes [V-exe] RTTI `Bike : Vehicle` (vtables 0x861974 Bike::vftable / 0x861A18 Vehicle::vftable; 0x886064 g_RTTI_Bike_Locator0 / 0x8860E4 g_RTTI_Bike_Locator1 are their RTTI locators), `VehicleCamera`, `NtMotor_ScriptType`; state-chart
+  conditions `PSCCF_Vehicle_SteerDirection/StuntDirection/IdlePose/DismountClearance/State`. 0x6AB960 Vehicle_CreateBike creates the Bike
+  (0x790 bytes, ctor 0x78EDA0 Bike::Bike) when the instance's vehicle data (+0x50 = ObjectBase +0xC8) has `+8 == 1`, with the tuning
+  record `+0x10`; 0x793680 is its per-frame update (throttle, steering, gear/torque 0x791D10 Vehicle_ComputeEngineTorque, Havok wheel forces 0x792900 Vehicle_UpdateWheels,
   fall damage).
 - Vehicle data [V-data] motorcycle.drm ObjectBase +0xC8 (section 13582 +0x1160): `u16 +4 = 0xB00B`, class 0x40,
-  `+8 = 1` (Bike), four 0x20C-byte tuning records at +0xB0 (count +0x6C), default `+0x10` = record 2; `+0x90` four
+  `+8 = 1` (Bike), four 0x20C-byte tuning records at +0xB0 tuningRecords (count +0x6C reverseRatio), default `+0x10` defaultTuning = record 2; `+0x90` wheels four
   wheel pointers (two set: front 0x1D18, rear 0x1CF0).
-- Havok vehicle [V-exe] (0x6AB960, 0x795080, 0x7953F0, 0x792900, 0x791D10, 0x78F860): one rigid body from the model's
-  HInfo primitives (0x497270; material-9 primitives, the two side capsules, get other flags [U meaning]), an upright
-  limit of record +0x40 (42.5°, 0x795080), and per wheel a ray from its suspension top down `+0x00 + radius`; the hit
-  makes a spring constraint (0x4E1A40): stiffness `m / wheels · ω²`, damping `2 m / wheels · +0xA8 · ω`, ω = record
-  +0xA4 Hz × the wheel's +0x18; the wheel's forces act `+0x28` (0.7) × (top → contact) above the contact. A wheel
-  definition (0x28 bytes): `+0x00` rest length, `+0x08` friction [I], `+0x0C` / `+0x10` brake / slide friction [I],
-  `+0x14` engine share, `+0x18` spring factor, `+0x1C` flags (1 steered, 2 its sign), `+0x22` the model's wheel sphere
-  (HInfo head[3]), `+0x23` the HInfo marker at the suspension top. The engine (0x791D10): rpm = Σ share · v / radius
-  (rad per 30 Hz frame) × 286.48 (= 30 · 60 / 2π) × ratio, clamped to [+0x78, +0x80]; torque = the quadratic through
-  (+0x78, +0x90), (+0x7C, +0x94), (+0x80, +0x98) N·m (× 0.3111 · 280 = 280² / 30² into game units), none above +0x80;
-  reverse: +0xBC; the force on each driven wheel = share · torque · throttle · ratio / radius along the body's forward
-  axis (0x792900). Ratio (0x78F860) = +0x80 / (286.48 · top speed / Σ share · radius) × gear / top gear: the top rpm at
-  the top speed; the record has one gear (+0x70 = 1: ratio +0x54 6); reverse: speed +0x74, ratio +0x6C, so top rpm at
-  10 mph. States (0x790E40): below +0x04 (2 mph) back reverses and no input brakes; back while rolling forward (throttle
-  while rolling back) brakes; the brakes ramp in over +0x30 seconds (0x792900 states 3 / 5).
-- Speed unit [V-exe]: 0x105B30C = 0.1071429 (3/28) * 2.237 is applied to the body velocity (0x795560): the record's
+- Havok vehicle [V-exe] (0x6AB960 Vehicle_CreateBike, 0x795080, 0x7953F0 Vehicle_AddWheel, 0x792900 Vehicle_UpdateWheels, 0x791D10 Vehicle_ComputeEngineTorque, 0x78F860 Vehicle_ComputeGearRatio): one rigid body from the model's
+  HInfo primitives (0x497270 Physics_BuildRigidBodyFromPrimitives; material-9 primitives, the two side capsules, get other flags [U meaning]), an upright
+  limit of record +0x40 uprightLimit (42.5°, 0x795080 Vehicle::Vehicle), and per wheel a ray from its suspension top down `+0x00 + radius`; the hit
+  makes a spring constraint (0x4E1A40 WheelSpringConstraint_Init): stiffness `m / wheels · ω²`, damping `2 m / wheels · +0xA8 · ω`, ω = record
+  +0xA4 suspensionHz Hz × the wheel's +0x18 springFactor; the wheel's forces act `+0x28` forcePointFraction (0.7) × (top → contact) above the contact. A wheel
+  definition (0x28 bytes): `+0x00` restLength rest length, `+0x08` friction [I], `+0x0C` brakeFriction / `+0x10` slideFriction brake / slide friction [I],
+  `+0x14` engineShare engine share, `+0x18` spring factor, `+0x1C` flags (1 steered, 2 its sign), `+0x22` wheelSphere the model's wheel sphere
+  (HInfo head[3]), `+0x23` suspensionMarker the HInfo marker at the suspension top. The engine (0x791D10 Vehicle_ComputeEngineTorque): rpm = Σ share · v / radius
+  (rad per 30 Hz frame) × 286.48 (= 30 · 60 / 2π) × ratio, clamped to [+0x78 rpmMin, +0x80 rpmMax]; torque = the quadratic through
+  (+0x78, +0x90 torqueMin), (+0x7C rpmMid, +0x94 torqueMid), (+0x80, +0x98 torqueMax) N·m (× 0.3111 · 280 = 280² / 30² into game units), none above +0x80;
+  reverse: +0xBC reverseTorque; the force on each driven wheel = share · torque · throttle · ratio / radius along the body's forward
+  axis (0x792900 Vehicle_UpdateWheels). Ratio (0x78F860 Vehicle_ComputeGearRatio) = +0x80 / (286.48 · top speed / Σ share · radius) × gear / top gear: the top rpm at
+  the top speed; the record has one gear (+0x70 gearCount = 1: ratio +0x54 gearRatio 6); reverse: speed +0x74 reverseSpeed, ratio +0x6C reverseRatio, so top rpm at
+  10 mph. States (0x790E40 Vehicle_UpdateDriveState): below +0x04 restSpeed (2 mph) back reverses and no input brakes; back while rolling forward (throttle
+  while rolling back) brakes; the brakes ramp in over +0x30 brakeRampTime seconds (0x792900 Vehicle_UpdateWheels states 3 / 5).
+- Speed unit [V-exe]: 0x105B30C g_BikeSpeedMphScale = 0.1071429 (3/28) * 2.237 is applied to the body velocity (0x795560 Vehicle_UpdateSpeedMph): the record's
   speeds are mph with 280 game units per metre (Lara's 512-unit height ≈ 1.83 m).
 - Riding clips [V-data] motorcycle.drm's animation list (Lara's 113-segment skeleton): `motorcycle_mount_cycle`,
   `_dismount_cycle`, `_idle_foot_down*`, `_ride_slow/_fast`, `_accelerate(_loop)`, `_braking`, `_hard_brake`,
@@ -3368,28 +3368,28 @@ Numbers (default tuning record, the wheel definitions, the model):
 
 | Value | Ours | Source |
 |---|---|---|
-| top speed | 40 mph = 5008 units/s: the engine's top rpm, no torque above it | record +0x00 [V-data]; mph per 0x105B30C, 0x791D10 [V-exe] |
-| engine | 30 / 20 / 20 N·m at 1000 / 10 000 / 18 000 rpm (quadratic), ratio 37.4 (engine / wheel), one gear; reverse 20 N·m, ratio 149.7 | +0x78..+0x98, +0x54, +0x6C, +0x70, +0x74, +0xBC [V-data]; formulas 0x791D10 / 0x78F860 [V-exe] |
-| drive | front 0.4 / rear 0.6 of the torque, pushed along the body's forward axis at each wheel's force point | wheel +0x14 [V-data], 0x792900 [V-exe] |
+| top speed | 40 mph = 5008 units/s: the engine's top rpm, no torque above it | record +0x00 topSpeed [V-data]; mph per 0x105B30C g_BikeSpeedMphScale, 0x791D10 Vehicle_ComputeEngineTorque [V-exe] |
+| engine | 30 / 20 / 20 N·m at 1000 / 10 000 / 18 000 rpm (quadratic), ratio 37.4 (engine / wheel), one gear; reverse 20 N·m, ratio 149.7 | +0x78..+0x98, +0x54, +0x6C, +0x70, +0x74, +0xBC [V-data]; formulas 0x791D10 Vehicle_ComputeEngineTorque / 0x78F860 Vehicle_ComputeGearRatio [V-exe] |
+| drive | front 0.4 / rear 0.6 of the torque, pushed along the body's forward axis at each wheel's force point | wheel +0x14 [V-data], 0x792900 Vehicle_UpdateWheels [V-exe] |
 | chassis | 265 kg (capsule 250 + side capsules 5 + 5 + seat sphere 5), centre of mass 196 units up; the wheel spheres (5 kg each, radius 103 / 97) are the wheels | HInfo [V-data]; massProps [V-exe] |
 | wheels | front: top (0, −206, 258.9), rest 170, radius 103, steered; rear: top (0, 260, 220.6), rest 150, radius 97 | wheel defs + spheres + markers 30 / 31 [V-data] |
-| suspension | 1.8 Hz × 1.5 = 2.7 Hz, damping ratio 0.35; forces 0.7 of the travel above the contact | +0xA4 / +0xA8 / wheel +0x18 / +0x28 [V-data], 0x792900 [V-exe]; one fixed point in Jolt [I] |
+| suspension | 1.8 Hz × 1.5 = 2.7 Hz, damping ratio 0.35; forces 0.7 of the travel above the contact | +0xA4 / +0xA8 / wheel +0x18 / +0x28 [V-data], 0x792900 Vehicle_UpdateWheels [V-exe]; one fixed point in Jolt [I] |
 | tyres | Jolt's slip curves scaled to peak 1.5 front / 1.7 rear | wheel +0x08 [V-data]; its meaning [I] |
 | brakes | front 5, rear 10 units/frame² per mass share → 783 / 1466 N·m, ramping in over 1.25 s; held at rest (below 2 mph) | wheel +0x0C, record +0x30 / +0x04 [V-data]; units [I] |
-| tilt | the body's up stays within 42.5° of the world's | +0x40 [V-data], 0x795080 [V-exe] |
-| lean | the roll servo targets (steer / wheel limit) × min(1, \|v\| / (0.675 × 40 mph)) × 30° into the turn with a wheel down, 0 in the air; 0.1 of the error per 30 Hz frame (3/s) | +0xB0 / +0xB8, 0x793680 (a motor with +0xB4 5000 N·m, target velocity 0.1 / frame × error) [V-exe]; units of the rate and its reference up (the exe blends the wheels' ground normals in above 0.4 steer) [I] |
-| air control | no wheel down: f = (steer / limit) × v / 40 mph; 300 × f N·m about the body's up, 2600 × f N along its side, towards the stick | +0x44 / +0x48, 0x793680 (torque × 280²/30², force × 280/30² into game units) [V-exe]; signs [I] |
-| hand brake | Space / pad South (the Vehicle Brake, button 22; under Wine Space puts the Bike in state 5 with flag bit 25, no hop): hand brake torque from wheel +0x10 (front 2.8, rear 0.5, as the brakes' units), biting over 0.5 s, no drive | +0x10 / +0x38 / +0x52 bit 2, 0x792900 [V-exe]; the key [O, Wine ref_hand.txt] |
-| burnout (state 7) | throttle + hand brake, stick centred: no drive, hand brake on, the rear wheel spins up to 500 / 286.48 rad per frame (52 rad/s) over 0.2 s; Lara `motorcycle_accelerate_loop` | +0x52 bit 0, +0x34, +0x144, 0x790E40 / 0x793680 [V-exe]; the clip [I] |
-| donut (state 10) | from a standstill (or a burnout) throttle + hand brake + stick past half: hand brake, 6750 N outward on the rear contact (ramped over 10 frames), lean 10° in; the front contact held horizontally, spin capped at 2.5 rad/s; `motorcycle_donut_left/right` | +0xEC / +0xF4 / +0x114, 0x790920 / 0x790E40 [V-exe]; the exe anchors it with a "Donut Anchor Body" (0x78F520, mass ramping to +0x13C 400 at +0x158 90 per frame, pivot ±190, 0, −400 in the body frame) [I: ours pins the front contact; the cap: Jolt's tyres let the push spin it several turns a second] |
-| power slide (state 11) | above 15 mph brake or hand brake + stick past half: the brakes ramp over 4.25 s, the rear contact pushed 1524 N out / 1016 N back / 161 N down for 5 + 10 + 5 frames (in, hold, out), lean 15° in, spin capped at 2.5 rad/s; until the brake or stick is let go or below 2 mph; `motorcycle_power_skid_left/right` | +0xE0 / +0x1B8 / +0x1D4 / +0x1D8 / +0xC4 / +0x1E4 / +0x1EC / +0x1F4 / +0xE4, 0x7918B0 / 0x790E40 [V-exe]; push signs and the cap [I] |
+| tilt | the body's up stays within 42.5° of the world's | +0x40 tiltLimit [V-data], 0x795080 Vehicle::Vehicle [V-exe] |
+| lean | the roll servo targets (steer / wheel limit) × min(1, \|v\| / (0.675 × 40 mph)) × 30° into the turn with a wheel down, 0 in the air; 0.1 of the error per 30 Hz frame (3/s) | +0xB0 leanAngle / +0xB8 leanRate, 0x793680 Bike::Update (a motor with +0xB4 leanMotorTorque 5000 N·m, target velocity 0.1 / frame × error) [V-exe]; units of the rate and its reference up (the exe blends the wheels' ground normals in above 0.4 steer) [I] |
+| air control | no wheel down: f = (steer / limit) × v / 40 mph; 300 × f N·m about the body's up, 2600 × f N along its side, towards the stick | +0x44 airTorque / +0x48 airForce, 0x793680 Bike::Update (torque × 280²/30², force × 280/30² into game units) [V-exe]; signs [I] |
+| hand brake | Space / pad South (the Vehicle Brake, button 22; under Wine Space puts the Bike in state 5 with flag bit 25, no hop): hand brake torque from wheel +0x10 (front 2.8, rear 0.5, as the brakes' units), biting over 0.5 s, no drive | +0x10 / +0x38 handBrakeBiteTime / +0x52 flags bit 2, 0x792900 Vehicle_UpdateWheels [V-exe]; the key [O, Wine ref_hand.txt] |
+| burnout (state 7) | throttle + hand brake, stick centred: no drive, hand brake on, the rear wheel spins up to 500 / 286.48 rad per frame (52 rad/s) over 0.2 s; Lara `motorcycle_accelerate_loop` | +0x52 bit 0, +0x34 burnoutSpinUpTime, +0x144 burnoutWheelSpin, 0x790E40 Vehicle_UpdateDriveState / 0x793680 Bike::Update [V-exe]; the clip [I] |
+| donut (state 10) | from a standstill (or a burnout) throttle + hand brake + stick past half: hand brake, 6750 N outward on the rear contact (ramped over 10 frames), lean 10° in; the front contact held horizontally, spin capped at 2.5 rad/s; `motorcycle_donut_left/right` | +0xEC donutForce / +0xF4 donutRampFrames / +0x114 donutLean, 0x790920 Vehicle_UpdateDonut / 0x790E40 Vehicle_UpdateDriveState [V-exe]; the exe anchors it with a "Donut Anchor Body" (0x78F520 Vehicle_CreateDonutAnchor, mass ramping to +0x13C donutAnchorMass 400 at +0x158 donutAnchorMassRate 90 per frame, pivot ±190, 0, −400 in the body frame) [I: ours pins the front contact; the cap: Jolt's tyres let the push spin it several turns a second] |
+| power slide (state 11) | above 15 mph brake or hand brake + stick past half: the brakes ramp over 4.25 s, the rear contact pushed 1524 N out / 1016 N back / 161 N down for 5 + 10 + 5 frames (in, hold, out), lean 15° in, spin capped at 2.5 rad/s; until the brake or stick is let go or below 2 mph; `motorcycle_power_skid_left/right` | +0xE0 powerSlideMinSpeed / +0x1B8 powerSlideBrakeRamp / +0x1D4 powerSlidePushOut / +0x1D8 powerSlidePushBack / +0xC4 powerSlideLean / +0x1E4 powerSlideFramesIn / +0x1EC powerSlideFramesHold / +0x1F4 powerSlideFramesOut / +0xE4 powerSlideExitSpeed, 0x7918B0 Vehicle_UpdatePowerSlide / 0x790E40 Vehicle_UpdateDriveState [V-exe]; push signs and the cap [I] |
 | wheelie | not in the data: record +0x52 bit 3 (the launch wheelie after a burnout, +0x19C..+0x1A4) is clear | [V-data] |
-| front wheel limit | 30° at low speed → 10° at top speed, blended over [0.3, 1] × top speed | +0x10 / +0x14 / +0x1C, 0x793680 [V-exe] |
-| steering rate | 95°/s → 75°/s, same blend | +0x18 / +0x1B4, 0x793680 [V-exe] |
-| fall damage | drop ≥ 3792.67: (drop−3792.67)/(4819.85−3792.67)·95; > 4819.85: 95 + clamp(…/(4977.88−4819.85))·1550; in the air ≥ 4977.88: 1650 (lethal), type 8; airborne = no wheel on the ground | +0x184..+0x198, 0x793680 [V-exe] |
-| launch (speed burst) | throttle with the brake or hand brake held revs from 3000 to 18 000 rpm over 0.3 s (the charge); the brake let go with the throttle held drives 0.1 s with 10 × the torque read at the revved rpm × (charge / 0.3 s); the throttle let go first drops the charge | +0x88 / +0x8C / +0x1C4 / +0x1C0 / +0x0C, 0x793680 flag bits 23 / 22, 0x791D10 [V-exe]; Wine: state 7 flags 0x02800620 while revving, 0x00400600 at the release, 17.2 mph 0.13 s later |
-| reverse | standing with only the brake held, the reverse gear takes after a 30 Hz frame counter passes 6 (7 frames, 0.233 s); a hold cut short keeps its count; top rpm at 10 mph | +0x1F8, 0x790E40 state 3 → 2 [V-exe]; Wine: state 2 0.25 s after S (0.14 s after an earlier brake to a stop), −10.3 .. −11 mph, also backwards up the 33° stairs |
-| hop | none: Space is the Vehicle Brake | 0x790E40 has no such state; Wine ref_hand.txt [O] (ours had an [I] hop until 0.42) |
+| front wheel limit | 30° at low speed → 10° at top speed, blended over [0.3, 1] × top speed | +0x10 wheelLimitLow / +0x14 wheelLimitHigh / +0x1C steerBlendStart, 0x793680 Bike::Update [V-exe] |
+| steering rate | 95°/s → 75°/s, same blend | +0x18 steerRateLow / +0x1B4 steerRateHigh, 0x793680 Bike::Update [V-exe] |
+| fall damage | drop ≥ 3792.67: (drop−3792.67)/(4819.85−3792.67)·95; > 4819.85: 95 + clamp(…/(4977.88−4819.85))·1550; in the air ≥ 4977.88: 1650 (lethal), type 8; airborne = no wheel on the ground | +0x184..+0x198, 0x793680 Bike::Update [V-exe] |
+| launch (speed burst) | throttle with the brake or hand brake held revs from 3000 to 18 000 rpm over 0.3 s (the charge); the brake let go with the throttle held drives 0.1 s with 10 × the torque read at the revved rpm × (charge / 0.3 s); the throttle let go first drops the charge | +0x88 launchRpmLow / +0x8C launchRpmHigh / +0x1C4 launchChargeTime / +0x1C0 launchDriveTime / +0x0C launchTorqueScale, 0x793680 Bike::Update flag bits 23 / 22, 0x791D10 Vehicle_ComputeEngineTorque [V-exe]; Wine: state 7 flags 0x02800620 while revving, 0x00400600 at the release, 17.2 mph 0.13 s later |
+| reverse | standing with only the brake held, the reverse gear takes after a 30 Hz frame counter passes 6 (7 frames, 0.233 s); a hold cut short keeps its count; top rpm at 10 mph | +0x1F8 reverseDelayFrames, 0x790E40 Vehicle_UpdateDriveState state 3 → 2 [V-exe]; Wine: state 2 0.25 s after S (0.14 s after an earlier brake to a stop), −10.3 .. −11 mph, also backwards up the 33° stairs |
+| hop | none: Space is the Vehicle Brake | 0x790E40 Vehicle_UpdateDriveState has no such state; Wine ref_hand.txt [O] (ours had an [I] hop until 0.42) |
 | gravity | 5.72443 units per 30 Hz frame² (Lara's) | [V-exe] Lara, [I] for the bike |
 | terrain, ramps, jumps, walls | Jolt: wheel rays and the chassis on the resident units' collision and the object colliders | the original's Havok equivalents [O]; Jolt's contact model [I] |
 | mount / dismount | E within 250 units of the mount spot; off below 200 units/s | [I]; Wine: see the table below |
@@ -3426,7 +3426,7 @@ down at x 67779, no damage.
 ### Original vs ours (tru.exe under Wine, 2026-11-10)
 
 Tool `openunderworld-work/gameplaygoal/bike/bt.c` (`bt trace`: keys by SendInput + one line per change of the Bike:
-+0x430 signed mph, +0x438 state, +0x4B0 flags, +0x414 wheels on the ground, Lara's instance; `bt ride`: closed-loop
++0x430 speedMph signed mph, +0x438 state, +0x4B0 flags, +0x414 wheelsOnGround wheels on the ground, Lara's instance; `bt ride`: closed-loop
 W / A / D to waypoints). Coordinates: tru.exe = our l4_trailstart frame + (−47917.4, 43431.5, −8576.6). Traces in that
 directory: `wine_a.txt` (chapter start, W 3 s), `ref_hand.txt`, `ref_launch.txt`, `ref_back.txt`, `ref_accel.txt`,
 `ref_dismount.txt`, `ref_mount.txt`, `ref_turn.txt`, `ref_trail.txt` (session `session2.sh`); ours: `ours_level.txt`,
@@ -3439,7 +3439,7 @@ state 3; 0 = no rider). `onfoot/` holds traces taken too early (Lara on foot): n
 | Chapter start, W held (first up 0.25 rad, then down the trail) | 3.7 / 9.4 / 13.9 / 20.7 / 28.0 / 31.9 mph after 0.28 / 0.66 / 1.06 / 1.46 / 1.86 / 2.06 s | 4.0 / 9.5 / 15.2 / 23.7 / 34.3 / 34.9 after 0.2 / 0.6 / 1.0 / 1.4 / 1.8 / 2.0 s | equal on the climb; ours gains 25–28 mph/s on the descent where the original gains 20 [U: drive only through wheels in contact, or the body's gravity] |
 | Launch (Space + W 0.6 s, Space let go) | 0 mph while revving; 17.2 mph 0.13 s after the release, 22.2 after 0.52 s | 0 mph; 18.4 mph after 0.13 s, 24.9 after 0.5 s (asserted within 3 / 4 mph) | match |
 | Reverse | gear takes 0.25 s after S (7 frames + latency); −11.0 mph 0.28 s later, −10.3 .. −11 steady, −12.5 backing up the stairs | 0.233 s; −10.5 mph on the level (`ReverseAfterTheBrakeIsHeld`) | match; the original reverses up the 33° stairs, ours untested |
-| Vehicle Brake (Space) from 19.7 mph | state 5, flags 0x02000020; 0.3 mph lost in the first 0.13 s (the 0.5 s ramp), 13.2 → 1.8 mph in 0.37 s at the stair foot (0.24 rad uphill): about 2600 units/s² from the brake | from 21.4 mph on the tunnel floor: stopped in 2.48 s over 3735 units, about 1100 units/s² (1440 at full bite from the [I] unit: front 2.8 + rear 0.5 per mass share) | ours brakes about half as hard: the unit of wheel +0x0C / +0x10 is probably per wheel, not per mass share [U, one sloped sample: measure on the tunnel floor before changing `brakeScale`] |
+| Vehicle Brake (Space) from 19.7 mph | state 5, flags 0x02000020; 0.3 mph lost in the first 0.13 s (the 0.5 s ramp), 13.2 → 1.8 mph in 0.37 s at the stair foot (0.24 rad uphill): about 2600 units/s² from the brake | from 21.4 mph on the tunnel floor: stopped in 2.48 s over 3735 units, about 1100 units/s² (1440 at full bite from the [I] unit: front 2.8 + rear 0.5 per mass share) | ours brakes about half as hard: the unit of wheel +0x0C brakeTorque / +0x10 is probably per wheel, not per mass share [U, one sloped sample: measure on the tunnel floor before changing `brakeScale`] |
 | Dismount (E, standing) | Bike state 0 at once; Lara on her feet 1.56 s later 199 left of and 52 behind the bike's origin, turned 101° | same clip: 158 left, 52 behind, 90° | 41 units / 11° apart [U: the clip's end pose vs a settle] |
 | Mount (E from that spot) | seated 1.16 s later, Bike state 3 after 1.26 s | reach 250 around (125 left, 180 behind) covers the spot; clip time the same clip's | spot rule [I] |
 | Turning, W + A held on rough ground | yaw rate 1.68 rad/s at 5.9 mph, 0.92 rad/s at 22.4 mph (radius about 1600) | wheel limit 30° → 10° by speed [V-exe]: 22.6° at 22.4 mph = radius 1110 without slip | not compared on equal ground [U] |
@@ -3457,11 +3457,11 @@ the steps (2952 units/s at tick 180), 270 in the jump clip going up the left sid
 on them; wheels and Lara stay on the bike. Older stand-in frames (2026-10): 40 mount, 420 dismount beside the bike.
 
 Decoded but not built: after the throttle is let go the engine keeps pushing with a torque fading over record +0x1B0
-(7 s; 0x793680 state 4) while every wheel gets a rolling friction (1 − throttle) × +0x1A8 (1.0, the brakes' unit;
-0x792900): ours coasts freely. The pad's Gas / Reverse are the triggers in the original (buttons 23 / 24), ours the stick.
+(7 s; 0x793680 Bike::Update state 4) while every wheel gets a rolling friction (1 − throttle) × +0x1A8 rollingFriction (1.0, the brakes' unit;
+0x792900 Vehicle_UpdateWheels): ours coasts freely. The pad's Gas / Reverse are the triggers in the original (buttons 23 / 24), ours the stick.
 
 Not done [U/I]: gears beyond the record's one, engine/skid/landing sounds, the launch wheelie (off in the data), the
-both-wheels-on-steep-ground torques of 0x793680 (+0x15C / +0x160 when two wheels hit slopes past the limit), crash
+both-wheels-on-steep-ground torques of 0x793680 Bike::Update (+0x15C steepGroundTorque1 / +0x160 steepGroundTorque2 when two wheels hit slopes past the limit), crash
 braces (a crash is only the simulation's), the jump dismounts, PDA on the bike, aiming to her left from the bike, hit
 reactions while riding (damage applies without a clip), dismount clearance checks (`PSCCF_Vehicle_DismountClearance`),
 the revisit spawner, water, the rear tyre's burnout smoke.
@@ -3481,22 +3481,22 @@ door / block object; Lara's clips = 113-track animations on her skeleton):
   no Lara clips. lara.drm has the push-block set — requests 60 `obj_block_grab` (0.83 s), 61 `obj_block_idle`, 62 / 58 /
   1450 `obj_block_front/left/right/back` (1.5 s), 57 `obj_block_upper*`, 1452 `obj_block_release` (0.67 s), 99 `obj_no` —
   and the pickups, 49 `gear_weapon_pickup` (0.63 s), 98 `gear_weapon_pickup_crouch`. None of these clips has root motion.
-- Engagement (tru.exe `[Engagement]` 0x6F3C60, called from 0x719620 for each instance's query 0x53): a list of 0x8C-byte
-  records; +4 segment (−1 = the instance frame), +0x10 shape (0 sphere, 1 cylinder, 2 cylinder + facing cone 0x6F3A50),
-  +0x14.. centre / radius / height in cm (× 3.1605 units), +0x28 cone heading and +0x2C half angle in degrees. The
-  switches' list is at physical record (+0xC8) +0x70: +4 → records, +8 count (wall switch: cylinder r 175 h 200 centred
-  100 up, heading 0, ±95°). Script message 0x1B1 (`UseEngagementProperties`) picks a set from object data +0xA8 / +0xAC.
-  [I] record +0x44 = how far out Lara stands (wall switches 135 units; her hand arc in `obj_pull_lever` centres 139
-  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); +0x48, +0x58, +0x60 [U]. [O] The stand
-  target (0x704730 -> 0x6F4740): the point of the switch's collision shapes nearest her (0x4DF090; box 0x46AE20) and
+- Engagement (tru.exe `[Engagement]` 0x6F3C60 Engagement_TestRecord, called from 0x719620 for each instance's query 0x53): a list of 0x8C-byte
+  records; +4 segment (−1 = the instance frame), +0x10 shape (0 sphere, 1 cylinder, 2 cylinder + facing cone 0x6F3A50 Engagement_TestFacingCone),
+  +0x14.. centre / radius / height in cm (× 3.1605 units), +0x28 cone heading and +0x2C coneHalfAngle half angle in degrees. The
+  switches' list is at physical record (+0xC8 physicalRecord) +0x70 defaultEngagementSet: +4 → records, +8 count (wall switch: cylinder r 175 h 200 centred
+  100 up, heading 0, ±95°). Script message 0x1B1 (`UseEngagementProperties`) picks a set from object data +0xA8 physicalSets / +0xAC engagementSetB.
+  [I] record +0x44 useDistance = how far out Lara stands (wall switches 135 units; her hand arc in `obj_pull_lever` centres 139
+  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); +0x48 unk48, +0x58 unk58, +0x60 unk60 [U]. [O] The stand
+  target (0x704730 Engagement_StartSwitchUse -> 0x6F4740 Engagement_ComputeStandPoint): the point of the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint; box 0x46AE20 Collision_BoxClosestPoint) and
   the shape's normal there, made horizontal. Wine: at `ma_ei_wall_switch_electric` 4525 she ends 174.0 out of its
   origin along its +X and 3.0 aside (box face 44.4 out, so 129.6 past the face).
 
 Ours:
 
-- Which switch (since 2026-11-10): the one whose kind-8 record she engages (`World::engaged`, the scan of 0x719520:
+- Which switch (since 2026-11-10): the one whose kind-8 record she engages (`World::engaged`, the scan of 0x719520 Lara_FindEngagementRecord:
   her three points against the record's cylinder and cone), not the nearest within 200 / 250 [I] as before. The
-  class-6 switches' record is the default set at physical record +0x70 (`physics::loadObjectPhysics`; in units:
+  class-6 switches' record is the default set at physical record +0x70 defaultEngagementSet (`physics::loadObjectPhysics`; in units:
   `ms_ei_switch_oneway_wall` / `ca_ei_switch_wall_autoreset` r 553.1, 632.1 high from the origin up, cone 95 degrees
   either side of its +X; `ma_ei_switch_wall_chapel` / `ms_ei_resetting_switch` r 790.1; `ma_ei_wall_switch_electric`
   r 553.1, cone 64 degrees about 15 off +X; `ar_ei_switch_oneway` r 632.1, 948.2 high, heading -89). The cone is
@@ -3504,7 +3504,7 @@ Ours:
   heading, normalised, absolute, against the half angle], so she engages a wall switch from in front of it, not standing on its
   origin. Uber objects named as switches whose sections carry engagement sets (the rune symbols
   `ar_uo_rune_wall_switch_*`, `ar_uo_rune_wall_swich_a`: one section, record r 553.1 / 632.1 high centred 158 under the
-  symbol, offered in state 1 only) are used through the section's record: trigger 20 with kind 8 (0x701310 ->
+  symbol, offered in state 1 only) are used through the section's record: trigger 20 with kind 8 (0x701310 Instance_PushPullGrab ->
   0x6D5AC0) starts the transition 1 -> 0 and the state event runs the script (vt 54 -> vt 55). An uber switch without
   any engagement set (l5 wall lever 7188 `ar_uo_wall_lever`, worked in the original by her hanging weight on its
   handle) and `script::Runtime` alone (no World) keep the reach rule [I]. Tests: `PhysicsRealData.SwitchesCarryOneUseRecord`,
@@ -3513,7 +3513,7 @@ Ours:
 - Using a switch: Lara's clip = the switch DRM's `obj_pull_lever`, else `obj_pushbutton`
   / `hosted_push_button`, else `interact` [I: by name; `obj_pull_fail` unused]. She is placed `useDistance` (record
   +0x44) out of the nearest point of the switch's solid collision boxes along that box face's horizontal normal, facing
-  it ([O] 0x6F4740's target; [I] the distance, the box queried at its centre height; Wine 4525: 174.0 / 3.0 aside, ours
+  it ([O] 0x6F4740 Engagement_ComputeStandPoint's target; [I] the distance, the box queried at its centre height; Wine 4525: 174.0 / 3.0 aside, ours
   179.4 / 1.6); without a solid box, `useDistance` out of its origin on her side of its local axis she is most along [I].
   She plays the clip in
   `State::Use` with the input locked (move, jump, drop, interact, grapple, weapons); Idle at its end. The use handler
@@ -3522,28 +3522,28 @@ Ours:
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
 - Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I].
-- Inserting a portable (pole into a pole hole) [O tru.exe]: carrying a portable, Lara's chart action 0x4D (0x716F30)
-  posts INSTANCE message 0x165 with her engaged object (Lara +0x854 +0xA0) to the portable she holds (+0x858). The
-  portable (0x6B5890) posts itself the anim-graph stimulus 0x20 (message 0x33, value "any"), attaches to the
-  receptacle by its 0x173 data (0x6B55D0) and posts 0x165 to it; the receptacle (0x6C2530) posts 0x20 to its own graph
+- Inserting a portable (pole into a pole hole) [O tru.exe]: carrying a portable, Lara's chart action 0x4D (0x716F30 Player_HandleAnimEvent)
+  posts INSTANCE message 0x165 with her engaged object (Lara +0x854 playerData_854 +0xA0) to the portable she holds (+0x858 heldPortable). The
+  portable (0x6B5890 Portable_MessageHandler) posts itself the anim-graph stimulus 0x20 (message 0x33, value "any"), attaches to the
+  receptacle by its 0x173 data (0x6B55D0 Portable_AttachToReceptacleMarker) and posts 0x165 to it; the receptacle (0x6C2530 AnimGraphObject_MessageHandler) posts 0x20 to its own graph
   and calls a script prototype with (Lara's engagement record, 5) [U: which]. 0x186 is the removal (stimulus 0x40),
-  0x17B the pick-up (stimulus 4, 0x6A6A20). The pole-hole levers' graphs (`ar_uo_phole_lever`, `ca_pt_phole_lever`)
+  0x17B the pick-up (stimulus 4, 0x6A6A20 Portable_PickUp). The pole-hole levers' graphs (`ar_uo_phole_lever`, `ca_pt_phole_lever`)
   have one transition each way: 0x20 into the "inserted" state, 0x40 back; `ar_pt_pole_a` has no graph. The levers'
-  joint marker (type 2: a cylindrical joint, 0x48F1D0 reads its degree of freedom 0 as a prismatic position) carries
+  joint marker (type 2: a cylindrical joint, 0x48F1D0 PhysJoint_GetDofPosition reads its degree of freedom 0 as a prismatic position) carries
   the hole; their range watches (`multibody` 79) are on that slider.
-  Removal [O]: Lara's chart action 0x50 posts 0x186 to her engaged object; the portable (0x6B5890) posts 0x186 to its
-  receptacle, takes stimulus 0x40 itself and is carried (as the pick-up: 0x6A6A20, 0x69AA50(1)). The receptacle
-  (0x6C2530, 0x165 and 0x186 alike) calls its script's instance prototype 67 = vt 49 (0x799900) with (the segment of
+  Removal [O]: Lara's chart action 0x50 posts 0x186 to her engaged object; the portable (0x6B5890 Portable_MessageHandler) posts 0x186 to its
+  receptacle, takes stimulus 0x40 itself and is carried (as the pick-up: 0x6A6A20 Portable_PickUp, 0x69AA50 Instance_SetCarried(1)). The receptacle
+  (0x6C2530 AnimGraphObject_MessageHandler, 0x165 and 0x186 alike) calls its script's instance prototype 67 = vt 49 (0x799900 ScriptObject_CallProto67_Engage) with (the segment of
   Lara's engagement record, 5) — l4_traprooms seal 5701's vt 49 tells its four keys apart by it (11 dark, 12 blades,
   13 fire, 14 crusher) — then posts 0x20 / 0x40 to its graph. Portables have no anim graph (their vt 19 / 20 do not
   run); the l2 / l4 poles' vt 57 therefore never runs from an insert.
-  Engagement records [O data, 0x6F3C60 / 0x719520]: 0x8C bytes, sets {id, -> records, count} at physical record +0x68
+  Engagement records [O data, 0x6F3C60 Engagement_TestRecord / 0x719520]: 0x8C bytes, sets {id, -> records, count} at physical record +0x68
   (anim-graph objects; class 6 without a list, the switches: the default set in the record itself at +0x70) / +0xA8
   (portables, class 50); +0 kind (4 pick up, 5 insert into, 8 use), +4 the HInfo marker
-  whose frame they are in (0x46DF20; -1 the instance), +0x10 shape (sphere / cylinder / cylinder + cone), +0x14 centre,
-  +0x20 radius, +0x24 height (cm x 3.1605), +0x28 / +0x2C cone heading / half angle (degrees, from +X), +0x6C -> u16
-  object ids / +0x70 count: holding a portable, a kind-5 record engages only if she holds one of those objects
-  (0x6F3BB0). Every receptacle in the game (survey of all objects): `ar_uo_phole_lever` (ar_pt_pole_a), `ca_pt_phole_lever`
+  whose frame they are in (0x46DF20 HInfo_GetMarkerMatrix; -1 the instance), +0x10 shape (sphere / cylinder / cylinder + cone), +0x14 centre,
+  +0x20 radius, +0x24 height (cm x 3.1605), +0x28 coneHeading / +0x2C coneHalfAngle cone heading / half angle (degrees, from +X), +0x6C neededObjects -> u16
+  object ids / +0x70 neededObjectCount count: holding a portable, a kind-5 record engages only if she holds one of those objects
+  (0x6F3BB0 Player_FindCarriedObject). Every receptacle in the game (survey of all objects): `ar_uo_phole_lever` (ar_pt_pole_a), `ca_pt_phole_lever`
   (ca_pt_pole_a), `sa_pt_pole_hole_a` (sa_pt_pole_a), `ma_pt_pole_hole` (ma_pt_pole_a), `ca_pt_phole` (ca_pt_pole_b),
   `sa_pt_phole_track` (sa_pt_pole_maproom), `ca_pt_keyhole_xibalba_exit` (ca_pt_key_xibalba_exit),
   `ms_ani_eye_puzzle_piece` (ms_pt_seafloor_key_a), `ca_ani_traproom_seal_b` (the four room keys), `sa_pt_kalis_crown`
@@ -3553,15 +3553,15 @@ Ours:
   `ar_ani_statue_arms` (sections 1 / 2, ar_pt_thor_gear), `ar_ei_gemhole` (ar_pt_arcticsea_gem).
   `portable_key_preinsert` holders have a graph (0x40 out, 0x20 back) but no record: they only give.
   Uber receptacles [O tru.exe]: every one of them is an uber object (class 79), each section its own instance. A
-  section answers query 0x53 (0x6D59C0) with its engagement set +0xD4: the section record's +0x40 at birth (0x6D60B0),
-  then whatever its states' entry actions 0x1D set (UberObjectSection_TR8 0x6D5EC0; 0x1E sets +0xD8) — the arms, gem
+  section answers query 0x53 (0x6D59C0 UberObjectSection_Query) with its engagement set +0xD4 engagementSet: the section record's +0x40 engagementSet at birth (0x6D60B0 UberObjectSection_TR8::UberObjectSection_TR8),
+  then whatever its states' entry actions 0x1D set (UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2; 0x1E sets +0xD8 unkD8) — the arms, gem
   holes, statue arms and throne offer their kind-5 record only in their waiting state and swap in a kind-0 (dead) set
   once filled; calendar_b's mask section offers it only in state 3. The portable posts 0x165 to the section Lara
   engages; the section's handler (0x6D5AC0, its jump table 0x11C-0x186) ties the portable to it from the constraint
-  record at section +0x4C (0x6B6440; its first byte is the model 0 marker, also query 0x173's attach point) and runs
-  0x6D4890(1): an idle section (no transition, not removed) starts its state's first transition with trigger 20 and
-  parameter 5, or trigger 22; 0x186 runs 0x6D4890(0): trigger 21 / 5 or 23 (no receptacle has one [O data]). No script
-  slot is called (the receptacles' vt 49 runs only for class-6 objects, 0x6C2530, and Lara's uses, 0x701310: message
+  record at section +0x4C constraintRecord (0x6B6440 RigidObject_CreatePhysics; its first byte is the model 0 marker, also query 0x173's attach point) and runs
+  0x6D4890 UberObjectSection_TriggerInsertRemove(1): an idle section (no transition, not removed) starts its state's first transition with trigger 20 and
+  parameter 5, or trigger 22; 0x186 runs 0x6D4890 UberObjectSection_TriggerInsertRemove(0): trigger 21 / 5 or 23 (no receptacle has one [O data]). No script
+  slot is called (the receptacles' vt 49 runs only for class-6 objects, 0x6C2530 AnimGraphObject_MessageHandler, and Lara's uses, 0x701310 Instance_PushPullGrab: message
   0x158 = trigger 20 with the record's kind, e.g. calendar push handles kind 1); the transitions' uber events reach the
   script's vt 54: arm 2059 vt 58, 2060 vt 59 (-> 2063 vt 56), calendar 6506 / 5477 vt 54. The shiva arms take a gem
   only lowered (state 1: 2 -> 4 by their command 0, which their vt 55 sends when grapple handle 2066 / 2065's events
@@ -3578,21 +3578,21 @@ Ours:
   of radius 632-948 [O data]; tru.exe's swim carry clips are not traced [I]).
   Push handles [O tru.exe]: kind-1 records (ca_uo_calendar(_b) section 1's set 528 at segments 10 / 20, section 0's
   set 540 once the headdress is in, the valgrind cog wheels' section 0): interact inside one puts Lara into her
-  PushPull state, whose entry posts 0x158 to the engaged section (0x701310); 0x6D5AC0 case 0x158 (record in the
-  section's current set, section idle) runs 0x6D4790: the transition with trigger 20 and parameter = the record's kind
-  (calendar section 1: 3 -> 1); letting go posts 0x14F (0x701350 -> 0x6D4810, trigger 21: 1 -> 5, the ring's hinge
+  PushPull state, whose entry posts 0x158 to the engaged section (0x701310 Instance_PushPullGrab); 0x6D5AC0 case 0x158 (record in the
+  section's current set, section idle) runs 0x6D4790 UberObjectSection_TriggerEngage: the transition with trigger 20 and parameter = the record's kind
+  (calendar section 1: 3 -> 1); letting go posts 0x14F (0x701350 Instance_PushPullRelease -> 0x6D4810 UberSection_TriggerRelease, trigger 21: 1 -> 5, the ring's hinge
   locked, back to 3 after 1.5 s). Ours (`World::pushUberHandle`): the stick pushes / pulls the joint moving the section
   (following fixed joints: the handles are fixed to the ring, which turns on hinge joint 2) so that her grip point
   moves at the push-block speed [I], and she moves with it, facing along the push. [I] No PushPull proxy body
-  (0x7358E0); kind 3 (also game-tracker message 0x1D) not used. larabase 35 (0x79A270 -> 0x6EE920, the calendars'
-  vt 54) stores a float in player +0x1240 [U: its reader].
+  (0x7358E0); kind 3 (also game-tracker message 0x1D) not used. larabase 35 (0x79A270 -> 0x6EE920 Lara_SetPullStrength, the calendars'
+  vt 54) stores a float in player +0x1240 pullStrength [U: its reader].
   Placed portables [O]: a portable's intro data starting with the instance reference 0x405 {u16 1, u16 uid} starts
-  inserted there (message 0x23 -> 0x6A6DC0 -> 0x165): l2_puzzleroom pole 2967 -> hole 2969, l2_maproom 2665 -> track
+  inserted there (message 0x23 -> 0x6A6DC0 Portable_PlaceInReceptacle -> 0x165): l2_puzzleroom pole 2967 -> hole 2969, l2_maproom 2665 -> track
   2664, l3_chapel 4823 -> 4824, l4_temple 5240 -> 5233, the gems and keys in their holders. The attach point is the
-  receptacle model's marker named by physical record +0x3C (query 0x173 -> 0x6B55D0); the level data's placed pairs lie
+  receptacle model's marker named by physical record +0x3C attachMarker (query 0x173 -> 0x6B55D0 Portable_AttachToReceptacleMarker); the level data's placed pairs lie
   on it (pole 2967 within 7 units of hole 2969's marker 713.8 up). [O decomp + Wine] The portable's 0x165 handler
-  (0x6B5890 -> 0x6B55D0, this = receptacle, args portable, marker, marker + 0x10) sets the portable's instance to the
-  receptacle's instance frame (+0x20 position, +0x30 Euler) x the marker (position, XYZ Euler at +0x10): the
+  (0x6B5890 Portable_MessageHandler -> 0x6B55D0 Portable_AttachToReceptacleMarker, this = receptacle, args portable, marker, marker + 0x10) sets the portable's instance to the
+  receptacle's instance frame (+0x20 position, +0x30 rotation Euler) x the marker (position, XYZ Euler at +0x10 rotation): the
   portable's own model origin lands on the marker, no offset, the lever is not lowered first. Wine, l5_valaskjalf_entryb
   (insert forced with INSTANCE_Post 0x165): lever 7189 at (16965.07, -16856.20, -4083.15) rot (0, 0, 90°) -> pole 7190
   at (16965.07, -16825.34, -2913.89), settling to -2913.13 within 0.5 s and staying there: lever + (0, 30.86, 1169.3
@@ -3604,17 +3604,17 @@ Ours:
   position]. In tru.exe an insert from 250 in front of 7189 (dx 0)
   fails: the insert record's cone (heading 90°, half-angle 90° in the lever frame) admits only her standing on the
   lever's world -X side.
-  Engagement [O tru.exe 0x719520, every frame]: Lara's query points are her position + z0, + step, + 2 x step, from
-  the last active category-3 shape of her sensor list (player +0x854: +0x6C entries of 0x60, +0x51 active; 0x715DD0:
-  z0 = shape +0x10 x 3.1605, step = shape +0x20 x 3.1605 / 2 for a type-1 shape, else one point). Wine (prologue and
-  l4_traprooms, standing): {+0x10 -25, +0x14 100, +0x20 225} -> -79.01, 276.54 and 632.10 above her feet; two more
+  Engagement [O tru.exe 0x719520 Lara_FindEngagementRecord, every frame]: Lara's query points are her position + z0, + step, + 2 x step, from
+  the last active category-3 shape of her sensor list (player +0x854: +0x6C entries of 0x60, +0x51 active; 0x715DD0 Lara_GetEngageQueryPoints:
+  z0 = shape +0x10 x 3.1605, step = shape +0x20 height x 3.1605 / 2 for a type-1 shape, else one point). Wine (prologue and
+  l4_traprooms, standing): {+0x10 -25, +0x14 unk14 100, +0x20 225} -> -79.01, 276.54 and 632.10 above her feet; two more
   category-3 shapes ({-125, 160, 250}, {150, 60, 90}) were inactive there [U: their states]. Per instance (query 0x53:
   an anim-graph object's set, a portable's +0xA8 sets, an uber section's current set) the first record of a nonzero
-  kind that admits her (0x6F3C60: carrying, only kinds 3 / 5 / 7; a record naming objects only while she carries one
+  kind that admits her (0x6F3C60 Engagement_TestRecord: carrying, only kinds 3 / 5 / 7; a record naming objects only while she carries one
   of them [I: tru.exe also accepts one in her inventory, 0x6F3BB0]) with a point inside counts; between instances
-  (0x704480) the lower |angle of the record frame's position off her facing| / pi + its horizontal distance^2 / the
+  (0x704480 Engage_CompareCandidates) the lower |angle of the record frame's position off her facing| / pi + its horizontal distance^2 / the
   larger of the two wins. [I] Not modelled: the overlap list the instances come from (sensor +0x7C) and the line of
-  sight check 0x6E7300 (kinds other than 5 and 8).
+  sight check 0x6E7300 Engage_CheckLineOfSight (kinds other than 5 and 8).
   Ours (`World::engaged`, `insertHeld`, `removeInserted`, `placePortables`, `tickInserted`): carrying, interact inserts
   into the receptacle she engages when its record is kind 5 and its graph takes 0x20 now (or it is an uber section).
   Empty-handed, interact on an inserted portable's kind-4 record takes it out; on a loose one's picks it up (portables
@@ -3622,10 +3622,10 @@ Ours:
   (`World::portableClass`: the four keys of the Xibalba trap houses, l4_traprooms 5878-5881, have a kind-4 record and a script whose
   native base is `instance` [O data]; before, Interact at them did nothing). Inserted portables sit at the attach marker; poles (longest axis >= 3 x the others) become horizontal
   poles; a receptacle whose script watches its joint slides down it under Lara hanging there (300 units/s to -600 [I]);
-  `multibody` 78 on it answers that slide in units: GetJointValue (0x4A9BB0 -> 0x4A5D90) reads a cylindrical joint's
-  (type 2) limit 1 as its linear position (0x4DA460, no conversion; limit 2 is its angle in degrees, a hinge's limit 1
+  `multibody` 78 on it answers that slide in units: GetJointValue (0x4A9BB0 Multibody_GetJointValue -> 0x4A5D90 Joint_GetLimitValueByType) reads a cylindrical joint's
+  (type 2) limit 1 as its linear position (0x4DA460 Joint_GetLinearPosition, no conversion; limit 2 is its angle in degrees, a hinge's limit 1
   degrees) [O decomp]. l4_ballcourt 6502's loop passes twice it to door 6505's `multibody` 77 limit 1, both ends — on
-  the door's own cylindrical joint (marker kind 2, its Z pointing down) a linear limit (0x4A5C40 takes limit 1 of type
+  the door's own cylindrical joint (marker kind 2, its Z pointing down) a linear limit (0x4A5C40 Joint_ConvertLimitValue takes limit 1 of type
   2 as is) — so the door rises twice the lever's drop (ours: kinematically, pinned at its limit, which starts 0..0)
   [O decomp; I: marker kind = joint type, the slide numbers].
   Receptacles get their graph also without a `modifiable` member or a script (l4_temple holes 5230-5232) and start empty
@@ -3638,7 +3638,7 @@ Ours:
   and arms' later states wait for the other sections / their own joint watches; not traced to a gate).
   Saved (objects `inserted`, `insertedSections`, `slides`, `placed`; uber sections carry their set). Not done: the
   insert / remove clips (`hosted_insert` / `hosted_remove` in the portable DRMs, "Carried objects"), the lever's Havok slide numbers (no Wine measurement), l2_maproom's track slide, the
-  uber transitions' condition check (0x4D0E10) on insert.
+  uber transitions' condition check (0x4D0E10 UberTransition_CheckCondition) on insert.
 
 Test: `GameReal.LaraPlaysInteractionClips` (switch 4525: State::Use with `use:2605` where tru.exe stands her, within
 6 units, while the use event fires; block 6504: grab, push clip, Lara moves with the block, release).
@@ -3677,37 +3677,37 @@ positions). Placed enemy intros, generators (→ spawned object) and the tilted 
   l7_thin_ice, l7_yggdrasil_end) and the doppelganger (`co_doppelganger` cinematic props only; no `lara_doppelganger`
   object exists, tru.exe only names it as a costume string). So there is no doppelganger or Amanda fight, and the
   Kraken / Natla encounters are scripted set pieces (docs/PROGRESSION.md), not enemy AI.
-- Enemy objects: ObjectBase oflags2 (+4) bit 0x400000 selects the "enemy" object family (tru.exe 0x5BF0E0 → family
-  table 0x8ABA28 entry 14: init 0x63C190 (via 0x63C530), message 0x6164D0 (via 0x6187C0)). Sharks are in it too.
-- Generators: ObjectBase +0xDE u16 = spawned object (mayan_thrall_pool_generator → 600 `mayan_thrall`, others → bats,
+- Enemy objects: ObjectBase oflags2 (+4) bit 0x400000 selects the "enemy" object family (tru.exe 0x5BF0E0 OBTABLE_SelectObjectFamily → family
+  table 0x8ABA28 g_ObjectFamilyTable entry 14: init 0x63C190 Enemy_Init (via 0x63C530), message 0x6164D0 Enemy_ProcessMessage (via 0x6187C0)). Sharks are in it too.
+- Generators: ObjectBase +0xDE spawnedObject u16 = spawned object (mayan_thrall_pool_generator → 600 `mayan_thrall`, others → bats,
   spiders, tarantulas).
 
-### Enemy data (ObjectBase +0xC8, the instance+0x50 block 0x63C190 reads)
+### Enemy data (ObjectBase +0xC8, the instance+0x50 block 0x63C190 Enemy_Init reads)
 
 | Offset | Meaning | Evidence |
 |---|---|---|
-| +0x00 | magic 0xDAF00018 | [O] 0x63C190 bails without it |
+| +0x00 | magic 0xDAF00018 | [O] 0x63C190 Enemy_Init bails without it |
 | +0x04 | class: 1 bats/sharks, 3 cats, 4 soldiers, 7 spiders, 8 thralls | [O] values; meaning [I] |
-| +0x0C | byte: behaviour-tree vtable choice (0x8ACF90..A8): 0 soldiers, 1 cats, 2 bats + sharks (flyer: EnemyState_FlyerMove RTTI), 3 thralls | [O] 0x63C190, values |
+| +0x0C | byte: behaviour-tree vtable choice (0x8ACF90..A8): 0 soldiers, 1 cats, 2 bats + sharks (flyer: EnemyState_FlyerMove RTTI), 3 thralls | [O] 0x63C190 Enemy_Init, values |
 | +0x20 | component list head (next +0x1C); each field below is read from the first node where it is non-null | [O] getters 0x614400..0x614940 |
 | +0x2C | 94.8 (0.3 m) on all types | [O] value; [I] body radius |
-| +0x3C, +0xA0 | 1264 (4 m), 60° | [O] used as a vertical tolerance (0x6497C0, 0x67B610) and a tilt limit (0x620500) |
-| node +0x20 | weapon `{u16 +2 object, s16 +8, f +0x10}`: poacher/long_range 114 `wp_akrifle`, −75, 100 | [O] 0x614400 → 0x614950 attaches it |
-| node +0x30 / +0x34 / +0x38 | senses: default / mode 2 / combat (layout below) | [O] 0x614490/0x6144C0/0x6144F0, modes FUN_0063F7F0 |
-| node +0x3C | health block {easy, normal, hard, +0xC} | [O] 0x620CC0 → 0x6E77B0 by difficulty 0x6E7710 (≤ 0 → normal) into comp+0x2C64 |
+| +0x3C, +0xA0 | 1264 (4 m), 60° | [O] used as a vertical tolerance (0x6497C0 Enemy_CheckVerticalTolerance, 0x67B610 Enemy_CheckTargetVerticalRange) and a tilt limit (0x620500 Enemy_TryTiltLimitedAction_guess) |
+| node +0x20 | weapon `{u16 +2 object, s16 +8, f +0x10}`: poacher/long_range 114 `wp_akrifle`, −75, 100 | [O] 0x614400 EnemyData_GetWeaponRecord → 0x614950 EnemyWeapon_Attach attaches it |
+| node +0x30 / +0x34 / +0x38 | senses: default / mode 2 / combat (layout below) | [O] 0x614490 EnemyData_GetDefaultSenses/0x6144C0 EnemyData_GetMode2Senses/0x6144F0 EnemyData_GetCombatSenses, modes 0x63F7F0 EnemySenses_SetMode |
+| node +0x3C | health block {easy, normal, hard, +0xC} | [O] 0x620CC0 Enemy_GetMaxHealth → 0x6E77B0 HealthBlock_GetForLevel by difficulty 0x6E7710 Tailoring_GetEnemyHealthLevel (≤ 0 → normal) into comp+0x2C64 |
 | node +0x44 / +0x4C | pointers to sleep / investigate senses | [O] |
-| node +0x64 | death record (below), with the regenerate fields | [O] 0x614610, EnemyState_Death 0x66C500, 0x67ED20 |
-| node +0x68..+0x9C | attack records (below) | [O] 0x642D80, EnemyState_Fire 0x666D10/0x666EB0 |
-| node +0xE4 | `"Sidestep"` behaviour parameters `{300, ptr, 948.2/790.1, 60/100, …}` — not senses | [O] FUN_00623000 |
+| node +0x64 | death record (below), with the regenerate fields | [O] 0x614610 EnemyData_FindDeathRecord, EnemyState_Death 0x66C500 EnemyState_Death_vf7, 0x67ED20 EnemyState_RegenerateDeath_vf7 |
+| node +0x68..+0x9C | attack records (below) | [O] 0x642D80 EnemyAttack_ApplyHit, EnemyState_Fire 0x666D10 EnemyState_Fire_vf7/0x666EB0 EnemyState_Fire_vf9 |
+| node +0xE4 | `"Sidestep"` behaviour parameters `{300, ptr, 948.2/790.1, 60/100, …}` — not senses | [O] 0x623000 Enemy_TrySidestep |
 
-Clip refs in the records are `{s16 type, s16 idx}`: type 1 → ObjectBase +0x60 table (count +0x5C, 0x24-byte entries),
-entry +4 → s16 animation-list index (FUN_00626F10, FUN_004325d0) [O]; type 2 refs (anim requests) are not resolved [U].
+Clip refs in the records are `{s16 type, s16 idx}`: type 1 → ObjectBase +0x60 clipTable table (count +0x5C clipCount, 0x24-byte entries),
+entry +4 → s16 animation-list index (0x626F10 Enemy_SetAnimSlotClip, 0x4325D0 ObjectBase_GetAnimEntry) [O]; type 2 refs (anim requests) are not resolved [U].
 
-Senses record [O] (EnemySense 0x664E80 → 0x664B20): seen = inside the eye cone (s16 range/yaw°/pitch° at +0x10/+0x12/
-+0x14, each falling back to +4/+6/+8 when negative; FUN_0064CF10) **or** a body cone (+4/+6/+8, +0xA/+0xC/+0xE;
-0x60DBA0), then a line-of-sight ray (0x493330, mask 0x42C13AB) unless byte +0x44 is set. +0x20 = lose-track distance
-(2528), +0x24 awareness falloff [I], +0x3A..+0x40 [U]. Combat enter (0x610430) switches to the combat record, exit
-(0x610470) back.
+Senses record [O] (EnemySense 0x664E80 EnemySense::Update → 0x664B20 EnemySense_TestTarget): seen = inside the eye cone (s16 range/yaw°/pitch° at +0x10 eyeRange/+0x12 eyeYaw/
++0x14 eyePitch, each falling back to +4/+6/+8 when negative; 0x64CF10 Enemy_InEyeCone) **or** a body cone (+4/+6/+8, +0xA bodyCone2A/+0xC bodyCone2B/+0xE bodyCone2C;
+0x60DBA0 Enemy_InBodyCone), then a line-of-sight ray (0x493330 COLLIDE_RayQuery, mask 0x42C13AB) unless byte +0x44 skipLineOfSight is set. +0x20 loseTrackDistance = lose-track distance
+(2528), +0x24 awarenessFalloff awareness falloff [I], +0x3A..+0x40 [U]. Combat enter (0x610430 EnemyBehavior_Combat::Enter) switches to the combat record, exit
+(0x610470 EnemyBehavior_Combat::Exit) back.
 
 | Type, record | Eye cone | Body cone A | Body cone B | No ray |
 |---|---|---|---|---|
@@ -3717,9 +3717,9 @@ Senses record [O] (EnemySense 0x664E80 → 0x664B20): seen = inside the eye cone
 | bat_enemy default / combat | 6321 / 4740, 180° / 90° | 3792 / 4740, 180° / 90° | — | yes |
 | shark_blueshark default | 11378 / 180° / 180° | 6321 / 180° / 90° | 2370 / 180° / 90° | yes |
 
-Attack record [O]: clip refs +0x78 (blow), +0x7C (per-shot), +0x84 (follow-up); damage +0x154 × 0x6460C0 [I ≈ 1] with
-type +0x158 (second hit +0x164/+0x168, unused by our types); s16 +0x13E shots per burst, +0x144 gap, +0x13A start delay
-(enemy-clock counts, unit not found: [I] 1/30 s); +0x34 cooldown ([I] ms); byte +0x1F0 maximum yaw (°) before turning.
+Attack record [O]: clip refs +0x78 blowClip (blow), +0x7C shotClip (per-shot), +0x84 followUpClip (follow-up); damage +0x154 damage_154 × 0x6460C0 EnemyAttack_GetDamageScale [I ≈ 1] with
+type +0x158 damageType (second hit +0x164 secondDamage/+0x168 secondDamageType, unused by our types); s16 +0x13E shotsPerBurst shots per burst, +0x144 shotGap gap, +0x13A startDelay start delay
+(enemy-clock counts, unit not found: [I] 1/30 s); +0x34 cooldown ([I] ms); byte +0x1F0 maxYaw maximum yaw (°) before turning.
 Poacher: +0x68 fire 75 × 3, gap 5, delay 30, 7000, `combat_stand_burstfire_2` → `reload2`, yaw 10°; +0x6C (type-2 shot
 ref); +0x70 fire 75 × 3, gap 5, delay 5, 8000, `combat_crouch_burstfire` → `reload2`; melee +0x80 `kick_forward`,
 +0x84 `rifle_bash`, +0x88 `rifle_bash_b`, 100 type 1. Panther: +0x80/+0x84 `simple_attack_90_right` 100 type 1,
@@ -3727,24 +3727,24 @@ ref); +0x70 fire 75 × 3, gap 5, delay 5, 8000, `combat_crouch_burstfire` → `r
 type 2, +0x94 `lunge_attack_forward` 125 type 2, +0x98 `stun_attack2` 100 type 2, +0x9C `attack_overcover_high` 150
 type 2. Bat: +0x80 `attach_bite_loop` 75 type 0, cooldown 10000. Thralls: none. Sharks: none.
 
-Death record [O] (node +0x64; poacher and panther identical apart from the clips): timer s16 +0x1C = 120, +0x46,
-+0x4C impulse; count +0xC8 of 0x14-byte entries at +0xCC `{clip ref, s32 min, s32 max, category, flag}` (min / max:
-the ragdoll delay in counts, docs/formats/PHYSICS.md "Ragdolls"). FUN_00642210 takes the
+Death record [O] (node +0x64; poacher and panther identical apart from the clips): timer s16 +0x1C = 120, +0x46 chunkObject,
++0x4C impulse; count +0xC8 deathEntryCount of 0x14-byte entries at +0xCC deathEntries `{clip ref, s32 min, s32 max, category, flag}` (min / max:
+the ragdoll delay in counts, docs/formats/PHYSICS.md "Ragdolls"). 0x642210 EnemyDeath_PickClip takes the
 attacker's angle relative to the heading: category 1 front (±45°), 3 left, 5 back, 7 right; falls back to front/back
-by ±90°, then front; picks randomly among matching entries with the requested flag (FUN_00642170) and turns the heading
+by ±90°, then front; picks randomly among matching entries with the requested flag (0x642170 EnemyDeath_PickRandomEntry) and turns the heading
 for 3/5/7 (a − 90°, a + 180°, a + 90°). Poacher: 3/7 `death_shot_3`, 5 `death_shot_back`, 1 a type-2 ref, flag 3
 `death_placed_shot`, flag 7 `hosted_enemy_vault`. Panther: 5 `hitreact_thrown_forward`, 1 a type-2 ref, flag 3
 `death_adren`, flag 5 `death_running`, flag 7 `hitreact_thrown_forward`. Bat: 1 `death`. After the timer the exe
-hands the body to physics: the chunk object (+0x46, thralls; 0x696F90 budget check → impulse +0x4C via 0x696A60) or
-its ragdoll (0x617EE0 → 0x60EF50 → 0x4F1920) [O]; both implemented (docs/formats/PHYSICS.md "Ragdolls").
+hands the body to physics: the chunk object (+0x46, thralls; 0x696F90 ChunkDoll_TryStart budget check → impulse +0x4C via 0x696A60 ChunkDoll_ApplyHitImpulse) or
+its ragdoll (0x617EE0 Enemy_DeathRagdollOnce → 0x60EF50 Enemy_TryStartRagdoll → 0x4F1920 Ragdoll_Build) [O]; both implemented (docs/formats/PHYSICS.md "Ragdolls").
 
-Regenerate (death record +0x20..+0x70; tru.exe EnemyRegenerateData 0x67ED20, decision 0x620380, hit filter
-0x682490) [O]: +0x20 / +0x24 clip refs (fall, get up), +0x28 time (counts; [I] 1/30 s), +0x64 count of 0xC-byte
-entries at +0x68 `{class (-1 any), type (0 any), flag}`. A lethal hit whose message +0x50 class / +0x64 type matches an
-entry (0x67F040; needs a ref at +0x22 or +0x26) enters the regenerate state: full health at once (0x620CC0 →
-0x637850), the fall clip, lying, then the get-up clip; any other lethal hit kills. While down, matching hits are
-absorbed (0x682490 → 0x613BE0 only posts 0x3E to its attachments); others damage the full-health body normally.
-Hit class / type come from Lara's ammo record +0x20 / +0x24 (0x6C64D0 → 0x63C9B0): pr_handgun / uzi / akrifle bullet
+Regenerate (death record +0x20..+0x70; tru.exe EnemyRegenerateData 0x67ED20 EnemyState_RegenerateDeath_vf7, decision 0x620380 Enemy_RegenerateDecideOnLethalHit, hit filter
+0x682490 EnemyState_RegenerateDeath::FilterHit) [O]: +0x20 regenFallClip / +0x24 regenGetUpClip clip refs (fall, get up), +0x28 regenTime time (counts; [I] 1/30 s), +0x64 regenFilterCount count of 0xC-byte
+entries at +0x68 regenFilters `{class (-1 any), type (0 any), flag}`. A lethal hit whose message +0x50 damageClass class / +0x64 damageType type matches an
+entry (0x67F040 Enemy_HitMatchesRegenerate; needs a ref at +0x22 or +0x26) enters the regenerate state: full health at once (0x620CC0 Enemy_GetMaxHealth →
+0x637850 EnemyHealth_Set), the fall clip, lying, then the get-up clip; any other lethal hit kills. While down, matching hits are
+absorbed (0x682490 EnemyState_RegenerateDeath::FilterHit → 0x613BE0 Enemy_IsRegenAbsorbableHit only posts 0x3E to its attachments); others damage the full-health body normally.
+Hit class / type come from Lara's ammo record +0x20 hitClass / +0x24 hitType (0x6C64D0 Weapon_HitscanHit → 0x63C9B0 HitMessage_Build): pr_handgun / uzi / akrifle bullet
 0 / 1, pr_shotgunbullet 2 / 1, pr_thorbolt 13 / 3.
 
 | Type | Fall → get up | Time | Entries | So |
@@ -3752,7 +3752,7 @@ Hit class / type come from Lara's ammo record +0x20 / +0x24 (0x6C64D0 → 0x63C9
 | viking_thrall, mayan_thrall | `death` → `death_reanimate` (5.4 s) | 450 (15 s) | {any, 1}, {1}, {2}, {10} | bullets, blows, [I] grenades knock down; Mjolnir kills |
 | yeti_thrall | `death_standing` → `regenerate_01` | 210 (7 s) | {any, 1}, {1}, {2} | as above, but grenades kill [I] |
 | panther_thrall | type-2 ref (ours: role `death_static`) → `death_thrall_regen` | 400 (13.3 s) | {any, 1}, {1}, {2} | as viking |
-| others | none (+0x28 = 150 unused) | | | die |
+| others | none (+0x28 deathRegenTime = 150 unused) | | | die |
 
 Normal hit points [O]: cat_panther / panther_thrall 700, tiger / poacher / giant_albino_tarantula / viking_thrall /
 shark_blueshark 500, merc 450, mayan_thrall 350, shark_greenland 800, yeti_thrall 1100, bat / small spiders 2.
@@ -3779,19 +3779,19 @@ snap 70 up / 140 down (a floor inside the lower half of the body lifts it: ballc
 its floor [O]) [I], gravity, ledge avoidance (no step leaving > 300 of drop ahead); never closer to Lara than both
 radii. Panther `run_forward_2` root speed 2323 units/s [O].
 
-- Soldiers (armed: node +0x20 weapon, a fire record with a resolved shot clip; poacher, poacher_long_range, merc):
+- Soldiers (armed: node +0x20 componentListHead weapon, a fire record with a resolved shot clip; poacher, poacher_long_range, merc):
   seeing Lara inside the combat eye range (poacher 5720) they stand (`idle_combat_stand`), turn to her and, within the
   record's max yaw, enter fire: wait the start delay, start the per-shot clip and fire the burst's shots `gap` apart;
-  then the follow-up clip (`reload2`) and the record's cooldown, rotating through the fire records (poacher +0x68,
-  +0x70). Each shot is a ray from the muzzle [O] (its gun's shot origin, the wp_akrifle on the poacher's marker −75; eye
+  then the follow-up clip (`reload2`) and the record's cooldown, rotating through the fire records (poacher +0x68 attackRecordsStart,
+  +0x70 fireRecord1). Each shot is a ray from the muzzle [O] (its gun's shot origin, the wp_akrifle on the poacher's marker −75; eye
   height one radius ahead [I] for a type without one) at Lara's chest; [I] 35 % of shots
   (per-enemy LCG seeded by uid) aim 1.5–3 of her radii aside; it stops at the first wall (line of fire: no damage) or
-  Lara's capsule (cylinder), which takes rec+0x154 (75, light). Lara out of range or out of sight: they run
+  Lara's capsule (cylinder), which takes rec+0x154 shotDamage (75, light). Lara out of range or out of sight: they run
   (`combat_run_forward`) to where she was; within 474 [I]: the melee blow (`rifle_bash`, 100). Mercs: guard zones,
   cover, squad alerts and barks below. The rifle (`wp_akrifle`) is not drawn: model 0 has no gun, the skeleton's bones
   are unnamed and the hand bone was not found [U]; it is attached by an EnemyWeapon process (3 per enemy, plus one
-  EnemyHealthPack; 0x634020 → 0x616FE0 / 0x617040; update 0x62E3E0 births object +0x28 at marker +0x2C through 0x622BF0
-  and posts 0x17B) [O], and a dead soldier's body gives its rounds (World::collectPickups, the 0x6F5E70 below-max
+  EnemyHealthPack; 0x634020 EnemyAI_Construct → 0x616FE0 EnemyWeapon_Construct / 0x617040 EnemyHealthPack_Construct; update 0x62E3E0 births object +0x28 at marker +0x2C through 0x622BF0 Enemy_BirthObjectAtMarker
+  and posts 0x17B) [O], and a dead soldier's body gives its rounds (World::collectPickups, the 0x6F5E70 Player_PickupAmmoOrHealthPack below-max
   rule) [I: our pickup at the body]. No grenades: no merc / poacher has a throw clip or a grenade record; their
   grenade classes are reactions to Lara's (EnemyBehavior_ReactGrenadeAttach, `hitreact_stickygrenade`) [O].
 - Crawlers (enemy data class 5 `naga_red`, 6 `naga_green`, 7 spiders): an intro whose rotated up axis has z < 0.5
@@ -3806,7 +3806,7 @@ radii. Panther `run_forward_2` root speed 2323 units/s [O].
   (EnemyState_CornerWalk* / CornerJump*, the spiders' `concave_*` / `convex_*` transition clips), not decoded; ours
   plays no transition clip. The spiders' lairs (`idle_lair` / `exit_lair`) are not modelled.
 - Nagas [O data]: roles `idle_passive`, `idle_aggressive`, `walk_forward1`, `run_forward2`, `simple_attack1` (red
-  175, green 125: their +0x80 records), `hit_react_medium_front`, `dead_shot_front`; tranquilizer sleep
+  175, green 125: their +0x80 attackRecord records), `hit_react_medium_front`, `dead_shot_front`; tranquilizer sleep
   `tranq_sleep_start` / `tranq_sleep_loop`, waking with `rest_to_idle` [I: no sleep end clip]. The green naga's +0x88
   record (`spit_attack`, 150, type 15) is a ranged blow [I]: out of melee reach and within 2528 units (8 m, the
   lose-track distance) with Lara in sight, once per its record cooldown; it hits in the clip's hit window if she is
@@ -3819,7 +3819,7 @@ radii. Panther `run_forward_2` root speed 2323 units/s [O].
   (`attack_bite`) within radius + 150, hitting within radius + 250, damage of the bat record (75) once per 1.5 s [I]
   (the latch `attach_bite_loop` and its 10 s cooldown are not used); dead: `death` then gravity to the floor.
   EnemyState_FlyerMove's numbers were not read.
-- Death clip as FUN_00642210 (above) with flag 3 on a head shot (`Hit::headshot`), 5 when hit while running, else 0
+- Death clip as 0x642210 EnemyDeath_PickClip (above) with flag 3 on a head shot (`Hit::headshot`), 5 when hit while running, else 0
   [I]; first matching entry instead of a random one; type-2 entries are skipped, so a plain front kill plays the role
   clip (`death_static`, `death_shot`). Once the clip is done the body becomes a Jolt ragdoll (every enemy object with
   ragdoll data except sharks; docs/formats/PHYSICS.md "Ragdolls"), which falls off ledges and down stairs and freezes
@@ -3837,9 +3837,9 @@ radii. Panther `run_forward_2` root speed 2323 units/s [O].
 | Attack start / reach | 474 / 632; flyers radius + 150 / + 250 | [I] |
 | Blow damage | the record whose clip we play: panther 50 (`simple_attack_static1`), poacher 100 (`rifle_bash`), bat 75; type 2 → heavy, else light | [O]; thralls 120 [I] |
 | Hit window | 35–60 % of the attack clip, 0.5 s cooldown (bats 1.5 s); the records' +0x34 cooldowns are used for fire only, as we play one melee attack | [I] |
-| Shots | rec+0x154 per hit; shots/gap/start delay from the record in 1/30 s; cooldown rec+0x34 ms | [O] values; units [I] |
+| Shots | rec+0x154 shotDamage per hit; shots/gap/start delay from the record in 1/30 s; cooldown rec+0x34 ms | [O] values; units [I] |
 | Stagger | after `block +0xC` damage (panther 80); 0 (thralls, spiders, sharks) = never; a reaction is not restarted by hits during it | [I] |
-| Generator trigger | Lara within 2528 (8 m), ±2000 z, once | [I] the real trigger is scripted/EnemySpawnData 0x614FB0 [U] |
+| Generator trigger | Lara within 2528 (8 m), ±2000 z, once | [I] the real trigger is scripted/EnemySpawnData 0x614FB0 EnemySpawnData::Update [U] |
 
 Checkpoints and streaming: a death restores the checkpoint save ("Checkpoints and respawn"), so every enemy is back
 as that save holds it (`World::restoreEnemies`): dead ones dead, the others where they were at that moment, generator
@@ -3847,8 +3847,8 @@ spawns included. `Enemies::checkpoint()` / `Enemies::reset()` (the dead-at-check
 placement with full health, generators re-armed) remain for a World without units. Generator spawns are stashed with
 their generator's uid when their unit streams out and re-spawned when it streams back in.
 
-Sharks [O]: enemy family, class 1, behaviour 2 (the CreatureVolumetric tree 0x612BD0, as bats), health 500 / 800,
-senses above, death record with four type-2 entries, no attack records (+0x68..+0x9C); clips
+Sharks [O]: enemy family, class 1, behaviour 2 (the CreatureVolumetric tree 0x612BD0 EnemyBehaviorTree_CreatureVolumetric::Build, as bats), health 500 / 800,
+senses above, death record with four type-2 entries, no attack records (+0x68..+0x9C attackRecordsEnd); clips
 `swim_forward_slow/medium/fast`, `burst_attack`, `bite_2` (blueshark), `death` (8 s), `death_float_loop`. They spawn,
 swim in 3D with sphere collision inside their type-10 water box, bite, and die into the floating loop.
 `AiReal.SharksSpawnSwimBiteAndDie` verifies populations (placed at the unit load, then with the dormant ones born) and
@@ -3858,12 +3858,12 @@ Shark reach and passes (OU-CMB-003; tru.exe under Wine 2026-11-19, `tools/wine-r
 traces in `openunderworld-work/w2/SharkAi6/s1`, `s2`):
 - [O Wine] Treading at the yacht and in open water, 300 s each (her origin 62 .. -386 in our frame on tru.exe's waves):
   no bite. The sharks' sense of her stays set (flags 0x80F7: seen) but they run EnemyBehavior_Search (SearchToPossiblePos
-  / SearchToLastKnownPos), never Close / Circle; 4020 keeps its patrol 13 km off. Guard zones: none (AI +0x2C90 count
+  / SearchToLastKnownPos), never Close / Circle; 4020 keeps its patrol 13 km off. Guard zones: none (AI +0x2C90 guardZoneCount count
   0; region AI +0x3EB8 unbounded).
-- [O] Why: Close (vftable 0x856B3C), Circle (can-run 0x6298C0) and CloseCombat (0x6391F0) need her reachable: 0x660640 →
-  0x64A5B0 projects her position into the shark's NavPower 3D space (AI +0x5030, a bfx Mover3D made by 0x637B20 from
-  node +0x154 at its birth) and accepts it only when the nearest point is within enemy data +0x84 (948.2) across and
-  +0x88 (395.1) up / down.
+- [O] Why: Close (vftable 0x856B3C), Circle (can-run 0x6298C0 EnemyBehavior_Circle::CanRun) and CloseCombat (0x6391F0 EnemyBehavior_CloseCombat_CanRun) need her reachable: 0x660640 Enemy_IsTargetReachable →
+  0x64A5B0 Enemy_SwimSpaceNearestPointInReach projects her position into the shark's NavPower 3D space (AI +0x5030, a bfx Mover3D made by 0x637B20 Enemy_CreateNavSpaceMover3D from
+  node +0x154 navSpace at its birth) and accepts it only when the nearest point is within enemy data +0x84 navReachHorizontal (948.2) across and
+  +0x88 reachHeight (395.1) up / down.
 - [O Wine] The space's top: shark origins never above 892.2 under the sea volume's top (one sample 740, mid-pass);
   pinned 500 under the top she is engaged (Close / Circle), treading down to 494 under (origin -386) she is not:
   892.2 - 395.1 = 497.1 [O] matches.
@@ -3872,34 +3872,34 @@ traces in `openunderworld-work/w2/SharkAi6/s1`, `s2`):
   pass every 14 s per shark (29 in 408 shark-seconds). 6 bites of 200 (first 25.7 s after a cold dive, 13 .. 21 s
   pinned; none at 500 under); every Close phase that came within 370 of her bit, none of those that stopped 580 .. 3500
   away. At the bites the shark's origin was 0 .. 172 under hers and 196 .. 367 across (196 .. 405 apart). Swim speeds
-  (medians): Close 1780, Circle 1492, Search 1196 units/s. The enemy clock (0xECFAF0) runs 30.0 counts/s.
-- [O] What alternates Close and Circle: EnemyBehavior_CloseCombat (vftable 0x8580EC; start 0x627F00, update 0x63A4C0)
-  keeps a slot timer (CloseCombat +0x1C .. +0x40). 0x6108A0 rolls a slot of combat record (node +0xCC) s32 +4 .. +8 counts
+  (medians): Close 1780, Circle 1492, Search 1196 units/s. The enemy clock (0xECFAF0 g_EnemyClock) runs 30.0 counts/s.
+- [O] What alternates Close and Circle: EnemyBehavior_CloseCombat (vftable 0x8580EC; start 0x627F00 EnemyBehavior_CloseCombat::Start, update 0x63A4C0)
+  keeps a slot timer (CloseCombat +0x1C slotTimer .. +0x40). 0x6108A0 EnemyBehavior_CloseCombat_RollSlot rolls a slot of combat record (node +0xCC combatRecord) s32 +4 .. +8 counts
   (blueshark 60 .. 120 = 2 .. 4 s) at the start and whenever the last one ran out, then r = rand % 101: below record byte
-  +0xC its Circle child's (found by type, 0x610320) timer gets 0 and its Sidestep child's (0x674270) the slot; below +0xC +
-  +0xD the reverse; else both (blueshark 50 / 50). A behaviour whose timer runs bids -1, else -2 (Circle 0x635E40 via
-  0x60E350). Circle's own timer (0x628F00 / 0x629BC0: record s16 +0xBE .. +0xBC) is 0 .. 0 for both sharks. Circle can
-  run while she is reachable and the shark is between record +0xD8 (0) and +0xDC (63211) of its circle point
-  (0x6298C0, 0x60D7F0). A shark has no sidestep clips: [I] its Sidestep slots are passes (Close), as the traces show.
+  +0xC its Circle child's (found by type, 0x610320 EnemyBehavior_FindCircleChild) timer gets 0 and its Sidestep child's (0x674270 EnemyBehavior_FindSidestepChild) the slot; below +0xC +
+  +0xD the reverse; else both (blueshark 50 / 50). A behaviour whose timer runs bids -1, else -2 (Circle 0x635E40 EnemyBehavior_Circle::GetBid via
+  0x60E350 EnemyBehavior_SlotTimerRunning). Circle's own timer (0x628F00 EnemyBehavior_Circle::Start / 0x629BC0 EnemyBehavior_Circle::Update: record s16 +0xBE circleTimerMin .. +0xBC circleTimerMax) is 0 .. 0 for both sharks. Circle can
+  run while she is reachable and the shark is between record +0xD8 circleMinDist (0) and +0xDC circleMaxDist (63211) of its circle point
+  (0x6298C0 EnemyBehavior_Circle::CanRun, 0x60D7F0 Vec3_WithinDistance). A shark has no sidestep clips: [I] its Sidestep slots are passes (Close), as the traces show.
   Runs of one child merge, so passes come once per ~12 s (one slot in four starts a run) and last one or two slots.
 - Ours: `Enemy::reachable` (aquatic): her origin under the water box's top - `kSwimCeiling` (892.2) + `reachHeight`
-  (enemy data +0x88); out of reach she counts as unseen [I: tru.exe searches, ours idles / patrols]. Sharks swim no higher
-  than that top - 892.2. In reach: `Enemy::closeCombatSlot` / `nextSlot` roll the CloseCombat slots as 0x6108A0 (both
+  (enemy data +0x88 reachHeight); out of reach she counts as unseen [I: tru.exe searches, ours idles / patrols]. Sharks swim no higher
+  than that top - 892.2. In reach: `Enemy::closeCombatSlot` / `nextSlot` roll the CloseCombat slots as 0x6108A0 EnemyBehavior_CloseCombat_RollSlot (both
   record values read, `EnemyTuning::closeTime` / `slotShare`); a Circle slot is `Mode::Circle` at [O] 4164 and 1492 /
   1780 of its speed, any other a pass (`Mode::Chase`). [I calibrated] one pass in 6 / 29 comes in to bite (how near
   tru.exe's Close path comes is a NavPower 3D move not decoded); the others swim by her at [O] 580 until their slot ends.
-  Bite range [O Wine] origin to origin: 370 to start, 405 to land. Bite damage: node +0xC4 record +0x50 (blueshark 200 =
+  Bite range [O Wine] origin to origin: 370 to start, 405 to land. Bite damage: node +0xC4 swimRecord record +0x50 (blueshark 200 =
   the measured bite; greenland 300; its reader for the bite not traced). Speed: 1780 [O Wine] (the blueshark's swim
   clips carry no root travel). Test `AiReal.CliffclimbSharksSpareATreadingLara`: treading 300 s at both points and in a
   -380 trough, no bite and no shark engaged; 500 under engaged (no bite: a shark origin stays 392+ under hers); 800 /
   950 / 1100 under, twelve rolls of 300 s: 0.98 bites a minute per engaged shark (tru.exe 0.78), a pass per 11.6 s
   (14), first bite median 36.2 s (13 .. 26), Circle median 4 .. 6 s (7.0).
-- Presence [O]: l2_cliffclimb shark 4023 is a dormant intro (+0x72 & 0x80), as are 4024-4032 and most enemy intros
-  (survey: 31 units, e.g. every l1_ship_exterior merc, l2_norsehub naga, l4_temple enemy); 0x5C2360 does not introduce
+- Presence [O]: l2_cliffclimb shark 4023 is a dormant intro (+0x72 flags_72 & 0x80), as are 4024-4032 and most enemy intros
+  (survey: 31 units, e.g. every l1_ship_exterior merc, l2_norsehub naga, l4_temple enemy); 0x5C2360 Unit_IntroduceInstancesAtLoad does not introduce
   them at the unit load, a script's Birth does. tru.exe's l2_cliffclimb instance list after the load holds sharks
   4020-4022 (`w2/SharkAi6/s1/enemies.txt`). The game (World: `script::Runtime::born`) already did so; `ai::Enemies`
   without a `born` callback (the AiReal tests) now does too. The other skip at the load, intros with a dependency list
-  (+0x80 count, +0x84 12-byte entries naming unique ids, 0x5BD500 / 0x5BD650 / 0x5B43E0: they wait until those intros
+  (+0x80 dependencyCount count, +0x84 dependencies 12-byte entries naming unique ids, 0x5BD500 Intro_BuildDependencyList / 0x5BD650 Intro_ResolveDependencies / 0x5B43E0 Intro_IsWaitingOnDependencies: they wait until those intros
   are introduced), occurs once in the game (l4_pool 5607 on 5608, not an enemy) and is not modelled.
 `AiReal.NagasClingDropBiteSpitAndDie`, `AiReal.SpidersClingDropAndBite` and `AiReal.ThrallsGetUpUnlessMjolnir`
 cover the crawlers and thralls (spawn counts, clinging, walking down the wall / pillar to the floor in l2_norsehub and
@@ -3917,20 +3917,20 @@ Mercs (l1 / l6 ship units: `merc`, `merc_deux`, `merc_generator_run`):
   1654 {0, 14}, 1655 {0, 91}, 1656 {0, 75}, 1657 {0, 72}, 1660 {0, 77}, 1667 {0, 98}, 1668 {0, 42}, 1669 {0, 41}); the constructor calls enemybase 27
   `GuardNode(instance.GetUnit(), noderef, r1, r2)` (1650: 2500 / 4000; 1651 3000 / 4500; 1652 1400 / 2800; 1653..1657
   and the generator spawn 1658 500 / 1250; 1660 2000 / 3500; merc_deux 1668 / 1669 re-guard with 800 / 3500 and 600 / 3500 in a vt-62 handler,
-  not run by ours). 0x777210 → 0x004AAF20 → 0x5C8EA0: the point = planner record `record`'s matrix × node `node`'s
-  translation + the unit's offset (unit data +0x118 count / +0x11C 0x60-byte records, +0x4C node count, +0x50 →
-  0x60-byte nodes: LEVELS.md "Planner nodes"); 0x61F7A0 keeps up to six {point, inner r1, outer max(r1, r2)}. (The
+  not run by ours). 0x777210 EnemyBase_GuardNode → 0x004AAF20 NodeRef_GetPlannerNodePoint → 0x5C8EA0 Unit_GetPlannerNodePoint: the point = planner record `record`'s matrix × node `node`'s
+  translation + the unit's offset (unit data +0x118 plannerRecordCount count / +0x11C plannerRecords 0x60-byte records, +0x4C plannerNodeCount node count, +0x50 plannerNodes →
+  0x60-byte nodes: LEVELS.md "Planner nodes"); 0x61F7A0 EnemyAI_AddGuardZone keeps up to six {point, inner r1, outer max(r1, r2)}. (The
   earlier reading "node 1" was the script constant of another call.) Placed mercs stand inside or near their zone
-  (1650 2 700 from node 127). Ours (`Enemy::zones`, `Enemies::guard`, saved as "guards"): 0x61F810 holds a point within
+  (1650 2 700 from node 127). Ours (`Enemy::zones`, `Enemies::guard`, saved as "guards"): 0x61F810 EnemyAI_GuardZoneContains holds a point within
   320 along the up axis and within the radius across it; a merc idle outside its inner radius walks back
   (EnemyBehavior_MoveToGuardZone; `Mode::Return`, walk clip) until within 0.8 × inner [I: the stop]; a chase goal
-  outside zone 0's outer radius is pulled to 0.8 × outer from the point (0x61F990, called with factor 0.8 by
+  outside zone 0's outer radius is pulled to 0.8 × outer from the point (0x61F990 EnemyAI_ClampGoalToGuardZone, called with factor 0.8 by
   PatrolMove / InvestigateMove / SearchToLastKnownPos / Close) and the merc holds there facing her (and fires when it
   sees her). Patrol paths come from the intro data, not the scripts ("Behaviour trees, patrols and search" below;
   1650 walks nodes 128 126 108 114 117 131 ping-pong, inside its zone).
-- Cover [I]: tru.exe's EnemyBehavior_Cover / AtCover* use the AI's planner node (+0x4E68) with cover flags (+0x84
-  bits 6, 12..14) derived at load from 14 probes of radius 200 around each node (0x669D00; node +0x44 angle ≤ 85,
-  +0x48 / +0x4C distances 316 / 284 / 474 on about half the ship's nodes, meaning [U]). Ours: after a burst a soldier
+- Cover [I]: tru.exe's EnemyBehavior_Cover / AtCover* use the AI's planner node (+0x4E68 plannerNode) with cover flags (+0x84
+  bits 6, 12..14) derived at load from 14 probes of radius 200 around each node (0x669D00 Planner_BuildNodeCoverFlags; node +0x44 angle ≤ 85,
+  +0x48 depth / +0x4C height distances 316 / 284 / 474 on about half the ship's nodes, meaning [U]). Ours: after a burst a soldier
   with crouch clips picks the nearest planner node within 1500 (flat), within 320 in height and its zone's outer
   radius, not more than halfway towards Lara, reachable by a straight ray at knee height, from which a crouched eye
   (150) cannot see her chest; it runs there (`Mode::Cover`; gives up after 4 s), `combat_stand_to_crouch`,
@@ -3945,14 +3945,14 @@ Mercs (l1 / l6 ship units: `merc`, `merc_deux`, `merc_generator_run`):
   pace them [O]; `combat_bark_*` clips carry no sound events [O]. Ours (`Enemies::barks`, played by GameSound from the
   loaded units' DTPs of that category at the soldier): EAR on spotting her, CBR on taking cover, FDY by the nearest
   squad mate on a death, SWP on losing her; one per 4 s.
-- Enemy behaviour index (enemybase 16/17, 0x62DE00 selects the n-th behaviour-list node of the enemy data) and 26 are
+- Enemy behaviour index (enemybase 16/17, 0x62DE00 EnemyAI_SetBehaviourIndex selects the n-th behaviour-list node of the enemy data) and 26 are
   kept for scripts but do not change our AI [U]; 22 selects a patrol path (below).
 
 ### Behaviour trees, patrols and search
 
 Behaviour trees [O]: four EnemyBehaviorTree classes (RTTI; their one virtual each registers the tree as nested
-`(name, priority, priority)` nodes through 0x672060, children between 0x66FF10 / 0x66FF20): Soldier 0x612030,
-Creature 0x6126B0, CreatureVolumetric 0x612BD0, Thrall 0x612F80, picked by enemy data +0x0C. Soldier, top level:
+`(name, priority, priority)` nodes through 0x672060 BehaviorTree_RegisterNode, children between 0x66FF10 BehaviorTree_PushChildLevel / 0x66FF20 BehaviorTree_PopChildLevel): Soldier 0x612030 EnemyBehaviorTree_Soldier::Register,
+Creature 0x6126B0 EnemyBehaviorTree_Creature::Register, CreatureVolumetric 0x612BD0 EnemyBehaviorTree_CreatureVolumetric::Build, Thrall 0x612F80 EnemyBehaviorTree_Thrall::Register, picked by enemy data +0x0C behaviour. Soldier, top level:
 Despawn 101, Spawn 100, Death 95, Stand 90, Nap 88, ReactToPlayerDeath 70, ScriptAttack 60, Investigate 30, Puppet,
 ReactGrenadeAttach 84, PanicDive 83, ReactToOutsideNavigableRegion 90, Combat 20 {EmergencyMelee, EmergencyAttack,
 MoveByCombat, CloseInCover {Cover, CloseCombat {Melee, Close, Sidestep, Circle, Flank}}, AtCover {DiveToCover,
@@ -3960,35 +3960,35 @@ StepIntoCover, Crouch}, RangedCombat {Reload, Attack, Close}, Cover, MoveToGuard
 {SearchStart, SearchToLastKnownPos, SearchIdle, SearchToPossiblePos}, CombatStepIdle}, NonCombat 1 {Patrol 15
 {PatrolMove 4..14, PatrolLookTurn 3..13, PatrolAnim 2..12, PatrolIncr 1..11, PatrolAttack 20}, MoveToGuardZone 10,
 Idle 1}. Creatures have no cover or ranged nodes and add Circle / MoveBy / JumpOver; CreatureVolumetric (bats,
-sharks) has IdleParent {Idle, Circle}, MoveToIdlePosition 2 (back to the birth position instance +0xF0 when more than
-94.8 away, 0x639600) before Patrol. Ours stays a native state machine (Enemy.cpp) following these priorities for the
+sharks) has IdleParent {Idle, Circle}, MoveToIdlePosition 2 (back to the birth position instance +0xF0 birthPosition when more than
+94.8 away, 0x639600 EnemyBehavior_MoveToIdlePosition::CheckActivate) before Patrol. Ours stays a native state machine (Enemy.cpp) following these priorities for the
 parts below; the combat sub-trees are the earlier modes (chase, fire, cover).
 
-Patrol paths [O] (intro +0x78 data, type 13 = enemy; tru.exe birth 0x63C7A0 → 0x63AC40 → 0x62F520): data +0x34 →
-the unit's planner record (LEVELS.md "Enemy intro data"), +0x38 → path {byte +2 speed 1..4, u32 +4 count, +8 → u32
-node indices}, at most 16 points (EnemyPatrolPath, AI +0x3780: points at +0x50, count +0x708); with +0x38 null and
-+0x6C bit 31 every node of the record (0x62F2C0); +0x3C byte count of alternative paths at +0x40.. chosen by
-enemybase 22 n (0x777010 → 0x63AC40; n < 1 the own one, n beyond the count: none). Order +0x88 (0x637870): 0 loop,
+Patrol paths [O] (intro +0x78 data, type 13 = enemy; tru.exe birth 0x63C7A0 Enemy_IntroBirth → 0x63AC40 EnemyAI_SelectPatrolPath → 0x62F520 EnemyPatrolPath_BuildFromPath): data +0x34 plannerRecord →
+the unit's planner record (LEVELS.md "Enemy intro data"), +0x38 patrolPath → path {byte +2 speed 1..4, u32 +4 count, +8 → u32
+node indices}, at most 16 points (EnemyPatrolPath, AI +0x3780 patrolPath: points at +0x50, count +0x708); with +0x38 null and
++0x6C flags bit 31 every node of the record (0x62F2C0 EnemyPatrolPath_BuildFromRecordNodes); +0x3C altPathCount byte count of alternative paths at +0x40.. chosen by
+enemybase 22 n (0x777010 EnemyBase_SelectPatrolPath → 0x63AC40 EnemyAI_SelectPatrolPath; n < 1 the own one, n beyond the count: none). Order +0x88 orderMode (0x637870 EnemyAI_NextPatrolPoint): 0 loop,
 1 once (then done), 2 ping-pong (a one-point path is done), 3 a random other point no other enemy has reserved
-(0x633F10 / 0x633F60), 4 a random unvisited point; start point 0, or for 3 / 4 a random free one (0x63A410). Survey:
+(0x633F10 PatrolClaim_FindOwner / 0x633F60 PatrolClaim_Add), 4 a random unvisited point; start point 0, or for 3 / 4 a random free one (0x63A410 EnemyPatrol_PickStartPoint). Survey:
 280 paths (bats 54, small spiders 65, merc_generator_run 36, thralls 31, tarantulas 17, nagas 20, sharks 18, mercs 12,
 cats 17, poachers 10); orders 1 (160), 3 (96), 2 (13), 0 (9), 4 (2); speeds 1 (81), 2 (35), 3 (11), 4 (153).
-Patrol record [O] (behaviour-list node +0x48): +0x00 → MoveNav set (merc `idle_passive_to_passive_walk` +0x14,
-`walk_forward_passive` +0x18; arrival s16 max(+0x1C0, +0x1C2) = 205, cats 316), +0x04 → weighted idle list (merc:
+Patrol record [O] (behaviour-list node +0x48 patrolRecord): +0x00 moveNavSet → MoveNav set (merc `idle_passive_to_passive_walk` +0x14 startWalkAnim,
+`walk_forward_passive` +0x18; arrival s16 max(+0x1C0, +0x1C2) = 205, cats 316), +0x04 idleList → weighted idle list (merc:
 `idle_passive` 70, `idle_passive_2..5` 8 each, s16 pairs 90/120, 70/80, 70/80, 145/168, 140/150 counts), +0x0C
-PatrolAnim count (merc 1, cats 0), +0x18 −1, +0x20 → the combat set. Weighted lists (0x60F450): count +0x0C,
+PatrolAnim count (merc 1, cats 0), +0x18 unk18 −1, +0x20 combatSet → the combat set. Weighted lists (0x60F450 AnimList_PickWeighted): count +0x0C,
 0xC-byte entries at +0x10 {clip ref, u32 weight, s16, s16}, picked by weight.
-Search record [O] (node +0xD8; 0x61E480 needs its +0x00 set): +0x00 → MoveNav set (merc `combat_walk_search`,
-cats `run_forward_2`, nagas `creep_seach`, spiders `walk`), +0x04 SearchStart clip (merc `combat_idle_search`, cats
-`sniff_corpse`, nagas / spiders none), +0x24 → SearchIdle list (merc `combat_idle_search` 70 60/120,
-`idle_combat_stand` 30 30/60; cats / nagas / spiders none, so SearchIdle is skipped), s32 +0x18 (merc 1600, poacher
-240, cats 75, nagas 240, spiders 0). Steps (0x61E570): 0 start, 1 to the last known position, 2 idle, 3 to a possible
-position (navmesh query 0x60F810 / 0x630B90 from where the search began, its heading and a random side), then 2 and
-3 again; a disturbance more than 1580 away restarts it (0x61E630).
+Search record [O] (node +0xD8; 0x61E480 EnemyBehavior_Search::CheckAvailable needs its +0x00 set): +0x00 → MoveNav set (merc `combat_walk_search`,
+cats `run_forward_2`, nagas `creep_seach`, spiders `walk`), +0x04 searchStartClip SearchStart clip (merc `combat_idle_search`, cats
+`sniff_corpse`, nagas / spiders none), +0x24 searchIdleList → SearchIdle list (merc `combat_idle_search` 70 60/120,
+`idle_combat_stand` 30 30/60; cats / nagas / spiders none, so SearchIdle is skipped), s32 +0x18 searchDuration (merc 1600, poacher
+240, cats 75, nagas 240, spiders 0). Steps (0x61E570 EnemyBehavior_Search::OnStepDone): 0 start, 1 to the last known position, 2 idle, 3 to a possible
+position (navmesh query 0x60F810 NavQuery_Init / 0x630B90 Nav_FindSearchPosition from where the search began, its heading and a random side), then 2 and
+3 again; a disturbance more than 1580 away restarts it (0x61E630 EnemyBehavior_Search::HandleMessage).
 
 Ours (`Mode::Patrol`, `Mode::Search`; `Enemy::patrolPaths`, `EnemyType::patrol` / `search`; saved): an idle ground
 enemy with a path patrols (before returning to its guard zone): walks (the set's walk clip, root motion) to the point
-pulled into zone 0 (0x61F990) until within the arrival distance, plays a weighted idle there for [I] s16 +8..+0xA
+pulled into zone 0 (0x61F990 EnemyAI_ClampGoalToGuardZone) until within the arrival distance, plays a weighted idle there for [I] s16 +8..+0xA
 counts (30 Hz; none: goes straight on), takes the next point by the order; mode 3 skips points another enemy walks
 to or idles at. Losing Lara (4 s unseen, [I]) a ground enemy with a search record searches: the start clip, walks to
 where she was (pulled into its zone), idles, walks to a possible position, idles, ... until [I] +0x18 counts (merc
@@ -3999,11 +3999,11 @@ chase, search, back on the path), `AiReal.MercPatrolsSearchesAndReturns` (l1_shi
 records, merc 1650 idles at 5 of its points in 60 s, searches after an alert and patrols again).
 [I] / [U]: the idle counts' unit, the search time's meaning (ours: total length), possible positions (ours: 4 m
 within ±90° of its heading by a straight walk onto floor, 4 tries), a point it cannot reach in 20 s is skipped.
-The path byte +2 (was "speed") is the default point mode [O] (0x62F520 → AI path +0x48): a point's node +0x40 byte
-when ≥ 1, else the path's; 2 / 3 select the patrol record's +0x10 / +0x14 attack (PatrolAttack 0x635920 / 0x61B260,
-MeleeWindup), ≤ 3 also sets AI flag 0x20000000 (0x61B220, [U]). Ours: patrolling at a mode-2/3 point and seeing Lara
-in reach ([I] attack range / eye range for 0x634B20) it attacks with that record without an alert. PatrolLookTurn
-[O] (0x628730 / 0x628800): a point whose node +0x50 has bit 1 turns to the node's facing (cdc -Y of its frame) with
+The path byte +2 (was "speed") is the default point mode [O] (0x62F520 EnemyPatrolPath_BuildFromPath → AI path +0x48 defaultPointMode): a point's node +0x40 byte
+when ≥ 1, else the path's; 2 / 3 select the patrol record's +0x10 attackMode2 / +0x14 attackMode3 attack (PatrolAttack 0x635920 EnemyBehavior_PatrolAttack_vf4 / 0x61B260 EnemyBehavior_PatrolAttack::Start,
+MeleeWindup), ≤ 3 also sets AI flag 0x20000000 (0x61B220 EnemyBehavior_PatrolMove::SetPointModeFlag, [U]). Ours: patrolling at a mode-2/3 point and seeing Lara
+in reach ([I] attack range / eye range for 0x634B20 EnemyPatrolAttack_CanAttack) it attacks with that record without an alert. PatrolLookTurn
+[O] (0x628730 EnemyBehavior_PatrolLookTurn::CanStart / 0x628800 EnemyBehavior_PatrolLookTurn::Start): a point whose node +0x50 has bit 1 turns to the node's facing (cdc -Y of its frame) with
 the set's +0x58 / +0x5C turn clips before PatrolAnim; no node of the surveyed units sets it. Flyers (bats, sharks)
 and generator spawns (the generator intro's own type-13 data) now patrol too; flyers fly straight to the 3D point at
 [I] half the chase speed.
@@ -4011,7 +4011,7 @@ and generator spawns (the generator intro's own type-13 data) now patrol too; fl
 ### Navigation, flank, investigate, sidestep, taunt
 
 Nav graph [O] (LEVELS.md "Nav graphs"): tru.exe links NavPower (`<bfx_replay NavPower_version>`, bfx::NavGraph); each
-unit's Level +0x60 holds a version-8 resource of graphs per layer (l1_ship_exterior: layer 3, agent radius 100,
+unit's Level +0x60 navGraph holds a version-8 resource of graphs per layer (l1_ship_exterior: layer 3, agent radius 100,
 height 700, 398 convex areas, 710 shared edges; l4_ballcourt layers 4 (radius 250) and 3 (100); l2_norsehub 6 (250) and
 1 (70)). Ours (`ai::NavMesh`, Nav.cpp; `Enemies::navFor`): the loaded units' graphs merged per layer (unit-name
 order), each ground enemy on the smallest layer built for at least its radius [I: tru.exe reads AI +0x1C50]; A*
@@ -4019,13 +4019,13 @@ over the areas through their shared edges, funnel for the corners; chase, return
 investigate steer to the next corner every tick (no stored path: saves continue bit for bit). Off the mesh or
 without a route: straight, as before. Flyers have none (NavPower VolumeGraph, bfx::Fish / Surfer3D, not decoded).
 
-Flank [O] (EnemyBehavior_Flank 0x6365B0 / 0x639B20 / 0x62A180; position 0x637D10 → 0x632F80; cost 0x622670; side
-0x62D930; Soldier / Creature / Thrall trees): behaviour-list node +0xCC, record R = +0x10 {+0 MoveNav set, +4 bit 0
+Flank [O] (EnemyBehavior_Flank 0x6365B0 EnemyBehavior_Flank_vf3 / 0x639B20 EnemyBehavior_Flank::FindPosition / 0x62A180 EnemyBehavior_Flank::StartMove; position 0x637D10 EnemyFlank_FindPosition → 0x632F80 EnemyFlank_SearchPlannerNodes; cost 0x622670 EnemyFlank_NodeCost; side
+0x62D930 EnemyFlank_UpdateSide; Soldier / Creature / Thrall trees): behaviour-list node +0xCC, record R = +0x10 {+0 MoveNav set, +4 bit 0
 Lara inside [min, max) (+0x20 / +0x24), +8 / +0xC / +0x10 / +0x14 weights travel / Lara distance / direction / outside
-the node's cover cone, +0x18 max cost, +0x1C / +0x28 the side test's front range and degrees, s16 +0x2C close distance
-with +0x30 cost, s16 +0x38 / +0x3A preferred travel / Lara distance, s16 +0x44 near distance with +0x34 cost};
-candidates = planner nodes in a box of enemy data s16 +0x0E (merc 7901) around it, not reserved (0x61F5D0), inside a
-guard zone (0x622C80); +2000 for one of its last 8 destinations within 640 (0x61F6B0); the cover cone (0x623610) is
+the node's cover cone, +0x18 maxCost max cost, +0x1C / +0x28 the side test's front range and degrees, s16 +0x2C closeDistance_2C close distance
+with +0x30 closeCost cost, s16 +0x38 preferredTravelDist / +0x3A preferredLaraDist preferred travel / Lara distance, s16 +0x44 nearDistance near distance with +0x34 nearCost cost};
+candidates = planner nodes in a box of enemy data s16 +0x0E flankSearchBox (merc 7901) around it, not reserved (0x61F5D0 EnemyAI_IsNodeClaimed), inside a
+guard zone (0x622C80 EnemyAI_IsInGuardZone); +2000 for one of its last 8 destinations within 640 (0x61F6B0 EnemyFlank_FindRecentDestination); the cover cone (0x623610 CoverNode_IsInCoverCone) is
 the node frame's −Y: Lara farther than node +0x48 + 632.1, within node +0x44°, under the node +0x4C height line.
 Every soldier, cat, naga, spider type reads the same record: weights 0, close / near cost 1e11 (1264 from Lara, 252
 from itself), so the first free node ≥ 4 m from Lara and ≥ 0.8 m from it wins. Ours: a ranged ground soldier after a
@@ -4033,27 +4033,27 @@ burst without cover flanks ([I] every 600 counts = 20 s; ties: nearest first for
 (the set's clip is an anim request: run clip), [I] gives up after 8 s, then fights on. Tests `Ai.MercFlanksToANodeBesideLara`,
 `AiReal.ShipNavGraphFlankAndInvestigate` (merc 1650 flanks, the save taken then continues identically).
 
-Investigate [O] (0x61DA60 / 0x61DD10, InvestigateStart / Move / End 0x61DF40 / 0x62C070 / 0x61E320; node +0x4C
+Investigate [O] (0x61DA60 EnemyBehavior_Investigate_vf4 / 0x61DD10 EnemyBehavior_Investigate_vf13_OnMessage, InvestigateStart / Move / End 0x61DF40 EnemyBehavior_InvestigateStart::Start / 0x62C070 EnemyBehavior_InvestigateMove::Update / 0x61E320 EnemyBehavior_InvestigateEnd::Start; node +0x4C
 {+8 MoveNav set, +0xC / +0x10 clip refs (merc: anim requests), +0x18 4740.83}): message 0xBF (a disturbance;
-0x6FFFC0 / 0x69E510 send it from Lara's position, broadcast 0x655280) more than 1580 from the current one
-(0x611BA0) restarts it; it walks there (pulled into its zone at 0.8, 0x61F990). Ours: every Lara shot
+0x6FFFC0 Enemy_SendDisturbanceFromInstance / 0x69E510 Enemy_SendDisturbanceFromHandles send it from Lara's position, broadcast 0x655280 Message_Broadcast) more than 1580 from the current one
+(0x611BA0 EnemyInvestigate_IsNewDisturbance) restarts it; it walks there (pulled into its zone at 0.8, 0x61F990 EnemyAI_ClampGoalToGuardZone). Ours: every Lara shot
 (`World` → `Enemies::disturb`) reaches calm enemies (idle, patrol, return, search, investigate) within [I] +0x18;
 [I] 40 s give-up; seeing Lara alerts. Test `Ai.InvestigatesAGunshot`.
 
-Sidestep (dodge) [O] (0x677D70 / 0x678530 / 0x678B50 / 0x674320; node +0xE4 {+0 s32 step 300, +4 → MoveNav set,
+Sidestep (dodge) [O] (0x677D70 EnemyBehavior_Sidestep_vf3 / 0x678530 EnemySidestep_TryStep / 0x678B50 EnemyBehavior_Sidestep::Start / 0x674320 EnemyBehavior_Sidestep::End; node +0xE4 sidestepRecord {+0 s32 step 300, +4 → MoveNav set,
 +8 trigger 948, +0xC / +0x10 timer after a step / a failed try}): Lara closer than the trigger → a random side, the
 step checked on the mesh. Ours: in a chase, the set's +0x34 / +0x38 clips (cats `strafe_left` / `strafe_right`);
 soldiers' are anim requests, so mercs / poachers do not sidestep [U]. [I] timers in 30 Hz counts. Test
 `Ai.SidestepsWhenLaraIsClose`.
 
 Nav links (NavPower links; LEVELS.md "Nav links"; 176 in 22 units, none on the ship) [O]: bfx keeps them beside
-the graphs, both ends snapped to areas of every layer. A path query (0x662EC0) builds its PathSpec {obstacle
-blockage 0xFF, user-data match from node +0x134 flags, linkUsageFlags = node +0x14C u8[16] as bits when the
-request's +0x50 has bits 2 and 4, else 0} and asks CreatePolylinePath (0x41FAD0). Usage: cat_panther / tiger /
+the graphs, both ends snapped to areas of every layer. A path query (0x662EC0 EnemyNav_QueryPath) builds its PathSpec {obstacle
+blockage 0xFF, user-data match from node +0x134 pathUserDataFlags flags, linkUsageFlags = node +0x14C u8[16] as bits when the
+request's +0x50 has bits 2 and 4, else 0} and asks CreatePolylinePath (0x41FAD0 bfx_CreatePolylinePath). Usage: cat_panther / tiger /
 panther_thrall bit 2, poacher / poacher_long_range / merc bit 1, small_albino_spider bit 0; thralls, nagas, yeti,
 tarantula, bats, sharks none. Every link's flags are 0xFFFF, so any of those may use any link. The AI path
-(0x647CA0, 32 points) marks a link segment kind 1 when its far end is higher, else 2 (kinds 5+ carry area user
-flags); the follower gives link segments no walking length (0x649F50) [O]. How the game then runs the link is not
+(0x647CA0 EnemyNav_BuildAIPath, 32 points) marks a link segment kind 1 when its far end is higher, else 2 (kinds 5+ carry area user
+flags); the follower gives link segments no walking length (0x649F50 EnemyNav_ComputeSegmentLengths) [O]. How the game then runs the link is not
 traced [U]: cats have jump_up_* / jump_down_* / jump_across_* / jump_over_* clips (start, inair_static, end) and
 0x44-byte records with those refs in their enemy data block (down, up, over: start, −1, in-air, landing, −9, 94.8 /
 363.5 / 379.3, ...), soldiers no jump clips at all. Ours (`NavMesh::addLink` / `route`, `Enemy::startLeap` /
@@ -4061,16 +4061,16 @@ traced [U]: cats have jump_up_* / jump_down_* / jump_across_* / jump_over_* clip
 walks from [I], cost = walk + flight × penalty [I]); corners are funnelled per stretch between links; reaching the
 take-off ([I] within its radius + 60: ledge avoidance halts it a radius short) it faces the landing and plays the kind's start clip in place, flies a ballistic arc
 ([I] its gravity, top 158 above the higher end) with the in-air loop, lands with the end clip, and its mode carries
-on (hits during a jump hurt but get no reaction [I]). Kind: up / down as 0x647CA0, across [I] within 158 of level.
+on (hits during a jump hurt but get no reaction [I]). Kind: up / down as 0x647CA0 EnemyNav_BuildAIPath, across [I] within 158 of level.
 Types without jump clips (soldiers) route without links [I: their link clips are anim requests or absent]. Saves
 keep the jump (EnemyState leap*). Tests `Ai.NavMeshRoutesOverALink`, `Ai.CatJumpsDownALink`,
 `AiReal.BallcourtPantherJumpsDownALink`.
 
-Taunt [O]: only `panther_thrall` has a taunt record (node +0xC8, flag AI +0x3718 set when its Adrenaline behaviour
-ends, 0x6116E0); its clip ref is {0, −1} and +0x10 is null, so Taunt_Anim (0x61F2D0 needs s16 +2 ≠ −1) and
+Taunt [O]: only `panther_thrall` has a taunt record (node +0xC8 tauntRecord, flag AI +0x3718 set when its Adrenaline behaviour
+ends, 0x6116E0 EnemyBehavior_Adrenaline::End); its clip ref is {0, −1} and +0x10 is null, so Taunt_Anim (0x61F2D0 EnemyBehavior_Taunt_Anim::CanStart needs s16 +2 ≠ −1) and
 Taunt_Turn never start: no enemy taunts.
 
-Not done: JumpOver (EnemyBehavior JumpOver 0x62BC20 / 0x62B620 vaults over a cover node's low wall with the cover
+Not done: JumpOver (EnemyBehavior JumpOver 0x62BC20 EnemyBehavior_JumpOverJump::Start / 0x62B620 EnemyBehavior_JumpOver::Evaluate vaults over a cover node's low wall with the cover
 record's +0x174 clip, not a nav link; not modelled), long-range specifics beyond their records, rifle
 mesh, bat latch, the original's wall-walking transitions, thralls' chunks.
 
@@ -4102,28 +4102,28 @@ lets them bite was not rendered). Death poses, the bat bite in a real unit and t
 What tru.exe does [O, decomp]:
 
 - **A checkpoint is a full save of the game.** The engine keeps two save buffers of 0x140004 bytes: the working one
-  (`0xC59258`) and the committed one (`0xC5925C`). "Save Game" `0x5570F0(0)` buffers every live instance (`0x5568C0`
-  -> `0x556680`: block types 2 script-saved, 3 full intro with the instance's own save data (message 0x17), 4 moved /
-  rotated only, 5 flags only; type 1 = a stream unit's moved terrain groups `0x5563D0`), the six script variable
-  tables (`0x555820`), the player's own save (vtable +0x5C) and the game state block type 6 (`0x555BE0`: version
-  0xC2C, the player's level data 0x62 = current unit name + checkpoint id, the clock `0xE7F154`, outfit id, reverb,
+  (`0xC59258` g_SaveWorkingBuffer) and the committed one (`0xC5925C` g_SaveCommittedBuffer). "Save Game" `0x5570F0(0)` buffers every live instance (`0x5568C0` SAVE_BufferAll
+  -> `0x556680` SAVE_BufferIntro: block types 2 script-saved, 3 full intro with the instance's own save data (message 0x17), 4 moved /
+  rotated only, 5 flags only; type 1 = a stream unit's moved terrain groups `0x5563D0` SAVE_BufferUnit), the six script variable
+  tables (`0x555820` SAVE_StoreScriptTables), the player's own save (vtable +0x5C) and the game state block type 6 (`0x555BE0` SAVE_WriteGameState: version
+  0xC2C, the player's level data 0x62 = current unit name + checkpoint id, the clock `0xE7F154` g_GameTimeMs, outfit id, reverb,
   PDA map), then copies working -> committed.
 - **What saves:** (a) the checkpoint object (`checkpoint` / `invis_checkpoint`) on message **0x196 / 1**, posted by
-  the script native `checkpointbase` 3 (`NsCheckpointBase`, `0x776CB0`): the previous checkpoint gets 0x196 / 0, the
-  unit name and intro id go into the player's level data (+0, +0x80), the checkpoint's own music / reverb settings
-  apply (`0x698150`: data +0x78 -> `0x52E1B0`, `0x582B90`), the "activated" clip plays and `0x5570F0(0)` runs; there
+  the script native `checkpointbase` 3 (`NsCheckpointBase`, `0x776CB0` NsCheckpointBase::Activate): the previous checkpoint gets 0x196 / 0, the
+  unit name and intro id go into the player's level data (+0, +0x80 introId), the checkpoint's own music / reverb settings
+  apply (`0x698150` Checkpoint_ApplyMusicReverb: data +0x78 -> `0x52E1B0` Music_SetCheckpointVolume_guess, `0x582B90` SOUND_SetFxReverb), the "activated" clip plays and `0x5570F0(0)` runs; there
   is no "already active" test, so every activation saves; (b) **collecting a reward** for the first time
-  (`0x5DB6A0`, treasures and relics): it posts 0x196 / 1 to the *active* checkpoint again, so the game is saved as it
-  is at the pickup; (c) the **level start**: `0x5D40C0` births Lara and, when no checkpoint id is stored, calls
-  `0x5570F0`.
-- **Death:** DeathState entry `0x75AA50` starts wipe 10 to black over **90 frames** (death type 0, 3, 4 and the
+  (`0x5DB6A0` Rewards_Collect, treasures and relics): it posts 0x196 / 1 to the *active* checkpoint again, so the game is saved as it
+  is at the pickup; (c) the **level start**: `0x5D40C0` LEVEL_SpawnPlayerAtCheckpoint births Lara and, when no checkpoint id is stored, calls
+  `0x5570F0` SAVE_SaveGame.
+- **Death:** DeathState entry `0x75AA50` DeathState_Entry starts wipe 10 to black over **90 frames** (death type 0, 3, 4 and the
   default) or **210 frames** (type 1, which also zeroes her velocity [U: which deaths are type 1]); a negative
-  request plays a scripted death clip with its own frame count. `0x75AF90` waits for the wipe, then `0x6F55A0` sets
+  request plays a scripted death clip with its own frame count. `0x75AF90` DeathState_Process waits for the wipe, then `0x6F55A0` Player_RequestCheckpointRestore sets
   game flag 0x80000; messages 0x15 / 0x8A during the state reload at once [U: their senders]. The game loop
-  (`0x5DAB40` case 6) calls "Restore Game" `0x557130(0)`: committed -> working, the script tables back
-  (`0x5558A0`), `0x556E90` ("MAIN checkpoint restore %s ... ID wanted = %d": the clock, chapter, outfit, the ten
+  (`0x5DAB40` GAMELOOP_ProcessModeChange case 6) calls "Restore Game" `0x557130(0)`: committed -> working, the script tables back
+  (`0x5558A0` SAVE_LoadScriptTables), `0x556E90` SAVE_RestoreCheckpoint ("MAIN checkpoint restore %s ... ID wanted = %d": the clock, chapter, outfit, the ten
   inventory words `0xE7EE76..`, reverb), and the level loads again: every instance is born from its saved block,
-  `0x5D40C0` puts Lara on the intro with the stored checkpoint id (`0x698180`), message 0x2A (`0x700060`) gives her
+  `0x5D40C0` LEVEL_SpawnPlayerAtCheckpoint puts Lara on the intro with the stored checkpoint id (`0x698180` Checkpoint_PlacePlayerAtIntro), message 0x2A (`0x700060` Player_ResetHealthFull) gives her
   full health.
 
 So a death returns **the whole world to the last save point**: scripts, objects, enemies, pickups, weapons and
@@ -4145,7 +4145,7 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
   start spawn) with full health, full air and empty hands (the weapon state of her hands - draw, lock, reload,
   cooldowns - is not restored; her secondary, clips, reserves and meter are). The camera starts behind her. ou-game
   stops every sound and resumes the save's music and reverb as after a load (`World::respawns`; the original's level
-  reload stops all sound, `0x5DAB40` -> `0x593D10`).
+  reload stops all sound, `0x5DAB40` GAMELOOP_ProcessModeChange -> `0x593D10` SOUND_StopAllWorldSounds).
 - [I] / differences: the PDA map's revealed points are kept (the original's save block holds its map); a bike she
   was riding at the checkpoint comes back at its saved place with Lara on foot beside it; the 210-frame wipe and
   the scripted death requests are not used (no death of ours asks for them).
@@ -4162,7 +4162,7 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
   respawns at each through a save game in a fresh load of its unit; where she does not stay (a cinematic the fresh load
   plays, the l4_pool eitr, the yggdrasil arena, the settling yacht deck, a slide face, a spider) the list gives the observed reason (BUGS OU-SAV-002).
 - Where she is born [O-runtime, tru.exe under Wine 2026-11-20, `tools/wine-ref/sessions/checkpoint_respawn.sh`: the checkpoint id written to
-  the player's level data (*0xC59264 +0x90, read by 0x5D40C0) before a `wmem goto`]: exactly on the intro, then the
+  the player's level data (*0xC59264 +0x90, read by 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint) before a `wmem goto`]: exactly on the intro, then the
   game moves her. Under water (l1_seafloor 234, 803 over the sea floor) she is born swimming and settles 13 units in
   0.9 s; on the l1_seatop yacht (1000) she falls 197 onto the deck in 0.3 s and the sinking yacht carries her 586 below
   the intro by 0.7 s; in the Natla arena (l7_yggdrasil_end 8242) she drops and hangs from a handhold 414 below; on
@@ -4173,21 +4173,21 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 
 ## Loadout
 
-- [O] A level start (player message 0x23, `0x71FFE0` -> `0x7198D0`) gives the unit's loadout list (level settings
-  `+0x2B4`; the table under "Collectibles": wp_handgun + one secondary per area, the gadgets, from l5 Thor's gear,
+- [O] A level start (player message 0x23, `0x71FFE0` Player_HandleMessage -> `0x7198D0` Player_GiveLevelLoadout) gives the unit's loadout list (level settings
+  `+0x2B4` loadoutDtp; the table under "Collectibles": wp_handgun + one secondary per area, the gadgets, from l5 Thor's gear,
   from l6 Mjolnir) and then `0x6F57F0(1)`: each of the six ammunition slots gets its **start amount** (Lara data
-  u16 `+0x848` / `+0x85C` / `+0x852` + 2 x slot for AMMUNITION CAPACITY 0 / 1 / 2, `0x6EE930`) and its maximum
-  (`+0x868` / `+0x87C` / `+0x872`, `0x6EEAE0`). The data's start table **equals its maximum table**: uzi 400 / 240 /
+  u16 `+0x848` ammoStartCap0 / `+0x85C` ammoStartCap1 / `+0x852` ammoStartCap2 + 2 x slot for AMMUNITION CAPACITY 0 / 1 / 2, `0x6EE930` Tailoring_GetAmmoStartAmount) and its maximum
+  (`+0x868` ammoMaxCap0 / `+0x87C` ammoMaxCap1 / `+0x872` ammoMaxCap2, `0x6EEAE0` Tailoring_GetAmmoMaxAmount). The data's start table **equals its maximum table**: uzi 400 / 240 /
   160, shotgun 90 / 72 / 42, rifle 300 / 210 / 120, tranquilizer 25 / 15 / 10, speargun 40 / 25 / 15
   (`CombatReal.WeaponData`), so every level starts full. Grenades: `g_grenade_thrower` 10 / 6 / 4. No list holds
   `g_healthpack`: she starts each level without packs (cap 100).
-- [O] **The weapon chosen before a level.** `0xE7F204` holds an object id set by script native `0x77BD60` ->
-  `0x5D9F70(name)` (beside `0x77BD50`, which sets the outfit); a level started from the menu (`0x77E450` ->
-  `0x5DE9C0`) sets player `+0x7F0`, and `0x7198D0` then gives the list **without its last weapon and the chosen one
+- [O] **The weapon chosen before a level.** `0xE7F204` g_ChosenStartWeaponId holds an object id set by script native `0x77BD60` ScriptNative_SetChosenWeapon ->
+  `0x5D9F70(name)` (beside `0x77BD50` ScriptNative_SetOutfit, which sets the outfit); a level started from the menu (`0x77E450` ScriptNative_StartLevelFromMenu ->
+  `0x5DE9C0` GAMELOOP_StartLevelFromMenu) sets player `+0x7F0` startedFromMenu, and `0x7198D0` Player_GiveLevelLoadout then gives the list **without its last weapon and the chosen one
   instead**. A level reached by playing on (`+0x7F0` clear) gets the list as it is. The other branch of message 0x23
-  (game state `+0x390` set) rebuilds the slots from a save and rescales the rounds to the capacity level
-  (`0x715EF0`); native `0x777F50` = `0x6F57F0(0)` refills keeping each slot's fill fraction (`0x6F56A0`).
-  [U] which script calls `0x77BD60` and what its screen looks like: locals.bin has no text for a weapon page other
+  (game state `+0x390` restoreFromSave set) rebuilds the slots from a save and rescales the rounds to the capacity level
+  (`0x715EF0` Player_RebuildSavedWeaponSlots); native `0x777F50` Loadout_NativeRefillKeepFraction = `0x6F57F0(0)` refills keeping each slot's fill fraction (`0x6F56A0` Loadout_RescaleSlotKeepFraction).
+  [U] which script calls `0x77BD60` ScriptNative_SetChosenWeapon and what its screen looks like: locals.bin has no text for a weapon page other
   than the PDA's WEAPON SELECTION / WEAPONS (1076, 1100); only g_pda imports the neighbouring costume natives.
 - [O] After a death the rounds, grenades and packs are the checkpoint save's ("Checkpoints and respawn").
 - Ours: `World::chapterLoadout(chapter, chosen)` (called by `startChapter`): every secondary a full clip [I] and
@@ -4202,18 +4202,18 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 
 ## Player tailoring
 
-- [O] Game state `0xC59264`: `+0x3EF94` the preset last picked, `+0x3EF98` "EnemyHP", `+0x3EF9C` "AmmoAdj" (copied
-  to `+0x3EFA0` at a level load), `+0x3EFA4` "PlayerHP", `+0x3EFA8` "SavingGrabAdj", `+0x3EFAC` a fifth level, bytes
-  `+0x3EFB0` (GAME OPTIONS toggle beside it [I: "Meta Icons" / helper buttons, locals 369]) and `+0x3EFB1`
-  "TrainingText". Levels 0..2, 0 the lenient end; **defaults 1** and both toggles on (`0x6E7500`, run by the save
-  reset `0x556940`); a setter refuses values above 2.
-- [O] Script natives `uiexperienceadjustmentmenu` (registration `0x7AEDE0`): 0..3 the menu screen itself, 4 set
+- [O] Game state `0xC59264` g_GameState: `+0x3EF94` tailoringPreset the preset last picked, `+0x3EF98` tailoring "EnemyHP", `+0x3EF9C` ammoAdjLevel "AmmoAdj" (copied
+  to `+0x3EFA0` ammoAdjLevelActive at a level load), `+0x3EFA4` playerHPLevel "PlayerHP", `+0x3EFA8` savingGrabAdjLevel "SavingGrabAdj", `+0x3EFAC` fifthTailoringLevel a fifth level, bytes
+  `+0x3EFB0` metaIconsToggle (GAME OPTIONS toggle beside it [I: "Meta Icons" / helper buttons, locals 369]) and `+0x3EFB1` trainingText
+  "TrainingText". Levels 0..2, 0 the lenient end; **defaults 1** and both toggles on (`0x6E7500` Tailoring_ResetDefaults, run by the save
+  reset `0x556940` SAVE_ClearMemory); a setter refuses values above 2.
+- [O] Script natives `uiexperienceadjustmentmenu` (registration `0x7AEDE0` NtUIExperienceAdjustmentMenu_ScriptType::RegisterNatives): 0..3 the menu screen itself, 4 set
   training text, 5 set `+0x3EFB0`, 6 EnemyHP, 7 AmmoAdj, 8 PlayerHP, 9 SavingGrabAdj, 10 the fifth, 11..17 read them
   in the same order, 18 reads the preset. Unit scripts read 17 and compare it with 2.
-- [O] What each changes: enemy health = the enemy's health block [level] (`0x6E77B0`); ammunition capacity = the
-  start / maximum tables above and the grenade maximum 10 / 6 / 4 (`0x6E7760`); Lara's health = max health x
-  generalbank difficulty `+0x08` (1.3 / 1.0 / 0.8, `0x6E7960`), keeping her health fraction; saving grabs = the
-  window difficulty `+0x14` 90 / 50 / 15 frames [I: no exe reader of the level or of the table column was found; the
+- [O] What each changes: enemy health = the enemy's health block [level] (`0x6E77B0` HealthBlock_GetForLevel); ammunition capacity = the
+  start / maximum tables above and the grenade maximum 10 / 6 / 4 (`0x6E7760` Tailoring_GetGrenadeMaxCarried); Lara's health = max health x
+  generalbank difficulty `+0x08` healthScale (1.3 / 1.0 / 0.8, `0x6E7960` Tailoring_GetLaraMaxHealth), keeping her health fraction; saving grabs = the
+  window difficulty `+0x14` savingGrabTime 90 / 50 / 15 frames [I: no exe reader of the level or of the table column was found; the
   level is offered to scripts by native 16]; the fifth level has no exe reader either [U: what the unit scripts do
   when native 17 returns 2]. Sidekick hints are not a tailoring level: FIELD ASSISTANCE is a PDA entry.
 - Ours: `game::Tailoring` (`World::setTailoring`, saved per game); the scripts read the real levels and toggles
@@ -4226,45 +4226,45 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 
 ## Combat (src/game/Combat.*)
 
-Health [O] (player globals `DAT_00fadb58`: health +0x628, regen clock +0x630/+0x634, invulnerability +0x638, last
-damage type +0x63C):
-- Max health = Lara data +0x44 (1000) × generalbank difficulty table (GlobalInfo = generalbank object data, +0x24:
-  three 0x18-byte entries) `+0x08` at the PLAYER TAILORING "DAMAGE TO LARA" level (1.3 / 1.0 / 0.8, 0x6E7960); a level
-  change keeps the health fraction (0x6F5160). The damage multiplier `+0x0C` (0.5 / 1.0 / 1.3) is read only at entry 1
-  (`0x5D9E50` = (int) 1.0f at 0x8AB648), so it is always 1.0 [O].
+Health [O] (player globals `0xFADB58` g_PlayerData: health +0x628, regen clock +0x630 regenClock/+0x634 regenClock2, invulnerability +0x638, last
+damage type +0x63C lastDamageType):
+- Max health = Lara data +0x44 explosionKind (1000) × generalbank difficulty table (GlobalInfo = generalbank object data, +0x24 difficultyTable:
+  three 0x18-byte entries) `+0x08` at the PLAYER TAILORING "DAMAGE TO LARA" level (1.3 / 1.0 / 0.8, 0x6E7960 Tailoring_GetLaraMaxHealth); a level
+  change keeps the health fraction (0x6F5160 Health_Tick). The damage multiplier `+0x0C` damageMultiplier (0.5 / 1.0 / 1.3) is read only at entry 1
+  (`0x5D9E50` GetDifficultyIndex = (int) 1.0f at 0x8AB648 g_DifficultyDamageScale), so it is always 1.0 [O].
 - PLAYER TAILORING [O] (`game::Tailoring`, `World::setTailoring`, saved per game): levels 0..2 in game state
-  `DAT_00c59264` +0x3EF98 enemy health, +0x3EF9C ammunition capacity (copied to +0x3EFA0 at level load), +0x3EFA4 Lara's
+  `0xC59264` g_GameState +0x3EF98 enemy health, +0x3EF9C ammunition capacity (copied to +0x3EFA0 at level load), +0x3EFA4 Lara's
   health, +0x3EFA8 saving grabs, +0x3EFAC a fifth level read only by scripts; `uiexperienceadjustmentmenu` natives
   6..10 set them ("Player tailoring"); a preset (generalbank
   script 132 fn 4, `SetPlayerTailoringLevel`) sets all five to 0 CASUAL EXPLORER / 1 TOMB RAIDER / 2 MASTER SURVIVALIST.
-  Enemy health = the enemy's health block [level] (0x6E77B0, ≤ 0 → [1]). Capacity: Lara data u16 columns +0x868 / +0x87C /
-  +0x872 per ammo slot (0x6EEAE0: uzi 400/240/160, shotgun 90/72/42, speargun 40/25/15), start amounts +0x848 / +0x85C /
-  +0x852 (0x6EE930: the same numbers, "Loadout"), grenades g_grenade_thrower +0xE6 / +0xE4 / +0xE2 = 10 / 6 / 4 (0x6E7760).
+  Enemy health = the enemy's health block [level] (0x6E77B0 HealthBlock_GetForLevel, ≤ 0 → [1]). Capacity: Lara data u16 columns +0x868 ammoCapacity0 / +0x87C ammoCapacity1 /
+  +0x872 ammoCapacity2 per ammo slot (0x6EEAE0 Tailoring_GetAmmoMaxAmount: uzi 400/240/160, shotgun 90/72/42, speargun 40/25/15), start amounts +0x848 ammoStart0 / +0x85C ammoStart1 /
+  +0x852 ammoStart2 (0x6EE930 Tailoring_GetAmmoStartAmount: the same numbers, "Loadout"), grenades g_grenade_thrower +0xE6 maxGrenades0 / +0xE4 maxGrenades1 / +0xE2 maxGrenades2 = 10 / 6 / 4 (0x6E7760 Tailoring_GetGrenadeMaxCarried).
   Saving grabs [I]: difficulty `+0x14` frames 90 / 50 / 15 (TR7's savingGrabTime; no exe reader found, the getter
-  0x6E7740 is only reachable from scripts): ours catches a ledge one-handed (`ledgeb_bad_attach_M`) when falling up to
+  0x6E7740 Tailoring_GetSavingGrabAdj is only reachable from scripts): ours catches a ledge one-handed (`ledgeb_bad_attach_M`) when falling up to
   twice the grab limit (−13 → −26 units/frame [I]); jump plays `ledgeb_bad_attach_recover`, else she falls.
 - Damage `0x6F5030(amount, type, msg)`: scaled by the damage multiplier unless type 8 (absolute); after a hit Lara is
-  invulnerable for data+0x60 = 30 frames, during which only a type of higher priority (table `DAT_0085de28`
+  invulnerable for data+0x60 hitPriorityTimer = 30 frames, during which only a type of higher priority (table `0x85DE28` kDamageTypePriority
   {0,1,2,4,3,5,4,4,5,4,4}) or type 5 hurts. Enemy hit message 0x11C: types 1 light / 2 heavy. Message 4 kills
   (type 6, amount = health). Fall damage (above) bypasses the window and records type 8.
-- Regeneration `0x6F5160`: below data+0x70 = 25 % of max, 45 frames (+0x78) after the last damage, health rises over
-  400 frames (+0x74) along `0x6E79D0`: base + cap·((1−e)t + e·t³), e = +0x7C = 0.7, capped at 25 %. Above max
-  (overheal, only from the reward path 0x5DB6A0 `heal(…, 1)`) it decays from data+0x80 = 1.4 × max to max over +0x84 =
+- Regeneration `0x6F5160` Health_Tick: below data+0x70 regenThreshold = 25 % of max, 45 frames (+0x78 regenDelay) after the last damage, health rises over
+  400 frames (+0x74 regenDuration) along `0x6E79D0` Math_EaseCubicBlend: base + cap·((1−e)t + e·t³), e = +0x7C regenEase = 0.7, capped at 25 %. Above max
+  (overheal, only from the reward path 0x5DB6A0 Rewards_Collect `heal(…, 1)`) it decays from data+0x80 overhealMax = 1.4 × max to max over +0x84 overhealDecayFrames =
   900 frames.
-- Health packs [O] (g_healthpack data; use = gadget table 0x8AFC70 entry 2 "Healthpack", fnC 0x6CBB20, on the input
-  message 0x800003F): only with the cooldown at 0, a pack carried (count s16) and Lara alive; cooldown = data+0xEA = 60
-  frames (2 s [I 30 Hz]); count − 1; message 5 → `heal(data+0xF0 = 640, 0)` = 0x6F4EF0, clamped to max (no overheal).
+- Health packs [O] (g_healthpack data; use = gadget table 0x8AFC70 kGadgetTable entry 2 "Healthpack", fnC 0x6CBB20 Healthpack_HandleMessage, on the input
+  message 0x800003F): only with the cooldown at 0, a pack carried (count s16) and Lara alive; cooldown = data+0xEA healthpackCooldown = 60
+  frames (2 s [I 30 Hz]); count − 1; message 5 → `heal(data+0xF0 = 640, 0)` = 0x6F4EF0 Player_Heal, clamped to max (no overheal).
   The exe does not check full health: a pack used at full health is spent. Ours: `Actions::heal` (H, pad d-pad up:
   locals 1291 "Press U+1808 to use a health pack", U+1808 = d-pad up [I TR7 button order]; script `heal`); the carried
   count is `World::found[2]` (picked-up `ca_rw_shard` packs, saved) and drops by one per use. Lara has no use clip
   [O]: g_healthpack.drm's `use` (1.03 s) animates the pack object, so nothing plays on her. Max carried 100 (+0xE2..E6),
-  +1 per pickup (+0xE8) and the empty start of every level: "Collectibles".
+  +1 per pickup (+0xE8 healthpackPerPickup) and the empty start of every level: "Collectibles".
 - Death: at health ≤ 0 on the ground, `death_fall_normal` (fall) or `death_toknee` (other damage) plays [I]; DeathState
-  (0x75AA50) fades the screen to black over 90 frames (wipe 10; `World::screenFade`) and respawns when it is black
-  (0x75AF90 -> 0x6F55A0 checkpoint reload, 3 s) [O]. The respawn restores the checkpoint save: "Checkpoints and respawn".
-- Hit reactions: the exe turns an accepted enemy hit (message 0x11C → 0x719DD0 → 0x6F5030) into a reaction by type
-  (0x6EB590: type 1 light → state value +0x204, type 2 heavy → +0x208) and writes the attacker's angle from Lara's heading
-  into the anim graph (0x6EB250; mirror flag 0x20 when positive), which picks the clip; the graph's thresholds are
+  (0x75AA50 DeathState_Entry) fades the screen to black over 90 frames (wipe 10; `World::screenFade`) and respawns when it is black
+  (0x75AF90 DeathState_Process -> 0x6F55A0 Player_RequestCheckpointRestore checkpoint reload, 3 s) [O]. The respawn restores the checkpoint save: "Checkpoints and respawn".
+- Hit reactions: the exe turns an accepted enemy hit (message 0x11C → 0x719DD0 Lara_HandleEnemyHitReaction → 0x6F5030 PLAYER_TakeDamage) into a reaction by type
+  (0x6EB590 Lara_HitReactionType: type 1 light → state value +0x204 hitLightState, type 2 heavy → +0x208 hitHeavyState) and writes the attacker's angle from Lara's heading
+  into the anim graph (0x6EB250 Lara_SetHitReactAngle; mirror flag 0x20 when positive), which picks the clip; the graph's thresholds are
   [U]. Ours (`World::damageLara` → `Player::hitReact`, state `Hit`, saved as "hit"): only when `Health::damage`
   accepted the hit and Lara is on the ground (idle/walk/run/stop/turn/land/hit) or swimming; light = `hit_light_{front,
   back,side}`, heavy = `hit_medium{front,back,right}` (lara.drm, 0.33 / 0.70 s [O]); front within ±45° of her heading,
@@ -4275,14 +4275,14 @@ damage type +0x63C):
   `face_overlay_*`), so as a full pose they left Lara in her bind T-pose (shark bites while swimming). They play as an
   additive layer on the pose under them (`AnimController`, their change from their own last key [I]).
 
-Weapons [O] (object data = ObjectBase+0xC8; stats block S = data+0xE0, read by fire `0x6C9E50`; `loadWeapon`, values
-= `weaponDefaults`, checked by `CombatReal.WeaponData`): Lara carries the pistols plus one secondary (data+0xDC: 0
+Weapons [O] (object data = ObjectBase+0xC8; stats block S = data+0xE0, read by fire `0x6C9E50` Weapon_Fire; `loadWeapon`, values
+= `weaponDefaults`, checked by `CombatReal.WeaponData`): Lara carries the pistols plus one secondary (data+0xDC weaponId: 0
 pistols, 1 uzi/shotgun/speargun/rifle/tranq, 2 Thor's hammer; a new secondary replaces the old one).
 
 | | pistols (wp_handgun) | uzi | shotgun | speargun | assault rifle (wp_assault_rifle) | tranquilizer (wp_tranq) |
 |---|---|---|---|---|---|---|
 | ammo object (S+6), mode | pr_handgunbullet, hitscan | pr_uzibullet, hitscan | pr_shotgunbullet, hitscan | pr_spear, projectile (2) | pr_akriflebullet, hitscan | pr_tranquilizerdart, projectile (2) |
-| damage at 0 / short / max range | 40 / 30 / 20 | 25 / 25 / 10 | 50 / 50 / 40 per pellet | 250 [I] | 27 / 27 / 21 (under water 23 / 23 / 18) | 500 dose (+0x1C) [I] |
+| damage at 0 / short / max range | 40 / 30 / 20 | 25 / 25 / 10 | 50 / 50 / 40 per pellet | 250 [I] | 27 / 27 / 21 (under water 23 / 23 / 18) | 500 dose (+0x1C spread) [I] |
 | short / max range (S+0x20 / +0x18) | 4000 / 6500 | 2000 / 4500 | 2000 / 3000 | 2500 / 5000 | 5000 / 8000 | 4000 / 6000 |
 | clip (S+0xB), dual (S+0x88 0x20) | 12 per gun, dual | 40 per gun, dual | 6 | 1 | 30 | 1 |
 | pellets (S+5), spread / max (S+0x1C / +0x2C) | 1, 1° / 1° | 1, 1° / 5° | 7, 15° / 15° | 1, 1° / 1° | 1, 1° / 5° | 1, 5° / 5° |
@@ -4292,7 +4292,7 @@ pistols, 1 uzi/shotgun/speargun/rifle/tranq, 2 Thor's hammer; a new secondary re
 | equip / unequip / reload | 6 / 19 / 21 keys | 15 / 15 / 21 (wp_uzi's own) | 24 / 24 / 117 | 24 / 24 / 31; under water 17 / 19 / 31 | `combat_rifle_equip` 19 / `_unequip` 24 / `_reload` 41 | 19 / 24 / `combat_tranqgun_reload` 19 |
 
 - Rifle and tranquilizer upper body: each DRM's own 3×5 `combat_rifle_aim_*` / `combat_rifle_fire_*` grid, blended with the
-  shotgun grid's columns / rows [I: not measured separately]; shot origins from weapon data S+0x14 (docs/formats/EFFECTS.md).
+  shotgun grid's columns / rows [I: not measured separately]; shot origins from weapon data S+0x14 shotOrigin (docs/formats/EFFECTS.md).
 - Tranquilizer darts (`Hit::tranq`): animals with `sleep_start` / `sleep_loop` / `sleep_end` (cats; nagas'
   `tranq_sleep_start` / `_loop`, waking with `rest_to_idle` [I]; tru.exe EnemyBehavior_Nap / EnemyState_Nap) add the 500 dose instead of damage and fall asleep once the dose reaches their
   health (`ai::Mode::Sleep`, saved): sleep_start, sleep_loop for 20 s [I], sleep_end, then alert. Other enemies take the
@@ -4309,30 +4309,30 @@ pistols, 1 uzi/shotgun/speargun/rifle/tranq, 2 Thor's hammer; a new secondary re
 - Saves: `combat` = weapon in hand, secondary, per weapon clips + reserve, adrenaline (`World::serializeCombat`); a load
   holsters.
 
-- Max reserve: Lara data u16 tables at +0x868 / +0x872 / +0x87C (slot × 2; uzi, shotgun, rifle, tranq, spear =
-  400/90/300/25/40, 160/42/120/10/15, 240/72/210/15/25) picked by `0x3efa0` = 0 / 2 / other (0x6EEAE0) [O]; we use
+- Max reserve: Lara data u16 tables at +0x868 ammoMaxCap0 / +0x872 ammoMaxCap2 / +0x87C ammoMaxCap1 (slot × 2; uzi, shotgun, rifle, tranq, spear =
+  400/90/300/25/40, 160/42/120/10/15, 240/72/210/15/25) picked by `0x3efa0` = 0 / 2 / other (0x6EEAE0 Tailoring_GetAmmoMaxAmount) [O]; we use
   +0x87C, taking `other` (1) to be Normal [I]. Live counts sit at `fadb58+0x51C` + 2·slot [O]. Reloads move rounds
   from the reserve into each gun's clip; the pistols' reserve is infinite; a secondary out of rounds and reserve falls
   back to the pistols [I].
-- Projectiles [O] (pr_spear, pr_tranquilizerdart; mode 2, 0x6C95F0 → 0x6C9300, update 0x6C91D0, hits 0x6C9670): launch
-  speed weapon S+0x10 (1000 / 1500), gravity record +0x4C (−2 / −1; the +0x84 record −6 / −3), per 30 Hz frame [I unit];
+- Projectiles [O] (pr_spear, pr_tranquilizerdart; mode 2, 0x6C95F0 Weapon_SpawnProjectile → 0x6C9300 Projectile_Launch, update 0x6C91D0 Projectile_Process, hits 0x6C9670 Projectile_OnHit): launch
+  speed weapon S+0x10 projectileSpeed (1000 / 1500), gravity record +0x4C (−2 / −1; the +0x84 record −6 / −3), per 30 Hz frame [I unit];
   damage record +0x1C (spear 250, +0x84 record 550; dart 500 dose); every hit posts class 4, type 0. `World::tickProjectiles`
   sweeps each tick's segment as a ray; past the max range it is dropped [I].
-- Spread: per pellet, yaw and pitch offsets within ±spread/2 (0x69E300) from a 32-bit LCG (deterministic replays);
-  grows per shot to the max, recovers per frame, resets on draw (0x6E6C60).
+- Spread: per pellet, yaw and pitch offsets within ±spread/2 (0x69E300 Weapon_ApplySpread) from a 32-bit LCG (deterministic replays);
+  grows per shot to the max, recovers per frame, resets on draw (0x6E6C60 WeaponController_ResetSpread).
 - Switching (`Actions::weapon`: X, pad d-pad right [I U+180A per locals 1298]; script `weapon`): pistols ↔ the secondary
-  (exe current / previous weapon at inventory +0x134 / +0x138 [O] = `CombatState::weapon` / `previous`); the weapon in
+  (exe current / previous weapon at inventory +0x134 currentWeapon / +0x138 previousWeapon [O] = `CombatState::weapon` / `previous`); the weapon in
   hand plays its unequip clip, then the other its equip clip; each keeps its own clip and reserve. In the water every
   weapon can be drawn and fired ("Water moves": no under-water flag in the weapon data, every wp_* has the submerged
   and surface handling clips) [I].
-- Pickups [O]: no ammo objects exist (all `pu_*` are puzzle items); ammo comes from picking up a weapon (0x70E530 →
-  0x6F5E70: the intro's property 0x55 added to the slot, capped by the max reserve). A survey of every unit's intros
+- Pickups [O]: no ammo objects exist (all `pu_*` are puzzle items); ammo comes from picking up a weapon (0x70E530 Lara_PickupWeaponAmmo →
+  0x6F5E70 Player_PickupAmmoOrHealthPack: the intro's property 0x55 added to the slot, capped by the max reserve). A survey of every unit's intros
   finds no uzi / shotgun / speargun / grenade pickups (only `wp_akrifle` in l1, `wp_handgun` in l3_main_hall,
   `wp_thorhammer` and `wp_natla_fireball(_adren)` in l7_yggdrasil_end, `co_wp_*` cinematic props): the secondaries
   come with the chapter (loadout above). Ammunition pickups (`ammoWeapon`, `World::collectPickups` on interact within the
-  pickup cylinder, only while the reserve is below its max as 0x6F5E70): wp_* intros of a secondary and `wp_akrifle`
+  pickup cylinder, only while the reserve is below its max as 0x6F5E70 Player_PickupAmmoOrHealthPack): wp_* intros of a secondary and `wp_akrifle`
   (same pr_akriflebullet slot 2 as the assault rifle); an armed enemy's body (poachers' `wp_akrifle`, enemy data node
-  +0x20, `EnemyType::weaponObject`) gives its rounds [I]. Each gives one clip [I: intro property 0x55 not decoded].
+  +0x20 componentListHead, `EnemyType::weaponObject`) gives its rounds [I]. Each gives one clip [I: intro property 0x55 not decoded].
   `ou-game --weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer` gives one with its max reserve for testing
   (`World::giveWeapon`).
 - Grenades: see "Grenades" below.
@@ -4347,25 +4347,25 @@ left hand 55 → front right hand 80) relative to `_F`: −90° / −47° / 0 / 
 aim cells, then the shotgun adds `combat_shotgun_pump`. The reload clip replaces the layer while reloading. Drawing /
 holstering play the weapon's equip / unequip clip while `drawT` ramps over its length, blended into the aim pose over
 the last / first 30 % of the ramp, the layer fading in / out over 0.1 s at the holstered end [I]; the gun moves
-between holster and hand half way through [I]. In hand [O]: weapon data +0xB8 / +0xBA name Lara's grip markers, 7
+between holster and hand half way through [I]. In hand [O]: weapon data +0xB8 gripMarkerRight / +0xBA gripMarkerLeft name Lara's grip markers, 7
 (right, segment 96) / 5 (left, 71; two-handed weapons in the left hand), with the marker's frame. Stowed [O]:
-weapon data +0xB9 / +0xBB name Lara's HInfo markers (lara model, `AnimLibrary::markers`) and the model takes the
+weapon data +0xB9 stowMarker / +0xBB stowMarkerLeft name Lara's HInfo markers (lara model, `AnimLibrary::markers`) and the model takes the
 marker's frame: pistols thighs 6 / 4 (segments 9 / 4), uzis on her back 36 / 37, every two-handed weapon 15 (chest
 segment 15, across her back), Mjolnir 31. The secondary is shown stowed while it is not in hand.
 
-Targeting [O data, I use] (Lara data +0x480 / +0x470, criteria records {u16 type, u16 mode, f threshold, axis}):
+Targeting [O data, I use] (Lara data +0x480 targetCriteria / +0x470 softDualTarget, criteria records {u16 type, u16 mode, f threshold, axis}):
 hard lock (aim held) tries tiers in order: nearest within 1264 (3D), then the smallest camera angle among targets
 within 8000 and ≤ 90° from the camera axis, then within 8000 and ≤ 90° from Lara's facing; soft target (drawn,
-aim not held): nearest within 5000 (2D) and 27.5° of her facing. LOS from 375 above the feet (+0x48C) is required.
+aim not held): nearest within 5000 (2D) and 27.5° of her facing. LOS from 375 above the feet (+0x48C eyeOffset) is required.
 Switch target cycles through the hard-lock order [I]. Locked and standing, Lara turns toward the target [I]. No
 target: free aim along the camera ray.
 
-Adrenaline [O numbers: Lara data +0x2D0 max 500, +0x2D4 / +0x2D8 drain 20 / 225 per s, +0x31C mode scale 0.5, +0x2C8
-head-shot scale 0.2, +0x2CC ramp 10 frames; gain = the health her hit took, message 0xD9 from 0x63AD50; mode toggle
-0x718BD0 (ours: interact with a lock [I]), head shot in the mode when close (ours) [I]. The text below predates them]: locals 1310 "Build up adrenaline for combat by damaging enemies", 1333–1335 "When
+Adrenaline [O numbers: Lara data +0x2D0 adrenalineMax max 500, +0x2D4 adrenalineDrain / +0x2D8 adrenalineModeDrain drain 20 / 225 per s, +0x31C adrenalineModeScale mode scale 0.5, +0x2C8
+head-shot scale 0.2, +0x2CC adrenalineRampFrames ramp 10 frames; gain = the health her hit took, message 0xD9 from 0x63AD50 Enemy_ApplyHitDamage_63AD50; mode toggle
+0x718BD0 WeaponController_UpdateAdrenalineToggle (ours: interact with a lock [I]), head shot in the mode when close (ours) [I]. The text below predates them]: locals 1310 "Build up adrenaline for combat by damaging enemies", 1333–1335 "When
 the adrenaline meter is full … hold LT to lock on, get close, and press X … Steer the pip into the target reticle and
-then press RT for a Headshot". The world time scale `_DAT_00e7f1a0` (setter 0x4A3DC0; eased by the script natives
-0x776030 / 0x78C4E0) multiplies `gameTracker_timeMult`, and Lara's update divides it back out (0x622418), so she runs
+then press RT for a Headshot". The world time scale `_DAT_00e7f1a0` (setter 0x4A3DC0 Script_SetWorldTimeScale; eased by the script natives
+0x776030 Script_RampWorldTimeScale / 0x78C4E0 TimeRamp_Step) multiplies `gameTracker_timeMult`, and Lara's update divides it back out (0x622418), so she runs
 at real time while the world slows [O]. The fill rate, the slow-motion factor, the window length and the pip
 behaviour are not in the data we decoded [U]. Ours: every hit fills the meter by damage / 1000 [I]; full meter + hard
 lock + target within 1264 of her eye (the close lock tier [I]) + interact press opens a 3 s window (real time) [I]:
@@ -4394,14 +4394,14 @@ dummy from the hip hold, and a health pack picked up after an 1800-unit drop (51
 
 ## Flashlight (src/game/Gadgets.cpp)
 
-- Gadget "Personal Light" (g_personal_light): its object effect list (DTP at object section +8, +0x3C count, +0x40 →
-  0x24-byte records, light DTP id at +0x20; tru.exe 0x546710 → 0x5C35D0) holds two lights [O]: a spot (type 1, reach
+- Gadget "Personal Light" (g_personal_light): its object effect list (DTP at object section +8, +0x3C effectCount count, +0x40 effectList →
+  0x24-byte records, light DTP id at +0x20 lightDtpId; tru.exe 0x546710 FX_CreateEffectLight → 0x5C35D0 LIGHT_CreateDynamic) holds two lights [O]: a spot (type 1, reach
   5000, intensity 2, cone 1.02 / 1.80) and an omni (type 0, reach 1800, intensity 0.6), both white with the DTPs'
   falloff curves (`formats::objectLights`, `lightFromDtp`).
 - Toggle (`Actions::light`: L / pad d-pad left; script `light`) on the press edge, then a 4-frame cooldown (data +0xEA)
-  [O]. No battery: drain / recharge frames (+0xF0 / +0xF2) are −1, which 0x6B1810 skips [O]. Saved (`flashlight`).
-- Spot or not [O]: the unit's render settings (Level +0x70 DTP +0x2B4 → byte +0x0A, tru.exe 0x5D3FF0 → flag 0xED00AA,
-  read by 0x6B17C0) turn on the spot ("Both"); 38 units set it (l4_pool among them), elsewhere (l3_main_bedroom) only
+  [O]. No battery: drain / recharge frames (+0xF0 drainFrames / +0xF2 rechargeFrames) are −1, which 0x6B1810 skips [O]. Saved (`flashlight`).
+- Spot or not [O]: the unit's render settings (Level +0x70 renderSettings DTP +0x2B4 → byte +0x0A flashlightSpot, tru.exe 0x5D3FF0 Unit_OnPlayerEnter → flag 0xED00AA g_FlashlightSpotEnabled,
+  read by 0x6B17C0 Flashlight_UpdateMode) turn on the spot ("Both"); 38 units set it (l4_pool among them), elsewhere (l3_main_bedroom) only
   the omni lights up (`UnitData::flashlightSpot`).
 - Placement [I]: chest bone 15, 25 units forward along the torso, pointing where the torso faces. ou-game reserves the
   first environment light slots for spot, omni and a grenade flash and moves them every frame
@@ -4410,18 +4410,18 @@ dummy from the hip hold, and a health pack picked up after an 1800-unit drop (51
 
 ## Grenades (src/game/Gadgets.cpp)
 
-- Data [O values, I meanings where marked]: g_grenade_thrower (gadget slot 4) max carried +0xE2/+0xE4/+0xE6 = 4 / 6 /
-  10 (Easy / Normal / Hard; we use Normal), cooldown +0xEA = 20 frames, launch vertical speed +0x10C = 632.1 and
-  gravity +0x110 = 4741 [I], throw range +0x134 / +0x138 = 200..1000 [I]; projectile +0xF0 = pr_grenade, whose explosion
-  record (+0x44 = 2) gives damage 1000 at the centre (+0x48), radius 1100 (+0x4C), 200 at the edge (+0x50), knock
-  speeds 300 / 100 (+0x58 / +0x5C) and +0x80 = 120 frames (the fuse once stuck [I]) — `loadGrenadeTuning`.
+- Data [O values, I meanings where marked]: g_grenade_thrower (gadget slot 4) max carried +0xE2 maxCarriedEasy/+0xE4 maxCarriedNormal/+0xE6 maxCarriedHard = 4 / 6 /
+  10 (Easy / Normal / Hard; we use Normal), cooldown +0xEA = 20 frames, launch vertical speed +0x10C launchVerticalSpeed = 632.1 and
+  gravity +0x110 = 4741 [I], throw range +0x134 throwRangeMin / +0x138 throwRangeMax = 200..1000 [I]; projectile +0xF0 = pr_grenade, whose explosion
+  record (+0x44 type = 2) gives damage 1000 at the centre (+0x48 centreDamage), radius 1100 (+0x4C radius_4C), 200 at the edge (+0x50 edgeDamage), knock
+  speeds 300 / 100 (+0x58 knockSpeedCentre / +0x5C knockSpeedEdge) and +0x80 stuckFuseFrames = 120 frames (the fuse once stuck [I]) — `loadGrenadeTuning`.
 - Throw (`Actions::grenade`: R / pad d-pad down; script `grenade`; locals 1309 "Press U+1806 to throw a sticky
   grenade"): from the ground states, at the locked target's aim point or along the camera ray, range clamped to
   200..1000. Lara turns to it and plays g_grenade_thrower's `combat_grenade_Throw1` over the upper body; the grenade
   leaves the right hand at 45 % of the clip [I] on an arc with the fixed vertical speed that lands on the point [I].
 - Flight: gravity; it sticks to the first surface or living target it hits (and rides on the target), then the fuse
   runs; one that never sticks goes off 3 s after the throw [I].
-- Blast (area damage after 0x69F1E0 [O]): every target and Lara within 1100, damage linear 1000 → 200 from the centre
+- Blast (area damage after 0x69F1E0 Combat_AreaHit [O]): every target and Lara within 1100, damage linear 1000 → 200 from the centre
   to the edge, no occlusion test; physics bodies get the knock speed away from the centre [I as velocity].
 - Count: Lara starts with 6 [I] (no unit has grenade pickups; +1 per pickup in the original); saved (`grenades`). HUD:
   grenade row (81 full / 82 empty at y 52) under the clip pips, throwing lights the d-pad grenade item. ou-game draws
@@ -4431,23 +4431,23 @@ dummy from the hip hold, and a health pack picked up after an 1800-unit drop (51
 ## Cameras (src/game/Camera.cpp)
 
 - Orbit camera: "Numbers" table. Scripted reveal cameras replace it while they play.
-- Turning the orbit camera (look input; 0x5FFB00 flags the frame, 0x600200 then leaves the input out of the proposed
-  point): once the camera has followed its point, 0x600710 turns that point about the pivot at its distance (limits
-  0x608700), brings it in with the plain pull-in 0x5F0810 only (no swing) and puts the camera there at once. So a
+- Turning the orbit camera (look input; 0x5FFB00 LaraCamera_ApplyForcesAndDistance flags the frame, 0x600200 LaraCamera_ProposePoint then leaves the input out of the proposed
+  point): once the camera has followed its point, 0x600710 LaraCameraRewrite_Follow turns that point about the pivot at its distance (limits
+  0x608700 CameraLimit_ClampAngle), brings it in with the plain pull-in 0x5F0810 CameraCollider_PlainPullIn only (no swing) and puts the camera there at once. So a
   turn goes round whatever is in the way, pulled in, never swung back. [O] Wine, l2_cliffclimb yacht deck
   (ms_uo_yacht has oflags bit 2, the camera collides with it): full circles, 845..1130 from the pivot across the cabin
   side, 1264.2 elsewhere (StreamReal.YachtCameraTurnsRoundTheCabin; before: the swing turned it back every tick and
   the camera stood still).
-- [O] `autosplinecamera` 0 (thunk 0x7B37D0 -> 0x7759F0) starts camera spline `n` of the owner's unit on the
-  AutoSplineCamera (camera type 8, 0x5E26F0); the cameraspline value is {initial data, owner's stream unit, data
-  word 0} (0x775760). `gamebase` 52 = CameraManager::Switch(type) (0x5EDFC0: 8 the spline camera, 1 gameplay),
+- [O] `autosplinecamera` 0 (thunk 0x7B37D0 -> 0x7759F0 ScriptNative_autosplinecamera) starts camera spline `n` of the owner's unit on the
+  AutoSplineCamera (camera type 8, 0x5E26F0 AutoSplineCamera_Start); the cameraspline value is {initial data, owner's stream unit, data
+  word 0} (0x775760 ScriptCameraSpline_SetUnit). `gamebase` 52 = CameraManager::Switch(type) (0x5EDFC0 CameraManager_SwitchType: 8 the spline camera, 1 gameplay),
   43 = current type == n. Reveal objects: `larabase` 56(false), autosplinecamera 0, gamebase 52(8); in the
-  dispatchers' done slot (NsDispatcherBase prototype 7, 0x7B3E60, called by 0x5E2CA0 when the spline ends):
+  dispatchers' done slot (NsDispatcherBase prototype 7, 0x7B3E60 NsDispatcherBase_ScriptType::Bind, called by 0x5E2CA0 AutoSplineCamera_NotifyDone when the spline ends):
   gamebase 52(1), gamebase 30(true), larabase 56(true).
-- [O] Tracks (LEVELS.md "Camera splines"): Hermite between keys (0x5F7340), by key times (0x60A950), through the
-  keys' 64-entry ease curves (mode 3, 0x60A880) or at constant speed (0x60A540); orientation = slerp of the keys'
-  quaternions (local x right, y down, z forward), or look-at the target track (0x5E2AB0). Key events: 1 switch
-  spline, 2 switch to gameplay, 3 pause n s; target events 1/2 FOV blend (0x5E25E0, 0x5E2950).
+- [O] Tracks (LEVELS.md "Camera splines"): Hermite between keys (0x5F7340 Spline_HermiteEval), by key times (0x60A950 SplineTrack_AdvanceByKeyTimes), through the
+  keys' 64-entry ease curves (mode 3, 0x60A880 SplineTrack_EvalEaseCurve) or at constant speed (0x60A540 SplineTrack_AdvanceConstantSpeed); orientation = slerp of the keys'
+  quaternions (local x right, y down, z forward), or look-at the target track (0x5E2AB0 SplineCamera_LookAtTarget). Key events: 1 switch
+  spline, 2 switch to gameplay, 3 pause n s; target events 1/2 FOV blend (0x5E25E0 SplineCamera_RunTargetEvents, 0x5E2950 AutoSplineCamera_UpdateFov).
 - [I] ours: a spline camera cuts in, holds its last pose after finishing until a script switches (10 s safety), and
   blends back to the orbit camera over 0.5 s. Lara's stick is zeroed only while a spline camera plays and control
   is disabled (a reveal that never re-enables control cannot lock her). All per 60 Hz tick.
@@ -4460,34 +4460,34 @@ dummy from the hip hold, and a health pack picked up after an 1800-unit drop (51
 Both are output only: the simulation steps them each 60 Hz tick but never reads them, so the VIBRATION option, the pad
 and the render rate change nothing the game decides.
 
-- [O] Rumble manager (0xA02BD0, ticked by 0x4817B0): 16 slots of `pc-w\padshock\padshocklib.tfb` sequences (32: hit,
+- [O] Rumble manager (0xA02BD0 g_RumbleManager, ticked by 0x4817B0 Rumble_Tick): 16 slots of `pc-w\padshock\padshocklib.tfb` sequences (32: hit,
   landing, weapon fire, bike, loops; format in Feedback.hpp) plus two direct "shocks". A sequence's channel n drives
-  motor n (XInput's 2 motors both take either channel kind, 0x481030): linear keys `clamp(lerp * scale + offset, 0, 1)`,
+  motor n (XInput's 2 motors both take either channel kind, 0x481030 Rumble_AssignChannelsToMotors): linear keys `clamp(lerp * scale + offset, 0, 1)`,
   step keys the last key's value, times the play scale; the slot frees after a channel's last key; looping sequences
-  (+0x4C == 1) wrap between their loop points until released (0x483130). Shocks: 0x481CC0 motor 0 fully on / off,
-  0x481CF0 motor 1 at level / 255, each for duration / 4096 frames of 30 Hz. Per motor the sum, clamped to 1, times the
-  Vibration flag (DAT_008904C4, registry "Vibration", default on) -> XInputSetState(v * 65535), motor 0 the left (low
+  (+0x4C looping == 1) wrap between their loop points until released (0x483130 Rumble_Stop). Shocks: 0x481CC0 Rumble_SetShock0 motor 0 fully on / off,
+  0x481CF0 Rumble_SetShock1 motor 1 at level / 255, each for duration / 4096 frames of 30 Hz. Per motor the sum, clamped to 1, times the
+  Vibration flag (0x8904C4 g_VibrationEnabled, registry "Vibration", default on) -> XInputSetState(v * 65535), motor 0 the left (low
   frequency): ours SDL_RumbleGamepad low / high, renewed every 0.1 s for 0.25 s, 0 in every menu.
-- [O] Sources: effect records (0x547B40) 0xD padshock by name {u16 player-only, char*, f32 rate, f32 scale} (931
+- [O] Sources: effect records (0x547B40 FX_RunEffectCommand) 0xD padshock by name {u16 player-only, char*, f32 rate, f32 scale} (931
   records: Lara's hits, ledge / pole attaches, landings, pole and weight puzzles), 0xE shock 0 {on, frames} (175),
   0xF shock 1 {level, frames} (322: shotgun / Mjolnir hits, bridges, backdrafts), 0x10 shock 1 by distance
-  `min(a1, (8000 - d) * a1 / 8000 + 50)` (11) [I: d from Lara; tru.exe 0x453EE0's point]; records flagged player-only
+  `min(a1, (8000 - d) * a1 / 8000 + 50)` (11) [I: d from Lara; tru.exe 0x453EE0 Camera_GetPosition_guess's point]; records flagged player-only
   run only for the player or an instance parented to her (ours: Lara's clips and her shots). Script `padshock`
-  (NtPadshock, bind 0x7ACD10) on {name, f32 library, rate, scale | on, duration 0, level 1, duration 1}: 1 Play
+  (NtPadshock, bind 0x7ACD10 NtPadshock_ScriptType::Bind) on {name, f32 library, rate, scale | on, duration 0, level 1, duration 1}: 1 Play
   ("shock" both shocks, "shock0" / "shock1" one, else the sequence at rate / scale), 4 / 5 Stop (release / now),
   6 IsPlaying, 7 IsLooping, 8 SetRate, 9 SetScale, 0 same member; 2 / 3 return a sequence object [U: not modelled,
   3 still plays].
-- [O] Camera shake (8 slots 0xE80020): `camerashakes.drm`'s 20 DTP records (Feedback.hpp: 7 channels of a 128-byte
+- [O] Camera shake (8 slots 0xE80020 g_CameraShakeSlots): `camerashakes.drm`'s 20 DTP records (Feedback.hpp: 7 channels of a 128-byte
   envelope, amplitude, period, randomness %; duration, falloff radius, positional flag). Channel value
-  `amplitude * envelope(t / duration) * sin(2 pi t / period) * (1 - r + 2 r u)` (0x5F2F80 / 0x5F3080: translation x 3.1605
-  units, rotation and FOV in degrees), stepped by timeMult / 30 s (0x5F3390), summed onto the camera in its local axes
-  (x right, y down, z forward; 0x5EEA10) and the FOV (0x5E2150, clamped 0.1 .. 3.0416 rad). Script `camerashake`
-  (bind 0x7ABFC0) on the shake's DTP id: 0 Start(seconds) (0x5EE8C0), 1 Stop (0x5E8750). Ours: on the rendered camera
+  `amplitude * envelope(t / duration) * sin(2 pi t / period) * (1 - r + 2 r u)` (0x5F2F80 CameraShake_EvalTranslationChannel / 0x5F3080 CameraShake_ChannelValueRotation: translation x 3.1605
+  units, rotation and FOV in degrees), stepped by timeMult / 30 s (0x5F3390 CameraShake_TickAll), summed onto the camera in its local axes
+  (x right, y down, z forward; 0x5EEA10 Camera_ApplyShake) and the FOV (0x5E2150 AnchoredCamera::GetFov, clamped 0.1 .. 3.0416 rad). Script `camerashake`
+  (bind 0x7ABFC0 NtCameraShake_ScriptType::Bind) on the shake's DTP id: 0 Start(seconds) (0x5EE8C0 CameraShake_Start), 1 Stop (0x5E8750 CameraShake_StopById). Ours: on the rendered camera
   only, interpolated between the last two ticks [I: euler order z, y, x; u from our own generator, tru.exe's global
   one at 0x8A9C78].
-- [U] Not done: camera shakes by key from animation events (Lara 0x716F30 case 0xB, enemies 0x6258D0; camerashakes'
-  key table: 20 entries {DTP id, duration, key}) and the cinematic camera's (0x5E21A0 command 7) — no record carrying
-  them was found in the event lists; the positional falloff (0x5EB460) only applies to those. Rumble and shakes are not
+- [U] Not done: camera shakes by key from animation events (Lara 0x716F30 Player_HandleAnimEvent case 0xB, enemies 0x6258D0 Enemy_HandleAnimEvent; camerashakes'
+  key table: 20 entries {DTP id, duration, key}) and the cinematic camera's (0x5E21A0 CinematicCamera_BuildCommandContext command 7) — no record carrying
+  them was found in the event lists; the positional falloff (0x5EB460 CameraShake_PositionalFalloff) only applies to those. Rumble and shakes are not
   saved (a loop running at a save stops at load).
 
 ## Tests
@@ -4576,7 +4576,7 @@ No side-by-side comparison with the original game was made.
 - Jump timing as the original's [O-runtime, docs/REFERENCE_COMPARISON.md M13 / M94]: tru.exe leaves the ground 342..359
   ms after the key standing, 273..290 ms with the stick, 70..109 ms running (the key reaches it up to 35 ms late); ours
   333 / 267 / 67 ms. The cause of the earlier 133 / 67 / 33 ms: a request's clip starts at (start − blend) frames
-  (tru.exe 0x441FB0, docs/formats/ANIMATION.md "Transitions"), not at its start frame; `clipBlend` applies that to the
+  (tru.exe 0x441FB0 AnimLayer_StartClip, docs/formats/ANIMATION.md "Transitions"), not at its start frame; `clipBlend` applies that to the
   take-off, run start (`ng_run_start` from frame 2) and wall jump clips. The other clips still start at their +0x1A
   frame [I]: each move's timing would shift with the rule and wants its own measurement.
 - The original has no longer jump from a sprint and none from holding Jump on flat ground: a jump out of the sprint
@@ -4634,10 +4634,10 @@ Tests `tests/test_progress.cpp`; replays `tests/replays/menu_new_game.txt`, `poo
 `l3_main_bedroom` (prologue), `l1_seatop`, `l2_cliffclimb`, `l3_caverns_start`, `l4_trailstart`, `l5_startsnow`,
 `l6_ship_exterior`, `l7_thin_ice`, `l7_himalaya_end`; generalbank DTP 2 holds `chapter0` + `l3_main_bedroom` (New Game).
 The cinstream headers place the prologue cinematics (001_pro_corridor, 010_pro_surprise) in l3_main_bedroom / l3_main_hall
-and 030_med_yacht in l1_seatop [O]. `FUN_005de2b0` special-cases `l1_seatop` (wetsuit) [O]. Chapter names: locals.bin
+and 030_med_yacht in l1_seatop [O]. `0x5DE2B0` LEVEL_SelectPlayerOutfit special-cases `l1_seatop` (wetsuit) [O]. Chapter names: locals.bin
 52..58 in that order [I mapping]; prologue = 54 CROFT MANOR [I]; "ONE WEEK EARLIER..." (1307) is shown under the chapter-1
 title after the prologue [I placement]. New Game: frontend state 8 "PlayNewGameMovie" plays `explode.bik`
-(`0x5DB110`, state names `0x77CB20`) [O], then chapter 0. The original main menu plays `medsea_loop.bik` behind it [O];
+(`0x5DB110` Frontend_PlayNewGameMovie, state names `0x77CB20` FrontEnd_StateName) [O], then chapter 0. The original main menu plays `medsea_loop.bik` behind it [O];
 ours now decodes and loops that movie through either renderer's post pass. Its audio track is not mixed yet [U].
 
 **Level ends** [O data, I trigger]: the script of exactly one `cinematic_object` per chapter end names the next chapter's
@@ -4653,7 +4653,7 @@ post-stream helper plays 4070 [O bytecode]; all run natively (docs/formats/SCRIP
 any chapter, `--cine NAME` plays any cutscene.
 
 **Chapter starts vs the original** [O] (tru.exe under Wine, 2026-10-29: new game, then each start unit loaded by a
-type-4 level change with the outfit override `+0x20C` cleared; captures, side-by-sides with ours (`--chapter N`,
+type-4 level change with the outfit override `+0x20C` outfitOverride cleared; captures, side-by-sides with ours (`--chapter N`,
 Vulkan) and notes in openunderworld-work/screens/chapters):
 
 | ch | start unit | original after load | ours |
@@ -4671,28 +4671,28 @@ Vulkan) and notes in openunderworld-work/screens/chapters):
 Chapter-start flow (ours, `StreamReal.ChapterStartIntros`) [O bytecode]: `World::startChapter` (new game, level end,
 `ou-game --chapter N`; not a save load) sends id = chapter on channel `mc_CinematicData` as generalbank's game script
 (type 6 fn 30, member +924). Message delivery [O]: channels are named (a `messagechannel` member's init is {mode, name};
-0x4A3680 registers it by name), and each other referrer of that name with mode 1 or 2 (mode 3: only its own posts,
-0x5D0670) runs its vt 0 OnMessage(channel, id, text), queued to the start of the next tick; script Sends queue too.
+0x4A3680 NtMessageChannel::NtMessageChannel registers it by name), and each other referrer of that name with mode 1 or 2 (mode 3: only its own posts,
+0x5D0670 MessageChannel_Post) runs its vt 0 OnMessage(channel, id, text), queued to the start of the next tick; script Sends queue too.
 Ours had compared every channel equal (the mode word), so l4's start script re-entered STATE 1 on other channels'
 id-4 posts and replayed `180_mex_intro` every tick. Unit scripts
 without a state 0 still exist and listen (l5_startsnow 17775). The start unit's script enters STATE 1, which Activates
 (vt 57) its intro cinematic_object (l2 2562 `080_tha_yacht`, l3 4318 `120_man_vault` on id 3, l4 5484 `180_mex_intro`,
 l5 7530 `230_val_intro`, l6 7652 `260_ship_intro`, l7 9071 `275_hel_explosion`). World then sends cinematic event 0
-(vt 45), plays the stream, places Lara and the bikes at the header tails (0x455D90: tail + the end unit's marker
-intro; a (0, 0, 0) tail is none, 0x49AFA0), and sends event 1. Event-1 handlers: l4 larabase 52 on bike 5482, l5 0.6 s
-later larabase 52 on l5_valgrind_tunnel's 7229 (thunk 0x79A4B0 -> 0x777DD0: INSTANCE message 0x85 to bike and Lara,
+(vt 45), plays the stream, places Lara and the bikes at the header tails (0x455D90 CinematicHandler_PlaceInstancesAtTails: tail + the end unit's marker
+intro; a (0, 0, 0) tail is none, 0x49AFA0 Vec3_IsZero), and sends event 1. Event-1 handlers: l4 larabase 52 on bike 5482, l5 0.6 s
+later larabase 52 on l5_valgrind_tunnel's 7229 (thunk 0x79A4B0 -> 0x777DD0 LaraBase_MountBike: INSTANCE message 0x85 to bike and Lara,
 mounted at once); base 3523's "Lara warping to cine object" when the instance type's +140 is set (7652: `instance` 8
-= its model-marker anchor 0x4AB320, `instance` 26 onto it: the deck, as the original after loading l6). Results:
+= its model-marker anchor 0x4AB320 Instance_NewModelMarkerAnchor, `instance` 26 onto it: the deck, as the original after loading l6). Results:
 ch2 on the yacht at its tail, ch6 on the deck, ch7 swimming (her tail under the ice is inside arctic_sea's water
 box; placed deeper than the swim depth she stays under, SwimUnder). ch3: `120_man_vault`'s Lara tail
 (-2704.7, -4321, -7.3) lies in l3_main_hall, not loaded beside l3_caverns_start; a tail over no loaded floor or water
 leaves her at the cavern-stairs player intro [I]. The cinematic bases' end handlers then request the autosave
-(`uisavemenu` 5: 0x7A4620 -> 0x77D880 -> 0x788A70(arg, 0, 1, -1), which requests it through 0x789E40(1); ours an
+(`uisavemenu` 5: 0x7A4620 -> 0x77D880 UiSaveMenu_RequestAutosave -> 0x788A70 SaveMenu_RequestAutosave(arg, 0, 1, -1), which requests it through 0x789E40 SaveFile_SetAutosaveRequest(1); ours an
 `Autosave` event, `World::autosaveRequests`) and fade in (`globaleffect` 6). Stopping at that call left ch6 black
 (7652's handler never reached its FadeIn). ch1: 030_med_yacht's Lara tail is in the sea; cinematic object 997's
-state 3 (fn 5) reads `uigamedata` 18 (0x77BB90: byte 0xFAE8DB, set by 17 / 0x77BB70; while set, level changes fade
-to white, 0x5DAB40), then after 0.2 s puts her onto `uberobjectbase` 2's anchor (0x79D090 -> 0x4AB800: a
-ModelMarkerAnchor, 0x4D3110, of ms_uo_yacht 998 at HInfo marker 13, 0x4D4820 -> 0x46DF20) with `instance` 26:
+state 3 (fn 5) reads `uigamedata` 18 (0x77BB90 UIGameData_GetFadeWhiteFlag: byte 0xFAE8DB g_FadeToWhiteFlag, set by 17 / 0x77BB70 UIGameData_SetFadeWhiteFlag; while set, level changes fade
+to white, 0x5DAB40 GAMELOOP_ProcessModeChange), then after 0.2 s puts her onto `uberobjectbase` 2's anchor (0x79D090 -> 0x4AB800 UberObject_CreateModelMarkerAnchor: a
+ModelMarkerAnchor, 0x4D3110 UberObjectSection_ModelMarkerAnchor_ctor, of ms_uo_yacht 998 at HInfo marker 13, 0x4D4820 UberObjectSection::ModelMarkerAnchor::GetMatrix -> 0x46DF20 HInfo_GetMarkerMatrix) with `instance` 26:
 standing on the stern deck, facing the frame's -Y as intros (ours: `World::markerFrame`, `Player::spawn`, the camera
 behind her [I]). Teleports and tails reset plane-crossing tracking
 (`Runtime::playerJumped`; else the 7652 warp crosses kill plane 7650); so does the tick in which a climb-up clip is
@@ -4700,7 +4700,7 @@ seated on its ledge (`Player::takeReseat` [I]: the whole pull-up clip sets her p
 fall through l3_bedroom_hall's kill plane 4379 under ledge 969). Water boxes keep their half extents and
 rotation when a unit is offset (only min / max / centre move): l7_arctic_sea's boxes failed at its offset before.
 Stowed weapons are placed from the data as the original (speargun across her back in ch1, the rifle in ch6; weapon
-data +0xB9 names Lara's stow marker, "Combat").
+data +0xB9 stowMarker names Lara's stow marker, "Combat").
 
 **Pickups** (the reward table, urn treasures, relic and health-pack rules: "Collectibles") [O names, roles from the
 reward table]: `*_rw_artifact` = treasures lying in the world, `*_rw_treasure` (one per chapter) = relics, `*_rw_shard` = health packs (base script 3924 pushes "g_healthpack" and uses the health/invslot
@@ -4718,13 +4718,13 @@ plus g_pda.drm 680–705 packed into one atlas (`ui::Art`, `FrameOptions::uiImag
 `pc-w\image\*.raw` (`ui::loadRaw`: `!WAR`, u32 header size 0x80, u32 pixel bytes, 3, 0x10, width, height, row bytes;
 B,G,R,A pixels) in `uiImages[1]` (the menu movie in the main menu, else the PDA or loading background). Font = DTP 46
 (header and 12-byte glyph table over textures 109/110, advance `(spacing + width) · scale − 1` as `Font_GetTextWidth`
-0x4758C0; text scale 0.625 × the font's 0.5; glyphs sampled with a half-texel inset); text below is placed by its cap
+0x4758C0 Font_GetTextWidth; text scale 0.625 × the font's 0.5; glyphs sampled with a half-texel inset); text below is placed by its cap
 top (cell top + 4.52·scale, cap height 14·scale). Button placeholders in locals text (U+1800 + i, TEXT.md) become the
-bound control of tru.exe virtual button `0x8A9EF8[i]` (0x5A7C20; U+182A/182B/182C = the keys Return/Escape/BackSpace)
-between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 that 0x1B toggles (0x476D80; on screen
+bound control of tru.exe virtual button `0x8A9EF8[i]` (0x5A7C20 UIText_ExpandButtonPrompts; U+182A/182B/182C = the keys Return/Escape/BackSpace)
+between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 that 0x1B toggles (0x476D80 Text_DrawKeyHighlight; on screen
 (99, 209, 247) [O captures]); on the pad its Xbox 360 name (5061..5076: an icon, "Start Button", "Back Button"). Icons
-(U+1800..18AF but 1820/1821) draw white with the text's alpha (0x476540). ou-game names the device used last
-(`game::promptNames`, `ui::expandPrompts`); unbound controls read "<Unknown>" (0x851C68) [O].
+(U+1800..18AF but 1820/1821) draw white with the text's alpha (0x476540 Font_DrawText). ou-game names the device used last
+(`game::promptNames`, `ui::expandPrompts`); unbound controls read "<Unknown>" (0x851C68 kUnknownPromptName) [O].
 - Radial ring: texture 17 glyph art 672² at (317.5, 242.25), ¾ opaque; texture 50 quarter ring 208² mirrored four times
   around the centre (320.3, 240.3); ring radius 136.8, 7 items from −90° in steps of 180°/7; discs (15) and icons
   (18–26) at 0.67 per texel, unselected icons tinted (50, 115, 185); the selected item: black disc 51 (×1.17 on the ring,
@@ -4789,10 +4789,10 @@ between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 
   a used slot's name in (89, 168, 239) at +31, cap −24.3, scale 0.57, tracking 0.94, cut at a word with "..." to fit;
   grey separators at −14.1 / +14.6; "<AREA>:" (chapter name 52–58) and the level title (386–407) at caps −7.4 / +2.8
   and the save's time / date ("HH:MM:SS", "DD-MM-YYYY", file time) at +29.7 / +82.6 cap +18.3, all 0.45 with tracking
-  0.72. Names: the autosave (slot `autosave`) is "<AREA> - <TITLE>" (tru.exe 0x789770 `"%s - %s"`) and cannot be
+  0.72. Names: the autosave (slot `autosave`) is "<AREA> - <TITLE>" (tru.exe 0x789770 SaveSlot_BuildAutosaveName `"%s - %s"`) and cannot be
   overwritten (message 17); a new save becomes `savegame-<n>` shown "Savegame <n>" (the original's default name; there
   is no name entry yet), older slots their file name. Level titles (`ui::levelTitle`): tru.exe keeps the current one in
-  the scene object `*0xC59268 +0x1B0` (area +0x1AC; overrides +0x1B4/+0x1B8), set through a vtable (no table found);
+  the scene object `*0xC59268 +0x1B0` (area +0x1AC; overrides +0x1B4 titleOverride0/+0x1B8 titleOverride1), set through a vtable (no table found);
   [O] l2_cliffclimb 393, l4_trailstart 398, l5_startsnow 402; [I] by unit: prologue 386; Med Sea seatop 387, seafloor 388,
   kraken / norse 389, baldrs halls 390, baldrs tomb / side room 391, ship 392; Thailand cliff / jungle hub 393, the
   hub / tower / shrine / puzzle rooms 394, norse hub 395, norse hall 396; Croft Manor 397; Mexico trail / temple 398,
@@ -4820,11 +4820,11 @@ between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 
 - Tutorial popups (training text, locals.bin 1276..1369): unit scripts show them, not the exe. Trigger volumes'
   OnFirstIn call the unit script's hint handler with `"hint_NN"` (the same slot as help on demand, AUDIO.md §9.5); for a
   tutorial condition it runs `uipopupmgr` 8 (Hide), `uilocalstrproperty` 1 on one of its members (the member's initial
-  value is the string id) and `uipopupmgr` 0 Show(text, condition, 10.0) (thunks 0x7A3F30 / 0x7A4040 -> 0x4CDEE0 /
-  0x4D03E0), each once behind a stickybool [V-data bytecode, V-exe thunks]. 31 script types in generalbank and 16 units
+  value is the string id) and `uipopupmgr` 0 Show(text, condition, 10.0) (thunks 0x7A3F30 UIPopupMgr_Show_Thunk / 0x7A4040 -> 0x4CDEE0 UIPopupMgr_Show_4CDEE0 /
+  0x4D03E0 UIPopupMgr_Hide_guess), each once behind a stickybool [V-data bytecode, V-exe thunks]. 31 script types in generalbank and 16 units
   hold such members (l2_cliffclimb 9502 vt 25: hint_15 -> 1326, volume 4040). ou-game: `script::Runtime::takePopups` ->
   `ui::Hud::hint`, shown 10 s while GAME OPTIONS > TRAINING TEXT is on [I: the exe's popup screen script reads it through
-  the TrainingText native 0x77BAF0, not traced]. Layout [I, not captured]: centred at the top (virtual y 56), the
+  the TrainingText native 0x77BAF0 thunk_FUN_006e76f0, not traced]. Layout [I, not captured]: centred at the top (virtual y 56), the
   toast's font at 0.55 on a shaded box, wrapped at 56 characters, button placeholders named as in menus.
 - Graphics (`ui::GraphicsOptions`, `Menus::graphics`) [I: the original's PC display screens were not captured; same
   list art under the AUDIO/VISUAL icon, original strings where one fits (1016.. DISPLAY / SETTINGS / MODE SELECTION,
@@ -4888,15 +4888,15 @@ between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 
     bottom panel with E RESET VIEW (1140) / Escape BACK, G DOWN / H UP (1141 / 1142).
   - Reveal: the map shows triangles within 4000 units of `World::mapReveal` (a point per unit every 1000 units Lara
     moves, saved as `reveal`) [I]. The original marks per-instance reveal volumes (`PDAMap::RevealedInfo_Box` / _Sphere /
-    _Capsule, serialised with the save at game state +0x590.. by 0x6E4410) containing Lara's position + 200 z
-    (0x6E33D0, over the volumes of instances whose object +0xDD is set); those volumes' data was not decoded.
+    _Capsule, serialised with the save at game state +0x590.. by 0x6E4410 PDAMap_Deserialize) containing Lara's position + 200 z
+    (0x6E33D0 PDAMap_UpdateRevealVolumes, over the volumes of instances whose object +0xDD hasRevealVolumes is set); those volumes' data was not decoded.
 - Loading screen [O]: `loading_bg_<area>` (640×360) covering the window, black 0.69 outside the band y 88.9–390.2 and
   0.08 inside, white 0.3 band edges 2.2 tall, emblem 5 (345², 0.35); title 51 + chapter cap 220.4 scale 1.17, line 105
   at 242.4, story 59 + chapter at scale 0.66 from cap 256.9 every 13.15, wrapped at 540. Image per chapter [I by area]:
   mansion, medsea, thailand, dungeon (Croft Manor), mexico, snow (Jan Mayen), ship, arcticsea (and the epilogue). Shown
   before New Game, PLAY GAME / LOAD (the save's chapter) and after a level end's cinematic (chapter + 1), and kept up
-  until the level load is done [V-exe]: tru.exe's loads (0x5DE040, 0x5DDED0) loop `Sleep(5)` + MainG2_LoadingFrame
-  (0x5DDDF0: platform update, input, time, stream queue, one frame) until STREAM_PollLoadQueue is idle; ours loads the
+  until the level load is done [V-exe]: tru.exe's loads (0x5DE040 GAMELOOP_LoadLevelAndWait, 0x5DDED0 GAMELOOP_ResetAndLoadLevel) loop `Sleep(5)` + MainG2_LoadingFrame
+  (0x5DDDF0 MainG2_LoadingFrame: platform update, input, time, stream queue, one frame) until STREAM_PollLoadQueue is idle; ours loads the
   units on the background streamer and `World::onLoadWait` redraws the screen, sends decoded scenes to the GPU and
   takes only window-close requests (a respawn's reload draws black). Animation [O-runtime: tru.exe under Wine
   2026-11-21, frame captures of a New Game, a LOAD GAME and a `wmem goto l1_seatop` in openunderworld-work/w-loadscr]:
@@ -4905,20 +4905,20 @@ between two 0x1B: on the keyboard its key name, drawn in the highlight 0x7D6932 
   ours turns from the start]); the texts are revealed character by
   character, left to right, at ~24 characters/s (the wipe front over chapter 1's story line, ~200 px/s at 1280×720), the
   story starting ~1.9 s after the screen appears, the title already complete by then [I: the title at the same rate
-  from the start]. The mechanism [V-exe]: UIText's visible-character count (font block +0xD8, flushed by 0x477360)
+  from the start]. The mechanism [V-exe]: UIText's visible-character count (font block +0xD8 visibleCharCount, flushed by 0x477360 Font_FlushUITextReveal)
   draws the first floor(n) characters (each but 0x1B counts, newlines and spaces too) and cuts the next one at the
-  fractional part of its width (0x476540), so each letter wipes in from its left edge (`Canvas::fontText` `reveal`).
+  fractional part of its width (0x476540 Font_DrawText), so each letter wipes in from its left edge (`Canvas::fontText` `reveal`).
   What drives the count (script data or native) was not traced. Our loads take well under a second, the original's
   several: the screen stays after the load until both texts are revealed (`ui::loadingRevealSeconds`, user choice
   2026-11-21), a key, mouse or pad button press skipping the rest (not with replays, `--autopilot` or self-tests).
-  After the load 0x5DE040 sets screen wipe 9 to 100 then 0 over 30 frames: the game fades in from black, ours over 1 s
+  After the load 0x5DE040 GAMELOOP_LoadLevelAndWait sets screen wipe 9 to 100 then 0 over 30 frames: the game fades in from black, ours over 1 s
   [I: 30 frames at 30/s, as the death wipe], while the loading screen fades out over it, still turning [O-runtime: seen
   over the dark game for ~1 s; I: 1 s, linear], after every load that showed a loading screen (not `--level` /
   `--load` starts or respawns [U: whether the original fades those]). In the Wine captures the screen itself also
   faded in from black over several seconds, at the game's few frames per second while loading [U: its duration in
-  game time]; ours appears at once. Not reproduced [U]: 0x5DDDF0 bounces the font colour's alpha 64–128 by the frame
-  time but sets the colour to 0x80808080 before anything draws (no visible pulse found); 0x5DE040 holds the screen at
-  least 15 s when flag 0x8B40F0 is set, which uigamedata 17 (0x77BB70: byte 0xFAE8DB, level changes fade to white) sets
+  game time]; ours appears at once. Not reproduced [U]: 0x5DDDF0 MainG2_LoadingFrame bounces the font colour's alpha 64–128 by the frame
+  time but sets the colour to 0x80808080 before anything draws (no visible pulse found); 0x5DE040 GAMELOOP_LoadLevelAndWait holds the screen at
+  least 15 s when flag 0x8B40F0 g_LevelLoadFadeWhiteHold is set, which uigamedata 17 (0x77BB70 UIGameData_SetFadeWhiteFlag: byte 0xFAE8DB g_FadeToWhiteFlag, level changes fade to white) sets
   with a non-zero argument [U: which scripts call it; the chapter 1 yacht cinematic reads it with 18].
 Keys: arrows/WASD, Enter/Space accept, E = Alt (accept; PDA TASK), Esc back, Backspace/Delete delete; pad d-pad,
 South accept, West Alt, North delete, East/Start back. Replays drive menus with `forward`/`right` ±1, `jump` (accept),
@@ -4931,9 +4931,9 @@ footer always names the keyboard key.
 `music\tomb_raider_underworld_main_theme`, Music bus) and `medsea_loop.bik`'s own sound track looped with the picture
 (Sfx bus [I]); both stop when a game starts or a movie plays and start again on the main menu. Every menu screen plays the
 uiscreen scripts' sounds: selection moves DTP 214, accept / opening a screen 243, back 217, a value change 247 / 248
-[I: one mapping for all screens]. The pause menu and the PDA hold the in-world sound and the music (tru.exe 0x5874B0);
+[I: one mapping for all screens]. The pause menu and the PDA hold the in-world sound and the music (tru.exe 0x5874B0 SOUND_PauseWorldSound);
 voice lines and menu sounds play on. New Game, Continue, Load, quick load, Treasure Hunt, Quit to Menu and a level end's
-chapter change stop every in-world sound, the reverb and the music first (0x593D10); a load then plays the scripts' last
+chapter change stop every in-world sound, the reverb and the music first (0x593D10 SOUND_StopAllWorldSounds); a load then plays the scripts' last
 music request and the reverb of the volume Lara stands in again, saved with the game (AUDIO.md §9.11) [I].
 
 **Original UI reference (2026-10-28)** [O captures; implemented: HUD below, menus/PDA/loading above]: tru.exe captures at 1920×1080 (and
@@ -5011,7 +5011,7 @@ CROFT MANOR and Lara walking. Earlier [O] (2026-10-18, GL): `menu_new_game.txt` 
 
 ## Manual aim, adrenaline inputs, dual targets, time scales (decoded 2026-11)
 
-Sources: generalbank DTP 0x2F (input action → virtual button map, GlobalInfo +0x1C), the player state chart, tru.exe.
+Sources: generalbank DTP 0x2F (input action → virtual button map, GlobalInfo +0x1C actionMap), the player state chart, tru.exe.
 
 - **Manual aim** [O]: virtual button 9 (Z / right-stick click; config action `manual_aim`). Action 25 → chart T55 enters
   S718 when Target Lock is not held; T1887 / T1886 leave on Manual Aim / Target Lock. Camera mode 23 = mode-list entry 20
@@ -5019,19 +5019,19 @@ Sources: generalbank DTP 0x2F (input action → virtual button map, GlobalInfo +
   modelled [U]). Shots follow the reticle ray (`World::shotRay`, `manualAimPoint`; src/game/Aim.cpp). [I]: she may only
   walk, turns to the view when standing; a reveal / spline camera or a hit reaction ends the aim view. The lock-on framing camera was not
   found in the mode list [U].
-- **Focused fire** [O]: in combat the same button (action 37, group 17) toggles adrenaline mode (0x718BD0 → 0x7189C0).
-  The adrenaline ramps use the global scale 0xE7F1D4, so Lara slows with the world; no extra fire-rate change exists.
+- **Focused fire** [O]: in combat the same button (action 37, group 17) toggles adrenaline mode (0x718BD0 WeaponController_UpdateAdrenalineToggle → 0x7189C0 Combat_StartAdrenalineMode).
+  The adrenaline ramps use the global scale 0xE7F1D4 g_GlobalTimeScale, so Lara slows with the world; no extra fire-rate change exists.
 - **Head shot** [O]: Grapple button (action 46 → chart T1404, condition 0x21A = flag 0x400000). The meter latches at
-  full (0x6F28C0 / 0x6E6630) and does not drain while latched (0x6F2930); the move (0x71D4F0) needs a target answering
+  full (0x6F28C0 Combat_AddAdrenaline / 0x6E6630 Combat_LatchHeadShot) and does not drain while latched (0x6F2930 Combat_DrainAdrenaline); the move (0x71D4F0) needs a target answering
   query 0x165 and spends the meter. It is a paired clip hosted in the enemy DRM (`hosted_enemy_aa_<weapon>`; enemy list
-  node +0x54: distance 316.06, blend 6 frames); clip events 5 / 4 open and close the window (0x715020 / 0x718EA0, time
+  node +0x54 adrenalineAttack: distance 316.06, blend 6 frames); clip events 5 / 4 open and close the window (0x715020 Combat_OpenHeadShotAim / 0x718EA0 Combat_CloseHeadShotAim, time
   0.2 and back). No grapple rope is involved. [I]: close range = `targeting.closeRange`; Lara is snapped, not blended,
   to the distance; the clip plays in place; pip start 2.5 radii, look 10 radii/rad, stick 2 radii/s.
-- **Dual targets** [O]: 0x71E490 / 0x7035F0 (weapon controller +0xC / +0x10, soft set Lara data +0x470, hold +0x286 =
+- **Dual targets** [O]: 0x71E490 Combat_UpdateSecondTarget / 0x7035F0 Combat_GetArmSecondTarget (weapon controller +0xC target0 / +0x10 target1, soft set Lara data +0x470 softDualTarget, hold +0x286 secondTargetHold =
   1000 frames). Ours: the left gun fires at the second target; the arm pose is not split [I]. The PC original has no
   change-target key.
-- **Time scales** [O]: `gamebase` 24 / 2 ramp / set the global scale (record 0x8ABE94), 23 / 1 the world scale
-  (0xE7F1A0, record 0x8ABEB4, divided out of Lara's update at 0x622418); ease 0x78C120. `World::tick` splits real / Lara
+- **Time scales** [O]: `gamebase` 24 / 2 ramp / set the global scale (record 0x8ABE94 g_TimeScaleGlobalRamp), 23 / 1 the world scale
+  (0xE7F1A0 g_WorldTimeScale, record 0x8ABEB4 g_TimeScaleWorldRamp, divided out of Lara's update at 0x622418); ease 0x78C120 Math_EaseInOutQuad. `World::tick` splits real / Lara
   / world dt. Real script: docs/formats/SCRIPTS.md "Time scale"
   (`ProgressionReal.KrakenTentacleSlowMotionByItsScript`).
 - **Firing cadence** [O]: every fire clip carries event 0x75 on frame 0, so "shot at clip start, cooldown = clip
@@ -5056,7 +5056,7 @@ Sources: generalbank DTP 0x2F (input action → virtual button map, GlobalInfo +
   origin by its own collision (`tests/selftests/kraken_kill.json` walks up and presses Interact).
 - **Dual targets and damage**: with two enemies in the soft set each pistol takes its own, so one enemy falls later than
   under a single lock (`StreamReal.SaveContinuesBitIdentically`'s l1_ship_exterior fight runs 1400 ticks for it). The
-  gate on weapon-controller flags 0x9000 / bit 27 in 0x71E490 is not decoded [U].
+  gate on weapon-controller flags 0x9000 / bit 27 in 0x71E490 Combat_UpdateSecondTarget is not decoded [U].
 
 ## Mediterranean puzzles (l1_seafloor, l1_kraken_entrance, l1_kraken_room, l1_baldrs_tomb)
 
@@ -5108,7 +5108,7 @@ climb and the "Saving grabs [I]" sentence of PLAYER TAILORING above.
   value is 1 on the frame of the press (action flag 0x10), frames held + 1 while down (flag 0x04; milliseconds x 30 /
   1000, at least 1), -1 on the frame of the release (flag 0x20), -1 - frames while up; the condition's parameter picks
   the compare (table 0x7609C0): 0 = up (< 0), 1 = down (> 0), 2 = released (== -1), 3 = pressed (== 1), 0x65 = held
-  longer than Lara data +0x6E2 = **15 frames**. Conditions 0x96..0x99 test one action's flags directly (0x98 = pressed).
+  longer than Lara data +0x6E2 holdFrames = **15 frames**. Conditions 0x96..0x99 test one action's flags directly (0x98 = pressed).
   Ours: `game::ButtonTime` / `Buttons` in `PlayerState` for jump, interact, drop, grapple (down, edge, seconds since
   the change, `heldFrames()`, `heldLong(15)`), updated first thing in `Player::tick`, saved (`controller.buttons`,
   older saves load them as held) and part of the state hash. A press also stays usable for `Tuning::pressBuffer` =
@@ -5116,12 +5116,12 @@ climb and the "Saving grabs [I]" sentence of PLAYER TAILORING above.
   saving grab's catch and press can fall on the same tick]. Not decoded [U]: what transition flag 7 does (on most
   button transitions out of clips with a critical section).
 - **Saving grab** [O]:
-  - Trigger: `0x74FDF0` runs on every markup attach. Bad attach (player `+0xEE8` = 1) when the attached markup's record
-    has bit 0 of `+0x50`, or when `fall start z (+0x6DC) + (+0x6E0) - attach point z (+0x9F8) + markup +0x68 > limit`.
-    The limit is float `+0xC` of the fall record (`+0xC4`: the three fall-damage heights, then this) of the jump query
-    in effect (player `+0xA84`, looked up by `0x6F1950`): **711.13** for the ground, hang, DICE, pole and ladder jump
+  - Trigger: `0x74FDF0` Player_CheckBadAttach runs on every markup attach. Bad attach (player `+0xEE8` badAttach = 1) when the attached markup's record
+    has bit 0 of `+0x50` flags_50, or when `fall start z (+0x6DC) + (+0x6E0) - attach point z (+0x9F8) + markup +0x68 > limit`.
+    The limit is float `+0xC` badAttachLimit of the fall record (`+0xC4` fallRecord: the three fall-damage heights, then this) of the jump query
+    in effect (player `+0xA84` jumpQuery, looked up by `0x6F1950` Player_GetQueryProfile): **711.13** for the ground, hang, DICE, pole and ladder jump
     queries (q2, q7..q10, q22, q23, q26, q28..q34, q43, ...), **1280.03** for q35, q44 (the air grab of the fall
-    states), q46, q47, q51, q64, q71, q98, q106; with no query Lara data `+0xC14` = **951.33**. State property 0x1A7
+    states), q46, q47, q51, q64, q71, q98, q106; with no query Lara data `+0xC14` defaultBadAttachLimit = **951.33**. State property 0x1A7
     forces the flag either way and property 0x1F2 raises it (the bad-attach clip states S566 / S567, S1117 / S1118).
     [I]: `+0x68` is the root's offset under the attach point, so the height is root to root: the game's stacked
     drop-down ledges are 1304 (l1_ship_sinking_hall 242 -> 241), 1387..1427 (l5_valaskjalf 1488 -> 1485 -> 1484 ->
@@ -5139,13 +5139,13 @@ climb and the "Saving grabs [I]" sentence of PLAYER TAILORING above.
     (caught with the ledge 1106 under her root, q44's kind-31 value; not 1406 under it) - ours still catches when the
     hands pass the ledge (`tryGrab`, [I]). The Interact press was not exercised under Wine (the scripted press came
     after the fall): it rests on the decode below.
-  - While it lasts (chart S528, action 2101 = table 0x4B0F40: enter `0x75E5C0`, exit `0x75E6E0`): the HUD shows button
-    icon Lara data `+0x70C` = 52 (`0x70CC50`; ours has no prompt yet), player timer 2 (`+0x74C`) is set to the
-    difficulty table's `+0x14` at the PLAYER TAILORING level (`0x75E5EC` -> `0x6E7740`: **90 / 50 / 15 frames**; plus
-    data `+0x2E0` while player `+0x504` -> `+0x50` is set [U]) and counted down every frame (`0x6EE24E`).
-  - **Interact** recovers: input action 75 (virtual button 0) arrives as message `0x200004B` in `0x76FC30` ->
-    `0x768C90` sets the result 2 -> T734 / T736 (ledge: `ledgeb_bad_attach_recover`; ladder T1829:
-    `ladder_bad_attach_recover`). The timer's expiry message `0x9E` (index 2) -> `0x768CC0` sets 3 -> T735 / T1830: she
+  - While it lasts (chart S528, action 2101 = table 0x4B0F40 ScenarioManager_RegisterScript: enter `0x75E5C0`, exit `0x75E6E0`): the HUD shows button
+    icon Lara data `+0x70C` hudButtonIcon = 52 (`0x70CC50` PlayerHelperObject_Spawn; ours has no prompt yet), player timer 2 (`+0x74C` timer2) is set to the
+    difficulty table's `+0x14` savingGrabFrames at the PLAYER TAILORING level (`0x75E5EC` -> `0x6E7740` Tailoring_GetSavingGrabAdj: **90 / 50 / 15 frames**; plus
+    data `+0x2E0` savingGrabExtra while player `+0x504` combatObject -> `+0x50` is set [U]) and counted down every frame (`0x6EE24E`).
+  - **Interact** recovers: input action 75 (virtual button 0) arrives as message `0x200004B` in `0x76FC30` StateControlState::HandleMessage ->
+    `0x768C90` Player_BadAttachRecover sets the result 2 -> T734 / T736 (ledge: `ledgeb_bad_attach_recover`; ladder T1829:
+    `ladder_bad_attach_recover`). The timer's expiry message `0x9E` (index 2) -> `0x768CC0` Player_BadAttachTimeout sets 3 -> T735 / T1830: she
     falls. Crouch pressed (action 135) -> T553: she lets go. **Jump does nothing.** Ours: `savingGrab` seconds, counted
     from the catch (through a hold's start clip too), `Buttons::interact` buffered press.
 - **Ladder: letting go and catching again** [O]: Crouch on a ladder (T1823 / T1820, cond 0x66) plays
@@ -5157,7 +5157,7 @@ climb and the "Saving grabs [I]" sentence of PLAYER TAILORING above.
   S708 / S727 / S730 / S733 / S743) for S534 of the hang group - whose T748..T750 pick the attach state S542 / S543 / S544
   - on: `PSCCF_IsFalling` (0x762C60: instance flag 0x80000, she has left the ground), the state's jump target a
   ledgegrab (cond 0x262, type 610), result flag 6 set and 7 clear (0x76F760: the bit set at query result +0x140), the
-  target's entry (player `+0xA80`) not 5 / 7 / 8 / 9 / 10, cond 0x2BE = 0. No button and no gait condition: walking,
+  target's entry (player `+0xA80` jumpTargetEntry) not 5 / 7 / 8 / 9 / 10, cond 0x2BE = 0. No button and no gait condition: walking,
   running or rolling off an edge that carries a ledge she hangs from it by herself. T235 / T236 are the same for a
   ladder under the edge (`ladder_run_off_grab` / `ladder_attach_ground_top`, not implemented). T112 (`edge_stop`,
   request 54) stops her at an edge instead when the stick is pushed, cond 0x1EA (0x764FD0, a move-set value) = 2 and
@@ -5208,7 +5208,7 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
 - **Holding Jump does nothing** [O chart, decomp, Wine]: no transition out of the take-off states (S248 standing, S245 /
   S247 with the stick, S280 / S281 running, S249 from the sprint) or of the free flight (S287 -> S288 -> S294) tests
   the Jump button (conds 0x65, 0x96..0x99 with action 52), and the flight's action 510 (table at tru.exe file 0x4B11D4:
-  enter 0x7522A0, tick 0x752410) reads no input. tru.exe under Wine, Jump tapped (60 ms) against held to the landing:
+  enter 0x7522A0 PlayerChart_AirborneEnter, tick 0x752410 PlayerChart_AirborneUpdate) reads no input. tru.exe under Wine, Jump tapped (60 ms) against held to the landing:
   standing jump apex 201.5 both, in the air 550 ms both; running jump apex 155.8 both, take-off (65.83, 42.54) a frame
   both, 954.7 from the first airborne sample to the landing both. The controls page's "a little longer in the air" is
   not in the PC game.
@@ -5220,17 +5220,17 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   landing (the landing group's T2108). The roll's jump (T53 -> S251 `ng_rolling_jump_forward`, query q20: 53.83 +
   53.83) is not ported.
 - **The stick in flight: a brake, nothing else** [O decomp, Wine]: the flight state S287 (and the wall jump's S1292)
-  runs action 511 (enter 0x73ECE0, tick 0x750040) beside 510. Enter stores the horizontal take-off velocity (chart
+  runs action 511 (enter 0x73ECE0 PlayerChart_AirSteerEnter, tick 0x750040 PlayerChart_AirSteerUpdate) beside 510. Enter stores the horizontal take-off velocity (chart
   context +0x430) and the stick's forward part against her heading s0 (+0x420). Each frame, when the jump has no
-  markup target (player +0xA64 = 0), the jump query's +0x64 >= 0.05 (0.9 for the ground / hang / pole / ladder jump
-  queries, 0 for the straight DICE leap q27), the stick is off centre, |s - s0| > 0.05 and s < query +0x74 (-0.2; -1
+  markup target (player +0xA64 jumpTarget = 0), the jump query's +0x64 airBrakeThreshold >= 0.05 (0.9 for the ground / hang / pole / ladder jump
+  queries, 0 for the straight DICE leap q27), the stick is off centre, |s - s0| > 0.05 and s < query +0x74 airBrakeStickLimit (-0.2; -1
   for q3 and q19: never):
   `horizontal velocity = take-off velocity x (1 - clamp((-0.2 - s) / 0.8, 0, 1) x query +0x68 (0.6))`, the vertical
   speed untouched. Straight back = 40 % of the take-off speed; nothing gives speed back and nothing steers sideways
   or adds speed. Wine: Back pressed 0.1 s into a running jump: 65.83 -> **26.33** a frame on the next frame, landing
   500.3 from the first airborne sample instead of 954.7; the stick let go in flight: no change.
-  [U]: 0x750040's two time limits (frames since context +0x444 > query +0x70 = 15 once +0x444 is set - its setter
-  was not found; frames in the air > 2 x Lara data +0x4C (1280.03) / g = 447) are not applied.
+  [U]: 0x750040 PlayerChart_AirSteerUpdate's two time limits (frames since context +0x444 > query +0x70 timeLimitFrames = 15 once +0x444 is set - its setter
+  was not found; frames in the air > 2 x Lara data +0x4C fallDamageMinHeight (1280.03) / g = 447) are not applied.
 - Ours: `Player::airBrake` (State::Jump with no aimed target; `Tuning::airBrakeStick` / `airBrake`;
   `PlayerState::jumpVel0` / `jumpStick0`, saved as `controller.airBrake`). Nothing else changed: ours already flew one
   arc per query whatever the button did, and treated the sprint as a run for the jump.
@@ -5249,8 +5249,8 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
      0x9B as the buttons' held-long limit of 15 frames [I].
   3. T2091 -> S1280 / T2092 -> S1281 `ng_land_hard` (request 39; 1.1 s in place): the fall >= chart variable 345 =
      **3185.84** / 346 = **1264.22**. The fall is cond 0x1E (tru.exe 0x764B40): z on becoming airborne (player
-     `+0x6DC`) - z, compared with a chart variable (0x783BD0 / 0x782060; variables = the pointer table at lara.drm
-     object data +0x5C290, 400 entries of {type, value}).
+     `+0x6DC` fallStartZ) - z, compared with a chart variable (0x783BD0 ChartCond_CompareFloat / 0x782060 ChartVar_AsFloat; variables = the pointer table at lara.drm
+     object data +0x5C290 chartVariables, 400 entries of {type, value}).
   4. T2118 -> S1278 `ng_running_land_stumble` (request 725, start frame 3; root 950 in 1.07 s): the fall >= variable
      344 = **632.11**, the stick pushed and not backward (0x192 != 411), no low ceiling.
   5. T2089 -> S1284 `ng_running_land`: the stick at run level (0x191 not 401 / 402), not backward.
@@ -5291,7 +5291,7 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   Both pull-ups need clearance class 2 (T608 / T613: `PSCCF_Markup_ClearanceResult` 650), also with a ledge above in
   the up jump's reach (`Game.HangPullUpWinsOverTheJumpUpTarget`). Class 1 leaves only the up jump (the lean's
   `ledgeb_jump_up_antic`, T614 to a target): something on the lip in the ray 252 over the ledge (l3_bedroom_hall
-  ledge 969 when the blown door leaf comes to rest there), or a top more than 40 over the ledge 139 in (0x72BAE0:
+  ledge 969 when the blown door leaf comes to rest there), or a top more than 40 over the ledge 139 in (0x72BAE0 Ledge_FloorWithinClearanceBand:
   l5_valaskjalf band 1542, whose top is the steps' 1-in-2 ramp, 69.5 up there) [O rule; both measured in ours].
 - **Hand over hand faster with Interact** [O chart, clips, Wine]: a press while the stick shimmies (T581 / T582 from
   S427 / S432 / S431, not at the ledge's end) plays one `ledgeb_right_hustle` (S441 / S442, request 968, mirrored to
@@ -5310,10 +5310,10 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   in 0.80 s, right_hustle 324, attach_*, drop_antic, climbup_antic / climbupground / climbupcrouch / climbupflair,
   convex / concave corners, `ledgeb_to_ledgeu` / `ledgeu_to_ledgeb` for a shimmy across the change). The hang states'
   requests pick the set by cond 0x26C = 691 (tru.exe 0x7622D0: bit 1 = player `+0xED4` == 0): `+0xED4` is the feet's
-  support, set on every attach and shimmy step by 0x75D6C0 / 0x75F2D0 (0 braced, 1 free, 2 not a ledge), for a ledge
-  (MUD 0x40000000) = no wall found by the probe 0x74F480 under the attach point. In the free hang the hang jumps up /
+  support, set on every attach and shimmy step by 0x75D6C0 Player_ClassifyAttachSurface / 0x75F2D0 PlayerChart_SetAttachSurfaceClass (0 braced, 1 free, 2 not a ledge), for a ledge
+  (MUD 0x40000000) = no wall found by the probe 0x74F480 Ledge_ProbeBraceWall under the attach point. In the free hang the hang jumps up /
   aside / back are not offered (T573..T580 need 691; the leans are S434 instead of S435) and climbing up is the
-  `ledgeu` clips. Continue at 0x74F480 (the probe's reach) and `Player::placeOnLedge` (the `ledgeu` hand offset is
+  `ledgeu` clips. Continue at 0x74F480 Ledge_ProbeBraceWall (the probe's reach) and `Player::placeOnLedge` (the `ledgeu` hand offset is
   (-5.2, -145.1, 474.0) against the braced (25, -139, 492)).
 - Tests: `Game.ShimmyHustleWithInteract`, `GameReal.TempleShimmyHustle`,
   `GameReal.ArcticSeaLadderClimbsFasterWithInteract`, `GameReal.TemplePullUpOnReleaseAndHandstandOnHold`; self-tests
@@ -5329,8 +5329,8 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   `ng_roll_front_sprinting` (Wine: 1366 in 0.93 s; the run's S7: 1327 in 0.88 s), the kick S1432, the stair / slope
   blends (request 740 `ng_sprint_up_stair` / `_down_stair`, not ported), and after a landing the sprint resumes from
   the landing clip's 4th frame (T2108; Wine 0.15 s). There is no slide under anything and no sprint-only stop.
-  Stamina data [O-data, semantics U]: Lara data +0x520 = 300, +0x524 = 30, +0x528 = 30, +0x52C = 300 (frames; drain
-  0x74A090, refill 0x74A100, the test 0x74FD70); ours keeps the Wine-timed 9.7 s / 0.9 s model.
+  Stamina data [O-data, semantics U]: Lara data +0x520 staminaA = 300, +0x524 staminaB = 30, +0x528 staminaC = 30, +0x52C staminaD = 300 (frames; drain
+  0x74A090 SprintStamina_Drain, refill 0x74A100 SprintStamina_ComputeRefill, the test 0x74FD70 SprintStamina_CanSprint); ours keeps the Wine-timed 9.7 s / 0.9 s model.
 - **Turning** [O Wine]: with the stick swung 45 degrees the run loop turns her at **1.755 rad/s** and the sprint at
   **1.835 rad/s**, linearly, overshooting ~0.03 rad (run: yaw 1.543 -> 0.841 in 0.400 s). Ours: `Tuning::runTurnRate`
   / `sprintTurnRate` in the loops; the start clips and the walk keep `turnRate` 6 rad/s [I] (the original's start /
@@ -5359,17 +5359,17 @@ read from code and data, and what the code was not followed far enough to say is
 
 ### The original
 
-- **Limb locks** [O]. Lara's IK is `cdc::GenericLimbLockController` (RTTI 0x843130, base `cdc::LimbLockController`;
-  constructor 0x445160, per-tick update 0x445350). The player set-up (0x6EFDA0) builds one per record of the object
-  data list **+0x5C8 (u16 count = 30) / +0x5CC (records of 0x4C bytes)** and keeps them at player +0xF34; +0xF20 /
-  +0xF24 / +0xF28 / +0xF2C cache the active one for the left foot / right foot / left hand / right hand (limb ids
-  0x30 / 0x31 / 0x40 / 0x41, 0x767280 → 0x6F1A60). Record layout (`game::LimbLock`): +0 IK chain of the instance's IK
-  system (instance +0x2E0, chains of 0x120 bytes solved joint by joint at 0x443D00), +4 type, +8 group, +0xC / +0xE
-  limb ids, +0x14 / +0x18 probe reach up / down, +0x1C offset, +0x28 / +0x2C blend in / out frames, +0x34 / +0x36
-  segments, +0x30 / +0x3C a list of further chains switched with it, +0x40 flags. The type picks the target callback
-  (controller +0x14C): 1 → 0x73E6F0 (the floor under a foot), 5 → 0x732EC0 (a markup box's segment), 6 → 0x7445A0,
-  7 → 0x737790 (the ledge under a hand), 8 → 0x735770, 9 → 0x741490 (the bike: hands to its grip segments, feet to its
-  pegs), 10 → 0x758CD0, 0xB → 0x7406E0 (wading).
+- **Limb locks** [O]. Lara's IK is `cdc::GenericLimbLockController` (RTTI 0x843130 cdc::GenericLimbLockController::vftable, base `cdc::LimbLockController`;
+  constructor 0x445160 cdc::GenericLimbLockController::GenericLimbLockController, per-tick update 0x445350). The player set-up (0x6EFDA0 Player_SetupLimbLocks) builds one per record of the object
+  data list **+0x5C8 limbLockCount (u16 count = 30) / +0x5CC limbLocks (records of 0x4C bytes)** and keeps them at player +0xF34 limbLocks; +0xF20 leftFootLock /
+  +0xF24 rightFootLock / +0xF28 leftHandLock / +0xF2C rightHandLock cache the active one for the left foot / right foot / left hand / right hand (limb ids
+  0x30 / 0x31 / 0x40 / 0x41, 0x767280 Player_CacheLimbLocks → 0x6F1A60 Player_FindLimbLock). Record layout (`game::LimbLock`): +0 IK chain of the instance's IK
+  system (instance +0x2E0 ikSystem, chains of 0x120 bytes solved joint by joint at 0x443D00 IK_SolveChain), +4 type, +8 group, +0xC limbId0 / +0xE
+  limb ids, +0x14 probeReachUp / +0x18 probeReachDown probe reach up / down, +0x1C offset, +0x28 blendInFrames / +0x2C blendOutFrames blend in / out frames, +0x34 segment0 / +0x36
+  segments, +0x30 extraChainCount / +0x3C extraChains a list of further chains switched with it, +0x40 flags. The type picks the target callback
+  (controller +0x14C targetCallback): 1 → 0x73E6F0 LimbLock_TargetFootFloor (the floor under a foot), 5 → 0x732EC0 LimbLock_TargetMarkupSegment (a markup box's segment), 6 → 0x7445A0,
+  7 → 0x737790 LimbLock_TargetLedgeHand (the ledge under a hand), 8 → 0x735770 LaraIK_PushPullTarget_guess, 9 → 0x741490 LimbLock_TargetBikeGrips (the bike: hands to its grip segments, feet to its
+  pegs), 10 → 0x758CD0 LimbLock_TargetType10_unk, 0xB → 0x7406E0 LimbLock_TargetWading (wading).
 
   | records | type | limbs | probe up / down | offset | in / out | flags | used by |
   |---|---|---|---|---|---|---|---|
@@ -5382,42 +5382,42 @@ read from code and data, and what the code was not followed far enough to say is
   | 0..3 | 5, 2 | hands, feet | 158 / 63.21, 316 | (−15.8, −9.48, 0) | 2 / 3 | 0 | S595 `death_shotunderwater` |
   | 6, 9, 10, 11, 18..21 | 0, 6, 8 | hands, feet | | | | | not found switched on [U] |
 
-- **Which are on** [O]. A record with flags 1 and 2 is on from its construction (0x443C60): only the foot records
-  13 / 15. State property **0x141** (0x767390) switches a list of records on for a state, property **0x142** switches
+- **Which are on** [O]. A record with flags 1 and 2 is on from its construction (0x443C60 GenericLimbLockController_SetRecord): only the foot records
+  13 / 15. State property **0x141** (0x767390 PlayerState_ApplyLimbLockProperties) switches a list of records on for a state, property **0x142** switches
   a list, or with a bool all of them, off; leaving the state rebuilds the defaults. All-off states (46 of 1445):
   the rappel tree (S309), ladders (S1051), pillar, perch, wall jump / wall slide, the swim climb-outs, the in-air
   "feet up" stages, S1 (the cheat-mode start state). The four the cache names are re-read after every change.
 - **The foot lock's gate** [O]. Every controller but the wading ones carries the per-tick gate 0x6EFD60: a type-1
   controller may lock only when Lara has a mount (player +0xF00: the bike), when the floor moved her this tick
-  (+0x11CC, set by the floor query 0x5DCE20 when it adds an instance's motion to her), or when an instance is under her
-  feet (the handle at +0x610, set by the same query when the floor hit is an object). **On unit terrain the foot locks
-  never engage: on slopes and stairs her feet are the clip's.** The lock itself (0x73E6F0 → 0x438F60): one ray along the
+  (+0x11CC floorMovedThisTick, set by the floor query 0x5DCE20 Instance_GroundCheck when it adds an instance's motion to her), or when an instance is under her
+  feet (the handle at +0x610 carrierInstance, set by the same query when the floor hit is an object). **On unit terrain the foot locks
+  never engage: on slopes and stairs her feet are the clip's.** The lock itself (0x73E6F0 LimbLock_TargetFootFloor → 0x438F60 LimbLock_ProbeRay): one ray along the
   instance's up axis from `up` over the foot segment to `down` under it (collision mask 0x2C19E7; flag 8 lets object
-  hits count), the target = the hit + the hit's normal × offset z; flag 0x10 turns the foot to the normal (0x443B50 →
-  0x443A80). A foot is locked for its support phase: anim events 0x34 / 0x36 (and 0x35 = none; handler 0x716F30) set the support foot
-  (player +0xF3C, state property 0x12F with values 301..306 overrides it per state) and events send the controllers
-  messages 0x37 / 0x38 (0x767520 / 0x767570). There is **no pelvis bone offset**: +0xF1C, which looks like one, is the
-  root's own vertical correction of the tick (0x71BFA0), added to the probe reach.
-- **The support-foot root** [O existence, U rule]: player +0xF18 is a 0xD0-byte object (0x434F90, segments from data
-  +0x168 = 1 and +0x164 = 0) fed by the same events (0x435030); it belongs to the root motion, not to the pose.
+  hits count), the target = the hit + the hit's normal × offset z; flag 0x10 turns the foot to the normal (0x443B50 GenericLimbLockController_SetTarget →
+  0x443A80 GenericLimbLockController_TurnToNormal). A foot is locked for its support phase: anim events 0x34 / 0x36 (and 0x35 = none; handler 0x716F30 Player_HandleAnimEvent) set the support foot
+  (player +0xF3C supportFoot, state property 0x12F with values 301..306 overrides it per state) and events send the controllers
+  messages 0x37 / 0x38 (0x767520 / 0x767570). There is **no pelvis bone offset**: +0xF1C rootVerticalCorrection, which looks like one, is the
+  root's own vertical correction of the tick (0x71BFA0 Lara_ProcessUpdate), added to the probe reach.
+- **The support-foot root** [O existence, U rule]: player +0xF18 leanController is a 0xD0-byte object (0x434F90 SupportFootRoot_Init, segments from data
+  +0x168 = 1 and +0x164 = 0) fed by the same events (0x435030 SupportFootRoot_SetSupportFoot); it belongs to the root motion, not to the pose.
 - **Hands on a ledge** [O]. Grabbing and moving on a ledge is root alignment by anim targets
-  (`HandMatchingFullAnimInterpTarget`, RTTI 0x85EC34, with the other attach targets): the clip's hands meet the ledge
-  because the root is put there. On top of that the hang idle states switch the type-7 locks on: 0x737790 takes the
-  ledge markup she is on (player +0xC94, flag 0x40000000) and her place on its polyline (+0xC98, segment + fraction)
+  (`HandMatchingFullAnimInterpTarget`, RTTI 0x85EC34 HandMatchingFullAnimInterpTarget::vftable, with the other attach targets): the clip's hands meet the ledge
+  because the root is put there. On top of that the hang idle states switch the type-7 locks on: 0x737790 LimbLock_TargetLedgeHand takes the
+  ledge markup she is on (player +0xC94 attachedMarkup, flag 0x40000000) and her place on its polyline (+0xC98 gripParam, segment + fraction)
   and gives each hand (limb 0x40 / 0x41) a point on that polyline, 20 units inside a segment end when she is near
   one. The exact point along the ledge is [U] (the callback's control flow did not decompile cleanly).
-- **Head look-at** [O] (0x6FD080, called by 0x6FD7D0 each tick): the head segment (data +0x1B0 = 17) is turned to the
-  combat target's marker 0xB (the targeting system's current target, player +0x854 → +0x128), or to a scripted
-  point (player message 0x72 stores it at +0x380 with a radius / timeout; message 0x69 clears it) when that point is
-  within 12000 units, in front of her and in sight from 60 units (+0xCC8) short of it. The one sender found is a
-  state-chart action of the player (0x76E190): the point at player +0xCA0 (what she is about to engage) plus a
+- **Head look-at** [O] (0x6FD080 Lara_HeadLookAt, called by 0x6FD7D0 Lara_UpdateHeadLookAt each tick): the head segment (data +0x1B0 = 17) is turned to the
+  combat target's marker 0xB (the targeting system's current target, player +0x854 stowData → +0x128), or to a scripted
+  point (player message 0x72 stores it at +0x380 lookAtPoint with a radius / timeout; message 0x69 clears it) when that point is
+  within 12000 units, in front of her and in sight from 60 units (+0xCC8 lookSightShort) short of it. The one sender found is a
+  state-chart action of the player (0x76E190 PSCAF_LookAtAttachPoint_Update): the point at player +0xCA0 attachPoint (what she is about to engage) plus a
   per-case offset of 350 / 500 units, pulled back to the first collision hit. Which states run it is [U]. Angles are taken relative to
-  the neck segment (+0x1A8 = 16) and clamped to **±60° aside (+0xCD4) and ±15° up / down (+0xCD8)**; script variables
+  the neck segment (+0x1A8 = 16) and clamped to **±60° aside (+0xCD4 headLookMaxYaw) and ±15° up / down (+0xCD8 headLookMaxPitch)**; script variables
   0xFE / 0xFF / 0x100 narrow them. The turn is a segment rotation override (mode 10) interpolated over **3 frames**
-  (+0xB6C), restarted when the wanted angle jumps by more than 30° (+0xB68), and released over 9 frames (900 anim
-  time units, 0x448710) when there is nothing to look at.
+  (+0xB6C headLookInterpFrames), restarted when the wanted angle jumps by more than 30° (+0xB68 headLookRestartAngle), and released over 9 frames (900 anim
+  time units, 0x448710 AnimComponent_ReleaseBoneController_guess) when there is nothing to look at.
 - **Aim layers, draw / holster, blend times**: unchanged from the sections "Combat" (the aim grids over the spine-14
-  subtree, equip / unequip clips), "Manual aim, adrenaline inputs, dual targets" (0x7035F0 hands the second target to
+  subtree, equip / unequip clips), "Manual aim, adrenaline inputs, dual targets" (0x7035F0 Combat_GetArmSecondTarget hands the second target to
   one arm's aimer) and "Animation mapping" / docs/formats/ANIMATION.md "Transitions" (each anim request's interp
   frames and start frame, [O]).
 
@@ -5473,8 +5473,8 @@ read from code and data, and what the code was not followed far enough to say is
 | hands on a ledge | type-7 lock in the hang idle states; point along the ledge [U] | same states' clip (`ledgeb_idle`); nearest point of the line |
 | hands in shimmy / corners / pole / ladder | clips + anim-target root alignment (`LadderRungAlignAnimTarget`, `HPoleAirAttachAnimTarget`, ...) | clips + root fit |
 | head | target marker 0xB or scripted point; 3-frame interp | combat target's aim point; draw ramp; scripted look-at point (message 0x72) not wired |
-| bike (type 9), wading (type 0xB), wall-jump (type 0) and death (types 5 / 2) records | on in their states | not applied: their callbacks (0x741490, 0x7406E0, the bike's grip / peg data +0x4C / +0x4D / +0x710) are the next thing to decode |
-| per-arm aim | one aimer per arm (0x7035F0) | grid for both arms + shoulder swing of the left to the second target |
+| bike (type 9), wading (type 0xB), wall-jump (type 0) and death (types 5 / 2) records | on in their states | not applied: their callbacks (0x741490 LimbLock_TargetBikeGrips, 0x7406E0 LimbLock_TargetWading, the bike's grip / peg data +0x4C / +0x4D / +0x710) are the next thing to decode |
+| per-arm aim | one aimer per arm (0x7035F0 Combat_GetArmSecondTarget) | grid for both arms + shoulder swing of the left to the second target |
 | anim support events 0x34..0x38, the +0xF18 support-foot root | drive the lock phase and part of the root motion | not decoded |
 
 Render sanity (viewed, kept privately in the work dir `gameplaygoal/ik/`): `hang.png` (ledge 973, tick 200: both hands
@@ -5485,16 +5485,16 @@ original's frames was made for these passes.
 
 Scripts ask Lara for an upper-body clip with `larabase` 21 / 22; the fire flinch volumes (script 6515, table above) are
 the users. Sources: tru.exe disassembly, lara.drm's two state charts (dump: `openunderworld-work/hurdles/sc.py`, the
-second chart's tables at player data `+0x12530`), lara.drm ObjectBase `+0xBC` / `+0xC0` and globalaniminfo.drm, and a
+second chart's tables at player data `+0x12530` upperBodyChart_12530), lara.drm ObjectBase `+0xBC` maskCount / `+0xC0` masks and globalaniminfo.drm, and a
 Wine run in l3_main_bedroom fire volume 4529 (`tools/wine-ref` helper `section`; traces in the work dir
 `w2/Flinch8/walk1.txt`, `exit2.txt`).
 
 ### The original
 
-- **Request** [O]. `larabase` 21 / 22 (`0x777B10` / `0x777B70`) write `{u16 kind 1, u16 pattern}` to `+0x488` of her
-  *upper-body* chart object (`*(0xFADB58 + 0xF14)`; the locomotion chart is `+0xF10`) and post INSTANCE message 0x1DA /
-  0x1DB to her. Kind 1 = an anim pattern of hers (object DTP `+0x60`): 1493..1495 `fire_standing_front / _left /
-  _right`, 1499..1501 `fire_walk_right / _left / _front`, each mode once, blend 4, start frame 3, `+0x1B` = 5.
+- **Request** [O]. `larabase` 21 / 22 (`0x777B10` LaraBase_RequestUpperBodyAnim / `0x777B70` LaraBase_RequestUpperBodyAnimAlt) write `{u16 kind 1, u16 pattern}` to `+0x488` of her
+  *upper-body* chart object (`*(0xFADB58 + 0xF14)`; the locomotion chart is `+0xF10` locomotionChart) and post INSTANCE message 0x1DA /
+  0x1DB to her. Kind 1 = an anim pattern of hers (object DTP `+0x60` animPatterns): 1493..1495 `fire_standing_front / _left /
+  _right`, 1499..1501 `fire_walk_right / _left / _front`, each mode once, blend 4, start frame 3, `+0x1B nextBlend` = 5.
 - **Chart** [O data]. The upper-body chart has 103 states; 0x1DA / 0x1DB are events (records `{u32 message, ..., u32
   count, ptr transitions}`) of its root S0: 0x1DA → T11 / T24, 0x1DB → T10 / T23, all into **S90**. T11 / T10 need
   `PSCCF_OnGround` (0x201) and `PSCCF_ScriptContextualAnimAllowed` (0x21B); T24 / T23 condition 0x1F5 instead of
@@ -5505,20 +5505,20 @@ Wine run in l3_main_bedroom fire volume 4529 (`tools/wine-ref` helper `section`;
   which `0x785BF6` resolves through the linked chart (`+0x524`): the **locomotion chart's** 0x645. That is 1 on the
   ground family S9 (idle, walk, run, turns, run start / stop, the standing jump's take-off), landings S1279 / S1284,
   crouch S80..S87, slopes S814, wall hug / beam S1232, hurdles S875, the swim families S101 / S217; 0 elsewhere (root).
-- **S90** [O]: entry action 0x641 (PSCPF table `0x8B1E00` entry 28: `0x760530`) reads 0x645 again and plays `+0x488`
-  on **anim section 1** (`[[inst+0x280]+0x14] + 0x320`; `0x444BA0` → `0x4428A0`). S90 → S0 when the clip is done
+- **S90** [O]: entry action 0x641 (PSCPF table `0x8B1E00` kUpperBodyChartActionTable entry 28: `0x760530` PSCPF_PlayScriptUpperBodyAnim) reads 0x645 again and plays `+0x488`
+  on **anim section 1** (`[[inst+0x280]+0x14] + 0x320`; `0x444BA0` AnimComponent_PlayAnimRequest → `0x4428A0` AnimLayer_PlayPattern). S90 → S0 when the clip is done
   (condition 0xC9, T171) or 0x645 is clear (T193). S0's entry request 121 has no animation (blend 4): section 1's
   target weight 0, crossfaded over the last pattern's `+0x1B` frames instead (the next request's override,
   docs/formats/ANIMATION.md; fire_* `+0x1B` = 5).
-- **Section 1's bones** [O]: the anim component's sections are built at `0x5BAB80`; section 1's mask is `0x432780(obj,
-  1)`: globalaniminfo id 1 → mask index 1 of lara.drm's ObjectBase masks (`+0xBC` count, `+0xC0` records `{u16 index,
+- **Section 1's bones** [O]: the anim component's sections are built at `0x5BAB80`; section 1's mask is `0x432780 AnimObject_GetBoneMask(obj,
+  1)`: globalaniminfo id 1 → mask index 1 of lara.drm's ObjectBase masks (`+0xBC maskCount` count, `+0xC0` records `{u16 index,
   u32 count, ptr ranges {f32 weight, s8 first, s8 last}}`, `0x54E340`): **segments 14..106 at weight 1** (spine, arms,
-  head, hands; not the legs 0..13 nor the hair / helpers 107..152). Wine: section `+0xD8` runs `{0, 0..13} {1, 14..106}
+  head, hands; not the legs 0..13 nor the hair / helpers 107..152). Wine: section `+0xD8` segmentRanges runs `{0, 0..13} {1, 14..106}
   {0, 107..152}`. Sections 2 / 3 (ids 4 / 2) are segments 52..76 / 16..51.
-- **Weights** [O-runtime, Wine]: section `+0xA4` weight steps toward `+0xAC` target by `+0xA8` per 30 Hz frame: on S90
+- **Weights** [O-runtime, Wine]: section `+0xA4` weight steps toward `+0xAC` targetWeight target by `+0xA8` weightStep per 30 Hz frame: on S90
   entry 0.25 (0.125, 0.375, 0.625, 0.875, 1.0 in 33 ms samples), on the return to S0 0.2 (0.898, 0.697, 0.494, 0.294,
   0.091, 0). Standing in the volume: `fire_standing_right` for 1.29 s, one sample in S0 (weight still 1), S90 again
-  with the clip restarted (`+0x44` = the request playing); walking: `fire_walk_right`, then `fire_standing_right` once
+  with the clip restarted (`+0x44` currentRequest = the request playing); walking: `fire_walk_right`, then `fire_standing_right` once
   she stops. Stepping down off the hearth (0x645 / OnGround dropping) faded the section out while the posts went on.
 
 ### Ours
@@ -5526,7 +5526,7 @@ Wine run in l3_main_bedroom fire volume 4529 (`tools/wine-ref` helper `section`;
 `World::tickFlinch` runs after the script tick on `Runtime::playerAnimPosts`: in an allowed state (Idle, Walk, Run, Stop,
 Turn, JumpPrep, Land, Crouch, Slide, WallHug, Beam, out of water) with no weapon out and nothing carried, a post enters
 S90 (0x1DB also from S90) and plays the pattern's clip on a second `AnimController` (crossfade = the pattern's blend,
-the clip starting at start − blend, cut at 0, as `0x441FB0`); S90 ends when the clip is done or the state is no longer
+the clip starting at start − blend, cut at 0, as `0x441FB0` AnimLayer_StartClip); S90 ends when the clip is done or the state is no longer
 allowed. The weight ramps by 1 / blend (entry) and 1 / (the pattern's `+0x1B`, else request 121's blend) (exit) per
 30 Hz frame. `World::flinchLayer` blends the section's pose over segments 14..106
 before the weapon and throw layers. Saved as `flinch` in the runtime state while it shows. Tests:

@@ -14,7 +14,7 @@ tru.exe addresses are GOG v1.1.0.0 VAs from our Ghidra export (`decomp_all.c`).
 Unit (level) DRMs only. Section 0 is a general section holding the `Level` struct [O]. Pointers are DRM
 relocations; most of the collision chain uses **external** relocations (pointer into another section):
 `{u32 lo, u32 hi}`, target section = `lo & 0x3FFF`, patch offset = `((lo >> 14) | (hi & 0x3F) << 18) * 4`,
-target offset = `hi >> 6` [O] (relocation loop at 0x54EC60; `cdc::sectionPointers`).
+target offset = `hi >> 6` [O] (relocation loop at 0x54EC60 ResolveSection_ApplyRelocations; `cdc::sectionPointers`).
 
 ```
 Level (section 0)
@@ -49,18 +49,18 @@ TerrainGroup (0x50)
 - Vertices: 16-byte float4, w = 0 [O]. All 361 meshes in the 82 units are type 1 [O].
 - Face, 20-byte stride [O]: `u32 v0, v1, v2; u8 flags (+0x0C); u8 mask (+0x0D); u16 clientFlags (+0x0E); u8 material (+0x10); pad`.
   Indices are u32 (largest mesh: 71 705 faces, 40 590 vertices).
-  - tru.exe face queries (0x462E10 box query, 0x462FA0 ray query) skip a face when `flags & 0x40` or
+  - tru.exe face queries (0x462E10 CollisionMesh_QueryFacesInBox box query, 0x462FA0 CollisionMesh_QuerySegmentBIH ray query) skip a face when `flags & 0x40` or
     `(mask & queryMask) == 0`; callers pass query masks 0x0F, 0xFF or a parameter [O]. `queryable()` mirrors this.
   - The gameplay camera queries mask 2 and skips terrain groups whose TerrainGroupExtra flags have 0x200 (tru.exe
-    0x5EB9B0 / 0x5EC360); `loadLevelCollision` clears bit 2 on those groups' faces (survey 2026-10-31: every face
+    0x5EB9B0 CameraCollider_QueryTerrainFaces / 0x5EC360 CameraCollider_RayTerrain); `loadLevelCollision` clears bit 2 on those groups' faces (survey 2026-10-31: every face
     is mask 3 or 0 otherwise; 76 groups, 21 903 faces). See `collision::kCameraMask`.
-  - Per query class [O disassembly of the ray filter 0x48EF50 (mesh, ray flags), the callback 0x493330 hands to the
+  - Per query class [O disassembly of the ray filter 0x48EF50 (mesh, ray flags), the callback 0x493330 COLLIDE_RayQuery hands to the
     terrain ray 0x4E8FC0]: the group's TerrainGroupExtra flags F (and the dword after them, G) drop it — always when
     F & 0x8 or F & 0x20000; F & 0x80000 unless the ray has 0x20000000; then per ray-flag bit: ray 0x10000 / F 0x4000,
     ray 0x4000 / F 0x300 (the camera, flags 0x302C5981), ray 0x4 / F 0x800, ray 0x8 / F 0x400, ray 0x2000000 /
     F 0x8000, ray 0x8000 / F 0x2000, ray 0x800000 / F 0x40000 (the sight ray 0xC5AC1983), ray 0x20000 / G 0x2. The
-    player code's rays (0x6E7300, 0x6F3D40, 0x7013F0 and the 0x73xxxx states: 64 call sites) all pass 0x2C19E7 (bit
-    0x4), the enemy code's (0x6155C0 .. 0x674FE0: 26) 0x42C11AB (bit 0x8). So F 0x800 = not the player's rays, F 0x400
+    player code's rays (0x6E7300 Engage_CheckLineOfSight, 0x6F3D40, 0x7013F0 and the 0x73xxxx states: 64 call sites) all pass 0x2C19E7 (bit
+    0x4), the enemy code's (0x6155C0 .. 0x674FE0 EnemyBehavior_AtCoverDiveToCover::Slot4: 26) 0x42C11AB (bit 0x8). So F 0x800 = not the player's rays, F 0x400
     = not the enemies'. Which class Lara's capsule and ground check are is not decoded [U]; two facts bound it:
     l4_traprooms group 1 (0xE004CF00: both bits; 2 faces, a wall across the crusher aisle's doorway, which stopped her
     dead in ours) cannot be hers, and l2_junglehub group 2 (0xE005FB00: 0x800 without 0x400) is: under Wine she stands
@@ -72,10 +72,10 @@ TerrainGroup (0x50)
     player rays skip them: l4_pool group 3 (0xE004E800, 14 faces 8.5 over rock 1253's top and ~180 out past its face:
     the reason our ledge class test calls that rock no hurdle and she stands 9 over the ledge she climbed), the wall
     behind l2_puzzleroom's wall-hug ledge 476 (groups 12 / 13 / 22). Taking them out of her probe rays only (hurdle
-    class 0x73DFF0, wall hug 0x74B920, ledge tests) needs a per-query mask in `Player` and changes
+    class 0x73DFF0 Hurdle_ClassifyPastLedge, wall hug 0x74B920 WallHug_ShelfClass, ledge tests) needs a per-query mask in `Player` and changes
     `GameReal.PoolRockGrabNotHurdle`, `PoolDropToHang`, `PuzzleRoomWallHug`, `CombatReal.PoolLedgeHang...` (tried
     2026-11-10 with the whole group removed: those four and the junglehub series failed). The hang clearance's three
-    rays (0x74E290: 0x4935F0 and 0x7144B0 -> 0x70B5A0, ray flags 0x2C19E7) do skip them (`CollisionMesh::playerRay`, faces
+    rays (0x74E290 Player_ComputeHangClearanceClass: 0x4935F0 Collision_CastSegment and 0x7144B0 Player_CastLineQuery_7144B0 -> 0x70B5A0 Player_CastLineQuery, ray flags 0x2C19E7) do skip them (`CollisionMesh::playerRay`, faces
     marked `Face::rays & kSkipPlayerRays`): l5_valaskjalf group 5 (0x6005FB00) is a smooth ramp (mask 1, client
     flags 0xA0, material 0x14) laid over the hammer chamber's steps from ledge 1542 up; meeting it made that edge
     clearance class 1 (no pull-up), passing it finds the first tread (class 2; `ch17_hammer_chamber`). [U] which class rigid
@@ -85,8 +85,8 @@ TerrainGroup (0x50)
     its padding [O]. Hence material is read as u8 and node bytes 0x0E–0x0F are padding [I].
 - Winding: floor faces whose CCW normal points up match the render floors (see agreement below) much better than
   down-facing ones (83 % vs 47 % within 16 units in l4_pool), so [I] CCW = outward/open side. tru.exe's
-  segment-triangle test 0x461640 agrees: it hits a face only from its CCW front (-dot(dir, (v1-v0)x(v2-v0)) > 1.19e-5)
-  [O]; it serves the BIH segment queries 0x462FA0 and 0x46C450 (0x46C450 <- 0x4E8FC0 <- the player-code ray 0x493330).
+  segment-triangle test 0x461640 COLLIDE_SegmentTriangleOneSided agrees: it hits a face only from its CCW front (-dot(dir, (v1-v0)x(v2-v0)) > 1.19e-5)
+  [O]; it serves the BIH segment queries 0x462FA0 CollisionMesh_QuerySegmentBIH and 0x46C450 BIH_SegmentQuery (0x46C450 <- 0x4E8FC0 Terrain_RayCast <- the player-code ray 0x493330 COLLIDE_RayQuery).
   Ours: queries are double-sided except Lara's ground sweep (`kSweepOneSided`, below).
 
 ### Game BIH (bounding interval hierarchy) [O]
@@ -98,14 +98,14 @@ TerrainGroup (0x50)
 | inner | f32 left max | f32 right min | u32 right child = this + value | u8 axis 0/1/2 | u8 0 |
 | leaf | ? | ? | u32 first face | — | u8 face count (≠ 0) |
 
-Left child = this + 1. The planes carry a ±1 unit margin over the child face bounds [O]. Traversal (0x462E10):
+Left child = this + 1. The planes carry a ±1 unit margin over the child face bounds [O]. Traversal (0x462E10 CollisionMesh_QueryFacesInBox):
 go left if `queryMin[axis] <= leftMax`, right if `rightMin < queryMax[axis]`. Checked on l4_pool mesh 0: every node
 visited once, every face in exactly one leaf. The loader only verifies the leaf counts sum to numFaces; we build
 our own BVH instead of using it.
 
 ## Frames [O]
 
-- Collision vertices are stored in a frame offset from the render terrain: **render frame = vertex + Mesh.position + Level+0x80**.
+- Collision vertices are stored in a frame offset from the render terrain: **render frame = vertex + Mesh.position + Level+0x80 origin**.
   l4_pool: Level+0x80 = (−4003.8, −158.0, 6637.05). Found by 1-D histogram cross-correlation of collision vs render
   vertex coordinates per axis (peaks at −4004, ~−160..−280, 6637), then an ICP fit converged to the same value
   (−4003.77, −160.67, 6637.05).
@@ -114,14 +114,14 @@ our own BVH instead of using it.
 
 ## Markup ("markup2") [O]
 
-Unit data (Level+0x74) `+0x2C` count, `+0x30` pointer array of 0xB0-byte items, added by FUN_005C9DA0 → FUN_005BE650:
+Unit data (Level+0x74 unitData) `+0x2C` numMarkup2 count, `+0x30` markup2Items pointer array of 0xB0-byte items, added by 0x5C9DA0 Markup_AddUnitMarkup → 0x5BE650 Markup_InitBoxMudFlags:
 
 | off | meaning |
 |-----|---------|
-| 0x00 | 4×4 matrix, rows = basis, row 3 = translation; identity in l4_pool, a half turn + translation on l4_traprooms' poles [O]. Points are transformed by it (0x49BA20); row-vector convention confirmed by the poles landing on their bars [O] |
+| 0x00 | 4×4 matrix, rows = basis, row 3 = translation; identity in l4_pool, a half turn + translation on l4_traprooms' poles [O]. Points are transformed by it (0x49BA20 MATH_TransformPointByMatrix); row-vector convention confirmed by the poles landing on their bars [O] |
 | 0x48 | u16 id (copied to MarkUp+0x2E) |
-| 0x4A | u16 (copied to MarkUp+0x2C) |
-| 0x4C | u8 kind (0 → flags from type; 1 → +0x98 byte copied) |
+| 0x4A | u16 (copied to MarkUp+0x2C introId) |
+| 0x4C | u8 kind (0 → flags from type; 1 → +0x98 flagsByte byte copied) |
 | 0x4D | u8 type |
 | 0x50 | u8; bit 2 → MarkUp+0 |
 | 0x98 | ptr → byte (equals type in l4_pool) |
@@ -137,12 +137,12 @@ Type → MUD flags = `switch 0x5D6F90 | switch 0x5D70A0` [O] (names from the TR8
 | 3 | 0x10000000 | enemydropdown | | 13 | 0x20000 | perch |
 | 4 | 0x8000000 | pole | | 14 | 0x10000 | balancebeam |
 | 5 | 0x4000000 | vertpole | | 15 | 0x10 | pillar |
-| 6 | 0x2000000 | horizpole | | 16–20 | 0x4000…0x400, plus 0x8000 | free-climb holds: 0x8000 markup must have exactly 3 points (0x5D6F00) and is a Lara attach target (0x707C60) [O]; TRLAU's TR8 name CONSTRAINEDGROUND and the sub-bits' meanings are [U] |
+| 6 | 0x2000000 | horizpole | | 16–20 | 0x4000…0x400, plus 0x8000 | free-climb holds: 0x8000 markup must have exactly 3 points (0x5D6F00 Markup_DisableBadPointCount) and is a Lara attach target (0x707C60 FreeClimb_RootFromHold) [O]; TRLAU's TR8 name CONSTRAINEDGROUND and the sub-bits' meanings are [U] |
 | 7 | 0x1000000 | zipline | | 10 | 0x100000 | water (volume path: no polyline bit) |
 | 8 | 0x800000 | railslide | | other | 0x80000000 | disabled |
 | 9 | 0x400000 | ladder | | | | |
 
-Types 1–9 and 11–15 also get bit 0 (POLYLINE); FUN_005BE650 then ORs 0x8, and 0x4 when the polyline has segments. [I] that
+Types 1–9 and 11–15 also get bit 0 (POLYLINE); 0x5BE650 Markup_InitBoxMudFlags then ORs 0x8, and 0x4 when the polyline has segments. [I] that
 the two switches are the MarkupManager virtuals at vt+0x1C/+0x20 called there (adjacent code, matching the observed types).
 
 l4_pool: 73 items: 61 ledgegrab, 10 balancebeam, 2 jumplanding [O]. All ledge points lie within 16 units of collision
@@ -168,13 +168,13 @@ transform every pole axis lies 11 units under the collision surface of its bar [
 convention. Balance beam lines lie on the beam's collision top (±0) [O]. l4_pool's ledge 1253 runs up to ~180 units
 inside the collision top of its rock [O].
 
-The 0x5C-byte "markup items" at Level+0x08/+0x0C (FUN_005CE4F0; MarkUp+0x58 → PolyLine `{int n; pad; float4 points[n]}`)
-have a count of 0 in all 82 units [O]. Objects bring their own, per model [O]: FUN_005D0610 passes
-`model = object +0x40 [instance model index]` (FUN_005B41E0, ECX = the instance) — the model DTP's +0x54 count and
-+0x58 items — to FUN_005CE4F0 with the instance as each markup box's owner (box +0x0C; the instance's list +0x2D8,
-mask 0xFFFFFFFF). Every instance whose current model has items gets them (callers 0x4D78D0 uber objects, 0x5BA480 /
-0x5BA650 model changes, 0x5D07E0 instance creation). Item layout: +0x28 u32 flags (0 = from the type byte), +0x2E u16
-id, +0x30 s16 segment (the box sits in that segment's matrix, 0x5C41A0), +0x33 u8 type (the types above), +0x34
+The 0x5C-byte "markup items" at Level+0x08 markupList/+0x0C markupItems (0x5CE4F0 MarkupManager_AddMarkupBoxes; MarkUp+0x58 → PolyLine `{int n; pad; float4 points[n]}`)
+have a count of 0 in all 82 units [O]. Objects bring their own, per model [O]: 0x5D0610 Instance_AddModelMarkupItems passes
+`model = object +0x40 [instance model index]` (0x5B41E0 Instance_GetModel, ECX = the instance) — the model DTP's +0x54 markupCount count and
++0x58 markupItems items — to 0x5CE4F0 MarkupManager_AddMarkupBoxes with the instance as each markup box's owner (box +0x0C owner_C; the instance's list +0x2D8 markupBoxes,
+mask 0xFFFFFFFF). Every instance whose current model has items gets them (callers 0x4D78D0 UberObjectSection::UberObjectSection uber objects, 0x5BA480 INSTANCE_InitModelBirthEffects /
+0x5BA650 INSTANCE_InitAfterModelChange model changes, 0x5D07E0 INSTANCE_CreateInstance instance creation). Item layout: +0x28 flags_28 u32 flags (0 = from the type byte), +0x2E u16
+id, +0x30 s16 segment (the box sits in that segment's matrix, 0x5C41A0 MarkupBox_UpdatePlacement), +0x33 u8 type (the types above), +0x34
 position, +0x40 box, +0x58 → polyline (points in that segment's space, moving with
 the instance). Survey (2026-11-07, every object DRM): 83 models of 77 objects, all flags 0 — ledgegrab loops round the
 tops of push blocks (`ca_pu_block_a` ±189.6 at 410.8, `ma_rb_pushblock_training`, `sa_rb_pushable_weight`,
@@ -187,24 +187,24 @@ markup belongs to an instance.
 
 ### Camera records [O]
 
-A markup item's camera commands are `{u32 command, args}` × 0x18 bytes at item `+0x64` count / `+0x68` pointer, the
-same commands as the camera settings' mode list (tru.exe 0x5FE800 → 0x6019D0). Command `0x12` points at one of the
-unit's camera records: unit data (Level+0x74) `+0x208` count, `+0x20C` array of 0x70-byte records:
+A markup item's camera commands are `{u32 command, args}` × 0x18 bytes at item `+0x64` cameraCommandCount count / `+0x68` rootOffset pointer, the
+same commands as the camera settings' mode list (tru.exe 0x5FE800 CameraMarkup_GetCommandRecord → 0x6019D0 LaraCamera_ApplyCommandList). Command `0x12` points at one of the
+unit's camera records: unit data (Level+0x74) `+0x208` cameraRecordCount count, `+0x20C` cameraRecords array of 0x70-byte records:
 
 | Offset | Meaning |
 |---|---|
 | +0x00 | 4×4 matrix (identity in every record seen) |
 | +0x44 / +0x48 | point count / 0x20-byte Hermite points `{float4 position, float4 tangent}` (unit frame, like markup) |
-| +0x4C | type: 0 point nearest the camera pivot (0x605A20), 1 / 2 along her markup / one minus (0x5F7510 / 0x5F7550), 3 by the index of her markup in the list (0x605ED0) |
+| +0x4C | type: 0 point nearest the camera pivot (0x605A20 CameraRecord_NearestSplinePoint), 1 / 2 along her markup / one minus (0x5F7510 CameraRecord_GetMarkupFraction / 0x5F7550 CameraRecord_GetMarkupFractionInverse), 3 by the index of her markup in the list (0x605ED0 CameraRecord_PointByMarkupIndex) |
 | +0x50 / +0x54 | count / markup item pointers |
 | +0x58 | turn speed, deg/s |
 | +0x5C | distance speed, units/s |
-| +0x60 | radius (with +0x6D: no camera collision within it of the point, 0x606070) |
-| +0x64 / +0x68 | count / 0x44-byte force records `{type, k, curve}` (0x5F2180) |
+| +0x60 | radius (with +0x6D: no camera collision within it of the point, 0x606070 CameraRecord_IsWithinNoCollisionRadius) |
+| +0x64 / +0x68 | count / 0x44-byte force records `{type, k, curve}` (0x5F2180 CameraForce_EvalStrength) |
 | +0x6C / +0x6D | byte: drive the distance too / the radius bypass |
 
-The record applies while Lara is on that markup (player +0xC94 → CameraManager +0x74 +0x24) and the camera mode is
-listed for the markup's type in the camera settings' table +0x14C (0x5F9960). `World::updateOrbitCamera` uses it;
+The record applies while Lara is on that markup (player +0xC94 attachedMarkup → CameraManager +0x74 +0x24) and the camera mode is
+listed for the markup's type in the camera settings' table +0x14C (0x5F9960 CameraSettings_MarkupTypeHasMode). `World::updateOrbitCamera` uses it;
 GAMEPLAY.md "Camera" has the behaviour. Units with records: l2_cliffclimb 47 markups (types 0 / 1 / 3), l4_pool 31,
 l5_valaskjalf 28, l1_kraken_room 24, l7_arctic_sea 23, l4_trailstart 10, l3_main_bedroom 3; l1_seatop and
 l4_ballcourt none.
@@ -264,7 +264,7 @@ Terrain (0x18), a mesh or an array runs past its section, and when a face refere
 ## Open questions
 
 - [U] Meaning of face flags (+0x0C other than 0x40), clientFlags, material; TerrainGroupExtra flags.
-- [U] Level+0x80 in tru.exe; the second float4 of markup points; which of the five free-climb hold types (16–20)
+- [U] Level+0x80 origin in tru.exe; the second float4 of markup points; which of the five free-climb hold types (16–20)
   selects which `DICE_*` clip set.
 - Face flags byte (+0x0C) [O]: bits 0x01..0x3F are set on almost every wall (99.5-100 % in l3_main_bedroom,
   l4_pool, l4_ballcourt, l2_hubhall, l2_cliffclimb, l3_main_hall, l5_startsnow; 2026-10-29 survey), consistent

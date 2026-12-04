@@ -12,8 +12,8 @@
 namespace ou::game {
 namespace {
 // A rigid body (class 34) whose first model marker is a cylindrical joint (kind 2: l4_ballcourt's ca_rb_wall_hpole_door):
-// it slides along the marker's Z within its `multibody` 77 limit 1 (units) instead of swinging [O decomp 0x4A5C40 /
-// 0x4A5D90: limit 1 of joint type 2 is linear; I: marker kind = joint type].
+// it slides along the marker's Z within its `multibody` 77 limit 1 (units) instead of swinging [O decomp 0x4A5C40 Joint_ConvertLimitValue /
+// 0x4A5D90 Joint_GetLimitValueByType: limit 1 of joint type 2 is linear; I: marker kind = joint type].
 bool cylinderDoor(const physics::ObjectPhysics& p) {
     return p.physClass == physics::kClassRigidBody && !p.markers.empty() && p.markers[0].kind == 2;
 }
@@ -50,7 +50,7 @@ const physics::ObjectPhysics* World::objectPhysics(const std::string& name) {
     return it->second.get();
 }
 
-// HInfo marker `id` of an object in the world: intro transform * its segment's bind frame * the marker frame (0x46DF20).
+// HInfo marker `id` of an object in the world: intro transform * its segment's bind frame * the marker frame (0x46DF20 HInfo_GetMarkerMatrix).
 // A loose body's marker rides its pose (the floating yacht's stern marker 13, where 030_med_yacht's end puts Lara).
 std::optional<glm::mat4> World::markerFrame(const script::Object& o, int id) {
     const physics::ObjectPhysics* p = objectPhysics(o.name);
@@ -124,11 +124,11 @@ bool portable(const script::Object& o) {
 // Scripted objects that gain collision after their constructor / a pull: pressure plates and loose rigid bodies.
 bool lateCollider(const script::Object& o) { return (o.joint && o.joint->prismatic) || o.loose; }
 // Two bodies of one rigid-body object closing on each other: a class-34 object whose model carries two prismatic
-// joint markers (kind 2) and a link marker (kind 11, +0x24 = the joint it copies) — ca_rb_crusher_slim, the Xibalba
+// joint markers (kind 2) and a link marker (kind 11, +0x24 linkedJoint = the joint it copies) — ca_rb_crusher_slim, the Xibalba
 // crush room's six jaw pairs [O data: model 0 = the jaw on marker 0's side with the 12345 kill plate on its face, model
 // 1 = its mirror image on marker 1's side; bind pose = closed, 68 units apart; joint limit 0..900]. Each body slides
 // along its marker's Z axis (as the single-marker bodies, tickJoints) by the joint position. [I] that the instance
-// builds one body per model and that the link keeps both at the same travel (0x6B6440 not traced for kind 11).
+// builds one body per model and that the link keeps both at the same travel (0x6B6440 RigidObject_CreatePhysics not traced for kind 11).
 std::optional<std::array<vec3, 2>> linkedJaws(const physics::ObjectPhysics* p) {
     if (!p || p->physClass != physics::kClassRigidBody || std::ranges::count(p->markers, 2u, &physics::Marker::kind) != 2 ||
         std::ranges::count(p->markers, 11u, &physics::Marker::kind) != 1)
@@ -165,7 +165,7 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
             rt.sections.assign(data->sections.size(), {});
             for (size_t i = 0; i < rt.sections.size(); ++i)
                 rt.sections[i].health = data->sections[i].health, rt.sections[i].engagement = data->sections[i].engagement;
-            // The anim references' data (transition +0x28/+0x2A, actions 2 / 3): clips, patterns, model skeletons.
+            // The anim references' data (transition +0x28 animKind/+0x2A, actions 2 / 3): clips, patterns, model skeletons.
             auto& anims = uberAnims_[o.name];
             if (!anims) {
                 auto set = std::make_shared<UberAnims>();
@@ -298,7 +298,7 @@ const formats::UberObjectData* World::prepareUber(const script::Object& o) {
         }
         uberSaved_.erase(saved); // the object's data changed shape: start it afresh
     }
-    for (size_t i = 0; i < it->second->sections.size(); ++i) // sections start in their default state (0x4D7550 flag 1 -> 0x4D7440)
+    for (size_t i = 0; i < it->second->sections.size(); ++i) // sections start in their default state (0x4D7550 UberSection_Update flag 1 -> 0x4D7440 UberSection_EnterState)
         if (!it->second->sections[i].stateOut.empty()) uberEnter(o.uid, i, it->second->sections[i].defaultState);
     return &*it->second;
 }
@@ -458,7 +458,7 @@ void World::restoreObjects(const nlohmann::json& j) {
 bool World::uberHolds(int32_t uid, const std::vector<formats::UberCondition>& conditions) const {
     const auto rt = uberRuntime_.find(uid);
     if (rt == uberRuntime_.end() || conditions.empty()) return false;
-    for (const auto& c : conditions) { // 0x4D1360
+    for (const auto& c : conditions) { // 0x4D1360 UberObject_ConditionListHolds
         const bool present = c.section >= 0 && size_t(c.section) < rt->second.sections.size();
         if (c.kind == 1 ? !present || rt->second.sections[size_t(c.section)].state != int32_t(c.value) : c.kind != 2 || present)
             return false;
@@ -466,7 +466,7 @@ bool World::uberHolds(int32_t uid, const std::vector<formats::UberCondition>& co
     return true;
 }
 
-// Events of section `section` doing `kind` with `value` (0x4D3F60 / 0x4D3FF0 / 0x4D4080 / 0x4D4110 -> 0x4D3EC0):
+// Events of section `section` doing `kind` with `value` (0x4D3F60 UberObject_QueueEventsKind1 / 0x4D3FF0 UberObject_QueueEventsKind2 / 0x4D4080 UberObject_QueueEventsKind3 / 0x4D4110 UberObject_QueueEventsKind4 -> 0x4D3EC0 UberObject_FireEvent):
 // queued for the script's vt 54 (uberobjectevent members compare the event index).
 void World::uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value) {
     const auto data = uberData_.find(uid);
@@ -483,7 +483,7 @@ void World::uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value)
     }
 }
 
-// Enter state `state` (0x4D7440): runs its entry actions (0x4D5C60), finishes the running transition (event 4), then
+// Enter state `state` (0x4D7440 UberSection_EnterState): runs its entry actions (0x4D5C60 UberSection_RunStateActions), finishes the running transition (event 4), then
 // the state's events (1).
 void World::uberEnter(int32_t uid, size_t section, uint32_t state) {
     auto& rt = uberRuntime_[uid];
@@ -498,10 +498,10 @@ void World::uberEnter(int32_t uid, size_t section, uint32_t state) {
     uberFire(uid, section, 1, state);
 }
 
-// An anim reference on the section instance's anim component (instance +0x280 -> +0x14; 0x444BA0): kind 0 builds a
-// one-animation pattern (0x4321D0: the animation-list index, rate 1), kind 1 indexes the object's patterns and plays
-// its first animation at its rate (0x438C40, pattern +0x14 / 4096). Then the caller sets the loop bit: transitions and
-// action 2 clear it (0x438BC0: once, the last frame holds), action 3 sets it and restarts at 0 (0x438B50). Index 0xFFFF
+// An anim reference on the section instance's anim component (instance +0x280 animComponent_280 -> +0x14; 0x444BA0 AnimComponent_PlayAnimRequest): kind 0 builds a
+// one-animation pattern (0x4321D0 AnimPattern_InitSingleAnim: the animation-list index, rate 1), kind 1 indexes the object's patterns and plays
+// its first animation at its rate (0x438C40 AnimComponent_SetLayerRate, pattern +0x14 / 4096). Then the caller sets the loop bit: transitions and
+// action 2 clear it (0x438BC0 AnimComponent_ClearLoop: once, the last frame holds), action 3 sets it and restarts at 0 (0x438B50 AnimComponent_SetLoopRestart). Index 0xFFFF
 // plays nothing. [I] Patterns of several animations blend them by weight; every pattern in the data has one.
 float World::uberPlay(int32_t uid, size_t section, uint32_t kind, uint32_t index, bool loop) {
     auto& rt = uberRuntime_[uid];
@@ -521,7 +521,7 @@ float World::uberPlay(int32_t uid, size_t section, uint32_t kind, uint32_t index
     return float(rt.anims->clips[size_t(clip)].durationSeconds()) / rate;
 }
 
-// A state's entry actions (0x4D86A0).
+// A state's entry actions (0x4D86A0 switchD_006d5ed4::default).
 void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a) {
     auto& rt = uberRuntime_[uid];
     const auto& data = *uberData_.at(uid);
@@ -536,16 +536,16 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
     case 3: // play looping
         uberPlay(uid, section, a.value & 0xFFFF, a.value >> 16, a.type == 3);
         break;
-    case 9: // create (0x4D8000; an existing joint stays as it is); links need both joints (0x4D7ED0)
+    case 9: // create (0x4D8000 Uber_CreateJoint; an existing joint stays as it is); links need both joints (0x4D7ED0 UberObject_CreateLinkJoint)
         if (a.joint < 0 || rt.joints.contains(a.joint) || rt.links.contains(a.joint) || rt.joints3.contains(a.joint) || rt.fixed.contains(a.joint)) break;
         if (const auto& j = data.joints[size_t(a.joint)]; j.type == 11) {
             if (rt.joints.contains(j.link1) && rt.joints.contains(j.link2)) rt.links.insert(a.joint);
-        } else if (j.type == 8) { // fixed (engine fixed constraint, 0x4D1040): body B stays posed where its body A has it
+        } else if (j.type == 8) { // fixed (engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType): body B stays posed where its body A has it
             if (const int32_t body = j.bodyB; body >= 0 && size_t(body) < rt.sections.size()) {
                 rt.fixed.insert(a.joint);
                 rt.sections[size_t(body)].held = true, rt.sections[size_t(body)].freed = false;
             }
-        } else if (j.type == 7) { // three axes (engine joint 10, 0x4E0F40)
+        } else if (j.type == 7) { // three axes (engine joint 10, 0x4E0F40 PhysJoint3Axis_Construct)
             if (auto made = makeUberJoint3(uid, a.joint)) {
                 rt.joints3[a.joint] = *made;
                 if (const int32_t body = j.bodyB; body >= 0 && size_t(body) < rt.sections.size())
@@ -557,7 +557,7 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
                 rt.sections[size_t(body)].held = true, rt.sections[size_t(body)].freed = false;
         }
         break;
-    case 10: { // remove (0x4D6220): its watches go quiet (0x4937A0 skips missing joints)
+    case 10: { // remove (0x4D6220 Physics_RemoveJointById): its watches go quiet (0x4937A0 PhysMultibody_CheckRangeWatches skips missing joints)
         // The section body the joint held: without another joint it is free and falls (uberFreeSection).
         if (rt.fixed.erase(a.joint)) { // a fixed joint: body B was posed as its body A (the world: at rest)
             const auto& j = data.joints[size_t(a.joint)];
@@ -572,24 +572,24 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
         if (pose) uberFreeSection(uid, body, *pose, vel);
         break;
     }
-    case 12: // limit (0x4D6310 -> 0x4D4510)
-        if (const auto j3 = rt.joints3.find(a.joint); j3 != rt.joints3.end() && p && p->kind == 7) { // 0x4D2960
+    case 12: // limit (0x4D6310 UberObject_SetJointLimit -> 0x4D4510 UberJoint_ApplyLimit)
+        if (const auto j3 = rt.joints3.find(a.joint); j3 != rt.joints3.end() && p && p->kind == 7) { // 0x4D2960 UberJoint3_ApplyLimit
             for (size_t k = 0; k < 3; ++k)
                 j3->second.lo[k] = p->v[2 * k], j3->second.hi[k] = p->v[2 * k + 1], j3->second.limited[k] = p->bits >> k & 1;
             break;
         }
         if (joint != rt.joints.end() && p) joint->second.lo = p->a * unit, joint->second.hi = p->b * unit, joint->second.limited = p->flag;
         break;
-    case 13: // motor (0x4D6350 -> 0x4D2B00 / 0x4D29F0): speed per second -> per frame
-        if (const auto j3 = rt.joints3.find(a.joint); j3 != rt.joints3.end() && p && p->kind == 7) { // 0x4D2E60
+    case 13: // motor (0x4D6350 UberObject_SetJointMotor -> 0x4D2B00 UberJoint_ApplyPrismaticMotor / 0x4D29F0 UberJoint_ApplyHingeMotor): speed per second -> per frame
+        if (const auto j3 = rt.joints3.find(a.joint); j3 != rt.joints3.end() && p && p->kind == 7) { // 0x4D2E60 UberJoint3_ApplyMotor
             for (size_t k = 0; k < 3; ++k)
                 j3->second.speed[k] = p->v[2 * k] / 30.0f, j3->second.force[k] = p->v[2 * k + 1], j3->second.motor[k] = p->bits >> k & 1;
             break;
         }
         if (joint != rt.joints.end() && p) joint->second.speed = p->a * unit / 30.0f, joint->second.force = p->b, joint->second.motor = p->flag;
         break;
-    case 0x14: // watch (0x4D7380 -> 0x49A5C0); ponytail: a repeated registration is kept once
-    case 0x15: { // unwatch (0x493A80)
+    case 0x14: // watch (0x4D7380 UberObject_SetRangeWatch -> 0x49A5C0 PhysJoint_AddRangeWatch); ponytail: a repeated registration is kept once
+    case 0x15: { // unwatch (0x493A80 RangeWatch_Remove)
         const auto same = [&](const UberWatch& w) {
             return w.section == int32_t(section) && w.joint == a.joint && w.range == a.param && w.mode == a.value;
         };
@@ -598,31 +598,31 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
             rt.watches.push_back({int32_t(section), a.joint, a.param, a.value, true});
         break;
     }
-    case 11: // 0x4D86A0 case 0xB: the composite's vt 1 with the action's word [I: its command dispatch 0x4D77A0, the word a
+    case 11: // 0x4D86A0 switchD_006d5ed4::default case 0xB: the composite's vt 1 with the action's word [I: its command dispatch 0x4D77A0 UberObjectComposite::SendCommand, the word a
              // command index]: ar_ei_thor_valgrind_door's section 2 (the lock, opened by the script's command 1), once its
              // clip ended in state 1, sends command 0, which gives the two leaves their push / pull records (state 1).
         sendUberCommand(uid, a.value);
         break;
-    case 5: // instance +0x18 |= 0x20000000: collision callbacks skip it (0x48D590, 0x697970) [O]; ours drops its collider
+    case 5: // instance +0x18 flags_18 |= 0x20000000: collision callbacks skip it (0x48D590 Collision_ShouldProcessInstancePair, 0x697970 Collision_OnContactRecordHit) [O]; ours drops its collider
         rt.intangible = true, syncedObjects_ = ~size_t(0);
         break;
-    case 0x19: // instance +0x1C &= ~2 (0x4D86A0): a grapple target again
-    case 0x1A: // instance +0x1C |= 2: 0x6ECCA0 (the grapple target filter of 0x7131A0) refuses it [O]. The grapple handles'
+    case 0x19: // instance +0x1C &= ~2 (0x4D86A0 switchD_006d5ed4::default): a grapple target again
+    case 0x1A: // instance +0x1C flags_1C |= 2: 0x6ECCA0 Grapple_IsValidTarget (the grapple target filter of 0x7131A0 Grapple_SelectTarget) refuses it [O]. The grapple handles'
                // volumes switch them: l2_towerconnector 2038 entered -> 2042 command 1 -> state 1 (0x1A), left -> state 2
         rt.grappleOff = a.type == 0x1A;
         break;
-    case 28: // 0x6D5D90 -> 0x6D54F0: the section's removal record (all in the data: one fade-out over 0 s) runs, then the
-             // instance goes (0x6D5E20 -> 0x4D6480). ponytail: removed at once; record entries of type 1 (a clip first) and
+    case 28: // 0x6D5D90 UberSection_RunRemovalRecord -> 0x6D54F0 UberSection_StartRemovalRecord: the section's removal record (all in the data: one fade-out over 0 s) runs, then the
+             // instance goes (0x6D5E20 UberSection_UpdateRemoval -> 0x4D6480 UberObject_RemoveSectionInstance). ponytail: removed at once; record entries of type 1 (a clip first) and
              // fade times > 0 do not occur.
         rt.sections[section].removed = true, syncedObjects_ = ~size_t(0);
         break;
-    case 0x13: // 0x4D3B50: gives birth to the record's object at the section's marker (formats::UberBirth). Ours: the
+    case 0x13: // 0x4D3B50 UberAction_BirthObject: gives birth to the record's object at the section's marker (formats::UberBirth). Ours: the
                // treasure of a reward urn (UnitData::births; a pickup from now on), whatever broke the urn.
         if (a.birth >= 0) {
             born.insert(formats::bornUid(uid, size_t(a.birth)));
             // An effect object with an explosion record (sh_ei_exploading_barrel -> squib_exploding_barrel,
             // ma_uo_bedroom_door -> squib_explode_door) goes off where it is born: the section instance's HInfo marker
-            // (0x4705B0), else the instance's origin.
+            // (0x4705B0 Model_FindHInfoMarkerById_4705B0), else the instance's origin.
             if (const auto* o = script_.find(uid); o && size_t(a.birth) < data.births.size()) {
                 const auto& b = data.births[size_t(a.birth)];
                 glm::mat4 frame = introModel(*o) * uberSectionBody(uid, int32_t(section)).value_or(glm::mat4(1));
@@ -639,7 +639,7 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
             }
         }
         break;
-    case 0x1D: // 0x6D5EC0: section +0xD4 = the action's set, where Lara engages the section (query 0x53, 0x6D59C0)
+    case 0x1D: // 0x6D5EC0 UberObjectSection_TR8_vf2: section +0xD4 engageSet = the action's set, where Lara engages the section (query 0x53, 0x6D59C0 UberObjectSection_Query)
         // The record she grips is gone with the old set: she lets go ([I] tru.exe's PushPull needs her engaged record in
         // the section's current set, 0x6D5AC0; the pushed-out towers swap theirs as they lock), her script callback
         // (vt 50) before the new state's events (the towers' reveal camera).
@@ -707,7 +707,7 @@ std::optional<physics::Joint1> World::makeUberJoint(int32_t uid, int32_t index) 
     return out;
 }
 
-// A type-7 joint record's body (tru.exe engine joint 10, 0x4E0F40: body B keeps its rotation and translates along the
+// A type-7 joint record's body (tru.exe engine joint 10, 0x4E0F40 PhysJoint3Axis_Construct: body B keeps its rotation and translates along the
 // world's axes, each with its limit and motor): the collision and mass of section bodyB's model, with those of the
 // sections hinged or fixed to it ([I] as one body: ma_pu_thor_pillar's joint holds section 1, a 60 kg sphere without a
 // solid primitive, and the pillar proper, section 0 with the collision, turns on a hinge on it; the hinge's turn does
@@ -849,7 +849,7 @@ void World::uberFreeSection(int32_t uid, int32_t section, const glm::mat4& pose,
     if (size_t(section) == main || !uberSectionPhysics(*o, size_t(section))) return;
     rt.sections[size_t(section)].freed = true, rt.sections[size_t(section)].freedAt = introModel(*o) * pose;
     rt.sections[size_t(section)].freedVel = vel;
-    // What hangs on it goes with it: action 10 removes the one joint it names (0x4D6220), so a joint whose body A is
+    // What hangs on it goes with it: action 10 removes the one joint it names (0x4D6220 Physics_RemoveJointById), so a joint whose body A is
     // this section stays, now between two free bodies [O decomp]. The bedroom door's ring (section 0, hinge 0 on the
     // door, the object's main section) falls with the door when it leaves its slide, hinged to it: loose bodies joined by that hinge
     // (Scene::Loose::hang; its motor is not kept [I]). Before, it fell as a body of its own, which caught on the
@@ -902,7 +902,7 @@ glm::mat4 World::grappleTargetMotion(int32_t uid, int32_t model) const {
 }
 
 // Model-space pose of uber section `section`. A joint's body B moves with its body A (tru.exe's joints are Havok
-// constraints between the two section bodies, 0x4D1040; the pivot and axis are fixed in body A): its pose is body A's
+// constraints between the two section bodies, 0x4D1040 UberJoint_TypeToEngineType; the pivot and axis are fixed in body A): its pose is body A's
 // times the joint's motion, so the bedroom door's ring (hinge 0, body A the leaf on slide 1) rides the slide, as do
 // ms_rb_grapple_snake_head's joint 2, sa_uo_chain_debris' joint 1 and the calendars' ring (hinge 2 on the prismatic
 // section 6). A live fixed joint (type 8) poses its body B where its body A is, also once body A is a freed loose body
@@ -998,9 +998,9 @@ std::set<int32_t> World::switchedObjects() const {
 
 // Lara's side of a switch (docs/GAMEPLAY.md "Interactions"). [O] The switch's DRM carries her clip (Object::laraClip,
 // AnimLibrary "use:<id>"), without root motion; the use handler still runs when the switch's own clip ends (src/script).
-// [O] Where she stands: tru.exe 0x6F4740 takes the point of the switch's collision shapes nearest her (0x4DF090; a box:
-// 0x46AE20) and the shape's normal there, made horizontal (|z| < 1 -> 0). [I] She stands useDistance (engagement record
-// +0x44) out of that point along that normal, facing it; the box is queried at its own centre height. Wine (l3_main_bedroom
+// [O] Where she stands: tru.exe 0x6F4740 Engagement_ComputeStandPoint takes the point of the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint; a box:
+// 0x46AE20 Collision_BoxClosestPoint) and the shape's normal there, made horizontal (|z| < 1 -> 0). [I] She stands useDistance (engagement record
+// +0x44 useDistance) out of that point along that normal, facing it; the box is queried at its own centre height. Wine (l3_main_bedroom
 // switch 4525, useDistance 135): she ends 174.0 out of its origin and 3.0 aside; this rule 179.4 / 1.6, the old one
 // (useDistance out of the origin) 135. Switches without a solid box: useDistance out of the origin along the local
 // horizontal axis she is most along [I]. Switches without a clip of their own (l4_ballcourt pole lever 6502) play the
@@ -1054,7 +1054,7 @@ void World::pushUberJoints(const Actions& a) {
 }
 
 // Uber section `section`'s first transition out of its state with trigger `trigger` and parameter `param` starts
-// (0x6D4790 / 0x6D4810: an idle section, not removed). [I] The transition's condition check (0x4D0E10) is not run.
+// (0x6D4790 UberObjectSection_TriggerEngage / 0x6D4810 UberSection_TriggerRelease: an idle section, not removed). [I] The transition's condition check (0x4D0E10 UberTransition_CheckCondition) is not run.
 bool World::uberTrigger(int32_t uid, size_t section, uint32_t trigger, uint32_t param) {
     const auto rt = uberRuntime_.find(uid);
     const auto data = uberData_.find(uid);
@@ -1110,7 +1110,7 @@ PushDrive pushDrive(float mass, float strength, float brake) {
     // 3.5 x 132.7 and 5.5 x 132.7), as before the trace.
     const float full = std::min(mass * kPushImpulsePerMass, kPushImpulse) * strength;
     if (mass <= 0 || full <= brake) return {};
-    // 0x73F390 puts the impulse on the PROXY body with the proxy's mass in the bound; the proxy is bound to the object,
+    // 0x73F390 PushPull_ApplyProxyImpulse puts the impulse on the PROXY body with the proxy's mass in the bound; the proxy is bound to the object,
     // so the two move together: the object's share is m / (m + M) of it (1 / 9 of m x 0.7585 x strength a step).
     const float proxy = kPushProxyMass * mass;
     const float impulse = std::min(proxy * kPushImpulsePerMass, kPushImpulse) * strength * mass / (mass + proxy);
@@ -1123,22 +1123,22 @@ bool carriesNeeded(std::span<const std::string> needs, const std::string* held, 
 
 // Lara's push / pull records (kind 1: ca_uo_calendar(_b)'s push handles, section 1 set 528 records at segments 10 / 20,
 // section 0's set 540 once the headdress is in; the Thor mechanisms: slide doors, the rubble block, the towers).
-// tru.exe: interact inside one puts her into her PushPull state, whose entry (0x73F4D0) posts INSTANCE message 0x158 to
-// the engaged instance and runs its script's vt 49 (0x701310 with value 1; another state posts it with 3); the uber
+// tru.exe: interact inside one puts her into her PushPull state, whose entry (0x73F4D0 PushPull_StateEnter) posts INSTANCE message 0x158 to
+// the engaged instance and runs its script's vt 49 (0x701310 Instance_PushPullGrab with value 1; another state posts it with 3); the uber
 // section (0x6D5AC0 case 0x158: Lara's engaged record must be in its current set, section idle) starts the transition
-// with trigger 20 and parameter = the record's kind (0x6D4790; calendar section 1: 3 -> 1); letting go posts 0x14F and
-// runs vt 50 (0x701350): trigger 21 (0x6D4810; section 1: 1 -> 5, which locks the ring's hinge, then back to 3 after
+// with trigger 20 and parameter = the record's kind (0x6D4790 UberObjectSection_TriggerEngage; calendar section 1: 3 -> 1); letting go posts 0x14F and
+// runs vt 50 (0x701350 Instance_PushPullRelease): trigger 21 (0x6D4810 UberSection_TriggerRelease; section 1: 1 -> 5, which locks the ring's hinge, then back to 3 after
 // 1.5 s). The Thor scripts' vt 49 sets her pull strength (script::Runtime::pullStrength) and frees the mechanism
 // (the slide doors' command 0: braked state 2 -> free state 1), vt 50 resets it to 1 and brakes it again.
 // While she grips, the stick pushes / pulls the joint moving the section and she moves with it. The stick picks one of
-// four ways by its angle off her facing [O 0x6F1450 with lara.drm player data +0xC8C / +0xC90 = 60 / 30 degrees]:
+// four ways by its angle off her facing [O 0x6F1450 PushPull_PickStickDirection with lara.drm player data +0xC8C pushForwardAngle / +0xC90 pullBackAngle = 60 / 30 degrees]:
 // within 30 degrees forward, within 15 of straight back, else left / right. [I] Ours measures the angle on the stick
 // itself (tru.exe: the camera-relative stick against her facing) and moves a joint only the way it can go: a joint
 // lying across her facing (the slide doors; a hinge whose tangent at her grip point does: the l2_maproom hub's panel)
 // by left / right, one along it by forward / back.
-// Prismatic joints [O 0x74AC00 / 0x73F390, player data +0xC7C / +0xC80 / +0xC84 / +0xC88]: her target speed is
+// Prismatic joints [O 0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse, player data +0xC7C pushVelocity / +0xC80 pushForce / +0xC84 pushImpulseMassScale / +0xC88 pushImpulseMax]: her target speed is
 // min(23.704 x strength, 2054.36 x strength / M) units a 30 Hz frame and each 1/60 s step's impulse, put on the proxy,
-// is at most min(M x 0.7585, 142.225) x strength, M = the PushPull proxy body's mass, 0.125 (+0xC98) of the object's m
+// is at most min(M x 0.7585, 142.225) x strength, M = the PushPull proxy body's mass, 0.125 (+0xC98 gripParam) of the object's m
 // [I fitted to the Wine trace of block 6504, docs/GAMEPLAY.md "Push and pull objects": a constant 212 units/s^2];
 // [I] a joint motor holding still with at least m x 0.7585 x strength (the braked doors, 3.16e6) keeps the joint where
 // it is, a weaker one (the retracted towers' 474 against 5.5 x 132.7) leaves her that share of her impulse. Hinges: [I] her grip point moves at `speed` (the push-block speed), unbounded.
@@ -1152,7 +1152,7 @@ glm::mat4 recordFrame(const physics::ObjectPhysics& p, const glm::mat4& frame, c
 bool World::pushUberHandle(const Actions& a, float speed) {
     const auto& s = player_.state();
     uberMoving_ = 0;
-    // MustDetach's stand-in (kPushDetachLevel; tru.exe 0x73F900 tests the proxy's speed, spin and tilt) [I]: the body
+    // MustDetach's stand-in (kPushDetachLevel; tru.exe 0x73F900 PlayerSC_PushPull_MustDetach tests the proxy's speed, spin and tilt) [I]: the body
     // she grips left her grip (it fell off an edge, or was held back while she went on).
     bool slipped = false;
     if (const auto* j = uberHandle_.hold ? uberSlide(uberHandle_.uid) : nullptr) {
@@ -1183,7 +1183,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         } else if (e.record && e.section >= 0 && e.record->kind == 8 && o) {
             // An uber section's "use" record (the rune symbols ar_uo_rune_wall_switch_*: one section, kind 8, a cylinder
             // of r 553.1 and 632.1 high centred 158 under the symbol, cone 95 degrees about its facing; offered in state 1
-            // only, action 0x1D). Her use posts 0x158 to the section she engages [O 0x701310 -> 0x6D5AC0]: trigger 20
+            // only, action 0x1D). Her use posts 0x158 to the section she engages [O 0x701310 Instance_PushPullGrab -> 0x6D5AC0]: trigger 20
             // with the record's kind starts the transition (1 -> 0, its clip), whose state event reaches the script's
             // vt 54 -> vt 55 ("activated"). [I] her clip: the object's own Lara clip as the class-6 switches'.
             if (uberTrigger(e.uid, size_t(e.section), 20, 8)) useSwitchClip(*o);
@@ -1193,7 +1193,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     const int32_t index = uberSectionJoint(uberHandle_.uid, uberHandle_.section);
     auto rt = uberRuntime_.find(uberHandle_.uid);
     // A gripped section that no joint record names as its body (ca_pu_thor_debris: one section, no joint record) is a
-    // free body: tru.exe's PushPull drives the object's body directly [O 0x74AC00 / 0x73F390], no joint consulted. On
+    // free body: tru.exe's PushPull drives the object's body directly [O 0x74AC00 PushPull_StateUpdate / 0x73F390], no joint consulted. On
     // the first grip it gets a world three-axis joint (makeUberJoint3, index joints.size() + section, as a type-7
     // record: no limit, no motor) and moves as the push blocks do below. A section whose records are not created yet
     // (or were removed) is not free: it stays where its state has it.
@@ -1209,7 +1209,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     }
     const vec3 fwd0 = uberHandle_.face != vec3(0) ? uberHandle_.face : vec3(std::cos(s.yaw), std::sin(s.yaw), 0);
     // A section on a three-axis joint (the push blocks, the Thor pillars: ca_pu_thor_pillar itself, the others through
-    // their hinge) goes where she pushes or pulls it [O 0x74AC00: an impulse-bounded velocity on the object's body,
+    // their hinge) goes where she pushes or pulls it [O 0x74AC00 PushPull_StateUpdate: an impulse-bounded velocity on the object's body,
     // turned off her facing by the stick (pushDirection); nothing in the PushPull state knows the joint], with
     // pushDrive's speed and impulse for the mass on the joint. A motor braking X / Y (the blocks' and pillars' state 1
     // while their hinge turns, the blocks' locked state 3) takes its bound off the impulse, as the doors' brake does.
@@ -1224,7 +1224,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
             if (j.motor[k] && j.speed[k] == 0 && j.force[k] > 0) brake = std::max(brake, j.force[k]);
         const PushDrive d = pushDrive(std::max(j.mass, 1.0f), script_.pullStrength(), brake); // (no joint friction while she grips [I])
         if (d.speed <= 0) return true; // held: her strength does not move it
-        // 0x74AC00 runs every frame of the state: without the stick the velocity asked is zero, with the same bound.
+        // 0x74AC00 PushPull_StateUpdate runs every frame of the state: without the stick the velocity asked is zero, with the same bound.
         j.grip = true, j.push = (uberGrip_ * dir.y + right * dir.x) * d.speed, j.pushBound = d.impulse;
         j.pushGain = 0.25f * kPushProxyMass / (1 + kPushProxyMass); // a quarter of the error on the proxy, shared with the object
         uberPush3_ = {uberHandle_.uid, slide, j.x};
@@ -1284,7 +1284,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     } else {
         const PushDrive d = pushDrive(std::max(j.mass, 1.0f), script_.pullStrength(), j.motor && j.force > 0 ? j.force : 0.0f);
         if (d.speed <= 0) return true; // held: her strength does not move it
-        // Without the stick she asks for no velocity with the same bound (0x74AC00 every frame); [I] not against a
+        // Without the stick she asks for no velocity with the same bound (0x74AC00 PushPull_StateUpdate every frame); [I] not against a
         // script motor that is running (the towers' retraction): that has the joint while she does not push.
         if (!driven && j.motor) return true;
         j.grip = true, j.push = driven ? sign * d.speed : 0.0f, j.pushBound = d.impulse;
@@ -1294,8 +1294,8 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     return true;
 }
 
-// Range watches (0x4937A0) on the joint positions of the last physics step (World::stepPhysics): a value entering
-// [lo, hi) sends trigger 14, leaving it 15, to the watching section's current state (0x4D5B10 -> 0x4D5A50; ignored
+// Range watches (0x4937A0 PhysMultibody_CheckRangeWatches) on the joint positions of the last physics step (World::stepPhysics): a value entering
+// [lo, hi) sends trigger 14, leaving it 15, to the watching section's current state (0x4D5B10 -> 0x4D5A50 UberSection_OnJointRangeWatch; ignored
 // during a transition). Mode 0 watches the position (units / degrees), 1 the velocity per second.
 void World::uberWatches(int32_t uid) {
     auto& rt = uberRuntime_[uid];
@@ -1306,7 +1306,7 @@ void World::uberWatches(int32_t uid) {
         if ((j == rt.joints.end() && j3 == rt.joints3.end()) || w.mode > 1) continue;
         const auto& range = data.params[size_t(w.range)];
         bool in = false;
-        if (j3 != rt.joints3.end()) { // a kind-7 range {axis, lo, hi}: that axis of the joint (0x48F1D0 / 0x48F3B0 case 10)
+        if (j3 != rt.joints3.end()) { // a kind-7 range {axis, lo, hi}: that axis of the joint (0x48F1D0 PhysJoint_GetDofPosition / 0x48F3B0 PhysJoint_GetAxisVelocity case 10)
             if (range.kind != 7 || range.axis < 0 || range.axis > 2) continue;
             const float value = w.mode == 0 ? j3->second.x[range.axis] : j3->second.v[range.axis] * 30.0f;
             in = range.v[1] <= value && value < range.v[2];
@@ -1330,7 +1330,7 @@ void World::uberWatches(int32_t uid) {
     }
 }
 
-// Start transition `transition` (0x4D4A00): leaves the state (event 2), starts the transition (3). With flags 1 its
+// Start transition `transition` (0x4D4A00 UberSection_StartTransition): leaves the state (event 2), starts the transition (3). With flags 1 its
 // animation plays once on the section instance; with flags 2 too it lasts the clip, else it ends on the next update.
 // [U] instance +0x18 bit 0 suppresses the animation; never seen set on a section.
 void World::uberBegin(int32_t uid, size_t section, uint32_t transition) {
@@ -1349,8 +1349,8 @@ void World::uberBegin(int32_t uid, size_t section, uint32_t transition) {
     uberFire(uid, section, 3, transition);
 }
 
-// Section updates (0x4D7550): a running transition ends into its target state; otherwise the state's automatic
-// transitions (0x4D31E0: 1 after `param` seconds, 3 always, 9 when its condition list holds) start. Then the queued
+// Section updates (0x4D7550 UberSection_Update): a running transition ends into its target state; otherwise the state's automatic
+// transitions (0x4D31E0 UberObjectSection::CheckAutoTransition: 1 after `param` seconds, 3 always, 9 when its condition list holds) start. Then the queued
 // events run the uber scripts' vt 54.
 void World::tickUber(float dt) {
     for (auto& [uid, rt] : uberRuntime_) {
@@ -1381,11 +1381,11 @@ void World::tickUber(float dt) {
             s.time += dt;
             for (const uint32_t ti : sec.stateOut[size_t(s.state)]) {
                 const auto& t = sec.transitions[ti];
-                // ponytail: probability (flags 0x10, tru.exe's LCG 0x8A9788) ignored; no state machine uses it on the route.
+                // ponytail: probability (flags 0x10, tru.exe's LCG 0x8A9788 g_UberTransitionRandSeed) ignored; no state machine uses it on the route.
                 // Triggers 14 / 15 come from the joint simulation (tickUberJoints).
                 const bool go = t.trigger == 3 || (t.trigger == 1 && s.time > std::bit_cast<float>(t.param) - 0.001f) ||
                                 (t.trigger == 9 && uberHolds(uid, t.conditions)) ||
-                                (t.trigger == 18 && sec.takesDamage && s.health <= std::bit_cast<float>(t.param) + 0.001f); // 0x6D49D0
+                                (t.trigger == 18 && sec.takesDamage && s.health <= std::bit_cast<float>(t.param) + 0.001f); // 0x6D49D0 UberObjectSection_TR8::CheckTransitionTrigger
                 if (go) { uberBegin(uid, i, ti); break; }
             }
         }
@@ -1400,7 +1400,7 @@ void World::tickUber(float dt) {
     uberEvents_.clear();
 }
 
-// One command table entry (0x4D77A0 -> 0x4D7680 per target): 1 sets the section's state, 2 starts the state's
+// One command table entry (0x4D77A0 UberObjectComposite::SendCommand -> 0x4D7680 UberSection_ExecuteCommandTarget per target): 1 sets the section's state, 2 starts the state's
 // transition whose trigger is the payload, 3 / 4 the one with trigger 0xD / 0x10 and that parameter.
 bool World::sendUberCommand(int32_t uid, uint32_t commandIndex) {
     const auto* object = script_.find(uid);
@@ -1417,7 +1417,7 @@ bool World::sendUberCommand(int32_t uid, uint32_t commandIndex) {
             continue;
         }
         const auto& s = rt.sections[i];
-        if (s.transition >= 0 || s.state < 0 || size_t(s.state) >= sec.stateOut.size()) continue; // busy (0x4D4BE0)
+        if (s.transition >= 0 || s.state < 0 || size_t(s.state) >= sec.stateOut.size()) continue; // busy (0x4D4BE0 UberSection_StartTransitionByTrigger)
         for (const uint32_t ti : sec.stateOut[size_t(s.state)]) {
             const auto& t = sec.transitions[ti];
             const bool match = target.type == 2 ? t.trigger == target.payload
@@ -1448,12 +1448,12 @@ void World::uberShot(int32_t uid, vec3 dir) {
     }
 }
 
-// 0x6D4690, per section with +0x52 bit 0: health -= damage (floored at 0); an idle section in a state then starts its
+// 0x6D4690 UberObjectSection_TR8_OnHitMessage, per section with +0x52 sectionFlags bit 0: health -= damage (floored at 0); an idle section in a state then starts its
 // first transition of trigger 17 whose parameter the damage exceeds, or 19 whose parameter is the damage class. The
-// hit message reaches every instance the area hits (0x69F1E0) or the bullet (World::fire) strike. [I] every section of
+// hit message reaches every instance the area hits (0x69F1E0 Combat_AreaHit) or the bullet (World::fire) strike. [I] every section of
 // the object takes it (the urns and barrels have one).
 void World::damageObject(int32_t uid, float damage, int damageClass) {
-    if (hitBreakable(uid, damageClass, true)) return; // class 30: its hit count (0x6D3160)
+    if (hitBreakable(uid, damageClass, true)) return; // class 30: its hit count (0x6D3160 Breakable_MessageHandler_6D3160)
     const auto rt = uberRuntime_.find(uid);
     const auto data = uberData_.find(uid);
     if (rt == uberRuntime_.end() || data == uberData_.end() || !data->second) return;
@@ -1490,7 +1490,7 @@ std::vector<World::ObjectClip> World::objectClips() const {
                            o.state == 2, introModel(o)});
         else if (const auto rt = uberRuntime_.find(o.uid); rt != uberRuntime_.end()) {
             // every section instance's anim component running a clip (transitions, state actions 2 / 3; tru.exe runs
-            // each instance's animation events, 0x5BA0D0): its events (fx_smash: the urn's shards and sound), in the
+            // each instance's animation events, 0x5BA0D0 AnimEvents_RunKeyFrameRange): its events (fx_smash: the urn's shards and sound), in the
             // section's frame (its joint's motion).
             for (size_t i = 0; i < rt->second.sections.size(); ++i) {
                 const auto& s = rt->second.sections[i];
@@ -1522,12 +1522,12 @@ void World::bindUber() {
         const auto* data = prepareUber(*object);
         if (!data) return false;
         if (function == 5) return true; // initialize the command-driven section state machine
-        if (function == 0) { // query (0x4AB6A0): its condition list on the current section states
+        if (function == 0) { // query (0x4AB6A0 UberObject_Query): its condition list on the current section states
             result = command < data->queries.size() && uberHolds(uid, data->queries[command]);
             return true;
         }
         if (function != 1) return false;
-        // The command member is {uber object id, command word}; the word indexes the command table (0x4D77A0).
+        // The command member is {uber object id, command word}; the word indexes the command table (0x4D77A0 UberObjectComposite::SendCommand).
         if (command >= data->commands.size() || !sendUberCommand(uid, command)) return false;
         result = 1;
         return true;
@@ -1595,21 +1595,21 @@ void World::bindLightHealth() {
     });
     script_.setHealthNative([this](uint32_t function, std::span<const script::vm::Value> args, uint32_t& result) {
         if (function == 9 && args.empty()) {
-            result = std::bit_cast<uint32_t>(health_.value()); // instance property 0x1D (tru.exe 0x4A5200)
+            result = std::bit_cast<uint32_t>(health_.value()); // instance property 0x1D (tru.exe 0x4A5200 InstanceScript_GetHealth)
             return true;
         }
-        // fn 1 (0x4A50F0): INSTANCE_Post(0xD, value), scripts pass 12345 to kill [I: absolute damage];
-        // fn 2 (0x4A50D0 -> 0x5D3C90): hit message 0x11C with float(amount) and the type argument [I: same type ids].
+        // fn 1 (0x4A50F0 ScriptNative_HealthPostDamage): INSTANCE_Post(0xD, value), scripts pass 12345 to kill [I: absolute damage];
+        // fn 2 (0x4A50D0 ScriptNative_HealthPostHit -> 0x5D3C90 INSTANCE_PostTypedDamageHit): hit message 0x11C with float(amount) and the type argument [I: same type ids].
         if (function == 1 && args.size() == 1) return health_.damage(float(int32_t(args[0].bits)), kDamageAbsolute), true;
-        if (function == 3 && args.size() == 1) return health_.heal(float(int32_t(args[0].bits))), true; // message 5 (0x6F4EF0)
+        if (function == 3 && args.size() == 1) return health_.heal(float(int32_t(args[0].bits))), true; // message 5 (0x6F4EF0 Player_Heal)
         if (function == 2 && (args.size() == 1 || args.size() == 2))
             return health_.damage(float(int32_t(args[0].bits)), args.size() == 2 ? int(args[1].bits) : kDamageLight), true;
         return false;
     });
 }
 
-// markup SetEnabled (fn 0) / IsEnabled (fn 1): tru.exe 0x4A56B0 sets/clears bit 31 of the markup box flags, which the
-// traversal queries skip; 0x4A5720 reports it (the owner-instance checks of 0x5BE2F0 are not modelled).
+// markup SetEnabled (fn 0) / IsEnabled (fn 1): tru.exe 0x4A56B0 Markup_SetEnabled sets/clears bit 31 of the markup box flags, which the
+// traversal queries skip; 0x4A5720 Markup_IsEnabled reports it (the owner-instance checks of 0x5BE2F0 MarkupBox_IsEnabled are not modelled).
 void World::bindMarkup() {
     script_.setMarkupNative([this](const std::string& unit, uint32_t id, uint32_t function,
                                    std::span<const script::vm::Value> args, uint32_t& result) {
@@ -1629,7 +1629,7 @@ void World::bindMarkup() {
     });
 }
 
-// ---- scripted water (tru.exe watervolumebase natives -> messages 0x1B3 / 0x1B4, handler 0x6AC340) ----------------
+// ---- scripted water (tru.exe watervolumebase natives -> messages 0x1B3 / 0x1B4, handler 0x6AC340 WaterVolume_HandleMessage) ----------------
 std::pair<collision::Markup*, const LoadedUnit*> World::waterVolume(int32_t uid) {
     for (const auto& u : units_)
         for (size_t i = 0; i < u.data.col.markup.size(); ++i)
@@ -1648,7 +1648,7 @@ void World::applyWaterState(collision::Markup& m, vec3 offset) const {
     m.points[kWaterIds] = vec3(s.source, s.sink, 0);
 }
 
-// Script lengths are 3.1605 units (0x7782D0 / 0x778370: int(v x 3.1605 + 0.5)); GetDepth divides by it (x 0.31640562).
+// Script lengths are 3.1605 units (0x7782D0 WaterVolumeNative_SetLevel / 0x778370 WaterVolumeNative_SetLevelToMarker: int(v x 3.1605 + 0.5)); GetDepth divides by it (x 0.31640562).
 void World::bindWater() {
     script_.setWaterNative([this](int32_t uid, std::string_view type, uint32_t function, std::span<const int32_t> a,
                                   uint32_t& result) { return waterNative(uid, type, function, a, result); });
@@ -1663,8 +1663,8 @@ void World::bindWater() {
 }
 
 bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, std::span<const int32_t> a, uint32_t& result) {
-    // 6 (0x777A70: INSTANCE_Query(Lara, 0xF8, instance) -> 0x709FD0 case 0xF8): the largest contact force between her
-    // and the instance's body (her contact list, -(entry +0x30) where the body matches), rounded; 0 without contact.
+    // 6 (0x777A70 LaraBase_GetContactForceWith: INSTANCE_Query(Lara, 0xF8, instance) -> 0x709FD0 Lara_QueryInstance case 0xF8): the largest contact force between her
+    // and the instance's body (her contact list, -(entry +0x30 force) where the body matches), rounded; 0 without contact.
     // l4_traprooms crushers 5885-5890 kill her above 30. [I] Lara is no rigid body here: how deep (units) its
     // collision reaches into her capsule, which only grows while it pins her against something.
     if (type == "larabase" && function == 6) {
@@ -1678,14 +1678,14 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
         result = uint32_t(int32_t(std::lround(depth)));
         return true;
     }
-    // 54 (0x777E40): the instance is the vehicle Lara is on (her +0xF00, set by the mount 0x741570, cleared by the
-    // dismount 0x731530). l4_trailstart's temple reveal 6677 asks it of bike 5482 before it sets her down beside it.
+    // 54 (0x777E40 LaraBase_IsHerVehicle): the instance is the vehicle Lara is on (her +0xF00, set by the mount 0x741570 Player_MountVehicle, cleared by the
+    // dismount 0x731530 Player_DismountVehicle). l4_trailstart's temple reveal 6677 asks it of bike 5482 before it sets her down beside it.
     if (type == "larabase" && function == 54) {
         const Bike* b = ridden();
         result = b && b->uid == uid;
         return true;
     }
-    // 26 (0x777C30): Lara's rope is attached to the instance (grapple controller target +0x4C -> +0x44). The rope is hers
+    // 26 (0x777C30 LaraBase_IsRopeAttachedTo): Lara's rope is attached to the instance (grapple controller target +0x4C -> +0x44). The rope is hers
     // from the throw until she lets go (Player::grappleUid).
     if (type == "larabase" && function == 26) {
         result = player_.state().grappleUid != 0 && player_.state().grappleUid == uid;
@@ -1697,7 +1697,7 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
         else waterDamage_.erase(uid);
         return true;
     }
-    if (type == "larabase") { // 3 (0x777780): Lara is in volume `uid` (her probe box's volume) with its surface over her feet [O Wine: the goo bed kills, the walkways in the same box do not]
+    if (type == "larabase") { // 3 (0x777780 LaraBaseNative_IsInWaterVolume): Lara is in volume `uid` (her probe box's volume) with its surface over her feet [O Wine: the goo bed kills, the walkways in the same box do not]
         const auto [m, u] = waterVolume(uid);
         const int w = player_.waterAt(player_.state().pos);
         result = m && w >= 0 && &col_.markup[size_t(w)] == m &&
@@ -1719,19 +1719,19 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
             s.strength = data->points[kWaterFlow].x;
             s.sourceAt = data->points[kWaterSource], s.sinkAt = data->points[kWaterSink];
         }
-        const auto markerOf = [&](int32_t intro) -> std::optional<uint16_t> { // the intro's +0x52 (0x7781D0)
+        const auto markerOf = [&](int32_t intro) -> std::optional<uint16_t> { // the intro's +0x52 markerId (0x7781D0 WaterVolumeNative_SetFlow)
             for (const auto& i : u->data.markers)
                 if (i.uid == intro) return i.marker;
             return std::nullopt;
         };
-        const auto markerAt = [&](int32_t marker) -> std::optional<vec3> { // the last intro naming it (0x69D690)
+        const auto markerAt = [&](int32_t marker) -> std::optional<vec3> { // the last intro naming it (0x69D690 WaterVolume_ResolveFlowMarkers)
             std::optional<vec3> at;
             for (const auto& i : u->data.markers)
                 if (i.marker == marker) at = i.pos;
             return at;
         };
         const auto length = [](int32_t v) { return int32_t(float(v) * 3.1605f + 0.5f); };
-        const auto level = [&](float target, float speed) { // 0x1B4: the new rate keeps or turns the motion (0x6AC340)
+        const auto level = [&](float target, float speed) { // 0x1B4: the new rate keeps or turns the motion (0x6AC340 WaterVolume_HandleMessage)
             const float old = s.rate, diff = target - s.surface;
             s.target = target;
             if (speed == 0) s.rate = diff * 100;
@@ -1773,11 +1773,11 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
     }
 }
 
-// 0x6C10D0: the surface moves rate per 30 Hz frame toward the target, landing on it.
-// Damaging water (the eitr of the Norse underworld) [O 0x6AC340 / 0x6C10D0 / 0x6AD070]: message 0x30 stores an amount
-// (water record +0xBA) and a time (+0xBC), which runs down every frame and clears the amount at 0 [I: in 30 Hz frames;
+// 0x6C10D0 WaterVolume_Process: the surface moves rate per 30 Hz frame toward the target, landing on it.
+// Damaging water (the eitr of the Norse underworld) [O 0x6AC340 WaterVolume_HandleMessage / 0x6C10D0 WaterVolume_Process / 0x6AD070]: message 0x30 stores an amount
+// (water record +0xBA damageAmount) and a time (+0xBC damageTimeLeft), which runs down every frame and clears the amount at 0 [I: in 30 Hz frames;
 // the scripts renew (6000, 30) once a second]; while it stands, every instance the volume holds at or under its
-// surface is sent the hit message 0x11C with that amount each frame (0x6AD070, beside the "in water" stimulus 0x33).
+// surface is sent the hit message 0x11C with that amount each frame (0x6AD070 WaterVolume_UpdateContents, beside the "in water" stimulus 0x33).
 // Ours: Lara by the test of larabase 3 (her probe box's volume, its surface over her feet) and the enemies inside the
 // volume's box under its surface. 6000 kills at once whatever the difficulty [I: taken unscaled, the message's type 9
 // is not modelled].
@@ -1812,14 +1812,14 @@ void World::tickWaterStates(float dt) {
     }
 }
 
-// enemybase (tru.exe bind 0x7B4060): 16/17 Set/Get the AI behaviour index (0x776F10 -> 0x62DE00 selects the
-// behaviour list of the enemy data; 0x776F40 reads it back), 22 selects patrol path n of the intro data (0x777010 ->
-// 0x63AC40; ai::Enemies::selectPatrol), 26 picks the MoveNav animation variant (0x7771E0, field 0x37C0 read by
-// 0x61B0C0). Ours keep the values for Get; our AI has no behaviour lists or variants [U: the effect of 16 / 26].
-// 27 GuardNode(unitref, noderef, r1, r2) (0x777210 -> 0x61F7A0): a guard zone at planner node {record, node} of the
-// unit (0x5C8EA0), inner r1, outer max(r1, r2) (Script passes the noderef as record << 16 | node).
-// 18 sets an AI byte (+0xC34, 0x776F70, then 0x63F7F0) [U]; kept like 16.
-// generatorbase (0x7B4B60) and health 1/2 on an enemy's own script go to ai::Enemies.
+// enemybase (tru.exe bind 0x7B4060 NsEnemyBase_ScriptType::BindNatives): 16/17 Set/Get the AI behaviour index (0x776F10 EnemyBase_SetBehaviour -> 0x62DE00 EnemyAI_SetBehaviourIndex selects the
+// behaviour list of the enemy data; 0x776F40 EnemyBase_GetBehaviourIndex reads it back), 22 selects patrol path n of the intro data (0x777010 EnemyBase_SelectPatrolPath ->
+// 0x63AC40 EnemyAI_SelectPatrolPath; ai::Enemies::selectPatrol), 26 picks the MoveNav animation variant (0x7771E0 EnemyBase_SetMoveNavVariant, field 0x37C0 read by
+// 0x61B0C0 EnemyBehavior_PatrolMove::SelectMoveNav). Ours keep the values for Get; our AI has no behaviour lists or variants [U: the effect of 16 / 26].
+// 27 GuardNode(unitref, noderef, r1, r2) (0x777210 EnemyBase_GuardNode -> 0x61F7A0 EnemyAI_AddGuardZone): a guard zone at planner node {record, node} of the
+// unit (0x5C8EA0 Unit_GetPlannerNodePoint), inner r1, outer max(r1, r2) (Script passes the noderef as record << 16 | node).
+// 18 sets an AI byte (+0xC34 aiByte, 0x776F70 EnemyBase_SetAiByteC34, then 0x63F7F0 EnemySenses_SetMode) [U]; kept like 16.
+// generatorbase (0x7B4B60 NsGeneratorBase_ScriptType::BindNatives) and health 1/2 on an enemy's own script go to ai::Enemies.
 void World::bindEnemies() {
     // Dormant enemies (formats::dormant) spawn when a script births them (instanceref Birth), before their constructor.
     enemies_.born = [this](int32_t uid) { return script_.born(uid); };
@@ -1834,7 +1834,7 @@ void World::bindEnemies() {
         }
         if ((function == 16 || function == 18 || function == 22 || function == 26) && args.size() == 1) {
             enemyValues_[{uid, function}] = args[0].bits;
-            if (function == 22) enemies_.selectPatrol(uid, int32_t(args[0].bits)); // 0x63AC40: patrol path n
+            if (function == 22) enemies_.selectPatrol(uid, int32_t(args[0].bits)); // 0x63AC40 EnemyAI_SelectPatrolPath: patrol path n
             return true;
         }
         if (function == 27 && args.size() == 4) {
@@ -1852,7 +1852,7 @@ void World::bindEnemies() {
 
 void World::bindMultibody() {
     script_.setMessageNative([](uint32_t, uint32_t, std::string_view) {
-        // Send (0x4A2E70) posts to the channel's native subscribers; a post nobody consumes is a no-op in the exe too.
+        // Send (0x4A2E70 MessageChannel_Send) posts to the channel's native subscribers; a post nobody consumes is a no-op in the exe too.
         // Ours: the app owns one cinematic at a time ("stopOthers") and Enemies drives birth/generator state
         // ("enemyBirthed"); UI/HUD channel subscribers are not modelled [U].
         return true;
@@ -1862,8 +1862,8 @@ void World::bindMultibody() {
         int index = -1;
         for (const auto& c : colliders_)
             if (c.uid == uid && c.hinge >= 0) { index = c.hinge; break; }
-        // 2 Enable (0x4A6F70 -> 0x4D8FD0) clears and 3 Disable (0x79ACD0 -> 0x4A6FF0 -> 0x4D8FF0) sets the "fixed" bit 0 of
-        // physics component +0x15C (3 also zeroes its timer +0x160) on every body the instance lists (queries 0x13F count /
+        // 2 Enable (0x4A6F70 Multibody_EnablePhysics -> 0x4D8FD0 PhysBody_ClearFixed) clears and 3 Disable (0x79ACD0 -> 0x4A6FF0 Multibody_Disable -> 0x4D8FF0 PhysBody_Sleep) sets the "fixed" bit 0 of
+        // physics component +0x15C flags (3 also zeroes its timer +0x160 fixedTimer) on every body the instance lists (queries 0x13F count /
         // 0x140 array, those with a physics component +0x274). Ours keeps the set (multibodyFixed_, saved) for 4; hinged
         // bodies already simulate once their hinge exists. [I] Neither moves anything of ours: our uber joints run by their
         // motors and pushes, not by this flag (l2_maproom volumes 2637 / 2638 fix bridge 2667 before cinematics 100 / 105).
@@ -1872,7 +1872,7 @@ void World::bindMultibody() {
             else multibodyFixed_.erase(uid);
             return true;
         }
-        // 4 (0x4A7070): 1 while an atom's body is still fixed (body +0x15C bit 0, cleared by Enable 0x4A6F70 -> 0x4D8FD0).
+        // 4 (0x4A7070 Multibody_IsAnyAtomFixed): 1 while an atom's body is still fixed (body +0x15C flags bit 0, cleared by Enable 0x4A6F70 Multibody_EnablePhysics -> 0x4D8FD0 PhysBody_ClearFixed).
         // Ours: fixed by multibody 3, else fixed unless simulated, on a hinge or loose [I] (l4_temple floor 5234 polls
         // statue head 5236).
         auto* o = const_cast<script::Object*>(script_.find(uid)); // World owns object motion
@@ -1880,22 +1880,22 @@ void World::bindMultibody() {
             result = multibodyFixed_.contains(uid) || (index < 0 && !(o && o->loose));
             return true;
         }
-        // 59 (0x4A93E0): INSTANCE_Post(0x35, joint) breaks a joint (l5_valaskjalf falling bridge 6974 breaks 0, then 1).
+        // 59 (0x4A93E0 Multibody_BreakJoint): INSTANCE_Post(0x35, joint) breaks a joint (l5_valaskjalf falling bridge 6974 breaks 0, then 1).
         // [I] Ours has one body per object: the first break lets it fall as a loose body.
         if (function == 59 && args.size() == 1) {
             if (o && !o->loose) o->loose = true;
             return true;
         }
-        // 89 (0x4AA250): motor `args[1]` (1..3) of joint `args[0]` takes target speed args[2] (joint +0x108 + 8 * motor;
-        // 0x4DA160). l1_baldrs_tomb locks 69 / 70 engage at +10 and disengage at -10; tickJoints moves the joint.
+        // 89 (0x4AA250 Multibody_SetJointMotorSpeed): motor `args[1]` (1..3) of joint `args[0]` takes target speed args[2] (joint +0x108 motorSpeed + 8 * motor;
+        // 0x4DA160 RigidBodyJoint_SetMotorSpeed). l1_baldrs_tomb locks 69 / 70 engage at +10 and disengage at -10; tickJoints moves the joint.
         if (function == 89 && args.size() == 3 && args[0].bits == 0 && args[1].bits >= 1 && args[1].bits <= 3) {
             if (!o) return false;
             (o->joint ? *o->joint : o->joint.emplace(script::Object::Joint{})).speed = std::bit_cast<float>(args[2].bits);
             return true;
         }
-        // 92 (0x79B8F0 -> 0x4A7300) posts message 0x2C (value) and 93 (0x79B910 -> 0x4A7320) asks query 0xCA. The breakable
-        // component (handlers 0x6D3160 / 0x6D3A20) takes 0x2C while not broken (+0x240 bit 4): the break record whose id
-        // (record +0x18 -> s16) is the value starts (0x6D2BF0); 0xCA answers +0x240 bit 4, broken. l4_temple floor 5234's
+        // 92 (0x79B8F0 -> 0x4A7300 Multibody_PostBreakAction) posts message 0x2C (value) and 93 (0x79B910 -> 0x4A7320 Multibody_IsBroken) asks query 0xCA. The breakable
+        // component (handlers 0x6D3160 Breakable_MessageHandler_6D3160 / 0x6D3A20 Breakable_HandleQuery) takes 0x2C while not broken (+0x240 flags bit 4): the break record whose id
+        // (record +0x18 id -> s16) is the value starts (0x6D2BF0 Breakable_BeginAction); 0xCA answers +0x240 bit 4, broken. l4_temple floor 5234's
         // vt 54: 92 (1) on itself, its state 1 waits on 93 [O decomp]. Other receivers' 0x2C / 0xCA [U]: no effect, false.
         if (function == 92 && args.size() == 1) {
             breakBreakable(uid, int(int32_t(args[0].bits)));
@@ -1905,7 +1905,7 @@ void World::bindMultibody() {
             result = breakablePhase(uid) == BreakPhase::Broken;
             return true;
         }
-        // 75 (0x4A9AB0 -> 0x4D9F50): limit `args[1]` (1..3) of joint `args[0]` on / off (joint +0x174 bit 2 << (limit - 1);
+        // 75 (0x4A9AB0 Multibody_SetJointLimitEnabled -> 0x4D9F50 Joint_SetLimitFlag): limit `args[1]` (1..3) of joint `args[0]` on / off (joint +0x174 flags bit 2 << (limit - 1);
         // 0x4E7550 tests only within the joint's [lo, hi] while it is set). Ours have one degree of freedom: limit 1 off
         // frees the hinge (+-pi) and lets a motor run past the joint limit. l5_valaskjalf hpoles 6984 take it off when the
         // jammed gear 6985 turns (vt 54). Limits 2 / 3 index degrees of freedom ours lack [I: no effect].
@@ -1940,11 +1940,11 @@ void World::bindMultibody() {
             return true;
         }
         if (function == 78) {
-            // GetJointValue (0x79B710 -> 0x4A9BB0 -> 0x4A5D90) by the joint's type (+0x178): a hinge (1) answers limit 1
-            // in degrees; a cylindrical joint (2) limit 1 as its linear position in units (0x4DA460, no conversion) and
+            // GetJointValue (0x79B710 -> 0x4A9BB0 Multibody_GetJointValue -> 0x4A5D90 Joint_GetLimitValueByType) by the joint's type (+0x178 jointType): a hinge (1) answers limit 1
+            // in degrees; a cylindrical joint (2) limit 1 as its linear position in units (0x4DA460 Joint_GetLinearPosition, no conversion) and
             // limit 2 its angle in degrees [O decomp]. The pole-hole levers' joints are cylindrical (marker kind 2): l4_ballcourt
             // 6502 reads its slide (args 0, 1) and passes twice it to door 6505's limit 1 (vt 54), a linear limit on the
-            // door's own cylindrical joint (0x4A5C40: limit 1 of type 2 taken as is) — the door rises twice the lever's drop.
+            // door's own cylindrical joint (0x4A5C40 Joint_ConvertLimitValue: limit 1 of type 2 taken as is) — the door rises twice the lever's drop.
             float value = index >= 0 ? glm::degrees(physics_.angle(index)) : 0.0f;
             if (const auto sl = slides_.find(uid); index < 0 && sl != slides_.end()) value = sl->second;
             result = std::bit_cast<uint32_t>(value);
@@ -1967,7 +1967,7 @@ void World::syncObjects() {
     physics_.clearHinges(); // uber joints and loose bodies keep simulating
     for (const auto& o : script_.objects()) {
         const bool ordinary = o.kind == script::Kind::Door || o.kind == script::Kind::Switch;
-        // Every uber object runs its section components from spawn (0x4D3DA0), as the l7 Thor towers' joints extend.
+        // Every uber object runs its section components from spawn (0x4D3DA0 UberObject_CreateSectionInstances), as the l7 Thor towers' joints extend.
         const formats::UberObjectData* uber = prepareUber(o);
         // Anim graphs with hit-gated transitions (sh_ei_combat_crate_*) collide so Lara's shots reach them (World::fire).
         const bool shootable = o.graph && o.graph->set->graph &&
@@ -2009,8 +2009,8 @@ void World::syncObjects() {
             (!o.script || !o.script->program->mainFunction(o.script->typeId))) continue;
         if (const auto rt = uberRuntime_.find(o.uid); rt != uberRuntime_.end() && rt->second.intangible) continue;
         const glm::mat4 intro = introModel(o);
-        // Uber sections (0x4D0E50): every section instance is born with its record's model (0x5BA810 with the model
-        // index, then 0x496CB0 builds that model's collision), so the sections other than the one drawn as the
+        // Uber sections (0x4D0E50 UberObject_BirthSectionInstance): every section instance is born with its record's model (0x5BA810 INSTANCE_InitFromObject with the model
+        // index, then 0x496CB0 Instance_BuildModelCollision builds that model's collision), so the sections other than the one drawn as the
         // object's own mesh (its first on model 0, below) collide with their model's solid segments, posed by their
         // joint and clip each tick (tickObjects): lowering ramps, the shadow door's halves, the pole bars.
         if (uber) {
@@ -2029,7 +2029,7 @@ void World::syncObjects() {
             }
         }
         // A removed main section (action 28 on the section drawn as the object's own mesh: its instance is gone,
-        // 0x6D5E20 -> 0x4D6480) takes the object's own collision with it: l1_seafloor's eye-door plugs 236-238
+        // 0x6D5E20 UberSection_UpdateRemoval -> 0x4D6480 UberObject_RemoveSectionInstance) takes the object's own collision with it: l1_seafloor's eye-door plugs 236-238
         // (ms_uo_ping_map_eye_puzzle, command 0 -> state 1) leave the doorway when the puzzle is solved.
         if (const auto rt = uberRuntime_.find(o.uid); uber && rt != uberRuntime_.end()) {
             size_t main = uber->sections.size();
@@ -2051,7 +2051,7 @@ void World::syncObjects() {
                 const auto& m = p.markers[0];
                 const glm::mat3 r(glm::rotate(glm::mat4(1), m.rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), m.rot.y, {0, 1, 0}) *
                                   glm::rotate(glm::mat4(1), m.rot.z, {0, 0, 1}));
-                // [O] tru.exe 0x6B6440 (marker kind 0 -> 0x4DF5D0) hands the hinge the marker frame's row 2: its Z axis,
+                // [O] tru.exe 0x6B6440 RigidObject_CreatePhysics (marker kind 0 -> 0x4DF5D0 HingeJoint_Init) hands the hinge the marker frame's row 2: its Z axis,
                 // as the uber joints. Used for the rope-pulled gate (ms_rb_tomb_gate: marker (46.4, 6.6, 6.7) rot (-90, 0,
                 // -90) degrees: Z = the model's Y, a level axis along the gate's foot, 46 in front of its plane: it tips
                 // over forwards, 0..90). [I] The motor-driven doors and levers keep the X axis they were tuned with
@@ -2285,7 +2285,7 @@ bool World::carryReady() const {
 }
 
 // A portable by its class. tru.exe makes an object a portable by its physical class (50: its object data's sets at
-// +0xA8, 0x6B5890); ours told them by the script's native base (portablebase) alone. The four keys of the Xibalba trap
+// +0xA8 physicalSets, 0x6B5890 Portable_MessageHandler); ours told them by the script's native base (portablebase) alone. The four keys of the Xibalba trap
 // houses (ca_pt_blade / crush / dark / fire_room_key, l4_traprooms 5878-5881) have the class and a pick-up record
 // (kind 4), but their script's native base is `instance`, not portablebase [O data]: they were engaged and never
 // picked up.
@@ -2300,11 +2300,11 @@ bool World::portableClass(const script::Object& o) {
 // frame 26 (message 0x17B: into her hands) and 0x52 at frame 50; hosted_insert 0x51 at frame 20 and 0x4D at frame 42
 // (the swim clips 0x4E 20 / 0x52 30 and 0x51 10 / 0x4D 20). Lara's event handler (tru.exe 0x7175xx, cases 0x51 / 0x52 /
 // 0x4D) posts the portable 0x1A9 on 0x52, 0x188 on 0x51, and on 0x4D, empty-handed, 0x188 + 0x165 to the stowed
-// portable her engaged record names. The portable (0x6B5890): 0x1A9 = out of her hands (0x69AD30), collision mode 3,
-// state bit 2, instance flag 2 (not drawn), attached to the player instance (0x5B4DE0(player, 0, 0, 0, 0)); 0x188 the
-// reverse, onto her hand marker (data +0xE). Lara keeps the stowed instances in 8 slots (player +0x854 +0xF4, 0x6E7DC0
-// / 0x6E7E90), and her engagement test finds a record's named object there when her hands are empty (0x6F3BB0 ->
-// 0x6E7E10, before her 15 object slots). Attached to her, it changes unit with her (script::Runtime::travel). The
+// portable her engaged record names. The portable (0x6B5890 Portable_MessageHandler): 0x1A9 = out of her hands (0x69AD30 Portable_ReleaseFromHands), collision mode 3,
+// state bit 2, instance flag 2 (not drawn), attached to the player instance (0x5B4DE0 INSTANCE_AttachToParent(player, 0, 0, 0, 0)); 0x188 the
+// reverse, onto her hand marker (data +0xE). Lara keeps the stowed instances in 8 slots (player +0x854 playerData_854 +0xF4 stowedSlots, 0x6E7DC0 Lara_StowPortable
+// / 0x6E7E90 Lara_UnstowPortable), and her engagement test finds a record's named object there when her hands are empty (0x6F3BB0 Player_FindCarriedObject ->
+// 0x6E7E10 Player_FindStowedInstance, before her 15 object slots). Attached to her, it changes unit with her (script::Runtime::travel). The
 // weights, poles and gems have no 0x52: they stay in her hands.
 // Ours: the stowed object is hidden and kept at her root; [I] a key that reaches her hands outside the pick-up clip
 // (taken at once while swimming or without the clip data, a restored hand-held key) is stowed at once, and the insert
@@ -2350,7 +2350,7 @@ void World::carryPortables(bool pressed) {
     placePortables();
     carryAlong();
     std::erase_if(stowed_, [&](int32_t uid) { return !script_.find(uid); });
-    for (const int32_t uid : stowed_) { // with her (0x5B4DE0: attached to the player instance), not drawn
+    for (const int32_t uid : stowed_) { // with her (0x5B4DE0 INSTANCE_AttachToParent: attached to the player instance), not drawn
         auto* o = const_cast<script::Object*>(script_.find(uid));
         o->offset = s.pos - o->pos, o->body = glm::mat4(1);
     }
@@ -2396,8 +2396,8 @@ glm::mat4 markerMatrix(vec3 pos, vec3 rot) {
     return glm::translate(glm::mat4(1), pos) * glm::rotate(glm::mat4(1), rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), rot.y, {0, 1, 0}) *
            glm::rotate(glm::mat4(1), rot.z, {0, 0, 1});
 }
-// An engagement record's frame: its HInfo marker's (0x46DF20 -> 0x46DA20) in `p`'s model, posed by `frame`; else
-// `frame`. [O] 0x46DA20 takes the marker's segment from the instance's current matrices (instance +0x90), so on an
+// An engagement record's frame: its HInfo marker's (0x46DF20 HInfo_GetMarkerMatrix -> 0x46DA20 Instance_GetHInfoMarkerMatrix) in `p`'s model, posed by `frame`; else
+// `frame`. [O] 0x46DA20 Instance_GetHInfoMarkerMatrix takes the marker's segment from the instance's current matrices (instance +0x90 segmentMatrices), so on an
 // anim-graph object the marker rides its clip: `skin` = the clip's skin palette (bind -> now, per segment), null = bind.
 glm::mat4 recordFrame(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin) {
     if (e.segment >= 0)
@@ -2417,9 +2417,9 @@ std::optional<std::vector<glm::mat4>> graphSkin(const script::Runtime& rt, const
 }
 } // namespace
 
-// The receptacle's attach marker (physical record +0x3C: the model marker the portable takes, tru.exe query 0x173 ->
-// 0x6B55D0) as the object stands now (intro x body). An uber section's: its record's +0x4C byte, a marker of the
-// object's model 0 (0x6D59C0), posed with the section.
+// The receptacle's attach marker (physical record +0x3C attachMarker: the model marker the portable takes, tru.exe query 0x173 ->
+// 0x6B55D0 Portable_AttachToReceptacleMarker) as the object stands now (intro x body). An uber section's: its record's +0x4C constraintRecord byte, a marker of the
+// object's model 0 (0x6D59C0 UberObjectSection_Query), posed with the section.
 std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section) {
     const auto* p = objectPhysics(o.name);
     if (section >= 0) {
@@ -2435,12 +2435,12 @@ std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section
     return glm::translate(glm::mat4(1), o.offset) * introModel(o) * o.body * markerMatrix(m.pos, m.rot);
 }
 
-// Lara's engagement test (tru.exe 0x719520 -> 0x6F3C60): points up her body, each in the record's frame (its HInfo
-// marker's, 0x46DF20, else the instance's), inside its sphere / cylinder (+ the facing cone, 0x6F3A50). [O] The points
-// (0x715DD0 on Lara's sensor list, player +0x854: +0x6C entries of 0x60, the last active one of category 3): her
-// position + z0, then two more `step` apart, z0 = the shape's +0x10 x 3.1605 and step = its +0x20 x 3.1605 / 2 (a type
+// Lara's engagement test (tru.exe 0x719520 Lara_FindEngagementRecord -> 0x6F3C60 Engagement_TestRecord): points up her body, each in the record's frame (its HInfo
+// marker's, 0x46DF20 HInfo_GetMarkerMatrix, else the instance's), inside its sphere / cylinder (+ the facing cone, 0x6F3A50 Engagement_TestFacingCone). [O] The points
+// (0x715DD0 Lara_GetEngageQueryPoints on Lara's sensor list, player +0x854: +0x6C hurdleClass entries of 0x60, the last active one of category 3): her
+// position + z0, then two more `step` apart, z0 = the shape's +0x10 x 3.1605 and step = its +0x20 height x 3.1605 / 2 (a type
 // 1 shape; others: one point). Wine (prologue and l4_traprooms, standing): the active category-3 shape is {+0x10 -25,
-// +0x14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). [U] Two more category-3
+// +0x14 unk14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). [U] Two more category-3
 // shapes ({-125, 160, 250}, {150, 60, 90}) were inactive there: crouching / hanging ones, not used.
 bool World::engages(const script::Object& o, const physics::Engagement& e) {
     const auto* p = objectPhysics(o.name);
@@ -2496,15 +2496,15 @@ const physics::ObjectPhysics* World::modelPhysics(const script::Object& o, uint3
     return mp->second.get();
 }
 
-// The record Lara engages (tru.exe 0x719520, every frame; player +0x854 +0xA0 / +0xAC). Per instance (query 0x53: an
+// The record Lara engages (tru.exe 0x719520 Lara_FindEngagementRecord, every frame; player +0x854 +0xA0 engagedRecord / +0xAC wadeDepth). Per instance (query 0x53: an
 // anim-graph object's set — the one its script picked, else all [I] —, a portable's +0xA8 sets, an uber section's
-// current set) the first record of a nonzero kind that admits her (0x6F3C60: carrying a portable only kinds 3, 5 and
-// 7 [I: the portable's flag that narrows it to 5 is not read]; a record naming objects (+0x6C) only while she holds
-// one of them or, empty-handed, carries one in her object slots: 0x6F3BB0 — the Thor mechanisms name g_gauntletleft,
+// current set) the first record of a nonzero kind that admits her (0x6F3C60 Engagement_TestRecord: carrying a portable only kinds 3, 5 and
+// 7 [I: the portable's flag that narrows it to 5 is not read]; a record naming objects (+0x6C neededObjects) only while she holds
+// one of them or, empty-handed, carries one in her object slots: 0x6F3BB0 Player_FindCarriedObject — the Thor mechanisms name g_gauntletleft,
 // g_gauntletright or g_belt) and one of her points is inside. Between
-// instances (0x704480) the record frame's position with the lower |angle off her facing| / pi + (its horizontal
+// instances (0x704480 Engage_CompareCandidates) the record frame's position with the lower |angle off her facing| / pi + (its horizontal
 // distance^2 / the larger of the two) wins; ties keep the first. [I] Not modelled: the overlap list the instances come
-// from (sensor +0x7C, category 3) and the line-of-sight check (0x6E7300) for kinds other than 5 and 8.
+// from (sensor +0x7C, category 3) and the line-of-sight check (0x6E7300 Engage_CheckLineOfSight) for kinds other than 5 and 8.
 World::Engaged World::engaged() {
     const auto& s = player_.state();
     const auto* held = held_ ? script_.find(held_) : nullptr;
@@ -2516,15 +2516,15 @@ World::Engaged World::engaged() {
     };
     const auto admits = [&](const physics::Engagement& e) {
         if (!e.kind || (held && e.kind != 3 && e.kind != 5 && e.kind != 7)) return false;
-        // 0x6F3BB0: one of the named objects in her hands, else among the objects she carries (her weapon slots
-        // 0x6E7E10 and the 15 object slots of larabase 38: Thor's gauntlets and belt, script::Runtime::playerObjects)
+        // 0x6F3BB0 Player_FindCarriedObject: one of the named objects in her hands, else among the objects she carries (her weapon slots
+        // 0x6E7E10 Player_FindStowedInstance and the 15 object slots of larabase 38: Thor's gauntlets and belt, script::Runtime::playerObjects)
         if (e.needs.empty()) return true;
         std::vector<std::string> names; // unknown ids name nothing she could carry
         for (const uint16_t id : e.needs)
             if (const auto* n = script_.objectName(id)) names.push_back(*n);
         if (names.empty()) return false;
         if (held) return carriesNeeded(names, &held->name, script_.playerObjects());
-        for (const int32_t uid : stowed_) // 0x6E7E10: a stowed instance of that object
+        for (const int32_t uid : stowed_) // 0x6E7E10 Player_FindStowedInstance: a stowed instance of that object
             if (const auto* o = script_.find(uid); o && std::ranges::find(names, o->name) != names.end()) return true;
         return carriesNeeded(names, nullptr, script_.playerObjects());
     };
@@ -2617,9 +2617,9 @@ const physics::EngagementSet* World::uberEngagement(int32_t uid, size_t section)
     return it->second ? &*it->second : nullptr;
 }
 
-// 0x6D4890 (UberObjectSection_TR8 messages 0x165 / 0x186, 0x6D5AC0): an idle section in a state starts its first
+// 0x6D4890 UberObjectSection_TriggerInsertRemove (UberObjectSection_TR8 messages 0x165 / 0x186, 0x6D5AC0): an idle section in a state starts its first
 // transition out of it with trigger 20 (insert) / 21 (removal) and parameter 5, or 22 / 23 (any portable). [I] The
-// transition's condition check (0x4D0E10) is not run.
+// transition's condition check (0x4D0E10 UberTransition_CheckCondition) is not run.
 bool World::uberInsert(int32_t uid, size_t section, bool inserted) {
     const auto rt = uberRuntime_.find(uid);
     const auto data = uberData_.find(uid);
@@ -2637,9 +2637,9 @@ bool World::uberInsert(int32_t uid, size_t section, bool inserted) {
     return false;
 }
 
-// Carrying a portable, interact inserts it (tru.exe: her chart's action 0x4D, 0x716F30, posts INSTANCE message 0x165
+// Carrying a portable, interact inserts it (tru.exe: her chart's action 0x4D, 0x716F30 Player_HandleAnimEvent, posts INSTANCE message 0x165
 // with her engaged object to the portable she holds) into the receptacle she engages (World::engaged): a kind-5 record
-// naming the portable's object among its `needs` (0x6F3C60 / 0x6F3BB0; l5 lever 7189 needs ar_pt_pole_a, l4 keyhole
+// naming the portable's object among its `needs` (0x6F3C60 Engagement_TestRecord / 0x6F3BB0 Player_FindCarriedObject; l5 lever 7189 needs ar_pt_pole_a, l4 keyhole
 // 6501 ca_pt_key_xibalba_exit, the l4 seal one key per segment 11-14), of an object whose anim graph takes the insert
 // stimulus from its state, or of an uber receptacle's section (no anim graph: the shiva arms, calendars, empty throne,
 // valgrind cog wheels, statue arms, gem holes; its current set: query 0x53 -> section +0xD4, the record's +0x40, then
@@ -2653,7 +2653,7 @@ bool World::insertHeld(script::Object& held, const Engaged& at) {
     return true;
 }
 
-// 0x6B5890 message 0x165: the portable attaches at the receptacle's attach marker (0x6B55D0) and posts 0x165 to it:
+// 0x6B5890 Portable_MessageHandler message 0x165: the portable attaches at the receptacle's attach marker (0x6B55D0 Portable_AttachToReceptacleMarker) and posts 0x165 to it:
 // an anim-graph receptacle runs its vt 49 and graph stimulus 0x20 (Runtime::insertPortable), an uber section its insert
 // transition (uberInsert; 0x6D5AC0 calls no script slot: the uber events reach the script's vt 54).
 void World::attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section) {
@@ -2666,7 +2666,7 @@ void World::attachPortable(script::Object& portable, const script::Object& recep
     else script_.insertPortable(uid, rec, segment);
 }
 
-// Portables placed in a receptacle (Object::placedIn, from the intro: tru.exe 0x6B5890 message 0x23 -> 0x6A6DC0 ->
+// Portables placed in a receptacle (Object::placedIn, from the intro: tru.exe 0x6B5890 Portable_MessageHandler message 0x23 -> 0x6A6DC0 Portable_PlaceInReceptacle ->
 // message 0x165) insert themselves once both exist: l2_puzzleroom pole 2967 in hole 2969, l2_maproom pole 2665 in
 // track 2664, l3_chapel pole 4823 in hole 4824, l4_temple pole 5240 in hole 5233, the gems and keys in their
 // portable_key_preinsert holders (l2_norsehub, l2_puzzleroom, l4_ragnarok_room, l4_temple, l7_arctic_sea).
@@ -2680,7 +2680,7 @@ void World::placePortables() {
 }
 
 // Empty-handed (Idle), interact while she engages an inserted portable's pick-up record (kind 4) takes it out (tru.exe:
-// her chart action 0x50 posts INSTANCE message 0x186 to her engaged portable; 0x6B5890 posts 0x186 to its receptacle
+// her chart action 0x50 posts INSTANCE message 0x186 to her engaged portable; 0x6B5890 Portable_MessageHandler posts 0x186 to its receptacle
 // and is carried, as a pick-up): Runtime::removePortable runs the receptacle's vt 49 and graph stimulus 0x40; an uber
 // section its removal transition (uberInsert; none of the six uber receptacles has one [O data]).
 // l2_puzzleroom hole 2969's removal (state 0) starts the elevator: vt 20(0) -> 2960 vt 54, 2961 vt 62.
@@ -2699,7 +2699,7 @@ bool World::removeInserted(const Engaged& at) {
     return true;
 }
 
-// An inserted portable takes its receptacle's attach marker frame (0x6B55D0: receptacle instance frame x marker, the
+// An inserted portable takes its receptacle's attach marker frame (0x6B55D0 Portable_AttachToReceptacleMarker: receptacle instance frame x marker, the
 // portable's origin on the marker; Wine l5_valaskjalf_entryb: pole 7190 at lever 7189 + (0, 30.86, 1169.3..1170.0), the
 // lever's rotation; [O] the level data's placed pairs: l2
 // pole 2967 lies at hole 2969's marker, 713.8 up, within 7 units, the gems and keys at their holders' markers within
@@ -2748,10 +2748,10 @@ void World::tickInserted(float dt) {
     }
 }
 
-// tru.exe adds the markup items of an instance's current model as markup boxes it owns (0x5D0610 -> 0x5CE4F0: box +0x0C =
-// the instance, +0x20 = the item, flags from the type; instance +0x2D8 lists them) for every instance whose model has
-// any (callers: instance creation 0x5D07E0, model changes 0x5BA480 / 0x5BA650, uber sections 0x4D78D0), and a box sits
-// in the frame of its owner's segment item +0x30 (0x5C41A0: instance +0x90 + 0x40 x segment, the segment's world matrix;
+// tru.exe adds the markup items of an instance's current model as markup boxes it owns (0x5D0610 Instance_AddModelMarkupItems -> 0x5CE4F0 MarkupManager_AddMarkupBoxes: box +0x0C owner =
+// the instance, +0x20 = the item, flags from the type; instance +0x2D8 markupBoxes lists them) for every instance whose model has
+// any (callers: instance creation 0x5D07E0 INSTANCE_CreateInstance, model changes 0x5BA480 INSTANCE_InitModelBirthEffects / 0x5BA650 INSTANCE_InitAfterModelChange, uber sections 0x4D78D0 UberObjectSection::UberObjectSection), and a box sits
+// in the frame of its owner's segment item +0x30 (0x5C41A0 MarkupBox_UpdatePlacement: instance +0x90 segmentMatrices + 0x40 x segment, the segment's world matrix;
 // item points are in that segment's space), so it follows whatever moves the segment: a joint, a clip, a spline, a
 // push. No unit markup is tied to an instance (unit item +0x4A, the box's "introID", is 0 in every unit) [O data].
 // ca_pu_block_a (l4_ballcourt 6504): one ledgegrab loop round its top (+-189.6, 410.8 up, counter-clockwise from above,
@@ -2782,7 +2782,7 @@ void World::tickObjectMarkup(float dt) {
             if (added) col_.markup.push_back(std::move(m));
             else {
                 auto& old = col_.markup[size_t(it->second)];
-                // Each point's velocity over this tick (tru.exe 0x6EC930 -> 0x5D75B0: the point under the segment's
+                // Each point's velocity over this tick (tru.exe 0x6EC930 Markup_GetOwnerPointVelocity -> 0x5D75B0 Instance_GetSegmentPointVelocity: the point under the segment's
                 // last and current world matrix, per frame); a placement without a tick (load, rebuild) has none.
                 old.velocity.clear();
                 if (dt > 0 && old.points.size() == m.points.size())
@@ -2874,7 +2874,7 @@ void World::stepPhysics(float dt) {
             const auto& lk = data->second->joints[size_t(l)];
             const auto a = rt.joints.find(lk.link1), b = rt.joints.find(lk.link2);
             if (a == rt.joints.end() || b == rt.joints.end()) continue;
-            // 0x4D7ED0: degrees per unit when a prismatic joint drives a hinge
+            // 0x4D7ED0 UberObject_CreateLinkJoint: degrees per unit when a prismatic joint drives a hinge
             links.push_back({key(uid, lk.link1), key(uid, lk.link2), !a->second.hinge && b->second.hinge ? glm::radians(lk.ratio) : lk.ratio});
         }
     }
@@ -2882,7 +2882,7 @@ void World::stepPhysics(float dt) {
     // collision on a prismatic joint along its model Z, limited to [lowest range, 0], its motor lifting it at 120 units/s
     // with the force to hold its own weight plus kHold [I]. Weight on it presses it down: loose bodies by their contacts,
     // Lara (her ragdoll record's 55 kg [O], lara ObjectBase +0x7C +4), push blocks and inserted portables (their
-    // primitives' mass; tru.exe ties an inserted portable to its receptacle, 0x6B6440, so its weight bears on it: the
+    // primitives' mass; tru.exe ties an inserted portable to its receptacle, 0x6B6440 RigidObject_CreatePhysics, so its weight bears on it: the
     // l4_traprooms empty thrones, plates under their scepter weight) where a ray under them meets it. A new plate starts
     // at its saved position; afterwards x and v are Jolt's (plates_).
     constexpr float kHold = 20.0f, kPlateMass = 50.0f, kLaraMass = 55.0f; // kg; a plate without primitive mass [I]
@@ -2904,8 +2904,8 @@ void World::stepPhysics(float dt) {
         j.limited = true, j.hi = 0;
         for (const auto& r : o.joint->ranges) j.lo = std::min(j.lo, r.lo);
         j.motor = true, j.speed = 120.0f / 30.0f, j.force = (mp.mass + kHold) * physics::kJointGravity * 0.5f; // per 1/60 s step
-        // [O] The rigid body's own joint record (physical data +0x2C: limit +4 / +8, motor speed +0x1C per second and
-        // bound +0x20, on = +0x34 bit 3; tru.exe 0x6B6440), in the uber joints' units (PHYSICS.md "Havok -> Jolt").
+        // [O] The rigid body's own joint record (physical data +0x2C jointRecord: limit +4 / +8, motor speed +0x1C per second and
+        // bound +0x20, on = +0x34 bit 3; tru.exe 0x6B6440 RigidObject_CreatePhysics), in the uber joints' units (PHYSICS.md "Havok -> Jolt").
         // ms_rb_press_plate / ms_rb_grooved_press_plate: limit -50..0, motor +40 / s bound 400, body 100 kg: the motor
         // carries 400 / (5.72443 / 2) = 139.7 kg, the plate and 39.7 kg more. One ms_pt_weight_c (30 kg) does not press
         // it, two (60) do, Lara (55) does, the snake head (400) does.
@@ -2969,8 +2969,8 @@ void World::stepPhysics(float dt) {
     for (auto& [uid, rt] : uberRuntime_)
         for (auto& [index, j] : rt.joints3) joints3.push_back({key(uid, index), &j}), heavyIds.insert(uid);
     physics_.setJoints3(std::move(joints3));
-    // Floating objects (tru.exe 0x6AD070): a primitive with a buoyancy percent (Prim::buoyancy) inside a volume with
-    // waves enables its body (0x4D8FD0 clears the body's fixed bit), which floats from then on: ms_uo_yacht's section
+    // Floating objects (tru.exe 0x6AD070 WaterVolume_UpdateContents): a primitive with a buoyancy percent (Prim::buoyancy) inside a volume with
+    // waves enables its body (0x4D8FD0 PhysBody_ClearFixed clears the body's fixed bit), which floats from then on: ms_uo_yacht's section
     // instance leaves the intro frame (l1_seatop, l2_cliffclimb; Wine: it heaves 250..330 units, rolls and pitches 2..4
     // degrees, Lara riding its deck). Ours: an object whose body nothing else moves (no joint, hinge, clip, spline or
     // anchor; an uber object's model-0 section without a joint or clip) turns loose. So does such an object standing on
@@ -3006,9 +3006,9 @@ void World::stepPhysics(float dt) {
         if (afloat || (base && base->loose && base->uid != o.uid))
             const_cast<script::Object&>(o).loose = true, syncedObjects_ = ~size_t(0); // World owns object motion
     }
-    // A fixed rigid body the rope bends on (World::ropeSolids_, PlayerState::ropeBendOn) is enabled: tru.exe 0x6B3570
-    // pins the bend body to the touched instance's body (0x4E1260 with its +0x274) anew every frame, and removing the
-    // previous joint (0x4E9B00) clears the fixed bit 0 of +0x15C on both its bodies, as multibody 2 does (0x4D8FD0)
+    // A fixed rigid body the rope bends on (World::ropeSolids_, PlayerState::ropeBendOn) is enabled: tru.exe 0x6B3570 RopeBend_UpdateAndRepin
+    // pins the bend body to the touched instance's body (0x4E1260 Joint_BindBodies with its +0x274) anew every frame, and removing the
+    // previous joint (0x4E9B00 PhysicsWorld_RemoveJoint) clears the fixed bit 0 of +0x15C flags on both its bodies, as multibody 2 does (0x4D8FD0 PhysBody_ClearFixed)
     // [O decomp]. Under Wine the statue head 5236 stirs (0.2 units, 0.003 rad) as the rope comes onto it. Ours: loose.
     if (const auto& s = player_.state(); s.grappleUid)
         for (size_t k = 0; k < s.ropeBends; ++k)
@@ -3061,7 +3061,7 @@ void World::stepPhysics(float dt) {
                     looseIds.insert(uid);
                 }
     physics_.setLoose(loose);
-    // The rope's tension while she tugs it, as the weight of kRopeTug kg [I: tru.exe's rope joints (type 6, 0x4E03F0)
+    // The rope's tension while she tugs it, as the weight of kRopeTug kg [I: tru.exe's rope joints (type 6, 0x4E03F0 Joint_InitRope)
     // and her pull's force law are not decoded; fitted to the Wine trial, eight tugs 0.5 s apart from y -12940 after
     // which the statue head tips off its pillar. The head rocks on its pillar edge, so the tug that topples it is
     // chaotic in the tension: 85 .. 90 topple it on the fifth .. seventh tug, 80 after the eighth, 83 not at all, 92 ..
@@ -3107,7 +3107,7 @@ void World::stepPhysics(float dt) {
     for (const auto& d : col_.dynamics)
         if (!looseIds.contains(d.id) && !plates_.contains(d.id) && !heavyIds.contains(d.id)) solids.push_back(d);
     physics_.setColliders(solids);
-    physicsWater_.clear(); // buoyancy and currents for loose bodies (Scene::setWater, tru.exe 0x6AD070)
+    physicsWater_.clear(); // buoyancy and currents for loose bodies (Scene::setWater, tru.exe 0x6AD070 WaterVolume_UpdateContents)
     for (const auto& m : col_.markup)
         if (m.type == 10 && m.points.size() > kWaterIds)
             physicsWater_.push_back({m.points[2], m.points[3], vec2(m.points[4]), m.points[1].z,
@@ -3130,8 +3130,8 @@ void World::stepPhysics(float dt) {
 }
 
 // Dead enemies' ragdolls (physics::Scene::setRagdolls, ai::EnemyState::ragdollPhase): a starting one (1) gets bodies at
-// its death pose, moving as the clip last did, with the killing hit's impulse at the hit point: death record +0x4C x 2.5
-// along the shot as 0x696A60 applies it to a dying body, [I] 2000 when the record has none (soldiers, cats). Simulating
+// its death pose, moving as the clip last did, with the killing hit's impulse at the hit point: death record +0x4C hitImpulse x 2.5
+// along the shot as 0x696A60 ChunkDoll_ApplyHitImpulse applies it to a dying body, [I] 2000 when the record has none (soldiers, cats). Simulating
 // ones (2) keep theirs; settled (3), alive or streamed-out enemies have none. `step`: after a physics step each body's
 // pose goes back to its enemy, which settles once they sleep (World owns the motion, as for loose bodies).
 void World::syncRagdolls(bool step) {
@@ -3192,14 +3192,14 @@ void World::syncRagdolls(bool step) {
         if (all[k]->state().ragdollPhase == 1 && !frames[k].empty()) all[k]->setRagdoll(frames[k], false);
 }
 
-// Thralls broken into chunks (EnemyType::chunks, tru.exe 0x696F90 / 0x696B90 / 0x696A60): when one starts (phase 4,
+// Thralls broken into chunks (EnemyType::chunks, tru.exe 0x696F90 ChunkDoll_TryStart / 0x696B90 ChunkDoll_CreatePiece / 0x696A60 ChunkDoll_ApplyHitImpulse): when one starts (phase 4,
 // no pieces yet; syncRagdolls right after the enemy tick, so a save between ticks holds them) each piece of its chunk
 // object appears at mix(segment B, segment A, t) of the body's pose, rotated as slerp(B, A, t) [I: the pairing], its
-// model's box centre there (0x696B00), moving as those segments did over the last tick (0x78DED0 mean velocity;
-// 0x78DF80 [I] segment B's spin), plus death record +0x4C x 2.5 along the hit (0x696A60, one impulse per piece; as the
+// model's box centre there (0x696B00 ChunkDoll_GetModelBoxCentre), moving as those segments did over the last tick (0x78DED0 Instance_GetSegmentsMeanVelocity mean velocity;
+// 0x78DF80 Instance_GetSegmentAngularVelocity [I] segment B's spin), plus death record +0x4C x 2.5 along the hit (0x696A60 ChunkDoll_ApplyHitImpulse, one impulse per piece; as the
 // ragdolls', mass x units/s). Then they are loose bodies like any other (chunkPieces -> Scene::setLoose; World owns
 // their pose, syncRagdolls reads it back). [U] piece flags bit 0, the +0x71 mark of the first unflagged piece, how the
-// set counter 0xECFC70 drops (ours: live sets among the loaded enemies).
+// set counter 0xECFC70 g_ChunkDollSetCount drops (ours: live sets among the loaded enemies).
 void World::chunkPieces(std::vector<physics::Scene::Loose>& out) {
     for (const auto& e : enemies_.all()) {
         const auto& s = e->state();
@@ -3243,7 +3243,7 @@ void World::startChunks(ai::Enemy& e) {
 }
 
 // Script multibody joints (Runtime::Object::Joint) take their position every update and run their range watches
-// (Runtime::setJointPosition, 0x4937A0): pressure plates the one the Jolt step left (stepPhysics) within their limits,
+// (Runtime::setJointPosition, 0x4937A0 PhysMultibody_CheckRangeWatches): pressure plates the one the Jolt step left (stepPhysics) within their limits,
 // hinge doors their hinge angle in degrees, other joints (l1_baldrs_tomb locks 69 / 70) move at their `multibody` 89
 // motor speed.
 void World::tickJoints(float dt) {
@@ -3294,10 +3294,10 @@ std::pair<float, float> World::scriptJointLimit(const script::Object& o) {
     return {lo, hi};
 }
 
-// tru.exe's joint-sound manager (docs/formats/AUDIO.md §9.16): every frame 0x4F3120 makes a contact for each registered
-// joint (a record with a sound: uber joints 0x4D8000, rigid bodies 0x6B6440) whose bodies are both awake (0x4D9000),
-// filled by 0x4F22C0 with the joint's speed (hinge: degrees/s, prismatic: units/s); reaching a limit adds an impact
-// (0x4E76A0 -> 0x4F2E40). Havok deactivates a body that rests (no contact, no voice); ours: a joint is awake while it
+// tru.exe's joint-sound manager (docs/formats/AUDIO.md §9.16): every frame 0x4F3120 JointSoundManager_CollectContacts makes a contact for each registered
+// joint (a record with a sound: uber joints 0x4D8000 Uber_CreateJoint, rigid bodies 0x6B6440 RigidObject_CreatePhysics) whose bodies are both awake (0x4D9000 PhysBody_IsAsleep),
+// filled by 0x4F22C0 JointSound_FillContact with the joint's speed (hinge: degrees/s, prismatic: units/s); reaching a limit adds an impact
+// (0x4E76A0 PhysicsJoint_UpdateLimits -> 0x4F2E40 JointSound_OnJointImpact). Havok deactivates a body that rests (no contact, no voice); ours: a joint is awake while it
 // moves and 0.5 s after (WakeTimer; our joint bodies never sleep in Jolt) [I: Havok's thresholds and timer].
 void World::collectJointSounds(float dt) {
     jointSounds_.clear();
@@ -3327,7 +3327,7 @@ void World::collectJointSounds(float dt) {
             if (index < 0 || size_t(index) >= d->second->joints.size()) continue;
             const auto& rec = d->second->joints[size_t(index)];
             if (!rec.sound) continue;
-            // 0x4F1E10: 0 the pivot on body A (the world: fixed), 1 on body B (riding a prismatic joint), 2 between.
+            // 0x4F1E10 JointSound_GetPosition: 0 the pivot on body A (the world: fixed), 1 on body B (riding a prismatic joint), 2 between.
             const float along = j.hinge ? 0.0f : j.x * (rec.soundAt == 1 ? 1.0f : rec.soundAt == 2 ? 0.5f : 0.0f);
             const float v = j.hinge ? jointAngularSpeed(j.v) : jointLinearSpeed(j.v);
             // Limits in the coordinate: hinge radians (0.25 degrees), prismatic units (0.5) [I: tolerances].
@@ -3357,7 +3357,7 @@ void World::collectJointSounds(float dt) {
               *p->jointSound, at, hinge);
     }
     // Lara's death ragdoll: tru.exe hears its joints through the same manager (Wine death fall, l3_main_bedroom: ~70
-    // starts of lara.drm DTP 961 from 0x4F2840 while she tumbles, channel 0 = 0x4F2A26 and channel 1 = 0x4F28D5) [O-runtime].
+    // starts of lara.drm DTP 961 from 0x4F2840 JointSound_UpdateContact while she tumbles, channel 0 = 0x4F2A26 and channel 1 = 0x4F28D5) [O-runtime].
     // 961 maps only parameter 0 (impact 30..100 degrees/s -> volume 0.3..0.5, pitch -1..+3 semitones, nothing below 30)
     // [O data], so the rolling voice is silent and each limit hit is a knock. Ours: a joint whose limit acted in this step
     // after not acting in the last is an impact at last step's relative angular speed (LimitHit's rule); awake while the
@@ -3377,9 +3377,9 @@ void World::collectJointSounds(float dt) {
     std::erase_if(jointMotion_, [&](const auto& e) { return !live.contains(e.first); });
 }
 
-// Lara's use of anim-graph objects goes through their "use" engagement records (kind 8: tru.exe 0x719520 picks the
-// record she engages; her use posts 0x166 / 0x168 to that instance, 0x6B4090), and so does her use of switches (class 6:
-// one kind-8 record in the physical record's default set +0x70; ms_ei_switch_oneway_wall a cylinder of r 553.1 and 632.1
+// Lara's use of anim-graph objects goes through their "use" engagement records (kind 8: tru.exe 0x719520 Lara_FindEngagementRecord picks the
+// record she engages; her use posts 0x166 / 0x168 to that instance, 0x6B4090 AnimGraph_PickUseTransition), and so does her use of switches (class 6:
+// one kind-8 record in the physical record's default set +0x70 defaultSet; ms_ei_switch_oneway_wall a cylinder of r 553.1 and 632.1
 // high from its origin up, cone 95 degrees about its front): objects carrying such records are marked
 // (script::Object::useRecords) and the one she engages on this press is returned (0 none). Empty-handed only: a held
 // portable admits kinds 3 / 5 / 7 (World::engaged). l1_seafloor eye pieces 231-233 [O data: one kind-8 record each].

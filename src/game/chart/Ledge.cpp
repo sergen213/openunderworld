@@ -24,23 +24,23 @@ namespace {
 
 constexpr float kPi = glm::pi<float>(), kTwoPi = glm::two_pi<float>(), kHalfPi = glm::half_pi<float>();
 
-// tru.exe 0x781FF0: the mode a condition reads from its value; group 1000 makes it 1000 (no mode case matches).
+// tru.exe 0x781FF0 SCCond_GetMode: the mode a condition reads from its value; group 1000 makes it 1000 (no mode case matches).
 int mode(const Cond& c) { return c.fromVariable() ? 1000 : c.value; }
 // The final truth is v whatever the negation (the functions that do not apply it, or apply it twice).
 bool forced(const Cond& c, bool v) { return v != c.negate(); }
-// 0x782B40: the condition's value (a variable's for group 1000) against x: mode 1 value <= x, 2 value >= x, else ==.
+// 0x782B40 SCCond_CompareInt: the condition's value (a variable's for group 1000) against x: mode 1 value <= x, 2 value >= x, else ==.
 bool cmpInt(ChartContext& ctx, const Cond& c, int x, int m) {
     const int v = ctx.chart().value(c);
     return m == 1 ? v <= x : m == 2 ? v >= x : v == x;
 }
-// 0x783BD0: the same on floats (0x782060), mode 0 within 1e-8.
+// 0x783BD0 ChartCond_CompareFloat: the same on floats (0x782060 ChartVar_AsFloat), mode 0 within 1e-8.
 bool cmpFloat(ChartContext& ctx, const Cond& c, float x, int m) {
     const float v = ctx.chart().valueF(c);
     return m == 1 ? v <= x : m == 2 ? v >= x : std::abs(x - v) <= 1e-8f;
 }
-// 0x814D20: x87 round to nearest (ties to even, the FPU default).
+// 0x814D20 ftol: x87 round to nearest (ties to even, the FPU default).
 int roundI(float x) { return int(std::nearbyint(x)); }
-// 0x431D70: an angle wrapped to (-pi, pi].
+// 0x431D70 Math_WrapAnglePi: an angle wrapped to (-pi, pi].
 float wrapPi(float a) {
     a = std::remainder(a, kTwoPi);
     return a <= -kPi ? a + kTwoPi : a;
@@ -53,7 +53,7 @@ int propI(ChartContext& ctx, uint16_t id, int def = 0) { return ctx.chart().prop
 // A slot of an action nobody could port: counted like a missing action.
 void unportedSlot(ChartContext& ctx, uint16_t id) { ++ctx.chart().stats.unportedActions[id]; }
 
-// 0x782D70 (SCCondTest_DeferStatusCheck): a bool recomputed once per update (+0x50C) into the condition cache as
+// 0x782D70 (SCCondTest_DeferStatusCheck): a bool recomputed once per update (+0x50C deferStatusBool) into the condition cache as
 // (previous & 1) << 1 | now; the first evaluation takes the previous as now. Mode 0 !now, 1 now, 2 just turned off,
 // 3 just turned on; anything else is a debug print and false.
 bool edge(ChartContext& ctx, const Cond& c, bool now) {
@@ -72,8 +72,8 @@ bool edge(ChartContext& ctx, const Cond& c, bool now) {
     }
 }
 
-// 0x785FB0: the MoveDir sector of an angle. Bounds = state float properties 501..504 (degrees, wrapped), the last
-// sector (agent +0x70, 0 = 1) widened by property 507 on both sides; mirrored with property 207 negates the angle.
+// 0x785FB0 PSCCF_MoveDir_ClassifySector: the MoveDir sector of an angle. Bounds = state float properties 501..504 (degrees, wrapped), the last
+// sector (agent +0x70 moveDirSector, 0 = 1) widened by property 507 on both sides; mirrored with property 207 negates the angle.
 // Sectors: 1 B4..B1 (front), 4 B1..B2 (+angle side), 8 B3..B4 (-angle side), else 2 (back); stored to +0x70.
 // [I] property 508 (bounds from the gear slot-0 instance's message 0x35) needs a drawn gear item: not modelled.
 int moveDirSector(ChartContext& ctx, float a) {
@@ -103,7 +103,7 @@ int sectorOf(int v) {
 }
 // 0x7868F0 (PSCCF_MoveDirLeftOrRight), cached per update: sector 4 when the angle is >= 0 (widened below by property
 // 507 while 4 was last), else 8 when <= 0 (widened above while 8 was last). tru.exe writes the other bounds as 180 /
-// -180 against the angle in radians, so they never bind [O quirk]. Mirror as 0x785FB0; stored to +0x70.
+// -180 against the angle in radians, so they never bind [O quirk]. Mirror as 0x785FB0 PSCCF_MoveDir_ClassifySector; stored to +0x70.
 int leftRightSector(ChartContext& ctx, const Cond& c, float a) {
     auto& k = ctx.chart().cache(c.id);
     if (k.frame == ctx.chart().frame()) return k.value;
@@ -116,14 +116,14 @@ int leftRightSector(ChartContext& ctx, const Cond& c, float a) {
     return z;
 }
 
-// 0x5C3AA0 on a slot: the segment its param lies on (rounded down, as the callers floor / round it as noted).
+// 0x5C3AA0 MarkUp_GetSegmentEnds on a slot: the segment its param lies on (rounded down, as the callers floor / round it as noted).
 std::optional<std::pair<glm::vec3, glm::vec3>> slotSegment(ChartContext& ctx, const ChartContext::MarkupSlot& s, int seg) {
     return s ? ctx.markupSegment(s.markup, seg) : std::nullopt;
 }
 
 // 0x782810: markup class test on a slot's flags F (+0x28; 0 without a valid markup). 0 none, 1 any, 600.. classes.
-// 601 / 603 / 628 also take per-segment attribute tables (0x741720 / 0x733F60 via markup data +0x180 / +0x184) or the
-// wall-hug shelf (0x751230) for the flag-0x8000000 markups and ledges.
+// 601 / 603 / 628 also take per-segment attribute tables (0x741720 Markup_IsSegment0Upright / 0x733F60 Markup_IsLevelEnough via markup data +0x180 segmentAttrTableA / +0x184 segmentAttrTableB) or the
+// wall-hug shelf (0x751230 Ledge_TestWallHugShelf) for the flag-0x8000000 markups and ledges.
 bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlot& s) {
     const auto f = int32_t(s.flags);
     const uint32_t u = s.flags;
@@ -132,7 +132,7 @@ bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
     case 1: return f != 0 && f >= 0;
     case 600: return u & 0x10;
     case 601: if (u & 0x4000000) return true; return (u & 0x8000000) ? ctx.chart().unported(c) : false;
-    case 602: // 0x735000: her root above the markup point minus 101.136
+    case 602: // 0x735000 Markup_PlayerAbovePoint0: her root above the markup point minus 101.136
         return (u & 0x400000) && ctx.position().z > s.point.z - 101.136f;
     case 603: if (u & 0x2000000) return true; return (u & 0x8000000) ? ctx.chart().unported(c) : false;
     case 610: return u & 0x40000000;
@@ -159,12 +159,12 @@ bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
 
 // ---- conditions ----
 
-// 0x764BE0 (0x15): round(agent float +0x374) >= the value (0x782B40 mode 1). [U] its writer (beam / hurdle).
+// 0x764BE0 (0x15): round(agent float +0x374 agentFloat374) >= the value (0x782B40 SCCond_CompareInt mode 1). [U] its writer (beam / hurdle).
 bool agentFloat374(ChartContext& ctx, const Cond& c) { return cmpInt(ctx, c, roundI(ctx.agentFloat(0x374)), 1); }
 
-// 0x76F630 (0x20): the segment from her root bone (x, y; z of the instance) straight up `value` cm (3.1605 units
-// each; group 20 a literal, 1000 a variable, else no length) is clear (0x493330, ray flags 0x2C19E7). Attached to a
-// markup, the start moves a third of the way to the grab point +0xCA0 horizontally.
+// 0x76F630 PSCCF_VerticalClearance (0x20): the segment from her root bone (x, y; z of the instance) straight up `value` cm (3.1605 units
+// each; group 20 a literal, 1000 a variable, else no length) is clear (0x493330 COLLIDE_RayQuery, ray flags 0x2C19E7). Attached to a
+// markup, the start moves a third of the way to the grab point +0xCA0 attachPoint horizontally.
 bool verticalClearance(ChartContext& ctx, const Cond& c) {
     if (!ctx.hasCollision()) return ctx.chart().unported(c);
     glm::vec3 p0 = ctx.rootBone();
@@ -178,7 +178,7 @@ bool verticalClearance(ChartContext& ctx, const Cond& c) {
 }
 
 // 0x7840B0: the played clip's 2D blend parameters (anim section +0x8C / +0x90). 0xD0 |+0x8C| >= value, 0xD1 |+0x90|
-// >= value (0x783BD0 mode 1).
+// >= value (0x783BD0 ChartCond_CompareFloat mode 1).
 bool blendAbs(ChartContext& ctx, const Cond& c) {
     return cmpFloat(ctx, c, std::abs(c.id == 0xD0 ? ctx.animBlend.x : ctx.animBlend.y), 1);
 }
@@ -207,21 +207,21 @@ bool animTime(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// The input controller's direction class (0xFADFB0 +0xB0 +0x24, set by 0x6F89A0): the pad (x right, y down) against
-// a frame: u along its forward axis (+0x100), w along its side axis (+0x110); class 3 / 4 (w < 0 / >= 0) when
-// |u| <= |w|, else 1 / 2 (u >= 0 / < 0) [O: decomp, the tie going to the side]; 0 under the dead zone +0xD8.
-// On a markup the record runs mode 2 (+0xB0 = 2, +0xB1 = +0xB2 = 1, +0xDC = 1, +0xB4 = 30, +0xD8 = 0.05) [O-runtime:
-// Wine stick dumps, chapel ch_hang_left_hold and bedroom hang_shimmy_right / hang_grab], and 0x6F8050 builds the
-// frame from two references in her frame (+0x120 rows: her right, her forward, up): forward +0x70 = (0, 0.707,
-// 0.707), side +0x80 = (1, 0, 0). With the camera looking up (+0x196: +0xDC and the look row's z cz.z > 0) the forward's y is
+// The input controller's direction class (0xFADFB0 +0xB0 +0x24 directionClass, set by 0x6F89A0 InputController_UpdateStickDirectionClass): the pad (x right, y down) against
+// a frame: u along its forward axis (+0x100 forwardAxis), w along its side axis (+0x110 sideAxis); class 3 / 4 (w < 0 / >= 0) when
+// |u| <= |w|, else 1 / 2 (u >= 0 / < 0) [O: decomp, the tie going to the side]; 0 under the dead zone +0xD8 deadZone.
+// On a markup the record runs mode 2 (+0xB0 = 2, +0xB1 flagB1 = +0xB2 flagB2 = 1, +0xDC cameraLookUpEnable = 1, +0xB4 minAxisAngle = 30, +0xD8 = 0.05) [O-runtime:
+// Wine stick dumps, chapel ch_hang_left_hold and bedroom hang_shimmy_right / hang_grab], and 0x6F8050 StickRecord_BuildMarkupFrame builds the
+// frame from two references in her frame (+0x120 frameMatrix rows: her right, her forward, up): forward +0x70 forwardRef = (0, 0.707,
+// 0.707), side +0x80 sideRef = (1, 0, 0). With the camera looking up (+0x196 lookUpActive: +0xDC and the look row's z cz.z > 0) the forward's y is
 // scaled by 1 - cz.z, and the side's x by 1 - cz.z sqrt|l| and its z set to 2 l cz.z, l = (R0.s, -R1.s, R2.s) . cz;
-// both normalized. Each goes to camera space (0x6F7A10: the 0x5E7870 matrix, the inverse of g_camera +0x10; x =
+// both normalized. Each goes to camera space (0x6F7A10 Camera_TransformToCameraSpace: the 0x5E7870 Camera_GetInverseMatrix matrix, the inverse of g_camera +0x10; x =
 // camera right, y = camera down: the screen plane), z (depth) dropped, normalized. When the two axes come within +0xB4
-// degrees (acos |f . s|), 0x6F89A0 rebuilds
-// from +0xB8 = (0, 1, 0) / +0xC8 = (1, 0, 0) (+0x195): the side's x scaled by 1 - |l|, its z = sign(l) cz.z [O: decomp,
+// degrees (acos |f . s|), 0x6F89A0 InputController_UpdateStickDirectionClass rebuilds
+// from +0xB8 fallbackForward = (0, 1, 0) / +0xC8 fallbackSide = (1, 0, 0) (+0x195 rebuiltFlag): the side's x scaled by 1 - |l|, its z = sign(l) cz.z [O: decomp,
 // the formula checked against the dumps' +0x100 / +0x110 with their camera matrices]. Ours runs it on the live
 // camera (ChartContext::cameraAxes: right, down, look as tru.exe's rows). Off a markup: the camera control
-// yaw [I]; dead zone 0.10 (the move-speed zone 1 threshold); no re-classing hysteresis (+0x174) [I].
+// yaw [I]; dead zone 0.10 (the move-speed zone 1 threshold); no re-classing hysteresis (+0x174 reclassHysteresis) [I].
 std::optional<std::pair<glm::vec2, glm::vec2>> markupFrame(const ChartContext::CameraAxes& cam, float heading) {
     const glm::vec3 R[3] = {{std::sin(heading), -std::cos(heading), 0}, {std::cos(heading), std::sin(heading), 0}, {0, 0, 1}};
     const auto world = [&](glm::vec3 r) { return r.x * R[0] + r.y * R[1] + r.z * R[2]; };
@@ -299,8 +299,8 @@ bool stickDir(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x761780 (0x199): the unbalance angle (agent +0x390, 0 taken as -0.01): 410 / 411 by 0x785FB0, 412 / 413 by
-// 0x7868F0; other values are a debug print and false.
+// 0x761780 PSCCF_MoveDirUnbalanced (0x199): the unbalance angle (agent +0x390 unbalanceAngle, 0 taken as -0.01): 410 / 411 by 0x785FB0 PSCCF_MoveDir_ClassifySector, 412 / 413 by
+// 0x7868F0 PSCCF_MoveDirLeftOrRight; other values are a debug print and false.
 bool moveDirUnbalanced(ChartContext& ctx, const Cond& c) {
     float a = wrapPi(ctx.agentFloat(0x390));
     if (a == 0) a = -0.01f;
@@ -310,7 +310,7 @@ bool moveDirUnbalanced(ChartContext& ctx, const Cond& c) {
     return forced(c, false);
 }
 
-// 0x761840 (0x19B): the jump target point (+0x9F0) seen from her against the control yaw (0x6EBA90), 0x785FB0.
+// 0x761840 (0x19B): the jump target point (+0x9F0 jumpTargetPoint) seen from her against the control yaw (0x6EBA90 PlayerInput_GetControlYaw), 0x785FB0 PSCCF_MoveDir_ClassifySector.
 // Without a jump target it returns the negation bit.
 bool moveDirJumpTarget(ChartContext& ctx, const Cond& c) {
     const auto t = ctx.jumpTarget();
@@ -320,8 +320,8 @@ bool moveDirJumpTarget(ChartContext& ctx, const Cond& c) {
     return moveDirSector(ctx, a) == sectorOf(mode(c));
 }
 
-// 0x76EC80 -> 0x76EB10 (0x19C): the stick's world yaw (0xFADFB0 +0xB0 +8) against the jump target's segment at
-// round(+0xA68), folded to +-90 degrees (either way along the edge) unless the value is 413; 0x785FB0. Without a
+// 0x76EC80 -> 0x76EB10 PSCCF_MarkupAngleCommon (0x19C): the stick's world yaw (0xFADFB0 +0xB0 +8) against the jump target's segment at
+// round(+0xA68 jumpTargetParam), folded to +-90 degrees (either way along the edge) unless the value is 413; 0x785FB0 PSCCF_MoveDir_ClassifySector. Without a
 // jump target it returns the negation bit; a degenerate segment takes the stick yaw itself.
 bool markupAngleJumpTarget(ChartContext& ctx, const Cond& c) {
     const auto t = ctx.jumpTarget();
@@ -336,16 +336,16 @@ bool markupAngleJumpTarget(ChartContext& ctx, const Cond& c) {
     return moveDirSector(ctx, d) == sectorOf(mode(c));
 }
 
-// 0x72F1C0 (0x1D1): group 470 and the value equals the hurdle class player +0x6C (action 513).
+// 0x72F1C0 (0x1D1): group 470 and the value equals the hurdle class player +0x6C hurdleClass (action 513).
 bool hurdleType(ChartContext& ctx, const Cond& c) { return c.group == 470 && c.value == ctx.playerInt(0x6C); }
 
-// 0x764D40 (0x1FF): agent byte +0x3E4 (set on attaching to a hurdle, 0x76D010 -> 0x73E610), inverted for value 0.
+// 0x764D40 (0x1FF): agent byte +0x3E4 hurdleAttached (set on attaching to a hurdle, 0x76D010 PlayerChart_MarkupAttachInit -> 0x73E610 Hurdle_AttachProbeClear), inverted for value 0.
 bool flag3E4(ChartContext& ctx, const Cond& c) {
     bool b = ctx.chart().field(0x3E4) != 0;
     if (c.value == 0) b = !b;
     return b;
 }
-// 0x764C30 (0x200): agent byte +0x3BD: 0 clear, 1 set, other false.
+// 0x764C30 (0x200): agent byte +0x3BD flag3BD: 0 clear, 1 set, other false.
 bool flag3BD(ChartContext& ctx, const Cond& c) {
     const bool b = ctx.chart().field(0x3BD) != 0;
     switch (mode(c)) {
@@ -355,7 +355,7 @@ bool flag3BD(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x763030 (0x201): on ground = agent +0x8C == 0, or a support instance (player +0x610), or player byte +0x11CC.
+// 0x763030 PSCCF_OnGround (0x201): on ground = agent +0x8C airState == 0, or a support instance (player +0x610 carrierInstance), or player byte +0x11CC floorMovedThisTick.
 // [U] the writers of agent +0x8C / player +0x610 / +0x11CC (read from the chart-side stores).
 bool onGround(ChartContext& ctx, const Cond& c) {
     const int s = ctx.chart().field(0x8C);
@@ -368,11 +368,11 @@ bool onGround(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x765F40 (0x213): bool property 1705 (callback 0x765F10: 0x6EEF00(0x6A9, &b, 2), absent = true), edge-coded.
-// 0x6EEDA0 mode 2 [O]: Lara's chart (player +0xF10) answers when its current state record's +0x8 word is nonzero
-// (State::word8; 0 in every lara.drm state), else the upper-body chart (+0xF14) does, falling back to Lara's when it
+// 0x765F40 (0x213): bool property 1705 (callback 0x765F10: 0x6EEF00 Chart_GetCurrentStateBoolProp(0x6A9, &b, 2), absent = true), edge-coded.
+// 0x6EEDA0 Chart_SelectStatePropSource mode 2 [O]: Lara's chart (player +0xF10 locomotionChart) answers when its current state record's +0x8 word8 word is nonzero
+// (State::word8; 0 in every lara.drm state), else the upper-body chart (+0xF14 upperBodyChart_F14) does, falling back to Lara's when it
 // lacks the property or holds it with type 0x2B (property +0x2: the upper chart's root S0 declares most properties so,
-// 1705 itself as bool 0). 0x6E5C10 = the property in force on that chart [I: same lookup as ours].
+// 1705 itself as bool 0). 0x6E5C10 Chart_GetPropertyInForce = the property in force on that chart [I: same lookup as ours].
 std::optional<bool> fullBodyProp(ChartContext& ctx, uint16_t id) {
     const ChartRuntime& rt = ctx.chart();
     const State* st = rt.data().state(rt.state());
@@ -383,11 +383,11 @@ std::optional<bool> fullBodyProp(ChartContext& ctx, uint16_t id) {
 }
 bool contextualAllowed(ChartContext& ctx, const Cond& c) { return edge(ctx, c, fullBodyProp(ctx, 0x6A9).value_or(true)); }
 
-// 0x762250 (0x263): the class of the attached markup (+0xC94) by 0x782810.
+// 0x762250 (0x263): the class of the attached markup (+0xC94 attachedMarkup) by 0x782810.
 bool attachedClass(ChartContext& ctx, const Cond& c) { return markupClass(ctx, c, ctx.attachedMarkup()); }
 
-// 0x7623E0 -> 0x7622D0 (0x26C): bits of the attached markup: 690 it has an owning object, 691 player +0xED4 == 0
-// (no attach surface class), 692 +0xED4 != +0xED8 (the class changed), 693 the object's class flags & 0x100, 694 a
+// 0x7623E0 -> 0x7622D0 (0x26C): bits of the attached markup: 690 it has an owning object, 691 player +0xED4 attachSurfaceClass == 0
+// (no attach surface class), 692 +0xED4 != +0xED8 prevAttachSurfaceClass (the class changed), 693 the object's class flags & 0x100, 694 a
 // valid markup. Other values are a debug print and false. [I] ours: object markup = markup that moves with an
 // instance; its class flags are unknown (693 unported while there is an object).
 bool attachedBits(ChartContext& ctx, const Cond& c) {
@@ -402,7 +402,7 @@ bool attachedBits(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x7626B0 (0x280): the lookahead bits agent +0xF0 (0x770BA0): 640..644 bits 0..4, 645 bit 3 or 4, 0 none of the low
+// 0x7626B0 (0x280): the lookahead bits agent +0xF0 lookaheadBits (0x770BA0 PSCAF_MarkupContactProbe): 640..644 bits 0..4, 645 bit 3 or 4, 0 none of the low
 // six, 1 any of them; other values are a debug print and false.
 bool lookahead(ChartContext& ctx, const Cond& c) {
     const int b = ctx.chart().field(0xF0);
@@ -414,7 +414,7 @@ bool lookahead(ChartContext& ctx, const Cond& c) {
     return forced(c, false);
 }
 
-// 0x762880 (0x281) / 0x762920 (0x284): round(agent float +0xF4 / +0xF8) >= the value (0x782B40 mode 1), only with an
+// 0x762880 (0x281) / 0x762920 (0x284): round(agent float +0xF4 lookaheadDist / +0xF8 lookaheadDist2) >= the value (0x782B40 SCCond_CompareInt mode 1), only with an
 // attached markup flagged 0x0A010000; otherwise false whatever the negation.
 bool markupDistance(ChartContext& ctx, const Cond& c) {
     const auto a = ctx.attachedMarkup();
@@ -422,7 +422,7 @@ bool markupDistance(ChartContext& ctx, const Cond& c) {
     return cmpInt(ctx, c, roundI(ctx.agentFloat(c.id == 0x281 ? 0xF4 : 0xF8)), 1);
 }
 
-// 0x7629C0 (0x28A): the hang clearance class player +0xEDC (0x74E290 at attach): 0 none, 1 any, 648..659 the classes
+// 0x7629C0 (0x28A): the hang clearance class player +0xEDC clearanceResult (0x74E290 Player_ComputeHangClearanceClass at attach): 0 none, 1 any, 648..659 the classes
 // 12, 11, 2, 5, 1, 3, 4, 6, 7, 8, 9, 10; other values are a debug print and false.
 bool clearanceClass(ChartContext& ctx, const Cond& c) {
     static constexpr int kClass[] = {12, 11, 2, 5, 1, 3, 4, 6, 7, 8, 9, 10};
@@ -434,7 +434,7 @@ bool clearanceClass(ChartContext& ctx, const Cond& c) {
     return forced(c, false);
 }
 
-// 0x7640A0 (0x2B4): the attached markup's segment at round(+0xC98) is at most `value` long (0x782B40 mode 2), then
+// 0x7640A0 PSCCF_Markup_SegmentLengthLessThan (0x2B4): the attached markup's segment at round(+0xC98 gripParam) is at most `value` long (0x782B40 SCCond_CompareInt mode 2), then
 // XORed with the negation a second time, so the negation cancels [O quirk]. No markup: length 0.
 bool segmentShort(ChartContext& ctx, const Cond& c) {
     int len = 0;
@@ -443,10 +443,10 @@ bool segmentShort(ChartContext& ctx, const Cond& c) {
     return forced(c, cmpInt(ctx, c, len, 2));
 }
 
-// 0x765380 -> 0x7652B0 -> 0x786E50 (0x3EB): bool property 1003 of the current state (absent = false), edge-coded.
+// 0x765380 -> 0x7652B0 -> 0x786E50 ChartState_GetBoolProperty (0x3EB): bool property 1003 of the current state (absent = false), edge-coded.
 bool stateFlag1003(ChartContext& ctx, const Cond& c) { return edge(ctx, c, propB(ctx, 1003)); }
 
-// 0x766420 (0x960): at most every `value` 30 Hz frames (player +0x85C, game ms), plays request lara data +0x8B8
+// 0x766420 PSCCF_ThrottledEffectTrigger (0x960): at most every `value` 30 Hz frames (player +0x85C ammoStartCap1, game ms), plays request lara data +0x8B8
 // ({1, 1479}) on her secondary anim layer; always true whatever the negation. Ours records the play count in player
 // +0x85C's neighbour field playerInt(-0x85C) (shadow: not played).
 bool throttledEffect(ChartContext& ctx, const Cond& c) {
@@ -459,9 +459,9 @@ bool throttledEffect(ChartContext& ctx, const Cond& c) {
     return forced(c, true);
 }
 
-// ---- 0x770BA0: the markup contact / lookahead probe (agent +0xF0 low six bits, agent float +0xF4) ----
+// ---- 0x770BA0 PSCAF_MarkupContactProbe: the markup contact / lookahead probe (agent +0xF0 low six bits, agent float +0xF4) ----
 
-// 0x787EF0: the limb class of state property 499 (410 / 414 1, 411 / 415 2, 412 / 416 / 452 3, 413 / 417 / 453 4,
+// 0x787EF0 PlayerChart_GetLimbClassP499: the limb class of state property 499 (410 / 414 1, 411 / 415 2, 412 / 416 / 452 3, 413 / 417 / 453 4,
 // 450 5, 451 6, else 0).
 int limbClass(ChartContext& ctx) {
     switch (propI(ctx, 499)) {
@@ -475,15 +475,15 @@ int limbClass(ChartContext& ctx) {
     }
 }
 
-// 0x735970 (from 0x7364D0) on a ledge: walk the attached markup from her param toward the limb class's side (3: -1,
-// 4: +1; else nowhere) for the lookahead distance (Lara data +0x6F2, +0x6F4 when player +0xED4 != 0), meeting
-// 0x5D0090's events: a vertex turning more than 30 degrees (0x5C9170: the 2D cross of the two segment directions,
+// 0x735970 Ledge_Lookahead (from 0x7364D0 Ledge_LookaheadFromLaraData) on a ledge: walk the attached markup from her param toward the limb class's side (3: -1,
+// 4: +1; else nowhere) for the lookahead distance (Lara data +0x6F2 lookaheadDist, +0x6F4 lookaheadDistClassed when player +0xED4 != 0), meeting
+// 0x5D0090 MarkUp_WalkForEvents's events: a vertex turning more than 30 degrees (0x5C9170 Markup_ClassifyVertexCorner: the 2D cross of the two segment directions,
 // type 3 one way, 2 the other) and the markup's end (type 1, at the walked distance). Bits: 4 the end within Lara data
-// +0x6DC; 8 a type-2 corner within +0x700 / +0x702 (scaled by +0x706 with bool property 0x21A) sharper than 90 -
-// +0x708 degrees, which also sets the corner angle agent +0x9C / +0xA0; 0x10 the same for type 3 within +0x6FC /
-// +0x6FE; then 1 when a ray from her root + (0, 0, +0x6F8) along the walk (to the vertex + +0x6F6 and on along the
-// next segment when the walk crosses one) hits (0x493330 flags 0x2C19E7). +0xF4 = the walked distance left to the
-// event; +0xA0 is cleared without a corner bit. [I] 0x5D0090's type 5 / 7 (connected markup) and 6 (a link: bit
+// +0x6DC markupEndDist; 8 a type-2 corner within +0x700 corner2Dist / +0x702 corner2DistAlt (scaled by +0x706 cornerScale with bool property 0x21A) sharper than 90 -
+// +0x708 cornerAngleSlack degrees, which also sets the corner angle agent +0x9C cornerAngle / +0xA0 cornerAngle2; 0x10 the same for type 3 within +0x6FC corner3Dist /
+// +0x6FE; then 1 when a ray from her root + (0, 0, +0x6F8 limbRayHeight) along the walk (to the vertex + +0x6F6 limbRayVertexOffset and on along the
+// next segment when the walk crosses one) hits (0x493330 COLLIDE_RayQuery flags 0x2C19E7). +0xF4 = the walked distance left to the
+// event; +0xA0 is cleared without a corner bit. [I] 0x5D0090 MarkUp_WalkForEvents's type 5 / 7 (connected markup) and 6 (a link: bit
 // 0x40) do not occur in ours (no markup links); the corner's angle test reads the turn between the two segments.
 int ledgeLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
     const int lc = limbClass(ctx);
@@ -582,19 +582,19 @@ int ledgeLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
 
 } // namespace
 
-// 0x770BA0 (action 404's update, its entry 0x770EB0 clears the bits first): with an attached markup, a ray 300 (Lara
-// data +0x70A) long from 160 (-(+0x250)) out of the markup frame (agent +0xB0) along its up axis sets bit 2 when it
-// hits; with a limb class (property 499) the markup's lookahead adds its bits: ledges 0x735970 (above; 0x74BCF0 for
-// the wall-hug shelf when property 497 is 628), poles 0x7327F0 / 0x7337F0, hurdles 0x7327F0, ladders 0x744920,
-// pillars 0x753D30, holds 0x74B640, boxes 0x72AD70. [I] the frame ours builds: X along the segment, Y the outward
+// 0x770BA0 PSCAF_MarkupContactProbe (action 404's update, its entry 0x770EB0 clears the bits first): with an attached markup, a ray 300 (Lara
+// data +0x70A markupRayLength) long from 160 (-(+0x250 hangDepth)) out of the markup frame (agent +0xB0) along its up axis sets bit 2 when it
+// hits; with a limb class (property 499) the markup's lookahead adds its bits: ledges 0x735970 Ledge_Lookahead (above; 0x74BCF0 Ledge_WallHugShelfLookahead for
+// the wall-hug shelf when property 497 is 628), poles 0x7327F0 Markup_BeamHurdleLookahead / 0x7337F0 Pole_MarkupLookahead, hurdles 0x7327F0, ladders 0x744920 Chart_LadderLookahead,
+// pillars 0x753D30 Ledge_PillarLookahead, holds 0x74B640 Hold_MarkupLookahead, boxes 0x72AD70 Box_MarkupLookahead. [I] the frame ours builds: X along the segment, Y the outward
 // normal, Z up at the grab point. Only the ledge lookahead is ported; the others count action 404 as unported.
-// 0x753D30: the pillar lookahead (markup flag 0x10), limb class 5 (up, property 499 = 450) / 6 (down, 451) [O].
-// The pillar's z extent: 0x6F94F0 / 0x7347C0 = the higher / lower z of its first and last point, less / plus the
-// markup-class record's +0x98 / +0x9A (0x5D5930 -> 0x5D57A0: flag 0x10 = Lara data +0x590's record; 22 / 284) and
-// 0.3164. Up: the grab point (+0xCA8) over the top -> 4; down: at or under the bottom -> 4. Then 0x70B5A0 casts in her
-// root bone's frame (instance +0x90), moved by -row1 x (s - Lara data +0x7E0) (0x753390), from local z +0x7F6 to
-// +0x7F6 + +0x7F2 (up, s = +0x7F4) or +0x7FC to +0x7FC - +0x7F8 (down, s = +0x7FA): a hit -> 2 (up) / 1 (down).
-// 0x7538D0 (the hit's ledge point into player +0xEC0..+0xECC) is not ported (counted as action 404's).
+// 0x753D30 Ledge_PillarLookahead: the pillar lookahead (markup flag 0x10), limb class 5 (up, property 499 = 450) / 6 (down, 451) [O].
+// The pillar's z extent: 0x6F94F0 MarkUp_GetEndpointMaxZ / 0x7347C0 MarkUp_GetEndpointMinZ = the higher / lower z of its first and last point, less / plus the
+// markup-class record's +0x98 startInset / +0x9A endInset (0x5D5930 Player_GetLedgeMarkupClassRecord -> 0x5D57A0 Markup_GetClassRecord: flag 0x10 = Lara data +0x590 pillarMarkupClassRecord's record; 22 / 284) and
+// 0.3164. Up: the grab point (+0xCA8) over the top -> 4; down: at or under the bottom -> 4. Then 0x70B5A0 Player_CastLineQuery casts in her
+// root bone's frame (instance +0x90 segmentMatrices), moved by -row1 x (s - Lara data +0x7E0 pillarLookahead7E0) (0x753390 Pillar_BackwardOffset), from local z +0x7F6 handHeight to
+// +0x7F6 + +0x7F2 pillarUpCastLength (up, s = +0x7F4 pillarUpCastS) or +0x7FC to +0x7FC - +0x7F8 pillarDownCastLength (down, s = +0x7FA pillarDownCastS): a hit -> 2 (up) / 1 (down).
+// 0x7538D0 Pillar_StoreHitLedgePoint (the hit's ledge point into player +0xEC0..+0xECC) is not ported (counted as action 404's).
 // [I] row1 of the bone frame = backward (-forward): her hands are at local -y (AnimLibrary::hangHandOffset).
 int pillarLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a, int lc) {
     if (lc != 5 && lc != 6) return 0;
@@ -618,18 +618,18 @@ int pillarLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a, int lc
         const glm::vec3 o = ctx.rootBone() - back * (s - float(pd(ctx, 0x7E0)));
         if (ctx.playerRay(o + glm::vec3(0, 0, from), o + glm::vec3(0, 0, from + reach))) {
             bits |= lc == 5 ? 2 : 1;
-            ++ctx.chart().stats.unportedActions[404]; // 0x7538D0
+            ++ctx.chart().stats.unportedActions[404]; // 0x7538D0 Pillar_StoreHitLedgePoint
         }
     }
     return bits;
 }
 
-// 0x744920: the ladder lookahead (markup flag 0x400000), limb class 5 (up) / 6 (down) [O]. The rung she holds
-// (0x72B8C0: her root's depth under the top point less Lara data float +0x784, over the spacing +0x770, rounded) and
-// the rung count (0x734B70: trunc(trunc(the first segment's length) / spacing) + 1), as Traverse.cpp places her on
-// them; up: rung < 1 -> 4; down: rung >= count - byte +0x774 -> 4. Then the pillar's cast (0x70B5A0 in her root
-// bone's frame, moved by -row1 x s): up s = +0x78C from local z +0x78E to +0x78E + +0x78A, down s = +0x792 from
-// +0x794 to +0x794 - +0x790; a hit returns 2 (up) / 1 (down) alone, the rung-end 4 dropped [O: 0x744920's early return].
+// 0x744920 Chart_LadderLookahead: the ladder lookahead (markup flag 0x400000), limb class 5 (up) / 6 (down) [O]. The rung she holds
+// (0x72B8C0 Ladder_NearestRungRootToRoot: her root's depth under the top point less Lara data float +0x784 ladderRungTopOffset, over the spacing +0x770 ladderRungSpacing, rounded) and
+// the rung count (0x734B70 Ladder_GetRungCount: trunc(trunc(the first segment's length) / spacing) + 1), as Traverse.cpp places her on
+// them; up: rung < 1 -> 4; down: rung >= count - byte +0x774 ladderRungCountTrim -> 4. Then the pillar's cast (0x70B5A0 Player_CastLineQuery in her root
+// bone's frame, moved by -row1 x s): up s = +0x78C ladderUpCastS from local z +0x78E to +0x78E + +0x78A ladderUpCastLength, down s = +0x792 ladderDownCastS from
+// +0x794 to +0x794 - +0x790 ladderDownCastLength; a hit returns 2 (up) / 1 (down) alone, the rung-end 4 dropped [O: 0x744920 Chart_LadderLookahead's early return].
 int ladderLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a, int lc) {
     if (lc != 5 && lc != 6) return 0;
     const auto seg = ctx.markupSegment(a.markup, 0);
@@ -652,17 +652,17 @@ int ladderLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a, int lc
     return bits;
 }
 
-// 0x7327F0: the beam / hurdle lookahead (markup flag 0x10000) [O decomp]. d = property 561 (0x231, default 200),
-// negated with player +0xED0 == 2 and again for limb class (0x787EF0 on property 499) 2 / 6. 0x5D0090 walks the
-// markup from the grip (+0xC98) |d| along it in d's direction (segment by segment, 0x6FE790): reaching the last point
-// records an end (type 1) at the walked distance; at each vertex on the way 0x5C9170 (markups whose flags meet
+// 0x7327F0 Markup_BeamHurdleLookahead: the beam / hurdle lookahead (markup flag 0x10000) [O decomp]. d = property 561 (0x231, default 200),
+// negated with player +0xED0 == 2 and again for limb class (0x787EF0 PlayerChart_GetLimbClassP499 on property 499) 2 / 6. 0x5D0090 MarkUp_WalkForEvents walks the
+// markup from the grip (+0xC98) |d| along it in d's direction (segment by segment, 0x6FE790 Markup_NextSegmentIndex): reaching the last point
+// records an end (type 1) at the walked distance; at each vertex on the way 0x5C9170 Markup_ClassifyVertexCorner (markups whose flags meet
 // 0x4B010000) compares the 2-D directions of the segment left and the next: |cross| > 0.5 records a corner (type 2 for
 // a negative cross, 3 positive) there and ends the walk [O decomp; I: the cross's operand order, so 2 / 3 may be
-// swapped]. Joints are within one markup (0x6FE790's next segment), so ours' markup data has them. A record nearer
-// than the markup-class record's +0x9A (0x5D57A0: Lara data +0x5BC for 0x10000) sets 4 (an end) / 0x18 (types 2..6);
+// swapped]. Joints are within one markup (0x6FE790 Markup_NextSegmentIndex's next segment), so ours' markup data has them. A record nearer
+// than the markup-class record's +0x9A (0x5D57A0 Markup_GetClassRecord: Lara data +0x5BC beamClassRecord for 0x10000) sets 4 (an end) / 0x18 (types 2..6);
 // the first record's distance -> agent +0xF4 (else d).
-// Then two player rays (0x493330, flags 0x2C19E7) from her position raised by Lara data +0xE90, d along her facing
-// (-row1 of instance +0x90) and d backward: a forward hit sets 1 (only within 126.42 when past +0xF4, which it
+// Then two player rays (0x493330 COLLIDE_RayQuery, flags 0x2C19E7) from her position raised by Lara data +0xE90 rayHeightOffset, d along her facing
+// (-row1 of instance +0x90 segmentMatrices) and d backward: a forward hit sets 1 (only within 126.42 when past +0xF4, which it
 // otherwise shortens); a backward hit within +0xF8 shortens it.
 int beamLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
     const auto& d = ctx.chart().charts();
@@ -670,7 +670,7 @@ int beamLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
     float signedD = dist;
     if (ctx.playerInt(0xED0) == 2) signedD = -signedD;
     const int p499 = propI(ctx, 0x1F3, 0);
-    if (p499 == 0x19B || p499 == 0x19F || p499 == 0x1C3) signedD = -signedD; // 0x787EF0 -> 2 / 6
+    if (p499 == 0x19B || p499 == 0x19F || p499 == 0x1C3) signedD = -signedD; // 0x787EF0 PlayerChart_GetLimbClassP499 -> 2 / 6
     int16_t r9A = 0;
     if (const auto r = d.pointer(d.dataOffset + 0x5BC); r && size_t(*r) + 0x9C <= d.bytes.size())
         std::memcpy(&r9A, d.bytes.data() + *r + 0x9A, 2);
@@ -678,7 +678,7 @@ int beamLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
     float& f8 = ctx.agentFloat(0xF8);
     f4 = f8 = dist;
     int bits = 0;
-    // 0x5D0090: the end of the markup within |d|
+    // 0x5D0090 MarkUp_WalkForEvents: the end of the markup within |d|
     const int count = ctx.markupSegmentCount(a.markup);
     int seg = roundI(std::floor(a.param));
     if (signedD != 0 && count > 0 && seg >= 0 && seg < count) {
@@ -697,7 +697,7 @@ int beamLookahead(ChartContext& ctx, const ChartContext::MarkupSlot& a) {
                 f4 = walked;
                 break;
             }
-            if (a.flags & 0x4B010000u) { // 0x5C9170 at the vertex between seg and next
+            if (a.flags & 0x4B010000u) { // 0x5C9170 Markup_ClassifyVertexCorner at the vertex between seg and next
                 const auto n = ctx.markupSegment(a.markup, next);
                 if (n) {
                     const glm::vec2 u0 = glm::vec2(s->second - s->first) * dir, u1 = glm::vec2(n->second - n->first) * dir;
@@ -745,27 +745,27 @@ void markupContactProbe(ChartContext& ctx) {
     if (limbClass(ctx) != 0) {
         if ((m & 0x40000000) != 0) {
             const auto shelf = ctx.ledgeShelf(a.markup, a.param);
-            if (propI(ctx, 0x1F1) == 628 && shelf.value_or(false)) ++ctx.chart().stats.unportedActions[404]; // 0x74BCF0
+            if (propI(ctx, 0x1F1) == 628 && shelf.value_or(false)) ++ctx.chart().stats.unportedActions[404]; // 0x74BCF0 Ledge_WallHugShelfLookahead
             else bits |= ledgeLookahead(ctx, a);
         } else if ((m & 0x400000) != 0) {
             bits |= ladderLookahead(ctx, a, limbClass(ctx));
         } else if ((m & 0x10000) != 0) {
             bits |= beamLookahead(ctx, a);
         } else if ((m & 0x1000000) != 0) {
-            ++ctx.chart().stats.unportedActions[404]; // 0x7337F0
+            ++ctx.chart().stats.unportedActions[404]; // 0x7337F0 Pole_MarkupLookahead
         } else if (m & 0x10) {
             bits |= pillarLookahead(ctx, a, limbClass(ctx));
         } else if (m & 0x8000000) {
-            ++ctx.chart().stats.unportedActions[404]; // 0x741720 -> 0x74B640
+            ++ctx.chart().stats.unportedActions[404]; // 0x741720 Markup_IsSegment0Upright -> 0x74B640 Hold_MarkupLookahead
         }
     }
-    if (m & 0x8000) ++ctx.chart().stats.unportedActions[404]; // 0x72AD70
+    if (m & 0x8000) ++ctx.chart().stats.unportedActions[404]; // 0x72AD70 Box_MarkupLookahead
     out = (out & ~0x3F) | bits;
 }
 
-// 0x76D010: per-class attach init. Ledges (0x40000000) and boxes (0x8000): the hang clearance class 0x74E290 ->
-// player +0xEDC (ours: ChartContext::ledgeClearanceClass). Ladders 0x7352A0, holds 0x7352A0 + 0x741740, hurdles
-// (0x10000: agent +0x3E4 = 0x73E610) and poles 0x7343F0 are not ported (counted as action 420's).
+// 0x76D010 PlayerChart_MarkupAttachInit: per-class attach init. Ledges (0x40000000) and boxes (0x8000): the hang clearance class 0x74E290 Player_ComputeHangClearanceClass ->
+// player +0xEDC clearanceResult (ours: ChartContext::ledgeClearanceClass). Ladders 0x7352A0 Ladder_AttachInit, holds 0x7352A0 + 0x741740 Markup_AttachInitHold, hurdles
+// (0x10000: agent +0x3E4 = 0x73E610 Hurdle_AttachProbeClear) and poles 0x7343F0 Markup_AttachInitPole are not ported (counted as action 420's).
 void markupAttachInit(ChartContext& ctx) {
     const auto a = ctx.attachedMarkup();
     if (!a) return;
@@ -787,14 +787,14 @@ void attachChartMarkup(ChartContext& ctx, const ChartContext::MarkupSlot& slot) 
     if (!ctx.chartAttached || !slot) return;
     detachChartMarkup(ctx);
     ctx.chartAttached = slot;
-    // 0x707730 / 0x707530 then copy the search block and clear the jump target (+0xA64 = 0): the chart's own target
+    // 0x707730 PlayerAttach_SetMarkup / 0x707530 MarkUpAttach_SetTargetAndClearJump then copy the search block and clear the jump target (+0xA64 jumpTarget = 0): the chart's own target
     // goes, and the game's target (the same markup, until the game drops it) counts as handed on.
     clearChartTarget(ctx);
     ctx.handedTarget = slot.markup;
 }
 
-// 0x744E90: one ray in the frame `rows` (x along the edge, y the edge's outward normal, z up, origin) from (lat, 90, h)
-// to (lat, -Lara data +0x6E6, h), h = +0x6E4 - +0x252 (0x4935F0, ray flags 0x2C19E7): a hit = a wall under the hang.
+// 0x744E90 Chart_RayWallUnderHang: one ray in the frame `rows` (x along the edge, y the edge's outward normal, z up, origin) from (lat, 90, h)
+// to (lat, -Lara data +0x6E6 hangWallRayDist, h), h = +0x6E4 velocityScale - +0x252 hangHeight (0x4935F0 Collision_CastSegment, ray flags 0x2C19E7): a hit = a wall under the hang.
 namespace {
 bool braceRay(ChartContext& ctx, glm::vec3 e, glm::vec3 n, glm::vec3 o, float lat) {
     const float h = float(pd(ctx, 0x6E4)) - float(pd(ctx, 0x252));
@@ -802,7 +802,7 @@ bool braceRay(ChartContext& ctx, glm::vec3 e, glm::vec3 n, glm::vec3 o, float la
     const glm::vec3 a = o + e * lat + n * 90.0f + up * h, b = o + e * lat - n * float(pd(ctx, 0x6E6)) + up * h;
     return bool(ctx.playerRay(a, b));
 }
-// The frame 0x74F480 builds on a segment: n = the horizontal edge direction turned -90 degrees (0x49C8B0), e =
+// The frame 0x74F480 Ledge_ProbeBraceWall builds on a segment: n = the horizontal edge direction turned -90 degrees (0x49C8B0 Vec2_RotateByAngle), e =
 // cross(n, up), up = cross(e, n).
 void braceFrame(glm::vec3 d, glm::vec3& e, glm::vec3& n) {
     glm::vec2 h(d.x, d.y);
@@ -815,7 +815,7 @@ void braceFrame(glm::vec3 d, glm::vec3& e, glm::vec3& n) {
 std::optional<bool> ledgeBrace(ChartContext& ctx, const ChartContext::MarkupSlot& m) {
     const int count = ctx.markupSegmentCount(m.markup);
     if (count <= 0 || !ctx.hasCollision()) return std::nullopt;
-    const bool closed = m.flags & 4; // markup +0x28 bit 2: the polyline wraps
+    const bool closed = m.flags & 4; // markup +0x28 flags_28 bit 2: the polyline wraps
     const int seg = std::clamp(int(std::floor(m.param)), 0, count - 1);
     const float f = m.param - std::floor(m.param);
     int other = seg;
@@ -837,7 +837,7 @@ std::optional<bool> ledgeBrace(ChartContext& ctx, const ChartContext::MarkupSlot
         const glm::vec3 back2 = glm::normalize(so->first - so->second) * 40.0f;
         return braceRay(ctx, e2, n2, forward ? p - back2 : p + back2, 0);
     }
-    // limb class 4 (right) on the last segment / 3 (left) on the first: the ray moves up to Lara data +0x704 toward the
+    // limb class 4 (right) on the last segment / 3 (left) on the first: the ray moves up to Lara data +0x704 braceRayShift toward the
     // end, at most 0.8 of what is left of the segment
     float lat = 0;
     const float len = glm::length(s->second - s->first);
@@ -847,27 +847,27 @@ std::optional<bool> ledgeBrace(ChartContext& ctx, const ChartContext::MarkupSlot
     return braceRay(ctx, e, n, p, lat);
 }
 
-// 0x74C8D0 [O: decomp + disasm 0x74C9D6..0x74D38B]. With alt (0x1A4) it re-attaches +0xC94 at +0xC98 and returns
+// 0x74C8D0 Chart_PoleAttachSetter [O: decomp + disasm 0x74C9D6..0x74D38B]. With alt (0x1A4) it re-attaches +0xC94 at +0xC98 and returns
 // before the VM byte and the mirror (0x74D282): nothing here changes. Else:
-//  - d = the jump target point (+0x9F0) - her root, flattened, when a markup was attached (then detached, 0x6FDBE0);
-//    0x707B90 attaches the jump target (attachChartMarkup).
-//  - 0x733690: f = her facing (model -Y, flattened), s = the first segment's flattened direction; dot = s.f (1 when f
-//    is degenerate); along = |dot| >= cos(Lara data float +0x740 degrees). d degenerate (0x49AFA0) -> d = f.
-//  - properties 430 / 431 (0x6EEF00 mode 2, false when absent): +0x344 = !431 && (430 || !along).
-//  - +0x344 = 0: n = the markup normal (+0xCB0), its xy negated when n.d >= 0 (+0xED0 = 1, else 2); +0x345 = 0.
-//    +0x344 = 1: n = +0xCC0 (0x6FE7E0: a horizontal pole's cross(segment, up), 0x72B4A0), negated when n.d > 0;
-//    +0x345 = 0 when (stick magnitude < Lara data float +0x748 and player +0xEE8 == 0) or the jump query profile
-//    (+0xA84, 0x6F1950) has +0x2C flag 0x100 or 0x80, else 1.
+//  - d = the jump target point (+0x9F0 jumpTargetPoint) - her root, flattened, when a markup was attached (then detached, 0x6FDBE0 Player_DetachMarkup);
+//    0x707B90 Player_AttachJumpTargetMarkup attaches the jump target (attachChartMarkup).
+//  - 0x733690 ChartMarkup_IsFacingAlongSegment: f = her facing (model -Y, flattened), s = the first segment's flattened direction; dot = s.f (1 when f
+//    is degenerate); along = |dot| >= cos(Lara data float +0x740 alongAngleDeg degrees). d degenerate (0x49AFA0 Vec3_IsZero) -> d = f.
+//  - properties 430 / 431 (0x6EEF00 Chart_GetCurrentStateBoolProp mode 2, false when absent): +0x344 = !431 && (430 || !along).
+//  - +0x344 = 0: n = the markup normal (+0xCB0 markupNormal), its xy negated when n.d >= 0 (+0xED0 braceSide = 1, else 2); +0x345 = 0.
+//    +0x344 = 1: n = +0xCC0 hangSideNormal (0x6FE7E0 Markup_GetNormal: a horizontal pole's cross(segment, up), 0x72B4A0 MarkUp_PoleSideNormal), negated when n.d > 0;
+//    +0x345 = 0 when (stick magnitude < Lara data float +0x748 braceStickThreshold and player +0xEE8 badAttach == 0) or the jump query profile
+//    (+0xA84 jumpQuery, 0x6F1950 Player_GetQueryProfile) has +0x2C flag 0x100 or 0x80, else 1.
 //  - side = cross(up, n).d: > 0.15 mirror on; < -0.15 off (for +0x344 = 0; for 1 only when not > 0.15 and < -0.15:
-//    off), else the mirror stays. [I] the pole branch of 0x6FE7E0 for flag 0x8000000 takes 0x72B4A0 when 0x733F60
-//    accepts it (pitch within *(0xE7EE50)+0x184 [U]); horizontal poles assumed accepted.
+//    off), else the mirror stays. [I] the pole branch of 0x6FE7E0 Markup_GetNormal for flag 0x8000000 takes 0x72B4A0 MarkUp_PoleSideNormal when 0x733F60 Markup_IsLevelEnough
+//    accepts it (pitch within *(0xE7EE50 g_GlobalInfo)+0x184 [U]); horizontal poles assumed accepted.
 // Not ported (counted as action 230's): the heading targets +0xCDC / agent +0x244 / +0x234, the +0x1250 / +0x1260
-// frames, 0x74BF90's helper object, +0xCC0 for markups other than horizontal poles.
+// frames, 0x74BF90 PrimAirAttachAnimTarget::PrimAirAttachAnimTarget's helper object, +0xCC0 for markups other than horizontal poles.
 void poleAttachSetter(ChartContext& ctx, bool alt) {
     ChartRuntime& rt = ctx.chart();
     if (alt) return;
     const auto prev = ctx.attachedMarkup();
-    const auto t = chartJumpTarget(ctx); // +0xA64: the chart's own target in drive mode (the take-off query's)
+    const auto t = chartJumpTarget(ctx); // +0xA64 jumpTargetMarkup: the chart's own target in drive mode (the take-off query's)
     glm::vec2 d(0);
     if (prev && t) d = glm::vec2(t.point - ctx.position());
     if (t) attachChartMarkup(ctx, t);
@@ -915,14 +915,14 @@ void poleAttachSetter(ChartContext& ctx, bool alt) {
     else if (side < -0.15f) rt.setMirror(false);
 }
 
-// 0x74C110: action 230's class-625 setter (a beam, MUD 0xB010000) [O decomp]. With a jump target (+0xA64) it detaches
-// the old markup (0x6FDBE0) and attaches the target (0x707B90); without one it keeps the attached markup. On a
-// 0xB010000 markup: segment floor(+0xC98), its flat direction d; facing = her heading (instance +0x38) when the markup
-// held before was neither a ledge (0x40000000) nor 0xB010000 - for those it adds 0x6EB630's side / the camera record's
-// +0x10 [U: counted as action 230's]; dot(facing, d) >= 0: +0xED0 1, +0xCDC 0, else 2 / pi and d reversed; agent +0x360
-// = the segment, +0x35C = the angle of d (ours: wrapPi(yaw + +0xCDC), as 0x72A5F0); +0xCB0 = d, +0xCC0 = d x up. The
-// alignment onto the beam (0x74BF90 / 0x741130 / 0x6F0FF0) is the drive's attach blend (not here). Unlike 0x72A5F0
-// it draws no random numbers, so 0x742770 finds +0x360 already on the segment (Wine h759: no 0x72A5F0 draws, the beam
+// 0x74C110 Chart_BeamAttachSetter: action 230's class-625 setter (a beam, MUD 0xB010000) [O decomp]. With a jump target (+0xA64) it detaches
+// the old markup (0x6FDBE0 Player_DetachMarkup) and attaches the target (0x707B90 Player_AttachJumpTargetMarkup); without one it keeps the attached markup. On a
+// 0xB010000 markup: segment floor(+0xC98 gripParam), its flat direction d; facing = her heading (instance +0x38) when the markup
+// held before was neither a ledge (0x40000000) nor 0xB010000 - for those it adds 0x6EB630 Player_GetSupportFoot's side / the camera record's
+// +0x10 [U: counted as action 230's]; dot(facing, d) >= 0: +0xED0 beamFacing 1, +0xCDC beamFacing2 0, else 2 / pi and d reversed; agent +0x360
+// = the segment, +0x35C = the angle of d (ours: wrapPi(yaw + +0xCDC), as 0x72A5F0 BeamController_InitFacing); +0xCB0 markupDownhill = d, +0xCC0 markupNormal = d x up. The
+// alignment onto the beam (0x74BF90 PrimAirAttachAnimTarget::PrimAirAttachAnimTarget / 0x741130 AnimTarget_SetAlignmentTarget / 0x6F0FF0 AnimTarget_Install) is the drive's attach blend (not here). Unlike 0x72A5F0 BeamController_InitFacing
+// it draws no random numbers, so 0x742770 BalanceController_Update finds +0x360 already on the segment (Wine h759: no 0x72A5F0 BeamController_InitFacing draws, the beam
 // angle +0x35C 4.712 from S935's first tick).
 void beamAttachSetter(ChartContext& ctx) {
     ChartRuntime& rt = ctx.chart();
@@ -947,15 +947,15 @@ void beamAttachSetter(ChartContext& ctx) {
     ctx.playerFloat(0xCC0) = d.y, ctx.playerFloat(0xCC4) = -d.x, ctx.playerFloat(0xCC8) = 0; // (d.x, d.y, 0) x (0, 0, 1)
 }
 
-// 0x752870 [O: decomp]: the hold's points p0..p2 (0x5C3AA0 / MarkUpBox_GetSegmentPos 0..2) and 0x6EBEF0's box (origin O,
-// extent vectors along a2 = a1 x n and a1 = unit(n x up), n the hold's normal 0x5C3CC0). +0xCE0..+0xCEC = 0, +0xCE8 =
+// 0x752870 PlayerAttach_HoldGripSetter [O: decomp]: the hold's points p0..p2 (0x5C3AA0 MarkUp_GetSegmentEnds / MarkUpBox_GetSegmentPos 0..2) and 0x6EBEF0 MarkUp_ComputeBox's box (origin O,
+// extent vectors along a2 = a1 x n and a1 = unit(n x up), n the hold's normal 0x5C3CC0 MarkUpBox_GetNormal). +0xCE0..+0xCEC = 0, +0xCE8 =
 // 316.05. Then:
-//  - p1.z <= p2.z: +0xC98 = 1.99999 (0x3FFFFCB9), +0xCA0 = p2; mode 0 (`high` false): +0xCE0 = -|O + E1 - p0|_xy;
+//  - p1.z <= p2.z: +0xC98 = 1.99999 (0x3FFFFCB9), +0xCA0 attachPoint = p2; mode 0 (`high` false): +0xCE0 grabOffset = -|O + E1 - p0|_xy;
 //  - else: +0xC98 = 1.0, +0xCA0 = p1; mode 0: +0xCE0 = |O - p0|_xy.
-// Mode 0 also sets +0xCE8 = (+0xCA0 - p0).z + 158.025 (0x432190 [I: read as the z difference]). +0xCC0 = n, +0xCDC = 0.
+// Mode 0 also sets +0xCE8 landImpulseDuration = (+0xCA0 - p0).z + 158.025 (0x432190 Vector3_Length [I: read as the z difference]). +0xCC0 = n, +0xCDC = 0.
 // The pin then holds root = +0xCA0 - her rotation x +0xCE0: her left x +0xCE0 and the grip less +0xCE8 in z, i.e. 158.025
 // under p0 [O, checked: Wine cc_dice_* on hold 898: p2 branch, |O + E1 - p0|_xy 76.6, her root 2166.25 = 2324.2 -
-// 158.0]. n = unit(cross(p1 - p0, p2 - p0)) [I: 0x5C3CC0's own formula is not decoded; this sign gives the Wine offset,
+// 158.0]. n = unit(cross(p1 - p0, p2 - p0)) [I: 0x5C3CC0 MarkUpBox_GetNormal's own formula is not decoded; this sign gives the Wine offset,
 // the opposite one 79.2].
 void holdGrip(ChartContext& ctx, ChartContext::MarkupSlot& s, bool high) {
     const auto s0 = ctx.markupSegment(s.markup, 0), s1 = ctx.markupSegment(s.markup, 1);
@@ -988,24 +988,24 @@ void holdGrip(ChartContext& ctx, ChartContext::MarkupSlot& s, bool high) {
     }
     ctx.playerFloat(0xCC0) = n.x, ctx.playerFloat(0xCC4) = n.y, ctx.playerFloat(0xCC8) = n.z;
     ctx.playerFloat(0xCDC) = 0;
-    // 0x7512A0's alignment target (action 231 blends onto it): +0x1260 the root, the grip less 316.05 along her up when
-    // high, else point 0 less 158.025 up; +0x1270 the facing 0x70B9E0 makes from the box normal, ours the normal's
-    // heading [O: decomp 0x752870; Wine cc_dice_right S600 turns 36.48 -> 32.753 = heading of hold 898's normal over its
+    // 0x7512A0 Ledge_HoldAttach's alignment target (action 231 blends onto it): +0x1260 alignTarget the root, the grip less 316.05 along her up when
+    // high, else point 0 less 158.025 up; +0x1270 targetRotation the facing 0x70B9E0 Player_FacingFromNormal makes from the box normal, ours the normal's
+    // heading [O: decomp 0x752870 PlayerAttach_HoldGripSetter; Wine cc_dice_right S600 turns 36.48 -> 32.753 = heading of hold 898's normal over its
     // 10 frames]
     const glm::vec3 root = high ? s.point - glm::vec3(0, 0, 316.05002f) : p0 - glm::vec3(0, 0, 158.02501f);
     ctx.playerFloat(0x1260) = root.x, ctx.playerFloat(0x1264) = root.y, ctx.playerFloat(0x1268) = root.z;
     ctx.playerFloat(0x1270) = std::atan2(n.y, n.x);
 }
 
-// 0x752870's entry: the markup 0x72AFB0 picks (the jump target; ours: else the attached one), only a hold (MUD
-// 0x8000); the attach (0x7512A0) and its alignment onto the grip are the drive's.
+// 0x752870 PlayerAttach_HoldGripSetter's entry: the markup 0x72AFB0 PlayerChart_PickHoldMarkup picks (the jump target; ours: else the attached one), only a hold (MUD
+// 0x8000); the attach (0x7512A0 Ledge_HoldAttach) and its alignment onto the grip are the drive's.
 void holdAttachSetter(ChartContext& ctx, bool high) {
     if (const auto t = chartJumpTarget(ctx); t && (t.flags & 0x8000)) attachChartMarkup(ctx, t);
     if (!ctx.chartAttached || !*ctx.chartAttached || !(ctx.chartAttached->flags & 0x8000)) return;
     holdGrip(ctx, *ctx.chartAttached, high);
 }
 
-// 602 / 611 (0x74DCD0) attach only a ladder target (MUD 0x400000): markupAttachTarget checks it.
+// 602 / 611 (0x74DCD0 LadderRungAlignAnimTarget) attach only a ladder target (MUD 0x400000): markupAttachTarget checks it.
 bool attachTargetClass(int cls) {
     switch (cls) {
     case 600: case 601: case 602: case 603: case 605: case 606: case 610: case 611: case 614: case 621: case 624: case 625:
@@ -1018,13 +1018,13 @@ namespace {
 
 // ---- actions ----
 
-// 0x749980 / 0x749A10 / 0x749AD0: the clamped blend axes.
+// 0x749980 Markup_HeightBlend01 / 0x749A10 Blend_HorizDistSpanSigned / 0x749AD0 Blend_HorizDistSpan01: the clamped blend axes.
 float span01(float v, float a, float b) { return b == a ? 0.0f : std::clamp((v - a) / (b - a), 0.0f, 1.0f); }
 float spanSigned(float v, float a, float lo, float hi) { return hi < lo ? 0.0f : hi == lo ? 0.0f : std::clamp((v - a) / (hi - lo), -1.0f, 1.0f); }
 
-// Action 213 preenter / prereenter 0x749CD0: the hurdle-over clip's blend from the attached grab point (+0xCA0) to the
-// jump target point (+0x9F0): x by their horizontal distance (properties 230 / 231, or signed with 229 > 0), y by the
-// target's height over her (233 / 234) [O]. The point is +0x9F0 as it stands: the attach (action 236, the same state)
+// Action 213 preenter / prereenter 0x749CD0 PSCAF_HurdleOverBlendParams_PreEnter: the hurdle-over clip's blend from the attached grab point (+0xCA0) to the
+// jump target point (+0x9F0 jumpTargetPoint): x by their horizontal distance (properties 230 / 231, or signed with 229 > 0), y by the
+// target's height over her (233 / 234) [O]. The point is +0x9F0 jumpTargetPoint as it stands: the attach (action 236, the same state)
 // has cleared the target but not its point (chartTargetPoint) [O].
 void hurdleOverBlend(ChartContext& ctx, uint16_t) {
     const float p229 = propF(ctx, 229), p230 = propF(ctx, 230), p231 = propF(ctx, 231), p233 = propF(ctx, 233), p234 = propF(ctx, 234);
@@ -1034,9 +1034,9 @@ void hurdleOverBlend(ChartContext& ctx, uint16_t) {
     ctx.animBlend.y = span01(b.z - ctx.position().z - p233, 0, p234 - p233);
 }
 
-// Action 232 preenter / prereenter 0x749E90 (with a jump target and an attached markup): blend x as 0x749A10 over
-// properties 230 / 229 / 231, then detach (0x6FDBE0: player +0xEA0 / +0xEA4 the markup and param left) and attach the
-// jump target (0x707B90: +0xC94 / +0xC98 / +0xCA0), chart-side (attachChartMarkup).
+// Action 232 preenter / prereenter 0x749E90 PSCAF_HurdleReattachToJumpTarget_PreEnter (with a jump target and an attached markup): blend x as 0x749A10 Blend_HorizDistSpanSigned over
+// properties 230 / 229 / 231, then detach (0x6FDBE0 Player_DetachMarkup: player +0xEA0 detachedMarkup / +0xEA4 attachedMarkupParam the markup and param left) and attach the
+// jump target (0x707B90 Player_AttachJumpTargetMarkup: +0xC94 attachedMarkup / +0xC98 gripParam / +0xCA0 attachPoint), chart-side (attachChartMarkup).
 void hurdleReattach(ChartContext& ctx, uint16_t) {
     const auto a = ctx.attachedMarkup();
     const auto t = ctx.jumpTarget();
@@ -1046,11 +1046,11 @@ void hurdleReattach(ChartContext& ctx, uint16_t) {
     attachChartMarkup(ctx, t);
 }
 
-// 0x72A5F0: the beam controller (agent +0x358): which way she faces along the attached segment floor(+0xC98)
-// (player +0xED0 1 along / 2 against, +0xCDC 0 / pi), the beam angle +0x35C = wrap(segment yaw + +0xCDC), segment
-// +0x360. When the angle changes: +0x37C wobble delay = Lara data +0xEC8 (property 912 present), +0x368 / +0x36C =
-// random in [+0xEA4, +0xEA6] / [+0xEA8, +0xEAA], +0x384 wobble rate random in [+0xE9C, +0xEA0] degrees with a random
-// sign (+0x3BC), +0x388 = 0. [I] the random draws come from our own generator.
+// 0x72A5F0 BeamController_InitFacing: the beam controller (agent +0x358): which way she faces along the attached segment floor(+0xC98)
+// (player +0xED0 beamFacing 1 along / 2 against, +0xCDC 0 / pi), the beam angle +0x35C beamAngle = wrap(segment yaw + +0xCDC), segment
+// +0x360 beamSegment. When the angle changes: +0x37C beamWobbleDelay wobble delay = Lara data +0xEC8 beamWobbleDelayInit (property 912 present), +0x368 beamWobbleA / +0x36C beamWobbleB =
+// random in [+0xEA4, +0xEA6 beamWobbleAMax] / [+0xEA8 detachReason, +0xEAA beamWobbleBMax], +0x384 beamWobbleRate wobble rate random in [+0xE9C beamWobbleRateMin, +0xEA0] degrees with a random
+// sign (+0x3BC beamWobbleSign), +0x388 beamWobblePhase = 0. [I] the random draws come from our own generator.
 bool beamFacing(ChartContext& ctx) {
     const auto a = ctx.attachedMarkup();
     if (!a) return false;
@@ -1081,18 +1081,18 @@ bool beamFacing(ChartContext& ctx) {
     return true;
 }
 
-// 0x743900 (thiscall on the beam controller agent +0x358; disassembled 0x743900..0x74430D [O]): the per-tick balance
-// steer. Fields: +0x358 the beam heading in [0, 2pi) after a turn-around, +0x35C the beam angle, +0x3A0 the lean,
-// +0x3A4 the walk amount, +0x3A8 the target off the beam angle, +0x3B4 the held heading; the layer (instance +0x280 ->
+// 0x743900 BeamController_BalanceSteer (thiscall on the beam controller agent +0x358; disassembled 0x743900..0x74430D [O]): the per-tick balance
+// steer. Fields: +0x358 beamController the beam heading in [0, 2pi) after a turn-around, +0x35C the beam angle, +0x3A0 candidateMarkup the lean,
+// +0x3A4 candidateParam the walk amount, +0x3A8 beamTargetOffset the target off the beam angle, +0x3B4 beamHeldHeading the held heading; the layer (instance +0x280 animComponent_280 ->
 // +0x14) mirror bit +0xF4 0x20 (ChartRuntime mirror) and blend parameters +0x8C / +0x90.
-//  1. want = the mirror bit; prop 0x227 (bool) p227; idle = Lara data byte +0xE94 & 0x10 and the stick magnitude
-//     (0xFADFB0 -> +0xB0 -> +0x18) == 0.
+//  1. want = the mirror bit; prop 0x227 (bool) p227; idle = Lara data byte +0xE94 balanceFlags & 0x10 and the stick magnitude
+//     (0xFADFB0 g_PlayerControl -> +0xB0 -> +0x18) == 0.
 //  2. init: +0x3A0 = +0x3A4 = 0, the blend 0 / 0, +0x3B4 = her heading; dh = wrap(heading - beam angle):
 //     dh < -0.1 -> want on, dh > 0.1 -> off.
 //  3. +0x3B4 = the stick's world heading (+0x8) while the stick is off zero; target = p227 || idle ? wrap(beam angle)
 //     : +0x3B4 -> agent +0x28 (the heading target); +0x3A8 = wrap(target - beam angle); Wb = wrap(beam angle),
-//     d = wrap(wrap(target) - Wb); with combat aim flags (player +0x504 -> +0x1FC bit 9 / 10) the target is the aim
-//     point player +0x800 instead (0x49F030 [I: ours the heading from her to it]).
+//     d = wrap(wrap(target) - Wb); with combat aim flags (player +0x504 weaponData -> +0x1FC bit 9 / 10) the target is the aim
+//     point player +0x800 targetPoint instead (0x49F030 Math_HeadingToPoint [I: ours the heading from her to it]).
 //  4. rate = 0.1 x timeMult, or prop 0xD1 x timeMult (at most 1) when prop 0xD1 > 0; prev = +0x3A4;
 //     e = wrap(heading - Wb).
 //  5. 1.5808 < |d| < 2.0944, (1 - rate) <= |prev|, |prev| > 0.5 and |e| < 0.01: turn around: heading = beam angle + pi
@@ -1204,7 +1204,7 @@ void beamBalance(ChartContext& ctx, bool init) {
     }
 }
 
-// Action 205 enter 0x75D600: 0x72A5F0, then 0x743900 with init (beamBalance). Update: 0x743900 (beamBalance). Exit
+// Action 205 enter 0x75D600: 0x72A5F0 BeamController_InitFacing, then 0x743900 BeamController_BalanceSteer with init (beamBalance). Update: 0x743900 (beamBalance). Exit
 // 0x754F60 clears the blend.
 void beamSteerEnter(ChartContext& ctx, uint16_t) {
     beamFacing(ctx);
@@ -1214,18 +1214,18 @@ void beamSteerEnter(ChartContext& ctx, uint16_t) {
 void beamSteerUpdate(ChartContext& ctx, uint16_t) { beamBalance(ctx, false); }
 void clearBlend(ChartContext& ctx, uint16_t) { ctx.animBlend = glm::vec2(0); }
 
-// Action 301 PSCAF_BalanceWobble on the beam controller B = agent +0x358 (enter 0x742330, reenter 0x72A510, update
-// 0x742770, exit 0x72A5E0; Ghidra decompile W/chart/ghidra/B/00742770 [O]). B fields (offsets from B): +4 the beam
-// angle, +8 the segment, +0xC the clock, +0x10 / +0x14 the wobble re-roll timers, +0x18 the stick-held clock, +0x1C
-// the off-balance clock, +0x20 the balanced clock, +0x24 the wobble delay, +0x28, +0x2C the wobble rate, +0x30 the
-// wobble angle, +0x34 the error, +0x38, +0x3C the lean target, +0x40 its rate, +0x44 the lean (layer +0x8C), +0x48 the
-// slope (+0x90 on type 23), +0x50 / +0x54 / +0x58 the stick sway history, +0x5C the held stick heading, +0x60 the
-// side (1 / 2), +0x64 the wobble sign, +0x65 lose balance, +0x66 the layer mirror, +0x68 the sway direction.
+// Action 301 PSCAF_BalanceWobble on the beam controller B = agent +0x358 (enter 0x742330 BalanceController_Enter, reenter 0x72A510 BalanceWobble_Reenter, update
+// 0x742770 BalanceController_Update, exit 0x72A5E0 BalanceController_Exit; Ghidra decompile W/chart/ghidra/B/00742770 [O]). B fields (offsets from B): +4 the beam
+// angle, +8 the segment, +0xC the clock, +0x10 wobbleRerollTimer0 / +0x14 wobbleRerollTimer1 the wobble re-roll timers, +0x18 stickHeldClock the stick-held clock, +0x1C
+// the off-balance clock, +0x20 balancedClock the balanced clock, +0x24 wobbleDelay the wobble delay, +0x28, +0x2C wobbleRate the wobble rate, +0x30 wobbleAngle the
+// wobble angle, +0x34 the error, +0x38, +0x3C leanTarget the lean target, +0x40 leanRate its rate, +0x44 the lean (layer +0x8C), +0x48 slope the
+// slope (+0x90 on type 23), +0x50 stickSwayHistory / +0x54 / +0x58 the stick sway history, +0x5C heldStickHeading the held stick heading, +0x60 side the
+// side (1 / 2), +0x64 wobbleSign the wobble sign, +0x65 loseBalance lose balance, +0x66 layerMirror the layer mirror, +0x68 swayDirection the sway direction.
 namespace wobble {
 float& B(ChartContext& ctx, int off) { return ctx.agentFloat(0x358 + off); }
 int& BI(ChartContext& ctx, int off) { return ctx.chart().field(0x358 + off); }
-// 0x72A430: the tuning block in Lara's data: property 521 (0x209) 404 -> +0xF4C, 401 -> +0xF88; else the attached
-// markup's type (0x5BE340) 4 / 6 -> +0xED4, 7 -> +0xF10; default +0xE98.
+// 0x72A430 Balance_GetTuningBlock: the tuning block in Lara's data: property 521 (0x209) 404 -> +0xF4C balanceTuning404, 401 -> +0xF88 balanceTuning401; else the attached
+// markup's type (0x5BE340 MarkUp_GetType) 4 / 6 -> +0xED4 attachSurfaceClass, 7 -> +0xF10 locomotionChart; default +0xE98 balanceTuningDefault.
 uint32_t block(ChartContext& ctx) {
     const int p = propI(ctx, 0x209, 0);
     if (p == 0x194) return 0xF4C;
@@ -1238,8 +1238,8 @@ uint32_t block(ChartContext& ctx) {
 }
 float tf(ChartContext& ctx, uint32_t t, uint32_t off) { return ctx.chart().charts().data<float>(t + off); }
 float ts(ChartContext& ctx, uint32_t t, uint32_t off) { return float(ctx.chart().charts().data<int16_t>(t + off)); }
-// 0x4A2B80 on the generator 0x8A9C78 (0x597780, a 55-word lagged additive generator shared by every system): uniform in
-// [lo, hi] = lo + (hi - lo) x (draw & 0x7FFFFF) / 8388607 (0x8457D0) [O]. Replay (--chart-rng) takes tru.exe's recorded
+// 0x4A2B80 Rng_RandomFloatRange on the generator 0x8A9C78 g_LaggedFibRng (0x597780 Rng_LaggedFibonacciNext, a 55-word lagged additive generator shared by every system): uniform in
+// [lo, hi] = lo + (hi - lo) x (draw & 0x7FFFFF) / 8388607 (0x8457D0 kRngMantissaScale_8388607) [O]. Replay (--chart-rng) takes tru.exe's recorded
 // draws in order (ChartContext::rngFeed); live play draws from ours' own generator [I].
 float rnd(ChartContext& ctx, float lo, float hi) {
     if (!ctx.rngFeed.empty()) {
@@ -1252,7 +1252,7 @@ float rnd(ChartContext& ctx, float lo, float hi) {
 }
 bool stickOn(ChartContext& ctx) { return ctx.stickLevel() > 0; }
 float stickYaw(ChartContext& ctx) { return yawOf(ctx.stick()); } // stick record +0x8 [I: ours' convention]
-// 0x7326D0(B, alt): the stick against the beam angle; alt: asin(sin|d| x the stick's magnitude), folded past pi/2
+// 0x7326D0 BalanceWobble_StickVsBeam(B, alt): the stick against the beam angle; alt: asin(sin|d| x the stick's magnitude), folded past pi/2
 float stickVsBeam(ChartContext& ctx, bool alt) {
     if (!stickOn(ctx)) return B(ctx, 0x50);
     const float d = wrapPi(stickYaw(ctx) - B(ctx, 4));
@@ -1262,7 +1262,7 @@ float stickVsBeam(ChartContext& ctx, bool alt) {
     return ad > kHalfPi ? -wrapPi(v + kPi) : v;
 }
 bool altStick(ChartContext& ctx) { return (ctx.chart().charts().data<uint8_t>(0xE94) >> 1) & 1; }
-// The layer's +0x8C / +0x90 by its blend type (0x742770's tail, 0x72A510): 7 x only, 23 both, 5 / 0 none, else zeroed.
+// The layer's +0x8C blendX / +0x90 blendY by its blend type (0x742770 BalanceController_Update's tail, 0x72A510 BalanceWobble_Reenter): 7 x only, 23 both, 5 / 0 none, else zeroed.
 void writeLayer(ChartContext& ctx, std::optional<float> x, std::optional<float> y) {
     const auto type = ctx.layerBlendType();
     if (!type) return;
@@ -1272,7 +1272,7 @@ void writeLayer(ChartContext& ctx, std::optional<float> x, std::optional<float> 
 }
 } // namespace wobble
 
-// 0x742330 (enter and, through 0x75E8B0, reenter's first call 0x72A510 below): reset the controller.
+// 0x742330 BalanceController_Enter (enter and, through 0x75E8B0, reenter's first call 0x72A510 BalanceWobble_Reenter below): reset the controller.
 void wobbleEnter(ChartContext& ctx, uint16_t) {
     using namespace wobble;
     ChartRuntime& rt = ctx.chart();
@@ -1313,7 +1313,7 @@ void wobbleEnter(ChartContext& ctx, uint16_t) {
     ctx.setLayerBlend(l, 0);
 }
 
-// 0x72A510 (reenter): the layer mirror flipped since: the lean and its target change sign and the layer is rewritten.
+// 0x72A510 BalanceWobble_Reenter (reenter): the layer mirror flipped since: the lean and its target change sign and the layer is rewritten.
 void wobbleReenter(ChartContext& ctx, uint16_t) {
     using namespace wobble;
     const bool m = ctx.chart().mirrored();
@@ -1327,9 +1327,9 @@ void wobbleReenter(ChartContext& ctx, uint16_t) {
     else if (*type != 5 && *type != 0) B(ctx, 0x3C) = B(ctx, 0x44) = B(ctx, 0x48) = 0, ctx.setLayerBlend(0, 0);
 }
 
-void wobbleExit(ChartContext& ctx, uint16_t) { wobble::BI(ctx, 0x65) = 0; } // 0x72A5E0
+void wobbleExit(ChartContext& ctx, uint16_t) { wobble::BI(ctx, 0x65) = 0; } // 0x72A5E0 BalanceController_Exit
 
-// 0x742770 (update): the wobble angle, the balance error, the lose-balance flag and the lean.
+// 0x742770 BalanceController_Update (update): the wobble angle, the balance error, the lose-balance flag and the lean.
 void wobbleUpdate(ChartContext& ctx, uint16_t) {
     using namespace wobble;
     ChartRuntime& rt = ctx.chart();
@@ -1367,7 +1367,7 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
         const bool sgn = BI(ctx, 0x64);
         const float w = B(ctx, 0x30);
         if (sgn ? w < -lim : w > lim) {
-            B(ctx, 0x30) = (w > 0 ? 1.0f : w < 0 ? -1.0f : 0.0f) * lim; // 0x464410
+            B(ctx, 0x30) = (w > 0 ? 1.0f : w < 0 ? -1.0f : 0.0f) * lim; // 0x464410 Math_SignNonZero
             reroll(true);
         } else if (B(ctx, 0x10) <= 0) {
             reroll(true);
@@ -1377,7 +1377,7 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
         B(ctx, 0x30) += B(ctx, 0x2C) * tm;
     }
     if (stickOn(ctx)) B(ctx, 0x5C) = stickYaw(ctx);
-    // 0x7422D0: the heading the balance follows
+    // 0x7422D0 BalanceWobble_GetFollowHeading: the heading the balance follows
     const float follow = !stickOn(ctx) ? B(ctx, 0x5C) : !altStick(ctx) ? stickYaw(ctx) : stickVsBeam(ctx, true) + B(ctx, 4);
     const float off = wrapPi(follow - B(ctx, 4));
     float err = wrapPi(follow - (B(ctx, 4) + B(ctx, 0x30)));
@@ -1453,7 +1453,7 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
         if (retarget) B(ctx, 0x30) = std::clamp(off, -lim, lim);
     }
     if (side != 0 && side != BI(ctx, 0x60)) BI(ctx, 0x60) = side;
-    // The slope along her facing: -asin(n.z x (flat n . f)) of the attached segment (as 0x743900's)
+    // The slope along her facing: -asin(n.z x (flat n . f)) of the attached segment (as 0x743900 BeamController_BalanceSteer's)
     float slope = 0;
     if (const auto s = ctx.markupSegment(att.markup, roundI(std::floor(att.param)))) {
         const glm::vec3 v = s->second - s->first;
@@ -1463,7 +1463,7 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
         const glm::vec2 f(std::cos(B(ctx, 4)), std::sin(B(ctx, 4)));
         slope = std::asin(std::clamp(n.z * glm::dot(fl, f), -1.0f, 1.0f));
     }
-    // The lean's gain by how far past the safe zone, and its rate cap (property 0xD1, else Lara data +0xE84, else 1)
+    // The lean's gain by how far past the safe zone, and its rate cap (property 0xD1, else Lara data +0xE84 leanRateCap, else 1)
     const float g0 = tf(ctx, t, 0x28), g1 = tf(ctx, t, 0x2C);
     float gain = 1;
     if (g1 == g0) {
@@ -1488,7 +1488,7 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
     } else { // losing balance: lean into the error
         float c = std::clamp(-err / kHalfPi, -1.0f, 1.0f);
         if (mirror) c = -c;
-        tgt = B(ctx, 0x44) * kLean + kOff * (c >= 0 ? 1.0f : -1.0f) * std::sqrt(std::abs(c)); // 0x813770 [I: sqrt]
+        tgt = B(ctx, 0x44) * kLean + kOff * (c >= 0 ? 1.0f : -1.0f) * std::sqrt(std::abs(c)); // 0x813770 CRT_sqrt [I: sqrt]
     }
     tgt = std::clamp(tgt, -1.0f, 1.0f);
     B(ctx, 0x3C) = tgt;
@@ -1519,8 +1519,8 @@ void wobbleUpdate(ChartContext& ctx, uint16_t) {
     }
 }
 
-// Action 303 update 0x75D630 -> 0x72A8F0: on a markup riding a live instance, 0x72A5F0; when the beam angle changed,
-// the segment's horizontal direction -> player +0xCB0.
+// Action 303 update 0x75D630 -> 0x72A8F0 BeamController_TrackDirection: on a markup riding a live instance, 0x72A5F0 BeamController_InitFacing; when the beam angle changed,
+// the segment's horizontal direction -> player +0xCB0 markupDownhill.
 void beamTrack(ChartContext& ctx, uint16_t) {
     const auto a = ctx.attachedMarkup();
     if (!a || !a.live || !beamFacing(ctx)) return;
@@ -1531,7 +1531,7 @@ void beamTrack(ChartContext& ctx, uint16_t) {
     }
 }
 
-// Action 404: entry 0x770EB0 clears agent +0xF0's low six bits and probes, update 0x770BA0 probes, exit 0x75D9C0
+// Action 404: entry 0x770EB0 clears agent +0xF0's low six bits and probes, update 0x770BA0 PSCAF_MarkupContactProbe probes, exit 0x75D9C0
 // clears them.
 void contactEnter(ChartContext& ctx, uint16_t) {
     ctx.chart().field(0xF0) &= ~0x3F;
@@ -1540,10 +1540,10 @@ void contactEnter(ChartContext& ctx, uint16_t) {
 void contactUpdate(ChartContext& ctx, uint16_t) { markupContactProbe(ctx); }
 void contactExit(ChartContext& ctx, uint16_t) { ctx.chart().field(0xF0) &= ~0x3F; }
 
-// Action 408 (0x6457A0 in every slot): the stripped debug print.
+// Action 408 (0x6457A0 DEBUG_PrintfStub in every slot): the stripped debug print.
 void noop(ChartContext&, uint16_t) {}
 
-// Action 506 update 0x753110: the layers' rate matching property 2000 (linear speed) or 2001 (turn speed, degrees)
+// Action 506 update 0x753110 PSCAF_MatchAnimRateToSpeed_Update: the layers' rate matching property 2000 (linear speed) or 2001 (turn speed, degrees)
 // to the clip's root motion, clamped to 0.1..10; neither: 1. [U] the clip's root motion is not visible to the chart:
 // with either property set the action counts as unported.
 void matchRate(ChartContext& ctx, uint16_t id) {
@@ -1551,8 +1551,8 @@ void matchRate(ChartContext& ctx, uint16_t id) {
     ctx.animRate = 1;
 }
 
-// Action 513 entry 0x73DFF0: what lies past the hurdle, from the attached point along her way over (-normal), into
-// player +0x6C (-1 first).
+// Action 513 entry 0x73DFF0 Hurdle_ClassifyPastLedge: what lies past the hurdle, from the attached point along her way over (-normal), into
+// player +0x6C hurdleClass (-1 first).
 void hurdleFarSide(ChartContext& ctx, uint16_t id) {
     ctx.playerInt(0x6C) = -1;
     const auto a = ctx.attachedMarkup();
@@ -1562,8 +1562,8 @@ void hurdleFarSide(ChartContext& ctx, uint16_t id) {
     else unportedSlot(ctx, id);
 }
 
-// Action 514 preenter 0x7715E0 -> 0x6FD900: the secondary jump-target search block (player +0xB10, 0x180 bytes)
-// becomes the primary one (+0x980).
+// Action 514 preenter 0x7715E0 -> 0x6FD900 JumpTargetSearch_Copy: the secondary jump-target search block (player +0xB10 secondarySearch, 0x180 bytes)
+// becomes the primary one (+0x980 grappleOverhangParams).
 void promoteSearch(ChartContext& ctx, uint16_t) {
     for (int off = 0; off < 0x180; off += 4) {
         ctx.playerInt(0x980 + off) = ctx.playerInt(0xB10 + off);
@@ -1571,12 +1571,12 @@ void promoteSearch(ChartContext& ctx, uint16_t) {
     }
 }
 
-// Action 516: entry player +0xA90 = the ms timer (0xE7F15C), exit +0xA98 = it.
+// Action 516: entry player +0xA90 jumpStartTime = the ms timer (0xE7F15C g_GameTimerMs), exit +0xA98 jumpEndTime = it.
 void jumpStart(ChartContext& ctx, uint16_t) { ctx.playerInt(0xA90) = int(ctx.gameMs()); }
 void jumpEnd(ChartContext& ctx, uint16_t) { ctx.playerInt(0xA98) = int(ctx.gameMs()); }
 
-// The turn system's mode change 0x6ED910 (player +0x238; +0x80 1 for modes 2 / 6 / 8; mode 1 / 13 zero the rate
-// +0x240 and keep the heading in +0x234).
+// The turn system's mode change 0x6ED910 PlayerTurn_SetMode (player +0x238 headingMode; +0x80 1 for modes 2 / 6 / 8; mode 1 / 13 zero the rate
+// +0x240 turnRate and keep the heading in +0x234 targetHeading).
 void turnMode(ChartContext& ctx, int m) {
     ctx.playerInt(0x23C) = 0;
     if (ctx.playerInt(0x238) == m) return;
@@ -1584,15 +1584,15 @@ void turnMode(ChartContext& ctx, int m) {
     if (m == 1 || m == 13) ctx.playerFloat(0x240) = 0, ctx.playerFloat(0x234) = ctx.heading();
     ctx.playerInt(0x238) = m;
 }
-// 0x75B330: the turn rate cap: property 601 (exact = true) or the lesser of 601 and property 605 (default: the
+// 0x75B330 PlayerChart_GetTurnRateCap: the turn rate cap: property 601 (exact = true) or the lesser of 601 and property 605 (default: the
 // global tuning +0x234, [U] read as 0 here).
 float turnRate(ChartContext& ctx, bool exact) {
     const float p605 = propF(ctx, 605), p601 = propF(ctx, 601);
     if (exact) return p601;
     return p601 > 0 && p601 < p605 ? p601 : p605;
 }
-// 0x76AB70: a timed turn to heading h: frames = (blend frames with 602) + (frames of the clip with 603) - 2, at least
-// 1; agent +0x28 = h, delta +0x248 = wrap(h - heading - clip root yaw) (608: the way round toward point +0x800), rate
+// 0x76AB70 PlayerTurn_StartTimedTurn: a timed turn to heading h: frames = (blend frames with 602) + (frames of the clip with 603) - 2, at least
+// 1; agent +0x28 turnTargetHeading = h, delta +0x248 turnDelta = wrap(h - heading - clip root yaw) (608: the way round toward point +0x800), rate
 // +0x240 = |delta| / frames / 2pi x 4096 capped by property 601; mode 10. [I] the clip's root yaw is not visible to
 // the chart (0); its blend frames are the request's fade.
 void timedTurn(ChartContext& ctx, float h, bool blend, bool clip, bool toward) {
@@ -1618,10 +1618,10 @@ void timedTurn(ChartContext& ctx, float h, bool blend, bool clip, bool toward) {
     turnMode(ctx, 10);
 }
 
-// Action 606 entry 0x76B210: without property 602 (default on) and with a clip turning on its own [U: 0x433D10, read
-// as false]: delta pi, mode 0; else a timed turn to the jump heading player +0xA60 + property 607 degrees (602 / 603
-// / 608). Reentry 0x76B350 only when +0xA60 moved off agent +0x28. Exit 0x75B780 snaps her heading to agent +0x28
-// (recorded: player float -0x38). Update 0x76B380 steps toward +0xA7C + 607 (0x76A860, recorded as the target).
+// Action 606 entry 0x76B210 PSCAF_TurnToJumpHeading_Enter: without property 602 (default on) and with a clip turning on its own [U: 0x433D10 AnimSection_IsTransitioning, read
+// as false]: delta pi, mode 0; else a timed turn to the jump heading player +0xA60 jumpHeading + property 607 degrees (602 / 603
+// / 608). Reentry 0x76B350 only when +0xA60 moved off agent +0x28. Exit 0x75B780 PSCAF_TurnToJumpHeading_Exit snaps her heading to agent +0x28
+// (recorded: player float -0x38). Update 0x76B380 PSCAF_TurnToJumpHeading_Update steps toward +0xA7C markupHeadingSource + 607 (0x76A860 PlayerTurn_StepTowardGoal, recorded as the target).
 void turnToJumpEnter(ChartContext& ctx, uint16_t) {
     const bool p602 = propB(ctx, 602, true), p603 = propB(ctx, 603, true), p608 = propB(ctx, 608);
     timedTurn(ctx, wrapPi(ctx.playerFloat(0xA60) + glm::radians(propF(ctx, 607))), p602, p603, p608);
@@ -1634,29 +1634,29 @@ void turnToJumpExit(ChartContext& ctx, uint16_t) {
 }
 void turnToJumpUpdate(ChartContext& ctx, uint16_t id) {
     const bool p602 = propB(ctx, 602, true), p603 = propB(ctx, 603, true);
-    constexpr bool rootTurns = false; // [U] 0x433D10
+    constexpr bool rootTurns = false; // [U] 0x433D10 AnimSection_IsTransitioning
     if ((!p602 && rootTurns) || (!p603 && !rootTurns)) return;
     if (!p602 && p603 && ctx.playerFloat(0x248) != 0 && ctx.playerInt(0x238) == 0) return turnToJumpEnter(ctx, id);
-    ctx.agentFloat(0x2C) = wrapPi(ctx.playerFloat(0xA7C) + glm::radians(propF(ctx, 607))); // 0x76A860's target
+    ctx.agentFloat(0x2C) = wrapPi(ctx.playerFloat(0xA7C) + glm::radians(propF(ctx, 607))); // 0x76A860 PlayerTurn_StepTowardGoal's target
 }
 
 // Action 611 PSCAF_PoleBeamTurnTarget (enter 0x76BC70, exit 0x75BC20; decomp W/chart/bundles/act_0611.txt, disassembly
-// 0x76BC70 / 0x72A350 / 0x733580 / 0x75BC20 [O]). With an attached markup and property 606 (type 0x23):
-//  481 0x733580 (this = agent +0x350): the side class c of 0x733210 (dominant of dot(-player +0xCC0, f) - 1 / 2 by its
+// 0x76BC70 / 0x72A350 BalanceBeam_ComputeTurnTarget / 0x733580 PoleBeam_GetTurnTargetBySide / 0x75BC20 [O]). With an attached markup and property 606 (type 0x23):
+//  481 0x733580 PoleBeam_GetTurnTargetBySide (this = agent +0x350 ledgeHeading): the side class c of 0x733210 PlayerChart_PoleSideClass (dominant of dot(-player +0xCC0 markupNormal, f) - 1 / 2 by its
 //      sign - against dot(f, the segment floor(+0xC98)) - 3 / 4) and the stick class s (0xFADFB0 +0xB0 +0x24): s a
 //      quarter turn from c -> heading +- pi/2 (c 1: s 3 +, s 4 -; c 2: 4 + / 3 -; c 3: 2 + / 1 -; c 4: 1 + / 2 -), s
-//      opposite c (0x72A000: 1-2, 3-4) -> heading + pi, else +0x350 kept; +0xCDC = +0x350;
-//  483 0x75BAF0: heading - pi/2 with s 4, else + pi/2; 484 0x75BBC0 + pi/2; 485 0x75BBF0 - pi/2 (all -> agent +0x3CC
+//      opposite c (0x72A000 Side_IsOpposite: 1-2, 3-4) -> heading + pi, else +0x350 kept; +0xCDC beamFacing2 = +0x350;
+//  483 0x75BAF0 PoleBeamTurnTarget_QuarterTurnBySide: heading - pi/2 with s 4, else + pi/2; 484 0x75BBC0 PoleBeamTurnTarget_TurnLeftQuarter + pi/2; 485 0x75BBF0 PoleBeamTurnTarget_TurnRightQuarter - pi/2 (all -> agent +0x3CC
 //      and +0xCDC);
-//  other 0x72A350 (this = the beam controller B, agent +0x358): s 2 -> the beam angle B+4 + pi, 4 -> - pi/2, 3 ->
-//      + pi/2, else B+4 (-> B+0, wrapped to [0, 2pi) by 0x431D20).
-// Then the timed turn 0x76AB70(target, blend, clip, not toward) (timedTurn). Exit: 481 nothing; 483 0x75BB50 her yaw =
-// agent +0x3CC; else 0x732B90 on B: within 10 degrees of B+0 (no wrap) her yaw snaps to it; B+4 -= +0xCDC, +0xED0 1 <->
+//  other 0x72A350 BalanceBeam_ComputeTurnTarget (this = the beam controller B, agent +0x358 beamController): s 2 -> the beam angle B+4 + pi, 4 -> - pi/2, 3 ->
+//      + pi/2, else B+4 (-> B+0, wrapped to [0, 2pi) by 0x431D20 Math_WrapAngleTwoPi).
+// Then the timed turn 0x76AB70 PlayerTurn_StartTimedTurn(target, blend, clip, not toward) (timedTurn). Exit: 481 nothing; 483 0x75BB50 Ledge_TurnToJumpExitSetYaw her yaw =
+// agent +0x3CC; else 0x732B90 BeamController_SnapYawAndFlip on B: within 10 degrees of B+0 (no wrap) her yaw snaps to it; B+4 -= +0xCDC beamFacing2, +0xED0 beamFacing 1 <->
 // 2 with +0xCDC pi / 0, B+4 += +0xCDC (the beam controller now faces the way she turned).
 // [I] ours: f = (cos, sin) of her heading, angles in ours' yaw convention (tru's minus pi/2, so the +-pi/2 / pi steps
-// carry over); 0x733210's clamp of +0xC98 below the point count is not written back.
+// carry over); 0x733210 PlayerChart_PoleSideClass's clamp of +0xC98 gripParam below the point count is not written back.
 float wrap2Pi(float a) { a = std::fmod(a, kTwoPi); return a < 0 ? a + kTwoPi : a; }
-int poleSideClass(ChartContext& ctx, const ChartContext::MarkupSlot& a) { // 0x733210
+int poleSideClass(ChartContext& ctx, const ChartContext::MarkupSlot& a) { // 0x733210 PlayerChart_PoleSideClass
     const auto s = ctx.markupSegment(a.markup, std::clamp(int(std::floor(a.param)), 0, std::max(0, ctx.markupSegmentCount(a.markup) - 1)));
     const float h = ctx.heading();
     const glm::vec2 f(std::cos(h), std::sin(h));
@@ -1717,9 +1717,9 @@ void turnTargetExit(ChartContext& ctx, uint16_t) {
     b4 += ctx.playerFloat(0xCDC);
 }
 
-// Action 613 entry 0x75B720 (and every update before 0x76A860 steps toward the stick's control yaw): no attach
-// surface class (player +0xED4 == 0): mode 0; else start yaw +0x244 = heading, mode 14, rate +0x240 = 0x75B330.
-// [U] +0x23C (0x75B3E0) is not ported.
+// Action 613 entry 0x75B720 (and every update before 0x76A860 PlayerTurn_StepTowardGoal steps toward the stick's control yaw): no attach
+// surface class (player +0xED4 attachSurfaceClass == 0): mode 0; else start yaw +0x244 turnStartYaw = heading, mode 14, rate +0x240 turnRate = 0x75B330 PlayerChart_GetTurnRateCap.
+// [U] +0x23C turnFlag (0x75B3E0) is not ported.
 void turnToStickEnter(ChartContext& ctx, uint16_t) {
     if (ctx.playerInt(0xED4) == 0) return turnMode(ctx, 0);
     ctx.playerFloat(0x244) = ctx.heading();
@@ -1768,7 +1768,7 @@ void registerLedge(Registry& player, Registry&) {
     r.condition(0x2B4, segmentShort, "PSCCF_Markup_SegmentLengthLessThan", f);
     r.condition(0x3EB, stateFlag1003, "PSCCF_StateFlag1003", f);
     r.condition(0x960, throttledEffect, "PSCCF_ThrottledEffectTrigger", f);
-    // 0x264 (0x7641D0, the type-27 drop-down markup query 0x7296C0) is not ported: no pure markup-query port yet.
+    // 0x264 (0x7641D0, the type-27 drop-down markup query 0x7296C0 Player_MarkupSearch) is not ported: no pure markup-query port yet.
 
     r.action(205, {beamSteerEnter, nullptr, nullptr, nullptr, clearBlend, beamSteerUpdate}, "PSCAF_BeamBalanceSteerBlend", f);
     r.action(213, {nullptr, nullptr, hurdleOverBlend, hurdleOverBlend, nullptr, nullptr}, "PSCAF_HurdleOverBlendParams", f);

@@ -3,12 +3,12 @@
 // one she lets go (wall_jump_detach_fall). docs/GAMEPLAY.md "Chimney jumps".
 //
 // tru.exe [O]: the player chart's air states under S288 (every free jump's flight, S294 / S306, and S293) take T2348
-// to S1291 (wall_jump_attach_air, request 1153) on PSCCF_WallJumpAttach (cond 0x203, 0x7633E0 -> 0x7594C0 == 2) while
-// the jump has no markup target (cond 0x262 kind 600 = 0). S1291's anim target 0xEB (0x758BB0) is the wall hit of the
-// lower ray + 110 (player data int +0x83C) along the wall's normal at her own height, facing the wall. Its clip done:
+// to S1291 (wall_jump_attach_air, request 1153) on PSCCF_WallJumpAttach (cond 0x203, 0x7633E0 -> 0x7594C0 WallJump_Probe == 2) while
+// the jump has no markup target (cond 0x262 kind 600 = 0). S1291's anim target 0xEB (0x758BB0 WallJump_ComputeAttachTarget) is the wall hit of the
+// lower ray + 110 (player data int +0x83C wallJumpHoldTime) along the wall's normal at her own height, facing the wall. Its clip done:
 // S1294 wall_jump_idle (1155), which after chart variable 208 = 12 (state time, cond 0x14) goes to S1296
 // wall_jump_detach_fall (1157) and on into the fall S1006. From S1291 and S1294 the jump button (cond 0x98 / 136) with
-// PSCCF_WallJumpAllowed (cond 0x21C, 0x7660D0: chart context +0x4EC < player data byte +0x843 = 5) takes T2352 to S1295
+// PSCCF_WallJumpAllowed (cond 0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < player data byte +0x843 maxWallJumps = 5) takes T2352 to S1295
 // wall_jump_jump_back (1156), which counts the jump (property 917, action 0x75E350), runs jump query q12 (property 541;
 // lara.drm query table: 46.81 along direction source 0x13 = the stored wall normal + 77.27 up a 30 Hz frame, start
 // 79.01 out, cone 90, record 0x2A9EC, ledge target types 1 at the start and 3 372.95 over it) and, its clip done (a
@@ -25,30 +25,30 @@ constexpr float kPi = 3.14159265f;
 vec2 xy(vec3 v) { return {v.x, v.y}; }
 float yawOf(vec2 d) { return std::atan2(d.y, d.x); }
 float wrapAngle(float a) { return std::remainder(a, 2 * kPi); }
-// The pelvis (segment 1, whose position 0x758DD0 casts from) over the root where the library has no skeleton [I].
+// The pelvis (segment 1, whose position 0x758DD0 WallJump_PredictPelvisPos casts from) over the root where the library has no skeleton [I].
 constexpr float kPelvis = 300.0f;
 // wall_jump_attach_air is 3 frames and request 1153 (blend 4, start 1) starts it 3 frames before its first (clipBlend):
 // six frames onto the wall [O-data; tru.exe under Wine: 0.200 / 0.216 / 0.200 s, chimney4-wine.txt h1].
 constexpr float kAttachSeconds = 6.0f / 30.0f;
-constexpr float kQueryOut = 79.0139f, kQueryHang = 372.9456f; // q12's target type offsets (+0x8C) [O-data]
+constexpr float kQueryOut = 79.0139f, kQueryHang = 372.9456f; // q12's target type offsets (+0x8C targetTypeOffsets) [O-data]
 } // namespace
 
-// tru.exe 0x7594C0 returning 2. Its rays (0x4935F0, mask 0x2C19E7) run from the pelvis (segment 1's position), raised
-// by +0x824 and then lowered by +0x828, to where 0x758DD0 expects it +0x821 = 3 frames on: along her heading by 3 x the
+// tru.exe 0x7594C0 WallJump_Probe returning 2. Its rays (0x4935F0 Collision_CastSegment, mask 0x2C19E7) run from the pelvis (segment 1's position), raised
+// by +0x824 wallJumpRayAbove and then lowered by +0x828 wallJumpRayBelow, to where 0x758DD0 WallJump_PredictPelvisPos expects it +0x821 rayLookaheadFrames = 3 frames on: along her heading by 3 x the
 // length of the vector at player +0xA20, and 2.862215 x 3^2 down. +0xA20 is the velocity the jump was launched with
-// (the launch function before 0x7522A0 stores it and hands it to 0x70E050; the flight's own velocity is +0x2A0), so
+// (the launch function before 0x7522A0 PlayerChart_AirborneEnter stores it and hands it to 0x70E050 Instance_SetGravityAndVelocity; the flight's own velocity is +0x2A0), so
 // the reach does not shrink as she slows: 271 for a jump back off a wall (46.81 + 77.27), 192 for the stick jump and
 // the leap off a hang [O]. tru.exe under Wine (chimney4-wine.txt h1): the rebounds take the next wall from 224.1 and
 // 235.5 short of its face (as ours' mesh has it) and not from 247.4, 24..35 less than these rays from over her root
 // reach, while her holds there are 119..131 out of the faces, not 110 [U: both; her pelvis in the flight's clips is
 // within 1 of the root's line here, up to 31 behind it later in NG_InAir_Feet_Forward_stage1]. Ours casts from over
-// the root. A terrain face with client flag 0x80 is no wall for it (0x5D3BA0; 45 % of the
-// faces of the game's units carry it); 0x758F70 wants the wall within 7 degrees of vertical, her horizontal velocity
+// the root. A terrain face with client flag 0x80 is no wall for it (0x5D3BA0 WallJump_FaceIsWall; 45 % of the
+// faces of the game's units carry it); 0x758F70 WallJump_AcceptWallFace wants the wall within 7 degrees of vertical, her horizontal velocity
 // (her heading when she has none) within 45 and her heading within 65 degrees of square to it.
-// 0x7594C0 answers 1 once the upper ray met a wall face that 0x758F70 accepts, whatever fails after it (the vertical
+// 0x7594C0 WallJump_Probe answers 1 once the upper ray met a wall face that 0x758F70 WallJump_AcceptWallFace accepts, whatever fails after it (the vertical
 // velocity window, the lower ray, the floor, the reach), 2 when all pass; 0 otherwise [O: decomp]. The order of the
 // tests does not change wallJumpWall's answer.
-// The face normal out of the wall (toward her: 0x4935F0's one-sided ray meets the face from its front) [I: ours' hit
+// The face normal out of the wall (toward her: 0x4935F0 Collision_CastSegment's one-sided ray meets the face from its front) [I: ours' hit
 // normal is the face's whatever side the ray came from].
 void Player::storeWallJumpNormal(const collision::Hit& h) const {
     const vec3 n = glm::dot(xy(h.normal), xy(s_.pos - h.point)) < 0 ? -h.normal : h.normal;
@@ -57,7 +57,7 @@ void Player::storeWallJumpNormal(const collision::Hit& h) const {
 std::optional<collision::Hit> Player::wallJumpWall() const {
     int r = 0;
     auto h = wallJumpTest(r, t_.wallJumpLook, false);
-    if (r == 2 && h) storeWallJumpNormal(*h); // 0x7594C0's store of player +0x5D0 on a 2
+    if (r == 2 && h) storeWallJumpNormal(*h); // 0x7594C0 WallJump_Probe's store of player +0x5D0 wallNormal on a 2
     return r == 2 ? h : std::nullopt;
 }
 int Player::wallJumpProbe() const {
@@ -66,9 +66,9 @@ int Player::wallJumpProbe() const {
     if (r == 2 && h) storeWallJumpNormal(*h);
     return r;
 }
-// tru.exe 0x759260 (chart condition 0x20B, PSCCF_WallJumpAnticipate): the vertical velocity window first, then the same
-// two rays to where 0x758DD0 expects her player data byte +0x820 frames on (lara.drm: 0), no floor or reach test [O:
-// decomp]. With 0 frames the rays have no length: no wall [I: 0x4935F0 on an empty segment meets nothing].
+// tru.exe 0x759260 WallJump_Anticipate (chart condition 0x20B, PSCCF_WallJumpAnticipate): the vertical velocity window first, then the same
+// two rays to where 0x758DD0 WallJump_PredictPelvisPos expects her player data byte +0x820 ledgeGrabProbes frames on (lara.drm: 0), no floor or reach test [O:
+// decomp]. With 0 frames the rays have no length: no wall [I: 0x4935F0 Collision_CastSegment on an empty segment meets nothing].
 bool Player::wallJumpAnticipate(float lookFrames) const {
     if (s_.vel.z < t_.wallJumpMinVz || s_.vel.z > t_.wallJumpMaxVz) return false;
     int r = 0;
@@ -107,8 +107,8 @@ std::optional<collision::Hit> Player::wallJumpTest(int& result, float n, bool an
     const auto low = wall(t_.wallJumpLow);
     if (!low) return std::nullopt;
     if (anticipate) return result = 2, low;
-    if (col_.raycast(s_.pos, vec3(0, 0, -1), t_.wallJumpFloor)) return std::nullopt;         // 0x7591E0
-    if (glm::length(xy(low->point) - xy(s_.jumpStart)) > t_.wallJumpReach) return std::nullopt; // 0x758B00
+    if (col_.raycast(s_.pos, vec3(0, 0, -1), t_.wallJumpFloor)) return std::nullopt;         // 0x7591E0 WallJump_CheckNoFloorBelow
+    if (glm::length(xy(low->point) - xy(s_.jumpStart)) > t_.wallJumpReach) return std::nullopt; // 0x758B00 WallJump_CheckReachFromJumpStart
     result = 2;
     return low;
 }

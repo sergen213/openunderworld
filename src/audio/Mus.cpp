@@ -42,7 +42,7 @@ uint32_t vlq(std::span<const uint8_t> d, size_t& p) {
     throw FormatError("mus: VLQ longer than 4 bytes");
 }
 
-// Track events from t0 up to and including the end-of-track meta 0x44 (0x594520 decoding:
+// Track events from t0 up to and including the end-of-track meta 0x44 (0x594520 MusicSeq_ProcessTracks decoding:
 // running status, 0xFF meta {cmd, u8 len, data}, 0xF0 {VLQ len, data}).
 std::vector<MusEvent> decodeTrack(std::span<const uint8_t> d, size_t t0) {
     std::vector<MusEvent> out;
@@ -112,7 +112,7 @@ MusFile parseMus(std::span<const uint8_t> d) {
     f.bpm = u32(d, 0x20);
     const uint32_t nSeq = u32(d, 0x18), nStem = u32(d, 0x1C), nLabel = u32(d, 0x28),
                    nSample = u32(d, 0x30), nTone = u32(d, 0x34), nProgram = u32(d, 0x38);
-    // 0x580E20 relocates: sequence table {id, offset} at 0x3C, then tone and program offset
+    // 0x580E20 Music_LoadMusIntoSlot relocates: sequence table {id, offset} at 0x3C, then tone and program offset
     // tables; the sample records follow the program table.
     size_t p = 0x3C;
     std::vector<std::pair<uint32_t, size_t>> seqs;
@@ -148,7 +148,7 @@ MusFile parseMus(std::span<const uint8_t> d) {
     }
     for (size_t i = 0, o = u32(d, 0x2C); i < nLabel; ++i) f.labels.push_back(u32(d, o + 4 * i));
 
-    for (auto [id, o] : seqs) { // 0x588F10: "QSMa", tempo, u16 ppqn, u16, u16 tracks, u16, offsets
+    for (auto [id, o] : seqs) { // 0x588F10 Music_StartSequence: "QSMa", tempo, u16 ppqn, u16, u16 tracks, u16, offsets
         if (u32(d, o) != 0x614D5351) throw FormatError("mus: bad sequence magic");
         MusSequence s;
         s.id = id;
@@ -160,7 +160,7 @@ MusFile parseMus(std::span<const uint8_t> d) {
         const uint16_t nTrack = uint16_t(u32(d, o + 0xC));
         for (uint16_t t = 0; t < nTrack; ++t) {
             auto ev = decodeTrack(d, size_t(o) + u32(d, o + 0x10 + 4 * size_t(t)));
-            uint8_t subst = 0; // 0x41-0x43 pending: the next meta's operand k is var[operand k] (0x580F80)
+            uint8_t subst = 0; // 0x41-0x43 pending: the next meta's operand k is var[operand k] (0x580F80 MusSeq_DispatchMeta)
             for (const auto& e : ev) {
                 if (e.status != kMusMeta) continue;
                 if (e.meta >= 0x41 && e.meta <= 0x43) {
@@ -195,7 +195,7 @@ void MusSequencer::update(float seconds, std::span<uint8_t, 256> v) {
 }
 
 bool MusSequencer::updateAt(double streamSeconds, std::span<uint8_t, 256> v) {
-    // 0x595250: whole milliseconds of the stream's play position (0x595E00: channel 0's sample counter minus half the
+    // 0x595250 Music_UpdateStreamClock: whole milliseconds of the stream's play position (0x595E00 MusStream_GetPlayPosition: channel 0's sample counter minus half the
     // buffer, at stem 0's rate). The counter runs on through the .mul loop (Wine: l3_bedroom_mus_01, 88.0 s, clock
     // 40.9 -> 424.7 s over 384 s of play [O]). A position behind the last one leaves the clock where it was and makes
     // the frame time 0, so fades and the clock hold until the position passes the held one again.
@@ -211,7 +211,7 @@ bool MusSequencer::updateAt(double streamSeconds, std::span<uint8_t, 256> v) {
 }
 
 void MusSequencer::step(float seconds, uint64_t ms, std::span<uint8_t, 256> v) {
-    for (size_t i = 0; i < stems_.size(); ++i) { // 0x5891B0
+    for (size_t i = 0; i < stems_.size(); ++i) { // 0x5891B0 MusSequencer_UpdateStemFades
         Fade& fd = fades_[i];
         if (fd.on) {
             if (seconds <= fd.left) {
@@ -228,9 +228,9 @@ void MusSequencer::step(float seconds, uint64_t ms, std::span<uint8_t, 256> v) {
             if (m < 0 || m > 1) m = std::clamp(m, 0.0f, 1.0f), fd.ramp = 0;
         }
     }
-    // Clock with the .mul attached (normal play, 0x593B70): 0x595250 converts the stream position to whole
+    // Clock with the .mul attached (normal play, 0x593B70 MusSlot_AttachStream): 0x595250 Music_UpdateStreamClock converts the stream position to whole
     // milliseconds, then to 8.8 fixed-point beats at the file's BPM (header 0x20): (ms << 16) / (60000 * 256 / bpm);
-    // 0x5950A0 makes ticks = beats88 * PPQN >> 8. The sequence tempo (QSMa +4) only clocks a slot without a stream.
+    // 0x5950A0 MusSequencer_Tick makes ticks = beats88 * PPQN >> 8. The sequence tempo (QSMa +4) only clocks a slot without a stream.
     now_ = f_.bpm && f_.bpm <= 60000u * 256u ? (ms << 16) / (60000u * 256u / f_.bpm) * seq_.ppqn >> 8
                                              : uint64_t(double(ms) / (seq_.tempo / 1000) * seq_.ppqn);
     const uint64_t now = now_;
@@ -248,7 +248,7 @@ void MusSequencer::step(float seconds, uint64_t ms, std::span<uint8_t, 256> v) {
                 tr.subst |= uint8_t(1 << (e.meta - 0x41));
                 continue;
             }
-            // 0x580F80 copies the operands and substitutes them before the handler runs.
+            // 0x580F80 MusSeq_DispatchMeta copies the operands and substitutes them before the handler runs.
             // ponytail: every other meta consumes the substitution; the exe skips metas without a handler [I].
             uint8_t a[4] = {};
             std::copy_n(e.data.begin(), std::min<size_t>(e.data.size(), 4), a);
@@ -259,7 +259,7 @@ void MusSequencer::step(float seconds, uint64_t ms, std::span<uint8_t, 256> v) {
             if (op.stem >= 0 && a[op.stem] >= stems_.size()) continue; // substituted out of range: skipped [I]
             int label = -1;
             size_t jump = ev.size() + 1; // event index to continue at; ends the track's frame (track flag 4)
-            switch (e.meta) { // 0x8A7B10 handler table
+            switch (e.meta) { // 0x8A7B10 kMusMetaHandlerTable handler table
             case 0x2E: tr.loops.push_back({tr.pos, a[0] ? int(a[0]) : -1}); break; // 0x5818B0, 0 = forever
             case 0x2F: // 0x581930: count down; the last pass falls through and pops
                 if (!tr.loops.empty()) {
@@ -298,7 +298,7 @@ void MusSequencer::step(float seconds, uint64_t ms, std::span<uint8_t, 256> v) {
                 stems_[a[0]].volume = a[1] / 127.0f;
                 fades_[a[0]].on = false;
                 break;
-            case 0x62: case 0x66: { // 0x5866B0 / 0x586720 -> 0x586650: fade over a[1] beats (1/32 beats)
+            case 0x62: case 0x66: { // 0x5866B0 / 0x586720 -> 0x586650 MusStem_SetFade: fade over a[1] beats (1/32 beats)
                 MusStem& s = stems_[a[0]];
                 const float secs = float(s.msPerBeat) * a[1] * 0.001f * (e.meta == 0x66 ? 1 / 32.0f : 1.0f);
                 const float target = a[2] / 127.0f;

@@ -25,17 +25,17 @@ float lerpAngle(float a, float b, float t) {
     if (d < 0) d += 2 * kPi;
     return a + (d - kPi) * t;
 }
-// A 64-byte curve at x in [0, 1] (tru.exe 0x5E4530: bytes interpolated, rounded, / 255).
+// A 64-byte curve at x in [0, 1] (tru.exe 0x5E4530 Curve64_Evaluate: bytes interpolated, rounded, / 255).
 float curve64(const uint8_t* c, float x) {
     const float v = std::clamp(x, 0.0f, 1.0f) * 63.0f;
     const int k = int(v), k1 = std::min(63, k + 1);
     return std::round(float(c[k1] - c[k]) * (v - float(k)) + float(c[k])) / 255.0f;
 }
 
-// Camera force sets (generalbank GlobalInfo +0x164 -> DTP 0x1C yaw, +0x168 -> DTP 0x1D pitch: {count, 0x14-byte
+// Camera force sets (generalbank GlobalInfo +0x164 camYawForceSets -> DTP 0x1C yaw, +0x168 camPitchForceSets -> DTP 0x1D pitch: {count, 0x14-byte
 // entries {angle deg, speed deg/s, dir type, force count, forces*}}, forces 0x44 bytes {type, k | 64-byte curve};
-// loaded by 0x6088B0) [O]. Target angle = angle + 90 deg in the pivot frame (yaw: 90 = behind her; pitch: from
-// straight up, so the look pitch = angle). Strength = product of the forces (0x607B90 -> 0x5F2180): 1 = |her move
+// loaded by 0x6088B0 CameraForceSet_Load) [O]. Target angle = angle + 90 deg in the pivot frame (yaw: 90 = behind her; pitch: from
+// straight up, so the look pitch = angle). Strength = product of the forces (0x607B90 CameraForceSet_GetStrength -> 0x5F2180 CameraForce_EvalStrength): 1 = |her move
 // . the camera's x axis| x k, 2 = |her move| x k, 3 = curve(angle off behind her / 180 deg), 4 = curve(|move stick|),
 // 5 = k x dt, 7 = her mean move over 10 ticks x k; each capped at 1 (3 / 4 through the curve).
 struct CamForce {
@@ -65,7 +65,7 @@ constexpr CamForceSet kYawSets[] = {
     {11, 0, 180, 0, 2, {{3, 0, kSideCurve}, {1, 0.02f, nullptr}}},            // default (settings +0xE4)
     {15, -60, 10, 3, 1, {{7, 20, nullptr}}},                                  // free climbing, hanging
 };
-// Global data (*0xE7EE50) +0x168 pitch sets (Wine 2026-11-19, w2/CamRest8/gd.py): 0 / 6 / 26 are the ids trigger command 1
+// Global data (*0xE7EE50 g_GlobalInfo) +0x168 pitch sets (Wine 2026-11-19, w2/CamRest8/gd.py): 0 / 6 / 26 are the ids trigger command 1
 // names (l4_pool 5515, l5_valaskjalf 6756 / 6757 / 6760).
 constexpr CamForceSet kPitchSets[] = {
     {0, 0, 90, 0, 1, {{2, 0.1f, nullptr}}},
@@ -78,9 +78,9 @@ constexpr CamForceSet kPitchSets[] = {
 const CamForceSet* camForceSet(const CamForceSet* sets, size_t n, int id) {
     for (size_t i = 0; i < n; ++i)
         if (sets[i].id == id) return &sets[i];
-    return nullptr; // none: no forces, speed 0 (0x608D20)
+    return nullptr; // none: no forces, speed 0 (0x608D20 CamForceSet_SwitchSets)
 }
-// Camera angle overrides by id (trigger commands 3 / 4: global data +0x170 yaw / +0x174 pitch, 12-byte records {angle deg,
+// Camera angle overrides by id (trigger commands 3 / 4: global data +0x170 camYawOverrides yaw / +0x174 camPitchOverrides pitch, 12-byte records {angle deg,
 // speed deg/s, hold s}; Wine 2026-11-19, gd.py): the ids the volumes use (yaw 7: l4_pool 5523, l4_temple 4981; pitch 9:
 // l3_main_bedroom 4468, l3_stairhall 4703, l3_chamberrockhall 4603; pitch 1: l4_traprooms 5805..5808).
 struct CamOverride {
@@ -92,14 +92,14 @@ constexpr CamOverride kPitchOverrides[] = {{1, {-35, 80, 0}}, {9, {-5, 1500, 0}}
 const float* camOverride(const CamOverride* list, size_t n, uint32_t id) {
     for (size_t i = 0; i < n; ++i)
         if (list[i].id == id) return list[i].v;
-    return nullptr; // 0x5FE7D0 / 0x5F9910: out of range = none (switches the override off)
+    return nullptr; // 0x5FE7D0 CameraData_GetYawOverride / 0x5F9910 CameraData_GetPitchOverride: out of range = none (switches the override off)
 }
-// What the forces read this tick (0x5F2180's inputs).
+// What the forces read this tick (0x5F2180 CameraForce_EvalStrength's inputs).
 struct ForceInputs {
-    vec3 move;      // her move this tick, units per frame (0x5E7EF0)
-    float meanMove; // the mean of her last 10 (0x5E9D70)
-    float stick;    // |move stick| (0x5E9830)
-    vec3 camX;      // the camera's x axis (BaseCamera +0x10 row 0, 0x5E7850): its right (Wine: row 2 = the look)
+    vec3 move;      // her move this tick, units per frame (0x5E7EF0 Camera_PlayerSelfMotion)
+    float meanMove; // the mean of her last 10 (0x5E9D70 MoveHistory_GetMean)
+    float stick;    // |move stick| (0x5E9830 Input_GetMoveStickLength)
+    vec3 camX;      // the camera's x axis (BaseCamera +0x10 matrix row 0, 0x5E7850 Camera_GetMatrix): its right (Wine: row 2 = the look)
     float dt;
 };
 float camForceStrength(const CamForceSet* s, float offBehind, const ForceInputs& in) {
@@ -121,8 +121,8 @@ float camForceStrength(const CamForceSet* s, float offBehind, const ForceInputs&
 }
 } // namespace
 
-// Crossfade length (+0x19) and start frame (+0x1A), in 30 Hz frames, of the lara.drm anim request (object
-// DTP +0x60 table, 0x24-byte records) that plays each clip; several requests per clip, the locomotion one
+// Crossfade length (+0x19 blendFrames) and start frame (+0x1A startFrame), in 30 Hz frames, of the lara.drm anim request (object
+// DTP +0x60 animPatterns table, 0x24-byte records) that plays each clip; several requests per clip, the locomotion one
 // is picked (docs/formats/ANIMATION.md "Transitions"). Unlisted clips: blend 3 (the table's most common
 // value), start 0.
 ClipBlend clipBlend(std::string_view from, std::string_view to) {
@@ -225,11 +225,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     for (const auto& k : kRows)
         if (k.name == to) r = k;
     if (from == "ng_run_start" && to == "ng_run") r.blend = 2, r.start = 14; // request 730: ng_run entered mid-stride
-    // tru.exe 0x4428A0 -> 0x441FB0 [O]: the request's clip is started at (start - blend) frames (0x441FB0 `time = start -
+    // tru.exe 0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip [O]: the request's clip is started at (start - blend) frames (0x441FB0 `time = start -
     // blend`), so that it stands at its start frame when the crossfade ends; +0x1A is where the blend ends, not where the
     // clip begins. Under Wine [O-runtime, docs/REFERENCE_COMPARISON.md]: ng_standing_jump (6 / 6) takes its whole 10
     // frames, ng_run_start (4 / 6) moves as from its frame 2, ng_running_jump_forwards (2 / 1) takes its 2 frames (a
-    // negative lead cut to 0: the 0x4428A0 branch that starts a fresh crossfade), and the wall jump's clips keep the
+    // negative lead cut to 0: the 0x4428A0 AnimLayer_PlayPattern branch that starts a fresh crossfade), and the wall jump's clips keep the
     // negative lead: wall_jump_attach_air (4 / 1, 3 frames) and wall_jump_jump_back (2 / 1, 5 frames) take 6 frames each,
     // held at their first frame meanwhile (which branch a request takes is [U]; the two cases are as measured). Applied
     // to the take-off, run start and wall jump clips; the other rows still start at the +0x1A frame [I].
@@ -559,7 +559,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     return lib;
 }
 
-// Wetsuit dive gear [O] (tru.exe under Wine): the player's hidden-group mask (+0x23C | +0x240) is 0xE03 | 2 on
+// Wetsuit dive gear [O] (tru.exe under Wine): the player's hidden-group mask (+0x23C hiddenGroupMask | +0x240 hiddenGroupMask2) is 0xE03 | 2 on
 // l1_seatop's boat at the chapter start (groups 1 face mask + regulator and 2 hidden; 3, the harness, drawn) and
 // 0xE02 | 2 swimming in l7_arctic_sea (only 2 hidden). [I] swimming is what puts the mask on.
 uint32_t World::laraHiddenGroups() const {
@@ -624,8 +624,8 @@ void World::tick(const Actions& input) {
     joinStreams(false); // background neighbour loads due this tick (Stream.cpp)
     prev_ = player_.state();
     prevCam_ = cam_;
-    // tru.exe's game loop (0x5DA1C0 dispatches; the ramps in 0x5DA230): both time scales follow their ramps, then every
-    // update's step is the frame's x timeScale x worldScale and Lara's own x timeScale only (0x7228E0 divides
+    // tru.exe's game loop (0x5DA1C0 GAMELOOP_DrawFrame dispatches; the ramps in 0x5DA230 GAMELOOP_UpdateTime): both time scales follow their ramps, then every
+    // update's step is the frame's x timeScale x worldScale and Lara's own x timeScale only (0x7228E0 Lara_Update divides
     // worldScale back out). `dt` = Lara's step, `wdt` = the world's (enemies, objects, water); the camera and the input
     // clocks keep real time [I]. Scripts run on their own tick count: their waits are not scaled [U].
     const float real = float(kTickSeconds);
@@ -644,7 +644,7 @@ void World::tick(const Actions& input) {
     }
     if (!onBike) meleeInput(a); // a close-combat move's input lock, the carried portable's keys, evasive moves (Melee.cpp)
     // The grapple (virtual button 1) on its press edge: throw at the target, or let go of the rope. tru.exe's keyboard
-    // defaults bind Q to both it and Recenter Camera (virtual button 8): 0x487710 binds button i to key 0x80 + DirectInput
+    // defaults bind Q to both it and Recenter Camera (virtual button 8): 0x487710 Input_SetDefaultBindings binds button i to key 0x80 + DirectInput
     // scan code, buttons 1 and 8 both 0x90 = 0x80 + DIK_Q, as the registry's Input list writes them ("1"="144",
     // "8"="144") [O]. A press that throws or releases the grapple does not also recenter [I: the shared key must not
     // swing the camera off the throw].
@@ -665,7 +665,7 @@ void World::tick(const Actions& input) {
     if (input.recenter && !recenterHeld_ && !grappleActs && !fieldCamera_ && !splineCam_)
         cam_.yaw = player_.state().yaw, cam_.pitch = CameraState{}.pitch, grapplePress_.recentered = grapplePress;
     recenterHeld_ = input.recenter;
-    // Field camera (virtual button 13 "Camera"; tru.exe LookAroundState, vtable 0x8842C0; viewfinder g_binoculars.drm
+    // Field camera (virtual button 13 "Camera"; tru.exe LookAroundState, vtable 0x8842C0 g_vtbl_LookAroundState; viewfinder g_binoculars.drm
     // texture 649 with its zoom - / + marks): toggled on the press edge while she is on foot; she holds still and
     // the look input aims it (updateFieldCamera). [I] forward / back zoom; leaving the standing states ends it.
     {
@@ -699,7 +699,7 @@ void World::tick(const Actions& input) {
     if (!script_.playerControl()) move = vec2(0);
     if (grappleActs) {
         if (player_.state().grappleUid) releaseGrapple(false);
-        // A post's rope is tied at its feature (0x6FF040 query 0xDE, 118 up ca_ei_grapple_post), not at its origin 4 under
+        // A post's rope is tied at its feature (0x6FF040 Grapple_GetTargetPoint query 0xDE, 118 up ca_ei_grapple_post), not at its origin 4 under
         // the top of the floor it stands in, where every rope segment from it ran into that floor and no bend could form
         // [O: Wine, l4_temple post 4951: the rope leaves the post's top; I: the other named anchors keep their origin].
         else attachGrapple(grappleAt->kind == GrappleKind::Post ? grappleAt->sight : grappleAt->pos, grappleAt->uid, grappleAt->kind, grappleAt->rope),
@@ -719,7 +719,7 @@ void World::tick(const Actions& input) {
     player_.setWaveSeconds(double(ticks_) * kTickSeconds);
     player_.setCamera(stickYaw, cam_.pitch);
     const auto playerStart = std::chrono::steady_clock::now();
-    // What carries her as the tick begins (tru.exe 0x7027B0: her markup box's owner instance and the item's segment,
+    // What carries her as the tick begins (tru.exe 0x7027B0 Player_GetCarrierVelocity: her markup box's owner instance and the item's segment,
     // else the instance and segment she stands on) ...
     const auto freeFlight = [](State s) { return s == State::Jump || s == State::Fall; };
     struct { int markup = -1, dynamic = -1; int32_t id = 0; glm::mat4 frame{1}; bool held = false; } carrier;
@@ -752,7 +752,7 @@ void World::tick(const Actions& input) {
             } else if (pullT_ < 1.0f && (pullT_ += dt) >= 1.0f) { // [I] a one-second heave runs the target's pull handler, then lets go
                 if (script_.grapplePulled(target->uid)) lastPulled_ = target->uid;
                 // A target whose script waits on `larabase` 26 (the grapple lever posts' state 1, entered by vt 46 on attach)
-                // keeps her on the rope: her weight holds it until she lets go (OU-GRP-005; tru.exe 0x777C30).
+                // keeps her on the rope: her weight holds it until she lets go (OU-GRP-005; tru.exe 0x777C30 LaraBase_IsRopeAttachedTo).
                 if (!script_.pollsRope(target->uid)) player_.releaseGrapple(false);
             }
         }
@@ -828,9 +828,9 @@ void World::tick(const Actions& input) {
     pushUberJoints(push);
     tickObjects(wdt); // object collision + physics doors (Objects.cpp), before enemies and the camera query them
     // ... gives her its velocity when this tick took her off it into free flight: her point through the carrier's
-    // frame now x its inverse a frame ago (0x5D75B0), added to her own velocity [O tru.exe: 0x7726D0 adds it to the
-    // launch velocity, 0x714630 wherever her velocity is read]. Not to a leap aimed at markup: its flight is solved
-    // to the target (the solver's input is 0x7694B0's frame velocity [O]; the solved flight is ours [I]).
+    // frame now x its inverse a frame ago (0x5D75B0 Instance_GetSegmentPointVelocity), added to her own velocity [O tru.exe: 0x7726D0 Player_LaunchFromJumpQuery adds it to the
+    // launch velocity, 0x714630 Player_GetVelocityWithCarrier wherever her velocity is read]. Not to a leap aimed at markup: its flight is solved
+    // to the target (the solver's input is 0x7694B0 JumpQuery_GetCarrierFrameVelocity's frame velocity [O]; the solved flight is ours [I]).
     if (carrier.held && freeFlight(player_.state().state) && !player_.state().jumpAimed) {
         std::optional<glm::mat4> now;
         if (carrier.markup >= 0) now = objectMarkupFrame(carrier.markup);
@@ -861,7 +861,7 @@ void World::tick(const Actions& input) {
     if (const auto rt = uberPush3_.uid ? uberRuntime_.find(uberPush3_.uid) : uberRuntime_.end(); rt != uberRuntime_.end())
         if (const auto j = rt->second.joints3.find(uberPush3_.joint); j != rt->second.joints3.end()) { // ... on her floor
             // tru.exe drives a proxy body at her feet that is bound to the object's body and collides as she does
-            // (0x73F4D0 "PushPull Proxy", 0x74AC00); ours drives the object's body, she follows it with her own
+            // (0x73F4D0 PushPull_StateEnter "PushPull Proxy", 0x74AC00 PushPull_StateUpdate); ours drives the object's body, she follows it with her own
             // collision, and what she could not follow (a wall behind her on a pull) the body gives back [I].
             const vec3 moved = j->second.x - uberPush3_.before, want(moved.x, moved.y, 0);
             if (want != vec3(0) && player_.state().state == State::Block) {
@@ -893,10 +893,10 @@ void World::tick(const Actions& input) {
     updateCamera(a, real); // Camera.cpp: a playing spline camera, else the orbit camera
     if (std::exchange(cameraCut_, false)) prevCam_ = cam_; // a spline camera cuts in
     tickCombat(a, dt); // after the camera: free aim follows it
-    if (!combat_.shots.empty()) enemies_.disturb(player_.state().pos); // her shots: disturbance message 0xBF (0x6FFFC0)
+    if (!combat_.shots.empty()) enemies_.disturb(player_.state().pos); // her shots: disturbance message 0xBF (0x6FFFC0 Enemy_SendDisturbanceFromInstance)
     tickGadgets(a, dt); // flashlight, grenades (Gadgets.cpp)
     tickBlasts();       // born squibs' explosion records (Breakables.cpp): after tickGadgets cleared this tick's explosions
-    tickWaterStates(wdt); // scripted water levels (0x6C10D0), before Lara's breath reads the surface
+    tickWaterStates(wdt); // scripted water levels (0x6C10D0 WaterVolume_Process), before Lara's breath reads the surface
     tickAir(dt);
     // Swimming soaks every region (tru.exe under Wine: mask 0x7F while she swims); out of the water the mask is clear
     // and she dries (Wetness::tick). Not behind a black screen fade: l1_seatop's chapter start drops her into the sea
@@ -905,24 +905,24 @@ void World::tick(const Actions& input) {
     wetness_.tick(dt * 30.0f);
     water_.tick(*this, wdt); // after combat: this tick's shots make rings
     updatePose(dt, false);
-    rumble.tick(real), cameraShake.tick(real); // output only (Feedback.hpp): 0x4817B0, 0x5F3390
+    rumble.tick(real), cameraShake.tick(real); // output only (Feedback.hpp): 0x4817B0 Rumble_Tick, 0x5F3390 CameraShake_TickAll
     ++ticks_;
-    // The checkpoint save (tru.exe 0x5570F0), taken between ticks as a save game is: a checkpoint activated or a
-    // reward collected this tick, or none yet (the level start, 0x5D40C0). Never of a dead Lara.
+    // The checkpoint save (tru.exe 0x5570F0 SAVE_SaveGame), taken between ticks as a save game is: a checkpoint activated or a
+    // reward collected this tick, or none yet (the level start, 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint). Never of a dead Lara.
     if (!units_.empty() && (checkpointDue_ || checkpointSave_.is_null()) && !health_.dead() && player_.state().state != State::Dead)
         checkpointSave_ = serializeCheckpoint(), checkpointDue_ = false;
     if (!units_.empty()) checkLevelEnd(); // last: a chapter change re-spawns Lara (enterUnit)
 }
 
-// Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C, *0xE80534 under Wine; update 0x602690).
+// Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C LaraCameraRewrite::vftable, *0xE80534 g_camera under Wine; update 0x602690).
 // It orbits a pivot near Lara at the camera mode's distance, its yaw/pitch read back each tick from where it ended up
-// (0x5FF320) relative to the moved pivot: whatever the collider swung it to stays, and as she moves it drags after her
+// (0x5FF320 LaraCamera_AnglesFromProposedPoint) relative to the moved pivot: whatever the collider swung it to stays, and as she moves it drags after her
 // (a held sideways stick circles her round it; running off flattens a looked-down pitch: Wine trace -1.05 -> -0.47 in
-// 1 s, no separate pitch return). The camera settings are DTP 0x14 (the global data +0x144's id): distance +0x60
-// 1264.22, return acceleration +0x70 1106.36, return speed cap +0x6C 4741.4, follow speed +0x74 3793.1, collider
-// radius +0x68 13.91; the mode list +0x148 (0x5F99F0 / 0x5FF080) picks per camera mode the focus record (command 10),
+// 1 s, no separate pitch return). The camera settings are DTP 0x14 (the global data +0x144 cameraSettingsId's id): distance +0x60
+// 1264.22, return acceleration +0x70 returnAccel 1106.36, return speed cap +0x6C returnSpeedCap 4741.4, follow speed +0x74 followSpeed 3793.1, collider
+// radius +0x68 colliderRadius 13.91; the mode list +0x148 cameraModeList (0x5F99F0 CameraModeList_FindEntryForMode / 0x5FF080 CameraModeList_ApplyCommands) picks per camera mode the focus record (command 10),
 // the distance (2), yaw/pitch limits (7 / 8), pull-in only (15), force sets (0x10 / 1) and the 300 floor probe (0x13;
-// defaults 0x601D30 / 0x5FEE10). Not modelled [U]: the default yaw force set 11, level camera records (0x5FE800
+// defaults 0x601D30 LaraCamera_ApplyModeAndTriggers / 0x5FEE10 LaraCamera_ResetModeSettings). Not modelled [U]: the default yaw force set 11, level camera records (0x5FE800 CameraMarkup_GetCommandRecord
 // resources, command 0x12), the freeze request 55 (no carry while frozen).
 // Her displacement by what carried her this tick (`carrierMove`: tickObjects) carries the camera (docs/re/CAMERA.md §6).
 void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
@@ -930,8 +930,8 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const Bike* bike = ridden();
     const PlayerState& s = player_.state();
     const CameraState last = cam_; // the camera the focus points' view / sight tests see (g_camera, last frame's)
-    // Replays: the Wine harness's CAMFOLLOW (pinCamera) wrote +0x90 / +0x150 at the last frame's end from her position
-    // then (prev_), after the chart read that frame's camera matrix; the distance state +0x1D4 and the angles' cache stay.
+    // Replays: the Wine harness's CAMFOLLOW (pinCamera) wrote +0x90 / +0x150 proposedPoint at the last frame's end from her position
+    // then (prev_), after the chart read that frame's camera matrix; the distance state +0x1D4 distanceState and the angles' cache stay.
     if (cameraPin_ && orbit_.valid && !bike) {
         const CameraFollow& f = *cameraPin_;
         cam_.position = orbit_.desired = prev_.pos + vec3(-f.dx * f.dist, -f.dy * f.dist, f.height);
@@ -940,12 +940,12 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // cannot be reproduced; the update then runs as in play.
     const bool seeded = cameraSeed_ && orbit_.valid && !bike && ticks_ == cameraSeed_->tick;
     if (seeded) cam_.position = orbit_.desired = cameraSeed_->pos;
-    // Camera mode: the player's state machine requests it through CameraManager 0xE804F0's slot 17 (message 0x44E ->
-    // 0x7683B0 -> 0x5E8210; Wine, hooked at 0x5E8210 while she acted: on foot, jumping and falling 1, free climb 4, ledge hang and
+    // Camera mode: the player's state machine requests it through CameraManager 0xE804F0 g_CameraManager's slot 17 (message 0x44E ->
+    // 0x7683B0 -> 0x5E8210 CameraManager_RequestMode; Wine, hooked at 0x5E8210 while she acted: on foot, jumping and falling 1, free climb 4, ledge hang and
     // shimmy 11, surface swim 20, under water 19), and what its mode-list entry sets; a mode without command 10 / 2
-    // gets the defaults (0x601D30: record 1, settings +0x60). Look pitch limits from command 8 (0x607A30: centre
+    // gets the defaults (0x601D30 LaraCamera_ApplyModeAndTriggers: record 1, settings +0x60). Look pitch limits from command 8 (0x607A30 CameraLimit_FromCommandArgs: centre
     // (c + 90) deg from straight up, half-range r): look pitch within -c +- r. Ladders, perches, pillars, beams and
-    // poles were not observed; their modes come from the settings' markup-type table +0x14C (0x5F9960: ladder 9 -> 10,
+    // poles were not observed; their modes come from the settings' markup-type table +0x14C markupTypeTable (0x5F9960 CameraSettings_MarkupTypeHasMode: ladder 9 -> 10,
     // perch 13 -> 16, pillar 15 -> 17, balance beam 14 -> 3, pole 4 -> 9) [I]. Grapple states: on-foot mode [U].
     struct Mode {
         int id = 1;
@@ -953,10 +953,10 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         float distance = 1264.22f;
         bool floorProbe = true;                                   // command 0x13
         float yawRange = 3.1415927f, pitchLo = -1.2f, pitchHi = 0.7f; // commands 7 / 8 ([I] our free on-foot pitch)
-        bool pullIn = false;                                      // command 15: 0x5F0810 instead of the collider
-        // Command 7's soft yaw limit (0x607A30: with its flag byte arg 4, +0x18 = arg 2 deg, +0x1C = arg 3 deg/s; without,
-        // +0x18 = the range, +0x1C = 100000): 0x600200's 0x608560 takes the proposed yaw beyond +0x18 back toward it by at
-        // most +0x1C x dt per frame (after the hard clamp to the range). Mode list (camera DTP 0x14 +0x154, 25 entries):
+        bool pullIn = false;                                      // command 15: 0x5F0810 CameraCollider_PlainPullIn instead of the collider
+        // Command 7's soft yaw limit (0x607A30 CameraLimit_FromCommandArgs: with its flag byte arg 4, +0x18 softYawLimit = arg 2 deg, +0x1C softYawLimitSpeed = arg 3 deg/s; without,
+        // +0x18 = the range, +0x1C = 100000): 0x600200 LaraCamera_ProposePoint's 0x608560 CameraMode_ClampYawSoftLimit takes the proposed yaw beyond +0x18 back toward it by at
+        // most +0x1C x dt per frame (after the hard clamp to the range). Mode list (camera DTP 0x14 +0x154 modeList, 25 entries):
         // modes 11 / 14 / 15, 21 / 22, 37 / 38 / 39, 10, 4, 47 carry {0, 90, 70, 25, 1}: soft 70 deg at 25 deg/s.
         float yawSoft = 3.1415927f, yawSoftSpeed = 0;
     } mode;
@@ -964,9 +964,9 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const float k70 = glm::radians(70.0f), k25 = glm::radians(25.0f);
     const vec3 rec1 = mode.offset, zones = mode.zones;
     // The mode: legacy traversal picks it by her state class; when the chart drives her, by what its states ask for
-    // (state property 1102 -> message 0x44E -> 0x7683B0 -> RequestMode 0x5E8210: the last request holds while a state
+    // (state property 1102 -> message 0x44E -> 0x7683B0 -> RequestMode 0x5E8210 CameraManager_RequestMode: the last request holds while a state
     // without the property runs) [O: traversal_states.json]. 53 / 56 / 57 take the mode of the markup she hangs on or
-    // (56 / 57) stands on (0x5E7D70 / 0x5E7D40 -> 0x5E7DB0: ledge 1 -> 11, ladder 9 -> 10, pillar 15 -> 17, perch 13 ->
+    // (56 / 57) stands on (0x5E7D70 Camera_GetHangMarkup / 0x5E7D40 Camera_GetStandMarkup -> 0x5E7DB0 Camera_MarkupMode: ledge 1 -> 11, ladder 9 -> 10, pillar 15 -> 17, perch 13 ->
     // 16, beam 14 -> 3, free-climb 16..20 -> 4, pole 4 / 6 -> 9, else 1).
     int want = 1;
     switch (s.state) {
@@ -1026,7 +1026,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // second record (command 11: 35, z 221.24, no dead zones) is the look target ours does not model [U].
     if (combat_.manualAim) mode = {23, {0, 0, 158.03f}, {126.42f, 3.16f, 252.84f}, 632.11f, false, kFree, -1.2f, 0.7f};
     // Its force sets (the mode list's command 0x10 yaw set, 1 pitch set; without 0x10 the default yaw set settings
-    // +0xE4 = 11, without 1 none: 0x601D30 -> 0x609C40 / 0x608D20) [O: camera DTP 0x14 +0x144 / +0x148].
+    // +0xE4 defaultYawSet = 11, without 1 none: 0x601D30 LaraCamera_ApplyModeAndTriggers -> 0x609C40 CameraForces_SwitchSet / 0x608D20 CamForceSet_SwitchSets) [O: camera DTP 0x14 +0x144 yawForceSets / +0x148 pitchForceSets].
     auto [yawSet, pitchSet] = [&]() -> std::pair<int, int> {
         switch (mode.id) {
         case 1: return {11, 4};
@@ -1040,43 +1040,43 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         default: return {11, -1}; // 19, 20
         }
     }();
-    // Camera trigger volumes she is inside (tru.exe 0x5CD520 tests her root + 200 against each trigger instance and
-    // reaches CameraManager 0x5F29A0 on entering / 0x5F2A70 on leaving through its vtable slots 27 / 28, 0x5CD683 /
+    // Camera trigger volumes she is inside (tru.exe 0x5CD520 TriggerVolume_TestInstancesInside tests her root + 200 against each trigger instance and
+    // reaches CameraManager 0x5F29A0 CameraManager::EnterTrigger on entering / 0x5F2A70 CameraManager::LeaveTrigger on leaving through its vtable slots 27 / 28, 0x5CD683 /
     // 0x5CD6AE: script::Object::inside is the same test) override what the mode set, in every mode of the gameplay
-    // camera (not the bike's VehicleCamera): 0x601D30 applies the mode list entry, the triggers with priority 0, the
+    // camera (not the bike's VehicleCamera): 0x601D30 LaraCamera_ApplyModeAndTriggers applies the mode list entry, the triggers with priority 0, the
     // mode records, then those with priority != 0 (and then the trigger list's vt+0x14 record, 0x601E91..0x601EAF [U]),
-    // through 0x6019D0
+    // through 0x6019D0 LaraCamera_ApplyCommandList
     // (0x18-byte commands, jump table 0x601CC0; docs/re/CAMERA.md §9 lists every command and its use in the game):
-    // - 2 and 0xD set the distance +0x1320 (0xD with byte +0xC also a cap +0x1340 [U: its reader 0x6000EF]);
-    // - 0x17 / 0x18 an inline yaw / pitch force set {angle, speed, dir, count, forces} (0x609C40 on +0x8F8 / +0xDA0;
-    //   strength = the product of its forces as the global sets', 1 without, 0x607B90);
-    // - 0x15 clears +0x1338, the on-foot ray probe (0x600591);
-    // - 0x19 / 0x1B and 0x1A / 0x1C add (x, y, z) to the focus and look trackers (+0x3B0 / +0x620 +0x20, 0x5FE730 ->
-    //   0x608280), 0x1B / 0x1C blending over arg 3 seconds when byte arg 4 is set (0x608200). Every offset in the game is
+    // - 2 and 0xD set the distance +0x1320 targetDistance (0xD with byte +0xC also a cap +0x1340 distanceCap [U: its reader 0x6000EF]);
+    // - 0x17 / 0x18 an inline yaw / pitch force set {angle, speed, dir, count, forces} (0x609C40 CameraForces_SwitchSet on +0x8F8 yawForceSet / +0xDA0 pitchForceSet;
+    //   strength = the product of its forces as the global sets', 1 without, 0x607B90 CameraForceSet_GetStrength);
+    // - 0x15 clears +0x1338 rayProbeEnabled, the on-foot ray probe (0x600591);
+    // - 0x19 / 0x1B and 0x1A / 0x1C add (x, y, z) to the focus and look trackers (+0x3B0 focusTracker / +0x620 lookTracker +0x20 offset, 0x5FE730 Vector3_ToVector4 ->
+    //   0x608280 CameraTracker_SetOffset), 0x1B / 0x1C blending over arg 3 seconds when byte arg 4 is set (0x608200 CameraTracker_SetBlendTime). Every offset in the game is
     //   (0, 0, z): added in the world frame [I: frame of x / y]. The camera orbits the focus and looks at the look
-    //   point (0x6009C0: +0x160 = look point - camera; 0x600B20: +0x1D4 = |camera - focus|);
+    //   point (0x6009C0 LaraCamera_UpdateLookDirection: +0x160 lookVector = look point - camera; 0x600B20 OrbitCamera_UpdateFocusDistance: +0x1D4 distanceState = |camera - focus|);
     // - 0x12 points at a level camera record of the volume's unit (as a markup's, below).
-    // Wine, l2_cliffclimb yacht deck: one trigger (3852) in CameraManager +0x8C, priority 1, commands {0xD 948.17},
+    // Wine, l2_cliffclimb yacht deck: one trigger (3852) in CameraManager +0x8C activeTriggers, priority 1, commands {0xD 948.17},
     // {0x18 5 deg, 250 deg/s, no forces}, {0x1C (0, 0, -79.01)}; the camera at 948.2 with camera - pivot z -82.6
     // (-948.2 sin 5 deg) and the look tracker +0x20 = (0, 0, -79.01): its look vector +0x160 0.22 deg up, at the pivot
     // less 79.01 (OU-CAM-005).
-    // - 1 sets the pitch force set by id (0x5F98E0: global data +0x168, as the mode lists' sets);
-    // - 3 / 4 (by id: global data +0x170 / +0x174, 12-byte records) and 5 / 6 (inline {angle, speed, hold}) set the yaw /
-    //   pitch override (0x609F10 on +0x1248 / +0x1278, below);
-    // - 7 / 8 the yaw / pitch look limits {centre, range} (0x609C00 -> 0x607A30, as the mode lists' 7 / 8);
-    // - 0xC asks for a cut (0x6019D0 sets flag byte +0xD; 0x601D30 then ends in 0x6017D0, below);
-    // - 0x14 flags focus point `id` of her unit (0x6019D0: the camera target's unit, +0x1CC -> +0xE0; 0x5ED2D0 sets 0x20 on
-    //   unit data +0x204 record +0xFC) until 0x601D30 runs again (its 0x5FEE10 -> 0x5F1480 clears every flag first), so
+    // - 1 sets the pitch force set by id (0x5F98E0 CameraData_GetPitchForceSet: global data +0x168 pitchSets, as the mode lists' sets);
+    // - 3 / 4 (by id: global data +0x170 yawOverrides / +0x174 pitchOverrides, 12-byte records) and 5 / 6 (inline {angle, speed, hold}) set the yaw /
+    //   pitch override (0x609F10 CameraAngleOverride_Set on +0x1248 yawOverride / +0x1278 pitchOverride, below);
+    // - 7 / 8 the yaw / pitch look limits {centre, range} (0x609C00 CameraLimits_SetTarget -> 0x607A30 CameraLimit_FromCommandArgs, as the mode lists' 7 / 8);
+    // - 0xC asks for a cut (0x6019D0 LaraCamera_ApplyCommandList sets flag byte +0xD; 0x601D30 LaraCamera_ApplyModeAndTriggers then ends in 0x6017D0 LaraCamera_Cut, below);
+    // - 0x14 flags focus point `id` of her unit (0x6019D0 LaraCamera_ApplyCommandList: the camera target's unit, +0x1CC -> +0xE0; 0x5ED2D0 FocusPoint_SetTriggerFlag sets 0x20 on
+    //   unit data +0x204 focusPoints record +0xFC flags) until 0x601D30 LaraCamera_ApplyModeAndTriggers runs again (its 0x5FEE10 LaraCamera_ResetModeSettings -> 0x5F1480 FocusPoint_ClearTriggerFlags clears every flag first), so
     //   while she is inside: the focus-point blend gathers it (updateFocusPoints);
-    // - 9 stores +0x133C (as a mode list's 9, 0x5FF27D), which the per-frame update 0x602690 hands to the object at +0x2800
-    //   (its +0x5C) while +0x2814 is set (2 with mode 6: a spline path, 0x5F1EF0) [U: that object]; no volume of the 82
+    // - 9 stores +0x133C modeListValue (as a mode list's 9, 0x5FF27D), which the per-frame update 0x602690 hands to the object at +0x2800
+    //   (its +0x5C) while +0x2814 splineActive is set (2 with mode 6: a spline path, 0x5F1EF0 CameraPath_GetPosition) [U: that object]; no volume of the 82
     //   units carries it (ScriptRealData.CameraTriggerCommandSurvey), so a trigger 9 never happens: nothing to model;
-    // - 0x16 is the LaraCombatCamera's distance cap (0x6019D0 skips it; 0x603190 / 0x603150 copy it into that camera's
-    //   +0x14C, 0x603C40 returns min(its own distance, +0x14C)): ours has no LaraCombatCamera (combat aim = mode 23), so it
+    // - 0x16 is the LaraCombatCamera's distance cap (0x6019D0 LaraCamera_ApplyCommandList skips it; 0x603190 LaraCombatCamera_ApplyTriggerDistance / 0x603150 LaraCombatCamera_ApplyTriggerDistanceCap copy it into that camera's
+    //   +0x14C, 0x603C40 LaraCombatCamera_GetCappedDistance returns min(its own distance, +0x14C)): ours has no LaraCombatCamera (combat aim = mode 23), so it
     //   stays unmodelled [U].
-    // 0x601D30 runs when the mode or the active trigger list changes (enter / leave, 0x5F29A0 / 0x5F2A70; the mode, 0x6020E0),
+    // 0x601D30 LaraCamera_ApplyModeAndTriggers runs when the mode or the active trigger list changes (enter / leave, 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger; the mode, 0x6020E0 LaraCameraRewrite_SetMode),
     // not every frame: the sets, overrides and limits are (re)set then. An override no trigger sets is switched off there
-    // (0x608F10). tru.exe's active trigger list holds at most 4 (0x5E85B9); ours takes every volume she is in [U: which
+    // (0x608F10 CameraOverride_SwitchOff). tru.exe's active trigger list holds at most 4 (0x5E85B9); ours takes every volume she is in [U: which
     // a fifth displaces].
     constexpr int kInlineSet = 1000;
     const script::Object* recordVolume = nullptr; // the last 0x12 of a priority-0 / priority-1 trigger
@@ -1086,10 +1086,10 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     float pivotTime = 0, lookTime = 0;
     const float* yawOverride = nullptr; // the override record a trigger sets ({angle deg, speed deg/s, hold s}), if any
     const float* pitchOverride = nullptr;
-    // The active triggers in CameraManager +0x8C order: entering appends (0x5E85B0), leaving moves the last entry into the
-    // freed slot (0x5F2A70: rep movs of entry count - 1); 0x601D30 applies them in that order, so of two overlapping
+    // The active triggers in CameraManager +0x8C activeTriggers order: entering appends (0x5E85B0 CameraManager_AddActiveTrigger), leaving moves the last entry into the
+    // freed slot (0x5F2A70 CameraManager::LeaveTrigger: rep movs of entry count - 1); 0x601D30 LaraCamera_ApplyModeAndTriggers applies them in that order, so of two overlapping
     // volumes the one entered later wins (Wine: 4468 entered inside 4476 sets the distance, 790.1). Only volumes with a
-    // camera block enter it (0x5E7BF0).
+    // camera block enter it (0x5E7BF0 CameraBlock_IsValid).
     std::vector<int32_t> active(orbit_.triggers.empty() ? orbit_.triggers.end() : orbit_.triggers.begin() + 1, orbit_.triggers.end());
     const auto isActive = [&](const script::Object* o) {
         return !bike && o && o->kind == script::Kind::Volume && o->inside && !o->dead && !o->camera.empty();
@@ -1103,16 +1103,16 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         {9, {10}}, {13, {16}}, {15, {17}}, {4, {9, 3}}, {16, {4}}, {17, {4}}, {18, {4}}, {19, {4}}, {20, {4}}};
     const int on = s.state == State::Climb ? s.climbHold : s.ledge;
     const collision::Markup* onMarkup = on >= 0 && size_t(on) < col_.markup.size() ? &col_.markup[size_t(on)] : nullptr;
-    // The markup she is on carries a command block applied as a mode record (0x601D30: 0x5FE800 -> +0x1348, after the
+    // The markup she is on carries a command block applied as a mode record (0x601D30 LaraCamera_ApplyModeAndTriggers: 0x5FE800 CameraMarkup_GetCommandRecord -> +0x1348 modeRecordA, after the
     // priority-0 triggers and before the others) when the settings' markup-type table lists the camera mode for its type
-    // (0x5F9960, kMarkupModes) [O decomp]. Its 0x12 is the level record below (onMarkup->camera).
+    // (0x5F9960 CameraSettings_MarkupTypeHasMode, kMarkupModes) [O decomp]. Its 0x12 is the level record below (onMarkup->camera).
     const collision::Markup* blockMarkup = nullptr;
     if (onMarkup && !bike && !onMarkup->cameraCommands.empty())
         if (const auto g = kMarkupModes.find(onMarkup->type); g != kMarkupModes.end() && std::ranges::find(g->second, mode.id) != g->second.end())
             blockMarkup = onMarkup;
     std::vector<int32_t> triggers{mode.id};
     triggers.insert(triggers.end(), active.begin(), active.end());
-    if (blockMarkup) triggers.push_back(-1000 - on); // 0x601D30 runs again when the block changes
+    if (blockMarkup) triggers.push_back(-1000 - on); // 0x601D30 LaraCamera_ApplyModeAndTriggers runs again when the block changes
     const auto inlineSet = [](OrbitState::InlineSet& set, const auto& c) {
         set.angle = c.arg[0], set.speed = c.arg[1], set.dir = uint8_t(std::bit_cast<uint32_t>(c.arg[2]));
         set.count = uint8_t(std::min<size_t>(c.forces.size(), 2));
@@ -1120,7 +1120,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     };
     bool cutAsked = false;      // a 0xC
     std::vector<int> focusIds;  // the focus points 0x14 flags
-    // One command of a block (0x6019D0, jump table 0x601CC0); `o` the volume it came from (null: a markup's block).
+    // One command of a block (0x6019D0 LaraCamera_ApplyCommandList, jump table 0x601CC0); `o` the volume it came from (null: a markup's block).
     const auto apply = [&](const auto& c, const script::Object* o, bool late) {
         const uint32_t id = std::bit_cast<uint32_t>(c.arg[0]);
         switch (c.command) {
@@ -1129,7 +1129,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         case 4: pitchOverride = camOverride(kPitchOverrides, std::size(kPitchOverrides), id); break;
         case 5: yawOverride = c.arg; break;
         case 6: pitchOverride = c.arg; break;
-        case 7: // centre c.arg[0] 0 (behind her) in its one use; soft limit with the flag byte (0x607A30)
+        case 7: // centre c.arg[0] 0 (behind her) in its one use; soft limit with the flag byte (0x607A30 CameraLimit_FromCommandArgs)
             mode.yawRange = glm::radians(c.arg[1]);
             if (std::bit_cast<uint32_t>(c.arg[4]) & 0xFF) mode.yawSoft = glm::radians(c.arg[2]), mode.yawSoftSpeed = glm::radians(c.arg[3]);
             else mode.yawSoft = mode.yawRange, mode.yawSoftSpeed = 0;
@@ -1169,9 +1169,9 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         if (to != add->to) add->from = add->now(), add->to = to, add->t = 0, add->time = time;
         add->t += dt;
     }
-    // Overrides (+0x1248 yaw / +0x1278 pitch): 0x609F10 sets one (null: 0x608F10 switches it off) after taking what the
-    // last had got to (cur += (tgt - cur) x min(1, 4 x clock)), and zeroes its clock and time; 0x607CA0 puts the clock at
-    // 0.25 (a cut 0x6017D0, look input, a level record 0x5FFA1F, reaching the target). Wine 2026-11-19 (w2/CamRest8/
+    // Overrides (+0x1248 yawOverride yaw / +0x1278 pitchOverride pitch): 0x609F10 CameraAngleOverride_Set sets one (null: 0x608F10 CameraOverride_SwitchOff switches it off) after taking what the
+    // last had got to (cur += (tgt - cur) x min(1, 4 x clock)), and zeroes its clock and time; 0x607CA0 CameraOverride_SetClockBlended puts the clock at
+    // 0.25 (a cut 0x6017D0 LaraCamera_Cut, look input, a level record 0x5FFA1F, reaching the target). Wine 2026-11-19 (w2/CamRest8/
     // fast.py, l3_main_bedroom: walking into 4468 {2 790.14}, {4 id 9 = (-5, 1500, 0)} inside 4476 {0x18 -10 1000}):
     // +0x1278 after entering = cur (0.198, 3.493, 0) = id 9's target x 0.133 (two frames of clock), tgt 0, clock 0.25,
     // time 0.017: the pitch turned the 5 deg from -10 up to -5 in two frames (1.7 + 3.3 deg as the speed blends in),
@@ -1182,24 +1182,24 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         o.tgt[0] = r ? glm::radians(r[0] + 90.0f) : 0.0f, o.tgt[1] = r ? glm::radians(r[1]) : 0.0f, o.tgt[2] = r ? r[2] : 0.0f;
         o.clock = 0, o.time = 0;
     };
-    const auto switchOverrideOff = [&](OrbitState::Override& o) { setOverride(o, nullptr), o.clock = 0.25f; }; // 0x608F10 + 0x607CA0
-    // Look input (0x5FFD18) switches both off while either is on; so does a level record while it applies (0x5FF930 ->
+    const auto switchOverrideOff = [&](OrbitState::Override& o) { setOverride(o, nullptr), o.clock = 0.25f; }; // 0x608F10 + 0x607CA0 CameraOverride_SetClockBlended
+    // Look input (0x5FFD18) switches both off while either is on; so does a level record while it applies (0x5FF930 LaraCamera_UpdateLevelRecordOverrides ->
     // 0x5FFA1F, every frame).
     if (((a.look.x != 0 || a.look.y != 0) && (orbit_.yawOverride.active() || orbit_.pitchOverride.active())) || orbit_.hintMarkup != -1)
         switchOverrideOff(orbit_.yawOverride), switchOverrideOff(orbit_.pitchOverride);
-    // 0x601D30 ran: the mode or the list of active triggers changed.
+    // 0x601D30 LaraCamera_ApplyModeAndTriggers ran: the mode or the list of active triggers changed.
     bool cut = false;
     if (triggers != orbit_.triggers) {
         orbit_.triggers = std::move(triggers);
         setOverride(orbit_.yawOverride, yawOverride);
         setOverride(orbit_.pitchOverride, pitchOverride);
-        orbit_.focusFlags.clear(); // 0x5FEE10 -> 0x5F1480, then the triggers' 0x14 (0x5ED2D0)
+        orbit_.focusFlags.clear(); // 0x5FEE10 LaraCamera_ResetModeSettings -> 0x5F1480 FocusPoint_ClearTriggerFlags, then the triggers' 0x14 (0x5ED2D0 FocusPoint_SetTriggerFlag)
         if (!units_.empty())
             for (const int id : focusIds) orbit_.focusFlags.push_back({units_[current_].data.name, id});
         cut = cutAsked;
     }
-    // Their clocks run at 1 x dt up to 0.25 every frame, on or off (Wine: +0x1294 written to 0 climbs 0.067 / 0.117 /
-    // 0.183 / 0.25 at 65 ms reads; the writer is not among the absolute-offset uses of +0x1264 / +0x1294).
+    // Their clocks run at 1 x dt up to 0.25 every frame, on or off (Wine: +0x1294 pitchOverrideClock written to 0 climbs 0.067 / 0.117 /
+    // 0.183 / 0.25 at 65 ms reads; the writer is not among the absolute-offset uses of +0x1264 yawOverrideClock / +0x1294).
     for (auto* o : {&orbit_.yawOverride, &orbit_.pitchOverride}) o->clock = std::min(0.25f, o->clock + dt);
     const auto inlineForceSet = [](const OrbitState::InlineSet& s) {
         CamForceSet set{kInlineSet, s.angle, s.speed, s.dir, s.count, {}};
@@ -1210,9 +1210,9 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const auto findSet = [&](const CamForceSet* sets, size_t n, int id) {
         return id != kInlineSet ? camForceSet(sets, n, id) : sets == kYawSets ? &inlineYaw : &inlinePitch;
     };
-    // A new mode's focus record blends in over 0.5 s (settings +0x78 via 0x608200; 0x609830 lerps the records) and its
-    // limits over 0.25 s (0x609C00 / 0x608F10: x 4 per second).
-    // Its force sets switch with it (0x609C40 / 0x608D20): the old set B becomes set A, blended to where the last
+    // A new mode's focus record blends in over 0.5 s (settings +0x78 focusBlendTime via 0x608200 CameraTracker_SetBlendTime; 0x609830 CameraFocus_Update lerps the records) and its
+    // limits over 0.25 s (0x609C00 CameraLimits_SetTarget / 0x608F10 CameraOverride_SwitchOff: x 4 per second).
+    // Its force sets switch with it (0x609C40 CameraForces_SwitchSet / 0x608D20 CamForceSet_SwitchSets): the old set B becomes set A, blended to where the last
     // switch had got (target angle and speed lerped by min(1, 4 x its clock)), the new set B starts with side sign 0.
     // So does a set a trigger brings or takes away [I: only that controller].
     const auto switchForces = [&](OrbitState::Forces& c, const CamForceSet* sets, size_t n, int id) {
@@ -1222,7 +1222,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         c.fromSpeed += f * ((b ? glm::radians(b->speed) : 0.0f) - c.fromSpeed);
         c.fromSign = c.sign, c.fromSet = c.set, c.set = id, c.sign = 0, c.blend = 0;
     };
-    // A trigger's limits (7 / 8, 0x609C00) blend in from where the limits are over 0.25 s as the mode's do.
+    // A trigger's limits (7 / 8, 0x609C00 CameraLimits_SetTarget) blend in from where the limits are over 0.25 s as the mode's do.
     const vec3 limitTo(mode.yawRange, mode.pitchLo, mode.pitchHi);
     if (mode.id != orbit_.mode) {
         orbit_.from = orbit_.now, orbit_.mode = mode.id, orbit_.modeTime = 0, orbit_.limitTime = 0;
@@ -1237,13 +1237,13 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         }
     }
     orbit_.limitTo = limitTo;
-    // A cut (0xC: 0x601D30 ends in 0x6017D0): both trackers jump to their goals with their record / offset blends done
-    // (0x6084A0(1): +0x250 = +0x260, focus = goal), the override clocks go to 0.25 (0x607CA0), the force switches end with
-    // her move history refilled (0x607C00), and the camera is put at the target distance +0x1320 at the angles the
-    // active override (+0x1258 / +0x1288) else the force set B (0x5FA440: speed set; 0x608980 at a full switch: its
-    // signed target, behind her for a dir set with side 0) else 90 deg give, in the pivot frame +0xD0 [I: her heading frame,
+    // A cut (0xC: 0x601D30 LaraCamera_ApplyModeAndTriggers ends in 0x6017D0 LaraCamera_Cut): both trackers jump to their goals with their record / offset blends done
+    // (0x6084A0 CameraTracker_SnapToGoal(1): +0x250 recordBlend = +0x260 recordBlendGoal, focus = goal), the override clocks go to 0.25 (0x607CA0 CameraOverride_SetClockBlended), the force switches end with
+    // her move history refilled (0x607C00 CameraForceSet_FinishSwitch), and the camera is put at the target distance +0x1320 targetDistance at the angles the
+    // active override (+0x1258 yawOverrideAngle / +0x1288 pitchOverrideAngle) else the force set B (0x5FA440 CameraForceSet_HasSpeed: speed set; 0x608980 CameraForceSet_GetBlendedTarget at a full switch: its
+    // signed target, behind her for a dir set with side 0) else 90 deg give, in the pivot frame +0xD0 type4Camera [I: her heading frame,
     // as the force sets' angles: behind her, level]
-    // (0x5E0C20 -> 0x435220 -> +0x150 = +0x90); with a level camera record at its point (+0x12B0; below).
+    // (0x5E0C20 Vector_FromSpherical -> 0x435220 Vector_TransformByMatrix -> +0x150 proposedPosition = +0x90 position); with a level camera record at its point (+0x12B0 recordActive; below).
     float cutYaw = 0, cutPitch = 0;
     if (cut) {
         const auto cutAngle = [&](const OrbitState::Override& o, const OrbitState::Forces& c, const CamForceSet* sets, size_t n) {
@@ -1272,20 +1272,20 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         if (orbit_.from.zones.x < 0) orbit_.now = {mode.offset, mode.zones, mode.yawRange, mode.pitchLo, mode.pitchHi}; // first tick
     }
     const auto& lim = orbit_.now;
-    // Focus goal (0x607D40): bone 108 (a helper the clips carry: 320 over her feet standing, by the pelvis 95 off the
-    // rock climbing) through the mode's focus record (settings +0x50, 0x6C bytes: bone, offset, dead zones, speed,
+    // Focus goal (0x607D40 CameraFocus_ComputeGoal): bone 108 (a helper the clips carry: 320 over her feet standing, by the pelvis 95 off the
+    // rock climbing) through the mode's focus record (settings +0x50 focusRecords, 0x6C bytes: bone, offset, dead zones, speed,
     // 64-byte ease curve): record 1 (0, 0, 142.23) on foot, 10 (0, 0, 79.01) free climbing, 8 (0, 63.21, 316.06) hanging.
     const glm::mat4 model = player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll);
-    // A trigger's 0x19 / 0x1B offset rides on top of the record's (the focus tracker's +0x20).
+    // A trigger's 0x19 / 0x1B offset rides on top of the record's (the focus tracker's +0x20 triggerOffset).
     const vec3 goal = (bones_.size() > 108 ? vec3(model * bones_[108] * glm::vec4(lim.offset, 1)) : s.pos + vec3(0, 0, 320.3f) + lim.offset) +
                       orbit_.pivotAdd.now();
-    // The focus lags its goal (0x609830 -> 0x609440) per axis of the camera's horizontal frame (0x6091A0: right,
+    // The focus lags its goal (0x609830 CameraFocus_Update -> 0x609440 CameraFocus_DeadZoneLag) per axis of the camera's horizontal frame (0x6091A0 Camera_GetHorizontalFrame: right,
     // forward, up) by the record's dead zones: what is past a zone is caught up at once, the rest at up to 1896.3
-    // units/s scaled by the record's ease curve at (distance / zone) (0x5E4530).
-    // A moving carrier (0x7027B0: the markup she is on, else what she stands on) moves the focus first by her root's
-    // displacement through it this frame (0x609830, objdump 609AFD..609B55: velocity per 30 Hz frame x dt x 30): only
+    // units/s scaled by the record's ease curve at (distance / zone) (0x5E4530 Curve64_Evaluate).
+    // A moving carrier (0x7027B0 Player_GetCarrierVelocity: the markup she is on, else what she stands on) moves the focus first by her root's
+    // displacement through it this frame (0x609830 CameraFocus_Update, objdump 609AFD..609B55: velocity per 30 Hz frame x dt x 30): only
     // her motion relative to it is eased. The camera position (+0x90) and its proposed point (+0x150) are carried too
-    // (0x5FF650's tail: inverse of last frame's segment matrix, then this frame's). Ours moves them by the same
+    // (0x5FF650 LaraCamera_CarryWithPlatform's tail: inverse of last frame's segment matrix, then this frame's). Ours moves them by the same
     // displacement, without the carrier's tilt: tru.exe under Wine on the l2_cliffclimb yacht deck (heave +-203, hull
     // tilting up to 3.3 / 3.7 degrees) keeps camera - pivot z within -84.2..-81.4 and camera - root 369.0..374.9 with
     // lag 0.00 s, where a rigid carry of the tilt would swing it ~+-55 at its 948 distance (ours with the full frame:
@@ -1297,12 +1297,12 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         if (orbit_.valid) orbit_.desired += carrierMove, cam_.position += carrierMove;
     }
     const bool snap = !focus_ || bike || glm::distance(*focus_, goal) > 2000.0f; // spawns, teleports
-    if (snap || cut) focus_ = goal; // a cut: 0x6084A0(1), focus = goal
-    // Look tracker (+0x620, updated with the focus by 0x6022F0: the same 0x609830 -> 0x609440 lag toward the same
+    if (snap || cut) focus_ = goal; // a cut: 0x6084A0 CameraTracker_SnapToGoal(1), focus = goal
+    // Look tracker (+0x620 lookTracker, updated with the focus by 0x6022F0 LaraCamera_UpdateTrackers: the same 0x609830 CameraFocus_Update -> 0x609440 CameraFocus_DeadZoneLag lag toward the same
     // goal, without the pivot's 0x19 / 0x1B offset). Its record is the focus record with the right and forward dead
-    // zones swapped (tru.exe under Wine 2026-11-20, camera mode 20, w2/Swim9/s4/cam-*.txt: +0x3B0 +0x1C0 zones
-    // (3.16, 126.42, 252.84), +0x620 +0x1C0 (126.42, 3.16, 252.84), speed +0x210 1896.33 and the ease curve equal), so
-    // in a turn the look point trails the pivot sideways and the view (+0x160, look point - camera) the camera-to-pivot
+    // zones swapped (tru.exe under Wine 2026-11-20, camera mode 20, w2/Swim9/s4/cam-*.txt: +0x3B0 focusTracker +0x1C0 zones
+    // (3.16, 126.42, 252.84), +0x620 lookTracker +0x1C0 (126.42, 3.16, 252.84), speed +0x210 lookSpeed 1896.33 and the ease curve equal), so
+    // in a turn the look point trails the pivot sideways and the view (+0x160 lookVector, look point - camera) the camera-to-pivot
     // line: 2.1..2.4 deg in a 46.8 deg/s swim circle (w2/Swim9/s3/under-turn.txt, s4/swim-turn-long.txt), which is the
     // line the swim stick is read against. Swimming modes only: under water (mode 19) the look record is the same
     // (Wine 2026-11-20, w2/WineCheck10/a/cam-under.bin, cam-dive1.bin: +0x620 +0x1C0 (126.42,
@@ -1311,7 +1311,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const bool lookLags = mode.id == 19 || mode.id == 20;
     const vec3 lookGoal = goal - orbit_.pivotAdd.now();
     if (!lookLags) lookPoint_.reset(); // saves outside the water keep their bytes
-    else if (snap || cut || !lookPoint_ || glm::distance(*lookPoint_, lookGoal) > 2000.0f) lookPoint_ = lookGoal; // a cut snaps both trackers (0x6017D0 -> 0x6084A0(1))
+    else if (snap || cut || !lookPoint_ || glm::distance(*lookPoint_, lookGoal) > 2000.0f) lookPoint_ = lookGoal; // a cut snaps both trackers (0x6017D0 LaraCamera_Cut -> 0x6084A0 CameraTracker_SnapToGoal(1))
     {
         constexpr uint8_t kEase[64] = {0,   1,   2,   2,   2,   3,   3,   3,   4,   5,   6,   8,   10,  13,  16,  20,
                                        24,  29,  34,  40,  46,  52,  58,  65,  72,  79,  86,  93,  101, 109, 118, 127,
@@ -1332,7 +1332,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         lag(*focus_, goal, lim.zones);
         if (lookLags) lag(*lookPoint_, lookGoal, vec3(126.42f, 3.16f, 252.84f));
     }
-    // Pivot clearance (0x5EA050): when the 474.075 above her root is blocked, the pivot is pulled back toward bone 1 to
+    // Pivot clearance (0x5EA050 Camera_PivotClearance): when the 474.075 above her root is blocked, the pivot is pulled back toward bone 1 to
     // keep 2 x 13.91 clear of what is in the way. Every camera query sees only what tru.exe's camera collides with
     // (collision::kCameraMask: not the terrain groups it skips, only objects with oflags bit 2).
     constexpr uint8_t kMask = collision::kCameraMask;
@@ -1347,7 +1347,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         return p;
     };
     const vec3 target = clearance(*focus_);
-    if (seeded) orbit_.dist = glm::distance(orbit_.desired, target), orbit_.speed = 0; // +0x1D4 = |+0x150 - focus| (0x5FE9A0)
+    if (seeded) orbit_.dist = glm::distance(orbit_.desired, target), orbit_.speed = 0; // +0x1D4 distanceState = |+0x150 proposedPoint - focus| (0x5FE9A0 CameraOrbit_SetDistance)
     const float kDistance = bike ? 1711.0f : mode.distance; // [I] VehicleCamera pulls back on the bike (our old 950/700 ratio)
     const bool reseed = snap || !orbit_.valid || (!cut && (cam_.yaw != orbit_.yaw || cam_.pitch != orbit_.pitch)); // [I] set from outside
     if (reseed) { // where the angles put it (at full distance after a spawn or teleport)
@@ -1355,13 +1355,13 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         const float dist = snap || !orbit_.valid ? kDistance : orbit_.dist;
         orbit_.desired = target - dir * dist, orbit_.dist = dist, orbit_.speed = 0, orbit_.valid = true;
         if (snap) cam_.position = orbit_.desired;
-    } else if (glm::length(orbit_.desired - target) > 1e-3f) { // angles from where it ended up (0x5FF320)
+    } else if (glm::length(orbit_.desired - target) > 1e-3f) { // angles from where it ended up (0x5FF320 LaraCamera_AnglesFromProposedPoint)
         const vec3 look = glm::normalize(target - orbit_.desired);
         cam_.yaw = std::atan2(look.y, look.x), cam_.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
     }
-    // A cut puts the camera (+0x90) and its proposed point (+0x150) at the target distance +0x1320 at its angles (0x6017D0
-    // ends +0x150 = point, +0x90 = +0x150); the distance state +0x1D4 and its return speed +0x1D8 stay. The same frame's
-    // 0x600200 then proposes the point at +0x1D4 again, and 0x600710's step (follow speed + how far the proposed point moved
+    // A cut puts the camera (+0x90 position) and its proposed point (+0x150) at the target distance +0x1320 targetDistance at its angles (0x6017D0 LaraCamera_Cut
+    // ends +0x150 = point, +0x90 = +0x150); the distance state +0x1D4 and its return speed +0x1D8 distanceSpeed stay. The same frame's
+    // 0x600200 LaraCamera_ProposePoint then proposes the point at +0x1D4 again, and 0x600710 LaraCameraRewrite_Follow's step (follow speed + how far the proposed point moved
     // from +0x150) takes the camera straight there: the cut shows its angles at the distance state, which goes on toward
     // +0x1320 at its own speed. Wine 2026-11-20 (l1_krakenstairs_b, walked into 599 {0xC} from the unit start,
     // w2/WineCheck10/b/walk1.txt): mid-frame +0x90 at 474.1 behind her (yaw = hers, pitch -7.50), by the frame's end at
@@ -1371,8 +1371,8 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         const vec3 dir(std::cos(cam_.pitch) * std::cos(cam_.yaw), std::cos(cam_.pitch) * std::sin(cam_.yaw), std::sin(cam_.pitch));
         cam_.position = orbit_.desired = target - dir * kDistance;
     }
-    // Forces (0x5FFB00 -> 0x608B60 per controller, x the look-idle weight 0x5FFA90: 0 until 5 s after the last look
-    // input, 1 from 7 s, settings +0xC4 / +0xC8; the clock +0x1E4 runs at +0xCC = 1 x dt also while she moves and caps
+    // Forces (0x5FFB00 LaraCamera_ApplyForcesAndDistance -> 0x608B60 CameraForceController_Update per controller, x the look-idle weight 0x5FFA90 LaraCamera_GetLookIdleWeight: 0 until 5 s after the last look
+    // input, 1 from 7 s, settings +0xC4 lookIdleDelay / +0xC8 lookIdleRamp; the clock +0x1E4 lookIdleClock runs at +0xCC lookIdleRate = 1 x dt also while she moves and caps
     // at 1000), only while the camera is not being turned and no level camera record applies. Each controller turns
     // its angle toward its set's target by at most speed x strength x dt (sets and forces: kYawSets / kPitchSets):
     // - on foot, swimming and on ladders the default yaw set 11: toward behind her at 180 deg/s x curve(angle off
@@ -1383,24 +1383,24 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // - on foot pitch set 4: toward -7.5 deg at 5 deg/s x min(1, her move); ladders / pillars pitch set 16: 45 deg up
     //   while she climbs up, down while she climbs down (dir 2) at 5 deg/s x curve(|stick|); poles, perches, pillars,
     //   beams yaw sets 4 / 5 / 1 / 6, perches pitch set 17.
-    // Per tick (0x608E20): the switch clock runs to 0.25 s (reaching it refills the move history with this move,
-    // 0x607C00), the dir-type signs follow her move (0x608A50: the sign of her move across the view / up / along her
+    // Per tick (0x608E20 CameraMoveDir_Update): the switch clock runs to 0.25 s (reaching it refills the move history with this move,
+    // 0x607C00 CameraForceSet_FinishSwitch), the dir-type signs follow her move (0x608A50 CameraForces_UpdateDirSign: the sign of her move across the view / up / along her
     // markup, kept within 0.001 of 0), her move this tick goes into the 10-entry history. Her move is the instance's
-    // displacement since the last frame (0x5E7EF0: +0x20 - +0xC0, less the platform's); ours per 60 Hz tick: tru.exe runs
+    // displacement since the last frame (0x5E7EF0 Camera_PlayerSelfMotion: +0x20 position - +0xC0 oldPosition, less the platform's); ours per 60 Hz tick: tru.exe runs
     // at 60 fps (Wine, l1_seatop surface swim: history 21.97 a frame at 1318 units/s; the original's own value scales
-    // with its frame rate). Wine, the same swim with the stick held right (camera +0x8F8 = yaw set 11, +0xDA0 pitch
+    // with its frame rate). Wine, the same swim with the stick held right (camera +0x8F8 yawForceSet = yaw set 11, +0xDA0 pitchForceSet pitch
     // none): after a mouse nudge the camera circles her at 60 deg/s for 5 s, then 101 deg/s from 7 s (the swing adds
     // 41 deg/s; set 11 from tru.exe's own heading / velocity there predicts 41-43).
-    // A camera reset (LaraCameraRewrite vt 0x8 0x600C10 / vt 0xC 0x600E30 -> 0x5FF7F0; vt 0x6C / 0x74 0x602290) starts the
+    // A camera reset (LaraCameraRewrite vt 0x8 0x600C10 LaraCameraRewrite::Reset / vt 0xC 0x600E30 LaraCameraRewrite::ResetWithParams -> 0x5FF7F0 LaraCamera_Reset; vt 0x6C / 0x74 0x602290 LaraCameraRewrite::ResetLookIdleClock) starts the
     // clock at settings +0xC4 + +0xC8 = 5 + 2 s, the full look-idle weight: forces and level camera records act at
     // once after a spawn or teleport, not 5 s later [O decomp + camera DTP 0x14].
     if (snap && !bike) orbit_.idle = 7.0f;
     orbit_.idle = a.look.x != 0 || a.look.y != 0 ? 0.0f : std::min(1000.0f, orbit_.idle + dt);
-    // her move less the carrier's (0x5E7EF0)
+    // her move less the carrier's (0x5E7EF0 Camera_PlayerSelfMotion)
     const vec3 move = dt > 0 && orbit_.valid ? (s.pos - carrierMove - orbit_.lastPos) / (dt * 60.0f) : vec3(0);
     orbit_.lastPos = s.pos;
     const vec3 camX(std::sin(cam_.yaw), -std::cos(cam_.yaw), 0);
-    float along = -1; // 0x6EC660: her position along the markup she hangs on, -1 without one [I: our distance / length]
+    float along = -1; // 0x6EC660 Lara_GetPositionAlongMarkup: her position along the markup she hangs on, -1 without one [I: our distance / length]
     if (s.ledge >= 0 && size_t(s.ledge) < col_.markup.size() && (mode.id == 4 || mode.id == 11)) {
         const auto& pts = col_.markup[size_t(s.ledge)].points;
         float len = 0, at = 0;
@@ -1430,16 +1430,16 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     float meanMove = 0;
     for (const float m : orbit_.moves) meanMove += m / 10;
     const float weight = std::clamp((orbit_.idle - 5.0f) / 2.0f, 0.0f, 1.0f);
-    // Level camera record (0x601D30 / 0x5FE800: the markup she is on (player +0xC94 -> CameraManager +0x74 +0x24: the
+    // Level camera record (0x601D30 LaraCamera_ApplyModeAndTriggers / 0x5FE800 CameraMarkup_GetCommandRecord: the markup she is on (player +0xC94 attachedMarkup -> CameraManager +0x74 +0x24: the
     // free-climb hold, the ledge) carries camera commands; command 0x12 selects a record of its unit, used while the
-    // camera mode is one the settings' markup-type table +0x14C lists for its type). Its point (0x606160): type 3 =
+    // camera mode is one the settings' markup-type table +0x14C markupTypeTable lists for its type). Its point (0x606160 CameraRecord_UpdatePoint): type 3 =
     // the Hermite spline at u = (index of her markup in the record's list) / (list size - 1), 0 when not listed
-    // (0x605ED0); 1 / 2 = at her position along the markup / one minus it (0x5F7510 / 0x5F7550; [I] our ledge
-    // distance over its length); 0 = the spline point nearest the pivot (0x605A20); it eases 0.25 per frame toward
-    // that. The camera turns toward the point's angles by at most speed (+0x58 deg/s) x strength x dt and, with +0x6C,
-    // its distance toward the point's at +0x5C units/s x strength (0x606310), both x the look-idle weight 0x5FFA90, in
-    // place of the forces and of the distance return (0x5FFB00). Strength = product of its forces (0x605980 ->
-    // 0x5F2180: type 5 = min(1, k x dt), 7 = min(1, k x her mean move), others 0 [I]). Wine, l2_cliffclimb hold wall
+    // (0x605ED0 CameraRecord_PointByMarkupIndex); 1 / 2 = at her position along the markup / one minus it (0x5F7510 CameraRecord_GetMarkupFraction / 0x5F7550 CameraRecord_GetMarkupFractionInverse; [I] our ledge
+    // distance over its length); 0 = the spline point nearest the pivot (0x605A20 CameraRecord_NearestSplinePoint); it eases 0.25 per frame toward
+    // that. The camera turns toward the point's angles by at most speed (+0x58 turnSpeed deg/s) x strength x dt and, with +0x6C driveDistance,
+    // its distance toward the point's at +0x5C distanceSpeed units/s x strength (0x606310 CameraRecord_ApplyTowardPoint), both x the look-idle weight 0x5FFA90 LaraCamera_GetLookIdleWeight, in
+    // place of the forces and of the distance return (0x5FFB00 LaraCamera_ApplyForcesAndDistance). Strength = product of its forces (0x605980 CameraForce_ProductStrength ->
+    // 0x5F2180 CameraForce_EvalStrength: type 5 = min(1, k x dt), 7 = min(1, k x her mean move), others 0 [I]). Wine, l2_cliffclimb hold wall
     // (record type 3, 300 deg/s, force 5 x 0.2): after 5 s without looking the camera turns 1.0 deg/s toward its point.
     const collision::CameraRecord* rec = nullptr;
     int recKey = on;     // what the record hangs off (orbit_.hintMarkup)
@@ -1447,7 +1447,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     if (onMarkup && onMarkup->camera && !bike)
         if (const auto g = kMarkupModes.find(onMarkup->type); g != kMarkupModes.end() && std::ranges::find(g->second, mode.id) != g->second.end())
             rec = &*onMarkup->camera;
-    // A trigger volume's 0x12 (0x6019D0: the last one wins, ebx[0]; 0x601D30 applies priority-0 triggers before the mode
+    // A trigger volume's 0x12 (0x6019D0 LaraCamera_ApplyCommandList: the last one wins, ebx[0]; 0x601D30 LaraCamera_ApplyModeAndTriggers applies priority-0 triggers before the mode
     // records and the others after): in every mode, under a markup's record unless its priority byte is set.
     if (recordVolume && (recordLate || !rec))
         for (const auto& u : units_)
@@ -1459,7 +1459,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
             }
     if (rec && !rec->pos.empty()) {
         const auto& r = *rec;
-        const auto spline = [&](float u) { // u in [0, 1] over the whole spline (0x6057F0 / 0x5F7340)
+        const auto spline = [&](float u) { // u in [0, 1] over the whole spline (0x6057F0 CameraSpline_EvalPoint / 0x5F7340 Spline_HermiteEval)
             if (r.pos.size() == 1) return r.pos[0] + recOffset;
             const float sv = std::clamp(u, 0.0f, 1.0f) * float(r.pos.size() - 1);
             const size_t i = std::min(size_t(sv), r.pos.size() - 2);
@@ -1468,7 +1468,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
                    (t3 - t2) * r.tangent[i + 1] + recOffset;
         };
         float u = 0;
-        if (r.type == 3) { // her markup's place in the record's list; 0 off a listed markup (0x605ED0)
+        if (r.type == 3) { // her markup's place in the record's list; 0 off a listed markup (0x605ED0 CameraRecord_PointByMarkupIndex)
             if (const auto k = onMarkup ? std::ranges::find(r.markups, onMarkup->id) : r.markups.end(); k != r.markups.end())
                 u = float(k - r.markups.begin()) / float(std::max<size_t>(r.markups.size() - 1, 1));
         } else if (r.type == 1 || r.type == 2) { // [I] off a markup (a volume's record): her place 0
@@ -1494,7 +1494,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     } else {
         orbit_.hintMarkup = -1;
     }
-    if (cut && orbit_.hintMarkup != -1 && glm::length(target - orbit_.hint) > 1e-3f) { // 0x6017D0: +0x150 = +0x90 = +0x12B0
+    if (cut && orbit_.hintMarkup != -1 && glm::length(target - orbit_.hint) > 1e-3f) { // 0x6017D0 LaraCamera_Cut: +0x150 = +0x90 = +0x12B0
         const vec3 look = glm::normalize(target - orbit_.hint);
         cam_.yaw = std::atan2(look.y, look.x), cam_.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
         orbit_.desired = target - look * orbit_.dist, cam_.position = orbit_.hint;
@@ -1519,7 +1519,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     } else if (orbit_.hintMarkup == -1 && !bike && a.look.x == 0 && a.look.y == 0) {
         const ForceInputs in{move, meanMove, glm::length(a.move), camX, dt};
         const float off = std::remainder(cam_.yaw - s.yaw, 6.2831853f); // 0 = behind her
-        // 0x608B60: during a switch (f = min(1, 4 x clock) < 1) the rate is speed x strength(B) x f x (1 - f) x
+        // 0x608B60 CameraForceController_Update: during a switch (f = min(1, 4 x clock) < 1) the rate is speed x strength(B) x f x (1 - f) x
         // strength(A) toward the lerped target; the yaw frame angle = 90 deg + off [I: the side of +].
         const auto force = [&](const OrbitState::Forces& c, const CamForceSet* sets, size_t n, float angle) {
             const CamForceSet *A = findSet(sets, n, c.fromSet), *B = findSet(sets, n, c.set);
@@ -1531,10 +1531,10 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
             const float rate = glm::mix(c.fromSpeed, speedB, f) * camForceStrength(B, off, in) * f * other * dt;
             return std::clamp(std::remainder(glm::mix(targetA, targetB, f) - angle, 6.2831853f), -rate, rate);
         };
-        // An active override (speed != 0, 0x5FA4A0) turns its angle in place of the force set, not scaled by the look-idle
-        // weight (0x5FFE47 / 0x5FFEB8 jump past the fmul): 0x609D40 turns toward its target (clamped to its own limits
+        // An active override (speed != 0, 0x5FA4A0 CameraOverride_IsActive) turns its angle in place of the force set, not scaled by the look-idle
+        // weight (0x5FFE47 / 0x5FFEB8 jump past the fmul): 0x609D40 CameraAngleOverride_Update turns toward its target (clamped to its own limits
         // when +0x2C is set [U: no writer seen]) at mix(cur, tgt, min(1, 4 x clock)) speed; within 1 deg of it after more
-        // than mix(cur, tgt) hold seconds since it was set, it switches itself off (0x608F10, clock 0.25).
+        // than mix(cur, tgt) hold seconds since it was set, it switches itself off (0x608F10 CameraOverride_SwitchOff, clock 0.25).
         const auto overrideStep = [&](OrbitState::Override& o, float angle) {
             const float f = std::min(1.0f, o.clock * 4.0f);
             const float hold = glm::mix(o.cur[2], o.tgt[2], f), speed = glm::mix(o.cur[1], o.tgt[1], f);
@@ -1553,27 +1553,27 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // [I] riding without looking: swing behind the bike, faster the faster it goes
     if (bike && bike->phase == BikePhase::Ride && a.look.x == 0 && bike->speed > 0)
         cam_.yaw = lerpAngle(cam_.yaw, bike->yaw, std::min(1.0f, dt * 3.0f * std::min(1.0f, bike->speed / 1500.0f)));
-    // Look input does not turn the proposed point (0x600200 skips it when 0x5FFB00 flags the frame as turned): the
+    // Look input does not turn the proposed point (0x600200 LaraCamera_ProposePoint skips it when 0x5FFB00 LaraCamera_ApplyForcesAndDistance flags the frame as turned): the
     // camera is turned after it has followed (below).
     const bool looking = a.look.x != 0 || a.look.y != 0;
     cam_.pitch = std::clamp(cam_.pitch, lim.pitchLo, lim.pitchHi);
-    // Yaw limit (0x608700, command 7 via 0x609C00 / 0x607A30: (0 + 90) deg in her frame = behind her, half-range 90):
+    // Yaw limit (0x608700 CameraLimit_ClampAngle, command 7 via 0x609C00 CameraLimits_SetTarget / 0x607A30 CameraLimit_FromCommandArgs: (0 + 90) deg in her frame = behind her, half-range 90):
     // the camera stays on her back side, its look within yawRange of her heading.
     if (lim.yawRange < 3.14f) cam_.yaw = s.yaw + std::clamp(std::remainder(cam_.yaw - s.yaw, 6.2831853f), -lim.yawRange, lim.yawRange);
-    // Then the soft limit (0x608560's tail, in 0x600200 only when the frame is not turned by look input): beyond the mode's
+    // Then the soft limit (0x608560 CameraMode_ClampYawSoftLimit's tail, in 0x600200 LaraCamera_ProposePoint only when the frame is not turned by look input): beyond the mode's
     // soft half-range the yaw goes back toward it by at most its speed x dt [I: not blended with the hard limits' 0.25 s].
     if (!looking && mode.yawSoftSpeed > 0 && lim.yawRange < 3.14f) {
         const float off = std::remainder(cam_.yaw - s.yaw, 6.2831853f), over = std::abs(off) - mode.yawSoft;
         if (over > 0) cam_.yaw -= std::copysign(std::min(over, mode.yawSoftSpeed * dt), off);
     }
-    // It looks at the look tracker's point (0x6009C0: through the same clearance 0x5FE930 -> 0x5EA050; while swimming
+    // It looks at the look tracker's point (0x6009C0 LaraCamera_UpdateLookDirection: through the same clearance 0x5FE930 LaraCamera_ClearLookPoint -> 0x5EA050 Camera_PivotClearance; while swimming
     // that tracker trails the pivot, above), moved by a trigger's 0x1A / 0x1C offset (Wine, the yacht deck: +0x160
-    // points 79.01 under the pivot), turned toward the focus points: 0x6022F0 hands 0x5F1540 (updateFocusPoints) the
-    // same look point, 0x607F50 -> 0x5FE930, after both trackers' 0x609830 updates.
+    // points 79.01 under the pivot), turned toward the focus points: 0x6022F0 LaraCamera_UpdateTrackers hands 0x5F1540 CameraFocusPoints_Update (updateFocusPoints) the
+    // same look point, 0x607F50 CameraTracker_GetPoint -> 0x5FE930 LaraCamera_ClearLookPoint, after both trackers' 0x609830 CameraFocus_Update updates.
     pivot_ = target;
     const vec3 look = (lookLags ? clearance(*lookPoint_) : target) + orbit_.lookAdd.now();
     cam_.target = bike ? look : updateFocusPoints(look, last, weight, std::min(1.0f, glm::length(a.move)), glm::length(move), dt);
-    // Distance back toward the mode's (0x5FFB00): its speed accelerates by 1106.36 x clamp((gap - 2 step) / step, -1, 1)
+    // Distance back toward the mode's (0x5FFB00 LaraCamera_ApplyForcesAndDistance): its speed accelerates by 1106.36 x clamp((gap - 2 step) / step, -1, 1)
     // per second (step = speed x dt, at least 1) up to 4741.4; it moves by at most last tick's step.
     if (!recordDistance) {
         const float gap = kDistance - orbit_.dist, step = dt * orbit_.speed;
@@ -1583,18 +1583,18 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     }
     const vec3 dir(std::cos(cam_.pitch) * std::cos(cam_.yaw), std::cos(cam_.pitch) * std::sin(cam_.yaw), std::sin(cam_.pitch));
     const vec3 proposed = target - dir * orbit_.dist;
-    // Collider (0x5ED010, settings +0x68 radius): the proposed point stands when a sphere swept out from the pivot
-    // reaches it (0x5EC5B0). Else the straight pull-in (0x5ECCE0: where the sweep stops; within 10 of the pivot, where a
-    // ray stops) competes with the smallest swing about the pivot that clears (0x5EC8F0 / 0x5EC660: bisection, 10 steps
+    // Collider (0x5ED010 CameraCollider_Resolve, settings +0x68 radius): the proposed point stands when a sphere swept out from the pivot
+    // reaches it (0x5EC5B0 CameraCollider_SweepBlocked). Else the straight pull-in (0x5ECCE0 CameraCollider_StraightPullIn: where the sweep stops; within 10 of the pivot, where a
+    // ray stops) competes with the smallest swing about the pivot that clears (0x5EC8F0 CameraCollider_SearchSwing / 0x5EC660 CameraCollider_SwingBisect: bisection, 10 steps
     // up to 45 deg about the vertical the way it was moving, 5 steps the other way, 5 steps up to 25 deg up and down,
     // the last three costing 5x): cost = distance from the proposed point; the swing wins when strictly cheaper (weight
     // +0x74 = -1: 0.5 / 0.5) and its straight pull-in is at least 10 from the proposed point.
     // Modes with command 15 (0x1328 = 1: climbing, hanging, ladders, perches, pillars, beams, poles) skip it for the
-    // plain pull-in 0x5F0810: the nearest contact of the swept sphere more than 10 along (+0x138) puts it there, never
-    // nearer than 97.98 (+0x14). A camera record with +0x6D lets it through within its radius of the record's point
-    // (0x606070).
+    // plain pull-in 0x5F0810 CameraCollider_PlainPullIn: the nearest contact of the swept sphere more than 10 along (+0x138) puts it there, never
+    // nearer than 97.98 (+0x14). A camera record with +0x6D radiusBypass lets it through within its radius of the record's point
+    // (0x606070 CameraRecord_IsWithinNoCollisionRadius).
     const auto clear = [&](vec3 to) { return !col_.sweepSphere(target, kRadius, to - target, kMask); };
-    const auto plainPullIn = [&](vec3 p) { // 0x5F0810
+    const auto plainPullIn = [&](vec3 p) { // 0x5F0810 CameraCollider_PlainPullIn
         const float len = glm::length(p - target);
         if (len <= 10.0f) return p;
         const vec3 d = (p - target) / len;
@@ -1649,11 +1649,11 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
             if (c[best] < straightCost && clear(p[best])) out = p[best];
         }
     }
-    // Its distance is where it ended up (0x5FE9A0: pulled in by more than 0.1 stops the return speed).
+    // Its distance is where it ended up (0x5FE9A0 CameraOrbit_SetDistance: pulled in by more than 0.1 stops the return speed).
     const float dist = glm::distance(out, target);
     if (dist < orbit_.dist - 0.1f) orbit_.speed = 0;
     orbit_.dist = dist;
-    // On foot a ray probe (0x600200 with 0x13 set; settings +0xD0 radius 0) pulls it in to what it sees, never under 300.
+    // On foot a ray probe (0x600200 LaraCamera_ProposePoint with 0x13 set; settings +0xD0 radius 0) pulls it in to what it sees, never under 300.
     if (mode.floorProbe && dist > 1e-3f) {
         const vec3 d = (out - target) / dist;
         const float far = std::max(dist, kDistance);
@@ -1661,7 +1661,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         const float f = std::max(300.0f, h ? h->t : far);
         if (f < orbit_.dist) orbit_.dist = f, out = target + d * f, orbit_.speed = 0;
     }
-    // The camera follows that point at 3793.1 units/s plus how far the proposed point moved from the last one (0x600710).
+    // The camera follows that point at 3793.1 units/s plus how far the proposed point moved from the last one (0x600710 LaraCameraRewrite_Follow).
     const float jump = glm::distance(proposed, orbit_.desired);
     orbit_.desired = out;
     const vec3 toOut = out - cam_.position;
@@ -1672,8 +1672,8 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         const vec3 look = glm::normalize(target - out);
         cam_.yaw = std::atan2(look.y, look.x), cam_.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
     }
-    // Turned (0x600710 with the 0x5FFB00 flag): once it got there, the look input turns that point about the pivot at
-    // its distance (pitch and yaw limits 0x608700), only the plain pull-in 0x5F0810 (no swing) brings it in, and the
+    // Turned (0x600710 LaraCameraRewrite_Follow with the 0x5FFB00 LaraCamera_ApplyForcesAndDistance flag): once it got there, the look input turns that point about the pivot at
+    // its distance (pitch and yaw limits 0x608700 CameraLimit_ClampAngle), only the plain pull-in 0x5F0810 CameraCollider_PlainPullIn (no swing) brings it in, and the
     // camera is put there at once. tru.exe: the camera turns freely round Lara on l2_cliffclimb's yacht deck, pulled in
     // by the cabin to ~960-1110 while turning.
     if (looking && gapPos < step + 0.001f) {
@@ -1691,24 +1691,24 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     orbit_.yaw = cam_.yaw, orbit_.pitch = cam_.pitch;
 }
 
-// Focus points (unit data +0x200 / +0x204; collision::FocusPoint), per frame from the Lara camera's update 0x6022F0:
-// - 0x5F0B30 gathers (up to 32) the records of every loaded unit whose +0xFC has 0x04 (enabled: the `focuspoint` script
-//   type's Enable / Disable 0x775910 / 0x775960) or 0x20 (a camera trigger's 0x14, orbit_.focusFlags), and which pass the
-//   tests their flags ask for: 0x08 in view (0x5EA3D0 against the view frustum planes widened by +0x1C [I: the planes'
+// Focus points (unit data +0x200 focusPointCount / +0x204 focusPoints; collision::FocusPoint), per frame from the Lara camera's update 0x6022F0 LaraCamera_UpdateTrackers:
+// - 0x5F0B30 FocusPoint_Gather gathers (up to 32) the records of every loaded unit whose +0xFC flags has 0x04 (enabled: the `focuspoint` script
+//   type's Enable / Disable 0x775910 FocusPoint_Enable / 0x775960 FocusPoint_Disable) or 0x20 (a camera trigger's 0x14, orbit_.focusFlags), and which pass the
+//   tests their flags ask for: 0x08 in view (0x5EA3D0 Camera_IsSphereInViewFrustum against the view frustum planes widened by +0x1C viewMargin [I: the planes'
 //   sign; our frustum from the last camera at World::fovDeg and 16:9]), 0x02 within the +0x18 radius of her root (her
-//   instance +0x20), 0x01 not hidden from the camera (0x493330 from the camera's position to it [I: the camera mask]);
-// - 0x5F0DF0 adds each gathered one (weight 0) to the fading-in list unless it matches the list's LAST entry, and
-//   0x5F0E90 moves each list entry that does not match the LAST gathered one to the fading-out list with its weight: both
+//   instance +0x20), 0x01 not hidden from the camera (0x493330 COLLIDE_RayQuery from the camera's position to it [I: the camera mask]);
+// - 0x5F0DF0 FocusPoints_AddFadingIn adds each gathered one (weight 0) to the fading-in list unless it matches the list's LAST entry, and
+//   0x5F0E90 FocusPoints_MoveUngatheredToFadeOut moves each list entry that does not match the LAST gathered one to the fading-out list with its weight: both
 //   loops keep only the last comparison (5F0E17..5F0E39: dl = match, no break), so with two or more gathered only the
 //   last gathered stays, and it is added again (weight 0) every frame while another precedes it, up to 32 copies;
-// - 0x5F0F70 raises a fading-in weight by its fade-in rate (+0x64 type 0: the move stick's length x dt / +0x68, 1: her
-//   move this frame / +0x68, 2: dt / +0x68, else 1) up to 1, curved by +0x6C when +0xAC; 0x5F1060 lowers a fading-out
-//   one by its fade-out rate (+0xB0 / +0xB4 / +0xB8 / +0xF8) and drops it once that would take it to 0 or below;
-// - 0x5F12F0: the point = (look point + sum w p) / (1 + sum w) over both lists, w = +0x14 x 0.01 x the curved weight,
-//   x curve +0x24 at (|her root - p| / +0x20, clamped to [0, 1]) with flag 0x10; [U] a third list 0x5ED260 (+0x330, 32
+// - 0x5F0F70 FocusPoints_UpdateFadeIn raises a fading-in weight by its fade-in rate (+0x64 fadeInType type 0: the move stick's length x dt / +0x68, 1: her
+//   move this frame / +0x68, 2: dt / +0x68, else 1) up to 1, curved by +0x6C fadeInCurve when +0xAC fadeInCurved; 0x5F1060 FocusPoints_UpdateFadingOut lowers a fading-out
+//   one by its fade-out rate (+0xB0 fadeOutType / +0xB4 fadeOutLength / +0xB8 fadeOutCurve / +0xF8 fadeOutCurved) and drops it once that would take it to 0 or below;
+// - 0x5F12F0 FocusPoint_BlendLookPoint: the point = (look point + sum w p) / (1 + sum w) over both lists, w = +0x14 x 0.01 x the curved weight,
+//   x curve +0x24 falloffCurve at (|her root - p| / +0x20 falloffDistance, clamped to [0, 1]) with flag 0x10; [U] a third list 0x5ED260 CameraFocus_AccumulateThirdList (+0x330, 32
 //   entries of 0x80 bytes) that no camera trigger or focus point fills;
-// - 0x6009C0: the blend +0x204 moves toward the look-idle weight (0x5FFA90: 0 until 5 s after the last look input, 1 from
-//   7 s) by at most 4 x dt, and the camera looks at mix(look point, that point, +0x204).
+// - 0x6009C0 LaraCamera_UpdateLookDirection: the blend +0x204 moves toward the look-idle weight (0x5FFA90 LaraCamera_GetLookIdleWeight: 0 until 5 s after the last look input, 1 from
+//   7 s) by at most 4 x dt, and the camera looks at mix(look point, that point, +0x204 lookIdleBlend).
 vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, float stick, float move, float dt) {
     using Entry = OrbitState::FocusEntry;
     const vec3 root = player_.state().pos;
@@ -1717,7 +1717,7 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
             if (u.data.name == unit && id >= 0 && size_t(id) < u.data.col.focusPoints.size()) return {&u.data.col.focusPoints[size_t(id)], u.offset};
         return {nullptr, vec3(0)};
     };
-    // The view frustum of the last camera (0x5EA3D0): the point in its frame within the half-angles, widened by the margin.
+    // The view frustum of the last camera (0x5EA3D0 Camera_IsSphereInViewFrustum): the point in its frame within the half-angles, widened by the margin.
     const vec3 fwd = glm::length(last.target - last.position) > 1e-3f ? glm::normalize(last.target - last.position) : vec3(1, 0, 0);
     const vec3 right = glm::length(glm::cross(fwd, vec3(0, 0, 1))) > 1e-3f ? glm::normalize(glm::cross(fwd, vec3(0, 0, 1))) : vec3(0, -1, 0);
     const vec3 up = glm::cross(right, fwd);
@@ -1745,12 +1745,12 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
             gathered.push_back({u.data.name, int(i), 0, 0});
         }
     const auto same = [](const Entry& a, const Entry& b) { return a.unit == b.unit && a.id == b.id; };
-    for (const Entry& g : gathered) { // 0x5F0DF0
+    for (const Entry& g : gathered) { // 0x5F0DF0 FocusPoints_AddFadingIn
         bool found = false;
         for (const Entry& e : orbit_.focusIn) found = same(e, g);
         if (!found && orbit_.focusIn.size() < 32) orbit_.focusIn.push_back(g);
     }
-    for (size_t i = 0; i < orbit_.focusIn.size();) { // 0x5F0E90: the last entry fills the hole and is tested next
+    for (size_t i = 0; i < orbit_.focusIn.size();) { // 0x5F0E90 FocusPoints_MoveUngatheredToFadeOut: the last entry fills the hole and is tested next
         bool found = false;
         for (const Entry& g : gathered) found = same(g, orbit_.focusIn[i]);
         if (found) {
@@ -1763,11 +1763,11 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
     const auto rate = [&](const collision::FocusPoint::Fade& fade) {
         return fade.type == 0 ? stick * dt / fade.length : fade.type == 1 ? move / fade.length : fade.type == 2 ? dt / fade.length : 1.0f;
     };
-    for (Entry& e : orbit_.focusIn) { // 0x5F0F70
+    for (Entry& e : orbit_.focusIn) { // 0x5F0F70 FocusPoints_UpdateFadeIn
         const auto [f, offset] = find(e.unit, e.id);
         e.t = std::min(1.0f, e.t + (f ? rate(f->in) : 1.0f)), e.w = f && f->in.curved ? curve64(f->in.curve.data(), e.t) : e.t;
     }
-    for (size_t i = 0; i < orbit_.focusOut.size();) { // 0x5F1060
+    for (size_t i = 0; i < orbit_.focusOut.size();) { // 0x5F1060 FocusPoints_UpdateFadingOut
         Entry& e = orbit_.focusOut[i];
         const auto [f, offset] = find(e.unit, e.id);
         const float r = f ? rate(f->out) : 1.0f;
@@ -1780,7 +1780,7 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
     }
     vec3 sum = look;
     float total = 1;
-    for (const auto* list : {&orbit_.focusIn, &orbit_.focusOut}) // 0x5F12F0
+    for (const auto* list : {&orbit_.focusIn, &orbit_.focusOut}) // 0x5F12F0 FocusPoint_BlendLookPoint
         for (const Entry& e : *list)
             if (const auto [f, offset] = find(e.unit, e.id); f) {
                 const vec3 p = f->pos + offset;
@@ -1788,12 +1788,12 @@ vec3 World::updateFocusPoints(vec3 look, const CameraState& last, float idle, fl
                 if (f->flags & 0x10) w *= curve64(f->falloffCurve.data(), glm::distance(root, p) / f->falloff);
                 sum += w * p, total += w;
             }
-    const float step = std::clamp(idle - orbit_.focusBlend, -4 * dt, 4 * dt); // 0x6009C0
+    const float step = std::clamp(idle - orbit_.focusBlend, -4 * dt, 4 * dt); // 0x6009C0 LaraCamera_UpdateLookDirection
     orbit_.focusBlend += step;
     return glm::mix(look, sum / total, orbit_.focusBlend);
 }
 
-// tru.exe 0x6FF200 (region soak / dry, no rain or mud) + 0x6ED3F0 (clamp) + 0x6ED130 (bone chains, in its call order).
+// tru.exe 0x6FF200 Wetness_TickRegions (region soak / dry, no rain or mud) + 0x6ED3F0 Wetness_ClampRegions (clamp) + 0x6ED130 Wetness_UpdateBoneChain (bone chains, in its call order).
 void Wetness::tick(float t) {
     for (int i = 0; i < kRegions; ++i)
         region[size_t(i)] = std::clamp(region[size_t(i)] + ((water >> i & 1) ? kSoak : -kDry) * t, 0.0f, kMax);
@@ -1823,11 +1823,11 @@ void Wetness::tick(float t) {
     chain({55, 56, 57, 59, 62, 65, 68, 58, 60, 63, 66, 69, 61, 64, 67, 70}, 2, arm);
 }
 
-// Breath (tru.exe 0x755230): while the head is under water (state-chart variable 0x322; ours: the submerged swim states
+// Breath (tru.exe 0x755230 Player_UpdateBreathUnderwater): while the head is under water (state-chart variable 0x322; ours: the submerged swim states
 // with root + 150 under the surface [I]) it drains a frame per frame from kAirSeconds; kDrownPeriodSeconds after it runs
 // out Lara takes kDrownDamage x max health (type 3) and the period restarts. Out of it, it refills in kAirRefillSeconds.
 // With scuba gear (World::scuba) it never drains. The drain is multiplied by state-chart property 0x392 (914) of the
-// current state (0x6EEED0; the chart root S0 has 1.0): only the under-water sprint state S159 overrides it, with
+// current state (0x6EEED0 Chart_GetStateFloatProperty; the chart root S0 has 1.0): only the under-water sprint state S159 overrides it, with
 // {3, 1.5} [O lara.drm chart], so sprinting under water spends the breath 1.5 times as fast (88.9 s).
 void World::tickAir(float dt) {
     const PlayerState& ps = player_.state();
@@ -1844,14 +1844,14 @@ void World::tickAir(float dt) {
         }
     }
     if (health_.dead()) { air_ = 1.0f; return; }
-    if (submerged_ && !scuba()) { // 0x6EEF50: with the tanks in use she is treated as out of the water
+    if (submerged_ && !scuba()) { // 0x6EEF50 Player_IsScubaInUse: with the tanks in use she is treated as out of the water
         air_ -= dt / kAirSeconds * (ps.clip == "swim_submerged_sprint" ? kAirSprintDrain : 1.0f);
         if (constexpr float period = kDrownPeriodSeconds / kAirSeconds; air_ <= -period) {
             air_ += period;
             damageLara(health_.max() * kDrownDamage, ps.pos, kDamagePeriodic);
         }
     } else {
-        air_ = std::min(1.0f, std::max(0.0f, air_) + dt / kAirRefillSeconds); // 0x756C40: a spent meter restarts at 0
+        air_ = std::min(1.0f, std::max(0.0f, air_) + dt / kAirRefillSeconds); // 0x756C40 Player_RefillBreathSurfaced: a spent meter restarts at 0
     }
 }
 
@@ -1914,8 +1914,8 @@ void World::updatePose(float dt, bool reset) {
     auto m = anim::worldMatrices(anims_.skeleton, local);
     limbLocks(local, m);
     // Her death ragdoll (combat_.ragdoll*) starts from the death clip's last pose once it is done: tru.exe's death state
-    // builds it (0x6F1400 -> 0x4F1920) on message 1 (0x75B000; [I] sent at the clip's end), or at once for death types 3 /
-    // 4 (DeathState_Entry 0x75AA50: 3 builds it, 4 plays the death request Lara data +0xB9C and builds it, both a 90-frame
+    // builds it (0x6F1400 Lara_StartDeathRagdoll -> 0x4F1920 Ragdoll_Build) on message 1 (0x75B000 DeathState::HandleMessage; [I] sent at the clip's end), or at once for death types 3 /
+    // 4 (DeathState_Entry 0x75AA50: 3 builds it, 4 plays the death request Lara data +0xB9C deathRequest and builds it, both a 90-frame
     // wipe; 1 is a 210-frame one with no ragdoll; < 0 a request of its own) [O decomp]. A fatal landing is type 4: the Wine
     // death fall (l3_main_bedroom, fall 2500) entered the death state at tick 45, ran the death clip's sound records at
     // 45..48 and the ragdoll's joint sounds from tick 52 [O-runtime]; ours: kDamageAbsolute deaths (fall damage) start
@@ -1966,13 +1966,13 @@ bool scriptAnimAllowed(const PlayerState& s) {
 }
 } // namespace
 
-// larabase 21 / 22 (0x777B10 / 0x777B70) store a pattern at her upper-body chart's +0x488 and post 0x1DA / 0x1DB. That
-// chart (lara.drm player data +0x12530: 103 states) lists both in its root S0's events: 0x1DA -> T11, 0x1DB -> T10 (flag 4:
+// larabase 21 / 22 (0x777B10 LaraBase_RequestUpperBodyAnim / 0x777B70 LaraBase_RequestUpperBodyAnimAlt) store a pattern at her upper-body chart's +0x488 scriptPattern and post 0x1DA / 0x1DB. That
+// chart (lara.drm player data +0x12530 upperBodyChart_12530: 103 states) lists both in its root S0's events: 0x1DA -> T11, 0x1DB -> T10 (flag 4:
 // also re-entering S90 from S90 itself), both into S90 while 0x645 holds; S4 (combat), S71 (grapple) and S86 (wrestle)
-// swallow them, S87 is entered in combat mode. S90's entry action 0x641 (0x760530) plays the pattern on anim section 1
-// (0x444BA0 -> 0x4428A0) when 0x645 holds; S90 returns to S0 when its clip is done (condition 0xC9, T171) or 0x645 drops
+// swallow them, S87 is entered in combat mode. S90's entry action 0x641 (0x760530 PSCPF_PlayScriptUpperBodyAnim) plays the pattern on anim section 1
+// (0x444BA0 AnimComponent_PlayAnimRequest -> 0x4428A0 AnimLayer_PlayPattern) when 0x645 holds; S90 returns to S0 when its clip is done (condition 0xC9, T171) or 0x645 drops
 // (T193), and S0's entry request 121 (no animation, blend 4) sets the section's target weight 0, crossfading over the
-// last pattern's +0x1B frames instead (the next request's override, docs/formats/ANIMATION.md). Wine (l3_main_bedroom
+// last pattern's +0x1B nextBlend frames instead (the next request's override, docs/formats/ANIMATION.md). Wine (l3_main_bedroom
 // volume 4529, tools/wine-ref helper `section`): the section weight rises 0.25 per 30 Hz frame on entry (the pattern's
 // blend 4), falls 0.2 per frame on the return to S0 (fire_* +0x1B = 5); standing in the volume the clip ends, S0 lasts
 // one frame and the next 0x1DA re-enters S90 (the clip restarts, the weight stays 1); a side change (0x1DB) restarts it
@@ -2000,7 +2000,7 @@ void World::tickFlinch(float dt) {
         const AnimLibrary::Pattern& p = patterns[post.pattern];
         const anim::Clip* clip = anims_.find(p.clip);
         if (!clip) continue;
-        // the clip is at its start frame when the crossfade ends: it starts at start - blend, cut at 0 (0x441FB0)
+        // the clip is at its start frame when the crossfade ends: it starts at start - blend, cut at 0 (0x441FB0 AnimLayer_StartClip)
         flinchAnim_.play(clip, p.blend / 30.0f, p.mode == 2, p.rate, std::max(0, p.start - p.blend) / 30.0);
         f.playing = true, f.playingPattern = post.pattern;
         f.target = 1, f.step = p.blend ? 1.0f / p.blend : 1.0f;
@@ -2019,15 +2019,15 @@ void World::flinchLayer(std::vector<anim::LocalTransform>& local) const {
         local[i] = anim::blend(local[i], p[i], flinch_.weight);
 }
 
-// tru.exe gives Lara 30 cdc::GenericLimbLockController records (lara.drm object data +0x5C8; Ik.hpp). Which are on:
+// tru.exe gives Lara 30 cdc::GenericLimbLockController records (lara.drm object data +0x5C8 limbLockCount; Ik.hpp). Which are on:
 // - the foot records 13 / 15 (type 1) from the start (flags 1 | 2), in every state but the ones whose state-chart
-//   property 0x142 turns all locks off (0x767390: rappel, ladder, pillar, perch, wall jump, swim climb-out, ...); and
-//   each tick only through the gate 0x6EFD60: a type-1 lock needs an instance under her feet (player +0x610, set by
-//   the floor query when the floor is an object), a floor that carried her this tick (+0x11CC) or a mount (+0xF00).
+//   property 0x142 turns all locks off (0x767390 PlayerState_ApplyLimbLockProperties: rappel, ladder, pillar, perch, wall jump, swim climb-out, ...); and
+//   each tick only through the gate 0x6EFD60: a type-1 lock needs an instance under her feet (player +0x610 carrierInstance, set by
+//   the floor query when the floor is an object), a floor that carried her this tick (+0x11CC floorMovedThisTick) or a mount (+0xF00).
 //   On unit terrain her feet follow the clip alone [O].
 // - the hand records 4 / 7 (type 7, the ledge's polyline at her place on it) by property 0x141 of the ledge hang
 //   states S460 / S530 / S531 [O]; the shimmy, corner and climb states leave the hands to their clips.
-// - the head (0x6FD080) to the combat target's marker 0xB, or to a script's look-at point (player message 0x72) [O];
+// - the head (0x6FD080 Lara_HeadLookAt) to the combat target's marker 0xB, or to a script's look-at point (player message 0x72) [O];
 //   ours: the target's aim point, weighted by the weapon layer's ramp [I]; the scripted point is not wired.
 // - the arms: see the dual-target note below.
 // Ours fades nothing in or out (the records' 2 / 3 frames): the passes keep no state, so a pose depends on the game
@@ -2061,7 +2061,7 @@ void World::limbLocks(std::vector<anim::LocalTransform>& local, std::vector<glm:
         ik_.look = true;
         ik_.lookAngles = lookAt(sk, local, bones, toWorld, combat_.target->aimPoint(), anims_.ik, combat_.drawT);
     }
-    // Dual targeting (0x7035F0 gives the second target to an arm's aimer): the weapon layer's grid has both arms on the
+    // Dual targeting (0x7035F0 Combat_GetArmSecondTarget gives the second target to an arm's aimer): the weapon layer's grid has both arms on the
     // primary target; her left arm (the gun World::fire sends at the second target) goes over to it [I: by a swing at
     // the shoulder, at most a quarter turn; the original's per-arm aim blend is not decoded].
     if (combat_.target && combat_.second && combat_.drawT > 0 && s.state != State::Melee && s.state != State::Knocked)
@@ -2208,11 +2208,11 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
     return out;
 }
 
-// tru.exe: a water volume instance (object `watervolume`) gets a type-10 markup box (0x5D7130, MUD flag
-// 0x100000): centred on the instance, rotated with it, half extents = intro data +0x54/+0x58/+0x5C (the centre
-// offsets +0x60/+0x64 are 0 in all 82 units); the water data takes bottom/top from that box (0x69D350) and the
+// tru.exe: a water volume instance (object `watervolume`) gets a type-10 markup box (0x5D7130 TRMarkupManager::AddWaterVolumeBox, MUD flag
+// 0x100000): centred on the instance, rotated with it, half extents = intro data +0x54 halfExtentX/+0x58 uniqueId/+0x5C halfExtentZ (the centre
+// offsets +0x60 initialAnim/+0x64 splineMode are 0 in all 82 units); the water data takes bottom/top from that box (0x69D350 WaterVolume_InitFromMarkup) and the
 // surface is its top [O: l2_cliffclimb's sea 2563 tops out at z 108, l7_arctic_sea's 11 volumes, l4_pool 2661.5
-// under the goo plane at 2699]. The player tests its water probe box against those (0x710A20).
+// under the goo plane at 2699]. The player tests its water probe box against those (0x710A20 Player_FindWaterVolume).
 // Markup points: {world AABB min, world AABB max (max.z = surface), centre, half extents, (cos yaw, sin yaw, 0),
 // 4 x wave (kx, ky, speed), 4 x (wave height, 0, 0), sink, source, (flow strength, radius, flat), (source id, sink id, 0)}
 // (kWaterSink.. in Game.hpp). Only yaw rotations occur (l5_valaskjalf, l7_yggdrasil_end).
@@ -2234,16 +2234,16 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
         const float cs = std::cos(vol.rotation[2]), sn = std::sin(vol.rotation[2]);
         const vec3 ext(std::abs(cs) * half.x + std::abs(sn) * half.y, std::abs(sn) * half.x + std::abs(cs) * half.y, half.z);
         auto& m = out.emplace_back(collision::Markup{10, uint16_t(vol.uniqueId), {c - ext, c + ext, c, half, vec3(cs, sn, 0)}});
-        // 0x6AC720 reads the hook data = intro data + 4. Depth +0x34 > 0: the surface that far over the bottom (0 in
-        // every unit: the box top). Waves: +0x4E bit 1 on; +0x6C height scale; wave i: kx +0x70 + 8i, ky +0x74 + 8i, height
-        // share +0x90 + 4i, speed +0xA0 + 4i (rad/s) (l1_seatop / l2_cliffclimb / l1_ship_exterior / l6_ship_exterior's
+        // 0x6AC720 WaterVolume_TypeHookInit reads the hook data = intro data + 4. Depth +0x34 waterDepth > 0: the surface that far over the bottom (0 in
+        // every unit: the box top). Waves: +0x4E waterFlags bit 1 on; +0x6C splineClipStart height scale; wave i: kx +0x70 flags_70 + 8i, ky +0x74 waveKy + 8i, height
+        // share +0x90 waveHeightShare + 4i, speed +0xA0 waveSpeed + 4i (rad/s) (l1_seatop / l2_cliffclimb / l1_ship_exterior / l6_ship_exterior's
         // seas); without bit 1 the heights are 0.
         if (f(0x34) > 0) m.points[1].z = m.points[0].z + f(0x34);
         const bool waves = s16(0x4E) & 2;
         for (int i = 0; i < 4; ++i) m.points.push_back(waves ? vec3(f(0x70 + 8 * i), f(0x74 + 8 * i), f(0xA0 + 4 * i)) : vec3(0));
         for (int i = 0; i < 4; ++i) m.points.push_back({waves ? f(0x6C) * f(0x90 + 4 * i) : 0.0f, 0, 0});
-        // Current (waterFlow): source / sink marker ids +0x38 / +0x3A (>= 1 on), strength +0x3C (units per 30 Hz frame), radius
-        // +0x40, +0x4E bit 0 = horizontal only. A marker id names the last intro whose +0x52 is it (0x69D690); none: (0, 0, 0).
+        // Current (waterFlow): source / sink marker ids +0x38 flowSourceMarker / +0x3A flowSinkMarker (>= 1 on), strength +0x3C initialGraphState (units per 30 Hz frame), radius
+        // +0x40 scale, +0x4E bit 0 = horizontal only. A marker id names the last intro whose +0x52 markerId is it (0x69D690 WaterVolume_ResolveFlowMarkers); none: (0, 0, 0).
         const int16_t source = s16(0x38), sink = s16(0x3A);
         vec3 at[2]{vec3(0), vec3(0)};
         for (const auto& i : u.intros)
@@ -2256,7 +2256,7 @@ std::vector<collision::Markup> findWater(const cdc::BigfileSet& bigfile, const c
     return out;
 }
 
-// tru.exe 0x6ACB60 (Lara's swim velocity 0x755A00 adds it, floating bodies 0x6AD070 take it as the fluid velocity):
+// tru.exe 0x6ACB60 WaterVolume_GetFlow (Lara's swim velocity 0x755A00 PSCAF_AnalogLocomotionVelocity_Update adds it, floating bodies 0x6AD070 WaterVolume_UpdateContents take it as the fluid velocity):
 // toward the sink / away from the source at the strength, within `radius` of them (or of the source -> sink line)
 // and everywhere for radius 0; farther out it falls off as (radius / d)^2 and, between two markers, the push from
 // the source and the pull to the sink share it by the position along the line (past either end it turns back).
@@ -2295,7 +2295,7 @@ vec3 waterFlow(const collision::Markup& m, vec3 p) {
 }
 
 namespace {
-float waveSeconds(double seconds) { return float(std::fmod(seconds, 628.3185307179586)); } // 0x6C10D0: fmod(t, 200 pi)
+float waveSeconds(double seconds) { return float(std::fmod(seconds, 628.3185307179586)); } // 0x6C10D0 WaterVolume_Process: fmod(t, 200 pi)
 } // namespace
 
 float waveHeight(const collision::Markup& m, vec2 xy, double seconds) {

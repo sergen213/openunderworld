@@ -19,17 +19,17 @@ float yawOf(vec2 d) { return std::atan2(d.y, d.x); }
 constexpr float kReach = 90.0f;        // attach probe past the capsule radius [I]
 constexpr float kAttachError = 300.0f; // hold anchor within this of where the attach clip ends [I]
 
-// Which hold a move or jump goes to: lara.drm's markup-detection queries [O] (object data +0xDE4 count, +0xDE8 table of
-// (id, record), tru.exe 0x6F1950; fields as 0x771830 reads them, per 30 Hz frame). A query launches a point and takes
-// the first markup box it enters between frame +0x20 and +0xA4 (0x70F300 / 0x70EC60; 0x710100 keeps the first accepted):
-// - DICE moves q73 sideways (+0xA0 5: the stick), q80 / q81 up / down: 15.80 units a frame sideways or 19.28 vertically
+// Which hold a move or jump goes to: lara.drm's markup-detection queries [O] (object data +0xDE4 queryProfiles count, +0xDE8 queryProfileCount table of
+// (id, record), tru.exe 0x6F1950 Player_GetQueryProfile; fields as 0x771830 JumpQuery_BuildArc reads them, per 30 Hz frame). A query launches a point and takes
+// the first markup box it enters between frame +0x20 frameStart and +0xA4 frameEnd (0x70F300 JumpQuery_TestArcMarkup / 0x70EC60 JumpQuery_CheckLedgeHit; 0x710100 JumpQuery_KeepFirstAccepted keeps the first accepted):
+// - DICE moves q73 sideways (+0xA0 start 5: the stick), q80 / q81 up / down: 15.80 units a frame sideways or 19.28 vertically
 //   (+0x08..+0x10) from the chest (bone 16, +0xC8), no gravity (flag 0x400: -0.001), frames 1..10, within 90 degrees of
-//   the stick (+0x24, 0x6FC530).
+//   the stick (+0x24 coneAngle, 0x6FC530 JumpQuery_CheckDirectionCone).
 // - DICE jumps q28 / q29 sideways (+0xA0 17 / 15: along the attached hold), q31 up (16): 63.21 sideways + 34.77 up /
-//   74.12 up a frame from the root under gravity 5.72443 / frame^2, frames 1..40 (+0xA4 -1: object +0xBDE), sideways
-//   only to holds more than 410 away horizontally (+0x28, 0x6EC360) within 120 degrees (+0x24). Their start offsets
-//   (+0x58: -316.06 / -158.03 down, +0x5C: 63.21 out) equal their offsets for target type 1 (+0x8C).
-// The player state chart (lara.drm objdata +0x12508) pairs them per stick quadrant: up q80 / q31, down q81 / q30, left
+//   74.12 up a frame from the root under gravity 5.72443 / frame^2, frames 1..40 (+0xA4 lastFrame -1: object +0xBDE), sideways
+//   only to holds more than 410 away horizontally (+0x28 minHorizDistance, 0x6EC360 JumpQuery_CheckHorizontalReach) within 120 degrees (+0x24). Their start offsets
+//   (+0x58 startOffsetDown: -316.06 / -158.03 down, +0x5C startOffsetOut: 63.21 out) equal their offsets for target type 1 (+0x8C targetTypeOffset).
+// The player state chart (lara.drm objdata +0x12508 playerStateChart) pairs them per stick quadrant: up q80 / q31, down q81 / q30, left
 // q82 / q28, right q83 / q29 (states S575..S578; seen live in tru.exe at player+0xB00 / +0xC90); the jump button runs
 // the quadrant's jump query (neutral or down: q30) and jumps even without a target (S601..S605).
 // Ours [I]: sweepHit() approximates the 3D sweep in 2D (docs/GAMEPLAY.md "Free climbing").
@@ -39,7 +39,7 @@ constexpr float kJumpGravity = 5.72443f, kJumpFrames = 40.0f, kJumpSideMin = 410
 constexpr float kJumpOut = 63.21f;                                                      // +0x5C / +0x8C
 constexpr float kJumpBack = 50.57f;                                                     // q30 out from the rock
 constexpr float kJumpSideCone = 0.5f;                                                   // cos 120 degrees
-// +0x6C: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
+// +0x6C boxMargin: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
 constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
 
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
@@ -78,8 +78,8 @@ std::string_view badClip(uint8_t stance, std::string_view part) {
 }
 
 // Free-climb holds [O]: markup types 16-20 (MUD 0x8000 + one of 0x4000..0x400), 3-point triangles 20-35 units off the
-// rock. tru.exe disables 0x8000 markup unless it has exactly 3 points (0x5D6F00) and puts Lara's root at point 0
-// - 158.025 z on one (0x707C60). The holds sit on a 158-unit grid and every DICE_<from>_to_<to>_<dir> clip's root
+// rock. tru.exe disables 0x8000 markup unless it has exactly 3 points (0x5D6F00 Markup_DisableBadPointCount) and puts Lara's root at point 0
+// - 158.025 z on one (0x707C60 FreeClimb_RootFromHold). The holds sit on a 158-unit grid and every DICE_<from>_to_<to>_<dir> clip's root
 // motion is one grid step (Up = (0, 157), Left = (159, -29) in Lara's frame, wide stances 236 sideways): Lara moves
 // from hold to hold, the transition clip's root motion carrying her, not along the rock at a fixed speed.
 bool isHold(const collision::Markup& m) { return m.type >= 16 && m.type <= 20 && m.points.size() == 3; }
@@ -131,7 +131,7 @@ float sweepHit(const collision::Markup& m, vec3 here, vec3 right, vec2 v, float 
 bool Player::tryClimb(bool fromAir) {
     if (s_.regrabCooldown > 0) return false;
     // Up to twice a ledge grab's fall speed she still catches, as a ledge [I]; a bad attach by the height she came down
-    // (Player::badAttach: tru.exe 0x74FDF0 runs on every markup attach [O]).
+    // (Player::badAttach: tru.exe 0x74FDF0 Player_CheckBadAttach runs on every markup attach [O]).
     if (fromAir && s_.vel.z < 2 * t_.grabMinVz) return false;
     if (fromAir) { // a ledge in grab range wins: do not preempt the arc onto it
         const vec3 hand = s_.pos + toWorld(anims_.hangHandOffset);
@@ -184,7 +184,7 @@ bool Player::tryClimb(bool fromAir) {
 // The jump up from a ledge hang onto a free-climb hold (l1_ship_sinking_hall: from the grating's edge, ledge 250, to
 // the valve wheels; both escape shafts need it). The hang's up-jump query q10 lifts the attach point
 // 75.85^2 / (2 x 5.72443) = 502.5 over the ledge [O lara.drm]; a hold on her wall counts as met when its root point
-// (point 0 - 158.025, where tru.exe 0x707C60 places her [O]) lies within that rise and within one hold-grid step
+// (point 0 - 158.025, where tru.exe 0x707C60 FreeClimb_RootFromHold places her [O]) lies within that rise and within one hold-grid step
 // (158.025) aside [I: how tru.exe tests hold boxes against q10 is not decoded; the ship's lowest wheel 227 has its
 // root point 491 over the grating's edge, 11 under the apex]. The jump-up clip carries her onto the hold (warpStep)
 // [I: the clip tru.exe plays for this move is not decoded].
@@ -233,7 +233,7 @@ bool Player::warpStep(float dt) {
     const float u = dur > 0 ? float(std::clamp(s_.clipTime / dur, 0.0, 1.0)) : 1.0f, ease = u * u * (3 - 2 * u);
     const vec3 want = unrotYaw(s_.climbYawFrom, s_.climbTo - s_.climbFrom);
     vec3 end = c ? rootAt(*c, dur) : vec3(0), now = c ? rootAt(*c, s_.clipTime) : vec3(0);
-    if (s_.mirror) end.x = -end.x, now.x = -now.x; // a mirrored request's root x negated (tru.exe 0x441FB0, rootDelta)
+    if (s_.mirror) end.x = -end.x, now.x = -now.x; // a mirrored request's root x negated (tru.exe 0x441FB0 AnimLayer_StartClip, rootDelta)
     vec3 p;
     for (int a = 0; a < 3; ++a) {
         const float r = std::abs(end[a]) > 20.0f ? want[a] / end[a] : 0.0f;
@@ -353,13 +353,13 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         return std::pair{best, bestT};
     };
     // DICE jump target that way (verb 0 up, 1 right, 3 left): q31 / q28 / q29, from the hold point (its first point,
-    // 158.03 over her root `here` [I: 0x72AD10's point on it]) 63.21 out (+0x5C) and 158.03 / 316.06 down (+0x58): q31
+    // 158.03 over her root `here` [I: 0x72AD10 Markup_GetBoxCentre's point on it]) 63.21 out (+0x5C) and 158.03 / 316.06 down (+0x58): q31
     // starts at her root's height, q28 / q29 158.03 under it; their ledge target type 3 arcs from 110.62 / 0 over the
-    // hold point, type 1 from the start (+0x8C); q31 only coming down (+0x2C bit 0x80) [O]. Ledges as Player::ledgeOnArc
+    // hold point, type 1 from the start (+0x8C); q31 only coming down (+0x2C flags bit 0x80) [O]. Ledges as Player::ledgeOnArc
     // tests them by the class records: q28 / q29 0x2AA4C (from a hold its entry 3: the hit 410 (+0x28) or more from the
     // hold point, the capsule round the target type's arc, cone 120 degrees, wall side, no class table), q31 0x2AE2C
     // (entry 1: capsule, cone 180 degrees, wall side, depth; its attach list is not gated, so a hold does not keep it from
-    // ledges) [O-data]. 0x710100 keeps the first one met.
+    // ledges) [O-data]. 0x710100 JumpQuery_KeepFirstAccepted keeps the first one met.
     struct Target { int32_t hold = -1; JumpTarget ledge; float frames = 0; bool any() const { return hold >= 0 || ledge.markup >= 0; } };
     const auto jumpTarget = [&](size_t way) {
         Target r;
@@ -373,7 +373,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         };
         const auto [hold, frames] = firstHold(v, kJumpGravity, 1.0f, kJumpFrames, kJumpRadius, [&](vec3 d) {
             // q31: 20 horizontally, 180 degrees (the root launches 63 off the rock: always met); its arc comes back down
-            // past the holds below, which a jump up does not catch [I: 0x6FC6B0's direction test, not traced].
+            // past the holds below, which a jump up does not catch [I: 0x6FC6B0 Markup_TestApproachSide's direction test, not traced].
             return way == 0 ? d.z > 0 : sideways(here + d);
         });
         JumpQuery lq;
@@ -418,7 +418,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         }
         return std::pair{best, bestT};
     };
-    // Onto a hold: the launch clip, then the flight to her catch point at the query's hit time (tru.exe 0x710100 keeps
+    // Onto a hold: the launch clip, then the flight to her catch point at the query's hit time (tru.exe 0x710100 JumpQuery_KeepFirstAccepted keeps
     // the first hold its arc meets).
     const auto jumpTo = [&](int32_t target, float frames, std::string_view launch) {
         const auto& m = col_.markup[size_t(target)];

@@ -35,7 +35,7 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float time
 // `eye`: the camera position, for the lights' distance switch (lightFade); nullptr = every light at full intensity.
 void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float timeSeconds, std::span<const uint32_t> cookies = {},
                 const glm::vec3* eye = nullptr);
-// Intensity scale 0..1 of a light seen from `eye` (tru.exe 0x5CC190; scene::Light::lit / fade*): 0 = switched off.
+// Intensity scale 0..1 of a light seen from `eye` (tru.exe 0x5CC190 SceneLight_UpdateDistanceSwitch; scene::Light::lit / fade*): 0 = switched off.
 float lightFade(const scene::Light& l, glm::vec3 eye);
 // FrameOptions::unitLook into the backend's copy of the uploaded environment: fog and water fog sets, far plane,
 // ambient, PSSM split fractions (the fields game::blendUnitLook writes). Kept until the next look or upload.
@@ -46,14 +46,14 @@ struct SunFields { bool sun = false; float direction[3] = {}, color[3] = {}, axe
 SunFields sunFields(const scene::Environment& env);
 void applySky(scene::Environment& env, const SunFields& own, const Sky* sky);
 
-// tru.exe's sun shadows (PSSM, 0x50CCB0; SHADERS.md "PSSM"): kPssmSplits splits, far to near, each an orthographic view
+// tru.exe's sun shadows (PSSM, 0x50CCB0 PCRenderLight_RenderPssmShadows; SHADERS.md "PSSM"): kPssmSplits splits, far to near, each an orthographic view
 // of the bounding sphere of its camera-frustum slice, rendered into one kPssmTile² tile of a kPssmWidth x kPssmHeight
-// depth atlas. The composite programs are slot kPssmVariant (device +0x11484 | slot: 6 under Wine/DXVK, the hardware
+// depth atlas. The composite programs are slot kPssmVariant (device +0x11484 shadowPsVariant | slot: 6 under Wine/DXVK, the hardware
 // PCF variant, 4 compared taps of s14 ShadowMapSampler).
 inline constexpr int kPssmSplits = 4, kPssmTile = 1024, kPssmWidth = 4096, kPssmHeight = 3072, kPssmVariant = 6;
 struct Pssm {
     bool active = false;
-    float distances[kPssmSplits + 1] = {}; // camera context +0x444: split far view depths, far to near, then the near plane
+    float distances[kPssmSplits + 1] = {}; // camera context +0x444 splitDistances: split far view depths, far to near, then the near plane
     glm::ivec2 tile[kPssmSplits] = {};     // atlas texel origin of each split's tile (rows top-down)
     glm::mat4 tileClip[kPssmSplits];       // world -> D3D clip of the split within its tile (y up, z 0..1 + depth bias)
     glm::mat4 map[kPssmSplits];            // world -> atlas (u, v, depth) as the receivers sample it
@@ -65,7 +65,7 @@ Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env);
 // PSSMToMap{1,2,3}{Lin,Const}, c96 PSSMDistances, the ShadowLights' WorldToShadowMap c158-c169 (no light shadow maps:
 // a lit texel), and frame bools.z = 1 (the translated s14 fetches compare; 0 = they read lit).
 void fillPssm(sm3::FrameBlock& f, const Pssm& p, const Camera& camera);
-// Material registers: MaterialParams, InstanceParams (zero, as tru.exe's default 0x848F78), AlphaThreshold, opacity.
+// Material registers: MaterialParams, InstanceParams (zero, as tru.exe's default 0x848F78 kDefaultInstanceParams), AlphaThreshold, opacity.
 void fillMaterial(sm3::MaterialBlock& m, const scene::Material& mat, const scene::SubMesh& sub);
 // Light set of one object: env.lights indices for PS light slots 0-5, one byte each (0xFF = empty).
 struct LightSet { uint32_t packed[2] = {~0u, ~0u}; };
@@ -90,13 +90,13 @@ void fillWaves(sm3::ObjectBlock& o, std::span<const WaterVolume> volumes, glm::v
 // AttenuationSampler row of each env.lights entry (distinct falloff curves share rows 0-95).
 std::vector<int> falloffRows(const scene::Environment& env);
 
-// IrradianceState (PS c70-c76) of 9 SH coefficients x rgb: tru.exe 0x508570 (Red0/Green0/Blue0 = xy, xz, yz, zz
+// IrradianceState (PS c70-c76) of 9 SH coefficients x rgb: tru.exe 0x508570 cdc::PCRenderDevice::SetIrradianceState (Red0/Green0/Blue0 = xy, xz, yz, zz
 // terms, Red1/Green1/Blue1 = x, y, z, x²-y² terms, Base = constant).
 void irradianceState(const float sh[9][3], float out[7][4]);
 // Per-frame IrradianceState slots (FrameBlock::irradiance, ObjectBlock::irradiance). Slot 0: the SH of the ambient alone
-// (tru.exe's default state 0x507D60: Base = ambient). A mesh whose programs read c70-c76 gets the state of the scene's
+// (tru.exe's default state 0x507D60 cdc::PCRenderDevice::BuildIrradianceSH: Base = ambient). A mesh whose programs read c70-c76 gets the state of the scene's
 // light probes at its bounding centre (formats::sampleIrradiance; tru.exe samples at each drawn entity's bounding
-// centre, 0x55FB60 -> 0x55F530), recomputed only when the centre moves; scenes without probes leave it on slot 0.
+// centre, 0x55FB60 RenderEntity_SetupLights -> 0x55F530 SceneEntity_SampleIrradiance), recomputed only when the centre moves; scenes without probes leave it on slot 0.
 class IrradianceSlots {
 public:
     void reset() { cache_.clear(); } // the scene (environment, mesh indices) changed
@@ -125,7 +125,7 @@ private:
 // s11 = sun cookie (Environment::sunCookie, else white); s12/s13 = spot cookies of light slots 0/1 (cookieArray).
 inline constexpr int kAttenuationSampler = 15, kShadowMapSampler = 14, kSunCookieSampler = 11;
 struct EngineTexture { int width = 0, height = 0; std::vector<uint8_t> rgba; int layers = 1; }; // layers back to back
-// AttenuationSampler (s15): 256x128 curve atlas (tru.exe PCLightManager, filled by 0x504A60): rows 0-95 light
+// AttenuationSampler (s15): 256x128 curve atlas (tru.exe PCLightManager, filled by 0x504A60 PCLightManager_BuildAttenuationAtlas): rows 0-95 light
 // falloff curves (R, one per distinct env.lights curve), rows 96+ fog (R fog curve, G height-fog curve);
 // v = (row + 0.5) / 128. Per scene: backends rebuild it in upload(), and when FrameOptions::fog's curve changes.
 // fog = nullptr: the engine's default identity fog curve.
@@ -133,7 +133,7 @@ EngineTexture attenuationLut(const scene::Environment& env = {}, const Fog* fog 
 // The LUT's fog row alone (256 x 1 RGBA at y = kFogLutRow), for the per-frame update when the fog curve changes.
 inline constexpr int kFogLutRow = 96;
 std::array<uint8_t, 256 * 4> fogLutRow(const Fog* fog);
-// Spot cookies (tru.exe binds a slot 0/1 light's cookie texture to s12 + slot, 0x50A5F0): one RGBA8 2D array of
+// Spot cookies (tru.exe binds a slot 0/1 light's cookie texture to s12 + slot, 0x50A5F0 PCRenderLight_UploadSlot): one RGBA8 2D array of
 // kCookieLayers x kCookieSize² holding each distinct env.lights cookie (mip 0, resampled), unused layers white. The
 // translated programs read it at the layer in the light table (row 8). Per scene: backends rebuild it in upload().
 inline constexpr int kCookieSize = 256, kCookieLayers = 16;
@@ -167,7 +167,7 @@ void warmSpirv(const scene::SceneData& scene, bool rays);
 // (SubMesh::instanceTextures) applied; 0 when the material has no entry for `reg`.
 uint32_t samplerTexture(const scene::Material& mat, std::span<const uint32_t> instanceTextures, int reg);
 // Samplers that read engine render targets: low 16 bits = back buffer (the scene drawn so far), high 16 = depth buffer.
-// - Global table entries (texture entry source 1, FUN_00505A90's per-view table): class 9 = BackBufferTexture,
+// - Global table entries (texture entry source 1, 0x505A90 PCMaterial_SetTexturesAndPsConstants's per-view table): class 9 = BackBufferTexture,
 //   class 10 = DepthBufferTexture [O: CTAB names] (l2_cliffclimb sea, the l1_seatop yacht's glass).
 // - Water drawables (PS reads DepthToW c77): instance entries (source 2) the submesh supplies no texture for, class 2 =
 //   back buffer, class 3 = depth [I: the l1_seatop sea material 5990 samples them at ScreenExtents coordinates and
@@ -175,9 +175,9 @@ uint32_t samplerTexture(const scene::Material& mat, std::span<const uint32_t> in
 // Their submeshes are drawn after the opaque scene from single-sample copies.
 uint32_t screenSamplers(const scene::Material& mat, std::span<const uint32_t> instanceTextures, bool readsDepth);
 
-// Planar reflection (tru.exe 0x5C5B80 registers a reflecting drawable's plane via 0x5C5890, "Multiple reflection planes
-// visible at once!"; 0x5CE800 renders the scene from the camera mirrored in it, 0x5C5740, into the target 0x5CAE70
-// creates with vfunc 0xCC(50, 50, 25), half the screen; bound as engine texture class 5, device 0x507150 slot 0).
+// Planar reflection (tru.exe 0x5C5B80 TerrainCallback::RegisterReflection registers a reflecting drawable's plane via 0x5C5890 Reflection_AddPlane, "Multiple reflection planes
+// visible at once!"; 0x5CE800 Reflection_RenderMirroredScene renders the scene from the camera mirrored in it, 0x5C5740 Reflection_MirrorCameraMatrix, into the target 0x5CAE70 Reflection_InitTarget
+// creates with vfunc 0xCC(50, 50, 25), half the screen; bound as engine texture class 5, device 0x507150 cdc::PCRenderDevice::SetEngineTexture slot 0).
 // Samplers reading it: global table entries (source 1) of class 5 (the l1_seatop / l2_cliffclimb sea).
 uint32_t reflectionSamplers(const scene::Material& mat);
 // World z of the plane of m's reflecting submeshes (their vertices' mean under `model`); NaN when none reflects.

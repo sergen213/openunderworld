@@ -41,11 +41,11 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
     std::memset(&f, 0, sizeof f);
     const float aspect = vp.height > 0 ? float(vp.width) / float(vp.height) : 1.0f;
     const glm::vec3 eye = camera.position;
-    const float time = std::fmod(t, 1000.0f), dt = 1.0f / 30.0f; // TimeVector = (ms % 1e6 * 0.001, dt) (0x509630)
+    const float time = std::fmod(t, 1000.0f), dt = 1.0f / 30.0f; // TimeVector = (ms % 1e6 * 0.001, dt) (0x509630 cdc::PCRenderDevice::EndFrame)
     // ---- vertex shader registers ----
     putMatrix(f.vs, 12, viewProjD3D(camera, aspect)); // ViewProject
-    put(f.vs, 21, 1, 0);                             // NormalScaleOffset (1, 0): FLOAT3 normals (0x529020); ours are [-1, 1]
-    // fogScaleAndOffset (-n/(f-n), 1/(f-n), ., f) from the unit render settings (0x514680); the translated VS reads it
+    put(f.vs, 21, 1, 0);                             // NormalScaleOffset (1, 0): FLOAT3 normals (0x529020 PCStreamDecl_CreateFromVertexDecl); ours are [-1, 1]
+    // fogScaleAndOffset (-n/(f-n), 1/(f-n), ., f) from the unit render settings (0x514680 PCScene_UploadFogConstants); the translated VS reads it
     // only for materials with flag 0x04 (ShaderTranslate: material fixedParams.w bit 0), as tru.exe uploads it.
     if (env.valid) {
         const float n = env.fogNear, range = std::max(env.fogFar - env.fogNear, 1.0f);
@@ -54,7 +54,7 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
     put(f.vs, 23, time, dt, 0, 0);                   // TimeVector (wind phase)
     put(f.vs, 24, eye.x, eye.y, eye.z, 0);           // CameraPos
     put(f.vs, 254, 1, 1, 0, 0);                      // TexcoordScales: uv / uv1 are pre-scaled by the loader
-    // SkinMatrices bone 0 (c85-c87 = 3x4 rows, c88 = the bone's bend vector; tru.exe 0x50F0E0 uploads 4 rows per palette
+    // SkinMatrices bone 0 (c85-c87 = 3x4 rows, c88 = the bone's bend vector; tru.exe 0x50F0E0 SkinPalette_UploadBones uploads 4 rows per palette
     // bone, row 3 from the vec4s after the pose's matrices). Our programs are the unskinned slots (CPU skinning), but the
     // bend_* foliage VS (kelp, jungle broadleaf, bamboo) read bone 0 statically: pos = c85..c87 x (v0 + bend terms of
     // c88 and texcoord3-5). Identity + zero bend = the rest pose; zeros collapsed those objects to a point. The sway
@@ -64,7 +64,7 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
     put(f.vs, 87, 0, 0, 1, 0);
     // ---- pixel shader registers ----
     if (env.valid) put(f.ps, 0, env.fogColor[0], env.fogColor[1], env.fogColor[2], 0); // FogColor
-    if (const Underwater* u = underwater; u && u->fog) { // under water: the unit's water fog set / filter fog (0x5C1F50)
+    if (const Underwater* u = underwater; u && u->fog) { // under water: the unit's water fog set / filter fog (0x5C1F50 Unit_GetFogSet)
         const float range = std::max(u->fogFar - u->fogNear, 1.0f);
         put(f.vs, 22, -u->fogNear / range, 1.0f / range, 0, u->fogFar);
         put(f.ps, 0, u->fogColor[0], u->fogColor[1], u->fogColor[2], 0);
@@ -79,11 +79,11 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
     put(f.ps, 53, time, dt, 0, 0);                   // TimeVectorPS
     put(f.ps, 54, 0, 0, (kFogRow + 0.5f) / kLutRows, 0); // HeightFogParams: no fog volumes -> (0, 0, fog row)
     // IrradianceState (c70-c76, per object: FrameBlock::irradiance slots, IrradianceSlots). Slot 0 = tru.exe's default
-    // state, the SH of the ambient alone (L00 = ambient · 1.128, 0x507D60): Base = ambient, every other term 0. Objects
+    // state, the SH of the ambient alone (L00 = ambient · 1.128, 0x507D60 cdc::PCRenderDevice::BuildIrradianceSH): Base = ambient, every other term 0. Objects
     // in units with light probes get theirs (IrradianceSlots); point/spot lights reach them through their light set.
     if (env.valid) put(f.irradiance, 6, env.ambient[0], env.ambient[1], env.ambient[2], 0);
     // GlobalParams: c140-c146 player position / bones (foliage interaction; unknown here, so far away),
-    // c148/c149 light-map scale sets (default 1, 0x7731B0; the time of day scales them, w = the mean).
+    // c148/c149 light-map scale sets (default 1, 0x7731B0 ColourRamp_ResetToWhite; the time of day scales them, w = the mean).
     for (int r = 140; r < 147; ++r) put(f.ps, r, 0, 0, -1e9f, 1); // ponytail: no player -> no foliage bending
     const float* lm = sky ? sky->lightMaps : nullptr;
     const float lmR = lm ? lm[0] : 1, lmG = lm ? lm[1] : 1, lmB = lm ? lm[2] : 1, lmW = (lmR + lmG + lmB) / 3;
@@ -94,7 +94,7 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
     for (int k = 0; k < 3; ++k) f.backdrop[k] = tinted ? sky->backdrop[k] : 1.0f;
     f.backdrop[3] = 1;
     f.bools[0] = 0; // vs b0-15
-    // Sun = light slot 6 (c208 + 5*6): c209 direction, c212 colour (w = luminance), b6 (0x50A5F0, 0x5042B0).
+    // Sun = light slot 6 (c208 + 5*6): c209 direction, c212 colour (w = luminance), b6 (0x50A5F0 PCRenderLight_UploadSlot, 0x5042B0 PCRender_AssignLightSlots).
     fillLights(f, env, t, cookies, &eye);
     f.bools[1] = 0;
     if (env.valid && env.sun) {
@@ -103,7 +103,7 @@ void fillFrame(sm3::FrameBlock& f, const Camera& camera, Viewport vp, float t, c
         put(f.ps, 212, c[0], c[1], c[2], 0.3f * c[0] + 0.6f * c[1] + 0.1f * c[2]);
         f.bools[1] |= 1u << 6;
     }
-    // WorldToModulationMapSun c176/c177 (sun cookie s11, 0x50B910 type 2): uv = light-space xy · 0.5 / (scale · 1000)
+    // WorldToModulationMapSun c176/c177 (sun cookie s11, 0x50B910 PCRenderLight_BuildRegisters type 2): uv = light-space xy · 0.5 / (scale · 1000)
     // + 0.5 + scroll, light space from the record's rows (X, Y) about its origin, rotated by rotation deg/s [I signs].
     if (env.valid && env.sun && env.sunCookie) {
         const float s = 0.5f / std::max(env.cookieScale * 1000.0f, 1e-3f);
@@ -133,14 +133,14 @@ void fillMaterial(sm3::MaterialBlock& m, const scene::Material& mat, const scene
     std::memset(&m, 0, sizeof m);
     std::copy_n(mat.vsParams.begin(), std::min(mat.vsParams.size(), size_t(4 * sm3::kMaterialVs)), &m.vs[0][0]);
     std::copy_n(mat.psParams.begin(), std::min(mat.psParams.size(), size_t(4 * sm3::kMaterialPs)), &m.ps[0][0]);
-    // PCStateManager_SetBlendMode 0x527A80 -> 0x527940 writes |ref| / 255 to c2: mode 1 the material threshold,
+    // PCStateManager_SetBlendMode 0x527A80 -> 0x527940 PCStateManager_SetAlphaTestRef writes |ref| / 255 to c2: mode 1 the material threshold,
     // modes 2-6 ref 1, others 0. The fixed-function alpha test (ALPHAFUNC GREATEREQUAL) follows SubMesh::alphaRef.
     const int ref = mat.blendMode == 1 ? mat.alphaThreshold : (mat.blendMode >= 2 && mat.blendMode <= 6) ? 1 : 0;
     m.fixed[0] = float(ref) / 255.0f;
     m.fixed[1] = 1.0f; // MaterialOpacity: 1 (instance fades: ObjectBlock::opacity)
     m.fixed[2] = sub.alphaRef ? float(sub.alphaRef) / 255.0f : -1.0f;
-    // Bit 0: fogged material (flags 0x04) -> VS c22; bit 1: additive modes 5/6 -> PS FogColor 0 (0x5068E6, 0x5066A0);
-    // value 8: opaque (mode 0, alpha-blended as mode 4 while the instance fades, 0x5066A0); value 16: exterior terrain
+    // Bit 0: fogged material (flags 0x04) -> VS c22; bit 1: additive modes 5/6 -> PS FogColor 0 (0x5068E6, 0x5066A0 PCDrawable_DrawTranslucent);
+    // value 8: opaque (mode 0, alpha-blended as mode 4 while the instance fades, 0x5066A0 PCDrawable_DrawTranslucent); value 16: exterior terrain
     // (no FrameBlock::unlit tint: the time of day's backdrop pass tints it).
     m.fixed[3] = float(((mat.flags & 4) ? 1 : 0) | ((mat.blendMode == 5 || mat.blendMode == 6) ? 2 : 0) |
                        (sub.blend == scene::Blend::Opaque ? 8 : 0) | (sub.exterior ? 16 : 0));
@@ -164,7 +164,7 @@ void fillWaves(sm3::ObjectBlock& o, std::span<const WaterVolume> volumes, glm::v
 }
 
 void irradianceState(const float sh[9][3], float out[7][4]) {
-    // 0x508570: c1 = 0.429043, c2 = 0.511664, c3 = 0.743125, c4 = 0.886227, c5 = 0.247708 (Ramamoorthi-Hanrahan).
+    // 0x508570 cdc::PCRenderDevice::SetIrradianceState: c1 = 0.429043, c2 = 0.511664, c3 = 0.743125, c4 = 0.886227, c5 = 0.247708 (Ramamoorthi-Hanrahan).
     for (int c = 0; c < 3; ++c) {
         out[c][0] = sh[4][c] * 0.429043f * 2, out[c][1] = sh[7][c] * 0.429043f * 2;
         out[c][2] = sh[5][c] * 0.429043f * 2, out[c][3] = sh[6][c] * 0.743125f;
@@ -221,8 +221,8 @@ std::vector<int> falloffRows(const scene::Environment& env) {
 }
 
 void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float t, std::span<const uint32_t> cookies, const glm::vec3* eye) {
-    // Light table: ShadowLights/NonShadowLights registers per light (PCRenderLight 0x50B910, uploaded per slot by
-    // 0x50A5F0): R0 position (spots: moved back to the cone apex), R1 direction, R2 (1/radius, 0, -apex/radius,
+    // Light table: ShadowLights/NonShadowLights registers per light (PCRenderLight 0x50B910 PCRenderLight_BuildRegisters, uploaded per slot by
+    // 0x50A5F0 PCRenderLight_UploadSlot): R0 position (spots: moved back to the cone apex), R1 direction, R2 (1/radius, 0, -apex/radius,
     // falloff row v) -> AttenuationSampler u = (d - apex) / radius, R3 (cone scale, cone bias, apex plane, 0),
     // R4 colour x intensity (w = luminance). Points: cone (0, 1) and apex plane -radius - 1 = never clipped.
     const std::vector<int> rows = falloffRows(env);
@@ -234,15 +234,15 @@ void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float t, std:
         const float radius = std::max(l.radius, 1.0f);
         float apex = 0, scale = 0, bias = 1, plane = -radius - 1;
         if (l.type == 1) {
-            // 0x50A280: scale = 1 / (cos(inner/2) - cos(outer/2)), bias = -cos(outer/2) · scale [I half angles];
-            // apex offset = near width / tan(outer/2) (0x50B910).
+            // 0x50A280 cdc::PCRenderLight::SetSpotAngles: scale = 1 / (cos(inner/2) - cos(outer/2)), bias = -cos(outer/2) · scale [I half angles];
+            // apex offset = near width / tan(outer/2) (0x50B910 PCRenderLight_BuildRegisters).
             const float ci = std::cos(l.coneInner * 0.5f), co = std::cos(l.coneOuter * 0.5f);
             scale = 1.0f / std::max(ci - co, 1e-4f), bias = -co * scale;
             apex = l.nearWidth / std::max(std::tan(l.coneOuter * 0.5f), 1e-4f);
             plane = apex;
         }
-        // Flicker: intensity x curve[phase · 255] lerped, phase = frac(t / period) (0x50A500).
-        float k = eye ? lightFade(l, *eye) : 1.0f; // camera distance switch (0x5CC190)
+        // Flicker: intensity x curve[phase · 255] lerped, phase = frac(t / period) (0x50A500 PCRenderLight_GetFlickerIntensity).
+        float k = eye ? lightFade(l, *eye) : 1.0f; // camera distance switch (0x5CC190 SceneLight_UpdateDistanceSwitch)
         if (l.flickerPeriod > 0 && l.flicker.size() == 256) {
             const float p = std::fmod(t / l.flickerPeriod, 1.0f) * 255.0f;
             const int i0 = int(p);
@@ -255,7 +255,7 @@ void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float t, std:
         put(r, 2, 1.0f / radius, 0, -apex / radius, (float(row) + 0.5f) / kLutRows);
         put(r, 3, scale, bias, plane, 0);
         put(r, 4, c.x, c.y, c.z, 0.3f * c.x + 0.6f * c.y + 0.1f * c.z);
-        // Rows 5-7: WorldToModulationMapSpot (c170 + 3·slot for slots 0/1, s12/s13), 0x50B910 spot branch: light space
+        // Rows 5-7: WorldToModulationMapSpot (c170 + 3·slot for slots 0/1, s12/s13), 0x50B910 PCRenderLight_BuildRegisters spot branch: light space
         // q about the apex (rows X, Y, direction Z), rotated by rotation deg/s (sign as the sun cookie [I]); projection
         // x = s·qx + (su + 0.5)/radius·qz, y alike, w = qz/radius with s = 0.5 / (tan(outer/2) · (radius + apex) · scale),
         // su = frac(scroll · t) -> uv = s·radius·qx/qz + su + 0.5. No cookie: w row (0, 0, 0, 1), layer -1 (white).
@@ -347,10 +347,10 @@ void applySky(scene::Environment& env, const SunFields& own, const Sky* sky) {
 }
 
 float lightFade(const scene::Light& l, glm::vec3 eye) {
-    // tru.exe 0x5CC190 per unit light and frame: off unless record +0x8A; with the +0x80 fade, the distance d from the
-    // camera (0x5CBFA0: points |eye - position| - DTP radius, >= 0; spots [I] |eye - position|, the decompiled segment
+    // tru.exe 0x5CC190 SceneLight_UpdateDistanceSwitch per unit light and frame: off unless record +0x8A alwaysOn; with the +0x80 distanceFade fade, the distance d from the
+    // camera (0x5CBFA0 SceneLight_GetCameraDistance: points |eye - position| - DTP radius, >= 0; spots [I] |eye - position|, the decompiled segment
     // term adds under a unit) switches it off from D + range - m (m = min(0.3 D, range / 2)) and fades it linearly over
-    // the range before that; D = record +0x7C, range = +0x84.
+    // the range before that; D = record +0x7C fadeDistance, range = +0x84 fadeRange.
     if (!l.lit) return 0;
     if (l.fadeRange <= 0) return 1;
     const float dist = glm::distance(eye, glm::make_vec3(l.position));
@@ -365,18 +365,18 @@ Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env) {
     if (!env.valid || !env.sun) return p;
     p.active = true;
     p.slopeBias = env.shadowBias[1];
-    // Split far depths (0x513BE0): min(far plane, fog far) x the fractions, farthest first; then the near plane. The
-    // far plane is the unit's (render settings +0x38), not our camera's (which keeps more of the view).
+    // Split far depths (0x513BE0 cdc::PCScene::PCScene): min(far plane, fog far) x the fractions, farthest first; then the near plane. The
+    // far plane is the unit's (render settings +0x38 farPlane), not our camera's (which keeps more of the view).
     float far = env.farPlane > 0 ? env.farPlane : camera.farZ;
     if (env.fogFar > 0) far = std::min(far, env.fogFar);
     for (int k = 0; k < kPssmSplits; ++k) p.distances[k] = far * env.pssmSplits[kPssmSplits - 1 - k];
     p.distances[kPssmSplits] = camera.nearZ;
-    constexpr glm::ivec2 kTiles[kPssmSplits] = {{2048, 1024}, {2048, 0}, {1024, 1024}, {1024, 0}}; // 0x50CCB0 param_3
-    constexpr float kDepthNear[kPssmSplits] = {-120000, -90000, -60000, -60000};                  // 0x849684
+    constexpr glm::ivec2 kTiles[kPssmSplits] = {{2048, 1024}, {2048, 0}, {1024, 1024}, {1024, 0}}; // 0x50CCB0 PCRenderLight_RenderPssmShadows param_3
+    constexpr float kDepthNear[kPssmSplits] = {-120000, -90000, -60000, -60000};                  // 0x849684 kPssmDepthNear
     const glm::vec3 X = glm::make_vec3(env.sunAxes[0]), Y = glm::make_vec3(env.sunAxes[1]), Z = glm::make_vec3(env.sunDirection);
     const float t = std::tan(glm::radians(camera.verticalFovDeg) * 0.5f);
     for (int k = 0; k < kPssmSplits; ++k) {
-        // Bounding sphere of the frustum slice (0x50AC40 corners, 0x50CB40): centred on the view axis where the near
+        // Bounding sphere of the frustum slice (0x50AC40 Pssm_ComputeFrustumSliceCorners corners, 0x50CB40 Pssm_FrustumSliceBoundingSphere): centred on the view axis where the near
         // and far corners are equally far (clamped to the slice), radius = the farthest corner.
         const float n = p.distances[k + 1], f = p.distances[k];
         const glm::vec3 cn(n * t * aspect, n * t, n), cf(f * t * aspect, f * t, f);
@@ -385,14 +385,14 @@ Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env) {
         const glm::vec3 c = camera.position + zc * camera.forward();
         // Light view about the centre: rows of the sun record, xy scaled by 512 / r, the xy translation rounded up (one
         // unit = one texel: the map moves in whole texels; 0x815520 = ceil); ortho x, y +-512, z from kDepthNear to r
-        // (0x509F30).
+        // (0x509F30 Matrix_BuildOrthoOffCenter).
         const float s = 512.0f / r;
         const glm::vec3 o(std::ceil(-s * glm::dot(c, X)), std::ceil(-s * glm::dot(c, Y)), -glm::dot(c, Z));
         const float zn = kDepthNear[k], zs = 1.0f / (r - zn);
         glm::mat4 clip(1.0f); // columns: x, y, z inputs, translation
         for (int i = 0; i < 3; ++i) clip[i] = glm::vec4(s * X[i] / 512.0f, s * Y[i] / 512.0f, Z[i] * zs, 0);
         clip[3] = glm::vec4(o.x / 512.0f, o.y / 512.0f, (o.z - zn) * zs, 1);
-        // Atlas (u, v) of the tile, with D3D9's half-texel offset (0x50CCB0: (origin + 256·2 + 0.5) / size).
+        // Atlas (u, v) of the tile, with D3D9's half-texel offset (0x50CCB0 PCRenderLight_RenderPssmShadows: (origin + 256·2 + 0.5) / size).
         const glm::ivec2 tl = p.tile[k] = kTiles[k];
         glm::mat4 bias(1.0f);
         bias[0][0] = 512.0f / kPssmWidth, bias[1][1] = -512.0f / kPssmHeight;
@@ -437,16 +437,16 @@ namespace {
 // Slots of the lights `reaches` accepts, in env.lights order (see lightSet below).
 template <class Reaches>
 LightSet pickLights(const scene::Environment& env, const glm::vec3* eye, Reaches reaches) {
-    // tru.exe per drawn entity (0x55FB60 -> device vfunc 0x70 = 0x5076A0 -> 0x505530) lists the scene lights touching
-    // it in scene order; 0x504CC0 keeps, in that order, up to 3 "special" lights (cookie spots, at most 2, and shadow
-    // casters, DTP +0x144C) and 3 plain ones (a 4th+ plain light takes a free special place, else is dropped); 0x5042B0
+    // tru.exe per drawn entity (0x55FB60 RenderEntity_SetupLights -> device vfunc 0x70 = 0x5076A0 cdc::PCRenderDevice::SetLights -> 0x505530 PCRenderDevice_SetLightSet) lists the scene lights touching
+    // it in scene order; 0x504CC0 PCRenderLight_BuildSpecialLightSet keeps, in that order, up to 3 "special" lights (cookie spots, at most 2, and shadow
+    // casters, DTP +0x144C castsShadow) and 3 plain ones (a 4th+ plain light takes a free special place, else is dropped); 0x5042B0 PCRender_AssignLightSlots
     // then gives cookie spots slots 0, 1.., the other special lights the next slots, plain lights 3-5 (overflow after
     // the special ones). Read under Wine (OriginalShading.BedroomLightSetMatchesOriginal). Ours: "touching" = the
     // light's sphere reaches the object's bounding sphere, or a terrain group's leaf boxes (terrain takes its lights
-    // per leaf the same way, 0x511810). [I] Not done: receiver masks (record +0x8C..+0xB7 vs the entity's +0xE4 /
-    // cell terrain data +0x08; 0x8300000F and 1 in l3_main_bedroom), spot cones (tested as spheres), and tru.exe's
-    // per-frame light visibility (+0x2CA: lights whose volume is not seen through the portals are left out, which
-    // only frees slots). Lights switched off for the camera (lightFade 0, tru.exe SceneLight +0x64) are left out.
+    // per leaf the same way, 0x511810 PCRenderTerrain_DrawColourPass). [I] Not done: receiver masks (record +0x8C..+0xB7 vs the entity's +0xE4 lightReceiverMask /
+    // cell terrain data +0x08 lightMask; 0x8300000F and 1 in l3_main_bedroom), spot cones (tested as spheres), and tru.exe's
+    // per-frame light visibility (+0x2CA seenThisFrame: lights whose volume is not seen through the portals are left out, which
+    // only frees slots). Lights switched off for the camera (lightFade 0, tru.exe SceneLight +0x64 enabled) are left out.
     std::array<int, sm3::kLightSlots> taken;
     int nTaken = 0, special = 0, plain = 0, cookies = 0;
     const size_t n = std::min(env.lights.size(), size_t(sm3::kMaxLights));
@@ -522,8 +522,8 @@ EngineTexture attenuationLut(const scene::Environment& env, const Fog* fog) {
     for (int y = 0; y < kLutRows; ++y)
         for (int x = 0; x < kLutWidth; ++x) {
             uint8_t* p = &t.rgba[(size_t(y) * kLutWidth + x) * 4];
-            // Fog row: R the fog curve (Fog::curve; the engine's default, the identity ramp k -> k, 0x512CF0), G the
-            // height-fog curve (identity). Light rows: each distinct light falloff curve (Light::falloff, 0x50AFB0);
+            // Fog row: R the fog curve (Fog::curve; the engine's default, the identity ramp k -> k, 0x512CF0 Fog_AddLinearRamp), G the
+            // height-fog curve (identity). Light rows: each distinct light falloff curve (Light::falloff, 0x50AFB0 cdc::PCLightResource::Init);
             // unused rows linear.
             int v = 0;
             if (y == kFogRow) v = x;
@@ -638,7 +638,7 @@ Reflection reflection(const Camera& camera, float aspect, float planeZ, bool fli
     m.pitch = -camera.pitch;
     m.jitter = glm::vec2(0.0f);
     m.clipPlane = glm::vec4(0, 0, 1, -planeZ);
-    // InstanceParams 0-2 (0x5CE800 -> 0x5C5B80) hold the columns of a 3x3 map: q = R.x c132 + R.y c133 + R.z c134 of
+    // InstanceParams 0-2 (0x5CE800 Reflection_RenderMirroredScene -> 0x5C5B80 TerrainCallback::RegisterReflection) hold the columns of a 3x3 map: q = R.x c132 + R.y c133 + R.z c134 of
     // the reflected eye ray R, uv = q.xy / q.z on the reflection target. The mirror camera sees along R what the plane
     // reflects there.
     const glm::mat4 pv = m.projection(aspect) * m.view();

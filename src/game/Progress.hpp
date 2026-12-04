@@ -19,7 +19,7 @@ namespace ou::game {
 
 // Start unit of each chapter: the table in pc-w\generalbank.drm script section 6 (offsets 0xF920..0xF9C0) [O],
 // in that order; New Game starts chapter 0 (generalbank DTP 2: "chapter0", "l3_main_bedroom") after
-// Movies\explode.bik (frontend state 8 "PlayNewGameMovie", tru.exe 0x5DB110) [O]. nameId: locals.bin
+// Movies\explode.bik (frontend state 8 "PlayNewGameMovie", tru.exe 0x5DB110 Frontend_PlayNewGameMovie) [O]. nameId: locals.bin
 // chapter names 52..58 "MEDITERRANEAN SEA" .. "ARCTIC SEA" in chapter order [I mapping]; the prologue
 // plays in Croft Manor units (cinematics 001_pro_corridor, 010_pro_surprise) [O] -> 54; the epilogue unit
 // l7_himalaya_end ends the Arctic Sea chapter (cinematic 343) [I] -> 58.
@@ -75,16 +75,16 @@ struct Pickup {
     PickupKind kind = PickupKind::Treasure;
     glm::vec3 pos{0}; // unit frame
     int32_t parent = 0;  // the urn whose breaking gives birth to it (World::born holds `id` from then on); 0: placed
-    uint16_t reward = 0; // index in the game's reward table (intro data +0x30; the urn's for a born treasure); 0: none
+    uint16_t reward = 0; // index in the game's reward table (intro data +0x30 rewardIndex; the urn's for a born treasure); 0: none
 };
-// The reward table: generalbank.drm's DTP named by GlobalInfo +0x194 (tru.exe 0x5D5F80 builds the totals from it; the
+// The reward table: generalbank.drm's DTP named by GlobalInfo +0x194 (tru.exe 0x5D5F80 Rewards_BuildTotals builds the totals from it; the
 // `rewardsystem` script type's natives 0x5D6200.. and the PDA read them). +0 reward count (206: index 0 unused), +4 ->
-// rewards of 8 bytes {u16 type}, +0x10 group count, +0x14 -> groups of 0x10 bytes {category, found (runtime), count,
-// -> reward indices}, +0x58 float[3] health given per category, +0x64 float[3] headroom per category. Category 1 =
+// rewards of 8 bytes {u16 type}, +0x10 groupCount group count, +0x14 -> groups of 0x10 bytes {category, found (runtime), count,
+// -> reward indices}, +0x58 healthPerCategory float[3] health given per category, +0x64 headroomPerCategory float[3] headroom per category. Category 1 =
 // treasures, 2 = relics (0: twenty rewards, 59..78, that no unit places). A reward's type is its area: 1 Mediterranean,
 // 2 Thailand, 3 Croft Manor, 4 Mexico, 5 Jan Mayen, 7 Arctic Sea (= the kChapters index); types 1..7 add up into type
-// 0, the totals (0x5D5F80's switch). Collecting reward n (0x5DB6A0) sets bit n of the saved 2048-bit set (game state
-// +0x3ED90) and counts found[category][type] (+0x3EE90).
+// 0, the totals (0x5D5F80 Rewards_BuildTotals's switch). Collecting reward n (0x5DB6A0 Rewards_Collect) sets bit n of the saved 2048-bit set (game state
+// +0x3ED90 collectedRewards) and counts found[category][type] (+0x3EE90 foundCounts).
 struct RewardTable {
     struct Group {
         int category = 0;
@@ -99,14 +99,14 @@ struct RewardTable {
 };
 std::optional<RewardTable> loadRewardTable(const cdc::BigfileSet& bigfile); // nullopt: generalbank or the table missing
 inline constexpr int kRewardTreasures = 1, kRewardRelics = 2; // RewardTable categories
-// A relic (tru.exe 0x5DB6A0, reward table category 2) [O]: Lara's maximum health is base x difficulty x (1 + relics
-// found / relics in the table) (0x6E7990 -> 0x5D6170: six relics double it), read live, so it rises at once; then
+// A relic (tru.exe 0x5DB6A0 Rewards_Collect, reward table category 2) [O]: Lara's maximum health is base x difficulty x (1 + relics
+// found / relics in the table) (0x6E7990 Player_GetMaxHealth -> 0x5D6170 Rewards_GetRelicHealthFactor: six relics double it), read live, so it rises at once; then
 // she is healed by `heal` (300), but to no more than the new maximum + `headroom` (50), with overheal allowed
-// (0x6F4EF0(amount, 1)): health above the maximum decays as after a health pack (Health::tick).
+// (0x6F4EF0 Player_Heal(amount, 1)): health above the maximum decays as after a health pack (Health::tick).
 inline constexpr float kRelicHeal = 300.0f, kRelicHeadroom = 50.0f; // RewardTable::heal[2] / headroom[2]
 inline constexpr int kRelicCount = 6;                               // RewardTable::total(kRewardRelics)
-// Health packs (g_healthpack data, GAMEPLAY.md "Combat") [O]: +1 per pickup (+0xE8), at most 100 carried at every
-// AMMO tailoring level (+0xE2 / +0xE4 / +0xE6; 0x6F5E70 leaves the pack lying when she is full).
+// Health packs (g_healthpack data, GAMEPLAY.md "Combat") [O]: +1 per pickup (+0xE8 healthpackPerPickup), at most 100 carried at every
+// AMMO tailoring level (+0xE2 healthpackMaxCarried / +0xE4 ammoTailoring1 / +0xE6 ammoTailoring2; 0x6F5E70 Player_PickupAmmoOrHealthPack leaves the pack lying when she is full).
 inline constexpr int kHealthPackMax = 100;
 // Weapon intros (and armed enemies' bodies) Lara takes ammunition from: game::ammoWeapon(object) names the gun whose
 // reserve it fills (Combat.hpp).
@@ -119,7 +119,7 @@ struct WeaponPickup {
 // ... to pick up objects", lara_pickup_ground/crouch clips in the reward DTPs) within this cylinder.
 inline constexpr float kPickupRadius = 200.0f, kPickupHeight = 250.0f;
 // PDA sonar map reveal (World::mapReveal): a point every this many units Lara moves [I]. The original marks the reveal
-// volumes (PDAMap RevealedInfo box / sphere / capsule) Lara's position + 200 z lies in (tru.exe 0x6E33D0), not decoded.
+// volumes (PDAMap RevealedInfo box / sphere / capsule) Lara's position + 200 z lies in (tru.exe 0x6E33D0 PDAMap_UpdateRevealVolumes), not decoded.
 inline constexpr float kSonarRevealStep = 1000.0f;
 
 // Treasure and relic ids per chapter (kChapters index; the epilogue shares the Arctic Sea's), for the PDA's AREA INFO

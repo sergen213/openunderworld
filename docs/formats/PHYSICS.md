@@ -12,71 +12,71 @@ records) [O].
 
 ## Physical objects in tru.exe
 
-- [O] ObjectBase `+0` oflags bit `0x80000000` selects the object family "physical" (`0x5BF0E0`, family table
-  `0x8ABA28`, 7 dwords per entry: name + init/process/... callbacks). Its init `0x6D00E0` dispatches on the
+- [O] ObjectBase `+0` oflags bit `0x80000000` selects the object family "physical" (`0x5BF0E0` OBTABLE_SelectObjectFamily, family table
+  `0x8ABA28` g_ObjectFamilyTable, 7 dwords per entry: name + init/process/... callbacks). Its init `0x6D00E0` PhysicalObject_Init dispatches on the
   **physical class**: instance `+0x50` (= ObjectBase `+0xC8` data) `u16 +4 == 0xB00B` and `u16 +2 == class`
-  (`0x4D0D50`).
-- [O] Class histogram over the 794 object DRMs: 6 ×404, 79 ×204 (uber-object composite, `0x6D5F80`,
+  (`0x4D0D50` INSTANCE_HasPhysicsClass).
+- [O] Class histogram over the 794 object DRMs: 6 ×404, 79 ×204 (uber-object composite, `0x6D5F80` UberObjectComposite_Init,
   `UberObjectComposite_TR8`), none ×61, 34 ×28, 50 ×24, 57 ×14, 35 ×13, …
-- [O] Class **34 (0x22)** = single rigid body (`0x6BA570` init, `0x6BA6E0` process, `0x6BA730` query): every `*_rb_*`
+- [O] Class **34 (0x22)** = single rigid body (`0x6BA570` PhysClass_RigidBody_Init init, `0x6BA6E0` RigidBodyObject_Process process, `0x6BA730` PhysObRigidBody_Query query): every `*_rb_*`
   object (press plates, tomb gates, falling bridges, `ca_rb_wall_hpole_door`, …). It builds the rigid body with
-  `0x497270` when ObjectBase oflags2 (`+4`) has `0x800000`.
-- [O] Rigid bodies come from the model's collision primitives (`0x497270` → `0x48E650`/`0x48E330`): primitive types
+  `0x497270` Physics_BuildRigidBodyFromPrimitives when ObjectBase oflags2 (`+4`) has `0x800000`.
+- [O] Rigid bodies come from the model's collision primitives (`0x497270` Physics_BuildRigidBodyFromPrimitives → `0x48E650` PhysPrims_ComputeMassProps/`0x48E330` PHYSICS_AddPrimitiveMass): primitive types
   1 (sphere), 5 (box), 10 (capsule), 13 (mesh-like, not decoded) carry a u16 mass; inertia per shape:
-  box `m(b²+c²)/12` with each side ≥ 0.2 × the longest (`0x4E9100`), sphere `0.4 m r²` (`0x4DC770`), capsule =
-  cylinder + hemispheres (`0x4E9230`). Invalid mass properties fall back to 666 [O]. `massProps` ports these.
-- [O] Joints (`0x4D4240`, "physics: invalid joint type %d"): types **1 revolute, 2 cylindrical, 3 prismatic,
+  box `m(b²+c²)/12` with each side ≥ 0.2 × the longest (`0x4E9100` MassProps_SetBoxInertia), sphere `0.4 m r²` (`0x4DC770` MassProps_SetSphere), capsule =
+  cylinder + hemispheres (`0x4E9230` MassProps_SetCapsuleInertia). Invalid mass properties fall back to 666 [O]. `massProps` ports these.
+- [O] Joints (`0x4D4240` PHYSICS_CreateJoint, "physics: invalid joint type %d"): types **1 revolute, 2 cylindrical, 3 prismatic,
   4 planar, 8 universal** (the `Revolute/Prismatic/Cylindrical/Universal/Planar…: Joint must be of type …` checks,
-  `0x4A6810`…), 10 three translations (uber type 7, below), plus 5, 9, 11, 12 [U]; link joints (gear ratios) exist. Script angles are degrees
+  `0x4A6810` Multibody_RevoluteAngle…), 10 three translations (uber type 7, below), plus 5, 9, 11, 12 [U]; link joints (gear ratios) exist. Script angles are degrees
   (`× 57.2958`), speeds degrees per 30 Hz frame (`× 1718.87`).
 - [O] Scripts drive them through the native type **`multibody`** (script 3566, 94 natives registered by
-  `0x7B2CF0`): 2 = enable physics on the atoms (`0x4A6F70`), 77 = set joint limit (joint, limit 1..3, lo, hi;
-  `0x4A9C40`), 78 = get joint value (`0x4A9BB0`), 79 = joint drive (`0x4A9CF0` → `0x49A5C0`).
+  `0x7B2CF0` NtMultibody_ScriptType::RegisterNatives): 2 = enable physics on the atoms (`0x4A6F70` Multibody_EnablePhysics), 77 = set joint limit (joint, limit 1..3, lo, hi;
+  `0x4A9C40` Multibody_SetJointLimit), 78 = get joint value (`0x4A9BB0` Multibody_GetJointValue), 79 = joint drive (`0x4A9CF0` Multibody_AddJointRangeWatch → `0x49A5C0` PhysJoint_AddRangeWatch).
 
 ## Object collision primitives (dtp Model, model 0 of the object)
 
-Model DTP (ObjectBase `+0xA4` → resource ref): `+4` segment count, `+0xC` segments (0x40 each: pivot float4
-`+0x20`, parent i32 `+0x38`, **HInfo\*** `+0x3C`), `+0x38` marker count, `+0x3C` markers [O].
+Model DTP (ObjectBase `+0xA4` models → resource ref): `+4` segment count, `+0xC` segments (0x40 each: pivot float4
+`+0x20` pivot, parent i32 `+0x38`, **HInfo\*** `+0x3C`), `+0x38` marker count, `+0x3C` markers [O].
 
 HInfo = `{u32 count, ptr list}` pairs [O, survey of all 1 057 models]: slot 0 spheres (977 segments use slot 2,
 606 slot 1, 369 slot 0, 98 slot 3):
 
 | slot | stride | layout [O] |
 |---|---|---|
-| 0 sphere | 0x24 | `+0` 4 flag bytes, `+4` u16 id, `+6` u16 radius, `+8` s16 x, y, z, `+0x14` u16 mass, `+0x18` s8 blast share (percent), `+0x1C` s16 damage |
-| 1 box | 0x50 | `+0` float4 **full** side lengths, `+0x10` float4 centre, `+0x20` quaternion x y z w, `+0x30` flag bytes, `+0x34` u16 id, `+0x36` u16 mass, `+0x3A` s8 blast share, `+0x3E` s16 damage |
-| 2 marker | 0x20 | `+4` u16 id (effect / attach lookups, `0x46DA20`), `+6` u16 id uber birth records name (`0x4705B0` -> `0x46D7D0`), `+8` float3 position, `+0x14` float3 Euler, in the segment's frame |
-| 3 capsule | 0x40 | `+0` float4 centre, `+0x10` quaternion, `+0x20` flag bytes, `+0x24` u16 id, `+0x26` u16 radius, `+0x28` u16 length, `+0x2A` u16 mass, `+0x2E` s8 blast share, `+0x32` s16 damage |
+| 0 sphere | 0x24 | `+0` 4 flag bytes, `+4` u16 id, `+6` u16 radius, `+8` s16 x, y, z, `+0x14` u16 mass, `+0x18` blastShare s8 blast share (percent), `+0x1C` s16 damage |
+| 1 box | 0x50 | `+0` float4 **full** side lengths, `+0x10` float4 centre, `+0x20` rotation quaternion x y z w, `+0x30` flags flag bytes, `+0x34` u16 id, `+0x36` u16 mass, `+0x3A` blastShare s8 blast share, `+0x3E` s16 damage |
+| 2 marker | 0x20 | `+4` u16 id (effect / attach lookups, `0x46DA20` Instance_GetHInfoMarkerMatrix), `+6` u16 id uber birth records name (`0x4705B0` Model_FindHInfoMarkerById_4705B0 -> `0x46D7D0` Model_FindHInfoMarkerById), `+8` float3 position, `+0x14` rot float3 Euler, in the segment's frame |
+| 3 capsule | 0x40 | `+0` float4 centre, `+0x10` rotation quaternion, `+0x20` flags flag bytes, `+0x24` u16 id, `+0x26` u16 radius, `+0x28` u16 length, `+0x2A` u16 mass, `+0x2E` blastShare s8 blast share, `+0x32` s16 damage |
 
 - Strides from multi-entry lists (pr_spear and motorcycle spheres: 0x24, the second sphere's flag bytes start there;
   an earlier 0x20 misread every sphere after the first; ms_uo_floor_grate_b capsules, door boxes) [O]; field offsets
   from the mass function above [O]. Full box sizes: the door's boxes then fit its render bounds (893 × 295 × 1122)
   [O]; half extents would not.
 - Capsule axis = local Z [I]: the floor grate's four bars only form a square outline that way.
-- Blast share [O] (`0x492CC0`): the percent of an explosion's shape impulse the primitive takes; 0 = none. An
+- Blast share [O] (`0x492CC0` Physics_BlastApplyShapeImpulse): the percent of an explosion's shape impulse the primitive takes; 0 = none. An
   explosion gives every Havok shape whose centre is within its radius, unless level collision lies between the two
-  centres (`0x4E8FC0`), `min(share x 0.0004 x surface area (0x4D9420: box 2(xy + yz + zx), sphere 4 pi r^2, capsule
+  centres (`0x4E8FC0` Terrain_RayCast), `min(share x 0.0004 x surface area (0x4D9420 PhysShape_GetSurfaceArea: box 2(xy + yz + zx), sphere 4 pi r^2, capsule
   2 pi r (2 r + length)) x knock x (1 - distance / radius), body mass (+0x14C, default 666) x 200)` at the shape's
-  point nearest the centre (`0x4DF090`), along (shape centre - explosion) raised by half their distance. Ropes take
-  the same per point mass (`0x4EAF40`). `ma_uo_bedroom_door`: 10 on the leaf's slab and lintel boxes, 0 on its
+  point nearest the centre (`0x4DF090` CollisionShape_NearestPoint), along (shape centre - explosion) raised by half their distance. Ropes take
+  the same per point mass (`0x4EAF40` Rope_ApplyBlast). `ma_uo_bedroom_door`: 10 on the leaf's slab and lintel boxes, 0 on its
   non-solid plank and on the ring; `ms_pt_weight_c` 20 on its cube. Ours: `physics::Scene::blast` on loose bodies.
 - Flag byte 1: `0x11` on doors, keys, switches, blocks; `0x10` on every `bend_*` plant [O]. [I] bit 0 = solid
   for the player (plants only bend). Byte 0 differs per box (door: 0x10, 0x40, 0x50) [U].
-  [O] tru.exe `0x48E710` makes a Havok shape of a primitive only with bit 0x100 of the flag u16 (byte 1 bit 0), and of
+  [O] tru.exe `0x48E710` Physics_CreatePrimShape makes a Havok shape of a primitive only with bit 0x100 of the flag u16 (byte 1 bit 0), and of
   a sphere only when byte 2 is not 2 (wheel spheres). [I] Byte 0 bit 0x40 = a shape that does not rest on the world:
   `ms_pt_weight_c` = a 126.4-unit cube (flags 10 11, 25 kg, base at z 1.4) inside a sphere of r 104 at z 64 (flags
   40 11 09 1e, 5 kg) that reaches 40 units under the base its intros stand on [O data]; also on `ar_pt_pole_a`'s end
   sphere (r 80) and the snake head's two handle capsules. Loose bodies (`looseShape`) are built from the primitives
   with the solid bit, without bit 0x40 (all of them when none is left); masses and inertia still count every
-  primitive. [O, not used yet] 0x6AD070 scales a water volume's density / drag per body by the primitive's percent
-  byte after its mass (sphere +0x16, box +0x38, capsule +0x2C; no buoyancy when 0: both weight primitives 0) and the
+  primitive. [O, not used yet] 0x6AD070 WaterVolume_UpdateContents scales a water volume's density / drag per body by the primitive's percent
+  byte after its mass (sphere +0x16 buoyancyPercent, box +0x38 buoyancyPercent, capsule +0x2C buoyancyPercent; no buoyancy when 0: both weight primitives 0) and the
   current by the next byte; ours floats every loose body at 100 %.
 - Positions are in the segment frame [I]; `ObjectPhysics::segments` accumulates the pivots.
 - All 794 object DRMs decode: 1 668 primitives (1 195 boxes, 374 spheres, 99 capsules) (`PhysicsRealData.AllObjectsParse`).
 
-Model markers (`+0x3C`, 0x30 each): float4 position, float4 Euler rotation, `+0x20` u32, `+0x24` i32 [O].
+Model markers (`+0x3C`, 0x30 each): float4 position, float4 Euler rotation, `+0x20` jointType u32, `+0x24` unk24 i32 [O].
 `ca_rb_wall_hpole_door`: one marker at (0, 0, 952.9), rotation (−π, 0, 0), u32 2, −1. tru.exe's joint creation
-(`0x4D8000`) reads its frames from model `+0x3C` entries (stride 0x30) [O]; that this one is the door's joint, of
+(`0x4D8000` Uber_CreateJoint) reads its frames from model `+0x3C` markers entries (stride 0x30) [O]; that this one is the door's joint, of
 type 2, is [I].
 
 ## The ballcourt door (l4_ballcourt)
@@ -104,11 +104,11 @@ type 2, is [I].
   its first marker's X axis. Script `multibody` 2/77/78/79 enables physics, changes limits, reads the joint value and
   issues drive commands. Function-0 construction and the lever's WAIT-based function-2 polling loop run through the
   original bytecode. Other animated doors still use their script state and clips.
-- Joint types and `multibody` 77 / 78 limit indices [O decomp 0x4A5C40 / 0x4A5D90, joint +0x178]: 1 hinge (limit 1 =
+- Joint types and `multibody` 77 / 78 limit indices [O decomp 0x4A5C40 Joint_ConvertLimitValue / 0x4A5D90 Joint_GetLimitValueByType, joint +0x178 jointType]: 1 hinge (limit 1 =
   angle, degrees), 2 cylindrical (1 = linear position, units; 2 = angle, degrees), 3 prismatic (1 linear), 4 (1, 2
   linear, 3 angle), 8 (1, 2 angles), 9 (1 linear, 2, 3 angles), 10 (1, 2, 3 linear); 77 converts degree limits to
-  radians (0x4A5C40), 78 returns degrees for angles (0x4DA930 x 57.2958) and units for positions (0x4DA460 / 0x4DA710 /
-  0x4DA820). A class-34 door whose first marker is kind 2 (l4_ballcourt `ca_rb_wall_hpole_door` 6505; [I] marker kind =
+  radians (0x4A5C40 Joint_ConvertLimitValue), 78 returns degrees for angles (0x4DA930 PhysJoint_GetAngle x 57.2958) and units for positions (0x4DA460 Joint_GetLinearPosition / 0x4DA710 PhysJoint_GetLinearPosAxis2 /
+  0x4DA820 PhysJoint_GetLinearPosAxis3). A class-34 door whose first marker is kind 2 (l4_ballcourt `ca_rb_wall_hpole_door` 6505; [I] marker kind =
   joint type) slides along that marker's Z within its limit 1 (record limit 0..0, on) instead of swinging: pole lever
   6502's slide (78, cylindrical, units) x 2 lifts it (`GameReal.BallcourtLeverDrivesDoorJoint`).
 - Simulation: [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.6.0 (CMake `FetchContent`, pinned SHA-256, MIT
@@ -123,37 +123,37 @@ type 2, is [I].
   `Physics.DeterministicAcrossRenderRates`, ctest `game_render_rate_smoke`.
 - Uber joints (class 79 objects, `formats::UberJoint` / `UberParam`, `physics::Joint1`, `World::stepPhysics`,
   `World::uberWatches`):
-  - [O] State entry actions (0x10 bytes {type, 3 words}, run on entering the state, 0x4D7440 -> 0x4D5C60 -> 0x4D86A0):
-    9 creates the joint of the record its first word points at (0x4D8000; nothing if it exists), 10 removes it
-    (0x4D6220), 12 sets its limit (0x4D6310 -> 0x4D4510), 13 its motor (0x4D6350 -> 0x4D2B00 prismatic / 0x4D29F0
-    hinge), 0x14 / 0x15 add / remove a range watch (0x4D7380 -> 0x49A5C0 / 0x493A80; word 1 = mode, 2 = joint, 3 = range),
-    0x19 / 0x1A clear / set the section instance's +0x1C bit 2, which the grapple target filter 0x6ECCA0 (called by
-    0x7131A0 before the target sets) refuses: no grapple target while set (`World::uberGrappleOff`, saved as
+  - [O] State entry actions (0x10 bytes {type, 3 words}, run on entering the state, 0x4D7440 UberSection_EnterState -> 0x4D5C60 UberSection_RunStateActions -> 0x4D86A0 switchD_006d5ed4::default):
+    9 creates the joint of the record its first word points at (0x4D8000 Uber_CreateJoint; nothing if it exists), 10 removes it
+    (0x4D6220 Physics_RemoveJointById), 12 sets its limit (0x4D6310 UberObject_SetJointLimit -> 0x4D4510 UberJoint_ApplyLimit), 13 its motor (0x4D6350 UberObject_SetJointMotor -> 0x4D2B00 UberJoint_ApplyPrismaticMotor prismatic / 0x4D29F0 UberJoint_ApplyHingeMotor
+    hinge), 0x14 / 0x15 add / remove a range watch (0x4D7380 UberObject_SetRangeWatch -> 0x49A5C0 PhysJoint_AddRangeWatch / 0x493A80 RangeWatch_Remove; word 1 = mode, 2 = joint, 3 = range),
+    0x19 / 0x1A clear / set the section instance's +0x1C flags_1C bit 2, which the grapple target filter 0x6ECCA0 Grapple_IsValidTarget (called by
+    0x7131A0 Grapple_SelectTarget before the target sets) refuses: no grapple target while set (`World::uberGrappleOff`, saved as
     `grappleOff`). The grapple handles' volumes use it (GAMEPLAY.md "Grapple").
   - [O] Each section with a model of its own is an instance (tru.exe under Wine, l2_towerconnector: 2043 is three
     instances, uid 2043 and two 0x40000000+n section instances, the handle's tilted by its hinge). Ours draws a
     section's model when it is body B of a hinge / prismatic joint record (the level scene tags it " @section <k>";
     ou-game poses it by `World::uberSectionBody`); [U] other extra-model sections are not drawn.
-  - [O] Joint record: +0 type byte (0x4D1040: 0 hinge -> engine 1, 2 prismatic -> 3, 5 -> 8, 7 -> 10, 8 fixed -> 0xB,
+  - [O] Joint record: +0 type byte (0x4D1040 UberJoint_TypeToEngineType: 0 hinge -> engine 1, 2 prismatic -> 3, 5 -> 8, 7 -> 10, 8 fixed -> 0xB,
     11 link -> 0xD), +4 / +8 bodies A / B = section indices (each section spawns its instance into the component's
-    +0x6C list, 0x4D3DA0; -1 = world), +0xC model byte, +0xD marker byte: the frame is that object model's marker
-    (0x30 bytes, Euler XYZ) × the instance transform; the joint axis is the frame's Z (0x4D4240 passes row 2 to the
-    hinge / prismatic constructors 0x4DF5D0 / 0x4DFC10). +0x10 block (0x4D4690): +0x2C / +0x30 limit (hinge degrees),
-    +0x34 motor speed per second (× 1/30, hinge × π/180/30, 0x4D1F00), +0x38 motor bound (<= 0: unbounded),
-    +0x3C bit 0 limit on, bit 1 motor on. Link (type 11, 0x4D7ED0 -> 0x4E17B0): {type, joint1 ptr, joint2 ptr, ratio};
+    +0x6C instances list, 0x4D3DA0 UberObject_CreateSectionInstances; -1 = world), +0xC model byte, +0xD marker byte: the frame is that object model's marker
+    (0x30 bytes, Euler XYZ) × the instance transform; the joint axis is the frame's Z (0x4D4240 PHYSICS_CreateJoint passes row 2 to the
+    hinge / prismatic constructors 0x4DF5D0 HingeJoint_Init / 0x4DFC10 PrismaticJoint_Init). +0x10 block (0x4D4690 UberJoint_ApplyRecordSettings): +0x2C limitLo / +0x30 limitHi limit (hinge degrees),
+    +0x34 motorSpeed motor speed per second (× 1/30, hinge × π/180/30, 0x4D1F00 UberJoint_ApplyRecordPrismaticMotor), +0x38 motorBound motor bound (<= 0: unbounded),
+    +0x3C flags bit 0 limit on, bit 1 motor on. Link (type 11, 0x4D7ED0 UberObject_CreateLinkJoint -> 0x4E17B0 LinkJoint_Init): {type, joint1 ptr, joint2 ptr, ratio};
     joint2 = ratio × joint1 (degrees per unit when joint1 is prismatic and joint2 a hinge). Survey of all object DRMs:
     222 joints (78 hinges, 42 prismatic, 92 fixed, 3 type 5, 7 type 7; 61 with a body A), links 0 → 0 ×9, 2 → 0 ×6,
     2 → 2 ×8 (l4 grapple post 6695: prismatic 1264 × 0.75 = 948, the second prismatic's limit); every hinge limit lies
     within ±180°.
-  - [O] Type 7 (engine joint 10, constructor 0x4E0F40 with the frame's position only; ma_pu_thor_pillar,
-    ca_pu_thor_pillar and five more): body B keeps its rotation (three constrained rows, joint +0x179 = 3) and
+  - [O] Type 7 (engine joint 10, constructor 0x4E0F40 PhysJoint3Axis_Construct with the frame's position only; ma_pu_thor_pillar,
+    ca_pu_thor_pillar and five more): body B keeps its rotation (three constrained rows, joint +0x179 constrainedRows = 3) and
     translates along the three axes of body A's frame, the world's X / Y / Z without one; position and velocity per
-    axis by 0x48F1D0 / 0x48F3B0 case 10 (0x4E1FB0 / 0x4E1FD0; velocities x 30 per second). Record: +0x18 friction, set
-    for all three axes (joint +0x120.., 0x4D1860), +0x1C [U] (at most 1, 0x4E1E60), +0x28 bits 0 / 1 [U] (joint +0x174
-    bits 0 / 0x1000), +0x2C three limits {lo, hi}, +0x44 three motors {speed per second, bound}, +0x5C bits 0-2 limit
-    on, 3-5 motor on (0x4D24C0 / 0x4D2550). Kind-7 records: a limit is three {lo, hi} at +4 with bits 0-2 at +0x1C
-    (0x4D2960), a motor three {speed, bound} at +4 with bits at +0x1C (0x4D2E60), a range {axis 0..2 at +4, lo +8, hi
-    +0xC} (0x4D11E0; the watch reads that axis). Ours: `formats::UberJoint::lo3` .., `UberParam::v / bits / axis`,
+    axis by 0x48F1D0 PhysJoint_GetDofPosition / 0x48F3B0 PhysJoint_GetAxisVelocity case 10 (0x4E1FB0 PhysJoint3_GetAxisPosition / 0x4E1FD0 PhysJoint3_GetAxisVelocity; velocities x 30 per second). Record: +0x18 friction, set
+    for all three axes (joint +0x120.., 0x4D1860 UberJoint3_ApplyFriction), +0x1C unk1C [U] (at most 1, 0x4E1E60 PhysJoint_SetClampedParam150), +0x28 flags_28 bits 0 / 1 [U] (joint +0x174
+    bits 0 / 0x1000), +0x2C three limits {lo, hi}, +0x44 three motors {speed per second, bound}, +0x5C flags_5C bits 0-2 limit
+    on, 3-5 motor on (0x4D24C0 UberJoint3_ApplyLimits / 0x4D2550 UberJoint3_ApplyMotors). Kind-7 records: a limit is three {lo, hi} at +4 with bits 0-2 at +0x1C
+    (0x4D2960 UberJoint3_ApplyLimit), a motor three {speed, bound} at +4 with bits at +0x1C (0x4D2E60 UberJoint3_ApplyMotor), a range {axis 0..2 at +4, lo +8, hi
+    +0xC rangeHi} (0x4D11E0 UberJointParam_GetRange; the watch reads that axis). Ours: `formats::UberJoint::lo3` .., `UberParam::v / bits / axis`,
     `physics::Joint3` (Scene::setJoints3: a translation-only Jolt body with the section's solid primitives, enhanced
     internal edge removal so its boxes do not catch on the terrain's triangle seams, on a SixDOF constraint whose
     translation axes carry the limits, velocity motors and friction; layer of its own: terrain, colliders, loose
@@ -162,14 +162,14 @@ type 2, is [I].
     `StreamReal.ThreeAxisJointSaveLoad` (saved moving: the whole state continues bit for bit; a save without
     `joints3`), `StreamReal.ThreeAxisJointAtRestSaveLoad` (saved settling: the whole state with the recorded scene
     continues bit for bit; the object solids are posed when made, `World::poseColliders`).
-  - [O] State entry action 11 (0x4D86A0 case 0xB): the composite's vt 1 with the action's word; [I] its command
-    dispatch (0x4D77A0) with a command index (ar_ei_thor_valgrind_door: section 2's state 1 sends command 0, which
-    gives the leaves their records). Action 8 sets the section instance's hidden draw groups (+0x23C = the word's
+  - [O] State entry action 11 (0x4D86A0 switchD_006d5ed4::default case 0xB): the composite's vt 1 with the action's word; [I] its command
+    dispatch (0x4D77A0 UberObjectComposite::SendCommand) with a command index (ar_ei_thor_valgrind_door: section 2's state 1 sends command 0, which
+    gives the leaves their records). Action 8 sets the section instance's hidden draw groups (+0x23C hiddenDrawGroups = the word's
     target) [O]; not applied in ours.
-  - [O] Limit / motor / range records {u8 kind, a, b, u8 flag} (0x4D11E0): limit lo, hi, on; motor speed, bound, on;
-    range lo, hi. Watch check (0x4937A0, every instance update): value = mode 0 position (prismatic units, hinge
+  - [O] Limit / motor / range records {u8 kind, a, b, u8 flag} (0x4D11E0 UberJointParam_GetRange): limit lo, hi, on; motor speed, bound, on;
+    range lo, hi. Watch check (0x4937A0 PhysMultibody_CheckRangeWatches, every instance update): value = mode 0 position (prismatic units, hinge
     degrees), 1 velocity per second; `inside` starts true, so a watch registered outside its range reports leaving on
-    the first check; `lo <= v < hi` turning true calls back with 1, false with 0 (0x4D5B10 -> 0x4D5A50), which starts the
+    the first check; `lo <= v < hi` turning true calls back with 1, false with 0 (0x4D5B10 -> 0x4D5A50 UberSection_OnJointRangeWatch), which starts the
     watching section's transition of trigger 14 (entered) / 15 (left) with the same mode (+0x1C), joint (+0x20) and
     range (+0x24), only while the section is in a state.
   - Simulation: each joint is a Jolt body (body B: its section model's mass and centre of mass, `massProps`; a hinge's
@@ -182,7 +182,7 @@ type 2, is [I].
     windup statue), and only the latter lets them hold their bodies as the states expect. Body A: each Jolt joint body
     stands on a world-fixed constraint, but its pose follows body A's (`World::uberSectionBody`: body B = body A's pose
     × the joint's motion, recursively; tru.exe's constraints join the two section bodies with pivot and axis fixed in
-    body A, 0x4D1040) [I: body A's motion is not fed back into the Jolt joint body's dynamics]; the bedroom door's ring
+    body A, 0x4D1040 UberJoint_TypeToEngineType) [I: body A's motion is not fed back into the Jolt joint body's dynamics]; the bedroom door's ring
     rides the leaf's slide, the calendars' ring hinge 2 its prismatic section 6. Fixed joints (8) are recorded live
     (`UberRuntime::fixed`) and pose body B where body A is, also on a freed body A (ms_ani_tentacle_gearr) [I: the
     rider does not add its mass to body A's loose body]. A freed section's hinge riders hang about the pivot and axis
@@ -190,7 +190,7 @@ type 2, is [I].
     simulated; watches on it never fire. Type 7 (the Thor pillars, the push blocks: docs/GAMEPLAY.md "Push and pull
     objects") is a translation-only body with the object's collision (`Joint3`).
   - Every uber object's sections start in their default state at spawn (each section component exists from the
-    instance's creation, 0x4D3DA0), not when a script first touches it: the l7 Thor towers extend on their motors at
+    instance's creation, 0x4D3DA0 UberObject_CreateSectionInstances), not when a script first touches it: the l7 Thor towers extend on their motors at
     load. Model 0 of an uber object follows the joint of the section that uses it when it has no loose / carried
     offset (`World::uberJointPose`). Bullets push watched joints (`World::uberShot`: impulse 3000 [I]
     along the shot at the body's centre of mass, as a velocity change of the joint's degree of freedom that the Jolt
@@ -203,7 +203,7 @@ type 2, is [I].
     `StreamReal.UberJointSaveLoad`, `Physics.UberJointFallsLiftsAndLinks`, `RealData.UberJointsDecode`.
 - Loose rigid bodies (`Object::loose`: grapple-pulled `*_rb_grapple*` targets, set-down portables): a dynamic Jolt
   body from all of the object's primitives (box / sphere / capsule; tru.exe builds the rigid body from every one,
-  0x497270, the "solid" bit gating Lara only [I]; `massProps` mass and inertia; no primitives: a 20-unit ball, mass 666
+  0x497270 Physics_BuildRigidBodyFromPrimitives, the "solid" bit gating Lara only [I]; `massProps` mass and inertia; no primitives: a 20-unit ball, mass 666
   as tru.exe's fallback), starting at rest where it was (a freed uber section's rider: hinged to the freed section's
   body by a Jolt `HingeConstraint`, `Scene::Loose::hang`, saved in the scene's constraint order after the ragdolls'); it falls, tumbles, slides and stacks on the resident units'
   terrain (one static `MeshShape` per unit, built the first time a loose body exists, dropped when the unit streams
@@ -229,9 +229,9 @@ type 2, is [I].
     where a ray below her (40 above to 30 below their base) meets it. `World::tickJoints` hands the joint position
     (clamped to the limits) to `Runtime::setJointPosition`, whose ranges run vt 34. Saves: the plate body is a joint
     (`j<uid << 32 | 0xFFFFFFFE>`); a new plate starts at its saved position. [O] A class-34 rigid body's joint record
-    (physical data +0x2C; tru.exe 0x6B6440: the joint type is the first model marker's kind, 0 hinge / 2 prismatic, its
-    axis the marker frame's Z): +4 / +8 limit (on = +0x34 bit 0), +0x1C motor speed per second, +0x20 its bound (<= 0
-    unbounded), on = +0x34 bit 3 (`ObjectPhysics::jointMotor`). Plates with one use it instead of the numbers above:
+    (physical data +0x2C jointRecord; tru.exe 0x6B6440 RigidObject_CreatePhysics: the joint type is the first model marker's kind, 0 hinge / 2 prismatic, its
+    axis the marker frame's Z): +4 / +8 limit (on = +0x34 bit 0), +0x1C motorSpeed motor speed per second, +0x20 motorBound its bound (<= 0
+    unbounded), on = +0x34 flags bit 3 (`ObjectPhysics::jointMotor`). Plates with one use it instead of the numbers above:
     ms_rb_press_plate, ms_rb_grooved_press_plate, ma_rb_press_plate -50..0, +40 / s, bound 400; ca_ei_rb_plate_normal
     bound 460 (survey: `OU_RB_MOTORS=1 ... ProgressionReal.RigidBodyMotors`). By the uber joints' unit rule (bound =
     impulse per 1/60 s step [I]) a 400 bound carries 139.7 kg: the 100 kg plate and 39.7 kg more. Lara bears on a plate
@@ -247,67 +247,67 @@ type 2, is [I].
   `StreamReal.UberStateSaveLoad`, `Physics.SavedSceneContinuesBitIdentically`). Saves without it (older ones) rebuild
   the scene from the objects; a loose body's rotation is also saved with its object (`body`), for those.
 - Ragdolls (`physics::loadRagdoll`, `Scene::setRagdolls` / `ragdoll`, `World::syncRagdolls`, `ai::EnemyState::ragdoll*`):
-  - [O] Data: ObjectBase +0x78 non-zero, +0x7C -> record {+0 0xBEEBBEEB, +4 total mass (poacher 60, panther 90, naga
-    400), +8 radius scale (soldiers / thralls 2, animals 1), +0x2C bones, +0x30 count; +0xC / +0x10..+0x28 passed to the
-    Havok system (0x4EC0B0) [U]}; 32 objects carry one: Lara and her outfits (15 bones), poacher / merc / thralls (15),
-    cats / tiger (16), nagas (21), tarantulas (17), sharks / bats (5), small spiders (1). Bone (0x78 bytes, 0x4F1390;
-    at most 24, 0x4F0B40): +4 s16 start segment (+6 overrides when >= 0), +8 offset, +0x14 s16 end segment (else the
-    start), +0x18 offset, +0x24 parent bone, +0x28 % of the total mass (sum 100), +0x2C radius × scale, +0x30 / +0x34
-    [U] (+0x34 goes to the body's +0x74), +0x38 joint type, +0x3C pivot (from the start point), +0x48 axis 1, +0x54
-    axis 2, +0x60 / +0x64 / +0x68 / +0x6C / +0x70 limits in degrees, +0x74 friction (max with 0.01, written to the
-    joint's per-axis +0x10C / +0x114 / +0x11C). 0x4F0B40 builds a capsule body from the start to the end point
-    (capsule inertia 0x4E9230) named "ragdoll bone %d" and its joint to the parent: type 1 hinge (0x4DF5D0, axis 1,
-    limits +0x60 / +0x64), 2 (0x4E08A0, axes 1 and 2, limits +0x60..+0x6C), 3 (0x4EE5C0: pivot, axis 1, a twist axis =
-    axis 1, or the bone direction when 0x49AFA0 rejects axis 1, cone +0x70, limits +0x60 / +0x64); 0 = the root
+  - [O] Data: ObjectBase +0x78 hasRagdoll non-zero, +0x7C -> record {+0 0xBEEBBEEB, +4 total mass (poacher 60, panther 90, naga
+    400), +8 radius scale (soldiers / thralls 2, animals 1), +0x2C bones, +0x30 boneCount count; +0xC havokParam / +0x10..+0x28 passed to the
+    Havok system (0x4EC0B0 Ragdoll_ResetSystem) [U]}; 32 objects carry one: Lara and her outfits (15 bones), poacher / merc / thralls (15),
+    cats / tiger (16), nagas (21), tarantulas (17), sharks / bats (5), small spiders (1). Bone (0x78 bytes, 0x4F1390 Ragdoll_ReadBone;
+    at most 24, 0x4F0B40 Ragdoll_CreateBoneBodyAndJoint): +4 s16 start segment (+6 overrides when >= 0), +8 offset, +0x14 endSegment s16 end segment (else the
+    start), +0x18 endOffset offset, +0x24 parent bone, +0x28 massShare % of the total mass (sum 100), +0x2C radius × scale, +0x30 unknown30 / +0x34
+    [U] (+0x34 unknown34 goes to the body's +0x74 unknown74), +0x38 joint type, +0x3C pivot (from the start point), +0x48 axis1 axis 1, +0x54
+    axis 2, +0x60 / +0x64 limit1 / +0x68 limit2 / +0x6C limit3 / +0x70 coneLimit limits in degrees, +0x74 friction (max with 0.01, written to the
+    joint's per-axis +0x10C frictionX / +0x114 frictionY / +0x11C frictionZ). 0x4F0B40 Ragdoll_CreateBoneBodyAndJoint builds a capsule body from the start to the end point
+    (capsule inertia 0x4E9230 MassProps_SetCapsuleInertia) named "ragdoll bone %d" and its joint to the parent: type 1 hinge (0x4DF5D0 HingeJoint_Init, axis 1,
+    limits +0x60 / +0x64), 2 (0x4E08A0 PhysJoint_InitTwoAxisLimit, axes 1 and 2, limits +0x60..+0x6C), 3 (0x4EE5C0 Ragdoll_CreateConeTwistJoint: pivot, axis 1, a twist axis =
+    axis 1, or the bone direction when 0x49AFA0 Vec3_IsZero rejects axis 1, cone +0x70, limits +0x60 / +0x64); 0 = the root
     (pelvis). Poacher: pelvis, spine (2), head (3), upper arms (3), forearms (1), hands (2), thighs (3), shins (1), feet (2).
-  - [O] Trigger (enemies): death state entry 0x66C500 picks the death entry (FUN_00642210 / 0x642170: a random one of
-    the attacker's quadrant and flag) and arms the death timer (state block +0x10) for min + rand(max - min) counts, the
+  - [O] Trigger (enemies): death state entry 0x66C500 EnemyState_Death_vf7 picks the death entry (0x642210 EnemyDeath_PickClip / 0x642170 EnemyDeath_PickRandomEntry: a random one of
+    the attacker's quadrant and flag) and arms the death timer (state block +0x10 deathTimer) for min + rand(max - min) counts, the
     entry's s32 +4 / +8 (poacher 52..60, panther 1..3 / 18..26, thralls 6..46; no entry: 0); at once instead when the
-    summed impulses / damage of the hits it took (enemy +0x4380: +8 count of vec4s at +0xA0, +0x140 count of floats at
-    +0x204) reach death record +8 / +0xC, or a hit flag +0x18 / the +0x45D0 counters say so — the thresholds (1e9 /
+    summed impulses / damage of the hits it took (enemy +0x4380 hitAccum: +8 count of vec4s at +0xA0, +0x140 count of floats at
+    +0x204) reach death record +8 / +0xC damageThreshold, or a hit flag +0x18 / the +0x45D0 counters say so — the thresholds (1e9 /
     101138 soldiers and cats, 2.8e6 thralls) are beyond any hit, so ours always waits (`EnemyState::ragdollAt`). When it
-    expires 0x66C950 runs the chunk path (death record s16 +0x46 object: thralls) if the set budget allows (below), else
-    0x617EE0 -> 0x60EF50 (at most 6 live ragdolls, the object's +0x78, else ObjectBase +0x50 +0x24's object) ->
-    0x4F1920; a refused ragdoll re-arms the timer for death record s16 +0x1C counts (120). Anim graph `AnimRagdollNode` /
-    `AnimDrivenRagdollNode` (0x44EF10) also start one (posting message 1). Counts are [I] 30 Hz (the timer's high dword,
-    0x670470; the clock's unit is not found). The clip keeps playing until the takeover, which is a pure ragdoll from
-    the pose and the segments' last motion (0x4F1920 builds it unpowered): no blend from the clip [O]. Sharks keep
+    expires 0x66C950 EnemyState_Death::OnDeathTimerExpired runs the chunk path (death record s16 +0x46 object: thralls) if the set budget allows (below), else
+    0x617EE0 Enemy_DeathRagdollOnce -> 0x60EF50 Enemy_TryStartRagdoll (at most 6 live ragdolls, the object's +0x78 ragdollData, else ObjectBase +0x50 animNodeTable +0x24's object) ->
+    0x4F1920 Ragdoll_Build; a refused ragdoll re-arms the timer for death record s16 +0x1C ragdollRetryCount counts (120). Anim graph `AnimRagdollNode` /
+    `AnimDrivenRagdollNode` (0x44EF10 cdc::AnimRagdollNode::Update) also start one (posting message 1). Counts are [I] 30 Hz (the timer's high dword,
+    0x670470 Timer_AddCountsSaturating; the clock's unit is not found). The clip keeps playing until the takeover, which is a pure ragdoll from
+    the pose and the segments' last motion (0x4F1920 Ragdoll_Build builds it unpowered): no blend from the clip [O]. Sharks keep
     floating (no ragdoll).
-  - [O] Lara: her outfit's record (lara / lara_* ObjectBase +0x7C: 55 kg, radius scale 1.25, 15 bones) is built by
-    0x6F1400 -> 0x4F1920 from DeathState_Entry (0x75AA50) for death types 3 / 4 (at once; which deaths those are [U]) or
-    from its message handler 0x75B000 on message 1 ([I] at the death clip's end; ours: when the clip is done). The
+  - [O] Lara: her outfit's record (lara / lara_* ObjectBase +0x7C ragdoll: 55 kg, radius scale 1.25, 15 bones) is built by
+    0x6F1400 Lara_StartDeathRagdoll -> 0x4F1920 Ragdoll_Build from DeathState_Entry (0x75AA50) for death types 3 / 4 (at once; which deaths those are [U]) or
+    from its message handler 0x75B000 DeathState::HandleMessage on message 1 ([I] at the death clip's end; ours: when the clip is done). The
     death timer is then cut to 90 counts (3 s) before the reload [O]; ours keeps its respawn timing (clip + 1 s).
     `CombatState::ragdoll*`, scene key -1, no hit impulse; saved with the combat state (`ragdollPhase`, frames in her
     model space) and `World::stateParts` "player"; `GameReal.LaraRagdollIndependentOfRenderRate`.
-  - [O] Chunks (thralls; `ai::ChunkDoll`, `World::startChunks` / `chunkPieces`): death record s16 +0x46 = objectlist id
-    of a `*_chunkdoll` object (viking / mayan 602 `viking_thrall_chunkdoll`, panther 518, yeti 706). 0x696F90: at most 4
-    sets (0xECFC70), pieces limited by the free instance slots (0x3FC - live instances) against data +0x10 (minimum) /
-    +0x14 (kept); its ObjectBase +0xC8 data {+0x18 count, +0x1C -> 0x14-byte pieces {+0 u8 model, +2 s16 segment A, +4
-    s16 segment B, +8 t, +0xC -> body properties {0.4, 0.2, 0.005, 0.005, 1, 0.03, 30} [U], +0x10 flags}}; viking: 14
-    pieces of 6 models (100 kg each by their primitives). 0x696B90 makes each an instance of that model at mix(B, A, t)
-    of the body's world segments, rotated by 0x696870's slerp of the two ([I] which end t = 1 takes), centred on the
-    model's segment-0 box (0x696B00), velocity = mean of the two segments' (0x78DED0), spin from 0x78DF80 ([I] ours:
-    segment B's), a Havok body from its model's primitives (0x497270, "ChunkDoll: failed to create geom"); then
-    0x696A60 gives every piece whose owner (+0x58) is the enemy death record +0x4C x 2.5 along the hit (thralls 2000;
-    ours: velocity += that / piece mass, as the ragdolls' impulse). The enemy instance is hidden (+0x14 |= 0x20). Ours:
+  - [O] Chunks (thralls; `ai::ChunkDoll`, `World::startChunks` / `chunkPieces`): death record s16 +0x46 chunkDollObjectId = objectlist id
+    of a `*_chunkdoll` object (viking / mayan 602 `viking_thrall_chunkdoll`, panther 518, yeti 706). 0x696F90 ChunkDoll_TryStart: at most 4
+    sets (0xECFC70 g_ChunkDollSetCount), pieces limited by the free instance slots (0x3FC - live instances) against data +0x10 minPieces (minimum) /
+    +0x14 keptPieces (kept); its ObjectBase +0xC8 data {+0x18 pieceCount count, +0x1C -> 0x14-byte pieces {+0 u8 model, +2 s16 segment A, +4
+    s16 segment B, +8 t, +0xC bodyProperties -> body properties {0.4, 0.2, 0.005, 0.005, 1, 0.03, 30} [U], +0x10 flags}}; viking: 14
+    pieces of 6 models (100 kg each by their primitives). 0x696B90 ChunkDoll_CreatePiece makes each an instance of that model at mix(B, A, t)
+    of the body's world segments, rotated by 0x696870 ChunkDoll_SlerpSegmentRotation's slerp of the two ([I] which end t = 1 takes), centred on the
+    model's segment-0 box (0x696B00 ChunkDoll_GetModelBoxCentre), velocity = mean of the two segments' (0x78DED0 Instance_GetSegmentsMeanVelocity), spin from 0x78DF80 Instance_GetSegmentAngularVelocity ([I] ours:
+    segment B's), a Havok body from its model's primitives (0x497270 Physics_BuildRigidBodyFromPrimitives, "ChunkDoll: failed to create geom"); then
+    0x696A60 ChunkDoll_ApplyHitImpulse gives every piece whose owner (+0x58) is the enemy death record +0x4C hitImpulse x 2.5 along the hit (thralls 2000;
+    ours: velocity += that / piece mass, as the ragdolls' impulse). The enemy instance is hidden (+0x14 flags_14 |= 0x20). Ours:
     loose bodies keyed -(uid x 64 + k + 1), made right after the enemy tick (`EnemyState::pieces` / `pieceVel`, so a save
     between ticks holds them), poses read back after each step, drawn by ou-game in place of the body; saved with the
-    enemy and in the scene's state. [U]: piece flags bit 0 (instance +0x14 bit 0x40000000 vs +0x18 0x20000), the +0x71
-    mark on the first unflagged piece, piece 0's 0x69A900 (when the object's s16 +0x3C > 0), when 0xECFC70 drops (ours:
+    enemy and in the scene's state. [U]: piece flags bit 0 (instance +0x14 bit 0x40000000 vs +0x18 flags_18 0x20000), the +0x71
+    mark on the first unflagged piece, piece 0's 0x69A900 Instance_SetAnimationOrFreeze (when the object's s16 +0x3C effectCount > 0), when 0xECFC70 g_ChunkDollSetCount drops (ours:
     live sets among the loaded enemies), fading pieces out. `AiReal.DeathTimerAndThrallChunks`,
     `GameReal.KilledThrallBreaksIntoChunks`.
   - Simulation [I]: one dynamic Jolt body per bone (layer loose: it lands on the terrain, the colliders and loose
     bodies), its frame the start segment's (the model's bind frames are rotation-free), a capsule from start to end
     (radius ≥ 1 unit), mass = share × total, inertia from the shape; friction 0.6, angular damping 0.5. Joints: Jolt
     `SixDOFConstraint` (pyramid swing), translation fixed at start + pivot; type 1 rotation about axis 1 in
-    [+0x60, +0x64], others fixed; type 2 axis 1 in [+0x60, +0x64], axis 2 in [+0x68, +0x6C], the third fixed; type 3
-    twist about axis 1 (else the bone) in [+0x60, +0x64], swing within ±+0x70 about the other two. Joints are built with
+    [+0x60, +0x64], others fixed; type 2 axis 1 in [+0x60, +0x64], axis 2 in [+0x68 axis2Min, +0x6C axis2Max], the third fixed; type 3
+    twist about axis 1 (else the bone) in [+0x60, +0x64], swing within ±+0x70 swingLimit about the other two. Joints are built with
     the bodies in the bind pose, so a joint's zero is the bind pose: then the poacher's death pose (l4_ballcourt 6540)
     lies inside every limit to a few degrees (knees 43° in −10..140 and −51° in −140..10, elbows −5° / 3° at their
     −125..−5 / 5..125 ends, hips −22° / 30°, shoulders −3° / 17°, head −13° in ±20°) [O measured]; friction
     as the motor bounds, × 30 × 60 / 280² N·m. Parent and child bones do not collide (`GroupFilterTable`). It starts at
     the pose at the takeover, each body moving as its segment did over the last tick, with the killing hit's impulse
-    (death record +0x4C × 2.5 along the shot as 0x696A60; [I] 2000 when the record has none: soldiers, cats) at the bone
+    (death record +0x4C × 2.5 along the shot as 0x696A60 ChunkDoll_ApplyHitImpulse; [I] 2000 when the record has none: soldiers, cats) at the bone
     nearest the hit point. Every other skeleton segment follows its nearest ancestor-or-self that starts a bone, with its
     takeover pose offset. When every body sleeps (Jolt's 0.5 s rest) or 20 s after the death [I], the pose freezes and the
     bodies go (`ragdollPhase` 3).
@@ -320,7 +320,7 @@ type 2, is [I].
 - Vehicles (`physics::VehicleSpec`, `Scene::setVehicles` / `vehicle`; the bike's data and decode: docs/GAMEPLAY.md
   "Motorcycle"): a Jolt `VehicleConstraint` (ray collision tester, `WheeledVehicleController`) on a body of the
   vehicle model's primitives (layer vehicle: it hits the terrain, the colliders and loose bodies). Per wheel: attachment
-  at the suspension top, maximum length = the rest length (the ray is rest + radius to the contact, as 0x792900), the
+  at the suspension top, maximum length = the rest length (the ray is rest + radius to the contact, as 0x792900 Vehicle_UpdateWheels), the
   spring at its frequency / damping ratio, its forces at one point 0.7 of the travel above full extension, the data's
   tyre peak and brake torque, the max steer angle on steered wheels. The drive is tru.exe's: `Impl::drive` computes
   rpm from the forward speed (Σ share · v / radius × ratio), the torque (curve, none above the top rpm; reverse fixed)
@@ -328,7 +328,7 @@ type 2, is [I].
   ground, before the step. Jolt's drivetrain is not used: its clutch and light wheels spun the wheels up and starved
   the drive; its `MotorcycleController` lean spring pumped energy into this tall 265 kg chassis and let a parked bike
   fall over, so the roll about the forward axis (from the world's up) is servoed to the caller's `VehicleDrive::lean`
-  (angular velocity `leanRate` × (lean − roll), on the ground and in the air; tru.exe 0x793680 drives a motor on the body
+  (angular velocity `leanRate` × (lean − roll), on the ground and in the air; tru.exe 0x793680 Bike::Update drives a motor on the body
   toward its lean target). `VehicleDrive` also carries a yaw torque and a side force at the centre of mass (air control),
   a force at one wheel's contact (stunts), a horizontal pin of one wheel's contact and a cap on the spin about the up
   axis (donut / power slide [I]), and the hand brake (`mMaxHandBrakeTorque`). Inputs arrive with `setVehicles` and are
@@ -349,8 +349,8 @@ removed again; everything below is reproducible from commit `84eb0be` of branch 
 
 ### What tru.exe does [O]
 
-Lara's body in the level is a Havok proxy capsule on her instance (+0x288: radius +0x65C 79.01, cylinder +0x660
-189.63, centre +0x640 315.4 above the feet; built by 0x7018E0, resized by 0x490E60). Its bottom is 141.6 above her
+Lara's body in the level is a Havok proxy capsule on her instance (+0x288 havokProxy: radius +0x65C capsuleRadius 79.01, cylinder +0x660
+189.63, centre +0x640 capsuleCentre 315.4 above the feet; built by 0x7018E0 PlayerProxy_Create, resized by 0x490E60 PlayerProxy_Resize). Its bottom is 141.6 above her
 feet: it does not rest on the floor. The root takes the floor height under it: running up the manor staircase (Wine
 trace `screens/stairs/t4.txt`, risers 94.5..109.7) her z changes by a whole riser between two 16 ms samples as the
 root crosses the riser line, at unchanged run speed; the 121-unit hearth edge stops her 38..72 short; on a floor of
@@ -372,7 +372,7 @@ height under the root", which is the sweep mover's scheme (capsule bottom lifted
 - `Player`: `Tuning::mover` (`OU_MOVER=sweep|jolt|jolt-capsule`, `ou-game --mover`) switched `groundMove`, the air
   step, the slope slide and the crouch headroom test to the controller (`src/game/Mover.cpp`): velocity = clip root
   delta / dt without smoothing, tilted along the ground face so the horizontal speed holds on slopes; in the air our
-  0x5DB370 integration with Jolt's contacts clipping the velocity. The state chart, markup queries, jump solver,
+  0x5DB370 Instance_IntegrateVelocity integration with Jolt's contacts clipping the velocity. The state chart, markup queries, jump solver,
   swimming and the rope stayed Player's. World fed the scene before the player tick; the dynamic proxy capsule
   (`setCharacter`) was not built with a controller.
 - Two shapes: `jolt-capsule` = the plan's capsule (radius 79.01, top 489.2, bottom on the feet); `jolt` = a cylinder
@@ -522,7 +522,7 @@ face under her in every hit (`collision::Hit::face`), so the rule is a change to
 once the two limits are bracketed (a second ramp series between 0.45 and 0.626 on 0x0080 / 0x0000 faces, and on
 0x0004 faces above 0.753).
 
-Settled 2026-11-10 (docs/GAMEPLAY.md "Slopes and slides"): the rule is tru.exe's ground check 0x5DCE20: slide-flagged
+Settled 2026-11-10 (docs/GAMEPLAY.md "Slopes and slides"): the rule is tru.exe's ground check 0x5DCE20 Instance_GroundCheck: slide-flagged
 faces (client 0x0004 / 0x0040) are slid between 52 and 28 degrees (normal z 0.6157..0.8829), any face under cos 52
 degrees is too steep unless flagged 0x0020 / 0x0100; `Player::floorKind` implements it.
 
@@ -542,25 +542,25 @@ and face mask, moving platform, push, save / restore bit-exact).
 
 | Havok (tru.exe) | Jolt (ours) | Evidence |
 |---|---|---|
-| Game units, Z up | metres = units / 280 | bike speed unit 0x105B30C: 280 units per metre [O] |
+| Game units, Z up | metres = units / 280 | bike speed unit 0x105B30C g_BikeSpeedMphScale: 280 units per metre [O] |
 | gravity 5.72443 units / 30 Hz frame² | `SetGravity(0, 0, −5.72443 · 900 / 280)` m/s² | Lara's gravity [O]; same on bodies [I] |
 | solver step | `Update(1/60 s, 1 collision step)` per game tick | motor bounds vs weights [I] (above) |
-| rigid body mass / inertia (0x497270, 0x48E650 / 0x48E330) | `EOverrideMassProperties::MassAndInertiaProvided`, centre of mass via `OffsetCenterOfMassShape` | `massProps` = the exe's per-shape formulas [O] |
+| rigid body mass / inertia (0x497270 Physics_BuildRigidBodyFromPrimitives, 0x48E650 PhysPrims_ComputeMassProps / 0x48E330 PHYSICS_AddPrimitiveMass) | `EOverrideMassProperties::MassAndInertiaProvided`, centre of mass via `OffsetCenterOfMassShape` | `massProps` = the exe's per-shape formulas [O] |
 | primitives 1 sphere, 5 box, 10 capsule (13 mesh-like) | `SphereShape`, `BoxShape` (full sides / 2), `CapsuleShape` (length / 2 along Z) in a `StaticCompoundShape` | HInfo layout [O]; capsule axis [I]; type 13 not decoded [U] |
-| revolute (1) / prismatic (3) joint, frame = model marker × instance, axis = frame Z | `HingeConstraint` / `SliderConstraint`, body 1 = world | 0x4D4240, 0x4DF5D0 / 0x4DFC10 [O]; body A = world [I] |
-| joint limit (degrees / units), on flag | `SetLimits(lo, hi)` (rad / m), hard; the constraint's zero is moved into the limits (Jolt wants 0 inside them, hinges within ±π) | 0x4D4510 [O] |
-| motor speed per second, bound (<= 0 unbounded) | velocity motor: hinge deg/s · π/180 rad/s, slider units/s / 280 m/s; bound · 30 · 60 N (/280 for sliders, /280² N·m for hinges); unbounded = `FLT_MAX` | 0x4D2B00 / 0x4D29F0 [O]; bound = impulse per 1/60 s step [I] |
-| link joint (gear ratio) | `LinkConstraint` row `r·q1 − q2 = 0` (+ Baumgarte drift fix) | 0x4D7ED0 -> 0x4E17B0 [O] |
-| range watch (0x4937A0) | reads `Joint1::x / v` written back after the step | [O] |
+| revolute (1) / prismatic (3) joint, frame = model marker × instance, axis = frame Z | `HingeConstraint` / `SliderConstraint`, body 1 = world | 0x4D4240 PHYSICS_CreateJoint, 0x4DF5D0 HingeJoint_Init / 0x4DFC10 PrismaticJoint_Init [O]; body A = world [I] |
+| joint limit (degrees / units), on flag | `SetLimits(lo, hi)` (rad / m), hard; the constraint's zero is moved into the limits (Jolt wants 0 inside them, hinges within ±π) | 0x4D4510 UberJoint_ApplyLimit [O] |
+| motor speed per second, bound (<= 0 unbounded) | velocity motor: hinge deg/s · π/180 rad/s, slider units/s / 280 m/s; bound · 30 · 60 N (/280 for sliders, /280² N·m for hinges); unbounded = `FLT_MAX` | 0x4D2B00 UberJoint_ApplyPrismaticMotor / 0x4D29F0 UberJoint_ApplyHingeMotor [O]; bound = impulse per 1/60 s step [I] |
+| link joint (gear ratio) | `LinkConstraint` row `r·q1 − q2 = 0` (+ Baumgarte drift fix) | 0x4D7ED0 UberObject_CreateLinkJoint -> 0x4E17B0 LinkJoint_Init [O] |
+| range watch (0x4937A0 PhysMultibody_CheckRangeWatches) | reads `Joint1::x / v` written back after the step | [O] |
 | hinge door / lever (class 34 / 6 marker X axis) | `HingeConstraint`, velocity motor toward the target at up to 1 rad/s, landing on it in the step that reaches it; angular damping 0.5 / s | all [I] (our controller) |
 | friction / restitution / damping of loose bodies | Jolt defaults (friction 0.2, restitution 0, damping 0.05); penetration slop 1 unit | [U] Havok values not decoded |
-| ragdoll bone capsule (0x4F0B40), mass share, radius × scale | dynamic body per bone, `CapsuleShape` from start to end, `CalculateInertia` with the given mass | [O] layout; Havok friction / damping not decoded [U] |
-| ragdoll joints 1 / 2 / 3 (0x4DF5D0 / 0x4E08A0 / 0x4EE5C0) | `SixDOFConstraint`, pyramid swing, zero = bind pose (above) | constructors [O]; axis roles and zero [I] |
-| vehicle body (0x6AB960 -> 0x497270) and its upright limit (0x795080, record +0x40) | dynamic body of the model's primitives minus the wheel spheres, `LinearCast`; `VehicleConstraintSettings::mMaxPitchRollAngle`; roll servoed to the lean target | [O] data; the servo's rate [I] (above) |
-| wheel: ray from the suspension top, spring constraint at the hit (0x792900 / 0x4E1A40) | `WheelSettingsWV` + `VehicleCollisionTesterRay`: max length = rest, radius = sphere, spring Hz / damping ratio, `mSuspensionForcePoint` at 0.7 of the travel above full extension | [O] layout and formulas; one fixed force point [I] |
-| engine torque on the wheels (0x791D10 / 0x792900) | `Body::AddForce` per driven wheel at its force point (Jolt's engine, gearbox (neutral) and clutch unused) | [O] |
-| wheel friction / brake (0x4E1A40 parameters) | Jolt slip curves scaled to wheel +0x08; `mMaxBrakeTorque` from +0x0C, `mMaxHandBrakeTorque` from +0x10 | [I] meanings |
-| body forces of 0x793680 / 0x7918B0 / 0x790920 (`+0xF0` torque, `+0xE0` force, force at a point) | `AddTorque` / `AddForce` before the step, N·m and N (game units / (280²/30²) and / (280/30²)) | accumulators 0x4DD7E0 / 0x4DD710 / 0x4DD750 [O]; units [I] |
+| ragdoll bone capsule (0x4F0B40 Ragdoll_CreateBoneBodyAndJoint), mass share, radius × scale | dynamic body per bone, `CapsuleShape` from start to end, `CalculateInertia` with the given mass | [O] layout; Havok friction / damping not decoded [U] |
+| ragdoll joints 1 / 2 / 3 (0x4DF5D0 HingeJoint_Init / 0x4E08A0 PhysJoint_InitTwoAxisLimit / 0x4EE5C0 Ragdoll_CreateConeTwistJoint) | `SixDOFConstraint`, pyramid swing, zero = bind pose (above) | constructors [O]; axis roles and zero [I] |
+| vehicle body (0x6AB960 Vehicle_CreateBike -> 0x497270 Physics_BuildRigidBodyFromPrimitives) and its upright limit (0x795080, record +0x40) | dynamic body of the model's primitives minus the wheel spheres, `LinearCast`; `VehicleConstraintSettings::mMaxPitchRollAngle`; roll servoed to the lean target | [O] data; the servo's rate [I] (above) |
+| wheel: ray from the suspension top, spring constraint at the hit (0x792900 Vehicle_UpdateWheels / 0x4E1A40 WheelSpringConstraint_Init) | `WheelSettingsWV` + `VehicleCollisionTesterRay`: max length = rest, radius = sphere, spring Hz / damping ratio, `mSuspensionForcePoint` at 0.7 of the travel above full extension | [O] layout and formulas; one fixed force point [I] |
+| engine torque on the wheels (0x791D10 Vehicle_ComputeEngineTorque / 0x792900 Vehicle_UpdateWheels) | `Body::AddForce` per driven wheel at its force point (Jolt's engine, gearbox (neutral) and clutch unused) | [O] |
+| wheel friction / brake (0x4E1A40 WheelSpringConstraint_Init parameters) | Jolt slip curves scaled to wheel +0x08 frictionScale; `mMaxBrakeTorque` from +0x0C, `mMaxHandBrakeTorque` from +0x10 slide | [I] meanings |
+| body forces of 0x793680 Bike::Update / 0x7918B0 Vehicle_UpdatePowerSlide / 0x790920 Vehicle_UpdateDonut (`+0xF0` torque, `+0xE0` force, force at a point) | `AddTorque` / `AddForce` before the step, N·m and N (game units / (280²/30²) and / (280/30²)) | accumulators 0x4DD7E0 RigidBody_AddTorque / 0x4DD710 RigidBody_AddForce / 0x4DD750 RigidBody_AddForceAtPoint [O]; units [I] |
 
 ## Verification
 
@@ -593,12 +593,12 @@ Not rejected: a segment parent < −1 is read as a root (no data has one).
 
 ## Open questions
 
-- [U] Where class-34 joints are created (the query `0x6BA730`/`0x6B4EC0` answers no joint count) and the cdc joint
+- [U] Where class-34 joints are created (the query `0x6BA730` PhysObRigidBody_Query/`0x6B4EC0` Instance_QueryHandler answers no joint count) and the cdc joint
   axis convention; the lever's joint and Lara's interaction with it (she pushes the lever round).
 - Wall climbing (implemented, GAMEPLAY.md "Free climbing"): no climb RTTI state exists (state-chart driven) [O].
   Face material / clientFlags show no climb-specific value (l2_cliffclimb walls: material 27/6/10/14/18) [O]. The
   climb surfaces are the **markup types 16–20** (MUD bits 0x4000…0x400 + 0x8000): 3-point triangles ~150–250 units
   across lying 20–35 units off vertical walls, e.g. l2_cliffclimb wall y ≈ −3404 from z 677 (519 above the floor)
-  to 2 270 [O]; tru.exe attaches Lara to 0x8000 markup (0x707C60) [O], so they are free-climb holds.
+  to 2 270 [O]; tru.exe attaches Lara to 0x8000 markup (0x707C60 FreeClimb_RootFromHold) [O], so they are free-climb holds.
 - [U] HInfo slot 2 markers, primitive type 13, flag bytes 0 and 2–3.
 - [U] Moving terrain groups: none of l4_ballcourt's 17 groups sits at the door; the small offset groups remain unexplained.

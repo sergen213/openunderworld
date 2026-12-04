@@ -326,10 +326,10 @@ private:
             lightsLit_ |= 1u << slot;
             return "(" + reg + " * ouLightVis[" + std::to_string(slot) + "])";
         }
-        // WorldToModulationMapSpot: slots 0/1's cookie rows (x, y, w), light table rows 5-7 (tru.exe 0x50A5F0).
+        // WorldToModulationMapSpot: slots 0/1's cookie rows (x, y, w), light table rows 5-7 (tru.exe 0x50A5F0 PCRenderLight_UploadSlot).
         if (n >= unsigned(kCookieRowsBase) && n < unsigned(kCookieRowsBase + 6))
             return "OU_LIGHT_ROW(" + std::to_string((n - kCookieRowsBase) / 3) + ", " + std::to_string(5 + (n - kCookieRowsBase) % 3) + "u)";
-        // FogColor: 0 for the additive blend modes 5/6 (tru.exe 0x5066A0).
+        // FogColor: 0 for the additive blend modes 5/6 (tru.exe 0x5066A0 PCDrawable_DrawTranslucent).
         if (n == 0) return "((int(ouMat.fixedParams.w) & 2) != 0 ? vec4(0.0) : ouFrame.ps[0])";
         // SunLight colour (slot 6, c208 + 4): times the sun visibility (shadow map / rays) of OU_SUN builds.
         if (n == 212) return out_.sunLit = true, "(ouFrame.ps[212] * ouSunVis)";
@@ -337,7 +337,7 @@ private:
         // Ambient / indirect light, times the screen-space AO of OU_SUN builds: g_Ambient c15, light-map scale sets
         // c148 / c149 (the baked static light: TRU's sun and dynamic lights are not in its light maps [I]).
         if (n == 15 || n == 148 || n == 149) return ambientRead_ = true, "(ouFrame.ps[" + std::to_string(n) + "] * ouAoVis)";
-        // IrradianceState: the object's slot (tru.exe sets c70-c76 per drawable from device +0xFC88, 0x5043D0); probe /
+        // IrradianceState: the object's slot (tru.exe sets c70-c76 per drawable from device +0xFC88, 0x5043D0 PCRenderDevice_SetIrradianceState); probe /
         // ambient SH = indirect light, times the AO as well.
         if (n >= unsigned(kIrradianceBase) && n < unsigned(kIrradianceBase + kIrradianceRegs))
             return out_.readsIrradiance = true, ambientRead_ = true,

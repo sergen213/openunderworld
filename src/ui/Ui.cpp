@@ -14,7 +14,7 @@
 namespace ou::ui {
 
 int promptControl(char32_t cp) {
-    // tru.exe 0x8A9EF8: virtual button per placeholder U+1800 + i, -1 none; 0x9C / 0x81 / 0x8E (keys) -> 25..27.
+    // tru.exe 0x8A9EF8 kButtonPromptVirtualButtons: virtual button per placeholder U+1800 + i, -1 none; 0x9C / 0x81 / 0x8E (keys) -> 25..27.
     static constexpr int8_t kTable[] = {1,  0,  2,  3,  6,  4,  7,  5,  12, 13, 15, 14, -1, -1, 8,  9,  10, 11, -1, -1, 19, 18, 17, 16,
                                         -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 21, 22, 23, 24, 25, 26, 27};
     return cp >= 0x1800 && cp < 0x1800 + std::size(kTable) ? kTable[cp - 0x1800] : -1;
@@ -27,7 +27,7 @@ std::string expandPrompts(std::string_view s, const PromptNames& names) {
         const size_t n = std::min(s.size() - i, size_t(b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4));
         const std::u32string cp = decodeUtf8(s.substr(i, n));
         if (const int k = cp.size() == 1 ? promptControl(cp[0]) : -1; k >= 0)
-            out += '\x1B', out += names[size_t(k)].empty() ? "<Unknown>" : names[size_t(k)], out += '\x1B'; // 0x851C68
+            out += '\x1B', out += names[size_t(k)].empty() ? "<Unknown>" : names[size_t(k)], out += '\x1B'; // 0x851C68 kUnknownPromptName
         else
             out.append(s.substr(i, n));
         i += n;
@@ -107,7 +107,7 @@ float Canvas::fontWidth(std::string_view utf8, float scale, float tracking) cons
 
 float Canvas::fontText(float x, float y, float scale, std::string_view utf8, uint32_t c, float tracking, float reveal) {
     if (!art) return 0;
-    // Key names: tru.exe 0x476D80 sets 0x7D6932 (alpha kept), (50, 105, 125) doubled on screen [O captures (99, 209, 247)].
+    // Key names: tru.exe 0x476D80 Text_DrawKeyHighlight sets 0x7D6932 (alpha kept), (50, 105, 125) doubled on screen [O captures (99, 209, 247)].
     constexpr uint32_t kHighlight = 0x00F7D163u;
     const std::string expanded = prompts ? expandPrompts(utf8, *prompts) : std::string();
     const Font& f = art->font;
@@ -117,7 +117,7 @@ float Canvas::fontText(float x, float y, float scale, std::string_view utf8, uin
     for (char32_t cp : decodeUtf8(prompts ? std::string_view(expanded) : utf8)) {
         if (cp == 0x1B) highlight = !highlight;
         if (cp == 0x1B) continue;
-        reveal -= 1; // tru.exe 0x477360: every character but 0x1B counts down the text's visible-character count
+        reveal -= 1; // tru.exe 0x477360 Font_FlushUITextReveal: every character but 0x1B counts down the text's visible-character count
         if (reveal < 0) break;
         if (cp == 1 || cp == 2) continue;
         if (cp == '\\') cp = '/';
@@ -129,7 +129,7 @@ float Canvas::fontText(float x, float y, float scale, std::string_view utf8, uin
             const float du = (p->u1 - p->u0) / float(p->width), dv = (p->v1 - p->v0) / float(p->height);
             const float u0 = p->u0 + float(g->x) * du, v0 = p->v0 + float(g->y) * dv;
             const float w = float(g->width) * f.scaleX * scale;
-            const float part = std::min(reveal, 1.0f); // 0x476540: the last visible glyph is cut at that fraction of its width
+            const float part = std::min(reveal, 1.0f); // 0x476540 Font_DrawText: the last visible glyph is cut at that fraction of its width
             // Half-texel inset: bilinear taps at large scales would pick up the neighbouring glyphs' edges.
             const float gu0 = u0 + du / 2, gu1 = u0 + (float(g->width) - 0.5f) * du;
             image(0, sx(x), sy(y), w * part * unit(), h * unit(), gu0, v0 + dv / 2, gu0 + (gu1 - gu0) * part,
@@ -470,7 +470,7 @@ std::string_view loadingImage(int chapter) {
 // [O-runtime, tru.exe under Wine 2026-11-21, captures in openunderworld-work/w-loadscr]: the emblem turns clockwise at
 // ~18 deg/s (polar cross-correlation over 14 s of the chapter 0 screen); the story is revealed left to right at ~24
 // characters/s (the wipe front over chapter 1's line: ~200 px/s at 1280x720), starting ~1.9 s after the screen appears,
-// the title already shown by then [I: the same rate from the start]. tru.exe's UIText count (0x477360 / 0x476540) draws
+// the title already shown by then [I: the same rate from the start]. tru.exe's UIText count (0x477360 Font_FlushUITextReveal / 0x476540 Font_DrawText) draws
 // the first floor(n) characters and the next one cut at the fractional part of its width.
 constexpr float kLoadSpin = 18.0f * 3.14159265f / 180.0f, kLoadReveal = 24.0f, kLoadStoryDelay = 1.9f;
 

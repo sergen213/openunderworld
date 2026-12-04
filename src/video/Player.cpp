@@ -71,7 +71,7 @@ void writePpm(SDL_Renderer* r, const std::filesystem::path& path) {
 struct RendererDeleter { void operator()(SDL_Renderer* r) const { SDL_DestroyRenderer(r); } };
 struct TextureDeleter { void operator()(SDL_Texture* t) const { SDL_DestroyTexture(t); } };
 
-// The ticker's two lines at tru.exe's place (a 640x480 virtual screen, y 352 and 374, 0x583E20) in the game font, as
+// The ticker's two lines at tru.exe's place (a 640x480 virtual screen, y 352 and 374, 0x583E20 Subtitle_DrawAndTick) in the game font, as
 // ou-game draws them (ui::Hud::subtitles); SDL's ASCII debug font without the font (ui::Art).
 class SubtitleDrawer {
 public:

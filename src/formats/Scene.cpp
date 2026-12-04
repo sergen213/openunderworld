@@ -99,7 +99,7 @@ void loadMaterials(scene::SceneData& sc, const Drms& drms) {
         auto m = decodeMaterial(*sec, &libs);
         m.vertexShader = program(libs.vertex, {0x20, 0xA0});
         m.skinParams = m.vertexShader && skinParams(libs.vertex);
-        // Composite PS slot 6 = the PSSM receiving variant tru.exe picks here (device +0x11484 under Wine/DXVK;
+        // Composite PS slot 6 = the PSSM receiving variant tru.exe picks here (device +0x11484 shadowPsVariant under Wine/DXVK;
         // render::original::kPssmVariant); without its atlas it reads lit, as slot 0 (libs without one: slot 0).
         m.pixelShader = program(libs.pixel, {6, 0});
         sc.materials.push_back(std::move(m));
@@ -287,7 +287,7 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
         if (!placedModels.contains(id))
             for (auto m : meshes) {
                 if (std::ranges::find(u.exteriorTerrains, id) != u.exteriorTerrains.end())
-                    for (auto& s : m.submeshes) s.exterior = true, s.castsShadow = false; // not queued for shadows (0x511E20)
+                    for (auto& s : m.submeshes) s.exterior = true, s.castsShadow = false; // not queued for shadows (0x511E20 PCRenderTerrain_DrawShadowPass)
                 sc.meshes.push_back(std::move(m));
             }
     std::map<uint32_t, size_t> unresolvedImf;
@@ -301,7 +301,7 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                               " without a decoded render model");
 
     // Intros: object id -> objectlist.txt name -> pc-w\<name>.drm -> Object model 0 (an instance starts on model 0:
-    // 0x5BCC30 -> 0x5BA810 model argument 0; the distance LOD switch 0x5B5D20 needs oflags 0x400000, which no placed
+    // 0x5BCC30 INSTANCE_IntroduceInstance -> 0x5BA810 INSTANCE_InitFromObject model argument 0; the distance LOD switch 0x5B5D20 INSTANCE_UpdateDistanceLodModel needs oflags 0x400000, which no placed
     // object has).
     const auto listBytes = bigfile.read("\\tr8\\pc-w\\objectlist.txt");
     if (!listBytes) sc.warnings.push_back("\\tr8\\pc-w\\objectlist.txt not in bigfile: intros not placed");
@@ -350,12 +350,12 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                             if (model && !decoded[model].empty()) o.meshes = decoded[model];
                             else o.problem = model ? "model has no drawable batches" : "object has no render model";
                         } else {
-                            // Uber objects (class 79): UberObjectComposite (0x4D7D50) hides the intro's own instance
+                            // Uber objects (class 79): UberObjectComposite (0x4D7D50 UberObjectComposite_ctor) hides the intro's own instance
                             // (flags 0x800) and every section is an instance of its record's model (+0x18) at the
-                            // object's transform (0x4D3DA0 -> 0x4D1110 -> 0x4D0E50). The first section on model 0
+                            // object's transform (0x4D3DA0 UberObject_CreateSectionInstances -> 0x4D1110 UberObject_CreateSectionInstance -> 0x4D0E50 UberObject_BirthSectionInstance). The first section on model 0
                             // stays the object's own mesh (posed by its script, its model-0 joint); the others are
                             // tagged " @section <index>" (ou-game poses them by World::uberSectionBody). Without a
-                            // section on model 0 (sa_uo_naga_statue) model 0 is not drawn. State action 1 (0x4D86A0)
+                            // section on model 0 (sa_uo_naga_statue) model 0 is not drawn. State action 1 (0x4D86A0 switchD_006d5ed4::default)
                             // sets a section instance's model (+0x234) at runtime (ms_uo_break_pipe: the broken pipe,
                             // model 1): every model a section can switch to is placed as well, tagged
                             // " @section <index> @model <model>"; ou-game draws the one the section shows

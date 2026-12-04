@@ -49,7 +49,7 @@ struct Elem { uint32_t hash; uint16_t offset; uint16_t format; };
 struct Decl { uint16_t stride = 0; std::vector<Elem> elems; size_t bytes = 0; };
 
 // cdc VertexDecl: {u64 hash, u16 numAttr, u8 stride, u8, u32, {u32 hash, u16 offset, u8 format, u8 stream}[]}
-// (u8 widths per tru.exe decl builder 0x529020, reported by GhidraRE).
+// (u8 widths per tru.exe decl builder 0x529020 PCStreamDecl_CreateFromVertexDecl, reported by GhidraRE).
 Decl readDecl(const Reader& r, size_t off) {
     Decl d;
     const uint16_t n = r.u16(off + 8);
@@ -63,7 +63,7 @@ Decl readDecl(const Reader& r, size_t off) {
 }
 
 // Reads one attribute as D3D9 would feed it to the shader. Format codes are cdc's; the
-// mapping to D3DDECLTYPE is from tru.exe (switch at 0x5289d0). Returns false if unsupported.
+// mapping to D3DDECLTYPE is from tru.exe (switch at 0x5289d0 VertexFormatToD3DDeclType). Returns false if unsupported.
 bool readAttr(const uint8_t* p, uint16_t fmt, float out[4]) {
     out[0] = out[1] = out[2] = 0;
     out[3] = 1;
@@ -159,7 +159,7 @@ std::vector<scene::Vertex> readVertices(const Reader& r, size_t off, uint32_t co
             }
         }
         o.uv[0] = o.uv[1] = 0;
-        // SHORT2/SHORT4 texcoords are scaled by 1/2048 (constant at 0x84ba10 in tru.exe; the shaders' TexcoordScales c254)
+        // SHORT2/SHORT4 texcoords are scaled by 1/2048 (constant at 0x84ba10 kTexcoordShortScale in tru.exe; the shaders' TexcoordScales c254)
         auto texcoord = [&](const Elem* e, float out2[2]) {
             if (!e || !readAttr(v + e->offset, e->format, tmp)) return;
             const float s = (e->format == 0x13 || e->format == 0x14) ? 1.f / 2048.f : 1.f;
@@ -333,11 +333,11 @@ void decodeModel(Ctx& c, const cdc::Section& s, std::vector<scene::MeshData>& ou
         }
         scene::MeshData m;
         m.origin = where;
-        m.lodNear = r.at<float>(B), m.lodFar = r.at<float>(B + 4); // batch LOD range, 0x50F7C0 (MESHES.md)
+        m.lodNear = r.at<float>(B), m.lodFar = r.at<float>(B + 4); // batch LOD range, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists (MESHES.md)
         for (int k = 0; k < 3; ++k) m.lodCentre[k] = r.at<float>(M + 0x10 + 4 * size_t(k));
         m.vertices = readVertices(r, M + vtxOff, numVerts, decl, c.warnings, where);
         if (m.vertices.empty()) { pg += batchPgs; continue; }
-        // Mesh flags bit 0: batch +0x0C/+0x10 = bone palette {count, offset of u32 bone indices}.
+        // Mesh flags bit 0: batch +0x0C bonePaletteCount/+0x10 bonePaletteOffset = bone palette {count, offset of u32 bone indices}.
         std::vector<uint32_t> palette;
         if ((r.u32(M + 0x04) & 1) &&
             std::any_of(decl.elems.begin(), decl.elems.end(), [](const Elem& e) { return e.hash == kSkinIndices; })) {
@@ -354,7 +354,7 @@ void decodeModel(Ctx& c, const cdc::Section& s, std::vector<scene::MeshData>& ou
             // Primgroup +0x2C..+0x38: default instance textures (PCRenderModel_Finalize 0x50EB30).
             scene::SubMesh sm = c.material(matIds, r.u32(P + 0x28));
             // Mesh flags bit 0x40 / primgroup +0x1C bit 0: left out of the colour pass, still shadow casters (model
-            // list builder 0x50F7C0) [O]: co_shadow_card (flags 0x41) in 186, 230, 235, 275, 290.
+            // list builder 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists) [O]: co_shadow_card (flags 0x41) in 186, 230, 235, 275, 290.
             sm.shadowOnly = (r.u32(M + 0x04) & 0x40) || (r.at<uint8_t>(P + 0x1C) & 1);
             Ctx::instanceTextures(sm, r, P + 0x2C, texIds);
             sm.drawGroup = uint8_t(r.u32(P + 0x20)); // hide/unhide group (DXHR PrimGroup dword20)
@@ -387,13 +387,13 @@ void decodeTerrain(Ctx& c, const cdc::Section& s, std::vector<scene::MeshData>& 
         groups.push_back({r.u32(G + 4), c.material(matIds, r.u32(G))});
         // Group +0x10..+0x1C: instance textures (light map class 1, blend masks class 3; terrain construct 0x510780).
         Ctx::instanceTextures(groups.back().material, r, G + 0x10, texIds);
-        if (r.at<uint8_t>(G + 0x0C) & 4) groups.back().material.castsShadow = false; // no-shadow group (0x511E20)
-        if (r.at<uint8_t>(G + 0x0C) & 2) groups.back().material.shadowOnly = true;   // not drawn (0x511810)
+        if (r.at<uint8_t>(G + 0x0C) & 4) groups.back().material.castsShadow = false; // no-shadow group (0x511E20 PCRenderTerrain_DrawShadowPass)
+        if (r.at<uint8_t>(G + 0x0C) & 2) groups.back().material.shadowOnly = true;   // not drawn (0x511810 PCRenderTerrain_DrawColourPass)
         if (groups.back().vb >= vbCount) throw FormatError("terrain group vertex buffer out of range");
     }
-    // Node tree (header +0x20 offset, +0x24 count), 0x20 bytes {centre xyz, ?, half extents xyz, u16 subtree size,
-    // u8 children, u8 drawn}; a drawn node's chunk list is header +0x44 [node]. tru.exe draws per leaf with the lights
-    // whose volume reaches its box (0x56ABF0 / 0x55DC20 masks over the cell's light list, 0x511810; Wine-checked at
+    // Node tree (header +0x20 nodeTreeOffset offset, +0x24 nodeCount count), 0x20 bytes {centre xyz, ?, half extents xyz, u16 subtree size,
+    // u8 children, u8 drawn}; a drawn node's chunk list is header +0x44 geomOff [node]. tru.exe draws per leaf with the lights
+    // whose volume reaches its box (0x56ABF0 Terrain_BuildLeafLightMasks / 0x55DC20 TerrainTree_MarkLeafLightMask masks over the cell's light list, 0x511810 PCRenderTerrain_DrawColourPass; Wine-checked at
     // the l3_main_bedroom start). Leaves reached by the same unit lights share a light group (scene::MeshData::lightBoxes).
     const uint32_t treeOff = r.u32(H + 0x20);
     std::map<std::vector<bool>, uint16_t> setGroup;
@@ -487,7 +487,7 @@ MaterialState materialState(const cdc::Section& material) {
     case 8: st.blend = scene::Blend::Average; break;
     default: st.blend = scene::Blend::Alpha, st.alphaRef = mode <= 4 ? 1 : 0; break;
     }
-    // Flags 0x80: cull none (PCMaterial cull selection 0x506040); 0x800 "render twice" (back then
+    // Flags 0x80: cull none (PCMaterial cull selection 0x506040 PCMaterial_BeginOpaquePass); 0x800 "render twice" (back then
     // front) is approximated as two-sided too.
     st.doubleSided = (r.u32(0x40) & 0x880) != 0;
     st.castsShadow = (r.u32(0x44) & 0x40000000) && r.u32(0x38) < 4;
@@ -504,7 +504,7 @@ scene::Material decodeMaterial(const cdc::Section& material, MaterialShaderLibs*
     m.alphaThreshold = r.at<uint8_t>(0x4C);
     m.flags = r.u32(0x40);
     if (libs) *libs = {r.u32(0x34), r.u32(0x30)}; // resource ids (type-9 relocations), patched to PCShaderLib* at load
-    // Constants: PS {u32 count +0x58, ptr +0x5C} -> c100, VS {u16 count +0x68, ptr +0x6C} -> c25 (0x505A90, 0x505C00).
+    // Constants: PS {u32 count +0x58 psConstCount, ptr +0x5C psConsts} -> c100, VS {u16 count +0x68 vsConstCount, ptr +0x6C vsConsts} -> c25 (0x505A90 PCMaterial_SetTexturesAndPsConstants, 0x505C00 PCMaterial_SetVsConstants).
     auto consts = [&](uint32_t count, uint32_t ptrOff, std::vector<float>& out) {
         const auto p = cdc::internalPointer(material, ptrOff);
         if (!count || !p) return;
@@ -514,8 +514,8 @@ scene::Material decodeMaterial(const cdc::Section& material, MaterialShaderLibs*
     };
     consts(r.u32(0x58), 0x5C, m.psParams);
     consts(r.u16(0x68), 0x6C, m.vsParams);
-    // Texture entries {u32 id, f32 lodBias, u32 category, u8 class, u8 sampler, u16 filter} at *(+0x54): [0, n51)
-    // material, [n51, n52) engine-global table by class, [n52, n52 + n50) per-instance by class (0x505A90).
+    // Texture entries {u32 id, f32 lodBias, u32 category, u8 class, u8 sampler, u16 filter} at *(+0x54 textureEntries): [0, n51)
+    // material, [n51, n52) engine-global table by class, [n52, n52 + n50) per-instance by class (0x505A90 PCMaterial_SetTexturesAndPsConstants).
     const uint8_t nInst = r.at<uint8_t>(0x50), nMat = r.at<uint8_t>(0x51), nGlobal = r.at<uint8_t>(0x52);
     if (const auto p = cdc::internalPointer(material, 0x54); p && nGlobal >= nMat) {
         const size_t n = size_t(nGlobal) + nInst;

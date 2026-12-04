@@ -540,7 +540,7 @@ struct Targets {
     // Original screen filters (FrameOptions::screenFilter): the half-size scene and its mip chain (blur levels).
     Texture filterBlur;
     Framebuffer filterFbo;
-    // PCFeedbackEffect: the previous frame's final image, half size + mips (tru.exe 0x51A2E0); valid while hasFeedback.
+    // PCFeedbackEffect: the previous frame's final image, half size + mips (tru.exe 0x51A2E0 PCFeedbackEffect_CopyFrame); valid while hasFeedback.
     Texture feedback;
     Framebuffer feedbackFbo;
     bool hasFeedback = false;
@@ -1288,7 +1288,7 @@ public:
         glBindVertexArray(r.emptyVao.get());
         glDrawArrays(GL_TRIANGLES, 0, 3);
         if (grade.on) drawUwComposite(vp, grade, shafts, std::clamp(options.screenFade, 0.0f, 1.0f));
-        if (feedback) { // 0x509630 -> 0x51A2E0: this frame's image (before the HUD) for the next frame's feedback
+        if (feedback) { // 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame: this frame's image (before the HUD) for the next frame's feedback
             glBlitNamedFramebuffer(0, t.feedbackFbo.get(), 0, 0, vp.width, vp.height, 0, 0, std::max(1, vp.width / 2),
                                    std::max(1, vp.height / 2), GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glGenerateTextureMipmap(t.feedback.get());
@@ -1502,7 +1502,7 @@ private:
         }
     }
 
-    // Opaque: depth write, LESS. Blended (the original's translucent pass 0x5066A0): no depth
+    // Opaque: depth write, LESS. Blended (the original's translucent pass 0x5066A0 PCDrawable_DrawTranslucent): no depth
     // write, LEQUAL, blend per cdc mode; the draw loops turn depth writes back on for modes 2-3 (SubMesh::depthWrite).
     static void setBlend(int blend) {
         const auto b = scene::Blend(blend);
@@ -2754,7 +2754,7 @@ private:
     int scissorClip_ = -1;
     bool reflecting_ = false;             // drawReflection drew Targets::reflection this frame                // clip the GL scissor is set to, -1 = scissor test off
     std::vector<float> opacity_;    // per frame: FrameOptions::meshOpacity per mesh (empty: all 1)
-    glm::vec3 lodEye_{0.0f};        // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0)
+    glm::vec3 lodEye_{0.0f};        // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists)
     std::vector<uint8_t> sea_;      // per frame (Enhanced): render::reflectsWater per mesh
     // Enhanced water draws this submesh (water pass, not the scene pass).
     bool waterDraw(uint32_t mesh, uint32_t sub) const {

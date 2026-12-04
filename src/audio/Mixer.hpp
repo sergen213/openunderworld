@@ -77,22 +77,22 @@ public:
     void stop(VoiceId v, float fadeSeconds = 0);
     bool playing(VoiceId v) const;
     // Seconds of the voice's source played so far, every loop pass counted (its playback clock: what tru.exe's music
-    // clock 0x595250 reads from the stream, Wine-measured not to restart at the .mul loop), nullopt once it ended.
+    // clock 0x595250 Music_UpdateStreamClock reads from the stream, Wine-measured not to restart at the .mul loop), nullopt once it ended.
     std::optional<double> position(VoiceId v) const;
     void setVolume(VoiceId v, float volume);
     void setPosition(VoiceId v, glm::vec3 position);
     void setPitch(VoiceId v, float pitch);
 
     // ---- music: a world voice on Bus::Music per playing track (audio::MusicPlayer drives one per slot) ----
-    // Loops from Pcm::loopStart when it has one. gain: the voice's master (the exe's Mus slot +0x38); stemGains: per
+    // Loops from Pcm::loopStart when it has one. gain: the voice's master (the exe's Mus slot +0x38 masterVolume); stemGains: per
     // stereo pair (channels 2k, 2k+1), missing entries = 1. setMusic ramps the master linearly over rampSeconds (the
     // caller's tick, so per-tick gain steps do not click) and sets the stem gains at once. stop() ends it.
     VoiceId playMusic(std::shared_ptr<const Pcm> pcm, float gain = 1, std::vector<float> stemGains = {});
     void setMusic(VoiceId v, float gain, std::vector<float> stemGains, float rampSeconds = 0);
 
     // The pause menu / PDA: world voices of the Sfx and Music buses hold their position and stay silent (tru.exe
-    // 0x5874B0 pauses the sound categories globalsoundinfo lists: music, sfx, movie; the voice category is not in the
-    // list, so Bus::Voice plays on). Quit to menu / new game / load: stopWorld ends every world voice (0x593D10).
+    // 0x5874B0 SOUND_PauseWorldSound pauses the sound categories globalsoundinfo lists: music, sfx, movie; the voice category is not in the
+    // list, so Bus::Voice plays on). Quit to menu / new game / load: stopWorld ends every world voice (0x593D10 SOUND_StopAllWorldSounds).
     void setWorldPaused(bool paused);
     void stopWorld(float fadeSeconds = 0);
 

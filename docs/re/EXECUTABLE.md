@@ -20,11 +20,11 @@ Tags: **[OBS]** observed in the file or decompile, **[INF]** inference, **[?]** 
 
 | Section | VA | VSize | RawSize | Notes |
 |---|---|---|---|---|
-| .text | 0x401000 | 0x43d000 | 0x43d000 | code, entropy 6.59 (normal compiled code) |
+| .text | 0x401000 bfx::Mover3D::scalar_dtor | 0x43d000 | 0x43d000 | code, entropy 6.59 (normal compiled code) |
 | .rdata | 0x83e000 | 0x50000 | 0x50000 | IAT at 0x83e000, RTTI, strings, vftables |
-| .data | 0x88e000 | 0x847000 | 0x31000 | ~8.2 MB zero-initialised globals |
-| .shad | 0x10d5000 | 0x5000 | 0x5000 | compiled D3D9 shader bytecode (`ps_2_0`, `ps_3_0`, `vs_1_1`, "Microsoft (R) HLSL Shader Compiler 9.19.949.1104") |
-| .rsrc | 0x10da000 | 0x15a000 | 0x15a000 | entropy 7.95 (icons/dialog/compressed resources) |
+| .data | 0x88e000 g_DataSectionStart | 0x847000 | 0x31000 | ~8.2 MB zero-initialised globals |
+| .shad | 0x10d5000 kShadSectionStart | 0x5000 | 0x5000 | compiled D3D9 shader bytecode (`ps_2_0`, `ps_3_0`, `vs_1_1`, "Microsoft (R) HLSL Shader Compiler 9.19.949.1104") |
+| .rsrc | 0x10da000 kRsrcSectionStart | 0x15a000 | 0x15a000 | entropy 7.95 (icons/dialog/compressed resources) |
 | .extra | 0x1234000 | 0x2000 | 0x2000 | PKCS#7 SignedData blob (VeriSign/Thawte timestamping certs); not referenced by the security directory [INF: leftover of the retail signing] |
 
 **Packing / DRM:** no packer (sane entropy, full import table, entry in `.text`), no
@@ -38,9 +38,9 @@ original game: `D3D9.dll` + `dxwrapper.dll/.ini` and `DEPHook.asi`. Because the 
 ## Compiler / runtime [OBS]
 
 MSVC 2005 static CRT (`___tmainCRTStartup` 0x818241, `__security_check_cookie` /GS cookie
-at 0x8BD7E8, `__SEH_prolog4`), C++ with RTTI enabled (990 vftables recovered,
+at 0x8BD7E8 g_SecurityCookie, `__SEH_prolog4`), C++ with RTTI enabled (990 vftables recovered,
 `tools/ghidra/scripts/ExportRtti.java`). Namespaces seen: `cdc::` (engine, 290 classes),
-`FMOD::` (51), `bfx::` (35, a third-party AI/flocking/navigation library; its code sits roughly at 0x401000-0x430000 [INF]),
+`FMOD::` (51), `bfx::` (35, a third-party AI/flocking/navigation library; its code sits roughly at 0x401000 bfx::Mover3D::scalar_dtor-0x430000 [INF]),
 plus game classes (`UberObjectSection`, `PCXInputDevice`, `Screenshots::*`, ...).
 
 ## Imports [OBS]
@@ -55,7 +55,7 @@ Dynamically loaded:
 | DLL | Where | How |
 |---|---|---|
 | `d3d9.dll` | `PCDeviceManager_Create` 0x5239C0 | `LoadLibraryA` + `GetProcAddress("Direct3DCreate9")`, called with 0x20 (D3D_SDK_VERSION) |
-| `xinput9_1_0.dll` | 0x4824F0 | `LoadLibraryW`, `XInputGetState`, `XInputSetState` (`PCXInputDevice`) |
+| `xinput9_1_0.dll` | 0x4824F0 XInput_LoadLibrary | `LoadLibraryW`, `XInputGetState`, `XInputSetState` (`PCXInputDevice`) |
 | `dsound.dll`, `dsound3d.dll`, `avrt.dll`, `openal32.dll` | FMOD Ex (statically linked, `..\src\fmod_*.cpp` paths) | FMOD output plugins |
 
 No `dinput8`/DirectInput is used (no import, no string) [OBS]; keyboard/mouse go through

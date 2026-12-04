@@ -82,7 +82,7 @@ void readHInfo(const cdc::Section& m, uint32_t h, int segment, std::vector<Prim>
         }
     };
     auto head = [&](uint32_t off, Prim& p) { for (int k = 0; k < 4; ++k) p.head[k] = at<uint8_t>(m, off + k); };
-    list(0, kSphereStride, [&](uint32_t o, Prim& p) { // tru.exe mass 0x48E330 type 1
+    list(0, kSphereStride, [&](uint32_t o, Prim& p) { // tru.exe mass 0x48E330 PHYSICS_AddPrimitiveMass type 1
         p.kind = PrimKind::Sphere;
         head(o, p);
         p.id = at<uint16_t>(m, o + 4), p.radius = at<uint16_t>(m, o + 6);
@@ -105,7 +105,7 @@ void readHInfo(const cdc::Section& m, uint32_t h, int segment, std::vector<Prim>
         p.mass = at<uint16_t>(m, o + 0x2A), p.damage = at<int16_t>(m, o + 0x32), p.blast = at<int8_t>(m, o + 0x2E);
         p.buoyancy = at<int8_t>(m, o + 0x2C), p.flow = at<int8_t>(m, o + 0x2D);
     });
-    // Slot 2 markers (tru.exe 0x46DA20, HInfo primitive type 8): +4 u16 id, +8 float3 position, +0x14 float3 Euler.
+    // Slot 2 markers (tru.exe 0x46DA20 Instance_GetHInfoMarkerMatrix, HInfo primitive type 8): +4 u16 id, +8 float3 position, +0x14 rot float3 Euler.
     const uint32_t nm = at<uint32_t>(m, h + 16);
     if (const auto p = cdc::internalPointer(m, h + 20); nm && p && nm <= 4096)
         for (uint32_t i = 0; i < nm; ++i) {
@@ -168,13 +168,13 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
     o.oflags = at<uint32_t>(ob, 0);
     if (const auto p = cdc::internalPointer(ob, 0xC8); p && *p + 6 <= ob.data.size() && at<uint16_t>(ob, *p + 4) == 0xB00B) {
         o.physClass = at<uint16_t>(ob, *p + 2);
-        // Rigid body (34): +0x2C -> {+4 lo, +8 hi} [O values: ms_rb_tomb_lock -1250..0 (its script's disengaged
+        // Rigid body (34): +0x2C rigidBody -> {+4 lo, +8 hi} [O values: ms_rb_tomb_lock -1250..0 (its script's disengaged
         // position), ca_rb_crusher_slim 0..900 (motor 15 per frame for its 2 s clock), ms_rb_press_plate -50..0; I: that
         // they are the joint limit].
         if (o.physClass == kClassRigidBody && *p + 0x30 <= ob.data.size())
             if (const auto r = cdc::internalPointer(ob, *p + 0x2C); r && *r + 0xC <= ob.data.size()) {
                 o.jointLimit = ObjectPhysics::Limit{at<float>(ob, *r + 4), at<float>(ob, *r + 8)};
-                // +0x34 flags (bits 0-2 the axes' limits on), +0x61 sound position, +0x64 sound (0x6B6440).
+                // +0x34 flags (bits 0-2 the axes' limits on), +0x61 soundPosition sound position, +0x64 sound (0x6B6440 RigidObject_CreatePhysics).
                 if (*r + 0x68 <= ob.data.size()) {
                     o.jointLimitOn = at<uint32_t>(ob, *r + 0x34) & 1;
                     o.jointMotor = {at<float>(ob, *r + 0x1C), at<float>(ob, *r + 0x20), (at<uint32_t>(ob, *r + 0x34) & 8) != 0};
@@ -183,14 +183,14 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
                     if (const auto s = ps.find(*r + 0x64); s != ps.end()) o.jointSound = s->second;
                 }
             }
-        // Engagement sets (tru.exe 0x6C2530 / 0x6B5890 messages 0x23 / 0x1B1 pick one): {id, -> 0x8C-byte records,
-        // count}, 12 bytes each, at +0x68 / +0x6C on anim-graph objects (class 6) and +0xA8 / +0xAC on portables (50).
+        // Engagement sets (tru.exe 0x6C2530 AnimGraphObject_MessageHandler / 0x6B5890 Portable_MessageHandler messages 0x23 / 0x1B1 pick one): {id, -> 0x8C-byte records,
+        // count}, 12 bytes each, at +0x68 engagementSets / +0x6C on anim-graph objects (class 6) and +0xA8 portableEngagementSets / +0xAC on portables (50).
         const uint32_t lo = o.physClass == 50 ? 0xA8 : 0x68;
         if (const auto list = cdc::internalPointer(ob, *p + lo); list && *p + lo + 8 <= ob.data.size() && at<uint32_t>(ob, *p + lo + 4) <= 32)
             for (uint32_t i = 0; i < at<uint32_t>(ob, *p + lo + 4); ++i)
                 if (auto set = engagementSetAt(ob, *list + 12 * i)) o.engagements.push_back(std::move(*set));
         // Class 6 without a list (the switches: *_ei_switch_*, *_ei_wall_switch_*): the default set stored in the
-        // record itself at +0x70 {id -1, -> records, count} — one kind-8 "use" record each [O data, survey of the
+        // record itself at +0x70 defaultEngagementSet {id -1, -> records, count} — one kind-8 "use" record each [O data, survey of the
         // switches].
         if (o.physClass == 6 && o.engagements.empty() && *p + 0x7C <= ob.data.size() && at<uint32_t>(ob, *p + 0x78) >= 1 &&
             at<uint32_t>(ob, *p + 0x78) <= 32 && cdc::internalPointer(ob, *p + 0x74))
@@ -198,7 +198,7 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
         if (o.physClass == 6)
             if (const auto a = cdc::internalPointer(ob, *p + 0x3C); a && *a < ob.data.size()) o.attachMarker = ob.data[*a];
     }
-    // Models: ObjectBase +0xA0 u16 count, +0xA4 -> resource refs of the model DTPs (formats::objectRenderModels).
+    // Models: ObjectBase +0xA0 numModels_A0 u16 count, +0xA4 -> resource refs of the model DTPs (formats::objectRenderModels).
     const auto ptrs = cdc::sectionPointers(d, *base);
     const auto lp = ptrs.find(0xA4);
     if (at<uint16_t>(ob, 0xA0) <= model || lp == ptrs.end()) return o;
@@ -240,7 +240,7 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
             collision::Markup k;
             k.type = type, k.id = at<uint16_t>(*m, q + 0x2E), k.mud = flags; // 0: collision::mud derives them
             for (uint32_t j = 0; j < n; ++j) k.points.push_back(vec(*m, *pl + 0x10 + 0x10 * j));
-            // the box (+0x34 centre, +0x40 / +0x4C min / max corner from it), in the segment's space like the points
+            // the box (+0x34 centre, +0x40 boxMin / +0x4C boxMax min / max corner from it), in the segment's space like the points
             k.centre = vec(*m, q + 0x34), k.boxMin = vec(*m, q + 0x40), k.boxMax = vec(*m, q + 0x4C);
             o.markup.push_back(std::move(k));
             o.markupSegment.push_back(at<int16_t>(*m, q + 0x30));
@@ -254,8 +254,8 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
     return o;
 }
 
-// ObjectBase +0x78 != 0: +0x7C -> {+4 mass, +8 radius scale, +0x2C bones, +0x30 count (at most 24, 0x4F1920 /
-// 0x4F0B40)}, 0x78-byte bones read by 0x4F1390 (layout: RagdollBone).
+// ObjectBase +0x78 hasRagdoll != 0: +0x7C ragdoll -> {+4 mass, +8 radius scale, +0x2C bones, +0x30 boneCount count (at most 24, 0x4F1920 Ragdoll_Build /
+// 0x4F0B40 Ragdoll_CreateBoneBodyAndJoint)}, 0x78-byte bones read by 0x4F1390 Ragdoll_ReadBone (layout: RagdollBone).
 std::optional<RagdollDef> loadRagdoll(const cdc::Drm& d) {
     const auto base = formats::objectBaseSection(d);
     if (!base || !at<uint32_t>(d.sections[*base], 0x78)) return std::nullopt;
@@ -312,13 +312,13 @@ MassProps massProps(const ObjectPhysics& o) {
         if (!p.mass) continue;
         const float m = p.mass;
         mat3 i;
-        if (p.kind == PrimKind::Box) { // 0x4E9100: each side at least 0.2 x the longest
+        if (p.kind == PrimKind::Box) { // 0x4E9100 MassProps_SetBoxInertia: each side at least 0.2 x the longest
             const float lo = 0.2f * std::max({p.size.x, p.size.y, p.size.z});
             const vec3 s = glm::max(p.size, vec3(lo));
             i = diag(m * (s.y * s.y + s.z * s.z) / 12, m * (s.x * s.x + s.z * s.z) / 12, m * (s.x * s.x + s.y * s.y) / 12);
-        } else if (p.kind == PrimKind::Sphere) { // 0x4DC770
+        } else if (p.kind == PrimKind::Sphere) { // 0x4DC770 MassProps_SetSphere
             i = diag(0.4f * m * p.radius * p.radius, 0.4f * m * p.radius * p.radius, 0.4f * m * p.radius * p.radius);
-        } else { // 0x4E9230: cylinder + two hemispheres, radius at least 0.2 x length
+        } else { // 0x4E9230 MassProps_SetCapsuleInertia: cylinder + two hemispheres, radius at least 0.2 x length
             const float h = p.length, r = std::max(p.radius, 0.2f * h);
             const float cyl = r * 3.1415927f * r * h, hemi = r * 0.6666667f * r * r, vol = cyl + 2 * hemi;
             const float mc = m * cyl / vol, mh = m * hemi / vol, d = h * 0.5f + r * 0.375f;
@@ -387,7 +387,7 @@ struct Axis {
     float q() const { return ref + (hinge ? h()->GetCurrentAngle() : s()->GetCurrentPosition()); }
 };
 
-// follower = ratio * driver for any pair of world-fixed 1-DOF joints (tru.exe link joints, 0x4E17B0): Jolt's gear and
+// follower = ratio * driver for any pair of world-fixed 1-DOF joints (tru.exe link joints, 0x4E17B0 LinkJoint_Init): Jolt's gear and
 // rack-and-pinion parts cover hinge-hinge and hinge-slider but not slider-slider (the l4 grapple post's 2 -> 2 link).
 // Both bodies are dynamic and their axes fixed in the world (each sits on a world-fixed hinge or slider).
 class LinkConstraint final : public JPH::TwoBodyConstraint {
@@ -477,11 +477,11 @@ JPH::RefConst<JPH::Shape> meshShape(const collision::CollisionMesh& mesh, const 
     return made(s);
 }
 
-// A loose body's collision: every primitive of its model, as tru.exe builds the rigid body from all of them (0x497270;
+// A loose body's collision: every primitive of its model, as tru.exe builds the rigid body from all of them (0x497270 Physics_BuildRigidBodyFromPrimitives;
 // the flag bit we call solid gates Lara's collision only [I]), in its centre-of-mass frame; no primitives: a 20-unit
 // ball resting on the model origin.
 JPH::RefConst<JPH::Shape> looseShape(const ObjectPhysics& o, vec3 com) {
-    // [O] tru.exe 0x48E710 makes a Havok shape of a primitive only with flag bit 0x100 (Prim::solid), and of a sphere
+    // [O] tru.exe 0x48E710 Physics_CreatePrimShape makes a Havok shape of a primitive only with flag bit 0x100 (Prim::solid), and of a sphere
     // only when its third flag byte is not 2 (the motorcycle's wheel spheres). [I] Flag byte 0 bit 0x40 marks shapes that
     // do not rest on the world: ms_pt_weight_c's 0x40 sphere (r 104 round its 126-unit cube, flag 0x10) reaches 40 units
     // under the base its intros stand on [O data], so the weight lies on its cube and does not roll; the same byte is on
@@ -751,13 +751,13 @@ struct Scene::Impl {
         s.mMassPropertiesOverride.mInertia = JPH::Mat44(JPH::Vec4(i[0][0], i[0][1], i[0][2], 0), JPH::Vec4(i[1][0], i[1][1], i[1][2], 0),
                                                         JPH::Vec4(i[2][0], i[2][1], i[2][2], 0), JPH::Vec4(0, 0, 0, 1));
         s.mAllowSleeping = layer == kLayerLoose;
-        // Loose bodies: the physics record's damping, 0.01 per 30 Hz frame on both (tru.exe 0x48E690 -> body +0x154 /
-        // +0x158, v *= 1 - frames x damping in 0x4EFB20; every record read in memory holds 0.01 / 0.01) = 0.3 / s,
+        // Loose bodies: the physics record's damping, 0.01 per 30 Hz frame on both (tru.exe 0x48E690 PhysBody_ApplyPhysicsRecord -> body +0x154 linearDamping /
+        // +0x158 angularDamping, v *= 1 - frames x damping in 0x4EFB20 PhysBody_Integrate; every record read in memory holds 0.01 / 0.01) = 0.3 / s,
         // Jolt's v *= 1 - dt x damping. Jolt's 0.05 / s default left the floating yachts' heave and roll ringing
-        // longer than the original's after a splash-down. The step's dt is in 30 Hz frames (0x492B80: clamped to 2,
-        // -> 0x4F1900 -> 0x4F0AB0 -> 0x4EFB20; 1.1538 there is a lag threshold: a dt above it feeds the overrun
+        // longer than the original's after a splash-down. The step's dt is in 30 Hz frames (0x492B80 PHYSICS_StepWorld: clamped to 2,
+        // -> 0x4F1900 PHYSICS_StepWorldThunk -> 0x4F0AB0 MultibodySystem_Step -> 0x4EFB20 PhysBody_Integrate; 1.1538 there is a lag threshold: a dt above it feeds the overrun
         // accumulator [0xA0381C], which past 90 halves the step). Bodies without a record get 0.01 / 0.01 too [I:
-        // the template constructor 0x4DD820 writes 0.01 to +0x100 / +0x104, which no path copies to +0x154 / +0x158;
+        // the template constructor 0x4DD820 PhysicsBodyTemplate_Init writes 0.01 to +0x100 templateLinearDamping / +0x104 templateAngularDamping, which no path copies to +0x154 / +0x158;
         // their tru.exe damping is unmeasured, BUGS OU-PHY-003]: the tomb's thrown weights land shorter than under
         // Jolt's default (replay baldrs_plates_gate re-recorded).
         if (layer == kLayerLoose) s.mMotionQuality = JPH::EMotionQuality::LinearCast, s.mLinearDamping = s.mAngularDamping = 0.01f * kFrame;
@@ -1140,7 +1140,7 @@ void Scene::setJoints(std::vector<std::pair<uint64_t, Joint1*>> joints, std::vec
     m.links = std::move(keep);
 }
 
-// The body: the object's solid primitives about their centre of mass, translation only (0x4E0F40 locks the rotation:
+// The body: the object's solid primitives about their centre of mass, translation only (0x4E0F40 PhysJoint3Axis_Construct locks the rotation:
 // three constrained rows), not sleeping. The constraint is built here, at x = 0: its coordinates are the joint's.
 Scene::Impl::Joint3E Scene::Impl::makeJoint3(uint64_t key, const Joint3& j) {
     Joint3E e{key, j.physics, j.model, j.mass, {}, {}, vec3(0), j.x, j.v, nullptr};
@@ -1290,7 +1290,7 @@ void Scene::setLoose(std::span<const Loose> loose) {
 
 void Scene::setRopeBends(std::span<const RopeBend> bends) {
     Impl& m = *impl_;
-    constexpr float kRadius = 4.7407503f, kMass = 5.0f, kDamping = 0.02f; // 0x699A50: 0x4EE2B0(4.74), 0x4DC770(5.0, 4.74), 0x4D8D00 / 0x4D8D20(0.02)
+    constexpr float kRadius = 4.7407503f, kMass = 5.0f, kDamping = 0.02f; // 0x699A50 RopeBend_CreateBody: 0x4EE2B0 PhysShape_InitSphere(4.74), 0x4DC770 MassProps_SetSphere(5.0, 4.74), 0x4D8D00 RigidBody_SetLinearDamping / 0x4D8D20 RigidBody_SetAngularDamping(0.02)
     std::vector<Impl::RopeE> next;
     for (const RopeBend& b : bends) {
         const auto on = std::ranges::find(m.loose, b.on, &Impl::LooseE::id);
@@ -1376,7 +1376,7 @@ namespace {
 // The part of a primitive under the water plane z = h: its volume (units^3) and centre (units).
 struct Submerged { float volume = 0; vec3 centre{0}; };
 
-// tru.exe 0x4D90D0 (sphere, also the capsule's radius): the cap under the plane, its centroid
+// tru.exe 0x4D90D0 Sphere_SubmergedVolume (sphere, also the capsule's radius): the cap under the plane, its centroid
 // 3 (2r - d)^2 / (4 (3r - d)) under the centre for the cap depth d.
 Submerged sphereUnder(vec3 c, float r, float h) {
     const float above = c.z - h;
@@ -1424,7 +1424,7 @@ void tetraUnder(const std::array<vec3, 4>& v, const std::array<float, 4>& d, flo
     add(v[size_t(b)], ac, be, bc);
 }
 
-// A box (frame f: centre and axes, full side lengths `size`) under the plane, exact [I: tru.exe's 0x4DDC50 is not
+// A box (frame f: centre and axes, full side lengths `size`) under the plane, exact [I: tru.exe's 0x4DDC50 Physics_BoxVolumeUnderPlane_guess is not
 // decoded].
 Submerged boxUnder(const mat4& f, vec3 size, float h) {
     std::array<vec3, 8> c;
@@ -1446,24 +1446,24 @@ Submerged boxUnder(const mat4& f, vec3 size, float h) {
 }
 } // namespace
 
-// tru.exe 0x6AD070, every frame for each water volume, over the Havok shapes in its box: a primitive with a buoyancy
-// percent b (Prim::buoyancy; 0 = none at all) gets 0x4DEE60 with the volume's density +0x80, linear drag +0x84 and
-// angular drag +0x88 each x b / 100 [O: read at l1_seatop and l2_cliffclimb, 4.56e-5 kg per unit^3 (1001 kg/m^3), 0.5,
-// 0.01], the plane at the volume's surface + its waves (0x69DA80) over the primitive's own centre, and the current
-// x the flow percent (0x6ACB60's per-frame vector) as the fluid's velocity. 0x4DEE60 with the submerged volume V (at
+// tru.exe 0x6AD070 WaterVolume_UpdateContents, every frame for each water volume, over the Havok shapes in its box: a primitive with a buoyancy
+// percent b (Prim::buoyancy; 0 = none at all) gets 0x4DEE60 PhysPrimitive_ApplyBuoyancy with the volume's density +0x80, linear drag +0x84 linearDrag and
+// angular drag +0x88 angularDrag each x b / 100 [O: read at l1_seatop and l2_cliffclimb, 4.56e-5 kg per unit^3 (1001 kg/m^3), 0.5,
+// 0.01], the plane at the volume's surface + its waves (0x69DA80 Water_GetWaveHeight) over the primitive's own centre, and the current
+// x the flow percent (0x6ACB60 WaterVolume_GetFlow's per-frame vector) as the fluid's velocity. 0x4DEE60 PhysPrimitive_ApplyBuoyancy with the submerged volume V (at
 // most the primitive's, Vfull) and its centre C:
 //   force at C  = V density g up + (fluid - body velocity at C) x linear drag x share
 //   torque      = -angular velocity x reach^2 x angular drag x share
 //   share       = body mass / its shape count x V / Vfull; reach = the sphere's radius, the box's diagonal (size +0x50)
 // so a hull's buoyant primitives each ride the waves under them: ms_uo_yacht's six 70 % spheres heave, pitch and roll it.
 // The engine's velocities are per 30 Hz frame and the drag force / torque is integrated over frames [O: Wine, the
-// yacht body's +0xA0 vertical speed is its centre's rise per 1/30 s], so per second either drag is kFrame x the
+// yacht body's +0xA0 linearVelocity vertical speed is its centre's rise per 1/30 s], so per second either drag is kFrame x the
 // coefficient: Jolt's metres / seconds take 15 and 0.3.
 void Scene::Impl::buoyancy(float) {
     if (water.empty()) return;
     constexpr float kDensity = 4.56e-5f, kLinearDrag = 0.5f * kFrame, kAngularDrag = 0.01f * kFrame;
     const float g = sys.GetGravity().Length();
-    const auto shaped = [](const Prim& p) { return p.solid() && !(p.kind == PrimKind::Sphere && p.head[2] == 2); }; // 0x48E710
+    const auto shaped = [](const Prim& p) { return p.solid() && !(p.kind == PrimKind::Sphere && p.head[2] == 2); }; // 0x48E710 Physics_CreatePrimShape
     for (auto& l : loose) {
         const bool settle = std::exchange(l.settle, false);
         if (!l.physics || std::ranges::none_of(l.physics->prims, [](const Prim& p) { return p.buoyancy > 0; })) continue;
@@ -1496,7 +1496,7 @@ void Scene::Impl::buoyancy(float) {
             // under its pose's orientation, instead of dropping from its intro pose and ringing for seconds: tru.exe's
             // yacht is already afloat, ~60 under its mean and still settling, in the first frame it is drawn after a
             // load (l1_seatop under Wine: 312 under its intro pose a frame after it, a fall no frame's motion covers)
-            // [I: tru.exe's own placement is not decoded]. The rest: the weight equals the buoyancy (0x4DEE60 with
+            // [I: tru.exe's own placement is not decoded]. The rest: the weight equals the buoyancy (0x4DEE60 PhysPrimitive_ApplyBuoyancy with
             // the volume's density) of the waves under each primitive, the body raised or lowered by dz.
             const mat4 model0 = glm::translate(mat4(1), G(bp) * kUnitsPerMetre) * glm::mat4_cast(G(bq)) * glm::translate(mat4(1), -l.com);
             const auto lift = [&](float dz) { // buoyant mass at dz minus the body's
@@ -1554,13 +1554,13 @@ void Scene::Impl::buoyancy(float) {
     }
 }
 
-// A blast's push on the bodies in its radius. tru.exe [O]: the area hit 0x69F1E0 knocks instances (message 0x91) at
+// A blast's push on the bodies in its radius. tru.exe [O]: the area hit 0x69F1E0 Combat_AreaHit knocks instances (message 0x91) at
 // knock .. edge by their distance, heading away from the centre at the explosion record's elevation, and hands the
-// near knock to 0x493170 -> 0x492CC0 for every Havok shape whose centre is within the radius:
-//   impulse = min(0.0004 x the shape's surface area (0x4D9420) x knock x (1 - distance / radius) x the primitive's
+// near knock to 0x493170 Physics_BlastShapesInRadius -> 0x492CC0 Physics_BlastApplyShapeImpulse for every Havok shape whose centre is within the radius:
+//   impulse = min(0.0004 x the shape's surface area (0x4D9420 PhysShape_GetSurfaceArea) x knock x (1 - distance / radius) x the primitive's
 //                 blast share (Prim::blast percent; 0: none), the body's mass (+0x14C) x 200)
-// at the shape's point nearest the centre (0x4DF090), along (shape centre - blast centre) raised by half their distance
-// (straight up when the two coincide), unless level collision lies between the two centres (0x4E8FC0).
+// at the shape's point nearest the centre (0x4DF090 CollisionShape_NearestPoint), along (shape centre - blast centre) raised by half their distance
+// (straight up when the two coincide), unless level collision lies between the two centres (0x4E8FC0 Terrain_RayCast).
 // Loose bodies take exactly that per primitive. Joint bodies and ragdolls [I]: one velocity change per body of
 // near .. edge units/s over the radius along the raised line, at the centre of mass.
 void Scene::blast(vec3 at, float radius, float near, float edge) {
@@ -1651,7 +1651,7 @@ bool Scene::knock(int32_t id, vec3 velocity, vec3 at) {
 
 // ---- vehicles ---------------------------------------------------------------------------------------------------------
 // tru.exe's Vehicle is one rigid body (cdc physics; no Havok in the exe, docs/re/BINARIES.md §5.3) with a ray per wheel
-// from its suspension top (0x792900) and a spring along it;
+// from its suspension top (0x792900 Vehicle_UpdateWheels) and a spring along it;
 // Jolt's VehicleConstraint is the same model (ray collision tester). Mapping: docs/formats/PHYSICS.md "Vehicles".
 Scene::Impl::VehicleE Scene::Impl::makeVehicle(int32_t id, const VehicleSpec& spec, const mat4& model) {
     MassProps mp = massProps(*spec.physics);
@@ -1681,7 +1681,7 @@ Scene::Impl::VehicleE Scene::Impl::makeVehicle(int32_t id, const VehicleSpec& sp
             for (const auto& [slip, f] : {std::pair(0.0f, 0.0f), {3.0f, 1.0f}, {20.0f, 0.833f}}) ws->mLateralFriction.AddPoint(slip, f * w.friction);
         }
         ws->mMaxSteerAngle = w.steer, ws->mMaxBrakeTorque = w.brake, ws->mMaxHandBrakeTorque = w.handBrake;
-        // tru.exe applies a wheel's forces `raise` x (attach -> contact) above the contact (0x792900); Jolt takes one
+        // tru.exe applies a wheel's forces `raise` x (attach -> contact) above the contact (0x792900 Vehicle_UpdateWheels); Jolt takes one
         // fixed point: the same fraction of the full travel [I].
         ws->mEnableSuspensionForcePoint = w.raise > 0;
         ws->mSuspensionForcePoint = ws->mPosition + ws->mSuspensionDirection * ((1 - w.raise) * ws->mSuspensionMaxLength);
@@ -1700,7 +1700,7 @@ Scene::Impl::VehicleE Scene::Impl::makeVehicle(int32_t id, const VehicleSpec& sp
     return {id, &spec, bodyId, mp.com, c, {}, vec3(0), vec3(0)};
 }
 
-// The engine (tru.exe 0x791D10, 0x792900): rpm from the speed of the driven wheels over the ground, sum(drive x
+// The engine (tru.exe 0x791D10 Vehicle_ComputeEngineTorque, 0x792900 Vehicle_UpdateWheels): rpm from the speed of the driven wheels over the ground, sum(drive x
 // v / radius) x ratio; torque from the curve (none above the top rpm; reverse: its fixed torque) x throttle x ratio;
 // each driven wheel on the ground pushes its drive share / radius of it along the body's forward axis, at its force
 // point. (Uses only state Jolt saves: the wheels' contact bodies.)
@@ -1708,14 +1708,14 @@ void Scene::Impl::drive(const VehicleE& v) {
     const VehicleSpec& spec = *v.spec;
     if (v.drive.forward <= 0 || spec.torque.empty()) return;
     const JPH::RMat44 world = bi->GetWorldTransform(v.body);
-    const JPH::Vec3 forward = world.Multiply3x3(JPH::Vec3(0, -1, 0)); // the force's direction: the body's (0x792900)
+    const JPH::Vec3 forward = world.Multiply3x3(JPH::Vec3(0, -1, 0)); // the force's direction: the body's (0x792900 Vehicle_UpdateWheels)
     const float speed = bi->GetLinearVelocity(v.body).Dot(forward); // m/s
     const float ratio = v.drive.reverse ? spec.reverseRatio : spec.ratio;
     float omega = 0;
     for (const auto& w : spec.wheels) omega += w.drive * std::abs(speed) / std::max(w.radius * kM, 0.01f);
     const float wheelRpm = omega * ratio * 60 / (2 * JPH::JPH_PI);
     if (wheelRpm > spec.maxRpm) return;
-    // Launch (0x791D10 flag bit 22): the torque is read at the rpm the rider revved up to, not at the wheels'.
+    // Launch (0x791D10 Vehicle_ComputeEngineTorque flag bit 22): the torque is read at the rpm the rider revved up to, not at the wheels'.
     const float rpm = v.drive.rpm > 0 ? v.drive.rpm : wheelRpm;
     float torque = spec.reverseTorque;
     if (!v.drive.reverse) {
@@ -1743,7 +1743,7 @@ void Scene::Impl::driveVehicles() {
         c->SetDriverInput(0, v.drive.right, v.drive.brake, v.drive.handBrake);
         drive(v);
         // Lean: the roll about the forward axis (from the world's up) is servoed to drive.lean at leanRate on the ground
-        // and in the air (tru.exe 0x793680: a motor on the body; Vehicle.cpp picks the target); pitch is free up to the
+        // and in the air (tru.exe 0x793680 Bike::Update: a motor on the body; Vehicle.cpp picks the target); pitch is free up to the
         // data's tilt limit (mMaxPitchRollAngle). Jolt's MotorcycleController leans with a spring that pumped energy
         // into this light, tall chassis (and a parked bike falls over).
         const JPH::Quat q = bi->GetRotation(v.body);
@@ -1955,9 +1955,9 @@ bool Scene::restore(std::string_view state) {
 }
 
 // ---- ragdolls ---------------------------------------------------------------------------------------------------------
-// tru.exe 0x4F0B40 per bone: a capsule from the start to the end point (radius, the total mass x share), and a joint to
-// its parent at start + pivot: 1 a hinge about axis 1 (0x4DF5D0), 2 limits about axes 1 and 2 (0x4E08A0), 3 a cone
-// and limits about its twist axis (0x4EE5C0): axis 1, or the bone when 0x49AFA0 says axis 1 is unset [I]. Ours: a Jolt
+// tru.exe 0x4F0B40 Ragdoll_CreateBoneBodyAndJoint per bone: a capsule from the start to the end point (radius, the total mass x share), and a joint to
+// its parent at start + pivot: 1 a hinge about axis 1 (0x4DF5D0 HingeJoint_Init), 2 limits about axes 1 and 2 (0x4E08A0 PhysJoint_InitTwoAxisLimit), 3 a cone
+// and limits about its twist axis (0x4EE5C0 Ragdoll_CreateConeTwistJoint): axis 1, or the bone when 0x49AFA0 Vec3_IsZero says axis 1 is unset [I]. Ours: a Jolt
 // SixDOF constraint (pyramid swing), translation fixed, X = axis 1 (type 3: the twist axis, swinging within the cone
 // about Y and Z), Y = axis 2; built with the bodies in the bind pose, so a joint's zero is the bind pose [I] (the
 // poacher's death pose lies inside the limits so measured, knees and elbows included); joint friction like the motor

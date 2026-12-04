@@ -10,7 +10,7 @@ Labels: **[O]** observed in game data or tru.exe, **[I]** inference, **[U]** unk
 ## Container
 
 - [O] Textures are DRM sections of section type 5. In tru.exe the type-5 handler is a
-  RenderResource handler; resource type 5 allocates a `PCTexture` (0x551F30, reported by GhidraRE).
+  RenderResource handler; resource type 5 allocates a `PCTexture` (0x551F30 RenderResourceSection_AllocateResource, reported by GhidraRE).
 - [O] A texture's id is the DRM section id. Materials reference textures by this id
   (see MESHES.md, "Materials").
 - [O] Texture sections carry no relocations.
@@ -26,8 +26,8 @@ Labels: **[O]** observed in game data or tru.exe, **[I]** inference, **[U]** unk
 | 0x10 | u16 | width [O] |
 | 0x12 | u16 | height [O] |
 | 0x14 | u8  | bits per pixel: 32 for 0x15, 0 for DXT [O] |
-| 0x15 | u8  | mip levels − 1 [O] (tru.exe 0x515B40 and the size check below) |
-| 0x16 | u16 | flags; 0x8000 = cube map with 6 faces [O]. Bits 0 / 1 / 2 = wrap U / V / W, else clamp (0, 1, 3 observed) [O]: PCTexture_ReceiveData 0x515B40 keeps flags & 0x7FFF at PCTexture +0x1C (setter 0x515D40 rewrites the low 3 bits); binding a texture (0x5076E0) passes vfunc +0x34 (0x515D30: +0x1C & 7) to 0x526800, which sets D3DSAMP_ADDRESSU / V / W (1 / 2 / 3) to WRAP (1) where the bit is set and CLAMP (3) where it is clear. The filter is not per texture: callers request 0x100, capped by the BestTextureFilter setting (device +0x1AC; FUN_00526670 modes 0 point, 1 bilinear + point mip, 2 trilinear, 3+ anisotropic) |
+| 0x15 | u8  | mip levels − 1 [O] (tru.exe 0x515B40 PCTexture_ReceiveData and the size check below) |
+| 0x16 | u16 | flags; 0x8000 = cube map with 6 faces [O]. Bits 0 / 1 / 2 = wrap U / V / W, else clamp (0, 1, 3 observed) [O]: PCTexture_ReceiveData 0x515B40 keeps flags & 0x7FFF at PCTexture +0x1C (setter 0x515D40 cdc::PCTexture::SetWrapMode rewrites the low 3 bits); binding a texture (0x5076E0 PCRender_BindTextureWithFilterWrap) passes vfunc +0x34 (0x515D30 cdc::PCTexture::GetWrapMode: +0x1C & 7) to 0x526800 PCStateManager_SetSamplerWrap, which sets D3DSAMP_ADDRESSU / V / W (1 / 2 / 3) to WRAP (1) where the bit is set and CLAMP (3) where it is clear. The filter is not per texture: callers request 0x100, capped by the BestTextureFilter setting (device +0x1AC; 0x526670 PCStateManager_SetSamplerFilter modes 0 point, 1 bilinear + point mip, 2 trilinear, 3+ anisotropic) |
 
 - [O] Pixel data: mip levels largest-first. Each level is `max(1,w>>i) × max(1,h>>i)`. BCn levels
   are rounded up to 4×4 blocks of 8 bytes (DXT1) or 16 bytes (DXT3/DXT5).

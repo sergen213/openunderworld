@@ -19,7 +19,7 @@
 
 namespace ou::audio {
 
-// Node type = tru.exe SoundPlexCollection::Create (0x5920B0) switch case.
+// Node type = tru.exe SoundPlexCollection::Create (0x5920B0 SoundPlexCollection_Create) switch case.
 enum class PlexType : uint8_t {
     Silence = 0, Reference, Wave, Stream, Assignment, Envelope, ChoiceList, MaterialList, Selector, Reaction,
     Sequence, Overlap, Effect, Oscillator,
@@ -31,17 +31,17 @@ struct Plex {
     float volume = 1, volumeVar = 0; // Assignment: volume ± variance; Stream: u16 +6 percent / 100
     float delay = 0, delayVar = 0;   // Assignment start delay (s); Silence / Oscillator: duration in `delay`
     float maxDistance = 0;  // Assignment float [14] when > 0 [I]
-    uint32_t category = 0;  // Assignment [16]: globalsoundinfo sound category (0x590970; its DSP: SoundCategories)
-    uint8_t mode = 0;       // ChoiceList pick: 0 random, 1 random without repeat, 2 shuffle, 3 in order (0x587920);
+    uint32_t category = 0;  // Assignment [16]: globalsoundinfo sound category (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment; its DSP: SoundCategories)
+    uint8_t mode = 0;       // ChoiceList pick: 0 random, 1 random without repeat, 2 shuffle, 3 in order (0x587920 SoundPlex_CreateChoiceList);
                             // Oscillator: FMOD waveform 0 sine, 1 square, 2 saw up, 3 saw down, 4 triangle, 5 noise
     float rate = 0;         // Oscillator: tone frequency (Hz)
-    Effect effect;          // Effect (0x58DEF0): {Plex* child, u16 type, u16, params*} -> one FMOD DSP over the child
+    Effect effect;          // Effect (0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect): {Plex* child, u16 type, u16, params*} -> one FMOD DSP over the child
     std::vector<Plex> children;
     std::vector<std::pair<float, float>> delays; // Overlap per-child start delay {value, variance}
-    // MaterialList (0x583960) / Selector (0x583490): children are References to DTP ids, picked by key (surface
+    // MaterialList (0x583960 SoundPlexMaterialList_FindEntry) / Selector (0x583490 SoundPlex_SelectorPick): children are References to DTP ids, picked by key (surface
     // material; Selector: 0xFFFFFFFF = default entry).
     std::vector<uint32_t> keys;
-    // Envelope (0x590CE0 / 0x587A90 / 0x587B80): curves of {time s, value} keys from key 0, linear between keys; param 0
+    // Envelope (0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope / 0x587A90 cdc::SoundPlexEnvelope::StepCurveKey / 0x587B80 cdc::SoundPlexEnvelope::Stop): curves of {time s, value} keys from key 0, linear between keys; param 0
     // = volume [I: shape]. Reaching key loopEnd while not released jumps back to loopStart (loopStart == loopEnd: holds
     // there = sustain); loopEnd without loopStart only marks the release point. Stopping releases: `release` curves
     // (u16 +2 == 0) go on from loopEnd (else the last key) towards the following keys; an envelope without such a curve
@@ -54,7 +54,7 @@ struct Plex {
         float value(float t, float releasedAt, bool* ended = nullptr) const; // at t s after the envelope started
     };
     std::vector<Curve> curves;
-    // Reaction (0x590F30 / 0x592640 / 0x587FF0): game parameters (SoundPlayer::setParam) mapped onto the child's
+    // Reaction (0x590F30 cdc::SoundPlexReaction::SoundPlexReaction / 0x592640 cdc::SoundPlexReaction::Update / 0x587FF0 SoundPlexReaction_MapValue): game parameters (SoundPlayer::setParam) mapped onto the child's
     // volume (output 0) / pitch in semitones (output 1): x in [inMin, inMax] -> normalised -> piecewise-linear curve ->
     // outMin + (outMax - outMin) * y; `add` combines additively (map bit 0x100), else multiplies.
     struct Map {
@@ -84,7 +84,7 @@ private:
     std::vector<std::unique_ptr<Plex>> retired_; // graphs a replace superseded
 };
 
-// ---- sfxmarker (unit data +0xAC count / +0xB0 pointers, 0x3C bytes each; trigger update 0x594A80) ----
+// ---- sfxmarker (unit data +0xAC sfxMarkerCount count / +0xB0 sfxMarkers pointers, 0x3C bytes each; trigger update 0x594A80 SfxMarker_UpdateTrigger) ----
 struct SfxTrigger {
     enum Condition : uint8_t { Init = 0, Enter = 1, Exit = 2 };
     enum Action : uint8_t { Start = 0, End = 1, SetVariable = 2, IncVariable = 3, DecVariable = 4 };
@@ -113,22 +113,22 @@ private:
     std::vector<std::vector<State>> state_;
 };
 
-// 3D distance rolloff, tru.exe 0x5850E0 -> 0x585070 with globalsoundinfo.drm's object data +0x28 {f32 max distance 3160.56,
+// 3D distance rolloff, tru.exe 0x5850E0 Sound_Compute3DAttenuation -> 0x585070 Sound_RolloffCurve with globalsoundinfo.drm's object data +0x28 {f32 max distance 3160.56,
 // f32 min distance 158.03, f32 curve 1.0}: f = (max - d) / (max - min) clamped to [0, 1], gain = (f² - f)·curve + f (= f²).
-// An Assignment's distance [14] replaces the max (0x5850E0: the emitter's +0 when > 0). The listener is halfway between
-// the camera and Lara (0x57FD50 with globalsoundinfo +0x20 = 0.5; pan weight +0x24 = 0).
+// An Assignment's distance [14] replaces the max (0x5850E0 Sound_Compute3DAttenuation: the emitter's +0 when > 0). The listener is halfway between
+// the camera and Lara (0x57FD50 SoundListener_Update with globalsoundinfo +0x20 listenerToPlayer = 0.5; pan weight +0x24 panWeight = 0).
 inline constexpr float kSoundMinDistance = 158.028f, kSoundMaxDistance = 3160.56f, kSoundListenerToPlayer = 0.5f;
 float rolloff(float distance, float minDistance, float maxDistance); // Mixer::setAttenuation for the game's sounds
 // FMOD_DSP_TYPE_OSCILLATOR's tone as mono PCM at `rate`: `seconds` of waveform `wave` (0 sine, 1 square, 2 saw up, 3 saw
 // down, 4 triangle, 5 noise from `seed`) at `hz`, full scale [I: FMOD's amplitude]. SoundPlex Oscillator nodes play it.
 Pcm oscillator(uint8_t wave, float hz, float seconds, uint32_t rate, uint32_t seed = 0);
 
-// globalsoundinfo.drm object data (ObjectBase +0xC8) +4 count, +8 {0x84 bytes}[count]: the sound categories, +0x68 i32
-// parent (-1 root), +0x7C an effect {u16 type, u16, params*} on the category's channel group (0x58DD80). Assignments name
-// one ([16]); a voice runs its category's DSP, then each parent's [V-exe 0x58DD80 / 0x5832C0; I: the group order].
+// globalsoundinfo.drm object data (ObjectBase +0xC8) +4 count, +8 {0x84 bytes}[count]: the sound categories, +0x68 parent i32
+// parent (-1 root), +0x7C an effect {u16 type, u16, params*} on the category's channel group (0x58DD80 SoundCategories_Update). Assignments name
+// one ([16]); a voice runs its category's DSP, then each parent's [V-exe 0x58DD80 SoundCategories_Update / 0x5832C0 SoundCategory_IsDescendantOf; I: the group order].
 struct SoundCategory { int32_t parent = -1; Effect effect; };
 std::vector<SoundCategory> parseSoundCategories(const cdc::Drm& globalsoundinfo); // Throws FormatError
-// generalbank's GlobalInfo (object data, tru.exe DAT_00e7ee50) +4 {i16 n, i16* ids}: the player outfit object ids
+// generalbank's GlobalInfo (object data, tru.exe 0xE7EE50 g_GlobalInfo) +4 {i16 n, i16* ids}: the player outfit object ids
 // (retail: 8..35) whose index is the Selector key (SoundPlayer::selectorKey). Throws FormatError.
 std::vector<uint16_t> parseOutfitList(const cdc::Drm& generalbank);
 
@@ -146,11 +146,11 @@ public:
                                                                  stream_(std::move(stream)) {}
     using Handle = uint32_t; // 0 = nothing started
     // `material`: the surface material MaterialList nodes pick by (sound instance +0x44, AUDIO.md §9.7); `semitones`: a
-    // pitch offset of the whole sound (instance +0x18); `delay`: seconds before it starts (0x5935D0's time-in).
+    // pitch offset of the whole sound (instance +0x18); `delay`: seconds before it starts (0x5935D0 Sound_CreateInstance's time-in).
     Handle start(const Plex& p, std::optional<glm::vec3> position = {}, float volume = 1, uint16_t material = 0,
                  float semitones = 0, double delay = 0);
     void stop(Handle h, float fadeSeconds = 0.2f);
-    void stopAll(float fadeSeconds = 0); // every sound, pending parts too (leaving play: tru.exe 0x593D10)
+    void stopAll(float fadeSeconds = 0); // every sound, pending parts too (leaving play: tru.exe 0x593D10 SOUND_StopAllWorldSounds)
     bool active(Handle h) const; // a voice still plays or a delayed/sequenced part is pending
     // Game-time view (update()'s clock, not the mixer's): the sound's started parts have not reached the end of their
     // data yet (looping Waves never do; a stop ends it). What scripts wait on (`sound` 1 / 2 sequences, AUDIO.md §9.3).
@@ -164,7 +164,7 @@ public:
     struct Line { std::string path, subtitle; };
     std::vector<Line> lines;
     uint32_t language = 0;
-    // Selector key (tru.exe 0x583490 with 0x583440): the index of the worn outfit (gameTracker +0x140, 0xE7F1C8) in
+    // Selector key (tru.exe 0x583490 SoundPlex_SelectorPick with 0x583440 SoundPlex_GetOutfitSelectorKey): the index of the worn outfit (gameTracker +0x140, 0xE7F1C8 g_PlayerOutfitId) in
     // GlobalInfo's outfit list (+4 {i16 n, i16* object ids}: ids 8..35, so object id - 8) [O decomp]. Lara's effort
     // DTPs pick per outfit (lara.drm DTP 2296: indices 10 / 11 = the Arctic drysuit / the Mediterranean wetsuit -> 2462,
     // 1 -> silent, any other -> 2276).

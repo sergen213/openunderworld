@@ -39,7 +39,7 @@ constexpr uint32_t kResourceModel = 26;
 
 // Hair/cloth chains of a render model: resource header +12 -> {groups*, count};
 // group (20 bytes) {segments*, ?*, u32 attachBone, u16 count, u16, u32};
-// segment (48 bytes) {vec4 modelSpacePos, ..., +0x1C u32 (bone index << 16 | flags), ...}.
+// segment (48 bytes) {vec4 modelSpacePos, ..., +0x1C boneFlags u32 (bone index << 16 | flags), ...}.
 void appendChains(const cdc::Section& rm, scene::Skeleton& sk, std::vector<std::string>& warnings) {
     const auto head = cdc::internalPointer(rm, 12);
     if (!head) return;
@@ -99,7 +99,7 @@ std::vector<scene::Skeleton> decodeSkeletons(const cdc::Drm& drm, std::vector<st
                     throw FormatError("segment " + std::to_string(i) + " parent " + std::to_string(parent));
                 sk.bones.push_back({parent, {r.f32(o + 0x20), r.f32(o + 0x24), r.f32(o + 0x28)}});
             }
-            // The mirror table (model +0x4C, tru.exe 0x433540 reads it through the anim controller's model +0x88):
+            // The mirror table (model +0x4C mirrorTable, tru.exe 0x433540 AnimPose_ApplyMirror reads it through the anim controller's model +0x88):
             // 3-byte {first, second, count} records until a zero count [O decomp].
             if (const auto mt = cdc::internalPointer(s, 0x4C))
                 for (uint32_t k = 0; k < 64 && *mt + 3 * k + 2 < s.data.size() && s.data[*mt + 3 * k + 2]; ++k)
@@ -116,7 +116,7 @@ std::vector<scene::Skeleton> decodeSkeletons(const cdc::Drm& drm, std::vector<st
 }
 
 // Chain groups as in appendChains, plus group +4 -> {f32 rest, u16 child, u16 parent} constraint records
-// (count = group u16 at +14), segment +0x1C flags bit 0 = pinned, +0x20 = index along the strand.
+// (count = group u16 at +14), segment +0x1C flags bit 0 = pinned, +0x20 strandIndex = index along the strand.
 HairRig decodeHair(const cdc::Drm& drm, const scene::Skeleton& sk) {
     HairRig rig;
     const cdc::Section* rm = nullptr;
@@ -170,7 +170,7 @@ Clip decodeClip(std::span<const uint8_t> data) {
     if (sections != 1) throw FormatError("section count " + std::to_string(sections) + " (only 1 supported)");
     if (c.keyCount == 0 || c.timePerKey == 0) throw FormatError("empty clip");
     // Component masks: three bit streams (rot, scale, trans), 3 bits per segment, each
-    // ((segments*3+7)&~7) bits long, after an 8-bit presence byte at 0x44 + sections*4 (tru.exe 0x44aee0).
+    // ((segments*3+7)&~7) bits long, after an 8-bit presence byte at 0x44 + sections*4 (tru.exe 0x44aee0 AnimFragment_SetupComponentMasks).
     const size_t flagsAt = 0x44 + 4 * size_t(sections);
     const uint8_t present = r.u8(flagsAt);
     const size_t streamBits = (size_t(segments) * 3 + 7) & ~size_t(7);
@@ -186,7 +186,7 @@ Clip decodeClip(std::span<const uint8_t> data) {
         }
         return v;
     };
-    // Channel data: self-relative offset at 0x44 (tru.exe 0x44cac0).
+    // Channel data: self-relative offset at 0x44 (tru.exe 0x44cac0 AnimFragment_DecodeChannels).
     size_t p = 0x44 + size_t(r.u32(0x44));
     const size_t K = c.keyCount;
     c.tracks.resize(segments);
@@ -204,7 +204,7 @@ Clip decodeClip(std::span<const uint8_t> data) {
                 } else if (mode == 1) { // constant
                     std::fill(out.begin(), out.end(), r.f32(p + 4));
                     p += 8;
-                } else if (mode == 2) { // piece-wise linear (tru.exe 0x432a70)
+                } else if (mode == 2) { // piece-wise linear (tru.exe 0x432a70 AnimChannel_EvalPiecewiseLinear)
                     const size_t n = size_t(r.s16(p + 2)); // floats: base + n-1 slopes
                     if (n == 0) throw FormatError("empty piece-wise channel");
                     const size_t lens = p + 4, vals = lens + ((n + 2) >> 2) * 4;

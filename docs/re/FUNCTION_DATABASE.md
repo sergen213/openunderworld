@@ -10,7 +10,9 @@ we already reimplement. First generated 2026-11-16 at v0.51.0; this revision (se
 cross-reference / string / module reports. Ghidra 12.2 project in `openunderworld-work/ghidra/project`.
 Regenerated 2026-11-20 (batch 10) with the libjpeg tags, `call_edges.tsv` and `cfg.tsv`; `summary.json` holds the
 current numbers. Prose counts outside the batch 10 sections (status totals, priorities, coverage) are from the
-2026-11-16 pass; citation counts have grown with later docs.
+2026-11-16 pass; citation counts have grown with later docs. Regenerated again 2026-12-04 after the naming pass
+([NAMES.md](NAMES.md)): every cited function, every RTTI slot and every cited global now has a name; 12 267 of the
+18 768 functions are named (status now: Reimplemented-cited 1 889, Named-only 1 051, Library 2 560, Unknown 13 268).
 
 No decompiled code is stored here: the tables hold addresses, sizes, counts, names, RTTI class names, library
 tags, `path:line` citations, short string values (≤ 60 characters, ≤ 8 per function) and one string per
@@ -73,14 +75,14 @@ the Ghidra project. `cfg.tsv` uses Ghidra's `BasicBlockModel`: a CALL does not e
 block-to-block flows that stay inside the function body (fall-through, jumps, switch cases), and a block with no
 such successor counts as an exit (RET, tail jump, call to a no-return function). Totals: 187 741 blocks, 254 414
 edges; 5 093 functions have a back edge, 984 a computed jump, 858 a cyclomatic number above 20 (maximum 405 at
-0x7BE364). Functions Ghidra never created (e.g. the 74 libjpeg method chunks) have no row.
+0x7BE364 FMOD_SystemI_CreateSoundInternal_guess). Functions Ghidra never created (e.g. the 74 libjpeg method chunks) have no row.
 
 ### `functions.tsv` columns
 
 | Column | Meaning |
 |---|---|
 | entry, size, callers, callees, thunk, thunk_target | Ghidra function, body bytes, distinct direct callers/callees from `edges.tsv` |
-| ghidra_name, applied_name, repo_name | Ghidra symbol (with applied CSV names), the CSV name, the identifier the citing text attaches |
+| ghidra_name, applied_name, repo_name | Ghidra symbol (`Namespace::name` for class methods), the effective name from `tools/ghidra/names/` (curated `tru_gog.csv` over the generated `tru_gog_*.csv`, [NAMES.md](NAMES.md)), the identifier the citing text attaches |
 | subsystem, cited_by, cited_files, cite_scope, citations | citing area (`~area` = one-hop hint for uncited code), citation counts, first 3 `path:line` |
 | rtti_class, vft_slots | classes whose vftables hold the entry; `Class#slot` in primary (offset-0) vftables (first 2, then a `+n` count) |
 | library, status | `family:evidence`, Library / Reimplemented-cited / Named-only / Unknown (rules below) |
@@ -167,15 +169,15 @@ tags the Ghidra functions `libjpeg:libjpeg-named` / `libjpeg:libjpeg-reach`; glu
 kept out of the address-run fill. The script fails if any listed instruction differs, so every name is re-checked
 on each run.
 
-- Data: the 124-entry `jpeg_std_message_table` at 0x85CA48 (first "Bogus message code %d", last "Application
-  transferred too many scanlines"; it holds the 0x85B7E4 string as entry 122 and the "6b  27-Mar-1998" / "Thomas
-  G. Lane" messages); the 6b quantisation tables at 0x85B350 (luminance 16, 11, 10, 16, ...) and 0x85B250
+- Data: the 124-entry `jpeg_std_message_table` at 0x85CA48 kJpegStdMessageTable (first "Bogus message code %d", last "Application
+  transferred too many scanlines"; it holds the 0x85B7E4 kJpegMsgEntry122 string as entry 122 and the "6b  27-Mar-1998" / "Thomas
+  G. Lane" messages); the 6b quantisation tables at 0x85B350 kJpegStdLuminanceQuantTbl (luminance 16, 11, 10, 16, ...) and 0x85B250 kJpegStdChrominanceQuantTbl
   (chrominance 17, 18, 24, 47, ...); the AA&N float DCT constants at 0x85CC40..0x85CC78.
-- Callers: only two game functions call into the run: `Screenshots::CaptureAndSaveTask` slot 0 (0x695AE0, vftable
-  0x85FCD4) compresses the screenshot (3 components, JCS_RGB) into a memory destination, and
-  `Screenshots::LoadToWidgetsTask` slot 2 (0x695C00, vftable 0x85FC64) decodes one for the save / load widgets.
-  Both go through game C++ glue (thiscall, `ret N`): the memory destination 0x68ADE0, the memory source 0x68AD50
-  and the RGB scanline writer 0x695A10. The source's `fill_input_buffer` 0x68AC90 is a folded 3-byte stub that
+- Callers: only two game functions call into the run: `Screenshots::CaptureAndSaveTask` slot 0 (0x695AE0 Screenshots::CaptureAndSaveTask_Run, vftable
+  0x85FCD4 Screenshots::CaptureAndSaveTask::vftable) compresses the screenshot (3 components, JCS_RGB) into a memory destination, and
+  `Screenshots::LoadToWidgetsTask` slot 2 (0x695C00 Screenshots::LoadToWidgetsTask_Decode, vftable 0x85FC64) decodes one for the save / load widgets.
+  Both go through game C++ glue (thiscall, `ret N`): the memory destination 0x68ADE0 Jpeg_SetMemoryDestination, the memory source 0x68AD50 Screenshots_JpegMemSrcSetup
+  and the RGB scanline writer 0x695A10 Screenshots_JpegWriteRgbScanlines. The source's `fill_input_buffer` 0x68AC90 Stub_ReturnTrue is a folded 3-byte stub that
   game code also calls (4 sites), so it is `shared`, not library.
 - Named (28 Ghidra functions + 7 chunks Ghidra never made a function): `jpeg_std_error` 0x684FE0 and its five
   methods 0x684E70..0x684FC0, `jpeg_CreateCompress` 0x683DE0, `jpeg_CreateDecompress` 0x68A760,
@@ -193,9 +195,9 @@ on each run.
   string / caller rules found no libjpeg code.
 - Build: every `ERREXIT` / `WARNMS` is compiled out. `jpeg_start_compress` has no `global_state` check
   (0x683F90..0x683FE8), `jpeg_CreateCompress` no version / structsize check, and the run has no
-  `msg_code` store followed by `error_exit`. `jpeg_std_error` points `jpeg_message_table` at 0x85B244 (0x685011),
-  which holds a single NULL entry (the next qword, 0x85B248, is the 16384.5 rounding constant read at 0x685E19);
-  the populated table at 0x85CA48 has no reference in the image. [I] the game builds libjpeg with messages and
+  `msg_code` store followed by `error_exit`. `jpeg_std_error` points `jpeg_message_table` at 0x85B244 g_jpegStdErrorMessageTable (0x685011),
+  which holds a single NULL entry (the next qword, 0x85B248 kJpegRound16384_5, is the 16384.5 rounding constant read at 0x685E19);
+  the populated table at 0x85CA48 kJpegStdMessageTable has no reference in the image. [I] the game builds libjpeg with messages and
   error checks stripped; the full table is unreferenced data kept by the linker. No OpenUnderworld code depends on it.
 
 ### Function ID (second pass)
@@ -215,7 +217,7 @@ rejects). Read-only: no FID name is applied to the project.
   `__alloca_probe_*`); vs2012 adds no evidence.
 - 4 accepted vsOlder matches are new relative to the analysis-time bookmarks: `__purecall` 0x813237 (score 72.7;
   the shared abstract-slot stub, now used by the virtual-call resolver), `__set_abort_behavior` 0x8146D7,
-  `__seh_longjmp_unwind4@4` 0x81FACA, `std::exception` copy constructor 0x82D758.
+  `__seh_longjmp_unwind4@4` 0x81FACA, `std::exception` copy constructor 0x82D758 std::exception::exception_copy.
 - 13 of the 381 analysis-time bookmarks match neither database alone (e.g. `__endthreadex` 0x81645C,
   `terminate` 0x826F6D, `__NLG_Notify` 0x8279C5, `__crtLCMapStringW_stat` 0x82F5F6): they came from the newer
   VS2015+ databases that were active during auto-analysis. They keep their `ghidra-fid` tag.
@@ -226,7 +228,7 @@ rejects). Read-only: no FID name is applied to the project.
   `fmodex_vc.lib`) remains the way to verify the 0x7B…0x83 run.
 - FID vs analyst names: no accepted match lands on a function with a CSV or user-defined name (0 conflicts).
   One accepted match is cited from code: `_rand` 0x814118 (src/fx/Weather.hpp:79), consistent with the citation.
-- Not identified by FID although CRT-shaped: 0x813680 (`_CIsin` shape) and 0x814D20 (`_ftol2_sse` shape:
+- Not identified by FID although CRT-shaped: 0x813680 CRT_CIsin (`_CIsin` shape) and 0x814D20 (`_ftol2_sse` shape:
   `cvttsd2si` behind a SSE2 flag test).
 
 ## Coverage
@@ -295,10 +297,10 @@ class is provable:
 
 Resolved: **644 of 9 146 vptr call sites (7.0 %)**, 710 distinct caller→callee pairs, 342 callees reached. Most
 used classes: `cdc::PCRenderDevice` 121 edge rows (global device pointer), `CameraManager` 82 (static object
-0xE804F0, constructed by 0x5F3A70 from the initialiser stub at 0x837000; getter 0x5E7770),
-`cdc::ScriptUIScreen` 35. Example checked against the instructions: 0x5E2CCB in 0x5E2CA0 calls
-`[[0x5E7770()]+0x50]`; 0x5E7770 is `mov eax, 0xE804F0; ret`, 0x837000 does `mov ecx, 0xE804F0; call 0x5F3A70`, and
-0x5F3A70 stores vftable 0x855AE4 (`CameraManager`) at `[esi]` → slot 20 = 0x5EDFC0.
+0xE804F0 g_CameraManager, constructed by 0x5F3A70 CameraManager_ctor from the initialiser stub at 0x837000; getter 0x5E7770 CameraManager_Get),
+`cdc::ScriptUIScreen` 35. Example checked against the instructions: 0x5E2CCB in 0x5E2CA0 AutoSplineCamera_NotifyDone calls
+`[[0x5E7770()]+0x50]`; 0x5E7770 CameraManager_Get is `mov eax, 0xE804F0; ret`, 0x837000 does `mov ecx, 0xE804F0; call 0x5F3A70`, and
+0x5F3A70 CameraManager_ctor stores vftable 0x855AE4 (`CameraManager`) at `[esi]` → slot 20 = 0x5EDFC0 CameraManager_SwitchType.
 
 Unresolved sites by origin: object loaded from a field 5 497 (needs member types), merge point 945, global
 pointer without a provable store set 642 (390 sites read pointers that no instruction stores directly), returned
@@ -362,112 +364,112 @@ resolved virtual edges, plus one step from a root to the other vftable slots of 
 
 | # | entry | size | callers (direct+virtual) | callees | depth | reached from | cc | Ghidra name / RTTI | string hint |
 |---:|---|---:|---:|---:|---:|---|---|---|---|
-| 1 | `005a1430` | 1397 | 18 | 6 | 1 | script | thiscall | FUN_005a1430 (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
+| 1 | `005a1430` | 1397 | 18 | 6 | 1 | script | thiscall | 0x5A1430 cdc::UIWidgetBase::unk_Slot27 (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
 | 2 | `004ff600` | 5821 | 2 | 6 | 4 | script | thiscall | FUN_004ff600 |  |
 | 3 | `004fa2a0` | 3847 | 4 | 3 | 3 | formats | cdecl | FUN_004fa2a0 |  |
 | 4 | `0045ab00` | 3987 | 2 | 21 | 2 | cine | thiscall | FUN_0045ab00 |  |
-| 5 | `0078fa10` | 3731 | 1 | 0 | 1 | game | thiscall | FUN_0078fa10 |  |
-| 6 | `006fe7e0` | 1206 | 17 | 16 | 1 | game | cdecl | FUN_006fe7e0 |  |
-| 7 | `0043cc10` | 2045 | 5 | 9 | 1 | game | thiscall | FUN_0043cc10 |  |
-| 8 | `00735970` | 2879 | 2 | 17 | 1 | game | cdecl | FUN_00735970 |  |
-| 9 | `006cb060` | 2024 | 5 | 28 | 1 | game | cdecl | FUN_006cb060 | IS NOT |
+| 5 | `0078fa10` | 3731 | 1 | 0 | 1 | game | thiscall | 0x78FA10 Game_LerpKeyframeParams_guess |  |
+| 6 | `006fe7e0` | 1206 | 17 | 16 | 1 | game | cdecl | 0x6FE7E0 Markup_GetNormal |  |
+| 7 | `0043cc10` | 2045 | 5 | 9 | 1 | game | thiscall | 0x43CC10 AnimLayer_AdvanceAndFireEvents |  |
+| 8 | `00735970` | 2879 | 2 | 17 | 1 | game | cdecl | 0x735970 Ledge_Lookahead |  |
+| 9 | `006cb060` | 2024 | 5 | 28 | 1 | game | cdecl | 0x6CB060 Gear_HandleEvent_guess | IS NOT |
 | 10 | `00500cd0` | 6105 | 1 | 7 | 4 | script | thiscall | FUN_00500cd0 |  |
 | 11 | `0046a1d0` | 2443 | 5 | 6 | 2 | collision | cdecl | FUN_0046a1d0 |  |
 | 12 | `005b0f60` | 1196 | 22 | 8 | 2 | script | thiscall | FUN_005b0f60 |  |
 | 13 | `0049bf70` | 1710 | 6 | 0 | 1 | render | cdecl | FUN_0049bf70 |  |
-| 14 | `0049da10` | 686 | 41 | 5 | 1 | anim | thiscall | FUN_0049da10 |  |
-| 15 | `005b0110` | 694 | 59 | 6 | 2 | script | thiscall | FUN_005b0110 |  |
+| 14 | `0049da10` | 686 | 41 | 5 | 1 | anim | thiscall | 0x49DA10 Quat_FromVectorToVector |  |
+| 15 | `005b0110` | 694 | 59 | 6 | 2 | script | thiscall | 0x5B0110 UISlider::UISlider |  |
 | 16 | `0053d3f0` | 3003 | 2 | 10 | 2 | fx | cdecl | FUN_0053d3f0 | PCSurface@cdc@@ |
-| 17 | `004c9410` | 3115 | 3 | 9 | 3 | script | thiscall | FUN_004c9410 |  |
-| 18 | `005b0890` | 515 | 64 | 9 | 1 | script | thiscall | FUN_005b0890 |  |
+| 17 | `004c9410` | 3115 | 3 | 9 | 3 | script | thiscall | 0x4C9410 UIMenu_BuildWidgetsVariantB |  |
+| 18 | `005b0890` | 515 | 64 | 9 | 1 | script | thiscall | 0x5B0890 UIText::UIText |  |
 | 19 | `00532f30` | 3579 | 1 | 13 | 2 | fx | cdecl | FUN_00532f30 |  |
-| 20 | `004361c0` | 3510 | 1 | 11 | 2 | game | thiscall | FUN_004361c0 |  |
-| 21 | `005c3aa0` | 443 | 74 | 4 | 1 | game | thiscall | FUN_005c3aa0 |  |
+| 20 | `004361c0` | 3510 | 1 | 11 | 2 | game | thiscall | 0x4361C0 Anim_AccumulateBlendedPose |  |
+| 21 | `005c3aa0` | 443 | 74 | 4 | 1 | game | thiscall | 0x5C3AA0 MarkUp_GetSegmentEnds |  |
 | 22 | `006615a0` | 2353 | 3 | 19 | 2 | game | thiscall | FUN_006615a0 | ground old |
-| 23 | `005ad590` | 960 | 23 | 6 | 2 | script | thiscall | FUN_005ad590 |  |
+| 23 | `005ad590` | 960 | 23 | 6 | 2 | script | thiscall | 0x5AD590 UIWidgetBase::UIWidgetBase |  |
 | 24 | `0056dfd0` | 3249 | 3 | 21 | 4 | script | thiscall | FUN_0056dfd0 |  |
 | 25 | `005dc170` | 2553 | 1 | 17 | 1 | game | thiscall | FUN_005dc170 | attachment |
-| 26 | `004cb0c0` | 3122 | 2 | 9 | 3 | script | thiscall | FUN_004cb0c0 |  |
-| 27 | `004c8760` | 3058 | 2 | 9 | 3 | script | thiscall | FUN_004c8760 |  |
+| 26 | `004cb0c0` | 3122 | 2 | 9 | 3 | script | thiscall | 0x4CB0C0 UIMenu_BuildWidgetsVariantC |  |
+| 27 | `004c8760` | 3058 | 2 | 9 | 3 | script | thiscall | 0x4C8760 UIMenu_BuildWidgetsVariantA |  |
 | 28 | `0054a510` | 2478 | 1 | 9 | 1 | fx | thiscall | FUN_0054a510 |  |
 | 29 | `00736860` | 2005 | 2 | 6 | 1 | game | cdecl | FUN_00736860 |  |
-| 30 | `005ada20` | 926 | 13 | 1 | 1 | script | thiscall | FUN_005ada20 (cdc::UIPDAMapWidget / cdc::UIWidgetBase) |  |
+| 30 | `005ada20` | 926 | 13 | 1 | 1 | script | thiscall | 0x5ADA20 cdc::UIWidgetBase::CopyProperties_guess (cdc::UIPDAMapWidget / cdc::UIWidgetBase) |  |
 | 31 | `0056ff40` | 2444 | 1 | 7 | 1 | formats | thiscall | FUN_0056ff40 |  |
 | 32 | `004ed7c0` | 1753 | 5 | 8 | 2 | physics | thiscall | FUN_004ed7c0 |  |
 | 33 | `00533d30` | 2407 | 1 | 17 | 1 | fx | cdecl | FUN_00533d30 |  |
 | 34 | `005ea630` | 2351 | 1 | 8 | 1 | collision | cdecl | FUN_005ea630 |  |
-| 35 | `006b1cc0` | 2349 | 1 | 9 | 1 | game | thiscall | FUN_006b1cc0 |  |
+| 35 | `006b1cc0` | 2349 | 1 | 9 | 1 | game | thiscall | 0x6B1CC0 Rope_CastAgainstBodies |  |
 | 36 | `00572db0` | 1028 | 15 | 6 | 2 | script | thiscall | FUN_00572db0 |  |
 | 37 | `005689e0` | 2796 | 2 | 16 | 3 | script | thiscall | FUN_005689e0 |  |
 | 38 | `0074a1c0` | 1804 | 4 | 9 | 2 | game | cdecl | FUN_0074a1c0 |  |
-| 39 | `007b6d00` | 3174 | 0 | 2 | 1 | script | thiscall | FUN_007b6d00 (NsUIScreen_ScriptType) |  |
-| 40 | `005aedb0` | 482 | 63 | 10 | 2 | script | thiscall | FUN_005aedb0 |  |
-| 41 | `004358e0` | 1158 | 6 | 6 | 1 | game | cdecl | FUN_004358e0 |  |
-| 42 | `00727100` | 1530 | 3 | 10 | 1 | game | cdecl | FUN_00727100 |  |
+| 39 | `007b6d00` | 3174 | 0 | 2 | 1 | script | thiscall | 0x7B6D00 NsUIScreen_ScriptType::RegisterNatives (NsUIScreen_ScriptType) |  |
+| 40 | `005aedb0` | 482 | 63 | 10 | 2 | script | thiscall | 0x5AEDB0 cdc::UIDebugText::UIDebugText |  |
+| 41 | `004358e0` | 1158 | 6 | 6 | 1 | game | cdecl | 0x4358E0 Anim_GetRootDisplacement |  |
+| 42 | `00727100` | 1530 | 3 | 10 | 1 | game | cdecl | 0x727100 Markup_SweepFlight |  |
 | 43 | `00447130` | 2699 | 1 | 15 | 2 | formats | cdecl | FUN_00447130 |  |
-| 44 | `005af760` | 519 | 53 | 6 | 2 | script | thiscall | FUN_005af760 |  |
+| 44 | `005af760` | 519 | 53 | 6 | 2 | script | thiscall | 0x5AF760 cdc::UIMeter::UIMeter |  |
 | 45 | `0056ec90` | 4269 | 1 | 18 | 5 | script | thiscall | FUN_0056ec90 |  |
 | 46 | `004e9610` | 718 | 16 | 1 | 1 | physics | thiscall | FUN_004e9610 |  |
-| 47 | `004ca460` | 3138 | 1 | 9 | 3 | script | thiscall | FUN_004ca460 |  |
+| 47 | `004ca460` | 3138 | 1 | 9 | 3 | script | thiscall | 0x4CA460 Script_BuildUIGroupFromDataA_guess |  |
 | 48 | `00445ba0` | 3093 | 1 | 21 | 3 | script | fastcall | FUN_00445ba0 |  |
-| 49 | `005b0b70` | 486 | 55 | 7 | 2 | script | thiscall | FUN_005b0b70 |  |
-| 50 | `0053e320` | 3080 | 1 | 26 | 3 | game | cdecl | FUN_0053e320 |  |
-| 51 | `004cbd30` | 3074 | 1 | 9 | 3 | script | thiscall | FUN_004cbd30 |  |
+| 49 | `005b0b70` | 486 | 55 | 7 | 2 | script | thiscall | 0x5B0B70 cdc::UITextEntry::UITextEntry |  |
+| 50 | `0053e320` | 3080 | 1 | 26 | 3 | game | cdecl | 0x53E320 FxEmitter_UpdateLightParams |  |
+| 51 | `004cbd30` | 3074 | 1 | 9 | 3 | script | thiscall | 0x4CBD30 Script_BuildUIGroupFromDataB_guess |  |
 | 52 | `00773540` | 1280 | 4 | 3 | 1 | render | cdecl | FUN_00773540 |  |
 | 53 | `00726690` | 2500 | 1 | 8 | 2 | game | cdecl | FUN_00726690 |  |
 | 54 | `005b8100` | 1736 | 3 | 15 | 2 | formats | thiscall | FUN_005b8100 |  |
-| 55 | `0049cd40` | 193 | 205 | 1 | 1 | game | thiscall | FUN_0049cd40 |  |
-| 56 | `005e6d40` | 1583 | 2 | 13 | 1 | game | thiscall | FUN_005e6d40 (CombatCamera) |  |
+| 55 | `0049cd40` | 193 | 205 | 1 | 1 | game | thiscall | 0x49CD40 Quat_RotateVector |  |
+| 56 | `005e6d40` | 1583 | 2 | 13 | 1 | game | thiscall | 0x5E6D40 CombatCamera::Update_guess (CombatCamera) |  |
 | 57 | `0066bcc0` | 1208 | 7 | 23 | 2 | script | thiscall | FUN_0066bcc0 |  |
-| 58 | `005d1cd0` | 1578 | 2 | 21 | 1 | scene | cdecl | FUN_005d1cd0 | Loaded unit: %s |
+| 58 | `005d1cd0` | 1578 | 2 | 21 | 1 | scene | cdecl | 0x5D1CD0 Scene_LoadUnit | Loaded unit: %s |
 | 59 | `00549ef0` | 1561 | 2 | 10 | 1 | fx | fastcall | FUN_00549ef0 |  |
-| 60 | `005a3960` | 697 | 14 | 8 | 1 | script | thiscall | FUN_005a3960 (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
+| 60 | `005a3960` | 697 | 14 | 8 | 1 | script | thiscall | 0x5A3960 cdc::UIWidgetBase::VSlot46_unk (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
 | 61 | `00703b50` | 2352 | 1 | 16 | 2 | game | fastcall | FUN_00703b50 |  |
-| 62 | `0049d720` | 307 | 73 | 1 | 1 | game | thiscall | FUN_0049d720 |  |
+| 62 | `0049d720` | 307 | 73 | 1 | 1 | game | thiscall | 0x49D720 Quat_FromMatrix |  |
 | 63 | `00567620` | 935 | 11 | 13 | 2 | script | thiscall | FUN_00567620 |  |
-| 64 | `00471c90` | 2288 | 1 | 11 | 2 | physics | cdecl | FUN_00471c90 |  |
+| 64 | `00471c90` | 2288 | 1 | 11 | 2 | physics | cdecl | 0x471C90 MultibodySystem_SolveStep_guess |  |
 | 65 | `005f53b0` | 1594 | 3 | 7 | 2 | game | thiscall | FUN_005f53b0 |  |
 | 66 | `004de560` | 1801 | 1 | 1 | 1 | physics | thiscall | FUN_004de560 |  |
-| 67 | `005088a0` | 2216 | 1 | 23 | 2 | render | thiscall | FUN_005088a0 |  |
+| 67 | `005088a0` | 2216 | 1 | 23 | 2 | render | thiscall | 0x5088A0 Render_CreateTextureObject_guess |  |
 | 68 | `00409970` | 1188 | 9 | 2 | 3 | game | cdecl | FUN_00409970 |  |
-| 69 | `00518970` | 1113 | 4 | 9 | 1 | fx | stdcall | FUN_00518970 |  |
-| 70 | `0049b650` | 292 | 70 | 0 | 1 | cine | cdecl | FUN_0049b650 |  |
+| 69 | `00518970` | 1113 | 4 | 9 | 1 | fx | stdcall | 0x518970 Fx_DrawQuad_guess |  |
+| 70 | `0049b650` | 292 | 70 | 0 | 1 | cine | cdecl | 0x49B650 Matrix_Multiply4x4_guess |  |
 | 71 | `006b25f0` | 1737 | 1 | 12 | 1 | game | thiscall | FUN_006b25f0 |  |
-| 72 | `00706770` | 1725 | 1 | 6 | 1 | game | cdecl | FUN_00706770 |  |
+| 72 | `00706770` | 1725 | 1 | 6 | 1 | game | cdecl | 0x706770 MarkUp_BuildBoxDiagonal_guess |  |
 | 73 | `005ebd90` | 1408 | 2 | 3 | 1 | game | thiscall | FUN_005ebd90 |  |
-| 74 | `005afae0` | 469 | 41 | 4 | 2 | script | thiscall | FUN_005afae0 |  |
-| 75 | `0059f9d0` | 2431 | 0 | 4 | 1 | script | thiscall | FUN_0059f9d0 (cdc::UISlider) |  |
-| 76 | `006ebef0` | 799 | 8 | 5 | 1 | game | cdecl | FUN_006ebef0 |  |
-| 77 | `007020e0` | 831 | 7 | 4 | 1 | game | cdecl | FUN_007020e0 |  |
+| 74 | `005afae0` | 469 | 41 | 4 | 2 | script | thiscall | 0x5AFAE0 cdc::UINGAPoly::UINGAPoly |  |
+| 75 | `0059f9d0` | 2431 | 0 | 4 | 1 | script | thiscall | 0x59F9D0 cdc::UISlider::Method33 (cdc::UISlider) |  |
+| 76 | `006ebef0` | 799 | 8 | 5 | 1 | game | cdecl | 0x6EBEF0 MarkUp_ComputeBox |  |
+| 77 | `007020e0` | 831 | 7 | 4 | 1 | game | cdecl | 0x7020E0 Camera_ProjectPointToScreenVisible_guess |  |
 | 78 | `006a5dd0` | 497 | 21 | 5 | 1 | game | cdecl | FUN_006a5dd0 |  |
 | 79 | `00464b40` | 2045 | 1 | 6 | 2 | game | fastcall | FUN_00464b40 |  |
-| 80 | `005a3030` | 1146 | 3 | 9 | 1 | script | thiscall | FUN_005a3030 (cdc::UIModel) |  |
-| 81 | `005b1490` | 584 | 23 | 6 | 2 | script | thiscall | FUN_005b1490 |  |
+| 80 | `005a3030` | 1146 | 3 | 9 | 1 | script | thiscall | 0x5A3030 cdc::UIModel::Method46 (cdc::UIModel) |  |
+| 81 | `005b1490` | 584 | 23 | 6 | 2 | script | thiscall | 0x5B1490 cdc::UIMenuEnumItem::UIMenuEnumItem |  |
 | 82 | `0047be90` | 1964 | 2 | 5 | 3 | collision | cdecl | FUN_0047be90 |  |
 | 83 | `006b7710` | 2278 | 2 | 30 | 4 | physics | thiscall | FUN_006b7710 |  |
 | 84 | `00635150` | 1260 | 4 | 3 | 2 | script | cdecl | FUN_00635150 |  |
-| 85 | `00437ba0` | 2383 | 1 | 3 | 3 | game | thiscall | FUN_00437ba0 |  |
-| 86 | `005a2660` | 1119 | 3 | 5 | 1 | script | thiscall | FUN_005a2660 (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
-| 87 | `005b7720` | 2235 | 0 | 8 | 1 | formats | thiscall | FUN_005b7720 (MonitorDrawable / cdc::InstanceDrawable) |  |
+| 85 | `00437ba0` | 2383 | 1 | 3 | 3 | game | thiscall | 0x437BA0 AnimLayer_ComputeBlendWeights |  |
+| 86 | `005a2660` | 1119 | 3 | 5 | 1 | script | thiscall | 0x5A2660 cdc::UIWidgetBase::HitTest_guess (cdc::ScriptUIScreen / cdc::UIBitmap / cdc::UIButton / ...) |  |
+| 87 | `005b7720` | 2235 | 0 | 8 | 1 | formats | thiscall | 0x5B7720 cdc::InstanceDrawable::Draw_guess (MonitorDrawable / cdc::InstanceDrawable) |  |
 | 88 | `004714d0` | 1919 | 2 | 12 | 3 | physics | cdecl | FUN_004714d0 |  |
 | 89 | `007128e0` | 1911 | 2 | 18 | 3 | game | cdecl | FUN_007128e0 |  |
-| 90 | `007b5490` | 2200 | 0 | 2 | 1 | script | thiscall | FUN_007b5490 (NsLaraBase_ScriptType) |  |
-| 91 | `00653bb0` | 319 | 46 | 4 | 1 | game | thiscall | FUN_00653bb0 |  |
+| 90 | `007b5490` | 2200 | 0 | 2 | 1 | script | thiscall | 0x7B5490 NsLaraBase_ScriptType::RegisterNatives_guess (NsLaraBase_ScriptType) |  |
+| 91 | `00653bb0` | 319 | 46 | 4 | 1 | game | thiscall | 0x653BB0 EnemyTarget_GetPosition_guess |  |
 | 92 | `006a3790` | 1927 | 1 | 14 | 2 | game | thiscall | FUN_006a3790 |  |
 | 93 | `004edeb0` | 820 | 10 | 7 | 2 | physics | thiscall | FUN_004edeb0 |  |
-| 94 | `00646870` | 961 | 7 | 4 | 2 | script | cdecl | FUN_00646870 | ballistic |
+| 94 | `00646870` | 961 | 7 | 4 | 2 | script | cdecl | 0x646870 Enemy_BallisticUpdate_guess | ballistic |
 | 95 | `006292d0` | 1082 | 3 | 12 | 1 | game | cdecl | FUN_006292d0 |  |
-| 96 | `005ab9e0` | 1902 | 1 | 21 | 2 | formats | cdecl | FUN_005ab9e0 |  |
+| 96 | `005ab9e0` | 1902 | 1 | 21 | 2 | formats | cdecl | 0x5AB9E0 Platform_UpdateFrame_guess |  |
 | 97 | `004cee50` | 1890 | 1 | 13 | 2 | script | thiscall | FUN_004cee50 |  |
 | 98 | `00621cf0` | 478 | 19 | 11 | 1 | game | cdecl | FUN_00621cf0 |  |
 | 99 | `0046b9c0` | 745 | 7 | 2 | 1 | physics | cdecl | FUN_0046b9c0 |  |
-| 100 | `00623fb0` | 1172 | 4 | 16 | 2 | script | cdecl | FUN_00623fb0 | PanicDive |
+| 100 | `00623fb0` | 1172 | 4 | 16 | 2 | script | cdecl | 0x623FB0 Enemy_TryPanicDive_guess | PanicDive |
 
 Changes against the first pass: entries that were cited since (by the audit docs) left the list (e.g. the former
 #1 0x43F7F0 and #2 0x46E460, now Named-only), and the root set shrank to 1 302 because new doc citations moved a
 few cited functions' majority area outside the root areas; resolved virtual edges add callers to UI script
 classes (`cdc::ScriptUIScreen` family, now #1 and #60 with only virtual callers, and #86) and pull in
-`CombatCamera` slot 0x5E6D40 (2 virtual callers, no direct one).
+`CombatCamera` slot 0x5E6D40 CombatCamera::Update_guess (2 virtual callers, no direct one).
 
 ## Verification sample (instruction level)
 
@@ -480,55 +482,55 @@ claims; decompiler output was not used as proof. The 22 functions below carry `c
 
 | Address | Repo claim (citation) | Instructions | Verdict |
 |---|---|---|---|
-| 0x5DA230 `GAMELOOP_UpdateTime` | 6-frame moving average of the frame delta, clamp 66 666 µs (docs/re/TIMING.md:51) | calls 0x597F10; 6-entry ring at 0xE7EE10 indexed `mod 6` (`idiv 6`), 5-iteration sum; `cmp $0x1046a` / `mov $0x1046a` (= 66 666) | agrees |
-| 0x5E0190 `MainG2` | loop `MAIN_ProcessMainState(0xE7ED60, 0xE7F088)`; `STREAM_PollLoadQueue`; `MainG2_PlatformUpdate` until 0xE7ED6C set (docs/re/STARTUP.md:40) | `push $0xe7f088; push $0xe7ed60; call 0x5e0090`; `call 0x5c1da0`; `call 0x47afd0`; `cmpl $0,0xe7ed6c; je` loop; also leaves when 0x47AFD0 returns 0 | agrees (the second exit, platform update returning false, is also in docs as "returns false on quit") |
-| 0x597E90 `TIMER_SampleMicroseconds` | QPC × 1 000 000 / QPF (docs/re/TIMING.md:12) | two IAT calls (QPC/QPF), `push $0xf4240` into `__allmul` 0x8145B0, then `__alldiv` 0x816940 | agrees |
-| 0x69DA80 sea waves | Σ hᵢ(sin(…) − 1) via CRT sin 0x813680 (docs/GAMEPLAY.md:1671, CHANGELOG 0.50.0) | four `call 0x813680`; 0x813680 = MSVC `_CIsin` shape (SSE2 dispatch `jmp 0x81cb40`, x87 path `fsin` at 0x8136ED) | agrees; FID did not name 0x813680 |
-| 0x4EFB20 body integration | `v *= 1 − dt × damping`, damping at body +0x154 / +0x158 (src/physics/Physics.cpp:731) | `fld1`, `fsub` of `dt × [edi+0x154]`, clamp to [0, 1], `mulps` into linear velocity +0xA0; same with `[edi+0x158]` for angular | agrees (the factor is clamped to 0..1; irrelevant for 0.01/frame) |
-| 0x57CE50 SCMD interpreter | switch on the opcode, `case = op − 1` (CHANGELOG, docs/ROADMAP.md:53) | opcode = word >> 24, per-opcode counter at 0xCC4B58, `add $-1`, `cmp $0x84; ja`, `jmp *0x57e52c(,%eax,4)` (133 cases) | agrees |
-| 0x6F1790 fall-damage curve | 0 up to t1, linear to 500 at t2, to 1000 at t3 (docs/GAMEPLAY.md:262) | pure x87 piecewise-linear of its stack args: above t3 → max, t2..t3 and t1..t2 lerps with a 0.5 × max knee (constant 0x8413C0), below t1 → 0 | agrees (the +0x4C/+0x50/+0x54 reads are in the caller) |
-| 0x7594C0 wall-jump check | returns 0 when the query has flag 0x80, else 1/2 (tests/selftests/chimney_floor_jumps.json:5, docs/GAMEPLAY.md:2868) | `testb $0x80,0x2c(%eax)` → `xor %eax,%eax; ret`; exits `mov $2` and `mov $1` | agrees |
-| 0x5570F0 Save Game | buffers every live instance via 0x5568C0 (docs/GAMEPLAY.md:3935) | `call 0x5568c0` then 0x555BE0 | agrees |
-| 0x6AD070 water volume update | gathers primitives via 0x4DEE60 (docs/GAMEPLAY.md:1681) | contains `call 0x4dee60` | agrees |
+| 0x5DA230 `GAMELOOP_UpdateTime` | 6-frame moving average of the frame delta, clamp 66 666 µs (docs/re/TIMING.md:51) | calls 0x597F10 TIMER_GetTimeMicroseconds; 6-entry ring at 0xE7EE10 g_frameDeltaRing indexed `mod 6` (`idiv 6`), 5-iteration sum; `cmp $0x1046a` / `mov $0x1046a` (= 66 666) | agrees |
+| 0x5E0190 `MainG2` | loop `MAIN_ProcessMainState(0xE7ED60, 0xE7F088)`; `STREAM_PollLoadQueue`; `MainG2_PlatformUpdate` until 0xE7ED6C g_MainTrackerDone set (docs/re/STARTUP.md:40) | `push $0xe7f088; push $0xe7ed60; call 0x5e0090`; `call 0x5c1da0`; `call 0x47afd0`; `cmpl $0,0xe7ed6c; je` loop; also leaves when 0x47AFD0 returns 0 | agrees (the second exit, platform update returning false, is also in docs as "returns false on quit") |
+| 0x597E90 `TIMER_SampleMicroseconds` | QPC × 1 000 000 / QPF (docs/re/TIMING.md:12) | two IAT calls (QPC/QPF), `push $0xf4240` into `__allmul` 0x8145B0, then `__alldiv` 0x816940 __aulldiv | agrees |
+| 0x69DA80 Water_GetWaveHeight sea waves | Σ hᵢ(sin(…) − 1) via CRT sin 0x813680 CRT_CIsin (docs/GAMEPLAY.md:1671, CHANGELOG 0.50.0) | four `call 0x813680`; 0x813680 = MSVC `_CIsin` shape (SSE2 dispatch `jmp 0x81cb40`, x87 path `fsin` at 0x8136ED) | agrees; FID did not name 0x813680 |
+| 0x4EFB20 PhysBody_Integrate body integration | `v *= 1 − dt × damping`, damping at body +0x154 / +0x158 (src/physics/Physics.cpp:731) | `fld1`, `fsub` of `dt × [edi+0x154]`, clamp to [0, 1], `mulps` into linear velocity +0xA0; same with `[edi+0x158]` for angular | agrees (the factor is clamped to 0..1; irrelevant for 0.01/frame) |
+| 0x57CE50 ScriptExec_Interpret SCMD interpreter | switch on the opcode, `case = op − 1` (CHANGELOG, docs/ROADMAP.md:53) | opcode = word >> 24, per-opcode counter at 0xCC4B58 g_ScriptOpcodeCounters, `add $-1`, `cmp $0x84; ja`, `jmp *0x57e52c(,%eax,4)` (133 cases) | agrees |
+| 0x6F1790 FallDamage_Curve fall-damage curve | 0 up to t1, linear to 500 at t2, to 1000 at t3 (docs/GAMEPLAY.md:262) | pure x87 piecewise-linear of its stack args: above t3 → max, t2..t3 and t1..t2 lerps with a 0.5 × max knee (constant 0x8413C0 kHalfD), below t1 → 0 | agrees (the +0x4C/+0x50/+0x54 reads are in the caller) |
+| 0x7594C0 WallJump_Probe wall-jump check | returns 0 when the query has flag 0x80, else 1/2 (tests/selftests/chimney_floor_jumps.json:5, docs/GAMEPLAY.md:2868) | `testb $0x80,0x2c(%eax)` → `xor %eax,%eax; ret`; exits `mov $2` and `mov $1` | agrees |
+| 0x5570F0 SAVE_SaveGame Save Game | buffers every live instance via 0x5568C0 SAVE_BufferAll (docs/GAMEPLAY.md:3935) | `call 0x5568c0` then 0x555BE0 SAVE_WriteGameState | agrees |
+| 0x6AD070 WaterVolume_UpdateContents water volume update | gathers primitives via 0x4DEE60 PhysPrimitive_ApplyBuoyancy (docs/GAMEPLAY.md:1681) | contains `call 0x4dee60` | agrees |
 | 0x473840 `InitArchive` | sets the archive spec mask to 1, opens BIGFILE (docs/re/FILESYSTEM.md:21, docs/formats/CONTAINERS.md:42) | `call 0x4737f0` (MultiFileSystem ctor), `movl $0x1,0x8(%eax)`, `call 0x4730b0` (`ArchiveFileSystem_Open`), `ERROR_Fatal` 0x596CB0 on failure | agrees |
 
 ### Second pass (camera, climbing, wall jump, combat, AI, save, UI)
 
 | Address | Repo claim (citation) | Instructions | Verdict |
 |---|---|---|---|
-| 0x5E2950 camera FOV | FOV mode 0 spline FOV, 1 towards fovTo, 2 back from fovFrom (src/game/Camera.cpp:40) | thiscall; `mov eax,[esi+0x19C]`, `cmp eax,1` → t = `[esi+0x194] / [esi+0x198]` clamped to ≤ 1 (`fld1`/`fcom`), lerp from `[esi+0x190]`; `cmp eax,2` → same t via helper 0x5E26B0; else the spline value | agrees |
-| 0x5E2CA0 camera done | dispatchers are told once, the camera holds its pose (src/game/Camera.cpp:220) | guard `cmp byte [esi+0x1A0],0; jne ret`; either CameraManager (getter 0x5E7770) slot 20 `call [edx+0x50]` with (1, 0) or `0x775A30` + dispatch `0x77A3D0` on `[0xFAE874]`; then `mov byte [esi+0x1A0],1` | agrees (one-shot flag +0x1A0) |
-| 0x5D6F00 markup validation | 0x8000 (free-climb) markup is disabled unless it has exactly 3 points (src/game/Climb.cpp:81) | stdcall `ret 4`; `eax = [[ecx+0x58]] − 1`; tail: `test edx,0x8000; je; cmp eax,2; je` else `or edx,0x80000000` into `[ecx+0x28]` | agrees; caveat: with flag 0x8000000 also set the count is decremented once more first |
-| 0x707C60 hold → root | Lara's root at hold point 0 − 158.025 z (src/game/Climb.cpp:81) | copies a 16-byte point into `[esi]`, `fld [esi+8]; fsub qword [0x85DFC8]` (= 158.025); also uses 237.0375 (0x85DFC4, the wide-stance step) and 31.605 | agrees |
-| 0x5D3BA0 wall face test | a terrain face with client flag 0x80 is no wall (src/game/WallJump.cpp:45) | type 3: `movzx ecx, byte [face+0xE]; and ecx,0x80`; type 5: `[[+0x18]+4]+0x30 & 0x10`; `test cl,0x90` → 0 else 1 | agrees (plus a type-5 case on flag 0x10 the comment does not mention) |
-| 0x63C9B0 hit message | hit message 0x11C built by 0x63C9B0, +0x50 damage class, +0x64 damage type (src/game/Combat.hpp:55) | `push 0x80; call 0x5C0B10` (allocate), stores args into +0x30..+0x72 incl. `[eax+0x50]` and `[eax+0x64]`; caller 0x5D3C90: `call 0x63c9b0; push eax; push 0x11c; push esi; call 0x5b3750` | agrees (the id is pushed by the caller) |
-| 0x5D9E50 difficulty index | returns 1 (src/game/Combat.hpp:35, docs/GAMEPLAY.md:4051) | `fld [0x8AB648]; call 0x814D20` (float → int), `cmp eax,3; jne; mov eax,1`; 0x8AB648 holds 1.0f in the file and has no direct writer | agrees: returns (int) 1.0f = 1 (3 would also map to 1) |
-| 0x60EF50 / 0x617EE0 enemy ragdoll | ragdoll when fewer than 6 are live (0x617EE0 → 0x60EF50 → 0x4F1920) (src/game/ai/Enemy.cpp:1129) | 0x60EF50: `cmp dword [0xE91FE0],6; jge fail`, `call 0x4f1920`, on success `mov [eax*4+0xE91FE4],esi; inc` count; 0x617EE0: thiscall `ret 4`, skips when `[esi+0x374]` bit 8 or 9, `call 0x60ef50`, `or [esi+0x374],0x100` | agrees |
-| 0x5DB6A0 collect reward | sets bit n of the saved set at +0x3ED90 and counts found at +0x3EE90 (src/game/Progress.hpp:86) | `shl edx,cl`; `test [ecx+eax*4+0x3ED90],edx` / `or [ecx+eax*4+0x3ED90],edx`; `add dword [edx+ecx*4+0x3EE90],1`; `call 0x5d5f80` | agrees |
-| 0x476D80 key-name colour | sets 0x7D6932 with alpha kept (src/ui/Ui.cpp:96) | on char 0x1B (`cmp eax,0x1b`), toggles a flag, `and ecx,0xff000000; add ecx,0x7d6932; mov [0x9CE6C0],ecx` | agrees |
+| 0x5E2950 AutoSplineCamera_UpdateFov camera FOV | FOV mode 0 spline FOV, 1 towards fovTo, 2 back from fovFrom (src/game/Camera.cpp:40) | thiscall; `mov eax,[esi+0x19C]`, `cmp eax,1` → t = `[esi+0x194] / [esi+0x198]` clamped to ≤ 1 (`fld1`/`fcom`), lerp from `[esi+0x190]`; `cmp eax,2` → same t via helper 0x5E26B0 Math_IsNearZero; else the spline value | agrees |
+| 0x5E2CA0 AutoSplineCamera_NotifyDone camera done | dispatchers are told once, the camera holds its pose (src/game/Camera.cpp:220) | guard `cmp byte [esi+0x1A0],0; jne ret`; either CameraManager (getter 0x5E7770 CameraManager_Get) slot 20 `call [edx+0x50]` with (1, 0) or `0x775A30` Variant_SetValue_guess + dispatch `0x77A3D0` NsDispatcherList_NotifyCameraSplineDone on `[0xFAE874]`; then `mov byte [esi+0x1A0],1` | agrees (one-shot flag +0x1A0) |
+| 0x5D6F00 Markup_DisableBadPointCount markup validation | 0x8000 (free-climb) markup is disabled unless it has exactly 3 points (src/game/Climb.cpp:81) | stdcall `ret 4`; `eax = [[ecx+0x58]] − 1`; tail: `test edx,0x8000; je; cmp eax,2; je` else `or edx,0x80000000` into `[ecx+0x28]` | agrees; caveat: with flag 0x8000000 also set the count is decremented once more first |
+| 0x707C60 FreeClimb_RootFromHold hold → root | Lara's root at hold point 0 − 158.025 z (src/game/Climb.cpp:81) | copies a 16-byte point into `[esi]`, `fld [esi+8]; fsub qword [0x85DFC8]` (= 158.025); also uses 237.0375 (0x85DFC4 kWideStanceStep_237_0375, the wide-stance step) and 31.605 | agrees |
+| 0x5D3BA0 WallJump_FaceIsWall wall face test | a terrain face with client flag 0x80 is no wall (src/game/WallJump.cpp:45) | type 3: `movzx ecx, byte [face+0xE]; and ecx,0x80`; type 5: `[[+0x18]+4]+0x30 & 0x10`; `test cl,0x90` → 0 else 1 | agrees (plus a type-5 case on flag 0x10 the comment does not mention) |
+| 0x63C9B0 HitMessage_Build hit message | hit message 0x11C built by 0x63C9B0, +0x50 damage class, +0x64 damage type (src/game/Combat.hpp:55) | `push 0x80; call 0x5C0B10` (allocate), stores args into +0x30..+0x72 incl. `[eax+0x50]` and `[eax+0x64]`; caller 0x5D3C90 INSTANCE_PostTypedDamageHit: `call 0x63c9b0; push eax; push 0x11c; push esi; call 0x5b3750` | agrees (the id is pushed by the caller) |
+| 0x5D9E50 GetDifficultyIndex difficulty index | returns 1 (src/game/Combat.hpp:35, docs/GAMEPLAY.md:4051) | `fld [0x8AB648]; call 0x814D20` (float → int), `cmp eax,3; jne; mov eax,1`; 0x8AB648 g_DifficultyDamageScale holds 1.0f in the file and has no direct writer | agrees: returns (int) 1.0f = 1 (3 would also map to 1) |
+| 0x60EF50 Enemy_TryStartRagdoll / 0x617EE0 Enemy_DeathRagdollOnce enemy ragdoll | ragdoll when fewer than 6 are live (0x617EE0 → 0x60EF50 → 0x4F1920 Ragdoll_Build) (src/game/ai/Enemy.cpp:1129) | 0x60EF50: `cmp dword [0xE91FE0],6; jge fail`, `call 0x4f1920`, on success `mov [eax*4+0xE91FE4],esi; inc` count; 0x617EE0: thiscall `ret 4`, skips when `[esi+0x374]` bit 8 or 9, `call 0x60ef50`, `or [esi+0x374],0x100` | agrees |
+| 0x5DB6A0 Rewards_Collect collect reward | sets bit n of the saved set at +0x3ED90 and counts found at +0x3EE90 (src/game/Progress.hpp:86) | `shl edx,cl`; `test [ecx+eax*4+0x3ED90],edx` / `or [ecx+eax*4+0x3ED90],edx`; `add dword [edx+ecx*4+0x3EE90],1`; `call 0x5d5f80` | agrees |
+| 0x476D80 Text_DrawKeyHighlight key-name colour | sets 0x7D6932 with alpha kept (src/ui/Ui.cpp:96) | on char 0x1B (`cmp eax,0x1b`), toggles a flag, `and ecx,0xff000000; add ecx,0x7d6932; mov [0x9CE6C0],ecx` | agrees |
 
-Not confirmed this pass: `src/game/Grapple.cpp:23` says 0x746F60 reads player-data +0x9C8 / +0x9CC; no
-displacement 0x9C8 or 0x9CC occurs in 0x746F60's body (the reads may go through a helper or a different base).
+Not confirmed this pass: `src/game/Grapple.cpp:23` says 0x746F60 PlayerGrapple_UpdateFreeSwing reads player-data +0x9C8 / +0x9CC; no
+displacement 0x9C8 or 0x9CC occurs in 0x746F60 PlayerGrapple_UpdateFreeSwing's body (the reads may go through a helper or a different base).
 Left as an open check, not a disagreement.
 
 Disagreements and naming notes from the first pass:
 
-- 0x67ED20 is slot 7 of `EnemyState_RegenerateDeath`'s vftable; `src/game/ai/Enemy.hpp:87` and
+- 0x67ED20 EnemyState_RegenerateDeath_vf7 is slot 7 of `EnemyState_RegenerateDeath`'s vftable; `src/game/ai/Enemy.hpp:87` and
   docs/GAMEPLAY.md call it "EnemyRegenerateData". The string `EnemyRegenerateData` is referenced by the
-  neighbouring 0x67ECF0 and 0x682460, so the repo's label is the record's type name, not the function's.
+  neighbouring 0x67ECF0 EnemyState_RegenerateDeath::CanEnter_guess and 0x682460 EnemyState_RegenerateDeath::InitData, so the repo's label is the record's type name, not the function's.
   The role is not contradicted. Applied as `EnemyState_RegenerateDeath_vf7`.
-- 0x61DD10 is cited as "InvestigateStart" by name extraction, but it is slot 13 of
+- 0x61DD10 EnemyBehavior_Investigate_vf13_OnMessage is cited as "InvestigateStart" by name extraction, but it is slot 13 of
   `EnemyBehavior_Investigate` (src/game/ai/Enemy.cpp:233 describes it as the message-0xBF handler);
   `InvestigateStart` is a separate class (`EnemyBehavior_InvestigateStart`).
-- 0x417F30 is cited as bfx `CreateLinkStrip`; the only `CreateLinkStrip` string reference is in 0x4084C0, so
+- 0x417F30 bfx_CreateLinkStrip is cited as bfx `CreateLinkStrip`; the only `CreateLinkStrip` string reference is in 0x4084C0 bfx_CreateLinkStrip_4084C0, so
   the name is applied at medium confidence.
 
 ## Names in `tools/ghidra/names/tru_gog.csv`
 
 First pass: 24 rows (12 high, 12 medium) — `PCStateManager_SetBlendMode` 0x527A80, `INSTANCE_IntroduceInstance`
-0x5BCC30, `UberObjectComposite_ctor` 0x4D7D50, `UberObjectSection_ModelMarkerAnchor_ctor` 0x4D3110, the bfx
-NavGraph/link functions, `AutoSplineCamera_Start` 0x5E26F0 / `_vf1_Update` 0x5E2D90, `ScriptNative_autosplinecamera`
-0x7759F0, `PlayerSC_Grapple_OverhangDetected` 0x73AB70, enemy behaviour/state slots, `UberObjectSection_TR8_vf2`,
+0x5BCC30 INSTANCE_IntroduceInstance, `UberObjectComposite_ctor` 0x4D7D50, `UberObjectSection_ModelMarkerAnchor_ctor` 0x4D3110, the bfx
+NavGraph/link functions, `AutoSplineCamera_Start` 0x5E26F0 / `_vf1_Update` 0x5E2D90 AutoSplineCamera_vf1_Update, `ScriptNative_autosplinecamera`
+0x7759F0 ScriptNative_autosplinecamera, `PlayerSC_Grapple_OverhangDetected` 0x73AB70, enemy behaviour/state slots, `UberObjectSection_TR8_vf2`,
 `PCRenderLight_BuildRegisters` 0x50B910, `UberObject_AttachTo` 0x4A4490.
 
 Second pass: 11 rows from the verification above (8 high, 3 medium; the medium ones carry an [I] class prefix or
@@ -540,6 +542,12 @@ whole-function role): `GetDifficultyIndex` 0x5D9E50, `Markup_DisableBadPointCoun
 
 Applied with `ApplyNames.java` (headless, `-noanalysis`, saved): **179 functions, 23 labels, 0 errors** (was
 168 / 23). The CSV now has 202 rows. `ExportGraph` was re-run afterwards, so `ghidra_name` carries the names.
+
+2026-12-04 naming pass ([NAMES.md](NAMES.md)): the generated `tru_gog_{cited,rtti,globals,uncited,library}.csv`
+add 11 767 names next to the 284 curated rows; applied together (`ApplyNames`, curated last): 11 684 functions and
+367 labels, 0 errors. Correction found on the way: the `crt` address-run fill covers 54 functions in
+0x4D8AE0..0x4D9xxx that are physics-body code (getters / setters of body fields, between `RigidBody_*` functions),
+not CRT; they are named as game code where the decompile shows the role.
 
 ## Open questions
 

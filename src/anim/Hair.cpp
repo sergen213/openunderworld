@@ -1,5 +1,5 @@
 // Hair: position-based Verlet chains on the render model's cloth particles and constraints.
-// Evidence and deviations from tru.exe's cloth solver (0x45FAB0): docs/formats/ANIMATION.md "Hair".
+// Evidence and deviations from tru.exe's cloth solver (0x45FAB0 Cloth_SolveSubstep): docs/formats/ANIMATION.md "Hair".
 #include "anim/Anim.hpp"
 
 #include <glm/gtc/quaternion.hpp>

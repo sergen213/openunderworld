@@ -46,7 +46,7 @@ double syncedStartTime(const Clip& from, double fromTime, const Clip& to) {
 }
 
 std::vector<float> layerBlendWeights(uint8_t type, float x, float y, size_t count, float z) {
-    // tru.exe 0x437BA0, case by case; the slots each case writes (0x433330 zeroes the rest).
+    // tru.exe 0x437BA0 AnimLayer_ComputeBlendWeights, case by case; the slots each case writes (0x433330 AnimLayer_ZeroWeightsFrom zeroes the rest).
     std::vector<float> w;
     switch (type) {
     case 2: case 8: w = {1 - x, x}; break;
@@ -88,13 +88,13 @@ std::vector<float> layerBlendWeights(uint8_t type, float x, float y, size_t coun
             w = {0, (1 - y) * (1 - f), (1 - y) * f, y};
         } else w = {0, 0, 1 - y, y};
         break;
-    // >= 0x14: the layer's callback +0xDC; the player installs 0x7162C0 (on her four layers, 0x433B50), which switches
-    // on type - 0x15 (table 0x7163EC) [O]: 21 = 0x437BA0's 6, 22 = its 5, 23 = 0x6EAAA0, 30 = 0x7055F0 ported; 24..29 /
+    // >= 0x14: the layer's callback +0xDC blendCallback; the player installs 0x7162C0 (on her four layers, 0x433B50 AnimLayer_SetBlendCallback), which switches
+    // on type - 0x15 (table 0x7163EC) [O]: 21 = 0x437BA0 AnimLayer_ComputeBlendWeights's 6, 22 = its 5, 23 = 0x6EAAA0 PlayerAnim_BlendWeights_Grid3x3, 30 = 0x7055F0 AnimBlend_Box3x2x2Weights ported; 24..29 /
     // 31..35 (0x6EABA0, 0x6EAC80, ...) are not [U].
     case 21: return layerBlendWeights(6, x, y, count);
     case 22: return layerBlendWeights(5, x, y, count);
     case 23: {
-        // 0x6EAAA0: a 3 x 3 grid (index = row x 3 + column), x over the columns {-1, 0, +1}, y over the rows {-1, 0, +1}
+        // 0x6EAAA0 PlayerAnim_BlendWeights_Grid3x3: a 3 x 3 grid (index = row x 3 + column), x over the columns {-1, 0, +1}, y over the rows {-1, 0, +1}
         // (R192 bbeam walk: {unbalance_walk_left, walk, unbalance_walk_right} per row; x = y = 0 -> bbeam_walk)
         w.assign(9, 0.0f);
         const float f = x >= 0 ? x : x + 1, g = y >= 0 ? y : y + 1;
@@ -103,7 +103,7 @@ std::vector<float> layerBlendWeights(uint8_t type, float x, float y, size_t coun
         break;
     }
     case 30: {
-        // 0x7055F0: a 3 x 2 x 2 box over x in [-1, 1], y = +0x90 and z = +0x94 clamped to [0, 1] (DICE / pillar attach)
+        // 0x7055F0 AnimBlend_Box3x2x2Weights: a 3 x 2 x 2 box over x in [-1, 1], y = +0x90 and z = +0x94 clamped to [0, 1] (DICE / pillar attach)
         w.assign(12, 0.0f);
         const float b = std::clamp(y, 0.0f, 1.0f), c = std::clamp(z, 0.0f, 1.0f);
         const bool neg = x < 0;
@@ -137,7 +137,7 @@ std::vector<LocalTransform> blendPosesWeighted(std::span<const std::vector<Local
 }
 
 std::vector<uint32_t> mirrorBones(const scene::Skeleton& skeleton) {
-    // The model's own mirror table, as tru.exe swaps the reflected segments (0x433540) [O]; the bind-position guess is
+    // The model's own mirror table, as tru.exe swaps the reflected segments (0x433540 AnimPose_ApplyMirror) [O]; the bind-position guess is
     // for skeletons without one (it left Lara's elbows and forearms 53 / 54 unpaired: a mirrored run twisted her arms).
     if (!skeleton.mirrorSwaps.empty()) {
         std::vector<uint32_t> twins(skeleton.bones.size());
@@ -217,7 +217,7 @@ std::vector<LocalTransform> AnimController::sampleLayer(const Layer& l) const {
             poses.push_back(p ? sample(*p, *skeleton_, partnerTime(*l.clip, *p, l.time), l.loop) : poses.front());
         out = blendPosesWeighted(poses, l.weights);
     }
-    // Blend space (a multi-clip anim request): the other clip at the same phase (tru.exe 0x4428A0: t_i = t_0/len_0 * len_i).
+    // Blend space (a multi-clip anim request): the other clip at the same phase (tru.exe 0x4428A0 AnimLayer_PlayPattern: t_i = t_0/len_0 * len_i).
     else if (l.mixClip && l.mix > 0)
         blendPoses(out, sample(*l.mixClip, *skeleton_, l.time / l.clip->durationSeconds() * l.mixClip->durationSeconds(), l.loop), l.mix, out);
     if (l.mirror) {

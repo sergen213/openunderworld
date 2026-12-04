@@ -10,11 +10,11 @@
 
 namespace ou::audio {
 
-// cdc effect type (u16 at Effect data +4) -> FMOD_DSP_TYPE (tru.exe 0x587620 -> System::createDSPByType).
+// cdc effect type (u16 at Effect data +4) -> FMOD_DSP_TYPE (tru.exe 0x587620 SOUND_CreateDspForEffectType -> System::createDSPByType).
 enum class DspType : uint8_t {
     None = 0, Chorus, Compressor, Distortion, Echo, ParamEq, Flange, HighPass, LowPass, Normalize, PitchShift, Reverb,
 };
-// One DSP with its parameters in FMOD's parameter-index order, already converted the way 0x582EC0 converts the data
+// One DSP with its parameters in FMOD's parameter-index order, already converted the way 0x582EC0 SOUND_SetDspEffectParams converts the data
 // (seconds -> ms, the compressor makeup x100, bytes -> float).
 struct Effect {
     DspType type = DspType::None;
@@ -32,15 +32,15 @@ std::unique_ptr<Dsp> makeDsp(const Effect& e, uint32_t rate);
 
 // FMOD_DSP_TYPE_SFXREVERB's 13 I3DL2 parameters (FMOD Ex 4.x order): 0 dry level mB, 1 room mB, 2 room HF mB,
 // 3 room rolloff, 4 decay time s, 5 decay HF ratio, 6 reflections level mB, 7 reflections delay s, 8 reverb level mB,
-// 9 reverb delay s, 10 diffusion %, 11 density %, 12 HF reference Hz. tru.exe 0x582270 sets all 13 each frame from the
-// environment block (globalsoundinfo +0x2C, overwritten by the script `reverb` native 0x582B70).
+// 9 reverb delay s, 10 diffusion %, 11 density %, 12 HF reference Hz. tru.exe 0x582270 SOUND_SetSfxReverbParams sets all 13 each frame from the
+// environment block (globalsoundinfo +0x2C reverbEnvironment, overwritten by the script `reverb` native 0x582B70 SOUND_SetReverbEnvironment).
 using SfxReverbProps = std::array<float, 13>;
 // globalsoundinfo's block: room -10000 mB, i.e. no reverb until a soundvolume sets one.
 inline constexpr SfxReverbProps kReverbOff{-10000, -10000, 0, 10, 1, 0.5f, -10000, 0.02f, 0, 0.04f, 100, 100, 5000};
 
 // Freeverb-style tank (8 combs + 4 allpasses per side) tuned from the I3DL2 decay time, HF ratio, room HF, levels and
 // delays [I: FMOD's SFX reverb algorithm is not reproduced]. Wet output only: tru.exe forces the dry level to -10000 mB
-// (0x582200) and runs the unit beside the dry mix.
+// (0x582200 SfxReverb_Attach) and runs the unit beside the dry mix.
 class SfxReverb {
 public:
     explicit SfxReverb(uint32_t rate);

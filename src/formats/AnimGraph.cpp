@@ -15,14 +15,14 @@ template <class T> T at(const cdc::Section& s, size_t off) {
     std::memcpy(&v, s.data.data() + off, sizeof v);
     return v;
 }
-// Records follow each other while their tag holds (tru.exe 0x6B4B10 walks them the same way).
+// Records follow each other while their tag holds (tru.exe 0x6B4B10 AnimGraph_SetupComponent walks them the same way).
 std::vector<uint32_t> records(const cdc::Section& ob, std::optional<uint32_t> first, uint16_t tag, uint32_t size) {
     std::vector<uint32_t> out;
     for (uint32_t o = first.value_or(~0u); o <= ob.data.size() && ob.data.size() - o >= size && at<uint16_t>(ob, o) == tag; o += size)
         out.push_back(o);
     return out;
 }
-// 0x6B4B10: ids below 0 take the lowest id < 32 no record uses.
+// 0x6B4B10 AnimGraph_SetupComponent: ids below 0 take the lowest id < 32 no record uses.
 template <class R> void assignIds(std::vector<R>& rs) {
     uint32_t used = 0;
     for (const auto& r : rs) if (r.index >= 0 && r.index < 32) used |= 1u << r.index;
@@ -49,7 +49,7 @@ double graphRandom(uint32_t& seed, double hi) {
 }
 
 namespace {
-// 0x6B3DD0 / 0x6A52E0: the reached ones (value - after, raised to the window's total - window) form a weighted draw;
+// 0x6B3DD0 AnimGraph_StartTransition_6B3DD0 / 0x6A52E0 AnimGraph_PickHitTransition: the reached ones (value - after, raised to the window's total - window) form a weighted draw;
 // the first is taken without a draw. ponytail: x87 extended precision of the exe's comparison is double here.
 template <class Eligible>
 int weighted(const AnimGraph& g, int state, float value, float total, uint32_t& seed, Eligible eligible) {
@@ -105,7 +105,7 @@ std::optional<AnimGraph> loadAnimGraph(const cdc::Drm& drm) {
     const auto& ob = drm.sections[*base];
     const auto rec = cdc::internalPointer(ob, 0xC8);
     if (!rec || at<uint16_t>(ob, *rec + 4) != 0xB00B || at<uint16_t>(ob, *rec + 2) != 6) return std::nullopt;
-    // Query 0xE6 / 0xE7 (0x6C7A60): record +0x30 / +0x34 -> pointer to the first state / transition.
+    // Query 0xE6 / 0xE7 (0x6C7A60 AnimGraph_QueryMessage): record +0x30 states / +0x34 transitions -> pointer to the first state / transition.
     const auto deref = [&](uint32_t off) -> std::optional<uint32_t> {
         const auto p = cdc::internalPointer(ob, off);
         return p ? cdc::internalPointer(ob, *p) : std::nullopt;
@@ -146,7 +146,7 @@ std::optional<AnimGraph> loadAnimGraph(const cdc::Drm& drm) {
         g.states.push_back(std::move(s));
     }
     assignIds(g.states), assignIds(g.transitions);
-    // Record +0x2C -> the state an instance starts in (set in all 95 graph objects; 25 start in another than the first:
+    // Record +0x2C startState -> the state an instance starts in (set in all 95 graph objects; 25 start in another than the first:
     // the receptacles' empty state, ma_ani_foor_collapse's `idle` before its `idle_collapsed`, the artifacts, ...).
     if (const auto start = cdc::internalPointer(ob, *rec + 0x2C))
         for (size_t i = 0; i < states.size(); ++i)
