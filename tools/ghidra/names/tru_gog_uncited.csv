@@ -1007,6 +1007,34 @@ address,name,confidence,evidence
 0x4d71c0,UberJointEntry_CopyConstruct,medium,decompile: copies fields from the source entry and deep-copies the sublist at +0x10
 0x4d7850,UberJointList_PushBack,medium,decompile: allocates a 0x24 node and links it at the tail of a circular list, creating the sentinel if needed
 0x4d7b20,UberJointList_Clear,medium,decompile: frees every node and its sublist at +0x18, then frees the sentinel
+0x4d8ae0,Matrix3_InvertSymmetric,medium,decompile: cofactor/determinant check <1e-5 then scales by 1/det into output 3x3; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8c20,PhysBody_SetField148,medium,decompile: setter of +0x148, called by body creation functions; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8c30,PhysBody_GetField148,medium,decompile: getter of +0x148; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8c40,PhysBody_SetName,medium,decompile: strncpy 0x20 chars to +0x110 and null terminates; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8c80,PhysBody_GetFloat150,medium,decompile: returns float at +0x150; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8c90,PhysBody_GetSubobject40,medium,decompile: returns this+0x40; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8ca0,PhysBody_SetVector100,medium,decompile: copies 4 dwords into +0x100; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8cd0,PhysBody_GetVector100,medium,decompile: copies 4 dwords from +0x100 to out; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d10,PhysBody_GetFloat154,medium,decompile: returns float at +0x154; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d30,PhysBody_GetFloat158,medium,decompile: returns float at +0x158; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d40,PhysBody_SetField16C,medium,decompile: setter of +0x16c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d50,PhysBody_GetField16C,medium,decompile: getter of +0x16c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d60,PhysBody_GetField13C,medium,decompile: getter of +0x13c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8d70,PhysBody_GetField84Safe,medium,decompile: null-checked getter of +0x84; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8dc0,PhysAtom_GetOrientation,medium,decompile: copies quat at +0x90..0x9c to out; angular vel at +0xb0 is rotated, so +0x90 is the rotation; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8df0,PhysAtom_SetLinearVelocity,medium,decompile: sets vec4 at +0xa0 if check passes; callers include Projectile_Launch and PhysAtom_SetVelocity_guess; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8e30,PhysAtom_SetAngularVelocity,medium,decompile: sets vec4 at +0xb0; caller is PhysAtom_SetAngularVelocity_guess; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8ee0,PhysAtom_RotateVector,medium,decompile: wraps Quat_RotateVector and returns the output pointer; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d8f00,PhysAtom_GetPointVelocity,medium,decompile: linear vel +0xa0 plus cross(angular vel +0xb0, rotated point); function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9010,PhysAtom_ClearFlag40,medium,decompile: clears bit 0x40 at +0x15c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9020,PhysAtom_SetFlag40,medium,decompile: sets bit 0x40 at +0x15c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9030,PhysAtom_GetFlag40,medium,decompile: returns bit 6 of +0x15c; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9310,PhysShape_SetFlags,medium,decompile: stores byte flags at +0x9e and masks bit 0x40; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9350,PhysShape_GetFlags,medium,decompile: returns byte at +0x9e, the byte set by 4D9310; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9b20,Joint_GetBodyA,medium,decompile: returns +0x15c; pair with +0x160 used in JointSound_MakeBodyPairKey; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9b30,Joint_GetBodyB,medium,decompile: returns +0x160; used by JointSound_MakeBodyPairKey; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9b40,Joint_GetWorldAnchorA,medium,decompile: rotates local anchor by body +0x15c and adds body pos +0x80; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
+0x4d9bb0,Joint_GetWorldAnchorB,medium,decompile: rotates anchor +0x10 by body +0x160 and adds body pos +0x80; function_db tags it crt by address-run fill only, but it sits among the physics body code 0x4D8xxx
 0x4d9c40,PhysicsJoint_SetUserData,medium,decompile: stores the argument at offset +0x170; called by joint creators
 0x4d9c50,PhysicsJoint_SetFlag0,medium,decompile: sets or clears bit 0 at +0x174
 0x4d9c70,PhysicsJoint_GetFlag0,medium,decompile: returns bit 0 at +0x174

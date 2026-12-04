@@ -346,6 +346,21 @@ def fid_accepted(img: Image, e: int) -> tuple[str, dict] | None:
     return None
 
 
+def load_names() -> dict[int, tuple[str, str, str]]:
+    """address -> (name, confidence, file stem) over tools/ghidra/names/tru_gog_*.csv, then the curated tru_gog.csv."""
+    names = {}
+    for path in sorted((REPO / "tools/ghidra/names").glob("tru_gog_*.csv")) + [REPO / "tools/ghidra/names/tru_gog.csv"]:
+        if path.stem in ("tru_gog_fields", "tru_gog_types"):
+            continue
+        with path.open(encoding="utf-8") as f:
+            for line in f.read().splitlines()[1:]:
+                if not line.strip() or line.startswith("#"):
+                    continue
+                p = line.split(",", 3)
+                names[int(p[0], 16)] = (p[1].strip(), p[2].strip(), path.stem)
+    return names
+
+
 def library_class(img: Image, use_fid: bool = True) -> dict[int, tuple[str, str]]:
     """entry -> (family, evidence) from direct evidence, then filled across same-family address runs."""
     lib: dict[int, tuple[str, str]] = {}
@@ -376,8 +391,10 @@ def library_class(img: Image, use_fid: bool = True) -> dict[int, tuple[str, str]
             lib[e] = ("libjpeg", "string")
         elif any(fmod.search(s) for s in ss):
             lib[e] = ("fmod", "string")
+    # Only analyst names count: generated library names (tru_gog_library.csv) must not feed back as evidence.
+    generated = {e for e, v in load_names().items() if v[2] != "tru_gog"}
     for e, r in img.funcs.items():
-        if e not in lib and r["name"].startswith("bfx_"):
+        if e not in lib and r["name"].startswith("bfx_") and e not in generated:
             lib[e] = ("bfx", "name-pattern")
     # libjpeg 6b: tools/re/libjpeg_id.py checks named entry points at instruction level and closes over direct
     # calls / stored method pointers from them; game glue, callers and folded stubs shared with game code are not
@@ -569,16 +586,7 @@ def main() -> int:
 
     # `applied` = the curated tru_gog.csv (drives status / confidence as before); `names_all` adds the generated
     # tru_gog_<category>.csv files (docs/re/NAMES.md), the curated file winning at the same address.
-    names_all = {}
-    for path in sorted((REPO / "tools/ghidra/names").glob("tru_gog_*.csv")) + [REPO / "tools/ghidra/names/tru_gog.csv"]:
-        if path.stem in ("tru_gog_fields", "tru_gog_types"):
-            continue
-        with path.open(encoding="utf-8") as f:
-            for line in f.read().splitlines()[1:]:
-                if not line.strip() or line.startswith("#"):
-                    continue
-                p = line.split(",", 3)
-                names_all[int(p[0], 16)] = (p[1].strip(), p[2].strip(), path.stem)
+    names_all = load_names()
     applied = {e: v[:2] for e, v in names_all.items() if v[2] == "tru_gog"}
     generated = {e for e, v in names_all.items() if v[2] != "tru_gog"}
 

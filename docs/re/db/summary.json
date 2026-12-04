@@ -1,6 +1,6 @@
 {
- "functions": 18766,
- "function_bytes": 4005555,
+ "functions": 18768,
+ "function_bytes": 4005583,
  "edges": 43097,
  "call_edges": {
   "rows": 44146,
@@ -11,8 +11,8 @@
   }
  },
  "cfg": {
-  "functions": 18766,
-  "blocks": 187741,
+  "functions": 18768,
+  "blocks": 187742,
   "edges": 254414,
   "with_back_edges": 5093,
   "with_indirect_jumps": 984,
@@ -23,92 +23,92 @@
   ]
  },
  "status": {
-  "Library": 2564,
-  "Named-only": 968,
-  "Reimplemented-cited": 1450,
-  "Unknown": 13784
+  "Library": 2560,
+  "Named-only": 1051,
+  "Reimplemented-cited": 1889,
+  "Unknown": 13268
  },
  "status_bytes": {
-  "Library": 540859,
-  "Named-only": 289179,
-  "Reimplemented-cited": 652455,
-  "Unknown": 2523062
+  "Library": 540967,
+  "Named-only": 295466,
+  "Reimplemented-cited": 846711,
+  "Unknown": 2322439
  },
- "nonlib_bytes": 3464696,
- "cited_bytes": 652455,
- "cited_pct_of_nonlib_bytes": 18.83,
+ "nonlib_bytes": 3464616,
+ "cited_bytes": 846711,
+ "cited_pct_of_nonlib_bytes": 24.44,
  "library_families": {
-  "bfx": 509,
+  "bfx": 514,
   "crt": 650,
   "fmod": 1232,
   "libjpeg": 195
  },
  "library_family_bytes": {
-  "bfx": 111073,
+  "bfx": 111353,
   "crt": 105927,
   "fmod": 277078,
   "libjpeg": 49158
  },
  "library_evidence": {
-  "address-run": 1431,
+  "address-run": 1435,
   "fid-vsOlder": 4,
   "ghidra-analysis-name": 1,
   "ghidra-fid": 381,
   "imported-symbol": 1,
   "libjpeg-named": 28,
   "libjpeg-reach": 167,
-  "name-pattern": 13,
+  "name-pattern": 14,
   "rtti-vftable": 411,
   "string": 149
  },
  "by_subsystem": {
   "game": {
-   "functions": 776,
-   "bytes": 371383
+   "functions": 1181,
+   "bytes": 547835
   },
   "fx": {
-   "functions": 87,
-   "bytes": 72373
+   "functions": 98,
+   "bytes": 79175
   },
   "formats": {
-   "functions": 123,
-   "bytes": 59727
+   "functions": 119,
+   "bytes": 57493
   },
   "script": {
-   "functions": 262,
-   "bytes": 47773
+   "functions": 263,
+   "bytes": 48660
   },
   "render": {
-   "functions": 45,
-   "bytes": 27106
+   "functions": 44,
+   "bytes": 26800
   },
   "physics": {
-   "functions": 23,
-   "bytes": 17058
+   "functions": 24,
+   "bytes": 17071
   },
   "audio": {
-   "functions": 53,
-   "bytes": 16396
+   "functions": 52,
+   "bytes": 16368
+  },
+  "collision": {
+   "functions": 25,
+   "bytes": 11459
   },
   "cine": {
    "functions": 13,
    "bytes": 11358
   },
-  "re": {
-   "functions": 19,
-   "bytes": 8485
+  "anim": {
+   "functions": 16,
+   "bytes": 11336
   },
-  "collision": {
-   "functions": 18,
-   "bytes": 7466
+  "re": {
+   "functions": 26,
+   "bytes": 7438
   },
   "ui": {
-   "functions": 9,
-   "bytes": 4867
-  },
-  "anim": {
-   "functions": 5,
-   "bytes": 3002
+   "functions": 10,
+   "bytes": 6229
   },
   "scene": {
    "functions": 5,
@@ -129,114 +129,118 @@
   "cdc": {
    "functions": 2,
    "bytes": 189
+  },
+  "tools/wine-ref": {
+   "functions": 1,
+   "bytes": 28
   }
  },
- "citations": 9371,
- "citing_files": 248,
+ "citations": 12581,
+ "citing_files": 297,
  "citation_kinds": {
-  "data": 436,
-  "data_symbol": 72,
-  "func_entry": 8462,
-  "func_interior": 333,
-  "string": 1,
-  "vftable": 67
+  "data": 1,
+  "data_symbol": 862,
+  "func_entry": 11233,
+  "func_interior": 413,
+  "vftable": 72
  },
  "distinct_addresses_by_kind": {
-  "data": 243,
-  "data_symbol": 23,
-  "func_entry": 2401,
-  "func_interior": 218,
-  "string": 1,
-  "vftable": 58
+  "data": 1,
+  "data_symbol": 333,
+  "func_entry": 2922,
+  "func_interior": 270,
+  "vftable": 62
  },
  "citations_by_subsystem": {
-  "docs/re": 2347,
-  "game": 1523,
-  "docs/formats": 1298,
-  "docs/gameplay": 1206,
-  "script": 473,
-  "docs/audit": 449,
-  "tests": 289,
-  "formats": 223,
-  "fx": 220,
+  "docs/re": 3396,
+  "game": 3006,
+  "docs/formats": 1346,
+  "docs/gameplay": 1236,
+  "docs/audit": 572,
+  "script": 498,
+  "tests": 346,
+  "fx": 275,
+  "formats": 224,
   "docs/roadmap": 214,
+  "tools/wine-ref": 190,
   "docs/research": 125,
-  "audio": 111,
-  "render": 109,
-  "physics": 99,
-  "app/game": 87,
-  "docs/reference_comparison": 87,
-  "docs/rendering": 79,
-  "tests/selftests": 72,
-  "collision": 49,
-  "docs/matrix": 48,
+  "audio": 119,
+  "physics": 112,
+  "render": 112,
+  "app/game": 109,
+  "docs/reference_comparison": 100,
+  "docs/rendering": 92,
+  "tests/selftests": 84,
+  "collision": 76,
+  "docs/matrix": 52,
   "docs/progression": 46,
-  "scene": 33,
-  "cine": 32,
+  "anim": 45,
+  "scene": 34,
+  "cine": 33,
   "changelog": 30,
-  "tools/wine-ref": 27,
-  "ui": 16,
+  "ui": 23,
   "locale": 14,
-  "docs/saves": 12,
-  "anim": 11,
-  "tools/re": 9,
+  "tools/re": 14,
+  "docs/saves": 13,
+  "tests/replays": 9,
   "cdc": 7,
+  "tools": 7,
   "docs/underworld_chapter_gameplay_matrix": 7,
-  "tests/replays": 6,
+  "docs/selftest": 4,
   "video": 3,
-  "docs/selftest": 3,
   "tools/ghidra": 3,
   "save": 2,
   "config": 1,
-  "tools/ou-audio": 1
+  "tools/ou-audio": 1,
+  "docs/checkpoints": 1
  },
- "roots": 1421,
- "reachable_uncited": 8084,
- "reachable_uncited_bytes": 1539953,
- "reachable_uncited_direct_only": 8007,
- "reachable_uncited_direct_only_bytes": 1529392,
+ "roots": 1852,
+ "reachable_uncited": 8077,
+ "reachable_uncited_bytes": 1531972,
+ "reachable_uncited_direct_only": 8000,
+ "reachable_uncited_direct_only_bytes": 1521411,
  "rtti_families": {
   "(global)": {
    "classes": 594,
    "slots": 2386,
-   "cited": 95,
-   "named": 38
+   "cited": 107,
+   "named": 2374
   },
   "cdc": {
    "classes": 290,
    "slots": 1318,
-   "cited": 35,
-   "named": 17
+   "cited": 37,
+   "named": 1309
   },
   "FMOD": {
    "classes": 51,
    "slots": 297,
    "cited": 0,
-   "named": 0
+   "named": 296
   },
   "bfx": {
    "classes": 35,
    "slots": 125,
-   "cited": 4,
-   "named": 1
+   "cited": 6,
+   "named": 125
   },
   "Screenshots": {
    "classes": 9,
    "slots": 24,
-   "cited": 1,
-   "named": 1
+   "cited": 2,
+   "named": 24
   },
   "PDAMap": {
    "classes": 3,
    "slots": 21,
    "cited": 1,
-   "named": 0
+   "named": 21
   },
   "AsyncTaskManager": {
    "classes": 2,
    "slots": 6,
-   "cited": 1,
-   "named": 1
+   "cited": 2,
+   "named": 6
   },
   "std": {
    "classes": 2,
@@ -248,28 +252,36 @@
    "classes": 1,
    "slots": 7,
    "cited": 3,
-   "named": 0
+   "named": 7
   },
   "EnemyCombat": {
    "classes": 1,
    "slots": 3,
-   "cited": 0,
-   "named": 1
+   "cited": 1,
+   "named": 3
   },
   "`anonymous namespace'": {
    "classes": 1,
    "slots": 12,
    "cited": 3,
-   "named": 0
+   "named": 12
   },
   "df": {
    "classes": 1,
    "slots": 1,
    "cited": 0,
-   "named": 0
+   "named": 1
   }
  },
  "applied_names": 284,
+ "generated_names": 11767,
+ "generated_names_by_file": {
+  "tru_gog_cited": 2832,
+  "tru_gog_globals": 346,
+  "tru_gog_library": 2043,
+  "tru_gog_rtti": 3811,
+  "tru_gog_uncited": 2735
+ },
  "fid": {
   "vsOlder_x86": {
    "matched": 375,
@@ -306,20 +318,25 @@
    }
   },
   "vs2012_only_accepted": [],
-  "address_run_before": 1435,
+  "address_run_before": 1439,
   "address_run_before_by_family": {
-   "bfx": 390,
-   "crt": 259,
+   "bfx": 393,
+   "crt": 260,
    "fmod": 786
   },
   "address_run_confirmed": 4,
   "address_run_contradicted": [],
-  "address_run_after": 1431,
+  "address_run_after": 1435,
   "newly_library": 0,
   "on_code_cited": [
    "00814118"
   ],
-  "on_named": [],
+  "on_named": [
+   "00813237:purecall",
+   "008146d7:set_abort_behavior",
+   "0081faca:seh_longjmp_unwind4",
+   "0082d758:exception_copy"
+  ],
   "applied_to_project": 0
  },
  "vcall": {
@@ -367,11 +384,11 @@
    "this:no-class": 184
   }
  },
- "no_direct_caller_nonlib": 6226,
+ "no_direct_caller_nonlib": 6227,
  "no_direct_caller_breakdown": {
   "dynamic_initialiser_run": 6,
   "none_found": 1983,
-  "pointer_referenced": 697,
+  "pointer_referenced": 698,
   "vftable_slot": 3270,
   "virtual_caller": 270
  },
@@ -381,7 +398,8 @@
   "stdcall": 1957,
   "noret": 312,
   "thunk": 201,
-  "fastcall": 73
+  "fastcall": 73,
+  "": 2
  },
  "cc_vs_ghidra": {
   "cdecl->cdecl": 219,
@@ -402,13 +420,13 @@
   "int": 6164,
   "void": 5959,
   "call": 4987,
-  "": 1107,
+  "": 1109,
   "float": 549
  },
  "confidence": {
-  "none": 7904,
-  "low": 7295,
-  "medium": 3545,
+  "none": 7457,
+  "low": 7221,
+  "medium": 4068,
   "high": 22
  },
  "with_switch": 464,

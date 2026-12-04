@@ -108,7 +108,7 @@
    ".data(bss)": 4645,
    ".rdata": 5372
   },
-  "data_named": 32,
+  "data_named": 305,
   "data_written": 4258,
   "funcdetail_globals_used": true,
   "ghidra_only": 1170,
@@ -126,51 +126,51 @@
   "top_data_by_fanin": [
    [
     "00cd9cac",
-    "",
+    "g_MemoryManager",
     1895,
     1895,
     1,
-    "re:108;formats:97;game:68"
+    "re:292;game:74;formats:70"
    ],
    [
     "00fadb58",
-    "",
+    "g_PlayerData",
     728,
     728,
     1,
-    "game:378;formats:64;re:38"
+    "game:493;re:114;script:23"
    ],
    [
     "00e7f094",
-    "gameTracker+0xc",
+    "g_PlayerInstance",
     644,
     642,
     2,
-    "game:352;formats:64;re:56"
+    "game:446;re:81;script:28"
    ],
    [
     "008bd7e8",
-    "",
+    "g_SecurityCookie",
     453,
     452,
     4,
-    "lib:fmod:119;re:59;game:50"
+    "lib:fmod:118;re:87;game:61"
    ],
    [
     "00ecfaec",
-    "",
+    "g_AISystemStamp",
     223,
     185,
     2,
-    "formats:75;game:48;fx:21"
+    "game:100;formats:34;re:23"
    ],
    [
     "008b929c",
-    "",
+    "g_FmodGlobal",
     209,
     186,
     36,
-    "lib:fmod:200;formats:1;re:1"
+    "lib:fmod:199;re:2;formats:1"
    ],
    [
     "00e7f188",
@@ -178,47 +178,47 @@
     191,
     188,
     8,
-    "game:87;re:31;formats:19"
+    "game:117;re:41;script:7"
    ],
    [
     "00ecfaf0",
-    "",
+    "g_EnemyClock",
     187,
     185,
     2,
-    "formats:67;game:37;fx:21"
+    "game:82;formats:33;re:16"
    ],
    [
     "00e7ee50",
-    "GlobalInfo",
+    "g_GlobalInfo",
     173,
     173,
     1,
-    "game:38;script:31;formats:26"
+    "re:47;game:43;script:31"
    ],
    [
     "00cda0c4",
-    "",
+    "g_FreeListHead",
     164,
     163,
     164,
-    "game:41;formats:24;fx:6"
+    "game:51;re:22;formats:12"
    ],
    [
     "0105bbec",
-    "",
+    "g_FmodTable",
     162,
     162,
     0,
-    "lib:fmod:160;formats:1"
+    "lib:fmod:159;formats:1;re:1"
    ],
    [
     "00cc5038",
-    "",
+    "g_DebugLogChannel",
     155,
     154,
     0,
-    "formats:113;game:18;script:16"
+    "game:78;re:51;script:13"
    ],
    [
     "00ad75e4",
@@ -226,71 +226,71 @@
     154,
     154,
     2,
-    "re:61;formats:20;render:18"
+    "re:64;formats:22;render:16"
    ],
    [
     "00fad764",
-    "",
+    "g_PlayerTuningData",
     119,
     119,
     1,
-    "game:69;formats:8;re:4"
+    "game:89;re:20;formats:1"
    ],
    [
     "00c59264",
-    "",
+    "g_GameState",
     116,
     116,
     1,
-    "game:49;re:14;script:13"
+    "game:45;re:27;script:12"
    ],
    [
     "00cc4f70",
-    "",
+    "g_GCHandleTable",
     114,
     111,
     3,
-    "script:16;re:11;formats:8"
+    "re:48;script:15;game:5"
    ],
    [
     "00ecfb00",
-    "",
+    "g_WorldUpVector",
     109,
     81,
     1,
-    "formats:43;game:32;collision:9"
+    "game:67;re:15;script:14"
    ],
    [
     "00fadfb0",
-    "",
+    "g_PlayerControl",
     107,
     107,
     3,
-    "game:64;formats:4;re:4"
+    "game:85;re:12;formats:2"
    ],
    [
     "008c0f34",
-    "",
+    "g_BfxHandleList",
     104,
     103,
     2,
-    "lib:bfx:52;game:10;re:9"
+    "lib:bfx:51;re:22;game:7"
    ],
    [
     "00a037f4",
-    "",
+    "g_unk_A037F4_physics",
     90,
     90,
     2,
-    "game:41;formats:17;physics:10"
+    "game:50;re:15;formats:10"
    ],
    [
     "008a9c78",
-    "",
+    "g_LaggedFibRng",
     89,
     0,
     0,
-    "fx:42;game:28;formats:12"
+    "game:80;render:4;script:2"
    ],
    [
     "00a1407c",
@@ -298,87 +298,87 @@
     85,
     84,
     2,
-    "re:22;formats:14;game:11"
+    "re:31;game:11;formats:10"
    ],
    [
     "00a02b68",
-    "",
+    "g_InputSystem",
     73,
     73,
     2,
-    "re:30;game:20;formats:5"
+    "game:29;re:27;formats:3"
    ],
    [
     "00cc4f6c",
-    "",
+    "g_GCHandleTableAlt",
     71,
     68,
     4,
-    "script:10;re:9;formats:5"
+    "re:35;script:10;formats:3"
    ],
    [
     "00e92180",
-    "",
+    "g_AIZoneTable+0x178",
     70,
     31,
     1,
-    "game:28;formats:9;collision:3"
+    "game:37;re:6;script:5"
    ],
    [
     "00ecfb20",
-    "",
+    "g_WorldUpVectorZ+0x18",
     69,
     34,
     1,
-    "formats:36;game:19;collision:4"
+    "game:49;script:11;re:7"
    ],
    [
     "009eee34",
-    "",
+    "g_PatchArchive+0x2c",
     57,
     57,
     0,
-    "re:5;script:4;audio:2"
+    "re:20;script:5;audio:2"
    ],
    [
     "01000000",
-    "",
+    "g_unk_1000000_flagBit24",
     56,
     0,
     0,
-    "game:19;formats:8;fx:4"
+    "game:24;re:5;formats:4"
    ],
    [
     "00a038a0",
-    "",
+    "g_LocaleStrings+0x4c",
     51,
     13,
     0,
-    "formats:20;game:9;re:4"
+    "formats:17;game:9;re:9"
    ],
    [
     "00e7f143",
-    "gameTracker+0xbb",
+    "g_GameMode",
     48,
     43,
     8,
-    "re:20;game:15;formats:5"
+    "game:25;re:16;locale:2"
    ],
    [
     "00cc4f7d",
-    "",
+    "g_GCHandleTable+0xd",
     47,
     1,
     47,
-    "re:7;formats:5;script:4"
+    "re:25;formats:3;script:3"
    ],
    [
     "00cc4f5c",
-    "",
+    "g_ScriptManager",
     46,
     45,
     2,
-    "re:16;game:7;formats:4"
+    "re:21;game:7;script:5"
    ],
    [
     "008bf428",
@@ -386,15 +386,15 @@
     44,
     44,
     0,
-    "lib:bfx:32;formats:2;game:1"
+    "lib:bfx:32;re:3;formats:2"
    ],
    [
     "008c0f1c",
-    "",
+    "g_NavPowerObjectB+0x14",
     43,
     43,
     1,
-    "lib:bfx:34"
+    "lib:bfx:34;re:3"
    ],
    [
     "00dbab44",
@@ -402,7 +402,7 @@
     40,
     39,
     2,
-    "re:15;game:13;formats:6"
+    "re:20;game:11;script:4"
    ],
    [
     "00dbac1c",
@@ -410,15 +410,15 @@
     38,
     37,
     3,
-    "re:15;game:12;formats:6"
+    "re:19;game:10;script:4"
    ],
    [
     "00ffffff",
-    "",
+    "g_unk_FFFFFF_mask24",
     38,
     0,
     0,
-    "fx:16;re:7;game:2"
+    "fx:16;re:6;game:4"
    ],
    [
     "00cd10f0",
@@ -426,15 +426,15 @@
     37,
     36,
     0,
-    "formats:24;game:6;audio:4"
+    "re:22;game:6;audio:4"
    ],
    [
     "00ad7d08",
-    "",
+    "g_ParticlePool",
     36,
     3,
     0,
-    "fx:11;game:8;re:8"
+    "game:10;fx:9;re:9"
    ],
    [
     "00d98d54",
@@ -442,72 +442,75 @@
     35,
     33,
     4,
-    "re:18;game:12;docs/roadmap:1"
+    "re:18;game:13;fx:1"
    ]
   ]
  },
  "structures": {
   "by_confidence": {
-   "inference": 52,
-   "observed": 400,
+   "inference": 417,
+   "observed": 2784,
    "reference": 1,
-   "stated": 674,
-   "unknown": 32
+   "stated": 2006,
+   "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
-   "mirror": 287,
-   "prose": 436,
-   "table": 373
+   "mirror": 328,
+   "names": 3733,
+   "prose": 666,
+   "table": 472
   },
   "checks": 20,
   "checks_match": 18,
-  "disp_found_in_a_cited_func": 263,
-  "fields": 1159,
-  "structs": 186,
+  "disp_found_in_a_cited_func": 460,
+  "fields": 5249,
+  "named_fields": 4685,
+  "names_only_rows": 3733,
+  "structs": 758,
   "top_structs": {
-   ".mus layout": 15,
-   "AnimNode": 19,
-   "Animation clip": 11,
-   "BikeTuning": 15,
-   "Camera records": 13,
-   "Collision mesh": 9,
-   "DTP": 16,
-   "Emitter": 9,
-   "FilterDef": 11,
-   "FilterResource": 11,
-   "GameTracker": 68,
-   "GenericFXObject": 24,
-   "GlowDef": 22,
-   "Header": 21,
-   "Instance": 34,
-   "Intro": 16,
-   "Level": 11,
-   "LightDef": 9,
-   "LightningDef": 15,
-   "LimbLock": 10,
-   "MainTracker": 18,
-   "Markup": 10,
+   "AnimNode": 22,
+   "BalanceWobble": 23,
+   "BikeRecord": 46,
+   "Camera": 43,
+   "CameraManager": 88,
+   "DTP": 19,
+   "EnemyData": 48,
+   "Game-state block": 40,
+   "GameTracker": 80,
+   "GenericFXObject": 25,
+   "GlowDef": 28,
+   "GlowRecord": 22,
+   "Header": 23,
+   "Instance": 78,
+   "Intro": 37,
+   "JumpQuery": 27,
+   "LightDTP": 19,
+   "LightningDef": 27,
+   "Markup": 30,
+   "MarkupProfile": 29,
    "Material blob": 19,
-   "MusicPlayer": 13,
-   "ObjectBase": 12,
-   "ObjectData": 25,
+   "Mesh": 19,
+   "MusicPlayerSlot": 19,
+   "ObjectBase": 30,
+   "ObjectData": 90,
    "Particle emitter definition": 54,
-   "ParticleDef": 22,
-   "PlayerData": 52,
-   "PlayerInstance": 29,
-   "Portal records": 11,
-   "Records": 12,
-   "Render model": 19,
-   "RenderSettings": 13,
-   "RibbonDef": 11,
-   "Section type 8": 12,
-   "Terrain": 14,
-   "UnitData": 10,
-   "WeatherDef": 14,
+   "ParticleDef": 43,
+   "PlayerData": 443,
+   "PlayerInstance": 179,
+   "PlayerSM": 63,
+   "RagdollBone": 20,
+   "RenderSettings": 39,
+   "SaveGameState": 23,
+   "UnderWaterRayRecord": 21,
+   "UnitData": 48,
+   "VehicleData": 27,
+   "VehicleRecord": 29,
+   "WaterRecord": 21,
+   "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 410
+  "with_cited_funcs": 672
  }
 }

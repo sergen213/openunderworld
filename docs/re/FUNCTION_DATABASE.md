@@ -10,7 +10,9 @@ we already reimplement. First generated 2026-11-16 at v0.51.0; this revision (se
 cross-reference / string / module reports. Ghidra 12.2 project in `openunderworld-work/ghidra/project`.
 Regenerated 2026-11-20 (batch 10) with the libjpeg tags, `call_edges.tsv` and `cfg.tsv`; `summary.json` holds the
 current numbers. Prose counts outside the batch 10 sections (status totals, priorities, coverage) are from the
-2026-11-16 pass; citation counts have grown with later docs.
+2026-11-16 pass; citation counts have grown with later docs. Regenerated again 2026-12-04 after the naming pass
+([NAMES.md](NAMES.md)): every cited function, every RTTI slot and every cited global now has a name; 12 267 of the
+18 768 functions are named (status now: Reimplemented-cited 1 889, Named-only 1 051, Library 2 560, Unknown 13 268).
 
 No decompiled code is stored here: the tables hold addresses, sizes, counts, names, RTTI class names, library
 tags, `path:line` citations, short string values (≤ 60 characters, ≤ 8 per function) and one string per
@@ -80,7 +82,7 @@ edges; 5 093 functions have a back edge, 984 a computed jump, 858 a cyclomatic n
 | Column | Meaning |
 |---|---|
 | entry, size, callers, callees, thunk, thunk_target | Ghidra function, body bytes, distinct direct callers/callees from `edges.tsv` |
-| ghidra_name, applied_name, repo_name | Ghidra symbol (with applied CSV names), the CSV name, the identifier the citing text attaches |
+| ghidra_name, applied_name, repo_name | Ghidra symbol (`Namespace::name` for class methods), the effective name from `tools/ghidra/names/` (curated `tru_gog.csv` over the generated `tru_gog_*.csv`, [NAMES.md](NAMES.md)), the identifier the citing text attaches |
 | subsystem, cited_by, cited_files, cite_scope, citations | citing area (`~area` = one-hop hint for uncited code), citation counts, first 3 `path:line` |
 | rtti_class, vft_slots | classes whose vftables hold the entry; `Class#slot` in primary (offset-0) vftables (first 2, then a `+n` count) |
 | library, status | `family:evidence`, Library / Reimplemented-cited / Named-only / Unknown (rules below) |
@@ -540,6 +542,12 @@ whole-function role): `GetDifficultyIndex` 0x5D9E50, `Markup_DisableBadPointCoun
 
 Applied with `ApplyNames.java` (headless, `-noanalysis`, saved): **179 functions, 23 labels, 0 errors** (was
 168 / 23). The CSV now has 202 rows. `ExportGraph` was re-run afterwards, so `ghidra_name` carries the names.
+
+2026-12-04 naming pass ([NAMES.md](NAMES.md)): the generated `tru_gog_{cited,rtti,globals,uncited,library}.csv`
+add 11 767 names next to the 284 curated rows; applied together (`ApplyNames`, curated last): 11 684 functions and
+367 labels, 0 errors. Correction found on the way: the `crt` address-run fill covers 54 functions in
+0x4D8AE0..0x4D9xxx that are physics-body code (getters / setters of body fields, between `RigidBody_*` functions),
+not CRT; they are named as game code where the decompile shows the role.
 
 ## Open questions
 

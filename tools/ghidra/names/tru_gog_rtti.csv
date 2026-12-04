@@ -734,6 +734,8 @@ address,name,confidence,evidence
 0x4d7e60,UberObjectComposite::~UberObjectComposite,high,stores the UberObjectComposite vftable and is called by its deleting destructor (classes.tsv destructors)
 0x4d7fe0,UberObjectComposite::deleting_dtor,high,vftable slot testing bit 0 of its argument then freeing (classes.tsv deleting_dtors)
 0x4d85b0,UberObjectComposite::Deserialize,medium,decompile: reads 0x68/0x60 from bounded stream buffer, per-instance flags; RTTI UberObjectComposite vftable slot 5 (+0x14)
+0x4d9360,InputRemapDevice::vt0x14,high,RTTI InputRemapDevice vftable slot 5 (+0x14)
+0x4d93d0,VirtualStub_4D93D0,high,shared vftable slot of cdc::GeomSweep, cdc::GeomWrap
 0x4f36c0,cdc::RenderResource::~RenderResource,high,stores the cdc::RenderResource vftable and is called by its deleting destructor (classes.tsv destructors)
 0x4f3750,cdc::CommonRenderModelInstance::GetVectorParam,medium,decompile: reads 16-byte vector at index*0x10 or zero if no block; RTTI cdc::CommonRenderModelInstance vftable slot 21 (+0x54)
 0x4f3790,cdc::CommonRenderModelInstance::vt0x2C,high,RTTI cdc::CommonRenderModelInstance vftable slot 11 (+0x2C); role guess: GetMaterial (decompile: returns material pointer of first matching entry)

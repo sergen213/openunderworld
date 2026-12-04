@@ -44,6 +44,11 @@ running it twice). The inputs:
 | `globals.tsv` | 11 650 | One row per data address referenced from a function. Columns: section (`.data(bss)` = beyond raw data); kind (`data`, `object` = static instance of an RTTI class, `float-const`, `rdata`, `string`, `vftable`, `import`, `rtti`); name (user symbol, names CSV, repo citation, class/string/import); `nearest_named` (`name+0xNN` within 0x400 bytes, an [INFERENCE] grouping); gap to the next referenced address (a size upper bound); access widths; indexed use; reader/writer/address-taken function counts; objdump vs Ghidra agreement; top subsystems of the referencing functions; first writers/readers; repo citations; meaning (below) |
 | `structures_summary.json` | | every number quoted here |
 
+Since 2026-12-04 `structures.tsv` has two more columns, `field_name` and `type`, joined from
+`tools/ghidra/names/tru_gog_fields.csv` ([NAMES.md](NAMES.md)); cited fields the prose harvest missed are added
+as rows of source `names`. It now has 5 249 rows over 758 structures, 4 685 of them with a field name. The same
+fields are Ghidra structure types (`ApplyStructs.java`), and `globals.tsv` names come from the global names too.
+
 ## Method
 
 ### RTTI

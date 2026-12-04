@@ -2,12 +2,14 @@
 
 ## Applied names
 
-`tools/ghidra/names/tru_gog.csv` is the source of truth for applied names. Each row is
-`address,name,confidence,evidence`. `ApplyNames.java` writes the rows into the Ghidra
-project on every `tools/ghidra/analyze.sh` run.
+`tools/ghidra/names/tru_gog.csv` is the source of truth for curated names. Each row is
+`address,name,confidence,evidence`. Next to it, the generated `tru_gog_{cited,rtti,globals,uncited,library}.csv`
+(11 767 names) and `tru_gog_fields.csv` (structure fields) cover every cited function, every RTTI slot and every
+cited global; the curated file wins. `ApplyNames.java` and `ApplyStructs.java` write them into the Ghidra project
+on every `tools/ghidra/analyze.sh` run. How names are chosen and how to add one: [NAMES.md](NAMES.md).
 
-The current CSV has 87 high, 88 medium and 16 low rows. 168 functions and 23 data labels
-were applied with 0 errors. Full inventory and coverage: [FUNCTION_DATABASE.md](FUNCTION_DATABASE.md).
+The curated CSV has 284 rows. With the generated files, 11 684 functions and 367 data labels were applied with
+0 errors (2026-12-04). Full inventory and coverage: [FUNCTION_DATABASE.md](FUNCTION_DATABASE.md).
 
 | Confidence | Meaning |
 |---|---|
