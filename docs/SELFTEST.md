@@ -624,10 +624,11 @@ tested behaviour happen.
 | `ch20_yggdrasil_reveal` | l7_yggdrasil → l7_yggdrasil_hall01 | section 20 (C20-17, C20-18): volume 8804 from checkpoint 8792, cinematic object 8773 leaves her at checkpoint 8775; the thralls after it met with the hammer |
 
 `tests/selftests/known_gaps/` holds scenarios for behaviour that does not work yet; they fail today and are not
-registered with ctest. Run them by hand; move one up a directory when it passes. None now (`ch18_container_climb` moved
-up 2026-11-28: the running jump's capsule-entry reach and S289's rush / re-aim rule, measured under Wine; before it
-`ch13_temple_block_topple`, `ch09_shrine_shaft_descent`, `ch04_column_hall_perches`, `ch05_natla_room`,
-`ch06_hallway_roll` and `ch06_second_shaft_exit`).
+registered with ctest. Run them by hand; move one up a directory when it passes. Now `grapple_swing_jump_off`
+(OU-GRP-006: tru.exe's lethal leap off the chapel rope; ours hangs ~451 higher without the roped stick take-off).
+Moved up before: `ch18_container_climb` (2026-11-28: the running jump's capsule-entry reach and S289's rush / re-aim
+rule, measured under Wine), `ch13_temple_block_topple`, `ch09_shrine_shaft_descent`, `ch04_column_hall_perches`,
+`ch05_natla_room`, `ch06_hallway_roll` and `ch06_second_shaft_exit`.
 
 Each shipped scenario fails when its mechanic does not happen (checked by running altered copies, 2026-11-10):
 `puzzle_pole_block_door` without the two pole steps fails at `jump_to_the_pole` (state `idle`, not `polehang`);
