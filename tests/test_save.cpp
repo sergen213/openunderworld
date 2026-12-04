@@ -2290,6 +2290,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // and swinging across it.
         {"l4_traprooms", game::Spawn{{14300, -21200, 6400}, 1.5707963f}, 160, 240, [](uint64_t t) {
              game::Actions a;
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
              a.move.x = t < 260 ? 1.0f : 0.0f;
              return a;
          }, [](game::World& w) { // hanging square to it facing +y (the streamed spawn stands on a slope: no jump there)
@@ -2375,6 +2376,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // ... about to fall off it (the stick held to her right), saved mid-lean; after the load she falls onto ledge 1085.
         {"l4_temple", game::Spawn{{-5500, -8099, 3100}, 0}, 280, 300, [](uint64_t t) {
              game::Actions a;
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
              a.move.x = t >= 130 ? 1.0f : 0.0f; // landed and settled first
              return a;
          }, nullptr, [](const game::World& w) { return w.player().state().balance.aboutFall && w.player().state().balance.unbal > 0; }},
@@ -2410,6 +2412,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // five ticks after the load leaps on to column A, where she lets go.
         {"l2_junglehub", game::Spawn{{-12400, 23250, 5900}, 3.1415927f}, 70, 240, [](uint64_t t) {
              game::Actions a;
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
              if (t == 30) a.move.y = -1;
              a.jump = t == 30 || t == 75;
              return a;

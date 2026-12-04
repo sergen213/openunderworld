@@ -333,6 +333,16 @@ TEST(Game, JumpTakeOffsMatchTruTraces) {
     EXPECT_NEAR(h, 40.0f * 30, 1);
 }
 
+namespace {
+// The smallest look input: turns the camera by nothing measurable and zeroes the look-idle clock (camera +0x1E4), as
+// any look does.
+Actions lookNudge() {
+    Actions a;
+    a.look.x = 1e-6f;
+    return a;
+}
+} // namespace
+
 // tru.exe camera (Wine, l3_main_bedroom start; camst.sh / campitch traces): pitch -0.0225, 491.1 above her feet; at
 // rest a looked-down pitch holds; running forward after a look down to -1.05 it flattens (-0.47 / -0.25 / -0.10 at
 // 1.0 / 1.6 / 2.3 s) as the camera drags after her. Its distance is the camera settings' 1264.22 (DTP 0x14 +0x60;
@@ -347,7 +357,8 @@ TEST(Game, CameraRestAndPitchReturn) {
     EXPECT_NEAR(c.position.z, 491.1f, 2);
     EXPECT_NEAR(c.position.x, -1263.9f, 2) << "behind her";
     w->restore(w->player().state(), c.yaw, -1.05f);
-    for (int i = 0; i < 60; ++i) w->tick({});
+    for (int i = 0; i < 59; ++i) w->tick({});
+    w->tick(lookNudge()); // the trace looked down with the mouse: the look-idle clock is at 0 as she starts to run
     EXPECT_NEAR(c.pitch, -1.05f, 1e-3);
     for (int i = 0; i < 60; ++i) w->tick(forward());
     EXPECT_NEAR(c.pitch, -0.47f, 0.08f);
@@ -393,7 +404,8 @@ float yawSet11(const CamTick& t, float weight) {
 
 // tru.exe camera forces (LaraCameraRewrite 0x5FFB00 -> 0x608B60, weight 0x5FFA90): the default yaw set 11 swings the
 // camera round behind her while she runs across the view, only after 5 s without look input (full at 7 s), never
-// while she stands or while the camera is being turned.
+// while she stands or while the camera is being turned. A camera reset (spawn, teleport: 0x600C10 -> 0x5FF7F0) starts
+// that clock at 7 s (Wine camclock_birth.tsv: +0x1E4 = 7.01667 at frame 1), so the tests that time it look first.
 TEST(Game, CameraSwingsBehindRunningLara) {
     const auto world = [] {
         CollisionMesh m;
@@ -402,7 +414,19 @@ TEST(Game, CameraSwingsBehindRunningLara) {
     };
     Actions right;
     right.move.x = 1; // running to the camera's right: across the view
+    // After a spawn (camera reset 0x5FF7F0: the clock starts at 7 s) the swing has its full weight at once.
+    {
+        auto fresh = world();
+        float most = 0;
+        for (int i = 1; i <= 180; ++i) {
+            const CamTick t = camTick(*fresh, right);
+            if (i > 60) ASSERT_NEAR(t.force, yawSet11(t, 1), 2e-4) << "tick " << i << " off " << t.off; // past her run start
+            most = std::max(most, std::abs(t.force));
+        }
+        EXPECT_GT(most * 60, glm::radians(20.0f)) << "it swings from the spawn";
+    }
     auto w = world();
+    w->tick(lookNudge()); // the last look: the clock runs from 0
     float maxForce = 0;
     for (int i = 1; i <= 12 * 60; ++i) {
         const CamTick t = camTick(*w, right);
@@ -481,10 +505,11 @@ TEST(Game, CameraHangYawForceFollowsShimmy) {
         a.move = {glm::dot(glm::vec2(0, -1), glm::vec2(std::sin(y), -std::cos(y))), glm::dot(glm::vec2(0, -1), glm::vec2(std::cos(y), std::sin(y)))};
         return a;
     };
+    w->tick(lookNudge()); // a look: the clock runs from 0 (a spawn starts it at 7 s, full weight)
     int full = 0;
     for (int k = 0; k < 12 * 60; ++k) {
         const CamTick t = camTick(*w, along());
-        const int i = int(w->ticks()); // the look clock runs from the first tick
+        const int i = k + 1; // ticks since the look nudge
         if (k >= 60) ASSERT_EQ(w->player().state().state, State::Shimmy) << "tick " << i;
         const float gap = std::remainder(glm::radians(-60.0f) - t.off, 6.2831853f);
         // 10 deg/s x min(1, 20 x her mean move: 294 units/s shimmy = 4.9 a frame) x the look-idle weight
