@@ -141,6 +141,8 @@ fi
 # ---- 5. publish + verify the published assets ------------------------------------------------------------
 git push -q origin "$TAG"
 TAGGED=0
+# GitHub's API can lag the push by a few seconds; --verify-tag below fails if it has not seen the tag yet.
+for i in $(seq 30); do gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1 && break; sleep 2; done
 gh release create "$TAG" -R "$REPO" --verify-tag --latest --title "OpenUnderworld $VERSION (experimental)" \
   --notes-file "$NOTES" "${ASSETS[@]}"
 CHECK="$(mktemp -d)"
