@@ -2177,10 +2177,10 @@ public:
         destroyPreview(p);
         return img;
     }
-    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool pipelined) override {
+    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
         if (!device_ || w <= 0 || h <= 0) return {};
         PreviewParts& p = submitKept(slot, part, camera, w, h, look, false);
-        if (!pipelined || p.last.width != w || p.last.height != h) collectPreview(p); // waits: this call's image
+        collectPreview(p); // waits: this call's image
         return p.last;
     }
     NativeTexture renderPreviewUi(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
@@ -2223,7 +2223,7 @@ public:
             it = keptPreviews_.insert_or_assign(slot, previewParts(part)).first;
         }
         PreviewParts& p = it->second;
-        collectPreview(p); // the previous call's draw (pipelined / UI: normally done by now); its staging is free again
+        collectPreview(p); // the previous call's draw (UI: normally done by now); its staging is free again
         if (reuse) // the same layout: the pose's vertices (copied in drawPreview) and the transforms only
             for (size_t i = 0; i < p.meshes.size(); ++i) {
                 const auto& m = part.meshes[p.source[i]];

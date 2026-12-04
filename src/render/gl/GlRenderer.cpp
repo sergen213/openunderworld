@@ -1496,7 +1496,7 @@ public:
         const PreviewParts p = previewParts(part);
         return drawPreview(p, camera, w, h, look);
     }
-    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool) override {
+    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
         if (!res_ || w <= 0 || h <= 0) return {};
         return drawPreview(keptParts(slot, part), camera, w, h, look);
     }

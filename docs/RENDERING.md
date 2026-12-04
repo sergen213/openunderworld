@@ -1425,6 +1425,16 @@ SHADER_READ_ONLY_OPTIMAL; GL: texture name; plus size, mips, native format; cube
 next `drawFrame` on; it is valid until the `upload()` / `releasePart()` that drops it (Vulkan frees it only after the
 frames already recorded retired).
 
+`renderPreviewUi(slot, part, camera, w, h, look)` is `renderPreviewKept` for a preview a UI shows every frame (the
+editor's Animation panel and Asset Inspector): the image stays on the GPU and comes back as a `NativeTexture` like
+`uiTexture` (row 0 at the top on both backends: GL draws it with the projection's Y flipped and the front face swapped).
+Nothing waits or reads back. Vulkan submits the draw on the queue before the frame whose UI samples it; the draw starts
+with a barrier after earlier fragment-shader reads and copies and ends in SHADER_READ_ONLY_OPTIMAL, so the next draw
+of the slot cannot overwrite an image a frame in flight still samples. A size change or a new part layout makes a new
+image; Vulkan buries the old one until the frames already recorded retired. `readPreview(slot)` reads the newest image
+back, waiting (tests). The UI library's copy upload path is not involved (Dear ImGui's Vulkan backend waits for the
+queue idle on each texture update: a preview uploaded per frame held the editor at ~19 fps).
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

@@ -470,15 +470,13 @@ static ou::render::Image checkPreview(bool vulkan, const ou::scene::SceneData& p
     for (size_t i = 0; i + 2 < a.rgb.size(); i += 3) object += std::abs(a.rgb[i] - 41) + std::abs(a.rgb[i + 1] - 43) + std::abs(a.rgb[i + 2] - 48) > 6;
     EXPECT_GT(object, size_t(160 * 120 / 40)); // Lara's bind pose (arms out) covers ~5 %
     EXPECT_LT(meanAbsDiff(v.frame(o), before), 0.5);
-    // Kept (renderPreviewKept): the same image; a new pose (vertices only) shows at once, or with `pipelined` on
-    // Vulkan one call later (that call returns the previous image without waiting).
+    // Kept (renderPreviewKept): the same image; a new pose (vertices only) shows at once.
     EXPECT_LT(meanAbsDiff(v.r->renderPreviewKept(7, part, cam, 160, 120, {}), a), 0.01);
     ou::scene::SceneData posed = part;
     for (auto& m : posed.meshes)
         for (auto& vx : m.vertices) vx.position[2] *= 0.5f;
     const ou::render::Image fresh = v.r->renderPreview(posed, cam, 160, 120, {});
     EXPECT_GT(meanAbsDiff(fresh, a), 1.0);
-    EXPECT_LT(meanAbsDiff(v.r->renderPreviewKept(7, posed, cam, 160, 120, {}, true), vulkan ? a : fresh), 0.01);
     EXPECT_LT(meanAbsDiff(v.r->renderPreviewKept(7, posed, cam, 160, 120, {}), fresh), 0.01);
     v.r->releasePreview(7);
     // For the UI (renderPreviewUi): the image stays on the GPU (readPreview reads it back, row 0 at the top); a new pose
@@ -493,7 +491,9 @@ static ou::render::Image checkPreview(bool vulkan, const ou::scene::SceneData& p
     v.frame(o);
     EXPECT_LT(meanAbsDiff(v.r->readPreview(8), fresh), 0.01);
     const ou::render::NativeTexture bigger = v.r->renderPreviewUi(8, part, cam, 200, 150, {});
-    if (vulkan) EXPECT_NE(bigger.vkImageView, ui.vkImageView);
+    if (vulkan) {
+        EXPECT_NE(bigger.vkImageView, ui.vkImageView);
+    }
     const ou::render::Image big = v.r->readPreview(8);
     EXPECT_EQ(big.width, 200);
     EXPECT_LT(meanAbsDiff(big, v.r->renderPreview(part, cam, 200, 150, {})), 0.01);

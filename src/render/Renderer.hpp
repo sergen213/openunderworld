@@ -482,12 +482,10 @@ public:
     }
     // renderPreview keeping `part`'s GPU copies (meshes, textures) in `slot` (an id the caller owns) between calls, until
     // releasePreview(slot) or a call whose part has another previewLayout: with the same layout only the vertices and
-    // the mesh transforms are sent again (a skinned pose each frame: no mesh or texture re-upload). `pipelined` (a
-    // preview drawn every frame): the call returns the previous call's image instead of waiting for the GPU (Vulkan;
-    // the first call and a size change still wait). Default: renderPreview.
+    // the mesh transforms are sent again (a skinned pose each frame: no mesh or texture re-upload). Default: renderPreview.
     virtual Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h,
-                                    const FrameOptions& look, bool pipelined = false) {
-        (void)slot, (void)pipelined;
+                                    const FrameOptions& look) {
+        (void)slot;
         return renderPreview(part, camera, w, h, look);
     }
     virtual void releasePreview(uint64_t slot) { (void)slot; }

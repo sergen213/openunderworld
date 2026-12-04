@@ -9,7 +9,7 @@ editor code or UI library.
 |---|---|---|
 | `FrameOptions::sceneRect` | `src/render/Renderer.hpp` | The scene renders into a sub-rectangle of the window (editor viewport panel); a resize rebuilds only the scene targets, debounced (docs/RENDERING.md "Scene rect resize") |
 | `FrameOptions::debugView`, `debugDepthRange`, `Renderer::supportsDebugView()` | `src/render/Renderer.hpp` | Buffer views (albedo, wireframe, normals, depth, AO, lighting, shadow atlas, material ids, overdraw; docs/RENDERING.md "Debug views") |
-| `Renderer::uiTexture()`, `render::NativeTexture`, `Renderer::renderPreview()`, `render::previewCamera()` | `src/render/Renderer.hpp` | Scene textures for UI image widgets; off-screen thumbnails / mesh and material previews (docs/RENDERING.md "Previews and UI textures") |
+| `Renderer::uiTexture()`, `render::NativeTexture`, `Renderer::renderPreview()`, `Renderer::renderPreviewUi()`, `Renderer::readPreview()`, `render::previewCamera()` | `src/render/Renderer.hpp` | Scene textures for UI image widgets; off-screen thumbnails / mesh and material previews; previews shown from the GPU (docs/RENDERING.md "Previews and UI textures") |
 | `render::NativeUi`, `Renderer::nativeUi()`, `Renderer::withQueue()`, `FrameOptions::nativeUi` | `src/render/Renderer.hpp` | An app-side UI library draws through the backend's own API after the game UI |
 | `Renderer::setMeshTransform()` | `src/render/Renderer.hpp` | Move an uploaded mesh without re-sending vertices |
 | `app::gameMain(argc, argv, hooks)`, `app::EditorHooks`, `app::HostContext`, `app::FrameControl` | `src/app/game/EditorHooks.hpp` | ou-game's host loop as the library `ou_game_app`; the editor runs it with its hooks |
@@ -298,12 +298,16 @@ ballcourt lever run's stateHash, and `ou-game --project` matches `ou-editor --pr
 
 ## Kept previews and culled collision debug
 
-`Renderer::renderPreviewKept(slot, part, camera, w, h, look)`: `renderPreview` for a part drawn every frame with only
-its vertices changing (the editor's animation preview). The renderer keeps the part's GPU buffers and textures under
-`slot` while `previewLayout(part)` (counts, indices, submeshes, textures) is unchanged and uploads only the vertices;
-`releasePreview(slot)` frees them. `pipelined` (a preview drawn every frame): Vulkan keeps the draw's targets and returns
-the previous call's image instead of waiting for the GPU (the first call and a size change wait). The default
+`Renderer::renderPreviewKept(slot, part, camera, w, h, look)`: `renderPreview` for a part drawn again with only its
+vertices changing. The renderer keeps the part's GPU buffers and textures under `slot` while `previewLayout(part)`
+(counts, indices, submeshes, textures) is unchanged and uploads only the vertices; `releasePreview(slot)` frees them.
+The default
 implementation is `renderPreview`. `collision::DebugFilter::clip`
 (optional clip-space matrix): the debug line emitters drop triangles, faces and markup outside the view frustum, besides
 the radius test (`DebugFilter::shows`). Unset, nothing changes. Tests: `Collision.DebugEmittersDrawWhatTheyAreGiven`,
-`VulkanRenderer.PreviewRendersAnObjectOffscreenLikeGl` (kept and pipelined previews on both backends).
+`VulkanRenderer.PreviewRendersAnObjectOffscreenLikeGl` (kept and UI previews on both backends).
+
+`Renderer::renderPreviewUi(slot, part, camera, w, h, look)`: the kept preview left on the GPU and returned as a
+`NativeTexture` the UI pass samples (no readback, no UI texture upload; GL and Vulkan); `readPreview(slot)` its pixels
+for tests (waits). The editor's `UiImage` holds one per view (Vulkan: a Dear ImGui descriptor set per image, freed a
+few frames after the image changes; a UI backend restart drops them).
