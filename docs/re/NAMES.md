@@ -16,6 +16,8 @@ chosen, what the confidence levels mean, how to add one, and how many there are 
 | `tru_gog_library.csv` | 2 043 | FMOD Ex, NavPower (bfx), MSVC CRT and libjpeg 6b code |
 | `tru_gog_fields.csv` | 4 646 | structure fields `struct,offset,field,type,confidence,evidence` (652 structures) |
 | `tru_gog_types.csv` | 6 | globals that hold one of those structures, and one layout inheritance |
+| `tru_gog_pass2_1.csv` .. `_5.csv` | 7 226 | pass 2 (one file per address range 0x401020 / 0x4BCE10 / 0x59C400 / 0x65B450 / 0x788170 / end): role names that replace pass-1 placeholders (`FUN_`, `Class::vt0xNN`, `<family>_unk_`); loaded after the pass-1 files |
+| `tru_gog_fields_pass2.csv` | 487 | pass 2: names for the `structures.tsv` rows pass 1 left without a field name (struct column keeps the harvest's prose name; joined by `struct_db.py`, not built as Ghidra types) |
 
 Name files are `address,name,confidence,evidence` (evidence is the last column and may contain commas). They
 reach the rest of the project this way:
@@ -119,7 +121,7 @@ Several lines naming the same (struct, offset) vote for the field name.
    systemd-run --user --scope -q -p MemoryMax=8G -- env GHIDRA_HEADLESS_MAXMEM=4G \
      /opt/ghidra/support/analyzeHeadless $W/ghidra/project tru -process tru.exe -noanalysis \
      -scriptPath tools/ghidra/scripts \
-     -postScript ApplyNames.java $N/tru_gog_{library,uncited,rtti,globals,cited}.csv $N/tru_gog.csv \
+     -postScript ApplyNames.java $N/tru_gog_{library,uncited,rtti,globals,cited}.csv $N/tru_gog_pass2_*.csv $N/tru_gog.csv \
      -postScript ApplyStructs.java $N/tru_gog_fields.csv $N/tru_gog_types.csv docs/re/db/functions.tsv \
      -postScript ExportGraph.java $W/re-baseline/FunctionDb
    flock -u 9
@@ -139,3 +141,25 @@ Several lines naming the same (struct, offset) vote for the field name.
 | (f) library functions | 2 043 new (FMOD Ex RTTI slots, `FMOD_ErrorString`, FMOD source-file names, 167 libjpeg internals, `<family>_unk_<ADDR>` for 1 434 functions only the address run classifies) | 25 | inside 0x4D8AE0..0x4D9xxx, which `function_db.py` tags `crt` by address-run fill but which is physics-body code; renamed as game code where the decompile showed a role (28), else left |
 
 Functions: 18 768 in the project, 12 267 named, 6 501 still `FUN_...`.
+
+### Pass 2 (2026-12-04)
+
+Five agents, one per address range, read each remaining placeholder's decompile (with the pass-1 names), its named
+callers and callees, strings and the same slot's role in sibling classes; a language model proposed a name per
+evidence card and a second call checked it against the body; scripts checked syntax, the class prefix on slots and
+uniqueness (7 clashes between the range files got an `_<ADDR>` suffix). Unlike pass 1, low-confidence decompile
+readings are kept, marked by the `_guess` suffix (1 101 added at integration where a file lacked it), so a reader
+sees the best reading and knows it is one; drop `,low,` rows to restore pass 1's rule. Not reviewed row by row.
+
+| | pass 2 rows | high | medium | low (`_guess`) |
+|---|---:|---:|---:|---:|
+| functions (`tru_gog_pass2_*.csv`) | 7 226 | 869 | 4 009 | 2 348 |
+| structure fields (`tru_gog_fields_pass2.csv`) | 487 | 315 | 108 | 64 |
+
+After pass 2: 2 104 functions still `FUN_...`, 348 `Class::vt0xNN`, 928 `<family>_unk_<ADDR>` (615 of them deep
+FMOD internals with no strings, RTTI or public-API link); 79 `structures.tsv` rows without a field name (48
+GameTracker / MainTracker globals known only by width and readers). What stays is code whose body shows no role:
+large NavPower / collision maths with unnamed callees, getters of unknown fields, CRT math paths that cannot be
+told apart (sin / cos), UI layout bodies. Ghidra: `ApplyNames` 16 083 functions, 367 labels, 0 errors; `decomp_all.c` re-exported (18 567 / 18 567; `FUN_` references 26 863 → 11 023; the pass-1 export kept as `decomp_all-2026-12-04-pass1.c`).
+`function_db.py` no longer seeds the CRT address-run fill from functions Ghidra named after a switch label
+(`switchD_` / `caseD_`, 0x4D86A0): 71 physics-body functions lost their wrong `crt` tag.

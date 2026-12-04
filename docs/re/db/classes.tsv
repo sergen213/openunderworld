@@ -668,7 +668,7 @@ TopLevelPlayerState	.?AVTopLevelPlayerState@@	008b0450	0085df70		5	1	0	2	BasePla
 TransitionCamera	.?AVTransitionCamera@@	008ac55c	008564a4		28	3	0	4	BaseDrivenCamera	ICamera				0x150	0060b680		005e36c0		yes
 UberObjectComposite	.?AVUberObjectComposite@@	00891150	00847f70		6	1	0	2	ObjState	InstanceUserData				0x78	004d7d50	004d7e60	004d7fe0		yes
 UberObjectComposite_TR8	.?AVUberObjectComposite_TR8@@	008afe50	0085d55c		6	1	0	3	UberObjectComposite	InstanceUserData	0x78	medium	6d5f97:574940:inline			006d4a20	006d5d10		yes
-UberObjectSection	.?AVUberObjectSection@@	008910f8	00847f30		5	1	0	2	ObjState	InstanceUserData	0xd0	medium	4d7af8:574940:ctor	0xc4	004d78d0	004d7270	004d7530		yes
+UberObjectSection	.?AVUberObjectSection@@	008910f8	00847f30		5	2	0	2	ObjState	InstanceUserData	0xd0	medium	4d7af8:574940:ctor	0xc4	004d78d0	004d7270	004d7530		yes
 UberObjectSection::ModelMarkerAnchor	.?AVModelMarkerAnchor@UberObjectSection@@	008910c4	00847d6c		7	3	0	1	cdc::IAnchor	UberObjectSection::	0x18	high	4ab805:574940:ctor;4d10d5:574940:inline	0x18	004d3110		004a5b20		yes
 UberObjectSection_TR8	.?AVUberObjectSection_TR8@@	008afe2c	0085d544		5	2	0	3	UberObjectSection	InstanceUserData	0x1c0	medium	6d6178:574940:ctor	0xf1	006d60b0	006d4640	006d54d0		yes
 UnderWaterRayDrawable	.?AVUnderWaterRayDrawable@@	008afeb8	0085d5c4		12	3	0	1	cdc::IDrawable	cdc::IDrawable				0x3f2	006d8b90	006da090	006da2a0		yes

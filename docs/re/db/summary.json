@@ -23,48 +23,47 @@
   ]
  },
  "status": {
-  "Library": 2559,
+  "Library": 2503,
   "Named-only": 1052,
-  "Reimplemented-cited": 1889,
-  "Unknown": 13268
+  "Reimplemented-cited": 1890,
+  "Unknown": 13323
  },
  "status_bytes": {
-  "Library": 540649,
+  "Library": 537026,
   "Named-only": 295446,
-  "Reimplemented-cited": 846711,
-  "Unknown": 2322777
+  "Reimplemented-cited": 847692,
+  "Unknown": 2325419
  },
- "nonlib_bytes": 3464934,
- "cited_bytes": 846711,
+ "nonlib_bytes": 3468557,
+ "cited_bytes": 847692,
  "cited_pct_of_nonlib_bytes": 24.44,
  "library_families": {
-  "bfx": 514,
-  "crt": 650,
+  "bfx": 513,
+  "crt": 579,
   "fmod": 1232,
   "libjpeg": 195
  },
  "library_family_bytes": {
-  "bfx": 111353,
-  "crt": 105927,
+  "bfx": 111348,
+  "crt": 101194,
   "fmod": 277078,
   "libjpeg": 49158
  },
  "library_evidence": {
-  "address-run": 1435,
+  "address-run": 1363,
   "fid-vsOlder": 4,
-  "ghidra-analysis-name": 1,
   "ghidra-fid": 381,
   "imported-symbol": 1,
   "libjpeg-named": 28,
   "libjpeg-reach": 167,
-  "name-pattern": 14,
+  "name-pattern": 15,
   "rtti-vftable": 411,
   "string": 149
  },
  "by_subsystem": {
   "game": {
-   "functions": 1181,
-   "bytes": 547835
+   "functions": 1182,
+   "bytes": 548816
   },
   "fx": {
    "functions": 98,
@@ -135,12 +134,12 @@
    "bytes": 28
   }
  },
- "citations": 12604,
- "citing_files": 298,
+ "citations": 12619,
+ "citing_files": 302,
  "citation_kinds": {
   "data": 1,
   "data_symbol": 864,
-  "func_entry": 11235,
+  "func_entry": 11250,
   "func_interior": 432,
   "vftable": 72
  },
@@ -156,9 +155,9 @@
   "game": 3011,
   "docs/formats": 1351,
   "docs/gameplay": 1239,
-  "docs/audit": 572,
+  "docs/audit": 576,
   "script": 498,
-  "tests": 346,
+  "tests": 347,
   "fx": 275,
   "formats": 227,
   "docs/roadmap": 214,
@@ -170,7 +169,7 @@
   "app/game": 109,
   "docs/reference_comparison": 100,
   "docs/rendering": 92,
-  "tests/selftests": 84,
+  "tests/selftests": 90,
   "collision": 76,
   "docs/matrix": 52,
   "docs/progression": 46,
@@ -181,8 +180,8 @@
   "ui": 23,
   "locale": 14,
   "tools/re": 14,
+  "tests/replays": 13,
   "docs/saves": 13,
-  "tests/replays": 9,
   "cdc": 7,
   "tools": 7,
   "docs/underworld_chapter_gameplay_matrix": 7,
@@ -194,23 +193,23 @@
   "tools/ou-audio": 1,
   "docs/checkpoints": 1
  },
- "roots": 1852,
- "reachable_uncited": 8077,
- "reachable_uncited_bytes": 1531972,
- "reachable_uncited_direct_only": 8000,
- "reachable_uncited_direct_only_bytes": 1521411,
+ "roots": 1853,
+ "reachable_uncited": 8127,
+ "reachable_uncited_bytes": 1534233,
+ "reachable_uncited_direct_only": 8050,
+ "reachable_uncited_direct_only_bytes": 1523672,
  "rtti_families": {
   "(global)": {
    "classes": 594,
-   "slots": 2386,
-   "cited": 107,
-   "named": 2374
+   "slots": 2388,
+   "cited": 108,
+   "named": 2376
   },
   "cdc": {
    "classes": 290,
-   "slots": 1318,
+   "slots": 1319,
    "cited": 37,
-   "named": 1309
+   "named": 1310
   },
   "FMOD": {
    "classes": 51,
@@ -274,13 +273,18 @@
   }
  },
  "applied_names": 284,
- "generated_names": 11767,
+ "generated_names": 16166,
  "generated_names_by_file": {
-  "tru_gog_cited": 2832,
+  "tru_gog_cited": 2779,
   "tru_gog_globals": 346,
-  "tru_gog_library": 2043,
-  "tru_gog_rtti": 3811,
-  "tru_gog_uncited": 2735
+  "tru_gog_library": 1137,
+  "tru_gog_pass2_1": 1793,
+  "tru_gog_pass2_2": 1574,
+  "tru_gog_pass2_3": 700,
+  "tru_gog_pass2_4": 1925,
+  "tru_gog_pass2_5": 1234,
+  "tru_gog_rtti": 1979,
+  "tru_gog_uncited": 2699
  },
  "fid": {
   "vsOlder_x86": {
@@ -318,15 +322,15 @@
    }
   },
   "vs2012_only_accepted": [],
-  "address_run_before": 1439,
+  "address_run_before": 1367,
   "address_run_before_by_family": {
    "bfx": 393,
-   "crt": 260,
+   "crt": 188,
    "fmod": 786
   },
   "address_run_confirmed": 4,
   "address_run_contradicted": [],
-  "address_run_after": 1435,
+  "address_run_after": 1363,
   "newly_library": 0,
   "on_code_cited": [
    "00814118"
@@ -384,10 +388,10 @@
    "this:no-class": 184
   }
  },
- "no_direct_caller_nonlib": 6227,
+ "no_direct_caller_nonlib": 6228,
  "no_direct_caller_breakdown": {
   "dynamic_initialiser_run": 6,
-  "none_found": 1983,
+  "none_found": 1984,
   "pointer_referenced": 698,
   "vftable_slot": 3270,
   "virtual_caller": 270
@@ -424,9 +428,9 @@
   "float": 549
  },
  "confidence": {
-  "none": 7457,
-  "low": 7220,
-  "medium": 4069,
+  "none": 7472,
+  "low": 7204,
+  "medium": 4070,
   "high": 22
  },
  "with_switch": 464,

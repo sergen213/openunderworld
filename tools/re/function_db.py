@@ -349,8 +349,10 @@ def fid_accepted(img: Image, e: int) -> tuple[str, dict] | None:
 def load_names() -> dict[int, tuple[str, str, str]]:
     """address -> (name, confidence, file stem) over tools/ghidra/names/tru_gog_*.csv, then the curated tru_gog.csv."""
     names = {}
-    for path in sorted((REPO / "tools/ghidra/names").glob("tru_gog_*.csv")) + [REPO / "tools/ghidra/names/tru_gog.csv"]:
-        if path.stem in ("tru_gog_fields", "tru_gog_types"):
+    # pass-2 files replace pass-1 placeholders (vt0xNN, _unk_), so they load after them; the curated file last.
+    gen = sorted((REPO / "tools/ghidra/names").glob("tru_gog_*.csv"), key=lambda p: ("_pass2_" in p.stem, p.stem))
+    for path in gen + [REPO / "tools/ghidra/names/tru_gog.csv"]:
+        if path.stem.startswith("tru_gog_fields") or path.stem == "tru_gog_types":
             continue
         with path.open(encoding="utf-8") as f:
             for line in f.read().splitlines()[1:]:

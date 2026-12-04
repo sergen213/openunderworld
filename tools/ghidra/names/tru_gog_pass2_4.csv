@@ -308,7 +308,7 @@ address,name,confidence,evidence
 0x6794b0,Enemy_HandleGetCombatField0x1c50_guess,low,handle instance ->0x2d0->0x2ec field 0x1c50
 0x6794e0,AngleRange_GetMidSlot,medium,computes wrapped midpoint of start/end modulo count
 0x679520,EnemyCombat_ChooseRandomAttackType_guess,low,rng %101 against percentage fields 0x10 and 0x14 returns 1..4
-0x679580,Array24_UninitializedCopy,medium,copies 24-byte elements range into dest with placement check; called by Array24_Reserve
+0x679580,Array24_UninitializedCopy_679580,medium,copies 24-byte elements range into dest with placement check; called by Array24_Reserve
 0x6795d0,Array32_UninitializedCopy,medium,constructs 32-byte elements with InstanceHandle fields from source range; called by Array32_Reserve
 0x679680,Vec3_IsTiltedFromUp_guess,low,dot with world up compared to cos angle
 0x679720,MeleeManager_ComputeSlotDistance_guess,low,direction normalize and path/collision queries returns distance
@@ -1410,7 +1410,7 @@ address,name,confidence,evidence
 0x755870,Player_ApplyVelocityDampProp_guess,low,Chart float prop 0x22b scales speed and adjusts velocity along facing
 0x758470,Player_ComputeRayAvoidanceOffset_guess,low,4 rotated COLLIDE_RayQuery probes around player accumulating push vector
 0x758800,Player_AlignToWeaponTarget_guess,low,reads weaponData handle target instance; builds orientation quat and calls AnimLayer_SetAlignmentRecord
-0x759820,Instance_SetFlag800000,medium,sets/clears bit 0x800000 at +0x1fc by bool arg
+0x759820,Instance_SetFlag800000_759820,medium,sets/clears bit 0x800000 at +0x1fc by bool arg
 0x7598a0,PhysicsRoll_ForwardMessageAndReset_guess,low,calls FUN_005e0580 with member +0x4e4 and args then sets DAT_008b0314=-1
 0x759a90,Player_GetJumpReachForMarkup_guess,low,returns a tuning value picked by markup type and flags; called by Jump_IsShortReach
 0x759bb0,Player_GetJumpReachForTargetMarkup_guess,low,calls FUN_00759a90 with g_PlayerData->jumpTargetMarkup

@@ -650,7 +650,7 @@ TopLevelPlayerState	0085df70	4	1	0	BasePlayerState;StateObj
 TransitionCamera	008564a4	20	3	1	BaseDrivenCamera;BaseGameplayCamera;BaseCamera;ICamera
 UberObjectComposite	00847f70	6	1	0	ObjState;InstanceUserData
 UberObjectComposite_TR8	0085d55c	6	1	0	UberObjectComposite;ObjState;InstanceUserData
-UberObjectSection	00847f30	5	1	0	ObjState;InstanceUserData
+UberObjectSection	00847f30	5	2	0	ObjState;InstanceUserData
 UberObjectSection::ModelMarkerAnchor	00847d6c	7	3	0	cdc::IAnchor
 UberObjectSection_TR8	0085d544	5	2	0	UberObjectSection;ObjState;InstanceUserData
 UnderWaterRayDrawable	0085d5c4	12	3	1	cdc::IDrawable

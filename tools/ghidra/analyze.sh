@@ -42,7 +42,7 @@ done
 mkdir -p "$PROJECT_DIR" "$EXPORT_DIR" "$LOG_DIR"
 
 sha256sum "$TRU_EXE" | cut -d' ' -f1 > "$GHIDRA_WORK/input.sha256"
-NAMES=("$SCRIPT_DIR"/names/tru_gog_{library,uncited,rtti,globals,cited}.csv "$SCRIPT_DIR/names/tru_gog.csv")
+NAMES=("$SCRIPT_DIR"/names/tru_gog_{library,uncited,rtti,globals,cited}.csv "$SCRIPT_DIR"/names/tru_gog_pass2_*.csv "$SCRIPT_DIR/names/tru_gog.csv")
 POST=(
     -postScript ApplyNames.java "${NAMES[@]}"
     -postScript ExportRtti.java "$EXPORT_DIR" apply

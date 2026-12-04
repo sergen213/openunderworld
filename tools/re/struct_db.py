@@ -1234,12 +1234,15 @@ def main() -> int:
     # Field names (tools/ghidra/names/tru_gog_fields.csv, docs/re/NAMES.md): join on the CamelCase struct name
     # (plus the aliases below for the harvest's prose names); fields the harvest lacks become rows of source `names`.
     names = {}
-    with (REPO / "tools" / "ghidra" / "names" / "tru_gog_fields.csv").open(encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith(("#", "struct,")) or not line.strip():
-                continue
-            p = line.rstrip("\n").split(",", 5)
-            names[(p[0], int(p[1], 16))] = p
+    # tru_gog_fields_pass2.csv names rows pass 1 left (its struct column keeps the harvest's prose name); the pass-1
+    # file wins where both name a field.
+    for fname in ("tru_gog_fields_pass2.csv", "tru_gog_fields.csv"):
+        with (REPO / "tools" / "ghidra" / "names" / fname).open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith(("#", "struct,")) or not line.strip():
+                    continue
+                p = line.rstrip("\n").split(",", 5)
+                names[(field_struct_key(p[0]), int(p[1], 16))] = p
     used = set()
     for r in srows:
         key = (field_struct_key(r[0]), int(r[1], 16))

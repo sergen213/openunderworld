@@ -6,33 +6,33 @@ address,name,confidence,evidence
 0x788620,PhysicalObject_CreatePatrolMover,medium,caller PhysicalObject_Init; allocs 0x770 and runs PatrolMover_Init unless flag 0x20000 in which case it frees the +0x2d0 object
 0x788670,Struct_InitZero_Size0x2C_guess,low,decompile: writes {0 0x2c 0} into a 3-dword header
 0x7886b0,AsyncTaskManager::Task::GetName,medium,slot +0x10 is GetName in EnumerationTask/Screenshots tasks; body returns a constant string pointer
-0x7886f0,AsyncTaskManager::EnumerationTask::Update,low,slot +0x8 is Update in Screenshots::GenerateUniqueFilenameTask; body stores the result in the owner and sets state 2 (done) on task and owner
+0x7886f0,AsyncTaskManager::EnumerationTask::Update_guess,low,slot +0x8 is Update in Screenshots::GenerateUniqueFilenameTask; body stores the result in the owner and sets state 2 (done) on task and owner
 0x788b50,thunk_FUN_00789de0,high,decompile: body only calls FUN_00789de0
 0x788b60,thunk_VirtualStub_ReturnOne_5F6420,high,decompile: body only calls VirtualStub_ReturnOne_5F6420
 0x788b70,Storage_SyncPrevState_guess,low,caller MainG2_ServiceLevelChangeRequest_guess; copies DAT_00faf79c into DAT_00faf268 (debug print when they differ)
 0x788ba0,SaveSlots_GetCount_guess,low,returns DAT_00faf794 which SaveFile_StartSlotSequence_8B72C0 uses as slot-index bound
 0x788bb0,Storage_BeginRequest_guess,low,when state DAT_00faf270==1 stores (param1 param2) sets state 2 and calls the DAT_00faf278 callback with 2
 0x788cb0,GameState_SetLevelDescriptionSlot,medium,caller UIGameData_SetLevelDescription; writes g_GameState+0x1ac[slot<4] (0xfffffd66 when null)
-0x788d70,AsyncTaskManager::EnumerationTask::Start,low,slot +0x0 is Start in Screenshots::CaptureAndSaveTask; body calls own slot +0x8 with (0 0)
+0x788d70,AsyncTaskManager::EnumerationTask::Start_guess,low,slot +0x0 is Start in Screenshots::CaptureAndSaveTask; body calls own slot +0x8 with (0 0)
 0x788db0,SaveSlots_GetEntryValue_guess,low,bounds-checks slot index in the faf2dc/faf2e4 slot table (0x48-byte entries) and passes the value to DAT_00faf2f4 slot +0x18
-0x788e10,SaveSlots_GetEntryByte40,low,returns byte +0x40 of entry i (0x48 stride) in the faf2e4 slot table with bounds check
+0x788e10,SaveSlots_GetEntryByte40_guess,low,returns byte +0x40 of entry i (0x48 stride) in the faf2e4 slot table with bounds check
 0x788e40,SaveSlots_FindMostRecent,medium,scans 0x48-byte entries of the faf2e4 slot table for the largest 64-bit stamp at +0x10; returns index or -1
 0x788eb0,SaveSlots_FindMostRecentOfKind,medium,as SaveSlots_FindMostRecent but only entries whose byte +0x40 equals the argument
 0x788f20,SaveSlots_IsEntryCurrentLevel_guess,low,compares entry dword +0 with short g_GlobalInfo+0x1bc->+0x20a
 0x788f50,SaveSlots_GetMostRecentByte41,medium,calls SaveSlots_FindMostRecent and returns byte +0x41 of that entry (-1 if none)
 0x789200,SaveSystem_IsBusy,medium,returns 1 when DAT_00faf254 or g_MainTaskQueue is non-zero
 0x789300,MainTask_QueueAndPump,medium,DList_PushBack of the task then MainG2_PumpTaskQueue; callers Screenshots_StartSaveTask/StartLoadTask
-0x789320,Locale_GetStringByCode_789320,low,decompile: switch over codes 0..0x10 each returning a Locale_GetString entry; no callers
+0x789320,Locale_GetStringByCode_789320_guess,low,decompile: switch over codes 0..0x10 each returning a Locale_GetString entry; no callers
 0x789580,SaveFile_IsSequenceActive,medium,returns DAT_00faf7a0 (current op sequence table used by SaveFile_Update) != 0
 0x789590,SaveFile_AdvanceSequence,medium,caller SaveFile_Update; steps index DAT_00faf7a4 by the success/fail delta (+8/+0xc) of the 16-byte op entry; 0xffff ends the sequence
 0x789610,SaveFile_ResumeLevelChange_guess,low,caller SaveFile_Update; LevelChange_SetState(4) unless DAT_00faf270==1
 0x789690,SaveFile_ReleasePendingTaskIfDone,medium,caller SaveFile_Update; if pending task slot +0x10 (state) is 3 releases it via slot +4 and returns 1 else 0
-0x789a50,SaveFile_StartSequence_8B7160,low,sets op sequence table 0x8B7160 and resets step state (DAT_00faf7a0/a4/a8)
-0x789a70,SaveSlots_GetSlotRecord,low,returns &DAT_00fb0328 + i*0x250
-0x789d80,SaveFile_StartNamedSequence_8B71F0,low,copies a wide filename into DAT_00faf338 and starts op sequence 0x8B71F0
+0x789a50,SaveFile_StartSequence_8B7160_guess,low,sets op sequence table 0x8B7160 and resets step state (DAT_00faf7a0/a4/a8)
+0x789a70,SaveSlots_GetSlotRecord_guess,low,returns &DAT_00fb0328 + i*0x250
+0x789d80,SaveFile_StartNamedSequence_8B71F0_guess,low,copies a wide filename into DAT_00faf338 and starts op sequence 0x8B71F0
 0x789dc0,thunk_SaveFile_StartNamedSequence_8B71F0,high,decompile: body only calls SaveFile_StartNamedSequence_8B71F0
-0x789de0,SaveFile_StartSlotSequence_8B7280,low,stores slot index DAT_00faf7c0 and starts op sequence 0x8B7280
-0x789e10,SaveFile_StartSlotSequence_8B72C0,low,slot index < DAT_00faf794 then stores it and starts op sequence 0x8B72C0
+0x789de0,SaveFile_StartSlotSequence_8B7280_guess,low,stores slot index DAT_00faf7c0 and starts op sequence 0x8B7280
+0x789e10,SaveFile_StartSlotSequence_8B72C0_guess,low,slot index < DAT_00faf794 then stores it and starts op sequence 0x8B72C0
 0x789e70,SaveFile_SetFlagFAF7BD_guess,low,sets byte DAT_00faf7bd=1 (save-file state block)
 0x789e80,SaveSlotInfo_CopyConstruct,medium,copies 0x104 wchars + String_Assign_599DA0 at +0x208 + fields 0x218/0x21c + two 16-byte blocks
 0x789f20,LevelChange_ResetFromSaveStates_guess,low,caller LevelChange_SetState; for states 4..6 sets state 1 and LevelChange_ClearCallbacks
@@ -45,11 +45,11 @@ address,name,confidence,evidence
 0x78be10,cdc::UIDynamicBitmap::Draw,medium,slot +0x84 is Draw in cdc::UIText/UIPDAMapWidget; body builds a colored quad (Color_ToARGB32) from the widget rect
 0x78c180,BoneBlendCtrl_ApplyIfActive_guess,low,if +0x90 calls FUN_0043d500(+0x94 0x80) - the bone-controller id that BoneBlendCtrl_BlendIn removes
 0x78c1b0,thunk_Matrix4_Copy,high,decompile: body only calls Matrix4_Copy
-0x78c1c0,BoneBlendCtrl_BlendIn,low,decompile: target +0xac=1 rate +0xa8=1/time (FLT_MAX instant); first call removes bone controller 0x80 via AnimComponent_RemoveBoneController
-0x78c230,BoneBlendCtrl_BlendOut,low,decompile: target +0xac=0 rate +0xa8=-1/time (-FLT_MAX instant)
-0x78c270,BoneBlendCtrl_SetMode2Params,low,decompile: +0xa0=2 and stores two params at +0x98/+0x9c
-0x78c2a0,BoneBlendCtrl_SetVector80,low,decompile: copies a vec4 into +0x80..+0x8c
-0x78c300,CameraInput_UpdateFullTiltTimer,low,decompile: +4 accumulates dt while |input| is ~1 (within 0.001) else resets to 0; callers the two camera-rate functions
+0x78c1c0,BoneBlendCtrl_BlendIn_guess,low,decompile: target +0xac=1 rate +0xa8=1/time (FLT_MAX instant); first call removes bone controller 0x80 via AnimComponent_RemoveBoneController
+0x78c230,BoneBlendCtrl_BlendOut_guess,low,decompile: target +0xac=0 rate +0xa8=-1/time (-FLT_MAX instant)
+0x78c270,BoneBlendCtrl_SetMode2Params_guess,low,decompile: +0xa0=2 and stores two params at +0x98/+0x9c
+0x78c2a0,BoneBlendCtrl_SetVector80_guess,low,decompile: copies a vec4 into +0x80..+0x8c
+0x78c300,CameraInput_UpdateFullTiltTimer_guess,low,decompile: +4 accumulates dt while |input| is ~1 (within 0.001) else resets to 0; callers the two camera-rate functions
 0x78c370,CameraInput_MapStickCircleToSquare_guess,low,decompile: magnitude>0.1 then atan2/sin/cos rescale of a 2D stick vector; callers in camera code 0x5E9A10/0x5ED4A0
 0x78c570,StreamTracker_FindLoadedUnitFor,medium,decompile: scans g_streamTracker entries (stride 0xd8) with state 2 matching the object (or StreamTracker_FindLoadedUnit); callers ScriptCameraSpline_SetUnit/NtPlannerObstacle_Resolve
 0x78c600,Collision_SweptSphereVsEdge_guess,low,decompile: FUN_0046f8d0 segment-segment closest points then distance <= radius and contact normal facing test
@@ -384,11 +384,11 @@ address,name,confidence,evidence
 0x7b946f,FMOD::ChannelGroup::release,medium,validate then FMOD::ChannelGroupI::release 0x7C4C23; caller SoundOwner_Destroy
 0x7b9490,FMOD::ChannelGroup::setPaused,medium,validate then FMOD::ChannelGroupI::setPaused(paused 1); callers pause-all sound code
 0x7b94b6,FMOD::ChannelGroup::addGroup,medium,validate then FMOD::ChannelGroupI::addGroup 0x7C4A30
-0x7b94da,FMOD::ChannelGroup::getDSPHead,low,validate then returns +0x10 via the folded getter DSPI vt0x18; sits before addDSP in the ChannelGroup API order; caller SfxReverb_Attach
+0x7b94da,FMOD::ChannelGroup::getDSPHead_guess,low,validate then returns +0x10 via the folded getter DSPI vt0x18; sits before addDSP in the ChannelGroup API order; caller SfxReverb_Attach
 0x7b94fe,FMOD::ChannelGroup::addDSP,medium,validate then FMOD::ChannelGroupI::addDSP 0x7C493D (dsp connection); caller SoundEffect_AttachDsp
 0x7b9525,FMOD::SystemI::getSoftwareFormat,medium,internal writes samplerate +0x4dc format +0x4d8 channels +0x4e8 ... through optional out pointers; called by the FMOD::System::getSoftwareFormat wrapper 0x7B973D
 0x7b95e5,FMOD::SystemI::getSpeakerMode,medium,decompile: returns +0x9618 which setSpeakerMode stores
-0x7b95ff,FMOD::System::release,low,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::release; wrapper first in the System API run; caller FUN_00587030 (sound shutdown)
+0x7b95ff,FMOD::System::release_guess,low,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::release; wrapper first in the System API run; caller FUN_00587030 (sound shutdown)
 0x7b9620,FMOD::System::setOutput,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::setOutput; internal compares the output type with +0x4d4 and (re)creates the output plugin
 0x7b9644,FMOD::System::getOutput,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getOutput; internal returns output type +0x4d4
 0x7b9668,FMOD::System::getNumDrivers,medium,validates the System handle (fmod_unk_7BAC01) then calls FMOD::SystemI::getNumDrivers; internal creates the output if needed and returns its driver count; used by getDriverInfo/getDriverCaps
@@ -478,7 +478,7 @@ address,name,confidence,evidence
 0x7bcb73,FMOD::SystemI::lockDSP,medium,decompile: enters the DSP critical section +0x113c
 0x7bcb82,FMOD::SystemI::unlockDSP,medium,decompile: leaves the DSP critical section +0x113c
 0x7bcb91,FMOD::SystemI::getDSPClock,medium,internal returns hi +0x91dc and lo +0x91d8; called by the FMOD::System::getDSPClock wrapper 0x7B99DD
-0x7bce77,FMOD::SystemI::getListener,low,decompile: returns &listener[i] (0x70 stride at +0x91e0) with bounds check
+0x7bce77,FMOD::SystemI::getListener_guess,low,decompile: returns &listener[i] (0x70 stride at +0x91e0) with bounds check
 0x7bd037,FMOD::SystemI::setReverbAmbientProperties_guess,low,decompile: copies a 0x7c-byte reverb properties block into +0xa200 and marks reverb dirty
 0x7bd068,FMOD::SystemI::getReverbAmbientProperties_guess,low,decompile: copies the 0x7c-byte block back from +0xa200
 0x7bd88b,FMOD::SystemI::setSpeakerMode,medium,internal switch on speaker mode stores +0x9618 and output channel count +0x4e8 and speaker positions; called by the FMOD::System::setSpeakerMode wrapper 0x7B9806
@@ -637,7 +637,7 @@ address,name,confidence,evidence
 0x7cc32f,FMOD::DSPConnectionI::isIdentity_guess,low,decompile: true when mix==1 and the in/out channel counts match with unit diagonal levels
 0x7cc38f,FMOD::DSPConnectionI::rampLevels_guess,low,decompile: steps the current levels toward the target levels; caller FMOD::DSPFilter::vt0x04
 0x7cc8ba,FMOD::DSPConnectionI::setLevels,medium,decompile: (speaker levels numlevels) argument checks then stores input levels; callers ChannelSoftware setSpeakerLevels slots
-0x7cc9ee,FMOD::DSPConnectionI::getLevels,low,decompile: copies the stored levels of each output channel into the caller array
+0x7cc9ee,FMOD::DSPConnectionI::getLevels_guess,low,decompile: copies the stored levels of each output channel into the caller array
 0x7cca59,FMOD::DSPConnectionI::setMix,medium,decompile: clamps to -1..1 stores mix +0xec and rebuilds the level matrix (0x7CC144); wrapper 0x7B9FF3 called by SoundPlexOscillator::Update
 0x7ccaae,FMOD::DSPConnectionI::copyFrom_guess,low,decompile: copies mix and level rows from another connection; caller addInputInternal
 0x7ccb85,FMOD::DSPConnectionI::mix_guess,low,decompile: mixes the input buffer into the output with the level matrix (called from FMOD::DSPFilter read)
@@ -909,7 +909,7 @@ address,name,confidence,evidence
 0x81812e,flsall_finally,medium,decompile: SEH __finally of flsall (_unlock_file2)
 0x81815d,flsall_finally2,medium,decompile: SEH __finally of flsall (_unlock 1)
 0x8188a5,thunk___security_check_cookie,high,decompile: body only calls __security_check_cookie
-0x8188b4,abs,low,decompile: negates a negative int; callers in FMOD
+0x8188b4,abs_guess,low,decompile: negates a negative int; callers in FMOD
 0x81a149,_fseek_finally,medium,decompile: SEH __finally of fseek (_unlock_file)
 0x81b15a,type_info::_Type_info_dtor_finally,medium,decompile: SEH __finally funclet of type_info::_Type_info_dtor (unlock / cleanup only; reached through the scope table)
 0x81b163,_NMSG_WRITE,medium,decompile: looks up the runtime-error message table (0x17 entries) and writes it via __set_error_mode; callers purecall/abort/malloc
@@ -1008,7 +1008,7 @@ address,name,confidence,evidence
 0x831770,StaticInit_Matrix_831770,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
 0x8319b0,StaticInit_A03800,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03800
 0x831a60,StaticInit_A03890,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03890
-0x831af0,StaticInit_Matrix_831AF0,low,decompile: static initializer filling identity matrices on the stack for a global (no callers)
+0x831af0,StaticInit_Matrix_831AF0_guess,low,decompile: static initializer filling identity matrices on the stack for a global (no callers)
 0x831c70,StaticInit_Matrix_831C70,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
 0x831e10,StaticInit_Matrix_831E10,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
 0x831ed0,StaticInit_Matrix_831ED0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
@@ -1133,8 +1133,8 @@ address,name,confidence,evidence
 0x83ca60,StaticDtor_FreeList_8A8110,medium,decompile: walks the singly linked list DAT_008a8110 freeing each node through allocator DAT_009eee34 slot +0x38
 0x83ca90,StaticDtor_FreeBuffer_8A7F2C,medium,decompile: atexit destructor freeing the global buffer DAT_008a7f2c through g_MemoryManager (no callers)
 0x83cac0,StaticDtor_ReleaseRef_CD4010,medium,decompile: atexit destructor dropping the refcount of DAT_00cd4010 and pushing it on g_FreeListHead (no callers)
-0x83cb00,StaticDtor_ReleaseShared_CDA0CC_A,low,decompile: decrements shared refcount DAT_00cda0cc and deletes DAT_00cdb4d0 at zero then clears its table slot
-0x83cb40,StaticDtor_ReleaseShared_CDA0CC_B,low,decompile: same as StaticDtor_ReleaseShared_CDA0CC_A for another slot index
+0x83cb00,StaticDtor_ReleaseShared_CDA0CC_A_guess,low,decompile: decrements shared refcount DAT_00cda0cc and deletes DAT_00cdb4d0 at zero then clears its table slot
+0x83cb40,StaticDtor_ReleaseShared_CDA0CC_B_guess,low,decompile: same as StaticDtor_ReleaseShared_CDA0CC_A for another slot index
 0x83cb80,StaticDtor_FreeBuffer_CDB508,medium,decompile: atexit destructor freeing the global buffer DAT_00cdb508 through g_MemoryManager (no callers)
 0x83cbd0,StaticDtor_FreeBuffer_CDC9D4,medium,decompile: atexit destructor freeing the global buffer DAT_00cdc9d4 through g_MemoryManager (no callers)
 0x83cbf0,StaticDtor_FreeBuffer_CDCC1C,medium,decompile: atexit destructor freeing the global buffer DAT_00cdcc1c through g_MemoryManager (no callers)
@@ -1217,7 +1217,7 @@ address,name,confidence,evidence
 0x83d6c0,thunk_FUN_005987e0_83D6C0,high,decompile: body only calls FUN_005987e0
 0x83d6d0,thunk_FUN_005987e0_83D6D0,high,decompile: body only calls FUN_005987e0
 0x83d6e0,thunk_FUN_005987e0_83D6E0,high,decompile: body only calls FUN_005987e0
-0x83d7d0,thunk_DEBUG_PrintfStub,high,decompile: body only calls DEBUG_PrintfStub
+0x83d7d0,thunk_DEBUG_PrintfStub_83D7D0,high,decompile: body only calls DEBUG_PrintfStub
 0x83d840,thunk_List_FreeAll_83D840,high,decompile: body only calls List_FreeAll
 0x83d8e0,thunk_List_FreeAll_83D8E0,high,decompile: body only calls List_FreeAll
 0x83d980,thunk_FUN_005987e0_83D980,high,decompile: body only calls FUN_005987e0
