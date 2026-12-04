@@ -87,9 +87,10 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-011 | render | Two-sided translucent batches drawn in one cull-off draw; tru.exe draws back faces, then front faces | Fixed (0.60.0, agent/Render11 c31d3bf; code + unit test, not visible at the capture distances) | pre-existing | — |
 | OU-REN-012 | render / fx | Lit smoke material particles drawn unlit grey (prologue corridor) | Fixed-verified (0.60.0, agent/Render11 f831c65; colour, density gap R2 remains) | pre-existing | — |
 | OU-REN-013 | render | l1_seatop by day: dark-blue patch with straight right / bottom edges at the left screen edge; pale strip with a hard top edge in the sky over the sea | Open (0.60.0 too) | pre-existing | — |
-| OU-REN-014 | fx | Prologue fire has no sparks / embers and no flicker bloom: particle birth event lists (def `+0x150`, 0x537E90 Fx_SpawnEmitterInstance) not implemented | Reproduced (0.63.0, agent/PrologueFx13; Wine pool + winedbg) | pre-existing | — |
-| OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Reproduced (0.63.0, agent/PrologueFx13; cause not found) | pre-existing | — |
-| OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Reproduced (0.63.0, agent/PrologueFx13; cause not found) | pre-existing | — |
+| OU-REN-014 | fx | Prologue fire has no sparks / embers and no flicker bloom: particle birth event lists (def `+0x150`, 0x537E90 Fx_SpawnEmitterInstance) not implemented | Fixed (agent/PrologueFx13 9e2f5af; 87 sparks in view at the corridor end vs tru.exe 82–89; periodic list modes 2–4 not run) | pre-existing | — |
+| OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Fixed (agent/PrologueFx13 9e2f5af; relative size keys def `+0x88 & 8`; smoke median 278 vs 298–320, flames 136–222 vs 131–175) | pre-existing | — |
+| OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Open (0.63.0, agent/PrologueFx13; tru.exe's live flames there burn ~600 units +x of ours: which point sets burn when differs; stair sparks ~490 vs 63) | pre-existing | — |
+| OU-REN-017 | render | 1–2 px particle sprites (fire sparks) cover different pixels on OpenGL and Vulkan | Open (agent/PrologueFx13; bedroom golden frame: sprite dumps byte-equal, 25 pixels differ by > 80 /255, PSNR 46.7 dB) | pre-existing (exposed by OU-REN-014) | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -576,24 +577,40 @@ Open · pre-existing.
   (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance → 0x535EB0): sparks defs 26–29 (82–89 in view at the corridor end) and
   fire-bloom filters 1 / 2 (resource 6697); winedbg call chain and pool census in the EFFECTS.md section.
 - Actual: no particle event lists in `src/fx`; no def 26–29 particle and no filter 1 / 2 in the whole prologue.
-- Status · Origin: Reproduced (0.63.0) · pre-existing.
+- Status · Origin: Fixed (agent/PrologueFx13 9e2f5af; test `FxReal.PrologueFireCarriersStartSparksAndFlicker`; mode-1 / 7 lists run
+  as one-shot sequences at the particle, no instance rotation from its velocity; periodic modes 2–4 not run [U]) · pre-existing.
 
 **OU-REN-015 Prologue flames and rolling smoke about half size** (agent/PrologueFx13, 2026-11-21)
 - Repro: as OU-REN-014, plus the stair spot `--spawn -8141,-7553,1773,-90 --camera
   -7744.4,-6452.8,1782.0,-8057.3,-7326.5,2154.6,0.1256,0.3508,0.9280,45`.
 - Expected [O, pool]: rolling smoke (fx_rolling_smoke 6945 def 0) size median 125–135 (the brown cloud over the arch);
   flames (fx_fire defs 0 / 1) median ~68.
-- Actual: smoke median 66 at the same count; flames median 28 and about half as many in view. Both skew to the late
-  (small) keys [U: key-time / life scale or emission rule]. Continues REFERENCE_COMPARISON R1 / R2 and OU-REN-012's
-  density note.
-- Status · Origin: Reproduced (0.63.0) · pre-existing.
+- Actual (0.63.0): smoke median 66 at the same count; flames median 28 and about half as many in view.
+- Cause [O 0x543F70 / 0x540B80, Wine pool]: the pool's `+0x20` is the base size, `+0x24` a scale; with def `+0x88 & 8`
+  (emitter flag 0x40000000) each later key size adds to the previous one, so these particles grow (Step 1's "half size"
+  compared `+0x20` alone). Emitter life `+0x44` is in 60 Hz ticks (0x538640), not frames.
+- Status · Origin: Fixed (agent/PrologueFx13 9e2f5af; test `FxReal.PrologueSparkBurstSizeAndRelativeFlameKeys`; smoke median
+  278 vs 298–320, flames 136–222 vs 131–175) · pre-existing.
 
 **OU-REN-016 Prologue pillar flames visible in ours only** (agent/PrologueFx13, 2026-11-21)
 - Repro: the stair spot of OU-REN-015.
 - Expected [O]: tru.exe's pool holds ~60 flame particles of these point sets (size ~72) but its frame shows none on the
   left pillars.
-- Actual: ours draws them bright [U: a draw-side fade (camera band / on-screen size fade) not decoded].
-- Status · Origin: Reproduced (0.63.0) · pre-existing.
+- Actual: ours draws them bright, and since OU-REN-015's fix bigger. tru.exe's live flame particles at that moment sit around
+  (−6867, −7794) (ours' coordinates), ours' around (−7460, −7770): a different set of pillar point sets burns [U: the
+  script / trigger that lights them]. The stair also shows ~490 sparks in view against 63 in tru.exe's whole pool; tru.exe
+  also skips emitters whose instance is outside the view frustum (0x540B80 → Camera_IsSphereInViewFrustum), ours does not.
+- Status · Origin: Open (0.63.0) · pre-existing.
+
+**OU-REN-017 Small particle sprites raster differently on OpenGL and Vulkan** (agent/PrologueFx13, 2026-12-04)
+- Repro: `render_check.sh ... ao opengl` / `ao vulkan` without `--fx off` (l3_main_bedroom, 640x360, CORTAO on), then
+  `ou-golden compare ao_opengl_on.ppm ao_vulkan_on.ppm`.
+- Expected: the same frame within the parity limits (mean ≤ 0.15, PSNR ≥ 48); `OU_FX_SPRITES` dumps of both renderers are
+  byte-equal, so the particle state is the same.
+- Actual: mean 0.091, PSNR 46.7 dB; the differing pixels lie only in the burning arch (x 289–359, y 129–240): fire sparks
+  (half-size ~6 at z ~2000, 1–2 px) light different pixels (e.g. (299, 151) GL 64 / Vulkan 200), plus small differences in
+  the overlapped additive flames. `render_ao_*` now captures with `--fx off` (they test AO).
+- Status · Origin: Open · pre-existing (exposed by OU-REN-014's sparks).
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
 
