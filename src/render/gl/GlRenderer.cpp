@@ -627,10 +627,19 @@ struct Targets {
     Framebuffer outFbo;
 };
 
+// Renderer::renderPreview's own GPU copies of a part; kept per slot by renderPreviewKept (Resources::keptPreviews).
+struct PreviewParts {
+    std::unordered_map<uint32_t, Texture> tex;
+    std::vector<GpuMesh> meshes;
+    std::vector<size_t> source; // part.meshes index of each
+    uint64_t layout = 0;        // previewLayout
+};
+
 struct Resources {
     Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram;
     Program debugProgram, debugShadowProgram, debugPostProgram; // FrameOptions::debugView
     Program previewProgram; // Renderer::renderPreview, linked by its first call
+    std::map<uint64_t, PreviewParts> keptPreviews; // Renderer::renderPreviewKept slots
     Program waterProgram, splashSplatProgram, splashBlurProgram, splashCompositeProgram; // Enhanced water (render/Water.cpp sources)
     Program waterTessProgram; // water.tesc / water.tese (null: no tessellation): draws GL_PATCHES of 3
     std::array<Program, 2> shaftPrograms; // under-water sun shafts: march, blur (render/Water.hpp)
@@ -1463,9 +1472,45 @@ public:
                 .mips = uint32_t(levels), .format = uint32_t(format)};
     }
 
+    // Renderer::renderPreview's GPU copies of `part` (PreviewParts; renderPreviewKept keeps them per slot).
+    PreviewParts previewParts(const scene::SceneData& part) {
+        PreviewParts p;
+        p.layout = previewLayout(part);
+        std::vector<std::string> ignored;
+        for (const auto& t : part.textures)
+            if (!t.cube && !p.tex.contains(t.id))
+                if (Texture x = uploadTexture(t, ignored); x.get()) p.tex.emplace(t.id, std::move(x));
+        for (size_t i = 0; i < part.meshes.size(); ++i)
+            if (GpuMesh g; createMesh(part.meshes[i], g, ignored)) p.meshes.push_back(std::move(g)), p.source.push_back(i);
+        return p;
+    }
+
     // Own textures, buffers and framebuffer, deleted before it returns; the GL state it changes is put back.
     Image renderPreview(const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
         if (!res_ || w <= 0 || h <= 0) return {};
+        const PreviewParts p = previewParts(part);
+        return drawPreview(p, camera, w, h, look);
+    }
+    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool) override {
+        if (!res_ || w <= 0 || h <= 0) return {};
+        auto it = res_->keptPreviews.find(slot);
+        if (it == res_->keptPreviews.end() || it->second.layout != previewLayout(part)) {
+            it = res_->keptPreviews.insert_or_assign(slot, previewParts(part)).first;
+        } else { // the same layout: the pose's vertices and the transforms only
+            PreviewParts& p = it->second;
+            for (size_t i = 0; i < p.meshes.size(); ++i) {
+                const auto& m = part.meshes[p.source[i]];
+                glNamedBufferSubData(p.meshes[i].vbo.get(), 0, GLsizeiptr(m.vertices.size() * sizeof(scene::Vertex)), m.vertices.data());
+                p.meshes[i].model = glm::make_mat4(m.transform);
+            }
+        }
+        return drawPreview(it->second, camera, w, h, look);
+    }
+    void releasePreview(uint64_t slot) override {
+        if (res_) res_->keptPreviews.erase(slot);
+    }
+
+    Image drawPreview(const PreviewParts& parts, const Camera& camera, int w, int h, const FrameOptions& look) {
         Resources& r = *res_;
         if (!r.previewProgram.get()) {
             std::string error;
@@ -1474,14 +1519,8 @@ public:
                 return {};
             }
         }
-        std::vector<std::string> ignored;
-        std::unordered_map<uint32_t, Texture> tex;
-        for (const auto& t : part.textures)
-            if (!t.cube && !tex.contains(t.id))
-                if (Texture x = uploadTexture(t, ignored); x.get()) tex.emplace(t.id, std::move(x));
-        std::vector<GpuMesh> meshes;
-        for (const auto& m : part.meshes)
-            if (GpuMesh g; createMesh(m, g, ignored)) meshes.push_back(std::move(g));
+        const auto& tex = parts.tex;
+        const auto& meshes = parts.meshes;
         const Renderbuffer color = newRenderbuffer(0, GL_RGBA8, w, h), depth = newRenderbuffer(0, GL_DEPTH_COMPONENT24, w, h);
         const Framebuffer fbo = newFramebuffer();
         glNamedFramebufferRenderbuffer(fbo.get(), GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color.get());

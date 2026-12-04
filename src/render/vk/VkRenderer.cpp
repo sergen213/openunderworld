@@ -2134,111 +2134,197 @@ public:
                 .format = uint32_t(g.format)};
     }
 
+private:
+    struct PreviewParts;   // below Pending
+    struct PreviewTargets; // below Pending
+public:
+    // Its GPU copies of `part` (staged into p.copies, recorded by the next drawPreview).
+    PreviewParts previewParts(const scene::SceneData& part) {
+        PreviewParts p;
+        p.layout = previewLayout(part);
+        std::vector<std::string> ignored;
+        p.gen = newGeneration(0, part.textures.size());
+        UploadBatch batch;
+        for (const auto& t : part.textures)
+            if (!t.cube && !p.tex.contains(t.id))
+                if (auto s = createTexture(t, p.gen, batch, ignored)) p.tex.emplace(t.id, s->img);
+        for (size_t i = 0; i < part.meshes.size(); ++i)
+            if (GpuMesh g; createMesh(part.meshes[i], p.gen, g, batch, ignored)) p.meshes.push_back(std::move(g)), p.source.push_back(i);
+        auto scenes = std::exchange(pending_, {}); // this preview's copies only: the scene's own stay for the next frame
+        stage(batch);
+        p.copies = std::exchange(pending_, std::move(scenes));
+        return p;
+    }
+    // Its draw in flight finished first (collectPreview): nothing uses them any more.
+    void destroyPreview(PreviewParts& p) {
+        collectPreview(p);
+        destroyTargets(p.targets);
+        for (auto& [_, t] : p.tex) destroyImage(t);
+        for (const GpuMesh& g : p.meshes)
+            for (const Buffer& b : {g.vertices, g.indices}) vkDestroyBuffer(device_, b.buffer, nullptr);
+        for (const Buffer& b : p.staging) vkDestroyBuffer(device_, b.buffer, nullptr);
+        p = {};
+    }
+
     // Everything it draws is its own and freed before it returns; only the staging buffers wait in the graveyard (bury).
     Image renderPreview(const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look) override {
         if (!device_ || w <= 0 || h <= 0) return {};
-        if (!previewOpaque_) createPreviewPipelines();
-        std::vector<std::string> ignored;
-        auto gen = newGeneration(0, part.textures.size());
-        UploadBatch batch;
-        std::unordered_map<uint32_t, GpuImage> tex;
-        for (const auto& t : part.textures)
-            if (!t.cube && !tex.contains(t.id))
-                if (auto s = createTexture(t, gen, batch, ignored)) tex.emplace(t.id, s->img);
-        std::vector<GpuMesh> meshes;
-        for (const auto& m : part.meshes)
-            if (GpuMesh g; createMesh(m, gen, g, batch, ignored)) meshes.push_back(std::move(g));
-        const uint32_t uw = uint32_t(w), uh = uint32_t(h);
-        GpuImage color = createImage(gen->memory, VK_FORMAT_R8G8B8A8_UNORM, uw, uh, 1,
-                                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-        GpuImage depth = createImage(gen->memory, depthFormat_, uw, uh, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                                     VK_IMAGE_ASPECT_DEPTH_BIT);
-        Buffer out = createBuffer(gen->memory, VkDeviceSize(uw) * uh * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                                  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        std::vector<Pending> copies; // this preview's copies only: the scene's own stay for the next frame
-        {
-            auto scenes = std::exchange(pending_, {});
-            stage(batch);
-            copies = std::exchange(pending_, std::move(scenes));
+        PreviewParts p = previewParts(part);
+        PreviewTargets t = previewTargets(w, h);
+        oneShot([&](VkCommandBuffer cmd) { recordPreview(cmd, p, t, camera, look, false); });
+        Image img = readTargets(t);
+        destroyTargets(t);
+        destroyPreview(p);
+        return img;
+    }
+    Image renderPreviewKept(uint64_t slot, const scene::SceneData& part, const Camera& camera, int w, int h, const FrameOptions& look, bool pipelined) override {
+        if (!device_ || w <= 0 || h <= 0) return {};
+        auto it = keptPreviews_.find(slot);
+        const bool reuse = it != keptPreviews_.end() && it->second.layout == previewLayout(part);
+        if (!reuse) {
+            if (it != keptPreviews_.end()) destroyPreview(it->second);
+            it = keptPreviews_.insert_or_assign(slot, previewParts(part)).first;
         }
+        PreviewParts& p = it->second;
+        collectPreview(p); // the previous call's draw (pipelined: normally done by now); its staging is free again
+        if (reuse) // the same layout: the pose's vertices (copied in drawPreview) and the transforms only
+            for (size_t i = 0; i < p.meshes.size(); ++i) {
+                const auto& m = part.meshes[p.source[i]];
+                const VkDeviceSize bytes = m.vertices.size() * sizeof(scene::Vertex);
+                if (p.staging.size() <= i)
+                    p.staging.push_back(createBuffer(p.gen->memory, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
+                std::memcpy(p.staging[i].mapped, m.vertices.data(), bytes);
+                p.meshes[i].model = glm::make_mat4(m.transform);
+            }
+        if (p.targets.w != w || p.targets.h != h) destroyTargets(p.targets), p.targets = previewTargets(w, h);
+        std::tie(p.cmd, p.fence) = submitOneShot([&](VkCommandBuffer cmd) { recordPreview(cmd, p, p.targets, camera, look, reuse); });
+        if (!pipelined || p.last.width != w || p.last.height != h) collectPreview(p); // waits: this call's image
+        return p.last;
+    }
+    void releasePreview(uint64_t slot) override {
+        if (const auto it = keptPreviews_.find(slot); it != keptPreviews_.end()) destroyPreview(it->second), keptPreviews_.erase(it);
+    }
+
+    PreviewTargets previewTargets(int w, int h) {
+        PreviewTargets t;
+        t.gen = newGeneration(0, 0), t.w = w, t.h = h;
+        const uint32_t uw = uint32_t(w), uh = uint32_t(h);
+        t.color = createImage(t.gen->memory, VK_FORMAT_R8G8B8A8_UNORM, uw, uh, 1,
+                              VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        t.depth = createImage(t.gen->memory, depthFormat_, uw, uh, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                              VK_IMAGE_ASPECT_DEPTH_BIT);
+        t.out = createBuffer(t.gen->memory, VkDeviceSize(uw) * uh * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        return t;
+    }
+    // No draw into them is in flight (collectPreview / oneShot waited).
+    void destroyTargets(PreviewTargets& t) {
+        if (!t.gen) return;
+        destroyImage(t.color), destroyImage(t.depth);
+        vkDestroyBuffer(device_, t.out.buffer, nullptr);
+        t = {};
+    }
+    Image readTargets(const PreviewTargets& t) {
+        Image img{t.w, t.h, std::vector<uint8_t>(size_t(t.w) * t.h * 3)};
+        for (size_t i = 0, n = size_t(t.w) * t.h; i < n; ++i) std::memcpy(&img.rgb[i * 3], t.out.mapped + i * 4, 3);
+        return img;
+    }
+    // A kept part's draw in flight (renderPreviewKept): waited for, its image read back into p.last.
+    void collectPreview(PreviewParts& p) {
+        if (!p.fence) return;
+        finishOneShot(std::exchange(p.cmd, VK_NULL_HANDLE), std::exchange(p.fence, VK_NULL_HANDLE));
+        p.last = readTargets(p.targets);
+    }
+    // The preview draw into `t` and its readback into t.out. `vertices`: p.staging copied into the meshes first.
+    void recordPreview(VkCommandBuffer cmd, PreviewParts& p, const PreviewTargets& t, const Camera& camera, const FrameOptions& look,
+                       bool vertices) {
+        if (!previewOpaque_) createPreviewPipelines();
+        const auto& tex = p.tex;
+        const auto& meshes = p.meshes;
+        const int w = t.w, h = t.h;
+        const uint32_t uw = uint32_t(w), uh = uint32_t(h);
+        const GpuImage& color = t.color;
+        const GpuImage& depth = t.depth;
+        const Buffer& out = t.out;
+        std::vector<Pending> copies = std::exchange(p.copies, {});
         const glm::mat4 zRemap(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 1);
         const glm::mat4 viewProj = zRemap * camera.projection(float(w) / float(h)) * camera.view();
         const glm::vec3 toLight = glm::normalize(-camera.forward() + 0.6f * camera.up + 0.4f * camera.right());
         const float unlit = look.debugView == DebugView::Albedo ? 1.0f : 0.0f;
-        oneShot([&](VkCommandBuffer cmd) {
-            std::swap(pending_, copies);
-            recordPending(cmd);
-            std::swap(pending_, copies);
-            const VkImageMemoryBarrier2 toTarget[] = {
-                imageBarrier(color.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT),
-                imageBarrier(depth.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                             VK_IMAGE_ASPECT_DEPTH_BIT),
-            };
-            barriers(cmd, toTarget);
-            VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            ca.imageView = color.view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            ca.clearValue.color = {{kPreviewBackground[0], kPreviewBackground[1], kPreviewBackground[2], 1.0f}};
-            VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            da.imageView = depth.view, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-            da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-            da.clearValue.depthStencil = {1.0f, 0};
-            VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-            ri.renderArea = {{0, 0}, {uw, uh}}, ri.layerCount = 1;
-            ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
-            vkCmdBeginRendering(cmd, &ri);
-            const VkViewport viewport{0, float(h), float(w), -float(h), 0, 1}; // row 0 at the top, as GL's flipped read
-            vkCmdSetViewport(cmd, 0, 1, &viewport);
-            vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
-            for (int pass = 0; pass < 2; ++pass) { // opaque (alpha-tested), then the blended submeshes over them
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pass ? previewBlend_ : previewOpaque_);
-                vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
-                if (pass) vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
-                for (const GpuMesh& g : meshes) {
-                    const VkDeviceSize zero = 0;
-                    vkCmdBindVertexBuffers(cmd, 0, 1, &g.vertices.buffer, &zero);
-                    vkCmdBindIndexBuffer(cmd, g.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-                    const glm::mat3 n(g.model);
-                    PreviewPush p{viewProj * g.model, {n[0], unlit}, {n[1], 0.0f}, {n[2], 0.0f}, {toLight, 0.0f}};
-                    for (const auto& s : g.submeshes) {
-                        if (s.shadowOnly || (s.blend != scene::Blend::Opaque) != (pass == 1)) continue;
-                        p.n1.w = float(s.alphaRef) / 255.0f;
-                        const auto t = tex.find(s.textureId);
-                        const VkDescriptorSet set = t != tex.end() ? t->second.set : white_.set;
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, previewLayout_, 0, 1, &set, 0, nullptr);
-                        vkCmdPushConstants(cmd, previewLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                           sizeof p, &p);
-                        vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
-                    }
+        std::swap(pending_, copies);
+        recordPending(cmd);
+        std::swap(pending_, copies);
+        if (vertices) {
+            for (size_t i = 0; i < meshes.size() && i < p.staging.size(); ++i) {
+                const VkBufferCopy c{0, 0, VkDeviceSize(meshes[i].vertexCount * sizeof(scene::Vertex))};
+                vkCmdCopyBuffer(cmd, p.staging[i].buffer, meshes[i].vertices.buffer, 1, &c);
+            }
+            const VkMemoryBarrier2 toVertex{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT,
+                                            VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT};
+            barriers(cmd, {}, &toVertex);
+        }
+        const VkImageMemoryBarrier2 toTarget[] = {
+            imageBarrier(color.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT),
+            imageBarrier(depth.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                         VK_IMAGE_ASPECT_DEPTH_BIT),
+        };
+        barriers(cmd, toTarget);
+        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ca.imageView = color.view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        ca.clearValue.color = {{kPreviewBackground[0], kPreviewBackground[1], kPreviewBackground[2], 1.0f}};
+        VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        da.imageView = depth.view, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        da.clearValue.depthStencil = {1.0f, 0};
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, {uw, uh}}, ri.layerCount = 1;
+        ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+        vkCmdBeginRendering(cmd, &ri);
+        const VkViewport viewport{0, float(h), float(w), -float(h), 0, 1}; // row 0 at the top, as GL's flipped read
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+        for (int pass = 0; pass < 2; ++pass) { // opaque (alpha-tested), then the blended submeshes over them
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pass ? previewBlend_ : previewOpaque_);
+            vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+            if (pass) vkCmdSetDepthWriteEnable(cmd, VK_FALSE);
+            for (const GpuMesh& g : meshes) {
+                const VkDeviceSize zero = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &g.vertices.buffer, &zero);
+                vkCmdBindIndexBuffer(cmd, g.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                const glm::mat3 n(g.model);
+                PreviewPush push{viewProj * g.model, {n[0], unlit}, {n[1], 0.0f}, {n[2], 0.0f}, {toLight, 0.0f}};
+                for (const auto& s : g.submeshes) {
+                    if (s.shadowOnly || (s.blend != scene::Blend::Opaque) != (pass == 1)) continue;
+                    push.n1.w = float(s.alphaRef) / 255.0f;
+                    const auto t = tex.find(s.textureId);
+                    const VkDescriptorSet set = t != tex.end() ? t->second.set : white_.set;
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, previewLayout_, 0, 1, &set, 0, nullptr);
+                    vkCmdPushConstants(cmd, previewLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                       sizeof push, &push);
+                    vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
                 }
             }
-            vkCmdEndRendering(cmd);
-            const VkImageMemoryBarrier2 toCopy = imageBarrier(color.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                                                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                                              VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
-                                                              VK_ACCESS_2_TRANSFER_READ_BIT);
-            barriers(cmd, {&toCopy, 1});
-            VkBufferImageCopy region{};
-            region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            region.imageExtent = {uw, uh, 1};
-            vkCmdCopyImageToBuffer(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.buffer, 1, &region);
-            const VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT,
-                                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
-            barriers(cmd, {}, &host);
-        });
-        Image img{w, h, std::vector<uint8_t>(size_t(uw) * uh * 3)};
-        for (size_t i = 0, n = size_t(uw) * uh; i < n; ++i) std::memcpy(&img.rgb[i * 3], out.mapped + i * 4, 3);
-        // oneShot waited for the device to finish this submit: nothing else uses these.
-        for (auto& [_, t] : tex) destroyImage(t);
-        destroyImage(color), destroyImage(depth);
-        for (const GpuMesh& g : meshes)
-            for (const Buffer& b : {g.vertices, g.indices}) vkDestroyBuffer(device_, b.buffer, nullptr);
-        vkDestroyBuffer(device_, out.buffer, nullptr);
-        return img;
+        }
+        vkCmdEndRendering(cmd);
+        const VkImageMemoryBarrier2 toCopy = imageBarrier(color.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                          VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                                          VK_ACCESS_2_TRANSFER_READ_BIT);
+        barriers(cmd, {&toCopy, 1});
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {uw, uh, 1};
+        vkCmdCopyImageToBuffer(cmd, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.buffer, 1, &region);
+        const VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT};
+        barriers(cmd, {}, &host);
     }
     bool fsrSupported() const override { return device_ && fsrReason_.empty(); }
     bool antiLagSupported() const override { return antiLagUpdate_ != nullptr; }
@@ -2315,6 +2401,8 @@ public:
             }
             if (presentStats_) printPresentStats();
             savePipelineCache();
+            for (auto& [_, p] : keptPreviews_) destroyPreview(p);
+            keptPreviews_.clear();
             destroySceneResources();
             destroySwapchain(swapchain_);
             swapchain_ = VK_NULL_HANDLE;
@@ -5263,6 +5351,11 @@ private:
 
     // Records, submits and waits for one command buffer (uploads, readback). Not for per-frame work.
     void oneShot(const std::function<void(VkCommandBuffer)>& record) {
+        const auto [cmd, fence] = submitOneShot(record);
+        finishOneShot(cmd, fence);
+    }
+    // oneShot's submit half: the caller finishes it (finishOneShot) once it needs the result, later frames allowed.
+    std::pair<VkCommandBuffer, VkFence> submitOneShot(const std::function<void(VkCommandBuffer)>& record) {
         VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, uploadPool_,
                                        VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
         VkCommandBuffer cmd;
@@ -5284,12 +5377,19 @@ private:
             const std::lock_guard lock(queueMutex_);
             r = vkQueueSubmit2(queue_, 1, &si, fence);
         }
-        if (r == VK_SUCCESS) r = vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
+        if (r != VK_SUCCESS) {
+            vkDestroyFence(device_, fence, nullptr);
+            vkFreeCommandBuffers(device_, uploadPool_, 1, &cmd);
+            check(r, "one-shot submit");
+        }
+        return {cmd, fence};
+    }
+    void finishOneShot(VkCommandBuffer cmd, VkFence fence) {
+        const VkResult r = vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
         vkDestroyFence(device_, fence, nullptr);
         vkFreeCommandBuffers(device_, uploadPool_, 1, &cmd);
         check(r, "one-shot submit");
     }
-
     // Copies every region through one host-visible staging buffer, then makes images shader-readable.
     // `after` records more work into the same submission (after the copies and their barriers).
     void flush(const UploadBatch& batch, const std::function<void(VkCommandBuffer)>& after = {}) {
@@ -6301,6 +6401,29 @@ private:
         std::vector<std::pair<VkBuffer, VkBufferCopy>> buffers;
         std::vector<std::pair<VkImage, std::vector<VkBufferImageCopy>>> images;
     };
+    // Renderer::renderPreview's GPU copies of a part (own Generation); renderPreviewKept keeps them per slot, with a
+    // host-visible staging buffer per mesh for the next pose's vertices.
+    struct PreviewTargets { // a preview's colour / depth targets and readback buffer
+        std::shared_ptr<Generation> gen;
+        GpuImage color, depth;
+        Buffer out;
+        int w = 0, h = 0;
+    };
+    struct PreviewParts {
+        std::shared_ptr<Generation> gen;
+        std::unordered_map<uint32_t, GpuImage> tex;
+        std::vector<GpuMesh> meshes;
+        std::vector<size_t> source;  // part.meshes index of each
+        std::vector<Buffer> staging; // per mesh (kept parts only)
+        std::vector<Pending> copies; // the first draw's uploads
+        uint64_t layout = 0;         // previewLayout
+        // kept parts: targets reused while the size stays, the draw in flight (collectPreview) and its newest image
+        PreviewTargets targets;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        Image last;
+    };
+    std::map<uint64_t, PreviewParts> keptPreviews_; // renderPreviewKept slots
     static constexpr size_t kPartBytesPerFrame = size_t(8) << 20; // ~1 ms of memcpy + create per frame
     static constexpr VkDeviceSize kPartBlock = VkDeviceSize(16) << 20;
 
