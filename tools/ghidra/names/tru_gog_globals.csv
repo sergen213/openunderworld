@@ -1,0 +1,349 @@
+address,name,confidence,evidence
+# Global variables and data labels the repository cites (and the globals docs/re/db/globals.tsv explains).
+# Generated 2026-12-04; see docs/re/NAMES.md. tru_gog.csv (curated) overrides any row here.
+0x84111c,kZeroF,medium,access: f32 0.0 constant, 1229 readers
+0x841130,kNegOneF,medium,access: f32 -1.0 constant; docs/re/PLAYER_CHART.md:945 bone axis -1*row1
+0x8413c0,kHalfD,medium,access: f64 0.5; docs/re/FUNCTION_DATABASE.md:489 0.5 x max knee
+0x841640,kAnimTimeUnitsPerFrameD,high,docs/re/PLAYER_CHART.md:738 frame = round(anim time / 100.0 (0x841640, double))
+0x841670,kRadToDegD,high,docs/re/PLAYER_CHART.md:760 radians * 57.29578 (0x841670) degrees
+0x8416d0,kMilliToSecD,medium,access: f64 0.001 constant (ms->s)
+0x841d80,kMsToFrames30D,high,src/game/chart/Climb.cpp:450 game ms x 0x841D80 (0.03)
+0x842ee0,kHalfPiD,high,src/game/Player.cpp:3032 subtracts pi/2 (0x842EE0)
+0x843070,kDegToRadD,medium,access: f64 0.0174533 = pi/180
+0x8439b8,kFramesPerSecond30D,high,docs/formats/AUDIO.md:640 seconds x 30.0 (double at 0x8439B8)
+0x843cb0,kFrameStep30HzD,high,docs/re/CAMERA.md:167 elapsed += 1/30, fadd QWORD [0x843CB0]
+0x8449bc,kThreeF,medium,access: f32 3.0; GeomTriangle::GetCenter divides by 3
+0x844e40,kXInputButtonPadCodeOrder,medium,docs/GAMEPLAY.md:1373 Xbox button->pad code order table 0x844E40
+0x844e78,kXInputButtonPadCodeOrderDpad,low,docs/GAMEPLAY.md:1374 second part 0x844E78 of pad order table
+0x845258,kThirtyF,high,docs/re/CAMERA.md:52 constant 0x845258 = 30.0 timeMult*30
+0x8454c4,kChartFloatCompareEpsilon,high,docs/re/PLAYER_CHART.md:94 0x783BD0 mode 0 within epsilon 0x8454C4
+0x8457d0,kRngMantissaScale_8388607,high,src/game/chart/Ledge.cpp:1242 (draw & 0x7FFFFF)/8388607 (0x8457D0) in Rng_RandomFloatRange
+0x845884,kFltMax,high,src/script/Script.cpp:1542 FLT_MAX (constant 0x845884) cine sequence end time
+0x847000,g_unk_847000_rdata,low,docs/re/BINARIES.md:169 only as .data raw size coincidence; bytes are string text
+0x848f78,kDefaultInstanceParams,high,src/render/OriginalShading.hpp:68 InstanceParams zero, tru.exe default 0x848F78
+0x849684,kPssmDepthNear,high,src/render/OriginalShading.cpp:375 kDepthNear {-120000,-90000,-60000,-60000} // 0x849684
+0x84ba10,kTexcoordShortScale,high,src/formats/Model.cpp:162 SHORT texcoords scaled by 1/2048 (constant at 0x84ba10)
+0x84bd00,kWindTicksPerSecond_60,high,docs/GAMEPLAY.md:2099 constant 60.0 at 0x84BD00 wind countdown ticks
+0x850408,kDouble0_01,low,access: f64 0.01 read by 3 functions
+0x851c68,kUnknownPromptName,high,docs/GAMEPLAY.md:4727 unbound controls read "<Unknown>" (0x851C68)
+0x855314,kLedgeWallSideDotLimit,high,docs/re/VERIFICATION.md:89 compares 2-D dot with 0.261799 (0x855314) in 0x6FC6B0
+0x8559d8,kDouble33_333,low,access: f64 33.3333 read by camera resource functions
+0x855f14,kFloat300,low,access: f32 300 read by 12 functions incl. LaraCamera_ProposePoint
+0x856000,kCameraEpsilon_1e6,low,access: f32 1e-06 read by LaraCamera_ApplyForcesAndDistance
+0x85b000,g_unk_85B000_behaviourRttiEnd,low,tools/wine-ref/src/enemy.c:57 uses 0x85B000 as upper bound of behaviour/state RTTI vftable range
+0x85b244,g_jpegStdErrorMessageTable,high,docs/re/FUNCTION_DATABASE.md:196 jpeg_std_error points jpeg_message_table at 0x85B244 (0x685011), single NULL entry
+0x85b248,kJpegRound16384_5,medium,docs/re/FUNCTION_DATABASE.md:197 16384.5 rounding constant read at 0x685E19
+0x85b250,kJpegStdChrominanceQuantTbl,high,tools/re/libjpeg_id.py:185 chrominance quant table 17,18,24,47...; pushed by jpeg_set_quality
+0x85b350,kJpegStdLuminanceQuantTbl,high,tools/re/libjpeg_id.py:184 luminance quant table 16,11,10,16...; pushed by jpeg_set_defaults
+0x85b7e4,kJpegMsgEntry122,medium,docs/re/FUNCTION_DATABASE.md:171 string held as entry 122 of jpeg_std_message_table
+0x85ca48,kJpegStdMessageTable,high,docs/re/FUNCTION_DATABASE.md:170 124-entry jpeg_std_message_table at 0x85CA48
+0x85cc40,kFdctFloat_1_306562965,high,tools/re/libjpeg_id.py:120 jpeg_fdct_float reads 0x85cc40 = 1.306562965
+0x85cc48,kFdctFloat_0_541196100,high,tools/re/libjpeg_id.py:120 jpeg_fdct_float reads 0x85cc48 = 0.541196100
+0x85cc50,kFdctFloat_0_382683433,high,tools/re/libjpeg_id.py:120 jpeg_fdct_float reads 0x85cc50 = 0.382683433
+0x85cc58,kFdctFloat_0_707106781,high,tools/re/libjpeg_id.py:120 jpeg_fdct_float fld 0x85cc58 = 0.707106781
+0x85cc60,kIdctFloat_2_613125930,high,tools/re/libjpeg_id.py:122 jpeg_idct_float reads 0x85cc60 = 2.613125930
+0x85cc68,kIdctFloat_1_082392200,high,tools/re/libjpeg_id.py:122 jpeg_idct_float reads 0x85cc68 = 1.082392200
+0x85cc70,kIdctFloat_1_847759065,high,tools/re/libjpeg_id.py:122 jpeg_idct_float reads 0x85cc70 = 1.847759065
+0x85cc78,kIdctFloat_1_414213562,high,tools/re/libjpeg_id.py:122 jpeg_idct_float reads 0x85cc78 = 1.414213562 (sqrt2)
+0x85dbf4,kLedgeWallSideDotMovingLimit,high,src/game/Player.cpp:1916 dot limit loosened to 0.5236 (0x85DBF4) when ledge moves; Markup_TestApproachSide
+0x85dc60,kLaraDirtBoneLists,medium,src/game/World.cpp:1812 bone lists 0x85DC60.. Lara's skeleton for dirt regions
+0x85de28,kDamageTypePriority,high,src/game/Combat.cpp:22 kPriority table DAT_0085de28 {0,1,2,4,3,5,...}
+0x85dfc4,kWideStanceStep_237_0375,medium,docs/re/FUNCTION_DATABASE.md:502 237.0375 (0x85DFC4, wide-stance) used by 0x707C60
+0x85dfc8,kFreeClimbHoldRootDropZ,high,docs/re/FUNCTION_DATABASE.md:502 root = hold point 0 - 158.025 z, fsub qword [0x85DFC8]
+0x85e1d0,g_PlayerChartUpdateFnPtr,medium,docs/re/PLAYER_CHART.md:108 0x768C50 reached through pointer 0x85E1D0
+0x85e4c0,kLedgeArcMaxAngle75Deg,high,src/game/Player.cpp:1757 cos(1.3089969), 0x85E4C0, 75 degrees
+0x87cf28,g_vtbl_cdc_ImageLoader,high,docs/formats/UI.md:112 cdc::ImageLoader vtable 0x0087CF28
+0x8842c0,g_vtbl_LookAroundState,high,src/game/World.cpp:668 LookAroundState, vtable 0x8842C0
+0x886064,g_RTTI_Bike_Locator0,medium,docs/GAMEPLAY.md:3312 0x886064/0x8860E4 RTTI locators of Bike
+0x8860e4,g_RTTI_Bike_Locator1,medium,docs/GAMEPLAY.md:3312 0x886064/0x8860E4 RTTI locators of Bike
+0x88e000,g_DataSectionStart,medium,docs/re/EXECUTABLE.md:25 .data starts at 0x88e000
+0x88f238,g_AnimGraphModule0Natives,high,src/game/Chart.cpp:312 module 0 natives table 0x8AC128 -> 0x88F238
+0x88f26c,g_AnimGraphRandomSelector,medium,src/game/Chart.cpp:430 fn 4 pushes static selector 0x88F26C (random pick)
+0x890388,g_PCSettings,high,docs/re/STARTUP.md:33 settings block 0x890388 passed to device manager
+0x890428,g_LanguageTable,high,docs/re/STARTUP.md:23 language probe over 4 entries at 0x890428
+0x8904c0,g_RumbleNextHandle,high,src/game/Feedback.hpp:48 Handle 1,3,5 (DAT_008904C0 += 2)
+0x8904c4,g_VibrationEnabled,high,docs/GAMEPLAY.md:4469 Vibration flag (DAT_008904C4, registry "Vibration", default on)
+0x8a0840,kCosTable12,high,src/fx/Weather.cpp:171 cos of 4096-unit angle x4096 (the table at 0x8A0840)
+0x8a34f8,kCullModeTable,medium,docs/formats/MATERIALS.md:23 flags 0x80 selects the no-cull entry of DAT_008A34F8
+0x8a34fc,g_CullModeFront,high,docs/re/RENDER_PIPELINE.md:148 scene cull 0x8A34FC/0x8A3500 = 3/2 swapped on mirror
+0x8a3500,g_CullModeBack,high,docs/re/RENDER_PIPELINE.md:148 0x8A3500 cull mode swapped CW/CCW
+0x8a3804,kLightningFlickerIntensities,high,src/fx/Weather.cpp:17 lightning light intensities (0x8A3804, /4096 per frame)
+0x8a5074,g_WindClock,high,src/game/Bend.hpp:50 the wind clock DAT_008A5074 counts 60 Hz ticks
+0x8a7688,kScriptMapBuiltins,high,src/script/Vm.cpp:475 records 0x8A7688 MAP builtin methods
+0x8a7718,kScriptDynArrayBuiltins,high,src/script/Vm.cpp:475 records 0x8A7718 DYNARRAY
+0x8a7b10,kMusMetaHandlerTable,high,docs/formats/AUDIO.md:276 256-entry meta handler table at 0x8A7B10 (0x580F80)
+0x8a7f40,g_SoundListener,high,docs/formats/AUDIO.md:795 The listener (0x8A7F40, updated each frame by 0x57FD50)
+0x8a9548,kImaIndexTable,high,docs/formats/AUDIO.md:54 standard IMA index table (0x8A9548)
+0x8a9588,kImaStepTable,high,docs/formats/AUDIO.md:50 standard 89-entry IMA step table (0x8A9588)
+0x8a9788,g_UberTransitionRandSeed,high,src/game/Objects.cpp:1384 probability via tru.exe's LCG 0x8A9788
+0x8a9c78,g_LaggedFibRng,high,src/game/Feedback.hpp:120 global lagged-Fibonacci generator 0x8A9C78 (0x597780)
+0x8a9ef8,kButtonPromptVirtualButtons,high,src/ui/Ui.cpp:17 0x8A9EF8: virtual button per placeholder U+1800+i
+0x8aa768,g_WeatherObjectNameTable,medium,docs/formats/EFFECTS.md:506: 'the 0x8AA768 name table' for always-loaded rainfx
+0x8aa774,g_RainFxObject,high,src/formats/Formats.hpp:297: 0x546FC0 uses the always-loaded `rainfx` (0x8AA774)
+0x8aa77c,g_ParticleModel,high,src/fx/Fx.hpp:126: particle.drm model 0 texture via 0x52B0B0(0x8AA77C,0,3)
+0x8aad34,g_DebugMenuFrameRateLockEntry,medium,docs/re/TIMING.md:92: debug-menu entry "Frame Rate Lock" at 0x8AAD34
+0x8ab4e6,g_PlayerControlEnabled,high,docs/RESEARCH.md:273: 0x8AB4E6 bool playerControlEnabled; default 1
+0x8ab648,g_DifficultyDamageScale,high,docs/GAMEPLAY.md:4234: 0x5D9E50 = (int) 1.0f at 0x8AB648
+0x8ab798,g_GameLoopCountdownSeconds,medium,docs/re/FUNCTIONS.md:52: countdown in seconds decremented in GAMELOOP_UpdateTime
+0x8aba28,g_ObjectFamilyTable,high,docs/formats/PHYSICS.md:16: family table 0x8ABA28, 7 dwords per entry
+0x8aba40,g_ObjectFamilyTableProcess,medium,docs/re/PLAYER_CHART.md:564: process function table at 0x8ABA40 (0x1C-byte rows)
+0x8abe94,g_TimeScaleGlobalRamp,high,docs/formats/SCRIPTS.md:452: ramp record 0x8ABE94 for global scale
+0x8abeb4,g_TimeScaleWorldRamp,high,docs/formats/SCRIPTS.md:452: world scale 0xE7F1A0 ramp record 0x8ABEB4
+0x8abf90,kAnimGraphModule1Natives,high,docs/re/PLAYER_CHART.md:331: Module 1's natives (table 0x8ABF90)
+0x8ac128,kAnimGraphNativeModules,high,docs/re/SCRIPT_NATIVES.md:39: 0x8ac128 = {0x88F238,0x8ABF90} native table for VM 0x432B20
+0x8ac298,g_CameraProjScale,medium,access: read by Camera_GetProjScale, init 1.0f
+0x8acf90,kEnemyBehaviourTreeVtables,medium,docs/GAMEPLAY.md:3691: behaviour-tree vtable choice (0x8ACF90..A8)
+0x8afc70,kGadgetTable,high,src/game/Combat.hpp:399: tru.exe gadget table 0x8AFC70
+0x8afd79,g_WaterFrameFlag,medium,docs/re/RENDER_PIPELINE.md:54: reset per-frame water flags (0x8AFD79 = 1) by 0x69D740
+0x8afd80,g_GrappleUnitThrowRange,high,docs/audit/BUGS.md:1242: S+0x1C range to 0x698BC0 global 0x8AFD80, read by Grapple_GetThrowRange
+0x8afd84,g_GrappleUnitMaxRope,high,docs/audit/BUGS.md:1242: S+0x20 rope to global 0x8AFD84, read by Grapple_GetMaxRope
+0x8afeb4,g_UnderwaterRaysTable,low,docs/re/SHUTDOWN.md:48: walk the table 0x8AFEB4 calling vf 0x28/0x44; read by UnderwaterRays_UpdateCornerClocks
+0x8b0444,g_CamSpaceScaleX,low,tools/wine-ref/src/chart.c:612 dumps float; read by Camera_TransformToCameraSpace, init 1.0
+0x8b0448,g_CamSpaceScaleY,low,tools/wine-ref/src/chart.c:612 dumps float; read by Camera_TransformToCameraSpace, init 1.0
+0x8b083c,g_ChartTimerDeadline,high,src/game/chart/Climb.cpp:462: action 1409 sets 0x8B083C = game time + 3500 ms; cond 0x5AE compares
+0x8b0a50,kLaraChartActionTable,high,docs/re/PLAYER_CHART.md:79: Lara (agent 0) actions table 0x8B0A50
+0x8b1550,kLaraChartActionTable_Swim,low,docs/GAMEPLAY.md:1780: action table 0x8B1550 entry (1301 -> 0x76D710)
+0x8b1e00,kUpperBodyChartActionTable,high,docs/re/PLAYER_CHART.md:80: upper body (agent 1) action table 0x8B1E00
+0x8b2280,kLaraChartPropertyTable,high,src/game/chart/Generic.cpp:117: Lara's property table 0x8B2280
+0x8b26e0,kUpperBodyChartPropertyTable,high,docs/re/PLAYER_CHART.md:80: upper body property table 0x8B26E0
+0x8b2838,kUpperBodyChartConditionTable,high,docs/re/PLAYER_CHART.md:80: upper body (agent 1) conditions 0x8B2838
+0x8b2840,kUpperBodyChartConditionTable_Entry0Fn,low,access: inside table 0x8B2838, fn ptr 0x760B50
+0x8b2ce8,kLaraChartConditionTable,high,docs/re/PLAYER_CHART.md:702: player condition table 0x8B2CE8 {id, group, fn}
+0x8b40f0,g_LevelLoadFadeWhiteHold,medium,docs/GAMEPLAY.md:4921: 0x5DE040 holds screen >=15 s when flag 0x8B40F0 set by uigamedata 17
+0x8b4200,g_ChartBaseTable3,medium,docs/re/PLAYER_CHART.md:78 base chart table (third column) 0x8B4200
+0x8b57e0,g_ChartBaseTable1,medium,docs/re/PLAYER_CHART.md:78 base chart table (first column) 0x8B57E0
+0x8b6650,g_ChartBaseTable2,medium,docs/re/PLAYER_CHART.md:78 base chart table (second column) 0x8B6650
+0x8b7158,g_SaveFileState,high,docs/re/SAVEGAME.md:30 SaveFile_Update state machine byte 0x8B7158, states 0..0x11
+0x8b929c,g_FmodGlobal,low,docs/re/STRUCTURES.md:270 FMOD global [U]
+0x8bd7e8,g_SecurityCookie,high,docs/re/STRUCTURES.md:268 __security_cookie, 447 /GS prologs
+0x8c0f08,g_NavPowerObjectB,low,docs/re/SHUTDOWN.md:57 deleted by NAVPOWER_Shutdown 0x489BB0
+0x8c0f34,g_BfxHandleList,low,docs/re/STRUCTURES.md:282 bfx pointer tested and walked (0x407E11) [U]
+0x8c0f3c,g_NavPowerObjectA,low,docs/re/SHUTDOWN.md:57 deleted by NAVPOWER_Shutdown 0x489BB0
+0x8c7020,g_AnimAlignPendingDisplacement,high,docs/re/PLAYER_CHART.md:434 0x437120 stores pending displacement DAT_008C7020
+0x8c9f20,g_AnimAlignPendingRotation,high,docs/re/PLAYER_CHART.md:433 pending rotation DAT_008C9F20
+0x8c9f30,g_AnimCrossfadeForwardAxis,medium,docs/re/PLAYER_CHART.md:425 mode 1 along forward axis DAT_008C9F30
+0x9cdfa4,g_CineVarChannelCallback,low,src/cine/Cine.hpp:49 script-visible float channels (0x9CDFA4 callback)
+0x9ce280,g_FileSystemA,low,docs/re/SHUTDOWN.md:75 file system deleted by FileSystems_Shutdown
+0x9ce284,g_FileSystemB,low,docs/re/SHUTDOWN.md:75 file system deleted by FileSystems_Shutdown
+0x9ce288,g_ArchiveFileSystem,medium,docs/formats/CONTAINERS.md:58 archive file system; written by InitArchive 0x473840
+0x9ce28c,g_FileSystem9CE28C,medium,docs/re/SHUTDOWN.md:75 file systems deleted by 0x472AD0, written by InitArchive
+0x9ce6b8,g_FontTextScale,high,docs/formats/UI.md:68 textScale(0x9CE6B8); written by Font_SetScale
+0x9ce6c0,g_FontDrawColor,high,docs/re/FUNCTION_DATABASE.md:508 key-name colour 0x7D6932 stored to [0x9CE6C0]
+0x9de6d4,g_MainFont,high,docs/RESEARCH.md:276 Font* mainFont; freed in FONT_Shutdown
+0x9de708,g_SavedStickyKeys,high,docs/re/SHUTDOWN.md:79 SPI_SETSTICKYKEYS restore from 0x9DE708
+0x9eedca,g_RelaunchMediaCenter,medium,docs/re/STARTUP.md:21 -relaunchmce sets flag 0x9EEDCA
+0x9eedfc,g_PCDeviceSubObject,medium,docs/re/SHUTDOWN.md:76 device sub-object 0x9EEDFC
+0x9eee08,g_PatchArchive,medium,access: written by InitPatchArchive 0x478930; deleted 0x4789F0
+0xa02b68,g_InputSystem,high,docs/RESEARCH.md:277 InputSystem*
+0xa02b70,g_InputDevices,medium,docs/re/SHUTDOWN.md:60 release input devices (0xA02B70..)
+0xa02b79,g_InputDisabled,high,docs/RESEARCH.md:278 bool inputDisabled
+0xa02bd0,g_RumbleManager,high,src/game/Feedback.hpp:36 rumble manager 0xA02BD0
+0xa03594,g_NavPowerWorld,low,docs/re/SHUTDOWN.md:57 NavPower shutdown deletes 0xA03594; read by bfx_UpdateWorld
+0xa037f4,g_unk_A037F4_physics,low,docs/re/STRUCTURES.md:283 object passed as this to 0x4E9A80 [U]
+0xa0381c,g_PhysicsOverrunAccum,high,docs/re/VERIFICATION.md:130 overrun accumulator [0xA0381C]
+0xa03854,g_LocaleStrings,high,docs/re/SHUTDOWN.md:68 free the localisation strings 0xA03854
+0xa038e0,g_AnimGraphRandomSeed,high,src/formats/AnimGraph.hpp:59: LCG seed DAT_00A038E0 = seed*0x41C64E6D+0x3039 in 0x48CA30
+0xa13ef4,g_ScriptStoreA13EF4,low,access: Script_GetStoreA13EF4 reader, Script_FreeStoreA13EF4 writer
+0xa13f0c,g_unk_A13F0C_Script,low,docs/re/SHUTDOWN.md:67: freed at shutdown row 32 alongside script stores
+0xa13f10,g_ScriptSingletonA13F10,low,docs/re/SHUTDOWN.md:38: script-side singleton freed by 0x4B0EA0
+0xa13f14,g_ScriptStoreA13F14,low,access: Script_GetStoreA13F14 reader; docs/re/SHUTDOWN.md:45 freed by 0x4B1400
+0xa13f18,g_ScriptDynamicPropertyStore,high,src/script/Script.cpp:1669: dynamic property store (*0xA13F18) float block; docs/re/SAVEGAME.md:22 script variable stores
+0xa13f4c,g_ScriptSingletonA13F4C,low,docs/re/SHUTDOWN.md:38: script-side singleton freed by 0x4D01E0
+0xa13f58,g_ScriptSingletonA13F58,low,docs/re/SHUTDOWN.md:38: script-side singleton freed by 0x4D01E0
+0xa13f5c,g_UIPopupManager,medium,access: read by UIPopupMgr_Show; docs/re/SHUTDOWN.md:38 script-side singleton
+0xa14028,g_JointSoundManager,high,docs/formats/AUDIO.md:873: joint-sound manager (global 0xA14028, built by 0x4F3410)
+0xa14100,g_DrawListSortPassBit,medium,docs/re/RENDER_PIPELINE.md:123: class comparator with the pass bit in 0xA14100
+0xad7c90,g_IrradianceTintTable,medium,src/formats/Level.cpp:696: region tint slot indexes tru.exe 0xAD7C90 table
+0xad7d08,g_ParticlePool,high,docs/formats/EFFECTS.md:564: particle pool *(0xAD7D08), 4096 x 0x130
+0xad7dbc,g_CameraUnderwater,high,src/fx/Fx.hpp:413: cameraUnderwater = DAT_00AD7DBC, gates ParticleDef::water
+0xad7e00,g_WeatherDropPool,high,docs/formats/EFFECTS.md:512: Drops pool 0xAD7E00, 28 bytes; snow flakes too
+0xae3c90,g_FxEasedGlobalFloat,medium,docs/formats/EFFECTS.md:356: command 0x34 global float 0xAE3C90 eased over frames
+0xae3c94,g_ScreenFilterUnitWeight,medium,docs/RENDERING.md:319: 0x5C78A0 adds unit filter at weight 1 (x 0xAE3C94 = 1)
+0xae4d04,g_FxPrimList,medium,src/fx/Fx.hpp:98: drawn from the 0xAE4D04 list by 0x548BF0
+0xae4d74,g_ScreenFilterQueue,low,access: written by ScreenFilter_QueueResource/FlushQueued, cleared 0x52C470
+0xae4d80,g_WeatherSnowAmount,high,src/fx/Weather.hpp:62: DAT_00AE4D80 = snow % x 1024 / 100
+0xae4d84,g_WeatherRainAmount,high,docs/formats/EFFECTS.md:495: Rain(%) DAT_00AE4D84 = % x 1024 / 100
+0xae4d8c,g_WeatherRainRamp,high,src/fx/Weather.hpp:109: DAT_00AE4D8C (0..4096 fade in)
+0xae4d94,g_WeatherSnowFlakeCount,high,src/fx/Weather.hpp:105: flakes_ DAT_00AE4D94
+0xae4da0,g_WeatherObject,medium,tests/test_fx.cpp:916: weather object, 0x546FC0's 0xAE4DA0
+0xae5120,g_LightningFlashOn,high,src/fx/Weather.hpp:114: DAT_00AE5120: the lightning light exists
+0xae5144,g_LightningTimer,high,docs/formats/EFFECTS.md:349: 0xAE5144 weather lightning timer
+0xae5148,g_LightningIntervalMin,high,src/fx/Weather.hpp:112: lightningMin_ DAT_00AE5148
+0xb04680,g_WeatherPrevCameraPos,high,src/fx/Weather.hpp:119: DAT_00B04680: the camera's last position
+0xc36f00,g_WeatherPrevCameraYaw,high,src/fx/Weather.hpp:107: DAT_00C36F00 camera's yaw last frame
+0xc36f28,g_DTPResourceTable,high,src/game/Feedback.cpp:215: DAT_00C36F28 resource table
+0xc57250,g_SaveCurrentBufferBase,high,docs/re/SAVEGAME.md:44: current-buffer base for allocation *0xC57250
+0xc57258,g_SaveIntroIndex,high,docs/re/SAVEGAME.md:64: intro index 0xC57258 (0x800 pointers)
+0xc59258,g_SaveWorkingBuffer,high,docs/re/SAVEGAME.md:43 working buffer *0xC59258
+0xc5925c,g_SaveCommittedBuffer,high,docs/re/SAVEGAME.md:43 committed *0xC5925C; SAVE_GetCommitted returns it
+0xc59260,g_SaveIntroIndexCount,high,docs/re/SAVEGAME.md:64 intro index count 0xC59260
+0xc59264,g_GameState,high,docs/GAMEPLAY.md:4205 game state 0xC59264 tailoring fields
+0xc59268,g_GameStateSecondary,medium,docs/re/SAVEGAME.md:69 second game-state block *0xC59268
+0xcc4b58,g_ScriptOpcodeCounters,medium,docs/re/ENGINE_ARCHITECTURE.md:526 per-opcode counters at 0xCC4B58
+0xcc4f5c,g_ScriptManager,high,docs/RESEARCH.md:280 cdc::ScriptManager* at 0xCC4F5C
+0xcc4f68,g_NativeBuiltInImpl,high,docs/re/SCRIPT_NATIVES.md:69 NativeBuiltInImpl(*0xCC4F68)
+0xcc4f6c,g_GCHandleTableAlt,low,docs/re/STRUCTURES.md:279 script table 8-byte entries; written by GC StartCycle
+0xcc4f70,g_GCHandleTable,medium,docs/re/STRUCTURES.md:279; GC_ReleaseHandle reads, GC Construct writes
+0xcc4f80,g_ScriptGC,medium,docs/re/SHUTDOWN.md:67 script GC *0xCC4F80
+0xcc5038,g_DebugLogChannel,medium,docs/re/STRUCTURES.md:275 debug/log channel for 0x6457A0
+0xcc5260,g_MusicPlayerSlots,high,docs/formats/AUDIO.md:649 8 slots at 0xCC5260 + slot*0x528
+0xcc80c4,g_MusicPlayerSlotsEnd,high,docs/formats/AUDIO.md:649 loop end 0xCC80C4
+0xcc9f90,g_DefaultSampleRate,medium,docs/formats/AUDIO.md:117 rate 0 replaced by default DAT_00CC9F90
+0xcca9a0,g_MusSlots,high,docs/formats/AUDIO.md:650 Mus slots 0xCCA9A0 + n*0x178
+0xccb560,g_MusicVariables,high,docs/formats/AUDIO.md:282 global music variable byte array at 0xCCB560 (256 bytes)
+0xccde88,g_SoundWorldPaused,high,docs/formats/AUDIO.md:332 whole music update skipped while 0xCCDE88 set (pause 0x5874B0/0x5874D0)
+0xccdea0,g_AudioSystemInitialized,low,access: set by MAIN_DoMainInit, zeroed in MAIN_Shutdown (SHUTDOWN.md:42); read by 31 audio funcs
+0xccdea4,g_AudioFadeFlag,high,src/game/chart/Climb.cpp:459 audio flag 0xCCDEA4 set on entry of action 803, fades a bus
+0xccdea8,g_AudioMixTargetLevel,medium,docs/re/PLAYER_CHART.md:967 target level 0xccdea8 forced to 0 when flag set
+0xcd9ca0,g_TimerTicksPerMicrosecond,high,docs/re/TIMING.md:11 QueryPerformanceFrequency*1e-6 -> 0xCD9CA0
+0xcd9cac,g_MemoryManager,high,docs/re/STRUCTURES.md:265 memory manager pointer, set to 0xCDB538 by 0x59A1E0
+0xcda0c4,g_FreeListHead,medium,docs/re/STRUCTURES.md:273 free-list head, inlined push in ~160 functions
+0xcdb4d8,g_TimerMonotonicMicroseconds,high,docs/re/TIMING.md:13 monotonic u64 us accumulated at 0xCDB4D8
+0xcdb4e0,g_TimerLastSample,high,docs/re/TIMING.md:11 first sample -> 0xCDB4E0
+0xcdb520,g_TimerSampleMicroseconds,high,docs/re/TIMING.md:12 QPC*1000000/QPF -> u64 at 0xCDB520
+0xcdb538,g_MemoryManagerInstance,high,docs/re/STRUCTURES.md:265 static object 0xCDB538 the memory manager pointer targets
+0xcdc9a0,g_HideUI,high,docs/RESEARCH.md:281 0xCDC9A0 bool hideUI (Frontend.cpp)
+0xcdc9e0,g_UIWidgetPool,medium,docs/re/SHUTDOWN.md:64 free UI widget pools 0xCDC9E0 / 0xCDC9E4
+0xcdc9e4,g_UIWidgetPool2,medium,docs/re/SHUTDOWN.md:64 free UI widget pools 0xCDC9E0 / 0xCDC9E4
+0xcdcc20,g_UISuperWidgetChildSentinel,high,docs/re/UI.md:39 children list +0x224 end sentinel 0xCDCC20
+0xd98f64,g_CurrentLevelMusicName,high,docs/formats/AUDIO.md:745: save music name +0x278 copied from 0xD98F64; only 0x5B21D0 (Music_SetLevelMusic) writes it
+0xd98f94,g_InstanceSystem,low,docs/re/SHUTDOWN.md:55: instance system reset ... re-create 0xD98F94
+0xd98fa8,g_unk_D98FA8_IntroInstances,low,docs/re/SHUTDOWN.md:67: free 0xD98FA8 (low); read by Unit_IntroduceInstancesAtLoad
+0xda2024,g_AnimEffectCallbackTable,low,docs/GAMEPLAY.md:905: 0x69EB50 is registered in the table at 0xDA2024
+0xda61c0,g_Draw2DPending,low,docs/re/RENDER_PIPELINE.md:79: 0x5BFA00 (if 0xDA61C0) fills the 2-D scene; written by DRAW_DrawTriangles/Quads
+0xda61c4,g_ReflectionPlane,medium,docs/re/RENDER_PIPELINE.md:266: reflection plane consumed next frame, 0xDA61C4 = 0 at exit; Reflection_AddPlane writes
+0xda61c8,g_TriggerPlanes,high,docs/RESEARCH.md:283: 0xDA61C8 NsTriggerPlaneBase*[]
+0xdb6a50,g_ScriptStore_DB6A50,low,docs/re/SHUTDOWN.md:67: freed by 0x5D2A80 Script_FreeStoreDB6A50 among script stores
+0xdb6be0,g_TriggerVolumes,high,docs/RESEARCH.md:284: 0xDB6BE0 NsTriggerVolumeBase*[]
+0xdb94cc,g_MarkupManager,high,docs/RESEARCH.md:285: 0xDB94CC MarkupManager*
+0xdba164,g_unk_DBA164_InstanceUnits,low,docs/re/SHUTDOWN.md:54: delete 0xDBA164; read by many instance functions
+0xdba170,g_unk_DBA170_Shutdown,low,docs/re/SHUTDOWN.md:54: 0xDBA170 = 0 at shutdown
+0xdba188,g_ObjectListAux,low,docs/re/SHUTDOWN.md:54: free g_objectList 0xDB94D0 and 0xDBA188 by OBJECT_FreeObjectList
+0xdba21c,g_NumTriggerPlanes,high,docs/RESEARCH.md:287: 0xDBA21C Number of trigger planes
+0xdba220,g_NumTriggerVolumes,high,docs/RESEARCH.md:288: 0xDBA220 Number of trigger volumes
+0xe496e0,g_MainView,medium,docs/re/RENDER_PIPELINE.md:60: BeginScene(main view 0xE496E0 ...)
+0xe497aa,g_MainViewClearAlphaFlag,medium,docs/re/RENDER_PIPELINE.md:61 view byte +0xCA (0xE497AA)=1 -> main scene clears alpha, runs 0x800 pass
+0xe498d0,g_ScreenFilterSlots,high,docs/RENDERING.md:318 4 slots at 0xE498D0, 0x30 bytes each, started by 0x5C2170
+0xe7ece0,g_ExtrasMovieName,high,docs/re/UI.md:58 plays the movie named at 0xE7ECE0; Script.cpp:2298 queues Movies\<name>.bik
+0xe7ed6c,g_MainTrackerDone,high,docs/re/STARTUP.md:47 mainTracker.done 0xE7ED6C ends MainG2 loop
+0xe7edb5,g_GameMainExited,low,docs/re/SHUTDOWN.md:82 *0xE7EDB5=1 before WinMain returns; meaning [U]
+0xe7edc4,g_FrameDeltaRingIndex,high,docs/re/TIMING.md:60 ring 0xE7EE10[6], the index 0xE7EDC4
+0xe7edc8,g_MainTrackerLastField,low,tools/re/struct_db.py:883 last MainTracker reference 0xE7EDC8
+0xe7ee50,g_GlobalInfo,high,src/game/Combat.cpp:736 generalbank object data is GlobalInfo (DAT_00e7ee50)
+0xe7ee76,g_CheckpointInventoryWords,medium,docs/GAMEPLAY.md:4125 ten inventory words 0xE7EE76.. restored at checkpoint
+0xe7ee90,g_GlobalDataDrm,medium,docs/re/SHUTDOWN.md:58 0x54F020(0xE7EE90) release the global-data DRM
+0xe7f060,g_InstanceSystemObject,low,docs/re/SHUTDOWN.md:55 instance system reset deletes 0xE7F060
+0xe7f094,g_PlayerInstance,high,docs/GAMEPLAY.md:273 DAT_00e7f094 = player instance
+0xe7f0a4,g_GameTrackerDebugFlags,medium,docs/re/TIMING.md:67 gameTracker +0x1C flags (0xE7F0A4 &4 forced 30Hz)
+0xe7f0b4,g_GameFlags,high,src/script/Script.cpp:2218 game flag 0x4000 of 0xE7F0B4
+0xe7f0c0,g_CurrentUnitName,medium,tools/wine-ref/src/wmem.c:156 reads 32-char unit name at 0xE7F0C0
+0xe7f140,g_GameTrackerLevelState,medium,docs/re/STRUCTURES.md:224 global copy 0xE7F140 written 0/8/0xA, compared with 3
+0xe7f143,g_GameMode,medium,docs/formats/TEXT.md:164 game modes 6/10 (DAT_00e7f143); input disabled when ==4; written by PauseMenu_Open
+0xe7f144,g_InputDisableFlags,medium,docs/re/PLAYER_CHART.md:719 input enabled only if !(0xe7f144&1)
+0xe7f14d,g_PlayerRayFlagsActive,high,src/game/ChartShadow.cpp:1033 mode-6 caller sets DAT_00E7F14D=1 -> player ray flags 0x2C19E7
+0xe7f154,g_GameTimeMs,high,src/game/Chart.hpp:238 0xE7F154 game time, ms; saved in SAVE_WriteGameState
+0xe7f158,g_GameTimeMsScaled,medium,src/game/chart/Climb.cpp:417 game time 0xE7F158; written by GAMELOOP_UpdateTime
+0xe7f15c,g_GameTimerMs,high,src/game/Aim.cpp:45 exe's clock is its game timer 0xE7F15C; PLAYER_CHART.md:943 ms timer
+0xe7f1a0,g_WorldTimeScale,high,src/game/Combat.hpp:380 worldScale = 0xE7F1A0, divided out by Lara's update; setter Script_SetWorldTimeScale
+0xe7f1ac,g_AltRayFlagsActive,low,src/game/chart/Climb.cpp:142 ray flags 0x42C11AB with 0xE7F1AC
+0xe7f1c8,g_PlayerOutfitId,high,src/audio/SoundPlex.hpp:167 worn outfit (gameTracker +0x140, 0xE7F1C8)
+0xe7f1d4,g_GlobalTimeScale,high,src/game/Combat.hpp:379 timeScale = 0xE7F1D4; setter Script_SetGlobalTimeScale
+0xe7f1e8,g_GameClockUs,medium,docs/re/SAVEGAME.md:81 seconds -> game clock 0xE7F1E8 (us)
+0xe7f204,g_ChosenStartWeaponId,high,docs/GAMEPLAY.md:4184 0xE7F204 holds object id of weapon chosen before a level
+0xe7f208,g_unk_E7F208_GameTracker,low,tools/re/struct_db.py:882 last dense GameTracker ref; access: byte, GAMELOOP_Process
+0xe7f210,g_unk_E7F210_Stride10Array,low,tools/re/struct_db.py:882 0xE7F210.. is a 0x10-stride run [U]
+0xe7f3fc,g_unk_E7F3FC_MainFlag,low,docs/re/SHUTDOWN.md:61 0xE7F3FC = 0 at shutdown
+0xe80020,g_CameraShakeSlots,high,src/game/Feedback.hpp:91 shake slots (0xE80020, 8 x 0x90)
+0xe804a0,g_ViewSpaceMatrix,low,src/fx/Weather.cpp:20: tru.exe's view space (0xE804A0, 0x49F900)
+0xe804f0,g_CameraManager,high,docs/RESEARCH.md:293: 0xE804F0 CameraManager instance
+0xe83860,g_unk_E83860_camera,low,access: addr_taken once; cited near camera docs only
+0xe8ee30,g_OverrideCameraMatrix,medium,tools/wine-ref/src/chart.c:602: 0x5E7850 returns 0xE8EE30 if byte 0xE8EEC8 set, else g_camera vtbl+0x38
+0xe8ee70,g_OverrideCameraInverseMatrix,medium,tools/wine-ref/src/chart.c:602: 0x5E7870 returns 0xE8EE70 if byte 0xE8EEC8 set
+0xe8eec8,g_UseOverrideCameraMatrix,medium,tools/wine-ref/src/chart.c:602: flag selecting 0xE8EE30/0xE8EE70 over g_camera matrices
+0xe91ed0,g_ViewFrustumPlanes,high,docs/re/CAMERA.md:364: view planes at DAT_00E91ED0 used by 0x5EA3D0
+0xe91f20,g_PlayerPlatformRelativeMove,high,docs/re/CAMERA.md:131: 0x5E7EF0 stores Lara's platform-relative move at 0xE91F20
+0xe91fe0,g_LiveRagdollCount,high,docs/re/FUNCTION_DATABASE.md:506: cmp dword [0xE91FE0],6; ragdoll when fewer than 6 live
+0xe91fe4,g_unk_E91FE4_ragdoll,low,access: written by Enemy_TryStartRagdoll 0x60EF50, read by 0x60EFC0
+0xe92008,g_AIZoneTable,medium,tools/wine-ref/src/enemy.c:12: region index into table *0xE92008 (0x58-byte entries)
+0xe922a8,g_AIManager,high,docs/audit/BUGS.md:1466: AI manager *0xE922A8
+0xea63c8,g_InstanceTable60,low,docs/re/SHUTDOWN.md:56: 0x60-byte table 0xEA63C8..0xEA78C8 cleared by 0x63E930
+0xea78c8,g_InstanceTable60End,low,docs/re/SHUTDOWN.md:56: end of table 0xEA63C8..0xEA78C8
+0xecfaec,g_AISystemStamp,medium,docs/re/STRUCTURES.md:269: pair written by AI_ResetSystemStamp/AI_InitSystem, compared with record fields
+0xecfaf0,g_EnemyClock,high,src/game/ai/Enemy.cpp:23: enemy clock (0xECFAF0) runs 30.0 counts/s
+0xecfb00,g_WorldUpVector,medium,tools/wine-ref/src/enemy.c:79 prints 0xECFB00..08 as 'up' vector; 16-byte movaps read
+0xecfb04,g_WorldUpVectorY,medium,tools/wine-ref/src/enemy.c:79 'up' component y
+0xecfb08,g_WorldUpVectorZ,medium,tools/wine-ref/src/enemy.c:79 'up' component z
+0xecfc70,g_ChunkDollSetCount,high,docs/formats/PHYSICS.md:284 at most 4 sets (0xECFC70) in 0x696F90
+0xecfc88,g_GauntletCharged,high,src/script/Script.cpp:1427 global byte 0xECFC88 gauntlet charged
+0xed00aa,g_FlashlightSpotEnabled,high,src/formats/Formats.hpp:274 flag 0xED00AA spot mode, read by 0x6B17C0
+0xed00c0,g_VisibleRefractionWaterCount,high,docs/re/RENDER_PIPELINE.md:246 0xED00C0 counts visible volumes
+0xed00c4,g_WaterRefractionDrawnThisFrame,high,docs/re/RENDER_PIPELINE.md:54 0xED00C4=0 refraction not drawn yet
+0xed00c8,g_WaterWaveClock,high,docs/RENDERING.md:406 the 0xED00C8 clock; written by Water_AdvanceWaveClock
+0xed0128,g_AttachedGrenadeSlots,medium,src/app/game/main.cpp:1930 5 attached grenades tracked at 0xED0128
+0xed34c0,g_SkyDomeMode,high,docs/formats/LEVELS.md:229 mode and offset stored at 0xED34C0/0xED34C4
+0xed34c4,g_SkyDomeOffset,high,docs/formats/LEVELS.md:229 offset at 0xED34C4
+0xed34cc,g_SkyDomeInstance,high,docs/formats/LEVELS.md:231 the one global dome (0xED34CC)
+0xedbfa0,g_UnderwaterUnitOffset,medium,docs/RENDERING.md:842 tru.exe's unit offset (0xEDBFA0)
+0xfad764,g_PlayerTuningData,high,src/game/ChartShadow.cpp:1327 *0xFAD764 = Lara's object data / player data block
+0xfada74,g_PlayerCollisionMask,high,src/game/ChartShadow.cpp:351 collision mask 0xFADA74
+0xfadb58,g_PlayerData,high,docs/GAMEPLAY.md:921 *(*0xFADB58+0x500) larabase slots; written by PLAYER_Init, 728 readers
+0xfadf90,g_PlayerStickReferenceYaw,high,src/game/ChartShadow.cpp:175 Y the yaw 0x6F7F40 stored at 0xFADF90 (her instance +0x38)
+0xfadf94,g_unk_FADF94_PlayerStick,low,tools/wine-ref/sessions/chart_stick.sh:31 dumped alongside 0xFADF90; written by 0x6eb640
+0xfadf98,g_LaraWetness,high,docs/GAMEPLAY.md:2035 one wetness object (global 0xFADF98, 0xA70 bytes)
+0xfadfb0,g_PlayerControl,medium,src/game/Chart.hpp:237 control yaw 0x6EBA90 on 0xFADFB0+0x50; stick record +0xB0; db: aim controller
+0xfadff0,g_unk_FADFF0_InstanceGravity,low,access: written by Instance_SetGravityAndVelocity / Instance_SetGravityResetVelocity
+0xfae030,g_SwimVelocityController,medium,src/game/Player.cpp:29 passed to 0x6E6FE0 for the controller DAT_00FAE030
+0xfae381,g_LedgeHangTargetFlag,low,access: byte written by Chart_LedgeHangTarget_Set/MarkupAttach, read by LimbLock_TargetLedgeHand
+0xfae3d8,g_GrappleSwingWallTime,high,src/game/Game.hpp:495 wallTime = seconds turning on the rope (0xFAE3D8, +0x9FC)
+0xfae3e0,g_GrappleSwingSavingGrab,high,src/game/Game.hpp:494 savingGrab = seconds stick held back (0xFAE3E0, +0x9DC)
+0xfae3e4,g_GrappleSwingFlightA,medium,src/game/Game.hpp:493 flight timer 0xFAE3E4 / 0xFAE3E8 against +0x9D8
+0xfae3e8,g_GrappleSwingFlightB,medium,src/game/Game.hpp:494 flight timer 0xFAE3E4 / 0xFAE3E8 against +0x9D8
+0xfae400,g_unk_FAE400_Grapple,low,access: written by 0x73ca10, read by grapple fns 0x72ddb0..
+0xfae408,g_unk_FAE408_Grapple,low,access: written by 0x73ca10, read by grapple fns 0x72ddb0..
+0xfae420,g_unk_FAE420_GrappleLine,low,access: addr-taken, written by 0x745d70 near grapple line structs 0xFAE450
+0xfae440,g_GrappleGlobalFlag,medium,docs/re/PLAYER_CHART.md:829 0x2C4 PSCCF_GrappleGlobalFlag reads 0xfae440 byte
+0xfae450,g_GrappleSupportLineState2,medium,docs/re/PLAYER_CHART.md:964: prop 711 = 2 -> 0xFAE450 grapple line struct
+0xfae470,g_GrappleSupportLineValid,low,access: byte flag written by PSCCF_Grapple_BeyondEdge, read by Grapple_GetSupportRecord
+0xfae480,g_GrappleSupportLineState3,medium,docs/re/PLAYER_CHART.md:833: prop 711 = 3 selects 0xfae480
+0xfae4b0,g_GrappleOverhangTarget,low,access: vec16 written by PlayerSC_Grapple_OverhangDetected, read by AlignRootMotionToTarget_Enter
+0xfae504,g_PushPullProxyBody,high,src/game/Game.hpp:189 PushPull proxy ([0xFAE504])
+0xfae530,g_PushPullGripAnchor,high,docs/audit/BUGS.md:1115 grip anchor 0xFAE530
+0xfae588,g_AirBrakeApexFrames,high,docs/re/VERIFICATION.md:133 2*pd[+0x4C]/5.72443 cached at 0xFAE588
+0xfae680,g_ColourRampSeconds,high,src/script/Script.hpp:627 seconds (0xFAE680[slot])
+0xfae6a0,g_ColourRampCurrent,high,src/script/Script.hpp:627 current colour 0xFAE6A0 + 16 slot
+0xfae6f0,g_ColourRampTarget,high,src/script/Script.hpp:627 target colour 0xFAE6F0 + 16 slot
+0xfae844,g_unk_FAE844_ScriptGlobal,low,docs/re/SHUTDOWN.md:67 freed at shutdown row 32; read by MainG2_GetGlobalFAE844
+0xfae874,g_ScriptVarStoreFAE874,low,access: deleted by Script_DeleteVarStoreFAE874; read by AutoSplineCamera
+0xfae880,g_ScriptVarStoreFAE880,medium,docs/re/SHUTDOWN.md:67 script variable stores ... 0xFAE880
+0xfae8d8,g_WeaponHeadShotFlag,medium,src/game/chart/Jump.cpp:512 0xFAE8D8 = 1 with weapon flag; Combat_LatchHeadShot writes
+0xfae8da,g_FrontEndScreenState,high,docs/re/UI.md:24 front-end sub-states at byte 0xFAE8DA
+0xfae8db,g_FadeToWhiteFlag,high,src/script/Script.cpp:2272 byte 0xFAE8DB; level changes fade to white
+0xfae8e4,g_UIScriptSingleton0,high,docs/re/UI.md:96 first of eight UI script-object singletons; created 0x77E5A0, released 0x77FA40
+0xfae8ec,g_UIScriptSingleton1,high,docs/re/UI.md:96 second of eight UI script singletons
+0xfae8f8,g_UIScriptSingleton2,high,docs/re/UI.md:96 third of eight UI script singletons
+0xfae90c,g_UIScriptSingleton3,high,docs/re/UI.md:96 fourth of eight UI script singletons
+0xfae91c,g_UIScriptSingleton4,high,docs/re/UI.md:96 fifth of eight UI script singletons
+0xfae920,g_ScriptHUDMenu,high,docs/re/UI.md:31 ScriptHUDMenu at 0xFAE920, HUD_Create/HUD_Destroy
+0xfae924,g_HUDFlagA,medium,access: read/written by HUD_SetFlag 0x77DA80; PLAYER_CHART.md:875 HUD flag
+0xfae928,g_HUDFlagB,medium,access: read/written by HUD_SetFlag 0x77DA80 and 0x77DA20/0x77DA40
+0xfae92c,g_UIScriptSingleton5,high,docs/re/UI.md:96 sixth of eight UI script singletons
+0xfae930,g_UIScriptSingleton6,high,docs/re/UI.md:96 seventh of eight UI script singletons
+0xfae934,g_UIScriptSingleton7,high,docs/re/UI.md:96 last UI script singleton; released by UI_ReleaseScriptSingletonLast
+0xfaf030,g_SCEnumManager,high,docs/re/PLAYER_CHART.md:70 global SC enum tree manager 0xFAF030 +8
+0xfaf100,g_StorageCategoryBuffers,medium,docs/re/SHUTDOWN.md:47 free the category buffers (0xFAF100 ×count)
+0xfaf2d0,g_MainTaskQueue,low,docs/re/FUNCTIONS.md:34 per-frame queue drain in MainG2 (list at 0xFAF2D0)
+0xfaf7ac,g_SaveExtraData,medium,docs/re/SAVEGAME.md:132 extra data pointer 0xFAF7AC (save thumbnail?)
+0xfaf7b0,g_SaveExtraDataSize,medium,docs/re/SAVEGAME.md:132 extra data size 0xFAF7B0
+0xff0000,g_unk_FF0000_maskConst,low,tools/ou-asset/main.cpp:104 uses 0x00FF0000 as a channel mask immediate; not a real global
+0xffff00,g_unk_FFFF00_clearColor,low,docs/re/RENDER_PIPELINE.md:404 0xFFFF00 is a Clear colour immediate
+0xffffff,g_unk_FFFFFF_mask24,low,src/cdc/Cdc.cpp:293 0xFFFFFF used as a 24-bit mask immediate
+0x1000000,g_unk_1000000_flagBit24,low,src/fx/Fx.hpp:620 kObjectNoBirthEffects = 0x01000000 flag immediate
+0x1020304,g_unk_1020304_testPattern,low,tests/test_shaders.cpp:157 test pattern word
+0x105b30c,g_BikeSpeedMphScale,high,docs/GAMEPLAY.md:3335 0x105B30C = 3/28*2.237 speed unit, read by Vehicle_UpdateSpeedMph
+0x105b8a0,g_ScriptProto64_AttachedSlot,medium,docs/re/PUZZLE_BLOCKERS.md:260 prototype slot 0x105B8A0 (proto 64, vt 46) read by 0x799840
+0x105b8ac,g_ScriptProto67_EngageSlot,medium,docs/re/PUZZLE_BLOCKERS.md:260 vt 49's 0x105B8AC, prototype 67, read by 0x799900
+0x105bbec,g_FmodTable,low,docs/re/STRUCTURES.md:274 0x105BBEC FMOD table [U], 162 readers
+0x10d4fff,g_unk_10D4FFF_dataEnd,low,tools/re/struct_db.py:40 last byte of .data/.bss range
+0x10d5000,kShadSectionStart,medium,docs/re/BINARIES.md:170 .shad section start 0x10d5000 (shader bytecode)
+0x10d9fff,kShadSectionEnd,low,tools/re/function_db.py:41 end of .shad
+0x10da000,kRsrcSectionStart,medium,docs/re/BINARIES.md:171 .rsrc section starts 0x10da000

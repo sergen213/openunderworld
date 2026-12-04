@@ -567,13 +567,20 @@ def main() -> int:
     cites = harvest(img)
     cites.sort(key=lambda c: (c["address"], c["path"], c["line"]))
 
-    applied = {}
-    with (REPO / "tools/ghidra/names/tru_gog.csv").open(encoding="utf-8") as f:
-        for line in f.read().splitlines()[1:]:
-            if not line.strip() or line.startswith("#"):
-                continue
-            p = line.split(",", 3)
-            applied[int(p[0], 16)] = (p[1].strip(), p[2].strip())
+    # `applied` = the curated tru_gog.csv (drives status / confidence as before); `names_all` adds the generated
+    # tru_gog_<category>.csv files (docs/re/NAMES.md), the curated file winning at the same address.
+    names_all = {}
+    for path in sorted((REPO / "tools/ghidra/names").glob("tru_gog_*.csv")) + [REPO / "tools/ghidra/names/tru_gog.csv"]:
+        if path.stem in ("tru_gog_fields", "tru_gog_types"):
+            continue
+        with path.open(encoding="utf-8") as f:
+            for line in f.read().splitlines()[1:]:
+                if not line.strip() or line.startswith("#"):
+                    continue
+                p = line.split(",", 3)
+                names_all[int(p[0], 16)] = (p[1].strip(), p[2].strip(), path.stem)
+    applied = {e: v[:2] for e, v in names_all.items() if v[2] == "tru_gog"}
+    generated = {e for e, v in names_all.items() if v[2] != "tru_gog"}
 
     by_func = collections.defaultdict(list)
     for c in cites:
@@ -619,7 +626,7 @@ def main() -> int:
             status = "Reimplemented-cited"
         elif fam is not None and not cs:
             status = "Library"
-        elif cs or e in applied or r["source"] == "USER_DEFINED":
+        elif cs or e in applied or (r["source"] == "USER_DEFINED" and e not in generated):
             status = "Named-only"
         else:
             status = "Unknown"
@@ -637,7 +644,7 @@ def main() -> int:
             "entry": hx(e), "size": r["_size"], "callers": len(img.callers.get(e, {})),
             "callees": len(img.callees.get(e, {})), "thunk": r["thunk"], "thunk_target": r["thunk_target"],
             "ghidra_name": r["name"] if r["namespace"] == "Global" else f'{r["namespace"]}::{r["name"]}',
-            "applied_name": applied.get(e, ("", ""))[0], "repo_name": repo_name, "subsystem": subsystem,
+            "applied_name": names_all.get(e, ("", ""))[0], "repo_name": repo_name, "subsystem": subsystem,
             "cited_by": len(cs), "cited_files": len({c["path"] for c in cs}), "cite_scope": scope,
             "citations": ";".join(f'{c["path"]}:{c["line"]}' for c in cs[:3]),
             "rtti_class": "|".join(cls[:3]) + ("|..." if len(cls) > 3 else ""),
@@ -674,7 +681,7 @@ def main() -> int:
             row["confidence"] = "high"
         elif by_func.get(e) or (fam is not None and fam[1] != "address-run"):
             row["confidence"] = "medium"
-        elif fam is not None or row["applied_name"] or row["subsystem"].startswith("~"):
+        elif fam is not None or e in applied or row["subsystem"].startswith("~"):
             row["confidence"] = "low"
         else:
             row["confidence"] = "none"
@@ -760,7 +767,7 @@ def main() -> int:
         slots = {int(s, 16) for s in filter(None, r["slots"].split(";"))}
         own = {s for s in slots if s in img.funcs and lib.get(s, ("",))[0] != "crt"}
         cited = {s for s in slots if status_of.get(s) == "Reimplemented-cited"}
-        named = {s for s in slots if s in applied or img.funcs.get(s, {}).get("source") == "USER_DEFINED"}
+        named = {s for s in slots if s in names_all or img.funcs.get(s, {}).get("source") == "USER_DEFINED"}
         vt_cited = int(r["vftable"], 16) in {c["address"] for c in cites if c["kind"] == "vftable"}
         fr = fam_rows[fam]
         fr["classes"] += 1
@@ -935,7 +942,9 @@ def main() -> int:
         "reachable_uncited_direct_only": len(reach_direct),
         "reachable_uncited_direct_only_bytes": sum(img.funcs[e]["_size"] for e in reach_direct),
         "rtti_families": dict(sorted(families.items(), key=lambda x: -x[1]["classes"])),
-        "applied_names": len(applied),
+        "applied_names": len(applied), "generated_names": len(generated),
+        "generated_names_by_file": dict(sorted(collections.Counter(v[2] for v in names_all.values()
+                                                                   if v[2] != "tru_gog").items())),
         "fid": fid_stats,
         "vcall": {
             "vptr_call_sites": len(img.vcalls), "indirect_calls": sum(int(d["icalls"] or 0) for d in img.detail.values()),
