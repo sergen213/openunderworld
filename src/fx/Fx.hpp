@@ -461,6 +461,9 @@ public:
     size_t particleCount() const { return particles_.size(); }
     size_t glowCount() const { return glows_.size(); }
     uint64_t checksum() const; // positions + ages, for determinism tests
+    // Live effects by owner and object / def (one line each: "owner object kind index count"), for comparing a scene
+    // with tru.exe's particle pool (ou-game OU_FX_STATS).
+    std::string inventory() const;
 
 private:
     struct Glow {

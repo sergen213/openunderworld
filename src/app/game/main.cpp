@@ -3599,6 +3599,19 @@ int main(int argc, char** argv) {
             // The emitters' camera-range gate uses the tick's camera, not the last rendered (interpolated) one: spawns and
             // the shared random stream must not depend on the render rate.
             effects.system.tick(opt.camera ? glm::vec3((*opt.camera)[0], (*opt.camera)[1], (*opt.camera)[2]) : world->camera().position);
+            // OU_FX_STATS=T1,T2,...: the live effects at those ticks (fx::System::inventory), for scene comparisons with tru.exe.
+            if (static const char* fxStats = std::getenv("OU_FX_STATS"); fxStats)
+                for (const char* p = fxStats; *p;) {
+                    char* end = nullptr;
+                    const long t = std::strtol(p, &end, 10);
+                    if (end == p) break;
+                    if (t == long(world->ticks())) {
+                        const auto& lp = world->player().state().pos;
+                        std::fprintf(stderr, "ou-game: fx stats tick %ld unit %s lara %.0f,%.0f,%.0f\n%s", t, world->currentUnit().data.name.c_str(),
+                                     lp.x, lp.y, lp.z, effects.system.inventory().c_str());
+                    }
+                    p = *end == ',' ? end + 1 : end;
+                }
             {
                 const auto& c = world->camera();
                 ou::render::Camera tc;

@@ -484,6 +484,60 @@ cinematic's fireball, which a `--spawn` start skips; ours shows only point set 5
 brighter than the capture's (floor 26.9 / 21.7 / 13.5 vs 20.8 / 17.0 / 11.0) [I: one frame of a flickering light;
 not re-checked with the cinematic played]. Bloom around the flames: not comparable without them [U].
 
+## Prologue effect inventory (0.63.0, measured 2026-11-21)
+
+User report: many effects, mostly fire, missing in the prologue (chapter 0, burning Croft Manor). Route units:
+l3_main_bedroom → l3_bedroom_hall → l3_main_hall (l3_chapel is chapter 3, not on this route).
+
+**Static inventory [O data]** (point sets: unit `+0x120 / +0x124`, "FX point sets" above; object births / clips: "Script-object clip events"):
+
+| unit | point sets | lists (GFX object, defs started) | placed effect objects |
+|---|---|---|---|
+| l3_main_bedroom | 230 | fx_fire 6702: 6937 ×142 (defs 1, 0, 4, 2, 3, 24, 25, filter 0), 6940 ×26 (21, 23, 19, 20, 22, filter 0), 6938 ×15 (33–36, filter 0), 6935 ×15 (5–11, filter 0), 6939 ×8 (32), 11663 ×7 / 12166 ×6 heat haze (31 / 30), 6936 ×5 (37–40, filter 0); fx_rolling_smoke 6945: 6941 ×4, 12164, 12165 (defs 0, 1) | fx_fire_smoke_man_bedroom_ist 4502–4506 (birth defs 2, 1), fx_cine_fire 4507–4509 (clips only), fx_backdraft 4510 (clip `backdraft`: 9 defs, filters 0, 1, rumble), fx_falling_ash 4511, fx_rolling_smoke 4512, fx_fire 4513 / 4514 (births disabled, info 0x2005; clips = filters only), fx_fire_falling 4515 (birth def 0), ring door 4526 (clips fx_ambient, fx_after) |
+| l3_bedroom_hall | 199 | the same fx_fire / heat-haze lists | fx_fire 4356 / 4357, ma_ani_ceiling_collapse 4358 (clip `collapse`: defs 1–5, filter 1 at frame 8, rumble; started by trigger plane 4374, script 11946), ma_ani_foor_collapse 4359 (plane 4375), breakable 4345 |
+| l3_main_hall | 258 | the same, plus 11662 (defs 12–18) | fx_falling_ash 4158, fx_rolling_smoke 4159, fx_fire_falling 4161, fx_cinematics 4150 (birth disabled), fx_cine_bullet_hits |
+
+Particle birth event lists [O data]: fx_fire defs 4, 7, 12, 23, 24, 25 (texture 178, alpha-0 carriers) have def `+0x150` =
+event-list DTP 6690, 6692, 6693, 6694, 6695, 6696 (24–40-byte lists of GFX 6702): 6690 → def 29, 6692 → 28, 6694 → 26,
+6693 → def 27 + filter 2, 6695 → filter 2, 6696 → filter 1. Defs 26–29 are sparks / embers (texture 162, shape 1, emitter
+life 4–7 frames, rate 8–14, particle life 45–60 ± 30). Filters 1 / 2: resource 6697 (fire bloom), intensity 8 / 15 of
+128, radius 1580, fade 20 / 10, hold 50 / 20 frames. No other prologue effect object has `+0x150` / `+0x152` set (fx_falling_ash,
+fx_rolling_smoke, fx_fire_falling, fx_backdraft, fx_cine_fire, fx_fire_smoke_man_bedroom_ist, fx_dust_chunk_fall_*,
+ma_ani_ceiling_collapse, ma_ani_foor_collapse, fx_cinematics, fx_cine_bullet_hits checked).
+
+Mechanism [O, decompile + winedbg]: 0x543F70 FX_StartParticleEmitter copies def `+0x14A` mode bits to emitter `+0x134` and the
+lists to the particles (particle `+0xEC` birth list, `+0xEE` death list, `+0xF0 / +0xF1` repeat, `+0xF2` mode bits, `+0xD2`
+instance object); 0x540B80 Fx_UpdateEmitters (birth, mode 0x400 / 0x10) and 0x543B00 Particle_ProcessList_guess (death 0x1C00 /
+0x70, periodic modes 2 / 4) call 0x537E90 Fx_SpawnEmitterInstance: INSTANCE_CreateInstance at the particle (rotation from its
+velocity), then 0x535EB0 Fx_StartEventSequence on that list; the sequence prim (update at 0x535E10) runs the list's frame
+range per frame via 0x5BA0D0 AnimEvents_RunKeyFrameRange → 0x5B9F70 AnimEvents_DispatchCommand → 0x547B40
+FX_RunEffectCommand. winedbg (breakpoint on 0x543F70 with Lara at the corridor end, sessions s3 / s5): 92 of 151 and 18 of
+31 starts were def 29 / 28 / 26 with this call chain, the sequence prim's `+0x28` = DTP 6690 / 6692 / 6694, the record =
+the list's `part[29]` etc. Ours: no reader for def `+0x14A / +0x150 / +0x152`, no particle event lists, so no sparks and no fire
+filters 1 / 2 anywhere fx_fire point sets burn (all three units and l3_mansion_exterior_afterburn) [O code].
+
+**Runtime comparison** (Wine: new game, cinematic played, god mode, Lara held, `wmem dump` of the pool; ours: `--level
+'pc-w\l3_main_bedroom.drm' --spawn` at the same spot, the camera of `ref rec`, 600 frames, `OU_FX_SPRITES` / `OU_FX_STATS`;
+tru = ours + (9623.8, 331.0, −2977.4) in this unit). Particles in view within 4000, grouped by colour keys (Wine particle
+`+0x6C` first key, `+0xD8` last key, `+0x20` size in def units, `+0x3C` ARGB) and by object / def (ours):
+
+| spot (ours) | effect | tru.exe | ours (GL = Vulkan) | cause |
+|---|---|---|---|---|
+| corridor end c1 (−4221, 1119, 87) | sparks / embers (defs 26–29, texture 162) | 82–89 particles from 8 emitters, size 14–18 | none | particle birth lists not implemented [O] |
+| c1 | fire flicker filters 1 / 2 | started by the carriers of lists 6937 / 6935 / 6940 | none (filter 0 only, 390 of them, as tru.exe) | same [O] |
+| c1 | flames (fx_fire defs 0–3, 5–11, keys c8c8c8 / ffffff) | ~45, size median 68–110 | ~25, def 1 median 28, def 2 68 | fewer and smaller: ours' sizes sit at the late keys [U: key-time / life scaling, or the line-rate rule] |
+| stair (−8141, −7553, 1773) | rolling smoke (6945 def 0, keys 161617 → 0a0a0a) | ~105, size median 125–135, alpha ~150 (the brown cloud) | 137, size median 66 (p90 153), alpha 152 | same count, half the size [U: as the flames] |
+| stair | pillar flames (lists 6938 / 6936, defs 33–40) | in the pool (~60, size ~72), not seen in the shot | drawn, bright | [U: draw-side fade; not decoded] |
+| stair | heat haze (def 31), ash (fx_falling_ash), lit smoke colour | size 382, ash 20 | 414, ash 18 | match |
+
+Pictures: Wine `PrologueFx13-wine/ref/s2/{c1,stair}.png` against ours `tmp-PrologueFx13/ours3/*.ppm` (work folder, not in git).
+At the s2 captures no fx_cine_fire particle is alive (pool census), so the rubble flames in tru.exe after the opening
+cinematic are point-set flames + sparks; "Fire pair" above (cinematic `collide` particles) holds only right after the fireball.
+Not measured: l3_bedroom_hall, l3_main_hall and the hall collapse (4358 / 4359): a `ref tpv` teleport into another unit
+leaves Lara outside the world in tru.exe (orange void); these need one `wmem goto` session per unit.
+Tools: `OU_FX_STATS=T1,T2,...` (ou-game: per tick T the live effects per owner / object / kind / def,
+`fx::System::inventory`), `OU_FX_SPRITES=N:path` (the N-th particle build's drawn sprites), `wmem fx` / `wmem dump` (tools/wine-ref).
+
 ## Weather [O unless marked]
 
 Code: `src/fx/Weather.*` (`fx::Weather`, `fx::WeatherDef`), `ou-game` `EffectsView::weatherTick`. Tests

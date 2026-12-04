@@ -1185,6 +1185,13 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     const glm::vec3 fwd = camera.forward(), right = camera.right(), up = glm::cross(right, fwd);
     const float cot = 1.0f / std::tan(glm::radians(camera.verticalFovDeg) * 0.5f);
     (void)aspect;
+    // OU_FX_SPRITES=N:path: the N-th build's drawn particles (object def x y z size yScale rgba tex blend), for comparisons
+    // with tru.exe's particle pool (tools/wine-ref `wmem fxpool`).
+    static const char* dumpSpec = std::getenv("OU_FX_SPRITES");
+    static long builds = 0;
+    FILE* dump = nullptr;
+    if (dumpSpec && ++builds == std::strtol(dumpSpec, nullptr, 10))
+        if (const char* c = std::strchr(dumpSpec, ':')) dump = std::fopen(c + 1, "w");
     for (const auto& p : particles_) {
         const ParticleDef& d = *p.def;
         const float depth = glm::dot(p.pos - camera.position, fwd);
@@ -1268,8 +1275,12 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
                 sp.u1 = sp.u0 + 1.0f / d.atlasCols, sp.v1 = sp.v0 + 1.0f / d.atlasRows;
             }
         }
+        if (dump)
+            std::fprintf(dump, "%s %ld %.0f %.0f %.0f %.1f %.2f %08x %u %u\n", p.fx->name.c_str(), long(p.def - p.fx->particles.data()),
+                         p.pos.x, p.pos.y, p.pos.z, size, ys, sp.rgba, sp.tex, unsigned(sp.blend));
         sprites.push_back(sp);
     }
+    if (dump) std::fclose(dump);
     // Glows (0x536280 FX_DrawGlow): one sprite each at the projected position, depth >= 20 after the bias.
     for (const auto& g : glows_) {
         const GlowDef& d = *g.def;
@@ -1469,6 +1480,26 @@ uint64_t System::checksum() const {
     for (const auto& g : glows_) mix(&g.pos, sizeof g.pos), mix(&g.age, sizeof g.age), mix(&g.rot, sizeof g.rot);
     for (const auto& l : lights_) mix(&l.pos, sizeof l.pos), mix(&l.age, sizeof l.age);
     return h;
+}
+
+std::string System::inventory() const {
+    std::map<std::tuple<int32_t, std::string, std::string, long>, int> n;
+    auto add = [&](int32_t owner, const std::shared_ptr<const ObjectFx>& fx, const char* kind, const auto* def, const auto& defs) {
+        ++n[{owner, fx ? fx->name : std::string("?"), kind, def && !defs.empty() ? long(def - defs.data()) : -1L}];
+    };
+    for (const auto& e : emitters_) add(e.owner, e.fx, "emitter", e.def, e.fx->particles);
+    for (const auto& p : particles_) add(0, p.fx, "particle", p.def, p.fx->particles); // particles keep no owner
+    for (const auto& g : glows_) add(g.owner, g.fx, "glow", g.def, g.fx->glows);
+    for (const auto& l : lights_) add(l.owner, l.fx, "light", l.def, l.fx->lights);
+    for (const auto& f : filters_) add(f.owner, f.fx, "filter", f.def, f.fx->filters);
+    for (const auto& r : ribbons_) add(r.owner, r.fx, "ribbon", r.def, r.fx->ribbons);
+    for (const auto& b : bolts_) add(b.owner, b.fx, "bolt", b.def, b.fx->bolts);
+    std::string out;
+    for (const auto& [k, c] : n) {
+        const auto& [owner, name, kind, idx] = k;
+        out += std::to_string(owner) + ' ' + name + ' ' + kind + ' ' + std::to_string(idx) + ' ' + std::to_string(c) + '\n';
+    }
+    return out;
 }
 
 void System::lights(std::vector<LiveLight>& out) const {
