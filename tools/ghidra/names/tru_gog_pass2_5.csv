@@ -810,7 +810,7 @@ address,name,confidence,evidence
 0x810213,FMOD::ChannelDSoundEAX4::getReverbProperties_guess,low,ChannelReal vftable slot +0x78 is what FMOD::ChannelI::getReverbProperties_guess calls on each real channel
 0x81139a,FMOD::SampleDSound::release,medium,SoundI vftable slot +0xC; SoundI slots follow the FMOD Ex 4.16 Sound API order (body checks match: +0x1C clamps volume 0..1/pan -1..1 = setDefaults; +0x90 loop bits = setMode; +0x98 calls setMode = setLoopCount; +0xA0 time units = setLoopPoints; API wrappers 0x7B9A04.. call +0xC/+0x1C/+0x20/+0x2C/+0x90/+0x98/+0xA0)
 0x811ab9,FMOD::ChannelRealManual3D::alloc_guess,low,ChannelReal vftable slot +0x1C is what the ChannelI play-sound setup 0x7C8739 calls on each real channel
-0x813a7b,thunk_thunk_thunk_LeaveCriticalSection,high,decompile: body only calls thunk_thunk_LeaveCriticalSection
+0x813a7b,thunk_thunk__unlock,high,decompile: body only calls thunk__unlock
 0x813db5,thunk_crt_unk_814836,high,decompile: body only calls crt_unk_814836
 0x813ef4,thunk_crt_unk_814836_813EF4,high,decompile: body only calls crt_unk_814836
 0x813fff,thunk_crt_unk_814836_813FFF,high,decompile: body only calls crt_unk_814836
@@ -818,72 +818,212 @@ address,name,confidence,evidence
 0x8146f5,__iob_func,medium,decompile: returns the CRT stream table pointer; caller wprintf (MSVC CRT)
 0x814c1a,thunk___cintrindisp2,high,decompile: body only calls __cintrindisp2
 0x814c42,_finite,medium,decompile: exponent bits of a double != 0x7ff (MSVC CRT _finite); caller Vec3_IsNonZero
-0x816170,thunk_thunk_LeaveCriticalSection,high,decompile: body only calls thunk_LeaveCriticalSection
-0x8161ee,thunk_thunk_LeaveCriticalSection_8161EE,high,decompile: body only calls thunk_LeaveCriticalSection
+0x816170,thunk__unlock,high,decompile: body only calls _unlock
+0x8161ee,thunk__unlock_8161EE,high,decompile: body only calls _unlock
 0x816a07,thunk___lock,high,decompile: body only calls __lock
-0x816a10,thunk_thunk_LeaveCriticalSection_816A10,high,decompile: body only calls thunk_LeaveCriticalSection
-0x81721b,thunk_thunk_LeaveCriticalSection_81721B,high,decompile: body only calls thunk_LeaveCriticalSection
-0x817368,thunk_thunk_LeaveCriticalSection_817368,high,decompile: body only calls thunk_LeaveCriticalSection
-0x817c74,thunk_thunk_LeaveCriticalSection_817C74,high,decompile: body only calls thunk_LeaveCriticalSection
+0x816a10,thunk__unlock_816A10,high,decompile: body only calls _unlock
+0x81721b,thunk__unlock_81721B,high,decompile: body only calls _unlock
+0x817368,thunk__unlock_817368,high,decompile: body only calls _unlock
+0x817c74,thunk__unlock_817C74,high,decompile: body only calls _unlock
 0x817fde,thunk_crt_unk_814836_817FDE,high,decompile: body only calls crt_unk_814836
 0x81812e,thunk_crt_unk_81486C,high,decompile: body only calls crt_unk_81486C
-0x81815d,thunk_thunk_LeaveCriticalSection_81815D,high,decompile: body only calls thunk_LeaveCriticalSection
+0x81815d,thunk__unlock_81815D,high,decompile: body only calls _unlock
 0x8188a5,thunk___security_check_cookie,high,decompile: body only calls __security_check_cookie
 0x81a149,thunk_crt_unk_814836_81A149,high,decompile: body only calls crt_unk_814836
-0x81b15a,thunk_thunk_LeaveCriticalSection_81B15A,high,decompile: body only calls thunk_LeaveCriticalSection
+0x81b15a,type_info::_Type_info_dtor_finally,medium,decompile: SEH __finally funclet of type_info::_Type_info_dtor (unlock / cleanup only; reached through the scope table)
+0x81b163,_NMSG_WRITE,medium,decompile: looks up the runtime-error message table (0x17 entries) and writes it via __set_error_mode; callers purecall/abort/malloc
+0x81b3a8,_encode_pointer,medium,decompile: XORs through the FLS-stored EncodePointer; callers __init_pointers/__initp_misc_cfltcvt_tab
+0x81b41f,_decode_pointer,medium,decompile: twin of _encode_pointer; callers purecall/__amsg_exit decode stored handlers
 0x81b4ab,crt_GetGlobal_8BDC18,medium,decompile: returns the global DAT_8BDC18
-0x81b5ef,thunk_thunk_LeaveCriticalSection_81B5EF,high,decompile: body only calls thunk_LeaveCriticalSection
-0x81b793,thunk_thunk_LeaveCriticalSection_81B793,high,decompile: body only calls thunk_LeaveCriticalSection
-0x81b79f,thunk_thunk_LeaveCriticalSection_81B79F,high,decompile: body only calls thunk_LeaveCriticalSection
+0x81b4b1,__set_flsgetvalue,medium,decompile: TlsGetValue(slot) else decodes the FlsGetValue pointer and TlsSetValue; callers __beginthreadex/_getptd_noexit
+0x81b4e3,__crtFlsSetValue_guess,low,decompile: calls the decoded gpFlsSetValue pointer (DAT_010d35bc) with two arguments
+0x81b539,_initptd,high,decompile: GetModuleHandleA("KERNEL32.DLL") and fills the per-thread data defaults (MSVC CRT tidtable.c)
+0x81b5ef,_initptd_finally,medium,decompile: SEH __finally funclet of _initptd (unlock / cleanup only; reached through the scope table)
+0x81b5f8,_getptd_noexit,high,decompile: GetLastError then FLS lookup; allocates the 0x214-byte _tiddata with __calloc_crt and _initptd on first use
+0x81b793,__freefls_finally,medium,decompile: SEH __finally funclet of __freefls (unlock / cleanup only; reached through the scope table)
+0x81b79f,__freefls_finally2,medium,decompile: SEH __finally funclet of __freefls (unlock / cleanup only; reached through the scope table)
+0x81b995,__initp_misc_purevirt,medium,decompile: stores the encoded purecall handler; caller __init_pointers
 0x81b9a0,thunk_crt_unk_81B9BE,high,decompile: body only calls crt_unk_81B9BE
 0x81c0e3,nullsub_81C0E3,high,decompile: empty body
 0x81c165,nullsub_81C165,high,decompile: empty body
 0x81c34c,crt_GetGlobal_8BDC2A,medium,decompile: returns the global DAT_8BDC2A
-0x81c610,thunk_crt_unk_81C62E,high,decompile: body only calls crt_unk_81C62E
-0x81cd10,thunk_crt_unk_81CD2E,high,decompile: body only calls crt_unk_81CD2E
+0x81c610,__CIcos_pentium4,medium,decompile: moves ST0 into XMM and calls _cos_pentium4; caller CRT_cos
+0x81c62e,_cos_pentium4,medium,decompile: SSE2 cosine reduction (10.1859 = 32/pi); reached from CRT_cos through the x87 wrapper 0x81C610
+0x81cb5e,_sin_pentium4,medium,decompile: SSE2 sine reduction (32/pi); caller CRT_sin_SSE2Dispatch
+0x81cd10,__CItan_pentium4,medium,decompile: ST0 to XMM then _tan_pentium4; caller CRT_tan
+0x81cd2e,_tan_pentium4,medium,decompile: SSE2 tangent reduction; reached from CRT_tan via 0x81CD10
 0x81d0f0,thunk_crt_unk_81D10E,high,decompile: body only calls crt_unk_81D10E
-0x81f5eb,thunk___unlock_fhandle,high,decompile: body only calls __unlock_fhandle
-0x81f9e8,thunk_thunk_LeaveCriticalSection_81F9E8,high,decompile: body only calls thunk_LeaveCriticalSection
-0x820401,thunk___unlock_fhandle_820401,high,decompile: body only calls __unlock_fhandle
-0x820752,thunk_LeaveCriticalSection,high,decompile: body only calls LeaveCriticalSection
-0x820821,thunk_thunk_LeaveCriticalSection_820821,high,decompile: body only calls thunk_LeaveCriticalSection
+0x81d949,_output_l,high,decompile: the printf format engine with locale and security cookie; callers sprintf/fprintf/_vsprintf_l
+0x81e2dd,__initp_misc_invarg,medium,decompile: stores the encoded invalid-parameter handler DAT_010d38fc that _invalid_parameter decodes; caller __init_pointers
+0x81e3e3,_invalid_parameter,high,decompile: decodes the stored handler (DAT_010d38fc) and calls it else _invoke_watson
+0x81e407,_get_errno_from_oserr,high,decompile: maps a Win32 error through the 0x2d-entry errtable (MSVC CRT dosmap.c)
+0x81e442,_errno,high,decompile: returns &ptd->_terrno (+8) or a static fallback
+0x81e455,__doserrno,high,decompile: returns &ptd->_tdoserrno (+0xc) or a static fallback
+0x81e468,_dosmaperr,high,decompile: stores the OS error in __doserrno and the mapped value in errno
+0x81f5eb,__close_finally,medium,decompile: SEH __finally funclet of __close (unlock / cleanup only; reached through the scope table)
+0x81f621,_openfile,medium,decompile: parses the fopen mode string (skips spaces; r/w/a/+/t/b/c/n...) then _sopen; caller __fsopen
+0x81f8c1,_getstream,medium,decompile: locks and scans the stream table for a free FILE (allocating one); caller __fsopen
+0x81f9e8,_getstream_finally,medium,decompile: SEH __finally funclet of _getstream (unlock / cleanup only; reached through the scope table)
+0x81fd4d,_read_nolock,medium,decompile: fh -2 check sets errno 9 (EBADF); reads through ReadFile with text-mode translation; caller _read
+0x82030e,_read,medium,decompile: validates the handle then __lock_fhandle + _read_nolock; callers __filbuf/__filwbuf
+0x820401,_read_finally,medium,decompile: SEH __finally funclet of _read (unlock / cleanup only; reached through the scope table)
+0x8205d9,_raise_finally,medium,decompile: SEH __finally funclet of _raise (unlock / cleanup only; reached through the scope table)
+0x820752,_unlock,high,decompile: LeaveCriticalSection(_locktable[n]) (MSVC CRT mlock.c)
+0x820821,__mtinitlocknum_finally,medium,decompile: SEH __finally funclet of __mtinitlocknum (unlock / cleanup only; reached through the scope table)
 0x821fa9,nullsub_821FA9,high,decompile: empty body
-0x822080,thunk_crt_unk_82209E,high,decompile: body only calls crt_unk_82209E
-0x822615,thunk_thunk_LeaveCriticalSection_822615,high,decompile: body only calls thunk_LeaveCriticalSection
-0x8229d2,thunk_thunk_LeaveCriticalSection_8229D2,high,decompile: body only calls thunk_LeaveCriticalSection
-0x822d23,thunk_thunk_LeaveCriticalSection_822D23,high,decompile: body only calls thunk_LeaveCriticalSection
+0x822080,__CIatan_pentium4,medium,decompile: ST0 to XMM then _atan_pentium4; caller CRT_atan
+0x82209e,_atan_pentium4,medium,decompile: SSE2 arctangent with 0.03125/0.375 range splits; reached from CRT_atan via 0x822080
+0x82236c,CPtoLCID,medium,decompile: maps code pages 932/936/949/950 to their LCIDs; caller _setmbcp_nolock
+0x822615,___updatetmbcinfo_finally,medium,decompile: SEH __finally funclet of ___updatetmbcinfo (unlock / cleanup only; reached through the scope table)
+0x822698,_setmbcp_nolock,medium,decompile: getSystemCP then fills the multibyte code page tables; caller __setmbcp
+0x8229d2,__setmbcp_finally,medium,decompile: SEH __finally funclet of __setmbcp (unlock / cleanup only; reached through the scope table)
+0x822d23,___updatetlocinfo_finally,medium,decompile: SEH __finally funclet of ___updatetlocinfo (unlock / cleanup only; reached through the scope table)
 0x822ec0,thunk_crt_unk_822ED9,high,decompile: body only calls crt_unk_822ED9
 0x823f0b,ret_1_823F0B,high,decompile: returns 1
-0x8270f0,thunk_crt_unk_82710E,high,decompile: body only calls crt_unk_82710E
+0x824034,__sbh_find_block,medium,decompile: walks the small-block-heap region headers (0x14 stride) for the region containing the pointer; callers free/_msize/realloc
+0x824af3,wcslen,high,decompile: counts wide chars to the terminator; callers vscan_fn/__wcstombs_l_helper
+0x82591a,__strgtold12_l,medium,decompile: decimal string to 12-byte long double scanner; callers __fltin2/__atoflt_l
+0x825fda,_XcptFilter,medium,decompile: searches ptd->_pxcptacttab (+0x5c) for the exception code; caller __callthreadstartex
+0x826615,_woutput_l,high,decompile: the wide printf format engine; caller _vswprintf_l
+0x8270f0,__CIexp_pentium4,medium,decompile: ST0 to XMM then _exp_pentium4
+0x82710e,_exp_pentium4,medium,decompile: SSE2 exponential (92.33 = 64/ln2 table index); reached via 0x8270F0
 0x8273b0,thunk_crt_unk_8273CE,high,decompile: body only calls crt_unk_8273CE
 0x827620,thunk_crt_unk_82763E,high,decompile: body only calls crt_unk_82763E
-0x8280ca,thunk___unlock_fhandle_8280CA,high,decompile: body only calls __unlock_fhandle
-0x8281ab,thunk___unlock_fhandle_8281AB,high,decompile: body only calls __unlock_fhandle
-0x8295d8,thunk_thunk_LeaveCriticalSection_8295D8,high,decompile: body only calls thunk_LeaveCriticalSection
-0x829725,thunk___unlock_fhandle_829725,high,decompile: body only calls __unlock_fhandle
-0x82a610,thunk___unlock_fhandle_82A610,high,decompile: body only calls __unlock_fhandle
-0x82a9bc,thunk_crt_unk_814836_82A9BC,high,decompile: body only calls crt_unk_814836
-0x82acf6,thunk_thunk_LeaveCriticalSection_82ACF6,high,decompile: body only calls thunk_LeaveCriticalSection
-0x82adf4,thunk_thunk_LeaveCriticalSection_82ADF4,high,decompile: body only calls thunk_LeaveCriticalSection
-0x82aeb7,thunk_thunk_LeaveCriticalSection_82AEB7,high,decompile: body only calls thunk_LeaveCriticalSection
+0x8279e4,_NLG_Call_guess,low,decompile: calls the EAX target; callers __local_unwind4/__local_unwind2
+0x8280ca,__write_finally,medium,decompile: SEH __finally funclet of __write (unlock / cleanup only; reached through the scope table)
+0x8281ab,__commit_finally,medium,decompile: SEH __finally funclet of __commit (unlock / cleanup only; reached through the scope table)
+0x8281b5,__CxxUnhandledExceptionFilter,medium,decompile: recognizes the C++ exception code 0xE06D7363 with magic 0x19930520..; calls terminate
+0x8288e5,___FrameUnwindToState_finally,medium,decompile: SEH __finally funclet of ___FrameUnwindToState (unlock / cleanup only; reached through the scope table)
+0x828ba6,CallCatchBlock_finally,medium,decompile: SEH __finally funclet of CallCatchBlock (unlock / cleanup only; reached through the scope table)
+0x8295d8,__getcwd_finally,medium,decompile: SEH __finally funclet of __getcwd (unlock / cleanup only; reached through the scope table)
+0x829725,__lseek_finally,medium,decompile: SEH __finally funclet of __lseek (unlock / cleanup only; reached through the scope table)
+0x82a042,__crtMessageBoxA,high,decompile: LoadLibraryA("USER32.DLL") and GetProcAddress MessageBoxA/GetActiveWindow...; caller _NMSG_WRITE
+0x82a476,__crt_debugger_hook,medium,decompile: clears the debugger-hook dummy; callers __report_gsfailure/__invoke_watson
+0x82a610,__lseeki64_finally,medium,decompile: SEH __finally funclet of __lseeki64 (unlock / cleanup only; reached through the scope table)
+0x82a9bc,_ungetc_finally,medium,decompile: SEH __finally funclet of _ungetc (unlock / cleanup only; reached through the scope table)
+0x82acf6,___lock_fhandle_finally,medium,decompile: SEH __finally funclet of ___lock_fhandle (unlock / cleanup only; reached through the scope table)
+0x82adf4,__alloc_osfhnd_finally,medium,decompile: SEH __finally funclet of __alloc_osfhnd (unlock / cleanup only; reached through the scope table)
+0x82aeb7,__alloc_osfhnd_finally2,medium,decompile: SEH __finally funclet of __alloc_osfhnd (unlock / cleanup only; reached through the scope table)
+0x82aec0,_sopen_nolock,medium,decompile: builds SECURITY_ATTRIBUTES/flags from the open mode and CreateFile; caller __sopen_helper
+0x82b6b7,_sopen_nolock_finally,medium,decompile: SEH __finally funclet of _sopen_nolock (unlock / cleanup only; reached through the scope table)
+0x82d7c6,std::exception::what,high,decompile: returns the stored message or "Unknown exception"
+0x82db6e,_I10_OUTPUT,medium,decompile: long-double to decimal digits converter; caller __fltout2
+0x82ead5,_get_fmode,medium,decompile: null pointer -> errno EINVAL (0x16) + _invalid_parameter else returns _fmode
+0x8301d0,StaticInit_Matrix_8301D0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830220,StaticInit_Matrix_830220,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x8303e0,StaticInit_Matrix_8303E0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830430,StaticInit_Matrix_830430,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830870,StaticInit_Matrix_830870,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8308c0,StaticInit_Matrix_8308C0,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830e70,StaticInit_Matrix_830E70,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830ec0,StaticInit_Matrix_830EC0,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x830f20,StaticInit_Matrix_830F20,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x830f70,StaticInit_Matrix_830F70,medium,decompile: static initializer building identity axes on the stack and calling Matrix_SetFromAxesAndTranslation for a global matrix (ECX) (no callers; __cinit table)
+0x831130,StaticInit_Matrix_831130,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8313c0,_dynamic_initializer_for__g_AnimCrossfadeForwardAxis__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimCrossfadeForwardAxis
+0x831400,_dynamic_initializer_for__g_AnimAlignPendingRotation__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimAlignPendingRotation
+0x831440,_dynamic_initializer_for__g_AnimAlignPendingDisplacement__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_AnimAlignPendingDisplacement
+0x831670,StaticInit_Matrix_831670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831770,StaticInit_Matrix_831770,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8319b0,StaticInit_A03800,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03800
+0x831a60,StaticInit_A03890,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A03890
+0x831af0,StaticInit_Matrix_831AF0,low,decompile: static initializer filling identity matrices on the stack for a global (no callers)
+0x831c70,StaticInit_Matrix_831C70,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831e10,StaticInit_Matrix_831E10,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831ed0,StaticInit_Matrix_831ED0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x831f20,StaticInit_A13FF0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A13FF0
+0x8323a0,StaticInit_A14120,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A14120
+0x832430,StaticInit_A141A0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00A141A0
+0x8327f0,_dynamic_initializer_for__g_IrradianceTintTable__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_IrradianceTintTable
+0x832830,StaticInit_AD7CB0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00AD7CB0
+0x832940,StaticInit_Matrix_832940,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x832990,StaticInit_AFBEA0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00AFBEA0
+0x835f40,StaticInit_Matrix_835F40,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836020,StaticInit_8A7370,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x008A7370
+0x836670,StaticInit_Matrix_836670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x8367a0,StaticInit_Matrix_8367A0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836890,StaticInit_Matrix_836890,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x836980,StaticInit_E498C0,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E498C0
+0x8369e0,StaticInit_DBA300,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBA300
+0x836ac0,StaticInit_DBAB30,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBAB30
+0x836b10,StaticInit_DBAB20,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBAB20
+0x836b60,StaticInit_DBC640,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00DBC640
+0x836ca0,StaticInit_E7F290,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F290
+0x836ce0,StaticInit_E7F280,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F280
+0x836d20,StaticInit_E7F250,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F250
+0x836d60,_dynamic_initializer_for__g_unk_E7F210_Stride10Array__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_unk_E7F210_Stride10Array
+0x836da0,StaticInit_E7F220,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F220
+0x836de0,StaticInit_E7F270,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F270
+0x836e20,StaticInit_E7F240,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F240
+0x836e60,StaticInit_E7F260,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E7F260
+0x837050,_dynamic_initializer_for__g_PlayerPlatformRelativeMove__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_PlayerPlatformRelativeMove
+0x838360,StaticInit_E92050,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92050
+0x8383a0,StaticInit_E92040,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92040
+0x838410,StaticInit_E92180,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92180
+0x838450,StaticInit_E92150,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92150
+0x838490,StaticInit_E92170,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92170
+0x8384d0,StaticInit_E92070,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92070
+0x838510,StaticInit_E92160,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00E92160
+0x8392f0,StaticInit_ECFB20,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00ECFB20
+0x839330,_dynamic_initializer_for__g_WorldUpVector__,high,decompile: static initializer (no callers; __cinit table) storing the constant initial value of g_WorldUpVector
+0x839370,StaticInit_ECFB10,medium,decompile: static initializer (no callers; runs from the __cinit table) storing constants into the 16-byte global at 0x00ECFB10
+0x839fb0,StaticInit_Matrix_839FB0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83a390,StaticInit_HandleSlots_FAE170,medium,decompile: static initializer clearing 5 handle records at DAT_00fae170 (HandlePool_Init(0x2000) on first use)
+0x83aa00,StaticInit_Matrix_83AA00,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83ab50,StaticInit_PhysicsRollIdleFactory,medium,decompile: DAT_00fae658 = FUN_006edc50(PhysicsRollIdle_Construct 0x40) at static-init time
+0x83ab70,StaticInit_PhysicsRollAttachFactory,medium,decompile: DAT_00fae64c = FUN_006edc50(PhysicsRollAttach_Construct 0x70)
+0x83ab90,StaticInit_PhysicsRollDetachFactory,medium,decompile: DAT_00fae650 = FUN_006edc50(PhysicsRollDetach::Construct 0x18)
+0x83ae10,StaticInit_Matrix_83AE10,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83ae80,StaticInit_Matrix_83AE80,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b020,StaticInit_Matrix_83B020,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b470,StaticInit_SaveSlotRecords_guess,low,decompile: static initializer allocating the dynamic arrays of the 0x38 records at DAT_00fb0318 (the 0x250-byte save-slot record table)
+0x83b670,StaticInit_Matrix_83B670,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83b8c0,StaticInit_Matrix_83B8C0,medium,decompile: static initializer building identity axes on the stack and calling FUN_0042a630 for a global matrix (ECX) (no callers; __cinit table)
+0x83c180,StaticDtor_FreeBuffer_8CCF7C,medium,decompile: atexit destructor freeing the global buffer DAT_008ccf7c through g_MemoryManager (no callers)
 0x83c1a0,thunk_FUN_005987e0,high,decompile: body only calls FUN_005987e0
+0x83c1b0,StaticDtor_ReleaseRef_9CDFE4,medium,decompile: atexit destructor dropping the refcount of DAT_009cdfe4 and pushing it on g_FreeListHead (no callers)
+0x83c1e0,StaticDtor_FreeBuffer_88F778,medium,decompile: atexit destructor freeing the global buffer DAT_0088f778 through g_MemoryManager (no callers)
+0x83c200,StaticDtor_ReleaseRef_9EEE2C,medium,decompile: atexit destructor dropping the refcount of DAT_009eee2c and pushing it on g_FreeListHead (no callers)
+0x83c230,StaticDtor_FreeBuffer_A0356C,medium,decompile: atexit destructor freeing the global buffer DAT_00a0356c through g_MemoryManager (no callers)
 0x83c250,thunk_FUN_005987e0_83C250,high,decompile: body only calls FUN_005987e0
 0x83c270,thunk_bfx_unk_417B30,high,decompile: body only calls bfx_unk_417B30
 0x83c280,thunk_List32_Clear,high,decompile: body only calls List32_Clear
 0x83c290,thunk_CircularList_FreeAll,high,decompile: body only calls CircularList_FreeAll
 0x83c2a0,thunk_List_FreeAll,high,decompile: body only calls List_FreeAll
+0x83c2e0,StaticDtor_ReleaseRef_A03960,medium,decompile: atexit destructor dropping the refcount of DAT_00a03960 and pushing it on g_FreeListHead (no callers)
 0x83c350,thunk_FUN_005987e0_83C350,high,decompile: body only calls FUN_005987e0
 0x83c360,thunk_FUN_005987e0_83C360,high,decompile: body only calls FUN_005987e0
+0x83c370,StaticDtor_ReleaseRef_A13ED4,medium,decompile: atexit destructor dropping the refcount of DAT_00a13ed4 and pushing it on g_FreeListHead (no callers)
+0x83c3a0,StaticDtor_ReleaseRef_A13F44,medium,decompile: atexit destructor dropping the refcount of DAT_00a13f44 and pushing it on g_FreeListHead (no callers)
 0x83c3d0,thunk_List_FreeAll_83C3D0,high,decompile: body only calls List_FreeAll
+0x83c3e0,StaticDtor_FreeBuffer_890E6C,medium,decompile: atexit destructor freeing the global buffer DAT_00890e6c through g_MemoryManager (no callers)
+0x83c460,StaticDtor_ReleaseRef_A13FE0,medium,decompile: atexit destructor dropping the refcount of DAT_00a13fe0 and pushing it on g_FreeListHead (no callers)
 0x83c490,thunk_FUN_005987e0_83C490,high,decompile: body only calls FUN_005987e0
+0x83c4a0,StaticDtor_FixedAllocator_83C4A0,medium,decompile: atexit destructor calling cdc::FixedAllocator::~FixedAllocator on a global allocator
 0x83c4b0,thunk_FUN_005987e0_83C4B0,high,decompile: body only calls FUN_005987e0
+0x83c4c0,StaticDtor_ReleaseRef_A14070,medium,decompile: atexit destructor dropping the refcount of DAT_00a14070 and pushing it on g_FreeListHead (no callers)
 0x83c4f0,thunk_FUN_005987e0_83C4F0,high,decompile: body only calls FUN_005987e0
+0x83c500,StaticDtor_FreeBuffer_8A2928,medium,decompile: atexit destructor freeing the global buffer DAT_008a2928 through g_MemoryManager (no callers)
+0x83c520,StaticDtor_FreeBuffer_8A2934,medium,decompile: atexit destructor freeing the global buffer DAT_008a2934 through g_MemoryManager (no callers)
+0x83c540,StaticDtor_FreeBuffer_8A2940,medium,decompile: atexit destructor freeing the global buffer DAT_008a2940 through g_MemoryManager (no callers)
+0x83c560,StaticDtor_FreeBuffer_8A291C,medium,decompile: atexit destructor freeing the global buffer DAT_008a291c through g_MemoryManager (no callers)
+0x83c580,StaticDtor_FreeBuffer_AD75D4,medium,decompile: atexit destructor freeing the global buffer DAT_00ad75d4 through g_MemoryManager (no callers)
+0x83c5a0,StaticDtor_FreeBuffer_8A2C8C,medium,decompile: atexit destructor freeing the global buffer DAT_008a2c8c through g_MemoryManager (no callers)
 0x83c5e0,nullsub_83C5E0,high,decompile: empty body
+0x83c5f0,StaticDtor_ReleaseRef_AFCE60,medium,decompile: atexit destructor dropping the refcount of DAT_00afce60 and pushing it on g_FreeListHead (no callers)
 0x83c620,nullsub_83C620,high,decompile: empty body
 0x83c630,thunk_FUN_005987e0_83C630,high,decompile: body only calls FUN_005987e0
 0x83c640,thunk_FUN_005987e0_83C640,high,decompile: body only calls FUN_005987e0
+0x83c650,StaticDtor_ReleaseRef_C57218,medium,decompile: atexit destructor dropping the refcount of DAT_00c57218 and pushing it on g_FreeListHead (no callers)
+0x83c680,StaticDtor_FreeBuffer_8A6EEC,medium,decompile: atexit destructor freeing the global buffer DAT_008a6eec through g_MemoryManager (no callers)
+0x83c6a0,StaticDtor_FreeBuffer_8A6EC4,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ec4 through g_MemoryManager (no callers)
+0x83c6d0,StaticDtor_FreeBuffer_8A6EF8,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ef8 through g_MemoryManager (no callers)
+0x83c700,StaticDtor_FreeBuffer_8A6ED8,medium,decompile: atexit destructor freeing the global buffer DAT_008a6ed8 through g_MemoryManager (no callers)
 0x83c730,thunk_FUN_005987e0_83C730,high,decompile: body only calls FUN_005987e0
+0x83c740,StaticDtor_ReleaseRef_C592A4,medium,decompile: atexit destructor dropping the refcount of DAT_00c592a4 and pushing it on g_FreeListHead (no callers)
 0x83c770,thunk_FUN_005987e0_83C770,high,decompile: body only calls FUN_005987e0
+0x83c7a0,StaticDtor_FreeBuffer_8A739C,medium,decompile: atexit destructor freeing the global buffer DAT_008a739c through g_MemoryManager (no callers)
+0x83c7c0,StaticDtor_FreeBuffer_8A7390,medium,decompile: atexit destructor freeing the global buffer DAT_008a7390 through g_MemoryManager (no callers)
 0x83c7e0,thunk_FUN_005987e0_83C7E0,high,decompile: body only calls FUN_005987e0
 0x83c7f0,thunk_FUN_005987e0_83C7F0,high,decompile: body only calls FUN_005987e0
 0x83c800,thunk_FUN_005987e0_83C800,high,decompile: body only calls FUN_005987e0
@@ -892,24 +1032,49 @@ address,name,confidence,evidence
 0x83c830,thunk_FUN_005987e0_83C830,high,decompile: body only calls FUN_005987e0
 0x83c840,thunk_FUN_005987e0_83C840,high,decompile: body only calls FUN_005987e0
 0x83c850,nullsub_83C850,high,decompile: empty body
+0x83c860,StaticDtor_ReleaseRef_CC4FA4,medium,decompile: atexit destructor clearing DAT_00cc4fa4 and dropping its 16-bit refcount
 0x83c890,thunk_ScriptType_Destroy,high,decompile: body only calls ScriptType_Destroy
 0x83c8a0,thunk_ScriptType_Destroy_83C8A0,high,decompile: body only calls ScriptType_Destroy
 0x83c8b0,thunk_ScriptType_Destroy_83C8B0,high,decompile: body only calls ScriptType_Destroy
 0x83c8c0,thunk_ScriptType_Destroy_83C8C0,high,decompile: body only calls ScriptType_Destroy
 0x83c8d0,thunk_ScriptType_Destroy_83C8D0,high,decompile: body only calls ScriptType_Destroy
 0x83c8e0,thunk_ScriptType_Destroy_83C8E0,high,decompile: body only calls ScriptType_Destroy
+0x83c8f0,StaticDtor_FreeBuffer_8A77F8,medium,decompile: atexit destructor freeing the global buffer DAT_008a77f8 through g_MemoryManager (no callers)
+0x83c910,StaticDtor_FreeBuffer_8A7804,medium,decompile: atexit destructor freeing the global buffer DAT_008a7804 through g_MemoryManager (no callers)
+0x83c950,StaticDtor_ReleaseGCHandles_8A77F0,medium,decompile: GCHandle_ReleaseRange over the DAT_008a7804 array then zeroes its count
 0x83c980,thunk_FUN_005987e0_83C980,high,decompile: body only calls FUN_005987e0
 0x83c990,thunk_FUN_005987e0_83C990,high,decompile: body only calls FUN_005987e0
 0x83c9a0,nullsub_83C9A0,high,decompile: empty body
+0x83c9b0,StaticDtor_ReleaseRef_CD1100,medium,decompile: atexit destructor dropping the refcount of DAT_00cd1100 and pushing it on g_FreeListHead (no callers)
+0x83c9e0,StaticDtor_ClearArray_CD1104,medium,decompile: zeroes the DAT_00cd1104 pointer array (count DAT_00cd1124)
 0x83ca10,thunk_FUN_005846d0,high,decompile: body only calls FUN_005846d0
+0x83ca30,StaticDtor_ClearArray_CCE0DC,medium,decompile: zeroes the DAT_00cce0dc pointer array (count DAT_00cd10dc)
+0x83ca60,StaticDtor_FreeList_8A8110,medium,decompile: walks the singly linked list DAT_008a8110 freeing each node through allocator DAT_009eee34 slot +0x38
+0x83ca90,StaticDtor_FreeBuffer_8A7F2C,medium,decompile: atexit destructor freeing the global buffer DAT_008a7f2c through g_MemoryManager (no callers)
+0x83cac0,StaticDtor_ReleaseRef_CD4010,medium,decompile: atexit destructor dropping the refcount of DAT_00cd4010 and pushing it on g_FreeListHead (no callers)
+0x83cb00,StaticDtor_ReleaseShared_CDA0CC_A,low,decompile: decrements shared refcount DAT_00cda0cc and deletes DAT_00cdb4d0 at zero then clears its table slot
+0x83cb40,StaticDtor_ReleaseShared_CDA0CC_B,low,decompile: same as StaticDtor_ReleaseShared_CDA0CC_A for another slot index
+0x83cb80,StaticDtor_FreeBuffer_CDB508,medium,decompile: atexit destructor freeing the global buffer DAT_00cdb508 through g_MemoryManager (no callers)
+0x83cbd0,StaticDtor_FreeBuffer_CDC9D4,medium,decompile: atexit destructor freeing the global buffer DAT_00cdc9d4 through g_MemoryManager (no callers)
+0x83cbf0,StaticDtor_FreeBuffer_CDCC1C,medium,decompile: atexit destructor freeing the global buffer DAT_00cdcc1c through g_MemoryManager (no callers)
 0x83cc10,thunk_DList_Clear,high,decompile: body only calls DList_Clear
 0x83cc20,thunk_FUN_005a9710,high,decompile: body only calls FUN_005a9710
 0x83cc30,thunk_FUN_005987e0_83CC30,high,decompile: body only calls FUN_005987e0
 0x83cc40,thunk_FUN_005987e0_83CC40,high,decompile: body only calls FUN_005987e0
+0x83cc90,StaticDtor_FreeBuffer_8AA5D4,medium,decompile: atexit destructor freeing the global buffer DAT_008aa5d4 through g_MemoryManager (no callers)
 0x83ccb0,thunk_FUN_005987e0_83CCB0,high,decompile: body only calls FUN_005987e0
 0x83ccc0,nullsub_83CCC0,high,decompile: empty body
+0x83ccd0,StaticDtor_FixedAllocator_83CCD0,medium,decompile: atexit destructor calling cdc::FixedAllocator::~FixedAllocator on a global allocator
 0x83cce0,thunk_FUN_005987e0_83CCE0,high,decompile: body only calls FUN_005987e0
 0x83ccf0,thunk_FUN_005987e0_83CCF0,high,decompile: body only calls FUN_005987e0
+0x83cd40,StaticDtor_FreeBuffer_8AA870,medium,decompile: atexit destructor freeing the global buffer DAT_008aa870 through g_MemoryManager (no callers)
+0x83cd60,StaticDtor_FreeBuffer_8AA87C,medium,decompile: atexit destructor freeing the global buffer DAT_008aa87c through g_MemoryManager (no callers)
+0x83cd80,StaticDtor_Array32_5C7610,medium,decompile: calls FUN_005c7610 on each of 32 global elements (array destructor)
+0x83cdb0,StaticDtor_FreeBuffer_8AA894,medium,decompile: atexit destructor freeing the global buffer DAT_008aa894 through g_MemoryManager (no callers)
+0x83cdd0,StaticDtor_Array768_5B97E0,medium,decompile: calls FUN_005b97e0 on each of 0x300 global elements (array destructor)
+0x83cf20,StaticDtor_FreeBuffer_8ACFBC,medium,decompile: atexit destructor freeing the global buffer DAT_008acfbc through g_MemoryManager (no callers)
+0x83cf40,StaticDtor_FreeBuffer_8ACFE4,medium,decompile: atexit destructor freeing the global buffer DAT_008acfe4 through g_MemoryManager (no callers)
+0x83cf60,StaticDtor_Array56_bfx417B30,medium,decompile: calls bfx_unk_417B30 twice for each of 0x38 global elements (array destructor)
 0x83cf90,thunk_FUN_00670220,high,decompile: body only calls FUN_00670220
 0x83cfa0,thunk_FUN_00670220_83CFA0,high,decompile: body only calls FUN_00670220
 0x83cfb0,thunk_FUN_00670220_83CFB0,high,decompile: body only calls FUN_00670220
@@ -927,9 +1092,26 @@ address,name,confidence,evidence
 0x83d070,thunk_FUN_00670220_83D070,high,decompile: body only calls FUN_00670220
 0x83d0b0,thunk_FUN_005987e0_83D0B0,high,decompile: body only calls FUN_005987e0
 0x83d0c0,thunk_FUN_005987e0_83D0C0,high,decompile: body only calls FUN_005987e0
+0x83d100,StaticDtor_ReleaseGCHandle_ED0110,medium,decompile: drops the g_GCHandleTable refcount of DAT_00ed0110
+0x83d150,StaticDtor_ReleaseGCHandle_ED00E8,medium,decompile: drops the g_GCHandleTable refcount of DAT_00ed00e8
+0x83d1a0,StaticDtor_FreeBuffer_8AFDB0,medium,decompile: atexit destructor freeing the global buffer DAT_008afdb0 through g_MemoryManager (no callers)
+0x83d1f0,StaticDtor_FreeBuffer_8AFDF4,medium,decompile: atexit destructor freeing the global buffer DAT_008afdf4 through g_MemoryManager (no callers)
+0x83d210,StaticDtor_FreeBuffer_8AFDE8,medium,decompile: atexit destructor freeing the global buffer DAT_008afde8 through g_MemoryManager (no callers)
+0x83d230,StaticDtor_FreeBuffer_8AFE00,medium,decompile: atexit destructor freeing the global buffer DAT_008afe00 through g_MemoryManager (no callers)
 0x83d2b0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
 0x83d2c0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0_83D2C0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
 0x83d2d0,thunk_BasicRenderMesh::BasicRenderMesh_78E9C0_83D2D0,high,decompile: body only calls BasicRenderMesh::BasicRenderMesh_78E9C0
+0x83d2e0,StaticDtor_FreeBuffer_8AFE9C,medium,decompile: atexit destructor freeing the global buffer DAT_008afe9c through g_MemoryManager (no callers)
+0x83d300,StaticDtor_FreeBuffer_8AFEA8,medium,decompile: atexit destructor freeing the global buffer DAT_008afea8 through g_MemoryManager (no callers)
+0x83d320,StaticDtor_FreeUnderwaterRaysTable,medium,decompile: frees g_UnderwaterRaysTable through g_MemoryManager when allocated
+0x83d340,StaticDtor_FreeBuffers_EDF22C,medium,decompile: frees the 0x80 buffers of the array ending at DAT_00edf22c through g_MemoryManager
+0x83d3b0,StaticDtor_FreeBuffer_8AFF60,medium,decompile: atexit destructor freeing the global buffer DAT_008aff60 through g_MemoryManager (no callers)
+0x83d3d0,StaticDtor_FreeBuffer_8AFF18,medium,decompile: atexit destructor freeing the global buffer DAT_008aff18 through g_MemoryManager (no callers)
+0x83d3f0,StaticDtor_FreeBuffer_8AFF24,medium,decompile: atexit destructor freeing the global buffer DAT_008aff24 through g_MemoryManager (no callers)
+0x83d410,StaticDtor_FreeBuffer_8AFF30,medium,decompile: atexit destructor freeing the global buffer DAT_008aff30 through g_MemoryManager (no callers)
+0x83d430,StaticDtor_FreeBuffer_8AFF3C,medium,decompile: atexit destructor freeing the global buffer DAT_008aff3c through g_MemoryManager (no callers)
+0x83d450,StaticDtor_FreeBuffer_8AFF48,medium,decompile: atexit destructor freeing the global buffer DAT_008aff48 through g_MemoryManager (no callers)
+0x83d470,StaticDtor_FreeBuffer_8AFF54,medium,decompile: atexit destructor freeing the global buffer DAT_008aff54 through g_MemoryManager (no callers)
 0x83d4c0,thunk_FUN_005987e0_83D4C0,high,decompile: body only calls FUN_005987e0
 0x83d4d0,thunk_FUN_005987e0_83D4D0,high,decompile: body only calls FUN_005987e0
 0x83d4e0,thunk_FUN_005987e0_83D4E0,high,decompile: body only calls FUN_005987e0
@@ -947,6 +1129,10 @@ address,name,confidence,evidence
 0x83d610,thunk_FUN_005987e0_83D610,high,decompile: body only calls FUN_005987e0
 0x83d620,thunk_FUN_005987e0_83D620,high,decompile: body only calls FUN_005987e0
 0x83d630,thunk_FUN_005987e0_83D630,high,decompile: body only calls FUN_005987e0
+0x83d640,StaticDtor_FreeBuffer_FAE2F8,medium,decompile: atexit destructor freeing the global buffer DAT_00fae2f8 through g_MemoryManager (no callers)
+0x83d660,StaticDtor_FreeBuffer_FAE358,medium,decompile: atexit destructor freeing the global buffer DAT_00fae358 through g_MemoryManager (no callers)
+0x83d680,StaticDtor_FreeBuffer_FAE2DC,medium,decompile: atexit destructor freeing the global buffer DAT_00fae2dc through g_MemoryManager (no callers)
+0x83d6a0,StaticDtor_FreeBuffer_FAE364,medium,decompile: atexit destructor freeing the global buffer DAT_00fae364 through g_MemoryManager (no callers)
 0x83d6c0,thunk_FUN_005987e0_83D6C0,high,decompile: body only calls FUN_005987e0
 0x83d6d0,thunk_FUN_005987e0_83D6D0,high,decompile: body only calls FUN_005987e0
 0x83d6e0,thunk_FUN_005987e0_83D6E0,high,decompile: body only calls FUN_005987e0
@@ -963,6 +1149,7 @@ address,name,confidence,evidence
 0x83d9f0,thunk_FUN_005987e0_83D9F0,high,decompile: body only calls FUN_005987e0
 0x83da00,thunk_cdc::UIPropertyLocalStr::UIPropertyLocalStr_5AC690,high,decompile: body only calls cdc::UIPropertyLocalStr::UIPropertyLocalStr_5AC690
 0x83da10,nullsub_83DA10,high,decompile: empty body
+0x83da50,StaticDtor_FreeBuffers_FAF2FC,medium,decompile: frees the 2 buffers of the array ending at DAT_00faf2fc through g_MemoryManager
 0x83da90,thunk_List_FreeAll_83DA90,high,decompile: body only calls List_FreeAll
 0x83daa0,thunk_FUN_006db5b0,high,decompile: body only calls FUN_006db5b0
 0x83dab0,thunk_FUN_006db260,high,decompile: body only calls FUN_006db260
