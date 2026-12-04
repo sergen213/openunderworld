@@ -105,6 +105,8 @@ protected:
     }
     void TearDown() override {
         w.reset();
+        // onModal's timers delete themselves later, from inside the dialog's event loop, which ends before it runs them
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QDesktopServices::unsetUrlHandler("file");
         ::unsetenv("APPIMAGE");
         fs::remove_all(tmp);
