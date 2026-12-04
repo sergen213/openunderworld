@@ -385,7 +385,7 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
 - ou-asset `physics` / `collision` / `sections` dump subcommands (f0d6647, faf04f8).
 - Self-tests (7752c66): default 133 / 135 (the same two as 0.62.0), chart 86 / 135.
 
-## 2026-11-28 — batch 12 (release pending)
+## 2026-11-28 — batch 12 (released as 0.63.0)
 
 Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
 
@@ -422,3 +422,14 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
 - **Tooling:** REA's Ghidra provider refuses the installed Ghidra 12.2 (supports 12.1.x); the user chose not to install
   another, so decompile work stays on `decomp_all.c` (2026-11-20 export); REA's target-free tools remain usable.
 - **Comparison counts** (REFERENCE_COMPARISON "Counts"): 190 rows, 81 match, 9 differ, 100 unmeasured.
+- **CI repair (2026-12-04, 3fc7761):** GitHub CI had failed on every main push since 0.62.2. The three camera gtests now
+  look once first (the 7 s spawn camera clock, 0x5FF7F0); `launcher_gui_tests` runs onModal's deferred deletes in
+  TearDown (an LSan leak only the sanitizer CI saw).
+- **Regress13** (6e32ec6): the 10 remaining failures 0.62.x shipped with settled, no game code changed: goldens
+  re-blessed for the spawn camera clock (horizon lower), pillar climb and ch04 roll under it, 4 replays re-recorded
+  under the move-stick filter (0x483520); grapple_swing's lethal jump-off parked as known_gaps (OU-GRP-006); every
+  ou-game ctest entry gets its own XDG dirs (OU-TST-005, strace-checked). Chart-mode self-tests 87 / 136.
+- **Names13** (2d2e851): 12 267 of 18 768 tru.exe functions named (every cited function, global and vftable slot),
+  652 structures / 4 646 fields applied in Ghidra, decomp_all.c re-exported, names next to addresses in docs and src
+  comments (token stream unchanged); docs/re/NAMES.md. Generated names, script-checked, not reviewed row by row.
+- **Release gate:** full ctest 1206 / 1206 including `game_vulkan_rt_smoke`; GitHub CI green; sanitizer + Vulkan validation pass (Debug, ASan/UBSan/LSan, sync validation): `-L protected` 41 / 41 and the Vulkan set 13 / 13, 0 sanitizer reports, 0 `[vk error]`.

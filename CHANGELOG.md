@@ -6,6 +6,26 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-04
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Fixed: the pistols fire at the original's rate (every 267 ms plus a frame, as tru.exe's ~281 ms; they fired every
+  333 ms), and every enemy now takes the original's share of each hit (a panther 80 % of a bullet, head shots far
+  more), so fights last as long as in the original.
+- Fixed: a running jump at a ledge far ahead is aimed and timed as in the original: Lara rushes onto the hang only when
+  the ledge is close, otherwise she jumps in an arc, and she catches ledges as far as the original allows (measured
+  from where you press Jump). The container climb on the ship in chapter 6 now works.
+- Fixed: the importer no longer misreads an executable whose header is cut short.
+- Fixed: self-tests never touch your own saves or settings (a relative save folder is refused, and the test runs get
+  their own folders).
+- Changed: the game's reverse-engineering notes are human-readable: 12 000 of the original's functions, its globals,
+  classes and structure fields now carry names (docs/re/NAMES.md); the docs and code comments show the names next to
+  the addresses they cite.
+- Known issues: the rope jump-off of the grapple-swing test does not yet end in the original's fatal fall (Lara's
+  roped take-off is still missing, OU-GRP-006); the chapter 4 panther still charges from too far (OU-CMB-006); the
+  poachers there don't fight the panther, walk too fast and fire a different pattern (OU-CMB-009 to 012).
+
 ## [0.62.2] - 2026-11-23
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
