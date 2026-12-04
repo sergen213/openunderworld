@@ -277,6 +277,9 @@ glm::mat4 mixBone(const glm::mat4& a, const glm::mat4& b, float t) {
 } // namespace
 
 const std::vector<std::string_view> kLaraClipNames = {
+    // the walk-up to a switch (Player::approach): lara.drm anim-graph node 173's clips, requests 1235..1245
+    "engagement_90_left", "engagement_180_left", "engagement_walk_one_step", "engagement_walk_two_step", "engagement_walk_forward",
+    "engagement_idle_turn_45", "engagement_idle_turn_90", "engagement_idle_turn_180", "engagement_walk_turn_90", "engagement_walk_turn_180",
     "ng_idle", "ng_walk", "ng_run_start", "ng_run", "ng_running_stop", "ng_turn_center",
     "ng_standing_jump", "ng_running_jump_forwards", "NG_InAir_Feet_Forward_stage1_standing",
     "NG_InAir_Feet_Forward_stage1", "NG_InAir_Feet_Forward_stage2", "NG_InAir_Feet_Forward_stage3",

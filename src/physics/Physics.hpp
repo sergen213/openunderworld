@@ -77,6 +77,14 @@ struct Engagement {
     float radius = 0, height = 0; // +0x20 / +0x24, units
     float heading = 0, half = 0;  // +0x28 / +0x2C coneHalfAngle, radians: the cone about the frame's Z, measured from +X
     std::vector<uint16_t> needs;  // +0x6C -> u16 object ids, +0x70 needCount count: Lara must hold one of them (0x6F3BB0 Player_FindCarriedObject)
+    // Where she stands to use it (0x703B50 Engagement_ComputeSwitchUsePose_guess): +0x30 poseType (3: at HInfo marker +0x34 poseMarker of the
+    // instance, + the +0x38 poseOffset in the marker's frame, units); +0x44 useDistance and +0x48 facing tolerance (degrees) are
+    // the walk-up's "in range" / "facing" tests (0x72CB70 / 0x738F50); +0x4C settleFrames the last slide's 30 Hz frames
+    // (0x72C8A0 Player_UpdateStowAlignTarget_guess); +0x50 noAlign: no alignment target (0x772C00).
+    int poseType = 0, poseMarker = -1;
+    vec3 poseOffset{0};
+    float useDistance = 0, facing = 0;
+    int settleFrames = 0, noAlign = 0;
 };
 struct EngagementSet {
     int32_t id = -1; // selectable by instance message 0x1B1 (scripts' UseEngagementProperties) when 0 < id < 10000
