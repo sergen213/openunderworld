@@ -897,3 +897,33 @@ TEST(PhysicsReal, SegmentQueriesMatchLevelCollision) {
                 std::chrono::duration<double, std::micro>(t1 - t0).count() / segs.size(),
                 std::chrono::duration<double, std::micro>(t2 - t1).count() / segs.size(), nj, nc, agree, segs.size());
 }
+
+// The grapple rope body (physics::stepRopeSwing, tru.exe 0x6A4570 / 0x699960): a 55 kg body on a rope joint under the
+// rope's 8.5 units / frame^2 swings as a pendulum of the rope's length (period 2 pi sqrt(L / g) at small amplitude), never
+// farther from the pivot than the rope, slack never pushed out, and the same inputs give the same tick bit for bit.
+TEST(Physics, RopeSwingIsARopePendulum) {
+    const float g = 8.5f * 900.0f, L = 3000.0f, dt = 1.0f / 60.0f;
+    const vec3 pivot(100, -200, 5000);
+    physics::RopeSwing r{pivot, L, pivot + L * vec3(std::sin(0.1f), 0, -std::cos(0.1f)), vec3(0), 55, g, 0};
+    float far = 0;
+    int crossings = 0;
+    double first = -1, last = -1;
+    for (int i = 1; i <= 60 * 12; ++i) {
+        const float vx0 = r.vel.x;
+        physics::stepRopeSwing(r, dt);
+        far = std::max(far, glm::distance(r.pos, pivot));
+        if (vx0 < 0 && r.vel.x >= 0) { // a turning point on the -x side, once per period
+            if (first < 0) first = i * dt;
+            last = i * dt, ++crossings;
+        }
+    }
+    ASSERT_GE(crossings, 2);
+    EXPECT_NEAR((last - first) / (crossings - 1), 2 * 3.14159265 * std::sqrt(L / g), 0.05);
+    EXPECT_LT(far, L + 1.0f);
+
+    physics::RopeSwing slack{pivot, L, pivot - vec3(0, 0, 1000), vec3(0), 55, g, 0}, again = slack;
+    physics::stepRopeSwing(slack, dt);
+    EXPECT_NEAR(slack.vel.z, -g * dt, 1.0f) << "slack: a free fall";
+    physics::stepRopeSwing(again, dt);
+    EXPECT_EQ(std::memcmp(&slack, &again, sizeof slack), 0) << "repeatable";
+}

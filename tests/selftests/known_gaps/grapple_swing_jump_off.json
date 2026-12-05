@@ -11,7 +11,7 @@
                 {"probe": "grapple.attached", "eq": false}]},
     {"step": "throw", "input": ["0 grapple 1", "0.1 grapple 0"], "duration": 3, "until": {"probe": "grapple.swinging", "eq": true},
      "expect": [{"visits": ["idle", "grapplethrow", "grappleswing"]},
-                {"clips": ["grapple_rappel_free_jumpon", "grapple_rappel_idle"]},
+                {"clips": ["grapple_idle"], "note": "the throw: S723 grapple_idle under the upper body's equip and aim (g_grapple)"},
                 {"probe": "grapple.target", "eq": 4744},
                 {"probe": "grapple.kind", "eq": "ceiling"},
                 {"probe": "grapple.rope", "min": 553.1, "max": 4424.78},

@@ -2022,7 +2022,7 @@ struct GadgetView {
                 const glm::vec3 from = s.ropeBends ? s.ropeBend[0] : s.pos + glm::vec3(0, 0, 400);
                 const glm::vec3 y = glm::normalize(s.grappleAnchor - from + glm::vec3(0, 0, 1e-4f));
                 const glm::vec3 x = glm::normalize(glm::cross(y, std::abs(y.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)));
-                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(s.grappleAnchor, 1));
+                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(w.player().hookAt(), 1));
                 ou::anim::skinVertices(scene.meshes[i], {}, scratch, m);
             } else {
                 scratch = scene.meshes[i].vertices;
@@ -4045,7 +4045,7 @@ int main(int argc, char** argv) {
         if (const auto& ps = world->player().state(); ps.grappleUid) { // the rope: Lara's hand -> its bends -> the anchor
             glm::vec3 from = s.pos + glm::vec3(0, 0, 400);
             for (int i = ps.ropeBends; i >= 0; --i) {
-                const glm::vec3 to = i ? ps.ropeBend[size_t(i - 1)] : ps.grappleAnchor;
+                const glm::vec3 to = i ? ps.ropeBend[size_t(i - 1)] : world->player().hookAt(); // the hook in flight while she throws
                 frameLines.push_back({{from.x, from.y, from.z}, {to.x, to.y, to.z}, 0xFF60A0C0});
                 from = to;
             }
