@@ -2405,8 +2405,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             playProject.emplace(ou::app::loadPlayProject(opt.project, bf));
             g_projectId = playProject->id, g_projectName = playProject->name;
             projectGraphs.setGraphs(playProject->graphs);
-            std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs (%s)\n", playProject->name.c_str(),
-                         playProject->levels, playProject->graphs.size(), opt.project.string().c_str());
+            std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs, %zu animation override sets (%s)\n",
+                         playProject->name.c_str(), playProject->levels, playProject->graphs.size(), playProject->animObjects, opt.project.string().c_str());
             if (opt.projectWatch) {
                 g_projectWatch = true;
                 projectWatch.emplace(opt.project);
@@ -3656,7 +3656,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             playProject = std::move(fresh);
             g_projectId = playProject->id, g_projectName = menus.projectLabel = playProject->name;
             projectGraphs.setGraphs(playProject->graphs);
-            world->reenterUnit();
+            if (!world->reloadAnims()) world->reenterUnit(); // reloadAnims re-reads the clips, then re-enters the unit
             streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); // scenes decoded under the old overrides
             effects.system.clear();
             std::fprintf(stderr, "ou-game: project %s reloaded at tick %llu: %zu level override documents, %zu event graphs, state %016llx\n",

@@ -363,11 +363,11 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_anim: skeletons, animation clips, pose sampling, CPU skinning (docs/formats/ANIMATION.md) ----
-add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp)
+add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp src/anim/AnimOverrides.cpp)
 target_include_directories(ou_anim PUBLIC src)
-target_link_libraries(ou_anim PUBLIC ou_cdc glm::glm)
+target_link_libraries(ou_anim PUBLIC ou_cdc glm::glm PRIVATE nlohmann_json::nlohmann_json) # nlohmann: AnimOverrides.cpp
 if(OU_BUILD_TESTS)
-  add_executable(ou_anim_tests tests/test_anim.cpp)
+  add_executable(ou_anim_tests tests/test_anim.cpp tests/test_anim_overrides.cpp)
   target_link_libraries(ou_anim_tests PRIVATE ou_anim ou_formats GTest::gtest_main)
   gtest_discover_tests(ou_anim_tests)
 endif()
@@ -605,7 +605,7 @@ if(OU_BUILD_TESTS) # flag parsing of the project options: no game data or displa
 endif()
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
-                 tests/test_placement.cpp tests/test_project_mesh.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
+                 tests/test_placement.cpp tests/test_project_mesh.cpp tests/test_anim_edit.cpp src/app/game/PlayProject.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
   target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)

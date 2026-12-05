@@ -23,6 +23,7 @@ editor code or UI library.
 | `HostContext::startEffect` | `src/app/game/EditorHooks.hpp` | Start an object's particle definition now (fx::Library + fx::System) |
 | `World::laraAnim()` | `src/game/Game.hpp` | Lara's crossfade layers (anim::AnimController, read only) for the editor's Animation panel |
 | `UnitOverrides::sfxMarkers`, `audio::applySfxOverrides` | `src/formats/Overrides.hpp`, `src/audio/SfxOverrides.hpp` | Sound emitter (sfxmarker) position / trigger radius overrides, applied where GameSound parses a unit's markers |
+| `anim::setAnimOverrides()`, `anim::AnimOverrideSet`, `cdc::setReadFilter()`, `World::reloadAnims()`, `World::playLaraClip()`, `action.laraClip` | `src/anim/AnimOverrides.hpp`, `src/cdc/Cdc.hpp`, `src/game/Game.hpp`, `src/game/EventGraph.hpp` | Non-destructive animation edits: replaced and added clips, edited anim patterns and command events, per object DRM; a running world picks them up (section "Animation overrides") |
 | `HostContext::objectFx` / `startBirth` / `startDef` / `stopEffects` / `tickEffects` | `src/app/game/EditorHooks.hpp` | Effect previews: an object's decoded effects, started (possibly an editor-modified copy) as an editor owner, stopped, advanced in Edit mode |
 
 The editor's architecture, audit and progress report are in the editor repository's `docs/`.
@@ -347,3 +348,54 @@ unmodified game; a missing project warns and plays unmodified. A save made with 
 (`quickLoad`, message on screen) unless `--project-watch` is on; the menus show `PROJECT: <name>` (`Menus::projectLabel`) and
 each save slot its project (`SaveSlot::project`). Without a project nothing changes: replays, goldens and self-tests are byte-identical
 (a `--load` of a save made with a project and no project now fails instead of warning).
+
+## Animation overrides
+
+Animation data had no override path: every consumer decodes the clips of `pc-w\<object>.drm` itself (Lara's library and
+her outfits, weapon, bike and switch clips, the chart and its shadow's durations, enemies, script objects with an anim
+graph, Uber objects, the viewer). The layer therefore sits under all of them, at the one place they all read from:
+
+- `cdc::setReadFilter(filter)` (`Cdc.hpp`): a process-wide, immutable-once-published hook `BigfileSet::read` calls on every
+  successful read with the path and the bytes. Null (the game's state) is one atomic load and changes nothing.
+  Archive-level reads (`Bigfile::read(record)`, the asset catalog) are not filtered: they show the original.
+- `cdc::UnfilteredReads` (RAII, per thread): reads on that thread bypass the filter, so the editor can show a clip's retail data
+  beside its edited version.
+- `anim::setAnimOverrides(set)` (`anim/AnimOverrides.hpp`) installs such a filter. `AnimOverrideSet` maps an object (the
+  DRM's lower-case stem: `lara`, `cat_panther`, `ms_ei_switch_oneway_wall`) to `ObjectAnimEdits`:
+  - `ClipEdit`: an animation id with a whole `anim::Clip` (keyCount, timePerKey, tracks per segment / channel,
+    alignPos / alignRot). An id that has a section in the DRM replaces that clip; a new id with a unique `name` is added
+    (a new type-2 section and an entry at the end of the object DTP's animation list, so its list index is the original
+    count + its order). Optional `commands` replace the clip's plain command events (record info & 3 == 2, `ClipCommand`:
+    frame, info flags, the record's bytes from +4; the command id is the byte at record +8): other event records (effects,
+    sounds) stay, the event DTP's pointers are rebased; a clip with no event list gets a new DTP.
+  - `PatternEdit`: pattern `index` of the object's pattern table (rate, mode, blend, start, nextBlend, mirror, blendType,
+    window, the list indices of its sub-clips); indexes after the last append a pattern. Sub-clip weights are kept by
+    position (new positions: 1 for the first, else 0).
+  The read of an edited object returns a patched raw DRM (`patchObjectDrm`: `toDrmImage`, the edits, `serializeDrm`; the new
+  list, pattern table and their pointer relocations are appended to the object DTP, the old ones stay as dead data). It is
+  cached per object while the set stays. An edit that cannot apply is skipped and named in `animOverrideWarnings()`.
+  The edits of `lara` also apply to every `lara_*` outfit DRM without an entry of its own (the outfits carry the same
+  1744 clips and 1502 patterns).
+- `anim::encodeClip(clip, original)`: a clip as a section payload (constant channels mode 1, others mode 0; header fields
+  the `Clip` does not model and the extra channels after the bones' own come from `original`). Every one of lara.drm's
+  clips decodes -> encodes -> decodes to the same `Clip` (`AnimOverridesReal.EveryLaraClipReencodesExactly`). Piece-wise
+  channels (mode 2) come back as per-key values.
+- Persistence: `writeObjectAnimEdits` / `readObjectAnimEdits` / `loadAnimOverrides(dir)`: one versioned JSON document per
+  object (`animations/<object>.json` in an editor project; `format` "ou-anim-overrides", `version` 1). A channel is `null` (the
+  default), a number (constant) or base64 of keyCount little-endian f32. `ou-game --project DIR` publishes DIR/animations/*.json
+  before the first World (`PlayProject::animObjects`); the files are part of the project id saves record.
+
+Running worlds: loaded data keeps what it loaded. `World::reloadAnims()` (between ticks) re-reads Lara's clips and patterns
+into her library in place (`refreshLaraAnims`: an existing clip keeps its address, so her controllers keep playing; a clip
+now shorter holds its last key or wraps, `anim::sample` clamps and ignores a short track), drops the enemy-type and
+script anim-set caches and the Uber anim data, and re-enters the current unit (`reenterUnit`: scripts, enemies and placed
+objects restart; Lara stays). `World::reloaded()` (PIE Stop) refreshes its copy of the library first when
+`anim::animOverridesVersion()` changed since the library loaded, so a reloaded world always has the published edits.
+Not refreshed in a running world: carried-object ("hosted:") clips and portable data, and the `--traversal chart`
+driver's request lengths and foot events (a reloaded World has them). Clips an override adds to `lara` are loaded into
+Lara's library by name (`anim::addedClipNames`), so `World::playLaraClip(name)` and the event graph's `action.laraClip`
+("Play Lara Clip", appended to the node palette) can play them: Lara plays it once in `State::Melee` with its root
+motion, input locked, then stands idle.
+
+With no set published nothing differs: no filter is installed, `refreshLaraAnims` is never called by the game, and
+`animOverridesVersion()` stays 0 (tests `AnimOverridesReal.NoSetMeansUntouchedBytes`, the replay and golden tests).

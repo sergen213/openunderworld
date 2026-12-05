@@ -481,6 +481,8 @@ public:
     int32_t unitScriptUid(const std::string& unit) const;
     // Keeps objects of units still present, adds new units, drops missing ones. Throws cdc::FormatError.
     void setUnits(const std::vector<UnitRef>& units);
+    // Forgets the animation sets and graph sets read from object DRMs (the editor's animation reload; new objects read again).
+    void dropAnimCaches() { animSets_.clear(), graphSets_.clear(); }
     // Instances that left their birth unit. tru.exe keeps an instance's unit in instance +0xE0: 0x5B3A20 sets it, and
     // the unit of every instance attached to it (the child list +0x218 / +0x21C), and attaching (0x5B4DE0: a portable
     // in Lara's hands or stowed on her, messages 0x17B / 0x1A9) gives the child its parent's unit. So what Lara

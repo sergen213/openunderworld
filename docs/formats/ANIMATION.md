@@ -159,6 +159,17 @@ Object DTP +0x58: `count` entries of 12 bytes `{i16 animID, i16 −1, u32 ?, cha
 (some animIDs repeat), names such as `ng_idle` (id 6), `ng_run` (id 265), `walk_in_place` (id 723). There is no
 `animlist.ids` file in the bigfile. `ou-viewer --anim-list` prints the list.
 
+## Layout of the animation list and pattern table, as the editor rewrites them [O data]
+
+Object DTP (`+0x54` count, `+0x58` pointer; `+0x5C` count, `+0x60` pointer). A pointer field holds the sentinel `0xBEEBBEEB`
+on disk; its target is the internal relocation of that offset. List entry (12 bytes): `s16 animId`, `s16` (-1 in every
+entry sampled), `u32` event-list DTP id (0 = none), name pointer. Event DTP: `u32 header`, records `{u16 info, u16 frame,
+4 + 4 n bytes}` (n = info >> 12; internal relocations point from a record to data later in the DTP), `0xFFFF`. Pattern record
+(0x24 bytes): `+4` and `+0xC` both point at the anim array (`u16 list index, u8 weight, u8 pad` each), `+0x10` count,
+`+0x14` rate, `+0x16` mode, `+0x17` blend type, `+0x18` window, `+0x19` blend, `+0x1A` start, `+0x1B` next blend,
+`+0x20` bit 0x80 mirror. Animation sections carry no relocations. `anim::patchObjectDrm` (docs/EDITOR_HOOKS.md "Animation
+overrides") writes exactly these.
+
 ## Viewer
 
 ```

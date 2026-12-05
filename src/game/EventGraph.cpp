@@ -83,6 +83,8 @@ std::vector<NodeSpec> buildSpecs() {
     action("action.print", "Print", "writes text to the log", {{"text", "Text", K::Text, "", {}, ""}});
     action("action.setFlag", "Set Flag", "sets a graph flag", {{"name", "Flag", K::Text, "", {}, ""}, {"value", "Value", K::Bool, true, {}, ""}});
     action("action.counter", "Add To Counter", "adds to a graph counter (starts at 0)", {{"name", "Counter", K::Text, "", {}, ""}, {"add", "Add", K::Float, 1.0, {}, ""}});
+    action("action.laraClip", "Play Lara Clip", "Lara plays an animation of her library once (an edited or added clip too), then stands idle",
+           {{"clip", "Clip", K::Text, "", {}, "animation name (Animation panel)"}, {"mirror", "Mirror", K::Bool, false, {}, ""}});
     return s;
 }
 
@@ -450,6 +452,9 @@ void GraphRuntime::exec(World& w, size_t g, const Node& n, const std::string& pi
         if (!script.find(uid)) failed = "no script object " + std::to_string(uid);
         else script.setHidden(uid, p["hidden"].get<bool>());
         what = std::string(p["hidden"].get<bool>() ? "hide " : "show ") + std::to_string(uid);
+    } else if (t == "action.laraClip") {
+        what = "lara clip " + p["clip"].get<std::string>();
+        if (!w.playLaraClip(p["clip"].get<std::string>(), p["mirror"].get<bool>())) failed = "no such clip in Lara's library";
     } else if (t == "action.sound") {
         what = "sound " + std::to_string(p["dtp"].get<int64_t>());
         if (!host.playSound || !host.playSound(uint32_t(p["dtp"].get<int64_t>()))) failed = "not played (no sound host / unknown DTP)";

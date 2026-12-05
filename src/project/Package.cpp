@@ -25,7 +25,7 @@ using nlohmann::json;
 
 // The project's top-level entries a package and an installed copy carry: a new project section adds its folder here.
 // Dot folders (.autosave, .cache), screenshots/ (except one thumbnail) and *.tmp / *.bak never travel.
-constexpr const char* kProjectEntries[] = {"project.json", "levels", "assets", "generated", "variants"};
+constexpr const char* kProjectEntries[] = {"project.json", "levels", "animations", "assets", "generated", "variants"};
 
 // Hard limits of an import: a package claiming more is refused before anything is written.
 constexpr size_t kMaxEntries = 20000;

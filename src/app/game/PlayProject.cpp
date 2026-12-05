@@ -1,5 +1,6 @@
 #include "app/game/PlayProject.hpp"
 
+#include "anim/AnimOverrides.hpp"
 #include "formats/Overrides.hpp"
 
 #include <nlohmann/json.hpp>
@@ -68,8 +69,23 @@ Publish loadLevels(Ctx& c) {
     }
 }
 
+// animations/<object>.json: animation overrides (anim/AnimOverrides.hpp). Published even when empty, so a reload that
+// removed the last file clears the edits.
+Publish loadAnimations(Ctx& c) {
+    const auto files = c.files("animations");
+    for (const auto& f : files) c.read(f);
+    anim::AnimOverrideSet set;
+    if (!files.empty()) {
+        std::vector<std::string> problems;
+        set = anim::loadAnimOverrides((c.dir / "animations").string(), &problems);
+        if (!problems.empty()) throw std::runtime_error((c.dir / "animations" / problems.front()).string());
+    }
+    c.project.animObjects = set.size();
+    return [s = std::make_shared<anim::AnimOverrideSet>(std::move(set))] { anim::setAnimOverrides(std::move(*s)); };
+}
+
 // Every part of a project the game loads: add a line here for a new project section (a Publish is what makes it live).
-constexpr Publish (*kSections[])(Ctx&) = {loadLevels};
+constexpr Publish (*kSections[])(Ctx&) = {loadLevels, loadAnimations};
 } // namespace
 
 PlayProject loadPlayProject(const fs::path& dir, const cdc::BigfileSet& bigfile) {

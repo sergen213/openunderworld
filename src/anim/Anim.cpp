@@ -314,7 +314,7 @@ std::vector<LocalTransform> sample(const Clip& c, const scene::Skeleton& sk, dou
         bool any = false;
         for (size_t ch = 0; ch < kChannels; ++ch) {
             const auto& v = c.tracks[s][ch];
-            if (v.empty()) continue;
+            if (v.size() <= size_t(std::max(keyA, keyB))) continue; // empty = default; short (an edited clip mid-play) = ignored
             any = true;
             a[ch / 3][int(ch % 3)] = v[size_t(keyA)];
             b[ch / 3][int(ch % 3)] = v[size_t(keyB)];

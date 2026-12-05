@@ -6,6 +6,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Added (editor support, no effect on the game): animation overrides (replaced and added clips, edited anim patterns and
+  command events, per object DRM; docs/EDITOR_HOOKS.md "Animation overrides"), `ou-game --project` reads a project's
+  `animations/*.json`, a running world re-reads edited animations (`World::reloadAnims`), and event graphs gain a "Play Lara Clip"
+  action.
+
 ## [0.62.2] - 2026-11-23
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

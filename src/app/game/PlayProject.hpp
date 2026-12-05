@@ -22,6 +22,7 @@ struct PlayProject {
     std::string name;                     // project.json "name"
     std::string id;                       // "<name> <16 hex>": the name and a fingerprint of the sections' files (saves record it)
     size_t levels = 0;                    // override documents published
+    size_t animObjects = 0;               // objects with animation overrides (anim/<object>.json) published
     std::vector<game::graph::Graph> graphs;
 };
 

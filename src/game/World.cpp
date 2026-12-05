@@ -1,6 +1,7 @@
 // World: collision + Lara + follow camera on a fixed tick; Lara's clip set; level spawn.
 #include "game/Game.hpp"
 
+#include "anim/AnimOverrides.hpp"
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
 #include "formats/Overrides.hpp"
@@ -479,6 +480,8 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     if (!bytes) throw std::runtime_error(path + " not in bigfile");
     const cdc::Drm drm = cdc::parseDrm(std::move(*bytes));
     AnimLibrary lib;
+    lib.allClips = allClips;
+    lib.overridesVersion = anim::animOverridesVersion();
     const auto loadClips = [&](const cdc::Drm& d, const std::vector<std::string_view>& names, const std::string& file,
                                const std::string& prefix) {
         const auto list = anim::animList(d);
@@ -494,6 +497,14 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     };
     loadClips(drm, kLaraClipNames, path, "");
     loadClips(drm, kMeleeClipNames, path, ""); // close combat / carried objects (Melee.cpp)
+    { // clips the editor's animation overrides add: any name of the list the DRM now has
+        const auto list = anim::animList(drm);
+        const auto added = anim::addedClipNames(outfit);
+        std::vector<std::string_view> names;
+        for (const auto& n : added)
+            if (std::ranges::any_of(list, [&](const anim::AnimEntry& e) { return e.name == n; })) names.push_back(n);
+        loadClips(drm, names, path, "");
+    }
     if (allClips) // the chart's requests name any clip of the list (pattern clips, kind-2 nodes' plays)
         for (const auto& e : anim::animList(drm)) {
             if (lib.clips.contains(e.name)) continue;
@@ -558,6 +569,34 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                         }
         }
     return lib;
+}
+
+void refreshLaraAnims(AnimLibrary& lib, const cdc::BigfileSet& bigfile, const std::string& outfit) {
+    AnimLibrary fresh = loadLaraAnims(bigfile, outfit, lib.allClips);
+    for (auto& [name, clip] : fresh.clips) {
+        const auto it = lib.clips.find(name);
+        if (it == lib.clips.end()) lib.clips.emplace(name, std::move(clip));
+        else it->second = std::move(clip); // in place: Player / AnimController hold pointers to the map's nodes
+    }
+    lib.patterns = std::move(fresh.patterns);
+    lib.overridesVersion = fresh.overridesVersion;
+}
+
+bool World::playLaraClip(std::string_view clip, bool mirror) {
+    if (!anims_.find(clip)) return false;
+    player_.act(clip, State::Melee, mirror);
+    return true;
+}
+
+bool World::reloadAnims() {
+    const auto* bf = script_.bigfile();
+    if (!bf) return false;
+    refreshLaraAnims(anims_, *bf, outfit);
+    script_.dropAnimCaches();
+    enemies_.dropTypes();
+    uberAnims_.clear(), uberData_.clear(), objectDrms_.clear();
+    reenterUnit();
+    return true;
 }
 
 // Wetsuit dive gear [O] (tru.exe under Wine): the player's hidden-group mask (+0x23C | +0x240) is 0xE03 | 2 on
