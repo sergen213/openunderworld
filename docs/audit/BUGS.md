@@ -134,7 +134,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
 | OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured; the insert clip and pose type 2 too; the clips by the portable tables, the pick-up height blend Wine-checked, the remove clip) | pre-existing | — |
 | OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 / 0x48D700) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
-| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it only for anim-graph objects, and keeps it out of the physics scene (0x48D540 / 0x48D4C0 not ported) | Partly fixed (agent/RingJump13: anim-graph objects; the rest needs the bike's, enemies' and breakables' same-owner exclusions) | pre-existing | — |
+| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 / 0x48D4C0 not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
@@ -1386,7 +1386,7 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   collision before: l1 `squib_explosion_detector` 57, l7 `natla_end` 6, `ms_ani_sunsphere_chain_shootable` 2).
 - Status · Origin: Fixed (agent/RingJump13) · pre-existing.
 
-**OU-PLY-022 Instance model collision only for anim-graph objects** (agent/RingJump13)
+**OU-PLY-022 Instance model collision** (agent/RingJump13)
 - tru.exe: 0x496CB0 Instance_BuildModelCollision builds a class-3 shape from an instance's solid prims (flag 0x100)
   when it is introduced (0x5BB160 INSTANCE_IntroduceSavedInstance, 0x5BA650 INSTANCE_InitAfterModelChange, 0x4D0E50
   UberObject_BirthSectionInstance, 0x69AA50 Instance_SetCarried). 0x496360 pairs it with Lara (3,7) / enemies (3,9)
@@ -1396,11 +1396,17 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   themselves (0x4D7D50); their sections carry the collision. No separate anim-graph path [O].
 - Wine (`RingJump13-wine/out6`, `out7`): Lara put over health pack 4364 (oflags 0x900000EC, prim box 136 tall at
   z 63 above its origin 7.11 → top 138.1) stands at z 138.72; 150 units beside it she lands on the floor at -1.25.
-- Ours: only anim-graph objects that are not portables get the shape (OU-PLY-021), and it is kept out of the Jolt
-  scene, since (3,1) / (3,3) are not ported (l4_pool's artifact 5488 under debris 5609 held the pulled debris back).
-  Building it for every instance broke 23 tests: self-test plans walking onto an item's centre, the bike's wheel probes
-  hitting its own shape, enemies' and breakables' shapes.
-- Status · Origin: Partly fixed (agent/RingJump13) · pre-existing.
+- Ours (`ObjectCollider::instance`, `physics::solidShape(..., true)`): every scripted object outside the other collider
+  paths gets it, Lara-solid by bit 0x08, enemy-solid by 0x10, camera by 0x02. Not where ours already has the object's
+  own collision: characters (oflags2 0x400000, the enemy family of 0x5BF0E0) by their capsules, which (3,9) 0x48D780
+  keeps off their own instance; the bike by its vehicle (its wheels hit their own model before: `bike_ride` 0 wheels);
+  rigid bodies by their body (class 1, 0x48E710: l4_temple's statue head 5236 hid post 4951 from the east ledge);
+  breakables by their pieces (0x6D4030 Breakable_SpawnPieces sets +0x18 0x20000000 as the pieces take over);
+  portables and the shot-only graphs. The shapes stay out of the Jolt scene: (3,1) 0x48D540 and (3,3) 0x48D4C0 are
+  not ported (l4_pool's artifact 5488 under debris 5609 held the pulled debris back) [I].
+- Self-test `ch01_hall_first_aid` now walks to the kit's side (-6190, -11433) instead of its centre. `ProgressionReal.LaraSolidSurvey` (every unit): 767 solid objects meet
+  her, 173 do not (bit 0x08 clear).
+- Status · Origin: Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) · pre-existing.
 
 ### Swimming (OU-SWM)
 
