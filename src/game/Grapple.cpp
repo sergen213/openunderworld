@@ -49,6 +49,8 @@ constexpr float kBodyDamp = 0.022f; // +0x8DC waterVolume: the body's own dampin
 constexpr float kRopeGravity = 8.5f * 900.0f;
 constexpr float kFreeMaxSpeed = 379.26675f * 30.0f;                         // +0xA00
 constexpr float kFreeAscend = 23.70417f * 30.0f, kFreeDescend = 41.08723f * 30.0f; // +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1, x stick
+// Her body after the rope's length (the hang, below): spring-damper stiffness paying out / taking in, damping ratio [O Wine fit].
+constexpr float kRopeFollowOut = 8.75f, kRopeFollowIn = 11.0f, kRopeFollowZeta = 1.5f;
 constexpr float kWallAscend = 34.76612f * 30.0f, kWallDescend = 44.24779f * 30.0f; // +0x924 rappelAscendSpeed / +0x928 rappelDescendSpeed, x stick
 constexpr float kTurnRate = 3.5f * 30.0f * 0.017453292f, kTurnRamp = 50.0f / 30.0f; // +0x9F4 ropeTurnRate deg / frame, eased in over +0x9FC ropeTurnTime frames
 // Jump-offs (state chart S406 / S322 / S327 / S326, property 710 = 734 / 730 / 731): hanging free max(+0xA48 rappelJumpoffParams, +0xA50 ropeFreeJumpKeep x
@@ -68,6 +70,13 @@ constexpr float kEquipRate = 2.197f, kAimTime = 7.0f / 60.0f, kHookSpeed = 1580.
 constexpr const char* kUpperEquip = "g_grapple:lara_equip";
 constexpr const char* kUpperAim = "g_grapple:lara_target4";  // the aim grid's middle cell [I: the grid is not blended by aim]
 constexpr const char* kUpperHold = "g_grapple:lara_idle4";   // the holding grid's middle cell [I]
+// The hook leaving her hand plays the recoil reaction on her second animation layer: 0x6C85C0 Grapple_LaunchHook calls
+// 0x6F1030 Instance_PlaySecondaryAnimRequest(player, player data +0x89C = request 1478) -> lara.drm reaction_grapple_fire_recoil
+// (0.4 s). Letting go of the rope sends the upper-body chart event 271 (T141 from S72 / S74 / S76..S78) into S73 lara_unequip
+// (g_grapple anim 11, 0.267 s), then S0. Ours lays both over the upper body like the throw's clips [I: layer masks and
+// fades; the unequip's pattern rate (1) and which of our release paths post event 271].
+constexpr const char* kRecoil = "reaction_grapple_fire_recoil";
+constexpr const char* kUpperUnequip = "g_grapple:lara_unequip";
 // One-shot clips the hang plays out before going on: the swing's turning points (S400 / S401 / S403), the climb's stops.
 bool ropeOneShot(std::string_view c) {
     return c == "grapple_rappel_free_swing_forward_end" || c == "grapple_rappel_free_swing_backward_end" ||
@@ -135,6 +144,13 @@ vec3 Player::hookAt() const {
 }
 
 Player::UpperClip Player::grappleUpper() const {
+    const auto oneShot = [&](float t, const char* name) -> UpperClip {
+        const anim::Clip* c = t >= 0 ? anims_.find(name) : nullptr;
+        if (!c || t >= c->durationSeconds()) return {};
+        return {c, double(t), std::clamp(float(std::min(double(t), c->durationSeconds() - t)) / 0.1f, 0.0f, 1.0f)}; // [I] 0.1 s fades
+    };
+    if (const auto u = oneShot(s_.grappleRecoil, kRecoil); u.clip) return u;
+    if (const auto u = oneShot(s_.grappleUnequip, kUpperUnequip); u.clip) return u;
     if (!s_.grappleUid || s_.grappleKind == GrappleKind::Mounted) return {};
     if (s_.state == State::GrappleThrow) {
         float equip = 0;
@@ -144,11 +160,16 @@ Player::UpperClip Player::grappleUpper() const {
         const anim::Clip* c = anims_.find(kUpperAim);
         return {c, c ? std::fmod(double(s_.flight - equip), c->durationSeconds()) : 0.0, w};
     }
-    if (s_.state == State::GrappleSwing && (s_.clip == "grapple_idle" || s_.clip == "ng_walk")) { // roped on the ground (S78)
+    if (s_.state == State::GrappleSwing && (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk")) { // roped on the ground (S78)
         const anim::Clip* c = anims_.find(kUpperHold);
         return {c, c ? std::fmod(s_.clipTime, c->durationSeconds()) : 0.0, 1.0f};
     }
     return {};
+}
+
+void Player::advanceGrappleUpper(float dt) {
+    for (float* t : {&s_.grappleRecoil, &s_.grappleUnequip})
+        if (*t >= 0 && (*t += dt) > 1.0f) *t = -1; // both clips are under 0.5 s
 }
 
 const glm::mat4* Player::ropeBody(int32_t uid) const {
@@ -272,6 +293,7 @@ void Player::attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind, float rop
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0; // the swing drive's timers (PlayerState)
     if (inAir) {
         s_.state = State::GrappleSwing;
+        s_.grappleRecoil = 0; // the hook leaves her hand (Grapple_LaunchHook) [I: ours attaches at the throw]
         play("grapple_rappel_free_jumpon", false);
         return;
     }
@@ -289,6 +311,7 @@ void Player::attachGrapple(vec3 anchor, int32_t uid, GrappleKind kind, float rop
 
 // Let go of the rope standing (on the ground: after a pull, or rappelled down onto a floor) [I].
 void Player::standUp() {
+    if (s_.grappleUid && s_.grappleKind != GrappleKind::Mounted) s_.grappleUnequip = 0;
     s_.grappleUid = 0;
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
@@ -301,7 +324,7 @@ void Player::standUp() {
 void Player::releaseGrapple(bool jump) {
     if (s_.grappleKind == GrappleKind::Mounted) { standUp(); return; } // braced on the ground
     if (jump) { jumpOffRope(vec2(0)); return; }
-    s_.grappleUid = 0;
+    s_.grappleUid = 0, s_.grappleUnequip = 0;
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0;
@@ -332,7 +355,7 @@ void Player::jumpOffRope(vec2 move) {
     } else {
         vel = forward() * std::max(kFreeJumpFwd, kFreeJumpKeep * glm::length(xy(s_.vel))) + vec3(0, 0, std::max(kFreeJumpUp, kFreeJumpKeepUp * s_.vel.z));
     }
-    s_.grappleUid = 0;
+    s_.grappleUid = 0, s_.grappleUnequip = 0;
     s_.grappleKind = GrappleKind::Ceiling;
     s_.ropeLength = 0, s_.ropeBends = 0, s_.ropeMax = 0;
     s_.flight = 0, s_.savingGrab = 0, s_.wallTime = 0;
@@ -385,7 +408,11 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
         if (over && outward) vel -= vel * std::min(1.0f, kOverBrake / kBodyMass * 30.0f * dt);
         if (const float sp = glm::length(vel); sp > kWallMaxSpeed) vel *= kWallMaxSpeed / sp;
     }
-    vel.z -= t_.gravity * dt;
+    // Turning round on the wall (S358 grapple_rappel_left_turn_right / S359 grapple_rappel_right_turn_left) the states' bool
+    // property 0x2DA makes 0x745D70 Grapple_UpdateSupportForces (their parent S338's action 712) push +3 x mass up instead of
+    // -(+0x8D4 - 3) x mass: world gravity 3 cancelled, she does not sink while she turns.
+    const bool turning = (s_.clip == "grapple_rappel_left_turn_right" || s_.clip == "grapple_rappel_right_turn_left") && !clipDone();
+    if (!turning) vel.z -= t_.gravity * dt;
     vel -= n * glm::dot(vel, n);
     if (std::abs(side) < 0.2f) vel *= std::exp(-3.0f * dt); // [I] feet friction on the wall when not running
     vec3 p = s_.pos + vel * dt;
@@ -440,12 +467,21 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
     s_.pos = p;
     wrapRope(oldHand, p + vec3(0, 0, kHandZ));
     s_.vel = vel;
-    if (wallLand(s_.clip) && !clipDone()) { advanceClip(dt); return; }
+    if ((turning || wallLand(s_.clip)) && !clipDone()) { advanceClip(dt); return; }
     if (std::abs(up) < 0.2f && std::abs(side) < 0.2f) {
         if (!wallLand(s_.clip)) play("grapple_rappel_wall_land", false);
         return; // [I] holding still keeps the landing pose
     }
     std::string clip;
+    const bool wasLeft = s_.clip == "grapple_rappel_left" || s_.clip == "grapple_rappel_walk_left";
+    const bool wasRight = s_.clip == "grapple_rappel_right" || s_.clip == "grapple_rappel_walk_right";
+    if (std::abs(side) > std::abs(up) && (side > 0 ? wasLeft : wasRight)) {
+        // Stick reversed while running along the wall: S356 T442 / S351 T441 (stick 724 / 723) turn her round first; when
+        // the clip ends S353 takes the run the other way. Both play lara.drm section 456 (the data shares it) [I: no mirror].
+        play(side > 0 ? "grapple_rappel_left_turn_right" : "grapple_rappel_right_turn_left", false);
+        advanceClip(dt);
+        return;
+    }
     if (std::abs(side) > std::abs(up)) // run / walk along the wall (the wall run), by stick deflection [I]
         clip = std::string(std::abs(side) > 0.6f ? "grapple_rappel_" : "grapple_rappel_walk_") + (side > 0 ? "right" : "left");
     else {
@@ -525,6 +561,11 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         return true;
     };
     if (s_.state == State::GrappleThrow) {
+        if (s_.grappleKind != GrappleKind::Mounted) { // the hook leaves her hand after the equip and the aim
+            float fly = 0;
+            const float launch = throwTime(anims_, s_, nullptr, &fly) - fly;
+            if (s_.flight < launch && s_.flight + dt >= launch) s_.grappleRecoil = s_.flight + dt - launch;
+        }
         s_.flight += dt;
         advanceClip(dt);
         if (s_.flight < throwTime(anims_, s_) || groundWallRun()) return; // the hook still on its way
@@ -566,6 +607,21 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
             return;
         }
         s_.flight = 0;
+        // Roped idle, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417 / T1418 ->
+        // S720 grapple_idle_lfoot, T1420 / T1421 -> S719 _rfoot, T1425 / T1426 -> S721 _turn): condition 0x192 values
+        // 0x19E..0x1A1 sort the stick's world yaw minus the heading to the target point (0x7612D0 PSCCF_MoveDir) into
+        // the ahead / behind / left / right sectors of 0x785FB0 [I: sector bounds +-45 / +-135 deg, the rope's pivot as
+        // the target point, the yaw turned at once].
+        if (s_.clip.starts_with("grapple_idle_") && !clipDone()) { advanceClip(dt); return; }
+        if (const vec2 to = xy(ropePivot(s_) - s_.pos); m > 0.2f && s_.clip == "grapple_idle" && glm::length(to) > 1.0f) {
+            const float a = std::remainder(yawOf(dir) - yawOf(to), 6.2831853f), q = std::abs(a);
+            if (q > 0.7853982f) {
+                s_.yaw = yawOf(dir);
+                play(q > 2.3561945f ? "grapple_idle_turn" : a > 0 ? "grapple_idle_lfoot" : "grapple_idle_rfoot", false);
+                advanceClip(dt);
+                return;
+            }
+        }
         if (m > 0.2f && ropeBentLength(s_) + glm::distance(s_.pos + vec3(dir * (kRopedWalk * dt), kHandZ), ropePivot(s_)) <= maxRope()) {
             s_.yaw = yawOf(dir);
             groundMove(vec3(dir, 0) * (kRopedWalk * dt), dt);
@@ -574,7 +630,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                     s_.state = State::GrappleSwing;
                     play("grapple_rappel_free_swing_forward", true);
                 } else {
-                    s_.grappleUid = 0, s_.ropeBends = 0, s_.ropeLength = 0, s_.ropeMax = 0;
+                    s_.grappleUid = 0, s_.ropeBends = 0, s_.ropeLength = 0, s_.ropeMax = 0, s_.grappleUnequip = 0;
                     s_.grappleKind = GrappleKind::Ceiling;
                 }
                 return;
@@ -685,13 +741,26 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         // hand (kHandZ above her position: bends, walls, the jump's slack), so the body's rope is that plus kHandZ: the same
         // where she hangs straight down, and the pendulum as long as tru.exe's.
         const float bodyRope = std::max(1.0f, s_.ropeLength - ropeBentLength(s_)) + kHandZ;
-        physics::RopeSwing body{pivot, bodyRope, s_.pos, vel, kBodyMass, kRopeGravity, kBodyDamp * 30.0f};
+        // The rope's length changes at the data's rates (0x746F60 sets +0xC0 = stick x +0x9E4 / +0x9E8; 0x6A4A40
+        // GrappleRope_UpdateLength takes it off joint +0x90 x timeMult each frame), but her body follows that length softly:
+        // under Wine (l3_chapel ring 4744, chapel_swing_jump_off_birth_hp) Interact + back for 0.8 s dropped her 611 while the
+        // rope paid out 986 (970 in all, most of it after the stick) and Interact + forward for 1 s raised her 505 while it
+        // took in 711 (674 in all), peaking at 1017 / 525 units/s. A spring-damper on the length, damping ratio 1.5, gives
+        // those with w 8.75 rad/s paying out and 11 taking in in ours [O Wine fit per direction; the joint's own law is not
+        // decoded [I]]. Its state is her distance from the pivot and her speed along the rope: nothing kept beside them.
+        const vec3 out0 = s_.pos - pivot;
+        const float d0 = glm::length(out0), rd = d0 > 1.0f ? glm::dot(vel, out0) / d0 : 0.0f;
+        const float w = bodyRope < d0 ? kRopeFollowIn : kRopeFollowOut;
+        const float rdNext = rd + (w * w * (bodyRope - d0) - 2.0f * kRopeFollowZeta * w * rd) * dt;
+        // Both ways (climbing she hangs below the shortened rope a while), never further out than the rope or where she is.
+        const float hold = std::clamp(d0 + rdNext * dt, 1.0f, std::max(bodyRope, d0));
+        physics::RopeSwing body{pivot, hold, s_.pos, vel, kBodyMass, kRopeGravity, kBodyDamp * 30.0f};
         physics::stepRopeSwing(body, dt);
         p = body.pos, vel = body.vel;
-        if (const vec3 d = p - pivot; glm::length(d) > bodyRope) { // what Jolt's position step left over (a shortened rope)
+        if (const vec3 d = p - pivot; glm::length(d) > hold) { // what Jolt's position step left over (a shortened rope)
             const vec3 r = glm::normalize(d);
-            p = pivot + r * bodyRope;
-            if (const float radial = glm::dot(vel, r); radial > 0) vel -= r * radial;
+            p = pivot + r * hold;
+            if (const float radial = glm::dot(vel, r); radial > rdNext) vel -= r * (radial - rdNext);
         }
     }
     // Her jump with the rope is no hang until it comes down with no ground under her (chart T1387 / T291: velocity

@@ -62,6 +62,7 @@ constexpr CamForceSet kYawSets[] = {
     {4, 0, 15, 0, 1, {{4, 0, kStickCurve}}},                                  // poles
     {5, 0, 70, 0, 1, {{5, 200, nullptr}}},                                    // perches
     {6, 0, 0, 0, 0, {}},                                                      // balance beams (speed 0)
+    {9, 0, 225, 0, 1, {{4, 0, kStickCurve}}},                                 // on the rope (mode 7; Wine 2026-12, tmp-GrappleJolt13/gd2.py)
     {11, 0, 180, 0, 2, {{3, 0, kSideCurve}, {1, 0.02f, nullptr}}},            // default (settings +0xE4)
     {15, -60, 10, 3, 1, {{7, 20, nullptr}}},                                  // free climbing, hanging
 };
@@ -71,6 +72,7 @@ constexpr CamForceSet kPitchSets[] = {
     {0, 0, 90, 0, 1, {{2, 0.1f, nullptr}}},
     {4, -7.5f, 5, 0, 1, {{2, 1, nullptr}}},     // on foot
     {6, 0, 0, 0, 0, {}},
+    {11, 0, 150, 0, 1, {{4, 0, kStickCurve}}},  // on the rope (mode 7)
     {16, 45, 5, 2, 1, {{4, 0, kStickCurve}}},   // ladders, pillars
     {17, -10, 70, 0, 1, {{5, 1, nullptr}}},     // perches
     {26, -15, 200, 0, 0, {}},
@@ -416,7 +418,8 @@ const std::vector<std::string_view> kLaraClipNames = {
     "grapple_rappel_up_left_45", "grapple_rappel_up_right_45", "grapple_rappel_down", "grapple_rappel_down_left_45",
     "grapple_rappel_down_right_45", "ng_ground_to_wallrun_left", "ng_ground_to_wallrun_right", "grapple_rappel_left",
     "grapple_rappel_right", "grapple_rappel_walk_left", "grapple_rappel_walk_right", "grapple_rappel_overhang_descend_begin",
-    "grapple_rappel_overhang_descend", "grapple_rappel_free_overhang_ascend",
+    "grapple_rappel_overhang_descend", "grapple_rappel_free_overhang_ascend", "grapple_rappel_left_turn_right",
+    "grapple_rappel_right_turn_left", "grapple_idle_lfoot", "grapple_idle_rfoot", "grapple_idle_turn", "reaction_grapple_fire_recoil",
     "grapple_idle", "grapple_rappel_free_active_middle", "grapple_rappel_free_swing_forward_end", "grapple_rappel_free_swing_backward_end",
     "grapple_rappel_free_descend_start", "grapple_rappel_free_descend_stop", "grapple_rappel_free_ascend_stop",
     "grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_backward",
@@ -549,7 +552,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     }
     // The grapple's upper-body clips live in g_grapple.drm (they animate her skeleton; Player::grappleUpper).
     if (auto g = bigfile.read("pc-w\\g_grapple.drm"))
-        loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target4", "lara_idle4"}, "pc-w\\g_grapple.drm", "g_grapple:");
+        loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target4", "lara_idle4", "lara_unequip"}, "pc-w\\g_grapple.drm", "g_grapple:");
     if (auto d = loadDifficulty(bigfile)) lib.difficulty = *d;
     // Lara's switch clips live in the switch DRMs (they animate her skeleton); their animation ids are shared, so these
     // four hold every switch's (survey: docs/GAMEPLAY.md "Interactions"). Kept as "use:<anim id>" (World::useSwitchClip).
@@ -955,7 +958,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // gets the defaults (0x601D30 LaraCamera_ApplyModeAndTriggers: record 1, settings +0x60). Look pitch limits from command 8 (0x607A30 CameraLimit_FromCommandArgs: centre
     // (c + 90) deg from straight up, half-range r): look pitch within -c +- r. Ladders, perches, pillars, beams and
     // poles were not observed; their modes come from the settings' markup-type table +0x14C markupTypeTable (0x5F9960 CameraSettings_MarkupTypeHasMode: ladder 9 -> 10,
-    // perch 13 -> 16, pillar 15 -> 17, balance beam 14 -> 3, pole 4 -> 9) [I]. Grapple states: on-foot mode [U].
+    // perch 13 -> 16, pillar 15 -> 17, balance beam 14 -> 3, pole 4 -> 9) [I]. Hanging on the grapple's rope: mode 7 (below).
     struct Mode {
         int id = 1;
         vec3 offset{0, 0, 142.23f}, zones{3.16f, 126.42f, 252.84f}; // focus record offset / dead zones
@@ -988,6 +991,9 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     case State::Pillar: want = 17; break;
     case State::Beam: want = 3; break;
     case State::PoleHang: want = 9; break;
+    case State::GrappleSwing: // hanging on the rope, not roped on the ground (the S383 / S397 subtrees ask for 7, property 1102)
+        if (!s.clip.starts_with("grapple_idle") && s.clip != "ng_walk" && !s.clip.starts_with("grapple_pull_")) want = 7;
+        break;
     default: break;
     }
     if (const int r = driver_ ? driver_->cameraModeRequest() : -1; r >= 0) {
@@ -1010,8 +1016,8 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         case 2: want = 1; break;
         case 53: want = markupMode(false); break;
         case 56: want = markupMode(true); break;
-        case 1: case 3: case 4: case 9: case 10: case 11: case 16: case 17: case 19: case 20: want = r; break;
-        default: break; // modes ours has no entry for (5, 6, 7, 8, 18, 43, 46, 47) keep her state class's [U]
+        case 1: case 3: case 4: case 7: case 9: case 10: case 11: case 16: case 17: case 19: case 20: want = r; break;
+        default: break; // modes ours has no entry for (5, 6, 8, 18, 43, 46, 47) keep her state class's [U]
         }
     }
     switch (want) {
@@ -1027,6 +1033,12 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     case 17: mode = {17, rec1, zones, 1264.22f, false, kFree, -k55, k55, true}; break;
     case 3: mode = {3, rec1, zones, 1264.22f, true, kFree, -1.2f, 0.7f, true}; break;
     case 9: mode = {9, rec1, zones, 1264.22f, false, kFree, -1.2f, 0.7f, true}; break;
+    // Hanging on the rope (mode list entry 7: pitch set 11, yaw set 9, focus / look records 48 / 49 = bone 108 + (0, 0, 158.03)
+    // with no dead zones, command 15; no distance command: the reset's 1264.22, no 0x13 floor probe) [O-data: read under
+    // Wine from the global camera data, camera +0x1320 = 1264.22, +0x1328 = 1, +0x1338 = 0]. tru.exe under Wine
+    // (l3_chapel ring 4744, its own camera from the hang on): the camera stays 1264.2 from that point all through the
+    // swing, behind her, as far as x -10820 at the stairhall door, never pulled in.
+    case 7: mode = {7, {0, 0, 158.03f}, vec3(0), 1264.22f, false, kFree, -1.2f, 0.7f, true}; break;
     default: break; // mode 1: record 1, command 0x13
     }
     // Manual aim (player state S718 and its siblings request camera mode 23, state property 1102; mode list entry 20:
@@ -1042,6 +1054,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         case 23: return {11, -1};
         case 3: return {6, -1};
         case 4: case 11: return {15, -1};
+        case 7: return {9, 11};
         case 9: return {4, -1};
         case 10: return {11, 16};
         case 16: return {5, 17};
@@ -2145,7 +2158,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
     add(s.climbYawFrom), add(s.climbYawTo), add(s.grappleAnchor), add(s.grappleKind), add(s.sprintUsed);
     add(s.ropeBends), add(s.polePara), add(s.ropeMax);
     add(s.jumpStart), add(s.jumpTime), add(s.jumpAimed), add(s.wallJumps), add(s.wallTime), add(s.jumpLedge), add(s.jumpFromLedge);
-    add(s.jumpVel0), add(s.jumpStick0);
+    add(s.jumpVel0), add(s.jumpStick0), add(s.grappleRecoil), add(s.grappleUnequip);
     markup(s.aimMarkup), add(s.aimSeg), add(s.aimT), add(s.aimSide), add(s.aimLeft), add(s.aimPerch), add(s.jumpQuery);
     for (const ButtonTime* b : {&s.buttons.jump, &s.buttons.interact, &s.buttons.drop, &s.buttons.grapple})
         add(b->down), add(b->edge), add(b->time), add(b->buffer);
