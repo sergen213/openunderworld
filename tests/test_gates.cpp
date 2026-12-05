@@ -2277,6 +2277,51 @@ TEST(ProgressionReal, ReceptaclesTakeTheirPortables) {
     }
 }
 
+// Taking an inserted pole out plays its remove clip (lara.drm S1309, property 213 key 8 -> the pole's `hosted_remove`
+// pattern) and the pole leaves the hole at the clip's event 0x50 (frame 18: tru.exe 0x716F30 -> message 0x186), not at the
+// press. l2_puzzleroom pole 2967 in hole 2969.
+TEST(ProgressionReal, RemoveClipTakesThePoleOutAtItsEvent) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l2_puzzleroom");
+    auto& w = *wp;
+    const auto* pole = w.script().find(2967);
+    ASSERT_TRUE(pole);
+    ASSERT_EQ(w.insertedIn(2967), 2969);
+    const auto* def = w.portableDef(pole->name);
+    ASSERT_TRUE(def && def->clip("hosted_remove"));
+    const std::string clip = *def->clip("hosted_remove");
+    const int event = def->frame("hosted_remove", 0x50).value_or(-1);
+    ASSERT_GT(event, 0);
+    game::Actions use;
+    use.interact = true;
+    bool played = false;
+    for (const auto& [at, yaw] : engageSpots(bf, w, *pole, 4)) {
+        place(w, at, yaw);
+        for (int i = 0; i < 20; ++i) w.tick({});
+        if (w.player().state().state != game::State::Idle) continue;
+        w.tick(use);
+        float outAt = -1;
+        for (int i = 0; i < 240 && outAt < 0; ++i) {
+            const auto& st = w.player().state();
+            if (st.state == game::State::Use && st.clip == clip) {
+                played = true;
+                if (w.insertedIn(2967) == 0) outAt = st.clipTime * 30.0f;
+            } else if (played) {
+                break;
+            }
+            w.tick({});
+        }
+        if (!played) continue;
+        EXPECT_GE(outAt, float(event)) << "out at the clip's event 0x50, not at the press";
+        EXPECT_LT(outAt, float(event) + 2);
+        finishMove(w);
+        EXPECT_EQ(w.heldPortable(), 2967);
+        break;
+    }
+    EXPECT_TRUE(played) << "the remove clip";
+}
+
 // An insert record (kind 5) walks her up as a use record does (lara.drm chart S1390: its walk-up transitions come
 // before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 the stand point), then she plays the portable's
 // insert clip (S1305 / S1309, World::startInsert) and the portable goes in at its event 0x4D, not before. Pressed turned

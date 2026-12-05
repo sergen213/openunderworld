@@ -2473,6 +2473,16 @@ void World::carryPortables(bool pressed) {
             if (held ? insertHeld(*held, at, true) : insertStowed(at, true)) return;
         }
     }
+    // The remove clip's event 0x50 (0x716F30: message 0x186 to the engaged portable) takes it out, else her leaving S1309
+    // (action 1404's Exit, 0x72C690, posts 0x186 when it is still in).
+    if (removing_.at.uid) {
+        const auto& st = player_.state();
+        const bool left = st.state != State::Use || st.clip != removing_.clip;
+        if (left || (removing_.frame >= 0 && st.clipTime * 30.0f >= float(removing_.frame))) {
+            const Engaged at = std::exchange(removing_, {}).at;
+            if (removeInserted(at)) return;
+        }
+    }
     Engaged engagedNow = pressed && carryReady() ? engaged() : Engaged{};
     std::optional<PendingUse> slide; // where the insert clip slides her (the walk-up's stand point)
     // Her walk-up to a receptacle's insert record ended (Player::approach): she inserts now.
@@ -2505,7 +2515,7 @@ void World::carryPortables(bool pressed) {
         return;
     }
     if (!pressed || !carryReady()) return;
-    if (removeInserted(engagedNow)) return;
+    if (startRemove(engagedNow) || removeInserted(engagedNow)) return;
     // Her engaged record is a loose portable's pick-up record (kind 4: the poles' sphere r 869 around marker 20, the
     // keys' and gems' around their origin). Portables without records: [I] within 150 / 100 of her root.
     if (engagedNow.record && engagedNow.record->kind == 4 && engagedNow.section < 0)
@@ -2814,8 +2824,26 @@ void World::placePortables() {
     }
 }
 
+// The remove [O lara.drm chart + tru.exe]: S1390's T2304 enters S1309 when her hands are empty and the engaged object is a
+// portable (condition 0x5B4, 0x72C9E0: its physics class 0x32); S1309's property 213 key 8 plays the portable's pattern
+// from its table (PortableDef::table: the poles' `hosted_remove`), and the clip's event 0x50 takes it out (below);
+// leaving S1309 early takes it out too (action 1404's Exit). No pattern (a portable without a remove clip, or swimming:
+// the swim tables have no key 8): at once. [I] She plays it where she stands: ours walks her up to no kind-4 record.
+bool World::startRemove(const Engaged& at) {
+    if (!at.record || at.record->kind != 4 || at.section >= 0 || !inserted_.contains(at.uid)) return false;
+    const auto* o = script_.find(at.uid);
+    const PortableDef* def = o ? portableDef(o->name) : nullptr;
+    const auto& st = player_.state();
+    const bool swim = st.state == State::SwimTread || st.state == State::SwimSurface || st.state == State::SwimUnder;
+    const auto* sc = def ? def->stateClip(swim, 8) : nullptr;
+    const std::string* clip = sc ? def->clip(sc->clip) : nullptr;
+    if (!clip || !player_.use(*clip, st.pos, st.yaw)) return false;
+    removing_ = {at, *clip, def->frame(sc->clip, 0x50).value_or(-1)};
+    return true;
+}
+
 // Empty-handed (Idle), interact while she engages an inserted portable's pick-up record (kind 4) takes it out (tru.exe:
-// her chart action 0x50 posts INSTANCE message 0x186 to her engaged portable; 0x6B5890 Portable_MessageHandler posts 0x186 to its receptacle
+// her remove clip's event 0x50 posts INSTANCE message 0x186 to her engaged portable; 0x6B5890 Portable_MessageHandler posts 0x186 to its receptacle
 // and is carried, as a pick-up): Runtime::removePortable runs the receptacle's vt 49 and graph stimulus 0x40; an uber
 // section its removal transition (uberInsert; none of the six uber receptacles has one [O data]).
 // l2_puzzleroom hole 2969's removal (state 0) starts the elevator: vt 20(0) -> 2960 vt 54, 2961 vt 62.

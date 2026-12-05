@@ -772,8 +772,7 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   draws script objects through their unit's scene, so an away object (a weight carried into another unit, a key in a
   keyhole there) is not drawn outside its birth unit; an object thrown or pushed across a unit border while not
   carried keeps its old unit; the pick-up callback vt 20 is still not sent.
-- **Open** [U]: what keeps a carried object out of walls in tru.exe; the short throw (weapon chart S100); the remove clip (`hosted_remove`: ours takes out at
-  once); the swim states' carry clips; whether Lara's own body (a roll, a fall onto it) or the motorcycle posts the
+- **Open** [U]: what keeps a carried object out of walls in tru.exe; the short throw (weapon chart S100); the swim states' carry clips; whether Lara's own body (a roll, a fall onto it) or the motorcycle posts the
   impulse message of triggers 6 / 7 / 8 (ours: only let-go and thrown portables and the kick's hit message do); the
   thrown body's own hit numbers.
 - Walkthrough requirement C04-03 (l1_baldrs_tomb's west room): from press plate 219's door-side edge, facing door 223,
@@ -3752,8 +3751,11 @@ Ours:
   weighs on a press plate under it as a push block does (its primitives' mass). The uber events of the arms and
   calendars run their scripts; [U] what the cog wheels' and statue arms' filled sections open further (the cog wheels'
   and arms' later states wait for the other sections / their own joint watches; not traced to a gate).
-  Saved (objects `inserted`, `insertedSections`, `slides`, `placed`; uber sections carry their set). Not done: the
-  remove clip (`hosted_remove` in the portable DRMs, "Carried objects"), the lever's Havok slide numbers (no Wine measurement), l2_maproom's track slide, the
+  Saved (objects `inserted`, `insertedSections`, `slides`, `placed`; uber sections carry their set). Taking a pole out
+  (S1309: empty-handed at an engaged portable, condition 0x5B4 = class 0x32; key 8) plays its `hosted_remove` where she
+  stands and it leaves the hole at the clip's event 0x50 (frame 18, 0x716F30 -> message 0x186) or when she leaves the
+  state (action 1404's Exit) (`World::startRemove`; [I] tru.exe's S1390 walks her up first, ours does not for kind-4
+  records). Not done: the lever's Havok slide numbers (no Wine measurement), l2_maproom's track slide, the
   uber transitions' condition check (0x4D0E10 UberTransition_CheckCondition) on insert.
 
 Test: `GameReal.LaraPlaysInteractionClips` (switch 4525: State::Use with `use:2605` where tru.exe stands her, within

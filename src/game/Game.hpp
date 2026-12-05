@@ -1464,9 +1464,11 @@ public:
         What what = Use;
         const physics::Engagement* record = nullptr; // Insert: the receptacle's record
     } pendingUse_;
-    // The insert clip playing (World::startInsert): the record, the clip, its event 0x4D frame (30 Hz)
-    struct Inserting { Engaged at; std::string clip; int frame = 0; } inserting_;
+    // The insert / remove clip playing (World::startInsert / startRemove): the record, the clip, its event frame (30 Hz;
+    // 0x4D insert, 0x50 remove; -1 none: at the state's end)
+    struct Inserting { Engaged at; std::string clip; int frame = 0; } inserting_, removing_;
     bool startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide);
+    bool startRemove(const Engaged& at);
     // The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess)
     static float settleSeconds(const physics::Engagement& e) { return e.settleFrames < 0 ? -1.0f : float(e.settleFrames) / 30.0f; }
     std::optional<Player::UsePose> usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e);
