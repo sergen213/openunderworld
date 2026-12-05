@@ -1689,7 +1689,7 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
         const float r = player_.tuning().radius, height = player_.tuning().height;
         float depth = 0;
         for (const float h : {r, height * 0.5f, height - r})
-            if (const auto hit = col_.closestPoint(feet + vec3(0, 0, h), r, physics::kObjectMask);
+            if (const auto hit = col_.closestPoint(feet + vec3(0, 0, h), r, collision::kPlayerRayObjectMask); // her contacts: oflags 0x08 only (kLaraMask)
                 hit && hit->dynamic >= 0 && col_.dynamics[size_t(hit->dynamic)].id == uid)
                 depth = std::max(depth, r - hit->t);
         result = uint32_t(int32_t(std::lround(depth)));
@@ -2020,6 +2020,20 @@ void World::syncObjects() {
                                                                          o.name.find("_grapple") == std::string::npos)
                 for (int seg = 0; seg < int(rp->segments.size()); ++seg)
                     if (auto shape = physics::solidShape(*rp, seg)) ropeSolids_.push_back({o.uid, std::move(shape), introModel(o) * rp->segments[seg]});
+            // An instance's own model collision (0x496CB0 Instance_BuildModelCollision, called for each introduced instance by
+            // 0x5BB160 INSTANCE_IntroduceSavedInstance / 0x5BA650 INSTANCE_InitAfterModelChange: shape class 3), posed by its
+            // clip; Lara meets it with oflags bit 0x08 (0x48D700), enemies with 0x10 (0x48D780) [O]. l1_seafloor's eye pieces
+            // 231-233 (0x9000145E) close the doorway until the centre opens; the plugs 236-238 in front (0xD0000010) stop
+            // enemies, not her (OU-PLY-021). Hidden, dead or held: poseColliders puts it out of reach.
+            // shortcut: anim-graph objects (not portables, not the shot-only ones above) only; tru.exe builds it for every
+            // instance (Wine: Lara stands on health pack 4364's box), which needs the same-owner exclusions of the bike,
+            // enemies and breakables (OU-PLY-022).
+            if (const physics::ObjectPhysics* ip = o.graph && !hitGraph && !hitScript && !portable(o) && !portableClass(o) ? objectPhysics(o.name) : nullptr)
+                for (int seg = 0; seg < int(ip->segments.size()); ++seg)
+                    if (auto shape = physics::solidShape(*ip, seg, true)) {
+                        col_.dynamics.push_back({o.uid, std::move(shape), introModel(o) * ip->segments[seg]});
+                        colliders_.push_back({o.uid, seg, -1, introModel(o), ip->segments[seg], -1, 0, true});
+                    }
             continue;
         }
         if (o.kind == script::Kind::Switch && !uber &&
@@ -2244,6 +2258,13 @@ void World::poseColliders() {
                                                  : c.intro * model * c.frame;
             continue;
         }
+        if (c.instance) { // an instance's own model collision (syncObjects): where the instance is now, out of reach while hidden or held
+            glm::mat4 model(1);
+            if (const auto palette = script_.pose(*o); palette && !palette->empty()) model = (*palette)[std::min<size_t>(c.segment, palette->size() - 1)];
+            col_.dynamics[i].transform = o->hidden || o->dead || o->uid == held_ ? glm::translate(glm::mat4(1), vec3(0, 0, -1e7f))
+                                                                                : objectFrame(*o) * model * c.frame;
+            continue;
+        }
         glm::mat4 model(1); // model-space rigid motion of the segment
         if (const auto jw = jaws_.find(c.uid); jw != jaws_.end()) {
             model = glm::translate(glm::mat4(1), jw->second[size_t(c.jaw)] * (o->joint ? o->joint->position : 0.0f));
@@ -2280,7 +2301,7 @@ void World::poseColliders() {
         poseAnchored();
         for (size_t i = 0; i < colliders_.size(); ++i) {
             const auto& c = colliders_[i];
-            if (c.section >= 0 || c.hinge >= 0 || !script_.anchor(c.uid)) continue;
+            if (c.section >= 0 || c.hinge >= 0 || c.instance || !script_.anchor(c.uid)) continue;
             const auto* o = script_.find(c.uid);
             if (const auto palette = o ? script_.pose(*o) : std::nullopt; palette && !palette->empty())
                 col_.dynamics[i].transform = c.intro * (*palette)[std::min<size_t>(c.segment, palette->size() - 1)] * c.frame;
@@ -3147,9 +3168,15 @@ void World::stepPhysics(float dt) {
     std::vector<physics::Scene::Terrain> terrain;
     for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
     physics_.setTerrain(terrain);
-    std::vector<collision::Dynamic> solids; // what loose bodies land on: every collider but their own and the plates'
+    // what loose bodies land on: every collider but their own, the plates' and the instance shapes (shortcut: tru.exe's
+    // class 3 meets bodies through 0x48D540 / 0x48D4C0, not ported: l4_pool's artifact 5488 under the debris it is
+    // pulled off held the debris back; port with OU-PLY-022).
+    std::set<int32_t> instanceIds;
+    for (const auto& c : colliders_)
+        if (c.instance) instanceIds.insert(c.uid);
+    std::vector<collision::Dynamic> solids;
     for (const auto& d : col_.dynamics)
-        if (!looseIds.contains(d.id) && !plates_.contains(d.id) && !heavyIds.contains(d.id)) solids.push_back(d);
+        if (!looseIds.contains(d.id) && !plates_.contains(d.id) && !heavyIds.contains(d.id) && !instanceIds.contains(d.id)) solids.push_back(d);
     physics_.setColliders(solids);
     physicsWater_.clear(); // buoyancy and currents for loose bodies (Scene::setWater, tru.exe 0x6AD070 WaterVolume_UpdateContents)
     for (const auto& m : col_.markup)

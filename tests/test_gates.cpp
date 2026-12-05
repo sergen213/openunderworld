@@ -3833,6 +3833,58 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
         for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, uid) << key.second;
 }
 
+// Research: placed solid objects Lara's collision does not meet (no ObjectBase oflags bit 0x08: collision::kLaraMask,
+// OU-PLY-021), per unit, and the totals: OU_LARA_SOLID_SURVEY=1 (or a unit name: that unit, every shape and where it is).
+TEST(ProgressionReal, LaraSolidSurvey) {
+    const char* only = std::getenv("OU_LARA_SOLID_SURVEY");
+    if (!gameDir() || !only) GTEST_SKIP();
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    std::set<int32_t> seen;
+    size_t meets = 0, passes = 0, partly = 0;
+    for (const auto& unit : unitNames(bf)) {
+        if (std::string_view(only) != "1" && unit != only) continue;
+        std::unique_ptr<game::World> w;
+        try {
+            w = std::make_unique<game::World>(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), unit, anims);
+        } catch (const std::exception&) { continue; }
+        w->script().setBigfile(&bf);
+        w->onCinematic = [](const std::string&, bool) {};
+        w->tick({});
+        std::map<int32_t, std::pair<int, int>> solid; // uid -> object shapes Lara meets, shapes she passes
+        for (const auto& d : w->collision().dynamics) {
+            uint8_t m = 0;
+            for (const auto& f : d.shape->faces) m |= f.mask;
+            if (!(m & physics::kObjectMask)) continue;
+            const bool hers = m & collision::kPlayerRayObjectMask;
+            (hers ? solid[d.id].first : solid[d.id].second)++;
+            if (std::string_view(only) != "1")
+                std::printf("shape %d %s at %.0f %.0f %.0f mask 0x%02x %s\n", d.id, w->script().find(d.id) ? w->script().find(d.id)->name.c_str() : "?",
+                            d.transform[3].x, d.transform[3].y, d.transform[3].z, m, hers ? "meets" : "passes");
+        }
+        for (const auto& [uid, s] : solid) {
+            const auto* o = w->script().find(uid);
+            if (!o || o->unit != unit || !seen.insert(uid).second) continue;
+            (s.second == 0 ? meets : s.first == 0 ? passes : partly)++;
+            if (s.second) std::printf("%s %s %d %s\n", s.first ? "partly" : "passes", unit.c_str(), uid, o->name.c_str());
+        }
+        if (std::string_view(only) != "1")
+            for (const auto& o : w->script().objects()) {
+                const auto bytes = o.unit == unit ? bf.read("pc-w\\" + o.name + ".drm") : std::nullopt;
+                if (!bytes) continue;
+                physics::ObjectPhysics p;
+                try { p = physics::loadObjectPhysics(cdc::parseDrm(std::vector<uint8_t>(*bytes))); } catch (const std::exception&) { continue; }
+                int segs = 0;
+                for (int seg = 0; seg < int(p.segments.size()); ++seg) segs += physics::solidShape(p, seg) != nullptr;
+                std::printf("object %d %s oflags 0x%08x solid segments %d at %.0f %.0f %.0f\n", o.uid, o.name.c_str(), p.oflags, segs, o.pos.x, o.pos.y, o.pos.z);
+                for (const auto& pr : p.prims)
+                    std::printf("  prim seg %d kind %d head %02x %02x %02x %02x pos %.0f %.0f %.0f size %.0f %.0f %.0f r %.0f\n", pr.segment, int(pr.kind),
+                                pr.head[0], pr.head[1], pr.head[2], pr.head[3], pr.pos.x, pr.pos.y, pr.pos.z, pr.size.x, pr.size.y, pr.size.z, pr.radius);
+            }
+    }
+    std::printf("solid objects: %zu Lara meets, %zu she passes through, %zu partly\n", meets, passes, partly);
+}
+
 // Research: every object's rigid-body joint record (limit, motor) and mass: OU_RB_MOTORS=1 (or a name substring).
 TEST(ProgressionReal, RigidBodyMotors) {
     const char* only = std::getenv("OU_RB_MOTORS");
