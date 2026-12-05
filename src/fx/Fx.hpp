@@ -420,7 +420,7 @@ public:
     // sprite 72 m up, ~190 m away).
     float spritesBelowZ = 1e30f;
     void stopOwner(int32_t owner);  // emitters stop, live particles finish, glows fade out, lights end
-    void moveOwner(int32_t owner, const glm::vec3& delta); // its emitters' origins (effects carried by a moving instance)
+    void moveOwner(int32_t owner, const glm::vec3& delta); // its emitters' origins and glows (effects carried by a moving instance)
     bool hasOwner(int32_t owner) const;
     void clear();
     // Instance fade of `owner` (class 7 / command 0x21, instance +0x1B4): 0 drawn .. 1 gone; 0 without one.

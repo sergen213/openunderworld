@@ -35,6 +35,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ou::cdc { class BigfileSet; }
@@ -1290,6 +1291,8 @@ public:
     // The gameplay camera mode the chart's states last asked for (state property 1102, tru.exe message 0x44E ->
     // CameraManager RequestMode 0x5E8210 CameraManager_RequestMode); -1 while it does not drive her or no state asked yet.
     virtual int cameraModeRequest() const { return -1; }
+    // Lara's chart state while it drives her, else -1 (World reads its sensor properties 0x579 / 0x57A / 0x5AA: World::updateSense).
+    virtual int chartState() const { return -1; }
 };
 
 class World {
@@ -1419,14 +1422,27 @@ public:
     };
     Engaged engaged();
     // The interaction icon now (0x70E3B0 Player_UpdateHelperObject, docs/formats/UI.md §11): the instance it marks, the icon object (record +0x54,
-    // 52 fx_saving_grab_prompt) and where its glow is drawn (the icon instance + its glow's (0, 0, 90) in that instance's frame); uid 0 none.
-    // Set at the end of each tick.
+    // 52 fx_saving_grab_prompt) and the icon instance's place: `pos` (record frame origin + offset) and `turn` (the marked instance's rotation,
+    // which the icon instance takes); uid 0 none. Set at the end of each tick.
     struct Prompt {
         int32_t uid = 0;
         uint16_t object = 0;
         vec3 pos{0};
+        glm::mat3 turn{1};
     };
     const Prompt& prompt() const { return prompt_; }
+    // Lara's sensor (tru.exe player +0x854 PlayerSense, docs/formats/UI.md §11.6): the chart state whose properties are in force (0x57A: 0x6ECAF0
+    // PlayerSense_SetTypeEnables, 0x579: 0x6FEDE0 PlayerSense_ActivateShape, 0x5AA: 0x7682F0), -2 none yet; whether category 3 (engagement) scans; the instance
+    // in use (tracker +0x12C), 0 none. legacyChartState: the chart state the legacy controller's state stands for, -1 none.
+    int senseState() const { return senseState_; }
+    bool senseScans() const { return senseScan_; }
+    int32_t inUse() const { return inUse_; }
+    int legacyChartState();
+    int chartStateFor(State st, std::string_view clip, bool walkUp, bool drawn); // legacyChartState of those
+    // Chart state `st`'s sensor properties in force (the state's chain, then the root's: 0x785CC0 ChartAgent_ApplyStateChainProperties): 0x57A's value
+    // and 0x5AA. Null without Lara's chart data.
+    struct SenseRule { int disable = 0; bool lock = false; };
+    std::optional<SenseRule> senseRule(int st);
     // The rope's pull on the Mounted grapple target she is braced against (Objects.cpp); true while it drives a joint.
     bool pullGrappled(const Actions& a);
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
@@ -1434,6 +1450,18 @@ public:
     // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
     Prompt prompt_;
     void updatePrompt();
+    // Each chart state's sensor rule and the states by their anim request's clip, loaded with her chart on first use (null without game data).
+    struct SenseTable {
+        std::vector<SenseRule> rules;              // by chart state
+        std::unordered_map<std::string, int> clips; // lowercased request clip -> the first state requesting it
+    };
+    std::shared_ptr<const SenseTable> senseTable_;
+    bool senseLoaded_ = false, senseScan_ = true;
+    int senseState_ = -2;
+    int32_t inUse_ = 0, engagedUid_ = 0; // engagedUid_: last tick's engaged instance (tracker +0xA0)
+    const SenseTable* senseTable();
+    void updateSense();
+    bool refusesUse(const script::Object& o, const physics::ObjectPhysics& p, const physics::Engagement& e, vec3 centre);
     struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; int section = -1; } pendingUse_; // section: an uber section's record
     // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
     std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e);

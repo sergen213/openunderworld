@@ -93,6 +93,8 @@ struct Engagement {
     uint16_t iconObject = 0;
     vec3 iconOffset{0};
     bool iconLocal = false;
+    // +0x68 clearance: the use is refused when her stand point has no room (0x6F3D40 Engagement_CheckSwitchUseClearance_guess).
+    bool clearance = false;
 };
 struct EngagementSet {
     int32_t id = -1; // selectable by instance message 0x1B1 (scripts' UseEngagementProperties) when 0 < id < 10000

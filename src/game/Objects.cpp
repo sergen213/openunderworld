@@ -1,11 +1,13 @@
 // World <-> src/physics: collision of scripted objects (doors, push blocks) and rigid-body hinge doors.
 // Evidence and inferences: docs/formats/PHYSICS.md.
+#include "game/Chart.hpp"
 #include "game/Game.hpp"
 #include "script/Vm.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <bit>
 #include <chrono>
 
@@ -2457,8 +2459,9 @@ std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section
 // (0x715DD0 Lara_GetEngageQueryPoints on Lara's sensor list, player +0x854: +0x6C hurdleClass entries of 0x60, the last active one of category 3): her
 // position + z0, then two more `step` apart, z0 = the shape's +0x10 x 3.1605 and step = its +0x20 height x 3.1605 / 2 (a type
 // 1 shape; others: one point). Wine (prologue and l4_traprooms, standing): the active category-3 shape is {+0x10 -25,
-// +0x14 unk14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). [U] Two more category-3
-// shapes ({-125, 160, 250}, {150, 60, 90}) were inactive there: crouching / hanging ones, not used.
+// +0x14 unk14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). The other category-3 shapes ({-125, 160, 250} in the
+// swimming and S101 / S107 / S159 states, {150, 60, 90} in S617 / S629) are made active by chart property 0x579 (0x6FEDE0) [O data]. [I] Ours keeps the
+// standing shape's points in every state (the swimming interactions are placed for them: ProgressionReal.EyeDoorSolvedByItsHandles).
 bool World::engages(const script::Object& o, const physics::Engagement& e) {
     const auto* p = objectPhysics(o.name);
     const auto skin = graphSkin(script_, o);
@@ -2520,8 +2523,10 @@ const physics::ObjectPhysics* World::modelPhysics(const script::Object& o, uint3
 // one of them or, empty-handed, carries one in her object slots: 0x6F3BB0 Player_FindCarriedObject — the Thor mechanisms name g_gauntletleft,
 // g_gauntletright or g_belt) and one of her points is inside. Between
 // instances (0x704480 Engage_CompareCandidates) the record frame's position with the lower |angle off her facing| / pi + (its horizontal
-// distance^2 / the larger of the two) wins; ties keep the first. [I] Not modelled: the overlap list the instances come
-// from (sensor +0x7C, category 3) and the line-of-sight check (0x6E7300 Engage_CheckLineOfSight) for kinds other than 5 and 8.
+// distance^2 / the larger of the two) wins; ties keep the first. A pick 0x704730 refuses is dropped (World::refusesUse). [I] Not modelled: the instances come
+// from her sensor's category-3 records (0x711D00 PlayerSense_ScanInstances: range cone, line of sight, a moving body's speed; docs/formats/UI.md §11.6: ported,
+// it lost interactions the progression tests reach, the l4_ragnarok_room jaguar key's centre lies under the floor her ray meets) and the line-of-sight check
+// (0x6E7300 Engage_CheckLineOfSight) for kinds other than 5 and 8.
 World::Engaged World::engaged() {
     const auto& s = player_.state();
     const auto* held = held_ ? script_.find(held_) : nullptr;
@@ -2545,15 +2550,24 @@ World::Engaged World::engaged() {
             if (const auto* o = script_.find(uid); o && std::ranges::find(names, o->name) != names.end()) return true;
         return carriesNeeded(names, nullptr, script_.playerObjects());
     };
+    const physics::ObjectPhysics* bestPhys = nullptr;
+    vec3 bestCentre(0);
     const auto consider = [&](int32_t uid, int section, const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e,
                               const std::vector<glm::mat4>* skin = nullptr) {
         if (!admits(e) || !engagesAt(p, frame, e, skin)) return false;
-        const vec3 origin(recordFrame(p, frame, e, skin)[3]);
+        const glm::mat4 rf = recordFrame(p, frame, e, skin);
+        const vec3 origin(rf[3]);
         const vec2 at = vec2(origin) - vec2(s.pos);
         const float most = std::max(glm::dot(at, at), glm::dot(bestAt, bestAt));
-        if (!best.uid || score(at, most) < score(bestAt, most))
+        if (!best.uid || score(at, most) < score(bestAt, most)) {
             best = {uid, section, &e, origin, glm::mat3(frame) * glm::mat3(p.frame(0).value_or(glm::mat4(1)))}, bestAt = at;
+            bestPhys = &p, bestCentre = vec3(rf * glm::vec4(e.centre, 1));
+        }
         return true; // the instance's first engaging record, whether it won or not
+    };
+    // After an instance's records 0x704730 Engagement_StartSwitchUse runs on the pick so far and may refuse it (World::refusesUse; the scan goes on from none).
+    const auto settle = [&](const script::Object& o, const physics::Engagement* before) {
+        if (best.record != before && best.uid == o.uid && refusesUse(o, *bestPhys, *best.record, bestCentre)) best = {}, bestAt = vec2(0);
     };
     for (const auto& o : script_.objects()) {
         if (o.dead || o.hidden || o.uid == held_ || std::ranges::find(stowed_, o.uid) != stowed_.end()) continue;
@@ -2563,8 +2577,10 @@ World::Engaged World::engaged() {
                 const auto* p = set ? uberSectionPhysics(o, i) : nullptr;
                 const auto frame = p ? uberSectionFrame(o, i) : std::nullopt;
                 if (!frame) continue;
+                const auto* before = best.record;
                 for (const auto& e : set->records)
                     if (consider(o.uid, int(i), *p, *frame, e)) break;
+                settle(o, before);
             }
             continue;
         }
@@ -2572,6 +2588,7 @@ World::Engaged World::engaged() {
         if (!p || p->engagements.empty()) continue;
         const glm::mat4 frame = glm::translate(glm::mat4(1), o.offset) * introModel(o) * o.body;
         const auto skin = graphSkin(script_, o);
+        const auto* before = best.record;
         bool done = false;
         for (const auto& set : p->engagements) {
             if (o.engagement > 0 && set.id != o.engagement) continue;
@@ -2579,26 +2596,145 @@ World::Engaged World::engaged() {
                 if ((done = consider(o.uid, -1, *p, frame, e, skin ? &*skin : nullptr))) break;
             if (done) break;
         }
+        settle(o, before);
     }
     return best;
 }
 
 // tru.exe 0x70E3B0 Player_UpdateHelperObject on the scan's pick (0x719520 Lara_FindEngagementRecord, every frame from 0x7228E0 Lara_Update): the icon object of the
 // engaged record (+0x54) at the record frame's origin + its +0x58 offset (turned by the instance's segment 0 when +0x64), none while the
-// engaged instance is the one in use (tracker +0x12C, state property 0x5AA: 0x7682F0) or "Meta Icons" is off (0x70CC50 PlayerHelperObject_Spawn on game state
-// +0x3EFB0). The born icon takes the instance's rotation [O Wine] and its glow sits (0, 0, 90) up in that frame (fx_saving_grab_prompt glows 0 / 1).
-// [I] the states: ours has no chart property 0x5AA nor tru's per-state sensor shapes; the scan runs on the ground and swimming
-// states that move her freely (and can press Interact), "in use" is a Use / Block / Melee clip or the walk-up to a switch.
+// engaged instance is the one in use (tracker +0x12C, World::updateSense) or "Meta Icons" is off (0x70CC50 PlayerHelperObject_Spawn on game state
+// +0x3EFB0). The born icon takes the instance's rotation [O Wine]; its glow sits (0, 0, 90) up in that frame (fx_saving_grab_prompt glows 0 / 1).
+// 0x719520 runs the scan only while +0x12C is 0, over the category-3 records of her sensor: none while the chart state's 0x57A turned category 3
+// off (World::updateSense).
 void World::updatePrompt() {
     prompt_ = {};
-    const State st = player_.state().state;
-    static constexpr State kScan[] = {State::Idle, State::Walk, State::Run, State::Stop, State::Turn, State::Crouch,
-                                      State::SwimTread, State::SwimSurface, State::SwimUnder};
-    if (!script_.experience().metaIcons || pendingUse_.uid || std::ranges::find(kScan, st) == std::end(kScan)) return;
-    const Engaged e = engaged();
-    if (!e.record || !e.record->iconObject) return;
-    const vec3 at = e.origin + (e.record->iconLocal ? e.turn * e.record->iconOffset : e.record->iconOffset);
-    prompt_ = {e.uid, e.record->iconObject, at + e.turn * vec3(0, 0, 90)};
+    updateSense();
+    const Engaged e = inUse_ || !senseScan_ ? Engaged{} : engaged();
+    engagedUid_ = inUse_ ? inUse_ : e.uid;
+    if (!script_.experience().metaIcons || !e.record || !e.record->iconObject) return;
+    prompt_ = {e.uid, e.record->iconObject, e.origin + (e.record->iconLocal ? e.turn * e.record->iconOffset : e.record->iconOffset), e.turn};
+}
+
+// Lara's sensor shapes and each chart state's sensor properties in force, from her chart (lara.drm player data) [O data].
+const World::SenseTable* World::senseTable() {
+    if (senseLoaded_) return senseTable_.get();
+    senseLoaded_ = true;
+    const auto* bf = script_.bigfile();
+    const auto c = bf ? chart::loadCharts(*bf) : std::nullopt;
+    if (!c) return nullptr;
+    auto t = std::make_shared<SenseTable>();
+    const auto& d = c->player;
+    // 0x785CC0 ChartAgent_ApplyStateChainProperties: the most derived state's value, the root's chain last
+    const auto inForce = [&](int st, uint16_t id) -> const chart::Property* {
+        for (int s = st;;) {
+            int top = s;
+            for (const chart::State* x = d.state(s); x; x = d.state(x->parent)) {
+                top = int(x - d.states.data());
+                for (const auto& p : x->props)
+                    if (p.id == id) return &p;
+            }
+            if (!d.state(d.root) || d.root == top) return nullptr;
+            s = d.root;
+        }
+    };
+    for (size_t i = 0; i < d.states.size(); ++i) {
+        SenseRule r;
+        if (const auto* p = inForce(int(i), 0x57A)) r.disable = int(int32_t(p->raw));
+        if (const auto* p = inForce(int(i), 0x5AA)) r.lock = c->propBool(*p);
+        t->rules.push_back(r);
+        const auto& st = d.states[i];
+        if (st.request >= 0 && size_t(st.request) < c->requests.size()) {
+            std::string clip = c->requests[size_t(st.request)].clip;
+            std::ranges::transform(clip, clip.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+            t->clips.emplace(std::move(clip), int(i));
+        }
+    }
+    senseTable_ = std::move(t);
+    return senseTable_.get();
+}
+
+std::optional<World::SenseRule> World::senseRule(int st) {
+    const SenseTable* t = senseTable();
+    if (!t || st < 0 || size_t(st) >= t->rules.size()) return std::nullopt;
+    return t->rules[size_t(st)];
+}
+
+// The chart state the legacy controller's state stands for [I: a mapping, ours plays no chart]: the walk-up to a use S1390 (its chain's
+// S1389 sets 0x5AA; tru.exe's walk-up states, 0x72CB70 / 0x738F50), a use S1411 (Wine l3_main_bedroom switch 4525: S1411 with +0x12C set),
+// ground locomotion with a weapon drawn the combat stance S718 combat_idle, else the first state whose anim request plays her clip; -1 when
+// none does (the last state's properties stay in force, as tru.exe's do between changes).
+int World::legacyChartState() {
+    const auto& s = player_.state();
+    return chartStateFor(s.state, s.clip, pendingUse_.uid != 0, combat_.drawn);
+}
+
+int World::chartStateFor(State st, std::string_view clip, bool walkUp, bool drawn) {
+    if (walkUp) return 1390;
+    if (st == State::Use) return 1411;
+    const State ground[] = {State::Idle, State::Walk, State::Run, State::Stop, State::Turn};
+    if (drawn && std::ranges::find(ground, st) != std::end(ground)) return 718;
+    const SenseTable* t = senseTable();
+    if (!t) return -1;
+    std::string c(clip);
+    std::ranges::transform(c, c.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+    const auto it = t->clips.find(c);
+    return it == t->clips.end() ? -1 : it->second;
+}
+
+// On entering a chart state its sensor properties' handlers run (0x785E70 ChartAgent_ApplyProperties): 0x57A -> 0x6ECAF0 PlayerSense_SetTypeEnables (value 0 turns
+// categories 1-4 on, value t (1-3) turns category t off, 4 all off, so category 3 stays as it was under value 1), 0x579 -> 0x6FEDE0 PlayerSense_ActivateShape
+// (the category-3 shape whose range / cone / height and query points count), 0x5AA -> 0x7682F0 (true: the engaged instance becomes the one in use, tracker
+// +0x12C = +0xA0; false: none) [O disassembly]. The driving chart's state when it drives her, else legacyChartState. [I] A state re-entered without a
+// change (transition flag 4) does not run them again.
+void World::updateSense() {
+    const SenseTable* t = senseTable();
+    if (!t) return;
+    // interactions stay the controller's in either traversal (PlayerDriver): their states map as legacy ones
+    int st = driver_ && !pendingUse_.uid && player_.state().state != State::Use ? driver_->chartState() : -1;
+    if (st < 0) st = legacyChartState();
+    if (st < 0 || st == senseState_ || size_t(st) >= t->rules.size()) return;
+    senseState_ = st;
+    const SenseRule& r = t->rules[size_t(st)];
+    if (r.disable == 0) senseScan_ = true;
+    else if (r.disable == 3 || r.disable == 4) senseScan_ = false;
+    inUse_ = r.lock ? (inUse_ ? inUse_ : engagedUid_) : 0;
+}
+
+namespace {
+// A player ray (0x493330 COLLIDE_RayQuery, flags 0x2C19E7: one-sided) from a to b, through instance `skip`'s own shapes; the hit owner (0 terrain), nullopt clear.
+std::optional<int32_t> rayOwner(const collision::CollisionMesh& col, vec3 a, vec3 b, int32_t skip) {
+    for (int guard = 0; guard < 8; ++guard) {
+        const vec3 d = b - a;
+        const float len = glm::length(d);
+        if (len < 1e-3f) return std::nullopt;
+        const auto h = col.playerRayOneSided(a, d / len, len);
+        if (!h) return std::nullopt;
+        const int32_t owner = h->dynamic >= 0 && size_t(h->dynamic) < col.dynamics.size() ? col.dynamics[size_t(h->dynamic)].id : 0;
+        if (!skip || owner != skip) return owner;
+        a += d / len * (h->t + 0.1f);
+    }
+    return std::nullopt;
+}
+} // namespace
+
+// 0x704730 Engagement_StartSwitchUse refuses the pick (tracker cleared): kinds 1 and 2 when 0x6F4740 Engagement_ComputeStandPoint finds no usable physics body of the
+// instance [I: ours counts its primitives; 0x6E73C0's per-body flags +0x1E / +0x40 / +0x34 are not read]; and a record with +0x68 and pose type 3 or 2 when her stand point
+// (0x703B50's, World::usePose) has no room (0x6F3D40 Engagement_CheckSwitchUseClearance_guess): at the record centre's height, a ray from the instance's position past the stand
+// point by her proxy's radius + 15.8 (79.01 + 15.8025), then two rays from the stand point that long to either side, meeting anything but the instance [O decomp].
+bool World::refusesUse(const script::Object& o, const physics::ObjectPhysics& p, const physics::Engagement& e, vec3 centre) {
+    if ((e.kind == 1 || e.kind == 2) && p.prims.empty()) return true;
+    if (!e.clearance || (e.poseType != 3 && e.poseType != 2)) return false;
+    const auto pose = usePose(o, e);
+    if (!pose) return false;
+    const float z = centre.z, reach = 79.01f + 15.8025f; // havok proxy +0x65C radius (Wine)
+    const vec3 from(vec2(objectFrame(o)[3]), z), stand(vec2(pose->pos), z);
+    const vec2 h = vec2(stand - from);
+    if (glm::dot(h, h) < 1e-8f) return false;
+    const vec3 dir(glm::normalize(h), 0);
+    if (rayOwner(col_, from, stand + dir * reach, o.uid)) return true;
+    const vec3 side = glm::normalize(glm::cross(dir, vec3(0, 0, 1)));
+    return rayOwner(col_, stand, stand + side * reach, o.uid) || rayOwner(col_, stand, stand - side * reach, o.uid);
 }
 
 std::vector<vec3> World::engagementCentres(int32_t uid, int kind) {

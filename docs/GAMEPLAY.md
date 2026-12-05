@@ -3491,7 +3491,7 @@ the revisit spawner, water, the rear tyre's burnout smoke.
 ## Interactions: switches, push blocks, pickups (src/game/Objects.cpp `useSwitchClip`, Player `use` / `grip`)
 
 The interaction icon (a hand, the pad's Y on a gamepad) over whatever she would interact with: docs/formats/UI.md §11
-(`World::prompt`, drawn by `ui::Hud::prompt`).
+(`World::prompt`, the fx_saving_grab_prompt glow run by ou-game; shown / hidden by her chart state: §11.6).
 
 Where Lara's clips are [O] (animation lists, 2026-11-05 survey of every objectlist.txt switch / lever / button / pickup /
 door / block object; Lara's clips = 113-track animations on her skeleton):

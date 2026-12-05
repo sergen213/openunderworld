@@ -50,8 +50,6 @@ struct Art {
 
 // Field camera viewfinder in the atlas (g_binoculars.drm texture 649): translucent black frame, zoom - / + marks.
 inline constexpr uint32_t kViewfinder = 649;
-// The interaction icon's textures (pc-w\fx_saving_grab_prompt.drm, 128 x 128): 344 the pad's Y, 345 the hand (docs/formats/UI.md §11).
-inline constexpr uint32_t kPromptPad = 344, kPromptHand = 345;
 
 // Parses the font DTP section (exposed for tests).
 std::optional<Font> parseFont(const cdc::Drm& drm, uint32_t dtpId, std::string* why = nullptr);

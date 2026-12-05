@@ -5692,7 +5692,7 @@ TEST(GameReal, LaraPlaysInteractionClips) {
 // The interaction icon (docs/formats/UI.md §11, tru.exe 0x70E3B0 Player_UpdateHelperObject): fx_saving_grab_prompt over the record Lara engages.
 // tru.exe under Wine (InteractIcon13 s3 / s2): l3_main_bedroom switch 4525 — the icon instance at the switch + (-9.5, 0, 726.9)
 // (record +0x58 (-3, 0, 230) cm, world axes) from in front and from its +Y side, none from its -Y side; l1_baldrs_sideroom urn 94
-// (uber, `ar_pt_weightbreak_reward`) — at the urn + (0, 0, 237.1) (75 cm, local) from 150 to its -Y. The glow is 90 above that.
+// (uber, `ar_pt_weightbreak_reward`) — at the urn + (0, 0, 237.1) (75 cm, local) from 150 to its -Y.
 TEST(GameReal, InteractionIconMarksTheEngagedObject) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -5715,7 +5715,7 @@ TEST(GameReal, InteractionIconMarksTheEngagedObject) {
         EXPECT_EQ(pr.object, 52) << "fx_saving_grab_prompt";
         EXPECT_NEAR(pr.pos.x, at.x - 9.5f, 3.0f);
         EXPECT_NEAR(pr.pos.y, at.y, 3.0f);
-        EXPECT_NEAR(pr.pos.z, at.z + 726.9f + 90.0f, 3.0f);
+        EXPECT_NEAR(pr.pos.z, at.z + 726.9f, 3.0f);
         EXPECT_EQ(stand(at + vec3(141, 31, 0), glm::pi<float>()).uid, 4525) << "Wine xp2";
         EXPECT_NE(stand(at + vec3(5, -247, 0), glm::half_pi<float>()).uid, 4525) << "Wine ym: none";
         EXPECT_EQ(stand(at + vec3(700, 0, 0), glm::pi<float>()).uid, 0) << "out of range";
@@ -5749,7 +5749,38 @@ TEST(GameReal, InteractionIconMarksTheEngagedObject) {
         ASSERT_EQ(pr.uid, 94);
         EXPECT_EQ(pr.object, 52);
         EXPECT_NEAR(glm::length(glm::vec2(pr.pos - urn)), 0.0f, 3.0f);
-        EXPECT_NEAR(pr.pos.z, urn.z + 237.1f + 90.0f, 3.0f);
+        EXPECT_NEAR(pr.pos.z, urn.z + 237.1f, 3.0f);
+    }
+}
+
+// The icon's show / hide rule is the chart's sensor properties (0x57A / 0x5AA, World::updateSense): the legacy controller's states map to chart
+// states whose properties agree with the ones the chart is in for that stance [O data: lara.drm chart; Wine S39 / S40 standing, S82 crouching, S1411 using].
+TEST(GameReal, InteractionSensorRuleAgreesWithTheChart) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{-8581, -8297, 1767}, 2.965f})();
+    const auto shows = [&](int st) {
+        const auto r = w->senseRule(st);
+        return r && r->disable != 3 && r->disable != 4 && !r->lock;
+    };
+    using S = game::State;
+    struct Case { const char* what; S st; const char* clip; bool walkUp, drawn; int chart; bool shown; };
+    const Case cases[] = {
+        {"stand", S::Idle, "ng_idle", false, false, 40, true},
+        {"crouch", S::Crouch, "crouch_Idle", false, false, 82, true},
+        {"beam", S::Beam, "bbeam_idle", false, false, 491, true},
+        {"perch", S::Perch, "perch_attach_ground", false, false, 831, true},
+        {"ledge (bad attach)", S::Hang, "ledgeb_bad_attach_M", false, false, 566, false},
+        {"combat", S::Idle, "ng_idle", false, true, 718, false},
+        {"wall hug", S::WallHug, "Wall_Hug_Idle", false, false, 1235, false},
+        {"switch walk-up", S::Walk, "ng_walk", true, false, 1390, false},
+        {"switch use", S::Use, "use:2441", false, false, 1411, false},
+    };
+    for (const auto& c : cases) {
+        const int legacy = w->chartStateFor(c.st, c.clip, c.walkUp, c.drawn);
+        ASSERT_GE(legacy, 0) << c.what;
+        EXPECT_EQ(shows(legacy), shows(c.chart)) << c.what << ": legacy S" << legacy << " vs chart S" << c.chart;
+        EXPECT_EQ(shows(c.chart), c.shown) << c.what;
     }
 }
 
