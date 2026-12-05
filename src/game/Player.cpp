@@ -3457,6 +3457,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     else if (s_.clip != "ng_sprint_to_exhaust" && s_.clip != "ng_run_exhaust" && !swimExhaustedClip(s_.clip))
         s_.sprintUsed = std::max(0.0f, s_.sprintUsed - dt);
     s_.regrabCooldown = std::max(0.0f, s_.regrabCooldown - dt);
+    advanceGrappleUpper(dt);
     // Chimney jumps (WallJump.cpp): where a jump takes off, and the count of wall jumps in a row, which tru.exe's
     // chart keeps while the jump group's action 917 stays active (the jump flights and the wall-jump states) [I: read
     // from the states' action lists].
@@ -4856,6 +4857,7 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
 void Player::drive(const DriveStep& d, float dt) {
     s_.fallHeight = 0;
     s_.regrabCooldown = std::max(0.0f, s_.regrabCooldown - dt);
+    advanceGrappleUpper(dt);
     // Sprint stamina as Player::tick runs it (the chart reads it through condition 0x205 and nodes 46 / 99) [I: tru.exe's
     // stamina actions 0x74FD70 SprintStamina_CanSprint are not ported].
     if (s_.clip == "sprint_loop") s_.sprintUsed += dt;

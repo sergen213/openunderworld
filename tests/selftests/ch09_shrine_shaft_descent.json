@@ -137,8 +137,8 @@
         },
         {
           "probe": "step.drop",
-          "min": 2000,
-          "note": "the rope paid out (Interact + back) from the catch at z -6011: measured 2426 by y 57700, the forward swing's end over the floor"
+          "min": 1800,
+          "note": "the rope paid out (Interact + back) from the catch at z -6011: measured 1904 by y 57700, the forward swing's end over the floor (2426 before her body followed the paid-out rope with tru.exe's lag, Wine chapel take: 611 in 0.8 s against the data's 1233 units/s)"
         }
       ]
     },

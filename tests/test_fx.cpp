@@ -11,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <regex>
 #include <algorithm>
 #include <memory>
 
@@ -573,6 +574,68 @@ TEST(FxReal, PrologueFireScreenFilter) {
     EXPECT_FLOAT_EQ(out.amountC, 1.0f);
     s.screenFilter({-4257, 7552, 668}, {-4263, 6291, 87}, out); // fire_corridor_far: none
     EXPECT_FALSE(out.active());
+}
+
+// fx_fire's alpha-0 carrier particles (defs 4, 7, 12, 23, 24, 25: def +0x14A = 0x41, birth mode 1) run their def +0x150 event list
+// as they are born (0x540B80 -> 0x537E90 Fx_SpawnEmitterInstance): sparks defs 26-29 and filters 1 / 2 (EFFECTS.md "Prologue effect
+// inventory": tru.exe held 82-89 sparks in view at the corridor end).
+TEST(FxReal, PrologueFireCarriersStartSparksAndFlicker) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_main_bedroom.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.name == "FXPointSet50069"; });
+    ASSERT_NE(it, sets.end());
+    const auto& fire = *it->fx;
+    ASSERT_GE(fire.particles.size(), 30u);
+    const auto& carrier = fire.particles[4];
+    EXPECT_EQ(carrier.birthMode(), 1);
+    ASSERT_EQ(carrier.birthEvents.size(), 1u); // list 6690: part[29]
+    EXPECT_EQ(carrier.birthEvents[0].cmd.type, 3);
+    EXPECT_EQ(carrier.birthEvents[0].cmd.a1, 29);
+    ASSERT_EQ(fire.particles[25].birthEvents.size(), 1u); // list 6696: filter 1
+    EXPECT_EQ(fire.particles[25].birthEvents[0].cmd.type, 0xB);
+    EXPECT_EQ(fire.particles[25].birthEvents[0].cmd.a1, 1);
+    EXPECT_TRUE(fire.particles[0].birthEvents.empty());
+    fx::System s;
+    for (size_t i = 0; i < sets.size(); ++i) s.startPointSet(sets[i], glm::mat4(1), 0x40000000 | int32_t(i));
+    const std::regex sparks(R"( particle 2[6-9] (\d+))"), flicker(R"( filter [12] (\d+))");
+    int sparkMax = 0, flickers = 0;
+    for (int k = 0; k < 600; ++k) {
+        s.tick({-4232.6f, 2380.0f, 563.5f}); // the corridor-end camera
+        const std::string inv = s.inventory();
+        int n = 0;
+        for (std::sregex_iterator m(inv.begin(), inv.end(), sparks), e; m != e; ++m) n += std::stoi((*m)[1]);
+        sparkMax = std::max(sparkMax, n);
+        if (std::regex_search(inv, flicker)) ++flickers;
+    }
+    EXPECT_GT(sparkMax, 20);
+    EXPECT_GT(flickers, 0);
+}
+
+// A timed emitter lives def +0x44 60 Hz ticks (0x538640 Fx_UpdatePrimLifetime): fx_fire spark def 29 (rate 10, duration 5)
+// sheds 10 x 0.5 x 5 = 25 sparks, as Wine's pools show (at most 24 live per emitter), not 50. Flames and smoke grow:
+// their key sizes add up (+0x88 & 8), sparks' do not.
+TEST(FxReal, PrologueSparkBurstSizeAndRelativeFlameKeys) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_main_bedroom.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.name == "FXPointSet50069"; });
+    ASSERT_NE(it, sets.end());
+    EXPECT_TRUE(it->fx->particles[0].relativeSizes);
+    EXPECT_FALSE(it->fx->particles[29].relativeSizes);
+    fx::System s;
+    ASSERT_TRUE(s.start(it->fx, 29, glm::translate(glm::mat4(1), glm::vec3(0, 1000, 0)), -2));
+    const std::regex sparks(R"( particle 29 (\d+))");
+    int most = 0;
+    for (int k = 0; k < 20; ++k) {
+        s.tick({0, 0, 0});
+        const std::string inv = s.inventory();
+        if (std::smatch m; std::regex_search(inv, m, sparks)) most = std::max(most, std::stoi(m[1]));
+    }
+    EXPECT_GE(most, 20);
+    EXPECT_LE(most, 26);
 }
 
 // The prologue smoke (material 6946, ShaderLib 655 reads InstanceParams c133 / c135) is a lit sprite: its emitter's light
@@ -1366,4 +1429,29 @@ TEST(Fx, ClipEventSpansNewClipAtZeroAndWrappedObjectLoop) {
     const auto r = ou::fx::clipEventSpans(0.5, dt, dur, true, 0.0);
     EXPECT_EQ(fired(r, 0), 1);
     EXPECT_EQ(fired(r, 16), 0);
+}
+
+// OU-REN-016: l3_bedroom_hall point set 50099's points store translation w = 0; tru.exe 0x53F200 FX_StartPointSetInstance adds the unit
+// offset to them anyway (Wine stair capture: its flames burn at x = -7105, the relocated line), so the flames follow the unit offset.
+TEST(FxReal, PointSetFlamesFollowTheUnitOffset) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_bedroom_hall.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.id == 50099; });
+    ASSERT_NE(it, sets.end());
+    const glm::vec3 offset(449.2f, 49.5f, 23.9f); // the hall's relocation against l3_main_bedroom (tru: 10073 - 9623.8, ...)
+    fx::System s;
+    ASSERT_GT(s.startPointSet(*it, glm::translate(glm::mat4(1), offset), 1), 0);
+    render::Camera cam; // 1500 units in front of the line, looking +X at it (the fire defs only emit within ~8700 of the camera)
+    cam.position = {-8600, -9000, 2300};
+    for (int t = 0; t < 120; ++t) s.tick(cam.position);
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    ASSERT_FALSE(v.empty());
+    double x = 0;
+    for (const auto& q : v) x += q.pos[0];
+    // The points' x (-7551 / -7558) + the offset, not the raw x; the quads sit up to ~63 nearer the camera (depth bias -63).
+    EXPECT_NEAR(x / double(v.size()), -7555.0 + offset.x, 120.0);
 }

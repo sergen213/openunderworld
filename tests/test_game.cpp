@@ -1174,9 +1174,9 @@ TEST(GameReal, LaraClipsAndRootMotion) {
     size_t weaponClips = 0;
     for (int i = 0; i < game::kWeaponCount; ++i) weaponClips += game::weaponClipNames(game::Weapon(i)).size();
     // + the close-combat / carry clips + grenade throw + the five switch use clips (use:2441 / 2605 / 2671 / 2608 / 4129)
-    // + g_grapple's three upper-body clips (lara_equip, lara_target4, lara_idle4)
+    // + g_grapple's four upper-body clips (lara_equip, lara_target4, lara_idle4, lara_unequip)
     EXPECT_EQ(anims.clips.size(),
-              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 3);
+              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 4);
     for (const auto name : game::kMeleeClipNames) EXPECT_TRUE(anims.find(name)) << name;
     EXPECT_TRUE(anims.find("use:2605")) << "obj_pull_lever";
     EXPECT_GE(anims.skeleton.bones.size(), 116u);
@@ -7253,7 +7253,13 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     ASSERT_EQ(w.player().state().state, State::GrappleThrow);
     EXPECT_NE(w.player().hookAt(), w.player().state().grappleAnchor) << "the hook is still in her hand";
     int held = 1;
-    for (; held < 60 && w.player().state().state == State::GrappleThrow; ++held) w.tick({});
+    bool recoil = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 -> 0x6F1030, 0.4 s)
+    for (; held < 60 && w.player().state().state == State::GrappleThrow; ++held) {
+        w.tick({});
+        if (const auto u = w.player().grappleUpper(); w.player().state().grappleRecoil >= 0 && u.clip)
+            recoil = recoil || std::abs(u.clip->durationSeconds() - 0.4) < 0.01;
+    }
+    EXPECT_TRUE(recoil);
     EXPECT_NEAR(held, 18, 2) << "press to attach";
     EXPECT_EQ(w.player().state().clip, "grapple_idle");
     // into the gap with the rope, then let it swing
@@ -7271,6 +7277,7 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
         w.tick(fixedCamera(w, {}, west));
         const auto& s = w.player().state();
         ASSERT_EQ(s.state, State::GrappleSwing) << "tick " << i;
+        ASSERT_EQ(w.cameraMode(), 7) << "hanging on the rope: tru.exe's rope camera (S383 / S397 property 1102)";
         if (vx < 0 && s.vel.x >= 0) turns.push_back(i);
         vx = s.vel.x;
     }
@@ -7282,6 +7289,54 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     const float rope0 = w.player().state().ropeLength;
     for (int i = 0; i < 48; ++i) w.tick(fixedCamera(w, slide, west));
     EXPECT_NEAR(w.player().state().ropeLength - rope0, 1232.6f * 0.8f, 10.0f) << "slide";
+    // letting go plays g_grapple lara_unequip on the upper body (upper chart event 271 -> S73, 0.267 s)
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    ASSERT_EQ(w.player().state().grappleUid, 0);
+    const auto u = w.player().grappleUpper();
+    ASSERT_TRUE(u.clip);
+    EXPECT_NEAR(u.clip->durationSeconds(), 8.0 / 30.0, 0.01);
+}
+
+// Roped on the ground the stick pushed away from the anchor first plays a step on the spot (S722 T1425 -> S721
+// grapple_idle_turn) before she walks; on a wall, reversing the run plays the turn round (S356 T442 -> S358
+// grapple_rappel_left_turn_right, property 0x2DA: no gravity) before the run the other way.
+TEST(GameReal, GrappleRopedStepAndWallTurn) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    {
+        CollisionMesh m;
+        addFloor(m, -3000, -3000, 3000, 3000, 0);
+        m.build();
+        game::World w(std::move(m), anims, game::Spawn{{0, 0, 0}, 0});
+        w.attachGrapple({1500, 0, 1500}, 1);
+        for (int i = 0; i < 60 && w.player().state().state == State::GrappleThrow; ++i) w.tick(fixedCamera(w, {}, 0));
+        ASSERT_EQ(w.player().state().clip, "grapple_idle");
+        w.tick(fixedCamera(w, forward(-1), 0));
+        EXPECT_EQ(w.player().state().clip, "grapple_idle_turn");
+        EXPECT_LT(glm::length(vec2(w.player().state().pos)), 1.0f) << "on the spot";
+        for (int i = 0; i < 40; ++i) w.tick(fixedCamera(w, forward(-1), 0));
+        EXPECT_EQ(w.player().state().clip, "ng_walk");
+    }
+    CollisionMesh m;
+    addFloor(m, -3000, -3000, 500, 3000, -3000);
+    addBox(m, {500, -3000, -3000}, {800, 3000, 3000}); // wall face x = 500, facing -X
+    m.build();
+    game::World w(std::move(m), anims, game::Spawn{{-300, 0, 0}, 0});
+    w.attachGrapple({480, 0, 1500}, 1, game::GrappleKind::Wall);
+    for (int i = 0; i < 300 && w.player().state().state != State::GrappleRappel; ++i) w.tick({});
+    for (int i = 0; i < 120; ++i) w.tick({});
+    ASSERT_EQ(w.player().state().state, State::GrappleRappel);
+    Actions left, right;
+    left.move.x = -1, right.move.x = 1;
+    for (int i = 0; i < 20; ++i) w.tick(left);
+    ASSERT_EQ(w.player().state().clip, "grapple_rappel_left");
+    w.tick(right);
+    EXPECT_EQ(w.player().state().clip, "grapple_rappel_left_turn_right");
+    for (int i = 0; i < 60; ++i) w.tick(right);
+    EXPECT_EQ(w.player().state().clip, "grapple_rappel_right");
 }
 
 // The shared Q (tru.exe's defaults bind Grapple and Recenter Camera both to key 0x90 = 0x80 + DIK_Q; a user config
