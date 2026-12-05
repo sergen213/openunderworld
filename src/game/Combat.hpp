@@ -343,6 +343,7 @@ struct CombatState {
     std::vector<Shot> shots;  // fired this tick
     uint64_t shotsFired = 0, rng = 0x2545F491u;
     float deathTime = -1;     // seconds since death; -1 alive
+    float fatalLand = 0;      // seconds of a fatal hard landing before the death (Combat::update)
     // Lara's death ragdoll (AnimLibrary::ragdoll), as ai::EnemyState's: 0 none, 1 starting (World builds the bodies at
     // `ragdoll`), 2 simulating, 3 settled; `ragdoll` = each bone's start-segment frame in her model space.
     int ragdollPhase = 0;

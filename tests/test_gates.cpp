@@ -1720,7 +1720,11 @@ TEST(ProgressionReal, HallwayRampsJoint) {
         ASSERT_TRUE(t);
         place(w, t->pos - vec3(0, 0, script::kTestPointHeight), 0, true);
     };
+    const vec3 stand = w.player().state().pos;
     enter(6046);
+    w.tick({});
+    place(w, stand, 0); // back where she stood: the trigger's point is over the hall's drop (the fatal fall's death and
+                        // respawn would land mid-way through the joint's fall)
     for (int i = 0; i < 600 && (*w.uberState(6045))[0] != 2; ++i) w.tick({});
     EXPECT_EQ((*w.uberState(6045))[0], 2u);
     EXPECT_NEAR(w.uberJoint(6045, 0)->x, -948.167f, 3.0f) << "fell to its lower limit"; // Jolt's limit settles within units

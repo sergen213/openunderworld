@@ -624,9 +624,10 @@ tested behaviour happen.
 | `ch20_yggdrasil_reveal` | l7_yggdrasil → l7_yggdrasil_hall01 | section 20 (C20-17, C20-18): volume 8804 from checkpoint 8792, cinematic object 8773 leaves her at checkpoint 8775; the thralls after it met with the hammer |
 
 `tests/selftests/known_gaps/` holds scenarios for behaviour that does not work yet; they fail today and are not
-registered with ctest. Run them by hand; move one up a directory when it passes. Now `grapple_swing_jump_off`
-(OU-GRP-006: tru.exe's lethal leap off the chapel rope; ours hangs ~451 higher without the roped stick take-off).
-Moved up before: `ch18_container_climb` (2026-11-28: the running jump's capsule-entry reach and S289's rush / re-aim
+registered with ctest. Run them by hand; move one up a directory when it passes. None now.
+Moved up before: `grapple_swing_jump_off` (2026-12: the roped stick take-off S752 -> S753, the door that stops the
+swing and the fatal landing's 8 ticks, measured under Wine; its jump_off step is now `grapple_swing`'s),
+`ch18_container_climb` (2026-11-28: the running jump's capsule-entry reach and S289's rush / re-aim
 rule, measured under Wine), `ch13_temple_block_topple`, `ch09_shrine_shaft_descent`, `ch04_column_hall_perches`,
 `ch05_natla_room`, `ch06_hallway_roll` and `ch06_second_shaft_exit`.
 

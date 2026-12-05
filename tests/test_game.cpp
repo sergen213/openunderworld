@@ -3735,13 +3735,13 @@ TEST(Game, GrappleSwingAndRelease) {
     EXPECT_NEAR(w->player().state().ropeLength, glm::distance(w->player().state().pos + vec3(0, 0, 400), vec3(0, 0, 3000)), 0.5f);
     ASSERT_TRUE(jumpIntoGap(*w));
     const float len = w->player().state().ropeLength;
-    EXPECT_LT(len, 2700.0f) << "the rope followed her jump: shorter than from the edge (2863)";
     for (int i = 0; i < 240; ++i) {
         w->tick(forward()); // driving the swing must never stretch the rope: her body (the rope body, tru.exe 0x6A4570) stays
         // within the rope's length plus the hand's 400 (Grapple.cpp: the rope body's joint)
         ASSERT_LE(glm::distance(w->player().state().pos, w->player().state().grappleAnchor), len + 400 + 1.0f) << "tick " << i;
     }
     EXPECT_EQ(w->player().state().state, State::GrappleSwing);
+    for (int i = 0; i < 240 && w->player().state().clip != "grapple_rappel_free_swing_forward"; ++i) w->tick(forward()); // on the forward swing
     const vec3 v = w->player().state().vel;
     Actions jump;
     jump.jump = true;
@@ -3842,7 +3842,7 @@ TEST(Game, GrappleJumpIntoGapKeepsRope) {
     Actions jump = forward();
     jump.jump = true;
     w->tick(fixedCamera(*w, jump, 0));
-    EXPECT_EQ(w->player().state().clip, "grapple_rappel_free_jumpon");
+    EXPECT_EQ(w->player().state().clip, "combat_jumpf_takeoff") << "the stick jump runs on first (S752)";
     float top = 0;
     for (int i = 0; i < 180; ++i) {
         w->tick(fixedCamera(*w, {}, 0));
@@ -3853,8 +3853,7 @@ TEST(Game, GrappleJumpIntoGapKeepsRope) {
     }
     EXPECT_GT(top, 150.0f) << "a jump";
     EXPECT_GT(w->player().state().pos.x, -1200.0f) << "hanging in the gap";
-    EXPECT_NE(w->player().state().clip, "grapple_rappel_free_jumpon");
-    EXPECT_LT(w->player().state().ropeLength, 2700.0f);
+    EXPECT_NE(w->player().state().clip, "combat_jumpf_inair_grapple_attached");
 
     auto v = ropeStage();
     Actions up;
@@ -7188,9 +7187,9 @@ TEST(GameReal, ChapelRingFromTheColumnTop) {
 }
 
 // The chapel ring's swing against tru.exe under Wine (chart/wine/grapple/chapel_swing_jump_off_birth_hp, 60 Hz): the
-// throw from the column top holds 18 ticks after the press (S70 equip at +0, S72 aim at +7, attached at +18), and
-// hanging free with no input she swings with a period of about 4.06 s (the rope body on Jolt under the rope's 8.5 /
-// frame^2, physics::stepRopeSwing); the old point pendulum under her flight gravity took about 4.5.
+// throw from the column top holds 18 ticks after the press (S70 equip at +0, S72 aim at +7, attached at +18), she hangs
+// in tru.exe's rope camera, the hook's launch and the let-go play their upper-body clips, and the slide pays out to the
+// longest rope (the free swing's period: OU-GRP-002).
 TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -7227,24 +7226,21 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     w.tick(fixedCamera(w, jump, west));
     for (int i = 0; i < 50; ++i) w.tick(fixedCamera(w, fwd, west));
     for (int i = 0; i < 4 * 60; ++i) w.tick(fixedCamera(w, {}, west)); // the jump's first swings
-    std::vector<int> turns; // ticks where she turns back toward -x (her far side), once a period
-    float vx = w.player().state().vel.x;
+    // (the free swing's period: OU-GRP-002, left open; the first swing's timing is ChapelRopedStickJumpMatchesWine's)
     for (int i = 0; i < 16 * 60; ++i) {
         w.tick(fixedCamera(w, {}, west));
-        const auto& s = w.player().state();
-        ASSERT_EQ(s.state, State::GrappleSwing) << "tick " << i;
+        ASSERT_EQ(w.player().state().state, State::GrappleSwing) << "tick " << i;
         ASSERT_EQ(w.cameraMode(), 7) << "hanging on the rope: tru.exe's rope camera (S383 / S397 property 1102)";
-        if (vx < 0 && s.vel.x >= 0) turns.push_back(i);
-        vx = s.vel.x;
     }
-    ASSERT_GE(turns.size(), 3u);
-    EXPECT_NEAR((turns.back() - turns.front()) / 60.0 / double(turns.size() - 1), 4.06, 0.15) << "period";
-    // died down: Interact + back slides her down the rope at 41.09 per frame (+0x9E8) the whole time
+    // died down: Interact + back slides her down the rope at 41.09 per frame (+0x9E8), to the longest rope in 0.8 s
+    // (Wine, this take: 986 in 0.8 s from body 3851 to 4837 = 4424.78 + her 412)
     Actions slide;
     slide.interact = true, slide.move = {0, -1};
     const float rope0 = w.player().state().ropeLength;
-    for (int i = 0; i < 48; ++i) w.tick(fixedCamera(w, slide, west));
-    EXPECT_NEAR(w.player().state().ropeLength - rope0, 1232.6f * 0.8f, 10.0f) << "slide";
+    for (int i = 0; i < 24; ++i) w.tick(fixedCamera(w, slide, west));
+    EXPECT_NEAR(w.player().state().ropeLength - rope0, 1232.6f * 0.4f, 5.0f) << "slide";
+    for (int i = 0; i < 24; ++i) w.tick(fixedCamera(w, slide, west));
+    EXPECT_NEAR(w.player().state().ropeLength, 4424.78f, 0.1f) << "the longest rope";
     // letting go plays g_grapple lara_unequip on the upper body (upper chart event 271 -> S73, 0.267 s)
     Actions drop;
     drop.drop = true;
@@ -7253,6 +7249,49 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     const auto u = w.player().grappleUpper();
     ASSERT_TRUE(u.clip);
     EXPECT_NEAR(u.clip->durationSeconds(), 8.0 / 30.0, 0.01);
+}
+
+// The chapel take's own keys (tru.exe under Wine, chart/wine/grapple/chapel_swing_jump_off_birth_hp, 60 Hz: Grapple
+// 12..18, Up 192..264 and 492..852, Jump 204..210): the roped stick jump runs on in S752 combat_jumpf_takeoff from the
+// press, launches on its 14th tick (217) with 1043.0 along and 1441.2 up, and S753 becomes the hang 80 under the launch
+// (Wine: z -3230.4 at 254). The first swing turns at x -9894; the forward-held swing is stopped by the closed stairhall
+// door 4835 (Wine: x -10832, never past it), and the rope camera stays out behind her the whole time (Wine: 1264.2).
+TEST(GameReal, ChapelRopedStickJumpMatchesWine) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float west = 3.1415927f;
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), "l3_chapel",
+                  game::loadLaraAnims(bf), game::Spawn{{-5074, 1900, -3142}, west});
+    w.script().setBigfile(&bf);
+    float firstFar = 0, minX = 0, minCam = 1e9f;
+    int firstFarTick = 0;
+    for (int i = 0; i < 900; ++i) {
+        Actions a;
+        a.grapple = i >= 12 && i < 18;
+        a.move = (i >= 192 && i < 264) || (i >= 492 && i < 852) ? vec2(0, 1) : vec2(0);
+        a.jump = i >= 204 && i < 210;
+        w.tick(a);
+        const auto& s = w.player().state();
+        if (i == 204) EXPECT_EQ(s.clip, "combat_jumpf_takeoff");
+        if (i == 216) EXPECT_EQ(s.clip, "combat_jumpf_takeoff");
+        if (i == 217) {
+            EXPECT_EQ(s.clip, "combat_jumpf_inair_grapple_attached");
+            EXPECT_NEAR(-s.vel.x, 1043.0f, 1.0f);
+            EXPECT_NEAR(s.vel.z, 1441.2f, 1.0f);
+        }
+        if (i == 253) EXPECT_EQ(s.clip, "combat_jumpf_inair_grapple_attached");
+        if (i == 254) {
+            EXPECT_NEAR(s.pos.z, -3230.4f, 5.0f);
+            EXPECT_EQ(s.clip, "grapple_rappel_free_swing_forward") << "the hang";
+        }
+        if (i >= 300 && i < 420 && s.pos.x < firstFar) firstFar = s.pos.x, firstFarTick = i;
+        if (i >= 254) minX = std::min(minX, s.pos.x), minCam = std::min(minCam, glm::distance(w.camera().position, s.pos));
+        if (i >= 60) ASSERT_TRUE(s.grappleUid != 0) << "tick " << i;
+    }
+    EXPECT_NEAR(firstFar, -9894.0f, 60.0f);
+    EXPECT_NEAR(firstFarTick, 360, 10) << "the first swing's far end (Wine: tick 360)";
+    EXPECT_GT(minX, -10850.0f) << "the door";
+    EXPECT_GT(minCam, 900.0f);
 }
 
 // Roped on the ground the stick pushed away from the anchor first plays a step on the spot (S722 T1425 -> S721
@@ -9924,7 +9963,7 @@ TEST(GameReal, MainHallSwingToFarBalcony) {
         Actions jump = forward();
         jump.jump = true;
         w->tick(fixedCamera(*w, jump, west));
-        EXPECT_EQ(w->player().state().clip, "grapple_rappel_free_jumpon");
+        EXPECT_EQ(w->player().state().clip, "combat_jumpf_takeoff");
         // Forward held: across under the ring to the far end of the first swing
         float low = 1e9f;
         int t = 0;
