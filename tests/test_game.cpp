@@ -7299,7 +7299,7 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
 // 12..18, Up 192..264 and 492..852, Jump 204..210): the roped stick jump runs on in S752 combat_jumpf_takeoff from the
 // press, launches on its 14th tick (217) with 1043.0 along and 1441.2 up, and S753 becomes the hang 80 under the launch
 // (Wine: z -3230.4 at 254). The first swing turns at x -9894; the forward-held swing is stopped by the closed stairhall
-// door 4835 (Wine: x -10832, never past it), and the rope camera stays out behind her the whole time (Wine: 1264.2).
+// door 4835 (Wine: x -10832 one tick, then -10791; objects meet the rope body, a radius-30 sphere 325.7 over her), and the rope camera stays out behind her the whole time (Wine: 1264.2).
 TEST(GameReal, ChapelRopedStickJumpMatchesWine) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -7334,7 +7334,7 @@ TEST(GameReal, ChapelRopedStickJumpMatchesWine) {
     }
     EXPECT_NEAR(firstFar, -9894.0f, 60.0f);
     EXPECT_NEAR(firstFarTick, 360, 10) << "the first swing's far end (Wine: tick 360)";
-    EXPECT_GT(minX, -10850.0f) << "the door";
+    EXPECT_NEAR(minX, -10783.4f, 15.0f) << "the door: the rope body (radius 30, 325.7 over her) at its face x -10813.4 (Wine: her x -10832 one tick, then -10791)";
     EXPECT_GT(minCam, 900.0f);
 }
 

@@ -19,6 +19,7 @@ namespace {
 vec2 xy(vec3 v) { return {v.x, v.y}; }
 float yawOf(vec2 d) { return std::atan2(d.y, d.x); }
 constexpr float kHandZ = 400.0f; // rope attaches this far above the root [I]
+constexpr float kBodyZ = 325.7f, kBodyRadius = 30.0f; // the rope body: at her root segment (below), a radius-30 sphere
 // Rope inputs and swing law [O lara.drm player data, read by tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing (hanging free) / 0x745FA0 PlayerGrapple_UpdateWallRappel (on a wall) /
 // 0x73C640 PlayerGrapple_JumpOff (jump-offs); per 30 Hz frame in the data, per second here]. Stick: dead below +0x9C8 ropeStickDeadZone, "along her facing"
 // = |cos| of its angle from her facing over 1 - sin(+0x9CC unk9CC = 12.5 deg), climbing / turning over 1 - sin(32.5 deg).
@@ -808,11 +809,15 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     if (jumping0) ropeConstrain(s_, p, vel); // hanging, the rope body's joint held her
     // Feet onto a wall: rappel on it; coming down onto a floor lands her (off a taut rope she lets go; her own jump
     // with the rope slack keeps it); other contacts (overhangs, objects) stop the motion into them. Objects block her
-    // too (the rope body, 0x6A4570 Rope_CreateBody: a radius-30 sphere, shape flags 0xF): under Wine (chapel take,
-    // tick 792 -> 796) the forward swing hits the closed stairhall door 4835 at x -10832, drops from 4371 to 2411 units/s
-    // and slides up it, still swinging free [O Wine; rappel / landing on objects not seen: terrain only].
-    if (const vec3 step = p - s_.pos; glm::length(step) > 1e-4f)
-        if (const auto h = col_.sweepSphere(s_.pos + vec3(0, 0, t_.wallOffset), t_.wallOffset, step)) {
+    // too, by the rope body (0x6A4570 Rope_CreateBody: a radius-30 sphere, shape flags 0xF) at her root segment (0x7455C0
+    // hangs her under it: lara.drm segment 1, 325.7 up): under Wine (chapel take, tick 792 -> 796) the forward swing hits
+    // the closed stairhall door 4835 (its face at x -10813.4), her position at x -10832, drops from 4371 to 2411 units/s and
+    // slides up it, still swinging free; ours stops the sphere at the face, her at -10783.4 [O Wine; rappel / landing on
+    // objects not seen: terrain only].
+    if (const vec3 step = p - s_.pos; glm::length(step) > 1e-4f) {
+        auto h = col_.sweepSphere(s_.pos + vec3(0, 0, t_.wallOffset), t_.wallOffset, step);
+        if (h && h->dynamic >= 0 && !jumping0) h = col_.sweepSphere(s_.pos + vec3(0, 0, kBodyZ), kBodyRadius, step);
+        if (h) {
             if (h->dynamic < 0 && std::abs(h->normal.z) <= kSteep && glm::dot(vel, h->normal) < 0) {
                 const vec3 n = glm::normalize(vec3(h->normal.x, h->normal.y, 0)), right(-n.y, n.x, 0);
                 const float along = glm::dot(vel, right);
@@ -831,6 +836,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
             p = s_.pos + step * h->t + h->normal * 0.5f + rest - h->normal * glm::dot(rest, h->normal); // slide [I]
             vel -= h->normal * std::min(0.0f, glm::dot(vel, h->normal));
         }
+    }
     // Out at the end of the arc (not hanging under the anchor), coming down from the air just over a floor, or rising
     // past its level over it: lands on it, e.g. the far ledge of a wall run (chart T471: GroundDetected) [I window].
     if (!jumping && glm::length(xy(p - pivot)) > 0.3f * free)
