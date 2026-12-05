@@ -112,21 +112,6 @@ TEST(Fx, BirthSkipsDisabledEventsAndSimulatesDeterministically) {
 
 // 0x540B80 Fx_UpdateEmitters: an emitter whose instance lies outside the camera's view frustum emits nothing (Wine: the prologue's
 // whole particle pool holds 82 sparks at the stair, all in view; ours emitted ~880 over the level before this gate).
-TEST(Fx, EmittersOutsideTheViewEmitNothing) {
-    render::Camera cam; // at the origin looking down +X
-    cam.verticalFovDeg = 45;
-    const auto run = [&](glm::vec3 at) {
-        fx::System s;
-        s.view = cam.projection(16.0f / 9) * cam.view();
-        EXPECT_TRUE(s.start(flameFx(), 0, glm::translate(glm::mat4(1), at), 1));
-        for (int t = 0; t < 30; ++t) s.tick(cam.position);
-        return s.particleCount();
-    };
-    EXPECT_GT(run({1000, 0, 0}), 0u);  // in front
-    EXPECT_EQ(run({-1000, 0, 0}), 0u); // behind the camera
-    EXPECT_EQ(run({1000, 0, 2000}), 0u); // above the top edge
-}
-
 TEST(Fx, RisesAndDrawsBatchedSprites) {
     fx::System s;
     ASSERT_TRUE(s.start(flameFx(), 0, glm::translate(glm::mat4(1), glm::vec3(0, 0, 100)), 1));
@@ -1471,4 +1456,54 @@ TEST(FxReal, PointSetFlamesFollowTheUnitOffset) {
     for (const auto& q : v) x += q.pos[0];
     // The points' x (-7551 / -7558) + the offset, not the raw x; the quads sit up to ~63 nearer the camera (depth bias -63).
     EXPECT_NEAR(x / double(v.size()), -7555.0 + offset.x, 120.0);
+}
+// 0x537E90 Fx_SpawnEmitterInstance tie 2 (def +0x14A bits 5-6 = 2, the prologue's fire carriers 0x41): the birth list runs on an
+// instance that follows the particle and dies with it (0x543B00, 0x52CAD0 FX_FreePrim), so the list's endless emitter stops then.
+TEST(Fx, TiedBirthListStopsWithItsParticle) {
+    const auto make = [](uint16_t modes) {
+        auto o = std::make_shared<fx::ObjectFx>();
+        auto carrier = fx::parseParticleDef(flameDef()); // life 25 frames = 50 ticks
+        carrier.rate = 2;                                // one particle per tick
+        carrier.duration = 1;                            // a one-tick emitter
+        carrier.eventModes = modes;
+        auto child = fx::parseParticleDef(flameDef());
+        child.rate = 1, child.duration = -1;             // endless
+        child.velocity = glm::vec3(0, 0, 1);
+        o->particles = {carrier, child};
+        o->particles[0].birthEvents = {{0x2001, 0, 0, {3, 1, 0, 0}}};
+        o->events.push_back({0x2001, 0, 0, {3, 0, 0, 0}});
+        return o;
+    };
+    const auto childParticles = [&](uint16_t modes) {
+        fx::System s;
+        EXPECT_TRUE(s.start(make(modes), 0, glm::mat4(1), 1));
+        for (int t = 0; t < 120; ++t) s.tick({0, 0, 0}); // the carrier lives 50 ticks, the list's particles 50 too
+        return s.particleCount();
+    };
+    EXPECT_GT(childParticles(0x01), 10u);  // untied: the list's emitter runs on
+    EXPECT_EQ(childParticles(0x41), 0u);   // tied: it stopped with the carrier (tick ~50), its last particles are gone
+}
+
+// 0x540B80: an instance tied to a carrier emits only while the camera sees it (the prologue's sparks: Wine s2, 81 of 82 in view at the
+// corridor end); untied lists (point sets) are not gated.
+TEST(Fx, TiedListInstancesEmitOnlyInView) {
+    const auto run = [](uint16_t modes, glm::vec3 at) {
+        auto o = std::make_shared<fx::ObjectFx>();
+        auto carrier = fx::parseParticleDef(flameDef());
+        carrier.rate = 2, carrier.duration = 1, carrier.eventModes = modes;
+        auto child = fx::parseParticleDef(flameDef());
+        child.rate = 1, child.duration = -1;
+        o->particles = {carrier, child};
+        o->particles[0].birthEvents = {{0x2001, 0, 0, {3, 1, 0, 0}}};
+        o->events.push_back({0x2001, 0, 0, {3, 0, 0, 0}});
+        fx::System s;
+        render::Camera cam; // at the origin looking down +X
+        s.view = cam.projection(16.0f / 9) * cam.view();
+        EXPECT_TRUE(s.start(o, 0, glm::translate(glm::mat4(1), at), 1));
+        for (int t = 0; t < 30; ++t) s.tick(cam.position);
+        return s.particleCount();
+    };
+    EXPECT_GT(run(0x41, {1000, 0, 0}), 2u);  // tied, in front: the carrier and its list's particles
+    EXPECT_EQ(run(0x41, {-1000, 0, 0}), 1u); // tied, behind the camera: only the carrier
+    EXPECT_GT(run(0x01, {-1000, 0, 0}), 2u); // untied: no gate
 }

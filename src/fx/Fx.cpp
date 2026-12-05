@@ -654,7 +654,6 @@ void System::place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4
     auto at = [&](int16_t s) { return segmentFrame(*e.fx, s, world, bones); };
     const int16_t s1 = e.segment, s2 = e.segment2;
     e.origin = at(s1)[3], e.origin2 = d.shape == 7 && s2 != kNoSegment ? glm::vec3(at(s2)[3]) : e.origin;
-    e.instancePos = at(0)[3];
     if (d.velocitySegment != kNoSegment) e.velocityFrame = glm::mat3(at(d.velocitySegment));
     if (d.offsetSegment != kNoSegment) e.offsetFrame = glm::mat3(at(d.offsetSegment));
     // 0x543F70 FX_StartParticleEmitter -> 0x5386F0 FX_EmitterLineRateScale: def +0x164 lineLength scales the rate by the distance between the emitter's two segments (the second
@@ -1071,11 +1070,29 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
     p.frame = uint16_t(rand15() % frames);
     (void)camera;
     p.owner = e.owner;
-    // 0x540B80 Fx_UpdateEmitters: a list of mode 1 starts as the particle is born (0x537E90 Fx_SpawnEmitterInstance).
-    if (d.birthMode() == 1 && !d.birthEvents.empty()) particleEvents_.push_back({e.fx, &d.birthEvents, p.pos, e.owner});
-    if (d.deathMode() == 1 && !d.deathEvents.empty()) particleEvents_.push_back({e.fx, &d.deathEvents, p.pos, e.owner});
+    // 0x540B80 Fx_UpdateEmitters: a list of mode 1 starts as the particle is born (0x537E90 Fx_SpawnEmitterInstance), how it is tied
+    // to the particle from def +0x14A bits 5-6 (birth list) / 12-13 (death list) (0x543F70: emitter +0x134 -> particle +0xF2 bits 13-14 / 7-8).
+    if (d.birthMode() == 1 && !d.birthEvents.empty()) startParticleList(p, d.birthEvents, (d.eventModes >> 5) & 3);
+    if (d.deathMode() == 1 && !d.deathEvents.empty()) startParticleList(p, d.deathEvents, (d.eventModes >> 12) & 3);
     particles_.push_back(std::move(p));
     if (d.mode == 2) e.persistent = particles_.back().id;
+}
+
+// 0x537E90 Fx_SpawnEmitterInstance: the list runs on a new instance at the particle. Tie 1: the particle dies at once (life 0); 2 / 3: the
+// instance is the particle's (+0x2C & 2, +0xF4; one at a time, a second one is not started), follows it every tick (0x543B00 ->
+// 0x5CAC30) and is killed when the particle is freed (0x52CAD0 FX_FreePrim sets instance +0x14 & 0x20); the particle dies once the
+// instance is gone (0x543B00, serial +0xF8 no longer matching). Wine s2 pool: the prologue's fire carriers (def +0x14A 0x41, tie 2)
+// carry +0xF2 0x4400 and an instance each, so their sparks stop with the carrier.
+void System::startParticleList(Particle& p, const std::vector<Event>& events, int attach) {
+    if (attach < 2) {
+        particleEvents_.push_back({p.fx, &events, p.pos, p.owner});
+        if (attach == 1) p.life = p.age + 1;
+        return;
+    }
+    if (p.attached) return;
+    p.attached = int32_t(0x60000000u | (p.id & 0x0FFFFFFFu)); // ours: a synthetic owner id per particle instance
+    poses_[p.attached] = Pose{glm::translate(glm::mat4(1), p.pos), {}};
+    particleEvents_.push_back({p.fx, &events, p.pos, p.attached});
 }
 
 void System::tick(const glm::vec3& camera) {
@@ -1092,6 +1109,12 @@ void System::tick(const glm::vec3& camera) {
     for (auto& p : particles_) {
         ++p.age;
         p.pos += p.vel, p.vel += p.acc, p.rot += p.spin;
+        if (!p.attached) continue;
+        // its instance is gone [I: once nothing of it runs: no emitter or sequence]
+        if (p.age > 1 && !hasOwner(p.attached) &&
+            std::none_of(sequences_.begin(), sequences_.end(), [&](const Sequence& s) { return s.owner == p.attached; }))
+            p.life = std::min(p.life, p.age);
+        else poses_[p.attached].world = glm::translate(glm::mat4(1), p.pos);
     }
     for (auto& e : emitters_) {
         if (e.stopped) continue;
@@ -1101,16 +1124,18 @@ void System::tick(const glm::vec3& camera) {
         const float dist2 = glm::dot(camera - e.origin, camera - e.origin);
         // Emitter +0x2C camRangeMinSq / +0x30 camRangeMaxSq = def +0x74 spawnRangeNear / +0x78 spawnRangeFar squared: outside that camera range nothing spawns (0x540D82); nor
         // while the camera's side of the water is not the def's (ParticleDef::water, just before 0x540D82).
-        // 0x540B80: an owner instance not seen emits nothing, unless emitter +0x28 & 0x80 (def +0x04 & 4, or shape 9: 0x543F70). "Seen" is
-        // 0x5EA3D0 Camera_IsSphereInViewFrustum (position, radius instance matrix[8]), or for instances with a drawable (emitter +0x24 & 0x20000:
-        // point sets, carrier instances) their drawn-last-frame flag +0x14 & 0x200 (cleared each frame by 0x5C0380 Instance_ClearDrawnFlags),
-        // which also drops instances in cells the portals hide (Wine: 82 sparks in the whole pool at the stair). shortcut: the position in the
-        // screen's frustum, radius 0; no in-unit cell visibility (ours has none), so rooms behind walls still emit (OU-REN-019).
+        // 0x540B80 also skips an owner instance that was not seen (for one with a drawable, emitter +0x24 & 0x20000, the drawn-last-frame
+        // flag +0x14 & 0x200 that 0x5C0380 clears each frame; else 0x5EA3D0 Camera_IsSphereInViewFrustum (instance +0x20, radius +0xB0)).
+        // Wine `wmem emitters` (s7) finds that flag on 425 of the prologue's 434 point-set instances and on the fire objects (4502-4515)
+        // also outside the view, so ours gates only the instances tied to carrier particles (0x537E90, no drawable): their sparks lie
+        // where the camera looks (Wine s2 pool: 81 of 82 sparks in view at the corridor end, 78 / 82 at the stair, 24 / 55 at the strip).
+        // shortcut: the instance position in the screen's frustum, radius 0 [I: a new instance's +0xB0].
         bool inView = true;
-        if (view && !(d.flags4 & 4) && d.shape != 9) {
-            const glm::vec4 c = *view * glm::vec4(e.instancePos, 1.0f);
-            inView = c.w > 0 && std::abs(c.x) <= c.w && std::abs(c.y) <= c.w;
-        }
+        if (e.gated && view && !(d.flags4 & 4) && d.shape != 9)
+            if (const auto pose = poses_.find(e.owner); pose != poses_.end()) {
+                const glm::vec4 c = *view * pose->second.world[3];
+                inView = c.w > 0 && std::abs(c.x) <= c.w && std::abs(c.y) <= c.w;
+            }
         const bool inRange = inView && !(d.maxDistance > 0 && dist2 > d.maxDistance * d.maxDistance) &&
                              !(d.minDistance > 0 && dist2 < d.minDistance * d.minDistance) && waterShows(d);
         if (!waterShows(d) && e.burst) e.stopped = true; // a burst on the wrong side never fires later [I]
@@ -1139,11 +1164,22 @@ void System::tick(const glm::vec3& camera) {
             if (p.def->birthMode() == 7 && !p.def->birthEvents.empty()) particleEvents_.push_back({p.fx, &p.def->birthEvents, p.pos, p.owner});
             if (p.def->deathMode() == 7 && !p.def->deathEvents.empty()) particleEvents_.push_back({p.fx, &p.def->deathEvents, p.pos, p.owner});
         }
+    // A tied instance dies with its particle, and with it its sequence; the particles its emitters made live on (Wine s11: 173
+    // sparks in the pool, no carrier alive) [O].
+    for (const auto& p : particles_)
+        if (p.attached && p.age >= p.life) {
+            stopOwner(p.attached), poses_.erase(p.attached);
+            std::erase_if(sequences_, [&](const Sequence& s) { return s.owner == p.attached; });
+        }
     std::erase_if(particles_, [](const Particle& p) { return p.age >= p.life; });
     // Each list runs once (sequence repeat 0, 0x535E10) on a new instance at the particle, unrotated (def +0x14A & 0x10 / 0x800 would
-    // turn it to the particle's velocity, 0x537E90; the prologue's fx_fire carriers, 0x41, set neither). shortcut: the instance stays where the particle
-    // was (mode-2 lists follow the particle while it lives, 0x543B00 -> 0x5CAC30); upgrade if a long list on a moving particle shows it.
-    for (auto& pe : particleEvents_) play(std::move(pe.fx), *pe.events, glm::translate(glm::mat4(1), pe.pos), pe.owner, 0);
+    // turn it to the particle's velocity, 0x537E90; the prologue's fx_fire carriers, 0x41, set neither).
+    for (auto& pe : particleEvents_) {
+        const size_t first = emitters_.size();
+        play(std::move(pe.fx), *pe.events, glm::translate(glm::mat4(1), pe.pos), pe.owner, 0);
+        if (poses_.count(pe.owner) && (uint32_t(pe.owner) & 0xF0000000u) == 0x60000000u)
+            for (size_t i = first; i < emitters_.size(); ++i) emitters_[i].gated = true;
+    }
     particleEvents_.clear();
     for (auto& g : glows_) { // 0x535FA0: age, spin, growth, life; 0x536280 FX_DrawGlow: texture-list step every texRate frames
         ++g.age, g.rot += g.spin, g.scaleW += g.growW, g.scaleH += g.growH;
