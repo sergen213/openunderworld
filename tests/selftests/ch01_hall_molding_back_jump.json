@@ -3,7 +3,7 @@
  "name": "ch01_hall_molding_back_jump",
  "chapter": "01 Prologue: the bedroom hall's molding climb after the ring door (docs/matrix/01_prologue.md C01-09)",
  "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/00prologue.html",
- "note": "l3_bedroom_hall as chapter 0: running jump over the burning pit onto molding 965, shimmy left, jump up to 966, shimmy, drop to 967, shimmy to its west end, then lean back and jump back to the floor beyond the pit. The invisible chest guard ma_uo_pushblock_collision_helper 4365 (oflags 0xD0800470, no bit 0x08) stands across that jump; tru.exe's player collision ignores it (0x48D590), so she lands on the floor and walks on (OU-PLY-020).",
+ "note": "l3_bedroom_hall as chapter 0: running jump over the burning pit onto molding 965, shimmy left, jump up to 966, shimmy, drop to 967, shimmy to its west end, then lean back and jump back to the floor beyond the pit. The invisible chest guard ma_uo_pushblock_collision_helper 4365 (oflags 0xD0800470, no bit 0x08) stands across that jump; tru.exe's player collision ignores it (0x48D590), so she lands on the floor and walks on (OU-PLY-021).",
  "level": "l3_bedroom_hall",
  "level_chapter": 0,
  "spawn": [
@@ -140,7 +140,7 @@
     {
      "probe": "player.pos.x",
      "max": -6800,
-     "note": "Wine: the same arc lands at x -6886 (OU-PLY-020)"
+     "note": "Wine: the same arc lands at x -6886 (OU-PLY-021)"
     },
     {
      "probe": "player.pos.z",

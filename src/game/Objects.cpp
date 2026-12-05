@@ -2024,10 +2024,10 @@ void World::syncObjects() {
             // 0x5BB160 INSTANCE_IntroduceSavedInstance / 0x5BA650 INSTANCE_InitAfterModelChange: shape class 3), posed by its
             // clip; Lara meets it with oflags bit 0x08 (0x48D700), enemies with 0x10 (0x48D780) [O]. l1_seafloor's eye pieces
             // 231-233 (0x9000145E) close the doorway until the centre opens; the plugs 236-238 in front (0xD0000010) stop
-            // enemies, not her (OU-PLY-020). Hidden, dead or held: poseColliders puts it out of reach.
+            // enemies, not her (OU-PLY-021). Hidden, dead or held: poseColliders puts it out of reach.
             // shortcut: anim-graph objects (not portables, not the shot-only ones above) only; tru.exe builds it for every
             // instance (Wine: Lara stands on health pack 4364's box), which needs the same-owner exclusions of the bike,
-            // enemies and breakables (OU-PLY-021).
+            // enemies and breakables (OU-PLY-022).
             if (const physics::ObjectPhysics* ip = o.graph && !hitGraph && !hitScript && !portable(o) && !portableClass(o) ? objectPhysics(o.name) : nullptr)
                 for (int seg = 0; seg < int(ip->segments.size()); ++seg)
                     if (auto shape = physics::solidShape(*ip, seg, true)) {
@@ -3170,7 +3170,7 @@ void World::stepPhysics(float dt) {
     physics_.setTerrain(terrain);
     // what loose bodies land on: every collider but their own, the plates' and the instance shapes (shortcut: tru.exe's
     // class 3 meets bodies through 0x48D540 / 0x48D4C0, not ported: l4_pool's artifact 5488 under the debris it is
-    // pulled off held the debris back; port with OU-PLY-021).
+    // pulled off held the debris back; port with OU-PLY-022).
     std::set<int32_t> instanceIds;
     for (const auto& c : colliders_)
         if (c.instance) instanceIds.insert(c.uid);

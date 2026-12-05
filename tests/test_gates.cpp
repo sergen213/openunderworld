@@ -3834,7 +3834,7 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
 }
 
 // Research: placed solid objects Lara's collision does not meet (no ObjectBase oflags bit 0x08: collision::kLaraMask,
-// OU-PLY-020), per unit, and the totals: OU_LARA_SOLID_SURVEY=1 (or a unit name: that unit, every shape and where it is).
+// OU-PLY-021), per unit, and the totals: OU_LARA_SOLID_SURVEY=1 (or a unit name: that unit, every shape and where it is).
 TEST(ProgressionReal, LaraSolidSurvey) {
     const char* only = std::getenv("OU_LARA_SOLID_SURVEY");
     if (!gameDir() || !only) GTEST_SKIP();
