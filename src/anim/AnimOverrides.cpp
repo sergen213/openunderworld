@@ -465,7 +465,10 @@ void setAnimOverrides(AnimOverrideSet set) {
     cdc::setReadFilter(std::make_shared<const cdc::ReadFilter>([reg](std::string_view path, std::vector<uint8_t>& bytes) {
         const std::string object = objectOfPath(path);
         if (object.empty()) return;
-        const auto it = reg->set.find(object);
+        auto it = reg->set.find(object);
+        // Lara's outfits (lara_casual, lara_wetsuit_warm ...) carry the same 1744 clips and 1502 patterns as lara.drm: the
+        // edits of "lara" are theirs too unless the outfit has an entry of its own.
+        if (it == reg->set.end() && object.starts_with("lara_")) it = reg->set.find("lara");
         if (it == reg->set.end()) return;
         std::shared_ptr<const std::vector<uint8_t>> out;
         {
@@ -498,6 +501,18 @@ std::shared_ptr<const AnimOverrideSet> animOverrides() {
     return r ? std::shared_ptr<const AnimOverrideSet>(r, &r->set) : nullptr;
 }
 uint64_t animOverridesVersion() { return g_version.load(); }
+std::vector<std::string> addedClipNames(std::string_view object) {
+    const auto r = g_registry.load();
+    std::vector<std::string> out;
+    if (!r) return out;
+    const std::string key = stem(object);
+    auto it = r->set.find(key);
+    if (it == r->set.end() && key.starts_with("lara_")) it = r->set.find("lara");
+    if (it != r->set.end())
+        for (const auto& c : it->second.clips)
+            if (!c.name.empty()) out.push_back(c.name);
+    return out;
+}
 std::map<std::string, std::vector<std::string>> animOverrideWarnings() {
     const auto r = g_registry.load();
     if (!r) return {};

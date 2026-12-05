@@ -2376,8 +2376,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             playProject.emplace(ou::app::loadPlayProject(opt.project, bf));
             g_projectId = playProject->id;
             projectGraphs.setGraphs(playProject->graphs);
-            std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs (%s)\n", playProject->name.c_str(),
-                         playProject->levels, playProject->graphs.size(), opt.project.string().c_str());
+            std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs, %zu animation override sets (%s)\n",
+                         playProject->name.c_str(), playProject->levels, playProject->graphs.size(), playProject->animObjects, opt.project.string().c_str());
         }
         // --traversal chart: the chart drives her (docs/re/PLAYER_CHART.md "Drive mode"); it also writes --chart-trace.
         const bool chartDrive = opt.game.traversal == "chart";

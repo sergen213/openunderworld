@@ -69,7 +69,8 @@ std::vector<uint8_t> encodeClip(const Clip& clip, std::span<const uint8_t> origi
 std::vector<uint8_t> patchObjectDrm(std::span<const uint8_t> drmBytes, const ObjectAnimEdits& edits, std::vector<std::string>* warnings = nullptr);
 
 // ---- the process-wide set ---------------------------------------------------------------------
-// object -> edits; the key is the DRM's stem, lower case ("lara", "lara_wetsuit", "ms_ei_switch_oneway_wall").
+// object -> edits; the key is the DRM's stem, lower case ("lara", "ms_ei_switch_oneway_wall"). The edits of "lara" also apply
+// to every `lara_*` outfit DRM that has no entry of its own (the outfits' clips and patterns are lara.drm's).
 using AnimOverrideSet = std::map<std::string, ObjectAnimEdits>;
 
 // Publishes `set` (empty = clearAnimOverrides). Immutable once published and swapped atomically; the streaming worker
@@ -78,6 +79,9 @@ void setAnimOverrides(AnimOverrideSet set);
 void clearAnimOverrides();
 std::shared_ptr<const AnimOverrideSet> animOverrides(); // null when none is set
 uint64_t animOverridesVersion();                        // +1 per set / clear
+// Names of the clips the published set adds to `object` ("lara" for lara_* outfits without an entry): libraries that
+// load a fixed clip list (Lara's) load these too.
+std::vector<std::string> addedClipNames(std::string_view object);
 // Warnings of the last patch of each object (skipped edits), by object.
 std::map<std::string, std::vector<std::string>> animOverrideWarnings();
 

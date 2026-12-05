@@ -1,5 +1,6 @@
 #include "app/game/PlayProject.hpp"
 
+#include "anim/AnimOverrides.hpp"
 #include "formats/Overrides.hpp"
 
 #include <nlohmann/json.hpp>
@@ -45,6 +46,20 @@ PlayProject loadPlayProject(const std::filesystem::path& dir, const cdc::Bigfile
             throw std::runtime_error(f.string() + ": " + e.what());
         }
     }
+    // anim/<object>.json: animation overrides (anim/AnimOverrides.hpp), part of the fingerprint too
+    std::vector<fs::path> animFiles;
+    for (const auto& e : fs::directory_iterator(dir / "anim", ec))
+        if (e.is_regular_file() && e.path().extension() == ".json") animFiles.push_back(e.path());
+    std::ranges::sort(animFiles);
+    for (const auto& f : animFiles)
+        for (const char c : "anim/" + f.filename().string() + '\0' + readText(f)) h = (h ^ uint8_t(c)) * 1099511628211ull;
+    anim::AnimOverrideSet animSet;
+    if (!animFiles.empty()) {
+        std::vector<std::string> problems;
+        animSet = anim::loadAnimOverrides((dir / "anim").string(), &problems);
+        if (!problems.empty()) throw std::runtime_error((dir / "anim" / problems.front()).string());
+    }
+    p.animObjects = animSet.size();
     char hex[17];
     std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)h);
     p.id = p.name + " " + hex;
@@ -55,6 +70,7 @@ PlayProject loadPlayProject(const std::filesystem::path& dir, const cdc::Bigfile
     } catch (const cdc::FormatError& e) {
         throw std::runtime_error(e.what());
     }
+    anim::setAnimOverrides(std::move(animSet)); // before the first World reads an object DRM
     return p;
 }
 

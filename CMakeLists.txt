@@ -589,7 +589,7 @@ add_executable(ou-game src/app/game/entry.cpp)
 target_link_libraries(ou-game PRIVATE ou_game_app)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
-                 tests/test_placement.cpp tests/test_project_mesh.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
+                 tests/test_placement.cpp tests/test_project_mesh.cpp tests/test_anim_edit.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_game_tests PRIVATE ou_game GTest::gtest_main)
   target_compile_definitions(ou_game_tests PRIVATE OU_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   gtest_discover_tests(ou_game_tests DISCOVERY_TIMEOUT 30)

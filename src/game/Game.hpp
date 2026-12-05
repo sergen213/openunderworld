@@ -116,6 +116,10 @@ struct AnimLibrary {
         uint8_t mode = 1, blend = 0, start = 0, nextBlend = 0xFF;
     };
     std::vector<Pattern> patterns;
+    // What loadLaraAnims was asked for / saw: refreshLaraAnims reloads the same set; `overridesVersion` is
+    // anim::animOverridesVersion() when it loaded (a different one now means the clips are stale).
+    bool allClips = false;
+    uint64_t overridesVersion = 0;
     const anim::Clip* find(std::string_view name) const;
     const anim::Clip* weaponClip(Weapon w, std::string_view name) const; // find("<object>:<name>")
     // Mean of the hand bones (55, 80) relative to the root segment in `clip` at `t` (model space, root
@@ -157,6 +161,9 @@ ClipBlend clipBlend(std::string_view from, std::string_view to);
 // cdc::FormatError / std::runtime_error.
 // allClips: also every other clip of the outfit's anim list (--traversal chart: the chart requests any of them).
 AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& outfit = "lara", bool allClips = false);
+// Reads Lara's clips and patterns again (with the published animation overrides, anim/AnimOverrides.hpp) into `lib` in
+// place: a clip that exists keeps its address (controllers hold pointers), new ones are added, nothing is removed.
+void refreshLaraAnims(AnimLibrary& lib, const cdc::BigfileSet& bigfile, const std::string& outfit);
 // Replaces `lib`'s skeleton, hair rig and hand offsets with those of outfit DRM `drm` (pc-w\lara_*.drm). The
 // outfits' clips are byte-identical to lara.drm's; their skeletons share its topology with other pivots
 // (docs/GAMEPLAY.md "Outfits"). Throws std::runtime_error without a skeleton.
@@ -1618,6 +1625,17 @@ public:
     // enemies and physics restart) with Lara where she stands and the camera's orbit kept: for created, deleted or
     // retyped intros. The host drops its own unit caches (scene payloads) first.
     void reenterUnit();
+    // Picks up changed animation overrides in the running world (anim::setAnimOverrides; editor, Animation panel): Lara's
+    // clips and patterns are re-read into her library in place (her controllers keep playing; a clip now shorter holds its
+    // last key, a looping one wraps), the enemy and script-object anim caches are dropped and the current unit re-entered
+    // (reenterUnit: scripts, enemies and placed objects restart). False without a bigfile (synthetic worlds).
+    // Not refreshed: carried-object ("hosted:") clips and the --traversal chart driver's request lengths (a reloaded
+    // World, HostContext::reloadWorld, has them all).
+    bool reloadAnims();
+    // Lara plays clip `clip` (any name of her library, original or added by an animation override) once with its root
+    // motion, input locked, then stands idle (Player::act in State::Melee). False for an unknown name. The event
+    // graph's "Play Lara Clip" action. Call between ticks.
+    bool playLaraClip(std::string_view clip, bool mirror = false);
     // A new World exactly as a fresh load of `unit` (spawn in its frame; none = its player intro) makes it, carrying this
     // one's host setup over: loader and background streaming, player driver, enemy freeze, camera / stick pins, fovDeg,
     // targeting, rumble and camera-shake libraries, costume, tailoring, hints, treasureHunt, onCinematic /

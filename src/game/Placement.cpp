@@ -3,6 +3,8 @@
 // formats/Overrides.hpp, applied when the units are parsed).
 #include "game/Game.hpp"
 
+#include "anim/AnimOverrides.hpp"
+
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -70,7 +72,9 @@ void World::reenterUnit() {
 
 std::unique_ptr<World> World::reloaded(const std::string& unit, std::optional<Spawn> spawn) const {
     // The order ou-game sets a world up in (app::gameMain): constructed (a synchronous level load), then configured.
-    auto w = std::make_unique<World>(loader_, unit, anims_, spawn, player_.tuning());
+    AnimLibrary lib = anims_; // animation overrides published since it loaded (the editor) reach the new world
+    if (lib.overridesVersion != anim::animOverridesVersion() && script_.bigfile()) refreshLaraAnims(lib, *script_.bigfile(), outfit);
+    auto w = std::make_unique<World>(loader_, unit, std::move(lib), spawn, player_.tuning());
     w->setPlayerDriver(driver_);
     w->enemiesFrozen_ = enemiesFrozen_;
     w->stickYawPin_ = stickYawPin_, w->cameraRowsPin_ = cameraRowsPin_, w->cameraPin_ = cameraPin_, w->cameraSeed_ = cameraSeed_;
