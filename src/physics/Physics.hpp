@@ -88,6 +88,13 @@ struct Engagement {
     float poseDistance = 0;
     float useDistance = 0, facing = 0;
     int settleFrames = 0, noAlign = 0;
+    // The interaction icon (0x70E3B0 Player_UpdateHelperObject, docs/formats/UI.md §11): +0x54 iconObject (u16 objectlist id, 52 fx_saving_grab_prompt;
+    // 0 none) born at the record frame's origin + the +0x58 iconOffset (units), turned by the instance when +0x64 iconOffsetLocal != 0.
+    uint16_t iconObject = 0;
+    vec3 iconOffset{0};
+    bool iconLocal = false;
+    // +0x68 clearance: the use is refused when her stand point has no room (0x6F3D40 Engagement_CheckSwitchUseClearance_guess).
+    bool clearance = false;
 };
 struct EngagementSet {
     int32_t id = -1; // selectable by instance message 0x1B1 (scripts' UseEngagementProperties) when 0 < id < 10000

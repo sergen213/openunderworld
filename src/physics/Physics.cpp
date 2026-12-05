@@ -136,6 +136,9 @@ std::optional<EngagementSet> engagementSetAt(const cdc::Section& ob, uint32_t se
         g.poseDistance = f32(q + 0x38);
         g.useDistance = f32(q + 0x44), g.facing = glm::radians(f32(q + 0x48));
         g.settleFrames = int32_t(u32(q + 0x4C)), g.noAlign = int32_t(u32(q + 0x50));
+        g.iconObject = at<uint16_t>(ob, q + 0x54);
+        g.iconOffset = vec3(f32(q + 0x58), f32(q + 0x5C), f32(q + 0x60)) * kCm, g.iconLocal = u32(q + 0x64) != 0;
+        g.clearance = u32(q + 0x68) != 0;
         if (const auto ids = cdc::internalPointer(ob, q + 0x6C))
             for (uint32_t k = 0; k < u32(q + 0x70) && k < 16 && *ids + 2 * k + 2 <= ob.data.size(); ++k)
                 g.needs.push_back(at<uint16_t>(ob, *ids + 2 * k));

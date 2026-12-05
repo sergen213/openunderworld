@@ -918,6 +918,7 @@ void World::tick(const Actions& input) {
     wetness_.tick(dt * 30.0f);
     water_.tick(*this, wdt); // after combat: this tick's shots make rings
     updatePose(dt, false);
+    updatePrompt(); // the interaction icon (Objects.cpp)
     rumble.tick(real), cameraShake.tick(real); // output only (Feedback.hpp): 0x4817B0 Rumble_Tick, 0x5F3390 CameraShake_TickAll
     ++ticks_;
     // The checkpoint save (tru.exe 0x5570F0 SAVE_SaveGame), taken between ticks as a save game is: a checkpoint activated or a
