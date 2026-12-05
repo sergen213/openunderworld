@@ -1297,6 +1297,14 @@ bool press(game::World& w) {
     return !w.pickedUp().empty();
 }
 
+// Interact on a pick-up whose use record has a stand point: Lara first walks / turns to it (tru.exe 0x703B50, docs/GAMEPLAY.md
+// "Walking up to a switch"), so the pick-up lands some ticks later; wait up to 4 s for it.
+bool pressWalk(game::World& w) {
+    press(w);
+    for (int i = 0; i < 240 && w.pickedUp().empty(); ++i) w.tick({});
+    return !w.pickedUp().empty();
+}
+
 void placeLara(game::World& w, vec3 pos) {
     game::PlayerState s;
     s.pos = pos;
@@ -1569,7 +1577,7 @@ void urnGivesItsTreasure(const char* unitName, int chapter, int32_t urn, uint16_
     placeLara(*w2, at);
     for (int i = 0; i < 20; ++i) w2->tick({}); // she settles where the urn stood
     EXPECT_LT(glm::length(glm::vec2(w2->player().state().pos - at)), game::kPickupRadius);
-    ASSERT_TRUE(press(*w2));
+    ASSERT_TRUE(pressWalk(*w2));
     EXPECT_EQ(w2->pickedUp()[0].id, id);
     EXPECT_EQ(w2->pickedUp()[0].kind, game::PickupKind::Treasure);
     EXPECT_EQ(w2->found[0], 1);
@@ -1627,7 +1635,7 @@ TEST(PickupsReal, BornTreasureSurvivesStreaming) {
     ASSERT_NE(pk, pickups.end());
     placeLara(w, pk->pos + w.currentUnit().offset);
     for (int i = 0; i < 20; ++i) w.tick({});
-    ASSERT_TRUE(press(w));
+    ASSERT_TRUE(pressWalk(w));
     EXPECT_EQ(w.pickedUp()[0].id, id);
 }
 
@@ -1651,7 +1659,7 @@ TEST(PickupsReal, RelicRaisesMaxHealthAndHeals) {
     EXPECT_EQ(base, 1000); // Lara's data x the table's medium level
     placeLara(w, pk->pos + w.currentUnit().offset);
     w.setHealth(400);
-    ASSERT_TRUE(press(w));
+    ASSERT_TRUE(pressWalk(w));
     EXPECT_EQ(w.pickedUp()[0].kind, game::PickupKind::Relic);
     EXPECT_EQ(w.found[1], 1);
     EXPECT_NEAR(w.health().max(), base * 7 / 6, 1e-2);
