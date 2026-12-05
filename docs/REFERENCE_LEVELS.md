@@ -14,7 +14,7 @@ Unit lists come from each matrix's "Our units" line, or the units its requiremen
 
 | Chapter | Locomotion | Traversal | Grapple | Swimming / water | Combat / AI | Objects / puzzles | Vehicle | Camera / systems | Rendering | Self-tests (parked) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [01](#01-prologue-no-illusions-prologue---croft-manor) | verified; 1 differs / 1 matches | verified; 2 matches / 1 unmeasured | partial; 1 matches / 2 unmeasured | n/a | n/a | partial; 1 matches; 1 open | n/a | — | 3 API difference / 4 defect / 3 defect fixed / 3 intentional / 1 within tolerance | 9 (0) |
+| [01](#01-prologue-no-illusions-prologue---croft-manor) | verified; 1 differs / 1 matches | verified; 2 matches / 1 unmeasured | partial; 1 matches / 2 unmeasured | n/a | n/a | partial; 1 matches; 1 open | n/a | — | 3 API difference / 4 defect / 3 defect fixed / 3 intentional / 1 within tolerance | 10 (0) |
 | [02](#02-the-path-to-avalon-level-1---mediterranean-sea-part-1) | implemented | unverified | implemented | implemented; 1 matches | partial | partial; 1 matches | n/a | 1 matches | 1 open | 2 (0) |
 | [03](#03-niflheim-level-1---mediterranean-sea-part-2) | implemented | partial | implemented | unverified | implemented | partial; 1 matches / 2 unmeasured | n/a | — | — | 2 (0) |
 | [04](#04-the-norse-connection-level-1---mediterranean-sea-part-3) | implemented | unverified | implemented | unverified; 1 matches | n/a | implemented; 2 matches / 2 unmeasured | n/a | 2 matches | 1 open | 5 (0) |
@@ -52,7 +52,7 @@ Matrix: [01_prologue.md](matrix/01_prologue.md). Units: `l3_main_bedroom`, `l3_b
 | Camera / systems | — | unmeasured here | — |
 | Rendering | — | R1 Smoke under the arch: defect fixed, R2 Flames on the rubble: defect, R3 Bloom strength around the fire: defect fixed, R4 Overall exposure: within tolerance, R5 Two-sided blended meshes: defect fixed, R6 Heat haze distorts the particles behind it in tru.exe: defect, R7 Torch / spot-light shadows: defect, R13 Glows / fixed-function sprites after the filters in tru.exe: defect, R14 Edges: intentional, R15 Ambient occlusion in corners and under Lara: intentional, R16 Default field of view: intentional, R17 Depth: API difference, R18 Clear colour: API difference, R19 Brightness gamma: API difference | — |
 
-Self-tests: `ch01_bedroom_new_game`, `ch01_bedroom_ring_door`, `ch01_corridor_run_arms`, `ch01_corridor_slab_hurdles`, `ch01_fire_volume_burn_order`, `ch01_hall_first_aid`, `ch01_hall_floor_collapse`, `ch01_main_hall`, `ch01_ring_door_walk_through`.
+Self-tests: `ch01_bedroom_new_game`, `ch01_bedroom_ring_door`, `ch01_corridor_run_arms`, `ch01_corridor_slab_hurdles`, `ch01_fire_volume_burn_order`, `ch01_hall_first_aid`, `ch01_hall_floor_collapse`, `ch01_hall_molding_back_jump`, `ch01_main_hall`, `ch01_ring_door_walk_through`.
 
 ## 02. The Path to Avalon (Level 1 - Mediterranean Sea, part 1)
 
@@ -430,4 +430,4 @@ Rows of REFERENCE_COMPARISON whose evidence names no chapter unit (synthetic sce
 | Camera / systems | 4 matches / 12 unmeasured |
 | Rendering | — |
 
-Open bugs not tied to a chapter unit: OU-AUD-002, OU-AUD-004, OU-AUD-005, OU-CAM-003, OU-CAM-004, OU-CMB-002, OU-CMB-010, OU-CMB-011, OU-CMB-012, OU-GRP-001, OU-GRP-002, OU-GRP-006, OU-PHY-002, OU-PHY-003, OU-PLY-001, OU-PLY-002, OU-PLY-003, OU-PLY-004, OU-PLY-005, OU-PLY-006, OU-PLY-009, OU-PLY-010, OU-PLY-016, OU-PZL-013, OU-REN-002, OU-REN-003, OU-REN-004, OU-REN-005, OU-REN-006, OU-REN-007, OU-REN-008, OU-SCR-005, OU-SWM-003, OU-TST-001, OU-UI-002, OU-UI-003, OU-VEH-001, OU-VK-005, OU-WAT-002, OU-WAT-008, OU-WAT-011, OU-WAT-013.
+Open bugs not tied to a chapter unit: OU-AUD-002, OU-AUD-004, OU-AUD-005, OU-CAM-003, OU-CAM-004, OU-CMB-002, OU-CMB-010, OU-CMB-011, OU-CMB-012, OU-PHY-002, OU-PHY-003, OU-PLY-001, OU-PLY-002, OU-PLY-003, OU-PLY-004, OU-PLY-005, OU-PLY-006, OU-PLY-009, OU-PLY-010, OU-PLY-016, OU-PZL-013, OU-REN-002, OU-REN-003, OU-REN-004, OU-REN-005, OU-REN-006, OU-REN-007, OU-REN-008, OU-REN-017, OU-SCR-005, OU-SWM-003, OU-TST-001, OU-UI-002, OU-UI-003, OU-VEH-001, OU-VK-005, OU-WAT-002, OU-WAT-008, OU-WAT-011, OU-WAT-013.

@@ -845,7 +845,7 @@ cdc::PCPrimitive	00848f00	3	0	0	cdc::RenderDrawable
 cdc::PCRenderColorSurface	00849864	1	0	0	cdc::IRenderColorSurface;cdc::IRenderSurface;cdc::PCRenderSurface
 cdc::PCRenderContext	0084b84c	8	0	0	cdc::PCInternalResource
 cdc::PCRenderDepthSurface	0084985c	1	0	0	cdc::IRenderDepthSurface;cdc::IRenderSurface;cdc::PCRenderSurface
-cdc::PCRenderDevice	008492cc	69	10	1	cdc::RenderDevice;cdc::PCInternalResource
+cdc::PCRenderDevice	008492cc	69	11	1	cdc::RenderDevice;cdc::PCInternalResource
 cdc::PCRenderDevice	008493e8	5	0	0	cdc::RenderDevice;cdc::PCInternalResource
 cdc::PCRenderEffect	00849c04	1	0	0	
 cdc::PCRenderImage	00849474	9	3	0	cdc::IRenderImage;cdc::RenderResource

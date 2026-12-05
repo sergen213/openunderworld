@@ -6,6 +6,35 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-05
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Fixed: the prologue's jump back off the molding after the grapple door lands instead of stopping in mid-air: an
+  invisible helper wall that only keeps the pushable chest out of the fire pit no longer blocks Lara. Lara now meets
+  placed objects by the original's rule (an object is solid to her only when it carries the solid-to-player flag), so
+  she can stand on a health pack and the eye door closes its doorway again.
+- Fixed: Lara walks or turns to a switch, a pick-up or an item slot before using it, then plays the animation, as in
+  the original (it was played where she stood). The stand point is the object's own marker; wall switches, rune
+  symbols, buttress mounts, artifacts, treasures, calendar and gem holes, statue arms and keyholes all use it. Items
+  go in at the insert animation's own frame (a pole into a high hole plays the high-insert clip), poles come out with
+  the remove animation, and pick-ups blend low / mid / high by the item's height.
+- Fixed: the grapple. The hook now flies to the ring (the rope holds 18 ticks after the press, as in the original), the
+  swing runs on Jolt Physics with the original's rope numbers and gravity, and the original's clips play: raise and
+  aim, hanging, swinging, sliding down, climbing up, the leap off, recoil, putting the grapple away, the roped step and
+  wall turn. Jumping from the rope into the gap runs on 14 ticks and hangs at the original's height, the swing is
+  stopped by the stairhall door, and a roped jump-off at the end of the chapel swing is fatal as in the original. The
+  camera on the rope follows the original's rope camera.
+- Fixed: the prologue fire. Sparks and embers are back, the fire flickers the screen, flames and smoke grow to the
+  original's size, the stair hall's wrong pillar flames are gone, and lights in other levels flicker at the speed the
+  level data gives (58 of 106 flickering lights were up to 64 times too slow or too fast).
+- Added: the interaction hand over things you can use (pots, urns, switches, pick-ups, item slots, push blocks), drawn
+  as the original's own glow effect with its size and fade. GAME OPTIONS > HELPER BUTTONS turns it off; a gamepad shows
+  the Y button.
+- Known issues: our swing on a few ropes is not yet measured against the original (OU-GRP-002); the stair and strip of
+  the prologue still spark more than the original (OU-REN-019); the hand can show in a few spots where the original
+  hides it (OU-UI-004).
+
 ## [0.63.0] - 2026-12-04
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

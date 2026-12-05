@@ -433,3 +433,30 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   652 structures / 4 646 fields applied in Ghidra, decomp_all.c re-exported, names next to addresses in docs and src
   comments (token stream unchanged); docs/re/NAMES.md. Generated names, script-checked, not reviewed row by row.
 - **Release gate:** full ctest 1206 / 1206 including `game_vulkan_rt_smoke`; GitHub CI green; sanitizer + Vulkan validation pass (Debug, ASan/UBSan/LSan, sync validation): `-L protected` 41 / 41 and the Vulkan set 13 / 13, 0 sanitizer reports, 0 `[vk error]`.
+
+## 2026-12-05 — batch 13 (released as 0.64.0)
+
+User report after hand-testing 0.63.0 in the prologue (missing fire effects, switches played in place, grapple not on
+Jolt with stand-in clips, the jump back after the grapple door blocked) plus the missing interaction hand. Five agents
+on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.sh`), GPU / Wine / goldens locally.
+
+- **PrologueFx13** (OU-REN-014..020): birth event lists (sparks, fire flicker), flame / smoke growth, the stair hall's
+  point-set offset (w = 0 stored), tied spark instances; light flicker rate multiplies the clock (58 of 106 lights).
+  OU-REN-018 Not a bug (tru's torch lights pulse too). Open: OU-REN-019 (stair / strip sparks 4-6x: in-unit cell /
+  portal visibility not decoded), OU-REN-017 (GL vs VK 1-2 px sprites).
+- **SwitchWalk13** (OU-PLY-019): tru.exe's engagement walk-up for every record kind (0x704730 -> 0x703B50: pose types
+  1/2/3, S1390 hub, 135 / 25 deg checks, 20 clip sets scored, 6-tick slide); rewards, inserts (clip from the item's
+  tables, event 0x4D), remove clip, pick-up height blend. Wine: switch 4525 three starts, pick-up blend. Open: insert
+  not Wine-measured, remove has no walk-up.
+- **GrappleJolt13** (OU-GRP-001, 002, 006, 007, 008): Jolt rope body (sphere r30, 55 kg, gravity 8.5/frame^2), throw 18
+  ticks, original clips, rope camera (mode 7), roped stick jump (14-tick run-on, hang rule), door stop, fatal jump-off.
+  Open: swing period / effective rope length (needs 0x6A48B0 -> 0x699960), hall ring 4089 measured 3.46 s.
+- **RingJump13** (OU-PLY-021, 022): Lara meets objects only with oflags 0x08 (0x48D590 / 0x48D700), per-instance model
+  collision (0x496CB0) for anim graphs; the chest guard 4365 no longer blocks the back jump. Open: pairs (3,1) / (3,3)
+  not ported (kept out of Jolt).
+- **InteractIcon13** (OU-UI-004): `fx_saving_grab_prompt` glow at the record's anchor (0x70E3B0), show / hide by chart
+  properties 0x57A / 0x5AA (legacy states mapped), refusals 0x6F4740 / 0x6F3D40. Open: sensor range / line-of-sight
+  filter (0x711D00) decoded but not applied (4 tests break), pad icon untested.
+- **Infrastructure:** server1 (72 cores / 125 GB) takes builds and gameplay tests (noexec data disk, build dirs in
+  ~/ou-build; Vulkan and Wine stay local); heavy.sh caps; builds use `ninja -j2` per 6G scope (cc1plus 1.4-2.2 GB).
+- **Release gate:** see the release notes of v0.64.0.
