@@ -968,6 +968,8 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         return camReq;
     }
     mutable int camReqState = -2, camReq = -1;
+    // the controller keeps her past the chart boundary (isBoundary): World maps its state instead
+    int chartState() const override { return driving && rt && !isBoundary(rt->state()) ? rt->state() : -1; }
 };
 
 // Traversal chart boundary [I]: states whose request plays a swim / grapple / death / bike / carried-portable clip

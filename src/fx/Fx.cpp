@@ -991,6 +991,8 @@ void System::fadedOwners(std::vector<std::pair<int32_t, float>>& out) const {
 void System::moveOwner(int32_t owner, const glm::vec3& delta) {
     for (auto& e : emitters_)
         if (e.owner == owner) e.origin += delta, e.origin2 += delta;
+    for (auto& g : glows_) // a glow on a segment rides its instance (0x536280 FX_DrawGlow reads the segment each frame) unless flag 0x20 fixes it where it started
+        if (g.owner == owner && !(g.def->flags & 0x20)) g.pos += delta, g.axisFrom += delta;
 }
 
 void System::stopOwner(int32_t owner) {

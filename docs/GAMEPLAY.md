@@ -3528,6 +3528,9 @@ the revisit spawner, water, the rear tyre's burnout smoke.
 
 ## Interactions: switches, push blocks, pickups (src/game/Objects.cpp `useSwitchClip`, Player `use` / `grip`)
 
+The interaction icon (a hand, the pad's Y on a gamepad) over whatever she would interact with: docs/formats/UI.md §11
+(`World::prompt`, the fx_saving_grab_prompt glow run by ou-game; shown / hidden by her chart state: §11.6).
+
 Where Lara's clips are [O] (animation lists, 2026-11-05 survey of every objectlist.txt switch / lever / button / pickup /
 door / block object; Lara's clips = 113-track animations on her skeleton):
 
@@ -4320,7 +4323,7 @@ Ours (`World::respawn`, `World::serializeCheckpoint` / `restoreCheckpointSave`, 
 
 - [O] Game state `0xC59264` g_GameState: `+0x3EF94` tailoringPreset the preset last picked, `+0x3EF98` tailoring "EnemyHP", `+0x3EF9C` ammoAdjLevel "AmmoAdj" (copied
   to `+0x3EFA0` ammoAdjLevelActive at a level load), `+0x3EFA4` playerHPLevel "PlayerHP", `+0x3EFA8` savingGrabAdjLevel "SavingGrabAdj", `+0x3EFAC` fifthTailoringLevel a fifth level, bytes
-  `+0x3EFB0` metaIconsToggle (GAME OPTIONS toggle beside it [I: "Meta Icons" / helper buttons, locals 369]) and `+0x3EFB1` trainingText
+  `+0x3EFB0` metaIconsToggle (GAME OPTIONS toggle beside it [I: "Meta Icons" / helper buttons, locals 369]; off, `0x70CC50` PlayerHelperObject_Spawn births no interaction icon: docs/formats/UI.md §11) and `+0x3EFB1` trainingText
   "TrainingText". Levels 0..2, 0 the lenient end; **defaults 1** and both toggles on (`0x6E7500` Tailoring_ResetDefaults, run by the save
   reset `0x556940` SAVE_ClearMemory); a setter refuses values above 2.
 - [O] Script natives `uiexperienceadjustmentmenu` (registration `0x7AEDE0` NtUIExperienceAdjustmentMenu_ScriptType::RegisterNatives): 0..3 the menu screen itself, 4 set

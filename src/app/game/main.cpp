@@ -1426,6 +1426,7 @@ struct EffectsView {
         // Combat / animation-event objects, loaded now so their textures reach the scene (addTextures): every weapon's
         // ammo hit objects too (loaded lazily at the first shot, their sprites drew white until the next rebuild).
         library->get("lara", &warnings);
+        library->get("fx_saving_grab_prompt", &warnings); // the interaction icon (prompt()), so its textures reach the scene
         auto weapon = [&](const std::string& n) {
             library->get(n, &warnings);
             if (const auto ammo = names.find(library->dataU16(n, 0xE6)); ammo != names.end())
@@ -1816,6 +1817,26 @@ struct EffectsView {
     std::string raysUnit;
     bool submerged = false;
     glm::vec3 waterAt{0};
+    // The interaction icon (docs/formats/UI.md §11): tru.exe births the record's icon object (52 fx_saving_grab_prompt, 0x70CC50 PlayerHelperObject_Spawn) and runs
+    // its event 0x78 (an XInput pad active: glow 0, the Y) else 0x79 (glow 1, the hand); 0x70E3B0 Player_UpdateHelperObject moves it each frame, releases it when
+    // World::prompt names nothing or another instance (re-born the next frame). Its glow draws as every glow (size, depth bias -8000,
+    // camera band 1580, before the post-process).
+    // its own owner, positive: an endless glow of a transient owner (< 0) lasts 1 s (fx::System::startGlow), the icon until stopOwner
+    static constexpr int32_t kPromptOwner = 0x7FFFFFFE;
+    bool pad = false;      // set by the main loop: a pad is the active device
+    int32_t promptUid = 0; // the instance the live icon marks, 0 none
+    glm::vec3 promptAt{0};
+    void prompt(const ou::game::World& w) {
+        const auto& pr = w.prompt();
+        if (promptUid && pr.uid != promptUid) system.stopOwner(kPromptOwner), promptUid = 0;
+        else if (promptUid) system.moveOwner(kPromptOwner, pr.pos - promptAt), promptAt = pr.pos;
+        else if (pr.uid && library)
+            if (const auto n = names.find(pr.object); n != names.end())
+                if (const auto fx = library->get(n->second)) {
+                    system.runEvent(fx, pad ? 0x78 : 0x79, glm::translate(glm::mat4(1), pr.pos) * glm::mat4(pr.turn), kPromptOwner);
+                    promptUid = pr.uid, promptAt = pr.pos;
+                }
+    }
     static constexpr int32_t kWaterOwner = -3; // the enter list's effects, carried by Lara (tru.exe player prims 0x402)
     void water(const ou::render::Camera& cam, float aspect, float dt, const ou::game::World& w, ou::render::FrameOptions& fo,
                bool lists, std::vector<std::string>& warnings) {
@@ -3596,6 +3617,7 @@ int main(int argc, char** argv) {
             combat.tick(*world);
             gadgets.tick(*world);
             effects.events(*world);
+            effects.pad = padActive, effects.prompt(*world);
             // The emitters' camera-range gate uses the tick's camera, not the last rendered (interpolated) one: spawns and
             // the shared random stream must not depend on the render rate.
             ou::render::Camera tc; // the tick's camera (--camera pins it)

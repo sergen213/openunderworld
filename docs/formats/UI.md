@@ -162,3 +162,117 @@ relocation types at +0x00/+0x04 (we read the stored ids), RAW header fields 0x0C
 `ou-asset font <gameDir> <drm> [dtpId]` (game font: `pc-w\generalbank.drm`, DTP 46, the default id): textures,
 cell height, spacing, scale and every glyph (code, width, atlas position, second texture). [O] generalbank: textures
 109 / 110, cell height 46, spacing 4, scale 0.5 × 0.5, 205 glyphs.
+
+## 11. Interaction indicator (the hand icon, "Meta Icons")
+
+When Lara can interact with something (break a pot, pull a switch, pick up or insert an item, grab a block), tru.exe
+shows an amber round button above it: a hand on the keyboard, the pad's Y on a gamepad. It is not a HUD sprite: it is a
+world object, `fx_saving_grab_prompt` (objectlist id 52), born above the object and drawn by its glow effect. The same
+object is the saving-grab and wrestle button prompt (PLAYER_CHART actions 411 / 1053).
+
+### 11.1 Which object, when [O decode + Wine]
+
+- Every frame `0x7228E0` Lara_Update runs `0x719520` Lara_FindEngagementRecord then `0x70E3B0` Player_UpdateHelperObject on her
+  engagement tracker (player data `+0x854`). The scan picks the record she engages (in its shape, line of sight,
+  `0x704480` Engage_CompareCandidates) and `0x704730` Engagement_StartSwitchUse stores the instance at tracker `+0xA0`, the record at
+  `+0xAC` and the record frame's origin (the record segment / HInfo marker's world position, else the instance origin)
+  at `+0xB0`. An instance the stand-point / clearance tests (`0x6F4740`, `0x6F3D40`) refuse is not stored.
+- `0x70E3B0` Player_UpdateHelperObject: no engaged instance (`+0xA0` = 0), or the engaged instance is the one in use (`+0xA0` == `+0x12C`)
+  → release the icon (`0x70CDE0` Player_ReleaseHelperObject). Else, with record `+0x54` iconObject (u16) ≠ 0: birth it if
+  absent (`0x70CC50` PlayerHelperObject_Spawn), else move it each frame (`0x6E64C0` InstanceHandle_SetInstancePosition); an icon
+  of another instance is released first (re-born next frame).
+- Icon position = tracker `+0xB0` + record `+0x58` iconOffset (3 floats, centimetres × 3.1605, `0x6E7010` Vec3_ScaleBy3_1605); when record `+0x64`
+  iconOffsetLocal ≠ 0 the offset is turned by the instance's segment-0 matrix (instance `+0x90`, `0x4351D0`). Not attached to a
+  segment (segment −1); the icon instance takes the object's rotation [O Wine].
+- `+0x12C` (the instance in use) is set by state property 0x5AA (handler `0x7682F0`, table 0x8B26A0): a state with
+  it true copies `+0xA0` into `+0x12C`, false clears it. So the icon goes while she uses the object (the states: §11.6).
+- `0x70CC50` PlayerHelperObject_Spawn: nothing when game state `+0x3EFB0` metaIconsToggle is 0 ("Meta Icons", locals 369; not in
+  the PC menu, always 1 after `0x6E7500` Tailoring_ResetDefaults) or when `0x5B3AD0` refuses the instance (instance flags
+  0x800 and 0x20000000 with object flag 0x400000 or instance flag 0x40000) [I: a hidden / fading-out instance]; one icon at a time (handle `+0x120`). The born icon runs object event
+  0x78 when an XInput pad is the active device (`0x483240` Input_IsActiveDeviceXInput and the device call `+0x20`) [I: exact device test],
+  else 0x79.
+- Wine [O, 2026-12-04, `InteractIcon13-wine` s2 / s3]: urn 94 of l1_baldrs_sideroom (`ar_pt_weightbreak_reward`): the icon
+  instance at the urn + (0, 0, 237.1) with Lara 150 west (−X side) and 150 south; none on the north side (Lara 80 away,
+  outside the record's test [I: shape or line of sight]). Switch 4525 of l3_main_bedroom (`ma_ei_wall_switch_electric`, record shape 2 cone): at
+  the switch + (−9.5, 0, 726.9) from the front (+X side) and +Y side; none behind the wall (−X) or −Y. List `0xFAE134`
+  holds it while shown. Screenshots: hand only (keyboard), drawn over Lara (no depth hide), 35..39 px wide at 1280 × 720.
+
+### 11.2 Records that carry it [O data survey, every object in objectlist.txt]
+
+Record +0x54 = 52 on 164 of the 175 engagement records of the shipped objects: every kind — 1 push / pull blocks (38),
+3 breakables (28: `*_pt_weightbreak_*` urns, `ma_ei_breakable_*` pots), 4 pick-up (25), 5 insert (30), 8 use (39) — and
+4 records of kind 0. Without: 10 kind-0 records and one kind-8 record of `ms_ei_resetting_switch`. Common offsets: 75 cm
+above (urns, pots, rewards; local 1), (−3, 0, 230) cm (wall switches; local 0), 160 cm (push blocks), 150 cm (cheat
+buttons), 30..70 cm (receptacles, pick-ups).
+
+### 11.3 The icon object [O data + EFFECTS.md "Glows"]
+
+`pc-w\fx_saving_grab_prompt.drm`: object events 0x78 → command 6 glow 0, 0x79 → glow 1. Both glows: kind 1 sprite on
+segment 0, offset (0, 0, 90), half-size 31 × 31 (constant: end −3), life forever, fade in / out 0 (pops on and off),
+colour 0x7F808080 (white, opaque), flags 0x45 (alpha blend, ignores the instance fade), depth bias −8000 (so walls and
+Lara in front do not hide it), camera-distance fade band 1580 / 0 (fades out when the camera comes closer than 1580),
+no facing test. Glow 0 texture 344 (Y on an amber disc), glow 1 texture 345 (hand on an amber disc), 128 × 128 DXT5.
+The object's 24-vertex box mesh (renderresource 2492) carries no drawn surface of its own [I: nothing of it visible in
+the captures].
+
+### 11.4 When it does not show
+
+No engaged record (out of the shapes, facing cone, line of sight, a carried object that the record does not accept:
+`0x6F3C60` Engagement_TestRecord), the object in use (`+0x12C`), the toggle off, the instance hidden. It belongs to Lara's
+update, so it is absent while Lara_Update does not run its scan (cinematics take her out of play [I]), and while her chart
+state has turned the engagement sensor off (§11.6: balance-beam wobbles, perches, wall hugs, grapple, combat stance, ...).
+
+### 11.5 Ours
+
+`physics::Engagement` reads +0x54 / +0x58 / +0x64 (`iconObject`, `iconOffset`, `iconLocal`) and +0x68 (`clearance`). Each tick
+ends with `World::updatePrompt` (src/game/Objects.cpp): `World::updateSense` (§11.6), then, unless an instance is in use or the
+sensor is off, `World::engaged`; a record with an icon object gives `World::prompt()`: the instance, the icon instance's
+point (record frame origin + offset) and the instance's rotation. `ou-game` (`EffectsView::prompt`, src/app/game/main.cpp) runs
+fx_saving_grab_prompt's event 0x79 (0x78 with a pad) at that point as an effect of its own owner, moves it with the
+instance (`fx::System::moveOwner`, which now also moves glows without flag 0x20, as tru.exe's glows ride their segment)
+and stops it when the prompt goes or marks another instance (re-born the next tick, as `0x70E3B0` does). So the icon is
+the real glow: drawn in the scene before the post-process (it blooms like tru.exe's), sized and faded by the glow rules
+(§11.3). GAME OPTIONS > HELPER BUTTONS is the toggle (`World::setHints` → script `metaIcons`).
+
+`0x704730` Engagement_StartSwitchUse's refusals are ported in `World::engaged` (`World::refusesUse`), after each instance on the
+pick so far: kinds 1 / 2 without a physics body (`0x6F4740`: no usable body [I: ours counts primitives, the per-body
+flags of `0x6E73C0` are not read]), and records with +0x68 and pose type 3 / 2 whose stand point has no room (`0x6F3D40`:
+at the record centre's height a ray from the instance's position to the stand point + 94.8, then two rays from the stand
+point 94.8 to either side; any hit but the instance refuses).
+
+[I] Open: the sensor that feeds the scan (`0x711D00` PlayerSense_ScanInstances, category 3) is decoded but not used. It
+keeps an instance when (a) it is within player data +0xCB8 (9481.67) of her, (b) empty-handed, its physics body does not
+move off her faster than +0xCBC (126.42 units/s; `0x715B90`), (c) a record centre (`0x6F4070`, up to 32) lies in the active
+shape (`0x6FEE60`: in front, forward distance ≤ range, within half the cone of her facing, 0 < height ≤ shape height; skipped
+when a record has +0x08) and (d) a ray from her root + 31.6 to that point + 31.6 meets nothing but the instance (`0x6ECB30`;
+skipped when a record has +0x0C; wall switches have both flags). Ported, (c) and (d) lost interactions the progression
+tests and self-tests reach (pole levers, the ballcourt, the eye door, the l4_ragnarok_room jaguar key whose record
+centre is 54 below the floor her ray meets), so one of the decoded details does not hold for ours; it needs a Wine
+check at those objects. The category-3 shape switch of 0x579 (§11.6) is not applied to her query points either
+(swimming uses shape {−125, 160, 250} in tru.exe). `0x6E7300` Engage_CheckLineOfSight is not ported.
+
+Tests: `GameReal.InteractionIconMarksTheEngagedObject` (the Wine positions at switch 4525 and urn 94, out of range, behind
+the switch, Meta Icons off, during the use), `GameReal.InteractionSensorRuleAgreesWithTheChart` (§11.6).
+
+### 11.6 Show / hide by Lara's state [O decode + data]
+
+The scan only finds instances while her sensor's category 3 is on, and the icon is gone while an instance is in use.
+Both are chart state properties (`0x785E70` ChartAgent_ApplyProperties runs their handlers on each state entry, the most
+derived state's value winning, the root S0's last):
+
+- 0x57A → `0x6ECAF0` PlayerSense_SetTypeEnables (sense `+0x5C + category`): value 0 turns categories 1..4 on, value t
+  (1..3) turns category t off, 4 all off; so category 3 stays as it was under value 1. S0 has 0. Value 3 or 4 in 45
+  states: balance-beam wobbles (S1240..), perches (S856), DICE idles (S1401 / S1403), wall hugs (S1235..), grapple (S312..,
+  S722 / S723), the combat stance (S710..S718), wall jump (S1294), ledge bad attach (S566 / S567), edge stop (S777), ...
+- 0x579 → `0x6FEDE0` PlayerSense_ActivateShape: which sensor shape of a category is active (lara.drm player data +0xFFC, five
+  0x28-byte shapes; category 3: {800 range, 100° cone, offset (0, 25, −25), 225 high}, {500, 160°, (0, 0, −125), 250}
+  (swimming, S101 / S107 / S159), {300, 60°, (0, 0, 150), 90} (S617 / S629)).
+- 0x5AA → `0x7682F0`: true makes the engaged instance the one in use (tracker +0x12C), false clears it. True in S1389 / S1390
+  (the walk-up), S1297..S1310, S1353, S1411 / S1416 (the use), S629.
+
+Wine (s4): standing S39 / S40, running and crouching S82 keep category 3 on (crouching turns category 1 off: value 1); the
+use S1411 sets +0x12C and the icon goes. Ours (`World::updateSense`): the driving chart's state with `--traversal chart`
+(`PlayerDriver::chartState`, none past the chart boundary; interactions stay mapped), else the legacy controller's state
+mapped to a chart state (`World::chartStateFor`): the walk-up to a use S1390, a use S1411, standing / walking / running with
+a weapon drawn S718, else the first chart state whose anim request plays her clip; no match keeps the last state's values
+[I: the mapping]. A state re-entered without a change does not rerun the handlers [I].
