@@ -97,6 +97,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-UI-001 | UI | Game font / button-glyph rendering missing | Fixed-verified | pre-existing | — |
 | OU-UI-002 | UI | Chapter title / letterbox screens, confirmation dialogs, PDA sub-screens not drawn | Open | pre-existing | — |
 | OU-UI-003 | UI / text | Game font has no Cyrillic; movie / voice subtitles English only | Open | pre-existing | — |
+| OU-UI-004 | UI / interaction | No hand icon over interactable objects (pots, switches, pick-ups, blocks) | Open (decoded: UI.md §11, Wine urn 94 + switch 4525) | pre-existing | — |
 | OU-AUD-001 | audio | No Mus! sequencer / FMOD effects | Fixed-verified (Mus!), see OU-AUD-002 | pre-existing | — |
 | OU-AUD-002 | audio | Reverb is a Freeverb tank, not FMOD's I3DL2; music bus not fed to reverb | Open | pre-existing | — |
 | OU-AUD-003 | audio | One global music volume fade unidentified | Not reproducible (RE item) | unknown | — |
@@ -689,6 +690,14 @@ Open · pre-existing.
 
 **OU-UI-003 No Cyrillic; subtitles English only** — ROADMAP L44 (the original's font may lack Cyrillic too [I]); PL / RU /
 CS / HU installs show English text (ROADMAP L43). Status · Origin: Open · pre-existing.
+
+**OU-UI-004 Interaction hand icon** (user report: "you can break pots by pressing E in the original game, and it shows a
+hand icon on top of them") — tru.exe: while Lara engages a record whose `+0x54` names an icon object (52
+`fx_saving_grab_prompt` on 164 of 175 shipped records: pots / urns, switches, pick-ups, receptacles, push blocks),
+`0x70E3B0` Player_UpdateHelperObject keeps that object above the record (record frame origin + `+0x58` offset, local when `+0x64`),
+released when nothing is engaged or the object is in use; the object's glow draws texture 345 (hand) on keyboard, 344 (Y)
+on a pad, half-size 31, depth bias −8000 (docs/formats/UI.md §11) [O decomp + Wine: urn 94 l1_baldrs_sideroom +237.1,
+switch 4525 l3_main_bedroom +(−9.5, 0, 726.9)]. Ours draws nothing. Status · Origin: Open · pre-existing.
 
 ### Audio (OU-AUD)
 
