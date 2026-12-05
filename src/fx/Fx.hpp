@@ -422,6 +422,10 @@ public:
     std::function<void(const Command&, int32_t owner, glm::vec3 position)> rumble;
     bool visuals = true; // false (ou-game --fx off): commands start nothing but instance fades; sequences run for `sound`
     bool cameraUnderwater = false; // tru.exe 0x5EA390 Camera_IsUnderwater (0xAD7DBC g_CameraUnderwater, view +0xEC): gates ParticleDef::water
+    // The tick's camera view-projection (ou-game sets it before tick): emitters whose instance lies outside the view emit nothing
+    // (0x540B80 Fx_UpdateEmitters -> 0x5EA3D0 Camera_IsSphereInViewFrustum on the owner instance's position) unless def +0x04 & 4 or
+    // shape 9 (emitter +0x28 & 0x80, 0x543F70). None (tests, tools): no view gate.
+    std::optional<glm::mat4> view;
     // Ours (Enhanced water, camera submerged; ou-game sets the eye's water surface z, else +inf): sprites (particles,
     // glows) above it are built only where the eye sees them through Snell's window, the limits water.frag's restore of
     // the scene above the water uses: the view ray within 48.6 deg of vertical (its refracted ray reaches the air) and
@@ -515,6 +519,7 @@ private:
         const ParticleDef* def = nullptr;
         int16_t segment = 0, segment2 = kNoSegment; // resolved (command or def); re-read every tick from a tracked pose
         glm::vec3 origin{0}, origin2{0};
+        glm::vec3 instancePos{0}; // the owner instance's position: its segment 0 (point sets: the points' mean, 0x53F200)
         glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 velFrameSegment / +0xAA offsetFrameSegment frames (identity when "none")
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever

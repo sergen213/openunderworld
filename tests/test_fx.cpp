@@ -110,6 +110,23 @@ TEST(Fx, BirthSkipsDisabledEventsAndSimulatesDeterministically) {
     EXPECT_EQ(a.second, 25u);
 }
 
+// 0x540B80 Fx_UpdateEmitters: an emitter whose instance lies outside the camera's view frustum emits nothing (Wine: the prologue's
+// whole particle pool holds 82 sparks at the stair, all in view; ours emitted ~880 over the level before this gate).
+TEST(Fx, EmittersOutsideTheViewEmitNothing) {
+    render::Camera cam; // at the origin looking down +X
+    cam.verticalFovDeg = 45;
+    const auto run = [&](glm::vec3 at) {
+        fx::System s;
+        s.view = cam.projection(16.0f / 9) * cam.view();
+        EXPECT_TRUE(s.start(flameFx(), 0, glm::translate(glm::mat4(1), at), 1));
+        for (int t = 0; t < 30; ++t) s.tick(cam.position);
+        return s.particleCount();
+    };
+    EXPECT_GT(run({1000, 0, 0}), 0u);  // in front
+    EXPECT_EQ(run({-1000, 0, 0}), 0u); // behind the camera
+    EXPECT_EQ(run({1000, 0, 2000}), 0u); // above the top edge
+}
+
 TEST(Fx, RisesAndDrawsBatchedSprites) {
     fx::System s;
     ASSERT_TRUE(s.start(flameFx(), 0, glm::translate(glm::mat4(1), glm::vec3(0, 0, 100)), 1));

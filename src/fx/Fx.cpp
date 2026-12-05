@@ -654,6 +654,7 @@ void System::place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4
     auto at = [&](int16_t s) { return segmentFrame(*e.fx, s, world, bones); };
     const int16_t s1 = e.segment, s2 = e.segment2;
     e.origin = at(s1)[3], e.origin2 = d.shape == 7 && s2 != kNoSegment ? glm::vec3(at(s2)[3]) : e.origin;
+    e.instancePos = at(0)[3];
     if (d.velocitySegment != kNoSegment) e.velocityFrame = glm::mat3(at(d.velocitySegment));
     if (d.offsetSegment != kNoSegment) e.offsetFrame = glm::mat3(at(d.offsetSegment));
     // 0x543F70 FX_StartParticleEmitter -> 0x5386F0 FX_EmitterLineRateScale: def +0x164 lineLength scales the rate by the distance between the emitter's two segments (the second
@@ -1100,9 +1101,20 @@ void System::tick(const glm::vec3& camera) {
         const float dist2 = glm::dot(camera - e.origin, camera - e.origin);
         // Emitter +0x2C camRangeMinSq / +0x30 camRangeMaxSq = def +0x74 spawnRangeNear / +0x78 spawnRangeFar squared: outside that camera range nothing spawns (0x540D82); nor
         // while the camera's side of the water is not the def's (ParticleDef::water, just before 0x540D82).
-        const bool inRange = !(d.maxDistance > 0 && dist2 > d.maxDistance * d.maxDistance) &&
+        // 0x540B80: an owner instance not seen emits nothing, unless emitter +0x28 & 0x80 (def +0x04 & 4, or shape 9: 0x543F70). "Seen" is
+        // 0x5EA3D0 Camera_IsSphereInViewFrustum (position, radius instance matrix[8]), or for instances with a drawable (emitter +0x24 & 0x20000:
+        // point sets, carrier instances) their drawn-last-frame flag +0x14 & 0x200 (cleared each frame by 0x5C0380 Instance_ClearDrawnFlags),
+        // which also drops instances in cells the portals hide (Wine: 82 sparks in the whole pool at the stair). shortcut: the position in the
+        // screen's frustum, radius 0; no in-unit cell visibility (ours has none), so rooms behind walls still emit (OU-REN-019).
+        bool inView = true;
+        if (view && !(d.flags4 & 4) && d.shape != 9) {
+            const glm::vec4 c = *view * glm::vec4(e.instancePos, 1.0f);
+            inView = c.w > 0 && std::abs(c.x) <= c.w && std::abs(c.y) <= c.w;
+        }
+        const bool inRange = inView && !(d.maxDistance > 0 && dist2 > d.maxDistance * d.maxDistance) &&
                              !(d.minDistance > 0 && dist2 < d.minDistance * d.minDistance) && waterShows(d);
         if (!waterShows(d) && e.burst) e.stopped = true; // a burst on the wrong side never fires later [I]
+        if (!inView && e.burst) e.stopped = true;        // nor one out of view: its prim's life ends that frame [I]
         if (d.mode == 2) { // one persistent particle (emitter +0x11 == 2) [I]: spawned once, kept alive
             auto it = std::find_if(particles_.begin(), particles_.end(), [&](const Particle& p) { return p.id == e.persistent; });
             if (it == particles_.end()) { if (waterShows(d)) spawn(e, camera); }
