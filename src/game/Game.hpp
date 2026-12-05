@@ -1462,6 +1462,9 @@ public:
         What what = Use;
         const physics::Engagement* record = nullptr; // Insert: the receptacle's record
     } pendingUse_;
+    // The insert clip playing (World::startInsert): the record, the clip, its event 0x4D frame (30 Hz)
+    struct Inserting { Engaged at; std::string clip; int frame = 0; } inserting_;
+    bool startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide);
     // The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess)
     static float settleSeconds(const physics::Engagement& e) { return e.settleFrames < 0 ? -1.0f : float(e.settleFrames) / 30.0f; }
     std::optional<Player::UsePose> usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e);
@@ -1909,7 +1912,7 @@ private:
     void carryPortables(bool pressed); // pick up / carry / set down `portablebase` objects (Objects.cpp)
     bool carryReady() const;           // standing or swimming: she can pick up / insert / take out a portable
     bool portableClass(const script::Object& o);       // a portable by its physical class 50 (the Xibalba room keys)
-    bool insertHeld(script::Object& held, const Engaged& at); // into the receptacle she engages (Runtime::insertPortable)
+    bool insertHeld(script::Object& held, const Engaged& at, bool fromClip = false); // into the receptacle she engages (Runtime::insertPortable); fromClip: at the insert clip's event, out of the stand states
     bool removeInserted(const Engaged& at); // empty-handed: the inserted portable she engages comes out, held (0x186)
     // + its script reactions; `section` >= 0: an uber receptacle's section (uberInsert)
     void attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section = -1);
@@ -2146,7 +2149,7 @@ private:
     int32_t held_ = 0;                   // portable object Lara carries (0 none)
     std::vector<int32_t> stowed_;        // key items stowed on her (stow / unstow, Objects.cpp); saved
     bool stow(int32_t uid);              // message 0x1A9: out of her hands, hidden, with her
-    bool insertStowed(const Engaged& at);
+    bool insertStowed(const Engaged& at, bool fromClip = false);
     bool insertableStowed(const Engaged& at); // a stowed portable fits its record (insertStowed's test) // empty-handed at a receptacle naming a stowed key: 0x188, then 0x165
     void carryAlong();                   // what she holds or has stowed changes unit with her (script::Runtime::travel)
     MeleeState melee_;                   // Lara's close-combat / carry move in progress (Melee.cpp)

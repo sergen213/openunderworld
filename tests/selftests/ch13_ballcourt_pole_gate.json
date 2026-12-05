@@ -36,7 +36,7 @@
    "plan": [
     "engage 6502 walk",
     "press",
-    "wait 3"
+    "wait 2"
    ],
    "duration": 40,
    "expect": [

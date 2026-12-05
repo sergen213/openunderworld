@@ -3595,8 +3595,7 @@ Ours:
   Every use record (kind 8) goes this way: 0x719520 Lara_FindEngagementRecord hands whatever record she engages to 0x704730 Engagement_StartSwitchUse,
   which computes the stand point by the record's +0x30 pose type (0x703B50) [O decomp]: type 3 the marker as above (no
   marker: the instance origin); type 1 +0x38 (unscaled units) short of marker +0x34 (else the instance origin) on the
-  line from where she pressed, facing along it; type 2 the contact point of 0x6F4740 Engagement_ComputeStandPoint pushed out +0x34 along its normal (in no
-  record of the data). A record with +0x50 set (the eye puzzle pieces) passes S1390's tests at once (0x72CB70 /
+  line from where she pressed, facing along it; type 2 off the contact face (below; only `sa_pt_kalis_crown`). A record with +0x50 set (the eye puzzle pieces) passes S1390's tests at once (0x72CB70 /
   0x738F50 test +0x50 first) and takes no alignment (0x772C00): used where she stands. Ours (`World::usePose`): the
   class-6 switches (`ma_` / `ms_` / `ca_` / `sa_` / `ar_ei_*` wall switches), the rune symbols' uber section (pose
   type 3 at its marker 10; the trigger waits for her walk-up) and the anim-graph objects used through a record
@@ -3609,12 +3608,22 @@ Ours:
   `_shard`, `_treasure`, the relic gear; mostly pose type 1, 158.0 short of it, range 126.4 / 252.8, facing 35 / 45
   degrees) walks her up first, then `gear_weapon_pickup` slides her onto the point over the clip and takes it
   (`World::collectPickups`); health packs and ammo have no record (taken where she stands). An insert record walks her
-  up before the portable goes in (`World::carryPortables`; the portable is inserted at the end of the walk, ours has no
-  insert clip [I]): the calendars' and gem holes' uber sections, the statue arms, the Xibalba exit keyhole, the
-  traproom seal, the Valgrind cog wheel's power-block niches. An uber section's marker is its section model's, on the
-  section as it rides its joints (`World::usePose(o, record, section)`). The pole holes (`*_phole*`, `*_pole_hole*`) have +0x50 set: inserted where she stands, as in
-  tru.exe. `sa_pt_kalis_crown`'s record is pose type 2 (not implemented: where she stands [I]). Tests:
-  `GameReal.LaraWalksUpToReward`, `ProgressionReal.InsertRecordWalksHerUp`.
+  up (`World::carryPortables`): the calendars' and gem holes' uber sections, the statue arms, the Xibalba exit keyhole,
+  the traproom seal, the Valgrind cog wheel's power-block niches. An uber section's marker is its section model's, on
+  the section as it rides its joints (`World::usePose(o, record, section)`). The pole holes (`*_phole*`,
+  `*_pole_hole*`) have +0x50 set: no walk-up, as in tru.exe. Then the insert (`World::startInsert`): the insert states
+  (S1305 / S1306 / S1309 under S1300) pick the carried portable's clip by property 213 (type 0x21) and slide her the
+  rest of the way (action 1408); ours plays the portable's `hosted_insert` (in water `hosted_swim_insert`) from its own
+  DRM, sliding onto the stand point over record +0x4C, and the portable goes in at the clip's event 0x4D (0x716F30
+  Player_HandleAnimEvent -> message 0x165: frame 29 for the Valgrind power gems, 42 for the mask, 20 under water), not
+  when the walk ends; without the clip, or where she cannot play one, at once as before. [I]: the clip by name (the
+  portable tables property 213 indexes, data +0x1C / +0x24, not decoded) and without the height blend between its
+  insert variants (0x76CE90: the receptacle's height against hers over 568.89). Pose type 2 (`sa_pt_kalis_crown`, the
+  only record with it) [O decomp 0x703B50]: the contact point P and normal n of 0x6F4740 Engagement_ComputeStandPoint (the nearest
+  point of the instance's collision), the instance origin projected onto the line through P along n x up, +0x34 (a
+  float here, 126.4) out along n, facing -n; ours takes the nearest solid box face at her height [I] (the crown has no
+  script in ours, its gem sits in it from the start: never engaged). Tests: `GameReal.LaraWalksUpToReward`,
+  `ProgressionReal.InsertRecordWalksHerUp`, `ProgressionReal.PoseType2StandsOffTheContactFace`.
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
 - Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I]; a reward
