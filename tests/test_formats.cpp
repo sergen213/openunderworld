@@ -710,7 +710,7 @@ TEST(Level, ParseUnitLights) {
     EXPECT_FLOAT_EQ(s.direction[2], 1.f);
     EXPECT_FLOAT_EQ(s.coneOuter, 1.5f);
     EXPECT_FLOAT_EQ(s.nearWidth, 200.f);
-    EXPECT_FLOAT_EQ(s.flickerPeriod, 0.5f);
+    EXPECT_FLOAT_EQ(s.flickerRate, 0.5f);
     ASSERT_EQ(s.flicker.size(), 256u);
     EXPECT_TRUE(e.sun);
     EXPECT_EQ(e.sunCookie, 0x77u);

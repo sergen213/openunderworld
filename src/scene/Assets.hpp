@@ -131,7 +131,7 @@ struct Light {
     float coneInner = 0, coneOuter = 0; // spot: full cone angles, radians (DTP +0x0C spotInnerAngle / +0x10 spotOuterAngle)
     float nearWidth = 0;         // spot: DTP +0x14 spotWidth, cone radius at the light position (apex moved back)
     std::vector<uint8_t> falloff; // 256 AttenuationSampler texels (R) over d / radius: DTP +0x1C floats x 255, last 0
-    float flickerPeriod = 0;     // DTP +0x420 seconds when DTP +0x41C flickerFlag is set, else 0 (steady)
+    float flickerRate = 0;     // DTP +0x420 cycles per second when DTP +0x41C flickerFlag is set, else 0 (steady)
     // Light mask (SceneLight +0x154): the light reaches receivers with (mask & MeshData::lightMask) != 0 (tru.exe
     // 0x55FB60 RenderEntity_SetupLights entities, 0x56ABF0 Terrain_BuildLeafLightMasks terrain). Unit lights: all (their 0x8300000F is not applied); cinematic rigs: ch6.
     uint32_t mask = ~0u;

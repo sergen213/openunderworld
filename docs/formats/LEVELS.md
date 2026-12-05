@@ -154,7 +154,7 @@ resource `+0x42C + d` [O]:
 | +0x14 | spot width at the light: apex moved back by it / tan(outer/2) | [O] 0x50B910 PCRenderLight_BuildRegisters |
 | +0x18 | u8 rgb colour | [O] 0x50AFB0 cdc::PCLightResource::Init |
 | +0x1C | f32[255] falloff curve over d / radius → AttenuationSampler row (texel k = curve[k]·255 in R, texel 255 = 0) | [O] 0x50AFB0 cdc::PCLightResource::Init, 0x50A050 PCLightResource_CopyFalloffCurve |
-| +0x41C / +0x420 / +0x424 | flicker flag, period, f32[256] intensity curve | [O] 0x50AFB0 cdc::PCLightResource::Init, 0x50A500 PCRenderLight_GetFlickerIntensity |
+| +0x41C / +0x420 / +0x424 | flicker flag, rate (cycles per second: phase = frac(s · rate)), f32[256] intensity curve | [O] 0x50AFB0 cdc::PCLightResource::Init, 0x50A500 PCRenderLight_GetFlickerIntensity |
 | +0x824 / +0x828 / +0x82C..+0x838 | cookie flag, cookie texture (type-5 ref), scale, rotation, scroll | [O] 0x50AFB0 cdc::PCLightResource::Init, 0x50B910 PCRenderLight_BuildRegisters |
 | +0x144C | casts shadows (shadow-light slot) | [O] 0x50A080 cdc::PCRenderLight::CastsShadows |
 

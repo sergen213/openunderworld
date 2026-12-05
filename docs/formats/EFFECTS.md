@@ -554,7 +554,13 @@ them with the soft-sprite material (rendercap10 bedroom D3D9 call 19974139: ps `
 SRCALPHA / ONE), the same math as ours; a Wine series (s10, 8 shots) stays bright (grey 88–90 in the crop) while ours
 pulses between grey 62 and 93 frame to frame (frames 480–720), so the faint first shot was a low frame of that pulse. Not the
 flame count (tru 39–48 flames in view over 10 pool dumps, s11; ours 67–83 over 9 frames, both steady, alpha sums steady) nor
-the screen filters (tru 392–402 live class-5 filters at the four spots and 392–395 over the s11 dumps; ours 390–400) [U].
+the screen filters (tru 392–402 live class-5 filters at the four spots and 392–395 over the s11 dumps; ours 390–400; ours'
+summed weights are saturated every frame: blur 8.1 → 4, bloom amount 4.1 → 2). With `--fx off` ours still alternates grey
+32.3 / 27.7 every 30 frames: the unit's flickering lights (DTP `+0x41C` curves, 0x50A500), which the bloom amplifies. tru.exe
+pulses the same way (Wine s12, memory reads of all 32 cdc::PCRenderLight objects at the corridor end): every light's clock offset
+`+0xF0` is 0, every flicker rate is 1 per second with the curve 0.667–1.0, and the clock is the device's millisecond counter
+(0x509190 `+0xFA4C`, round(dt · 1000) per frame, 0x506F10), so all its torches dim and brighten together once a second as ours
+do. The earlier Wine shots that looked steady were stale (3 distinct frames of 8). Not a bug.
 
 **Particle lists tied to their particle** [O]: 0x537E90 Fx_SpawnEmitterInstance runs a birth / death list on a new instance
 at the particle; def `+0x14A` bits 5–6 (birth) / 12–13 (death) (0x543F70 → emitter `+0x134` → particle `+0xF2` bits 13–14 /
@@ -570,10 +576,16 @@ instance flags `+0x14 & 0x800` skip; an instance with a drawable (emitter `+0x24
 0x5EA3D0 Camera_IsSphereInViewFrustum (instance `+0x20`, radius `+0xB0`; point sets: record `+0x54`, 0 in the prologue,
 0x53F200); emitter `+0x28 & 0x80` (def `+0x04 & 4`, shape 9, 0x543F70) bypasses it. Wine `wmem emitters` (s7) finds the drawn
 flag on 425 of the 434 point-set instances and on the fire objects 4502–4515 also outside the view, so ours gates only the
-instances tied to carriers, whose sparks tru.exe keeps in view (s2: 81 / 82 at the corridor end, 78 / 82 at the stair, 437 / 486
-at the bed floor): `fx::System::view` (the tick camera, set by ou-game), the instance position, radius 0 [I]; a burst out of
-view stops. Ours still draws 2–6× tru.exe's sparks at the stair and strip [U: cell / portal culling of those instances]. Not
-the instance pool: tru's 768-slot pool (0xDBC6D0, stride 0x2F0, 0x5BEB20 INSTANCE_PopFreeInstance)
+instances tied to carriers: their spark emitters (census rate `+0x34` 5 / 6, `+0x28` 0x86000000 without the 0x80 bypass) carry
+`+0x24 & 0x20000`, and the drawn flag was set on 3 of the 6 in view and on none of the 11 out of view (s7, four spots).
+Ours: `fx::System::view` (the tick camera, set by ou-game), the instance position, radius 0 [I]; a burst out of view stops.
+Sparks alive in the whole pool (tru.exe) / in ours (`FxReal` average over 333 samples 18 ticks apart, both units' point sets,
+the spot's camera): corridor end 69 (s11, mean of 10 dumps) / 132, stair 82 (s2, one dump) / 371, bed floor 486 / 458,
+strip 55 / 444. Before tied lists and the ungated point sets, the corridor end's one frame went 101 → 137 because carriers of
+sets whose centre is off screen now emit (tru.exe: those sets carry the drawn flag). The rest is tru.exe leaving in-view tied
+instances undrawn (3 of 6) [U]: the scene's cell / portal culling (cdc::SceneCellGroup cells with their BSP and the
+cdc::ScenePortal links inside a unit, LEVELS.md "[U] cell BSP and portals"; the instance drawable's cell), which ours lacks.
+Not the instance pool: tru's 768-slot pool (0xDBC6D0, stride 0x2F0, 0x5BEB20 INSTANCE_PopFreeInstance)
 held 429–454 instances at every prologue spot with the free list never empty (Wine s9), so 0x537E90's spark-emitter
 instances never fail. fx_fire carriers (defs 4 / 7 / 12 / 23, texture 178) start the spark defs 29 / 28 / 27 / 26 at birth.
 At the s2 captures no fx_cine_fire particle is alive (pool census), so the rubble flames in tru.exe after the opening

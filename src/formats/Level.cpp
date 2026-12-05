@@ -420,7 +420,7 @@ Unit parseUnit(const cdc::Drm& d) {
     // pos; +0x48 lightDtp light DTP; +0x4C intensity (if +0x50 intensityOverride); +0x51..+0x53 colour (if +0x54 colourOverride); +0x58 radius_58 radius (if +0x5C radiusOverride)}.
     // The light DTP is copied to PCLightResource +0x42C (0x50A000 cdc::PCLightResource::CopyData): +0x00 u32 type (0 point, 1 spot, 2 sun),
     // +0x04 radius, +0x08 intensity, +0x0C spotConeInner/+0x10 spotConeOuter spot cone angles, +0x14 spotNearWidth spot near width, +0x18 u8 rgb,
-    // +0x1C falloffCurve f32[255] falloff curve, +0x41C flicker flag, +0x420 flickerPeriod period, +0x424 flickerCurve f32[256] flicker curve,
+    // +0x1C falloffCurve f32[255] falloff curve, +0x41C flicker flag, +0x420 flicker rate (cycles per second), +0x424 flickerCurve f32[256] flicker curve,
     // +0x824 cookieFlag cookie flag, +0x828 cookieTexture cookie texture, +0x82C cookieScale scale, +0x830 cookieRotation rotation, +0x834 cookieScroll scroll, +0x144C shadows
     // (tru.exe 0x5CEC60 STREAM_PreStreamIn, 0x5C6530 Light_ApplyRecordOverrides, 0x50A3C0 cdc::PCRenderLight::ApplyResourceDefaults, 0x50AFB0 cdc::PCLightResource::Init, 0x50B910 PCRenderLight_BuildRegisters; LEVELS.md "Lights").
     if (const auto n = ud.at<uint32_t>(up.offset); n && ud.ptrs.count(up.offset + 4)) {
@@ -873,7 +873,7 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& d, uint32_t dtpIndex) {
     for (int t = 0; t < 255; ++t)
         l.falloff[t] = uint8_t(std::lround(std::clamp(dtp.at<float>(0x1C + 4 * t), 0.0f, 1.0f) * 255.0f));
     if (dtp.at<uint8_t>(0x41C) && dtp.at<float>(0x420) > 0) {
-        l.flickerPeriod = dtp.at<float>(0x420);
+        l.flickerRate = dtp.at<float>(0x420);
         l.flicker.resize(256);
         for (int t = 0; t < 256; ++t) l.flicker[t] = dtp.at<float>(0x424 + 4 * t);
     }

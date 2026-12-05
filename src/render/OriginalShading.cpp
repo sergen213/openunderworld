@@ -241,10 +241,11 @@ void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float t, std:
             apex = l.nearWidth / std::max(std::tan(l.coneOuter * 0.5f), 1e-4f);
             plane = apex;
         }
-        // Flicker: intensity x curve[phase · 255] lerped, phase = frac(t / period) (0x50A500 PCRenderLight_GetFlickerIntensity).
+        // Flicker: intensity x curve[phase · 255] lerped, phase = frac(ms · 0.001 · rate) (0x50A500 PCRenderLight_GetFlickerIntensity: ms = the
+        // device clock 0x509190 +0xFA4C, plus the light's +0xF0 offset, 0 on all 32 l3_main_bedroom lights, Wine s12).
         float k = eye ? lightFade(l, *eye) : 1.0f; // camera distance switch (0x5CC190 SceneLight_UpdateDistanceSwitch)
-        if (l.flickerPeriod > 0 && l.flicker.size() == 256) {
-            const float p = std::fmod(t / l.flickerPeriod, 1.0f) * 255.0f;
+        if (l.flickerRate > 0 && l.flicker.size() == 256) {
+            const float p = std::fmod(t * l.flickerRate, 1.0f) * 255.0f;
             const int i0 = int(p);
             k *= glm::mix(l.flicker[size_t(i0)], l.flicker[size_t(std::min(i0 + 1, 255))], p - float(i0));
         }
