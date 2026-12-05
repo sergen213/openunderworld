@@ -451,6 +451,37 @@ TEST_F(LauncherGui, SavesBackupAndRestore) {
     EXPECT_EQ(urls.opened[0], QUrl::fromLocalFile(q(paths.saves)));
 }
 
+TEST_F(LauncherGui, ProjectsImportActivateAndRemove) {
+    // a package made by the same library the editor uses
+    const fs::path proj = paths.config.parent_path() / "proj";
+    writeText(proj / "project.json", R"({"schema":"ou-editor-project","name":"Demo","author":"Me","description":"hello"})");
+    writeText(proj / "levels" / "u.json", "{}");
+    const fs::path pkg = paths.config.parent_path() / "demo.ouproject";
+    ou::project::exportPackage(proj, pkg, {}, "t", "t");
+    open(6);
+    auto* list = named<QListWidget>("projects");
+    EXPECT_TRUE(list->item(0)->text().startsWith("(no projects installed"));
+    EXPECT_FALSE(w->importProject(q(paths.config.parent_path() / "missing.ouproject")));
+    EXPECT_TRUE(status().startsWith("Not imported:"));
+    ASSERT_TRUE(w->importProject(q(pkg)));
+    ASSERT_EQ(list->count(), 1);
+    EXPECT_TRUE(list->item(0)->text().startsWith("Demo  by Me"));
+    button("Make active")->click();
+    EXPECT_EQ(status(), "Select a project first.");
+    list->setCurrentRow(0);
+    button("Make active")->click();
+    const std::string id = ou::config::load(paths.config).activeProject;
+    EXPECT_EQ(id, "Demo");
+    EXPECT_TRUE(list->item(0)->text().contains("[ACTIVE]"));
+    button("No project (plain game)")->click();
+    EXPECT_EQ(ou::config::load(paths.config).activeProject, "");
+    button("Make active")->click();
+    onModal([](QWidget* d) { qobject_cast<QMessageBox*>(d)->button(QMessageBox::Yes)->click(); });
+    button("Remove…")->click();
+    EXPECT_TRUE(ou::project::installed().empty());
+    EXPECT_EQ(ou::config::load(paths.config).activeProject, ""); // removing the active one clears it
+}
+
 TEST_F(LauncherGui, DiagnosticsReportExportAndLogs) {
     writeText(paths.logs / "game-20260101-000000.log", "old log\n");
     writeText(paths.logs / "game-20261106-120000.log", "line one\nVkRenderer: device lost\n");

@@ -132,6 +132,7 @@ struct SaveSlot {
     std::string slot{}, name{};
     int16_t area = 0, title = 0;
     std::string time{}, date{};
+    std::string project{}; // the project it was saved with ("" none), shown beside the name
     bool autosave = false;
 };
 inline constexpr std::string_view kAutosaveSlot = "autosave";
@@ -330,9 +331,11 @@ public:
 
     // Footer prompts name the bound controls through Canvas::prompts (unset: the placeholders draw as pad icons).
     void draw(Canvas& c, const locale::Strings& s);
+    std::string projectLabel; // "PROJECT: <it>" in the corner of every menu screen while an editor project is played ("" none)
 
 private:
     // `opened`: under the Load/Save / EXTRAS ring, the centre still selected and labelled unless `centre` is false.
+    void drawScreen(Canvas& c, const locale::Strings& s);
     void drawRadial(Canvas& c, const locale::Strings& s, Screen ring, int cursor, bool opened, bool centre = true);
     void drawSlots(Canvas& c, const locale::Strings& s);
     void drawList(Canvas& c, const locale::Strings& s);

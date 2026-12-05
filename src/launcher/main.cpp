@@ -6,6 +6,7 @@
 #include "importer/Importer.hpp"
 #include "locale/Locale.hpp"
 #include "platform/Input.hpp"
+#include "project/Package.hpp"
 #include "update/Update.hpp"
 
 #include <SDL3/SDL.h>
@@ -281,6 +282,7 @@ public:
         tabs_->addTab(savesPage(), "Saves");
         tabs_->addTab(diagnosticsPage(), "Diagnostics");
         tabs_->addTab(updatesPage(), "Version && Updates");
+        tabs_->addTab(projectsPage(), "Projects"); // last: the other tabs keep their --tab numbers
 
         auto* save = new QPushButton("Save settings");
         auto* viewer = new QPushButton("Viewer");
@@ -322,6 +324,24 @@ public:
     QTabWidget* tabs() { return tabs_; }
     void startScan() { scan(); }
     std::function<void()> onScanDone; // used by --grab
+    // Projects page: installs a package (what "Import package..." does after its file dialog). False + status text when refused.
+    bool importProject(const QString& file) {
+        try {
+            const auto r = ou::project::installPackage(s(file), cfg_.gameDir);
+            listProjects();
+            status_->setText("Imported " + q(r.manifest.name) + " (" + q(r.dir.filename().string()) + ")");
+            if (!r.warnings.empty()) {
+                QString w;
+                for (const auto& x : r.warnings) w += q(x) + "\n";
+                status_->setText(status_->text() + " - WARNING: " + w.trimmed());
+                if (!qEnvironmentVariableIsSet("OU_LAUNCHER_NO_DIALOGS")) QMessageBox::warning(this, "Import package", w.trimmed());
+            }
+            return true;
+        } catch (const std::exception& e) {
+            status_->setText("Not imported: " + q(e.what()));
+            return false;
+        }
+    }
 
 private:
     Paths paths_;
@@ -901,6 +921,109 @@ private:
     }
 
     // ---------------------------------------------------------------------------------------
+    // ---- Projects: editor projects installed for the game (docs/PROJECTS.md). One is active (config launcher.active_project),
+    // or none = the unmodified game. Saves record the project they were made with; the game refuses to load another's.
+    QListWidget* projects_ = nullptr;
+    QLabel* projectInfo_ = nullptr;
+
+    QWidget* projectsPage() {
+        auto* w = new QWidget;
+        projects_ = new QListWidget;
+        projects_->setObjectName("projects");
+        projects_->setIconSize({96, 54});
+        projectInfo_ = new QLabel;
+        projectInfo_->setObjectName("projectInfo");
+        projectInfo_->setWordWrap(true);
+        auto button = [this](const char* name, const QString& text, auto fn) {
+            auto* b = new QPushButton(text);
+            b->setObjectName(name);
+            connect(b, &QPushButton::clicked, this, fn);
+            return b;
+        };
+        auto* row = new QHBoxLayout;
+        row->addWidget(button("projectLaunch", "Launch with it", [this] { launchProject(); }));
+        row->addWidget(button("projectActivate", "Make active", [this] { selectedProject().isEmpty() ? status_->setText("Select a project first.") : setActiveProject(selectedProject()); }));
+        row->addWidget(button("projectClear", "No project (plain game)", [this] { setActiveProject({}); }));
+        row->addWidget(button("projectRemove", "Remove…", [this] { removeProject(); }));
+        row->addWidget(button("projectOpen", "Open folder", [this] {
+            if (const QString id = selectedProject(); !id.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(q(ou::project::projectsDir() / s(id))));
+        }));
+        row->addWidget(button("projectImport", "Import package…", [this] {
+            const QString f = QFileDialog::getOpenFileName(this, "Import project package", {}, "OpenUnderworld projects (*.ouproject)");
+            if (!f.isEmpty()) importProject(f);
+        }));
+        row->addStretch();
+        auto* lay = new QVBoxLayout(w);
+        lay->addWidget(new QLabel("Installed projects (" + q(ou::project::projectsDir()) + ").\\nThe active project is played by Play and by ou-game --config; "
+                                  "saves made with a project only load with that project."));
+        lay->addWidget(projects_, 1);
+        lay->addWidget(projectInfo_);
+        lay->addLayout(row);
+        connect(projects_, &QListWidget::currentRowChanged, this, [this] { showProject(); });
+        listProjects();
+        return w;
+    }
+
+    QString selectedProject() const { return projects_->currentItem() ? projects_->currentItem()->data(Qt::UserRole).toString() : QString(); }
+
+    void listProjects() {
+        const QString keep = selectedProject();
+        projects_->clear();
+        for (const auto& p : ou::project::installed()) {
+            const bool active = p.id == cfg_.activeProject;
+            QString text = q(p.name) + (p.version.empty() ? "" : "  v" + q(p.version)) + (p.author.empty() ? "" : "  by " + q(p.author)) +
+                           QString("\\n%1 MB").arg(double(p.bytes) / 1048576.0, 0, 'f', 1) + (active ? "   [ACTIVE]" : "") + (p.problem.empty() ? "" : "   [" + q(p.problem) + "]");
+            auto* item = new QListWidgetItem(text);
+            item->setData(Qt::UserRole, q(p.id));
+            if (!p.thumbnail.empty()) item->setIcon(QIcon(QPixmap(q(p.thumbnail)).scaled(96, 54, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+            projects_->addItem(item);
+            if (q(p.id) == keep) projects_->setCurrentItem(item);
+        }
+        if (!projects_->count()) projects_->addItem("(no projects installed: import a package, or use Install to Game in the editor)");
+        if (!cfg_.activeProject.empty() && !ou::project::activeDir(cfg_.activeProject))
+            projectInfo_->setText("The active project '" + q(cfg_.activeProject) + "' is not installed: the game plays unmodified.");
+        else showProject();
+    }
+
+    void showProject() {
+        const auto p = ou::project::installedById(s(selectedProject()));
+        if (!p) { projectInfo_->setText(cfg_.activeProject.empty() ? "Active: none (the unmodified game)." : "Active: " + q(cfg_.activeProject)); return; }
+        QString t = q(p->description) + "\\nFolder: " + q(p->dir) + (p->source.empty() ? "" : "\\nInstalled from: " + q(p->source));
+        static std::string game; // tru.exe's hash: once
+        static std::string gameFor;
+        if (gameFor != cfg_.gameDir) gameFor = cfg_.gameDir, game = ou::project::gameFingerprint(cfg_.gameDir);
+        if (!game.empty() && !p->gameFingerprint.empty() && game != p->gameFingerprint) t += "\\nWARNING: made for a different copy of the game data.";
+        projectInfo_->setText(t);
+    }
+
+    void setActiveProject(const QString& id) {
+        if (!id.isEmpty() && !ou::project::activeDir(s(id))) { status_->setText("Select a project first."); return; }
+        cfg_.activeProject = s(id);
+        if (saveConfig()) status_->setText(id.isEmpty() ? "Active project: none (the unmodified game)" : "Active project: " + id + " (saved)");
+        listProjects();
+    }
+
+    void launchProject() {
+        const QString id = selectedProject();
+        if (id.isEmpty()) { status_->setText("Select a project first."); return; }
+        setActiveProject(id);
+        if (cfg_.activeProject == s(id)) launch("ou-game");
+    }
+
+    void removeProject() {
+        const QString id = selectedProject();
+        const auto p = ou::project::installedById(s(id));
+        if (!p) { status_->setText("Select a project first."); return; }
+        if (QMessageBox::question(this, "Remove project", "Remove the installed project " + q(p->name) + "?\\nIts saves stay (they only load with it again). "
+                                  "The editor's own project folder is not touched.") != QMessageBox::Yes) return;
+        try {
+            ou::project::removeInstalled(s(id));
+            if (cfg_.activeProject == s(id)) cfg_.activeProject.clear(), saveConfig();
+            status_->setText("Removed " + q(p->name));
+        } catch (const std::exception& e) { status_->setText("Not removed: " + q(e.what())); }
+        listProjects();
+    }
+
     QWidget* updatesPage() {
         auto* w = new QWidget;
         versionLabel_ = new QLabel;

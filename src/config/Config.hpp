@@ -180,6 +180,9 @@ struct Config {
     // Launcher "Launch options" (launcher.game_args): extra ou-game arguments, split like a shell command line
     // (quotes group words) and appended after --config when the launcher starts the game.
     std::string gameArgs;
+    // The installed project ou-game plays (launcher.active_project, a folder under projects/; docs/PROJECTS.md). Empty =
+    // the unmodified game; `--project` / `--no-project` on the command line win.
+    std::string activeProject;
 };
 
 fs::path configHome(); // $XDG_CONFIG_HOME or ~/.config

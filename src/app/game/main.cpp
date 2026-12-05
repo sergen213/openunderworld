@@ -28,6 +28,7 @@
 
 #include "app/game/EditorHooks.hpp"
 #include "app/game/Graphics.hpp"
+#include "project/Package.hpp"
 #include "app/game/Autopilot.hpp"
 #include "app/game/SelfTest.hpp"
 #include "app/game/Cinematic.hpp"
@@ -108,6 +109,8 @@ struct Options {
     std::filesystem::path musicWav; // --music-wav FILE: no device; every tick's mixer output goes to a WAV
     std::string loadSlot; // --load SLOT: start from $XDG_DATA_HOME/openunderworld/saves/SLOT.ousave
     std::filesystem::path project; // --project DIR: play an editor project's overrides and event graphs (PlayProject.hpp)
+    std::string activeProject;     // the config's launcher.active_project (an installed project; --project / --no-project win)
+    bool noProject = false;        // --no-project: the unmodified game whatever the config says
     bool projectWatch = false;     // --project-watch: the project read again, in place, when its files change; SIGUSR1 raises the window
     std::string cine;     // --cine NAME: play pc-w\cinstream\NAME.mul in its unit (--frames/--screenshot apply), then exit
     int cineShots = 0;    // --cine-shots N: N frames spread over the stream, written as <--screenshot stem>-<frame>.ppm
@@ -139,7 +142,8 @@ void usage() {
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
                  "               [--project DIR] [--project-watch] (play an OpenUnderworld Editor project: its level overrides and event graphs;\n"
-                 "                with --project-watch the running game follows the project's saves without a restart)\n"
+                 "               [--no-project] (ignore the config's active project: the unmodified game)\n"
+               "                with --project-watch the running game follows the project's saves without a restart)\n"
                  "               [--show-collision] [--show-triggers] [--show-enemies] [--draw-last]\n"
                  "               [--no-enemies] (replay harness: enemy AI frozen, for Wine takes without enemy contact)\n"
                  "               [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off] [--hdr on|off]\n"
@@ -182,7 +186,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
             const auto c = ou::config::load(argv[i + 1]);
             o.gameDir = c.gameDir, o.renderer = c.renderer, o.width = c.width, o.height = c.height;
             o.fov = c.fov, o.vsync = c.vsync, o.fullscreen = c.fullscreen, o.graphics = c.graphics;
-            o.game = c.game, o.configPath = argv[i + 1], o.input = o.configInput = c.controls, o.configWritten = c;
+            o.game = c.game, o.configPath = argv[i + 1], o.input = o.configInput = c.controls, o.configWritten = c, o.activeProject = c.activeProject;
             o.controls = ou::game::Controls(c.controls);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "--config: %s\n", e.what());
@@ -202,6 +206,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         if (a == "--no-audio") { o.noAudio = true; continue; }
         if (a == "--sync-loads") { o.syncLoads = true; continue; }
         if (a == "--project-watch") { o.projectWatch = true; continue; }
+        if (a == "--no-project") { o.noProject = true; continue; }
         if (a == "--no-movies") { o.noMovies = true; continue; }
         if (a == "--no-cinematics") { o.noCinematics = true; continue; }
         if (a == "--draw-last") { o.drawLast = true; continue; }
@@ -2053,7 +2058,10 @@ void logState(const char* what, const ou::game::World& w) {
                  s.pos.z - u.offset.z, s.yaw, s.clip.c_str(), s.clipTime, w.checkpoint() ? w.checkpoint()->id : 0);
 }
 
+bool g_projectWatch = false; // --project-watch: a save from an earlier state of the project still loads (with the warning)
+std::string g_projectName; // the project's name for the menus and messages
 std::string g_projectId; // --project's PlayProject::id: saves record it, loads compare it
+std::string g_notice; // a message for the HUD at the next frame (a refused load, an active project that is gone)
 std::atomic<bool> g_focusRequested{false}; // --project-watch: SIGUSR1 (the editor's Focus Game) asks for the window to be raised
 bool quickSave(const ou::game::World& w, const std::string& slot) {
     // ponytail: no saving while Lara is dead (her death state does not round-trip; the respawn reloads the checkpoint
@@ -2079,10 +2087,15 @@ bool quickLoad(ou::game::World& w, const std::string& slot) {
         const auto path = ou::save::slotPath(slot);
         bool backup = false;
         const auto save = ou::save::readFile(path, &backup);
-        if (save.project != g_projectId) // overrides / graphs it was made with are not (or other ones are) in play
-            std::fprintf(stderr, "ou-game: warning: %s was saved %s%s%s but this run plays %s%s%s\n", path.string().c_str(),
-                         save.project.empty() ? "without a project" : "with project '", save.project.c_str(), save.project.empty() ? "" : "'",
-                         g_projectId.empty() ? "no project" : "project '", g_projectId.c_str(), g_projectId.empty() ? "" : "' (--project)");
+        if (save.project != g_projectId) { // overrides / graphs it was made with are not (or other ones are) in play: refused
+            const std::string why = std::string("Not loaded: that save was made ") + (save.project.empty() ? "without a project" : "with another project or project version") +
+                                    ", this game plays " + (g_projectId.empty() ? "no project" : "a project (" + g_projectName + ")") +
+                                    ". Pick the same project in the launcher.";
+            std::fprintf(stderr, "ou-game: %s: %s (saved with '%s', playing '%s')\n", path.string().c_str(), why.c_str(), save.project.c_str(), g_projectId.c_str());
+            g_notice = why;
+            if (!g_projectWatch) return false; // an editor session saves and loads while the project changes: warn only
+
+        }
         ou::save::apply(save, w);
         logState(("loaded " + path.string() + (backup ? " (from .bak)" : "")).c_str(), w);
         return true;
@@ -2191,6 +2204,8 @@ std::vector<ou::ui::SaveSlot> listSaves() {
             const auto g = ou::save::readFile(ou::save::slotPath(s));
             const int c = std::clamp(g.chapter, 0, int(ou::game::kChapters.size()) - 1);
             slot.area = ou::game::kChapters[size_t(c)].nameId, slot.title = g.treasureHunt ? 49 : ou::ui::levelTitle(c, g.unit); // [I] "- TREASURE HUNT"
+            if (g.project != g_projectId) slot.project = g.project.empty() ? "NO PROJECT" : "ANOTHER PROJECT"; // refused by quickLoad
+            else if (!g.project.empty()) slot.project = g_projectName;
         } catch (const std::exception&) {
         }
         const std::time_t tt = std::chrono::system_clock::to_time_t(std::chrono::file_clock::to_sys(t));
@@ -2378,14 +2393,22 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         bigfile = std::make_unique<ou::cdc::BigfileSet>(opt.gameDir, ou::locale::specMask(language));
         if (const auto rate = ou::game::moveStickRate(*bigfile)) moveFilter.emplace(*rate);
         const auto& bf = *bigfile;
+        if (opt.project.empty() && !hooks && !opt.noProject && !opt.activeProject.empty()) { // the launcher's choice
+            if (const auto d = ou::project::activeDir(opt.activeProject)) opt.project = *d;
+            else {
+                std::fprintf(stderr, "ou-game: the active project '%s' is not installed any more: playing the unmodified game\n", opt.activeProject.c_str());
+                g_notice = "Active project '" + opt.activeProject + "' is gone: playing the unmodified game";
+            }
+        }
         if (!opt.project.empty()) { // before the first World: its units parse with the overrides
             if (hooks) throw std::runtime_error("--project is for the standalone game: the editor opens projects itself");
             playProject.emplace(ou::app::loadPlayProject(opt.project, bf));
-            g_projectId = playProject->id;
+            g_projectId = playProject->id, g_projectName = playProject->name;
             projectGraphs.setGraphs(playProject->graphs);
             std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs (%s)\n", playProject->name.c_str(),
                          playProject->levels, playProject->graphs.size(), opt.project.string().c_str());
             if (opt.projectWatch) {
+                g_projectWatch = true;
                 projectWatch.emplace(opt.project);
                 std::signal(SIGUSR1, [](int) { g_focusRequested = true; }); // the editor's Focus Game
             }
@@ -2681,6 +2704,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
 
     // ---- UI (src/ui): menus, PDA page, pickup notifications, chapter titles ----
     ou::ui::Menus menus;
+    menus.projectLabel = g_projectName;
     const auto rewards = ou::ui::loadRewards(*bigfile); // EXTRAS
     if (rewards) menus.rewards = &*rewards;
     ou::ui::Hud hud;
@@ -3619,6 +3643,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     // the old data in play and says why on screen.
     uint64_t projectPollNs = 0;
     auto pollProject = [&] {
+        if (!g_notice.empty()) hud.notify(std::exchange(g_notice, {}), 8.0);
         const uint64_t now = SDL_GetTicksNS();
         if (now < projectPollNs) return;
         projectPollNs = now + 250'000'000;
@@ -3629,7 +3654,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             auto fresh = ou::app::loadPlayProject(opt.project, *bigfile);
             if (fresh.id == playProject->id) return; // a file the game does not read
             playProject = std::move(fresh);
-            g_projectId = playProject->id;
+            g_projectId = playProject->id, g_projectName = menus.projectLabel = playProject->name;
             projectGraphs.setGraphs(playProject->graphs);
             world->reenterUnit();
             streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); // scenes decoded under the old overrides

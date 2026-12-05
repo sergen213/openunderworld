@@ -305,7 +305,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             c.game.traversal = g->value("traversal", c.game.traversal);
             if (c.game.traversal != "legacy" && c.game.traversal != "chart") throw std::runtime_error("game.traversal must be legacy or chart");
         }
-        if (auto l = j.find("launcher"); l != j.end()) c.gameArgs = l->value("game_args", c.gameArgs);
+        if (auto l = j.find("launcher"); l != j.end()) c.gameArgs = l->value("game_args", c.gameArgs), c.activeProject = l->value("active_project", c.activeProject);
     } catch (const std::exception& e) {
         throw std::runtime_error(where.string() + ": " + e.what());
     }
@@ -355,7 +355,7 @@ nlohmann::json toJson(const Config& c) {
                  {"subtitles", c.game.subtitles}, {"reticles", c.game.reticles}, {"helper_buttons", c.game.helperButtons},
                  {"training_text", c.game.trainingText}, {"language", c.game.language}, {"tailoring", c.game.tailoring},
                  {"traversal", c.game.traversal}};
-    j["launcher"] = {{"game_args", c.gameArgs}};
+    j["launcher"] = {{"game_args", c.gameArgs}, {"active_project", c.activeProject}};
     return j;
 }
 

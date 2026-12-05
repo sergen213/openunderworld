@@ -1016,6 +1016,7 @@ void Menus::drawSlots(Canvas& c, const locale::Strings& s) {
             const SaveSlot& sv = saves[i];
             const float tx = x + kSlotTextX, right = kSlotBoxRight - 4;
             std::string name = sv.name.empty() ? std::string(s.get(sv.area)) + " - " + std::string(s.get(sv.title)) : sv.name;
+            if (!sv.project.empty()) name += "  [" + sv.project + "]";
             if (trackedWidth(c, name, kSlotNameScale, kSlotNameTrack) > right - tx) { // cut at a word to fit with "..." [O]
                 while (!name.empty() && trackedWidth(c, name + "...", kSlotNameScale, kSlotNameTrack) > right - tx) {
                     const size_t sp = name.find_last_of(' ');
@@ -1505,6 +1506,12 @@ void Menus::drawConfirm(Canvas& c, const locale::Strings& s) {
 }
 
 void Menus::draw(Canvas& c, const locale::Strings& s) {
+    drawScreen(c, s);
+    if (!projectLabel.empty() && screen() != Screen::None && screen() != Screen::Pda && screen() != Screen::PdaSonar)
+        capText(c, 10, 8, kTextScale, "PROJECT: " + projectLabel, 0xFFFFFFFFu, 0); // an editor project is in play
+}
+
+void Menus::drawScreen(Canvas& c, const locale::Strings& s) {
     const Screen scr = screen();
     if (scr == Screen::None) return;
     if (scr == Screen::Pda || scr == Screen::PdaWeapons || scr == Screen::PdaInventory || scr == Screen::PdaItems) return drawPda(c, s);

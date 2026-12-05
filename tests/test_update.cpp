@@ -570,6 +570,7 @@ TEST(Config, SaveChangesKeepsEditsMadeElsewhere) {
     edited.width = 1920;
     edited.controls.bindings["jump"] = {"J"};
     edited.gameArgs = "--no-movies --spawn '1, 2'";
+    edited.activeProject = "My Mod";
     const auto merged = ou::config::saveChanges(p, base, edited);
     EXPECT_EQ(merged.game.traversal, "chart");
     EXPECT_EQ(merged.graphics.weather, "snow");
@@ -580,6 +581,7 @@ TEST(Config, SaveChangesKeepsEditsMadeElsewhere) {
     const auto d = ou::config::load(p);
     EXPECT_EQ(d.game.traversal, "chart");
     EXPECT_EQ(d.gameArgs, edited.gameArgs);
+    EXPECT_EQ(d.activeProject, "My Mod");
     EXPECT_EQ(nlohmann::json::parse(std::ifstream(p))["future_key"]["x"], 1);
     // An optional field set and then unset again: written, then erased; the hand edit stays throughout.
     auto withShadows = merged;
