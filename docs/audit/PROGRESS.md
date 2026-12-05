@@ -459,4 +459,4 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   filter (0x711D00) decoded but not applied (4 tests break), pad icon untested.
 - **Infrastructure:** server1 (72 cores / 125 GB) takes builds and gameplay tests (noexec data disk, build dirs in
   ~/ou-build; Vulkan and Wine stay local); heavy.sh caps; builds use `ninja -j2` per 6G scope (cc1plus 1.4-2.2 GB).
-- **Release gate:** see the release notes of v0.64.0.
+- **Release gate:** server1 full ctest of the merged tree (xvfb): all non-GPU tests pass (4 PickupsReal tests needed the pick-up walk-up wait, outside every agent's test set, fixed 7f6cc98); the Vulkan / GL / golden / AO / protected tests, game_selftest_engine and game_vulkan_rt_smoke pass locally in a private kwin (48 tests, protected 41 / 41; vulkan_lavapipe skips: no software ICD). game_selftest_engine times out on server1 (xvfb) for main as well.
