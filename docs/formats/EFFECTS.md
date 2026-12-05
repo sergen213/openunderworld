@@ -556,9 +556,11 @@ pulses between grey 62 and 93 frame to frame (frames 480–720), so the faint fi
 flame count (tru 39–48 flames in view over 10 pool dumps, s11; ours 67–83 over 9 frames, both steady, alpha sums steady) nor
 the screen filters (tru 392–402 live class-5 filters at the four spots and 392–395 over the s11 dumps; ours 390–400; ours'
 summed weights are saturated every frame: blur 8.1 → 4, bloom amount 4.1 → 2). With `--fx off` ours still alternates grey
-32.3 / 27.7 every 30 frames: the unit's flickering lights (DTP `+0x41C` curves, 0x50A500), which the bloom amplifies. The Wine
-shots are stale (3 distinct frames in 8), so tru.exe's own per-frame swing is not measured [U]; next: its light intensities per
-frame (cdc::PCRenderLight `+0xB0` × curve) by memory reads.
+32.3 / 27.7 every 30 frames: the unit's flickering lights (DTP `+0x41C` curves, 0x50A500), which the bloom amplifies. tru.exe
+pulses the same way (Wine s12, memory reads of all 32 cdc::PCRenderLight objects at the corridor end): every light's clock offset
+`+0xF0` is 0, every flicker rate is 1 per second with the curve 0.667–1.0, and the clock is the device's millisecond counter
+(0x509190 `+0xFA4C`, round(dt · 1000) per frame, 0x506F10), so all its torches dim and brighten together once a second as ours
+do. The earlier Wine shots that looked steady were stale (3 distinct frames of 8). Not a bug.
 
 **Particle lists tied to their particle** [O]: 0x537E90 Fx_SpawnEmitterInstance runs a birth / death list on a new instance
 at the particle; def `+0x14A` bits 5–6 (birth) / 12–13 (death) (0x543F70 → emitter `+0x134` → particle `+0xF2` bits 13–14 /

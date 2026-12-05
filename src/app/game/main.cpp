@@ -1237,7 +1237,7 @@ struct EffectsView {
             auto& s = out.emplace_back(slotLight());
             if (l.dtp) {
                 s.type = l.dtp->type, s.coneInner = l.dtp->coneInner, s.coneOuter = l.dtp->coneOuter, s.nearWidth = l.dtp->nearWidth;
-                s.flickerPeriod = l.dtp->flickerPeriod, s.flicker = l.dtp->flicker;
+                s.flickerRate = l.dtp->flickerRate, s.flicker = l.dtp->flicker;
                 if (l.dtp->falloff.size() == 256) s.falloff = l.dtp->falloff;
             }
             for (int i = 0; i < 3; ++i) s.position[i] = l.pos[i], s.direction[i] = l.dir[i], s.color[i] = l.colour[i];
@@ -1266,8 +1266,8 @@ struct EffectsView {
                 auto& s = dyn[n++];
                 for (int i = 0; i < 3; ++i) s.position[i] = l.pos[i], s.color[i] = l.colour[i];
                 s.radius = std::max(1.0f, l.radius);
-                if (l.dtp) s.flickerPeriod = l.dtp->flickerPeriod, s.flicker = l.dtp->flicker;
-                else s.flickerPeriod = 0;
+                if (l.dtp) s.flickerRate = l.dtp->flickerRate, s.flicker = l.dtp->flicker;
+                else s.flickerRate = 0;
             }
         for (; n < dyn.size(); ++n) dyn[n].position[0] = dyn[n].position[1] = dyn[n].position[2] = 1e9f, dyn[n].color[0] = dyn[n].color[1] = dyn[n].color[2] = 0;
     }
@@ -1966,7 +1966,7 @@ struct GadgetView {
         } else {
             base = {*spot, *omni, *omni};
             auto& flash = base[2]; // [I] grenade blast flash: the omni's falloff, orange, explosion-radius reach
-            flash.radius = 2500.0f, flash.flicker.clear(), flash.flickerPeriod = 0;
+            flash.radius = 2500.0f, flash.flicker.clear(), flash.flickerRate = 0;
             flash.color[0] = 3.0f, flash.color[1] = 1.8f, flash.color[2] = 0.7f;
             for (auto& l : base) l.position[0] = l.position[1] = l.position[2] = 1e9f; // off until update()
             lights = base;

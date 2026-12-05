@@ -274,7 +274,7 @@ TEST(Sm3Real, LevelEnvironmentAndMaterials) {
     // 18 light records (LEVELS.md "Lights"): torches are orange point lights (record colour override 246,154,36).
     EXPECT_EQ(bed.environment.lights.size(), 18u);
     size_t torches = 0;
-    for (const auto& l : bed.environment.lights) torches += l.type == 0 && l.color[0] > 1.5f * l.color[2] && l.flickerPeriod > 0;
+    for (const auto& l : bed.environment.lights) torches += l.type == 0 && l.color[0] > 1.5f * l.color[2] && l.flickerRate > 0;
     EXPECT_GT(torches, 0u);
     size_t withPrograms = 0, lightMapped = 0;
     for (const auto& m : bed.materials) withPrograms += m.vertexShader && m.pixelShader;
@@ -368,6 +368,20 @@ TEST(OriginalShading, KrakenHeadIrradianceMatchesOriginal) {
         }
     ASSERT_LE(lo.x, hi.x);
     EXPECT_LT(glm::distance((lo + hi) * 0.5f, centre), 100.0f);
+}
+
+// Flicker (0x50A500 PCRenderLight_GetFlickerIntensity): curve[frac(s x rate)], the DTP +0x420 value multiplies the clock.
+TEST(OriginalShading, FlickerRateMultipliesTheClock) {
+    scene::Environment env;
+    env.valid = true;
+    scene::Light l;
+    l.radius = 500, l.color[0] = l.color[1] = l.color[2] = 2, l.falloff.assign(256, 0);
+    l.flickerRate = 2, l.flicker.resize(256);
+    for (int i = 0; i < 256; ++i) l.flicker[size_t(i)] = float(i) / 255.0f;
+    env.lights = {l};
+    render::sm3::FrameBlock f{};
+    render::original::fillLights(f, env, 0.125f); // phase 0.25 -> curve 0.25
+    EXPECT_NEAR(f.lights[4][0], 0.5f, 1e-3);
 }
 
 // Light registers and light sets (render/OriginalShading, SHADERS.md "Engine inputs").
