@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -107,6 +108,7 @@ struct Options {
     std::filesystem::path musicWav; // --music-wav FILE: no device; every tick's mixer output goes to a WAV
     std::string loadSlot; // --load SLOT: start from $XDG_DATA_HOME/openunderworld/saves/SLOT.ousave
     std::filesystem::path project; // --project DIR: play an editor project's overrides and event graphs (PlayProject.hpp)
+    bool projectWatch = false;     // --project-watch: the project read again, in place, when its files change; SIGUSR1 raises the window
     std::string cine;     // --cine NAME: play pc-w\cinstream\NAME.mul in its unit (--frames/--screenshot apply), then exit
     int cineShots = 0;    // --cine-shots N: N frames spread over the stream, written as <--screenshot stem>-<frame>.ppm
     double die = -1;      // --die SECONDS: Lara dies then (death clip) and respawns at the last checkpoint
@@ -136,7 +138,8 @@ void usage() {
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
-                 "               [--project DIR] (play an OpenUnderworld Editor project: its level overrides and event graphs)\n"
+                 "               [--project DIR] [--project-watch] (play an OpenUnderworld Editor project: its level overrides and event graphs;\n"
+                 "                with --project-watch the running game follows the project's saves without a restart)\n"
                  "               [--show-collision] [--show-triggers] [--show-enemies] [--draw-last]\n"
                  "               [--no-enemies] (replay harness: enemy AI frozen, for Wine takes without enemy contact)\n"
                  "               [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off] [--hdr on|off]\n"
@@ -198,6 +201,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         if (a == "--intro") { o.intro = true; continue; }
         if (a == "--no-audio") { o.noAudio = true; continue; }
         if (a == "--sync-loads") { o.syncLoads = true; continue; }
+        if (a == "--project-watch") { o.projectWatch = true; continue; }
         if (a == "--no-movies") { o.noMovies = true; continue; }
         if (a == "--no-cinematics") { o.noCinematics = true; continue; }
         if (a == "--draw-last") { o.drawLast = true; continue; }
@@ -287,6 +291,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return false; }
     }
     if (o.gameDir.empty()) { std::fprintf(stderr, "--game-dir is required\n"); return false; }
+    if (o.projectWatch && o.project.empty()) { std::fprintf(stderr, "--project-watch needs --project DIR\n"); return false; }
     if (o.renderer != "auto" && o.renderer != "opengl" && o.renderer != "vulkan") {
         std::fprintf(stderr, "--renderer wants auto, opengl or vulkan\n");
         return false;
@@ -2049,6 +2054,7 @@ void logState(const char* what, const ou::game::World& w) {
 }
 
 std::string g_projectId; // --project's PlayProject::id: saves record it, loads compare it
+std::atomic<bool> g_focusRequested{false}; // --project-watch: SIGUSR1 (the editor's Focus Game) asks for the window to be raised
 bool quickSave(const ou::game::World& w, const std::string& slot) {
     // ponytail: no saving while Lara is dead (her death state does not round-trip; the respawn reloads the checkpoint
     // anyway). [I] whether the original allows it.
@@ -2336,6 +2342,7 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
     std::unique_ptr<ou::cdc::BigfileSet> bigfile; // outlives `world`: its unit loader reads from it
     std::optional<ou::app::PlayProject> playProject; // --project
     ou::game::graph::GraphRuntime projectGraphs;     // --project's event graphs (World::onScriptTick)
+    std::optional<ou::app::ProjectWatch> projectWatch; // --project-watch
     std::unique_ptr<ou::game::chart::Shadow> chartShadow; // --chart-shadow / --chart-trace
     // Text, voice and subtitle language (config game.language / --lang; AUDIO/VISUAL > LANGUAGE switches it live):
     // the archives' spec mask (voice streams, cinematics), locals.bin (locale::textLanguage) and the subtitle lines.
@@ -2378,6 +2385,10 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             projectGraphs.setGraphs(playProject->graphs);
             std::fprintf(stderr, "ou-game: project %s: %zu level override documents, %zu event graphs (%s)\n", playProject->name.c_str(),
                          playProject->levels, playProject->graphs.size(), opt.project.string().c_str());
+            if (opt.projectWatch) {
+                projectWatch.emplace(opt.project);
+                std::signal(SIGUSR1, [](int) { g_focusRequested = true; }); // the editor's Focus Game
+            }
         }
         // --traversal chart: the chart drives her (docs/re/PLAYER_CHART.md "Drive mode"); it also writes --chart-trace.
         const bool chartDrive = opt.game.traversal == "chart";
@@ -3602,7 +3613,39 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
         }
     };
 
+    // --project-watch: the project's files read again when they change (every 250 ms, at a frame's start): the overrides
+    // published, the event graphs swapped and the current unit entered again in place (World::reenterUnit: Lara's place,
+    // health and camera stay; the unit's objects and enemies start from the new data). A project that does not load keeps
+    // the old data in play and says why on screen.
+    uint64_t projectPollNs = 0;
+    auto pollProject = [&] {
+        const uint64_t now = SDL_GetTicksNS();
+        if (now < projectPollNs) return;
+        projectPollNs = now + 250'000'000;
+        if (g_focusRequested.exchange(false)) SDL_RaiseWindow(window.get()), SDL_FlashWindow(window.get(), SDL_FLASH_UNTIL_FOCUSED);
+        if (!projectWatch || !projectWatch->changed()) return;
+        projectWatch->taken();
+        try {
+            auto fresh = ou::app::loadPlayProject(opt.project, *bigfile);
+            if (fresh.id == playProject->id) return; // a file the game does not read
+            playProject = std::move(fresh);
+            g_projectId = playProject->id;
+            projectGraphs.setGraphs(playProject->graphs);
+            world->reenterUnit();
+            streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); // scenes decoded under the old overrides
+            effects.system.clear();
+            std::fprintf(stderr, "ou-game: project %s reloaded at tick %llu: %zu level override documents, %zu event graphs, state %016llx\n",
+                         playProject->name.c_str(), (unsigned long long)world->ticks(), playProject->levels, playProject->graphs.size(),
+                         (unsigned long long)world->stateHash());
+            hud.notify("Project reloaded", 2.0);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "ou-game: project reload refused, the old data stays: %s\n", e.what());
+            const std::string why = e.what();
+            hud.notify("Project reload refused: " + (why.size() > 90 ? "..." + why.substr(why.size() - 87) : why), 6.0);
+        }
+    };
     while (running) {
+        pollProject();
         for (auto& f : std::exchange(deferred, {})) f(); // the editor's requests (HostContext "deferred")
         const bool mainMenu = menus.mainMenu();
         renderer->beginInput(); // Anti-Lag INPUT marker: the driver's wait lands before input is sampled, not after

@@ -296,6 +296,33 @@ is for the standalone game: with an editor attached it is an error (`ou-editor -
 itself). Tests: `Save.RecordsTheProject`; the editor's `editor_game_project_play` (an editor-made project changes the
 ballcourt lever run's stateHash, and `ou-game --project` matches `ou-editor --project`'s Play tick for tick).
 
+### Following the project's saves (`--project-watch`)
+
+`ou-game --project DIR --project-watch` (it needs `--project`) reads the project again, in place, when its files change,
+so the editor's Save shows in the running game without a restart. Every 250 ms, at a frame's start, `ProjectWatch`
+compares the size and modification time of every file under `DIR` (not the dot folders such as `.autosave` / `.cache`,
+`screenshots/`, nor `.tmp` / `.bak`); a change counts once no file was written in the last 150 ms (a save writes its
+files one after the other). Then `loadPlayProject` runs again: the project is read and checked completely first, and
+published only when every section loaded, so a malformed or half-written project changes nothing. On success the new
+overrides are published, the event graphs swapped (their runtime state starts again), the current unit entered again in
+place (`World::reenterUnit`: Lara's place and facing, her health, the camera and the neighbours' streaming stay; the
+unit's script objects and enemies start from the new data), the cached scenes and effects dropped, the saves' project id
+updated, `ou-game: project NAME reloaded at tick T: ..., state HASH` written to stderr and "Project reloaded" shown. A
+refused project writes `ou-game: project reload refused, the old data stays: <file>: <why>` and shows "Project reload
+refused: ..." for 6 s; the same bytes are not tried again until they change. A change that leaves the project id
+(the fingerprint of what the game reads) as it was reloads nothing.
+
+With the flag, `SIGUSR1` raises the window (`SDL_RaiseWindow`, then `SDL_FlashWindow` until focused: a compositor that
+does not let a program raise itself only flashes its taskbar entry). This is how the editor's Focus Game works.
+
+`app/game/PlayProject.cpp` lists every part of a project the game loads in one table (`kSections`, one function per
+section: it reads and checks its files with `Ctx::read`, which also feeds the project id, and returns what publishes
+them). A new project section is one function and one line there; reloading follows without further code. Without
+`--project-watch` nothing of this runs and the plain game, replays and self-tests are unchanged. Tests: the editor's
+`editor_game_project_reload` (a project swapped under a running `ou-game --project-watch` before its first tick: the
+first 360 ticks equal a fresh load of the new project; a malformed project is refused and the run goes on) and
+`editor_selftest_play_in_game_*` (the editor starts the game, saves, and the game reloads).
+
 ## Kept previews and culled collision debug
 
 `Renderer::renderPreviewKept(slot, part, camera, w, h, look)`: `renderPreview` for a part drawn again with only its

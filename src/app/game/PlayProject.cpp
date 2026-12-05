@@ -5,57 +5,122 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
 namespace ou::app {
 namespace {
-std::string readText(const std::filesystem::path& p) {
+namespace fs = std::filesystem;
+
+std::string readText(const fs::path& p) {
     std::ifstream f(p, std::ios::binary);
     std::stringstream s;
     s << f.rdbuf();
     if (!f) throw std::runtime_error(p.string() + ": cannot read");
     return s.str();
 }
+
+// What a section reads: the project folder and the project being made. `read` hashes every file a section reads into
+// the project id (FNV-1a 64 of name and bytes, in call order: a section reads its files in name order). A section's
+// load throws on a malformed file and returns what publishes it; the publishes run only after every section loaded.
+struct Ctx {
+    const fs::path& dir;
+    const cdc::BigfileSet& bigfile;
+    PlayProject& project;
+    uint64_t hash = 1469598103934665603ull;
+    std::string read(const fs::path& p) {
+        std::string text = readText(p);
+        for (const char c : p.filename().string() + '\0' + text) hash = (hash ^ uint8_t(c)) * 1099511628211ull;
+        return text;
+    }
+    std::vector<fs::path> files(const fs::path& sub, std::string_view ext = ".json") const { // regular files, name order
+        std::vector<fs::path> out;
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator(dir / sub, ec))
+            if (e.is_regular_file() && e.path().extension() == ext) out.push_back(e.path());
+        std::ranges::sort(out);
+        return out;
+    }
+};
+using Publish = std::function<void()>;
+
+// levels/<unit>.json (the override documents) and levels/<unit>.graph.json (the event graphs).
+Publish loadLevels(Ctx& c) {
+    for (const auto& f : c.files("levels")) {
+        const std::string text = c.read(f);
+        if (f.stem().extension() != ".graph") continue;
+        try {
+            c.project.graphs.push_back(game::graph::fromJson(nlohmann::json::parse(text)));
+        } catch (const std::exception& e) {
+            throw std::runtime_error(f.string() + ": " + e.what());
+        }
+    }
+    try {
+        auto overrides = fs::is_directory(c.dir / "levels") ? formats::loadOverrides(c.dir / "levels") : decltype(formats::loadOverrides(c.dir)){};
+        c.project.levels = overrides.size();
+        return [&c, o = std::make_shared<decltype(overrides)>(std::move(overrides))] { formats::setUnitOverrides(c.bigfile, std::move(*o)); };
+    } catch (const cdc::FormatError& e) {
+        throw std::runtime_error(e.what());
+    }
+}
+
+// Every part of a project the game loads: add a line here for a new project section (a Publish is what makes it live).
+constexpr Publish (*kSections[])(Ctx&) = {loadLevels};
 } // namespace
 
-PlayProject loadPlayProject(const std::filesystem::path& dir, const cdc::BigfileSet& bigfile) {
-    namespace fs = std::filesystem;
+PlayProject loadPlayProject(const fs::path& dir, const cdc::BigfileSet& bigfile) {
     PlayProject p;
     const nlohmann::json pj = nlohmann::json::parse(readText(dir / "project.json"), nullptr, false);
     if (!pj.is_object() || pj.value("schema", "") != "ou-editor-project")
         throw std::runtime_error((dir / "project.json").string() + ": not an OpenUnderworld Editor project");
     p.name = pj.value("name", std::string());
-    // levels/ in name order: the overrides, the graphs, and the fingerprint of every file's bytes (FNV-1a 64)
-    std::vector<fs::path> files;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir / "levels", ec))
-        if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
-    std::ranges::sort(files);
-    uint64_t h = 1469598103934665603ull;
-    for (const auto& f : files) {
-        const std::string text = readText(f);
-        for (const char c : f.filename().string() + '\0' + text) h = (h ^ uint8_t(c)) * 1099511628211ull;
-        if (f.stem().extension() != ".graph") continue;
-        try {
-            p.graphs.push_back(game::graph::fromJson(nlohmann::json::parse(text)));
-        } catch (const std::exception& e) {
-            throw std::runtime_error(f.string() + ": " + e.what());
-        }
-    }
+    Ctx c{dir, bigfile, p};
+    std::vector<Publish> publish;
+    for (const auto load : kSections) publish.push_back(load(c));
     char hex[17];
-    std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)h);
+    std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)c.hash);
     p.id = p.name + " " + hex;
-    try {
-        auto overrides = fs::is_directory(dir / "levels") ? formats::loadOverrides(dir / "levels") : decltype(formats::loadOverrides(dir)){};
-        p.levels = overrides.size();
-        formats::setUnitOverrides(bigfile, std::move(overrides));
-    } catch (const cdc::FormatError& e) {
-        throw std::runtime_error(e.what());
-    }
+    for (const auto& f : publish)
+        if (f) f();
     return p;
 }
+
+// ---- ProjectWatch ---------------------------------------------------------------------------------------------------
+
+ProjectWatch::ProjectWatch(fs::path dir) : dir_(std::move(dir)), known_(signature().first) {}
+
+// shortcut: a file's size and mtime stand for its bytes; a rewrite of equal size within the filesystem's timestamp
+// resolution is missed (the editor's saves differ in size or arrive a poll apart).
+std::pair<std::string, fs::file_time_type> ProjectWatch::signature() const {
+    std::string s;
+    fs::file_time_type newest = fs::file_time_type::clock::now() - std::chrono::hours(1); // before any file
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(dir_, fs::directory_options::skip_permission_denied, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (it->is_directory(ec) && (name.starts_with('.') || name == "screenshots")) { // the editor's recovery copies, throwaway files
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(ec) || name.ends_with(".tmp") || name.ends_with(".bak")) continue; // a save in flight / the previous file
+        const auto t = it->last_write_time(ec);
+        newest = std::max(newest, t);
+        s += it->path().string() + ' ' + std::to_string(it->file_size(ec)) + ' ' + std::to_string(t.time_since_epoch().count()) + '\n';
+    }
+    return {s, newest};
+}
+
+bool ProjectWatch::changed() {
+    auto [now, newest] = signature();
+    if (now == known_) return false;
+    if (fs::file_time_type::clock::now() - newest < std::chrono::milliseconds(150)) return false; // a writer may still be at it
+    pending_ = std::move(now);
+    return true;
+}
+
+void ProjectWatch::taken() { known_ = std::move(pending_); }
 
 } // namespace ou::app
