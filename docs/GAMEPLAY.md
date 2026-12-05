@@ -3569,13 +3569,25 @@ Ours:
   0x738F50 test +0x50 first) and takes no alignment (0x772C00): used where she stands. Ours (`World::usePose`): the
   class-6 switches (`ma_` / `ms_` / `ca_` / `sa_` / `ar_ei_*` wall switches), the rune symbols' uber section (pose
   type 3 at its marker 10; the trigger waits for her walk-up) and the anim-graph objects used through a record
-  (`ar_ani_buttress_mount`, type 3 at marker 13). Not routed: the portables' insert records (kind 5, the pole levers,
-  the gem holes) take another chart path [U]; the reward pickups' type-1 records (ours: the pickup clip where she
-  stands); `ar_uo_wall_lever` (no engagement set: worked by her hanging weight) and `ca_ei_lever_grapple_post` (a
-  grapple target) have no use record; the cheat buttons are not live in ours.
+  (`ar_ani_buttress_mount`, type 3 at marker 13). `ar_uo_wall_lever` (no engagement set: worked by her hanging
+  weight) and `ca_ei_lever_grapple_post` (a grapple target) have no use record; the cheat buttons are not live in ours.
+  Rewards and inserts too [O lara.drm chart]: S1390's walk-up transitions (T2309 -> S1392, T2307 -> S1393) come before
+  its by-kind ones (property 0x591 the engaged record's kind: 8 -> S1413, 5 -> S1305 / S1306 / S1309, 4 -> S1299, 3 ->
+  S1301, 1 -> S1401, 10 -> S1353), and S1299 / S1305 / S1309 / S1411 all run the settle action 1408 (0x72C8A0; record
+  +0x4C -1 = over the whole clip, AnimLayer_SetAlignTargetPosRot). Ours: a reward with a kind-8 record (`*_rw_artifact`,
+  `_shard`, `_treasure`, the relic gear; mostly pose type 1, 158.0 short of it, range 126.4 / 252.8, facing 35 / 45
+  degrees) walks her up first, then `gear_weapon_pickup` slides her onto the point over the clip and takes it
+  (`World::collectPickups`); health packs and ammo have no record (taken where she stands). An insert record walks her
+  up before the portable goes in (`World::carryPortables`; the portable is inserted at the end of the walk, ours has no
+  insert clip [I]): the calendars' and gem holes' uber sections, the statue arms, the Xibalba exit keyhole, the
+  traproom seal, the Valgrind cog wheel's power-block niches. An uber section's marker is its section model's, on the
+  section as it rides its joints (`World::usePose(o, record, section)`). The pole holes (`*_phole*`, `*_pole_hole*`) have +0x50 set: inserted where she stands, as in
+  tru.exe. `sa_pt_kalis_crown`'s record is pose type 2 (not implemented: where she stands [I]). Tests:
+  `GameReal.LaraWalksUpToReward`, `ProgressionReal.InsertRecordWalksHerUp`.
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
-- Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I].
+- Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I]; a reward
+  with a use record is walked up to first ("Walking up to a switch").
 - Inserting a portable (pole into a pole hole) [O tru.exe]: carrying a portable, Lara's chart action 0x4D (0x716F30 Player_HandleAnimEvent)
   posts INSTANCE message 0x165 with her engaged object (Lara +0x854 playerData_854 +0xA0) to the portable she holds (+0x858 heldPortable). The
   portable (0x6B5890 Portable_MessageHandler) posts itself the anim-graph stimulus 0x20 (message 0x33, value "any"), attaches to the

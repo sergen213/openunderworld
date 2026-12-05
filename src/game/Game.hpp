@@ -736,6 +736,7 @@ public:
     };
     bool approach(const UsePose& p);
     bool approachDone() const { return walkUp_.phase == 2; }
+    void endApproach(); // done with the walk-up without a use clip: she stands (Idle)
     // Close combat / carried objects (Melee.cpp). act: `clip` once in `st` (State::Melee / Knocked) with its root motion
     // and the input locked, then Idle. launch: airborne at `vel` (units/s) playing `clip` (an evasive jump, thrown by a
     // blast); she lands as from any fall. setEncumbered: PlayerState::encumbered.
@@ -1421,9 +1422,20 @@ public:
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
     // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
-    struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; int section = -1; } pendingUse_; // section: an uber section's record
+    struct PendingUse {
+        enum What { Use, Pickup, Insert };
+        int32_t uid = 0; // the object (Use, Insert: the receptacle), the pickup's intro id (Pickup)
+        vec3 pos{0};
+        float yaw = 0, settle = 0; // settle < 0: over the whole clip (record +0x4C -1)
+        int section = -1;          // an uber section's record
+        What what = Use;
+        const physics::Engagement* record = nullptr; // Insert: the receptacle's record
+    } pendingUse_;
+    // The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess)
+    static float settleSeconds(const physics::Engagement& e) { return e.settleFrames < 0 ? -1.0f : float(e.settleFrames) / 30.0f; }
+    std::optional<Player::UsePose> usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e);
     // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
-    std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e);
+    std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e, int section = -1);
     // Where object `uid`'s engagement records are now (world centres of its current sets; uber objects: every section's),
     // kind 0 = any live record. ou-game --autopilot steers Lara to them (app/game/Autopilot.hpp).
     std::vector<vec3> engagementCentres(int32_t uid, int kind = 0);
@@ -2103,7 +2115,8 @@ private:
     int32_t held_ = 0;                   // portable object Lara carries (0 none)
     std::vector<int32_t> stowed_;        // key items stowed on her (stow / unstow, Objects.cpp); saved
     bool stow(int32_t uid);              // message 0x1A9: out of her hands, hidden, with her
-    bool insertStowed(const Engaged& at); // empty-handed at a receptacle naming a stowed key: 0x188, then 0x165
+    bool insertStowed(const Engaged& at);
+    bool insertableStowed(const Engaged& at); // a stowed portable fits its record (insertStowed's test) // empty-handed at a receptacle naming a stowed key: 0x188, then 0x165
     void carryAlong();                   // what she holds or has stowed changes unit with her (script::Runtime::travel)
     MeleeState melee_;                   // Lara's close-combat / carry move in progress (Melee.cpp)
     std::map<std::string, std::unique_ptr<PortableDef>> portableDefs_; // by object name (portableDef)

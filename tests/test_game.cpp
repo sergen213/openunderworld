@@ -5724,6 +5724,50 @@ TEST(GameReal, LaraWalksUpToSwitch) {
     }
 }
 
+// A reward's use record walks her up too (0x703B50 pose type 1: 158.0 short of the artifact on the line from where she
+// pressed, facing along it; range 126.4, facing 35 degrees): l3_stairhall artifact 4701, pressed 190 out facing away
+// -> she turns, then takes it with the pickup clip, slid onto the stand point over the clip (record +0x4C -1).
+TEST(GameReal, LaraWalksUpToReward) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    vec3 at(0);
+    {
+        const auto w0 = worldMaker(bf, "l3_stairhall", std::nullopt)();
+        w0->tick({});
+        const auto origin = w0->objectOrigin(4701);
+        ASSERT_TRUE(origin);
+        at = *origin;
+    }
+    // 180 out, facing away: out of its range (126.4 of the stand point 158 out) only by the facing test. The first side
+    // with room (the room's wall stands 131 out on +X).
+    std::unique_ptr<game::World> w;
+    vec3 from(0);
+    for (const float a : {0.5f, -0.5f, 1.0f, 0.0f}) {
+        const vec3 d(std::cos(a * glm::pi<float>()), std::sin(a * glm::pi<float>()), 0);
+        w = worldMaker(bf, "l3_stairhall", game::Spawn{at + 180.0f * d, a * glm::pi<float>()})();
+        w->tick({});
+        from = w->player().state().pos;
+        if (glm::length(vec2(from - at)) > 170.0f) break;
+    }
+    ASSERT_GT(glm::length(vec2(from - at)), 170.0f);
+    game::Actions use;
+    use.interact = true;
+    w->tick(use);
+    EXPECT_EQ(w->player().state().state, game::State::Use);
+    EXPECT_TRUE(w->player().state().clip.starts_with("engagement_")) << w->player().state().clip;
+    EXPECT_FALSE(w->collected.contains(4701)) << "not before she is there";
+    int took = -1;
+    for (int i = 1; i < 300 && took < 0; ++i) {
+        w->tick({});
+        if (w->collected.contains(4701)) took = i;
+    }
+    ASSERT_GT(took, 0);
+    EXPECT_EQ(w->player().state().clip, "gear_weapon_pickup");
+    for (int i = 0; i < 60; ++i) w->tick({});
+    EXPECT_NEAR(glm::length(vec2(w->player().state().pos - at)), 158.0f, 6.0f) << "the stand point";
+    EXPECT_GT(glm::length(vec2(w->player().state().pos - from)), 20.0f) << "moved";
+}
+
 // Script flinch (docs/GAMEPLAY.md "Script flinch overlay"): l3_main_bedroom fire volume 4529 posts larabase 22 / 21
 // (ScriptRealData.FireVolumeFlinchSide); her upper-body chart plays the pattern on anim section 1, segments 14..106.
 // tru.exe under Wine in the same volume: walking fire_walk_* (1499..1501), standing fire_standing_* (1493..1495), the

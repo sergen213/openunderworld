@@ -76,6 +76,8 @@ struct Pickup {
     glm::vec3 pos{0}; // unit frame
     int32_t parent = 0;  // the urn whose breaking gives birth to it (World::born holds `id` from then on); 0: placed
     uint16_t reward = 0; // index in the game's reward table (intro data +0x30 rewardIndex; the urn's for a born treasure); 0: none
+    std::string object;  // objectlist name (its use record: World::collectPickups' walk-up)
+    glm::vec3 rot{0};    // intro Euler rotation (formats::Intro::rotation)
 };
 // The reward table: generalbank.drm's DTP named by GlobalInfo +0x194 (tru.exe 0x5D5F80 Rewards_BuildTotals builds the totals from it; the
 // `rewardsystem` script type's natives 0x5D6200.. and the PDA read them). +0 reward count (206: index 0 unused), +4 ->

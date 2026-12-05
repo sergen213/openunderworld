@@ -1007,7 +1007,7 @@ std::set<int32_t> World::switchedObjects() const {
 void World::useSwitchClip(const script::Object& o) {
     const auto& s = player_.state();
     const std::string own = "use:" + std::to_string(o.laraClip);
-    if (pendingUse_.uid) { // after her walk-up: at the record's stand point, the last stretch a slide while the clip plays
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Use) { // after her walk-up: at the record's stand point, the last stretch a slide while the clip plays
         const PendingUse p = std::exchange(pendingUse_, {});
         if (p.uid == o.uid) {
             player_.use(o.laraClip && anims_.find(own) ? own : std::string("use:2441"), vec3(vec2(p.pos), s.pos.z), p.yaw, p.settle);
@@ -1194,13 +1194,13 @@ bool World::pushUberHandle(const Actions& a, float speed) {
             // vt 54 -> vt 55 ("activated"). [I] her clip: the object's own Lara clip as the class-6 switches'.
             // She walks up to the record's stand point first (0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50: pose type 3, the
             // section's marker 10), as at the wall switches; the trigger waits for her (below).
-            if (const auto pose = usePose(*o, *e.record); pose && player_.approach(*pose))
-                pendingUse_ = {e.uid, pose->pos, pose->yaw, float(std::max(e.record->settleFrames, 0)) / 30.0f, e.section};
+            if (const auto pose = usePose(*o, *e.record, e.section); pose && player_.approach(*pose))
+                pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record), e.section};
             else if (uberTrigger(e.uid, size_t(e.section), 20, 8))
                 useSwitchClip(*o);
         }
     }
-    if (pendingUse_.uid && pendingUse_.section >= 0 && player_.approachDone()) { // her walk-up to an uber section's use record ends
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Use && pendingUse_.section >= 0 && player_.approachDone()) { // her walk-up to an uber section's use record ends
         const int32_t uid = pendingUse_.uid;
         const auto section = size_t(pendingUse_.section);
         if (const auto* o = script_.find(uid); o && uberTrigger(uid, section, 20, 8)) useSwitchClip(*o);
@@ -2337,6 +2337,14 @@ bool World::stow(int32_t uid) {
     return true;
 }
 
+bool World::insertableStowed(const Engaged& at) {
+    if (!at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
+    return std::ranges::any_of(stowed_, [&](int32_t uid) {
+        const auto* o = script_.find(uid);
+        return o && std::ranges::any_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; });
+    });
+}
+
 bool World::insertStowed(const Engaged& at) {
     if (held_ || !carryReady() || !at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
     for (const int32_t uid : stowed_) {
@@ -2375,7 +2383,26 @@ void World::carryPortables(bool pressed) {
     if (held_ && !held) held_ = 0;
     if (held && melee_.move != MeleeState::Move::PickUp)
         if (const PortableDef* def = portableDef(held->name); def && def->stows() && stow(held->uid)) held = nullptr;
-    const Engaged engagedNow = pressed && carryReady() ? engaged() : Engaged{};
+    Engaged engagedNow = pressed && carryReady() ? engaged() : Engaged{};
+    // Her walk-up to a receptacle's insert record ended (Player::approach): she inserts now [I: tru.exe's insert states
+    // S1305 / S1309 settle her over record +0x4C as S1411 does; ours puts the portable in at once, as before].
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Insert && player_.approachDone()) {
+        const PendingUse w = std::exchange(pendingUse_, {});
+        player_.endApproach();
+        if (const auto* r = script_.find(w.uid); r && w.record) engagedNow = {w.uid, w.section, w.record}, pressed = true;
+    } else if (pressed && engagedNow.record && engagedNow.record->kind == 5 && (held || insertableStowed(engagedNow))) {
+        // An insert record is engaged as a use record: 0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50, and S1390 walks her to its stand point
+        // before S1305 / S1306 / S1309 (lara.drm chart: S1390's walk-up transitions T2309 / T2307 come before its
+        // engaged-kind ones, kind 5 included) [O decomp]. The pole holes, the gem holes, the statue arms.
+        const auto* r = script_.find(engagedNow.uid);
+        if (r && (engagedNow.section >= 0 || script_.graphAccepts(r->uid, formats::kStimulusInsert)))
+            if (const auto pose = usePose(*r, *engagedNow.record, engagedNow.section); pose && player_.approach(*pose)) {
+                pendingUse_ = {engagedNow.uid, pose->pos, pose->yaw, settleSeconds(*engagedNow.record), engagedNow.section, PendingUse::Insert, engagedNow.record};
+                if (!player_.approachDone()) return;
+                pendingUse_ = {};
+                player_.endApproach();
+            }
+    }
     if (held && pressed && insertHeld(*held, engagedNow)) return;
     if (!held && pressed && insertStowed(engagedNow)) return;
     // Putting it down (Crouch), throwing it (Grenade) and swinging it (Interact with nothing to insert it into) are
@@ -3400,7 +3427,17 @@ void World::collectJointSounds(float dt) {
 // high from its origin up, cone 95 degrees about its front): objects carrying such records are marked
 // (script::Object::useRecords) and the one she engages on this press is returned (0 none). Empty-handed only: a held
 // portable admits kinds 3 / 5 / 7 (World::engaged). l1_seafloor eye pieces 231-233 [O data: one kind-8 record each].
-std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e) {
+// An uber section's record: the section model's markers on the section's frame as it rides its joints
+// (0x703B50's marker is the engaged instance's: the section instance, 0x4D6480 UberObject_RemoveSectionInstance's kind).
+std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e, int section) {
+    const glm::mat4 base = glm::translate(glm::mat4(1), o.offset) * introModel(o);
+    if (section >= 0)
+        return usePose(uberSectionPhysics(o, size_t(section)), base * uberSectionBody(o.uid, section).value_or(glm::mat4(1)), e);
+    return usePose(objectPhysics(o.name), base * (o.loose ? o.body : glm::mat4(1)), e);
+}
+
+// `ph`: the instance's model (its HInfo markers), `frame`: its world frame
+std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e) {
     // 0x703B50 Engagement_ComputeSwitchUsePose_guess by the record's +0x30 pose type [O decomp]. A record with +0x50 set takes no alignment
     // target (0x772C00 skips it) and passes S1390's range and facing tests at once (0x72CB70 / 0x738F50 both test +0x50 first): she
     // uses it where she stands (the eye puzzle pieces) -> nullopt.
@@ -3409,12 +3446,20 @@ std::optional<Player::UsePose> World::usePose(const script::Object& o, const phy
     Player::UsePose p;
     if (e.useDistance > 0) p.range = e.useDistance;
     if (e.facing > 0) p.facing = e.facing;
-    const auto m = e.poseMarker >= 0 ? markerFrame(o, e.poseMarker) : std::nullopt;
+    std::optional<glm::mat4> m;
+    if (ph && e.poseMarker >= 0)
+        for (const auto& hm : ph->hmarkers)
+            if (hm.id == e.poseMarker) {
+                const glm::mat4 segment = size_t(hm.segment) < ph->segments.size() ? ph->segments[size_t(hm.segment)] : glm::mat4(1);
+                m = frame * segment * glm::translate(glm::mat4(1), hm.pos) * glm::rotate(glm::mat4(1), hm.rot.x, {1, 0, 0}) *
+                    glm::rotate(glm::mat4(1), hm.rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), hm.rot.z, {0, 0, 1});
+                break;
+            }
     if (e.poseType == 1) {
         // the marker's point (the instance origin without one); she stands +0x38 short of it on the line from where she
         // pressed, facing along that line (the target's height while not swimming: horizontal) (cheat buttons 158.0,
         // the reward pickups 158.0, sh_ei_shiphall_door 200)
-        const vec3 at = m ? vec3((*m)[3]) : vec3(objectFrame(o)[3]);
+        const vec3 at = m ? vec3((*m)[3]) : vec3(frame[3]);
         vec2 d = vec2(at - lara);
         if (glm::length(d) < 1e-3f) d = vec2(std::cos(player_.state().yaw), std::sin(player_.state().yaw));
         d = glm::normalize(d);
@@ -3424,7 +3469,7 @@ std::optional<Player::UsePose> World::usePose(const script::Object& o, const phy
     }
     if (e.poseType != 3) return std::nullopt; // type 2 (the contact-point projection) is in no record of the game's data [O survey]
     if (!m) { // without the marker: the instance origin, facing it [O decomp 0x703B50's fallback; I: its facing (-the contact normal) as towards it]
-        const vec3 at = vec3(objectFrame(o)[3]);
+        const vec3 at = vec3(frame[3]);
         p.pos = vec3(vec2(at), lara.z);
         const vec2 d = vec2(at - lara);
         p.yaw = glm::length(d) > 1e-3f ? std::atan2(d.y, d.x) : player_.state().yaw;
@@ -3442,7 +3487,7 @@ std::optional<Player::UsePose> World::usePose(const script::Object& o, const phy
 int32_t World::engagedUse(bool pressed) {
     // a walk-up done (Player::approach): its switch's use starts now (S1411)
     if (pendingUse_.uid && player_.state().state != State::Use) pendingUse_ = {}; // cut short (a hit, a fall)
-    if (pendingUse_.uid && pendingUse_.section < 0 && player_.approachDone()) {
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Use && pendingUse_.section < 0 && player_.approachDone()) {
         const int32_t uid = pendingUse_.uid;
         const auto* o = script_.find(uid);
         if (!o || o->kind != script::Kind::Switch) pendingUse_ = {}; // an anim-graph object: the script's use takes her (its graph)
@@ -3477,10 +3522,12 @@ int32_t World::engagedUse(bool pressed) {
     // sea's wheels); the anim-graph objects standing or swimming [I: both]
     const auto* o = script_.find(e.uid);
     const bool usable = (o && o->kind == script::Kind::Switch) || carryReady();
-    // every use record goes through 0x704730 Engagement_StartSwitchUse -> 0x703B50 (0x719520 Lara_FindEngagementRecord, whatever the object): she walks up first
+    // every use record goes through 0x704730 Engagement_StartSwitchUse -> 0x703B50 (0x719520 Lara_FindEngagementRecord, whatever the object): she walks up first.
+    // The rewards' records are World::collectPickups' (it walks her up and takes them).
+    if (o && pickupKind(o->name)) return 0;
     if (o && usable)
         if (const auto pose = usePose(*o, *e.record); pose && player_.approach(*pose)) {
-            pendingUse_ = {e.uid, pose->pos, pose->yaw, float(std::max(e.record->settleFrames, 0)) / 30.0f};
+            pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record)};
             return player_.approachDone() ? e.uid : 0;
         }
     return usable ? e.uid : 0;

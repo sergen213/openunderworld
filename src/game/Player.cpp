@@ -427,6 +427,7 @@ bool Player::use(std::string_view clip, vec3 pos, float yaw, float settle) {
     walkUp_ = {};
     s_.state = State::Use;
     s_.vel = vec3(0);
+    if (const anim::Clip* c = settle < 0 ? anims_.find(clip) : nullptr) settle = float(c->durationSeconds()); // over the whole clip
     settle_ = {pos, yaw, settle};
     if (settle <= 0) s_.pos = pos, s_.yaw = yaw;
     s_.clip.clear(), s_.clipMix.clear(), s_.mix = 0;
@@ -464,6 +465,12 @@ constexpr float kTurnShare = 0.41f, kTurnShareSeconds = 9.0f / 60.0f;
 // for the request is not decoded; 5 ticks].
 constexpr double kTurnLead = 5.0 / 60.0;
 } // namespace
+
+void Player::endApproach() {
+    if (s_.state != State::Use || !walkUp_.phase) return;
+    walkUp_ = {}, s_.state = State::Idle;
+    play("ng_idle", true);
+}
 
 bool Player::approach(const UsePose& p) {
     if (!canInteract()) return false;
