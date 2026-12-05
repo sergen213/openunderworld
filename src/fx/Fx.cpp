@@ -1127,9 +1127,10 @@ void System::tick(const glm::vec3& camera) {
         // 0x540B80 also skips an owner instance that was not seen (for one with a drawable, emitter +0x24 & 0x20000, the drawn-last-frame
         // flag +0x14 & 0x200 that 0x5C0380 clears each frame; else 0x5EA3D0 Camera_IsSphereInViewFrustum (instance +0x20, radius +0xB0)).
         // Wine `wmem emitters` (s7) finds that flag on 425 of the prologue's 434 point-set instances and on the fire objects (4502-4515)
-        // also outside the view, so ours gates only the instances tied to carrier particles (0x537E90, no drawable): their sparks lie
-        // where the camera looks (Wine s2 pool: 81 of 82 sparks in view at the corridor end, 78 / 82 at the stair, 24 / 55 at the strip).
-        // shortcut: the instance position in the screen's frustum, radius 0 [I: a new instance's +0xB0].
+        // also outside the view, so ours gates only the instances tied to carrier particles (0x537E90): their spark emitters (s7: rate
+        // +0x34 5 / 6, `+0x28` 0x86000000, no 0x80 bypass) carry `+0x24 & 0x20000` and the drawn flag was set on 3 of the 6 in view and
+        // on none of the 11 out of view, so tru.exe skips them off screen. shortcut: the instance position in the screen's frustum,
+        // radius 0; tru.exe also leaves some in-view ones undrawn (scene cell / portal culling, not ported).
         bool inView = true;
         if (e.gated && view && !(d.flags4 & 4) && d.shape != 9)
             if (const auto pose = poses_.find(e.owner); pose != poses_.end()) {
