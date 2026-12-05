@@ -2373,6 +2373,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     ground under her (T1387 / T291) — the rope she hangs on is as long as her distance then. Ours: one launch (the
     stick jump's 40.00 along + 49.97 up per frame, or the standing jump's), walk 300 units/s, "no ground" = none
     within 316 under her feet [I].
+    Roped and standing, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417..T1426:
+    `grapple_idle_lfoot` / `_rfoot` / `_turn` by condition 0x192 values 0x19E..0x1A1, the stick's world yaw minus the
+    heading to the target point, 0x7612D0) [I: +-45 / +-135 deg sectors, the rope's pivot as the target point].
   - Hanging free (S381): **Interact held + forward / back climbs / slides** (S391 -> S395 `grapple_rappel_free_ascend`
     / S392 -> S396 `_descend`; stick within 1 - sin 32.5 deg of the axis; 23.70 up / 41.09 down units per frame x the
     stick, +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1; not while swung out past 40 deg, +0x9EC ropeClimbParam2; rope 553.1..longest). Without Interact the stick
@@ -2380,6 +2383,12 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     `grapple_rappel_free_rotate_left/right`, 3.5 deg per frame eased in over 50 frames, +0x9F4 ropeTurnRate / +0x9FC ropeTurnTime). **Jump leaps
     off** (S406, `grapple_rappel_free_jumpoff`): along her facing max(63.21, 0.45 x her horizontal speed), up max(47.41,
     0.85 x her vertical speed) per frame (0x73C640 PlayerGrapple_JumpOff case 734, +0xA48..+0xA54); Crouch lets go; Grapple again lets go.
+    Those rates move the rope (0x6A4A40 GrappleRope_UpdateLength takes +0xC0 x timeMult off the joint length each frame);
+    her body follows the length softly. Under Wine (l3_chapel ring 4744) Interact + back for 0.8 s drops her 611 while the
+    rope pays out 986, Interact + forward for 1 s raises her 505 while it takes in 711; the rest follows after the stick
+    (peaks 1017 / 525 units/s). Ours: a spring-damper on the rope body's length, damping ratio 1.5, w 8.75 rad/s paying
+    out and 11 taking in [O Wine fit per direction; the joint's law is not decoded], self-test `grapple_swing`
+    slide_rope / climb_rope.
   - Feet on a wall (S311): **Interact held + forward / back** climbs / descends (34.77 / 44.25 per frame x the stick,
     +0x924 rappelAscendSpeed / +0x928 rappelDescendSpeed, where the stick is more up / down than sideways); without Interact left / right runs along the
     wall. **Jump leaps off the wall** (T379 -> S320): the stick left / right -> `grapple_rappel_jumpoff_left/right`
@@ -2404,8 +2413,17 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   slack coming down until it is taut; before, the throw stopped her in the air for the 1 s throw clip and the rope
   kept the length at the press (`ch10_maproom_wall_run`).
 - Swing law [O tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing, player data +0x8D8..+0xA3C; all per 30 Hz frame]. The original swings a rigid body
-  ("[GrappleRope] User Body": sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) on the rope; ours is a point
-  pendulum (hand = root + 400 [I]) under the same forces, gravity 5.72443 [I: Lara's own].
+  ("[GrappleRope] User Body", 0x6A4570: sphere radius 30, mass +0x8D8 ropeBodyMass = 55, damping +0x8DC waterVolume = 0.022) held by a rope joint
+  (0x699960 -> 0x4E03F0 Joint_InitRope: at most the current length) to a body fixed at the pivot; ours does the same on Jolt
+  (`physics::stepRopeSwing`: the sphere on a DistanceConstraint 0 .. length to a static pivot body, rebuilt from the state each
+  tick so replays and saves repeat). Hanging, the body falls at +0x8D4 ropeGravity = **8.5 units / frame^2 = 7650 units/s^2**:
+  world gravity 3 plus the force -(8.5 - 3) x mass 0x745D70 Grapple_UpdateSupportForces (chart action 712) adds every frame [O decomp,
+  Ghidra 12.2]. The body is at her position, not her hand: the rope ends there, so its length for the pendulum is our rope length
+  (to the hand, root + 400 [I]) plus 400. Under Wine (l3_chapel ring 4744, free decay) a pendulum through her position fits
+  7813 units/s^2, the data's 7650 within 2% (one 400 shorter would need 6760). Her own jump with the rope (slack) still flies
+  under her flight gravity 5.72443. Hanging, the rope's hand end (for its bends round geometry and the climb's 40-degree
+  lock) is 400 up the line from the pivot to her root, not straight over her root [I]; before, swung out at the chapel's
+  west wall that point bent the rope over the wall top and left her sitting on it (self-test `grapple_swing`).
   - The swing is driven while the stick is along her facing — |cos| of its angle over 1 - sin 12.5 deg = 0.784,
     forward or back — and for 10 frames after it left (+0x9D8 swingDriveHoldFrames); from rest only forward starts it; the stick held back
     for 150 frames (+0x9DC swingStopFrames) stops it. Interact held never drives.
@@ -2417,10 +2435,33 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   - Past 45 deg from straight down (+0xA04 swingMaxAngle), going outward: no drive, and a brake force of 2.5 x her velocity (+0xA08 swingOverBrake).
     Motion across her facing is braked (3.5, +0xA0C ropeSideBrake). Not driven and going outward: a brake of 1.0 x velocity (+0x9E0 swingOutBrake).
     Speed cap 379.27 per frame (+0xA00 ropeFreeMaxSpeed). Her facing stays while she swings.
-  - Ours matches these numbers (`Grapple.cpp` constants); [I]: the brakes and the body damping as per-frame rates over
-    the body's mass, the start of a swing from rest going forward, the point pendulum.
+  - Ours matches these numbers (`Grapple.cpp` constants); [I]: the brakes as per-frame rates over the body's mass (applied
+    to the velocity before the Jolt step), the start of a swing from rest going forward.
+  - The throw from the ground [O]: the upper-body chart plays g_grapple's `lara_equip` (S70, pattern rate 2.197), then the
+    `lara_target0..8` aim grid (S72) until 0x6C85C0 Grapple_LaunchHook sends the hook at g_grapple +0xFC = 1580.28 units/frame
+    (Projectile_Create); once it holds, the `lara_idle0..8` grid (S78) while she stands roped. The main chart stands her in
+    S723 `grapple_idle`. Under Wine (l3_chapel ring 4744): press at tick 12, S72 at 19, attached at 30 (60 Hz). Ours:
+    `lara_equip`, then `lara_target4`, then `lara_idle4` over her upper body (`World::grappleLayer`; the grids' middle cells
+    [I]), the hook drawn flying from her hand (`Player::hookAt`); attached 18 ticks after the press there
+    (`GameReal.ChapelRingThrowAndSwingMatchWine`). Mounted pull targets keep the pull clips and attach at once [I].
+  - The hook leaving her hand plays `reaction_grapple_fire_recoil` (0.4 s) on her second animation layer: 0x6C85C0
+    Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest(player, player data +0x89C = request 1478). Letting go of
+    the rope sends the upper-body chart event 271 (T141 from S72 / S74 / S76..S78) into S73 `lara_unequip` (g_grapple anim
+    11, 0.267 s), then S0. Ours lays both over her upper body like the throw's clips (`Player::grappleUpper`,
+    PlayerState::grappleRecoil / grappleUnequip; saved) [I: masks, 0.1 s fades, the unequip's rate 1].
+  - Hanging clips [O chart]: still S382 / S391 (`grapple_rappel_free_active_middle`, the middle anim of node 198's 5-way
+    blend [I: not blended]), swinging S404 / S402 `_swing_forward` / `_swing_backward` with `_swing_forward_end` /
+    `_swing_backward_end` as she turns back [I: when], sliding down S392 `_descend_start` -> S396 `_descend` -> S393
+    `_descend_stop`, up S395 `_free_ascend` -> S394 `_ascend_stop`; the leap off (S406, node 201) by the swing clip:
+    `_jumpoff_swing_forward` / `_jumpoff_swing_backward` / `_jumpoff`. On the ground, one tug plays `grapple_pull_*_light_begin`.
+  - Camera [O]: hanging on the rope the chart asks for camera mode 7 (S383 / S397, property 1102): focus bone 108 +
+    (0, 0, 158.03) with no dead zones (records 48 / 49), yaw set 9 / pitch set 11 (only the look stick turns it), plain
+    pull-in (command 15), no floor probe, distance 1264.22 (global camera data read under Wine). Under Wine its camera
+    stays 1264.2 behind her all through the chapel swing. Ours ported it (`World` camera mode 7); before, the on-foot
+    mode's collider swung the camera round her and pulled it to ~80 from her at the far end of the chapel swing.
 - Swing, original vs ours (l3_main_hall ring 4089, the prologue's crossing; ours `GameReal.MainHallSwingToFarBalcony`,
-  self-test `prologue_hall_swing`):
+  self-test `prologue_hall_swing`; "ours" was measured before the Jolt rope body and rope gravity 8.5, not re-measured
+  since; the self-test still crosses and lands on the far balcony):
 
   | | original [O data / code; not yet measured in the running game] | ours (measured) |
   |---|---|---|
@@ -2478,6 +2519,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   l2_towerconnector 2005/2042/2043, l2_norsehub 2383/2394/2395, l2_norsehall 2457, l2_maproom 2595; no markup marks wall-run
   walls (COLLISION.md types). l5_valaskjalf 6750 has ledges 1600 to either side of the anchor over a pit — the
   wall run carries her from one to the other.
+  Reversing the stick mid-run turns her round first (S356 T442 / S351 T441 -> S358 `grapple_rappel_left_turn_right` /
+  S359 `_right_turn_left`, both lara.drm section 456): those states' bool property 0x2DA makes 0x745D70
+  Grapple_UpdateSupportForces add +3 x mass instead of -(8.5 - 3) x mass, so world gravity 3 is cancelled and she does
+  not sink while she turns. Ours plays the clip with no gravity [I: no mirror for the second].
 - ou-game draws `pr_grapplinghook`'s model at the anchor along the rope's last segment (prongs = model +Y [I]) and the
   rope as a line hand -> bends -> anchor (the original's rope strip is not decoded [U]). Tests `Game.GrappleSwingAndRelease`,
   `Game.GrappleRopeBendsRoundGeometry`, `Game.GrappleIgnoresEnemies`, `GameReal.GrappleTuningFromData`,
@@ -3487,10 +3532,13 @@ door / block object; Lara's clips = 113-track animations on her skeleton):
   switches' list is at physical record (+0xC8 physicalRecord) +0x70 defaultEngagementSet: +4 → records, +8 count (wall switch: cylinder r 175 h 200 centred
   100 up, heading 0, ±95°). Script message 0x1B1 (`UseEngagementProperties`) picks a set from object data +0xA8 physicalSets / +0xAC engagementSetB.
   [I] record +0x44 useDistance = how far out Lara stands (wall switches 135 units; her hand arc in `obj_pull_lever` centres 139
-  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); +0x48 unk48, +0x58 unk58, +0x60 unk60 [U]. [O] The stand
-  target (0x704730 Engagement_StartSwitchUse -> 0x6F4740 Engagement_ComputeStandPoint): the point of the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint; box 0x46AE20 Collision_BoxClosestPoint) and
-  the shape's normal there, made horizontal. Wine: at `ma_ei_wall_switch_electric` 4525 she ends 174.0 out of its
-  origin along its +X and 3.0 aside (box face 44.4 out, so 129.6 past the face).
+  units ahead at the lever pivot height 427 = bone 1; cheat button 110.6); [O] +0x44 is the walk-up's "in range"
+  distance and +0x48 its facing tolerance in degrees, +0x30 / +0x34 / +0x38 the stand pose, +0x4C the last slide's
+  frames ("Walking up to a switch" below); +0x58 unk58, +0x60 unk60 [U]. [O] The stand target (0x704730 Engagement_StartSwitchUse ->
+  0x6F4740 Engagement_ComputeStandPoint -> 0x703B50 Engagement_ComputeSwitchUsePose_guess): for pose type 3 the switch's HInfo marker +0x34; the collision-shape query of
+  0x6F4740 Engagement_ComputeStandPoint (0x4DF090 CollisionShape_NearestPoint) is not where the wall switches put her. Wine: at `ma_ei_wall_switch_electric` 4525 she ends
+  176.4 out of its origin along its +X and 4.9 aside, marker 10 to 2-3 units (an earlier reading gave 174.0 / 3.0; why
+  it differs is [U]).
 
 Ours:
 
@@ -3511,17 +3559,58 @@ Ours:
   `GameReal.RuneSymbolIsUsedThroughItsUseRecord`, `GameReal.LaraPlaysInteractionClips` (4525 from in front),
   `ProgressionReal.TempleRevealReopens` (5469), `ProgressionReal.CriticalGates`, self-test `ch20_helheim01_rune_symbols`.
 - Using a switch: Lara's clip = the switch DRM's `obj_pull_lever`, else `obj_pushbutton`
-  / `hosted_push_button`, else `interact` [I: by name; `obj_pull_fail` unused]. She is placed `useDistance` (record
-  +0x44) out of the nearest point of the switch's solid collision boxes along that box face's horizontal normal, facing
-  it ([O] 0x6F4740 Engagement_ComputeStandPoint's target; [I] the distance, the box queried at its centre height; Wine 4525: 174.0 / 3.0 aside, ours
-  179.4 / 1.6); without a solid box, `useDistance` out of its origin on her side of its local axis she is most along [I].
+  / `hosted_push_button`, else `interact` [I: by name; `obj_pull_fail` unused]. Where its record has a stand pose
+  (+0x30 pose type 3, the wall switches: "Walking up to a switch" below) she walks there first; otherwise she is placed
+  `useDistance` (record +0x44) out of the nearest point of the switch's solid collision boxes along that box face's
+  horizontal normal, facing it [I]; without a solid box, `useDistance` out of its origin on her side of its local axis
+  she is most along [I].
   She plays the clip in
   `State::Use` with the input locked (move, jump, drop, interact, grapple, weapons); Idle at its end. The use handler
   still fires when the switch's own clip ends (src/script), inside her clip. Clip-less switches (pole lever 6502) play
   `obj_pushbutton` as she stands (position and heading kept) and fire at once [I].
+- Walking up to a switch (OU-PLY-019) [O decomp, Wine 4525]. The stand point is the switch's HInfo marker +0x34 (10:
+  (174.47, 0, 336.53) turned -90 degrees in the wall switches) plus the record's +0x38 offset, facing against the
+  marker's Y axis (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3; `World::usePose`). Interact goes S38 T66 -> S1390 (3.5 s for the walk-up,
+  action 1409). S1390: within record +0x44 (135) of the point (0x72CB70) and facing within +0x48 (25 degrees, 0x738F50)
+  -> the use; else S1392 (through S1393 when only the facing is off, whose exit makes the facing the aim; before, the
+  aim is the direction to the point from where she pressed). S1392 plays node 173: one of 20 entries
+  (`engagement_90_left` / `_180_left`, `_walk_one_step`, `_walk_forward`, `_idle_turn_45` / `_90` / `_180`, `_walk_turn_90`
+  / `_180` + `_walk_one_step` / `_two_step`, each mirrored or not) scored |point - end| / |point - root| + |turn -
+  facing difference| / 2 pi from the clips' header alignment, + length / 5000 for those within 0.05 (0x7389D0 EngagementAnim_SelectBestEntry_guess); action
+  231 warps it onto the point and the aim (0x43E480 AnimLayer_SetAlignTargetPosRot); when it ends S1390 tests again. The use (S1413 -> S1411) slides her
+  linearly the rest of the way over record +0x4C (3) 30 Hz frames while her clip plays (0x72C8A0 Player_UpdateStowAlignTarget_guess); the switch's
+  use starts then. Wine: 44 out the slide alone; 270 out `engagement_walk_one_step` (53 ticks, ending on the point);
+  166 out 40 degrees off two `engagement_idle_turn_45` (21 + 22 ticks; she turns to face the point, then the facing),
+  a 58-unit slide. Ours (`Player::approach`): the walks' warp is spread over the entry; [I] a turn-only entry carries her
+  0.41 of the way over its first 9 ticks, a standing turn starts 5 ticks before its first key (both fitted to Wine).
+  Tests: `GameReal.LaraWalksUpToSwitch`, `GameReal.LaraPlaysInteractionClips`.
+  Every use record (kind 8) goes this way: 0x719520 Lara_FindEngagementRecord hands whatever record she engages to 0x704730 Engagement_StartSwitchUse,
+  which computes the stand point by the record's +0x30 pose type (0x703B50) [O decomp]: type 3 the marker as above (no
+  marker: the instance origin); type 1 +0x38 (unscaled units) short of marker +0x34 (else the instance origin) on the
+  line from where she pressed, facing along it; type 2 the contact point of 0x6F4740 Engagement_ComputeStandPoint pushed out +0x34 along its normal (in no
+  record of the data). A record with +0x50 set (the eye puzzle pieces) passes S1390's tests at once (0x72CB70 /
+  0x738F50 test +0x50 first) and takes no alignment (0x772C00): used where she stands. Ours (`World::usePose`): the
+  class-6 switches (`ma_` / `ms_` / `ca_` / `sa_` / `ar_ei_*` wall switches), the rune symbols' uber section (pose
+  type 3 at its marker 10; the trigger waits for her walk-up) and the anim-graph objects used through a record
+  (`ar_ani_buttress_mount`, type 3 at marker 13). `ar_uo_wall_lever` (no engagement set: worked by her hanging
+  weight) and `ca_ei_lever_grapple_post` (a grapple target) have no use record; the cheat buttons are not live in ours.
+  Rewards and inserts too [O lara.drm chart]: S1390's walk-up transitions (T2309 -> S1392, T2307 -> S1393) come before
+  its by-kind ones (property 0x591 the engaged record's kind: 8 -> S1413, 5 -> S1305 / S1306 / S1309, 4 -> S1299, 3 ->
+  S1301, 1 -> S1401, 10 -> S1353), and S1299 / S1305 / S1309 / S1411 all run the settle action 1408 (0x72C8A0; record
+  +0x4C -1 = over the whole clip, AnimLayer_SetAlignTargetPosRot). Ours: a reward with a kind-8 record (`*_rw_artifact`,
+  `_shard`, `_treasure`, the relic gear; mostly pose type 1, 158.0 short of it, range 126.4 / 252.8, facing 35 / 45
+  degrees) walks her up first, then `gear_weapon_pickup` slides her onto the point over the clip and takes it
+  (`World::collectPickups`); health packs and ammo have no record (taken where she stands). An insert record walks her
+  up before the portable goes in (`World::carryPortables`; the portable is inserted at the end of the walk, ours has no
+  insert clip [I]): the calendars' and gem holes' uber sections, the statue arms, the Xibalba exit keyhole, the
+  traproom seal, the Valgrind cog wheel's power-block niches. An uber section's marker is its section model's, on the
+  section as it rides its joints (`World::usePose(o, record, section)`). The pole holes (`*_phole*`, `*_pole_hole*`) have +0x50 set: inserted where she stands, as in
+  tru.exe. `sa_pt_kalis_crown`'s record is pose type 2 (not implemented: where she stands [I]). Tests:
+  `GameReal.LaraWalksUpToReward`, `ProgressionReal.InsertRecordWalksHerUp`.
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
-- Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I].
+- Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I]; a reward
+  with a use record is walked up to first ("Walking up to a switch").
 - Inserting a portable (pole into a pole hole) [O tru.exe]: carrying a portable, Lara's chart action 0x4D (0x716F30 Player_HandleAnimEvent)
   posts INSTANCE message 0x165 with her engaged object (Lara +0x854 playerData_854 +0xA0) to the portable she holds (+0x858 heldPortable). The
   portable (0x6B5890 Portable_MessageHandler) posts itself the anim-graph stimulus 0x20 (message 0x33, value "any"), attaches to the

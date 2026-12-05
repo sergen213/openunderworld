@@ -77,6 +77,17 @@ struct Engagement {
     float radius = 0, height = 0; // +0x20 / +0x24, units
     float heading = 0, half = 0;  // +0x28 / +0x2C coneHalfAngle, radians: the cone about the frame's Z, measured from +X
     std::vector<uint16_t> needs;  // +0x6C -> u16 object ids, +0x70 needCount count: Lara must hold one of them (0x6F3BB0 Player_FindCarriedObject)
+    // Where she stands to use it (0x703B50 Engagement_ComputeSwitchUsePose_guess): +0x30 poseType (3: at HInfo marker +0x34 poseMarker of the
+    // instance, + the +0x38 poseOffset in the marker's frame, units); +0x44 useDistance and +0x48 facing tolerance (degrees) are
+    // the walk-up's "in range" / "facing" tests (0x72CB70 / 0x738F50); +0x4C settleFrames the last slide's 30 Hz frames
+    // (0x72C8A0 Player_UpdateStowAlignTarget_guess); +0x50 noAlign: no alignment target (0x772C00).
+    // Pose type 1: she stands +0x38 poseDistance (units, unscaled) short of the marker (or the instance origin) on the line
+    // from where she pressed, facing along it.
+    int poseType = 0, poseMarker = -1;
+    vec3 poseOffset{0};
+    float poseDistance = 0;
+    float useDistance = 0, facing = 0;
+    int settleFrames = 0, noAlign = 0;
 };
 struct EngagementSet {
     int32_t id = -1; // selectable by instance message 0x1B1 (scripts' UseEngagementProperties) when 0 < id < 10000
@@ -295,6 +306,22 @@ struct RagdollDef {
 };
 // The object's ragdoll; nullopt when it has none. Throws cdc::FormatError on bad layouts.
 std::optional<RagdollDef> loadRagdoll(const cdc::Drm& object);
+
+// Lara hanging on the grapple rope, one fixed tick on Jolt. tru.exe swings her as a rigid body: 0x6A4570 Rope_CreateBody
+// "[GrappleRope] User Body" (a sphere of radius 30, player data +0x8D8 / +0x8DC / +0x8E0: 55 kg, damping 0.022 a frame) held
+// by a type-6 rope joint (0x699960 -> 0x4E03F0 Joint_InitRope: at most the current distance, never pushing) to a body fixed at
+// the pivot (0x6996F0). Ours: the same sphere (translation only, touching nothing: Grapple.cpp sweeps her against the
+// level) on a Jolt DistanceConstraint (0 .. `length`) to a static body at `pivot`, under `gravity` (units/s^2, down) and
+// Jolt's linear damping `damping` (1/s). Everything is rebuilt from the arguments each call, so the result depends on
+// them alone (replays and saves repeat bit for bit). `pos` / `vel`: the body's centre and velocity (units, units/s),
+// updated.
+struct RopeSwing {
+    vec3 pivot{0};
+    float length = 0;
+    vec3 pos{0}, vel{0};
+    float mass = 55, gravity = 0, damping = 0;
+};
+void stepRopeSwing(RopeSwing& r, float dt);
 
 class Scene {
 public:

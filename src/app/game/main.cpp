@@ -2022,7 +2022,7 @@ struct GadgetView {
                 const glm::vec3 from = s.ropeBends ? s.ropeBend[0] : s.pos + glm::vec3(0, 0, 400);
                 const glm::vec3 y = glm::normalize(s.grappleAnchor - from + glm::vec3(0, 0, 1e-4f));
                 const glm::vec3 x = glm::normalize(glm::cross(y, std::abs(y.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)));
-                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(s.grappleAnchor, 1));
+                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(w.player().hookAt(), 1));
                 ou::anim::skinVertices(scene.meshes[i], {}, scratch, m);
             } else {
                 scratch = scene.meshes[i].vertices;
@@ -3599,6 +3599,19 @@ int main(int argc, char** argv) {
             // The emitters' camera-range gate uses the tick's camera, not the last rendered (interpolated) one: spawns and
             // the shared random stream must not depend on the render rate.
             effects.system.tick(opt.camera ? glm::vec3((*opt.camera)[0], (*opt.camera)[1], (*opt.camera)[2]) : world->camera().position);
+            // OU_FX_STATS=T1,T2,...: the live effects at those ticks (fx::System::inventory), for scene comparisons with tru.exe.
+            if (static const char* fxStats = std::getenv("OU_FX_STATS"); fxStats)
+                for (const char* p = fxStats; *p;) {
+                    char* end = nullptr;
+                    const long t = std::strtol(p, &end, 10);
+                    if (end == p) break;
+                    if (t == long(world->ticks())) {
+                        const auto& lp = world->player().state().pos;
+                        std::fprintf(stderr, "ou-game: fx stats tick %ld unit %s lara %.0f,%.0f,%.0f\n%s", t, world->currentUnit().data.name.c_str(),
+                                     lp.x, lp.y, lp.z, effects.system.inventory().c_str());
+                    }
+                    p = *end == ',' ? end + 1 : end;
+                }
             {
                 const auto& c = world->camera();
                 ou::render::Camera tc;
@@ -4045,7 +4058,7 @@ int main(int argc, char** argv) {
         if (const auto& ps = world->player().state(); ps.grappleUid) { // the rope: Lara's hand -> its bends -> the anchor
             glm::vec3 from = s.pos + glm::vec3(0, 0, 400);
             for (int i = ps.ropeBends; i >= 0; --i) {
-                const glm::vec3 to = i ? ps.ropeBend[size_t(i - 1)] : ps.grappleAnchor;
+                const glm::vec3 to = i ? ps.ropeBend[size_t(i - 1)] : world->player().hookAt(); // the hook in flight while she throws
                 frameLines.push_back({{from.x, from.y, from.z}, {to.x, to.y, to.z}, 0xFF60A0C0});
                 from = to;
             }

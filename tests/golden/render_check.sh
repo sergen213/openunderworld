@@ -35,9 +35,11 @@ case $mode in
 ao) # Measured on RX 7900 XTX / Mesa 26.2.6 (2026-11-16): luminance drop GL 0.289, Vulkan 0.286 (/255, whole frame,
     # bit-identical between reruns); AO only takes ambient light, so (almost) nothing may brighten. 0.20..0.45 fails AO
     # off, AO at half strength (measured 0.14) and a doubled strength.
+    # --fx off: these frames test AO, not particles; 1-2 px fire sparks raster differently on GL and Vulkan (OU-REN-017).
+    # With it (2026-12-04): drop GL 0.266, Vulkan 0.264; ao_parity 0.071 /255, 54.3 dB.
     r=$1
-    capture "ao_${r}_off" l3_main_bedroom --renderer "$r" --preset enhanced --rt off --ao off
-    capture "ao_${r}_on" l3_main_bedroom --renderer "$r" --preset enhanced --rt off --ao cortao
+    capture "ao_${r}_off" l3_main_bedroom --renderer "$r" --preset enhanced --rt off --ao off --fx off
+    capture "ao_${r}_on" l3_main_bedroom --renderer "$r" --preset enhanced --rt off --ao cortao --fx off
     grep -q '^ou-game: AO CORTAO' "$out/ao_${r}_on.log" || { echo "CORTAO not active"; exit 1; }
     exec "$tool" darker "$out/ao_${r}_off.ppm" "$out/ao_${r}_on.ppm" 0.20 0.45 ;;
 ao_rt) # Measured drop 0.541 (RT AO, RT shadows). Without ray queries `--ao rt` draws CORTAO, so that case skips.

@@ -439,7 +439,11 @@ beam, S482..S485, S1168; 2003 (4) S448 / S449 / S453, S1241, S1147 / S1164; 2004
 
 **Mode from the chart.** With `--traversal chart` the orbit camera takes the mode the chart's states ask for
 (`PlayerDriver::cameraModeRequest`, state property 1102, the last request holding; 53 / 56 the markup's mode), not her
-state class; modes without an entry of ours (5, 6, 7, 8, 18, 43, 46, 47) keep the state class's [U].
+state class; modes without an entry of ours (5, 6, 8, 18, 43, 46, 47) keep the state class's [U]. Mode 7 (hanging on the
+grapple's rope, S383 / S397) is ported for both: records 48 / 49 = bone 108 + (0, 0, 158.03) with no dead zones, yaw set 9
+{0, 225, stick curve}, pitch set 11 {0, 150, stick curve}, plain pull-in, no floor probe, distance 1264.22 [O-data: global
+camera data +0x16C records / +0x164 / +0x168 sets read under Wine]; tru.exe's camera stays 1264.2 behind her through the
+l3_chapel swing (Wine, its own camera from the hang). The throw asks for mode 6 (Wine: from S723), not ported [U].
 
 **Markup camera blocks (D + O-runtime).** 0x601D30 LaraCamera_ApplyModeAndTriggers applies, after the priority-0 trigger volumes and before the
 others, the "mode records" +0x1348 modeRecordA / +0x1344 modeRecordB (0x5FE800 CameraMarkup_GetCommandRecord / 0x5FE8C0 LaraCamera_GetMarkupModeRecord): the command block of the markup she is on

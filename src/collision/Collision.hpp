@@ -74,7 +74,7 @@ inline constexpr uint8_t kNotPlayerCameraBit = 0x80, kNotPlayerSightBit = 0x08;
 // 0x496360 Physics_InitWorld), which passes an instance only with ObjectBase oflags bit 0x08 [O]. So her terrain bits
 // of kSolidMask and, of the objects, only kPlayerRayObjectMask (= that bit): l3_bedroom_hall's invisible chest guard
 // ma_uo_pushblock_collision_helper (oflags 0xD0800470) does not stop her back jump off the molding (Wine: she flies
-// through it onto the floor; OU-PLY-019).
+// through it onto the floor; OU-PLY-020).
 inline constexpr uint8_t kLaraMask = 0x07 | kPlayerRayObjectMask;
 inline constexpr uint8_t kTerrainMask = 0x07; // Lara's terrain faces only (no objects: physics::kObjectMask 0x10)
 // Query mask of tru.exe's line-of-sight ray for targeting (0x713200 Targeting_CheckLineOfSight -> 0x713090 Targeting_CastSightRay: ray flags 0xC5AC1983 -> 0x4935F0 Collision_CastSegment ->

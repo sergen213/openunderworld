@@ -177,7 +177,8 @@ bool differs(const Snapshot& a, const Snapshot& b) {
 // gate's own step across). l1_kraken_entrance 748: the move to the head pull crossed plane 1842 in a chapter-started World.
 // A move with a carried object runs its clip (pick-up, put-down, throw: docs/GAMEPLAY.md "Carried objects"): tick it out.
 void finishMove(game::World& w) {
-    for (int i = 0; i < 240 && w.player().state().state == game::State::Melee; ++i) w.tick({});
+    // a melee move, or a use record's walk-up and its clip (World::usePose)
+    for (int i = 0; i < 360 && (w.player().state().state == game::State::Melee || w.player().state().state == game::State::Use); ++i) w.tick({});
 }
 void place(game::World& w, vec3 pos, float yaw, bool cross = false) {
     game::PlayerState s;
@@ -2271,6 +2272,43 @@ TEST(ProgressionReal, ReceptaclesTakeTheirPortables) {
     }
 }
 
+// An insert record (kind 5) walks her up as a use record does (lara.drm chart S1390: its walk-up transitions come
+// before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 the stand point): l4_ballcourt headdress 6498 carried to calendar 6506
+// section 0 (pose type 3 at marker 1, range 252.8, facing 50 degrees), pressed turned off it -> she turns / steps
+// (engagement clips) and the headdress goes in only then. (The pole holes' records have +0x50 set: inserted where she
+// stands, as tru.exe; ReceptaclesTakeTheirPortables.)
+TEST(ProgressionReal, InsertRecordWalksHerUp) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l4_ballcourt");
+    auto& w = *wp;
+    const auto* portable = w.script().find(6498);
+    const auto* rec = w.script().find(6506);
+    ASSERT_TRUE(portable && rec);
+    ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *portable, 4), [&] { return carries(w, 6498); }));
+    game::Actions use;
+    use.interact = true;
+    bool walked = false;
+    std::vector<std::pair<vec3, float>> tries; // turned off it by more than its record's facing allows
+    for (const auto& [at, yaw] : uberEngageSpots(bf, w, *rec, 0))
+        for (const float off : {glm::pi<float>(), 2.0f, -2.0f, 1.4f, -1.4f, 1.1f, -1.1f}) tries.emplace_back(at, yaw + off);
+    for (const auto& [at, turned] : tries) {
+        place(w, at, turned);
+        for (int i = 0; i < 20; ++i) w.tick({});
+        if (w.player().state().state != game::State::Idle) continue;
+        w.tick(use);
+        if (w.player().state().state != game::State::Use) continue; // not engaged turned this way from here
+        EXPECT_TRUE(w.player().state().clip.starts_with("engagement_")) << w.player().state().clip;
+        EXPECT_EQ(w.insertedIn(6498), 0) << "not before she is there";
+        for (int i = 0; i < 300 && w.insertedIn(6498) == 0; ++i) w.tick({});
+        EXPECT_EQ(w.insertedIn(6498), 6506);
+        EXPECT_GT(std::abs(std::remainder(w.player().state().yaw - turned, 2 * glm::pi<float>())), 0.3f) << "turned";
+        walked = true;
+        break;
+    }
+    EXPECT_TRUE(walked) << "no spot engaged the calendar turned off it";
+}
+
 // l4_traprooms seal 5701 (ca_ani_traproom_seal_b): four kind-5 records, one per key (segments 11-14 need the dark,
 // blade, fire and crusher room keys); the insert calls its vt 49 (instance prototype 67) with the record's segment,
 // which sets that room's sticky (11 dark +156 ... 14 crusher +212) [O bytecode].
@@ -3796,7 +3834,7 @@ TEST(ProgressionReal, EyeDoorSolvedByItsHandles) {
 }
 
 // Research: placed solid objects Lara's collision does not meet (no ObjectBase oflags bit 0x08: collision::kLaraMask,
-// OU-PLY-019), per unit, and the totals: OU_LARA_SOLID_SURVEY=1 (or a unit name: that unit, every shape and where it is).
+// OU-PLY-020), per unit, and the totals: OU_LARA_SOLID_SURVEY=1 (or a unit name: that unit, every shape and where it is).
 TEST(ProgressionReal, LaraSolidSurvey) {
     const char* only = std::getenv("OU_LARA_SOLID_SURVEY");
     if (!gameDir() || !only) GTEST_SKIP();

@@ -15,6 +15,7 @@
 #include <deque>
 #include <future>
 #include <mutex>
+#include <span>
 #include <stdexcept>
 #include <thread>
 
@@ -323,7 +324,7 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
         const auto n = names.find(b.intro.objectId);
         const auto parent = byUid.find(b.parent);
         if (const auto k = n != names.end() ? pickupKind(n->second) : std::nullopt; k && parent != byUid.end())
-            u.pickups.push_back({b.intro.uniqueId, *k, v3(b.intro.position), b.parent, rewardIndex(*parent->second)});
+            u.pickups.push_back({b.intro.uniqueId, *k, v3(b.intro.position), b.parent, rewardIndex(*parent->second), n->second, v3(b.intro.rotation)});
         u.births.push_back(std::move(b));
     }
     for (const auto& in : unit.intros) {
@@ -332,7 +333,7 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
         if (n == names.end()) continue;
         if (n->second == "checkpoint" || n->second == "invis_checkpoint")
             u.checkpoints.push_back({in.uniqueId, v3(in.position), in.rotation[2] - kPi / 2}); // heading as findSpawn
-        if (const auto k = pickupKind(n->second)) u.pickups.push_back({in.uniqueId, *k, v3(in.position), 0, rewardIndex(in)});
+        if (const auto k = pickupKind(n->second)) u.pickups.push_back({in.uniqueId, *k, v3(in.position), 0, rewardIndex(in), n->second, v3(in.rotation)});
         if (ammoWeapon(n->second)) u.weaponPickups.push_back({in.uniqueId, n->second, v3(in.position)});
         if (n->second == "motorcycle") u.vehicles.push_back({in.uniqueId, v3(in.position), in.rotation[2] - kPi / 2});
         if (n->second.starts_with("bend_"))
@@ -745,10 +746,23 @@ void World::recordReveal() {
 
 void World::collectPickups(bool pressed) {
     pickedUp_.clear();
-    if (!pressed) return;
+    // her walk-up to a reward's use record ended (Player::approach): she takes it now, from its stand point
+    const Pickup* walked = nullptr;
+    vec3 walkedPos{0};
+    PendingUse walkedPose;
+    if (pendingUse_.uid && pendingUse_.what == PendingUse::Pickup && player_.approachDone()) {
+        walkedPose = std::exchange(pendingUse_, {});
+        for (const auto& u : units_)
+            for (const auto& k : u.data.pickups)
+                if (k.id == walkedPose.uid && !collected.contains(k.id)) walked = &k, walkedPos = k.pos + u.offset;
+        player_.endApproach();
+        if (!walked) return;
+    } else if (!pressed) {
+        return;
+    }
     const vec3 p = player_.state().pos;
-    const Pickup* best = nullptr;
-    vec3 bestPos{0};
+    const Pickup* best = walked;
+    vec3 bestPos = walkedPos;
     float bestD = kPickupRadius;
     int32_t ammoId = 0; // a weapon intro / armed body is nearest instead
     Weapon ammo = Weapon::Pistols;
@@ -764,7 +778,7 @@ void World::collectPickups(bool pressed) {
         const auto w = ammoWeapon(object);
         return w && combat_.reserve[size_t(*w)] < maxReserve(*w) ? w : std::nullopt;
     };
-    for (const auto& u : units_) {
+    for (const auto& u : walked ? std::span<const LoadedUnit>{} : std::span<const LoadedUnit>(units_)) {
         for (const auto& k : u.data.pickups) {
             // 0x6F5E70 Player_PickupAmmoOrHealthPack: a health pack is taken only while she carries fewer than the most she can
             if (k.kind == PickupKind::HealthPack && found[size_t(PickupKind::HealthPack)] >= kHealthPackMax) continue;
@@ -775,15 +789,37 @@ void World::collectPickups(bool pressed) {
     }
     // [I] an armed enemy's body gives its gun's rounds (the poachers' wp_akrifle). ponytail: keyed by the enemy's uid, so
     // a generator's spawns (sharing its uid) give once.
-    for (const auto& e : enemies_.all())
-        if (const auto w = e->state().mode == ai::Mode::Dead ? room(e->type().weaponObject) : std::nullopt; w && nearer(e->position(), e->uid()))
-            best = nullptr, ammoId = e->uid(), ammo = *w;
+    if (!walked)
+        for (const auto& e : enemies_.all())
+            if (const auto w = e->state().mode == ai::Mode::Dead ? room(e->type().weaponObject) : std::nullopt; w && nearer(e->position(), e->uid()))
+                best = nullptr, ammoId = e->uid(), ammo = *w;
     if (!ammoId && !best) return;
-    // [O] lara.drm requests 49 gear_weapon_pickup, 98 gear_weapon_pickup_crouch. [I] She plays it where she stands,
-    // facing what she takes; crouched, the crouch variant. The item is taken at once.
+    // A reward with a use record (the *_rw_* artifacts / shards / treasures, the relic gear: kind 8) is engaged as a
+    // switch is: 0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50 its stand point by pose type, S1390 walks her there (lara.drm chart,
+    // docs/GAMEPLAY.md "Walking up to a switch") and S1413 -> S1411 takes it with the slide of record +0x4C (-1: over the
+    // whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess) [O decomp]. Health packs and ammo have no record: taken where she stands [I].
     const auto& s = player_.state();
-    player_.use(s.state == State::Crouch ? "gear_weapon_pickup_crouch" : "gear_weapon_pickup", s.pos,
-                std::atan2(bestPos.y - s.pos.y, bestPos.x - s.pos.x));
+    if (best && !walked)
+        if (const auto* ph = objectPhysics(best->object))
+            for (const auto& set : ph->engagements)
+                for (const auto& e : set.records) {
+                    if (e.kind != 8) continue;
+                    const glm::mat4 frame = glm::translate(glm::mat4(1), bestPos) * glm::rotate(glm::mat4(1), best->rot.x, {1, 0, 0}) *
+                                            glm::rotate(glm::mat4(1), best->rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), best->rot.z, {0, 0, 1});
+                    if (const auto pose = usePose(ph, frame, e); pose && player_.approach(*pose)) {
+                        pendingUse_ = {best->id, pose->pos, pose->yaw, settleSeconds(e), -1, PendingUse::Pickup};
+                        if (!player_.approachDone()) return;
+                        walkedPose = std::exchange(pendingUse_, {}); // already there
+                        player_.endApproach();
+                        walked = best;
+                    }
+                    break;
+                }
+    // [O] lara.drm requests 49 gear_weapon_pickup, 98 gear_weapon_pickup_crouch. [I] Without a use record she plays it where
+    // she stands, facing what she takes; crouched, the crouch variant. The item is taken at once.
+    const char* clip = s.state == State::Crouch ? "gear_weapon_pickup_crouch" : "gear_weapon_pickup";
+    if (walked) player_.use(clip, vec3(vec2(walkedPose.pos), s.pos.z), walkedPose.yaw, walkedPose.settle);
+    else player_.use(clip, s.pos, std::atan2(bestPos.y - s.pos.y, bestPos.x - s.pos.x));
     if (ammoId) {
         collected.insert(ammoId);
         int& r = combat_.reserve[size_t(ammo)];

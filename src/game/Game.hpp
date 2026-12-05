@@ -473,6 +473,9 @@ struct PlayerState {
     float pitch = 0; // under water: swim direction pitch, rad (+ = up); the model is pitched by it
     float roll = 0;  // on the motorcycle: its roll, rad (+ = left side down); the model is rolled by it
     float flight = 0; // HangJump: seconds left until the target is reached
+    // Grapple one-shots on the upper body (Player::grappleUpper): seconds since the hook left her hand (the recoil) and
+    // since she let go of the rope (lara_unequip); -1 = not playing.
+    float grappleRecoil = -1, grappleUnequip = -1;
     float fallStartZ = 0; // z when Lara last became airborne (tru.exe player +0x6DC, set on FallState entry 0x75C550 PSCAF_FallExit_StoreFallStartZ)
     float fallHeight = 0; // set by land(): fallStartZ - pos.z; 0 on every other tick
     // Free climbing (State::Climb): the hold she is at (CollisionMesh::markup index, -1 = not on a wall), its hand stance
@@ -737,13 +740,34 @@ public:
     // On the ground roped to an anchor with Interact held she tugs the rope (Grapple.cpp; World::stepPhysics pulls the
     // rope's bends on loose bodies with it).
     bool ropeTugging() const;
+    // The hook: at the anchor, except while she throws it from the ground (State::GrappleThrow): in her hand, then flying
+    // to the anchor (Grapple.cpp).
+    vec3 hookAt() const;
+    // The grapple's upper-body clip (g_grapple.drm, tru.exe's upper-body chart S70 equip / S72 aim / S78 holding the rope)
+    // and its time, null when none plays (World::grappleLayer lays it over her upper body); `weight` 0..1.
+    struct UpperClip { const anim::Clip* clip = nullptr; double time = 0; float weight = 0; };
+    UpperClip grappleUpper() const;
+    void advanceGrappleUpper(float dt); // its one-shots' clocks (PlayerState::grappleRecoil / grappleUnequip)
     void die(std::string_view clip);       // State::Dead playing `clip` once
     void hitReact(std::string_view clip, bool mirror = false); // State::Hit playing `clip` once (restarts it)
     // Interactions (World): where they can start: on her feet (standing, walking, running, landing) or crouched, out of
     // the water. use() plays `clip` once in State::Use at `pos` facing `yaw` with the input locked, then Idle; false
     // (nothing changes) when she cannot interact or without the clip.
+    // `settle` > 0: she slides and turns onto pos / yaw linearly over that many seconds while the clip plays (the use's
+    // last alignment, 0x72C8A0 Player_UpdateStowAlignTarget_guess), else she is put there at once.
     bool canInteract() const;
-    bool use(std::string_view clip, vec3 pos, float yaw);
+    bool use(std::string_view clip, vec3 pos, float yaw, float settle = 0);
+    // The walk-up to a use record's stand point (State::Use, input locked; docs/GAMEPLAY.md "Walking up to a switch"):
+    // engagement clips of lara.drm anim-graph node 173 chosen and warped onto the point until she is within `range` of it
+    // and facing `yaw` within `facing` (radians), at most 3.5 s; then approachDone() until World starts the use (use(),
+    // else she stands). False when she cannot interact.
+    struct UsePose {
+        vec3 pos{0};
+        float yaw = 0, range = 135, facing = 0.4363323f;
+    };
+    bool approach(const UsePose& p);
+    bool approachDone() const { return walkUp_.phase == 2; }
+    void endApproach(); // done with the walk-up without a use clip: she stands (Idle)
     // Close combat / carried objects (Melee.cpp). act: `clip` once in `st` (State::Melee / Knocked) with its root motion
     // and the input locked, then Idle. launch: airborne at `vel` (units/s) playing `clip` (an evasive jump, thrown by a
     // blast); she lands as from any fall. setEncumbered: PlayerState::encumbered.
@@ -1097,6 +1121,23 @@ private:
     std::pair<int, int> lastReindex_{-1, -1};
     std::optional<vec3> ledgeHang_; // setLedgeHang()
     bool driveLanded_ = false; // driveLanded()
+    // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
+    // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
+    struct WalkUp {
+        int phase = 0;
+        UsePose pose;
+        float dirYaw = 0, aimYaw = 0, timer = 0;
+        std::vector<std::pair<std::string, bool>> entry;
+        size_t clip = 0;
+        float elapsed = 0, total = 0, clipBase = 0, rawYaw = 0;
+        vec3 start{0}, rawPos{0}, fixPos{0};
+        float fixYaw = 0;
+        bool translates = false;
+    } walkUp_;
+    struct Settle { vec3 to{0}; float yaw = 0, left = 0; } settle_; // use()'s slide
+    bool walkUpEntry();         // picks and starts the next entry; false: at the point
+    void walkUpTick(float dt);
+    void startWalkUpClip();      // the entry's clip walkUp_.clip, from its start
     // The crossfade window (0x441FB0 AnimLayer_StartClip's record r = *(L+0x7C), moved through by 0x43B870 AnimCrossfade_StepWindowMotion by the pattern's +0x18 mode):
     // mode 1 the speeds vOut / vIn along her forward axis, mode 2 the velocities vOutV / vInV (her frame), mode 0 the
     // incoming clip's root displacement `disp` (her frame) over the window.
@@ -1411,6 +1452,21 @@ public:
     bool pullGrappled(const Actions& a);
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
+    // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
+    struct PendingUse {
+        enum What { Use, Pickup, Insert };
+        int32_t uid = 0; // the object (Use, Insert: the receptacle), the pickup's intro id (Pickup)
+        vec3 pos{0};
+        float yaw = 0, settle = 0; // settle < 0: over the whole clip (record +0x4C -1)
+        int section = -1;          // an uber section's record
+        What what = Use;
+        const physics::Engagement* record = nullptr; // Insert: the receptacle's record
+    } pendingUse_;
+    // The last slide's time for record +0x4C (30 Hz frames; -1: over the whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess)
+    static float settleSeconds(const physics::Engagement& e) { return e.settleFrames < 0 ? -1.0f : float(e.settleFrames) / 30.0f; }
+    std::optional<Player::UsePose> usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e);
+    // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
+    std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e, int section = -1);
     // Where object `uid`'s engagement records are now (world centres of its current sets; uber objects: every section's),
     // kind 0 = any live record. ou-game --autopilot steers Lara to them (app/game/Autopilot.hpp).
     std::vector<vec3> engagementCentres(int32_t uid, int kind = 0);
@@ -2090,7 +2146,8 @@ private:
     int32_t held_ = 0;                   // portable object Lara carries (0 none)
     std::vector<int32_t> stowed_;        // key items stowed on her (stow / unstow, Objects.cpp); saved
     bool stow(int32_t uid);              // message 0x1A9: out of her hands, hidden, with her
-    bool insertStowed(const Engaged& at); // empty-handed at a receptacle naming a stowed key: 0x188, then 0x165
+    bool insertStowed(const Engaged& at);
+    bool insertableStowed(const Engaged& at); // a stowed portable fits its record (insertStowed's test) // empty-handed at a receptacle naming a stowed key: 0x188, then 0x165
     void carryAlong();                   // what she holds or has stowed changes unit with her (script::Runtime::travel)
     MeleeState melee_;                   // Lara's close-combat / carry move in progress (Melee.cpp)
     std::map<std::string, std::unique_ptr<PortableDef>> portableDefs_; // by object name (portableDef)
@@ -2287,6 +2344,7 @@ private:
     void tickGadgets(const Actions& a, float dt);
     void explode(vec3 at);
     void throwLayer(std::vector<anim::LocalTransform>& local) const; // throw clip over the upper body
+    void grappleLayer(std::vector<anim::LocalTransform>& local) const; // Player::grappleUpper over the upper body
     // Feet on the object she stands on, hands on the ledge she hangs from, head to her target (Ik.cpp passes; World.cpp)
     void limbLocks(std::vector<anim::LocalTransform>& local, std::vector<glm::mat4>& bones);
     IkReport ik_; // what the passes did this tick (derived from the state: not saved, not hashed)

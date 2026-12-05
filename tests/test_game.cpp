@@ -1174,8 +1174,9 @@ TEST(GameReal, LaraClipsAndRootMotion) {
     size_t weaponClips = 0;
     for (int i = 0; i < game::kWeaponCount; ++i) weaponClips += game::weaponClipNames(game::Weapon(i)).size();
     // + the close-combat / carry clips + grenade throw + the five switch use clips (use:2441 / 2605 / 2671 / 2608 / 4129)
+    // + g_grapple's four upper-body clips (lara_equip, lara_target4, lara_idle4, lara_unequip)
     EXPECT_EQ(anims.clips.size(),
-              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5);
+              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 4);
     for (const auto name : game::kMeleeClipNames) EXPECT_TRUE(anims.find(name)) << name;
     EXPECT_TRUE(anims.find("use:2605")) << "obj_pull_lever";
     EXPECT_GE(anims.skeleton.bones.size(), 116u);
@@ -3736,9 +3737,9 @@ TEST(Game, GrappleSwingAndRelease) {
     const float len = w->player().state().ropeLength;
     EXPECT_LT(len, 2700.0f) << "the rope followed her jump: shorter than from the edge (2863)";
     for (int i = 0; i < 240; ++i) {
-        w->tick(forward()); // driving the swing must never stretch the rope
-        const glm::vec3 hand = w->player().state().pos + glm::vec3(0, 0, 400);
-        ASSERT_LE(glm::distance(hand, w->player().state().grappleAnchor), len + 1.0f) << "tick " << i;
+        w->tick(forward()); // driving the swing must never stretch the rope: her body (the rope body, tru.exe 0x6A4570) stays
+        // within the rope's length plus the hand's 400 (Grapple.cpp: the rope body's joint)
+        ASSERT_LE(glm::distance(w->player().state().pos, w->player().state().grappleAnchor), len + 400 + 1.0f) << "tick " << i;
     }
     EXPECT_EQ(w->player().state().state, State::GrappleSwing);
     const vec3 v = w->player().state().vel;
@@ -3748,7 +3749,7 @@ TEST(Game, GrappleSwingAndRelease) {
     const auto& s = w->player().state();
     EXPECT_EQ(s.state, State::Jump);
     EXPECT_EQ(s.grappleUid, 0);
-    EXPECT_EQ(s.clip, "grapple_rappel_free_jumpoff");
+    EXPECT_EQ(s.clip, "grapple_rappel_free_jumpoff_swing_forward") << "anim graph node 201: off the forward swing";
     EXPECT_NEAR(s.vel.x, std::max(63.21113f * 30, 0.45f * glm::length(vec2(v))), 30.0f) << "along her facing (+X)";
     EXPECT_NEAR(s.vel.z, std::max(47.40834f * 30, 0.85f * v.z), 100.0f);
 }
@@ -3977,7 +3978,8 @@ TEST(Game, GrappleRopeBendsRoundGeometry) {
         if (std::getenv("OU_GRAPPLE_TRACE") && i % 5 == 0)
             std::printf("tick %3d hand %.0f %.0f bends %d pivot %.1f %.1f\n", i, hand.x, hand.z, s.ropeBends,
                         game::ropePivot(s).x, game::ropePivot(s).z);
-        EXPECT_LE(glm::distance(hand, game::ropePivot(s)), s.ropeLength - game::ropeBentLength(s) + 1.0f) << "tick " << i;
+        // (+2: the tick a bend is made, the free part shortens after the rope body's step)
+        EXPECT_LE(glm::distance(s.pos, game::ropePivot(s)), s.ropeLength - game::ropeBentLength(s) + 400 + 2.0f) << "tick " << i;
         if (s.ropeBends && !bent) {
             bent = true;
             EXPECT_NEAR(s.ropeBend[0].x, 200.0f, 12.0f);
@@ -4242,7 +4244,7 @@ TEST(GameReal, KrakenRoomRappel) {
                   "l1_kraken_room", game::loadLaraAnims(bf), game::Spawn{{-2204, -15106, 2212}, 3.1415927f});
     w.script().setBigfile(&bf);
     const auto replay = game::InputScript::load(OU_SOURCE_DIR "/tests/replays/kraken_rappel.txt");
-    bool landed = false, down = false, up = false, leapt = false;
+    bool landed = false, down = false, up = false, leapt = false, onWall = false;
     float zLanded = 0, zLow = 1e9f, zHigh = -1e9f;
     for (uint64_t i = 0; i < 8 * 60; ++i) {
         w.tick(replay.at(i));
@@ -4252,6 +4254,7 @@ TEST(GameReal, KrakenRoomRappel) {
                         std::string(game::stateName(s.state)).c_str(), s.clip.c_str(), s.pos.x, s.pos.y, s.pos.z, s.grappleUid, s.ropeLength,
                         int(w.script().playerControl()));
         leapt |= s.state == State::Jump && s.clip == "grapple_rappel_jumpoff_back" && s.grappleUid == 0;
+        const bool wasOnWall = std::exchange(onWall, s.state == State::GrappleRappel);
         if (s.state != State::GrappleRappel) continue;
         EXPECT_EQ(s.grappleUid, 326);
         if (!landed) landed = true, zLanded = s.pos.z;
@@ -4259,7 +4262,8 @@ TEST(GameReal, KrakenRoomRappel) {
         up |= s.clip.starts_with("grapple_rappel_up");
         EXPECT_NE(w.anims().find(s.clip), nullptr) << s.clip;
         zLow = std::min(zLow, s.pos.z), zHigh = std::max(zHigh, s.pos.z);
-        EXPECT_NEAR(std::abs(std::cos(s.yaw)), 1.0f, 0.05f) << "facing the wall (x = -3161)";
+        if (wasOnWall) // the landing tick faces the face the sweep met (a corner's slanted one); on the wall, the wall
+            EXPECT_NEAR(std::abs(std::cos(s.yaw)), 1.0f, 0.05f) << "facing the wall (x = -3161)";
         EXPECT_LE(glm::distance(s.pos + vec3(0, 0, 400), s.grappleAnchor), s.ropeLength + 1.0f);
     }
     std::printf("kraken rappel: landed z %.0f, low %.0f, high %.0f, ends %s\n", zLanded, zLow, zHigh,
@@ -4942,8 +4946,10 @@ TEST(GameReal, ElevatorUberCommandCreatesMovingCollision) {
     Actions use;
     use.interact = true;
     for (int i = 0; i < 30; ++i) w.tick(use);
-    for (int i = 0; i < 120; ++i) w.tick({});
-    EXPECT_NE(it->transform, initial);
+    // her walk-up (20 ticks from the switch's origin), the switch's clip, then the elevator's rumble (~60 ticks)
+    bool moved = false;
+    for (int i = 0; i < 300 && !moved; ++i) w.tick({}), moved = it->transform != initial;
+    EXPECT_TRUE(moved);
 }
 
 // l7_yggdrasil_end natla_end_mover 8404: intro +0x68 path (200 Bezier keys, loop from the start, 0x5BA280). Its world
@@ -5630,11 +5636,13 @@ TEST(GameReal, LaraPlaysInteractionClips) {
         EXPECT_EQ(s.state, game::State::Use);
         EXPECT_EQ(s.clip, "use:" + std::to_string(sw->laraClip));
         EXPECT_EQ(s.clip, "use:2605") << "obj_pull_lever";
-        // Wine (tru.exe, prologue frame): she ends 174.0 out of the switch's origin along its +X and 3.0 aside; the box rule
-        // (World::useSwitchClip) gives 179.4 / 1.6.
+        // Within the record's 135 of its stand point (HInfo marker 10) and facing it: the use at once, her last stretch a
+        // 6-tick slide (record +0x4C 3 frames). Wine (tru.exe, prologue frame): she ends at (-8507.17, -8314.97) facing
+        // 169.84 degrees, 176.4 out of the switch's origin along its +X and 4.9 aside.
+        for (int i = 0; i < 6; ++i) w->tick({});
         const glm::vec2 lx(std::cos(sw->rot.z), std::sin(sw->rot.z)), rel(glm::vec2(s.pos - sw->pos));
-        EXPECT_NEAR(glm::dot(rel, lx), 174.0f, 6.0f);
-        EXPECT_NEAR(glm::dot(rel, glm::vec2(-lx.y, lx.x)), -3.0f, 3.0f);
+        EXPECT_NEAR(glm::dot(rel, lx), 176.4f, 3.0f);
+        EXPECT_NEAR(glm::dot(rel, glm::vec2(-lx.y, lx.x)), -4.9f, 3.0f);
         bool fired = false;
         for (int i = 0; i < 200 && !fired; ++i) {
             w->tick(i % 2 ? use : game::Actions{}); // presses are ignored while the clip plays
@@ -5679,6 +5687,85 @@ TEST(GameReal, LaraPlaysInteractionClips) {
         }
         EXPECT_TRUE(pushed);
     }
+}
+
+// The walk-up to a switch (docs/GAMEPLAY.md "Walking up to a switch"): further than the use record's 135 from its stand
+// point or facing away, Lara walks / turns there on lara.drm's engagement clips first, then plays the use clip.
+// tru.exe under Wine at l3_main_bedroom switch 4525 (lockstep chart traces, 60 Hz, press on tick 10), prologue frame:
+// 270 out facing it: engagement_walk_one_step for 53 ticks, the use (S1411) on tick 63; 166 out 40 degrees off:
+// engagement_idle_turn_45 twice, the use on tick 53. Both end at (-8507.17, -8314.97) facing 169.84 degrees.
+TEST(GameReal, LaraWalksUpToSwitch) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::Actions use;
+    use.interact = true;
+    struct Case { glm::vec2 at; float yawDeg; const char* first; int useTick; };
+    const Case cases[] = {{{-8236.8f, -8358.2f}, 169.9f, "engagement_walk_one_step", 53},
+                          {{-8463.0f, -8154.6f}, -150.1f, "engagement_idle_turn_45", 43}};
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.first);
+        const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{c.at.x, c.at.y, 1767}, glm::radians(c.yawDeg)})();
+        w->tick({});
+        ASSERT_TRUE(w->script().find(4525));
+        w->tick(use);
+        EXPECT_EQ(w->player().state().state, game::State::Use);
+        EXPECT_EQ(w->player().state().clip, c.first);
+        int used = -1;
+        for (int i = 1; i < 300 && used < 0; ++i) {
+            w->tick({});
+            if (w->player().state().clip == "use:2605") used = i;
+            else EXPECT_EQ(w->player().state().state, game::State::Use) << "tick " << i;
+        }
+        EXPECT_NEAR(used, c.useTick, 6) << "the use clip starts once she is there";
+        for (int i = 0; i < 6; ++i) w->tick({});
+        const auto& s = w->player().state();
+        EXPECT_LT(glm::length(glm::vec2(s.pos) - glm::vec2(-8507.17f, -8314.97f)), 4.0f) << s.pos.x << " " << s.pos.y;
+        EXPECT_NEAR(glm::degrees(s.yaw), 169.84f, 1.5f);
+    }
+}
+
+// A reward's use record walks her up too (0x703B50 pose type 1: 158.0 short of the artifact on the line from where she
+// pressed, facing along it; range 126.4, facing 35 degrees): l3_stairhall artifact 4701, pressed 190 out facing away
+// -> she turns, then takes it with the pickup clip, slid onto the stand point over the clip (record +0x4C -1).
+TEST(GameReal, LaraWalksUpToReward) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    vec3 at(0);
+    {
+        const auto w0 = worldMaker(bf, "l3_stairhall", std::nullopt)();
+        w0->tick({});
+        const auto origin = w0->objectOrigin(4701);
+        ASSERT_TRUE(origin);
+        at = *origin;
+    }
+    // 180 out, facing away: out of its range (126.4 of the stand point 158 out) only by the facing test. The first side
+    // with room (the room's wall stands 131 out on +X).
+    std::unique_ptr<game::World> w;
+    vec3 from(0);
+    for (const float a : {0.5f, -0.5f, 1.0f, 0.0f}) {
+        const vec3 d(std::cos(a * glm::pi<float>()), std::sin(a * glm::pi<float>()), 0);
+        w = worldMaker(bf, "l3_stairhall", game::Spawn{at + 180.0f * d, a * glm::pi<float>()})();
+        w->tick({});
+        from = w->player().state().pos;
+        if (glm::length(vec2(from - at)) > 170.0f) break;
+    }
+    ASSERT_GT(glm::length(vec2(from - at)), 170.0f);
+    game::Actions use;
+    use.interact = true;
+    w->tick(use);
+    EXPECT_EQ(w->player().state().state, game::State::Use);
+    EXPECT_TRUE(w->player().state().clip.starts_with("engagement_")) << w->player().state().clip;
+    EXPECT_FALSE(w->collected.contains(4701)) << "not before she is there";
+    int took = -1;
+    for (int i = 1; i < 300 && took < 0; ++i) {
+        w->tick({});
+        if (w->collected.contains(4701)) took = i;
+    }
+    ASSERT_GT(took, 0);
+    EXPECT_EQ(w->player().state().clip, "gear_weapon_pickup");
+    for (int i = 0; i < 60; ++i) w->tick({});
+    EXPECT_NEAR(glm::length(vec2(w->player().state().pos - at)), 158.0f, 6.0f) << "the stand point";
+    EXPECT_GT(glm::length(vec2(w->player().state().pos - from)), 20.0f) << "moved";
 }
 
 // Script flinch (docs/GAMEPLAY.md "Script flinch overlay"): l3_main_bedroom fire volume 4529 posts larabase 22 / 21
@@ -5885,9 +5972,9 @@ TEST(GameReal, ElevatorUberIndependentOfRenderRate) {
     for (const auto& in : formats::parseUnit(*game::loadUnitData(bf, "l2_puzzleroom").drm).intros)
         if (in.uniqueId == 2961) at = {in.position[0], in.position[1], in.position[2]};
     const auto input = game::InputScript::parse("1.0 interact 1\n1.5 interact 0\n");
-    // 200 ticks: mid-way through the elevator's rumble transition (its section clip; the pole in hole 2969 still holds
-    // it, so the switch alone does not drop it).
-    const auto w = expectRateIndependent(worldMaker(bf, "l2_puzzleroom", game::Spawn{at, 0}), input, 200);
+    // 220 ticks: mid-way through the elevator's rumble transition (its section clip; the pole in hole 2969 still holds
+    // it, so the switch alone does not drop it), after her 20-tick walk-up from the switch's origin to its stand point.
+    const auto w = expectRateIndependent(worldMaker(bf, "l2_puzzleroom", game::Spawn{at, 0}), input, 220);
     const auto& d = w->collision().dynamics;
     const auto it = std::find_if(d.begin(), d.end(), [](const auto& x) { return x.id == 2973; });
     ASSERT_NE(it, d.end());
@@ -7142,6 +7229,114 @@ TEST(GameReal, ChapelRingFromTheColumnTop) {
     }
     EXPECT_EQ(w.player().state().grappleUid, 4744) << "still on the rope";
     EXPECT_LT(minX, -7000.0f) << "swung out under the ring (x -8697)";
+}
+
+// The chapel ring's swing against tru.exe under Wine (chart/wine/grapple/chapel_swing_jump_off_birth_hp, 60 Hz): the
+// throw from the column top holds 18 ticks after the press (S70 equip at +0, S72 aim at +7, attached at +18), and
+// hanging free with no input she swings with a period of about 4.06 s (the rope body on Jolt under the rope's 8.5 /
+// frame^2, physics::stepRopeSwing); the old point pendulum under her flight gravity took about 4.5.
+TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float west = 3.1415927f;
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), "l3_chapel",
+                  game::loadLaraAnims(bf), game::Spawn{{-5126, 1900, -3141}, west});
+    w.script().setBigfile(&bf);
+    game::PlayerState s0;
+    s0.pos = {-5126, 1900, -3141}, s0.yaw = west;
+    w.restore(s0, west, -0.25f);
+    for (int i = 0; i < 5; ++i) w.tick({});
+    ASSERT_TRUE(w.grappleTarget());
+    Actions throwIt;
+    throwIt.grapple = true;
+    w.tick(throwIt);
+    ASSERT_EQ(w.player().state().state, State::GrappleThrow);
+    EXPECT_NE(w.player().hookAt(), w.player().state().grappleAnchor) << "the hook is still in her hand";
+    int held = 1;
+    bool recoil = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 -> 0x6F1030, 0.4 s)
+    for (; held < 60 && w.player().state().state == State::GrappleThrow; ++held) {
+        w.tick({});
+        if (const auto u = w.player().grappleUpper(); w.player().state().grappleRecoil >= 0 && u.clip)
+            recoil = recoil || std::abs(u.clip->durationSeconds() - 0.4) < 0.01;
+    }
+    EXPECT_TRUE(recoil);
+    EXPECT_NEAR(held, 18, 2) << "press to attach";
+    EXPECT_EQ(w.player().state().clip, "grapple_idle");
+    // into the gap with the rope, then let it swing
+    Actions fwd;
+    fwd.move = {0, 1};
+    for (int i = 0; i < 12; ++i) w.tick(fixedCamera(w, fwd, west));
+    Actions jump = fwd;
+    jump.jump = true;
+    w.tick(fixedCamera(w, jump, west));
+    for (int i = 0; i < 50; ++i) w.tick(fixedCamera(w, fwd, west));
+    for (int i = 0; i < 4 * 60; ++i) w.tick(fixedCamera(w, {}, west)); // the jump's first swings
+    std::vector<int> turns; // ticks where she turns back toward -x (her far side), once a period
+    float vx = w.player().state().vel.x;
+    for (int i = 0; i < 16 * 60; ++i) {
+        w.tick(fixedCamera(w, {}, west));
+        const auto& s = w.player().state();
+        ASSERT_EQ(s.state, State::GrappleSwing) << "tick " << i;
+        ASSERT_EQ(w.cameraMode(), 7) << "hanging on the rope: tru.exe's rope camera (S383 / S397 property 1102)";
+        if (vx < 0 && s.vel.x >= 0) turns.push_back(i);
+        vx = s.vel.x;
+    }
+    ASSERT_GE(turns.size(), 3u);
+    EXPECT_NEAR((turns.back() - turns.front()) / 60.0 / double(turns.size() - 1), 4.06, 0.15) << "period";
+    // died down: Interact + back slides her down the rope at 41.09 per frame (+0x9E8) the whole time
+    Actions slide;
+    slide.interact = true, slide.move = {0, -1};
+    const float rope0 = w.player().state().ropeLength;
+    for (int i = 0; i < 48; ++i) w.tick(fixedCamera(w, slide, west));
+    EXPECT_NEAR(w.player().state().ropeLength - rope0, 1232.6f * 0.8f, 10.0f) << "slide";
+    // letting go plays g_grapple lara_unequip on the upper body (upper chart event 271 -> S73, 0.267 s)
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    ASSERT_EQ(w.player().state().grappleUid, 0);
+    const auto u = w.player().grappleUpper();
+    ASSERT_TRUE(u.clip);
+    EXPECT_NEAR(u.clip->durationSeconds(), 8.0 / 30.0, 0.01);
+}
+
+// Roped on the ground the stick pushed away from the anchor first plays a step on the spot (S722 T1425 -> S721
+// grapple_idle_turn) before she walks; on a wall, reversing the run plays the turn round (S356 T442 -> S358
+// grapple_rappel_left_turn_right, property 0x2DA: no gravity) before the run the other way.
+TEST(GameReal, GrappleRopedStepAndWallTurn) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    {
+        CollisionMesh m;
+        addFloor(m, -3000, -3000, 3000, 3000, 0);
+        m.build();
+        game::World w(std::move(m), anims, game::Spawn{{0, 0, 0}, 0});
+        w.attachGrapple({1500, 0, 1500}, 1);
+        for (int i = 0; i < 60 && w.player().state().state == State::GrappleThrow; ++i) w.tick(fixedCamera(w, {}, 0));
+        ASSERT_EQ(w.player().state().clip, "grapple_idle");
+        w.tick(fixedCamera(w, forward(-1), 0));
+        EXPECT_EQ(w.player().state().clip, "grapple_idle_turn");
+        EXPECT_LT(glm::length(vec2(w.player().state().pos)), 1.0f) << "on the spot";
+        for (int i = 0; i < 40; ++i) w.tick(fixedCamera(w, forward(-1), 0));
+        EXPECT_EQ(w.player().state().clip, "ng_walk");
+    }
+    CollisionMesh m;
+    addFloor(m, -3000, -3000, 500, 3000, -3000);
+    addBox(m, {500, -3000, -3000}, {800, 3000, 3000}); // wall face x = 500, facing -X
+    m.build();
+    game::World w(std::move(m), anims, game::Spawn{{-300, 0, 0}, 0});
+    w.attachGrapple({480, 0, 1500}, 1, game::GrappleKind::Wall);
+    for (int i = 0; i < 300 && w.player().state().state != State::GrappleRappel; ++i) w.tick({});
+    for (int i = 0; i < 120; ++i) w.tick({});
+    ASSERT_EQ(w.player().state().state, State::GrappleRappel);
+    Actions left, right;
+    left.move.x = -1, right.move.x = 1;
+    for (int i = 0; i < 20; ++i) w.tick(left);
+    ASSERT_EQ(w.player().state().clip, "grapple_rappel_left");
+    w.tick(right);
+    EXPECT_EQ(w.player().state().clip, "grapple_rappel_left_turn_right");
+    for (int i = 0; i < 60; ++i) w.tick(right);
+    EXPECT_EQ(w.player().state().clip, "grapple_rappel_right");
 }
 
 // The shared Q (tru.exe's defaults bind Grapple and Recenter Camera both to key 0x90 = 0x80 + DIK_Q; a user config
@@ -10879,18 +11074,28 @@ TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
         const auto* s = w.uberState(8995);
         return s && !s->empty() ? int((*s)[0]) : -2;
     };
+    std::string firstClip;
+    float moved = 0;
     const auto press = [&](game::World& w) {
         for (int i = 0; i < 60; ++i) w.tick({});
         EXPECT_EQ(state(w), 1) << "offered";
         Actions a;
         a.interact = true;
         w.tick(a);
+        firstClip = w.player().state().clip;
+        const vec3 at = w.player().state().pos;
         for (int i = 0; i < 240; ++i) w.tick({});
+        moved = glm::length(vec2(w.player().state().pos - at));
     };
     {
         HazardWorld h("l7_helheim01", game::Spawn{{-2010, -2232, 1900}, 0.0f});
         press(h.w);
         EXPECT_EQ(state(h.w), 0) << "used from the ledge in front of it";
+        // in range and facing it: the use at once (its own clip), her last stretch the slide onto its record's stand
+        // point (pose type 3 at the section's marker 10, as the wall switches, 0x703B50); before, she stayed where she was
+        EXPECT_EQ(firstClip, "use:4129");
+        EXPECT_GT(moved, 5.0f) << "onto the stand point";
+        std::printf("rune symbol: slid %.1f\n", moved);
         EXPECT_FALSE(h.w.health().dead());
     }
     {

@@ -2015,7 +2015,8 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     ASSERT_TRUE(treasure);
     const int32_t id = *treasure;
     place(treasureAt);
-    for (int i = 0; i < 5 && !w.collected.contains(id); ++i) w.tick(use);
+    w.tick(use); // a reward with a use record walks her up first (World::collectPickups)
+    for (int i = 0; i < 300 && !w.collected.contains(id); ++i) w.tick({});
     ASSERT_TRUE(w.collected.contains(id));
     w.tick({});
     EXPECT_TRUE(w.checkpointSave().at("collected").get<std::set<int32_t>>().contains(id));
@@ -2262,7 +2263,8 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // Swinging on l4_pool's ceiling anchor 5511. She walks roped along the drained goo's floor (+y, level along y): -y
         // she reaches the 64-degree slope at y -540 and stumbles off the rope; before, the back of face 5096 (normal
         // (-0.48, -0.79, -0.38)) stopped her short of it, which the one-sided sweep (tru.exe 0x461640, Wine) no longer does.
-        {"l4_pool", game::Spawn{{4362, -400, 3300}, 0}, 120, 300, [](uint64_t t) {
+        // The hook's throw takes its 0.2 s first (setup); saved mid walk, ~20 ticks before the slope.
+        {"l4_pool", game::Spawn{{4362, -400, 3300}, 0}, 20, 300, [](uint64_t t) {
              game::Actions a;
              a.move.y = t % 120 < 60 ? -1.0f : 1.0f;
              return a;
@@ -2273,6 +2275,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
              w.tick({});
              w.restore(w.player().state(), 1.5707963f, 0.7f);
              if (const auto t = w.grappleTarget()) w.attachGrapple(t->pos, t->uid);
+             for (int i = 0; i < 120 && w.player().state().state == State::GrappleThrow; ++i) w.tick({}); // the hook's throw
          }, [](const game::World& w) { return w.player().state().state == State::GrappleSwing; }},
         // On l1_ship_sinking_hall's ladder 234, climbing.
         {"l1_ship_sinking_hall", game::Spawn{{1480, -120, 960}, 1.5707963f}, 40, 240, [](uint64_t t) {
