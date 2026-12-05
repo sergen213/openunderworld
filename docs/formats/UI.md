@@ -240,16 +240,39 @@ flags of `0x6E73C0` are not read]), and records with +0x68 and pose type 3 / 2 w
 at the record centre's height a ray from the instance's position to the stand point + 94.8, then two rays from the stand
 point 94.8 to either side; any hit but the instance refuses).
 
-[I] Open: the sensor that feeds the scan (`0x711D00` PlayerSense_ScanInstances, category 3) is decoded but not used. It
-keeps an instance when (a) it is within player data +0xCB8 (9481.67) of her, (b) empty-handed, its physics body does not
-move off her faster than +0xCBC (126.42 units/s; `0x715B90`), (c) a record centre (`0x6F4070`, up to 32) lies in the active
-shape (`0x6FEE60`: in front, forward distance ≤ range, within half the cone of her facing, 0 < height ≤ shape height; skipped
-when a record has +0x08) and (d) a ray from her root + 31.6 to that point + 31.6 meets nothing but the instance (`0x6ECB30`;
-skipped when a record has +0x0C; wall switches have both flags). Ported, (c) and (d) lost interactions the progression
-tests and self-tests reach (pole levers, the ballcourt, the eye door, the l4_ragnarok_room jaguar key whose record
-centre is 54 below the floor her ray meets), so one of the decoded details does not hold for ours; it needs a Wine
-check at those objects. The category-3 shape switch of 0x579 (§11.6) is not applied to her query points either
-(swimming uses shape {−125, 160, 250} in tru.exe). `0x6E7300` Engage_CheckLineOfSight is not ported.
+[I] Open: the sensor that feeds the scan (`0x711D00` PlayerSense_ScanInstances) is decoded but not used. Per active sense
+entry (Lara's sense +0x64 count / +0x6C 0x60-byte entries: +0 category, +4 shape, +0x10 matrix, +0x50 sight on, +0x51
+range on) and instance it keeps the instance when (a) it is within player data +0xCB8 (9481.67) of her, (b) the
+category's filter passes (category 3 `0x715B90`: empty-handed, its physics body does not move off her faster than +0xCBC
+(126.42 units/s)), (c) a point (category 3 `0x6F4070`: each record centre, +0x14 × 3.1605, in its +0x04 HInfo marker's
+frame by id, `0x46DA20`; up to 32) lies in the entry's shape (`0x6FEE60`, shape type 1: in front, forward distance ≤
+range, within half the cone, 0 < height ≤ shape height, all in the entry's frame), unless a record has +0x08
+(`0x6E7280`: no shape test), and (d) a ray from her root + 31.6 to that point + 31.6 (mask 0x2C19E7) meets nothing but the
+instance (`0x6ECB30`; terrain blocks), unless a record has +0x0C (`0x6E72C0`). Kept instances go to the sense list (+0x7C
+count, +0x84 16-byte items {timestamp, category, instance}); an item whose timestamp stops advancing is no longer seen.
+Standing (root S0) the category-3 entry uses shape 0: range 800, cone 100, offset (0, 25, −25), height 225 (cm × 3.1605);
+the entry's frame is her root moved by that offset [O Wine: entry at root + (0, −79, −79) for heading π].
+
+Checked in Wine (2026-12) at the objects whose tests the port broke:
+
+- l4_ballcourt lever 6502: its record (kind 5, marker 10, centre (0, 10, −120) cm, no +0x08 / +0x0C; query 0x53 →
+  `0x6C7A60` case 0x53: the physics data +0x170 set, identical to ours) and marker 10 (18.68, 1.92, 1062.76; rot z −π/2)
+  match ours, so its point is 683 above the lever's origin. From the floor beside it (25 above / 43 below the origin) that
+  point is 737 / 805 above the entry: over the 711 height. tru.exe agrees: carrying pole 6503 at 150 in front, facing it,
+  E did nothing, nothing was engaged, and the lever's sense item never refreshed. So the pole goes in from higher up
+  (the 410-high block 6504) [I: not yet tried in Wine]; our tests insert it from the floor, which tru.exe refuses.
+- l5_valaskjalf_entryb lever 7189 (same object): point 790 above its origin; the tests stand her on the floor (dz 869);
+  the stair steps in front (407 / 692 up) are in range [I: Wine check started, not finished].
+- l4_ragnarok_room key 5695: tru.exe snaps it onto holder 5696 (same position and rotation); from 260 away on three sides
+  she stands on a flat floor 19.7 below the holder and the key is sensed and engaged. Ours has that floor (terrain group
+  4, −19.7) but also a sloped terrain group 1 surface 30..80 above it there, which she stands on and whose faces block the
+  ray. In tru.exe she drops through group 1 [I: why is not known: its enable state at load and any script that turns it
+  on are not checked; the ch15 rubble self-tests touch that room].
+
+So the decoded rule holds; what fails is where our tests put her (levers) and our collision at the key. The port
+(`World::senses`, `Engagement` +0x08 / +0x0C, the loose body's velocity) is kept out of the tree until those are fixed.
+The category-3 shape switch of 0x579 (§11.6) is not applied to her query points either (swimming uses shape
+{−125, 160, 250} in tru.exe). `0x6E7300` Engage_CheckLineOfSight is not ported.
 
 Tests: `GameReal.InteractionIconMarksTheEngagedObject` (the Wine positions at switch 4525 and urn 94, out of range, behind
 the switch, Meta Icons off, during the use), `GameReal.InteractionSensorRuleAgreesWithTheChart` (§11.6).
