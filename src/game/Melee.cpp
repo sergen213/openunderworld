@@ -243,6 +243,31 @@ const PortableDef* World::portableDef(const std::string& object) {
                         auto& ev = def->events[name];
                         for (const auto& c : ce.commands) ev.emplace_back(c[0], c[2]);
                     }
+                    // the carry states' request tables (PortableDef::table): +0x1C / +0x24 pointers, +0x20 / +0x28 counts
+                    const auto ptrs = cdc::sectionPointers(o->drm, o->section);
+                    const auto list = anim::animList(o->drm);
+                    const auto patterns = anim::animPatterns(o->drm);
+                    for (int t = 0; t < 2; ++t) {
+                        const uint32_t at = o->offset + (t ? 0x24u : 0x1Cu);
+                        const auto p = ptrs.find(at);
+                        if (p == ptrs.end()) continue;
+                        const std::span<const uint8_t> td = o->drm.sections[p->second.section].data;
+                        const uint32_t n = rd<uint32_t>(d, at + 4);
+                        for (uint32_t i = 0; i < n && size_t(p->second.offset) + i * 8 + 6 <= td.size(); ++i) {
+                            const uint32_t e = p->second.offset + i * 8;
+                            const uint16_t key = rd<uint16_t>(td, e), kind = rd<uint16_t>(td, e + 2), index = rd<uint16_t>(td, e + 4);
+                            if (kind != 1 || index >= patterns.size() || patterns[index].anims.empty()) continue;
+                            PortableDef::StateClip sc;
+                            sc.blendType = patterns[index].blendType;
+                            for (const uint16_t a : patterns[index].anims) {
+                                const std::string& name = a < list.size() ? list[a].name : std::string();
+                                if (!def->hosted.contains(name)) { sc.clip.clear(); break; }
+                                (sc.clip.empty() ? sc.clip : sc.partners.emplace_back()) = name;
+                            }
+                            if (!sc.clip.empty()) def->table[t].emplace(key, std::move(sc));
+                        }
+                    }
+                    def->pickupMarker = rd<int16_t>(d, o->offset + 0xC);
                 }
             } catch (const cdc::FormatError& e) {
                 warnings.push_back(object + ": " + e.what());
@@ -509,11 +534,14 @@ void World::carryCollide(float dt) {
 }
 
 // Picking `o` up: with its hosted_pickup clip she bends for it and it comes into her hands on the clip's event 0x4E
-// (message 0x17B, 0x716F30 Player_HandleAnimEvent); swimming, or without the clip, at once.
+// (message 0x17B, 0x716F30 Player_HandleAnimEvent); swimming, or without the clip, at once. The pick-up state S1299 plays the
+// portable's request for key 3 (PortableDef::table): the poles', keys' and gems' blend hosted_pickup / _mid / _high,
+// weighted every tick by the portable's height (S1299 action 206 Process, 0x76CE90: pickupBlend).
 void World::pickUp(script::Object& o) {
     const PlayerState& s = player_.state();
     const PortableDef* def = portableDef(o.name);
-    const std::string* clip = def && meleeReady() ? def->clip("hosted_pickup") : nullptr;
+    const auto* sc = def ? def->stateClip(false, 3) : nullptr;
+    const std::string* clip = def && meleeReady() ? def->clip(sc ? std::string_view(sc->clip) : std::string_view("hosted_pickup")) : nullptr;
     if (!clip) {
         held_ = o.uid, o.loose = false;
         return;
@@ -522,6 +550,32 @@ void World::pickUp(script::Object& o) {
     if (glm::length(vec2(to)) > 1.0f) player_.face(std::atan2(to.y, to.x));
     player_.act(*clip, State::Melee);
     melee_.move = MeleeState::Move::PickUp, melee_.target = o.uid, melee_.landed = false;
+    pickupBlend(o, *def);
+}
+
+// 0x76CE90 Player_UpdateStowTargetHeightBlend_guess [O decomp]: the portable's height h (its data +0xC HInfo marker, 0x46DF20; -1:
+// its z) against hers: x = clamp((h - z) / 568.89, 0, 1) x 2 - 1 (swimming: z - 284.445 over 379.26), the anim layer's +0x8C
+// blendX; nothing once it is attached to her. The pattern's blend type turns it into weights (21: 0x437BA0's case 6:
+// x = -1 hosted_pickup, 0 _mid, 1 _high).
+void World::pickupBlend(const script::Object& o, const PortableDef& def) {
+    const auto* sc = def.stateClip(false, 3);
+    if (!sc || sc->partners.empty()) return;
+    const PlayerState& s = player_.state();
+    float h = o.pos.z + o.offset.z;
+    if (const auto* p = def.pickupMarker >= 0 ? objectPhysics(o.name) : nullptr)
+        for (const auto& hm : p->hmarkers)
+            if (hm.id == def.pickupMarker) {
+                const glm::mat4 seg = size_t(hm.segment) < p->segments.size() ? p->segments[size_t(hm.segment)] : glm::mat4(1);
+                h = (objectFrame(o) * seg * glm::vec4(hm.pos, 1)).z;
+                break;
+            }
+    const bool swim = s.state == State::SwimTread || s.state == State::SwimSurface || s.state == State::SwimUnder;
+    const float x = std::clamp((h - (swim ? s.pos.z - 284.445f : s.pos.z)) / (swim ? 379.26f : 568.89f), 0.0f, 1.0f) * 2 - 1;
+    std::vector<std::string> partners;
+    for (const auto& n : sc->partners)
+        if (const std::string* c = def.clip(n)) partners.push_back(*c);
+    if (partners.size() != sc->partners.size()) return;
+    player_.setBlend(std::move(partners), anim::layerBlendWeights(sc->blendType, x, 0, sc->partners.size() + 1));
 }
 
 // The carried portable leaves her hands as a loose body (stepPhysics makes it, moving at `vel`): from where she holds
@@ -815,6 +869,7 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
     case MeleeState::Move::PickUp: {
         auto* o = const_cast<script::Object*>(script_.find(m.target));
         const PortableDef* def = o ? portableDef(o->name) : nullptr;
+        if (!m.landed && o && def) pickupBlend(*o, *def); // S1299's action 206 Process, every tick until it is hers
         const int at = def ? def->frame("hosted_pickup", 0x4E).value_or(0) : 0;
         if (!m.landed && frame >= float(at)) {
             m.landed = true;

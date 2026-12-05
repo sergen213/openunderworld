@@ -2354,8 +2354,8 @@ bool World::portableClass(const script::Object& o) {
 // 0x6E7E10 Player_FindStowedInstance, before her 15 object slots). Attached to her, it changes unit with her (script::Runtime::travel). The
 // weights, poles and gems have no 0x52: they stay in her hands.
 // Ours: the stowed object is hidden and kept at her root; [I] a key that reaches her hands outside the pick-up clip
-// (taken at once while swimming or without the clip data, a restored hand-held key) is stowed at once, and the insert
-// happens at once (hosted_insert is not played, as for every portable here).
+// (taken at once while swimming or without the clip data, a restored hand-held key) is stowed at once; the insert:
+// World::startInsert.
 bool World::stow(int32_t uid) {
     auto* o = const_cast<script::Object*>(script_.find(uid));
     if (!o || stowed_.size() >= 8 || std::ranges::find(stowed_, uid) != stowed_.end()) return false;
@@ -2367,12 +2367,22 @@ bool World::stow(int32_t uid) {
     return true;
 }
 
-// The insert itself (lara.drm S1305 / S1306 / S1309 under S1300: property 213, type 0x21, picks the carried portable's
-// insert clip; action 1408 = 0x72C8A0 slides her onto the stand point over record +0x4C frames, -1: the whole clip) [O
-// chart]. Ours: the portable's `hosted_insert` (swimming `hosted_swim_insert`) by name [I: the table property 213 indexes
-// (portable data +0x1C / +0x24) and the clip's height blend (0x76CE90, receptacle height against hers over 568.89) are not
-// decoded], the portable going in at the clip's event 0x4D (frame 29 for the Valgrind power gems, 42 the mask).
-// false: no clip (or she cannot play one here: in water): inserted at once as before.
+namespace {
+constexpr float kInsertHighAbove = 553.0875f; // 0x738E80: the double at 0x85E630
+}
+
+// The insert itself [O lara.drm chart + tru.exe]: after the walk-up S1390 picks the insert state by its transitions T2305 /
+// T2303 (S1399 T2326 swimming): condition 0x5AB (0x738E80) "high": the record's marker (record +4, 0x46DF20; else the
+// instance's position) above her z + 553.09 (0x85E630). Not high: S1305 (key 6); high with the portable in her hands:
+// S1306 (key 7); high with it stowed: neither, so no insert; swimming: S1304 (key 6, property 2200: the swim table). The
+// key is the state's property 213; S1300's action 220 (0x75C790) looks it up in the portable's table and the state plays
+// that pattern (PortableDef::table): `hosted_insert` (the sceptre weight `hosted_insert_sceptor`), `hosted_insert_high`
+// (the poles), `hosted_swim_insert`. S1305 / S1304 slide her onto the stand point with action 1408 (0x72C8A0, over record
+// +0x4C frames, -1: the whole clip); S1306 has no 1408 (she stays where the walk-up left her). The portable goes in at the
+// clip's event 0x4D (0x716F30 -> message 0x165; frame 29 for the Valgrind power gems, 42 the mask) or, at the latest,
+// when she leaves the state (action 1403 Exit, 0x72C5C0: 0x188 if stowed, then 0x165). No pattern for the key (S1306
+// with a portable without one): the state plays nothing and leaves at once: inserted at once (false). A stowed portable
+// at a high record: true, nothing happens.
 bool World::startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide) {
     if (!at.record || at.record->kind != 5) return false;
     const script::Object* portable = held;
@@ -2382,17 +2392,28 @@ bool World::startInsert(script::Object* held, const Engaged& at, const std::opti
                 o && std::ranges::any_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; }))
                 portable = o;
     if (!portable || (!held && !insertableStowed(at))) return false;
-    if (const auto* r = script_.find(at.uid); !r || (at.section < 0 && !script_.graphAccepts(r->uid, formats::kStimulusInsert))) return false;
-    const PortableDef* def = portableDef(portable->name);
+    const auto* r = script_.find(at.uid);
+    if (!r || (at.section < 0 && !script_.graphAccepts(r->uid, formats::kStimulusInsert))) return false;
     const auto& st = player_.state();
     const bool swim = st.state == State::SwimTread || st.state == State::SwimSurface || st.state == State::SwimUnder;
-    const char* name = swim ? "hosted_swim_insert" : "hosted_insert";
-    const std::string* clip = def ? def->clip(name) : nullptr;
-    const auto frame = def ? def->frame(name, 0x4D) : std::nullopt;
-    if (!clip || !frame) return false;
-    const bool played = slide ? player_.use(*clip, vec3(vec2(slide->pos), st.pos.z), slide->yaw, slide->settle) : player_.use(*clip, st.pos, st.yaw);
+    bool high = false; // 0x738E80
+    if (!swim) {
+        const glm::mat4 base = glm::translate(glm::mat4(1), r->offset) * introModel(*r);
+        const physics::ObjectPhysics* ph = at.section >= 0 ? uberSectionPhysics(*r, size_t(at.section)) : objectPhysics(r->name);
+        const glm::mat4 frame = at.section >= 0 ? base * uberSectionBody(r->uid, at.section).value_or(glm::mat4(1)) : base * (r->loose ? r->body : glm::mat4(1));
+        const float z = ph ? recordFrame(*ph, frame, *at.record)[3].z : frame[3].z;
+        high = z > st.pos.z + kInsertHighAbove;
+        if (high && !held) return true;
+    }
+    const PortableDef* def = portableDef(portable->name);
+    const auto* sc = def ? def->stateClip(swim, high ? 7 : 6) : nullptr;
+    const std::string* name = sc ? &sc->clip : nullptr;
+    const std::string* clip = name ? def->clip(*name) : nullptr;
+    const auto frame = name ? def->frame(*name, 0x4D) : std::nullopt;
+    if (!clip) return false;
+    const bool played = slide && !high ? player_.use(*clip, vec3(vec2(slide->pos), st.pos.z), slide->yaw, slide->settle) : player_.use(*clip, st.pos, st.yaw);
     if (!played) return false;
-    inserting_ = {at, *clip, *frame};
+    inserting_ = {at, *clip, frame.value_or(-1)};
     return true;
 }
 
@@ -2442,12 +2463,12 @@ void World::carryPortables(bool pressed) {
     if (held_ && !held) held_ = 0;
     if (held && melee_.move != MeleeState::Move::PickUp)
         if (const PortableDef* def = portableDef(held->name); def && def->stows() && stow(held->uid)) held = nullptr;
-    // The insert clip's event 0x4D (0x716F30 Player_HandleAnimEvent: message 0x165 to the portable) puts it in; cut short (a hit, a fall), none.
+    // The insert clip's event 0x4D (0x716F30 Player_HandleAnimEvent: message 0x165 to the portable) puts it in, else her leaving the
+    // insert state (its clip ended or cut short: action 1403's Exit, 0x72C5C0, posts 0x165 too).
     if (inserting_.at.uid) {
         const auto& st = player_.state();
-        if (st.state != State::Use || st.clip != inserting_.clip) {
-            inserting_ = {};
-        } else if (st.clipTime * 30.0f >= float(inserting_.frame)) {
+        const bool left = st.state != State::Use || st.clip != inserting_.clip;
+        if (left || (inserting_.frame >= 0 && st.clipTime * 30.0f >= float(inserting_.frame))) {
             const Engaged at = std::exchange(inserting_, {}).at;
             if (held ? insertHeld(*held, at, true) : insertStowed(at, true)) return;
         }

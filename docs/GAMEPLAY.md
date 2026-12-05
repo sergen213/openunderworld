@@ -680,8 +680,15 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
 - **Lara's clips with a portable live in its DRM** [O]: `hosted_pickup` (weights 1.5 s, event 0x4E at frame 17 -> message
   0x17B: in her hands; poles frame 14), `hosted_putdown` (event 0x4F at frame 20 / 8 -> 0x156 with parameter 1),
   `hosted_throw` (event 0x53 at frame 27 / 14 -> 0x1AF), `hosted_melee` / `hosted_melee_front`, `hosted_insert` (0x4D
-  at frame 48), `hosted_remove` (0x50 at 18), `hosted_idle`, the swim variants; the chart plays them by slot (state
-  property 213 type 33: 4 put down, 5 throw, 6 pick up, 7 insert, 8 remove, 10 swing, 13 thrall fatality). Keys have
+  at frame 48), `hosted_remove` (0x50 at 18), `hosted_idle`, the swim variants; the chart plays them by key (state
+  property 213 type 33: 1 idle, 2 active, 3 pick up, 4 put down, 5 throw, 6 insert, 7 insert high, 8 remove, 10 swing,
+  13 thrall fatality, 15 pick-up flair) through the portable's request tables [O tru.exe 0x75C790, chart action 220]:
+  portable data +0x1C / +0x20 (on land) and +0x24 / +0x28 (states with property 2200: swimming), 8-byte entries {key,
+  kind 1, animation pattern index}; the state then plays that pattern of the portable's (0x783470 -> 0x444BA0 kind 1).
+  The sceptre weight's insert is `hosted_insert_sceptor`, the poles' high insert `hosted_insert_high`. The pick-up
+  patterns blend `hosted_pickup` / `_mid` / `_high` (blend type 21) by the portable's height: S1299's action 206
+  (0x76CE90) every tick, x = clamp((h - her z) / 568.89, 0, 1) x 2 - 1, h at its data +0xC marker (the poles' 20; -1
+  its origin; swimming z - 284.445 over 379.26) until it is in her hands (`World::pickupBlend`). Keys have
   no put-down / throw / swing clips (`obj_store`). Loaded on first use as `hosted:<animation id>`
   (`World::portableDef`). The weights' walk is lara.drm's `portable_encumbered_idle` / `_idle_to_walk` / `_walk` /
   `_walk_to_idle` (chart S1316..S1322; the `_turn45` / `_turn90` clips are not used).
@@ -743,7 +750,7 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   15 object slots). The weights, poles, thor gears and the valgrind power gems have no 0x52: they stay in her hands.
   Ours (`World::stow`, `insertStowed`, `stowedPortables`; `PortableDef::stows` reads the clip's event): at the pick-up
   clip's 0x52 the key leaves her hands, is hidden and kept at her root; Interact at a receptacle whose record names
-  it takes it out and sets it in. [I] The insert is at once (no `hosted_insert`, as for every portable here); a key
+  it takes it out and sets it in, with the insert clip (`World::startInsert`, "Switches and levers"); a key
   that reaches her hands outside the pick-up clip (taken while swimming or without the clip data) is stowed at once.
   Crouch / Grenade / Jump / drawing a gun do nothing to a stowed key. Saved (`objects.stowed`).
 - **What she carries changes unit with her** [O]. An instance's unit is instance +0xE0; 0x5B3A20 INSTANCE_SetUnitRecursive sets it and, down
@@ -765,7 +772,7 @@ Code: `World::carryPortables` (`src/game/Objects.cpp`: pick-up, insert, removal)
   draws script objects through their unit's scene, so an away object (a weight carried into another unit, a key in a
   keyhole there) is not drawn outside its birth unit; an object thrown or pushed across a unit border while not
   carried keeps its old unit; the pick-up callback vt 20 is still not sent.
-- **Open** [U]: what keeps a carried object out of walls in tru.exe; the short throw (weapon chart S100); the insert / remove clips (`hosted_insert`, `hosted_remove`: ours inserts and takes out at
+- **Open** [U]: what keeps a carried object out of walls in tru.exe; the short throw (weapon chart S100); the remove clip (`hosted_remove`: ours takes out at
   once); the swim states' carry clips; whether Lara's own body (a roll, a fall onto it) or the motorcycle posts the
   impulse message of triggers 6 / 7 / 8 (ours: only let-go and thrown portables and the kick's hit message do); the
   thrown body's own hit numbers.
@@ -3612,13 +3619,16 @@ Ours:
   the traproom seal, the Valgrind cog wheel's power-block niches. An uber section's marker is its section model's, on
   the section as it rides its joints (`World::usePose(o, record, section)`). The pole holes (`*_phole*`,
   `*_pole_hole*`) have +0x50 set: no walk-up, as in tru.exe. Then the insert (`World::startInsert`): the insert states
-  (S1305 / S1306 / S1309 under S1300) pick the carried portable's clip by property 213 (type 0x21) and slide her the
-  rest of the way (action 1408); ours plays the portable's `hosted_insert` (in water `hosted_swim_insert`) from its own
-  DRM, sliding onto the stand point over record +0x4C, and the portable goes in at the clip's event 0x4D (0x716F30
-  Player_HandleAnimEvent -> message 0x165: frame 29 for the Valgrind power gems, 42 for the mask, 20 under water), not
-  when the walk ends; without the clip, or where she cannot play one, at once as before. [I]: the clip by name (the
-  portable tables property 213 indexes, data +0x1C / +0x24, not decoded) and without the height blend between its
-  insert variants (0x76CE90: the receptacle's height against hers over 568.89). Pose type 2 (`sa_pt_kalis_crown`, the
+  under S1300) [O chart + tru.exe]: S1390's transitions pick S1305 (key 6) unless condition 0x5AB (0x738E80) holds,
+  the record's marker (record +4; else the instance's origin) more than 553.09 (0x85E630) above her feet: then S1306 (key
+  7, `hosted_insert_high`: the poles) if the portable is in her hands, and nothing if it is stowed; swimming S1304 (key
+  6 from the swim table). The key goes through the portable's request table ("Carried objects"): `hosted_insert`, the
+  sceptre weight's `hosted_insert_sceptor`, `hosted_swim_insert`. There is no height blend between insert clips (only
+  the pick-up blends, 0x76CE90 in S1299). S1305 / S1304 slide her the rest of the way (action 1408, over record +0x4C
+  frames); S1306 has no 1408. The portable goes in at the clip's event 0x4D (0x716F30 Player_HandleAnimEvent -> message
+  0x165: frame 29 for the Valgrind power gems, 42 for the mask, 20 under water), at the latest when she leaves the
+  state (action 1403's Exit 0x72C5C0 posts 0x165 too: cut short, it still goes in); no pattern for the key (S1306 with
+  a portable without a high clip), at once. Pose type 2 (`sa_pt_kalis_crown`, the
   only record with it) [O decomp 0x703B50]: the contact point P and normal n of 0x6F4740 Engagement_ComputeStandPoint (the nearest
   point of the instance's collision), the instance origin projected onto the line through P along n x up, +0x34 (a
   float here, 126.4) out along n, facing -n; ours takes the nearest solid box face at her height [I] (the crown has no
@@ -3743,7 +3753,7 @@ Ours:
   calendars run their scripts; [U] what the cog wheels' and statue arms' filled sections open further (the cog wheels'
   and arms' later states wait for the other sections / their own joint watches; not traced to a gate).
   Saved (objects `inserted`, `insertedSections`, `slides`, `placed`; uber sections carry their set). Not done: the
-  insert / remove clips (`hosted_insert` / `hosted_remove` in the portable DRMs, "Carried objects"), the lever's Havok slide numbers (no Wine measurement), l2_maproom's track slide, the
+  remove clip (`hosted_remove` in the portable DRMs, "Carried objects"), the lever's Havok slide numbers (no Wine measurement), l2_maproom's track slide, the
   uber transitions' condition check (0x4D0E10 UberTransition_CheckCondition) on insert.
 
 Test: `GameReal.LaraPlaysInteractionClips` (switch 4525: State::Use with `use:2605` where tru.exe stands her, within
