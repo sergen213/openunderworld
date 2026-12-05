@@ -1481,7 +1481,19 @@ hall 3.46 s at 7650). 0x7455C0 hangs her under the rope body by her root segment
 the pelvis, ~330 in the rope clips), so ~157 of that is elsewhere (where 0x6A48B0 -> 0x699960 makes the joint: open).
 A pelvis-only model (patch `tmp-GrappleJolt13/pelvis-rule.patch`) swings the hall 3% slow and leaves the chapel stick
 jump's rope 96 long (Wine 3263.5), so it is not shipped. The "slide stops at 963 vs 986" item was a misreading: Wine's
-986 is 0.8 s at 41.09 per frame, not the longest rope. Rope climb / slide
+986 is 0.8 s at 41.09 per frame, not the longest rope.
+Decoded for the next step (no code yet): the swing state's enter (0x72EA00) makes the rope body (0x6A48B0 -> 0x6A4570) at
+her x, y and her root segment's world z at that tick (instance +0x90 matrix 1), a 55 kg "Rappel Body" (0x6996F0, radius
+3.95, fixed-point joint to the world, joint byte 0x17B = 0x14) at the anchor-side body (the "Anchor Body", 0x699450: the
+hook's target + normal x 4.74, fixed-point to the ring's body; or the last bend), and a type-6 rope joint between them
+(0x699960 -> 0x4E03F0 Joint_InitRope, length 0 given: the bodies' distance at that tick). After that only
+0x6A4A40 changes the length (bends, slide / climb rate +0xC0, clamped to the longest rope and +0x108 the least).
+The rope's length is therefore her root segment's distance to the anchor body when the hang begins. Under Wine she
+rests off the ring's centre towards the side she came from (hall 4089: x -58.6 against 41; chapel 4744: ~70 east),
+so the hook's target is the ring's near side, not its origin or feature point [I]. Solving the hall take for that pivot
+gives a pendulum of 2345 (3.48 s against Wine's 3.46), but the chapel take puts the pivot 270 higher relative to its
+ring (-617 against the hall's 3335 at 371 under its origin) and swings 4.2 s against 4.04, so one more term is still
+missing: the 55 kg rappel body on its 0x14 joint, the user body's mass and damping (+0x8D8..+0x8E0), or the target point. Rope climb / slide
 (fixed): the data's rates (711 / 1233 units/s, +0x9E4 / +0x9E8) move the rope (0x6A4A40 GrappleRope_UpdateLength); her
 body follows it with a lag — Wine: 611 down in 0.8 s, 505 up in 1 s (peaks 1017 / 525). Ours: a spring-damper on the
 rope body's length fitted to those (self-test `grapple_swing` slide_rope / climb_rope).
