@@ -162,3 +162,63 @@ relocation types at +0x00/+0x04 (we read the stored ids), RAW header fields 0x0C
 `ou-asset font <gameDir> <drm> [dtpId]` (game font: `pc-w\generalbank.drm`, DTP 46, the default id): textures,
 cell height, spacing, scale and every glyph (code, width, atlas position, second texture). [O] generalbank: textures
 109 / 110, cell height 46, spacing 4, scale 0.5 × 0.5, 205 glyphs.
+
+## 11. Interaction indicator (the hand icon, "Meta Icons")
+
+When Lara can interact with something (break a pot, pull a switch, pick up or insert an item, grab a block), tru.exe
+shows an amber round button above it: a hand on the keyboard, the pad's Y on a gamepad. It is not a HUD sprite: it is a
+world object, `fx_saving_grab_prompt` (objectlist id 52), born above the object and drawn by its glow effect. The same
+object is the saving-grab and wrestle button prompt (PLAYER_CHART actions 411 / 1053).
+
+### 11.1 Which object, when [O decode + Wine]
+
+- Every frame `0x7228E0` Lara_Update runs `0x719520` Lara_FindEngagementRecord then `0x70E3B0` Player_UpdateHelperObject on her
+  engagement tracker (player data `+0x854`). The scan picks the record she engages (in its shape, line of sight,
+  `0x704480` Engage_CompareCandidates) and `0x704730` Engagement_StartSwitchUse stores the instance at tracker `+0xA0`, the record at
+  `+0xAC` and the record frame's origin (the record segment / HInfo marker's world position, else the instance origin)
+  at `+0xB0`. An instance the stand-point / clearance tests (`0x6F4740`, `0x6F3D40`) refuse is not stored.
+- `0x70E3B0` Player_UpdateHelperObject: no engaged instance (`+0xA0` = 0), or the engaged instance is the one in use (`+0xA0` == `+0x12C`)
+  → release the icon (`0x70CDE0` Player_ReleaseHelperObject). Else, with record `+0x54` iconObject (u16) ≠ 0: birth it if
+  absent (`0x70CC50` PlayerHelperObject_Spawn), else move it each frame (`0x6E64C0` InstanceHandle_SetInstancePosition); an icon
+  of another instance is released first (re-born next frame).
+- Icon position = tracker `+0xB0` + record `+0x58` iconOffset (3 floats, centimetres × 3.1605, `0x6E7010` Vec3_ScaleBy3_1605); when record `+0x64`
+  iconOffsetLocal ≠ 0 the offset is turned by the instance's segment-0 matrix (instance `+0x90`, `0x4351D0`). Not attached to a
+  segment (segment −1); the icon instance takes the object's rotation [O Wine].
+- `+0x12C` (the instance in use) is set by state property 0x5AA (handler `0x7682F0`, table 0x8B26A0): a state with
+  it true copies `+0xA0` into `+0x12C`, false clears it. So the icon goes while she uses the object [I: which states set
+  0x5AA not listed].
+- `0x70CC50` PlayerHelperObject_Spawn: nothing when game state `+0x3EFB0` metaIconsToggle is 0 ("Meta Icons", locals 369; not in
+  the PC menu, always 1 after `0x6E7500` Tailoring_ResetDefaults) or when `0x5B3AD0` refuses the instance (instance flags
+  0x800 and 0x20000000 with object flag 0x400000 or instance flag 0x40000) [I: a hidden / fading-out instance]; one icon at a time (handle `+0x120`). The born icon runs object event
+  0x78 when an XInput pad is the active device (`0x483240` Input_IsActiveDeviceXInput and the device call `+0x20`) [I: exact device test],
+  else 0x79.
+- Wine [O, 2026-12-04, `InteractIcon13-wine` s2 / s3]: urn 94 of l1_baldrs_sideroom (`ar_pt_weightbreak_reward`): the icon
+  instance at the urn + (0, 0, 237.1) with Lara 150 west (−X side) and 150 south; none on the north side (Lara 80 away,
+  outside the record's test [I: shape or line of sight]). Switch 4525 of l3_main_bedroom (`ma_ei_wall_switch_electric`, record shape 2 cone): at
+  the switch + (−9.5, 0, 726.9) from the front (+X side) and +Y side; none behind the wall (−X) or −Y. List `0xFAE134`
+  holds it while shown. Screenshots: hand only (keyboard), drawn over Lara (no depth hide), 35..39 px wide at 1280 × 720.
+
+### 11.2 Records that carry it [O data survey, every object in objectlist.txt]
+
+Record +0x54 = 52 on 164 of the 175 engagement records of the shipped objects: every kind — 1 push / pull blocks (38),
+3 breakables (28: `*_pt_weightbreak_*` urns, `ma_ei_breakable_*` pots), 4 pick-up (25), 5 insert (30), 8 use (39) — and
+4 records of kind 0. Without: 10 kind-0 records and one kind-8 record of `ms_ei_resetting_switch`. Common offsets: 75 cm
+above (urns, pots, rewards; local 1), (−3, 0, 230) cm (wall switches; local 0), 160 cm (push blocks), 150 cm (cheat
+buttons), 30..70 cm (receptacles, pick-ups).
+
+### 11.3 The icon object [O data + EFFECTS.md "Glows"]
+
+`pc-w\fx_saving_grab_prompt.drm`: object events 0x78 → command 6 glow 0, 0x79 → glow 1. Both glows: kind 1 sprite on
+segment 0, offset (0, 0, 90), half-size 31 × 31 (constant: end −3), life forever, fade in / out 0 (pops on and off),
+colour 0x7F808080 (white, opaque), flags 0x45 (alpha blend, ignores the instance fade), depth bias −8000 (so walls and
+Lara in front do not hide it), camera-distance fade band 1580 / 0 (fades out when the camera comes closer than 1580),
+no facing test. Glow 0 texture 344 (Y on an amber disc), glow 1 texture 345 (hand on an amber disc), 128 × 128 DXT5.
+The object's 24-vertex box mesh (renderresource 2492) carries no drawn surface of its own [I: nothing of it visible in
+the captures].
+
+### 11.4 When it does not show
+
+No engaged record (out of the shapes, facing cone, line of sight, a carried object that the record does not accept:
+`0x6F3C60` Engagement_TestRecord), the object in use (`+0x12C`), the toggle off, the instance hidden. It belongs to Lara's
+update, so it is absent while Lara_Update does not run its scan (cinematics take her out of play [I]). Weapons drawn
+or combat do not hide it [I: no test in the path].
