@@ -139,7 +139,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
 | OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
-| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against ~4.0, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
+| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against Wine 4.04, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 measured: 3.46 s, both rings fit one pendulum law whose rope end is not yet decoded) | pre-existing | C-MEASURE |
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
 | OU-GRP-004 | grapple | ch10 leap to wall ring 2595: a throw in the air stopped her for the throw clip; the jump's rope is taut at the least distance (Wine) | Fixed-verified (0.59.0, GapsB10; `ch10_maproom_wall_run` moved up) | pre-existing | — |
 | OU-GRP-005 | grapple | ch12 lever 6695: rope attach calls vt 46, larabase 26 bound, she stays roped while Interact is held | Fixed-verified (0.53.0, f832536) | pre-existing | C-VM |
@@ -1473,8 +1473,15 @@ at her position under 7650; the forward-held peak speed 5014 (Wine 5177; before 
 (OU-GRP-006) she hangs on tru.exe's rope (body ~3861 from ring 4744 against Wine's 3851 at rest) and the first swing turns
 at x -9907 at tick 365 (Wine -9894 at 360), but the free swing's small-amplitude period is 4.43 s against Wine's ~4.0
 (the 4.06 match before came with the 451 short rope; the "radius ~2975" fit puts tru.exe's pivot ~1400 under the ring,
-a rope bend or joint law not modelled [I]). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
-sank her through the balcony after the teleport, trace `GrappleJolt13-wine/out/grapple/mh_swing.tsv`). Rope climb / slide
+a rope bend or joint law not modelled [I]). Hall ring 4089 (prologue) measured 2026-12-04: born on checkpoint 4082 and
+walked to the balcony end by keys (no teleport), walked off on the rope, free decay for 1343 ticks
+(`chart/wine/grapple/mh_walkoff_decay_birth.tsv`): half period 103.9 ticks, period 3.46 s. Both rings fit one law: the
+pendulum runs from the ring's grapple feature point (0x6FF040, 261 under its origin) to ~487 over her root (chapel 4.04 s,
+hall 3.46 s at 7650). 0x7455C0 hangs her under the rope body by her root segment's height (instance +0x90 matrix 1,
+the pelvis, ~330 in the rope clips), so ~157 of that is elsewhere (where 0x6A48B0 -> 0x699960 makes the joint: open).
+A pelvis-only model (patch `tmp-GrappleJolt13/pelvis-rule.patch`) swings the hall 3% slow and leaves the chapel stick
+jump's rope 96 long (Wine 3263.5), so it is not shipped. The "slide stops at 963 vs 986" item was a misreading: Wine's
+986 is 0.8 s at 41.09 per frame, not the longest rope. Rope climb / slide
 (fixed): the data's rates (711 / 1233 units/s, +0x9E4 / +0x9E8) move the rope (0x6A4A40 GrappleRope_UpdateLength); her
 body follows it with a lag — Wine: 611 down in 0.8 s, 505 up in 1 s (peaks 1017 / 525). Ours: a spring-damper on the
 rope body's length fitted to those (self-test `grapple_swing` slide_rope / climb_rope).
@@ -1533,8 +1540,9 @@ passes (4 of 4 steps, re-run 2026-11-20 on agent/GapsB10). Status · Origin: Fix
 - Fix (agent/GrappleJolt13, all from the take): S752 runs her on (797 + 5650 t units/s up to 1408, level past the edge)
   and launches on its 14th tick with 1043.0 along / 1441.2 up; S753 moves on the tick's mean speed and becomes the hang
   80 under the launch (T1387 FallDistance), the rope her distance there (ours 3461.4 against ~3456; tick 254 z -3230.4
-  in both). The hang now meets objects: the closed stairhall door 4835 stops the forward-held swing (Wine x -10832;
-  ours x -10713, our sweep sphere is wider than tru.exe's 30). A fatal landing plays 8 ticks before the death (Wine
+  in both). The hang now meets objects: the closed stairhall door 4835 stops the forward-held swing (Wine x -10832
+  one tick, then -10791; ours x -10783.4: objects meet the rope body, tru.exe's radius-30 sphere at her root segment
+  325.7 up, not her feet's radius-100 sweep, which stopped her at -10713). A fatal landing plays 8 ticks before the death (Wine
   1661 -> 1669). `known_gaps/grapple_swing_jump_off` passes and is now `grapple_swing`'s jump_off; new test
   `GameReal.ChapelRopedStickJumpMatchesWine`. Left: the rope is >= 23 longer than tru.exe's (its slide pays the full
   986, ours stops at the longest rope after 963); the pumped swing's phase differs by ~10 ticks.

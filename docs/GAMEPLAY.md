@@ -2383,9 +2383,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     nothing, and it turns into the hang once she is 80 under the launch (T1387 FallDistance; Wine: z -3230.4, 90.9
     under it). Ours does the same [O Wine fit]; the standing jump stays `grapple_rappel_free_jumpon` (her jump 1441.2
     up) [I], walk 300 units/s, "no ground" = none within 316 under her feet [I].
-  - Hanging, objects stop her as walls do (the rope body is a radius-30 sphere, 0x6A4570): under Wine the chapel's
-    forward-held swing hits the closed stairhall door 4835 at x -10832 (4371 -> 2411 units/s in 4 ticks) and slides up
-    it, still hanging free; ours slides on objects but rappels and lands only on terrain [I].
+  - Hanging, objects stop the rope body, not her feet: a radius-30 sphere (0x6A4570) at her root segment (0x7455C0 hangs
+    her under it; lara.drm segment 1, 325.7 up). Under Wine the chapel's forward-held swing hits the closed stairhall
+    door 4835 (face x -10813.4) with her at x -10832 (4371 -> 2411 units/s in 4 ticks, then -10791) and slides up it,
+    still hanging free; ours stops the sphere at the face (her x -10783.4). Her feet's sweep (radius 100) still rappels
+    and lands her on terrain only [I].
     Roped and standing, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417..T1426:
     `grapple_idle_lfoot` / `_rfoot` / `_turn` by condition 0x192 values 0x19E..0x1A1, the stick's world yaw minus the
     heading to the target point, 0x7612D0) [I: +-45 / +-135 deg sectors, the rope's pivot as the target point].
