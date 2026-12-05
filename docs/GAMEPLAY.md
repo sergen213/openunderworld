@@ -2370,9 +2370,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     and the rope's length is her distance (0x6A47E0 GrappleRope_FollowOnGround), up to the target's longest. Walking off an edge under the anchor
     she hangs on it (T1409). **Jump keeps the rope**: at an edge `grapple_rappel_free_jumpon` (T1407), else the
     ordinary jump (S752 -> S753 `combat_jumpf_inair_grapple_attached`), which becomes the hang on its way down with no
-    ground under her (T1387 / T291) — the rope she hangs on is as long as her distance then. Ours: one launch (the
-    stick jump's 40.00 along + 49.97 up per frame, or the standing jump's), walk 300 units/s, "no ground" = none
-    within 316 under her feet [I].
+    ground under her (T1387 / T291) — the rope she hangs on is as long as her distance then. The stick jump (tru.exe
+    under Wine, the l3_chapel take, 60 Hz): S752 `combat_jumpf_takeoff` runs her on level from the press at
+    797 + 5650 t units/s up to 1408 (the clip's root, 46.94 a frame), past the edge, and launches on its 14th tick with
+    1043.0 along her facing and 1441.2 up; S753 moves on each tick's mean speed under her flight gravity, the stick does
+    nothing, and it turns into the hang once she is 80 under the launch (T1387 FallDistance; Wine: z -3230.4, 90.9
+    under it). Ours does the same [O Wine fit]; the standing jump stays `grapple_rappel_free_jumpon` (her jump 1441.2
+    up) [I], walk 300 units/s, "no ground" = none within 316 under her feet [I].
+  - Hanging, objects stop her as walls do (the rope body is a radius-30 sphere, 0x6A4570): under Wine the chapel's
+    forward-held swing hits the closed stairhall door 4835 at x -10832 (4371 -> 2411 units/s in 4 ticks) and slides up
+    it, still hanging free; ours slides on objects but rappels and lands only on terrain [I].
     Roped and standing, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417..T1426:
     `grapple_idle_lfoot` / `_rfoot` / `_turn` by condition 0x192 values 0x19E..0x1A1, the stick's world yaw minus the
     heading to the target point, 0x7612D0) [I: +-45 / +-135 deg sectors, the rope's pivot as the target point].
@@ -2457,8 +2464,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   - Camera [O]: hanging on the rope the chart asks for camera mode 7 (S383 / S397, property 1102): focus bone 108 +
     (0, 0, 158.03) with no dead zones (records 48 / 49), yaw set 9 / pitch set 11 (only the look stick turns it), plain
     pull-in (command 15), no floor probe, distance 1264.22 (global camera data read under Wine). Under Wine its camera
-    stays 1264.2 behind her all through the chapel swing. Ours ported it (`World` camera mode 7); before, the on-foot
-    mode's collider swung the camera round her and pulled it to ~80 from her at the far end of the chapel swing.
+    stays 1264.2 behind her all through the chapel swing (from S382 on; not in the jump S752 / S753). Ours ported it
+    (`World` camera mode 7); before, the on-foot mode's collider swung the camera round her and pulled it to ~80 from
+    her at the far end of the chapel swing (where ours also swung through the closed door, above).
 - Swing, original vs ours (l3_main_hall ring 4089, the prologue's crossing; ours `GameReal.MainHallSwingToFarBalcony`,
   self-test `prologue_hall_swing`; "ours" was measured before the Jolt rope body and rope gravity 8.5, not re-measured
   since; the self-test still crosses and lands on the far balcony):
@@ -4357,7 +4365,9 @@ damage type +0x63C lastDamageType):
   count is `World::found[2]` (picked-up `ca_rw_shard` packs, saved) and drops by one per use. Lara has no use clip
   [O]: g_healthpack.drm's `use` (1.03 s) animates the pack object, so nothing plays on her. Max carried 100 (+0xE2..E6),
   +1 per pickup (+0xE8 healthpackPerPickup) and the empty start of every level: "Collectibles".
-- Death: at health ≤ 0 on the ground, `death_fall_normal` (fall) or `death_toknee` (other damage) plays [I]; DeathState
+- Death: at health ≤ 0 on the ground, `death_fall_normal` (fall) or `death_toknee` (other damage) plays [I]; a fatal
+  landing first plays its landing 8 ticks (Wine, the chapel rope take: `ng_land_hard` at touchdown, the death state 8
+  ticks later) [O Wine; I: the same for every fatal fall]; DeathState
   (0x75AA50 DeathState_Entry) fades the screen to black over 90 frames (wipe 10; `World::screenFade`) and respawns when it is black
   (0x75AF90 DeathState_Process -> 0x6F55A0 Player_RequestCheckpointRestore checkpoint reload, 3 s) [O]. The respawn restores the checkpoint save: "Checkpoints and respawn".
 - Hit reactions: the exe turns an accepted enemy hit (message 0x11C → 0x719DD0 Lara_HandleEnemyHitReaction → 0x6F5030 PLAYER_TakeDamage) into a reaction by type

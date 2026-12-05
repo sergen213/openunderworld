@@ -420,6 +420,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "grapple_rappel_right", "grapple_rappel_walk_left", "grapple_rappel_walk_right", "grapple_rappel_overhang_descend_begin",
     "grapple_rappel_overhang_descend", "grapple_rappel_free_overhang_ascend", "grapple_rappel_left_turn_right",
     "grapple_rappel_right_turn_left", "grapple_idle_lfoot", "grapple_idle_rfoot", "grapple_idle_turn", "reaction_grapple_fire_recoil",
+    "combat_jumpf_takeoff", "combat_jumpf_inair_grapple_attached",
     "grapple_idle", "grapple_rappel_free_active_middle", "grapple_rappel_free_swing_forward_end", "grapple_rappel_free_swing_backward_end",
     "grapple_rappel_free_descend_start", "grapple_rappel_free_descend_stop", "grapple_rappel_free_ascend_stop",
     "grapple_rappel_free_jumpoff_swing_forward", "grapple_rappel_free_jumpoff_swing_backward",
@@ -991,8 +992,11 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     case State::Pillar: want = 17; break;
     case State::Beam: want = 3; break;
     case State::PoleHang: want = 9; break;
-    case State::GrappleSwing: // hanging on the rope, not roped on the ground (the S383 / S397 subtrees ask for 7, property 1102)
-        if (!s.clip.starts_with("grapple_idle") && s.clip != "ng_walk" && !s.clip.starts_with("grapple_pull_")) want = 7;
+    case State::GrappleSwing: // hanging on the rope, not roped on the ground nor jumping (the S383 / S397 subtrees ask for 7,
+                              // property 1102; Wine chapel take: from S382 on, not in S752 / S753)
+        if (!s.clip.starts_with("grapple_idle") && s.clip != "ng_walk" && !s.clip.starts_with("grapple_pull_") &&
+            !s.clip.starts_with("combat_jumpf") && s.clip != "grapple_rappel_free_jumpon")
+            want = 7;
         break;
     default: break;
     }

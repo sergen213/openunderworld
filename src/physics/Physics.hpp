@@ -153,8 +153,11 @@ std::optional<EngagementSet> loadEngagementSet(const cdc::Drm& object, uint32_t 
 inline constexpr uint8_t kObjectMask = 0x10, kCameraObjectMask = 0x20, kSightObjectMask = 0x40;
 // Solid primitives of `segment` as one collision shape (faces masked kObjectMask, plus kCameraObjectMask for camera
 // colliders and kSightObjectMask for sight blockers) in that segment's frame; nullptr if it has none. Spheres and
-// capsules become their bounding boxes.
-std::shared_ptr<const collision::CollisionMesh> solidShape(const ObjectPhysics& o, int segment);
+// capsules become their bounding boxes. `instance`: an instance's own model collision as tru.exe builds it for every
+// instance (0x496CB0 Instance_BuildModelCollision, shape class 3: solid prims, spheres with +2 == 2 skipped), met by
+// enemies only with oflags bit 0x10 (pair 3/9, 0x48D780) and by Lara only with bit 0x08 (pair 3/7, 0x48D700), so
+// kObjectMask only with bit 0x10; nullptr when nothing meets it.
+std::shared_ptr<const collision::CollisionMesh> solidShape(const ObjectPhysics& o, int segment, bool instance = false);
 
 // ---- rigid bodies -----------------------------------------------------------------------------------------
 struct MassProps {

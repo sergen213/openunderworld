@@ -3598,7 +3598,17 @@ int main(int argc, char** argv) {
             effects.events(*world);
             // The emitters' camera-range gate uses the tick's camera, not the last rendered (interpolated) one: spawns and
             // the shared random stream must not depend on the render rate.
-            effects.system.tick(opt.camera ? glm::vec3((*opt.camera)[0], (*opt.camera)[1], (*opt.camera)[2]) : world->camera().position);
+            ou::render::Camera tc; // the tick's camera (--camera pins it)
+            {
+                const auto& c = world->camera();
+                tc.verticalFovDeg = c.fovDeg > 0 ? c.fovDeg : world->fovDeg;
+                tc.position = c.position, tc.lookAt(c.target), tc.up = c.up;
+                if (const auto& k = opt.camera)
+                    tc.position = {(*k)[0], (*k)[1], (*k)[2]}, tc.lookAt({(*k)[3], (*k)[4], (*k)[5]}), tc.up = {(*k)[6], (*k)[7], (*k)[8]};
+                if (opt.camera && (*opt.camera)[9] > 0) tc.verticalFovDeg = (*opt.camera)[9];
+            }
+            effects.system.view = tc.projection(effects.weatherAspect) * tc.view(); // the emitters' view gate (0x540B80)
+            effects.system.tick(tc.position);
             // OU_FX_STATS=T1,T2,...: the live effects at those ticks (fx::System::inventory), for scene comparisons with tru.exe.
             if (static const char* fxStats = std::getenv("OU_FX_STATS"); fxStats)
                 for (const char* p = fxStats; *p;) {
@@ -3612,17 +3622,8 @@ int main(int argc, char** argv) {
                     }
                     p = *end == ',' ? end + 1 : end;
                 }
-            {
-                const auto& c = world->camera();
-                ou::render::Camera tc;
-                tc.verticalFovDeg = c.fovDeg > 0 ? c.fovDeg : world->fovDeg;
-                tc.position = c.position, tc.lookAt(c.target), tc.up = c.up;
-                if (const auto& k = opt.camera)
-                    tc.position = {(*k)[0], (*k)[1], (*k)[2]}, tc.lookAt({(*k)[3], (*k)[4], (*k)[5]}), tc.up = {(*k)[6], (*k)[7], (*k)[8]};
-                if (opt.camera && (*opt.camera)[9] > 0) tc.verticalFovDeg = (*opt.camera)[9];
-                // after the prims, as 0x547807 after their update loop; music variable 2 = the rain bus (0x583D30 Music_SetVariable)
-                if (const auto v = effects.weatherTick(*world, tc)) world->script().gameValues()[2] = *v;
-            }
+            // after the prims, as 0x547807 after their update loop; music variable 2 = the rain bus (0x583D30 Music_SetVariable)
+            if (const auto v = effects.weatherTick(*world, tc)) world->script().gameValues()[2] = *v;
             if (const auto* b = world->ridden(); b || bikePhase != "parked") { // bike phase changes + 1 Hz while riding
                 const std::string phase(b ? ou::game::bikePhaseName(b->phase) : "parked");
                 if (b && (phase != bikePhase || world->ticks() % 60 == 0)) {

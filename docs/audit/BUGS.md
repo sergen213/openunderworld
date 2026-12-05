@@ -91,8 +91,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Fixed (agent/PrologueFx13 9e2f5af; relative size keys def `+0x88 & 8`; smoke median 278 vs 298–320, flames 136–222 vs 131–175) | pre-existing | — |
 | OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Fixed (agent/PrologueFx13; points with translation w = 0 dropped l3_bedroom_hall's offset, so 50089 / 50099 burnt 449 units off, in front of the columns; Wine emitter census: all 435 point-set instances live, at the relocated points) | pre-existing | — |
 | OU-REN-017 | render | 1–2 px particle sprites (fire sparks) cover different pixels on OpenGL and Vulkan | Open (agent/PrologueFx13; bedroom golden frame: sprite dumps byte-equal, 25 pixels differ by > 80 /255, PSNR 46.7 dB) | pre-existing (exposed by OU-REN-014) | — |
-| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Open (agent/PrologueFx13; same flame particles in view: 41 tru / 76 ours within 4000, same colours, sizes and textures; the draw side differs [U]) | pre-existing | — |
-| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Open (agent/PrologueFx13; stair 42 tru / ~600 ours, bed floor 419 / 1071, rubble strip 22 / 720; corridor end matches) | pre-existing (exposed by OU-REN-014) | — |
+| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Open (agent/PrologueFx13; draw state matches tru.exe's soft-sprite material (D3D9 trace); ours' flames pulse grey 72–100 frame to frame where a Wine series stays 88–90 [U: spawn timing]) | pre-existing | — |
+| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; emitters out of view stop emitting as in 0x540B80; in view: stair 78 tru / 278 ours, strip 24 / 219, bed floor 437 / 236, corridor end 81 / 81; rest needs in-unit cell visibility) | pre-existing (exposed by OU-REN-014) | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -131,16 +131,18 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
 | OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
 | OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured; the insert clip and pose type 2 too) | pre-existing | — |
+| OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 / 0x48D700) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
+| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it only for anim-graph objects, and keeps it out of the physics scene (0x48D540 / 0x48D4C0 not ported) | Partly fixed (agent/RingJump13: anim-graph objects; the rest needs the bike's, enemies' and breakables' same-owner exclusions) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
 | OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
-| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; chapel period 4.06 s as Wine; rope climb / slide follow the rope with Wine's lag; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
+| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against ~4.0, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
 | OU-GRP-004 | grapple | ch10 leap to wall ring 2595: a throw in the air stopped her for the throw clip; the jump's rope is taut at the least distance (Wine) | Fixed-verified (0.59.0, GapsB10; `ch10_maproom_wall_run` moved up) | pre-existing | — |
 | OU-GRP-005 | grapple | ch12 lever 6695: rope attach calls vt 46, larabase 26 bound, she stays roped while Interact is held | Fixed-verified (0.53.0, f832536) | pre-existing | C-VM |
-| OU-GRP-006 | grapple | Roped stick jump into the gap leaps at once (no S752 take-off): the rope is ~451 short, so the chapel jump_off lands alive on a ledge instead of tru.exe's lethal fall | Open (parked: `known_gaps/grapple_swing_jump_off`) | pre-existing | — |
-| OU-GRP-007 | grapple | Hanging on the rope the camera used the on-foot mode: at the chapel swing's far end its collider swung it round her and pulled it inside her | Partly fixed (agent/GrappleJolt13: tru.exe's rope camera mode 7, data read under Wine; the far-end clip stays while she swings higher than tru.exe, OU-GRP-006) | regression (Jolt swing) | — |
+| OU-GRP-006 | grapple | Roped stick jump into the gap leaps at once (no S752 take-off): the rope is ~451 short, so the chapel jump_off lands alive on a ledge instead of tru.exe's lethal fall | Fixed (agent/GrappleJolt13: S752 take-off, S753 hang 80 under the launch, objects stop the swing, fatal landing 8 ticks; `grapple_swing` takes the Wine jump_off) | pre-existing | — |
+| OU-GRP-007 | grapple | Hanging on the rope the camera used the on-foot mode: at the chapel swing's far end its collider swung it round her and pulled it inside her | Fixed (agent/GrappleJolt13: tru.exe's rope camera mode 7, data read under Wine; with OU-GRP-006 the swing stops at the stairhall door as tru.exe's) | regression (Jolt swing) | — |
 | OU-GRP-008 | grapple | Missing original grapple clips: hook recoil, `lara_unequip` on release, roped ground steps, wall-run turn (no gravity, property 0x2DA) | Fixed (agent/GrappleJolt13) | pre-existing | — |
 | OU-PZL-001 | progression | ch01: no input route into the pocket north of the bedroom beams | Open | pre-existing | — |
 | OU-PZL-002 | progression | ch04: jump to perch 30 lands on pillar 29 | Fixed-verified (0.59.0, GapsA10; 43b506c) | pre-existing | C-MEASURE |
@@ -628,16 +630,28 @@ Open · pre-existing.
 - Expected [O]: tru.exe draws bright orange flames over the left rubble pile and along the floor.
 - Actual: the same flame particles exist in ours (41 tru / 76 ours within 4000 in front of the camera, clusters at the
   same places, keys c8c8c8 / ffffff, alpha ~200, sizes 140–250, textures 1792–1794 / 2122, additive) but the frame shows
-  only a pale glow, on OpenGL and Vulkan alike. Cause on the draw side [U: depth occlusion by the rubble or the blend].
+  only a pale glow, on OpenGL and Vulkan alike.
+- Draw side checked [O]: tru.exe draws them with the soft-sprite material (rendercap10 bedroom D3D9 call 19974139: ps
+  `0x1cd060f8` = texture × colour, alpha × sat((scene depth − sprite depth) · 0.01), c98 = 1, c100 = (2, 0, −0.01),
+  DESTBLEND ONE), the same as ours. Over time (ours frames 480–720, crop grey mean): ours 83, 99, 100, 76, 75 (no view
+  gate 93, 75, 72, 86, 76); Wine s10 series of 8 shots 88–90, always bright. So the first shot was a low frame of a pulse
+  ours has and tru.exe does not show [U: flame spawn timing or the carriers' flicker filters stacking].
 - Status · Origin: Open · pre-existing.
 
 **OU-REN-019 Prologue fire sparks: too many away from the corridor end** (agent/PrologueFx13, 2026-12-05)
 - Repro: OU-REN-018's command at the stair / bed floor / rubble strip spots (EFFECTS.md "Runtime comparison").
 - Expected [O]: tru.exe's pool holds 42 sparks (texture 162) in view at the stair, 419 at the bed floor, 22 at the strip.
 - Actual: ours ~600, 1071 and 720; the corridor end matches (87 vs 82–89). Each fx_fire carrier particle starts its birth
-  list (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance, as ours); tru.exe creates an instance per list there
-  (INSTANCE_CreateInstance), which can fail [U: whether a full instance pool is what caps the sparks].
-- Status · Origin: Open · pre-existing (exposed by OU-REN-014).
+  list (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance, as ours).
+- Not the instance pool [O Wine s9]: 768 slots (0xDBC6D0, stride 0x2F0), 429–454 used at every spot, free list never
+  empty, so 0x5D07E0 INSTANCE_CreateInstance never fails there.
+- Cause [O 0x540B80]: tru.exe emits nothing for an emitter whose instance was not drawn last frame (`+0x14 & 0x200`,
+  cleared by 0x5C0380) or, without a drawable, is outside 0x5EA3D0 Camera_IsSphereInViewFrustum. Ours now gates on the
+  tick camera's frustum (owner position, radius 0): stair 239 → 278 in view but 883 → 340 alive, strip 584 → 219, bed
+  floor 382 → 236, c1 81 = tru 81 (`Fx.EmittersOutsideTheViewEmitNothing`).
+- Left: sets behind walls of the same unit still emit (stair: bedroom 254 vs 63, strip: hall 206 vs 21); tru.exe's
+  drawn flag includes cell/portal culling inside a unit, which ours lacks. Bed floor now below tru [U: radius, margins].
+- Status · Origin: Partly fixed · pre-existing (exposed by OU-REN-014).
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
 
@@ -1287,6 +1301,52 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   script in ours, so it is not engaged in play. Self-tests `ch13_ballcourt_pole_gate` / `puzzle_pole_block_door` wait
   2 s after the pole insert (the clip takes the rest, the push timing as before).
 - Status · Origin: Fixed (agent/SwitchWalk13) · pre-existing.
+**OU-PLY-021 Lara collides with objects tru.exe lets her pass** (user hand-test of 0.63.0, agent/RingJump13)
+- User: in the prologue, after the grapple-opened door and the climb-jump left, the jump back from the left platform
+  is blocked by something and Lara falls. Reproduced (walkthrough C01-09, l3_bedroom_hall): pit jump to molding 965,
+  shimmy, jump up to 966, drop to 967, shimmy to its west end, lean back + Jump. Her capsule hit object 4365
+  `ma_uo_pushblock_collision_helper` (one box 1659 × 111 × 709, diagonal across the pit, (-5467, -6262)..(-6798,
+  -7259), z 1692..2401: the guard that keeps chest 4363 out of the pit) at (-6562, -7203, 1988); 1612 → 1222 u/s,
+  pushed to -Y, died at the kill plane.
+- tru.exe under Wine (`RingJump13-wine/out3`, frame offset from checkpoint 4343, helper at the same place): launched
+  with our take-off point and velocity she flies straight through the helper's line and lands on the floor at
+  (-6886, -7263, 1743); a control 300 units off the helper lands the same. Live memory (`out4/reads.txt`): helper
+  oflags 0xD0800470 (bit 0x08 clear), chest 0x900014FA (set); Lara's proxy shape +0x9D = 7, +0x9E = 0x2F.
+- Decompile: 0x496360 Physics_InitWorld pairs class 7 (her proxy) with object prims (class 1, set by 0x48E710
+  Physics_CreatePrimShape) and class 6 through 0x48D590 Collision_ShouldProcessInstancePair, and with class 3 through
+  0x48D700; both pass an instance only with ObjectBase oflags bit 0x08 [O]. (7,4) and (7,7) are never processed; (7,0xB)
+  is the bike (0x69CD40).
+- Fixed: Player's collision is `game::LaraCollision`, every query defaulting to `collision::kLaraMask` (terrain bits |
+  0x40, the bit `physics::solidShape` sets for oflags 0x08); her contact-force native (larabase 6) uses the same object
+  filter. Enemies, the rope, the bike and blocks keep `kSolidMask`. Anim-graph objects (not portables) now get their
+  instance collision (class 3, see OU-PLY-022), Lara-solid by bit 0x08, enemy-solid by 0x10 (0x48D780): l1_seafloor's
+  eye pieces 231-233 (0x9000145E) close the doorway again while the plugs 236-238 (0xD0000010) stay enemy-only. Test:
+  selftest `ch01_hall_molding_back_jump` (before: dead in the pit; after: lands at -6849, walks on).
+- Scope (`ProgressionReal.LaraSolidSurvey`, OU_LARA_SOLID_SURVEY=1, every unit): 86 placed solid objects stopped
+  blocking her: l1 `ms_ei_hpole_a` 7, `ms_uo_ping_map_eye_puzzle` 3, `fx_torch_puzzle_krak_ent` 3, `ms_bu_wall_flint` 2,
+  `ms_uo_swinging_light`, `ms_uo_powerbox`, `ms_uo_ping_map_baldr_sideroom_block`, `ms_ani_ship_barrel_a`; l2
+  `sa_ei_hpole_a/b` 13; l3 `ma_ei_hpole_a/b` 4, `ma_uo_pushblock_collision_helper` 2; l4 `floater_goo` 10,
+  `portable_collide_a` 5, `ca_ei_hpole_a/b` 6, `music_control_mexico`, `ca_pt_phole_lever`; l5 `ar_uo_aux_gear_a/b` 24,
+  `ar_uo_wall_lever`. Doors, push blocks, crates and moving platforms have bit 0x08 and still block. After the
+  anim-graph instance shapes: 739 meet her, 151 do not (the 86 plus anim-graph objects without bit 0x08 that had no
+  collision before: l1 `squib_explosion_detector` 57, l7 `natla_end` 6, `ms_ani_sunsphere_chain_shootable` 2).
+- Status · Origin: Fixed (agent/RingJump13) · pre-existing.
+
+**OU-PLY-022 Instance model collision only for anim-graph objects** (agent/RingJump13)
+- tru.exe: 0x496CB0 Instance_BuildModelCollision builds a class-3 shape from an instance's solid prims (flag 0x100)
+  when it is introduced (0x5BB160 INSTANCE_IntroduceSavedInstance, 0x5BA650 INSTANCE_InitAfterModelChange, 0x4D0E50
+  UberObject_BirthSectionInstance, 0x69AA50 Instance_SetCarried). 0x496360 pairs it with Lara (3,7) / enemies (3,9)
+  through 0x48D700 / 0x48D780 (oflags 0x08 / 0x10, instance +0x18 & 0x20040000 clear), with bodies (3,1) through
+  0x48D540 (oflags 0x40) and with class 3 (3,3) through 0x48D4C0 / 0x48D3D0. Unregistered pairs run (0x4DD350: no
+  callback → processed) when the shape flags +0x9E have 0x02 and not 0x40. Uber composites set +0x18 0x20000000 on
+  themselves (0x4D7D50); their sections carry the collision. No separate anim-graph path [O].
+- Wine (`RingJump13-wine/out6`, `out7`): Lara put over health pack 4364 (oflags 0x900000EC, prim box 136 tall at
+  z 63 above its origin 7.11 → top 138.1) stands at z 138.72; 150 units beside it she lands on the floor at -1.25.
+- Ours: only anim-graph objects that are not portables get the shape (OU-PLY-021), and it is kept out of the Jolt
+  scene, since (3,1) / (3,3) are not ported (l4_pool's artifact 5488 under debris 5609 held the pulled debris back).
+  Building it for every instance broke 23 tests: self-test plans walking onto an item's centre, the bike's wheel probes
+  hitting its own shape, enemies' and breakables' shapes.
+- Status · Origin: Partly fixed (agent/RingJump13) · pre-existing.
 
 ### Swimming (OU-SWM)
 
@@ -1349,8 +1409,11 @@ Measured (tru.exe under Wine, `chart/wine/grapple/chapel_swing_jump_off_birth_hp
 through her position (radius ~2975), a fit gravity of 7813 units/s^2. Decoded: 0x745D70 Grapple_UpdateSupportForces adds
 -(+0x8D4 8.5 - 3) x mass to world gravity 3: 8.5 / frame^2 = 7650 units/s^2 on the rope body (0x6A4570, 55 kg, damping
 0.022, on a rope joint to the pivot). Fix (agent/GrappleJolt13): the swing runs that body on Jolt (`physics::stepRopeSwing`)
-at her position under 7650; the chapel free-swing period is 4.06 s within 0.15 s as Wine, the forward-held peak speed 5014
-(Wine 5177; before 3894). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
+at her position under 7650; the forward-held peak speed 5014 (Wine 5177; before 3894). With the roped stick take-off
+(OU-GRP-006) she hangs on tru.exe's rope (body ~3861 from ring 4744 against Wine's 3851 at rest) and the first swing turns
+at x -9907 at tick 365 (Wine -9894 at 360), but the free swing's small-amplitude period is 4.43 s against Wine's ~4.0
+(the 4.06 match before came with the 451 short rope; the "radius ~2975" fit puts tru.exe's pivot ~1400 under the ring,
+a rope bend or joint law not modelled [I]). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
 sank her through the balcony after the teleport, trace `GrappleJolt13-wine/out/grapple/mh_swing.tsv`). Rope climb / slide
 (fixed): the data's rates (711 / 1233 units/s, +0x9E4 / +0x9E8) move the rope (0x6A4A40 GrappleRope_UpdateLength); her
 body follows it with a lag — Wine: 611 down in 0.8 s, 505 up in 1 s (peaks 1017 / 525). Ours: a spring-damper on the
@@ -1407,7 +1470,15 @@ passes (4 of 4 steps, re-run 2026-11-20 on agent/GapsB10). Status · Origin: Fix
   what ours and the take share (off the rope, the 1896 units/s leap, a landing); the full take is the known gap.
   An unverified draft of the take-off is on agent/Regress12 5217f31 (it did not reach the take either: the rope climb's
   easing and the delayed death are also missing).
-Status · Origin: Open (parked) · pre-existing.
+- Fix (agent/GrappleJolt13, all from the take): S752 runs her on (797 + 5650 t units/s up to 1408, level past the edge)
+  and launches on its 14th tick with 1043.0 along / 1441.2 up; S753 moves on the tick's mean speed and becomes the hang
+  80 under the launch (T1387 FallDistance), the rope her distance there (ours 3461.4 against ~3456; tick 254 z -3230.4
+  in both). The hang now meets objects: the closed stairhall door 4835 stops the forward-held swing (Wine x -10832;
+  ours x -10713, our sweep sphere is wider than tru.exe's 30). A fatal landing plays 8 ticks before the death (Wine
+  1661 -> 1669). `known_gaps/grapple_swing_jump_off` passes and is now `grapple_swing`'s jump_off; new test
+  `GameReal.ChapelRopedStickJumpMatchesWine`. Left: the rope is >= 23 longer than tru.exe's (its slide pays the full
+  986, ours stops at the longest rope after 963); the pumped swing's phase differs by ~10 ticks.
+Status · Origin: Fixed · pre-existing.
 
 **OU-GRP-007 Rope camera** — l3_chapel ring 4744, the jump into the gap and the forward-held swing.
 - Expected (tru.exe under Wine, its own camera from the hang on, `tmp-GrappleJolt13/wcam.tsv`): the hang's states ask for
@@ -1417,9 +1488,10 @@ Status · Origin: Open (parked) · pre-existing.
 - Actual (before): ours kept the on-foot mode; at the far end the collider's swing search and floor probe pulled the
   camera to ~80 from her and flipped it in front of her (GL and VK).
 - Fix: mode 7 ported (`World.cpp`; test `GameReal.ChapelRingThrowAndSwingMatchWine` checks the mode while hanging).
-  Left: on Wine's input timeline ours swings 530..660 higher than tru.exe at the far end (z -2783 vs -3449, lowest -3929
-  vs -4461), under the stairhall door lintel, where the same rule still pulls the camera in: OU-GRP-006.
-Status · Origin: Partly fixed · regression (Jolt swing).
+  The far-end clip came from ours swinging through the closed stairhall door (and, before the take-off, 530..660 too
+  high); with OU-GRP-006 the door stops her as in tru.exe and the camera stays out (test
+  `GameReal.ChapelRopedStickJumpMatchesWine`: never nearer than 900 on Wine's keys).
+Status · Origin: Fixed · regression (Jolt swing).
 
 **OU-GRP-008 Missing original grapple clips** — decoded and played: the hook's launch plays
 `reaction_grapple_fire_recoil` (0x6C85C0 Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest, request 1478);

@@ -68,6 +68,14 @@ inline constexpr uint8_t kSkipPlayerRays = 0x01; // Face::rays: TerrainGroupExtr
 // dynamic shape).
 inline constexpr uint8_t kPlayerRayObjectMask = 0x40;
 inline constexpr uint8_t kNotPlayerCameraBit = 0x80, kNotPlayerSightBit = 0x08;
+// Lara's own collision (her capsule, ground checks and probe rays: game::LaraCollision). Her physics proxy shape is
+// class 7 (+0x9D, read under Wine from instance +0x288 -> proxy +0x71C; flags +0x9E 0x2F), and tru.exe pairs class 7
+// with object primitive shapes (classes 1 and 6) through 0x48D590 Collision_ShouldProcessInstancePair (registered by
+// 0x496360 Physics_InitWorld), which passes an instance only with ObjectBase oflags bit 0x08 [O]. So her terrain bits
+// of kSolidMask and, of the objects, only kPlayerRayObjectMask (= that bit): l3_bedroom_hall's invisible chest guard
+// ma_uo_pushblock_collision_helper (oflags 0xD0800470) does not stop her back jump off the molding (Wine: she flies
+// through it onto the floor; OU-PLY-021).
+inline constexpr uint8_t kLaraMask = 0x07 | kPlayerRayObjectMask;
 inline constexpr uint8_t kTerrainMask = 0x07; // Lara's terrain faces only (no objects: physics::kObjectMask 0x10)
 // Query mask of tru.exe's line-of-sight ray for targeting (0x713200 Targeting_CheckLineOfSight -> 0x713090 Targeting_CastSightRay: ray flags 0xC5AC1983 -> 0x4935F0 Collision_CastSegment ->
 // 0x493330 COLLIDE_RayQuery): terrain faces with mask bit 1 (flags & 0x20000002 -> query mask 1), skipping terrain groups whose
