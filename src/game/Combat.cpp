@@ -936,7 +936,7 @@ nlohmann::json World::serializeCombat() const {
         {"drawn", c.drawn}, {"redraw", c.redraw}, {"drawT", c.drawT}, {"target", target}, {"locked", c.locked},
         {"aim", {c.aim.x, c.aim.y}}, {"aimPoint", {c.aimPoint.x, c.aimPoint.y, c.aimPoint.z}}, {"reload", c.reload},
         {"cooldown", c.cooldown}, {"hand", c.hand}, {"sinceShot", {c.sinceShot[0], c.sinceShot[1]}}, {"spread", c.spread},
-        {"shotsFired", c.shotsFired}, {"rng", c.rng}, {"deathTime", c.deathTime}, {"ragdollPhase", c.ragdollPhase}, {"ragdoll", ragdoll},
+        {"shotsFired", c.shotsFired}, {"rng", c.rng}, {"deathTime", c.deathTime}, {"fatalLand", c.fatalLand}, {"ragdollPhase", c.ragdollPhase}, {"ragdoll", ragdoll},
         {"held", {c.drawHeld, c.switchHeld, c.weaponHeld, c.healHeld, c.interactHeld, c.fireHeld}}, {"healCooldown", c.healCooldown},
         {"healthPacksUsed", c.healthPacksUsed}, {"slowMo", c.slowMo}, {"pip", {c.pip.x, c.pip.y}}, {"timeScale", c.timeScale},
         {"adrenalineMode", c.adrenalineMode}, {"worldScale", c.worldScale},
@@ -1003,7 +1003,7 @@ void World::restoreCombat(const nlohmann::json& j) {
             d.aimPoint = {s->at("aimPoint").at(0).get<float>(), s->at("aimPoint").at(1).get<float>(), s->at("aimPoint").at(2).get<float>()};
             d.reload = s->at("reload"), d.cooldown = s->at("cooldown"), d.hand = s->at("hand");
             d.sinceShot[0] = s->at("sinceShot").at(0), d.sinceShot[1] = s->at("sinceShot").at(1);
-            d.spread = s->at("spread"), d.shotsFired = s->at("shotsFired"), d.rng = s->at("rng"), d.deathTime = s->at("deathTime");
+            d.spread = s->at("spread"), d.shotsFired = s->at("shotsFired"), d.rng = s->at("rng"), d.deathTime = s->at("deathTime"), d.fatalLand = s->value("fatalLand", 0.0f);
             d.ragdollPhase = s->value("ragdollPhase", 0);
             for (const auto& m : s->value("ragdoll", nlohmann::json::array())) {
                 const auto f = m.get<std::vector<float>>();
@@ -1479,7 +1479,12 @@ void World::tickCombat(const Actions& a, float dt) {
         if (c.deathTime >= kDeathFade) respawnDue_ = true;
         return;
     }
-    if (health_.dead() && !airborne(s.state)) { // [I] dies on the ground; fatal falls die on landing
+    // A fatal hard landing first plays its landing 8 ticks (tru.exe under Wine, chapel_swing_jump_off_birth_hp: S1281
+    // ng_land_hard at touchdown 1661, health 0 and the death state at 1669) [O Wine; I: the same for every fatal fall].
+    if (health_.dead() && s.state == State::Land && s.clip == "ng_land_hard" && health_.lastType() == kDamageAbsolute &&
+        c.fatalLand < 8.0f / 60.0f - 1e-4f)
+        c.fatalLand += dt;
+    else if (health_.dead() && !airborne(s.state)) { // [I] dies on the ground; fatal falls die on landing
         // out of breath (0x755230 Player_UpdateBreathUnderwater: periodic damage, death type 8) under water: death_drown [I: the type-8 clip]
         const bool drowned = health_.lastType() == kDamagePeriodic && s.water >= 0;
         // a fatal landing out of a swan dive: death_fall_swan (lara.drm request 104) [I: by the name]

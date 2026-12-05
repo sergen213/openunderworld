@@ -118,9 +118,10 @@
     },
     {
      "clips": [
-      "grapple_rappel_free_jumpon",
+      "combat_jumpf_takeoff",
       "grapple_rappel_free_swing_forward"
-     ]
+     ],
+     "note": "the roped stick jump runs on first (S752 combat_jumpf_takeoff, tru.exe under Wine at l3_chapel: 14 ticks, then 1043 along); here it comes down on the pool's edge and walks off it onto the rope"
     },
     {
      "probe": "step.horizontal",
@@ -129,8 +130,8 @@
     },
     {
      "probe": "step.peak_height",
-     "min": 700,
-     "note": "the swing's far end, about 800 over the ledges (786 on the Jolt rope body under the rope gravity 8.5 / frame^2, 0x745D70)"
+     "min": 550,
+     "note": "the swing's far end over the ledges: 604 off the edge after the roped stick jump's take-off (786 with the old at-once leap, on the Jolt rope body under the rope gravity 8.5 / frame^2, 0x745D70)"
     },
     {
      "probe": "grapple.attached",

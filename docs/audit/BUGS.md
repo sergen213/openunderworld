@@ -137,12 +137,12 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
 | OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
-| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; chapel period 4.06 s as Wine; rope climb / slide follow the rope with Wine's lag; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
+| OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against ~4.0, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 still unmeasured) | pre-existing | C-MEASURE |
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
 | OU-GRP-004 | grapple | ch10 leap to wall ring 2595: a throw in the air stopped her for the throw clip; the jump's rope is taut at the least distance (Wine) | Fixed-verified (0.59.0, GapsB10; `ch10_maproom_wall_run` moved up) | pre-existing | — |
 | OU-GRP-005 | grapple | ch12 lever 6695: rope attach calls vt 46, larabase 26 bound, she stays roped while Interact is held | Fixed-verified (0.53.0, f832536) | pre-existing | C-VM |
-| OU-GRP-006 | grapple | Roped stick jump into the gap leaps at once (no S752 take-off): the rope is ~451 short, so the chapel jump_off lands alive on a ledge instead of tru.exe's lethal fall | Open (parked: `known_gaps/grapple_swing_jump_off`) | pre-existing | — |
-| OU-GRP-007 | grapple | Hanging on the rope the camera used the on-foot mode: at the chapel swing's far end its collider swung it round her and pulled it inside her | Partly fixed (agent/GrappleJolt13: tru.exe's rope camera mode 7, data read under Wine; the far-end clip stays while she swings higher than tru.exe, OU-GRP-006) | regression (Jolt swing) | — |
+| OU-GRP-006 | grapple | Roped stick jump into the gap leaps at once (no S752 take-off): the rope is ~451 short, so the chapel jump_off lands alive on a ledge instead of tru.exe's lethal fall | Fixed (agent/GrappleJolt13: S752 take-off, S753 hang 80 under the launch, objects stop the swing, fatal landing 8 ticks; `grapple_swing` takes the Wine jump_off) | pre-existing | — |
+| OU-GRP-007 | grapple | Hanging on the rope the camera used the on-foot mode: at the chapel swing's far end its collider swung it round her and pulled it inside her | Fixed (agent/GrappleJolt13: tru.exe's rope camera mode 7, data read under Wine; with OU-GRP-006 the swing stops at the stairhall door as tru.exe's) | regression (Jolt swing) | — |
 | OU-GRP-008 | grapple | Missing original grapple clips: hook recoil, `lara_unequip` on release, roped ground steps, wall-run turn (no gravity, property 0x2DA) | Fixed (agent/GrappleJolt13) | pre-existing | — |
 | OU-PZL-001 | progression | ch01: no input route into the pocket north of the bedroom beams | Open | pre-existing | — |
 | OU-PZL-002 | progression | ch04: jump to perch 30 lands on pillar 29 | Fixed-verified (0.59.0, GapsA10; 43b506c) | pre-existing | C-MEASURE |
@@ -1402,8 +1402,11 @@ Measured (tru.exe under Wine, `chart/wine/grapple/chapel_swing_jump_off_birth_hp
 through her position (radius ~2975), a fit gravity of 7813 units/s^2. Decoded: 0x745D70 Grapple_UpdateSupportForces adds
 -(+0x8D4 8.5 - 3) x mass to world gravity 3: 8.5 / frame^2 = 7650 units/s^2 on the rope body (0x6A4570, 55 kg, damping
 0.022, on a rope joint to the pivot). Fix (agent/GrappleJolt13): the swing runs that body on Jolt (`physics::stepRopeSwing`)
-at her position under 7650; the chapel free-swing period is 4.06 s within 0.15 s as Wine, the forward-held peak speed 5014
-(Wine 5177; before 3894). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
+at her position under 7650; the forward-held peak speed 5014 (Wine 5177; before 3894). With the roped stick take-off
+(OU-GRP-006) she hangs on tru.exe's rope (body ~3861 from ring 4744 against Wine's 3851 at rest) and the first swing turns
+at x -9907 at tick 365 (Wine -9894 at 360), but the free swing's small-amplitude period is 4.43 s against Wine's ~4.0
+(the 4.06 match before came with the 451 short rope; the "radius ~2975" fit puts tru.exe's pivot ~1400 under the ring,
+a rope bend or joint law not modelled [I]). Still open: the hall ring 4089 (prologue) is unmeasured (a sixth Wine session, 2026-12-04, again
 sank her through the balcony after the teleport, trace `GrappleJolt13-wine/out/grapple/mh_swing.tsv`). Rope climb / slide
 (fixed): the data's rates (711 / 1233 units/s, +0x9E4 / +0x9E8) move the rope (0x6A4A40 GrappleRope_UpdateLength); her
 body follows it with a lag — Wine: 611 down in 0.8 s, 505 up in 1 s (peaks 1017 / 525). Ours: a spring-damper on the
@@ -1460,7 +1463,15 @@ passes (4 of 4 steps, re-run 2026-11-20 on agent/GapsB10). Status · Origin: Fix
   what ours and the take share (off the rope, the 1896 units/s leap, a landing); the full take is the known gap.
   An unverified draft of the take-off is on agent/Regress12 5217f31 (it did not reach the take either: the rope climb's
   easing and the delayed death are also missing).
-Status · Origin: Open (parked) · pre-existing.
+- Fix (agent/GrappleJolt13, all from the take): S752 runs her on (797 + 5650 t units/s up to 1408, level past the edge)
+  and launches on its 14th tick with 1043.0 along / 1441.2 up; S753 moves on the tick's mean speed and becomes the hang
+  80 under the launch (T1387 FallDistance), the rope her distance there (ours 3461.4 against ~3456; tick 254 z -3230.4
+  in both). The hang now meets objects: the closed stairhall door 4835 stops the forward-held swing (Wine x -10832;
+  ours x -10713, our sweep sphere is wider than tru.exe's 30). A fatal landing plays 8 ticks before the death (Wine
+  1661 -> 1669). `known_gaps/grapple_swing_jump_off` passes and is now `grapple_swing`'s jump_off; new test
+  `GameReal.ChapelRopedStickJumpMatchesWine`. Left: the rope is >= 23 longer than tru.exe's (its slide pays the full
+  986, ours stops at the longest rope after 963); the pumped swing's phase differs by ~10 ticks.
+Status · Origin: Fixed · pre-existing.
 
 **OU-GRP-007 Rope camera** — l3_chapel ring 4744, the jump into the gap and the forward-held swing.
 - Expected (tru.exe under Wine, its own camera from the hang on, `tmp-GrappleJolt13/wcam.tsv`): the hang's states ask for
@@ -1470,9 +1481,10 @@ Status · Origin: Open (parked) · pre-existing.
 - Actual (before): ours kept the on-foot mode; at the far end the collider's swing search and floor probe pulled the
   camera to ~80 from her and flipped it in front of her (GL and VK).
 - Fix: mode 7 ported (`World.cpp`; test `GameReal.ChapelRingThrowAndSwingMatchWine` checks the mode while hanging).
-  Left: on Wine's input timeline ours swings 530..660 higher than tru.exe at the far end (z -2783 vs -3449, lowest -3929
-  vs -4461), under the stairhall door lintel, where the same rule still pulls the camera in: OU-GRP-006.
-Status · Origin: Partly fixed · regression (Jolt swing).
+  The far-end clip came from ours swinging through the closed stairhall door (and, before the take-off, 530..660 too
+  high); with OU-GRP-006 the door stops her as in tru.exe and the camera stays out (test
+  `GameReal.ChapelRopedStickJumpMatchesWine`: never nearer than 900 on Wine's keys).
+Status · Origin: Fixed · regression (Jolt swing).
 
 **OU-GRP-008 Missing original grapple clips** — decoded and played: the hook's launch plays
 `reaction_grapple_fire_recoil` (0x6C85C0 Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest, request 1478);
