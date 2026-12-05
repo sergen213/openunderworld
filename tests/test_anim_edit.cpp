@@ -167,14 +167,14 @@ TEST(AnimEditProject, PlayProjectPublishesAnimOverrides) {
     namespace fs = std::filesystem;
     Guard guard;
     const fs::path dir = fs::temp_directory_path() / ("ou_anim_project_" + std::to_string(::getpid()));
-    fs::create_directories(dir / "anim");
+    fs::create_directories(dir / "animations");
     fs::create_directories(dir / "levels");
     { std::ofstream(dir / "project.json") << R"({"schema":"ou-editor-project","name":"t"})"; }
     anim::ObjectAnimEdits e;
     anim::PatternEdit p;
     p.index = 0;
     e.patterns.push_back(p);
-    { std::ofstream(dir / "anim" / "lara.json") << anim::writeObjectAnimEdits("lara", e); }
+    { std::ofstream(dir / "animations" / "lara.json") << anim::writeObjectAnimEdits("lara", e); }
     const char* g = gameDir();
     if (!g) { fs::remove_all(dir); GTEST_SKIP() << "OU_GAME_DIR not set"; }
     const cdc::BigfileSet bf(g);
@@ -183,9 +183,9 @@ TEST(AnimEditProject, PlayProjectPublishesAnimOverrides) {
     ASSERT_NE(anim::animOverrides(), nullptr);
     EXPECT_TRUE(anim::animOverrides()->contains("lara"));
     e.patterns[0].pattern.rate = 2;
-    { std::ofstream(dir / "anim" / "lara.json") << anim::writeObjectAnimEdits("lara", e); }
+    { std::ofstream(dir / "animations" / "lara.json") << anim::writeObjectAnimEdits("lara", e); }
     EXPECT_NE(app::loadPlayProject(dir, bf).id, a.id);
-    { std::ofstream(dir / "anim" / "broken.json") << "{"; }
+    { std::ofstream(dir / "animations" / "broken.json") << "{"; }
     anim::clearAnimOverrides();
     EXPECT_THROW(app::loadPlayProject(dir, bf), std::runtime_error);
     EXPECT_EQ(anim::animOverrides(), nullptr) << "a malformed document publishes nothing";

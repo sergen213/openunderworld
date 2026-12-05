@@ -322,6 +322,8 @@ graph, Uber objects, the viewer). The layer therefore sits under all of them, at
 - `cdc::setReadFilter(filter)` (`Cdc.hpp`): a process-wide, immutable-once-published hook `BigfileSet::read` calls on every
   successful read with the path and the bytes. Null (the game's state) is one atomic load and changes nothing.
   Archive-level reads (`Bigfile::read(record)`, the asset catalog) are not filtered: they show the original.
+- `cdc::UnfilteredReads` (RAII, per thread): reads on that thread bypass the filter, so the editor can show a clip's retail data
+  beside its edited version.
 - `anim::setAnimOverrides(set)` (`anim/AnimOverrides.hpp`) installs such a filter. `AnimOverrideSet` maps an object (the
   DRM's lower-case stem: `lara`, `cat_panther`, `ms_ei_switch_oneway_wall`) to `ObjectAnimEdits`:
   - `ClipEdit`: an animation id with a whole `anim::Clip` (keyCount, timePerKey, tracks per segment / channel,
@@ -343,8 +345,8 @@ graph, Uber objects, the viewer). The layer therefore sits under all of them, at
   clips decodes -> encodes -> decodes to the same `Clip` (`AnimOverridesReal.EveryLaraClipReencodesExactly`). Piece-wise
   channels (mode 2) come back as per-key values.
 - Persistence: `writeObjectAnimEdits` / `readObjectAnimEdits` / `loadAnimOverrides(dir)`: one versioned JSON document per
-  object (`anim/<object>.json` in an editor project; `format` "ou-anim-overrides", `version` 1). A channel is `null` (the
-  default), a number (constant) or base64 of keyCount little-endian f32. `ou-game --project DIR` publishes DIR/anim/*.json
+  object (`animations/<object>.json` in an editor project; `format` "ou-anim-overrides", `version` 1). A channel is `null` (the
+  default), a number (constant) or base64 of keyCount little-endian f32. `ou-game --project DIR` publishes DIR/animations/*.json
   before the first World (`PlayProject::animObjects`); the files are part of the project id saves record.
 
 Running worlds: loaded data keeps what it loaded. `World::reloadAnims()` (between ticks) re-reads Lara's clips and patterns

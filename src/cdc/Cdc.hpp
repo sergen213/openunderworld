@@ -75,6 +75,13 @@ private:
 // Archive-level reads (Bigfile::read(record), asset catalogs) are not filtered. Called from any thread (unit streaming).
 using ReadFilter = std::function<void(std::string_view path, std::vector<uint8_t>& bytes)>;
 void setReadFilter(std::shared_ptr<const ReadFilter> filter);
+// While alive, reads on THIS thread bypass the filter (the editor's Animation panel shows retail clips beside the edited ones).
+struct UnfilteredReads {
+    UnfilteredReads();
+    ~UnfilteredReads();
+    UnfilteredReads(const UnfilteredReads&) = delete;
+    UnfilteredReads& operator=(const UnfilteredReads&) = delete;
+};
 
 class BigfileSet {
 public:

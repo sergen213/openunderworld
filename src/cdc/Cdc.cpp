@@ -92,14 +92,18 @@ BigfileSet::BigfileSet(const std::filesystem::path& gameDir, uint32_t specMask) 
 
 namespace {
 std::atomic<std::shared_ptr<const ReadFilter>> g_readFilter;
+thread_local int t_unfiltered = 0;
 }
+UnfilteredReads::UnfilteredReads() { ++t_unfiltered; }
+UnfilteredReads::~UnfilteredReads() { --t_unfiltered; }
 void setReadFilter(std::shared_ptr<const ReadFilter> filter) { g_readFilter.store(std::move(filter)); }
 
 std::optional<std::vector<uint8_t>> BigfileSet::read(std::string_view path) const {
     for (const auto& a : archives_)
         if (const auto r = a.find(path, specMask_)) {
             auto bytes = a.read(*r);
-            if (const auto f = g_readFilter.load()) (*f)(path, bytes);
+            if (t_unfiltered == 0)
+                if (const auto f = g_readFilter.load()) (*f)(path, bytes);
             return bytes;
         }
     return std::nullopt;

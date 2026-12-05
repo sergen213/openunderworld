@@ -8,7 +8,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 - Added (editor support, no effect on the game): animation overrides (replaced and added clips, edited anim patterns and
   command events, per object DRM; docs/EDITOR_HOOKS.md "Animation overrides"), `ou-game --project` reads a project's
-  `anim/*.json`, a running world re-reads edited animations (`World::reloadAnims`), and event graphs gain a "Play Lara Clip"
+  `animations/*.json`, a running world re-reads edited animations (`World::reloadAnims`), and event graphs gain a "Play Lara Clip"
   action.
 
 ## [0.62.2] - 2026-11-23
