@@ -2024,11 +2024,19 @@ void World::syncObjects() {
             // 0x5BB160 INSTANCE_IntroduceSavedInstance / 0x5BA650 INSTANCE_InitAfterModelChange: shape class 3), posed by its
             // clip; Lara meets it with oflags bit 0x08 (0x48D700), enemies with 0x10 (0x48D780) [O]. l1_seafloor's eye pieces
             // 231-233 (0x9000145E) close the doorway until the centre opens; the plugs 236-238 in front (0xD0000010) stop
-            // enemies, not her (OU-PLY-021). Hidden, dead or held: poseColliders puts it out of reach.
-            // shortcut: anim-graph objects (not portables, not the shot-only ones above) only; tru.exe builds it for every
-            // instance (Wine: Lara stands on health pack 4364's box), which needs the same-owner exclusions of the bike,
-            // enemies and breakables (OU-PLY-022).
-            if (const physics::ObjectPhysics* ip = o.graph && !hitGraph && !hitScript && !portable(o) && !portableClass(o) ? objectPhysics(o.name) : nullptr)
+            // enemies, not her (OU-PLY-021); Wine: Lara stands on health pack 4364's box top (OU-PLY-022). Hidden, dead or
+            // held: poseColliders puts it out of reach. Not the shot-only graphs above (shots meet those) nor portables.
+            // Its own representation stands for it where ours has one: a character (enemy family, oflags2 0x400000:
+            // 0x5BF0E0) by its enemy capsule, which 0x48D780 (3,9) keeps off its own instance; a vehicle by its body (the
+            // unit's vehicle records), so the bike's probes and wheels never meet its own model; a rigid body by its body
+            // (class 1, 0x48E710 Physics_CreatePrimShape; ropeSolids_ / Jolt): l4_temple's statue head 5236 does not hide
+            // post 4951 from the east ledge [I]; a breakable by its pieces (breakableColliders; tru.exe 0x6D4030
+            // Breakable_SpawnPieces sets the instance's +0x18 0x20000000 when its pieces take over).
+            const physics::ObjectPhysics* ip = !hitGraph && !hitScript && !portable(o) && !portableClass(o) && !breakables_.contains(o.uid) ? objectPhysics(o.name) : nullptr;
+            if (ip && (ip->physClass == physics::kClassRigidBody || (!(ip->oflags & 0x80000000u) && (ip->oflags2 & 0x400000u)) ||
+                       std::ranges::any_of(units_, [&](const auto& u) { return std::ranges::any_of(u.data.vehicles, [&](const auto& v) { return v.uid == o.uid; }); })))
+                ip = nullptr;
+            if (ip)
                 for (int seg = 0; seg < int(ip->segments.size()); ++seg)
                     if (auto shape = physics::solidShape(*ip, seg, true)) {
                         col_.dynamics.push_back({o.uid, std::move(shape), introModel(o) * ip->segments[seg]});

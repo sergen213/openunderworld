@@ -172,6 +172,7 @@ ObjectPhysics loadObjectPhysics(const cdc::Drm& d, uint32_t model) {
     if (!base) return o;
     const auto& ob = d.sections[*base];
     o.oflags = at<uint32_t>(ob, 0);
+    o.oflags2 = at<uint32_t>(ob, 4);
     if (const auto p = cdc::internalPointer(ob, 0xC8); p && *p + 6 <= ob.data.size() && at<uint16_t>(ob, *p + 4) == 0xB00B) {
         o.physClass = at<uint16_t>(ob, *p + 2);
         // Rigid body (34): +0x2C rigidBody -> {+4 lo, +8 hi} [O values: ms_rb_tomb_lock -1250..0 (its script's disengaged

@@ -105,9 +105,10 @@ type 2, is [I].
   not her back jump off the molding (BUGS OU-PLY-021).
 - Instance model collision [O]: 0x496CB0 Instance_BuildModelCollision gives every introduced instance a class-3 shape
   from its solid prims; Lara meets it with oflags 0x08 (0x48D700), enemies with 0x10 (0x48D780), bodies with 0x40
-  (0x48D540). Wine: Lara stands on health pack 4364's box top. Ours builds it only for anim-graph objects that are not
-  portables (`ObjectCollider::instance`, `physics::solidShape(..., true)`; l1_seafloor's eye pieces 231-233 close the
-  doorway) and keeps it out of the Jolt scene (BUGS OU-PLY-022).
+  (0x48D540). Wine: Lara stands on health pack 4364's box top. Ours builds it for every scripted object outside the other
+  collider paths (`ObjectCollider::instance`, `physics::solidShape(..., true)`; l1_seafloor's eye pieces 231-233 close the
+  doorway), except characters, the bike, rigid bodies, breakables and portables, which collide by their own
+  representation, and keeps it out of the Jolt scene (BUGS OU-PLY-022).
 - World (`Objects.cpp`): every script Door and Block gets one dynamic per segment with solid primitives
   (spheres/capsules as their bounding boxes), placed by intro × pose (animated doors follow their bone, blocks their
   offset). Doors therefore block while closed and stop blocking once their animation (or swing) moves them away.
