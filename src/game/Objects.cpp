@@ -1004,6 +1004,32 @@ std::set<int32_t> World::switchedObjects() const {
 // its own centre height; without a solid box, useDistance out of its origin along the local horizontal axis she is
 // most along. Switches without a clip of their own (l4_ballcourt pole lever 6502) play the
 // button press as she stands.
+namespace {
+// The nearest point of an object's solid collision boxes (instance frame `frame`) to `from`, at `from`'s height, and that
+// face's horizontal outward normal (inside a box: the face it is least deep behind). false: no solid box.
+bool nearestSolidFace(const physics::ObjectPhysics& p, const glm::mat4& frame, vec3 from, vec3& at, vec3& out) {
+    float best = 1e30f;
+    for (const physics::Prim& prim : p.prims) {
+        if (prim.kind != physics::PrimKind::Box || !prim.solid() || prim.segment < 0 || size_t(prim.segment) >= p.segments.size()) continue;
+        const glm::mat4 box = frame * p.segments[size_t(prim.segment)] * glm::translate(glm::mat4(1), prim.pos) * glm::mat4_cast(prim.rot);
+        const vec3 q(glm::inverse(box) * glm::vec4(from.x, from.y, box[3].z, 1));
+        const vec3 half = prim.size * 0.5f, c = glm::clamp(q, -half, half);
+        vec3 n = q - c;
+        if (glm::dot(n, n) < 1e-6f) { // inside: the face she is least deep behind
+            const vec3 depth = half - glm::abs(q);
+            const int k = depth.x < depth.y ? (depth.x < depth.z ? 0 : 2) : (depth.y < depth.z ? 1 : 2);
+            n = vec3(0), n[k] = q[k] < 0 ? -1.0f : 1.0f;
+        }
+        vec3 nw(box * glm::vec4(n, 0));
+        nw.z = 0;
+        const float d = glm::length(q - c);
+        if (glm::length(nw) < 1e-3f || d >= best) continue;
+        best = d, at = vec3(box * glm::vec4(c, 1)), out = glm::normalize(nw);
+    }
+    return best < 1e30f;
+}
+} // namespace
+
 void World::useSwitchClip(const script::Object& o) {
     const auto& s = player_.state();
     const std::string own = "use:" + std::to_string(o.laraClip);
@@ -1020,27 +1046,10 @@ void World::useSwitchClip(const script::Object& o) {
     }
     const float distance = o.useDistance > 20 && o.useDistance < 500 ? o.useDistance : 135.0f; // [I] the wall switch's
     const glm::mat4 frame = glm::rotate(glm::translate(glm::mat4(1), o.pos), o.rot.z, vec3(0, 0, 1));
-    float best = 1e30f;
     vec3 at(0), out(0);
-    if (const physics::ObjectPhysics* p = objectPhysics(o.name))
-        for (const physics::Prim& prim : p->prims) {
-            if (prim.kind != physics::PrimKind::Box || !prim.solid() || prim.segment < 0 || size_t(prim.segment) >= p->segments.size()) continue;
-            const glm::mat4 box = frame * p->segments[size_t(prim.segment)] * glm::translate(glm::mat4(1), prim.pos) * glm::mat4_cast(prim.rot);
-            const vec3 q(glm::inverse(box) * glm::vec4(s.pos.x, s.pos.y, box[3].z, 1));
-            const vec3 half = prim.size * 0.5f, c = glm::clamp(q, -half, half);
-            vec3 n = q - c;
-            if (glm::dot(n, n) < 1e-6f) { // inside: the face she is least deep behind
-                const vec3 depth = half - glm::abs(q);
-                const int k = depth.x < depth.y ? (depth.x < depth.z ? 0 : 2) : (depth.y < depth.z ? 1 : 2);
-                n = vec3(0), n[k] = q[k] < 0 ? -1.0f : 1.0f;
-            }
-            vec3 nw(box * glm::vec4(n, 0));
-            nw.z = 0;
-            const float d = glm::length(q - c);
-            if (glm::length(nw) < 1e-3f || d >= best) continue;
-            best = d, at = vec3(box * glm::vec4(c, 1)), out = glm::normalize(nw);
-        }
-    if (best == 1e30f) {
+    const physics::ObjectPhysics* p = objectPhysics(o.name);
+    const bool found = p && nearestSolidFace(*p, frame, s.pos, at, out);
+    if (!found) {
         const vec3 lx(std::cos(o.rot.z), std::sin(o.rot.z), 0), ly(-lx.y, lx.x, 0), d = s.pos - o.pos;
         out = std::abs(glm::dot(d, lx)) > std::abs(glm::dot(d, ly)) ? lx : ly;
         if (glm::dot(d, out) < 0) out = -out;
@@ -2337,6 +2346,35 @@ bool World::stow(int32_t uid) {
     return true;
 }
 
+// The insert itself (lara.drm S1305 / S1306 / S1309 under S1300: property 213, type 0x21, picks the carried portable's
+// insert clip; action 1408 = 0x72C8A0 slides her onto the stand point over record +0x4C frames, -1: the whole clip) [O
+// chart]. Ours: the portable's `hosted_insert` (swimming `hosted_swim_insert`) by name [I: the table property 213 indexes
+// (portable data +0x1C / +0x24) and the clip's height blend (0x76CE90, receptacle height against hers over 568.89) are not
+// decoded], the portable going in at the clip's event 0x4D (frame 29 for the Valgrind power gems, 42 the mask).
+// false: no clip (or she cannot play one here: in water): inserted at once as before.
+bool World::startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide) {
+    if (!at.record || at.record->kind != 5) return false;
+    const script::Object* portable = held;
+    if (!portable)
+        for (const int32_t uid : stowed_)
+            if (const auto* o = script_.find(uid);
+                o && std::ranges::any_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; }))
+                portable = o;
+    if (!portable || (!held && !insertableStowed(at))) return false;
+    if (const auto* r = script_.find(at.uid); !r || (at.section < 0 && !script_.graphAccepts(r->uid, formats::kStimulusInsert))) return false;
+    const PortableDef* def = portableDef(portable->name);
+    const auto& st = player_.state();
+    const bool swim = st.state == State::SwimTread || st.state == State::SwimSurface || st.state == State::SwimUnder;
+    const char* name = swim ? "hosted_swim_insert" : "hosted_insert";
+    const std::string* clip = def ? def->clip(name) : nullptr;
+    const auto frame = def ? def->frame(name, 0x4D) : std::nullopt;
+    if (!clip || !frame) return false;
+    const bool played = slide ? player_.use(*clip, vec3(vec2(slide->pos), st.pos.z), slide->yaw, slide->settle) : player_.use(*clip, st.pos, st.yaw);
+    if (!played) return false;
+    inserting_ = {at, *clip, *frame};
+    return true;
+}
+
 bool World::insertableStowed(const Engaged& at) {
     if (!at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
     return std::ranges::any_of(stowed_, [&](int32_t uid) {
@@ -2345,8 +2383,8 @@ bool World::insertableStowed(const Engaged& at) {
     });
 }
 
-bool World::insertStowed(const Engaged& at) {
-    if (held_ || !carryReady() || !at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
+bool World::insertStowed(const Engaged& at, bool fromClip) {
+    if (held_ || (!fromClip && !carryReady()) || !at.record || at.record->kind != 5 || at.record->needs.empty()) return false;
     for (const int32_t uid : stowed_) {
         auto* o = const_cast<script::Object*>(script_.find(uid));
         if (!o || std::ranges::none_of(at.record->needs, [&](uint16_t id) { const auto* n = script_.objectName(id); return n && *n == o->name; })) continue;
@@ -2355,7 +2393,7 @@ bool World::insertStowed(const Engaged& at) {
         script_.setHidden(uid, false);
         held_ = uid; // 0x188: in her hands
         o->offset = heldPoint() - o->pos;
-        if (insertHeld(*o, at)) return true;
+        if (insertHeld(*o, at, fromClip)) return true;
         held_ = 0, stowed_ = before; // the receptacle does not take it now
         script_.setHidden(uid, true);
         return false;
@@ -2383,26 +2421,37 @@ void World::carryPortables(bool pressed) {
     if (held_ && !held) held_ = 0;
     if (held && melee_.move != MeleeState::Move::PickUp)
         if (const PortableDef* def = portableDef(held->name); def && def->stows() && stow(held->uid)) held = nullptr;
+    // The insert clip's event 0x4D (0x716F30 Player_HandleAnimEvent: message 0x165 to the portable) puts it in; cut short (a hit, a fall), none.
+    if (inserting_.at.uid) {
+        const auto& st = player_.state();
+        if (st.state != State::Use || st.clip != inserting_.clip) {
+            inserting_ = {};
+        } else if (st.clipTime * 30.0f >= float(inserting_.frame)) {
+            const Engaged at = std::exchange(inserting_, {}).at;
+            if (held ? insertHeld(*held, at, true) : insertStowed(at, true)) return;
+        }
+    }
     Engaged engagedNow = pressed && carryReady() ? engaged() : Engaged{};
-    // Her walk-up to a receptacle's insert record ended (Player::approach): she inserts now [I: tru.exe's insert states
-    // S1305 / S1309 settle her over record +0x4C as S1411 does; ours puts the portable in at once, as before].
+    std::optional<PendingUse> slide; // where the insert clip slides her (the walk-up's stand point)
+    // Her walk-up to a receptacle's insert record ended (Player::approach): she inserts now.
     if (pendingUse_.uid && pendingUse_.what == PendingUse::Insert && player_.approachDone()) {
         const PendingUse w = std::exchange(pendingUse_, {});
         player_.endApproach();
-        if (const auto* r = script_.find(w.uid); r && w.record) engagedNow = {w.uid, w.section, w.record}, pressed = true;
+        if (const auto* r = script_.find(w.uid); r && w.record) engagedNow = {w.uid, w.section, w.record}, pressed = true, slide = w;
     } else if (pressed && engagedNow.record && engagedNow.record->kind == 5 && (held || insertableStowed(engagedNow))) {
         // An insert record is engaged as a use record: 0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50, and S1390 walks her to its stand point
         // before S1305 / S1306 / S1309 (lara.drm chart: S1390's walk-up transitions T2309 / T2307 come before its
-        // engaged-kind ones, kind 5 included) [O decomp]. The pole holes, the gem holes, the statue arms.
+        // engaged-kind ones, kind 5 included) [O decomp]. The gem holes, the statue arms, the calendars.
         const auto* r = script_.find(engagedNow.uid);
         if (r && (engagedNow.section >= 0 || script_.graphAccepts(r->uid, formats::kStimulusInsert)))
             if (const auto pose = usePose(*r, *engagedNow.record, engagedNow.section); pose && player_.approach(*pose)) {
                 pendingUse_ = {engagedNow.uid, pose->pos, pose->yaw, settleSeconds(*engagedNow.record), engagedNow.section, PendingUse::Insert, engagedNow.record};
                 if (!player_.approachDone()) return;
-                pendingUse_ = {};
+                slide = std::exchange(pendingUse_, {});
                 player_.endApproach();
             }
     }
+    if (pressed && startInsert(held, engagedNow, slide)) return;
     if (held && pressed && insertHeld(*held, engagedNow)) return;
     if (!held && pressed && insertStowed(engagedNow)) return;
     // Putting it down (Crouch), throwing it (Grenade) and swinging it (Interact with nothing to insert it into) are
@@ -2688,8 +2737,8 @@ bool World::uberInsert(int32_t uid, size_t section, bool inserted) {
 // stimulus from its state, or of an uber receptacle's section (no anim graph: the shiva arms, calendars, empty throne,
 // valgrind cog wheels, statue arms, gem holes; its current set: query 0x53 -> section +0xD4, the record's +0x40, then
 // the states' actions 0x1D; its records in the section model's frame). Standing still [I: no insert clip in lara.drm].
-bool World::insertHeld(script::Object& held, const Engaged& at) {
-    if (!carryReady() || !at.record || at.record->kind != 5) return false;
+bool World::insertHeld(script::Object& held, const Engaged& at, bool fromClip) {
+    if ((!fromClip && !carryReady()) || !at.record || at.record->kind != 5) return false;
     const auto* o = script_.find(at.uid);
     if (!o || (at.section < 0 && !script_.graphAccepts(o->uid, formats::kStimulusInsert))) return false;
     held_ = 0;
@@ -3467,7 +3516,21 @@ std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, 
         p.yaw = std::atan2(d.y, d.x);
         return p;
     }
-    if (e.poseType != 3) return std::nullopt; // type 2 (the contact-point projection) is in no record of the game's data [O survey]
+    if (e.poseType == 2) {
+        // 0x703B50 type 2 [O decomp]: the contact P and normal n of 0x6F4740 Engagement_ComputeStandPoint (0x4DF090 CollisionShape_NearestPoint: the
+        // nearest point of the instance's collision); t = n x up; the instance origin projected onto the line P + s t, then
+        // +0x34 (a float here: sa_pt_kalis_crown 126.4) out along n; facing -n (also with +0x50 set). Ours [I]: the nearest
+        // solid box face at her height, its horizontal normal.
+        vec3 at, n;
+        if (!ph || !nearestSolidFace(*ph, frame, lara, at, n)) return std::nullopt;
+        const vec3 t = glm::normalize(glm::cross(n, vec3(0, 0, 1)));
+        const vec3 o(frame[3]);
+        const vec3 q = at + glm::dot(o - at, t) * t;
+        p.pos = vec3(vec2(q + n * std::bit_cast<float>(e.poseMarker)), lara.z);
+        p.yaw = std::atan2(-n.y, -n.x);
+        return p;
+    }
+    if (e.poseType != 3) return std::nullopt;
     if (!m) { // without the marker: the instance origin, facing it [O decomp 0x703B50's fallback; I: its facing (-the contact normal) as towards it]
         const vec3 at = vec3(frame[3]);
         p.pos = vec3(vec2(at), lara.z);

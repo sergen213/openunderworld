@@ -5110,6 +5110,8 @@ TEST(GameReal, BallcourtLeverDrivesDoorJoint) {
             }
         }
         w.tick(use), w.tick({});
+        // her insert clip (World::startInsert): the pole goes in at its event 0x4D
+        for (int i = 0; i < 240 && w.player().state().state == game::State::Use && w.insertedIn(6503) != 6502; ++i) w.tick({});
     }
     ASSERT_EQ(w.insertedIn(6503), 6502);
     const collision::Markup* m = nullptr;

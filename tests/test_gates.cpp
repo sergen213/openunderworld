@@ -380,6 +380,7 @@ GateResult runGateIn(game::World& w, const Gate& g, int chapter) {
                 place(w, at + sides[k], std::atan2(-sides[k].y, -sides[k].x));
                 for (int i = 0; i < 10; ++i) tick({});
                 tick(press), tick({});
+                for (int i = 0; i < 240 && w.player().state().state == game::State::Use && w.insertedIn(id) != uid; ++i) tick({}); // the insert clip
             }
             const collision::Markup* m = nullptr;
             for (const auto& x : w.collision().markup)
@@ -2273,40 +2274,107 @@ TEST(ProgressionReal, ReceptaclesTakeTheirPortables) {
 }
 
 // An insert record (kind 5) walks her up as a use record does (lara.drm chart S1390: its walk-up transitions come
-// before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 the stand point): l4_ballcourt headdress 6498 carried to calendar 6506
-// section 0 (pose type 3 at marker 1, range 252.8, facing 50 degrees), pressed turned off it -> she turns / steps
-// (engagement clips) and the headdress goes in only then. (The pole holes' records have +0x50 set: inserted where she
-// stands, as tru.exe; ReceptaclesTakeTheirPortables.)
+// before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 the stand point), then she plays the portable's
+// insert clip (S1305 / S1309, World::startInsert) and the portable goes in at its event 0x4D, not before. Pressed turned
+// off the receptacle: she turns / steps (engagement clips) first.
+// l4_ballcourt headdress 6498 into calendar 6506 section 0 (pose type 3 at the section's marker 1, range 252.8, facing
+// 50 degrees).
+// (The pole holes' records have +0x50 set: no walk-up, as tru.exe; ReceptaclesTakeTheirPortables.)
 TEST(ProgressionReal, InsertRecordWalksHerUp) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    auto wp = receptacleWorld(bf, "l4_ballcourt");
-    auto& w = *wp;
-    const auto* portable = w.script().find(6498);
-    const auto* rec = w.script().find(6506);
-    ASSERT_TRUE(portable && rec);
-    ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *portable, 4), [&] { return carries(w, 6498); }));
-    game::Actions use;
-    use.interact = true;
-    bool walked = false;
-    std::vector<std::pair<vec3, float>> tries; // turned off it by more than its record's facing allows
-    for (const auto& [at, yaw] : uberEngageSpots(bf, w, *rec, 0))
-        for (const float off : {glm::pi<float>(), 2.0f, -2.0f, 1.4f, -1.4f, 1.1f, -1.1f}) tries.emplace_back(at, yaw + off);
-    for (const auto& [at, turned] : tries) {
-        place(w, at, turned);
-        for (int i = 0; i < 20; ++i) w.tick({});
-        if (w.player().state().state != game::State::Idle) continue;
-        w.tick(use);
-        if (w.player().state().state != game::State::Use) continue; // not engaged turned this way from here
-        EXPECT_TRUE(w.player().state().clip.starts_with("engagement_")) << w.player().state().clip;
-        EXPECT_EQ(w.insertedIn(6498), 0) << "not before she is there";
-        for (int i = 0; i < 300 && w.insertedIn(6498) == 0; ++i) w.tick({});
-        EXPECT_EQ(w.insertedIn(6498), 6506);
-        EXPECT_GT(std::abs(std::remainder(w.player().state().yaw - turned, 2 * glm::pi<float>())), 0.3f) << "turned";
-        walked = true;
-        break;
+    struct Case {
+        const char* unit;
+        int32_t portable, from, into; // from: its holder (taken out first), 0: lying loose
+        int section;                  // the receptacle's uber section, -1: an anim-graph receptacle
+    };
+    for (const Case c : {Case{"l4_ballcourt", 6498, 0, 6506, 0}}) {
+        SCOPED_TRACE(std::string(c.unit) + " " + std::to_string(c.portable) + " -> " + std::to_string(c.into));
+        auto wp = receptacleWorld(bf, c.unit);
+        auto& w = *wp;
+        const auto* portable = w.script().find(c.portable);
+        const auto* rec = w.script().find(c.into);
+        ASSERT_TRUE(portable && rec);
+        ASSERT_TRUE(interactFrom(w, engageSpots(bf, w, *portable, 4), [&] { return carries(w, c.portable); }));
+        game::Actions use;
+        use.interact = true;
+        bool walked = false;
+        std::vector<std::pair<vec3, float>> tries; // turned off it by more than its record's facing allows
+        for (const auto& [at, yaw] : c.section >= 0 ? uberEngageSpots(bf, w, *rec, size_t(c.section)) : engageSpots(bf, w, *rec, 5))
+            for (const float off : {glm::pi<float>(), 2.0f, -2.0f, 1.4f, -1.4f, 1.1f, -1.1f}) tries.emplace_back(at, yaw + off);
+        for (const auto& [at, turned] : tries) {
+            place(w, at, turned);
+            for (int i = 0; i < 20; ++i) w.tick({});
+            if (w.player().state().state != game::State::Idle) continue;
+            w.tick(use);
+            if (w.player().state().state != game::State::Use) continue; // not engaged turned this way from here
+            EXPECT_TRUE(w.player().state().clip.starts_with("engagement_")) << w.player().state().clip;
+            EXPECT_EQ(w.insertedIn(c.portable), 0) << "not before she is there";
+            std::string clip;
+            float at30 = 0;
+            for (int i = 0; i < 400 && w.insertedIn(c.portable) == 0; ++i) {
+                w.tick({});
+                clip = w.player().state().clip, at30 = w.player().state().clipTime * 30.0f;
+            }
+            EXPECT_EQ(w.insertedIn(c.portable), c.into);
+            EXPECT_TRUE(clip.starts_with("hosted:")) << "in during her insert clip, not " << clip;
+            EXPECT_GT(at30, 20.0f) << "at its event 0x4D";
+            EXPECT_GT(std::abs(std::remainder(w.player().state().yaw - turned, 2 * glm::pi<float>())), 0.3f) << "turned";
+            walked = true;
+            break;
+        }
+        EXPECT_TRUE(walked) << "no spot engaged the receptacle turned off it";
     }
-    EXPECT_TRUE(walked) << "no spot engaged the calendar turned off it";
+}
+
+// Pose type 2 (0x703B50 [O decomp]), the one record that has it: Kali's crown (`sa_pt_kalis_crown`, l2_puzzleroom 2966, its gem
+// 2985 sits in it from the start; the crown has no script, so ours never engages it). The stand point is her nearest
+// point of the crown's collision with the crown's origin projected along that face, 126.4 (record +0x34 as a float) out
+// along the face normal, facing into the face: from four sides, 126.4 out of the crown's boxes, level with the origin
+// along the face, facing the crown.
+TEST(ProgressionReal, PoseType2StandsOffTheContactFace) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l2_puzzleroom");
+    auto& w = *wp;
+    const auto crown = physics::loadObjectPhysics(cdc::parseDrm(*bf.read("pc-w\\sa_pt_kalis_crown.drm")));
+    const physics::Engagement* rec = nullptr;
+    for (const auto& set : crown.engagements)
+        for (const auto& e : set.records)
+            if (e.kind == 5) rec = &e;
+    ASSERT_TRUE(rec);
+    ASSERT_EQ(rec->poseType, 2);
+    EXPECT_NEAR(std::bit_cast<float>(rec->poseMarker), 126.42f, 0.01f);
+    const formats::Intro* in = nullptr;
+    const auto unit = formats::parseUnit(*game::loadUnitData(bf, "l2_puzzleroom").drm);
+    for (const auto& i : unit.intros)
+        if (i.uniqueId == 2966) in = &i;
+    ASSERT_TRUE(in);
+    const glm::mat4 frame = glm::translate(glm::mat4(1), vec3(in->position[0], in->position[1], in->position[2])) *
+                            glm::rotate(glm::mat4(1), in->rotation[0], {1, 0, 0}) * glm::rotate(glm::mat4(1), in->rotation[1], {0, 1, 0}) *
+                            glm::rotate(glm::mat4(1), in->rotation[2], {0, 0, 1});
+    const vec3 o(frame[3]);
+    // the distance of a point to the crown's solid boxes (horizontal, at the box centre's height)
+    const auto boxDistance = [&](vec3 at) {
+        float best = 1e30f;
+        for (const auto& prim : crown.prims) {
+            if (prim.kind != physics::PrimKind::Box || !prim.solid() || prim.segment < 0 || size_t(prim.segment) >= crown.segments.size()) continue;
+            const glm::mat4 box = frame * crown.segments[size_t(prim.segment)] * glm::translate(glm::mat4(1), prim.pos) * glm::mat4_cast(prim.rot);
+            const vec3 q(glm::inverse(box) * glm::vec4(at.x, at.y, box[3].z, 1));
+            best = std::min(best, glm::length(q - glm::clamp(q, -prim.size * 0.5f, prim.size * 0.5f)));
+        }
+        return best;
+    };
+    for (const float a : {0.0f, 1.5f, 3.1f, -1.6f}) {
+        SCOPED_TRACE(a);
+        place(w, o + 400.0f * vec3(std::cos(a), std::sin(a), 0), a);
+        const auto pose = w.usePose(&crown, frame, *rec);
+        ASSERT_TRUE(pose);
+        EXPECT_NEAR(boxDistance(pose->pos), 126.42f, 1.0f) << "out of the face";
+        const vec2 face(std::cos(pose->yaw), std::sin(pose->yaw)), side(-face.y, face.x);
+        EXPECT_NEAR(glm::dot(vec2(pose->pos - o), side), 0.0f, 1.0f) << "the origin projected along the face";
+        EXPECT_GT(glm::dot(face, glm::normalize(vec2(o - pose->pos))), 0.99f) << "facing the crown";
+    }
 }
 
 // l4_traprooms seal 5701 (ca_ani_traproom_seal_b): four kind-5 records, one per key (segments 11-14 need the dark,
