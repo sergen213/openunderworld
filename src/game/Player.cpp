@@ -475,7 +475,7 @@ vec3 Player::slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) c
         // the next (OU-PLY-012).
         // One-sided (kSweepOneSided, tru.exe 0x461640 COLLIDE_SegmentTriangleOneSided's rule): a face met from behind does not stop her; the ch01 roll
         // under the bedroom's leaning beam passes its south and end faces (965 / 966, 907) from behind as in the game.
-        const auto hit = col_.sweepCapsule(a, b, t_.radius, delta, collision::kSolidMask,
+        const auto hit = col_.sweepCapsule(a, b, t_.radius, delta, collision::kLaraMask,
                                            collision::kSweepSkipLeaving | collision::kSweepOneSided);
         vec3 n = hit ? hit->normal : vec3(0);
         if (horizontalNormals) n.z = 0;

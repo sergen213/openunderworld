@@ -1,0 +1,180 @@
+{
+ "version": 1,
+ "name": "ch01_hall_molding_back_jump",
+ "chapter": "01 Prologue: the bedroom hall's molding climb after the ring door (docs/matrix/01_prologue.md C01-09)",
+ "walkthrough": "https://tombraiders.net/stella/walks/TR8walk/00prologue.html",
+ "note": "l3_bedroom_hall as chapter 0: running jump over the burning pit onto molding 965, shimmy left, jump up to 966, shimmy, drop to 967, shimmy to its west end, then lean back and jump back to the floor beyond the pit. The invisible chest guard ma_uo_pushblock_collision_helper 4365 (oflags 0xD0800470, no bit 0x08) stands across that jump; tru.exe's player collision ignores it (0x48D590), so she lands on the floor and walks on (OU-PLY-019).",
+ "level": "l3_bedroom_hall",
+ "level_chapter": 0,
+ "spawn": [
+  -6050,
+  -10760,
+  1745,
+  65
+ ],
+ "steps": [
+  {
+   "step": "jump_pit",
+   "input": [
+    "0 forward 1",
+    "0.05 jump 1",
+    "0.3 jump 0",
+    "0.3 forward 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 965
+    }
+   ]
+  },
+  {
+   "step": "shimmy_left",
+   "input": [
+    "0 right -1"
+   ],
+   "duration": 4,
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 965
+    }
+   ]
+  },
+  {
+   "step": "jump_up",
+   "input": [
+    "0 right 0",
+    "0.4 forward 1",
+    "0.45 jump 1",
+    "0.6 jump 0",
+    "0.7 forward 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 966
+    }
+   ],
+   "fixtures": [
+    {
+     "camera": [
+      0,
+      -10
+     ]
+    }
+   ],
+   "note": "[I] harness: the camera turned toward the wall so Forward climbs up to 966"
+  },
+  {
+   "step": "shimmy_left2",
+   "input": [
+    "0 forward 1"
+   ],
+   "duration": 8,
+   "until": {
+    "probe": "player.pos.y",
+    "min": -8150
+   },
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 966
+    }
+   ]
+  },
+  {
+   "step": "drop",
+   "input": [
+    "0 forward 0",
+    "0.3 drop 1",
+    "0.5 drop 0"
+   ],
+   "duration": 3,
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 967
+    }
+   ]
+  },
+  {
+   "step": "shimmy_left3",
+   "input": [
+    "0 forward 1"
+   ],
+   "duration": 5,
+   "expect": [
+    {
+     "probe": "player.ledge",
+     "eq": 967
+    },
+    {
+     "probe": "player.pos.y",
+     "max": -7200,
+     "note": "the molding's west end (-7257)"
+    }
+   ]
+  },
+  {
+   "step": "back_jump",
+   "input": [
+    "0 forward 0",
+    "0 right -1",
+    "0.9 jump 1",
+    "1.1 jump 0",
+    "1.5 right 0"
+   ],
+   "duration": 4,
+   "expect": [
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "player.grounded",
+     "eq": true
+    },
+    {
+     "probe": "player.pos.x",
+     "max": -6800,
+     "note": "Wine: the same arc lands at x -6886 (OU-PLY-019)"
+    },
+    {
+     "probe": "player.pos.z",
+     "min": 1700,
+     "max": 1800,
+     "note": "on the floor beyond the pit (1743), not in it (kill plane 468)"
+    }
+   ]
+  },
+  {
+   "step": "continue",
+   "plan": [
+    "go -7300 -7270 60"
+   ],
+   "duration": 6,
+   "expect": [
+    {
+     "probe": "player.dead",
+     "eq": false
+    },
+    {
+     "probe": "player.grounded",
+     "eq": true
+    },
+    {
+     "probe": "player.pos.x",
+     "max": -7200
+    },
+    {
+     "probe": "player.pos.z",
+     "min": 1700,
+     "max": 1800
+    }
+   ]
+  }
+ ]
+}

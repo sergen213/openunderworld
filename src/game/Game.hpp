@@ -645,6 +645,33 @@ struct MarkupProfile {
     std::vector<std::unique_ptr<std::vector<uint16_t>>> bitStore;
 };
 
+// The collision as Lara meets it: every query defaults to collision::kLaraMask (objects only with ObjectBase oflags bit
+// 0x08: tru.exe's pair filters for her class-7 proxy, 0x48D590 against object classes 1 / 6 and 0x48D700 against class 3,
+// all test that bit).
+class LaraCollision {
+public:
+    using Hit = collision::Hit;
+    explicit LaraCollision(const collision::CollisionMesh& m)
+        : mesh(m), markup(m.markup), dynamics(m.dynamics), faces(m.faces), vertices(m.vertices) {}
+    operator const collision::CollisionMesh&() const { return mesh; }
+    std::optional<Hit> raycast(vec3 o, vec3 d, float max, uint8_t mask = collision::kLaraMask) const { return mesh.raycast(o, d, max, mask); }
+    std::optional<Hit> groundProbe(vec3 p, float drop, uint8_t mask = collision::kLaraMask) const { return mesh.groundProbe(p, drop, mask); }
+    std::optional<Hit> sweepSphere(vec3 c, float r, vec3 d, uint8_t mask = collision::kLaraMask) const { return mesh.sweepSphere(c, r, d, mask); }
+    std::optional<Hit> sweepCapsule(vec3 a, vec3 b, float r, vec3 d, uint8_t mask = collision::kLaraMask, uint8_t flags = 0) const {
+        return mesh.sweepCapsule(a, b, r, d, mask, flags);
+    }
+    std::optional<Hit> closestPoint(vec3 p, float max, uint8_t mask = collision::kLaraMask) const { return mesh.closestPoint(p, max, mask); }
+    std::vector<Hit> overlapCapsule(vec3 a, vec3 b, float r, uint8_t mask = collision::kLaraMask) const { return mesh.overlapCapsule(a, b, r, mask); }
+    std::optional<Hit> playerRay(vec3 o, vec3 d, float max, bool front = false) const { return mesh.playerRay(o, d, max, front); }
+    std::optional<Hit> playerRayOneSided(vec3 o, vec3 d, float max) const { return mesh.playerRayOneSided(o, d, max); }
+    vec3 faceNormal(uint32_t f) const { return mesh.faceNormal(f); }
+    const collision::CollisionMesh& mesh;
+    const decltype(collision::CollisionMesh::markup)& markup;
+    const decltype(collision::CollisionMesh::dynamics)& dynamics;
+    const decltype(collision::CollisionMesh::faces)& faces;
+    const decltype(collision::CollisionMesh::vertices)& vertices;
+};
+
 class Player {
 public:
     Player(const collision::CollisionMesh& col, const AnimLibrary& anims, Tuning tuning = defaultTuning());
@@ -1058,7 +1085,7 @@ private:
     const glm::mat4* ropeBody(int32_t uid) const; // the first collider frame of object `uid` the rope can meet, null none
     void land(vec2 move);
 
-    const collision::CollisionMesh& col_;
+    const LaraCollision col_; // her queries meet objects with oflags bit 0x08 only (LaraCollision)
     const AnimLibrary& anims_;
     const std::vector<collision::Dynamic>* ropeSolids_ = nullptr; // setRopeSolids
     Tuning t_;
@@ -2228,7 +2255,7 @@ private:
     // One per collision().dynamics entry: owner, model segment and its bind frame, hinge (-1 = posed by script()),
     // uber section (-1 = the object's own model: posed by its joint / script; else that section's model, posed by the
     // section's joint and clip).
-    struct ObjectCollider { int32_t uid; int segment; int hinge; glm::mat4 intro, frame; int section = -1; int jaw = 0; };
+    struct ObjectCollider { int32_t uid; int segment; int hinge; glm::mat4 intro, frame; int section = -1; int jaw = 0; bool instance = false; };
     // Linked sliding bodies (Objects.cpp linkedJaws; ca_rb_crusher_slim): uid -> each model's slide axis in model space;
     // the joint position (script::Object::Joint) moves model k along axis k.
     std::map<int32_t, std::array<vec3, 2>> jaws_;

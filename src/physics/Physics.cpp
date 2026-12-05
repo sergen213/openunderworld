@@ -289,11 +289,14 @@ std::optional<RagdollDef> loadRagdoll(const cdc::Drm& d) {
     return def;
 }
 
-std::shared_ptr<const collision::CollisionMesh> solidShape(const ObjectPhysics& o, int segment) {
+std::shared_ptr<const collision::CollisionMesh> solidShape(const ObjectPhysics& o, int segment, bool instance) {
     auto shape = std::make_shared<collision::CollisionMesh>();
-    const uint8_t mask = kObjectMask | (o.oflags & 2 ? kCameraObjectMask : 0) | (o.oflags & 8 ? kSightObjectMask : 0);
+    const uint8_t mask = (instance ? (o.oflags & 0x10 ? kObjectMask : 0) : kObjectMask) | (o.oflags & 2 ? kCameraObjectMask : 0) |
+                         (o.oflags & 8 ? kSightObjectMask : 0);
+    if (!mask) return nullptr;
     for (const auto& p : o.prims) {
         if (p.segment != segment || !p.solid()) continue;
+        if (instance && p.kind == PrimKind::Sphere && p.head[2] == 2) continue; // 0x496CB0 skips these spheres
         // ponytail: spheres/capsules as their bounding boxes; exact shapes when a curved prim must block precisely.
         const vec3 size = p.kind == PrimKind::Box      ? p.size
                           : p.kind == PrimKind::Sphere ? vec3(2 * p.radius)
