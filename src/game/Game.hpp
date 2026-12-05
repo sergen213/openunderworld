@@ -772,6 +772,8 @@ public:
     // and the input locked, then Idle. launch: airborne at `vel` (units/s) playing `clip` (an evasive jump, thrown by a
     // blast); she lands as from any fall. setEncumbered: PlayerState::encumbered.
     void act(std::string_view clip, State st, bool mirror = false);
+    // The playing clip's anim layer blend (PlayerState::blendClips / blendWeights): `clips` the further sub-layers, `weights` one per sub-layer.
+    void setBlend(std::vector<std::string> clips, std::vector<float> weights) { s_.blendClips = std::move(clips), s_.blendWeights = std::move(weights); }
     void launch(vec3 vel, std::string_view clip);
     void step(vec3 delta, float dt); // a ground move by `delta` with her collision (closing on a melee target)
     void setEncumbered(bool e) { s_.encumbered = e; }
@@ -1902,6 +1904,7 @@ private:
     int32_t meleeId(const Damageable* t) const; // MeleeState::target of a target, and back
     Damageable* meleeFind(int32_t id) const;
     void pickUp(script::Object& o);          // carryPortables' pick-up, with the portable's hosted clip
+    void pickupBlend(const script::Object& o, const PortableDef& def); // 0x76CE90: the pick-up pattern's weights by its height
     void releaseHeld(vec3 vel, bool thrown); // the carried portable becomes a loose body moving at `vel`
     vec3 handsPoint() const;                 // between her hands (world): where she holds a carried portable
     vec3 heldPoint() const;                  // the carried portable's place: her hands, stopped by the level

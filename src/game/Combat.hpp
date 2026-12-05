@@ -515,6 +515,23 @@ struct PortableDef {
     float lockNearDist = 632.111f, lockAimDist = 2528.45f, lockNearSpeed = 53.7295f, lockSpeed = 53.7295f;
     std::map<std::string, std::string, std::less<>> hosted; // "hosted_throw" -> "hosted:2468"
     std::map<std::string, std::vector<std::pair<int, int>>, std::less<>> events;
+    // Lara's carry states' clips with it (tru.exe 0x75C790, chart action 220 PreAnimEntry): the state's property 213 (type 0x21, a key: 3 pick
+    // up, 6 insert, 7 insert high, 8 remove ...) looked up in portable data +0x1C / +0x20 (`table[0]`) or, where the state's
+    // property 2200 is set (the swim states), +0x24 / +0x28 (`table[1]`): 8-byte entries {u16 key, u16 kind (1), u16 index, u16};
+    // the state then plays that request (0x783470 ChartRuntime_EnterAnim -> 0x444BA0: kind 1 = the portable's animation pattern
+    // `index`). Here: key -> the pattern's clips (hosted names, first = sub-layer 0) and its blend type; the pick-up patterns
+    // blend hosted_pickup / _mid / _high (type 21) by 0x76CE90's height parameter (World::pickupBlend).
+    struct StateClip {
+        std::string clip;
+        std::vector<std::string> partners;
+        uint8_t blendType = 0;
+    };
+    std::map<uint16_t, StateClip> table[2];
+    int pickupMarker = -1; // +0xC: the HInfo marker 0x76CE90 measures its height at (-1: the instance's origin)
+    const StateClip* stateClip(bool swim, uint16_t key) const {
+        const auto it = table[swim].find(key);
+        return it == table[swim].end() ? nullptr : &it->second;
+    }
     const std::string* clip(std::string_view name) const {
         const auto it = hosted.find(name);
         return it == hosted.end() ? nullptr : &it->second;

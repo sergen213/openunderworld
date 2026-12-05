@@ -4310,3 +4310,28 @@ TEST(ProgressionReal, ShipSinkingHallDoorOpensOnItsHallway) {
     EXPECT_EQ(o->state, 2) << "open";
     EXPECT_GT(most, 100.0f) << "the leaves' collision moved with the opening clip";
 }
+
+// The carry states' clips come from the portable's request tables (tru.exe 0x75C790: chart property 213 looked up in portable
+// data +0x1C, swimming +0x24; kind 1 = its animation pattern), not from the clip names: the sceptre weight inserts with
+// hosted_insert_sceptor, the poles have a high insert, the pick-ups blend three clips by height (0x76CE90).
+TEST(ProgressionReal, PortableStateClipsComeFromItsTables) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto wp = receptacleWorld(bf, "l4_ballcourt");
+    auto& w = *wp;
+    const auto clip = [&](const char* object, bool swim, uint16_t key) {
+        const auto* d = w.portableDef(object);
+        const auto* c = d ? d->stateClip(swim, key) : nullptr;
+        return c ? c->clip : std::string();
+    };
+    EXPECT_EQ(clip("ca_pt_scepter_weight", false, 6), "hosted_insert_sceptor");
+    EXPECT_EQ(clip("ca_pt_pole_a", false, 6), "hosted_insert");
+    EXPECT_EQ(clip("ca_pt_pole_a", false, 7), "hosted_insert_high");
+    EXPECT_EQ(clip("ca_pt_key_headdress", false, 7), "");
+    EXPECT_EQ(clip("ca_pt_key_headdress", true, 6), "hosted_swim_insert");
+    const auto* pole = w.portableDef("ca_pt_pole_a");
+    ASSERT_TRUE(pole && pole->stateClip(false, 3));
+    EXPECT_EQ(pole->stateClip(false, 3)->clip, "hosted_pickup");
+    EXPECT_EQ(pole->stateClip(false, 3)->partners, (std::vector<std::string>{"hosted_pickup_mid", "hosted_pickup_high"}));
+    EXPECT_EQ(pole->stateClip(false, 3)->blendType, 21);
+}
