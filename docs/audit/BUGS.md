@@ -91,8 +91,9 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Fixed (agent/PrologueFx13 9e2f5af; relative size keys def `+0x88 & 8`; smoke median 278 vs 298–320, flames 136–222 vs 131–175) | pre-existing | — |
 | OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Fixed (agent/PrologueFx13; points with translation w = 0 dropped l3_bedroom_hall's offset, so 50089 / 50099 burnt 449 units off, in front of the columns; Wine emitter census: all 435 point-set instances live, at the relocated points) | pre-existing | — |
 | OU-REN-017 | render | 1–2 px particle sprites (fire sparks) cover different pixels on OpenGL and Vulkan | Open (agent/PrologueFx13; bedroom golden frame: sprite dumps byte-equal, 25 pixels differ by > 80 /255, PSNR 46.7 dB) | pre-existing (exposed by OU-REN-014) | — |
-| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Open (agent/PrologueFx13; draw state, flame counts and screen filters match tru.exe; ours' pulse comes from the unit's flickering lights amplified by saturated bloom; tru.exe's per-frame swing not yet measured [U]) | pre-existing | — |
+| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Not a bug (agent/PrologueFx13; draw state, flame counts and screen filters match tru.exe; the pulse is the unit's flickering lights, which tru.exe pulses identically: Wine s12 light reads) | pre-existing | — |
 | OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; carrier lists tied to their particle and gated by the view as in 0x537E90 / 0x540B80 (Wine s7), point sets ungated as in tru.exe; sparks alive tru / ours: corridor end 69 / 132, stair 82 / 371, bed floor 486 / 458, strip 55 / 444; rest needs tru.exe's in-unit cell culling) | pre-existing (exposed by OU-REN-014) | — |
+| OU-REN-020 | render | Flickering lights flickered at 1 / rate instead of rate times per second | Fixed (agent/PrologueFx13; phase = frac(s · rate) as 0x50A500; `OriginalShading.FlickerRateMultipliesTheClock`) | pre-existing | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -642,8 +643,10 @@ Open · pre-existing.
   filters tru 392–402, ours 390–400). Left [U]: what drives ours' frame-to-frame brightness (bloom / filter strength per frame).
 - Per frame (ours, frames 480–540): filters steady and saturated (blur sum 8.1 → 4, bloom amount 4.1 → 2). With `--fx off`
   the crop alternates grey 32.3 / 27.7 every 30 frames: the unit's flickering lights (0x50A500 curves), amplified by the bloom.
-  tru.exe's swing is unmeasured: the Wine shots are stale (3 distinct frames of 8). Next: its PCRenderLight intensities per frame.
-- Status · Origin: Open · pre-existing.
+  tru.exe does the same [O]: Wine s12 memory reads of its 32 cdc::PCRenderLight objects: clock offset `+0xF0` 0 on all, rate 1
+  per second, curve 0.667–1.0, clock = device milliseconds (0x509190 `+0xFA4C`), so its lights pulse together once a second too.
+  The "steady" Wine series was stale screenshots (3 distinct frames of 8).
+- Status · Origin: Not a bug · pre-existing (the pulse is tru.exe's own light flicker).
 
 **OU-REN-019 Prologue fire sparks: too many away from the corridor end** (agent/PrologueFx13, 2026-12-05)
 - Repro: OU-REN-018's command at the stair / bed floor / rubble strip spots (EFFECTS.md "Runtime comparison").
@@ -669,6 +672,16 @@ Open · pre-existing.
 - Status · Origin: Partly fixed · pre-existing (exposed by OU-REN-014).
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
+
+**OU-REN-020 Flickering lights: rate used as a period** (agent/PrologueFx13, 2026-12-06)
+- Area: render / lights. Found while reading 0x50A500 PCRenderLight_GetFlickerIntensity for OU-REN-018.
+- Expected [O]: intensity × curve[frac(ms · 0.001 · DTP `+0x420` + light `+0xF0` ms)]: `+0x420` is a rate (constant 0x8416D0 = 0.001,
+  `fmul [esi]`).
+- Actual: ours used frac(s / `+0x420`). Same result at rate 1 (the prologue); 58 of the 106 flickering lights in the 82 units have
+  rate 0.5–8, which flickered up to 64× too slow or too fast.
+- Fix: `render::original::fillLights` multiplies; `scene::Light::flickerRate` (was flickerPeriod). Test:
+  `OriginalShading.FlickerRateMultipliesTheClock`.
+- Status · Origin: Fixed · pre-existing.
 
 **OU-VK-001 `game_vulkan_rt_smoke` hangs the GPU**
 - Repro: `ctest -R game_vulkan_rt_smoke` = `ou-game --renderer vulkan --preset enhanced --shaders original --rt shadows
