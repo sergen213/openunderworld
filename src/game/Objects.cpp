@@ -2548,9 +2548,11 @@ World::Engaged World::engaged() {
     const auto consider = [&](int32_t uid, int section, const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e,
                               const std::vector<glm::mat4>* skin = nullptr) {
         if (!admits(e) || !engagesAt(p, frame, e, skin)) return false;
-        const vec2 at = vec2(recordFrame(p, frame, e, skin)[3]) - vec2(s.pos);
+        const vec3 origin(recordFrame(p, frame, e, skin)[3]);
+        const vec2 at = vec2(origin) - vec2(s.pos);
         const float most = std::max(glm::dot(at, at), glm::dot(bestAt, bestAt));
-        if (!best.uid || score(at, most) < score(bestAt, most)) best = {uid, section, &e}, bestAt = at;
+        if (!best.uid || score(at, most) < score(bestAt, most))
+            best = {uid, section, &e, origin, glm::mat3(frame) * glm::mat3(p.frame(0).value_or(glm::mat4(1)))}, bestAt = at;
         return true; // the instance's first engaging record, whether it won or not
     };
     for (const auto& o : script_.objects()) {
@@ -2579,6 +2581,24 @@ World::Engaged World::engaged() {
         }
     }
     return best;
+}
+
+// tru.exe 0x70E3B0 Player_UpdateHelperObject on the scan's pick (0x719520 Lara_FindEngagementRecord, every frame from 0x7228E0 Lara_Update): the icon object of the
+// engaged record (+0x54) at the record frame's origin + its +0x58 offset (turned by the instance's segment 0 when +0x64), none while the
+// engaged instance is the one in use (tracker +0x12C, state property 0x5AA: 0x7682F0) or "Meta Icons" is off (0x70CC50 PlayerHelperObject_Spawn on game state
+// +0x3EFB0). The born icon takes the instance's rotation [O Wine] and its glow sits (0, 0, 90) up in that frame (fx_saving_grab_prompt glows 0 / 1).
+// [I] the states: ours has no chart property 0x5AA nor tru's per-state sensor shapes; the scan runs on the ground and swimming
+// states that move her freely (and can press Interact), "in use" is a Use / Block / Melee clip or the walk-up to a switch.
+void World::updatePrompt() {
+    prompt_ = {};
+    const State st = player_.state().state;
+    static constexpr State kScan[] = {State::Idle, State::Walk, State::Run, State::Stop, State::Turn, State::Crouch,
+                                      State::SwimTread, State::SwimSurface, State::SwimUnder};
+    if (!script_.experience().metaIcons || pendingUse_.uid || std::ranges::find(kScan, st) == std::end(kScan)) return;
+    const Engaged e = engaged();
+    if (!e.record || !e.record->iconObject) return;
+    const vec3 at = e.origin + (e.record->iconLocal ? e.turn * e.record->iconOffset : e.record->iconOffset);
+    prompt_ = {e.uid, e.record->iconObject, at + e.turn * vec3(0, 0, 90)};
 }
 
 std::vector<vec3> World::engagementCentres(int32_t uid, int kind) {

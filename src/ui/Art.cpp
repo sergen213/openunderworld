@@ -90,6 +90,8 @@ std::optional<Art> loadArt(const cdc::BigfileSet& bigfile, std::string* why) {
     if (auto pda = bigfile.read("pc-w\\g_pda.drm")) add(cdc::parseDrm(std::move(*pda)), kPdaFirst, kPdaLast);
     // The field camera's viewfinder (pc-w\g_binoculars.drm texture 649, 1024 x 512); optional.
     if (auto b = bigfile.read("pc-w\\g_binoculars.drm")) add(cdc::parseDrm(std::move(*b)), kViewfinder, kViewfinder);
+    // The interaction icon (pc-w\fx_saving_grab_prompt.drm textures 344 / 345); optional.
+    if (auto b = bigfile.read("pc-w\\fx_saving_grab_prompt.drm")) add(cdc::parseDrm(std::move(*b)), kPromptPad, kPromptHand);
     std::stable_sort(list.begin(), list.end(), [](const Pending& a, const Pending& b) { return a.h > b.h; });
     // Shelf packing, tallest first.
     struct Place { int x, y; };

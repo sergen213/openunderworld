@@ -432,6 +432,10 @@ public:
     // GAME OPTIONS > HELPER BUTTONS shown: the grapple's helper button over that marker, locals.bin 363 (the grapple
     // placeholder U+1800 alone, expanded through Canvas::prompts to the bound key / pad icon); empty: none.
     std::string grappleButton;
+    // The interaction icon (tru.exe: object 52 fx_saving_grab_prompt's glow over the engaged object, docs/formats/UI.md §11), set each
+    // frame: centre and diameter in pixels, opacity (the glow's camera-distance band), `pad` the Y icon (texture 344) else the hand (345).
+    struct Prompt { float x = 0, y = 0, size = 0, alpha = 1; bool pad = false; };
+    std::optional<Prompt> prompt;
 
 private:
     HudState s_, prev_;

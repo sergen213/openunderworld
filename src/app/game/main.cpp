@@ -3986,6 +3986,15 @@ int main(int argc, char** argv) {
             if (const auto target = world->grappleTarget(); target && !world->player().state().grappleUid)
                 if (const auto p = toScreen(c, world->fovDeg, w, h, target->pos)) hud.grapple = std::array{p->x, p->y};
             hud.grappleButton = menus.helperButtons ? std::string(strings->get(363)) : std::string(); // GAME OPTIONS > HELPER BUTTONS
+            // The interaction icon (docs/formats/UI.md §11): fx_saving_grab_prompt's glow, half-size 31 at any field of view (0x52B670 FX_BuildScreenSprite:
+            // NDC half-size 2 x 31 / z x 4/3), its depth bias -8000 keeps it in front of everything (drawn here over the scene [I: before the
+            // post-process in tru.exe]); camera-distance band 1580 / 0 fades it out closer than 1580.
+            hud.prompt.reset();
+            if (const auto& pr = world->prompt(); pr.uid)
+                if (const auto p = toScreen(c, world->fovDeg, w, h, pr.pos)) {
+                    const float z = glm::dot(pr.pos - c.position, glm::normalize(c.target - c.position));
+                    hud.prompt = ou::ui::Hud::Prompt{p->x, p->y, 2 * 2 * 31 * (4.0f / 3.0f) / z * float(h) / 2, std::min(1.0f, z / 1580.0f), padActive};
+                }
             if (world->fieldCamera() && menus.screen() == ou::ui::Screen::None) // the field camera's viewfinder, window-filling [I]
                 if (const auto* r = art->find(ou::ui::kViewfinder)) canvas.image(0, 0, 0, float(w), float(h), r->u0, r->v0, r->u1, r->v1, 0xFFFFFFFFu);
             if (menus.screen() == ou::ui::Screen::None) { // menus hide the HUD [O pause captures]

@@ -164,6 +164,10 @@ void Hud::draw(Canvas& c) const {
             put(c, reticle.x + reticle.pipX * r, reticle.y - reticle.pipY * r, 74, 0, 0, kWhite, kReticle * 0.3f, true);
         }
     }
+    if (prompt)
+        if (const AtlasRect* r = c.art ? c.art->find(prompt->pad ? kPromptPad : kPromptHand) : nullptr)
+            c.image(0, prompt->x - prompt->size / 2, prompt->y - prompt->size / 2, prompt->size, prompt->size, r->u0, r->v0, r->u1, r->v1,
+                    fade(kWhite, prompt->alpha));
     if (grapple) {
         put(c, (*grapple)[0], (*grapple)[1], 70, 0, 0, 0xE0FFFFFFu, kReticle * 0.6f, true); // [I] grapple target
         // the helper button just above the marker [I layout: not captured], drop-shadowed as the subtitles

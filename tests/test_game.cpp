@@ -5689,6 +5689,70 @@ TEST(GameReal, LaraPlaysInteractionClips) {
     }
 }
 
+// The interaction icon (docs/formats/UI.md §11, tru.exe 0x70E3B0 Player_UpdateHelperObject): fx_saving_grab_prompt over the record Lara engages.
+// tru.exe under Wine (InteractIcon13 s3 / s2): l3_main_bedroom switch 4525 — the icon instance at the switch + (-9.5, 0, 726.9)
+// (record +0x58 (-3, 0, 230) cm, world axes) from in front and from its +Y side, none from its -Y side; l1_baldrs_sideroom urn 94
+// (uber, `ar_pt_weightbreak_reward`) — at the urn + (0, 0, 237.1) (75 cm, local) from 150 to its -Y. The glow is 90 above that.
+TEST(GameReal, InteractionIconMarksTheEngagedObject) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    {
+        const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{-8581, -8297, 1767}, 2.965f})();
+        w->tick({});
+        const auto* sw = w->script().find(4525);
+        ASSERT_TRUE(sw);
+        const vec3 at = sw->pos;
+        const auto stand = [&](vec3 p, float yaw) {
+            if (const auto floor = w->collision().groundProbe(p + vec3(0, 0, 200), 600, 0x0F)) p.z = floor->point.z;
+            game::PlayerState s;
+            s.pos = p, s.yaw = yaw;
+            w->restore(s, yaw, -0.25f);
+            w->tick({});
+            return w->prompt();
+        };
+        auto pr = stand(at + vec3(130, 0, 0), glm::pi<float>()); // Wine xp: Lara 130 to its +X
+        ASSERT_EQ(pr.uid, 4525);
+        EXPECT_EQ(pr.object, 52) << "fx_saving_grab_prompt";
+        EXPECT_NEAR(pr.pos.x, at.x - 9.5f, 3.0f);
+        EXPECT_NEAR(pr.pos.y, at.y, 3.0f);
+        EXPECT_NEAR(pr.pos.z, at.z + 726.9f + 90.0f, 3.0f);
+        EXPECT_EQ(stand(at + vec3(141, 31, 0), glm::pi<float>()).uid, 4525) << "Wine xp2";
+        EXPECT_NE(stand(at + vec3(5, -247, 0), glm::half_pi<float>()).uid, 4525) << "Wine ym: none";
+        EXPECT_EQ(stand(at + vec3(700, 0, 0), glm::pi<float>()).uid, 0) << "out of range";
+        w->setHints(true, false);
+        EXPECT_EQ(stand(at + vec3(130, 0, 0), glm::pi<float>()).uid, 0) << "Meta Icons off";
+        w->setHints(true, true);
+        ASSERT_EQ(stand(at + vec3(130, 0, 0), glm::pi<float>()).uid, 4525);
+        game::Actions use;
+        use.interact = true;
+        bool used = false;
+        for (int i = 0; i < 120; ++i) {
+            w->tick(i == 0 ? use : game::Actions{});
+            if (w->player().state().state != game::State::Use) continue;
+            used = true;
+            EXPECT_EQ(w->prompt().uid, 0) << "in use, tick " << i;
+        }
+        EXPECT_TRUE(used);
+    }
+    {
+        const auto w = worldMaker(bf, "l1_baldrs_sideroom", game::Spawn{{4686, 4078, 2075}, 1.5708f})();
+        for (int i = 0; i < 20; ++i) w->tick({});
+        ASSERT_TRUE(w->objectOrigin(94));
+        const vec3 urn = *w->objectOrigin(94);
+        vec3 p = urn + vec3(16.5f, -150, 0);
+        if (const auto floor = w->collision().groundProbe(p + vec3(0, 0, 200), 600, 0x0F)) p.z = floor->point.z;
+        game::PlayerState s;
+        s.pos = p, s.yaw = glm::half_pi<float>();
+        w->restore(s, s.yaw, -0.25f);
+        w->tick({});
+        const auto& pr = w->prompt();
+        ASSERT_EQ(pr.uid, 94);
+        EXPECT_EQ(pr.object, 52);
+        EXPECT_NEAR(glm::length(glm::vec2(pr.pos - urn)), 0.0f, 3.0f);
+        EXPECT_NEAR(pr.pos.z, urn.z + 237.1f + 90.0f, 3.0f);
+    }
+}
+
 // The walk-up to a switch (docs/GAMEPLAY.md "Walking up to a switch"): further than the use record's 135 from its stand
 // point or facing away, Lara walks / turns there on lara.drm's engagement clips first, then plays the use clip.
 // tru.exe under Wine at l3_main_bedroom switch 4525 (lockstep chart traces, 60 Hz, press on tick 10), prologue frame:

@@ -222,3 +222,19 @@ No engaged record (out of the shapes, facing cone, line of sight, a carried obje
 `0x6F3C60` Engagement_TestRecord), the object in use (`+0x12C`), the toggle off, the instance hidden. It belongs to Lara's
 update, so it is absent while Lara_Update does not run its scan (cinematics take her out of play [I]). Weapons drawn
 or combat do not hide it [I: no test in the path].
+
+### 11.5 Ours
+
+`physics::Engagement` reads +0x54 / +0x58 / +0x64 (`iconObject`, `iconOffset`, `iconLocal`). Each tick ends with
+`World::updatePrompt` (src/game/Objects.cpp): on the engaged record (`World::engaged`, which now also returns the record frame's origin
+and the instance's segment-0 rotation) with an icon object, `World::prompt()` gives the instance and the glow's world point
+(origin + offset, + (0, 0, 90) turned by the instance). `ou-game` projects it and `ui::Hud` draws texture 345 (344 when a pad is
+the last device) from the atlas (`ui::loadArt` adds fx_saving_grab_prompt.drm 344 / 345), 2 × 2 × 31 × (4/3) / depth × H / 2
+pixels across, opacity min(1, depth / 1580), over the scene (the depth bias −8000 puts it in front of everything anyway).
+GAME OPTIONS > HELPER BUTTONS is the toggle (`World::setHints` → script `metaIcons`, uiexperienceadjustmentmenu 5).
+
+[I] Differences: tru.exe runs the scan in every state whose sensor list has an active category-3 shape and hides the icon by chart
+property 0x5AA; ours scans in Idle / Walk / Run / Stop / Turn / Crouch / the three free swim states and hides it during Use, Block and
+Melee clips and the walk-up to a switch. The stand-point and clearance refusals of `0x704730` Engagement_StartSwitchUse (`0x6F4740`, `0x6F3D40`) are
+not ported. Ours draws the icon after the post-process (no bloom on it). Test: `GameReal.InteractionIconMarksTheEngagedObject`
+(the Wine positions at switch 4525 and urn 94, out of range, behind the switch, Meta Icons off, during the use).

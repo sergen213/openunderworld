@@ -1414,13 +1414,26 @@ public:
         int32_t uid = 0;
         int section = -1;
         const physics::Engagement* record = nullptr;
+        vec3 origin{0};   // the record frame's origin (tracker +0xB0, 0x704730 Engagement_StartSwitchUse)
+        glm::mat3 turn{1}; // the instance's (an uber section's) rotation: segment 0's matrix, instance +0x90
     };
     Engaged engaged();
+    // The interaction icon now (0x70E3B0 Player_UpdateHelperObject, docs/formats/UI.md §11): the instance it marks, the icon object (record +0x54,
+    // 52 fx_saving_grab_prompt) and where its glow is drawn (the icon instance + its glow's (0, 0, 90) in that instance's frame); uid 0 none.
+    // Set at the end of each tick.
+    struct Prompt {
+        int32_t uid = 0;
+        uint16_t object = 0;
+        vec3 pos{0};
+    };
+    const Prompt& prompt() const { return prompt_; }
     // The rope's pull on the Mounted grapple target she is braced against (Objects.cpp); true while it drives a joint.
     bool pullGrappled(const Actions& a);
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
     // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
+    Prompt prompt_;
+    void updatePrompt();
     struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; int section = -1; } pendingUse_; // section: an uber section's record
     // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
     std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e);
