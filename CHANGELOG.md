@@ -31,9 +31,10 @@ Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (G
 - Added: the interaction hand over things you can use (pots, urns, switches, pick-ups, item slots, push blocks), drawn
   as the original's own glow effect with its size and fade. GAME OPTIONS > HELPER BUTTONS turns it off; a gamepad shows
   the Y button.
-- Known issues: our swing on a few ropes is not yet measured against the original (OU-GRP-002); the stair and strip of
-  the prologue still spark more than the original (OU-REN-019); the hand can show in a few spots where the original
-  hides it (OU-UI-004).
+- Known issues: the grapple's swing period (about 3-4 % slower than the original's on the prologue hall and chapel
+  ropes) and the rope length after a roped jump (our rest height is about 70 units low) still differ from the original
+  (OU-GRP-002, OU-GRP-006); the stair and strip of the prologue still spark more than the original (OU-REN-019); the
+  hand shows over a few things the original hides it on (OU-UI-004).
 
 ## [0.63.0] - 2026-12-04
 
