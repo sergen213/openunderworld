@@ -597,6 +597,12 @@ add_library(ou_game_app STATIC src/app/game/main.cpp src/app/game/PlayProject.cp
 target_link_libraries(ou_game_app PUBLIC ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_project ou_video ou_audio ou_fx)
 add_executable(ou-game src/app/game/entry.cpp)
 target_link_libraries(ou-game PRIVATE ou_game_app)
+if(OU_BUILD_TESTS) # flag parsing of the project options: no game data or display needed (parseArgs runs first)
+  add_test(NAME game_project_flags COMMAND sh -c [=[
+    out=$("$0" --game-dir /nonexistent --project-watch 2>&1); [ $? != 0 ] && echo "$out" | grep -q -- '--project-watch needs --project' || { echo "$out"; exit 1; }
+    "$0" --help 2>&1 | grep -q -- '--no-project' || { echo "--help does not list --no-project"; exit 1; }
+    out=$("$0" --game-dir /nonexistent --no-project --project-watch 2>&1); echo "$out" | grep -q -- 'needs --project' || { echo "$out"; exit 1; }]=] $<TARGET_FILE:ou-game>)
+endif()
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp
                  tests/test_placement.cpp tests/test_project_mesh.cpp src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
