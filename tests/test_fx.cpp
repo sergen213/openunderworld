@@ -1430,3 +1430,28 @@ TEST(Fx, ClipEventSpansNewClipAtZeroAndWrappedObjectLoop) {
     EXPECT_EQ(fired(r, 0), 1);
     EXPECT_EQ(fired(r, 16), 0);
 }
+
+// OU-REN-016: l3_bedroom_hall point set 50099's points store translation w = 0; tru.exe 0x53F200 FX_StartPointSetInstance adds the unit
+// offset to them anyway (Wine stair capture: its flames burn at x = -7105, the relocated line), so the flames follow the unit offset.
+TEST(FxReal, PointSetFlamesFollowTheUnitOffset) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_bedroom_hall.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.id == 50099; });
+    ASSERT_NE(it, sets.end());
+    const glm::vec3 offset(449.2f, 49.5f, 23.9f); // the hall's relocation against l3_main_bedroom (tru: 10073 - 9623.8, ...)
+    fx::System s;
+    ASSERT_GT(s.startPointSet(*it, glm::translate(glm::mat4(1), offset), 1), 0);
+    render::Camera cam; // 1500 units in front of the line, looking +X at it (the fire defs only emit within ~8700 of the camera)
+    cam.position = {-8600, -9000, 2300};
+    for (int t = 0; t < 120; ++t) s.tick(cam.position);
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    ASSERT_FALSE(v.empty());
+    double x = 0;
+    for (const auto& q : v) x += q.pos[0];
+    // The points' x (-7551 / -7558) + the offset, not the raw x; the quads sit up to ~63 nearer the camera (depth bias -63).
+    EXPECT_NEAR(x / double(v.size()), -7555.0 + offset.x, 120.0);
+}

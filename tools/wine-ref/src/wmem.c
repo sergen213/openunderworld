@@ -196,6 +196,26 @@ int main(int argc, char** argv) {
         FILE* f = fopen(argv[4], "wb"); if (f) { fwrite(b, 1, got, f); fclose(f); }
         printf("dumped %lu\n", (unsigned long)got); free(b); return 0;
     }
+    if (!strcmp(argv[1], "emitters")) { // every particle emitter (type 1, 0x543DD0) on the prim update list 0xAE4D00 (+0 next, +0x10
+        // type, +8 instance): "emit effectobj instance-uid inst+0x14 inst+0x18 x y z em+0x24 em+0x28 em+0x34-rate em+0x12-life", the
+        // position being the instance's segment 0 (*(inst+0x90) + 0x30; point sets: their points' mean, 0x53F200).
+        DWORD pr = rd32(h, 0xAE4D00); int guard = 0;
+        while (pr && guard++ < 50000) {
+            unsigned char ty = 0; ReadProcessMemory(h, (void*)(pr + 0x10), &ty, 1, 0);
+            if (ty == 1) {
+                DWORD inst = rd32(h, pr + 8), mats = inst ? rd32(h, inst + 0x90) : 0;
+                float p[3] = {0}, rate = 0; if (mats) ReadProcessMemory(h, (void*)(mats + 0x30), p, 12, 0);
+                ReadProcessMemory(h, (void*)(pr + 0x34), &rate, 4, 0);
+                unsigned short eo = 0; short life = 0;
+                ReadProcessMemory(h, (void*)(pr + 0x18A), &eo, 2, 0); ReadProcessMemory(h, (void*)(pr + 0x12), &life, 2, 0);
+                printf("emit %u %ld %08lx %08lx %.0f %.0f %.0f %08lx %08lx %.4f %d\n", eo, inst ? (long)rd32(h, inst + 0x58) : 0L,
+                       inst ? (unsigned long)rd32(h, inst + 0x14) : 0UL, inst ? (unsigned long)rd32(h, inst + 0x18) : 0UL, p[0], p[1], p[2],
+                       (unsigned long)rd32(h, pr + 0x24), (unsigned long)rd32(h, pr + 0x28), rate, life);
+            }
+            pr = rd32(h, pr);
+        }
+        return 0;
+    }
     if (!strcmp(argv[1], "fx")) { // live effects (docs/formats/EFFECTS.md "Prologue effect inventory"):
         // the prim list 0xAE4D04 g_FxPrimList (+0x1C next, +0x10 type: 1 particle emitter (0x543DD0), 0x82 glow, 0x84 bolt,
         // 0x85 screen filter, ...; +8 owner instance; emitters +0x18A effect object id), one line per prim:

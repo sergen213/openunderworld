@@ -201,11 +201,14 @@ before the water surfaces), so refraction does not see the sea or earlier sprite
 Unit data (Level `+0x74` unitData) `+0x120` fxPointSets_120 u32 count, `+0x124` fxPointSets_124 → 0x70-byte records (l3_main_bedroom: 230): `+0x00` matrix
 (identity seen), `+0x40` name* ("FXPointSet50069", "fx_heat_haze50001"), `+0x44` id, `+0x58` eventListDtpId event-list DTP id,
 `+0x5C` cullDistance float (12642 / 9482; cull distance [U]), `+0x60` pointCount u32 point count (2 in all), `+0x64` → points, 0x50 bytes
-`{D3D row-major matrix, u8 0xFF, …}`. The event list (DTP rtype 34) is `{u32 GenericFXObject DTP id, records as the
+`{D3D row-major matrix, u8 0xFF, …}`; some points store the translation's w as 0 (l3_bedroom_hall 50089 / 50099):
+0x53F200 FX_StartPointSetInstance copies the point matrices into the instance's segments 1.. and adds the unit offset to
+`+0x30..+0x38` regardless, so the points sit at their translation + the unit offset (ours: w read as 1; OU-REN-016). The event list (DTP rtype 34) is `{u32 GenericFXObject DTP id, records as the
 object event list}`; the GenericFXObject (here fx_fire's 6702, its materials and textures) is bundled in the unit DRM.
 Records `cmd 3 (def, 1, 2)` run line emitters from point 0 (segment 1) to point 1 (segment 2); cmd 0xB starts a class-5
 screen filter ("Screen filters"). This is the burning-manor fire and heat haze of the prologue corridor (ours: `ou-game` starts
-every loaded unit's sets at birth, owner `0x40000000 | id` [I]; the exe's starter is not traced). fx_fire's own flame
+every loaded unit's sets at birth, owner `0x40000000 | id` [I]; in tru.exe all 435 point-set emitter instances of l3_main_bedroom +
+l3_bedroom_hall are live at every prologue spot measured, `wmem emitters`; the exe's starter is not traced). fx_fire's own flame
 defs are not in its birth list; it is the "Lara on fire" object (clips `fsfx_burn` / `fsfx_burst` = class-5 tints).
 
 Compared 2026-10-29 with the original (`screens/fxref/fire_rubble_close.png`, Wine; our view `--level
@@ -538,17 +541,22 @@ tru = ours + (9623.8, 331.0, −2977.4) in this unit). Particles in view within 
 | c1 | fire flicker filters 1 / 2 | started by the carriers of lists 6937 / 6935 / 6940 | none | started |
 | c1 | flames (fx_fire defs 0–3, 5–11, keys c8c8c8 / ffffff) | drawn median 131–141 / 155–175 | def 1 median 28, def 2 68 | def 1 144, def 2 222, def 3 136 |
 | stair (−8141, −7553, 1773) | rolling smoke (6945 def 0, keys 161617 → 0a0a0a) | ~105, drawn median 298–320 | 137, median 66 | 131, median 278 |
-| stair | pillar flames (lists 6938 / 6936, defs 33–40) | none near (−7460, −7770): tru's live flames sit ~600 units +x (−6867, −7794) | drawn, bright | drawn, bright and now bigger: which pillar sets burn when differs [U, OU-REN-016] |
-| stair | sparks (defs 26–29) | 63 in the pool from 5 emitters | none | ~490 in view: more carriers burn near the stair in ours [U, with OU-REN-016; tru also skips emitters whose instance is outside the view frustum, 0x540B80 → Camera_IsSphereInViewFrustum, not done] |
+| stair | pillar flames (l3_bedroom_hall lists 6936 / 6938, defs 33–40) | ~60 in the pool on the hall's door-side columns, hidden behind them (Wine `wmem emitters`: every set live) | drawn, bright | none in front of the columns: points with w = 0 now get the hall's offset (OU-REN-016 fixed) |
+| stair | sparks (defs 26–29) | 42 in view (63 in the pool) | none | ~600 in view (OU-REN-019) |
+| bed floor (−9069, −9735, 1592) | sparks / flames | sparks 419 in view; point-set flames 825 | none / small | sparks 1071 (OU-REN-019); flames, smoke, haze, ash present |
+| rubble strip (−8458, −10579, 1676) | sparks / door smoke | sparks 22; ma_uo_bedroom_door smoke (alpha ≤ 24) ~130 | none | sparks 720 (OU-REN-019); door smoke 66, alpha ≤ 25 |
 | stair | heat haze (def 31), ash (fx_falling_ash), lit smoke colour | size 382, ash 20 | 414, ash 18 | 401, ash 18: match |
 
-Pictures: Wine `PrologueFx13-wine/ref/s2/{c1,stair}.png` against ours `tmp-PrologueFx13/ours5/*.ppm` (work folder, not in git).
+Pictures: Wine `PrologueFx13-wine/ref/s2/{start,c1,stair}.png` against ours GL / Vulkan `tmp-PrologueFx13/pair_<spot>.png`
+(work folder, not in git); the Wine shots of the bed floor and strip are stale frames of the stair (the window did not
+redraw), so those two spots are compared by the pool only. The corridor end's rubble flames are drawn faint in ours
+although the same particles exist (OU-REN-018).
 At the s2 captures no fx_cine_fire particle is alive (pool census), so the rubble flames in tru.exe after the opening
 cinematic are point-set flames + sparks; "Fire pair" above (cinematic `collide` particles) holds only right after the fireball.
 Not measured: l3_bedroom_hall, l3_main_hall and the hall collapse (4358 / 4359): a `ref tpv` teleport into another unit
 leaves Lara outside the world in tru.exe (orange void); these need one `wmem goto` session per unit.
 Tools: `OU_FX_STATS=T1,T2,...` (ou-game: per tick T the live effects per owner / object / kind / def,
-`fx::System::inventory`), `OU_FX_SPRITES=N:path` (the N-th particle build's drawn sprites), `wmem fx` / `wmem dump` (tools/wine-ref).
+`fx::System::inventory`), `OU_FX_SPRITES=N:path` (the N-th particle build's drawn sprites), `wmem fx` / `wmem emitters` / `wmem dump` (tools/wine-ref).
 
 ## Weather [O unless marked]
 

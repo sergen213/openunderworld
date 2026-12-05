@@ -545,6 +545,9 @@ std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::stri
             for (uint32_t i = 0, cnt = rd<uint32_t>(as.data, r + 0x60); i < cnt && i < 64; ++i) {
                 if (pts->second.offset + 0x50 * (i + 1) > pd.size()) break;
                 std::memcpy(&m[0][0], pd.data() + pts->second.offset + 0x50 * i, sizeof m);
+                // Some points store translation w = 0 (l3_bedroom_hall 50089 / 50099): 0x53F200 FX_StartPointSetInstance adds the unit offset
+                // to +0x30..+0x38 as is, so w must not cancel the `world` translation (OU-REN-016: those flames burnt 449 units off).
+                m[3][3] = 1;
                 ps.segments.push_back(m);
             }
         }
