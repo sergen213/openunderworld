@@ -91,8 +91,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-015 | fx | Prologue flames and rolling smoke drawn about half the size of tru.exe's (sizes sit at the late keys) | Fixed (agent/PrologueFx13 9e2f5af; relative size keys def `+0x88 & 8`; smoke median 278 vs 298–320, flames 136–222 vs 131–175) | pre-existing | — |
 | OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Fixed (agent/PrologueFx13; points with translation w = 0 dropped l3_bedroom_hall's offset, so 50089 / 50099 burnt 449 units off, in front of the columns; Wine emitter census: all 435 point-set instances live, at the relocated points) | pre-existing | — |
 | OU-REN-017 | render | 1–2 px particle sprites (fire sparks) cover different pixels on OpenGL and Vulkan | Open (agent/PrologueFx13; bedroom golden frame: sprite dumps byte-equal, 25 pixels differ by > 80 /255, PSNR 46.7 dB) | pre-existing (exposed by OU-REN-014) | — |
-| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Open (agent/PrologueFx13; draw state matches (D3D9 trace); flame counts and screen filters steady and equal in both over time, yet ours' frame brightness pulses grey 62–93 where tru.exe stays 88–90 [U]) | pre-existing | — |
-| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; carrier lists now tied to their particle and gated by the view as in 0x537E90 / 0x540B80, point sets ungated as in tru.exe; drawn sparks: corridor end 137 / tru 82, stair 302 / 82, bed floor 432 / 486, strip 322 / 55) | pre-existing (exposed by OU-REN-014) | — |
+| OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Open (agent/PrologueFx13; draw state, flame counts and screen filters match tru.exe; ours' pulse comes from the unit's flickering lights amplified by saturated bloom; tru.exe's per-frame swing not yet measured [U]) | pre-existing | — |
+| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; carrier lists tied to their particle and gated by the view as in 0x537E90 / 0x540B80 (Wine s7), point sets ungated as in tru.exe; sparks alive tru / ours: corridor end 69 / 132, stair 82 / 371, bed floor 486 / 458, strip 55 / 444; rest needs tru.exe's in-unit cell culling) | pre-existing (exposed by OU-REN-014) | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -639,6 +639,9 @@ Open · pre-existing.
 - Ruled out [O]: flame spawn (tru 39–48 flames in view over 10 pool dumps, Wine s11, alpha sums steady; ours 67–83 over 9
   frames, steady; emission rates `+0x34` of all point-set emitters match tru.exe's histogram) and filter stacking (live class-5
   filters tru 392–402, ours 390–400). Left [U]: what drives ours' frame-to-frame brightness (bloom / filter strength per frame).
+- Per frame (ours, frames 480–540): filters steady and saturated (blur sum 8.1 → 4, bloom amount 4.1 → 2). With `--fx off`
+  the crop alternates grey 32.3 / 27.7 every 30 frames: the unit's flickering lights (0x50A500 curves), amplified by the bloom.
+  tru.exe's swing is unmeasured: the Wine shots are stale (3 distinct frames of 8). Next: its PCRenderLight intensities per frame.
 - Status · Origin: Open · pre-existing.
 
 **OU-REN-019 Prologue fire sparks: too many away from the corridor end** (agent/PrologueFx13, 2026-12-05)
@@ -654,13 +657,14 @@ Open · pre-existing.
 - Cause 2 [O 0x540B80]: an emitter whose instance was not seen emits nothing. Instances with a drawable use the drawn flag
   `+0x14 & 0x200` (0x5BBA90 sets, 0x5C0380 clears): Wine s7 finds it on 425 of 434 point-set instances also outside the view,
   so point sets are not gated (the first, frustum-on-everything gate of 6abc3c74 was wrong: it thinned the bed floor to 236).
-  The carriers' instances are gated by the view (ours: tick camera frustum, radius 0 [I]); tru.exe's sparks lie in view (s2:
-  81 / 82 at the corridor end, 78 / 82 at the stair, 437 / 486 at the bed floor).
-- Now (drawn sparks, GL = Vulkan): corridor end 137 (tru 82; over frames 480–720 85–263 in view, tru 25–173 over 10 dumps),
-  stair 302 (82), bed floor 432 (486), strip 322 (55). `Fx.TiedBirthListStopsWithItsParticle`,
+  The carriers' instances are gated [O s7]: their spark emitters carry `+0x24 & 0x20000` (no 0x80 bypass) and the drawn flag was
+  set on 3 of 6 in view, 0 of 11 out of view. Ours: tick camera frustum, radius 0 [I].
+- Now, sparks alive (tru whole pool / ours average of 333 samples): corridor end 69 (mean of 10 dumps) / 132, stair 82 / 371,
+  bed floor 486 / 458, strip 55 / 444. The corridor end's single frame rose 101 → 137 against 6abc3c74 because sets whose
+  centre is off screen emit again (point sets ungated, as tru.exe). `Fx.TiedBirthListStopsWithItsParticle`,
   `Fx.TiedListInstancesEmitOnlyInView`.
-- Left [U]: stair and strip 4–6× high; tru.exe's carrier instances are probably culled by cells / portals too (no in-unit
-  visibility in ours).
+- Left [U]: tru.exe leaves 3 of 6 in-view tied instances undrawn: scene cell / portal culling (cdc::SceneCellGroup cells, their
+  BSP and in-unit cdc::ScenePortal links, LEVELS.md "[U] cell BSP and portals"), not decoded, so not ported.
 - Status · Origin: Partly fixed · pre-existing (exposed by OU-REN-014).
 
 ### Vulkan, FSR, streaming (OU-VK, OU-STR)
