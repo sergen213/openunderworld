@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -67,6 +69,13 @@ private:
 // in both comes from the patch (InitPatchArchive 0x478930 adds at the front; the multi-FS lookup
 // 0x472B70 takes the first archive that has the file). The exe aborts without patch.000; we accept
 // installs without it.
+// Process-wide, opt-in rewrite of a read file's bytes (the editor's animation overrides: anim/AnimOverrides.hpp). Called by
+// BigfileSet::read on every successful read with the bigfile path and the bytes as stored; it may replace them (e.g. with
+// a patched raw DRM). Immutable once published; replaced as a whole; null (the game's state) leaves every read untouched.
+// Archive-level reads (Bigfile::read(record), asset catalogs) are not filtered. Called from any thread (unit streaming).
+using ReadFilter = std::function<void(std::string_view path, std::vector<uint8_t>& bytes)>;
+void setReadFilter(std::shared_ptr<const ReadFilter> filter);
+
 class BigfileSet {
 public:
     explicit BigfileSet(const std::filesystem::path& gameDir, uint32_t specMask = kSpecEnglish);

@@ -39,6 +39,7 @@ struct Clip {
     // 0x435E10 for an attach's alignment target (0x741130 -> 0x702D20: target = markup point - R(rot) x pos) [O].
     std::array<float, 3> alignPos{}, alignRot{};
     double durationSeconds() const { return double(keyCount) * timePerKey / kTimeUnitsPerSecond; }
+    bool operator==(const Clip&) const = default;
 };
 
 // Decodes a type-2 section payload. Throws cdc::FormatError on malformed or unsupported data.
@@ -65,6 +66,7 @@ struct AnimPattern {
     // +0x18: the crossfade window's motion mode, copied to every sub-layer channel's +0x64 (0x4428A0) and from there to
     // +0x60 by 0x441FB0 [O]; 0x43B870 moves her through the window by it (Chart.hpp Request::window).
     uint8_t window = 1;
+    bool operator==(const AnimPattern&) const = default;
 };
 std::vector<AnimPattern> animPatterns(const cdc::Drm& drm);
 

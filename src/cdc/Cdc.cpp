@@ -3,6 +3,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cstring>
 #include <fstream>
@@ -89,9 +90,18 @@ BigfileSet::BigfileSet(const std::filesystem::path& gameDir, uint32_t specMask) 
     archives_.emplace_back(gameDir / "bigfile.000");
 }
 
+namespace {
+std::atomic<std::shared_ptr<const ReadFilter>> g_readFilter;
+}
+void setReadFilter(std::shared_ptr<const ReadFilter> filter) { g_readFilter.store(std::move(filter)); }
+
 std::optional<std::vector<uint8_t>> BigfileSet::read(std::string_view path) const {
     for (const auto& a : archives_)
-        if (const auto r = a.find(path, specMask_)) return a.read(*r);
+        if (const auto r = a.find(path, specMask_)) {
+            auto bytes = a.read(*r);
+            if (const auto f = g_readFilter.load()) (*f)(path, bytes);
+            return bytes;
+        }
     return std::nullopt;
 }
 

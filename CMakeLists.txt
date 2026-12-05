@@ -363,11 +363,11 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_anim: skeletons, animation clips, pose sampling, CPU skinning (docs/formats/ANIMATION.md) ----
-add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp)
+add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp src/anim/AnimOverrides.cpp)
 target_include_directories(ou_anim PUBLIC src)
-target_link_libraries(ou_anim PUBLIC ou_cdc glm::glm)
+target_link_libraries(ou_anim PUBLIC ou_cdc glm::glm PRIVATE nlohmann_json::nlohmann_json) # nlohmann: AnimOverrides.cpp
 if(OU_BUILD_TESTS)
-  add_executable(ou_anim_tests tests/test_anim.cpp)
+  add_executable(ou_anim_tests tests/test_anim.cpp tests/test_anim_overrides.cpp)
   target_link_libraries(ou_anim_tests PRIVATE ou_anim ou_formats GTest::gtest_main)
   gtest_discover_tests(ou_anim_tests)
 endif()
