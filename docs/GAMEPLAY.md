@@ -2373,6 +2373,9 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     ground under her (T1387 / T291) — the rope she hangs on is as long as her distance then. Ours: one launch (the
     stick jump's 40.00 along + 49.97 up per frame, or the standing jump's), walk 300 units/s, "no ground" = none
     within 316 under her feet [I].
+    Roped and standing, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417..T1426:
+    `grapple_idle_lfoot` / `_rfoot` / `_turn` by condition 0x192 values 0x19E..0x1A1, the stick's world yaw minus the
+    heading to the target point, 0x7612D0) [I: +-45 / +-135 deg sectors, the rope's pivot as the target point].
   - Hanging free (S381): **Interact held + forward / back climbs / slides** (S391 -> S395 `grapple_rappel_free_ascend`
     / S392 -> S396 `_descend`; stick within 1 - sin 32.5 deg of the axis; 23.70 up / 41.09 down units per frame x the
     stick, +0x9E4 ropeClimbParam0 / +0x9E8 ropeClimbParam1; not while swung out past 40 deg, +0x9EC ropeClimbParam2; rope 553.1..longest). Without Interact the stick
@@ -2380,6 +2383,12 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     `grapple_rappel_free_rotate_left/right`, 3.5 deg per frame eased in over 50 frames, +0x9F4 ropeTurnRate / +0x9FC ropeTurnTime). **Jump leaps
     off** (S406, `grapple_rappel_free_jumpoff`): along her facing max(63.21, 0.45 x her horizontal speed), up max(47.41,
     0.85 x her vertical speed) per frame (0x73C640 PlayerGrapple_JumpOff case 734, +0xA48..+0xA54); Crouch lets go; Grapple again lets go.
+    Those rates move the rope (0x6A4A40 GrappleRope_UpdateLength takes +0xC0 x timeMult off the joint length each frame);
+    her body follows the length softly. Under Wine (l3_chapel ring 4744) Interact + back for 0.8 s drops her 611 while the
+    rope pays out 986, Interact + forward for 1 s raises her 505 while it takes in 711; the rest follows after the stick
+    (peaks 1017 / 525 units/s). Ours: a spring-damper on the rope body's length, damping ratio 1.5, w 8.75 rad/s paying
+    out and 11 taking in [O Wine fit per direction; the joint's law is not decoded], self-test `grapple_swing`
+    slide_rope / climb_rope.
   - Feet on a wall (S311): **Interact held + forward / back** climbs / descends (34.77 / 44.25 per frame x the stick,
     +0x924 rappelAscendSpeed / +0x928 rappelDescendSpeed, where the stick is more up / down than sideways); without Interact left / right runs along the
     wall. **Jump leaps off the wall** (T379 -> S320): the stick left / right -> `grapple_rappel_jumpoff_left/right`
@@ -2435,11 +2444,21 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     `lara_equip`, then `lara_target4`, then `lara_idle4` over her upper body (`World::grappleLayer`; the grids' middle cells
     [I]), the hook drawn flying from her hand (`Player::hookAt`); attached 18 ticks after the press there
     (`GameReal.ChapelRingThrowAndSwingMatchWine`). Mounted pull targets keep the pull clips and attach at once [I].
+  - The hook leaving her hand plays `reaction_grapple_fire_recoil` (0.4 s) on her second animation layer: 0x6C85C0
+    Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest(player, player data +0x89C = request 1478). Letting go of
+    the rope sends the upper-body chart event 271 (T141 from S72 / S74 / S76..S78) into S73 `lara_unequip` (g_grapple anim
+    11, 0.267 s), then S0. Ours lays both over her upper body like the throw's clips (`Player::grappleUpper`,
+    PlayerState::grappleRecoil / grappleUnequip; saved) [I: masks, 0.1 s fades, the unequip's rate 1].
   - Hanging clips [O chart]: still S382 / S391 (`grapple_rappel_free_active_middle`, the middle anim of node 198's 5-way
     blend [I: not blended]), swinging S404 / S402 `_swing_forward` / `_swing_backward` with `_swing_forward_end` /
     `_swing_backward_end` as she turns back [I: when], sliding down S392 `_descend_start` -> S396 `_descend` -> S393
     `_descend_stop`, up S395 `_free_ascend` -> S394 `_ascend_stop`; the leap off (S406, node 201) by the swing clip:
     `_jumpoff_swing_forward` / `_jumpoff_swing_backward` / `_jumpoff`. On the ground, one tug plays `grapple_pull_*_light_begin`.
+  - Camera [O]: hanging on the rope the chart asks for camera mode 7 (S383 / S397, property 1102): focus bone 108 +
+    (0, 0, 158.03) with no dead zones (records 48 / 49), yaw set 9 / pitch set 11 (only the look stick turns it), plain
+    pull-in (command 15), no floor probe, distance 1264.22 (global camera data read under Wine). Under Wine its camera
+    stays 1264.2 behind her all through the chapel swing. Ours ported it (`World` camera mode 7); before, the on-foot
+    mode's collider swung the camera round her and pulled it to ~80 from her at the far end of the chapel swing.
 - Swing, original vs ours (l3_main_hall ring 4089, the prologue's crossing; ours `GameReal.MainHallSwingToFarBalcony`,
   self-test `prologue_hall_swing`; "ours" was measured before the Jolt rope body and rope gravity 8.5, not re-measured
   since; the self-test still crosses and lands on the far balcony):
@@ -2500,6 +2519,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   l2_towerconnector 2005/2042/2043, l2_norsehub 2383/2394/2395, l2_norsehall 2457, l2_maproom 2595; no markup marks wall-run
   walls (COLLISION.md types). l5_valaskjalf 6750 has ledges 1600 to either side of the anchor over a pit — the
   wall run carries her from one to the other.
+  Reversing the stick mid-run turns her round first (S356 T442 / S351 T441 -> S358 `grapple_rappel_left_turn_right` /
+  S359 `_right_turn_left`, both lara.drm section 456): those states' bool property 0x2DA makes 0x745D70
+  Grapple_UpdateSupportForces add +3 x mass instead of -(8.5 - 3) x mass, so world gravity 3 is cancelled and she does
+  not sink while she turns. Ours plays the clip with no gravity [I: no mirror for the second].
 - ou-game draws `pr_grapplinghook`'s model at the anchor along the rope's last segment (prongs = model +Y [I]) and the
   rope as a line hand -> bends -> anchor (the original's rope strip is not decoded [U]). Tests `Game.GrappleSwingAndRelease`,
   `Game.GrappleRopeBendsRoundGeometry`, `Game.GrappleIgnoresEnemies`, `GameReal.GrappleTuningFromData`,

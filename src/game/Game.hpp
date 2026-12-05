@@ -473,6 +473,9 @@ struct PlayerState {
     float pitch = 0; // under water: swim direction pitch, rad (+ = up); the model is pitched by it
     float roll = 0;  // on the motorcycle: its roll, rad (+ = left side down); the model is rolled by it
     float flight = 0; // HangJump: seconds left until the target is reached
+    // Grapple one-shots on the upper body (Player::grappleUpper): seconds since the hook left her hand (the recoil) and
+    // since she let go of the rope (lara_unequip); -1 = not playing.
+    float grappleRecoil = -1, grappleUnequip = -1;
     float fallStartZ = 0; // z when Lara last became airborne (tru.exe player +0x6DC, set on FallState entry 0x75C550 PSCAF_FallExit_StoreFallStartZ)
     float fallHeight = 0; // set by land(): fallStartZ - pos.z; 0 on every other tick
     // Free climbing (State::Climb): the hold she is at (CollisionMesh::markup index, -1 = not on a wall), its hand stance
@@ -717,6 +720,7 @@ public:
     // and its time, null when none plays (World::grappleLayer lays it over her upper body); `weight` 0..1.
     struct UpperClip { const anim::Clip* clip = nullptr; double time = 0; float weight = 0; };
     UpperClip grappleUpper() const;
+    void advanceGrappleUpper(float dt); // its one-shots' clocks (PlayerState::grappleRecoil / grappleUnequip)
     void die(std::string_view clip);       // State::Dead playing `clip` once
     void hitReact(std::string_view clip, bool mirror = false); // State::Hit playing `clip` once (restarts it)
     // Interactions (World): where they can start: on her feet (standing, walking, running, landing) or crouched, out of

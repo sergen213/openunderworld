@@ -9,7 +9,7 @@
     {"step": "throw_and_swing_onto_wall", "input": ["0.2 grapple 1", "0.3 grapple 0", "0.3 right 1"], "duration": 3.5,
      "until": {"probe": "grapple.rappel", "eq": true},
      "expect": [{"visits": ["idle", "grapplethrow", "grappleswing", "grapplerappel"]},
-                {"clips": ["grapple_idle", "ng_walk", "grapple_rappel_free_swing_forward", "grapple_rappel_wall_land_left"]},
+                {"clips": ["grapple_idle", "grapple_idle_rfoot", "ng_walk", "grapple_rappel_free_swing_forward", "grapple_rappel_free_rotate_right", "grapple_rappel_wall_land"], "note": "roped, the stick 90 deg right of the line to the ring first steps on the spot (S722 T1420 -> S719 grapple_idle_rfoot), so she walks off square to the wall and lands facing it"},
                 {"probe": "grapple.target", "eq": 326},
                 {"probe": "grapple.kind", "eq": "wall"},
                 {"probe": "grapple.on_wall", "eq": true}]},
