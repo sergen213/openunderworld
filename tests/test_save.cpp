@@ -2015,7 +2015,8 @@ TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     ASSERT_TRUE(treasure);
     const int32_t id = *treasure;
     place(treasureAt);
-    for (int i = 0; i < 5 && !w.collected.contains(id); ++i) w.tick(use);
+    w.tick(use); // a reward with a use record walks her up first (World::collectPickups)
+    for (int i = 0; i < 300 && !w.collected.contains(id); ++i) w.tick({});
     ASSERT_TRUE(w.collected.contains(id));
     w.tick({});
     EXPECT_TRUE(w.checkpointSave().at("collected").get<std::set<int32_t>>().contains(id));

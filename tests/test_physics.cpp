@@ -933,7 +933,8 @@ TEST(Physics, RopeSwingIsARopePendulum) {
 
 // Survey (OU_SWITCH_SURVEY=1): every switch / lever intro of every unit (script::Runtime's name rule) and whether its use
 // record has a stand pose (pose type 3 at an HInfo marker the object has: Lara walks up, docs/GAMEPLAY.md "Walking up to
-// a switch") or not (the placement rule). Prints "unit uid name class kind8 poseType marker hasMarker".
+// a switch") or not (the placement rule). Prints "unit uid name class kind8 poseType marker hasMarker", and every insert
+// record (K5 lines).
 TEST(PhysicsRealData, SwitchStandPoseSurvey) {
     const auto* bf = bigfile();
     if (!bf || !std::getenv("OU_SWITCH_SURVEY")) GTEST_SKIP() << "OU_GAME_DIR and OU_SWITCH_SURVEY not set";
@@ -990,6 +991,11 @@ TEST(PhysicsRealData, SwitchStandPoseSurvey) {
                                                         e.kind, e.poseType, e.poseMarker, e.poseOffset.x / 3.1605f, e.useDistance, glm::degrees(e.facing), e.settleFrames, e.noAlign);
                         }
                 }
+            for (const auto& set : p.engagements) // the insert records (kind 5): "K5 unit uid name pose marker use face settle noAlign"
+                for (const auto& e : set.records)
+                    if (e.kind == 5)
+                        std::printf("K5 %s %d %s pose %d marker %d use %.1f face %.1f settle %d noAlign %d\n", unit.c_str(), in.uniqueId, n->second.c_str(),
+                                    e.poseType, e.poseMarker, e.useDistance, glm::degrees(e.facing), e.settleFrames, e.noAlign);
             if (!named && !kind8) continue;
             const bool has = std::ranges::any_of(p.hmarkers, [&](const auto& m) { return m.id == marker; });
             std::printf("SW %s %d %s %d %d %d %d %d %d\n", unit.c_str(), in.uniqueId, n->second.c_str(), p.physClass, kind8, pose, marker, int(has), int(named));
