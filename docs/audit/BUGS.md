@@ -97,7 +97,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-UI-001 | UI | Game font / button-glyph rendering missing | Fixed-verified | pre-existing | — |
 | OU-UI-002 | UI | Chapter title / letterbox screens, confirmation dialogs, PDA sub-screens not drawn | Open | pre-existing | — |
 | OU-UI-003 | UI / text | Game font has no Cyrillic; movie / voice subtitles English only | Open | pre-existing | — |
-| OU-UI-004 | UI / interaction | No hand icon over interactable objects (pots, switches, pick-ups, blocks) | Fixed (UI.md §11; `GameReal.InteractionIconMarksTheEngagedObject`) | pre-existing | — |
+| OU-UI-004 | UI / interaction | No hand icon over interactable objects (pots, switches, pick-ups, blocks) | Fixed (UI.md §11; `GameReal.InteractionIconMarksTheEngagedObject`, `GameReal.InteractionSensorRuleAgreesWithTheChart`); sensor range / sight filter open | pre-existing | — |
 | OU-AUD-001 | audio | No Mus! sequencer / FMOD effects | Fixed-verified (Mus!), see OU-AUD-002 | pre-existing | — |
 | OU-AUD-002 | audio | Reverb is a Freeverb tank, not FMOD's I3DL2; music bus not fed to reverb | Open | pre-existing | — |
 | OU-AUD-003 | audio | One global music volume fade unidentified | Not reproducible (RE item) | unknown | — |
@@ -697,10 +697,13 @@ hand icon on top of them") — tru.exe: while Lara engages a record whose `+0x54
 `0x70E3B0` Player_UpdateHelperObject keeps that object above the record (record frame origin + `+0x58` offset, local when `+0x64`),
 released when nothing is engaged or the object is in use; the object's glow draws texture 345 (hand) on keyboard, 344 (Y)
 on a pad, half-size 31, depth bias −8000 (docs/formats/UI.md §11) [O decomp + Wine: urn 94 l1_baldrs_sideroom +237.1,
-switch 4525 l3_main_bedroom +(−9.5, 0, 726.9)]. Fixed: `World::prompt` (record fields parsed into `physics::Engagement`) and
-`ui::Hud::prompt` draw it at the decoded place, size and camera band; test `GameReal.InteractionIconMarksTheEngagedObject`
-matches both Wine positions. Remaining [I]: which states scan / hide it (tru.exe's sensor shapes and chart property 0x5AA are not
-ported; ours: free ground / swim states, hidden in Use / Block / Melee and the switch walk-up); drawn after the post-process.
+switch 4525 l3_main_bedroom +(−9.5, 0, 726.9)]. Fixed: `World::prompt` (record fields parsed into `physics::Engagement`) names the
+instance and place; ou-game runs fx_saving_grab_prompt's glow there (in the scene, before the post-process: size, depth bias,
+camera band and bloom as tru.exe's; 38 px against Wine's 37 px at 1280 × 720 from Wine's camera at switch 4525). Shown / hidden
+by Lara's chart state as tru.exe does (properties 0x57A / 0x5AA, UI.md §11.6; the legacy controller mapped to chart states);
+`0x704730`'s stand-point / clearance refusals ported. Tests `GameReal.InteractionIconMarksTheEngagedObject` (both Wine positions),
+`GameReal.InteractionSensorRuleAgreesWithTheChart`. Remaining [I]: the sensor's range cone / line of sight / moving-body filter
+(`0x711D00`) and its swimming shape (0x579) are decoded but not applied (ported, they lost progression interactions; needs Wine checks).
 Status · Origin: Fixed · pre-existing.
 
 ### Audio (OU-AUD)
