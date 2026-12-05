@@ -3539,6 +3539,18 @@ Ours:
   a 58-unit slide. Ours (`Player::approach`): the walks' warp is spread over the entry; [I] a turn-only entry carries her
   0.41 of the way over its first 9 ticks, a standing turn starts 5 ticks before its first key (both fitted to Wine).
   Tests: `GameReal.LaraWalksUpToSwitch`, `GameReal.LaraPlaysInteractionClips`.
+  Every use record (kind 8) goes this way: 0x719520 Lara_FindEngagementRecord hands whatever record she engages to 0x704730 Engagement_StartSwitchUse,
+  which computes the stand point by the record's +0x30 pose type (0x703B50) [O decomp]: type 3 the marker as above (no
+  marker: the instance origin); type 1 +0x38 (unscaled units) short of marker +0x34 (else the instance origin) on the
+  line from where she pressed, facing along it; type 2 the contact point of 0x6F4740 Engagement_ComputeStandPoint pushed out +0x34 along its normal (in no
+  record of the data). A record with +0x50 set (the eye puzzle pieces) passes S1390's tests at once (0x72CB70 /
+  0x738F50 test +0x50 first) and takes no alignment (0x772C00): used where she stands. Ours (`World::usePose`): the
+  class-6 switches (`ma_` / `ms_` / `ca_` / `sa_` / `ar_ei_*` wall switches), the rune symbols' uber section (pose
+  type 3 at its marker 10; the trigger waits for her walk-up) and the anim-graph objects used through a record
+  (`ar_ani_buttress_mount`, type 3 at marker 13). Not routed: the portables' insert records (kind 5, the pole levers,
+  the gem holes) take another chart path [U]; the reward pickups' type-1 records (ours: the pickup clip where she
+  stands); `ar_uo_wall_lever` (no engagement set: worked by her hanging weight) and `ca_ei_lever_grapple_post` (a
+  grapple target) have no use record; the cheat buttons are not live in ours.
 - Push blocks: "Push and pull objects" (they are gripped by their push / pull record and moved as bodies on the
   physics scene; the grab clip plays first, the stick moves the block after it).
 - Pickups: taking an item or ammo plays `gear_weapon_pickup` (crouched: `_crouch`) where she stands, facing it [I].

@@ -81,8 +81,11 @@ struct Engagement {
     // instance, + the +0x38 poseOffset in the marker's frame, units); +0x44 useDistance and +0x48 facing tolerance (degrees) are
     // the walk-up's "in range" / "facing" tests (0x72CB70 / 0x738F50); +0x4C settleFrames the last slide's 30 Hz frames
     // (0x72C8A0 Player_UpdateStowAlignTarget_guess); +0x50 noAlign: no alignment target (0x772C00).
+    // Pose type 1: she stands +0x38 poseDistance (units, unscaled) short of the marker (or the instance origin) on the line
+    // from where she pressed, facing along it.
     int poseType = 0, poseMarker = -1;
     vec3 poseOffset{0};
+    float poseDistance = 0;
     float useDistance = 0, facing = 0;
     int settleFrames = 0, noAlign = 0;
 };

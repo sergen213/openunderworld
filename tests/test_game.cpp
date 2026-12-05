@@ -10918,18 +10918,28 @@ TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
         const auto* s = w.uberState(8995);
         return s && !s->empty() ? int((*s)[0]) : -2;
     };
+    std::string firstClip;
+    float moved = 0;
     const auto press = [&](game::World& w) {
         for (int i = 0; i < 60; ++i) w.tick({});
         EXPECT_EQ(state(w), 1) << "offered";
         Actions a;
         a.interact = true;
         w.tick(a);
+        firstClip = w.player().state().clip;
+        const vec3 at = w.player().state().pos;
         for (int i = 0; i < 240; ++i) w.tick({});
+        moved = glm::length(vec2(w.player().state().pos - at));
     };
     {
         HazardWorld h("l7_helheim01", game::Spawn{{-2010, -2232, 1900}, 0.0f});
         press(h.w);
         EXPECT_EQ(state(h.w), 0) << "used from the ledge in front of it";
+        // in range and facing it: the use at once (its own clip), her last stretch the slide onto its record's stand
+        // point (pose type 3 at the section's marker 10, as the wall switches, 0x703B50); before, she stayed where she was
+        EXPECT_EQ(firstClip, "use:4129");
+        EXPECT_GT(moved, 5.0f) << "onto the stand point";
+        std::printf("rune symbol: slid %.1f\n", moved);
         EXPECT_FALSE(h.w.health().dead());
     }
     {

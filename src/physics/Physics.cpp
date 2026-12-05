@@ -132,6 +132,7 @@ std::optional<EngagementSet> engagementSetAt(const cdc::Section& ob, uint32_t se
         g.heading = glm::radians(f32(q + 0x28)), g.half = glm::radians(f32(q + 0x2C));
         g.poseType = int32_t(u32(q + 0x30)), g.poseMarker = int32_t(u32(q + 0x34));
         g.poseOffset = vec3(f32(q + 0x38), f32(q + 0x3C), f32(q + 0x40)) * kCm;
+        g.poseDistance = f32(q + 0x38);
         g.useDistance = f32(q + 0x44), g.facing = glm::radians(f32(q + 0x48));
         g.settleFrames = int32_t(u32(q + 0x4C)), g.noAlign = int32_t(u32(q + 0x50));
         if (const auto ids = cdc::internalPointer(ob, q + 0x6C))
