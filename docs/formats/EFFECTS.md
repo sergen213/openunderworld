@@ -537,14 +537,14 @@ tru = ours + (9623.8, 331.0, −2977.4) in this unit). Particles in view within 
 
 | spot (ours) | effect | tru.exe | ours 0.63.0 | ours now (GL = Vulkan) |
 |---|---|---|---|---|
-| corridor end c1 (−4221, 1119, 87) | sparks / embers (defs 26–29, texture 162) | 82–89 from 8 emitters, drawn ~7 | none | 87, size ~6 |
+| corridor end c1 (−4221, 1119, 87) | sparks / embers (defs 26–29, texture 162) | 82–89 from 8 emitters, drawn ~7; whole pool 25–173 over 10 dumps (s11, mean 69) | none | 137 drawn, 111 in view; 85–263 in view over frames 480–720 |
 | c1 | fire flicker filters 1 / 2 | started by the carriers of lists 6937 / 6935 / 6940 | none | started |
 | c1 | flames (fx_fire defs 0–3, 5–11, keys c8c8c8 / ffffff) | drawn median 131–141 / 155–175 | def 1 median 28, def 2 68 | def 1 144, def 2 222, def 3 136 |
 | stair (−8141, −7553, 1773) | rolling smoke (6945 def 0, keys 161617 → 0a0a0a) | ~105, drawn median 298–320 | 137, median 66 | 131, median 278 |
 | stair | pillar flames (l3_bedroom_hall lists 6936 / 6938, defs 33–40) | ~60 in the pool on the hall's door-side columns, hidden behind them (Wine `wmem emitters`: every set live) | drawn, bright | none in front of the columns: points with w = 0 now get the hall's offset (OU-REN-016 fixed) |
-| stair | sparks (defs 26–29) | 78 in view (82 in the pool, s9) | none | 278 in view (340 alive; before the view gate 239 / 883; OU-REN-019) |
-| bed floor (−9069, −9735, 1592) | sparks / flames | sparks 419 in view; point-set flames 825 | none / small | sparks 236 in view (tru 437 at s9; before the view gate 382); flames, smoke, haze, ash present |
-| rubble strip (−8458, −10579, 1676) | sparks / door smoke | sparks 22; ma_uo_bedroom_door smoke (alpha ≤ 24) ~130 | none | sparks 219 in view (tru 24 at s9; before the view gate 584; OU-REN-019); door smoke 66, alpha ≤ 25 |
+| stair | sparks (defs 26–29) | 78 in view (82 in the pool, s2) | none | 144 in view, 302 drawn (before tied lists 239 / 883; OU-REN-019) |
+| bed floor (−9069, −9735, 1592) | sparks / flames | sparks 419 in view; point-set flames 825 | none / small | sparks 240 in view, 432 drawn (tru 437 / 486; before tied lists 382 / 1457); flames, smoke, haze, ash present |
+| rubble strip (−8458, −10579, 1676) | sparks / door smoke | sparks 22; ma_uo_bedroom_door smoke (alpha ≤ 24) ~130 | none | sparks 189 in view, 322 drawn (tru 24 / 55; before tied lists 584 / 1079; OU-REN-019); door smoke 66, alpha ≤ 25 |
 | stair | heat haze (def 31), ash (fx_falling_ash), lit smoke colour | size 382, ash 20 | 414, ash 18 | 401, ash 18: match |
 
 Pictures: Wine `PrologueFx13-wine/ref/s2/{start,c1,stair}.png` against ours GL / Vulkan `tmp-PrologueFx13/pair_<spot>.png`
@@ -552,15 +552,28 @@ Pictures: Wine `PrologueFx13-wine/ref/s2/{start,c1,stair}.png` against ours GL /
 redraw), so those two spots are compared by the pool only. Rubble flames at the corridor end (OU-REN-018): tru.exe draws
 them with the soft-sprite material (rendercap10 bedroom D3D9 call 19974139: ps `0x1cd060f8`, c98 = 1, c100 = (2, 0, −0.01),
 SRCALPHA / ONE), the same math as ours; a Wine series (s10, 8 shots) stays bright (grey 88–90 in the crop) while ours
-pulses between grey 72 and 100 frame to frame (frames 480–720), so the faint first shot was a low frame of that pulse.
+pulses between grey 62 and 93 frame to frame (frames 480–720), so the faint first shot was a low frame of that pulse. Not the
+flame count (tru 39–48 flames in view over 10 pool dumps, s11; ours 67–83 over 9 frames, both steady, alpha sums steady) nor
+the screen filters (tru 392–402 live class-5 filters at the four spots and 392–395 over the s11 dumps; ours 390–400) [U].
+
+**Particle lists tied to their particle** [O]: 0x537E90 Fx_SpawnEmitterInstance runs a birth / death list on a new instance
+at the particle; def `+0x14A` bits 5–6 (birth) / 12–13 (death) (0x543F70 → emitter `+0x134` → particle `+0xF2` bits 13–14 /
+7–8) say how: 1 the particle dies at once, 2 / 3 the instance is the particle's (`+0x2C & 2`, `+0xF4`; one at a time): it
+follows the particle (0x543B00 → 0x5CAC30), is killed when the particle is freed (0x52CAD0 FX_FreePrim sets instance
+`+0x14 & 0x20`), and the particle dies once the instance is gone. The fire carriers (defs 4 / 7 / 12 / 23, `+0x14A` 0x41,
+life 3 frames) carry `+0xF2` 0x4400 and an instance each in the Wine pool (s2); their spark emitters (defs 26–29, 5–7 ticks)
+start the sparks, which outlive the carrier (s11: 173 sparks in the pool with no carrier alive).
 
 **Emitters out of view** [O 0x540B80]: Fx_UpdateEmitters emits nothing for an emitter whose instance was not seen:
-instance flags `+0x14 & 0x800` skip; an instance with a drawable (emitter `+0x24 & 0x20000`, point sets and carriers)
-needs its drawn-last-frame flag `+0x14 & 0x200` (cleared every frame by 0x5C0380 Instance_ClearDrawnFlags), others
-0x5EA3D0 Camera_IsSphereInViewFrustum (position, radius = matrix row 2); emitter `+0x28 & 0x80` (def `+0x04 & 4`, shape 9,
-0x543F70) bypasses it. Ours: the tick camera's view-projection (`fx::System::view`, set by ou-game) and the owner's
-segment-0 position, radius 0 [I: no in-unit cell visibility, so sets behind walls of the same unit still emit]; a burst
-out of view stops. Not the instance pool: tru's 768-slot pool (0xDBC6D0, stride 0x2F0, 0x5BEB20 INSTANCE_PopFreeInstance)
+instance flags `+0x14 & 0x800` skip; an instance with a drawable (emitter `+0x24 & 0x20000`) needs its drawn-last-frame flag
+`+0x14 & 0x200` (set by 0x5BBA90 cdc::InstanceDrawable::Draw / 0x5B41C0, cleared every frame by 0x5C0380), others
+0x5EA3D0 Camera_IsSphereInViewFrustum (instance `+0x20`, radius `+0xB0`; point sets: record `+0x54`, 0 in the prologue,
+0x53F200); emitter `+0x28 & 0x80` (def `+0x04 & 4`, shape 9, 0x543F70) bypasses it. Wine `wmem emitters` (s7) finds the drawn
+flag on 425 of the 434 point-set instances and on the fire objects 4502–4515 also outside the view, so ours gates only the
+instances tied to carriers, whose sparks tru.exe keeps in view (s2: 81 / 82 at the corridor end, 78 / 82 at the stair, 437 / 486
+at the bed floor): `fx::System::view` (the tick camera, set by ou-game), the instance position, radius 0 [I]; a burst out of
+view stops. Ours still draws 2–6× tru.exe's sparks at the stair and strip [U: cell / portal culling of those instances]. Not
+the instance pool: tru's 768-slot pool (0xDBC6D0, stride 0x2F0, 0x5BEB20 INSTANCE_PopFreeInstance)
 held 429–454 instances at every prologue spot with the free list never empty (Wine s9), so 0x537E90's spark-emitter
 instances never fail. fx_fire carriers (defs 4 / 7 / 12 / 23, texture 178) start the spark defs 29 / 28 / 27 / 26 at birth.
 At the s2 captures no fx_cine_fire particle is alive (pool census), so the rubble flames in tru.exe after the opening

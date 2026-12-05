@@ -3607,7 +3607,7 @@ int main(int argc, char** argv) {
                     tc.position = {(*k)[0], (*k)[1], (*k)[2]}, tc.lookAt({(*k)[3], (*k)[4], (*k)[5]}), tc.up = {(*k)[6], (*k)[7], (*k)[8]};
                 if (opt.camera && (*opt.camera)[9] > 0) tc.verticalFovDeg = (*opt.camera)[9];
             }
-            effects.system.view = tc.projection(effects.weatherAspect) * tc.view(); // the emitters' view gate (0x540B80)
+            effects.system.view = tc.projection(effects.weatherAspect) * tc.view(); // 0x540B80 emitter view gate (fx::System::view)
             effects.system.tick(tc.position);
             // OU_FX_STATS=T1,T2,...: the live effects at those ticks (fx::System::inventory), for scene comparisons with tru.exe.
             if (static const char* fxStats = std::getenv("OU_FX_STATS"); fxStats)

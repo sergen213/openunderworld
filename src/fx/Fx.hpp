@@ -420,12 +420,11 @@ public:
     std::function<void(int32_t owner)> ownerStopped; // stopOwner: the instance is gone (its slot sounds end)
     // Pad rumble commands 0xD..0x10 (0x547B40 FX_RunEffectCommand): owner and its position (0x10 scales by the distance to it).
     std::function<void(const Command&, int32_t owner, glm::vec3 position)> rumble;
+    // The tick's camera view-projection (ou-game sets it before tick; none in tests and tools: no gate). 0x540B80 Fx_UpdateEmitters
+    // emits nothing for an owner instance it does not see; ours applies that to the instances particle lists are tied to (System::spawn).
+    std::optional<glm::mat4> view;
     bool visuals = true; // false (ou-game --fx off): commands start nothing but instance fades; sequences run for `sound`
     bool cameraUnderwater = false; // tru.exe 0x5EA390 Camera_IsUnderwater (0xAD7DBC g_CameraUnderwater, view +0xEC): gates ParticleDef::water
-    // The tick's camera view-projection (ou-game sets it before tick): emitters whose instance lies outside the view emit nothing
-    // (0x540B80 Fx_UpdateEmitters -> 0x5EA3D0 Camera_IsSphereInViewFrustum on the owner instance's position) unless def +0x04 & 4 or
-    // shape 9 (emitter +0x28 & 0x80, 0x543F70). None (tests, tools): no view gate.
-    std::optional<glm::mat4> view;
     // Ours (Enhanced water, camera submerged; ou-game sets the eye's water surface z, else +inf): sprites (particles,
     // glows) above it are built only where the eye sees them through Snell's window, the limits water.frag's restore of
     // the scene above the water uses: the view ray within 48.6 deg of vertical (its refracted ray reaches the air) and
@@ -519,7 +518,6 @@ private:
         const ParticleDef* def = nullptr;
         int16_t segment = 0, segment2 = kNoSegment; // resolved (command or def); re-read every tick from a tracked pose
         glm::vec3 origin{0}, origin2{0};
-        glm::vec3 instancePos{0}; // the owner instance's position: its segment 0 (point sets: the points' mean, 0x53F200)
         glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 velFrameSegment / +0xAA offsetFrameSegment frames (identity when "none")
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever
@@ -527,6 +525,7 @@ private:
         float rateScale = 1; // def +0x164: |origin2 - origin| / +0x164 (0x5386F0 FX_EmitterLineRateScale)
         bool burst = false, stopped = false;
         uint32_t persistent = 0; // mode 2: id + 1 of its particle
+        bool gated = false;      // owned by a tied list instance: emits only while that instance is in view
     };
     void place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4> bones) const;
     bool waterShows(const ParticleDef& d) const { return d.water == 1 ? cameraUnderwater : d.water == 2 ? !cameraUnderwater : true; }
@@ -540,6 +539,7 @@ private:
         uint16_t frame = 0;
         uint32_t id = 0, emitter = 0;
         int32_t owner = 0; // the emitter's (its event lists run as that owner)
+        int32_t attached = 0; // owner id of the list instance tied to it (0x537E90 mode 2: particle +0x2C & 2, +0xF4), 0 none
     };
     struct Sequence {
         std::shared_ptr<const ObjectFx> fx;
@@ -583,6 +583,7 @@ private:
     float rand01() { return float(rand15()) / 32768.0f; }
     float randSigned() { return float(int(rand15() & 0x1FFF) - 0xFFF) / 4096.0f; }
     void spawn(Emitter& e, const glm::vec3& camera);
+    void startParticleList(Particle& p, const std::vector<Event>& events, int attach);
     uint32_t seed_;
     uint32_t nextId_ = 1;
     std::vector<Emitter> emitters_;
