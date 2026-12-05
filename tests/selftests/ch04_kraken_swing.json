@@ -129,8 +129,8 @@
     },
     {
      "probe": "step.peak_height",
-     "min": 800,
-     "note": "the swing's far end, about 1000 over the ledges"
+     "min": 700,
+     "note": "the swing's far end, about 800 over the ledges (786 on the Jolt rope body under the rope gravity 8.5 / frame^2, 0x745D70)"
     },
     {
      "probe": "grapple.attached",

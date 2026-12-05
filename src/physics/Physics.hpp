@@ -304,6 +304,22 @@ struct RagdollDef {
 // The object's ragdoll; nullopt when it has none. Throws cdc::FormatError on bad layouts.
 std::optional<RagdollDef> loadRagdoll(const cdc::Drm& object);
 
+// Lara hanging on the grapple rope, one fixed tick on Jolt. tru.exe swings her as a rigid body: 0x6A4570 Rope_CreateBody
+// "[GrappleRope] User Body" (a sphere of radius 30, player data +0x8D8 / +0x8DC / +0x8E0: 55 kg, damping 0.022 a frame) held
+// by a type-6 rope joint (0x699960 -> 0x4E03F0 Joint_InitRope: at most the current distance, never pushing) to a body fixed at
+// the pivot (0x6996F0). Ours: the same sphere (translation only, touching nothing: Grapple.cpp sweeps her against the
+// level) on a Jolt DistanceConstraint (0 .. `length`) to a static body at `pivot`, under `gravity` (units/s^2, down) and
+// Jolt's linear damping `damping` (1/s). Everything is rebuilt from the arguments each call, so the result depends on
+// them alone (replays and saves repeat bit for bit). `pos` / `vel`: the body's centre and velocity (units, units/s),
+// updated.
+struct RopeSwing {
+    vec3 pivot{0};
+    float length = 0;
+    vec3 pos{0}, vel{0};
+    float mass = 55, gravity = 0, damping = 0;
+};
+void stepRopeSwing(RopeSwing& r, float dt);
+
 class Scene {
 public:
     Scene();

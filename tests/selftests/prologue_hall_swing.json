@@ -22,7 +22,7 @@
                 {"probe": "player.pos.z", "min": 1716, "note": "over the far balcony's level at the far end"},
                 {"probe": "step.health_lost", "eq": 0}]},
     {"step": "leap_off", "input": ["0 jump 1", "0.1 jump 0"], "duration": 4, "until": {"probe": "player.grounded", "eq": true},
-     "expect": [{"clips": ["grapple_rappel_free_jumpoff"]},
+     "expect": [{"clips": ["grapple_rappel_free_jumpoff_swing_forward"]},
                 {"probe": "grapple.attached", "eq": false},
                 {"probe": "player.pos.x", "max": -2150, "note": "on the far balcony"},
                 {"probe": "player.pos.z", "near": 1716, "tol": 15},
