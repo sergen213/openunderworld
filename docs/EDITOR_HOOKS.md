@@ -338,3 +338,12 @@ the radius test (`DebugFilter::shows`). Unset, nothing changes. Tests: `Collisio
 `NativeTexture` the UI pass samples (no readback, no UI texture upload; GL and Vulkan); `readPreview(slot)` its pixels
 for tests (waits). The editor's `UiImage` holds one per view (Vulkan: a Dear ImGui descriptor set per image, freed a
 few frames after the image changes; a UI backend restart drops them).
+
+## The active project and packages (`--config`, `--no-project`)
+
+`ou-game --config FILE` also reads `launcher.active_project`: the id of an installed project (docs/PROJECTS.md), played as
+`--project <its folder>` would (before the first World, same loader, same id in saves). `--project` wins; `--no-project` plays the
+unmodified game; a missing project warns and plays unmodified. A save made with another project (or none) is refused by the load
+(`quickLoad`, message on screen) unless `--project-watch` is on; the menus show `PROJECT: <name>` (`Menus::projectLabel`) and
+each save slot its project (`SaveSlot::project`). Without a project nothing changes: replays, goldens and self-tests are byte-identical
+(a `--load` of a save made with a project and no project now fails instead of warning).
