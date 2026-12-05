@@ -130,7 +130,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-016 | Lara | Push / pull MustDetach: 0x73F900 tests the PushPull proxy's speed, spin and tilt (decoded), ours her grip point's distance | Open (decoded, values from lara.drm; ours has no proxy body) | pre-existing | — |
 | OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
 | OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
-| OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured) | pre-existing | — |
+| OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured; the insert clip and pose type 2 too) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
@@ -1276,9 +1276,16 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   (`ProgressionReal.InsertRecordWalksHerUp`: l4_ballcourt headdress into calendar 6506). The pole holes' records have
   +0x50 set: inserted where she stands, as before and as tru.exe. Uber sections' markers come from the section model
   (the Valgrind cog wheel's niches put her at the wheel's origin before; `game_selftest_ch16_tower_base_panel`). Not
-  Wine-measured: the l3_stairhall spawns near artifact 4701 put her at (-15944, 1478) every time (5 tries); [I] ours
-  has no insert clip (the portable goes in at the walk's end); `sa_pt_kalis_crown` (pose type 2) is used where she
-  stands.
+  Wine-measured: the l3_stairhall spawns near artifact 4701 put her at (-15944, 1478) every time (7 tries).
+  Then the insert itself: the insert states (S1305 / S1306 / S1309) play the carried portable's insert clip and the
+  portable goes in at its event 0x4D (0x716F30 -> message 0x165) [O chart + clip data]; ours plays `hosted_insert` /
+  `hosted_swim_insert` from the portable's DRM with the walk-up's slide, the pole holes included (where she stands),
+  and inserts at the event frame (`ProgressionReal.InsertRecordWalksHerUp`: during the clip, past frame 20). [I]: the
+  clip by name, not by property 213's portable table, and no height blend between the insert variants (0x76CE90).
+  Pose type 2 (0x703B50, `sa_pt_kalis_crown` only): the instance origin projected along the nearest contact face, +0x34
+  (float, 126.4) out along its normal, facing it (`ProgressionReal.PoseType2StandsOffTheContactFace`); the crown has no
+  script in ours, so it is not engaged in play. Self-tests `ch13_ballcourt_pole_gate` / `puzzle_pole_block_door` wait
+  2 s after the pole insert (the clip takes the rest, the push timing as before).
 - Status · Origin: Fixed (agent/SwitchWalk13) · pre-existing.
 
 ### Swimming (OU-SWM)
