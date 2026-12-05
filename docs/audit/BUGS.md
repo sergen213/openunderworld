@@ -1193,7 +1193,9 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   `GameReal.LaraWalksUpToSwitch` (both walk-ups: first clip, use tick, end point), `GameReal.LaraPlaysInteractionClips`
   (the near case, now the marker point). [I]: a turn-only entry carries her 0.41 of the way over 9 ticks and the
   standing turns lead 5 ticks (fitted to the 166-out case); a second switch type not measured (the chapel switches did
-  not engage under Wine); the rune symbols (uber sections) and receptacles keep the old placement.
+  not engage under Wine). Since extended to every use record by its pose type (0x703B50: the rune symbols' section,
+  the buttress mounts; `GameReal.RuneSymbolIsUsedThroughItsUseRecord`); the insert records (kind 5) and reward pickups
+  are not routed (docs/GAMEPLAY.md "Walking up to a switch").
 - Status · Origin: Fixed (agent/SwitchWalk13) · pre-existing.
 
 ### Swimming (OU-SWM)

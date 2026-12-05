@@ -3,11 +3,14 @@
 #include "engine/FrameClock.hpp"
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
+#include "formats/Uber.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <map>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -926,4 +929,72 @@ TEST(Physics, RopeSwingIsARopePendulum) {
     EXPECT_NEAR(slack.vel.z, -g * dt, 1.0f) << "slack: a free fall";
     physics::stepRopeSwing(again, dt);
     EXPECT_EQ(std::memcmp(&slack, &again, sizeof slack), 0) << "repeatable";
+}
+
+// Survey (OU_SWITCH_SURVEY=1): every switch / lever intro of every unit (script::Runtime's name rule) and whether its use
+// record has a stand pose (pose type 3 at an HInfo marker the object has: Lara walks up, docs/GAMEPLAY.md "Walking up to
+// a switch") or not (the placement rule). Prints "unit uid name class kind8 poseType marker hasMarker".
+TEST(PhysicsRealData, SwitchStandPoseSurvey) {
+    const auto* bf = bigfile();
+    if (!bf || !std::getenv("OU_SWITCH_SURVEY")) GTEST_SKIP() << "OU_GAME_DIR and OU_SWITCH_SURVEY not set";
+    const auto ol = bf->read("\\tr8\\pc-w\\objectlist.txt");
+    const auto ul = bf->read("\\tr8\\pc-w\\unitlist.txt");
+    ASSERT_TRUE(ol && ul);
+    const auto names = formats::parseObjectList({reinterpret_cast<const char*>(ol->data()), ol->size()});
+    const std::string text(ul->begin(), ul->end());
+    std::map<std::string, physics::ObjectPhysics> cache;
+    for (size_t pos = text.find('\n') + 1; pos < text.size();) {
+        const size_t nl = std::min(text.find('\n', pos), text.size());
+        std::string line = text.substr(pos, nl - pos);
+        pos = nl + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        const std::string unit = line.substr(line.rfind('\\') + 1);
+        const auto data = bf->read("pc-w\\" + unit + ".drm");
+        if (!data) continue;
+        std::vector<formats::Intro> intros;
+        try {
+            intros = formats::parseUnit(cdc::parseDrm(*data)).intros;
+        } catch (const std::exception&) { continue; }
+        for (const auto& in : intros) {
+            const auto n = names.find(in.objectId);
+            if (n == names.end()) continue;
+            std::string low = n->second;
+            for (auto& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+            const bool named = low.find("switch") != std::string::npos || low.find("swich") != std::string::npos || low.find("lever") != std::string::npos;
+            auto it = cache.find(n->second);
+            if (it == cache.end()) {
+                physics::ObjectPhysics p;
+                if (const auto od = bf->read("pc-w\\" + n->second + ".drm")) try { p = physics::loadObjectPhysics(cdc::parseDrm(*od)); } catch (const std::exception&) {}
+                it = cache.emplace(n->second, std::move(p)).first;
+            }
+            const auto& p = it->second;
+            int kind8 = 0, pose = -1, marker = -1;
+            const physics::Engagement* rec = nullptr;
+            for (const auto& set : p.engagements)
+                for (const auto& e : set.records)
+                    if (e.kind == 8 && !kind8++) pose = e.poseType, marker = e.poseMarker, rec = &e;
+            if (p.physClass == 79 && !it->second.engagements.size()) // an uber object: its sections' sets (start and state actions)
+                if (const auto od = bf->read("pc-w\\" + n->second + ".drm")) {
+                    const auto drm = cdc::parseDrm(*od);
+                    if (const auto u = formats::loadUberObject(drm))
+                        for (size_t si = 0; si < u->sections.size(); ++si) {
+                            std::vector<int32_t> offs{u->sections[si].engagement};
+                            for (const auto& acts : u->sections[si].stateActions)
+                                for (const auto& a : acts) offs.push_back(a.engagement);
+                            for (const int32_t off : offs)
+                                if (off >= 0)
+                                    if (const auto set = physics::loadEngagementSet(drm, uint32_t(off)))
+                                        for (const auto& e : set->records)
+                                            std::printf("UBER %s %d sec %zu kind %d pose %d marker %d off %.1f use %.1f face %.1f settle %d noAlign %d\n", n->second.c_str(), in.uniqueId, si,
+                                                        e.kind, e.poseType, e.poseMarker, e.poseOffset.x / 3.1605f, e.useDistance, glm::degrees(e.facing), e.settleFrames, e.noAlign);
+                        }
+                }
+            if (!named && !kind8) continue;
+            const bool has = std::ranges::any_of(p.hmarkers, [&](const auto& m) { return m.id == marker; });
+            std::printf("SW %s %d %s %d %d %d %d %d %d\n", unit.c_str(), in.uniqueId, n->second.c_str(), p.physClass, kind8, pose, marker, int(has), int(named));
+            if (rec) std::printf("REC %s off %.3f %.3f %.3f use %.1f face %.1f settle %d noAlign %d\n", n->second.c_str(), rec->poseOffset.x / 3.1605f,
+                                 rec->poseOffset.y / 3.1605f, rec->poseOffset.z / 3.1605f, rec->useDistance, glm::degrees(rec->facing), rec->settleFrames, rec->noAlign);
+        }
+    }
 }

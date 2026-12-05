@@ -1421,7 +1421,7 @@ public:
     // The anim-graph object whose "use" record (kind 8) she engages on this interact press, 0 none (Objects.cpp).
     int32_t engagedUse(bool pressed);
     // The switch whose use waits on her walk-up (Player::approach) and where she ends: World::useSwitchClip's stand point.
-    struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; } pendingUse_;
+    struct PendingUse { int32_t uid = 0; vec3 pos{0}; float yaw = 0, settle = 0; int section = -1; } pendingUse_; // section: an uber section's record
     // A use record's stand point (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 3: the instance's HInfo marker), nullopt otherwise.
     std::optional<Player::UsePose> usePose(const script::Object& o, const physics::Engagement& e);
     // Where object `uid`'s engagement records are now (world centres of its current sets; uber objects: every section's),
