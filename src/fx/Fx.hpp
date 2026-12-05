@@ -51,6 +51,7 @@ struct ParticleMaterial {
 };
 
 // 0x17C-byte particle emitter definition (GenericFXObject +0x10 particleEmitters array).
+struct Event;
 struct ParticleDef {
     float size0 = 0;
     uint8_t flags4 = 0, flags5 = 0;
@@ -60,7 +61,7 @@ struct ParticleDef {
     float radiusMax = 0, radiusMin = 0;    // +0x10 / +0x6C spawn shell radius
     glm::vec3 velocity{0}, velocityRandom{0}, accel{0}, offset{0}; // +0x14 / +0x20 / +0x2C / +0x4C, per 30 Hz frame
     uint32_t colour0 = 0, colourLast = 0;  // +0x38 / +0x3C
-    int16_t duration = -1;                 // +0x44 emitter life in 30 Hz frames; -1 forever, 0 one burst
+    int16_t duration = -1;                 // +0x44 emitter life in 60 Hz ticks (0x538640); -1 forever, 0 one burst
     uint16_t life = 1;                     // +0x46 particle life in 30 Hz frames
     uint8_t lifeVar = 0;                   // +0x7C
     float rate = 0;                        // +0x48 particles per 30 Hz frame (< 0: one per -rate frames)
@@ -70,6 +71,7 @@ struct ParticleDef {
     // +0x88 flags88 >> 5 & 3 (0x543F70 FX_StartParticleEmitter -> emitter +0x3D >> 4, particle +0xA7): 1 only while the camera is under water
     // (bubbles), 2 only while it is not (flashes, smoke): spawned (0x540B80 Fx_UpdateEmitters) and drawn (0x54AEC0 FX_DrawParticleSprites / 0x549C00 FX_DrawParticleWaterGated) only then.
     uint8_t water = 0;
+    bool relativeSizes = false;            // +0x88 & 8: key sizes after the first add to the previous one (Particle spawn, 0x540B80)
     float maxDistance = 0, minDistance = 0; // +0x74 spawnRangeNear / +0x78 spawnRangeFar emit only while the camera is in range (0 = off)
     int16_t radialSegment = kNoSegment, velocitySegment = kNoSegment, offsetSegment = kNoSegment; // +0x94/+0x96/+0xAA
     uint8_t animRate = 0;                  // +0xB1 texture frame rate (0 random frame per particle)
@@ -85,6 +87,15 @@ struct ParticleDef {
     // +0x170 -> the effect's light record (three 0x18-byte lights {u8 rgba, ...}; 0x543F70 FX_StartParticleEmitter -> 0x52D4D0 FxLight_AcquireSlot gives the emitter a
     // slot, 0x53E320 FxEmitter_UpdateLightParams fills its InstanceParams each frame): colours of lights 0 and 1 (c133 / c135 of lit materials).
     glm::vec3 lights[2]{glm::vec3(0), glm::vec3(0)};
+    // Particle event lists (EFFECTS.md "Prologue effect inventory"): def +0x150 birth / +0x154 death event-list DTPs (0x543F70 -> emitter
+    // +0x130 / +0x132 -> particle +0xEC / +0xEE), run as a one-shot event sequence on an instance at the particle (0x537E90
+    // Fx_SpawnEmitterInstance -> 0x535EB0 Fx_StartEventSequence). +0x14A eventModes: bits 0-2 the birth list's mode, bits 7-9 the
+    // death list's (-> particle +0xF2 bits 10-12 / 4-6): 1 when the particle is born (0x540B80), 7 when it dies (0x543B00) [O];
+    // 2 / 4 (periodic, particle flag 0x40000) not run [U: what sets the flag].
+    uint16_t eventModes = 0;
+    std::vector<Event> birthEvents, deathEvents;
+    int birthMode() const { return eventModes & 7; }
+    int deathMode() const { return (eventModes >> 7) & 7; }
     bool model() const { return flags4 & 0x80; } // model particles (casings, debris): drawn as small sprites [I]
     // Drawn with bubble textures only (fx::isBubbleTexture; Enhanced water hands these to the bubble pass).
     bool bubble() const;
@@ -461,6 +472,9 @@ public:
     size_t particleCount() const { return particles_.size(); }
     size_t glowCount() const { return glows_.size(); }
     uint64_t checksum() const; // positions + ages, for determinism tests
+    // Live effects by owner and object / def (one line each: "owner object kind index count"), for comparing a scene
+    // with tru.exe's particle pool (ou-game OU_FX_STATS).
+    std::string inventory() const;
 
 private:
     struct Glow {
@@ -520,6 +534,7 @@ private:
         float rot = 0, spin = 0;   // radians, radians per tick
         uint16_t frame = 0;
         uint32_t id = 0, emitter = 0;
+        int32_t owner = 0; // the emitter's (its event lists run as that owner)
     };
     struct Sequence {
         std::shared_ptr<const ObjectFx> fx;
@@ -568,6 +583,9 @@ private:
     std::vector<Emitter> emitters_;
     std::vector<Particle> particles_;
     std::vector<Sequence> sequences_;
+    // Particle event lists due this tick (ParticleDef::birthEvents / deathEvents), started after the emitter and particle passes.
+    struct ParticleEvents { std::shared_ptr<const ObjectFx> fx; const std::vector<Event>* events = nullptr; glm::vec3 pos{0}; int32_t owner = 0; };
+    std::vector<ParticleEvents> particleEvents_;
     std::vector<Glow> glows_;
     std::vector<FxLight> lights_;
     std::vector<Filter> filters_;

@@ -190,6 +190,66 @@ int main(int argc, char** argv) {
         for (int i = 0; i < n; ++i) { DWORD p = rd32(h, a + 4 * i); printf("%d %08lx %08lx\n", i, p, p ? rd32(h, p + off) : 0); }
         return 0;
     }
+    if (!strcmp(argv[1], "dump") && argc > 4) { // dump <hex addr> <bytes> <file>: raw memory into a file
+        DWORD a = strtoul(argv[2], 0, 16); int len = atoi(argv[3]);
+        unsigned char* b = malloc(len); SIZE_T got = 0; ReadProcessMemory(h, (void*)a, b, len, &got);
+        FILE* f = fopen(argv[4], "wb"); if (f) { fwrite(b, 1, got, f); fclose(f); }
+        printf("dumped %lu\n", (unsigned long)got); free(b); return 0;
+    }
+    if (!strcmp(argv[1], "emitters")) { // every particle emitter (type 1, 0x543DD0) on the prim update list 0xAE4D00 (+0 next, +0x10
+        // type, +8 instance): "emit effectobj instance-uid inst+0x14 inst+0x18 x y z em+0x24 em+0x28 em+0x34-rate em+0x12-life", the
+        // position being the instance's segment 0 (*(inst+0x90) + 0x30; point sets: their points' mean, 0x53F200).
+        DWORD pr = rd32(h, 0xAE4D00); int guard = 0;
+        while (pr && guard++ < 50000) {
+            unsigned char ty = 0; ReadProcessMemory(h, (void*)(pr + 0x10), &ty, 1, 0);
+            if (ty == 1) {
+                DWORD inst = rd32(h, pr + 8), mats = inst ? rd32(h, inst + 0x90) : 0;
+                float p[3] = {0}, rate = 0; if (mats) ReadProcessMemory(h, (void*)(mats + 0x30), p, 12, 0);
+                ReadProcessMemory(h, (void*)(pr + 0x34), &rate, 4, 0);
+                unsigned short eo = 0; short life = 0;
+                ReadProcessMemory(h, (void*)(pr + 0x18A), &eo, 2, 0); ReadProcessMemory(h, (void*)(pr + 0x12), &life, 2, 0);
+                printf("emit %u %ld %08lx %08lx %.0f %.0f %.0f %08lx %08lx %.4f %d\n", eo, inst ? (long)rd32(h, inst + 0x58) : 0L,
+                       inst ? (unsigned long)rd32(h, inst + 0x14) : 0UL, inst ? (unsigned long)rd32(h, inst + 0x18) : 0UL, p[0], p[1], p[2],
+                       (unsigned long)rd32(h, pr + 0x24), (unsigned long)rd32(h, pr + 0x28), rate, life);
+            }
+            pr = rd32(h, pr);
+        }
+        return 0;
+    }
+    if (!strcmp(argv[1], "fx")) { // live effects (docs/formats/EFFECTS.md "Prologue effect inventory"):
+        // the prim list 0xAE4D04 g_FxPrimList (+0x1C next, +0x10 type: 1 particle emitter (0x543DD0), 0x82 glow, 0x84 bolt,
+        // 0x85 screen filter, ...; +8 owner instance; emitters +0x18A effect object id), one line per prim:
+        // "prim type uid object effectobj"; then the particle pool *(0xAD7D08) (4096 x 0x130, active bytes at *(0xAD7D0C))
+        // grouped by (effect object id +0x112, texture +0x38, type +0xB0 & 0x1F): "part obj tex type n mean-x mean-y mean-z".
+        DWORD pr = rd32(h, 0xAE4D04); int guard = 0;
+        while (pr && guard++ < 20000) {
+            DWORD inst = rd32(h, pr + 8), obj = inst ? rd32(h, inst + 0x10) : 0, np = obj ? rd32(h, obj + 0x60) : 0; char nm[48] = {0};
+            unsigned char ty = 0; ReadProcessMemory(h, (void*)(pr + 0x10), &ty, 1, 0);
+            unsigned short eo = 0; if (ty == 1) ReadProcessMemory(h, (void*)(pr + 0x18A), &eo, 2, 0);
+            if (np) ReadProcessMemory(h, (void*)np, nm, 47, 0);
+            printf("prim %02x %ld %s %u\n", ty, inst ? (long)rd32(h, inst + 0x58) : 0L, nm[0] ? nm : "-", eo);
+            pr = rd32(h, pr + 0x1C);
+        }
+        DWORD base = rd32(h, 0xAD7D08), actp = rd32(h, 0xAD7D0C);
+        static unsigned char pool[4096 * 0x130], act[4096];
+        if (!base || !actp) return 0;
+        ReadProcessMemory(h, (void*)base, pool, sizeof pool, 0); ReadProcessMemory(h, (void*)actp, act, sizeof act, 0);
+        static int done[4096];
+        for (int i = 0; i < 4096; ++i) {
+            if (!act[i] || done[i]) continue;
+            const unsigned char* r = pool + i * 0x130;
+            unsigned short o = *(unsigned short*)(r + 0x112), t = *(unsigned short*)(r + 0x38); int ty = r[0xB0] & 0x1F;
+            int n = 0; double s[3] = {0};
+            for (int j = i; j < 4096; ++j) {
+                const unsigned char* q = pool + j * 0x130;
+                if (!act[j] || done[j] || *(unsigned short*)(q + 0x112) != o || *(unsigned short*)(q + 0x38) != t || (q[0xB0] & 0x1F) != ty) continue;
+                done[j] = 1, ++n;
+                for (int k = 0; k < 3; ++k) s[k] += ((const float*)(q + 0x10))[k];
+            }
+            printf("part %u %u %d %d %.0f %.0f %.0f\n", o, t, ty, n, s[0] / n, s[1] / n, s[2] / n);
+        }
+        return 0;
+    }
     if (!strcmp(argv[1], "rd") && argc > 3) {
         DWORD a = strtoul(argv[2], 0, 16); int len = atoi(argv[3]);
         unsigned char b[4096]; if (len > 4096) len = 4096;
