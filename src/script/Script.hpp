@@ -210,6 +210,7 @@ struct Object {
     std::shared_ptr<const scene::Skeleton> skeleton;
     std::shared_ptr<const std::vector<anim::Clip>> clips; // [0] transition (pulling/opening), [1] held idle
     std::shared_ptr<const std::vector<std::string>> clipNames; // animation-list names of `clips` (clip effects)
+    std::shared_ptr<const anim::Clip> rest; // switches: the "inactive_idle" clip, frame 0 is the resting pose (state 0)
     float resetAfter = -1; // switches: seconds in the used state before they return to idle; < 0 one-way
     vec3 half{100};         // Block: half size [I]
     // Runtime state (saved).
@@ -784,7 +785,7 @@ private:
     std::vector<Popup> popups_; // takePopups
     std::map<uint16_t, std::string> objectNames_;
     struct AnimSet { std::shared_ptr<const scene::Skeleton> skeleton; std::shared_ptr<const std::vector<anim::Clip>> clips;
-                    std::shared_ptr<const std::vector<std::string>> names; float resetAfter = -1; uint32_t laraClip = 0;
+                    std::shared_ptr<const std::vector<std::string>> names; std::shared_ptr<const anim::Clip> rest; float resetAfter = -1; uint32_t laraClip = 0;
                     float useDistance = 0; };
     std::map<std::string, std::shared_ptr<AnimSet>> animSets_; // object name -> skeleton + clips
     std::vector<Object> objects_;

@@ -5844,6 +5844,52 @@ TEST(GameReal, SwitchRestsInItsIdlePose) {
     EXPECT_LT(worst, 1.0f) << "the pull starts where the switch rests";
 }
 
+// Audit of every switch object in every unit: whichever clips it has, one with an "inactive_idle" clip rests in it
+// (never the bind pose). By default only the units that hold a switch object (2026-12 audit of the whole unit list: 16
+// switch types in these units; the full scan takes 3.5 min); OU_SWITCH_AUDIT=1 scans every unit and prints the table.
+TEST(GameReal, EverySwitchRestsInItsIdlePose) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto list = bf.read("\\tr8\\pc-w\\unitlist.txt");
+    ASSERT_TRUE(list);
+    const std::string text(list->begin(), list->end());
+    std::map<std::string, std::set<std::string>> cases; // case -> object names
+    std::set<std::string> seen;
+    for (size_t pos = text.find('\n') + 1; pos < text.size();) {
+        const size_t nl = std::min(text.find('\n', pos), text.size());
+        std::string line = text.substr(pos, nl - pos);
+        pos = nl + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        const std::string unit = line.substr(line.rfind('\\') + 1);
+        static const std::set<std::string> holding = {"l5_valaskjalf", "l7_helheim01", "l4_trailstart", "l4_ballcourt", "l7_arctic_sea",
+                                                      "l3_caverns_start", "l3_bedroom_hall", "l1_kraken_entrance", "l1_baldrs_hall",
+                                                      "l2_hubhall", "l2_cliffclimb"};
+        if (!std::getenv("OU_SWITCH_AUDIT") && !holding.contains(unit)) continue;
+        if (!bf.read("pc-w\\" + unit + ".drm")) continue;
+        const auto w = worldMaker(bf, unit, std::nullopt)();
+        w->tick({});
+        for (const auto& o : w->script().objects()) {
+            if (o.kind != script::Kind::Switch || !seen.insert(o.name).second) continue;
+            const auto drm = cdc::parseDrm(*bf.read("pc-w\\" + o.name + ".drm"));
+            std::set<std::string> names;
+            for (const auto& e : anim::animList(drm)) names.insert(e.name);
+            const bool idle = names.contains("inactive_idle"), pull = names.contains("active_pulling"), held = names.contains("active_idle");
+            const std::string key = std::string(idle ? "rest" : "no-rest") + (pull ? "+pull" : "") + (held ? "+held" : "") + (o.skeleton ? "" : " (no skeleton)");
+            cases[key].insert(o.name + " [" + unit + "]");
+            if (idle && o.skeleton) EXPECT_FALSE(w->objectBones(o.uid).empty()) << o.name << " in " << unit << " rests in the bind pose";
+            if (!idle) EXPECT_TRUE(w->objectBones(o.uid).empty()) << o.name;
+        }
+    }
+    for (const auto& [k, v] : cases) {
+        if (std::getenv("OU_SWITCH_AUDIT")) {
+            std::cout << "AUDIT " << k << ": " << v.size() << "\n";
+            for (const auto& n : v) std::cout << "AUDIT   " << n << "\n";
+        }
+    }
+    EXPECT_FALSE(cases.empty());
+}
+
 // A reward's use record walks her up too (0x703B50 pose type 1: 158.0 short of the artifact on the line from where she
 // pressed, facing along it; range 126.4, facing 35 degrees): l3_stairhall artifact 4701, pressed 190 out facing away
 // -> she turns, then takes it with the pickup clip, slid onto the stand point over the clip (record +0x4C -1).

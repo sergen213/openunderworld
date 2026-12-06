@@ -864,9 +864,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                 }
                 auto clips = std::make_shared<std::vector<anim::Clip>>();
                 auto names = std::make_shared<std::vector<std::string>>();
-                // [O] a switch rests in its own "inactive_idle" pose (the bind pose is the middle one), clip 2.
-                const anim::AnimEntry* rest = o.kind == Kind::Switch ? pick([](const anim::AnimEntry& e) { return e.name == "inactive_idle"; }) : nullptr;
-                for (const auto* e : {tr, hold, rest}) {
+                for (const auto* e : {tr, hold}) {
                     if (!e) break;
                     for (const auto& s : drm.sections)
                         if (s.type == cdc::SectionType::Animation && s.id == e->animId) {
@@ -874,7 +872,16 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                             break;
                         }
                 }
-                if (set->skeleton && clips->size() >= 2) set->clips = std::move(clips), set->names = std::move(names);
+                if (set->skeleton && clips->size() == 2) set->clips = std::move(clips), set->names = std::move(names);
+                // [O] a switch rests in its own "inactive_idle" clip (frame 0; the model's bind pose is the middle one), also
+                // when it lacks the pulling / held clips.
+                if (set->skeleton && o.kind == Kind::Switch)
+                    if (const auto* e = pick([](const anim::AnimEntry& x) { return x.name == "inactive_idle"; }))
+                        for (const auto& sec : drm.sections)
+                            if (sec.type == cdc::SectionType::Animation && sec.id == e->animId) {
+                                set->rest = std::make_shared<const anim::Clip>(anim::decodeClip(sec.data));
+                                break;
+                            }
                 // [O] Lara's clip for the switch is in its DRM (113-track lara skeleton animations; ids shared between
                 // DRMs). [I] choice by name: the lever pull, else the button press, else the rune switches' interact.
                 if (o.kind == Kind::Switch)
@@ -908,6 +915,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
         }
         o.skeleton = set->skeleton;
         o.clips = set->clips;
+        o.rest = set->rest;
         o.clipNames = set->names;
         o.resetAfter = set->resetAfter;
         o.laraClip = set->laraClip;
@@ -3222,9 +3230,9 @@ std::optional<std::vector<glm::mat4>> Runtime::pose(const Object& o) const {
         const auto& sk = *g.set->skeleton;
         return under(anim::skinPalette(sk, anim::worldMatrices(sk, anim::sample(g.set->clips[size_t(g.clip)], sk, g.t, g.loop))));
     }
-    if (!o.clips || !o.skeleton || (o.state == 0 && o.clips->size() < 3)) return under(std::nullopt);
-    const auto& clip = (*o.clips)[o.state == 0 ? 2 : o.state == 1 ? 0 : 1];
-    const auto world = anim::worldMatrices(*o.skeleton, anim::sample(clip, *o.skeleton, o.state == 0 ? 0.0 : o.t, o.state == 2));
+    const anim::Clip* clip = o.state == 0 ? o.rest.get() : o.clips ? &(*o.clips)[o.state == 1 ? 0 : 1] : nullptr;
+    if (!clip || !o.skeleton) return under(std::nullopt);
+    const auto world = anim::worldMatrices(*o.skeleton, anim::sample(*clip, *o.skeleton, o.state == 0 ? 0.0 : o.t, o.state == 2));
     return under(anim::skinPalette(*o.skeleton, world));
 }
 
