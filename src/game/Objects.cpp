@@ -1513,7 +1513,7 @@ std::set<int32_t> World::removedObjects() const {
 std::vector<World::ObjectClip> World::objectClips() const {
     std::vector<ObjectClip> out;
     for (const auto& o : script_.objects()) {
-        if (o.clips && o.clipNames && o.clipNames->size() >= 2 && o.state != 0)
+        if (o.clips && o.clipNames && o.clipNames->size() == 2 && o.state != 0)
             out.push_back({o.uid, o.name, (*o.clipNames)[o.state == 1 ? 0 : 1], o.t, (*o.clips)[o.state == 1 ? 0 : 1].durationSeconds(),
                            o.state == 2, introModel(o)});
         else if (const auto rt = uberRuntime_.find(o.uid); rt != uberRuntime_.end()) {
@@ -1538,8 +1538,10 @@ std::vector<World::ObjectClip> World::objectClips() const {
 std::vector<glm::mat4> World::objectBones(int32_t uid, int section) const {
     if (section >= 0) return uberSectionMatrices(uid, section).second;
     const auto* o = script_.find(uid);
-    if (!o || !o->clips || !o->skeleton || (o->state == 0 && o->clips->size() < 3)) return {};
-    return anim::worldMatrices(*o->skeleton, anim::sample((*o->clips)[o->state == 0 ? 2 : o->state == 1 ? 0 : 1], *o->skeleton, o->state == 0 ? 0.0 : o->t, o->state == 2));
+    if (!o || !o->skeleton) return {};
+    const anim::Clip* clip = o->state == 0 ? o->rest.get() : o->clips ? &(*o->clips)[o->state == 1 ? 0 : 1] : nullptr;
+    if (!clip) return {};
+    return anim::worldMatrices(*o->skeleton, anim::sample(*clip, *o->skeleton, o->state == 0 ? 0.0 : o->t, o->state == 2));
 }
 
 void World::bindUber() {
