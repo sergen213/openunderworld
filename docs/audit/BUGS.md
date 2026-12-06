@@ -136,6 +136,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 / 0x48D700) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
 | OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 / 0x48D4C0 not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
 | OU-PLY-023 | Switches | Wall switches / levers drawn in the middle (bind) pose at rest, the pull jumped up first; the original rests in the switch's own `inactive_idle` clip (raised), pull `active_pulling` starts there | Fixed (agent/SwitchRest14: rest = clip `inactive_idle` frame 0, test GameReal.SwitchRestsInItsIdlePose; screenshots GL+Vulkan before/after; the resetting switches' `inactive_reset` clip not played) | pre-existing | — |
+| OU-PLY-023 | Lara | Push block let go a moment after the grab: a chest that rested raised (a save of the prologue chest 4363 with its joint z +20.3) dropped to the floor when her push began, and ours released on a height gap in either direction; tru.exe 0x73F9C3 releases on the anchor's speed upward only | Fixed (agent/PushBlock14: upward only; `GameReal.GrippedChestSettlingDownDoesNotLetGo`; how the chest came to rest raised is not found; ordinary pushes never released in any of ~60 runs) | pre-existing | user hand test 0.64.0 |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
@@ -1261,6 +1262,19 @@ bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADM
   frame) and which of her axes are compared; a pushed block in tru.exe never reaches 63.21 a frame, so in the cases
   measured the release is the tilt / spin of a block falling off an edge, which ours approximates by the distance.
 - Status · Origin: Open (decoded) · pre-existing.
+
+**OU-PLY-023 Push block let go after a moment** (user hand test of 0.64.0, batch 14)
+- Found by loading the user's own autosave (prologue, l3_bedroom_hall): the chest 4363 stood tilted (hinge -0.08) with its three-axis
+  joint at z +20.3 over its resting height. The grab (obj_block_grab, 0.83 s) and the first tick of the push let it fall to the floor;
+  `World::pushUberHandle` measured the body's distance from her grip point and let go on a height gap of more than 15.8 either way, so
+  she released (obj_block_release) at once, took the key again and let go again while Interact stayed down.
+- tru.exe 0x73F9C3 tests the grip anchor's z speed against +0xCA4 = 15.80 **upward only** (OU-PLY-016): a body falling under her hands does
+  not release her. Ours now counts only the body getting away upward (`-d.z`); the level distance (63.21) is unchanged. [I] the stand-in
+  is still a distance, not the proxy's velocity.
+- Not found: how the chest came to rest raised in the user's session (the same pushes from a fresh start, ~60 runs in every direction, and a
+  save / load in between never leave it raised); it is data in the user's save, not in the repo.
+- Test `GameReal.GrippedChestSettlingDownDoesNotLetGo`: Interact held grips and pushes the chest, with its joint raised 25 as she grips it she stays in
+  the grip and pushes it; Interact let go lets go. Status · Origin: Fixed · pre-existing.
 
 **OU-PLY-017 Jump-to-target solver without lead or cap** (VERIFICATION.md V094, batch 10)
 - tru.exe 0x73EDC0 runs every frame of an aimed flight (from the flight tick 0x752410 with the time left, player

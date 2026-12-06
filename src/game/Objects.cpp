@@ -1174,7 +1174,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     bool slipped = false;
     if (const auto* j = uberHandle_.hold ? uberSlide(uberHandle_.uid) : nullptr) {
         const vec3 d = s.pos - j->x - *uberHandle_.hold;
-        slipped = glm::length(vec2(d)) > kPushDetachLevel || std::abs(d.z) > kPushDetachHeight;
+        slipped = glm::length(vec2(d)) > kPushDetachLevel || -d.z > kPushDetachHeight; // upward only [O 0x73F9C3]: a body settling down under her grip (d.z > 0) does not shake her off
     }
     if (uberHandle_.uid && (!a.interact || held_ || slipped || (s.state != State::Block && !player_.canInteract()))) {
         uberTrigger(uberHandle_.uid, size_t(uberHandle_.section), 21, uint32_t(uberHandle_.kind));
