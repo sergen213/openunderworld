@@ -3659,8 +3659,8 @@ int ou::app::gameMain(int argc, char** argv, EditorHooks* hooks) {
             if (!world->reloadAnims()) world->reenterUnit(); // reloadAnims re-reads the clips, then re-enters the unit
             streamed.units.clear(), streamed.version = ~0ull, effects.unitWater.clear(); // scenes decoded under the old overrides
             effects.system.clear();
-            std::fprintf(stderr, "ou-game: project %s reloaded at tick %llu: %zu level override documents, %zu event graphs, state %016llx\n",
-                         playProject->name.c_str(), (unsigned long long)world->ticks(), playProject->levels, playProject->graphs.size(),
+            std::fprintf(stderr, "ou-game: project %s reloaded at tick %llu: %zu level override documents, %zu event graphs, %zu animation override sets, state %016llx\n",
+                         playProject->name.c_str(), (unsigned long long)world->ticks(), playProject->levels, playProject->graphs.size(), playProject->animObjects,
                          (unsigned long long)world->stateHash());
             hud.notify("Project reloaded", 2.0);
         } catch (const std::exception& e) {
