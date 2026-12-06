@@ -864,7 +864,9 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                 }
                 auto clips = std::make_shared<std::vector<anim::Clip>>();
                 auto names = std::make_shared<std::vector<std::string>>();
-                for (const auto* e : {tr, hold}) {
+                // [O] a switch rests in its own "inactive_idle" pose (the bind pose is the middle one), clip 2.
+                const anim::AnimEntry* rest = o.kind == Kind::Switch ? pick([](const anim::AnimEntry& e) { return e.name == "inactive_idle"; }) : nullptr;
+                for (const auto* e : {tr, hold, rest}) {
                     if (!e) break;
                     for (const auto& s : drm.sections)
                         if (s.type == cdc::SectionType::Animation && s.id == e->animId) {
@@ -872,7 +874,7 @@ void Runtime::introduce(const UnitRef& u, const std::shared_ptr<vm::Program>& pr
                             break;
                         }
                 }
-                if (set->skeleton && clips->size() == 2) set->clips = std::move(clips), set->names = std::move(names);
+                if (set->skeleton && clips->size() >= 2) set->clips = std::move(clips), set->names = std::move(names);
                 // [O] Lara's clip for the switch is in its DRM (113-track lara skeleton animations; ids shared between
                 // DRMs). [I] choice by name: the lever pull, else the button press, else the rune switches' interact.
                 if (o.kind == Kind::Switch)
@@ -3220,9 +3222,9 @@ std::optional<std::vector<glm::mat4>> Runtime::pose(const Object& o) const {
         const auto& sk = *g.set->skeleton;
         return under(anim::skinPalette(sk, anim::worldMatrices(sk, anim::sample(g.set->clips[size_t(g.clip)], sk, g.t, g.loop))));
     }
-    if (!o.clips || !o.skeleton || o.state == 0) return under(std::nullopt);
-    const auto& clip = (*o.clips)[o.state == 1 ? 0 : 1];
-    const auto world = anim::worldMatrices(*o.skeleton, anim::sample(clip, *o.skeleton, o.t, o.state == 2));
+    if (!o.clips || !o.skeleton || (o.state == 0 && o.clips->size() < 3)) return under(std::nullopt);
+    const auto& clip = (*o.clips)[o.state == 0 ? 2 : o.state == 1 ? 0 : 1];
+    const auto world = anim::worldMatrices(*o.skeleton, anim::sample(clip, *o.skeleton, o.state == 0 ? 0.0 : o.t, o.state == 2));
     return under(anim::skinPalette(*o.skeleton, world));
 }
 

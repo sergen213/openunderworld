@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: wall switches and levers (all six in the prologue) now rest in the raised position like the original, instead of
+  the middle one, so Lara's pull starts from the top without the lever jumping first.
+
 ## [0.64.0] - 2026-12-05
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
