@@ -9367,6 +9367,45 @@ TEST(GameReal, PushBlockGainsSpeedAsTheOriginal) {
     EXPECT_NEAR(run(-1, 131), -476.9f, 47.7f) << "pulled for 2.18 s";
 }
 
+// The prologue's chest (l3_bedroom_hall 4363) gripped and pushed with Interact held, let go with it. Her grip survives the chest
+// settling down under it (a chest that rested 25 up, as one left tilted on a ledge by an earlier push: it dropped to the floor
+// when her push began and the grip was let go at once, the user's "grabs for a moment" 0.64.0): tru.exe's MustDetach (0x73F900) tests
+// the grip anchor's velocity upward only (0x73F9C3), never a fall.
+TEST(GameReal, GrippedChestSettlingDownDoesNotLetGo) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto base = worldMaker(bf, "l3_bedroom_hall", game::Spawn{{0, 0, 0}, 0});
+    const auto run = [&](bool raised) {
+        auto w = base();
+        w->tick({});
+        game::PlayerState s;
+        s.pos = *w->objectOrigin(4363) - vec3(350, 0, 0);
+        if (const auto floor = w->collision().groundProbe(s.pos + vec3(0, 0, 200), 600, 0x0F)) s.pos.z = floor->point.z;
+        w->restore(s, 0, -0.25f);
+        for (int i = 0; i < 12; ++i) w->tick({});
+        game::Actions a;
+        a.interact = true;
+        if (raised) const_cast<physics::Joint3*>(w->slide(4363))->x.z += 25.0f; // up where she grips it, and it falls back under her hands
+        for (int i = 0; i < 100; ++i) {
+            w->tick(a); // the grab clip, then gripped at rest
+            EXPECT_EQ(w->player().state().state, State::Block) << "grab tick " << i << " raised " << raised;
+        }
+        const float x0 = w->objectOrigin(4363)->x;
+        a.move = {0, 1};
+        for (int i = 0; i < 120; ++i) {
+            w->tick(a);
+            EXPECT_EQ(w->player().state().state, State::Block) << "tick " << i << " raised " << raised;
+        }
+        const float pushed = w->objectOrigin(4363)->x - x0;
+        a = {};
+        for (int i = 0; i < 90; ++i) w->tick(a);
+        EXPECT_NE(w->player().state().state, State::Block) << "Interact let go";
+        return pushed;
+    };
+    EXPECT_GT(run(false), 40.0f) << "pushed while held";
+    EXPECT_GT(run(true), 40.0f) << "pushed while held, the chest settling under her grip";
+}
+
 // Thor's gauntlets (docs/GAMEPLAY.md "Thor's gauntlets"), the rules without game data: a push / pull record naming gear
 // admits Lara only while she carries it (tru.exe 0x6F3BB0); her push on a heavy slider is refused while its joint
 // motor brakes harder than her strength pushes; once the mechanism's script has raised her pull strength and freed it

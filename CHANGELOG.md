@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: a push block (the prologue chest) that was resting a little above the floor made Lara let go of it a moment after she grabbed it, so it could not be pushed. She now keeps hold while it settles down, as the original does; she still lets go when the block is carried away from her.
+
 ## [0.64.0] - 2026-12-05
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
