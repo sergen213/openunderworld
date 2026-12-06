@@ -2091,10 +2091,9 @@ struct GadgetView {
         if (!s.grappleUid && rope.retract < 0) return hide();
         // from the hand she holds it in (the right hand's grip) to the hook, through the bends
         const auto bones = w.pose(alpha);
-        const auto mount = w.gunMount(ou::game::Weapon::Pistols, 0);
+        // bone 55: the hand the g_grapple clips raise toward the anchor (their level / up cells put it 380-530 above the root, the other at the chest)
         glm::vec3 hand = s.pos + glm::vec3(0, 0, 400);
-        if (mount && size_t(mount->first) < bones.size())
-            hand = glm::vec3((w.player().modelMatrix(s.pos, s.yaw, s.pitch, s.roll) * bones[size_t(mount->first)] * mount->second)[3]);
+        if (bones.size() > 55) hand = glm::vec3((w.player().modelMatrix(s.pos, s.yaw, s.pitch, s.roll) * bones[55])[3]);
         std::vector<glm::vec3> path{hand};
         float slack = 0;
         if (s.grappleUid) {

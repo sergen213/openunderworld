@@ -11,7 +11,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Fixed: a push block (the prologue chest) that was resting a little above the floor made Lara let go of it a moment after she grabbed it, so it could not be pushed. She now keeps hold while it settles down, as the original does; she still lets go when the block is carried away from her.
 - Fixed: the grapple rope is a dark braided cord instead of a thin pale line: it sags while the hook flies out, runs
   from her hand through its bends to the hook, ripples when the hook lands or the rope is tugged, hangs straight once taut
-  and the hook comes back to her hand when she lets go (OpenGL and Vulkan).
+  and the hook comes back to her hand when she lets go (OpenGL and Vulkan). Lara no longer stands with both arms straight out
+  after throwing it; her throwing and holding arm now points at the ring.
 
 ## [0.64.0] - 2026-12-05
 

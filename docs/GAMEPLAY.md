@@ -2456,14 +2456,17 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     `lara_target0..8` aim grid (S72) until 0x6C85C0 Grapple_LaunchHook sends the hook at g_grapple +0xFC = 1580.28 units/frame
     (Projectile_Create); once it holds, the `lara_idle0..8` grid (S78) while she stands roped. The main chart stands her in
     S723 `grapple_idle`. Under Wine (l3_chapel ring 4744): press at tick 12, S72 at 19, attached at 30 (60 Hz). Ours:
-    `lara_equip`, then `lara_target4`, then `lara_idle4` over her upper body (`World::grappleLayer`; the grids' middle cells
-    [I]), the hook drawn flying from her hand (`Player::hookAt`); attached 18 ticks after the press there
+    `lara_equip`, then the `lara_target0..8` grid, then the `lara_idle0..8` grid over her upper body (`World::grappleLayer`; the
+    cells blended bilinearly by where the anchor lies from her hand, +-90 deg across, +75 / -60 deg up / down [I: the angles; the
+    cells' hand heights are measured: up row 530, level 410, down 280]), the hook drawn flying from her hand (`Player::hookAt`); attached 18 ticks after the press there
     (`GameReal.ChapelRingThrowAndSwingMatchWine`). Mounted pull targets keep the pull clips and attach at once [I].
   - The hook leaving her hand plays `reaction_grapple_fire_recoil` (0.4 s) on her second animation layer: 0x6C85C0
     Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest(player, player data +0x89C = request 1478). Letting go of
     the rope sends the upper-body chart event 271 (T141 from S72 / S74 / S76..S78) into S73 `lara_unequip` (g_grapple anim
     11, 0.267 s), then S0. Ours lays both over her upper body like the throw's clips (`Player::grappleUpper`,
     PlayerState::grappleRecoil / grappleUnequip; saved) [I: masks, 0.1 s fades, the unequip's rate 1].
+    The recoil clip keys 181 of 226 channels (arms un-keyed): played as a full pose she stood in the T-pose with both arms out for
+    0.4 s after every throw; it is now an overlay (the keyed segments' change from its last key, as `hit_light_*`).
   - Hanging clips [O chart]: still S382 / S391 (`grapple_rappel_free_active_middle`, the middle anim of node 198's 5-way
     blend [I: not blended]), swinging S404 / S402 `_swing_forward` / `_swing_backward` with `_swing_forward_end` /
     `_swing_backward_end` as she turns back [I: when], sliding down S392 `_descend_start` -> S396 `_descend` -> S393
