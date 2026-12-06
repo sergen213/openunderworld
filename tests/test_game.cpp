@@ -5820,6 +5820,30 @@ TEST(GameReal, LaraWalksUpToSwitch) {
     }
 }
 
+// A switch rests in its own "inactive_idle" pose, not the (middle) bind pose, and the pull starts from it: no jump
+// when she begins the pull (l3_main_bedroom switch 4525).
+TEST(GameReal, SwitchRestsInItsIdlePose) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::Actions use;
+    use.interact = true;
+    const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{-8236.8f, -8358.2f, 1767}, glm::radians(169.9f)})();
+    w->tick({});
+    const auto rest = w->objectBones(4525);
+    ASSERT_FALSE(rest.empty()) << "a resting switch is posed from its idle clip";
+    w->tick(use);
+    std::vector<glm::mat4> first;
+    for (int i = 0; i < 400 && first.empty(); ++i) {
+        w->tick({});
+        if (w->script().find(4525)->state == 1) first = w->objectBones(4525);
+    }
+    ASSERT_EQ(first.size(), rest.size());
+    float worst = 0;
+    for (size_t i = 0; i < rest.size(); ++i)
+        for (int c = 0; c < 4; ++c) worst = std::max(worst, glm::length(rest[i][c] - first[i][c]));
+    EXPECT_LT(worst, 1.0f) << "the pull starts where the switch rests";
+}
+
 // A reward's use record walks her up too (0x703B50 pose type 1: 158.0 short of the artifact on the line from where she
 // pressed, facing along it; range 126.4, facing 35 degrees): l3_stairhall artifact 4701, pressed 190 out facing away
 // -> she turns, then takes it with the pickup clip, slid onto the stand point over the clip (record +0x4C -1).
