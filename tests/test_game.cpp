@@ -1174,9 +1174,9 @@ TEST(GameReal, LaraClipsAndRootMotion) {
     size_t weaponClips = 0;
     for (int i = 0; i < game::kWeaponCount; ++i) weaponClips += game::weaponClipNames(game::Weapon(i)).size();
     // + the close-combat / carry clips + grenade throw + the five switch use clips (use:2441 / 2605 / 2671 / 2608 / 4129)
-    // + g_grapple's four upper-body clips (lara_equip, lara_target4, lara_idle4, lara_unequip)
+    // + g_grapple's twenty upper-body clips (lara_equip, lara_target0..8, lara_idle0..8, lara_unequip)
     EXPECT_EQ(anims.clips.size(),
-              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 4);
+              game::kLaraClipNames.size() + game::kMeleeClipNames.size() + weaponClips + game::kBikeClipNames.size() + 1 + 5 + 20);
     for (const auto name : game::kMeleeClipNames) EXPECT_TRUE(anims.find(name)) << name;
     EXPECT_TRUE(anims.find("use:2605")) << "obj_pull_lever";
     EXPECT_GE(anims.skeleton.bones.size(), 116u);
@@ -7372,13 +7372,16 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     ASSERT_EQ(w.player().state().state, State::GrappleThrow);
     EXPECT_NE(w.player().hookAt(), w.player().state().grappleAnchor) << "the hook is still in her hand";
     int held = 1;
-    bool recoil = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 -> 0x6F1030, 0.4 s)
+    bool recoil = false, grid = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 -> 0x6F1030, 0.4 s)
     for (; held < 60 && w.player().state().state == State::GrappleThrow; ++held) {
         w.tick({});
-        if (const auto u = w.player().grappleUpper(); w.player().state().grappleRecoil >= 0 && u.clip)
-            recoil = recoil || std::abs(u.clip->durationSeconds() - 0.4) < 0.01;
+        const auto u = w.player().grappleUpper();
+        if (w.player().state().grappleRecoil >= 0 && u.clip)
+            recoil = recoil || (std::abs(u.clip->durationSeconds() - 0.4) < 0.01 && u.additive); // keys 181 of 226 channels: a full pose is the T-pose
+        grid = grid || (u.grid && u.rowB == 0); // the ring is above her hand: the aim grid's upper row
     }
     EXPECT_TRUE(recoil);
+    EXPECT_TRUE(grid) << "the aim clip follows where the ring is (the middle cell alone has both arms straight out)";
     EXPECT_NEAR(held, 18, 2) << "press to attach";
     EXPECT_EQ(w.player().state().clip, "grapple_idle");
     // into the gap with the rope, then let it swing

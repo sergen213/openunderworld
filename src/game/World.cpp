@@ -553,7 +553,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
     }
     // The grapple's upper-body clips live in g_grapple.drm (they animate her skeleton; Player::grappleUpper).
     if (auto g = bigfile.read("pc-w\\g_grapple.drm"))
-        loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target4", "lara_idle4", "lara_unequip"}, "pc-w\\g_grapple.drm", "g_grapple:");
+        loadClips(cdc::parseDrm(std::move(*g)), {"lara_equip", "lara_target0", "lara_target1", "lara_target2", "lara_target3", "lara_target4", "lara_target5", "lara_target6", "lara_target7", "lara_target8", "lara_idle0", "lara_idle1", "lara_idle2", "lara_idle3", "lara_idle4", "lara_idle5", "lara_idle6", "lara_idle7", "lara_idle8", "lara_unequip"}, "pc-w\\g_grapple.drm", "g_grapple:");
     if (auto d = loadDifficulty(bigfile)) lib.difficulty = *d;
     // Lara's switch clips live in the switch DRMs (they animate her skeleton); their animation ids are shared, so these
     // four hold every switch's (survey: docs/GAMEPLAY.md "Interactions"). Kept as "use:<anim id>" (World::useSwitchClip).

@@ -750,8 +750,20 @@ public:
     vec3 hookAt() const;
     // The grapple's upper-body clip (g_grapple.drm, tru.exe's upper-body chart S70 equip / S72 aim / S78 holding the rope)
     // and its time, null when none plays (World::grappleLayer lays it over her upper body); `weight` 0..1.
-    struct UpperClip { const anim::Clip* clip = nullptr; double time = 0; float weight = 0; };
+    // `grid`: the clip is blended from g_grapple's 3 x 3 aim grid (rows up / level / down, columns left / ahead / right): rows 1 and
+    // `rowB`, columns `col` and `colB`, blended by u along the columns and v along the rows (Player::grappleUpper).
+    struct UpperClip {
+        const anim::Clip* clip = nullptr;
+        double time = 0;
+        float weight = 0;
+        bool grid = false;
+        bool additive = false; // an overlay clip (keys only some segments, values relative to its last key): the recoil
+        const anim::Clip* cell[3][3] = {};
+        int rowB = 1, col = 1, colB = 1;
+        float u = 0, v = 0;
+    };
     UpperClip grappleUpper() const;
+    UpperClip aimGrid(const char* prefix, const char* mid, double t, float w) const;
     void advanceGrappleUpper(float dt); // its one-shots' clocks (PlayerState::grappleRecoil / grappleUnequip)
     void die(std::string_view clip);       // State::Dead playing `clip` once
     void hitReact(std::string_view clip, bool mirror = false); // State::Hit playing `clip` once (restarts it)

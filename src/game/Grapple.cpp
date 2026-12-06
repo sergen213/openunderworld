@@ -154,13 +154,28 @@ vec3 Player::hookAt() const {
     return glm::mix(s_.pos + vec3(0, 0, kHandZ), s_.grappleAnchor, std::clamp((s_.flight - t0) / std::max(fly, 1e-4f), 0.0f, 1.0f));
 }
 
+// The g_grapple clips are 3 x 3 grids (rows up / level / down, columns left / ahead / right) blended by where the anchor lies from her hand
+// [I: the cells' angles, +-90 deg across and +75 / -60 deg up / down, from where the clips put the hands]; `mid` is the middle cell.
+Player::UpperClip Player::aimGrid(const char* prefix, const char* mid, double t, float w) const {
+    const anim::Clip* c = anims_.find(mid);
+    UpperClip u{c, c ? std::fmod(t, c->durationSeconds()) : 0.0, w};
+    const vec3 d = s_.grappleAnchor - (s_.pos + vec3(0, 0, kHandZ));
+    const float side = std::remainder(std::atan2(d.y, d.x) - s_.yaw, 6.2831853f), up = std::atan2(d.z, glm::length(xy(d)));
+    for (int r = 0; r < 3; ++r)
+        for (int k = 0; k < 3; ++k) u.cell[r][k] = anims_.find(prefix + std::to_string(r * 3 + k));
+    u.grid = u.cell[1][1] != nullptr;
+    u.col = 1, u.colB = side >= 0 ? 0 : 2, u.u = std::clamp(std::abs(side) / glm::radians(90.0f), 0.0f, 1.0f);
+    u.rowB = up >= 0 ? 0 : 2, u.v = std::clamp(up >= 0 ? up / glm::radians(75.0f) : -up / glm::radians(60.0f), 0.0f, 1.0f);
+    return u;
+}
+
 Player::UpperClip Player::grappleUpper() const {
     const auto oneShot = [&](float t, const char* name) -> UpperClip {
         const anim::Clip* c = t >= 0 ? anims_.find(name) : nullptr;
         if (!c || t >= c->durationSeconds()) return {};
         return {c, double(t), std::clamp(float(std::min(double(t), c->durationSeconds() - t)) / 0.1f, 0.0f, 1.0f)}; // [I] 0.1 s fades
     };
-    if (const auto u = oneShot(s_.grappleRecoil, kRecoil); u.clip) return u;
+    if (auto u = oneShot(s_.grappleRecoil, kRecoil); u.clip) return u.additive = true, u; // 181 of 226 channels keyed: as a full pose she stood in the T-pose
     if (const auto u = oneShot(s_.grappleUnequip, kUpperUnequip); u.clip) return u;
     if (!s_.grappleUid || s_.grappleKind == GrappleKind::Mounted) return {};
     if (s_.state == State::GrappleThrow) {
@@ -168,12 +183,10 @@ Player::UpperClip Player::grappleUpper() const {
         throwTime(anims_, s_, &equip);
         const float w = std::min(1.0f, s_.flight / 0.1f); // [I] fade in
         if (s_.flight < equip) return {anims_.find(kUpperEquip), double(s_.flight) * kEquipRate, w};
-        const anim::Clip* c = anims_.find(kUpperAim);
-        return {c, c ? std::fmod(double(s_.flight - equip), c->durationSeconds()) : 0.0, w};
+        return aimGrid("g_grapple:lara_target", kUpperAim, std::fmod(double(s_.flight - equip), 1e9), w);
     }
     if (s_.state == State::GrappleSwing && (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk")) { // roped on the ground (S78)
-        const anim::Clip* c = anims_.find(kUpperHold);
-        return {c, c ? std::fmod(s_.clipTime, c->durationSeconds()) : 0.0, 1.0f};
+        return aimGrid("g_grapple:lara_idle", kUpperHold, s_.clipTime, 1.0f);
     }
     return {};
 }

@@ -173,7 +173,40 @@ void World::throwLayer(std::vector<anim::LocalTransform>& local) const {
 }
 
 void World::grappleLayer(std::vector<anim::LocalTransform>& local) const {
-    if (const auto u = player_.grappleUpper(); u.clip) upperLayer(local, anims_.skeleton, *u.clip, u.time, u.weight);
+    const auto u = player_.grappleUpper();
+    if (!u.clip) return;
+    if (u.additive) { // as AnimController::pose's overlay layers: the keyed segments' change from the clip's last key
+        const auto& sk = anims_.skeleton;
+        if (local.size() != sk.bones.size()) return;
+        const auto now = anim::sample(*u.clip, sk, u.time, false), ref = anim::sample(*u.clip, sk, u.clip->durationSeconds(), false);
+        const auto q = [](const glm::vec3& r) { return glm::quat_cast(anim::rotationFromVector(r)); };
+        for (size_t s = 0; s < local.size() && s < u.clip->tracks.size(); ++s) {
+            const auto& tr = u.clip->tracks[s];
+            if (!tr[0].empty() || !tr[1].empty() || !tr[2].empty()) {
+                const glm::quat d = glm::slerp(glm::quat(1, 0, 0, 0), glm::inverse(q(ref[s].rot)) * q(now[s].rot), u.weight);
+                const glm::quat r = q(local[s].rot) * d;
+                local[s].rot = glm::angle(r) * glm::axis(r);
+            }
+            local[s].trans += u.weight * (now[s].trans - ref[s].trans);
+        }
+        return;
+    }
+    if (!u.grid) return upperLayer(local, anims_.skeleton, *u.clip, u.time, u.weight);
+    // bilinear over the aim grid: along the columns in the level row and the row toward the target, then between the rows
+    const auto& sk = anims_.skeleton;
+    const auto pose = [&](int r, int c) { return anim::sample(u.cell[r][c] ? *u.cell[r][c] : *u.clip, sk, u.time, false); };
+    const auto level = pose(1, 1), side = pose(1, u.colB), vert = pose(u.rowB, 1), diag = pose(u.rowB, u.colB);
+    std::vector<anim::LocalTransform> a(level.size()), b(level.size()), p(level.size());
+    anim::blendPoses(level, side, u.u, a);
+    anim::blendPoses(vert, diag, u.u, b);
+    anim::blendPoses(a, b, u.v, p);
+    if (local.size() != sk.bones.size() || sk.bones.size() <= size_t(kSpineBone)) return;
+    std::vector<char> upper(sk.bones.size(), 0);
+    upper[size_t(kSpineBone)] = 1;
+    for (size_t i = size_t(kSpineBone) + 1; i < sk.bones.size(); ++i)
+        upper[i] = sk.bones[i].parent >= 0 && upper[size_t(sk.bones[i].parent)];
+    for (size_t i = 0; i < local.size(); ++i)
+        if (upper[i]) local[i] = anim::blend(local[i], p[i], u.weight);
 }
 
 } // namespace ou::game

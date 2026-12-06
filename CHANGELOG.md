@@ -8,7 +8,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 - Fixed: the grapple rope is a dark braided cord instead of a thin pale line: it sags while the hook flies out, runs
   from her hand through its bends to the hook, ripples when the hook lands or the rope is tugged, hangs straight once taut
-  and the hook comes back to her hand when she lets go (OpenGL and Vulkan).
+  and the hook comes back to her hand when she lets go (OpenGL and Vulkan). Lara no longer stands with both arms straight out
+  after throwing it; her throwing and holding arm now points at the ring.
 
 ## [0.64.0] - 2026-12-05
 
