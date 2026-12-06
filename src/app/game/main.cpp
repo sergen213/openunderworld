@@ -1947,6 +1947,39 @@ struct EffectsView {
 // Gadgets (GAMEPLAY.md "Flashlight", "Grenades"): g_personal_light's effect lights (its spot and omni) plus an explosion
 // flash [I] are the scene's first environment lights (StreamedScene::reservedLights), moved every frame through
 // FrameOptions::dynamicLights; pr_grenade's mesh is posed at the live grenades. Logs toggles, throws and explosions.
+// The grapple rope's ribbon: kRopePts rope points, each with four vertices (two crossed quads, so it shows from every side), one
+// triangle strip per quad. Positions are rewritten every frame (GadgetView::pose); the texture is [I] (the original rope's draw call is
+// not decoded): the dark navy braid with light blue flecks seen in tru.exe's captures (docs/GAMEPLAY.md "Grapple rope look").
+constexpr size_t kRopePts = 64;
+constexpr uint32_t kRopeTexture = 0x00FE0001;
+void ropeMesh(ou::scene::SceneData& s) {
+    ou::scene::TextureData tex;
+    tex.id = kRopeTexture, tex.format = ou::scene::PixelFormat::RGBA8, tex.origin = "procedural:grapple rope";
+    ou::scene::TextureMip mip;
+    mip.width = 8, mip.height = 16, mip.data.resize(8 * 16 * 4);
+    for (uint32_t y = 0; y < 16; ++y)
+        for (uint32_t x = 0; x < 8; ++x) {
+            const uint32_t strand = (x * 2 + y) % 8; // two diagonal strands, a fleck on each
+            const bool fleck = strand < 2 && ((x + y / 4) & 1);
+            uint8_t* px = &mip.data[(y * 8 + x) * 4];
+            px[0] = fleck ? 96 : 14, px[1] = fleck ? 118 : 18, px[2] = fleck ? 160 : 32, px[3] = 255;
+        }
+    tex.mips.push_back(std::move(mip));
+    s.textures.push_back(std::move(tex));
+    ou::scene::MeshData m;
+    m.origin = "procedural:grapple rope";
+    m.vertices.assign(kRopePts * 4, {});
+    for (size_t i = 0; i + 1 < kRopePts; ++i)
+        for (uint32_t q = 0; q < 2; ++q) {
+            const uint32_t a = uint32_t(i * 4 + q * 2), b = uint32_t((i + 1) * 4 + q * 2);
+            for (const uint32_t k : {a, a + 1, b + 1, a, b + 1, b}) m.indices.push_back(k);
+        }
+    ou::scene::SubMesh sub;
+    sub.indexCount = uint32_t(m.indices.size()), sub.textureId = kRopeTexture, sub.doubleSided = true, sub.castsShadow = false;
+    m.submeshes.push_back(sub);
+    s.meshes.push_back(std::move(m));
+}
+
 struct GadgetView {
     static constexpr int kSlots = 5; // grenades drawn at once (tru.exe tracks 5 attached ones, 0xED0128 g_AttachedGrenadeSlots cleared by 0x6988E0)
     std::vector<ou::scene::Light> base, lights; // spot, omni, flash
@@ -1983,6 +2016,7 @@ struct GadgetView {
         } else {
             warnings.push_back("pc-w\\pr_grapplinghook.drm: no mesh decoded; no grapple hook drawn");
         }
+        ropeMesh(streamed.hook); // last: GadgetView::pose treats the hook scene's last mesh as the rope
         auto sc = ou::formats::loadDrmScene(bf, "pc-w\\pr_grenade.drm");
         if (sc.meshes.empty()) return warnings.push_back("pc-w\\pr_grenade.drm: no mesh decoded");
         streamed.grenades.textures = std::move(sc.textures), streamed.grenades.materials = std::move(sc.materials);
@@ -2024,7 +2058,80 @@ struct GadgetView {
         return lights;
     }
 
-    void pose(const ou::game::World& w, const StreamedScene& streamed, const ou::scene::SceneData& scene, ou::render::Renderer& r) {
+    // The rope as drawn. Slack hangs in it (ropeSlack: the throw pays it out, a roped jump or walk off an edge leaves it), a wave runs along it
+    // when the hook lands or the rope is tugged, and once she lets go the hook comes back to her hand (grappleUnequip's clip) [I: the look,
+    // measured only from tru.exe screenshots, docs/GAMEPLAY.md "Grapple rope look"].
+    struct RopeFx {
+        float waveAmp = 0;
+        double waveStart = 0;
+        bool wasUid = false, wasThrow = false, wasTug = false;
+        glm::vec3 lastHook{0};
+        float retract = -1; // seconds since she let go; -1 = not retracting
+        double lastTime = 0;
+    } rope;
+
+    void poseRope(const ou::game::World& w, const ou::game::PlayerState& s, double alpha, glm::vec3 hookPos, const ou::scene::MeshData& mesh,
+                  size_t index, ou::render::Renderer& r) {
+        using ou::game::State;
+        const double now = (double(w.ticks()) + alpha) / 60.0;
+        const float dt = float(std::clamp(now - rope.lastTime, 0.0, 0.1));
+        rope.lastTime = now;
+        const bool throwing = s.state == State::GrappleThrow, tugging = w.player().ropeTugging();
+        if (s.grappleUid && rope.wasThrow && !throwing) rope.waveAmp = 10.0f, rope.waveStart = now; // the hook lands
+        if (tugging && !rope.wasTug) rope.waveAmp = 14.0f, rope.waveStart = now;
+        if (!s.grappleUid && rope.wasUid) rope.retract = 0;
+        if (s.grappleUid) rope.retract = -1, rope.lastHook = hookPos;
+        else if (rope.retract >= 0 && (rope.retract += dt) > 0.3f) rope.retract = -1;
+        rope.wasUid = s.grappleUid != 0, rope.wasThrow = throwing, rope.wasTug = tugging;
+        auto hide = [&] {
+            scratch = mesh.vertices;
+            for (auto& v : scratch) v.position[0] = v.position[1] = v.position[2] = 0;
+            r.updateVertices(index, scratch);
+        };
+        if (!s.grappleUid && rope.retract < 0) return hide();
+        // from the hand she holds it in (the right hand's grip) to the hook, through the bends
+        const auto bones = w.pose(alpha);
+        const auto mount = w.gunMount(ou::game::Weapon::Pistols, 0);
+        glm::vec3 hand = s.pos + glm::vec3(0, 0, 400);
+        if (mount && size_t(mount->first) < bones.size())
+            hand = glm::vec3((w.player().modelMatrix(s.pos, s.yaw, s.pitch, s.roll) * bones[size_t(mount->first)] * mount->second)[3]);
+        std::vector<glm::vec3> path{hand};
+        float slack = 0;
+        if (s.grappleUid) {
+            for (int i = s.ropeBends; i > 0; --i) path.push_back(s.ropeBend[size_t(i - 1)]);
+            path.push_back(hookPos);
+            slack = throwing ? 0.06f * glm::distance(hand, hookPos) : ou::game::ropeSlack(s);
+        } else { // reeled back: the hook comes to the hand, the rope going slack
+            const float f = std::min(1.0f, rope.retract / 0.3f);
+            path.push_back(glm::mix(rope.lastHook, hand, f));
+            slack = 0.3f * glm::distance(path[0], path[1]) * std::sin(3.14159265f * f);
+        }
+        const auto pts = ou::game::ropeCurve(path, slack, rope.waveAmp, float(now - rope.waveStart), kRopePts);
+        if (pts.size() < 2) return hide();
+        constexpr float kHalfWidth = 3.0f, kTwist = 24.0f; // units; one pattern repeat along the rope
+        scratch = mesh.vertices;
+        float run = 0;
+        for (size_t i = 0; i < kRopePts; ++i) {
+            const glm::vec3 p = pts[std::min(i, pts.size() - 1)];
+            const glm::vec3 d = i + 1 < pts.size() ? pts[i + 1] - p : p - pts[std::max<size_t>(i, 1) - 1];
+            if (i && i < pts.size()) run += glm::distance(p, pts[i - 1]);
+            glm::vec3 a = glm::cross(d, glm::vec3(0, 0, 1));
+            a = glm::length(a) > 1e-4f ? glm::normalize(a) : glm::vec3(1, 0, 0);
+            const glm::vec3 b = glm::length(d) > 1e-4f ? glm::normalize(glm::cross(glm::normalize(d), a)) : glm::vec3(0, 0, 1);
+            const glm::vec3 side[4] = {-a, a, -b, b}, normal[4] = {b, b, a, a};
+            for (size_t k = 0; k < 4; ++k) {
+                auto& v = scratch[i * 4 + k];
+                const glm::vec3 q = p + side[k] * kHalfWidth;
+                v.position[0] = q.x, v.position[1] = q.y, v.position[2] = q.z;
+                v.normal[0] = normal[k].x, v.normal[1] = normal[k].y, v.normal[2] = normal[k].z;
+                v.uv[0] = float(k & 1), v.uv[1] = run / kTwist;
+                v.color = 0xFFFFFFFF;
+            }
+        }
+        r.updateVertices(index, scratch);
+    }
+
+    void pose(const ou::game::World& w, const StreamedScene& streamed, const ou::scene::SceneData& scene, double alpha, ou::render::Renderer& r) {
         const auto& live = w.liveGrenades();
         for (size_t k = 0; k < streamed.grenadeIndices.size(); ++k) {
             const size_t i = streamed.grenadeIndices[k];
@@ -2037,13 +2144,16 @@ struct GadgetView {
             r.updateVertices(i, scratch);
         }
         // The hook at the anchor, prongs (+Y) pointing on along the rope's last segment into what it holds.
+        const auto& s = w.player().state();
+        const size_t ropeIndex = streamed.hookIndices.empty() ? SIZE_MAX : streamed.hookIndices.back();
+        const glm::vec3 hookPos = w.player().hookAt();
         for (const size_t i : streamed.hookIndices) {
-            const auto& s = w.player().state();
+            if (i == ropeIndex) continue;
             if (s.grappleUid && s.state != ou::game::State::GrapplePull) {
                 const glm::vec3 from = s.ropeBends ? s.ropeBend[0] : s.pos + glm::vec3(0, 0, 400);
                 const glm::vec3 y = glm::normalize(s.grappleAnchor - from + glm::vec3(0, 0, 1e-4f));
                 const glm::vec3 x = glm::normalize(glm::cross(y, std::abs(y.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)));
-                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(w.player().hookAt(), 1));
+                glm::mat4 m(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(glm::cross(x, y), 0), glm::vec4(hookPos, 1));
                 ou::anim::skinVertices(scene.meshes[i], {}, scratch, m);
             } else {
                 scratch = scene.meshes[i].vertices;
@@ -2051,6 +2161,7 @@ struct GadgetView {
             }
             r.updateVertices(i, scratch);
         }
+        if (ropeIndex != SIZE_MAX) poseRope(w, s, alpha, hookPos, scene.meshes[ropeIndex], ropeIndex, r);
     }
 };
 
@@ -3894,7 +4005,7 @@ int main(int argc, char** argv) {
         objects.pose(world->script(), scene, *renderer, world->ticks(), clock.alpha());
         plants.pose(*world, scene, *renderer, c.position);
         combat.pose(*world, s, clock.alpha(), scene, streamed.gunIndices, streamed.gunSlots, *renderer);
-        gadgets.pose(*world, streamed, scene, *renderer);
+        gadgets.pose(*world, streamed, scene, clock.alpha(), *renderer);
         objects.hide(world->collected, scene, *renderer, effects.system);
         objects.hide(world->removedObjects(), scene, *renderer, effects.system); // broken urns, exploded barrels
         objects.swap(world->switchedObjects(), scene, *renderer); // own meshes showing another model (action 1)
@@ -4078,14 +4189,6 @@ int main(int argc, char** argv) {
         if (opt.showEnemies) appendEnemyLines(*world, frameLines);
         enemyMeshes.tracerLines(world->ticks(), frameLines);
         combat.lines(*world, frameLines);
-        if (const auto& ps = world->player().state(); ps.grappleUid) { // the rope: Lara's hand -> its bends -> the anchor
-            glm::vec3 from = s.pos + glm::vec3(0, 0, 400);
-            for (int i = ps.ropeBends; i >= 0; --i) {
-                const glm::vec3 to = i ? ps.ropeBend[size_t(i - 1)] : world->player().hookAt(); // the hook in flight while she throws
-                frameLines.push_back({{from.x, from.y, from.z}, {to.x, to.y, to.z}, 0xFF60A0C0});
-                from = to;
-            }
-        }
         ou::render::FrameOptions fo{};
         fo.lighting = true, fo.cullBackFaces = true;
         fo.overlay = lines, fo.debugLines = mainMenu ? std::span<const ou::render::DebugLine>{} : std::span<const ou::render::DebugLine>(frameLines);

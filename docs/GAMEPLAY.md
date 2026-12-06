@@ -2540,7 +2540,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   Grapple_UpdateSupportForces add +3 x mass instead of -(8.5 - 3) x mass, so world gravity 3 is cancelled and she does
   not sink while she turns. Ours plays the clip with no gravity [I: no mirror for the second].
 - ou-game draws `pr_grapplinghook`'s model at the anchor along the rope's last segment (prongs = model +Y [I]) and the
-  rope as a line hand -> bends -> anchor (the original's rope strip is not decoded [U]). Tests `Game.GrappleSwingAndRelease`,
+  rope as a textured ribbon hand -> bends -> hook ("Grapple rope look" below; the original's rope draw call is not decoded [U]). Tests `Game.GrappleSwingAndRelease`,
   `Game.GrappleRopeBendsRoundGeometry`, `Game.GrappleIgnoresEnemies`, `GameReal.GrappleTuningFromData`,
   `GameReal.GrappleShootsOnTheRope`,
   `Game.GrappleWallRunFromGround`, `GameReal.PoolGrappleTargetAndSwing`, `GameReal.MountedGrapplePullsBlockWithoutSwinging`,
@@ -2554,6 +2554,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   `grapple_swing`, `rappel`, `wall_run`,
   `GameReal.ValaskjalfWallRun` (ledge → wall run 370 down through the arc → far ledge, standing). Replay
   `tests/replays/valaskjalf_wallrun.txt` plays the wall run in ou-game.
+- Grapple rope look (2026-12-06, batch 14). [O-runtime] tru.exe under Wine, l3_main_hall ring 4089 from the balcony (screenshots every
+  chart tick of interest, `GrappleVisual14-wine/out/s1-t<tick>.png`; a D3D9 trace of the same run): the rope is a thin dark navy braid
+  with light blue flecks, about 3 px wide at the follow camera's 1264 units, a straight line while taut, coming out of the hook that
+  sits in her raised hand (about her fist's size), and the magnetic hook (object 77, 4 bones, clips idle / off / on / activate /
+  deactivate / fly) at the anchor. The rope's own draw is not one of the trace's static-buffer draws and its texture is not among
+  pr_grapplinghook's [U]. Ours [I]: a ribbon of two crossed quads, 6 units wide, a procedural 8 x 16 braid texture (same navy / blue
+  flecks), from the right hand's grip bone through the bends to the hook (`GadgetView::poseRope`, `ropeCurve`): slack (`ropeSlack`,
+  the rope's length minus the path) hangs as a parabola of sag sqrt(3 c s / 8); the throw pays out 6 % of its length as slack; a
+  travelling wave (10 units after the hook lands, 14 per tug, 2.4 Hz, decay 0.6 s) runs along it; letting go brings the hook back to the hand
+  in 0.3 s. Physics and the 18-tick throw are untouched (the view reads the state only). Side-by-side shots: `GrappleVisual14-ours/side/`.
 - Viewed (2026-10-29, GL + Vulkan identical): l1_kraken_room rappel at tick 300 from the side
   (`--camera -2700,-13900,1450,-2980,-14862,1450`): feet on the wall, body out along the rope, roughly level; the
   l5_valaskjalf wall run at tick 205 from the follow camera (`grapple_rappel_right`: crouched run on the wall facing

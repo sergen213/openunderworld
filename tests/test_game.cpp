@@ -3959,6 +3959,29 @@ TEST(Game, GrappleRappelInputsAndWallJump) {
 // rope catches on its corner, gets a bend 7.9 off the surface there and swings her on it (the hand never farther from
 // the bend than the rope's free part; the total length kept); swinging back out past the corner the straight rope is
 // clear again and the bend slides off and goes.
+// The rope as drawn (ropeCurve): taut it is the straight line, with slack s over chord c the middle hangs sqrt(3 c s / 8) low,
+// its end points and bends stay where they are, and a wave decays to nothing.
+TEST(Game, GrappleRopeDrawnWithSlackAndWave) {
+    const std::vector<glm::vec3> line{{0, 0, 1000}, {1000, 0, 1000}};
+    const auto taut = game::ropeCurve(line, 0, 0, 0, 33);
+    ASSERT_GE(taut.size(), 3u);
+    for (const auto& p : taut) EXPECT_NEAR(p.z, 1000, 1e-3f);
+    const auto slack = game::ropeCurve(line, 100, 0, 0, 33);
+    float low = 1000;
+    for (const auto& p : slack) low = std::min(low, p.z);
+    EXPECT_NEAR(1000 - low, std::sqrt(3 * 1000.0f * 100 / 8), 3.0f);
+    EXPECT_NEAR(slack.front().z, 1000, 1e-3f);
+    EXPECT_NEAR(slack.back().x, 1000, 1e-3f);
+    float shake = 0, still = 0;
+    for (const auto& p : game::ropeCurve(line, 0, 10, 0, 33)) shake = std::max(shake, std::abs(p.y));
+    for (const auto& p : game::ropeCurve(line, 0, 10, 4, 33)) still = std::max(still, std::abs(p.y));
+    EXPECT_GT(shake, 5.0f);
+    EXPECT_LT(still, 0.1f);
+    const std::vector<glm::vec3> bent{{0, 0, 0}, {500, 0, 0}, {500, 500, 0}};
+    const auto corner = game::ropeCurve(bent, 0, 0, 0, 33);
+    EXPECT_TRUE(std::any_of(corner.begin(), corner.end(), [](const glm::vec3& p) { return glm::distance(p, glm::vec3(500, 0, 0)) < 1e-3f; }));
+}
+
 TEST(Game, GrappleRopeBendsRoundGeometry) {
     CollisionMesh m;
     addBox(m, {150, -2000, 1950}, {200, 2000, 2000}); // beam, its top outer corner at x 200, z 2000

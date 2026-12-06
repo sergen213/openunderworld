@@ -578,6 +578,10 @@ struct PlayerState {
 // The rope's pivot (its last bend, else the anchor) and its length from the anchor to the pivot along the bends.
 vec3 ropePivot(const PlayerState& s);
 float ropeBentLength(const PlayerState& s);
+// Slack in the rope between her hand and its pivot (0 = taut), and the rope as drawn: hand -> bends -> hook with the slack hanging and a decaying wave
+// (docs/GAMEPLAY.md "Grapple rope look"). `path` is the polyline, at most maxPoints points come back.
+float ropeSlack(const PlayerState& s);
+std::vector<vec3> ropeCurve(std::span<const vec3> path, float slack, float waveAmp, float waveAge, size_t maxPoints);
 // What lies past ledge point q for a hurdle along f (tru.exe 0x73DFF0 Hurdle_ClassifyPastLedge's class, player +0x6C hurdleClass): -1 blocked, 0 over,
 // 1 onto, 2 onto the far side into a hang (Player.cpp hurdleClass; the flair classes 3..5 are not modelled).
 int hurdlePastClass(const collision::CollisionMesh& col, vec3 q, vec2 f);

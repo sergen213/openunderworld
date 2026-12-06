@@ -630,6 +630,11 @@ int main(int argc, char** argv) {
             if (st[i] == 1 && t + 1 >= up[i]) { sendKey(vk[i], 1); mask &= ~maskOf(vk[i]); st[i] = 2; changed = 1; }
         }
         if (changed && keyWait > 0) Sleep(keyWait);
+        // PAUSEAT=t1,t2,...: hold the game at the end of those ticks for PAUSEMS (default 1800) and print "SHOT <tick>" so the
+        // calling script can take a screenshot of that exact frame (render comparisons).
+        if (getenv("PAUSEAT")) { char pb[512]; strncpy(pb, getenv("PAUSEAT"), 511); pb[511] = 0;
+            for (char* tk = strtok(pb, ","); tk; tk = strtok(0, ",")) if (atoi(tk) == t) {
+                printf("SHOT\t%d\n", t); fflush(stdout); Sleep(getenv("PAUSEMS") ? atoi(getenv("PAUSEMS")) : 1800); } }
         w32(AK, f);
     }
     for (int i = 0; i < ne; ++i) if (st[i] == 1) sendKey(vk[i], 1);

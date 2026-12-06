@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace ou::game {
 
@@ -200,6 +201,47 @@ float ropeBentLength(const PlayerState& s) {
     vec3 p = s.grappleAnchor;
     for (int i = 0; i < s.ropeBends; ++i) l += glm::distance(p, s.ropeBend[size_t(i)]), p = s.ropeBend[size_t(i)];
     return l;
+}
+
+// Rope left over between her hand and the hook: 0 taut (swinging, hanging), else it hangs in a slack curve.
+float ropeSlack(const PlayerState& s) {
+    if (!s.grappleUid) return 0;
+    return std::max(0.0f, s.ropeLength - ropeBentLength(s) - glm::distance(s.pos + vec3(0, 0, kHandZ), ropePivot(s)));
+}
+
+// [I] the shape (the original's rope strip is not decoded): each straight piece of `path` with its share of the slack hangs as a
+// parabola of sag sqrt(3 c s / 8) (chord c, slack s), and a travelling wave of `waveAmp` units (decaying with `waveAge` seconds, 2.4 Hz,
+// one half wave per 600 units) runs along it, sideways to the piece. Samples are spread evenly along the rope, the bends always included.
+std::vector<vec3> ropeCurve(std::span<const vec3> path, float slack, float waveAmp, float waveAge, size_t maxPoints) {
+    std::vector<vec3> out;
+    if (path.size() < 2 || maxPoints < path.size() * 2) return out;
+    std::vector<float> start(path.size(), 0.0f);
+    for (size_t i = 1; i < path.size(); ++i) start[i] = start[i - 1] + glm::distance(path[i - 1], path[i]);
+    const float total = start.back();
+    if (total < 1e-3f) return {path.front(), path.back()};
+    std::vector<float> at(start.begin(), start.end());
+    const size_t n = maxPoints - path.size();
+    for (size_t k = 1; k < n; ++k) at.push_back(total * float(k) / float(n));
+    std::sort(at.begin(), at.end());
+    at.erase(std::unique(at.begin(), at.end(), [](float a, float b) { return b - a < 1e-3f; }), at.end());
+    const float decay = waveAmp * std::exp(-waveAge / 0.6f);
+    size_t j = 0;
+    for (const float a : at) {
+        while (j + 2 < path.size() && a > start[j + 1]) ++j;
+        const float len = start[j + 1] - start[j];
+        if (len < 1e-3f) continue;
+        const float t = std::clamp((a - start[j]) / len, 0.0f, 1.0f);
+        const vec3 d = (path[j + 1] - path[j]) / len;
+        vec3 p = path[j] + d * (a - start[j]);
+        const float sag = std::sqrt(3.0f * len * slack * (len / total) / 8.0f);
+        p.z -= sag * 4.0f * t * (1.0f - t);
+        vec3 side = glm::cross(d, vec3(0, 0, 1));
+        side = glm::length(side) > 1e-4f ? glm::normalize(side) : vec3(1, 0, 0);
+        const float halves = std::max(1.0f, std::round(len / 600.0f));
+        p += side * (decay * std::sin(3.14159265f * halves * t) * std::cos(6.2831853f * 2.4f * waveAge));
+        out.push_back(p);
+    }
+    return out;
 }
 
 // tru.exe 0x6C5490 GrappleRope_WrapBends [O rules; one ray per segment instead of its 4.74-radius sphere casts, I]: first straighten from
