@@ -5878,6 +5878,9 @@ TEST(GameReal, EverySwitchRestsInItsIdlePose) {
             const std::string key = std::string(idle ? "rest" : "no-rest") + (pull ? "+pull" : "") + (held ? "+held" : "") + (o.skeleton ? "" : " (no skeleton)");
             cases[key].insert(o.name + " [" + unit + "]");
             if (idle && o.skeleton) EXPECT_FALSE(w->objectBones(o.uid).empty()) << o.name << " in " << unit << " rests in the bind pose";
+            // [O data] Without "inactive_idle" the bind pose is right: the four levers (ar_uo_wall_lever, ar_uo_phole_lever,
+            // ca_ei_lever_grapple_post, ca_pt_phole_lever) carry no animation list at all, and the rune switches' off / on /
+            // activate / deactivate clips are the bind pose itself (measured: 0 deviation at start and end).
             if (!idle) EXPECT_TRUE(w->objectBones(o.uid).empty()) << o.name;
         }
     }
