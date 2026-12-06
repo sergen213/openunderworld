@@ -12,7 +12,7 @@
                 {"probe": "grapple.offered", "eq": 4951}]},
     {"step": "throw", "input": ["0.2 grapple 1", "0.3 grapple 0"], "duration": 3,
      "expect": [{"probe": "grapple.target", "eq": 4951}]},
-    {"step": "walk_until_the_rope_bends", "plan": ["run 90 4.8"], "duration": 8,
+    {"step": "walk_until_the_rope_bends", "plan": ["run 90 1.7"], "duration": 8,
      "expect": [{"probe": "grapple.attached", "eq": true},
                 {"probe": "grapple.bends", "min": 1, "note": "round the statue head"},
                 {"probe": "object.5236.pos.z", "min": 3500, "note": "the bend alone leaves the head on its pillar"}]},

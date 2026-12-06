@@ -3696,8 +3696,8 @@ std::unique_ptr<game::World> ropeStage(vec3 spawn = {-1600, 0, 0}) {
 // Walks to the ledge's +X edge and jumps into the gap with the rope (the rope she then hangs on is shorter than from
 // the edge, so no swing brings her back onto the ledge); true once she hangs.
 bool jumpIntoGap(game::World& w) {
-    for (int i = 0; i < 240 && w.player().state().pos.x < -1260.0f; ++i) w.tick(fixedCamera(w, forward(), 0));
-    Actions jump = forward();
+    for (int i = 0; i < 240 && w.player().state().pos.x < -1260.0f; ++i) w.tick(fixedCamera(w, forward(0.6f), 0)); // half stick: the walk
+    Actions jump = forward(0.6f);
     jump.jump = true;
     w.tick(fixedCamera(w, jump, 0));
     for (int i = 0; i < 120; ++i) {
@@ -3729,9 +3729,12 @@ TEST(Game, GrappleSwingAndRelease) {
     auto w = ropeStage();
     ASSERT_EQ(w->player().state().state, State::GrappleSwing);
     EXPECT_NEAR(w->player().state().ropeLength, std::sqrt(1600.0f * 1600 + 2600.0f * 2600), 1.0f);
-    for (int i = 0; i < 30; ++i) w->tick(fixedCamera(*w, forward(), 0));
+    for (int i = 0; i < 12; ++i) w->tick(fixedCamera(*w, forward(), 0)); // the walk, 0.25 s, then the run
     EXPECT_EQ(w->player().state().clip, "ng_walk");
-    EXPECT_NEAR(w->player().state().pos.x, -1450.0f, 1.0f) << "300 units/s";
+    EXPECT_NEAR(w->player().state().pos.x, -1540.0f, 1.0f) << "300 units/s";
+    for (int i = 0; i < 9; ++i) w->tick(fixedCamera(*w, forward(), 0));
+    EXPECT_EQ(w->player().state().clip, "ng_run");
+    EXPECT_GT(w->player().state().pos.x, -1540.0f + 5 * 1070.0f / 60) << "1070 units/s";
     EXPECT_NEAR(w->player().state().ropeLength, glm::distance(w->player().state().pos + vec3(0, 0, 400), vec3(0, 0, 3000)), 0.5f);
     ASSERT_TRUE(jumpIntoGap(*w));
     const float len = w->player().state().ropeLength;
@@ -7553,7 +7556,7 @@ TEST(GameReal, GrappleRopedStepAndWallTurn) {
         EXPECT_EQ(w.player().state().clip, "grapple_idle_turn");
         EXPECT_LT(glm::length(vec2(w.player().state().pos)), 1.0f) << "on the spot";
         for (int i = 0; i < 40; ++i) w.tick(fixedCamera(w, forward(-1), 0));
-        EXPECT_EQ(w.player().state().clip, "ng_walk");
+        EXPECT_EQ(w.player().state().clip, "ng_run") << "held 0.25 s: the run";
     }
     CollisionMesh m;
     addFloor(m, -3000, -3000, 500, 3000, -3000);
@@ -11400,4 +11403,33 @@ TEST(GameReal, EitrPitKillsInTheYggdrasilHall) {
     EXPECT_GT(died, 5) << "not before she is in it";
     EXPECT_LT(w.player().state().pos.z, -2250.0f) << "as her feet go under the surface";
     EXPECT_LT(died, 120);
+}
+
+// tru.exe under Wine (l3_main_hall ring 4089 from the balcony; Q at tick 20, Up held 120..160, camera pinned): the roped stick runs on from the
+// roped stand (positions read at ticks 124 / 140 / 156: 285 units in 16 ticks), runs off the ledge into the fall and hangs on the rope (S382,
+// logged by tick 176); no ledge catch. Before: a 300 units/s walk, 176 units in 40 ticks, stopped short of the edge, never hanging.
+TEST(GameReal, RopedRunOffLedgeHangsOnRope) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float yaw = 149.1f * 3.1415927f / 180.0f, heading = 161.1f * 3.1415927f / 180.0f;
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), "l3_main_hall",
+                  game::loadLaraAnims(bf), game::Spawn{{2449.1f, 3897.6f, 1709.2f}, yaw});
+    w.script().setBigfile(&bf);
+    game::PlayerState s0;
+    s0.pos = {2449.1f, 3897.6f, 1709.2f}, s0.yaw = yaw;
+    w.restore(s0, yaw, -0.25f);
+    int hangTick = -1;
+    float moved140 = 0;
+    for (int t = 0; t < 200; ++t) {
+        Actions a;
+        a.grapple = t >= 20 && t < 26;
+        if (t >= 120 && t < 160) a.move = {0, 1};
+        w.tick(fixedCamera(w, a, heading));
+        const auto& s = w.player().state();
+        if (t == 139) moved140 = glm::length(vec2(s.pos - vec3(2449.1f, 3897.6f, 0)));
+        if (hangTick < 0 && s.state == State::GrappleSwing && s.clip.starts_with("grapple_rappel_free_swing")) hangTick = t;
+    }
+    EXPECT_GT(moved140, 150.0f) << "walk then run: 190 (Wine's readings, lagging, put it past 280 by the edge)";
+    EXPECT_GT(hangTick, 130);
+    EXPECT_LT(hangTick, 160) << "off the ledge she hangs on the rope (Wine: 430 down by tick 156, S382 logged by 176)";
 }
