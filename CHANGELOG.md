@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the grapple rope is a dark braided cord instead of a thin pale line: it sags while the hook flies out, runs
+  from her hand through its bends to the hook, ripples when the hook lands or the rope is tugged, hangs straight once taut
+  and the hook comes back to her hand when she lets go (OpenGL and Vulkan).
+
 ## [0.64.0] - 2026-12-05
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
