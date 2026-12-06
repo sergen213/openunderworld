@@ -434,6 +434,17 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   comments (token stream unchanged); docs/re/NAMES.md. Generated names, script-checked, not reviewed row by row.
 - **Release gate:** full ctest 1206 / 1206 including `game_vulkan_rt_smoke`; GitHub CI green; sanitizer + Vulkan validation pass (Debug, ASan/UBSan/LSan, sync validation): `-L protected` 41 / 41 and the Vulkan set 13 / 13, 0 sanitizer reports, 0 `[vk error]`.
 
+## 2026-12-06 — batch 14 (released as 0.65.0)
+
+User hand-test of 0.64.0: most switches drawn in the middle position, push blocks let go at once, grapple rope looks
+like a string and does not react. Four agents on `int/batch14`; builds and gameplay tests on server1, GPU locally.
+
+- **SwitchRest14** (OU-PLY-023): switches rest in their own `inactive_idle` pose (raised); audit of all 16 switch types: 8 have it (fixed), 8 (4 levers without animations, 4 runes on bind pose) were already right. `inactive_reset` is never played. Open.
+- **PushBlock14** (OU-PLY-024): a block resting above the floor dropped under Lara's hands and counted as "got away"; the release test is now upward only (tru 0x73F900). Not reproduced from a fresh start; the user's raised-chest autosave did.
+- **GrappleVisual14** (OU-GRP-009 Partly fixed): braided rope, sag, ripple, retract, hook at the end; hook-recoil clip is an overlay (it left the arms un-keyed: T-pose); aim grid blended by ring angle. Look is approximate [I].
+- **GrappleRun14** (OU-GRP-010): roped walk then run (1070 u/s, Wine-measured), no ledge catch while roped; 11 tests re-timed (5 by trial to keep each scenario's end spot, not from Wine). Open: swing path after the run-off differs from Wine; swing frames not compared.
+- **Release gate:** server1 gameplay set all pass (only `game_selftest_engine` times out under xvfb there; it passes locally in a private kwin); local GPU: render / viewer / Vulkan 47 / 47, protected 41 / 41.
+
 ## 2026-12-05 — batch 13 (released as 0.64.0)
 
 User report after hand-testing 0.63.0 in the prologue (missing fire effects, switches played in place, grapple not on

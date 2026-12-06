@@ -6,9 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-06
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 - Fixed: with the grapple attached, holding forward now runs (after a short walk) instead of crawling at walking pace, and running off a ledge
   drops her into the swing on the rope instead of catching the ledge.
-
 - Fixed: wall switches and levers (all six in the prologue) now rest in the raised position like the original, instead of
   the middle one, so Lara's pull starts from the top without the lever jumping first.
 - Fixed: a push block (the prologue chest) that was resting a little above the floor made Lara let go of it a moment after she grabbed it, so it could not be pushed. She now keeps hold while it settles down, as the original does; she still lets go when the block is carried away from her.
@@ -16,6 +19,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
   from her hand through its bends to the hook, ripples when the hook lands or the rope is tugged, hangs straight once taut
   and the hook comes back to her hand when she lets go (OpenGL and Vulkan). Lara no longer stands with both arms straight out
   after throwing it; her throwing and holding arm now points at the ring.
+- Known issues: the grapple is closer to the original but not finished. The rope's width, texture, sag and ripple are approximations, the swing after running off a ledge still differs from the original (she can land on a step the original swings past), and the chapter 13 pull and the put-away are not compared. Resetting switches snap back instead of playing their reset animation.
 
 ## [0.64.0] - 2026-12-05
 
