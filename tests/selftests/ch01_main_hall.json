@@ -16,7 +16,7 @@
      "expect": [{"probe": "grapple.target", "eq": 4089},
                 {"probe": "grapple.kind", "eq": "ceiling"},
                 {"probe": "grapple.rope_max", "near": 3792.67, "tol": 0.01}]},
-    {"step": "walk_to_edge", "plan": ["run 0 0.75"], "duration": 2,
+    {"step": "walk_to_edge", "plan": ["run 0 0.347"], "duration": 2,
      "expect": [{"probe": "grapple.attached", "over": "all", "eq": true, "note": "roped she walks to the balcony's end"},
                 {"probe": "player.pos.x", "min": -2230, "max": -2150}]},
     {"step": "jump_and_swing", "plan": ["run 0 6 jump 0.05"], "duration": 5, "until": {"probe": "player.pos.x", "min": 1650},

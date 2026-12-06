@@ -995,7 +995,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     case State::PoleHang: want = 9; break;
     case State::GrappleSwing: // hanging on the rope, not roped on the ground nor jumping (the S383 / S397 subtrees ask for 7,
                               // property 1102; Wine chapel take: from S382 on, not in S752 / S753)
-        if (!s.clip.starts_with("grapple_idle") && s.clip != "ng_walk" && !s.clip.starts_with("grapple_pull_") &&
+        if (!s.clip.starts_with("grapple_idle") && s.clip != "ng_walk" && s.clip != "ng_run" && !s.clip.starts_with("grapple_pull_") &&
             !s.clip.starts_with("combat_jumpf") && s.clip != "grapple_rappel_free_jumpon")
             want = 7;
         break;

@@ -2382,7 +2382,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     1043.0 along her facing and 1441.2 up; S753 moves on each tick's mean speed under her flight gravity, the stick does
     nothing, and it turns into the hang once she is 80 under the launch (T1387 FallDistance; Wine: z -3230.4, 90.9
     under it). Ours does the same [O Wine fit]; the standing jump stays `grapple_rappel_free_jumpon` (her jump 1441.2
-    up) [I], walk 300 units/s, "no ground" = none within 316 under her feet [I].
+    up) [I], "no ground" = none within 316 under her feet [I]. Roped on the ground the stick walks at 300 units/s [I] and, held 0.25 s
+    [I: the delay], runs at 1070 units/s [O runtime: l3_main_hall ring 4089, Up held from the roped stand, tru.exe under Wine, camera pinned: 285 units in 16
+    ticks at the pause ticks 124 / 140 / 156 (the position read lags up to 16 ticks), S725 then the hang S382 logged by tick 176, z 430 under the start at 156, 1000 at
+    180]; over a ledge she falls and hangs on the rope at once (no safety-ledge catch, Player::groundMove) [O]. The chapel stick jump's take holds Forward
+    12 ticks before the jump (a walk's 60 units, rope 3456), which the delay keeps.
   - Hanging, objects stop the rope body, not her feet: a radius-30 sphere (0x6A4570) at her root segment (0x7455C0 hangs
     her under it; lara.drm segment 1, 325.7 up). Under Wine the chapel's forward-held swing hits the closed stairhall
     door 4835 (face x -10813.4) with her at x -10832 (4371 -> 2411 units/s in 4 ticks, then -10791) and slides up it,

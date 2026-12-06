@@ -62,6 +62,10 @@ constexpr float kFreeJumpFwd = 63.21113f * 30.0f, kFreeJumpUp = 47.40834f * 30.0
 constexpr float kWallJumpSide = 45.82807f * 30.0f, kWallJumpBack = 53.72946f * 30.0f, kWallJumpUp = 44.24779f * 30.0f;
 constexpr float kHangClear = 316.0f; // her jump becomes a hang with no floor this near under her feet [I: GroundDetected 0x739D70 not decoded; over a standing jump's 202]
 constexpr float kRopedWalk = 300.0f; // roped on the ground she moves in the ordinary ground set (chart S705 / S722) [I speed]
+// Wine, l3_main_hall ring 4089, Up held from the roped stand (chart S725, ticks 136..176): 285 units in 16 ticks (17.8 a tick, 1070 units/s) once
+// under way, then over the ledge into the hang S382 (tick ~176) [O runtime: GrappleVisual14-wine/out/s4-cam-t*.txt, positions read at the pause ticks
+// 124 / 140 / 156]; ours a fixed 1070 units/s with the stick over 0.7 (ng_run), a walk below [I: no ramp].
+constexpr float kRopedRun = 1070.0f, kRopedRunAfter = 0.25f;
 // The roped stick jump (chart S752 combat_jumpf_takeoff, T1363 at its end -> S753 combat_jumpf_inair_grapple_attached,
 // T1387 -> the hang). tru.exe under Wine (chart/wine/grapple/chapel_swing_jump_off_birth_hp, l3_chapel column top, Up +
 // Jump at tick 204, 60 Hz): S752 runs her on level (z -3139.53 throughout, past the column's edge) at 797 + 5650 t
@@ -185,7 +189,7 @@ Player::UpperClip Player::grappleUpper() const {
         if (s_.flight < equip) return {anims_.find(kUpperEquip), double(s_.flight) * kEquipRate, w};
         return aimGrid("g_grapple:lara_target", kUpperAim, std::fmod(double(s_.flight - equip), 1e9), w);
     }
-    if (s_.state == State::GrappleSwing && (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk")) { // roped on the ground (S78)
+    if (s_.state == State::GrappleSwing && (s_.clip.starts_with("grapple_idle") || s_.clip == "ng_walk" || s_.clip == "ng_run")) { // roped on the ground (S78)
         return aimGrid("g_grapple:lara_idle", kUpperHold, s_.clipTime, 1.0f);
     }
     return {};
@@ -708,9 +712,13 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                 return;
             }
         }
-        if (m > 0.2f && ropeBentLength(s_) + glm::distance(s_.pos + vec3(dir * (kRopedWalk * dt), kHandZ), ropePivot(s_)) <= maxRope()) {
+        // Held, the stick walks first and runs once the clip has run 0.25 s (the ordinary ground set's walk-then-run) [I: the delay; the take of
+        // the chapel's stick jump holds Forward 12 ticks before the jump over a walk's 60 units and rope 3456, the hall's run 17.8 a tick later]
+        const bool run = m > 0.7f && (s_.clip == "ng_run" || (s_.clip == "ng_walk" && s_.clipTime >= kRopedRunAfter));
+        const float speed = run ? kRopedRun : kRopedWalk;
+        if (m > 0.2f && ropeBentLength(s_) + glm::distance(s_.pos + vec3(dir * (speed * dt), kHandZ), ropePivot(s_)) <= maxRope()) {
             s_.yaw = yawOf(dir);
-            groundMove(vec3(dir, 0) * (kRopedWalk * dt), dt);
+            groundMove(vec3(dir, 0) * (speed * dt), dt);
             if (s_.state != State::GrappleSwing) { // off an edge
                 if (s_.state == State::Fall && ropePivot(s_).z > s_.pos.z + kHandZ) {
                     s_.state = State::GrappleSwing;
@@ -721,7 +729,8 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
                 }
                 return;
             }
-            play("ng_walk", true);
+            play(run ? "ng_run" : "ng_walk", true);
+            advanceClip(dt); // the gait plays (its clock also times the walk-then-run)
         } else {
             play("grapple_idle", true); // S723
         }

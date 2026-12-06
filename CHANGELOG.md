@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: with the grapple attached, holding forward now runs (after a short walk) instead of crawling at walking pace, and running off a ledge
+  drops her into the swing on the rope instead of catching the ledge.
+
 - Fixed: wall switches and levers (all six in the prologue) now rest in the raised position like the original, instead of
   the middle one, so Lara's pull starts from the top without the lever jumping first.
 - Fixed: a push block (the prologue chest) that was resting a little above the floor made Lara let go of it a moment after she grabbed it, so it could not be pushed. She now keeps hold while it settles down, as the original does; she still lets go when the block is carried away from her.

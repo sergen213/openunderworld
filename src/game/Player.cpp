@@ -796,6 +796,9 @@ void Player::groundMove(vec3 delta, float dt) {
     // attach blends her back to the edge (dropToHang); walking (no hold state) she attaches at once [O]. Ours holds
     // only over an edge the safety drop takes [I: tru.exe holds a plain run-off too, before T89's fall].
     float extra = 0;
+    // Roped on the ground she runs off an edge into the fall and hangs on the rope (Wine, l3_main_hall ring 4089: S725 -> S382 ~40
+    // ticks later, no ledge catch) [O runtime]; Grapple.cpp turns the fall into the swing.
+    if (s_.state == State::GrappleSwing && s_.grappleUid) return startFall(vel);
     if (s_.state == State::Run && (s_.runOffHold > 0 || trySafetyDrop(vel, "drop_to_ledgeb", false))) {
         if (s_.runOffHold <= 0) s_.runOffHold = kRunOffHold;
         s_.runOffHold -= dt;
