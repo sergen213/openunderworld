@@ -7,6 +7,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [Unreleased]
 
 - Changed: AMD Anti-Lag now stays on together with FSR frame generation (it used to switch itself off). Anti-Lag here is the game-integrated "Anti-Lag 2" API (`VK_AMD_anti_lag`).
+- Cutscene characters' limbs and faces no longer tear: their bone orientations were applied turned the wrong way, crumpling Zip's face, sleeves and hands and distorting Lara's face and the other actors in the cutscenes.
 
 ## [0.66.1] - 2026-12-07
 
