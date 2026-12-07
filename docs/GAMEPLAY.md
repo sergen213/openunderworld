@@ -5436,18 +5436,26 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   ledge 969 when the blown door leaf comes to rest there), or a top more than 40 over the ledge 139 in (0x72BAE0 Ledge_FloorWithinClearanceBand:
   l5_valaskjalf band 1542, whose top is the steps' 1-in-2 ramp, 69.5 up there) [O rule; both measured in ours].
 - **Hand over hand faster with Interact** [O chart, clips, Wine]: a press while the stick shimmies (T581 / T582 from
-  S427 / S432 / S431, not at the ledge's end) plays one `ledgeb_right_hustle` (S441 / S442, request 968, mirrored to
-  the left: 371 aside in 0.57 s against `ledgeb_right`'s 196 in 0.70 s; Wine: 368 in 0.47 s from the press to the
-  ledge's corner); pressed again from the clip's frame 8 on it starts over (T621 / T624, cond 0xD7), else its end
-  returns to the shimmy (T622 / T623). Holding Interact is one press. Ladders: Interact - or Jump (T1814) - with the
-  stick up, more than chart variable 194 = 4 rungs under the top (cond 0x2B3), plays `ladder_climb_up_fast` (S1057:
-  four rungs, 429 up in 0.47 s, against a rung, 110.6, per 0.30 s); again from frame 10 (T1809, variable 193).
-  Pillars the same way (S1197 `pillar_climb_up_fast` with `_init` / `_end`, T1980 / T1981) [not ported: the pole
-  agents' file]. No such transition exists for the free climb (DICE), the ladder downward, or horizontal poles
-  (`HPole_ParaForward_fast` is not reached through cond 0x68). Sprint does nothing on a ledge (Wine).
-  Ours: `Player::tick` Shimmy (`Tuning::hustleAgainFrame`), `Player::ladder` (`ladderFastRungs`,
-  `ladderFastAgainFrame`). Not ported: the hustle's corner clips (`ledgeb_concave / convex_right_phase*_hustle`; ours
-  rounds corners with the ordinary ones).
+  S432 / S431, not at the ledge's end) plays one hustle move, S441 / S442 = request 34, whose anim-graph node 34 picks
+  `ledgeb_right_hustle` (17 frames) after the shimmy clip `ledgeb_right` and `ledgeb_right_hustle2` (18 frames, Wine
+  36 ticks) after `ledgeb_right_2` / `_3`, a random one of the two after a hustle; mirrored to the left (state property
+  201 / 202; the left shimmy S432 is `ledgeb_right_3` mirrored, never the right clip played backwards). 384.6 aside in
+  0.6 s against the shimmy's 200 per 0.73 s. A press in the clip's **last 8 frames** (T621 / T624, cond 0xD7
+  AnimFramesRemaining_AtMost 8, flags 1 | 4) is queued and starts the move over when the clip ends; earlier presses do
+  nothing; with none the clip's end returns to the shimmy (T622 / T623); the stick reversed turns her round at once
+  (T548 / T550). Holding Interact is one press. Ladders: Interact - or Jump (T1814) - with the stick up, more than
+  chart variable 194 = 4 rungs under the top (cond 0x2B3), plays `ladder_climb_up_fast` (S1057: four rungs, 429 up in
+  0.47 s, against a rung, 110.6, per 0.30 s); again in its last 10 frames (T1809, variable 193) queued the same way.
+  Pillars (S1197, T1980; node 202): Interact with the stick up plays `pillar_climb_up_fast_init` (5 frames, 150.6 up) then
+  `pillar_climb_up_fast` (16 frames, 457 up) against `pillar_climb_up`'s 205 in 26. No such transition exists for the
+  free climb (DICE), the ladder downward, or horizontal poles (`HPole_ParaForward_fast` is not reached through cond
+  0x68). Sprint does nothing on a ledge (Wine).
+  Ours: `Player::tick` Shimmy (`Tuning::hustleQueueFrames`, `PlayerState::fastAgain`), `Player::ladder`
+  (`ladderFastRungs`, `ladderFastQueueFrames`), `Player::pillar`. Not ported: the hustle's corner clips
+  (`ledgeb_concave / convex_right_phase*_hustle`; ours rounds corners with the ordinary ones), the random shimmy variants
+  (ours loops `ledgeb_right_3`, so its hustle is always `_hustle2`), a pillar press queued behind the fast clip (T1981
+  re-enters its own state: what tru.exe then plays is not measured), and the ladder's fast climb under Wine (the
+  `ladder/lad_a234_fast_*` takes stay within four rungs of the top, so S1057 is not reached in them).
 - **Free hang** [O chart, decomp; not ported]: lara.drm has a second clip set `ledgeu_*` ("unbraced": idle, right 161
   in 0.80 s, right_hustle 324, attach_*, drop_antic, climbup_antic / climbupground / climbupcrouch / climbupflair,
   convex / concave corners, `ledgeb_to_ledgeu` / `ledgeu_to_ledgeb` for a shimmy across the change). The hang states'
@@ -5457,7 +5465,7 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   aside / back are not offered (T573..T580 need 691; the leans are S434 instead of S435) and climbing up is the
   `ledgeu` clips. Continue at 0x74F480 Ledge_ProbeBraceWall (the probe's reach) and `Player::placeOnLedge` (the `ledgeu` hand offset is
   (-5.2, -145.1, 474.0) against the braced (25, -139, 492)).
-- Tests: `Game.ShimmyHustleWithInteract`, `GameReal.TempleShimmyHustle`,
+- Tests: `Game.ShimmyHustleWithInteract`, `GameReal.TempleShimmyHustle`, `ClimbTraversalReal.*` (tests/test_climb_traversal.cpp), `GameReal.PillarClimbsFasterWithInteract`,
   `GameReal.ArcticSeaLadderClimbsFasterWithInteract`, `GameReal.TemplePullUpOnReleaseAndHandstandOnHold`; self-tests
   `ledge` (step `hustle_left`), `ladder_fast` (l7_arctic_sea).
 

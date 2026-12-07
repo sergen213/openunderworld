@@ -12,6 +12,19 @@ All notable changes to OpenUnderworld are documented here. The format follows
   at the rate the original game uses, so Lara's grunts and efforts are back in a female pitch and half as long.
 - Fixed: sounds that the original game varies in pitch with a semitone range (Lara's voice, many footsteps) now vary the same way.
 - Added: `ou-lara-voice` lists every Lara movement voice event with its sound, rate and pitch, so the voice mapping can be checked.
+- Fixed: shimmying left along a ledge no longer plays the right-hand clip backwards, which crossed Lara's arms and made
+  the hands swap on every step; the left shimmy is the right one mirrored, as in the original, and pressing E (the fast
+  hand-over-hand move) plays the original's own clip for it (`ledgeb_right_hustle2`) from its first frame instead of one
+  cut short by three frames.
+- Fixed: pressing E again during the fast ledge or ladder move no longer cuts the move off in the middle. The press is
+  held for the move's last 8 (ledge) / 10 (ladder) frames and the move starts over when it ends; earlier presses do nothing.
+- Added: E with the stick up on a pillar climbs fast (the original's `pillar_climb_up_fast_init` and `_fast` clips).
+- Fixed: jumping sideways out of a ledge shimmy now aims at the far end of the same ledge and catches it, as in the original,
+  instead of leaping free off the end and falling.
+- Fixed: a fall onto free-climb rock now attaches to the hold the original picks (its own falling-grab search) rather than the
+  nearest-looking one, which could put her on a different stance than the original.
+- Fixed: falling past free-climb rock handholds that sit beside a ledge no longer fails to catch the rock; the ledge only wins
+  when Lara can actually still grab it.
 
 ## [0.67.2] - 2026-12-07
 

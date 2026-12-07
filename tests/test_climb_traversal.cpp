@@ -1,0 +1,251 @@
+// Traversal state machine against lara.drm and the player chart (docs/re/PLAYER_CHART.md): the ledge hustle (S441 / S442),
+// the ladder's fast climb (S1057), their press windows, and the shimmy clips. Real-data tests need OU_GAME_DIR.
+#include "game/Game.hpp"
+#include "cdc/Cdc.hpp"
+#include "collision/Collision.hpp"
+#include "engine/FrameClock.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+using namespace ou;
+using game::Actions;
+using game::State;
+using game::vec3;
+
+namespace {
+const char* gameDir() { return std::getenv("OU_GAME_DIR"); }
+
+game::World unitWorld(const cdc::BigfileSet& bf, const char* unit, game::Spawn spawn) {
+    auto bytes = bf.read(std::string("pc-w\\") + unit + ".drm");
+    if (!bytes) throw std::runtime_error(unit);
+    return game::World(collision::loadLevelCollision(cdc::parseDrm(std::move(*bytes))), game::loadLaraAnims(bf), spawn);
+}
+
+// The stick as if the camera still looked along +X (the orbit camera drags after her).
+Actions stick(const game::World& w, float x, float y, bool interact = false) {
+    Actions a;
+    a.interact = interact;
+    const float d = w.camera().yaw, c = std::cos(d), s = std::sin(d);
+    a.move = {x * c + y * s, y * c - x * s};
+    return a;
+}
+
+// l4_temple ledge 1155 (tru.exe's hang there was traced under Wine): jump onto it and settle.
+struct TempleHang {
+    game::World w;
+    const game::PlayerState& s;
+    explicit TempleHang(const cdc::BigfileSet& bf) : w(unitWorld(bf, "l4_temple", {{-465.9f, -11850.2f, 1698.6f}, 0})), s(w.player().state()) {
+        Actions jump;
+        jump.jump = true;
+        for (int i = 0; i < 20; ++i) w.tick({});
+        for (int i = 0; i < 240 && s.state != State::Hang; ++i) w.tick(i < 6 ? jump : Actions{});
+        for (int i = 0; i < 60; ++i) w.tick({});
+    }
+    // Shimmy `x` (+1 her right = -Y here) until she is in the plain shimmy clip.
+    void shimmy(float x) {
+        for (int i = 0; i < 60 && s.clip != "ledgeb_right_3"; ++i) w.tick(stick(w, x, 0));
+    }
+};
+} // namespace
+
+// The shimmy is ledgeb_right_3 both ways (S432 / S431 play request 33 / 34's node, the left one mirrored, never the right clip
+// played backwards, which crosses her arms); E with the stick plays the whole ledgeb_right_hustle2 (S441 / S442: Wine
+// hang_hustle_left 36 ticks = its 18 frames, 384.6 aside), mirrored to the left, equal both ways.
+TEST(ClimbTraversalReal, HustleIsTheChartsClipBothWays) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    float moved[2];
+    for (const int side : {-1, 1}) { // -1 left, 1 right
+        TempleHang h(bf);
+        auto& w = h.w;
+        const auto& s = h.s;
+        ASSERT_EQ(s.state, State::Hang);
+        h.shimmy(float(side));
+        ASSERT_EQ(s.clip, "ledgeb_right_3");
+        EXPECT_EQ(s.mirror, side < 0);
+        EXPECT_EQ(s.clipRate, 1.0f);
+        const vec3 p0 = s.pos;
+        w.tick(stick(w, float(side), 0, true));
+        ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+        EXPECT_EQ(s.mirror, side < 0);
+        int ticks = 1;
+        for (; ticks < 80 && s.clip == "ledgeb_right_hustle2"; ++ticks) w.tick(stick(w, float(side), 0));
+        EXPECT_NEAR(ticks, 36, 2);
+        EXPECT_EQ(s.clip, "ledgeb_right_3");
+        moved[side > 0] = glm::length(game::vec2(s.pos - p0));
+        EXPECT_NEAR(moved[side > 0], 384.6f, 30);
+    }
+    EXPECT_NEAR(moved[0], moved[1], 8);
+}
+
+// The press windows (T621 / T624: cond 0xD7 AnimFramesRemaining_AtMost 8, flags 1 | 4): a press in the clip's first frames
+// is dropped, one in its last 8 frames waits for the clip's end and restarts the move exactly then, Interact held through
+// everything is one press, a press without the stick or one that is older than the stick is nothing.
+TEST(ClimbTraversalReal, HustleAgainWindowQueuesToTheClipsEnd) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    TempleHang h(bf);
+    auto& w = h.w;
+    const auto& s = h.s;
+    ASSERT_EQ(s.state, State::Hang);
+    h.shimmy(1);
+    w.tick(stick(w, 1, 0, true));
+    ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+    const uint32_t first = s.clipSerial;
+    for (int i = 0; i < 6; ++i) w.tick(stick(w, 1, 0));
+    w.tick(stick(w, 1, 0, true)); // frame 3.5 of 18: too early
+    w.tick(stick(w, 1, 0));
+    EXPECT_EQ(s.clipSerial, first);
+    while (s.clipTime * 30.0 < 10.5) w.tick(stick(w, 1, 0));
+    w.tick(stick(w, 1, 0, true)); // 7.5 frames left: queued
+    EXPECT_EQ(s.clipSerial, first) << "the press restarted the move at once";
+    int ticks = 0;
+    double last = s.clipTime;
+    for (; ticks < 40 && s.clipSerial == first; ++ticks) last = s.clipTime, w.tick(stick(w, 1, 0));
+    EXPECT_GE(last * 30.0, 17.0) << "restarted before the clip ended";
+    EXPECT_EQ(s.clip, "ledgeb_right_hustle2");
+    EXPECT_LT(s.clipTime * 30.0, 1.0);
+}
+
+TEST(ClimbTraversalReal, HustleRejectsHeldAndStalePresses) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    { // Interact held down from the first press on: one move, then the shimmy (no second start)
+        TempleHang h(bf);
+        auto& w = h.w;
+        const auto& s = h.s;
+        h.shimmy(1);
+        int starts = 0;
+        uint32_t serial = s.clipSerial;
+        for (int i = 0; i < 90; ++i) {
+            w.tick(stick(w, 1, 0, true));
+            if (s.clipSerial != serial && s.clip == "ledgeb_right_hustle2") ++starts;
+            serial = s.clipSerial;
+        }
+        EXPECT_EQ(starts, 1);
+    }
+    { // a tap with nothing to hustle (no stick), and one made before the stick: no hustle follows
+        TempleHang h(bf);
+        auto& w = h.w;
+        const auto& s = h.s;
+        for (int i = 0; i < 3; ++i) w.tick(stick(w, 0, 0, i == 0));
+        for (int i = 0; i < 4; ++i) w.tick({});
+        bool seen = false;
+        for (int i = 0; i < 60; ++i) w.tick(stick(w, 1, 0)), seen |= s.clip == "ledgeb_right_hustle2";
+        EXPECT_FALSE(seen);
+    }
+}
+
+// The same inputs at 30 / 60 / 144 frames per second of rendering end in one state: the controller ticks at tru.exe's fixed
+// 60 Hz whatever the display does (engine::FrameClock).
+TEST(ClimbTraversalReal, HustleIsTickDeterministicAcrossRenderRates) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    vec3 end[3];
+    int k = 0;
+    for (const double hz : {30.0, 60.0, 144.0}) {
+        TempleHang h(bf);
+        const uint64_t t0 = h.w.ticks();
+        engine::FrameClock clock(game::kTickSeconds);
+        while (h.w.ticks() < t0 + 150)
+            for (int n = clock.advance(1.0 / hz); n > 0 && h.w.ticks() < t0 + 150; --n) {
+                const uint64_t t = h.w.ticks() - t0;
+                Actions a = stick(h.w, 1, 0, t >= 20 && t < 24 || t >= 60 && t < 62);
+                if (t < 10) a.move = {};
+                h.w.tick(a);
+            }
+        end[k++] = h.s.pos;
+    }
+    EXPECT_EQ(end[0], end[1]);
+    EXPECT_EQ(end[1], end[2]);
+}
+
+// l7_arctic_sea ladder 2044 (14 rungs): the fast climb's press windows. Interact in the first frames of
+// ladder_climb_up_fast is nothing; in its last 10 frames (T1809, chart variable 193) it waits for the clip's end and the
+// move starts over from there; Interact held is one press.
+TEST(ClimbTraversalReal, LadderFastClimbQueuesToTheClipsEnd) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto rungZ = [](int r) { return -17318.5f - 575.221f - 110.619f * float(r); };
+    auto w = unitWorld(bf, "l7_arctic_sea", {{16513.6f - 79, -47420.7f + 110.619f, rungZ(13)}, glm::radians(-90.0f)}); // in front of it, on its lowest rung
+    const auto& s = w.player().state();
+    const auto fwd = [](bool e = false) { Actions a; a.move.y = 1, a.interact = e; return a; };
+    for (int i = 0; i < 5 && s.state != State::Ladder; ++i) w.tick(fwd());
+    ASSERT_EQ(s.state, State::Ladder);
+    for (int i = 0; i < 3000 && !(s.clip == "ladder_idle" && s.pos.z < rungZ(12) + 1); ++i) w.tick(s.clip != "ladder_idle" ? Actions{} : s.pos.z < rungZ(12) + 1 ? Actions{} : fwd(false));
+    ASSERT_EQ(s.clip, "ladder_idle");
+    const float z0 = s.pos.z;
+    w.tick(fwd(true));
+    ASSERT_EQ(s.clip, "ladder_climb_up_fast");
+    const uint32_t first = s.clipSerial;
+    for (int i = 0; i < 4; ++i) w.tick(fwd());
+    w.tick(fwd(true)); // frame ~3 of 14: too early
+    w.tick(fwd());
+    EXPECT_EQ(s.clipSerial, first);
+    while (s.clipTime * 30.0 < 5.0) w.tick(fwd());
+    w.tick(fwd(true)); // 9 frames left: queued
+    EXPECT_EQ(s.clipSerial, first);
+    double last = s.clipTime;
+    for (int i = 0; i < 40 && s.clipSerial == first; ++i) last = s.clipTime, w.tick(fwd());
+    EXPECT_GE(last * 30.0, 13.0) << "restarted before the clip ended";
+    EXPECT_EQ(s.clip, "ladder_climb_up_fast");
+    EXPECT_LT(s.clipTime * 30.0, 1.0);
+    for (int i = 0; i < 60 && s.clip == "ladder_climb_up_fast"; ++i) w.tick(fwd());
+    EXPECT_NEAR(s.pos.z - z0, 2 * 4 * 110.619f, 60); // two moves of four rungs each
+}
+
+// l2_cliffclimb: a fall past DICE holds that sit beside ledge 45 (Wine cc_dice_attach: the original air-attaches onto the
+// rock; a ledge no tryGrab could take must not veto it).
+TEST(ClimbTraversalReal, FallingBesideALedgeStillAttachesToTheRock) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_cliffclimb", {{-24532.14f, -3082.63f, 2335.41f}, glm::radians(36.48f)});
+    const auto& s = w.player().state();
+    for (int t = 0; t < 40 && s.state != State::Climb; ++t) w.tick({});
+    EXPECT_EQ(s.state, State::Climb);
+    EXPECT_EQ(s.climbHold, 9) << "the stance R hold (898) profile 45 meets, not the nearer stance B hold 5";
+}
+
+// l3_main_bedroom ledge 973 (Wine ledge/hang_jump_left: Left held along it, then Jump): the side jump out of a shimmy meets the
+// far end of the very ledge she hangs from (lara.drm profiles 7 / 8 keep the attached markup a candidate, +0x2C bit 0x10), 26 ticks
+// of flight and a catch there; before, ours found no target and leapt free off the end.
+TEST(ClimbTraversalReal, SideJumpFromAShimmyCatchesTheLedgesFarEnd) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const float way : {1.0f, -1.0f}) {
+        auto w = unitWorld(bf, "l3_main_bedroom", {{-8457.1f, -4330.0f, 239.02f}, glm::radians(-90.0f)});
+        const auto& s = w.player().state();
+        Actions jump;
+        jump.jump = true;
+        for (int t = 0; t < 200 && s.state != State::Hang; ++t) w.tick(t < 4 ? jump : Actions{});
+        ASSERT_EQ(s.state, State::Hang);
+        const int ledge = s.ledge;
+        for (int t = 0; t < 12; ++t) w.tick({});
+        w.restore(s, s.yaw, -0.25f);
+        const auto stick = [&](const game::World&, float x, float) {
+            Actions a;
+            const float d = w.camera().yaw - s.yaw;
+            a.move = {x * std::cos(d), -x * std::sin(d)};
+            return a;
+        };
+        for (int t = 0; t < 40 && s.state != State::Shimmy; ++t) w.tick(stick(w, way, 0));
+        ASSERT_EQ(s.state, State::Shimmy);
+        // far end x (the ledge's points -8432 .. -7579 less the 79 inset); the jump needs 553+ to it (kFar), so first walk the other way
+        const float farX = way < 0 ? -7658.0f : -8353.0f;
+        for (int t = 0; t < 400 && std::abs(s.pos.x - farX) < 640.0f; ++t) w.tick(stick(w, -way, 0));
+        for (int t = 0; t < 30; ++t) w.tick({});
+        for (int t = 0; t < 12; ++t) w.tick(stick(w, way, 0));
+        const vec3 from = s.pos;
+        Actions go = stick(w, way, 0);
+        go.jump = true;
+        w.tick(go);
+        EXPECT_EQ(s.state, State::HangJump) << "a target on the ledge's far end";
+        for (int t = 0; t < 200 && s.state == State::HangJump; ++t) w.tick({});
+        for (int t = 0; t < 60; ++t) w.tick({});
+        EXPECT_EQ(s.state, State::Hang) << "way " << way;
+        EXPECT_EQ(s.ledge, ledge);
+        EXPECT_GT(std::abs(s.pos.x - from.x), 400.0f) << "carried toward the far end";
+    }
+}
