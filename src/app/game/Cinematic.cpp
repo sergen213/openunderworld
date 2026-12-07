@@ -114,6 +114,7 @@ void poseLight(scene::Light& l, const cine::LightPose& p) {
 } // namespace
 
 CineResult playCinematic(const std::string& name, const CineView& v) {
+    const uint64_t entered = SDL_GetTicksNS();
     auto mul = v.bigfile.read("pc-w\\cinstream\\" + name + ".mul");
     if (!mul) throw std::runtime_error("pc-w\\cinstream\\" + name + ".mul not in bigfile");
     cine::Player player(cine::demux(*mul));
@@ -246,12 +247,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 
     // Audio: the .mul's own sound track (voice, music, effects), started with frame 0; its playback position is the
     // frame clock (cine::Clock), as the exe drives the frame position from the stream's playback clock.
+    // The track starts after the first frame is drawn: that frame compiles pipelines / uploads textures (100-400 ms), which would
+    // otherwise run the clock ahead and skip the opening 10 frames.
     audio::VoiceId voice = 0;
+    std::shared_ptr<const audio::Pcm> track;
     if (v.mixer) {
         try {
-            auto pcm = std::make_shared<const audio::Pcm>(audio::decodeMul(*mul).pcm);
+            track = std::make_shared<const audio::Pcm>(audio::decodeMul(*mul).pcm);
             v.mixer->setBusVolume(audio::Bus::Music, 0), v.mixer->setBusVolume(audio::Bus::Sfx, 0); // [I] gameplay audio paused
-            voice = v.mixer->playVoice(pcm);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: cinematic %s audio: %s\n", name.c_str(), e.what());
         }
@@ -271,7 +274,16 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     render::ScreenFilter filter;
     const int totalFrames = v.shots > 0 ? cine::scan(cine::demux(*mul)).frames : 0;
     int shot = 0;
+    // OU_CINE_PERF=file: per-frame phase times (ms) for measuring stutter.
+    FILE* perf = std::getenv("OU_CINE_PERF") ? std::fopen(std::getenv("OU_CINE_PERF"), "w") : nullptr;
+    const uint64_t perfStart = SDL_GetTicksNS();
+    uint64_t pm = perfStart;
+    double pt[8] = {};
+    auto lap = [&](int k) { const uint64_t n = SDL_GetTicksNS(); pt[k] = double(n - pm) * 1e-6, pm = n; };
+    if (perf) std::fprintf(stderr, "ou-game: cinematic setup %.1f ms (stream, actor scenes, upload)\n", double(perfStart - entered) * 1e-6);
+    if (perf) std::fprintf(perf, "frame wall_ms events clock bones skin draw present step t cineframe audio\n");
     for (bool running = true; running;) {
+        pm = SDL_GetTicksNS();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) r.quit = true, running = false;
@@ -280,6 +292,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) v.renderer.resize({e.window.data1, e.window.data2});
         }
         if (!running) break;
+        lap(0);
         const uint64_t now = SDL_GetTicksNS();
         const double dt = r.frames == 0 ? 0.0 : v.renderHz > 0 ? 1.0 / v.renderHz : double(now - last) * 1e-9;
         last = now;
@@ -293,6 +306,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (s.language == v.language)
                 for (const auto& line : locale::cineSubtitleLines(s.text)) ticker.push(line);
 
+        lap(1);
+        double skinMs = 0;
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
@@ -329,9 +344,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     for (int j = 0; j < 4; ++j) c |= uint32_t(std::clamp(std::lround(s[j]), 0L, 255L)) << (8 * j);
                     scratch[vx].color0 = c;
                 }
+                const uint64_t u0 = SDL_GetTicksNS();
                 v.renderer.updateVertices(i, scratch);
+                skinMs += double(SDL_GetTicksNS() - u0) * 1e-6;
             }
         }
+        lap(2);
+        pt[3] = skinMs;
 
         int w = 0, hgt = 0;
         SDL_GetWindowSizeInPixels(v.window, &w, &hgt);
@@ -387,7 +406,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
+        lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);
+        lap(5);
         ++r.frames;
         if (v.shots > 0 && v.shot && shot < v.shots && (!more || player.frame() >= shot * (totalFrames - 1) / std::max(1, v.shots - 1))) {
             v.shot(player.frame(), v.renderer.readBackbuffer({w, hgt}));
@@ -398,6 +419,16 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             running = false;
         }
         v.renderer.present();
+        if (track && !voice) voice = v.mixer->playVoice(track), last = SDL_GetTicksNS();
+        if (perf) {
+            lap(6);
+            if (const char* hz = std::getenv("OU_CINE_PACE_HZ")) { // stand-in for vsync in a virtual compositor
+                const uint64_t period = uint64_t(1e9 / std::atof(hz)), n = SDL_GetTicksNS();
+                SDL_DelayNS(period - (n - perfStart) % period);
+            }
+            std::fprintf(perf, "%d %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.5f %.5f %d %.5f\n", r.frames, double(SDL_GetTicksNS() - perfStart) * 1e-6, pt[0], pt[1], pt[2], pt[4], pt[5], pt[6], step, t, player.frame(), voice && v.mixer ? v.mixer->position(voice).value_or(-1) : -1.0);
+            std::fflush(perf);
+        }
         if (!more) running = false;
     }
     for (const auto& a : actors) // back where the game left their effects

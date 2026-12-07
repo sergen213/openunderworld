@@ -228,10 +228,12 @@ bool Mixer::playing(VoiceId id) const {
 }
 
 std::optional<double> Mixer::position(VoiceId id) const {
+    // Mixed-ahead audio still queued for the device has not been heard (taken outside mutex_: the SDL callback holds the stream's lock).
+    const double queued = stream_ ? double(std::max(SDL_GetAudioStreamQueued(stream_), 0)) / (2 * sizeof(float)) : 0.0;
     std::lock_guard lock(mutex_);
     const Voice* v = find(id);
     if (!v || !v->pcm || !v->pcm->sampleRate) return std::nullopt;
-    return v->played / v->pcm->sampleRate;
+    return std::max(0.0, v->played - queued * v->step) / v->pcm->sampleRate;
 }
 
 void Mixer::setVolume(VoiceId id, float volume) {

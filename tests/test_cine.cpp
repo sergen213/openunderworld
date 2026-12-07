@@ -243,23 +243,29 @@ TEST(Cine, OriginFromMarker) {
 TEST(Cine, ClockFollowsTheSoundTrack) {
     cine::Clock c;
     EXPECT_DOUBLE_EQ(c.update(0, 0.0), 0.0);
-    EXPECT_NEAR(c.update(0.016, 0.0), 0.016, 1e-12);      // no new chunk yet: wall time
-    EXPECT_NEAR(c.update(0.016, 0.0), 0.032, 1e-12);
-    EXPECT_NEAR(c.update(0.016, 0.0464), 0.0464, 1e-12);  // a chunk arrived: the audio position
-    EXPECT_NEAR(c.update(0.5, 0.0464), 0.0464 + cine::Clock::kSlack, 1e-12); // a stalled track holds the clock
-    EXPECT_NEAR(c.update(0.016, 0.1), 0.0464 + cine::Clock::kSlack, 1e-12);  // audio behind the clock: no step back
+    EXPECT_NEAR(c.update(0.016, 0.0), 0.016, 1e-3);       // no new chunk yet: wall time
+    EXPECT_NEAR(c.update(0.5, 0.0464), 0.0464 + cine::Clock::kSlack, 1e-9); // a stalled track holds the clock at the slack
+    const double behind = c.update(0.016, 0.1);           // audio behind the clock: no step back, runs on slowly
+    EXPECT_GT(behind, 0.1464);
+    EXPECT_LT(behind, 0.1464 + 0.016);
     EXPECT_NEAR(c.update(0.016, 2.0), 2.0, 1e-12);        // a render hitch: the audio pulls the frames along
     EXPECT_NEAR(c.update(0.25, std::nullopt), 2.25, 1e-12); // the track ended: wall time
-    // Driven by an audio clock of 1024-frame chunks at 44.1 kHz while frames render at 144 Hz, the frame clock never
-    // strays more than kSlack from the audio position.
+    // Driven by an audio clock of 1024-frame chunks at 44.1 kHz while frames render at 60 Hz, the frame clock stays within
+    // kSlack of the audio position, never goes back, and steps evenly (the chunks alone would give 5-21 ms steps).
     cine::Clock d;
-    double wall = 0, worst = 0;
-    for (int i = 0; i < 2000; ++i) {
-        wall += 1.0 / 144;
+    double wall = 0, worst = 0, prev = 0, lo = 1, hi = 0;
+    for (int i = 0; i < 1200; ++i) {
+        wall += 1.0 / 60;
         const double audio = std::floor(wall * 44100 / 1024) * 1024 / 44100;
-        worst = std::max(worst, std::abs(d.update(1.0 / 144, audio) - audio));
+        const double t = d.update(1.0 / 60, audio);
+        worst = std::max(worst, std::abs(t - audio));
+        EXPECT_GE(t, prev);
+        if (i > 120) lo = std::min(lo, t - prev), hi = std::max(hi, t - prev);
+        prev = t;
     }
     EXPECT_LE(worst, cine::Clock::kSlack + 1e-9);
+    EXPECT_GT(lo, 0.0145);
+    EXPECT_LT(hi, 0.0190);
 }
 
 // tru.exe 0x4545C0: blur 4 / f-stop, the in-focus band around focus x 3.1605 and an alpha curve that is 0 at the focus

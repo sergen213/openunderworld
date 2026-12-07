@@ -149,10 +149,12 @@ DepthOfField depthOfField(float focus, float fStop, float focalLength);
 
 // The frame clock: tru.exe runs the frame position off the stream's playback clock. `audioSeconds` = how far the
 // mixer has played the cinematic's sound track (nullopt: no track, or it ended); between the mixer's updates the clock
-// runs on by wall time, at most kSlack past the last audio position. Never runs backwards.
+// runs on by wall time, at most kSlack past the last audio position, and is pulled smoothly towards it (steady steps,
+// not the mixer's chunks). Never runs backwards.
 class Clock {
 public:
     static constexpr double kSlack = 0.1;
+    static constexpr double kSnap = 0.1, kPull = 0.25; // seconds: the gap that jumps / holds the clock, the pull time constant
     double update(double dt, std::optional<double> audioSeconds);
     double seconds() const { return t_; }
 

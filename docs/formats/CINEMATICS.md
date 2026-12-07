@@ -220,7 +220,12 @@ player intro).
 - Frame clock: the exe runs the frame position off the stream's playback clock. Ours (`cine::Clock`, test
   `Cine.ClockFollowsTheSoundTrack`): seconds of the track the mixer has played (`audio::Mixer::position`), carried on
   by wall time between the mixer's chunk updates for at most 0.1 s, never backwards; wall time without a track and a
-  fixed step with `--render-hz` (replays, screenshots).
+  fixed step with `--render-hz` (replays, screenshots). The mixer's position moves in 1024-frame chunks (21.3 ms), so
+  following it directly gave clock steps of 16.7 / 4.7 / 21.3 / 21.3 ms at 60 Hz (a fifth of the frames moved less than
+  half a step); the clock now runs on wall time and is pulled towards the audio estimate (time constant 0.25 s), steps
+  16.7 ± 1 ms. `Mixer::position` subtracts the audio already mixed but still queued for the device. The track starts
+  after the first frame is drawn (that frame compiles pipelines, 20-370 ms on Vulkan, which used to skip the first 4-10
+  stream frames). Measured with `OU_CINE_PERF=file` (per-frame phase times) and `OU_CINE_PACE_HZ=60` (vsync stand-in).
 - [O] Subtitles: TEXT.md §3; shown with the exe ticker (TEXT.md §4) at y 352 / 374 of 640×480.
 
 ## 6. Playback in ou-game

@@ -349,7 +349,12 @@ double Clock::update(double dt, std::optional<double> audioSeconds) {
     if (!audioSeconds) return t_ += dt;
     if (*audioSeconds != audio_) audio_ = *audioSeconds, since_ = 0;
     else since_ += dt;
-    return t_ = std::max(t_, audio_ + std::min(since_, kSlack));
+    // The mixer's position moves in whole chunks (~21 ms), so following it directly gives steps of 5, 21, 21, 17 ms at 60 Hz.
+    // Run on wall time and pull the clock towards the estimate (time constant kPull); a larger gap snaps (a hitch) or holds (a stalled track).
+    const double est = audio_ + std::min(since_, kSlack), err = est - t_;
+    if (err > kSnap) return t_ = est;
+    if (err < -kSnap) return t_ = std::max(t_, est - kSnap);
+    return t_ = std::max(t_, std::min(t_ + dt + (1 - std::exp(-dt / kPull)) * err, audio_ + kSlack)); // never past the slack
 }
 
 glm::mat4 Player::originFromMarker(const Marker& m, const glm::mat4& markerIntroWorld) const {
