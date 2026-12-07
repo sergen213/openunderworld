@@ -7,9 +7,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [Unreleased]
 
 - Fixed: on the free-climb rock (Coastal Thailand), pressing exactly Left, Right, Up or Down on the keyboard no longer makes Lara
-  reach into the air where a gamepad stick pushed the same way a little off-axis moves her to the next hold. The search for the
-  next hold now covers a small fan around the stick instead of one thin line, so a hold that sits slightly above or below the line
-  is found with the keyboard too (diagonals included).
+  reach into the air where a gamepad stick pushed the same way a little off-axis moves her to the next hold. Known issue: this is
+  a stand-in, not the original's rule. The search for the next hold now sweeps a small fan (about 11 degrees either side of the
+  stick) instead of one thin line; the original's exact hold volume is not decoded yet, so which hold a tilted stick or diagonal
+  picks may still differ from the original.
 - Fixed: Lara's jump, landing, climb and effort voices no longer sound a whole octave too deep and masculine. About 190 of her
   sounds (jump and landing efforts, hard and light breaths, grunts, scuba breaths) are stored with a 22 050 Hz rate in their
   header but play at 44 100 Hz in the original game; we used the header rate and played them at half speed. Every sound now plays

@@ -498,3 +498,5 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   same for pad and keyboard, all directions. The fan is an APPROXIMATION of the original's hold box (capsule 284 x 221), not
   decoded. Tests `ClimbTraversalReal.KeyboardAxesFindTheHoldsAPadsTiltFinds`, `.KeyboardDirectionsMatchAPadOffAxis`.
   Re-gate: ou_game_tests 361 passed 1 skipped, 148 selftest / replay ctests passed.
+
+- Free-climb move search (Climb.cpp): sweeps a +-0.2 rad fan round the stick so keyboard axes reach holds a tilted pad does. GUESS, not the original rule: q73's class-5 record tests horizontal distance < 150 / rise <= 495 / 150 degrees from the hold point, not yet ported.

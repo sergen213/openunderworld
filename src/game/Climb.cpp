@@ -43,7 +43,7 @@ constexpr float kJumpBack = 50.57f;                                             
 constexpr float kJumpSideCone = 0.5f;                                                   // cos 120 degrees
 // +0x6C boxMargin: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
 constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
-constexpr float kStepFan = 0.2f; // rad: the move sweep's fan round the stick, standing for the hold capsule's extra size [I]
+constexpr float kStepFan = 0.2f; // rad: the move sweep's fan round the stick: an invented stand-in for the original's hold volume, not from data [I]
 
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
 // (right, up) = 16: (-67, 144) (69, 174) both hands high; 17: (-75, 174) (41, 16) left high; 18: (-134, 143) (136, 16)
@@ -524,9 +524,10 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         // on l2_cliffclimb hold 11 stays put pushing up or right alone and goes to hold 38 (159 right, 160 up) only with
         // up + right held.
         const vec2 sd = glm::normalize(dir);
-        // The sweep is a volume, not a line: tru.exe's hold box is the record's capsule (+0x5B8: 284 tall, 221 across), bigger than our
-        // points' extent + margin, and its heading is the stick's world yaw. So the line is fanned +-kStepFan round the stick and the
-        // earliest hold met wins: an exact keyboard axis (-1, 0) reaches the holds a pad's slightly tilted (-0.97, 0.2) does.
+        // GUESS [I], not a matched original rule: our thin-line sweep missed holds a pad's tilt reached, so the line is fanned +-kStepFan
+        // round the stick and the earliest hold met wins, which makes an exact keyboard axis (-1, 0) find what (-0.97, 0.2) does. The
+        // original's q73 class-5 record (hold types 16..20) has no capsule test: it tests the hold point's horizontal distance from the
+        // swept point (< 150), its rise over it (<= 495) and a 150 degree angle, which this 2D approximation does not reproduce.
         int32_t best = -1;
         float bestT = 1e9f;
         for (const float tilt : {0.0f, kStepFan, -kStepFan}) {
