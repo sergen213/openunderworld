@@ -317,9 +317,14 @@ Sweep note (CineLook15, tru.exe Wine frames vs ours, 001_pro_corridor): [O] the 
 until the explosion (frame ~91); ours drew l3_main_bedroom's rubble-pile terrain (render section 12029, cell
 terrainData group 1) from frame 0. The cinematic_object script (4483) runs `terraingroup` SetEnabled(false) before
 the stream; the render side now skips terrain sections of a disabled group (`World::terrainDrawn`, cells'
-`{ref,0,1,TerrainGroup*}` array parsed into `Unit::terrainGroupOf`). Still open [U]: the original's large yellow
-fireball/debris/smoke at frames ~91-138 (ours: small flames), a soft shadow under Lara, and the pile after ~140
-(ours shows stairs behind Lara where tru.exe shows rubble; not resolved whether actor 4490 or terrain re-enable).
+`{ref,0,1,TerrainGroup*}` array parsed into `Unit::terrainGroupOf`). The pile comes back (CinePrologue16): [O data] the
+cinematic_object's script (type 12097, vt 45) handles **event 8** with `terraingroup` SetEnabled(true), and nothing in the unit or the stream sends it
+(`001_pro_corridor` lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] All channels cut together
+at frame 117 (new camera shot facing +y, rubble actor's pieces jump to y 7500-8300, the pile terrain's area); the camera faces -y from frame 70 to 116, so the
+switch-on is unseen anywhere in that span. [I] ours sends event 8 at frame 117 (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`,
+`CineView::streamEvent`; a skipped stream sends what is pending), the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
+Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
+(actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

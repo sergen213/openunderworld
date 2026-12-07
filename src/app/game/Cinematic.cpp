@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include <map>
+#include <climits>
 #include <set>
 #include <optional>
 #include <stdexcept>
@@ -243,9 +244,19 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     };
     for (const size_t i : v.hide) collapse(i);
     // Terrain a `terraingroup` SetEnabled(false) switched off (the cinematic_object's event 0): l3_main_bedroom's rubble pile is not there yet.
-    for (size_t k = 0; k < v.world.units().size() && k < v.unitMeshes.size(); ++k)
-        for (size_t i = v.unitMeshes[k].first; i < size_t(v.unitMeshes[k].first) + v.unitMeshes[k].second && i < sc.meshes.size(); ++i)
-            if (const auto id = scene::terrainSection(sc.meshes[i]); id && !v.world.terrainDrawn(v.world.units()[k], id)) collapse(i);
+    // Drawn again when an event switches the group back on (syncTerrain).
+    std::set<size_t> hiddenTerrain;
+    auto syncTerrain = [&] {
+        for (size_t k = 0; k < v.world.units().size() && k < v.unitMeshes.size(); ++k)
+            for (size_t i = v.unitMeshes[k].first; i < size_t(v.unitMeshes[k].first) + v.unitMeshes[k].second && i < sc.meshes.size(); ++i) {
+                const auto id = scene::terrainSection(sc.meshes[i]);
+                if (!id) continue;
+                const bool drawn = v.world.terrainDrawn(v.world.units()[k], id);
+                if (!drawn && hiddenTerrain.insert(i).second) collapse(i);
+                else if (drawn && hiddenTerrain.erase(i)) v.renderer.updateVertices(i, sc.meshes[i].vertices);
+            }
+    };
+    syncTerrain();
     for (size_t i = 0; i < v.scene.meshes.size(); ++i) // the actors' static copies in the level scene
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos && actorIntros.contains(std::atoi(sc.meshes[i].origin.c_str() + at + 8)))
             collapse(i);
@@ -287,6 +298,20 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     auto lap = [&](int k) { const uint64_t n = SDL_GetTicksNS(); pt[k] = double(n - pm) * 1e-6, pm = n; };
     if (perf) std::fprintf(stderr, "ou-game: cinematic setup %.1f ms (stream, actor scenes, upload)\n", double(perfStart - entered) * 1e-6);
     if (perf) std::fprintf(perf, "frame wall_ms events clock bones skin draw present step t cineframe audio\n");
+    // Stream events the retail .mul does not carry (its header lists none) but the scripts wait for [I: the frame is the cut to the shot that sees
+    // the stairs again]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45) switches the rubble pile's terrain group on; tru.exe shows the
+    // pile from the explosion shot on (Wine frames), and the camera looks away from the stairs from frame 70 to the cut at frame 117.
+    struct StreamEvent { const char* stream; int frame; uint32_t id; };
+    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 117, 8}};
+    std::vector<StreamEvent> pendingEvents;
+    for (const auto& se : kStreamEvents)
+        if (name == se.stream) pendingEvents.push_back(se);
+    auto sendEvents = [&](int upToFrame) {
+        for (; !pendingEvents.empty() && pendingEvents.front().frame <= upToFrame; pendingEvents.erase(pendingEvents.begin())) {
+            if (v.streamEvent) v.streamEvent(pendingEvents.front().id);
+            syncTerrain();
+        }
+    };
     for (bool running = true; running;) {
         pm = SDL_GetTicksNS();
         SDL_Event e;
@@ -305,6 +330,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         const double step = clock.update(dt, voice && v.renderHz <= 0 ? v.mixer->position(voice) : std::nullopt) - t;
         t = clock.seconds();
         const bool more = player.seek(t * cine::kFps);
+        sendEvents(player.frame());
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
         ticker.advance(step * cine::kFps);
         for (const auto& s : player.newSubtitles())
@@ -437,6 +463,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (!more) running = false;
     }
+    sendEvents(INT_MAX); // a skipped stream still ends in the state its events leave
     for (const auto& a : actors) // back where the game left their effects
         if (a.fx) v.fx->moveOwner(a.inst->intro, a.fxHome - a.fxAt);
     if (v.mixer) {

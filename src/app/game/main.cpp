@@ -3439,6 +3439,7 @@ int main(int argc, char** argv) {
         }
         v.musicVolume = float(menus.musicVolume) / 10, v.sfxVolume = float(menus.sfxVolume) / 10;
         v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
+        v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
         if (opt.cineShots > 0 && !opt.screenshot.empty()) { // --cine-shots: also for the cinematics a script starts
             v.shots = opt.cineShots;
             v.shot = [&](int frame, const ou::render::Image& img) {
