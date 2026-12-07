@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-07
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 - Changed: AMD Anti-Lag now stays on together with FSR frame generation (it used to switch itself off). Anti-Lag here is the game-integrated "Anti-Lag 2" API (`VK_AMD_anti_lag`).
 - Cutscene characters' limbs and faces no longer tear: their bone orientations were applied turned the wrong way, crumpling Zip's face, sleeves and hands and distorting Lara's face and the other actors in the cutscenes.
 - In fullscreen, the game window no longer stays minimized after the New Game explosion video (or any other video) ends.
