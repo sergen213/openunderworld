@@ -319,10 +319,13 @@ terrainData group 1) from frame 0. The cinematic_object script (4483) runs `terr
 the stream; the render side now skips terrain sections of a disabled group (`World::terrainDrawn`, cells'
 `{ref,0,1,TerrainGroup*}` array parsed into `Unit::terrainGroupOf`). The pile comes back (CinePrologue16): [O data] the
 cinematic_object's script (type 12097, vt 45) handles **event 8** with `terraingroup` SetEnabled(true), and nothing in the unit or the stream sends it
-(`001_pro_corridor` lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] All channels cut together
-at frame 117 (new camera shot facing +y, rubble actor's pieces jump to y 7500-8300, the pile terrain's area); the camera faces -y from frame 70 to 116, so the
-switch-on is unseen anywhere in that span. [I] ours sends event 8 at frame 117 (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`,
-`CineView::streamEvent`; a skipped stream sends what is pending), the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
+(`001_pro_corridor` lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] The stream is three shots, cuts at frames 0 / 70 / 117 (every channel jumps together). The camera faces the stairs (+y) in shots 1 and 3 and away from them
+in shot 2, the explosion at the other end of the corridor; at frame 117 the rubble actor's pieces also jump onto the pile terrain's area (y 7500-8300; rasterised
+against the terrain pile, they cover a few stones of it, the pile itself is the terrain). [O Wine] tru.exe's frames (CineLook15 `orig/001`, 0.27 s apart) show the stairs clear
+for the whole first shot (frames 0-69; the "clear until frame 23" in earlier notes was only the sampling of ours) and the pile in the shot after the explosion. [I] ours sends
+event 8 at frame 70 (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`, `CineView::streamEvent`): nothing in the unit, the stream or
+tru.exe (0x457556 is the only caller of StreamTracker_SendEvent, from the header's event table) sends it, so the exact frame inside 70-116, where no shot sees the stairs, is not
+observable; a skipped stream sends what is pending, the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
 Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
 (actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
 

@@ -4914,7 +4914,7 @@ TEST(GameReal, TerrainGroupNativeUpdatesMergedCollision) {
 }
 
 // 001_pro_corridor's cinematic_object (l3_main_bedroom 4483, script 12097): event 0 switches the rubble pile's terrain group off, the stream's event 8
-// (CineView::streamEvent at its cut to the pile shot) back on. Outside a playing stream World::cinematicStreamEvent does nothing.
+// (CineView::streamEvent at frame 70, the cut to the explosion shot) back on. Outside a playing stream World::cinematicStreamEvent does nothing.
 TEST(GameReal, PrologueCorridorRubbleGroupComesBackOnEvent8) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
