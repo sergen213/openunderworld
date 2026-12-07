@@ -298,11 +298,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     auto lap = [&](int k) { const uint64_t n = SDL_GetTicksNS(); pt[k] = double(n - pm) * 1e-6, pm = n; };
     if (perf) std::fprintf(stderr, "ou-game: cinematic setup %.1f ms (stream, actor scenes, upload)\n", double(perfStart - entered) * 1e-6);
     if (perf) std::fprintf(perf, "frame wall_ms events clock bones skin draw present step t cineframe audio\n");
-    // Stream events the retail .mul does not carry (its header lists none) but the scripts wait for [I: the frame is the cut to the shot that sees
-    // the stairs again]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45) switches the rubble pile's terrain group on; tru.exe shows the
-    // pile from the explosion shot on (Wine frames), and the camera looks away from the stairs from frame 70 to the cut at frame 117.
+    // Stream events the retail .mul does not carry (its header lists none; 0x457556 is the only caller of StreamTracker_SendEvent) but the scripts wait
+    // for [I: nothing found that sends them, the frame is justified by captures]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45)
+    // switches the rubble pile's terrain group on. tru.exe (Wine frames at 0.27 s) shows the stairs clear for the whole first shot, frames 0-69, up to the
+    // cut to the explosion shot at frame 70, where the camera turns to face away from the stairs until the cut at 117; the pile is up in the shot after.
     struct StreamEvent { const char* stream; int frame; uint32_t id; };
-    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 117, 8}};
+    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 70, 8}};
     std::vector<StreamEvent> pendingEvents;
     for (const auto& se : kStreamEvents)
         if (name == se.stream) pendingEvents.push_back(se);

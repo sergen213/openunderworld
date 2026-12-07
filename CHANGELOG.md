@@ -6,7 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
-- The prologue's opening cutscene (`001_pro_corridor`) now brings the rubble back: the stairs stay clear until the explosion, and at the cut to Lara looking back (frame 117) the collapsed rubble pile fills the corridor behind her again, as in the original; it is solid in play afterwards too (it stayed gone for good in 0.66.0 / 0.66.1). Not fixed here: the explosion's fireball is still larger than the original's and the soft shadow under Lara is missing in this cutscene.
+- The prologue's opening cutscene (`001_pro_corridor`) now brings the rubble back: the stairs stay clear through the whole first shot, and from the explosion shot on (frame 70) the collapsed rubble pile fills the corridor behind her, so it is there when the camera turns back to Lara, as in the original; it is solid in play afterwards too (it stayed gone for good in 0.66.0 / 0.66.1). Not fixed here: the explosion's fireball is still larger than the original's and the soft shadow under Lara is missing in this cutscene.
 
 ## [0.66.1] - 2026-12-07
 
