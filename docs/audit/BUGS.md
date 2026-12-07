@@ -76,7 +76,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-WAT-016 | water render | Enhanced l2_cliffclimb sea: flat fog-coloured band over the horizon (the sea mesh's upturned rim) | Fixed-verified (0.60.1, 1adb0e0: rim clamped to the rest height) | pre-existing | — |
 | OU-REN-001 | render | Dark sky near the chapter 2 cliff | Fixed-verified (0.57.0, 471b42e: sky dome object) | pre-existing | — |
 | OU-REN-002 | render | HDR off by default: bright window highlights band | Open | pre-existing | — |
-| OU-REN-003 | render / cine | `co_*` cutscene actor faces render green | Open | pre-existing | — |
+| OU-REN-003 | render / cine | `co_*` cutscene actor faces render green | Not reproduced at 0.65.0 (agent/CineFaces15); one open look difference, see entry | pre-existing | — |
 | OU-REN-004 | render | Jointless uber sections drawn in bind pose | Open | pre-existing | — |
 | OU-REN-005 | render | Under-water hair mode not switched; hair has no water response | Open | pre-existing | — |
 | OU-REN-006 | render | Batches skipped "no texcoords, no material textures" (bedroom units) | Reproduced (log), needs RE | pre-existing | — |
@@ -491,7 +491,15 @@ Status · Origin: Open (limit) · pre-existing.
 **OU-REN-003 `co_*` cutscene actor faces render green** — ROADMAP L45 "co_* faces render green (materials)".
 Files: `src/cine`, material decode (`docs/formats/MATERIALS.md`). Fix: decode the face materials' blend / texture
 stages. Test: proposed `CineReal.ActorFacesTextured` screenshot check (`ou-game --cine 060_med_natla`).
-Status · Origin: Open · pre-existing.
+Status · Origin: Not reproduced · pre-existing.
+Check (CineFaces15, 0.65.0, RelWithDebInfo, 1280x720): 060_med_natla frames 1734 (Natla), 2312 (Lara close-up), 150_man_pinned (Alister) and a
+12-shot sweep of all 53 streams on Vulkan; 060 also on OpenGL and with `--preset original` on both: every face is textured with its skin /
+eye / teeth materials, none green. Face skin = lara.drm material 2400 (PS lib 48 slot 6): COLOR0 `.zw` = the two wrinkle-normal weights (the face
+bones' 4th palette row z / w, `Cinematic.cpp` packs them as bytes 2 / 3), `.xy` wetness / dirt; zeroing z / w only flattens the brow lines
+(measured by masking the rows), hiding 2400 leaves eyes, teeth, hair: the material is bound and drawn. What remains is a pale yellow-green
+cast on Lara's brow and lower cheeks / Natla's cheek in the teal l1_ship_natla_room light (stays with the rig lights off at the brow, goes
+with them off at the cheeks): no original capture of these frames exists to say whether it is wrong (the Wine start into l1_seatop stalled on
+the "Previously" load screen). Faces are therefore unverified against tru.exe, not fixed.
 
 **OU-REN-004 Jointless uber sections drawn in bind pose** — their record +0x30 animations not run (ROADMAP L29).
 Status · Origin: Open · pre-existing.
