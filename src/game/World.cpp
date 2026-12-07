@@ -2081,7 +2081,8 @@ void World::limbLocks(std::vector<anim::LocalTransform>& local, std::vector<glm:
         if (s.clip == "ledgeb_idle" && s.savingGrab <= 0 && s.ledge >= 0 && size_t(s.ledge) < col_.markup.size()) {
             const auto& line = col_.markup[size_t(s.ledge)].points;
             ik_.hands = true;
-            ik_.handBefore = lockHands(sk, local, bones, toWorld, line, anims_.ik);
+            // a drawn gun's one-hand aim clips (ledgeb_1haim*) carry her hold arm and gun arm: the lock fades out as the weapon layer fades in
+            ik_.handBefore = lockHands(sk, local, bones, toWorld, line, anims_.ik, 1.0f - combat_.drawT);
             ik_.handAfter = lockHands(sk, local, bones, toWorld, line, anims_.ik, 0);
         }
         break;

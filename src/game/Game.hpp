@@ -146,6 +146,8 @@ struct IkReport {
     glm::vec2 lookAngles{0};            // head yaw (+ = left) / pitch (+ = up) off the neck, radians
     float secondArm = 0;                // dual targeting: the angle her left arm was swung to the second target, radians
 };
+// The DICE stance (0..4 = B / L / LW / R / RW) a free-climb hold of markup type 16..20 puts Lara in (Climb.cpp).
+uint8_t holdStance(uint8_t markupType);
 // Names the controller requests; loadLaraAnims loads exactly these.
 extern const std::vector<std::string_view> kLaraClipNames;
 // Lara's clips in weapon w's DRM: aim grid, fire, reload, equip/unequip (+ shotgun pump, speargun submerged).

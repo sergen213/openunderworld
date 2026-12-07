@@ -6,6 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: with a pistol or Uzi drawn while hanging from a ledge, her arms no longer snap across her body: the one-handed aim
+  now sweeps between its poses (it used to jump from "ahead" to "behind" when the target passed her left side or a corner
+  turned her), and the ledge hand lock no longer drags the aiming hand onto the ledge while the aim poses are in.
+- Checked: the free-climb hand holds (all 315 holds in the 8 climbable units) put the left hand on the hold's first point and the
+  right on its second, about 25 units off, in the stance the hold type names; no change was needed.
+
 - Added (self-tests): the probes `pose.arms.hand` / `.wrist` / `.elbow` give how far Lara's left hand, forearm and upper arm are
   to the left of the right ones across her chest (negative = crossed arms). Every traversal self-test, the ledge hang
   and shimmy, corners, jumps and a sweep of 1356 hangs on the temple, bedroom and pool ledges keep all three positive.
