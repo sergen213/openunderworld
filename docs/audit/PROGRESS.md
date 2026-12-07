@@ -471,3 +471,24 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
 - **Infrastructure:** server1 (72 cores / 125 GB) takes builds and gameplay tests (noexec data disk, build dirs in
   ~/ou-build; Vulkan and Wine stay local); heavy.sh caps; builds use `ninja -j2` per 6G scope (cc1plus 1.4-2.2 GB).
 - **Release gate:** server1 full ctest of the merged tree (xvfb): all non-GPU tests pass (4 PickupsReal tests needed the pick-up walk-up wait, outside every agent's test set, fixed 7f6cc98); the Vulkan / GL / golden / AO / protected tests, game_selftest_engine and game_vulkan_rt_smoke pass locally in a private kwin (48 tests, protected 41 / 41; vulkan_lavapipe skips: no software ICD). game_selftest_engine times out on server1 (xvfb) for main as well.
+
+## 2026-12-07 — batch 18 (Lara voice, climbing, traversal; branch int/batch18, not released)
+
+- **VoiceAudit** (Lara deep / masculine voice): ~190 Lara sounds (jump / landing efforts, breaths, grunts, scuba) have header
+  rate 22050 but bank rate 44100; we played the header rate (an octave low). tru.exe under Wine sets the bank rate. Waves now
+  play at the bank rate; sfx nodes read their semitone offset / variance. Tool `ou-lara-voice`, `tools/re/lara_voice_f0.py`;
+  tests `AudioReal.LaraVoiceWavesPlayAtFsbRate`, `AudioReal.LaraGruntsAreAFemaleVoice`, `Wave.PlaysAtFsbDefaultRateNotSectionRate`.
+  Open: rule applies to every Wave (footsteps / rattles with differing rates shift), `.mul` lines untouched.
+- **ClimbTraversal**: left shimmy is the mirrored `ledgeb_right_3` (S432), not the right clip at rate -1; E hustle plays
+  `ledgeb_right_hustle2` whole, an E press counts only in the last 8 (ledge) / 10 (ladder) frames and is queued (T621 / T624);
+  pillar fast climb (S1197); falling beside a ledge still catches free-climb rock; side hang jump keeps the attached ledge
+  as a target (profile 7 / 8 flag 0x10); air attach picks the hold of lara.drm profile 45 (l2_cliffclimb hold 9).
+  Tests `tests/test_climb_traversal.cpp`. Open: untargeted lean clips (natives 78/81/82/83), random shimmy variants,
+  `ledgeb_idlertol`, corner hustle clips, `hang_jump_right` chart-drive divergence at Wine tick 131.
+- **ClimbPose**: crossed arms not reproducible in the raw clips, mirror table (true reflection in all 10 outfits), 1356 hangs
+  or the 315 DICE holds (type -> stance table verified); real defects: the reversed left shimmy (above) and arm snaps of up
+  to 250 units with a pistol / Uzi drawn while hanging (aim rate-limited to 360 deg/s [I], hand lock `1 - drawT`).
+  Probes `pose.arms.*`; tests `GameReal.ClimbPose*`. Open: aim smoothing rate undecoded, ladder / pole / pillar hold
+  offsets not compared with Wine.
+- **Merged-tree gate:** ou_audio 57/57, ou_chart 43/43, ou_script 51/51, ou_game_tests (no golden / Vk / render) 358 passed
+  1 skipped, 148 game_selftest + game_replay ctests all passed in a private KWin (-j1).
