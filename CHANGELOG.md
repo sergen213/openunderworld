@@ -12,12 +12,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
   at the rate the original game uses, so Lara's grunts and efforts are back in a female pitch and half as long.
 - Fixed: sounds that the original game varies in pitch with a semitone range (Lara's voice, many footsteps) now vary the same way.
 - Added: `ou-lara-voice` lists every Lara movement voice event with its sound, rate and pitch, so the voice mapping can be checked.
-- Fixed: with a pistol or Uzi drawn while hanging from a ledge, her arms no longer snap across her body: the one-handed aim
-  now sweeps between its poses (it used to jump from "ahead" to "behind" when the target passed her left side or a corner
-  turned her), and the ledge hand lock no longer drags the aiming hand onto the ledge while the aim poses are in.
-- Checked: the free-climb hand holds (all 315 holds in the 8 climbable units) put the left hand on the hold's first point and the
-  right on its second, about 25 units off, in the stance the hold type names; no change was needed.
-
+- Changed: while a pistol or Uzi is drawn on a ledge hang the ledge hand lock fades out as the gun comes up (it dragged the aiming hand onto the ledge).
+- Known issue: with a gun drawn while hanging, a target passing her left side or a corner turn flips the one-handed aim pose in one tick
+  (the arm jumps). How the original moves between its one-handed aim poses is not decoded, so this is left as it is.
+- Checked (no change): the free-climb hold types 16-20 -> stances B, L, LW, R, RW, as in the code. Over the 315 holds in the 8 climbable units the
+  left hand of each stance's idle pose lies on average 22-36 units from the hold's first point and the right 26-39 from its second.
 - Added (self-tests): the probes `pose.arms.hand` / `.wrist` / `.elbow` give how far Lara's left hand, forearm and upper arm are
   to the left of the right ones across her chest (negative = crossed arms). Every traversal self-test, the ledge hang
   and shimmy, corners, jumps and a sweep of 1356 hangs on the temple, bedroom and pool ledges keep all three positive.
