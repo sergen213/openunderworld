@@ -30,6 +30,7 @@ struct Plex {
     std::string stream;     // Stream: .mul path without extension ("vo\\lara\\sc_01_05_hint")
     float volume = 1, volumeVar = 0; // Assignment: volume ± variance; Stream: u16 +6 percent / 100
     float delay = 0, delayVar = 0;   // Assignment start delay (s); Silence / Oscillator: duration in `delay`
+    float semitones = 0, semitonesVar = 0; // Assignment [5..6]: pitch offset ± variance (0x590970 calls 0x582CA0 Sound_VarySemitones on them; 0x591480 plays the voice at its Wave's default frequency x 2^(offset / 12))
     float maxDistance = 0;  // Assignment float [14] when > 0 [I]
     uint32_t category = 0;  // Assignment [16]: globalsoundinfo sound category (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment; its DSP: SoundCategories)
     uint8_t mode = 0;       // ChoiceList pick: 0 random, 1 random without repeat, 2 shuffle, 3 in order (0x587920 SoundPlex_CreateChoiceList);
@@ -173,7 +174,7 @@ public:
 private:
     // An Envelope / Reaction / Effect above a voice and when it started; also an Assignment with a max distance or a
     // category (innermost wins).
-    struct Mod { const Plex* plex; double start; };
+    struct Mod { const Plex* plex; double start; float semitones = 0; }; // semitones: an Assignment's rolled pitch offset
     using Mods = std::vector<Mod>;
     struct Pending { double at; const Plex* plex; float volume; size_t index; Mods mods; };
     struct Voice { VoiceId id; float volume; Mods mods; };
@@ -190,6 +191,7 @@ private:
     float mapValue(const Plex::Map& m, float x);
     double fire(Instance& in, const Plex& p, float volume, double at, const Mods& mods, int depth = 0); // returns the duration
     float vary(float v, float var);
+    float varySemitones(float v, float var);
     Mixer& mixer_;
     Resolve resolve_;
     LoadStream stream_;

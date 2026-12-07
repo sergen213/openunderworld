@@ -214,7 +214,7 @@ TEST(Fsb4, TruncationThrows) {
     EXPECT_THROW(parseFsb4(badCount), FormatError);
 }
 
-TEST(Wave, UsesSectionSampleRate) {
+TEST(Wave, PlaysAtFsbDefaultRateNotSectionRate) {
     auto bank = fsbHeader(1, 0x50, 36);
     fsbSample(bank, "w", 64, 36, kFsbModeImaAdpcm | kFsbModeMono);
     const auto b = imaBlock(0, 0, 0x07);
@@ -225,7 +225,8 @@ TEST(Wave, UsesSectionSampleRate) {
     const auto w = parseWave(sec);
     EXPECT_EQ(w.unknown, 100u);
     const auto p = decodeWave(sec);
-    EXPECT_EQ(p.sampleRate, 22050u);
+    EXPECT_EQ(w.sampleRate, 22050u); // header hint
+    EXPECT_EQ(p.sampleRate, 44100u); // FSB default: what tru.exe gives FMOD
     EXPECT_EQ(p.loopStart, 16);
     EXPECT_EQ(p.loopEnd, 48);
     EXPECT_EQ(p.frames(), 64u);
@@ -883,6 +884,67 @@ TEST(SoundPlayer, ChoiceSequenceAndStop) {
     EXPECT_FALSE(sp.active(h));
     sp.start(bank[900].children[0]); // in order: the next pick is wave 2
     EXPECT_EQ(sp.waves.back(), "2");
+}
+
+// Median pitch of the voiced 40 ms frames (autocorrelation, 90..600 Hz, peak >= 0.5); 0 if none.
+double medianF0(const Pcm& p) {
+    const size_t win = size_t(p.sampleRate * 0.04);
+    const size_t lo = p.sampleRate / 600, hi = p.sampleRate / 90;
+    std::vector<double> f0;
+    for (size_t o = 0; o + win + hi < p.samples.size(); o += win / 2) {
+        double e0 = 0;
+        for (size_t i = 0; i < win; ++i) e0 += double(p.samples[o + i]) * p.samples[o + i];
+        if (e0 < 1e6) continue;
+        double best = 0;
+        size_t bl = 0;
+        for (size_t l = lo; l <= hi; ++l) {
+            double c = 0, e1 = 0;
+            for (size_t i = 0; i < win; ++i) c += double(p.samples[o + i]) * p.samples[o + l + i], e1 += double(p.samples[o + l + i]) * p.samples[o + l + i];
+            c /= std::sqrt(e0 * e1 + 1);
+            if (c > best) best = c, bl = l;
+        }
+        if (best >= 0.5) f0.push_back(double(p.sampleRate) / double(bl));
+    }
+    if (f0.empty()) return 0;
+    std::sort(f0.begin(), f0.end());
+    return f0[f0.size() / 2];
+}
+
+// tru.exe sets every channel's frequency from the FSB default rate (Wine, FMOD setFrequency), never the Wave
+// header rate. B_LARA_JMS (237..246), the HWR/LWR efforts and B_L_GRUNT_B/D have header 22050 but FSB 44100; at
+// the header rate Lara sounded an octave low (deep, masculine).
+TEST(AudioReal, LaraVoiceWavesPlayAtFsbRate) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const ou::cdc::BigfileSet bf(gameDir());
+    const auto lara = ou::cdc::parseDrm(*bf.read("pc-w\\lara.drm"));
+    size_t headerDiffers = 0;
+    for (const auto& s : lara.sections) {
+        if (s.type != ou::cdc::SectionType::Wave) continue;
+        const auto w = parseWave(s.data);
+        const auto p = decodeWave(s.data);
+        EXPECT_EQ(p.sampleRate, uint32_t(w.bank.samples[0].defaultRate)) << "wave " << s.id;
+        EXPECT_EQ(p.channels, 1u) << "wave " << s.id;
+        headerDiffers += w.sampleRate != p.sampleRate;
+        if (s.id >= 237 && s.id <= 246) { // B_LARA_JMS
+            EXPECT_EQ(w.sampleRate, 22050u);
+            EXPECT_EQ(p.sampleRate, 44100u);
+        }
+    }
+    EXPECT_GT(headerDiffers, 100u); // the rule matters: 186 of lara.drm's Waves disagree
+}
+
+TEST(AudioReal, LaraGruntsAreAFemaleVoice) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const ou::cdc::BigfileSet bf(gameDir());
+    const auto lara = ou::cdc::parseDrm(*bf.read("pc-w\\lara.drm"));
+    std::vector<double> f0;
+    for (const auto& s : lara.sections)
+        if (s.type == ou::cdc::SectionType::Wave && s.id >= 357 && s.id <= 378) // B_L_GRUNT_D
+            if (const double f = medianF0(decodeWave(s.data))) f0.push_back(f);
+    ASSERT_GE(f0.size(), 10u);
+    std::sort(f0.begin(), f0.end());
+    // At the old header rate (22050) these measured 117..135 Hz, a male range; Lara's other efforts are 280..520 Hz.
+    EXPECT_GT(f0[f0.size() / 2], 200.0);
 }
 
 TEST(AudioReal, SoundPlexVoiceDtps) {

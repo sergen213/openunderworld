@@ -98,7 +98,7 @@ Sample header, 0x50 bytes in every retail bank (the u16 `size` allows more) [V-d
 - Those 142 decode like the rest, and their data starts with a normal IMA block header. No sync-point
   data is visible in the 0x50-byte header [V-data]. Where any sync points are stored is [U].
 - `defaultRate` is 44100, 48000, 32000 or 8000, and often disagrees with the Wave header rate.
-  tru.exe uses the Wave header rate (§3).
+  tru.exe plays the Wave at `defaultRate`, not the header rate (§3) [V-exe].
 
 ## 3. DRM Wave section (type 6)
 
@@ -119,8 +119,17 @@ tru.exe evidence [V-exe]:
 - `Wave_Find` (`0x584300`) indexes the slots by section id, below `CDC_MAX_WAVES` = 0x1400. A sound
   id is therefore the Wave section id.
 
-Using `sampleRate` as the playback rate is [I]. It is consistent with the header, but we did not
-trace the FMOD `setFrequency` call.
+The header `sampleRate` is **not** the playback rate [V-exe]. `0x586A20` passes it as
+`defaultfrequency` in the FMOD `createSound` extended info, but FMOD ignores that for an FSB4 bank.
+`0x58BFC0` (play a Wave) and `FMOD::Channel::setFrequency` (`0x7B9C8E`) were logged under Wine while
+Lara jumped and hung. `B_LARA_JMS_10` (header 22050, FSB 44100) was set to 45 184 Hz and
+`B_LARA_JMS_05` to 45 133 Hz, which is 44100 with the ±0.5 semitone variance. `gea_rattle` and
+`grn_rattle` (header 32000, FSB 48000) were set to 46–54 kHz. A 22050 playback rate would have shown
+about 22 kHz. So every Wave plays at its FSB `defaultRate` times 2^(semitones/12). The 220 Waves whose
+header says 22050 but whose FSB says 44100 are Lara's voice efforts (`B_LARA_HWR_S`, `B_LARA_LWR_S`,
+`B_LARA_JMS`, `B_LARA_JMS_land`, `B_LARA_JMM`, `B_LARA_JMM_land`, `B_L_GRUNT_B`, `B_L_GRUNT_D`,
+`IMP_grunt`), the scuba breaths and `SWO_low_a`. Playing them at the header rate put them one octave
+low (deep, masculine voice) and twice as long.
 
 Loop points [V-data]:
 
@@ -472,7 +481,7 @@ variation record:
 | 1 | Reference | u32 DTP id (looked up by `0x54DF80` DTP_GetLoadedData) | resolves via `PlexBank` |
 | 2 | Wave | u32 Wave section id, u32 (30 seen), 8 bytes | `Mixer::play`; Waves with loop points loop until stopped [I] |
 | 3 | Stream | `char*` path (no `.mul`), u8, u8, u16 volume % [I] | `pc-w\audio\streams\<path>.mul`, Voice bus, subtitles |
-| 4 | Assignment (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment) | [0] child, [1..2] delay, [3..4] volume, each value ± variance (`0x582D50` Sound_RandomVaryClampZero, clamped ≥ 0), [14] f32 distance [I], [16] sound category (§9.15), byte 0x44 max instances | volume, delay, max distance (§9.12), category DSPs |
+| 4 | Assignment (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment) | [0] child, [1..2] delay, [3..4] volume, each value ± variance (`0x582D50` Sound_RandomVaryClampZero, clamped ≥ 0), [5..6] semitone offset ± variance (`0x582CA0` Sound_VarySemitones; `0x591480` sets the channel frequency to the FSB default × 2^(semitones/12)) [V-exe], [14] f32 distance [I], [16] sound category (§9.15), byte 0x44 max instances | volume, delay, max distance (§9.12), category DSPs |
 | 5 | Envelope (0x590CE0 cdc::SoundPlexEnvelope::SoundPlexEnvelope / 0x587A90 cdc::SoundPlexEnvelope::StepCurveKey / 0x587B80 cdc::SoundPlexEnvelope::Stop) | {Plex*, u32 n, Curve**}; Curve {u16 param, u16 release (0 = releases on stop), Keys*}; Keys {i32 loop start, i32 loop end, u32 count, {f32 time, f32 value, u32 flags (bit 0 = loop start here, bit 1 = loop end here)}[count]} | param 0 = volume from key 0 at age 0, linear to each next key over the key time difference; at loop end (not stopped) back to loop start, loop start = loop end holds (sustain); stopping jumps a release curve from loop end (else the last key) on through the following keys; past the last key a value of 0 ends the voice [I: param meaning from shapes]; other params ignored (§9.13) |
 | 9 | Reaction (0x590F30 cdc::SoundPlexReaction::SoundPlexReaction / 0x592640 cdc::SoundPlexReaction::Update) | {Plex*, u8 flags, u8 n, Map*}; Map 0x1C {u16 map (low nibble input game parameter, 0xFF random; bits 8-11 output: 0 volume ×, 1 pitch semitones +; bits 12-13 sign mode; 0x4000 / 0x8000 zero below / above), u16 flags (bit 0 off), f32 in min/max, f32 out min/max, u32 n, {f32 x, f32 y}* curve} (0x587FF0 SoundPlexReaction_MapValue / 0x587F10 SoundPlex_EvalPiecewiseLinear) | per voice: Σ/Π of the maps on `SoundPlayer::setParam` inputs (sound instance +0x28 params) |
 | 12 | Effect (0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect) | {Plex* child, u16 type, u16, params*} → one FMOD DSP on a channel group over the child (§9.15) | child through the DSP |
@@ -926,3 +935,17 @@ Moving uber sections and rigid bodies are heard through their Havok joints, not 
 | `.mul` (`decodeMul`) | header < 0x800; sample rate outside 1 000..192 000 or channels outside 1..12; a packet past the data; a bad sound packet or one out of sequence (start sample); a bad cinematic frame / header / header size; a bad subtitle length or language | `Mul.TruncationAndCorruptionThrow` (short header, cut packet, wrong start sample, zero channels), `Mul.DecodesChannelsAndSubtitles`; real `AudioReal.LaraVoiceLine`, `AudioReal.SubtitleMatchesLocals`, `CineReal.AllStreamsDecodeToTheEnd` |
 | `.mus` (`parseMus`) | magic ≠ `Mus!`; unsupported version; truncation anywhere; a VLQ longer than 4 bytes; a bad status byte; an event past the data; sequence magic ≠ `QSMa`; tempo < 1 000 or ppqn 0; a short meta event; a stem index out of range; a bad label or loop-break target | `Mus.TruncationAndBadDataThrow` (every prefix, version, goto past the label table), `Mus.ParsesSyntheticScript`, `AudioReal.MusParsesAll75` (all 75 in the install) |
 | SoundPlex / sfxmarkers | lenient readers; see §9 | `AudioReal.SoundPlexVoiceDtps`, `AudioReal.SfxMarkersAllUnits`, `AudioReal.EffectAndOscillatorNodesAllUnits` |
+
+### 9.17 Lara movement-voice audit
+
+`ou-lara-voice` (`tools/re/lara_voice_dump.cpp`) lists every Lara anim-event sound for an outfit as
+event → DTP → Wave (header rate, FSB rate, channels, frames), and `tools/re/lara_voice_f0.py` measures
+the median voiced pitch of the decoded Waves. Findings [V-data]:
+
+- 22 014 events in lara.drm and the nine outfit DRMs. Every Wave id they reach is in lara.drm, mono, and
+  decodes identically in all nine outfit DRMs. A scan of 1 048 DRMs found no Wave id that means
+  different audio in two DRMs.
+- Voice efforts use semitone offset 0 ± 0.5 only. Header rate and FSB rate differ for exactly the
+  voice families (22050 vs 44100). The fix is the playback-rate rule in §3.
+- At the FSB rate the effort Waves measure in a female range, like the `vo\Lara\B_L_CHP_S_*` `.mul`
+  efforts (280–520 Hz). `B_L_GRUNT_D` measured ~120–135 Hz at the header rate.

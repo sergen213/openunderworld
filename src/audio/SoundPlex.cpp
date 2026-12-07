@@ -70,9 +70,10 @@ struct Reader {
             x.stream = str(need(*d));
             x.volume = float(u32(at(*d, 4)) >> 16) / 100.0f;
             break;
-        case PlexType::Assignment: // 0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment: [0] child, [1..2] delay, [3..4] volume, [14] distance [I]
+        case PlexType::Assignment: // 0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment: [0] child, [1..2] delay, [3..4] volume, [5..6] semitones, [14] distance [I]
             x.delay = f32(at(*d, 4)), x.delayVar = f32(at(*d, 8));
             x.volume = f32(at(*d, 12)), x.volumeVar = f32(at(*d, 16));
+            x.semitones = f32(at(*d, 20)), x.semitonesVar = f32(at(*d, 24));
             x.maxDistance = std::max(0.0f, f32(at(*d, 56)));
             x.category = u32(at(*d, 64)); // [16]: globalsoundinfo category index unless the instance names one (0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment)
             [[fallthrough]];
@@ -390,16 +391,23 @@ float SoundPlayer::vary(float v, float var) { // 0x582D50 Sound_RandomVaryClampZ
     return std::max(0.0f, v + std::uniform_real_distribution<float>(-var, var)(rng_));
 }
 
+float SoundPlayer::varySemitones(float v, float var) { // 0x582CA0 Sound_VarySemitones: v ± var, clamped to ±60
+    if (var == 0) return v;
+    return std::clamp(v + std::uniform_real_distribution<float>(-var, var)(rng_), -60.0f, 60.0f);
+}
+
 double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, const Mods& mods, int depth) {
     if (depth > 32) return 0;
-    PlayParams pp{.volume = volume, .pitch = std::exp2(in.semitones / 12.0f), .position = in.position,
-                  .minDistance = kSoundMinDistance, .maxDistance = kSoundMaxDistance};
+    PlayParams pp{.volume = volume, .position = in.position, .minDistance = kSoundMinDistance, .maxDistance = kSoundMaxDistance};
     uint32_t category = 0;
+    float semitones = in.semitones;
     for (const Mod& m : mods)
         if (m.plex->type == PlexType::Assignment) { // innermost wins
             if (m.plex->maxDistance > 0) pp.maxDistance = m.plex->maxDistance;
             if (m.plex->category) category = m.plex->category;
+            semitones = in.semitones + m.semitones; // 0x591480: the voice's own Assignment parameters (+4 semitones)
         }
+    pp.pitch = std::exp2(semitones / 12.0f);
     for (auto m = mods.rbegin(); m != mods.rend(); ++m) // an inner Effect's channel group feeds the outer one's
         if (m->plex->type == PlexType::Effect) pp.effects.push_back(m->plex->effect);
     for (int32_t c = int32_t(category), n = 0; c >= 0 && size_t(c) < categories_.size() && n < 64; c = categories_[size_t(c)].parent, ++n)
@@ -436,7 +444,8 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
         if (p.children.empty()) return 0;
         const float v = volume * vary(p.volume, p.volumeVar), d = vary(p.delay, p.delayVar);
         Mods m = mods;
-        if (p.maxDistance > 0 || p.category) m.push_back({&p, at});
+        const float st = varySemitones(p.semitones, p.semitonesVar);
+        if (p.maxDistance > 0 || p.category || st != 0) m.push_back({&p, at, st});
         if (d > 0) { // SoundPlexTimeIn before the child
             in.pending.push_back({at + d, &p.children[0], v, SIZE_MAX, m});
             return d;
@@ -567,9 +576,10 @@ float Plex::Curve::value(float t, float releasedAt, bool* ended) const {
 // Envelope volume curves (param 0, Plex::Curve::value) at the node's age; one ending ends the voice (0x587A90 cdc::SoundPlexEnvelope::StepCurveKey). Reaction
 // maps: output 0 multiplies the volume, output 1 adds semitones.
 bool SoundPlayer::apply(Instance& in, Voice& v) {
-    float gain = 1, semitones = in.semitones;
-    bool pitch = semitones != 0;
+    float gain = 1, assignment = 0, reaction = 0;
+    bool pitch = in.semitones != 0;
     for (const Mod& mod : v.mods) {
+        if (mod.plex->type == PlexType::Assignment) assignment = mod.semitones, pitch = true; // innermost wins, as in fire()
         for (const Plex::Curve& c : mod.plex->curves) {
             if (c.param != 0) continue;
             bool ended = false;
@@ -580,11 +590,11 @@ bool SoundPlayer::apply(Instance& in, Voice& v) {
         for (const Plex::Map& m : mod.plex->maps) {
             const float y = mapValue(m, in.params[m.input]);
             if (m.output == 0) gain *= y;
-            else if (m.output == 1) semitones += y, pitch = true;
+            else if (m.output == 1) reaction += y, pitch = true;
         }
     }
     mixer_.setVolume(v.id, v.volume * gain);
-    if (pitch) mixer_.setPitch(v.id, std::exp2(semitones / 12.0f));
+    if (pitch) mixer_.setPitch(v.id, std::exp2((in.semitones + assignment + reaction) / 12.0f));
     return true;
 }
 

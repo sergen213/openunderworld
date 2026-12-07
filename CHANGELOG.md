@@ -6,6 +6,13 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: Lara's jump, landing, climb and effort voices no longer sound a whole octave too deep and masculine. About 190 of her
+  sounds (jump and landing efforts, hard and light breaths, grunts, scuba breaths) are stored with a 22 050 Hz rate in their
+  header but play at 44 100 Hz in the original game; we used the header rate and played them at half speed. Every sound now plays
+  at the rate the original game uses, so Lara's grunts and efforts are back in a female pitch and half as long.
+- Fixed: sounds that the original game varies in pitch with a semitone range (Lara's voice, many footsteps) now vary the same way.
+- Added: `ou-lara-voice` lists every Lara movement voice event with its sound, rate and pitch, so the voice mapping can be checked.
+
 ## [0.67.2] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

@@ -45,7 +45,7 @@ inline constexpr uint32_t kFsbModePcm16 = 0x10, kFsbModeMono = 0x20, kFsbModeSte
 struct Fsb4Sample {
     std::string name;
     uint32_t numSamples = 0, dataSize = 0, loopStart = 0, loopEnd = 0, mode = 0;
-    int32_t defaultRate = 0; // 8000/32000/44100/48000 seen; Wave sections override it (tru.exe 0x592A50 cdc::WaveSection::LoadData)
+    int32_t defaultRate = 0; // 8000/32000/44100/48000 seen; it is the playback rate; the Wave header rate is not (docs/formats/AUDIO.md §3)
     uint16_t channels = 0;
     float minDistance = 0, maxDistance = 0;
     size_t dataOffset = 0;   // from the start of the bank
@@ -69,7 +69,7 @@ struct Wave {
     std::span<const uint8_t> fsb; // into the section data
 };
 Wave parseWave(std::span<const uint8_t> sectionData);
-Pcm decodeWave(std::span<const uint8_t> sectionData); // Wave::sampleRate and loop points
+Pcm decodeWave(std::span<const uint8_t> sectionData); // FSB default rate (not Wave::sampleRate) and loop points
 
 // ---- .mul MultiplexStream: 0x800-byte header, then packets {u32 type, u32 size, u32, u32}.
 struct MulHeader {

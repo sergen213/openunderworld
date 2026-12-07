@@ -151,8 +151,9 @@ Wave parseWave(std::span<const uint8_t> d) {
 
 Pcm decodeWave(std::span<const uint8_t> d) {
     const Wave w = parseWave(d);
+    // tru.exe plays at the FSB sample's default frequency; the header rate is only an FMOD createSound
+    // hint it ignores for FSB banks (Lara's 22050-header voice efforts play at 44100, not an octave low).
     Pcm p = decodeFsb4(w.fsb, w.bank.samples[0]);
-    p.sampleRate = w.sampleRate;
     if (w.loopEnd > w.loopStart && w.loopEnd <= p.frames()) {
         p.loopStart = w.loopStart;
         p.loopEnd = w.loopEnd;
