@@ -21,8 +21,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
   to the left of the right ones across her chest (negative = crossed arms). Every traversal self-test, the ledge hang
   and shimmy, corners, jumps and a sweep of 1356 hangs on the temple, bedroom and pool ledges keep all three positive.
 
-- Fixed: shimmying left along a ledge no longer plays the right-hand clip backwards, which crossed Lara's arms and made
-  the hands swap on every step; the left shimmy is the right one mirrored, as in the original, and pressing E (the fast
+- Fixed: shimmying left along a ledge no longer plays the right-hand clip backwards, which led with the wrong hand and put her
+  arms about 49 units off the original's pose; the left shimmy is the right one mirrored, as in the original, and pressing E (the fast
   hand-over-hand move) plays the original's own clip for it (`ledgeb_right_hustle2`) from its first frame instead of one
   cut short by three frames.
 - Fixed: pressing E again during the fast ledge or ladder move no longer cuts the move off in the middle. The press is

@@ -483,12 +483,13 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   `ledgeb_right_hustle2` whole, an E press counts only in the last 8 (ledge) / 10 (ladder) frames and is queued (T621 / T624);
   pillar fast climb (S1197); falling beside a ledge still catches free-climb rock; side hang jump keeps the attached ledge
   as a target (profile 7 / 8 flag 0x10); air attach picks the hold of lara.drm profile 45 (l2_cliffclimb hold 9).
-  Tests `tests/test_climb_traversal.cpp`. Open: untargeted lean clips (natives 78/81/82/83), random shimmy variants,
-  `ledgeb_idlertol`, corner hustle clips, `hang_jump_right` chart-drive divergence at Wine tick 131.
+  Tests `tests/test_climb_traversal.cpp`. `hang_jump_right`: the leap launch now matches Wine exactly (direction from the ledge normal; velocity -2124/0/871); the state
+  label at tick 131 (S294 -> S1033 wall push-out) still differs, needs tru's capsule push-out. Open: untargeted lean clips
+  (natives 78/81/82/83), random shimmy variants, `ledgeb_idlertol`, corner hustle clips.
 - **ClimbPose**: crossed arms not reproducible in the raw clips, mirror table (true reflection in all 10 outfits), 1356 hangs
   or the 315 DICE holds (type -> stance table verified); real defects: the reversed left shimmy (above) and arm snaps of up
-  to 250 units with a pistol / Uzi drawn while hanging (aim rate-limited to 360 deg/s [I], hand lock `1 - drawT`).
+  to 250 units with a pistol / Uzi drawn while hanging (aim pops stay OPEN: how tru blends its one-handed aim poses is undecoded; the ledge hand lock fades with the gun, no original data behind it).
   Probes `pose.arms.*`; tests `GameReal.ClimbPose*`. Open: aim smoothing rate undecoded, ladder / pole / pillar hold
   offsets not compared with Wine.
-- **Merged-tree gate:** ou_audio 57/57, ou_chart 43/43, ou_script 51/51, ou_game_tests (no golden / Vk / render) 358 passed
+- **Merged-tree gate:** ou_audio 57/57, ou_chart 43/43, ou_script 51/51, ou_game_tests (no golden / Vk / render) 359 passed
   1 skipped, 148 game_selftest + game_replay ctests all passed in a private KWin (-j1).
