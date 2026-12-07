@@ -3254,6 +3254,7 @@ int main(int argc, char** argv) {
             if (!keepFinds) world->collected.clear(), world->found = {};
             world->script().restore(nlohmann::json::object());
             world->startChapter(n, chosen);
+            if (!keepFinds) world->resetObjects(); // New Game: no puzzle state of the game before (urns, doors pulled off their slides)
             shownChapter = -1;
             autoKey = AutoKey{-1, {}, 0};
         } catch (const std::exception& e) {

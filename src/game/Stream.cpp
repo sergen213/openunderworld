@@ -719,6 +719,20 @@ void World::touchCheckpoints() {
         }
 }
 
+// A New Game builds every object afresh (the menu reuses this World). What the game before left in the per-uid puzzle state (a door pulled
+// off its slide, a freed leaf, a placed pole, the urns) or in the physics scene must not reach the new one: the prologue's bedroom door
+// started with its ring dropped as a grapple target and the stale leaf shaking in the doorway. Cleared as a save load does
+// (restoreObjects), once the level is in; `born` goes with the urns' state it is saved with.
+void World::resetObjects() {
+    born.clear();
+    uberData_.clear(), uberRuntime_.clear(), uberStates_.clear(), uberEvents_.clear(), uberSaved_.clear(), plates_.clear();
+    held_ = 0, stowed_.clear(), inserted_.clear(), slides_.clear(), placed_.clear();
+    physics_.setLoose({});
+    colliders_.clear(), col_.dynamics.clear();
+    physics_.clearHinges();
+    syncedObjects_ = ~size_t(0);
+}
+
 void World::startChapter(int n, std::optional<Weapon> chosen) {
     const auto unit = std::string(kChapters.at(size_t(n)).unit);
     enterUnit(unit, std::nullopt); // throws before anything changes

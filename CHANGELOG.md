@@ -6,6 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.1] - 2026-12-07
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Fixed: starting a New Game from the menu after pulling the prologue's bedroom door off its slide (same session) no longer starts with the door half-gone: the ring was no grapple target ("no target offered") and the old door leaf shook in the doorway. A New Game now builds every object afresh (doors, urns and their treasures, placed items), as loading a save does. A save made in the broken state still holds it: start a new game.
+
 ## [0.66.0] - 2026-12-06
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

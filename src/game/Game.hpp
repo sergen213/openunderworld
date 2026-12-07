@@ -1706,6 +1706,8 @@ public:
     // Starts chapter `n` (kChapters) at its start unit's player intro and announces it; respawns fall back there.
     // `chosen`: the secondary picked for a level started from the menu (chapterLoadout). Throws as enterUnit.
     void startChapter(int n, std::optional<Weapon> chosen = std::nullopt);
+    // New Game (the menu reuses this World, after startChapter): every object is built afresh, as a save load does; `born` goes with the urns.
+    void resetObjects();
     // The chapter-start message: generalbank's game script (type 6 fn 30) Sends id = chapter on its +924 channel
     // "mc_CinematicData"; the start unit's script receives it in OnMessage and enters state 1, which activates the
     // chapter's intro cinematic (l4 13929 -> 5484, l5 17775 -> 7530, l7 19597 -> 9071; GAMEPLAY.md "Chapter starts").

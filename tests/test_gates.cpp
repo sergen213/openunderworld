@@ -3805,6 +3805,12 @@ TEST(ProgressionReal, PrologueRingDoorPulledOffByTheGrapple) {
         return h && h->dynamic >= 0;
     };
     EXPECT_TRUE(shut()) << "the door shuts the doorway";
+    const auto bodiesOf = [&] {
+        int n = 0;
+        for (const auto& d : w.collision().dynamics) n += d.id == 4526;
+        return n;
+    };
+    const int freshBodies = bodiesOf();
     for (int i = 0; i < 40; ++i) w.tick({}); // the throw
     ASSERT_EQ(w.player().state().state, game::State::GrapplePull);
     ASSERT_EQ(w.player().state().grappleUid, 4526);
@@ -3869,6 +3875,17 @@ TEST(ProgressionReal, PrologueRingDoorPulledOffByTheGrapple) {
     EXPECT_FALSE(w.health().dead());
     EXPECT_FALSE(w.grappleTarget() && w.grappleTarget()->uid == 4526) << "the fallen ring is no target";
     for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, 4526) << key.second;
+    // New Game after it (menu: the same process, the same World): the door is back on its slide, its ring a target again, no freed leaf left
+    w.script().restore(nlohmann::json::object());
+    w.startChapter(0);
+    w.resetObjects();
+    for (int i = 0; i < 60; ++i) w.tick({});
+    EXPECT_EQ((*w.uberState(4526))[1], 0u) << "a new game starts with the door unpulled";
+    EXPECT_TRUE(w.uberJoint(4526, 1)) << "the slide is back";
+    EXPECT_TRUE(shut()) << "the door shuts the doorway again";
+    EXPECT_EQ(bodiesOf(), freshBodies) << "no leaf of the last game is left";
+    EXPECT_TRUE(grappleFrom(w, 4526, 600, 2400, [&](vec3 p) { return glm::dot(glm::normalize(p + vec3(0, 0, 400) - ring), axis) > 0.8f; }))
+        << "the ring is a grapple target again";
 }
 
 // l1_seafloor eye door (C02-09 / 11 / 13; ms_ani_eye_puzzle_piece 232 right / 233 left, ms_ani_eye_puzzle_piece_center
