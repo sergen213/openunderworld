@@ -524,7 +524,7 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_cine: in-engine cutscene streams (cinstream .mul), camera/actor playback (docs/formats/CINEMATICS.md) ----
-add_library(ou_cine STATIC src/cine/Cine.cpp)
+add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/ScreenVideo.cpp)
 target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
 if(OU_BUILD_TESTS)
   add_executable(ou_cine_tests tests/test_cine.cpp)

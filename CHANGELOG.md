@@ -6,8 +6,6 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
-- The Mediterranean chapter's opening cutscene no longer shows two yachts: the level's own yacht, which the game hides while the cutscene's yacht is on screen, was still drawn beside it.
-
 ## [0.67.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
@@ -16,6 +14,8 @@ Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (G
 - Cutscene characters' limbs and faces no longer tear: their bone orientations were applied turned the wrong way, crumpling Zip's face, sleeves and hands and distorting Lara's face and the other actors in the cutscenes.
 - In fullscreen, the game window no longer stays minimized after the New Game explosion video (or any other video) ends.
 - The prologue's opening cutscene (`001_pro_corridor`) now brings the rubble back: the stairs stay clear through the whole first shot, and from the explosion shot on (frame 70) the collapsed rubble pile fills the corridor behind her, so it is there when the camera turns back to Lara, as in the original; it is solid in play afterwards too (it stayed gone for good in 0.66.0 / 0.66.1). Not fixed here: the explosion's fireball is still larger than the original's and the soft shadow under Lara is missing in this cutscene.
+- The Mediterranean chapter's opening cutscene no longer shows two yachts: the level's own yacht, which the game hides while the cutscene's yacht is on screen, was still drawn beside it.
+- Fixed: the laptop in the yacht cutscenes (the Mediterranean chapter opening `030_med_yacht`, the Thailand yacht cutscenes `080_tha_yacht` and `110_tha_yachtexit`) now shows the video call with Zip and Alister instead of a flat blue-grey rectangle. The original has no movie file for it: the cutscene animates both of them far above the yacht, out of sight, and the laptop screen shows them; ours draws those two into a small picture (15 per second, in step with the cutscene) and puts it on the screen, in Vulkan and OpenGL. The camera angle is our own choice.
 
 ## [0.66.1] - 2026-12-07
 

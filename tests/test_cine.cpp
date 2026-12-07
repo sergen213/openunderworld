@@ -13,6 +13,7 @@
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
 #include "cine/Cine.hpp"
+#include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
 
 using namespace ou;
@@ -611,4 +612,102 @@ TEST(CineReal, BoneFixJoinsTheJoints) {
         }
     }
     EXPECT_EQ(checked, 8);
+}
+
+// ---- in-cutscene video screens (cine/ScreenVideo.hpp) ----
+
+TEST(CineVideo, PictureFollowsTheStreamFrame) {
+    EXPECT_EQ(cine::videoFrameAt(-5), 0);
+    EXPECT_EQ(cine::videoFrameAt(0), 0);
+    EXPECT_EQ(cine::videoFrameAt(1), 0);
+    EXPECT_EQ(cine::videoFrameAt(2), 1);
+    EXPECT_EQ(cine::videoFrameAt(2513), 1256);
+    // 15 pictures per second of a 30 fps stream
+    EXPECT_EQ(cine::videoFrameAt(int(cine::kFps)), int(cine::kFps / 2));
+}
+
+TEST(CineVideo, OnlyTheCallLaptopIsAScreen) {
+    const auto src = cine::videoSources("co_zip_laptop");
+    ASSERT_EQ(src.size(), 2u);
+    EXPECT_EQ(src[0], "zip");
+    EXPECT_EQ(src[1], "co_alister");
+    EXPECT_TRUE(cine::videoSources("co_laptop_blank").empty()); // the closed laptop shows nothing
+    EXPECT_TRUE(cine::videoSources("co_pda").empty());
+    EXPECT_TRUE(cine::videoSources("").empty());
+}
+
+namespace {
+scene::Vertex vtx(float x, float y, float z, float u, float v) {
+    scene::Vertex r{};
+    r.position[0] = x, r.position[1] = y, r.position[2] = z;
+    r.normal[1] = 1; // towards the camera, which is on +y
+    r.uv[0] = u, r.uv[1] = v;
+    return r;
+}
+} // namespace
+
+TEST(CineVideo, RasteriserTexturesDepthTestsAndCulls) {
+    cine::SoftView view(32, 32);
+    // 2x2 texture: top row red, green; bottom row blue, white (top row first)
+    cine::SoftView::Texture tex{2, 2, {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255}};
+    const glm::mat4 vp = cine::videoViewProj({-100, 0, -100}, {100, 0, 100}); // the camera looks from +y: screen right = -x, up = +z
+    // a 200 x 200 quad at y = 0, counter-clockwise (front) seen from +y; u runs to the screen's right, v down
+    const std::vector<scene::Vertex> quad = {vtx(100, 0, -100, 0, 1), vtx(-100, 0, -100, 1, 1), vtx(-100, 0, 100, 1, 0), vtx(100, 0, 100, 0, 0)};
+    const std::vector<uint32_t> idx = {0, 1, 2, 0, 2, 3};
+    const glm::vec3 light(0, 1, 0);
+    view.clear(0xFF000000);
+    view.draw(vp, light, {quad, idx, &tex, 0, false});
+    auto px = [&](const cine::SoftView& w, int x, int y) { return std::vector<uint8_t>(w.pixels().begin() + (y * 32 + x) * 4, w.pixels().begin() + (y * 32 + x) * 4 + 4); };
+    EXPECT_EQ(px(view, 0, 0)[0], 0); // outside the quad: the clear colour
+    EXPECT_EQ(px(view, 0, 0)[3], 255);
+    // upper left texel red, upper right green, lower left blue (the light is straight on)
+    EXPECT_GT(px(view, 13, 12)[0], px(view, 13, 12)[1] + 100);
+    EXPECT_GT(px(view, 13, 12)[0], px(view, 13, 12)[2] + 100);
+    EXPECT_GT(px(view, 19, 12)[1], px(view, 19, 12)[0] + 100);
+    EXPECT_GT(px(view, 13, 20)[2], px(view, 13, 20)[1] + 100);
+    // wound the other way it is a back face: culled unless double sided
+    const std::vector<uint32_t> flipped = {0, 2, 1, 0, 3, 2};
+    cine::SoftView back(32, 32);
+    back.clear(0xFF000000);
+    back.draw(vp, light, {quad, flipped, &tex, 0, false});
+    EXPECT_EQ(px(back, 16, 16)[0], 0);
+    back.draw(vp, light, {quad, flipped, &tex, 0, true});
+    EXPECT_GT(px(back, 13, 12)[0], 150);
+    // a nearer quad hides a farther one whatever the draw order
+    std::vector<scene::Vertex> near = quad;
+    for (auto& q : near) q.position[1] = 150; // towards the camera
+    cine::SoftView::Texture grey{1, 1, {90, 90, 90, 255}};
+    view.draw(vp, light, {near, idx, &grey, 0, false});
+    view.draw(vp, light, {quad, idx, &tex, 0, false});
+    EXPECT_NEAR(px(view, 16, 16)[0], 90, 3);
+    // alpha test: texels below the reference are skipped
+    cine::SoftView cut(32, 32);
+    cut.clear(0xFF000000);
+    cine::SoftView::Texture clear{1, 1, {255, 255, 255, 10}};
+    cut.draw(vp, light, {quad, idx, &clear, 128, false});
+    EXPECT_EQ(px(cut, 16, 16)[0], 0);
+    cut.draw(vp, light, {quad, idx, &clear, 5, false});
+    EXPECT_GT(px(cut, 16, 16)[0], 200);
+}
+
+// The three yacht cutscenes with the call: their laptop (co_zip_laptop) is a screen whose partners (zip, co_alister) are instances of the same stream.
+TEST(CineReal, VideoCallStreamsCarryScreenAndPartners) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
+    ASSERT_TRUE(list);
+    const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+    for (const char* name : {"030_med_yacht", "080_tha_yacht", "110_tha_yachtexit"}) {
+        SCOPED_TRACE(name);
+        const auto h = cine::parseHeader(stream(bf, name));
+        std::string unit = h.unitName;
+        for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+        const auto u = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm")));
+        std::set<std::string> objects;
+        for (const auto& inst : h.instances)
+            for (const auto& in : u.intros)
+                if (in.uniqueId == inst.intro && names.contains(in.objectId)) objects.insert(names.at(in.objectId));
+        ASSERT_TRUE(objects.contains("co_zip_laptop"));
+        for (const auto partner : cine::videoSources("co_zip_laptop")) EXPECT_TRUE(objects.contains(std::string(partner))) << partner;
+    }
 }

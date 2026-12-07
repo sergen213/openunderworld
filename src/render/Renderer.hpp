@@ -365,6 +365,9 @@ public:
     // Replaces the vertices of uploaded mesh `meshIndex` (index into the last upload's SceneData::meshes;
     // same vertex count). Used for CPU skinning. false = no such mesh or vertex count mismatch.
     virtual bool updateVertices(size_t meshIndex, std::span<const scene::Vertex> vertices) = 0;
+    // Replaces all pixels of the uploaded RGBA8 texture `id` (one mip, `width` x `height` = its uploaded size, top row first), e.g. an in-world
+    // video screen (src/cine/ScreenVideo.hpp). Costs one small upload, no scene re-upload. False: no such 2D texture (or not supported).
+    virtual bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) { (void)id, (void)width, (void)height, (void)rgba; return false; }
     virtual void resize(Viewport viewport) = 0;
     virtual void drawFrame(const Camera& camera, Viewport viewport, const FrameOptions& options) = 0;
     virtual Image readBackbuffer(Viewport viewport) = 0; // after drawFrame, before present
