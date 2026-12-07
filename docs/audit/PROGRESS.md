@@ -493,3 +493,8 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   offsets not compared with Wine.
 - **Merged-tree gate:** ou_audio 57/57, ou_chart 43/43, ou_script 51/51, ou_game_tests (no golden / Vk / render) 359 passed
   1 skipped, 148 game_selftest + game_replay ctests all passed in a private KWin (-j1).
+- **Keyboard free-climb bug (Coastal Thailand, l2_cliffclimb):** exact-axis keys (-1,0 etc.) swept one thin line and missed holds
+  a pad's tilt reaches, so Lara played the lean reach into the air. The move sweep is now a +-0.2 rad fan, earliest hold wins,
+  same for pad and keyboard, all directions. The fan is an APPROXIMATION of the original's hold box (capsule 284 x 221), not
+  decoded. Tests `ClimbTraversalReal.KeyboardAxesFindTheHoldsAPadsTiltFinds`, `.KeyboardDirectionsMatchAPadOffAxis`.
+  Re-gate: ou_game_tests 361 passed 1 skipped, 148 selftest / replay ctests passed.
