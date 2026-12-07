@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "prologue_hall_run_off",
+  "chapter": "Prologue (docs/matrix/01_prologue.md C01-12): grapple the main hall's ceiling ring from the west balcony and only hold Forward (no Jump): she runs off the edge and swings on the rope past the burning staircase's step",
+  "note": "l3_main_hall ring 4089. The run-off is tru.exe's (GameReal.RopedRunOffLedgeHangsOnRope: no ledge catch). Coming down the arc toward the plumb line she swings over the staircase landing (x about -850, z 798); before, that contact stood her on it at 1050 units/s and she ran into the death-fire volumes 4162 / 4163 (5 deaths in one session, 2026-12-07).",
+  "level": "l3_main_hall",
+  "spawn": [-2441, 3912, 1709, 0],
+  "steps": [
+    {"step": "throw", "input": ["0.2 grapple 1", "0.3 grapple 0"], "duration": 2, "until": {"probe": "grapple.swinging", "eq": true},
+     "expect": [{"probe": "grapple.target", "eq": 4089}]},
+    {"step": "run_off", "plan": ["run 0 8"], "duration": 3, "until": {"probe": "player.pos.x", "min": 100},
+     "expect": [{"probe": "grapple.attached", "over": "all", "eq": true, "note": "past the step she is still on the rope"},
+                {"probe": "player.pos.x", "min": 100, "note": "through the lowest point of the arc, the plumb line is x 41"}]}
+  ]
+}

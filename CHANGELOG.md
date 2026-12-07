@@ -6,6 +6,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: in the prologue's main hall, holding Forward on the grapple rope (running off the balcony without Jump) no longer
+  stands Lara up on the burning staircase's landing halfway down the arc, which ran her into the death-fire volumes. Coming
+  in down the arc she now swings on over the step; she lands from the rope only swinging out. Known issue: that swing then
+  meets the staircase's far riser and she hangs on it inside the fire; the original's swing past it is not yet matched.
+
 ## [0.67.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

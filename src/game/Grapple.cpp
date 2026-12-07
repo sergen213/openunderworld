@@ -878,6 +878,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     // the closed stairhall door 4835 (its face at x -10813.4), her position at x -10832, drops from 4371 to 2411 units/s and
     // slides up it, still swinging free; ours stops the sphere at the face, her at -10783.4 [O Wine; rappel / landing on
     // objects not seen: terrain only].
+    const bool goingOut = glm::dot(xy(vel), xy(p - pivot)) >= 0.0f; // swinging outward, not coming in over a step on the way down
     if (const vec3 step = p - s_.pos; glm::length(step) > 1e-4f) {
         auto h = col_.sweepSphere(s_.pos + vec3(0, 0, t_.wallOffset), t_.wallOffset, step);
         if (h && h->dynamic >= 0 && !jumping0) h = col_.sweepSphere(s_.pos + vec3(0, 0, kBodyZ), kBodyRadius, step);
@@ -891,21 +892,27 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
             }
             if (const vec3 at = s_.pos + step * h->t; h->dynamic < 0 && h->normal.z >= t_.minFloorNormalZ && vel.z < -300.0f) // [I] landing speed
                 if (const auto g = col_.groundProbe(at + vec3(0, 0, 50.0f), 80.0f); g && standable(at, *g)) {
-                    s_.pos = vec3(xy(at), g->point.z);
-                    if (jumping || glm::distance(s_.pos + vec3(0, 0, kHandZ), pivot) < free - 20.0f) s_.vel = vec3(0); // her jump, or slack: the rope is kept
-                    else standUp();
-                    return;
+                    const vec3 foot(xy(at), g->point.z);
+                    const bool kept = jumping || glm::distance(foot + vec3(0, 0, kHandZ), pivot) < free - 20.0f; // her jump, or slack: the rope is kept
+                    // A taut swing passes a step mid-arc (tru.exe under Wine swings on from the prologue balcony's run-off); only out at the end of the arc it lands, as below [I]
+                    if (kept || (goingOut && glm::length(xy(foot - pivot)) > 0.3f * free)) {
+                        s_.pos = foot;
+                        if (kept) s_.vel = vec3(0);
+                        else standUp();
+                        return;
+                    }
                 }
             const vec3 rest = step * (1.0f - h->t);
             p = s_.pos + step * h->t + h->normal * 0.5f + rest - h->normal * glm::dot(rest, h->normal); // slide [I]
             vel -= h->normal * std::min(0.0f, glm::dot(vel, h->normal));
         }
     }
-    // Out at the end of the arc (not hanging under the anchor), coming down from the air just over a floor, or rising
-    // past its level over it: lands on it, e.g. the far ledge of a wall run (chart T471: GroundDetected) [I window].
+    // Out at the end of the arc (not hanging under the anchor), coming down from the air just over a floor while going out, or rising
+    // past its level over it: lands on it, e.g. the far ledge of a wall run (chart T471: GroundDetected) [I window]. Coming in
+    // down the arc she swings on over a step, as tru.exe does (the run-off from the prologue balcony).
     if (!jumping && glm::length(xy(p - pivot)) > 0.3f * free)
         if (const auto g = col_.groundProbe(p + vec3(0, 0, 50.0f), 90.0f);
-            g && g->normal.z >= t_.minFloorNormalZ && (vel.z <= 0 ? s_.pos.z > g->point.z + 2.0f : p.z >= g->point.z - 20.0f) && standable(p, *g)) {
+            g && g->normal.z >= t_.minFloorNormalZ && (vel.z <= 0 ? goingOut && s_.pos.z > g->point.z + 2.0f : p.z >= g->point.z - 20.0f) && standable(p, *g)) {
             s_.pos = vec3(xy(p), g->point.z);
             standUp();
             return;
