@@ -164,6 +164,7 @@ bool onRope(State s) { return oneHandSet(s).has_value(); } // one gun, one hand 
 constexpr std::string_view kRopeCols[5] = {"B", "RB", "R", "FR", "F"};
 const float kRopeColYaw[] = {-180 * kDeg, -135 * kDeg, -90 * kDeg, -45 * kDeg, 0};
 constexpr float kRopeUp = 45 * kDeg, kRopeDown = 45 * kDeg;
+constexpr float kRopeAimRate = 360 * kDeg; // rad/s the one-hand aim column moves at most [I]
 std::string ropeClip(State s, std::string_view name) {
     const auto set = oneHandSet(s);
     const std::string_view n = !set ? name : name == "equip" ? set->equip : name == "unequip" ? set->unequip : name;
@@ -1601,7 +1602,14 @@ void World::tickCombat(const Actions& a, float dt) {
         c.aim = {std::clamp(yaw, kBikeCols[0], kBikeCols[4]), std::clamp(pitch, -kBikeDown, kBikeUp)};
     } else if (rope) { // the rope grid: front round her right side to behind, the same way
         if (yaw > kPi / 2) yaw -= 2 * kPi;
-        c.aim = {std::clamp(yaw, kRopeColYaw[0], kRopeColYaw[4]), std::clamp(pitch, -kRopeDown, kRopeUp)};
+        float x = std::clamp(yaw, kRopeColYaw[0], kRopeColYaw[4]), y = std::clamp(pitch, -kRopeDown, kRopeUp);
+        // The grid covers only her right half, so a target passing her left side flips the column from F to B (or a corner turns her
+        // 90 degrees in one tick): the arm sweeps through the columns instead of popping [I: the original's aim rate is not decoded].
+        if (c.drawT > 0.05f) {
+            x = c.aim.x + std::clamp(x - c.aim.x, -kRopeAimRate * dt, kRopeAimRate * dt);
+            y = c.aim.y + std::clamp(y - c.aim.y, -kRopeAimRate * dt, kRopeAimRate * dt);
+        }
+        c.aim = {x, y};
     } else {
         c.aim = {std::clamp(yaw, yawLo, yawHi), hammer ? 0.0f : std::clamp(pitch, -gridDown(in.rifle), gridUp(in.rifle))};
     }

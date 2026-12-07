@@ -13,6 +13,8 @@
 
 namespace ou::game {
 
+uint8_t holdStance(uint8_t markupType) { return uint8_t(markupType - 16); }
+
 namespace {
 vec2 xy(vec3 v) { return {v.x, v.y}; }
 float yawOf(vec2 d) { return std::atan2(d.y, d.x); }
@@ -45,7 +47,8 @@ constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
 // (right, up) = 16: (-67, 144) (69, 174) both hands high; 17: (-75, 174) (41, 16) left high; 18: (-134, 143) (136, 16)
 // left high, wide; 19: (-72, 14) (70, 143) right high; 20: (-96, 20) (125, 169) right high, wide (means over all 336
-// holds in 8 units, 2026-10-29) -> DICE stances B, L, LW, R, RW.
+// holds in 8 units, 2026-10-29) -> DICE stances B, L, LW, R, RW. Checked against the idle poses (GameReal.ClimbPoseDiceHoldStances): with the hold's
+// outward side taken from the rock, the left hand lands on point 1 and the right on point 2, about 25 units off, in every one of these stances.
 constexpr std::array<std::string_view, 5> kStance = {"b", "l", "lw", "r", "rw"};
 // The 12 direction suffixes lara.drm's DICE_<from>_to_<to>_<dir> clips use (clockwise from up in 30-degree steps).
 constexpr std::array<std::string_view, 12> kDir = {"up",    "upr",   "updiagr", "right", "downdiagr", "downr",
@@ -165,7 +168,7 @@ bool Player::tryClimb(bool fromAir) {
         if (!isHold(m) || glm::length(m.points[0] - h->point) > 700.0f) continue;
         const vec3 a = holdAnchor(m), n = holdNormal(m, h->normal);
         if (std::abs(glm::dot(a - h->point, h->normal)) > 120.0f || glm::dot(n, h->normal) < 0.5f) continue; // this wall
-        const anim::Clip* c = anims_.find(stanceClip(uint8_t(m.type - 16), fromAir ? "air_attach" : "ground_attach"));
+        const anim::Clip* c = anims_.find(stanceClip(holdStance(m.type), fromAir ? "air_attach" : "ground_attach"));
         if (!c) continue;
         const float err = glm::length(a - (s_.pos + rotYaw(yawOf(xy(-n)), rootAt(*c, c->durationSeconds()))));
         if (err < bestErr) best = int32_t(i), bestErr = err;
@@ -181,7 +184,7 @@ bool Player::tryClimb(bool fromAir) {
     const auto& m = col_.markup[size_t(best)];
     const bool bad = fromAir && badAttach(holdAnchor(m).z);
     s_.climbHold = best;
-    s_.climbStance = uint8_t(m.type - 16);
+    s_.climbStance = holdStance(m.type);
     s_.climbNormal = holdNormal(m, h->normal);
     s_.vel = vec3(0);
     s_.ledge = -1;
@@ -224,7 +227,7 @@ bool Player::hangJumpToHold() {
     if (best < 0) return false;
     const auto& m = col_.markup[size_t(best)];
     s_.climbHold = best;
-    s_.climbStance = uint8_t(m.type - 16);
+    s_.climbStance = holdStance(m.type);
     s_.climbNormal = holdNormal(m, -f);
     s_.vel = vec3(0);
     s_.ledge = -1;
@@ -443,7 +446,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         s_.flight = frames / 30.0f;
         s_.climbHold = target;
         play(launch, false);
-        s_.climbStance = uint8_t(m.type - 16);
+        s_.climbStance = holdStance(m.type);
     };
 
     // Jump (tru.exe player chart, hold idle S571 / lean S583..S587 on the jump button): the stick's quadrant picks the
@@ -531,7 +534,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         if (best >= 0) {
             const auto& m = col_.markup[size_t(best)];
             const vec3 d = holdAnchor(m) - here;
-            const std::string prefix = "dice_" + std::string(kStance[stance]) + "_to_" + std::string(kStance[m.type - 16]) + "_";
+            const std::string prefix = "dice_" + std::string(kStance[stance]) + "_to_" + std::string(kStance[holdStance(m.type)]) + "_";
             float bestErr = 1e9f;
             for (const auto k : kDir) {
                 const auto name = dice(prefix + std::string(k));
@@ -550,7 +553,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
             s_.climbNormal = holdNormal(m, n);
             s_.climbYawTo = yawOf(xy(-s_.climbNormal));
             s_.climbHold = best;
-            s_.climbStance = uint8_t(m.type - 16);
+            s_.climbStance = holdStance(m.type);
             play(bestClip, false);
             return;
         }

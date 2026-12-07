@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -11493,4 +11495,463 @@ TEST(GameReal, RopedRunOffLedgeHangsOnRope) {
     EXPECT_GT(moved140, 150.0f) << "walk then run: 190 (Wine's readings, lagging, put it past 280 by the edge)";
     EXPECT_GT(hangTick, 130);
     EXPECT_LT(hangTick, 160) << "off the ledge she hangs on the rope (Wine: 430 down by tick 156, S382 logged by 176)";
+}
+
+// ---- climbing pose probe (arms must not cross) ------------------------------------------------------
+// Model frame: left +X, forward -Y, up +Z. The hand bones 55 / 80 are the last arm segments (IkTuning::hand); which is
+// Lara's left is read off the bind pose, not assumed.
+namespace {
+struct ArmPose {
+    float handGap = 0;  // left hand's X minus right hand's X: > 0 = the hands are on their own sides
+    float wristGap = 0; // the same for the forearm bones (elbow side)
+    float elbowGap = 0; // the same for the upper-arm bones' children
+    bool valid = false;
+};
+struct Arms {
+    int lh = -1, rh = -1, chest = -1;
+};
+Arms armBones(const scene::Skeleton& sk) {
+    const auto bind = anim::bindPositions(sk);
+    Arms a;
+    a.lh = bind[55].x > bind[80].x ? 55 : 80;
+    a.rh = a.lh == 55 ? 80 : 55;
+    auto chain = [&](int b) { std::vector<int> c; for (; b >= 0; b = sk.bones[size_t(b)].parent) c.push_back(b); return c; };
+    const auto cl = chain(a.lh), cr = chain(a.rh);
+    for (int b : cl) if (std::find(cr.begin(), cr.end(), b) != cr.end()) { a.chest = b; break; }
+    return a;
+}
+ArmPose armPose(const scene::Skeleton& sk, const game::IkTuning& ik, std::span<const anim::LocalTransform> local) {
+    const auto g = game::armSeparation(sk, anim::worldMatrices(sk, local), ik);
+    return {g[0], g[1], g[2], true};
+}
+bool climbClip(const std::string& n) {
+    for (const char* p : {"ledge", "ladder", "pole", "hpole", "pillar", "rappel", "bbeam", "hang", "climb", "wallhug", "wall", "grab", "swing", "rope",
+                          "slope", "jump", "shimmy", "swim_climb", "vault", "drop"})
+        if (n.find(p) != std::string::npos) return true;
+    return false;
+}
+} // namespace
+
+// Raw clip data: the arms of every traversal clip in the lara.drm, as authored and as the controller plays them mirrored
+// (src/anim/Blend.cpp mirrorPose). Prints a table to $OU_POSE_CSV (default /tmp/climb_pose_clips.csv).
+TEST(GameReal, ClimbPoseRawClipArms) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto lib = game::loadLaraAnims(bf, "lara", true);
+    const auto& sk = lib.skeleton;
+    const Arms arms = armBones(sk);
+    const auto twins = anim::mirrorBones(sk);
+    const char* path = std::getenv("OU_POSE_CSV");
+    std::ofstream csv(path ? path : "/tmp/climb_pose_clips.csv");
+    csv << "clip,variant,minHandGap,minWristGap,minElbowGap,worstTime,mirrorDeviation\n";
+    std::printf("left hand bone %d right %d chest %d; twins of 55/80: %u %u\n", arms.lh, arms.rh, arms.chest, twins[55], twins[80]);
+    for (int b = arms.lh; b >= 0; b = sk.bones[size_t(b)].parent) std::printf(" L%d", b);
+    for (int b = arms.rh; b >= 0; b = sk.bones[size_t(b)].parent) std::printf(" R%d", b);
+    std::printf("\n");
+    for (const char* n : {"ledgeb_right", "ledgeb_right_hustle"}) { // the hands over time, chest frame: lateral / up / forward
+        const auto& clip = lib.clips.at(n);
+        std::printf("%s\n", n);
+        for (int k = 0; k < clip.keyCount; k += 2) {
+            const auto local = anim::sample(clip, sk, double(k) * clip.timePerKey / anim::kTimeUnitsPerSecond, false);
+            const auto world = anim::worldMatrices(sk, local);
+            const glm::mat4 inv = glm::inverse(world[size_t(arms.chest)]);
+            const glm::vec3 l = glm::vec3(inv * world[size_t(arms.lh)][3]), r = glm::vec3(inv * world[size_t(arms.rh)][3]);
+            std::printf("  k%2d  L(%7.1f %7.1f %7.1f)  R(%7.1f %7.1f %7.1f)\n", k, l.x, l.z, -l.y, r.x, r.z, -r.y);
+        }
+    }
+    for (const auto& [name, clip] : lib.clips) {
+        if (!climbClip(name) || clip.keyCount < 2) continue;
+        for (const bool mirror : {false, true}) {
+            float mh = 1e9f, mw = 1e9f, me = 1e9f, wt = 0, dev = 0;
+            for (int k = 0; k < clip.keyCount; ++k) {
+                const double t = double(k) * clip.timePerKey / anim::kTimeUnitsPerSecond;
+                auto local = anim::sample(clip, sk, t, false);
+                if (mirror) {
+                    // A reflected pose must be the raw pose mirrored in X, bone for bone through the twin table.
+                    const auto raw = anim::worldMatrices(sk, local);
+                    anim::mirrorPose(local, twins);
+                    const auto refl = anim::worldMatrices(sk, local);
+                    for (size_t b = 0; b < raw.size(); ++b) {
+                        const glm::vec3 want(-raw[twins[b]][3].x, raw[twins[b]][3].y, raw[twins[b]][3].z);
+                        dev = std::max(dev, glm::distance(want, glm::vec3(refl[b][3])));
+                    }
+                }
+                const auto p = armPose(sk, lib.ik, local);
+                if (p.handGap < mh) mh = p.handGap, wt = t;
+                mw = std::min(mw, p.wristGap), me = std::min(me, p.elbowGap);
+            }
+            csv << name << ',' << (mirror ? "mirrored" : "raw") << ',' << mh << ',' << mw << ',' << me << ',' << wt << ',' << dev << '\n';
+        }
+    }
+}
+
+namespace {
+// One scenario of the pose probe: the arms in the chest frame every tick of what the world really shows (clips, mirror,
+// IK, crossfades), written to $OU_POSE_PLAY_CSV (default /tmp/climb_pose_play.csv).
+struct PoseProbe {
+    game::World& w;
+    std::ofstream& csv = file();
+    static std::ofstream& file() {
+        static std::ofstream f;
+        if (!f.is_open()) {
+            const char* p = std::getenv("OU_POSE_PLAY_CSV");
+            f.open(p ? p : "/tmp/climb_pose_play.csv");
+            f << "scenario,tick,state,clip,mirror,rate,handGap,wristGap,elbowGap,armStep,drawT,drawn\n";
+        }
+        return f;
+    }
+    std::vector<glm::vec3> prevArm;
+    float armStepMax = 0, prevDrawT = 0;
+    std::map<std::string, std::pair<float, std::string>> worst; // scenario -> (min hand gap, where)
+    explicit PoseProbe(game::World& world) : w(world) {}
+    ArmPose sample(const std::string& scenario, int tick) {
+        const auto bones = w.pose(1.0);
+        const auto g = game::armSeparation(w.anims().skeleton, bones, w.anims().ik);
+        ArmPose p{g[0], g[1], g[2], true};
+        // How far the arm joints moved in the chest's frame since the last tick: a pop (a swap, a bad blend) shows as a spike.
+        float step = 0;
+        {
+            const glm::mat4 inv = glm::inverse(bones[15]);
+            std::vector<glm::vec3> now;
+            for (int b : {52, 53, 54, 55, 77, 78, 79, 80}) now.push_back(glm::vec3(inv * bones[size_t(b)][3]));
+            if (prevArm.size() == now.size())
+                for (size_t i = 0; i < now.size(); ++i) step = std::max(step, glm::distance(now[i], prevArm[i]));
+            prevArm = now;
+        }
+        const float drawT = w.combat().drawT; // the draw / holster clip's own motion is not an aim pop
+        if (drawT >= 1 && prevDrawT >= 1) armStepMax = std::max(armStepMax, step);
+        prevDrawT = drawT;
+        const auto& s = w.player().state();
+        csv << scenario << ',' << tick << ',' << game::stateName(s.state) << ',' << s.clip << ',' << s.mirror << ',' << s.clipRate << ',' << p.handGap
+            << ',' << p.wristGap << ',' << p.elbowGap << ',' << step << ',' << w.combat().drawT << ',' << w.combat().drawn << '\n';
+        auto& wo = worst.try_emplace(scenario, 1e9f, "").first->second;
+        if (p.handGap < wo.first) wo = {p.handGap, std::string(game::stateName(s.state)) + "/" + s.clip + (s.mirror ? "(m)" : "") + "@" + std::to_string(tick)};
+        return p;
+    }
+    void run(const std::string& scenario, int ticks, const std::function<Actions(int)>& act) {
+        for (int i = 0; i < ticks; ++i) {
+            w.tick(act(i));
+            sample(scenario, i);
+        }
+    }
+    void report() const {
+        for (const auto& [n, v] : worst) std::printf("  %-28s min hand gap %8.1f at %s\n", n.c_str(), v.first, v.second.c_str());
+    }
+};
+} // namespace
+
+// The arms of the hang family played out in the real world (l4_temple ledge 1207, hung from its middle).
+TEST(GameReal, ClimbPoseHangFamilyArmsNeverCross) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto start = [&](game::World& wr, int seg = 3) {
+        auto* w = &wr;
+        const auto& s = w->player().state();
+        game::PlayerState h;
+        h.state = State::Hang, h.ledge = markupIndex(*w, 1207), h.ledgeSeg = seg, h.ledgeSide = -1, h.clip = "ledgeb_idle";
+        const auto& m = w->collision().markup[size_t(h.ledge)];
+        h.ledgeT = 0.5f * glm::length(glm::vec2(m.points[size_t(seg) + 1] - m.points[size_t(seg)]));
+        w->restore(h, 0, -0.25f);
+        w->tick({});
+        w->restore(s, s.yaw, -0.25f);
+        for (int i = 0; i < 30; ++i) w->tick({});
+    };
+    const auto stick = [](float x, float y = 0, bool interact = false, bool jump = false) {
+        Actions a;
+        a.move = {x, y}, a.interact = interact, a.jump = jump;
+        return a;
+    };
+    std::map<std::string, std::function<Actions(int)>> scenes{
+        {"hang_idle", [&](int) { return Actions{}; }},
+        {"shimmy_right", [&](int) { return stick(1); }},
+        {"shimmy_left", [&](int) { return stick(-1); }},
+        {"hustle_right", [&](int i) { return stick(1, 0, i % 12 == 0); }},
+        {"hustle_left", [&](int i) { return stick(-1, 0, i % 12 == 0); }},
+        {"lean_right_jump", [&](int i) { return i < 40 ? stick(1, 0, false, i > 30) : Actions{}; }},
+        {"lean_left_jump", [&](int i) { return i < 40 ? stick(-1, 0, false, i > 30) : Actions{}; }},
+        {"lean_back_jump", [&](int i) { return i < 40 ? stick(0, -1, false, i > 30) : Actions{}; }},
+        {"up_jump", [&](int i) { return i < 40 ? stick(0, 1, false, i > 30) : Actions{}; }},
+        {"drop", [&](int i) { Actions a; a.drop = i == 10; return a; }},
+        {"hang_guns_out", [&](int i) { Actions a; a.draw = i >= 5 && i < 8; return a; }},
+        {"hang_guns_aim", [&](int i) { Actions a; a.draw = i >= 5 && i < 8; a.aim = i > 60; a.look = {0.5f, 0}; return a; }},
+        {"hang_guns_sweep", [&](int i) { Actions a; a.draw = i >= 5 && i < 8; a.look = {2.0f, 0}; return a; }},
+        {"shimmy_right_guns_sweep", [&](int i) { Actions a = i < 8 ? Actions{} : stick(1); a.draw = i >= 5 && i < 8; a.look = {1.0f, 0}; return a; }},
+        {"shimmy_left_guns_sweep", [&](int i) { Actions a = i < 8 ? Actions{} : stick(-1); a.draw = i >= 5 && i < 8; a.look = {-1.0f, 0}; return a; }},
+        {"shimmy_guns_out", [&](int i) { return i < 8 ? [&] { Actions a; a.draw = i >= 5; return a; }() : stick(1); }},
+        {"shimmy_left_guns_out", [&](int i) { return i < 8 ? [&] { Actions a; a.draw = i >= 5; return a; }() : stick(-1); }},
+    };
+    // The most one tick may move an arm joint while she aims one-handed: the original's neighbouring aim cells (45 degrees apart) differ by at
+    // most D in the chest's frame, and the aim column moves 6 degrees a tick (kRopeAimRate), twice that plus the clip's own motion allowed.
+    float cellGap = 0;
+    {
+        const auto lib = game::loadLaraAnims(bf, "lara", true);
+        const auto& sk = lib.skeleton;
+        const auto joints = [&](const char* col) {
+            const anim::Clip* k = lib.find(std::string("wp_handgun:combat_pistol_ledgeb_1haim") + col);
+            const auto w = anim::worldMatrices(sk, anim::sample(*k, sk, 0, true));
+            std::vector<glm::vec3> v;
+            for (int b : {52, 53, 54, 55, 77, 78, 79, 80}) v.push_back(glm::vec3(glm::inverse(w[15]) * w[size_t(b)][3]));
+            return v;
+        };
+        const char* cols[] = {"B", "RB", "R", "FR", "F"};
+        for (int i = 0; i + 1 < 5; ++i) {
+            const auto a = joints(cols[i]), b = joints(cols[i + 1]);
+            for (size_t j = 0; j < a.size(); ++j) cellGap = std::max(cellGap, glm::distance(a[j], b[j]));
+        }
+    }
+    const float popLimit = 2.0f * cellGap * (6.0f / 45.0f) + 25.0f;
+    std::printf("\nneighbouring one-hand aim cells differ by %.0f at most: a tick may move an arm joint %.0f\n", cellGap, popLimit);
+    for (const auto& [name, act] : scenes) {
+        auto world = unitWorld(bf, "l4_temple", {{-3300, -10900, -2800}, glm::radians(90.0f)});
+        auto w = &world;
+        start(world);
+        PoseProbe probe(*w);
+        const int n = name.find("shimmy") == 0 || name.find("hustle") == 0 ? 500 : 160;
+        probe.run(name, n, act);
+        probe.report();
+        EXPECT_GE(probe.worst[name].first, 0.0f) << name << " crossed at " << probe.worst[name].second;
+        if (name.find("guns") != std::string::npos) EXPECT_LT(probe.armStepMax, popLimit) << name << ": the arms jumped in one tick";
+    }
+}
+
+// The limb lock puts each hand on the ledge line nearest to it: sweep every ledge of three levels, hung from near both ends and
+// the middle of each segment, either side, and read the arms of the pose the world shows.
+TEST(GameReal, ClimbPoseHangIkKeepsArmsApart) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    int n = 0, crossed = 0;
+    float worstGap = 1e9f, worstPull = 0;
+    std::string where, pullAt;
+    for (const char* unit : {"l4_temple", "l3_main_bedroom", "l4_pool"}) {
+        auto w = unitWorld(bf, unit, {{0, 0, 0}, 0});
+        const auto& s = w.player().state();
+        for (size_t li = 0; li < w.collision().markup.size(); ++li) {
+            const auto m = w.collision().markup[li]; // copy: restore() may re-place moving markup
+            if (collision::markupTypeName(m.type) != "ledgegrab" || m.points.size() < 2) continue;
+            for (size_t seg = 0; seg + 1 < m.points.size(); ++seg) {
+                const float len = glm::length(glm::vec2(m.points[seg + 1] - m.points[seg]));
+                if (len < 30) continue;
+                for (const float t : {10.0f, 0.5f * len, len - 10.0f})
+                    for (const int side : {-1, 1}) {
+                        game::PlayerState h;
+                        h.state = State::Hang, h.ledge = int(li), h.ledgeSeg = int(seg), h.ledgeSide = side, h.ledgeT = t, h.clip = "ledgeb_idle";
+                        const glm::vec2 d = glm::normalize(glm::vec2(m.points[seg + 1] - m.points[seg]));
+                        float bestPull = 1e9f; // face the wall: of the ledge's two normals, the one that puts her hands nearest the line
+                        std::array<float, 3> g{};
+                        for (const float f : {1.0f, -1.0f}) {
+                            h.yaw = std::atan2(f * d.x, -f * d.y);
+                            w.restore(h, 0, -0.25f);
+                            w.tick({});
+                            if (s.state != State::Hang || s.clip != "ledgeb_idle" || !w.ik().hands) continue;
+                            if (const float p = std::max(w.ik().handBefore[0], w.ik().handBefore[1]); p < bestPull)
+                                bestPull = p, g = game::armSeparation(w.anims().skeleton, w.pose(1.0), w.anims().ik);
+                        }
+                        if (bestPull > 1e8f) continue;
+                        ++n;
+                        if (g[0] < worstGap) worstGap = g[0], where = std::string(unit) + " ledge " + std::to_string(m.id) + " seg " + std::to_string(seg) +
+                                                                      " t " + std::to_string(t) + " side " + std::to_string(side);
+                        crossed += g[0] < 0 || g[1] < 0;
+                        const float pull = bestPull;
+                        if (pull > worstPull) worstPull = pull, pullAt = std::string(unit) + " ledge " + std::to_string(m.id) + " seg " + std::to_string(seg) + " t " +
+                                                                         std::to_string(t) + " side " + std::to_string(side);
+                    }
+            }
+        }
+    }
+    std::printf("hang IK sweep: %d hangs, %d with crossed arms, smallest hand gap %.1f at %s; the hand lock moved a hand at most %.1f at %s\n", n, crossed, worstGap,
+                where.c_str(), worstPull, pullAt.c_str());
+    EXPECT_GT(n, 50);
+    EXPECT_EQ(crossed, 0) << "worst: " << where;
+}
+
+// Every outfit's mirror table pairs the arms and legs of its own skeleton: a mirrored clip in any outfit swaps left and right.
+TEST(GameReal, ClimbPoseMirrorTableOfEveryOutfit) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    int checked = 0;
+    for (const char* outfit : {"lara", "lara_casual", "lara_jungle_a", "lara_jungle_b", "lara_jungle_heavy", "lara_snow_heavy", "lara_snow_light",
+                               "lara_wetsuit_warm", "lara_wetsuit_cold", "lara_bikini"}) {
+        if (!bf.read(std::string("pc-w\\") + outfit + ".drm")) continue;
+        const auto lib = game::loadLaraAnims(bf, outfit);
+        const auto& sk = lib.skeleton;
+        const auto twins = anim::mirrorBones(sk);
+        const auto bind = anim::bindPositions(sk);
+        ASSERT_GT(sk.bones.size(), 81u) << outfit;
+        EXPECT_FALSE(sk.mirrorSwaps.empty()) << outfit << " has no mirror table";
+        EXPECT_EQ(twins[55], 80u) << outfit;
+        EXPECT_EQ(twins[80], 55u) << outfit;
+        EXPECT_EQ(twins[6], 11u) << outfit << " the ankles";
+        float worst = 0;
+        for (size_t i = 0; i < twins.size(); ++i) {
+            EXPECT_EQ(twins[twins[i]], i) << outfit << " bone " << i;
+            if (twins[i] != i && i > 1 && i < 100) worst = std::max(worst, glm::distance(bind[twins[i]], glm::vec3(-bind[i].x, bind[i].y, bind[i].z)));
+        }
+        EXPECT_LT(worst, 3.0f) << outfit << ": a twin that is not the bone's reflection";
+        ++checked;
+    }
+    EXPECT_GT(checked, 3);
+}
+
+// Shimmying left shows the original's mirrored ledgeb_right (chart state properties 201 / 202), not the right clip played backwards:
+// the arms of the pose she shows are those of the right shimmy reflected, at the clip time she is at, and she keeps her speed.
+TEST(GameReal, ClimbPoseShimmyLeftIsTheMirroredRightShimmy) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const float side : {1.0f, -1.0f}) {
+        auto w = unitWorld(bf, "l4_temple", {{-3300, -10900, -2800}, glm::radians(90.0f)});
+        const auto& s = w.player().state();
+        game::PlayerState h;
+        h.state = State::Hang, h.ledge = markupIndex(w, 1207), h.ledgeSide = -1, h.clip = "ledgeb_idle";
+        const auto& m = w.collision().markup[size_t(h.ledge)];
+        float longest = 0; // hang from the middle of its longest segment: room to shimmy both ways
+        for (size_t k = 0; k + 1 < m.points.size(); ++k)
+            if (const float l = glm::length(glm::vec2(m.points[k + 1] - m.points[k])); l > longest) longest = l, h.ledgeSeg = int(k);
+        h.ledgeT = 0.5f * longest;
+        w.restore(h, 0, -0.25f);
+        w.tick({});
+        w.restore(s, s.yaw, -0.25f);
+        for (int i = 0; i < 30; ++i) w.tick({});
+        Actions a;
+        a.move = {side, 0};
+        for (int i = 0; i < 24; ++i) w.tick(a); // the crossfade into the shimmy is over
+        ASSERT_EQ(s.state, State::Shimmy) << side;
+        ASSERT_TRUE(s.clip.starts_with("ledgeb_right")) << s.clip; // the shimmy clip (the chart plays ledgeb_right_3)
+        const auto& sk = w.anims().skeleton;
+        float worst = 0;
+        for (int i = 0; i < 14 && s.state == State::Shimmy; ++i) {
+            w.tick(a);
+            float tickWorst = 0;
+            auto local = anim::sample(*w.anims().find(s.clip), sk, s.clipTime, true);
+            if (side < 0) anim::mirrorPose(local, anim::mirrorBones(sk));
+            const auto want = anim::worldMatrices(sk, local);
+            const auto got = w.pose(1.0);
+            for (int b : {52, 53, 54, 55, 77, 78, 79, 80}) {
+                const glm::vec3 g = glm::vec3(glm::inverse(got[15]) * got[size_t(b)][3]), e = glm::vec3(glm::inverse(want[15]) * want[size_t(b)][3]);
+                tickWorst = std::max(tickWorst, glm::distance(g, e));
+            }
+            worst = std::max(worst, tickWorst);
+        }
+        EXPECT_LT(worst, 1.0f) << (side < 0 ? "left" : "right") << " shimmy arms off the " << (side < 0 ? "mirrored " : "") << "ledgeb_right clip";
+    }
+}
+
+TEST(GameReal, ClimbPoseDumpOneHandClips) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto lib = game::loadLaraAnims(bf, "lara", true);
+    for (const auto& [name, c] : lib.clips) {
+        if (name.find("1haim") == std::string::npos && name.find("drawguns") == std::string::npos && name.find("holster") == std::string::npos) continue;
+        int keyed = 0, upper = 0, arms = 0;
+        for (size_t b = 0; b < c.tracks.size(); ++b) {
+            const auto& t = c.tracks[b];
+            if (std::ranges::all_of(t, [](const auto& v) { return v.empty(); })) continue;
+            ++keyed;
+            upper += b >= 14;
+            arms += (b >= 52 && b <= 55) || (b >= 77 && b <= 80);
+        }
+        std::printf("%-55s keys %d  bones keyed %d (under spine %d, arm bones %d of 8) tracks %zu\n", name.c_str(), c.keyCount, keyed, upper, arms, c.tracks.size());
+    }
+}
+
+// Free-climb holds: where do Lara's hands fall on each hold's points in each stance's idle pose?
+TEST(GameReal, ClimbPoseDiceHoldStances) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto lib = game::loadLaraAnims(bf, "lara", true);
+    const auto& sk = lib.skeleton;
+    const Arms arms = armBones(sk);
+    struct Idle { std::string name; glm::vec3 lh, rh; };
+    std::vector<Idle> idle;
+    for (const char* st : {"b", "l", "lw", "r", "rw"}) {
+        Idle id;
+        for (const auto& [n, c] : lib.clips) {
+            std::string k = n;
+            for (char& ch : k) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            if (k == std::string("dice_") + st + "_idle") {
+                const auto w = anim::worldMatrices(sk, anim::sample(c, sk, 0, false));
+                id = {n, glm::vec3(w[size_t(arms.lh)][3]), glm::vec3(w[size_t(arms.rh)][3])};
+            }
+        }
+        ASSERT_FALSE(id.name.empty()) << st;
+        std::printf("%-12s left hand (%.0f %.0f %.0f) right hand (%.0f %.0f %.0f) [model x left, y back, z up]\n", id.name.c_str(), id.lh.x, id.lh.y, id.lh.z, id.rh.x, id.rh.y, id.rh.z);
+        idle.push_back(id);
+    }
+    // per type: summed residual per stance, for the hands' (lateral, up) against points 1 / 2 (both ways round)
+    double sum[5][5][2] = {};
+    int count[5] = {};
+    for (const char* unit : {"l1_baldrsstairs_a", "l1_ship_sinking_hall", "l2_cliffclimb", "l2_norsehub", "l2_puzzleroom", "l4_temple", "l4_traprooms", "l7_yggdrasil_end"}) {
+        auto w = unitWorld(bf, unit, {{0, 0, 0}, 0});
+        for (const auto& m : w.collision().markup) {
+            if (m.type < 16 || m.type > 20 || m.points.size() != 3) continue;
+            glm::vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
+            c.z = 0;
+            if (glm::dot(c, c) < 1e-6f) continue;
+            c = glm::normalize(c);
+            // outward = the side with no rock within 60 behind the triangle
+            const bool rockBehind = bool(w.collision().raycast(m.points[0], -c, 60.0f)), rockFront = bool(w.collision().raycast(m.points[0], c, 60.0f));
+            if (rockBehind == rockFront) continue;
+            const glm::vec3 out = rockBehind ? c : -c, f = -out;
+            const glm::vec3 left(-f.y, f.x, 0);
+            const glm::vec3 root = m.points[0] - glm::vec3(0, 0, 158.025f);
+            const auto lat = [&](int i) { return glm::vec2(glm::dot(m.points[size_t(i)] - m.points[0], left), m.points[size_t(i)].z - root.z); };
+            ++count[m.type - 16];
+            for (int st = 0; st < 5; ++st) {
+                const glm::vec2 lh(idle[size_t(st)].lh.x, idle[size_t(st)].lh.z), rh(idle[size_t(st)].rh.x, idle[size_t(st)].rh.z);
+                sum[m.type - 16][st][0] += glm::distance(lh, lat(1)) + glm::distance(rh, lat(2));
+                sum[m.type - 16][st][1] += glm::distance(lh, lat(2)) + glm::distance(rh, lat(1));
+            }
+        }
+    }
+    // In the world: at every hold, in its own stance's idle, how far her left hand is from point 1 and her right hand from point 2 (3D),
+    // and the arm gap; the wrong way round (left on 2, right on 1) is counted when it fits better.
+    struct Fit { double l = 0, r = 0, worst = 0, minGap = 1e9; int n = 0, swapped = 0; } fit[5];
+    for (const char* unit : {"l1_baldrsstairs_a", "l1_ship_sinking_hall", "l2_cliffclimb", "l2_norsehub", "l2_puzzleroom", "l4_temple", "l4_traprooms", "l7_yggdrasil_end"}) {
+        auto w = unitWorld(bf, unit, {{0, 0, 0}, 0});
+        const auto& s = w.player().state();
+        for (size_t i = 0; i < w.collision().markup.size(); ++i) {
+            const auto m = w.collision().markup[i];
+            if (m.type < 16 || m.type > 20 || m.points.size() != 3) continue;
+            glm::vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
+            c.z = 0;
+            if (glm::dot(c, c) < 1e-6f) continue;
+            c = glm::normalize(c);
+            const bool rockBehind = bool(w.collision().raycast(m.points[0], -c, 60.0f)), rockFront = bool(w.collision().raycast(m.points[0], c, 60.0f));
+            if (rockBehind == rockFront) continue;
+            const glm::vec3 out = rockBehind ? c : -c;
+            game::PlayerState h;
+            h.state = State::Climb, h.climbHold = int(i), h.climbStance = game::holdStance(m.type), h.climbNormal = out;
+            h.pos = m.points[0] - glm::vec3(0, 0, 158.025f), h.yaw = std::atan2(-out.y, -out.x);
+            h.clip = idle[game::holdStance(m.type)].name, h.loop = true;
+            w.restore(h, 0, -0.25f);
+            w.tick({});
+            if (s.state != State::Climb) continue;
+            const auto lh = w.boneWorld(arms.lh), rh = w.boneWorld(arms.rh);
+            if (!lh || !rh) continue;
+            const double a = glm::distance(*lh, m.points[1]) + glm::distance(*rh, m.points[2]), b = glm::distance(*lh, m.points[2]) + glm::distance(*rh, m.points[1]);
+            Fit& f = fit[m.type - 16];
+            ++f.n, f.swapped += b < a;
+            f.l += glm::distance(*lh, m.points[1]), f.r += glm::distance(*rh, m.points[2]);
+            f.worst = std::max<double>(f.worst, std::max(glm::distance(*lh, m.points[1]), glm::distance(*rh, m.points[2])));
+            f.minGap = std::min(f.minGap, double(game::armSeparation(w.anims().skeleton, w.pose(1.0), w.anims().ik)[0]));
+        }
+    }
+    for (int t = 0; t < 5; ++t)
+        std::printf("in the world, type %d: %d holds, left hand %.0f from point 1 on average, right hand %.0f from point 2, worst %.0f; %d fit better swapped; smallest hand gap %.0f\n",
+                    16 + t, fit[t].n, fit[t].l / std::max(1, fit[t].n), fit[t].r / std::max(1, fit[t].n), fit[t].worst, fit[t].swapped, fit[t].minGap);
+    for (int t = 0; t < 5; ++t) { // the type -> stance table: a stance whose hands fit the hold's points, left hand on point 1
+        ASSERT_GT(fit[t].n, 20) << "type " << 16 + t;
+        EXPECT_LT(fit[t].l / fit[t].n, 45) << "type " << 16 + t << " left hand off point 1";
+        EXPECT_LT(fit[t].r / fit[t].n, 45) << "type " << 16 + t << " right hand off point 2";
+        EXPECT_LT(fit[t].swapped, fit[t].n / 20 + 1) << "type " << 16 + t << ": the hands sit on the wrong points";
+        int best = 0;
+        for (int st = 0; st < 5; ++st)
+            if (sum[t][st][0] < sum[t][best][0]) best = st;
+        EXPECT_EQ(best, t) << "type " << 16 + t << " fits stance " << best << " best";
+    }
+    const char* names[] = {"B", "L", "LW", "R", "RW"};
+    for (int t = 0; t < 5; ++t) {
+        std::printf("type %d (%d holds), mean both-hand error, left hand on p1 / on p2:", 16 + t, count[t]);
+        for (int st = 0; st < 5; ++st) std::printf("  %s %.0f/%.0f", names[st], sum[t][st][0] / std::max(1, count[t]), sum[t][st][1] / std::max(1, count[t]));
+        std::printf("\n");
+    }
 }

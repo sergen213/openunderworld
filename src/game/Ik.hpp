@@ -83,6 +83,12 @@ std::array<float, 2> lockHands(const scene::Skeleton& skeleton, std::span<anim::
                                std::span<glm::mat4> world, const glm::mat4& toWorld, std::span<const glm::vec3> line,
                                const IkTuning& tuning, float weight = 1.0f);
 
+// How far each of the left arm's joints (hand, forearm, upper arm; the bone and its parents toward the shoulder) lies to her left
+// of the right arm's, measured across the chest (the hands' common ancestor segment; `world` = model-space bones): positive
+// = every joint on its own side, negative = the arms cross. Measured in the chest's frame, so a turned or upside-down body
+// is not counted as crossed arms.
+std::array<float, 3> armSeparation(const scene::Skeleton& skeleton, std::span<const glm::mat4> world, const IkTuning& tuning);
+
 // Head towards `target` (world), within the yaw / pitch limits about the neck's facing. Returns the yaw (+ = her
 // left) and pitch (+ = up) the head was given relative to the neck, radians, before `weight`.
 glm::vec2 lookAt(const scene::Skeleton& skeleton, std::span<anim::LocalTransform> local, std::span<glm::mat4> world,

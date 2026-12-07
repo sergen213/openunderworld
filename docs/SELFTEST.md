@@ -247,6 +247,7 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `ik.hand_before.l` `.r`, `ik.hand_error.l` `.r` | the hand's distance from the ledge's polyline before / after the pass; unavailable when not hanging |
 | `ik.look_yaw`, `ik.look_pitch` | the head's turn off the neck (+ = her left / up), within 60 / 15; unavailable without a target |
 | `ik.second_arm` | degrees her left arm was swung to a second target (0 without one) |
+| `pose.arms.hand` `.wrist` `.elbow` | how far her left hand (forearm, upper arm) is to the left of the right one, across her chest, units: negative = the arms cross |
 | `pose.bone.<segment>.x` `.y` `.z` | the origin of that bone of Lara's skeleton in the world (6 / 11 ankles, 55 / 80 hands, 17 head, 1 pelvis) |
 
 ### Weapons and combat
