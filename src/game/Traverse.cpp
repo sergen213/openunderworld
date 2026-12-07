@@ -409,21 +409,27 @@ void Player::ladder(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     }
     // Faster with Interact (chart S1055 -> S1057, T1808; Jump does the same, T1814): the stick up and the press, more than
     // chart variable 194 = 4 rungs under the top (cond 0x2B3), plays `ladder_climb_up_fast`: four rungs (its root rises
-    // 429 in 0.47 s; ladder_climb_up: one rung, 110.6, in 0.30 s). Pressed again from the clip's frame 10 on (T1809,
-    // chart variable 193) it starts over from where she is; else its end is the rung's idle (T1806) [O-data].
+    // 429 in 0.47 s; ladder_climb_up: one rung, 110.6, in 0.30 s). Pressed again in the clip's last 10 frames (T1809, cond
+    // 0xD7 AnimFramesRemaining_AtMost, chart variable 193; transition flags 1 | 4) the press is queued and the move
+    // starts over from where she is when the clip ends; else its end is the rung's idle (T1806) [O-data].
     const auto fastUp = [&](int from) {
         s_.buttons.interact.take();
+        s_.fastAgain = false;
         s_.climbFrom = s_.pos, s_.climbTo = rungPos(m, from - t_.ladderFastRungs, out), s_.climbYawFrom = s_.yaw, s_.climbYawTo = s_.yaw;
         s_.clip.clear();
         play("ladder_climb_up_fast", false);
     };
     const bool stickUp = glm::dot(vec3(move, 0), -out) > 0.5f && std::abs(glm::dot(move, vec2(std::sin(s_.yaw), -std::cos(s_.yaw)))) <= 0.5f;
+    if (clip != "ladder_climb_up_fast") s_.fastAgain = false;
     // S1055, the state the presses are read in, is the rung-to-rung climb: a press in the middle of a rung goes on fast.
-    if (!clipDone() && stickUp && rungAt(m, s_.pos.z) > t_.ladderFastRungs && anims_.find("ladder_climb_up_fast") &&
-        ((clip == "ladder_climb_up_fast" && s_.buttons.interact.buffered() && s_.clipTime * 30.0 >= t_.ladderFastAgainFrame) ||
-         (clip == "ladder_climb_up" && (jumpPressed || s_.buttons.interact.buffered())))) {
-        fastUp(rungAt(m, s_.pos.z));
-        return;
+    if (!clipDone() && stickUp && rungAt(m, s_.pos.z) > t_.ladderFastRungs && anims_.find("ladder_climb_up_fast")) {
+        if (clip == "ladder_climb_up" && (jumpPressed || s_.buttons.interact.buffered())) {
+            fastUp(rungAt(m, s_.pos.z));
+            return;
+        }
+        const anim::Clip* fast = clip == "ladder_climb_up_fast" ? anims_.find(clip) : nullptr;
+        if (fast && s_.buttons.interact.buffered() && (fast->durationSeconds() - s_.clipTime) * 30.0 <= t_.ladderFastQueueFrames)
+            s_.buttons.interact.take(), s_.fastAgain = true;
     }
     if (clip == "ladder_bad_attach_recover" || clip == "ladder_attach_M" || clip == "ladder_attach_ground_bottom" || clip == "ladder_attach_ground_top" ||
         clip == "ladder_climb_up" || clip == "ladder_climb_up_fast" || clip == "ladder_climb_down" || clip == "ladder_detach_ground_top" ||
@@ -438,6 +444,12 @@ void Player::ladder(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             play("ng_idle", true);
             return;
         }
+        // the press queued in its last frames fires now (shortcut: not past the top, where the chart's 0x2B3 would have held it back)
+        if (clip == "ladder_climb_up_fast" && s_.fastAgain && rungAt(m, s_.pos.z) > t_.ladderFastRungs) {
+            fastUp(rungAt(m, s_.pos.z));
+            return;
+        }
+        s_.fastAgain = false;
         play("ladder_idle", true);
     }
     const int r = rungAt(m, s_.pos.z);
@@ -570,8 +582,22 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     const auto& m = col_.markup[size_t(s_.ledge)];
     const vec3 axis(xy(m.points[0]), 0);
     const std::string clip = s_.clip;
+    // Faster with Interact (chart S1197 / S1198 -> S1197, T1980 / T1981: the press with the stick up; node 202 plays
+    // `pillar_climb_up_fast_init` then `pillar_climb_up_fast`, or the fast clip again when either already plays): 151 up
+    // in 5 frames, then 457 in 16 (a normal climb_up is 205 in 26). Needs the whole move's height under the top (the chart's
+    // lookahead 641 / 642 on the top; shortcut: a press nearer the top is an ordinary climb). A press queued behind the
+    // fast clip (T1981, flags 1) is not modelled [U: what tru.exe does with it, no Wine take].
+    const auto fastClimb = [&](std::string_view c) {
+        s_.climbFrom = s_.pos, s_.climbTo = vec3(xy(s_.pos), s_.pos.z + clipMove(anims_, c).z), s_.climbYawFrom = s_.yaw, s_.climbYawTo = s_.yaw;
+        play(c, false);
+    };
+    if (clip == "pillar_climb_up_fast_init") {
+        if (!warpStep(dt)) return;
+        fastClimb("pillar_climb_up_fast");
+        return;
+    }
     if (clip == "pillar_attach_M" || clip == "pillar_attach_ground" || clip == "pillar_attach_perch" || clip == "pillar_climb_up" ||
-        clip == "pillar_detach_perch" || clip == "pillar_detach_ground") {
+        clip == "pillar_climb_up_fast" || clip == "pillar_detach_perch" || clip == "pillar_detach_ground") {
         if (!warpStep(dt)) return;
         if (clip == "pillar_detach_ground") {
             s_.state = State::Idle;
@@ -678,6 +704,12 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         }
     }
     if (climb > 0.5f) {
+        if (s_.buttons.interact.buffered() && anims_.find("pillar_climb_up_fast_init") && anims_.find("pillar_climb_up_fast") &&
+            s_.pos.z + clipMove(anims_, "pillar_climb_up_fast_init").z + clipMove(anims_, "pillar_climb_up_fast").z < maxZ - 1.0f) {
+            s_.buttons.interact.take();
+            fastClimb("pillar_climb_up_fast_init");
+            return;
+        }
         if (s_.pos.z < maxZ - 1.0f) {
             warp("pillar_climb_up", vec3(xy(s_.pos), std::min(maxZ, s_.pos.z + clipMove(anims_, "pillar_climb_up").z)), s_.yaw);
             return;

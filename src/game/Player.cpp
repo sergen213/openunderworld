@@ -3460,6 +3460,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             s_.pos = depenetrate(s_.pos, t_.stepUp);
     }
     if (s_.state != State::Hang) s_.pullWait = -1;
+    if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder) s_.fastAgain = false;
     b.jump.update(a.jump, dt, t_.pressBuffer), b.interact.update(a.interact, dt, t_.pressBuffer);
     b.drop.update(a.drop, dt, t_.pressBuffer), b.grapple.update(a.grapple, dt, t_.pressBuffer);
     const bool jumpPressed = b.jump.pressed(), dropPressed = b.drop.pressed();
@@ -4076,22 +4077,32 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             break;
         }
         // Hustle: Interact pressed while the stick shimmies (chart T581 / T582 from the hang's S427 and the shimmy states
-        // S432 / S431, not at the ledge's end) plays one faster hand-over-hand move, S441 / S442 = `ledgeb_right_hustle`
-        // (request 968; 371 aside in 0.57 s against ledgeb_right's 196 in 0.70 s: 654 vs 280 units/s), its mirror to
-        // the left (state property 201 / 202). Pressed again from the clip's frame 8 on (T621 / T624, cond 0xD7) the
-        // move starts over; with no further press the clip's end goes back to the shimmy (T622 / T623) [O-data].
-        const bool hustling = s_.clip == "ledgeb_right_hustle" && !clipDone();
-        if (std::abs(lateral) > 0.3f && b.interact.buffered() && anims_.find("ledgeb_right_hustle") &&
-            (!hustling || s_.clipTime * 30.0 >= t_.hustleAgainFrame)) {
+        // S432 / S431, not at the ledge's end: !LookaheadResult 640 / 642) plays one faster hand-over-hand move, S441 / S442
+        // = request 34 (node 34: `ledgeb_right_hustle2` after the shimmy's `ledgeb_right_3`, 18 frames: Wine 36 ticks;
+        // `ledgeb_right_hustle`, 17, after `ledgeb_right`; 384 aside in 0.6 s against 200 per 0.73 s), mirrored to the left
+        // (state property 201 / 202). A press in the clip's last 8 frames (T621 / T624: cond 0xD7 AnimFramesRemaining_AtMost
+        // 8, transition flags 1 | 4) is queued and starts the move over when the clip ends, not at the press; with none
+        // the clip's end goes back to the shimmy (T622 / T623). The stick reversed in the move (T548 from S441, T550
+        // from S442) turns her into the shimmy the other way at once; released, the move still runs out [O-data].
+        const bool stickOn = std::abs(lateral) > 0.3f, sameWay = stickOn && (lateral < 0) == s_.mirror;
+        const bool onHustle = s_.clip == "ledgeb_right_hustle2";
+        const bool running = onHustle && !clipDone(), hustling = running && !(stickOn && !sameWay);
+        const anim::Clip* hc = anims_.find("ledgeb_right_hustle2");
+        const bool press = stickOn && !atEnd && b.interact.buffered() && hc;
+        const bool again = onHustle && !running && s_.fastAgain; // the queued press fires on the clip's end
+        if (hustling && press && sameWay && (hc->durationSeconds() - s_.clipTime) * 30.0 <= t_.hustleQueueFrames)
+            b.interact.take(), s_.fastAgain = true;
+        if (!hustling) s_.fastAgain = false;
+        if (again || (press && !hustling)) {
             b.interact.take();
             s_.state = State::Shimmy;
             s_.clip.clear(); // from the request's start frame again
-            play("ledgeb_right_hustle", false, 1.0f, lateral < 0);
+            play("ledgeb_right_hustle2", false, 1.0f, again ? s_.mirror : lateral < 0);
         } else if (hustling) {
             s_.state = State::Shimmy;
-        } else if (std::abs(lateral) > 0.3f) {
+        } else if (stickOn) {
             s_.state = State::Shimmy;
-            play("ledgeb_right", true, lateral > 0 ? 1.0f : -1.0f);
+            play("ledgeb_right_3", true, 1.0f, lateral < 0); // the left one is the right clip mirrored (S432 plays request 33 mirrored), not played backwards
         } else {
             s_.state = State::Hang;
             play("ledgeb_idle", true);

@@ -378,10 +378,11 @@ struct Tuning {
     // rolls [O-data].
     float landStumbleFall = 632.111f, landHardFall = 1264.223f, landRollFrames = 4.0f;
     float landCrouchTime = 0.36f; // s into the plain landing Crouch held (no stick) crouches [O Wine: 0.35..0.61 s; the clip's critical section]
-    // Hand over hand faster with Interact (chart S441 / S442 ledge, S1057 ladder): a press starts the fast move again
-    // from this frame of its clip on (T621 / T624: 8; T1809: chart variable 193 = 10); the ladder's needs more than
+    // Hand over hand faster with Interact (chart S441 / S442 ledge, S1057 ladder): a press within this many frames of
+    // the end of its clip (cond 0xD7 AnimFramesRemaining_AtMost: T621 / T624 8; T1809 chart variable 193 = 10) is
+    // queued and starts the fast move again when the clip ends (transition flags 1 | 4); the ladder's needs more than
     // chart variable 194 = 4 rungs to the top [O-data].
-    float hustleAgainFrame = 8.0f, ladderFastAgainFrame = 10.0f;
+    float hustleQueueFrames = 8.0f, ladderFastQueueFrames = 10.0f;
     int ladderFastRungs = 4;
 };
 Tuning defaultTuning();
@@ -523,6 +524,7 @@ struct PlayerState {
     float prepTime = 0;   // JumpPrep: seconds since the take-off state began
     float prepRun = 0;    // JumpPrep: horizontal distance run since the running take-off began (the jump press)
     bool prepInPlace = false; // JumpPrep off a balance beam: no run-up, the stick is read when the take-off clip ends
+    bool fastAgain = false; // a press queued for the end of the playing fast move (ledge hustle, ladder_climb_up_fast)
     float pullWait = -1;  // Hang: seconds since Jump was pressed with a top to climb onto (chart S439); -1 = not waiting
     // Chimney jumps (WallJump.cpp). jumpStart: where the current jump took off (tru.exe's jump query +0x40, player state
     // +0x9C0 jumpQueryState); jumpTime: seconds of free flight in State::Jump (gives the wall test the launch speed); jumpAimed: the
