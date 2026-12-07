@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-06
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 ### Fixed
 
 - Cutscene stutter: the frame clock followed the sound card's 21 ms chunks (steps of 5 / 21 / 21 / 17 ms at 60 Hz); it now runs smoothly (±1 ms) and still follows the voice track. The track starts after the first frame is drawn, so the opening no longer skips 4-10 frames.
