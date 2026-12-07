@@ -32,6 +32,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
   instead of leaping free off the end and falling.
 - Fixed: a fall onto free-climb rock now attaches to the hold the original picks (its own falling-grab search) rather than the
   nearest-looking one, which could put her on a different stance than the original.
+- Fixed: in the chart-driven replay, the sideways leap off a ledge now launches along the ledge, as the original does, instead of
+  turned aside by the take-off clip's movement.
 - Fixed: falling past free-climb rock handholds that sit beside a ledge no longer fails to catch the rock; the ledge only wins
   when Lara can actually still grab it.
 

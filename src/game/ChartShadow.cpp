@@ -1447,7 +1447,19 @@ void Shadow::Impl::launch(int from) {
     const std::string clip = lower(s.clip);
     const MarkupSlot at = chartAttached ? *chartAttached : MarkupSlot{};
     glm::vec2 out = -glm::vec2(f);
-    if (at) out = glm::length(glm::vec2(s.pos - at.point)) > 1 ? glm::normalize(glm::vec2(s.pos - at.point)) : out;
+    if (at) {
+        out = glm::length(glm::vec2(s.pos - at.point)) > 1 ? glm::normalize(glm::vec2(s.pos - at.point)) : out;
+        // The take-off clip's root motion (the turn, the step aside) has moved her by the launch: the leap goes out along the ledge's own
+        // normal toward her, as at the hang (Wine hang_jump_right: -2123.9, 0.0 along the ledge, not turned with her root)
+        if (const auto sg = markupSegment(at.markup, int(std::floor(at.param))); sg && at.flags & 0x40000000u) {
+            const glm::vec2 d(sg->second - sg->first);
+            if (glm::length(d) > 1e-3f) {
+                glm::vec2 n = glm::normalize(glm::vec2(-d.y, d.x));
+                if (glm::dot(n, glm::vec2(s.pos - at.point)) < 0) n = -n;
+                out = n;
+            }
+        }
+    }
     if (clip == "ledgeb_jump_back") {
         pm->setFlight(glm::vec3(out * t.hangLeapBack, t.hangLeapVz));
     } else if (clip.starts_with("ledgeb_jump_right")) {
