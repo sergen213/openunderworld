@@ -28,6 +28,8 @@ All five are Bink 1 (`BIKi`), demuxed by libavformat `bink`, video `binkvideo`, 
   rule, [I] for the per-track language (not listened to per track).
 - No `<name>_nw.bik` (4:3, §2) files exist in this install. [V-data]
 
+- [V-exe] The cutscene laptop's video call is not one of these movies: `0x4A0C70` MOVIE_Open is the only `BinkOpen` caller and no cinematic path reaches it. See CINEMATICS.md "Video screens".
+
 ## 2. How tru.exe plays a movie [V-exe]
 
 Unnamed functions `0x4A0C70` MOVIE_Open (open) / `0x4A12B0` MOVIE_Play (loop) / `0x4A0F70` MOVIE_UpdateFrame (per frame) / `0x4A1100` MOVIE_DrawFrame (draw):

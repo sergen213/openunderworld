@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the laptop in the yacht cutscenes (the Mediterranean chapter opening `030_med_yacht`, the Thailand yacht cutscenes `080_tha_yacht` and `110_tha_yachtexit`) now shows the video call with Zip and Alister instead of a flat blue-grey rectangle. The original has no movie file for it: the cutscene animates both of them far above the yacht, out of sight, and the laptop screen shows them; ours draws those two into a small picture (15 per second, in step with the cutscene) and puts it on the screen, in Vulkan and OpenGL. The camera angle is our own choice.
+
 ## [0.67.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

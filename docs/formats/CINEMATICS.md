@@ -307,6 +307,27 @@ ours `../openunderworld-work/CineTrans15-scratch`):
 - [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
 - [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
 
+### Video screens (the yacht laptop)
+
+CineVideo17, 2026-12-07. [O] The laptop of the yacht cutscenes (`co_zip_laptop`, objectlist 318) has a screen material (8142, `ps` library 816 / `vs` 817) whose only texture is
+the class-1 instance sampler (`src 2, cls 1`, fallback texture 143: a flat 64x64 (79, 87, 115)); drawn as is it is the blue-grey rectangle. The picture is not a movie: tru.exe's only Bink caller is
+the full-screen player (0x4A0C70 MOVIE_Open, called by 0x4A12B0 MOVIE_Play from the menu / New Game / extras movie / credits, not from any cinematic or object code), `Movies\` holds only
+`intro`, `prevontr`, `explode`, `medsea_loop`, `credits` (docs/formats/VIDEO.md), and neither the bigfiles (no `BIKi` magic in `bigfile.00x` / `patch.000`) nor any `.mul` packet (types 0 audio / 1 cine only)
+carry another video.
+- [O data] The call partners are ordinary stream instances of the same cutscene: `zip` (118 bones) and `co_alister` (93 bones), animated for the whole stream at about (-18700, -8400, 26900) in
+  `030_med_yacht` (z 26610 floor .. 27216 head: about 25000 above the yacht deck, x -18900..-18400, y -8750..-7920, over the whole 2514 frames), where nothing else is. Their `co_light_rig_two` is a normal light rig
+  (6 lights near the laptop). `co_wp_handgun` x2 / `co_recorder` / `co_lara_backpack` / `co_yacht` are props of the same stream.
+- [I] The original renders those two actors to the laptop's instance texture slot (tru.exe has the machinery: render-target scenes, 0x6D1AC0 MonitorDrawable renders a camera view to a render target and binds it to an instance's
+  texture list, 0x6D1C70 Monitor_RenderTargets_guess, started only while `Cinematic_IsGlobalPlaying`). No object of the unit or stream carries the camera record; the camera, the picture size and rate are not in the data.
+- Ours: `cine::videoSources("co_zip_laptop")` = `zip`, `co_alister` (`src/cine/ScreenVideo.*`). `playCinematic` gives the screen object's submeshes whose material has a `src 2 / cls 1` sampler their own 512x320 RGBA texture (`instanceTextures[0]`),
+  and every second stream frame (15 pictures per second, `cine::videoFrameAt`) rasterises the partners' posed meshes (the vertices the actors already get each frame) with `cine::SoftView` (z-buffer, perspective-correct bilinear
+  texture of the submesh's diffuse, one directional light + ambient, 0.45..1) from a fixed camera: 1050 units away on the +y side they face, at the middle of the box their bones sweep over the stream (every bone but the roots, 4th..96th percentile per axis, +25 units), vertical FOV 30 degrees,
+  backdrop (79, 87, 115) [I]. The picture goes up with `Renderer::updateTexture` (GL `glTextureSubImage2D`, Vulkan one staged copy; no scene re-upload). Clock = the stream frame, so it is deterministic and in step with replay / `--render-hz`.
+- Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
+  `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
+  `160_man_shot` and `186_mex_calendar_mirror` use mirror objects (`co_cine160_mirror`: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+- Not done: other framing of the picture, interlace / webcam noise, more than 15 pictures per second. Without the partner models (a missing object DRM) the screen keeps its own flat colour.
+
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
 corridor, the rubble actor flying; "My god!"), 060_med_natla frames 130 ("Damn, it's too small..." close-up), 420
 (Amanda on the walkway), 700 (Lara close-up, two-line ticker), 850 (Natla in the cage, wings folded); 220_mex_exit frame

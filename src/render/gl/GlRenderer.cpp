@@ -1316,6 +1316,14 @@ public:
         }
     }
 
+    bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) override {
+        const auto it = res_->textures.find(id);
+        if (it == res_->textures.end() || cubes_.contains(id) || width <= 0 || height <= 0 || rgba.size() < size_t(width) * size_t(height) * 4)
+            return false;
+        glTextureSubImage2D(it->second, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        return true;
+    }
+
     Image readBackbuffer(Viewport vp) override {
         Image img{vp.width, vp.height, std::vector<uint8_t>(size_t(vp.width) * vp.height * 3)};
         std::vector<uint8_t> raw(img.rgb.size());

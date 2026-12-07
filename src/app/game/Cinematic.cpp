@@ -23,6 +23,7 @@
 #include "anim/Anim.hpp"
 #include "audio/Audio.hpp"
 #include "cine/Cine.hpp"
+#include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
 #include "fx/Fx.hpp"
 #include "locale/Locale.hpp"
@@ -56,6 +57,7 @@ struct Actor {
     size_t firstLight = 0;           // its lights' slots in the scene's environment lights
     bool fx = false;                 // owns running effects (CineView::fx): its emitters follow bone 0
     glm::vec3 fxHome{0}, fxAt{0};    // where its effects were started (the intro) / are now
+    std::string object;              // its objectlist name (empty: the player)
 };
 
 // globalaniminfo's cinematic settings (ObjectBase +0xC8 data; tru.exe 0x4533A0 cdc::CinematicHandlerImpl::Init keeps the pointer at handler +0x10C):
@@ -187,6 +189,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             continue;
         }
         Actor a{&inst};
+        a.object = obj->second;
         if (fx) a.fxHome = a.fxAt = glm::vec3(introWorld(*in, off)[3]), a.fx = true;
         const size_t skelBase = sc.skeletons.size();
         sc.skeletons.insert(sc.skeletons.end(), s.skeletons.begin(), s.skeletons.end());
@@ -234,6 +237,44 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     anim::HairSim hair;
     if (!v.world.anims().hair.particles.empty()) hair = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
 
+    // Video screens (cine/ScreenVideo.hpp): the screen object's class-1 instance texture slot gets its own small texture, refilled with the call
+    // picture rendered from the partner actors; their meshes' textures are decoded once for the rasteriser.
+    constexpr uint32_t kVideoTexture = 0xFFFF0001; // above every cdc texture id
+    std::set<std::string_view> videoPartners;
+    bool videoScreen = false;
+    for (const auto& a : actors) {
+        const auto src = cine::videoSources(a.object);
+        if (src.empty()) continue;
+        std::set<uint32_t> screenMaterials;
+        for (const auto& m : sc.materials)
+            for (const auto& sp : m.samplers)
+                if (sp.source == 2 && sp.cls == 1) screenMaterials.insert(m.id);
+        for (const size_t i : a.meshes)
+            for (auto& sm : sc.meshes[i].submeshes)
+                if (screenMaterials.contains(sm.materialId)) sm.instanceTextures[0] = kVideoTexture, videoScreen = true;
+        videoPartners.insert(src.begin(), src.end());
+    }
+    std::map<uint32_t, cine::SoftView::Texture> videoTextures;
+    if (videoScreen) {
+        scene::TextureData t;
+        t.id = kVideoTexture, t.format = scene::PixelFormat::RGBA8, t.origin = "cinematic video screen";
+        t.mips.push_back({uint32_t(cine::kVideoWidth), uint32_t(cine::kVideoHeight), std::vector<uint8_t>(size_t(cine::kVideoWidth) * cine::kVideoHeight * 4)});
+        for (size_t i = 0; i < t.mips[0].data.size(); i += 4) std::memcpy(&t.mips[0].data[i], &cine::kVideoBackdrop, 4);
+        sc.textures.push_back(std::move(t));
+        std::map<uint32_t, const scene::TextureData*> byId;
+        for (const auto& t : sc.textures) byId.emplace(t.id, &t);
+        for (const auto& a : actors)
+            if (videoPartners.contains(a.object))
+                for (const size_t i : a.meshes)
+                    for (const auto& sm : sc.meshes[i].submeshes) {
+                        const auto td = byId.find(sm.textureId);
+                        if (td == byId.end() || videoTextures.contains(sm.textureId)) continue;
+                        size_t level = 0; // the first mip no wider than 256: the picture is small, the smaller mip is smoother
+                        while (level + 1 < td->second->mips.size() && td->second->mips[level].width > 256) ++level;
+                        const auto& mip = td->second->mips[level];
+                        videoTextures[sm.textureId] = {int(mip.width), int(mip.height), formats::toRgba8(td->second->format, mip.width, mip.height, mip.data)};
+                    }
+    }
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
     auto collapse = [&](size_t i) {
@@ -290,6 +331,48 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     render::ScreenFilter filter;
     const int totalFrames = v.shots > 0 ? cine::scan(cine::demux(*mul)).frames : 0;
     int shot = 0;
+    int lastVideoFrame = -1;
+    cine::SoftView videoView(cine::kVideoWidth, cine::kVideoHeight);
+    // The call picture from the partners' posed vertices. The camera is fixed for the whole stream: it looks at the middle of the box their bones sweep
+    // (sampled every 10 frames), from the +y side they face, far enough to hold it [I: the original's camera is not in the data].
+    std::optional<glm::mat4> videoViewProj;
+    if (videoScreen) {
+        cine::Player sweep(cine::demux(*mul));
+        std::vector<glm::vec3> points; // every bone but the roots (a root can sit anywhere: Zip's at the origin, Alister's 5900 units off)
+        for (double f = 0; sweep.seek(f); f += 10) {
+            if (marker) sweep.origin = sweep.originFromMarker(*marker, markerIntro);
+            for (const auto& a : actors)
+                if (videoPartners.contains(a.object) && a.skeleton) {
+                    const auto bones = sweep.bones(*a.inst, *a.skeleton);
+                    for (size_t k = 1; k < bones.size(); ++k) points.emplace_back(bones[k][3]);
+                }
+        }
+        if (!points.empty()) { // the 4th..96th percentile per axis: a stray bone must not shrink the picture
+            glm::vec3 lo, hi;
+            for (int axis = 0; axis < 3; ++axis) {
+                std::vector<float> c;
+                for (const auto& p : points) c.push_back(p[axis]);
+                std::sort(c.begin(), c.end());
+                lo[axis] = c[c.size() / 25], hi[axis] = c[c.size() - 1 - c.size() / 25];
+            }
+            videoViewProj = cine::videoViewProj(lo, hi);
+        }
+    }
+    auto renderVideo = [&](const std::vector<std::pair<size_t, std::vector<scene::Vertex>>>& draws) {
+        if (draws.empty() || !videoViewProj) return;
+        videoView.clear(cine::kVideoBackdrop);
+        for (const auto& [mesh, verts] : draws) {
+            const auto& m = sc.meshes[mesh];
+            for (const auto& sm : m.submeshes) {
+                if (sm.blend == scene::Blend::Additive || sm.indexCount == 0) continue;
+                const auto tex = videoTextures.find(sm.textureId);
+                videoView.draw(*videoViewProj, glm::normalize(glm::vec3(0.3f, 1.0f, 0.4f)),
+                               {verts, std::span<const uint32_t>(m.indices).subspan(sm.firstIndex, sm.indexCount),
+                                tex != videoTextures.end() ? &tex->second : nullptr, sm.alphaRef, sm.doubleSided});
+            }
+        }
+        v.renderer.updateTexture(kVideoTexture, cine::kVideoWidth, cine::kVideoHeight, videoView.pixels());
+    };
     // OU_CINE_PERF=file: per-frame phase times (ms) for measuring stutter.
     FILE* perf = std::getenv("OU_CINE_PERF") ? std::fopen(std::getenv("OU_CINE_PERF"), "w") : nullptr;
     const uint64_t perfStart = SDL_GetTicksNS();
@@ -340,6 +423,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 
         lap(1);
         double skinMs = 0;
+        const bool videoDue = videoScreen && cine::videoFrameAt(player.frame()) != lastVideoFrame;
+        std::vector<std::pair<size_t, std::vector<scene::Vertex>>> videoDraws; // posed meshes of the call partners
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
@@ -379,7 +464,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 const uint64_t u0 = SDL_GetTicksNS();
                 v.renderer.updateVertices(i, scratch);
                 skinMs += double(SDL_GetTicksNS() - u0) * 1e-6;
+                if (videoDue && videoPartners.contains(a.object)) videoDraws.emplace_back(i, scratch);
             }
+        }
+        if (videoDue) {
+            lastVideoFrame = cine::videoFrameAt(player.frame());
+            renderVideo(videoDraws);
         }
         lap(2);
         pt[3] = skinMs;

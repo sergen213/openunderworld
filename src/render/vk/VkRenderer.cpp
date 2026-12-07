@@ -1779,6 +1779,16 @@ public:
         frameActive_ = true;
     }
 
+    bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) override {
+        const auto it = textures_.find(id);
+        const size_t bytes = size_t(width) * size_t(height) * 4;
+        if (it == textures_.end() || it->second.cube || width <= 0 || height <= 0 || rgba.size() < bytes) return false;
+        UploadBatch batch;
+        batch.images.push_back({it->second.image, {{rgba.data(), bytes, uint32_t(width), uint32_t(height)}}});
+        flush(batch);
+        return true;
+    }
+
     Image readBackbuffer(Viewport vp) override {
         if (!frameActive_) // nothing rendered (minimised / out of date): black frame of the requested size
             return {vp.width, vp.height, std::vector<uint8_t>(size_t(std::max(0, vp.width)) * std::max(0, vp.height) * 3)};
