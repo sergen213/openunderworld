@@ -2654,13 +2654,17 @@ int main(int argc, char** argv) {
     auto playMovie = [&](const char* file) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) std::fprintf(stderr, "ou-game: no audio (%s); %s plays silent\n", SDL_GetError(), file);
         // A second fullscreen window makes SDL minimize the display's other fullscreen window (SDL_UpdateFullscreenMode,
-        // "Hide any other fullscreen window"), and a minimized Wayland toplevel cannot be restored by the client. Hiding
-        // alone does not help: SDL's Wayland backend never calls SDL_OnWindowHidden, so the hidden window stays the
-        // display's fullscreen window, gets minimized by the movie window (as a pending flag) and maps minimized again on
-        // show. So the game window leaves fullscreen first (nothing is left to minimize), is hidden, and goes fullscreen
-        // again after it is shown.
-        const bool hid = window && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN) && SDL_SetWindowFullscreen(window.get(), false);
-        if (hid) SDL_SyncWindow(window.get()), SDL_HideWindow(window.get());
+        // "Hide any other fullscreen window"), and a minimized Wayland toplevel cannot be restored by the client. Just
+        // hiding the game window did not help (KWin Wayland probe: it came back minimized, the pending minimize flag
+        // survived the hide). So the game window leaves fullscreen first (nothing is left to minimize), is hidden, and goes
+        // fullscreen again after it is shown. A sync timeout must not skip a step: the state is recorded up front.
+        const bool wasFs = window && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN);
+        if (wasFs) {
+            SDL_SetWindowFullscreen(window.get(), false);
+            SDL_SyncWindow(window.get());
+            SDL_HideWindow(window.get());
+            SDL_RestoreWindow(window.get()); // while hidden: clears a pending MINIMIZED flag
+        }
         ou::platform::WindowPtr movieWindow(SDL_CreateWindow("OpenUnderworld", opt.width, opt.height, opt.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         try {
             ou::video::PlayOptions po;
@@ -2676,7 +2680,11 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ou-game: movie %s: %s\n", file, e.what());
         }
         movieWindow.reset();
-        if (hid) SDL_ShowWindow(window.get()), SDL_SetWindowFullscreen(window.get(), true), SDL_SyncWindow(window.get());
+        if (wasFs) {
+            SDL_ShowWindow(window.get());
+            SDL_SetWindowFullscreen(window.get(), true);
+            SDL_SyncWindow(window.get());
+        }
     };
     if (opt.intro) playMovie("intro.bik");
 
