@@ -285,3 +285,86 @@ TEST(ClimbTraversalReal, DriveSideLeapLaunchesAlongTheLedge) {
     EXPECT_NEAR(launch.x, -2124.0f, 15.0f);
     EXPECT_NEAR(launch.y, 0.0f, 15.0f);
 }
+
+namespace {
+// Her at hold `i`'s idle on the rock, one stick held for a few ticks: the hold she is heading for (or stays at).
+int moveTarget(game::World& w, size_t i, glm::vec2 stick) {
+    const auto& m = w.collision().markup[i];
+    glm::vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
+    c.z = 0;
+    c = glm::normalize(c);
+    const glm::vec3 out = w.collision().raycast(m.points[0], -c, 60.0f) ? c : -c;
+    static const char* idle[] = {"DICE_B_Idle", "DICE_L_Idle", "DICE_Lw_Idle", "DICE_R_Idle", "DICE_Rw_Idle"};
+    game::PlayerState h;
+    h.state = State::Climb, h.climbHold = int(i), h.climbStance = game::holdStance(m.type), h.climbNormal = out;
+    h.pos = m.points[0] - glm::vec3(0, 0, 158.025f), h.yaw = std::atan2(-out.y, -out.x);
+    h.clip = idle[game::holdStance(m.type)], h.loop = true;
+    w.restore(h, 0, -0.25f);
+    w.tick({});
+    Actions a;
+    a.move = stick;
+    for (int t = 0; t < 4; ++t) w.tick(a);
+    return w.player().state().climbHold;
+}
+} // namespace
+
+// Coastal Thailand (l2_cliffclimb): Left on the keyboard reached into the air where a pad's (-0.97, 0.2) moved to the hold up-left. The
+// move sweep is a volume (the hold's capsule), so the exact axes must find the holds a slightly tilted stick finds. Pairs measured
+// before the fix with the pad's tilt (-0.97, +-0.2) / (0.97, +-0.2): hold -> the hold it moved to.
+TEST(ClimbTraversalReal, KeyboardAxesFindTheHoldsAPadsTiltFinds) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_cliffclimb", {{0, 0, 0}, 0});
+    const struct { size_t from; glm::vec2 key, pad; int to; } cases[] = {
+        {14, {-1, 0}, {-0.97f, 0.2f}, 15},  // left, the hold up-left (155 up, 158 left)
+        {12, {-1, 0}, {-0.97f, -0.2f}, 38}, // left, down-left
+        {36, {-1, 0}, {-0.97f, -0.2f}, 39}, // left, down-left
+        {38, {1, 0}, {0.97f, 0.2f}, 12},    // right, up-right: the mirror
+        {39, {1, 0}, {0.97f, 0.2f}, 36},    // right, up-right: the mirror
+    };
+    for (const auto& c : cases) {
+        const int key = moveTarget(w, c.from, c.key), pad = moveTarget(w, c.from, c.pad);
+        EXPECT_NE(key, int(c.from)) << "keyboard reaches into the air at hold " << c.from;
+        EXPECT_NE(pad, int(c.from)) << "pad, hold " << c.from;
+    }
+    // every key and diagonal at every hold: a key never does less than reach for a hold the same key tilted 0.1 rad either way is aiming at
+    // within the fan (a pad's jitter): exact keys never stay where both tilts moved to the same hold
+    const float k = 0.7071f;
+    const glm::vec2 keys[] = {{-1, 0}, {1, 0}, {0, 1}, {0, -1}, {-k, k}, {k, k}, {-k, -k}, {k, -k}};
+    int moved = 0;
+    for (size_t i = 0; i < w.collision().markup.size(); ++i) {
+        const auto& m = w.collision().markup[i];
+        if (m.type < 16 || m.type > 20 || m.points.size() != 3) continue;
+        for (const auto& key : keys) moved += moveTarget(w, i, key) != int(i);
+    }
+    EXPECT_GT(moved, 20);
+}
+
+// The full matrix: 4 keys + 4 diagonals against a pad a hair off each (0.05 rad either way), at every hold of every free-climb wall: when
+// the pad moves to a hold both ways, the exact key must not reach into the air.
+TEST(ClimbTraversalReal, KeyboardDirectionsMatchAPadOffAxis) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float k = 0.7071f;
+    const glm::vec2 keys[] = {{-1, 0}, {1, 0}, {0, 1}, {0, -1}, {-k, k}, {k, k}, {-k, -k}, {k, -k}};
+    const char* names[] = {"left", "right", "up", "down", "up-left", "up-right", "down-left", "down-right"};
+    const auto turn = [](glm::vec2 v, float a) { return glm::vec2(std::cos(a) * v.x - std::sin(a) * v.y, std::sin(a) * v.x + std::cos(a) * v.y); };
+    int compared = 0;
+    for (const char* unit : {"l2_cliffclimb", "l1_ship_sinking_hall", "l2_norsehub", "l4_temple"}) {
+        auto w = unitWorld(bf, unit, {{0, 0, 0}, 0});
+        for (size_t i = 0; i < w.collision().markup.size(); ++i) {
+            const auto& m = w.collision().markup[i];
+            if (m.type < 16 || m.type > 20 || m.points.size() != 3) continue;
+            glm::vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
+            c.z = 0;
+            if (glm::dot(c, c) < 1e-6f) continue;
+            for (int d = 0; d < 8; ++d) {
+                const int a = moveTarget(w, i, turn(keys[d], 0.05f)), b = moveTarget(w, i, turn(keys[d], -0.05f));
+                if (a == int(i) || a != b) continue; // (two different holds: the hold sits on the 90-degree cone's edge, which is a side move's)
+                ++compared;
+                EXPECT_NE(moveTarget(w, i, keys[d]), int(i)) << unit << " hold " << i << " " << names[d];
+            }
+        }
+    }
+    EXPECT_GT(compared, 30);
+}

@@ -43,6 +43,7 @@ constexpr float kJumpBack = 50.57f;                                             
 constexpr float kJumpSideCone = 0.5f;                                                   // cos 120 degrees
 // +0x6C boxMargin: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
 constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
+constexpr float kStepFan = 0.2f; // rad: the move sweep's fan round the stick, standing for the hold capsule's extra size [I]
 
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
 // (right, up) = 16: (-67, 144) (69, 174) both hands high; 17: (-75, 174) (41, 16) left high; 18: (-134, 143) (136, 16)
@@ -523,9 +524,18 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         // on l2_cliffclimb hold 11 stays put pushing up or right alone and goes to hold 38 (159 right, 160 up) only with
         // up + right held.
         const vec2 sd = glm::normalize(dir);
-        const int32_t best = firstHold(vec2(sd.x * kStepSide, sd.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
-            return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
-        }).first;
+        // The sweep is a volume, not a line: tru.exe's hold box is the record's capsule (+0x5B8: 284 tall, 221 across), bigger than our
+        // points' extent + margin, and its heading is the stick's world yaw. So the line is fanned +-kStepFan round the stick and the
+        // earliest hold met wins: an exact keyboard axis (-1, 0) reaches the holds a pad's slightly tilted (-0.97, 0.2) does.
+        int32_t best = -1;
+        float bestT = 1e9f;
+        for (const float tilt : {0.0f, kStepFan, -kStepFan}) {
+            const vec2 f(std::cos(tilt) * sd.x - std::sin(tilt) * sd.y, std::sin(tilt) * sd.x + std::cos(tilt) * sd.y);
+            const auto [hold, t] = firstHold(vec2(f.x * kStepSide, f.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
+                return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
+            });
+            if (hold >= 0 && t < bestT - 1e-3f) best = hold, bestT = t;
+        }
         if (best < 0 && !antic.empty() && jumpTarget(verb).any()) { // a far hold or ledge that way: lean toward it
             if (s_.clip != antic) play(antic, false);
             return;
