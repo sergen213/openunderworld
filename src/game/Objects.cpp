@@ -1586,6 +1586,7 @@ void World::bindTerrain() {
             return true;
         }
         if (function != 2 || args.size() != 1 || !addressed->data.col.setTerrainGroupEnabled(model, args[0].bits != 0)) return false;
+        ++terrainVersion_;
         // The rebuild renumbers the objects' markup (units first, then objects in list order): her markup by its owner.
         const auto ledgeOwner = markupOwner(player_.state().ledge), waterOwner = markupOwner(player_.state().water),
                    holdOwner = markupOwner(player_.state().climbHold);
@@ -1597,6 +1598,12 @@ void World::bindTerrain() {
         player_.reindex(s); // the markup renumbered: not a placement
         return true;
     });
+}
+
+bool World::terrainDrawn(const LoadedUnit& unit, uint32_t terrainId) const {
+    for (const auto& [id, group] : unit.data.terrainGroupOf)
+        if (id == terrainId) return unit.data.col.groupEnabledAt(group);
+    return true;
 }
 
 bool World::lightEnabled(std::string_view unit, uint32_t lightId) const {

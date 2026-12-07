@@ -298,6 +298,7 @@ UnitData loadUnitData(const cdc::BigfileSet& bigfile, const std::string& name) {
     u.wind = std::move(unit.wind);
     u.rainMap = std::move(unit.rainMap);
     u.levelFlags = unit.flags;
+    u.terrainGroupOf = std::move(unit.terrainGroupOf);
     // tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint picks the respawn intro among objects "checkpoint" / "invis_checkpoint".
     const auto list = bigfile.read("\\tr8\\pc-w\\objectlist.txt");
     const auto names = list ? formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()})

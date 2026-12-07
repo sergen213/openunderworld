@@ -242,6 +242,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         v.renderer.updateVertices(i, scratch);
     };
     for (const size_t i : v.hide) collapse(i);
+    // Terrain a `terraingroup` SetEnabled(false) switched off (the cinematic_object's event 0): l3_main_bedroom's rubble pile is not there yet.
+    for (size_t k = 0; k < v.world.units().size() && k < v.unitMeshes.size(); ++k)
+        for (size_t i = v.unitMeshes[k].first; i < size_t(v.unitMeshes[k].first) + v.unitMeshes[k].second && i < sc.meshes.size(); ++i)
+            if (const auto id = scene::terrainSection(sc.meshes[i]); id && !v.world.terrainDrawn(v.world.units()[k], id)) collapse(i);
     for (size_t i = 0; i < v.scene.meshes.size(); ++i) // the actors' static copies in the level scene
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos && actorIntros.contains(std::atoi(sc.meshes[i].origin.c_str() + at + 8)))
             collapse(i);

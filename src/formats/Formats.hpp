@@ -260,6 +260,9 @@ struct Unit {
     std::vector<Intro> intros;
     std::vector<std::string> streamGroups; // stream DRM base names ("pc-w\\streamgroups\\<name>.drm")
     std::vector<uint32_t> exteriorTerrains; // cell group +0x14: render terrain ids drawn behind everything (SubMesh::exterior)
+    // Cell group +0x10 cells -> CellData +0x04 terrainData {render terrain ref, 0, 1, TerrainGroup* @+0x0C}: render terrain id -> index of
+    // the Terrain+0x0C terrain group (0x50 bytes each) it belongs to, which `terraingroup` SetEnabled switches (0x5C2440 TerrainGroup_SetEnabled).
+    std::vector<std::pair<uint32_t, uint32_t>> terrainGroupOf;
     std::vector<ImfPlacement> imfs;
     std::vector<Portal> portals;
     std::vector<CameraSpline> cameraSplines; // index = the cameraspline script value's first word

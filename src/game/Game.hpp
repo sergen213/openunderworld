@@ -1237,6 +1237,7 @@ struct UnitData {
     std::map<int32_t, std::vector<std::string>> chapterLinks;
     std::string music;
     std::map<int32_t, std::string> cinematics; // cinematic_object intro -> the stream it plays (cine::introCinematic)
+    std::vector<std::pair<uint32_t, uint32_t>> terrainGroupOf; // formats::Unit::terrainGroupOf: render terrain id -> terrain group
     std::string playerObject; // Lara outfit object of this unit (formats::Unit::playerObjectId name); empty if none
     std::vector<VehicleIntro> vehicles; // `motorcycle` intros (unit frame)
     bool flashlightSpot = false; // formats::Unit::flashlightSpot: the flashlight's spot is on here, else only its omni
@@ -1740,6 +1741,10 @@ public:
     // Interactive water (src/game/Water): ripple field + splash droplets around Lara, ticked with the world.
     const WaterSim& water() const { return water_; }
     bool lightEnabled(std::string_view unit, uint32_t lightId) const;
+    // Render terrain `terrainId` of loaded unit `unit` is drawn: a `terraingroup` SetEnabled(false) of its terrain group hides it with its collision
+    // (0x5C2440 TerrainGroup_SetEnabled; l3_main_bedroom's prologue rubble 12029 is hidden while 001_pro_corridor plays).
+    bool terrainDrawn(const LoadedUnit& unit, uint32_t terrainId) const;
+    uint64_t terrainVersion() const { return terrainVersion_; } // bumps when a terrain group is switched
     // Script markup.SetEnabled: disabled markup keeps its index but its type becomes kMarkupDisabled (no traversal).
     static constexpr uint8_t kMarkupDisabled = 0xFF;
     bool markupEnabled(const std::string& unit, uint16_t id) const { return !disabledMarkup_.contains({unit, id}); }
@@ -2374,6 +2379,7 @@ private:
     std::map<int32_t, nlohmann::json> uberSaved_; // restored uber state of objects not prepared since (prepareUber applies it)
     std::map<std::pair<std::string, uint32_t>, bool> lightStates_;
     uint64_t lightsVersion_ = 0;
+    uint64_t terrainVersion_ = 0;
     // One per collision().dynamics entry: owner, model segment and its bind frame, hinge (-1 = posed by script()),
     // uber section (-1 = the object's own model: posed by its joint / script; else that section's model, posed by the
     // section's joint and clip).

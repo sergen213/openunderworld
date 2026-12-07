@@ -11,6 +11,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Cutscene stutter: the frame clock followed the sound card's 21 ms chunks (steps of 5 / 21 / 21 / 17 ms at 60 Hz); it now runs smoothly (±1 ms) and still follows the voice track. The track starts after the first frame is drawn, so the opening no longer skips 4-10 frames.
 - Fixed: the screen fades the scripts start (after a cutscene, level starts) now last as long as the original's: they ran twice as fast (a fade of N frames is N / 30 s, as the death fade already was), and a one-frame fade is instant, so the first frame after a cutscene no longer shows the world before the black.
 - Fixed: a cutscene is drawn with the scripted screen fade over it (a fade-in from black starts with the cutscene), and keys or buttons released during a cutscene no longer stay held afterwards (Lara kept walking).
+- Cutscenes and gameplay honour a `terraingroup` SetEnabled(false) in the render scene too: 001_pro_corridor no longer shows the rubble pile (render terrain 12029 of l3_main_bedroom) from frame 0, the stairs show as in tru.exe. `--cine-shots` also works with `--chapter`.
 
 ## [0.65.0] - 2026-12-06
 

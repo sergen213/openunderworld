@@ -646,6 +646,35 @@ Unit parseUnit(const cdc::Drm& d) {
                                            cdc::SectionType::RenderResource))
                 u.exteriorTerrains.push_back(id);
     }
+    // Cells -> render terrain -> terrain group (the group the unit's scripts switch with `terraingroup` SetEnabled). CellData +0x04 terrainData
+    // is an array of {render terrain ref, 0, 1, TerrainGroup*} (16 bytes) ended by the cell's name string: l3_main_bedroom's third cell holds
+    // the corridor terrain 12028 (group 0) and the rubble terrain 12029 (group 1).
+    if (level.ptrs.count(0)) {
+        const auto tp = level.ptr(0, "Level.terrain");
+        const View tv(d, tp.section);
+        const auto numCells = hdr.at<uint32_t>(hp.offset);
+        const auto groups = tv.ptrs.find(tp.offset + 12);
+        const auto cells = cg.ptrs.find(cp.offset + 0x10);
+        if (groups != tv.ptrs.end() && cells != cg.ptrs.end()) {
+            const View cv(d, cells->second.section);
+            for (uint32_t k = 0; k < numCells; ++k) {
+                const auto cell = cv.ptrs.find(cells->second.offset + 4 * k);
+                if (cell == cv.ptrs.end()) continue;
+                const View cd(d, cell->second.section);
+                const auto td = cd.ptrs.find(cell->second.offset + 4);
+                if (td == cd.ptrs.end()) continue;
+                const View tdv(d, td->second.section);
+                for (uint32_t e = 0;; ++e) {
+                    const uint32_t at = td->second.offset + 16 * e;
+                    const auto grp = tdv.ptrs.find(at + 0x0C);
+                    const auto id = resourceId(d.sections[td->second.section], at, cdc::SectionType::RenderResource);
+                    if (!id || grp == tdv.ptrs.end()) break;
+                    if (grp->second.section == groups->second.section && grp->second.offset >= groups->second.offset)
+                        u.terrainGroupOf.emplace_back(id, (grp->second.offset - groups->second.offset) / 0x50);
+                }
+            }
+        }
+    }
     if (numImfs) {
         // 0x70 bytes: D3D row-major matrix, +0x44 name*, +0x48 dtpId DTP id (resource relocation).
         const auto ip = cg.ptr(cp.offset + 0x18, "IMF list");
