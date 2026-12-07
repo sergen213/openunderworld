@@ -275,7 +275,7 @@ Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 
 corridor, the rubble actor flying; "My god!"), 060_med_natla frames 130 ("Damn, it's too small..." close-up), 420
 (Amanda on the walkway), 700 (Lara close-up, two-line ticker), 850 (Natla in the cage, wings folded); 220_mex_exit frame
 300 (Lara with the headset in l4_ballcourt, "Zip, I have everything I need to get Thor's hammer."). Faces of co_*
-characters render green (material path, not the poses).
+characters were reported green; not reproduced at 0.65.0 (BUGS OU-REN-003: faces textured, Vulkan and OpenGL, both presets; a pale yellow-green cast in teal light is unverified against tru.exe [U]).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
