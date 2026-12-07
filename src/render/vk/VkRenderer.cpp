@@ -1833,9 +1833,8 @@ public:
         // the frame's submits are done, not on the present thread. With frame generation the present thread then holds
         // the real image for half an interval behind a generated one; that is display pacing, not this frame's CPU
         // work, so it must not count. A present without its own INPUT (nested loops: cinematics, the loading screen)
-        // gets one here, and a generated image switches Anti-Lag off (src/render/vk/AntiLag.hpp: Mesa's layer crashes
-        // on more presents than INPUTs).
-        if (antiLagUpdate_) antiLag_.beforePresent(generatedIndex_ != UINT32_MAX, std::bind_front(&VkRenderer::antiLagCall, this));
+        // gets one here; a generated image shares the frame's INPUT/PRESENT pair (src/render/vk/AntiLag.hpp).
+        if (antiLagUpdate_) antiLag_.beforePresent(std::bind_front(&VkRenderer::antiLagCall, this));
         using Clock = std::chrono::steady_clock;
         const auto ready = Clock::now();
         if (captureDir_) capturePresented();
@@ -1967,14 +1966,14 @@ public:
     void beginInput() override {
         if (!antiLagUpdate_) return;
         const bool was = antiLag_.on();
-        antiLag_.beginInput(antiLagWanted_, fsr_.frameGeneration(), std::bind_front(&VkRenderer::antiLagCall, this));
+        antiLag_.beginInput(antiLagWanted_, std::bind_front(&VkRenderer::antiLagCall, this));
         if (!was && antiLag_.on()) std::fprintf(stderr, "ou: AMD Anti-Lag on\n");
     }
     void antiLagCall(AntiLagMarkers::Call call, uint64_t frameIndex) {
         if (call == AntiLagMarkers::Call::Off) {
             const VkAntiLagDataAMD off{VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD, nullptr, VK_ANTI_LAG_MODE_OFF_AMD, 0, nullptr};
             antiLagUpdate_(device_, &off);
-            std::fprintf(stderr, "ou: AMD Anti-Lag off%s\n", antiLagWanted_ ? " (frame generation)" : "");
+            std::fprintf(stderr, "ou: AMD Anti-Lag off\n");
             return;
         }
         const VkAntiLagPresentationInfoAMD info{VK_STRUCTURE_TYPE_ANTI_LAG_PRESENTATION_INFO_AMD, nullptr,

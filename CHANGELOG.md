@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: AMD Anti-Lag now stays on together with FSR frame generation (it used to switch itself off). Anti-Lag here is the game-integrated "Anti-Lag 2" API (`VK_AMD_anti_lag`).
+
 ## [0.66.1] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

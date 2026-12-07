@@ -772,8 +772,8 @@ Open · pre-existing.
 - Actual: crash in `libVkLayer_MESA_anti_lag.so+0x104e`; user logs `game-20261106-151224`, `-20261109-214853`,
   `-20261110-232156` end at the cinematic line [O].
 - Cause (confirmed, CHANGELOG 0.49.2): nested present loops (cinematics, loading screen) presented without INPUT
-  markers, filling the layer's 8-slot ring. Fix landed: `src/render/vk/AntiLag.hpp` pairs a marker with every present;
-  Anti-Lag off under frame generation.
+  markers, filling the layer's 8-slot ring. Fix landed: `src/render/vk/AntiLag.hpp` pairs a marker with every present
+  (it was also switched off under frame generation until 0.66.2; now both run together, see docs/RENDERING.md).
 - Status · Origin: Fixed-verified (code + no recurrence in logs after 11-16) · regression (shipped with Anti-Lag support).
 
 **OU-VK-004 `VK_ERROR_OUT_OF_DEVICE_MEMORY`, FSR frame generation context failed**

@@ -560,7 +560,7 @@ private:
         frameGeneration_->setChecked(g.frameGeneration);
         antiLag_ = new QCheckBox("AMD Anti-Lag (Vulkan)");
         antiLag_->setChecked(g.antiLag);
-        antiLag_->setToolTip("Lower input latency: VK_AMD_anti_lag (Mesa's anti-lag layer on RADV). No effect elsewhere.");
+        antiLag_->setToolTip("Lower input latency: AMD Anti-Lag 2 (VK_AMD_anti_lag, built into RADV; works with frame generation). No effect elsewhere.");
         auto fsrEnable = [this] {
             const bool on = upscaler_->currentData().toString() == "fsr";
             fsrQuality_->setEnabled(on), sharpness_->setEnabled(on), frameGeneration_->setEnabled(on);

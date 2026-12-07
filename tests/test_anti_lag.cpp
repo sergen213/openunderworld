@@ -1,5 +1,5 @@
 // AMD Anti-Lag marker sequencing (src/render/vk/AntiLag.hpp) against a model of Mesa's VK_LAYER_MESA_anti_lag frame
-// ring (mesa src/vulkan/anti-lag-layer, 26.2): while ON every vkQueuePresentKHR takes one of 8 frame slots, an INPUT
+// ring (mesa src/vulkan/anti-lag-layer, 26.2; RADV 26.3's native pacer is more forgiving): while ON every vkQueuePresentKHR takes one of 8 frame slots, an INPUT
 // update frees the evaluated ones (all but the newest, here with the GPU always done), OFF frees all. A present into a
 // full ring is the SIGSEGV seen during cinematics.
 #include <gtest/gtest.h>
@@ -50,7 +50,7 @@ struct MesaLayer {
 
 // One renderer frame: present() marks, then the image(s) go to vkQueuePresentKHR.
 void present(AntiLagMarkers& m, MesaLayer& layer, bool generated = false) {
-    m.beforePresent(generated, layer.emit());
+    m.beforePresent(layer.emit());
     if (generated) layer.queuePresent();
     layer.queuePresent();
 }
@@ -66,7 +66,7 @@ TEST(AntiLag, MainLoopPairsInputAndPresent) {
     AntiLagMarkers m;
     MesaLayer layer;
     for (int i = 0; i < 100; ++i) {
-        m.beginInput(true, false, layer.emit());
+        m.beginInput(true, layer.emit());
         present(m, layer);
     }
     EXPECT_FALSE(layer.crashed);
@@ -80,9 +80,9 @@ TEST(AntiLag, MainLoopPairsInputAndPresent) {
 TEST(AntiLag, NestedPresentLoopGetsAnInputPerPresent) { // main loop INPUT, then a cinematic / loading screen loop
     AntiLagMarkers m;
     MesaLayer layer;
-    m.beginInput(true, false, layer.emit());
+    m.beginInput(true, layer.emit());
     for (int i = 0; i < 600; ++i) present(m, layer);
-    m.beginInput(true, false, layer.emit()); // back in the main loop
+    m.beginInput(true, layer.emit()); // back in the main loop
     present(m, layer);
     EXPECT_FALSE(layer.crashed);
     EXPECT_EQ(layer.maxPresentsPerInput, 1);
@@ -93,37 +93,40 @@ TEST(AntiLag, NoMarkersWhileOff) {
     AntiLagMarkers m;
     MesaLayer layer;
     for (int i = 0; i < 20; ++i) {
-        m.beginInput(false, false, layer.emit());
+        m.beginInput(false, layer.emit());
         present(m, layer);
     }
     EXPECT_TRUE(layer.calls.empty());
-    m.beginInput(true, false, layer.emit());
+    m.beginInput(true, layer.emit());
     present(m, layer);
-    m.beginInput(false, false, layer.emit()); // switched off: one OFF, then silence
+    m.beginInput(false, layer.emit()); // switched off: one OFF, then silence
     for (int i = 0; i < 20; ++i) present(m, layer);
-    m.beginInput(false, false, layer.emit());
+    m.beginInput(false, layer.emit());
     ASSERT_EQ(layer.calls.size(), 3u);
     EXPECT_EQ(layer.calls.back().first, Call::Off);
     EXPECT_FALSE(m.on());
 }
 
-TEST(AntiLag, FrameGenerationExcluded) { // two presents per frame: the layer would count two frames per INPUT
+TEST(AntiLag, FrameGenerationStaysOn) { // two presents (generated + real) per frame behind one INPUT/PRESENT pair
     AntiLagMarkers m;
     MesaLayer layer;
-    m.beginInput(true, false, layer.emit());
-    present(m, layer, true); // frame generation switched on by this frame's settings
-    EXPECT_FALSE(layer.enabled);
-    EXPECT_EQ(layer.calls.back().first, Call::Off);
-    for (int i = 0; i < 100; ++i) {
-        m.beginInput(true, true, layer.emit());
+    for (int i = 0; i < 300; ++i) {
+        m.beginInput(true, layer.emit());
         present(m, layer, true);
     }
     EXPECT_FALSE(layer.crashed);
-    EXPECT_EQ(layer.calls.size(), 2u); // INPUT, OFF
-    m.beginInput(true, false, layer.emit()); // frame generation off again: Anti-Lag back on
-    present(m, layer);
-    EXPECT_TRUE(m.on());
-    EXPECT_EQ(layer.calls.size(), 4u);
+    EXPECT_TRUE(layer.enabled);
+    EXPECT_EQ(layer.maxPresentsPerInput, 2);
+    EXPECT_EQ(layer.calls.size(), 600u); // INPUT + PRESENT per frame, no OFF
+}
+
+TEST(AntiLag, FrameGenerationInNestedLoop) { // a cinematic with frame generation: an INPUT per present pair
+    AntiLagMarkers m;
+    MesaLayer layer;
+    m.beginInput(true, layer.emit());
+    for (int i = 0; i < 600; ++i) present(m, layer, true);
+    EXPECT_FALSE(layer.crashed);
+    EXPECT_EQ(layer.maxPresentsPerInput, 2);
 }
 
 } // namespace

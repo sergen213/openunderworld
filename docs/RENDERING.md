@@ -1357,24 +1357,36 @@ FSR 3.1.6 frame generation, Vulkan backend, providers linked statically. OpenGL 
 
 ## Anti-Lag (Vulkan only; `graphics.anti_lag`, `--anti-lag on|off`, default off)
 AMD Anti-Lag through `VK_AMD_anti_lag`: the driver delays the CPU at the start of a frame so input is sampled closer to
-when the GPU gets to it, instead of the frame waiting in the queue. RADV has no such extension; Mesa's implicit layer
-`VK_LAYER_MESA_anti_lag` provides it but loads only with `ENABLE_LAYER_MESA_ANTI_LAG=1`, so `createInstance` requests it
-by name whenever the loader lists it (AMD's proprietary driver exposes the extension itself). The extension is enabled at
-device creation whenever available (`ou: AMD Anti-Lag available` on stderr), so the setting switches live; off, nothing
-calls `vkAntiLagUpdateAMD` after one OFF update. Launcher: Graphics page checkbox; in game: DISPLAY SETTINGS > UPSCALING
-> AMD ANTI-LAG (dim without the extension); F1 shows `Anti-Lag on|off|unavailable` in the renderer line.
-- **Markers**: `Renderer::beginInput()` (INPUT stage) runs in ou-game's loop right before `SDL_PollEvent`, so the layer's
-  wait comes before input is read. PRESENT is sent in `present()` on the render thread after the frame's submits.
-  Sequencing lives in `src/render/vk/AntiLag.hpp` (`AntiLagMarkers`, tested by `ou_anti_lag_tests` against a model of
-  the layer).
-- **One INPUT per present**: Mesa's layer counts frames by `vkQueuePresentKHR`, not by markers: while ON every present
-  takes one slot of an 8-frame ring that only an INPUT update frees, and a present into a full ring writes through NULL
-  (SIGSEGV in `anti_lag_QueuePresentKHR`, Mesa 26.2). Present loops nested in one main-loop iteration (in-engine
-  cinematics, the loading screen) never call `beginInput()`, so `present()` sends an INPUT of its own for any present
-  that has none.
-- **Frame generation**: generated images are extra presents with no input of their own (and come from the present
-  thread), so the layer would count two frames per INPUT and time half-frames. Anti-Lag is switched OFF while FSR frame
-  generation is on (`ou: AMD Anti-Lag off (frame generation)`) and back ON when it goes off.
+when the GPU gets to it, instead of the frame waiting in the queue. Launcher: Graphics page checkbox; in game: DISPLAY
+SETTINGS > UPSCALING > AMD ANTI-LAG (dim without the extension); F1 shows `Anti-Lag on|off|unavailable` in the renderer
+line. The extension is enabled at device creation whenever available (`ou: AMD Anti-Lag available` on stderr), so the
+setting switches live; off, nothing calls `vkAntiLagUpdateAMD` after one OFF update.
+- **Is this Anti-Lag 2?** Yes. Anti-Lag 1 is driver-side and needs no game code; Anti-Lag 2 is the game-integrated
+  API, and `VK_AMD_anti_lag` *is* its Vulkan form: the game calls `vkAntiLagUpdateAMD` with an INPUT marker before it
+  samples input and a PRESENT marker when the frame's work is queued, with a frame index. That is what the renderer
+  does (`AntiLagMarkers`), so the driver can sleep the CPU exactly where input is read.
+- **Where the extension comes from** (checked on Mesa 26.3.1 / RADV, RX 7900 XTX): RADV exposes `VK_AMD_anti_lag`
+  natively (`radv_AntiLagUpdateAMD`, built on the shared `vk_frame_pacer`). Mesa 26.2 and older provided it through the
+  implicit layer `VK_LAYER_MESA_anti_lag` (needs `ENABLE_LAYER_MESA_ANTI_LAG=1`); that layer no longer exists in 26.3,
+  and `createInstance` still requests it by name when a loader lists it. AMD's proprietary driver exposes the extension
+  itself.
+- **How the driver counts**: by `vkQueuePresentKHR`, not by our markers. RADV 26.3: each present opens a frame
+  (8-slot ring), the submits until the next present belong to it, finished frames are evaluated at each INPUT (frame
+  time + queuing delay -> sleep deadline); when the ring is full it just stops timing (no crash). It ignores the
+  PRESENT stage and `frameIndex`. The 26.2 layer took a ring slot per present, freed only by INPUT, and wrote through
+  NULL when presents outran INPUTs (SIGSEGV in `anti_lag_QueuePresentKHR`).
+- **Markers**: `Renderer::beginInput()` (INPUT stage) runs in ou-game's loop right before `SDL_PollEvent`, so the wait
+  comes before input is read. PRESENT is sent in `present()` on the render thread after the frame's submits. Sequencing
+  lives in `src/render/vk/AntiLag.hpp` (`AntiLagMarkers`, tested by `ou_anti_lag_tests` against a model of the 26.2
+  layer's ring, the strictest accounting).
+- **One INPUT per present loop turn**: present loops nested in one main-loop iteration (in-engine cinematics, the
+  loading screen) never call `beginInput()`, so `present()` sends an INPUT of its own for any present that has none;
+  every present is covered by an INPUT.
+- **Frame generation**: stays ON with Anti-Lag. The frame's INPUT/PRESENT pair covers both of its presents (generated
+  image, then the real one), so a driver sees at most two presents per INPUT: within the ring on every driver. With
+  RADV 26.3 the generated present opens a frame with no submits; it measures no frame time (ignored) and only pulls the
+  queuing-delay estimate toward zero, i.e. slightly earlier sleeps, never a crash. The present thread presents behind the render
+  thread's next submits, so a driver frame can mix two renderer frames; the pacer averages them out.
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
