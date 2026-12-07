@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Cutscenes and gameplay honour a `terraingroup` SetEnabled(false) in the render scene too: 001_pro_corridor no longer shows the rubble pile (render terrain 12029 of l3_main_bedroom) from frame 0, the stairs show as in tru.exe. `--cine-shots` also works with `--chapter`.
+
 ## [0.65.0] - 2026-12-06
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

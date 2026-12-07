@@ -277,6 +277,14 @@ corridor, the rubble actor flying; "My god!"), 060_med_natla frames 130 ("Damn, 
 300 (Lara with the headset in l4_ballcourt, "Zip, I have everything I need to get Thor's hammer."). Faces of co_*
 characters render green (material path, not the poses).
 
+Sweep note (CineLook15, tru.exe Wine frames vs ours, 001_pro_corridor): [O] the original shows the corridor stairs
+until the explosion (frame ~91); ours drew l3_main_bedroom's rubble-pile terrain (render section 12029, cell
+terrainData group 1) from frame 0. The cinematic_object script (4483) runs `terraingroup` SetEnabled(false) before
+the stream; the render side now skips terrain sections of a disabled group (`World::terrainDrawn`, cells'
+`{ref,0,1,TerrainGroup*}` array parsed into `Unit::terrainGroupOf`). Still open [U]: the original's large yellow
+fireball/debris/smoke at frames ~91-138 (ours: small flames), a soft shadow under Lara, and the pile after ~140
+(ours shows stairs behind Lara where tru.exe shows rubble; not resolved whether actor 4490 or terrain re-enable).
+
 ## 7. Tests (`tests/test_cine.cpp`)
 
 Synthetic: header fields, run-length decode of every value, out-of-sequence frames, every truncation (throws, or a

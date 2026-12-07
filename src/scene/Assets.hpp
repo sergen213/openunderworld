@@ -5,6 +5,8 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
@@ -273,6 +275,15 @@ struct MeshData {
     // (any transform), so backends keep one GPU copy while uploads list it (Renderer::upload). 0 = none.
     uint64_t key = 0;
 };
+
+// The render terrain section id a terrain mesh came from ("<drm>#section 12029 terrain vb 0"), 0 for any other mesh.
+inline uint32_t terrainSection(const MeshData& m) {
+    const auto at = m.origin.find("#section ");
+    if (at == std::string::npos) return 0;
+    char* end = nullptr;
+    const auto id = std::strtoul(m.origin.c_str() + at + 9, &end, 10);
+    return std::strncmp(end, " terrain", 8) == 0 ? uint32_t(id) : 0;
+}
 
 // A light's sphere reaches a box {min xyz, max xyz} (terrain leaf light test, MeshData::lightBoxes).
 inline bool sphereTouchesBox(const float c[3], float r, const std::array<float, 6>& b) {

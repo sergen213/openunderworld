@@ -958,7 +958,7 @@ struct StreamedScene {
     std::vector<ou::scene::Light> fixtureLights;       // EffectsView::fixtures: appended to the environment lights
     uint64_t fixtureKey = 0;                           // EffectsView::fixtureKey when they were taken
     BikeIndices bikeIndices;
-    uint64_t version = ~0ull, enemyVersion = ~0ull, lightsVersion = ~0ull, visibilityVersion = ~0ull;
+    uint64_t version = ~0ull, enemyVersion = ~0ull, lightsVersion = ~0ull, visibilityVersion = ~0ull, terrainVersion = ~0ull;
     uint64_t bornVersion = ~0ull; // World::bornVersion(): treasures out of their broken urns
     uint32_t hiddenGroups = 0; // World::laraHiddenGroups() the scene was built with
     std::string laraOutfit; // pc-w\<laraOutfit>.drm is in `lara` and rigs the world's pose skeleton
@@ -1076,7 +1076,13 @@ struct StreamedScene {
                           const std::string* unitName = nullptr) {
             const auto skelBase = int32_t(out.skeletons.size());
             out.skeletons.insert(out.skeletons.end(), s.skeletons.begin(), s.skeletons.end());
+            const ou::game::LoadedUnit* loaded = nullptr;
+            if (unitName)
+                for (const auto& x : w.units())
+                    if (x.data.name == *unitName) loaded = &x;
             for (const auto& src : s.meshes) {
+                if (loaded)
+                    if (const auto id = ou::scene::terrainSection(src); id && !w.terrainDrawn(*loaded, id)) continue; // a terrain group switched off
                 if (const auto at = src.origin.rfind(" @intro "); at != std::string::npos) {
                     const int32_t uid = std::atoi(src.origin.c_str() + at + 8);
                     if (enemyIntros.contains(uid) || hiddenIntros.contains(uid)) continue;
@@ -1196,6 +1202,7 @@ struct StreamedScene {
         enemyVersion = w.enemies().version();
         lightsVersion = w.lightsVersion();
         visibilityVersion = w.script().visibilityVersion();
+        terrainVersion = w.terrainVersion();
         bornVersion = w.bornVersion();
         return out;
     }
@@ -3430,6 +3437,14 @@ int main(int argc, char** argv) {
             };
         }
         v.musicVolume = float(menus.musicVolume) / 10, v.sfxVolume = float(menus.sfxVolume) / 10;
+        if (opt.cineShots > 0 && !opt.screenshot.empty()) { // --cine-shots: also for the cinematics a script starts
+            v.shots = opt.cineShots;
+            v.shot = [&](int frame, const ou::render::Image& img) {
+                auto p = opt.screenshot;
+                p.replace_filename(p.stem().string() + "-" + std::to_string(frame) + ".ppm");
+                if (writePpm(p, img)) std::fprintf(stderr, "ou-game: wrote %s\n", p.string().c_str());
+            };
+        }
         // The unit look and its fog (EffectsView::water, without the water look: the camera is not Lara's here), then the
         // time of day at the game time the cinematic starts (the fog set keeps the look's own colours: CineView::fogTint
         // tints the resolved fog once).
@@ -3454,14 +3469,6 @@ int main(int argc, char** argv) {
     if (!opt.cine.empty()) {
         auto v = cineView();
         v.maxFrames = opt.frames;
-        if (opt.cineShots > 0 && !opt.screenshot.empty()) {
-            v.shots = opt.cineShots;
-            v.shot = [&](int frame, const ou::render::Image& img) {
-                auto p = opt.screenshot;
-                p.replace_filename(p.stem().string() + "-" + std::to_string(frame) + ".ppm");
-                if (writePpm(p, img)) std::fprintf(stderr, "ou-game: wrote %s\n", p.string().c_str());
-            };
-        }
         try {
             const auto r = ou::app::playCinematic(opt.cine, v);
             if (r.lastImage && !opt.screenshot.empty()) {
@@ -3935,6 +3942,7 @@ int main(int argc, char** argv) {
         if (streamed.updateSky(*bigfile, *world, warnings)) streamed.version = ~0ull; // a new dome: rebuild
         if (world->unitsVersion() != streamed.version || world->enemies().version() != streamed.enemyVersion ||
             world->lightsVersion() != streamed.lightsVersion || world->script().visibilityVersion() != streamed.visibilityVersion ||
+            world->terrainVersion() != streamed.terrainVersion ||
             world->bornVersion() != streamed.bornVersion ||
             world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey) {
             // streamed in/out, loaded, respawned or enemies spawned: new render scene
