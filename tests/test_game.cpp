@@ -77,10 +77,10 @@ game::AnimLibrary syntheticAnims() {
     a.clips["ng_sprint_to_exhaust"] = rootClip(17, 49.3f); // 0.567 s
     a.clips["ng_run_exhaust"] = rootClip(20, 42.47f);      // 0.667 s
     a.clips["ledgeb_idle"] = rootClip(15, 0);
-    anim::Clip shimmy = rootClip(21, 0);        // ledgeb_right: root moves model -X (Lara's right)
+    anim::Clip shimmy = rootClip(21, 0);        // ledgeb_right_3: root moves model -X (Lara's right)
     shimmy.tracks[0][anim::TransX].clear();
     for (int i = 0; i < 21; ++i) shimmy.tracks[0][anim::TransX].push_back(-9.8f * float(i + 1));
-    a.clips["ledgeb_right"] = shimmy;
+    a.clips["ledgeb_right_3"] = shimmy;
     anim::Clip climbOut = rootClip(47, 0);     // swim_climbout: root ends 308.7 forward, 172.8 up
     for (int i = 0; i < 47; ++i) {
         climbOut.tracks[0][anim::TransY].push_back(-308.7f * float(i) / 46);
@@ -4660,6 +4660,37 @@ TEST(GameReal, PillarAttachRoundUpSlideOff) {
     for (size_t i = 0; i < loop.size(); ++i) EXPECT_NEAR(loop[i], i < 3 ? 10.0f : 15.0f, 0.01f) << i;
     EXPECT_EQ(s.state, State::Idle);
     EXPECT_NEAR(s.pos.z, 0, 0.1);
+}
+
+// Faster on a pillar (chart S1197, T1980; node 202): Interact with the stick up plays pillar_climb_up_fast_init then
+// pillar_climb_up_fast (150.6 + 457 up in 5 + 16 frames, lara.drm), a press too near the top is an ordinary climb.
+TEST(GameReal, PillarClimbsFasterWithInteract) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    for (const float top : {1600.0f, 600.0f}) {
+        CollisionMesh m;
+        addFloor(m, -2000, -2000, 2000, 2000, 0);
+        m.markup.push_back({15, 1, {{400, 0, top}, {400, 0, 0}}});
+        auto w = climbWorld(std::move(m), {300, 0, 0});
+        const auto& s = w->player().state();
+        w->tick(forward());
+        ASSERT_EQ(s.state, State::Pillar);
+        for (int i = 0; i < 120 && s.clip != "pillar_idle"; ++i) w->tick({});
+        ASSERT_EQ(s.clip, "pillar_idle");
+        const float z0 = s.pos.z;
+        Actions up = forward();
+        up.interact = true;
+        w->tick(up);
+        const bool fast = s.clip == "pillar_climb_up_fast_init";
+        EXPECT_EQ(fast, top > 1000) << s.clip;
+        bool sawFast = false;
+        for (int i = 0; i < 200 && (s.clip == "pillar_climb_up_fast_init" || s.clip == "pillar_climb_up_fast" || s.clip == "pillar_climb_up"); ++i) {
+            sawFast |= s.clip == "pillar_climb_up_fast";
+            w->tick(Actions{});
+        }
+        EXPECT_EQ(sawFast, top > 1000);
+        if (fast) EXPECT_NEAR(s.pos.z - z0, 150.6f + 457.0f, 40.0f);
+        else EXPECT_LT(s.pos.z - z0, 260.0f); // one ordinary climb_up
+    }
 }
 
 // Pillar jumps (state S1213): the stick's angle from straight out picks the clip, she leaves along the stick at query
@@ -9973,14 +10004,16 @@ TEST(GameReal, TempleJumpHoldStickBackAndSprintJump) {
     EXPECT_NEAR(sprint.dist, tap.dist, 5);
 }
 
-// Hand over hand faster: Interact pressed while shimmying plays one ledgeb_right_hustle (chart S441 / S442: 371 aside in
-// 0.57 s against the shimmy's 196 in 0.70 s), mirrored to the left; pressed again from its frame 8 on it starts over,
-// earlier presses and presses without the stick do nothing; its end is the shimmy again.
+// Hand over hand faster: Interact pressed while shimmying plays one ledgeb_right_hustle2 (chart S441 / S442, request 34:
+// 384 aside in 0.6 s against the shimmy's 200 in 0.73 s), mirrored to the left (the left shimmy, S432, is ledgeb_right_3
+// mirrored too, not played backwards). A press in the clip's last 8 frames (T621 / T624, cond 0xD7) waits for the clip's
+// end and starts the move over then; earlier presses and presses without the stick do nothing; the stick reversed in the
+// move turns her round at once (T548); with no further press the clip's end is the shimmy again.
 TEST(Game, ShimmyHustleWithInteract) {
     game::AnimLibrary anims = syntheticAnims();
-    anim::Clip hustle = rootClip(17, 0);
-    for (int i = 0; i < 17; ++i) hustle.tracks[0][anim::TransX].push_back(-371.3f * float(i + 1) / 17);
-    anims.clips["ledgeb_right_hustle"] = hustle;
+    anim::Clip hustle = rootClip(18, 0);
+    for (int i = 0; i < 18; ++i) hustle.tracks[0][anim::TransX].push_back(-384.6f * float(i + 1) / 18);
+    anims.clips["ledgeb_right_hustle2"] = hustle;
     const auto tuning = game::defaultTuning();
     const float ledgeZ = anims.hangHandOffset.z + tuning.jumpVz * tuning.jumpVz / (2 * tuning.gravity) * 0.6f;
     CollisionMesh m;
@@ -10001,36 +10034,46 @@ TEST(Game, ShimmyHustleWithInteract) {
     EXPECT_EQ(s.clip, "ledgeb_idle");
     for (int i = 0; i < 30; ++i) w.tick(right);
     ASSERT_EQ(s.state, State::Shimmy);
+    EXPECT_EQ(s.clip, "ledgeb_right_3");
     const float y0 = s.pos.y;
     w.tick(rightE);
-    EXPECT_EQ(s.clip, "ledgeb_right_hustle");
+    EXPECT_EQ(s.clip, "ledgeb_right_hustle2");
     EXPECT_FALSE(s.mirror);
-    for (int i = 0; i < 5; ++i) w.tick(right);
-    const double t5 = s.clipTime;
-    w.tick(rightE); // frame 3: too early to start over
-    EXPECT_GT(s.clipTime, t5);
-    int ticks = 7;
-    for (; ticks < 60 && s.clip == "ledgeb_right_hustle"; ++ticks) w.tick(right);
-    EXPECT_EQ(s.clip, "ledgeb_right");
+    for (int i = 0; i < 3; ++i) w.tick(right);
+    w.tick(rightE); // frame 2 of 18: far too early, nothing is queued
+    EXPECT_FALSE(s.fastAgain);
+    while (s.clipTime * 30.0 < 10.0) w.tick(right); // 8 frames left
+    const uint32_t serial = s.clipSerial;
+    w.tick(rightE); // inside the last 8 frames: queued, the clip is not restarted by the press
+    EXPECT_TRUE(s.fastAgain);
+    EXPECT_EQ(s.clipSerial, serial);
+    double last = s.clipTime;
+    int ticks = 0;
+    for (; ticks < 60 && s.clipSerial == serial; ++ticks) last = s.clipTime, w.tick(right);
+    EXPECT_EQ(s.clip, "ledgeb_right_hustle2"); // started over exactly when the clip ended
+    EXPECT_GE(last * 30.0, 17.0);
+    EXPECT_LT(s.clipTime * 30.0, 1.0);
+    EXPECT_FALSE(s.fastAgain);
+    for (int i = 0; i < 40 && s.clip == "ledgeb_right_hustle2"; ++i) w.tick(right); // no more presses: the shimmy again
+    EXPECT_EQ(s.clip, "ledgeb_right_3");
     EXPECT_EQ(s.state, State::Shimmy);
-    EXPECT_NEAR(ticks, (17 - 3) * 2, 3);            // from the request's start frame 3 to the clip's end
-    EXPECT_NEAR(y0 - s.pos.y, 371.3f * 14 / 17, 25); // to her right = -Y facing +X
-    // pressed again from frame 8 on: the move starts over
+    EXPECT_NEAR(y0 - s.pos.y, 2 * 384.6f, 40); // two whole moves, started over exactly at the end
+    // reversed in the move: round at once, the move is not played out
     w.tick(rightE);
-    ASSERT_EQ(s.clip, "ledgeb_right_hustle");
-    for (int i = 0; i < 12; ++i) w.tick(right); // frame 3 + 6.5
-    const double before = s.clipTime;
-    w.tick(rightE);
-    EXPECT_LT(s.clipTime, before);
-    for (int i = 0; i < 40; ++i) w.tick(right);
+    ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+    for (int i = 0; i < 4; ++i) w.tick(right);
+    w.tick(left);
+    EXPECT_EQ(s.clip, "ledgeb_right_3");
+    EXPECT_TRUE(s.mirror);
+    EXPECT_EQ(s.clipRate, 1.0f); // mirrored forward, not backwards
     // to the left: the mirrored clip
     for (int i = 0; i < 10; ++i) w.tick({});
     const float y1 = s.pos.y;
     for (int i = 0; i < 6; ++i) w.tick(left);
     w.tick(leftE);
-    EXPECT_EQ(s.clip, "ledgeb_right_hustle");
+    EXPECT_EQ(s.clip, "ledgeb_right_hustle2");
     EXPECT_TRUE(s.mirror);
-    for (int i = 0; i < 40 && s.clip == "ledgeb_right_hustle"; ++i) w.tick(left);
+    for (int i = 0; i < 40 && s.clip == "ledgeb_right_hustle2"; ++i) w.tick(left);
     EXPECT_GT(s.pos.y - y1, 300);
 }
 
@@ -10058,7 +10101,7 @@ TEST(GameReal, TempleShimmyHustle) {
             Actions a = fixedCamera(w, right, 0);
             a.interact = hustle && i % 20 >= 10 && i % 20 < 14; // a tap every third of a second
             w.tick(a);
-            seen |= s.clip == "ledgeb_right_hustle";
+            seen |= s.clip == "ledgeb_right_hustle2";
             ASSERT_TRUE(s.state == State::Shimmy || s.state == State::Hang);
         }
         EXPECT_EQ(seen, hustle);

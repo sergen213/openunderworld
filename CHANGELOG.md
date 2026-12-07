@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: shimmying left along a ledge no longer plays the right-hand clip backwards, which crossed Lara's arms and made
+  the hands swap on every step; the left shimmy is the right one mirrored, as in the original, and pressing E (the fast
+  hand-over-hand move) plays the original's own clip for it (`ledgeb_right_hustle2`) from its first frame instead of one
+  cut short by three frames.
+- Fixed: pressing E again during the fast ledge or ladder move no longer cuts the move off in the middle. The press is
+  held for the move's last 8 (ledge) / 10 (ladder) frames and the move starts over when it ends; earlier presses do nothing.
+- Added: E with the stick up on a pillar climbs fast (the original's `pillar_climb_up_fast_init` and `_fast` clips).
+
 ## [0.67.2] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

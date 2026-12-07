@@ -135,7 +135,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"NG_InAir_Feet_Forward_stage1", 5, 1}, {"NG_InAir_Feet_Forward_stage2", 3, 3}, {"NG_InAir_Feet_Forward_stage3", 5, 1},
         {"ng_generic_land_forwards", 3, 3}, {"ng_running_land", 2, 1}, {"ng_land_hard", 2, 2}, {"ng_land_rolling", 4, 4},
         {"ng_running_land_stumble", 3, 3}, {"ledgeb_attach_M", 4, 4}, {"ledgeb_idle", 8, 4},
-        {"ledgeb_right", 3, 3}, {"ledgeb_right_hustle", 3, 3}, {"ledgeb_climbupflair", 5, 5}, {"ladder_climb_up_fast", 3, 3}, {"ledgeb_climbup_fast", 6, 6}, {"swim_surfacedive", 4, 1}, {"swim_surface", 6, 12},
+        {"ledgeb_right_3", 3, 3}, {"ledgeb_right_hustle2", 3, 3}, {"ledgeb_climbupflair", 5, 5}, {"ladder_climb_up_fast", 3, 3}, {"ledgeb_climbup_fast", 6, 6}, {"swim_surfacedive", 4, 1}, {"swim_surface", 6, 12},
         {"swim_climbout", 12, 6}, {"swim_climbout_A", 4, 1}, {"swim_climbout_B", 2, 2}, {"swim_climbout_C", 4, 8}, {"swim_sub", 6, 8}, {"swim_sub_up", 6, 8}, {"swim_sub_down", 6, 8},
         {"swim_surfaceidle", 8, 6}, {"swim_jump_land", 6, 6}, {"swim_submerged_idle", 10, 10},
         // surface stroke (request 881), swim sprint (896, 934) and its exhaustion (880, 921)
@@ -191,7 +191,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ledgeb_convex_jump_back_antic", 10, 1},
         // pillars: requests 621 (attach_M), 617, 616, 632, 626, 624, 633, 634, 635, 630, 631, 629, 639, 640, 636, 638
         {"pillar_attach_M", 3, 3}, {"pillar_attach_ground", 3, 1}, {"pillar_attach_perch", 3, 3}, {"pillar_idle", 4, 4},
-        {"pillar_climb_up", 3, 1}, {"pillar_climb_right", 3, 3}, {"pillar_slide_down_start", 3, 3}, {"pillar_slide_down", 3, 3},
+        {"pillar_climb_up", 3, 1}, {"pillar_climb_up_fast_init", 3, 1}, {"pillar_climb_up_fast", 1, 1}, {"pillar_climb_right", 3, 3}, {"pillar_slide_down_start", 3, 3}, {"pillar_slide_down", 3, 3},
         {"pillar_slide_down_stop", 3, 2}, {"pillar_detach_perch", 3, 1}, {"pillar_detach_ground", 1, 1},
         {"pillar_detach_drop", 3, 1}, {"pillar_jump_back", 3, 3}, {"pillar_jump_forward", 3, 3},
         {"pillar_jump_right", 3, 1}, {"pillar_jump_back_45R", 3, 3},
@@ -234,10 +234,12 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     // negative lead cut to 0: the 0x4428A0 AnimLayer_PlayPattern branch that starts a fresh crossfade), and the wall jump's clips keep the
     // negative lead: wall_jump_attach_air (4 / 1, 3 frames) and wall_jump_jump_back (2 / 1, 5 frames) take 6 frames each,
     // held at their first frame meanwhile (which branch a request takes is [U]; the two cases are as measured). Applied
-    // to the take-off, run start and wall jump clips; the other rows still start at the +0x1A frame [I].
+    // to the take-off, run start, wall jump and hustle clips; the other rows still start at the +0x1A frame [I].
     struct Lead { std::string_view name; bool hold; };
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", false}, {"ng_run_start", false},
-                                     {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false}};
+                                     {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
+                                     {"ledgeb_right_hustle2", false}, {"ladder_climb_up_fast", false}, {"pillar_climb_up_fast", false},
+                                     {"pillar_climb_up_fast_init", false}}; // hustle: Wine hang_hustle_left S441 36 ticks = the whole 18 frames
     for (const auto& l : kLead)
         if (l.name == to) r.start = l.hold ? r.start - r.blend : std::max(0, r.start - r.blend);
     return {float(r.blend) / 30.0f, double(r.start) / 30.0};
@@ -285,7 +287,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ng_idle", "ng_walk", "ng_run_start", "ng_run", "ng_running_stop", "ng_turn_center",
     "ng_standing_jump", "ng_running_jump_forwards", "NG_InAir_Feet_Forward_stage1_standing",
     "NG_InAir_Feet_Forward_stage1", "NG_InAir_Feet_Forward_stage2", "NG_InAir_Feet_Forward_stage3",
-    "ng_generic_land_forwards", "ng_running_land", "ledgeb_attach_M", "ledgeb_idle", "ledgeb_right",
+    "ng_generic_land_forwards", "ng_running_land", "ledgeb_attach_M", "ledgeb_idle", "ledgeb_right_3",
     "ledgeb_climbup_fast", "hurdle_low_onto", "hurdle_low_onto_100", "hurdle_onto",
     // obstacles (Player::tryHurdle / tryHurdleDown): lara.drm anim requests 127-141, 147-149 (blend spaces)
     "hurdle_ground_attach_low_50", "hurdle_ground_attach_low_100", "hurdle_ground_attach_mid_100",
@@ -327,7 +329,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "slope_transitionto", "slope_landfront", "slope_slide_stumble_off", "slope_slide_off_to_ledgeb", // slides (Player.cpp State::Slide)
     "sprint_loop", "ng_sprint_to_exhaust", "ng_run_exhaust", "ng_roll_front_sprinting", // sprint (Player::tick)
     "ng_land_hard", "ng_land_rolling", "ng_running_land_stumble", // landings by fall height / Crouch (Player::land)
-    "ledgeb_climbupflair", "ledgeb_right_hustle", "ladder_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
+    "ledgeb_climbupflair", "ledgeb_right_hustle2", "ladder_climb_up_fast", "pillar_climb_up_fast_init", "pillar_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
     "thor_engage", "thor_idle", "thor_disengage", "thor_forward", "thor_backward", "thor_left", "thor_right", // push / pull records
