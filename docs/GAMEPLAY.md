@@ -4720,7 +4720,13 @@ No side-by-side comparison with the original game was made.
   333 / 267 / 67 ms. The cause of the earlier 133 / 67 / 33 ms: a request's clip starts at (start − blend) frames
   (tru.exe 0x441FB0 AnimLayer_StartClip, docs/formats/ANIMATION.md "Transitions"), not at its start frame; `clipBlend` applies that to the
   take-off, run start (`ng_run_start` from frame 2) and wall jump clips. The other clips still start at their +0x1A
-  frame [I]: each move's timing would shift with the rule and wants its own measurement.
+  frame [I]: each move's timing would shift with the rule and wants its own measurement. Measured since (Wine chart corpus,
+  state length in 60 Hz ticks against the clip's frames): `ng_running_stop` 33 ticks = 17 frames (from frame 4: 26), `ng_generic_land_forwards` 44 =
+  22 (from 3: 38), `ng_land_hard` 66 = 32.96 (from 2: 62), `ng_roll_front` 53 for 25 (from 1: 48), `ng_running_land` up to 42 for 20 (from 1: 38):
+  these five now start at frame 0 as well. 0x4428A0 AnimLayer_PlayPattern [O, decompiled]: with the layer's crossfade idle (+0xA4 weight 0, or a crossfade
+  just set up) `start -= blend` and a negative start is cut to 0; a request landing mid-crossfade passes `blend` to 0x441FB0 and starts at
+  start - blend uncut (the wall jump's held clips). Which requests land mid-crossfade is [U], so the unmeasured clips (`ng_land_rolling`,
+  `ng_running_land_stumble`, crouch, slope) keep +0x1A.
 - The original has no longer jump from a sprint and none from holding Jump on flat ground: a jump out of the sprint
   and one with Jump held 1 s are the running jump's flight (65.83 forward + 42.53 up a frame, 987 long, apex 158.0)
   [O-runtime, `openunderworld-work/jumpfid/sprint.txt`, `hold_run.txt`]; ours does the same.

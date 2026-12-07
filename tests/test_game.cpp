@@ -2018,7 +2018,7 @@ TEST(Game, CrouchUnderSlabAndRoll) {
     ASSERT_EQ(s.state, State::Roll);
     const float x = s.pos.x;
     for (int i = 0; i < 49; ++i) w->tick(forward());
-    EXPECT_NEAR(s.pos.x - x, 45.5f * 30 * 50 / 60.0f, 50); // ng_roll_front root motion
+    EXPECT_NEAR(s.pos.x - x, 1136.6f, 90); // ng_roll_front root motion, the whole clip from its first frame (Wine S7: 53 ticks = 25 frames)
     w->tick(forward());
     EXPECT_EQ(s.state, State::Run);
 }
@@ -10224,7 +10224,7 @@ TEST(Game, RunStopsOnTheSpotOrSlides) {
     EXPECT_NEAR(stop(20, false, &st), 0, 1); // 10 frames into the loop
     EXPECT_EQ(st, State::Idle);
     EXPECT_NEAR(stop(29, false, &st), 0, 1);
-    EXPECT_NEAR(stop(40, false, &st), 223 * 13 / 17.0f, 30); // from the request's start frame 4
+    EXPECT_NEAR(stop(40, false, &st), 223, 30); // ng_running_stop's whole 17 frames (Wine S57: 33 ticks)
     EXPECT_EQ(st, State::Stop);
     EXPECT_NEAR(stop(120, true, &st), 0, 1); // out of the sprint, however long
     EXPECT_EQ(st, State::Idle);
@@ -11954,4 +11954,12 @@ TEST(GameReal, ClimbPoseDiceHoldStances) {
         for (int st = 0; st < 5; ++st) std::printf("  %s %.0f/%.0f", names[st], sum[t][st][0] / std::max(1, count[t]), sum[t][st][1] / std::max(1, count[t]));
         std::printf("\n");
     }
+}
+
+// A request's clip starts at (start - blend), cut at 0 (tru.exe 0x4428A0 / 0x441FB0); the landing, stop and roll clips whose Wine state lengths equal
+// the whole clip (W/chart/wine S57 33 ticks, S1279 44, S1281 66, S7 53) start at their first frame.
+TEST(Game, MeasuredGroundClipsStartAtTheirFirstFrame) {
+    for (const char* n : {"ng_running_stop", "ng_generic_land_forwards", "ng_land_hard", "ng_roll_front", "ng_running_land"})
+        EXPECT_EQ(game::clipBlend("ng_run", n).startSeconds, 0.0) << n;
+    EXPECT_GT(game::clipBlend("ng_run", "ng_land_rolling").startSeconds, 0.0); // not measured: still at +0x1A
 }

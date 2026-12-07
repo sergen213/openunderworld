@@ -6,6 +6,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Landings, the running stop and the forward roll now play from their first frame, as the original does: its state lengths
+  (stop 33 ticks, landing 44, hard landing 66, roll 53) equal the whole clips, not the clips from their later "start" frame.
+  The other ground clips keep their old start; the same rule is decoded for every request in `0x4428A0` but only these were measured.
+
 ## [0.68.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
