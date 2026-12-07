@@ -13,6 +13,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Fixed: pressing E again during the fast ledge or ladder move no longer cuts the move off in the middle. The press is
   held for the move's last 8 (ledge) / 10 (ladder) frames and the move starts over when it ends; earlier presses do nothing.
 - Added: E with the stick up on a pillar climbs fast (the original's `pillar_climb_up_fast_init` and `_fast` clips).
+- Fixed: falling past free-climb rock handholds that sit beside a ledge no longer fails to catch the rock; the ledge only wins
+  when Lara can actually still grab it.
 
 ## [0.67.2] - 2026-12-07
 

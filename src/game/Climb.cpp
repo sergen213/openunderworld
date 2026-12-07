@@ -144,7 +144,13 @@ bool Player::tryClimb(bool fromAir) {
                 if (len2 < 1e-4f) continue;
                 const float u = std::clamp(glm::dot(xy(hand - p0), seg) / len2, 0.0f, 1.0f);
                 const vec3 q = glm::mix(p0, p1, u);
-                if (glm::length(xy(hand - q)) < 300.0f && std::abs(q.z - hand.z) < 600.0f) return false;
+                // only a ledge tryGrab can still take on this fall: still below her hands' height, in its reach and
+                // in front of her (Wine cc_dice_attach: a DICE hold beside ledge 45 attaches from 165 out)
+                const vec2 dir = seg / std::sqrt(len2), n0(-dir.y, dir.x);
+                const vec2 out = glm::dot(xy(s_.pos - q), n0) < 0 ? -n0 : n0;
+                if (hand.z >= q.z - t_.grabWindow && hand.z - q.z < 600.0f && glm::dot(xy(hand - q), -out) >= -t_.grabReach &&
+                    std::abs(glm::dot(xy(hand - q), dir)) <= t_.grabReach && glm::dot(xy(forward()), -out) >= 0.5f)
+                    return false;
             }
         }
     }

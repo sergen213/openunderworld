@@ -195,3 +195,14 @@ TEST(ClimbTraversalReal, LadderFastClimbQueuesToTheClipsEnd) {
     for (int i = 0; i < 60 && s.clip == "ladder_climb_up_fast"; ++i) w.tick(fwd());
     EXPECT_NEAR(s.pos.z - z0, 2 * 4 * 110.619f, 60); // two moves of four rungs each
 }
+
+// l2_cliffclimb: a fall past DICE holds that sit beside ledge 45 (Wine cc_dice_attach: the original air-attaches onto the
+// rock; a ledge no tryGrab could take must not veto it).
+TEST(ClimbTraversalReal, FallingBesideALedgeStillAttachesToTheRock) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_cliffclimb", {{-24532.14f, -3082.63f, 2335.41f}, glm::radians(36.48f)});
+    const auto& s = w.player().state();
+    for (int t = 0; t < 40 && s.state != State::Climb; ++t) w.tick({});
+    EXPECT_EQ(s.state, State::Climb);
+}
