@@ -4,6 +4,7 @@
 #include "cdc/Cdc.hpp"
 #include "collision/Collision.hpp"
 #include "engine/FrameClock.hpp"
+#include "game/Chart.hpp"
 
 #include <gtest/gtest.h>
 
@@ -248,4 +249,39 @@ TEST(ClimbTraversalReal, SideJumpFromAShimmyCatchesTheLedgesFarEnd) {
         EXPECT_EQ(s.ledge, ledge);
         EXPECT_GT(std::abs(s.pos.x - from.x), 400.0f) << "carried toward the far end";
     }
+}
+
+// Chart drive, Wine ledge/hang_jump_right (bedroom ledge 973, Right held 100.., Jump 112..118 at the ledge's -x end): the side leap's
+// launch is along the ledge (-2123.9, 0.0), as measured; the take-off clip has turned her and moved her root by then, and the
+// launch used to read her root's offset from the grip, sending the leap 23 degrees aside.
+TEST(ClimbTraversalReal, DriveSideLeapLaunchesAlongTheLedge) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l3_main_bedroom", {{-8482.95f, -4330.0f, 243.79f}, glm::radians(-90.0f)});
+    game::chart::Shadow shadow(bf, std::nullopt, false, true);
+    w.setPlayerDriver(shadow.driver());
+    const auto& s = w.player().state();
+    const auto step = [&](Actions a) {
+        w.tick(a);
+        shadow.tick(w, a);
+    };
+    for (int t = 0; t < 180; ++t) step({}); // the case's settle
+    glm::vec2 launch(0);
+    State prev = s.state;
+    for (int t = 0; t < 200; ++t) {
+        Actions a;
+        a.jump = (t >= 10 && t < 14) || (t >= 112 && t < 118);
+        if (t >= 100) {
+            const float d = w.camera().yaw - glm::radians(-90.0f);
+            a.move = {std::cos(d), -std::sin(d)};
+        }
+        step(a);
+        if (t >= 112 && s.state == State::HangJump && glm::length(glm::vec2(s.vel)) > 1000 && launch == glm::vec2(0)) launch = glm::vec2(s.vel);
+        prev = s.state;
+        if (std::getenv("CT_LOG") && t >= 96) std::printf("L %d %s %s vel %.0f %.0f %.0f pos %.0f %.0f %.0f\n", t, std::string(game::stateName(s.state)).c_str(), s.clip.c_str(), s.vel.x, s.vel.y, s.vel.z, s.pos.x, s.pos.y, s.pos.z);
+    }
+    (void)prev;
+    ASSERT_GT(glm::length(launch), 1000.0f) << "the leap launched";
+    EXPECT_NEAR(launch.x, -2124.0f, 15.0f);
+    EXPECT_NEAR(launch.y, 0.0f, 15.0f);
 }
