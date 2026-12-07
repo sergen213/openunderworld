@@ -855,6 +855,10 @@ void World::collectPickups(bool pressed) {
     }
 }
 
+void World::cinematicStreamEvent(uint32_t id) {
+    if (playingCinematic_) script_.cinematicEvent(playingCinematic_, id);
+}
+
 void World::checkLevelEnd() {
     const auto events = script_.events(); // copy: the cinematic events' handlers add events
     std::set<int32_t> done; // two scripts may activate one cinematic in a tick (l1_seatop's 5789 instances -> 997)
@@ -865,7 +869,7 @@ void World::checkLevelEnd() {
         const auto next = nextChapter(chapter, end->second.chapters);
         const std::string stream = end->second.stream;
         script_.cinematicEvent(e.target, 0);
-        if (!stream.empty() && onCinematic) onCinematic(stream, next.has_value());
+        if (!stream.empty() && onCinematic) playingCinematic_ = e.target, onCinematic(stream, next.has_value()), playingCinematic_ = 0;
         if (!stream.empty() && !next) placeAfterCinematic(stream);
         script_.cinematicEvent(e.target, 1);
         for (const int32_t bike : script_.takeMounts()) mountBike(bike);

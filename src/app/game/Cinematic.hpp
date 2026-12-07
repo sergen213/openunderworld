@@ -55,6 +55,8 @@ struct CineView {
     // The game's screen wipe (globaleffect FadeOut / FadeIn) keeps running under the cutscene: called each frame with the game seconds since
     // the last one, returns the wipe (0 clear, 1 black) to draw over it. Null: none.
     std::function<float(double seconds)> fade;
+    // The stream reached a scripted event (kStreamEvents): the game sends it to the cinematic_object that plays it (World::cinematicStreamEvent). Null: none.
+    std::function<void(uint32_t id)> streamEvent;
 };
 
 struct CineResult {

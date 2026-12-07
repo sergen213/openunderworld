@@ -4913,6 +4913,24 @@ TEST(GameReal, TerrainGroupNativeUpdatesMergedCollision) {
     EXPECT_GT(w.lightsVersion(), 0u);
 }
 
+// 001_pro_corridor's cinematic_object (l3_main_bedroom 4483, script 12097): event 0 switches the rubble pile's terrain group off, the stream's event 8
+// (CineView::streamEvent at its cut to the pile shot) back on. Outside a playing stream World::cinematicStreamEvent does nothing.
+TEST(GameReal, PrologueCorridorRubbleGroupComesBackOnEvent8) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(game::UnitLoader([&](const std::string& name) { return game::loadUnitData(bf, name); }),
+                  "l3_main_bedroom", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.tick({});
+    ASSERT_EQ(w.collision().terrainGroupEnabled(0), true);
+    w.script().cinematicEvent(4483, 0);
+    EXPECT_EQ(w.collision().terrainGroupEnabled(0), false);
+    w.cinematicStreamEvent(8);
+    EXPECT_EQ(w.collision().terrainGroupEnabled(0), false) << "no stream is playing";
+    w.script().cinematicEvent(4483, 8);
+    EXPECT_EQ(w.collision().terrainGroupEnabled(0), true);
+}
+
 TEST(GameReal, RampUberCommandMovesCollision) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());

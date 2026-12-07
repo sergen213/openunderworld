@@ -1718,6 +1718,9 @@ public:
     // (src/app/game/Cinematic.*); unset = skipped. Afterwards World places Lara and the bikes where the stream leaves
     // them (its header tails, 0x455D90 CinematicHandler_PlaceInstancesAtTails).
     std::function<void(const std::string& cinematic, bool levelEnd)> onCinematic;
+    // A cinematic event the playing stream reaches (onCinematic's player calls it at the frame the stream names): runs the playing cinematic_object's
+    // vt 45 handler with `id` (the prologue corridor's event 8 switches its rubble terrain group back on). No-op when no script started the stream.
+    void cinematicStreamEvent(uint32_t id);
     // A level end leaves the chapter: called after its cinematic and its scripts' last events, right before
     // startChapter(next) builds the next one (tru.exe 0x5DF760 GAMELOOP_LevelChange -> 0x593D10 SOUND_StopAllWorldSounds stops every sound and the music there).
     std::function<void(int next)> onLevelChange;
@@ -2098,6 +2101,7 @@ private:
     struct CinematicEnd { std::string stream; std::vector<std::string> chapters; };
     std::vector<script::UnitRef> cinematicRefs_;
     std::map<int32_t, CinematicEnd> cinematicEnds_;
+    int32_t playingCinematic_ = 0; // the cinematic_object whose stream onCinematic is playing (checkLevelEnd), 0 = none
 
     collision::CollisionMesh col_;
     AnimLibrary anims_;
