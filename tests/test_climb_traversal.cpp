@@ -205,4 +205,47 @@ TEST(ClimbTraversalReal, FallingBesideALedgeStillAttachesToTheRock) {
     const auto& s = w.player().state();
     for (int t = 0; t < 40 && s.state != State::Climb; ++t) w.tick({});
     EXPECT_EQ(s.state, State::Climb);
+    EXPECT_EQ(s.climbHold, 9) << "the stance R hold (898) profile 45 meets, not the nearer stance B hold 5";
+}
+
+// l3_main_bedroom ledge 973 (Wine ledge/hang_jump_left: Left held along it, then Jump): the side jump out of a shimmy meets the
+// far end of the very ledge she hangs from (lara.drm profiles 7 / 8 keep the attached markup a candidate, +0x2C bit 0x10), 26 ticks
+// of flight and a catch there; before, ours found no target and leapt free off the end.
+TEST(ClimbTraversalReal, SideJumpFromAShimmyCatchesTheLedgesFarEnd) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const float way : {1.0f, -1.0f}) {
+        auto w = unitWorld(bf, "l3_main_bedroom", {{-8457.1f, -4330.0f, 239.02f}, glm::radians(-90.0f)});
+        const auto& s = w.player().state();
+        Actions jump;
+        jump.jump = true;
+        for (int t = 0; t < 200 && s.state != State::Hang; ++t) w.tick(t < 4 ? jump : Actions{});
+        ASSERT_EQ(s.state, State::Hang);
+        const int ledge = s.ledge;
+        for (int t = 0; t < 12; ++t) w.tick({});
+        w.restore(s, s.yaw, -0.25f);
+        const auto stick = [&](const game::World&, float x, float) {
+            Actions a;
+            const float d = w.camera().yaw - s.yaw;
+            a.move = {x * std::cos(d), -x * std::sin(d)};
+            return a;
+        };
+        for (int t = 0; t < 40 && s.state != State::Shimmy; ++t) w.tick(stick(w, way, 0));
+        ASSERT_EQ(s.state, State::Shimmy);
+        // far end x (the ledge's points -8432 .. -7579 less the 79 inset); the jump needs 553+ to it (kFar), so first walk the other way
+        const float farX = way < 0 ? -7658.0f : -8353.0f;
+        for (int t = 0; t < 400 && std::abs(s.pos.x - farX) < 640.0f; ++t) w.tick(stick(w, -way, 0));
+        for (int t = 0; t < 30; ++t) w.tick({});
+        for (int t = 0; t < 12; ++t) w.tick(stick(w, way, 0));
+        const vec3 from = s.pos;
+        Actions go = stick(w, way, 0);
+        go.jump = true;
+        w.tick(go);
+        EXPECT_EQ(s.state, State::HangJump) << "a target on the ledge's far end";
+        for (int t = 0; t < 200 && s.state == State::HangJump; ++t) w.tick({});
+        for (int t = 0; t < 60; ++t) w.tick({});
+        EXPECT_EQ(s.state, State::Hang) << "way " << way;
+        EXPECT_EQ(s.ledge, ledge);
+        EXPECT_GT(std::abs(s.pos.x - from.x), 400.0f) << "carried toward the far end";
+    }
 }

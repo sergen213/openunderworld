@@ -1,5 +1,6 @@
 // World: collision + Lara + follow camera on a fixed tick; Lara's clip set; level spawn.
 #include "game/Game.hpp"
+#include "game/Chart.hpp"
 
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
@@ -571,6 +572,8 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                             break;
                         }
         }
+    if (const auto charts = chart::loadCharts(bigfile))
+        if (auto p = chart::decodeProfile(*charts, 45)) lib.holdGrab = std::make_shared<const MarkupProfile>(std::move(*p));
     return lib;
 }
 

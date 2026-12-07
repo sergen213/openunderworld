@@ -170,6 +170,13 @@ bool Player::tryClimb(bool fromAir) {
         const float err = glm::length(a - (s_.pos + rotYaw(yawOf(xy(-n)), rootAt(*c, c->durationSeconds()))));
         if (err < bestErr) best = int32_t(i), bestErr = err;
     }
+    // The hold an air attach takes is the one lara.drm's profile 45 (the falling grab) meets from her pose, not the nearest by the
+    // attach clip's root (tru.exe under Wine, l2_cliffclimb cc_dice_attach: hold 9, a stance R hold whose attach clip has no root motion,
+    // over the nearer hold 5)
+    if (fromAir && anims_.holdGrab) {
+        const MarkupFound f = markupSearch(*anims_.holdGrab, false, s_.yaw, false);
+        if (f.target.markup >= 0 && isHold(col_.markup[size_t(f.target.markup)])) best = f.target.markup;
+    }
     if (best < 0) return false;
     const auto& m = col_.markup[size_t(best)];
     const bool bad = fromAir && badAttach(holdAnchor(m).z);

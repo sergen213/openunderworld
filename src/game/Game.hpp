@@ -76,6 +76,8 @@ struct Actions {
     bool fieldCamera = false; // held; the field camera view toggles on the press edge (T / pad d-pad down; "camera")
 };
 
+struct MarkupProfile;
+
 // ---- animations -------------------------------------------------------------------------------
 // Lara's clips the controller uses (the full mapping table is in docs/GAMEPLAY.md).
 struct AnimLibrary {
@@ -87,6 +89,8 @@ struct AnimLibrary {
     // Hands relative to the root hanging from a horizontal pole (HPole_idleHangPerp at t = 0).
     vec3 poleHandOffset{-3.4f, 17.0f, 619.4f};
     vec3 poleParaHandOffset{-0.8f, -16.0f, 609.6f}; // hanging along the pole (hpole_IdleHangPara at t = 0)
+    // lara.drm query profile 45 (decoded): the falling grab of a free-climb hold, Player::tryClimb's rule for which hold an air attach takes
+    std::shared_ptr<const MarkupProfile> holdGrab;
     anim::HairRig hair; // Lara's hair particles + constraints (anim::decodeHair); empty = rigid hair
     // Weapons (index = Weapon): stats (loadWeapon) and Lara's clips from each weapon's DRM (weaponClipNames), kept in
     // `clips` as "<object>:<clip>" (the DRMs reuse names). Defaults keep synthetic libraries usable without them.

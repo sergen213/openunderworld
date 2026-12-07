@@ -1742,6 +1742,7 @@ Player::JumpQuery Player::hangJumpQuery(int kind) const {
     } else {
         q.v = vec3(r * (70.80f * float(kind)), 34.77f), q.dir = r * float(kind), q.cone = glm::radians(45.0f);
         q.minDist = 553, q.classify = true, q.record = JumpRecord::Side;
+        q.profileFlags = 0x3850; // lara.drm profiles 7 / 8: +0x2C bit 0x10 keeps the attached ledge a candidate (a shimmy's side jump meets its far end)
     }
     return q;
 }
@@ -2529,7 +2530,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         // +0xC94 attachTarget: the caller's attach (the chart's) when given, else her controller's ledge
         const bool callerAttach = q.attachMarkup != -2;
         const int atM = callerAttach ? q.attachMarkup : s_.ledge, atSeg = callerAttach ? q.attachSeg : s_.ledgeSeg;
-        const bool attachedHere = int(li) == atM && (!q.strict || !(q.profileFlags & 0x10));
+        const bool attachedHere = int(li) == atM && !(q.profileFlags & 0x10);
         const bool skipWhole = attachedHere && (!q.strict || (q.profileFlags & 0x20) || m.points.size() <= 2);
         int skipSeg = -1;
         if (attachedHere && !skipWhole && atSeg >= 0 && size_t(atSeg) + 1 < m.points.size()) {
