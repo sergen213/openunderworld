@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "prologue_hall_swing_walk",
+  "chapter": "Prologue (docs/matrix/01_prologue.md C01-12): grapple the main hall's ring from the west balcony, hold Forward through the run-off and the swing, then walk to the east balcony",
+  "note": "l3_main_hall ring 4089. What the user did in 0.67.0 (five deaths): the swing sets her on the staircase, the walk east stopped at the 129-unit riser (x 988, no step that high) and the fire took her. The walk steers to the balcony like a player would (go).",
+  "level": "l3_main_hall",
+  "spawn": [-2441, 3912, 1709, 0],
+  "steps": [
+    {"step": "throw", "fixtures": [{"camera": [0, 15]}], "input": ["0.2 grapple 1", "0.3 grapple 0"], "duration": 2, "until": {"probe": "grapple.swinging", "eq": true},
+     "expect": [{"probe": "grapple.target", "eq": 4089}]},
+    {"step": "swing", "input": ["1.2 forward 1", "2.4 forward 0"], "duration": 5, "expect": [{"probe": "player.dead", "eq": false}]},
+    {"step": "walk", "plan": ["go 3100 3925"], "duration": 16, "until": {"probe": "player.pos.x", "min": 2300},
+     "expect": [{"probe": "player.dead", "eq": false}, {"probe": "player.pos.x", "min": 2300}]}
+  ]
+}

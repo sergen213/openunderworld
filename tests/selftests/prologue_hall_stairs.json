@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "prologue_hall_stairs",
+  "chapter": "Prologue (docs/matrix/01_prologue.md C01-12): from the bottom of the main hall she runs up the burning staircase to the east balcony",
+  "note": "l3_main_hall. tru.exe under Wine (GrappleJolt13-wine mh_swing_birth.tsv, ticks 300-470) runs from x 114 up the staircase and its 103 / 79 / 132 / 115-unit risers (the root hops up a tick each) to the balcony at x 2142, z 1725. A 110-unit step stopped her at the 129-unit riser at x 988 and she burned to death there (0.67.0: 'Lara dies after the grapple swing').",
+  "level": "l3_main_hall",
+  "spawn": [114, 3912, 534, 0],
+  "steps": [
+    {"step": "run_up", "plan": ["run 0 14"], "duration": 16, "until": {"probe": "player.pos.x", "min": 2300},
+     "expect": [{"probe": "player.dead", "eq": false},
+                {"probe": "player.pos.x", "min": 2300, "note": "past the last riser, on the balcony (z 1725)"},
+                {"probe": "player.pos.z", "min": 1700}]}
+  ]
+}

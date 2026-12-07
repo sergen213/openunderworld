@@ -6,6 +6,18 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.2] - 2026-12-07
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Fixed: Lara can climb the prologue main hall's burning staircase again. Its risers are 103 / 115 / 129 / 132 units high, more
+  than her 110-unit step, so after the grapple swing she stopped against the riser at x 988 and stood in the fire until she
+  died ("dies after the swing"). The original runs up them (Wine: the root hops up a tick each); ground flagged as stairs
+  (0x100) now takes a step of up to 150, ground without the flag (the bedroom's 121-unit hearth) still stops her at 110.
+  New self-tests `prologue_hall_stairs` and `prologue_hall_swing_walk`.
+  Known issue: a run-off at an angle to the balcony edge can still brush the hall's north wall and rappel onto it; the
+  original's swing past the wall is not measured yet.
+
 ## [0.67.1] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

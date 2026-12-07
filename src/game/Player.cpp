@@ -769,10 +769,21 @@ vec3 Player::depenetrate(vec3 pos, float bottom) const {
 }
 
 constexpr float kRunOffHold = 3.0f / 30.0f; // chart S11 / S13: T90 / T92 hold while the state time is under 3 frames
+// A staircase's risers up to 132 (the prologue main hall's, flagged 0x100 onStairs, 103 / 115 / 129 / 132 high) she climbs at a run: tru.exe under
+// Wine (ring 4089 walk-out, mh_swing_birth) takes them with the root snapping up a tick, where the 121-unit hearth
+// (unflagged) stops her. Up to 150 [I: the proxy's bottom is 141.6 up, and she meets the riser from a ramp 12 lower].
+constexpr float kStairStep = 150.0f;
 void Player::groundMove(vec3 delta, float dt) {
     delta.z = 0;
-    vec3 p = slide(s_.pos, delta, t_.stepUp, true);
-    const auto g = col_.groundProbe(p + vec3(0, 0, t_.stepUp), t_.stepUp + t_.stepDown);
+    float up = t_.stepUp;
+    const auto stairFace = [&](const std::optional<collision::Hit>& h) { return h && h->dynamic < 0 && h->face < col_.faces.size() && (col_.faces[h->face].clientFlags & 0x0100); };
+    if (const float l = glm::length(xy(delta)); l > 1e-4f)
+        if (const auto top = col_.groundProbe(s_.pos + vec3(xy(delta) / l * (t_.radius + 25.0f), kStairStep), kStairStep + t_.stepDown);
+            top && top->point.z > s_.pos.z + t_.stepUp && top->point.z <= s_.pos.z + kStairStep && standable(s_.pos, *top) &&
+            (stairFace(top) || stairFace(col_.groundProbe(s_.pos + vec3(0, 0, t_.stepUp), t_.stepUp + t_.stepDown)))) // the tread she stands on counts too (the last riser's top is the balcony's)
+            up = kStairStep;
+    vec3 p = slide(s_.pos, delta, up, true);
+    const auto g = col_.groundProbe(p + vec3(0, 0, up), up + t_.stepDown);
     if (g && standable(p, *g)) {
         p.z = g->point.z;
         s_.pos = p;
