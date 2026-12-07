@@ -38,6 +38,9 @@ struct DeviceState {
     std::array<int16_t, SDL_GAMEPAD_AXIS_COUNT> padAxes{};
     // A keyboard / mouse button / gamepad event updates the state; returns whether it was the pad in use (or adopted it).
     bool apply(const SDL_Event& e);
+    // Re-reads every key, mouse button and the pad in use from SDL: after a stretch that took the events without calling apply() (a cutscene's
+    // own loop), so a release in between does not leave the input held.
+    void sync();
 };
 bool pressed(const InputRef& r, const DeviceState& d);
 // The input `e` presses (key down, key repeats too; mouse button down, pad button down, trigger past half), as a binding.

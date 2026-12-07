@@ -622,8 +622,13 @@ public:
     // A level load (World::enterUnit): tru.exe's loads reset the effects system (0x5DDED0 GAMELOOP_ResetAndLoadLevel / 0x5DE480 GAMELOOP_LevelLoadWait / 0x5D5680 MAIN_State7_ResetEffectsAndReload ->
     // 0x53CAF0 FX_ResetEffectsSystem -> 0x539A60 Weather_Reset: rain, snow 0, lightning 600 / 900 frames), and the new level's scripts set their own.
     void resetWeather() { weather_ = {}; }
-    // globaleffect FadeOut/FadeIn screen wipe: 0 = clear, 1 = black; moves by 1/frames each tick.
+    // globaleffect FadeOut/FadeIn screen wipe: 0 = clear, 1 = black; moves |target - start| / frames per 30 fps frame (0x52E8B0 GAMELOOP_SetScreenWipe).
     float screenFade() const { return fade_; }
+    // Moves the wipe by `seconds` of game time: every tick, and every frame of a cutscene (the game loop keeps running under it).
+    void stepFade(double seconds) {
+        const float d = fadeStep_ * float(seconds * 30);
+        fade_ = fade_ < fadeTarget_ ? std::min(fadeTarget_, fade_ + d) : std::max(fadeTarget_, fade_ - d);
+    }
     // gamebase 27 SetColourRamp(slot, r, g, b, seconds) (0x797D90 -> 0x776130 GameBase_SetColourRamp -> 0x773290 ColourRamp_SetTarget): the slot's target colour
     // (0xFAE6F0 g_ColourRampTarget + 16 slot, alpha 1) and seconds (0xFAE680[slot]); 0x773BF0 ColourRamp_Update moves the current colour (0xFAE6A0 g_ColourRampCurrent + 16 slot)
     // toward the target over the remaining seconds each update; 0x7731B0 ColourRamp_ResetToWhite resets them to white. tru.exe uploads slots 0 / 1

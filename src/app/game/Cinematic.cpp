@@ -115,6 +115,7 @@ void poseLight(scene::Light& l, const cine::LightPose& p) {
 
 CineResult playCinematic(const std::string& name, const CineView& v) {
     const uint64_t entered = SDL_GetTicksNS();
+    const uint64_t prepStart = entered;
     auto mul = v.bigfile.read("pc-w\\cinstream\\" + name + ".mul");
     if (!mul) throw std::runtime_error("pc-w\\cinstream\\" + name + ".mul not in bigfile");
     cine::Player player(cine::demux(*mul));
@@ -259,8 +260,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             std::fprintf(stderr, "ou-game: cinematic %s audio: %s\n", name.c_str(), e.what());
         }
     }
-    std::fprintf(stderr, "ou-game: cinematic %s (unit %s): %zu actors, %zu cameras, %u channels\n", name.c_str(), h.unitName.c_str(),
-                 actors.size(), h.cameras.size(), h.channels);
+    std::fprintf(stderr, "ou-game: cinematic %s (unit %s): %zu actors, %zu cameras, %u channels, ready after %.0f ms\n", name.c_str(), h.unitName.c_str(),
+                 actors.size(), h.cameras.size(), h.channels, double(SDL_GetTicksNS() - prepStart) * 1e-6);
 
     CineResult r;
     locale::SubtitleTicker ticker;
@@ -396,6 +397,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
         fo.screenFilter = screenFilter;
+        if (v.fade) fo.screenFade = v.fade(step);
         if (v.drawFx) v.drawFx(cam, hgt > 0 ? float(w) / float(hgt) : 1.0f, fo);
         render::Fog fog;
         if (v.fog) {

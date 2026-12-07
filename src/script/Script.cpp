@@ -1379,8 +1379,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             // Natives with no per-object state (tru.exe thunks that ignore the receiver value).
             if (!std::strcmp(name, "globaleffect") && (nc.function == 5 || nc.function == 6) && nc.args.size() == 1) {
                 // FadeOut / FadeIn over N frames (0x4A4EB0 NtGlobalEffect_FadeOut / 0x4A4EF0 NtGlobalEffect_FadeIn: GAMELOOP_SetScreenWipe(10, 100 | 0, max(N, 1))).
+                // 0x52E8B0 GAMELOOP_SetScreenWipe [O decomp]: step = (target - current) / N, N < 2 jumps to the target at once; each frame moves
+                // it by step x timeMult (0x5DA230 GAMELOOP_UpdateTime: timeMult = frame time / 33 333 us), so N counts 30 fps frames.
                 fadeTarget_ = nc.function == 5 ? 1.0f : 0.0f;
-                fadeStep_ = 1.0f / float(std::max<int32_t>(int32_t(nc.args[0].bits), 1));
+                const int32_t frames = std::max<int32_t>(int32_t(nc.args[0].bits), 1);
+                fadeStep_ = std::fabs(fadeTarget_ - fade_) / float(frames);
+                if (frames < 2) fade_ = fadeTarget_;
                 return true;
             }
             // globaleffect 8 Snow(%) (0x4A4F90 GlobalEffect_SetSnow -> 0x52E130 Weather_SetSnow) and 11 Rain(%) (0x4A4FC0 GlobalEffect_SetRain -> 0x53AB30 Weather_SetRain): the weather amounts
@@ -3057,7 +3061,7 @@ void Runtime::tick(const TickInput& in) {
         callback(clock.uid, "corebase", 25, std::span(&clock, 1));
     }
     tickSensors(in.pos);
-    fade_ = fade_ < fadeTarget_ ? std::min(fadeTarget_, fade_ + fadeStep_) : std::max(fadeTarget_, fade_ - fadeStep_);
+    stepFade(dt_);
     // Colour ramps (0x773BF0 ColourRamp_Update): the current colour covers dt / remaining of the way to the target each update.
     for (ColourRamp& c : colourRamps_) {
         const float dt = float(dt_);

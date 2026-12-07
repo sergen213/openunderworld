@@ -52,6 +52,9 @@ struct CineView {
     // afterwards), drawn by `drawFx` (sprites into the frame) for the cinematic camera. Null: none (--fx off).
     fx::System* fx = nullptr;
     std::function<void(const render::Camera&, float aspect, render::FrameOptions&)> drawFx;
+    // The game's screen wipe (globaleffect FadeOut / FadeIn) keeps running under the cutscene: called each frame with the game seconds since
+    // the last one, returns the wipe (0 clear, 1 black) to draw over it. Null: none.
+    std::function<float(double seconds)> fade;
 };
 
 struct CineResult {

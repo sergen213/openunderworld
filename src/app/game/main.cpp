@@ -3430,6 +3430,7 @@ int main(int argc, char** argv) {
             };
         }
         v.musicVolume = float(menus.musicVolume) / 10, v.sfxVolume = float(menus.sfxVolume) / 10;
+        v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
         // The unit look and its fog (EffectsView::water, without the water look: the camera is not Lara's here), then the
         // time of day at the game time the cinematic starts (the fog set keeps the look's own colours: CineView::fogTint
         // tints the resolved fog once).
@@ -3475,6 +3476,7 @@ int main(int argc, char** argv) {
         renderer->shutdown();
         return 0;
     }
+    ou::platform::DeviceState devices;
     std::set<std::string> playedCines; // [I] each plays once per session
     world->onCinematic = [&](const std::string& name, bool levelEnd) {
         if (!playedCines.insert(name).second) return;
@@ -3482,6 +3484,7 @@ int main(int argc, char** argv) {
         else try {
             const auto r = ou::app::playCinematic(name, cineView());
             if (r.quit) running = false; // World places Lara and the bikes at the stream's tails afterwards
+            if (opt.replayInput.empty()) devices.sync(); // the cutscene's loop took the key / button releases
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: cinematic %s: %s\n", name.c_str(), e.what());
         }
@@ -3502,7 +3505,6 @@ int main(int argc, char** argv) {
     ou::app::selftest::Engine engineState; // --self-test: the engine around the World (engine.* / hud.* / audio.* probes)
     if (selfTest) selfTest->setEngine(&engineState);
     SDL_SetWindowRelativeMouseMode(window.get(), interactive && !menuStart);
-    ou::platform::DeviceState devices;
     std::map<SDL_JoystickID, ou::platform::GamepadPtr> pads; // every connected gamepad stays open (SDL sends only their events)
     std::array<uint16_t, 2> rumbleSent{}; // motor speeds last sent to the pads, and when
     uint64_t rumbleAt = 0;
