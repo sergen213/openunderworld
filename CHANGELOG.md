@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- In fullscreen, the game window no longer stays minimized after the New Game explosion video (or any other video) ends.
+
 ## [0.66.1] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

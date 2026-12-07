@@ -2650,6 +2650,7 @@ int main(int argc, char** argv) {
         return kExitSkip;
     }
     // Movies get their own plain window: the movie player needs one without a GL/Vulkan context.
+    ou::platform::WindowPtr window; // before the renderer: GL context / VkSurface die first
     auto playMovie = [&](const char* file) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) std::fprintf(stderr, "ou-game: no audio (%s); %s plays silent\n", SDL_GetError(), file);
         ou::platform::WindowPtr movieWindow(SDL_CreateWindow("OpenUnderworld", opt.width, opt.height, opt.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
@@ -2665,6 +2666,13 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ou-game: movie %s %d frames%s\n", file, st.frames, st.skipped ? " (skipped)" : "");
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: movie %s: %s\n", file, e.what());
+        }
+        // SDL minimizes the display's other fullscreen window when the movie's fullscreen window is created (SDL_video.c
+        // SDL_UpdateFullscreenMode "Hide any other fullscreen window"); nothing un-minimizes it when the movie window goes.
+        movieWindow.reset();
+        if (window && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED)) {
+            SDL_RestoreWindow(window.get());
+            SDL_RaiseWindow(window.get());
         }
     };
     if (opt.intro) playMovie("intro.bik");
@@ -2711,7 +2719,6 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ou-game: sound events: %s\n", e.what());
         }
     }
-    ou::platform::WindowPtr window; // before the renderer: GL context / VkSurface die first
     std::string chosen, note, error;
     auto renderer = ou::render::selectRenderer(opt.renderer, ou::render::createBackend, chosen, note, error);
     if (!note.empty()) std::fprintf(stderr, "ou-game: %s\n", note.c_str());
