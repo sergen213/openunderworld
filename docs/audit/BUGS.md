@@ -499,7 +499,9 @@ bones' 4th palette row z / w, `Cinematic.cpp` packs them as bytes 2 / 3), `.xy` 
 (measured by masking the rows), hiding 2400 leaves eyes, teeth, hair: the material is bound and drawn. What remains is a pale yellow-green
 cast on Lara's brow and lower cheeks / Natla's cheek in the teal l1_ship_natla_room light (stays with the rig lights off at the brow, goes
 with them off at the cheeks): no original capture of these frames exists to say whether it is wrong (the Wine start into l1_seatop stalled on
-the "Previously" load screen). Faces are therefore unverified against tru.exe, not fixed. Jointless uber sections drawn in bind pose** — their record +0x30 animations not run (ROADMAP L29).
+the "Previously" load screen). Faces are therefore unverified against tru.exe, not fixed.
+
+**OU-REN-004 Jointless uber sections drawn in bind pose** — their record +0x30 animations not run (ROADMAP L29).
 Status · Origin: Open · pre-existing.
 
 **OU-REN-005 Under-water hair mode not switched** — ROADMAP L31. Files: `src/anim` Verlet hair. Status · Origin:
