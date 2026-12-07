@@ -8,8 +8,6 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 - Changed: AMD Anti-Lag now stays on together with FSR frame generation (it used to switch itself off). Anti-Lag here is the game-integrated "Anti-Lag 2" API (`VK_AMD_anti_lag`).
 - Cutscene characters' limbs and faces no longer tear: their bone orientations were applied turned the wrong way, crumpling Zip's face, sleeves and hands and distorting Lara's face and the other actors in the cutscenes.
-- The prologue's opening cutscene (`001_pro_corridor`) now brings the rubble back: the stairs stay clear until the explosion, and at the cut to Lara looking back (frame 117) the collapsed rubble pile fills the corridor behind her again, as in the original; it is solid in play afterwards too (it stayed gone for good in 0.66.0 / 0.66.1). Not fixed here: the explosion's fireball is still larger than the original's and the soft shadow under Lara is missing in this cutscene.
-### Fixed
 - In fullscreen, the game window no longer stays minimized after the New Game explosion video (or any other video) ends.
 - The prologue's opening cutscene (`001_pro_corridor`) now brings the rubble back: the stairs stay clear through the whole first shot, and from the explosion shot on (frame 70) the collapsed rubble pile fills the corridor behind her, so it is there when the camera turns back to Lara, as in the original; it is solid in play afterwards too (it stayed gone for good in 0.66.0 / 0.66.1). Not fixed here: the explosion's fireball is still larger than the original's and the soft shadow under Lara is missing in this cutscene.
 
