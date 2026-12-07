@@ -10,10 +10,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
 
-- Fixed: in the prologue's main hall, holding Forward on the grapple rope (running off the balcony without Jump) no longer
-  stands Lara up on the burning staircase's landing halfway down the arc, which ran her into the death-fire volumes. Coming
-  in down the arc she now swings on over the step; she lands from the rope only swinging out. Known issue: that swing then
-  meets the staircase's far riser and she hangs on it inside the fire; the original's swing past it is not yet matched.
+- Changed: on the grapple rope a swing no longer stands Lara up on a floor she meets while swinging in toward the pivot
+  (the prologue main hall's burning staircase landing, halfway down the arc); she lands from the rope only swinging out.
+  Known issue, not fixed: in the prologue main hall Lara can still die after the swing. Running off the balcony with
+  Forward held makes her brush the hall's north wall, rappel onto it and slide down onto the burning staircase; the
+  original's swing past the wall and the staircase's far landing has not been measured yet.
 
 ## [0.67.0] - 2026-12-07
 
