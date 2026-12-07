@@ -271,6 +271,35 @@ player intro).
   no script or link — a static placeholder (Lara in the bind pose at the marker, fixed camera); 343_hel_engame plays
   only when l7_himalaya_end is started directly.
 
+### Transitions (start, end, join with play)
+
+What tru.exe does around a cutscene, and what ou-game does (CineTrans15, 2026-12-06; Wine captures `../openunderworld-work/CineTrans15-wine/ref/s1`,
+ours `../openunderworld-work/CineTrans15-scratch`):
+
+- [O Wine] New game (explode.bik, then the prologue): the movie ends, the screen goes black, the loading screen ("TOMB RAIDER: UNDERWORLD ...") shows,
+  then `001_pro_corridor` starts **by a hard cut** from the loading screen at full brightness (no fade-in), runs 226 frames and ends **by a
+  hard cut** to the dark corridor in play (no fade-out, no black frame; Lara stands, the 5 s corridor camera follows). The dark moments inside the cutscene are
+  the stream's own light rig. Ours (`--chapter 0`, captured every frame): the same two cuts, no black frame.
+- [O data] The fades around a cutscene are authored in the script, not done by the engine: the cinematic base object (script type 3523, `cinematic_object.drm`)
+  runs its vt 45 handler with event 0 at the start and event 1 at the end. Event 0 ends with `globaleffect` FadeIn (member `+0x84` seconds x 30
+  frames; a no-op unless the screen was black). Event 1, when its flags `+0x81` / `+0x8C` are set (init 1 / 0), does FadeOut(1 frame) = black at once, optionally
+  warps Lara (`+0x8C`: after 0.1 s, then 0.1 s more), then FadeIn(`+0x88` seconds x 30 frames, init 0.5 s); the flags and times are per instance.
+- [O decomp] The screen wipe (0x52E8B0 GAMELOOP_SetScreenWipe(10, 100 | 0, frames), `globaleffect` 5 / 6): `step = (target - current) / frames`, **frames < 2 jumps to the target at once**,
+  and every frame moves the wipe by `step x timeMult` (0x5DA230 GAMELOOP_UpdateTime: timeMult = frame time / 33 333 us), so frames are **30 fps frames**, whatever the
+  render rate. (The death wipe's 90 frames are 3 s, as `World::screenFade` already had.) Ours stepped 1 / frames per 60 Hz tick: every scripted fade ran twice as fast, and a FadeOut(1) took a tick,
+  so the first frame after a cutscene could show the world before the black. Now `script::Runtime::stepFade` (frames x 30 fps, `< 2` immediate).
+- [O] tru.exe keeps its game loop running under a cutscene (0x4579A0 Cinematic_PlatformUpdate decodes frames from the platform update), so the wipes, scripts and clocks run during it;
+  a FadeIn that event 0 starts is seen over the first seconds of the stream. Ours plays the stream inside one tick (`World::checkLevelEnd`), so the script
+  does not run during it [I: not changed], but the wipe now does: `CineView::fade` steps it per frame and the wipe is drawn over the cutscene.
+- Held input: ours' cutscene loop takes every SDL event, so a key or button released during it stayed "held" after it (Lara kept walking). `platform::DeviceState::sync`
+  re-reads the devices when the cutscene is over (not with `--replay-input`).
+- Prep ("load hitch"): the cutscene's actor scenes are built and uploaded when it starts; `ou-game` logs `ready after N ms` (RelWithDebInfo, `--cine`:
+  82-271 ms for 001, 010, 060, 220, 260, 290 [O run]); the world is frozen on its last frame meanwhile. The original creates the stream when its preload volume is entered (script vt 63, `Cine preloaded`) [I: no pre-built scene here].
+- [U] Music / sfx: ours mutes both buses at once while a stream plays and restores them at once; music requests the scripts post during the tick are handled after
+  the cutscene. What tru.exe does to the world sounds and music during a stream could not be observed (no audio capture of the Wine run); not changed.
+- [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
+- [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
+
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
 corridor, the rubble actor flying; "My god!"), 060_med_natla frames 130 ("Damn, it's too small..." close-up), 420
 (Amanda on the walkway), 700 (Lara close-up, two-line ticker), 850 (Natla in the cage, wings folded); 220_mex_exit frame

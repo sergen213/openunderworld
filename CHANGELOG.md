@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the screen fades the scripts start (after a cutscene, level starts) now last as long as the original's: they ran twice as fast (a fade of N frames is N / 30 s, as the death fade already was), and a one-frame fade is instant, so the first frame after a cutscene no longer shows the world before the black.
+- Fixed: a cutscene is drawn with the scripted screen fade over it (a fade-in from black starts with the cutscene), and keys or buttons released during a cutscene no longer stay held afterwards (Lara kept walking).
+
 ## [0.65.0] - 2026-12-06
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

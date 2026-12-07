@@ -48,6 +48,16 @@ std::string inputName(const InputRef& r) {
     return {};
 }
 
+void DeviceState::sync() {
+    int n = 0;
+    const bool* k = SDL_GetKeyboardState(&n);
+    for (int i = 0; i < SDL_SCANCODE_COUNT; ++i) keys[size_t(i)] = k && i < n && k[i];
+    mouseButtons = SDL_GetMouseState(nullptr, nullptr);
+    SDL_Gamepad* g = pad ? SDL_GetGamepadFromID(pad) : nullptr;
+    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) padButtons[size_t(i)] = g && SDL_GetGamepadButton(g, SDL_GamepadButton(i));
+    for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) padAxes[size_t(i)] = g ? SDL_GetGamepadAxis(g, SDL_GamepadAxis(i)) : 0;
+}
+
 bool DeviceState::apply(const SDL_Event& e) {
     auto clearPad = [&] { padButtons.fill(false), padAxes.fill(0); };
     switch (e.type) {
