@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-07
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 - Fixed: on the free-climb rock (Coastal Thailand), pressing exactly Left, Right, Up or Down on the keyboard no longer makes Lara
   reach into the air where a gamepad stick pushed the same way a little off-axis moves her to the next hold. Known issue: this is
   a stand-in, not the original's rule. The search for the next hold now sweeps a small fan (about 11 degrees either side of the
