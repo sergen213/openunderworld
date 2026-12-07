@@ -2653,6 +2653,11 @@ int main(int argc, char** argv) {
     ou::platform::WindowPtr window; // before the renderer: GL context / VkSurface die first
     auto playMovie = [&](const char* file) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) std::fprintf(stderr, "ou-game: no audio (%s); %s plays silent\n", SDL_GetError(), file);
+        // A second fullscreen window makes SDL minimize the display's other fullscreen window (SDL_UpdateFullscreenMode,
+        // "Hide any other fullscreen window"), and a minimized Wayland toplevel cannot be restored by the client. Hiding
+        // the game window first makes it leave fullscreen (SDL_OnWindowHidden), so nothing is minimized; SDL_ShowWindow
+        // below maps it again and re-applies its fullscreen.
+        const bool hid = window && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_FULLSCREEN) && SDL_HideWindow(window.get());
         ou::platform::WindowPtr movieWindow(SDL_CreateWindow("OpenUnderworld", opt.width, opt.height, opt.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         try {
             ou::video::PlayOptions po;
@@ -2667,13 +2672,8 @@ int main(int argc, char** argv) {
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: movie %s: %s\n", file, e.what());
         }
-        // SDL minimizes the display's other fullscreen window when the movie's fullscreen window is created (SDL_video.c
-        // SDL_UpdateFullscreenMode "Hide any other fullscreen window"); nothing un-minimizes it when the movie window goes.
         movieWindow.reset();
-        if (window && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED)) {
-            SDL_RestoreWindow(window.get());
-            SDL_RaiseWindow(window.get());
-        }
+        if (hid) SDL_ShowWindow(window.get()); // SDL_OnWindowShown re-applies the fullscreen the hide remembered
     };
     if (opt.intro) playMovie("intro.bik");
 
