@@ -50,7 +50,9 @@ u32   nInstances; per instance (handler record 0xB0 bytes):
         i32 intro            // unit intro unique id; -1 = the player
         i32 alt              // != -1: bind 0x4D12D0(alt) instead [U]; -1 in all 53
         u32 bones, u32 channel
-        f32[16] x bones      // per-bone fix matrix; the exe zeroes its 4th column -> rotation/scale only
+        f32[16] x bones      // per-bone fix matrix; the exe zeroes its 4th column -> rotation/scale only. Read as glm columns it maps the stream's bone frame
+                                  // to the skeleton's, so the pose multiplies by its transpose [O: with it a child's joint lands on one point under its
+                                  // own and its parent's palette matrix, zip's arm chain (stream +z along the bone, skeleton +x) 105 units apart without]
         u32 nLights, u32 lightChannel; {u32 bone, type, flag, ?, ?, table} x nLights   // 10 channels each
         u32 nVars, u32 varChannel                              // nVars channels
         // channels: 3 + 14 x bones

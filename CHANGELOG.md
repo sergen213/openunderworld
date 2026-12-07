@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Cutscene characters' limbs and faces no longer tear: their bone orientations were applied turned the wrong way, crumpling Zip's face, sleeves and hands and distorting Lara's face and the other actors in the cutscenes.
+
 ## [0.66.1] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

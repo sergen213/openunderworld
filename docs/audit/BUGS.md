@@ -76,7 +76,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-WAT-016 | water render | Enhanced l2_cliffclimb sea: flat fog-coloured band over the horizon (the sea mesh's upturned rim) | Fixed-verified (0.60.1, 1adb0e0: rim clamped to the rest height) | pre-existing | — |
 | OU-REN-001 | render | Dark sky near the chapter 2 cliff | Fixed-verified (0.57.0, 471b42e: sky dome object) | pre-existing | — |
 | OU-REN-002 | render | HDR off by default: bright window highlights band | Open | pre-existing | — |
-| OU-REN-003 | render / cine | `co_*` cutscene actor faces render green | Not reproduced at 0.65.0 (agent/CineFaces15); one open look difference, see entry | pre-existing | — |
+| OU-REN-003 | render / cine | `co_*` cutscene actor faces render green | Not reproduced at 0.65.0 (agent/CineFaces15); one open look difference, see entry; cutscene bone-fix transpose (agent/CineLara16) fixed torn faces / sleeves | pre-existing | — |
 | OU-REN-004 | render | Jointless uber sections drawn in bind pose | Open | pre-existing | — |
 | OU-REN-005 | render | Under-water hair mode not switched; hair has no water response | Open | pre-existing | — |
 | OU-REN-006 | render | Batches skipped "no texcoords, no material textures" (bedroom units) | Reproduced (log), needs RE | pre-existing | — |

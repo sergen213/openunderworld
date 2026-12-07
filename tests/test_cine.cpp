@@ -63,7 +63,7 @@ std::vector<uint8_t> syntheticCine() {
     put32(b, 1); put32(b, 44); put32(b, 1364); put32(b, 0); // marker
     put32(b, 1);                                    // instances
     put32(b, ~0u); put32(b, ~0u); put32(b, 2); put32(b, kInst);
-    for (int bone = 0; bone < 2; ++bone)            // bone fix: identity, bone 1 Rz(90) (+ translation, dropped)
+    for (int bone = 0; bone < 2; ++bone)            // bone fix as the file stores it: identity, bone 1 the stream->skeleton map Rz(90), applied as its inverse Rz(-90) (+ translation, dropped)
         for (int i = 0; i < 16; ++i) {
             const float rz[16] = {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 7, 7, 7, 1};
             putF(b, bone ? rz[i] : (i % 5 == 0 ? 1.0f : 0.0f));
@@ -199,9 +199,9 @@ TEST(Cine, PlayerInterpolatesCutsAndPoses) {
     EXPECT_TRUE(p.seek(0.5));
     auto bones = p.bones(in, sk);
     expectNear(glm::vec3(bones[0][3]), {50, 0, 0}); // halfway between frames 0 and 1
-    // Bone 1: Rz(0.125) then the fix Rz(90); position from the unfixed matrix.
+    // Bone 1: Rz(0.125) then the fix Rz(-90) (the stored matrix inverted); position from the unfixed matrix.
     expectNear(glm::vec3(bones[1][3]), {50, 10, 0});
-    const glm::mat4 r = glm::rotate(glm::mat4(1), 0.125f + 1.5707964f, glm::vec3(0, 0, 1));
+    const glm::mat4 r = glm::rotate(glm::mat4(1), 0.125f - 1.5707964f, glm::vec3(0, 0, 1));
     expectNear(glm::vec3(bones[1][0]), glm::vec3(r[0]));
     // Bone 2 rides on bone 1 (fixed matrix) at its pivot.
     expectNear(glm::vec3(bones[2][3]), glm::vec3(bones[1] * glm::vec4(0, 0, 5, 1)));
@@ -577,4 +577,38 @@ TEST(CineReal, LightRigsAimAtTheActors) {
     EXPECT_GT(lit, 500);
     EXPECT_GT(inside, lit * 85 / 100);
     EXPECT_LT(insideFlipped, lit * 4 / 10);
+}
+
+// The per-bone fix matrices (0x453630 CineReader_ReadBoneMatrix) turn the stream's bone frames into the skeleton's: a child's joint, posed by its own
+// palette matrix and by its parent's, lands on one point. Zip's arm chain (stream +z along the bone, skeleton +x) tore the sleeve, hand and
+// face of every co_* actor apart while the matrices were applied transposed.
+TEST(CineReal, BoneFixJoinsTheJoints) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
+    const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+    cine::Player p(stream(bf, "010_pro_surprise"));
+    const auto& h = p.header();
+    std::string unit = h.unitName;
+    for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+    const auto intros = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).intros;
+    for (int k = 0; k < 220; ++k) p.seek(k);
+    int checked = 0;
+    for (const auto& inst : h.instances) {
+        const auto i = std::find_if(intros.begin(), intros.end(), [&](const auto& x) { return x.uniqueId == inst.intro; });
+        if (inst.intro == -1 || i == intros.end() || names.at(i->objectId) != "zip") continue;
+        const auto s = cine::actorScene(bf, "zip", inst.bones);
+        ASSERT_FALSE(s.meshes.empty());
+        const auto& sk = s.skeletons[size_t(s.meshes[0].skeleton)];
+        std::vector<glm::vec3> bind(sk.bones.size());
+        for (size_t b = 0; b < sk.bones.size(); ++b)
+            bind[b] = (sk.bones[b].parent >= 0 ? bind[size_t(sk.bones[b].parent)] : glm::vec3(0)) + glm::vec3(sk.bones[b].pivot[0], sk.bones[b].pivot[1], sk.bones[b].pivot[2]);
+        const auto pal = anim::skinPalette(sk, p.bones(inst, sk));
+        for (const size_t b : {46, 47, 48, 49, 77, 78, 79, 80}) { // forearm / hand bones of both arms, bone frames turned a quarter
+            const size_t par = size_t(sk.bones[b].parent);
+            EXPECT_LT(glm::length(glm::vec3(pal[b] * glm::vec4(bind[b], 1)) - glm::vec3(pal[par] * glm::vec4(bind[b], 1))), 1.0f) << "bone " << b;
+            ++checked;
+        }
+    }
+    EXPECT_EQ(checked, 8);
 }

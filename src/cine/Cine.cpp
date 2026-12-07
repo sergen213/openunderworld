@@ -90,7 +90,7 @@ Header parseHeader(std::span<const uint8_t> cine) {
         for (uint32_t b = 0; b < in.bones; ++b) { // 4x4 floats (0x453630 CineReader_ReadBoneMatrix), translation dropped by the exe
             float m[16];
             for (float& f : m) f = r.f32();
-            glm::mat4 fix = glm::make_mat4(m);
+            glm::mat4 fix = glm::transpose(glm::make_mat4(m)); // D3D rows = the images of the basis vectors: the file lists R^T for column vectors
             fix[0][3] = fix[1][3] = fix[2][3] = 0, fix[3] = glm::vec4(0, 0, 0, 1);
             in.boneFix.push_back(fix);
         }
