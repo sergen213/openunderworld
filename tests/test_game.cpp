@@ -11596,7 +11596,7 @@ struct PoseProbe {
         if (!f.is_open()) {
             const char* p = std::getenv("OU_POSE_PLAY_CSV");
             f.open(p ? p : "/tmp/climb_pose_play.csv");
-            f << "scenario,tick,state,clip,mirror,rate,handGap,wristGap,elbowGap,armStep\n";
+            f << "scenario,tick,state,clip,mirror,rate,handGap,wristGap,elbowGap,armStep,drawT,drawn\n";
         }
         return f;
     }
@@ -11621,7 +11621,7 @@ struct PoseProbe {
         armStepMax = std::max(armStepMax, step);
         const auto& s = w.player().state();
         csv << scenario << ',' << tick << ',' << game::stateName(s.state) << ',' << s.clip << ',' << s.mirror << ',' << s.clipRate << ',' << p.handGap
-            << ',' << p.wristGap << ',' << p.elbowGap << ',' << step << '\n';
+            << ',' << p.wristGap << ',' << p.elbowGap << ',' << step << ',' << w.combat().drawT << ',' << w.combat().drawn << '\n';
         auto& wo = worst.try_emplace(scenario, 1e9f, "").first->second;
         if (p.handGap < wo.first) wo = {p.handGap, std::string(game::stateName(s.state)) + "/" + s.clip + (s.mirror ? "(m)" : "") + "@" + std::to_string(tick)};
         return p;
@@ -11789,13 +11789,13 @@ TEST(GameReal, ClimbPoseShimmyLeftIsTheMirroredRightShimmy) {
         a.move = {side, 0};
         for (int i = 0; i < 24; ++i) w.tick(a); // the crossfade into the shimmy is over
         ASSERT_EQ(s.state, State::Shimmy) << side;
-        ASSERT_EQ(s.clip, "ledgeb_right");
+        ASSERT_TRUE(s.clip.starts_with("ledgeb_right")) << s.clip; // the shimmy clip (the chart plays ledgeb_right_3)
         const auto& sk = w.anims().skeleton;
         float worst = 0;
         for (int i = 0; i < 14 && s.state == State::Shimmy; ++i) {
             w.tick(a);
             float tickWorst = 0;
-            auto local = anim::sample(*w.anims().find("ledgeb_right"), sk, s.clipTime, true);
+            auto local = anim::sample(*w.anims().find(s.clip), sk, s.clipTime, true);
             if (side < 0) anim::mirrorPose(local, anim::mirrorBones(sk));
             const auto want = anim::worldMatrices(sk, local);
             const auto got = w.pose(1.0);
