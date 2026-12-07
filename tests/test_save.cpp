@@ -1640,6 +1640,33 @@ TEST(StreamReal, ChapterStartIntros) {
     EXPECT_EQ(w.wetness().region[6], 0.0f); // dry on deck (her sea ticks are behind the black fade)
 }
 
+// l1_seatop's cinematic_object 997 hides ms_uo_yacht 998 for 030_med_yacht (start handler, tru.exe: SetHidden(1) on its instanceref) and shows it again at
+// the end: the cutscene's own co_yacht, 5340 units away, is the one on screen, not two yachts. `--cine` starts it the same way (World::beginCinematic).
+TEST(StreamReal, LevelYachtIsHiddenWhileTheOpeningCutscenePlays) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto world = [&](const char* unit) {
+        auto w = std::make_unique<game::World>([&](const std::string& n) { return game::loadUnitData(bf, n); }, unit, game::loadLaraAnims(bf));
+        w->script().setBigfile(&bf);
+        w->enemies().setBigfile(&bf);
+        return w;
+    };
+    const auto hidden = [](game::World& w) {
+        const auto* o = w.script().find(998);
+        return o ? int(o->hidden) : -1;
+    };
+    auto w = world("l3_main_bedroom");
+    int duringStream = -1;
+    w->onCinematic = [&](const std::string& n, bool) { duringStream = n == "030_med_yacht" ? hidden(*w) : -1; };
+    w->startChapter(1);
+    for (int i = 0; i < 30; ++i) w->tick({});
+    EXPECT_EQ(duringStream, 1);
+    EXPECT_EQ(hidden(*w), 0); // shown again by the end handler
+    auto c = world("l1_seatop");
+    c->beginCinematic("030_med_yacht");
+    EXPECT_EQ(hidden(*c), 1);
+}
+
 // User report: "Chapter 1 doesn't spawn Lara at the correct location, she just falls through emptiness". The chapter-1
 // slot (LOAD GAME, written at the chapter start by an older build) held her falling at (-183404, -24577, 10386): on
 // l1_cineseatop's set, outside l1_seatop's sea box. An airborne save resumes at its checkpoint (l1_seatop 1000, the

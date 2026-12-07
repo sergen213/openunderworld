@@ -3488,6 +3488,7 @@ int main(int argc, char** argv) {
         return v;
     };
     if (!opt.cine.empty()) {
+        world->beginCinematic(opt.cine);
         auto v = cineView();
         v.maxFrames = opt.frames;
         try {

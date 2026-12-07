@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- The Mediterranean chapter's opening cutscene no longer shows two yachts: the level's own yacht, which the game hides while the cutscene's yacht is on screen, was still drawn beside it.
+
 ## [0.67.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

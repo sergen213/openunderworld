@@ -326,6 +326,12 @@ for the whole first shot (frames 0-69; the "clear until frame 23" in earlier not
 event 8 at frame 70 (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`, `CineView::streamEvent`): nothing in the unit, the stream or
 tru.exe (0x457556 is the only caller of StreamTracker_SendEvent, from the header's event table) sends it, so the exact frame inside 70-116, where no shot sees the stairs, is not
 observable; a skipped stream sends what is pending, the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
+030_med_yacht (CineYacht17): [O data] the stream's `co_yacht` actor (intro 1824, at (-21277, -9094, 1466)) is the cutscene's own yacht; the level's `ms_uo_yacht` 998 (loose
+body, at (-21327, -3753, 1728), 5340 units off) is another instance of the same model, and ours drew both (two white yachts at frame 167). [O bytecode] l1_seatop's cinematic_object 997
+(script 5790) hides 998 in its start handler (vt 58, event 0: `instance` 60 SetHidden(1) on its `instanceref` 998) and shows it in the end handler (vt 60, event 1). Ours already ran
+both handlers but the cutscene drew the scene uploaded before the tick's hide: `playCinematic` now collapses the level meshes of every script object that is hidden then, besides the actors'
+static copies; `ou-game --cine` starts the stream's cinematic_object event 0 too (`World::beginCinematic`), so it hides what the game hides (the 001 rubble pile, 998). The cutscene ends with
+Lara in the sea beside where co_yacht stood, then 997 puts her on 998's stern (World.cpp "12 ticks"). Test `StreamReal.LevelYachtIsHiddenWhileTheOpeningCutscenePlays`.
 Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
 (actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
 

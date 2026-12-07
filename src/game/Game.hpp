@@ -1721,6 +1721,8 @@ public:
     // A cinematic event the playing stream reaches (onCinematic's player calls it at the frame the stream names): runs the playing cinematic_object's
     // vt 45 handler with `id` (the prologue corridor's event 8 switches its rubble terrain group back on). No-op when no script started the stream.
     void cinematicStreamEvent(uint32_t id);
+    // `ou-game --cine`: starts `stream` as its cinematic_object would (event 0: hides what the script hides, e.g. l1_seatop's yacht 998), then streams events reach it.
+    void beginCinematic(const std::string& stream);
     // A level end leaves the chapter: called after its cinematic and its scripts' last events, right before
     // startChapter(next) builds the next one (tru.exe 0x5DF760 GAMELOOP_LevelChange -> 0x593D10 SOUND_StopAllWorldSounds stops every sound and the music there).
     std::function<void(int next)> onLevelChange;

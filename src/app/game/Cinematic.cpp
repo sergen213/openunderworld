@@ -257,9 +257,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
     };
     syncTerrain();
-    for (size_t i = 0; i < v.scene.meshes.size(); ++i) // the actors' static copies in the level scene
-        if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos && actorIntros.contains(std::atoi(sc.meshes[i].origin.c_str() + at + 8)))
-            collapse(i);
+    // The actors' static copies in the level scene, and the objects a script hid before the stream (the cinematic_object's start handler hides
+    // l1_seatop's ms_uo_yacht 998, whose place the cutscene's co_yacht takes): the scene was uploaded before that tick's hide.
+    for (size_t i = 0; i < v.scene.meshes.size(); ++i)
+        if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos) {
+            const int32_t uid = std::atoi(sc.meshes[i].origin.c_str() + at + 8);
+            if (const auto* o = v.world.script().find(uid); actorIntros.contains(uid) || (o && o->hidden)) collapse(i);
+        }
 
     // Audio: the .mul's own sound track (voice, music, effects), started with frame 0; its playback position is the
     // frame clock (cine::Clock), as the exe drives the frame position from the stream's playback clock.

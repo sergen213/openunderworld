@@ -859,6 +859,21 @@ void World::cinematicStreamEvent(uint32_t id) {
     if (playingCinematic_) script_.cinematicEvent(playingCinematic_, id);
 }
 
+void World::beginCinematic(const std::string& stream) {
+    if (!units_.empty() && scriptUnits_ != unitsVersion_) { // the loaded units' scripted objects, as the first tick would
+        const auto refs = unitRefs();
+        script_.setUnits(refs);
+        enemies_.setUnits(refs);
+        scriptUnits_ = unitsVersion_;
+    }
+    for (const auto& [uid, end] : cinematicEnds_)
+        if (end.stream == stream) {
+            script_.cinematicEvent(uid, 0);
+            playingCinematic_ = uid;
+            return;
+        }
+}
+
 void World::checkLevelEnd() {
     const auto events = script_.events(); // copy: the cinematic events' handlers add events
     std::set<int32_t> done; // two scripts may activate one cinematic in a tick (l1_seatop's 5789 instances -> 997)
