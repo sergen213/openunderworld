@@ -578,6 +578,7 @@ bool SelfTest::probeKnown(std::string_view name) {
     if (std::ranges::find(selftest::engineProbeNames(), name) != selftest::engineProbeNames().end()) return true;
     const auto p = split(name);
     if (p[0] == "step") return std::ranges::find(selftest::measurementNames(), name.substr(std::min<size_t>(5, name.size()))) != selftest::measurementNames().end();
+    if (p[0] == "pose" && p.size() == 3 && p[1] == "arms") return p[2] == "hand" || p[2] == "wrist" || p[2] == "elbow";
     if (p[0] == "pose") return p.size() == 4 && p[1] == "bone" && integer(p[2]) && axisName(p[3]);
     if (p.size() == 3 && p[0] == "weapon" && game::weaponByName(std::string(p[1]))) return p[2] == "clip" || p[2] == "reserve";
     if (p.size() < 3 || !integer(p[1])) return false;
@@ -668,6 +669,10 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "look_pitch") return k.look ? degrees(k.lookAngles.y) : Value();
         if (f == "second_arm") return degrees(k.secondArm);
         return {};
+    }
+    if (p[0] == "pose" && p.size() == 3 && p[1] == "arms") { // pose.arms.hand|wrist|elbow: how far the left joint is left of the right one (< 0 = crossed arms)
+        const auto gaps = game::armSeparation(w.anims().skeleton, w.pose(1.0), w.anims().ik);
+        return p[2] == "hand" ? num(gaps[0]) : p[2] == "wrist" ? num(gaps[1]) : p[2] == "elbow" ? num(gaps[2]) : Value();
     }
     if (p[0] == "pose") { // pose.bone.<segment>.x|y|z: the bone's origin in the world
         const auto b = w.boneWorld(int(std::strtol(std::string(p[2]).c_str(), nullptr, 10)));

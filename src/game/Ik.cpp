@@ -136,6 +136,24 @@ std::array<float, 2> lockHands(const scene::Skeleton& sk, std::span<anim::LocalT
     return out;
 }
 
+std::array<float, 3> armSeparation(const scene::Skeleton& sk, std::span<const glm::mat4> world, const IkTuning& tuning) {
+    int left = tuning.hand[0], right = tuning.hand[1];
+    if (!has(sk, world, left) || !has(sk, world, right)) return {};
+    int chest = -1;
+    for (int a = left; a >= 0 && chest < 0; a = sk.bones[size_t(a)].parent)
+        for (int b = right; b >= 0; b = sk.bones[size_t(b)].parent)
+            if (a == b) { chest = a; break; }
+    if (chest < 0) return {};
+    const glm::vec3 across = glm::normalize(glm::vec3(world[size_t(chest)][0]));
+    std::array<float, 3> out{};
+    for (float& gap : out) {
+        gap = glm::dot(glm::vec3(world[size_t(left)][3]) - glm::vec3(world[size_t(right)][3]), across);
+        left = sk.bones[size_t(left)].parent, right = sk.bones[size_t(right)].parent;
+        if (left < 0 || right < 0) break;
+    }
+    return out;
+}
+
 glm::vec2 lookAt(const scene::Skeleton& sk, std::span<anim::LocalTransform> local, std::span<glm::mat4> world,
                  const glm::mat4& toWorld, glm::vec3 target, const IkTuning& tuning, float weight) {
     if (!has(sk, world, tuning.head) || !has(sk, world, tuning.neck) || local.size() != sk.bones.size()) return {0, 0};
