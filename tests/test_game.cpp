@@ -224,28 +224,6 @@ TEST(Game, EmbeddedCapsuleIsPushedOutInOneTick) {
     EXPECT_GE(s.pos.y, 400 - r - 2);
 }
 
-// tru.exe's proxy resolve (0x4954C0 PhysProxy_ResolveMovement) runs in every state, not only on the ground: a capsule that
-// starts a tick in the air inside a wall's front is out of it after that tick (a take-off clip's root motion carries her
-// there; Wine hang_jump_right S260 -> S294, root 2.7 inside, put back 15.6 the next frame), and she keeps falling.
-TEST(Game, EmbeddedCapsuleInTheAirIsPushedOutInOneTick) {
-    const float r = game::defaultTuning().radius;
-    for (const float depth : {3.0f, 30.0f}) {
-        CollisionMesh m;
-        addFloor(m, -2000, -2000, 2000, 2000, 0);
-        addQuad(m, {400, -2000, 0}, {400, -2000, 1500}, {400, 2000, 1500}, {400, 2000, 0});
-        auto w = makeWorld(std::move(m), {0, 25, 0});
-        game::PlayerState air;
-        air.state = State::Fall, air.pos = {400 - r + depth, 25, 600}, air.clip = "NG_InAir_Feet_Forward_stage3";
-        w->restore(air, 0, -0.25f);
-        w->tick({});
-        const auto& s = w->player().state();
-        EXPECT_EQ(s.state, State::Fall) << depth;
-        EXPECT_LE(s.pos.x, 400 - r + 0.01f) << depth;
-        EXPECT_GE(s.pos.x, 400 - r - 2) << depth;
-        EXPECT_LT(s.pos.z, 600) << depth;
-    }
-}
-
 TEST(Game, GravityJumpAndLanding) {
     CollisionMesh m;
     addFloor(m, -2000, -2000, 2000, 2000, 0);

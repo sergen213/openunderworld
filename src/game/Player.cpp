@@ -3488,12 +3488,9 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (g == State::Idle || g == State::Walk || g == State::Run || g == State::Stop || g == State::Turn || g == State::Land ||
             g == State::Crouch)
             s_.pos = depenetrate(s_.pos, t_.stepUp);
-        // The proxy resolves against the world in every state (0x4954C0 PhysProxy_ResolveMovement runs for Lara whenever its
-        // collision is on, +0x72C clear: only cinematics, her death ragdoll, carrying and rappelling switch it off, callers of
-        // 0x48CCF0 PhysProxy_DisableCollision [O-decomp]); in the air the capsule is the standing proxy, its bottom 141.6 up,
-        // and there is no floor under her to keep [I: Wine measured the push on the ground only].
-        else if (g == State::Jump || g == State::Fall || g == State::HangJump || g == State::WallJump)
-            s_.pos = depenetrate(s_.pos, kProxyBottom, false);
+        // The proxy resolves in every state in tru.exe (0x4954C0 PhysProxy_ResolveMovement, [O-decomp]), but ported only for the chart drive's air
+        // motion (DriveStep::Motion::Air): on legacy Jump / Fall the push-out broke the free-climb jumps (ch06_second_shaft_*: the DICE jump missed its
+        // hold), whose clips place the root [I: cause not traced].
     }
     if (s_.state != State::Hang) s_.pullWait = -1;
     if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder) s_.fastAgain = false;
