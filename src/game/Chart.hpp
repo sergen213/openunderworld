@@ -168,6 +168,10 @@ struct Charts {
     bool propBool(const Property& p) const;
     int propInt(const Property& p) const;
     float propFloat(const Property& p) const;
+    // The capsule block of property 1301 (0x515): 10 floats {euler deg x3, offset x3, cylinder, radius, 2 flags} that 0x766C50 hands to
+    // 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5]) when the property comes into force.
+    struct ProxyBlock { float euler[3], offset[3], cylinder, radius; };
+    std::optional<ProxyBlock> proxyBlock(const Property& p) const;
 };
 std::optional<Charts> loadCharts(const ObjData& lara);
 std::optional<Charts> loadCharts(const cdc::BigfileSet& bigfile);

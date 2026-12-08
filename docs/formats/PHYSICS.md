@@ -384,9 +384,20 @@ height under the root", which is the sweep mover's scheme (capsule bottom lifted
   40 / 316.1 / (0, +31.6, -47.4); the hang catch S535 30 / 268.6 / (0, 0, +20); the hang leap S256 / S260 / S294 / S507
   30 / 268.6 / (0, -47.4, +20); the fall after it S1033 50 / 150 / (0, -47.4, 0), back to the standing shape in S1284 / S1279.
   0x490E60 PlayerProxy_Resize moves radius 10, cylinder 20 and the offset up to 10 units a 60 Hz tick toward the target (+0x6B0 / +0x6B4 /
-  +0x6C0). The centre is the root + 315.4 + the offset, local y backwards. The targets come from parameter blocks passed to
-  0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5], euler block[0..2]); the callers
-  that pass them for the chart states are not decoded [U].
+  +0x6C0): [O-decomp, Ghidra] radius +-20, cylinder +-40, offset vector length 20, each x gameTracker timeMult (1 per 30 Hz frame).
+- The targets [O, zword instructions_at 0x766C50 + Ghidra 0x6F1270 / 0x48CD60 / 0x48CD80 / 0x490D30]: the chart property 1301 (0x515)'s
+  handler 0x766C50 (upper-body property table 0x8B2640; id 0x52F at 0x8B2670 runs the same code with the rigid-body flag set) passes the state's 10-float block {euler deg x3, offset x3,
+  cylinder, radius, 2 flags} to 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5]; PhysProxy_SetCapsuleSize
+  stores +0x6B0 / +0x6B4, PhysProxy_SetShapeOffset +0x6C0). Other callers (idle variations 0x701D80, roll enter 0x7598D0, death 0x75AA50, carrying 0x69AD30 / 0x6A6A20 and
+  0x71F1D0) pass their own blocks. The 45 distinct blocks of Lara's chart are decoded from lara.drm (`ou-game chart-dump` prints each next to its property) and equal Wine's
+  steady values wherever Wine measured: stand 79.01 / 189.63 / 0, hang 40 / 316.06 / (0, 31.6, -47.4), the catch 30 / 268.6 / (0, 0, 20), the leap 30 / 268.6 /
+  (0, -47.4, 20), the fall S1033 (through S1003's chain) 50 / 150 / (0, -47.4, 0); swimming 80 / 228, roll 63.2 / 348.7 lying (-90 degrees), the DICE hold states (S1400's chain) 63.2 / 158 / (0, 0, 44.2) tilted 10 degrees.
+  A state without the property keeps the last block (the property stays in force, 0x785E70).
+- The ground check's ray (0x71B910 Player_GroundCheck -> 0x5DCE20 Instance_GroundCheck) starts `above` over her root: max(half height 256, proxy centre height - min(cylinder / 2, radius)); in the hang
+  leap (centre 335.4, radius 30) 305.4. [O-decomp]
+- 0x470830 Collision_CapsuleVsTriangle [O-decomp, Ghidra]: a triangle gives no contact when the capsule axis's midpoint ((p0 + p1) / 2) is behind its plane
+  (dot(mid - v0, n) < 0 returns 0): one-sided on the axis midpoint, as the port's "axis behind the face" test but on the midpoint, not the closest point. tru.exe nevertheless put
+  her back from 10..116 units behind the prologue wall's plane (OU-PLY-012, Wine): the contradiction (another contact source, or a second triangle seen from the front) is open.
 - This explains hang_jump_right tick 131: Wine's root reaches 76 off the wall in S294 (radius 30 + 47.4), the next state grows the
   radius 40, 50 and the root is put 87.4, 95.0 off it (radius + 47.4 - the contact's 2.0): the "19 back" and the steep face event 457.
 
