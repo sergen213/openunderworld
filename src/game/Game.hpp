@@ -86,6 +86,10 @@ struct AnimLibrary {
     // Hands (bones 55 and 80) relative to the root in the ledgeb_idle pose, model space; places the
     // root under a grabbed ledge.
     vec3 hangHandOffset{6.3f, -141.7f, 495.6f};
+    // The free hang's hands (ledgeu_idle at t = 0): the hang without a wall under it (tru.exe 0x74F480 Ledge_ProbeBraceWall finds none, player +0xED4 = 1) plays the `ledgeu_*` clip set.
+    vec3 hangFreeHandOffset{6.3f, -141.7f, 495.6f};
+    // Lara data +0x6E4 - +0x252 (the probe ray's height against the ledge point), +0x6E6 (how far behind the ledge line it reaches); 0 = no probe (no free hang)
+    float braceRayH = 0, braceRayBack = 0;
     // Hands relative to the root hanging from a horizontal pole (HPole_idleHangPerp at t = 0).
     vec3 poleHandOffset{-3.4f, 17.0f, 619.4f};
     vec3 poleParaHandOffset{-0.8f, -16.0f, 609.6f}; // hanging along the pole (hpole_IdleHangPara at t = 0)
@@ -925,6 +929,7 @@ public:
     // drive(): this tick's air motion set her down on a floor (the capsule's floor contact)
     bool driveLanded() const { return driveLanded_; }
     void setFallHeight(float h) { s_.fallHeight = h; } // the chart drive's landing fall (World::tickCombat's damage)
+    bool hangFree() const { return s_.ledge >= 0 && hangFreeAt(s_.ledge, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide); } // the hang is a free one (no wall under it)
 
 private:
     void actTick(float dt);                                   // State::Melee / Knocked (Melee.cpp)
@@ -957,6 +962,11 @@ private:
     bool trySafetyDrop(vec3 vel, std::string_view clip = "drop_to_ledgeb", bool act = true, float extra = 0);
     void dropToHang(int ledge, int seg, float t, float side, std::string_view clip = "drop_to_ledgeb", bool blend = false);
     bool badAttach(float attachZ) const; // a catch that rests her root at this height is a saving grab
+    bool hangFreeAt(int markup, int seg, float t, float side) const; // 0x74F480: no wall under the hang there (the free hang)
+    std::string hangClip(std::string_view braced) const; // the hang clip of the set that fits the ledge she hangs from (ledgeb_ or ledgeu_)
+    bool shimmyPick(); // node 34's random entry (0x448320 cdc::RandomTarget::PlayRandomEntry): true = the first one
+    uint32_t shimmyDraw();
+    void cornerPhase2(const std::string& kind, float lateral, bool afterHustle);
     int hangClearance() const; // tru.exe 0x74E290 Player_ComputeHangClearanceClass's class: 2 climb up, 5 crouching, 8 wall-hug shelf, 1 none
     bool tryHangToBeam();      // hanging beside a balance beam: bbeam_ledgeu_climbup onto it
     bool tryHurdle(bool jumped); // onto / over a ledge from the ground (State::ClimbUp, hurdle_* clips)
@@ -1151,6 +1161,8 @@ private:
     uint32_t reindexes_ = 0; // reindexes()
     std::pair<int, int> lastReindex_{-1, -1};
     std::optional<vec3> ledgeHang_; // setLedgeHang()
+    uint32_t shimmyRng_ = 0x2545F491u; // shimmyPick's generator [I: tru.exe's shared 0x8A9C78 g_LaggedFibRng is not ported]; seeded alike at every start, so replays repeat
+    bool shimmyHustled_ = false; // the shimmy goes on from a hustle (node 33 then plays ledgeb_right_3); not saved: a restore mid-shimmy starts as from the idle [I]
     bool driveLanded_ = false; // driveLanded()
     // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
     // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.

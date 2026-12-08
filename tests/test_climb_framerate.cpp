@@ -278,8 +278,8 @@ TEST(ClimbFrameRate, LedgeShimmyHustlePullUp) {
         return c;
     };
     for (const auto& [name, tr] : r.t) EXPECT_EQ(noLean(tr.clips()), noLean(r.ref().clips())) << name << " clip order";
-    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2"), 1) << "the first hustle (tru.exe: hustle2 after the shimmy's entry)";
-    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle"), 1) << "the chained hustle is the other clip";
+    EXPECT_GE(r.ref().starts("ledgeb_right_hustle2"), 1) << "the first hustle (tru.exe: hustle2 from the shimmy's first clip)";
+    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2") + r.ref().starts("ledgeb_right_hustle"), 2) << "the chained one is a random entry of the two";
 }
 
 // One-tap-and-hold behaviours at the ledge: Interact held from before the stick is not a hustle, held through is one move.

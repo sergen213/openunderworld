@@ -5473,29 +5473,48 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   `pillar_climb_up_fast` (16 frames, 457 up) against `pillar_climb_up`'s 205 in 26. No such transition exists for the
   free climb (DICE), the ladder downward, or horizontal poles (`HPole_ParaForward_fast` is not reached through cond
   0x68). Sprint does nothing on a ledge (Wine).
-  Sweep19Ledge [O: Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19 with the anim layer's pattern per tick]: the shimmy (S432) starts with
-  `ledgeb_idlertol` (requests 955 / 956, 14 frames, accelerating: 89 units in its 27 ticks; the clip's own motion is to her LEFT, so the right shimmy plays it mirrored [measured on the clip]), then one of `ledgeb_right` (966) /
-  `_2` (965) / `_3` (964), re-picked at every wrap of the 22-frame loop (random in tru.exe, ours steps through them by position [I]); the press
-  at tick 5 of the transition plays `ledgeb_right_hustle2` (967, 35 ticks), the next hustle `ledgeb_right_hustle` (968); a press 14 ticks before a hustle's
+  Sweep19Ledge [O: Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19 with the anim layer's pattern per tick]: the left shimmy (S432) starts with
+  `ledgeb_idlertol` (requests 955 / 956, 14 frames, accelerating: 89 units in its 27 ticks; the clip's own motion is to her LEFT, so it plays mirrored for the left stick as the request 956 does [measured on the clip]); the press
+  at tick 5 of the transition plays `ledgeb_right_hustle2` (967, 35 ticks); a press 14 ticks before a hustle's
   end chains the next one at the end, one 24 ticks before does nothing, a held button is one press; released, the idle (954) follows at once with no stop
-  clip; at the ledge's end the idle (954) stays, after a hustle `ledgeb_right_end` (962, 32 ticks) first. Clips start at start - blend (956: 0.5 frame at its first tick,
+  clip. Clips start at start - blend (956: 0.5 frame at its first tick,
   962: -0.5, 954 after a shimmy: -3.5 held at frame 0). The leans: S435 up plays 954 throughout (its jump query's target, +0xBF4, is the attached ledge),
   S457 back loops `ledgeb_untargeted_jump_back_antic` (977) from its first tick and returns straight to 954, S450 right at the ledge's end stays 954: the anim graph
   natives 78 / 81 (target present / the attached ledge) decide, see docs/re/PLAYER_CHART.md.
-  Ours: `Player::tick` Shimmy (`Tuning::hustleQueueFrames`, `PlayerState::fastAgain`), `Player::ladder`
-  (`ladderFastRungs`, `ladderFastQueueFrames`), `Player::pillar`. Not ported: the hustle's corner clips
-  (`ledgeb_concave_right_phase*_hustle` 1034 / 1035, the convex ones are the plain clips with another start / blend: 1032 / 1033; ours rounds corners with the ordinary ones), the random shimmy variants (ours steps through them), a pillar press queued behind the fast clip (T1981
+  **Batch20LedgeHang** [O: the anim graph's node programs (lara.drm, dumped by the throw-away ZZ tests of tests/test_chart.cpp, since removed; node 33 = request 33, node 34, nodes 30 / 116 / 117 / 118 /
+  119), `cdc::RandomTarget::PlayRandomEntry` 0x448320 (Ghidra decomp_all.c; zword confirms the callers 0x75D6C0 / 0x446BD0), and Wine w2/Batch20LedgeHang/chart/ledge20 with the pattern per tick, `tools/wine-ref/sessions/chart_ledge20.sh`]:
+  node 33 (S431 / S432) is deterministic: the **left** shimmy (the mirror differs from the idle's) plays 956 then `ledgeb_right` (966, looping; mid_left: 122 956, 149 966, 67 ticks without a switch); the **right** one
+  plays `ledgeb_right_3` (964) **at once**, no transition, for one pass (0.73 s) and then 966 (mid_right: 122 964, 144 966); after a hustle or a corner it plays 964 and keeps looping it
+  (S432 / S431 after S441 / S442 and after S479 / S471: 64 ticks without a switch), and with Interact **held** at the end of that pass 965 (`ledgeb_right_2`, Wine hustle_held).
+  [I] the writer of that switch (a queue entry written one tick before the pass ends): ours decides at the pass's end. Node 34 (the hustle): `ledgeb_right_hustle2` (967) from anything but a hustle or 966; from `ledgeb_right` 968; and after a hustle
+  (967 or 968 playing) a **random** entry of [968, 967] (PlayRandomEntry: `Rng_LaggedFibonacciNext` 0x597780 % 2): ours draws from a Player-local generator seeded alike at every start
+  (`Player::shimmyPick`, [I]: the engine's shared generator is not ported, which keeps replays repeatable and the combat stream untouched; it restarts on a load). The end of the ledge: node 30 plays
+  `ledgeb_right_end` (962) only when **968** was playing (Wine mid_*_chain: 967 -> 954 at once, hustle_inside 968 -> 962); the free hang's node 30 plays `ledgeu_rightend` after any shimmy.
+  The idle's variant `ledgeB_idleB` (request 953, 4.0 s once, then 954 again) [O: Wine idle_long, 2600 ticks: 954 for 504 / 264 / 68 / 136 / 546 ticks between the 953s]: not node 30 (its braced branch has no 953, the queue
+  entry is written elsewhere, undecoded); ours picks it at one in five of the idle's 60-tick passes [I: the share is measured, the mechanism is not].
+  **Corners** (l4_temple ledge 1155, the block's convex corners, Wine t1155_corner_*; nodes 116 / 117 / 118 / 119 and 128): a plain shimmy into the corner plays 966 -> S469 / S463 (request 118) `ledgeb_convex_right_phase1`
+  as request 1030 (start 4, blend 6: 39 ticks) -> S479 / S471 (request 119) phase 2 as 1031 (start 4, blend 6: 32 ticks) straight on when the stick is held (no corner idle), then 964. With **968 playing** (a hustle
+  into the corner: S468 / S462 -> S478 / S470) phase 1 is 1032 (start 5, blend 3: 31 ticks) and phase 2 1033 (start 2, blend 2: 28 ticks), then the hustle goes on as 967 (S441 / S442). After the other hustle clip (967) it is the plain 1030 / 1031 (right_hustle: 967 into the
+  corner -> 1030, 1031 -> 967). The clips are the same two clips, only the start differs. [I]: the concave corners' hustle clips `ledgeb_concave_right_phase1_hustle` / `_phase2_hustle` (1035 / 1034) are in no node of the dumped set (node 116 / 117 play 1040 / 1041 for every
+  clip), and no concave corner was recorded: ours plays 1040 / 1041 there.
+  **Pull-up**: S456 plays `ledgeb_jumpuptostand` (request 957, 0.832 s, node 26's class-2 branch; Wine mid_pullup: pattern 957 for 49 ticks, 231 in, 494 up), the handstand `ledgeb_climbupflair` (1003, Wine mid_flair);
+  `ledgeb_climbup_fast` (1002) is only the quick pull-up straight out of the catch (T558, not ported). Ours used climbup_fast for the whole pull-up (its end was 18 units further in than the Wine's).
+  Ours: `Player::tick` Shimmy (`Tuning::hustleQueueFrames`, `PlayerState::fastAgain`, `Player::shimmyHustled_`), `Player::hangCorner` / `cornerPhase2`, `Player::ladder`
+  (`ladderFastRungs`, `ladderFastQueueFrames`), `Player::pillar`. Not ported: the concave hustle corner clips (above), a pillar press queued behind the fast clip (T1981
   re-enters its own state: what tru.exe then plays is not measured), and the ladder's fast climb under Wine (the
   `ladder/lad_a234_fast_*` takes stay within four rungs of the top, so S1057 is not reached in them).
-- **Free hang** [O chart, decomp; not ported]: lara.drm has a second clip set `ledgeu_*` ("unbraced": idle, right 161
-  in 0.80 s, right_hustle 324, attach_*, drop_antic, climbup_antic / climbupground / climbupcrouch / climbupflair,
+- **Free hang** [O chart, decomp, Wine l3_chapel loop 1009: S447 plays `ledgeu_idle` (990) for 400 ticks, no idle variant; ported 2026-12 (Batch20LedgeHang)]: lara.drm has a second clip set `ledgeu_*` ("unbraced": idle, right 161
+  in 0.80 s, right_hustle 324, attach_U, drop_antic, climbup_antic / climbupground / climbupcrouch / climbupflair,
   convex / concave corners, `ledgeb_to_ledgeu` / `ledgeu_to_ledgeb` for a shimmy across the change). The hang states'
-  requests pick the set by cond 0x26C = 691 (tru.exe 0x7622D0: bit 1 = player `+0xED4` == 0): `+0xED4` is the feet's
-  support, set on every attach and shimmy step by 0x75D6C0 Player_ClassifyAttachSurface / 0x75F2D0 PlayerChart_SetAttachSurfaceClass (0 braced, 1 free, 2 not a ledge), for a ledge
-  (MUD 0x40000000) = no wall found by the probe 0x74F480 Ledge_ProbeBraceWall under the attach point. In the free hang the hang jumps up /
-  aside / back are not offered (T573..T580 need 691; the leans are S434 instead of S435) and climbing up is the
-  `ledgeu` clips. Continue at 0x74F480 Ledge_ProbeBraceWall (the probe's reach) and `Player::placeOnLedge` (the `ledgeu` hand offset is
-  (-5.2, -145.1, 474.0) against the braced (25, -139, 492)).
+  nodes pick the set by anim native 1/7 (player `+0xED4` == 0 = braced; cond 0x26C = 691 for the jumps, tru.exe 0x7622D0): `+0xED4` is the hang's support, set on every attach and shimmy step by 0x75D6C0 Player_ClassifyAttachSurface (zword and Ghidra
+  agree: 2 / 0 / 1, a ledge class by 0x74F480 Ledge_ProbeBraceWall) / 0x75F2D0 PlayerChart_SetAttachSurfaceClass (0 braced, 1 free, 2 not a ledge): no wall found by the probe under the hang = free. The probe is the chart's `ledgeBrace`
+  (chart/Ledge.cpp): one ray from 90 on her side of the line to Lara data +0x6E6 = 20 behind it, at +0x6E4 - +0x252 = -298 from the ledge point (ours: `Player::hangFreeAt`, one segment, the point 40 in within 1% of a vertex; tru.exe also probes the
+  neighbouring segment at a vertex and shifts the ray by +0x704 at a ledge's end: [I] not ported). In the free hang the hang jumps up / aside / back are not offered (T573..T580 need braced; ours: no jump or leap from it), the back lean loops `ledgeu_drop_antic_untargeted` (1005),
+  attach is `ledgeu_attach_U` (1014), the shimmy `ledgeu_right` at once (984 / 985, no transition), the hustle `ledgeu_right_hustle`, the end `ledgeu_rightend`, the climbs `ledgeu_climbupground` (961, class 2) / `ledgeu_climbupflair` (1001) /
+  `ledgeu_climbupcrouch` (1018); the hands sit at (-5.2, -145.1, 474.0) against the braced (25, -139, 492) (`AnimLibrary::hangFreeHandOffset`, from `ledgeu_idle` frame 0). [I], not ported: the up lean S434 (`ledgeu_climbup_antic*`, 959 / 960: ours keeps the
+  idle), the corners (the braced corner clips play), the transition clips across a change, the saving grab's free branch (`ledgeu_bad_attach_recovery` 1016), and the shimmy / hustle / lean of a free hang were not recorded (the chapel loop's spawn put her at the loop's end).
+  The probe is exact only where Wine showed it: bedroom 973 and temple 1155 braced, chapel loop 1009 free (docs/REFERENCE_COMPARISON.md M01b). [I] ours reaches 150 behind the line instead of the original's 20 (`kFreeReach`, Player.cpp):
+  with 20, l2_cliffclimb 911 (wall 20.2 behind) and l5_valaskjalf 1512 / 1510 (wall recedes 94.8 under the lip) would be free hangs, no trace shows it, and it would take the chimney's hang leap away. Only open-air edges (the temple's platform edges 1167 / 1168, the chapel loop) are free.
 - Tests: `Game.ShimmyHustleWithInteract`, `GameReal.TempleShimmyHustle`, `ClimbTraversalReal.*` (tests/test_climb_traversal.cpp), `GameReal.PillarClimbsFasterWithInteract`,
   `GameReal.ArcticSeaLadderClimbsFasterWithInteract`, `GameReal.TemplePullUpOnReleaseAndHandstandOnHold`; self-tests
   `ledge` (step `hustle_left`), `ladder_fast` (l7_arctic_sea).

@@ -32,7 +32,7 @@
     {"step": "pull_up", "input": ["0 forward 1", "0.1 jump 1", "0.2 jump 0", "0.5 forward 0"], "duration": 4,
      "until": {"probe": "player.state", "eq": "idle"},
      "expect": [{"visits": ["hang", "climbup", "idle"]},
-                {"clips": ["ledgeb_climbup_fast", "ng_idle"]},
+                {"clips": ["ledgeb_jumpuptostand", "ng_idle"]},
                 {"probe": "step.height_gain", "near": 496, "tol": 6, "note": "the hang's hands 495.6 over her root (AnimLibrary::hangHandOffset)"},
                 {"probe": "player.ledge", "eq": -1},
                 {"probe": "player.grounded", "eq": true}]}

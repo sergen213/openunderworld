@@ -334,8 +334,9 @@ TEST(ClimbTraversalReal, ShimmyEntryMovesTheWayTheStickPoints) {
         TempleHang h(bf);
         const vec3 p0 = h.s.pos;
         for (int i = 0; i < 27; ++i) h.w.tick(stick(h.w, float(side), 0));
-        EXPECT_EQ(h.s.clip, "ledgeb_idlertol");
+        // node 33: the left shimmy plays the transition, the right one ledgeb_right_3 at once (Wine mid_left / mid_right)
+        EXPECT_EQ(h.s.clip, side < 0 ? "ledgeb_idlertol" : "ledgeb_right_3");
         const float along = glm::dot(h.s.pos - p0, glm::vec3(0, -float(side), 0)); // +1 right = -Y here
-        EXPECT_NEAR(along, 89.0f, 25.0f) << side;
+        EXPECT_NEAR(along, side < 0 ? 89.0f : 150.0f, 25.0f) << side;
     }
 }
