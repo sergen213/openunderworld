@@ -479,6 +479,7 @@ struct PlayerState {
     bool polePara = false; // PoleHang: hanging along the pole (facing polyline direction * ledgeSide), else across it
     bool runJump = false; // JumpPrep: take-off from a run
     float regrabCooldown = 0;
+    float takeOffWait = 0; // seconds a ladder jump's take-off clip holds its first pose before it plays (Player::ladderLeap) [I]
     float savingGrab = 0; // Hang: seconds left of a saving grab (one hand); 0 = a firm hang
     int water = -1;  // swimming: index of the water markup (type 10) in collision().markup
     float pitch = 0; // under water: swim direction pitch, rad (+ = up); the model is pitched by it

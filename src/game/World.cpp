@@ -269,7 +269,9 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ng_roll_front", false}, {"ng_running_land", false}};
     for (const auto& l : kLead)
         if (l.name == to) r.start = l.hold ? r.start - r.blend : std::max(0, r.start - r.blend);
-    return {float(r.blend) / 30.0f, double(r.start) / 30.0};
+    // pillar_attach_ground: Wine's pelvis settles into the hang pose over the 8.16 ticks of the root alignment (Player::pillar), not the 3 frames of
+    // request 617's blend field [O-runtime: l3_caverns_start, w2/Batch20PolesLadders/chart3; why: not decoded]
+    return {to == "pillar_attach_ground" ? 4.08f / 30.0f : float(r.blend) / 30.0f, double(r.start) / 30.0};
 }
 
 // Body capsules for hair collision (Lara's bind pose has no rotations, so offsets are model axes): spine

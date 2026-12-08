@@ -2862,6 +2862,29 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   ray; standing 88.496 in [I], the probe lies 41 in from the line, over the shelf's own floor wherever that floor
   runs the full depth, so it fires only over a narrower lip (and only l2_cliffclimb 936 sits within reach of water at
   all, FINDINGS) [U: her real stand depth, which decides this].
+- Batch 20 Wine measurements (w2/Batch20PolesLadders, chart corpus `chart/`, `chart2/`, `chart3/`; sessions `chart_batch20_poles.sh`, `chart_batch20_pillar_bones.sh`):
+  - Pillar ground attach [O-runtime, l3_caverns_start pillar 963, per-tick bone z from the segment matrices *(instance+0x90), chart.c base `b`]:
+    S63 -> S1186 `pillar_attach_ground`; the root rises in a straight line 24.4 a tick for 8.2 ticks to 199 up (and 200 along toward the axis in
+    l4_temple), and the lowest bone of her body stays on the floor (+-3) from the first tick to the 29th, while pelvis-minus-root falls 316 -> 125 (the
+    pose settles into the hang over those 8 ticks); then the climb pose lifts the feet (+12, +26, +42 ...). Ours used to ease the root up over the
+    whole 0.83 s clip, the same pose then hung up to 190 under the floor ("Lara rises from underground", chapter 11): now `Player::pillar` moves
+    the root linearly over `kPillarGroundAlign` (8.16 ticks, the alignment record's end time, 0x43E480 not decoded [I]) and `clipBlend` fades
+    `pillar_attach_ground` over 4.08 frames [I: request 617 says blend 3]; lowest bone -11 (Wine -3). Test
+    `GameReal.CavernsPillarGroundAttachKeepsHerFeetOnTheFloor`.
+  - Ladder jumps [O-runtime, a234 traces]: S1111 (back) 13 ticks, S1113 / S1115 (left / right) 17 ticks; root motion is the clip's own keys (4.1 / 10.1 /
+    12.5 / 11.2 split over two 60 Hz ticks each) starting at state tick 6 (back) / 10 (sides); `Player::takeOffWait` (4 / 8 ticks) [I: the cause].
+  - Pole top [O-runtime, l4_traprooms 1336]: jump from the top with no stick = S676 (34 ticks) then 1239.5 up, and she ends 82..90 units BEHIND her
+    facing (26.5 during the clip, 37.5 on the first air tick, 27 over the next 11): ours now pushes her back at 180 a second. The stick ALONG the top
+    (Left / Right, tick 301) is not a q69 / q70 jump: S677 / S687 (request 1301 / 1300) turns her along the pole (20 ticks, +90 degrees), then
+    walks on it as a balance beam (S936 / S917 / S883 / S935: `b20_top_run_*`), and Jump during it plays the beam's `S913` (request 179) take-off and
+    S294 (flight, ~2200 units a second along the pole, 7239 -> 7372 up) [not ported: the pole top as a beam; ours plays hpole_perch_Jump_left /
+    _right with q69 / q70]; Up or Down on the top leans (S689 / S688 loop, released at 421) as ours. `hpole_para_to_perch` (S669, request 1365) takes 139
+    ticks from the parallel hang (Left, `b20_para_jump_left`). A plain fall past pillar 1194 at 100 units from its axis from 860 / 1700 over its top, with
+    or without Interact, is NOT caught (S1033 fall to the floor) [O-runtime]: ours attaches within `kPillarReach` 200 [U: what the original needs; the
+    harness teleport left a previous pillar / pole hold attached in the other long-fall cases, so those traces start attached and say nothing].
+  - Wall hug [O-runtime, l2_puzzleroom shelf 476]: the stick pushed toward the edge (Right, `b20_push_right*`) did not start a wall hug (run, fall over the edge);
+    the earlier walk-along attempts did not either: shelf 476 does not pass the original's class-8 test with the push alone, or the entry has a
+    condition not found. The jump-landing attach and corner conditions 0x282 / 0x283 remain unmeasured [U].
 - Tests `GameReal.LadderRungsClimbOffTop`, `GameReal.LadderSideJumpsReachAndBack`, `GameReal.ArcticSeaLadderSideJumpOntoBeam`,
   `GameReal.HangShimmyRoundCorners`, `GameReal.PillarAttachRoundUpSlideOff`, `Game.PerchAttachAndJumpOff`,
   `GameReal.ShipSinkingHallLadder`, `GameReal.TemplePerchTurnsAndPillarTop` (l4_temple perch 1190 on pillar 1191),

@@ -4567,6 +4567,36 @@ TEST(GameReal, LadderSideJumpsReachAndBack) {
     }
 }
 
+// Ladder jumps take off later than their clips' own length: tru.exe under Wine (l1_ship_sinking_hall ladder 234, chart/wine/ladder
+// lad_a234_jump_back / _left_jump / _right_jump) enters the flight 13 ticks after the press for the jump back and 17 for the
+// sideways ones (chart states S1111 / S1113 / S1115 last that long). Ours used to take 10 and 9.
+TEST(GameReal, LadderJumpsLeaveTheRungsAsLateAsTheOriginal) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto world = [](bool back) {
+        CollisionMesh m;
+        addFloor(m, -2000, -2000, 400, 2000, 0);
+        m.markup.push_back({9, 1, {{400, 79, 1200}, {400, 79, 0}, {400, -79, 0}}});
+        if (!back) m.markup.push_back({9, 2, {{400, 79 - 900, 1200}, {400, 79 - 900, 0}, {400, -79 - 900, 0}}});
+        return climbWorld(std::move(m), {300, 0, 0});
+    };
+    for (const bool back : {false, true}) {
+        auto w = world(back);
+        const auto& s = w->player().state();
+        w->tick(forward());
+        ASSERT_EQ(s.state, State::Ladder);
+        for (int i = 0; i < 120 && s.clip != "ladder_idle"; ++i) w->tick({});
+        Actions jump = worldStick(*w, {0, back ? 0.0f : -1.0f});
+        jump.jump = true;
+        w->tick(jump);
+        ASSERT_TRUE(s.state == State::Jump || s.state == State::HangJump) << back;
+        const vec3 v0 = s.vel;
+        int ticks = 1;
+        // launched = the stored velocity starts to act (Jump: gravity bites; HangJump: the flight velocity is set)
+        while (ticks < 60 && (s.state == State::HangJump ? s.vel == vec3(0) : s.vel.z == v0.z)) w->tick({}), ++ticks;
+        EXPECT_NEAR(ticks, back ? 13 : 17, 1) << (back ? "jump back" : "jump right");
+    }
+}
+
 // l7_arctic_sea ladder 2044 (wall y = -47421 facing +Y, 158 wide toward -X) hangs over a pit with balance beam 2042
 // crossing 853 out from its wall at z -18899: from its middle rungs a jump back (ladder_jump_back, q22) leaps onto the
 // beam behind her.
@@ -7009,12 +7039,18 @@ TEST(GameReal, TrapRoomsPoleTop) {
         EXPECT_EQ(s.state, State::Jump);
         EXPECT_EQ(s.clip, "hpole_perch_Jump_up");
         const float z0 = s.pos.z;
+        const vec3 p0 = s.pos;
         float apex = z0;
         int air = 1;
         for (; air < 400 && s.state == State::Jump; ++air) w.tick({}), apex = std::max(apex, s.pos.z);
         // Wine tr_pole_top_jump_up: the clip's 34 ticks first, then 1153.6 up; apex 147 over the root on top
         EXPECT_GT(air, 34 + 20) << "the take-off clip plays before the launch";
         EXPECT_NEAR(apex - z0, 147.0f, 6.0f) << "apex over the top root";
+        // and she ends 82..90 units behind her facing, off the pole (Wine tr_pole_top_jump_up, b20_top_jump_*: -90.5 / -81.9 in y facing +y), not caught on it again
+        for (int i = 0; i < 400 && (s.state == State::Jump || s.state == State::Fall || s.state == State::HangJump); ++i) w.tick({});
+        EXPECT_NE(s.state, State::PoleHang);
+        EXPECT_NE(s.state, State::Perch);
+        EXPECT_GT(glm::dot(glm::vec2(p0.x - s.pos.x, p0.y - s.pos.y), glm::vec2(std::cos(s.yaw), std::sin(s.yaw))), 60.0f) << "behind her facing";
     }
     auto w = trapRooms(bf);
     hangOnPole(w);
@@ -7432,6 +7468,42 @@ TEST(JointSound, LimitImpactAndWake) {
     EXPECT_FLOAT_EQ(game::jointLinearSpeed(2.0f), 60.0f);
 }
 
+
+// The ground attach of a pillar (l3_caverns_start pillar 963, chapter 11's vertical pole: the user saw Lara rise out of the ground). tru.exe
+// under Wine (w2/Batch20PolesLadders/chart3 b20_cav_ground_attach, bone z from the segment matrices): the attach carries her root the 199 up
+// the shaft in 8.2 ticks at 24.4 a tick, and the lowest bone of her body stays on the floor (+-3, ours within 12) until the climb pose lifts
+// her feet (ticks 29..). Ours used to ease the root up over the whole 0.83 s clip, so her legs hung up to 190 under the floor.
+TEST(GameReal, CavernsPillarGroundAttachKeepsHerFeetOnTheFloor) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float floorZ = -6241.6f;
+    auto w = unitWorld(bf, "l3_caverns_start", {{8533.3f - 230, -1264.2f, -6200}, 0});
+    const auto& s = w.player().state();
+    for (int i = 0; i < 120; ++i) w.tick({});
+    ASSERT_NEAR(s.pos.z, floorZ, 1.0f);
+    float lowest = 1e9f, maxStep = 0, rootTop = 0;
+    int attached = 0;
+    vec3 prev = s.pos;
+    for (int i = 0; i < 200 && attached < 24; ++i) {
+        w.tick(forward());
+        if (s.state != State::Pillar) {
+            prev = s.pos;
+            continue;
+        }
+        ++attached;
+        EXPECT_EQ(s.clip, "pillar_attach_ground");
+        const auto pose = w.pose(1.0);
+        const glm::mat4 mm = w.player().modelMatrix(s.pos, s.yaw);
+        for (const glm::mat4& b : pose) lowest = std::min(lowest, (mm * glm::vec4(vec3(b[3]), 1)).z - floorZ);
+        maxStep = std::max(maxStep, glm::length(s.pos - prev));
+        rootTop = std::max(rootTop, s.pos.z - floorZ);
+        prev = s.pos;
+    }
+    ASSERT_EQ(attached, 24);
+    EXPECT_GT(lowest, -15.0f) << "no part of her body under the floor (Wine -3, ours -11 while the pose settles)";
+    EXPECT_LT(maxStep, 40.0f) << "the root moves at Wine's 24.4 up + 24.4 along a tick (34.5), not in a jump";
+    EXPECT_NEAR(rootTop, 199.0f, 1.0f) << "on her place on the shaft within the first 24 ticks (Wine: 8.2)";
+}
 
 // l3_caverns_start: the pillar 963 the training text sends her down to ("drop down and grab the pillar"), its top perch
 // 962 (z -4899), and across the cave the upper floor (z ~-4870) with ledge 959 along its edge, ~1200-1400 away. Off the
@@ -9509,6 +9581,54 @@ TEST(GameReal, LadderLetGoCatchesAgainAndBadAttach) {
         } else {
             int held = 30;
             for (; held < 300 && s.state == State::Ladder; ++held) w->tick({});
+            EXPECT_EQ(s.state, State::Fall);
+            EXPECT_NEAR(held / 60.0, 50 / 30.0, 0.05);
+        }
+    }
+}
+
+// A pillar caught from a long fall (more than Tuning::badAttachFall under where the fall began) is the chart's saving grab
+// (S1189 / S1230 / S1231 pillar_attach_air_bad, T1986 / T1987 / T1994; chart-derived: no Wine take could be made, the one pillar
+// of l4_temple a fall can reach is shorter than the limit and carries a solid top): Interact recovers to the idle, Crouch or the
+// time running out lets go; a short fall catches firmly.
+TEST(GameReal, PillarCaughtAfterALongFallIsASavingGrab) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto world = [](float startZ) {
+        CollisionMesh m;
+        addFloor(m, -2000, -2000, 2000, 2000, 0);
+        m.markup.push_back({15, 1, {{400, 0, 1200}, {400, 0, 0}}});
+        return climbWorld(std::move(m), {300, 0, startZ});
+    };
+    { // 150 over the catch: firm
+        auto w = world(1400);
+        const auto& s = w->player().state();
+        for (int i = 0; i < 240 && s.state != State::Pillar; ++i) w->tick({});
+        ASSERT_EQ(s.state, State::Pillar);
+        EXPECT_EQ(s.clip, "pillar_attach_M");
+        EXPECT_EQ(s.savingGrab, 0);
+    }
+    for (const int how : {0, 1, 2}) { // Interact, Crouch, nothing
+        auto w = world(3200);
+        const auto& s = w->player().state();
+        for (int i = 0; i < 240 && s.state != State::Pillar; ++i) w->tick({});
+        ASSERT_EQ(s.state, State::Pillar) << how;
+        EXPECT_GT(s.fallStartZ - s.pos.z, w->player().tuning().badAttachFall);
+        EXPECT_EQ(s.clip, "pillar_attach_air_bad");
+        EXPECT_FLOAT_EQ(s.savingGrab, 50 / 30.0f);
+        for (int i = 0; i < 30; ++i) w->tick({});
+        Actions a;
+        a.interact = how == 0;
+        a.drop = how == 1;
+        if (how < 2) w->tick(a);
+        if (how == 0) {
+            EXPECT_EQ(s.state, State::Pillar);
+            EXPECT_EQ(s.savingGrab, 0);
+            EXPECT_EQ(s.clip, "pillar_idle");
+        } else if (how == 1) {
+            EXPECT_EQ(s.state, State::Fall);
+        } else {
+            int held = 30;
+            for (; held < 300 && s.state == State::Pillar; ++held) w->tick({});
             EXPECT_EQ(s.state, State::Fall);
             EXPECT_NEAR(held / 60.0, 50 / 30.0, 0.05);
         }

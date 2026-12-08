@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: at the start of chapter 11 (the vertical pole in the caverns) Lara no longer rises out of the ground when she grabs a pillar from
+  the floor. Her body now stays standing on the floor while the grab carries her to the shaft (the original does this in a straight 0.14 s),
+  instead of her feet sinking up to 190 units below the floor for half a second.
+- Changed: ladder jumps (back, left, right) now leave the rungs as late as the original (13 ticks after the press for the jump back, 17 for the
+  sideways ones; they used to go after 10 and 9).
+- Changed: the jump straight up from a pole top now also pushes her about 90 units off the pole, as in the original, so she no longer
+  lands on the pole top again.
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

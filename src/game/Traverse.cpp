@@ -55,7 +55,7 @@ int rungAt(const collision::Markup& m, float z) {
 // 198.6) [O]; climbing stops where pillar_detach_perch (rise 341.8) lifts her onto the top and where
 // pillar_detach_ground (drop 193) sets her on the floor [I]. Wine (1194): she climbs a steady kPillarClimbSpeed and goes
 // round the shaft a steady kPillarRoundRate while the stick is held.
-constexpr float kPillarReach = 200.0f, kPillarGroundRise = 199.0f;
+constexpr float kPillarReach = 200.0f, kPillarGroundRise = 199.0f, kPillarGroundAlign = 8.16f / 60.0f;
 constexpr float kPillarClimbSpeed = 10.40f * 30.0f, kPillarRoundRate = 1.5708f; // units/s, rad/s
 // Jumps off (state S1213): query q48, 55.63 out and 28.45 up a 30 Hz frame (lara.drm query table) [O].
 constexpr float kPillarJumpSpeed = 55.63f * 30.0f, kPillarJumpVz = 28.45f * 30.0f;
@@ -342,6 +342,10 @@ void Player::ladderLeap(int way) {
     s_.fallStartZ = s_.pos.z;
     s_.regrabCooldown = 0.3f;
     play(clip, false);
+    // Wine (a234 l1_ship_sinking_hall, chart/wine/ladder lad_a234_*_jump / _jump_back): the clip's root keys reach her 6 (back) / 10 (sides)
+    // ticks after the press and the flight starts 13 / 17 ticks after it; ours (clip start frame 1) would take 2 ticks to the first key,
+    // so she holds the clip's first pose 4 / 8 ticks first [I: what the original waits for is not decoded]
+    s_.takeOffWait = (way == 2 ? 3.5f : 7.5f) / 60.0f; // 4 / 8 ticks
     const int type = j.markup >= 0 ? col_.markup[size_t(j.markup)].type : -1;
     if (type == 1 || type == 9) { // onto a ledge's hang / a ladder's rung: the take-off, then the flight aimed at it
         s_.ledge = j.markup, s_.ledgeSeg = j.seg, s_.ledgeT = j.t, s_.ledgeSide = j.side, s_.polePara = false;
@@ -619,7 +623,21 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         fastClimb("pillar_climb_up_fast");
         return;
     }
-    if (clip == "pillar_attach_M" || clip == "pillar_attach_ground" || clip == "pillar_attach_perch" || clip == "pillar_climb_up" ||
+    // Wine (l4_temple 1194, chart/wine/pillar t1194_climb_up_t1; l3_caverns_start, w2/Batch20PolesLadders chart3): from the floor the attach carries her root
+    // in a straight line at one speed to its place on the shaft (199 up, 200 along: 24.4 a 60 Hz tick each, 8.16 ticks = 0.136 s) and
+    // she hangs there for the remaining 0.7 s of the clip. The clip's body hangs below its root, so a root that rose slowly over the
+    // whole clip (the eased warp) left her legs under the floor for half a second [O-runtime; why 0.136 s: the alignment record's
+    // end time, 0x43E480, not decoded].
+    if (clip == "pillar_attach_ground") {
+        advanceClip(dt);
+        const float u = std::min(1.0f, float(s_.clipTime - s_.clipStart) / kPillarGroundAlign);
+        s_.pos = glm::mix(s_.climbFrom, s_.climbTo, u);
+        s_.yaw = s_.climbYawFrom + wrapAngle(s_.climbYawTo - s_.climbYawFrom) * u;
+        if (!clipDone()) return;
+        s_.pos = s_.climbTo, s_.yaw = s_.climbYawTo;
+        play("pillar_idle", true);
+    } else
+    if (clip == "pillar_attach_M" || clip == "pillar_attach_perch" || clip == "pillar_climb_up" ||
         clip == "pillar_climb_up_fast" || clip == "pillar_detach_perch" || clip == "pillar_detach_ground") {
         if (!warpStep(dt)) return;
         if (clip == "pillar_detach_ground") {
