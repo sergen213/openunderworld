@@ -46,7 +46,7 @@ constexpr float kOverBrake = 2.5f, kRestBrake = 1.0f, kSideBrake = 3.5f; // +0xA
 constexpr float kBodyMass = 55.0f;  // +0x8D8 ropeBodyMass: the rope body's mass (0x72E5xx -> 0x6A48B0 Rope_CreateBodyAtTarget -> 0x6A4570 Rope_CreateBody); the brakes divide by it
 constexpr float kBodyDamp = 0.022f; // +0x8DC waterVolume: the body's own damping (0x4D8D00 RigidBody_SetLinearDamping), per frame [I time base]
 // Hanging on the rope the body falls at +0x8D4 ropeGravity = 8.5 units / frame^2: world gravity 3 (0x496360 Physics_InitWorld) plus the
-// force -(8.5 - 3) x mass that 0x745D70 Grapple_UpdateSupportForces (chart action 712) adds each frame (states whose bool property 0x2DA
+// force -(8.5 - 3) x mass that 0x745D70 Grapple_UpdateSupportForces_guess (chart action 712) adds each frame (states whose bool property 0x2DA
 // is set instead get +3 x mass, no gravity: not taken [I]). Under Wine (l3_chapel ring 4744, free decay) the swing fits 7813 units/s^2.
 constexpr float kRopeGravity = 8.5f * 900.0f;
 constexpr float kFreeMaxSpeed = 379.26675f * 30.0f;                         // +0xA00
@@ -60,7 +60,7 @@ constexpr float kTurnRate = 3.5f * 30.0f * 0.017453292f, kTurnRamp = 50.0f / 30.
 // right +0x994 wallJumpParams along it, +0x998 wallJumpSideUp up; back off it +0x9A4 wallJumpBackOut out, +0x9A8 wallJumpBackUp up.
 constexpr float kFreeJumpFwd = 63.21113f * 30.0f, kFreeJumpUp = 47.40834f * 30.0f, kFreeJumpKeep = 0.45f, kFreeJumpKeepUp = 0.85f;
 constexpr float kWallJumpSide = 45.82807f * 30.0f, kWallJumpBack = 53.72946f * 30.0f, kWallJumpUp = 44.24779f * 30.0f;
-constexpr float kHangClear = 316.0f; // her jump becomes a hang with no floor this near under her feet [I: GroundDetected 0x739D70 not decoded; over a standing jump's 202]
+constexpr float kHangClear = 316.0f; // her jump becomes a hang with no floor this near under her feet [I: 0x739D70 PlayerSC_Grapple::GroundDetected not decoded; over a standing jump's 202]
 constexpr float kRopedWalk = 300.0f; // roped on the ground she moves in the ordinary ground set (chart S705 / S722) [I speed]
 // Wine, l3_main_hall ring 4089, Up held from the roped stand (chart S725, ticks 136..176): 285 units in 16 ticks (17.8 a tick, 1070 units/s) once
 // under way, then over the ledge into the hang S382 (tick ~176) [O runtime: GrappleVisual14-wine/out/s4-cam-t*.txt, positions read at the pause ticks
@@ -76,7 +76,7 @@ constexpr float kRopedRun = 1070.0f, kRopedRunAfter = 0.25f;
 constexpr float kTakeoffTime = 14.0f / 60.0f, kTakeoffV0 = 797.0f, kTakeoffAcc = 5650.0f, kTakeoffSpeed = 46.94f * 30.0f;
 constexpr float kRopedJumpSpeed = 1043.0f, kRopedHangFall = 80.0f;
 // The throw from the ground (upper-body chart, g_grapple +0x160 anim table): S70 plays g_grapple pattern P3 lara_equip at
-// rate 2.197 (its event 0x3A at frame 0 posts 0x104: the grapple targets), S72 the lara_target0..8 aim grid until 0x6C8B50
+// rate 2.197 (its event 0x3A at frame 0 posts 0x104: the grapple targets), S72 the lara_target0..8 aim grid until 0x6C8B50 Projectile_UpdateState_guess
 // Projectile_UpdateState case 2 launches the hook (0x6C85C0 Grapple_LaunchHook: Projectile_Create at g_grapple +0xFC = 1580.28
 // units / frame toward the target [I time base: per 30 Hz frame, as the rest of the data]), S78 the lara_idle0..8 grid
 // holding the rope once it holds. The main chart stands her in S723 grapple_idle meanwhile. Under Wine (l3_chapel ring 4744,
@@ -266,7 +266,7 @@ std::vector<vec3> ropeCurve(std::span<const vec3> path, float slack, float waveA
 // where it first touched between last tick's hand and this one. The total rope length stays: the free part between
 // the pivot and the hand takes up what the bends add or give back.
 // A bend on an object rides it (PlayerState::ropeBendOn): 0x6B3570 RopeBend_UpdateAndRepin re-pins a touching bend body to the instance it
-// touches each frame (0x4E1260 Joint_BindBodies with the instance's body +0x274) and a clear one to the world (0x4E1260 with body 0).
+// touches each frame (0x4E1260 Joint_BindBodies with the instance's body +0x274) and a clear one to the world (0x4E1260 Joint_BindBodies with body 0).
 void Player::wrapRope(vec3 oldHand, vec3 hand) {
     auto& s = s_;
     for (size_t k = 0; k < s.ropeBends; ++k)
@@ -451,7 +451,7 @@ void Player::rappelOnto(const collision::Hit& h, vec3 vel, std::string_view clip
     play(clip, false);
 }
 
-// On the wall [O inputs and climb rates, tru.exe 0x745FA0]: with Interact held the stick into the wall climbs (the rope
+// On the wall [O inputs and climb rates, tru.exe 0x745FA0 PlayerGrapple_UpdateWallRappel]: with Interact held the stick into the wall climbs (the rope
 // shortens), away descends (where it is more up / down than sideways); without it the stick sideways runs along the
 // wall; gravity keeps the pendulum in the wall plane. Jump leaps off (jumpOffRope), drop lets go, a floor underfoot
 // ends it standing.
@@ -466,7 +466,7 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
     else up = 0; // no Interact: the wall run only
     s_.ropeLength = std::clamp(s_.ropeLength - up * (up > 0 ? kWallAscend : kWallDescend) * dt, anims_.grapple.minRope, maxRope());
     vec3 vel = s_.vel;
-    // Wall run [O drive, tru.exe 0x745FA0]: the stick sideways pushes her along the wall by the rope-length table, not
+    // Wall run [O drive, tru.exe 0x745FA0 PlayerGrapple_UpdateWallRappel]: the stick sideways pushes her along the wall by the rope-length table, not
     // past 55 degrees from under the pivot, where going outward she is braked; speed capped.
     {
         const vec3 ropeV = s_.pos + vec3(0, 0, kHandZ) - ropePivot(s_);
@@ -478,7 +478,7 @@ void Player::rappel(vec2 move, bool climb, bool jumpPressed, bool dropPressed, f
         if (const float sp = glm::length(vel); sp > kWallMaxSpeed) vel *= kWallMaxSpeed / sp;
     }
     // Turning round on the wall (S358 grapple_rappel_left_turn_right / S359 grapple_rappel_right_turn_left) the states' bool
-    // property 0x2DA makes 0x745D70 Grapple_UpdateSupportForces (their parent S338's action 712) push +3 x mass up instead of
+    // property 0x2DA makes 0x745D70 Grapple_UpdateSupportForces_guess (their parent S338's action 712) push +3 x mass up instead of
     // -(+0x8D4 - 3) x mass: world gravity 3 cancelled, she does not sink while she turns.
     const bool turning = (s_.clip == "grapple_rappel_left_turn_right" || s_.clip == "grapple_rappel_right_turn_left") && !clipDone();
     if (!turning) vel.z -= t_.gravity * dt;
@@ -700,7 +700,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         // Roped idle, the stick pushed off the line to the anchor first plays a step on the spot (S722 T1417 / T1418 ->
         // S720 grapple_idle_lfoot, T1420 / T1421 -> S719 _rfoot, T1425 / T1426 -> S721 _turn): condition 0x192 values
         // 0x19E..0x1A1 sort the stick's world yaw minus the heading to the target point (0x7612D0 PSCCF_MoveDir) into
-        // the ahead / behind / left / right sectors of 0x785FB0 [I: sector bounds +-45 / +-135 deg, the rope's pivot as
+        // the ahead / behind / left / right sectors of 0x785FB0 PSCCF_MoveDir_ClassifySector [I: sector bounds +-45 / +-135 deg, the rope's pivot as
         // the target point, the yaw turned at once].
         if (s_.clip.starts_with("grapple_idle_") && !clipDone()) { advanceClip(dt); return; }
         if (const vec2 to = xy(ropePivot(s_) - s_.pos); m > 0.2f && s_.clip == "grapple_idle" && glm::length(to) > 1.0f) {
@@ -741,7 +741,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     const bool stickJump = s_.clip == "combat_jumpf_inair_grapple_attached"; // S753: no rope state (no jump off, no stick)
     if (jumpPressed && !stickJump) { jumpOffRope(move); return; }
 
-    // Hanging on the rope [O tru.exe 0x746F60]. The stick is read against her facing, which stays while she swings.
+    // Hanging on the rope [O tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing]. The stick is read against her facing, which stays while she swings.
     vec3 vel = s_.vel;
     const bool jumping0 = stickJump || s_.clip == "grapple_rappel_free_jumpon"; // her own jump, not yet a hang (below)
     const vec3 pivot = ropePivot(s_);
@@ -833,13 +833,13 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
         vel.z -= t_.gravity * dt;
     } else {
         // Hanging: the rope body on Jolt (physics::stepRopeSwing) under the rope's gravity, damped. tru.exe's body sits at
-        // her position (0x6A4570: z = her root bone's) and its rope joint holds that, not the hand: under Wine (l3_chapel ring
+        // her position (0x6A4570 Rope_CreateBody: z = her root bone's) and its rope joint holds that, not the hand: under Wine (l3_chapel ring
         // 4744, free decay) a pendulum about the fitted pivot through her position (radius 2960 .. 2993) needs 7813 units/s^2,
         // the data's 8.5 / frame^2 (7650) within 2%; one 400 shorter would need 6760. Ours keeps the rope's length to the
         // hand (kHandZ above her position: bends, walls, the jump's slack), so the body's rope is that plus kHandZ: the same
         // where she hangs straight down, and the pendulum as long as tru.exe's.
         const float bodyRope = std::max(1.0f, s_.ropeLength - ropeBentLength(s_)) + kHandZ;
-        // The rope's length changes at the data's rates (0x746F60 sets +0xC0 = stick x +0x9E4 / +0x9E8; 0x6A4A40
+        // The rope's length changes at the data's rates (0x746F60 PlayerGrapple_UpdateFreeSwing sets +0xC0 = stick x +0x9E4 / +0x9E8; 0x6A4A40
         // GrappleRope_UpdateLength takes it off joint +0x90 x timeMult each frame), but her body follows that length softly:
         // under Wine (l3_chapel ring 4744, chapel_swing_jump_off_birth_hp) Interact + back for 0.8 s dropped her 611 while the
         // rope paid out 986 (970 in all, most of it after the stick) and Interact + forward for 1 s raised her 505 while it
@@ -873,7 +873,7 @@ void Player::grapple(vec2 move, const Actions& a, bool jumpPressed, bool dropPre
     if (jumping0) ropeConstrain(s_, p, vel); // hanging, the rope body's joint held her
     // Feet onto a wall: rappel on it; coming down onto a floor lands her (off a taut rope she lets go; her own jump
     // with the rope slack keeps it); other contacts (overhangs, objects) stop the motion into them. Objects block her
-    // too, by the rope body (0x6A4570 Rope_CreateBody: a radius-30 sphere, shape flags 0xF) at her root segment (0x7455C0
+    // too, by the rope body (0x6A4570 Rope_CreateBody: a radius-30 sphere, shape flags 0xF) at her root segment (0x7455C0 Grapple_UpdateSwingOrientation_guess
     // hangs her under it: lara.drm segment 1, 325.7 up): under Wine (chapel take, tick 792 -> 796) the forward swing hits
     // the closed stairhall door 4835 (its face at x -10813.4), her position at x -10832, drops from 4371 to 2411 units/s and
     // slides up it, still swinging free; ours stops the sphere at the face, her at -10783.4 [O Wine; rappel / landing on

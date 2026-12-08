@@ -2,7 +2,7 @@
 //
 // [O] lara.drm's player state chart (player data +0x12508 stateChart; tru.exe conditions 0x8B2838 kUpperBodyChartConditionTable, actions 0x8B0A50 kLaraChartActionTable):
 // - Interact (chart input 32) with melee allowed (state property 1002: the ground and combat families) and the melee
-//   target (targeting slot 5, 0x71CAF0 Targeting_GetSlotInstance(5)) kicks it by its height (condition 0x7D8 = 0x765810: melee_kick_low / _mid /
+//   target (targeting slot 5, 0x71CAF0 Targeting_GetSlotInstance(5)) kicks it by its height (condition 0x7D8 = 0x765810 PSCCF_CheckMeleeTargetHeight: melee_kick_low / _mid /
 //   _high / _highest, transitions T36 / T2367..T2370). Without a target and with nothing to interact with (0x591 = 0,
 //   T38): melee_kick_move while the stick runs her forward (S1424), else melee_kick_mid. From the sprint (S59, T177):
 //   melee_kick_move with its own attack record (S1432: 3 damage). All kick states inherit S1426's record (60, class 2).
@@ -536,7 +536,7 @@ void World::carryCollide(float dt) {
 // Picking `o` up: with its hosted_pickup clip she bends for it and it comes into her hands on the clip's event 0x4E
 // (message 0x17B, 0x716F30 Player_HandleAnimEvent); swimming, or without the clip, at once. The pick-up state S1299 plays the
 // portable's request for key 3 (PortableDef::table): the poles', keys' and gems' blend hosted_pickup / _mid / _high,
-// weighted every tick by the portable's height (S1299 action 206 Process, 0x76CE90: pickupBlend).
+// weighted every tick by the portable's height (S1299 action 206 Process, 0x76CE90 Player_UpdateStowTargetHeightBlend_guess: pickupBlend).
 void World::pickUp(script::Object& o) {
     const PlayerState& s = player_.state();
     const PortableDef* def = portableDef(o.name);
@@ -553,9 +553,9 @@ void World::pickUp(script::Object& o) {
     pickupBlend(o, *def);
 }
 
-// 0x76CE90 Player_UpdateStowTargetHeightBlend_guess [O decomp]: the portable's height h (its data +0xC HInfo marker, 0x46DF20; -1:
+// 0x76CE90 Player_UpdateStowTargetHeightBlend_guess [O decomp]: the portable's height h (its data +0xC HInfo marker, 0x46DF20 HInfo_GetMarkerMatrix; -1:
 // its z) against hers: x = clamp((h - z) / 568.89, 0, 1) x 2 - 1 (swimming: z - 284.445 over 379.26), the anim layer's +0x8C
-// blendX; nothing once it is attached to her. The pattern's blend type turns it into weights (21: 0x437BA0's case 6:
+// blendX; nothing once it is attached to her. The pattern's blend type turns it into weights (21: 0x437BA0 AnimLayer_ComputeBlendWeights's case 6:
 // x = -1 hosted_pickup, 0 _mid, 1 _high).
 void World::pickupBlend(const script::Object& o, const PortableDef& def) {
     const auto* sc = def.stateClip(false, 3);
@@ -973,7 +973,7 @@ void World::tickMelee(Actions& a, bool pressed, float dt) {
         return;
     }
     // 0x591: the kind of the engagement record she is in. 3 (the urns' and other breakables' record): chart S1301, whose
-    // action 0x72C790 posts 0x158 to the object and starts the kick (0x71EF60 Player_StartKick): she kicks at it. Any other record: an
+    // action 0x72C790 PSCAF_Engagement_PlayRecordOrKick_guess posts 0x158 to the object and starts the kick (0x71EF60 Player_StartKick): she kicks at it. Any other record: an
     // interaction, no kick at the air.
     const Engaged en = engaged();
     if (en.record && en.record->kind != 3) return;
