@@ -350,7 +350,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
     const vec3 right = glm::normalize(glm::cross(-n, vec3(0, 0, 1)));
     const vec2 dir = stick;
     const bool held = glm::length(dir) > 0.3f;
-    // The stick's direction class (cond 0x195 = the input controller's +0x24, 1 up / 2 down / 3 left / 4 right; 0x764270): tru.exe's controller keeps the angle
+    // The stick's direction class (cond 0x195 = the input controller's +0x24, 1 up / 2 down / 3 left / 4 right; 0x764270 PSCCF_StickDirClass): tru.exe's controller keeps the angle
     // atan2(x, y) of its stick (Wine vl6_stickdump: Up pi, Right pi / 2, Left 3 pi / 2, Down 0) and the class changes at the odd multiples of pi / 4, the
     // boundary itself belonging to the class ABOVE it: exactly diagonal keys gave Up + Right = Up, Up + Left = Left, Down + Left = Down, Down + Right = Right
     // (Wine vl_j_ur S578, vl_j_ul S576, cc20_dl S575, cc20_dr S577; the camera 4 degrees off her heading on l2_cliffclimb turned Up + Right into Right: ours has no

@@ -299,7 +299,7 @@ std::optional<std::pair<vec3, float>> Player::familyPose(int markup, vec3 from, 
 }
 
 // The ladder hold's offset over the rung root. WineChartTrace-2 ladwatch (lad_a234_attach t28, climb_up t177): from the
-// attach window's end on, every frame, 0x708830 Chart_AttachUpdate_Hold (action 420's attach update, from 0x771267) sets her root through its
+// attach window's end on, every frame, 0x708830 Chart_AttachUpdate_Hold (action 420's attach update, from 0x771267 in PSCAF_MarkupAttachFrameCallback) sets her root through its
 // record +0x4D branch [O decomp]: root = the attached point +0xCA0 attachPoint (on the ladder's edge line at the grip +0xC98 ledgeGrip)
 // - R x +0xCF0 ladderHalfWidth (0x74DCD0 LadderRungAlignAnimTarget: half the width along) - (bone [player data +0x214 ladderBone] = 107, less her root, in the current
 // pose). So the hold puts bone 107 on the ladder's centre at the rung point. Ours takes bone 107 from ladder_idle's
@@ -627,7 +627,7 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     // in a straight line at one speed to its place on the shaft (199 up, 200 along: 24.4 a 60 Hz tick each, 8.16 ticks = 0.136 s) and
     // she hangs there for the remaining 0.7 s of the clip. The clip's body hangs below its root, so a root that rose slowly over the
     // whole clip (the eased warp) left her legs under the floor for half a second [O-runtime; why 0.136 s: the alignment record's
-    // end time, 0x43E480, not decoded].
+    // end time, 0x43E480 AnimLayer_SetAlignTargetPosRot, not decoded].
     if (clip == "pillar_attach_ground") {
         advanceClip(dt);
         const float u = std::min(1.0f, float(s_.clipTime - s_.clipStart) / kPillarGroundAlign);
@@ -926,7 +926,7 @@ constexpr float kHugReachZ = 30.0f, kHugReach = 200.0f;
 } // namespace
 
 // 0x74B920 WallHug_ShelfClass's answer: 0 no wall within 139 over the top, 2 a wall within 88.496 or no floor at ledge height there, 1 the
-// shelf [O: decomp, disasm 0x74B920..0x74BB3C].
+// shelf [O: decomp, disasm 0x74B920 WallHug_ShelfClass..0x74BB3C].
 int Player::shelfClass(int markup, int seg, float t) const {
     const auto& m = col_.markup[size_t(markup)];
     const vec2 d = ledgeDir(m, seg);
@@ -1037,7 +1037,7 @@ bool Player::tryClimbOutToLedge() {
 }
 
 namespace {
-// Corners [O: lara.drm chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 -> 0x733E00 WallHug_CornerAngle (the angle,
+// Corners [O: lara.drm chart S1236 / S1237 T2076 / T2078 / T2079 / T2081; tru.exe 0x764AA0 PSCCF_AttachAngleAtLeast -> 0x733E00 WallHug_CornerAngle (the angle,
 // radians x 57.29578) compared by 0x783BD0 ChartCond_CompareFloat (mode 1: >=, mode 2: <=)]: while shimmying with the stick held, a corner
 // angle of 70..110 plays Wall_Hug_Shimmy_to_Concave_left_* (request 1400), 250..290 Wall_Hug_Shimmy_to_Convex_left_*
 // (1399); the right-hand shimmy's transitions carry flag 2 (mirrored [I]). Ours measures the angle on the wall side

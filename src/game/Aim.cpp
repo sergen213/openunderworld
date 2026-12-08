@@ -144,7 +144,7 @@ void World::tickSecondTarget(bool dual, float dt) {
 
 // ---- adrenaline head shot -----------------------------------------------------------------------
 // State chart T1404 (from the ground states S711 / S724 / S730): Grapple held (input action 46) with condition 0x21A
-// (weapon controller flag 0x400000 = the meter latched, 0x6E66C0) and a melee-range target (0x7D1) [I: ours the close
+// (weapon controller flag 0x400000 = the meter latched, 0x6E66C0 Combat_IsHeadShotLatched) and a melee-range target (0x7D1) [I: ours the close
 // lock tier, 1264 from her eye]. The target must answer query 0x165 (its HeadShotMove record).
 bool World::headShotAvailable() const {
     const CombatState& c = combat_;
@@ -156,7 +156,7 @@ bool World::headShotAvailable() const {
     return true;
 }
 
-// 0x71D4F0: the target's clip for her starts (0x444BA0 AnimComponent_PlayAnimRequest with the target's object), she is carried to `distance` from it
+// 0x71D4F0 (in Combat_StartHeadShot): the target's clip for her starts (0x444BA0 AnimComponent_PlayAnimRequest with the target's object), she is carried to `distance` from it
 // facing it (0x438DC0 AnimLayer_SetAlignmentRecord over the record's frames; ours at once [I]), the target gets message 0xBE (its reaction), the
 // meter is spent (0x6E6670 Combat_SpendHeadShotMeter) and the move flag 0x200000 set.
 bool World::startHeadShot() {
