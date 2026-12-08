@@ -11,8 +11,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
   own (not Lara's), the hold's centre is measured from the start of the search (not from the arc's point), and the hold's facing is its
   triangle's winding. Up and Up + Left from the low hold now climb to the hold 156 up / 154 left of it, and Down, Down + Left and Down + Right
   no longer climb to a hold the original does not move to. Where several holds qualify the best-scoring one is taken (terms 0 and 1 are ported, the position terms 2-4 are not).
-- Changed: the Realm of the Dead valve wheels of the second shaft now need the original's exact diagonals (Up + Right, Up + Left ...) between wheels;
-  the self-tests' stick routes follow them. Hold-to-hold geometry on the wheels is [I] (not driven under Wine).
+- Changed: the Realm of the Dead valve wheels of the second shaft are climbed by the original's exact diagonals (measured under tru.exe: plain Up, Right or
+  Down at the bottom wheel of the second group moves nowhere, Up + Right goes to the next wheel; the top wheel has no hold up or left of it). The self-tests'
+  stick routes follow them. A plain Up + Jump from the first group's top still reaches the second group (tru.exe lands on its bottom wheel 70 ticks after the
+  press; ours within 8 ticks of that), a jump with no target (neutral, Left) falls as in tru.exe. Known gap: tru.exe's Right + Jump from that top catches the
+  same wheel again (a saving grab), ours falls; Up + Right (and Down + Left) as a diagonal pick the quadrant by the camera in tru.exe, by the x axis in ours.
 
 ## [0.69.0] - 2026-12-07
 

@@ -2159,7 +2159,15 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   vector for both candidates of a hold; start + t × the candidate's own velocity, nil for a hold), and the hold's normal in kind 6 (facing vs normal ≥ 120°,
   the test is negated) is the triangle's winding cross(p2 − p0, p1 − p0), not flipped toward her. With those the search reproduces every drive measured
   from the hold at ours (-24381, -3144, 2166) (`HoldMovesMatchTheWineDiceDrives`): up and up-left → the hold 156 up / 154 left, right → the one 170 along the wall, down,
-  down-left, down-right → none (lean). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
+  down-left, down-right → none (lean). Realm of the Dead's valve wheels (l1_ship_sinking_hall, Wine vl_* / vl6_* / vl15_*, same search, nothing tuned): at the second
+  group's bottom wheel plain Up, Right and Down are a lean (no move) and Up + Right goes to the next wheel; at its top wheel up / up-left / left are a lean (the bar
+  lean of OU-PZL-005) and Up + Right goes to the wheel beside it; from the wheel under the first group's top Up and Up + Left go to the top. A plain Up + Jump
+  from the first group's top is the DICE jump to the second group's bottom wheel in tru.exe (S578, S605 at the press, S291, air attach S595 25 ticks later, idle
+  70 ticks after the press) and in ours; neutral and Left jumps find no target and fall in both; Right + Jump catches the top wheel again in tru.exe (a saving
+  grab, S1034 -> S595) where ours falls [gap]. Stick quadrant of a keyboard diagonal (0x195 direction class): tru.exe resolved Up + Right as Up on the valve wall (camera
+  aligned with her heading) and as Right on l2_cliffclimb (camera 4° off), Up + Left as Left on the valves and Down + Left as Down: a camera-dependent tie that ours
+  breaks by x [I]. Pad sticks tilted off the axes cannot be driven under the harness (keyboard only); ours finds hold 5 from 898 for every stick between 70° left
+  and 10° right of up and hold 3 from 20° to 90° right of up (no gap). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
   the angle between the way to the hit and the arc's velocity, less a, wrapped, / 2π; each times its weight) and the lowest wins (0x728C30
   MarkupSearch_PickClassCandidate) [O: decomp; Wine: profile 27's one candidate scored 0.3094 = kind 0 0.2151 + kind 1 0.0796 + kind 2 ≈ 0.015; profile 45's
   spawn pick t/40]; kinds 2..4 (positions along the arc against her root) count 0 [I]. Both the old +-0.2 rad fan and the thin sweep found the hold down-right of 898
