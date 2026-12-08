@@ -1712,8 +1712,7 @@ TEST(Game, BeamCrouchDropsOrSomersaults) {
         auto w = beamOverPit(true); // the ledge is on her left: the right side has none
         const auto& s = w->player().state();
         ASSERT_EQ(s.state, State::Beam);
-        const vec2 f(std::cos(s.yaw), std::sin(s.yaw));
-        a.move = fwdStick ? f : vec2(0);
+        const glm::vec2 f(std::cos(s.yaw), std::sin(s.yaw));
         Actions a; // Actions::move is camera-relative: x right, y forward
         if (fwdStick) {
             const float cy = w->camera().yaw;
