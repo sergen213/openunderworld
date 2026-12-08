@@ -1745,17 +1745,16 @@ TEST(Game, FallingOntoBeamCatchesIt) {
     EXPECT_NEAR(caught, 400, 1e-3);
 }
 
-// Jump assist: a forward standing jump whose natural landing (446 units out) is within assistRadius of a
-// jump-landing polyline (type 2) lands on it; without the assist it lands at the natural distance.
-TEST(Game, AssistedJumpLandsOnJumpLandingMarkup) {
-    auto run = [](float assistRadius) {
+// Jump landings (type 2): the ground jumps' class record 0x2AB8C entry 3 takes one whose point lies within the capsule round the
+// arc (radius 252.84): a forward standing jump whose natural landing is 446 units out lands on a landing line 600 out (154 off the
+// arc), and ignores one 1100 out (more than the capsule from every arc point).
+TEST(Game, JumpLandingMarkupIsMetByTheRecordsCapsule) {
+    auto run = [](float lineX) {
         CollisionMesh m;
         addFloor(m, -2000, -2000, 4000, 2000, 0);
-        m.markup.push_back({2, 5, {{600, -500, 0}, {600, 500, 0}}});
+        m.markup.push_back({2, 5, {{lineX, -500, 0}, {lineX, 500, 0}}});
         m.build();
-        auto tuning = game::defaultTuning();
-        tuning.assistRadius = assistRadius;
-        game::World w(std::move(m), syntheticAnims(), {{0, 0, 0}, 0}, tuning);
+        game::World w(std::move(m), syntheticAnims(), {{0, 0, 0}, 0});
         Actions go = forward();
         go.jump = true;
         w.tick(go);
@@ -1765,9 +1764,9 @@ TEST(Game, AssistedJumpLandsOnJumpLandingMarkup) {
         EXPECT_EQ(w.player().state().state, State::Land);
         return w.player().state().pos.x;
     };
-    EXPECT_NEAR(run(300), 600, 2);
+    EXPECT_NEAR(run(600), 600, 2);
     const auto t = game::defaultTuning();
-    EXPECT_NEAR(run(0), t.standJumpSpeed * 2 * t.standMoveJumpVz / t.gravity, 15);
+    EXPECT_NEAR(run(1100), t.standJumpSpeed * 2 * t.standMoveJumpVz / t.gravity, 15);
 }
 
 // Drop (crouch button) standing at an edge with a ledge: drop_to_ledgeb (synthetic: forward 218.8, down

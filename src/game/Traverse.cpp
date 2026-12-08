@@ -837,7 +837,7 @@ void Player::perch(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         s_.fallStartZ = s_.pos.z;
         if (stick) {
             s_.vel = forward() * (74.32f * 30.0f) + vec3(0, 0, 42.54f * 30.0f);
-            if (!aimGroundJump({74.32f, 42.54f}, 0.0f, false, glm::radians(90.0f))) assistJump();
+            aimGroundJump({74.32f, 42.54f}, 0.0f, false, glm::radians(90.0f));
             play("perch_jump_forward", false);
         } else {
             s_.vel = vec3(0, 0, 63.21f * 30.0f);

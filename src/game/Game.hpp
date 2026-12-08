@@ -348,7 +348,6 @@ struct Tuning {
     // Pole hands (pole pose) may be this far above the axis when caught: Hpole_perp_attach_M starts with the hands
     // 138 below the pole pose (481 vs 619 above the root), so the root sinks 138 onto the hang.
     float poleGrabAbove = 138.0f;
-    float assistRadius = 300.0f; // jump-landing / beam markup this close to the natural landing pulls the jump onto it
     float hangJumpApex = 60.0f;  // hang jumps above their take-off arc rise this far above the higher end
     float poleFlingReach = 1800.0f; // pole flings: the farthest pole or ledge ahead they fly onto (Player::poleFling)
     // Take-off vertical speed of targeted hang jumps: lara.drm queries q10 (up) / q7, q8 (sides) / q9 (back), units
@@ -1000,6 +999,7 @@ private:
         std::span<const MarkupEntry> classes, result;
         std::span<const uint8_t> recordTypes, resultTypes; // the records' own type lists (0x7232E0 MarkupQuery_RecordTypeGate)
         uint8_t recordFlags = 0, resultRecordFlags = 0;     // their +8 (bit 1: the list excludes)
+        bool landings = false; // the ground record also sweeps jump landings (2) and balance beams (14), entries 3 / 0 of 0x2AB8C: aimGroundJump's second pass
         bool strict = false;
         uint32_t profileFlags = 0; // data-driven searches: the profile's +0x2C flags (0x771830 JumpQuery_BuildArc's skip list reads bits 0x10 / 0x20)
         int lastDetached = -1;     // and player +0xEA0 (bits 0x200 / 0x8000)
@@ -1033,7 +1033,6 @@ private:
     // speed (units/s; 0 = the hang jump's by its clip)
     void launchHangJump(float vz = 0);
     void airBrake(vec2 move); // State::Jump: the stick pulled back brakes a free jump (tru.exe 0x750040 PlayerChart_AirSteerUpdate)
-    void assistJump();
     // ground jump query (forward, up a 30 Hz frame; start `up` over the root, +0x2C bit 0x80, cone in radians) meeting a
     // ledge: aim at its hang
     bool aimGroundJump(vec2 query, float up, bool falling, float cone, bool running = false);
