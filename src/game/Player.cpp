@@ -3901,7 +3901,9 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             } else {
                 s_.vel = forward() * t_.runJumpSpeed + vec3(0, 0, t_.runJumpVz);
                 const vec3 launch = s_.vel;
-                assistJump();
+                // The beam jump's vertical speed is the running jump's 1275.9 (Wine s19_jump_walk), so q26's record is the query [I: not
+                // read from the S913 / S912 chart entry]; the plain (non-running) pass: the landing on the next beam, no hang rush.
+                aimGroundJump({90.25f, 42.54f}, 300.0f, false, glm::radians(90.0f));
                 s_.jumpAimed = s_.vel != launch;
                 play("NG_InAir_Feet_Forward_stage1", false);
             }
