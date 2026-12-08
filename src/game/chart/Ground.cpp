@@ -1058,6 +1058,8 @@ std::optional<MarkupProfile> decodeProfile(const Charts& c, int id) {
     }
     const int frames = int32_t(u32(r + 0xA4));
     p.frames = frames >= 1 ? frames : c.data<int16_t>(0xBDE);
+    if (const auto sc = c.pointer(r + 0x80))
+        for (uint32_t k = 0, n = u32(r + 0x84); k < n && k < 16; ++k) p.score.push_back({u32(*sc + 12 * k), f32(*sc + 12 * k + 4), f32(*sc + 12 * k + 8)});
     if (const auto s = c.pointer(r + 0x8C))
         for (uint32_t k = 0, n = u32(r + 0x88); k < n && k < 16; ++k)
             p.starts.push_back({int(u32(*s + 12 * k)), f32(*s + 12 * k + 4), f32(*s + 12 * k + 8)});

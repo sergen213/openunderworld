@@ -2152,12 +2152,21 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   Player_DropDownTargetSearch [O: decomp]) finds along the stick — 50.57 a frame for 10 frames in her up / right frame from bone 17 (+126.4
   out) plus the hold's surface term, hold entries 16..20 testing root-from-hold (point 0 less 158.025, point source 26 = 0x7114F0 / 0x707C60)
   within 225 / 347 / 420 and 205 up or down of her root; the grid's holds sit diagonally, so a diagonal stick finds them
-  (`ClimbTraversalReal.HoldMovesFollowTheChartsDropDownTargetSearch`); the thin sweep (q73 / q80 / q81's 15.80 / 19.28 a frame, 90°) only
-  stands in for holds straight above / below, where our search finds none [I: the cause is not traced]; then the
+  (`ClimbTraversalReal.HoldMovesFollowTheChartsDropDownTargetSearch`). The search alone is the whole rule after 0.69.0 (no fan, no thin q73 / q80 / q81 sweep):
+  Wine traced its tests call by call (cc20_up_calls / cc20_right_calls, 0x725980 MarkupTest_AngleBetween + 0x723AB0 MarkupTest_GetPointSource logged at the
+  stick press) and three of our operands were wrong: point source 15 (her velocity) is the QUERY's arc velocity (0x723AB0 case 0xF -> 0x6E5A10
+  Instance_GetVelocityScaled on the query object; her own is nil), source 25 (hold box centre less StartPlusMotion) has no t × arc velocity in it (the same
+  vector for both candidates of a hold; start + t × the candidate's own velocity, nil for a hold), and the hold's normal in kind 6 (facing vs normal ≥ 120°,
+  the test is negated) is the triangle's winding cross(p2 − p0, p1 − p0), not flipped toward her. With those the search reproduces every drive measured
+  from the hold at ours (-24381, -3144, 2166) (`HoldMovesMatchTheWineDiceDrives`): up and up-left → the hold 156 up / 154 left, right → the one 170 along the wall, down,
+  down-left, down-right → none (lean). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
+  the angle between the way to the hit and the arc's velocity, less a, wrapped, / 2π; each times its weight) and the lowest wins (0x728C30
+  MarkupSearch_PickClassCandidate) [O: decomp; Wine: profile 27's one candidate scored 0.3094 = kind 0 0.2151 + kind 1 0.0796 + kind 2 ≈ 0.015; profile 45's
+  spawn pick t/40]; kinds 2..4 (positions along the arc against her root) count 0 [I]. Both the old +-0.2 rad fan and the thin sweep found the hold down-right of 898
+  that tru.exe does not move to. Then the
   `DICE_<stance>_to_<its stance>_<dir>` clip whose root motion fits that step best. No diagonal fallback [O]: tru.exe
   under Wine on l2_cliffclimb hold 11 stays put with up or right alone and goes to hold 38 (159 right, 160 up) only
-  with both held (ours reproduces it). [I] Her velocity (point source 15 of the search's kind-24 tests) is nil on a hold in tru.exe, which reads straight down; ours
-  stands the stick's velocity in, else only holds below are found. That clip
+  with both held (ours reproduces it). That clip
   carries her there (`Player::warpStep`: its root motion scaled per axis to the real offset, the residual eased in
   where the clip has none; the heading turns to the new hold's rock with it, so corners turn smoothly). Holding the
   stick chains the next step; a step's last frame is the new stance's idle pose (`DICE_B_to_B_Up` ends with the chest

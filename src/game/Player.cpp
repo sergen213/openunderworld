@@ -2053,14 +2053,14 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                                          : glm::length(xy(h - c));
         return d <= kCapsuleRadius;
     };
-    // a free-climb hold's triangle (3 points, parallel to the rock) normal, flattened, out toward her root (Climb.cpp
-    // holdNormal)
+    // a free-climb hold's triangle (3 points, parallel to the rock) normal, flattened, by the winding cross(p2 - p0, p1 - p0) and NOT flipped toward her:
+    // Wine cc20_right_calls t100 profile 27's kind 6 (negated, 120 degrees) reads source 11 = (-0.467, -0.884, 0.016) for the hold to her right, which is this winding
+    // (Climb.cpp holdNormal is the flipped one, for the rock's face)
     const auto holdOut = [&](const collision::Markup& m) {
         vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
         c.z = 0;
         if (glm::dot(c, c) < 1e-6f) return vec3(xy(forward()), 0);
-        c = glm::normalize(c);
-        return glm::dot(xy(s_.pos - m.points[0]), xy(c)) < 0 ? -c : c;
+        return glm::normalize(c);
     };
     const std::span<const ClassEntry> record = !q.classes.empty() ? q.classes : classRecord(int(q.record));
     // 0x7232E0 MarkupQuery_RecordTypeGate: a record's own type list gates the candidate (listed: !(flags bit 1), else flags bit 1)
@@ -2081,7 +2081,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         // at every time, its first hit is the take-off) [I]
         // a perch (13) is landed on, the [I] step rule (q.minZ) is the ledges' (1) alone
         const bool perch = col_.markup[size_t(li)].type == 13;
-        if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || t >= best.frames ||
+        if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && t >= best.frames) ||
             (q.falling && q.v.z - q.gravity * t >= 0.05f))
             return;
         if (q.sight) { // a ledge on the far side of what she jumps at is none (a ledge point lies on its wall: 100 short)
@@ -2090,6 +2090,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             if (len > 100.0f && col_.raycast(from, d / len, len - 100.0f)) return;
         }
         int entry = -1;
+        float score = 0;
         uint16_t resultBits = 0, resultUncertain = 0;
         const auto& m = col_.markup[size_t(li)];
         const vec2 sd = segDir(m, si), n(-sd.y, sd.x), toHit = xy(h - q.start);
@@ -2160,9 +2161,12 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         return unitOr(r - axis * glm::dot(r, axis), vec3(xy(forward()), 0));
                     }
                     return vec3(n * side, 0); // 0x40000000: the ledge's horizontal normal, out toward her
-                // 14 / 15: 0x6E5A10 Instance_GetVelocityScaled, her velocity's direction (14 flattened); none: straight down
-                case 14: return unitOr(vec3(xy(s_.vel), 0), vec3(0, 0, -1));
-                case 15: return unitOr(s_.vel, vec3(0, 0, -1));
+                // 14 / 15: 0x6E5A10 Instance_GetVelocityScaled(arc, out, 0) on the query's own trajectory object (the arc's +0x10 velocity, +0x18 plus +0x20 gravity x 0:
+                // the layout 0x697220 Trajectory_GetPositionAtTime reads), not her instance's: its direction, 14 flattened; none: straight down [O: decomp 0x723AB0 cases 0xE / 0xF; Wine
+                // cc_dice_right t100: profile 27's kinds 24 `15 vs 22, 35 degrees` pass for the candidate 29 degrees off the stick's velocity (30.09, -46.79, 0) and fail the one 45 off,
+                // and profile 45's source 15 is (0, 0, -1) for its velocity (0, 0, -0.01)]
+                case 14: return unitOr(vec3(xy(q.v), 0), vec3(0, 0, -1));
+                case 15: return unitOr(q.v, vec3(0, 0, -1));
                 // 22 / 23: the hit less the start led by the markup's own motion (0x7233E0 MarkUpQuery_StartPlusMotion; static here), as a direction
                 // [I: 0x16 / 0x17 told apart by a step Ghidra folded]; none: straight down
                 case 22: case 23: return unitOr(h - q.start, vec3(0, 0, -1));
@@ -2199,7 +2203,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                 }
                 case 4: case 31: return h;
                 case 25: // 0x723AB0 MarkupTest_GetPointSource case 0x19: candidate +0x70 motion + 0x72AD10 Markup_GetBoxCentre(markup) less 0x7233E0 MarkUpQuery_StartPlusMotion (the block's start + t x
-                    // the candidate's velocity: source 29). 0x72AD10 Markup_GetBoxCentre = the centre of 0x6EBEF0 MarkUp_ComputeBox's box: the markup's points
+                    // the CANDIDATE's own velocity, i.e. its owner's: 0 for a hold; not the arc's: Wine cc20_right_calls / cc20_up_calls t100, profile 27's source 25 is the same vector for the two
+                    // candidates (t 1.83 and 4.30) of a hold, and equals the box centre less the start to 1 unit [O-runtime]; source 29 below keeps t x the arc's v [O-runtime: profile 84]).
+                    // 0x72AD10 Markup_GetBoxCentre = the centre of 0x6EBEF0 MarkUp_ComputeBox's box: the markup's points
                     // projected into the plane through point 0 normal to 0x5C3CC0 MarkUpBox_GetNormal's normal, bounded along a1 = normal x up
                     // (unit; segment 0's direction when that is nil) and a2 = a1 x normal, origin and both extents taken
                     // with 0 included [O: decomp]. Ours for a hold (the triangle's normal, holdOut [I]); +0x70 taken as 0 for
@@ -2218,7 +2224,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                             lo1 = std::min(lo1, c1), hi1 = std::max(hi1, c1), lo2 = std::min(lo2, c2), hi2 = std::max(hi2, c2);
                         }
                         const vec3 centre = m.points[0] + a1 * (0.5f * (lo1 + hi1)) + a2 * (0.5f * (lo2 + hi2));
-                        return centre - (q.start + q.v * t);
+                        return centre - (q.start + q.frameVel * t);
                     }
                     if (q.strict) q.unknown = true;
                     return h;
@@ -2446,6 +2452,20 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             });
             if (hit == record.end()) return;
             entry = int(hit - record.begin());
+            // 0x726690 FreeClimb_ScoreCandidate_guess (the +0x80 terms, summed): kind 0 |t - a| / frames, kind 1 the angle between the way to the hit (the hit less the arc's start; the markups here
+            // do not move) and the arc's velocity, less a, wrapped to 0..2 pi, over 2 pi, each times its weight; the lowest accepted candidate wins (0x728C30, below the flight
+            // check). Kinds 2..4 (positions along the arc against her root: cand +0x50 / +0x74 not decoded) count 0 [O: decomp; Wine cc_dice_right_drop take B: profile 27's one candidate scored
+            // 0.3094, kinds 0 + 1 give 0.2947, kind 2 the rest (0.015) [I]]. The hold class record's +0x6C (0) is the per-markup constant.
+            for (const auto& term : q.score) {
+                if (term.kind == 0) score += std::abs(t - term.a) / q.frames * term.w;
+                if (term.kind != 1) continue;
+                const vec3 d = h - q.start;
+                const float ld = glm::length(d), lv = glm::length(q.v);
+                if (ld > 1e-4f && lv > 1e-4f) {
+                    const float ang = std::acos(std::clamp(glm::dot(d, q.v) / (ld * lv), -1.0f, 1.0f)) - term.a;
+                    score += std::fmod(std::fmod(ang, 6.2831855f) + 6.2831855f, 6.2831855f) / 6.2831855f * term.w;
+                }
+            }
             // 0x728C30 MarkupSearch_PickClassCandidate keeps a passing candidate only when 0x728320 FreeClimb_CandidateFlightCheck clears it. Profile +0xE8 flightMode 0 / 1 sweep every one (3:
             // only the attached markup and segment, 4: the attached markup; others pass unswept) [O: asm 0x728320].
             // 0x727F50 MarkupQuery_BuildFlightToHold builds the flight from the arc's start to the root she would hold it with (FreeClimb_RootFromHold:
@@ -2525,8 +2545,11 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         const float along = glm::length(xy(h - m.points[size_t(si)]));
         // ours' room-to-hang rule (openBelow, [I]) is not 0x7296C0 Player_MarkupSearch's: the data-driven record's own tests decide there
         // (its hurdle classes 5..11 are ledges with no drop) [O: decomp, lara.drm 0x19AC / 0x17AC]
-        if (perch || q.strict || openBelow(col_, m, si, along, side))
+        if (!q.score.empty() && best.markup >= 0 && score >= best.score) return;
+        if (perch || q.strict || openBelow(col_, m, si, along, side)) {
             best = {li, si, along, side, t, entry, resultBits, resultUncertain, from};
+            best.score = score;
+        }
     };
     // The class path's candidates: the markup sweep-and-prune pass over x / y (0x70F300 JumpQuery_TestArcMarkup -> 0x463DE0 SweepAndPrune_Query, axes mask 3) of
     // the query's start -> start + its whole-range displacement against each ledge segment's box grown by kSweepPad.
@@ -3288,6 +3311,8 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     q.recordTypes = p.recordTypes, q.recordFlags = p.recordFlags;
     q.resultTypes = p.resultTypes, q.resultRecordFlags = p.resultRecordFlags;
     q.strict = true;
+    // the lowest score, not the earliest hit, where the terms are ported and checked against Wine (profile 27); the others keep the earliest [I]
+    if (p.id == 27) q.score = p.score;
     // kind 9's control yaw is 0x6EBA90 PlayerInput_GetControlYaw, the same call heading sources 5..8 make (0x728F00 MarkupQuery_EvalEntryTests case 9, 0x724F50 JumpQuery_GetHeading case 5):
     // the caller's controlYaw; source 8's stick yaw: the stick's world heading while it is pushed, else that same yaw
     // [I: the input record keeps its last heading]

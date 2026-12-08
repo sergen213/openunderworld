@@ -35,14 +35,13 @@ constexpr float kAttachError = 300.0f; // hold anchor within this of where the a
 // q82 / q28, right q83 / q29 (states S575..S578; seen live in tru.exe at player+0xB00 / +0xC90); the jump button runs
 // the quadrant's jump query (neutral or down: q30) and jumps even without a target (S601..S605).
 // Ours [I]: sweepHit() approximates the 3D sweep in 2D (docs/GAMEPLAY.md "Free climbing").
-constexpr float kStepSide = 15.80f, kStepUp = 19.28f, kStepFrames = 10.0f;               // q73 / q80 / q81
 constexpr float kJumpSide = 63.21f, kJumpSideUp = 34.77f, kJumpUp = 74.12f;              // q28 / q29 / q31
 constexpr float kJumpGravity = 5.72443f, kJumpFrames = 40.0f, kJumpSideMin = 410.0f;     // q28 / q29 +0x28
 constexpr float kJumpOut = 63.21f;                                                      // +0x5C / +0x8C
 constexpr float kJumpBack = 50.57f;                                                     // q30 out from the rock
 constexpr float kJumpSideCone = 0.5f;                                                   // cos 120 degrees
-// +0x6C boxMargin: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
-constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
+// +0x6C boxMargin: 25 (jumps; the move search's hold boxes are profile 27's, Player::ledgeOnArcIn); taken as the swept point's radius [I: no reader of it traced].
+constexpr float kJumpRadius = 25.0f;
 
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
 // (right, up) = 16: (-67, 144) (69, 174) both hands high; 17: (-75, 174) (41, 16) left high; 18: (-134, 143) (136, 16)
@@ -404,13 +403,8 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
                 v += (fc * (wHi - wLo) * w + fs * (uHi - uLo) * u) / float(p.frames);
             }
         }
-        // point source 15 (kinds 24: her motion vs the way to the hold): her velocity is nil on a hold, which reads straight down; ours stands the stick's velocity in [I:
-        // the instance 0x6E5A10 Instance_GetVelocityScaled reads for it is not traced; with her own nil velocity only holds below are found, against Wine]
-        const vec3 vel = s_.vel;
-        s_.vel = v * 30.0f;
         const MarkupFound f = markupSearch(p, s_.mirror, s_.yaw, true, lift, -1, v,
                                            SearchAttach{s_.climbHold, 0, hm.points[0]});
-        s_.vel = vel;
         return f.target.markup >= 0 && f.target.markup != s_.climbHold && isHold(col_.markup[size_t(f.target.markup)]) ? f.target.markup : -1;
     };
     // DICE jump target that way (verb 0 up, 1 right, 3 left): q31 / q28 / q29, from the hold point (its first point,
@@ -569,19 +563,6 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         // up + right held.
         const vec2 sd = glm::normalize(dir);
         int32_t best = anims_.holdMove ? stickHold(sd) : -1;
-        if (best < 0) { // GUESS [I]: the search above finds the diagonal holds of the grid, but not the hold straight above (its kinds 24, her motion against the way to the hold, fail
-            // there; the cause is not traced), so the thin line along the stick the rock was swept with before stands in for what it misses
-            // batch 18's fan (+-0.2 rad round the stick, earliest hold wins) rather than one thin line: ch06_second_shaft_* jump up from a hold after a
-            // stick up-left that the search does not resolve [I]
-            float bestT = 1e9f;
-            for (const float tilt : {0.0f, 0.2f, -0.2f}) {
-                const vec2 f(std::cos(tilt) * sd.x - std::sin(tilt) * sd.y, std::sin(tilt) * sd.x + std::cos(tilt) * sd.y);
-                const auto [hold, t] = firstHold(vec2(f.x * kStepSide, f.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
-                    return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
-                });
-                if (hold >= 0 && t < bestT - 1e-3f) best = hold, bestT = t;
-            }
-        }
         if (best < 0 && !antic.empty() && jumpTarget(verb).any()) { // a far hold or ledge that way: lean toward it
             if (s_.clip != antic) play(antic, false);
             return;

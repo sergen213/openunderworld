@@ -652,6 +652,9 @@ struct MarkupProfile {
     // the ray offset off her root and the flight [O: decomp]
     struct Flight { vec3 v0{0}; float flatReach = 0, minFrames = 0; uint32_t mode = 0; vec3 offset{0}; };
     Flight flight;
+    // +0x80 scoreTerms / +0x84 scoreTermCount: 0x726690 FreeClimb_ScoreCandidate_guess's 12-byte terms {kind, a, weight} summed per candidate; 0x728C30 MarkupSearch_PickClassCandidate keeps the lowest [O: decomp]
+    struct Score { uint32_t kind = 0; float a = 0, w = 0; };
+    std::vector<Score> score;
     struct Start { int type; float up, out; };
     std::vector<Start> starts;    // +0x8C (+0x88 startCount count): per target type, offsets from the base point
     uint32_t classRecord = 0;     // +0x94's offset in the player data block (0: none)
@@ -964,7 +967,7 @@ private:
     bool tryHurdleDown();                      // down off an obstacle's ledge (hurdle_down_*)
     bool hurdleTick(vec2 move, float dt);      // State::ClimbUp hurdle_* clip; true when it ended on the ground
     // A ledge (markup 1) to jump onto: segment point, hang side, and the jump query frame it is met at.
-    struct JumpTarget { int markup = -1, seg = 0; float t = 0, side = 1, frames = 0; int entry = -1; uint16_t resultFlags = 0, resultUncertain = 0; vec3 from{0}; };
+    struct JumpTarget { int markup = -1, seg = 0; float t = 0, side = 1, frames = 0; int entry = -1; uint16_t resultFlags = 0, resultUncertain = 0; vec3 from{0}; float score = 0; };
     // from: the arc start (the hit's target type) the hit time belongs to; entry: the class record entry that passed (-1: the default checks); resultFlags: the result record's bits for the
     // hit (JumpQuery::result: candidate +0xA0 resultBits word 0, which becomes player +0xAC0); resultUncertain: the bits of result
     // entries whose tests ours cannot evaluate (strict searches; the rest of the answer stands)
@@ -1017,6 +1020,8 @@ private:
         // The profile's arc starts per target type (+0x8C) for the strict sweep's ladders / pillars (markupSearch).
         std::array<std::pair<int, vec3>, 8> typeStart{};
         int typeStarts = 0;
+        // Pick by 0x726690 FreeClimb_ScoreCandidate_guess's score (the lowest accepted candidate) instead of the earliest hit: MarkupProfile::score's terms (empty: the earliest)
+        std::span<const MarkupProfile::Score> score;
     };
     // The first ledge the query meets: a ledge point within the ledge record's capsule round the query's own arc, or
     // (`record`) passing one of its class record's entries. A moving markup is met in its own frame (0x70F300 JumpQuery_TestArcMarkup).

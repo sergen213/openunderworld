@@ -6,6 +6,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: free climbing on the Coastal Thailand rock now follows tru.exe's hold search alone (the +-0.2 rad fan guess is gone). Three inputs of the
+  original's drop-down target query were wrong and are now read off tru.exe under Wine: the velocity it tests holds against is the query's
+  own (not Lara's), the hold's centre is measured from the start of the search (not from the arc's point), and the hold's facing is its
+  triangle's winding. Up and Up + Left from the low hold now climb to the hold 156 up / 154 left of it, and Down, Down + Left and Down + Right
+  no longer climb to a hold the original does not move to. Where several holds qualify the best-scoring one is taken (terms 0 and 1 are ported, the position terms 2-4 are not).
+- Changed: the Realm of the Dead valve wheels of the second shaft now need the original's exact diagonals (Up + Right, Up + Left ...) between wheels;
+  the self-tests' stick routes follow them. Hold-to-hold geometry on the wheels is [I] (not driven under Wine).
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

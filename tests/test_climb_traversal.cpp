@@ -325,6 +325,34 @@ TEST(ClimbTraversalReal, HoldMovesFollowTheChartsDropDownTargetSearch) {
     EXPECT_EQ(moveTarget(w, 17, {k, k}), 13);  // up-right: 160 up, 54 + 149 along the wall
 }
 
+// tru.exe under Wine (w2/Batch20FreeClimb cc20_*: spawn -12101.3, 56281.2, -16651.3 falls onto the hold at ours (-24381.04, -3144.50, 2166.25), then one
+// stick held from its idle): up and up-left go to the hold 156 up and 154 left (-24470, -3018, 2322), right to the one 170 along the wall to its right and level with it; down,
+// down-left and down-right stay (lean); from that upper hold up, up-right and left stay. The old +-0.2 rad fan found the one down-right (a hold
+// tru.exe does not move to) and missed the one straight up: profile 27's kinds 24 test the hold against the arc's velocity (source 15) and the box
+// centre less the start (source 25, not the arc point), and kind 6 the hold's winding normal against her facing.
+TEST(ClimbTraversalReal, HoldMovesMatchTheWineDiceDrives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_cliffclimb", {{0, 0, 0}, 0});
+    const auto find = [&](glm::vec3 root) {
+        for (size_t i = 0; i < w.collision().markup.size(); ++i) {
+            const auto& m = w.collision().markup[i];
+            if (m.type >= 16 && m.type <= 20 && m.points.size() == 3 && glm::length(m.points[0] - glm::vec3(0, 0, 158.025f) - root) < 12.0f) return int(i);
+        }
+        return -1;
+    };
+    const int low = find({-24381.04f, -3144.50f, 2166.25f}), high = find({-24470.16f, -3018.07f, 2322.45f}), right = find({-24253.0f, -3256.0f, 2164.0f});
+    ASSERT_GE(low, 0);
+    ASSERT_GE(high, 0);
+    ASSERT_GE(right, 0);
+    const float k = 0.7071f;
+    EXPECT_EQ(moveTarget(w, size_t(low), {0, 1}), high);
+    EXPECT_EQ(moveTarget(w, size_t(low), {-k, k}), high);
+    EXPECT_EQ(moveTarget(w, size_t(low), {1, 0}), right);
+    for (const glm::vec2 s : {glm::vec2(0, -1), glm::vec2(-k, -k), glm::vec2(k, -k)}) EXPECT_EQ(moveTarget(w, size_t(low), s), low);
+    for (const glm::vec2 s : {glm::vec2(0, 1), glm::vec2(k, k), glm::vec2(-1, 0)}) EXPECT_EQ(moveTarget(w, size_t(high), s), high);
+}
+
 // The shimmy's entry ledgeb_idlertol moves her LEFT unmirrored (the clip's own motion), so it plays mirrored for the right shimmy: tru.exe's
 // 89 units in 27 ticks go the way the stick points (Wine left_end / shimmy_stop).
 TEST(ClimbTraversalReal, ShimmyEntryMovesTheWayTheStickPoints) {
