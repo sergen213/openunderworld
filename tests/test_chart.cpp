@@ -90,6 +90,29 @@ TEST(ChartReal, LoadsBothChartsAndVariables) {
     EXPECT_FALSE(c->requests.empty());
 }
 
+// Property 1301's capsule block (0x766C50 -> 0x6F1270) of the states Wine's proxy columns measured (w2/Sweep19Collision): the decoded data equals the steady shapes.
+TEST(ChartReal, ProxyBlocksEqualWineSteadyShapes) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const ou::cdc::BigfileSet bf(gameDir());
+    const auto c = loadCharts(bf);
+    ASSERT_TRUE(c);
+    const auto block = [&](int state) {
+        for (const State* st = c->player.state(state); st; st = c->player.state(st->parent)) // the state chain, most derived first
+            for (const Property& q : st->props)
+                if (q.id == 1301) return c->proxyBlock(q);
+        return std::optional<Charts::ProxyBlock>{};
+    };
+    const auto leap = block(256), fall = block(1033);
+    ASSERT_TRUE(leap && fall);
+    EXPECT_NEAR(leap->radius, 30.0f, 0.01f);
+    EXPECT_NEAR(leap->cylinder, 268.6f, 0.1f);
+    EXPECT_NEAR(leap->offset[1], -47.4f, 0.1f);
+    EXPECT_NEAR(leap->offset[2], 20.0f, 0.01f);
+    EXPECT_NEAR(fall->radius, 50.0f, 0.01f);
+    EXPECT_NEAR(fall->cylinder, 150.0f, 0.01f);
+    EXPECT_NEAR(fall->offset[1], -47.4f, 0.1f);
+}
+
 TEST(ChartReal, StandingStateTransitionOrder) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const ou::cdc::BigfileSet bf(gameDir());

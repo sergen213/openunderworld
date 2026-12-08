@@ -368,7 +368,7 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         }
         const float half = c.data<float>(0x10) * 0.5f;
         const glm::vec3 feet = w->player().state().pos;
-        ground = w->player().groundCheck(feet, half, supportBody ? half : 1.0f);
+        ground = w->player().groundCheck(feet, w->player().groundCheckAbove(half), supportBody ? half : 1.0f);
         supportBody = ground.floor && ground.onBody;
         stairsByte = ground.stairs;
         if (ground.floor || ground.steep) supportNormal = ground.normal;
@@ -1681,7 +1681,11 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     }
     // What the chart decided -> Player::drive.
     Player::DriveStep d;
-    d.chartState = rt->state();
+    // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 -> 0x6F1270); ids no state sets keep their last value
+    if (const Property* pp = rt->property(1301))
+        if (const auto b = ch->proxyBlock(*pp))
+            d.proxy = Player::DriveStep::ProxyTarget::block(b->radius, b->cylinder, vec3(b->offset[0], b->offset[1], b->offset[2]),
+                                                            vec3(b->euler[0], b->euler[1], b->euler[2]));
     if (const Request* p = rt->pattern()) {
         // The clip's mirror: the agent's bit (+0xF4 0x20, transition flags 2 / 5), reflected again by a mirrored request
         // (pattern +0x20 flags bit 0x80); bool props 201 / 202 of the shimmy states (S432 left 201, S431 right 202) set / clear

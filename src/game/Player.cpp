@@ -737,21 +737,40 @@ bool Player::standable(vec3 p, const collision::Hit& g) const {
 // standable floor under it (it never pushes her off an edge).
 constexpr float kDepenetrateSlop = 0.5f;
 constexpr float kProxyBottom = 141.6f; // the proxy capsule's lowest point above her feet (centre 315.4 - cylinder 189.63 / 2 - radius 79.01), docs/formats/PHYSICS.md
-// The proxy's shape in the chart states Wine measured (w2/Sweep19Collision, hang_jump_right / _back / hang_grab: instance +0x288 +0x65C radius,
-// +0x660 cylinder, +0x670 offset, steady values; 0x490E60 PlayerProxy_Resize moves them 10 / 20 / 10 units a 60 Hz tick toward the state's
-// target, which is not modelled). The capsule's centre is the root + 315.4 up + this offset (0x5B64F0 sets the target from the instance
-// position; local y is backwards). The state's own record that sets the target (0x6F1270 Player_SetHairPhysicsParams' block) is not decoded [U].
-struct ProxyShape { float radius, bottom, top, fwd; };
-static std::optional<ProxyShape> proxyShape(int chartState) {
-    switch (chartState) {
-    case 256: case 260: case 294: case 507: return ProxyShape{30.0f, 171.1f, 499.7f, 47.4f}; // the hang leap: cylinder 268.6, offset (0, -47.4, 20)
-    case 1033: return ProxyShape{50.0f, 190.4f, 440.4f, 47.4f};                               // the fall after it: cylinder 150, offset (0, -47.4, 0)
-    default: return std::nullopt; // stand 79.01 / 189.63 / 0 (the default); hang S435 / S445 / S450 / S457 40 / 316.1 / (0, 31.6, -47.4) not ported
-    }
+// The proxy capsule's shape. Its target is property 1301 (0x515) of the chart state in force: tru.exe's property handler 0x766C50 hands the
+// state's 10-float block {euler deg x3, offset x3, cylinder, radius, 2 flags} to 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6],
+// offset = block[3..5], 0x48CD60 PhysProxy_SetCapsuleSize / 0x48CD80 PhysProxy_SetShapeOffset) [O: zword instructions_at 0x766C50 + Ghidra 0x6F1270; the blocks
+// decoded from lara.drm equal Wine's steady values: stand 79.01 / 189.63 / 0, hang 40 / 316.1 / (0, 31.6, -47.4), catch 30 / 268.6 / (0, 0, 20),
+// leap 30 / 268.6 / (0, -47.4, 20), fall S1033 50 / 150 / (0, -47.4, 0)]. 0x490E60 PlayerProxy_Resize moves the shape toward it each tick, by at most
+// 20 (radius), 40 (cylinder) and 20 (offset length) x timeMult [O-decomp; 10 / 20 / 10 a 60 Hz tick, as Wine]. The capsule's centre is the root
+// + 315.4 up + the offset (0x5B64F0 puts the target on the instance position; local y is backwards).
+// Ported for upright blocks only (block euler 0): the tilted ones (swimming, crawling, ledge-flip lying shapes) keep the standing capsule [I].
+struct AirCapsule { float radius, bottom, top, fwd; };
+constexpr float kProxyCentre = 315.4f;
+static std::optional<AirCapsule> airCapsule(const Player::DriveStep::ProxyTarget& p) {
+    if (!p.upright || (std::abs(p.radius - 79.0139f) < 0.01f && std::abs(p.cylinder - 189.633f) < 0.01f && glm::length(p.offset) < 0.01f)) return std::nullopt;
+    const float cz = kProxyCentre + p.offset.z, half = 0.5f * p.cylinder;
+    return AirCapsule{p.radius, cz - half - p.radius, cz + half + p.radius, -p.offset.y};
 }
 
-vec3 Player::depenetrate(vec3 pos, float bottom, bool needFloor, int chartState) const {
-    const auto shape = proxyShape(chartState);
+float Player::groundCheckAbove(float half) const {
+    return std::max(half, kProxyCentre + proxy_.offset.z - std::min(0.5f * proxy_.cylinder, proxy_.radius));
+}
+
+void Player::stepProxy(const std::optional<DriveStep::ProxyTarget>& t, float dt) {
+    if (!t) return;
+    const float tm = dt * 30.0f; // 0x490E60: gameTracker timeMult, 1 per 30 Hz frame
+    const auto toward = [](float v, float to, float step) { return v + std::clamp(to - v, -step, step); };
+    proxy_.radius = toward(proxy_.radius, t->radius, 20.0f * tm);
+    proxy_.cylinder = toward(proxy_.cylinder, t->cylinder, 40.0f * tm);
+    const vec3 gap = t->offset - proxy_.offset;
+    const float l = glm::length(gap);
+    proxy_.offset = l <= 20.0f * tm ? t->offset : proxy_.offset + gap * (20.0f * tm / l);
+    proxy_.upright = t->upright;
+}
+
+vec3 Player::depenetrate(vec3 pos, float bottom, bool needFloor, bool proxy) const {
+    const auto shape = proxy ? airCapsule(proxy_) : std::nullopt;
     // The contact plane sits 2.0 inside the capsule (0x4954C0: depth = n . p - d - 2.0): Wine rests at radius + offset - 2.
     const float R = shape ? shape->radius - 2.0f : t_.radius;
     const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
@@ -3488,9 +3507,11 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (g == State::Idle || g == State::Walk || g == State::Run || g == State::Stop || g == State::Turn || g == State::Land ||
             g == State::Crouch)
             s_.pos = depenetrate(s_.pos, t_.stepUp);
-        // The proxy resolves in every state in tru.exe (0x4954C0 PhysProxy_ResolveMovement, [O-decomp]), but ported only for the chart drive's air
-        // motion (DriveStep::Motion::Air): on legacy Jump / Fall the push-out broke the free-climb jumps (ch06_second_shaft_*: the DICE jump missed its
-        // hold), whose clips place the root [I: cause not traced].
+        // The proxy resolves in every state in tru.exe (0x4954C0 PhysProxy_ResolveMovement, [O-decomp]), but ported only for the chart drive's air motion
+        // (DriveStep::Motion::Air). On legacy Jump / Fall it broke the DICE free-climb jump (ch06_second_shaft_*, traced 2026-12-08: at the jump's first tick
+        // she stands 45 off the wall at the hold and the push-out moved her 15.9 away even with the hold state's own capsule, r 63.2 (S1400's block), so
+        // the clip-placed jump missed its hold). Whether tru.exe's DICE jump keeps the instance where the clip puts it (the proxy's result not fed back)
+        // is not proven [U]; no exclusion without that proof, so legacy air has none.
     }
     if (s_.state != State::Hang) s_.pullWait = -1;
     if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder) s_.fastAgain = false;
@@ -4971,6 +4992,7 @@ void Player::swim(vec2 move, const Actions& a, bool jumpPressed, bool dropPresse
 // between the previous tick's time and this one's (a fresh clip: from where it started). Clips that turn the root turn
 // her and carry their translation in the frame they started in (advanceRoot's rule).
 void Player::drive(const DriveStep& d, float dt) {
+    stepProxy(d.proxy, dt); // 0x490E60 PlayerProxy_Resize runs every frame, whatever the state
     s_.fallHeight = 0;
     s_.regrabCooldown = std::max(0.0f, s_.regrabCooldown - dt);
     advanceGrappleUpper(dt);
@@ -5149,7 +5171,7 @@ void Player::drive(const DriveStep& d, float dt) {
         break;
     }
     case DriveStep::Motion::Air: {
-        s_.pos = depenetrate(s_.pos, kProxyBottom, false, d.chartState); // the proxy's resolve runs in every state (Player::tick)
+        s_.pos = depenetrate(s_.pos, kProxyBottom, false, true); // the proxy's resolve runs in every state (Player::tick)
         // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity (airMove's); a floor stops the descent (the chart's landing comes from its ground
         // check, event 455). A wall or overhang the capsule meets moves only her position: the flight's velocity keeps
         // pushing into it, so she slides along a leaning face [O-runtime: Wine jh_stick_jump_rebound ticks 90..105, vx
@@ -5161,7 +5183,7 @@ void Player::drive(const DriveStep& d, float dt) {
         driveLanded_ = false;
         // the proxy's shape in this chart state (proxyShape): the walls stop it at radius + offset - 2 (Wine hang_jump_right S294: root 76.2 off
         // the wall at its end); the floor is the final ground probe's (the capsule's bottom is up in the air)
-        const auto shape = proxyShape(d.chartState);
+        const auto shape = airCapsule(proxy_);
         const float R = shape ? shape->radius - 2.0f : t_.radius;
         const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
         for (int iter = 0; iter < 4 && glm::dot(dd, dd) > 1e-8f; ++iter) {

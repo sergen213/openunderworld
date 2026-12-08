@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: in the chart drive the player's collision capsule now follows the chart state in force with the original's own data: every state's capsule record (lara.drm property 1301, the table 0x8B2640 handler 0x766C50) sets the radius and cylinder, and the shape grows or shrinks towards it by at most 20 / 40 units per 30 Hz frame as the original's resize does. Before, only the hang leap and the fall after it had a hand-copied shape. Upright shapes are used in the air (push-out and wall stops); the tilted ones (swimming, crawling, the 10-degree free-climb holds) still use the standing capsule. The ground check also starts its ray as high as the original's (the capsule's centre height less its lower sphere), which only differs in the hang-leap shapes.
+- Known gaps (not fixed): the right hang jump still ends in the landing state 21 ticks later than the original, which falls at the leap's top (a chart transition on the jump target's markup being disabled by its owner object, not the ground check); the push-out is still not used on legacy jumps and falls (it moved her off the wall at the take-off of the Realm of the Dead valve-wheel jump; the original's rule for that jump is unproven).
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

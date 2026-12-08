@@ -894,10 +894,22 @@ public:
         // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
         // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
-        int chartState = -1; // the chart's state number (S###): selects the proxy capsule Wine measured for it (Player::depenetrate)
+        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 -> 0x6F1270 Player_SetHairPhysicsParams); the player moves its
+        // shape toward it as 0x490E60 PlayerProxy_Resize does (Player::stepProxy). nullopt: the chart set none yet (the standing shape).
+        struct ProxyTarget {
+            float radius = 79.0139f, cylinder = 189.633f;
+            vec3 offset{0};
+            bool upright = true; // block euler 0; tilted blocks (10 degree DICE holds, lying swim / crawl shapes) are not ported: they keep the standing capsule [I]
+            static ProxyTarget block(float radius, float cylinder, vec3 offset, vec3 eulerDeg) { // a property 1301 block
+                return {radius, cylinder, offset, std::abs(eulerDeg.x) + std::abs(eulerDeg.y) + std::abs(eulerDeg.z) < 0.5f};
+            }
+        };
+        std::optional<ProxyTarget> proxy;
         State coarse = State::Idle; // what World's subsystems read as her state (camera, interactions, carriers)
     };
     void drive(const DriveStep& d, float dt);
+    // The ground check ray's start above her root (0x71B910 Player_GroundCheck: the proxy's centre height - min(cylinder / 2, radius), at least `half`).
+    float groundCheckAbove(float half) const;
     void setVelocity(vec3 v) { s_.vel = v; }
     // The drive's launch: the flight the wall probe (WallJump.cpp, 0x7594C0 WallJump_Probe) reads: take-off point, launch velocity, time.
     void setFlight(vec3 v) { s_.vel = v, s_.jumpStart = s_.pos, s_.jumpVel0 = vec2(v), s_.jumpTime = 0; }
@@ -944,7 +956,8 @@ private:
     void groundMove(vec3 delta, float dt);
     void airMove(float dt, vec2 move);
     vec3 slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) const;
-    vec3 depenetrate(vec3 pos, float bottom, bool needFloor = true, int chartState = -1) const; // out of faces the capsule [pos + bottom, top] overlaps (every tick; on the ground only onto a standable floor)
+    vec3 depenetrate(vec3 pos, float bottom, bool needFloor = true, bool proxy = false) const; // out of faces the capsule [pos + bottom, top] overlaps (every tick; on the ground only onto a standable floor)
+    void stepProxy(const std::optional<DriveStep::ProxyTarget>& t, float dt); // 0x490E60 PlayerProxy_Resize
     void startFall(vec3 vel);
     void startSlide(vec3 vel, bool fromGround = false);
     bool tryGrab(vec3 prevPos);
@@ -1152,6 +1165,7 @@ private:
     std::pair<int, int> lastReindex_{-1, -1};
     std::optional<vec3> ledgeHang_; // setLedgeHang()
     bool driveLanded_ = false; // driveLanded()
+    DriveStep::ProxyTarget proxy_; // the proxy capsule's current shape (0x490E60 ramps it toward the chart's target); the standing one off the chart drive
     // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
     // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
     struct WalkUp {
