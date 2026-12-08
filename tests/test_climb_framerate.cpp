@@ -690,7 +690,7 @@ TEST(ClimbFrameRate, BalanceBeamWalkJumpAndStop) {
     };
     const Routes r(make, script, 18 * 60);
     EXPECT_EQ(r.ref().end().state, State::Beam);
-    EXPECT_NEAR(r.ref().end().pos.x, -3986, 2) << "stopped at the far end";
+    EXPECT_NEAR(r.ref().end().pos.x, -3986 - 75, 4) << "stopped 75.18 short of the far end (Wine ch_beam_crouch_walk, as GameReal.TempleBalanceBeamWalkAndJump)";
     expectSame(r, 30);
 }
 
