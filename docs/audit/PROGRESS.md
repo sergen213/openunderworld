@@ -501,3 +501,18 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   Re-gate: ou_game_tests 361 passed 1 skipped, 148 selftest / replay ctests passed.
 
 - Free-climb move search (Climb.cpp): sweeps a +-0.2 rad fan round the stick so keyboard axes reach holds a tilted pad does. GUESS, not the original rule: q73's class-5 record tests horizontal distance < 150 / rise <= 495 / 150 degrees from the hold point, not yet ported.
+
+## 2026-12-07 — batch 19: climbing and movement sweep (int/batch19, not released)
+
+- **Merged:** six agent branches: Collision (proxy push-out, per-state capsule shapes), Ledge (shimmy entry, hustle chain, end-of-ledge, lean natives 78/81/82/83),
+  Upright (pole-top and ladder jumps wait their take-off clip, pillar/perch saving grab, beam Crouch), Ground (five ground clips start at their first
+  frame), FreeClimb (hold choice by lara.drm query profile 27, point source 26), FrameRate (new `ClimbFrameRate` suite).
+- **Regressions found by the merge and fixed:** the legacy air push-out broke the DICE jump up on the ch06 valve wheels (removed; only the chart drive's air
+  motion keeps the push-out; the cause is untraced); the free-climb move on those wheels also failed with the new hold search alone, and falls back to the
+  +-0.2 rad fan again (still a guess; reverting that fan makes ch06_second_shaft_exit / _valves fail); `ng_running_stop`'s whole-clip start (Wine S57 33 ticks)
+  shifted `valgrind_cog_gem_insert`, which was re-recorded with the autopilot recorder.
+- **Checks on the merged tree:** `ou_chart_tests` 43/43, `ou_game_tests` (golden / Vk / render / camera excluded) 360 passed, 1 skipped (ScriptSurvey), private-KWin
+  `game_selftest_*` + `game_replay_*` 148/148; chart-compare hang_jump up / left / back MATCH, right still lacks S1033@131 (ours S1284@152).
+- **Open / guesses:** event 457 (hang_jump_right); the stick-up/down hold search and which hold wins; free hang `ledgeu_*` and corner hustle clips; beam sprint and
+  jumps; wall hug; wrestle clips; shimmy variant choice (random in tru.exe); pillar/perch saving grab has no Wine trace and no test; the `ClimbFrameRate` hustle
+  press was moved inside the shimmy-entry clip and a one-tick back-lean flash at the convex corner is tolerated.
