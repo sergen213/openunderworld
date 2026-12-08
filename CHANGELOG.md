@@ -28,6 +28,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
   same wheel again (a saving grab), ours falls.
 - Fixed: exactly diagonal keys on a free-climb hold take the stick class tru.exe gives them (Up + Right is Up, Up + Left is Left, Down + Left is Down, Down + Right
   is Right): Up + Right + Jump from the first valve-wheel group's top now makes the up jump to the second group instead of a left-right leap into the shaft.
+- Added: the climbing moves are now checked at 30 to 240 fps for corners, hurdles, ladder jumps, pole flings, balance beams, Interact on the cliff's free climb and a 30 s shimmy, and the ledge hustle checks no longer tolerate a one-tick pose difference between frame rates. No play changes: a quick tap shorter than one frame is missed by the original too (it reads the keys once per frame), so nothing was changed.
 
 ## [0.69.0] - 2026-12-07
 

@@ -103,6 +103,8 @@ struct Sample {
     float yaw;
     float poseStep; // the largest move of any bone (model space) between this tick's pose and the last one
     uint64_t tick;
+    vec2 stick{0};  // the move stick the tick ran on (after the filter)
+    float camYaw = 0;
 };
 struct Trace {
     std::vector<Sample> s;
@@ -182,7 +184,7 @@ Trace drive(game::World& w, const Script& script, int ticks, const Rate& rate) {
             a.jump = c.jump, a.interact = c.interact, a.drop = c.drop;
             w.tick(a);
             const auto& s = w.player().state();
-            tr.s.push_back({s.state, s.clip, s.clipSerial, s.pos, s.yaw, poseStep(w), w.ticks() - t0});
+            tr.s.push_back({s.state, s.clip, s.clipSerial, s.pos, s.yaw, poseStep(w), w.ticks() - t0, a.move, w.camera().yaw});
         }
     }
     return tr;
@@ -227,6 +229,14 @@ void expectSame(const Routes& r, float posTol, bool sameClips = true) {
             for (const auto& c : tr.pops()) std::printf(" [%s]", c.c_str());
             std::printf("\n");
         }
+        if (const char* d = std::getenv("CT_DUMP")) { // "from-to": the ticks' clip, stick, camera and heading, per rate
+            unsigned from = 0, to = 0;
+            std::sscanf(d, "%u-%u", &from, &to);
+            for (const auto& x : tr.s)
+                if (x.tick >= from && x.tick <= to)
+                    std::printf("dump %-7s %3llu %-36s stick (%5.2f %5.2f) cam %.3f yaw %.3f pos %.1f %.1f\n", name.c_str(), (unsigned long long)x.tick, x.clip.c_str(), x.stick.x,
+                                x.stick.y, x.camYaw, x.yaw, x.pos.x, x.pos.y);
+        }
         ASSERT_EQ(tr.s.size(), ref.s.size());
         EXPECT_EQ(tr.end().state, ref.end().state);
         EXPECT_EQ(tr.end().clip, ref.end().clip);
@@ -254,32 +264,28 @@ constexpr vec2 kTempleRight{0, -1}, kTempleLeft{0, 1}; // along ledge 1155
 } // namespace
 
 // Shimmy right, a hustle with E, a second E in the move's last frames (it chains), back left, then Jump to pull up: the same states and
-// clips at every render rate; the end within the 33 ms an input may be late at 30 Hz of the 640 units/s hustle.
+// clips at every render rate; the end within the 33 ms an input may be late at 30 Hz of the 640 units/s hustle. The first press runs
+// through the shimmy-entry clip's end (ledgeb_idlertol: 28 ticks from the stick, 0.60 s at the stick's 0.10 s): which hustle clip follows
+// is the clip the press lands in; the sweep below shows that edge is the same at 30..240 Hz to within one frame, so presses either side
+// of it (not exactly on it, which is one frame's phase at any rate) give the same clip order at every rate.
 TEST(ClimbFrameRate, LedgeShimmyHustlePullUp) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
-    const Script script = [](double t, const game::World&) {
-        Cmd c;
-        if (held(t, 0.10, 1.9)) c.dir = kTempleRight;
-        if (held(t, 2.30, 1.2)) c.dir = kTempleLeft;
-        // The shimmy starts with the 28-tick ledgeb_idlertol (0.47 s from the stick at 0.10): the first press at 0.40 is inside it at every rate (a
-        // press at the transition's edge, 0.6, lands in either clip by phase, and the clip it follows picks the hustle). 2nd press in the last 8 frames.
-        c.interact = held(t, 0.40, 0.07) || held(t, 0.85, 0.07);
-        c.jump = held(t, 3.9, 0.15);
-        return c;
-    };
-    const Routes r(templeWorld, script, 6 * 60, templeHang);
-    expectSame(r, 20, false);
-    // Same clips, except that a frame whose stick reading is "back" while the stick is swung round at the convex corner may show the
-    // untargeted back lean (ledgeb_untargeted_jump_back_antic: it plays from the first tick, no entry clip) for a tick or two: input
-    // phase, not clip logic (the original reads the stick per frame too).
-    const auto noLean = [](std::vector<std::string> c) {
-        std::erase(c, "ledgeb_untargeted_jump_back_antic");
-        std::erase(c, "ledgeb_idle"); // the idle on either side of the lean is one stretch with it removed
-        return c;
-    };
-    for (const auto& [name, tr] : r.t) EXPECT_EQ(noLean(tr.clips()), noLean(r.ref().clips())) << name << " clip order";
-    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2"), 1) << "the first hustle (tru.exe: hustle2 after the shimmy's entry)";
-    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle"), 1) << "the chained hustle is the other clip";
+    for (const double first : {0.40, 0.55, 0.66, 0.75}) {
+        SCOPED_TRACE("first press at " + std::to_string(first));
+        const Script script = [first](double t, const game::World&) {
+            Cmd c;
+            // The stick is held past the end of the convex corner (she turns the corner by ~2.0 s): releasing right at the corner's end
+            // would make whether she leans for a tick a matter of the one tick the input's frame can shift it by.
+            if (held(t, 0.10, 2.1)) c.dir = kTempleRight;
+            if (held(t, 2.35, 1.2)) c.dir = kTempleLeft;
+            c.interact = held(t, first, 0.07) || held(t, first + 0.45, 0.07); // the 2nd in the last 8 frames of the first move
+            c.jump = held(t, 3.9, 0.15);
+            return c;
+        };
+        const Routes r(templeWorld, script, 6 * 60, templeHang);
+        expectSame(r, 20);
+        EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2") + r.ref().starts("ledgeb_right_hustle"), 2) << "the first hustle and the chained one";
+    }
 }
 
 // One-tap-and-hold behaviours at the ledge: Interact held from before the stick is not a hustle, held through is one move.
@@ -462,53 +468,73 @@ TEST(ClimbFrameRate, PoleJumpHandOverHandAndSwing) {
 }
 
 // l2_cliffclimb: the hold-to-hold route of GameReal.CliffclimbIndependentOfRenderRate, now with the frame loop's key sampling, the
-// stick filter and uneven frames; every hold transition identical, no teleport along the rock.
+// stick filter and uneven frames. `pulseE`: Interact tapped every half second the whole way (tru.exe's free climb has no Interact
+// move [I: PLAYER_CHART.md: nothing in the DICE states reads it]), which must not change the route.
+struct CliffRoute {
+    Trace trace;
+    std::vector<int> holds;
+};
+CliffRoute cliffRoute(const Rate& rate, bool pulseE) {
+    static const std::vector<int> plan = {21, 11, 38, 12, 7, 19, 17, 13, 18, 14, 16, 15, 6, 4, 40, 8, 3, 9, 5};
+    auto w = unitWorld("l2_cliffclimb", {{-23835, -3600, 300}, glm::radians(90.0f)});
+    size_t next = 1;
+    CliffRoute r;
+    const Script script = [&](double t, const game::World& world) {
+        const auto& s = world.player().state();
+        Cmd c;
+        c.interact = pulseE && std::fmod(t, 0.5) < 0.07;
+        if (s.state != State::Climb) {
+            if (t < 1.0) c.dir = vec2(0, 1); // toward the rock (+Y)
+            return c;
+        }
+        if (r.holds.empty() || r.holds.back() != s.climbHold) r.holds.push_back(s.climbHold);
+        if (next < plan.size() && s.climbHold == plan[next] && !s.climbWarp) ++next;
+        if (next < plan.size()) {
+            const vec3 d = world.collision().markup[size_t(plan[next])].points[0] - world.collision().markup[size_t(s.climbHold)].points[0];
+            const vec3 right = glm::normalize(glm::cross(-s.climbNormal, vec3(0, 0, 1)));
+            const vec2 m = glm::normalize(vec2(glm::dot(d, right), d.z));
+            // the stick (right, up) on the wall as a world direction: right along `right`, up = the screen's up on the wall (the camera looks at it)
+            const float y = world.camera().yaw;
+            c.dir = m.x * vec2(std::sin(y), -std::cos(y)) + m.y * vec2(std::cos(y), std::sin(y));
+        } else {
+            const float y = world.camera().yaw;
+            c.dir = vec2(std::cos(y), std::sin(y));
+            c.jump = s.clip == "DICE_B_antic_Up";
+        }
+        return c;
+    };
+    r.trace = drive(w, script, 60 * 70, rate); // ticks until the ledge at the top: capped
+    return r;
+}
+
 TEST(ClimbFrameRate, FreeClimbRouteOnTheCliff) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
-    const std::vector<int> plan = {21, 11, 38, 12, 7, 19, 17, 13, 18, 14, 16, 15, 6, 4, 40, 8, 3, 9, 5};
     const auto rs = rates();
-    std::vector<std::pair<std::string, Trace>> traces;
-    std::vector<std::vector<int>> holds;
+    std::vector<CliffRoute> routes;
+    for (const auto& rate : rs) routes.push_back(cliffRoute(rate, false));
+    const CliffRoute& ref = routes[1];
+    for (size_t i = 0; i < routes.size(); ++i) {
+        SCOPED_TRACE(rs[i].name);
+        EXPECT_EQ(routes[i].holds, ref.holds) << "the holds she passed";
+        EXPECT_EQ(routes[i].trace.pops(), ref.trace.pops()) << "a root / pose jump at this rate only";
+        EXPECT_LT(routes[i].trace.maxStep(), 400.0f) << "a tick moved her that far (teleport along the rock)";
+        EXPECT_EQ(routes[i].trace.end().state, ref.trace.end().state);
+    }
+    EXPECT_GE(ref.holds.size(), 15u) << "the route climbed";
+}
+
+// E tapped all along the same route: the holds and the end are those of the route without it, at every rate.
+TEST(ClimbFrameRate, InteractWhileFreeClimbingChangesNothing) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto rs = rates();
+    const CliffRoute plain = cliffRoute(rateNamed(rs, "60Hz"), false);
     for (const auto& rate : rs) {
-        auto w = unitWorld("l2_cliffclimb", {{-23835, -3600, 300}, glm::radians(90.0f)});
-        size_t next = 1;
-        std::vector<int> visited;
-        const Script script = [&](double t, const game::World& world) {
-            const auto& s = world.player().state();
-            Cmd c;
-            if (s.state != State::Climb) {
-                if (t < 1.0) c.dir = vec2(0, 1); // toward the rock (+Y)
-                return c;
-            }
-            if (visited.empty() || visited.back() != s.climbHold) visited.push_back(s.climbHold);
-            if (next < plan.size() && s.climbHold == plan[next] && !s.climbWarp) ++next;
-            if (next < plan.size()) {
-                const vec3 d = world.collision().markup[size_t(plan[next])].points[0] - world.collision().markup[size_t(s.climbHold)].points[0];
-                const vec3 right = glm::normalize(glm::cross(-s.climbNormal, vec3(0, 0, 1)));
-                const vec2 m = glm::normalize(vec2(glm::dot(d, right), d.z));
-                // the stick (right, up) on the wall as a world direction: right along `right`, up = the screen's up on the wall (the camera looks at it)
-                const float y = world.camera().yaw;
-                c.dir = m.x * vec2(std::sin(y), -std::cos(y)) + m.y * vec2(std::cos(y), std::sin(y));
-            } else {
-                const float y = world.camera().yaw;
-                c.dir = vec2(std::cos(y), std::sin(y));
-                c.jump = s.clip == "DICE_B_antic_Up";
-            }
-            return c;
-        };
-        // ticks until the ledge at the top: capped
-        const Trace tr = drive(w, script, 60 * 70, rate);
-        traces.emplace_back(rate.name, tr);
-        holds.push_back(visited);
+        SCOPED_TRACE(rate.name);
+        const CliffRoute e = cliffRoute(rate, true);
+        EXPECT_EQ(e.holds, plain.holds) << "the holds she passed";
+        EXPECT_EQ(e.trace.end().state, plain.trace.end().state);
+        EXPECT_EQ(e.trace.states(), plain.trace.states());
     }
-    for (size_t i = 0; i < traces.size(); ++i) {
-        SCOPED_TRACE(traces[i].first);
-        EXPECT_EQ(holds[i], holds[1]) << "the holds she passed";
-        EXPECT_EQ(traces[i].second.pops(), traces[1].second.pops()) << "a root / pose jump at this rate only";
-        EXPECT_LT(traces[i].second.maxStep(), 400.0f) << "a tick moved her that far (teleport along the rock)";
-        EXPECT_EQ(traces[i].second.end().state, traces[1].second.end().state);
-    }
-    EXPECT_GE(holds[1].size(), 15u) << "the route climbed";
 }
 
 // l3_main_bedroom ledge 973: the four hang jumps (left / right along the ledge, up, back) with a tap of Jump, at every rate.
@@ -533,5 +559,195 @@ TEST(ClimbFrameRate, HangJumpsLeftRightUpBack) {
         };
         const Routes r(make, script, 4 * 60, pre);
         expectSame(r, 20);
+    }
+}
+
+// ---- corners, hurdles, ladder jumps, pole fling, beams, long runs ----------------------------------------------------------
+
+namespace {
+// A ledge (markup 1) of the given polyline on a synthetic floor; ledgeHang() hangs her from it on segment 0 at `t`, her side -1
+// (as GameReal.HangShimmyRoundCorners).
+game::World ledgeWorld(std::vector<vec3> pts) {
+    collision::CollisionMesh m;
+    addQuad(m, {-4000, -4000, -2000}, {4000, -4000, -2000}, {4000, 4000, -2000}, {-4000, 4000, -2000});
+    m.markup.push_back({1, 1, std::move(pts)});
+    m.build();
+    return game::World(std::move(m), anims(), {{0, 500, 0}, 0});
+}
+void ledgeHang(game::World& w, float t) {
+    game::PlayerState st = w.player().state();
+    st.state = State::Hang, st.ledge = 0, st.ledgeSeg = 0, st.ledgeT = t, st.ledgeSide = -1, st.vel = vec3(0);
+    st.clip = "ledgeb_idle", st.loop = true, st.yaw = 0;
+    w.restore(st, 0, -0.25f);
+    w.tick({});
+}
+} // namespace
+
+// Ledge corners, both ways round (GameReal.HangShimmyRoundCorners's route by wall clock): shimmy to the joint, the corner idle,
+// the stick pushed round it, the next wall's idle. The same clips / states at every rate, no root jump at any rate alone.
+TEST(ClimbFrameRate, HangCornersConcaveAndConvex) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    for (const bool concave : {false, true}) {
+        SCOPED_TRACE(concave ? "concave" : "convex");
+        const auto make = [&] { return ledgeWorld({{400, 1000, 1200}, {400, 0, 1200}, {concave ? -600.0f : 1400.0f, 0, 1200}}); };
+        double cornerIdleSince = -1;
+        const Script script = [&](double t, const game::World& w) {
+            const auto& s = w.player().state();
+            Cmd c;
+            if (t < 0.05) cornerIdleSince = -1;
+            const bool corner = s.clip.starts_with(concave ? "ledgeb_concave" : "ledgeb_convex");
+            if (s.ledgeSeg == 0 && !corner) c.dir = vec2(0, -1); // shimmy to the joint
+            if (corner && s.clip.ends_with("_idle")) {          // the corner idle, then right, round it
+                if (cornerIdleSince < 0) cornerIdleSince = t;
+                if (t > cornerIdleSince + 0.5) c.dir = vec2(std::sin(s.yaw), -std::cos(s.yaw));
+            }
+            return c;
+        };
+        const Routes r(make, script, 6 * 60, [](game::World& w) { ledgeHang(w, 700); });
+        EXPECT_EQ(r.ref().end().state, State::Hang);
+        {
+            const auto c = r.ref().clips();
+            EXPECT_TRUE(std::ranges::count(c, std::string("ledgeb_") + (concave ? "concave" : "convex") + "_right_phase2") > 0);
+        }
+        expectSame(r, 30);
+    }
+}
+
+// l2_junglehub's 273-high wall (hurdle_low_over) and l4_pool's rock top (hurdle_down_low_50): run at them, the same hurdle and end.
+TEST(ClimbFrameRate, HurdlesOverAndDown) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const struct { const char* unit; vec3 at; float yawDeg; int ticks; } cases[] = {{"l2_junglehub", {-9422.8f, 18174.8f, 4100}, -90, 120},
+                                                                                    {"l4_pool", {-3993.2f, 4255.0f, 3100}, -47.7f, 90}};
+    for (const auto& k : cases) {
+        SCOPED_TRACE(k.unit);
+        const float yaw = glm::radians(k.yawDeg);
+        const auto make = [&] { return unitWorld(k.unit, {k.at, yaw}); };
+        const Script script = [&](double, const game::World&) {
+            Cmd c;
+            c.dir = vec2(std::cos(yaw), std::sin(yaw));
+            return c;
+        };
+        const Routes r(make, script, k.ticks);
+        const auto clips = r.ref().clips();
+        EXPECT_TRUE(std::ranges::any_of(clips, [](const std::string& c) { return c.starts_with("hurdle_"); })) << "no hurdle at 60 Hz";
+        expectSame(r, 60);
+    }
+}
+
+// The ladder's other jumps (l7_arctic_sea ladder 2044, rung 11): Jump off it with no stick (ladder_jump_back onto the beam behind),
+// then with the stick to a side (ladder_jump_left / _right, or the lean), the press landing at every rate.
+TEST(ClimbFrameRate, LadderJumpVariants) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto rungZ = [](int r) { return -17318.5f - 575.221f - 110.619f * float(r); };
+    const auto make = [&] { return unitWorld("l7_arctic_sea", {{16513.6f - 79, -47420.7f + 110.619f, rungZ(11)}, glm::radians(-90.0f)}); };
+    const auto pre = [](game::World& w) {
+        const auto& s = w.player().state();
+        Actions f;
+        f.move.y = 1;
+        for (int i = 0; i < 5 && s.state != State::Ladder; ++i) w.tick(f);
+        for (int i = 0; i < 300 && s.clip != "ladder_idle"; ++i) w.tick({});
+    };
+    const struct { const char* name; vec2 dir; } ways[] = {{"back", {0, 0}}, {"left", {1, 0}}, {"right", {-1, 0}}, {"leanback", {0, 1}}};
+    for (const auto& way : ways) {
+        SCOPED_TRACE(way.name);
+        const Script script = [&](double t, const game::World&) {
+            Cmd c;
+            c.dir = way.dir;
+            c.jump = held(t, 0.3, 0.12);
+            return c;
+        };
+        const Routes r(make, script, 4 * 60, pre);
+        if (std::string(way.name) == "back") EXPECT_EQ(r.ref().end().state, State::Beam);
+        expectSame(r, 40);
+    }
+}
+
+// l4_traprooms pole fling (GameReal.TrapRoomsPoleFling by wall clock): jump to the pole, hang, Jump: the fling lands on the next pole.
+TEST(ClimbFrameRate, PoleFlingToTheNextPole) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto make = [] { return unitWorld("l4_traprooms", {{14300, -21328, 6400}, glm::radians(90.0f)}); };
+    const Script script = [](double t, const game::World&) {
+        Cmd c;
+        if (t < 2.1) c.dir = vec2(0, 1); // toward her heading (+Y)
+        c.jump = t < 0.34 || held(t, 2.0, 0.1);
+        return c;
+    };
+    const Routes r(make, script, 6 * 60);
+    EXPECT_EQ(r.ref().end().state, State::PoleHang);
+    EXPECT_GT(r.ref().starts("hpole_perp_fling") + r.ref().starts("hpole_para_fling"), 0) << "the fling";
+    expectSame(r, 30);
+}
+
+// l4_temple's balance beam 1079 (GameReal.TempleBalanceBeamWalkAndJump by wall clock): walk, jump, walk on to the far end.
+TEST(ClimbFrameRate, BalanceBeamWalkJumpAndStop) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto make = [] { return unitWorld("l4_temple", {{-5500, -8099, 3100}, 0}); };
+    const Script script = [](double t, const game::World&) {
+        Cmd c;
+        c.dir = vec2(0.3f, 0); // along the beam (+X)
+        c.jump = held(t, 3.0, 0.1);
+        return c;
+    };
+    const Routes r(make, script, 18 * 60);
+    EXPECT_EQ(r.ref().end().state, State::Beam);
+    EXPECT_NEAR(r.ref().end().pos.x, -3986, 2) << "stopped at the far end";
+    expectSame(r, 30);
+}
+
+// A 30 s shimmy along a long ledge at 30 / 60 / 144 Hz: the position never walks away from 60 Hz's (the clips' root motion
+// is per tick; only the input's arrival can differ, by a frame, once).
+TEST(ClimbFrameRate, LongShimmyDoesNotDrift) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto rs = rates();
+    std::map<std::string, Trace> t;
+    for (const char* n : {"60Hz", "30Hz", "144Hz"}) {
+        auto w = ledgeWorld({{400, 30000, 1200}, {400, -30000, 1200}});
+        ledgeHang(w, 30000);
+        const Script script = [](double tt, const game::World&) {
+            Cmd c;
+            if (tt >= 0.1) c.dir = vec2(0, -1);
+            return c;
+        };
+        t.emplace(n, drive(w, script, 30 * 60, rateNamed(rs, n)));
+    }
+    const Trace& ref = t.at("60Hz");
+    ASSERT_EQ(ref.end().state, State::Shimmy);
+    EXPECT_GT(glm::length(ref.end().pos - ref.s.front().pos), 5000) << "she shimmied the whole time";
+    for (const char* n : {"30Hz", "144Hz"}) {
+        SCOPED_TRACE(n);
+        const Trace& tr = t.at(n);
+        ASSERT_EQ(tr.s.size(), ref.s.size());
+        for (const size_t at : {size_t(600), size_t(1200), tr.s.size() - 1}) EXPECT_LT(glm::length(tr.s[at].pos - ref.s[at].pos), 25) << "tick " << at;
+        EXPECT_EQ(tr.end().state, ref.end().state);
+    }
+}
+
+// Which hustle clip a press makes is the clip it lands in: ledgeb_idlertol (the shimmy's entry, 28 ticks) gives ledgeb_right_hustle2,
+// the shimmy loop after it ledgeb_right_hustle. Where that edge lies in press time must not move with the render rate (it did not at
+// 30 / 60 / 144 / 240 Hz to the 5 ms sampled, 75 Hz 10 ms later: the frame the stick and the press are seen in), so a press "at" the edge
+// is one frame's phase at any rate and tru.exe's own per-frame read (0x483520) has the same: it is not asserted exactly.
+TEST(ClimbFrameRate, HustleEntryEdgeIsTheSameAtEveryRate) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto rs = rates();
+    std::map<std::string, double> edge; // the first press time that makes the plain hustle
+    for (const char* n : {"30Hz", "60Hz", "75Hz", "120Hz", "144Hz", "240Hz"}) {
+        edge[n] = -1;
+        for (double p = 0.40; p < 0.80 && edge[n] < 0; p += 0.005) {
+            auto w = templeWorld();
+            templeHang(w);
+            const Script script = [p](double t, const game::World&) {
+                Cmd c;
+                c.dir = kTempleRight;
+                c.interact = held(t, p, 0.07);
+                return c;
+            };
+            const Trace tr = drive(w, script, 90, rateNamed(rs, n));
+            if (tr.starts("ledgeb_right_hustle") && !tr.starts("ledgeb_right_hustle2")) edge[n] = p;
+        }
+    }
+    for (const auto& [n, e] : edge) {
+        SCOPED_TRACE(n);
+        EXPECT_GT(e, 0) << "no press made the plain hustle";
+        EXPECT_NEAR(e, edge["60Hz"], 0.016) << "the shimmy entry's edge moved with the render rate";
     }
 }
