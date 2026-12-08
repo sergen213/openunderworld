@@ -80,7 +80,7 @@ struct Pickup {
     glm::vec3 rot{0};    // intro Euler rotation (formats::Intro::rotation)
 };
 // The reward table: generalbank.drm's DTP named by GlobalInfo +0x194 (tru.exe 0x5D5F80 Rewards_BuildTotals builds the totals from it; the
-// `rewardsystem` script type's natives 0x5D6200.. and the PDA read them). +0 reward count (206: index 0 unused), +4 ->
+// `rewardsystem` script type's natives 0x5D6200 RewardSystem_GetRewardCount.. and the PDA read them). +0 reward count (206: index 0 unused), +4 ->
 // rewards of 8 bytes {u16 type}, +0x10 groupCount group count, +0x14 -> groups of 0x10 bytes {category, found (runtime), count,
 // -> reward indices}, +0x58 healthPerCategory float[3] health given per category, +0x64 headroomPerCategory float[3] headroom per category. Category 1 =
 // treasures, 2 = relics (0: twenty rewards, 59..78, that no unit places). A reward's type is its area: 1 Mediterranean,

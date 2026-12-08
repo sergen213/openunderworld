@@ -16,7 +16,7 @@ constexpr uint32_t kAutoSplineCamera = 8;    // camera type of the AutoSplineCam
 }
 
 struct SplineCamera {
-    // CameraSpline (0x60A000..0x60AF90): state 1 active, 2 paused, 3 done (names: 0x60A030 CameraSpline_DebugPrintState).
+    // CameraSpline (0x60A000 CameraSpline_Resume..0x60AF90 CameraSpline_Update): state 1 active, 2 paused, 3 done (names: 0x60A030 CameraSpline_DebugPrintState).
     struct Track {
         const formats::CameraSplineTrack* data = nullptr;
         vec3 offset{0}; // unit offset + spline offset (0x60A3A0 CameraSpline_AddOffset)
@@ -157,7 +157,7 @@ bool World::tickSplineCamera(float dt) {
             if (!camera && e.type == 1) c.fovMode = 1, c.fovTo = e.value, c.fovDuration = e.value2, c.fovTime = 0;
             if (!camera && e.type == 2) c.fovMode = 2, c.fovFrom = c.fov, c.fovDuration = e.value, c.fovTime = 0;
             if (e.type == 3 && (t.state == 1 || t.state == 3)) t.resume = t.state, t.pause = e.value, t.state = 2; // 0x609FD0 SplineTrack_Pause
-            // 0 none, 7 [U] (0x5EE890 on its argument), 5/6 screen wipes: no shipped spline has them
+            // 0 none, 7 [U] (0x5EE890 Camera_PlayEffectFromField3D4_guess on its argument), 5/6 screen wipes: no shipped spline has them
         }
         return true;
     };

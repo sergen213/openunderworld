@@ -3,13 +3,13 @@
 // one she lets go (wall_jump_detach_fall). docs/GAMEPLAY.md "Chimney jumps".
 //
 // tru.exe [O]: the player chart's air states under S288 (every free jump's flight, S294 / S306, and S293) take T2348
-// to S1291 (wall_jump_attach_air, request 1153) on PSCCF_WallJumpAttach (cond 0x203, 0x7633E0 -> 0x7594C0 WallJump_Probe == 2) while
+// to S1291 (wall_jump_attach_air, request 1153) on PSCCF_WallJumpAttach (cond 0x203, 0x7633E0 PSCCF_WallJumpAttach -> 0x7594C0 WallJump_Probe == 2) while
 // the jump has no markup target (cond 0x262 kind 600 = 0). S1291's anim target 0xEB (0x758BB0 WallJump_ComputeAttachTarget) is the wall hit of the
 // lower ray + 110 (player data int +0x83C wallJumpHoldTime) along the wall's normal at her own height, facing the wall. Its clip done:
 // S1294 wall_jump_idle (1155), which after chart variable 208 = 12 (state time, cond 0x14) goes to S1296
 // wall_jump_detach_fall (1157) and on into the fall S1006. From S1291 and S1294 the jump button (cond 0x98 / 136) with
-// PSCCF_WallJumpAllowed (cond 0x21C, 0x7660D0: chart context +0x4EC wallJumpCount < player data byte +0x843 maxWallJumps = 5) takes T2352 to S1295
-// wall_jump_jump_back (1156), which counts the jump (property 917, action 0x75E350), runs jump query q12 (property 541;
+// PSCCF_WallJumpAllowed (cond 0x21C, 0x7660D0 PSCCF_WallJumpAllowed: chart context +0x4EC wallJumpCount < player data byte +0x843 maxWallJumps = 5) takes T2352 to S1295
+// wall_jump_jump_back (1156), which counts the jump (property 917, action 0x75E350 PSCAF_CountChain917_Enter), runs jump query q12 (property 541;
 // lara.drm query table: 46.81 along direction source 0x13 = the stored wall normal + 77.27 up a 30 Hz frame, start
 // 79.01 out, cone 90, record 0x2A9EC, ledge target types 1 at the start and 3 372.95 over it) and, its clip done (a
 // half turn, no root translation), hands over to S289, the same flight dispatch every jump uses.

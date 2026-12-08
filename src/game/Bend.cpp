@@ -166,7 +166,7 @@ void Bends::tick(glm::vec3 lara, glm::vec3 laraPrev) {
             s.force += p.wind * wind;
             // Push: away from Lara in the plane, scaled by 1 - reach while the bend is below that. Distance plants
             // (0x490450 Bend_PushByDistance, data +0x08 clear) within the push radius, by (speed^2 + 1); physical ones by contact
-            // (0x490590 Bend_PushByContact from the collision callback 0x491CF0, 0.75 speed^2 + 150) [I: contact = Lara within 100 of the box].
+            // (0x490590 Bend_PushByContact from the collision callback 0x491CF0 Bend_CollisionCallback+0xD0, 0.75 speed^2 + 150) [I: contact = Lara within 100 of the box].
             const glm::vec3 d = s.pos - lara;
             const float d2 = glm::length(glm::vec2(d)), reach = std::min(d2, d2 - 3.1f * p.pushPad);
             const glm::vec2 dir = d2 > 1e-6f ? glm::vec2(d) / d2 : glm::vec2(0);

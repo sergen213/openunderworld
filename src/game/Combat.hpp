@@ -361,7 +361,7 @@ struct CombatState {
     //   (0x7189C0 Combat_StartAdrenalineMode -> 0x6E6670 Combat_SpendHeadShotMeter clears the latch, the meter stays and drains); the game's time scale ramps to +0x31C adrenalineModeScale = 0.5
     //   over +0x2CC adrenalineRampFrames = 10 frames and back to 1 when it ends (0x718AD0 Combat_EndAdrenalineMode): the meter empty, the lock gone, or the press.
     // - Head shot: the Grapple button with the latch set and a hard-locked enemy close by (state chart T1404: action 46 =
-    //   virtual button 1; condition 0x21A = the latch). 0x71D4F0: she is carried to `headShotDistance` from the enemy
+    //   virtual button 1; condition 0x21A = the latch). 0x71D4F0 Combat_StartHeadShot+0x130: she is carried to `headShotDistance` from the enemy
     //   over `headShotBlend` (the enemy's record), plays the enemy's hosted clip for her weapon and the enemy its
     //   reaction; the meter empties. The clip's event 5 opens the aim (time -> +0x2C8 headShotScale = 0.2, 0x715020 Combat_OpenHeadShotAim), its event 4 ends
     //   it (0x718EA0 Combat_CloseHeadShotAim). In between the look input steers the pip into the reticle and fire kills.
@@ -479,7 +479,7 @@ struct AttackRecord {
 };
 // Lara's melee numbers [O lara.drm]: the chart states' attack records (S1426 the kicks, S1432 the sprint kick, S737 the
 // thrall fatality, S1311 a swung portable, S736 the enemy vault), the melee target height classes (player data +0x2B4 heightClassLow /
-// +0x2B8 heightClassMid / +0x2BC heightClassHigh: the target's top over her feet, 0x765810), the melee / fatality targeting slots (+0x474 meleeTargetSlot5 / +0x478 meleeTargetSlot6:
+// +0x2B8 heightClassMid / +0x2BC heightClassHigh: the target's top over her feet, 0x765810 PSCCF_CheckMeleeTargetHeight), the melee / fatality targeting slots (+0x474 meleeTargetSlot5 / +0x478 meleeTargetSlot6:
 // 3D distance from her eye <= 640, the melee one also within 90 degrees [I: criterion 5 read as the horizontal angle
 // from her facing]) and each clip's hit window from its animation events (0xE opens limb `param`, 0xD closes it; 0x6D
 // = the fatality's blow), in 30 Hz frames.
@@ -501,7 +501,7 @@ std::optional<MeleeTuning> loadMeleeTuning(const cdc::BigfileSet& bigfile);
 // Lara's clips Melee.cpp plays (lara.drm; loadLaraAnims loads them beside kLaraClipNames).
 extern const std::vector<std::string_view> kMeleeClipNames;
 
-// A carryable object's (`portablebase`) data [O object data, ObjectBase +0xC8; tru.exe 0x6B5890 Portable_MessageHandler / 0x6B53A0]:
+// A carryable object's (`portablebase`) data [O object data, ObjectBase +0xC8; tru.exe 0x6B5890 Portable_MessageHandler / 0x6B53A0 Portable_Throw]:
 // +0x18 it encumbers her (the carved weights: the portable_encumbered_* walk; poles and keys do not), the throw: +0x34
 // near distance, +0x38 throwAimDistance the aim point's distance ahead, +0x3C throwSpeedNear / +0x40 throwSpeedFar the horizontal launch speed for a near / far aim
 // point in units per 30 Hz frame (the vertical one is capped at the far value); +0x44.. the same with a combat target.
@@ -515,19 +515,19 @@ struct PortableDef {
     float lockNearDist = 632.111f, lockAimDist = 2528.45f, lockNearSpeed = 53.7295f, lockSpeed = 53.7295f;
     std::map<std::string, std::string, std::less<>> hosted; // "hosted_throw" -> "hosted:2468"
     std::map<std::string, std::vector<std::pair<int, int>>, std::less<>> events;
-    // Lara's carry states' clips with it (tru.exe 0x75C790, chart action 220 PreAnimEntry): the state's property 213 (type 0x21, a key: 3 pick
+    // Lara's carry states' clips with it (tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_PreEnter, chart action 220 PreAnimEntry): the state's property 213 (type 0x21, a key: 3 pick
     // up, 6 insert, 7 insert high, 8 remove ...) looked up in portable data +0x1C / +0x20 (`table[0]`) or, where the state's
     // property 2200 is set (the swim states), +0x24 / +0x28 (`table[1]`): 8-byte entries {u16 key, u16 kind (1), u16 index, u16};
-    // the state then plays that request (0x783470 ChartRuntime_EnterAnim -> 0x444BA0: kind 1 = the portable's animation pattern
+    // the state then plays that request (0x783470 ChartRuntime_EnterAnim -> 0x444BA0 AnimComponent_PlayAnimRequest: kind 1 = the portable's animation pattern
     // `index`). Here: key -> the pattern's clips (hosted names, first = sub-layer 0) and its blend type; the pick-up patterns
-    // blend hosted_pickup / _mid / _high (type 21) by 0x76CE90's height parameter (World::pickupBlend).
+    // blend hosted_pickup / _mid / _high (type 21) by 0x76CE90 Player_UpdateStowTargetHeightBlend_guess's height parameter (World::pickupBlend).
     struct StateClip {
         std::string clip;
         std::vector<std::string> partners;
         uint8_t blendType = 0;
     };
     std::map<uint16_t, StateClip> table[2];
-    int pickupMarker = -1; // +0xC: the HInfo marker 0x76CE90 measures its height at (-1: the instance's origin)
+    int pickupMarker = -1; // +0xC: the HInfo marker 0x76CE90 Player_UpdateStowTargetHeightBlend_guess measures its height at (-1: the instance's origin)
     const StateClip* stateClip(bool swim, uint16_t key) const {
         const auto it = table[swim].find(key);
         return it == table[swim].end() ? nullptr : &it->second;

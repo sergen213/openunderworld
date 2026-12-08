@@ -989,7 +989,7 @@ void World::tick(const Actions& input) {
     if (!units_.empty()) checkLevelEnd(); // last: a chapter change re-spawns Lara (enterUnit)
 }
 
-// Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C LaraCameraRewrite::vftable, *0xE80534 g_camera under Wine; update 0x602690).
+// Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C LaraCameraRewrite::vftable, *0xE80534 g_camera under Wine; update 0x602690 LaraCameraRewrite::Update).
 // It orbits a pivot near Lara at the camera mode's distance, its yaw/pitch read back each tick from where it ended up
 // (0x5FF320 LaraCamera_AnglesFromProposedPoint) relative to the moved pivot: whatever the collider swung it to stays, and as she moves it drags after her
 // (a held sideways stick circles her round it; running off flattens a looked-down pitch: Wine trace -1.05 -> -0.47 in
@@ -1016,7 +1016,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const bool seeded = cameraSeed_ && orbit_.valid && !bike && ticks_ == cameraSeed_->tick;
     if (seeded) cam_.position = orbit_.desired = cameraSeed_->pos;
     // Camera mode: the player's state machine requests it through CameraManager 0xE804F0 g_CameraManager's slot 17 (message 0x44E ->
-    // 0x7683B0 -> 0x5E8210 CameraManager_RequestMode; Wine, hooked at 0x5E8210 while she acted: on foot, jumping and falling 1, free climb 4, ledge hang and
+    // 0x7683B0 PSCPF_RequestCameraMode -> 0x5E8210 CameraManager_RequestMode; Wine, hooked at 0x5E8210 while she acted: on foot, jumping and falling 1, free climb 4, ledge hang and
     // shimmy 11, surface swim 20, under water 19), and what its mode-list entry sets; a mode without command 10 / 2
     // gets the defaults (0x601D30 LaraCamera_ApplyModeAndTriggers: record 1, settings +0x60). Look pitch limits from command 8 (0x607A30 CameraLimit_FromCommandArgs: centre
     // (c + 90) deg from straight up, half-range r): look pitch within -c +- r. Ladders, perches, pillars, beams and
@@ -1039,7 +1039,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const float k70 = glm::radians(70.0f), k25 = glm::radians(25.0f);
     const vec3 rec1 = mode.offset, zones = mode.zones;
     // The mode: legacy traversal picks it by her state class; when the chart drives her, by what its states ask for
-    // (state property 1102 -> message 0x44E -> 0x7683B0 -> RequestMode 0x5E8210 CameraManager_RequestMode: the last request holds while a state
+    // (state property 1102 -> message 0x44E -> 0x7683B0 PSCPF_RequestCameraMode -> RequestMode 0x5E8210 CameraManager_RequestMode: the last request holds while a state
     // without the property runs) [O: traversal_states.json]. 53 / 56 / 57 take the mode of the markup she hangs on or
     // (56 / 57) stands on (0x5E7D70 Camera_GetHangMarkup / 0x5E7D40 Camera_GetStandMarkup -> 0x5E7DB0 Camera_MarkupMode: ledge 1 -> 11, ladder 9 -> 10, pillar 15 -> 17, perch 13 ->
     // 16, beam 14 -> 3, free-climb 16..20 -> 4, pole 4 / 6 -> 9, else 1).
@@ -1129,16 +1129,16 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         }
     }();
     // Camera trigger volumes she is inside (tru.exe 0x5CD520 TriggerVolume_TestInstancesInside tests her root + 200 against each trigger instance and
-    // reaches CameraManager 0x5F29A0 CameraManager::EnterTrigger on entering / 0x5F2A70 CameraManager::LeaveTrigger on leaving through its vtable slots 27 / 28, 0x5CD683 /
-    // 0x5CD6AE: script::Object::inside is the same test) override what the mode set, in every mode of the gameplay
+    // reaches CameraManager 0x5F29A0 CameraManager::EnterTrigger on entering / 0x5F2A70 CameraManager::LeaveTrigger on leaving through its vtable slots 27 / 28, 0x5CD683 TriggerVolume_TestInstancesInside+0x163 /
+    // 0x5CD6AE TriggerVolume_TestInstancesInside+0x18E: script::Object::inside is the same test) override what the mode set, in every mode of the gameplay
     // camera (not the bike's VehicleCamera): 0x601D30 LaraCamera_ApplyModeAndTriggers applies the mode list entry, the triggers with priority 0, the
-    // mode records, then those with priority != 0 (and then the trigger list's vt+0x14 record, 0x601E91..0x601EAF [U]),
+    // mode records, then those with priority != 0 (and then the trigger list's vt+0x14 record, 0x601E91..0x601EAF LaraCamera_ApplyModeAndTriggers+0x161..+0x17F [U]),
     // through 0x6019D0 LaraCamera_ApplyCommandList
-    // (0x18-byte commands, jump table 0x601CC0; docs/re/CAMERA.md §9 lists every command and its use in the game):
-    // - 2 and 0xD set the distance +0x1320 targetDistance (0xD with byte +0xC also a cap +0x1340 distanceCap [U: its reader 0x6000EF]);
+    // (0x18-byte commands, jump table 0x601CC0 LaraCamera_ApplyCommandList_JumpTable; docs/re/CAMERA.md §9 lists every command and its use in the game):
+    // - 2 and 0xD set the distance +0x1320 targetDistance (0xD with byte +0xC also a cap +0x1340 distanceCap [U: its reader 0x6000EF LaraCamera_ApplyForcesAndDistance+0x5EF]);
     // - 0x17 / 0x18 an inline yaw / pitch force set {angle, speed, dir, count, forces} (0x609C40 CameraForces_SwitchSet on +0x8F8 yawForceSet / +0xDA0 pitchForceSet;
     //   strength = the product of its forces as the global sets', 1 without, 0x607B90 CameraForceSet_GetStrength);
-    // - 0x15 clears +0x1338 rayProbeEnabled, the on-foot ray probe (0x600591);
+    // - 0x15 clears +0x1338 rayProbeEnabled, the on-foot ray probe (0x600591 LaraCamera_ProposePoint+0x391);
     // - 0x19 / 0x1B and 0x1A / 0x1C add (x, y, z) to the focus and look trackers (+0x3B0 focusTracker / +0x620 lookTracker +0x20 offset, 0x5FE730 Vector3_ToVector4 ->
     //   0x608280 CameraTracker_SetOffset), 0x1B / 0x1C blending over arg 3 seconds when byte arg 4 is set (0x608200 CameraTracker_SetBlendTime). Every offset in the game is
     //   (0, 0, z): added in the world frame [I: frame of x / y]. The camera orbits the focus and looks at the look
@@ -1156,7 +1156,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // - 0x14 flags focus point `id` of her unit (0x6019D0 LaraCamera_ApplyCommandList: the camera target's unit, +0x1CC -> +0xE0; 0x5ED2D0 FocusPoint_SetTriggerFlag sets 0x20 on
     //   unit data +0x204 focusPoints record +0xFC flags) until 0x601D30 LaraCamera_ApplyModeAndTriggers runs again (its 0x5FEE10 LaraCamera_ResetModeSettings -> 0x5F1480 FocusPoint_ClearTriggerFlags clears every flag first), so
     //   while she is inside: the focus-point blend gathers it (updateFocusPoints);
-    // - 9 stores +0x133C modeListValue (as a mode list's 9, 0x5FF27D), which the per-frame update 0x602690 hands to the object at +0x2800
+    // - 9 stores +0x133C modeListValue (as a mode list's 9, 0x5FF27D CameraModeList_ApplyCommands+0x1FD), which the per-frame update 0x602690 LaraCameraRewrite::Update hands to the object at +0x2800
     //   (its +0x5C) while +0x2814 splineActive is set (2 with mode 6: a spline path, 0x5F1EF0 CameraPath_GetPosition) [U: that object]; no volume of the 82
     //   units carries it (ScriptRealData.CameraTriggerCommandSurvey), so a trigger 9 never happens: nothing to model;
     // - 0x16 is the LaraCombatCamera's distance cap (0x6019D0 LaraCamera_ApplyCommandList skips it; 0x603190 LaraCombatCamera_ApplyTriggerDistance / 0x603150 LaraCombatCamera_ApplyTriggerDistanceCap copy it into that camera's
@@ -1164,7 +1164,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     //   stays unmodelled [U].
     // 0x601D30 LaraCamera_ApplyModeAndTriggers runs when the mode or the active trigger list changes (enter / leave, 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger; the mode, 0x6020E0 LaraCameraRewrite_SetMode),
     // not every frame: the sets, overrides and limits are (re)set then. An override no trigger sets is switched off there
-    // (0x608F10 CameraOverride_SwitchOff). tru.exe's active trigger list holds at most 4 (0x5E85B9); ours takes every volume she is in [U: which
+    // (0x608F10 CameraOverride_SwitchOff). tru.exe's active trigger list holds at most 4 (0x5E85B9 CameraManager_AddActiveTrigger+0x9); ours takes every volume she is in [U: which
     // a fifth displaces].
     constexpr int kInlineSet = 1000;
     const script::Object* recordVolume = nullptr; // the last 0x12 of a priority-0 / priority-1 trigger
@@ -1208,7 +1208,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     };
     bool cutAsked = false;      // a 0xC
     std::vector<int> focusIds;  // the focus points 0x14 flags
-    // One command of a block (0x6019D0 LaraCamera_ApplyCommandList, jump table 0x601CC0); `o` the volume it came from (null: a markup's block).
+    // One command of a block (0x6019D0 LaraCamera_ApplyCommandList, jump table 0x601CC0 LaraCamera_ApplyCommandList_JumpTable); `o` the volume it came from (null: a markup's block).
     const auto apply = [&](const auto& c, const script::Object* o, bool late) {
         const uint32_t id = std::bit_cast<uint32_t>(c.arg[0]);
         switch (c.command) {
@@ -1259,7 +1259,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     }
     // Overrides (+0x1248 yawOverride yaw / +0x1278 pitchOverride pitch): 0x609F10 CameraAngleOverride_Set sets one (null: 0x608F10 CameraOverride_SwitchOff switches it off) after taking what the
     // last had got to (cur += (tgt - cur) x min(1, 4 x clock)), and zeroes its clock and time; 0x607CA0 CameraOverride_SetClockBlended puts the clock at
-    // 0.25 (a cut 0x6017D0 LaraCamera_Cut, look input, a level record 0x5FFA1F, reaching the target). Wine 2026-11-19 (w2/CamRest8/
+    // 0.25 (a cut 0x6017D0 LaraCamera_Cut, look input, a level record 0x5FFA1F LaraCamera_UpdateLevelRecordOverrides+0xEF, reaching the target). Wine 2026-11-19 (w2/CamRest8/
     // fast.py, l3_main_bedroom: walking into 4468 {2 790.14}, {4 id 9 = (-5, 1500, 0)} inside 4476 {0x18 -10 1000}):
     // +0x1278 after entering = cur (0.198, 3.493, 0) = id 9's target x 0.133 (two frames of clock), tgt 0, clock 0.25,
     // time 0.017: the pitch turned the 5 deg from -10 up to -5 in two frames (1.7 + 3.3 deg as the speed blends in),
@@ -1270,9 +1270,9 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         o.tgt[0] = r ? glm::radians(r[0] + 90.0f) : 0.0f, o.tgt[1] = r ? glm::radians(r[1]) : 0.0f, o.tgt[2] = r ? r[2] : 0.0f;
         o.clock = 0, o.time = 0;
     };
-    const auto switchOverrideOff = [&](OrbitState::Override& o) { setOverride(o, nullptr), o.clock = 0.25f; }; // 0x608F10 + 0x607CA0 CameraOverride_SetClockBlended
-    // Look input (0x5FFD18) switches both off while either is on; so does a level record while it applies (0x5FF930 LaraCamera_UpdateLevelRecordOverrides ->
-    // 0x5FFA1F, every frame).
+    const auto switchOverrideOff = [&](OrbitState::Override& o) { setOverride(o, nullptr), o.clock = 0.25f; }; // 0x608F10 CameraOverride_SwitchOff + 0x607CA0 CameraOverride_SetClockBlended
+    // Look input (0x5FFD18 LaraCamera_ApplyForcesAndDistance+0x218) switches both off while either is on; so does a level record while it applies (0x5FF930 LaraCamera_UpdateLevelRecordOverrides ->
+    // 0x5FFA1F LaraCamera_UpdateLevelRecordOverrides+0xEF, every frame).
     if (((a.look.x != 0 || a.look.y != 0) && (orbit_.yawOverride.active() || orbit_.pitchOverride.active())) || orbit_.hintMarkup != -1)
         switchOverrideOff(orbit_.yawOverride), switchOverrideOff(orbit_.pitchOverride);
     // 0x601D30 LaraCamera_ApplyModeAndTriggers ran: the mode or the list of active triggers changed.
@@ -1620,7 +1620,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
             return std::clamp(std::remainder(glm::mix(targetA, targetB, f) - angle, 6.2831853f), -rate, rate);
         };
         // An active override (speed != 0, 0x5FA4A0 CameraOverride_IsActive) turns its angle in place of the force set, not scaled by the look-idle
-        // weight (0x5FFE47 / 0x5FFEB8 jump past the fmul): 0x609D40 CameraAngleOverride_Update turns toward its target (clamped to its own limits
+        // weight (0x5FFE47 LaraCamera_ApplyForcesAndDistance+0x347 / 0x5FFEB8 LaraCamera_ApplyForcesAndDistance+0x3B8 jump past the fmul): 0x609D40 CameraAngleOverride_Update turns toward its target (clamped to its own limits
         // when +0x2C is set [U: no writer seen]) at mix(cur, tgt, min(1, 4 x clock)) speed; within 1 deg of it after more
         // than mix(cur, tgt) hold seconds since it was set, it switches itself off (0x608F10 CameraOverride_SwitchOff, clock 0.25).
         const auto overrideStep = [&](OrbitState::Override& o, float angle) {
@@ -1897,7 +1897,7 @@ void Wetness::tick(float t) {
         }
         return prev;
     };
-    // Bone lists 0x85DC60.. (Lara's skeleton): head/face, spine, pelvis, legs, arms, hands.
+    // Bone lists 0x85DC60 kLaraDirtBoneLists.. (Lara's skeleton): head/face, spine, pelvis, legs, arms, hands.
     const float head = chain({17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
                               35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51}, 6, 0.0f);
     const float hips = chain({1, 2, 3}, 4, chain({16, 52, 77, 102, 104, 103, 105, 15, 14}, 5, head));
@@ -2040,7 +2040,7 @@ void World::updatePose(float dt, bool reset) {
 
 namespace {
 // Her locomotion chart's property 0x645 (PSCCF_ScriptContextualAnimAllowed, condition 0x21B = 0x765FD0; the upper-body
-// chart's own 0x645 is type 43, a link to the locomotion chart's value, 0x785BF6) is set on the ground family S9 (idle,
+// chart's own 0x645 is type 43, a link to the locomotion chart's value, 0x785BF6 StateChart_GetPropertyValue+0x66) is set on the ground family S9 (idle,
 // walk, run, turns, run start / stop, standing jump take-off), the landings S1279 / S1284, crouch S80-S87, slopes S814,
 // wall hug / beam S1232 and hurdles S875 [O lara.drm chart]; clear (root S0) everywhere else. Its transitions into S90
 // also need PSCCF_OnGround (0x201; T11 / T10) or condition 0x1F5 (T24 / T23) [U: 0x1F5 has no registry entry: the
@@ -2111,7 +2111,7 @@ void World::flinchLayer(std::vector<anim::LocalTransform>& local) const {
 // tru.exe gives Lara 30 cdc::GenericLimbLockController records (lara.drm object data +0x5C8 limbLockCount; Ik.hpp). Which are on:
 // - the foot records 13 / 15 (type 1) from the start (flags 1 | 2), in every state but the ones whose state-chart
 //   property 0x142 turns all locks off (0x767390 PlayerState_ApplyLimbLockProperties: rappel, ladder, pillar, perch, wall jump, swim climb-out, ...); and
-//   each tick only through the gate 0x6EFD60: a type-1 lock needs an instance under her feet (player +0x610 carrierInstance, set by
+//   each tick only through the gate 0x6EFD60 Player_FootLockGate: a type-1 lock needs an instance under her feet (player +0x610 carrierInstance, set by
 //   the floor query when the floor is an object), a floor that carried her this tick (+0x11CC floorMovedThisTick) or a mount (+0xF00).
 //   On unit terrain her feet follow the clip alone [O].
 // - the hand records 4 / 7 (type 7, the ledge's polyline at her place on it) by property 0x141 of the ledge hang

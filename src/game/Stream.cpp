@@ -810,7 +810,7 @@ void World::collectPickups(bool pressed) {
                 best = nullptr, ammoId = e->uid(), ammo = *w;
     if (!ammoId && !best) return;
     // A reward with a use record (the *_rw_* artifacts / shards / treasures, the relic gear: kind 8) is engaged as a
-    // switch is: 0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50 its stand point by pose type, S1390 walks her there (lara.drm chart,
+    // switch is: 0x719520 Lara_FindEngagementRecord -> 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess its stand point by pose type, S1390 walks her there (lara.drm chart,
     // docs/GAMEPLAY.md "Walking up to a switch") and S1413 -> S1411 takes it with the slide of record +0x4C (-1: over the
     // whole clip, 0x72C8A0 Player_UpdateStowAlignTarget_guess) [O decomp]. Health packs and ammo have no record: taken where she stands [I].
     const auto& s = player_.state();

@@ -40,8 +40,8 @@ std::pair<vec3, vec3> World::flashlightPose(double alpha) const {
 void World::tickGadgets(const Actions& a, float dt) {
     const PlayerState& s = player_.state();
     const bool alive = !health_.dead();
-    // Flashlight (gadget "Personal Light", use 0x6CBDC0): the press toggles it after the cooldown. Its battery never
-    // drains: data +0xF0 drainFrames / +0xF2 rechargeFrames (drain / recharge frames) are -1, which 0x6B1810 skips [O].
+    // Flashlight (gadget "Personal Light", use 0x6CBDC0 Gadget_HandleMessage_guess): the press toggles it after the cooldown. Its battery never
+    // drains: data +0xF0 drainFrames / +0xF2 rechargeFrames (drain / recharge frames) are -1, which 0x6B1810 Flashlight_UpdateBattery_guess skips [O].
     lightCooldown_ = std::max(0.0f, lightCooldown_ - dt);
     if (a.light && !lightHeld_ && lightCooldown_ <= 0 && alive) flashlight = !flashlight, lightCooldown_ = kLightCooldown;
     lightHeld_ = a.light;
