@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-08
+
 - Changed: in the chart drive the player's collision capsule now follows the chart state in force with the original's own data: every state's capsule record (lara.drm property 1301, the table 0x8B2640 kPlayerPropertyHandlerTable handler 0x766C50 PSCPF_ProxyShapeBlock_Apply) sets the radius and cylinder, and the shape grows or shrinks towards it by at most 20 / 40 units per 30 Hz frame as the original's resize does. Before, only the hang leap and the fall after it had a hand-copied shape. Upright shapes are used in the air (push-out and wall stops); the tilted ones (swimming, crawling, the 10-degree free-climb holds) still use the standing capsule. The ground check also starts its ray as high as the original's (the capsule's centre height less its lower sphere), which only differs in the hang-leap shapes.
 - Known gaps (not fixed): the right hang jump still ends in the landing state 21 ticks later than the original, which falls at the leap's top (a chart transition on the jump target's markup being disabled by its owner object, not the ground check); the push-out is still not used on legacy jumps and falls (it moved her off the wall at the take-off of the Realm of the Dead valve-wheel jump; the original's rule for that jump is unproven).
 - Changed: on a balance beam, Shift now sprints (the sprint clip at the original's speed, stopping with a wobble short of an open end); Jump uses the beam's own jump clips (straight up when you stand, a leap with the stick), and Crouch drops onto a ledge beside the beam instead of falling past it. Start of the sprint and the stop distance are partly estimated.
@@ -38,11 +40,13 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Changed: a jump (standing, with the stick, or from the perch) whose arc meets a balance beam or a jump-landing line now lands on it by the
   original's own search (jump class record 0x2AB8C: the capsule 252.84 round the arc, entries 0 and 3) instead of "the nearest point within 300
   of the natural landing"; the capsule's size for jump-landing lines is the beam record's [I].
-### Changed
-- Ledge hang (matched to tru.exe under Wine and its animation graph): the pull-up from a hang now plays the original's "jump up to stand" clip and ends 231 units in and 494 up like the original (it used the quick climb-up clip, which ended 18 units too far in and teleported on its first frame).
-- Shimmying along a ledge: a right shimmy starts at once with the original's third shimmy clip (no turn-around clip); only the left shimmy plays the turn clip first. A chained hand-over-hand (Interact) hustle now picks its clip at random like the original, and the ledge-end clip only plays after the original's second hustle clip. A convex corner runs its two halves back to back, and the hand-over-hand corners use the original's own hustle clips.
-- The idle hang now and then plays the long "idle B" fidget (about one pass in five; the original's share is measured, its trigger is not decoded).
-- Free hang: a ledge with open air under it (no wall within 150 units under the hang line) uses the original's "ledgeu" clip set and hand positions and has no hang jumps, like the original's unbraced hang.
+- Changed: ledge hang (matched to tru.exe under Wine and its animation graph): the pull-up from a hang now plays the original's "jump up to stand" clip and ends 231 units in and 494 up like the original (it used the quick climb-up clip, which ended 18 units too far in and teleported on its first frame).
+- Changed: shimmying along a ledge: a right shimmy starts at once with the original's third shimmy clip (no turn-around clip); only the left shimmy plays the turn clip first. A chained hand-over-hand (Interact) hustle now picks its clip at random like the original, and the ledge-end clip only plays after the original's second hustle clip. A convex corner runs its two halves back to back, and the hand-over-hand corners use the original's own hustle clips.
+- Changed: the idle hang now and then plays the long "idle B" fidget (about one pass in five; the original's share is measured, its trigger is not decoded).
+- Changed: free hang: a ledge with open air under it (no wall within 150 units under the hang line) uses the original's "ledgeu" clip set and hand positions and has no hang jumps, like the original's unbraced hang.
+- Changed (documentation only, no play change): every tru.exe function the source, tests, tools and docs cite now carries its name next to the address (`0x4428A0 AnimLayer_PlayPattern`); 419 names were added to
+  `tools/ghidra/names/tru_gog_b20.csv`, applied to the Ghidra project and the function database, and five wrong older names were corrected (for example 0x6F1270 is the proxy-capsule shape setter, 0x6ECAF0 sets the sensor type enables).
+- Known gaps in this batch (not fixed): free-climb score terms 2-4; Right + Jump from the valve wheels' top (a saving grab in tru.exe); the free-climb hold search re-runs every tick where tru.exe decides at the press; pad tilts were not driven under Wine; the free hang's probe reach (150, the original's is 20) changes the class of 170 ledges; free-hang corners and the up lean, the concave corner hustle clips; beam Crouch back / left and the beam stop distance; wall hug; the wrestle clips; the pillar and perch saving grab; the stair sprint blend.
 
 ## [0.69.0] - 2026-12-07
 
