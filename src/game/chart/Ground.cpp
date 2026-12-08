@@ -49,7 +49,7 @@ float propF(ChartRuntime& rt, uint16_t id, float def = 0) { return rt.propFloat(
 
 void unportedPart(ChartContext& ctx, uint16_t action) { ++ctx.chart().stats.unportedActions[action]; }
 
-// The stick's direction relative to her heading, *(*(0xFADFB0 + 0xB0) + 0x10) [radians, + = her left, 0 with the
+// The stick's direction relative to her heading, *(*(0xFADFB0 g_PlayerControl + 0xB0) + 0x10) [radians, + = her left, 0 with the
 // stick at rest]: the context's composed angle when it has one (ChartContext::stickRelative), else from the world-space
 // stick. nullopt without a player.
 std::optional<float> stickAngle(ChartContext& ctx) {
@@ -61,7 +61,7 @@ std::optional<float> stickAngle(ChartContext& ctx) {
     return wrapPi(std::atan2(v.y, v.x) - playerYaw(*s));
 }
 
-// The edge-coded bool of 0x763830 / 0x763C50 / 0x782D70 (and 0x762B40 with prevIsCur): cache bit 0 = this update's
+// The edge-coded bool of 0x763830 PSCCF_IsInCheatMode / 0x763C50 PSCCF_InCombatMode / 0x782D70 SCCondTest_DeferStatusCheck (and 0x762B40 PSCCF_LowCeiling with prevIsCur): cache bit 0 = this update's
 // value, bit 1 = the previous update's; recomputed once per agent update stamp. A fresh cache holds 0, except for
 // 0x762B40, whose first evaluation takes the previous value equal to the current one.
 bool edge(ChartContext& ctx, const Cond& c, bool cur, bool prevIsCur = false) {
@@ -84,7 +84,7 @@ bool edge(ChartContext& ctx, const Cond& c, bool cur, bool prevIsCur = false) {
 
 // ---- conditions ---------------------------------------------------------------------------------------------------
 
-// 0xA (0x762B10 -> 0x782B40 SCCond_CompareInt mode 0): value == (s16) player +0xA84 jumpQuery, the jump query in effect (docs/GAMEPLAY.md
+// 0xA (0x762B10 PSCCF_JumpQueryEquals -> 0x782B40 SCCond_CompareInt mode 0): value == (s16) player +0xA84 jumpQuery, the jump query in effect (docs/GAMEPLAY.md
 // "Saving grab": +0xA84 is the query a state last ran) [O]; ours PlayerState::jumpQuery [I: the queries ours models].
 bool jumpQueryIs(ChartContext& ctx, const Cond& c) {
     const PlayerState* s = ctx.player();
@@ -92,7 +92,7 @@ bool jumpQueryIs(ChartContext& ctx, const Cond& c) {
     return ctx.chart().value(c) == int(int16_t(s->jumpQuery));
 }
 
-// 0x16 (0x764B80 -> 0x782B40 SCCond_CompareInt mode 1): round(agent +0x504 - agent +0x78) >= value; +0x78 = the total time action 501
+// 0x16 (0x764B80 PSCCF_TimeSinceMarker -> 0x782B40 SCCond_CompareInt mode 1): round(agent +0x504 - agent +0x78) >= value; +0x78 = the total time action 501
 // last stamped (0x75BD30 PSCAF_StickScaledAnimRate_Process at 0x75C079).
 bool timeSinceMarker(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
@@ -111,7 +111,7 @@ bool heldLongerThanProperty(ChartContext& ctx, const Cond& c) {
     return *threshold < float(held);
 }
 
-// 0x9C (0x760E60, id 0x9C): frames since the button's last press (ms x 30 / 1000) < the state's float property 991
+// 0x9C (0x760E60 PSCCF_ButtonPressedWithinFrames, id 0x9C): frames since the button's last press (ms x 30 / 1000) < the state's float property 991
 // (0x3DF).
 bool pressedWithin(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
@@ -125,7 +125,7 @@ bool pressedWithin(ChartContext& ctx, const Cond& c) {
     return float(int(frames)) < *prop;
 }
 
-// 0xD5 (0x783950, id 0xD5 -> 0x782B40 SCCond_CompareInt mode 1): round(anim time / 100) >= value. The anim time runs 100 a 30 Hz frame;
+// 0xD5 (0x783950 SCCond_AnimFrameCompare, id 0xD5 -> 0x782B40 SCCond_CompareInt mode 1): round(anim time / 100) >= value. The anim time runs 100 a 30 Hz frame;
 // ours is the runtime's clip clock in frames.
 bool animFrameAtLeast(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
@@ -197,7 +197,7 @@ bool moveDir(ChartContext& ctx, const Cond& c) {
     return (*zone & zoneBit(v)) != 0;
 }
 
-// 0x194 (0x761520 -> 0x7868F0, PSCCF_MoveDirLeftOrRight): the stick angle on her left (sector 4) or right (8),
+// 0x194 (0x761520 PSCCF_MoveDirLeftOrRightStick -> 0x7868F0, PSCCF_MoveDirLeftOrRight): the stick angle on her left (sector 4) or right (8),
 // cached per update. Bounds [0, 180] / [-180, 0] as literal numbers against a radian angle, widened by rad(property
 // 507) on the side of the last sector (agent +0x70; 0 keeps none); mirrored by property 207 like 0x785FB0 PSCCF_MoveDir_ClassifySector.
 bool moveDirLeftRight(ChartContext& ctx, const Cond& c) {
@@ -321,7 +321,7 @@ bool moveDirSpherical(ChartContext& ctx, const Cond& c) {
     return cls == bit; // raw: the runtime applies the negate bit (0x786490 PSCCF_MoveDirSpherical_786490's own flip)
 }
 
-// 0x1F7 (0x762B40, PSCCF_LowCeiling): cur = !0x7145D0, edge-coded, the first evaluation taking the previous value equal
+// 0x1F7 (0x762B40, PSCCF_LowCeiling): cur = !0x7145D0 Player_HasStandingClearance, edge-coded, the first evaluation taking the previous value equal
 // to the current one. 0x7145D0: 0x7144B0 Player_CastLineQuery_7144B0 -> 0x70B5A0 Player_CastLineQuery casts the player line query (0x493330 COLLIDE_RayQuery, flags 0x2C19E7) from
 // her origin (instance +0x20 position) + 0.1 h up to + h, h = player data +0x10 (the standing height, 512.01); the clearance
 // is h unless it hits, and cur is clearance != h, so any hit is a low ceiling [O: decomp]. Without a world to ask, the
@@ -363,12 +363,12 @@ bool usingGear(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, false, true);
 }
 
-// 0x1E0 (0x72FAF0 -> 0x72F730 PSCCF_ComboMoveMatch with ecx = agent +0x46C comboHistory, the combo history action 1002 keeps: Jump.cpp comboAppend,
+// 0x1E0 (0x72FAF0 PSCCF_ComboMove -> 0x72F730 PSCCF_ComboMoveMatch with ecx = agent +0x46C comboHistory, the combo history action 1002 keeps: Jump.cpp comboAppend,
 // count +0x484 comboHistoryCount) [O: decomp + asm]. No history: false. Else per entry of Lara data +0xFE0 comboTable (count +0xFDC comboEntryCount, 0x14 bytes:
 // +4 enabled, +8 record count, +0xC records of 0x18 bytes) the records before the history's last position must equal
 // the history (s16 +0); the record at that position must have +2 == the condition's raw value, +0 == the current
 // state's int property 0x3F2 (type 0xE, else 0) and +0xC < the state time (+0x508 stateTime) <= +0x10; then for each of its +4
-// alternatives (s16 input action ids at +8): the action is active (input table 0xA02B68 +0x18 flags 0x10 or 2, while
+// alternatives (s16 input action ids at +8): the action is active (input table 0xA02B68 g_InputSystem +0x18 flags 0x10 or 2, while
 // 0x8AB4E6 g_PlayerControlEnabled is set (default 1), 0xE7F144 g_InputDisableFlags bit 0 clear and 0xE7F143 g_GameMode != 4: [I] ours = held) and 0x72F6D0 Input_TestStickAngleForAction holds (the
 // stick angle, player globals +0xB0 +0x10, through 0x785FB0 PSCCF_MoveDir_ClassifySector with the record's s16 +0x14) -> true. The entry's scan ends
 // at that record either way.
@@ -415,7 +415,7 @@ bool comboMove(ChartContext& ctx, const Cond& c) {
     return false;
 }
 
-// 0x1EA (0x764FD0) / 0x1EF (0x764E00) / 0x1E5 (0x7651E0): an s16 of the move sweep's record (player +0x31C moveSweepRecord, ChartJ's
+// 0x1EA (0x764FD0 PSCCF_MoveSweepValue_1EA_guess) / 0x1EF (0x764E00 PSCCF_MoveSweepValue_1EF_guess) / 0x1E5 (0x7651E0 PSCCF_MoveSweepValue_1E5_guess): an s16 of the move sweep's record (player +0x31C moveSweepRecord, ChartJ's
 // moveSweepRecord: Lara data +0x630 regenClock's 0x84-byte records), read only when the record is set and, for these ids, byte
 // +0x320 is (sweepFresh: this update's sweep stored it; the sibling ids 0x1EB / 0x1F0 / 0x1E6 skip that byte), else
 // 0. offs are by state int property 532 (0x214) i = 1 / 0 / 2 (Jump.cpp sweepSlot, the same layout). nullopt: the
@@ -457,7 +457,7 @@ bool envProbeClass(ChartContext& ctx, const Cond& c) {
     if (!s) return ctx.chart().unported(c);
     return *s == ctx.chart().value(c);
 }
-// 0x1EF: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64, +0x62, +0x60}; then unless 0x759850
+// 0x1EF: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64, +0x62, +0x60}; then unless 0x759850 JumpCandidateSlot_PassesProbe_guess
 // holds for either candidate slot (+0x3A0 candidateSlot0 / +0x3E0 candidateSlot1; ours a candidate now, as Jump.cpp 0x1F0 [I]) 2 -> 0 and 9 -> 7.
 bool envProbeClassB(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
@@ -493,7 +493,7 @@ bool onStairs(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x1FC (0x764940): byte agent +0x345 agentFlag345; 0 -> clear, 1 -> set.
+// 0x1FC (0x764940 PSCCF_AgentFlag345_guess): byte agent +0x345 agentFlag345; 0 -> clear, 1 -> set.
 bool agentFlag345(ChartContext& ctx, const Cond& c) {
     const bool f = ctx.chart().field(0x345) != 0;
     switch (mode(c)) {
@@ -526,7 +526,7 @@ bool onSlopeSlide(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x203 (0x7633E0, PSCCF_WallJumpAttach): cur = 0x7594C0 WallJump_Probe == 2 (cached). 0 -> !cur, 1 -> cur.
+// 0x203 (0x7633E0, PSCCF_WallJumpAttach): cur = 0x7597E0 WallJump_ProbeIsJumpable (0x7594C0 WallJump_Probe == 2) (cached). 0 -> !cur, 1 -> cur.
 bool wallJumpAttach(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
     auto& cache = rt.cache(c.id);
@@ -570,7 +570,7 @@ bool isWallSlide(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, *recent);
 }
 
-// 0x205 (0x752220, CanSprint): 0x74FD70 SprintStamina_CanSprint on the sprint stamina block agent +0x460 sprintStamina. 0 -> !cur, 1 -> cur.
+// 0x205 (0x752220 PSCCF_CanSprint, CanSprint): 0x74FD70 SprintStamina_CanSprint on the sprint stamina block agent +0x460 sprintStamina. 0 -> !cur, 1 -> cur.
 bool canSprint(ChartContext& ctx, const Cond& c) {
     const auto can = ctx.canSprint();
     if (!can) return ctx.chart().unported(c);
@@ -584,7 +584,7 @@ bool canSprint(ChartContext& ctx, const Cond& c) {
 // 0x207 (0x763830, PSCCF_IsInCheatMode): cur = player +0x68 flags bit 30, edge-coded (a fresh cache holds 0).
 bool isInCheatMode(ChartContext& ctx, const Cond& c) { return edge(ctx, c, ctx.cheatMode()); }
 
-// 0x214 (0x762D00 -> 0x782D70, callback 0x762CE0): bool property 2200 (0x898, 0x6EEF00 Chart_GetCurrentStateBoolProp mode 2, default false),
+// 0x214 (0x762D00 PSCCF_StateBoolProp2200 -> 0x782D70 SCCondTest_DeferStatusCheck, callback 0x762CE0 PSCCF_StateBoolProp2200_Callback): bool property 2200 (0x898, 0x6EEF00 Chart_GetCurrentStateBoolProp mode 2, default false),
 // edge-coded.
 bool stateFlag898(ChartContext& ctx, const Cond& c) { return edge(ctx, c, ctx.chart().propBool(0x898).value_or(false)); }
 
@@ -594,7 +594,7 @@ bool stateFlag898(ChartContext& ctx, const Cond& c) { return edge(ctx, c, ctx.ch
 void noop(ChartContext&, uint16_t) {}
 
 // Action 201 (PSCAF_LocomotionLeanBlend). Entry 0x75CCB0 PSCAF_LocomotionLeanBlend_Enter: agent +0x40 prevPositionA / +0x50 prevPositionB = her position (previous-position
-// samples), the blend parameters +0x8C / +0x90 = 0. Exit 0x754F60: +0x8C / +0x90 = 0. Process 0x76C0A0 PSCAF_LocomotionLeanBlend_Update projects the
+// samples), the blend parameters +0x8C / +0x90 = 0. Exit 0x754F60 PSCAF_ClearAnimBlend_Exit: +0x8C / +0x90 = 0. Process 0x76C0A0 PSCAF_LocomotionLeanBlend_Update projects the
 // desired move (player +0x600 groundNormalAlt, which action 502 / 0x755A00 PSCAF_AnalogLocomotionVelocity_Update writes) onto her axes: not ported.
 void leanBlendEntry(ChartContext& ctx, uint16_t) {
     if (const PlayerState* s = ctx.player()) {
@@ -644,10 +644,10 @@ void hurdleSpeed(ChartContext& ctx, uint16_t) {
     if (sp >= 1.0f) ctx.animRate = (1.0f - ctx.animBlend.x) * (sp - 1.0f) + 1.0f;
 }
 
-// Action 221 (PSCAF_RunLeanToStick). Entry 0x75CDA0: agent +0x7C runLean = 0. Process 0x75CDB0 PSCAF_RunLeanToStick_Update: max = property 217 (deg),
+// Action 221 (PSCAF_RunLeanToStick). Entry 0x75CDA0 PSCAF_RunLeanToStick_Enter: agent +0x7C runLean = 0. Process 0x75CDB0 PSCAF_RunLeanToStick_Update: max = property 217 (deg),
 // gain = 218, rate = clamp01(219 x timeMult); target = clamp(wrapPi(stick angle) x gain, +-rad(max)) when max and gain
 // are positive, else 0; lean += rate (target - lean) into +0x7C and the lean controller (+0xF18 leanController -> +0x40). Exit
-// 0x75CF30: +0x7C = 0, the controller's lean 0.
+// 0x75CF30 PSCAF_RunLeanToStick_Exit: +0x7C = 0, the controller's lean 0.
 void runLeanEntry(ChartContext& ctx, uint16_t) { ctx.agentFloat(0x7C) = 0; }
 void runLeanProcess(ChartContext& ctx, uint16_t id) {
     ChartRuntime& rt = ctx.chart();
@@ -666,12 +666,12 @@ void runLeanProcess(ChartContext& ctx, uint16_t id) {
 }
 void runLeanExit(ChartContext& ctx, uint16_t) { ctx.agentFloat(0x7C) = 0, ctx.anim.lean = 0; }
 
-// Action 222 (PSCAF_TorsoTwistTowardHeading). Entry 0x75CF60: agent +0x88 torsoTwist = 0 (and the spine controllers of type 14
+// Action 222 (PSCAF_TorsoTwistTowardHeading). Entry 0x75CF60 PSCAF_TorsoTwistTowardHeading_Enter: agent +0x88 torsoTwist = 0 (and the spine controllers of type 14
 // removed). Process 0x76C9B0 PSCAF_TorsoTwistTowardHeading_Update: max = property 220 (deg), gain 221, rate clamp01(222 x timeMult), source 223 (default
 // 203; 204 = the yaw of the player +0x1270 targetRotation target rotation against hers, not modelled; else the stick angle);
 // target = clamp(wrapPi(e) x gain, +-rad(max)); twist = wrapPi(wrapPi(target - twist) x rate + twist); |twist| <= 0.01:
 // twist 0, player +0x7D8 twistYaw = wrapPi(yaw + twist) and +0x7DC twistActive = 0; else +0x7D4 twistYawStart = wrapPi(yaw + twist) the first time
-// (+0x7DC set) and +0x7D8 = wrapPi(yaw + target). Exit 0x75CFD0: +0x88 = 0, +0x7D8 = her yaw, +0x7DC = 0.
+// (+0x7DC set) and +0x7D8 = wrapPi(yaw + target). Exit 0x75CFD0 PSCAF_TorsoTwistTowardHeading_Exit: +0x88 = 0, +0x7D8 = her yaw, +0x7DC = 0.
 void twistEntry(ChartContext& ctx, uint16_t) { ctx.agentFloat(0x88) = 0; }
 void twistProcess(ChartContext& ctx, uint16_t id) {
     ChartRuntime& rt = ctx.chart();
@@ -710,7 +710,7 @@ void twistExit(ChartContext& ctx, uint16_t) {
     ctx.playerInt(0x7DC) = 0;
 }
 
-// Action 231 (PSCAF_AlignToTargetOverAnim) Entry 0x75F550: the root blends onto player +0x1260 alignTarget (position) / +0x1270
+// Action 231 (PSCAF_AlignToTargetOverAnim) Entry 0x75F550 PSCAF_AlignToTargetOverAnim_Enter: the root blends onto player +0x1260 alignTarget (position) / +0x1270
 // (rotation) over property 283 frames (type 0x23 value 225: the current anim's length) x 100, or the anim's length
 // when under one frame; bool property 285 = position only (mode 2) else position and rotation (mode 3).
 void alignToTarget(ChartContext& ctx, uint16_t) {
@@ -727,7 +727,7 @@ void alignToTarget(ChartContext& ctx, uint16_t) {
     al.pos = {ctx.playerFloat(0x1260), ctx.playerFloat(0x1264), ctx.playerFloat(0x1268)};
 }
 
-// Action 407 (PSCAF_DetachMarkupOnExit) Exit 0x75DC00: with an attached markup, its linked objects get NtMarkup
+// Action 407 (PSCAF_DetachMarkupOnExit) Exit 0x75DC00 PSCAF_DetachMarkupOnExit_Exit: with an attached markup, its linked objects get NtMarkup
 // OnDetach (game side, not in shadow mode), player +0xEA0 detachedMarkup = the markup, +0xEA4 attachedMarkupParam = its param, +0xEA8 detachReason = 0x13, +0xC94 attachedMarkup = 0,
 // +0xEAC secondaryMarkup = 0.
 void detachMarkupExit(ChartContext& ctx, uint16_t) {
@@ -741,11 +741,11 @@ void detachMarkupExit(ChartContext& ctx, uint16_t) {
     detachChartMarkup(ctx);
 }
 
-// Action 411 (PSCAF_GrabHelperObject). PreAnimEntry 0x75E590: player +0xEE8 grabHelperFlag = 1 when the jump target's owner object
-// has flag bit 0 of +0x50 flags_50 (not modelled: counted with a jump target). Entry 0x75E5C0 / Reentry 0x75E6C0 (the latter
+// Action 411 (PSCAF_GrabHelperObject). PreAnimEntry 0x75E590 PSCAF_GrabHelperObject_PreEnter: player +0xEE8 grabHelperFlag = 1 when the jump target's owner object
+// has flag bit 0 of +0x50 flags_50 (not modelled: counted with a jump target). Entry 0x75E5C0 PSCAF_GrabHelperObject_Enter / Reentry 0x75E6C0 PSCAF_GrabHelperObject_Reenter (the latter
 // only with +0xEE8 == 1): +0xEE8 != 1 -> agent +0x340 = 0, player +0xEEC grabHelperObject = 0; else the helper object is born (game
-// side, counted). Exit 0x75E6E0 releases it: player +0x74C unk74C = 0, agent +0x340 = 0, +0xEEC = 0, and +0x8C = 0 under the
-// attached markup's flag test (0x733F60 Markup_IsLevelEnough not modelled: counted with a markup). Process 0x76DB40 needs the markup.
+// side, counted). Exit 0x75E6E0 PSCAF_GrabHelperObject_Exit releases it: player +0x74C unk74C = 0, agent +0x340 = 0, +0xEEC = 0, and +0x8C = 0 under the
+// attached markup's flag test (0x733F60 Markup_IsLevelEnough not modelled: counted with a markup). Process 0x76DB40 PSCAF_GrabHelperObject_Update needs the markup.
 void grabHelperPre(ChartContext& ctx, uint16_t id) {
     if (ctx.jumpTarget()) unportedPart(ctx, id);
 }
@@ -770,7 +770,7 @@ void grabHelperProcess(ChartContext& ctx, uint16_t id) {
     if (ctx.attachedMarkup()) unportedPart(ctx, id);
 }
 
-// Action 415 (PSCAF_FlexMarkupSag). Entry 0x740D10 / Exit 0x740F70 PSCAF_FlexMarkupSag_Exit: agent +0x3D4 = +0x3D8 = 0, +0x3DC = the delay
+// Action 415 (PSCAF_FlexMarkupSag). Entry 0x740D10 PSCAF_FlexMarkupSag_Enter / Exit 0x740F70 PSCAF_FlexMarkupSag_Exit: agent +0x3D4 = +0x3D8 = 0, +0x3DC = the delay
 // of the sag tuning block (pd +0xCEC sagTuning, or +0xD0C flatSagTuning for a flat flexible markup) +0x14; exit also clears the bend of the
 // markup object (game side). Process 0x740D70 PSCAF_FlexMarkupSag_Update only acts on a flexible markup (flag 0x1000000): not ported.
 void flexSagReset(ChartContext& ctx, uint16_t id) {
@@ -787,7 +787,7 @@ void flexSagProcess(ChartContext& ctx, uint16_t id) {
 // Process, 593 PreAnimEntry + Exit, 594 Entry + Reentry, 595 Entry + Exit, 596 PreAnimEntry, 597 Entry, 598 Process,
 // 599 Exit, 600 Reentry. The PreAnim / Entry / Reentry slots first record the jump reference height (0x72FBF0 PSCAF_RecordJumpRefHeight_Entry) when
 // bool property 565 is set. The profiles are player +0xB00 / +0xC90, which properties 541 / 546 set when a state names
-// one (0x766EC0) and which persist until another does. The primary search is chartMarkupSearch into player
+// one (0x766EC0 Player_SetSearchProfileFromProperty) and which persist until another does. The primary search is chartMarkupSearch into player
 // +0xA64 jumpTargetMarkup; the secondary's object +0xB10 has no chart-side store yet (counted), nor has a search ours cannot model.
 enum Slot { PreEntry, Entry, Reentry, Process, Exit };
 bool scheduleRuns(int schedule, Slot slot) {
@@ -810,14 +810,14 @@ void scheduledSearch(ChartContext& ctx, uint16_t id) {
     if constexpr (S == PreEntry || S == Entry || S == Reentry)
         if (rt.propBool(0x235).value_or(false)) recordJumpRefHeight(ctx);
     if (const auto schedule = rt.propInt(0x1DF); schedule && scheduleRuns(*schedule, S)) {
-        const auto it = rt.field(0xB00); // player +0xB00, set by properties 541 (Jump.cpp searchProfileProp, 0x766EC0)
+        const auto it = rt.field(0xB00); // player +0xB00, set by properties 541 (Jump.cpp searchProfileProp, 0x766EC0 Player_SetSearchProfileFromProperty)
         if (!it || !chartMarkupSearch(ctx, it)) unportedPart(ctx, id);
     }
     if (const auto schedule = rt.propInt(0x1E0); schedule && scheduleRuns(*schedule, S)) unportedPart(ctx, id);
 }
 
 // Action 425 (PSCAF_LookAtAttachPoint). Process 0x76E190 PSCAF_LookAtAttachPoint_Update acts only with an attached markup (the look-at target from
-// player +0xBC0 lookAtTarget / +0xC14 defaultBadAttachLimit, not modelled: counted). Exit 0x75EEB0 posts message 0x69 (clear the look-at; game side).
+// player +0xBC0 lookAtTarget / +0xC14 defaultBadAttachLimit, not modelled: counted). Exit 0x75EEB0 PSCAF_LookAtAttachPoint_Exit posts message 0x69 (clear the look-at; game side).
 void lookAtProcess(ChartContext& ctx, uint16_t id) {
     if (ctx.attachedMarkup()) unportedPart(ctx, id);
 }
@@ -857,7 +857,7 @@ void stickScaledAnimRate(ChartContext& ctx, uint16_t id) {
     ctx.animRate = rate;
 }
 
-// Action 509 (PSCAF_SetAnimRate), every slot 0x75E9D0: rate = float property 225 (at least 0.001); 1 when it is
+// Action 509 (PSCAF_SetAnimRate), every slot 0x75E9D0 PSCAF_SetAnimRate: rate = float property 225 (at least 0.001); 1 when it is
 // missing or bool-typed.
 void setAnimRate(ChartContext& ctx, uint16_t) {
     const Property* p = ctx.chart().property(0xE1);
@@ -865,29 +865,29 @@ void setAnimRate(ChartContext& ctx, uint16_t) {
 }
 
 // Action 515 (PSCAF_RecordJumpRefHeight): Entry 0x72FBF0 PSCAF_RecordJumpRefHeight_Entry records player +0x6DC fallStartZ = her z, +0x6E0 jumpRefOffsetZ = the attached
-// markup's grab offset z (+0xCE8 landImpulseDuration) or 0; Reentry 0x72FC40 the same when bool property 565 is set.
+// markup's grab offset z (+0xCE8 landImpulseDuration) or 0; Reentry 0x72FC40 PSCAF_RecordJumpRefHeight_Reenter the same when bool property 565 is set.
 void jumpRefEntry(ChartContext& ctx, uint16_t) { recordJumpRefHeight(ctx); }
 void jumpRefReentry(ChartContext& ctx, uint16_t) {
     if (ctx.chart().propBool(0x235).value_or(false)) recordJumpRefHeight(ctx);
 }
 
-// Action 517 (PSCAF_ClearJumpTarget) PreAnimEntry 0x75F9E0 (= 0x707500 Player_ClearJumpTarget): player +0xA64 jumpTargetMarkup = 0, +0xA6C jumpTargetA6C = 0, (u16) +0xAC0
+// Action 517 (PSCAF_ClearJumpTarget) PreAnimEntry 0x75F9E0 PSCAF_ClearJumpTarget_PreEnter (= 0x707500 Player_ClearJumpTarget): player +0xA64 jumpTargetMarkup = 0, +0xA6C jumpTargetA6C = 0, (u16) +0xAC0
 // = 0, +0xA74 jumpTargetHeight = 0.
 void clearJumpTarget(ChartContext& ctx, uint16_t) {
     ctx.playerInt(0xA64) = 0, ctx.playerInt(0xA6C) = 0, ctx.playerInt(0xAC0) = 0;
     ctx.playerFloat(0xA74) = 0;
 }
 
-// Action 571 (PSCAF_PoleControlFrame): Entry 0x75E3A0, Process 0x75E3C0 and Exit 0x75E3E0 act only with an attached
+// Action 571 (PSCAF_PoleControlFrame): Entry 0x75E3A0 PSCAF_PoleControlFrame_Enter, Process 0x75E3C0 PSCAF_PoleControlFrame_Update and Exit 0x75E3E0 PSCAF_PoleControlFrame_Exit act only with an attached
 // markup (the pole-relative control frame, not modelled: counted).
 void poleControlFrame(ChartContext& ctx, uint16_t id) {
     if (ctx.attachedMarkup()) unportedPart(ctx, id);
 }
 
 // Markup-bound actions whose every slot needs the attached markup / jump target systems (counted each time a slot runs):
-// 220 (0x75C790 / 0x75CA20 IK target bone), 230 (0x772CA0 PSCPF_MarkUpAttach_SetAnimTarget markup anim target), 236 (0x745100 PSCAF_AlignRootMotionToTarget_Enter root-motion warp), 323
-// (0x75E930 / 0x76E080 PSCAF_GearAttachmentVisibility_Exit gear attachments), 403 (0x76D4A0 / 0x76D240 jump target frame), 426 (0x72BD40 PSCAF_LimbIKOffNearSegmentEnd_Update limb IK), 502
-// (0x75C540 -> 0x755A00 PSCAF_AnalogLocomotionVelocity_Update analog velocity), 505 (0x74D980 PSCAF_LadderRungAlign / 0x734920 PSCAF_LadderRungAlign_Exit ladder rung), 508 (0x76BF40 PSCAF_SlideSpeedController_Enter / 0x75C620 / 0x75C550 PSCAF_FallExit_StoreFallStartZ
+// 220 (0x75C790 PSCAF_ResolveIKTargetBone_Enter_guess / 0x75CA20 PSCAF_ResolveIKTargetBone_Update_guess IK target bone), 230 (0x772CA0 PSCPF_MarkUpAttach_SetAnimTarget markup anim target), 236 (0x745100 PSCAF_AlignRootMotionToTarget_Enter root-motion warp), 323
+// (0x75E930 PSCAF_GearAttachmentVisibility_Apply_guess / 0x76E080 PSCAF_GearAttachmentVisibility_Exit gear attachments), 403 (0x76D4A0 PSCAF_JumpTargetOrientAndTrack_Enter / 0x76D240 PSCAF_JumpTargetOrientAndTrack_Update jump target frame), 426 (0x72BD40 PSCAF_LimbIKOffNearSegmentEnd_Update limb IK), 502
+// (0x75C540 PSCAF_AnalogLocomotionVelocity_UpdateThunk -> 0x755A00 PSCAF_AnalogLocomotionVelocity_Update analog velocity), 505 (0x74D980 PSCAF_LadderRungAlign / 0x734920 PSCAF_LadderRungAlign_Exit ladder rung), 508 (0x76BF40 PSCAF_SlideSpeedController_Enter / 0x75C620 PSCAF_SlideSpeedController_UpdateThunk / 0x75C550 PSCAF_FallExit_StoreFallStartZ
 // slide speed).
 void unportedSlot(ChartContext& ctx, uint16_t id) { unportedPart(ctx, id); }
 
@@ -948,12 +948,12 @@ void attachFrameInit(ChartContext& ctx) {
 bool prop414(ChartContext& ctx) { return ctx.chart().propBool(0x19E).value_or(false); }
 
 // Action 420 (PSCAF_MarkupAttachFrame).
-// PreAnimEntry 0x75DBC0: with bool property 414 the attach surface class (0x75D8D0 PSCAF_ClassifyAttachSurface).
+// PreAnimEntry 0x75DBC0 PSCAF_MarkupAttachFrame_PreEnter: with bool property 414 the attach surface class (0x75D8D0 PSCAF_ClassifyAttachSurface).
 void attachPre(ChartContext& ctx, uint16_t) {
     if (prop414(ctx)) classifyAttach(ctx);
 }
-// Entry 0x7712A0: installs agent +0x51C stateCallback = 0x770ED0 PSCAF_MarkupAttachFrameCallback (0x781D80 Agent_SetFrameCallback); with property 414: the class, agent +0xF0 healthpackAmount &= ~0x3F,
-// group B's markupContactProbe (0x770BA0 PSCAF_MarkupContactProbe) and the attach frame 0x76D270 Player_ComputeMarkupAttachFrame. Reentry 0x771320 only reinstalls +0x51C.
+// Entry 0x7712A0 PSCAF_MarkupAttachFrame_Enter: installs agent +0x51C stateCallback = 0x770ED0 PSCAF_MarkupAttachFrameCallback (0x781D80 Agent_SetFrameCallback); with property 414: the class, agent +0xF0 healthpackAmount &= ~0x3F,
+// group B's markupContactProbe (0x770BA0 PSCAF_MarkupContactProbe) and the attach frame 0x76D270 Player_ComputeMarkupAttachFrame. Reentry 0x771320 PSCAF_MarkupAttachFrame_Reenter only reinstalls +0x51C.
 // +0x51C is cleared on every state change and run by 0x781D90 Agent_RunFrameCallback on message 0xA6, which Lara's update 0x71BFA0 Lara_ProcessUpdate posts
 // every frame: so the callback runs every frame while 420 is in the state's chain; ours runs it as 420's Process slot
 // [I: its place in the frame against the chart tick].
@@ -983,7 +983,7 @@ void attachTick(ChartContext& ctx, uint16_t id) {
     if (on)
         if (const auto a = ctx.attachedMarkup()) attachSurfaceClass(ctx, a);
 }
-// Exit 0x771330: with property 414, 0x770AD0 PSCAF_AttachedMarkupClimbMode_Exit (agent +0xB0 frame back to identity, player +0xED8 = +0xED4, +0xED4 = 2)
+// Exit 0x771330 PSCAF_MarkupAttachFrame_Exit: with property 414, 0x770AD0 PSCAF_AttachedMarkupClimbMode_Exit (agent +0xB0 frame back to identity, player +0xED8 = +0xED4, +0xED4 = 2)
 // and agent +0xF0 &= ~0x3F.
 void attachExit(ChartContext& ctx, uint16_t) {
     if (!prop414(ctx)) return;
@@ -993,7 +993,7 @@ void attachExit(ChartContext& ctx, uint16_t) {
     ctx.chart().field(0xF0) &= ~0x3F;
 }
 
-// Action 402 (PSCAF_AttachToMarkupFrame): Entry 0x76D470 = 0x76D270 Player_ComputeMarkupAttachFrame on the attached markup, Process 0x76D210 =
+// Action 402 (PSCAF_AttachToMarkupFrame): Entry 0x76D470 PSCAF_AttachToMarkupFrame_Enter = 0x76D270 Player_ComputeMarkupAttachFrame on the attached markup, Process 0x76D210 PSCAF_AttachToMarkupFrame_Update =
 // 0x76D010 PlayerChart_MarkupAttachInit on the attached point (markupAttachInit); Exit 0x6457A0 DEBUG_PrintfStub.
 void attachFrameEntry(ChartContext& ctx, uint16_t) { attachFrameInit(ctx); }
 void attachFrameProcess(ChartContext& ctx, uint16_t) { markupAttachInit(ctx); }
@@ -1178,7 +1178,7 @@ void registerGround(Registry& player, Registry&) {
     player.action(323, {.preEntry = unportedSlot, .exit = unportedSlot}, "PSCAF_GearAttachmentVisibility", g);
     player.action(402, {attachFrameEntry, nullptr, nullptr, nullptr, noop, attachFrameProcess}, "PSCAF_AttachToMarkupFrame", g);
     player.action(403, {unportedSlot, nullptr, nullptr, nullptr, noop, unportedSlot}, "PSCAF_JumpTargetOrientAndTrack", g);
-    // Reentry 0x771320 only reinstalls the callback, which ours runs as the Process slot.
+    // Reentry 0x771320 PSCAF_MarkupAttachFrame_Reenter only reinstalls the callback, which ours runs as the Process slot.
     player.action(420, {attachEntry, noop, attachPre, nullptr, attachExit, attachTick}, "PSCAF_MarkupAttachFrame", g);
     player.action(426, {.process = unportedSlot}, "PSCAF_LimbIKOffNearSegmentEnd", g);
     player.action(502, {.process = unportedSlot}, "PSCAF_AnalogLocomotionVelocity", g);
