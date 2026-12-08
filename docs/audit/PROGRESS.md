@@ -516,3 +516,13 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
 - **Open / guesses:** event 457 (hang_jump_right); the stick-up/down hold search and which hold wins; free hang `ledgeu_*` and corner hustle clips; beam sprint and
   jumps; wall hug; wrestle clips; shimmy variant choice (random in tru.exe); pillar/perch saving grab has no Wine trace and no test; the `ClimbFrameRate` hustle
   press was moved inside the shimmy-entry clip and a one-tick back-lean flash at the convex corner is tolerated.
+
+## 2026-12-08 — batch 20, Timing slice (agent/Batch20Timing)
+
+- **ClimbFrameRate softening undone.** The hustle test again presses before, near and after the shimmy-entry clip's end (first press 0.40 / 0.55 / 0.66 / 0.75 s) and
+  no clip is tolerated. Cause of the old flash: not a rate-dependent clip rule. A press (or a stick release) landing exactly on a clip boundary falls one 60 Hz tick either side at
+  different frame rates (the entry edge lies at the same press time to 5 ms at 30 / 60 / 144 / 240 Hz, 10 ms later at 75 Hz), and a stick released exactly as the convex corner's
+  last clip ends leans her for a tick at some rates; the test now holds the stick past the corner. tru.exe reads input per frame too (docs/GAMEPLAY.md "Timing"); no Wine run at a second
+  frame rate was made.
+- **Input sampling decoded** (0x483520 / 0x486020 / 0x488C70, zword instructions_at): a level read once per frame, last event of a poll wins, nothing latched. Ours matches, so no port, no replay re-recorded.
+- **Suite extended** to 18 tests: concave / convex corners, hurdles over and down, ladder jumps (back / left / right / lean), pole fling, balance beam, E during free climb, the entry edge, a 30 s shimmy at 30 / 60 / 144 Hz. No game code changed.

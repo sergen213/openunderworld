@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Added: the climbing moves are now checked at 30 to 240 fps for corners, hurdles, ladder jumps, pole flings, balance beams, Interact on the cliff's free climb and a 30 s shimmy, and the ledge hustle checks no longer tolerate a one-tick pose difference between frame rates. No play changes: a quick tap shorter than one frame is missed by the original too (it reads the keys once per frame), so nothing was changed.
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

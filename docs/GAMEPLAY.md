@@ -78,14 +78,27 @@ the excess time: the world falls behind the wall clock, but no tick is shortened
 Render rates dividing 60 Hz land on the tick exactly (a 1e-9 tick slack in `advance` against 1/240 rounding).
 
 What the render rate can still touch is input sampling: the app reads the devices once a frame and runs that frame's ticks on the
-sample, with the move stick filtered by the frame's wall time (`StickRateFilter`). `tests/test_climb_framerate.cpp` drives the
-real climbing routes (ledge shimmy / hustle / pull-up, the four hang jumps, ladder fast climb, pillar, pole, the cliff's free
-climb) from wall-clock input at 30 / 60 / 75 / 120 / 144 / 240 Hz, uneven frames and hitches, and asserts the same clip order and
-end state as 60 Hz, the hustle / ladder press windows with edges within one tick of 60 Hz's, and no root / pose jump that 60 Hz
-does not have. Measured, not changed: a tap shorter than the frame it falls in (a 60 ms tap inside a 120 ms hitch) is not seen, as a per-frame
-read; taps longer than the longest frame always are. 60 Hz's own root / pose jumps (every rate has them): the ledge pull-up's
-first tick (ledgeb_climbup_fast, 165 units), the pole attach (Hpole_perp_attach_M, a 206-unit bone step), ladder_jump_back (113),
-pillar_detach_ground (103) [measured, not compared with tru.exe].
+sample, with the move stick filtered by the frame's wall time (`StickRateFilter`). This is tru.exe's own model [O: decomp, zword
+instructions_at, batch 20]: 0x483520 StickRateFilter_Update runs once per frame at the end of MainG2_PlatformUpdate (0x47AFD0), drains the
+keyboard's DirectInput buffer (0x486020 PCKeyboardDevice_ReadBuffered, up to 0x40 events a read, called in 0x200-event batches) and
+0x488C70 InputRemapDevice::Poll writes each event's value into its source slot (+4, the last event wins) and only afterwards, per logical
+button, takes the max over up to 4 bound sources' slots and passes that one value on (0x488E39..0x488E97: an event per button per poll, the
+changed flag only picks the new value or the stored one). A key pressed and released inside one poll interval therefore never reaches the
+game: a tap shorter than the frame it falls in is not seen in tru.exe either, and ours (level read per frame) matches; nothing is latched,
+so replay determinism is untouched. The press edge lives one frame in tru.exe; ours keeps a press for `Tuning::pressBuffer` (1/30 s [I])
+so a frame's several ticks all see it.
+`tests/test_climb_framerate.cpp` drives the real climbing routes (ledge shimmy / hustle / pull-up with first presses before, near and
+after the shimmy-entry edge, concave and convex corners, the four hang jumps, hurdles over and down, ladder fast climb and the ladder's jump
+variants, pillar, pole hand over hand and the pole fling, balance beam walk / jump / stop, the cliff's free climb with and without E, a
+30 s shimmy at 30 / 60 / 144 Hz) from wall-clock input at 30 / 60 / 75 / 120 / 144 / 240 Hz, uneven frames and hitches, and asserts the
+same clip order and end state as 60 Hz (no tolerated clip), the hustle / ladder press windows with edges within one tick of 60 Hz's, the
+hustle entry edge (which hustle clip a press makes) within 16 ms at every rate, and no root / pose jump that 60 Hz does not have.
+Measured, explained, not a defect: a press exactly on the shimmy-entry edge (`ledgeb_idlertol` ends 28 ticks after the stick) is one frame's
+phase at any rate (the edge lies at the same press time to 5 ms at 30 / 60 / 144 / 240 Hz, 10 ms later at 75 Hz), and a stick released
+exactly as a corner's last clip ends may lean her for one tick at one rate and not another; both are the one tick a frame can shift an input,
+as in tru.exe (per-frame input; no Wine run at a second frame rate was made [U]). 60 Hz's own root / pose
+jumps (every rate has them): the ledge pull-up's first tick (ledgeb_climbup_fast, 165 units), the pole attach (Hpole_perp_attach_M, a
+206-unit bone step), ladder_jump_back (113), pillar_detach_ground (103) [measured, not compared with tru.exe].
 
 Audit (2026-10-29; path → tick-based? evidence):
 
