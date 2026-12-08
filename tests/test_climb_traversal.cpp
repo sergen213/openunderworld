@@ -290,8 +290,8 @@ TEST(ClimbTraversalReal, DriveSideLeapLaunchesAlongTheLedge) {
 }
 
 namespace {
-// Her at hold `i`'s idle on the rock, one stick held for a few ticks: the hold she is heading for (or stays at).
-int moveTarget(game::World& w, size_t i, glm::vec2 stick) {
+// Her at hold `i`'s idle on the rock.
+void placeAtHold(game::World& w, size_t i) {
     const auto& m = w.collision().markup[i];
     glm::vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
     c.z = 0;
@@ -303,6 +303,10 @@ int moveTarget(game::World& w, size_t i, glm::vec2 stick) {
     h.pos = m.points[0] - glm::vec3(0, 0, 158.025f), h.yaw = std::atan2(-out.y, -out.x);
     h.clip = idle[game::holdStance(m.type)], h.loop = true;
     w.restore(h, 0, -0.25f);
+}
+// Her at hold `i`'s idle, one stick held for a few ticks: the hold she is heading for (or stays at).
+int moveTarget(game::World& w, size_t i, glm::vec2 stick) {
+    placeAtHold(w, i);
     w.tick({});
     Actions a;
     a.move = stick;
@@ -323,6 +327,118 @@ TEST(ClimbTraversalReal, HoldMovesFollowTheChartsDropDownTargetSearch) {
     EXPECT_EQ(moveTarget(w, 11, {k, k}), 38);  // up-right [O-runtime: Wine]
     EXPECT_EQ(moveTarget(w, 14, {-k, k}), 15); // up-left: 155 up, 158 left
     EXPECT_EQ(moveTarget(w, 17, {k, k}), 13);  // up-right: 160 up, 54 + 149 along the wall
+}
+
+// tru.exe under Wine (w2/Batch20FreeClimb cc20_*: spawn -12101.3, 56281.2, -16651.3 falls onto the hold at ours (-24381.04, -3144.50, 2166.25), then one
+// stick held from its idle): up and up-left go to the hold 156 up and 154 left (-24470, -3018, 2322), right to the one 170 along the wall to its right and level with it; down,
+// down-left and down-right stay (lean); from that upper hold up, up-right and left stay. The old +-0.2 rad fan found the one down-right (a hold
+// tru.exe does not move to) and missed the one straight up: profile 27's kinds 24 test the hold against the arc's velocity (source 15) and the box
+// centre less the start (source 25, not the arc point), and kind 6 the hold's winding normal against her facing.
+TEST(ClimbTraversalReal, HoldMovesMatchTheWineDiceDrives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l2_cliffclimb", {{0, 0, 0}, 0});
+    const auto find = [&](glm::vec3 root) {
+        for (size_t i = 0; i < w.collision().markup.size(); ++i) {
+            const auto& m = w.collision().markup[i];
+            if (m.type >= 16 && m.type <= 20 && m.points.size() == 3 && glm::length(m.points[0] - glm::vec3(0, 0, 158.025f) - root) < 12.0f) return int(i);
+        }
+        return -1;
+    };
+    const int low = find({-24381.04f, -3144.50f, 2166.25f}), high = find({-24470.16f, -3018.07f, 2322.45f}), right = find({-24253.0f, -3256.0f, 2164.0f});
+    ASSERT_GE(low, 0);
+    ASSERT_GE(high, 0);
+    ASSERT_GE(right, 0);
+    const float k = 0.7071f;
+    EXPECT_EQ(moveTarget(w, size_t(low), {0, 1}), high);
+    EXPECT_EQ(moveTarget(w, size_t(low), {-k, k}), high);
+    EXPECT_EQ(moveTarget(w, size_t(low), {1, 0}), right);
+    for (const glm::vec2 s : {glm::vec2(0, -1), glm::vec2(-k, -k), glm::vec2(k, -k)}) EXPECT_EQ(moveTarget(w, size_t(low), s), low);
+    for (const glm::vec2 s : {glm::vec2(0, 1), glm::vec2(k, k), glm::vec2(-1, 0)}) EXPECT_EQ(moveTarget(w, size_t(high), s), high);
+}
+
+// l1_ship_sinking_hall's valve wheels under tru.exe (Wine, w2/Batch20FreeClimb vl_* / vl6_* / vl15_*; ours markup ids: 12 = the wheel under the first group's
+// top (-4289, -1237, 9404), 25 = that top (z 9722), 6 / 26 / 3 / 13 = the second group's bottom (z 10391), its next (-4106, 10550), its top (-4236, 11059)
+// and the one right of that (-4077, 11059)). Plain Up / Right / Down at the bottom wheel and Up / Up-left / Left at the top one move nowhere (a lean), so
+// the second group is only climbed by the diagonals (Up + Right ...): the self-tests' routes; Up (and Up + Left) moves the wheel under the top up to it.
+TEST(ClimbTraversalReal, HoldMovesMatchTheWineValveWheelDrives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    const float k = 0.7071f;
+    EXPECT_EQ(moveTarget(w, 12, {0, 1}), 25);
+    EXPECT_EQ(moveTarget(w, 12, {-k, k}), 25);
+    EXPECT_EQ(moveTarget(w, 12, {-1, 0}), 12);
+    for (const glm::vec2 s : {glm::vec2(0, 1), glm::vec2(1, 0), glm::vec2(0, -1)}) EXPECT_EQ(moveTarget(w, 6, s), 6);
+    EXPECT_EQ(moveTarget(w, 6, {k, k}), 26);
+    for (const glm::vec2 s : {glm::vec2(0, 1), glm::vec2(-k, k), glm::vec2(-1, 0)}) EXPECT_EQ(moveTarget(w, 3, s), 3);
+    EXPECT_EQ(moveTarget(w, 3, {k, k}), 13);
+}
+
+// The DICE jump from the first group's top with a PLAIN Up (Wine vl_j_up: S578, jump S605 at the press, flight S291, air attach S595 at +25, idle at hold 6
+// (-4264, -1240, 10391) 70 ticks after the press) and with Up + Right (the same hold under tru's quadrant rule), and neutral / Left (no target: she falls).
+TEST(ClimbTraversalReal, PlainUpJumpFromTheFirstGroupTopReachesTheSecondGroup) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    for (const glm::vec2 stick : {glm::vec2(0, 1), glm::vec2(-0.468f, 0.884f), glm::vec2(0.15f, 0.95f)}) {
+        placeAtHold(w, 25);
+        for (int t = 0; t < 100; ++t) w.tick({});
+        Actions a;
+        int idle = -1;
+        for (int t = 0; t < 330; ++t) {
+            a.move = t >= 80 && t < 140 ? stick : glm::vec2(0);
+            a.jump = t >= 100 && t < 104;
+            w.tick(a);
+            if (idle < 0 && w.player().state().state == State::Climb && w.player().state().climbHold == 6 && !w.player().state().climbWarp &&
+                w.player().state().clip.find("Idle") != std::string::npos)
+                idle = t;
+        }
+        EXPECT_EQ(w.player().state().climbHold, 6) << stick.x << " " << stick.y;
+        EXPECT_NEAR(idle, 170, 8) << "Wine: idle at the hold 70 ticks after the press (tick 170)";
+    }
+    for (const glm::vec2 stick : {glm::vec2(0, 0), glm::vec2(-1, 0)}) { // no target that way: tru.exe falls (Wine vl_j_none / vl_j_left)
+        placeAtHold(w, 25);
+        for (int t = 0; t < 100; ++t) w.tick({});
+        Actions a;
+        for (int t = 0; t < 330; ++t) {
+            a.move = t >= 80 && t < 140 ? stick : glm::vec2(0);
+            a.jump = t >= 100 && t < 104;
+            w.tick(a);
+        }
+        EXPECT_EQ(w.player().state().climbHold, -1) << stick.x;
+    }
+}
+
+// The stick's direction class (cond 0x195, controller +0x24): exactly diagonal keys fall on the boundary and belong to the class above it, clockwise from Down:
+// Up + Right = Up, Up + Left = Left, Down + Left = Down, Down + Right = Right (Wine: valve wheels vl_j_ur S578 and the DICE jump to the second group's wheel 6,
+// vl_j_ul S576, l2_cliffclimb cc20_dl S575 / cc20_dr S577). Ours broke the tie by the x axis: Up + Right + Jump fell to its death, Down + Left was a left reach.
+TEST(ClimbTraversalReal, DiagonalKeysTakeTheClassTheControllerGives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    const float k = 0.7071f;
+    const auto jump = [&](glm::vec2 stick) {
+        placeAtHold(w, 25);
+        for (int t = 0; t < 100; ++t) w.tick({});
+        Actions a;
+        for (int t = 0; t < 330; ++t) {
+            a.move = t >= 80 && t < 140 ? stick : glm::vec2(0);
+            a.jump = t >= 100 && t < 104;
+            w.tick(a);
+        }
+        return w.player().state().climbHold;
+    };
+    EXPECT_EQ(jump({k, k}), 6) << "Up + Right + Jump is the up jump";
+    EXPECT_EQ(jump({-k, k}), -1) << "Up + Left + Jump is the left jump (no target: she falls)";
+    // Down + Left + Jump is the back jump (DICE_R_jump_back), not a left jump (hold 15: the lean has not begun to move her yet)
+    placeAtHold(w, 15);
+    w.tick({});
+    Actions a;
+    a.move = {-k, -k};
+    a.jump = true;
+    for (int t = 0; t < 3; ++t) w.tick(a);
+    EXPECT_NE(w.player().state().clip.find("jump_back"), std::string::npos) << w.player().state().clip;
 }
 
 // The shimmy's entry ledgeb_idlertol moves her LEFT unmirrored (the clip's own motion), so it plays mirrored for the right shimmy: tru.exe's

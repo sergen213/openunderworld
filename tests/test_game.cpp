@@ -3702,8 +3702,7 @@ TEST(GameReal, CliffclimbCameraRecord) {
 
 // DICE jumps on the same wall: pushing at a hold out of a move's reach leans toward it (DICE_<s>_antic_<dir>); jump
 // plays DICE_<s>_jump_<dir> (its root motion carries her off the rock), flies to a catch point 168 out and 161 below
-// the hold (DICE_attach_M's root motion; tru.exe: 167 / 163) and the air attach carries her onto it. From hold 18 the
-// corner column has a 475 gap up to hold 10 (lara.drm q31's arc rises 480); from 10 hold 1 is 905 to the right (q29).
+// the hold (DICE_attach_M's root motion; tru.exe: 167 / 163) and the air attach carries her onto it. From hold 10 hold 1 is 905 to the right (q29).
 TEST(GameReal, CliffclimbDiceJumps) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -3726,6 +3725,22 @@ TEST(GameReal, CliffclimbDiceJumps) {
     }
     for (int t = 0; t < 120; ++t) w.tick({});
     ASSERT_EQ(w.player().state().climbHold, 18);
+    // From 18 the stick up now finds hold 14 (155 up, 158 left: Wine's hold 898 -> 5 is the same step, Free climbing), so the jump from the corner column's
+    // 475 gap is not reachable from here: she is set on hold 10 (the column's top) instead.
+    {
+        const auto& m = w.collision().markup[10];
+        vec3 c = glm::cross(m.points[2] - m.points[0], m.points[1] - m.points[0]);
+        c.z = 0;
+        c = glm::normalize(c);
+        const vec3 out = w.collision().raycast(m.points[0], -c, 60.0f) ? c : -c;
+        static const char* idle[] = {"DICE_B_Idle", "DICE_L_Idle", "DICE_Lw_Idle", "DICE_R_Idle", "DICE_Rw_Idle"};
+        game::PlayerState h;
+        h.state = State::Climb, h.climbHold = 10, h.climbStance = game::holdStance(m.type), h.climbNormal = out;
+        h.pos = m.points[0] - vec3(0, 0, 158.025f), h.yaw = std::atan2(-out.y, -out.x);
+        h.clip = idle[game::holdStance(m.type)], h.loop = true;
+        w.restore(h, 0, -0.25f);
+        for (int t = 0; t < 60; ++t) w.tick({});
+    }
     // Jumps to `hold` pushing `move`: antic while pushing, then the launch, flight, catch, air attach, idle at the hold.
     const auto jumpTo = [&](vec2 move, int hold, const char* antic, const char* launch, const char* attach) {
         Actions push;
@@ -3754,7 +3769,6 @@ TEST(GameReal, CliffclimbDiceJumps) {
         EXPECT_EQ(w.player().state().state, State::Climb);
         EXPECT_NE(w.player().state().clip.find("Idle"), std::string::npos) << w.player().state().clip;
     };
-    jumpTo({0, 1}, 10, "DICE_B_antic_Up", "DICE_B_jump_up", "DICE_R_air_attach_mid");
     jumpTo({1, 0}, 1, "DICE_R_antic_right", "DICE_R_jump_right", "DICE_R_air_attach_mid");
 }
 

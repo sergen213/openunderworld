@@ -16,6 +16,18 @@ All notable changes to OpenUnderworld are documented here. The format follows
   sideways ones; they used to go after 10 and 9).
 - Changed: the jump straight up from a pole top now also pushes her about 90 units off the pole, as in the original, so she no longer
   lands on the pole top again.
+- Fixed: free climbing on the Coastal Thailand rock now follows tru.exe's hold search alone (the +-0.2 rad fan guess is gone). Three inputs of the
+  original's drop-down target query were wrong and are now read off tru.exe under Wine: the velocity it tests holds against is the query's
+  own (not Lara's), the hold's centre is measured from the start of the search (not from the arc's point), and the hold's facing is its
+  triangle's winding. Up and Up + Left from the low hold now climb to the hold 156 up / 154 left of it, and Down, Down + Left and Down + Right
+  no longer climb to a hold the original does not move to. Where several holds qualify the best-scoring one is taken (terms 0 and 1 are ported, the position terms 2-4 are not).
+- Changed: the Realm of the Dead valve wheels of the second shaft are climbed by the original's exact diagonals (measured under tru.exe: plain Up, Right or
+  Down at the bottom wheel of the second group moves nowhere, Up + Right goes to the next wheel; the top wheel has no hold up or left of it). The self-tests'
+  stick routes follow them. A plain Up + Jump from the first group's top still reaches the second group (tru.exe lands on its bottom wheel 70 ticks after the
+  press; ours within 8 ticks of that), a jump with no target (neutral, Left) falls as in tru.exe. Known gap: tru.exe's Right + Jump from that top catches the
+  same wheel again (a saving grab), ours falls.
+- Fixed: exactly diagonal keys on a free-climb hold take the stick class tru.exe gives them (Up + Right is Up, Up + Left is Left, Down + Left is Down, Down + Right
+  is Right): Up + Right + Jump from the first valve-wheel group's top now makes the up jump to the second group instead of a left-right leap into the shaft.
 
 ## [0.69.0] - 2026-12-07
 
