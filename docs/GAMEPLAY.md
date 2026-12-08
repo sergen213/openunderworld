@@ -4734,16 +4734,22 @@ No side-by-side comparison with the original game was made.
   water probe are taken from it.
 - Jump timing as the original's [O-runtime, docs/REFERENCE_COMPARISON.md M13 / M94]: tru.exe leaves the ground 342..359
   ms after the key standing, 273..290 ms with the stick, 70..109 ms running (the key reaches it up to 35 ms late); ours
-  333 / 267 / 67 ms. The cause of the earlier 133 / 67 / 33 ms: a request's clip starts at (start − blend) frames
+  333 / 267 / 100 ms (running was 67 before batch 20). The cause of the earlier 133 / 67 / 33 ms: a request's clip starts at (start − blend) frames
   (tru.exe 0x441FB0 AnimLayer_StartClip, docs/formats/ANIMATION.md "Transitions"), not at its start frame; `clipBlend` applies that to the
   take-off, run start (`ng_run_start` from frame 2) and wall jump clips. The other clips still start at their +0x1A
   frame [I]: each move's timing would shift with the rule and wants its own measurement. Measured since (Wine chart corpus,
-  state length in 60 Hz ticks against the clip's frames): `ng_running_stop` 33 ticks = 17 frames (from frame 4: 26), `ng_generic_land_forwards` 44 =
-  22 (from 3: 38), `ng_land_hard` 66 = 32.96 (from 2: 62), `ng_roll_front` 53 for 25 (from 1: 48), `ng_running_land` up to 42 for 20 (from 1: 38):
-  these five now start at frame 0 as well. 0x4428A0 AnimLayer_PlayPattern [O, decompiled]: with the layer's crossfade idle (+0xA4 weight 0, or a crossfade
-  just set up) `start -= blend` and a negative start is cut to 0; a request landing mid-crossfade passes `blend` to 0x441FB0 and starts at
-  start - blend uncut (the wall jump's held clips). Which requests land mid-crossfade is [U], so the unmeasured clips (`ng_land_rolling`,
-  `ng_running_land_stumble`, crouch, slope) keep +0x1A.
+  state length in 60 Hz ticks against the clip's frames; the first tick of a state counts after its first advance, so a state is one tick
+  shorter than the ideal): `ng_running_stop` 33 ticks = 17 frames, `ng_generic_land_forwards` 44 = 22, `ng_land_hard` 66 = 32.96,
+  `ng_roll_front` 53 = 25 + 2 held frames, `ng_running_land` up to 42 = 20 + 1 held, `ng_running_jump_forwards` S281 5 ticks, the lift at tick 46 = 6
+  ticks (100 ms) after the key = 2 + 1 held frames.
+  **Batch 20 (decomp 0x4428A0 AnimLayer_PlayPattern / 0x441FB0 AnimLayer_StartClip, Ghidra decomp_all.c, zword instruction dump 0x442c54): the
+  cutting branch (start - blend cut at 0, blend 0) needs the layer's +0xA4 fade weight 0 (or +0xA8 > 0 with +0xAC 0); Lara's layer reads
+  +0xA4 / +0xA8 / +0xAC = 1.0 / 0 / 1.0 in every recording, so EVERY request of hers starts at start - blend, uncut, a negative time held
+  on the first frame.** Checked on 20 patterns of the `*_anim` traces (clip time after the request = start - blend each time: 680 -> -3 frames, 678 -> -1,
+  46 -> -4, 716 -> 2, 52 -> 0). The rule is general but `clipBlend` only holds each clip's most common request, so it applies it to the `ng_*`
+  ground and air clips (allow-list `kLead`: running jump, roll, landings incl. the stumble and `ng_land_rolling`, `ng_swan_land`, stop,
+  the fall's first stages); loops and the ledge / beam / pole / ladder / pillar / perch / free-climb families keep +0x1A [I]. The previous
+  statement that the running jump, roll and running landing are "cut to 0" was wrong (it ran 67 ms; Wine says 100).
 - The original has no longer jump from a sprint and none from holding Jump on flat ground: a jump out of the sprint
   and one with Jump held 1 s are the running jump's flight (65.83 forward + 42.53 up a frame, 987 long, apex 158.0)
   [O-runtime, `openunderworld-work/jumpfid/sprint.txt`, `hold_run.txt`]; ours does the same.

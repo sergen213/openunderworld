@@ -6,6 +6,16 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: the original's animation layer starts every request of Lara's at (start frame - blend frames), never cut at 0 (decoded from tru.exe
+  0x4428A0 / 0x441FB0; her layer's fade weight reads 1.0 in all 7 anim traces, so the cutting branch never runs for her), a negative time
+  held on the first frame. Ground and air moves (`ng_*` clips: running jump, roll, landings, stumble, swan landing, the fall's first stages) now
+  follow it: the running jump leaves the ground 100 ms after the key (3 frames; Wine: 6 ticks of 60 Hz), the forward roll holds its first
+  frame 2 frames (Wine: 53 ticks), landings and the stumble play their whole clip. Only `ng_*` clips changed; ledge, beam, pole, ladder, pillar,
+  perch and free-climb clips keep their start frames.
+- Changed: a jump (standing, with the stick, or from the perch) whose arc meets a balance beam or a jump-landing line now lands on it by the
+  original's own search (jump class record 0x2AB8C: the capsule 252.84 round the arc, entries 0 and 3) instead of "the nearest point within 300
+  of the natural landing"; the capsule's size for jump-landing lines is the beam record's [I].
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

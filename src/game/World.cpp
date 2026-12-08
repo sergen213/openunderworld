@@ -238,16 +238,20 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     for (const auto& k : kRows)
         if (k.name == to) r = k;
     if (from == "ng_run_start" && to == "ng_run") r.blend = 2, r.start = 14; // request 730: ng_run entered mid-stride
-    // tru.exe 0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip [O]: the request's clip is started at (start - blend) frames (0x441FB0 `time = start -
-    // blend`), so that it stands at its start frame when the crossfade ends; +0x1A is where the blend ends, not where the
-    // clip begins. Under Wine [O-runtime, docs/REFERENCE_COMPARISON.md]: ng_standing_jump (6 / 6) takes its whole 10
-    // frames, ng_run_start (4 / 6) moves as from its frame 2, ng_running_jump_forwards (2 / 1) takes its 2 frames (a
-    // negative lead cut to 0: the 0x4428A0 AnimLayer_PlayPattern branch that starts a fresh crossfade), and the wall jump's clips keep the
-    // negative lead: wall_jump_attach_air (4 / 1, 3 frames) and wall_jump_jump_back (2 / 1, 5 frames) take 6 frames each,
-    // held at their first frame meanwhile (which branch a request takes is [U]; the two cases are as measured). Applied
-    // to the clips listed below (measured); the other rows still start at the +0x1A frame [I] (0x4428A0 applies the lead to every request while the layer is idle).
+    // tru.exe 0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip [O]: the request's clip is started at (start - blend) frames, so that it
+    // stands at its start frame when the crossfade ends; +0x1A is where the blend ends, not where the clip begins. Lara's main
+    // layer has +0xA4 (the fade weight) at 1.0 in every recording, so 0x4428A0's other branch (start - blend cut at 0, blend 0:
+    // taken when +0xA4 == 0 or a fresh fade has just been set up) never runs for her, and EVERY request starts at start - blend, a
+    // negative time included: the clip is held at its first frame until the time reaches 0 (Wine chart corpus `*_anim` traces,
+    // 0x441FB0 hook: 20 patterns checked, the clip time after the request = start - blend every time, e.g. pattern 680 (start 100,
+    // blend 400) -> -300, 678 (100, 200) -> -100, 46 NG_InAir_Feet_Forward_stage1 (100, 500) -> -400, 716 ng_run_start (600, 400) ->
+    // 200, 52 ng_standing_jump (600, 600) -> 0; S281's 5 ticks = 678's 3 frames, whole). The rule needs no per-clip knowledge, but this
+    // table knows only each clip's most common request, so the rule is applied to the clips below, whose row is the request the chart
+    // uses (docs/re/PLAYER_CHART.md) and that are not loops (a held lead of a looping clip is not modelled): the take-offs, the
+    // landings, the roll, the run start / stop, the fall's first stages, the wall jump's.
+    // Not listed, their row's +0x1A frame is where they start [I]: the traversal clips of the other families.
     struct Lead { std::string_view name; bool hold; };
-    static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", false}, {"ng_run_start", false},
+    static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", true}, {"ng_run_start", false},
                                      {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
                                      {"ledgeb_right_hustle2", false}, {"ladder_climb_up_fast", false}, {"pillar_climb_up_fast", false},
                                      {"pillar_climb_up_fast_init", false}, // hustle: Wine hang_hustle_left S441 36 ticks = the whole 18 frames
@@ -261,12 +265,17 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
                                      {"ledgeb_jump_right_antic", false}, {"ledgeb_jump_right_antic_to_idle", false}, {"ledgeb_jump_right_from_antic", false},
                                      {"ledgeb_bad_attach_M", false}, {"ledgeb_bad_attach_recover", false}, // 1071 / 1072 start 5 blend 3: frame 2; recover 1012 5 / 10: frame 0
-                                     // Wine chart corpus [O-runtime] (2026-12-07, W/chart/wine): state lengths equal the clip's WHOLE length, not the
-                                     // length from +0x1A: S57 33 ticks = ng_running_stop 17 frames (from 4: 26), S1279 44 = ng_generic_land_forwards 22
-                                     // (from 3: 38), S1281 66 = ng_land_hard 32.96 (from 2: 62), S7 53 = ng_roll_front 25 (from 1: 48), S1284 up to 42 =
-                                     // ng_running_land 20 (from 1: 38). The same rule as 0x4428A0 AnimLayer_PlayPattern's (start - blend, cut at 0).
-                                     {"ng_running_stop", false}, {"ng_generic_land_forwards", false}, {"ng_land_hard", false},
-                                     {"ng_roll_front", false}, {"ng_running_land", false}};
+                                     // The ground and air clips: state lengths in the Wine chart corpus are the clip's whole length from
+                                     // start - blend (S57 33 ticks = ng_running_stop 17 frames, S1279 44 = ng_generic_land_forwards 22,
+                                     // S1281 66 = ng_land_hard 32.96, S7 53 = ng_roll_front 25 + 2 held frames (the state's first tick counts after
+                                     // its first advance: S248 / pattern 52 is 19 ticks for 10 frames), S1284 up to 42 = ng_running_land 20 + 1 held,
+                                     // S281 5 ticks = ng_running_jump_forwards 2 + 1 held), the anim traces' clip times as above.
+                                     {"ng_running_stop", true}, {"ng_generic_land_forwards", true}, {"ng_land_hard", true},
+                                     {"ng_roll_front", true}, {"ng_running_land", true}, {"ng_land_rolling", true},
+                                     {"ng_running_land_stumble", true}, {"ng_swan_land", true}, {"NG_InAir_Feet_Forward_stage1", true},
+                                     {"NG_InAir_Feet_Forward_stage1_standing", true}, {"NG_InAir_Feet_Forward_stage2", true},
+                                     // (crouch and slope clips are not ng_* and stay at their +0x1A frame [I]; this list is the allow-list: ng_* ground / air only)
+                                     };
     for (const auto& l : kLead)
         if (l.name == to) r.start = l.hold ? r.start - r.blend : std::max(0, r.start - r.blend);
     return {float(r.blend) / 30.0f, double(r.start) / 30.0};

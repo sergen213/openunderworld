@@ -56,10 +56,11 @@
   {
    "step": "wait_for_the_stone",
    "duration": 40,
+   "note": "the stone is waited for 100 units earlier (x 25770, was 25670): the running jump now leaves the ground 3 frames after the key (Wine chart corpus, 100 ms), one frame later than before, and the stone moves on meanwhile",
    "until": [
     {
      "probe": "object.8368.body.x",
-     "max": 25670
+     "max": 25770
     },
     {
      "probe": "object.8368.body.y",

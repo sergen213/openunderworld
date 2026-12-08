@@ -2,7 +2,7 @@
   "version": 1,
   "name": "jump_timing",
   "chapter": "Core mechanics: when a ground jump leaves the ground, and the run's start (docs/REFERENCE_COMPARISON.md M13 \"Jump timing\", M94 \"Run start from rest\")",
-  "note": "l3_main_bedroom, the corridor of the Wine traces jumpfid/*.txt and screens/stairs/j_*.txt. tru.exe starts a request's clip at (start - blend) frames (0x4428A0 -> 0x441FB0), so ng_standing_jump (6 / 6) takes its whole 10 frames, ng_running_jump_forwards 2, and ng_run_start (4 / 6) moves as from its frame 2; the jump with the stick leaves the ground 8 frames after the press, carried 128 along the stick meanwhile. Under Wine, from the key (which reaches the game up to 35 ms later): 342..359 ms standing, 273..290 ms with the stick, 70..109 ms running. Each take-off step ends on the first airborne tick: its length = the wait before the press + the take-off.",
+  "note": "l3_main_bedroom, the corridor of the Wine traces jumpfid/*.txt and screens/stairs/j_*.txt. tru.exe starts a request's clip at (start - blend) frames (0x4428A0 -> 0x441FB0), so ng_standing_jump (6 / 6) takes its whole 10 frames, ng_running_jump_forwards 2 after 1 held frame, and ng_run_start (4 / 6) moves as from its frame 2; the jump with the stick leaves the ground 8 frames after the press, carried 128 along the stick meanwhile. Under Wine, from the key (which reaches the game up to 35 ms later): 342..359 ms standing, 273..290 ms with the stick, 70..109 ms running. Each take-off step ends on the first airborne tick: its length = the wait before the press + the take-off.",
   "level": "l3_main_bedroom",
   "spawn": [-4264.2, 5958.0, 86.6, -90],
   "steps": [
@@ -31,7 +31,7 @@
     {"step": "running_takeoff", "fixtures": [{"teleport": [-4264.2, 5958.0, 86.6, -90]}], "input": ["0.1 forward 1", "0.9 jump 1", "1.0 jump 0"], "duration": 2,
      "until": {"probe": "player.state", "eq": "jump"},
      "expect": [{"visits": ["idle", "run", "jumpprep", "jump"], "note": "the running jump (ng_running_jump_forwards / _lft by foot) is checked by its timing here and its apex in running_flight"},
-                {"probe": "step.seconds", "near": 0.983, "tol": 0.02, "note": "0.9 s + 2 frames (67 ms) [O Wine: 70..109 ms from the key]"}]},
+                {"probe": "step.seconds", "near": 1.017, "tol": 0.02, "note": "0.9 s + 3 frames (100 ms: 2 frames after 1 held, start 1 - blend 2 uncut) [O Wine chart corpus: S281 5 ticks, lift 6 ticks after the key; 70..109 ms]"}]},
     {"step": "running_flight", "input": ["1.2 forward 0"], "duration": 2.5,
      "expect": [{"probe": "step.peak_height", "near": 158.0, "tol": 3, "note": "apex 158.0 [O Wine]"},
                 {"probe": "player.grounded", "eq": true}]},
