@@ -25,6 +25,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
   original's animation layer starts them (start frame minus blend frames).
   Known issue: ledges with no wall under them (the original's "free hang", `ledgeu_*` clips), the hustle clips for corners, the random
   choice of the shimmy clip (ours steps through them by position) and the idle-variant clips are not ported.
+### Changed
+- Landings, the running stop and the forward roll now play from their first frame, as the original does: its state lengths
+  (stop 33 ticks, landing 44, hard landing 66, roll 53) equal the whole clips, not the clips from their later "start" frame.
+  The other ground clips keep their old start; the same rule is decoded for every request in `0x4428A0` but only these were measured.
 
 ## [0.68.0] - 2026-12-07
 

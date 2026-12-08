@@ -245,7 +245,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     // negative lead cut to 0: the 0x4428A0 AnimLayer_PlayPattern branch that starts a fresh crossfade), and the wall jump's clips keep the
     // negative lead: wall_jump_attach_air (4 / 1, 3 frames) and wall_jump_jump_back (2 / 1, 5 frames) take 6 frames each,
     // held at their first frame meanwhile (which branch a request takes is [U]; the two cases are as measured). Applied
-    // to the take-off, run start, wall jump and hustle clips; the other rows still start at the +0x1A frame [I].
+    // to the clips listed below (measured); the other rows still start at the +0x1A frame [I] (0x4428A0 applies the lead to every request while the layer is idle).
     struct Lead { std::string_view name; bool hold; };
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", false}, {"ng_run_start", false},
                                      {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
@@ -260,7 +260,13 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
                                      {"ledgeb_idle_to_jump_back_antic", false}, {"ledgeb_jump_back_antic", false}, {"ledgeb_jump_back_antic_to_idle", false},
                                      {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
                                      {"ledgeb_jump_right_antic", false}, {"ledgeb_jump_right_antic_to_idle", false}, {"ledgeb_jump_right_from_antic", false},
-                                     {"ledgeb_bad_attach_M", false}, {"ledgeb_bad_attach_recover", false}}; // 1071 / 1072 start 5 blend 3: frame 2; recover 1012 5 / 10: frame 0
+                                     {"ledgeb_bad_attach_M", false}, {"ledgeb_bad_attach_recover", false}, // 1071 / 1072 start 5 blend 3: frame 2; recover 1012 5 / 10: frame 0
+                                     // Wine chart corpus [O-runtime] (2026-12-07, W/chart/wine): state lengths equal the clip's WHOLE length, not the
+                                     // length from +0x1A: S57 33 ticks = ng_running_stop 17 frames (from 4: 26), S1279 44 = ng_generic_land_forwards 22
+                                     // (from 3: 38), S1281 66 = ng_land_hard 32.96 (from 2: 62), S7 53 = ng_roll_front 25 (from 1: 48), S1284 up to 42 =
+                                     // ng_running_land 20 (from 1: 38). The same rule as 0x4428A0 AnimLayer_PlayPattern's (start - blend, cut at 0).
+                                     {"ng_running_stop", false}, {"ng_generic_land_forwards", false}, {"ng_land_hard", false},
+                                     {"ng_roll_front", false}, {"ng_running_land", false}};
     for (const auto& l : kLead)
         if (l.name == to) r.start = l.hold ? r.start - r.blend : std::max(0, r.start - r.blend);
     return {float(r.blend) / 30.0f, double(r.start) / 30.0};
