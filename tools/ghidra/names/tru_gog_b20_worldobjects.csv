@@ -1,0 +1,34 @@
+address,name,confidence,evidence
+# Batch 20 (agent Names20WorldObjects): names for tru.exe addresses cited bare in src/game Objects/World/Combat/... comments.
+# 0x6ecaf0 and 0x765da0 CORRECT earlier generated names (see evidence); everything else is new.
+0x48d4c0,Collision_ShouldProcessPair_3_3,medium,docs/audit/BUGS.md:1419 shape class pair (3,3) instance vs instance; zword decompile: both instances +0x18 & 0x24040000 clear
+0x48d540,Collision_ShouldProcessPair_3_1,medium,docs/audit/BUGS.md:1419 shape class pair (3,1) instance vs rigid body, oflags 0x40; zword decompile: pair callback
+0x48d700,Collision_ShouldProcessPair_3_7,medium,docs/audit/BUGS.md:1396,1418 shape class pair (3,7) instance vs Lara; zword decompile: pair filter passing only oflags bit 0x08 and instance +0x18 & 0x20040000 clear
+0x48d780,Collision_ShouldProcessPair_3_9,medium,docs/audit/BUGS.md:1418 shape class pair (3,9) instance vs enemy, oflags bit 0x10; zword decompile: same filter shape as 0x48D700 (instance +0x18 & 0x20040000 clear)
+0x48e1c0,JointSound_OnJointImpact_Thunk,medium,zword decompile: pushes its argument and jumps to 0x4F2E40 JointSound_OnJointImpact; docs/formats/AUDIO.md:910
+0x4d5b10,UberSection_OnJointRangeWatch_Thunk,medium,zword decompile: reorders its stack args and jumps to 0x4D5A50 UberSection_OnJointRangeWatch; docs/formats/PHYSICS.md:185
+0x601cc0,LaraCamera_ApplyCommandList_JumpTable,medium,src/game/World.cpp:1137,1211: jump table 0x601CC0 of the 0x18-byte camera commands, in the code gap right after 0x6019D0 LaraCamera_ApplyCommandList
+0x6b1810,Flashlight_UpdateBattery_guess,low,docs/GAMEPLAY.md:4616 gadget battery update: 16-bit drain/recharge frames (+0xF0/+0xF2) of 0xFFFF are skipped; zword decompile shows the 0xFFFF tests
+0x6cbdc0,Gadget_HandleMessage_guess,low,src/game/Gadgets.cpp:43 cites it as the Personal Light use; zword decompile: message switch (0x15 ...) reading gadget data +0xF8/+0xFC anim ids and toggling flag bit 0x100000
+0x6d5ac0,UberObjectSection_TR8_HandleMessage,medium,zword decompile: dispatcher over message id 0x11C..0x186 by jump table 0x6D5C88, else Instance default handler 0x4D5D40; registered with Instance_SetMessageHandler (decomp_all.c LAB_006d5ac0); docs/GAMEPLAY.md:3769
+0x6ecaf0,PlayerSense_SetTypeEnables,medium,zword decompile: value 0 sets enable bytes [1..4] at this+0x5C, value t (1-3) clears byte t, 4 clears all; src/game/Objects.cpp:2830; old name Player_SetLimbEnableFlags_guess had no limb role
+0x6efd60,Player_FootLockGate,medium,docs/GAMEPLAY.md:5651 per-tick foot lock gate of every non-wading controller; zword decompile: false only when a type-1 lock has no carrier instance (player +0x610) under the feet
+0x6fede0,PlayerSense_ActivateShape,medium,zword decompile: finds the sensor shape record whose +4 id matches, sets/clears its active byte +0x51 and clears the others of the same category (+0); src/game/Objects.cpp:2831
+0x72c5c0,PSCAF_PortableInsert_Exit,medium,src/game/Objects.cpp:2402 action 1403 Exit posts 0x188 if stowed then 0x165 (insert); zword decompile: engaged record (player+0x854 +0xA0) test then message posts
+0x72c690,PSCAF_PortableRemove_Exit,medium,src/game/Objects.cpp:2496 action 1404 Exit posts 0x186 (remove) when still in; zword decompile: engaged record test then message post
+0x72c9e0,PSCCF_EngagedObjectPhysicsClass_guess,low,src/game/Objects.cpp:3001 condition 0x5B4 = 0x72C9E0 (engaged portable physics class 0x32); zword decompile: cached condition returning 1/2/3 for engaged instance object class 6/0x32/0x4F, else 0
+0x72cb70,PSCCF_EngagementInRange,medium,docs/re/PLAYER_CHART.md:870 cond 0x5AC PSCCF_EngagementInRange at 0x72CB70; zword decompile: engagement active (+0x854 +0xA0), noRangeCheck (+0x50), calls 0x72C3C0 Engagement_IsWithinDistance
+0x75c790,PSCAF_ResolveIKTargetBone_PreEnter,medium,docs/re/PLAYER_CHART.md:909 action 220 preenter/prereenter 0x75C790; zword decompile: reads state property 0xD5 (213) and switches on its type (0x21)
+0x75e350,PSCAF_CountChain917_Enter,medium,docs/re/PLAYER_CHART.md:981 action 917 enter/reenter 0x75E350 (+0x4EC chain counter); src/game/WallJump.cpp:12 counts the wall jump
+0x7633e0,PSCCF_WallJumpAttach,high,docs/re/PLAYER_CHART.md:794 cond 0x203 at 0x7633E0: 0x7594C0 WallJump_Probe == 2
+0x765810,PSCCF_CheckMeleeTargetHeight,high,docs/re/PLAYER_CHART.md:881 cond 0x7D8 at 0x765810: target slot 5 height vs Lara
+0x765da0,PSCCF_ClimbOutTargetHeightLatched_guess,low,docs/re/PLAYER_CHART.md:753 cond 0xDA: latched +0x4B0, recomputed from 0x756FF0 Player_GetClimbOutTargetHeight (zword decompile agrees); the name ScriptContextualAnimAllowed belongs to cond 0x21B at 0x765FD0 (property 0x645)
+0x765fd0,PSCCF_ScriptContextualAnimAllowed,medium,src/game/World.cpp:2042 + docs/GAMEPLAY.md:5765 condition 0x21B reads chart property 0x645; zword decompile: property 0x645 lookup through 0x783F50/0x784C20
+0x7660d0,PSCCF_WallJumpAllowed,high,docs/re/PLAYER_CHART.md:810 cond 0x21C at 0x7660D0; docs/re/db/verification.tsv:63 reads pd+0x843 (not a Ghidra entry)
+0x7682f0,PSCPF_SetEngagedInstanceInUse,medium,zword decompile: bool property true -> player +0x12C = engaged instance (+0xA0), false -> 0; src/game/Objects.cpp:2832 (0x5AA)
+0x7683b0,PSCPF_RequestCameraMode,medium,src/game/World.cpp:1019,1042 state property 1102 -> message 0x44E -> 0x7683B0 -> 0x5E8210 CameraManager_RequestMode (Wine hooks); zword decompile: property type 4 then CameraManager vcall
+0x79acd0,ScriptNative_multibody_fn3,high,SCMD native: bound as fn 3 of script type multibody by 0x7b2cf0 (docs/re/db/script_natives.tsv; thunk to 0x4A6FF0 Multibody_Disable)
+0x79b710,ScriptNative_multibody_fn78,high,SCMD native: bound as fn 78 of script type multibody by 0x7b2cf0 (docs/re/db/script_natives.tsv; GetJointValue, calls 0x4A9BB0)
+0x79b8f0,ScriptNative_multibody_fn92,high,SCMD native: bound as fn 92 of script type multibody by 0x7b2cf0 (docs/re/db/script_natives.tsv; thunk to 0x4A7300 Multibody_PostBreakAction)
+0x79b910,ScriptNative_multibody_fn93,high,SCMD native: bound as fn 93 of script type multibody by 0x7b2cf0 (docs/re/db/script_natives.tsv; thunk to 0x4A7320 Multibody_IsBroken)
+0x85e630,kInsertHighAboveHeight_553_0875,medium,src/game/Objects.cpp:2390 comment: the double at 0x85E630 = 553.0875, the z margin of condition 0x5AB (0x738E80) "high"

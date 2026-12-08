@@ -16,7 +16,7 @@
 
 namespace ou::game {
 
-// One limb lock as tru.exe's cdc::GenericLimbLockController (constructor 0x445160, record parser 0x443C60 GenericLimbLockController_SetRecord) reads it
+// One limb lock as tru.exe's cdc::GenericLimbLockController (constructor 0x445160 cdc::GenericLimbLockController::GenericLimbLockController, record parser 0x443C60 GenericLimbLockController_SetRecord) reads it
 // from the player object data: lara.drm object data +0x5C8 limbLockCount u16 count (30), +0x5CC limbLocks records of 0x4C bytes [O].
 struct LimbLock {
     uint32_t chain = 0;     // +0x00 IK chain of the instance's IK system (instance +0x2E0 ikSystem, 0x120-byte chains)

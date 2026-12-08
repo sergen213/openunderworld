@@ -523,7 +523,7 @@ float World::uberPlay(int32_t uid, size_t section, uint32_t kind, uint32_t index
     return float(rt.anims->clips[size_t(clip)].durationSeconds()) / rate;
 }
 
-// A state's entry actions (0x4D86A0 switchD_006d5ed4::default).
+// A state's entry actions (0x4D86A0 UberSection_ExecuteStateAction).
 void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a) {
     auto& rt = uberRuntime_[uid];
     const auto& data = *uberData_.at(uid);
@@ -600,7 +600,7 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
             rt.watches.push_back({int32_t(section), a.joint, a.param, a.value, true});
         break;
     }
-    case 11: // 0x4D86A0 switchD_006d5ed4::default case 0xB: the composite's vt 1 with the action's word [I: its command dispatch 0x4D77A0 UberObjectComposite::SendCommand, the word a
+    case 11: // 0x4D86A0 UberSection_ExecuteStateAction case 0xB: the composite's vt 1 with the action's word [I: its command dispatch 0x4D77A0 UberObjectComposite::SendCommand, the word a
              // command index]: ar_ei_thor_valgrind_door's section 2 (the lock, opened by the script's command 1), once its
              // clip ended in state 1, sends command 0, which gives the two leaves their push / pull records (state 1).
         sendUberCommand(uid, a.value);
@@ -608,7 +608,7 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
     case 5: // instance +0x18 flags_18 |= 0x20000000: collision callbacks skip it (0x48D590 Collision_ShouldProcessInstancePair, 0x697970 Collision_OnContactRecordHit) [O]; ours drops its collider
         rt.intangible = true, syncedObjects_ = ~size_t(0);
         break;
-    case 0x19: // instance +0x1C &= ~2 (0x4D86A0 switchD_006d5ed4::default): a grapple target again
+    case 0x19: // instance +0x1C &= ~2 (0x4D86A0 UberSection_ExecuteStateAction): a grapple target again
     case 0x1A: // instance +0x1C flags_1C |= 2: 0x6ECCA0 Grapple_IsValidTarget (the grapple target filter of 0x7131A0 Grapple_SelectTarget) refuses it [O]. The grapple handles'
                // volumes switch them: l2_towerconnector 2038 entered -> 2042 command 1 -> state 1 (0x1A), left -> state 2
         rt.grappleOff = a.type == 0x1A;
@@ -643,7 +643,7 @@ void World::uberAction(int32_t uid, size_t section, const formats::UberAction& a
         break;
     case 0x1D: // 0x6D5EC0 UberObjectSection_TR8_vf2: section +0xD4 engageSet = the action's set, where Lara engages the section (query 0x53, 0x6D59C0 UberObjectSection_Query)
         // The record she grips is gone with the old set: she lets go ([I] tru.exe's PushPull needs her engaged record in
-        // the section's current set, 0x6D5AC0; the pushed-out towers swap theirs as they lock), her script callback
+        // the section's current set, 0x6D5AC0 UberObjectSection_TR8_HandleMessage; the pushed-out towers swap theirs as they lock), her script callback
         // (vt 50) before the new state's events (the towers' reveal camera).
         // [I] A record of her kind on her segment in the new set is the same handle: she keeps her grip (l2_maproom's
         // hub 2667 swaps sets 408 <-> 396 as it turns through 20 degrees; both hold the panel's record on marker 11).
@@ -1142,7 +1142,7 @@ bool carriesNeeded(std::span<const std::string> needs, const std::string* held, 
 // section 0's set 540 once the headdress is in; the Thor mechanisms: slide doors, the rubble block, the towers).
 // tru.exe: interact inside one puts her into her PushPull state, whose entry (0x73F4D0 PushPull_StateEnter) posts INSTANCE message 0x158 to
 // the engaged instance and runs its script's vt 49 (0x701310 Instance_PushPullGrab with value 1; another state posts it with 3); the uber
-// section (0x6D5AC0 case 0x158: Lara's engaged record must be in its current set, section idle) starts the transition
+// section (0x6D5AC0 UberObjectSection_TR8_HandleMessage case 0x158: Lara's engaged record must be in its current set, section idle) starts the transition
 // with trigger 20 and parameter = the record's kind (0x6D4790 UberObjectSection_TriggerEngage; calendar section 1: 3 -> 1); letting go posts 0x14F and
 // runs vt 50 (0x701350 Instance_PushPullRelease): trigger 21 (0x6D4810 UberSection_TriggerRelease; section 1: 1 -> 5, which locks the ring's hinge, then back to 3 after
 // 1.5 s). The Thor scripts' vt 49 sets her pull strength (script::Runtime::pullStrength) and frees the mechanism
@@ -1161,8 +1161,8 @@ bool carriesNeeded(std::span<const std::string> needs, const std::string* held, 
 // it is, a weaker one (the retracted towers' 474 against 5.5 x 132.7) leaves her that share of her impulse. Hinges: [I] her grip point moves at `speed` (the push-block speed), unbounded.
 // She faces the object's side she grips (Player::grip, the thor_* clips): [I] a record with a facing cone (shape 2: the
 // slide doors' handles) turns her against the cone's heading, toward the handle; others keep her own facing, squared
-// to the joint. [I] The PushPull proxy body (0x7358E0 "PushPull Proxy") is not simulated, nor the record kind 3
-// (0x6D5AC0 also posts game-tracker message 0x1D for it). True: Lara grips one.
+// to the joint. [I] The PushPull proxy body (0x7358E0 LaraIK_PushPullTarget_guess+0x170 "PushPull Proxy") is not simulated, nor the record kind 3
+// (0x6D5AC0 UberObjectSection_TR8_HandleMessage also posts game-tracker message 0x1D for it). True: Lara grips one.
 namespace {
 glm::mat4 recordFrame(const physics::ObjectPhysics& p, const glm::mat4& frame, const physics::Engagement& e, const std::vector<glm::mat4>* skin = nullptr);
 }
@@ -1174,7 +1174,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     bool slipped = false;
     if (const auto* j = uberHandle_.hold ? uberSlide(uberHandle_.uid) : nullptr) {
         const vec3 d = s.pos - j->x - *uberHandle_.hold;
-        slipped = glm::length(vec2(d)) > kPushDetachLevel || -d.z > kPushDetachHeight; // upward only [O 0x73F9C3]: a body settling down under her grip (d.z > 0) does not shake her off
+        slipped = glm::length(vec2(d)) > kPushDetachLevel || -d.z > kPushDetachHeight; // upward only [O 0x73F9C3 PlayerSC_PushPull_MustDetach+0xC3]: a body settling down under her grip (d.z > 0) does not shake her off
     }
     if (uberHandle_.uid && (!a.interact || held_ || slipped || (s.state != State::Block && !player_.canInteract()))) {
         uberTrigger(uberHandle_.uid, size_t(uberHandle_.section), 21, uint32_t(uberHandle_.kind));
@@ -1200,10 +1200,10 @@ bool World::pushUberHandle(const Actions& a, float speed) {
         } else if (e.record && e.section >= 0 && e.record->kind == 8 && o) {
             // An uber section's "use" record (the rune symbols ar_uo_rune_wall_switch_*: one section, kind 8, a cylinder
             // of r 553.1 and 632.1 high centred 158 under the symbol, cone 95 degrees about its facing; offered in state 1
-            // only, action 0x1D). Her use posts 0x158 to the section she engages [O 0x701310 Instance_PushPullGrab -> 0x6D5AC0]: trigger 20
+            // only, action 0x1D). Her use posts 0x158 to the section she engages [O 0x701310 Instance_PushPullGrab -> 0x6D5AC0 UberObjectSection_TR8_HandleMessage]: trigger 20
             // with the record's kind starts the transition (1 -> 0, its clip), whose state event reaches the script's
             // vt 54 -> vt 55 ("activated"). [I] her clip: the object's own Lara clip as the class-6 switches'.
-            // She walks up to the record's stand point first (0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50: pose type 3, the
+            // She walks up to the record's stand point first (0x719520 Lara_FindEngagementRecord -> 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess: pose type 3, the
             // section's marker 10), as at the wall switches; the trigger waits for her (below).
             if (const auto pose = usePose(*o, *e.record, e.section); pose && player_.approach(*pose))
                 pendingUse_ = {e.uid, pose->pos, pose->yaw, settleSeconds(*e.record), e.section};
@@ -1221,7 +1221,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
     const int32_t index = uberSectionJoint(uberHandle_.uid, uberHandle_.section);
     auto rt = uberRuntime_.find(uberHandle_.uid);
     // A gripped section that no joint record names as its body (ca_pu_thor_debris: one section, no joint record) is a
-    // free body: tru.exe's PushPull drives the object's body directly [O 0x74AC00 PushPull_StateUpdate / 0x73F390], no joint consulted. On
+    // free body: tru.exe's PushPull drives the object's body directly [O 0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse], no joint consulted. On
     // the first grip it gets a world three-axis joint (makeUberJoint3, index joints.size() + section, as a type-7
     // record: no limit, no motor) and moves as the push blocks do below. A section whose records are not created yet
     // (or were removed) is not free: it stays where its state has it.
@@ -1323,7 +1323,7 @@ bool World::pushUberHandle(const Actions& a, float speed) {
 }
 
 // Range watches (0x4937A0 PhysMultibody_CheckRangeWatches) on the joint positions of the last physics step (World::stepPhysics): a value entering
-// [lo, hi) sends trigger 14, leaving it 15, to the watching section's current state (0x4D5B10 -> 0x4D5A50 UberSection_OnJointRangeWatch; ignored
+// [lo, hi) sends trigger 14, leaving it 15, to the watching section's current state (0x4D5B10 UberSection_OnJointRangeWatch_Thunk -> 0x4D5A50 UberSection_OnJointRangeWatch; ignored
 // during a transition). Mode 0 watches the position (units / degrees), 1 the velocity per second.
 void World::uberWatches(int32_t uid) {
     auto& rt = uberRuntime_[uid];
@@ -1460,7 +1460,7 @@ bool World::sendUberCommand(int32_t uid, uint32_t commandIndex) {
 }
 
 // A bullet's impulse on the object's watched joints, at their centre of mass (tru.exe: Havok applies it to the struck
-// body; 0x4D5B10 then sees the joint leave its range): l1_kraken_room gear 32's column (section 12, braked by a 79
+// body; 0x4D5B10 UberSection_OnJointRangeWatch_Thunk then sees the joint leave its range): l1_kraken_room gear 32's column (section 12, braked by a 79
 // motor) slides out and takes trigger 15 before switch 57 turns the gear. ponytail: the struck section is not resolved
 // (every watched joint takes the impulse) and kShotImpulse [I] is not tru.exe's bullet value.
 void World::uberShot(int32_t uid, vec3 dir) {
@@ -1811,7 +1811,7 @@ bool World::waterNative(int32_t uid, std::string_view type, uint32_t function, s
 }
 
 // 0x6C10D0 WaterVolume_Process: the surface moves rate per 30 Hz frame toward the target, landing on it.
-// Damaging water (the eitr of the Norse underworld) [O 0x6AC340 WaterVolume_HandleMessage / 0x6C10D0 WaterVolume_Process / 0x6AD070]: message 0x30 stores an amount
+// Damaging water (the eitr of the Norse underworld) [O 0x6AC340 WaterVolume_HandleMessage / 0x6C10D0 WaterVolume_Process / 0x6AD070 WaterVolume_UpdateContents]: message 0x30 stores an amount
 // (water record +0xBA damageAmount) and a time (+0xBC damageTimeLeft), which runs down every frame and clears the amount at 0 [I: in 30 Hz frames;
 // the scripts renew (6000, 30) once a second]; while it stands, every instance the volume holds at or under its
 // surface is sent the hit message 0x11C with that amount each frame (0x6AD070 WaterVolume_UpdateContents, beside the "in water" stimulus 0x33).
@@ -1899,7 +1899,7 @@ void World::bindMultibody() {
         int index = -1;
         for (const auto& c : colliders_)
             if (c.uid == uid && c.hinge >= 0) { index = c.hinge; break; }
-        // 2 Enable (0x4A6F70 Multibody_EnablePhysics -> 0x4D8FD0 PhysBody_ClearFixed) clears and 3 Disable (0x79ACD0 -> 0x4A6FF0 Multibody_Disable -> 0x4D8FF0 PhysBody_Sleep) sets the "fixed" bit 0 of
+        // 2 Enable (0x4A6F70 Multibody_EnablePhysics -> 0x4D8FD0 PhysBody_ClearFixed) clears and 3 Disable (0x79ACD0 ScriptNative_multibody_fn3 -> 0x4A6FF0 Multibody_Disable -> 0x4D8FF0 PhysBody_Sleep) sets the "fixed" bit 0 of
         // physics component +0x15C flags (3 also zeroes its timer +0x160 fixedTimer) on every body the instance lists (queries 0x13F count /
         // 0x140 array, those with a physics component +0x274). Ours keeps the set (multibodyFixed_, saved) for 4; hinged
         // bodies already simulate once their hinge exists. [I] Neither moves anything of ours: our uber joints run by their
@@ -1930,7 +1930,7 @@ void World::bindMultibody() {
             (o->joint ? *o->joint : o->joint.emplace(script::Object::Joint{})).speed = std::bit_cast<float>(args[2].bits);
             return true;
         }
-        // 92 (0x79B8F0 -> 0x4A7300 Multibody_PostBreakAction) posts message 0x2C (value) and 93 (0x79B910 -> 0x4A7320 Multibody_IsBroken) asks query 0xCA. The breakable
+        // 92 (0x79B8F0 ScriptNative_multibody_fn92 -> 0x4A7300 Multibody_PostBreakAction) posts message 0x2C (value) and 93 (0x79B910 ScriptNative_multibody_fn93 -> 0x4A7320 Multibody_IsBroken) asks query 0xCA. The breakable
         // component (handlers 0x6D3160 Breakable_MessageHandler_6D3160 / 0x6D3A20 Breakable_HandleQuery) takes 0x2C while not broken (+0x240 flags bit 4): the break record whose id
         // (record +0x18 id -> s16) is the value starts (0x6D2BF0 Breakable_BeginAction); 0xCA answers +0x240 bit 4, broken. l4_temple floor 5234's
         // vt 54: 92 (1) on itself, its state 1 waits on 93 [O decomp]. Other receivers' 0x2C / 0xCA [U]: no effect, false.
@@ -1943,7 +1943,7 @@ void World::bindMultibody() {
             return true;
         }
         // 75 (0x4A9AB0 Multibody_SetJointLimitEnabled -> 0x4D9F50 Joint_SetLimitFlag): limit `args[1]` (1..3) of joint `args[0]` on / off (joint +0x174 flags bit 2 << (limit - 1);
-        // 0x4E7550 tests only within the joint's [lo, hi] while it is set). Ours have one degree of freedom: limit 1 off
+        // 0x4E7550 Joint_SolveLimits+0xF0 tests only within the joint's [lo, hi] while it is set). Ours have one degree of freedom: limit 1 off
         // frees the hinge (+-pi) and lets a motor run past the joint limit. l5_valaskjalf hpoles 6984 take it off when the
         // jammed gear 6985 turns (vt 54). Limits 2 / 3 index degrees of freedom ours lack [I: no effect].
         if (function == 75 && args.size() == 3) {
@@ -1977,7 +1977,7 @@ void World::bindMultibody() {
             return true;
         }
         if (function == 78) {
-            // GetJointValue (0x79B710 -> 0x4A9BB0 Multibody_GetJointValue -> 0x4A5D90 Joint_GetLimitValueByType) by the joint's type (+0x178 jointType): a hinge (1) answers limit 1
+            // GetJointValue (0x79B710 ScriptNative_multibody_fn78 -> 0x4A9BB0 Multibody_GetJointValue -> 0x4A5D90 Joint_GetLimitValueByType) by the joint's type (+0x178 jointType): a hinge (1) answers limit 1
             // in degrees; a cylindrical joint (2) limit 1 as its linear position in units (0x4DA460 Joint_GetLinearPosition, no conversion) and
             // limit 2 its angle in degrees [O decomp]. The pole-hole levers' joints are cylindrical (marker kind 2): l4_ballcourt
             // 6502 reads its slide (args 0, 1) and passes twice it to door 6505's limit 1 (vt 54), a linear limit on the
@@ -2042,15 +2042,15 @@ void World::syncObjects() {
                     if (auto shape = physics::solidShape(*rp, seg)) ropeSolids_.push_back({o.uid, std::move(shape), introModel(o) * rp->segments[seg]});
             // An instance's own model collision (0x496CB0 Instance_BuildModelCollision, called for each introduced instance by
             // 0x5BB160 INSTANCE_IntroduceSavedInstance / 0x5BA650 INSTANCE_InitAfterModelChange: shape class 3), posed by its
-            // clip; Lara meets it with oflags bit 0x08 (0x48D700), enemies with 0x10 (0x48D780) [O]. l1_seafloor's eye pieces
+            // clip; Lara meets it with oflags bit 0x08 (0x48D700 Collision_ShouldProcessPair_3_7), enemies with 0x10 (0x48D780 Collision_ShouldProcessPair_3_9) [O]. l1_seafloor's eye pieces
             // 231-233 (0x9000145E) close the doorway until the centre opens; the plugs 236-238 in front (0xD0000010) stop
             // enemies, not her (OU-PLY-021); Wine: Lara stands on health pack 4364's box top (OU-PLY-022). Hidden, dead or
             // held: poseColliders puts it out of reach. Not the shot-only graphs above (shots meet those) nor portables.
             // Its own representation stands for it where ours has one: a character (enemy family, oflags2 0x400000:
-            // 0x5BF0E0) by its enemy capsule, which 0x48D780 (3,9) keeps off its own instance; a vehicle by its body (the
+            // 0x5BF0E0 OBTABLE_SelectObjectFamily) by its enemy capsule, which 0x48D780 Collision_ShouldProcessPair_3_9 (3,9) keeps off its own instance; a vehicle by its body (the
             // unit's vehicle records), so the bike's probes and wheels never meet its own model; a rigid body by its body
             // (class 1, 0x48E710 Physics_CreatePrimShape; ropeSolids_ / Jolt): l4_temple's statue head 5236 does not hide
-            // post 4951 from the east ledge [I]; a breakable by its pieces (breakableColliders; tru.exe 0x6D4030
+            // post 4951 from the east ledge [I]; a breakable by its pieces (breakableColliders; tru.exe 0x6D4030 Breakable_SpawnPieces
             // Breakable_SpawnPieces sets the instance's +0x18 0x20000000 when its pieces take over).
             const physics::ObjectPhysics* ip = !hitGraph && !hitScript && !portable(o) && !portableClass(o) && !breakables_.contains(o.uid) ? objectPhysics(o.name) : nullptr;
             if (ip && (ip->physClass == physics::kClassRigidBody || (!(ip->oflags & 0x80000000u) && (ip->oflags2 & 0x400000u)) ||
@@ -2387,19 +2387,19 @@ bool World::stow(int32_t uid) {
 }
 
 namespace {
-constexpr float kInsertHighAbove = 553.0875f; // 0x738E80: the double at 0x85E630
+constexpr float kInsertHighAbove = 553.0875f; // 0x738E80 PlayerSC_CondStowTargetAboveHeight_guess: the double at 0x85E630 kInsertHighAboveHeight_553_0875
 }
 
 // The insert itself [O lara.drm chart + tru.exe]: after the walk-up S1390 picks the insert state by its transitions T2305 /
-// T2303 (S1399 T2326 swimming): condition 0x5AB (0x738E80) "high": the record's marker (record +4, 0x46DF20; else the
-// instance's position) above her z + 553.09 (0x85E630). Not high: S1305 (key 6); high with the portable in her hands:
+// T2303 (S1399 T2326 swimming): condition 0x5AB (0x738E80 PlayerSC_CondStowTargetAboveHeight_guess) "high": the record's marker (record +4, 0x46DF20 HInfo_GetMarkerMatrix; else the
+// instance's position) above her z + 553.09 (0x85E630 kInsertHighAboveHeight_553_0875). Not high: S1305 (key 6); high with the portable in her hands:
 // S1306 (key 7); high with it stowed: neither, so no insert; swimming: S1304 (key 6, property 2200: the swim table). The
-// key is the state's property 213; S1300's action 220 (0x75C790) looks it up in the portable's table and the state plays
+// key is the state's property 213; S1300's action 220 (0x75C790 PSCAF_ResolveIKTargetBone_PreEnter) looks it up in the portable's table and the state plays
 // that pattern (PortableDef::table): `hosted_insert` (the sceptre weight `hosted_insert_sceptor`), `hosted_insert_high`
-// (the poles), `hosted_swim_insert`. S1305 / S1304 slide her onto the stand point with action 1408 (0x72C8A0, over record
+// (the poles), `hosted_swim_insert`. S1305 / S1304 slide her onto the stand point with action 1408 (0x72C8A0 Player_UpdateStowAlignTarget_guess, over record
 // +0x4C frames, -1: the whole clip); S1306 has no 1408 (she stays where the walk-up left her). The portable goes in at the
-// clip's event 0x4D (0x716F30 -> message 0x165; frame 29 for the Valgrind power gems, 42 the mask) or, at the latest,
-// when she leaves the state (action 1403 Exit, 0x72C5C0: 0x188 if stowed, then 0x165). No pattern for the key (S1306
+// clip's event 0x4D (0x716F30 Player_HandleAnimEvent -> message 0x165; frame 29 for the Valgrind power gems, 42 the mask) or, at the latest,
+// when she leaves the state (action 1403 Exit, 0x72C5C0 PSCAF_PortableInsert_Exit: 0x188 if stowed, then 0x165). No pattern for the key (S1306
 // with a portable without one): the state plays nothing and leaves at once: inserted at once (false). A stowed portable
 // at a high record: true, nothing happens.
 bool World::startInsert(script::Object* held, const Engaged& at, const std::optional<PendingUse>& slide) {
@@ -2415,7 +2415,7 @@ bool World::startInsert(script::Object* held, const Engaged& at, const std::opti
     if (!r || (at.section < 0 && !script_.graphAccepts(r->uid, formats::kStimulusInsert))) return false;
     const auto& st = player_.state();
     const bool swim = st.state == State::SwimTread || st.state == State::SwimSurface || st.state == State::SwimUnder;
-    bool high = false; // 0x738E80
+    bool high = false; // 0x738E80 PlayerSC_CondStowTargetAboveHeight_guess
     if (!swim) {
         const glm::mat4 base = glm::translate(glm::mat4(1), r->offset) * introModel(*r);
         const physics::ObjectPhysics* ph = at.section >= 0 ? uberSectionPhysics(*r, size_t(at.section)) : objectPhysics(r->name);
@@ -2483,7 +2483,7 @@ void World::carryPortables(bool pressed) {
     if (held && melee_.move != MeleeState::Move::PickUp)
         if (const PortableDef* def = portableDef(held->name); def && def->stows() && stow(held->uid)) held = nullptr;
     // The insert clip's event 0x4D (0x716F30 Player_HandleAnimEvent: message 0x165 to the portable) puts it in, else her leaving the
-    // insert state (its clip ended or cut short: action 1403's Exit, 0x72C5C0, posts 0x165 too).
+    // insert state (its clip ended or cut short: action 1403's Exit, 0x72C5C0 PSCAF_PortableInsert_Exit, posts 0x165 too).
     if (inserting_.at.uid) {
         const auto& st = player_.state();
         const bool left = st.state != State::Use || st.clip != inserting_.clip;
@@ -2492,8 +2492,8 @@ void World::carryPortables(bool pressed) {
             if (held ? insertHeld(*held, at, true) : insertStowed(at, true)) return;
         }
     }
-    // The remove clip's event 0x50 (0x716F30: message 0x186 to the engaged portable) takes it out, else her leaving S1309
-    // (action 1404's Exit, 0x72C690, posts 0x186 when it is still in).
+    // The remove clip's event 0x50 (0x716F30 Player_HandleAnimEvent: message 0x186 to the engaged portable) takes it out, else her leaving S1309
+    // (action 1404's Exit, 0x72C690 PSCAF_PortableRemove_Exit, posts 0x186 when it is still in).
     if (removing_.at.uid) {
         const auto& st = player_.state();
         const bool left = st.state != State::Use || st.clip != removing_.clip;
@@ -2510,7 +2510,7 @@ void World::carryPortables(bool pressed) {
         player_.endApproach();
         if (const auto* r = script_.find(w.uid); r && w.record) engagedNow = {w.uid, w.section, w.record}, pressed = true, slide = w;
     } else if (pressed && engagedNow.record && engagedNow.record->kind == 5 && (held || insertableStowed(engagedNow))) {
-        // An insert record is engaged as a use record: 0x719520 -> 0x704730 Engagement_StartSwitchUse -> 0x703B50, and S1390 walks her to its stand point
+        // An insert record is engaged as a use record: 0x719520 Lara_FindEngagementRecord -> 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess, and S1390 walks her to its stand point
         // before S1305 / S1306 / S1309 (lara.drm chart: S1390's walk-up transitions T2309 / T2307 come before its
         // engaged-kind ones, kind 5 included) [O decomp]. The gem holes, the statue arms, the calendars.
         const auto* r = script_.find(engagedNow.uid);
@@ -2605,7 +2605,7 @@ std::optional<glm::mat4> World::attachFrame(const script::Object& o, int section
 // position + z0, then two more `step` apart, z0 = the shape's +0x10 x 3.1605 and step = its +0x20 height x 3.1605 / 2 (a type
 // 1 shape; others: one point). Wine (prologue and l4_traprooms, standing): the active category-3 shape is {+0x10 -25,
 // +0x14 unk14 100, +0x20 225}: -79.01, 276.54, 632.10 above her feet (kEngageZ0 / kEngageStep). The other category-3 shapes ({-125, 160, 250} in the
-// swimming and S101 / S107 / S159 states, {150, 60, 90} in S617 / S629) are made active by chart property 0x579 (0x6FEDE0) [O data]. [I] Ours keeps the
+// swimming and S101 / S107 / S159 states, {150, 60, 90} in S617 / S629) are made active by chart property 0x579 (0x6FEDE0 PlayerSense_ActivateShape) [O data]. [I] Ours keeps the
 // standing shape's points in every state (the swimming interactions are placed for them: ProgressionReal.EyeDoorSolvedByItsHandles).
 bool World::engages(const script::Object& o, const physics::Engagement& e) {
     const auto* p = objectPhysics(o.name);
@@ -2668,7 +2668,7 @@ const physics::ObjectPhysics* World::modelPhysics(const script::Object& o, uint3
 // one of them or, empty-handed, carries one in her object slots: 0x6F3BB0 Player_FindCarriedObject — the Thor mechanisms name g_gauntletleft,
 // g_gauntletright or g_belt) and one of her points is inside. Between
 // instances (0x704480 Engage_CompareCandidates) the record frame's position with the lower |angle off her facing| / pi + (its horizontal
-// distance^2 / the larger of the two) wins; ties keep the first. A pick 0x704730 refuses is dropped (World::refusesUse). [I] Not modelled: the instances come
+// distance^2 / the larger of the two) wins; ties keep the first. A pick 0x704730 Engagement_StartSwitchUse refuses is dropped (World::refusesUse). [I] Not modelled: the instances come
 // from her sensor's category-3 records (0x711D00 PlayerSense_ScanInstances: range cone, line of sight, a moving body's speed; docs/formats/UI.md §11.6: ported,
 // it lost interactions the progression tests reach, the l4_ragnarok_room jaguar key's centre lies under the floor her ray meets) and the line-of-sight check
 // (0x6E7300 Engage_CheckLineOfSight) for kinds other than 5 and 8.
@@ -2806,7 +2806,7 @@ std::optional<World::SenseRule> World::senseRule(int st) {
 }
 
 // The chart state the legacy controller's state stands for [I: a mapping, ours plays no chart]: the walk-up to a use S1390 (its chain's
-// S1389 sets 0x5AA; tru.exe's walk-up states, 0x72CB70 / 0x738F50), a use S1411 (Wine l3_main_bedroom switch 4525: S1411 with +0x12C set),
+// S1389 sets 0x5AA; tru.exe's walk-up states, 0x72CB70 PSCCF_EngagementInRange / 0x738F50 PSCCF_EngagementFacing), a use S1411 (Wine l3_main_bedroom switch 4525: S1411 with +0x12C set),
 // ground locomotion with a weapon drawn the combat stance S718 combat_idle, else the first state whose anim request plays her clip; -1 when
 // none does (the last state's properties stay in force, as tru.exe's do between changes).
 int World::legacyChartState() {
@@ -2829,7 +2829,7 @@ int World::chartStateFor(State st, std::string_view clip, bool walkUp, bool draw
 
 // On entering a chart state its sensor properties' handlers run (0x785E70 ChartAgent_ApplyProperties): 0x57A -> 0x6ECAF0 PlayerSense_SetTypeEnables (value 0 turns
 // categories 1-4 on, value t (1-3) turns category t off, 4 all off, so category 3 stays as it was under value 1), 0x579 -> 0x6FEDE0 PlayerSense_ActivateShape
-// (the category-3 shape whose range / cone / height and query points count), 0x5AA -> 0x7682F0 (true: the engaged instance becomes the one in use, tracker
+// (the category-3 shape whose range / cone / height and query points count), 0x5AA -> 0x7682F0 PSCPF_SetEngagedInstanceInUse (true: the engaged instance becomes the one in use, tracker
 // +0x12C = +0xA0; false: none) [O disassembly]. The driving chart's state when it drives her, else legacyChartState. [I] A state re-entered without a
 // change (transition flag 4) does not run them again.
 void World::updateSense() {
@@ -2864,8 +2864,8 @@ std::optional<int32_t> rayOwner(const collision::CollisionMesh& col, vec3 a, vec
 } // namespace
 
 // 0x704730 Engagement_StartSwitchUse refuses the pick (tracker cleared): kinds 1 and 2 when 0x6F4740 Engagement_ComputeStandPoint finds no usable physics body of the
-// instance [I: ours counts its primitives; 0x6E73C0's per-body flags +0x1E / +0x40 / +0x34 are not read]; and a record with +0x68 and pose type 3 or 2 when her stand point
-// (0x703B50's, World::usePose) has no room (0x6F3D40 Engagement_CheckSwitchUseClearance_guess): at the record centre's height, a ray from the instance's position past the stand
+// instance [I: ours counts its primitives; 0x6E73C0 Engagement_IsPhysicsBodyUsable_guess's per-body flags +0x1E / +0x40 / +0x34 are not read]; and a record with +0x68 and pose type 3 or 2 when her stand point
+// (0x703B50 Engagement_ComputeSwitchUsePose_guess's, World::usePose) has no room (0x6F3D40 Engagement_CheckSwitchUseClearance_guess): at the record centre's height, a ray from the instance's position past the stand
 // point by her proxy's radius + 15.8 (79.01 + 15.8025), then two rays from the stand point that long to either side, meeting anything but the instance [O decomp].
 bool World::refusesUse(const script::Object& o, const physics::ObjectPhysics& p, const physics::Engagement& e, vec3 centre) {
     if ((e.kind == 1 || e.kind == 2) && p.prims.empty()) return true;
@@ -2935,7 +2935,7 @@ const physics::EngagementSet* World::uberEngagement(int32_t uid, size_t section)
     return it->second ? &*it->second : nullptr;
 }
 
-// 0x6D4890 UberObjectSection_TriggerInsertRemove (UberObjectSection_TR8 messages 0x165 / 0x186, 0x6D5AC0): an idle section in a state starts its first
+// 0x6D4890 UberObjectSection_TriggerInsertRemove (UberObjectSection_TR8 messages 0x165 / 0x186, 0x6D5AC0 UberObjectSection_TR8_HandleMessage): an idle section in a state starts its first
 // transition out of it with trigger 20 (insert) / 21 (removal) and parameter 5, or 22 / 23 (any portable). [I] The
 // transition's condition check (0x4D0E10 UberTransition_CheckCondition) is not run.
 bool World::uberInsert(int32_t uid, size_t section, bool inserted) {
@@ -2973,7 +2973,7 @@ bool World::insertHeld(script::Object& held, const Engaged& at, bool fromClip) {
 
 // 0x6B5890 Portable_MessageHandler message 0x165: the portable attaches at the receptacle's attach marker (0x6B55D0 Portable_AttachToReceptacleMarker) and posts 0x165 to it:
 // an anim-graph receptacle runs its vt 49 and graph stimulus 0x20 (Runtime::insertPortable), an uber section its insert
-// transition (uberInsert; 0x6D5AC0 calls no script slot: the uber events reach the script's vt 54).
+// transition (uberInsert; 0x6D5AC0 UberObjectSection_TR8_HandleMessage calls no script slot: the uber events reach the script's vt 54).
 void World::attachPortable(script::Object& portable, const script::Object& receptacle, int segment, int section) {
     const int32_t uid = portable.uid, rec = receptacle.uid;
     portable.loose = false, portable.offset = vec3(0);
@@ -2998,7 +2998,7 @@ void World::placePortables() {
 }
 
 // The remove [O lara.drm chart + tru.exe]: S1390's T2304 enters S1309 when her hands are empty and the engaged object is a
-// portable (condition 0x5B4, 0x72C9E0: its physics class 0x32); S1309's property 213 key 8 plays the portable's pattern
+// portable (condition 0x5B4, 0x72C9E0 PSCCF_EngagedObjectPhysicsClass_guess: its physics class 0x32); S1309's property 213 key 8 plays the portable's pattern
 // from its table (PortableDef::table: the poles' `hosted_remove`), and the clip's event 0x50 takes it out (below);
 // leaving S1309 early takes it out too (action 1404's Exit). No pattern (a portable without a remove clip, or swimming:
 // the swim tables have no key 8): at once. [I] She plays it where she stands: ours walks her up to no kind-4 record.
@@ -3440,7 +3440,7 @@ void World::stepPhysics(float dt) {
     for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
     physics_.setTerrain(terrain);
     // what loose bodies land on: every collider but their own, the plates' and the instance shapes (shortcut: tru.exe's
-    // class 3 meets bodies through 0x48D540 / 0x48D4C0, not ported: l4_pool's artifact 5488 under the debris it is
+    // class 3 meets bodies through 0x48D540 Collision_ShouldProcessPair_3_1 / 0x48D4C0 Collision_ShouldProcessPair_3_3, not ported: l4_pool's artifact 5488 under the debris it is
     // pulled off held the debris back; port with OU-PLY-022).
     std::set<int32_t> instanceIds;
     for (const auto& c : colliders_)
@@ -3699,7 +3699,7 @@ void World::collectJointSounds(float dt) {
               *p->jointSound, at, hinge);
     }
     // Lara's death ragdoll: tru.exe hears its joints through the same manager (Wine death fall, l3_main_bedroom: ~70
-    // starts of lara.drm DTP 961 from 0x4F2840 JointSound_UpdateContact while she tumbles, channel 0 = 0x4F2A26 and channel 1 = 0x4F28D5) [O-runtime].
+    // starts of lara.drm DTP 961 from 0x4F2840 JointSound_UpdateContact while she tumbles, channel 0 = 0x4F2A26 JointSound_UpdateContact+0x1E6 and channel 1 = 0x4F28D5 JointSound_UpdateContact+0x95) [O-runtime].
     // 961 maps only parameter 0 (impact 30..100 degrees/s -> volume 0.3..0.5, pitch -1..+3 semitones, nothing below 30)
     // [O data], so the rolling voice is silent and each limit hit is a knock. Ours: a joint whose limit acted in this step
     // after not acting in the last is an impact at last step's relative angular speed (LimitHit's rule); awake while the
@@ -3726,7 +3726,7 @@ void World::collectJointSounds(float dt) {
 // (script::Object::useRecords) and the one she engages on this press is returned (0 none). Empty-handed only: a held
 // portable admits kinds 3 / 5 / 7 (World::engaged). l1_seafloor eye pieces 231-233 [O data: one kind-8 record each].
 // An uber section's record: the section model's markers on the section's frame as it rides its joints
-// (0x703B50's marker is the engaged instance's: the section instance, 0x4D6480 UberObject_RemoveSectionInstance's kind).
+// (0x703B50 Engagement_ComputeSwitchUsePose_guess's marker is the engaged instance's: the section instance, 0x4D6480 UberObject_RemoveSectionInstance's kind).
 std::optional<Player::UsePose> World::usePose(const script::Object& o, const physics::Engagement& e, int section) {
     const glm::mat4 base = glm::translate(glm::mat4(1), o.offset) * introModel(o);
     if (section >= 0)
@@ -3737,7 +3737,7 @@ std::optional<Player::UsePose> World::usePose(const script::Object& o, const phy
 // `ph`: the instance's model (its HInfo markers), `frame`: its world frame
 std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, const glm::mat4& frame, const physics::Engagement& e) {
     // 0x703B50 Engagement_ComputeSwitchUsePose_guess by the record's +0x30 pose type [O decomp]. A record with +0x50 set takes no alignment
-    // target (0x772C00 skips it) and passes S1390's range and facing tests at once (0x72CB70 / 0x738F50 both test +0x50 first): she
+    // target (0x772C00 Player_SetEngagementAlignTarget skips it) and passes S1390's range and facing tests at once (0x72CB70 PSCCF_EngagementInRange / 0x738F50 PSCCF_EngagementFacing both test +0x50 first): she
     // uses it where she stands (the eye puzzle pieces) -> nullopt.
     if (e.noAlign) return std::nullopt;
     const vec3 lara = player_.state().pos;
@@ -3766,7 +3766,7 @@ std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, 
         return p;
     }
     if (e.poseType == 2) {
-        // 0x703B50 type 2 [O decomp]: the contact P and normal n of 0x6F4740 Engagement_ComputeStandPoint (0x4DF090 CollisionShape_NearestPoint: the
+        // 0x703B50 Engagement_ComputeSwitchUsePose_guess type 2 [O decomp]: the contact P and normal n of 0x6F4740 Engagement_ComputeStandPoint (0x4DF090 CollisionShape_NearestPoint: the
         // nearest point of the instance's collision); t = n x up; the instance origin projected onto the line P + s t, then
         // +0x34 (a float here: sa_pt_kalis_crown 126.4) out along n; facing -n (also with +0x50 set). Ours [I]: the nearest
         // solid box face at her height, its horizontal normal.
@@ -3780,7 +3780,7 @@ std::optional<Player::UsePose> World::usePose(const physics::ObjectPhysics* ph, 
         return p;
     }
     if (e.poseType != 3) return std::nullopt;
-    if (!m) { // without the marker: the instance origin, facing it [O decomp 0x703B50's fallback; I: its facing (-the contact normal) as towards it]
+    if (!m) { // without the marker: the instance origin, facing it [O decomp 0x703B50 Engagement_ComputeSwitchUsePose_guess's fallback; I: its facing (-the contact normal) as towards it]
         const vec3 at = vec3(frame[3]);
         p.pos = vec3(vec2(at), lara.z);
         const vec2 d = vec2(at - lara);
@@ -3834,7 +3834,7 @@ int32_t World::engagedUse(bool pressed) {
     // sea's wheels); the anim-graph objects standing or swimming [I: both]
     const auto* o = script_.find(e.uid);
     const bool usable = (o && o->kind == script::Kind::Switch) || carryReady();
-    // every use record goes through 0x704730 Engagement_StartSwitchUse -> 0x703B50 (0x719520 Lara_FindEngagementRecord, whatever the object): she walks up first.
+    // every use record goes through 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess (0x719520 Lara_FindEngagementRecord, whatever the object): she walks up first.
     // The rewards' records are World::collectPickups' (it walks her up and takes them).
     if (o && pickupKind(o->name)) return 0;
     if (o && usable)

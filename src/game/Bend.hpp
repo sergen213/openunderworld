@@ -20,7 +20,7 @@
 
 namespace ou::game {
 
-// Object data (ObjectBase +0xC8, class 57 / 0xB00B) of a bend_* object [O 0x48FD70 Bendie_Setup, 0x499B40].
+// Object data (ObjectBase +0xC8, class 57 / 0xB00B) of a bend_* object [O 0x48FD70 Bendie_Setup, 0x499B40 Bendie_UpdateInstance].
 struct BendType {
     bool physical = false; // +0x08: has a physics phantom; Lara pushes it by contact (0x490590 Bend_PushByContact), else by distance (0x490450 Bend_PushByDistance)
     struct Bone {          // +0x24 bones -> 0x48-byte records, count +0x28

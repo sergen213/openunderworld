@@ -24,7 +24,7 @@ struct JointSound {
     float linear = 0;      // Reaction parameter 1 (instance +0x2C reactionParam1): speed along the axis, units/s, signed
     float angular = 0;     // parameter 2 (+0x30 rotation): speed about the axis, degrees/s, signed
     std::optional<float> impact; // parameter 0 (+0x28 posZ): the joint reached a limit this tick at this speed (units/s or
-                                 // degrees/s, signed; 0x4E76A0 PhysicsJoint_UpdateLimits -> 0x48E1C0 -> 0x4F2E40 JointSound_OnJointImpact -> 0x4F2200 JointSound_InitImpactContact)
+                                 // degrees/s, signed; 0x4E76A0 PhysicsJoint_UpdateLimits -> 0x48E1C0 JointSound_OnJointImpact_Thunk -> 0x4F2E40 JointSound_OnJointImpact -> 0x4F2200 JointSound_InitImpactContact)
     uint32_t dtp = 0; // non-zero: a SoundPlex DTP of the sound bank instead of `sound` (Lara's ragdoll joints: DTP 961)
 };
 

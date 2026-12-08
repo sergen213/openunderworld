@@ -256,7 +256,7 @@ struct ObjectData {
         return v;
     }
 };
-// Object section +0 = ObjectBase DTP id; ObjectBase +0xC8 -> object data (ObjectSection construct 0x54E200).
+// Object section +0 = ObjectBase DTP id; ObjectBase +0xC8 -> object data (ObjectSection construct 0x54E200 ObjectSection::Construct).
 std::optional<ObjectData> objectData(const cdc::BigfileSet& bf, std::string_view object) {
     auto bytes = bf.read("pc-w\\" + std::string(object) + ".drm");
     if (!bytes) return std::nullopt;

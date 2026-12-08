@@ -217,7 +217,7 @@ void World::bindFeedback() {
             if (function == 1) return cameraShake.stop(value), true;          // Stop 0x778620 CameraShake_ScriptStop -> 0x5E8750 CameraShake_StopById
             return false;
         }
-        // padshock {char* name, f32 library, rate, scale | on, duration 0, level 1, duration 1} (NtPadshockInst 0x4AC800
+        // padshock {char* name, f32 library, rate, scale | on, duration 0, level 1, duration 1} (NtPadshockInst 0x4AC800 NtPadshockInst::NtPadshockInst
         // +0x10..+0x28); durations / 4096 frames. Play (0x4AA540 NtPadshockInst::Play): "shock" / "shock0" / "shock1" set the shocks
         // (0x481C70 Feedback_SetShock / 0x481CC0 Rumble_SetShock0 / 0x481CF0 Rumble_SetShock1), any other name plays that library sequence at the rate and scale.
         const auto i = [](float v) { return int(v); }; // _ftol
