@@ -350,7 +350,16 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
     const vec3 right = glm::normalize(glm::cross(-n, vec3(0, 0, 1)));
     const vec2 dir = stick;
     const bool held = glm::length(dir) > 0.3f;
-    const size_t verb = std::abs(dir.y) > std::abs(dir.x) ? (dir.y > 0 ? 0 : 2) : (dir.x > 0 ? 1 : 3);
+    // The stick's direction class (cond 0x195 = the input controller's +0x24, 1 up / 2 down / 3 left / 4 right; 0x764270): tru.exe's controller keeps the angle
+    // atan2(x, y) of its stick (Wine vl6_stickdump: Up pi, Right pi / 2, Left 3 pi / 2, Down 0) and the class changes at the odd multiples of pi / 4, the
+    // boundary itself belonging to the class ABOVE it: exactly diagonal keys gave Up + Right = Up, Up + Left = Left, Down + Left = Down, Down + Right = Right
+    // (Wine vl_j_ur S578, vl_j_ul S576, cc20_dl S575, cc20_dr S577; the camera 4 degrees off her heading on l2_cliffclimb turned Up + Right into Right: ours has no
+    // camera term [I]).
+    const size_t verb = [&] {
+        const float a = std::atan2(dir.x, -dir.y) + (dir.x < 0 ? 6.2831855f : 0.0f); // 0 down, pi / 2 right, pi up, 3 pi / 2 left
+        const int k = int(std::floor((a + 0.7853982f + 1e-3f) / 1.5707964f)) & 3; // 0 down, 1 right, 2 up, 3 left
+        return k == 2 ? size_t(0) : k == 1 ? size_t(1) : k == 0 ? size_t(2) : size_t(3);
+    }();
     const vec3 here = holdAnchor(col_.markup[size_t(s_.climbHold)]);
     // The first hold on this rock [I: within 150 of its plane, facing the same way] the query's sweep enters, if
     // `accept` takes it.

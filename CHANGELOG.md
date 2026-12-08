@@ -15,7 +15,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
   Down at the bottom wheel of the second group moves nowhere, Up + Right goes to the next wheel; the top wheel has no hold up or left of it). The self-tests'
   stick routes follow them. A plain Up + Jump from the first group's top still reaches the second group (tru.exe lands on its bottom wheel 70 ticks after the
   press; ours within 8 ticks of that), a jump with no target (neutral, Left) falls as in tru.exe. Known gap: tru.exe's Right + Jump from that top catches the
-  same wheel again (a saving grab), ours falls; Up + Right (and Down + Left) as a diagonal pick the quadrant by the camera in tru.exe, by the x axis in ours.
+  same wheel again (a saving grab), ours falls.
+- Fixed: exactly diagonal keys on a free-climb hold take the stick class tru.exe gives them (Up + Right is Up, Up + Left is Left, Down + Left is Down, Down + Right
+  is Right): Up + Right + Jump from the first valve-wheel group's top now makes the up jump to the second group instead of a left-right leap into the shaft.
 
 ## [0.69.0] - 2026-12-07
 

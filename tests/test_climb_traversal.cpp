@@ -410,6 +410,37 @@ TEST(ClimbTraversalReal, PlainUpJumpFromTheFirstGroupTopReachesTheSecondGroup) {
     }
 }
 
+// The stick's direction class (cond 0x195, controller +0x24): exactly diagonal keys fall on the boundary and belong to the class above it, clockwise from Down:
+// Up + Right = Up, Up + Left = Left, Down + Left = Down, Down + Right = Right (Wine: valve wheels vl_j_ur S578 and the DICE jump to the second group's wheel 6,
+// vl_j_ul S576, l2_cliffclimb cc20_dl S575 / cc20_dr S577). Ours broke the tie by the x axis: Up + Right + Jump fell to its death, Down + Left was a left reach.
+TEST(ClimbTraversalReal, DiagonalKeysTakeTheClassTheControllerGives) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    const float k = 0.7071f;
+    const auto jump = [&](glm::vec2 stick) {
+        placeAtHold(w, 25);
+        for (int t = 0; t < 100; ++t) w.tick({});
+        Actions a;
+        for (int t = 0; t < 330; ++t) {
+            a.move = t >= 80 && t < 140 ? stick : glm::vec2(0);
+            a.jump = t >= 100 && t < 104;
+            w.tick(a);
+        }
+        return w.player().state().climbHold;
+    };
+    EXPECT_EQ(jump({k, k}), 6) << "Up + Right + Jump is the up jump";
+    EXPECT_EQ(jump({-k, k}), -1) << "Up + Left + Jump is the left jump (no target: she falls)";
+    // Down + Left + Jump is the back jump (DICE_R_jump_back), not a left jump (hold 15: the lean has not begun to move her yet)
+    placeAtHold(w, 15);
+    w.tick({});
+    Actions a;
+    a.move = {-k, -k};
+    a.jump = true;
+    for (int t = 0; t < 3; ++t) w.tick(a);
+    EXPECT_NE(w.player().state().clip.find("jump_back"), std::string::npos) << w.player().state().clip;
+}
+
 // The shimmy's entry ledgeb_idlertol moves her LEFT unmirrored (the clip's own motion), so it plays mirrored for the right shimmy: tru.exe's
 // 89 units in 27 ticks go the way the stick points (Wine left_end / shimmy_stop).
 TEST(ClimbTraversalReal, ShimmyEntryMovesTheWayTheStickPoints) {

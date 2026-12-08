@@ -2164,9 +2164,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   lean of OU-PZL-005) and Up + Right goes to the wheel beside it; from the wheel under the first group's top Up and Up + Left go to the top. A plain Up + Jump
   from the first group's top is the DICE jump to the second group's bottom wheel in tru.exe (S578, S605 at the press, S291, air attach S595 25 ticks later, idle
   70 ticks after the press) and in ours; neutral and Left jumps find no target and fall in both; Right + Jump catches the top wheel again in tru.exe (a saving
-  grab, S1034 -> S595) where ours falls [gap]. Stick quadrant of a keyboard diagonal (0x195 direction class): tru.exe resolved Up + Right as Up on the valve wall (camera
-  aligned with her heading) and as Right on l2_cliffclimb (camera 4° off), Up + Left as Left on the valves and Down + Left as Down: a camera-dependent tie that ours
-  breaks by x [I]. Pad sticks tilted off the axes cannot be driven under the harness (keyboard only); ours finds hold 5 from 898 for every stick between 70° left
+  grab, S1034 -> S595) where ours falls [gap]. Stick quadrant of a keyboard diagonal (0x195 direction class, the input controller's +0x24): the controller keeps the stick's angle atan2(x, y) at +0x08 (Wine
+  vl6_stickdump: Up pi, Right pi / 2, Left 3 pi / 2, Down 0) and the class changes at the odd multiples of pi / 4, the boundary belonging to the class above it [O-runtime]: exactly diagonal keys gave Up + Right =
+  Up (valve wall, S578), Up + Left = Left (S576), Down + Left = Down (S575), Down + Right = Right (S577); ours takes the same classes (`DiagonalKeysTakeTheClassTheControllerGives`).
+  On l2_cliffclimb the harness' camera sat 4° off her heading and Up + Right came out as Right: the class follows the stick against the camera in tru.exe, ours has no camera
+  term [I]. Pad sticks tilted off the axes cannot be driven under the harness (keyboard only); ours finds hold 5 from 898 for every stick between 70° left
   and 10° right of up and hold 3 from 20° to 90° right of up (no gap). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
   the angle between the way to the hit and the arc's velocity, less a, wrapped, / 2π; each times its weight) and the lowest wins (0x728C30
   MarkupSearch_PickClassCandidate) [O: decomp; Wine: profile 27's one candidate scored 0.3094 = kind 0 0.2151 + kind 1 0.0796 + kind 2 ≈ 0.015; profile 45's
