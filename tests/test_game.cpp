@@ -1713,8 +1713,12 @@ TEST(Game, BeamCrouchDropsOrSomersaults) {
         const auto& s = w->player().state();
         ASSERT_EQ(s.state, State::Beam);
         const vec2 f(std::cos(s.yaw), std::sin(s.yaw));
-        Actions a;
         a.move = fwdStick ? f : vec2(0);
+        Actions a; // Actions::move is camera-relative: x right, y forward
+        if (fwdStick) {
+            const float cy = w->camera().yaw;
+            a.move = {glm::dot(f, glm::vec2(std::sin(cy), -std::cos(cy))), glm::dot(f, glm::vec2(std::cos(cy), std::sin(cy)))};
+        }
         a.drop = true;
         w->tick(a);
         EXPECT_EQ(s.clip, fwdStick ? "bbeam_somersault_forward" : "bbeam_drop_right_no_ledge");
