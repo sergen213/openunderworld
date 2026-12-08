@@ -157,6 +157,21 @@ OnLine closestOn(const collision::Markup& m, vec3 p) {
     }
     return best;
 }
+// The length of the polyline still ahead of (seg, t) walking away from its first point (side > 0) or toward it.
+float beamRemaining(const collision::Markup& m, int seg, float t, float side) {
+    float r = 0;
+    if (side > 0) {
+        r = segLen(m, seg) - t;
+        for (size_t i = size_t(seg) + 1; i + 1 < m.points.size(); ++i) r += segLen(m, int(i));
+    } else {
+        r = t;
+        for (int i = 0; i < seg; ++i) r += segLen(m, i);
+    }
+    return r;
+}
+constexpr float kBeamJumpUpVz = 1611.8f;   // Wine s19_sprint S295: the beam's vertical jump (units/s)
+constexpr float kBeamStopDist = 100.0f;    // [I] Player::beam: the walk / sprint stops this far from a beam's open end
+constexpr float kBeamSprintRate = 0.8064f; // Wine s19_sprint: the sprint layer's rate (c0 +0x50)
 // Moves (seg, t) by `ds` along the polyline, crossing joints; true if it stopped at an end.
 bool moveAlong(const collision::Markup& m, int& seg, float& t, float ds) {
     t += ds;
@@ -1274,6 +1289,7 @@ bool Player::tryBeam(std::string_view clip, bool anyHeading) {
         s_.vel = vec3(0);
         s_.state = State::Beam;
         s_.balance = {};
+        s_.beamStopped = false;
         play(clip, false);
         return true;
     }
@@ -3798,7 +3814,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         rail(jumpPressed, dropPressed, dt);
         break;
     case State::Beam:
-        beam(move, jumpPressed, dropPressed, dt);
+        beam(move, jumpPressed, dropPressed, a.sprint, dt);
         break;
     case State::Climb:
         climb(glm::dot(move, move) > 0 ? a.move : vec2(0), jumpPressed, dropPressed, dt); // the stick as on screen: up = up the rock
@@ -3851,6 +3867,27 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         break;
     }
     case State::JumpPrep: {
+        if (s_.prepInPlace && (s_.clip == "bbeam_jumpup_rftfwd" || s_.clip == "bbeam_jumpfwd_rftfwd")) { // off a balance beam (startBeamJump)
+            advanceClip(dt);
+            if (!clipDone()) break;
+            const bool up = s_.clip == "bbeam_jumpup_rftfwd";
+            s_.state = State::Jump;
+            s_.flight = 0;
+            s_.fallStartZ = s_.pos.z;
+            s_.jumpQuery = up ? 2 : 1;
+            if (up) {
+                s_.vel = vec3(0, 0, kBeamJumpUpVz);
+                s_.jumpAimed = true; // no wall jump (the straight-up queries carry the flag)
+                play("bbeam_jump_vertical_stage2", false);
+            } else {
+                s_.vel = forward() * t_.runJumpSpeed + vec3(0, 0, t_.runJumpVz);
+                const vec3 launch = s_.vel;
+                assistJump();
+                s_.jumpAimed = s_.vel != launch;
+                play("NG_InAir_Feet_Forward_stage1", false);
+            }
+            break;
+        }
         // Standing (S248, ng_standing_jump) and running (S280 / S281, ng_running_jump_forwards): the take-off clip from
         // where its request starts it (clipBlend) to its end = 10 and 2 frames; the stick jump: Tuning::stickJumpFrames.
         const bool running = s_.runJump;
@@ -4296,7 +4333,40 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
 // starting there takes over, a floor beyond is stepped onto, else she stops. Jump = standing jump (assisted
 // back onto the beam), drop = falls off to her right [I]. The stick held across the beam tips her into the
 // about-to-fall state (beamAboutFall), which can end in a fall off it (startBeamFall).
-void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
+// Jump on the beam (chart S921 / S895 / S896 T1539 .. T1542, T1541 [O chart]): the stick neutral, or along with the beam's end near (the
+// lookahead's end bit, T1539), bbeam_jumpup_rftfwd (request 178, 0.4 s) then straight up at 1611.8 (S914 -> S295, Wine s19_sprint /
+// b20_jump_along); the stick otherwise (not back: T1540 needs !MoveDir 411, the stick back does nothing) turns her to the stick at once and plays
+// bbeam_jumpfwd_rftfwd (request 179, 0.267 s), then the running jump's 1275.9 up with the jump assist's aim at a beam / landing line within
+// reach (Wine s19_jump_walk: launch (-10.8, -1921.2, 1276), landing on the beam 952 on) [O-runtime]. Without a target the horizontal speed is the
+// running jump's 1974.9 [I]. JumpPrep launches it when the clip ends. false: no jump (stick back).
+bool Player::startBeamJump(vec2 move, float remain) {
+    const bool stick = glm::length(move) > 0.1f;
+    const vec2 dir = segDir(col_.markup[size_t(s_.ledge)], s_.ledgeSeg) * s_.ledgeSide;
+    const float along = stick ? glm::dot(glm::normalize(move), dir) : 0.0f;
+    if (stick && along < -0.5f) return false;
+    const bool up = !stick || (along > 0.5f && remain < kBeamStopDist);
+    s_.balance = {};
+    s_.ledge = -1;
+    s_.runJump = false;
+    s_.state = State::JumpPrep;
+    s_.prepTime = 0, s_.prepInPlace = true;
+    if (!up) s_.yaw = yawOf(move);
+    play(up ? "bbeam_jumpup_rftfwd" : "bbeam_jumpfwd_rftfwd", false);
+    return true;
+}
+
+// Something takes her on from the beam's end e walking along d: another beam ending within 60, or a standable floor 80 beyond.
+bool Player::beamContinues(vec3 e, vec2 d) const {
+    for (size_t j = 0; j < col_.markup.size(); ++j) {
+        const auto& o = col_.markup[j];
+        if (o.type != 14 || int(j) == s_.ledge || o.points.size() < 2) continue;
+        if (glm::distance(o.points.front(), e) <= 60.0f || glm::distance(o.points.back(), e) <= 60.0f) return true;
+    }
+    const auto g = col_.groundProbe(e + vec3(d * 80.0f, t_.stepUp), t_.stepUp + t_.stepDown);
+    return g && standable(e + vec3(d * 80.0f, 0), *g);
+}
+
+void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, float dt) {
     if (beamFalling(dt)) return;
     const auto& m = col_.markup[size_t(s_.ledge)];
     if (s_.clip == "bbeam_ledgeu_climbup" && !clipDone()) { // up from the hang (tryHangToBeam): no root motion, no input
@@ -4307,28 +4377,28 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         beamAboutFall(move, jumpPressed, dt);
         return;
     }
-    if (jumpPressed) {
-        s_.balance = {};
-        s_.ledge = -1;
-        s_.runJump = false;
-        s_.state = State::JumpPrep;
-        s_.prepTime = 0, s_.prepInPlace = true;
-        play("ng_standing_jump", false);
-        return;
-    }
+    if (jumpPressed && startBeamJump(move, beamRemaining(m, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide))) return;
     if (dropPressed) {
-        // Crouch on the beam (tru.exe under Wine, l3_chapel beam 1031, openunderworld-work/w2/Sweep19Upright s19_crouch_*): standing or
-        // with the stick across, bbeam_drop_right (request 166, 0.367 s; to her right, no ledge there: its _no_ledge mix), then the
-        // fall; with the stick along her facing bbeam_somersault_forward (S942 / request 161: 464 units on, 1.2 s, the fall after)
-        // [O]. Stick back: S939 bbeam_turn180_to_Somersault, and a ledge beside the beam (S900 / S902 catch boxes) are not ported [I].
+        // Crouch on the beam (tru.exe under Wine, l3_chapel beam 1031, openunderworld-work/w2/Sweep19Upright s19_crouch_*, w2/Batch20Beam):
+        // with the stick along her facing bbeam_somersault_forward (S942 / request 161: 464 units on, 1.2 s, the fall after); otherwise the drop
+        // to her right (the stick to her right or none: S902; chart S888 T1580 / T1581 by the stick, T1573 / T1574 else the unbalanced side)
+        // with the ledge search of action 416 (PSCAF_BeamFallSearchLedge, the fall's): a ledge beside the beam is caught by
+        // bbeam_drop_right (request 166, 0.367 s, Wine crouch_idle S902 -> S527 the hang 21 ticks on), none: bbeam_drop_right_no_ledge (S901) then the fall.
+        // The stick to her left drops her to the left the same way [I: Wine stepped back (S920) instead in two takes]. Stick back during the
+        // turn (S939 bbeam_turn180_to_Somersault) is not ported [I].
         const bool fwd = glm::length(move) > 0.5f && glm::dot(glm::normalize(move), xy(forward())) > 0.5f;
+        const float acrossSide = glm::length(move) > 0.5f ? glm::dot(glm::normalize(move), vec2(forward().y, -forward().x)) : 0.0f;
         s_.regrabCooldown = 0.4f;
+        if (!fwd) {
+            startBeamFall(acrossSide < -0.5f, true);
+            return;
+        }
         s_.balance = {};
         s_.ledge = -1;
         s_.vel = vec3(0);
         s_.fallStartZ = s_.pos.z;
         s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
-        play(fwd ? "bbeam_somersault_forward" : "bbeam_drop_right_no_ledge", false);
+        play("bbeam_somersault_forward", false);
         if (const anim::Clip* c = anims_.find(s_.clip)) // the request starts past frame 0: no jump at the start
             s_.climbFrom -= rotYaw(s_.yaw, rootTranslation(*c, s_.clipTime, false) - rootTranslation(*c, 0, false));
         return;
@@ -4366,10 +4436,40 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         play("bbeam_aboutfall_center", true);
         return;
     }
+    // Sprint (chart S935 -> S932, T1655 [O chart]: the stick along, Sprint held; the walk plays the first tick, Wine s19_sprint ticks 260 / 261):
+    // bbeam_sprint (request 171, blend space with bbeam_unbalance_sprint_left / _right) at rate 0.8064 [O-runtime: the layer's rate, Wine
+    // c0 +0x50], Sprint released -> the walk (T1652). Walking and sprinting end in the wobble stand S917 (clip 159, 0.97 s) once the beam's end is
+    // within kBeamStopDist, the stick held on does not walk her further [O-runtime: Wine walked to 98.11 / 96.79 from the end (ch_beam_jump_along,
+    // b20_crouch_diag; one tick before 102.16 / 100.84) and sprinted to 98.95 (s19_sprint; 113.86 before), a walk begun inside it stops after its
+    // first tick (ch_beam_crouch_walk, 75.18); the exe's lookahead 0x7327F0 Markup_BeamHurdleLookahead is +0x9A = 48 there, the extra ~51 is
+    // not explained [I: the threshold 100]]. Only where nothing takes her on from the end (another beam, a floor): those are walked to.
+    const bool sprinting = s_.clip == "bbeam_sprint";
+    const float remain = beamRemaining(m, s_.ledgeSeg, s_.ledgeT, s_.ledgeSide);
+    if ((sprinting || s_.clip == "bbeam_walk") && along > 0.3f && remain < kBeamStopDist) {
+        const bool fwd = s_.ledgeSide > 0;
+        const vec3 e = fwd ? m.points.back() : m.points.front();
+        if (!beamContinues(e, segDir(m, fwd ? int(m.points.size()) - 2 : 0) * s_.ledgeSide)) {
+            s_.beamStopped = true;
+            play("bbeam_idle_wobble_fwd", false);
+            return;
+        }
+    }
+    if (s_.clip == "bbeam_idle_wobble_fwd" && !s_.loop && !clipDone() && (along <= 0.3f || s_.beamStopped)) {
+        advanceClip(dt);
+        return;
+    }
+    if (s_.beamStopped) {
+        play("bbeam_idle", true);
+        return;
+    }
     if (along > 0.3f) {
-        play("bbeam_walk", true);
-        s_.clipMix = std::abs(side) > 0.3f ? (side > 0 ? "bbeam_unbalance_walk_right" : "bbeam_unbalance_walk_left") : "";
-        s_.mix = s_.clipMix.empty() ? 0.0f : 1.0f;
+        if (sprint && (sprinting || s_.clip == "bbeam_walk") && std::abs(side) <= 0.5f) {
+            play("bbeam_sprint", true, kBeamSprintRate);
+        } else {
+            play("bbeam_walk", true);
+            s_.clipMix = std::abs(side) > 0.3f ? (side > 0 ? "bbeam_unbalance_walk_right" : "bbeam_unbalance_walk_left") : "";
+            s_.mix = s_.clipMix.empty() ? 0.0f : 1.0f;
+        }
     } else if (!landing) {
         play(std::abs(side) > 0.5f ? "bbeam_idle_wobble_fwd" : "bbeam_idle", true);
     }
@@ -4419,15 +4519,7 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
 void Player::beamAboutFall(vec2 move, bool jumpPressed, float dt) {
     auto& b = s_.balance;
     const BalanceTuning& k = kAboutFall;
-    if (jumpPressed) {
-        s_.balance = {};
-        s_.ledge = -1;
-        s_.runJump = false;
-        s_.state = State::JumpPrep;
-        s_.prepTime = 0, s_.prepInPlace = true;
-        play("ng_standing_jump", false);
-        return;
-    }
+    if (jumpPressed && startBeamJump(move, beamRemaining(col_.markup[size_t(s_.ledge)], s_.ledgeSeg, s_.ledgeT, s_.ledgeSide))) return;
     const float f = dt * 30.0f, mag = glm::length(move);
     b.clock += f;
     const bool grace = b.grace > 0;
@@ -4504,7 +4596,7 @@ void Player::beamAboutFall(vec2 move, bool jumpPressed, float dt) {
 // Caught: bbeam_fall_<side> (0.33 s; ends in the ledge hang pose facing the beam, the hands 146.6 in front of the root,
 // 25.6 to her side of the line and 12.9 over it [O: clip]) carries her onto the hang, then the hang idle; none:
 // bbeam_fall_<side>_no_ledge (172 aside, 458 down, facing on) then the fall.
-void Player::startBeamFall(bool left) {
+void Player::startBeamFall(bool left, bool drop) {
     const vec2 fw = xy(forward()), out = left ? vec2(-fw.y, fw.x) : vec2(fw.y, -fw.x);
     const vec3 start = s_.pos + vec3(out * kBeamFallOffset, 0), v(out * kBeamFallQueryV, kBeamFallQueryV);
     int bestLi = -1, bestSeg = 0;
@@ -4544,18 +4636,20 @@ void Player::startBeamFall(bool left) {
         s_.ledge = bestLi, s_.ledgeSeg = bestSeg, s_.ledgeT = bestT, s_.ledgeSide = bestSide, s_.polePara = false;
         const auto [hang, hangYaw] = attachPose(bestLi, bestSeg, bestT, bestSide);
         s_.climbTo = hang, s_.climbYawTo = s_.yaw + wrapAngle(hangYaw - s_.yaw);
-        play(left ? "bbeam_fall_left" : "bbeam_fall_right", false);
+        if (drop) play("bbeam_drop_right", false, 1.0f, left); // request 166 (S900 / S902 catch), the right drop mirrored for the left
+        else play(left ? "bbeam_fall_left" : "bbeam_fall_right", false);
     } else {
         s_.ledge = -1;
         s_.climbTo = s_.pos, s_.climbYawTo = s_.yaw;
-        play(left ? "bbeam_fall_left_no_ledge" : "bbeam_fall_right_no_ledge", false);
+        if (drop) play("bbeam_drop_right_no_ledge", false, 1.0f, left); // S901
+        else play(left ? "bbeam_fall_left_no_ledge" : "bbeam_fall_right_no_ledge", false);
         if (const anim::Clip* c = anims_.find(s_.clip)) // the request starts past frame 0: no jump at the start
             s_.climbFrom -= rotYaw(s_.yaw, rootTranslation(*c, s_.clipTime, false) - rootTranslation(*c, 0, false));
     }
 }
 
 bool Player::beamFalling(float dt) {
-    if (s_.clip == "bbeam_fall_left" || s_.clip == "bbeam_fall_right") {
+    if (s_.clip == "bbeam_fall_left" || s_.clip == "bbeam_fall_right" || s_.clip == "bbeam_drop_right") {
         if (warpStep(dt)) {
             s_.state = State::Hang;
             s_.savingGrab = 0;
@@ -4570,7 +4664,11 @@ bool Player::beamFalling(float dt) {
     // its root motion off the beam (no collision but the floor under her), then the fall with the clip's last speed
     const anim::Clip* c = anims_.find(s_.clip);
     advanceClip(dt);
-    const auto root = [&](double t) { return c ? rootTranslation(*c, t, false) - rootTranslation(*c, 0, false) : vec3(0); };
+    const auto root = [&](double t) {
+        vec3 r = c ? rootTranslation(*c, t, false) - rootTranslation(*c, 0, false) : vec3(0);
+        if (s_.mirror) r.x = -r.x; // a mirrored request (the drop to her left)
+        return r;
+    };
     const vec3 prev = s_.pos;
     s_.pos = s_.climbFrom + rotYaw(s_.climbYawFrom, root(s_.clipTime));
     if (prev.z > s_.pos.z) {

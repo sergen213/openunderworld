@@ -533,6 +533,7 @@ struct PlayerState {
     float prepTime = 0;   // JumpPrep: seconds since the take-off state began
     float prepRun = 0;    // JumpPrep: horizontal distance run since the running take-off began (the jump press)
     bool prepInPlace = false; // JumpPrep off a balance beam: no run-up, the stick is read when the take-off clip ends
+    bool beamStopped = false; // a beam sprint ended at the beam's end: the stick along is ignored until it is released (Wine s19_sprint: she stands there with Left held)
     bool fastAgain = false; // a press queued for the end of the playing fast move (ledge hustle, ladder_climb_up_fast)
     float pullWait = -1;  // Hang: seconds since Jump was pressed with a top to climb onto (chart S439); -1 = not waiting
     // Chimney jumps (WallJump.cpp). jumpStart: where the current jump took off (tru.exe's jump query +0x40, player state
@@ -1088,11 +1089,13 @@ private:
     void pole(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::PoleHang
     void poleFling(float dirSign = 1); // the leap off a pole once the fling clip has played; -1: backwards (pole-top jump back)
     void poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt); // State::Perch on a pole (markup 4 / 6)
-    void beam(vec2 move, bool jumpPressed, bool dropPressed, float dt);
+    void beam(vec2 move, bool jumpPressed, bool dropPressed, bool sprint, float dt);
+    bool startBeamJump(vec2 move, float remain); // the beam's jumps (false: none, the stick back)
+    bool beamContinues(vec3 e, vec2 d) const; // another beam or a floor takes her on from the beam's end e walking along d
     // Balance beam off balance (Player.cpp): the about-to-fall state's balance controller, falling off to the left / right
     // (catching a ledge on that side or not), and the falling-off clips (true while one plays).
     void beamAboutFall(vec2 move, bool jumpPressed, float dt);
-    void startBeamFall(bool left);
+    void startBeamFall(bool left, bool drop = false); // drop: Crouch on the beam (bbeam_drop_right, mirrored to the left) instead of falling off
     bool beamFalling(float dt);
     float surfaceZ() const;
     bool enterWater(); // from the ground or the air; false if not in deep enough water

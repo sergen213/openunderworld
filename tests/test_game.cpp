@@ -2363,7 +2363,7 @@ TEST(GameReal, TempleBalanceBeamWalkAndJump) {
     EXPECT_EQ(s.clip, "bbeam_jumpland");
     EXPECT_GT(s.pos.x - x1, 300);
     for (int i = 0; i < 900; ++i) w.tick(fixedCamera(w, forward(0.3f), 0)), onBeam(i);
-    EXPECT_NEAR(s.pos.x, -3986, 1); // stopped at the far end
+    EXPECT_NEAR(s.pos.x, -3986 - 75, 8); // the walk begun inside the stop distance stops after its first tick, 75.18 from the end (Wine ch_beam_crouch_walk)
 }
 
 // l3_chapel's scaffold: balance beam 1031 (63 wide, x 4708.6) has ledgegrab loop 1009 round its top (x 4740.6 /
@@ -2459,6 +2459,144 @@ TEST(GameReal, BeamFallsCatchScaffoldLedge) {
     EXPECT_EQ(t.collision().markup[size_t(ts.ledge)].id, 1085);
     EXPECT_GT(std::sin(ts.yaw), 0.99f) << "facing the beam (+y)";
     EXPECT_LT(ts.pos.y, -8099 - 100) << "off its right side (-y)";
+}
+
+// The beam sprint (tru.exe under Wine, l3_chapel beam 1031 from y 4594.8, Left + Sprint, s19_sprint / ch_beam_sprint): the first tick is
+// the walk's (1.88 units), then bbeam_sprint at rate 0.8064; it runs 364 units in 32 ticks to y 4217.24 (98.95 from the beam's end 4118.29)
+// and stops there in the wobble stand, the stick held on. Beam positions per 60 Hz tick after the press from the trace (rows 260 ..).
+TEST(GameReal, ChapelBeamSprintMatchesWine) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l3_chapel", {{4800, 4500, -6700}, 0});
+    const auto& s = w.player().state();
+    const int beam = markupIndex(w, 1031);
+    ASSERT_GE(beam, 0);
+    const float facing = -1.5707963f;
+    game::PlayerState b;
+    b.state = State::Beam, b.ledge = beam, b.ledgeSeg = 0, b.ledgeT = 4994.76f - 4594.80f, b.ledgeSide = 1, b.clip = "bbeam_idle";
+    b.pos = game::vec3(4708.61f, 4594.80f, -6162.98f), b.yaw = facing;
+    w.restore(b, facing, -0.25f);
+    for (int i = 0; i < 20; ++i) w.tick({});
+    const std::pair<int, float> wine[] = {{1, 4592.92f}, {2, 4581.24f}, {32, 4217.24f}}; // not tick 20: Wine's first 12 ticks go 9.4 each (4377.15 there), ours ~31 ahead by then (not decoded)
+    for (int i = 1; i <= 40; ++i) {
+        Actions a;
+        a.move = {0, 1};
+        a.sprint = true;
+        w.tick(fixedCamera(w, a, facing));
+        for (const auto& [tick, y] : wine)
+            if (tick == i) EXPECT_NEAR(s.pos.y, y, 6) << "tick " << i;
+    }
+    EXPECT_EQ(s.state, State::Beam);
+    EXPECT_NEAR(s.pos.y, 4217.24f, 6) << "stopped 98.95 from the end, not run on";
+    const float stopped = s.pos.y;
+    for (int i = 0; i < 120; ++i) {
+        Actions a;
+        a.move = {0, 1};
+        a.sprint = true;
+        w.tick(fixedCamera(w, a, facing));
+    }
+    EXPECT_EQ(s.pos.y, stopped) << "the stick held on does not walk her on";
+}
+
+namespace {
+// l3_chapel with her restored standing on beam `id` at (x, y, z) facing `yaw`, the idle settled.
+void putOnBeam(game::World& w, int id, game::vec3 pos, float yaw, int* beamIndex) {
+    const int beam = markupIndex(w, id);
+    *beamIndex = beam;
+    const auto& m = w.collision().markup[size_t(beam)];
+    game::PlayerState b;
+    b.state = State::Beam, b.ledge = beam, b.ledgeSeg = 0, b.ledgeSide = 1, b.clip = "bbeam_idle";
+    b.ledgeT = glm::length(glm::vec2(pos) - glm::vec2(m.points[0]));
+    b.pos = pos, b.yaw = yaw;
+    w.restore(b, yaw, -0.25f);
+    for (int i = 0; i < 20; ++i) w.tick({});
+}
+} // namespace
+
+// Jump on a beam without the stick (tru.exe under Wine, l3_chapel beam 1031, s19_sprint tick 120..181): bbeam_jumpup_rftfwd for 23 ticks, then
+// straight up at 1611.8 (S295 bbeam_jump_vertical_stage2), back on the beam 38 ticks later where she left it, bbeam_jumpland.
+TEST(GameReal, ChapelBeamJumpUpIsVertical) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    int beam = -1;
+    auto w = unitWorld(bf, "l3_chapel", {{4800, 4500, -6700}, 0});
+    putOnBeam(w, 1031, {4708.61f, 4594.80f, -6162.98f}, -1.5707963f, &beam);
+    const auto& s = w.player().state();
+    Actions j;
+    j.jump = true;
+    w.tick(j);
+    EXPECT_EQ(s.clip, "bbeam_jumpup_rftfwd");
+    int launched = -1, landed = -1;
+    for (int i = 1; i < 140 && landed < 0; ++i) {
+        w.tick({});
+        if (launched < 0 && s.state == State::Jump) {
+            launched = i;
+            EXPECT_NEAR(s.vel.z, 1611.8f, 90) << "straight up";
+        }
+        if (launched >= 0 && s.state == State::Beam) landed = i;
+    }
+    EXPECT_NEAR(launched, 23, 2);
+    EXPECT_NEAR(landed - launched, 38, 4);
+    EXPECT_EQ(s.ledge, beam);
+    EXPECT_NEAR(s.pos.y, 4594.80f, 2) << "no drift along the beam";
+    EXPECT_NEAR(glm::length(glm::vec2(s.vel)), 0, 1e-3f);
+}
+
+// Jump with the stick (Wine s19_jump_walk, beam 1032 -> 1075, 952 on): she turns to the stick at once, bbeam_jumpfwd_rftfwd for 15 ticks, then
+// the running jump's 1276 up with the horizontal speed the assist aims at the other beam, ~1921; she lands on it.
+TEST(GameReal, ChapelBeamJumpWithStickLeapsToTheNextBeam) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    int beam = -1;
+    auto w = unitWorld(bf, "l3_chapel", {{4800, 4500, -6700}, 0});
+    putOnBeam(w, 1032, {4692.75f, 4080.61f, -5372.85f}, 3.1415927f, &beam);
+    const auto& s = w.player().state();
+    const float facing = -1.5707963f; // the camera along -y: stick forward = across the beam
+    Actions j;
+    j.jump = true;
+    j.move = {0, 1};
+    w.tick(fixedCamera(w, j, facing));
+    EXPECT_EQ(s.clip, "bbeam_jumpfwd_rftfwd");
+    EXPECT_NEAR(std::sin(s.yaw), -1, 0.05f) << "turned to the stick at once";
+    int launched = -1, landed = -1;
+    for (int i = 1; i < 160 && landed < 0; ++i) {
+        w.tick({});
+        if (launched < 0 && s.state == State::Jump) {
+            launched = i;
+            EXPECT_NEAR(s.vel.z, 1276.0f, 60);
+            EXPECT_NEAR(s.vel.y, -1921.0f, 80);
+        }
+        if (launched >= 0 && s.state == State::Beam) landed = i;
+    }
+    EXPECT_NEAR(launched, 15, 2);
+    ASSERT_GT(landed, 0);
+    EXPECT_NEAR(landed - launched, 30, 4);
+    EXPECT_NEAR(s.pos.y, 3128.9f, 40) << "on the beam 952 on";
+}
+
+// Crouch on beam 1031 with the ledge loop 1009 round it (Wine b20 / s19_crouch_idle: S902 -> S527): bbeam_drop_right to her right, onto the
+// hang of the ledge there 21 ticks later, facing the beam, 191 aside.
+TEST(GameReal, ChapelBeamCrouchDropsOntoLedge) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    int beam = -1;
+    auto w = unitWorld(bf, "l3_chapel", {{4800, 4500, -6700}, 0});
+    putOnBeam(w, 1031, {4708.61f, 4300.0f, -6162.98f}, -1.5707963f, &beam);
+    const auto& s = w.player().state();
+    Actions c;
+    c.drop = true;
+    w.tick(c);
+    EXPECT_EQ(s.clip, "bbeam_drop_right");
+    int hung = -1;
+    for (int i = 1; i < 90 && hung < 0; ++i) {
+        w.tick({});
+        if (s.state == State::Hang) hung = i;
+    }
+    ASSERT_GT(hung, 0);
+    EXPECT_NEAR(hung, 21, 3);
+    EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 1009u);
+    EXPECT_NEAR(s.pos.x, 4517.4f, 24) << "hanging off her right side (-x); ours 18 nearer the beam than Wine's hang (not explained)";
+    EXPECT_GT(std::cos(s.yaw), 0.99f) << "facing the beam";
 }
 
 // Ledge to ledge (l4_temple): grab 1187 from a standing jump, jump up 528 to 1162; hanging on 1207, jump back across

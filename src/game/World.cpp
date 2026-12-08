@@ -159,9 +159,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"slope_transitionto", 8, 10}, {"slope_landfront", 3, 3}, {"slope_slide_stumble_off", 2, 1}, // requests 1491 / 1488 / 1492
         {"slope_slide_off_to_ledgeb", 3, 3}, // request 1480
         {"bbeam_idle_wobble_fwd", 3, 3}, // request 158
+        {"bbeam_sprint", 5, 0}, // request 171: Wine starts the beam sprint / jumps / drop at frame 0 (clip time 50 units after the first tick)
+        {"bbeam_jumpup_rftfwd", 5, 0}, {"bbeam_jumpfwd_rftfwd", 2, 0}, {"bbeam_jump_vertical_stage2", 2, 2}, // requests 178 / 179 / 195
         // off balance (Player::beamAboutFall / startBeamFall): requests 177, 187 / 190, 186 / 188
         {"bbeam_aboutfall_center", 6, 6}, {"bbeam_fall_left", 5, 2}, {"bbeam_fall_right", 5, 2},
-        {"bbeam_fall_left_no_ledge", 5, 2}, {"bbeam_fall_right_no_ledge", 5, 2}, {"bbeam_drop_right_no_ledge", 5, 5}, // request 164
+        {"bbeam_fall_left_no_ledge", 5, 2}, {"bbeam_fall_right_no_ledge", 5, 2}, {"bbeam_drop_right_no_ledge", 5, 5}, {"bbeam_drop_right", 5, 0}, // requests 164 / 166
         // poles: requests 194, 1337, 1351 / 1350 / 1352 / 1349, 1338 / 1343 / 1340 / 1341, 1309, 1333 / 1332 / 1331, 1330,
         // 1329, 1361 / 1362
         {"hpole_IdleHangPara", 4, 4}, {"Hpole_para_attach_S", 1, 1}, {"Hpole_PerptoPara", 6, 6}, {"Hpole_ParatoPerp", 3, 3},
@@ -332,8 +334,10 @@ const std::vector<std::string_view> kLaraClipNames = {
     "bbeam_walk", "bbeam_idle", "bbeam_walk_attach", "bbeam_jumpland", "bbeam_walk_turn180", "drop_to_ledgeb",
     "bbeam_ledgeu_climbup", "ledgeb_jumpuptocrouch", "bbeam_flip_foward", // from the hang by its clearance (Player.cpp State::Hang)
     "bbeam_unbalance_walk_left", "bbeam_unbalance_walk_right", "bbeam_idle_wobble_fwd", // off balance (Player::beam)
+    "bbeam_sprint", "bbeam_unbalance_sprint_left", "bbeam_unbalance_sprint_right", // the beam sprint (request 171)
+    "bbeam_jumpup_rftfwd", "bbeam_jumpfwd_rftfwd", "bbeam_jump_vertical_stage2", // the beam jumps (requests 178 / 179 / 195)
     "bbeam_aboutfall_center", "bbeam_aboutfall_left", "bbeam_aboutfall_right", "bbeam_fall_left", "bbeam_fall_right",
-    "bbeam_fall_left_no_ledge", "bbeam_fall_right_no_ledge", "bbeam_drop_right_no_ledge", // about to fall, falling off (Player::beamAboutFall)
+    "bbeam_fall_left_no_ledge", "bbeam_fall_right_no_ledge", "bbeam_drop_right_no_ledge", "bbeam_drop_right", // about to fall, falling off (Player::beamAboutFall)
     "ledgeb_jump_up", "ledgeb_jump_back", "ledgeb_jump_right", "ledgeb_attach_U", "ledgeb_attach_S", "ledgeb_attach_F",
     // leaning into a hang jump (Player.cpp State::Hang)
     "ledgeb_idle_to_jump_up_antic", "ledgeb_jump_up_antic", "ledgeb_jump_up_antic_to_idle", "ledgeb_idle_to_jump_right_antic",
