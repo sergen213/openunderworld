@@ -984,7 +984,7 @@ cdc::UIVec2TimeLine	00851f90	4	0	0	cdc::UITimeline<class cdc::Vector2>
 cdc::UIVec3TimeLine	00851fa4	4	0	0	cdc::UITimeline<class cdc::Vector3>
 cdc::UIWidgetBase	00851fd4	63	5	1	
 cdc::VoiceBuffer	00851590	2	1	0	cdc::RingBuffer;cdc::DebugRingBuffer;cdc::IRingBuffer;cdc::DebugIRingBuffer
-cdc::WaveSection	00850d2c	23	4	1	cdc::IWaveSection;ResolveSection
+cdc::WaveSection	00850d2c	23	3	1	cdc::IWaveSection;ResolveSection
 df::IMenuManager	0086168c	2	0	0	
 std::bad_exception	00874d38	2	0	0	std::exception
 std::exception	00877668	2	0	0	

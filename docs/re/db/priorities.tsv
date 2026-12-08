@@ -7,72 +7,72 @@ rank	entry	size	callers	callees	depth	root_area	score	ghidra_name	rtti_class	str
 6	006cb060	2024	5	28	1	game	4957.8	Gear_HandleEvent_guess		4	IS NOT
 7	00500cd0	6105	1	7	4	script	4933.6	Script_unk_500CD0		0	
 8	0046a1d0	2443	5	6	2	collision	4787.3	Collision_SphereVsTriangle		0	
-9	004954c0	3363	2	10	2	game	4659.9	PhysProxy_ResolveMovement_guess		0	
-10	005b0f60	1196	22	8	2	script	4588.7	cdc__UIMenuBoolItem::UIMenuBoolItem		0	
-11	0049bf70	1710	6	0	1	render	4524.2	Render_MatrixInverse		0	
-12	005b0110	694	59	6	2	script	4300.6	UISlider::UISlider		0	
-13	004ed7c0	1753	5	8	1	collision	4294.0	PhysShape_UpdateWorldTransformAndBounds_guess		0	
-14	0053d3f0	3003	2	10	2	fx	4161.1	FX_unk_53D3F0		1	PCSurface@cdc@@
-15	004c9410	3115	3	9	3	script	4153.3	UIMenu_BuildWidgetsVariantB		0	
-16	005b0890	515	64	9	1	script	4152.1	UIText::UIText		0	
-17	00532f30	3579	1	13	2	fx	4049.2	FX_unk_532F30		0	
-18	0074a1c0	1804	4	9	1	game	4033.9	Player_TestMarkupAttachClearance_guess		0	
-19	006615a0	2353	3	19	2	game	3764.8	Ground_unk_6615A0		2	ground old
-20	0056dfd0	3249	3	21	4	script	3713.1	Script_unk_56DFD0		0	
-21	005dc170	2553	1	17	1	game	3610.5	Instance_unk_Attachment_5DC170		2	attachment
-22	004cb0c0	3122	2	9	3	script	3605.0	UIMenu_BuildWidgetsVariantC		0	
-23	00726690	2500	1	8	1	game	3535.5	FreeClimb_ScoreCandidate_guess		0	
-24	004c8760	3058	2	9	3	script	3531.1	UIMenu_BuildWidgetsVariantA		0	
-25	0054a510	2478	1	9	1	fx	3504.4	FX_unk_54A510		0	
-26	005ada20	926	13	1	1	script	3464.8	cdc__UIWidgetBase::CopyProperties_guess	cdc::UIPDAMapWidget|cdc::UIWidgetBase	0	
-27	0056ff40	2444	1	7	1	formats	3456.3	SceneCell_InitFromData_guess		0	
-28	00533d30	2407	1	17	1	fx	3404.0	Fx_unk_533D30		0	
-29	005ea630	2351	1	8	1	collision	3324.8	Collision_unk_5EA630		0	
-30	00572db0	1028	15	6	2	script	3289.6	SceneLight_UpdateBounds_guess		0	
-31	005689e0	2796	2	16	3	script	3228.5	Script_unk_5689E0		0	
-32	007b6d00	3174	0	2	1	script	3174.0	NsUIScreen_ScriptType::RegisterNatives	NsUIScreen_ScriptType	0	
-33	005aedb0	482	63	10	2	script	3084.8	cdc__UIDebugText::UIDebugText		0	
-34	00447130	2699	1	15	2	formats	3053.6	Formats_unk_447130		0	
-35	005af760	519	53	6	2	script	3051.1	cdc__UIMeter::UIMeter		0	
-36	0056ec90	4269	1	18	5	script	3018.6	Script_unk_56EC90		0	
-37	004e9610	718	16	1	1	game	2960.4	Physics_RemoveBodyJointsAndContacts_guess		0	
-38	004ca460	3138	1	9	3	script	2958.5	Script_BuildUIGroupFromDataA_guess		0	
-39	00445ba0	3093	1	21	3	script	2916.1	Script_unk_445BA0		0	
-40	005b0b70	486	55	7	2	script	2909.5	cdc__UITextEntry::UITextEntry		1	
-41	004cbd30	3074	1	9	3	script	2898.2	Script_BuildUIGroupFromDataB_guess		0	
-42	00773540	1280	4	3	1	render	2862.2	Render_DrawFullscreenQuad_guess		0	
-43	00635150	1260	4	3	1	game	2817.4	Script_unk_635150		0	
-44	005b8100	1736	3	15	2	formats	2777.6	INSTANCE_BuildMatrices		0	
-45	005e6d40	1583	2	13	1	game	2741.8	CombatCamera::Update_guess	CombatCamera	0	
-46	0066bcc0	1208	7	23	2	script	2733.4	Script_unk_66BCC0		0	
-47	005d1cd0	1578	2	21	1	scene	2733.2	Scene_LoadUnit		2	Loaded unit: %s\n
-48	00549ef0	1561	2	10	1	fx	2703.7	Fx_unk_549EF0		0	
-49	005a3960	697	14	8	1	script	2699.5	cdc__UIWidgetBase::VSlot46_unk	cdc::ScriptUIScreen|cdc::UIBitmap|cdc::UIButton|...	0	
-50	0049d720	307	73	1	1	game	2640.9	Quat_FromMatrix		0	
-51	00567620	935	11	13	2	script	2591.1	SceneEntity_UpdateBounds_guess		0	
-52	005f53b0	1594	3	7	2	game	2550.4	Game_unk_5F53B0		0	
-53	004de560	1801	1	1	1	game	2547.0	Physics_unk_4DE560		0	
-54	005088a0	2216	1	23	2	render	2507.1	Render_CreateTextureObject_guess		0	
-55	00409970	1188	9	2	3	game	2504.5	bfx_NavPoly_ClosestPointToPoint		0	
-56	00518970	1113	4	9	1	fx	2488.7	Fx_DrawQuad_guess		0	
-57	0049b650	292	70	0	1	cine	2460.4	Matrix_Multiply4x4_guess		0	
-58	006b25f0	1737	1	12	1	game	2456.5	GrappleRope_TestSegmentCollision_guess		0	
-59	005ebd90	1408	2	3	1	game	2438.7	Game_unk_5EBD90		0	
-60	005afae0	469	41	4	2	script	2431.6	cdc__UINGAPoly::UINGAPoly		0	
-61	0059f9d0	2431	0	4	1	script	2431.0	cdc__UISlider::Method33	cdc::UISlider	0	
-62	007020e0	831	7	4	1	game	2350.4	Camera_ProjectPointToScreenVisible_guess		0	
-63	006a5dd0	497	21	5	1	game	2331.1	Instance_TriggerAnimFXEvents_guess		0	
-64	00540510	1638	1	12	1	fx	2316.5	Particle_CollideSegment_guess		0	
-65	00464b40	2045	1	6	2	game	2313.7	Collision_BoxBoxComputeContacts_guess		0	
-66	005a3030	1146	3	9	1	script	2292.0	cdc__UIModel::Method46	cdc::UIModel	0	
-67	005f3540	1145	3	14	1	game	2290.0	FUN_005f3540		0	
-68	005b1490	584	23	6	2	script	2288.8	cdc__UIMenuEnumItem::UIMenuEnumItem		0	
-69	0074d390	1142	3	15	1	game	2284.0	Jump_ComputeMarkupFacingSide_guess		0	
-70	0047be90	1964	2	5	3	collision	2267.8	Collision_GeomSupportOverlapTest_guess		0	
-71	006b7710	2278	2	30	4	physics	2254.6	PhysMultibody_CreateJoint		0	
-72	005a2660	1119	3	5	1	script	2238.0	cdc__UIWidgetBase::HitTest_guess	cdc::ScriptUIScreen|cdc::UIBitmap|cdc::UIButton|...	0	
-73	005b7720	2235	0	8	1	formats	2235.0	cdc__InstanceDrawable::Draw_guess	MonitorDrawable|cdc::InstanceDrawable	0	
-74	00698cb0	1288	2	20	1	game	2230.9	Rope_CollectBodyHits_guess		0	
+9	005b0f60	1196	22	8	2	script	4588.7	cdc__UIMenuBoolItem::UIMenuBoolItem		0	
+10	0049bf70	1710	6	0	1	render	4524.2	Render_MatrixInverse		0	
+11	005b0110	694	59	6	2	script	4300.6	UISlider::UISlider		0	
+12	004ed7c0	1753	5	8	1	collision	4294.0	PhysShape_UpdateWorldTransformAndBounds_guess		0	
+13	0053d3f0	3003	2	10	2	fx	4161.1	FX_unk_53D3F0		1	PCSurface@cdc@@
+14	004c9410	3115	3	9	3	script	4153.3	UIMenu_BuildWidgetsVariantB		0	
+15	005b0890	515	64	9	1	script	4152.1	UIText::UIText		0	
+16	00532f30	3579	1	13	2	fx	4049.2	FX_unk_532F30		0	
+17	0074a1c0	1804	4	9	1	game	4033.9	Player_TestMarkupAttachClearance_guess		0	
+18	006615a0	2353	3	19	2	game	3764.8	Ground_unk_6615A0		2	ground old
+19	0056dfd0	3249	3	21	4	script	3713.1	Script_unk_56DFD0		0	
+20	005dc170	2553	1	17	1	game	3610.5	Instance_unk_Attachment_5DC170		2	attachment
+21	004cb0c0	3122	2	9	3	script	3605.0	UIMenu_BuildWidgetsVariantC		0	
+22	004c8760	3058	2	9	3	script	3531.1	UIMenu_BuildWidgetsVariantA		0	
+23	0054a510	2478	1	9	1	fx	3504.4	FX_unk_54A510		0	
+24	005ada20	926	13	1	1	script	3464.8	cdc__UIWidgetBase::CopyProperties_guess	cdc::UIPDAMapWidget|cdc::UIWidgetBase	0	
+25	0056ff40	2444	1	7	1	formats	3456.3	SceneCell_InitFromData_guess		0	
+26	00533d30	2407	1	17	1	fx	3404.0	Fx_unk_533D30		0	
+27	005ea630	2351	1	8	1	collision	3324.8	Collision_unk_5EA630		0	
+28	00572db0	1028	15	6	2	script	3289.6	SceneLight_UpdateBounds_guess		0	
+29	005689e0	2796	2	16	3	script	3228.5	Script_unk_5689E0		0	
+30	007b6d00	3174	0	2	1	script	3174.0	NsUIScreen_ScriptType::RegisterNatives	NsUIScreen_ScriptType	0	
+31	005aedb0	482	63	10	2	script	3084.8	cdc__UIDebugText::UIDebugText		0	
+32	00447130	2699	1	15	2	formats	3053.6	Formats_unk_447130		0	
+33	005af760	519	53	6	2	script	3051.1	cdc__UIMeter::UIMeter		0	
+34	0056ec90	4269	1	18	5	script	3018.6	Script_unk_56EC90		0	
+35	004e9610	718	16	1	1	game	2960.4	Physics_RemoveBodyJointsAndContacts_guess		0	
+36	004ca460	3138	1	9	3	script	2958.5	Script_BuildUIGroupFromDataA_guess		0	
+37	00445ba0	3093	1	21	3	script	2916.1	Script_unk_445BA0		0	
+38	005b0b70	486	55	7	2	script	2909.5	cdc__UITextEntry::UITextEntry		1	
+39	004cbd30	3074	1	9	3	script	2898.2	Script_BuildUIGroupFromDataB_guess		0	
+40	00773540	1280	4	3	1	render	2862.2	Render_DrawFullscreenQuad_guess		0	
+41	00635150	1260	4	3	1	game	2817.4	Script_unk_635150		0	
+42	005b8100	1736	3	15	2	formats	2777.6	INSTANCE_BuildMatrices		0	
+43	005e6d40	1583	2	13	1	game	2741.8	CombatCamera::Update_guess	CombatCamera	0	
+44	0066bcc0	1208	7	23	2	script	2733.4	Script_unk_66BCC0		0	
+45	005d1cd0	1578	2	21	1	scene	2733.2	Scene_LoadUnit		2	Loaded unit: %s\n
+46	00549ef0	1561	2	10	1	fx	2703.7	Fx_unk_549EF0		0	
+47	005a3960	697	14	8	1	script	2699.5	cdc__UIWidgetBase::VSlot46_unk	cdc::ScriptUIScreen|cdc::UIBitmap|cdc::UIButton|...	0	
+48	004714d0	1919	2	12	2	game	2659.0	Physics_CollideShapeVsMesh_guess		0	
+49	0049d720	307	73	1	1	game	2640.9	Quat_FromMatrix		0	
+50	00567620	935	11	13	2	script	2591.1	SceneEntity_UpdateBounds_guess		0	
+51	005f53b0	1594	3	7	2	game	2550.4	Game_unk_5F53B0		0	
+52	004de560	1801	1	1	1	game	2547.0	Physics_unk_4DE560		0	
+53	005088a0	2216	1	23	2	render	2507.1	Render_CreateTextureObject_guess		0	
+54	00409970	1188	9	2	3	game	2504.5	bfx_NavPoly_ClosestPointToPoint		0	
+55	00518970	1113	4	9	1	fx	2488.7	Fx_DrawQuad_guess		0	
+56	0049b650	292	70	0	1	cine	2460.4	Matrix_Multiply4x4_guess		0	
+57	006b25f0	1737	1	12	1	game	2456.5	GrappleRope_TestSegmentCollision_guess		0	
+58	005ebd90	1408	2	3	1	game	2438.7	Game_unk_5EBD90		0	
+59	005afae0	469	41	4	2	script	2431.6	cdc__UINGAPoly::UINGAPoly		0	
+60	0059f9d0	2431	0	4	1	script	2431.0	cdc__UISlider::Method33	cdc::UISlider	0	
+61	007020e0	831	7	4	1	game	2350.4	Camera_ProjectPointToScreenVisible_guess		0	
+62	006a5dd0	497	21	5	1	game	2331.1	Instance_TriggerAnimFXEvents_guess		0	
+63	00540510	1638	1	12	1	fx	2316.5	Particle_CollideSegment_guess		0	
+64	00464b40	2045	1	6	2	game	2313.7	Collision_BoxBoxComputeContacts_guess		0	
+65	005a3030	1146	3	9	1	script	2292.0	cdc__UIModel::Method46	cdc::UIModel	0	
+66	005f3540	1145	3	14	1	game	2290.0	FUN_005f3540		0	
+67	005b1490	584	23	6	2	script	2288.8	cdc__UIMenuEnumItem::UIMenuEnumItem		0	
+68	0074d390	1142	3	15	1	game	2284.0	Jump_ComputeMarkupFacingSide_guess		0	
+69	0047be90	1964	2	5	3	collision	2267.8	Collision_GeomSupportOverlapTest_guess		0	
+70	006b7710	2278	2	30	4	physics	2254.6	PhysMultibody_CreateJoint		0	
+71	005a2660	1119	3	5	1	script	2238.0	cdc__UIWidgetBase::HitTest_guess	cdc::ScriptUIScreen|cdc::UIBitmap|cdc::UIButton|...	0	
+72	005b7720	2235	0	8	1	formats	2235.0	cdc__InstanceDrawable::Draw_guess	MonitorDrawable|cdc::InstanceDrawable	0	
+73	00698cb0	1288	2	20	1	game	2230.9	Rope_CollectBodyHits_guess		0	
+74	00469720	2732	1	10	4	game	2207.8	Collision_BoxVsTriangle_guess		0	
 75	007128e0	1911	2	18	3	game	2206.6	Targeting_CompareTargets_guess		0	
 76	007b5490	2200	0	2	1	script	2200.0	NsLaraBase_ScriptType::RegisterNatives_guess	NsLaraBase_ScriptType	0	
 77	00653bb0	319	46	4	1	game	2187.0	EnemyTarget_GetPosition_guess		0	
@@ -114,88 +114,88 @@ rank	entry	size	callers	callees	depth	root_area	score	ghidra_name	rtti_class	str
 113	0059ee70	1905	0	4	1	script	1905.0	cdc__UIScrollbar::Draw	cdc::UIScrollbar	0	
 114	00574ee0	602	9	1	1	script	1903.7	ScriptType_CopyFrom		0	
 115	005e14d0	1680	1	7	2	game	1900.7	FUN_005e14d0		0	
-116	004714d0	1919	2	12	4	game	1899.3	Physics_CollideShapeVsMesh_guess		0	
-117	006bf0f0	1669	1	11	2	game	1888.3	Vehicle_BuildWheelSegmentMatrices_guess		0	
-118	00517e80	1335	1	11	1	render	1888.0	PCRender_BlurDownsampleBlend_guess		0	
-119	004c4e50	894	9	0	3	script	1884.7	FUN_004c4e50		0	
-120	0071dd30	1661	1	21	2	game	1879.2	Player_FilterMessage_guess		0	
-121	005a0980	1879	0	16	1	script	1879.0	cdc__UITextEntry::Draw	cdc::UITextEntry	0	
-122	007923b0	1321	1	7	1	game	1868.2	VehicleWheel_SpawnSurfaceEffects_guess		0	
-123	0055c010	2062	4	3	7	script	1844.3	FUN_0055c010		0	
-124	00470830	1955	1	7	3	game	1843.2	Collision_CapsuleVsTriangle		0	
-125	005183c0	1302	1	11	1	render	1841.3	PCRender_BlurDownsample_guess		0	
-126	00675e70	1623	1	19	2	script	1836.2	EnemyBehavior_CircleTurn_ValidateTurnPath_guess		0	
-127	0045e7f0	1295	1	4	1	anim	1831.4	ClothCollision_ProjectParticles		0	
-128	0073e8c0	1056	2	7	1	game	1829.0	PlayerChart_Airborne_UpdateSlopeBlend_guess		0	
-129	0056a130	2581	1	14	5	script	1825.0	FUN_0056a130		0	
-130	005c27e0	1613	1	0	2	game	1824.9	FUN_005c27e0		0	
-131	0059e5b0	1816	0	4	1	script	1816.0	cdc__UIScrollbar::vt0x144	cdc::UIScrollbar	0	
-132	0043e530	2230	1	13	4	formats	1802.1	FUN_0043e530		0	
-133	006411b0	1039	2	18	1	game	1799.6	FUN_006411b0		0	
-134	0045ed20	1272	1	3	1	anim	1798.9	ClothCollision_ApplyParticleImpulses		0	
-135	00571d90	1271	1	11	1	formats	1797.5	SceneCellGroup_BuildCellEntries_guess		0	
-136	00439c20	1584	1	10	2	game	1792.1	IKSystem_Init_guess		0	
-137	005ed4a0	565	9	4	1	game	1786.7	FUN_005ed4a0		0	
-138	0058e790	2518	1	11	5	formats	1780.5	FUN_0058e790		0	
-139	004dff00	796	4	3	1	game	1779.9	PhysicsJoint_InitWithAxes		0	
-140	006814d0	1767	0	34	1	script	1767.0	EnemyState_StepToPosition::Update	EnemyState_StepToPosition	0	
-141	00716a00	1020	2	3	1	game	1766.7	PlayerSM::PlayerSM		0	
-142	0065ff60	588	8	12	1	game	1764.0	EnemyTarget_GetAimPoint_guess		0	
-143	007b4c90	1764	0	2	1	script	1764.0	NsInstance_ScriptType::RegisterNatives	NsInstance_ScriptType	0	
-144	0049c940	254	47	0	1	game	1759.8	Quat_Multiply_49C940		0	
-145	00638750	1086	3	14	2	script	1737.6	FUN_00638750		0	
-146	005b87d0	962	4	6	2	game	1720.9	FUN_005b87d0		0	
-147	0043f060	1520	1	10	2	game	1719.7	FUN_0043f060		0	
-148	004db710	1518	1	1	2	game	1717.4	PhysicsJoint_BuildConstraintJacobian_guess		0	
-149	00646e80	506	17	13	2	game	1717.4	Enemy_TurnToFaceDir		1	turn to face dir
-150	00469720	2732	1	10	6	game	1717.2	Collision_BoxVsTriangle_guess		0	
-151	00491ef0	1073	3	7	2	game	1716.8	PhysBody_ComputeEffectiveMassAtPoint_guess		0	
-152	005a5d30	1073	3	5	2	script	1716.8	UIMenuWdgt_SelectPrevEntry		0	
-153	00451280	1711	0	12	1	script	1711.0	cdc__AnimDrivenRagdollNode::GetPose	cdc::AnimDrivenRagdollNode	0	
-154	00569810	1725	2	11	4	script	1707.3	FUN_00569810		0	
-155	004ff110	1220	2	3	2	formats	1690.5	ConvexHull_InitFromPointsTransformed_guess		0	
-156	005a5900	1052	3	4	2	script	1683.2	UIMenuWdgt_SelectNextEntry		0	
-157	004e0bf0	836	3	2	1	game	1672.0	PhysicsJoint_InitWithFrame		0	
-158	0045f600	1173	1	7	1	anim	1658.9	ClothCollision_ApplyEdgeImpulses		0	
-159	007af0c0	1658	0	2	1	script	1658.0	NtUIGameData_ScriptType::RegisterNatives	NtUIGameData_ScriptType	0	
-160	004d36c0	1166	1	14	1	game	1649.0	UberObjectSection::LoadState	UberObjectSection	0	
-161	004ec530	1161	1	2	1	game	1641.9	Multibody_ComputePredictedVelocities_guess		0	
-162	00513030	1741	1	4	3	formats	1641.4	PCScene_BuildFrustumCorners_guess		0	
-163	006807b0	1640	0	36	1	script	1640.0	EnemyState_MoveToPosition::Update	EnemyState_MoveToPosition	0	
-164	006688f0	1626	0	18	1	script	1626.0	EnemyState_JumpStart::Enter	EnemyState_JumpStart	0	
-165	0050dc10	1621	0	4	1	formats	1621.0	cdc__PCRenderLight::vt0x40	cdc::PCRenderLight	0	
-166	005afee0	369	29	5	2	script	1616.9	cdc__UIScrollbar::UIScrollbar		0	
-167	00651230	825	5	11	2	script	1616.7	FUN_00651230		0	
-168	00769be0	1616	0	38	1	script	1616.0	PhysicsRollIdle::Enter	PhysicsRollIdle	2	physicsRollPivot
-169	0064af60	2284	1	18	5	script	1615.0	FUN_0064af60		0	
-170	0049b870	248	41	0	1	game	1607.2	Matrix4_MultiplyAffine		0	
-171	00563d90	796	3	5	1	formats	1592.0	FUN_00563d90		0	
-172	0065ec10	1037	6	20	4	script	1567.8	FUN_0065ec10		0	
-173	0067c950	1659	1	23	3	game	1564.1	MeleeManager_UpdateSlotPositions_guess		0	
-174	00538120	1090	1	3	1	fx	1541.5	Fx_GetRandomPointOnModelSurface_guess		0	
-175	006e5730	392	33	1	3	script	1523.8	cdc__UIPDAMapWidget::UIPDAMapWidget		0	
-176	006066c0	1076	1	5	1	game	1521.7	FUN_006066c0		0	
-177	005e5bc0	1344	1	6	2	game	1520.6	FUN_005e5bc0		0	
-178	005d5b00	1079	2	0	2	script	1495.1	FUN_005d5b00		0	
-179	004df920	745	3	3	1	game	1490.0	PhysicsJoint_InitType2		0	
-180	004d32a0	1053	1	11	1	game	1489.2	UberObjectSection::SaveState	UberObjectSection	0	
-181	0059d7b0	1489	0	3	1	script	1489.0	cdc__UIMeter::Draw	cdc::UIMeter	0	
-182	0048daf0	1052	1	7	1	game	1487.8	FUN_0048daf0		0	
-183	005e0760	382	14	3	1	game	1479.5	FUN_005e0760		0	
-184	00631220	381	14	6	1	game	1475.6	FUN_00631220		0	
-185	0044c040	442	10	1	1	formats	1465.9	DynArray64_InsertRange		0	
-186	005625e0	1550	1	8	3	script	1461.4	FUN_005625e0		0	
-187	0053ad90	1285	1	8	2	game	1453.8	FX_LaraSegmentEffect_SpawnOnTriangle_guess		0	
-188	0044a170	1282	1	3	2	script	1450.4	AnimBlendNode_ComputeWeights		0	
-189	004fd2a0	2048	1	5	5	script	1448.2	FUN_004fd2a0		0	
-190	005d0c00	603	8	10	2	script	1447.2	FUN_005d0c00		0	
-191	0062ca40	1277	1	5	2	game	1444.8	EnemyCombat::EnemyCombat		0	
-192	004d8000	832	2	15	1	game	1441.1	Uber_CreateJoint		0	
-193	0046c9d0	1772	1	6	4	game	1432.0	Broadphase_UpdateProxyBounds_guess		0	
-194	004fc2f0	1514	1	3	3	formats	1427.4	SlabSet_TestOBB_guess		0	
-195	00700940	1008	1	10	1	game	1425.5	Player_UpdateMovingFloorContact_guess		0	
-196	00474610	1007	1	4	1	script	1424.1	cdc__MSFileSystem::Update	cdc::MSFileSystem	0	
-197	00545ea0	711	3	5	1	formats	1422.0	Wind_AddSource_guess		0	
-198	0041f390	883	3	17	2	game	1412.8	bfx_BuildPolylinePath_guess		0	
-199	0045d680	1017	2	10	2	cine	1409.2	ChainCloth_Update		0	
-200	00656710	1012	2	12	2	script	1402.3	FUN_00656710		0	
+116	006bf0f0	1669	1	11	2	game	1888.3	Vehicle_BuildWheelSegmentMatrices_guess		0	
+117	00517e80	1335	1	11	1	render	1888.0	PCRender_BlurDownsampleBlend_guess		0	
+118	004c4e50	894	9	0	3	script	1884.7	FUN_004c4e50		0	
+119	0071dd30	1661	1	21	2	game	1879.2	Player_FilterMessage_guess		0	
+120	005a0980	1879	0	16	1	script	1879.0	cdc__UITextEntry::Draw	cdc::UITextEntry	0	
+121	007923b0	1321	1	7	1	game	1868.2	VehicleWheel_SpawnSurfaceEffects_guess		0	
+122	0055c010	2062	4	3	7	script	1844.3	FUN_0055c010		0	
+123	005183c0	1302	1	11	1	render	1841.3	PCRender_BlurDownsample_guess		0	
+124	00675e70	1623	1	19	2	script	1836.2	EnemyBehavior_CircleTurn_ValidateTurnPath_guess		0	
+125	0045e7f0	1295	1	4	1	anim	1831.4	ClothCollision_ProjectParticles		0	
+126	0073e8c0	1056	2	7	1	game	1829.0	PlayerChart_Airborne_UpdateSlopeBlend_guess		0	
+127	0056a130	2581	1	14	5	script	1825.0	FUN_0056a130		0	
+128	005c27e0	1613	1	0	2	game	1824.9	FUN_005c27e0		0	
+129	0059e5b0	1816	0	4	1	script	1816.0	cdc__UIScrollbar::vt0x144	cdc::UIScrollbar	0	
+130	0043e530	2230	1	13	4	formats	1802.1	FUN_0043e530		0	
+131	006411b0	1039	2	18	1	game	1799.6	FUN_006411b0		0	
+132	0045ed20	1272	1	3	1	anim	1798.9	ClothCollision_ApplyParticleImpulses		0	
+133	00571d90	1271	1	11	1	formats	1797.5	SceneCellGroup_BuildCellEntries_guess		0	
+134	00439c20	1584	1	10	2	game	1792.1	IKSystem_Init_guess		0	
+135	005ed4a0	565	9	4	1	game	1786.7	FUN_005ed4a0		0	
+136	0058e790	2518	1	11	5	formats	1780.5	FUN_0058e790		0	
+137	004dff00	796	4	3	1	game	1779.9	PhysicsJoint_InitWithAxes		0	
+138	006814d0	1767	0	34	1	script	1767.0	EnemyState_StepToPosition::Update	EnemyState_StepToPosition	0	
+139	00716a00	1020	2	3	1	game	1766.7	PlayerSM::PlayerSM		0	
+140	0065ff60	588	8	12	1	game	1764.0	EnemyTarget_GetAimPoint_guess		0	
+141	007b4c90	1764	0	2	1	script	1764.0	NsInstance_ScriptType::RegisterNatives	NsInstance_ScriptType	0	
+142	0049c940	254	47	0	1	game	1759.8	Quat_Multiply_49C940		0	
+143	00638750	1086	3	14	2	script	1737.6	FUN_00638750		0	
+144	005b87d0	962	4	6	2	game	1720.9	FUN_005b87d0		0	
+145	0043f060	1520	1	10	2	game	1719.7	FUN_0043f060		0	
+146	004db710	1518	1	1	2	game	1717.4	PhysicsJoint_BuildConstraintJacobian_guess		0	
+147	00646e80	506	17	13	2	game	1717.4	Enemy_TurnToFaceDir		1	turn to face dir
+148	00491ef0	1073	3	7	2	game	1716.8	PhysBody_ComputeEffectiveMassAtPoint_guess		0	
+149	005a5d30	1073	3	5	2	script	1716.8	UIMenuWdgt_SelectPrevEntry		0	
+150	00451280	1711	0	12	1	script	1711.0	cdc__AnimDrivenRagdollNode::GetPose	cdc::AnimDrivenRagdollNode	0	
+151	00569810	1725	2	11	4	script	1707.3	FUN_00569810		0	
+152	004ff110	1220	2	3	2	formats	1690.5	ConvexHull_InitFromPointsTransformed_guess		0	
+153	005a5900	1052	3	4	2	script	1683.2	UIMenuWdgt_SelectNextEntry		0	
+154	004e0bf0	836	3	2	1	game	1672.0	PhysicsJoint_InitWithFrame		0	
+155	0045f600	1173	1	7	1	anim	1658.9	ClothCollision_ApplyEdgeImpulses		0	
+156	007af0c0	1658	0	2	1	script	1658.0	NtUIGameData_ScriptType::RegisterNatives	NtUIGameData_ScriptType	0	
+157	004d36c0	1166	1	14	1	game	1649.0	UberObjectSection::LoadState	UberObjectSection	0	
+158	004ec530	1161	1	2	1	game	1641.9	Multibody_ComputePredictedVelocities_guess		0	
+159	00513030	1741	1	4	3	formats	1641.4	PCScene_BuildFrustumCorners_guess		0	
+160	006807b0	1640	0	36	1	script	1640.0	EnemyState_MoveToPosition::Update	EnemyState_MoveToPosition	0	
+161	006688f0	1626	0	18	1	script	1626.0	EnemyState_JumpStart::Enter	EnemyState_JumpStart	0	
+162	0050dc10	1621	0	4	1	formats	1621.0	cdc__PCRenderLight::vt0x40	cdc::PCRenderLight	0	
+163	005afee0	369	29	5	2	script	1616.9	cdc__UIScrollbar::UIScrollbar		0	
+164	00651230	825	5	11	2	script	1616.7	FUN_00651230		0	
+165	00769be0	1616	0	38	1	script	1616.0	PhysicsRollIdle::Enter	PhysicsRollIdle	2	physicsRollPivot
+166	0064af60	2284	1	18	5	script	1615.0	FUN_0064af60		0	
+167	0049b870	248	41	0	1	game	1607.2	Matrix4_MultiplyAffine		0	
+168	00563d90	796	3	5	1	formats	1592.0	FUN_00563d90		0	
+169	0065ec10	1037	6	20	4	script	1567.8	FUN_0065ec10		0	
+170	0067c950	1659	1	23	3	game	1564.1	MeleeManager_UpdateSlotPositions_guess		0	
+171	00538120	1090	1	3	1	fx	1541.5	Fx_GetRandomPointOnModelSurface_guess		0	
+172	006e5730	392	33	1	3	script	1523.8	cdc__UIPDAMapWidget::UIPDAMapWidget		0	
+173	006066c0	1076	1	5	1	game	1521.7	FUN_006066c0		0	
+174	005e5bc0	1344	1	6	2	game	1520.6	FUN_005e5bc0		0	
+175	005d5b00	1079	2	0	2	script	1495.1	FUN_005d5b00		0	
+176	004df920	745	3	3	1	game	1490.0	PhysicsJoint_InitType2		0	
+177	004d32a0	1053	1	11	1	game	1489.2	UberObjectSection::SaveState	UberObjectSection	0	
+178	0059d7b0	1489	0	3	1	script	1489.0	cdc__UIMeter::Draw	cdc::UIMeter	0	
+179	0048daf0	1052	1	7	1	game	1487.8	FUN_0048daf0		0	
+180	005e0760	382	14	3	1	game	1479.5	FUN_005e0760		0	
+181	00631220	381	14	6	1	game	1475.6	FUN_00631220		0	
+182	0044c040	442	10	1	1	formats	1465.9	DynArray64_InsertRange		0	
+183	005625e0	1550	1	8	3	script	1461.4	FUN_005625e0		0	
+184	0053ad90	1285	1	8	2	game	1453.8	FX_LaraSegmentEffect_SpawnOnTriangle_guess		0	
+185	0044a170	1282	1	3	2	script	1450.4	AnimBlendNode_ComputeWeights		0	
+186	004fd2a0	2048	1	5	5	script	1448.2	FUN_004fd2a0		0	
+187	005d0c00	603	8	10	2	script	1447.2	FUN_005d0c00		0	
+188	0062ca40	1277	1	5	2	game	1444.8	EnemyCombat::EnemyCombat		0	
+189	004d8000	832	2	15	1	game	1441.1	Uber_CreateJoint		0	
+190	0046c9d0	1772	1	6	4	game	1432.0	Broadphase_UpdateProxyBounds_guess		0	
+191	004fc2f0	1514	1	3	3	formats	1427.4	SlabSet_TestOBB_guess		0	
+192	00700940	1008	1	10	1	game	1425.5	Player_UpdateMovingFloorContact_guess		0	
+193	00474610	1007	1	4	1	script	1424.1	cdc__MSFileSystem::Update	cdc::MSFileSystem	0	
+194	00545ea0	711	3	5	1	formats	1422.0	Wind_AddSource_guess		0	
+195	0041f390	883	3	17	2	game	1412.8	bfx_BuildPolylinePath_guess		0	
+196	0045d680	1017	2	10	2	cine	1409.2	ChainCloth_Update		0	
+197	00656710	1012	2	12	2	script	1402.3	FUN_00656710		0	
+198	00636030	1402	0	29	1	script	1402.0	EnemyBehavior_Close::CanRun	EnemyBehavior_Close	1	should not close: adr block\n
+199	005ef1b0	1714	1	6	4	game	1385.1	FUN_005ef1b0		0	
+200	0042a630	483	24	2	4	formats	1380.0	bfx_Quat_FromForwardUp_guess		0	

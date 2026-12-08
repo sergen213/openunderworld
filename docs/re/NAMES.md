@@ -16,6 +16,7 @@ chosen, what the confidence levels mean, how to add one, and how many there are 
 | `tru_gog_library.csv` | 2 043 | FMOD Ex, NavPower (bfx), MSVC CRT and libjpeg 6b code |
 | `tru_gog_fields.csv` | 4 646 | structure fields `struct,offset,field,type,confidence,evidence` (652 structures) |
 | `tru_gog_types.csv` | 6 | globals that hold one of those structures, and one layout inheritance |
+| `tru_gog_b20.csv` | 419 | batch 20 (2026-12-08): chart condition / action / property handlers (`PSCCF_*`, `PSCAF_*`, `PSCPF_*`, `SCCond_*`), anim-graph natives, collision pair filters, `ScriptNative_*` thunks and jump tables (`kName`, labels), named from decompile, the exe's own `--- Name %d unhandled condition ---` strings or the registration tables; applied AFTER pass 2 and before the curated file; corrects 7 older names (e.g. 0x6ECAF0 `PlayerSense_SetTypeEnables`, 0x6F1270 `Player_SetProxyShapeFromBlock`) |
 | `tru_gog_pass2_1.csv` .. `_5.csv` | 7 226 | pass 2 (one file per address range 0x401020 / 0x4BCE10 / 0x59C400 / 0x65B450 / 0x788170 / end): role names that replace pass-1 placeholders (`FUN_`, `Class::vt0xNN`, `<family>_unk_`); loaded after the pass-1 files |
 | `tru_gog_fields_pass2.csv` | 487 | pass 2: names for the `structures.tsv` rows pass 1 left without a field name (struct column keeps the harvest's prose name; joined by `struct_db.py`, not built as Ghidra types) |
 
@@ -163,3 +164,11 @@ large NavPower / collision maths with unnamed callees, getters of unknown fields
 told apart (sin / cos), UI layout bodies. Ghidra: `ApplyNames` 16 083 functions, 367 labels, 0 errors; `decomp_all.c` re-exported (18 567 / 18 567; `FUN_` references 26 863 → 11 023; the pass-1 export kept as `decomp_all-2026-12-04-pass1.c`).
 `function_db.py` no longer seeds the CRT address-run fill from functions Ghidra named after a switch label
 (`switchD_` / `caseD_`, 0x4D86A0): 71 physics-body functions lost their wrong `crt` tag.
+
+### Batch 20 (2026-12-08)
+
+Six agents named every bare tru.exe address in `src/game`, tests, tools and docs (comments only; checked by a comment-stripped diff) and wrote the new names into per-slice files; three agents then settled the 195 addresses
+that got different names from different slices, by decompile, the exe's debug strings and the registration tables, into `tru_gog_b20.csv` (419 rows). `analyze.sh` and `tools/re/function_db.py` both load it after pass 2.
+Lessons: a registered condition's debug string can be shared by two functions (0x763540 reuses the label `PSCCF_JustLanded` of 0x763230: check the string sits in the function's own body); jump and index tables inside
+the code section are labels (`kName`), not functions (`ApplyNames` makes those labels); an address inside a function is written `Function+0xOFF`, not named (0x71D4F0 is `Combat_StartHeadShot+0x130`, 0x73FF50 is inside
+`Player_AnimTargetWalkOntoSlope`, the slide controller is 0x73FFC0). `functions.tsv` `ghidra_name` stays the baseline snapshot; `applied_name` is the effective name. Ghidra: `ApplyNames` 16 485 functions, 377 labels, 0 errors.

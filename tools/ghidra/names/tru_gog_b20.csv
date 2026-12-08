@@ -70,7 +70,6 @@ address,name,confidence,evidence
 0x7145D0,Player_HasStandingClearance,medium,disasm: calls 0x7144B0 line query and returns !(hit flag 0x44); true = standing height clear; drop _guess
 0x7162C0,PlayerAnim_BlendWeightsCallback,medium,"docs/re/PLAYER_CHART.md:405 Lara blendCallback +0xDC = 0x7162C0, dispatch table 0x7163EC on type-0x15; tests/test_anim.cpp:713"
 0x7163EC,kPlayerBlendCallbackJumpTable,medium,docs/re/PLAYER_CHART.md:405 table 0x7163EC on type - 0x15 for Lara blendCallback 0x7162C0
-0x71D4F0,Combat_StartHeadShotMove_guess,low,zword decompile: copies the target transform into Lara and starts the move; Game.hpp: startHeadShot starts the target clip and carries her to its distance; follows 0x71D3C0 Combat_StartHeadShot
 0x72C5C0,PSCAF_PortableInsert_Exit,medium,"decompile: engaged record (player+0x854 +0xA0), looks up +0x114 via 0x4D0D50, tests stowed bits then posts messages (0x188/0x165 insert); Objects.cpp action 1403"
 0x72C690,PSCAF_PortableRemove_Exit,medium,src/game/Objects.cpp:2496 action 1404 Exit posts 0x186 (remove) when still in; zword decompile: engaged record test then message post
 0x72C790,PSCAF_Engagement_PlayRecordOrKick_guess,low,"decompile: with engaged object plays its record pattern (0x4428A0, 0x609FC0) else posts 0x158 and starts the kick (0x71EF60); name covers both branches"
@@ -343,7 +342,6 @@ address,name,confidence,evidence
 0x76B350,PSCAF_TurnToJumpHeading_Reenter,medium,action 606 reenter; siblings _Enter/_Update/_Exit already use TurnToJumpHeading
 0x76B500,PSCAF_TurnToStickHeading_Enter_76B500_guess,low,"docs/re/PLAYER_CHART.md:968 chart action 609 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: prop 608 (0x260, def 1); 0x76ab70 PlayerTurn_StartTimedTurn(agent, input heading (0xFADFB0+0x"
 0x76B610,PSCAF_TurnAwayFromStick_Enter_guess,low,"docs/re/PLAYER_CHART.md:969 chart action 610 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: target = wrap(stick angle (0xfadfb0+0xB0 ->+8) + pi); 0x76ab70 PlayerTurn_StartTimedTurn(agen"
-0x76B640,PSCAF_Turn_unk_76B640,low,"zword decompile: gets the turn rate cap 0x75B330 then 0x76AB70 PlayerTurn_StartTimedTurn; sibling of 0x76B6A0 PSCAF_TurnAwayFromStick_Update, role not pinned"
 0x76B8A0,PSCAF_TurnToTargetDirMode4_Update_guess,low,"docs/re/PLAYER_CHART.md:965 chart action 604 update slot of kLaraChartActionTable (0x8B0A50), O: enter: 0x75b970(agent, player+0x800): player+0x244 = instance yaw; player+0x8C0..+0x8CC = player+0x8"
 0x76BC70,PSCAF_PoleBeamTurnTarget_Enter,high,"action 611 enter, property type 0x23 switch 0x1E1..0x1E5; non-guess spelling"
 0x76BD30,PSCAF_JumpTakeoffHeading_Enter,medium,action 504 enter; non-guess spelling

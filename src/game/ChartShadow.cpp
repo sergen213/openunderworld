@@ -1337,7 +1337,7 @@ float Shadow::Impl::turnRateGoal() const {
 }
 
 // Action 601's turn (PSCAF_GroundTurnToStick) as rad/s for Player::drive. Entry: control mode 1 (0x6ED910 PlayerTurn_SetMode clears the
-// rate +0x240), then +0x240 = 0x75B330 PlayerChart_GetTurnRateCap (the sibling updates 0x76B6A0 PSCAF_TurnAwayFromStick_Update / 0x76B640 PSCAF_Turn_unk_76B640 show the pattern [I: 0x75B430 PSCAF_GroundTurnToStick_Enter itself
+// rate +0x240), then +0x240 = 0x75B330 PlayerChart_GetTurnRateCap (the sibling updates 0x76B6A0 PSCAF_TurnAwayFromStick_Update / 0x76B640 (PSCAF_TurnAwayFromStick_Enter_guess+0x30) show the pattern [I: 0x75B430 PSCAF_GroundTurnToStick_Enter itself
 // not in the export]). Update 0x76A860 PlayerTurn_StepTowardGoal against the stick's world yaw: with prop 643 (0x283) > 0, +0x240 eases toward
 // the goal by (1 - p643) per update while the turn keeps its sign (player +0x2C lastTurnDiff, the last wrapped difference), else
 // resets to 1.0 [O]. Mode 1's turn (0x6ED710 Player_TurnTowardControlYaw, every tick the stick is off rest): a zero +0x240 turnRate takes the tuning

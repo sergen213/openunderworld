@@ -23,20 +23,20 @@
   ]
  },
  "status": {
-  "Library": 2502,
-  "Named-only": 1064,
-  "Reimplemented-cited": 1921,
-  "Unknown": 13281
+  "Library": 2501,
+  "Named-only": 1075,
+  "Reimplemented-cited": 1931,
+  "Unknown": 13261
  },
  "status_bytes": {
-  "Library": 537011,
-  "Named-only": 297093,
-  "Reimplemented-cited": 862494,
-  "Unknown": 2308985
+  "Library": 536971,
+  "Named-only": 301345,
+  "Reimplemented-cited": 870220,
+  "Unknown": 2297047
  },
- "nonlib_bytes": 3468572,
- "cited_bytes": 862494,
- "cited_pct_of_nonlib_bytes": 24.87,
+ "nonlib_bytes": 3468612,
+ "cited_bytes": 870220,
+ "cited_pct_of_nonlib_bytes": 25.09,
  "library_families": {
   "bfx": 513,
   "crt": 579,
@@ -62,8 +62,8 @@
  },
  "by_subsystem": {
   "game": {
-   "functions": 1206,
-   "bytes": 561596
+   "functions": 1215,
+   "bytes": 570279
   },
   "fx": {
    "functions": 104,
@@ -71,11 +71,11 @@
   },
   "formats": {
    "functions": 120,
-   "bytes": 58294
+   "bytes": 57584
   },
   "script": {
-   "functions": 263,
-   "bytes": 48660
+   "functions": 264,
+   "bytes": 48726
   },
   "render": {
    "functions": 44,
@@ -86,8 +86,8 @@
    "bytes": 17591
   },
   "audio": {
-   "functions": 52,
-   "bytes": 16368
+   "functions": 53,
+   "bytes": 16114
   },
   "cine": {
    "functions": 13,
@@ -102,8 +102,8 @@
    "bytes": 10658
   },
   "re": {
-   "functions": 26,
-   "bytes": 7438
+   "functions": 25,
+   "bytes": 7379
   },
   "ui": {
    "functions": 10,
@@ -134,40 +134,40 @@
    "bytes": 28
   }
  },
- "citations": 12980,
- "citing_files": 302,
+ "citations": 13169,
+ "citing_files": 309,
  "citation_kinds": {
-  "data": 8,
-  "data_symbol": 869,
-  "func_entry": 11599,
-  "func_interior": 432,
+  "data": 11,
+  "data_symbol": 871,
+  "func_entry": 11775,
+  "func_interior": 440,
   "vftable": 72
  },
  "distinct_addresses_by_kind": {
-  "data": 7,
+  "data": 9,
   "data_symbol": 333,
-  "func_entry": 2966,
-  "func_interior": 271,
+  "func_entry": 2989,
+  "func_interior": 279,
   "vftable": 62
  },
  "citations_by_subsystem": {
-  "docs/re": 3409,
-  "game": 3105,
-  "docs/formats": 1427,
-  "docs/gameplay": 1273,
-  "docs/audit": 650,
-  "script": 498,
-  "tests": 370,
+  "docs/re": 3424,
+  "game": 3146,
+  "docs/formats": 1467,
+  "docs/gameplay": 1301,
+  "docs/audit": 675,
+  "script": 501,
+  "tests": 381,
   "fx": 304,
-  "formats": 227,
+  "formats": 228,
   "docs/roadmap": 214,
-  "tools/wine-ref": 198,
+  "tools/wine-ref": 202,
   "physics": 126,
   "docs/research": 125,
-  "audio": 119,
+  "audio": 123,
+  "app/game": 113,
   "render": 113,
-  "app/game": 112,
-  "docs/reference_comparison": 100,
+  "docs/reference_comparison": 110,
   "docs/rendering": 92,
   "tests/selftests": 87,
   "collision": 78,
@@ -175,11 +175,11 @@
   "docs/progression": 46,
   "anim": 45,
   "scene": 34,
-  "cine": 33,
-  "changelog": 30,
+  "changelog": 34,
+  "cine": 34,
   "ui": 23,
+  "tools/re": 15,
   "locale": 14,
-  "tools/re": 14,
   "tests/replays": 13,
   "docs/saves": 13,
   "cdc": 7,
@@ -193,11 +193,11 @@
   "tools/ou-audio": 1,
   "docs/checkpoints": 1
  },
- "roots": 1884,
- "reachable_uncited": 8111,
- "reachable_uncited_bytes": 1526020,
- "reachable_uncited_direct_only": 8034,
- "reachable_uncited_direct_only_bytes": 1515459,
+ "roots": 1895,
+ "reachable_uncited": 8097,
+ "reachable_uncited_bytes": 1515431,
+ "reachable_uncited_direct_only": 8020,
+ "reachable_uncited_direct_only_bytes": 1504870,
  "rtti_families": {
   "(global)": {
    "classes": 594,
@@ -208,7 +208,7 @@
   "cdc": {
    "classes": 290,
    "slots": 1319,
-   "cited": 38,
+   "cited": 37,
    "named": 1310
   },
   "FMOD": {
@@ -273,15 +273,16 @@
   }
  },
  "applied_names": 284,
- "generated_names": 16166,
+ "generated_names": 16578,
  "generated_names_by_file": {
-  "tru_gog_cited": 2779,
+  "tru_gog_b20": 419,
+  "tru_gog_cited": 2773,
   "tru_gog_globals": 346,
   "tru_gog_library": 1137,
   "tru_gog_pass2_1": 1793,
   "tru_gog_pass2_2": 1574,
   "tru_gog_pass2_3": 700,
-  "tru_gog_pass2_4": 1925,
+  "tru_gog_pass2_4": 1924,
   "tru_gog_pass2_5": 1234,
   "tru_gog_rtti": 1979,
   "tru_gog_uncited": 2699
@@ -428,9 +429,9 @@
   "float": 549
  },
  "confidence": {
-  "none": 7430,
-  "low": 7203,
-  "medium": 4113,
+  "none": 7411,
+  "low": 7201,
+  "medium": 4134,
   "high": 22
  },
  "with_switch": 464,

@@ -1,5 +1,5 @@
 // Apply names from CSVs: address,name,confidence,evidence (header line, '#' comments).
-// Code addresses get a function (created if missing) renamed to <name>; data addresses get a label.
+// Code addresses get a function (created if missing) renamed to <name>; data addresses get a label (so does a kName table in the code section).
 // A name "A::B::m" puts the symbol into the namespace "A__B" (the same namespace ExportRtti gives the class's
 // vftable label) under the name "m". Every applied address gets a plate comment "OU name [confidence]: evidence".
 // Idempotent. Args: one or more CSV paths, applied in order (a later file overrides an earlier one at the same
@@ -63,7 +63,8 @@ public class ApplyNames extends GhidraScript {
                 bad++;
                 continue;
             }
-            if (b.isExecute()) {
+            // a jump or index table (kName) inside the code section is data: a label, not a function
+            if (b.isExecute() && !name.matches("k[A-Z].*")) {
                 Function fn = getFunctionAt(a);
                 if (fn == null) {
                     if (getInstructionAt(a) == null) {

@@ -130,7 +130,7 @@
     1895,
     1895,
     1,
-    "re:292;game:74;formats:70"
+    "re:292;game:75;formats:73"
    ],
    [
     "00fadb58",
@@ -138,7 +138,7 @@
     728,
     728,
     1,
-    "game:493;re:114;script:23"
+    "game:497;re:108;script:23"
    ],
    [
     "00e7f094",
@@ -146,7 +146,7 @@
     644,
     642,
     2,
-    "game:446;re:81;script:28"
+    "game:446;re:79;script:27"
    ],
    [
     "008bd7e8",
@@ -154,7 +154,7 @@
     453,
     452,
     4,
-    "lib:fmod:118;re:87;game:61"
+    "lib:fmod:118;re:86;game:62"
    ],
    [
     "00ecfaec",
@@ -162,7 +162,7 @@
     223,
     185,
     2,
-    "game:100;formats:34;re:23"
+    "game:100;formats:35;re:24"
    ],
    [
     "008b929c",
@@ -170,7 +170,7 @@
     209,
     186,
     36,
-    "lib:fmod:199;re:2;formats:1"
+    "lib:fmod:199;formats:2;re:2"
    ],
    [
     "00e7f188",
@@ -178,7 +178,7 @@
     191,
     188,
     8,
-    "game:117;re:41;script:7"
+    "game:115;re:41;formats:7"
    ],
    [
     "00ecfaf0",
@@ -186,7 +186,7 @@
     187,
     185,
     2,
-    "game:82;formats:33;re:16"
+    "game:82;formats:34;re:17"
    ],
    [
     "00e7ee50",
@@ -210,7 +210,7 @@
     162,
     162,
     0,
-    "lib:fmod:159;formats:1;re:1"
+    "lib:fmod:159;formats:2;re:1"
    ],
    [
     "00cc5038",
@@ -226,7 +226,7 @@
     154,
     154,
     2,
-    "re:64;formats:22;render:16"
+    "re:63;formats:23;render:16"
    ],
    [
     "00fad764",
@@ -234,7 +234,7 @@
     119,
     119,
     1,
-    "game:89;re:20;formats:1"
+    "game:89;re:19;formats:2"
    ],
    [
     "00c59264",
@@ -258,7 +258,7 @@
     109,
     81,
     1,
-    "game:67;re:15;script:14"
+    "game:67;re:15;script:13"
    ],
    [
     "00fadfb0",
@@ -282,7 +282,7 @@
     90,
     90,
     2,
-    "game:50;re:15;formats:10"
+    "game:52;re:12;formats:10"
    ],
    [
     "008a9c78",
@@ -290,7 +290,7 @@
     89,
     0,
     0,
-    "game:80;render:4;script:2"
+    "game:80;render:4;formats:1"
    ],
    [
     "00a1407c",
@@ -298,7 +298,7 @@
     85,
     84,
     2,
-    "re:31;game:11;formats:10"
+    "re:31;formats:11;game:11"
    ],
    [
     "00a02b68",
@@ -306,7 +306,7 @@
     73,
     73,
     2,
-    "game:29;re:27;formats:3"
+    "game:29;re:26;formats:4"
    ],
    [
     "00cc4f6c",
@@ -330,7 +330,7 @@
     69,
     34,
     1,
-    "game:49;script:11;re:7"
+    "game:49;script:8;re:7"
    ],
    [
     "009eee34",
@@ -362,7 +362,7 @@
     48,
     43,
     8,
-    "game:25;re:16;locale:2"
+    "game:25;re:15;formats:2"
    ],
    [
     "00cc4f7d",
@@ -418,7 +418,7 @@
     38,
     0,
     0,
-    "fx:16;re:6;game:4"
+    "fx:17;re:6;game:3"
    ],
    [
     "00cd10f0",
@@ -426,7 +426,7 @@
     37,
     36,
     0,
-    "re:22;game:6;audio:4"
+    "re:20;game:6;audio:5"
    ],
    [
     "00ad7d08",
@@ -434,7 +434,7 @@
     36,
     3,
     0,
-    "game:10;fx:9;re:9"
+    "fx:13;re:9;game:8"
    ],
    [
     "00d98d54",
@@ -442,33 +442,33 @@
     35,
     33,
     4,
-    "re:18;game:13;fx:1"
+    "re:17;game:12;fx:2"
    ]
   ]
  },
  "structures": {
   "by_confidence": {
    "inference": 417,
-   "observed": 2783,
+   "observed": 2782,
    "reference": 1,
-   "stated": 2009,
+   "stated": 2030,
    "unknown": 41
   },
   "by_source": {
    "check": 1,
    "code-ref": 86,
-   "mirror": 328,
-   "names": 3732,
-   "prose": 669,
+   "mirror": 331,
+   "names": 3729,
+   "prose": 689,
    "table": 472
   },
   "checks": 20,
   "checks_match": 18,
-  "disp_found_in_a_cited_func": 461,
-  "fields": 5251,
+  "disp_found_in_a_cited_func": 470,
+  "fields": 5271,
   "named_fields": 5172,
-  "names_only_rows": 3732,
-  "structs": 761,
+  "names_only_rows": 3729,
+  "structs": 765,
   "top_structs": {
    "AnimNode": 22,
    "BalanceWobble": 23,
@@ -489,15 +489,15 @@
    "LightDTP": 19,
    "LightningDef": 27,
    "Markup": 30,
-   "MarkupProfile": 29,
+   "MarkupProfile": 30,
    "Material blob": 19,
    "Mesh": 19,
    "MusicPlayerSlot": 19,
    "ObjectBase": 30,
-   "ObjectData": 90,
+   "ObjectData": 91,
    "Particle emitter definition": 54,
-   "ParticleDef": 43,
-   "PlayerData": 443,
+   "ParticleDef": 44,
+   "PlayerData": 446,
    "PlayerInstance": 179,
    "PlayerSM": 63,
    "RagdollBone": 20,
@@ -511,6 +511,6 @@
    "WeaponData": 24,
    "record Lights": 27
   },
-  "with_cited_funcs": 673
+  "with_cited_funcs": 689
  }
 }

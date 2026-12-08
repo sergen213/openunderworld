@@ -2107,7 +2107,7 @@ private:
     void tickTimeScales(float real);                 // the ramps in progress (0x78C4E0 TimeRamp_Step), by real time
     void tickManualAim(const Actions& a, bool manualPressed, bool aimPressed);
     void tickSecondTarget(bool dual, float dt);      // 0x71E490 Combat_UpdateSecondTarget
-    bool startHeadShot();                            // 0x71D4F0 Combat_StartHeadShotMove_guess; false: the target has no move for her
+    bool startHeadShot();                            // 0x71D4F0 (Combat_StartHeadShot+0x130); false: the target has no move for her
     void tickHeadShot(const Actions& a, bool firePressed, int hand, float dt);
     void endHeadShot();                              // 0x718FD0 HeadShot_End: the aim closes, time returns, the move is over
     // Nearest hit of a ray on what a shot strikes: world faces and solid objects, living targets, shot-only shapes.
