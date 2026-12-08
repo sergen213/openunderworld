@@ -1137,9 +1137,9 @@ motion (same end, different path). Test self-test `safety_drop`. Status · Origi
 (third hold 30 high) (REFERENCE_COMPARISON Differences #10, `WallJump.cpp:43`). Test
 `GameReal.JunglehubChimneyJumpClimbsColumns`. Status · Origin: Open · pre-existing.
 
-**OU-PLY-010 Unported moves** — free hang `ledgeu_*` (decoded, not ported, ROADMAP L90), `bbeam_drop_*` and beam sprint
+**OU-PLY-010 Unported moves** — free hang `ledgeu_*` (decoded, not ported, ROADMAP L90), `bbeam_drop_*` with a ledge / stick back, beam sprint (measured 683 units/s, Wine) and the beam jumps
 (ROADMAP L48, GAMEPLAY.md L1590, L4412), pole-to-perch / pole-to-ledge (`hpole_para_to_perch`), vaults over / down,
-bad-attach / wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADMAP L72). Status · Origin: Open · pre-existing.
+bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips of poles, ladders, pillars, free-climb wrestle (ROADMAP L72). Status · Origin: Open · pre-existing.
 
 **OU-PLY-011 Saving grab recovered by Jump** — AUDIT_A L65 (incorrect at v0.41.0); now Interact:
 `Player.cpp:2557` `b.interact.buffered()` → `ledgeb_bad_attach_recover` (ROADMAP L85, tests `Game.SavingGrab*`,

@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the jump straight up from the top of a pole now plays its whole take-off clip first and rises to the original's height (147 units over the pole top, it was 252); the sideways pole-top jumps and the ladder jump back also wait out their take-off clip as the original does.
+- Added: catching a pillar or a perch after a long fall is now the "saving grab" like ladders and ledges (pull yourself up with Interact, or let go).
+- Added: Crouch on a balance beam plays the original's drop to the right (or the forward somersault with the stick forward) instead of a plain fall; the beam sprint, the beam jumps and the drop onto a ledge beside the beam are still not ported.
+
 ## [0.68.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

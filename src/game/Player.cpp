@@ -199,10 +199,12 @@ bool swanClip(std::string_view c) { return c.starts_with("ng_inair_swan_stage");
 bool swimSprintClip(std::string_view c) { return c == "swim_surface_sprint_forward" || c == "swim_submerged_sprint"; }
 bool swimExhaustedClip(std::string_view c) { return c == "swim_surface_exhausted" || c == "swim_submerged_exhausted"; }
 // Take-off clips of hang leaps whose root motion (and turn) plays before the launch (the wall-hug ones: lara.drm
-// S272 / S273 / S274 / S1258, Traverse.cpp Player::wallHugJump).
+// S272 / S273 / S274 / S1258, Traverse.cpp Player::wallHugJump); a ladder's jump back waits its clip out too (Wine
+// ladder/lad_a234_jump_back: press 170, S294 launch 184, the root already turned and moved by then) [O-runtime].
 bool hangTakeOff(std::string_view c) {
-    return c == "ledgeb_jump_back" || c == "ledgeb_jump_right" || c == "ledgeb_jump_right_from_antic" || c == "ladder_jump_left" ||
-           c == "ladder_jump_right" || c == "Wall_Hug_Jump_Forward" || c == "Wall_Hug_jump_left" || c == "Wall_hug_Jump_Up_Twist";
+    return c == "ledgeb_jump_back" || c == "ladder_jump_back" || c == "ledgeb_jump_right" || c == "ledgeb_jump_right_from_antic" || c == "ladder_jump_left" ||
+           c == "ladder_jump_right" || c == "Wall_Hug_Jump_Forward" || c == "Wall_Hug_jump_left" || c == "Wall_hug_Jump_Up_Twist" ||
+           c == "hpole_perch_Jump_up" || c == "hpole_perch_Jump_left" || c == "hpole_perch_Jump_right"; // the pole top's (S676 / S684 / S685)
 }
 
 } // namespace
@@ -2996,7 +2998,7 @@ void Player::poleFling(float dirSign) {
 // turns her square to it); on top (S668 hpole_perch_ready) the stick across leans into the jump (S689 / S688 loop
 // hpole_perch_Jump_forward_Antic / _back_Antic) and jump leaps forward / back (q33 / q34: 73.72 out + 52.10 up a 30 Hz
 // frame, aimed as the fling), jump with the stick along it leaps that way (hpole_perch_Jump_left / _right,
-// q69 / q70: 45 out + 70 up after the clip's quarter turn), jump alone straight up (hpole_perch_Jump_up, q35 53.73 up);
+// q69 / q70: 45 out + 70 up after the clip's quarter turn), jump alone straight up (hpole_perch_Jump_up, launched ~1240 up a second after its 34-tick clip, Wine);
 // drop lowers her back onto the hang (hpole_perch_fall_to_hpole). The stick bands (45 degrees) are [I]; the chart's top
 // run along the pole (hpole_perch_to_top_run onto balance-beam states) and its clearance check are not ported.
 // Wine (l4_traprooms 1336): her root ends 19.9 over the axis (hpole_to_perch: 638.4 up from the hang, 619.4 hands).
@@ -3037,7 +3039,10 @@ void Player::poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             s_.vel = vec3(move / mag * (45.0f * 30.0f), 70.0f * 30.0f);
             play(a > 0 ? "hpole_perch_Jump_left" : "hpole_perch_Jump_right", false);
         } else {
-            s_.vel = vec3(0, 0, 53.73f * 30.0f);
+            // Wine (l4_traprooms pole 1336, polefid2-style take tr_pole_top_jump_up): S676's clip plays 34 ticks, then the launch is
+            // 1153.6 up a second on the first air sample (apex 147 over the root on top: 1239.5 at the launch a tick earlier; q35's 53.73 a
+            // frame is not what flies) [O-runtime]
+            s_.vel = vec3(0, 0, 1239.5f);
             play("hpole_perch_Jump_up", false);
         }
         return;
@@ -4219,9 +4224,20 @@ void Player::beam(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
         return;
     }
     if (dropPressed) {
-        const vec2 right(std::sin(s_.yaw), -std::cos(s_.yaw));
+        // Crouch on the beam (tru.exe under Wine, l3_chapel beam 1031, openunderworld-work/w2/Sweep19Upright s19_crouch_*): standing or
+        // with the stick across, bbeam_drop_right (request 166, 0.367 s; to her right, no ledge there: its _no_ledge mix), then the
+        // fall; with the stick along her facing bbeam_somersault_forward (S942 / request 161: 464 units on, 1.2 s, the fall after)
+        // [O]. Stick back: S939 bbeam_turn180_to_Somersault, and a ledge beside the beam (S900 / S902 catch boxes) are not ported [I].
+        const bool fwd = glm::length(move) > 0.5f && glm::dot(glm::normalize(move), xy(forward())) > 0.5f;
         s_.regrabCooldown = 0.4f;
-        startFall(vec3(right * 200.0f, 0));
+        s_.balance = {};
+        s_.ledge = -1;
+        s_.vel = vec3(0);
+        s_.fallStartZ = s_.pos.z;
+        s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw;
+        play(fwd ? "bbeam_somersault_forward" : "bbeam_drop_right_no_ledge", false);
+        if (const anim::Clip* c = anims_.find(s_.clip)) // the request starts past frame 0: no jump at the start
+            s_.climbFrom -= rotYaw(s_.yaw, rootTranslation(*c, s_.clipTime, false) - rootTranslation(*c, 0, false));
         return;
     }
     if (s_.clip == "bbeam_walk_turn180") {
@@ -4455,7 +4471,9 @@ bool Player::beamFalling(float dt) {
         }
         return true;
     }
-    if (s_.clip != "bbeam_fall_left_no_ledge" && s_.clip != "bbeam_fall_right_no_ledge") return false;
+    if (s_.clip != "bbeam_fall_left_no_ledge" && s_.clip != "bbeam_fall_right_no_ledge" && s_.clip != "bbeam_drop_right_no_ledge" &&
+        s_.clip != "bbeam_somersault_forward")
+        return false;
     // its root motion off the beam (no collision but the floor under her), then the fall with the clip's last speed
     const anim::Clip* c = anims_.find(s_.clip);
     advanceClip(dt);

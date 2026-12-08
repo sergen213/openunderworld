@@ -1616,8 +1616,10 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
     room under it, inside the ledge capsule round q64's arc within 10 frames and 200 of her [I: q64's class record
     0x31C40 not decoded; the wall-side test would refuse a fall from the top]; `bbeam_fall_<side>` carries her onto
     its hang (`warpStep`), then `ledgeb_idle`. No ledge: the `_no_ledge` clip's root motion (stopping on a floor met),
-    then the fall with its last speed (0.2 s before a beam can catch her). Drop on the beam still steps off to her right
-    [I] (`bbeam_drop_*`, S888 / S899 not ported). Saved in `player.controller.balance`.
+    then the fall with its last speed (0.2 s before a beam can catch her). Crouch on the beam plays `bbeam_drop_right_no_ledge` to her right (stick along her
+    facing: `bbeam_somersault_forward`) with their root motion, then the fall [O-runtime, Wine l3_chapel beam 1031 `s19_crouch_*`: S902 request 166 /
+    S942 request 161]; a ledge beside the beam (S900 / S902 catch), stick back (`bbeam_turn180_to_Somersault`, S939) and the beam sprint
+    (`bbeam_unbalance_sprint_left` / `_right` blend with `bbeam_sprint`, 683 units/s, S932) are not ported. Saved in `player.controller.balance`.
   `Game.BeamOffBalanceEscalatesToFallAndCatchesLedge`, `Game.BeamOffBalanceCounterStickRecovers`,
   `Game.BeamFallWithoutLedgeDrops`, `Game.BeamFallIndependentOfRenderRate`, `GameReal.BeamFallsCatchScaffoldLedge` (l3_chapel
   beam 1031 off both sides onto loop 1009; l4_temple beam 1079 to her right onto ledge 1085, 31.6 off its line).
@@ -1670,7 +1672,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   the stick across leans into a jump (`hpole_perch_Jump_forward_Antic` / `_back_Antic`), jump leaps forward / back
   (`hpole_perch_Jump_forward` / `_back`, q33 / q34, aimed as the fling), along it sideways
   (`hpole_perch_Jump_left` / `_right`, q69 / q70: 45 out + 70 up a frame after the clip's quarter turn), alone straight
-  up (`hpole_perch_Jump_up`, q35 53.73 up), Ctrl back down onto the hang (`hpole_perch_fall_to_hpole`) [O]; falling
+  up (`hpole_perch_Jump_up`: its 34-tick clip first, then about 1240 up a second, apex 147 over the top; Wine `tr_pole_top_jump_up` [O-runtime], q35's 53.73 is not what flies), Ctrl back down onto the hang (`hpole_perch_fall_to_hpole`) [O]; falling
   through a pole's top within 40 of its axis lands her on it [I]; the 45° stick bands are [I]; the top run along it
   (`hpole_perch_to_top_run`, balance-beam states) and the chart's clearance check are not ported. A jump (from the
   floor or a run) with a pole's hang **330** out and **0–250** up of her root [I] flies her straight there, no gravity,

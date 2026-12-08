@@ -1683,6 +1683,25 @@ TEST(Game, BeamFallWithoutLedgeDrops) {
     EXPECT_LT(fell, 2000 - 300);
 }
 
+// Crouch on a beam (tru.exe under Wine, l3_chapel beam 1031, s19_crouch_idle / _across): bbeam_drop_right (0.367 s) to her
+// right, no hang to catch, then the fall; with the stick along her facing bbeam_somersault_forward (s19_crouch_back).
+TEST(Game, BeamCrouchDropsOrSomersaults) {
+    for (const bool fwdStick : {false, true}) {
+        auto w = beamOverPit(true); // the ledge is on her left: the right side has none
+        const auto& s = w->player().state();
+        ASSERT_EQ(s.state, State::Beam);
+        const vec2 f(std::cos(s.yaw), std::sin(s.yaw));
+        Actions a;
+        a.move = fwdStick ? f : vec2(0);
+        a.drop = true;
+        w->tick(a);
+        EXPECT_EQ(s.clip, fwdStick ? "bbeam_somersault_forward" : "bbeam_drop_right_no_ledge");
+        EXPECT_EQ(s.state, State::Beam) << "the clip's root motion carries her first";
+        for (int i = 0; i < 600 && s.state != State::Idle && s.state != State::Land && s.state != State::Dead; ++i) w->tick({});
+        EXPECT_NE(s.state, State::Beam);
+    }
+}
+
 // The escalation runs in fixed 60 Hz ticks: rendered at 30, 60 or 144 Hz the same input tips, leans and drops her off on
 // the same tick, onto the same hang.
 TEST(Game, BeamFallIndependentOfRenderRate) {
@@ -6966,15 +6985,6 @@ TEST(GameReal, TrapRoomsPoleTop) {
         EXPECT_NEAR(std::remainder(s.yaw - hangYaw, 6.2831853f), 0, 1e-3);
         for (int i = 0; i < 5; ++i) w.tick({});
         climbUp(w);
-        w.tick(jump);
-        EXPECT_EQ(s.state, State::Jump);
-        EXPECT_EQ(s.clip, "hpole_perch_Jump_up");
-        EXPECT_NEAR(s.vel.z, 53.73f * 30, 30) << "q35";
-        int air = 1;
-        for (; air < 120 && s.state == State::Jump; ++air) w.tick({});
-        ASSERT_EQ(s.state, State::Perch) << "back on top";
-        EXPECT_NEAR(air / 60.0, 2 * 53.73 / 5.72443 / 30, 0.05);
-        EXPECT_NEAR(s.pos.z, 7133 + 19, 1);
         for (int i = 0; i < 30; ++i) w.tick(worldStick(w, {0, 1}));
         EXPECT_EQ(s.clip, "hpole_perch_Jump_forward_Antic");
         Actions go = worldStick(w, {0, 1});
@@ -6985,6 +6995,22 @@ TEST(GameReal, TrapRoomsPoleTop) {
         for (int i = 0; i < 120 && s.state == State::HangJump; ++i) w.tick({});
         ASSERT_EQ(s.state, State::PoleHang);
         EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 1337);
+    }
+    {
+        auto w = trapRooms(bf);
+        hangOnPole(w);
+        const auto& s = w.player().state();
+        climbUp(w);
+        w.tick(jump);
+        EXPECT_EQ(s.state, State::Jump);
+        EXPECT_EQ(s.clip, "hpole_perch_Jump_up");
+        const float z0 = s.pos.z;
+        float apex = z0;
+        int air = 1;
+        for (; air < 400 && s.state == State::Jump; ++air) w.tick({}), apex = std::max(apex, s.pos.z);
+        // Wine tr_pole_top_jump_up: the clip's 34 ticks first, then 1153.6 up; apex 147 over the root on top
+        EXPECT_GT(air, 34 + 20) << "the take-off clip plays before the launch";
+        EXPECT_NEAR(apex - z0, 147.0f, 6.0f) << "apex over the top root";
     }
     auto w = trapRooms(bf);
     hangOnPole(w);
