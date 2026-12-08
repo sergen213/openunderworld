@@ -29,6 +29,15 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Fixed: exactly diagonal keys on a free-climb hold take the stick class tru.exe gives them (Up + Right is Up, Up + Left is Left, Down + Left is Down, Down + Right
   is Right): Up + Right + Jump from the first valve-wheel group's top now makes the up jump to the second group instead of a left-right leap into the shaft.
 - Added: the climbing moves are now checked at 30 to 240 fps for corners, hurdles, ladder jumps, pole flings, balance beams, Interact on the cliff's free climb and a 30 s shimmy, and the ledge hustle checks no longer tolerate a one-tick pose difference between frame rates. No play changes: a quick tap shorter than one frame is missed by the original too (it reads the keys once per frame), so nothing was changed.
+- Changed: the original's animation layer starts every request of Lara's at (start frame - blend frames), never cut at 0 (decoded from tru.exe
+  0x4428A0 / 0x441FB0; her layer's fade weight reads 1.0 in all 7 anim traces, so the cutting branch never runs for her), a negative time
+  held on the first frame. Ground and air moves (`ng_*` clips: running jump, roll, landings, stumble, swan landing, the fall's first stages) now
+  follow it: the running jump leaves the ground 100 ms after the key (3 frames; Wine: 6 ticks of 60 Hz), the forward roll holds its first
+  frame 2 frames (Wine: 53 ticks), landings and the stumble play their whole clip. Only `ng_*` clips changed; ledge, beam, pole, ladder, pillar,
+  perch and free-climb clips keep their start frames.
+- Changed: a jump (standing, with the stick, or from the perch) whose arc meets a balance beam or a jump-landing line now lands on it by the
+  original's own search (jump class record 0x2AB8C: the capsule 252.84 round the arc, entries 0 and 3) instead of "the nearest point within 300
+  of the natural landing"; the capsule's size for jump-landing lines is the beam record's [I].
 
 ## [0.69.0] - 2026-12-07
 

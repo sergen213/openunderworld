@@ -8,7 +8,7 @@
   "level_chapter": 0,
   "spawn": [-8780, -10250, 1640, -90],
   "steps": [
-    {"step": "under_the_beams", "plan": ["go -8870 -10330 30", "face -90", "stick 1 0 1.2 drop 0.15", "wait 1"], "duration": 30,
+    {"step": "under_the_beams", "plan": ["go -8870 -10330 30", "face -90", "stick 1 0 1.2 drop 0.3", "wait 1"], "duration": 30,
      "expect": [{"visits": ["roll"]},
                 {"clips": ["ng_roll_front"]},
                 {"probe": "player.pos.y", "max": -10430, "note": "south of the leaning beam (its line y -10400): only the roll's low capsule passes, a walk is stopped at y -10313"},

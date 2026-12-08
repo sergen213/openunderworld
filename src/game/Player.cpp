@@ -1857,6 +1857,7 @@ int arcMinima(vec3 r0, vec3 r1, vec3 r2, float frames, float out[2]) {
 // offset from the query's arc point (12.64 behind her heading, 219.03 down), height, radius and end insets [O].
 constexpr float kCapsuleBack = 12.64f, kCapsuleDown = 219.03f, kCapsuleHeight = 252.84f, kCapsuleRadius = 316.06f;
 constexpr float kLedgeInset = 79.0f;
+constexpr float kBeamCapsuleHeight = 252.84f, kBeamCapsuleRadius = 252.84f; // the balance beam class record's capsule [O-data, lara.drm]
 constexpr float kQueryG = 5.72443f;
 constexpr float kLedgeSide = -1; // a ledge's hang side: right of its direction (attachPose side -1) [O-data]
 // Lara's jump queries name a class record at +0x94, so 0x7296C0 Player_MarkupSearch runs it (0x729670 JumpQuery_RunClassRecordAll -> 0x729540 MarkupQueryClass_EvalEntries) on every swept candidate
@@ -2088,6 +2089,13 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                                          : glm::length(xy(h - c));
         return d <= kCapsuleRadius;
     };
+    const auto beamCapsule = [&](vec3 c, vec3 h) {
+        constexpr float hh = 0.5f * kBeamCapsuleHeight;
+        const float d = h.z > c.z + hh ? glm::distance(h, c + vec3(0, 0, hh))
+                        : h.z < c.z - hh ? glm::distance(h, c - vec3(0, 0, hh))
+                                         : glm::length(xy(h - c));
+        return d <= kBeamCapsuleRadius;
+    };
     // a free-climb hold's triangle (3 points, parallel to the rock) normal, flattened, by the winding cross(p2 - p0, p1 - p0) and NOT flipped toward her:
     // Wine cc20_right_calls t100 profile 27's kind 6 (negated, 120 degrees) reads source 11 = (-0.467, -0.884, 0.016) for the hold to her right, which is this winding
     // (Climb.cpp holdNormal is the flipped one, for the rock's face)
@@ -2114,8 +2122,10 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         // +0x2C bit 0x80, the arc coming down (0x6EC3D0 JumpArc_IsComingDown): a default check (0x70EC60 JumpQuery_CheckLedgeHit), not in the class record path
         // (0x7296C0 Player_MarkupSearch) [O: decomp]; ours keeps it for both to time the re-aimed flight (the record path's box test holds
         // at every time, its first hit is the take-off) [I]
-        // a perch (13) is landed on, the [I] step rule (q.minZ) is the ledges' (1) alone
-        const bool perch = col_.markup[size_t(li)].type == 13;
+        // a perch (13), and for the ground jumps' record (0x2AB8C entries 0 and 3) a balance beam (14) or jump landing (2), is landed on; the [I] step rule (q.minZ) is the ledges' (1) alone
+        const int hitType = col_.markup[size_t(li)].type;
+        const bool landing = q.landings && !q.strict && q.record == JumpRecord::Ground && (hitType == 2 || hitType == 14);
+        const bool perch = hitType == 13 || landing;
         if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && t >= best.frames) ||
             (q.falling && q.v.z - q.gravity * t >= 0.05f))
             return;
@@ -2158,7 +2168,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             int cls = -1; // the ledge class, worked out on first use (0x728A80 MarkupTest_GetLedgeClass)
             const auto ledgeClass = [&] {
                 if (cls >= 0) return cls;
-                if (!q.classify) return cls = 0;
+                if (!q.classify || landing) return cls = 0; // only a ledge's class tests fill +0xC0 (groundAim); a landing keeps 0 [O-data: as a perch]
                 const auto c = ledgeClassTable(li, si, glm::length(xy(h - m.points[size_t(si)])), h, n * side, q.dir,
                                                {from, q.v, q.gravity, t, q.cornerZone, q.moveZone});
                 if (!c && q.strict) q.unknown = true; // an entry ours cannot evaluate decides the class
@@ -2341,7 +2351,9 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                         r = dist <= k.radius;
                         break;
                     }
-                    r = capsule(arcAt(from, t), h);
+                    // the beam record's capsule: height 252.84, radius 252.84, no offset (lara.drm, docs/GAMEPLAY.md "Jump query hit test"); a jump
+                    // landing's own record is not decoded, taken as the beam's [I]
+                    r = landing ? beamCapsule(arcAt(from, t), h) : capsule(arcAt(from, t), h);
                     break;
                 case 12:
                     if (!given && !q.falling) break;
@@ -2600,7 +2612,8 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
     for (size_t li = 0; li < col_.markup.size(); ++li) {
         const auto& m = col_.markup[li];
         // perches: the ground record's (0x2AB8C) and every data-driven search's (a pillar's top perch, S1201 T2009)
-        const bool perch = m.type == 13 && (q.record == JumpRecord::Ground || q.strict);
+        const bool perch = (m.type == 13 && (q.record == JumpRecord::Ground || q.strict)) ||
+                           (q.landings && !q.strict && q.record == JumpRecord::Ground && (m.type == 2 || m.type == 14)); // entries 3 and 0 of 0x2AB8C
         // free-climb holds (16..20, MUD 0x8000 + a sub-bit): live only with exactly 3 points (0x5D6F00 Markup_DisableBadPointCount disables the rest)
         const bool hold = m.type >= 16 && m.type <= 20 && m.points.size() == 3;
         const bool climb = q.strict && (m.type == 9 || m.type == 15 || m.type == 4 || m.type == 5 || m.type == 6 || m.type == 2 ||
@@ -3178,7 +3191,7 @@ Player::GroundAim Player::groundAim(const JumpQuery& q, const JumpTarget& j) con
     // fills [O: decomp; Wine run_jump_bedroom ledge 973: S289 T313 = cond 0x294 group 661 value 0]. A class ours cannot
     // settle reads 0 here [U]: the legacy aim keeps no uncertainty.
     const vec2 sd = segDir(m, j.seg);
-    a.cls = int8_t(m.type == 13 ? 0 : ledgeClassTable(j.markup, j.seg, j.t, hit, vec2(-sd.y, sd.x) * j.side, q.dir,
+    a.cls = int8_t(m.type == 13 || q.landings ? 0 : ledgeClassTable(j.markup, j.seg, j.t, hit, vec2(-sd.y, sd.x) * j.side, q.dir,
                                                       {j.from, q.v, q.gravity, j.frames}).value_or(0));
     return a;
 }
@@ -3379,11 +3392,15 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
 bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool running) {
     constexpr float kRush = 11.0f / 60.0f;
     const vec2 f = xy(forward());
-    const JumpQuery q = groundJumpQuery(query, up, falling, cone);
-    const JumpTarget j = ledgeOnArc(q);
+    JumpQuery q = groundJumpQuery(query, up, falling, cone);
+    JumpTarget j = ledgeOnArc(q);
+    if (j.markup < 0) { // no ledge or perch: a balance beam or jump landing the arc meets (entries 0 / 3) [I: ledges first, as the legacy assist was a fallback]
+        q.landings = true;
+        j = ledgeOnArc(q);
+    }
     if (j.markup < 0) return false;
     const auto& m = col_.markup[size_t(j.markup)];
-    const bool perch = m.type == 13; // landed on: her root arrives on the perch point (tryPerch from the air catches it)
+    const bool perch = m.type == 13 || m.type == 2 || m.type == 14; // landed on: her root arrives on the point (tryPerch / the beam catch from the air take it)
     const vec3 hit = pointOn(m, j.seg, j.t), goal = perch ? hit : attachPose(j.markup, j.seg, j.t, j.side).first;
     const GroundAim aim = groundAim(q, j);
     s_.aimFlags = aim.flags, s_.aimClass = aim.cls;
@@ -3431,6 +3448,10 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
                                                                                : (vz + std::sqrt(disc)) / g;
         time = std::max(frames, 8.0f) / 30.0f;
     }
+    if (m.type == 2 || m.type == 14) { // a landing is reached when the arc comes down to its height, not at the box hit's time [I: tru.exe's aim time not traced]
+        const float g = t_.gravity, disc = s_.vel.z * s_.vel.z - 2 * g * d.z;
+        if (disc >= 0 && s_.vel.z + std::sqrt(disc) > 1e-3f) time = (s_.vel.z + std::sqrt(disc)) / g;
+    }
     s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side, s_.aimPerch = perch, s_.aimLeft = time;
     s_.vel = aimVelocity(s_.vel, s_.pos, goal + markupVelocity(j.markup, j.seg, hit) * time, time, t_.gravity);
     return true;
@@ -3456,36 +3477,6 @@ void Player::reaimJump(float dt) {
     const vec3 goal = s_.aimPerch ? hit : attachPose(s_.aimMarkup, s_.aimSeg, s_.aimT, s_.aimSide).first;
     s_.vel = aimVelocity(s_.vel, s_.pos, goal + markupVelocity(s_.aimMarkup, s_.aimSeg, hit) * s_.aimLeft, s_.aimLeft, t_.gravity);
     s_.aimLeft -= dt;
-}
-
-// Jump assist (tru.exe 0x73EDC0 Player_ReaimJumpToTarget retargets in-air velocity at markup with MUD flags 0x20830000: jump landing,
-// rail slide, perch, balance beam): of the jump-landing (2) and beam (14) polylines, the point nearest to the
-// natural landing at its height, if within assistRadius, becomes the landing; the horizontal velocity is set
-// so the ballistic flight (same vertical speed) ends there.
-void Player::assistJump() {
-    const vec2 v = xy(s_.vel);
-    if (glm::length(v) < 1) return;
-    const float g = t_.gravity, vz = s_.vel.z;
-    const auto timeAt = [&](float z) {
-        const float disc = vz * vz - 2 * g * (z - s_.pos.z);
-        return disc < 0 ? -1.0f : (vz + std::sqrt(disc)) / g;
-    };
-    float bestMiss = t_.assistRadius, bestTime = 0;
-    vec3 target(0);
-    for (const auto& m : col_.markup) {
-        if (m.type != 2 && m.type != 14) continue;
-        for (int si = 0; size_t(si) + 1 < m.points.size(); ++si) {
-            float time = timeAt(0.5f * (m.points[size_t(si)].z + m.points[size_t(si) + 1].z));
-            if (time < 0.15f) continue;
-            const float t = std::clamp(glm::dot(xy(s_.pos) + v * time - xy(m.points[size_t(si)]), segDir(m, si)), 0.0f, segLen(m, si));
-            const vec3 q = pointOn(m, si, t);
-            time = timeAt(q.z);
-            if (time < 0.15f) continue;
-            const float miss = glm::length(xy(q) - (xy(s_.pos) + v * time));
-            if (miss < bestMiss) bestMiss = miss, bestTime = time, target = q;
-        }
-    }
-    if (bestTime > 0) s_.vel = vec3((xy(target) - xy(s_.pos)) / bestTime, vz);
 }
 
 // The one thing the stick does to a free jump: pulled back, it brakes her. The free-flight state S287 (and the wall
@@ -3949,9 +3940,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         const bool aimed = running    ? aimGroundJump({90.25f, 42.54f}, 300.0f, false, glm::radians(90.0f), true)
                            : stick   ? aimGroundJump({40.0f, 50.0f}, 0.0f, false, glm::radians(90.0f))
                                        : aimGroundJump({0.0f, 48.04f}, 300.0f, true, glm::radians(120.0f));
-        const vec3 launch = s_.vel;
-        if (!aimed) assistJump();
-        s_.jumpAimed = aimed || s_.vel != launch; // a markup target: no wall jump (chart cond 0x262)
+        s_.jumpAimed = aimed; // a markup target (a ledge, perch, beam or jump landing): no wall jump (chart cond 0x262)
         play(running ? "NG_InAir_Feet_Forward_stage1" : "NG_InAir_Feet_Forward_stage1_standing", false);
         if (s_.state == State::HangJump) break; // the running jump's straight rush (aimGroundJump)
         if (!running && !stick && standJumpToLedge()) break;

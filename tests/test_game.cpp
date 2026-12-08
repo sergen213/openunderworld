@@ -1745,17 +1745,16 @@ TEST(Game, FallingOntoBeamCatchesIt) {
     EXPECT_NEAR(caught, 400, 1e-3);
 }
 
-// Jump assist: a forward standing jump whose natural landing (446 units out) is within assistRadius of a
-// jump-landing polyline (type 2) lands on it; without the assist it lands at the natural distance.
-TEST(Game, AssistedJumpLandsOnJumpLandingMarkup) {
-    auto run = [](float assistRadius) {
+// Jump landings (type 2): the ground jumps' class record 0x2AB8C entry 3 takes one whose point lies within the capsule round the
+// arc (radius 252.84): a forward standing jump whose natural landing is 446 units out lands on a landing line 600 out (154 off the
+// arc), and ignores one 1100 out (more than the capsule from every arc point).
+TEST(Game, JumpLandingMarkupIsMetByTheRecordsCapsule) {
+    auto run = [](float lineX) {
         CollisionMesh m;
         addFloor(m, -2000, -2000, 4000, 2000, 0);
-        m.markup.push_back({2, 5, {{600, -500, 0}, {600, 500, 0}}});
+        m.markup.push_back({2, 5, {{lineX, -500, 0}, {lineX, 500, 0}}});
         m.build();
-        auto tuning = game::defaultTuning();
-        tuning.assistRadius = assistRadius;
-        game::World w(std::move(m), syntheticAnims(), {{0, 0, 0}, 0}, tuning);
+        game::World w(std::move(m), syntheticAnims(), {{0, 0, 0}, 0});
         Actions go = forward();
         go.jump = true;
         w.tick(go);
@@ -1765,9 +1764,9 @@ TEST(Game, AssistedJumpLandsOnJumpLandingMarkup) {
         EXPECT_EQ(w.player().state().state, State::Land);
         return w.player().state().pos.x;
     };
-    EXPECT_NEAR(run(300), 600, 2);
+    EXPECT_NEAR(run(600), 600, 2);
     const auto t = game::defaultTuning();
-    EXPECT_NEAR(run(0), t.standJumpSpeed * 2 * t.standMoveJumpVz / t.gravity, 15);
+    EXPECT_NEAR(run(1100), t.standJumpSpeed * 2 * t.standMoveJumpVz / t.gravity, 15);
 }
 
 // Drop (crouch button) standing at an edge with a ledge: drop_to_ledgeb (synthetic: forward 218.8, down
@@ -2039,9 +2038,10 @@ TEST(Game, CrouchUnderSlabAndRoll) {
     w->tick(roll);
     ASSERT_EQ(s.state, State::Roll);
     const float x = s.pos.x;
-    for (int i = 0; i < 49; ++i) w->tick(forward());
-    EXPECT_NEAR(s.pos.x - x, 1136.6f, 90); // ng_roll_front root motion, the whole clip from its first frame (Wine S7: 53 ticks = 25 frames)
-    w->tick(forward());
+    int ticks = 0;
+    for (; ticks < 80 && s.state == State::Roll; ++ticks) w->tick(forward());
+    EXPECT_NEAR(s.pos.x - x, 1136.6f, 90); // ng_roll_front root motion, the whole clip
+    EXPECT_NEAR(ticks, 53, 2);             // Wine S7: 53 ticks = 25 frames after 2 held ones (start 1 - blend 3, uncut)
     EXPECT_EQ(s.state, State::Run);
 }
 
@@ -8606,7 +8606,7 @@ TEST(GameReal, SwanDiveIntoWaterAndOntoLand) {
         const float x = s.pos.x;
         for (int i = 0; i < 60 && s.state == State::Roll; ++i) w->tick({});
         EXPECT_EQ(s.state, State::Idle);
-        EXPECT_NEAR(s.pos.x - x, 591.0f * (9.0f / 11.0f), 60.0f) << "the roll's root motion from its start frame 2";
+        EXPECT_NEAR(s.pos.x - x, 591.0f, 60.0f) << "the roll's whole root motion (start 2 - blend 2 = frame 0)";
         EXPECT_EQ(w->health().value(), w->health().max());
     }
     { // 6000 down onto the ground: dead
@@ -10098,8 +10098,8 @@ TEST(Game, LandingByFallHeightStickAndCrouch) {
         EXPECT_EQ(s.state, State::Run);
         EXPECT_EQ(clipOf(*w), "ng_running_land_stumble");
         const float x = s.pos.x;
-        for (int i = 0; i < 64 && s.clip == "ng_running_land_stumble"; ++i) w->tick(forward());
-        EXPECT_NEAR(s.pos.x - x, 870, 40); // its root motion from the request's start frame 3, then the run
+        for (int i = 0; i < 90 && s.clip == "ng_running_land_stumble"; ++i) w->tick(forward());
+        EXPECT_NEAR(s.pos.x - x, 950, 40); // its whole root motion (start 3 - blend 3 = frame 0)
         EXPECT_EQ(s.clip, "ng_run");
     }
     {
@@ -10132,7 +10132,7 @@ TEST(Game, LandingByFallHeightStickAndCrouch) {
         EXPECT_EQ(clipOf(*w), "ng_land_rolling") << h;
         const float x = s.pos.x;
         for (int i = 0; i < 60 && s.state == State::Roll; ++i) w->tick(forward());
-        EXPECT_NEAR(s.pos.x - x, 646, 30) << h; // from the request's start frame 4
+        EXPECT_NEAR(s.pos.x - x, 808, 50) << h; // the whole clip (start 4 - blend 4 = frame 0)
         EXPECT_EQ(s.state, State::Run);
     }
     {
@@ -10242,7 +10242,7 @@ TEST(GameReal, TempleLandingsByHeightStickAndCrouch) {
     drop(800, forward(), &clip, &st, &run);
     EXPECT_EQ(clip, "ng_running_land_stumble");
     EXPECT_EQ(st, State::Run);
-    EXPECT_NEAR(run, 870, 90); // ng_running_land_stumble's root motion (950, from its start frame 3)
+    EXPECT_NEAR(run, 950, 90); // ng_running_land_stumble's whole root motion (950)
     drop(800, {}, &clip, &st, &run);
     EXPECT_EQ(clip, "ng_generic_land_forwards");
     drop(1400, forward(), &clip, &st, &run);
@@ -10252,7 +10252,7 @@ TEST(GameReal, TempleLandingsByHeightStickAndCrouch) {
     drop(1000, crouchFwd, &clip, &st, &run);
     EXPECT_EQ(clip, "ng_land_rolling");
     EXPECT_EQ(st, State::Roll);
-    EXPECT_NEAR(run, 646, 120); // ng_land_rolling's 808 from its start frame 4
+    EXPECT_NEAR(run, 808, 120); // ng_land_rolling's whole 808 (start 4 - blend 4 = frame 0)
 }
 
 // l4_temple, the runway west of block 1155 (ours x -4200..-1300 at z 1722.9), where tru.exe was traced under Wine
@@ -12259,10 +12259,14 @@ TEST(GameReal, ClimbPoseDiceHoldStances) {
     }
 }
 
-// A request's clip starts at (start - blend), cut at 0 (tru.exe 0x4428A0 / 0x441FB0); the landing, stop and roll clips whose Wine state lengths equal
-// the whole clip (W/chart/wine S57 33 ticks, S1279 44, S1281 66, S7 53) start at their first frame.
-TEST(Game, MeasuredGroundClipsStartAtTheirFirstFrame) {
-    for (const char* n : {"ng_running_stop", "ng_generic_land_forwards", "ng_land_hard", "ng_roll_front", "ng_running_land"})
-        EXPECT_EQ(game::clipBlend("ng_run", n).startSeconds, 0.0) << n;
-    EXPECT_GT(game::clipBlend("ng_run", "ng_land_rolling").startSeconds, 0.0); // not measured: still at +0x1A
+// Ground and air clips (ng_*) start at start - blend, as the original does; see clipBlend.
+TEST(Game, GroundClipsStartAtStartMinusBlendUncut) {
+    // tru.exe 0x4428A0 / 0x441FB0: Lara's layer starts every request at (start - blend) frames, a negative time held at frame 0
+    // (Wine anim traces: pattern 678 start 1 / blend 2 -> -1 frame, 46 start 1 / blend 5 -> -4, 726 1 / 2 -> -1, 10 1 / 3 -> -2)
+    const auto frames = [](const char* n) { return game::clipBlend("ng_run", n).startSeconds * 30.0; };
+    EXPECT_NEAR(frames("ng_running_jump_forwards"), -1, 1e-6);
+    EXPECT_NEAR(frames("ng_roll_front"), -2, 1e-6);
+    EXPECT_NEAR(frames("ng_running_land"), -1, 1e-6);
+    EXPECT_NEAR(frames("NG_InAir_Feet_Forward_stage1"), -4, 1e-6);
+    for (const char* n : {"ng_running_stop", "ng_generic_land_forwards", "ng_land_hard", "ng_land_rolling"}) EXPECT_NEAR(frames(n), 0, 1e-6) << n;
 }

@@ -10,7 +10,7 @@
     {"step": "on_the_cliff", "duration": 0.6,
      "expect": [{"probe": "player.state", "eq": "idle"},
                 {"probe": "player.pos.z", "min": 5900}]},
-    {"step": "swan_dive", "input": ["0 forward 1", "0.65 jump 1", "0.7 jump 0", "0.75 drop 1", "0.85 drop 0", "0.9 forward 0"],
+    {"step": "swan_dive", "input": ["0 forward 1", "0.65 jump 1", "0.7 jump 0", "0.8 drop 1", "0.9 drop 0", "0.95 forward 0"],
      "duration": 12,
      "until": {"probe": "player.state", "eq": "swimsplash"},
      "expect": [{"visits": ["run", "jumpprep", "jump", "swimsplash"]},
