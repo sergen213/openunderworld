@@ -526,3 +526,21 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   frame rate was made.
 - **Input sampling decoded** (0x483520 / 0x486020 / 0x488C70, zword instructions_at): a level read once per frame, last event of a poll wins, nothing latched. Ours matches, so no port, no replay re-recorded.
 - **Suite extended** to 18 tests: concave / convex corners, hurdles over and down, ladder jumps (back / left / right / lean), pole fling, balance beam, E during free climb, the entry edge, a 30 s shimmy at 30 / 60 / 144 Hz. No game code changed.
+
+## 2026-12-08 — batch 20: integration (int/batch20, not released)
+
+- **Merged:** seven agent branches: Capsule (per-state proxy shapes from chart property 1301, ground-check ray), Beam (sprint, beam jumps, Crouch drop onto the ledge beside a beam), PolesLadders
+  (ground pillar attach keeps her feet on the floor, ladder jump take-off waits 13 / 17 ticks, pole-top jump drift), FreeClimb (profile-27 hold search ported without the fan, diagonal keys take
+  the controller's stick class), LedgeHang (`ledgeb_jumpuptostand` pull-up, random hustle chain, shimmy entry, convex corner hustles, free hang `ledgeu_*`), Timing (strict `ClimbFrameRate`,
+  18 tests; input sampling decoded) and Ground (clip-start rule for `ng_*` clips in its own commit, jump landings by record 0x2AB8C instead of the 300 assist radius).
+- **Fixed by the merge:** Beam's beam jump still called `assistJump()` (removed by Ground): now `aimGroundJump({90.25, 42.54}, ...)`, the record that jump uses is not decoded [I]. The beam walk's
+  far-end expectation in `ClimbFrameRate` follows the Wine stop distance (75.18 short). The `ledgeOnArcIn` merge keeps both Ground's landings and FreeClimb's lowest-score rule.
+- **User bug (chapter 11, `l3_caverns_start`): she rose up out of the ground when grabbing the pillar.** The root was eased over the whole clip, so her legs hung up to 185 units below the floor;
+  Wine moves it up in a straight 8.16 ticks with her feet on the floor. Screenshots (`shots-batch20/pillar_{before,after}_*.png`) show the legs sunk before and on the floor after.
+- **Route changes (not expectation changes):** `ch06_second_shaft_exit` / `_valves` second wheel group (tru.exe needs diagonals there too, Wine table in the FreeClimb report) and the
+  `ch01_hall_floor_collapse` walk to checkpoint 4082 (the new pull-up stands her 0.8 units sideways, not 54). Five selftests retimed for the Wine-proven running jump and roll start.
+- **Checks on the merged tree:** `ou_chart_tests` 44/44, `ou_game_tests` (golden / Vk / render / camera excluded) 385 passed, 2 env-gated skips, 0 failed; hardened private-compositor run
+  `game_selftest_*` + `game_replay_*` 148/148, nothing skipped.
+- **Open / guesses:** free-climb score kinds 2-4; Right+Jump saving grab and the per-tick hold search (tru.exe decides at the press); free hang probe reach 150 (original 20; 170 ledges change
+  class); free-hang corners, up lean, concave hustle clips; beam stop 100 and no-target jump speed; beam Crouch back / left, jump 180; ground attach 8.16-tick move; wall hug; wrestle clips;
+  pillar / perch saving grab (no Wine trace); stair sprint blend (request 740); jump-landing capsule and aim time; pad tilts (Wine harness injects keys only).
