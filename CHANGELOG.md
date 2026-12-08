@@ -11,10 +11,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
 
 - Changed: on the free-climb rock (Coastal Thailand) the next hold now comes first from the original's own search (the drop-down target
-  query, lara.drm profile 27, run along the stick). A straight Left or Right no longer reaches for the hold up-left or up-right; a
+  query, lara.drm profile 27, run along the stick). On the holds checked a straight Left or Right no longer reaches for the hold up-left or up-right and a
   diagonal stick finds the diagonal holds of the grid, as tru.exe does (hold 11 stays put on Up or Right alone and goes to hold 38 on
   Up + Right). Where that search finds nothing (straight up or down, and the jumps on the Realm of the Dead valve wheels) the previous
-  +-0.2 rad fan round the stick is kept (a guess, labelled in the code; removing it breaks the second shaft of Realm of the Dead).
+  +-0.2 rad fan round the stick is kept, so there a straight Left or Right can still reach a diagonal hold (a guess, labelled in the code;
+  removing it breaks the second shaft of Realm of the Dead).
 - Fixed: in the chart drive a hang jump into a wall now stops 76 units off it (Wine 76.2; it was 79) and the fall after it rests 95 off it. Known gap: the original also changes the capsule's size and
   offset with each chart state (measured: standing 79, hanging 40, hang-jump flight 30, the fall after it 50); only the hang leap and the fall after a hang jump are ported (chart drive only), the other states and the size ramp between them are not (their source records are not decoded).
 - Fixed: the jump straight up from the top of a pole now plays its whole take-off clip first and rises to the original's height (147 units over the pole top, it was 252); the sideways pole-top jumps and the ladder jump back also wait out their take-off clip as the original does.
@@ -29,8 +30,7 @@ Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (G
   original's animation layer starts them (start frame minus blend frames).
   Known issue: ledges with no wall under them (the original's "free hang", `ledgeu_*` clips), the hustle clips for corners, the random
   choice of the shimmy clip (ours steps through them by position) and the idle-variant clips are not ported.
-### Changed
-- Landings, the running stop and the forward roll now play from their first frame, as the original does: its state lengths
+- Changed: landings, the running stop and the forward roll now play from their first frame, as the original does: its state lengths
   (stop 33 ticks, landing 44, hard landing 66, roll 53) equal the whole clips, not the clips from their later "start" frame.
   The other ground clips keep their old start; the same rule is decoded for every request in `0x4428A0` but only these were measured.
 
