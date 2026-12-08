@@ -193,3 +193,52 @@ TEST(LedgeHangReal, ConvexCornerRunsPhase1ThenPhase2) {
     ASSERT_LT(at("ledgeb_convex_right_phase1"), int(seq.size()));
     EXPECT_EQ(seq[size_t(at("ledgeb_convex_right_phase1")) + 1], "ledgeb_convex_right_phase2");
 }
+
+// Survey (OU_LEDGE_SURVEY=file): every ledge segment of every unit, probed from both sides at its midpoint like Player::hangFreeAt does, with the original's reach 20 and ours 150:
+// the ledges (unit id) that are free by 20 but braced by 150. Not a regression test.
+TEST(LedgeHangReal, SurveyReach) {
+    const char* out = std::getenv("OU_LEDGE_SURVEY");
+    if (!gameDir() || !out) GTEST_SKIP() << "OU_GAME_DIR and OU_LEDGE_SURVEY not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const auto list = bf.read("\\tr8\\pc-w\\unitlist.txt");
+    ASSERT_TRUE(list);
+    const std::string text(list->begin(), list->end());
+    std::FILE* f = std::fopen(out, "w");
+    for (size_t pos = text.find('\n') + 1; pos < text.size();) {
+        const size_t nl = std::min(text.find('\n', pos), text.size());
+        std::string line = text.substr(pos, nl - pos);
+        pos = nl + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        const std::string name = line.substr(line.rfind('\\') + 1);
+        auto bytes = bf.read("pc-w\\" + name + ".drm");
+        if (!bytes) continue;
+        const auto col = collision::loadLevelCollision(cdc::parseDrm(std::move(*bytes)));
+        int ledges = 0, segs = 0, free20 = 0, free150 = 0;
+        std::string changed;
+        for (const auto& m : col.markup) {
+            if (m.type != 1 || m.points.size() < 2) continue;
+            ++ledges;
+            bool ch = false;
+            for (size_t si = 0; si + 1 < m.points.size(); ++si) {
+                const glm::vec3 a = m.points[si], b = m.points[si + 1];
+                const glm::vec2 d = glm::vec2(b - a);
+                if (glm::length(d) < 1e-3f) continue;
+                const glm::vec2 dir = glm::normalize(d);
+                for (const float side : {1.0f, -1.0f}) {
+                    const glm::vec2 toward = glm::vec2(-dir.y, dir.x) * side;
+                    const glm::vec3 p = (a + b) * 0.5f + glm::vec3(0, 0, anims.braceRayH);
+                    const auto hit = [&](float reach) { return col.playerRay(p + glm::vec3(toward * 90.0f, 0), glm::vec3(-toward, 0), 90.0f + reach).has_value(); };
+                    ++segs;
+                    const bool f20 = !hit(anims.braceRayBack), f150 = !hit(150.0f);
+                    free20 += f20, free150 += f150;
+                    if (f20 && !f150) ch = true;
+                }
+            }
+            if (ch) changed += " " + std::to_string(m.id);
+        }
+        std::fprintf(f, "%s ledges %d probes %d free20 %d free150 %d changed(free by 20, braced by 150):%s\n", name.c_str(), ledges, segs, free20, free150, changed.c_str());
+    }
+    std::fclose(f);
+}
