@@ -1681,6 +1681,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     }
     // What the chart decided -> Player::drive.
     Player::DriveStep d;
+    d.chartState = rt->state();
     if (const Request* p = rt->pattern()) {
         // The clip's mirror: the agent's bit (+0xF4 0x20, transition flags 2 / 5), reflected again by a mirrored request
         // (pattern +0x20 flags bit 0x80); bool props 201 / 202 of the shimmy states (S432 left 201, S431 right 202) set / clear

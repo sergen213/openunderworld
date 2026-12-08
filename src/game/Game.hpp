@@ -891,6 +891,7 @@ public:
         // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
         // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
+        int chartState = -1; // the chart's state number (S###): selects the proxy capsule Wine measured for it (Player::depenetrate)
         State coarse = State::Idle; // what World's subsystems read as her state (camera, interactions, carriers)
     };
     void drive(const DriveStep& d, float dt);
@@ -940,7 +941,7 @@ private:
     void groundMove(vec3 delta, float dt);
     void airMove(float dt, vec2 move);
     vec3 slide(vec3 pos, vec3 delta, float bottom, bool horizontalNormals) const;
-    vec3 depenetrate(vec3 pos, float bottom) const; // out of faces the capsule [pos + bottom, top] overlaps (ground, every tick)
+    vec3 depenetrate(vec3 pos, float bottom, bool needFloor = true, int chartState = -1) const; // out of faces the capsule [pos + bottom, top] overlaps (every tick; on the ground only onto a standable floor)
     void startFall(vec3 vel);
     void startSlide(vec3 vel, bool fromGround = false);
     bool tryGrab(vec3 prevPos);
