@@ -1250,7 +1250,7 @@ TEST(GameReal, PoolRockGrabNotHurdle) {
         if (clips.empty() || clips.back() != s.clip) clips.push_back(s.clip);
     }
     EXPECT_TRUE(std::find(clips.begin(), clips.end(), "ledgeb_attach_M") != clips.end()) << ::testing::PrintToString(clips);
-    EXPECT_TRUE(std::find(clips.begin(), clips.end(), "ledgeb_climbup_fast") != clips.end()) << ::testing::PrintToString(clips);
+    EXPECT_TRUE(std::find(clips.begin(), clips.end(), "ledgeb_jumpuptostand") != clips.end()) << ::testing::PrintToString(clips);
     EXPECT_TRUE(std::none_of(clips.begin(), clips.end(), [](const std::string& c) { return c.starts_with("hurdle_"); }));
     EXPECT_EQ(s.state, State::Idle);
     EXPECT_NEAR(s.pos.z, 3571, 1); // rock top
@@ -2705,11 +2705,11 @@ TEST(GameReal, CliffclimbObstaclesAndLedgeGrabs) {
     // Head-high wall: catch it, hang, pull up (jump again once hanging).
     const auto grabAndClimb = [&](const Run& g) {
         EXPECT_TRUE(has(g, "ledgeb_attach_M"));
-        EXPECT_TRUE(has(g, "ledgeb_climbup_fast"));
+        EXPECT_TRUE(has(g, "ledgeb_jumpuptostand"));
         EXPECT_TRUE(g.ledges.count(911));
         EXPECT_EQ(g.end.state, State::Idle);
         EXPECT_NEAR(g.end.pos.z, 3807, 5);
-        EXPECT_LT(g.snap, 10); // ledgeb_climbup_fast starts where its root motion ends on the ledge
+        EXPECT_LT(g.snap, 10); // ledgeb_jumpuptostand starts where its root motion ends on the ledge
     };
     const auto pullUp = [](int t, const game::PlayerState& s) { Actions a; a.jump = s.state == State::Hang && s.clip == "ledgeb_idle" && t % 2; return a; };
     grabAndClimb(run({-29439, -900, 3300}, 110, 240, [&](int t, const game::PlayerState& s) {
@@ -10012,8 +10012,8 @@ TEST(GameReal, TempleSafetyDropOffThePlatform) {
         EXPECT_FALSE(seen.count(State::Fall));
         EXPECT_TRUE(seen.count(walk ? State::Walk : State::Run));
         EXPECT_EQ(s.savingGrab, 0);
-        EXPECT_NEAR(handsOf(w, w.anims().hangHandOffset).z, 3686.5, 1);
-        EXPECT_NEAR(handsOf(w, w.anims().hangHandOffset).x, walk ? -2869.6 : -1226.8, 1);
+        EXPECT_NEAR(handsOf(w, (w.player().hangFree() ? w.anims().hangFreeHandOffset : w.anims().hangHandOffset)).z, 3686.5, 1);
+        EXPECT_NEAR(handsOf(w, (w.player().hangFree() ? w.anims().hangFreeHandOffset : w.anims().hangHandOffset)).x, walk ? -2869.6 : -1226.8, 1);
         EXPECT_LT(s.pos.z, top - 450);
         EXPECT_EQ(blend, 10) << walk << ": 10 ticks of the attach's blend";
         if (walk) {
@@ -10355,7 +10355,7 @@ TEST(Game, ShimmyHustleWithInteract) {
     double last = s.clipTime;
     int ticks = 0;
     for (; ticks < 60 && s.clipSerial == serial; ++ticks) last = s.clipTime, w.tick(right);
-    EXPECT_EQ(s.clip, "ledgeb_right_hustle"); // the other hustle clip, started exactly when the clip ended
+    EXPECT_TRUE(s.clip == "ledgeb_right_hustle" || s.clip == "ledgeb_right_hustle2") << s.clip; // a random entry of the two (node 34), started exactly when the clip ended
     EXPECT_GE(last * 30.0, 17.0);
     EXPECT_LT(s.clipTime * 30.0, 1.0);
     EXPECT_FALSE(s.fastAgain);
@@ -10488,9 +10488,9 @@ TEST(GameReal, TemplePullUpOnReleaseAndHandstandOnHold) {
         ASSERT_GE(end, 0);
         EXPECT_EQ(s.state, State::Idle);
         EXPECT_NEAR(s.pos.z - hang.z, 493.8f, 4);
-        EXPECT_NEAR(s.pos.x - hang.x, 230, 25); // ours ends up to 19 farther in [I: the hang root's standoff]
+        EXPECT_NEAR(s.pos.x - hang.x, 230, 25); // Wine 231 (the clip ledgeb_jumpuptostand: 229.8)
         if (held < 30) {
-            EXPECT_EQ(clip, "ledgeb_climbup_fast");
+            EXPECT_EQ(clip, "ledgeb_jumpuptostand");
             EXPECT_NEAR(start, held, 1);           // on the release
             EXPECT_NEAR(end - start, 0.82f * 60, 12); // Wine: 0.82 s
         } else {
@@ -12116,7 +12116,7 @@ TEST(GameReal, ClimbPoseShimmyLeftIsTheMirroredRightShimmy) {
         for (int i = 0; i < 30; ++i) w.tick({});
         Actions a;
         a.move = {side, 0};
-        for (int i = 0; i < 44; ++i) w.tick(a); // the ledgeb_idlertol transition (28 ticks) and the crossfade into the shimmy are over
+        for (int i = 0; i < (side > 0 ? 12 : 44); ++i) w.tick(a); // left: the ledgeb_idlertol transition (28 ticks) and the crossfade into the shimmy are over; right: ledgeb_right_3 from the first tick
         ASSERT_EQ(s.state, State::Shimmy) << side;
         ASSERT_TRUE(s.clip.starts_with("ledgeb_right")) << s.clip; // the shimmy clip (the chart plays ledgeb_right_3)
         const auto& sk = w.anims().skeleton;

@@ -27,8 +27,8 @@
     {"step": "recover", "input": ["0.1 interact 1", "0.2 interact 0"], "duration": 4, "until": {"probe": "player.clip", "eq": "ledgeb_idle"},
      "expect": [{"probe": "player.hanging", "eq": true},
                 {"probe": "player.saving_grab", "eq": 0}]},
-    {"step": "pull_up_and_on", "plan": ["wait 0.2", "press jump", "wait 1.5", "run 0 0.9"], "duration": 10,
-     "expect": [{"clips": ["ledgeb_climbup_fast", "ng_idle"]},
+    {"step": "pull_up_and_on", "plan": ["wait 0.2", "press jump", "wait 1.5", "go -800 -3578 25", "go 0 -3575 40"], "duration": 10,
+     "expect": [{"clips": ["ledgeb_jumpuptostand", "ng_idle"]},
                 {"probe": "world.unit", "eq": "l3_main_hall"},
                 {"probe": "world.checkpoint", "eq": 4082},
                 {"probe": "step.health_lost", "eq": 0}]}

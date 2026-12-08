@@ -38,6 +38,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Changed: a jump (standing, with the stick, or from the perch) whose arc meets a balance beam or a jump-landing line now lands on it by the
   original's own search (jump class record 0x2AB8C: the capsule 252.84 round the arc, entries 0 and 3) instead of "the nearest point within 300
   of the natural landing"; the capsule's size for jump-landing lines is the beam record's [I].
+### Changed
+- Ledge hang (matched to tru.exe under Wine and its animation graph): the pull-up from a hang now plays the original's "jump up to stand" clip and ends 231 units in and 494 up like the original (it used the quick climb-up clip, which ended 18 units too far in and teleported on its first frame).
+- Shimmying along a ledge: a right shimmy starts at once with the original's third shimmy clip (no turn-around clip); only the left shimmy plays the turn clip first. A chained hand-over-hand (Interact) hustle now picks its clip at random like the original, and the ledge-end clip only plays after the original's second hustle clip. A convex corner runs its two halves back to back, and the hand-over-hand corners use the original's own hustle clips.
+- The idle hang now and then plays the long "idle B" fidget (about one pass in five; the original's share is measured, its trigger is not decoded).
+- Free hang: a ledge with open air under it (no wall within 150 units under the hang line) uses the original's "ledgeu" clip set and hand positions and has no hang jumps, like the original's unbraced hang.
 
 ## [0.69.0] - 2026-12-07
 

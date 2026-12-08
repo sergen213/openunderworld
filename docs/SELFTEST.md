@@ -75,7 +75,7 @@ Run it inside a private compositor, never on the desktop (the window is real):
      "duration": 4,
      "until": {"probe": "player.state", "eq": "idle"},
      "expect": [
-       {"clips": ["ledgeb_climbup_fast", "ng_idle"]},
+       {"clips": ["ledgeb_jumpuptostand", "ng_idle"]},
        {"probe": "step.height_gain", "near": 496, "tol": 6, "note": "the hang's hands are 495.6 over her root"},
        {"probe": "player.grounded", "eq": true}
      ]}
@@ -559,7 +559,7 @@ tested behaviour happen.
 | `ch01_bedroom_new_game` | New Game | Prologue leg 1: the corridor onto the debris slab without a jump, wall 973, the stairs, switch 4525 opens house door 4520, down to the bedroom floor (checkpoint 4454) |
 | `ch01_bedroom_ring_door` | l3_main_bedroom (chapter 0) | Prologue leg 2: a roll under the leaning beam (a walk does not pass), onto the flat strip, ring door 4526 grappled and pulled off its slide |
 | `ch01_hall_first_aid` | l3_bedroom_hall (chapter 0) | the first-aid kit 4364 picked up from checkpoint 4342, stored, used by the heal key |
-| `ch01_hall_floor_collapse` | l3_bedroom_hall (chapter 0) | Prologue leg 3: plane 4375 holds her while floor 4359 collapses and door 4376 is blown off, running jump to ledge 969, pull up, into l3_main_hall (checkpoint 4082). The blown leaf takes the same knock whatever the tick she crosses the plane (the leg was parked while the leaf could come to rest on ledge 969's top, 58 in from the ledge, where it made the ledge clearance class 1 and Jump did not pull up) |
+| `ch01_hall_floor_collapse` | l3_bedroom_hall (chapter 0) | Prologue leg 3: plane 4375 holds her while floor 4359 collapses and door 4376 is blown off, running jump to ledge 969, pull up, into l3_main_hall (checkpoint 4082, set only on the corridor at y about -3578; the route steers there since Batch20LedgeHang: the Wine-accurate pull-up stands her 54 units lower in y than the old clip did (Wine: the clip drifts 0.8 sideways, not 54)). The blown leaf takes the same knock whatever the tick she crosses the plane (the leg was parked while the leaf could come to rest on ledge 969's top, 58 in from the ledge, where it made the ledge clearance class 1 and Jump did not pull up) |
 | `ch01_ring_door_walk_through` | l3_main_bedroom (chapter 0) | Prologue leg 2 to its end: as `ch01_bedroom_ring_door`, then the squib's knock has thrown the freed leaf into the bedroom and Lara off the strip; up onto the platform, through the open doorway into l3_bedroom_hall |
 | `natla_lower_ring` | l7_yggdrasil_end | a level start on the lower ring: the finale pool's surface drops away at once and she falls back onto the ring (no ride down through the goo); 12 s between two floor targets cost nothing |
 | `natla_platform_ride` | l7_yggdrasil_end | the entry to 320_hel_boss, then from 58 back from the entry walkway's end, as in the original, Up and Jump 0.05 s later as stone 8368 (rig 8389) comes past at 159 degrees: the running jump (full stick, chart T56), its query meeting the stone in the stone's frame, aimed at it led by the flight and re-aimed every tick, catches its ledge (OU-PZL-012; tru.exe under Wine: the same take-off point and flight time, docs/GAMEPLAY.md "Natla") |

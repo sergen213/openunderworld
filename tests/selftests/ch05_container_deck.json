@@ -123,7 +123,7 @@
       "ledgeb_attach_U",
       "ledgeb_jump_up",
       "ledgeb_attach_U",
-      "ledgeb_climbup_fast"
+      "ledgeb_jumpuptostand"
      ]
     },
     {

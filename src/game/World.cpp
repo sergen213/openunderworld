@@ -201,6 +201,11 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ledgeb_convex_right_phase2", 6, 4}, {"ledgeb_concave_idle", 4, 2}, {"ledgeb_convex_idle", 8, 4},
         {"ledgeb_concave_jump_up_antic", 1, 1}, {"ledgeb_concave_jump_back_antic", 10, 1}, {"ledgeb_convex_jump_up_antic", 1, 1},
         {"ledgeb_convex_jump_back_antic", 10, 1},
+        // free hang (ledgeu_*, no wall under the hang; requests 990 idle, 984 / 985 right (985 for a start from a hang already playing), 987 hustle (986 / 987), 994 end,
+        // 1014 attach, 961 / 1001 / 1018 climb up / flair / crouch, 959 / 1005 the lean loops without a target) [O-data: blend / start frames of those requests]
+        {"ledgeu_idle", 5, 4}, {"ledgeu_right", 5, 1}, {"ledgeu_right_hustle", 1, 1}, {"ledgeu_rightend", 7, 6}, {"ledgeu_attach_U", 5, 5},
+        {"ledgeu_climbupground", 2, 2}, {"ledgeu_climbupflair", 5, 5}, {"ledgeu_climbupcrouch", 5, 5},
+        {"ledgeu_climbup_antic_untargeted", 1, 1}, {"ledgeu_drop_antic_untargeted", 5, 5},
         // pillars: requests 621 (attach_M), 617, 616, 632, 626, 624, 633, 634, 635, 630, 631, 629, 639, 640, 636, 638
         {"pillar_attach_M", 3, 3}, {"pillar_attach_ground", 3, 1}, {"pillar_attach_perch", 3, 3}, {"pillar_idle", 4, 4},
         {"pillar_climb_up", 3, 1}, {"pillar_climb_up_fast_init", 3, 1}, {"pillar_climb_up_fast", 1, 1}, {"pillar_climb_right", 3, 3}, {"pillar_slide_down_start", 3, 3}, {"pillar_slide_down", 3, 3},
@@ -374,6 +379,8 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ledgeb_climbupflair", "ledgeb_right_hustle2", "ladder_climb_up_fast", "pillar_climb_up_fast_init", "pillar_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
     "ledgeb_idlertol", "ledgeb_right", "ledgeb_right_2", "ledgeb_right_hustle", "ledgeb_right_end", "ledgeb_untargeted_jump_back_antic", // shimmy start / variants / hustle / end, back lean without a target
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
+    "ledgeu_idle", "ledgeu_right", "ledgeu_right_hustle", "ledgeu_rightend", "ledgeu_attach_U", "ledgeu_climbupground", "ledgeu_climbupflair", "ledgeu_climbupcrouch", // the free hang (Player::hangClip)
+    "ledgeu_climbup_antic_untargeted", "ledgeu_drop_antic_untargeted", "ledgeB_idleB", "ledgeb_jumpuptostand",
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
     "thor_engage", "thor_idle", "thor_disengage", "thor_forward", "thor_backward", "thor_left", "thor_right", // push / pull records
     "gear_weapon_pickup", "gear_weapon_pickup_crouch", // pickups (World::collectPickups)
@@ -514,6 +521,8 @@ void rigOutfit(AnimLibrary& lib, const cdc::Drm& drm) {
     // Hands (bones 55, 80: the last segment of each arm chain before the fingers) in the hang pose.
     if (const auto* c = lib.find("ledgeb_idle"))
         if (auto h = lib.handsAt(*c, 0)) lib.hangHandOffset = *h;
+    if (const auto* c = lib.find("ledgeu_idle"))
+        if (auto h = lib.handsAt(*c, 0)) lib.hangFreeHandOffset = *h;
     if (const auto* c = lib.find("HPole_idleHangPerp"))
         if (auto h = lib.handsAt(*c, 0)) lib.poleHandOffset = *h;
     if (const auto* c = lib.find("hpole_IdleHangPara"))
@@ -619,6 +628,7 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
         if (auto p = chart::decodeProfile(*charts, 45)) lib.holdGrab = std::make_shared<const MarkupProfile>(std::move(*p));
         if (auto p = chart::decodeProfile(*charts, 27)) lib.holdMove = std::make_shared<const MarkupProfile>(std::move(*p));
         lib.holdSideClamp = vec2(charts->data<float>(0xE50), charts->data<float>(0xE54));
+        lib.braceRayH = float(charts->data<int16_t>(0x6E4)) - float(charts->data<int16_t>(0x252)), lib.braceRayBack = float(charts->data<int16_t>(0x6E6));
     }
     return lib;
 }
@@ -2127,7 +2137,7 @@ void World::limbLocks(std::vector<anim::LocalTransform>& local, std::vector<glm:
         }
         break;
     case State::Hang:
-        if (s.clip == "ledgeb_idle" && s.savingGrab <= 0 && s.ledge >= 0 && size_t(s.ledge) < col_.markup.size()) {
+        if ((s.clip == "ledgeb_idle" || s.clip == "ledgeu_idle") && s.savingGrab <= 0 && s.ledge >= 0 && size_t(s.ledge) < col_.markup.size()) {
             const auto& line = col_.markup[size_t(s.ledge)].points;
             ik_.hands = true;
             // a drawn gun's one-hand aim clips (ledgeb_1haim*) carry her hold arm and gun arm: the lock fades out as the weapon layer fades in
