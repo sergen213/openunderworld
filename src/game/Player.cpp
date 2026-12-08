@@ -2200,6 +2200,10 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                     }
                     if (q.strict) q.unknown = true;
                     return h;
+                case 26: // 0x7114F0 FreeClimb_RootFromHoldDefault -> 0x707C60 FreeClimb_RootFromHold: a hold's (0x8000) point 0 less 158.025 in z [O: decomp]
+                    if (m.type >= 16 && m.type <= 20 && m.points.size() == 3) return m.points[0] - vec3(0, 0, 158.025f);
+                    if (q.strict) q.unknown = true;
+                    return h;
                 default: // 33: a hold's point; ledges are no holds
                     if (q.strict && src != 33) q.unknown = true;
                     return h;

@@ -6,6 +6,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: on the free-climb rock (Coastal Thailand) the next hold now comes from the original's own search (the drop-down target query,
+  lara.drm profile 27, run along the stick) instead of an invented fan. A straight Left or Right no longer reaches for the hold
+  up-left or up-right; a diagonal stick finds the diagonal holds of the grid, as tru.exe does (hold 11 stays put on Up or Right alone and
+  goes to hold 38 on Up + Right). The hold straight above or below still uses a plain line along the stick (a guess, labelled in the code).
+
 ## [0.68.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

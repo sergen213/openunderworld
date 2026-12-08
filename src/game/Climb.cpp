@@ -43,7 +43,6 @@ constexpr float kJumpBack = 50.57f;                                             
 constexpr float kJumpSideCone = 0.5f;                                                   // cos 120 degrees
 // +0x6C boxMargin: 30 (moves) / 25 (jumps); taken as the swept point's radius [I: no reader of it traced].
 constexpr float kStepRadius = 30.0f, kJumpRadius = 25.0f;
-constexpr float kStepFan = 0.2f; // rad: the move sweep's fan round the stick: an invented stand-in for the original's hold volume, not from data [I]
 
 // Hand stance per hold markup type 16..20 [I]: each hold is a triangle whose points 1 and 2 sit, relative to point 0,
 // (right, up) = 16: (-67, 144) (69, 174) both hands high; 17: (-75, 174) (41, 16) left high; 18: (-134, 143) (136, 16)
@@ -352,7 +351,7 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
     const vec3 right = glm::normalize(glm::cross(-n, vec3(0, 0, 1)));
     const vec2 dir = stick;
     const bool held = glm::length(dir) > 0.3f;
-    const size_t verb = std::abs(dir.y) >= std::abs(dir.x) ? (dir.y > 0 ? 0 : 2) : (dir.x > 0 ? 1 : 3);
+    const size_t verb = std::abs(dir.y) > std::abs(dir.x) ? (dir.y > 0 ? 0 : 2) : (dir.x > 0 ? 1 : 3);
     const vec3 here = holdAnchor(col_.markup[size_t(s_.climbHold)]);
     // The first hold on this rock [I: within 150 of its plane, facing the same way] the query's sweep enters, if
     // `accept` takes it.
@@ -368,6 +367,51 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
             if (t >= 0 && t < bestT) best = int32_t(i), bestT = t;
         }
         return std::pair{best, bestT};
+    };
+    // The next hold that way: the chart's move target for a pushed stick (S568 -> S592 on c264 = 0x74C850 Player_DropDownTargetSearch [O: decomp]), 0x7296C0
+    // Player_MarkupSearch on lara.drm profile 27 from her chest (bone 17, +126.4 out), its velocity the stick's (0x744310 Player_ComputeStickRelativeVelocity:
+    // 50.57 a frame for 10 frames in her up / right frame, plus the hold's surface term: half its extent along the stick's side scaled by the clamped
+    // cos / sin, per frame) and the class record's hold entries (types 16..20) picking which hold the arc meets [O-runtime: Wine cc_dice_right t100]. Which of
+    // several accepted holds wins is Player::ledgeOnArc's [I]. The query is the original's, so up, down and sideways all use it (the old +-0.2 rad fan is gone).
+    const auto stickHold = [&](vec2 sd) -> int32_t {
+        const MarkupProfile& p = *anims_.holdMove;
+        std::optional<vec3> lift;
+        if (const anim::Clip* c = anims_.find(s_.clip)) {
+            const auto b = anims_.boneAt(*c, s_.clipTime, p.bone), r = anims_.boneAt(*c, s_.clipTime, 0);
+            if (b && r) {
+                vec3 m = *b - *r;
+                if (s_.mirror) m.x = -m.x;
+                lift = toWorld(m);
+            }
+        }
+        const collision::Markup& hm = col_.markup[size_t(s_.climbHold)];
+        vec3 v = p.velocity.z * (sd.y * vec3(0, 0, 1) + sd.x * right);
+        if (hm.points.size() == 3 && p.frames > 0) {
+            const vec3 p0 = hm.points[0];
+            const vec3 hn = glm::cross(hm.points[1] - p0, hm.points[2] - p0);
+            if (glm::length(hn) > 1e-6f) {
+                const vec3 nn = -glm::normalize(hn), u(-nn.y, nn.x, 0), w = glm::cross(nn, u);
+                float uLo = 0, uHi = 0, wLo = 0, wHi = 0;
+                for (const vec3& q : {hm.points[1], hm.points[2]}) {
+                    vec3 r = q - p0;
+                    r -= glm::dot(r, nn) * nn;
+                    uLo = std::min(uLo, glm::dot(r, u)), uHi = std::max(uHi, glm::dot(r, u));
+                    wLo = std::min(wLo, glm::dot(r, w)), wHi = std::max(wHi, glm::dot(r, w));
+                }
+                // a = the pad's angle (0 up, + left): cos a = sd.y, sin a = -sd.x
+                const float fc = std::clamp(sd.y, -anims_.holdSideClamp.x, anims_.holdSideClamp.x) * 0.5f,
+                            fs = -std::clamp(-sd.x, -anims_.holdSideClamp.y, anims_.holdSideClamp.y) * 0.5f;
+                v += (fc * (wHi - wLo) * w + fs * (uHi - uLo) * u) / float(p.frames);
+            }
+        }
+        // point source 15 (kinds 24: her motion vs the way to the hold): her velocity is nil on a hold, which reads straight down; ours stands the stick's velocity in [I:
+        // the instance 0x6E5A10 Instance_GetVelocityScaled reads for it is not traced; with her own nil velocity only holds below are found, against Wine]
+        const vec3 vel = s_.vel;
+        s_.vel = v * 30.0f;
+        const MarkupFound f = markupSearch(p, s_.mirror, s_.yaw, true, lift, -1, v,
+                                           SearchAttach{s_.climbHold, 0, hm.points[0]});
+        s_.vel = vel;
+        return f.target.markup >= 0 && f.target.markup != s_.climbHold && isHold(col_.markup[size_t(f.target.markup)]) ? f.target.markup : -1;
     };
     // DICE jump target that way (verb 0 up, 1 right, 3 left): q31 / q28 / q29, from the hold point (its first point,
     // 158.03 over her root `here` [I: 0x72AD10 Markup_GetBoxCentre's point on it]) 63.21 out (+0x5C) and 158.03 / 316.06 down (+0x58): q31
@@ -519,23 +563,19 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
     if (arrived) play(stanceClip(stance, "idle"), true);
 
     if (held) {
-        // The next hold that way: the move query's sweep along the stick (q73 / q80 / q81), then the
+        // The next hold that way: the profile-27 search along the stick (stickHold), then the
         // DICE_<stance>_to_<its stance>_<dir> clip whose root motion fits best. No diagonal fallback: tru.exe under Wine
         // on l2_cliffclimb hold 11 stays put pushing up or right alone and goes to hold 38 (159 right, 160 up) only with
         // up + right held.
         const vec2 sd = glm::normalize(dir);
-        // GUESS [I], not a matched original rule: our thin-line sweep missed holds a pad's tilt reached, so the line is fanned +-kStepFan
-        // round the stick and the earliest hold met wins, which makes an exact keyboard axis (-1, 0) find what (-0.97, 0.2) does. The
-        // original's q73 class-5 record (hold types 16..20) has no capsule test: it tests the hold point's horizontal distance from the
-        // swept point (< 150), its rise over it (<= 495) and a 150 degree angle, which this 2D approximation does not reproduce.
-        int32_t best = -1;
-        float bestT = 1e9f;
-        for (const float tilt : {0.0f, kStepFan, -kStepFan}) {
-            const vec2 f(std::cos(tilt) * sd.x - std::sin(tilt) * sd.y, std::sin(tilt) * sd.x + std::cos(tilt) * sd.y);
-            const auto [hold, t] = firstHold(vec2(f.x * kStepSide, f.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
+        int32_t best = anims_.holdMove ? stickHold(sd) : -1;
+        if (best < 0) { // GUESS [I]: the search above finds the diagonal holds of the grid, but not the hold straight above (its kinds 24, her motion against the way to the hold, fail
+            // there; the cause is not traced), so the thin line along the stick the rock was swept with before stands in for what it misses
+            float bestT = 1e9f;
+            const auto [hold, t] = firstHold(vec2(sd.x * kStepSide, sd.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
                 return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
             });
-            if (hold >= 0 && t < bestT - 1e-3f) best = hold, bestT = t;
+            if (hold >= 0 && t < bestT) best = hold, bestT = t;
         }
         if (best < 0 && !antic.empty() && jumpTarget(verb).any()) { // a far hold or ledge that way: lean toward it
             if (s_.clip != antic) play(antic, false);

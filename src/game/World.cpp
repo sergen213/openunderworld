@@ -573,7 +573,11 @@ AnimLibrary loadLaraAnims(const cdc::BigfileSet& bigfile, const std::string& out
                         }
         }
     if (const auto charts = chart::loadCharts(bigfile))
+    {
         if (auto p = chart::decodeProfile(*charts, 45)) lib.holdGrab = std::make_shared<const MarkupProfile>(std::move(*p));
+        if (auto p = chart::decodeProfile(*charts, 27)) lib.holdMove = std::make_shared<const MarkupProfile>(std::move(*p));
+        lib.holdSideClamp = vec2(charts->data<float>(0xE50), charts->data<float>(0xE54));
+    }
     return lib;
 }
 

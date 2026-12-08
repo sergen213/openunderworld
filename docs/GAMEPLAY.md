@@ -2136,11 +2136,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   `DICE_<from>_to_<to>_<dir>` clip's root motion is one grid step in Lara's frame (`DICE_B_to_B_Up` (0, 157),
   `DICE_B_to_B_Left` 159 left, `DICE_B_to_Lw_Left` 236 left for the wide stances, 0.8-1.3 s). The stick (as on
   screen: up = up the rock, whichever way the camera looks) picks the next hold with lara.drm's markup-detection
-  queries (below): the first hold box the DICE move sweep enters along the stick — 15.80 units a frame sideways /
-  19.28 vertically for up to 10 frames (q73 / q80 / q81), within 90° of the stick; then the
+  queries (below): the hold lara.drm profile 27 (the chart's drop-down target search, S568 -> S592 on cond 0x264, 0x74C850
+  Player_DropDownTargetSearch [O: decomp]) finds along the stick — 50.57 a frame for 10 frames in her up / right frame from bone 17 (+126.4
+  out) plus the hold's surface term, hold entries 16..20 testing root-from-hold (point 0 less 158.025, point source 26 = 0x7114F0 / 0x707C60)
+  within 225 / 347 / 420 and 205 up or down of her root; the grid's holds sit diagonally, so a diagonal stick finds them
+  (`ClimbTraversalReal.HoldMovesFollowTheChartsDropDownTargetSearch`); the thin sweep (q73 / q80 / q81's 15.80 / 19.28 a frame, 90°) only
+  stands in for holds straight above / below, where our search finds none [I: the cause is not traced]; then the
   `DICE_<stance>_to_<its stance>_<dir>` clip whose root motion fits that step best. No diagonal fallback [O]: tru.exe
   under Wine on l2_cliffclimb hold 11 stays put with up or right alone and goes to hold 38 (159 right, 160 up) only
-  with both held. That clip
+  with both held (ours reproduces it). [I] Her velocity (point source 15 of the search's kind-24 tests) is nil on a hold in tru.exe, which reads straight down; ours
+  stands the stick's velocity in, else only holds below are found. That clip
   carries her there (`Player::warpStep`: its root motion scaled per axis to the real offset, the residual eased in
   where the clip has none; the heading turns to the new hold's rock with it, so corners turn smoothly). Holding the
   stick chains the next step; a step's last frame is the new stance's idle pose (`DICE_B_to_B_Up` ends with the chest

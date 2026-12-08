@@ -91,6 +91,9 @@ struct AnimLibrary {
     vec3 poleParaHandOffset{-0.8f, -16.0f, 609.6f}; // hanging along the pole (hpole_IdleHangPara at t = 0)
     // lara.drm query profile 45 (decoded): the falling grab of a free-climb hold, Player::tryClimb's rule for which hold an air attach takes
     std::shared_ptr<const MarkupProfile> holdGrab;
+    // lara.drm query profile 27 (decoded) and the surface clamps data +0xE50 / +0xE54: the hold-to-hold move (chart S568's c264 DropDownTargetSearch), Player::climb's rule for the next hold
+    std::shared_ptr<const MarkupProfile> holdMove;
+    vec2 holdSideClamp{0};
     anim::HairRig hair; // Lara's hair particles + constraints (anim::decodeHair); empty = rigid hair
     // Weapons (index = Weapon): stats (loadWeapon) and Lara's clips from each weapon's DRM (weaponClipNames), kept in
     // `clips` as "<object>:<clip>" (the DRMs reuse names). Defaults keep synthetic libraries usable without them.
