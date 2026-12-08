@@ -19,12 +19,12 @@ export ANIM=1 VARS=pd_77c:pd:77C:f,pd_a64:pd:A64,pd_a68:pd:A68:f,pd_9f0:pd:9F0:f
 CP=0,1; X=6958.1; Z=-890; YAW=3.14159
 reached() { awk -F'\t' 'NR>1 && $2==623{f=1} END{exit !f}' "$OU_CHART_DIR/pole/$1.tsv"; }
 park() { mkdir -p "$OU_CHART_DIR/wallhug_attempt"; for e in tsv case.json; do mv "$OU_CHART_DIR/pole/$1.$e" "$OU_CHART_DIR/wallhug_attempt/$1.$e"; done; }
-# ChartJ: G = *(0xE7EE50); float G+0x184 (markup pitch limit 0x733F60 -> 0x733EC0), into $OU_WREF_DIR/pitchlimit.txt
+# ChartJ: G = *(0xE7EE50 g_GlobalInfo); float G+0x184 (markup pitch limit 0x733F60 Markup_IsLevelEnough -> 0x733EC0 Markup_IsPitchWithinLimit), into $OU_WREF_DIR/pitchlimit.txt
 le32() { tr -s ' \r\n' ' ' | awk '{printf "%s%s%s%s", $4, $3, $2, $1}'; }
 G=$("$WREF_SRC/w.sh" wmem rd E7EE50 4 | le32)
 V=$("$WREF_SRC/w.sh" wmem rd "$(printf %x $((0x$G + 0x184)))" 4 | le32)
 python3 -c "import struct;print('G %s G+0x184 %s = %r' % ('$G', '$V', struct.unpack('<f', bytes.fromhex('$V'))[0]))" | tee "$OU_WREF_DIR/pitchlimit.txt"
-# ChartJ: tr_pole_grab again with the layer's +0xF4 flags (bit 0x20 = grab side, 0x74C8D0), player +0xED0, +0xCB0..+0xCBC
+# ChartJ: tr_pole_grab again with the layer's +0xF4 flags (bit 0x20 = grab side, 0x74C8D0 Chart_PoleAttachSetter), player +0xED0, +0xCB0..+0xCBC
 VARS=L_f4:L:F4,pd_ed0:pd:ED0,pd_cb0:pd:CB0:f,pd_cb4:pd:CB4:f,pd_cb8:pd:CB8:f,pd_cbc:pd:CBC:f \
     creplay "$OU_CHART_DIR/pole/tr_pole_grab.case.json" tr_pole_grab_side
 probe() { n=$1 ti=$2 y=$3 dy=$4 cnt=$5 no=$6; shift 6; k=0

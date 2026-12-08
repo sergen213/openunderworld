@@ -42,7 +42,7 @@ struct LedgeContext : ChartContext {
     }
     std::optional<std::pair<glm::vec3, glm::vec3>> markupSegment(int m, int seg) const override {
         if (m != 0 || seg < 0) return {};
-        const size_t i = std::min(size_t(seg), pts.size() - 2); // 0x5C3AA0 clamps past the last segment
+        const size_t i = std::min(size_t(seg), pts.size() - 2); // 0x5C3AA0 MarkUp_GetSegmentEnds clamps past the last segment
         return std::pair{pts[i], pts[i + 1]};
     }
     int markupSegmentCount(int m) const override { return m == 0 ? int(pts.size()) - 1 : 0; }
@@ -117,7 +117,7 @@ TEST(ChartLedge, AttachInitStoresTheClearanceClass) {
     EXPECT_EQ(ctx.playerInt(0xEDC), 5);
 }
 
-// The markup frame (0x6F8050 mode 2) on the cameras tru.exe used in the Wine stick dumps: the chapel hang (her facing
+// The markup frame (0x6F8050 StickRecord_BuildMarkupFrame mode 2) on the cameras tru.exe used in the Wine stick dumps: the chapel hang (her facing
 // +y, the camera above her looking down toward -x) classes Left 2 and Right 1, the bedroom hang (facing -y, the
 // camera above and behind her) Right 4 - the dumps' +0x24.
 TEST(ChartLedge, StickDirectionClassesOnAMarkup) {
@@ -174,7 +174,7 @@ TEST(ChartLedge, VerticalClearanceRay) {
     EXPECT_TRUE(OneShot({cond(0x20, 0, false, 1000)}).fires(ctx)); // variable 0 = 40 cm
 }
 
-// The ledge lookahead 0x735970: shimmying right (limb class 4, property 499 = 453) toward the ledge's end at x 400
+// The ledge lookahead 0x735970 Ledge_Lookahead: shimmying right (limb class 4, property 499 = 453) toward the ledge's end at x 400
 // within Lara data +0x6DC sets bit 4 (cond 0x280 value 642); a wall across the walk sets bit 1 (640).
 TEST(ChartLedge, LedgeLookaheadEndAndBlock) {
     LedgeContext ctx;
@@ -225,7 +225,7 @@ TEST(ChartLedgeReal, PlayerDataConstants) {
     EXPECT_EQ(c->data<int16_t>(0x250), -160);
     for (uint32_t o : {0x6DC, 0x6F2, 0x6F4, 0x6F6, 0x6F8, 0x6FC, 0x6FE, 0x700, 0x702, 0x706, 0x708})
         std::printf("lara data +0x%X = %d\n", o, c->data<int16_t>(o));
-    // the pillar lookahead (0x753D30): Lara data +0x7E0 / +0x7F2..+0x7FC and the flag-0x10 record (+0x590) +0x98 / +0x9A
+    // the pillar lookahead (0x753D30 Ledge_PillarLookahead): Lara data +0x7E0 / +0x7F2..+0x7FC and the flag-0x10 record (+0x590) +0x98 / +0x9A
     EXPECT_EQ(c->data<int16_t>(0x7E0), 31);
     EXPECT_EQ(c->data<int16_t>(0x7F2), 126);
     EXPECT_EQ(c->data<int16_t>(0x7F4), -63);
@@ -250,7 +250,7 @@ TEST(ChartLedge, OwnedConditionsRegistered) {
         EXPECT_NE(r.action(id), nullptr) << id;
 }
 
-// Action 230's attach (0x74ED30 -> 0x6FDBE0 / 0x707B90 -> 0x707730): the chart-side +0xC94 takes the jump target, the
+// Action 230's attach (0x74ED30 Chart_LedgeHangTarget_Set -> 0x6FDBE0 Player_DetachMarkup / 0x707B90 Player_AttachJumpTargetMarkup -> 0x707730 PlayerAttach_SetMarkup): the chart-side +0xC94 takes the jump target, the
 // old markup goes to +0xEA0 (index + 1), and the jump target is handed on (+0xA64 = 0).
 TEST(ChartLedge, ChartSideAttachHandsTheJumpTargetOn) {
     LedgeContext ctx;
@@ -268,11 +268,11 @@ TEST(ChartLedge, ChartSideAttachHandsTheJumpTargetOn) {
     detachChartMarkup(ctx);
     EXPECT_FALSE(*ctx.chartAttached);
     EXPECT_EQ(ctx.playerInt(0xEA0), 8);
-    // 611 (and 602) attach too, a ladder target only (0x74DCD0; markupAttachTarget checks the MUD flag)
+    // 611 (and 602) attach too, a ladder target only (0x74DCD0 LadderRungAlignAnimTarget; markupAttachTarget checks the MUD flag)
     EXPECT_TRUE(attachTargetClass(610) && attachTargetClass(627) && attachTargetClass(611) && !attachTargetClass(628));
 }
 
-// 0x74F480 / 0x744E90: a wall under the hang (the ray from 90 out to Lara data +0x6E6 behind the ledge line, in the
+// 0x74F480 Ledge_ProbeBraceWall / 0x744E90 Chart_RayWallUnderHang: a wall under the hang (the ray from 90 out to Lara data +0x6E6 behind the ledge line, in the
 // segment frame) makes the attach surface class 0 (braced), none 1 (free hang, chapel S447).
 TEST(ChartLedge, LedgeBraceWallUnderTheHang) {
     LedgeContext ctx;
@@ -287,7 +287,7 @@ TEST(ChartLedge, LedgeBraceWallUnderTheHang) {
     EXPECT_EQ(ledgeBrace(ctx, a), std::optional<bool>(false));
 }
 
-// 0x743900 on a layer of blend type 2: the stick 60 degrees off the beam asks amount (pi/3) / (pi/2) = 2/3, the first
+// 0x743900 BeamController_BalanceSteer on a layer of blend type 2: the stick 60 degrees off the beam asks amount (pi/3) / (pi/2) = 2/3, the first
 // tick within the rate (timeMult 0.5 x prop 0xD1's default 1) of the previous 0; the heading target is the stick's.
 // Without a modelled layer the amount is kept but no blend or mirror is written.
 struct BeamContext : LedgeContext {

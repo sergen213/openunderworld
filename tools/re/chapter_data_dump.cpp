@@ -1,6 +1,6 @@
 // Dumps per-unit progression data from the game files for tools/re/chapter_data.py (docs/CHECKPOINTS.md):
 //   checkpoint <unit> <uid> <object> <x> <y> <z> <yaw deg>  every `checkpoint` / `invis_checkpoint` intro (unit frame,
-//                                                          tru.exe 0x5D40C0 respawns on them; yaw as game::Checkpoint)
+//                                                          tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint respawns on them; yaw as game::Checkpoint)
 //   condition  <unit> <hint_NN>                            help conditions a unit's scripts name ("hint_NN" strings in
 //                                                          its DRM; trigger volumes hand them to the unit script, AUDIO.md §9.5)
 //   line       <stream> <dtp> <English subtitle>           generalbank help-on-demand lines (single-stream DTPs 200..999)

@@ -725,7 +725,7 @@ TEST(ClimbFrameRate, LongShimmyDoesNotDrift) {
 // Which hustle clip a press makes is the clip it lands in: ledgeb_idlertol (the shimmy's entry, 28 ticks) gives ledgeb_right_hustle2,
 // the shimmy loop after it ledgeb_right_hustle. Where that edge lies in press time must not move with the render rate (it did not at
 // 30 / 60 / 144 / 240 Hz to the 5 ms sampled, 75 Hz 10 ms later: the frame the stick and the press are seen in), so a press "at" the edge
-// is one frame's phase at any rate and tru.exe's own per-frame read (0x483520) has the same: it is not asserted exactly.
+// is one frame's phase at any rate and tru.exe's own per-frame read (0x483520 StickRateFilter_Update) has the same: it is not asserted exactly.
 TEST(ClimbFrameRate, HustleEntryEdgeIsTheSameAtEveryRate) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const auto rs = rates();

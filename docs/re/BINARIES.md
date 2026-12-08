@@ -134,7 +134,7 @@ section R/W/X; entropy is Shannon bits per byte over the raw section.
 | Linker | 8.0 | 14.41 | 14.41 | 14.41 | 14.30 | 8.0 | 2.25 (Delphi) |
 | Subsystem | GUI 4.0 | GUI 6.0 | GUI 6.0 | GUI 6.0 | GUI 6.0 | GUI 4.0 | GUI 5.0 |
 | ImageBase | 0x400000 | 0x10000000 | 0x10000000 | 0x10000000 | 0x10000000 | 0x10000000 | 0x400000 |
-| Entry RVA / VA | 0x418421 / 0x818421 (`.text`) | 0x271d9 / 0x100271d9 | 0x1670ab / 0x101670ab | 0x1368 / 0x10001368 | 0x2d9fb / 0x1002d9fb | 0x1787f0 / 0x101787f0 (**`UPX1`**) | 0x106618 / 0x506618 (`.itext`) |
+| Entry RVA / VA | 0x418421 / 0x818421 entry (`.text`) | 0x271d9 / 0x100271d9 | 0x1670ab / 0x101670ab | 0x1368 / 0x10001368 | 0x2d9fb / 0x1002d9fb | 0x1787f0 / 0x101787f0 (**`UPX1`**) | 0x106618 / 0x506618 (`.itext`) |
 | DllCharacteristics | 0x0 | 0x140 (DYNAMIC_BASE, NX) | 0x140 | 0x140 | 0x140 | 0x0 | 0x8140 (+TS-aware) |
 | Header checksum | 0 (computed 0x62a87a) | 0 | 0 | 0 | 0 | 0x5a289 (valid) | 0x14a4f8 (valid) |
 | Relocations | **none** (`RELOCS_STRIPPED`) | yes | yes | yes | yes | yes (12 B, UPX stub) | yes |
@@ -164,9 +164,9 @@ Imports (DLL → number of functions):
 
 | Section | VA | VSize | Raw | Perm | Entropy |
 |---|---|---|---|---|---|
-| `.text` | 0x401000 | 0x43d000 | 0x43d000 | R-X | 6.590 |
-| `.rdata` | 0x83e000 | 0x50000 | 0x50000 | R-- | 5.674 |
-| `.data` | 0x88e000 | 0x847000 | 0x31000 | RW- | 4.163 |
+| `.text` | 0x401000 bfx::Mover3D::scalar_dtor | 0x43d000 | 0x43d000 | R-X | 6.590 |
+| `.rdata` | 0x83e000 ADVAPI32.DLL!RegSetValueExA | 0x50000 | 0x50000 | R-- | 5.674 |
+| `.data` | 0x88e000 g_DataSectionStart | 0x847000 | 0x31000 | RW- | 4.163 |
 | `.shad` | 0x10d5000 | 0x5000 | 0x5000 | R-X | 4.357 |
 | `.rsrc` | 0x10da000 | 0x15a000 | 0x15a000 | R-- | 7.953 |
 | `.extra` | 0x1234000 | 0x2000 | 0x2000 | --- (characteristics 0) | 5.608 |
@@ -302,7 +302,7 @@ other evidence [OBS]:
 | Linker version 8.0, OS/subsystem 4.0 | Visual Studio 2005 (MSVC 14.0, `_MSC_VER` 1400) |
 | `__EH_prolog3` (0x8187f2, 47 callers), `__EH_prolog3_catch`, `__EH_prolog3_GS`, `__SEH_prolog4` (0x81d094, 49 callers) | VS2005+ static CRT helpers (`/GS`-era EH prologs) |
 | `___security_init_cookie` 0x8286be, `__security_check_cookie` 0x813be6 (436 callers) | `/GS` buffer-security cookies |
-| C++ EH FuncInfo magic dwords: 0x19930520 ×6, 0x19930521 ×8, **0x19930522 ×43** | VS2005 `__CxxFrameHandler3` FuncInfo (0x19930522 = with EH-flags field). 36 handler stubs (`mov eax, FuncInfo; jmp ___CxxFrameHandler3@0x8184b4`) found by byte scan |
+| C++ EH FuncInfo magic dwords: 0x19930520 ×6, 0x19930521 ×8, **0x19930522 ×43** | VS2005 `__CxxFrameHandler3` FuncInfo (0x19930522 = with EH-flags field). 36 handler stubs (`mov eax, FuncInfo; jmp ___CxxFrameHandler3@0x8184b4 FID_conflict:___CxxFrameHandler3`) found by byte scan |
 | `___tmainCRTStartup` 0x818241, entry `WinMainCRTStartup` 0x818421; no `MSVCR80` import | **Static** MSVC 2005 CRT (`/MT`) |
 | "Microsoft Visual C++ Runtime Library", "Runtime Error!", "bad allocation" | MSVC CRT/STL messages |
 | No load config, no relocations, DllCharacteristics 0 | Default VS2005 settings at the time: no SafeSEH table, no ASLR, no NX opt-in |

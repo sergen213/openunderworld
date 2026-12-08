@@ -67,7 +67,7 @@ next COL pointer.
 Validation against Ghidra's `rtti.tsv`:
 
 - 991 vftables found vs Ghidra's 990. All 990 match by address, class name and slot count (0 mismatches).
-- The extra one is 0x84DD74, a function-local class:
+- The extra one is 0x84DD74 `private: bool __thiscall cdc::SceneCellContainer::InternalGetCellsFromVolume(struct cdc::SceneCellContainer::TraverseParams const &) const'::`2'::GeneralCR::vftable, a function-local class:
   `` `cdc::SceneCellContainer::InternalGetCellsFromVolume(…)'::`2'::GeneralCR ``.
 
 | Count | |
@@ -92,9 +92,9 @@ Each step below works on the disassembly.
      up to the first `ret`; a derived constructor stores its vftable after the base constructor's.
    - That walk also gives `ctor_min_size`: the highest `this+offset+width` the constructor writes, a lower
      bound.
-3. **Allocators.** The deallocator most deleting destructors call is 0x596B10 cdc_OperatorDelete (105), then 0x44DB20 (16)
+3. **Allocators.** The deallocator most deleting destructors call is 0x596B10 cdc_OperatorDelete (105), then 0x44DB20 cdc::AnimPipelineNode::Destructor (16)
    and 0x5977D0 cdc::RCObject::Destructor (11). Allocators are the functions with at least 3 allocation sites (step 4):
-   - 0x574940 cdc_OperatorNew (128 sites). It is cdc `operator new`: `[[*0xCD9CAC]+0x48]` vfunc +0x34 (size, 0) [O].
+   - 0x574940 cdc_OperatorNew (128 sites). It is cdc `operator new`: `[[*0xCD9CAC g_MemoryManager]+0x48]` vfunc +0x34 (size, 0) [O].
      0x596B10 cdc_OperatorDelete is the matching delete, vfunc +0x38 (ptr) [O].
    - 0x427B00 bfx_Alloc (6), 0x558DA0 LinearAllocator_Alloc (5): which subsystems [U].
    - 0x7BA2E2 FMOD_MemPool_Alloc (10), 0x7BA5B7 FMOD_MemPool_AllocWrapper (13): inside the FMOD Ex range.
@@ -149,7 +149,7 @@ The harvest reads three kinds of source:
 The prose canonicalisation is lexical, so a few names are split (`Markup` / `MarkUp`, `Material blob` /
 `MaterialBlob`). Merging them is left to a reviewer, because they are not always the same record.
 
-Static structures (`GameTracker` 0xE7F088, `MainTracker` 0xE7ED60) also get one row per code-referenced
+Static structures (`GameTracker` 0xE7F088 gameTracker, `MainTracker` 0xE7ED60 mainTracker) also get one row per code-referenced
 address inside them. The scan lengths are where the dense run of references ends [I], not proven sizes.
 
 | Count | |
@@ -167,7 +167,7 @@ address inside them. The scan lengths are where the dense run of references ends
 |---|---:|---:|---|
 | Instance | 34 | 13 | [LEVELS.md](../formats/LEVELS.md) intros, `docs/GAMEPLAY.md`, src comments |
 | Player data (`PlayerData`) / player instance | 52 / 29 | 24 / 5 | `docs/GAMEPLAY.md`, `src/game/Player.cpp`, `Aim.cpp` |
-| GameTracker 0xE7F088 / MainTracker 0xE7ED60 | 68 / 18 | code-ref | [TIMING.md](TIMING.md), [STARTUP.md](STARTUP.md), names CSV |
+| GameTracker 0xE7F088 gameTracker / MainTracker 0xE7ED60 mainTracker | 68 / 18 | code-ref | [TIMING.md](TIMING.md), [STARTUP.md](STARTUP.md), names CSV |
 | Camera (CameraManager vfuncs, camera records) | 4 + 13 + 1 | 1 | [COLLISION.md](../formats/COLLISION.md), `src/game/Camera.cpp` |
 | DRM section header (20 bytes) | 7 | 1 | [CONTAINERS.md §4.2](../formats/CONTAINERS.md) (relocation records there are prose/C, not indexed) |
 | Level / unit data | 11 / 10 | 7 / 1 | [LEVELS.md](../formats/LEVELS.md), `src/formats/Level.cpp` |
@@ -226,7 +226,7 @@ the new instance.
 - **gameTracker +0xB8 is a u8 state, not a flag** [O]:
   - `MAIN_PlayGame` 0x5E0050 calls 0x5DAB40 GAMELOOP_ProcessModeChange only when the byte is neither 0 nor 8 (5E0055..5E0061).
     0x5DAB40 GAMELOOP_ProcessModeChange then tests `== 0xC` (5DAB48).
-  - The global copy 0xE7F140 g_GameTrackerLevelState is written as a byte: 0 (0x5DE9E9), 8 (0x5DEA49), 0xA (0x77C29C); 0x5DFC07 compares it with 3.
+  - The global copy 0xE7F140 g_GameTrackerLevelState is written as a byte: 0 (0x5DE9E9 (in GAMELOOP_StartLevelFromMenu)), 8 (0x5DEA49), 0xA (0x77C29C (in Game_SetModeIndex_unk)); 0x5DFC07 (in GAMELOOP_Process) compares it with 3.
   - FUNCTIONS.md:36 ("taken when != 0") and `tru_gog.csv` (0x5E0050 MAIN_PlayGame, "unless gameTracker+0xB8 is set")
     both miss the value-8 exclusion.
   - That `esi` in 0x5E0050 MAIN_PlayGame is the gameTracker comes from those docs and the 0xE7F140 g_GameTrackerLevelState writes [I].
@@ -271,20 +271,20 @@ column adds the ones established in this pass.
 | 0xFADB58 g_PlayerData | 728 | 728 / 1 | 4 | game | player data pointer: only writer is player init 0x721F80 PLAYER_Init [O]; `*(p+0x500)` larabase slots (GAMEPLAY.md:912) |
 | 0xE7F094 g_PlayerInstance | 644 | 642 / 2 | 4 | game | gameTracker+0x0C, Lara's instance (GAMEPLAY.md:271); writers 0x5D3DF0 GAMELOOP_ResetLevelTime / 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint [O] |
 | 0x8BD7E8 g_SecurityCookie | 453 | 452 / 4 | 4 | all, FMOD | `__security_cookie` [O]: 447 `/GS` prologs `mov eax,[0x8BD7E8]; xor eax,esp` |
-| 0xECFAEC g_AISystemStamp / 0xECFAF0 g_EnemyClock | 223 / 187 | 185 / 2 | 4 | game AI (0x60D…–0x63C…) | [U]: compared with record fields in 0x60DD0A; a pair written by 0x63A460 AI_ResetSystemStamp / 0x63C550 AI_InitSystem |
+| 0xECFAEC g_AISystemStamp / 0xECFAF0 g_EnemyClock | 223 / 187 | 185 / 2 | 4 | game AI (0x60D…–0x63C…) | [U]: compared with record fields in 0x60DD0A (in AI_IsRecordNewerThanStamp); a pair written by 0x63A460 AI_ResetSystemStamp / 0x63C550 AI_InitSystem |
 | 0x8B929C g_FmodGlobal | 209 | 186 / 36 | 4 | FMOD | FMOD global [U] |
 | 0xE7F188 | 191 | 188 / 8 | 4 | game | `gameTracker_timeMult` ([TIMING.md](TIMING.md)) |
 | 0xE7EE50 g_GlobalInfo | 173 | 173 / 1 | 4 | game, script | `GlobalInfo` pointer |
-| 0xCDA0C4 g_FreeListHead | 164 | 163 / 164 | 4 | game, fx | **free-list head** [O]: inlined `[eax]=head; head=eax` push in ~160 functions (e.g. 0x453ECC); which pool [U] |
+| 0xCDA0C4 g_FreeListHead | 164 | 163 / 164 | 4 | game, fx | **free-list head** [O]: inlined `[eax]=head; head=eax` push in ~160 functions (e.g. 0x453ECC (in RefPtr_Release)); which pool [U] |
 | 0x105BBEC g_FmodTable | 162 | 162 / 0 | addr | FMOD | FMOD table [U] |
 | 0xCC5038 g_DebugLogChannel | 155 | 154 / 0 | 4 | formats, game, script | **debug/log channel** [O]: first argument of the printf-style 0x6457A0 DEBUG_PrintfStub (format strings like `NtCell::SetEnabled(%s) => Cell could not be found.`) |
 | 0xAD75E4 | 154 | 154 / 2 | 4 | render | `g_pcDeviceManager` |
-| 0xFAD764 g_PlayerTuningData | 119 | 119 / 1 | 4 | game | [U]: pointer to an object whose +0x62C / +0x630 are read at 0x5D7B42 / 0x5D7BA9 |
+| 0xFAD764 g_PlayerTuningData | 119 | 119 / 1 | 4 | game | [U]: pointer to an object whose +0x62C / +0x630 are read at 0x5D7B42 (in MoveSweep_PickRecord) / 0x5D7BA9 |
 | 0xC59264 g_GameState | 116 | 116 / 1 | 4 | game | game state / options (GAMEPLAY.md:4022) |
-| 0xCC4F70 g_GCHandleTable / 0xCC4F6C g_GCHandleTableAlt | 114 / 71 | | 4 | script | script table with 8-byte entries (`[p+idx*8]`, 0x4A2987) [U] |
+| 0xCC4F70 g_GCHandleTable / 0xCC4F6C g_GCHandleTableAlt | 114 / 71 | | 4 | script | script table with 8-byte entries (`[p+idx*8]`, 0x4A2987 (in GC_ReleaseHandle)) [U] |
 | 0xECFB00 g_WorldUpVector | 109 | 81 / 1 | 4/16 | game, collision | 16-byte value read with `movaps` (0x615636) [U] |
 | 0xFADFB0 g_PlayerControl | 107 | 107 / 3 | 4 | game | aim controller (GAMEPLAY.md:1899) |
-| 0x8C0F34 g_BfxHandleList | 104 | 103 / 2 | 4 | bfx | pointer tested for null and walked by bfx code (0x407E11) [U] |
+| 0x8C0F34 g_BfxHandleList | 104 | 103 / 2 | 4 | bfx | pointer tested for null and walked by bfx code (0x407E11 (in bfx_ClearHandleLocked)) [U] |
 | 0xA037F4 | 90 | 90 / 2 | 4 | game, physics | object passed as `this` to 0x4E9A80 PhysicsWorld_AllocJoint / 0x4E9B00 PhysicsWorld_RemoveJoint [U] |
 | 0x8A9C78 g_LaggedFibRng | 89 | address only | | fx, game | lagged-Fibonacci RNG state (`src/game/Feedback.hpp:120`) |
 | 0xA1407C | 85 | 84 / 2 | 4 | render | `g_pcRenderDevice` |

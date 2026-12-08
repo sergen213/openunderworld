@@ -1,7 +1,7 @@
 #!/bin/sh
 # Camera look-idle clock after a checkpoint birth (TraversalCam): g_camera = *(0xE80534) +0x1E4 (float s; the reset
-# 0x5FF7F0 sets settings +0xC4 + +0xC8), its vftable (0x85600C = LaraCameraRewrite), +0x1D4, +0x1320, the frame and
-# timeMult (0xE7F188) every tick, no SPAWN, no camera pin. `wmem goto l4_traprooms` with checkpoint 5786 in the
+# 0x5FF7F0 LaraCamera_Reset sets settings +0xC4 + +0xC8), its vftable (0x85600C = LaraCameraRewrite), +0x1D4, +0x1320, the frame and
+# timeMult (0xE7F188 gameTracker_timeMult) every tick, no SPAWN, no camera pin. `wmem goto l4_traprooms` with checkpoint 5786 in the
 # player's level data (chart_birth.sh); the trace starts as soon as the unit is up with gameTracker flags 0 (a
 # lockstep trace across the load stalls it, 2026-11-22), so the clock's first rows are ~1-2 s after the birth: the
 # frame column dates them. Then a second goto of the same unit, the same way.

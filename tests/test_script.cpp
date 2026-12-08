@@ -60,7 +60,7 @@ TEST(ScriptShapes, BoxSphereRotationAndPlane) {
     EXPECT_TRUE(crosses(plane, {}, {}, {0, -10, 0}, {0, 10, 0}));
     EXPECT_FALSE(crosses(plane, {}, {}, {0, 10, 0}, {0, 5, 0}));
     EXPECT_FALSE(crosses(plane, {}, {}, {150, 10, 0}, {150, -10, 0})); // outside the rectangle
-    plane.oneSided = true; // toward local +Y only (tru.exe 0x5CCC20 -> 0x461640)
+    plane.oneSided = true; // toward local +Y only (tru.exe 0x5CCC20 ScriptTrigger_TestPlane -> 0x461640 COLLIDE_SegmentTriangleOneSided)
     EXPECT_FALSE(crosses(plane, {}, {}, {0, 10, 0}, {0, -10, 0}));
     EXPECT_TRUE(crosses(plane, {}, {}, {0, -10, 0}, {0, 10, 0}));
 }
@@ -578,7 +578,7 @@ TEST(ScriptRealData, ResidentUnitScriptWaitsForItsUnit) {
     EXPECT_EQ(r.weather().rain, 0);
     r.setUnits({loaded, resident});
     EXPECT_EQ(r.weather().rain, 20);
-    r.resetWeather(); // the next level load (World::enterUnit, tru.exe 0x539A60): the prologue's rain ends there
+    r.resetWeather(); // the next level load (World::enterUnit, tru.exe 0x539A60 Weather_Reset): the prologue's rain ends there
     EXPECT_EQ(r.weather().rain, 0);
     EXPECT_EQ(r.weather().lightningMin, 20);
 }
@@ -1141,7 +1141,7 @@ TEST(ScriptRealData, ChapterEndCinematicsHaveRuntimeScripts) {
     }
 }
 
-// SLEEP (0x7C) yields one tick and pops nothing (tru.exe 0x57CE50 case 0x7B); real data uses it with an empty stack.
+// SLEEP (0x7C) yields one tick and pops nothing (tru.exe 0x57CE50 ScriptExec_Interpret case 0x7B); real data uses it with an empty stack.
 TEST(ScriptVm, SleepYieldsOneTickWithoutOperand) {
     auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
     ScriptType type;
@@ -1315,7 +1315,7 @@ TEST(ScriptRealData, CliffclimbVolumeShowsTutorialPopup) {
     EXPECT_TRUE(r.takePopups().empty());
 }
 
-// Operand decode (tru.exe link pass 0x57EE20): every opcode takes its operandWords(), relocated or not. The fire volumes'
+// Operand decode (tru.exe link pass 0x57EE20 Script_LinkCode): every opcode takes its operandWords(), relocated or not. The fire volumes'
 // CALLU 0x00000701 (no relocation, bit 0 set) is builtin DYNARRAY method 0 (Size), not CALLU + NOP 1793; START's null
 // function word is its operand, not NOP 0; relocated operands and PUSH immediates decode as before.
 TEST(ScriptParse, OperandWordsAndBuiltinCallU) {
@@ -1394,9 +1394,9 @@ TEST(ScriptParse, RejectsMalformedScriptTypes) {
     EXPECT_THROW(decodeCode(std::vector<CodeWord>{{0xFF000000}}), cdc::FormatError) << "opcode 0xFF";
 }
 
-// DYNARRAY builtins (NativeBuiltInImpl records 0x8A7718) over the VM's array model: the member's field is the count,
+// DYNARRAY builtins (NativeBuiltInImpl records 0x8A7718 kScriptDynArrayBuiltins) over the VM's array model: the member's field is the count,
 // element i is elementOffset(member, i); DREFD / DBOUNDS / DREF32 read elements; a null receiver skips the call with the
-// result untouched (0x57DE34 -> 0x5766F0).
+// result untouched (0x57DE34 (in ScriptExec_Interpret) -> 0x5766F0 ScriptVm_DropNullReceiverCallArgs).
 TEST(ScriptVm, DynamicArrayBuiltins) {
     auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
     auto callu = [](uint16_t index) { Instr i; i.op = 0x65; i.builtinType = kDataDynArray; i.builtinIndex = index; return i; };
@@ -1447,7 +1447,7 @@ TEST(ScriptVm, DynamicArrayBuiltins) {
     EXPECT_EQ(mapMachine.failure(), "builtin map fn 0: maps are not modelled");
 }
 
-// CALLU on a native (0x57DE34): a null receiver drops the arguments and the result address without calling, and a
+// CALLU on a native (0x57DE34 (in ScriptExec_Interpret)): a null receiver drops the arguments and the result address without calling, and a
 // non-void native given a null result address is not called.
 TEST(ScriptVm, CallUNullReceiverAndNullResultSkip) {
     auto ins = [](uint8_t op, int32_t arg = 0) { Instr i; i.op = op; i.arg = arg; return i; };
@@ -1528,9 +1528,9 @@ TEST(ScriptRealData, FireVolumeConstructorBuildsSensors) {
 
 // l3_main_bedroom fire volume 4493 (firetriggervolume 6516, state 1 = fn 8): `while (true) { health 2 (300); ...;
 // SSEQU sound 1 }`, the burn sound being the loop's only clock (at 4493's centre no triggervolume sends "stopOthers").
-// tru.exe always suspends the thread on the sequence's latent (0x4AF230 allocates it even when the sound did not start;
-// 0x57CE50 case 0x6A queues it via 0x576A30 and returns) and resumes it once IsActive (0x4ACC30) is false, checked from
-// the next thread update (0x57E970). So:
+// tru.exe always suspends the thread on the sequence's latent (0x4AF230 ScriptSound_Play3DAndWait allocates it even when the sound did not start;
+// 0x57CE50 ScriptExec_Interpret case 0x6A queues it via 0x576A30 ScriptThread_QueueLatent and returns) and resumes it once IsActive (0x4ACC30) is false, checked from
+// the next thread update (0x57E970 cdc::ScriptExec::Update). So:
 // - a sound that does not play costs one tick per pass: the loop hits again every tick and never runs into the VM's
 //   instruction budget (before: it spun until "handler stopped: budget");
 // - the sustained burn sound (busy) holds the thread: one hit per entry, as Wine measured with Lara held in fire volume

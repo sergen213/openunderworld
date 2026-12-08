@@ -1,6 +1,6 @@
 #!/bin/sh
 # Batch20Ground: ground / air locomotion on the open floor of l3_main_bedroom (new-game prologue, tru = ours + (9622, 333, -2977))
-# with the anim layer (ANIM=1, CALLS=1) so every 0x4428A0 / 0x441FB0 request shows its start / blend and the clip time it leaves:
+# with the anim layer (ANIM=1, CALLS=1) so every 0x4428A0 AnimLayer_PlayPattern / 0x441FB0 AnimLayer_StartClip request shows its start / blend and the clip time it leaves:
 # stop distances (run / walk / sprint), crouch walk, turns in place and on the move, forward roll, the swan dive window,
 # the manor staircase (ours (-8000, -5500 .. -7600), risers 97..100) walked / run / sprinted up and down, and falls of
 # 300..1200 onto the flat floor. Open floor: tru (1137.7, -2400, -2733) facing -y (yaw 0), 1734 to the prologue wall.

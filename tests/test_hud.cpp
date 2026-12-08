@@ -119,7 +119,7 @@ TEST(Hud, GroupsShowOnTriggersAndFadeOut) {
 }
 
 // Under water without scuba gear the breath meter takes the adrenaline meter's place even while it is full (tru.exe
-// 0x7572F0: HUD element 2 shown); with the tanks, or out of the water, the bar is the adrenaline meter.
+// 0x7572F0 Player_SwimUpdate: HUD element 2 shown); with the tanks, or out of the water, the bar is the adrenaline meter.
 TEST(Hud, BreathBarReplacesAdrenalineUnderWater) {
     const ui::Art art = hudArt();
     const auto barHeight = [&](bool breathBar) {

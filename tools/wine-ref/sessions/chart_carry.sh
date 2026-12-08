@@ -1,8 +1,8 @@
 #!/bin/sh
 # Sideways carry after a teleport (ChartB): harness or game? Takes with tru.exe's position setter hooked for Lara only:
-#   0x60F680(instance, float* newPos, const char* why) (CALLFN :F1=E7F094; copies newPos, instance +0x20 before the
-#   call, the first 16 bytes of `why`; the return address shows the caller), 0x5D34B0(instance, float* delta, why) (the
-#   delta), and the player ground check 0x5DCE20 (return address only).
+#   0x60F680 INSTANCE_SetPosition(instance, float* newPos, const char* why) (CALLFN :F1=E7F094; copies newPos, instance +0x20 before the
+#   call, the first 16 bytes of `why`; the return address shows the caller), 0x5D34B0 INSTANCE_MovePositionBy(instance, float* delta, why) (the
+#   delta), and the player ground check 0x5DCE20 Instance_GroundCheck (return address only).
 #   traprooms_floor: pinned 60 ticks on the pit floor (1135.8, 105.4, -2550), then 60 free ticks (control).
 #   traprooms_drop:  the 2-tick-pin drop from (6958, 4474, -500) again.
 #   bedroom_floor:   pinned 60 ticks on the l3_main_bedroom floor (1137.7, -3997, -2733), then 60 free ticks.

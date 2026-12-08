@@ -148,7 +148,7 @@ Standing verification rules: run ctest excluding `game_vulkan_rt_smoke` (real GP
 
 - **Original** (`graphics.water "original"`, or preset original): TRU's own water materials through the translated
   shaders, incl. planar reflection (`original::reflection`, docs/RENDERING.md:381) and the original sea waves (sin,
-  tru.exe 0x69DA80, `game::waveHeight` in `src/game/World.cpp`, `waves.glsl ouTruWaveHeight`).
+  tru.exe 0x69DA80 Water_GetWaveHeight, `game::waveHeight` in `src/game/World.cpp`, `waves.glsl ouTruWaveHeight`).
 - **Enhanced** (`graphics.water "auto"` → enhanced with the enhanced preset): `src/render/Water.{hpp,cpp}` + shared GLSL.
   - Surface: `water.vert`, `water.frag` (Godot-derived base, SSR, refraction, absorption, foam), `water_surface.glsl`,
     `waves.glsl`; tessellation `water.tesc` / `water.tese` (`water_tess.vert` permutation; GL too).
@@ -266,7 +266,7 @@ Standing verification rules: run ctest excluding `game_vulkan_rt_smoke` (real GP
 
 ## Audio — Mixed (FMOD-free)
 
-- Own mixer (`src/audio/Mixer.*`: voices, 3D attenuation/pan, buses, music stems) on SDL3; FSB4 / IMA (tru.exe 0x5957A0)
+- Own mixer (`src/audio/Mixer.*`: voices, 3D attenuation/pan, buses, music stems) on SDL3; FSB4 / IMA (tru.exe 0x5957A0 MUL_DecodeAdpcmBlock)
   / `.mul` decode (`Audio.cpp`); `.mus` sequencer on the stream beat clock (`Mus.cpp`); 8-slot music player with
   crossfades (`MusicPlayer.*`); SoundPlex DTP graphs, sfxmarkers (`SoundPlex.*`); FMOD-Ex DSP stand-ins: low/high-pass,
   EQ, SFX reverb (`Dsp.*`, docs/formats/AUDIO.md §9.15); game glue `src/app/game/Sound.cpp`. `fmodex.dll` unused.
@@ -278,7 +278,7 @@ Standing verification rules: run ctest excluding `game_vulkan_rt_smoke` (real GP
 ## Animation — Original-faithful
 
 - Clips/skin/sampling `src/anim/Anim.cpp`; crossfades with the anim-request fades and additive overlays `Blend.cpp`;
-  Verlet hair on the render model's cloth constraints `Hair.cpp` (tru.exe 0x45FAB0 reference); two-bone IK `Ik.cpp`,
+  Verlet hair on the render model's cloth constraints `Hair.cpp` (tru.exe 0x45FAB0 Cloth_SolveSubstep reference); two-bone IK `Ik.cpp`,
   limb-lock passes `src/game/Ik.*` (30 records; no foot IK on terrain, as the original); object anim state graphs
   `src/formats/AnimGraph.*` (docs/formats/ANIMGRAPH.md). Lara's controller states are hand-written in
   `src/game/Player.cpp` with rules and numbers taken from the decoded player state chart (chart S/T ids cited in
@@ -289,7 +289,7 @@ Standing verification rules: run ctest excluding `game_vulkan_rt_smoke` (real GP
 
 ## Camera — Original-faithful
 
-- Follow camera from tru.exe LaraCameraRewrite 0x602690 (`src/game/World.cpp`, `Game.hpp`), collision only with
+- Follow camera from tru.exe LaraCameraRewrite 0x602690 LaraCameraRewrite::Update (`src/game/World.cpp`, `Game.hpp`), collision only with
   camera-flagged groups/objects; reveal cameras = AutoSplineCamera (`src/game/Camera.cpp`); camera shake from data
   (`src/game/Feedback.*`); Hor+ projection (`src/render/Camera.hpp`). Config `fov 60`, `controls.invert_x/invert_y`.
 - **Verify**: `Game.CameraRestAndPitchReturn`, `Game.CameraSwingsBehindRunningLara`, `Game.CameraSwingsBehindSwimmingLara`,
@@ -325,7 +325,7 @@ Standing verification rules: run ctest excluding `game_vulkan_rt_smoke` (real GP
 
 ## Script VM — Original-faithful (bounded)
 
-- `src/script/Vm.cpp` (SCMD interpreter from tru.exe 0x57CE50: scalar/string/reference ops, raw-word branches,
+- `src/script/Vm.cpp` (SCMD interpreter from tru.exe 0x57CE50 ScriptExec_Interpret: scalar/string/reference ops, raw-word branches,
   nested/virtual/sequential calls, SLEEP/WAIT fibers), `Script.cpp` (sections, volumes/planes, natives, runtime, save
   state). Static-link fallback for unsupported paths.
 - **Limits**: 314 handler stops in the survey; many natives unbound (ROADMAP "Scripts" = Implemented).

@@ -359,7 +359,7 @@ TEST(Stream, CheckpointAndRespawn) {
     EXPECT_EQ(w.player().state().pos, vec3(1500, 0, 0));
 }
 
-// A death restores the checkpoint save (tru.exe "Restore Game" 0x557130): the world as it was when the checkpoint was
+// A death restores the checkpoint save (tru.exe "Restore Game" 0x557130 SAVE_RestoreGame): the world as it was when the checkpoint was
 // activated - what was collected, the grenades, the light, the weapons with their rounds, the clock - with Lara on the
 // checkpoint at full health and her hands empty. Before any checkpoint it is the level start that comes back. The save
 // travels in a save game bit for bit.
@@ -579,7 +579,7 @@ TEST(StreamReal, PoolPortalPairs) {
 
 // l2_cliffhall_b <-> l2_hubhall: cliffhall_b's portal to hubhall (toSignal 74) is a stale copy of l2_junglehub's,
 // floating at junglehub's far doorway, and hubhall's to cliffhall_b (toSignal 75) is cliffhall_b's doorway into
-// junglehub: each names a signal whose portal leads to junglehub. tru.exe 0x5D13E0 pairs by signal alone, which puts
+// junglehub: each names a signal whose portal leads to junglehub. tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal pairs by signal alone, which puts
 // hubhall where the chain cliffhall_b -> junglehub -> hubhall puts it (within the authored 3 units), both ways round.
 TEST(StreamReal, CliffhallBHubhallPair) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -610,7 +610,7 @@ TEST(StreamReal, CliffhallBHubhallPair) {
 // -331, 2978)) is not an object's: it is l3_chamberrockhall's light 2, a portal neighbour's, with its spot light 5 (Wine,
 // openunderworld-work/tlp/bedroom_dump3.txt: SceneLights of that unit's cell 2). The world places both where tru.exe
 // has them; ou-game merges every loaded unit's lights. [U] tru.exe also has bedroom lights 8, 13, 14, 15, 17 off there
-// (SceneLight +0x64; 0x5CEC60 creates every light disabled, what enables the others is not found); ours has them on.
+// (SceneLight +0x64; 0x5CEC60 STREAM_PreStreamIn creates every light disabled, what enables the others is not found); ours has them on.
 TEST(StreamReal, BedroomNeighbourLights) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -705,7 +705,7 @@ TEST(StreamReal, PoolToRagnarokOnFootThenSaveLoad) {
 }
 
 // Level loads dress Lara in the unit's outfit object (GAMEPLAY.md "Outfits"); streaming keeps it; a load restores the
-// saved one (tru.exe 0x5DE2B0).
+// saved one (tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit).
 // Thor's gear per chapter start (GAMEPLAY.md "Thor's gear", checked in the original under Wine): none before Jan
 // Mayen, both gauntlets and the belt from it on, Mjolnir from the Andaman Sea on (GAMEPLAY.md "Mjolnir"); the gear draw
 // groups 10-12 stay hidden in every chapter (the original's mask +0x23C keeps 0xE00 while she carries them); saves
@@ -788,7 +788,7 @@ TEST(StreamReal, OpenSeaWater) {
     EXPECT_GT(w.player().state().pos.z, -3000.0f) << "does not sink through the sea";
 }
 
-// The open seas' waves (tru.exe 0x69DA80 / 0x69DFB0, GAMEPLAY.md "Water"): the surface is the volume top lowered by
+// The open seas' waves (tru.exe 0x69DA80 Water_GetWaveHeight / 0x69DFB0 Water_SetWaveShaderParams, GAMEPLAY.md "Water"): the surface is the volume top lowered by
 // sum height x (1 - sin), so the ch1 / ch2 yachts' decks stay above the water at every phase and Lara starts dry; a
 // swimmer rides the waves.
 TEST(StreamReal, YachtDecksAboveSea) {
@@ -869,7 +869,7 @@ TEST(StreamReal, CameraTriggerVolumeSetsDistanceAndPitch) {
 //   set would hold -7.5 only while she moves); after a mouse nudge to +13.4 it comes back at 19.5 deg/s at Wine's ~31 fps
 //   (= 300 x min(1, 2 dt) per frame: 10 deg/s at our 60 Hz; without the force it would be 300 deg/s);
 // - 3861 {0x12 record 7}, priority 1, on foot (mode 1): CameraManager +0x12D0 = unit 9, record 7 (type 0, one point, 0
-//   deg/s, no forces): the record replaces the forces (0x5FFB00: +0x12B0 active -> 0x606B00, no 0x608B60) and turns at 0
+//   deg/s, no forces): the record replaces the forces (0x5FFB00 LaraCamera_ApplyForcesAndDistance: +0x12B0 active -> 0x606B00 CameraRecord_Update, no 0x608B60 CameraForceController_Update) and turns at 0
 //   deg/s, so the camera holds (13 s without a unit of motion, 58.5 deg down, at 1264.2) where it was.
 static game::World& cliffWorld(const cdc::BigfileSet& bf, std::optional<game::World>& w) {
     w.emplace([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l3_main_bedroom", game::loadLaraAnims(bf));
@@ -947,7 +947,7 @@ TEST(StreamReal, CameraTriggerRecordHoldsTheCamera) {
 // unit (weight 65 %, radius 1295.8 (flag 0x02), view margin 695.3 (0x08), fades of type 2 over 1.2 s). tru.exe under
 // Wine 2026-11-19 (w2/CamZones7 s3859.txt / s3859b.txt: camera +0x90, pivot +0x100, look vector +0x160, Lara put on the
 // floor at the volume's centre, 1066 from the point): the look vector meets the pivot -> point segment at 0.38..0.42 of
-// the way (0x5F12F0: (pivot + 0.65 point) / 1.65 = 0.394, mixed in by +0x204 = the look-idle weight); after a mouse
+// the way (0x5F12F0 FocusPoint_BlendLookPoint: (pivot + 0.65 point) / 1.65 = 0.394, mixed in by +0x204 = the look-idle weight); after a mouse
 // nudge it looks at the pivot (0.005) until the 5..7 s look-idle ramp brings it back (0.18, 0.36, 0.41).
 TEST(StreamReal, CameraTriggerFocusPointTurnsTheLook) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -998,7 +998,7 @@ TEST(StreamReal, CameraTriggerFocusPointTurnsTheLook) {
     EXPECT_EQ(w.camera().target, after);
     for (int i = 0; i < 2 * 60; ++i) w.tick({});
     EXPECT_NEAR(share(), 0.65f / 1.65f, 0.002f);
-    // Out of the volume the flag is gone (0x601D30 clears it) and the point fades out over its 1.2 s: onto the floor of
+    // Out of the volume the flag is gone (0x601D30 LaraCamera_ApplyModeAndTriggers clears it) and the point fades out over its 1.2 s: onto the floor of
     // 3857 ({2 790.14}, {0x18 -17 deg}: no focus point).
     const auto* other = w.script().find(3857);
     ASSERT_NE(other, nullptr);
@@ -1013,9 +1013,9 @@ TEST(StreamReal, CameraTriggerFocusPointTurnsTheLook) {
 }
 
 // Trigger command 0xC (a cut): l1_krakenstairs_b 599 is one of the two volumes that carry it (with l7_arctic_sea 9226).
-// Entering it runs 0x601D30, which ends in 0x6017D0: the focus jumps to its goal and the camera (+0x90) and its proposed
+// Entering it runs 0x601D30 LaraCamera_ApplyModeAndTriggers, which ends in 0x6017D0 LaraCamera_Cut: the focus jumps to its goal and the camera (+0x90) and its proposed
 // point (+0x150) are put at the target distance +0x1320 at the angles of the active override, else the force set's
-// target, else behind her, level; the distance state +0x1D4 stays, so the same frame's follow (0x600710: follow speed +
+// target, else behind her, level; the distance state +0x1D4 stays, so the same frame's follow (0x600710 LaraCameraRewrite_Follow: follow speed +
 // how far the proposed point moved) takes the camera straight back to +0x1D4 at those angles. Wine 2026-11-20, walked in
 // from the unit start (w2/WineCheck10/b/walk1.txt): mid-frame at 474.1, at the frame's end 1097.6 = +0x1D4, yaw = hers,
 // pitch -7.50, +0x1D4 then easing 1111.8 -> 939.4 toward 474.1 at ~1030 units/s while she stays in.
@@ -1075,8 +1075,8 @@ TEST(StreamReal, CameraTriggerCutPutsTheCameraAtItsAngles) {
 // l3_main_bedroom after a new game; fast.py / camz.py read the Lara camera +0x1278 and +0x8C4):
 // - 4468 {2 790.14}, {4 id 9 = (-5 deg, 1500 deg/s, hold 0)} inside 4476 {0x18 -10 deg 1000 deg/s}: walking in with the
 //   pitch at -10.00, +0x1278 ends at cur = (0.198, 3.493, 0) = id 9's target (85 deg, 1500 deg/s) x 0.133, target 0,
-//   clock 0.25, time 0.017: the override blends its speed in from 0 (0x609F10 took the switched-off one's), turns the
-//   5 deg up to -5 in two frames, then switches itself off within 1 deg of it (0x609D40, hold 0); leaving resets it;
+//   clock 0.25, time 0.017: the override blends its speed in from 0 (0x609F10 CameraAngleOverride_Set took the switched-off one's), turns the
+//   5 deg up to -5 in two frames, then switches itself off within 1 deg of it (0x609D40 CameraAngleOverride_Update, hold 0); leaving resets it;
 // - 4349 (l3_bedroom_hall) {8 -10 10}: +0x8C4 = centre 1.396 (80 deg), range 0.175 (10 deg); the mouse turns the pitch
 //   no further than 0.00 up and -20.00 down.
 TEST(StreamReal, CameraTriggerPitchOverrideAndLimits) {
@@ -1143,12 +1143,12 @@ TEST(StreamReal, CameraTriggerPitchOverrideAndLimits) {
 
 // OU-CAM-001: the camera rides what carries her. tru.exe (Wine 2026-11-16, l2_cliffclimb chapter start, idle 15 s on the
 // yacht deck heaving +-203; w2/WineMeasure/s1/deck-idle.txt): the pivot and the camera (mode 1) move with her, pivot z -
-// root z 451.6..457.5, camera z - root z 369.0..374.9 (5.9 wide), the camera's heave lagging hers by 0.00 s (0x609830
-// moves the focus by the carrier's motion before its dead-zone lag, 0x5FF650 the camera position and proposed point).
+// root z 451.6..457.5, camera z - root z 369.0..374.9 (5.9 wide), the camera's heave lagging hers by 0.00 s (0x609830 CameraFocus_Update
+// moves the focus by the carrier's motion before its dead-zone lag, 0x5FF650 LaraCamera_CarryWithPlatform the camera position and proposed point).
 // Before the carry ours swung 321..714, following 0.75 s late (tru.exe's waves, as here: no swell in the sim's sea).
 // OU-CAM-005: on the deck tru.exe's camera stands at distance 948.2 (mode 1), not 1264.2, looking up 5 deg (camera -
 // pivot z -84.2..-81.4): l2_cliffclimb's camera trigger volume by the yacht (Wine: CameraManager +0x8C, commands 0xD
-// 948.17 and 0x18 = pitch force set 5 deg at 250 deg/s). The pitch force waits for 5..7 s without look input (0x5FFA90),
+// 948.17 and 0x18 = pitch force set 5 deg at 250 deg/s). The pitch force waits for 5..7 s without look input (0x5FFA90 LaraCamera_GetLookIdleWeight),
 // so the absolute height is checked from 8 s on, as the Wine traces had no look input for long before. Its third
 // command, 0x1C (0, 0, -79.01), moves the look point under the pivot: tru.exe's look vector (+0x160) stands 0.22 deg up
 // where the pivot is 5.00 deg up (Wine 2026-11-19, w2/CamZones7 camz.py; look tracker +0x620 +0x20 = (0, 0, -79.01)).
@@ -1226,7 +1226,7 @@ static glm::mat4 yachtFrame(const game::World& w, int32_t uid) {
 }
 
 // User report (0.49.0 candidate): the yacht floated in the air instead of riding the waves. tru.exe 1.1 under Wine
-// (2026-11-15, section instance +0x20 / +0x30 sampled every 100 ms for 30 / 20 s): ms_uo_yacht floats (0x6AD070: its six
+// (2026-11-15, section instance +0x20 / +0x30 sampled every 100 ms for 30 / 20 s): ms_uo_yacht floats (0x6AD070 WaterVolume_UpdateContents: its six
 // 70 % buoyancy spheres in a volume with waves enable its body, then buoy it at the waves over each). l1_seatop: the
 // origin heaves between the volume top - 320 and - 72 (mean - 201), rolls 3.9 / pitches 2.2 degrees at most;
 // l2_cliffclimb: top - 379 .. - 52 (mean - 218), 3.3 / 3.7 degrees. Lara rides the deck, dry. Here: the same order of
@@ -1386,7 +1386,7 @@ TEST(StreamReal, YachtsSettleAfloatWithoutBouncing) {
 }
 
 // OU-WAT-006: the drawn FFT swell (render::ocean::Swell) in the sim's sea must not move the mean sea. tru.exe's sea is
-// its four sin waves alone (0x69DA80; [O Wine 2026-11-16, 60 s treading at two l2_cliffclimb points: the wave surface
+// its four sin waves alone (0x69DA80 Water_GetWaveHeight; [O Wine 2026-11-16, 60 s treading at two l2_cliffclimb points: the wave surface
 // mean 254.6 / 247.6 under the volume top, exact 250 = sum of heights]); with the swell's old -0.5 sigma centring the
 // played sea sat ~70 units lower. Here l2_cliffclimb's waves (GAMEPLAY.md "Sea waves") without game data: over 600 s at
 // the yacht and on a 9 x 9 grid the swell before the crest clip is centred on the waves (within 2 units); the clip at
@@ -1457,8 +1457,8 @@ TEST(StreamReal, YachtRidesTheDrawnSwell) {
 
 // User report (v0.31.0): the follow camera stopped against objects. On l2_cliffclimb's yacht deck (the user's
 // chapter-2 save spot) a held look turn froze: ms_uo_yacht (oflags 0x900004FE, bit 2: the camera collides with it)
-// pulled the turned point in and the collider's swing (0x5EC8F0) swung it straight back each tick. tru.exe turns it
-// with the plain pull-in only (0x600710 with 0x5FFB00's look flag). [O] Wine, same spot, mouse turn: full circles,
+// pulled the turned point in and the collider's swing (0x5EC8F0 CameraCollider_SearchSwing) swung it straight back each tick. tru.exe turns it
+// with the plain pull-in only (0x600710 LaraCameraRewrite_Follow with 0x5FFB00 LaraCamera_ApplyForcesAndDistance's look flag). [O] Wine, same spot, mouse turn: full circles,
 // ~845..1130 from the pivot across the cabin side (azimuth ~140..-100 deg), 1264.2 elsewhere.
 TEST(StreamReal, YachtCameraTurnsRoundTheCabin) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1941,7 +1941,7 @@ TEST(StreamReal, PushBlockOffsetOfOlderSavesBecomesItsJoint) {
 // checkpoint 4738 active Lara pulls switch 4819, which turns the shadow
 // pillars (uber 4837), spends rounds and takes a hit; her death puts the pillars, the switch's script and her rounds
 // back as the checkpoint saved them, and the switch works again afterwards. A treasure collected after the checkpoint
-// saves again (0x5DB6A0), so the pillars it found turned stay turned.
+// saves again (0x5DB6A0 Rewards_Collect), so the pillars it found turned stay turned.
 TEST(StreamReal, DeathRestoresTheCheckpointSave) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -2223,7 +2223,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
              a.move.y = t >= 111 && t < 186 ? 1.0f : 0.0f;
              return a;
          }, nullptr, [](const game::World& w) { return !w.health().dead() && !w.hazards().empty(); }},
-        // (dual targeting, 0x71E490: with two mercs in range each pistol takes its own, so the first falls later than under one lock)
+        // (dual targeting, 0x71E490 Combat_UpdateSecondTarget: with two mercs in range each pistol takes its own, so the first falls later than under one lock)
         {"l1_ship_exterior", game::Spawn{{-71, 9794, 5706}, 0}, 240, 1400, [](uint64_t t) { // runs at the mercs, locked on, firing
              game::Actions a;
              a.move = t % 200 < 120 ? game::vec2(0, 1) : game::vec2(0);
@@ -2289,7 +2289,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
          }},
         // Swinging on l4_pool's ceiling anchor 5511. She walks roped along the drained goo's floor (+y, level along y): -y
         // she reaches the 64-degree slope at y -540 and stumbles off the rope; before, the back of face 5096 (normal
-        // (-0.48, -0.79, -0.38)) stopped her short of it, which the one-sided sweep (tru.exe 0x461640, Wine) no longer does.
+        // (-0.48, -0.79, -0.38)) stopped her short of it, which the one-sided sweep (tru.exe 0x461640 COLLIDE_SegmentTriangleOneSided, Wine) no longer does.
         // The hook's throw takes its 0.2 s first (setup); saved mid walk, ~20 ticks before the slope.
         {"l4_pool", game::Spawn{{4362, -400, 3300}, 0}, 20, 300, [](uint64_t t) {
              game::Actions a;
@@ -2320,7 +2320,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // and swinging across it.
         {"l4_traprooms", game::Spawn{{14300, -21200, 6400}, 1.5707963f}, 160, 240, [](uint64_t t) {
              game::Actions a;
-             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0 LaraCamera_Reset), no camera force turns the camera-relative stick
              a.move.x = t < 260 ? 1.0f : 0.0f;
              return a;
          }, [](game::World& w) { // hanging square to it facing +y (the streamed spawn stands on a slope: no jump there)
@@ -2406,7 +2406,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // ... about to fall off it (the stick held to her right), saved mid-lean; after the load she falls onto ledge 1085.
         {"l4_temple", game::Spawn{{-5500, -8099, 3100}, 0}, 280, 300, [](uint64_t t) {
              game::Actions a;
-             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0 LaraCamera_Reset), no camera force turns the camera-relative stick
              a.move.x = t >= 130 ? 1.0f : 0.0f; // landed and settled first
              return a;
          }, nullptr, [](const game::World& w) { return w.player().state().balance.aboutFall && w.player().state().balance.unbal > 0; }},
@@ -2442,7 +2442,7 @@ TEST(StreamReal, SaveContinuesBitIdentically) {
         // five ticks after the load leaps on to column A, where she lets go.
         {"l2_junglehub", game::Spawn{{-12400, 23250, 5900}, 3.1415927f}, 70, 240, [](uint64_t t) {
              game::Actions a;
-             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0), no camera force turns the camera-relative stick
+             a.look.y = 1e-6f; // a look held: the look-idle clock stays 0 (a spawn starts it at 7 s, 0x5FF7F0 LaraCamera_Reset), no camera force turns the camera-relative stick
              if (t == 30) a.move.y = -1;
              a.jump = t == 30 || t == 75;
              return a;

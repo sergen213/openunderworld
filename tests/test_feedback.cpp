@@ -26,7 +26,7 @@ Padshock ramp(bool loop = false) {
 }
 } // namespace
 
-// 0x481CC0 / 0x481CF0: motor 0 on / off, motor 1 level / 255, for duration / 4096 frames of 30 Hz; counted down by
+// 0x481CC0 Rumble_SetShock0 / 0x481CF0 Rumble_SetShock1: motor 0 on / off, motor 1 level / 255, for duration / 4096 frames of 30 Hz; counted down by
 // the tick, the value is added while the time left is positive.
 TEST(Rumble, ShocksHoldForTheirFrames) {
     Rumble r;
@@ -44,7 +44,7 @@ TEST(Rumble, ShocksHoldForTheirFrames) {
     EXPECT_EQ(r.motors(), (std::array<float, 2>{0, 0}));
 }
 
-// 0x481340 / 0x4811E0: channel n drives motor n; linear keys interpolate (scaled, clamped 0..1, times the play scale),
+// 0x481340 Rumble_AllocSlot / 0x4811E0 RumbleSlot_Evaluate: channel n drives motor n; linear keys interpolate (scaled, clamped 0..1, times the play scale),
 // step keys hold the last key's value; past the last key the slot frees. Handles count 1, 3, 5.
 TEST(Rumble, SequenceCurvesDriveTheMotors) {
     Rumble r;
@@ -67,7 +67,7 @@ TEST(Rumble, SequenceCurvesDriveTheMotors) {
     EXPECT_EQ(r.play("ramp"), 3u);
 }
 
-// Looping sequences wrap between their loop points until released (0x483130 with release), then run out; stop without
+// Looping sequences wrap between their loop points until released (0x483130 Rumble_Stop with release), then run out; stop without
 // release clears at once. Sums clamp at 1.
 TEST(Rumble, LoopsWrapUntilReleased) {
     Rumble r;
@@ -93,7 +93,7 @@ ShakeData flatShake() {
 }
 } // namespace
 
-// 0x5F3190: amplitude x envelope x sin(2 pi t / period); translation x 3.1605 units, rotation and FOV in degrees; the
+// 0x5F3190 CameraShake_UpdateChannels: amplitude x envelope x sin(2 pi t / period); translation x 3.1605 units, rotation and FOV in degrees; the
 // shake ends after its duration. Render offsets interpolate between the last two ticks.
 TEST(CameraShake, ChannelsFollowTheirSine) {
     CameraShake s;

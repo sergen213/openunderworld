@@ -283,7 +283,7 @@ int renderMus(const cdc::BigfileSet& bf, const std::string& name, const std::vec
                 std::printf("%8.3f s  beat %7.2f  var 0x%02X %u -> %u\n", t, sq.beats(), c.var, vars[c.var], c.value);
                 vars[c.var] = c.value;
             }
-        sq.updateAt(mixer.position(voice).value_or(0), vars); // the stream clock: the .mul's play position (0x595250)
+        sq.updateAt(mixer.position(voice).value_or(0), vars); // the stream clock: the .mul's play position (0x595250 Music_UpdateStreamClock)
         mixer.setMusic(voice, 1, sq.stemGains());
         if (sq.section() != section) {
             section = sq.section();

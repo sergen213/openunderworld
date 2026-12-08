@@ -79,7 +79,7 @@ TEST(VehicleReal, BikeIntrosTuningAndClips) {
     EXPECT_NEAR(t.springDamping, 0.35f, 1e-5f);
     EXPECT_NEAR(t.maxTilt, 42.5f * 3.14159265f / 180, 1e-4f);
     EXPECT_NEAR(t.stopSpeed, 2 * 280 / 2.237f, 0.1f);
-    EXPECT_NEAR(t.vehicle.ratio, 37.42f, 0.01f); // top rpm at 40 mph (0x78F860)
+    EXPECT_NEAR(t.vehicle.ratio, 37.42f, 0.01f); // top rpm at 40 mph (0x78F860 Vehicle_ComputeGearRatio)
     EXPECT_NEAR(physics::massProps(*t.body).mass, 265, 1e-3f); // the chassis: the wheel spheres are the wheel rays
 
     const auto anims = game::loadLaraAnims(bf);
@@ -294,7 +294,7 @@ template <class F> void ride(const cdc::BigfileSet& bf, const game::AnimLibrary&
 }
 } // namespace
 
-// Lean (0x793680): at speed the bike rolls into the steering (+ = left side down) and back the other way, up to the
+// Lean (0x793680 Bike::Update): at speed the bike rolls into the steering (+ = left side down) and back the other way, up to the
 // record's 30 degrees; Lara is rolled with it.
 TEST(VehicleReal, LeanFollowsSteeringAtSpeed) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -321,7 +321,7 @@ TEST(VehicleReal, LeanFollowsSteeringAtSpeed) {
     EXPECT_LT(maxRoll, anims.bike.leanMax + 0.1f);
 }
 
-// Air control (0x793680, no wheel down): steering while the bike flies off the tunnel's ramp over the pit yaws it towards
+// Air control (0x793680 Bike::Update, no wheel down): steering while the bike flies off the tunnel's ramp over the pit yaws it towards
 // the stick, the same each run. (Rewritten: it used the Space hop, which the original does not have.)
 TEST(VehicleReal, AirControlTurnsMidJump) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -355,7 +355,7 @@ TEST(VehicleReal, AirControlTurnsMidJump) {
     EXPECT_EQ(left, again);
 }
 
-// Stunts (0x790E40): throttle + hand brake from a standstill with the stick over is a donut (the bike spins round its
+// Stunts (0x790E40 Vehicle_UpdateDriveState): throttle + hand brake from a standstill with the stick over is a donut (the bike spins round its
 // front wheel, leaning in); hand brake + steering at speed is a power slide.
 TEST(VehicleReal, DonutAndPowerSlide) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -391,7 +391,7 @@ TEST(VehicleReal, DonutAndPowerSlide) {
     EXPECT_GT(slideRoll, 0.05f);
 }
 
-// Launch (tru.exe 0x793680 flag bits 23 / 22, 0x791D10; record +0x0C 10, +0x1C0 0.1 s, +0x1C4 0.3 s): revving against
+// Launch (tru.exe 0x793680 Bike::Update flag bits 23 / 22, 0x791D10 Vehicle_ComputeEngineTorque; record +0x0C 10, +0x1C0 0.1 s, +0x1C4 0.3 s): revving against
 // the hand brake and letting it go with the throttle held shoves the bike off with ten times the engine torque for a
 // tenth of a second; without the throttle the charge is dropped.
 TEST(VehicleReal, LaunchBoostAfterRevvingAgainstTheBrake) {
@@ -416,7 +416,7 @@ TEST(VehicleReal, LaunchBoostAfterRevvingAgainstTheBrake) {
     EXPECT_NEAR(dropped, plain, 150);
 }
 
-// Reverse (0x790E40 state 3 -> 2, record +0x1F8 6 frames; +0x74 / +0x6C: top rpm at 10 mph): standing, the brake has to
+// Reverse (0x790E40 Vehicle_UpdateDriveState state 3 -> 2, record +0x1F8 6 frames; +0x74 / +0x6C: top rpm at 10 mph): standing, the brake has to
 // be held for 7 frames before the reverse gear takes (Wine: state 2 0.25 s after S, ref_back.txt); it then backs up to
 // about 10 mph and no faster on level ground.
 TEST(VehicleReal, ReverseAfterTheBrakeIsHeld) {

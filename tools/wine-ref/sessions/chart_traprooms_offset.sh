@@ -1,6 +1,6 @@
 #!/bin/sh
 # l4_traprooms offset check (Main): cmeasure (instance agreement) and tru.exe's markup of poles 1336 / 1337, read like
-# ledge 1063 (chart_markupdump.sh): *(0xFADB58)+0xC94 is a list node, node+0x20 the MarkUp (+0x0C owner, +0x2E id,
+# ledge 1063 (chart_markupdump.sh): *(0xFADB58 g_PlayerData)+0xC94 is a list node, node+0x20 the MarkUp (+0x0C owner, +0x2E id,
 # +0x34 centre, +0x58 -> polyline {n; pad; float4 points[n]} at +0x10). 1336 after replaying pole/tr_pole_grab, 1337
 # after pole/tr_pole_fling (ends on 1337). Also the floor under GameReal's spot: a 600-unit drop from tru
 # (6958.1, 4474, -298.2) with its z per tick. Writes $OU_WREF_DIR/traprooms_check.txt.

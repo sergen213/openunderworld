@@ -392,7 +392,7 @@ TEST(Mus, SequencerDrivesStemGainsFromVariables) {
 }
 
 TEST(Mus, ClockIsTheStreamBeatAtTheHeaderBpm) {
-    // Tick 480 = beat 1 at the header's 120 BPM = 0.5 s of stream (0x595250); the sequence tempo (100 BPM)
+    // Tick 480 = beat 1 at the header's 120 BPM = 0.5 s of stream (0x595250 Music_UpdateStreamClock); the sequence tempo (100 BPM)
     // would put it at 0.6 s.
     const auto f = parseMus(makeMus());
     MusSequencer q(f);
@@ -624,7 +624,7 @@ TEST(Dsp, SfxReverbTailDecaysAtDecayTime) {
     EXPECT_GT(db, -38);
 }
 
-// Oscillator (0x587C60): a tone of `rate` Hz for `delay` s; an Effect node (0x58DEF0) puts its DSP on the child's voice:
+// Oscillator (0x587C60 cdc::SoundPlexOscillator::SoundPlexOscillator): a tone of `rate` Hz for `delay` s; an Effect node (0x58DEF0 cdc::SoundPlexEffect::SoundPlexEffect) puts its DSP on the child's voice:
 // a 500 Hz lowpass takes a 6 kHz sine down by > 20 dB.
 TEST(SoundPlex, OscillatorToneThroughEffectLowpass) {
     const Pcm tone = oscillator(0, 1000, 0.5f, 48000);
@@ -776,7 +776,7 @@ TEST(AudioReal, MusPoolStemGainsFollowVariable7D) {
 }
 
 // A change of the intensity variable walks the script one section per update (each branch ends the frame; the walk
-// issues no fades). The target section's fade, re-issued every update from the current gain (0x586650), then closes
+// issues no fades). The target section's fade, re-issued every update from the current gain (0x586650 MusStem_SetFade), then closes
 // 1 - 1/e of the gap per fade length.
 TEST(AudioReal, MusPoolTransitionStepsSectionsAndFadesInBeats) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1067,7 +1067,7 @@ TEST(SoundPlex, ReactionAndEnvelopeShapeVolume) {
     EXPECT_FALSE(sp.active(e));
 }
 
-// Envelope loops (0x587A90 / 0x587B80): a sustain key holds until stop(), which plays the release tail from loop end;
+// Envelope loops (0x587A90 cdc::SoundPlexEnvelope::StepCurveKey / 0x587B80 cdc::SoundPlexEnvelope::Stop): a sustain key holds until stop(), which plays the release tail from loop end;
 // without the stop a one-key-loop envelope (generalbank's main theme, DTP 78) never fades.
 TEST(SoundPlex, EnvelopeSustainHoldsUntilStopThenReleases) {
     Plex::Curve c{.release = true, .loopStart = 0, .loopEnd = 0, .keys = {{0, 1}, {0.28f, 0.91f}, {0.49f, 0.8f}, {1.05f, 0}}};
@@ -1105,7 +1105,7 @@ TEST(SoundPlex, EnvelopeSustainHoldsUntilStopThenReleases) {
     EXPECT_FALSE(sp.active(h));
 }
 
-// 0x585070 with globalsoundinfo's {max 3160.56, min 158.03, curve 1}: full volume inside min, f² between, 0 beyond max.
+// 0x585070 Sound_RolloffCurve with globalsoundinfo's {max 3160.56, min 158.03, curve 1}: full volume inside min, f² between, 0 beyond max.
 TEST(SoundPlex, RolloffFollowsGlobalSoundInfo) {
     EXPECT_FLOAT_EQ(rolloff(100, kSoundMinDistance, kSoundMaxDistance), 1);
     const float mid = (kSoundMinDistance + kSoundMaxDistance) / 2;
@@ -1235,7 +1235,7 @@ TEST(AudioReal, MaterialListAndEngineReaction) {
     EXPECT_TRUE(r.maps[1].add);
 }
 
-// tru.exe 0x583490 / 0x583440: a Selector picks by the worn outfit's index in GlobalInfo's outfit list (generalbank
+// tru.exe 0x583490 SoundPlex_SelectorPick / 0x583440 SoundPlex_GetOutfitSelectorKey: a Selector picks by the worn outfit's index in GlobalInfo's outfit list (generalbank
 // +0xC8 -> +4: object ids 8..35). lara.drm DTP 2296 (the jump effort): keys -1 -> 2276, 10 / 11 -> 2462, 1 -> silent.
 // 2462 exists only in the outfits that use it (lara_wetsuit_warm.drm, index 11), whose DRM replaces lara.drm's DTPs.
 TEST(AudioReal, SelectorPicksByOutfitIndex) {
@@ -1353,7 +1353,7 @@ TEST(SoundPlayer, BusyFollowsGameTimeNotTheMixer) {
     EXPECT_FALSE(sp.busy(0));
 }
 
-// 0x595250 reads the stream's play position: a position behind the last one holds the clock and gives a frame time
+// 0x595250 Music_UpdateStreamClock reads the stream's play position: a position behind the last one holds the clock and gives a frame time
 // of 0 (the guard; in play the counter runs on through the .mul loop).
 TEST(Mus, StreamClockHoldsWhenThePositionGoesBack) {
     const auto f = parseMus(makeMus());
@@ -1401,7 +1401,7 @@ struct PlayerRig {
 } // namespace
 
 // The scripts' crossfade (pool_to_ragnarok tick 101: Play l4_staircase_upper_mus_01 in slot 1, Stop slot 0 over 3 s):
-// two slots, two voices, each master linear over its own fade (0x58ADE0), the old slot freed when its fade ends.
+// two slots, two voices, each master linear over its own fade (0x58ADE0 Music_UpdateMasterFades), the old slot freed when its fade ends.
 TEST(MusicPlayer, TwoSlotsCrossfadeWithTheirOwnFades) {
     PlayerRig r;
     r.player.play(0, "left", 0, 0);
@@ -1418,7 +1418,7 @@ TEST(MusicPlayer, TwoSlotsCrossfadeWithTheirOwnFades) {
     o = r.ticks(60); // 2 s
     EXPECT_NEAR(r.player.slot(1).master, 1, 1e-4);
     EXPECT_NEAR(r.player.slot(0).master, 1 / 3.0f, 1e-3);
-    r.ticks(62); // 3 s and the frame 0x594D10 frees the slot in
+    r.ticks(62); // 3 s and the frame 0x594D10 MusicSlot_Update frees the slot in
     EXPECT_TRUE(r.player.slot(0).track.empty());
     EXPECT_EQ(r.mixer.activeVoices(), 1u);
     o = r.ticks(1);
@@ -1427,7 +1427,7 @@ TEST(MusicPlayer, TwoSlotsCrossfadeWithTheirOwnFades) {
     EXPECT_EQ(r.loads, (std::vector<std::string>{"left", "right"}));
 }
 
-// A request for the track a slot holds leaves it playing where it is (0x593EB0 compares the names, case-insensitive).
+// A request for the track a slot holds leaves it playing where it is (0x593EB0 MusicSlot_RequestTrack compares the names, case-insensitive).
 TEST(MusicPlayer, SameTrackRequestDoesNotRestart) {
     PlayerRig r;
     r.player.play(2, "left", 0, 1);
@@ -1443,7 +1443,7 @@ TEST(MusicPlayer, SameTrackRequestDoesNotRestart) {
     EXPECT_EQ(r.loads.size(), 1u);
 }
 
-// One slot holds one track: a new one waits for the playing one's fade-out, then loads and fades in (0x594D10
+// One slot holds one track: a new one waits for the playing one's fade-out, then loads and fades in (0x594D10 MusicSlot_Update
 // requests the pending name once the slot is free).
 TEST(MusicPlayer, NewTrackInTheSameSlotFollowsTheFadeOut) {
     PlayerRig r;

@@ -6,11 +6,11 @@
 //                                   vftable lies in the behaviour / state RTTI range 0x856000..0x85B000), printed when
 //                                   they change. A health drop is logged as "hurt <amount>"; health under 600 is
 //                                   put back to 1000 (logged "heal") so that she survives a long watch.
-//  enemy zones uid...               per enemy its guard zones as 0x622C80 tests them: AI+0x2C90 block (0x61F810:
+//  enemy zones uid...               per enemy its guard zones as 0x622C80 EnemyAI_IsInGuardZone tests them: AI+0x2C90 block (0x61F810 EnemyAI_GuardZoneContains:
 //                                   count +0xC0 of {point +0x30 + 16 k, inner radius s32 +0x90 + 4 k, outer +0xA8 + 4 k},
 //                                   half-planes count +0xF0 of {point +0xD0 + 16 k, normal +0xE0 + 16 k}) and the region
-//                                   index AI+0x3EB8 into the table *0xE92008 (0x58-byte entries: s32 count, instance,
-//                                   radius +0x14, half height +0x18 printed as raw words; 0x620BE0), with Lara's position.
+//                                   index AI+0x3EB8 into the table *0xE92008 g_AIZoneTable (0x58-byte entries: s32 count, instance,
+//                                   radius +0x14, half height +0x18 printed as raw words; 0x620BE0 EnemyAvoid_IsOutsideCylinder), with Lara's position.
 //  enemy hp <ms> <period> [set]     Lara's health (player data +0x628) every period ms, printed when it changes and
 //                                   every second: position, health, "hurt <amount>" on a drop (and a line whenever she
 //                                   moved 50 or more since the last line: teleports); [set] writes that
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
                 DWORD i = find(uid[k]);
                 if (!i) { printf("%.1f e %ld none\n", ms, uid[k]); continue; }
                 float x = rdf(i + 0x20), y = rdf(i + 0x24), z = rdf(i + 0x28);
-                // Lara's sense slot: AI+0xC38 -> EnemySense (0x659BD0 stores it at manager+0xAC8, manager = AI+0x170); flags +0x84
+                // Lara's sense slot: AI+0xC38 -> EnemySense (0x659BD0 EnemySenseManager_AddSense stores it at manager+0xAC8, manager = AI+0x170); flags +0x84
                 DWORD c = rd32(i + 0x2D0), ai = c ? rd32(rd32(c) + 0x2EC) : 0, se = ai ? rd32(ai + 0xC38) : 0;
                 printf("%.1f e %ld %.1f %.1f %.1f rz %.3f d %.1f sense %lx\n", ms, uid[k], x, y, z, rdf(i + 0x38),
                        sqrtf((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)), se && rd32(se + 0xA8) == L ? rd32(se + 0x84) : 0xFFFFFFFFul);

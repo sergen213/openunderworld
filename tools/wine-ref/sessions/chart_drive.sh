@@ -2,11 +2,11 @@
 # Drive-mode probes (ChartDrive / Main): where tru.exe gets (1) the hang distance (her root 161 out from ledges 973 / 1155)
 # and (2) the stick-jump crossfade drift (~170 units over S245's first 8 ticks). Replays with extra columns:
 #   hang: pd +0xCA0 grab point P, +0xCC0 ledge normal n, +0xCE4 / +0xCE8 grab offsets, +0x1260 / +0x1270 the alignment
-#   target, +0xC94 / +0xC98 the attached markup; the layer's alignment record L+0x00 / +0x10 / +0x20 / +0x24 (0x43E480);
-#   entry calls of the class-610 target setters 0x74ED30 / 0x7571B0, 0x741130 (copies its target argument) and the
-#   record writers 0x43E480 / 0x438DC0 (copy their position argument).
+#   target, +0xC94 / +0xC98 the attached markup; the layer's alignment record L+0x00 / +0x10 / +0x20 / +0x24 (0x43E480 AnimLayer_SetAlignTargetPosRot);
+#   entry calls of the class-610 target setters 0x74ED30 Chart_LedgeHangTarget_Set / 0x7571B0 MarkupTarget_Class610_SetJumpTarget, 0x741130 AnimTarget_SetAlignmentTarget (copies its target argument) and the
+#   record writers 0x43E480 / 0x438DC0 AnimLayer_SetAlignmentRecord (copy their position argument).
 #   crossfade: channel 0 time / mode (+0x28, +0x60, +0x64), the layer's crossfade window L+0x70 / +0x74 and record r
-#   (+0x50 outgoing, +0x60 incoming root velocity), calls of 0x441FB0 (crossfade start) and 0x43B870 (channel root
+#   (+0x50 outgoing, +0x60 incoming root velocity), calls of 0x441FB0 AnimLayer_StartClip (crossfade start) and 0x43B870 AnimCrossfade_StepWindowMotion (channel root
 #   extraction: ECX channel, a1 time, a2 step).
 # Files: ledge/hang_grab_drive, ledge/t1155_fall_catch_drive, jump/stick_jump_open_drive.
 # Usage (session dir exported, see chart_lib.sh): sessions/chart_drive.sh [bedroom|temple]...

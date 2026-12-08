@@ -83,7 +83,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-007 | render | Blended foliage receives the shadow map under RT; no roughness | Open | pre-existing | — |
 | OU-REN-008 | render / FSR | Translated wind vertex animation has no motion vectors (FSR ghosting) | Open | pre-existing | — |
 | OU-REN-009 | render / log | False `texture 2 not found in loaded DRMs` for back-/depth-buffer samplers | Fixed-verified (0.54.0, f6e4264) | pre-existing | — |
-| OU-REN-010 | render | Finish bloom misses its `c · a` term (0x51AEF0 composite): up to half the original's bloom | Fixed-verified (0.60.0, agent/Render11 d1f21fe) | pre-existing | — |
+| OU-REN-010 | render | Finish bloom misses its `c · a` term (0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw composite): up to half the original's bloom | Fixed-verified (0.60.0, agent/Render11 d1f21fe) | pre-existing | — |
 | OU-REN-011 | render | Two-sided translucent batches drawn in one cull-off draw; tru.exe draws back faces, then front faces | Fixed (0.60.0, agent/Render11 c31d3bf; code + unit test, not visible at the capture distances) | pre-existing | — |
 | OU-REN-012 | render / fx | Lit smoke material particles drawn unlit grey (prologue corridor) | Fixed-verified (0.60.0, agent/Render11 f831c65; colour, density gap R2 remains) | pre-existing | — |
 | OU-REN-013 | render | l1_seatop by day: dark-blue patch with straight right / bottom edges at the left screen edge; pale strip with a hard top edge in the sky over the sea | Open (0.60.0 too) | pre-existing | — |
@@ -92,8 +92,8 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-REN-016 | fx | Prologue stair-hall pillar flames (fx_fire defs 33–40) bright in ours, not visible in tru.exe at the same camera | Fixed (agent/PrologueFx13; points with translation w = 0 dropped l3_bedroom_hall's offset, so 50089 / 50099 burnt 449 units off, in front of the columns; Wine emitter census: all 435 point-set instances live, at the relocated points) | pre-existing | — |
 | OU-REN-017 | render | 1–2 px particle sprites (fire sparks) cover different pixels on OpenGL and Vulkan | Open (agent/PrologueFx13; bedroom golden frame: sprite dumps byte-equal, 25 pixels differ by > 80 /255, PSNR 46.7 dB) | pre-existing (exposed by OU-REN-014) | — |
 | OU-REN-018 | fx | Prologue corridor-end rubble flames drawn faint in ours, bright in tru.exe | Not a bug (agent/PrologueFx13; draw state, flame counts and screen filters match tru.exe; the pulse is the unit's flickering lights, which tru.exe pulses identically: Wine s12 light reads) | pre-existing | — |
-| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; carrier lists tied to their particle and gated by the view as in 0x537E90 / 0x540B80 (Wine s7), point sets ungated as in tru.exe; sparks alive tru / ours: corridor end 69 / 132, stair 82 / 371, bed floor 486 / 458, strip 55 / 444; rest needs tru.exe's in-unit cell culling) | pre-existing (exposed by OU-REN-014) | — |
-| OU-REN-020 | render | Flickering lights flickered at 1 / rate instead of rate times per second | Fixed (agent/PrologueFx13; phase = frac(s · rate) as 0x50A500; `OriginalShading.FlickerRateMultipliesTheClock`) | pre-existing | — |
+| OU-REN-019 | fx | Prologue fire sparks: far more in ours than in tru.exe away from the corridor end | Partly fixed (agent/PrologueFx13; carrier lists tied to their particle and gated by the view as in 0x537E90 / 0x540B80 Fx_UpdateEmitters (Wine s7), point sets ungated as in tru.exe; sparks alive tru / ours: corridor end 69 / 132, stair 82 / 371, bed floor 486 / 458, strip 55 / 444; rest needs tru.exe's in-unit cell culling) | pre-existing (exposed by OU-REN-014) | — |
+| OU-REN-020 | render | Flickering lights flickered at 1 / rate instead of rate times per second | Fixed (agent/PrologueFx13; phase = frac(s · rate) as 0x50A500 PCRenderLight_GetFlickerIntensity; `OriginalShading.FlickerRateMultipliesTheClock`) | pre-existing | — |
 | OU-VK-001 | Vulkan RT | `game_vulkan_rt_smoke` hangs the GPU (l1_kraken_room) | Fixed-verified (0.59.0; stale regex since 0.51.0; no hang on RADV 26.2.6; 0.12/0.13 hang cause unidentified) | test defect + unreproduced hang | — |
 | OU-VK-002 | Vulkan AO | CORTAO temporal pass is camera-only (risk of halos on moving meshes) | Not reproduced | new-feature defect (0.51.0) | — |
 | OU-VK-003 | Vulkan | AMD Anti-Lag crash a few frames into cutscenes / loading screen | Fixed-verified | regression (Anti-Lag support) | — |
@@ -126,19 +126,19 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-010 | Lara | Free hang (`ledgeu_*`), beam drops / sprint, pole-to-perch transitions not ported | Open | pre-existing | C-CHART |
 | OU-PLY-011 | Lara | One-handed saving grab recovered by Jump instead of Interact | Fixed-verified | pre-existing | — |
 | OU-PLY-012 | collision | Push-out every ground tick; one-sided ground sweep + front-only push-out (Wine: tru.exe lets her through a wall from behind); switch stand point from the nearest collision box face (Wine 4525) | Fixed-verified (placement 0.54.0; every ground tick 0.56.0, merge 3bf7288; air / hang / swim push-out open) | pre-existing | — |
-| OU-PLY-013 | Lara | Slope-slide upper bound (V002) — not a bug: 0x5DCE20 reads the 28° limit via the query record from 0x71B910 (fc669b5) | Not a bug | — | — |
+| OU-PLY-013 | Lara | Slope-slide upper bound (V002) — not a bug: 0x5DCE20 Instance_GroundCheck reads the 28° limit via the query record from 0x71B910 Player_GroundCheck (fc669b5) | Not a bug | — | — |
 | OU-PLY-014 | Lara | Ledge wall-side limit loosened to 0.5236 on a moving ledge (V042) | Fixed-verified (0.53.0, 21678c2) | pre-existing | — |
 | OU-PLY-015 | Lara | On the dropping yacht deck Lara enters State::Land once; tru.exe stays in one state | Fixed-verified (0.54.0, merge bccdaa7: colliders posed after a mid-game rebuild) | pre-existing | — |
-| OU-PLY-016 | Lara | Push / pull MustDetach: 0x73F900 tests the PushPull proxy's speed, spin and tilt (decoded), ours her grip point's distance | Open (decoded, values from lara.drm; ours has no proxy body) | pre-existing | — |
-| OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
-| OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
+| OU-PLY-016 | Lara | Push / pull MustDetach: 0x73F900 PlayerSC_PushPull_MustDetach tests the PushPull proxy's speed, spin and tilt (decoded), ours her grip point's distance | Open (decoded, values from lara.drm; ours has no proxy body) | pre-existing | — |
+| OU-PLY-017 | Lara | Jump-to-target solver 0x73EDC0 Player_ReaimJumpToTarget: no moving-markup lead, no speed cap | Fixed (0.60.0, agent/Contradict11: lead, re-aim every tick, cap +0xC10) | pre-existing | — |
+| OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90 FallDamage_GetThresholds) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
 | OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured; the insert clip and pose type 2 too; the clips by the portable tables, the pick-up height blend Wine-checked, the remove clip) | pre-existing | — |
-| OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 / 0x48D700) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
-| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 / 0x48D4C0 not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
-| OU-PLY-024 | Lara | Push block let go a moment after the grab: a chest that rested raised (a save of the prologue chest 4363 with its joint z +20.3) dropped to the floor when her push began, and ours released on a height gap in either direction; tru.exe 0x73F9C3 releases on the anchor's speed upward only | Fixed (agent/PushBlock14: upward only; `GameReal.GrippedChestSettlingDownDoesNotLetGo`; how the chest came to rest raised is not found; ordinary pushes never released in any of ~60 runs) | pre-existing | user hand test 0.64.0 |
+| OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 Collision_ShouldProcessInstancePair / 0x48D700 Collision_PairFilter_Instance_Lara) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
+| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0 Instance_BuildModelCollision) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 Collision_PairFilter_Instance_Body / 0x48D4C0 Collision_PairFilter_Instance_InstanceBody_guess not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
+| OU-PLY-024 | Lara | Push block let go a moment after the grab: a chest that rested raised (a save of the prologue chest 4363 with its joint z +20.3) dropped to the floor when her push began, and ours released on a height gap in either direction; tru.exe 0x73F9C3 (in PlayerSC_PushPull_MustDetach) releases on the anchor's speed upward only | Fixed (agent/PushBlock14: upward only; `GameReal.GrippedChestSettlingDownDoesNotLetGo`; how the chest came to rest raised is not found; ordinary pushes never released in any of ~60 runs) | pre-existing | user hand test 0.64.0 |
 | OU-PLY-023 | Switches | Wall switches / levers drawn in the middle (bind) pose at rest, the pull jumped up first; the original rests in the switch's own `inactive_idle` clip (raised), pull `active_pulling` starts there | Fixed (agent/SwitchRest14: rest = clip `inactive_idle` frame 0 for all 8 switch types that have it, tests GameReal.SwitchRestsInItsIdlePose + EverySwitchRestsInItsIdlePose; the 8 state-graph levers lack the clip; `inactive_reset` not played) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
-| OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
+| OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 PSCAF_AnalogLocomotionVelocity_Update blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
 | OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
 | OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against Wine 4.04, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 measured: 3.46 s, both rings fit one pendulum law whose rope end is not yet decoded) | pre-existing | C-MEASURE |
@@ -158,7 +158,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PZL-016 | progression | ch06: Crouch on bar 238 does not land on beam 233 | Fixed-verified (0.59.0, GapsA10; hang drop re-aimed at a beam below; Wine trace) | pre-existing | C-CHART |
 | OU-PZL-006 | progression | Freed slab bodies stay in place (ch09 shrine, ch08 statue floor) | Fixed-verified (0.53.0, ecf03db); the fallen ring and the scenario fixed on agent/GapsA10 (1088550) | pre-existing | C-JOINT |
 | OU-PZL-007 | progression | ch13: calendar push handle turns nothing after the mask is set | Fixed-verified (0.53.0, 2e6ef11: test bug) | pre-existing | C-JOINT |
-| OU-PZL-008 | progression | ch13 temple: (c) multibody 92/93 bound (1d3a9c1); (a) ring 4951 sight ray ended 4 under the post's floor (fixed: ends at the 0xDE feature); (b) rope bends didn't tug bodies (fixed: bend bodies, tru.exe 0x699A50 / 0x4E1260 / 0x6B3570) | Fixed ((c) 0.53.0; (a) 0.56.0, merge 02b7a09; (b) 0.60.0, agent/Rope11, Wine-compared: the head falls after the fifth tug, tru.exe's after the eighth [I tension]) | pre-existing | — |
+| OU-PZL-008 | progression | ch13 temple: (c) multibody 92/93 bound (1d3a9c1); (a) ring 4951 sight ray ended 4 under the post's floor (fixed: ends at the 0xDE feature); (b) rope bends didn't tug bodies (fixed: bend bodies, tru.exe 0x699A50 RopeBend_CreateBody / 0x4E1260 Joint_BindBodies / 0x6B3570 RopeBend_UpdateAndRepin) | Fixed ((c) 0.53.0; (a) 0.56.0, merge 02b7a09; (b) 0.60.0, agent/Rope11, Wine-compared: the head falls after the fifth tug, tru.exe's after the eighth [I tension]) | pre-existing | — |
 | OU-PZL-009 | progression | Switch `modifiable` 7 now honoured for every switch (ch15 exit switch locked until the key) | Fixed-verified (0.53.0, 30cc49f) | pre-existing | C-VM |
 | OU-PZL-010 | progression | ch15: rune block 5609 has no joint record | Fixed-verified (0.53.0, b716e88); pull speed unverified | pre-existing | C-JOINT |
 | OU-PZL-011 | progression | ch17: no pull-up onto the hammer chamber block: hang clearance met the steps' smooth ramp (group 5, flags 0x800), which tru.exe's player rays skip | Fixed-verified (0.59.0, GapsB10; `ch17_hammer_chamber` moved up) | pre-existing | — |
@@ -288,7 +288,7 @@ established) / **Fix** (suggested) / **Test** / **Status · Origin**.
 **OU-WAT-006 FFT swell lowers the sea below tru.exe's waves**
 - Repro: `--chapter 1` or `--chapter 2` with Enhanced water + FFT ocean; compare drawn sea level with the level's
   water volume top / tru.exe wave height.
-- Expected: tru.exe's sea is its own sine waves only, `Σ h(sin(k·x + φ) − 1)` (0x69DA80, GAMEPLAY / World.cpp
+- Expected: tru.exe's sea is its own sine waves only, `Σ h(sin(k·x + φ) − 1)` (0x69DA80 Water_GetWaveHeight, GAMEPLAY / World.cpp
   `waveHeight`) — never above rest, mean below it. Whether a crest bound applies to an added swell is unknown (the
   FFT swell is ours).
 - Actual: `ouBaseHeight` returns `min(h + ouOceanHeight(p) − 0.5·kM·w.ocean[0].w, 0.0)` and the gameplay surface
@@ -350,7 +350,7 @@ established) / **Fix** (suggested) / **Test** / **Status · Origin**.
 
 **OU-WAT-008 Under-water sun shafts weak**
 - Repro: under water, sun above the horizon, Enhanced water, `light_shafts` on (l1 sea, l2_cliffclimb).
-- Expected: Enhanced addition (tru.exe has its own light rays drawable, 0x6D8C20, RENDERING L554).
+- Expected: Enhanced addition (tru.exe has its own light rays drawable, 0x6D8C20 Water_DrawUnderwaterPass, RENDERING L554).
 - Actual: reported weak before 0.49.0; since 0.49.0 the shafts are abyssal-garden's half-res march (RENDERING L897-915,
   `min(acc·…·0.54, 20)`, mist term 0 because no density volume exists here).
 - Cause (suspected): the demo's mist term `1 + 1.2 mist²` is dropped (mist = 0), so shafts get the demo's open-water
@@ -403,9 +403,9 @@ Status · Origin: Open (limit) · pre-existing.
 - Repro: l2_cliffclimb `--spawn -31946.2,-13857.3,408,43 --camera -32600,-14500,50,-30000,-12000,-150` (a level view
   just over the sea while she treads): the whole frame was washed blue-green (mean rgb 44 / 133 / 130).
 - Cause (confirmed): ours drew the full-screen under-water pass at 1 − h / 600 whenever the eye was within 600 over
-  the surface. tru.exe 0x6D9DA0 also needs 0x5EA200's view angle: acos(camera matrix row 2 z) > 2.0 rad (0x431CA0 =
+  the surface. tru.exe 0x6D9DA0 Underwater_UpdateState also needs 0x5EA200 Water_GetCameraDepthUnderSurface's view angle: acos(camera matrix row 2 z) > 2.0 rad (0x431CA0 Math_Acos =
   acos: a quaternion-to-axis-angle caller doubles its result of w), i.e. only looking steeply down into the water.
-- Fix (agent/SurfTint): the look-down test in `EffectsView::water` (`src/app/game/main.cpp`). [U] third gate 0x69E270
+- Fix (agent/SurfTint): the look-down test in `EffectsView::water` (`src/app/game/main.cpp`). [U] third gate 0x69E270 Water_HasFlag7CBit1
   (water +0x2D0 → +0x2EC flags +0x7C bit 1) not applied.
 - Verified: same view after the fix shows the cliffs untinted (mean rgb 63 / 102 / 94); the default top-down treading
   camera and an under-water camera are unchanged (Vulkan and GL).
@@ -477,7 +477,7 @@ Status · Origin: Open (limit) · pre-existing.
   l2_cliffclimb start with the camera pitched up to the NE (camarg method, RENDERING L354), plus its clear colour /
   any sky draw (D3D9 Clear and the first draws of the frame).
 - Cause (2026-11-19): the unit's sky dome object (Level+0x70 DTP +0x2B4 sky record → `sa_skydome_c`, offset -500;
-  tru.exe 0x6D4480 / 0x6D4560) was never placed; LEVELS.md "Sky dome". Fixed: ou-game draws the one dome behind
+  tru.exe 0x6D4480 SkyDome_OnUnitEnter / 0x6D4560 SkyDome_FollowCamera) was never placed; LEVELS.md "Sky dome". Fixed: ou-game draws the one dome behind
   everything at the camera + offset (sky, clouds and the horizon's island cards; GL and Vulkan).
 - Status · Origin: Fixed · pre-existing.
 
@@ -511,7 +511,7 @@ Open · pre-existing.
 - Repro: any start in l3_main_bedroom; log lines `pc-w\l3_main_bedroom.drm#section 12025 batch 0: skipped …` (48 in
   the last 12 logs, also l3_chamberrockhall 36, l3_bedroom_hall 24) [O].
 - Expected: unknown whether tru.exe draws them (likely untextured helper / shadow geometry [I]).
-- Fix: check the sections' material blobs against tru.exe's draw rule (0x511810 colour pass) before dropping them.
+- Fix: check the sections' material blobs against tru.exe's draw rule (0x511810 PCRenderTerrain_DrawColourPass colour pass) before dropping them.
 - Repro result (a80bdb8): **Reproduced (log).** `--level 'pc-w\l3_main_bedroom.drm'` logs 9: l3_main_bedroom sections
   12025 / 12027 / 12030 / 12032, l3_bedroom_hall 11890 / 11892, l3_chamberrockhall 12245 / 12247 / 12249 (batch 0
   each). The skip is deliberate (`src/formats/Model.cpp:303-313`: no TEXCOORD1 and no material texture = "level-enclosing
@@ -542,7 +542,7 @@ Open · pre-existing.
 - Status · Origin: Fixed-verified (0.54.0, f6e4264) · pre-existing (cosmetic).
 
 **OU-REN-010 Finish bloom misses its `c · a` term** (render capture, 2026-11-20)
-- Expected [O-runtime]: tru.exe's Finish composite (PCFinishEffect draw 0x51AEF0; pixel shaders of D3D9 calls 1565373
+- Expected [O-runtime]: tru.exe's Finish composite (PCFinishEffect draw 0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw; pixel shaders of D3D9 calls 1565373
   bedroom / 13365863 l2_cliffclimb in `rendercap10/*/tru.trace`) is `oC0.rgb = M(c) + c · (c.a · a)`, `oC0.a = a`,
   blended SRCALPHA / ONE: the frame gains `a · (M(c) + α_b · a · c)`, c = the blurred half-size copy, M = the finish
   curves (identity without them), a = the quad's vertex alpha (0x38 / 255 = 0.220 in the bedroom frame), α_b = the
@@ -552,7 +552,7 @@ Open · pre-existing.
   bedroom frame's a / α_b (1 / 1.19), half of it at amount 2 (a = 1: tru.exe 2c, ours c), the strength of the
   prologue fire's own filter (EFFECTS.md "Screen filters").
 - Fix: `filter.glsl` adds `c · α_b · a` inside the finish term, α_b = w² + (1 − w) after the blur's fraction pass at
-  w = 1 − round((ceil(r) − r)·255)/255 (0x519F20: that pass blends SRCALPHA / INVSRCALPHA, alpha included; the others
+  w = 1 − round((ceil(r) − r)·255)/255 (0x519F20 PCRender_MipBlur: that pass blends SRCALPHA / INVSRCALPHA, alpha included; the others
   write their vertex alpha unblended), else 1; d1f21fe (GL and Vulkan share the shader).
 - Verified: tru.exe's `fire_rubble_close` camera (prologue fire filter, amount 2): right wall 81 / 55 / 19 → 137 / 92
   / 32 (tru.exe 148 / 97 / 32), left wall 36 / 26 / 12 → 61 / 44 / 20 (76 / 53 / 22), frame 58 / 39 / 15 → 98 / 66 / 24
@@ -595,7 +595,7 @@ Open · pre-existing.
   -4232.6,2380.0,563.5,-4225.1,1380.1,552.5,0.0001,-0.0110,0.9999,45` against tru.exe with Lara held at the same spot
   (docs/formats/EFFECTS.md "Prologue effect inventory").
 - Expected [O]: fx_fire carrier particles (defs 4, 7, 12, 23, 24, 25) start their def `+0x150` event list at birth
-  (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance → 0x535EB0): sparks defs 26–29 (82–89 in view at the corridor end) and
+  (0x540B80 Fx_UpdateEmitters → 0x537E90 Fx_SpawnEmitterInstance → 0x535EB0 Fx_StartEventSequence): sparks defs 26–29 (82–89 in view at the corridor end) and
   fire-bloom filters 1 / 2 (resource 6697); winedbg call chain and pool census in the EFFECTS.md section.
 - Actual: no particle event lists in `src/fx`; no def 26–29 particle and no filter 1 / 2 in the whole prologue.
 - Status · Origin: Fixed (agent/PrologueFx13 9e2f5af; test `FxReal.PrologueFireCarriersStartSparksAndFlicker`; mode-1 / 7 lists run
@@ -607,9 +607,9 @@ Open · pre-existing.
 - Expected [O, pool]: rolling smoke (fx_rolling_smoke 6945 def 0) size median 125–135 (the brown cloud over the arch);
   flames (fx_fire defs 0 / 1) median ~68.
 - Actual (0.63.0): smoke median 66 at the same count; flames median 28 and about half as many in view.
-- Cause [O 0x543F70 / 0x540B80, Wine pool]: the pool's `+0x20` is the base size, `+0x24` a scale; with def `+0x88 & 8`
+- Cause [O 0x543F70 FX_StartParticleEmitter / 0x540B80, Wine pool]: the pool's `+0x20` is the base size, `+0x24` a scale; with def `+0x88 & 8`
   (emitter flag 0x40000000) each later key size adds to the previous one, so these particles grow (Step 1's "half size"
-  compared `+0x20` alone). Emitter life `+0x44` is in 60 Hz ticks (0x538640), not frames.
+  compared `+0x20` alone). Emitter life `+0x44` is in 60 Hz ticks (0x538640 Fx_UpdatePrimLifetime), not frames.
 - Status · Origin: Fixed (agent/PrologueFx13 9e2f5af; test `FxReal.PrologueSparkBurstSizeAndRelativeFlameKeys`; smoke median
   278 vs 298–320, flames 136–222 vs 131–175) · pre-existing.
 
@@ -654,9 +654,9 @@ Open · pre-existing.
   frames, steady; emission rates `+0x34` of all point-set emitters match tru.exe's histogram) and filter stacking (live class-5
   filters tru 392–402, ours 390–400). Left [U]: what drives ours' frame-to-frame brightness (bloom / filter strength per frame).
 - Per frame (ours, frames 480–540): filters steady and saturated (blur sum 8.1 → 4, bloom amount 4.1 → 2). With `--fx off`
-  the crop alternates grey 32.3 / 27.7 every 30 frames: the unit's flickering lights (0x50A500 curves), amplified by the bloom.
+  the crop alternates grey 32.3 / 27.7 every 30 frames: the unit's flickering lights (0x50A500 PCRenderLight_GetFlickerIntensity curves), amplified by the bloom.
   tru.exe does the same [O]: Wine s12 memory reads of its 32 cdc::PCRenderLight objects: clock offset `+0xF0` 0 on all, rate 1
-  per second, curve 0.667–1.0, clock = device milliseconds (0x509190 `+0xFA4C`), so its lights pulse together once a second too.
+  per second, curve 0.667–1.0, clock = device milliseconds (0x509190 cdc::PCRenderDevice::GetField0xFA4C `+0xFA4C`), so its lights pulse together once a second too.
   The "steady" Wine series was stale screenshots (3 distinct frames of 8).
 - Status · Origin: Not a bug · pre-existing (the pulse is tru.exe's own light flicker).
 
@@ -664,14 +664,14 @@ Open · pre-existing.
 - Repro: OU-REN-018's command at the stair / bed floor / rubble strip spots (EFFECTS.md "Runtime comparison").
 - Expected [O]: tru.exe's pool holds 42 sparks (texture 162) in view at the stair, 419 at the bed floor, 22 at the strip.
 - Actual: ours ~600, 1071 and 720; the corridor end matches (87 vs 82–89). Each fx_fire carrier particle starts its birth
-  list (0x540B80 → 0x537E90 Fx_SpawnEmitterInstance, as ours).
+  list (0x540B80 Fx_UpdateEmitters → 0x537E90 Fx_SpawnEmitterInstance, as ours).
 - Not the instance pool [O Wine s9]: 768 slots (0xDBC6D0, stride 0x2F0), 429–454 used at every spot, free list never
   empty, so 0x5D07E0 INSTANCE_CreateInstance never fails there.
 - Cause 1 [O]: the carriers' birth list (0x537E90, def `+0x14A` 0x41 → particle `+0xF2` 0x4400, tie 2) runs on an instance
   tied to the carrier: it follows it and is killed when the carrier is freed (0x52CAD0 FX_FreePrim), the carrier dies once the
-  instance is gone (0x543B00). Ours ran the list detached for its whole length.
+  instance is gone (0x543B00 Particle_ProcessList_guess). Ours ran the list detached for its whole length.
 - Cause 2 [O 0x540B80]: an emitter whose instance was not seen emits nothing. Instances with a drawable use the drawn flag
-  `+0x14 & 0x200` (0x5BBA90 sets, 0x5C0380 clears): Wine s7 finds it on 425 of 434 point-set instances also outside the view,
+  `+0x14 & 0x200` (0x5BBA90 cdc::InstanceDrawable::Draw sets, 0x5C0380 Instance_ClearDrawnFlags clears): Wine s7 finds it on 425 of 434 point-set instances also outside the view,
   so point sets are not gated (the first, frustum-on-everything gate of 6abc3c74 was wrong: it thinned the bed floor to 236).
   The carriers' instances are gated [O s7]: their spark emitters carry `+0x24 & 0x20000` (no 0x80 bypass) and the drawn flag was
   set on 3 of 6 in view, 0 of 11 out of view. Ours: tick camera frustum, radius 0 [I].
@@ -687,7 +687,7 @@ Open · pre-existing.
 
 **OU-REN-020 Flickering lights: rate used as a period** (agent/PrologueFx13, 2026-12-06)
 - Area: render / lights. Found while reading 0x50A500 PCRenderLight_GetFlickerIntensity for OU-REN-018.
-- Expected [O]: intensity × curve[frac(ms · 0.001 · DTP `+0x420` + light `+0xF0` ms)]: `+0x420` is a rate (constant 0x8416D0 = 0.001,
+- Expected [O]: intensity × curve[frac(ms · 0.001 · DTP `+0x420` + light `+0xF0` ms)]: `+0x420` is a rate (constant 0x8416D0 kMilliToSecD = 0.001,
   `fmul [esi]`).
 - Actual: ours used frac(s / `+0x420`). Same result at rate 1 (the prologue); 58 of the 106 flickering lights in the 82 units have
   rate 0.5–8, which flickered up to 64× too slow or too fast.
@@ -807,7 +807,7 @@ Open · pre-existing.
 
 **OU-UI-001 Game font / button glyphs missing** — fixed: text draws in the game font (generalbank DTP 46, glyph table
 over textures 109 / 110, `src/ui/Art.cpp`, GAMEPLAY.md L4522-4524); button placeholders show the bound control of the
-last device (keyboard names, Xbox 360 pad icons; tru.exe 0x5A7C20 / 0x8A9EF8) (ROADMAP L43). Test `Menus.ButtonPrompts`.
+last device (keyboard names, Xbox 360 pad icons; tru.exe 0x5A7C20 UIText_ExpandButtonPrompts / 0x8A9EF8 kButtonPromptVirtualButtons) (ROADMAP L43). Test `Menus.ButtonPrompts`.
 Remaining deviation: keyboard spellings are SDL's ("Space" vs "space") [I]. Status · Origin: Fixed-verified · pre-existing.
 
 **OU-UI-002 Missing UI screens** — chapter title / letterbox screens, confirmation dialogs, PDA sonar map / weapon /
@@ -827,9 +827,9 @@ switch 4525 l3_main_bedroom +(−9.5, 0, 726.9)]. Fixed: `World::prompt` (record
 instance and place; ou-game runs fx_saving_grab_prompt's glow there (in the scene, before the post-process: size, depth bias,
 camera band and bloom as tru.exe's; 38 px against Wine's 37 px at 1280 × 720 from Wine's camera at switch 4525). Shown / hidden
 by Lara's chart state as tru.exe does (properties 0x57A / 0x5AA, UI.md §11.6; the legacy controller mapped to chart states);
-`0x704730`'s stand-point / clearance refusals ported. Tests `GameReal.InteractionIconMarksTheEngagedObject` (both Wine positions),
+`0x704730 Engagement_StartSwitchUse`'s stand-point / clearance refusals ported. Tests `GameReal.InteractionIconMarksTheEngagedObject` (both Wine positions),
 `GameReal.InteractionSensorRuleAgreesWithTheChart`. Remaining [I]: the sensor's range cone / line of sight / moving-body filter
-(`0x711D00`) and its swimming shape (0x579) are decoded but not applied (ported, they lost progression interactions; needs Wine checks).
+(`0x711D00 PlayerSense_ScanInstances_guess`) and its swimming shape (0x579) are decoded but not applied (ported, they lost progression interactions; needs Wine checks).
 Status · Origin: Fixed · pre-existing.
 
 ### Audio (OU-AUD)
@@ -840,15 +840,15 @@ ROADMAP L46 still says "Mus! music sequencer not implemented" (stale, OU-DOC-002
 Status · Origin: Fixed-verified (Mus!) · pre-existing.
 
 **OU-AUD-002 Reverb not FMOD's I3DL2; music bus dry**
-- Expected: FMOD SFX reverb with 13 I3DL2 parameters set by 0x582270 (AUDIO.md L812).
+- Expected: FMOD SFX reverb with 13 I3DL2 parameters set by 0x582270 SOUND_SetSfxReverbParams (AUDIO.md L812).
 - Actual: Freeverb-style tank, density / rolloff ignored, loudness unmatched, music bus not fed (AUDIO.md L819,
   ROADMAP L46); FMOD rolloff curve and absolute levels never compared with the original (AUDIO.md L420).
 - Fix: implement an I3DL2-style reverb (or port FMOD's published SFX reverb model) and A/B against a Wine capture.
 - Status · Origin: Open · pre-existing.
 
 **OU-AUD-003 One global music volume fade unidentified**
-- No repo doc or code names this fade; known music fades are per stem (0x5866B0 / 0x586650, AUDIO.md L343) and per
-  slot master (+0x38..+0x44, 0x589370, AUDIO.md L611-619) [O]. Origin of the item: earlier session note.
+- No repo doc or code names this fade; known music fades are per stem (0x5866B0 MusStem_CmdFadeToLevel / 0x586650 MusStem_SetFade, AUDIO.md L343) and per
+  slot master (+0x38..+0x44, 0x589370 MusicSlot_FadeMaster, AUDIO.md L611-619) [O]. Origin of the item: earlier session note.
 - Fix: RE — trace writers of the music master besides the slot masters (e.g. pause / cinematic ducking) in tru.exe.
 - Repro result (a80bdb8): **Not reproducible at runtime**: no symptom, level or log signature names this fade; it stays an
   RE item. Status · Origin: Not reproducible (RE item) · unknown.
@@ -875,7 +875,7 @@ saved slot requests with a 2 s fade-in [I] (ROADMAP L64). Status · Origin: Open
 
 **OU-CAM-001 Moving platforms do not carry the camera focus**
 - Repro: ride moving markup (`GameReal.MovingMarkupCogWheelByInput` spot) or a yacht deck; watch focus lag.
-- Expected: tru.exe carries the focus with the platform (0x7027B0) [O decode, comment World.cpp:959-962].
+- Expected: tru.exe carries the focus with the platform (0x7027B0 Player_GetCarrierVelocity) [O decode, comment World.cpp:959-962].
 - Actual: focus eases toward bone 108 at ≤ 1896.3 units/s per axis with no carrier velocity (`World.cpp:955-978`).
 - Fix: add the carrier's frame delta (already known for Lara's riding, `Objects.cpp` moving markup) to `focus_`
   before easing. Test: proposed `Game.CameraFocusRidesMovingMarkup`.
@@ -890,8 +890,8 @@ saved slot requests with a 2 s fade-in [I] (ROADMAP L64). Status · Origin: Open
   in tru.exe the pivot and camera ride the deck exactly. Camera minus root stays 369..375 while the deck heaves ±203,
   lag 0.00 s. Ours: camera minus root 321..714, lag 0.75 s (original waves) / 1.0 s (FFT).
 - Fix (agent/PlatformCam-2 80ce86f, merged into int/brief): the carrier's per-tick translation is added to the
-  focus, the camera position and the desired point before easing, as tru.exe 0x609830 / 0x5FF650 do, and her move is
-  made carrier-relative (0x5E7EF0). Measured: lag 0 ticks (was 57) and band 3.7 wide (tru.exe 5.9).
+  focus, the camera position and the desired point before easing, as tru.exe 0x609830 CameraFocus_Update / 0x5FF650 LaraCamera_CarryWithPlatform do, and her move is
+  made carrier-relative (0x5E7EF0 Camera_PlayerSelfMotion). Measured: lag 0 ticks (was 57) and band 3.7 wide (tru.exe 5.9).
 - **Residual:** camera minus root was 486-490 in ours vs 369-375 in tru.exe, about 115 units higher. Cause: the deck's
   camera trigger volume 3852 (OU-CAM-005) sets distance 948.17 and a pitch force set of +5° (camera 83 under the
   pivot). With it (agent/DeckCam6) camera − root is 376.0 (tru.exe 369.0..374.9; the 1.1 over is our pivot − root
@@ -927,12 +927,12 @@ Status · Origin: Open · pre-existing.
 **OU-CAM-005 Deck camera distance** — on the l2_cliffclimb yacht deck tru.exe's camera distance is 948.2. Ours was
 1264.2 (mode 1 `distance`, `World.cpp`). Source: WineMeasure 2026-11-16, REFERENCE_COMPARISON new rows.
 - Cause (Wine 2026-11-19, `openunderworld-work/w2/DeckCam6/camtrig.py`): a camera trigger volume. With her on the
-  deck, CameraManager 0xE804F0 +0x10C = 1 active trigger. Its +0x8C entry is the trigger's intro data +0x18 block
+  deck, CameraManager 0xE804F0 g_CameraManager +0x10C = 1 active trigger. Its +0x8C entry is the trigger's intro data +0x18 block
   (priority 1, commands {0xD 948.17}, {0x18 inline pitch force set 5° at 250°/s, no forces}, {0x1C (0, 0, −79.01)}).
   Its intro is our l2_cliffclimb volume 3852 at (−34899, −15044, 322), half (711, 1128, 479). The earlier DTP reading
-  (CAMERA.md) had paired the boxes with the wrong command lists. Code: 0x5CD520 → 0x5F29A0 / 0x5F2A70 (enter / leave)
-  → 0x5E85B0, applied by 0x601D30 → 0x6019D0 (2 / 0xD → +0x1320, 0x17 / 0x18 → 0x609C40; with count 0 the strength
-  is 1, 0x607B90).
+  (CAMERA.md) had paired the boxes with the wrong command lists. Code: 0x5CD520 TriggerVolume_TestInstancesInside → 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger (enter / leave)
+  → 0x5E85B0 CameraManager_AddActiveTrigger, applied by 0x601D30 LaraCamera_ApplyModeAndTriggers → 0x6019D0 LaraCamera_ApplyCommandList (2 / 0xD → +0x1320, 0x17 / 0x18 → 0x609C40 CameraForces_SwitchSet; with count 0 the strength
+  is 1, 0x607B90 CameraForceSet_GetStrength).
 - The same rule away from the deck: Lara held in volume 3857 ([2 790.14], [0x18 −17° 300°/s]) gives distance 790.1
   and a camera 231.0 over the pivot in tru.exe.
 - Fix (agent/DeckCam6): `script::Object::camera` holds a volume's inline commands (Script.cpp), and
@@ -952,14 +952,14 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
 - Survey (`ScriptRealData.CameraTriggerCommandSurvey`, docs/re/CAMERA.md §9): 459 kind-0 volumes carry commands (58
   with priority); uses: 0x18 155, 2 129, 0x12 116, 0xD 109, 0x1A 73, 0x19 65, 0x16 54, 0x14 53, 0x1C 51, 0x1B 47, 0x15
   33, 0x17 24, 6 15, 4 7, 0 / 1 / 8 4, 3 / 0xC 2, 5 / 7 1; 89 force sets carry forces (types 2, 3, 5, 7). 9 kind-1 volumes
-  name an AnchoredCamera record (0x5EE4A0); 8 of them have none, so 0x5E7BF0 refuses them.
-- tru.exe (0x6019D0, jump table 0x601CC0): 0x12 = a level camera record of the unit (applied as a markup's; priority-0
-  volumes under the mode records, the others over them, 0x601D30); 0x15 clears +0x1338 (the on-foot ray probe,
-  0x600591); 0x17 / 0x18 sets with forces (0x609C40, strength = the product of the forces, 0x607B90); 0x19 / 0x1B and
-  0x1A / 0x1C add (x, y, z) to the focus / look trackers (+0x3B0 / +0x620 +0x20 via 0x608280; 0x1B / 0x1C blend over arg 3
-  when byte arg 4 is set, 0x608200); the camera orbits the focus and looks at the look point (0x6009C0 / 0x600B20).
-  0x16 is the LaraCombatCamera's distance (0x603190), 0x14 flags a unit fade record (0x5ED2D0), 3..6 drive the
-  yaw / pitch override +0x1248 / +0x1278 (0x609F10 / 0x609D40), 7 / 8 limits, 1 sets by id.
+  name an AnchoredCamera record (0x5EE4A0 CameraManager_ApplyTriggerBlock); 8 of them have none, so 0x5E7BF0 CameraBlock_IsValid refuses them.
+- tru.exe (0x6019D0 LaraCamera_ApplyCommandList, jump table 0x601CC0 kLaraCameraCommandJumpTable): 0x12 = a level camera record of the unit (applied as a markup's; priority-0
+  volumes under the mode records, the others over them, 0x601D30 LaraCamera_ApplyModeAndTriggers); 0x15 clears +0x1338 (the on-foot ray probe,
+  0x600591 (in LaraCamera_ProposePoint)); 0x17 / 0x18 sets with forces (0x609C40 CameraForces_SwitchSet, strength = the product of the forces, 0x607B90 CameraForceSet_GetStrength); 0x19 / 0x1B and
+  0x1A / 0x1C add (x, y, z) to the focus / look trackers (+0x3B0 / +0x620 +0x20 via 0x608280 CameraTracker_SetOffset; 0x1B / 0x1C blend over arg 3
+  when byte arg 4 is set, 0x608200 CameraTracker_SetBlendTime); the camera orbits the focus and looks at the look point (0x6009C0 LaraCamera_UpdateLookDirection / 0x600B20 OrbitCamera_UpdateFocusDistance).
+  0x16 is the LaraCombatCamera's distance (0x603190 LaraCombatCamera_ApplyTriggerDistance), 0x14 flags a unit fade record (0x5ED2D0 FocusPoint_SetTriggerFlag), 3..6 drive the
+  yaw / pitch override +0x1248 / +0x1278 (0x609F10 CameraAngleOverride_Set / 0x609D40 CameraAngleOverride_Update), 7 / 8 limits, 1 sets by id.
 - Wine 2026-11-19 (`openunderworld-work/w2/CamZones7/camz.py`): 3852 look tracker +0x20 = (0, 0, −79.01), look 0.22°
   up with the pivot 5.00° up; 3859 pitch −6.00°, back from a nudge at 19.5°/s at ~31 fps (300 × min(1, 2 dt) per
   frame); 3861 record (unit 9, record 7) holds the camera 13 s. The yacht volumes are linked to the yacht (instance
@@ -975,9 +975,9 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
   l1_ship_sinking_hall's second shaft volume 1061's yaw set (0°, force type 2 k 0.1) now holds the climbing camera
   behind her (yaw 89.5 where the hang set 15 had swung it to 117.3), so `ch06_second_shaft_valves`'s jump-up stick
   was turned to keep the old world direction (0.884 forward, −0.468 right).
-- Batch 8 (agent/CamRest8, docs/re/CAMERA.md §9 "Angle overrides"): 0x601D30 runs on a mode or trigger-list change, not
+- Batch 8 (agent/CamRest8, docs/re/CAMERA.md §9 "Angle overrides"): 0x601D30 LaraCamera_ApplyModeAndTriggers runs on a mode or trigger-list change, not
   per frame. 3 / 4 (global data +0x170 / +0x174 by id) and 5 / 6 (inline) set the yaw / pitch override (+0x1248 / +0x1278,
-  0x609F10): it turns its angle in place of the force set (0x609D40, not scaled by the look-idle weight), its speed
+  0x609F10 CameraAngleOverride_Set): it turns its angle in place of the force set (0x609D40 CameraAngleOverride_Update, not scaled by the look-idle weight), its speed
   blending in over the 0.25 s clock from the previous override's, and switches itself off within 1° after `hold`
   seconds; look input and level records switch it off. 1 picks a pitch set by id (sets 0 / 6 / 26 read from global data
   +0x168 under Wine). 7 / 8 set the look limits {centre, range} as the mode lists' do (blend 0.25 s).
@@ -985,11 +985,11 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
   −5 in two frames and the override switched off with cur = target × 0.133 (+0x1278 read back), leaving reset it; 4349
   ({8 −10 10}): +0x8C4 centre 80° range 10°, the mouse stops at 0.00 / −20.00. Ours, walked in from tru.exe's start: off
   after 2 ticks with cur (0.198, 3.491), peak −5.00°; −20 / 0 limits; `StreamReal.CameraTriggerPitchOverrideAndLimits`.
-  Triggers now apply in CameraManager list order (entering appends 0x5E85B0, leaving moves the last into the hole
-  0x5F2A70): 4468 entered inside 4476 gives 790.1 as tru.exe, where our uid order gave 948.2.
+  Triggers now apply in CameraManager list order (entering appends 0x5E85B0 CameraManager_AddActiveTrigger, leaving moves the last into the hole
+  0x5F2A70 CameraManager::LeaveTrigger): 4468 entered inside 4476 gives 790.1 as tru.exe, where our uid order gave 948.2.
   New saved orbit state: both overrides, the limits' clock and target, the trigger list.
 - Batch 9 (agent/CamCut9, docs/re/CAMERA.md §9 "Cut" / "Focus points"):
-  - 0xC (l1_krakenstairs_b 599, l7_arctic_sea 9226): 0x6019D0 flags a cut and 0x601D30 ends in 0x6017D0 — trackers at
+  - 0xC (l1_krakenstairs_b 599, l7_arctic_sea 9226): 0x6019D0 LaraCamera_ApplyCommandList flags a cut and 0x601D30 LaraCamera_ApplyModeAndTriggers ends in 0x6017D0 LaraCamera_Cut — trackers at
     their goals with their blends done, override / force-switch clocks done, the camera (+0x90) put at the target
     distance +0x1320 at the active override's / force set's target angles (else behind her, level), or at a level
     record's point; the distance state +0x1D4 and its speed stay, so the camera follows back out (Wine k599tp: +0x1D4
@@ -997,24 +997,24 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
     [I] the frame +0xD0 = her heading frame (as the force sets').
   - Wine walk-in 2026-11-20 (agent/WineCheck10, `w2/WineCheck10/b/walk1.txt`, `walk2.txt`: Forward held from the unit
     start into 599): the cut point (474.1 behind her, pitch −7.50) exists only mid-frame — 0x6017D0 also sets the proposed
-    point +0x150 to it, so the same frame's 0x600710 step (follow speed + the proposed point's move) puts the camera back
+    point +0x150 to it, so the same frame's 0x600710 LaraCameraRewrite_Follow step (follow speed + the proposed point's move) puts the camera back
     at +0x1D4 (1111.8 → 1097.6, repeat 1207.8 → 1193.7) at the cut angles; +0x1D4 then eases in at ~1030 units/s and the
     pitch holds −7.50 while she is inside. Ours set only +0x90 and walked the camera out over 6 ticks from 549.6 (a visible
     pop-in). Fix: the cut sets `orbit_.desired` too; ours now shows the cut at the distance state on its tick (walked in:
     1022.7, yaw = hers, −7.50). Entry / exit points agree with our box (x −8043.5 in, −8058.9..−8067.2 out; edge −8057.9):
     the old mismatch was the teleport's.
   - 0x14: focus points (unit data +0x200 / +0x204, 0x100-byte records; none enabled in the data) gathered by flags /
-    radius / view / sight (0x5F0B30), faded in and out (0x5F0DF0..0x5F1060, their last-comparison-only loops kept),
-    blended with the look point (0x5F12F0) and mixed in by the look-idle weight (0x6009C0); flags last until 0x601D30
-    runs again (0x5F1480 then 0x5ED2D0). Wine-verified at l2_cliffclimb 3859 (look at 0.38..0.42 of the way to point 3;
+    radius / view / sight (0x5F0B30 FocusPoint_Gather), faded in and out (0x5F0DF0..0x5F1060, their last-comparison-only loops kept),
+    blended with the look point (0x5F12F0 FocusPoint_BlendLookPoint) and mixed in by the look-idle weight (0x6009C0 LaraCamera_UpdateLookDirection); flags last until 0x601D30 LaraCamera_ApplyModeAndTriggers
+    runs again (0x5F1480 FocusPoint_ClearTriggerFlags then 0x5ED2D0 FocusPoint_SetTriggerFlag). Wine-verified at l2_cliffclimb 3859 (look at 0.38..0.42 of the way to point 3;
     0.65 / 1.65 = 0.394; gone after a mouse nudge until the 5..7 s ramp): `StreamReal.CameraTriggerFocusPointTurnsTheLook`,
     `CollisionRealData.FocusPointSurvey`. Saved: both lists, the flags, the blend. [I] view frustum (our FOV, 16:9),
     sight mask, gather order.
-  - 9: no volume carries it (+0x133C feeds the object at +0x2800 in 0x602690): nothing to model.
-  - 0x16: the LaraCombatCamera's distance cap (0x603190 / 0x603150 → +0x14C, 0x603C40 min) — ours has no
+  - 9: no volume carries it (+0x133C feeds the object at +0x2800 in 0x602690 LaraCameraRewrite::Update): nothing to model.
+  - 0x16: the LaraCombatCamera's distance cap (0x603190 LaraCombatCamera_ApplyTriggerDistance / 0x603150 LaraCombatCamera_ApplyTriggerDistanceCap → +0x14C, 0x603C40 LaraCombatCamera_GetCappedDistance min) — ours has no
     LaraCombatCamera: open.
-- Still open: 0x16 (needs the LaraCombatCamera); the focuspoint script type's Enable / Disable (0x775910 / 0x775960,
-  one unit's scripts); the third focus list (+0x330, 0x5F11C0 / 0x5ED260); kind 1 (AnchoredCamera, one usable record
+- Still open: 0x16 (needs the LaraCombatCamera); the focuspoint script type's Enable / Disable (0x775910 FocusPoint_Enable / 0x775960 FocusPoint_Disable,
+  one unit's scripts); the third focus list (+0x330, 0x5F11C0 CameraFocus_UpdateThirdListWeights / 0x5ED260 CameraFocus_AccumulateThirdList); kind 1 (AnchoredCamera, one usable record
   of 9); the frame of x / y tracker offsets; a volume record of type 1 / 2 off a markup (her place 0 [I]); the look
   tracker's own lag (ours uses the focus's). OU-CAM-004 (reveal blends) not touched.
 - Status · Origin: Partly fixed (0.55.0, 0.56.0, 0.58.0, agent/WineCheck10; see open) · pre-existing.
@@ -1023,27 +1023,27 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
 - Repro: l2_cliffclimb, into the sea and tread (`w2/WineMeasure/ours/tread_*`): ours bit within ~7 s and every 1.5..3 s.
 - Expected [O Wine 2026-11-19, `tools/wine-ref/sessions/l2_cliffclimb_sharks.sh`, traces `w2/SharkAi6/s1`, `s2`]:
   treading 300 s at the yacht and 300 s in open water: 0 bites; the sharks see her (sense flags 0x80F7) but run
-  EnemyBehavior_Search, never Close / Circle. Close (vftable 0x856B3C), Circle (0x6298C0) and CloseCombat (0x6391F0) need her
-  reachable: 0x660640 → 0x64A5B0 takes the nearest point of the shark's NavPower 3D space (AI +0x5030, bfx Mover3D from
-  node +0x154, 0x637B20) within enemy data +0x84 (948.2) across / +0x88 (395.1) up-down. That space's top: shark origins
+  EnemyBehavior_Search, never Close / Circle. Close (vftable 0x856B3C), Circle (0x6298C0 EnemyBehavior_Circle::CanRun) and CloseCombat (0x6391F0 EnemyBehavior_CloseCombat_CanRun) need her
+  reachable: 0x660640 Enemy_IsTargetReachable → 0x64A5B0 Enemy_SwimSpaceNearestPointInReach takes the nearest point of the shark's NavPower 3D space (AI +0x5030, bfx Mover3D from
+  node +0x154, 0x637B20 Enemy_CreateNavSpaceMover3D) within enemy data +0x84 (948.2) across / +0x88 (395.1) up-down. That space's top: shark origins
   never above 892.2 under the sea volume's top; pinned 500 under she is engaged, treading down to 494 under not. In
   reach (dive, pinned 500..1100 under): Close 2.0..5.6 s / Circle median 7.0 s at 4164, a pass per 14 s per shark, 6
   bites of 200 in 232 s by two sharks (0.78 / min each, first 13..26 s); every pass within 370 bit. No guard zones.
 - Fix (76cc040): `Enemy::reachable` / `kSwimCeiling` (out of reach she counts as unseen), sharks swim no higher than
-  that top; Chase = a pass of the combat record's +4..+8 counts (0x6108A0), then `Mode::Circle`; bite 200 from node
+  that top; Chase = a pass of the combat record's +4..+8 counts (0x6108A0 EnemyBehavior_CloseCombat_RollSlot), then `Mode::Circle`; bite 200 from node
   +0xC4 record +0x50; speed 1780 / circle 1492 measured. [I] calibrated: kPassBite 6/29, circle 7..13 s (EnemyBehavior_Circle
   end condition and what makes a pass come near not decoded); ours idles where tru.exe searches.
 - Test: `AiReal.CliffclimbSharksSpareATreadingLara` (treading 300 s at 64 / 64 / -380: 0 bites, 0 engaged); before: 113
   bites in 120 s, first 6.7 s. `AiReal.SharksSpawnSwimBiteAndDie`, combat / ch07 self-tests, `ctest -L protected` pass.
 - Follow-up (agent/EnemySpawn7, batch 7):
-  - Presence [O]: shark 4023 (and 4024-4032) is a dormant intro (+0x72 & 0x80); 0x5C2360 skips +0x72 & 0x82 at the
+  - Presence [O]: shark 4023 (and 4024-4032) is a dormant intro (+0x72 & 0x80); 0x5C2360 Unit_IntroduceInstancesAtLoad skips +0x72 & 0x82 at the
     unit load and a script's Birth introduces it. The game already obeyed it (World → `script::Runtime::born`); the
     bare `ai::Enemies` the AiReal tests use spawned every dormant intro (31 units, e.g. all l1_ship_exterior mercs), so
     the 1.47 / min came from a three-shark harness. Now dormant intros wait for `birth()` there too;
     `AiReal.SharksSpawnSwimBiteAndDie` asserts the l2_cliffclimb load set {4020, 4021, 4022} (Wine list) and l1_seafloor /
-    l7_arctic_sea 3 placed. The only other load-time skip, an intro dependency list (+0x80 / +0x84, 0x5BD500 / 0x5BD650 /
-    0x5B43E0), occurs once (l4_pool 5607, not an enemy).
-  - Passes [O]: EnemyBehavior_CloseCombat 0x6108A0 rolls slots of combat record +4 .. +8 counts (2 .. 4 s) and gives each
+    l7_arctic_sea 3 placed. The only other load-time skip, an intro dependency list (+0x80 / +0x84, 0x5BD500 Intro_BuildDependencyList / 0x5BD650 Intro_ResolveDependencies /
+    0x5B43E0 Intro_IsWaitingOnDependencies), occurs once (l4_pool 5607, not an enemy).
+  - Passes [O]: EnemyBehavior_CloseCombat 0x6108A0 EnemyBehavior_CloseCombat_RollSlot rolls slots of combat record +4 .. +8 counts (2 .. 4 s) and gives each
     to its Circle or its Sidestep child by record bytes +0xC / +0xD (50 / 50; rand % 101); a shark's non-Circle slots are
     passes [I: no sidestep]. Replaces the fitted 7 .. 13 s circling (Circle's own timer, record +0xBC / +0xBE, is 0).
   - Bite range [O Wine, s2 traces]: origin to origin, bites at 196 .. 405 (shark 0 .. 172 under her): 370 / 405 replace
@@ -1061,20 +1061,20 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
 
 **OU-PLY-001 Beam-walk entry into "about to fall" undecoded**
 - Repro: l3_chapel beam 1031, Forward + Left held (REFERENCE_COMPARISON "Unmeasured", M10).
-- Expected: tru.exe kind-1000 chart conditions (not decoded); controller 0x742330 / 0x742770 and fall query 0x76D4D0
+- Expected: tru.exe kind-1000 chart conditions (not decoded); controller 0x742330 BalanceController_Enter / 0x742770 BalanceController_Update and fall query 0x76D4D0 PSCAF_BeamFallSearchLedge_Update
   decoded [O] (ROADMAP L48, GAMEPLAY.md L1583).
 - Actual: ours enters after 45 frames of stick across [I]; lean spring and catch ledge test [I].
 - Fix: decode the kind-1000 conditions (chart transitions into the about-to-fall state), then Wine-measure M10.
 - Test: `BeamOffBalanceCounterStickRecovers`, `BeamUnbalanceAndWobble` (AUDIT_A L130). Status · Origin: Open · pre-existing.
 
-**OU-PLY-002 Wall-hug corners reconstructed** — corner trigger point and angle source (lookahead 0x74BCF0), stand-off
+**OU-PLY-002 Wall-hug corners reconstructed** — corner trigger point and angle source (lookahead 0x74BCF0 Ledge_WallHugShelfLookahead), stand-off
 88.496, MoveDir mapping [I] (ROADMAP L75, GAMEPLAY.md L2608-2650). Fix: decode 0x74BCF0's result use. Status · Origin:
 Open · pre-existing.
 
 **OU-PLY-003 No climb out of water onto a shelf**
 - Expected (chart): `swim_climbout_to_wallhug` (887) onto a shelf when the clearance result is 657 (S237 T1110, conds
-  0x262 = 610, stick pushed / not back, 0x28A = 657; +0xEDC = 8 from 0x76D270 → 0x76D010 → 0x74E290 → 0x74E160 when
-  0x74BB50 == 1) [O chart, decomp]; GAMEPLAY.md "Climb out onto a wall-hug shelf".
+  0x262 = 610, stick pushed / not back, 0x28A = 657; +0xEDC = 8 from 0x76D270 Player_ComputeMarkupAttachFrame → 0x76D010 PlayerChart_MarkupAttachInit → 0x74E290 Player_ComputeHangClearanceClass → 0x74E160 Player_HangShelfClearanceTest when
+  0x74BB50 Ledge_JunctionShelfTest == 1) [O chart, decomp]; GAMEPLAY.md "Climb out onto a wall-hug shelf".
 - agent/ShelfOut9 (0.58.0) added it at the nearest ledge point where `shelfAt` holds (test `SwimClimbOutOntoShelf`,
   l2_cliffclimb ledge 936 seg 0, the only shelf over open water in our survey besides 936 seg 9 / l7_arctic_sea 2073).
 - Wine 2026-11-20 (agent/WineCheck10; `w2/WineCheck10/a/shelf180.txt`, `c/swim1.txt`, `c/swim2.txt`, `d/a30..a110.txt`;
@@ -1091,7 +1091,7 @@ Open · pre-existing.
   0.07 / 1.36 s, tru.exe ~0.22 / ~0.15 / ~1.5 s). Test `GameReal.SwimClimbOutOntoHigherLedge` (936 approached at 79).
 - Open: the swim query's point rule (ours the nearest point; tru.exe skips the notch: from 64 along ours attaches at 64,
   where our collision leaves no room to stand and depenetration moves her on), and so which targets reach T1110 /
-  887 at all (no direct caller of 0x76D270) [U].
+  887 at all (no direct caller of 0x76D270 Player_ComputeMarkupAttachFrame) [U].
 - Status · Origin: Open (wall-hug climb-out not ported; `_A / _B / _C` added) · pre-existing.
 
 **OU-PLY-004 No ladder side jumps or reaches**
@@ -1111,7 +1111,7 @@ at 634..719 (REFERENCE_COMPARISON M13, Differences #3); the 1233 box limit is [O
   l2_cliffclimb step 941. Test `CliffclimbObstaclesAndLedgeGrabs`. Status · Origin: Open · pre-existing.
 
 **OU-PLY-007 Pole fling lands 79 past the edge** — tru.exe aims the fling at the ledge's own point: the launch (35.87,
-74.1) a frame from (2850.33, -416.17) solves 0x73EDC0's v = (target - pos - g t^2/2) / t for l3_main_hall ledge 946's
+74.1) a frame from (2850.33, -416.17) solves 0x73EDC0 Player_ReaimJumpToTarget's v = (target - pos - g t^2/2) / t for l3_main_hall ledge 946's
 point (3678.41, -230.93) at t = 23.09 frames to 0.2 units; she touches down 3.3 short the tick before the floor and
 rests on the line, 3678.41 (`polefid2/mhsw.txt`, REFERENCE_COMPARISON M07 / Differences #5). Fix (`agent/Drop9`):
 `Player::poleFling` aims at the ledge point at its floor's height (moved in to where our collision top begins, 1 unit
@@ -1159,7 +1159,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   y −4065.6 / −4064.5 / −4062.5 / −4062.0 / −4064.3 / −4065.3, x unchanged — pushed out along the wall normal, fully, in
   one frame, at every depth (even with the root past the face plane); afterwards a sub-unit creep. A 600 ms hold
   inside instead throws her ~4000 units (harness artefact: re-embedding every frame). The code is not decoded
-  (her proxy, instance +0x288, created by 0x7018E0 / 0x494E60, is a physics body) [U].
+  (her proxy, instance +0x288, created by 0x7018E0 PlayerProxy_Create / 0x494E60 Player_CreateProxyBody, is a physics body) [U].
 - Fix (96d30d4): `CollisionMesh::overlapCapsule` + `Player::depenetrate`: the deepest overlapping terrain wall face
   pushes the capsule out by depth + 1 along its horizontal normal, up to 4 passes, in one tick. It runs once, on the
   tick after a placement (`Player::spawn` / `restore`: spawns, loads, restores, teleports) in ground states.
@@ -1181,8 +1181,8 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   (1) 1158366: a face the sweep touched or overlapped at t = 0 that the move does not close on (tangent / leaving) made
   slide() apply the whole move past every face ahead — brushing one wall walked her through the next (l2_puzzleroom shelf
   476 is 157.2 wide, her capsule 158). Sweep flag `kSweepSkipLeaving`. (2) f5c5eed: tru.exe's segment-triangle test
-  0x461640 is one-sided [O] (hit only when -dot(dir, (v1-v0)x(v2-v0)) > 1.19e-5; serves BIH queries 0x462FA0 / 0x46C450,
-  0x46C450 <- 0x4E8FC0 <- the player-code ray 0x493330; whether her proxy's contacts use it is [U]); Lara's ground sweep
+  0x461640 COLLIDE_SegmentTriangleOneSided is one-sided [O] (hit only when -dot(dir, (v1-v0)x(v2-v0)) > 1.19e-5; serves BIH queries 0x462FA0 CollisionMesh_QuerySegmentBIH / 0x46C450 BIH_SegmentQuery,
+  0x46C450 <- 0x4E8FC0 Terrain_RayCast <- the player-code ray 0x493330 COLLIDE_RayQuery; whether her proxy's contacts use it is [U]); Lara's ground sweep
   is one-sided (`kSweepOneSided`) and the push-out only uses faces whose front her axis is on. The ch01 roll under the
   leaning beam passes the beam's faces 965 / 966 / 907 from behind, as the walkthrough plays it. (3) 91405ad: push-out on
   every ground tick (placed_ removed); the roll's end follows chart S7 (T250 low ceiling -> crouch, T253 Crouch + stick ->
@@ -1200,13 +1200,13 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   same jump through (−1022.2 → −1102.9, plane −1018). A third try (face 176, −y) stopped 106 short of the plane with
   no other terrain face there (an object, [U]). So her wall contacts against terrain are one-sided and the per-frame
   push-out works from the front only — what f5c5eed / 91405ad do [O-runtime]. The routine her proxy uses is still [U]
-  (0x4ECBB0, a body-point contact via 0x46C450, also one-sided, is a candidate).
+  (0x4ECBB0 PhysBody_PointContact_guess, a body-point contact via 0x46C450 BIH_SegmentQuery, also one-sided, is a candidate).
 - Slide-only (1158366 on the merged tree, without f5c5eed / 91405ad; build wt-TickDepen7s): 7 of 516 fail
   (Collision.SweepSkipsFacesItLeaves as committed in C1, GameReal.PuzzleRoomWallHug, StreamReal.SaveContinuesBitIdentically
   timeout, ch01_bedroom_ring_door, ch01_ring_door_walk_through, ch03_gear_room_east / _west) and protected_collision:
   the three commits only stand together.
-- ch03 gear rooms (fixed): switch stand point. tru.exe's engagement start 0x704730 -> 0x6F4740 targets the point of
-  the switch's collision shapes nearest her (0x4DF090 per shape type; box 0x46AE20) with the shape's normal there made
+- ch03 gear rooms (fixed): switch stand point. tru.exe's engagement start 0x704730 Engagement_StartSwitchUse -> 0x6F4740 Engagement_ComputeStandPoint targets the point of
+  the switch's collision shapes nearest her (0x4DF090 CollisionShape_NearestPoint per shape type; box 0x46AE20 Collision_BoxClosestPoint) with the shape's normal there made
   horizontal. Wine at switch 4525 (`ma_ei_wall_switch_electric`, useDistance 135): she ends 174.0 out of its origin
   along +X, 3.0 aside; our old rule (135 out of the origin) put her 39 short. `World::useSwitchClip` now stands her
   useDistance out of the nearest point of the switch's solid boxes along that face's normal (179.4 / 1.6 at 4525; [I]
@@ -1223,21 +1223,21 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   37 712 have a floor 150 behind at body height (walk-through from behind, as tru.exe at face 236; mostly level shells:
   l1_seafloor 4 022, l1_kraken_room 2 892, l7_arctic_sea 2 757, l4_ballcourt 2 693). Open: deep placements behind a face
   (Wine: out from 38 past the plane), air / hang / swim push-out, the walk contact (tru.exe stops her root 66.2 / 68
-  from the face, under the proxy radius 79.01), our raycast is double-sided where 0x493330 is not, the switch stand
+  from the face, under the proxy radius 79.01), our raycast is double-sided where 0x493330 COLLIDE_RayQuery is not, the switch stand
   distance (5.4 off at 4525).
 - Status · Origin: Fixed-verified (0.56.0, merge 3bf7288: 1158366, f5c5eed, 91405ad + stand point / tests) · pre-existing.
 
 **OU-PLY-013 Slope-slide upper bound** (docs/re/VERIFICATION.md V002, medium confidence)
-- tru.exe: the ground check 0x5DCE20 reads only player data +0x100E (52°; cos read at 0x5DD3BA / 0x5DD4F4 /
+- tru.exe: the ground check 0x5DCE20 Instance_GroundCheck reads only player data +0x100E (52°; cos read at 0x5DD3BA (in Instance_GroundCheck) / 0x5DD4F4 /
   0x5DD578). It flags a slide face when cos52 < nz < 1.
-- The 28° value (+0x100C) is read only by the slide controller 0x73FF50 (0x740036), 0x71B550 and 0x720170.
+- The 28° value (+0x100C) is read only by the slide controller 0x73FF50 Player_SlideAlignAnimTarget_guess (0x740036 (in PlayerSC_Slide_Update)), 0x71B550 (in Player_InitOnSpawn) and 0x720170 (in Player_HandleMessage).
 - OU: `floorKind` (`Player.cpp:394`) also requires nz <= cos 28°, so a slide-flagged face flatter than 28° is
   standable in OU but a slide in the original.
 - Fix: move the 28° test into the slide controller as tru.exe does; test with a synthetic 20° slide face.
 - Status · Origin: Open · pre-existing.
 
 **OU-PLY-014 Ledge wall-side limit for fast arcs** (VERIFICATION.md V042)
-- tru.exe 0x6FC6B0 compares a 2-D dot (0x4898E0) with 0.2618. It loosens the limit to 0.5236 when the velocity at
+- tru.exe 0x6FC6B0 Markup_TestApproachSide compares a 2-D dot (0x4898E0 Vector_Dot2D) with 0.2618. It loosens the limit to 0.5236 when the velocity at
   `[edi+0x80]` is longer than 3.1605 per frame (0x6FCAD2-0x6FCAE4).
 - OU `wallSide` (`Player.cpp:1526-1530`) always uses 0.2618.
 - Which object +0x80 belongs to is unresolved [U].
@@ -1257,12 +1257,12 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 - Status · Origin: Fixed-verified (0.54.0, merge bccdaa7) · pre-existing.
 
 **OU-PLY-016 Push / pull MustDetach releases on more than distance** (VERIFICATION.md V056, batch 10)
-- Decoded (batch 11, 0x73F900 asm and decomp): the tests are on the PushPull proxy body `[0xFAE504]`, not on a
-  distance. Its velocity at the grip anchor (`0xFAE530` through 0x4D8EA0, then 0x4D8F70: v + w x r) releases her when
-  its level part exceeds player data `+0xCA0` = **63.21** (0x73F97B) or its z part exceeds `+0xCA4` = **15.80**
-  (upward only, 0x73F9C3); its angular velocity (0x4D8E70) when longer than `+0xCB4` = **0.3** (0x73F9EE); each of
+- Decoded (batch 11, 0x73F900 PlayerSC_PushPull_MustDetach asm and decomp): the tests are on the PushPull proxy body `[0xFAE504 g_PushPullProxyBody]`, not on a
+  distance. Its velocity at the grip anchor (`0xFAE530 g_PushPullGripAnchor` through 0x4D8EA0 PhysBody_LocalToWorldPoint, then 0x4D8F70 PhysBody_GetPointVelocity: v + w x r) releases her when
+  its level part exceeds player data `+0xCA0` = **63.21** (0x73F97B (in PlayerSC_PushPull_MustDetach)) or its z part exceeds `+0xCA4` = **15.80**
+  (upward only, 0x73F9C3); its angular velocity (0x4D8E70 PhysBody_GetAngularVelocity) when longer than `+0xCB4` = **0.3** (0x73F9EE); each of
   these only while the gripped instance's object flag bit 21 is clear. Then, always: of the gripped instance's three
-  axes the one most parallel to her axis (abs dot, 0x435090) is signed toward it and dotted with her other two axes;
+  axes the one most parallel to her axis (abs dot, 0x435090 MATH_Fabs) is signed toward it and dotted with her other two axes;
   the first beyond sin `+0xCB0` = **25°** releases, the second beyond sin `+0xCA8` = **10°** when negative or sin
   `+0xCAC` = **25°** when positive (0x73FCD1..0x73FD95). Values from lara.drm player data (every outfit).
 - OU (`World::pushUberHandle`, `src/game/Objects.cpp:1155`, `kPushDetachLevel` / `kPushDetachHeight` in Game.hpp)
@@ -1278,7 +1278,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   joint at z +20.3 over its resting height. The grab (obj_block_grab, 0.83 s) and the first tick of the push let it fall to the floor;
   `World::pushUberHandle` measured the body's distance from her grip point and let go on a height gap of more than 15.8 either way, so
   she released (obj_block_release) at once, took the key again and let go again while Interact stayed down.
-- tru.exe 0x73F9C3 tests the grip anchor's z speed against +0xCA4 = 15.80 **upward only** (OU-PLY-016): a body falling under her hands does
+- tru.exe 0x73F9C3 (in PlayerSC_PushPull_MustDetach) tests the grip anchor's z speed against +0xCA4 = 15.80 **upward only** (OU-PLY-016): a body falling under her hands does
   not release her. Ours now counts only the body getting away upward (`-d.z`); the level distance (63.21) is unchanged. [I] the stand-in
   is still a distance, not the proxy's velocity.
 - Not found: how the chest came to rest raised in the user's session (the same pushes from a fresh start, ~60 runs in every direction, and a
@@ -1287,14 +1287,14 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   the grip and pushes it; Interact let go lets go. Status · Origin: Fixed · pre-existing.
 
 **OU-PLY-017 Jump-to-target solver without lead or cap** (VERIFICATION.md V094, batch 10)
-- tru.exe 0x73EDC0 runs every frame of an aimed flight (from the flight tick 0x752410 with the time left, player
-  `+0x77C`; target markup `+0xA64` / `+0xA68`): target = the markup point (0x5C9310) + t x the velocity of its owner
-  there (0x6EC930) − her offset `+0xA50`; v ← v + (target − (pos + v t + ½ g t²)) / t (0x73EF16..0x73EF91), only while
+- tru.exe 0x73EDC0 Player_ReaimJumpToTarget runs every frame of an aimed flight (from the flight tick 0x752410 PlayerChart_AirborneUpdate with the time left, player
+  `+0x77C`; target markup `+0xA64` / `+0xA68`): target = the markup point (0x5C9310 Markup_GetPoint) + t x the velocity of its owner
+  there (0x6EC930 Markup_GetOwnerPointVelocity) − her offset `+0xA50`; v ← v + (target − (pos + v t + ½ g t²)) / t (0x73EF16..0x73EF91), only while
   |v|² is under the limit², the result clamped to it (0x73EFA0..0x73EFD6). The limit is the jump query's `+0xD4`
   when positive, else player data `+0xC10`: every one of lara.drm's 106 query records has `+0xD4` = −1, `+0xC10` =
   **18963.34** a frame, so the clamp never bites (decoded batch 11).
-- The jump query's markup sweep 0x70F300 meets a markup with an owner in the owner's frame: the candidate segment's
-  velocity (0x5D75B0, per frame; skipped above 500) comes off the arc's velocity and, x the query's `+0xD0` (0 for the
+- The jump query's markup sweep 0x70F300 JumpQuery_TestArcMarkup meets a markup with an owner in the owner's frame: the candidate segment's
+  velocity (0x5D75B0 Instance_GetSegmentPointVelocity, per frame; skipped above 500) comes off the arc's velocity and, x the query's `+0xD0` (0 for the
   ground jumps; 6 q7 / q8, 10 q9 / q28..q31, 14 q10, 13 q48 / q110, 8 q55), off its start (0x70F6F1..0x70F795).
 - Fixed (agent/Contradict11): `Player::ledgeOnArc` tests moving markup in its frame for the aimed ground jumps
   (`JumpQuery::ownFrame`; per markup, [I] tru.exe per segment); the queries whose flight ours flies in the target's
@@ -1308,16 +1308,16 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 - Status · Origin: Fixed (0.60.0, agent/Contradict11) · pre-existing.
 
 **OU-PLY-018 Fall-damage threshold override** (VERIFICATION.md V069, batch 10)
-- tru.exe 0x702F10 takes the thresholds from 0x702E90, which starts from player data `+0x4C` / `+0x50` / `+0x54`
-  and replaces all three by the `+0xC4` record of the jump query in effect (player `+0xA84`, 0x6F1950) when it has one
-  (0x702EB4..0x702EE6). The maximum matches (OU's `t_.max` includes the relic factor 0x5D6170, as 0x702F7C does).
+- tru.exe 0x702F10 Player_ApplyFallDamage takes the thresholds from 0x702E90 FallDamage_GetThresholds, which starts from player data `+0x4C` / `+0x50` / `+0x54`
+  and replaces all three by the `+0xC4` record of the jump query in effect (player `+0xA84`, 0x6F1950 Player_GetQueryProfile) when it has one
+  (0x702EB4..0x702EE6). The maximum matches (OU's `t_.max` includes the relic factor 0x5D6170 Rewards_GetRelicHealthFactor, as 0x702F7C (in Player_ApplyFallDamage) does).
 - Decoded (batch 11, lara.drm's 106 query records): `+0xC4` points at one of three triples: the player data's own
   1280.03 / 1817.32 / 2215.55 (q1..q4, q6, q10..q13, q19, q20, q26, q31, q37, q39..q41, q43, q45, q48, q52..q56, q68,
   q94, q95, q102, q103), **1912.14 / 2449.43 / 2847.66** (the hang side / back jumps q7 / q8 / q9, q16..q18, q21..q23,
   DICE q28..q30, poles q32..q36, q38, the fall states' q44 / q46 / q47, q51, q64, q69..q71, q98, q106) or 1343.24 /
   1817.32 / 2215.55 (q107); the other queries have none. `+0xA84` is the last query a state ran into the query block
-  (+0x980; action 423's slots: mode 0x250 / 0x256 every frame, 0x251 on leaving, 0x254 on entering, 0x75EA50 /
-  0x75ED40 / 0x75EDF0; the state change 0x787890 runs the entering slot 0x785AE0, then enter 0x785A30) and stays until
+  (+0x980; action 423's slots: mode 0x250 / 0x256 every frame, 0x251 on leaving, 0x254 on entering, 0x75EA50 PSCAF_ScheduledJumpTargetSearch_Preenter_guess /
+  0x75ED40 PSCAF_ScheduledJumpTargetSearch_Update / 0x75EDF0 PSCAF_ScheduledJumpTargetSearch_Exit; the state change 0x787890 ChartAgent_ChangeState runs the entering slot 0x785AE0 ChartAgent_RunPreAnimEntryActions, then enter 0x785A30 ChartAgent_RunStateEntryActions) and stays until
   another runs.
 - tru.exe under Wine (2026-11-20, l4_ballcourt start, floor −12790.5, `Contradict11-wine/ref/*.txt`): after the
   unit load `+0xA84` = 45; a fall from rest (`pole lara` +1500) keeps it (the fall enters S1032, which runs no
@@ -1351,7 +1351,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   not engage under Wine). Since extended to every use record by its pose type (0x703B50: the rune symbols' section,
   the buttress mounts; `GameReal.RuneSymbolIsUsedThroughItsUseRecord`). Then the rewards and inserts: lara.drm's S1390
   tests its walk-up transitions (T2309 / T2307) before its by-engaged-kind ones (8 use, 5 insert, 4 pick-up, ...), and
-  the insert / pick-up / use states all run settle action 1408 (0x72C8A0; +0x4C -1 = over the whole clip) [O chart +
+  the insert / pick-up / use states all run settle action 1408 (0x72C8A0 Player_UpdateStowAlignTarget_guess; +0x4C -1 = over the whole clip) [O chart +
   decomp]. A reward with a kind-8 record (artifacts, shards, treasures, relic gear) now walks her up, then the pickup
   clip slides her onto the point and takes it (`GameReal.LaraWalksUpToReward`: l3_stairhall artifact 4701 from 180 out
   facing away, ends 158.0 out); an insert record walks her up before the portable goes in
@@ -1360,14 +1360,14 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   (the Valgrind cog wheel's niches put her at the wheel's origin before; `game_selftest_ch16_tower_base_panel`). Not
   Wine-measured: the l3_stairhall spawns near artifact 4701 put her at (-15944, 1478) every time (7 tries).
   Then the insert itself: the insert states (S1305 / S1306 / S1309) play the carried portable's insert clip and the
-  portable goes in at its event 0x4D (0x716F30 -> message 0x165) [O chart + clip data]; ours plays `hosted_insert` /
+  portable goes in at its event 0x4D (0x716F30 Player_HandleAnimEvent -> message 0x165) [O chart + clip data]; ours plays `hosted_insert` /
   `hosted_swim_insert` from the portable's DRM with the walk-up's slide, the pole holes included (where she stands),
   and inserts at the event frame (`ProgressionReal.InsertRecordWalksHerUp`: during the clip, past frame 20). The clip
-  now comes from the portable's request table [O tru.exe 0x75C790 + data]: the state's property 213 key (3 pick up, 6
+  now comes from the portable's request table [O tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_Preenter_guess + data]: the state's property 213 key (3 pick up, 6
   insert, 7 insert high, 8 remove) in portable data +0x1C (swimming +0x24) gives its animation pattern; the sceptre
-  weight inserts with `hosted_insert_sceptor`, and a record marker more than 553.09 above her feet (0x738E80) plays the
+  weight inserts with `hosted_insert_sceptor`, and a record marker more than 553.09 above her feet (0x738E80 PlayerSC_CondStowTargetAboveHeight_guess) plays the
   poles' `hosted_insert_high` (S1306; a stowed key there: no insert); leaving the insert state early still inserts
-  (action 1403's Exit). There is no height blend between insert clips: 0x76CE90 is the pick-up state's (S1299 action
+  (action 1403's Exit). There is no height blend between insert clips: 0x76CE90 Player_UpdateStowTargetHeightBlend_guess is the pick-up state's (S1299 action
   206), and the pick-ups now blend `hosted_pickup` / `_mid` / `_high` by the portable's height
   (`ProgressionReal.PortableStateClipsComeFromItsTables`). Wine (l4_ballcourt save, headdress 6498 on the floor): the
   pick-up plays the headdress's pattern 1 with 3 sub-layers, weights 1 / 0 (x = -1, as ours). Not Wine-measured: the
@@ -1375,7 +1375,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   Taking a pole out now plays its `hosted_remove` (S1309, key 8) and the pole leaves the hole at the clip's event 0x50
   (frame 18; message 0x186), not at the press (`ProgressionReal.RemoveClipTakesThePoleOutAtItsEvent`); [I] where she
   stands (tru.exe's S1390 walks her up first, as the Wine pick-up did).
-  Pose type 2 (0x703B50, `sa_pt_kalis_crown` only): the instance origin projected along the nearest contact face, +0x34
+  Pose type 2 (0x703B50 Engagement_ComputeSwitchUsePose_guess, `sa_pt_kalis_crown` only): the instance origin projected along the nearest contact face, +0x34
   (float, 126.4) out along its normal, facing it (`ProgressionReal.PoseType2StandsOffTheContactFace`); the crown has no
   script in ours, so it is not engaged in play. Self-tests `ch13_ballcourt_pole_gate` / `puzzle_pole_block_door` wait
   2 s after the pole insert (the clip takes the rest, the push timing as before).
@@ -1393,12 +1393,12 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   oflags 0xD0800470 (bit 0x08 clear), chest 0x900014FA (set); Lara's proxy shape +0x9D = 7, +0x9E = 0x2F.
 - Decompile: 0x496360 Physics_InitWorld pairs class 7 (her proxy) with object prims (class 1, set by 0x48E710
   Physics_CreatePrimShape) and class 6 through 0x48D590 Collision_ShouldProcessInstancePair, and with class 3 through
-  0x48D700; both pass an instance only with ObjectBase oflags bit 0x08 [O]. (7,4) and (7,7) are never processed; (7,0xB)
-  is the bike (0x69CD40).
+  0x48D700 Collision_PairFilter_Instance_Lara; both pass an instance only with ObjectBase oflags bit 0x08 [O]. (7,4) and (7,7) are never processed; (7,0xB)
+  is the bike (0x69CD40 Collision_PairFilter_Lara_Vehicle).
 - Fixed: Player's collision is `game::LaraCollision`, every query defaulting to `collision::kLaraMask` (terrain bits |
   0x40, the bit `physics::solidShape` sets for oflags 0x08); her contact-force native (larabase 6) uses the same object
   filter. Enemies, the rope, the bike and blocks keep `kSolidMask`. Anim-graph objects (not portables) now get their
-  instance collision (class 3, see OU-PLY-022), Lara-solid by bit 0x08, enemy-solid by 0x10 (0x48D780): l1_seafloor's
+  instance collision (class 3, see OU-PLY-022), Lara-solid by bit 0x08, enemy-solid by 0x10 (0x48D780 Collision_PairFilter_Instance_Enemy): l1_seafloor's
   eye pieces 231-233 (0x9000145E) close the doorway again while the plugs 236-238 (0xD0000010) stay enemy-only. Test:
   selftest `ch01_hall_molding_back_jump` (before: dead in the pit; after: lands at -6849, walks on).
 - Scope (`ProgressionReal.LaraSolidSurvey`, OU_LARA_SOLID_SURVEY=1, every unit): 86 placed solid objects stopped
@@ -1414,18 +1414,18 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 **OU-PLY-022 Instance model collision** (agent/RingJump13)
 - tru.exe: 0x496CB0 Instance_BuildModelCollision builds a class-3 shape from an instance's solid prims (flag 0x100)
   when it is introduced (0x5BB160 INSTANCE_IntroduceSavedInstance, 0x5BA650 INSTANCE_InitAfterModelChange, 0x4D0E50
-  UberObject_BirthSectionInstance, 0x69AA50 Instance_SetCarried). 0x496360 pairs it with Lara (3,7) / enemies (3,9)
-  through 0x48D700 / 0x48D780 (oflags 0x08 / 0x10, instance +0x18 & 0x20040000 clear), with bodies (3,1) through
-  0x48D540 (oflags 0x40) and with class 3 (3,3) through 0x48D4C0 / 0x48D3D0. Unregistered pairs run (0x4DD350: no
+  UberObject_BirthSectionInstance, 0x69AA50 Instance_SetCarried). 0x496360 Physics_InitWorld pairs it with Lara (3,7) / enemies (3,9)
+  through 0x48D700 Collision_PairFilter_Instance_Lara / 0x48D780 Collision_PairFilter_Instance_Enemy (oflags 0x08 / 0x10, instance +0x18 & 0x20040000 clear), with bodies (3,1) through
+  0x48D540 Collision_PairFilter_Instance_Body (oflags 0x40) and with class 3 (3,3) through 0x48D4C0 Collision_PairFilter_Instance_InstanceBody_guess / 0x48D3D0 Collision_PairFilter_Instance_Instance_guess. Unregistered pairs run (0x4DD350 Collision_DefaultPairFilter: no
   callback → processed) when the shape flags +0x9E have 0x02 and not 0x40. Uber composites set +0x18 0x20000000 on
-  themselves (0x4D7D50); their sections carry the collision. No separate anim-graph path [O].
+  themselves (0x4D7D50 UberObjectComposite_ctor); their sections carry the collision. No separate anim-graph path [O].
 - Wine (`RingJump13-wine/out6`, `out7`): Lara put over health pack 4364 (oflags 0x900000EC, prim box 136 tall at
   z 63 above its origin 7.11 → top 138.1) stands at z 138.72; 150 units beside it she lands on the floor at -1.25.
 - Ours (`ObjectCollider::instance`, `physics::solidShape(..., true)`): every scripted object outside the other collider
   paths gets it, Lara-solid by bit 0x08, enemy-solid by 0x10, camera by 0x02. Not where ours already has the object's
-  own collision: characters (oflags2 0x400000, the enemy family of 0x5BF0E0) by their capsules, which (3,9) 0x48D780
+  own collision: characters (oflags2 0x400000, the enemy family of 0x5BF0E0 OBTABLE_SelectObjectFamily) by their capsules, which (3,9) 0x48D780
   keeps off their own instance; the bike by its vehicle (its wheels hit their own model before: `bike_ride` 0 wheels);
-  rigid bodies by their body (class 1, 0x48E710: l4_temple's statue head 5236 hid post 4951 from the east ledge);
+  rigid bodies by their body (class 1, 0x48E710 Physics_CreatePrimShape: l4_temple's statue head 5236 hid post 4951 from the east ledge);
   breakables by their pieces (0x6D4030 Breakable_SpawnPieces sets +0x18 0x20000000 as the pieces take over);
   portables and the shot-only graphs. The shapes stay out of the Jolt scene: (3,1) 0x48D540 and (3,3) 0x48D4C0 are
   not ported (l4_pool's artifact 5488 under debris 5609 held the pulled debris back) [I].
@@ -1435,7 +1435,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 
 ### Swimming (OU-SWM)
 
-**OU-SWM-001 Swim turn rate** — tru.exe steering function 0x755A00 (properties 0x200..0x20F, speed table 512..519); turn
+**OU-SWM-001 Swim turn rate** — tru.exe steering function 0x755A00 PSCAF_AnalogLocomotionVelocity_Update (properties 0x200..0x20F, speed table 512..519); turn
 / pitch rates were an unmeasured row (M29 / M85). Tests `Game.SwimCircleTurnsLikeTru`, `Game.SwimTurnLagsLikeTru`,
 `Game.SwimFollowsTheCameraPitchUnderWater`.
 - Wine-measured 2026-11-16 (WineMeasure, REFERENCE_COMPARISON turn rows). Forward + Right/Left held, camera free:
@@ -1453,8 +1453,8 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 - Cause [O-runtime, Wine 2026-11-20, `w2/Swim9/s3`, `s4`; `ref rec` now logs the camera's look vector +0x160]: tru.exe
   reads the stick against the view, not the camera-to-pivot line: in the steady circle she is 44.45° off the view
   (42.3° off the line) at 46.8 deg/s both ways, back on the view after the release (1.5° past the line). The view
-  trails the line by 2.1..2.4° because the camera looks at the look tracker (+0x620, 0x6009C0), updated with the focus
-  (0x6022F0 -> 0x609830 -> 0x609440) whose record has the right / forward dead zones swapped: memory read in camera mode
+  trails the line by 2.1..2.4° because the camera looks at the look tracker (+0x620, 0x6009C0 LaraCamera_UpdateLookDirection), updated with the focus
+  (0x6022F0 LaraCamera_UpdateTrackers -> 0x609830 CameraFocus_Update -> 0x609440 CameraFocus_DeadZoneLag) whose record has the right / forward dead zones swapped: memory read in camera mode
   20, +0x3B0 +0x1C0 = (3.16, 126.42, 252.84), +0x620 +0x1C0 = (126.42, 3.16, 252.84), speed 1896.33, curve equal.
 - Fix (agent/Swim9): `World::updateOrbitCamera` runs the look tracker in camera modes 19 / 20 and the camera looks at
   it; `World::stickYaw` (the view's yaw while swimming) maps the stick and feeds `Player::setCamera`; the autopilot
@@ -1471,7 +1471,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
 - Status · Origin: Fixed-verified (0.58.0, merge 1a5bb3b) · pre-existing.
 
 **OU-SWM-002 Surface swim lag** — velocity lagged heading ~9° vs tru.exe ~16° (`camfollow-wine/turn1.txt`, M29 /
-Differences #7). d122a62: 0x755A00 moves the velocity a quarter of the way to heading x speed every 30 Hz frame (player
+Differences #7). d122a62: 0x755A00 PSCAF_AnalogLocomotionVelocity_Update moves the velocity a quarter of the way to heading x speed every 30 Hz frame (player
 data +0x240 = 0.25). 2026-11-20 Wine (`w2/Swim9/s4/swim-turn-long.txt`): 5.44° behind at 46.8 deg/s; ours 4.96 / 5.07°
 at 46.2 / 47.2 deg/s (the 30 Hz blend spread over two 60 Hz ticks lags ~0.4° less). Status · Origin: Fixed · pre-existing.
 
@@ -1492,7 +1492,7 @@ input window and dodge side flag [I] (ROADMAP L82). Status · Origin: Open · pr
 **OU-GRP-002 Swing unmeasured** — was: a point pendulum under her flight gravity 5.72 / frame^2, period unmeasured.
 Measured (tru.exe under Wine, `chart/wine/grapple/chapel_swing_jump_off_birth_hp`, ring 4744): free decay period ~4.06 s
 through her position (radius ~2975), a fit gravity of 7813 units/s^2. Decoded: 0x745D70 Grapple_UpdateSupportForces adds
--(+0x8D4 8.5 - 3) x mass to world gravity 3: 8.5 / frame^2 = 7650 units/s^2 on the rope body (0x6A4570, 55 kg, damping
+-(+0x8D4 8.5 - 3) x mass to world gravity 3: 8.5 / frame^2 = 7650 units/s^2 on the rope body (0x6A4570 Rope_CreateBody, 55 kg, damping
 0.022, on a rope joint to the pivot). Fix (agent/GrappleJolt13): the swing runs that body on Jolt (`physics::stepRopeSwing`)
 at her position under 7650; the forward-held peak speed 5014 (Wine 5177; before 3894). With the roped stick take-off
 (OU-GRP-006) she hangs on tru.exe's rope (body ~3861 from ring 4744 against Wine's 3851 at rest) and the first swing turns
@@ -1501,18 +1501,18 @@ at x -9907 at tick 365 (Wine -9894 at 360), but the free swing's small-amplitude
 a rope bend or joint law not modelled [I]). Hall ring 4089 (prologue) measured 2026-12-04: born on checkpoint 4082 and
 walked to the balcony end by keys (no teleport), walked off on the rope, free decay for 1343 ticks
 (`chart/wine/grapple/mh_walkoff_decay_birth.tsv`): half period 103.9 ticks, period 3.46 s. Both rings fit one law: the
-pendulum runs from the ring's grapple feature point (0x6FF040, 261 under its origin) to ~487 over her root (chapel 4.04 s,
-hall 3.46 s at 7650). 0x7455C0 hangs her under the rope body by her root segment's height (instance +0x90 matrix 1,
-the pelvis, ~330 in the rope clips), so ~157 of that is elsewhere (where 0x6A48B0 -> 0x699960 makes the joint: open).
+pendulum runs from the ring's grapple feature point (0x6FF040 Grapple_GetTargetPoint, 261 under its origin) to ~487 over her root (chapel 4.04 s,
+hall 3.46 s at 7650). 0x7455C0 Grapple_UpdateSwingOrientation_guess hangs her under the rope body by her root segment's height (instance +0x90 matrix 1,
+the pelvis, ~330 in the rope clips), so ~157 of that is elsewhere (where 0x6A48B0 Rope_CreateBodyAtTarget -> 0x699960 RopeBend_CreateJoint makes the joint: open).
 A pelvis-only model (patch `tmp-GrappleJolt13/pelvis-rule.patch`) swings the hall 3% slow and leaves the chapel stick
 jump's rope 96 long (Wine 3263.5), so it is not shipped. The "slide stops at 963 vs 986" item was a misreading: Wine's
 986 is 0.8 s at 41.09 per frame, not the longest rope.
-Decoded for the next step (no code yet): the swing state's enter (0x72EA00) makes the rope body (0x6A48B0 -> 0x6A4570) at
-her x, y and her root segment's world z at that tick (instance +0x90 matrix 1), a 55 kg "Rappel Body" (0x6996F0, radius
-3.95, fixed-point joint to the world, joint byte 0x17B = 0x14) at the anchor-side body (the "Anchor Body", 0x699450: the
+Decoded for the next step (no code yet): the swing state's enter (0x72EA00 PlayerSC_GrappleSwing_Enter_guess) makes the rope body (0x6A48B0 -> 0x6A4570 Rope_CreateBody) at
+her x, y and her root segment's world z at that tick (instance +0x90 matrix 1), a 55 kg "Rappel Body" (0x6996F0 GrappleRope_CreateRappelBody, radius
+3.95, fixed-point joint to the world, joint byte 0x17B = 0x14) at the anchor-side body (the "Anchor Body", 0x699450 GrappleRope_CreateBodies: the
 hook's target + normal x 4.74, fixed-point to the ring's body; or the last bend), and a type-6 rope joint between them
 (0x699960 -> 0x4E03F0 Joint_InitRope, length 0 given: the bodies' distance at that tick). After that only
-0x6A4A40 changes the length (bends, slide / climb rate +0xC0, clamped to the longest rope and +0x108 the least).
+0x6A4A40 GrappleRope_UpdateLength changes the length (bends, slide / climb rate +0xC0, clamped to the longest rope and +0x108 the least).
 The rope's length is therefore her root segment's distance to the anchor body when the hang begins. Under Wine she
 rests off the ring's centre towards the side she came from (hall 4089: x -58.6 against 41; chapel 4744: ~70 east),
 so the hook's target is the ring's near side, not its origin or feature point [I]. Solving the hall take for that pivot
@@ -1532,15 +1532,15 @@ Status · Origin: Fixed-verified · pre-existing.
 **OU-GRP-004 ch10 roped leap ends in the pool** — known gap `ch10_maproom_wall_run` (l2_maproom, step `leap`): rope 2670
 swings her under the pool (water 870 under the bridge) where the rope is let go; what shortens tru.exe's rope is [U]
 (SELFTEST.md known-gap table). Re-run 2026-11-20 (agent/GapsB10): still fails at `leap` (`water.in` true). Ruled out
-[O]: a unit-level rope limit. tru.exe 0x5D3FF0 (on entering a unit) passes Level+0x70 DTP +0x2B4 → S, S+0x18 flag,
-S+0x1C range / S+0x20 rope to 0x698BC0 (globals 0x8AFD80 / 0x8AFD84, read by 0x698AC0 / 0x698B40 below a target's
+[O]: a unit-level rope limit. tru.exe 0x5D3FF0 Unit_OnPlayerEnter (on entering a unit) passes Level+0x70 DTP +0x2B4 → S, S+0x18 flag,
+S+0x1C range / S+0x20 rope to 0x698BC0 Grapple_SetUnitOverrides (globals 0x8AFD80 g_GrappleUnitThrowRange / 0x8AFD84 g_GrappleUnitMaxRope, read by 0x698AC0 Grapple_GetThrowRange / 0x698B40 Grapple_GetMaxRope below a target's
 0x404 block); S+0x18 is 0 in all 75 units of docs/REFERENCE_LEVELS.md (l2_maproom included). Bound [O arithmetic]:
 taking up the rope's slack during the jump (rope = the least distance reached) still leaves ~2420 (running jump
 1975 / 1276 units/s, gravity ~5100, ring 3400 out and ~1000 over her hands), more than the ring's ~2070 over the
-water, so the original shortens the rope by something else. Not the hang's rope update either [O decomp]: 0x6A4A40 (each
+water, so the original shortens the rope by something else. Not the hang's rope update either [O decomp]: 0x6A4A40 GrappleRope_UpdateLength (each
 frame, attached) keeps the constraint length plus what the bends give back, minus controller +0xC0 x timeMult once the
 time stamp +0x44 has passed, clamped to g_grapple +0x108 .. 0x698B40's rope; +0xC0 is only the stick's climb rate
-(0x746F60: stick x player data +0x9E4 up / +0x9E8 down, else 0) and +0x44 the 0x9F0-second hold after the swing
+(0x746F60 PlayerGrapple_UpdateFreeSwing: stick x player data +0x9E4 up / +0x9E8 down, else 0) and +0x44 the 0x9F0-second hold after the swing
 passes 0x9EC degrees (the "no reel past 40 degrees" seen in ours): no reel-in without the stick.
 **Wine trace (2026-11-20, private prefix, wine-ref `rec`, tru = ours + (14287.10, -32216.28, 13540.49) in l2_maproom)
 [O-runtime]:** (1) the scenario's input (Grapple from the corner, then Up + Jump): the rope comes taut at the least
@@ -1602,7 +1602,7 @@ Status · Origin: Fixed · regression (Jolt swing).
 `reaction_grapple_fire_recoil` (0x6C85C0 Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest, request 1478);
 letting go plays g_grapple `lara_unequip` (upper chart event 271 -> S73); roped standing, the stick off the line to
 the anchor plays `grapple_idle_lfoot` / `_rfoot` / `_turn` (S722 T1417..T1426); reversing a wall run plays
-`grapple_rappel_left_turn_right` / `_right_turn_left` (S358 / S359) with no gravity (bool property 0x2DA in 0x745D70).
+`grapple_rappel_left_turn_right` / `_right_turn_left` (S358 / S359) with no gravity (bool property 0x2DA in 0x745D70 Grapple_UpdateSupportForces_guess).
 [I]: upper-body masks and fades, the step sectors. Tests `GameReal.ChapelRingThrowAndSwingMatchWine`,
 `GameReal.GrappleRopedStepAndWallTurn`.
 Status · Origin: Fixed · pre-existing.
@@ -1626,7 +1626,7 @@ docs/GAMEPLAY_DEVELOPMENT_REPORT.md §7; regression test = the scenario moved up
 | OU-PZL-009 | l4_ballcourt exit switch 5469, socket empty | locked until keyhole 6501 (modifiable 7 (2)) [O bytecode] | switch usable; ours honours modifiable 7 only for `ar_ei_switch_oneway` | `known_gaps/ch15_ballcourt_exit_switch` |
 | OU-PZL-010 | l4_pool rune block 5609 | dragged | no joint record → nothing drags it | `known_gaps/ch15_pool_rune_block` |
 | OU-PZL-011 | l5_valaskjalf checkpoint 7067 | reach volume 6866 | fixed: the block's 790 face is the render terrain's too (no lower steps exist); the hang clearance's rays now skip TerrainGroupExtra 0x800 groups as tru.exe's player rays (0x2C19E7) do, so group 5's smooth ramp over the steps no longer hides the first tread (class 2, pull-up) | `ch17_hammer_chamber` |
-| OU-PZL-012 | l7_yggdrasil_end entry walkway | jump onto a passing stone (rig 8389) from the edge; towers / mounts | tru.exe under Wine (2026-11-20, tru = ours + (1511.94, 2620.93, 4105.71)): stones circle at radius 4924-5025, origin z 4442-4462, 13.8 degrees/s, ledge loop 401.5 over the origin (= ours); standing 58 back from the walkway's end, Up + Jump as stone 8368 passed 159 degrees: off the floor 0.07-0.11 s after the press (~25 units on), aimed flight 2430 units/s, hang from the stone's ledge (root 490 under it); a stick jump with no target there leaves after 8.3 frames / ~175 units (= our stickJumpFrames). Ours checks the q43 target only at take-off and against the ledge's present position, so from 58 back she walks off the end; from 154 back the aimed jump catches the stone. [U] how the query sees the coming stone (0x7296C0, owner velocity 0x7027B0). Fight towers / mounts by input still open. ROADMAP L95 says Natla cannot be hit (vt 22), REPORT §7 says Mjolnir hits reach her script (OU-DOC-002) | fixed: tru.exe under Wine (2026-11-20, tru = ours + (1511.94, 2620.93, 4105.71), w-GapsB10/s2/j1.txt): stones circle at radius 4924-5025, origin z 4442-4462, 13.8 degrees/s, ledge loop 401.5 over the origin (= ours); standing 58 back from the walkway's end, Up then Space 50 ms later as stone 8368 passed 159 degrees: her run state (par 64) had begun, so the press went to the running jump S281 (request 678; the chart's T56 gives the stick jump from the run's start only under full stick, cond 0x191 != 404), off the floor at ours x -6647.0, launched 89 + 41 a frame aimed at the stone, re-aimed every frame, hanging from its ledge 12.5 frames later (root 490 under it). The earlier reading (a stick jump leaving after 3 frames) was wrong: the trace's states are the running jump's. Ours now: the same press is the running jump (`Player::tick`, T56); the query meets a moving markup in its frame (0x70F300: its velocity off the arc's), here at frame 12.39; the box catch's reach (`kRunJumpReach` 1240: l4_temple 1222.9 caught / 1243.4 not, here 1237.4 caught) is measured to the ledge point led by the flight; the flight aims at the led point and re-aims every tick (0x73EDC0, OU-PLY-017): take-off at -6647.2, 2660 units/s level (Wine 2670). Fight towers / mounts by input still open. ROADMAP L95 says Natla cannot be hit (vt 22), REPORT §7 says Mjolnir hits reach her script (OU-DOC-002) | `natla_platform_ride`, `ch21_platform_ride` (from 58 back); `ProgressionReal.NatlaFightByInput` 
+| OU-PZL-012 | l7_yggdrasil_end entry walkway | jump onto a passing stone (rig 8389) from the edge; towers / mounts | tru.exe under Wine (2026-11-20, tru = ours + (1511.94, 2620.93, 4105.71)): stones circle at radius 4924-5025, origin z 4442-4462, 13.8 degrees/s, ledge loop 401.5 over the origin (= ours); standing 58 back from the walkway's end, Up + Jump as stone 8368 passed 159 degrees: off the floor 0.07-0.11 s after the press (~25 units on), aimed flight 2430 units/s, hang from the stone's ledge (root 490 under it); a stick jump with no target there leaves after 8.3 frames / ~175 units (= our stickJumpFrames). Ours checks the q43 target only at take-off and against the ledge's present position, so from 58 back she walks off the end; from 154 back the aimed jump catches the stone. [U] how the query sees the coming stone (0x7296C0 Player_MarkupSearch, owner velocity 0x7027B0 Player_GetCarrierVelocity). Fight towers / mounts by input still open. ROADMAP L95 says Natla cannot be hit (vt 22), REPORT §7 says Mjolnir hits reach her script (OU-DOC-002) | fixed: tru.exe under Wine (2026-11-20, tru = ours + (1511.94, 2620.93, 4105.71), w-GapsB10/s2/j1.txt): stones circle at radius 4924-5025, origin z 4442-4462, 13.8 degrees/s, ledge loop 401.5 over the origin (= ours); standing 58 back from the walkway's end, Up then Space 50 ms later as stone 8368 passed 159 degrees: her run state (par 64) had begun, so the press went to the running jump S281 (request 678; the chart's T56 gives the stick jump from the run's start only under full stick, cond 0x191 != 404), off the floor at ours x -6647.0, launched 89 + 41 a frame aimed at the stone, re-aimed every frame, hanging from its ledge 12.5 frames later (root 490 under it). The earlier reading (a stick jump leaving after 3 frames) was wrong: the trace's states are the running jump's. Ours now: the same press is the running jump (`Player::tick`, T56); the query meets a moving markup in its frame (0x70F300 JumpQuery_TestArcMarkup: its velocity off the arc's), here at frame 12.39; the box catch's reach (`kRunJumpReach` 1240: l4_temple 1222.9 caught / 1243.4 not, here 1237.4 caught) is measured to the ledge point led by the flight; the flight aims at the led point and re-aims every tick (0x73EDC0 Player_ReaimJumpToTarget, OU-PLY-017): take-off at -6647.2, 2660 units/s level (Wine 2670). Fight towers / mounts by input still open. ROADMAP L95 says Natla cannot be hit (vt 22), REPORT §7 says Mjolnir hits reach her script (OU-DOC-002) | `natla_platform_ride`, `ch21_platform_ride` (from 58 back); `ProgressionReal.NatlaFightByInput` 
 | OU-PZL-013 | level entries with a bike but no placing script (ch14 et al.) | bike present | placed only where a level script places it (REPORT §8.1) | ch14 legs |
 | OU-PZL-014 | prologue ring door pulled by grapple | leaf thrown into the bedroom, lands flat 656 from its frame [O Wine s4.txt] | fixed (6d6c9eb): leaf and ring thrown into the room, flat (1.1k) | `ProgressionReal.PrologueRingDoorPulledOffByTheGrapple` |
 | OU-PZL-015 | ch08 Bhogavati statue / lift; ch14 thrones | statue floor, lift drop, thrones run | `multibody` 3 unbound; thrones stop at an unbound native (REPORT §7) | ch08 / ch14 legs |
@@ -1637,18 +1637,18 @@ Decoded causes, 2026-11-16 ([../re/PUZZLE_BLOCKERS.md](../re/PUZZLE_BLOCKERS.md)
 proving tests there):
 - **OU-PZL-007:** a test bug. The scenario grips section 0's locked lever. The jaguar handle is section 1's record
   528; with it, ours already turns ring joint j2 by −0.646 rad in 4 s.
-- **OU-PZL-009:** confirmed. tru.exe's modifiable 7 posts message 0x2E (0x4A5A90 → anim-graph 0x6B453B). Drop the
+- **OU-PZL-009:** confirmed. tru.exe's modifiable 7 posts message 0x2E (0x4A5A90 ScriptTarget_PostSetState → anim-graph 0x6B453B (in AnimGraph_HandleMessage)). Drop the
   `ar_ei_switch_oneway` name check. The regression it guarded is gate {l1_kraken_room, 498}, which needs the
   kraken-dead message first.
-- **OU-PZL-010:** confirmed. `ca_pu_thor_debris` has no joint records; PushPull 0x74AC00 drives the body directly.
+- **OU-PZL-010:** confirmed. `ca_pu_thor_debris` has no joint records; PushPull 0x74AC00 PushPull_StateUpdate drives the body directly.
   Fix: a world three-axis joint on first grip.
 - **OU-PZL-006:** confirmed. Fixed joints (type 8) are never created, so removing them releases nothing
   (`Objects.cpp:651`, `:539`, `:797`).
 - **OU-PZL-008:** split into three causes. (a) The sight ray ended at the named post's origin, 4.4 under the top face
-  of its floor; tru.exe ends it at 0x6FF040's query-0xDE feature (117.8 up the post), the filter is not the difference.
+  of its floor; tru.exe ends it at 0x6FF040 Grapple_GetTargetPoint's query-0xDE feature (117.8 up the post), the filter is not the difference.
   Fixed-verified (0.59.0, Joint8; `TempleRingOfferedFromTheEastLedge`; either end seen counts [I]). (b) Rope bends don't tug
-  the bodies they wrap: tru.exe's bends are small physics bodies chained to the rope (0x6A4D40 → 0x699A50 / 0x699960
-  joint 0x4E03F0); needs a Jolt rope chain. (c) multibody 92 / 93 bound. Re-run 2026-11-20 (agent/GapsB10): the
+  the bodies they wrap: tru.exe's bends are small physics bodies chained to the rope (0x6A4D40 GrappleRope_AddBend → 0x699A50 RopeBend_CreateBody / 0x699960 RopeBend_CreateJoint
+  joint 0x4E03F0 Joint_InitRope); needs a Jolt rope chain. (c) multibody 92 / 93 bound. Re-run 2026-11-20 (agent/GapsB10): the
   scenario's walk (`run 90 2.5` = 750 at the roped walk's 300 units/s) ends at y −13609, where the rope (hand → ring
   4951 at −7392, −13906) passes 443 south of head 5236 (−4982, −13307); it crosses the head's x at the head only for
   her y ≥ −12763 [O arithmetic]. Walked on to y −12259 still no bend forms: the rope's ray (`ropeHit` → CollisionMesh
@@ -1658,13 +1658,13 @@ proving tests there):
   Fixed 2026-11-20 (agent/Rope11; docs/GAMEPLAY.md "Rope bends on bodies"): a fourth cause was the rope's anchor: tied
   at the post's origin (4 under its floor's top), every rope segment from it met that floor, so no bend could form;
   the rope is now tied at the post's feature (Wine: the rope leaves the post's top). Fixed rigid bodies are rope-only
-  collision; a bend rides the object it touched and enables it (0x6B3570 re-pins the bend body every frame, the joint
-  removal 0x4E9B00 clears the fixed bit); a Jolt bend body pinned to the head takes the rope's pull during each tug
+  collision; a bend rides the object it touched and enables it (0x6B3570 RopeBend_UpdateAndRepin re-pins the bend body every frame, the joint
+  removal 0x4E9B00 PhysicsWorld_RemoveJoint clears the fixed bit); a Jolt bend body pinned to the head takes the rope's pull during each tug
   (one 0.215 s tug per Interact press, Wine). Wine: eight taps from y −12940 tip it off after the eighth; ours after
   the fifth (tension 87 kg fitted [I]; the type-6 rope joint's law is not decoded). Scenario moved up.
 - **OU-PZL-015:** multibody 3 = set "fixed" bit 0 at physics +0x15C on every body (inverse of 2). The throne native
   is still unknown.
-- **OU-GRP-005:** moves to C-VM. Vt 46 is not called on rope attach, larabase 26 (0x777C30) is unbound, and our heave
+- **OU-GRP-005:** moves to C-VM. Vt 46 is not called on rope attach, larabase 26 (0x777C30 LaraBase_IsRopeAttachedTo) is unbound, and our heave
   releases the rope.
 - **OU-PHY-001:** narrowed to fixed joints plus body-A motion. Type 5 / 7 joints never occur on moving bodies in the data.
   Body-A motion done on agent/Joint8: `World::uberSectionBody` / `uberJointPose` pose body B by body A's pose × its
@@ -1676,13 +1676,13 @@ proving tests there):
   +39) tipping 1.75: the door's squib record has elevation 0, so the lift is not from the record.
 
 Batch 10 (2026-11-20, agent/GapsA10):
-- **OU-PZL-006 (the ring):** tru.exe reads a grapple target's point off the live instance at every query (0x713090 →
-  0x6FF040: instance +0x20 plus its query-0xDB offset) [O decomp]. Ours kept the intro feature. `World::liveGrapple`
+- **OU-PZL-006 (the ring):** tru.exe reads a grapple target's point off the live instance at every query (0x713090 Targeting_CastSightRay →
+  0x6FF040 Grapple_GetTargetPoint: instance +0x20 plus its query-0xDB offset) [O decomp]. Ours kept the intro feature. `World::liveGrapple`
   moves a pull target's feature with the section showing its model; the naga statue's ring goes down the shaft with
   the statue (z −14633). The mid-fall throw at ring 2673 already passed at HEAD; the scenario's last step jumped off
   at a fixed time over the pit and now releases at the forward swing's end over the floor.
 - **OU-PZL-002:** lara.drm's ground jump record 0x2AB8C (q2 / q26 / q43) admits perches in entry 3 (types 2 / 13)
-  [O-data]; 0x6FC6B0's wall test passes non-ledge markup (only MUD 0x40000000 is tested) [O decomp]; 0x73EDC0
+  [O-data]; 0x6FC6B0 Markup_TestApproachSide's wall test passes non-ledge markup (only MUD 0x40000000 is tested) [O decomp]; 0x73EDC0 Player_ReaimJumpToTarget
   re-aims the flight at the hit. q26's arc from ledge 35's corner meets perch 30 at frame ~16.6. Ours swept ledges
   only. [I]: the perch's own markup record (target types, insets) is not decoded; perches are met by the root's arc.
 - **OU-PZL-003:** no engine fault. The walkthrough's T is the V-shaped engine room's two wings, reached east down the
@@ -1720,7 +1720,7 @@ Batch 10 (2026-11-20, agent/GapsA10):
     candidate's +0x90, is not decoded, so the 410 may stand with another base].
   - **OU-PZL-016 (new, fixed):** Crouch on the bar at x −5243.5 (60 beside beam 233's line) flies her onto the
     line at (−5183.8, −1415.1, 10770.1): 116 down in 0.25 s, the flight starting 5.55 up a frame — a jump-to-target
-    solve (0x73EDC0, which re-aims at MUD 0x10000 markup) (`drop.txt`). Ours dropped straight, met the beam's side 50
+    solve (0x73EDC0 Player_ReaimJumpToTarget, which re-aims at MUD 0x10000 markup) (`drop.txt`). Ours dropped straight, met the beam's side 50
     off its line and slid off. Fix (`Player.cpp` hang drop): the beam point nearest her root within 150 horizontally
     and 0..600 down is the target, reached at the free fall's time [I: radius and timing; tru.exe's flight time comes
     from a query not identified].
@@ -1730,7 +1730,7 @@ Batch 10 (2026-11-20, agent/GapsA10):
 **OU-SCR-001 Fire-volume handlers stop at opcode 0x65**
 - Evidence: `handler stopped: op 0x65` for `firetriggervolume` 505, `slowfiretriggervolume` 15, `deathfiretriggervolume` 15
   across all logs, 6 in the 0.51.0 logs [O]; AUDIO.md L527 "[U: which one]".
-- Expected: tru.exe interpreter 0x57CE50 executes 0x65 (meaning unknown).
+- Expected: tru.exe interpreter 0x57CE50 ScriptExec_Interpret executes 0x65 (meaning unknown).
 - Fix: decode 0x65 in the interpreter switch (cdcEngineDXHR ByteCodeEnum.h gives numbering, RESEARCH), implement in
   `src/script/Vm.cpp`. Test: proposed `ScriptRealData.FireVolumeRunsPastOp65` (l3 fire volume uid from logs).
 - Repro result (a80bdb8): **Reproduced; failing instruction identified.** `--level 'pc-w\l3_main_bedroom.drm'` logs
@@ -1742,8 +1742,8 @@ Batch 10 (2026-11-20, agent/GapsA10):
   on member +16, type 55]. The constructor's loop that builds the volume's player sensors never runs. RE next: the
   0x57CE50 case for CALLU with an unrelocated operand.
 - Root cause (2026-11-16, [SCRIPT_NATIVES.md](../re/SCRIPT_NATIVES.md), commit 1f71837, runtime-verified under Wine): an
-  odd unrelocated CALLU operand is a builtin reference `{u8 1, u8 DataType, u16 index}` that the link pass 0x57EE20
-  rewrites. 0x701 = DYNARRAY builtin 0 `Size` (handler 0x574A30, count at +0x18); the patched word was seen as
+  odd unrelocated CALLU operand is a builtin reference `{u8 1, u8 DataType, u16 index}` that the link pass 0x57EE20 Script_LinkCode
+  rewrites. 0x701 = DYNARRAY builtin 0 `Size` (handler 0x574A30 ScriptDynArray_Native_Size, count at +0x18); the patched word was seen as
   0x02269574 at runtime. Our parser decodes it as `NOP 1793`, so CALLU loses its operand. It is the only real
   operand-length mismatch with the exe over all 82 units.
 - Fix (8daa2ee, on main since 0.53.0): operands decoded per 0x57EE20, builtin CALLU `{1, DataType, index}` → DYNARRAY
@@ -1753,7 +1753,7 @@ Batch 10 (2026-11-20, agent/GapsA10):
   l2_cliffclimb (the fire volumes' constructors 4080 / 4081 finish: no handler stops at all).
 - Status · Origin: Fixed-verified · pre-existing.
 
-**OU-SCR-002 Native `anchor` 1 unbound** — 0x7966F0, the vector between two anchors (0x4AB870); the VM has no vector
+**OU-SCR-002 Native `anchor` 1 unbound** — 0x7966F0 Anchor_NativeVectorTo, the vector between two anchors (0x4AB870 Anchor_VectorTo); the VM has no vector
 values (PROGRESSION.md L76-78). Logs: `triggervolume` 158, `triggerplane` 6 stops [O]; l7_helheim01 8945 (sound loudness
 loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed-verified (0.55.0, merge 0846176) · pre-existing.
 - Narrowed 2026-11-19 (agent/ScriptVm6): the chain the fire triggervolumes (type 6515 vt 73, e.g. l3_main_bedroom 4529)
@@ -1762,11 +1762,11 @@ loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed
   word, `anchor` / `vector` / `rotation` / `larabase` 21-22 unbound, so every handler reaching them stopped (survey: 41
   anchor 1, 2 larabase 21). What tru.exe does [O]: vectors / rotations are 16-byte `{x, y, z, w}` values inline in the
   frame or instance data whose address the interpreter passes to the thunk (`handler(receiver*, argc, args*, result*)`,
-  0x57DE34); thunks 0x796540.. (get / set / copy / Set / length / scale), 0x796360 → 0x4A2F40 (rotation between two
-  vectors: 0x49DA10 quaternion `(a × h, a · h)`, 0x49D450 → 0x49B440 euler), anchor 0x7966B0 / 0x7966F0 / 0x796770..
-  (position, VectorTo, matrix rows of 0x49D500), larabase 0x79A110 / 0x79A130 → 0x777B10 / 0x777B70 (an `animation`
-  value's pattern into Lara +0x488, INSTANCE_Post 0x1DA / 0x1DB). Also [O] the frame setup 0x57A850 constructs every
-  local from its record (0x579770), so BOOL / INT / FLOAT locals start at their init (6515 fn 1's π lives there).
+  0x57DE34 (in ScriptExec_Interpret)); thunks 0x796540.. (get / set / copy / Set / length / scale), 0x796360 ScriptNative_rotation_fn0 → 0x4A2F40 Euler_FromVectorToVector (rotation between two
+  vectors: 0x49DA10 Quat_FromVectorToVector quaternion `(a × h, a · h)`, 0x49D450 Euler_FromQuat → 0x49B440 Euler_FromMatrix euler), anchor 0x7966B0 ScriptNative_Anchor_Position / 0x7966F0 / 0x796770..
+  (position, VectorTo, matrix rows of 0x49D500 cdc_Matrix_Build_XYZOrder), larabase 0x79A110 ScriptNative_larabase_fn21 / 0x79A130 ScriptNative_larabase_fn22 → 0x777B10 LaraBase_RequestUpperBodyAnim / 0x777B70 LaraBase_RequestUpperBodyAnimAlt (an `animation`
+  value's pattern into Lara +0x488, INSTANCE_Post 0x1DA / 0x1DB). Also [O] the frame setup 0x57A850 ScriptFrame_Construct constructs every
+  local from its record (0x579770 ScriptLocal_ConstructFromInit), so BOOL / INT / FLOAT locals start at their init (6515 fn 1's π lives there).
   Change: vectors live in four byte-offset slots (`Machine::valueAt`, `Machine::valueNative`), multi-word results
   (`NativeContext::words`), MOVEU 16 bytes, scalar local inits, anchor 0/1/3..5 and larabase 21/22 in `Script.cpp`,
   `TickInput::yaw` (Lara's rotation z = yaw + π/2: her model faces −Y). The fire volumes now pick the side as tru.exe:
@@ -1777,11 +1777,11 @@ loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed
   `-R 'Script|ProgressionReal|GameReal|StreamReal|^Game|selftest|replay'` 545 / 545, `-L protected` 41 / 41.
 - Overlay played 2026-11-19 (agent/Flinch8). Before: `Runtime::playerAnimPosts` recorded the posts and nothing played
   them. What tru.exe does [O, docs/GAMEPLAY.md "Script flinch overlay"]: larabase 21 / 22 store `{kind 1, pattern}` at
-  `+0x488` of her upper-body chart (`*(0xFADB58 + 0xF14)`, lara.drm player data `+0x12530`). That chart's root S0 lists
+  `+0x488` of her upper-body chart (`*(0xFADB58 g_PlayerData + 0xF14)`, lara.drm player data `+0x12530`). That chart's root S0 lists
   0x1DA → T11 and 0x1DB → T10 (flag 4: also re-enters from S90), into S90 under `PSCCF_OnGround` and condition 0x21B
-  (`0x765FD0`: property 0x645, type 43 = the locomotion chart's value, `0x785BF6`; set on idle / walk / run / turns /
-  landings / crouch / slopes / wall hug / hurdles). S90's entry action 0x641 = `0x760530` plays the pattern on anim
-  section 1 (`+0x320`). Its bone mask is `0x432780(obj, 1)`: globalaniminfo id 1 → lara.drm ObjectBase `+0xC0` mask 1
+  (`0x765FD0 PSCCF_ChartProp645`: property 0x645, type 43 = the locomotion chart's value, `0x785BF6 (in StateChart_GetPropertyValue)`; set on idle / walk / run / turns /
+  landings / crouch / slopes / wall hug / hurdles). S90's entry action 0x641 = `0x760530 PSCPF_PlayScriptUpperBodyAnim` plays the pattern on anim
+  section 1 (`+0x320`). Its bone mask is `0x432780 AnimObject_GetBoneMask(obj, 1)`: globalaniminfo id 1 → lara.drm ObjectBase `+0xC0` mask 1
   = segments 14..106 at weight 1. S90 returns to S0 on clip done (0xC9) or 0x645 clear; S0's request 121 fades the
   section out over the pattern's `+0x1B` frames. Wine (l3_main_bedroom 4529, `tools/wine-ref` helper `section`): walking
   `fire_walk_right` (request 1499), standing `fire_standing_right` (1495); weight +0.25 / −0.2 per 30 Hz frame; mask runs
@@ -1801,9 +1801,9 @@ loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed
 - Fixed in f9676fd (on main since 0.53.0): `instanceref` 10/13/16, `unitref` 1, `gamebase` 27, `instance` 27 and
   `cinematic` 10 for every receiver (SCRIPT_NATIVES.md; test `ScriptRealData.MissingNativesBound`,
   `GameReal.UnitScriptsStoreFloatProperty`).
-- Open: `instance` 63 (0x798F50 → 0x7769A0 → 0x66A640 → 0x66A240 on the AI manager `*0xE922A8`). Narrowed 2026-11-19
+- Open: `instance` 63 (0x798F50 ScriptNative_instance_fn63 → 0x7769A0 ScriptNative_Instance_Fn63 → 0x66A640 AIManager_QueueUnitRequestThunk → 0x66A240 AIManager_QueueUnitRequest on the AI manager `*0xE922A8 g_AIManager`). Narrowed 2026-11-19
   (agent/ScriptVec7, SCRIPT_NATIVES.md row): it queues `{unit record word, args[0]+4, 0, 0, 0}` at +0x25FE4
-  (0x661050) and zeroes floats +0x78 / +0x7C / +0x80 of the kind-1 entry keyed (unit, id) in the 0x90-byte records at
+  (0x661050 Array20_PushBack) and zeroes floats +0x78 / +0x7C / +0x80 of the kind-1 entry keyed (unit, id) in the 0x90-byte records at
   +0x1F50; what those records are and who reads the three floats is [U], so no binding (the survey never reaches the
   crates).
 - Status · Origin: Partly fixed · pre-existing.
@@ -1820,10 +1820,10 @@ budget is ours (100000 instructions, `Vm.cpp:352`).
   none while she stays 3.2 s in 4494). User logs with audio show the same stop at times (e.g. `game-20261106-111105`
   tick 551, 4493) [I: the sound not starting / not busy]. tru.exe repeats the damage per sound length [I]. The
   `dispatcher` 2559 / 663 budget stops (l2_cliffclimb sharks) were not reproduced here.
-- tru.exe (2026-11-19, agent/ScriptVm6, SCRIPT_NATIVES.md row `sound` 1 / 2): `sound` 1 / 2 (0x4AF230 / 0x4AF290) always
-  return a SoundSequence latent (vftable 0x846F64), also when the sound did not start. SSEQU (0x57CE50 case 0x6A,
-  0x57E016 → 0x574960) queues a non-null latent on the thread (0x576A30) and returns, so the thread always suspends.
-  The thread update 0x57E970 runs the interpreter again only once IsActive (0x4ACC30: the sound instance lives) is false,
+- tru.exe (2026-11-19, agent/ScriptVm6, SCRIPT_NATIVES.md row `sound` 1 / 2): `sound` 1 / 2 (0x4AF230 ScriptSound_Play3DAndWait / 0x4AF290 ScriptSound_PlayAndWait) always
+  return a SoundSequence latent (vftable 0x846F64), also when the sound did not start. SSEQU (0x57CE50 ScriptExec_Interpret case 0x6A,
+  0x57E016 (in ScriptExec_Interpret) → 0x574960 ScriptVM_StartLatentNative) queues a non-null latent on the thread (0x576A30 ScriptThread_QueueLatent) and returns, so the thread always suspends.
+  The thread update 0x57E970 cdc::ScriptExec::Update runs the interpreter again only once IsActive (0x4ACC30: the sound instance lives) is false,
   checked from the next update. A sound that does not play therefore costs one tick per pass, never a spin.
 - Wine (tools/wine-ref, new-game prologue, Lara held with `ref tpv` inside fire volume 4494 for 14 s,
   `openunderworld-work/w2/ScriptVm6/rec4494.txt`): health 1000 → 700 once, then no further hit. The burn sound
@@ -1841,7 +1841,7 @@ budget is ours (100000 instructions, `Vm.cpp:352`).
   no self-test log has a `budget` or `op 0x65` stop. The `dispatcher` budget stops remain unreproduced.
 - Status · Origin: Fixed-verified · pre-existing.
 
-**OU-SCR-005 Fade to white unsupported** — level changes that fade to white (0x5DAB40) always fade black (`Script.cpp:2052`).
+**OU-SCR-005 Fade to white unsupported** — level changes that fade to white (0x5DAB40 GAMELOOP_ProcessModeChange) always fade black (`Script.cpp:2052`).
 Status · Origin: Open · pre-existing.
 
 **OU-SCR-006 Fire volume 4517: the burn repeats only after flinch volume 4541; ours burnt every 1 s with dummy audio**
@@ -1856,15 +1856,15 @@ Status · Origin: Open · pre-existing.
   3.773 s, a shuffled ChoiceList under an Envelope; member +64's plex 401:0xAD4 -> DTP 6559).
 - Cause [O]: state 1 of 6516 (fn 8) burns (`health` 2, 300), plays the burn sound as a sequence and waits on it,
   forever; entering 4541 runs 6515 vt 70, which sends `stopOthers` on the `fireanim` channel, and 6516 vt 0 answers
-  it with `STATE 2` (no state function: its threads end, 0x57C830 against the type's 3 state names). tru.exe tests the
-  volumes in registration order (0x5CD520 over 0xDB6BE0; Wine read: ascending uid, 4517 index 31 before 4541 index
+  it with `STATE 2` (no state function: its threads end, 0x57C830 ScriptObject_ChangeState against the type's 3 state names). tru.exe tests the
+  volumes in registration order (0x5CD520 TriggerVolume_TestInstancesInside over 0xDB6BE0 g_TriggerVolumes; Wine read: ascending uid, 4517 index 31 before 4541 index
   50), so a joint entry burns first and is stopped at once. The WineSweep10 repeat came from holds that ran out early
   (iteration-counted `tpv`): she walked into 4517 after 4541. Ours already had the order and the stop (queued to the
-  next tick; tru.exe's Send 0x4A2E70 -> 0x5D0670 -> 0x4A3800 -> 0x796140 runs the receivers at once [O], not changed:
+  next tick; tru.exe's Send 0x4A2E70 MessageChannel_Send -> 0x5D0670 MessageChannel_Post -> 0x4A3800 NtMessageChannel::Receive -> 0x796140 ScriptEvent_CallReceiver runs the receivers at once [O], not changed:
   the same result here). The difference was in `GameSound`'s script sound: Play / Play3D kept the old sound while
   its mixer voice was alive (`SoundPlayer::active`), the wait ended by the data length (`busy`); with SDL's dummy
   driver the voice never drained, so the second sound never started and the loop burnt every invulnerability window
-  (ours before: 300 at 1, 228, 289, 350 ticks). tru.exe's 0x4AE380 and the latent's IsActive (0x4ACC30) test the same
+  (ours before: 300 at 1, 228, 289, 350 ticks). tru.exe's 0x4AE380 ScriptSound_Play3D and the latent's IsActive (0x4ACC30) test the same
   sound instance.
 - Fix: agent/Hazards11 d1fde0b: the still-playing test of Play / Play3D is `busy` (`src/app/game/Sound.cpp`). Ours
   after: fireA 300 at 1, 228, 367, 535 ticks (wave lengths 3.78 / 2.32 / 2.80 s); fireB and fire4517 one burn.
@@ -1880,7 +1880,7 @@ Status · Origin: Open · pre-existing.
   2.018 s (mean 1.998 s). The
   WineSweep10 delay (1.72 / 1.97 s) was the iteration-counted hold: she reached the spot later than the script assumed.
 - Ours: the first sting at tick 1 (matches); the period was 121 ticks (2.017 s): the VM restarted `WAIT` from 0 each
-  time. tru.exe adds the seconds to the thread timer (0x57CE50 case 0x7F) and takes dt off it each update (0x57E970),
+  time. tru.exe adds the seconds to the thread timer (0x57CE50 ScriptExec_Interpret case 0x7F) and takes dt off it each update (0x57E970 cdc::ScriptExec::Update),
   so the overshoot carries over and a timer at or below 0 goes on without yielding [O].
 - Fix: 6cecca7 (`src/script/Vm.cpp`): the same timer; now every 120 ticks.
 - Test: `GameReal.JellyfishStingOnTouch` (at once; each gap 120 ± 1 ticks, the sum 120 per sting ± 1).
@@ -1923,13 +1923,13 @@ Open · pre-existing.
   1.50..1.72 s; she dies at 40 s.
 - Files: `src/game/ai/Enemy.cpp` (senses, alert), `src/game/ai/EnemyData.cpp` (the cat's senses / guard records).
 - Cause: [U], narrowed (agent/CombatFix12, decomp_all.c). The cat's senses are not the difference: its eye cone is
-  11 061 / ±120° / ±60° and byte +0x44 skips the line-of-sight ray (0x664B20: no 0x493330 call when set), so tru.exe's
+  11 061 / ±120° / ±60° and byte +0x44 skips the line-of-sight ray (0x664B20 EnemySense_TestTarget: no 0x493330 COLLIDE_RayQuery call when set), so tru.exe's
   own sense test would see Lara at 10 950 too, and on the lower court (2200..4600) its all-round body cone (2370) has
-  her, yet it never engaged there in 50 s. tru.exe senses only targets in a sense slot: 0x664E80 returns at once
+  her, yet it never engaged there in 50 s. tru.exe senses only targets in a sense slot: 0x664E80 EnemySense::Update returns at once
   while slot +0xA8 is empty. Slots are filled by AddSenses 0x6647C0 (each instance the PositionTracker, process +0x3730,
-  active byte +0x3770, returns within max(eye +0x10, body +4, s16 +0x16, s16 +0x38) = 0x661000, valid by 0x64C040) or
-  unconditionally for Lara by 0x664A30 (from Investigate 0x61DD10, 0x61E630, 0x623D40: a disturbance message of type 3
-  from Lara inside 0x616190's range). Who sets +0x3770, and what in the Behavior tree turns a sensed Lara into an
+  active byte +0x3770, returns within max(eye +0x10, body +4, s16 +0x16, s16 +0x38) = 0x661000 Max4_Short, valid by 0x64C040 Senses_IsTargetValid) or
+  unconditionally for Lara by 0x664A30 EnemySensesControl_SenseLara (from Investigate 0x61DD10 EnemyBehavior_Investigate_vf13_OnMessage, 0x61E630 EnemyBehavior_Search::HandleMessage, 0x623D40 Enemy_InvestigateDisturbance: a disturbance message of type 3
+  from Lara inside 0x616190 Enemy_GetDisturbanceRange's range). Who sets +0x3770, and what in the Behavior tree turns a sensed Lara into an
   attack for this cat (it saw her on its court without attacking), are not traced. Ours: `perceives` → `notice`
   straight from Patrol.
 - Fix: none made. Next: trace the +0x3770 writer and the patrol → combat transition (Behavior process +0x1210), or log
@@ -1950,9 +1950,9 @@ Open · pre-existing.
 - Cause: refire: wp_handgun's anim patterns 0 / 83 play combat_fire_overlay / _left (8 keys, event 0x75 at frame 0, hand
   byte 0 / 1); combat_pistol_RfireA / LfireA (10 keys, also carrying a 0x75) have no pattern. 8 keys = 266.7 ms, the
   next shot starting on the following game frame: 281 (252..302) at Wine's ~16 ms frames [I: the frame]. Damage:
-  0x6C64D0's falloff is ours (ammo data +0x1C / +0x28 / +0x2C = fire record +4 / +0x10 / +0x14 over 0 / S+0x20 / S+0x18,
-  only with record byte +0x1C set; distance muzzle → hit point), but the enemy's hit handler 0x63AD50 → 0x63AAA0 →
-  0x62DBD0 then multiplies by a percentage of the record 0x620440 returns (list node +0x5C, 0x616D70): +0x838 for a
+  0x6C64D0 Weapon_HitscanHit's falloff is ours (ammo data +0x1C / +0x28 / +0x2C = fire record +4 / +0x10 / +0x14 over 0 / S+0x20 / S+0x18,
+  only with record byte +0x1C set; distance muzzle → hit point), but the enemy's hit handler 0x63AD50 Enemy_ApplyHitDamage_63AD50 → 0x63AAA0 Enemy_ApplyHitDamage →
+  0x62DBD0 EnemyTuning_ScaleDamageByHitType then multiplies by a percentage of the record 0x620440 Enemy_GetDamageRecord returns (list node +0x5C, 0x616D70 EnemyList_FindDamageRecord): +0x838 for a
   hit with +0x6E set (head shot: 10000 for cats / soldiers), else by class +0x50 (6 / 10 / 13 / 14 / 16 → +0x820 /
   +0x824 / +0x828 / +0x83C / +0x840), else by type +0x64 (1 / 2 / 3 → +0x814 / +0x81C / +0x818). cat_panther: type 1
   (bullets) 80 %, type 2 (shotgun) 75 %; poachers 75 / 300 %; mercs 120 / 300 %; thralls 60..80 / 130..160 %; yeti 40 %
@@ -1964,7 +1964,7 @@ Open · pre-existing.
   `Ai.DamageScaleByHitType`, `AiReal.DecodedSensesAttacksDeaths` (panther 80 / 75, poacher 75 / 300 / 10000),
   `CombatReal.DecodedCombatNumbers` (refire 8 / 30, the overlay's 0x75). Ours not re-probed in play; reload, draw and
   the other weapons stay unmeasured (the save carries pistols only). The regenerating thrall's down-body path
-  (0x682490) and darts are left unscaled [I: not traced].
+  (0x682490 EnemyState_RegenerateDeath::FilterHit) and darts are left unscaled [I: not traced].
 - Status · Origin: Fixed (agent/CombatFix12, 2026-11-28) · pre-existing.
 
 **OU-CMB-008 l4_ballcourt poachers and door 6505**
@@ -1989,12 +1989,12 @@ Open · pre-existing.
   bursts **1.91..2.30 s** apart (median 2.04; 1.0 / 2.9 / 5.1 s once each); the panther was dead (health 0) 4 s later.
   The panther sat in EnemyBehavior_Combat (vftable 0x85686C) at 1169 from poacher_long_range 6538 (Idle) and 2375 from
   6537 (Patrol / PatrolAttack 0x85758C) and did not move from 16 s on. Run 2 (`bc-idle.txt`): the panther lost 32
-  (one 40 bullet at its 80 % bullet share, enemy data +0x5C, 0x62DBD0) before 6539 / 6538 died at the door
+  (one 40 bullet at its 80 % bullet share, enemy data +0x5C, 0x62DBD0 EnemyTuning_ScaleDamageByHitType) before 6539 / 6538 died at the door
   (OU-CMB-008); no more infight with 6537 alone.
 - Actual: ours targets only Lara (`src/game/ai/Enemy.cpp`: no enemy-to-enemy target); the panther charges her
   (OU-CMB-006), the poachers never shoot it.
 - Cause: [U] what makes the poachers and the panther enemies of each other (an EnemyTargeting 0x85A1E8 process,
-  ctor 0x653750, or combat 4's script) and why a poacher hit costs it 9.60 (40 x 0.8 x 0.3?) is not traced. Probably
+  ctor 0x653750 EnemyTargeting::EnemyTargeting, or combat 4's script) and why a poacher hit costs it 9.60 (40 x 0.8 x 0.3?) is not traced. Probably
   also why tru.exe's panther ignores Lara (OU-CMB-006): it is busy with the poachers.
 - Fix: none made. Status · Origin: Reproduced (Wine, one of two runs) · pre-existing.
 
@@ -2053,10 +2053,10 @@ fitted to one block trace (ROADMAP L87, REPORT §6, §8.4). Status · Origin: Op
 
 **OU-PHY-003 Loose bodies without a physics record: damping unproven** (VERIFICATION.md V020, batch 10)
 - `src/physics/Physics.cpp:734-736` gives every loose body 0.01 / 0.01 per frame, citing the template constructor
-  0x4DD820 (`+0x100` / `+0x104` = 0.01). The integrator 0x4EFB20 reads `+0x154` / `+0x158` (0x4EFC5E, 0x4EFCCB).
+  0x4DD820 PhysicsBodyTemplate_Init (`+0x100` / `+0x104` = 0.01). The integrator 0x4EFB20 PhysBody_Integrate reads `+0x154` / `+0x158` (0x4EFC5E (in PhysBody_Integrate), 0x4EFCCB).
 - No instruction path copies `+0x100` / `+0x104` there: the template is built by the physics-instance factory
-  0x4E9590 (0x4E95C8), whose pooled objects use `+0x154` / `+0x158` as list links (0x4E9AA7..0x4E9AE0,
-  0x4DD44C..0x4DD491); every writer of a body's damping goes through 0x4D8D00 / 0x4D8D20 and none loads a template
+  0x4E9590 PhysicsWorld_AllocBody (0x4E95C8 (in PhysicsWorld_AllocBody)), whose pooled objects use `+0x154` / `+0x158` as list links (0x4E9AA7..0x4E9AE0,
+  0x4DD44C..0x4DD491); every writer of a body's damping goes through 0x4D8D00 RigidBody_SetLinearDamping / 0x4D8D20 RigidBody_SetAngularDamping and none loads a template
   field (callers listed in verification.tsv V020).
 - Bodies with a record take its values (V019, 0.01 in every record read), so only record-less bodies are in doubt.
 - Needed: a Wine read of `+0x154` on a body spawned without a physics record. No behaviour change made.
@@ -2119,10 +2119,10 @@ climb was the next gap (`ch18_container_climb`, unparked in batch 12). Status ·
 - Still open: REFERENCE_COMPARISON M17 vs Differences #4; the note in
   `tests/selftests/ch07_cliffclimb_boat_swell.json`.
 - From VERIFICATION.md:
-  - V049: 0x622418 is not an instruction start. The world-time-scale divide is at 0x7228E0. It is cited wrongly in
+  - V049: 0x622418 is not an instruction start. The world-time-scale divide is at 0x7228E0 Lara_Update. It is cited wrongly in
     `World.cpp:580`, `Combat.hpp:376`, `SCRIPTS.md:435` and `GAMEPLAY.md:4185`.
-  - V074: the `Combat.hpp:32-33` comment says difficulty table +0x08 / +0x14 are unread. They are read, by 0x6E7960,
-    0x702F5E and 0x75E600 (behaviour is already correct).
+  - V074: the `Combat.hpp:32-33` comment says difficulty table +0x08 / +0x14 are unread. They are read, by 0x6E7960 Tailoring_GetLaraMaxHealth,
+    0x702F5E (in Player_ApplyFallDamage) and 0x75E600 (in PSCAF_GrabHelperObject_Enter_guess) (behaviour is already correct).
 - tru_gog.csv rows 24 / 78 were fixed in 207426b.
 - The World.cpp:877 comment edit in 207426b was itself wrong. CameraManager "+0x54" is both the field holding the
   committed mode and vtable slot 21 (docs/re/CAMERA.md). STRUCTURES.md and ENGINE_ARCHITECTURE.md were corrected on
@@ -2130,21 +2130,21 @@ climb was the next gap (`ch18_container_climb`, unparked in batch 12). Status ·
 - Status · Origin: Open · doc drift.
 
 **OU-DOC-003 Batch 10 assembly checks: citation errors and unmentioned branches** (VERIFICATION.md, batch 10)
-- Wrong addresses (behaviour right): mirror negation `0x4428A0` → 0x441FB0 (`src/game/Player.cpp:306`,
-  Game.hpp:422; V048); time-scale ramps `0x5DA1C0` → 0x5DA230 (`World.cpp:618`, `Combat.hpp:374`; V050); the
-  world-scale divide `0x622418` → 0x7228E0 is still cited (`World.cpp:619`, `Combat.hpp:376`; V049, also OU-DOC-002).
-- Wrong description: `Physics.cpp:734` calls 1.1538 "30 / 26 frames" of step; in 0x492B80 it is the lag threshold
-  that feeds the overrun accumulator `[0xA0381C]` (V024).
-- Incomplete chains: 0x5CD520 reaches 0x5F29A0 / 0x5F2A70 through CameraManager vtable slots 27 / 28 (0x5CD683 /
-  0x5CD6AE), not direct calls (`World.cpp:971`); 0x6391F0 reaches 0x660640 through 0x60E4C0 (`Enemy.hpp:137`).
-- Branches the comments omit [U each]: 0x601D30 applies one more record, the trigger list's vt+0x14, after the
-  priority != 0 triggers (0x601E91..0x601EAF); the active trigger list holds at most 4 (0x5E85B9), ours is
-  unbounded; 0x6FF040 lets queries 0xDE / 0x159 (before) and 0x158 (after, player flag bit 6) replace the instance's
-  `+0x20` plus query-0xDB grapple point (`Combat.cpp:1130`); 0x6108A0 gives both children the slot when r ≥ +0xC + +0xD
+- Wrong addresses (behaviour right): mirror negation `0x4428A0 AnimLayer_PlayPattern` → 0x441FB0 AnimLayer_StartClip (`src/game/Player.cpp:306`,
+  Game.hpp:422; V048); time-scale ramps `0x5DA1C0 GAMELOOP_DrawFrame` → 0x5DA230 GAMELOOP_UpdateTime (`World.cpp:618`, `Combat.hpp:374`; V050); the
+  world-scale divide `0x622418` → 0x7228E0 Lara_Update is still cited (`World.cpp:619`, `Combat.hpp:376`; V049, also OU-DOC-002).
+- Wrong description: `Physics.cpp:734` calls 1.1538 "30 / 26 frames" of step; in 0x492B80 PHYSICS_StepWorld it is the lag threshold
+  that feeds the overrun accumulator `[0xA0381C g_PhysicsOverrunAccum]` (V024).
+- Incomplete chains: 0x5CD520 TriggerVolume_TestInstancesInside reaches 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger through CameraManager vtable slots 27 / 28 (0x5CD683 (in TriggerVolume_TestInstancesInside) /
+  0x5CD6AE), not direct calls (`World.cpp:971`); 0x6391F0 EnemyBehavior_CloseCombat_CanRun reaches 0x660640 Enemy_IsTargetReachable through 0x60E4C0 Enemy_IsTargetReachableAquatic (`Enemy.hpp:137`).
+- Branches the comments omit [U each]: 0x601D30 LaraCamera_ApplyModeAndTriggers applies one more record, the trigger list's vt+0x14, after the
+  priority != 0 triggers (0x601E91..0x601EAF); the active trigger list holds at most 4 (0x5E85B9 (in CameraManager_AddActiveTrigger)), ours is
+  unbounded; 0x6FF040 Grapple_GetTargetPoint lets queries 0xDE / 0x159 (before) and 0x158 (after, player flag bit 6) replace the instance's
+  `+0x20` plus query-0xDB grapple point (`Combat.cpp:1130`); 0x6108A0 EnemyBehavior_CloseCombat_RollSlot gives both children the slot when r ≥ +0xC + +0xD
   (1 in 101 for blueshark 50 / 50).
 - Fix: comment corrections only, plus a decode of each [U] branch before any behaviour change.
-- Done (agent/Contradict11): Player.cpp / Game.hpp cite 0x441FB0 (0x442786 / 0x44278E fchs); World.cpp / Combat.hpp
-  cite 0x5DA230 for the ramps and 0x7228E0 for the divide; Physics.cpp calls 1.1538 the lag threshold of the overrun
+- Done (agent/Contradict11): Player.cpp / Game.hpp cite 0x441FB0 AnimLayer_StartClip (0x442786 (in AnimLayer_StartClip) / 0x44278E fchs); World.cpp / Combat.hpp
+  cite 0x5DA230 GAMELOOP_UpdateTime for the ramps and 0x7228E0 for the divide; Physics.cpp calls 1.1538 the lag threshold of the overrun
   accumulator and labels the record-less damping [I] (OU-PHY-003); World.cpp names the vtable slots 27 / 28 and the
   vt+0x14 record [U], and the 4-entry trigger list [U]; Enemy.hpp gives 0x6391F0 -> 0x60E4C0 and the both-children
   slot (Enemy.cpp already took Circle there [I]); Combat.cpp notes 0x6FF040's query 0xDE / 0x159 / 0x158 overrides [U].
@@ -2176,7 +2176,7 @@ Status · Origin: Fixed (agent/Formats12) · pre-existing.
 **OU-TST-004 Ctest failures 0.62.x shipped with** — main 3fc7761 failed 10 entries that passed at 0.61.0. Each was
 checked against the two 0.62.0 changes by disabling one at a time (agent/Regress13):
 - `render_golden_cliff_water_{original_vk,enhanced_vk,enhanced_gl}`: mean_abs 28, 15.9 dB. With the spawn camera
-  clock line disabled (`World::updateOrbitCamera`, 7 s at a reset, tru.exe 0x5FF7F0, Wine camclock_birth, f348752)
+  clock line disabled (`World::updateOrbitCamera`, 7 s at a reset, tru.exe 0x5FF7F0 LaraCamera_Reset, Wine camclock_birth, f348752)
   all three pass, so the clock alone moved them: the camera is pitched flatter from the spawn. Re-blessed (6fb6b3e),
   old | new viewed: same deck and water per mode, horizon lower.
 - `GameReal.PillarJumpLeavesASolidShaft`: the camera now turns at once, and the pillar reads the stick as on screen
@@ -2184,7 +2184,7 @@ checked against the two 0.62.0 changes by disabling one at a time (agent/Regress
 - `game_selftest_ch04_gate_room` `roll_through_the_door`: x -4001.9 for min -4000, the step ending mid-roll; passes
   with the clock disabled. The step waits 1 s for the roll to end (abf512e).
 - `game_replay_{valgrind_cog_gem_insert,ballcourt_pole_lever_block,ballcourt_calendar_handle_turn,baldrs_plates_gate}`:
-  still failed with the clock disabled, so the move-stick filter (tru.exe 0x483520) moved them; re-recorded from
+  still failed with the clock disabled, so the move-stick filter (tru.exe 0x483520 StickRateFilter_Update) moved them; re-recorded from
   their plans, every downstream expectation unchanged (4463ad7).
 - `game_selftest_grapple_swing` `jump_off`: not a regression; the expectation was set to the Wine take in 1e47f28
   without the mechanism behind it. Parked as OU-GRP-006 (de56541).
@@ -2222,7 +2222,7 @@ Status · Origin: Fixed (agent/Regress13) · pre-existing.
   through a save game into `World::setCheckpoint` and `World::respawn` loads its unit in a World of its own. 288 of 313
   rows stay; the 25 others are listed with their observed reason in docs/CHECKPOINTS.md.
 - tru.exe reference [O-runtime, Wine 2026-11-20, `tools/wine-ref/sessions/checkpoint_respawn.sh`]: the checkpoint id
-  written to the player's level data (*0xC59264 +0x90, which 0x5D40C0 reads) before a `wmem goto` births her exactly on
+  written to the player's level data (*0xC59264 g_GameState +0x90, which 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint reads) before a `wmem goto` births her exactly on
   that intro at a fresh load; `ref rec` from the goto on. Traces in `/mnt/4TBNVMEXT4/openunderworld-work/Respawn11-wine/ref/`.
 - (a) Fixed: under-water intros (l1_seafloor 234, l1_norse_hallway_a 779, l2_flushtunnel 2505 / 2506, l2_maproom 2593,
   l7_arctic_sea 9112 / 9221 / 9222 / 9224, l7_helheim_hall01 9170) put Lara on the floor 490..970 below the intro
@@ -2259,8 +2259,8 @@ Status · Origin: Fixed (agent/Regress13) · pre-existing.
 **Needs RE first** (tru.exe decode before code):
 - OU-SCR-001 opcode 0x65; OU-SCR-002 vector values / `anchor` 1; OU-SCR-003 the listed natives; OU-PZL-009
   `modifiable` 7 semantics; OU-PZL-015 `multibody` 3 and the throne native; OU-SCR-005.
-- OU-PLY-001 kind-1000 beam conditions; OU-PLY-002 lookahead 0x74BCF0; OU-PLY-004 ladder side jumps; OU-PLY-006
-  query 96 reach; OU-PLY-010 free hang / beam drops; OU-SWM-001 port 0x755A00.
+- OU-PLY-001 kind-1000 beam conditions; OU-PLY-002 lookahead 0x74BCF0 Ledge_WallHugShelfLookahead; OU-PLY-004 ladder side jumps; OU-PLY-006
+  query 96 reach; OU-PLY-010 free hang / beam drops; OU-SWM-001 port 0x755A00 PSCAF_AnalogLocomotionVelocity_Update.
 - OU-PZL-006 / -007 / -008 / -010 / -014 (joint and freed-section rules: C-JOINT), OU-CAM-002 (swim focus records), OU-CAM-003 VehicleCamera,
   OU-AUD-003, OU-REN-003 face materials, OU-REN-006.
 

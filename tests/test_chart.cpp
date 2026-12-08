@@ -90,7 +90,7 @@ TEST(ChartReal, LoadsBothChartsAndVariables) {
     EXPECT_FALSE(c->requests.empty());
 }
 
-// Property 1301's capsule block (0x766C50 -> 0x6F1270) of the states Wine's proxy columns measured (w2/Sweep19Collision): the decoded data equals the steady shapes.
+// Property 1301's capsule block (0x766C50 PlayerProp_Handler1301_Capsule -> 0x6F1270 Player_SetHairPhysicsParams) of the states Wine's proxy columns measured (w2/Sweep19Collision): the decoded data equals the steady shapes.
 TEST(ChartReal, ProxyBlocksEqualWineSteadyShapes) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const ou::cdc::BigfileSet bf(gameDir());
@@ -136,7 +136,7 @@ TEST(ChartReal, StandingStateTransitionOrder) {
     EXPECT_EQ(t.conds[4].id, 0x192); EXPECT_EQ(t.conds[4].value, 411); EXPECT_TRUE(t.conds[4].negate());
 }
 
-// The request's clip starts at (start - blend) frames (0x4428A0 -> 0x441FB0): ng_standing_jump (request 52, blend 6,
+// The request's clip starts at (start - blend) frames (0x4428A0 AnimLayer_PlayPattern -> 0x441FB0 AnimLayer_StartClip): ng_standing_jump (request 52, blend 6,
 // start 6, 10 frames) plays all 10 frames, so S248 leaves (S278 T256, AnimationEnded) 19 ticks after the tick that
 // entered it, as under Wine (W/chart/diff/J: press tick 10, flight tick 29); ng_run_start (716, 4 / 6, 27 frames) from
 // its frame 2: S63 -> S65 (T246, ended + full stick) 25 frames on. enter() stands for the entering tick minus its own
@@ -162,9 +162,9 @@ TEST(ChartReal, ClipClockStartsAtStartMinusBlend) {
     EXPECT_EQ(ticks, 20);
     EXPECT_EQ(leaves(63, 1.0f, ticks), 246);
     EXPECT_EQ(ticks, 50);
-    // Kind-2 requests name an anim graph node (0x443720 -> 0x43E250), not a pattern: the node's program picks the pattern.
+    // Kind-2 requests name an anim graph node (0x443720 AnimComponent_SelectGraphNode -> 0x43E250 AnimGraph_SelectNode), not a pattern: the node's program picks the pattern.
     // S245's node 213 plays 680 ng_planted_jump_forward (start 1, blend 4, 5 keys of 100) whatever played before; its
-    // clip starts at start - blend = -3 frames, uncut (Wine stick_jump_open_anim: 0x441FB0 (100, 400), clip time -250
+    // clip starts at start - blend = -3 frames, uncut (Wine stick_jump_open_anim: 0x441FB0 AnimLayer_StartClip (100, 400), clip time -250
     // after the entry tick, S245 15 ticks; enter() counts one tick more, as for S248).
     ChartRuntime rt(*c, c->player, reg);
     rt.enter(ctx, 245);
@@ -174,7 +174,7 @@ TEST(ChartReal, ClipClockStartsAtStartMinusBlend) {
     EXPECT_EQ(leaves(245, 0.0f, ticks), 256);
     EXPECT_EQ(ticks, 16);
     // The start rule against the recorded 0x441FB0 arguments: 678 (100, 200) -> -1 frame, 52 (600, 600) -> 0, 1463
-    // (start 2 inside a 207-unit first key: bumped to (207, 207)) -> 0; lengths by 0x438930.
+    // (start 2 inside a 207-unit first key: bumped to (207, 207)) -> 0; lengths by 0x438930 AnimLayer_GetClipLength.
     EXPECT_FLOAT_EQ(c->requests[678].startFrame(), -1.0f);
     EXPECT_FLOAT_EQ(c->requests[52].startFrame(), 0.0f);
     EXPECT_FLOAT_EQ(c->requests[1463].startFrame(), 0.0f);
@@ -184,7 +184,7 @@ TEST(ChartReal, ClipClockStartsAtStartMinusBlend) {
     EXPECT_EQ(rt.playingPattern(), 52);
     rt.enter(ctx, 245); // IsPlaying(52) branch
     EXPECT_EQ(rt.playingPattern(), 680);
-    // S40's node 46 plays 685 or 691 by module 1's native 76 (0x6EA1E0 = 0x74FD70 on the sprint stamina, ctx.canSprint());
+    // S40's node 46 plays 685 or 691 by module 1's native 76 (0x6EA1E0 AnimGraphModule1_Native76_CanSprint = 0x74FD70 SprintStamina_CanSprint on the sprint stamina, ctx.canSprint());
     // unknown stamina leaves it unresolved (no clip clock, never a guess).
     rt.enter(ctx, 40);
     EXPECT_EQ(rt.pattern(), nullptr);
@@ -431,7 +431,7 @@ TEST(InputScriptMask, ContractMasks) {
     EXPECT_FALSE(fd.cameraRows(70).has_value());
 }
 
-// tru.exe 0x483520's move stick pair filter: a key's 0 -> 1 step (over rate 0.4 x dt 0.5) holds the old output for one
+// tru.exe 0x483520 StickRateFilter_Update's move stick pair filter: a key's 0 -> 1 step (over rate 0.4 x dt 0.5) holds the old output for one
 // tick and lands on the next; a step within the rate passes at once; buttons are not involved. Lara's rate is 0.4.
 TEST(StickRateFilter, KeyStepLandsATickLate) {
     ou::game::StickRateFilter f(0.4f);

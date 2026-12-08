@@ -1,7 +1,7 @@
 #!/bin/sh
 # Ground-check rays during the l4_traprooms drop through the floor under pole 1336 (ChartB). CALLFN entry hooks on
-# 0x5DCE20 (the ground check; its return address shows the caller: 0x661569 / 0x6A6297 / 0x71BC70) and its terrain ray
-# `__cdecl 0x493330(uint flags, float* start, float* end, int* result, instance)` with start / end copied at entry and
+# 0x5DCE20 Instance_GroundCheck (the ground check; its return address shows the caller: 0x661569 (in Enemy_GroundCheckRay_guess) / 0x6A6297 (in Instance_GroundCheckUpdate_guess) / 0x71BC70 (in Player_GroundCheck)) and its terrain ray
+# `__cdecl 0x493330 COLLIDE_RayQuery(uint flags, float* start, float* end, int* result, instance)` with start / end copied at entry and
 # 8 result dwords copied on return (result[0] 0 none / 1 terrain / 2 object, [1] / [2] the mesh and its client = the
 # terrain group, [4..6] the hit point). Drop from tru (6958, 4474, -500). Writes $OU_WREF_DIR/groundray.tsv and a decode
 # in $OU_WREF_DIR/groundray.txt. Usage (session dir exported, see chart_lib.sh): sessions/chart_groundray.sh [noload]

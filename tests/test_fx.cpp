@@ -45,7 +45,7 @@ std::vector<uint8_t> flameDef() {
     put<int16_t>(d, 0xD0, 66);
     for (int k = 0; k < 4; ++k) put<float>(d, 0xE0 + 4 * k, 1.0f);
     d[0x11C] = 2;                         // additive
-    d[4] = 1;                             // starts at birth (0x543F70: +4 & 1)
+    d[4] = 1;                             // starts at birth (0x543F70 FX_StartParticleEmitter: +4 & 1)
     put<uint32_t>(d, 0x110, 766);
     return d;
 }
@@ -149,7 +149,7 @@ TEST(Fx, BurstEmitterSpawnsOnce) {
     EXPECT_EQ(s.particleCount(), 12u);
 }
 
-// 0x540B80 re-reads an emitter's segment from its instance every frame: started on a tracked owner, it spawns where the
+// 0x540B80 Fx_UpdateEmitters re-reads an emitter's segment from its instance every frame: started on a tracked owner, it spawns where the
 // owner is now (swim_climbout's drips on Lara's head as she climbs onto the deck), not where it was started.
 TEST(Fx, EmitterFollowsItsTrackedOwner) {
     fx::System s;
@@ -166,7 +166,7 @@ TEST(Fx, EmitterFollowsItsTrackedOwner) {
     for (const auto& x : v) EXPECT_GT(x.pos[0], 4000.0f);
 }
 
-// def +0x05 & 1 (water rings): the sprite lies on the world XY plane (tru.exe 0x549500), not facing the camera.
+// def +0x05 & 1 (water rings): the sprite lies on the world XY plane (tru.exe 0x549500 FX_BuildFlatSpriteQuad), not facing the camera.
 TEST(Fx, FlatParticlesLieOnTheGround) {
     auto d = flameDef();
     put<float>(d, 0x14 + 8, 0.0f), put<float>(d, 0x2C + 8, 0.0f); // stays at z = 0
@@ -227,7 +227,7 @@ TEST(Fx, GlowsGrowFadeAndDraw) {
     EXPECT_EQ(b[0].blend, uint8_t(fx::Blend::Additive));
     auto width = [&] { return glm::distance(glm::make_vec3(v[0].pos), glm::make_vec3(v[1].pos)); };
     const float w0 = width();
-    // 0x536280: NDC half-size 2 x 10 / z x 4/3 whatever the fov = 10 x (8/3) tan(fov / 2) world units at our camera.
+    // 0x536280 FX_DrawGlow: NDC half-size 2 x 10 / z x 4/3 whatever the fov = 10 x (8/3) tan(fov / 2) world units at our camera.
     EXPECT_NEAR(w0, 2 * 10 * 8.0f / 3.0f * std::tan(glm::radians(cam.verticalFovDeg) / 2), 0.05f);
     for (int t = 0; t < 5; ++t) s.tick({-500, 0, 0});
     s.build(cam, 1.0f, v, b);
@@ -337,8 +337,8 @@ TEST(FxReal, EveryFxObjectParses) {
     EXPECT_EQ(textured, 2266); // per-object distinct particle (incl. material) + glow / ribbon / lightning textures, all in the DRM
 }
 
-// Hitscan impacts: the ammo object names its hit objects (data +0x3C above water, +0xA8 under water; tru.exe 0x6C64D0
-// -> 0x6B7030), whose "idle" clip events pick the particles by the hit surface's material (info & 0x3F0).
+// Hitscan impacts: the ammo object names its hit objects (data +0x3C above water, +0xA8 under water; tru.exe 0x6C64D0 Weapon_HitscanHit
+// -> 0x6B7030 Weapon_SpawnHitObject), whose "idle" clip events pick the particles by the hit surface's material (info & 0x3F0).
 TEST(FxReal, BulletHitPicksParticlesBySurfaceMaterial) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -368,7 +368,7 @@ TEST(FxReal, BulletHitPicksParticlesBySurfaceMaterial) {
 }
 
 // Lara's idle breath condensation (ng_idle frames 20 / 120: def 6 at the head, event byte 0x2C) needs the snow amount,
-// which nothing in the data sets (tru.exe 0x7181A0): her idle starts no emitter.
+// which nothing in the data sets (tru.exe 0x7181A0 LaraAnim_NotifyCallback): her idle starts no emitter.
 TEST(FxReal, LaraIdleBreathNeedsSnow) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -579,7 +579,7 @@ TEST(FxReal, PrologueFireScreenFilter) {
 }
 
 // fx_fire's alpha-0 carrier particles (defs 4, 7, 12, 23, 24, 25: def +0x14A = 0x41, birth mode 1) run their def +0x150 event list
-// as they are born (0x540B80 -> 0x537E90 Fx_SpawnEmitterInstance): sparks defs 26-29 and filters 1 / 2 (EFFECTS.md "Prologue effect
+// as they are born (0x540B80 Fx_UpdateEmitters -> 0x537E90 Fx_SpawnEmitterInstance): sparks defs 26-29 and filters 1 / 2 (EFFECTS.md "Prologue effect
 // inventory": tru.exe held 82-89 sparks in view at the corridor end).
 TEST(FxReal, PrologueFireCarriersStartSparksAndFlicker) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -720,7 +720,7 @@ TEST(Fx, InstanceFadeClass7Curve) {
     for (int t = 0; t < 35; ++t) s.tick({0, 0, 0});
     EXPECT_FLOAT_EQ(s.fade(7), 1.0f); // gone, and stays
     EXPECT_FALSE(s.fading(7));
-    EXPECT_TRUE(s.runCommand(o, {0x21, 0, 10, 0}, glm::mat4(1), 7)); // 0x52C890: back to 0 over 10 frames from the current 1
+    EXPECT_TRUE(s.runCommand(o, {0x21, 0, 10, 0}, glm::mat4(1), 7)); // 0x52C890 INSTANCE_SetFadeOverFrames: back to 0 over 10 frames from the current 1
     for (int t = 0; t < 10; ++t) s.tick({0, 0, 0});
     EXPECT_NEAR(s.fade(7), 0.5f, 1e-5f);
     s.stopOwner(7);
@@ -748,7 +748,7 @@ TEST(FxReal, RewardPickupFadesOut) {
 }
 
 // Lara's four arm / leg ribbons are on her object list's events 50 / 80 (stopped by 51 / 81), which tru.exe never
-// fires (0x5BA000 runs only events 0, 9..0xE, 0x2E / 0x2F, 0x30, 0x77, 0x78 / 0x79): her birth starts none.
+// fires (0x5BA000 ObjectEvents_RunMatching runs only events 0, 9..0xE, 0x2E / 0x2F, 0x30, 0x77, 0x78 / 0x79): her birth starts none.
 // With visuals off (ou-game --fx off) nothing starts at all.
 TEST(FxReal, LaraRibbonsAreOnUnfiredEventsAndVisualsOffStartsNothing) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -785,7 +785,7 @@ TEST(FxReal, LaraRibbonsAreOnUnfiredEventsAndVisualsOffStartsNothing) {
 }
 
 // Under water (docs/RENDERING.md "Under water"): the unit's water fog set, deep / surface screen filters with their fog
-// blocks, the full-screen pass material and the enter list (tru.exe 0x5C1F50, 0x5C78A0, 0x6D8C20, 0x5C7CA0).
+// blocks, the full-screen pass material and the enter list (tru.exe 0x5C1F50 Unit_GetFogSet, 0x5C78A0 Unit_ApplyOwnScreenFilter, 0x6D8C20 Water_DrawUnderwaterPass, 0x5C7CA0 Unit_BlendNeighbourLooks).
 TEST(FxReal, UnderwaterSettings) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -885,7 +885,7 @@ TEST(Fx, WeatherRainFillsFallsAndFlashes) {
     cam.eye = {0, 0, 300};
     w.setScript(40, 1, 1); // ballcourt's rain (DAT_00AE4D84 0x199 under Wine), lightning every second
     EXPECT_EQ(w.rain(), 0x199);
-    EXPECT_TRUE(w.started()); // 0x53AB30: event 0x2E on every instance
+    EXPECT_TRUE(w.started()); // 0x53AB30 Weather_SetRain: event 0x2E on every instance
     w.tick(&d, cam, q);
     EXPECT_EQ(w.dropCount(), 32u);
     EXPECT_EQ(w.musicVar(), std::optional<uint8_t>(0)); // unit flag 2 clear (every retail unit)
@@ -932,7 +932,7 @@ TEST(Fx, WeatherRainFillsFallsAndFlashes) {
     EXPECT_GT(farthest(0x20002), 9000.0f);
 }
 
-// fx::Weather snow (tru.exe 0x539EF0 / 0x539CD0 / 0x534DF0): script snow fills the shared pool to snow / 2 flakes at
+// fx::Weather snow (tru.exe 0x539EF0 Weather_SpawnSnowFlakes / 0x539CD0 Weather_UpdateSnowFlakes / 0x534DF0 Weather_DrawSnowFlakes): script snow fills the shared pool to snow / 2 flakes at
 // <= 20 a still frame, every flake drawn as a glow-texture quad inside the view 1024 .. 12288 deep, under a roof as well
 // (tru.exe drops the height map's answer); snow clears the rain; nothing spawns below z -29968 of tru.exe's frame;
 // snow off lets the flakes end.
@@ -949,7 +949,7 @@ TEST(Fx, WeatherSnowFlakesFillTheView) {
     EXPECT_EQ(w.snow(), 1024);
     EXPECT_EQ(w.rain(), 0);
     w.tick(&d, cam, q);
-    EXPECT_EQ(w.flakeCount(), 20u); // 0x539EF0: 20 + turn / 2 a frame
+    EXPECT_EQ(w.flakeCount(), 20u); // 0x539EF0 Weather_SpawnSnowFlakes: 20 + turn / 2 a frame
     for (int t = 0; t < 120; ++t) w.tick(&d, cam, q);
     EXPECT_GT(w.flakeCount(), 480u);
     EXPECT_LE(w.flakeCount(), 512u);
@@ -978,7 +978,7 @@ TEST(Fx, WeatherSnowFlakesFillTheView) {
 }
 
 // The weather objects' data blocks (ObjectBase +0xC8) and the l4 units' weather object / height map (Level+0x70 DTP
-// +0x290, Level+0x54), against tru.exe's memory under Wine (weather object +0x5C, 0x546FC0's 0xAE4DA0).
+// +0x290, Level+0x54), against tru.exe's memory under Wine (weather object +0x5C, 0x546FC0 Weather_Process's 0xAE4DA0 g_WeatherObject).
 TEST(FxReal, WeatherObjectAndRainMap) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -1008,7 +1008,7 @@ TEST(FxReal, WeatherObjectAndRainMap) {
     EXPECT_LT(h, 2646 + 600);
     EXPECT_EQ(u.rainMap.height(0x41000, 0), formats::Unit::RainMap::kNone);
     EXPECT_EQ(u.flags, 0u); // Level+0x2C: no unit sets 2 (music variable 2) or 0x20000 (deep drops)
-    // Rain starting runs event 0x2E on every instance (0x53AB30): rainfx's splash list, placed once in l6_ship_exterior.
+    // Rain starting runs event 0x2E on every instance (0x53AB30 Weather_SetRain): rainfx's splash list, placed once in l6_ship_exterior.
     const auto rain = lib.get("rainfx");
     ASSERT_TRUE(rain);
     EXPECT_EQ(std::count_if(rain->events.begin(), rain->events.end(), [](const auto& e) { return e.event == 0x2E && e.effect(); }), 3);
@@ -1017,7 +1017,7 @@ TEST(FxReal, WeatherObjectAndRainMap) {
 }
 
 // The snow the original shows in l5_startsnow is its 17 placed fx_snow_blizzard_arc_startsnow_ist emitters (GenericFX
-// particles, no level collision: tru.exe's particle update 0x54C300 only clips at a water surface found at birth) plus,
+// particles, no level collision: tru.exe's particle update 0x54C300 Particle_Update only clips at a water surface found at birth) plus,
 // when a script sets Snow, the flake pool (fx::Weather). Emitter numbers from the data (per 30 Hz frame, units).
 TEST(FxReal, WeatherEmittersFromData) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1046,7 +1046,7 @@ TEST(FxReal, WeatherEmittersFromData) {
     EXPECT_NEAR(dots.maxDistance, 4741, 1);
 }
 
-// Clip variant records (0x43C9C0 -> 0x5B26C0): a fixture's clip start / leave records, and Lara's class-7 model
+// Clip variant records (0x43C9C0 AnimInstance_StartClip -> 0x5B26C0 AnimEvent_FireRecordsInWindow): a fixture's clip start / leave records, and Lara's class-7 model
 // crossfades, which nothing in the data reaches (no effect-map class 7, no command 0x22 in her lists).
 TEST(FxReal, FixtureClipVariantsAndLaraCrossfades) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1076,9 +1076,9 @@ TEST(FxReal, FixtureClipVariantsAndLaraCrossfades) {
     for (const auto& [name, ev] : lara->clips) EXPECT_TRUE(noFadeCommand(ev)) << name;
 }
 
-// Particle defs' water side (def +0x88 >> 5 & 3, tru.exe 0x540B80 / 0x54AEC0 against the camera under water 0x5EA390):
+// Particle defs' water side (def +0x88 >> 5 & 3, tru.exe 0x540B80 Fx_UpdateEmitters / 0x54AEC0 FX_DrawParticleSprites against the camera under water 0x5EA390 Camera_IsUnderwater):
 // a pistol shot above water draws its flash and smoke but not its bubbles, under water only the bubbles; the speargun's
-// defs are all bubbles. bullet_hit's event-0x2D records (dust / sparks) skip water hits (0x5BBFD0).
+// defs are all bubbles. bullet_hit's event-0x2D records (dust / sparks) skip water hits (0x5BBFD0 AnimEvent_RunEffectRecords).
 TEST(FxReal, GunFireBubblesOnlyUnderWater) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -1376,7 +1376,7 @@ TEST(FxSnowCoat, BuildsFadesAndSheds) {
     for (const glm::vec3& q : quadCentres(v, b[0])) EXPECT_NEAR(q.z, 0.4f, 0.5f);
 }
 
-// tru.exe 0x43CC10 -> 0x5B26C0: each clip record fires once, when an advance's [time before, time after) reaches its
+// tru.exe 0x43CC10 AnimLayer_AdvanceAndFireEvents -> 0x5B26C0 AnimEvent_FireRecordsInWindow: each clip record fires once, when an advance's [time before, time after) reaches its
 // frame; the lead before frame 0 fires nothing; a restart counts from its start (no rest of the old pass) [O decomp].
 TEST(Fx, ClipEventSpansFireEachFrameOnceFromTheClipStart) {
     const auto fired = [](const std::vector<std::pair<float, float>>& spans, int frame) {
@@ -1458,7 +1458,7 @@ TEST(FxReal, PointSetFlamesFollowTheUnitOffset) {
     EXPECT_NEAR(x / double(v.size()), -7555.0 + offset.x, 120.0);
 }
 // 0x537E90 Fx_SpawnEmitterInstance tie 2 (def +0x14A bits 5-6 = 2, the prologue's fire carriers 0x41): the birth list runs on an
-// instance that follows the particle and dies with it (0x543B00, 0x52CAD0 FX_FreePrim), so the list's endless emitter stops then.
+// instance that follows the particle and dies with it (0x543B00 Particle_ProcessList_guess, 0x52CAD0 FX_FreePrim), so the list's endless emitter stops then.
 TEST(Fx, TiedBirthListStopsWithItsParticle) {
     const auto make = [](uint16_t modes) {
         auto o = std::make_shared<fx::ObjectFx>();
@@ -1484,7 +1484,7 @@ TEST(Fx, TiedBirthListStopsWithItsParticle) {
     EXPECT_EQ(childParticles(0x41), 0u);   // tied: it stopped with the carrier (tick ~50), its last particles are gone
 }
 
-// 0x540B80: an instance tied to a carrier emits only while the camera sees it (the prologue's sparks: Wine s2, 81 of 82 in view at the
+// 0x540B80 Fx_UpdateEmitters: an instance tied to a carrier emits only while the camera sees it (the prologue's sparks: Wine s2, 81 of 82 in view at the
 // corridor end); untied lists (point sets) are not gated.
 TEST(Fx, TiedListInstancesEmitOnlyInView) {
     const auto run = [](uint16_t modes, glm::vec3 at) {

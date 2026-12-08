@@ -1,6 +1,6 @@
 #!/bin/sh
 # Unpinned-camera takes (TraversalCam: tru.exe's own climbing camera). Replays of existing cases with NOCAM=1 (no
-# CAMFOLLOW: tru's camera runs free, also during the reset) and CAMDUMP=1 (chart.c: the matrices 0x5E7850 / 0x5E7870
+# CAMFOLLOW: tru's camera runs free, also during the reset) and CAMDUMP=1 (chart.c: the matrices 0x5E7850 Camera_GetMatrix / 0x5E7870 Camera_GetInverseMatrix
 # return every tick). Each case.json gets `camera_at_key`: at the first tick with a key held (else tick 0) the camera
 # position (cam38 row 3), her raw position, the horizontal yaw from the camera to her and the camera's -row 2 / row 1
 # headings (degrees, tru frame = ours frame rotation), so the starting camera is known. Files: <family>/<case>_freecam.
@@ -48,7 +48,7 @@ for part in ${*:-bedroom chapel ship traprooms temple junglehub}; do
         NOCAM= CAMUNTIL=1066 fc ladder lad_a234_climb_up lad_a234_climb_up_freecam
         NOCAM= CAMUNTIL=1066 fc ladder lad_a234_left_hold lad_a234_side_freecam ;;
     tc2_*) # TraversalCam: unpinned re-takes with the camera's distance / mode / trigger fields (g_camera base m; the
-        # CameraManager 0xE804F0 by absolute address: +0x54 mode, +0x74 markup, +0x10C trigger count, entries +0xA4 + 0x20 i)
+        # CameraManager 0xE804F0 g_CameraManager by absolute address: +0x54 mode, +0x74 markup, +0x10C trigger count, entries +0xA4 + 0x20 i)
         export VARS=c_1d4:m:1D4:f,c_1d8:m:1D8:f,c_1320:m:1320:f,c_1340:m:1340:f,c_1e0:m:1E0,c_1328:m:1328,c_1e4:m:1E4:f,c_100:m:100:f,c_104:m:104:f,c_108:m:108:f,c_150:m:150:f,c_154:m:154:f,c_158:m:158:f,c_12d0:m:12D0,c_12d4:m:12D4,mgr_54:a:E80544,mgr_74:a:E80564,mgr_10c:a:E805FC,mgr_e0:a:E80594,mgr_e1:a:E805B4,mgr_e2:a:E805D4,mgr_e3:a:E805F4
         case $part in
         tc2_pole) UNIT=l4_traprooms; OFF=-7342.10,25801.50,-7298.09; cunit $UNIT || exit 1; fc pole tr_pole_swing ;;

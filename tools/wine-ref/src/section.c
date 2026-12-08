@@ -1,6 +1,6 @@
 // section.exe n ms : Lara's anim section 1 and her upper-body state chart, every ms (docs/GAMEPLAY.md "Script flinch
 // overlay"). Per line: ms, position (+0x20), yaw (+0x38), the locomotion / upper-body charts' current state pointers
-// (*(0xFADB58)+0xF10 / +0xF14, chart +0x510), the upper-body chart's pattern +0x488 ({u16 kind 1, u16 pattern}), the
+// (*(0xFADB58 g_PlayerData)+0xF10 / +0xF14, chart +0x510), the upper-body chart's pattern +0x488 ({u16 kind 1, u16 pattern}), the
 // section count, section 0's weight and section 1's weight / step / target (+0xA4 / +0xA8 / +0xAC), then the dwords of
 // section 1 (anim component *(inst+0x280), sections at +0x14, 0x320 bytes each) that changed since the last sample
 // (all of them, and section 0's, on the first; +0x44 = the request playing, +0xD8 = its bone-mask runs).

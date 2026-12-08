@@ -90,7 +90,7 @@ TEST(ChartGroundReal, StartStateStaysWithoutCheatMode) {
     EXPECT_NE(rt.state(), 1);
 }
 
-// lara.drm query profiles as 0x6F1950 / 0x771830 read them: q7 (hang jump right) and its records, the values Player.cpp's
+// lara.drm query profiles as 0x6F1950 Player_GetQueryProfile / 0x771830 JumpQuery_BuildArc read them: q7 (hang jump right) and its records, the values Player.cpp's
 // hand-built hangJumpQuery and class tables were taken from (0x2AA4C side record, 0x2AA8C result record).
 TEST(ChartGroundReal, DecodesQueryProfiles) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";

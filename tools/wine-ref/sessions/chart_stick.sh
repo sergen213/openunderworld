@@ -1,13 +1,13 @@
 #!/bin/sh
 # Stick-controller dump during hangs (ChartA, the 0x195 frame rule): replays with STICKDUMP=0x1A0, i.e. a column
-# var_stick=<controller address>:<hex bytes +0x00..+0x19F> of *(*(0xFADFB0)+0xB0) every tick, plus the mode bytes and
+# var_stick=<controller address>:<hex bytes +0x00..+0x19F> of *(*(0xFADFB0 g_PlayerControl)+0xB0) every tick, plus the mode bytes and
 # floats ChartA named as VARS (s base). Cases: ledge/ch_hang_left_hold (l3_chapel, camera facing her), l3_main_bedroom
 # ledge/hang_shimmy_right and ledge/hang_grab (camera behind her). Files: ledge/<case>_stick.
 # Usage (session dir exported, see chart_lib.sh): sessions/chart_stick.sh [chapel|bedroom]...
 WREF_SRC=$(cd "$(dirname "$0")/.." && pwd); . "$WREF_SRC/env.sh"; wref_private_prefix
 . "$WREF_SRC/sessions/chart_lib.sh"
-# CAMDUMP=1 (chart.c): byte 0xE8EEC8, the matrices 0x5E7850 / 0x5E7870 return (var_cam38 / var_cam3c = address:16
-# floats), floats 0x8AC298 / 0x8B0444 / 0x8B0448, for ChartA's camera-space check of +0x100 / +0x110.
+# CAMDUMP=1 (chart.c): byte 0xE8EEC8 g_UseOverrideCameraMatrix, the matrices 0x5E7850 Camera_GetMatrix / 0x5E7870 Camera_GetInverseMatrix return (var_cam38 / var_cam3c = address:16
+# floats), floats 0x8AC298 g_CameraProjScale / 0x8B0444 g_CamSpaceScaleX / 0x8B0448 g_CamSpaceScaleY, for ChartA's camera-space check of +0x100 / +0x110.
 export STICKDUMP=416 CAMDUMP=1 VARS=s_b0:s:B0,s_dc:s:DC,s_194:s:194,s_b4:s:B4:f,s_d8:s:D8:f
 C="$OU_CHART_DIR/ledge"
 for part in ${*:-chapel bedroom}; do
@@ -28,7 +28,7 @@ for part in ${*:-chapel bedroom}; do
         creplay "$C/hang_grab.case.json" hang_grab_stick ;;
     temple)
         # ChartA: runjump/t1204_run_jump_j50 / j55 (same case files: j50 takes T151, j55..j75 T149) with the stick
-        # dump and her yaw *(Instance+0x38), 0xFADF90 (the 0x6F7F40 yaw) and 0xFADF94 as exact bits.
+        # dump and her yaw *(Instance+0x38), 0xFADF90 g_PlayerStickReferenceYaw (the 0x6F7F40 PlayerStick_SetReferenceYaw yaw) and 0xFADF94 as exact bits.
         UNIT=l4_temple; OFF=500.69,9432.76,-19909.81
         cunit l4_temple || exit 1
         for j in 50 55; do

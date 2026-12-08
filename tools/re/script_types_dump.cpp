@@ -128,7 +128,7 @@ int main() {
                     }
                     callu[{t.id, uint32_t(j), in.word, secId, secType, target}].insert(name);
                 }
-            // Operand words per opcode as tru.exe's link pass 0x57EE20 steps them (one word: 02 05 34 35 3B 3C 65 66
+            // Operand words per opcode as tru.exe's link pass 0x57EE20 Script_LinkCode steps them (one word: 02 05 34 35 3B 3C 65 66
             // 68-6C 6E-72 74-77 7E 7F; two words: 67 6D 73) vs the words our decoder consumed (relocations / PUSH).
             for (size_t j = 0; j < t.functions.size(); ++j) {
                 const auto& code = t.functions[j].code;

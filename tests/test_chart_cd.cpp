@@ -53,7 +53,7 @@ struct Rig {
         charts.player.transitions.emplace_back();
         rt = std::make_unique<ChartRuntime>(charts, charts.player, Registry::player());
     }
-    // Condition `c` through the runtime (0x785920; the negation and an unported answer as it treats them).
+    // Condition `c` through the runtime (0x785920 ChartRuntime_ConditionsHold; the negation and an unported answer as it treats them).
     bool eval(Cond c) {
         charts.player.transitions.back() = Transition{40, {}, {c}};
         rt->enter(ctx, probe);

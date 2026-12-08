@@ -40,12 +40,12 @@ entry 0x818421 -> ___tmainCRTStartup 0x818241
 MainG2 0x5E0190:
   if (MainG2_InitEngine 0x5DF390()) {          // RESOLVE_Init, section handlers, MAIN_DoMainInit 0x5DEF70
     do {
-      0x774550(); 0x789220();                   // [?] per-frame engine services
+      0x774550 MainG2_ServiceLevelChangeRequest_guess(); 0x789220 MainG2_PumpTaskQueue();                   // [?] per-frame engine services
       MAIN_ProcessMainState 0x5E0090(&mainTracker 0xE7ED60, &gameTracker 0xE7F088);
       STREAM_PollLoadQueue 0x5C1DA0();
-      if (!MainG2_PlatformUpdate 0x47AFD0(gameTracker.timeMultUnscaled /*0xE7F194*/)) break;
-    } while (mainTracker.done /*0xE7ED6C*/ == 0);
-    0x5DF930();                                 // [INF] shutdown
+      if (!MainG2_PlatformUpdate 0x47AFD0(gameTracker.timeMultUnscaled /*0xE7F194 gameTracker_timeMultUnscaled*/)) break;
+    } while (mainTracker.done /*0xE7ED6C g_MainTrackerDone*/ == 0);
+    0x5DF930 MAIN_Shutdown();                                 // [INF] shutdown
   }
 ```
 
@@ -59,8 +59,8 @@ So the timing for frame N+1 is computed **after** frame N is simulated and drawn
 [TIMING.md](TIMING.md).
 
 `MainG2_PlatformUpdate` 0x47AFD0: passes `dt_seconds = arg/30` to two sound/stream
-updaters (0x5904D0 Sound_DrainPendingQueue_guess, 0x5954D0 Sound_Update), updates input/jobs (0x4AAFF0 Script_GetStoreA13EF4, 0x4AFF70 Input_DispatchScriptEvents_guess, 0x4AB030 Script_GetStoreA13F14, 0x4B05B0,
-0x778820 MainG2_GetGlobalFAE844, 0x77A020 NtPlayerSensor_UpdateAll), `0x5790B0(gameTracker.timeMult/30)`, ticks the script manager
+updaters (0x5904D0 Sound_DrainPendingQueue_guess, 0x5954D0 Sound_Update), updates input/jobs (0x4AAFF0 Script_GetStoreA13EF4, 0x4AFF70 Input_DispatchScriptEvents_guess, 0x4AB030 Script_GetStoreA13F14, 0x4B05B0 MainG2_UpdateIntrusiveList_guess,
+0x778820 MainG2_GetGlobalFAE844, 0x77A020 NtPlayerSensor_UpdateAll), `0x5790B0 ScriptManager::Update(gameTracker.timeMult/30)`, ticks the script manager
 (0xCC4F80 g_ScriptGC), then `PumpWindowMessages` 0x47AC30 (`PeekMessageW`/`GetMessageW`/
 `DispatchMessageW`; `Sleep(100)` while minimized/inactive; device-lost re-setup dialog).
 

@@ -36,7 +36,7 @@ Legend
 | Somersaults | partial | PARTIALLY IMPLEMENTED | roll above; wall-hug somersault T.cpp `wallHugJump` | `WallHugSideAndTwistJumpsByTheirQueries` | [O clips] | Other acrobatic combinations (flips, handsprings) absent; their chart states not decoded [U] |
 | Dropping from ledges | partial | PARTIALLY IMPLEMENTED | P.cpp:755 `tryDropToHang` (drop key at an edge), `groundMove` -> `startFall` | `DropToHangFromEdge`, `PoolDropToHang`, `RunsOffEdgeFallsAndLands` | clip `drop_to_ledgeb` [O]; edge reach [I] | The automatic safety drop (stepping off a grabbable edge turns into a hang without a key) is absent; hurdle-down exists (`tryHurdleDown`, `PoolRockStepDown`) |
 | Sprint fatigue and recovery | implemented + works | VERIFIED AGAINST ORIGINAL | `PlayerState::sprintUsed`, P.cpp:1902 | `SprintStaminaMatchesTru`, `SwimSprintMatchesTru` | [O Wine] 9.7 s, resume 0.9 s | — |
-| No Wii jogging on PC | implemented + works | IMPLEMENTED | P.cpp:1908 (`wantsWalk`: walk key or stick < 0.5; else run) | `ControlBindings` | [O default bindings 0x487710] | — |
+| No Wii jogging on PC | implemented + works | IMPLEMENTED | P.cpp:1908 (`wantsWalk`: walk key or stick < 0.5; else run) | `ControlBindings` | [O default bindings 0x487710 Input_SetDefaultBindings] | — |
 
 ### Jumping
 
@@ -54,7 +54,7 @@ Legend
 | Landing | partial | IMPLEMENTED BUT UNVERIFIED | P.cpp:416 `land` (`ng_generic_land_forwards`, `ng_running_land`) | `GravityJumpAndLanding`, `RunsOffEdgeFallsAndLands` | 600 u/s run-on threshold [I] | No hard-landing / landing-roll clips by fall height; fall damage is part B |
 | Recovery after landing | partial | IMPLEMENTED BUT UNVERIFIED | P.cpp:1989 `State::Land` until the clip ends; jump refused during it (P.cpp:1919) | — | [I] | Lock-out length = whole clip; original interrupt frames not decoded |
 | Failed jumps | implemented + works | IMPLEMENTED | `airMove` slides along walls and falls; saving grab | `WalkingIntoWallSlides`, `StandingJumpBehindLedgeCatchesNothing` | [I] | No wall-bounce / bad-jump clips |
-| Falling | implemented + works | VERIFIED AGAINST ORIGINAL | P.cpp:400 `startFall`, 441 `airMove` | `GravityJumpAndLanding`, `RunsOffEdgeFallsAndLands` | gravity 5.72443 / frame^2 and integrator 0x5DB370 [O]; no terminal velocity [O] | One fall clip only |
+| Falling | implemented + works | VERIFIED AGAINST ORIGINAL | P.cpp:400 `startFall`, 441 `airMove` | `GravityJumpAndLanding`, `RunsOffEdgeFallsAndLands` | gravity 5.72443 / frame^2 and integrator 0x5DB370 Instance_IntegrateVelocity [O]; no terminal velocity [O] | One fall clip only |
 
 ### Ledge traversal
 
@@ -69,7 +69,7 @@ Legend
 | Moving around corners | implemented + works | IMPLEMENTED | P.cpp:657 `startHangCorner`, 680 `hangCorner` | `HangShimmyRoundCorners` | clips [O], mapping of concave / convex [I] | — |
 | Changing handholds | implemented + works | IMPLEMENTED | P.cpp:1197 `startHangJump`, `launchHangJump` | `HangJumpsUpRightAndBack`, `HangJumpRecordsReachAndClass` | queries q7..q10 [O] | — |
 | Dropping to lower handholds | partial | IMPLEMENTED BUT UNVERIFIED | P.cpp:2191 drop -> `startFall`, `regrabCooldown` 0.4 s, then `tryGrab` | no test found by name for the re-grab below | [I] | A ledge closer than 0.4 s of fall is missed; faster than the window becomes a saving grab |
-| Pulling up | partial | IMPLEMENTED | P.cpp:2218 `climb("ledgeb_climbup_fast")`, `hangClearance` | `LedgeGrabHangShimmyDrop`, `ChapelHangClimbsOntoBalanceBeam` | clearance classes 0x74E290 [O] | Hold-Jump handstand pull-up missing; only the fast climb-up clip |
+| Pulling up | partial | IMPLEMENTED | P.cpp:2218 `climb("ledgeb_climbup_fast")`, `hangClearance` | `LedgeGrabHangShimmyDrop`, `ChapelHangClimbsOntoBalanceBeam` | clearance classes 0x74E290 Player_ComputeHangClearanceClass [O] | Hold-Jump handstand pull-up missing; only the fast climb-up clip |
 | Jumping to higher handholds | implemented + works | VERIFIED AGAINST ORIGINAL | `startHangJump(0)`, `hangJumpUpVz` 75.85 / frame | `TempleLedgeJumpsUpAndBack`, `HangJumpsUpRightAndBack` | q10 [O data] | — |
 | Jumping between handholds | implemented + works | VERIFIED AGAINST ORIGINAL | `startHangJump(+-1 / 2)` | `PoolSideJump`, `HangJumpLeans` | q7 / q8 / q9 [O] | — |
 | Transitioning from hanging into a jump | implemented + works | VERIFIED AGAINST ORIGINAL | P.cpp:2237 free leap (`hangLeapBack / Side / Vz`) | `HangLeapsMatchTruTraces` | [O Wine l3_main_bedroom 973] | — |
@@ -83,7 +83,7 @@ Legend
 | Horizontal climbing | implemented + works | IMPLEMENTED | same (q73) | `ClimbStanceFollowsHolds`, `CliffclimbDiceJumps` | [O] / sweep [I] | — |
 | Climbing around corners | partial | PARTIALLY IMPLEMENTED | ledges: `hangCorner`; free climb: C.cpp:300 accepts only holds within 150 of the same plane facing the same way | `HangShimmyRoundCorners` | [I] | No free-climb move round a rock corner |
 | Climbing across wall-mounted handholds | implemented + works | IMPLEMENTED | C.cpp (holds), `tryClimb` | `ClimbOnlyAtHolds`, `ClimbNeedsHolds` | hold markup [O]; hold-type semantics [U] | — |
-| Climbing ladders | implemented + works | IMPLEMENTED | T.cpp:93 `tryLadder`, 300 `ladder` | `LadderRungsClimbOffTop`, `ShipSinkingHallLadder` | rung alignment [O 0x734B70 / player data] | — |
+| Climbing ladders | implemented + works | IMPLEMENTED | T.cpp:93 `tryLadder`, 300 `ladder` | `LadderRungsClimbOffTop`, `ShipSinkingHallLadder` | rung alignment [O 0x734B70 Ladder_GetRungCount / player data] | — |
 | Faster climbing using timed interaction input | missing | NOT IMPLEMENTED | — (`Actions::interact` unused in P.cpp / C.cpp / T.cpp) | — | [U] | Applies to shimmy, poles, pillars, ladders. Find the chart's conditions on virtual button 0 in those groups |
 | Jumping away from ladders | implemented + works | IMPLEMENTED | T.cpp:247 `ladderLeap`, 180 `ladderJumpTarget` | `LadderSideJumpsReachAndBack`, `ArcticSeaLadderSideJumpOntoBeam`, `LadderJumpUpToLedge` | q22 / q23 [O data] | — |
 | Releasing and re-grabbing lower ladder positions | works but differs from original | PARTIALLY IMPLEMENTED | T.cpp:376 drop; P.cpp:508 `tryLadder(true)` | — | [I] | Re-grab is automatic after 0.3 s; original needs Interact (the one manual grab in the game) |
@@ -127,7 +127,7 @@ Legend
 | Faster movement | missing | NOT IMPLEMENTED | — | — | [U] | Sprint key on a beam (GAMEPLAY.md:2542 "beam sprint") |
 | Jumping off beams | partial | IMPLEMENTED BUT UNVERIFIED | P.cpp:2367 -> ground `JumpPrep` | `TempleBalanceBeamWalkAndJump` | [I] | Uses the ground jump; the beam's own jump transitions T1540 / T1541 are only named |
 | Gymnastic walkovers | missing | NOT IMPLEMENTED | — | — | [U] | Crouch while walking on a beam |
-| Balance recovery | implemented + works | VERIFIED AGAINST ORIGINAL | P.cpp:2464 `beamAboutFall` | `BeamOffBalanceCounterStickRecovers`, `BeamUnbalanceAndWobble` | controller 0x742770 + tuning objdata +0xF88 [O decoded]; entry (`kBeamTipFrames`) [I] | How the walk enters about-to-fall (chart conditions kind 1000) not decoded |
+| Balance recovery | implemented + works | VERIFIED AGAINST ORIGINAL | P.cpp:2464 `beamAboutFall` | `BeamOffBalanceCounterStickRecovers`, `BeamUnbalanceAndWobble` | controller 0x742770 BalanceController_Update + tuning objdata +0xF88 [O decoded]; entry (`kBeamTipFrames`) [I] | How the walk enters about-to-fall (chart conditions kind 1000) not decoded |
 | Proper foot positioning | partial | IMPLEMENTED BUT UNVERIFIED | root snapped to the beam line (P.cpp:2423) | — | [I] | No foot IK; correctness rests on the clips |
 | Falling when balance is lost | implemented + works | IMPLEMENTED | P.cpp:2551 `startBeamFall`, 2601 `beamFalling` | `BeamOffBalanceEscalatesToFallAndCatchesLedge`, `BeamFallsCatchScaffoldLedge`, `BeamFallWithoutLedgeDrops` | fall flag rules [O] | Drop key = falls to her right [I] instead of dropping to a hang (`bbeam_drop_*` unused) |
 
@@ -151,7 +151,7 @@ target sets, range / rope limits, bend rules, overhang constants.
 | Automatic target selection | implemented + works | VERIFIED AGAINST ORIGINAL | same: six sets from player data +0x464 | `ChapelRingFromTheColumnTop`, `MainHallRingByItsOwnRange` | sets [O]; tie-break "nearest the view" [I] | — |
 | Grapple firing | partial | PARTIALLY IMPLEMENTED | W.cpp:549-593, G.cpp:118 `attachGrapple` | `SharedQThrowsTheGrappleNotTheCamera` | [I] | No hook flight: the rope exists the tick Q is pressed; the throw clip is `grapple_rappel_free_jumpon` for every non-mounted throw. No state gate found: W.cpp:549 throws from any player state (hanging, swimming, mid-air); the original's allowed states are [U] |
 | Grapple attachment | implemented + works | IMPLEMENTED BUT UNVERIFIED | `attachGrapple` | `GrappleSwingAndRelease` | instant [I] | Attach timing / miss cases |
-| Cable creation | implemented + works | IMPLEMENTED | `PlayerState::ropeLength / ropeBend`, G.cpp:62 `wrapRope` | `GrappleRopeBendsRoundGeometry` | bend rules 0x6C5490 / 0x6B3570 [O]; one ray instead of sphere casts, hand at root + 400 [I] | — |
+| Cable creation | implemented + works | IMPLEMENTED | `PlayerState::ropeLength / ropeBend`, G.cpp:62 `wrapRope` | `GrappleRopeBendsRoundGeometry` | bend rules 0x6C5490 GrappleRope_WrapBends / 0x6B3570 RopeBend_UpdateAndRepin [O]; one ray instead of sphere casts, hand at root + 400 [I] | — |
 | Cable length adjustment | works but differs from original | PARTIALLY IMPLEMENTED | G.cpp:378-386 | `KrakenRoomRappel` | limits [O g_grapple]; 300 u/s [I] | Free hang: E alone up, Walk (Alt) down; original: E + Forward / Back |
 | Pulling on the cable | implemented + works | IMPLEMENTED | `State::GrapplePull`, W.cpp:606-618 | `MountedGrapplePullsBlockWithoutSwinging`, `GrapplePullsUberTargets`, `GrappleLeverJointIndependentOfRenderRate` | handler slots [O]; 1 s heave, 240 u/s block pull [I] | — |
 | Cable release | implemented + works | IMPLEMENTED | `releaseGrapple`, Q again (W.cpp:591) | `GrappleSwingAndRelease` | [I] | — |
@@ -195,7 +195,7 @@ target sets, range / rope limits, bend rules, overhang constants.
 | Feet braced against the wall | implemented + works | IMPLEMENTED | G.cpp:159 `rappelOnto` (`grapple_rappel_wall_land*`) | `KrakenRoomRappel`, `ValaskjalfWallRun` | `wallOffset` 100, `kSteep` [I] | — |
 | Controlled descent | works but differs from original | PARTIALLY IMPLEMENTED | G.cpp:183-184 (stick away from the wall) | `KrakenRoomRappel` | 300 u/s [I] | No Interact needed (original: E + Back) |
 | Upward cable traversal | works but differs from original | PARTIALLY IMPLEMENTED | stick into the wall | same | [I] | same |
-| Cable length management | implemented + works | IMPLEMENTED | clamp `minRope..maxRope()` (0x698B40) | `GrappleTuningFromData` | [O] | — |
+| Cable length management | implemented + works | IMPLEMENTED | clamp `minRope..maxRope()` (0x698B40 Grapple_GetMaxRope) | `GrappleTuningFromData` | [O] | — |
 | Wall collision | implemented + works | IMPLEMENTED | G.cpp:198-223 (follow the wall, overhang drop, floor) | `KrakenRoomRappel` | overhang constants [O player data]; 150-deep steps [I] | — |
 | Detachment | partial | IMPLEMENTED BUT UNVERIFIED | drop releases; jump kicks off into a swing still roped (G.cpp:176); floor -> `standUp` | — | 700 out + 200 up [I] | see wall run row 8 |
 
@@ -235,8 +235,8 @@ target sets, range / rope limits, bend rules, overhang constants.
 | Oxygen and breath management | implemented + works | IMPLEMENTED BUT UNVERIFIED | `World::tickAir` | `WaterAirDrainsRefillsAndDrowns` | 45 s / refill rates [I] (GAMEPLAY.md:2531) | Find the exe's air numbers (player data near the health block) |
 | Breath meter behavior | implemented + works | IMPLEMENTED BUT UNVERIFIED | HUD AIR bar (part B) | `tests/test_hud.cpp` | [I] timing | — |
 | Correct death conditions | implemented + works | IMPLEMENTED | drowning -> `death_drown` | `WaterAirDrainsRefillsAndDrowns` | [I] | — |
-| Water-entry and exit animations | partial | IMPLEMENTED | `swim_jump_land`, `swim_climbout`, `swim_to_wade`, `swim_land_wading`, `wading_*` | `WadingClipsAtTheDecodedDepth`, `SwimEnterCrossClimbOut` | depth classes [O 0x5D3860]; wading graph [I] | Walk-in entry jumps straight to `Surfacing` |
-| Own underwater physics / controller (not a slowed ground controller) | implemented + works | IMPLEMENTED | `Player::swim`: sphere slide, own accel / decel, pitch, water flow (`waterFlow`) | `WaterFlowPullsTowardTheSink`, `SwimSimulationIndependentOfRenderRate` | flow [O 0x6ACB60, added straight on I] | Buoyancy / sink when idle: none modelled; original [U] |
+| Water-entry and exit animations | partial | IMPLEMENTED | `swim_jump_land`, `swim_climbout`, `swim_to_wade`, `swim_land_wading`, `wading_*` | `WadingClipsAtTheDecodedDepth`, `SwimEnterCrossClimbOut` | depth classes [O 0x5D3860 Water_GetDepthClass]; wading graph [I] | Walk-in entry jumps straight to `Surfacing` |
+| Own underwater physics / controller (not a slowed ground controller) | implemented + works | IMPLEMENTED | `Player::swim`: sphere slide, own accel / decel, pitch, water flow (`waterFlow`) | `WaterFlowPullsTowardTheSink`, `SwimSimulationIndependentOfRenderRate` | flow [O 0x6ACB60 WaterVolume_GetFlow, added straight on I] | Buoyancy / sink when idle: none modelled; original [U] |
 | Movement and animation synchronized | partial | IMPLEMENTED BUT UNVERIFIED | stroke clips loop independently of the velocity | — | [I] | Stroke rate is not tied to speed |
 | Underwater weapons | partial | unknown (part B) | Combat.cpp (speargun under water per ROADMAP) | part B | — | Pistols under water (PC original) not checked here |
 | Every underwater sequence of the walkthroughs | partial | IMPLEMENTED BUT UNVERIFIED | — | `PoolSwimReplay`, `SeaCircleCameraLevelsOut`; progression tests (part of `ProgressionReal`) | — | Per-chapter list is the walkthrough agents' output |
@@ -334,7 +334,7 @@ target sets, range / rope limits, bend rules, overhang constants.
 | Animation interruption | partial | IMPLEMENTED BUT UNVERIFIED | new `play()` fades over the old layers | — | [I] | Per-clip interrupt windows not decoded |
 | Root-motion handling | partial | IMPLEMENTED | `advanceClip` / `advanceRoot`, `warpStep` (clip carries her to a target), `rootLeft` | `RootTranslationUnwrapsLoops`, `LaraClipsAndRootMotion` | [O] | Flights are ballistic while the clip plays in place (GAMEPLAY.md:2543) |
 | Inverse kinematics | partial | IMPLEMENTED (2026-11-10, after this audit) | `src/anim/Ik.cpp`, `src/game/Ik.*`, `World::limbLocks` | `Anim.TwoBoneIk*`, `GameReal.Ik*`, self-tests `ik_pose` / `ik_feet` | records [O], solver [I] | tru.exe's limb locks decoded (docs/GAMEPLAY.md "Animation layers and IK"): feet on object floors, hands on the hang's ledge, head look-at, second arm; the bike / wading / wall-jump records are not applied |
-| Foot placement | partial | IMPLEMENTED as the original gates it (2026-11-10) | `game::plantFeet` | `GameReal.IkFeetFollowASlopeAndStairs`, `ik_feet` | gate [O], method [I] | tru.exe locks feet only on object floors, carried or mounted (gate 0x6EFD60): on terrain stairs and slopes the feet follow the clip in the original too |
+| Foot placement | partial | IMPLEMENTED as the original gates it (2026-11-10) | `game::plantFeet` | `GameReal.IkFeetFollowASlopeAndStairs`, `ik_feet` | gate [O], method [I] | tru.exe locks feet only on object floors, carried or mounted (gate 0x6EFD60 Player_FootLocksAllowed): on terrain stairs and slopes the feet follow the clip in the original too |
 | Hand placement | partial | PARTIALLY IMPLEMENTED | root positioned so the pose's hands meet the ledge / pole (`placeOnLedge`, `attachPose`, `handsAt` for climb-up, climb-out, beam) | `LedgeGrabHangShimmyDrop` ("hand" check per GAMEPLAY.md Tests) | hand offsets from poses [O] | Whole-body offset, not per-hand; uneven ledges / moving clips not corrected |
 | Contact synchronization | partial | PARTIALLY IMPLEMENTED | `warpStep`, hurdle draw-on (`Hurdle::drawOff`) | `PoolRockGrabNotHurdle`, `CliffclimbObstaclesAndLedgeGrabs` | some [O Wine], eases [I] | — |
 | Body orientation | partial | IMPLEMENTED | yaw; swim pitch; bike roll (`Player::modelMatrix`) | `UnderwaterModelFollowsSwimPitch` | [I] | No lean on slopes / in run turns |
@@ -345,15 +345,15 @@ target sets, range / rope limits, bend rules, overhang constants.
 
 | Requirement | Classification | Status | Code | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Third-person follow camera | implemented + works | VERIFIED AGAINST ORIGINAL | W.cpp:731 `updateOrbitCamera` (port of LaraCameraRewrite 0x602690) | `CameraRestAndPitchReturn`, `CameraSwingsBehindRunningLara`, `CameraForcesIndependentOfRenderRate` | camera DTP 0x14, force sets [O]; Wine traces | Level camera records (cmd 0x12), look-target blend, moving platforms [U] (W.cpp:729) |
-| Independent camera rotation | implemented + works | VERIFIED AGAINST ORIGINAL | look input; turn-about-pivot 0x600710 | `StreamReal.YachtCameraTurnsRoundTheCabin` (GAMEPLAY.md:2394) | [O Wine] | — |
+| Third-person follow camera | implemented + works | VERIFIED AGAINST ORIGINAL | W.cpp:731 `updateOrbitCamera` (port of LaraCameraRewrite 0x602690 LaraCameraRewrite::Update) | `CameraRestAndPitchReturn`, `CameraSwingsBehindRunningLara`, `CameraForcesIndependentOfRenderRate` | camera DTP 0x14, force sets [O]; Wine traces | Level camera records (cmd 0x12), look-target blend, moving platforms [U] (W.cpp:729) |
+| Independent camera rotation | implemented + works | VERIFIED AGAINST ORIGINAL | look input; turn-about-pivot 0x600710 LaraCameraRewrite_Follow | `StreamReal.YachtCameraTurnsRoundTheCabin` (GAMEPLAY.md:2394) | [O Wine] | — |
 | Camera recentering | works but differs from original | IMPLEMENTED BUT UNVERIFIED | W.cpp:559 (snap behind her at the rest pitch) | `RecenterTurnsCameraBehindLara`, `SharedGrappleKeyRecentersWithoutTarget` | binding [O]; motion [I] | Original motion (snap or swing) not traced |
-| Camera collision | implemented + works | IMPLEMENTED | collider radius 13.91, `collision::kCameraMask`, pivot clearance 0x5EA050 | `CliffclimbCameraRecord` | [O] | — |
-| Environmental obstruction | implemented + works | IMPLEMENTED | pull-in 0x5F0810 / swing | same | [O] | — |
+| Camera collision | implemented + works | IMPLEMENTED | collider radius 13.91, `collision::kCameraMask`, pivot clearance 0x5EA050 Camera_PivotClearance | `CliffclimbCameraRecord` | [O] | — |
+| Environmental obstruction | implemented + works | IMPLEMENTED | pull-in 0x5F0810 CameraCollider_PlainPullIn / swing | same | [O] | — |
 | Camera distance | implemented + works | VERIFIED AGAINST ORIGINAL | `Mode::distance` 1264.22; hang / ladder 1896.3 | `CameraRestAndPitchReturn` | [O] | — |
 | Camera positioning | implemented + works | VERIFIED AGAINST ORIGINAL | focus records, dead zones, ease curve | same | [O] | — |
 | Camera sensitivity | partial | IMPLEMENTED BUT UNVERIFIED | `Controls::mouseScale` x 0.0025 rad / pixel; stick 2.5 rad/s | `ControlBindings`, `SticksAndMenuNavigationRebind` | [I] | Original mouse / stick rates and the slider curve [I] |
-| Camera behavior during climbing | implemented + works | VERIFIED AGAINST ORIGINAL (free climb, hang) | modes 4 / 11 [O Wine hook 0x5E8210]; ladder 10, perch 16, pillar 17, beam 3, pole 9 from the markup-type table | `CameraHangYawForceFollowsShimmy`, `CliffclimbCameraRecord`, `CameraLadderPitchesUpAfterClimbingUp` | observed [O] for 4 / 11; the others [I] (W.cpp:740) | — |
+| Camera behavior during climbing | implemented + works | VERIFIED AGAINST ORIGINAL (free climb, hang) | modes 4 / 11 [O Wine hook 0x5E8210 CameraManager_RequestMode]; ladder 10, perch 16, pillar 17, beam 3, pole 9 from the markup-type table | `CameraHangYawForceFollowsShimmy`, `CliffclimbCameraRecord`, `CameraLadderPitchesUpAfterClimbingUp` | observed [O] for 4 / 11; the others [I] (W.cpp:740) | — |
 | Camera behavior during jumping | implemented + works | VERIFIED AGAINST ORIGINAL | mode 1 (observed for jumping and falling) | `CameraRestAndPitchReturn` | [O Wine] | — |
 | Grapple camera | missing | NOT IMPLEMENTED | grapple states fall to the on-foot mode 1 (W.cpp:741 "[U]") | — | [U] | Hook 0x5E8210 while swinging / rappelling / wall running to read the mode |
 | Swimming camera | implemented + works | VERIFIED AGAINST ORIGINAL | modes 20 / 19 | `CameraSwingsBehindSwimmingLara`, `SeaCircleCameraLevelsOut` | [O Wine] | — |
@@ -368,7 +368,7 @@ target sets, range / rope limits, bend rules, overhang constants.
 | Cooperation: combat | partial | unknown (part B) | free aim = camera ray | `Combat.LockOnSelectionAndSwitch` | — | — |
 | Cooperation: motorcycle riding | works but differs from original | IMPLEMENTED BUT UNVERIFIED | raw stick (not camera-relative), camera swings behind | — | [I] | — |
 | Camera must not hide traversal surfaces | partial | IMPLEMENTED BUT UNVERIFIED | markup camera hints (`orbit_.hint`, W.cpp:926-981), per-mode yaw limits | `CliffclimbCameraRecord` | records [O] | No test per traversal spot |
-| Input: bindings, pads, rebinding, replays | implemented + works | IMPLEMENTED | `Input.cpp`, `Config.cpp:141-175` | `ControlBindings`, `SticksAndMenuNavigationRebind`, `ReplayedDeviceSessions`, `InputScriptParse` | defaults [O 0x487710] | Manual Aim action absent (Z = `switch`) |
+| Input: bindings, pads, rebinding, replays | implemented + works | IMPLEMENTED | `Input.cpp`, `Config.cpp:141-175` | `ControlBindings`, `SticksAndMenuNavigationRebind`, `ReplayedDeviceSessions`, `InputScriptParse` | defaults [O 0x487710 Input_SetDefaultBindings] | Manual Aim action absent (Z = `switch`) |
 
 ## §15 State machine
 
@@ -424,7 +424,7 @@ branch of `GrappleRappel`.
 | Motorcycle jumping | partial | IMPLEMENTED BUT UNVERIFIED (part B) | Jolt simulation + air clips | part B | — | no explicit state |
 | Motorcycle landing | partial | IMPLEMENTED BUT UNVERIFIED (part B) | same | part B | — | — |
 | Death | implemented + works | IMPLEMENTED | `State::Dead`, ragdoll | `LaraRagdollIndependentOfRenderRate`, `Combat.FallDamageDeathAndRespawn` | — | — |
-| Checkpoint recovery | implemented + works | IMPLEMENTED | World respawn (Combat.cpp / Stream.cpp), `Player::spawn` | `Combat.FallDamageDeathAndRespawn`, `Save.*` | 0x5D40C0 [O] | not a player state |
+| Checkpoint recovery | implemented + works | IMPLEMENTED | World respawn (Combat.cpp / Stream.cpp), `Player::spawn` | `Combat.FallDamageDeathAndRespawn`, `Save.*` | 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint [O] | not a player state |
 
 ### Transition handling
 
@@ -487,7 +487,7 @@ Each item: the gap, where to change the code, where the truth is.
 - **P2 Grapple jump-in and leap-off are wrong.** (a) G.cpp:306: Jump while standing roped releases the rope instead of
   jumping into the gap; (b) G.cpp:176: Jump on the wall kicks into a swing and keeps the rope, ignoring the stick;
   (c) G.cpp:318: constant stick force cannot build swing height while Forward is held; (d) inputs G.cpp:183, 378-386
-  (E + stick). Truth: PlayerSC_Grapple (0x73AB70 area), chart states S314 / S378 / S379 / S421, Wine trace of player
+  (E + stick). Truth: PlayerSC_Grapple (0x73AB70 PlayerSC_Grapple_OverhangDetected area), chart states S314 / S378 / S379 / S421, Wine trace of player
   +0x2A0 velocity on l4_pool's ring and l5_valaskjalf's wall run (`poleattach/*.sh` harness).
 - **P3 Saving grab on the wrong key and an invented trigger.** P.cpp:519-548, 2178-2189; C.cpp:133, 269-283. Truth:
   the hang group's bad-attach condition in the chart; difficulty table generalbank +0x24 (+0x14 frames); Wine: far jump
@@ -511,7 +511,7 @@ Each item: the gap, where to change the code, where the truth is.
 - **P10 Handstand pull-up (Jump held on a hang) and free hang (`ledgeu_*`).** P.cpp:2215-2233. Truth: hang group
   S439 / S530 transitions; clip names in lara.drm's animation list.
 - **P11 Manual aim + combat camera + grapple camera mode.** Config.cpp:163 (Z), Combat.cpp:1230-1250, W.cpp:752-766.
-  Truth: hook CameraManager 0x5E8210 while aiming / locked / swinging (as done for modes 1 / 4 / 11 / 19 / 20); camera
+  Truth: hook CameraManager 0x5E8210 CameraManager_RequestMode while aiming / locked / swinging (as done for modes 1 / 4 / 11 / 19 / 20); camera
   DTP 0x14 mode list.
 - **P12 Input timing layer.** `Player::tick` has press edges for jump / drop only (P.cpp:1896). Add hold time and a
   short buffer for jump / interact; prerequisite of P1, P3, P4, P5, P10.

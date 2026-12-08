@@ -1,6 +1,6 @@
 #!/bin/sh
 # One Wine session: Lara born on a chosen checkpoint at a fresh load of its unit (BUGS OU-SAV-002, docs/GAMEPLAY.md
-# "Checkpoints and respawn"). 0x5D40C0 births her on the intro whose id is in the player's level data (*0xC59264 +0x90,
+# "Checkpoints and respawn"). 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint births her on the intro whose id is in the player's level data (*0xC59264 g_GameState +0x90,
 # or +0x114 when the short at +0x1F4 is set); with the id written there before `wmem goto` (and kept there while the
 # unit loads), the load births her on that checkpoint. `ref rec` runs from the goto on (it re-reads the player every
 # sample), so OUT/<tag>-rec.txt covers the birth and the first REC_MS ms; NOGOD=1 leaves her health alone (bites).

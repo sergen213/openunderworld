@@ -21,7 +21,7 @@ Other timer users. None of them feed the game clock:
 
 | API | Users |
 |---|---|
-| `QueryPerformanceCounter` | the `TIMER_*` functions above; bfx library stopwatches 0x428600 bfx_Stopwatch_Start/0x428630 bfx_Stopwatch_Stop/0x428660 bfx_Stopwatch_GetMicroseconds and 0x42A890 bfx_StepWorldTimed, 0x42E990, 0x42EA20, 0x42F900 (bfx code range, profiling [INF]); 0x4869F0 Stopwatch_ReadAndReset/0x4885F0 (stopwatch-like accumulator [?]); CRT `__security_init_cookie` |
+| `QueryPerformanceCounter` | the `TIMER_*` functions above; bfx library stopwatches 0x428600 bfx_Stopwatch_Start/0x428630 bfx_Stopwatch_Stop/0x428660 bfx_Stopwatch_GetMicroseconds and 0x42A890 bfx_StepWorldTimed, 0x42E990 bfx_AddResource, 0x42EA20 bfx_RemoveResource, 0x42F900 bfx_RenderDebugFrame (bfx code range, profiling [INF]); 0x4869F0 Stopwatch_ReadAndReset/0x4885F0 (stopwatch-like accumulator [?]); CRT `__security_init_cookie` |
 | `timeGetTime` | only 0x7CE8D7 FMOD_OS_Time_GetUs (QPC with `timeGetTime` fallback) and 0x7CE92E FMOD_OS_Time_GetMs, both inside the statically linked FMOD Ex code range [INF from RTTI `FMOD::*` around 0x7C0000–0x810000] |
 | `GetTickCount` | 0x4825E0 Input_PollControllerConnections (called every frame from `MainG2_PlatformUpdate`) [?], 0x77FE50 HUD_UpdateTickCountdown/0x77FEA0 Timer_GetRemainingSeconds_guess/0x77FEF0 GlobalData_FormatCountdownText/0x780160 TextInput_ProcessKeys [?], CRT cookie |
 | `TIMER_GetTimeMilliseconds` | 0x483520 StickRateFilter_Update, 0x4CCDB0 UIPopupMgr_Show, 0x4CCF20 UIPopupMgr_UpdateTimeouts_guess, 0x59A800 Object_SetTimeSecondsWrapped, 0x789000 Chart_InitGlobals [?], and the level-load waits 0x5DE040 GAMELOOP_LoadLevelAndWait/0x5DE480 GAMELOOP_LevelLoadWait (`Sleep(5)` polling loops, e.g. the `ShaderUsage_l%d.bin` load) |
@@ -39,12 +39,12 @@ Other timer users. None of them feed the game clock:
 
 ```
 GAMELOOP_Frame 0x5DFFE0:
-  0x483810, 0x78BCC0, 0x5D4520     // not render code; roles not decoded [INF m]
+  0x483810 GAMELOOP_UpdateInputFilters, 0x78BCC0, 0x5D4520 GAMELOOP_UpdateUnitsAndInstances     // not render code; roles not decoded [INF m]
   GAMELOOP_Process(gameTracker)    // simulate with timeMult computed at the end of the previous frame
   STREAM_PollLoadQueue
   GAMELOOP_DrawFrame               // build + submit the frame; ends in Font_Flush 0x5C5A30 = the frame end (EndScene,
                                    // 2-D scene, EndFrame / Present path), not just a font flush
-  0x5C1B50, 0x5B8FC0               // not render code; roles not decoded [INF m]
+  0x5C1B50 StreamTracker_FindLoadedUnit, 0x5B8FC0 Stream_UpdateStreamingSet               // not render code; roles not decoded [INF m]
   GAMELOOP_UpdateTime              // measure, produce timeMult for the NEXT frame
   gameTracker+0x24++               // frame counter
 ```
@@ -116,7 +116,7 @@ Consequences [OBS → INF]:
 * Instances: `0x5B6DC0` INSTANCE_PreProcessAll (pre-update) and `0x5B3090` INSTANCE_ProcessAll walk `g_instanceList` 0xD98D54.
   * Before each instance's process callback (instance+0x118 processFunc) they reset `timeMult` from the saved +0x110 copy. The callback can rescale it per instance: 0x454550 CinePlayer_ApplyTimeScale multiplies by a factor, 0x45E100 Instance_ProcessHalfSpeedSubsteps sets 0.5, 0x752C50 InAirAnimTarget::Update clamps. This is per-object time dilation.
   * `timeMult*4096` is refreshed for each instance.
-* `MainG2_PlatformUpdate` 0x47AFD0 gets `timeMultUnscaled`. Sound/stream updaters 0x5904D0 Sound_DrainPendingQueue_guess/0x5954D0 Sound_Update receive `arg/30` seconds; 0x5790B0 receives `timeMult/30`.
+* `MainG2_PlatformUpdate` 0x47AFD0 gets `timeMultUnscaled`. Sound/stream updaters 0x5904D0 Sound_DrainPendingQueue_guess/0x5954D0 Sound_Update receive `arg/30` seconds; 0x5790B0 ScriptManager::Update receives `timeMult/30`.
 
 Physics step 0x492B80 PHYSICS_StepWorld → 0x4F1900 PHYSICS_StepWorldThunk → 0x4F0AB0 MultibodySystem_Step → 0x4F0800 MultibodySystem_SolveIslands:
 
