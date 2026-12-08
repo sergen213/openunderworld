@@ -1,0 +1,99 @@
+address,name,confidence,evidence
+# Names for tru.exe functions cited by src/game/chart/Ledge.cpp and Ground.cpp that had none (batch 20, Names20LedgeGround).
+# Evidence: zword decompile with assume_entry (these are table-reached callbacks Ghidra did not index), debug strings, disassembly.
+0x7145d0,Player_HasStandingClearance,medium,zword decompile (assume_entry): calls 0x7144B0, tests a result flag; role Ground.cpp:324 (cur = !0x7145D0, low ceiling = any hit of the standing-height line query)
+0x72f1c0,PSCCF_HurdleClass,medium,zword decompile (assume_entry): negate tail (0x782130) only; role Ledge.cpp:339 (cond 0x1D1: group 470, value == hurdle class player +0x6C)
+0x72faf0,PSCCF_ComboMove,medium,zword decompile (assume_entry): forwards cond + agent comboHistory to 0x72F730 PSCCF_ComboMoveMatch; Ground.cpp:366 (cond 0x1E0)
+0x72fc40,PSCAF_RecordJumpRefHeight_Reenter,medium,zword decompile (assume_entry): tests bool property 0x235 (565), records fall start z / grab offset from +0xC94 attached markup; Ground.cpp:868 (action 515 reentry)
+0x740d10,PSCAF_FlexMarkupSag_Enter,medium,zword decompile (assume_entry): reads +0xC94 attached markup, 0x730BC0 flex test; Ground.cpp:773 (action 415 entry, sibling of PSCAF_FlexMarkupSag_Exit 0x740F70)
+0x752220,PSCCF_CanSprint,high,string '--- CanSprint unhandled condition (%d) ---'; calls 0x74FD70 SprintStamina_CanSprint; Ground.cpp:573 (cond 0x205)
+0x754f60,PSCAF_ClearAnimBlend_Exit,medium,zword decompile (assume_entry): three stores only (agent +0x8C/+0x90 blend params = 0); exit slot of actions 201 and 205, Ground.cpp:597 / Ledge.cpp:1208
+0x7597e0,WallJump_ProbeIsJumpable,high,zword decompile (assume_entry): pushes its argument, calls 0x7594C0 WallJump_Probe, returns result == 2; called by 0x7633E0 PSCCF_WallJumpAttach (Ground.cpp:529)
+0x759850,JumpCandidateSlot_PassesProbe_guess,low,zword decompile (assume_entry): 0 when slot empty or 0x5BE2F0 MarkupBox_IsEnabled fails, then an x87 compare returning 0/1; role Ground.cpp:460 (cond 0x1EF: candidate slot test that turns class 2 into 0 and 9 into 7)
+0x75b3e0,PSCAF_TurnToStickOnAttach_TurnFlag_guess,low,disassembly 0x75B3E0: bl = 0; 0x433D10 AnimSection_IsTransitioning on the root anim section (+0x280 +0x14), then property 0x25A lookup; result stored to player +0x23C turnFlag by 0x75B720 PSCAF_TurnToStickOnAttach_Enter (Ledge.cpp:1722). Replaces Ledge_TurnToStick_unk_75B3E0
+0x75b720,PSCAF_TurnToStickOnAttach_Enter,medium,zword decompile (assume_entry): +0xED4 attachSurfaceClass == 0 -> 0x6ED910 PlayerTurn_SetMode(0) else mode 0xE + 0x75B330 rate + 0x75B3E0 turn flag into +0x23C; Ledge.cpp:1720 (action 613 entry)
+0x75bc20,PSCAF_PoleBeamTurnTarget_Exit,high,zword decompile (assume_entry): +0xC94 markup, property 0x25E, type 0x23 value 0x1E1 -> stub, 0x1E3 -> 0x75BB50 Ledge_TurnToJumpExitSetYaw, else 0x732B90 BeamController_SnapYawAndFlip; Ledge.cpp:1643 (action 611 exit)
+0x75c540,PSCAF_AnalogLocomotionVelocity_UpdateThunk,high,disassembly: jmp 0x755A00 PSCAF_AnalogLocomotionVelocity_Update; Ground.cpp:890 (action 502 update slot)
+0x75c620,PSCAF_SlideSpeedController_UpdateThunk,high,disassembly: jmp 0x73FFC0 PlayerSC_Slide_Update; Ground.cpp:890 (action 508 slot)
+0x75c790,PSCAF_ResolveIKTargetBone_Enter_guess,low,zword decompile (assume_entry): reads state property 0xD5, resolves a bone/instance (types 0x21 ...) via 0x4D0D50; Ground.cpp:888 (action 220 first slot, enter vs update order unproven)
+0x75ca20,PSCAF_ResolveIKTargetBone_Update_guess,low,zword decompile (assume_entry): compares +0x4E0 with the inventory slot value (player+0x500)+0x144, posts message 0x9B via INSTANCE_Post when changed; Ground.cpp:888 (action 220 second slot)
+0x75cda0,PSCAF_RunLeanToStick_Enter,high,zword decompile (assume_entry): empty body (agent +0x7C = 0 stored via unmodeled mov); Ground.cpp:647 (action 221 entry, sibling of PSCAF_RunLeanToStick_Update 0x75CDB0)
+0x75cf30,PSCAF_RunLeanToStick_Exit,high,zword decompile (assume_entry): if player +0xF18 lean controller then 0x445A50 LeanController_SetTarget; Ground.cpp:650 (action 221 exit)
+0x75cf60,PSCAF_TorsoTwistTowardHeading_Enter,high,zword decompile (assume_entry): removes the type-0xE bone controllers of player +0x198/+0x19C/+0x1A8 (0x437160 AnimComponent_RemoveBoneController); Ground.cpp:669 (action 222 entry)
+0x75cfd0,PSCAF_TorsoTwistTowardHeading_Exit,high,zword decompile (assume_entry): +0x7DC = 0, releases the type-0xE bone controllers (0x448710); Ground.cpp:674 (action 222 exit)
+0x75d600,PSCAF_BeamBalanceSteerBlend_Enter,high,zword decompile (assume_entry): 0x72A5F0 BeamController_InitFacing then 0x743900 BeamController_BalanceSteer(init=1); Ledge.cpp:1207 (action 205 enter)
+0x75d630,PSCAF_BeamDirectionTrack_Update,high,zword decompile (assume_entry): single call 0x72A8F0 BeamController_TrackDirection; Ledge.cpp:1522 (action 303 update)
+0x75d9c0,PSCAF_MarkupContactProbeFlags_Exit,high,zword decompile (assume_entry): agent +0xF0 &= 0xFFFFFFC0; Ledge.cpp:1534 (action 404 exit)
+0x75dbc0,PSCAF_MarkupAttachFrame_PreEnter,high,zword decompile (assume_entry): property bool 414 -> 0x75D8D0 PSCAF_ClassifyAttachSurface; Ground.cpp:951 (action 420 PreAnimEntry)
+0x75dc00,PSCAF_DetachMarkupOnExit_Exit,high,zword decompile (assume_entry): +0xC94 attached markup -> 0x4B0C30 NtMarkup_FireOnDetach, +0xEA0 = markup, +0xC94 = 0; Ground.cpp:730 (action 407 exit)
+0x75e3a0,PSCAF_PoleControlFrame_Enter,medium,zword decompile (assume_entry): tail call 0x733170 PSCAF_PushMarkupYawConstraint; Ground.cpp:881 (action 571 entry)
+0x75e3c0,PSCAF_PoleControlFrame_Update,medium,zword decompile (assume_entry): tail call 0x744560 PSCAF_YawConstraint_UpdateAttached_guess; Ground.cpp:881 (action 571 process)
+0x75e3e0,PSCAF_PoleControlFrame_Exit,medium,zword decompile (assume_entry): tail call 0x72B1B0; Ground.cpp:881 (action 571 exit)
+0x75e590,PSCAF_GrabHelperObject_PreEnter,high,zword decompile (assume_entry): jump target (+0xA64) owner object (+0x24) flag bit 0 of +0x50 -> player +0xEE8 = 1; Ground.cpp:744 (action 411 PreAnimEntry)
+0x75e5c0,PSCAF_GrabHelperObject_Enter,high,zword decompile (assume_entry): +0xEE8 != 1 -> agent +0x340 = 0, +0xEEC = 0; else helper object born (0x6E7740 / 0x6E6810); Ground.cpp:745 (action 411 entry)
+0x75e6c0,PSCAF_GrabHelperObject_Reenter,high,zword decompile (assume_entry): same body as the entry but only when +0xEE8 == 1; Ground.cpp:745 (action 411 reentry)
+0x75e6e0,PSCAF_GrabHelperObject_Exit,high,zword decompile (assume_entry): 0x70CDE0 Player_ReleaseHelperObject, +0xEEC = 0, +0xC94 markup flag test with 0x733F60 Markup_IsLevelEnough; Ground.cpp:747 (action 411 exit)
+0x75e8b0,PSCAF_BalanceWobble_Reenter,high,zword decompile (assume_entry): single call 0x72A510 BalanceWobble_Reenter; Ledge.cpp:1275 (action 301 reenter)
+0x75e930,PSCAF_GearAttachmentVisibility_Apply_guess,low,zword decompile (assume_entry): loops player +0xF30 gear list (0x443A50), then property type 0x18 lookup in +0xF34 table; Ground.cpp:889 (action 323 slot, which slot unproven)
+0x75eeb0,PSCAF_LookAtAttachPoint_Exit,high,zword decompile (assume_entry): single call 0x5B3750 INSTANCE_Post (message 0x69); Ground.cpp:820 (action 425 exit)
+0x75f550,PSCAF_AlignToTargetOverAnim_Enter,high,zword decompile (assume_entry): tail call 0x75F470 PSCAF_AlignToTarget_StartAlign; Ground.cpp:713 (action 231 entry)
+0x75f9e0,PSCAF_ClearJumpTarget_PreEnter,high,zword decompile (assume_entry): clears player +0xA64 / +0xA6C / u16 +0xAC0 (same stores as 0x707500 Player_ClearJumpTarget); Ground.cpp:874 (action 517 PreAnimEntry)
+0x7607c0,PSCCF_Button,high,string '--- PSCCF_Button %d unhandled condition (%d) ---'; Generic.cpp conds 0x65..0x6E forward here
+0x760a70,PSCCF_ButtonSprint,medium,zword decompile (assume_entry): forwards to 0x7607C0 PSCCF_Button; cond 0x67 = input action 42 (Sprint), Generic.cpp:21-30
+0x760b30,PSCCF_ButtonAction79_guess,low,zword decompile (assume_entry): forwards to 0x7607C0 PSCCF_Button; cond 0x6E = input action 79, Generic.cpp:21-30 (action's meaning unnamed)
+0x760c40,PSCCF_ActionPressedThisFrame_9E_guess,low,zword decompile (assume_entry): 0x7820E0 ChartCond_GetValueInt then per-action flag tests with negate tail; Generic.cpp:50-60 (cond 0x9E = down && edge)
+0x760e60,PSCCF_ButtonPressedWithinFrames,medium,zword decompile (assume_entry): cond 0x9C/0x9D, reads state float property 0x3DF (991), frames since press; Ground.cpp:114
+0x760fb0,PSCCF_FootSupport,high,string '--- PSCCF_FootSupport %d unhandled condition (%d) ---'; calls 0x6EB630 Player_GetSupportFoot; Ground.cpp:545 (cond 0x12D)
+0x761520,PSCCF_MoveDirLeftOrRightStick,medium,zword decompile (assume_entry): 0x431D70 Math_WrapAnglePi then 0x7868F0 PSCCF_MoveDirLeftOrRight; Ground.cpp:200 (cond 0x194)
+0x761840,PSCCF_MoveDirJumpTarget,medium,zword decompile (assume_entry): needs jump target (+0xA64), 0x6EBA90 PlayerInput_GetControlYaw, 0x49F030 heading to +0x9F0 jumpTargetPoint, then 0x785FB0 classify; Ledge.cpp:313 (cond 0x19B)
+0x762250,PSCCF_Markup_Type,medium,zword decompile (assume_entry): caches per update, 0x5BE2F0 then class test of +0xC94 attached markup via 0x782810 SCCondTest_MarkupType; Ledge.cpp:386 (cond 0x263); sibling strings PSCCF_Markup_Modifier / _LookaheadResult / _ClearanceResult
+0x7622d0,PSCCF_Markup_Modifier,high,string '--- PSCCF_Markup_Modifier %d unhandled condition (%d) ---'; Ledge.cpp:389 (cond 0x26C, entered through 0x7623E0)
+0x7623e0,PSCCF_Markup_ModifierThunk,high,zword decompile (assume_entry): single call 0x7622D0 PSCCF_Markup_Modifier; Ledge.cpp:389 (cond 0x26C slot)
+0x7626b0,PSCCF_Markup_LookaheadResult,high,string '--- PSCCF_Markup_LookaheadResult %d unhandled condition (%d) ---'; reads agent +0xF0; Ledge.cpp:405 (cond 0x280)
+0x762880,PSCCF_Markup_LookaheadDist,medium,zword decompile (assume_entry): 0x814D20 ftol of agent +0xF4, compare via cond value; Ledge.cpp:417 (cond 0x281)
+0x762920,PSCCF_Markup_LookaheadDist2,medium,zword decompile (assume_entry): same as 0x762880 with agent +0xF8; Ledge.cpp:417 (cond 0x284)
+0x7629c0,PSCCF_Markup_ClearanceResult,high,string '--- PSCCF_Markup_ClearanceResult %d unhandled condition (%d) ---'; reads player +0xEDC; Ledge.cpp:425 (cond 0x28A)
+0x762b10,PSCCF_JumpQueryEquals,medium,zword decompile (assume_entry): forwards to 0x782B40 SCCond_CompareInt mode 0 with (s16) player +0xA84; Ground.cpp:87 (cond 0xA)
+0x762b40,PSCCF_LowCeiling,high,string '--- PSCCF_LowCeiling %d unhandled condition (%d) ---'; cond 0x1F7, calls 0x7145D0; Ground.cpp:324
+0x762ce0,PSCCF_StateBoolProp2200_Callback,medium,zword decompile (assume_entry): 0x6EEF00 Chart_GetCurrentStateBoolProp(0x898, &b, 2) returning the bool; Ground.cpp:587
+0x762d00,PSCCF_StateBoolProp2200,medium,zword decompile (assume_entry): forwards to 0x782D70 SCCondTest_DeferStatusCheck with callback 0x762CE0; Ground.cpp:587 (cond 0x214)
+0x7633e0,PSCCF_WallJumpAttach,high,string '--- PSCCF_WallJumpAttach unhandled condition (%d) ---'; cond 0x203; Ground.cpp:529
+0x7635f0,PSCCF_OnStairs,high,string '--- PSCCF_OnStairsunhandled condition (%d) ---'; cond 0x208; Ground.cpp:484
+0x763670,PSCCF_OnSlopeSlide,high,string '--- PSCCF_OnSlopeSlide unhandled condition (%d) ---'; cond 0x1FD; Ground.cpp:506
+0x763740,PSCCF_IsWallSlide,high,string '--- PSCCF_IsWallSlide unhandled condition (%d) ---'; cond 0x206; Ground.cpp:563
+0x763830,PSCCF_IsInCheatMode,high,string '--- PSCCF_IsInCheatMode unhandled condition (%d) ---'; cond 0x207; Ground.cpp:584
+0x763c50,PSCCF_InCombatMode,high,string '--- PSCCF_InCombatMode %d unhandled condition (%d) ---'; cond 0x1FA; Ground.cpp:344
+0x763d70,PSCCF_UsingGear,high,string '--- PSCCF_UsingGear %d unhandled condition (%d) ---'; cond 0x1FB; Ground.cpp:353
+0x7641d0,PSCCF_Markup_DropDownQuery_guess,low,zword decompile (assume_entry): two negate tails (0x782130), cond 0x264; role Ledge.cpp:1771 (type-27 drop-down markup query 0x7296C0 Player_MarkupSearch)
+0x764270,PSCCF_StickDirectionClass,medium,zword decompile (assume_entry): caches (g_PlayerControl +0xB0) +0x24 directionClass per update, values 450..454; Ledge.cpp:288 (cond 0x195)
+0x764940,PSCCF_AgentFlag345_guess,low,zword decompile (assume_entry): negate tails around agent byte +0x345; Ground.cpp:496 (cond 0x1FC)
+0x764b80,PSCCF_TimeSinceMarker,medium,zword decompile (assume_entry): 0x814D20 ftol(agent +0x504 - +0x78) compared via cond value; Ground.cpp:95 (cond 0x16)
+0x764be0,PSCCF_AgentFloat374_guess,low,zword decompile (assume_entry): 0x814D20 ftol of agent +0x374 compared via cond value; Ledge.cpp:162 (cond 0x15; writer unknown)
+0x764c30,PSCCF_AgentFlag3BD_guess,low,zword decompile (assume_entry): caches agent byte +0x3BD per update; Ledge.cpp:348 (cond 0x200)
+0x764d40,PSCCF_HurdleAttached,medium,zword decompile (assume_entry): agent byte +0x3E4 with negate handling; Ledge.cpp:342 (cond 0x1FF)
+0x764e00,PSCCF_MoveSweepValue_1EF_guess,low,zword decompile (assume_entry): 0x784BC0 ChartState_GetPropertyBool, then 0x5B36F0 INSTANCE_Query with message 0x175 on the sweep record; Ground.cpp:418 (cond 0x1EF)
+0x764fd0,PSCCF_MoveSweepValue_1EA_guess,low,zword decompile (assume_entry): same shape as 0x764E00; Ground.cpp:418 (cond 0x1EA)
+0x7651e0,PSCCF_MoveSweepValue_1E5_guess,low,zword decompile (assume_entry): player +0x31C moveSweepRecord test, property 0x1E6 branch; Ground.cpp:418 (cond 0x1E5)
+0x7652b0,PSCCF_StateBoolPropSwitch_Callback,medium,zword decompile (assume_entry): switch on property id 0x3E9.. else 0x786E50 ChartState_GetBoolProperty; Ledge.cpp:446 (cond 0x3EB callback)
+0x765380,PSCCF_StateBoolProp1003,medium,zword decompile (assume_entry): forwards to 0x782D70 SCCondTest_DeferStatusCheck with callback 0x7652B0; Ledge.cpp:446 (cond 0x3EB)
+0x765f10,PSCCF_StateBoolProp1705_Callback,high,zword decompile (assume_entry): 0x6EEF00 Chart_GetCurrentStateBoolProp(0x6A9, &b, 2), absent = true; Ledge.cpp:371
+0x765f40,PSCCF_StateBoolProp1705,medium,zword decompile (assume_entry): forwards to 0x782D70 SCCondTest_DeferStatusCheck with callback 0x765F10; Ledge.cpp:371 (cond 0x213)
+0x766ec0,Player_SetSearchProfileFromProperty,medium,zword decompile (assume_entry): property id 0x222 stores the value to player +0xC90 else +0xB00 (when value > 0); Ground.cpp:790 (properties 541 / 546)
+0x76b350,PSCAF_TurnToJumpHeading_Reenter,medium,zword decompile (assume_entry): x87 compare then 0x433D10 AnimSection_IsTransitioning path; Ledge.cpp:1623 (action 606 reentry)
+0x76bc70,PSCAF_PoleBeamTurnTarget_Enter,high,zword decompile (assume_entry): +0xC94 markup, property type 0x23 value 0x1E1..0x1E5 switch; Ledge.cpp:1643 (action 611 enter)
+0x76d210,PSCAF_AttachToMarkupFrame_Update,high,zword decompile (assume_entry): tail call 0x76D010 PlayerChart_MarkupAttachInit; Ground.cpp:996 (action 402 process)
+0x76d240,PSCAF_JumpTargetOrientAndTrack_Update,medium,zword decompile (assume_entry): tail call 0x76D010 PlayerChart_MarkupAttachInit; Ground.cpp:889 (action 403 slot)
+0x76d470,PSCAF_AttachToMarkupFrame_Enter,high,zword decompile (assume_entry): tail call 0x76D270 Player_ComputeMarkupAttachFrame; Ground.cpp:996 (action 402 entry)
+0x76d4a0,PSCAF_JumpTargetOrientAndTrack_Enter,medium,zword decompile (assume_entry): tail call 0x76D270 Player_ComputeMarkupAttachFrame; Ground.cpp:889 (action 403 slot)
+0x76db40,PSCAF_GrabHelperObject_Update,medium,zword decompile (assume_entry): needs +0xC94 markup, flag 0x1000000 flexible markup branch with agent +0x340 / +0x345; Ground.cpp:748 (action 411 process)
+0x76ec80,PSCCF_MarkupAngleJumpTarget,medium,zword decompile (assume_entry): calls 0x76EB10 PSCCF_MarkupAngleCommon with jump target mode; Ledge.cpp:323 (cond 0x19C)
+0x770eb0,PSCAF_MarkupContactProbeFlags_Enter,high,zword decompile (assume_entry): agent +0xF0 &= 0xFFFFFFC0 then the same probe as 0x770BA0; Ledge.cpp:1534 (action 404 entry)
+0x7712a0,PSCAF_MarkupAttachFrame_Enter,high,zword decompile (assume_entry): 0x781D80 Agent_SetFrameCallback(0x770ED0 PSCAF_MarkupAttachFrameCallback), property 414 branch; Ground.cpp:955 (action 420 entry)
+0x771320,PSCAF_MarkupAttachFrame_Reenter,high,zword decompile (assume_entry): single call 0x781D80 Agent_SetFrameCallback; Ground.cpp:956 (action 420 reentry)
+0x771330,PSCAF_MarkupAttachFrame_Exit,high,zword decompile (assume_entry): property 414 -> 0x770AD0 PSCAF_AttachedMarkupClimbMode_Exit, agent +0xF0 &= ~0x3F; Ground.cpp:986 (action 420 exit)
+0x7715e0,PSCAF_PromoteSecondarySearch_PreEnter,high,zword decompile (assume_entry): single call 0x6FD900 JumpTargetSearch_Copy; Ledge.cpp:1565 (action 514 preenter)
+0x782810,SCCondTest_MarkupType,high,string '--- SCCondTest_MarkupType unhandled condition (%d) ---' referenced by this function; Ledge.cpp:124
+0x782d70,SCCondTest_DeferStatusCheck,high,string '--- SCCondTest_DeferStatusCheck unhandled condition (%d) ---'; Ledge.cpp:56
+0x783950,SCCond_AnimFrameCompare,medium,zword decompile (assume_entry): 0xD5 round(anim time/100) >= value, 0xD6 <=; Ledge.cpp:186 / Ground.cpp:128
+0x783b70,SCCond_StateTimeAtLeast,medium,zword decompile (assume_entry): 0x814D20 ftol(state time +0x508) cached per update, compared via cond value; Generic.cpp:18 (cond 0x14)
+0x7840b0,SCCond_AnimBlendParamAtLeast,medium,zword decompile (assume_entry): switch on id 0xD0..0xD3 over anim section blend params +0x8C/+0x90; Ledge.cpp:180
