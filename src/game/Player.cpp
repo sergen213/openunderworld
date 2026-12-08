@@ -734,14 +734,33 @@ bool Player::standable(vec3 p, const collision::Hit& g) const {
 // leaves a deeper overlap than it removed (a gap narrower than the capsule: she stays as she was) and a result with no
 // standable floor under it (it never pushes her off an edge).
 constexpr float kDepenetrateSlop = 0.5f;
-vec3 Player::depenetrate(vec3 pos, float bottom) const {
+constexpr float kProxyBottom = 141.6f; // the proxy capsule's lowest point above her feet (centre 315.4 - cylinder 189.63 / 2 - radius 79.01), docs/formats/PHYSICS.md
+// The proxy's shape in the chart states Wine measured (w2/Sweep19Collision, hang_jump_right / _back / hang_grab: instance +0x288 +0x65C radius,
+// +0x660 cylinder, +0x670 offset, steady values; 0x490E60 PlayerProxy_Resize moves them 10 / 20 / 10 units a 60 Hz tick toward the state's
+// target, which is not modelled). The capsule's centre is the root + 315.4 up + this offset (0x5B64F0 sets the target from the instance
+// position; local y is backwards). The state's own record that sets the target (0x6F1270 Player_SetHairPhysicsParams' block) is not decoded [U].
+struct ProxyShape { float radius, bottom, top, fwd; };
+static std::optional<ProxyShape> proxyShape(int chartState) {
+    switch (chartState) {
+    case 256: case 260: case 294: case 507: return ProxyShape{30.0f, 171.1f, 499.7f, 47.4f}; // the hang leap: cylinder 268.6, offset (0, -47.4, 20)
+    case 1033: return ProxyShape{50.0f, 190.4f, 440.4f, 47.4f};                               // the fall after it: cylinder 150, offset (0, -47.4, 0)
+    default: return std::nullopt; // stand 79.01 / 189.63 / 0 (the default); hang S435 / S445 / S450 / S457 40 / 316.1 / (0, 31.6, -47.4) not ported
+    }
+}
+
+vec3 Player::depenetrate(vec3 pos, float bottom, bool needFloor, int chartState) const {
+    const auto shape = proxyShape(chartState);
+    // The contact plane sits 2.0 inside the capsule (0x4954C0: depth = n . p - d - 2.0): Wine rests at radius + offset - 2.
+    const float R = shape ? shape->radius - 2.0f : t_.radius;
+    const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
+    if (shape) bottom = shape->bottom;
     // Depth of the capsule at `p`'s deepest pushable overlap (0: none) and its push-out.
     const auto deepest = [&](vec3 p, vec3& push) {
-        const vec3 a = p + vec3(0, 0, bottom + t_.radius), b = p + vec3(0, 0, capHeight() - t_.radius);
+        const vec3 a = p + shift + vec3(0, 0, bottom + R), b = p + shift + vec3(0, 0, (shape ? shape->top : capHeight()) - R);
         float depth = 0;
         push = vec3(0);
-        for (const auto& h : col_.overlapCapsule(a, b, t_.radius)) {
-            const float over = t_.radius - h.t;
+        for (const auto& h : col_.overlapCapsule(a, b, R)) {
+            const float over = R - h.t;
             // only faces whose front her axis is on: a face she is behind (inside an open-backed shell, under the
             // beam) is not pushed out of, as the one-sided sweep let her pass it
             if (h.dynamic >= 0 || over < kDepenetrateSlop || over <= depth || glm::dot(col_.faceNormal(h.face), h.normal) <= 0) continue;
@@ -764,6 +783,7 @@ vec3 Player::depenetrate(vec3 pos, float bottom) const {
         p += push, push = next, depth = d;
     }
     if (p == pos) return pos;
+    if (!needFloor) return p;
     const auto g = col_.groundProbe(p + vec3(0, 0, t_.stepUp), t_.stepUp + t_.stepDown);
     return g && standable(p, *g) ? p : pos;
 }
@@ -3463,6 +3483,12 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         if (g == State::Idle || g == State::Walk || g == State::Run || g == State::Stop || g == State::Turn || g == State::Land ||
             g == State::Crouch)
             s_.pos = depenetrate(s_.pos, t_.stepUp);
+        // The proxy resolves against the world in every state (0x4954C0 PhysProxy_ResolveMovement runs for Lara whenever its
+        // collision is on, +0x72C clear: only cinematics, her death ragdoll, carrying and rappelling switch it off, callers of
+        // 0x48CCF0 PhysProxy_DisableCollision [O-decomp]); in the air the capsule is the standing proxy, its bottom 141.6 up,
+        // and there is no floor under her to keep [I: Wine measured the push on the ground only].
+        else if (g == State::Jump || g == State::Fall || g == State::HangJump || g == State::WallJump)
+            s_.pos = depenetrate(s_.pos, kProxyBottom, false);
     }
     if (s_.state != State::Hang) s_.pullWait = -1;
     if (s_.state != State::Hang && s_.state != State::Shimmy && s_.state != State::Ladder) s_.fastAgain = false;
@@ -5063,6 +5089,7 @@ void Player::drive(const DriveStep& d, float dt) {
         break;
     }
     case DriveStep::Motion::Air: {
+        s_.pos = depenetrate(s_.pos, kProxyBottom, false, d.chartState); // the proxy's resolve runs in every state (Player::tick)
         // tru.exe integrator 0x5DB370 Instance_IntegrateVelocity (airMove's); a floor stops the descent (the chart's landing comes from its ground
         // check, event 455). A wall or overhang the capsule meets moves only her position: the flight's velocity keeps
         // pushing into it, so she slides along a leaning face [O-runtime: Wine jh_stick_jump_rebound ticks 90..105, vx
@@ -5072,8 +5099,14 @@ void Player::drive(const DriveStep& d, float dt) {
         s_.vel.z -= t_.gravity * dt;
         vec3 p = s_.pos;
         driveLanded_ = false;
+        // the proxy's shape in this chart state (proxyShape): the walls stop it at radius + offset - 2 (Wine hang_jump_right S294: root 76.2 off
+        // the wall at its end); the floor is the final ground probe's (the capsule's bottom is up in the air)
+        const auto shape = proxyShape(d.chartState);
+        const float R = shape ? shape->radius - 2.0f : t_.radius;
+        const vec3 shift = shape ? vec3(xy(forward()) * shape->fwd, 0) : vec3(0);
         for (int iter = 0; iter < 4 && glm::dot(dd, dd) > 1e-8f; ++iter) {
-            const auto hit = col_.sweepCapsule(p + vec3(0, 0, t_.radius), p + vec3(0, 0, capHeight() - t_.radius), t_.radius, dd);
+            const auto hit = col_.sweepCapsule(p + shift + vec3(0, 0, shape ? shape->bottom + R : t_.radius),
+                                               p + shift + vec3(0, 0, (shape ? shape->top : capHeight()) - R), R, dd);
             if (!hit || (hit->t == 0 && glm::dot(dd, hit->normal) >= 0)) { p += dd; break; }
             const vec3 n = hit->normal;
             p += dd * hit->t + n * kSkin;

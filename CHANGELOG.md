@@ -10,6 +10,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
   lara.drm profile 27, run along the stick) instead of an invented fan. A straight Left or Right no longer reaches for the hold
   up-left or up-right; a diagonal stick finds the diagonal holds of the grid, as tru.exe does (hold 11 stays put on Up or Right alone and
   goes to hold 38 on Up + Right). The hold straight above or below still uses a plain line along the stick (a guess, labelled in the code).
+- Fixed: a jump or fall that starts a tick inside a wall (a take-off clip carrying Lara into it) now puts her back out of it in that
+  tick, as the original's physics capsule does in every state (it only did on the ground before). In the chart drive a hang jump into a wall now stops 76 units off it (Wine 76.2; it was 79) and the fall after it rests 95 off it. Known gap: the original also changes the capsule's size and
+  offset with each chart state (measured: standing 79, hanging 40, hang-jump flight 30, the fall after it 50); only the hang leap and the fall after a hang jump are ported (chart drive only), the other states and the size ramp between them are not (their source records are not decoded).
 
 ## [0.68.0] - 2026-12-07
 

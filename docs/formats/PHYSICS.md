@@ -370,6 +370,26 @@ root crosses the riser line, at unchanged run speed; the 121-unit hearth edge st
 normal z 0.45 she slides at g sin(theta). So the original is "a floating capsule that walls push sideways + the floor
 height under the root", which is the sweep mover's scheme (capsule bottom lifted by `stepUp` 110, ground ray).
 
+### The proxy's resolve and its per-state shape (measured 2026-12-07, Sweep19Collision)
+
+- 0x4954C0 PhysProxy_ResolveMovement [O-decomp] runs for the player's proxy whenever its collision is on (+0x72C clear); only
+  cinematics, the death ragdoll, carrying (0x6F1070) and rappelling switch it off (callers of 0x48CCF0 PhysProxy_DisableCollision).
+  It is not a Havok character proxy: 0x491330 PhysProxy_DriveToTarget sets the body's three joint motors to (target +0x640 - body) / dt,
+  and 0x4954C0 then (up to twice) collects contacts at the body (Physics_CollectContactRecords, at most 20, planes n, offset d - 2.0),
+  solves the displacement against them by 100 projected Gauss-Seidel passes (a static plane's impulse is unbounded, a dynamic one's is
+  capped at 500), re-checks the move with COLLIDE_RayQuery segments (pulled back by half the shape's bounding radius, up to 20 times),
+  and clips the velocity by the contacts whose depth is <= 0. The instance position is the target (0x5B64F0 copies it each frame).
+- The capsule is not constant. Wine, chart trace of hang_jump_right / hang_jump_back / hang_grab (instance +0x288: +0x65C radius,
+  +0x660 cylinder, +0x670 offset; steady values, 60 Hz ticks): standing 79.01 / 189.63 / (0, 0, 0); hang S435 / S445 / S450 / S457
+  40 / 316.1 / (0, +31.6, -47.4); the hang catch S535 30 / 268.6 / (0, 0, +20); the hang leap S256 / S260 / S294 / S507
+  30 / 268.6 / (0, -47.4, +20); the fall after it S1033 50 / 150 / (0, -47.4, 0), back to the standing shape in S1284 / S1279.
+  0x490E60 PlayerProxy_Resize moves radius 10, cylinder 20 and the offset up to 10 units a 60 Hz tick toward the target (+0x6B0 / +0x6B4 /
+  +0x6C0). The centre is the root + 315.4 + the offset, local y backwards. The targets come from parameter blocks passed to
+  0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5], euler block[0..2]); the callers
+  that pass them for the chart states are not decoded [U].
+- This explains hang_jump_right tick 131: Wine's root reaches 76 off the wall in S294 (radius 30 + 47.4), the next state grows the
+  radius 40, 50 and the root is put 87.4, 95.0 off it (radius + 47.4 - the contact's 2.0): the "19 back" and the steep face event 457.
+
 ### What was built for the evaluation
 
 - `physics::Scene::setController(CharacterSpec)` / `moveCharacter(feet, velocity, top, dt, walk)` /
