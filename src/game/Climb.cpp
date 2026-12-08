@@ -571,11 +571,16 @@ void Player::climb(vec2 stick, bool jumpPressed, bool dropPressed, float dt) {
         int32_t best = anims_.holdMove ? stickHold(sd) : -1;
         if (best < 0) { // GUESS [I]: the search above finds the diagonal holds of the grid, but not the hold straight above (its kinds 24, her motion against the way to the hold, fail
             // there; the cause is not traced), so the thin line along the stick the rock was swept with before stands in for what it misses
+            // batch 18's fan (+-0.2 rad round the stick, earliest hold wins) rather than one thin line: ch06_second_shaft_* jump up from a hold after a
+            // stick up-left that the search does not resolve [I]
             float bestT = 1e9f;
-            const auto [hold, t] = firstHold(vec2(sd.x * kStepSide, sd.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
-                return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
-            });
-            if (hold >= 0 && t < bestT) best = hold, bestT = t;
+            for (const float tilt : {0.0f, 0.2f, -0.2f}) {
+                const vec2 f(std::cos(tilt) * sd.x - std::sin(tilt) * sd.y, std::sin(tilt) * sd.x + std::cos(tilt) * sd.y);
+                const auto [hold, t] = firstHold(vec2(f.x * kStepSide, f.y * kStepUp), 0.0f, 0.0f, kStepFrames, kStepRadius, [&](vec3 d) {
+                    return glm::dot(vec2(glm::dot(d, right), d.z), sd) >= 0; // q73 +0x24: 90 degrees
+                });
+                if (hold >= 0 && t < bestT - 1e-3f) best = hold, bestT = t;
+            }
         }
         if (best < 0 && !antic.empty() && jumpTarget(verb).any()) { // a far hold or ledge that way: lean toward it
             if (s_.clip != antic) play(antic, false);
