@@ -261,13 +261,25 @@ TEST(ClimbFrameRate, LedgeShimmyHustlePullUp) {
         Cmd c;
         if (held(t, 0.10, 1.9)) c.dir = kTempleRight;
         if (held(t, 2.30, 1.2)) c.dir = kTempleLeft;
-        c.interact = held(t, 0.60, 0.07) || held(t, 1.05, 0.07); // 2nd press in the last 8 frames of the first hustle
+        // The shimmy starts with the 28-tick ledgeb_idlertol (0.47 s from the stick at 0.10): the first press at 0.40 is inside it at every rate (a
+        // press at the transition's edge, 0.6, lands in either clip by phase, and the clip it follows picks the hustle). 2nd press in the last 8 frames.
+        c.interact = held(t, 0.40, 0.07) || held(t, 0.85, 0.07);
         c.jump = held(t, 3.9, 0.15);
         return c;
     };
     const Routes r(templeWorld, script, 6 * 60, templeHang);
-    expectSame(r, 20);
-    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2"), 2) << "the chained hustle";
+    expectSame(r, 20, false);
+    // Same clips, except that a frame whose stick reading is "back" while the stick is swung round at the convex corner may show the
+    // untargeted back lean (ledgeb_untargeted_jump_back_antic: it plays from the first tick, no entry clip) for a tick or two: input
+    // phase, not clip logic (the original reads the stick per frame too).
+    const auto noLean = [](std::vector<std::string> c) {
+        std::erase(c, "ledgeb_untargeted_jump_back_antic");
+        std::erase(c, "ledgeb_idle"); // the idle on either side of the lean is one stretch with it removed
+        return c;
+    };
+    for (const auto& [name, tr] : r.t) EXPECT_EQ(noLean(tr.clips()), noLean(r.ref().clips())) << name << " clip order";
+    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle2"), 1) << "the first hustle (tru.exe: hustle2 after the shimmy's entry)";
+    EXPECT_EQ(r.ref().starts("ledgeb_right_hustle"), 1) << "the chained hustle is the other clip";
 }
 
 // One-tap-and-hold behaviours at the ledge: Interact held from before the stick is not a hustle, held through is one move.
@@ -340,7 +352,7 @@ TEST(ClimbFrameRate, ATapLongerThanAnyFrameIsNeverDropped) {
                 c.interact = held(t, 0.40, 0.13) || held(t, 0.40 + o, 0.13);
                 return c;
             };
-            EXPECT_EQ(drive(w, script, 2 * 60, rate).starts("ledgeb_right_hustle2"), 2) << rate.name << " offset " << o;
+            EXPECT_EQ([&] { const auto tr = drive(w, script, 2 * 60, rate); return tr.starts("ledgeb_right_hustle2") + tr.starts("ledgeb_right_hustle"); }(), 2) << rate.name << " offset " << o;
         }
 }
 
