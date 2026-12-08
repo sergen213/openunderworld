@@ -186,7 +186,7 @@ vec3 rootTranslation(const anim::Clip& clip, double t, bool loop);
 // ---- player -----------------------------------------------------------------------------------
 inline constexpr float kCameraRestPitch = -0.0225f; // tru.exe's rest pitch of the orbit camera (CameraState::pitch)
 // Lara's push / pull of a gripped object (her PushPull state; docs/GAMEPLAY.md "Thor's gauntlets"). lara.drm player
-// data +0xC7C pushVelocity / +0xC80 pushForce / +0xC84 pushImpulseMassScale / +0xC88 pushImpulseMax / +0xC8C pushForwardAngle / +0xC90 pullBackAngle / +0xC98 gripParam [O; tru.exe 0x74AC00 PushPull_StateUpdate, 0x73F390 PushPull_ApplyProxyImpulse, 0x6F1450]: speed
+// data +0xC7C pushVelocity / +0xC80 pushForce / +0xC84 pushImpulseMassScale / +0xC88 pushImpulseMax / +0xC8C pushForwardAngle / +0xC90 pullBackAngle / +0xC98 gripParam [O; tru.exe 0x74AC00 PushPull_StateUpdate, 0x73F390 PushPull_ApplyProxyImpulse, 0x6F1450 PushPull_PickStickDirection]: speed
 // per unit of pull strength (units a 30 Hz frame), its momentum cap, the impulse per step per unit of mass and its cap, the
 // stick arcs (degrees) that mean forward / back, the PushPull proxy's share of the object's mass.
 inline constexpr float kPushSpeed = 23.704172f, kPushMomentum = 2054.3616f, kPushImpulsePerMass = 0.75853348f,
@@ -195,12 +195,12 @@ inline constexpr float kPushSpeed = 23.704172f, kPushMomentum = 2054.3616f, kPus
 // (within 15 of straight back), 2 left, -2 right; 0 no input.
 int pushWay(vec2 stick);
 // The velocity her stick asks of a free body she grips, in her frame (x right, y forward), length = the stick's (at
-// most 1) [O 0x6F1450 PushPull_PickStickDirection / 0x6F14B0]: straight ahead inside the forward arc, straight back inside the back arc, and in
+// most 1) [O 0x6F1450 PushPull_PickStickDirection / 0x6F14B0 PushPull_StickToVelocity]: straight ahead inside the forward arc, straight back inside the back arc, and in
 // between the forward direction turned toward the stick's side by 180 degrees x (angle - 30) / (165 - 30): a stick
 // square to her facing (90) moves it 80 degrees off forward. 0 without input.
 vec2 pushDirection(vec2 stick);
 // She lets go when the body she grips gets away [I: ours measures her grip point's distance from her against these].
-// tru.exe 0x73F900 PlayerSC_PushPull_MustDetach "PlayerSC_PushPull::MustDetach" tests the PushPull proxy ([0xFAE504]) instead, which ours does not
+// tru.exe 0x73F900 PlayerSC_PushPull_MustDetach tests the PushPull proxy ([0xFAE504 g_PushPullProxyBody]) instead, which ours does not
 // have: its velocity at the grip anchor (0x4D8EA0 PhysBody_LocalToWorldPoint / 0x4D8F70 PhysBody_GetPointVelocity: v + w x r) more than player data +0xCA0 attachPoint = 63.21 level
 // or +0xCA4 pushDetachDistZ = 15.80 upward, its angular speed (0x4D8E70 PhysBody_GetAngularVelocity) more than +0xCB4 pushDetachRelSpeed = 0.3, each unless the gripped object's flag
 // bit 21; or, always, the gripped object's axis nearest her tilted out of her frame (0x73FCD1..0x73FD95) past sin
@@ -264,7 +264,7 @@ struct Tuning {
     // with a slide flag (collision::kClientSlide) is slid down from player data short +0x100C slideMinAngle = 28 degrees to 52.
     float minFloorNormalZ = 0.61566148f;       // cos 52 deg
     float slideMaxNormalZ = 0.88294759f;       // cos 28 deg
-    // Slide speed on flagged faces [O: state group S814 props 0x204 / 0x205 / 0x1FE / 0x1FF, controller 0x73FF50]:
+    // Slide speed on flagged faces [O: state group S814 props 0x204 / 0x205 / 0x1FE / 0x1FF, controller 0x73FF50 Player_AnimTargetWalkOntoSlope_Apply_guess]:
     // along the fall line, 35 units per 30 Hz frame up to 45 by the slope angle, approached at 5 (up) / 10 (down) per
     // frame^2 x the frame's time multiplier: at 60 Hz 2.5 / 5 (Wine, l2_junglehub: +1.25 per 60 Hz tick). The angle
     // range is 29..51 degrees [O-runtime: twelve 0x0004 faces of 28.4..48.3 degrees fit it within 0.03 units per
@@ -326,7 +326,7 @@ struct Tuning {
     // classes of tru.exe 0x5D3860 Water_GetDepthClass (< +0xAC wadeDepth 154: 0x200, < 391: 0x100 wading, then 0x40 surface / 0x20 / 0x10 swimming).
     float swimDepth = 391.0f;
     float wadeDepth = 154.0f;   // +0xAC: water this deep up to swimDepth is waded (class 0x100), shallower walked (0x200)
-    float diveDepth = 948.0f;   // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340)
+    float diveDepth = 948.0f;   // +0xB2: the surface dive needs water this deep (depth class 0x325, tru.exe 0x764340 PSCCF_WaterDepthClass)
     float swimRadius = 100.0f;  // sphere around the swimming root
     // Root under the wave surface treading / swimming at the surface (tru.exe, Wine, l2_cliffclimb sea: z fits
     // player+0x8E0 waterTop top + the 0x69DA80 Water_GetWaveHeight waves - 44.1 at rms < 1 in both states).
@@ -367,7 +367,7 @@ struct Tuning {
     // its twist jump up (q55: 50.82 straight up), x 30 (Traverse.cpp Player::wallHugJump).
     float wallHugJumpOut = 74.32f * 30, wallHugJumpVz = 42.54f * 30, wallHugTwistVz = 50.82f * 30;
     // Chimney / wall jumps (WallJump.cpp; lara.drm player data +0x820..+0x843 read by tru.exe 0x7594C0 WallJump_Probe / 0x758F70 WallJump_AcceptWallFace /
-    // 0x758BB0 WallJump_ComputeAttachTarget / 0x7660D0 [O]): she plants her feet on a wall her jump meets within `wallJumpLook` 30 Hz frames while
+    // 0x758BB0 WallJump_ComputeAttachTarget / 0x7660D0 PSCCF_WallJumpAllowed [O]): she plants her feet on a wall her jump meets within `wallJumpLook` 30 Hz frames while
     // -byte +0x834 grabMaxVz x g <= zVel <= byte +0x833 grabMinVz x g (g = 5.72443 a frame); the wall at most +0x831 wallJumpMaxTilt degrees off vertical,
     // her velocity within +0x830 wallJumpVelAngle and her heading within +0x832 wallJumpHeadingAngle degrees of square to it; two rays from the pelvis, +0x824
     // over and +0x828 wallJumpRayBelow under it, must both meet it; no floor within +0x82C wallJumpA under her; the wall within +0x838 wallJumpB of where the
@@ -401,8 +401,8 @@ Tuning defaultTuning();
 
 enum class GrappleKind : uint8_t { Ceiling, Wall, Post, Mounted };
 
-// One button's timing, as tru.exe's player chart reads an input action (0x7607C0, conditions 0x65..0x6D; the compare
-// modes of its table 0x7609C0): down (> 0), up (< 0), pressed this frame (== 1), released this frame (== -1) and held
+// One button's timing, as tru.exe's player chart reads an input action (0x7607C0 PSCCF_InputActionState, conditions 0x65..0x6D; the compare
+// modes of its table 0x7609C0 PSCCF_InputActionState_CompareJumpTable): down (> 0), up (< 0), pressed this frame (== 1), released this frame (== -1) and held
 // longer than Lara data +0x6E2 holdFrames = 15 frames [O]. Ours keeps the time since the last change in seconds, and a press that
 // nothing has acted on yet for Tuning::pressBuffer (`buffer`, ours [I]: tru.exe flags a press for one frame only).
 struct ButtonTime {
@@ -673,7 +673,7 @@ struct MarkupProfile {
 };
 
 // The collision as Lara meets it: every query defaults to collision::kLaraMask (objects only with ObjectBase oflags bit
-// 0x08: tru.exe's pair filters for her class-7 proxy, 0x48D590 against object classes 1 / 6 and 0x48D700 against class 3,
+// 0x08: tru.exe's pair filters for her class-7 proxy, 0x48D590 Collision_ShouldProcessInstancePair against object classes 1 / 6 and 0x48D700 Collision_ShouldProcessInstancePair_Class3_guess against class 3,
 // all test that bit).
 class LaraCollision {
 public:
@@ -899,10 +899,10 @@ public:
         float pinTurn = -1; // < 0: set outright
         vec3 blendFrom{0}, blendTo{0};
         float yawFrom = 0, yawTo = 0, blend = 0;
-        // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
+        // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 PSCAF_AlignToTargetOverAnim_Enter -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
         // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
-        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 -> 0x6F1270 Player_SetHairPhysicsParams); the player moves its
+        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 PSCPF_SetProxyCapsuleBlock -> 0x6F1270 Player_SetHairPhysicsParams); the player moves its
         // shape toward it as 0x490E60 PlayerProxy_Resize does (Player::stepProxy). nullopt: the chart set none yet (the standing shape).
         struct ProxyTarget {
             float radius = 79.0139f, cylinder = 189.633f;
@@ -979,7 +979,7 @@ private:
     bool trySafetyDrop(vec3 vel, std::string_view clip = "drop_to_ledgeb", bool act = true, float extra = 0);
     void dropToHang(int ledge, int seg, float t, float side, std::string_view clip = "drop_to_ledgeb", bool blend = false);
     bool badAttach(float attachZ) const; // a catch that rests her root at this height is a saving grab
-    bool hangFreeAt(int markup, int seg, float t, float side) const; // 0x74F480: no wall under the hang there (the free hang)
+    bool hangFreeAt(int markup, int seg, float t, float side) const; // 0x74F480 Ledge_ProbeBraceWall: no wall under the hang there (the free hang)
     std::string hangClip(std::string_view braced) const; // the hang clip of the set that fits the ledge she hangs from (ledgeb_ or ledgeu_)
     bool shimmyPick(); // node 34's random entry (0x448320 cdc::RandomTarget::PlayRandomEntry): true = the first one
     uint32_t shimmyDraw();
@@ -1032,7 +1032,7 @@ private:
         uint32_t profileFlags = 0; // data-driven searches: the profile's +0x2C flags (0x771830 JumpQuery_BuildArc's skip list reads bits 0x10 / 0x20)
         int lastDetached = -1;     // and player +0xEA0 (bits 0x200 / 0x8000)
         mutable bool unknown = false;
-        // The data-driven tests' input frame: the stick's world direction (point source 8, 0xFADFB0 +0xB0 +8) and the
+        // The data-driven tests' input frame: the stick's world direction (point source 8, 0xFADFB0 g_PlayerControl +0xB0 +8) and the
         // control yaw (kind 9, 0x6EBA90 PlayerInput_GetControlYaw); markupSearch fills them.
         vec2 stickDir{0};
         float controlYaw = 0;
@@ -1185,7 +1185,7 @@ private:
     uint32_t shimmyRng_ = 0x2545F491u; // shimmyPick's generator [I: tru.exe's shared 0x8A9C78 g_LaggedFibRng is not ported]; seeded alike at every start, so replays repeat
     bool shimmyHustled_ = false; // the shimmy goes on from a hustle (node 33 then plays ledgeb_right_3); not saved: a restore mid-shimmy starts as from the idle [I]
     bool driveLanded_ = false; // driveLanded()
-    DriveStep::ProxyTarget proxy_; // the proxy capsule's current shape (0x490E60 ramps it toward the chart's target); the standing one off the chart drive
+    DriveStep::ProxyTarget proxy_; // the proxy capsule's current shape (0x490E60 PlayerProxy_Resize ramps it toward the chart's target); the standing one off the chart drive
     // approach(): phase 0 none, 1 walking up, 2 at the point (waiting for use()). `entry` the node-173 entry playing
     // (its clips in turn); `raw*` her root as the clips alone move it, `fixPos` / `fixYaw` the warp spread over the entry.
     struct WalkUp {
@@ -1348,7 +1348,7 @@ struct Wetness {
     static constexpr float kMax = 1.0f, kDry = 0.0002f, kSoak = 1.0f;
     std::array<float, kRegions> region{}; // +0x00
     std::array<float, kBones> bone{};     // +0x60 + 16 bone (.x)
-    uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050; swimming 0x7F [O Wine])
+    uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionsInWater; swimming 0x7F [O Wine])
     void tick(float frames);              // frames = timeMult (dt / 33.3 ms)
     void soak() { region.fill(kMax); }    // larabase 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll)
     void reset() { *this = {}; }          // larabase 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset)
@@ -1529,7 +1529,7 @@ public:
     };
     const Prompt& prompt() const { return prompt_; }
     // Lara's sensor (tru.exe player +0x854 PlayerSense, docs/formats/UI.md §11.6): the chart state whose properties are in force (0x57A: 0x6ECAF0
-    // PlayerSense_SetTypeEnables, 0x579: 0x6FEDE0 PlayerSense_ActivateShape, 0x5AA: 0x7682F0), -2 none yet; whether category 3 (engagement) scans; the instance
+    // PlayerSense_SetTypeEnables, 0x579: 0x6FEDE0 PlayerSense_ActivateShape, 0x5AA: 0x7682F0 PSCPF_SetEngagedInstanceInUse), -2 none yet; whether category 3 (engagement) scans; the instance
     // in use (tracker +0x12C), 0 none. legacyChartState: the chart state the legacy controller's state stands for, -1 none.
     int senseState() const { return senseState_; }
     bool senseScans() const { return senseScan_; }
@@ -1591,7 +1591,7 @@ public:
     GrappleTarget liveGrapple(const GrappleTarget& g, vec3 offset) const;
     std::optional<GrappleTarget> grappleTargetNow(int32_t uid) const;
     // Skin palette (model space) of uber object `uid`'s section `section` at the animation its section instance's anim
-    // component plays (transitions 0x4D4A00 UberSection_StartTransition, state actions 2 / 3 0x4D86A0 switchD_006d5ed4::default), nullopt while it stands in the bind pose.
+    // component plays (transitions 0x4D4A00 UberSection_StartTransition, state actions 2 / 3 0x4D86A0 UberSection_ExecuteStateAction), nullopt while it stands in the bind pose.
     std::optional<std::vector<glm::mat4>> uberSectionPose(int32_t uid, int32_t section) const;
     // The object model uber section `section` draws now (instance +0x234: its record's +0x18 initialModel until state action 1 sets
     // another), -1 unknown; `record` (optional) receives the record's model.
@@ -2021,7 +2021,7 @@ private:
     int32_t meleeId(const Damageable* t) const; // MeleeState::target of a target, and back
     Damageable* meleeFind(int32_t id) const;
     void pickUp(script::Object& o);          // carryPortables' pick-up, with the portable's hosted clip
-    void pickupBlend(const script::Object& o, const PortableDef& def); // 0x76CE90: the pick-up pattern's weights by its height
+    void pickupBlend(const script::Object& o, const PortableDef& def); // 0x76CE90 Player_UpdateStowTargetHeightBlend_guess: the pick-up pattern's weights by its height
     void releaseHeld(vec3 vel, bool thrown); // the carried portable becomes a loose body moving at `vel`
     vec3 handsPoint() const;                 // between her hands (world): where she holds a carried portable
     vec3 heldPoint() const;                  // the carried portable's place: her hands, stopped by the level
@@ -2107,7 +2107,7 @@ private:
     void tickTimeScales(float real);                 // the ramps in progress (0x78C4E0 TimeRamp_Step), by real time
     void tickManualAim(const Actions& a, bool manualPressed, bool aimPressed);
     void tickSecondTarget(bool dual, float dt);      // 0x71E490 Combat_UpdateSecondTarget
-    bool startHeadShot();                            // 0x71D4F0; false: the target has no move for her
+    bool startHeadShot();                            // 0x71D4F0 Combat_StartHeadShotMove_guess; false: the target has no move for her
     void tickHeadShot(const Actions& a, bool firePressed, int hand, float dt);
     void endHeadShot();                              // 0x718FD0 HeadShot_End: the aim closes, time returns, the move is over
     // Nearest hit of a ray on what a shot strikes: world faces and solid objects, living targets, shot-only shapes.
@@ -2409,7 +2409,7 @@ private:
     void uberFire(int32_t uid, size_t section, uint32_t kind, uint32_t value);
     bool uberHolds(int32_t uid, const std::vector<formats::UberCondition>& conditions) const;
     void tickUber(float dt);
-    void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 switchD_006d5ed4::default)
+    void uberAction(int32_t uid, size_t section, const formats::UberAction& a); // a state's entry action (0x4D86A0 UberSection_ExecuteStateAction)
     std::optional<physics::Joint1> makeUberJoint(int32_t uid, int32_t joint); // frame, mass, gravity; at rest at 0
     std::optional<physics::Joint3> makeUberJoint3(int32_t uid, int32_t joint); // a type-7 joint's body; at rest at 0
     int32_t uberSectionJoint3(int32_t uid, int32_t section) const; // the type-7 joint the section rides (through hinges / fixed joints), -1 none
@@ -2588,7 +2588,7 @@ Actions readDevices(const Controls& controls, const platform::DeviceState& devic
 // |raw - pending| exceeds the axis rate (+0x0C) x dt, dt = elapsed ms x 30 / 1000, the pair keeps its previous output
 // for this frame; pending <- raw either way, so the step lands one frame later. Buttons are not filtered. The move
 // stick (axes 0 / 1) gets rate = Lara's data +0x658 moveStickRate (0.4, 0x721F80 PLAYER_Init when > 0); every other axis keeps FLT_MAX (0x480FC0 Input_ResetAxes)
-// [O: decomp]. A key press therefore reaches the stick record (0x706540 +0x18) a frame after its button would, as
+// [O: decomp]. A key press therefore reaches the stick record (0x706540 PlayerInput_UpdateStick +0x18) a frame after its button would, as
 // WineChartTrace measured (4 of 5 takes; the fifth, the first after a checkpoint birth, had a long frame and passed).
 // Ours runs it per 60 Hz tick with dt = 0.5 (a tick in 30 Hz frames) [I: tru.exe measures wall time].
 class StickRateFilter {

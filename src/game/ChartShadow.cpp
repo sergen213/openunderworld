@@ -274,7 +274,7 @@ struct Shadow::Impl : ChartContext, PlayerDriver {
         const auto& t = w->player().tuning();
         return w->player().state().sprintUsed <= t.sprintSeconds - t.sprintResume;
     }
-    // 0x7633E0 asks the wall probe itself (0x7594C0 WallJump_Probe == 2) [O]; drive mode does so (no controller wall-jump state to
+    // 0x7633E0 PSCCF_WallJumpAttach asks the wall probe itself (0x7594C0 WallJump_Probe == 2) [O]; drive mode does so (no controller wall-jump state to
     // read), the shadow keeps reading our controller's wall [I].
     std::optional<bool> wallJumpAttach() const override {
         if (driving) {
@@ -1022,7 +1022,7 @@ void Shadow::Impl::moveSweep() {
     if (!base || n <= 0 || size_t(*base) + size_t(n) * 0x84 > c.bytes.size()) return;
     const auto rec = [&](int i) { return c.bytes.data() + *base + size_t(i) * 0x84; };
     const auto f = [](const uint8_t* r, int off) { float v; std::memcpy(&v, r + off, 4); return v; };
-    float maxDrop = 0, maxLedge = 0; // the caller's sweep block (0x5D93F3 caller): +0x24 = the largest enabled +0x1C
+    float maxDrop = 0, maxLedge = 0; // the caller's sweep block (0x5D93F3 (in Player_MoveSweep) caller): +0x24 = the largest enabled +0x1C
     for (int i = 0; i < n; ++i)
         if (rec(i)[0]) maxDrop = std::max(maxDrop, f(rec(i), 4)), maxLedge = std::max(maxLedge, f(rec(i), 0x1C));
     const auto cand = jumpCandidates();
@@ -1084,7 +1084,7 @@ void Shadow::Impl::moveSweep() {
         bool dynamic = false;
         const auto down = cast({probe.x, probe.y, top}, {probe.x, probe.y, bottom});
         if (down) pt = down->point, nrm = down->normal, dynamic = down->dynamic >= 0;
-        // ---- group A: 0x5D7A80 MoveSweep_PickRecord's 8th argument (local_2a0, 100000 = 0x47C35000 by default) [O: decomp 0x5D7FA0] ----
+        // ---- group A: 0x5D7A80 MoveSweep_PickRecord's 8th argument (local_2a0, 100000 = 0x47C35000 by default) [O: decomp 0x5D7FA0 Player_MoveSweep] ----
         // after a wall (local_329) and a down hit (local_260), the ledge-top re-cast: from the down hit moved by the
         // wall normal x local_40 (= -1) x data +0x614 ledgeTopRecastOffset, at its height + 0x618, down to its height - the caller's +0x24;
         // a hit gives (start - hit z) - 0x618 = the down hit's z - the re-cast hit's z.
@@ -1116,10 +1116,10 @@ void Shadow::Impl::moveSweep() {
         const float d4 = glm::length(glm::vec2(wall.value_or(glm::vec3(0)) - p));
         const float d5 = glm::length(glm::vec2(p5.value_or(glm::vec3(0)) - p));
         const float wz = wall.value_or(glm::vec3(0)).z - z;
-        // ---- group A: 0x5D7A80 MoveSweep_PickRecord's 7th argument (call 0x5D93F3 pushes eight; ChartJ agreed) and its zero-vector gates ----
+        // ---- group A: 0x5D7A80 MoveSweep_PickRecord's 7th argument (call 0x5D93F3 (in Player_MoveSweep) pushes eight; ChartJ agreed) and its zero-vector gates ----
         // arg 7 = &local_200, the forward cast's wall normal: 0x49F530 Vector_AngleBetween takes its angle (degrees) against her instance's
         // segment-0 matrix row +0x10 when the normal is not the zero vector (0x49AFA0 Vec3_IsZero), else 0. That row is minus her
-        // facing [O: decomp 0x5D7FA0]: a probe at tru angle a runs along (sin a, -cos a) (local_130 / fStack_12c), the
+        // facing [O: decomp 0x5D7FA0 Player_MoveSweep]: a probe at tru angle a runs along (sin a, -cos a) (local_130 / fStack_12c), the
         // stick override writes (-sin c, cos c) into local_180 for the control yaw c, and the "most ahead" score
         // multiplies local_180 by local_40 = -1. So a wall met head on (normal back toward her) reads 0 deg, and record
         // 5 (class 11, wall within 158, cap 20) is a wall straight ahead (Wine: cc_block939_run reaches S987).
@@ -1326,7 +1326,7 @@ float Shadow::Impl::hangSide(int m, int seg, glm::vec3 point) const {
     return glm::dot(n, glm::vec2(w->player().state().pos - point)) >= 0 ? 1.0f : -1.0f;
 }
 
-// 0x75B330 PlayerChart_GetTurnRateCap: the turn rate's goal, in 1/4096 turn per 30 Hz frame: the tuning default (short *0xFAD764 + 0x234 targetHeading, Lara's
+// 0x75B330 PlayerChart_GetTurnRateCap: the turn rate's goal, in 1/4096 turn per 30 Hz frame: the tuning default (short *0xFAD764 g_PlayerTuningData + 0x234 targetHeading, Lara's
 // object data = the chart's player data block), prop 605 instead when the state chain has it; prop 601 when 0 < it < that
 // [O: decomp].
 float Shadow::Impl::turnRateGoal() const {
@@ -1337,7 +1337,7 @@ float Shadow::Impl::turnRateGoal() const {
 }
 
 // Action 601's turn (PSCAF_GroundTurnToStick) as rad/s for Player::drive. Entry: control mode 1 (0x6ED910 PlayerTurn_SetMode clears the
-// rate +0x240), then +0x240 = 0x75B330 PlayerChart_GetTurnRateCap (the sibling updates 0x76B6A0 PSCAF_TurnAwayFromStick_Update / 0x76B640 show the pattern [I: 0x75B430 itself
+// rate +0x240), then +0x240 = 0x75B330 PlayerChart_GetTurnRateCap (the sibling updates 0x76B6A0 PSCAF_TurnAwayFromStick_Update / 0x76B640 PSCAF_Turn_unk_76B640 show the pattern [I: 0x75B430 PSCAF_GroundTurnToStick_Enter itself
 // not in the export]). Update 0x76A860 PlayerTurn_StepTowardGoal against the stick's world yaw: with prop 643 (0x283) > 0, +0x240 eases toward
 // the goal by (1 - p643) per update while the turn keeps its sign (player +0x2C lastTurnDiff, the last wrapped difference), else
 // resets to 1.0 [O]. Mode 1's turn (0x6ED710 Player_TurnTowardControlYaw, every tick the stick is off rest): a zero +0x240 turnRate takes the tuning
@@ -1400,9 +1400,9 @@ game::State Shadow::Impl::coarse(Player::DriveStep::Motion motion, const std::st
     return GS::Idle;
 }
 
-// 0x73EDC0 Player_ReaimJumpToTarget's solve [O: it re-aims the flight at the target with the time left, 0x752410]: the velocity that brings her
+// 0x73EDC0 Player_ReaimJumpToTarget's solve [O: it re-aims the flight at the target with the time left, 0x752410 PlayerChart_AirborneUpdate]: the velocity that brings her
 // root onto the target's hang root after `frames` 30 Hz frames under gravity. The hang root: attachPose of the target
-// point on the side she flies from [I: tru.exe aims the query's arc start for the target type, 0x771830].
+// point on the side she flies from [I: tru.exe aims the query's arc start for the target type, 0x771830 JumpQuery_BuildArc].
 void Shadow::Impl::aimAt(const MarkupSlot& target, float frames) {
     if (!target || frames <= 0.5f) return;
     const auto& col = w->collision();
@@ -1543,7 +1543,7 @@ void Shadow::Impl::stateEntered(int from, int to) {
             // attaches S955..S960, S997) goes to 0x73DD70 Player_AnimTargetHurdleAlign, not to the ledge hang root 0x74ED30 Chart_LedgeHangTarget_Set (0x262 = 610): target
             // x/y = the jump target point + prop 281 x the markup's direction, z = her own z + prop 282, yaw = the
             // direction's heading reversed + prop 284 (degrees) [O decomp]. It only moves her where the state runs
-            // action 231 (0x75F550: over prop 283 frames, prop 285 = position only); S958 (no 231) and S974's root warp
+            // action 231 (0x75F550 PSCAF_AlignToTargetOverAnim_Enter: over prop 283 frames, prop 285 = position only); S958 (no 231) and S974's root warp
             // (236) keep the root motion (Wine cc_step941_run_d0: S974 rises 3011 -> 3172 by hurdle_low_onto alone) [O].
             // The hang pose here put her 498 under the edge in one tick (the prologue's slab and steps).
             const Property* cls = rt->property(420);
@@ -1572,7 +1572,7 @@ void Shadow::Impl::stateEntered(int from, int to) {
             } else {
                 auto [root, yaw] = fam ? *fam : pm->hangPose(a.markup, seg, t, hangSide(a.markup, seg, a.point));
                 if (!fam && (a.flags & 0x10000)) {
-                    // a beam (markup flag 0x10000): the pose its attach update holds (0x708830 +0x46 at the grip, offset 0 on
+                    // a beam (markup flag 0x10000): the pose its attach update holds (0x708830 Chart_AttachUpdate_Hold +0x46 at the grip, offset 0 on
                     // the beam states) facing along it, +0xCDC beamFacing2 = 0 / pi by her heading against the segment (0x72A5F0 BeamController_InitFacing); Wine
                     // h759 S878: yaw -165.6 -> -180 over the mount [O-runtime; I: a linear blend over the mount clip]
                     const glm::vec2 e(p[size_t(seg) + 1] - p[size_t(seg)]);
@@ -1658,7 +1658,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
         placements = player.placements();
         return true;
     }
-    // Action 231 (0x75F550) blends her rotation onto +0x1270 targetRotation over its frames (mode 3, prop 285 clear). Ours turns her
+    // Action 231 (0x75F550 PSCAF_AlignToTargetOverAnim_Enter) blends her rotation onto +0x1270 targetRotation over its frames (mode 3, prop 285 clear). Ours turns her
     // linearly onto it on a free-climb hold, whose grip 0x752870 PlayerAttach_HoldGripSetter / 0x7512A0 Ledge_HoldAttach wrote it (Ledge.cpp holdGrip) [O-runtime:
     // Wine cc_dice_right S600 36.48 -> 32.753 in steps of 0.3727 over its 10 frames]; its position part is the hold
     // pin's there [I]; other markups keep the drive's own alignment (align) [I].
@@ -1681,7 +1681,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     }
     // What the chart decided -> Player::drive.
     Player::DriveStep d;
-    // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 -> 0x6F1270); ids no state sets keep their last value
+    // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 PSCPF_SetProxyCapsuleBlock -> 0x6F1270 Player_SetHairPhysicsParams); ids no state sets keep their last value
     if (const Property* pp = rt->property(1301))
         if (const auto b = ch->proxyBlock(*pp))
             d.proxy = Player::DriveStep::ProxyTarget::block(b->radius, b->cylinder, vec3(b->offset[0], b->offset[1], b->offset[2]),
@@ -1842,7 +1842,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
             d.side = hangSide(att.markup, d.seg, att.point);
         }
     }
-    // Action 601 (PSCAF_GroundTurnToStick, 0x76AB20 [O]: toward the camera-relative stick heading 0x6EBA90 PlayerInput_GetControlYaw, at the rate
+    // Action 601 (PSCAF_GroundTurnToStick, 0x76AB20 PSCAF_TurnToControlYaw_Update [O]: toward the camera-relative stick heading 0x6EBA90 PlayerInput_GetControlYaw, at the rate
     // steerRate ports); a clip that turns the root turns her instead (player +0x23C turnFlag, prop 602) [I: not modelled, both
     // run]. [I] off rest only: the rate's update also runs at rest in tru.exe, against the stick record's resting yaw.
     if (d.motion == M::Ground && rt->chainHasAction(st, 601)) {
@@ -1853,7 +1853,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     } else {
         turning601 = false;
     }
-    // The slope states (S801..S821, the slope_ clips) slide her down the fall line (tru.exe's slide controller 0x73FF50
+    // The slope states (S801..S821, the slope_ clips) slide her down the fall line (tru.exe's slide controller 0x73FF50 Player_AnimTargetWalkOntoSlope_Apply_guess
     // runs there [O]; ours legacy's integration, Player::slideStep [I]); their jumps fly (action 510, Motion::Air).
     if (d.motion == M::Ground) {
         const std::string lc = lower(d.clip.empty() ? player.state().clip : d.clip);

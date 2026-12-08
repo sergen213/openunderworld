@@ -276,7 +276,7 @@ const Registry& Registry::player() { return registries().player; }
 const Registry& Registry::upper() { return registries().upper; }
 
 int actionValue(const ChartContext::Action& a) {
-    const int frames = std::max(1, int(a.seconds * 30.0f)); // 0x7607C0: ms x 30 / 1000, at least 1
+    const int frames = std::max(1, int(a.seconds * 30.0f)); // 0x7607C0 PSCCF_InputActionState: ms x 30 / 1000, at least 1
     if (a.down) return a.edge ? 1 : frames + 1;
     return a.edge ? -1 : -1 - frames;
 }
@@ -318,13 +318,13 @@ namespace {
 // opcodes (1 pop, 2 push the next word, 0x47..0x52 float arithmetic / compares / logic, 0x5A round, 0x5C int to float,
 // 0x63 jump, 0x64 jump if false, 0x7B return) and module 0's natives (table 0x8AC128 kAnimGraphNativeModules -> 0x88F238 g_AnimGraphModule0Natives): 0 Play (0x448100 AnimGraphNative_Play:
 // pattern, flags, two floats), 1 IsPlaying (0x43B390 AnimGraphNative_IsPlaying: pattern or -1, from / to frame (-1 open), flags; flags & 1: false
-// unless the mirror request differs from the playing clip's), 2 / 3 / 4 the node's result slot (0x434EE0 store /
-// 0x434F00 commit / 0x434F30 push a selector), 5 / 6 open / close a blend node (0x434F50 / 0x444950) [O: decomp,
+// unless the mirror request differs from the playing clip's), 2 / 3 / 4 the node's result slot (0x434EE0 AnimGraphNative_StoreResultSelector store /
+// 0x434F00 AnimGraphNative_CommitResultSelector commit / 0x434F30 AnimGraphNative_PushRandomSelector push a selector), 5 / 6 open / close a blend node (0x434F50 AnimGraphNative_OpenBlendNode / 0x444950 AnimGraphNative_CloseBlendNode) [O: decomp,
 // natives disassembled]. Module 1's natives (table 0x8ABF90 kAnimGraphModule1Natives) pop nothing and push one player value (Module1, filled
-// from the context): 4 (0x6E9680) +0xA80 jumpTargetType the jump target type; 5 (0x6E96A0) 1 when the jump target +0xA64 jumpTargetMarkup has an owner
-// object (+0x24) with flag bit 0 of +0x50, else +0xEE8 grabHelperFlag; 7 (0x6E9700) +0xED4 attachSurfaceClass == 0 and not bit 26 of game flags
-// (0xE7F094 g_PlayerInstance -> +0x50 -> +0xB90); 8 (0x6E9760) +0xEDC clearanceResult; 16 (0x6E98F0 AnimVM_Native16_HeldObject) the context's held object (VM context +0x24 ->
-// first word, 0 until module 1's 17 sets it; consumed by the result slot); 76 (0x6EA1E0) 0x74FD70 SprintStamina_CanSprint on Lara's agent +0x460 agent460,
+// from the context): 4 (0x6E9680 AnimVM_Native4_PushJumpTargetType) +0xA80 jumpTargetType the jump target type; 5 (0x6E96A0 AnimVM_Native5_PushJumpTargetOwnerGrabFlag) 1 when the jump target +0xA64 jumpTargetMarkup has an owner
+// object (+0x24) with flag bit 0 of +0x50, else +0xEE8 grabHelperFlag; 7 (0x6E9700 AnimVM_Native7_PushAttachSurfaceClassFree) +0xED4 attachSurfaceClass == 0 and not bit 26 of game flags
+// (0xE7F094 g_PlayerInstance -> +0x50 -> +0xB90); 8 (0x6E9760 AnimVM_Native8_PushClearanceResult) +0xEDC clearanceResult; 16 (0x6E98F0 AnimVM_Native16_HeldObject) the context's held object (VM context +0x24 ->
+// first word, 0 until module 1's 17 sets it; consumed by the result slot); 76 (0x6EA1E0 AnimVM_Native76_PushCanSprint) 0x74FD70 SprintStamina_CanSprint on Lara's agent +0x460 agent460,
 // the sprint stamina record = condition 0x205, ctx.canSprint(). A native value the context cannot give is unknown and a
 // branch on it runs both ways; the run resolves when both agree. Any other native leaves it unresolved. Every Play is
 // collected in queue order (a blend node's records are queued in turn by 0x4482C0 AnimBlendNode_QueueRecords); the first plays, the rest follow.
@@ -411,7 +411,7 @@ struct GraphVm {
                         c.node.push_back(int32_t(pat.v));
                     } else {
                         // 0x446BD0 AnimLayer_QueuePattern: types 2 and 4 flush the ring (0x4388B0 AnimQueue_FlushRing); 0x444EA0 AnimLayer_StartQueue starts the head at once
-                        // (0x443430 AnimLayer_PlayNextQueued) unless its type is 4, which waits for the playing clip's end (0x43E0C0)
+                        // (0x443430 AnimLayer_PlayNextQueued) unless its type is 4, which waits for the playing clip's end (0x43E0C0 AnimLayer_EndCallback)
                         if ((flags.v & 7) == 2 || (flags.v & 7) == 4) c.queue.clear();
                         if (c.queue.empty()) c.afterCurrent = (flags.v & 7) == 4;
                         c.queue.push_back(int32_t(pat.v));
@@ -423,10 +423,10 @@ struct GraphVm {
                               (f(to.v) == -1.0f || frame < f(to.v));
                     if ((flags.v & 1) && !mirrorChange) on = false;
                     push(on, flags.known && to.known && from.known && pat.known);
-                } else if (fn == 2) { // 0x434EE0: the result slot holds the selector
+                } else if (fn == 2) { // 0x434EE0 AnimGraphNative_StoreResultSelector: the result slot holds the selector
                     const V sel = pop();
                     c.active = true, c.random = sel.v == 0x88F26C, c.entries.clear();
-                } else if (fn == 3) { // 0x434F00: the selector plays one entry (0x448320 cdc::RandomTarget::PlayRandomEntry picks it at random)
+                } else if (fn == 3) { // 0x434F00 AnimGraphNative_CommitResultSelector: the selector plays one entry (0x448320 cdc::RandomTarget::PlayRandomEntry picks it at random)
                     if (c.active && !c.entries.empty()) {
                         for (const auto& e : c.entries)
                             if (e != c.entries[0]) return {}; // [U] which entry the random pick takes
@@ -435,9 +435,9 @@ struct GraphVm {
                     c.active = false, c.entries.clear();
                 } else if (fn == 4) {
                     push(0x88F26C);
-                } else if (fn == 5) { // 0x434F50
+                } else if (fn == 5) { // 0x434F50 AnimGraphNative_OpenBlendNode
                     if (c.active) c.inNode = true, c.node.clear();
-                } else if (fn == 6) { // 0x444950
+                } else if (fn == 6) { // 0x444950 AnimGraphNative_CloseBlendNode
                     if (c.active && c.inNode) c.entries.push_back(c.node), c.inNode = false;
                 } else {
                     return {};
@@ -483,8 +483,8 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
     // bedroom and chimney units) [O-runtime there, I elsewhere]: 7 = +0xED4 attachSurfaceClass == 0
     v[7] = uint32_t(ctx.playerInt(0xED4) == 0);
     v[8] = uint32_t(ctx.playerInt(0xEDC));
-    // 82 (0x6EA5A0): +0xEDC clearanceResult not 0 and not 0xB (11, the wall-too-close shelf class) [O: disassembly]. 78 (0x6EA460) = player +0xBF4, the hang jump query's target
-    // markup != 0, 81 (0x6EA560) = it is the attached markup (+0xC94), 83 (0x6EA480) = (camera position - attach point +0xCA0) normalised . +0xCB0 >= 0 [O]: the chart drive keeps
+    // 82 (0x6EA5A0 AnimVM_Native82_PushClearanceNotNoneNotEleven): +0xEDC clearanceResult not 0 and not 0xB (11, the wall-too-close shelf class) [O: disassembly]. 78 (0x6EA460 AnimVM_Native78_PushHangJumpTargetSet) = player +0xBF4, the hang jump query's target
+    // markup != 0, 81 (0x6EA560 AnimVM_Native81_PushJumpTargetIsAttachedMarkup) = it is the attached markup (+0xC94), 83 (0x6EA480 AnimVM_PushCameraFacesMarkupDownhill_guess) = (camera position - attach point +0xCA0) normalised . +0xCB0 >= 0 [O]: the chart drive keeps
     // no hang-query result or camera here, so 78 / 81 / 83 stay unresolved; the legacy hang uses the decoded rules (Player.cpp State::Hang lean).
     v[82] = uint32_t(ctx.playerInt(0xEDC) != 0 && ctx.playerInt(0xEDC) != 11);
     v[16] = 0u;
@@ -508,7 +508,7 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
     // she takes the pole on (the layer's +0xF4 flags 0x20 it sets alongside) [O]; ChartContext::vmPoleSide (poleAttachSetter).
     v[64] = std::nullopt;
     if (ctx.vmPoleSide) v[64] = uint32_t(*ctx.vmPoleSide);
-    // 65 (0x6EA070): the attached markup's (+0xC94) class from its flags +0x28 flags_28 & 0xFFFF7C10: 0x4000 -> 1, 0x2000 -> 2,
+    // 65 (0x6EA070 AnimVM_Native65_PushAttachedMarkupClass): the attached markup's (+0xC94) class from its flags +0x28 flags_28 & 0xFFFF7C10: 0x4000 -> 1, 0x2000 -> 2,
     // 0x1000 -> 3, 0x800 -> 4, 0x400 -> 5, else (or none attached) -1 [O: disassembly]. Hold states' node 172 (S600 /
     // S591) switches its attach clip on it.
     {
@@ -524,8 +524,8 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
         }
         v[65] = r;
     }
-    // 3 (0x6E9660): byte player +0xEE0 property205Byte, which property 205's handler 0x767900 sets (a bool property's byte, else 1) [O:
-    // disassembly, Lara's property table 0x8B2280]; the pull up's node 26 (S456) reads it. Ours: playerInt(0xEE0),
+    // 3 (0x6E9660 AnimVM_Native3_PushProperty205Byte): byte player +0xEE0 property205Byte, which property 205's handler 0x767900 PSCPF_SetProperty205Byte sets (a bool property's byte, else 1) [O:
+    // disassembly, Lara's property table 0x8B2280 kLaraChartPropertyTable]; the pull up's node 26 (S456) reads it. Ours: playerInt(0xEE0),
     // Generic.cpp's handler.
     v[3] = uint32_t(ctx.playerInt(0xEE0) != 0);
     if (const auto c = ctx.canSprint()) v[76] = uint32_t(*c);
@@ -805,7 +805,7 @@ void ChartRuntime::tick(ChartContext& ctx, float timeMult) {
     }
     animFrames_ += ctx.timeMult * rate;
     if (len > 0 && (animLoops() ? std::floor(animFrames_ / len) > std::floor(before / len) : before < len && animFrames_ >= len)) {
-        // A queued pattern follows (0x43E0C0 -> 0x443430 AnimLayer_PlayNextQueued plays the next record through 0x4428A0 AnimLayer_PlayPattern); the chart hears the
+        // A queued pattern follows (0x43E0C0 AnimLayer_EndCallback -> 0x443430 AnimLayer_PlayNextQueued plays the next record through 0x4428A0 AnimLayer_PlayPattern); the chart hears the
         // end only when the queue has drained (0x43E0C0 calls the saved callback +0x304 endCallback then) [O].
         if (!queue_.empty()) {
             const int next = queue_.front();
@@ -832,7 +832,7 @@ void ChartRuntime::fastForward(float frames) {
             break;
         }
         animFrames_ += need * rate, left -= need;
-        const int next = queue_.front(); // a queued pattern follows the one that ended (0x43E0C0 -> 0x443430 AnimLayer_PlayNextQueued)
+        const int next = queue_.front(); // a queued pattern follows the one that ended (0x43E0C0 AnimLayer_EndCallback -> 0x443430 AnimLayer_PlayNextQueued)
         queue_.erase(queue_.begin());
         if (next < 0 || size_t(next) >= charts_.requests.size()) break;
         playing_ = charts_.requests[size_t(next)], playingIndex_ = next, playingMirror_ = mirror_;

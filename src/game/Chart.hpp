@@ -164,11 +164,11 @@ struct Charts {
         if (size_t(dataOffset) + offset + sizeof(T) <= bytes.size()) std::memcpy(&v, bytes.data() + dataOffset + offset, sizeof(T));
         return v;
     }
-    // SCPROPERTY_GetBool / GetInt / GetFloat (0x783770 / 0x783590 SCPROPERTY_GetInt / 0x783680 SCPROPERTY_GetFloat) of a property's value.
+    // SCPROPERTY_GetBool / GetInt / GetFloat (0x783770 SCPROPERTY_GetBool / 0x783590 SCPROPERTY_GetInt / 0x783680 SCPROPERTY_GetFloat) of a property's value.
     bool propBool(const Property& p) const;
     int propInt(const Property& p) const;
     float propFloat(const Property& p) const;
-    // The capsule block of property 1301 (0x515): 10 floats {euler deg x3, offset x3, cylinder, radius, 2 flags} that 0x766C50 hands to
+    // The capsule block of property 1301 (0x515): 10 floats {euler deg x3, offset x3, cylinder, radius, 2 flags} that 0x766C50 PSCPF_SetProxyCapsuleBlock hands to
     // 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5]) when the property comes into force.
     struct ProxyBlock { float euler[3], offset[3], cylinder, radius; };
     std::optional<ProxyBlock> proxyBlock(const Property& p) const;
@@ -238,7 +238,7 @@ public:
     virtual glm::vec3 position() const { return {}; }          // instance +0x20 (her root)
     virtual float heading() const { return 0; }                // instance +0x38, radians (forward = (cos, sin))
     virtual glm::vec3 rootBone() const { return position(); }  // instance bone matrices +0x90 segmentMatrices -> +0x70
-    virtual float controlYaw() const { return heading(); }     // 0x6EBA90 PlayerInput_GetControlYaw on 0xFADFB0 +0x50 (camera control yaw)
+    virtual float controlYaw() const { return heading(); }     // 0x6EBA90 PlayerInput_GetControlYaw on 0xFADFB0 g_PlayerControl +0x50 (camera control yaw)
     virtual uint32_t gameMs() const { return 0; }              // 0xE7F154 g_GameTimeMs game time, ms
     // The hang clearance class tru.exe 0x74E290 Player_ComputeHangClearanceClass computes for the attached ledge (1, 2, 5, 8, 11, 12); 0 = unknown.
     // markupAttachInit (0x76D010 PlayerChart_MarkupAttachInit) stores it in playerInt(0xEDC).
@@ -267,7 +267,7 @@ public:
     // has none (the balance then only keeps its own state).
     virtual std::optional<int> layerBlendType() const { return std::nullopt; }
     virtual void setLayerBlend(float p8C, float p90) { (void)p8C, (void)p90; }
-    // Instance +0x38 heading set outright (the beam balance's turn-around, 0x743D85..0x743E0A).
+    // Instance +0x38 heading set outright (the beam balance's turn-around, 0x743D85..0x743E0A in BeamController_BalanceSteer).
     virtual void setHeading(float yaw) { (void)yaw; }
     // Replay only (--chart-rng): tru.exe's generator results (0x597780 Rng_LaggedFibonacciNext, the generator object 0x8A9C78 g_LaggedFibRng) recorded under Wine,
     // in call order, for the actions that draw from it (action 301's wobble). Empty: ours' own generator (live play).
@@ -278,7 +278,7 @@ public:
     // unported).
     // Seconds since action `id` was last pressed (the action record's +8 press time against the input clock +0x1C).
     virtual std::optional<float> sincePress(int) const { return std::nullopt; }
-    // !0x7145D0: a ceiling lower than the standing height (player data +0x10 = 512.01) over her (condition 0x1F7).
+    // !0x7145D0 Player_IsHeadroomClear_guess: a ceiling lower than the standing height (player data +0x10 = 512.01) over her (condition 0x1F7).
     virtual std::optional<bool> lowCeiling() const { return std::nullopt; }
     // 0x1FD's "on a sliding slope" (player +0x11D0 slopeSlideKind > 0 and byte +0x11CF slideFlag): drive mode asks the floor under her (a slide
     // face); nullopt = take it from the controller's state (shadow).
@@ -303,7 +303,7 @@ public:
     virtual bool cheatMode() const { return false; }
     // Effects the ground actions have on her anim layer beyond group B's animBlend / animRate, recorded chart-side
     // (shadow mode does not apply them): the procedural lean (player +0xF18 leanController controller +0x40) and the root alignment
-    // blend of action 231 (0x75F550).
+    // blend of action 231 (0x75F550 PSCAF_AlignToTargetOverAnim_Enter).
     struct AnimEffects {
         float lean = 0;
         struct Align { bool active = false, positionOnly = false; float duration = 0; glm::vec3 pos{0}; } align;
@@ -361,7 +361,7 @@ public:
     // 0x702D20 AnimTarget_AlignToPointLessClipOffset: the displacement v in her frame and the turn `yaw` (radians) that the next mode-3 request's crossfade
     // window carries her through (docs "Crossfade", mode 3); taken (pending cleared) when that window starts.
     // `ladderRung`: action 505 (0x74D980 PSCAF_LadderRungAlign) armed a LadderRungAlignAnimTarget for the state's graph-node clip;
-    // `ledgeHang`: 0x74ED30 Chart_LedgeHangTarget_Set's kind-2 branch armed a PrimAirAttachAnimTarget (0x74BF90) for it.
+    // `ledgeHang`: 0x74ED30 Chart_LedgeHangTarget_Set's kind-2 branch armed a PrimAirAttachAnimTarget (0x74BF90 PrimAirAttachAnimTarget::PrimAirAttachAnimTarget) for it.
     struct Align { glm::vec3 v{0}; float yaw = 0; bool pending = false, ladderRung = false, ledgeHang = false; } align;
     // 0x702D20 AnimTarget_AlignToPointLessClipOffset for the state's kind-1 request: aim it at the hold pose of the markup just attached (the family's
     // AnimTarget: 0x74DCD0 LadderRungAlignAnimTarget for a ladder), so the request's window and the clip's own root motion end there. The drive
@@ -390,14 +390,14 @@ public:
     virtual std::optional<uint32_t> jumpQueryFlags() const { return {}; }
     virtual std::optional<int> jumpTargetType() const { return {}; }
     // The grapple component (owner queries 0x175 / 0x176): attached = query 0x17C non-null, the attach point
-    // (0x4D8D90 +0x80 attachPoint), rope length (+0xCC ropeLength) and its limit (+0xC8 ropeLimit).
+    // (0x4D8D90 RigidBody_GetPosition +0x80 attachPoint), rope length (+0xCC ropeLength) and its limit (+0xC8 ropeLimit).
     struct Grapple {
         bool component = false, attached = false;
         glm::vec3 anchor{0};
         float rope = 0, ropeMax = 0;
     };
     virtual std::optional<Grapple> grapple() const { return {}; }
-    // Water under her (0x764340 / 0x764550 PSCCF_WaterDepthClassOwn): inWater = player's water block present; depth = -(player +0x914 waterSurfaceDepth) + waves.
+    // Water under her (0x764340 PSCCF_WaterDepthClass / 0x764550 PSCCF_WaterDepthClassOwn): inWater = player's water block present; depth = -(player +0x914 waterSurfaceDepth) + waves.
     struct Water {
         bool inWater = false;
         float depth = 0;
@@ -450,7 +450,7 @@ public:
     virtual bool tracksCriticalSection() const { return false; }
     // 0x493330 COLLIDE_RayQuery from a to b with ray flags `flags` (0x442C11E3, 0x2C19E7 ...): kind 1 = static world (record +0 == 1), 2 =
     // an instance (== 2), with the hit point (+0x10) and normal (+0x20). `stillBody`: kind 2 only, the instance has a
-    // physics body (0x4D9380 +0x274) at rest (velocity and spin squared < 1, 0x4D9C80 PhysBody_GetVelocity / 0x4D8E70 PhysBody_GetAngularVelocity) and not 0x4D9300 PhysBody_IsFlag9C;
+    // physics body (0x4D9380 Instance_GetPhysicsBody +0x274) at rest (velocity and spin squared < 1, 0x4D9C80 PhysBody_GetVelocity / 0x4D8E70 PhysBody_GetAngularVelocity) and not 0x4D9300 PhysBody_IsFlag9C;
     // `flag8000000`: its object type flags +0x10 -> +0 bit 0x8000000. nullopt fields: unknown. No value: no hit
     // (hasCollision() tells whether there is a world to ask).
     struct RayHit {
@@ -569,7 +569,7 @@ std::optional<MarkupProfile> decodeProfile(const Charts& charts, int id);
 std::optional<bool> chartMarkupSearch(ChartContext& ctx, int profile);
 // ---- end group A ----
 
-// tru.exe 0x7607C0's value of an action: 1 on the press tick, frames held + 1 while down, -1 on the release tick,
+// tru.exe 0x7607C0 PSCCF_InputActionState's value of an action: 1 on the press tick, frames held + 1 while down, -1 on the release tick,
 // -1 - frames while up (frames = 30 Hz frames since the change, at least 1).
 int actionValue(const ChartContext::Action& a);
 
@@ -625,7 +625,7 @@ public:
     bool resolved() const { return playing_.has_value(); } // the state's request plays a known pattern (kind 2: its node resolved)
     float clipStartFrame() const { return clipStart_; }  // the clip clock's frame when the clip started
     // 30 Hz frames until the chart hears its clip end: the playing pattern's rest plus every pattern its node queued
-    // after it (0x446BD0 AnimLayer_QueuePattern; the end comes when the queue drains, 0x43E0C0); 0 when none plays.
+    // after it (0x446BD0 AnimLayer_QueuePattern; the end comes when the queue drains, 0x43E0C0 AnimLayer_EndCallback); 0 when none plays.
     float remainingFrames() const;
     uint64_t clipStarts() const { return clipStarts_; } // counts clip (re)starts; a kind-2 node that plays nothing keeps the clip
 
