@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: on a balance beam, Shift now sprints (the sprint clip at the original's speed, stopping with a wobble short of an open end); Jump uses the beam's own jump clips (straight up when you stand, a leap with the stick), and Crouch drops onto a ledge beside the beam instead of falling past it. Start of the sprint and the stop distance are partly estimated.
+
 ## [0.69.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

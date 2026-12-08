@@ -1581,7 +1581,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   walking direction plays `bbeam_walk`, whose forward root motion moves her along the line (joints followed); against it
   `bbeam_walk_turn180` turns her round by its root rotation. At an end: another beam ending within 60 takes over (she
   turns onto it), a standable floor 80 beyond is stepped onto (Walk; 0.5 s before a beam can catch her again), else she
-  stops. Jump = standing jump (the assist below puts the landing back on the line), drop = falls off to her right [I].
+  stops. Sprint (Left + Shift, chart S935 -> S932): `bbeam_sprint` at 0.8064 speed; walking or sprinting within 100 of an open end [I: the exe's own lookahead is 48] stops in `bbeam_idle_wobble_fwd`. Jump alone = `bbeam_jumpup_rftfwd` (0.4 s) then 1611.8 straight up (`bbeam_jump_vertical_stage2`); with the stick (not back) she turns to it, `bbeam_jumpfwd_rftfwd` (0.267 s), then the running jump's 1275.9 up with the assist. Crouch: stick along = somersault; else `bbeam_drop_right` to her right (to her left with the stick left [I]) catching a ledge beside the beam [O-runtime: Wine S902 -> S527], else the fall.
   Off balance [I: the walk's stick rule]: walking with the stick more than 0.3 across the beam plays `bbeam_walk`'s
   blend space (lara.drm request 192) fully toward `bbeam_unbalance_walk_right` / `_left` (same root motion, 501 per
   3.57 s cycle), standing with it more than 0.5 across `bbeam_idle_wobble_fwd` (request 158).
