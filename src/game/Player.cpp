@@ -3984,10 +3984,20 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         const float along = glm::dot(right, segDir(lm, s_.ledgeSeg)) * lateral; // > 0: toward the polyline's end
         const bool atEnd = along > 0 ? size_t(s_.ledgeSeg) + 2 >= lm.points.size() && s_.ledgeT >= segLen(lm, s_.ledgeSeg) - 1.0f
                                      : s_.ledgeSeg == 0 && s_.ledgeT <= 1.0f;
-        const std::string_view way = std::abs(lateral) > 0.5f ? (atEnd ? "right" : "")
-                                     : fw < -0.5f           ? "back"
-                                     : fw > 0.5f            ? "up" : "";
-        const bool leaning = s_.clip.starts_with("ledgeb_idle_to_jump_") ||
+        // The lean plays only when the hang jump query has a target (the anim graph natives 1/78 = player +0xBF4, the query's target markup,
+        // != 0, and 1/81 = it is the attached ledge itself; docs/re/PLAYER_CHART.md): nodes 23 (up lean S434 / S435) and 32 (side lean S449 /
+        // S450) play ledgeb_idle without one, node 23 also when the target is the ledge she hangs from; node 27 (back lean S436 / S457)
+        // loops ledgeb_untargeted_jump_back_antic (request 977) with none, straight from and back to the idle [O: decomp of the nodes' programs
+        // + Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19/up_hold, back_hold, right_end: S435 plays 954 although +0xBF4 = the attached
+        // ledge, S457 plays 977, S450 plays 954 for 550 ticks].
+        const bool sideEnd = std::abs(lateral) > 0.5f && atEnd;
+        std::string_view way = sideEnd ? "right" : std::abs(lateral) > 0.5f ? "" : fw < -0.5f ? "back" : fw > 0.5f ? "up" : "";
+        bool untargetedBack = false;
+        if (way == "right" && hangJumpTarget(lateral > 0 ? 1 : -1).markup < 0) way = "";
+        else if (way == "up") {
+            if (const int t = hangJumpTarget(0).markup; t < 0 || t == s_.ledge) way = "";
+        } else if (way == "back") untargetedBack = hangJumpTarget(2).markup < 0;
+        const bool leaning = s_.clip.starts_with("ledgeb_idle_to_jump_") || s_.clip == "ledgeb_untargeted_jump_back_antic" ||
                              (s_.clip.starts_with("ledgeb_jump_") && s_.clip.ends_with("_antic") && !s_.clip.ends_with("from_antic"));
         // A climb-up clip (State::ClimbUp): started where it expects the ledge - its hands (at the start time) on the
         // ledge in x/y, its root at the clip's end on the ledge top (end - start rise); nothing to snap at the end.
@@ -4061,49 +4071,84 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             break;
         }
         if (!way.empty()) {
-            const std::string in = "ledgeb_idle_to_jump_" + std::string(way) + "_antic", loop = "ledgeb_jump_" + std::string(way) + "_antic";
             const bool mirror = way == "right" && lateral < 0;
             s_.state = State::Hang;
-            if (s_.clip == in && clipDone()) play(loop, true, 1, mirror);
-            else if (s_.clip != in && s_.clip != loop) play(in, false, 1, mirror);
+            if (untargetedBack) { // request 977: the loop from the idle at once, no entry clip
+                play("ledgeb_untargeted_jump_back_antic", true);
+            } else {
+                const std::string in = "ledgeb_idle_to_jump_" + std::string(way) + "_antic", loop = "ledgeb_jump_" + std::string(way) + "_antic";
+                if (s_.clip == in && clipDone()) play(loop, true, 1, mirror);
+                else if (s_.clip != in && s_.clip != loop) play(in, false, 1, mirror);
+            }
             advanceClip(dt);
             placeOnLedge();
             break;
         }
         if (leaning) { // released: back to the idle hang
-            const std::string w = s_.clip.substr(s_.clip.starts_with("ledgeb_idle_to_jump_") ? 20 : 12);
-            play("ledgeb_jump_" + w.substr(0, w.find('_')) + "_antic_to_idle", false, 1, s_.mirror);
+            if (s_.clip == "ledgeb_untargeted_jump_back_antic") {
+                play("ledgeb_idle", true); // Wine back_hold: 977 -> 954 at the release, no _antic_to_idle
+            } else {
+                const std::string w = s_.clip.substr(s_.clip.starts_with("ledgeb_idle_to_jump_") ? 20 : 12);
+                play("ledgeb_jump_" + w.substr(0, w.find('_')) + "_antic_to_idle", false, 1, s_.mirror);
+            }
             advanceClip(dt);
             placeOnLedge();
             break;
         }
         // Hustle: Interact pressed while the stick shimmies (chart T581 / T582 from the hang's S427 and the shimmy states
         // S432 / S431, not at the ledge's end: !LookaheadResult 640 / 642) plays one faster hand-over-hand move, S441 / S442
-        // = request 34 (node 34: `ledgeb_right_hustle2` after the shimmy's `ledgeb_right_3`, 18 frames: Wine 36 ticks;
-        // `ledgeb_right_hustle`, 17, after `ledgeb_right`; 384 aside in 0.6 s against 200 per 0.73 s), mirrored to the left
-        // (state property 201 / 202). A press in the clip's last 8 frames (T621 / T624: cond 0xD7 AnimFramesRemaining_AtMost
-        // 8, transition flags 1 | 4) is queued and starts the move over when the clip ends, not at the press; with none
-        // the clip's end goes back to the shimmy (T622 / T623). The stick reversed in the move (T548 from S441, T550
-        // from S442) turns her into the shimmy the other way at once; released, the move still runs out [O-data].
+        // = request 34 (node 34: `ledgeb_right_hustle2` (18 frames: Wine 36 ticks) from the shimmy's `ledgeb_idlertol` / `ledgeb_right_2` / `_3`,
+        // `ledgeb_right_hustle` (17) from `ledgeb_right`, after a hustle the other one [O: Wine hustle_inside: 967 then 968]; 384 aside in 0.6 s
+        // against 200 per 0.73 s), mirrored to the left (state property 201 / 202). A press in the clip's last 8 frames (T621 /
+        // T624: cond 0xD7 AnimFramesRemaining_AtMost 8, transition flags 1 | 4) is queued and starts the move over when the clip
+        // ends, not at the press (Wine hustle_inside: a press 14 ticks before the end chains the next move, hustle_outside: 24 ticks
+        // before the end does nothing); with none the clip's end goes back to the shimmy (T622 / T623). The stick reversed in the move
+        // (T548 from S441, T550 from S442) turns her into the shimmy the other way at once; released, the move still runs out [O-data].
         const bool stickOn = std::abs(lateral) > 0.3f, sameWay = stickOn && (lateral < 0) == s_.mirror;
-        const bool onHustle = s_.clip == "ledgeb_right_hustle2";
+        const bool onHustle = s_.clip == "ledgeb_right_hustle2" || s_.clip == "ledgeb_right_hustle";
         const bool running = onHustle && !clipDone(), hustling = running && !(stickOn && !sameWay);
-        const anim::Clip* hc = anims_.find("ledgeb_right_hustle2");
-        const bool press = stickOn && !atEnd && b.interact.buffered() && hc;
+        const anim::Clip* hc = onHustle ? anims_.find(s_.clip) : nullptr;
+        const std::string_view nextHustle = (onHustle ? s_.clip == "ledgeb_right_hustle2" : s_.clip == "ledgeb_right") ? "ledgeb_right_hustle" : "ledgeb_right_hustle2";
+        // The end of the ledge with the stick on (S448 / S450 / S449 without a lean target): the idle; a hustle ends in ledgeb_right_end
+        // (request 962, 16 frames: Wine hustle_inside S441 -> S448), a plain shimmy straight into the idle (left_end: 954).
+        if (stickOn && atEnd) {
+            s_.state = State::Hang, s_.fastAgain = false;
+            if (s_.clip.starts_with("ledgeb_right_hustle") && anims_.find("ledgeb_right_end")) play("ledgeb_right_end", false, 1.0f, s_.mirror);
+            else if (s_.clip != "ledgeb_right_end" || clipDone()) play("ledgeb_idle", true);
+            advanceClip(dt);
+            placeOnLedge();
+            break;
+        }
+        const bool press = stickOn && !atEnd && b.interact.buffered() && anims_.find(nextHustle);
         const bool again = onHustle && !running && s_.fastAgain; // the queued press fires on the clip's end
-        if (hustling && press && sameWay && (hc->durationSeconds() - s_.clipTime) * 30.0 <= t_.hustleQueueFrames)
+        if (hustling && press && sameWay && hc && (hc->durationSeconds() - s_.clipTime) * 30.0 <= t_.hustleQueueFrames)
             b.interact.take(), s_.fastAgain = true;
         if (!hustling) s_.fastAgain = false;
         if (again || (press && !hustling)) {
             b.interact.take();
             s_.state = State::Shimmy;
             s_.clip.clear(); // from the request's start frame again
-            play("ledgeb_right_hustle2", false, 1.0f, again ? s_.mirror : lateral < 0);
+            play(nextHustle, false, 1.0f, again ? s_.mirror : lateral < 0);
         } else if (hustling) {
             s_.state = State::Shimmy;
         } else if (stickOn) {
             s_.state = State::Shimmy;
-            play("ledgeb_right_3", true, 1.0f, lateral < 0); // the left one is the right clip mirrored (S432 plays request 33 mirrored), not played backwards
+            // S432 / S431 = request 33 (node 33, Wine left_end / hustle_held): the transition `ledgeb_idlertol` (14 frames, accelerating) from the
+            // idle, then one of ledgeb_right / _2 / _3 per pass of the 21..22 frame loop, a new pick at each wrap; the left one is the right
+            // clip mirrored, not played backwards. [I: which variant; ours steps through them by position]
+            const bool mir = lateral < 0;
+            const bool rtol = s_.clip == "ledgeb_idlertol", pass = s_.clip == "ledgeb_right" || s_.clip == "ledgeb_right_2" || s_.clip == "ledgeb_right_3";
+            static constexpr std::string_view kPass[] = {"ledgeb_right", "ledgeb_right_2", "ledgeb_right_3"};
+            std::string_view pick = kPass[size_t(std::abs(int(std::floor(s_.ledgeT / 53.0f)))) % 3];
+            if (!anims_.find(pick)) pick = "ledgeb_right_3";
+            // ledgeb_idlertol (right to left) moves her LEFT unmirrored (measured on the clip), so the right shimmy plays it mirrored
+            const bool hasRtol = anims_.find("ledgeb_idlertol") != nullptr, rtolMir = hasRtol ? !mir : mir;
+            if (s_.mirror != (rtol ? rtolMir : mir) || !(rtol || pass || onHustle)) {
+                play(hasRtol ? "ledgeb_idlertol" : pick, false, 1.0f, rtolMir);
+            } else if (clipDone()) {
+                s_.clip.clear(); // restarts the same variant too
+                play(pick, false, 1.0f, mir);
+            }
         } else {
             s_.state = State::Hang;
             play("ledgeb_idle", true);

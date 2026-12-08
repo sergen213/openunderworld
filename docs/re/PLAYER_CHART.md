@@ -537,8 +537,19 @@ asks the `PlayerDriver` in `Player::tick`'s slot; it returns false where the con
   off. `takeoffAim`, `jumpCandidates`, `water*`, `lowCeiling`, `wallJump*` stay geometry queries at her pose.
 - **Saves**: SAVES.md `chart` (`ChartRuntime::snapshot` / `restore`, the stores, +0xC94's param).
 - **Anim graph native 1/3** (0x6E9660) = player byte +0xEE0 property205Byte, set by property 205's handler 0x767900 (bool byte, else 1)
-  [O]: the pull up's node 26 resolves with it. Native 1/78 (0x6EA460) = player +0xBF4 animNative78Value != 0 (a float written by
-  0x580800..0x580B11) is not ported: S435's node 23 stays unresolved.
+  [O]: the pull up's node 26 resolves with it. Anim graph natives 1/77..83 decoded (Sweep19Ledge, disassembly of table 0x8ABF90 kAnimGraphModule1Natives [O]): 77 (0x6EA440) player +0xA64 jumpTargetMarkup != 0;
+  **78 (0x6EA460) player +0xBF4 != 0**, **81 (0x6EA560) +0xBF4 != 0 and == +0xC94 attachedMarkup**, **82 (0x6EA5A0) +0xEDC clearanceResult not 0 and not 11**,
+  **83 (0x6EA480)** an attached markup (+0xC94) and normalise(camera position (0x5E7770 camera object, vtable +0xE0 / +0x30) - attach point +0xCA0) . +0xCB0 >= 0.
+  +0xBF4 is **not a float** (the 0x580860 writers at +0xBF4 belong to another class, a timer object): it is a markup pointer, the same one condition 0x265
+  (PSCCF_Markup_SecondaryClass) and 0x76E190 PSCAF_LookAtAttachPoint_Update read, **the target markup of the hang jump query of the lean state in effect**
+  [O-runtime: Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19 with VARS bf4:pd:BF4: up lean S435 = the attached ledge, back lean S457 = 0, right
+  at the ledge's end S450 = 0, left mid-ledge S459 = the attached ledge; it keeps the last value between leans]. Its writers are not found by displacement
+  (a block copy; unknown). The nodes: 23 (S434 / S435, up lean), 24 / 25 (S486 .. S489), 27 (S436 / S457, back lean), 32 (S449 / S450, side lean), 11 / 12 / 28 / 29 / 45 /
+  66..72 / 143 / 158..160 (the leans of other families). Braced hang (native 7 true): node 23 plays the antic clips (972 -> 974 loop) only with 78 && !81, else ledgeb_idle 954 [O: Wine
+  up_hold plays 954 throughout]; node 27 with 78 loops 978 (entry 971, release 976), without it **977 `ledgeb_untargeted_jump_back_antic`** (loop at once, release straight to 954) [O: Wine back_hold];
+  node 32 with 78 plays 970 -> 981, without it 954 [O: Wine right_end, 550 ticks of 954]; free hang (native 7 false): node 23 `ledgeu_climbup_antic` 960 with a target,
+  **959 `ledgeu_climbup_antic_untargeted`** without, node 27 `ledgeu_drop_antic` 1008 / `_untargeted` 1005 (not ported: the free hang). Ours: `Player` State::Hang leans (the legacy
+  query `hangJumpTarget`); the chart drive keeps no query result, so 78 / 81 / 83 stay unresolved there (82 is resolved, `module1Values`).
 - Replays: `W/chart/diff/drive` (`go.sh`, `run.sh`, `compare.py`, `SUMMARY.md`).
 
 ### In-flight jump targets [O, not ported]

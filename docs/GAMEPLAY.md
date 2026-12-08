@@ -5450,10 +5450,18 @@ Jump, 42 Sprint), 0x191 the stick's level (401 none, 402 / 403 light, 404 full),
   `pillar_climb_up_fast` (16 frames, 457 up) against `pillar_climb_up`'s 205 in 26. No such transition exists for the
   free climb (DICE), the ladder downward, or horizontal poles (`HPole_ParaForward_fast` is not reached through cond
   0x68). Sprint does nothing on a ledge (Wine).
+  Sweep19Ledge [O: Wine l3_main_bedroom ledge 973, w2/Sweep19Ledge ledge19 with the anim layer's pattern per tick]: the shimmy (S432) starts with
+  `ledgeb_idlertol` (requests 955 / 956, 14 frames, accelerating: 89 units in its 27 ticks; the clip's own motion is to her LEFT, so the right shimmy plays it mirrored [measured on the clip]), then one of `ledgeb_right` (966) /
+  `_2` (965) / `_3` (964), re-picked at every wrap of the 22-frame loop (random in tru.exe, ours steps through them by position [I]); the press
+  at tick 5 of the transition plays `ledgeb_right_hustle2` (967, 35 ticks), the next hustle `ledgeb_right_hustle` (968); a press 14 ticks before a hustle's
+  end chains the next one at the end, one 24 ticks before does nothing, a held button is one press; released, the idle (954) follows at once with no stop
+  clip; at the ledge's end the idle (954) stays, after a hustle `ledgeb_right_end` (962, 32 ticks) first. Clips start at start - blend (956: 0.5 frame at its first tick,
+  962: -0.5, 954 after a shimmy: -3.5 held at frame 0). The leans: S435 up plays 954 throughout (its jump query's target, +0xBF4, is the attached ledge),
+  S457 back loops `ledgeb_untargeted_jump_back_antic` (977) from its first tick and returns straight to 954, S450 right at the ledge's end stays 954: the anim graph
+  natives 78 / 81 (target present / the attached ledge) decide, see docs/re/PLAYER_CHART.md.
   Ours: `Player::tick` Shimmy (`Tuning::hustleQueueFrames`, `PlayerState::fastAgain`), `Player::ladder`
   (`ladderFastRungs`, `ladderFastQueueFrames`), `Player::pillar`. Not ported: the hustle's corner clips
-  (`ledgeb_concave / convex_right_phase*_hustle`; ours rounds corners with the ordinary ones), the random shimmy variants
-  (ours loops `ledgeb_right_3`, so its hustle is always `_hustle2`), a pillar press queued behind the fast clip (T1981
+  (`ledgeb_concave_right_phase*_hustle` 1034 / 1035, the convex ones are the plain clips with another start / blend: 1032 / 1033; ours rounds corners with the ordinary ones), the random shimmy variants (ours steps through them), a pillar press queued behind the fast clip (T1981
   re-enters its own state: what tru.exe then plays is not measured), and the ladder's fast climb under Wine (the
   `ladder/lad_a234_fast_*` takes stay within four rungs of the top, so S1057 is not reached in them).
 - **Free hang** [O chart, decomp; not ported]: lara.drm has a second clip set `ledgeu_*` ("unbraced": idle, right 161

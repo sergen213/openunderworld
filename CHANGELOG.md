@@ -6,6 +6,16 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: hanging from a ledge now plays the original's clips and transitions. Shimmying starts with the short hand-reach transition
+  instead of jumping straight to full speed, cycles through the three original shimmy clips, and a hustle (Interact while shimmying) uses the
+  original's second hustle clip after one of the shimmy clips and chains the other hustle clip when pressed again in the last 8 frames.
+  Reaching the end of a ledge with the stick held no longer plays a lean: the idle hang stays (after a hustle the short "end of ledge" clip
+  plays first). Leaning up, back or sideways now only plays the lean animation when the hang jump has a target, as the original does (measured
+  under Wine); a back lean without a target loops the original's separate "untargeted" lean clip. The ledge clips now start where the
+  original's animation layer starts them (start frame minus blend frames).
+  Known issue: ledges with no wall under them (the original's "free hang", `ledgeu_*` clips), the hustle clips for corners, the random
+  choice of the shimmy clip (ours steps through them by position) and the idle-variant clips are not ported.
+
 ## [0.68.0] - 2026-12-07
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
