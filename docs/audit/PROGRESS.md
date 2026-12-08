@@ -117,7 +117,7 @@ Merged into `int/batch6` (worktree `openunderworld-work/wt-int6`):
 - **agent/ScriptVm6:**
   - OU-SCR-001 was fixed-verified (already fixed on main by f9676fd).
   - OU-SCR-004 is fixed: a `sound` 1/2 wait always suspends at least one tick and resumes when the sound stops
-    (tru.exe 0x4AF230 → 0x57E016, 0x57E970 / 0x4ACC30). Measured under Wine: one burn per entry into fire
+    (tru.exe 0x4AF230 ScriptSound_Play3DAndWait → 0x57E016 (in ScriptExec_Interpret), 0x57E970 cdc::ScriptExec::Update / 0x4ACC30 cdc::SoundSequence::IsActive). Measured under Wine: one burn per entry into fire
     volume 4494, because the burn sound sustains.
   - GameSound now also runs under `--no-audio`, with a device-less mixer, so script timing does not depend on
     audio.
@@ -132,7 +132,7 @@ Merged into `int/batch6` (worktree `openunderworld-work/wt-int6`):
   circling time are fitted, not decoded. Open: shark 4023 exists only in ours.
 - **agent/DeckCam6:**
   - OU-CAM-005 is fixed: camera trigger volumes now apply their distance commands (2 / 0xD) and inline force sets
-    (0x17 / 0x18) as tru.exe does (0x5CD520 → 0x5F29A0 → 0x601D30 / 0x6019D0). The deck now gives 948.2 as tru.exe,
+    (0x17 / 0x18) as tru.exe does (0x5CD520 TriggerVolume_TestInstancesInside → 0x5F29A0 CameraManager::EnterTrigger → 0x601D30 LaraCamera_ApplyModeAndTriggers / 0x6019D0 LaraCamera_ApplyCommandList). The deck now gives 948.2 as tru.exe,
     and volume 3857 gives 790.1 with the camera 231.0 above the pivot, as tru.exe. The +5° pitch set accounted for
     the old ~115-unit OU-CAM-001 height residual.
   - OU-PLY-015 is fixed: colliders are posed after a mid-game rebuild.
@@ -163,9 +163,9 @@ Merged into `int/batch6` (worktree `openunderworld-work/wt-int6`):
 Merged into `int/batch7`:
 
 - **agent/EnemySpawn7:**
-  - Dormant intros (`+0x72 & 0x80`, skipped by tru.exe's load loop 0x5C2360) now wait for Birth in the bare
+  - Dormant intros (`+0x72 & 0x80`, skipped by tru.exe's load loop 0x5C2360 Unit_IntroduceInstancesAtLoad) now wait for Birth in the bare
     `ai::Enemies` harness too. The game was already right; batch 6's 1.47 bites/min was measured with a third shark.
-  - Shark CloseCombat time slots come from 0x627F00 / 0x63A4C0 / 0x6108A0 (2-4 s, Circle vs Sidestep 50/50; sharks
+  - Shark CloseCombat time slots come from 0x627F00 EnemyBehavior_CloseCombat::Start / 0x63A4C0 EnemyBehavior_CloseCombat::Update / 0x6108A0 EnemyBehavior_CloseCombat_RollSlot (2-4 s, Circle vs Sidestep 50/50; sharks
     have no sidestep, so the other slots are passes [I]). Bite range is 370 / 405 from the Wine traces.
   - 0.98 bites/min per shark vs tru.exe 0.78. The share of passes that bite is still calibrated.
   - The ch19 stone-niche step 1 check changed from "swimming the whole time" to `water.in` (a greenland shark now
@@ -173,13 +173,13 @@ Merged into `int/batch7`:
 - **agent/ScriptVec7:**
   - OU-SCR-002 is fixed: VM vectors / rotations are 16-byte inline values; natives write multi-word results;
     vector 0-12, rotation 0-15, anchor 0/1/3/4/5 and larabase 21/22 are bound; locals start at their declared
-    values (0x57A850 → 0x579770).
+    values (0x57A850 ScriptFrame_Construct → 0x579770 ScriptLocal_ConstructFromInit).
   - Script survey stops: 132 → 89.
   - Fire volumes pick Lara's side as tru.exe does. The flinch clip is not played yet (chart states for messages
     0x1DA / 0x1DB are undecoded).
   - `instance` 63 is still unbound.
 - **agent/CamZones7:** OU-CAM-006 is partly fixed.
-  - The survey found 459 command-carrying volumes, and all commands are decoded from 0x6019D0.
+  - The survey found 459 command-carrying volumes, and all commands are decoded from 0x6019D0 LaraCamera_ApplyCommandList.
   - Implemented: 0x12, 0x15, 0x17 / 0x18 with forces, 0x19-0x1C pivot and look offsets, and volumes riding their
     objects. Wine-verified at volumes 3852 / 3859 / 3861.
   - The cliff goldens were re-blessed (the deck view is level). The ch06 shaft jump input was rotated for the new
@@ -187,7 +187,7 @@ Merged into `int/batch7`:
   - Open: commands 1, 3-8, 0xC, 0x14, 0x16, and the AnchoredCamera kind.
 - **agent/TickDepen7: not merged.**
   - The slide fix (`kSweepSkipLeaving`) and per-tick ground push-out work on its branch.
-  - The one-sided ground sweep rests only on tru.exe's ray test 0x461640, not on the player proxy's wall contacts.
+  - The one-sided ground sweep rests only on tru.exe's ray test 0x461640 COLLIDE_SegmentTriangleOneSided, not on the player proxy's wall contacts.
     Its own survey found 37,712 single-sided walls Lara could pass from behind.
   - 3 tests fail on the combined tree (ch03 gear room west / east, save case 9).
   - Carried over to batch 8: proxy sidedness evidence, a slide-only split, the ch03 switch stand point, and save
@@ -200,21 +200,21 @@ Merged into `int/batch8` (worktree `openunderworld-work/wt-int8`):
 
 - **agent/TickDepen7** (carried over): OU-PLY-012 is fixed.
   - Wine (prologue faces 236, 112 / 113): walked into from behind, tru.exe lets Lara through a terrain wall; from
-    the front she stops 68 short. So her wall contacts are one-sided, as the segment-triangle test 0x461640 is.
+    the front she stops 68 short. So her wall contacts are one-sided, as the segment-triangle test 0x461640 COLLIDE_SegmentTriangleOneSided is.
   - Changes: the slide skips only faces it leaves (`kSweepSkipLeaving`); the ground sweep is one-sided; push-out
     runs every ground tick from front faces; the roll ends crouched under a low ceiling (chart S7).
-  - The switch stand point now follows the nearest collision face's normal (0x704730 → 0x6F4740, Wine 174.0 vs
+  - The switch stand point now follows the nearest collision face's normal (0x704730 Engagement_StartSwitchUse → 0x6F4740 Engagement_ComputeStandPoint, Wine 174.0 vs
     ours 179.4).
   - The save case 9 setup moved off a path that relied on the double-sided sweep.
   - Open: deep-behind pull-out, air / hang / swim push-out, the walk-stop gap (66-68 vs 79), the double-sided
     raycast.
 - **agent/Flinch8:** the fire flinch overlay is done.
   - larabase 21/22 write to the upper-body chart (`*(0xFADB58+0xF14)`, lara.drm `+0x12530`). S0 → S90 is gated by
-    query 0x645. Action 0x760530 plays the pattern on animation section 1 (mask 1 = segments 14..106).
+    query 0x645. Action 0x760530 PSCPF_PlayScriptUpperBodyAnim plays the pattern on animation section 1 (mask 1 = segments 14..106).
   - Wine-verified in volume 4529: fade 0.25 / frame in, 0.2 / frame out; restarts while standing.
   - Open: no flinch in water (condition 0x1F5).
-- **agent/CamRest8:** OU-CAM-006 commands 1, 3-6 (overrides, 0x609F10 / 0x609D40) and 7 / 8 (limits,
-  0x607A30) are implemented. Triggers now apply in entry order and only on change (0x601D30, 0x5E85B0 / 0x5F2A70).
+- **agent/CamRest8:** OU-CAM-006 commands 1, 3-6 (overrides, 0x609F10 CameraAngleOverride_Set / 0x609D40 CameraAngleOverride_Update) and 7 / 8 (limits,
+  0x607A30 CameraLimit_FromCommandArgs) are implemented. Triggers now apply in entry order and only on change (0x601D30 LaraCamera_ApplyModeAndTriggers, 0x5E85B0 CameraManager_AddActiveTrigger / 0x5F2A70 CameraManager::LeaveTrigger).
   - Wine-verified: 4468 (command 4; the distance is 790.1 because of entry order) and 4349 (command 8).
   - Open: 0xC (cut), 0x14 (focus points), 0x16 (combat camera), 9, AnchoredCamera, OU-CAM-004.
 - **agent/Joint8:**
@@ -222,9 +222,9 @@ Merged into `int/batch8` (worktree `openunderworld-work/wt-int8`):
     keep the carried pivot.
   - OU-PZL-014 was already fixed (6d6c9eb). The ring now rides the leaf, and the test is strengthened against
     Wine s4.txt. The leaf's launch speed still differs; cause unknown.
-  - OU-PZL-008 (a) is fixed: the sight ray ends at the target's grapple feature (0x713090 → 0x6FF040). The
+  - OU-PZL-008 (a) is fixed: the sight ray ends at the target's grapple feature (0x713090 Targeting_CastSightRay → 0x6FF040 Grapple_GetTargetPoint). The
     either-end rule is [I].
-  - OU-PZL-008 (b) is narrowed: tru.exe's rope bends are chained physics bodies (0x6A4D40 / 0x699A50 / 0x699960).
+  - OU-PZL-008 (b) is narrowed: tru.exe's rope bends are chained physics bodies (0x6A4D40 GrappleRope_AddBend / 0x699A50 RopeBend_CreateBody / 0x699960 RopeBend_CreateJoint).
 - **Full ctest on int/batch8** (private kwin, game_vulkan_rt_smoke excluded): 100 % of 1084 passed.
 
 ## 2026-11-20 — batch 9 (released as 0.58.0)
@@ -237,20 +237,20 @@ selftest / StreamReal timeouts).
 Merged into `int/batch9` (worktree `/mnt/4TBNVMEXT4/openunderworld-work/wt-int9`):
 
 - **agent/SurfTint** (player report): OU-WAT-014 fixed. The above-surface under-water pass needs the camera looking
-  down, acos(camera row 2 z) > 2.0 rad (0x6D9DA0 / 0x5EA200 / 0x431CA0). Open: third gate 0x69E270.
-- **agent/CamCut9:** OU-CAM-006 0xC cut (0x601D30 → 0x6017D0, distance state +0x1D4 kept) and 0x14 focus points
-  (unit data +0x200 / +0x204, 0x5F0B30 / 0x5F0DF0..0x5F1060 / 0x5F12F0, look-idle ramp 5..7 s in 0x6009C0;
+  down, acos(camera row 2 z) > 2.0 rad (0x6D9DA0 Underwater_UpdateState / 0x5EA200 Water_GetCameraDepthUnderSurface / 0x431CA0 Math_Acos). Open: third gate 0x69E270 Water_HasFlag7CBit1.
+- **agent/CamCut9:** OU-CAM-006 0xC cut (0x601D30 LaraCamera_ApplyModeAndTriggers → 0x6017D0 LaraCamera_Cut, distance state +0x1D4 kept) and 0x14 focus points
+  (unit data +0x200 / +0x204, 0x5F0B30 FocusPoint_Gather / 0x5F0DF0..0x5F1060 / 0x5F12F0 FocusPoint_BlendLookPoint, look-idle ramp 5..7 s in 0x6009C0 LaraCamera_UpdateLookDirection;
   Wine 0.394 share at volume 3859). 9: no volume uses it. Open: 0x16 (needs LaraCombatCamera), focuspoint script
   type, a clean Wine walk-in of the cut.
-- **agent/Drop9:** OU-PLY-007 (fling aims at the ledge point, 0x73EDC0; lands at the line) and OU-PLY-008 (S11
+- **agent/Drop9:** OU-PLY-007 (fling aims at the ledge point, 0x73EDC0 Player_ReaimJumpToTarget; lands at the line) and OU-PLY-008 (S11
   holds 3 frames over the edge, S542 10-tick attach blend; Wine `w2/Drop9/s1`). Open: plain run-off hold, the
   24-tick descent path, S543 attach.
-- **agent/ShelfOut9:** OU-PLY-003 (S237 T1110, clearance 0x74E290 → 0x74E160 → shelf test 0x74BB50 result 8).
+- **agent/ShelfOut9:** OU-PLY-003 (S237 T1110, clearance 0x74E290 Player_ComputeHangClearanceClass → 0x74E160 Player_HangShelfClearanceTest → shelf test 0x74BB50 Ledge_JunctionShelfTest result 8).
   Open: Wine check at l2_cliffclimb ledge 936, the swim ledge query's reach.
 - **agent/Swim9:** OU-SWM-001 / 002. The stick is read against the view, which follows a second tracker (+0x620,
-  0x6009C0 / 0x6022F0 → 0x609830, dead zones from mode 20 memory); circles 47.3 / 47.1 (surface) and 47.8 / 47.1
+  0x6009C0 / 0x6022F0 LaraCamera_UpdateTrackers → 0x609830 CameraFocus_Update, dead zones from mode 20 memory); circles 47.3 / 47.1 (surface) and 47.8 / 47.1
   (under water) vs tru.exe 46.7 / 46.4 and 48.3 / 48.0. Conflict with CamCut9 resolved on the agent branch: focus
-  points turn the look point in modes 19 / 20 (0x6022F0 → 0x5F1540). Open: under-water look record, other modes.
+  points turn the look point in modes 19 / 20 (0x6022F0 → 0x5F1540 CameraFocusPoints_Update). Open: under-water look record, other modes.
 - **Full ctest on int/batch9** (private kwin, NVMe game data, game_vulkan_rt_smoke excluded): 100 % of 1089 passed
   in 7 min.
 
@@ -262,13 +262,13 @@ compositors run as transient services (scopes leaked xdg-desktop-portal / ksecre
 
 - **Compliance10:** BRIEF_COMPLIANCE re-audited at 0.58.0 (§0 summary, §16 remaining queue); doc drift P0-1, P11-1,
   P11-2, P11-4.
-- **WineCheck10** (Wine): camera cut shown at the distance state (0x6017D0 writes the proposed point); under-water
+- **WineCheck10** (Wine): camera cut shown at the distance state (0x6017D0 LaraCamera_Cut writes the proposed point); under-water
   look record Wine-verified; the 0.58.0 wall-hug climb-out disproved at ledge 936 and removed; swim climb-out
   A / B / C onto ledges 90+ above (hang 61.9 out, end 62 in, as traced).
-- **GapsA10 / GapsB10** (Phase 4, Wine): known gaps 11 → 1. ch09 live grapple points (0x713090 → 0x6FF040), ch04
+- **GapsA10 / GapsB10** (Phase 4, Wine): known gaps 11 → 1. ch09 live grapple points (0x713090 Targeting_CastSightRay → 0x6FF040 Grapple_GetTargetPoint), ch04
   ground jumps to perches, ch05 route, ch06 route (not a bug), lean-then-rush to bar 238 and bar drop onto beam 233,
-  ch10 air throw (rope taut at the shortest reach), ch17 player-ray flag 0x800 (0x48EF50), bedroom doors compare
-  fix. Natla grab narrowed (early take-off at a moving target, 0x7296C0 / 0x7027B0 lead).
+  ch10 air throw (rope taut at the shortest reach), ch17 player-ray flag 0x800 (0x48EF50 Collision_TerrainGroupFilter), bedroom doors compare
+  fix. Natla grab narrowed (early take-off at a moving target, 0x7296C0 Player_MarkupSearch / 0x7027B0 Player_GetCarrierVelocity lead).
 - **VkHang10** (Phase 10): game_vulkan_rt_smoke passes on RADV (stale grep since 0.51.0; the Oct-30 hang does not
   reproduce); four validation fixes (OU-VK-006); first ASan/UBSan + validation run recorded. Integration ctest runs
   the test again (user's choice).
@@ -295,25 +295,25 @@ every tools/wine-ref entry point now refuses a prefix with such links (`wref_pri
 - **WineSweep10** (Phase 3): hazards / objects / combat sweep; M56, M65, M67, M68, M111 match.
 - **Compliance11:** BRIEF_COMPLIANCE refreshed for 0.59.0 (270 / 48 / 4 / 2); REFERENCE_COMPARISON Counts generated
   by `tools/progress/comparison_counts.py` with a CI check.
-- **Hazards11:** OU-SCR-006 fixed (script sound wait ends when the voice dies, 0x4AE380 / 0x4ACC30; burn order of
-  overlapping volumes 4517 / 4541 Wine-traced); WAIT carries its overshoot (0x57CE50 / 0x57E970: jellyfish 120 ticks);
+- **Hazards11:** OU-SCR-006 fixed (script sound wait ends when the voice dies, 0x4AE380 ScriptSound_Play3D / 0x4ACC30 cdc::SoundSequence::IsActive; burn order of
+  overlapping volumes 4517 / 4541 Wine-traced); WAIT carries its overshoot (0x57CE50 ScriptExec_Interpret / 0x57E970 cdc::ScriptExec::Update: jellyfish 120 ticks);
   OU-SCR-007 and OU-CMB-004 re-measured as matching — WineSweep10's `tpv` holds counted 1 ms sleeps that ran long under
   load (now wall clock); other WineSweep10 rows taken with `tp` / `tpv` holds should be re-checked.
 - **MenuDriver11:** tru.exe menu / save driver (`tools/wine-ref/menu.sh`), l4_ballcourt combat 4 reached from a save;
   births / health match; OU-CMB-006 (panther engages from 10 950), OU-CMB-007 (pistol 281 ms vs 333 ms, damage),
   OU-CMB-008 (poachers and door 6505).
-- **Render11:** OU-REN-010 bloom `c · a` term (0x519F20 / 0x51AEF0), OU-REN-011 two-sided draws, OU-REN-012 lit smoke
-  (emitter light records, 0x543F70 / 0x53E320), OU-WAT-015 packed terrain normals (SHORT4 normal + tangent) — also
+- **Render11:** OU-REN-010 bloom `c · a` term (0x519F20 PCRender_MipBlur / 0x51AEF0 cdc::PCFinishEffect::EffectDrawable::Draw), OU-REN-011 two-sided draws, OU-REN-012 lit smoke
+  (emitter light records, 0x543F70 FX_StartParticleEmitter / 0x53E320 FxEmitter_UpdateLightParams), OU-WAT-015 packed terrain normals (SHORT4 normal + tangent) — also
   restores terrain normal-map relief in both presets; 6 goldens re-blessed after review.
-- **Contradict11:** OU-PLY-017 moving-ledge lead + per-tick re-aim (0x73EDC0, 0x70F300), OU-PZL-012 Natla running
+- **Contradict11:** OU-PLY-017 moving-ledge lead + per-tick re-aim (0x73EDC0 Player_ReaimJumpToTarget, 0x70F300 JumpQuery_TestArcMarkup), OU-PZL-012 Natla running
   jump from 58 back (Wine-matched), OU-PLY-018 fall heights by jump query (partly), OU-DOC-003 citations; OU-PLY-016
   decoded (needs a proxy body).
 - **Respawn11:** OU-AUD-006 help lines by chapter; OU-SAV-002 under-water checkpoint respawn afloat; five arena / deck /
   slide checkpoints Wine-measured as matching.
 - **SelfTest11:** probes (checkpoint, HUD, sounds), SDL-event scenario, fighting autopilot (OU-TST-002); ch18 chain
   parked at a running jump past the measured reach; OU-CMB-005 (study thralls absent, walkthrough only).
-- **Rope11:** OU-PZL-008 (b): rope bends as 5 kg Jolt bodies jointed to the touched body (0x699A50 / 0x4E1260 /
-  0x6B3570); the ch13 statue head topples ([I] pull 87 kg: fifth tug vs tru.exe's eighth).
+- **Rope11:** OU-PZL-008 (b): rope bends as 5 kg Jolt bodies jointed to the touched body (0x699A50 RopeBend_CreateBody / 0x4E1260 Joint_BindBodies /
+  0x6B3570 RopeBend_UpdateAndRepin); the ch13 statue head topples ([I] pull 87 kg: fifth tug vs tru.exe's eighth).
 - **Full ctest on int/batch11** (private kwin, NVMe data, game_vulkan_rt_smoke included): 100 % of 1123 passed.
 
 ## 2026-11-20 … 2026-11-21 — releases 0.60.1-0.60.4 (user reports, between batches)
@@ -328,7 +328,7 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
 - **0.60.3** (5007857): the loading screen animated as tru.exe: emblem turning clockwise, chapter title and story
   written in letter by letter, held until the text is out (any press skips), fade-out over the game (96661cb; speeds
   from Wine captures). Level loads cancel the old level's queued neighbour loads first (8f859ad).
-- **0.60.4** (ab13637): weather. Every level load clears the script weather and the pools (tru.exe 0x539A60,
+- **0.60.4** (ab13637): weather. Every level load clears the script weather and the pools (tru.exe 0x539A60 Weather_Reset,
   dde71a4), so the prologue rain no longer follows Lara; tru.exe's snow flake pool; splash and roof rays through Jolt
   segment queries (582c56b, b25c123; test abe6331 against the l4_ballcourt collision); docs on tru.exe weather and
   l5_startsnow snow density (12b463d, d82c0ee, 86f6ea9). ctest 1126 / 1126 (`game_vulkan_rt_smoke` excluded).
@@ -350,16 +350,16 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
   [--coverage]`; catalogue and runtime notes in docs/re/PLAYER_CHART.md. Conditions and actions ported by group:
   A ground / landing (78c5370), B ledge / hang / shimmy / hurdle (959526a), J jump / air / jump target (a26e45a),
   CD climb / ladder / pillar / pole / beam / wall hug / water (9c90703), plus the shared markup search (tru.exe
-  0x7296C0, d427f31) and many class tests and point sources after it.
+  0x7296C0 Player_MarkupSearch, d427f31) and many class tests and point sources after it.
 - **Drive mode** (47cb0fd): `--traversal chart` (or `"game": {"traversal": "chart"}`) lets the chart decide her
-  traversal; anim layer blend (0x437BA0 / 0x4428A0, 6ce3c14), ledge hang target and crossfade window (0x74ED30 /
-  0x441FB0, ca35033), family holds (8b939af), slope slide, water hand-over. Off by default.
+  traversal; anim layer blend (0x437BA0 AnimLayer_ComputeBlendWeights / 0x4428A0 AnimLayer_PlayPattern, 6ce3c14), ledge hang target and crossfade window (0x74ED30 Chart_LedgeHangTarget_Set /
+  0x441FB0 AnimLayer_StartClip, ca35033), family holds (8b939af), slope slide, water hand-over. Off by default.
 - **Wine corpus**: lockstep player-chart tracer `chart.exe` and corpus sessions (0c93074), `tools/chart-replay.sh` +
   `chart-compare.py` (3bdd8c2) replay the Wine takes and score them.
-- **Shared changes** (both controllers): tru.exe's move-stick pair filter (0x483520, eb5e635, 35f4948; autopilot and
+- **Shared changes** (both controllers): tru.exe's move-stick pair filter (0x483520 StickRateFilter_Update, eb5e635, 35f4948; autopilot and
   four self-test expectations re-measured: 21d7118, 3323efc); camera starts 7 s look-idle after a spawn / load
-  (0x5FF7F0, f348752); pole camera from the markup's command block (0x601D30, 322de95); player rays meet only objects
-  with oflags 0x08 (0x48EBC0, c73fcf2); markups carry their MUD flags (5cad9ba).
+  (0x5FF7F0 LaraCamera_Reset, f348752); pole camera from the markup's command block (0x601D30 LaraCamera_ApplyModeAndTriggers, 322de95); player rays meet only objects
+  with oflags 0x08 (0x48EBC0 Collision_PlayerRayObjectFilter, c73fcf2); markups carry their MUD flags (5cad9ba).
 - Self-tests (release commit 1ae1a78): default controller 131 / 133 (gate-room roll, grapple-swing jump-off, both
   from the stick filter), chart 85 / 133.
 
@@ -367,19 +367,19 @@ Single fixes released on their own, outside the BRIEF_COMPLIANCE queue.
 
 - config.json hand edits survive: `saveChanges` writes only what a tool changed (60c14d6), the menu no longer resets
   `game.traversal` (957e523), launcher merges on Save and gains the Traversal choice and Launch options (b0c8ab2).
-- Mirrored animations take their bone pairs from the model's mirror table (tru.exe 0x433540, bed8b29).
-- Lara's anim events fire once per pass from the clip start (0x43CC10, cd15c1b), on tru.exe's 0.50001-frame step
-  (30953ad), with the worn outfit's sound set (0x583490 / 0x583440, 9d89397); Wine-matched.
-- Chart: hurdle targets (0x73DD70, 8c15e6c), chimney wall jumps (f098b53), the 18-entry ledge class table (df54efb),
+- Mirrored animations take their bone pairs from the model's mirror table (tru.exe 0x433540 AnimPose_ApplyMirror, bed8b29).
+- Lara's anim events fire once per pass from the clip start (0x43CC10 AnimLayer_AdvanceAndFireEvents, cd15c1b), on tru.exe's 0.50001-frame step
+  (30953ad), with the worn outfit's sound set (0x583490 SoundPlex_SelectorPick / 0x583440 SoundPlex_GetOutfitSelectorKey, 9d89397); Wine-matched.
+- Chart: hurdle targets (0x73DD70 Player_AnimTargetHurdleAlign, 8c15e6c), chimney wall jumps (f098b53), the 18-entry ledge class table (df54efb),
   free-climb hold grip (abf9b50), move sweep (3a0b589, cf9f5b8), root rotation keys the short way (7416c4f).
 - Self-tests (cf98223): default 133 / 135, chart 79 / 135 (nine later-chapter regressions against 0.62.0).
 
 ## 2026-11-23 — release 0.62.2
 
 - Death ragdoll: a fatal landing builds her ragdoll with the death clip at once (DeathState_Entry 0x75AA50 type 4,
-  a424d8f); joint impacts play DTP 961 through the joint-sound manager (0x4F2840, df250d1).
-- Chart: ladder hold offset decoded (0x708830 +0x4D branch, c7a5c55) and mode-3 rung alignment (1352295);
-  drop-to-hang blend (c7bf4fb) and mode-3 ledge node alignment (049ad61); free-climb flight check (0x728320,
+  a424d8f); joint impacts play DTP 961 through the joint-sound manager (0x4F2840 JointSound_UpdateContact, df250d1).
+- Chart: ladder hold offset decoded (0x708830 Chart_AttachUpdate_Hold +0x4D branch, c7a5c55) and mode-3 rung alignment (1352295);
+  drop-to-hang blend (c7bf4fb) and mode-3 ledge node alignment (049ad61); free-climb flight check (0x728320 FreeClimb_CandidateFlightCheck,
   60cca74), hold turn (fcbd492); air contacts keep the flight velocity (4edd4e4); too-steep ground event 457
   (11936c6). Self-test route 7 plans around walls met head on (73d83aa).
 - ou-asset `physics` / `collision` / `sections` dump subcommands (f0d6647, faf04f8).
@@ -394,7 +394,7 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   OU-TST-003 fixed (0a0c699). Left for P2-2: hair-chain index, skin palette / terrain rejections, ZIP deflate,
   effects truncation, physics parent < -1.
 - **Ch18Reach12** (P4-3): running jump (default controller) rushes (S289) only on result flag 2 / within 550, the
-  re-aimed S296 arc is timed by 0x72B5C0 → 0x7236E0, catch reach 1581 from the jump press (a1afda8; Wine traces at
+  re-aimed S296 arc is timed by 0x72B5C0 Chart_RefineJumpAim → 0x7236E0 Jump_SolveGravityFlight, catch reach 1581 from the jump press (a1afda8; Wine traces at
   containers 1763 / 1766); `ch18_container_climb` unparked and passing, tests/selftests/known_gaps/ gone (8203a9d) until Regress13 parked `grapple_swing_jump_off` there (OU-GRP-006).
   Open: no chapter plays end to end (OU-TST-001); take-off run 25 vs tru.exe ~101 units; the arc aims at the hang pose,
   tru.exe ~30 higher; chart mode fails the scenario at `down_the_stairs`.
@@ -402,10 +402,10 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   M44 / M45 sub-rows; OU-CMB-009 (enemy-vs-enemy targeting), 010 (panther blow 50 / 100 / 125), 011 (poacher fire
   pattern, Lara's hit window), 012 (poacher walk speed) new; OU-CMB-008 now 2 of 3 runs (6a1955c). Not reached: M28,
   M32-M39, M81-M83 (the saves carry pistols only; no thralls, spiders, bats or sharks).
-- **CombatFix12** (P7-10 combat): OU-CMB-007 fixed: enemy damage percentage by hit flag / class / type (0x63AD50 →
-  0x63AAA0 → 0x62DBD0, b4d8fe2), pistol refire on wp_handgun's combat_fire_overlay, 8 keys (717b964), comparison rows
+- **CombatFix12** (P7-10 combat): OU-CMB-007 fixed: enemy damage percentage by hit flag / class / type (0x63AD50 Enemy_ApplyHitDamage_63AD50 →
+  0x63AAA0 Enemy_ApplyHitDamage → 0x62DBD0 EnemyTuning_ScaleDamageByHitType, b4d8fe2), pistol refire on wp_handgun's combat_fire_overlay, 8 keys (717b964), comparison rows
   match (8ac63fb). OU-CMB-006 stays Reproduced: senses match; engagement = the sense slots AddSenses fills (0x6647C0 /
-  0x664A30), not decoded (eea7557).
+  0x664A30 EnemySensesControl_SenseLara), not decoded (eea7557).
 - **Mechanisms12** (P3-5 + WineSweep10 recheck): M68, M67, M111, M65, M56 re-measured with wall-clock holds, no verdict
   changed; M55 pressure pad (plate 221 / lock 70) matches; M25, M26, M52-M54, M57-M62 and OU-PZL-010 stay unmeasured
   with the reasons in their rows (fa446b8, 07b2eb9).
@@ -423,11 +423,11 @@ Picked from BRIEF_COMPLIANCE §16 across phases; integrated on `int/batch12`.
   another, so decompile work stays on `decomp_all.c` (2026-11-20 export); REA's target-free tools remain usable.
 - **Comparison counts** (REFERENCE_COMPARISON "Counts"): 190 rows, 81 match, 9 differ, 100 unmeasured.
 - **CI repair (2026-12-04, 3fc7761):** GitHub CI had failed on every main push since 0.62.2. The three camera gtests now
-  look once first (the 7 s spawn camera clock, 0x5FF7F0); `launcher_gui_tests` runs onModal's deferred deletes in
+  look once first (the 7 s spawn camera clock, 0x5FF7F0 LaraCamera_Reset); `launcher_gui_tests` runs onModal's deferred deletes in
   TearDown (an LSan leak only the sanitizer CI saw).
 - **Regress13** (6e32ec6): the 10 remaining failures 0.62.x shipped with settled, no game code changed: goldens
   re-blessed for the spawn camera clock (horizon lower), pillar climb and ch04 roll under it, 4 replays re-recorded
-  under the move-stick filter (0x483520); grapple_swing's lethal jump-off parked as known_gaps (OU-GRP-006); every
+  under the move-stick filter (0x483520 StickRateFilter_Update); grapple_swing's lethal jump-off parked as known_gaps (OU-GRP-006); every
   ou-game ctest entry gets its own XDG dirs (OU-TST-005, strace-checked). Chart-mode self-tests 87 / 136.
 - **Names13** (2d2e851): 12 267 of 18 768 tru.exe functions named (every cited function, global and vftable slot),
   652 structures / 4 646 fields applied in Ghidra, decomp_all.c re-exported, names next to addresses in docs and src
@@ -440,7 +440,7 @@ User hand-test of 0.64.0: most switches drawn in the middle position, push block
 like a string and does not react. Four agents on `int/batch14`; builds and gameplay tests on server1, GPU locally.
 
 - **SwitchRest14** (OU-PLY-023): switches rest in their own `inactive_idle` pose (raised); audit of all 16 switch types: 8 have it (fixed), 8 (4 levers without animations, 4 runes on bind pose) were already right. `inactive_reset` is never played. Open.
-- **PushBlock14** (OU-PLY-024): a block resting above the floor dropped under Lara's hands and counted as "got away"; the release test is now upward only (tru 0x73F900). Not reproduced from a fresh start; the user's raised-chest autosave did.
+- **PushBlock14** (OU-PLY-024): a block resting above the floor dropped under Lara's hands and counted as "got away"; the release test is now upward only (tru 0x73F900 PlayerSC_PushPull_MustDetach). Not reproduced from a fresh start; the user's raised-chest autosave did.
 - **GrappleVisual14** (OU-GRP-009 Partly fixed): braided rope, sag, ripple, retract, hook at the end; hook-recoil clip is an overlay (it left the arms un-keyed: T-pose); aim grid blended by ring angle. Look is approximate [I].
 - **GrappleRun14** (OU-GRP-010): roped walk then run (1070 u/s, Wine-measured), no ledge catch while roped; 11 tests re-timed (5 by trial to keep each scenario's end spot, not from Wine). Open: swing path after the run-off differs from Wine; swing frames not compared.
 - **Release gate:** server1 gameplay set all pass (only `game_selftest_engine` times out under xvfb there; it passes locally in a private kwin); local GPU: render / viewer / Vulkan 47 / 47, protected 41 / 41.
@@ -455,19 +455,19 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   point-set offset (w = 0 stored), tied spark instances; light flicker rate multiplies the clock (58 of 106 lights).
   OU-REN-018 Not a bug (tru's torch lights pulse too). Open: OU-REN-019 (stair / strip sparks 4-6x: in-unit cell /
   portal visibility not decoded), OU-REN-017 (GL vs VK 1-2 px sprites).
-- **SwitchWalk13** (OU-PLY-019): tru.exe's engagement walk-up for every record kind (0x704730 -> 0x703B50: pose types
+- **SwitchWalk13** (OU-PLY-019): tru.exe's engagement walk-up for every record kind (0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess: pose types
   1/2/3, S1390 hub, 135 / 25 deg checks, 20 clip sets scored, 6-tick slide); rewards, inserts (clip from the item's
   tables, event 0x4D), remove clip, pick-up height blend. Wine: switch 4525 three starts, pick-up blend. Open: insert
   not Wine-measured, remove has no walk-up.
 - **GrappleJolt13** (OU-GRP-001, 002, 006, 007, 008): Jolt rope body (sphere r30, 55 kg, gravity 8.5/frame^2), throw 18
   ticks, original clips, rope camera (mode 7), roped stick jump (14-tick run-on, hang rule), door stop, fatal jump-off.
-  Open: swing period / effective rope length (needs 0x6A48B0 -> 0x699960), hall ring 4089 measured 3.46 s.
-- **RingJump13** (OU-PLY-021, 022): Lara meets objects only with oflags 0x08 (0x48D590 / 0x48D700), per-instance model
-  collision (0x496CB0) for anim graphs; the chest guard 4365 no longer blocks the back jump. Open: pairs (3,1) / (3,3)
+  Open: swing period / effective rope length (needs 0x6A48B0 Rope_CreateBodyAtTarget -> 0x699960 RopeBend_CreateJoint), hall ring 4089 measured 3.46 s.
+- **RingJump13** (OU-PLY-021, 022): Lara meets objects only with oflags 0x08 (0x48D590 Collision_ShouldProcessInstancePair / 0x48D700 Collision_PairFilter_Instance_Lara), per-instance model
+  collision (0x496CB0 Instance_BuildModelCollision) for anim graphs; the chest guard 4365 no longer blocks the back jump. Open: pairs (3,1) / (3,3)
   not ported (kept out of Jolt).
-- **InteractIcon13** (OU-UI-004): `fx_saving_grab_prompt` glow at the record's anchor (0x70E3B0), show / hide by chart
-  properties 0x57A / 0x5AA (legacy states mapped), refusals 0x6F4740 / 0x6F3D40. Open: sensor range / line-of-sight
-  filter (0x711D00) decoded but not applied (4 tests break), pad icon untested.
+- **InteractIcon13** (OU-UI-004): `fx_saving_grab_prompt` glow at the record's anchor (0x70E3B0 Player_UpdateHelperObject), show / hide by chart
+  properties 0x57A / 0x5AA (legacy states mapped), refusals 0x6F4740 Engagement_ComputeStandPoint / 0x6F3D40 Engagement_CheckSwitchUseClearance_guess. Open: sensor range / line-of-sight
+  filter (0x711D00 PlayerSense_ScanInstances_guess) decoded but not applied (4 tests break), pad icon untested.
 - **Infrastructure:** server1 (72 cores / 125 GB) takes builds and gameplay tests (noexec data disk, build dirs in
   ~/ou-build; Vulkan and Wine stay local); heavy.sh caps; builds use `ninja -j2` per 6G scope (cc1plus 1.4-2.2 GB).
 - **Release gate:** server1 full ctest of the merged tree (xvfb): all non-GPU tests pass (4 PickupsReal tests needed the pick-up walk-up wait, outside every agent's test set, fixed 7f6cc98); the Vulkan / GL / golden / AO / protected tests, game_selftest_engine and game_vulkan_rt_smoke pass locally in a private kwin (48 tests, protected 41 / 41; vulkan_lavapipe skips: no software ICD). game_selftest_engine times out on server1 (xvfb) for main as well.
@@ -524,7 +524,7 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   different frame rates (the entry edge lies at the same press time to 5 ms at 30 / 60 / 144 / 240 Hz, 10 ms later at 75 Hz), and a stick released exactly as the convex corner's
   last clip ends leans her for a tick at some rates; the test now holds the stick past the corner. tru.exe reads input per frame too (docs/GAMEPLAY.md "Timing"); no Wine run at a second
   frame rate was made.
-- **Input sampling decoded** (0x483520 / 0x486020 / 0x488C70, zword instructions_at): a level read once per frame, last event of a poll wins, nothing latched. Ours matches, so no port, no replay re-recorded.
+- **Input sampling decoded** (0x483520 StickRateFilter_Update / 0x486020 PCKeyboardDevice_ReadBuffered / 0x488C70 InputRemapDevice::Poll, zword instructions_at): a level read once per frame, last event of a poll wins, nothing latched. Ours matches, so no port, no replay re-recorded.
 - **Suite extended** to 18 tests: concave / convex corners, hurdles over and down, ladder jumps (back / left / right / lean), pole fling, balance beam, E during free climb, the entry edge, a 30 s shimmy at 30 / 60 / 144 Hz. No game code changed.
 
 ## 2026-12-08 — batch 20: integration (int/batch20, not released)

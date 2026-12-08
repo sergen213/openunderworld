@@ -24,7 +24,7 @@ using game::ai::Role;
 namespace {
 
 constexpr float kDt = float(game::kTickSeconds);
-// Most enemy intros are dormant (formats::dormant): tru.exe does not introduce them at the unit load (0x5C2360), a
+// Most enemy intros are dormant (formats::dormant): tru.exe does not introduce them at the unit load (0x5C2360 Unit_IntroduceInstancesAtLoad), a
 // script births them (instanceref Birth). Tests of those enemies run without the scripts and treat every one as born.
 void scriptBorn(game::ai::Enemies& es) {
     es.born = [](int32_t) { return true; };
@@ -239,7 +239,7 @@ TEST(Ai, HitReactionThenDeath) {
     EXPECT_EQ(e.state().clipTime, e.type().clip(Role::Death)->durationSeconds()); // holds the last frame
 }
 
-// 0x62DBD0: a hit loses the type's percentage by the hit's flag / class / type before it reaches the health (OU-CMB-007).
+// 0x62DBD0 EnemyTuning_ScaleDamageByHitType: a hit loses the type's percentage by the hit's flag / class / type before it reaches the health (OU-CMB-007).
 TEST(Ai, DamageScaleByHitType) {
     auto t = std::make_shared<game::ai::EnemyType>(*syntheticType());
     t->tuning.damageScale.type1 = 80, t->tuning.damageScale.type2 = 75, t->tuning.damageScale.class6 = 50;
@@ -988,7 +988,7 @@ TEST(AiReal, DecodedSensesAttacksDeaths) {
     EXPECT_EQ(p.attacks[4].clip, "rifle_bash");                  // +0x84
     EXPECT_TRUE(poacher->ranged());
     EXPECT_EQ(poacher->weapon, 114); // wp_akrifle
-    // Damage taken (list node +0x5C record, 0x62DBD0): pistol / rifle bullets (type 1) 75 %, shotgun (type 2) 300 %
+    // Damage taken (list node +0x5C record, 0x62DBD0 EnemyTuning_ScaleDamageByHitType): pistol / rifle bullets (type 1) 75 %, shotgun (type 2) 300 %
     EXPECT_EQ(p.damageScale.type1, 75);
     EXPECT_EQ(p.damageScale.type2, 300);
     EXPECT_EQ(p.damageScale.flag, 10000);
@@ -1067,7 +1067,7 @@ TEST(AiReal, DecodedSensesAttacksDeaths) {
 }
 
 // The placed sharks are live enemies, not discarded intros; dormant shark intros (formats::dormant) wait for a script's
-// Birth as in tru.exe (0x5C2360): its l2_cliffclimb instance list after the unit load (Wine, w2/SharkAi6/s1/enemies.txt)
+// Birth as in tru.exe (0x5C2360 Unit_IntroduceInstancesAtLoad): its l2_cliffclimb instance list after the unit load (Wine, w2/SharkAi6/s1/enemies.txt)
 // holds sharks 4020-4022, not 4023. A real blueshark leaves its placement, swims to Lara, plays its data's bite clip and
 // hurts her, then responds normally to a fatal hit.
 TEST(AiReal, SharksSpawnSwimBiteAndDie) {

@@ -31,7 +31,7 @@ Headline findings (details in the rows and the worklist):
 3. The reward table holds 78 treasures and 6 relics; the original has 179 and 6. The 101 missing treasures are the ones
    released by breakable urns / jars, whose rewards are never spawned. Relics have no effect on health.
 4. FIXED (agent/GpSystems, 0.43): `World::respawn()` cleared `combat_` and did not roll scripts, pickups or objects
-   back to the checkpoint. It now restores the checkpoint save as tru.exe's "Restore Game" 0x557130 does
+   back to the checkpoint. It now restores the checkpoint save as tru.exe's "Restore Game" 0x557130 SAVE_RestoreGame does
    (docs/GAMEPLAY.md "Checkpoints and respawn").
 5. The adrenaline head shot opens from adrenaline mode with any meter level (Cmb:1313); the documented rule is a full
    meter. The pip / window numbers are [I].
@@ -51,10 +51,10 @@ Headline findings (details in the rows and the worklist):
 | Collision queries | needs refactor | IMPLEMENTED | `col_.raycast / sweepSphere / sweepCapsule / groundProbe / closestPoint` everywhere in `src/game` | `Collision.MatchesBruteForce`, `Collision.SphereAndCapsuleSweeps` | — | Jolt queries are used only for wheel rays (`VehicleCollisionTesterRay`, Phy:1099) and the plate weight ray (Phy:778) |
 | Raycasts | needs refactor | IMPLEMENTED | `CollisionMesh::raycast` (targeting LOS Cmb:912, shots Cmb:1018, rope G:39, camera) | `Collision.RaycastFloorAndWall`, `Collision.MaskAndIgnoredFaces` | masks [O] / object mask convention [I] (Phy.h `kObjectMask`) | Own code |
 | Shape casts | needs refactor | IMPLEMENTED | `CollisionMesh::sweepSphere / sweepCapsule` | `Collision.SphereAndCapsuleSweeps` | — | Own code; rope uses one ray per segment where tru.exe casts a 4.74-radius sphere (G:57 [I]) |
-| Rigid body simulation | implemented + works | IMPLEMENTED | Phy `Scene::setLoose`, `Impl::body`, `looseShape` (all HInfo primitives, data mass / inertia) | `Physics.LooseBodiesLandStackAndTumble`, `Physics.MassPropsBoxMatchesExeFormula`, `Physics.SavedSceneContinuesBitIdentically` | mass / inertia formulas [O 0x4E9100 ...]; friction, restitution [I] | Havok material numbers unknown |
+| Rigid body simulation | implemented + works | IMPLEMENTED | Phy `Scene::setLoose`, `Impl::body`, `looseShape` (all HInfo primitives, data mass / inertia) | `Physics.LooseBodiesLandStackAndTumble`, `Physics.MassPropsBoxMatchesExeFormula`, `Physics.SavedSceneContinuesBitIdentically` | mass / inertia formulas [O 0x4E9100 MassProps_SetBoxInertia ...]; friction, restitution [I] | Havok material numbers unknown |
 | Dynamic environmental objects | partial | PARTIALLY IMPLEMENTED | Obj:1789 `stepPhysics`: hinge doors, uber joints + links, plates, loose bodies; push blocks are kinematic (Scr:2445) | `Physics.UberJointFallsLiftsAndLinks`, `GameReal.PressurePlateIndependentOfRenderRate`, `GameReal.PushBlockIndependentOfRenderRate` | joints [O data]; motors [I] | Push blocks are not Jolt bodies; uber joint body A is always the world; fixed joints and joint types 5 / 7 not simulated (ROADMAP "Jolt" step 1) |
 | Physical object interaction | partial | PARTIALLY IMPLEMENTED | Lara's proxy capsule (Phy:752 `driveCharacter`) shoves loose bodies and ragdolls; `World::uberShot` (Obj:804); `Scene::blast`; plate weights (Phy.h `setPlates`) | `Physics.PlatesWeighedByContactsAndProxyPushesLooseBodies`, `ProgressionReal.KrakenColumnShot` | Lara 55 kg [O ragdoll record]; shot impulse 3000 [I]; blast as velocity [I] | Contact impulse triggers 6 / 7 / 8 of uber sections not simulated (GP "Breakables"); a shot pushes every watched joint of the object, not the struck body (Obj:800) |
-| Gravity | implemented + works | IMPLEMENTED | Phy:568 `SetGravity(-5.72443 x 30^2 / 280 m/s^2)`; Lara P `Tuning::gravity` | `Game.GravityJumpAndLanding`, `Physics.UberJointFallsLiftsAndLinks` | Lara's [O bit pattern 0xC0B72E88]; for bodies [I] | Cmb.h projectile comment cites "the world's -3 per frame^2" (0x6C91D0) while the scene uses 5.72443 for every body: which value Havok's world has is [U]; read 0x6C91D0 and the world set-up |
+| Gravity | implemented + works | IMPLEMENTED | Phy:568 `SetGravity(-5.72443 x 30^2 / 280 m/s^2)`; Lara P `Tuning::gravity` | `Game.GravityJumpAndLanding`, `Physics.UberJointFallsLiftsAndLinks` | Lara's [O bit pattern 0xC0B72E88]; for bodies [I] | Cmb.h projectile comment cites "the world's -3 per frame^2" (0x6C91D0 Projectile_Process) while the scene uses 5.72443 for every body: which value Havok's world has is [U]; read 0x6C91D0 and the world set-up |
 | Contact handling | partial | PARTIALLY IMPLEMENTED | Jolt contacts for bodies (penetration slop 1 unit, Phy:570); Lara's contacts are her own sweep loop | `Physics.LooseBodiesLandStackAndTumble` | slop [I] | No contact listener: nothing in gameplay reads Jolt contacts (crushers use a geometric depth, Obj:1017 [I]) |
 | Moving platforms | implemented + works | IMPLEMENTED | kinematic colliders (`Scene::setColliders`, `CollisionMesh::dynamics`), `script_.carried()` / uber carry (W tick) | `GameReal.SplineMoverCarriesLara`, `GameReal.ElevatorCarriesPlayer`, `ProgressionReal.LoweredRampSectionCarriesLara` | paths / commands [O] | Camera on moving platforms [U] (W:729); carry is applied by the world, not by a character controller |
 | Physical constraints | partial | IMPLEMENTED | Phy: `HingeConstraint`, `SliderConstraint`, custom `LinkConstraint` (Phy:370), `SixDOFConstraint` (ragdolls), `VehicleConstraint` | `Physics.HingeMotorOpensToTargetAndHolds`, `Physics.HingeLimitsStopAFreeSwing`, `Physics.RagdollFallsDownAStepJointsHoldAndSaves` | limits [O]; motor bounds per 1/60 s [I] | Fixed joints, cylindrical two-axis joints (`ca_rb_crusher_slim`, Obj:2097 [U]) |
@@ -89,11 +89,11 @@ ROADMAP "Planned: Jolt Physics" has no character step. One row each, with what o
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Character acceleration | works but differs from original | IMPLEMENTED | ground: none, the clip's root motion is the move (P `advanceClip` -> `groundMove`); swim ramps `Player::swim` | `Game.SwimSpeedMatchesTru`, `GameReal.LaraClipsAndRootMotion` | ground animation-driven [O 0x73FE10 warning]; swim 2475 / 3760 [O Wine], linear form [I] | No start / stop clips on foot (AUDIT_A) |
+| Character acceleration | works but differs from original | IMPLEMENTED | ground: none, the clip's root motion is the move (P `advanceClip` -> `groundMove`); swim ramps `Player::swim` | `Game.SwimSpeedMatchesTru`, `GameReal.LaraClipsAndRootMotion` | ground animation-driven [O 0x73FE10 Player_AnimTargetWalkOntoSlope warning]; swim 2475 / 3760 [O Wine], linear form [I] | No start / stop clips on foot (AUDIT_A) |
 | Movement velocity | implemented + works | VERIFIED AGAINST ORIGINAL | root motion walk 348 / run 1274 | `GameReal.LaraClipsAndRootMotion`, `Game.SprintStaminaMatchesTru` | [O clips, Wine] | — |
 | Directional movement | implemented + works | IMPLEMENTED | camera-relative stick (W tick), `turnRate` 6 rad/s | `Game.TurnInPlaceUsesClipRootRotation` | turn rate [I] | — |
 | Grounded state detection | implemented + works | IMPLEMENTED | P:384 ground ray +-110, `standable` | `Game.RunsOverSteepSliverWithoutFalling`, `Game.WalkingSlowlyOffEdgeFallsOnce` | 110 [O Wine]; 4-probe rule [I] | `standable` is a fix for seams (comment "ponytail: four fixed probes") |
-| Airborne movement | implemented + works | VERIFIED AGAINST ORIGINAL | P:441 `airMove`, exact integrator | `Game.GravityJumpAndLanding`, `Game.JumpTakeOffsMatchTruTraces` | [O 0x5DB370] | — |
+| Airborne movement | implemented + works | VERIFIED AGAINST ORIGINAL | P:441 `airMove`, exact integrator | `Game.GravityJumpAndLanding`, `Game.JumpTakeOffsMatchTruTraces` | [O 0x5DB370 Instance_IntegrateVelocity] | — |
 | Gravity | implemented + works | VERIFIED AGAINST ORIGINAL | `Tuning::gravity` | same | [O] | — |
 | Jumping | implemented + works | VERIFIED AGAINST ORIGINAL | P JumpPrep / Jump | `GameReal.BedroomJumpsMatchTruTraces` | [O Wine] | see AUDIT_A |
 | Collision-aware movement | implemented + works | IMPLEMENTED | `slide`, `airMove` contact loop | `Game.WalkingIntoWallSlides` | skin, iteration count [I] | — |
@@ -114,7 +114,7 @@ ROADMAP "Planned: Jolt Physics" has no character step. One row each, with what o
 | Deceleration | works but differs from original | IMPLEMENTED | swim 3760; ground `Stop` clip | same | [O Wine] / [I] | — |
 | Ground friction | implemented + works | IMPLEMENTED BUT UNVERIFIED | none on foot (animation-driven); slide has none | `Game.SlideAcceleratesAtGravityAlongSlope` | no friction on slides [O Wine] | Body friction 0.6 for ragdolls (Phy:1341 [I]), Jolt default for loose bodies |
 | Jump velocity | implemented + works | VERIFIED AGAINST ORIGINAL | `Tuning::jumpVz` etc. | `Game.JumpTakeOffsMatchTruTraces` | [O Wine] | — |
-| Jump trajectory | implemented + works | VERIFIED AGAINST ORIGINAL | `airMove`, solver port of 0x73EDC0 | `GameReal.BedroomJumpsMatchTruTraces`, `GameReal.HangLeapsMatchTruTraces` | [O] | assist radius 300 [I] |
+| Jump trajectory | implemented + works | VERIFIED AGAINST ORIGINAL | `airMove`, solver port of 0x73EDC0 Player_ReaimJumpToTarget | `GameReal.BedroomJumpsMatchTruTraces`, `GameReal.HangLeapsMatchTruTraces` | [O] | assist radius 300 [I] |
 | Air control | implemented + works | IMPLEMENTED | none: horizontal speed constant in the air | `Game.JumpTakeOffsMatchTruTraces` | [O Wine: constant] | — |
 | Landing behavior | partial | PARTIALLY IMPLEMENTED | `Player::land`, fall damage | `Combat.FallDamageThresholds` | damage [O]; landing clip choice [I] | hard-landing / roll-out rules not decoded |
 | Slope limits | works but differs from original | IMPLEMENTED BUT UNVERIFIED | `minFloorNormalZ` 0.7 | `Game.SlidesDownSteepSlope` | [I] | The original's walkable limit is not measured |
@@ -149,7 +149,7 @@ ROADMAP "Planned: Jolt Physics" has no character step. One row each, with what o
 | Lara's position | works but differs from original | IMPLEMENTED | hand = root + 400 (G `kHandZ`) | same | [I] | — |
 | Cable tension | partial | PARTIALLY IMPLEMENTED | `ropeConstrain` removes the outward velocity and projects the position | `Game.GrappleRopeBendsRoundGeometry` | [I] | No tension value: nothing is pulled by Lara's weight, slack / taut is not a state |
 | Gravity | implemented + works | IMPLEMENTED | G:320 `vel.z -= gravity * dt` | `Game.GrappleSwingAndRelease` | g [O]; drag 0.15 [I] | — |
-| Collision against the environment | works but differs from original | IMPLEMENTED | rope bends (rules [O 0x6C5490]); body `sweepSphere` r 100 (G:327) | `Game.GrappleRopeBendsRoundGeometry` | bend constants [O]; ray instead of sphere cast [I] | — |
+| Collision against the environment | works but differs from original | IMPLEMENTED | rope bends (rules [O 0x6C5490 GrappleRope_WrapBends]); body `sweepSphere` r 100 (G:327) | `Game.GrappleRopeBendsRoundGeometry` | bend constants [O]; ray instead of sphere cast [I] | — |
 | Swing momentum | works but differs from original | IMPLEMENTED BUT UNVERIFIED | stick pump 500 u/s^2 (G:319) | `Game.GrappleSwingAndRelease` | [I] | tru.exe runs "[GrappleRope]" Havok bodies; pump rate never measured |
 | Rappelling | works but differs from original | IMPLEMENTED BUT UNVERIFIED | G:173 `rappel` | `GameReal.KrakenRoomRappel` | overhang constants [O]; rates [I] | — |
 | Wall contact | implemented + works | IMPLEMENTED | G:159 `rappelOnto`, `kSteep` 0.35 | `GameReal.ValaskjalfWallRun`, `Game.GrappleWallRunFromGround` | [I] | — |
@@ -162,7 +162,7 @@ ROADMAP "Planned: Jolt Physics" has no character step. One row each, with what o
 |---|---|---|---|---|---|---|
 | Investigate Jolt's vehicle module | implemented + works | IMPLEMENTED | docs/formats/PHYSICS.md "Vehicles", "Havok -> Jolt" | — | — | — |
 | Use Jolt vehicle components | implemented + works | IMPLEMENTED | `VehicleConstraint`, `WheeledVehicleController`, `WheelSettingsWV`, ray tester | `Physics.VehicleDrivesBrakesAndSavesBitIdentically` | — | Jolt's own engine / gearbox are bypassed: tru.exe's torque curve is applied as wheel forces (Phy:1129) |
-| Dedicated vehicle controller | implemented + works | IMPLEMENTED | Veh:314 `World::driveBike` (states of 0x790E40) | `VehicleReal.TrailstartRideReplay` | [O states] | §11 |
+| Dedicated vehicle controller | implemented + works | IMPLEMENTED | Veh:314 `World::driveBike` (states of 0x790E40 Vehicle_UpdateDriveState) | `VehicleReal.TrailstartRideReplay` | [O states] | §11 |
 | No general-purpose vehicle engine | implemented + works | IMPLEMENTED | one `VehicleSpec` user (the bike) | — | — | — |
 
 ---
@@ -215,7 +215,7 @@ ROADMAP "Planned: Jolt Physics" has no character step. One row each, with what o
 (Executed: measurements and decision in `docs/formats/PHYSICS.md` "Character controller". The plan as written:)
 
 Why it is a fair candidate: tru.exe itself moves Lara as a proxy capsule in Havok (instance +0x288: radius +0x65C,
-cylinder +0x660, created by 0x7018E0, resized by 0x490E60; state-chart condition `PSCCF_CheckProxySupport`, string
+cylinder +0x660, created by 0x7018E0 PlayerProxy_Create, resized by 0x490E60 PlayerProxy_Resize; state-chart condition `PSCCF_CheckProxySupport`, string
 `physicsRollProxy`), while the decision what to do is the state chart's. `JPH::CharacterVirtual` is the same split:
 a kinematic shape that Jolt slides, steps and keeps on the floor, driven by a velocity the gameplay code chooses.
 
@@ -226,7 +226,7 @@ What it would replace (and only this):
 | `slide` (P:348), the wall-slide loop of `groundMove` (P:381) | `CharacterVirtual::ExtendedUpdate` with velocity = clip root delta / dt |
 | ground snap ray + `standable` 4 probes (P:372-384) | `GetGroundState()`, `mMaxSlopeAngle`, `ExtendedUpdateSettings::mStickToFloorStepDown` |
 | capsule bottom lifted by `stepUp` | `mWalkStairsStepUp` |
-| `airMove` contact loop (P:441-505), edge slide-off 200 u/s | `Update` in the air (velocity integrated by us exactly as 0x5DB370), contact callbacks clip the velocity |
+| `airMove` contact loop (P:441-505), edge slide-off 200 u/s | `Update` in the air (velocity integrated by us exactly as 0x5DB370 Instance_IntegrateVelocity), contact callbacks clip the velocity |
 | `capHeight()` crouch switch (P:207) | `SetShape` with penetration test |
 | world-applied platform `carry` (W tick) | ground velocity of the kinematic collider (only one of the two may stay) |
 | Lara's dynamic proxy capsule (Phy:752) | CharacterVirtual's own impulses on dynamic bodies (`mMass` 55, `mMaxStrength`) |
@@ -311,7 +311,7 @@ stick acceleration 500 u/s^2 in the air [I], gravity, exponential drag 0.15 /s [
 hand back onto the sphere of the rope's free length round the last pivot and removes the outward velocity. The rope is
 a polyline anchor -> up to 8 bends -> hand; `wrapRope` adds a bend where the pivot-hand segment first touches geometry
 and removes bends that see past their neighbours, with tru.exe's constants (trim 9.48, lift 7.90, 15.8 apart, slide
-15..200 [O 0x6C5490 / 0x6B2CC0 / 0x6B3570]); the total length is conserved over bends. Her body is one swept sphere
+15..200 [O 0x6C5490 GrappleRope_WrapBends / 0x6B2CC0 GrappleRope_TestSegmentTrimmed / 0x6B3570 RopeBend_UpdateAndRepin]); the total length is conserved over bends. Her body is one swept sphere
 (r 100) that turns a steep wall contact into the rappel state and a floor contact into a landing. Rope length changes
 at 300 u/s between `minRope` 553.1 and `maxRope` 4424.8 [O g_grapple]. Mounted targets: a one-second heave runs the
 target's pull handler, or drags a block at 240 u/s [I] (W:590-601). The original runs the swing on "[GrappleRope]"
@@ -351,9 +351,9 @@ Gaps:
 | Target switching | works but differs from original | IMPLEMENTED BUT UNVERIFIED | Cmb:1238: next in tier order | `Combat.LockOnSelectionAndSwitch` | [I] | The original's switch rule (stick direction?) is not decoded |
 | Target prioritization | implemented + works | IMPLEMENTED | three tiers: nearest within 1264, then smallest camera angle | same | [O data] | — |
 | Manual and precision aiming | partial | PARTIALLY IMPLEMENTED | free aim = camera ray (Cmb:1249) | `Combat.PistolsLockFireAndHit` | [I] | No manual-aim mode (over-the-shoulder camera, reticle control); `Actions::aim` is only the lock |
-| Multi-target behavior | missing | NOT IMPLEMENTED | both guns fire at one `aimPoint` (Cmb:1044 `fire`) | — | — | Dual pistols / uzis cannot split onto two targets; decode from the weapon controller (0x6C9E50 hand byte, targeting slots) whether TRU PC supports it |
+| Multi-target behavior | missing | NOT IMPLEMENTED | both guns fire at one `aimPoint` (Cmb:1044 `fire`) | — | — | Dual pistols / uzis cannot split onto two targets; decode from the weapon controller (0x6C9E50 Weapon_Fire hand byte, targeting slots) whether TRU PC supports it |
 | Correct target distance | implemented + works | VERIFIED AGAINST ORIGINAL (ranges) | `TargetingTuning` 1264 / 8000 / 5000 | `CombatReal.DecodedCombatNumbers` | [O] | — |
-| Line-of-sight checks | implemented + works | IMPLEMENTED | Cmb:912 ray from eye +375 | `Combat.LockOnSelectionAndSwitch` | eye height [O +0x48C] | Uses the default mask, not the sight mask (`kSightObjectMask`, oflags 0x08) that the AI's sight uses: [U] which the exe uses for Lara's targeting (0x713090) |
+| Line-of-sight checks | implemented + works | IMPLEMENTED | Cmb:912 ray from eye +375 | `Combat.LockOnSelectionAndSwitch` | eye height [O +0x48C] | Uses the default mask, not the sight mask (`kSightObjectMask`, oflags 0x08) that the AI's sight uses: [U] which the exe uses for Lara's targeting (0x713090 Targeting_CastSightRay) |
 | Weapon-specific aiming | partial | PARTIALLY IMPLEMENTED | per-weapon aim grids (Cmb `kPistolCols`, rifle grid, bike / rope grids) | `CombatReal.RifleAndTranquilizerClips`, `CombatReal.MuzzleAtGunMarkers` | clip names [O]; grid angles measured from poses [I] | Targeting range is the same 8000 for every weapon although weapon data S+0x20 is "damage knee, targeting range" (Cmb.h); left-side aims on bike / rope clamp ([U] `switch_hands`) |
 
 ### Weapons (list)
@@ -374,18 +374,18 @@ Gaps:
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
 | Weapon selection | implemented + works | IMPLEMENTED | PDA EQUIP `World::equipWeapon` (Cmb:755); `chapterSecondary` | `Menus.PdaWeaponsInventoryAndSonar` | PDA list [V capture]; chapter default from unit deps [O], prologue [I] | — |
-| Weapon switching | implemented + works | IMPLEMENTED | Cmb:1183 cycle pistols -> secondary -> hammer | `Combat.WeaponSwitchKeepsRoundsAndReloadsFromReserve`, `Combat.ReplayWithSwitchingIndependentOfRenderRate` | [O 0x704930] | — |
-| Firing | implemented + works | IMPLEMENTED | Cmb:1044 `fire`, on fire held + cooldown | `Combat.FireIndependentOfRenderRate` | refire = clip lengths [I]; shot on event 0x75 only wired for Mjolnir | Guns fire on a timer, not on the fire clip's event 0x75 as 0x716F30 does |
+| Weapon switching | implemented + works | IMPLEMENTED | Cmb:1183 cycle pistols -> secondary -> hammer | `Combat.WeaponSwitchKeepsRoundsAndReloadsFromReserve`, `Combat.ReplayWithSwitchingIndependentOfRenderRate` | [O 0x704930 Lara_CycleWeapon] | — |
+| Firing | implemented + works | IMPLEMENTED | Cmb:1044 `fire`, on fire held + cooldown | `Combat.FireIndependentOfRenderRate` | refire = clip lengths [I]; shot on event 0x75 only wired for Mjolnir | Guns fire on a timer, not on the fire clip's event 0x75 as 0x716F30 Player_HandleAnimEvent does |
 | Projectile behavior | implemented + works | IMPLEMENTED | Cmb:1072 `tickProjectiles` | `CombatReal.PoolSpeargunUnderWater` | speed / gravity values [O], units [I] | Stuck spear / dart objects not left in the world |
 | Weapon-specific damage | implemented + works | VERIFIED AGAINST ORIGINAL | `WeaponDef::damageAt` | `CombatReal.WeaponData`, `CombatReal.DecodedCombatNumbers` | [O] | Enemy-side damage classes: thralls only (`ai::Regenerate::kills`) |
-| Ammunition consumption | implemented + works | IMPLEMENTED | Cmb:1328 clip per shot; reserves | `Combat.AmmoClipsAndReload` | [O 0x6C9E50] | — |
+| Ammunition consumption | implemented + works | IMPLEMENTED | Cmb:1328 clip per shot; reserves | `Combat.AmmoClipsAndReload` | [O 0x6C9E50 Weapon_Fire] | — |
 | Automatic reloading | implemented + works | IMPLEMENTED | Cmb:1324, 1331; `reloadWeapon` | same | reload lengths [O clips] | — |
 | Underwater weapon behavior | partial | PARTIALLY IMPLEMENTED | Cmb:188 `canShoot`: speargun and Mjolnir only | `CombatReal.PoolSpeargunUnderWater`, `FxReal.GunFireBubblesOnlyUnderWater` | [U] which weapons the exe allows (every wp_* has `fire_submerged` clips) | Decide from the exe; rifle already has wet damage numbers [O] |
 | Weapon animation | implemented + works | IMPLEMENTED | Cmb:1350 `aimLayer`, `combatLayerClip` | `CombatReal.RifleAndTranquilizerClips`, `GameReal.GrappleShootsOnTheRope` | [O clips] / blend [I] | — |
 | Weapon switching transitions | implemented + works | IMPLEMENTED | `drawT` over equip / unequip clips; gun mount on events 0x74 / 0x76-0x78 (Cmb:679) | `Combat.WeaponSwitchKeepsRoundsAndReloadsFromReserve` | [O events] | — |
 | Original ammunition / inventory rules | implemented + works | IMPLEMENTED | `chapterLoadout` (start amount per capacity level, the chosen secondary), `maxReserve` by tailoring | `Combat.LevelStartLoadout`, `CombatReal.WeaponData`, `Tailoring.PresetsScaleHealthAndCapacity`, `StreamReal.ChapterThorGear` | start [O +0x848 / +0x85C / +0x852 = the maximum tables], max [O]; clips full [I] | — (GAMEPLAY.md "Loadout") |
 | No manual reload | implemented + works | IMPLEMENTED | no reload action in `Actions` | — | — | — |
-| No invented ammunition pickups | works but differs from original | IMPLEMENTED BUT UNVERIFIED | Str:563 `collectPickups`: weapon intros [O 0x70E530 -> 0x6F5E70]; dead armed enemies' bodies [I] | `Pickups.InteractCollectsNearestOnceAndSaves` | amount "one clip" [I: property 0x55 not decoded] | The enemy-body rule is ours: check whether tru.exe births a wp_akrifle instance on a poacher's death (then it is the same 0x70E530 path) or drop it |
+| No invented ammunition pickups | works but differs from original | IMPLEMENTED BUT UNVERIFIED | Str:563 `collectPickups`: weapon intros [O 0x70E530 Lara_PickupWeaponAmmo -> 0x6F5E70 Player_PickupAmmoOrHealthPack]; dead armed enemies' bodies [I] | `Pickups.InteractCollectsNearestOnceAndSaves` | amount "one clip" [I: property 0x55 not decoded] | The enemy-body rule is ours: check whether tru.exe births a wp_akrifle instance on a poacher's death (then it is the same 0x70E530 path) or drop it |
 
 ### Movement during combat
 
@@ -395,7 +395,7 @@ Gaps:
 | Evasive jumps | missing | NOT IMPLEMENTED | — | — | — | Jumps with a lock are the ordinary jumps; no side / back flips |
 | Evasive rolls | partial | PARTIALLY IMPLEMENTED | `State::Roll`: run + drop, forward only (P:1930) | `Game.CrouchUnderSlabAndRoll` | clips [O]; trigger [I] | No directional dodge roll; no invulnerability rule decoded |
 | Enemy vaults | missing | NOT IMPLEMENTED | — | — | — | Enemy death entries carry flag 7 "special (vault, thrown)" (ai/Enemy.hpp:67 [O]) with no gameplay that reaches it |
-| Recovery after being knocked down | missing | NOT IMPLEMENTED | only `hit_light_*` / `hit_medium*` reactions (Cmb:659) | `Combat.HitReactionPlaysAndReturns` | thresholds [O 0x6EB590]; clip choice [I] | No knock-down / get-up state; reactions only on foot or swimming |
+| Recovery after being knocked down | missing | NOT IMPLEMENTED | only `hit_light_*` / `hit_medium*` reactions (Cmb:659) | `Combat.HitReactionPlaysAndReturns` | thresholds [O 0x6EB590 Lara_HitReactionType]; clip choice [I] | No knock-down / get-up state; reactions only on foot or swimming |
 | Melee attacks | missing | NOT IMPLEMENTED | grep `melee|kick` in `src/game` finds only enemies' melee and Mjolnir's pound | — | — | Assigned to peer GpMelee (RULES addenda) |
 | Jump kicks | missing | NOT IMPLEMENTED | — | — | — | same |
 | Weapon-of-opportunity attacks | missing | NOT IMPLEMENTED | carried portables can only be set down / inserted (Obj:1393) | — | — | No swing or throw of a carried pole / object |
@@ -410,7 +410,7 @@ Gaps:
 | Adrenaline meter requirements | incorrect | PARTIALLY IMPLEMENTED | Cmb:1313: opens when `adrenalineMode` + lock + close; the meter level is not tested | `Combat.AdrenalineHeadShot` (fills the meter first, so it does not catch this) | max 500, drain [O]; gate [I] | Locals 1333-1335 and Cmb.h:317 say "full meter"; code allows any level once the mode is on |
 | Valid enemy targeting | partial | PARTIALLY IMPLEMENTED | any locked `Damageable` | same | [I] | No per-enemy validity (bosses, animals, sharks); Mjolnir excluded [I] |
 | Enemy approach | works but differs from original | IMPLEMENTED BUT UNVERIFIED | within `closeRange` 1264 of her eye | same | [I: "close" = the close lock tier] | — |
-| Grapple-assisted enemy vault interaction | missing | NOT IMPLEMENTED | Cmb:948 comment: only lara / weapon / kraken DRMs name grapple clips, "grappling an enemy is not a thing in TRU" | `Game.GrappleIgnoresEnemies` | [O data claim] | Contradicts the goal text; settle it with the walkthrough controls page + the exe (0x715020 / 0x718EA0 "accurate-aim events 5 / 4") before implementing either way |
+| Grapple-assisted enemy vault interaction | missing | NOT IMPLEMENTED | Cmb:948 comment: only lara / weapon / kraken DRMs name grapple clips, "grappling an enemy is not a thing in TRU" | `Game.GrappleIgnoresEnemies` | [O data claim] | Contradicts the goal text; settle it with the walkthrough controls page + the exe (0x715020 Combat_OpenHeadShotAim / 0x718EA0 Combat_CloseHeadShotAim "accurate-aim events 5 / 4") before implementing either way |
 | Slow-motion transition | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | `AdrenalineTuning::headShotScale` 0.2, `ease` 10 frames | `Combat.AdrenalineHeadShot`, `CombatReal.DecodedCombatNumbers` | [O +0x2C8 / +0x2CC] | — |
 | Precision aiming | works but differs from original | IMPLEMENTED BUT UNVERIFIED | pip steered by the move stick (Cmb:1293) | `Combat.AdrenalineHeadShot` | `kPipStart` 2.5, `kPipSpeed` 2 [I] | — |
 | Head targeting | partial | PARTIALLY IMPLEMENTED | hits `aimPoint()` (chest, 0.7 x height) with `Hit::headshot` | same | [I] | No head position / camera move to the head |
@@ -422,13 +422,13 @@ Gaps:
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Adrenaline threshold | implemented + works | IMPLEMENTED | Cmb:1319: meter > 0 + lock + interact toggles | `Combat.AdrenalineModeDrainsAndSlowsTime` | "meter not empty" [O 0x718BD0]; the button [I] | Button is interact; on the bike it cannot open (GP) |
+| Adrenaline threshold | implemented + works | IMPLEMENTED | Cmb:1319: meter > 0 + lock + interact toggles | `Combat.AdrenalineModeDrainsAndSlowsTime` | "meter not empty" [O 0x718BD0 WeaponController_UpdateAdrenalineToggle]; the button [I] | Button is interact; on the bike it cannot open (GP) |
 | Target lock | implemented + works | IMPLEMENTED | Cmb:1273: ends without the lock | same | [O flag 0x400] | — |
 | Precision aiming | partial | PARTIALLY IMPLEMENTED | ordinary lock aim | — | — | Nothing mode-specific (no spread / accuracy change decoded) |
-| Time dilation | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | `modeScale` 0.5 over 10 frames; enemies tick with `dt x timeScale` (W tick) | same | [O +0x31C, 0x7189C0] | Scripts, physics bodies, projectiles and the bike are not slowed: only `enemies_.tick` takes the scale |
+| Time dilation | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | `modeScale` 0.5 over 10 frames; enemies tick with `dt x timeScale` (W tick) | same | [O +0x31C, 0x7189C0 Combat_StartAdrenalineMode] | Scripts, physics bodies, projectiles and the bike are not slowed: only `enemies_.tick` takes the scale |
 | Faster firing behavior | works but differs from original | IMPLEMENTED BUT UNVERIFIED | Lara keeps real time, so she fires twice per world second | same | Lara at real time [O 0x622418] | No refire change of its own; [U] whether the exe adds one |
 | Duration | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | drain 225 / s | same | [O +0x2D8] | — |
-| Return to ordinary combat | implemented + works | IMPLEMENTED | Cmb:1151-1155 ramp back | same | [O 0x718AD0] | — |
+| Return to ordinary combat | implemented + works | IMPLEMENTED | Cmb:1151-1155 ramp back | same | [O 0x718AD0 Combat_EndAdrenalineMode] | — |
 | No boss QTE | implemented + works | IMPLEMENTED | Natla fight runs from the level scripts | `ProgressionReal.EndgameCredits` | [O scripts] | — |
 
 ## Weapons table
@@ -460,18 +460,18 @@ length; the exe fires on the clip's event 0x75).
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Picking up objects | works but differs from original | IMPLEMENTED | Obj:1393 `carryPortables` (engagement kind 4), rewards Str:563 | `ProgressionReal.ReceptaclesTakeTheirPortables`, replays `pool_pickup`, `puzzleroom_pole_remove` | engagement records [O 0x719520]; portables without records 150 / 100 [I] | Taken at once, no pick-up clip for portables; script vt 20 "touched" callback not sent (Obj:1387) |
+| Picking up objects | works but differs from original | IMPLEMENTED | Obj:1393 `carryPortables` (engagement kind 4), rewards Str:563 | `ProgressionReal.ReceptaclesTakeTheirPortables`, replays `pool_pickup`, `puzzleroom_pole_remove` | engagement records [O 0x719520 Lara_FindEngagementRecord]; portables without records 150 / 100 [I] | Taken at once, no pick-up clip for portables; script vt 20 "touched" callback not sent (Obj:1387) |
 | Carrying objects | partial | PARTIALLY IMPLEMENTED | held object posed 60 ahead, 80 up of her root (Obj:1420) | `ProgressionReal.BallcourtPoleLeverOpensDoor`, replay `baldrs_plates_gate` | [I] | No carry clips, no movement restriction, the object ignores collision while carried (can pass through walls); `carryReady` only gates pick-up to idle / swim |
 | Putting objects down | works but differs from original | IMPLEMENTED | Obj:1401: becomes a loose Jolt body in front of her | `ProgressionReal.TraproomsSeal`, replay `baldrs_plates_gate` | [I] placement | Placed by teleport to a point in front (no clip, no clearance test) |
 | Throwing objects | missing | NOT IMPLEMENTED | — | — | — | matrix M54 (thrown weight) |
-| Pushing objects | works but differs from original | IMPLEMENTED | Scr:2445 `Kind::Block`; Obj:564 `pushUberJoints`; Obj:640 `pushUberHandle` | `ScriptRuntime.PlaneCrossSwitchUseAndBlockPush`, `GameReal.PushBlockIndependentOfRenderRate`, `ProgressionReal.CalendarPushHandlesTurnTheRing` | grab clips [O]; speed 120, reach, axis choice [I] | The PushPull proxy body (0x7358E0) and its force are not simulated |
+| Pushing objects | works but differs from original | IMPLEMENTED | Scr:2445 `Kind::Block`; Obj:564 `pushUberJoints`; Obj:640 `pushUberHandle` | `ScriptRuntime.PlaneCrossSwitchUseAndBlockPush`, `GameReal.PushBlockIndependentOfRenderRate`, `ProgressionReal.CalendarPushHandlesTurnTheRing` | grab clips [O]; speed 120, reach, axis choice [I] | The PushPull proxy body (0x7358E0 (in LaraIK_PushPullTarget_guess)) and its force are not simulated |
 | Pulling objects | works but differs from original | IMPLEMENTED | same (stick back) | same | [I] | — |
 | Moving crates | partial | IMPLEMENTED BUT UNVERIFIED | `Kind::Block` by object name (`pu_block`, `rb_pushblock`, `pushable`, Scr:110) | no crate-specific test | [I] name rule | Which crate objects exist and whether all match the name rule is not surveyed |
-| Moving puzzle blocks | implemented + works | IMPLEMENTED | same; block top ledge markup (Obj `tickObjectMarkup`) | `ProgressionReal.BallcourtBlockUnderPoleReachesIt`, replay `ballcourt_pole_lever_block` | block ledge [O 0x5D0610, Wine] | Blocks test only terrain (mask 0x0F): they pass through other objects / enemies and do not fall off edges |
+| Moving puzzle blocks | implemented + works | IMPLEMENTED | same; block top ledge markup (Obj `tickObjectMarkup`) | `ProgressionReal.BallcourtBlockUnderPoleReachesIt`, replay `ballcourt_pole_lever_block` | block ledge [O 0x5D0610 Instance_AddModelMarkupItems, Wine] | Blocks test only terrain (mask 0x0F): they pass through other objects / enemies and do not fall off edges |
 | Manipulating movable poles | implemented + works | VERIFIED AGAINST ORIGINAL (attach pose) | Obj:1652 `insertHeld`, `removeInserted`, `tickInserted` | `ProgressionReal.PoleHoleLeverOpensRewardDoor`, `ProgressionReal.BallcourtPoleLeverOpensDoor`, replays `valaskjalf_pole_lever_insert`, `puzzleroom_pole_remove` | pole at the marker [O Wine l5 7190]; slide speed 300 / bottom -600 [I] | No insert clip (none in lara.drm [O]) |
 | Activating levers | implemented + works | IMPLEMENTED | Scr switch use, Obj:545 `useSwitchClip`, hinge levers | `GameReal.BallcourtLeverDrivesDoorJoint`, `ScriptRealData.BedroomSwitchOpensHouseDoor` | Lara's clip from the switch DRM [O]; stand point [I] | — |
 | Pulling switches | implemented + works | IMPLEMENTED | same | `ProgressionReal.CriticalGates` | [O scripts] | — |
-| Operating mechanisms | implemented + works | IMPLEMENTED | uber state machines (Obj `tickUber`, `sendUberCommand`), anim graphs | `ProgressionReal.TempleRevealReopens`, `ProgressionReal.ChapelShadowPillars` | [O] | Transition condition check 0x4D0E10 not run for triggers / inserts (Obj:595, 1627 [I]) |
+| Operating mechanisms | implemented + works | IMPLEMENTED | uber state machines (Obj `tickUber`, `sendUberCommand`), anim graphs | `ProgressionReal.TempleRevealReopens`, `ProgressionReal.ChapelShadowPillars` | [O] | Transition condition check 0x4D0E10 UberTransition_CheckCondition not run for triggers / inserts (Obj:595, 1627 [I]) |
 | Opening doors | implemented + works | IMPLEMENTED | script doors, hinge doors (`kDoorOpen` 80 degrees [I]), uber doors | `ProgressionReal.TombDoorOpensByItsSectionClip`, `ProgressionReal.ChapterSixShipDoorsOpen` | angle / axis [I] | — |
 | Pulling doors open with the grapple | works but differs from original | IMPLEMENTED BUT UNVERIFIED | W:590: one-second heave runs the target's pull handler | `GameReal.GrapplePullsUberTargets`, replay `grapple_pull` | [I] timing, no force | No test names a door; the pull is a timer |
 | Breaking destructible objects | partial | PARTIALLY IMPLEMENTED | Obj:821 `damageObject` (triggers 17 / 18 / 19) | `ProgressionReal.CombatCrateBreaksOnHit`, `StreamReal.MjolnirHitBreaksUrnAndItStaysBroken`, `ProgressionReal.BreakPipeSwitchesItsModel` | [O records] | Contact triggers 6 / 7 / 8 (kick, roll, fall, bike) not simulated; class-30 breakables (ledge breaks, braced doors, falling floors, breakable pole) not implemented; barrel explosions do no damage; urn rewards never spawn (GP "Breakables") |
@@ -489,7 +489,7 @@ length; the exe fires on the clip's event 0x75).
 | Physical resistance | works but differs from original | IMPLEMENTED BUT UNVERIFIED | push speed 120 u/s constant | `GameReal.PushBlockIndependentOfRenderRate` | [I] | No mass-dependent resistance |
 | Movement constraints | implemented + works | IMPLEMENTED | joint limits from data, `multibody` limits | `ProgressionReal.HallwayRampsJoint`, `Physics.HingeLimitsStopAFreeSwing` | [O] | — |
 | Collision response | partial | PARTIALLY IMPLEMENTED | Jolt for bodies; blocks: terrain ray only | — | — | see "Moving puzzle blocks" |
-| Interaction range | implemented + works | VERIFIED AGAINST ORIGINAL (engagement records) | Obj:1487 `engages`, `engagesAt` | `ProgressionReal.ReceptaclesTakeTheirPortables`, `ProgressionReal.UberReceptaclesTakeTheirPortables` | [O 0x6F3C60, Wine]; blocks / switches `kReach` [I] | — |
+| Interaction range | implemented + works | VERIFIED AGAINST ORIGINAL (engagement records) | Obj:1487 `engages`, `engagesAt` | `ProgressionReal.ReceptaclesTakeTheirPortables`, `ProgressionReal.UberReceptaclesTakeTheirPortables` | [O 0x6F3C60 Engagement_TestRecord, Wine]; blocks / switches `kReach` [I] | — |
 | Lara's animations match the object's position | partial | PARTIALLY IMPLEMENTED | `Player::grip` (block clips), `use:<id>` clips | `GameReal.LaraPlaysInteractionClips` | [O clips], placement [I] | No carry / set-down / insert animation |
 | No teleporting / passing through geometry | incorrect | PARTIALLY IMPLEMENTED | — | — | — | Carried object ignores collision; set-down and pick-up snap; blocks ignore non-terrain colliders |
 
@@ -497,9 +497,9 @@ length; the exe fires on the clip's event 0x75).
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| What Lara can interact with | implemented + works | IMPLEMENTED | Obj:1530 `World::engaged` (first admitting record per instance) | `ProgressionReal.ReceptaclesTakeTheirPortables` | [O 0x719520] | Chooser "first active sensor" and LOS check 0x6E7300 for kinds other than 5 / 8 not modelled (Obj:1529) |
-| Facing the correct direction | implemented + works | IMPLEMENTED | engagement shape 2 cone (Phy.h `Engagement::heading / half`) | same | [O 0x6F3A50] | Switches by script kind use reach only [I] |
-| Within range | implemented + works | IMPLEMENTED | sphere / cylinder tests at three body points (`kEngageZ0`, `kEngageStep`) | same | [O 0x715DD0, Wine] | — |
+| What Lara can interact with | implemented + works | IMPLEMENTED | Obj:1530 `World::engaged` (first admitting record per instance) | `ProgressionReal.ReceptaclesTakeTheirPortables` | [O 0x719520 Lara_FindEngagementRecord] | Chooser "first active sensor" and LOS check 0x6E7300 Engage_CheckLineOfSight for kinds other than 5 / 8 not modelled (Obj:1529) |
+| Facing the correct direction | implemented + works | IMPLEMENTED | engagement shape 2 cone (Phy.h `Engagement::heading / half`) | same | [O 0x6F3A50 Engagement_TestFacingCone] | Switches by script kind use reach only [I] |
+| Within range | implemented + works | IMPLEMENTED | sphere / cylinder tests at three body points (`kEngageZ0`, `kEngageStep`) | same | [O 0x715DD0 Lara_GetEngageQueryPoints, Wine] | — |
 | Currently valid | partial | PARTIALLY IMPLEMENTED | `needs` list, `graphAccepts`, uber current set | `ProgressionReal.TraproomSealTakesTheRoomKeys` | [O] | Uber transition conditions not evaluated; portable's flag narrowing to kind 5 not read |
 | Which animation is required | partial | PARTIALLY IMPLEMENTED | `useSwitchClip`, pickup clips `gear_weapon_pickup(_crouch)` | `GameReal.LaraPlaysInteractionClips` | [O requests 49 / 98] | No clip selection for insert / carry / kick |
 | Whether an object can be moved | partial | PARTIALLY IMPLEMENTED | block terrain rays; joint limits; `uberTrigger` | `ScriptRuntime.PlaneCrossSwitchUseAndBlockPush`, replay `ballcourt_door_blocked` | [I] | — |
@@ -534,14 +534,14 @@ length; the exe fires on the clip's event 0x75).
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Acceleration | implemented + works | VERIFIED AGAINST ORIGINAL (data) | Veh:314 `driveBike`; engine curve Phy:1129 | `VehicleReal.TrailstartRideReplay`, `Physics.VehicleDrivesBrakesAndSavesBitIdentically` | torque curve, ratio, top speed 40 mph [O 0x791D10 / 0x78F860] | 0-to-top-speed time never compared under Wine |
+| Acceleration | implemented + works | VERIFIED AGAINST ORIGINAL (data) | Veh:314 `driveBike`; engine curve Phy:1129 | `VehicleReal.TrailstartRideReplay`, `Physics.VehicleDrivesBrakesAndSavesBitIdentically` | torque curve, ratio, top speed 40 mph [O 0x791D10 Vehicle_ComputeEngineTorque / 0x78F860 Vehicle_ComputeGearRatio] | 0-to-top-speed time never compared under Wine |
 | Reverse | implemented + works | IMPLEMENTED BUT UNVERIFIED | `VehicleDrive::reverse`, `reverseRatio / reverseTorque` | none asserts reversing | [O +0x6C / +0x74 / +0xBC] | add a test |
 | Braking | works but differs from original | IMPLEMENTED | brake ramp 1.25 s, brake torques | `Physics.VehicleDrivesBrakesAndSavesBitIdentically`, `VehicleReal.TrailstartRideReplay` | ramp [O]; friction units -> N m [I] | stopping distance unverified |
-| Steering | implemented + works | VERIFIED AGAINST ORIGINAL (data) | limits 30 -> 10 degrees, rates 95 -> 75 deg/s | `VehicleReal.LeanFollowsSteeringAtSpeed` | [O 0x793680] | — |
+| Steering | implemented + works | VERIFIED AGAINST ORIGINAL (data) | limits 30 -> 10 degrees, rates 95 -> 75 deg/s | `VehicleReal.LeanFollowsSteeringAtSpeed` | [O 0x793680 Bike::Update] | — |
 | Turning radius | works but differs from original | IMPLEMENTED BUT UNVERIFIED | follows from steer limit + Jolt tyres | — | [I] | not measured in either game |
 | Traction | works but differs from original | IMPLEMENTED BUT UNVERIFIED | friction 1.5 / 1.7 on Jolt's curves | — | [I] | — |
 | Suspension | works but differs from original | VERIFIED AGAINST ORIGINAL (data) | spring 2.7 Hz, damping 0.35 | `VehicleReal.BikeIntrosTuningAndClips` | [O]; single force point [I] | — |
-| Wheel collision | implemented + works | IMPLEMENTED | ray per wheel (as tru.exe's down ray [O 0x792900]) | `VehicleReal.TrailstartRideReplay` | [O] | — |
+| Wheel collision | implemented + works | IMPLEMENTED | ray per wheel (as tru.exe's down ray [O 0x792900 Vehicle_UpdateWheels]) | `VehicleReal.TrailstartRideReplay` | [O] | — |
 | Wheel rotation | implemented + works | IMPLEMENTED | `bikePose` bones 5 / 8, `rearWheel` in a burnout | `VehicleReal.BikeIntrosTuningAndClips` | bones [O]; axes [I] | — |
 | Ground contact | implemented + works | IMPLEMENTED | `VehicleState::contacts`, `Bike::air` | `VehicleReal.AirControlTurnsMidJump` | — | — |
 | Uneven terrain | implemented + works | IMPLEMENTED BUT UNVERIFIED | simulation on unit terrain | `VehicleReal.TrailstartRideReplay`, `VehicleReal.RideIndependentOfRenderRate` | Jolt contact model [I] | steep-ground torques +0x15C / +0x160 not done (GP) |
@@ -561,7 +561,7 @@ length; the exe fires on the clip's event 0x75).
 | Lara mounting and dismounting | works but differs from original | IMPLEMENTED | `BikePhase::Mount / Dismount`, clips | `VehicleReal.TrailstartRideReplay`, `VehicleReal.SaveRestoreMidRide` | clips [O]; reach 250, speed 200 [I] | — |
 | Motorcycle combat and shooting | works but differs from original | IMPLEMENTED | Cmb bike grid, one gun | `VehicleReal.ShootsFromTheBike` | clips [O]; rules [I] | left-side aim clamps; only pistols / uzi [O data] |
 | Works across terrain types / surfaces | partial | IMPLEMENTED BUT UNVERIFIED | one friction for every surface | — | — | No per-surface grip (snow in Jan Mayen vs jungle); [U] whether the original has one |
-| Brake + accelerate combinations | implemented + works | IMPLEMENTED | states of 0x790E40 (Veh:330-388) | `VehicleReal.DonutAndPowerSlide` | [O] | — |
+| Brake + accelerate combinations | implemented + works | IMPLEMENTED | states of 0x790E40 Vehicle_UpdateDriveState (Veh:330-388) | `VehicleReal.DonutAndPowerSlide` | [O] | — |
 | Compared against the original | missing | NOT IMPLEMENTED | — | — | — | No Wine trace of the bike exists (acceleration, steering, suspension, jump); all [O] is data + decomp |
 | No player-controlled speedboat | implemented + works | IMPLEMENTED | none exists | — | — | — |
 
@@ -571,18 +571,18 @@ length; the exe fires on the clip's event 0x75).
 
 | Requirement | Classification | Status | Code (file:symbol) | Tests | Provenance | What is missing or wrong |
 |---|---|---|---|---|---|---|
-| Health | implemented + works | VERIFIED AGAINST ORIGINAL | Cmb.h `Health`, `HealthTuning` | `Combat.InvulnerabilityWindowAndPriority`, `Combat.FallDamageThresholds`, `CombatReal.DecodedCombatNumbers`, `Tailoring.PresetsScaleHealthAndCapacity` | [O 0x6F5030, data] | — |
-| Gradual health recovery | implemented + works | VERIFIED AGAINST ORIGINAL | `Health::tick` | `Combat.RegeneratesToQuarterOnly` | [O 0x6F5160] | — |
+| Health | implemented + works | VERIFIED AGAINST ORIGINAL | Cmb.h `Health`, `HealthTuning` | `Combat.InvulnerabilityWindowAndPriority`, `Combat.FallDamageThresholds`, `CombatReal.DecodedCombatNumbers`, `Tailoring.PresetsScaleHealthAndCapacity` | [O 0x6F5030 PLAYER_TakeDamage, data] | — |
+| Gradual health recovery | implemented + works | VERIFIED AGAINST ORIGINAL | `Health::tick` | `Combat.RegeneratesToQuarterOnly` | [O 0x6F5160 Health_Tick] | — |
 | Health packs | partial | PARTIALLY IMPLEMENTED | Cmb:1147 (640 heal, 2 s cooldown); count = `found[2]` | `Combat.HealthPacks` | heal / cooldown [O] | Max carried 100 not enforced; enemy health-pack drops (difficulty +0x10) absent; GP "Pickups" still says "not yet usable" (docs behind code) |
 | Adrenaline meter | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | `gainAdrenaline`, drain | `Combat.AdrenalineModeDrainsAndSlowsTime`, `CombatReal.DecodedCombatNumbers` | [O] | §8 |
-| Underwater breath meter | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | W:1164 `tickAir` | `Game.WaterAirDrainsRefillsAndDrowns` | [O 0x755230]; "head under" test [I] | breath sounds not played |
-| Death and respawning | implemented + works | IMPLEMENTED | Combat.cpp death, Stream.cpp `respawn` | `Combat.FallDamageDeathAndRespawn`, `Combat.RespawnKeepsTheLoadout`, `Stream.DeathRestoresTheCheckpointSave`, `StreamReal.DeathRestoresTheCheckpointSave`; self-tests `death_respawn`, `checkpoint_respawn` | fade 90 frames [O 0x75AA50 / 0x75AF90]; restore [O 0x557130]; death clip choice [I]; the 210-frame type-1 wipe unused [U which deaths] | — |
-| Checkpoints | implemented + works | IMPLEMENTED | Stream.cpp `touchCheckpoints`: script event (every activation saves) or within 250 / 400 of the intro; a reward pickup saves again | `Stream.CheckpointAndRespawn`, `Stream.DeathRestoresTheCheckpointSave`, `ScriptRuntime.CheckpointNativeEmitsCheckpoint` | activation [O message 0x196, 0x5570F0, 0x5DB6A0]; the touch radius [I] | — |
+| Underwater breath meter | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | W:1164 `tickAir` | `Game.WaterAirDrainsRefillsAndDrowns` | [O 0x755230 Player_UpdateBreathUnderwater]; "head under" test [I] | breath sounds not played |
+| Death and respawning | implemented + works | IMPLEMENTED | Combat.cpp death, Stream.cpp `respawn` | `Combat.FallDamageDeathAndRespawn`, `Combat.RespawnKeepsTheLoadout`, `Stream.DeathRestoresTheCheckpointSave`, `StreamReal.DeathRestoresTheCheckpointSave`; self-tests `death_respawn`, `checkpoint_respawn` | fade 90 frames [O 0x75AA50 DeathState_Entry / 0x75AF90 DeathState_Process]; restore [O 0x557130 SAVE_RestoreGame]; death clip choice [I]; the 210-frame type-1 wipe unused [U which deaths] | — |
+| Checkpoints | implemented + works | IMPLEMENTED | Stream.cpp `touchCheckpoints`: script event (every activation saves) or within 250 / 400 of the intro; a reward pickup saves again | `Stream.CheckpointAndRespawn`, `Stream.DeathRestoresTheCheckpointSave`, `ScriptRuntime.CheckpointNativeEmitsCheckpoint` | activation [O message 0x196, 0x5570F0 SAVE_SaveGame, 0x5DB6A0 Rewards_Collect]; the touch radius [I] | — |
 | Saving and loading | implemented + works | IMPLEMENTED | `src/save`, `World::serialize*` | `Save.*`, `StreamReal.SaveContinuesBitIdentically`, `StreamReal.UberStateSaveLoad`, `VehicleReal.SaveRestoreMidRide` | own format; airborne save resumes at the checkpoint as tru.exe [O] | Original `.sav` import not done (not asked) |
-| Weapon inventory | implemented + works | IMPLEMENTED | `CombatState::secondary`, hammer slot | `Menus.PdaWeaponsInventoryAndSonar`, `Combat.MjolnirCycleSwingAndGroundPound` | [O data +0xDC, 0x704930] | — |
+| Weapon inventory | implemented + works | IMPLEMENTED | `CombatState::secondary`, hammer slot | `Menus.PdaWeaponsInventoryAndSonar`, `Combat.MjolnirCycleSwingAndGroundPound` | [O data +0xDC, 0x704930 Lara_CycleWeapon] | — |
 | Ammunition | implemented + works | IMPLEMENTED | reserves, `maxReserve`, `startReserve` | `Combat.AmmoClipsAndReload`, `Combat.LevelStartLoadout`, `Tailoring.PresetsScaleHealthAndCapacity` | max and start [O] | — |
 | PDA | implemented + works | IMPLEMENTED | `src/ui/Ui.*` `Screen::Pda*` | `Menus.PauseSlotsAndPda`, `MenusReal.RawImagesAndPdaArt` | layout [V captures] | — |
-| Sonar map | works but differs from original | IMPLEMENTED | `src/ui/Pda.*`, `recordReveal` (Str:554) | `PdaReal.SonarMapFrameRevealAndModels` | reveal every 1000 units [I]; the exe marks PDAMap reveal volumes (0x6E33D0), not decoded | — |
+| Sonar map | works but differs from original | IMPLEMENTED | `src/ui/Pda.*`, `recordReveal` (Str:554) | `PdaReal.SonarMapFrameRevealAndModels` | reveal every 1000 units [I]; the exe marks PDAMap reveal volumes (0x6E33D0 PDAMap_UpdateRevealVolumes), not decoded | — |
 | Area information | incorrect | PARTIALLY IMPLEMENTED | `chapterRewards`, `fillPda` (main.cpp:2471) | `ChaptersReal.RewardTableMatchesUnits`, `Menus.PauseSlotsAndPda` | table = loose reward intros [O] | Treasure totals are 10 / 22 / 7 / 10 / 10 / 0 / 19 instead of the original's per-area totals (jar treasures missing) |
 | Gear and inventory | implemented + works | IMPLEMENTED | PDA inventory pages, HUD gear d-pad, Thor gear draw groups | `Menus.PdaWeaponsInventoryAndSonar`, `ScriptRealData.ThorGearDrawGroups`, `StreamReal.ChapterThorGear` | [O] | — |
 | Journal | works but differs from original | IMPLEMENTED | `ui::journalEntries(chapter)` | `Menus.PdaJournal` | entries by chapter [I]; the exe unlocks them by script | bind the unlock native |
@@ -597,9 +597,9 @@ length; the exe fires on the clip's event 0x75).
 | Health / adrenaline respond to events | implemented + works | IMPLEMENTED | `damageLara`, `gainAdrenaline` | `Combat.HitReactionPlaysAndReturns`, `Combat.AdrenalineHeadShot` | [O] | — |
 | Oxygen depletes under water | implemented + works | VERIFIED AGAINST ORIGINAL (numbers) | `tickAir` | `Game.WaterAirDrainsRefillsAndDrowns` | [O] | — |
 | Recovery and damage behaviour match | implemented + works | VERIFIED AGAINST ORIGINAL | `Health` | above | [O] | enemy damage multiplier fixed at entry 1 [O] |
-| Relics affect maximum health | missing | NOT IMPLEMENTED | `Health::heal(amount, overheal)` exists; `collectPickups` never calls it | — | [O] overheal up to 1.4 x max decaying over 900 frames only "from the reward path 0x5DB6A0" (GP "Combat") | Decode 0x5DB6A0 and the reward base script 3674 / 3924 (what a relic and a treasure give), then apply it |
+| Relics affect maximum health | missing | NOT IMPLEMENTED | `Health::heal(amount, overheal)` exists; `collectPickups` never calls it | — | [O] overheal up to 1.4 x max decaying over 900 frames only "from the reward path 0x5DB6A0 Rewards_Collect" (GP "Combat") | Decode 0x5DB6A0 and the reward base script 3674 / 3924 (what a relic and a treasure give), then apply it |
 | Level-specific inventory / ammunition rules | partial | PARTIALLY IMPLEMENTED | `chapterSecondary`, `chapterGear` | `StreamReal.ChapterThorGear`, `StreamReal.ChapterStartIntros` | deps [O], defaults [I] | — |
-| Checkpoints restore the correct state | implemented + works | IMPLEMENTED | respawn = the checkpoint save restored (`World::serializeCheckpoint` / `restoreCheckpointSave`): clock, scripts, enemies, vehicles, weapons and rounds, objects and physics, water, pickups; saved in save games (version 3) | `Stream.DeathRestoresTheCheckpointSave`, `StreamReal.DeathRestoresTheCheckpointSave`, `Save.MigratesVersion2` | [O 0x5570F0 / 0x557130 / 0x556E90]; PDA map reveal kept [I] | — |
+| Checkpoints restore the correct state | implemented + works | IMPLEMENTED | respawn = the checkpoint save restored (`World::serializeCheckpoint` / `restoreCheckpointSave`): clock, scripts, enemies, vehicles, weapons and rounds, objects and physics, water, pickups; saved in save games (version 3) | `Stream.DeathRestoresTheCheckpointSave`, `StreamReal.DeathRestoresTheCheckpointSave`, `Save.MigratesVersion2` | [O 0x5570F0 SAVE_SaveGame / 0x557130 SAVE_RestoreGame / 0x556E90 SAVE_RestoreCheckpoint]; PDA map reveal kept [I] | — |
 | Death returns to the saved checkpoint | implemented + works | IMPLEMENTED | Str:368 | `Stream.CheckpointAndRespawn` | [O] | — |
 | 179 treasures / 6 relics documented and obtainable | incorrect | PARTIALLY IMPLEMENTED | — | — | — | see "Collectibles" |
 | No Wii / PS2 mechanics | implemented + works | IMPLEMENTED | PC data only | — | — | — |
@@ -636,7 +636,7 @@ dump the instance list before / after.
 Health packs: counted in `found[2]`, which is also the carried amount (a use takes one). The exe's carried maximum
 (100, +0xE2..E6) and +1 per pickup (+0xE8) are decoded and not enforced.
 
-Effects: a treasure or relic pickup only counts. The reward path's overheal (0x5DB6A0) is not applied.
+Effects: a treasure or relic pickup only counts. The reward path's overheal (0x5DB6A0 Rewards_Collect) is not applied.
 
 ---
 
@@ -779,7 +779,7 @@ Order: what blocks the campaign or loses player state first, then missing mechan
 fidelity of numbers, then architecture.
 
 - **P1 DONE (agent/GpSystems).** Respawn restores the checkpoint save (taken at checkpoint activation, at a reward
-  pickup with a checkpoint active and at the level start), as tru.exe 0x5570F0 / 0x557130; the loadout is the
+  pickup with a checkpoint active and at the level start), as tru.exe 0x5570F0 SAVE_SaveGame / 0x557130 SAVE_RestoreGame; the loadout is the
   save's. docs/GAMEPLAY.md "Checkpoints and respawn"; `Stream.DeathRestoresTheCheckpointSave`,
   `StreamReal.DeathRestoresTheCheckpointSave`, self-test `checkpoint_respawn`.
 - **P2 Urn / jar rewards and the 179-treasure total.** Decode the urn -> reward link and spawn the reward when an urn
@@ -787,16 +787,16 @@ fidelity of numbers, then architecture.
   `chapterRewards` from the survey; assert 179 / 6. Truth: `*_pt_weightbreak*` intro data and
   `*_weightbreak_reward` / `tp_rw_artifact_spawned` scripts (`OU_PROGRESSION_DUMP`, `OU_OBJ_FIELDS`), uber action 19
   births; Wine instance dump before / after breaking an urn.
-- **P3 Breakables by contact.** Uber triggers 6 / 7 / 8 (0x4D5560: contact impulse above the record's value) for
-  kicks, rolls, falling weights and the bike; class-30 breakables (0x6D3160: ledge breaks, braced doors, falling
+- **P3 Breakables by contact.** Uber triggers 6 / 7 / 8 (0x4D5560 UberSection_OnImpulseMessage: contact impulse above the record's value) for
+  kicks, rolls, falling weights and the bike; class-30 breakables (0x6D3160 Breakable_MessageHandler_6D3160: ledge breaks, braced doors, falling
   floors, breakable pole, temple floor). Code: Obj `tickUber` / `damageObject`, a Jolt contact listener in Phy.
 - **P4 Melee, kicks, thrall finishers** (peer GpMelee): none exists. Code: new player states in `Player.cpp`, hits via
   `Damageable::onHit` with the attack records' classes; Lara's attack records are in lara.drm object data (the pound's
-  record at section 850 +0x35EB8 is the pattern, Cmb.h:281). Truth: chart actions around 0x6E68B0 / 0x69F1E0, enemy
+  record at section 850 +0x35EB8 is the pattern, Cmb.h:281). Truth: chart actions around 0x6E68B0 Mjolnir_GroundPoundHits / 0x69F1E0 Combat_AreaHit, enemy
   `Regenerate::kills` classes.
-- **P5 Relic / treasure effect on health.** Decode 0x5DB6A0 (reward path -> `heal(…, 1)`, overheal to 1.4 x max) and
+- **P5 Relic / treasure effect on health.** Decode 0x5DB6A0 Rewards_Collect (reward path -> `heal(…, 1)`, overheal to 1.4 x max) and
   the reward base scripts 3674 / 3924; call it from `collectPickups` (Str:605). Test in `test_progress.cpp`.
-- **P6 Adrenaline head shot rules.** Gate on a full meter (Cmb:1313), decode the window (0x715020, 0x718EA0, accurate
+- **P6 Adrenaline head shot rules.** Gate on a full meter (Cmb:1313), decode the window (0x715020 Combat_OpenHeadShotAim, 0x718EA0 Combat_CloseHeadShotAim, accurate
   aim events 5 / 4): length, pip motion, valid targets, failure; settle the "grapple-assisted vault" question against
   the controls page and the exe. Real-enemy test in `CombatReal`.
 - **P7 Combat movement set.** Lock-relative movement, evasive jumps / directional rolls, shooting one-handed from
@@ -804,8 +804,8 @@ fidelity of numbers, then architecture.
   enemy vault (death entries flag 7), under-water dodge. Code: `canShoot` (Cmb:188), `Player::tick`, `aimLayer`.
   Truth: lara.drm state chart (dice tools) for the combat states.
 - **P8 Under-water weapon rules and firing cadence.** Which weapons fire submerged (every wp_* has `fire_submerged`
-  clips) and shots on the clip event 0x75 (0x716F30 -> 0x19B -> 0x6C9E50) instead of timers; chapter start reserves
-  from the +0x848 / +0x85C / +0x852 tables (0x6EE930). Code: `canShoot`, `fire`, `chapterLoadout` (Cmb:765).
+  clips) and shots on the clip event 0x75 (0x716F30 Player_HandleAnimEvent -> 0x19B -> 0x6C9E50 Weapon_Fire) instead of timers; chapter start reserves
+  from the +0x848 / +0x85C / +0x852 tables (0x6EE930 Tailoring_GetAmmoStartAmount). Code: `canShoot`, `fire`, `chapterLoadout` (Cmb:765).
 - **P9 Portables: carry clips, collision while carried, throw.** Obj:1393-1445: carried object is posed through
   walls and set down by teleport; no throw. Truth: Lara's chart actions 0x4D / 0x50 neighbourhood, `portablebase`
   script (base 3937), lara.drm carry / throw clip names.
@@ -823,7 +823,7 @@ fidelity of numbers, then architecture.
   list), boost / speed burst ([U]: remaining fields of the 0x20C record, controls page), hop ([I], maybe not
   original), wall-crash and reverse tests, steep-ground torques +0x15C / +0x160, jump dismounts. Code: Veh:314-391.
 - **P14 Checkpoint activation and PDA truths.** Checkpoint scripts in checkpoint.drm (radius [I], Str:532), sonar
-  reveal volumes (0x6E33D0, Str:554), journal unlock native (`ui::journalEntries` [I]).
+  reveal volumes (0x6E33D0 PDAMap_UpdateRevealVolumes, Str:554), journal unlock native (`ui::journalEntries` [I]).
 - **P15 Dual targeting / manual aim.** `fire` (Cmb:1044) one aim point; no manual-aim mode. Truth: targeting slots in
   Lara's data (+0x464 grapple, +0x470 soft, +0x480 hard are decoded; look for per-hand targets) and the camera's aim
   mode.
@@ -834,7 +834,7 @@ fidelity of numbers, then architecture.
 - **P17 Tests the goal names that have nothing today** (after the mechanics exist): sprint jump, ledge saving grab,
   grapple swing landing on a destination, bike gap jump + continue, bike wall crash, respawn loadout, relic effect,
   urn treasure, focused fire and head shot on a real enemy, walkthrough sequences from chapter starts by input.
-- **P18 Havok world constants.** Gravity of the rigid-body world (5.72443 vs the "-3 per frame^2" in 0x6C91D0),
+- **P18 Havok world constants.** Gravity of the rigid-body world (5.72443 vs the "-3 per frame^2" in 0x6C91D0 Projectile_Process),
   friction / restitution, bullet impulse on objects (`kShotImpulse` Obj:805), plate motor numbers (Obj `kHold`).
 - **P19 Refactor debts** (no behaviour change; schedule with the mechanics that touch them): split `World`
   (Game.hpp), single push implementation, single ballistic integrator, per-tick allocations in `candidates` /

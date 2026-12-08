@@ -1,5 +1,5 @@
-// wmem.exe unit <name>        one-shot: next level load (0x5DE2B0) goes to <name> instead
-// wmem.exe mask               player instance (*0xE7F094) draw-group masks +0x23C/+0x240
+// wmem.exe unit <name>        one-shot: next level load (0x5DE2B0 LEVEL_SelectPlayerOutfit) goes to <name> instead
+// wmem.exe mask               player instance (*0xE7F094 g_PlayerInstance) draw-group masks +0x23C/+0x240
 // wmem.exe rd <hexaddr> <n>   hex dump      wmem.exe w32 <hexaddr> <hexval>
 #include <windows.h>
 #include <stdio.h>
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
-    if (!strcmp(argv[1], "inst")) { // instance list *0xD98D54 via +0x08: addr uid(+0x58) pos(+0x20) object name
+    if (!strcmp(argv[1], "inst")) { // instance list *0xD98D54 g_instanceList via +0x08: addr uid(+0x58) pos(+0x20) object name
         DWORD i = rd32(h, 0xD98D54); int guard = 0;
         while (i && guard++ < 4000) {
             float p[3]; ReadProcessMemory(h, (void*)(i + 0x20), p, 12, 0);
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
     }
     if (!strcmp(argv[1], "state")) { // state: main state, front-end sub-state, the gameTracker's unit name, the player, Lara
         // mainTracker 0xE7ED60 +0 (MAIN_ProcessMainState 0x5E0090: 1 play, 2 level load, 9 paused frame, 10 front end);
-        // front-end sub-state byte 0xFAE8DA (MAIN_FrontEnd 0x5DAE20: 0 legal, 1 intro movie, 2 press start, 3 main menu,
+        // front-end sub-state byte 0xFAE8DA g_FrontEndScreenState (MAIN_FrontEnd 0x5DAE20: 0 legal, 1 intro movie, 2 press start, 3 main menu,
         // 4 starting a new game, 6 / 7 attract mode, 8 new-game movie); unit = gameTracker 0xE7F088 + 0x38; flags =
         // gameTracker + 0x2C (bit 0x10000000 while the pause menu is open [O Wine 2026-11-20: set on Escape in play,
         // cleared on the next])
@@ -196,9 +196,9 @@ int main(int argc, char** argv) {
         FILE* f = fopen(argv[4], "wb"); if (f) { fwrite(b, 1, got, f); fclose(f); }
         printf("dumped %lu\n", (unsigned long)got); free(b); return 0;
     }
-    if (!strcmp(argv[1], "emitters")) { // every particle emitter (type 1, 0x543DD0) on the prim update list 0xAE4D00 (+0 next, +0x10
+    if (!strcmp(argv[1], "emitters")) { // every particle emitter (type 1, 0x543DD0 FX_AllocParticleEmitter) on the prim update list 0xAE4D00 (+0 next, +0x10
         // type, +8 instance): "emit effectobj instance-uid inst+0x14 inst+0x18 x y z em+0x24 em+0x28 em+0x34-rate em+0x12-life", the
-        // position being the instance's segment 0 (*(inst+0x90) + 0x30; point sets: their points' mean, 0x53F200).
+        // position being the instance's segment 0 (*(inst+0x90) + 0x30; point sets: their points' mean, 0x53F200 FX_StartPointSetInstance).
         DWORD pr = rd32(h, 0xAE4D00); int guard = 0;
         while (pr && guard++ < 50000) {
             unsigned char ty = 0; ReadProcessMemory(h, (void*)(pr + 0x10), &ty, 1, 0);
@@ -217,9 +217,9 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (!strcmp(argv[1], "fx")) { // live effects (docs/formats/EFFECTS.md "Prologue effect inventory"):
-        // the prim list 0xAE4D04 g_FxPrimList (+0x1C next, +0x10 type: 1 particle emitter (0x543DD0), 0x82 glow, 0x84 bolt,
+        // the prim list 0xAE4D04 g_FxPrimList (+0x1C next, +0x10 type: 1 particle emitter (0x543DD0 FX_AllocParticleEmitter), 0x82 glow, 0x84 bolt,
         // 0x85 screen filter, ...; +8 owner instance; emitters +0x18A effect object id), one line per prim:
-        // "prim type uid object effectobj"; then the particle pool *(0xAD7D08) (4096 x 0x130, active bytes at *(0xAD7D0C))
+        // "prim type uid object effectobj"; then the particle pool *(0xAD7D08 g_ParticlePool) (4096 x 0x130, active bytes at *(0xAD7D0C))
         // grouped by (effect object id +0x112, texture +0x38, type +0xB0 & 0x1F): "part obj tex type n mean-x mean-y mean-z".
         DWORD pr = rd32(h, 0xAE4D04); int guard = 0;
         while (pr && guard++ < 20000) {

@@ -79,7 +79,7 @@ TEST(Combat, FallDamageThresholds) {
     EXPECT_NEAR(h.fallDamage(1548.7f), 500 * (1548.7f - 1280.03f) / (1817.32f - 1280.03f), 0.01);
 }
 
-// The jump query in effect picks the heights (0x702E90): tru.exe under Wine with +0xA84 = q44, a fall from rest of
+// The jump query in effect picks the heights (0x702E90 FallDamage_GetThresholds): tru.exe under Wine with +0xA84 = q44, a fall from rest of
 // 1500 did no damage and one of 2000 did 81.7; with q45 the fall of 1500 did 204.8 (BUGS OU-PLY-018).
 TEST(Combat, FallDamageHeightsOfTheJumpQueryInEffect) {
     const game::Health h;
@@ -317,7 +317,7 @@ TEST(Combat, HealthPacks) {
     EXPECT_EQ(w->found[2], 1);
     for (int i = 0; i < 120; ++i) w->tick({});
     w->tick(heal);
-    EXPECT_EQ(w->health().value(), 1000); // clamped at max, the pack is used anyway (0x6CBB20 does not check)
+    EXPECT_EQ(w->health().value(), 1000); // clamped at max, the pack is used anyway (0x6CBB20 Healthpack_HandleMessage does not check)
     EXPECT_EQ(w->found[2], 0);
     w->damageLara(500, {}, game::kDamageBypass);
     for (int i = 0; i < 130; ++i) w->tick({});
@@ -367,9 +367,9 @@ TEST(Combat, WeaponSwitchKeepsRoundsAndReloadsFromReserve) {
     EXPECT_EQ(w->combat().reserve[1], 20);
 }
 
-// Mjolnir: Change Weapon cycles pistols -> secondary -> hammer (tru.exe 0x704930); fire swings and the bolt leaves at
+// Mjolnir: Change Weapon cycles pistols -> secondary -> hammer (tru.exe 0x704930 Lara_CycleWeapon); fire swings and the bolt leaves at
 // frame 10 of the swing (1000 damage: a 700-hp target dies), no clip or reload; target lock + interact = the ground pound,
-// which hits targets by its two decoded rings at frame 12 (0x6E68B0) and spares those beyond 3000.
+// which hits targets by its two decoded rings at frame 12 (0x6E68B0 Mjolnir_GroundPoundHits) and spares those beyond 3000.
 TEST(Combat, MjolnirCycleSwingAndGroundPound) {
     CollisionMesh m;
     addFloor(m, -5000, -5000, 5000, 5000, 0);
@@ -500,9 +500,9 @@ TEST(Combat, HitReactionPlaysAndReturns) {
 }
 
 // Adrenaline head shot as decoded (docs/GAMEPLAY.md "Adrenaline (decoded)"): the meter latches at its max (no drain,
-// no gain: 0x6F2930 / 0x6F28C0 with flag 0x400000); the Grapple button with a hard lock on a close enemy starts the move
-// (state chart T1404), which spends the meter (0x6E6670); its aim window slows the game to 0.2 (0x715020); the look
-// input steers the pip; fire with it in the reticle kills; time returns (0x718EA0).
+// no gain: 0x6F2930 Combat_DrainAdrenaline / 0x6F28C0 Combat_AddAdrenaline with flag 0x400000); the Grapple button with a hard lock on a close enemy starts the move
+// (state chart T1404), which spends the meter (0x6E6670 Combat_SpendHeadShotMeter); its aim window slows the game to 0.2 (0x715020 Combat_OpenHeadShotAim); the look
+// input steers the pip; fire with it in the reticle kills; time returns (0x718EA0 Combat_CloseHeadShotAim).
 TEST(Combat, AdrenalineHeadShot) {
     CollisionMesh m;
     addFloor(m, -5000, -5000, 5000, 5000, 0);
@@ -533,7 +533,7 @@ TEST(Combat, AdrenalineHeadShot) {
     EXPECT_EQ(w->combat().timeScale, 1);
     for (int i = 0; i < 60 && w->combat().slowMo <= 0; ++i) w->tick(lock);
     ASSERT_GT(w->combat().slowMo, 0) << "the aim opens inside the move";
-    for (int i = 0; i < 10; ++i) w->tick(lock); // half of +0x2CC = 10 frames: the ease 0x78C120 is half way
+    for (int i = 0; i < 10; ++i) w->tick(lock); // half of +0x2CC = 10 frames: the ease 0x78C120 Math_EaseInOutQuad is half way
     EXPECT_NEAR(w->combat().timeScale, 0.6f, 0.02f);
     for (int i = 0; i < 11; ++i) w->tick(lock);
     EXPECT_NEAR(w->combat().timeScale, 0.2f, 1e-4); // +0x2C8
@@ -612,8 +612,8 @@ TEST(Combat, HeadShotConditionsMissAndInterrupt) {
     EXPECT_EQ(w->combat().timeScale, 1);
 }
 
-// Focused fire = adrenaline mode (0x718BD0): Manual Aim with a hard lock and the meter not empty toggles it; the game's
-// time scale (Lara's too: the ramp is the global one, 0x8ABE94) goes to 0.5 over 10 frames, the meter drains 225 per
+// Focused fire = adrenaline mode (0x718BD0 WeaponController_UpdateAdrenalineToggle): Manual Aim with a hard lock and the meter not empty toggles it; the game's
+// time scale (Lara's too: the ramp is the global one, 0x8ABE94 g_TimeScaleGlobalRamp) goes to 0.5 over 10 frames, the meter drains 225 per
 // second of that time, the mode ends with the meter, the lock, or the button; starting it gives a latched head shot up.
 TEST(Combat, AdrenalineModeDrainsAndSlowsTime) {
     CollisionMesh m;
@@ -622,7 +622,7 @@ TEST(Combat, AdrenalineModeDrainsAndSlowsTime) {
     game::DummyTarget t;
     t.pos = {3000, 0, 0}, t.hp = 1e6f;
     w->targets.push_back(&t);
-    // Fill the meter part way: a hit at 3000 deals round(32.5) = 33 = 0.066 of the 500 meter (damage dealt, 0x6F28C0,
+    // Fill the meter part way: a hit at 3000 deals round(32.5) = 33 = 0.066 of the 500 meter (damage dealt, 0x6F28C0 Combat_AddAdrenaline,
     // World::gainAdrenaline), one every 8/30 s (the pistols' combat_fire_overlay) = ~0.25 / s, less the 20 / s
     // drain (0.04 / s): ~0.2 / s, so 4 s (draw included) leaves it near 0.75 [I: the old 6 s was timed to the 10-key
     // refire and now fills it].
@@ -787,7 +787,7 @@ TEST(Combat, ManualAimHitsWhatTheReticleCovers) {
     EXPECT_FALSE(w->combat().manualAim);
 }
 
-// Dual targeting (0x71E490): with the two pistols and a primary target, the best other candidate in front of her is
+// Dual targeting (0x71E490 Combat_UpdateSecondTarget): with the two pistols and a primary target, the best other candidate in front of her is
 // the second target and the left gun fires at it; a one-gun weapon has none.
 TEST(Combat, DualTargetsTakeOneGunEach) {
     CollisionMesh m;
@@ -1136,7 +1136,7 @@ TEST(Tailoring, ScriptsAndConfigSeeTheLevels) {
     std::filesystem::remove_all(dir);
 }
 
-// A level start's loadout (tru.exe 0x7198D0 -> 0x6F57F0(1)): the level list's secondary, or the one chosen for a level
+// A level start's loadout (tru.exe 0x7198D0 Player_GiveLevelLoadout -> 0x6F57F0 Player_RefillAmmoSlots(1)): the level list's secondary, or the one chosen for a level
 // started from the menu in its place; every secondary a full clip and its start amount at the AMMUNITION CAPACITY level
 // (the data's start table equals its maximum table); holstered.
 TEST(Combat, LevelStartLoadout) {
@@ -1260,7 +1260,7 @@ TEST(GadgetsReal, TuningLightsAndSpotUnits) {
     EXPECT_TRUE(game::loadLaraAnims(bf).find("g_grenade_thrower:combat_grenade_Throw1"));
 }
 
-// Sky domes (formats::Unit::skyObject, tru.exe 0x6D4480): the unit's own override (S+0x0C) or the shared sky DTP's
+// Sky domes (formats::Unit::skyObject, tru.exe 0x6D4480 SkyDome_OnUnitEnter): the unit's own override (S+0x0C) or the shared sky DTP's
 // object; units naming none keep the current dome but still give their offset.
 TEST(LevelReal, SkyDomeObjects) {
     const char* g = std::getenv("OU_GAME_DIR");
@@ -1473,7 +1473,7 @@ TEST(Combat, HitReactionThresholds) {
     EXPECT_EQ(game::hitReaction(3, 900), 0);
 }
 
-// Script time-scale ramps (gamebase 24 / 23): the value eases as tru.exe 0x78C120 over the given real seconds — 2u^2 in
+// Script time-scale ramps (gamebase 24 / 23): the value eases as tru.exe 0x78C120 Math_EaseInOutQuad over the given real seconds — 2u^2 in
 // the first half, 1 - 2(1 - u)^2 in the second — and a set (gamebase 2 / 1) lands at once.
 TEST(Combat, ScriptTimeRampEasesInAndOut) {
     CollisionMesh m;
@@ -1831,7 +1831,7 @@ TEST(Combat, KickLandsInItsWindow) {
     EXPECT_EQ(plain->player().state().state, State::Idle);
 }
 
-// The launch of a thrown portable as tru.exe 0x6A6F40 solves it: the horizontal speed fixed, the flight time from the
+// The launch of a thrown portable as tru.exe 0x6A6F40 Physics_SolveBallisticLaunch solves it: the horizontal speed fixed, the flight time from the
 // distance, gravity 3 per frame^2, the vertical speed capped.
 TEST(Combat, ThrowVelocityAsTheExe) {
     const game::PortableDef d; // the carved weights' numbers
@@ -2054,7 +2054,7 @@ TEST(CombatReal, FatalityEndsADownedThrall) {
     auto& a = w.enemies().add(viking, 990001, s.pos + fwd * 900.0f, s.yaw + 3.14159f);
     auto& b = w.enemies().add(viking, 990002, s.pos - fwd * 1500.0f + left * 800.0f, s.yaw);
     // the far one: knocked down by a lethal pistol round (set-up); the near one: shot down with the pistols
-    // lethal after the thrall's bullet percentage (0x62DBD0: viking_thrall type 1 = 60 %)
+    // lethal after the thrall's bullet percentage (0x62DBD0 EnemyTuning_ScaleDamageByHitType: viking_thrall type 1 = 60 %)
     game::Hit bullet{b.health() * 100 / viking->tuning.damageScale.type1, b.aimPoint(), -fwd, game::Team::Player};
     bullet.damageClass = 0, bullet.damageType = 1;
     b.onHit(bullet);
@@ -2561,9 +2561,9 @@ TEST(CombatReal, NatlaFireballsBlastThrowAndBurn) {
         if (m.type == 10 && m.id == 8309) EXPECT_LT(m.points[1].z, -10000.0f);
 }
 
-// Hitting her [O tru.exe 0x6C64D0, scripts]: a weapon's hit on an instance that has a script calls the script's
-// instance prototype 35 (vt 22, 0x799100) with (attacker, victim, damage, damagetype = the hit's damage class). Natla's
-// base script 19035 compares the class with its constant 13, Mjolnir's (damagetype 0 = equality, 0x4AA4D0), and posts
+// Hitting her [O tru.exe 0x6C64D0 Weapon_HitscanHit, scripts]: a weapon's hit on an instance that has a script calls the script's
+// instance prototype 35 (vt 22, 0x799100 ScriptInstance_CallOnHit) with (attacker, victim, damage, damagetype = the hit's damage class). Natla's
+// base script 19035 compares the class with its constant 13, Mjolnir's (damagetype 0 = equality, 0x4AA4D0 DamageType_Equals), and posts
 // `hit_by_player`; her own override passes hits on only while the upper manager 8450 has not taken over. The lower
 // ring's manager 8448 counts them (+124) and at more than two (`2 < count`: the third) ends its phase: vt 66, no more
 // fireballs, 8450's flag +44 set. Lara stands between two floor targets, aims by hand (no lock: she is no enemy) and
@@ -2661,7 +2661,7 @@ TEST(CombatReal, NatlaCountsMjolnirHits) {
     for (const auto& [key, n] : w.script().failures()) EXPECT_NE(key.first, 8403) << key.second;
 }
 
-// Damaging collision posts its amount as a hit of class 6 (tru.exe 0x5D4C60 -> message 0x11C -> 0x6F5030): priority 4,
+// Damaging collision posts its amount as a hit of class 6 (tru.exe 0x5D4C60 TRGameNotifier::PostContactDamage -> message 0x11C -> 0x6F5030 PLAYER_TakeDamage): priority 4,
 // so a second touch inside the 30-frame window is ignored and a touch of 12345 (hammers, crusher plates) is death.
 TEST(Combat, ContactDamageClassWindowAndKill) {
     game::Health h;

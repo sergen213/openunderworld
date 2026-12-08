@@ -11,7 +11,7 @@
 # 35 / 39 / 40) also gets
 # --chart-state STATE@(hold + settle ticks)@start.ours@t30@spawn.ours (t30: Wine's elapsed frames in that state at case
 # tick 0, the trace's t30 column; spawn.ours: the spawn hold's pose, from which a free-climb seed runs the falling grab
-# search (profile 45) that tru.exe runs once on the hold's first frame, Shadow::grabAt; Wine cc_dice_right: 0x70F300's
+# search (profile 45) that tru.exe runs once on the hold's first frame, Shadow::grabAt; Wine cc_dice_right: 0x70F300 JumpQuery_TestArcMarkup's
 # arc starts at spawn.ours' hang height, not start.ours'); the input script is the case JSON itself (its
 # keys, the settle shift and camera_follow, which
 # pins the stick's world yaw, InputScript::cameraYaw); frames = hold + settle + ticks. Runs headless in a private

@@ -57,7 +57,7 @@ struct Ctx {
     uint32_t key;                   // Selector key of the outfit
 };
 
-// Leaves of a graph for the outfit's key. An Assignment's pitch offset (semitones ± variance, 0x590970) is appended to the leaves under it as "@+3st~1".
+// Leaves of a graph for the outfit's key. An Assignment's pitch offset (semitones ± variance, 0x590970 cdc::SoundPlexAssignment::SoundPlexAssignment) is appended to the leaves under it as "@+3st~1".
 void leaves(Ctx& c, const audio::Plex& p, std::vector<std::string>& out, int depth = 0) {
     char buf[256];
     if (p.type == audio::PlexType::Assignment && (p.semitones != 0 || p.semitonesVar != 0)) {

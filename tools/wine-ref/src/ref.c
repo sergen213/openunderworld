@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
         // line: ms pos x y z rot rx ry rz vel vx vy vz (units per 30 Hz frame) st <state> rq <request> par <parent> an <anim>
         //       wt <volume top, player +0x8E0> sf <wt + tru.exe's sine waves at her x, y> air <player +0x920, frames>
         //       hp <player +0x628> cam <camera +0x90> piv <pivot +0x100> d <distance +0x1D4> m <camera mode +0x1E0>
-        //       lk <camera +0x160: look point - camera, 0x6009C0> mx <camera matrix +0x10: rows 0..2, xyz each>
+        //       lk <camera +0x160: look point - camera, 0x6009C0 LaraCamera_UpdateLookDirection> mx <camera matrix +0x10: rows 0..2, xyz each>
         //       PDX=hexoff: a line "ms px <value>" before each sample, the dword at player data (DAT_00fadb58) + off
         HWND w = FindWindowA("TOMBRAIDER8", NULL); if (w) SetForegroundWindow(w);
         int total = atoi(argv[2]), ne = argc - 3; WORD vk[32]; int dn[32], up[32], st[32] = {0}; double at[32] = {0};

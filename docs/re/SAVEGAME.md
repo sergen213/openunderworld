@@ -19,12 +19,12 @@ docs/SAVES.md. Evidence tags as in [CAMERA.md](CAMERA.md): **V** objdump, **D** 
 | 0x556680 | SAVE_BufferIntro | one instance → block type 2 / 3 / 4 / 5 (§2) | high | D |
 | 0x5563D0 | SAVE_BufferUnit | block type 1: a unit's moved terrain groups | high | D |
 | 0x5560E0 | SAVE_RestoreUnit | applies a type-1 block to a loaded unit (16-byte entries onto 0x50-byte terrain-group records; unit float +4 unless ±16384000) | medium | D |
-| 0x555820 / 0x5558A0 | SAVE_StoreScriptTables / SAVE_LoadScriptTables | six fixed areas +0x135FF4..+0x13FBFC ↔ the script variable stores (`*0xA13F18`) | high | D |
+| 0x555820 / 0x5558A0 | SAVE_StoreScriptTables / SAVE_LoadScriptTables | six fixed areas +0x135FF4..+0x13FBFC ↔ the script variable stores (`*0xA13F18 g_ScriptDynamicPropertyStore`) | high | D |
 | 0x555BE0 | SAVE_WriteGameState | type-6 block: version 0xC2C, checkpoint unit + id, clock, music / reverb, outfit (§3) | high | V (555BE5) |
 | 0x557130 | SAVE_RestoreGame | `(arg)`: "Restore Game": committed → working, sentinel check ("Load save game error"), script tables, 0x556E90 SAVE_RestoreCheckpoint, keeps the larger 64-bit counter +0x1D8 counter64 and the subtitle language +0x208 subtitleLanguage across the copy | high | V (557194, 5571C6) |
 | 0x556E90 | SAVE_RestoreCheckpoint | version 0xC2C or "Wrong version for save. Not restoring save." + ClearMemory; "MAIN checkpoint restore %s ID wanted = %d"; applies §3 to the gamebase variables | high | V (556E98) |
 | 0x556DD0 | SAVE_RestoreInventory | the ten inventory words from +0x260 chapterInventory (chapter flag set) or +0x230 into gamebase slots 1..10 (0x5D5150 GAMEBASE_SetInventoryWord) | high | V |
-| 0x555B70 | SAVE_GetCommitted | `return [0xC5925C]` | high | D |
+| 0x555B70 | SAVE_GetCommitted | `return [0xC5925C g_SaveCommittedBuffer]` | high | D |
 | 0x555B80 | SAVE_Shutdown | free both buffers | high | D |
 | 0x7744E0 / 0x788870 | Storage_RegisterCategories / Storage_RegisterCategory | categories `savegame%02d` `.sav` ×10 (0x140000), `Screenshot%03d` `.ss` ×100 (0x80000), `profile` `.pro` ×1; called from MAIN_DoMainInit (5DF234) | high | D |
 | 0x78AB60 | SaveFile_Update | PC save/load/delete state machine (byte 0x8B7158 g_SaveFileState, states 0..0x11; §5) | high | D |
@@ -32,7 +32,7 @@ docs/SAVES.md. Evidence tags as in [CAMERA.md](CAMERA.md): **V** objdump, **D** 
 | 0x78B550 | Save_GetDirectory | My Documents (CSIDL 5 → "Personal" → `C:\My Documents`) + `\Eidos\` + `Tomb Raider - Underworld` | high | D (strings) |
 | 0x789700 | Registry_GetGUID | 16 bytes `HKLM\Software\Crystal Dynamics\Tomb Raider: Underworld\GUID` | high | D |
 | 0x6DB2F0 | SaveContainer_SetMetadata | the 0x2028-byte `RGMH` record (§5) | high | V (6DB328) |
-| 0x6DB410 / 0x6DB4A0 | SaveContainer_SetBlockCount / _SetBlock | block table `{size, offset, crc}` and data pointers | high | D |
+| 0x6DB410 / 0x6DB4A0 SaveContainer_SetBlock | SaveContainer_SetBlockCount / _SetBlock | block table `{size, offset, crc}` and data pointers | high | D |
 | 0x6DBDF0 | SaveContainer_BeginWrite | offsets, `PCUD` header, CRCs | high | V (6DBDF0..6DBE7C) |
 | 0x6DB810 / 0x6DB9B0 SaveContainer_ReadStep | SaveContainer_WriteStep / _ReadStep | overlapped WriteFile / ReadFile sequences | high | D |
 | 0x6DB700 / 0x6DB750 SaveContainer_Read | SaveContainer_Write / _Read | overlapped `WriteFile` / `ReadFile` at an offset | high | D |
@@ -40,8 +40,8 @@ docs/SAVES.md. Evidence tags as in [CAMERA.md](CAMERA.md): **V** objdump, **D** 
 
 ## 2. The SAVE buffer (0x140004 bytes)
 
-Two buffers: **working** `*0xC59258` (blocks are written here) and **committed** `*0xC5925C` (the last save point);
-current-buffer base for allocation `*0xC57250`.
+Two buffers: **working** `*0xC59258 g_SaveWorkingBuffer` (blocks are written here) and **committed** `*0xC5925C g_SaveCommittedBuffer` (the last save point);
+current-buffer base for allocation `*0xC57250 g_SaveCurrentBufferBase`.
 
 | Offset | Content | Evidence |
 |---|---|---|
@@ -66,14 +66,14 @@ The intro index 0xC57258 g_SaveIntroIndex (0x800 pointers, count 0xC59260 g_Save
 
 ## 3. Game-state block (type 6, 0x41028 bytes)
 
-Two blocks: `*0xC59264` (current, restored by 0x556E90 SAVE_RestoreCheckpoint) and `*0xC59268` (a second block in the same buffer; read by
+Two blocks: `*0xC59264 g_GameState` (current, restored by 0x556E90 SAVE_RestoreCheckpoint) and `*0xC59268 g_GameStateSecondary` (a second block in the same buffer; read by
 the save-slot naming 0x789770 SaveSlot_BuildAutosaveName / 0x7898E0 SaveFile_BuildSlotName and by SaveFile_Update, and partly preserved by RestoreGame [I, medium:
 "last loaded / saved game" info]). Offsets from the block start (the header dword is +0):
 
 | Offset | Type | Meaning | Evidence |
 |---|---|---|---|
 | +0x08 | u16 | flags; bit 1 = 0x481C50 Game_GetFlag8904C4() at save | 0x555BE0 SAVE_WriteGameState |
-| +0x0A | u16 | version **0xC2C** | 0x555BE5 (V), 0x556E98 (V) |
+| +0x0A | u16 | version **0xC2C** | 0x555BE5 (in SAVE_WriteGameState) (V), 0x556E98 (in SAVE_RestoreCheckpoint) (V) |
 | +0x10 | char[0x80] | checkpoint unit name (player level data, property 0x62) | 0x555BE0 SAVE_WriteGameState copies 0x21 dwords |
 | +0x90 | i32 | checkpoint intro id ("ID wanted") | 0x556E90 SAVE_RestoreCheckpoint |
 | +0x94 / +0x114 | u8 / i32 | cleared by ClearMemory (+0x114: second checkpoint id read by 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint, SAVES.md) | 0x556940 SAVE_ClearMemory |
@@ -105,11 +105,11 @@ the save-slot naming 0x789770 SaveSlot_BuildAutosaveName / 0x7898E0 SaveFile_Bui
 
 ```
 checkpoint touched / first reward pickup / level start
-   └─ 0x5570F0(0): SAVE_BufferAll → SAVE_WriteGameState → memcpy working → committed      (memory only)
-death: DeathState 0x75AA50 → wipe 90/210 frames → 0x6F55A0 (flag 0x80000)
-   └─ game loop 0x5DAB40 case 6 → 0x557130(0) RestoreGame: committed → working → 0x556E90 → level reload,
-      instances born from their blocks, Lara on the checkpoint intro (0x5D40C0 / 0x698180)
-save to disk (menu or autosave): SaveFile_Update states 1..4 / 5..8: 0x78A3F0 copies the COMMITTED buffer into the file
+   └─ 0x5570F0 SAVE_SaveGame(0): SAVE_BufferAll → SAVE_WriteGameState → memcpy working → committed      (memory only)
+death: DeathState 0x75AA50 DeathState_Entry → wipe 90/210 frames → 0x6F55A0 Player_RequestCheckpointRestore (flag 0x80000)
+   └─ game loop 0x5DAB40 GAMELOOP_ProcessModeChange case 6 → 0x557130 SAVE_RestoreGame(0) RestoreGame: committed → working → 0x556E90 → level reload,
+      instances born from their blocks, Lara on the checkpoint intro (0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint / 0x698180 Checkpoint_PlacePlayerAtIntro)
+save to disk (menu or autosave): SaveFile_Update states 1..4 / 5..8: 0x78A3F0 SaveFile_BeginWrite copies the COMMITTED buffer into the file
 load from disk: states 9..0xC: file block → committed buffer → 0x557130(1)
 ```
 

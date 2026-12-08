@@ -264,7 +264,7 @@ TEST(Collision, SweepSkipsFacesItLeaves) {
     EXPECT_EQ(h->t, 0);
 }
 
-// kSweepOneSided (Player::slide; tru.exe 0x461640): the room's wall at x = 200 faces +X by its winding. Swept into from
+// kSweepOneSided (Player::slide; tru.exe 0x461640 COLLIDE_SegmentTriangleOneSided): the room's wall at x = 200 faces +X by its winding. Swept into from
 // its front it stops the capsule; from behind it is passed.
 TEST(Collision, OneSidedSweepPassesFacesFromBehind) {
     const auto m = room();
@@ -326,7 +326,7 @@ TEST(Collision, ClosestPointAndMarkupFlags) {
     EXPECT_EQ(collision::markupFlags(16), 0x4000u | 0x8001u);
     EXPECT_EQ(collision::markupFlags(30), 0x80000000u); // unknown -> disabled
     EXPECT_EQ(collision::markupTypeName(14), "balancebeam");
-    // 0x5BE650: the type's bits, 0x8 on every box, 0x4 for a closed polyline (Wine: beam 1031 0x00010009, a closed
+    // 0x5BE650 Markup_InitBoxMudFlags: the type's bits, 0x8 on every box, 0x4 for a closed polyline (Wine: beam 1031 0x00010009, a closed
     // ledge 0x4000000D); a loaded word wins
     collision::Markup beam;
     beam.type = 14, beam.points = {{0, 0, 0}, {100, 0, 0}};
@@ -448,7 +448,7 @@ TEST(CollisionRealData, TerrainGroupEnableGatesQueries) {
                                               u.col.vertices[u.col.faces[face].v[2]]) / 3.0f, 100)->face].group, 1);
 }
 
-// tru.exe's camera skips terrain groups with TerrainGroupExtra flag 0x200 (0x5EB9B0): their faces lose the camera bit,
+// tru.exe's camera skips terrain groups with TerrainGroupExtra flag 0x200 (0x5EB9B0 CameraCollider_QueryTerrainFaces): their faces lose the camera bit,
 // so a camera query passes through them while Lara's queries (and an ordinary wall for the camera) still hit.
 TEST(CollisionRealData, CameraSkipsTheTerrainGroupsTruSkips) {
     if (!std::getenv("OU_GAME_DIR")) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -475,8 +475,8 @@ TEST(CollisionRealData, CameraSkipsTheTerrainGroupsTruSkips) {
     EXPECT_EQ(walls, 100);
 }
 
-// tru.exe's targeting line of sight (0x713090, ray flags 0xC5AC1983) sees terrain faces with mask bit 1 except in the
-// groups its filter 0x48EF50 skips (TerrainGroupExtra flags 0x8 / 0x20000 / 0x40000 / 0x80000): 24 354 faces in 124
+// tru.exe's targeting line of sight (0x713090 Targeting_CastSightRay, ray flags 0xC5AC1983) sees terrain faces with mask bit 1 except in the
+// groups its filter 0x48EF50 Collision_TerrainGroupFilter skips (TerrainGroupExtra flags 0x8 / 0x20000 / 0x40000 / 0x80000): 24 354 faces in 124
 // groups over the 82 units. l1_kraken_entrance: groups 3 (5667 faces, flags 0xE004CF00), 4 (16, 0xE004E300) and 6 (64,
 // 0xE004CC00). Group 4 is Lara's (no 0x800): its faces lack the sight bit, so a kSightMask ray passes through them
 // while her queries hit. Groups 3 and 6 are flagged 0x400 and 0x800 too (no character's, test below): Lara's queries
@@ -517,7 +517,7 @@ TEST(CollisionRealData, SightSkipsTheTerrainGroupsTruSkips) {
     EXPECT_EQ(seen, 200);
 }
 
-// tru.exe's ray filter 0x48EF50 drops terrain groups flagged 0x800 for the player's rays (flags 0x2C19E7: class bit
+// tru.exe's ray filter 0x48EF50 Collision_TerrainGroupFilter drops terrain groups flagged 0x800 for the player's rays (flags 0x2C19E7: class bit
 // 4) and those flagged 0x400 for the enemies'. A group with both is no character's; ours takes it out of Lara's
 // collision (collision::kSolidMask; groups with 0x800 alone stay hers: docs/formats/COLLISION.md). l4_traprooms group 1
 // (flags 0xE004CF00) is such a wall: two faces across the entrance of the crusher aisle at y -22123.5, between the
@@ -585,7 +585,7 @@ TEST(CollisionRealData, PoolCollisionMarkupAndRenderAgreement) {
 }
 
 // Focus points (unit data +0x200 / +0x204, 0x100-byte records; docs/re/CAMERA.md §9 "Focus points"): what the 82 units
-// carry, the records tru.exe's camera gathers (0x5F0B30) and blends its look toward (0x5F1540).
+// carry, the records tru.exe's camera gathers (0x5F0B30 FocusPoint_Gather) and blends its look toward (0x5F1540 CameraFocusPoints_Update).
 TEST(CollisionRealData, FocusPointSurvey) {
     const char* g = std::getenv("OU_GAME_DIR");
     if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";

@@ -9,7 +9,7 @@ in [CAMERA.md](CAMERA.md): **V** objdump, **D** decompiler only, **[I]** inferen
 `MainG2` 0x5E0190 (V, 5E01CB..5E01E7):
 
 ```
-do { 0x774550; 0x789220; MAIN_ProcessMainState; STREAM_PollLoadQueue;
+do { 0x774550 MainG2_ServiceLevelChangeRequest_guess; 0x789220 MainG2_PumpTaskQueue; MAIN_ProcessMainState; STREAM_PollLoadQueue;
      if (!MainG2_PlatformUpdate(timeMult)) break;      // window closed / WM_QUIT
 } while (mainTracker+0xC == 0);                         // quit flag
 MAIN_Shutdown();  // 0x5DF930
@@ -18,8 +18,8 @@ return 0;
 
 Two exits:
 
-1. **Quit from the menu.** Script native `uigamedata` fn 45 → thunk 0x7A0F30 → 0x77C190 `UIGameData_QuitGame`
-   (V, 77C19F `mov [0xE7ED60],8`) also reached from 0x77E93E. Main state 8 in `MAIN_ProcessMainState` 0x5E0090 sets
+1. **Quit from the menu.** Script native `uigamedata` fn 45 → thunk 0x7A0F30 ScriptNative_uigamedata_fn45 → 0x77C190 `UIGameData_QuitGame`
+   (V, 77C19F `mov [0xE7ED60 mainTracker],8`) also reached from 0x77E93E (in UIGameData_ProcessPendingAction). Main state 8 in `MAIN_ProcessMainState` 0x5E0090 sets
    `mainTracker+0xC = 1` (V, 5E0125). The loop test sees it after this iteration.
 2. **Platform quit.** `MainG2_PlatformUpdate` 0x47AFD0 returns false (window messages: close / WM_QUIT) → `break`.
 
@@ -39,7 +39,7 @@ global and zeroes it.
 | 4 | 0x77F390 HUD_Destroy | delete the `ScriptHUDMenu` at 0xFAE920 g_ScriptHUDMenu | high |
 | 5 | 0x6EDCE0 Shutdown_DeleteObjectFADFB0 | delete the object at 0xFADFB0 g_PlayerControl | low |
 | 6 | 0x593D10 SOUND_StopAllWorldSounds (again), 0x591EE0 Sound_FreeBankTableThunk → 0x590540 Sound_FreeBankTable | stop sound again; free a sound bank table | medium |
-| 7 | `*0xCCDEA0 = 0`; 0x5D1A80(0,0) STREAM_DumpAllLevels | "STREAM_DumpAllLevels(..)": unload every loaded unit | high (string) |
+| 7 | `*0xCCDEA0 g_AudioSystemInitialized = 0`; 0x5D1A80(0,0) STREAM_DumpAllLevels | "STREAM_DumpAllLevels(..)": unload every loaded unit | high (string) |
 | 8 | 0x5C1990 STREAM_FreeUnitResources | "Freeing unit %s resources" for units in state 4 | high (string) |
 | 9 | 0x5C1A80 OBTABLE_DumpObjects | "Clearing NO_DUMP flag in object %s", "Marking player object %s for dumping" | high (strings) |
 | 10 | 0x4B1400 Shutdown_FreeA13F14 | free 0xA13F14 g_ScriptStoreA13F14 | low |
@@ -63,23 +63,23 @@ global and zeroes it.
 | 28 | eight pairs 0x77Dxxx / 0x77F320 ScriptHandle_Release / 0x77FA40..0x77FB90 | release the eight UI script singletons 0xFAE8E4..0xFAE934 ([UI.md](UI.md) §5) | high |
 | 29 | 0x5A99E0 UI_FreeWidgetPools | free the UI widget pools 0xCDC9E0 g_UIWidgetPool / 0xCDC9E4 g_UIWidgetPool2 … | medium |
 | 30 | 0x579040 ScriptManager_DestroyAllTypes | ScriptManager: destroy every script type (vf 0xC), 0x577660 ScriptManager_ReleasePendingObjects | medium |
-| 31 | `*0xCC4F80` vf 4; delete `*0xCC4F5C` | script heap / GC [I] | low |
-| 32 | 0x5BD890 MAIN_FreeD98FA8, 0x77A300 MAIN_FreeFAE844, 0x4AFC10 MAIN_FreeA13F0C, 0x5752E0 ScriptGC_Destroy, 0x4B15B0 ScriptVarStore_FreeA13F18, 0x77A490 Script_DeleteVarStoreFAE880, 0x4B1160 Script_FreeStoreA13EF4, 0x77A370 Script_DeleteVarStoreFAE874, 0x5D2A80 Script_FreeStoreDB6A50 | free 0xD98FA8, 0xFAE844, 0xA13F0C, the script GC `*0xCC4F80`, the six script variable stores `*0xA13F18`, 0xFAE880 g_ScriptVarStoreFAE880, 0xA13EF4 g_ScriptStoreA13EF4, 0xFAE874 g_ScriptVarStoreFAE874, 0xDB6A50 g_ScriptStore_DB6A50 | medium |
+| 31 | `*0xCC4F80 g_ScriptGC` vf 4; delete `*0xCC4F5C g_ScriptManager` | script heap / GC [I] | low |
+| 32 | 0x5BD890 MAIN_FreeD98FA8, 0x77A300 MAIN_FreeFAE844, 0x4AFC10 MAIN_FreeA13F0C, 0x5752E0 ScriptGC_Destroy, 0x4B15B0 ScriptVarStore_FreeA13F18, 0x77A490 Script_DeleteVarStoreFAE880, 0x4B1160 Script_FreeStoreA13EF4, 0x77A370 Script_DeleteVarStoreFAE874, 0x5D2A80 Script_FreeStoreDB6A50 | free 0xD98FA8, 0xFAE844, 0xA13F0C, the script GC `*0xCC4F80`, the six script variable stores `*0xA13F18 g_ScriptDynamicPropertyStore`, 0xFAE880 g_ScriptVarStoreFAE880, 0xA13EF4 g_ScriptStoreA13EF4, 0xFAE874 g_ScriptVarStoreFAE874, 0xDB6A50 g_ScriptStore_DB6A50 | medium |
 | 33 | 0x49A7D0 Localization_FreeStrings | free the localisation strings 0xA03854 g_LocaleStrings | medium |
 
 ## 3. After MainG2 returns (Win32_GameMain 0x479C80, V 47A196..47A26E)
 
 | Call | Role | Conf. |
 |---|---|---|
-| 0x4789F0 Win32_Delete9EEE08 | delete `*0x9EEE08` (vf 0x38(1)) | low |
+| 0x4789F0 Win32_Delete9EEE08 | delete `*0x9EEE08 g_PatchArchive` (vf 0x38(1)) | low |
 | 0x472AD0 FileSystems_Shutdown | delete the file systems: 0x9CE280 g_FileSystemA, 0x9CE284 g_FileSystemB, 0x9CE288 g_ArchiveFileSystem, `g_diskFileSystem` 0x9CE27C, 0x9CE28C g_FileSystem9CE28C | high |
 | 0x4786D0 PCDevice_ShutdownSubObject | delete the device sub-object 0x9EEDFC g_PCDeviceSubObject; 0x5BF810 RenderDevice_Shutdown | medium |
-| 0x5237D0 PCDeviceManager_Release | release `g_pcDeviceManager` (refcount +0xC; at 0: 0x5236E0 destroy, free) | high |
+| 0x5237D0 PCDeviceManager_Release | release `g_pcDeviceManager` (refcount +0xC; at 0: 0x5236E0 PCDeviceManager::Destroy destroy, free) | high |
 | 0x4796B0 Registry_SaveSettings | write the display settings (existing name) | high |
-| `SystemParametersInfoW(0x3B, 8, 0x9DE708, 2)` | restore the user's StickyKeys setting saved at startup (SPI_SETSTICKYKEYS, SPIF_SENDCHANGE) | high (V import) |
+| `SystemParametersInfoW(0x3B, 8, 0x9DE708 g_SavedStickyKeys, 2)` | restore the user's StickyKeys setting saved at startup (SPI_SETSTICKYKEYS, SPIF_SENDCHANGE) | high (V import) |
 | 0x4A1950 JobSystem_Shutdown → 0x4A1730 JobSystem_StopThreads | job system: release the worker semaphore, wait for and close every worker thread, delete the critical section, close the handles | high |
 | `CloseHandle(mutex)` | the `TRUMUTEX` handle from startup [I, high: same stack slot] | high |
-| `*0xE7EDB5 = 1`; return 0 | WinMain returns; the CRT exits the process. The window is not destroyed explicitly on this path [I] | medium |
+| `*0xE7EDB5 g_GameMainExited = 1`; return 0 | WinMain returns; the CRT exits the process. The window is not destroyed explicitly on this path [I] | medium |
 
 ## 4. Differences vs OpenUnderworld
 

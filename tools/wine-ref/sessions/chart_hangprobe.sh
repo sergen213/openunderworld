@@ -1,9 +1,9 @@
 #!/bin/sh
 # Hang-catch probe (ChartB / Main): replays of the l3_chapel `ledge/ch_hang_*` catches and of l3_main_bedroom
 # `ledge/hang_shimmy_right` with the attach fields per tick and tru.exe's wall-under-hang ray. Columns: VARS
-# pd_ed4 / pd_ed8 / pd_edc / pd_c98 = *(0xFADB58)+0xED4 / +0xED8 / +0xEDC / +0xC98 and p_ed4 / p_ed8 / p_edc / p_c98 the
-# same offsets on the instance *(0xE7F094) (which base the "attach surface class" lives on is ChartB's call; :f marks
-# the +0xC98 float), and RAY=1 (chart.c: 0x744E90 entry args + matrix, its 0x4935F0 result struct with flags 0x2C19E7).
+# pd_ed4 / pd_ed8 / pd_edc / pd_c98 = *(0xFADB58 g_PlayerData)+0xED4 / +0xED8 / +0xEDC / +0xC98 and p_ed4 / p_ed8 / p_edc / p_c98 the
+# same offsets on the instance *(0xE7F094 g_PlayerInstance) (which base the "attach surface class" lives on is ChartB's call; :f marks
+# the +0xC98 float), and RAY=1 (chart.c: 0x744E90 Chart_RayWallUnderHang entry args + matrix, its 0x4935F0 Collision_CastSegment result struct with flags 0x2C19E7).
 # The chapel replays use each case's own tru-frame spawn and keys (creplay), so they repeat the original catches.
 # Files: ledge/<case>_probe. Usage (session dir exported, see chart_lib.sh): sessions/chart_hangprobe.sh [chapel|bedroom]...
 WREF_SRC=$(cd "$(dirname "$0")/.." && pwd); . "$WREF_SRC/env.sh"; wref_private_prefix

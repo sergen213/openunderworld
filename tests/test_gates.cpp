@@ -186,7 +186,7 @@ void place(game::World& w, vec3 pos, float yaw, bool cross = false) {
     w.restore(s, yaw, -0.25f);
     if (!cross) w.script().playerJumped();
 }
-// Lara put to use object `uid`. One with "use" records (kind 8: the class-6 switches' facing cone, 0x6F3A50) is used
+// Lara put to use object `uid`. One with "use" records (kind 8: the class-6 switches' facing cone, 0x6F3A50 Engagement_TestFacingCone) is used
 // from in front of it, as she walks up to it: its origin, else the first of eight sides 100 out from it, facing it,
 // where she still engages it (World::engaged) once settled — a placement inside its wall is pushed out first
 // (OU-PLY-012: l3_chapel switches 4819 / 4822 stand 24 units inside theirs). Others from their origin (the reach rule).
@@ -564,7 +564,7 @@ const std::vector<Case>& criticalGates() {
         {0, {"l3_main_hall", 4129, Action::Enter, {4106}, 1}},           // prologue end: cinematic 010 -> chapter 1
         // both locks: the pulled snake head on plate 752, both weights on plate 753 (one 30 kg weight does not press it)
         {1, {"l1_kraken_entrance", 748, Action::Use, {743}, -1, {{751, Action::Pull}, {753, Action::Weigh}, {753, Action::Weigh}}}},
-        // Switch 498's constructor locks it (modifiable 7 (2), tru.exe 0x4A5A90 -> 0x2E); its vt 0 frees it (7 (1)) on the
+        // Switch 498's constructor locks it (modifiable 7 (2), tru.exe 0x4A5A90 ScriptTarget_PostSetState -> 0x2E); its vt 0 frees it (7 (1)) on the
         // unit script's broadcast after the platform killed the kraken (KrakenChainLinksByManualAim).
         {1, {"l1_kraken_room", 498, Action::Use, {497}, -1, {}, {{498, "Kraken dead, so remove tentacle hazards"}}}}, // switch -> tomb door
         {1, {"l1_baldrs_tomb", 219, Action::Step, {223}}},               // press plate -> door
@@ -1148,7 +1148,7 @@ TEST(ProgressionReal, ChapelShadowPillars) {
     EXPECT_LT(half(7), right - 1000.0f) << "the right half sinks";
 }
 
-// Uber sections play their own animations on their instance (0x4D4A00 transitions, 0x4D86A0 actions 2 / 3): the
+// Uber sections play their own animations on their instance (0x4D4A00 UberSection_StartTransition transitions, 0x4D86A0 UberSection_ExecuteStateAction actions 2 / 3): the
 // l3_chapel shadow pillars 4837, section 1 on model 1 without a joint. It starts lowered (state 4: action 3 loops
 // idle_lowered, its bone 1 945 units down), the rise command plays plat_raising into state 2 (idle_c), switch 4819 turns
 // it c -> d (rotate_c_to_d, then idle_d). Wine (tru.exe, l3_chapel after 45 s, jointless/ixa.c): section 1's anim
@@ -1205,7 +1205,7 @@ TEST(ProgressionReal, KrakenRoomSectionsLoopTheirIdles) {
     EXPECT_TRUE(w.uberSectionPose(32, 0));
 }
 
-// State action 1 (0x4D86A0: section instance +0x234 = the action's low byte): l1_ship_sinking_hall pipe 1190
+// State action 1 (0x4D86A0 UberSection_ExecuteStateAction: section instance +0x234 = the action's low byte): l1_ship_sinking_hall pipe 1190
 // (ms_uo_break_pipe) breaks on its command (transition 0 -> 1, trigger 2): state 1 switches section 0 from model 0 to
 // the broken pipe, model 1, and loops steam_on. The level scene carries model 1 as " @section 0 @model 1"; ou-game
 // collapses the own (model 0) mesh once World::switchedObjects lists the object.
@@ -1240,7 +1240,7 @@ TEST(ProgressionReal, BreakPipeSwitchesItsModel) {
     EXPECT_TRUE(steam);
 }
 
-// Doors move by their section's clip (0x4D4A00): l1_kraken_room tomb door 497 (ms_ani_tombdoor) idles closed (state 0
+// Doors move by their section's clip (0x4D4A00 UberSection_StartTransition): l1_kraken_room tomb door 497 (ms_ani_tombdoor) idles closed (state 0
 // action 3 idle_door_closed); switch 498's command starts transition 0 -> 1, which plays doors_opening and waits for
 // its end, then state 1 loops idle_door_open. The clip's bones carry the door's collision segments.
 TEST(ProgressionReal, TombDoorOpensByItsSectionClip) {
@@ -1306,8 +1306,8 @@ void standsOnMovedPart(game::World& w, int32_t uid, const std::vector<glm::mat4>
     EXPECT_EQ(ground->dynamic, int32_t(mine[best]));
 }
 
-// Every uber section collides with its own model's solid segments (0x4D0E50 -> 0x5BA810 with the section's model,
-// 0x496CB0), posed by its joint and clip: l4_staircase_upper hallway ramps 6045 lower section 0 (model 1) on prismatic
+// Every uber section collides with its own model's solid segments (0x4D0E50 UberObject_BirthSectionInstance -> 0x5BA810 INSTANCE_InitFromObject with the section's model,
+// 0x496CB0 Instance_BuildModelCollision), posed by its joint and clip: l4_staircase_upper hallway ramps 6045 lower section 0 (model 1) on prismatic
 // joint 0 (command 1); Lara stands on the lowered ramp.
 TEST(ProgressionReal, LoweredRampSectionCarriesLara) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1795,7 +1795,7 @@ TEST(ProgressionReal, TempleRevealReopens) {
     EXPECT_EQ(temple->graph->state, 0);
     const auto closed = *w.script().pose(*temple);
     // 100 in front of it (its +X, facing 3.09 rad), facing it: inside its use record's cone (ca_ei_switch_wall_autoreset,
-    // 95 degrees about +X, 0x6F3A50), which its origin is not
+    // 95 degrees about +X, 0x6F3A50 Engagement_TestFacingCone), which its origin is not
     const vec3 front = sw->pos + vec3(std::cos(sw->rot.z), std::sin(sw->rot.z), 0) * 100.0f;
     place(w, front, sw->rot.z + glm::pi<float>());
     game::Actions use;
@@ -1816,7 +1816,7 @@ TEST(ProgressionReal, TempleRevealReopens) {
 // OU-PZL-009. Switch 5469 (ca_ei_switch_wall_autoreset, script 13914) without sticky +36: its state-0 constructor logs
 // "Disabling xibablba exit switch" and calls vt 61 -> modifiable 7 (2), the graph's locked state id 2, whose use is a
 // failed try (id 2 -use-> id 2). Keyhole 6501 vt 20 (1) calls 5469 vt 62: sticky +36, vt 60 -> modifiable 7 (1)
-// [O bytecode]. tru.exe 0x79ABA0 -> 0x4A5A90 posts 0x2E to every receiver; handler 0x6B4440 -> 0x6B453B enters the
+// [O bytecode]. tru.exe 0x79ABA0 ScriptNative_modifiable_fn7 -> 0x4A5A90 ScriptTarget_PostSetState posts 0x2E to every receiver; handler 0x6B4440 AnimGraph_HandleMessage -> 0x6B453B (in AnimGraph_HandleMessage) enters the
 // state by id. Ours honoured 7 on `ar_ei_switch_oneway` only, so the switch opened the exit without the key.
 TEST(ProgressionReal, BallcourtExitSwitchLockedUntilTheKey) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -1854,7 +1854,7 @@ TEST(ProgressionReal, BallcourtExitSwitchLockedUntilTheKey) {
 // running, command 1 -> 2 detach -> 3 after 1 s -> 1): unlike 6939-6942, whose constructors send command 0 after 3 s,
 // they start running only when the jammed gear 6985 (vt 34, its joint range 45..180) sends their command members
 // (CALL4 uberobjectbase 1). Detach volumes 7025 / 7026 (vt 55: their command 1 local) change them only after that
-// [O bytecode]; before it the command finds no transition, as in tru.exe (0x4D4BE0).
+// [O bytecode]; before it the command finds no transition, as in tru.exe (0x4D4BE0 UberSection_StartTransitionByTrigger).
 TEST(ProgressionReal, ValaskjalfChainsDetach) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -2030,7 +2030,7 @@ TEST(ProgressionReal, PoleHoleLeverOpensRewardDoor) {
     ASSERT_EQ(w.heldPortable(), 7190);
     ASSERT_TRUE(interactFrom(w, {{lever()->pos + vec3(0, 250, 0), -glm::half_pi<float>()}}, [&] { return w.insertedIn(7190) == 7189; }));
     EXPECT_EQ(graphStateId(w, 7189), 0) << "inserted (transition 1 -> 0)";
-    { // Wine (tru.exe, l5_valaskjalf_entryb, 0x6B5890 message 0x165 -> 0x6B55D0): the pole's instance takes the lever's
+    { // Wine (tru.exe, l5_valaskjalf_entryb, 0x6B5890 Portable_MessageHandler message 0x165 -> 0x6B55D0 Portable_AttachToReceptacleMarker): the pole's instance takes the lever's
       // frame x its attach marker: origin lever + (0.00, 30.86, 1169.26 .. 1170.02 settled), rotation the lever's
       // (0, 0, 90 degrees); the pole's model runs along its own +X, out of the wall.
         const auto* pole = w.script().find(7190);
@@ -2123,7 +2123,7 @@ TEST(ProgressionReal, BallcourtPoleLeverOpensDoor) {
 }
 
 // The route up to that pole (1106 over the floor): push block 6504 (ca_pu_block_a) under it, climb onto the block, jump
-// to the pole. tru.exe gives the block its model's markup item (model DTP +0x54 / +0x58, 0x5D0610 -> 0x5CE4F0: a
+// to the pole. tru.exe gives the block its model's markup item (model DTP +0x54 / +0x58, 0x5D0610 Instance_AddModelMarkupItems -> 0x5CE4F0 MarkupManager_AddMarkupBoxes: a
 // markup box owned by the instance): one ledgegrab loop round its top, 410.8 up, which moves with the block. A running
 // jump at the block catches that ledge (ledge class 6, 313..474 over the floor: hurdle_ground_attach_mid) and she climbs
 // onto it; standing on it, the inserted pole is in a standing jump's pole leap.
@@ -2278,7 +2278,7 @@ TEST(ProgressionReal, ReceptaclesTakeTheirPortables) {
 }
 
 // Taking an inserted pole out plays its remove clip (lara.drm S1309, property 213 key 8 -> the pole's `hosted_remove`
-// pattern) and the pole leaves the hole at the clip's event 0x50 (frame 18: tru.exe 0x716F30 -> message 0x186), not at the
+// pattern) and the pole leaves the hole at the clip's event 0x50 (frame 18: tru.exe 0x716F30 Player_HandleAnimEvent -> message 0x186), not at the
 // press. l2_puzzleroom pole 2967 in hole 2969.
 TEST(ProgressionReal, RemoveClipTakesThePoleOutAtItsEvent) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -2323,7 +2323,7 @@ TEST(ProgressionReal, RemoveClipTakesThePoleOutAtItsEvent) {
 }
 
 // An insert record (kind 5) walks her up as a use record does (lara.drm chart S1390: its walk-up transitions come
-// before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 the stand point), then she plays the portable's
+// before the kind-5 ones; 0x704730 Engagement_StartSwitchUse -> 0x703B50 Engagement_ComputeSwitchUsePose_guess the stand point), then she plays the portable's
 // insert clip (S1305 / S1309, World::startInsert) and the portable goes in at its event 0x4D, not before. Pressed turned
 // off the receptacle: she turns / steps (engagement clips) first.
 // l4_ballcourt headdress 6498 into calendar 6506 section 0 (pose type 3 at the section's marker 1, range 252.8, facing
@@ -2376,7 +2376,7 @@ TEST(ProgressionReal, InsertRecordWalksHerUp) {
     }
 }
 
-// Pose type 2 (0x703B50 [O decomp]), the one record that has it: Kali's crown (`sa_pt_kalis_crown`, l2_puzzleroom 2966, its gem
+// Pose type 2 (0x703B50 Engagement_ComputeSwitchUsePose_guess [O decomp]), the one record that has it: Kali's crown (`sa_pt_kalis_crown`, l2_puzzleroom 2966, its gem
 // 2985 sits in it from the start; the crown has no script, so ours never engages it). The stand point is her nearest
 // point of the crown's collision with the crown's origin projected along that face, 126.4 (record +0x34 as a float) out
 // along the face normal, facing into the face: from four sides, 126.4 out of the crown's boxes, level with the origin
@@ -2446,7 +2446,7 @@ TEST(ProgressionReal, TraproomSealTakesTheRoomKeys) {
 // The four keys of the trap houses (ca_pt_blade / crush / dark / fire_room_key, l4_traprooms 5878-5881) are portables
 // by their physical class (50): they have a pick-up record (kind 4), but their script's native base is `instance`, not
 // portablebase [O data]. Interact inside the record takes each (World::portableClass). They are key items: the pick-up
-// clip's event 0x52 (frame 50, after 0x4E at 26) stows what she just took [O clip data, tru.exe 0x6B5890 message
+// clip's event 0x52 (frame 50, after 0x4E at 26) stows what she just took [O clip data, tru.exe 0x6B5890 Portable_MessageHandler message
 // 0x1A9], so her hands are free for the next and all four are with her at the end, none drawn. (Before, the
 // test put each down again with Crouch: the keys have no put-down clip, and tru.exe never leaves one in her hands.)
 TEST(ProgressionReal, TraproomKeysArePickedUp) {
@@ -2477,7 +2477,7 @@ TEST(ProgressionReal, TraproomKeysArePickedUp) {
 // A key item goes with Lara from unit to unit and into its receptacle (docs/GAMEPLAY.md "Key items"): the Xibalba key
 // 5695 is taken out of its holder in l4_ragnarok_room (stowed), her way back to the exit is five units long (level
 // loads stand for the ride here: the instance must survive its birth unit leaving, as tru.exe's does, attached to
-// her: 0x5B4DE0 / 0x5B3A20), a save on the way keeps it, and at keyhole 6501 in l4_ballcourt one Interact takes it
+// her: 0x5B4DE0 INSTANCE_AttachToParent / 0x5B3A20 INSTANCE_SetUnitRecursive), a save on the way keeps it, and at keyhole 6501 in l4_ballcourt one Interact takes it
 // out and sets it in (message 0x188, then 0x165): the keyhole's vt 20(1) enables switch 5469 (vt 62), whose pull
 // reopens the way out (reveal 5464 vt 54).
 TEST(ProgressionReal, StowedKeyTravelsToItsKeyhole) {
@@ -2567,7 +2567,7 @@ std::vector<std::pair<vec3, float>> uberEngageSpots(const cdc::BigfileSet& bf, c
 } // namespace
 
 // tru.exe: the portable posts 0x165 to the section Lara engages (query 0x53 -> its engagement set: the section record's
-// +0x40, then state actions 0x1D, UberObjectSection_TR8 0x6D5EC0); the section (0x6D5AC0 -> 0x6D4890) starts its
+// +0x40, then state actions 0x1D, UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2); the section (0x6D5AC0 UberObject_MessageDispatch -> 0x6D4890 UberObjectSection_TriggerInsertRemove) starts its
 // transition with trigger 20 / parameter 5 or 22, and the uber events reach the script's vt 54. Per receptacle: the
 // portable (carried from where it lies, out of its holder, or swimming under water in l7_arctic_sea), the section, its
 // state once the insert transition and what follows it ran, and the script calls the events make. A portable the
@@ -2855,7 +2855,7 @@ ThorPush thorPush(const cdc::BigfileSet& bf, game::World& w, const ThorCase& c) 
 } // namespace
 
 // Thor's gauntlets (docs/GAMEPLAY.md "Thor's gauntlets"): the heavy mechanisms' push / pull records (kind 1) name the
-// gear object Lara must carry (0x6F3BB0: g_gauntletleft on the slide doors, g_belt on the Mexican blocks); gripping one
+// gear object Lara must carry (0x6F3BB0 Player_FindCarriedObject: g_gauntletleft on the slide doors, g_belt on the Mexican blocks); gripping one
 // runs its script's vt 49 (her pull strength: 15 doors, 10 the rubble block, 8 the Valgrind gate; the doors' uber
 // command 0 frees their braked joint), the stick slides it on its prismatic joint with her, letting go runs vt 50
 // (strength 1, braked again). Without the gear interact does not grip.
@@ -2939,7 +2939,7 @@ TEST(ProgressionReal, ThorMechanismsNeedTheGearAndSlide) {
 
 // l4_pool rune block 5609 (ca_pu_thor_debris; C15-12, OU-PZL-010, docs/re/PUZZLE_BLOCKERS.md) [O data]: one section
 // (model 0, a 632-unit box of 200 kg) and no joint record; its push / pull record (kind 1, sphere r 948) names g_belt.
-// tru.exe's PushPull drives the object's body (0x74AC00 / 0x73F390), no joint consulted: with the belt she grips it and
+// tru.exe's PushPull drives the object's body (0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse), no joint consulted: with the belt she grips it and
 // pulls it out of the walkway's corner, freeing the two treasures behind it. Without the belt she does not grip.
 TEST(ProgressionReal, ThorDebrisIsDraggedOffItsCorner) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -2998,9 +2998,9 @@ TEST(ProgressionReal, ThorDebrisIsDraggedOffItsCorner) {
 }
 
 // l2_maproom (C09-04): Lara crossing volume 2636 activates cinematic 2624 (095_tha_powerup); the volume's handler
-// then waits for the cutscene's end (cinematic 10, a latent NtCineSequence: tru.exe 0x4A4CC0 / 0x4ADAA0) and only
+// then waits for the cutscene's end (cinematic 10, a latent NtCineSequence: tru.exe 0x4A4CC0 Cinematic_NativeCreateSequence / 0x4ADAA0 NtCineSequence::Update) and only
 // then has Lara's equip helper give her g_gauntletleft (larabase 37); the cinematic's own handlers switch the
-// gauntlet's glow (larabase 19, the flag 0x698850 sets). Both natives were unbound: the handlers stopped there and
+// gauntlet's glow (larabase 19, the flag 0x698850 Gauntlet_SetCharged sets). Both natives were unbound: the handlers stopped there and
 // the gauntlet never came by play.
 TEST(ProgressionReal, MaproomCinematicGivesTheLeftGauntlet) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -3063,8 +3063,8 @@ TEST(ProgressionReal, MaproomHubTurnsByItsPanel) {
     EXPECT_NEAR(glm::degrees(w.uberJoint(2667, 1)->x), 41.0f, 2.5f) << "let go: braked where she left it";
 }
 
-// OU-PZL-015. multibody 3 (thunk 0x79ACD0 -> 0x4A6FF0): every body of the instance with a physics component gets the
-// "fixed" bit 0 of +0x15C set and its timer +0x160 zeroed (0x4D8FF0), the inverse of 2 (Enable, 0x4D8FD0); 4 (0x4A7070)
+// OU-PZL-015. multibody 3 (thunk 0x79ACD0 ScriptNative_multibody_fn3 -> 0x4A6FF0 Multibody_Disable): every body of the instance with a physics component gets the
+// "fixed" bit 0 of +0x15C set and its timer +0x160 zeroed (0x4D8FF0 PhysBody_Sleep), the inverse of 2 (Enable, 0x4D8FD0 PhysBody_ClearFixed); 4 (0x4A7070 Multibody_IsAnyAtomFixed)
 // then reads true. l2_maproom walkway planes 2637 / 2638 (scripts 9627 / 9628) call it on the Thor bridge 2667's
 // multibody member (+180) in their vt 54, before cinematics 100 / 105 [O bytecode]. Ours left 3 unbound: the handler
 // stopped there and the cinematic never started.
@@ -3086,8 +3086,8 @@ TEST(ProgressionReal, MaproomMultibodyDisableFixesTheBodies) {
 }
 
 // OU-PZL-008 (c). Temple floor 5234 (class-30 breakable, script 13229): its vt 54 (plane 5247 saw head 5236 cross)
-// calls multibody 92 (1) on itself (0x79B8F0 -> 0x4A7300: INSTANCE_Post 0x2C, the breakable's "break by action id"),
-// its state 1 waits on multibody 93 (0x79B910 -> 0x4A7320: query 0xCA, broken) and then broadcasts "broken" on
+// calls multibody 92 (1) on itself (0x79B8F0 ScriptNative_multibody_fn92 -> 0x4A7300 Multibody_PostBreakAction: INSTANCE_Post 0x2C, the breakable's "break by action id"),
+// its state 1 waits on multibody 93 (0x79B910 ScriptNative_multibody_fn93 -> 0x4A7320 Multibody_IsBroken: query 0xCA, broken) and then broadcasts "broken" on
 // floor_break [O bytecode]. Ours left both unbound: the handler stopped at 92 and the floor stayed whole.
 TEST(ProgressionReal, TempleFloorBreaksByMultibody92) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -3102,7 +3102,7 @@ TEST(ProgressionReal, TempleFloorBreaksByMultibody92) {
 }
 
 // OU-PZL-008 (a). l4_temple's east ledge (markup 1167, x -2790): the rope is thrown onto ca_ei_grapple_post 4951, 4.6
-// thousand units west. tru.exe's sight ray (0x713090) ends at the target's feature (0x6FF040: query 0xDE; the post's
+// thousand units west. tru.exe's sight ray (0x713090 Targeting_CastSightRay) ends at the target's feature (0x6FF040 Grapple_GetTargetPoint: query 0xDE; the post's
 // grapple feature, 118 up its axis); ours ended at the post's origin, 4 under the top of the floor it stands on, and
 // that floor's edge blocked it 115 .. 126 short from every ledge point, so nothing was offered. The rope's point stays
 // the named anchor's origin (World::grappleTarget, GrappleTarget::sight).
@@ -3246,7 +3246,7 @@ bool gripAndPush(const cdc::BigfileSet& bf, game::World& w, int32_t uid, size_t 
 }
 } // namespace
 
-// The Thor pillars ride a three-axis joint (uber joint type 7 = engine joint 10, 0x4E0F40: free along the world's X / Y /
+// The Thor pillars ride a three-axis joint (uber joint type 7 = engine joint 10, 0x4E0F40 PhysJoint3Axis_Construct: free along the world's X / Y /
 // Z, rotation kept; docs/GAMEPLAY.md "Thor's gauntlets"): a body with the pillar's collision resting on the floor.
 // l4_pool's rune pillar 5610 (C15-03, needs the belt, strength 4): pushed along its groove (+Y: the way its "already
 // solved" state 6 motors it, to its limit 1434.89) it drops into the hollow at the end; its range watch on Z
@@ -3348,7 +3348,7 @@ TEST(ProgressionReal, ThorPillarsSlideOnTheirPlane) {
 }
 
 // Research (OU_BUOYANCY_SURVEY=1; docs/GAMEPLAY.md "Floating objects"): every object of objectlist.txt whose models
-// carry a primitive with a buoyancy percent (physics::Prim::buoyancy, tru.exe 0x6AD070): kind, count, percent, flow.
+// carry a primitive with a buoyancy percent (physics::Prim::buoyancy, tru.exe 0x6AD070 WaterVolume_UpdateContents): kind, count, percent, flow.
 TEST(ProgressionReal, BuoyancySurvey) {
     if (!gameDir() || !std::getenv("OU_BUOYANCY_SURVEY")) GTEST_SKIP() << "OU_GAME_DIR and OU_BUOYANCY_SURVEY not set";
     const cdc::BigfileSet bf(gameDir());
@@ -3561,8 +3561,8 @@ std::optional<vec3> grappleFrom(game::World& w, int32_t uid, float lo = 600, flo
 // l2_shrineroom naga statue 2794 (sa_uo_naga_statue; OU-PZL-006, docs/re/PUZZLE_BLOCKERS.md) [O data]: section 0's
 // state 0 creates hinge j0 (world -> the statue) and fixed joints j1 / j3 / j4 (type 8, world -> the floor slabs,
 // sections 1 / 3 / 4) over the shaft. Pulled past 45 degrees with the grapple the statue falls (state 1: action 10 on
-// j0), 0.48 s later state 4 / 2 removes j1, j3, j4 (action 10, 0x4D881D -> 0x4D6220): the slabs are free bodies and
-// fall into the shaft (tru.exe: the engine fixed constraint of 0x4D1040 gone, nothing else holds them).
+// j0), 0.48 s later state 4 / 2 removes j1, j3, j4 (action 10, 0x4D881D (in UberSection_ExecuteStateAction) -> 0x4D6220 Physics_RemoveJointById): the slabs are free bodies and
+// fall into the shaft (tru.exe: the engine fixed constraint of 0x4D1040 UberJoint_TypeToEngineType gone, nothing else holds them).
 TEST(ProgressionReal, NagaStatueSlabsFallAfterThePull) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -4373,9 +4373,9 @@ TEST(ProgressionReal, ShipSinkingHallDoorOpensOnItsHallway) {
     EXPECT_GT(most, 100.0f) << "the leaves' collision moved with the opening clip";
 }
 
-// The carry states' clips come from the portable's request tables (tru.exe 0x75C790: chart property 213 looked up in portable
+// The carry states' clips come from the portable's request tables (tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_Preenter_guess: chart property 213 looked up in portable
 // data +0x1C, swimming +0x24; kind 1 = its animation pattern), not from the clip names: the sceptre weight inserts with
-// hosted_insert_sceptor, the poles have a high insert, the pick-ups blend three clips by height (0x76CE90).
+// hosted_insert_sceptor, the poles have a high insert, the pick-ups blend three clips by height (0x76CE90 Player_UpdateStowTargetHeightBlend_guess).
 TEST(ProgressionReal, PortableStateClipsComeFromItsTables) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());

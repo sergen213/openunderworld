@@ -181,15 +181,15 @@ All 28 entries in PROTECTED_SYSTEMS.md.
   least one cited vtable slot.
 - **Names applied in Ghidra:** 168 functions and 23 labels, 0 errors (previously 144).
 - **Instruction-level checks:** 11 high-value citations were checked against the assembly, and all match:
-  - sin waves 0x69DA80.
-  - Loose-body damping 0x4EFB20 (clamped to 0..1).
-  - The SCMD interpreter 0x57CE50 with its 133-case jump table.
-  - 0x5DA230, 0x5E0190, 0x597E90, 0x6F1790, 0x7594C0, 0x5570F0, 0x6AD070 and 0x473840.
+  - sin waves 0x69DA80 Water_GetWaveHeight.
+  - Loose-body damping 0x4EFB20 PhysBody_Integrate (clamped to 0..1).
+  - The SCMD interpreter 0x57CE50 ScriptExec_Interpret with its 133-case jump table.
+  - 0x5DA230 GAMELOOP_UpdateTime, 0x5E0190 MainG2, 0x597E90 TIMER_SampleMicroseconds, 0x6F1790 FallDamage_Curve, 0x7594C0 WallJump_Probe, 0x5570F0 SAVE_SaveGame, 0x6AD070 WaterVolume_UpdateContents and 0x473840 InitArchive.
 - **Mislabels found:**
-  - 0x67ED20 is slot 7 of `EnemyState_RegenerateDeath`; the repo calls it "EnemyRegenerateData", which is
+  - 0x67ED20 EnemyState_RegenerateDeath_vf7 is slot 7 of `EnemyState_RegenerateDeath`; the repo calls it "EnemyRegenerateData", which is
     a type name.
-  - 0x61DD10 is a message handler, not "InvestigateStart".
-  - 0x417F30 "CreateLinkStrip" is unconfirmed.
+  - 0x61DD10 EnemyBehavior_Investigate_vf13_OnMessage is a message handler, not "InvestigateStart".
+  - 0x417F30 bfx_CreateLinkStrip "CreateLinkStrip" is unconfirmed.
 
 **Honest limit:** 17.5 % byte coverage is not "complete decompilation". The code paths behind gameplay,
 rendering and data are covered far more densely than the rest. The 14.5 k unknown functions are mostly
@@ -230,7 +230,7 @@ The 19-row Windows-to-Linux mapping table is at the end of ENGINE_ARCHITECTURE.m
   - OU-GRP-001 grapple throw clip.
   - The documentation drift (OU-DOC-001/002) and the Havok comment.
   - An AO regression image test.
-- **Needs RE first:** the C-VM natives, the C-JOINT puzzle blockers, OU-SWM-001 (0x755A00), and the
+- **Needs RE first:** the C-VM natives, the C-JOINT puzzle blockers, OU-SWM-001 (0x755A00 PSCAF_AnalogLocomotionVelocity_Update), and the
   camera and render items listed in BUGS §triage.
 
 ## 11. Next reverse-engineering priorities

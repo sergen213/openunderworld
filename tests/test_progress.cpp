@@ -769,7 +769,7 @@ TEST(Menus, WrapText) {
     EXPECT_EQ(lines[2], "dd");
 }
 
-// Button placeholders (tru.exe 0x5A7C20 / 0x8A9EF8) and how the font draws the result (0x476D80, 0x476540).
+// Button placeholders (tru.exe 0x5A7C20 UIText_ExpandButtonPrompts / 0x8A9EF8 kButtonPromptVirtualButtons) and how the font draws the result (0x476D80 Text_DrawKeyHighlight, 0x476540 Font_DrawText).
 TEST(Menus, ButtonPrompts) {
     EXPECT_EQ(ui::promptControl(0x1800), 1);  // X: grapple
     EXPECT_EQ(ui::promptControl(0x1803), 3);  // A: jump
@@ -1237,7 +1237,7 @@ TEST(TimeOfDay, ConfigUnitsAndLight) {
 }
 
 // The l1 sea is two stacked water boxes in separate units (l1_seatop z -7177..1400, l1_seafloor -48412..-6295; values
-// from the units as loaded): diving from the surface to the bed the eye stays under water (tru.exe 0x5EA200 compares the
+// from the units as loaded): diving from the surface to the bed the eye stays under water (tru.exe 0x5EA200 Water_GetCameraDepthUnderSurface compares the
 // camera with Lara's water surface only) and the medium's surface stays the sea's, so its depth, exposure and shaft
 // plane change smoothly through the boxes' overlap instead of the look switching off ~30 m down (0.48.0) or the depth
 // snapping to ~3 m. A room under a water box, holding no water, stays dry.
@@ -1297,7 +1297,7 @@ bool press(game::World& w) {
     return !w.pickedUp().empty();
 }
 
-// Interact on a pick-up whose use record has a stand point: Lara first walks / turns to it (tru.exe 0x703B50, docs/GAMEPLAY.md
+// Interact on a pick-up whose use record has a stand point: Lara first walks / turns to it (tru.exe 0x703B50 Engagement_ComputeSwitchUsePose_guess, docs/GAMEPLAY.md
 // "Walking up to a switch"), so the pick-up lands some ticks later; wait up to 4 s for it.
 bool pressWalk(game::World& w) {
     press(w);
@@ -1395,7 +1395,7 @@ TEST(Pickups, BornTreasureWaitsForItsUrn) {
     EXPECT_EQ(w2.collected, std::set<int32_t>{id});
 }
 
-// tru.exe 0x5DB6A0 / 0x6E7990: a relic raises the maximum by a sixth of the base at once, health as it is, then heals
+// tru.exe 0x5DB6A0 Rewards_Collect / 0x6E7990 Player_GetMaxHealth: a relic raises the maximum by a sixth of the base at once, health as it is, then heals
 // 300, to no more than the new maximum + 50; the excess decays. PLAYER TAILORING's health level multiplies it.
 TEST(Pickups, RelicRaisesMaxHealthAndHeals) {
     {
@@ -1433,8 +1433,8 @@ TEST(Pickups, RelicRaisesMaxHealthAndHeals) {
     }
 }
 
-// g_healthpack data: at most 100 carried (0x6F5E70 leaves the pack when full); a level start gives the unit's
-// loadout, which has no packs (0x7198D0).
+// g_healthpack data: at most 100 carried (0x6F5E70 Player_PickupAmmoOrHealthPack leaves the pack when full); a level start gives the unit's
+// loadout, which has no packs (0x7198D0 Player_GiveLevelLoadout).
 TEST(Pickups, HealthPacksCapAndLevelStart) {
     game::World w(rewardUnit, "urnroom", idleAnims());
     w.found[2] = game::kHealthPackMax;
@@ -1870,11 +1870,11 @@ TEST(ChaptersReal, ObjectiveListMatchesTheHelpLines) {
 }
 
 // Every listed checkpoint, loaded the way a death loads it: the checkpoint goes through a save game (CheckpointRef round
-// trip, docs/SAVES.md) into World::setCheckpoint and World::respawn births Lara on its intro (tru.exe 0x5D40C0) in a
+// trip, docs/SAVES.md) into World::setCheckpoint and World::respawn births Lara on its intro (tru.exe 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint) in a
 // fresh load of its unit, in a World of its own (no script state from another checkpoint) carrying the chapter's gear.
 // Every row: she is born in that unit on the intro's vertical, at most pushed 128 up out of the floor. "Stays": after the
 // first tick (which poses decks and platforms) she is swimming or not falling with a walkable floor face right under her
-// feet (normal within 52 degrees of up, tru.exe 0x5DCE20), and 60 ticks without input later she is alive and still there
+// feet (normal within 52 degrees of up, tru.exe 0x5DCE20 Instance_GroundCheck), and 60 ticks without input later she is alive and still there
 // (standing within 64 of the intro and of that floor, or swimming within 128 of the intro's height: tru.exe under Wine
 // births her afloat on an under-water intro, l1_seafloor 234 settling 13 in 0.9 s, BUGS OU-SAV-002). Rows docs/CHECKPOINTS.md gives
 // another result with its reason are asserted not to stay, so the list cannot go stale.

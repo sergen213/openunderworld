@@ -40,13 +40,13 @@ Same method (objdump of the GOG tru.exe, `docs/re/db/call_edges.tsv` for call st
 
 Settled:
 - **Found where the first pass looked in vain.** V065 / P023: 0x746F60 PlayerGrapple_UpdateFreeSwing reads player data `+0x9C8` ropeStickDeadZone / `+0x9CC` unk9CC at
-  0x7473FD / 0x747443 through a base `pd + 0x888` (0x746FD1), which a displacement search cannot see. V032: the
+  0x7473FD (in PlayerGrapple_UpdateFreeSwing) / 0x747443 through a base `pd + 0x888` (0x746FD1), which a displacement search cannot see. V032: the
   0.5 s blend is settings `+0x78`, passed to 0x608200 CameraTracker_SetBlendTime by 0x5FEE10 LaraCamera_ResetModeSettings (0x5FEE6D / 0x5FEE81, `edi` = resource + 0x10),
   which 0x601D30 LaraCamera_ApplyModeAndTriggers calls first. V063: the `+0x82C` / `+0x838` reads sit in 0x7591E0 WallJump_CheckNoFloorBelow / 0x758B00 WallJump_CheckReachFromJumpStart, both called only by
   0x7594C0 WallJump_Probe.
 - **Data, now with the read pinned.** V005 (the fifth class 0x80 is empty because `+0xAE` = `+0xB0` = 391), V011
   (slot 10 from the 16-byte handle stride at `[Lara+0x500]` + 4 [I]), V027, V041 (record fields +0x34 / +0x54 /
-  +0x58), V058, V036 (632.1 is credited to our probe, not to 0x7396E0).
+  +0x58), V058, V036 (632.1 is credited to our probe, not to 0x7396E0 Grapple_FindWallGrabPoint_guess).
 - **Extra code that does not touch the claim.** V017 (clock wrap), V045 (OU's `ledgeClear` already has the 31.605
   column), V051, V054 (the rest of 0x74FDF0 Player_CheckBadAttach builds an attach message), V057 (return codes 0 / 1 / 3 / 2 map onto
   pushWay), V069 (0x5D6170 Rewards_GetRelicHealthFactor is the relic factor, which OU's maximum already includes).
@@ -58,9 +58,9 @@ Settled:
   model (BUGS OU-PLY-016).
 
 New rows V075–V097 cover the tru.exe addresses batches 6-9 cited (docs/audit/PROGRESS.md, BUGS.md): camera triggers
-(0x5CD520 TriggerVolume_TestInstancesInside, 0x601D30 LaraCamera_ApplyModeAndTriggers, 0x6019D0 LaraCamera_ApplyCommandList with its jump table 0x601CC0, 0x5E85B0 CameraManager_AddActiveTrigger / 0x5F2A70 CameraManager::LeaveTrigger, 0x609F10 CameraAngleOverride_Set, 0x607A30 CameraLimit_FromCommandArgs, the cut
+(0x5CD520 TriggerVolume_TestInstancesInside, 0x601D30 LaraCamera_ApplyModeAndTriggers, 0x6019D0 LaraCamera_ApplyCommandList with its jump table 0x601CC0 kLaraCameraCommandJumpTable, 0x5E85B0 CameraManager_AddActiveTrigger / 0x5F2A70 CameraManager::LeaveTrigger, 0x609F10 CameraAngleOverride_Set, 0x607A30 CameraLimit_FromCommandArgs, the cut
 0x6017D0 LaraCamera_Cut, focus points 0x5F0B30 FocusPoint_Gather / 0x5F12F0 FocusPoint_BlendLookPoint, the look blend 0x6009C0 LaraCamera_UpdateLookDirection, the trackers 0x6022F0 LaraCamera_UpdateTrackers / 0x609830 CameraFocus_Update), the
-SoundSequence latent (0x4AF230 ScriptSound_Play3DAndWait / 0x4AF290 ScriptSound_PlayAndWait / 0x4ACC30 cdc::SoundSequence::IsActive / 0x57E970 cdc::ScriptExec::Update / 0x57E016), dormant intros 0x5C2360 Unit_IntroduceInstancesAtLoad, CloseCombat
+SoundSequence latent (0x4AF230 ScriptSound_Play3DAndWait / 0x4AF290 ScriptSound_PlayAndWait / 0x4ACC30 cdc::SoundSequence::IsActive / 0x57E970 cdc::ScriptExec::Update / 0x57E016 (in ScriptExec_Interpret)), dormant intros 0x5C2360 Unit_IntroduceInstancesAtLoad, CloseCombat
 slots 0x6108A0 EnemyBehavior_CloseCombat_RollSlot (0x627F00 EnemyBehavior_CloseCombat::Start / 0x63A4C0 EnemyBehavior_CloseCombat::Update), the aquatic reach (0x6391F0 EnemyBehavior_CloseCombat_CanRun / 0x6298C0 EnemyBehavior_Circle::CanRun → 0x660640 Enemy_IsTargetReachable → 0x64A5B0 Enemy_SwimSpaceNearestPointInReach), VM locals
 0x57A850 ScriptFrame_Construct → 0x579770 ScriptLocal_ConstructFromInit, the one-sided ray 0x461640 COLLIDE_SegmentTriangleOneSided, the switch stand point 0x704730 Engagement_StartSwitchUse → 0x6F4740 Engagement_ComputeStandPoint, the flinch action
 0x760530 PSCPF_PlayScriptUpperBodyAnim, the grapple point 0x6FF040 Grapple_GetTargetPoint, rope bend bodies 0x6A4D40 GrappleRope_AddBend → 0x699A50 RopeBend_CreateBody / 0x699960 RopeBend_CreateJoint, the above-surface under-water
@@ -70,7 +70,7 @@ All 23 match on the cited claim. Branches the claims do not mention, recorded in
   `+0xC10` jumpSpeedLimit); `jumpVelocity` does neither (OU-PLY-017).
 - 0x702E90 FallDamage_GetThresholds replaces the fall-damage thresholds by the active jump query's `+0xC4` triple (OU-PLY-018).
 - 0x6FF040 Grapple_GetTargetPoint lets queries 0xDE / 0x159 / 0x158 replace the instance + 0xDB point; 0x601D30 LaraCamera_ApplyModeAndTriggers applies one more record
-  (trigger list vt+0x14) after the priority triggers; the active trigger list holds at most 4 (0x5E85B9); the
+  (trigger list vt+0x14) after the priority triggers; the active trigger list holds at most 4 (0x5E85B9 (in CameraManager_AddActiveTrigger)); the
   0x5CD520 TriggerVolume_TestInstancesInside → 0x5F29A0 CameraManager::EnterTrigger / 0x5F2A70 CameraManager::LeaveTrigger calls go through CameraManager vtable slots 27 / 28; 0x6391F0 EnemyBehavior_CloseCombat_CanRun reaches 0x660640 Enemy_IsTargetReachable
   through 0x60E4C0 Enemy_IsTargetReachableAquatic (all OU-DOC-003).
 
@@ -79,10 +79,10 @@ The first-pass sections below are kept as written; the rows' notes carry the set
 ## Mismatches (bug candidates)
 
 1. **V002, 0x5DCE20 Instance_GroundCheck, slope-slide band.** Cited at src/game/Player.cpp:385 and Game.hpp:219. The ground check reads
-   only player data `+0x100E` maxWalkAngle (52°), at 0x5DD3BA, 0x5DD4F4 and 0x5DD578, each as `cos(deg × π/180)` via 0x813420 CRT_cos. Its
+   only player data `+0x100E` maxWalkAngle (52°), at 0x5DD3BA (in Instance_GroundCheck), 0x5DD4F4 and 0x5DD578, each as `cos(deg × π/180)` via 0x813420 CRT_cos. Its
    slide branch, 0x5DD3E4..0x5DD405, sets Lara +0x11CF slideFlag for a slide-flagged face with `cos 52° < nz < 1`. Nothing in
-   0x5DCE20 Instance_GroundCheck reads `+0x100C` slideMinAngle (28°); that value is read by the slide controller 0x73FF50 (0x740036, beside +0x100E maxWalkAngle at
-   0x740049) and by 0x71B550 / 0x720170. `Player::floorKind` (Player.cpp:394) requires `nz <= cos 28°`, so OU treats a
+   0x5DCE20 Instance_GroundCheck reads `+0x100C` slideMinAngle (28°); that value is read by the slide controller 0x73FF50 Player_SlideAlignAnimTarget_guess (0x740036 (in PlayerSC_Slide_Update), beside +0x100E maxWalkAngle at
+   0x740049) and by 0x71B550 (in Player_InitOnSpawn) / 0x720170 (in Player_HandleMessage). `Player::floorKind` (Player.cpp:394) requires `nz <= cos 28°`, so OU treats a
    slide-flagged face flatter than 28° as standable, where the original's ground check flags it as a slide. Medium
    confidence: the operand at `[esp+0x58]` is taken to be the face normal z from its use.
 2. **V042, 0x6FC6B0 Markup_TestApproachSide, ledge wall-side test (MUD 0x40000000).** The original compares a 2-D dot (0x4898E0 Vector_Dot2D = x·x + y·y,
@@ -94,9 +94,9 @@ The first-pass sections below are kept as written; the rows' notes carry the set
    **Resolved 2026-11-16 (agent/SlideLedge).** V002 was a false positive: 0x5DCE20 Instance_GroundCheck does apply the 28° bound, through
    its query record. The per-frame caller 0x71B910 Player_GroundCheck loads Lara +0x644 cosSlideAngle (0x71BA19) and passes it as the 7th argument of
    0x5C0CA0 Collision_AllocQueryRecord (0x71BB6D..0x71BB9B), which stores it as record word 3. The record is 0x5DCE20 Instance_GroundCheck's second argument (`edi`),
-   and `[edi+0xC]` is compared with the normal z at 0x5DD3A2, 0x5DD45F, 0x5DD4E8 and 0x5DD56C (slide needs
-   `cos 52° <= nz <= [edi+0xC]`, `nz < 1`). +0x644 = cos(player data +0x100C) is written at 0x71B580 (spawn) and
-   0x7201A0 (a message handler; 0x72015D sets it from a message value / 4096). The controller's 0x740036 read is only
+   and `[edi+0xC]` is compared with the normal z at 0x5DD3A2 (in Instance_GroundCheck), 0x5DD45F, 0x5DD4E8 and 0x5DD56C (slide needs
+   `cos 52° <= nz <= [edi+0xC]`, `nz < 1`). +0x644 = cos(player data +0x100C) is written at 0x71B580 (in Player_InitOnSpawn) (spawn) and
+   0x7201A0 (in Player_HandleMessage) (a message handler; 0x72015D sets it from a message value / 4096). The controller's 0x740036 (in PlayerSC_Slide_Update) read is only
    the seed of its angle range (props 0x192 / 0x193). `floorKind` matches; test rows added, no behaviour change.
 
    **V042 resolved 2026-11-16 (agent/SlideLedge).** `edi` is the ledge candidate record (0xE0 bytes, built by 0x6F6C50 LedgeCandidate_Init
@@ -110,36 +110,36 @@ Citation error, behaviour correct:
 
 - **V049, 0x622418.** Cited at World.cpp:580, Combat.hpp:376, SCRIPTS.md:435 and GAMEPLAY.md:4185. 0x622418 is not an
   instruction start: it falls inside `movaps` at 0x622415, in segment-matrix code of 0x622390. The divide by the world
-  time scale is in 0x7228E0 Lara_Update: `timeMult [0xE7F188] × (1 / [0xE7F1A0])` → `[0xE7F188]` (0x7228E9..0x72290D). The cited
+  time scale is in 0x7228E0 Lara_Update: `timeMult [0xE7F188 gameTracker_timeMult] × (1 / [0xE7F1A0 g_WorldTimeScale])` → `[0xE7F188]` (0x7228E9..0x72290D). The cited
   address should be 0x7228E0 Lara_Update.
 - **V074, Combat.hpp:31-33.** The comment says there is "[I: no exe reader of either]" for difficulty-table `+0x08`
-  and `+0x14`. Both have readers: `+0x08` field08 in 0x6E7960 Tailoring_GetLaraMaxHealth (max health) and inline at 0x702F5E (fall-damage maximum);
-  `+0x14` savingGrabFrames at 0x75E600 (saving-grab timer, level from 0x6E7740 Tailoring_GetSavingGrabAdj = SavingGrabAdj). OU's behaviour already matches; only
+  and `+0x14`. Both have readers: `+0x08` field08 in 0x6E7960 Tailoring_GetLaraMaxHealth (max health) and inline at 0x702F5E (in Player_ApplyFallDamage) (fall-damage maximum);
+  `+0x14` savingGrabFrames at 0x75E600 (in PSCAF_GrabHelperObject_Enter_guess) (saving-grab timer, level from 0x6E7740 Tailoring_GetSavingGrabAdj = SavingGrabAdj). OU's behaviour already matches; only
   the remark is wrong.
 
 ## Partial results worth follow-up
 
 - **V005, 0x5D3860 Water_GetDepthClass.** Besides 0x400, 0x200, 0x100, 0x40, 0x20 and 0x10, the code has a fifth depth class, **0x80**,
-  between `+0xAE` and `+0xB0` (0x5D3922). It is empty only while both values are 391 (lara.drm, per the comment).
-  0x764340 confirms the same shorts `+0xAC..+0xB2` → classes 0x323..0x325.
+  between `+0xAE` and `+0xB0` (0x5D3922 (in Water_GetDepthClass)). It is empty only while both values are 391 (lara.drm, per the comment).
+  0x764340 PSCCF_WaterDepthClass_Equals_guess confirms the same shorts `+0xAC..+0xB2` → classes 0x323..0x325.
 - **V020, 0x4DD820 PhysicsBodyTemplate_Init.** The template constructor stores 0.01 into `+0x100` / `+0x104` and 0 into `+0x154` / `+0x158`.
   The integrator 0x4EFB20 PhysBody_Integrate reads `+0x154` linearDamping / `+0x158` angularDamping, which 0x48E690 PhysBody_ApplyPhysicsRecord fills from the physics record (V019, match).
   No copy from `+0x100` to body `+0x154` was found. "Bodies without a record damp at 0.01" is therefore unproven; in
   0x4DD430 PhysicsList_Unlink, `+0x154` / `+0x158` are list links, so the template is probably a different class.
 - **V024, 0x492B80 PHYSICS_StepWorld.** The step is clamped to 2 frames, but 1.15385 is a lag threshold rather than a step size. Above
-  it an overrun accumulator `[0xA0381C]` grows (capped at 90). When it trips, the step is halved and 0x4F1900 PHYSICS_StepWorldThunk runs
-  twice. Flag `[0xE7F0A4] & 0x100` scales the step by 0.05. OU models none of this.
+  it an overrun accumulator `[0xA0381C g_PhysicsOverrunAccum]` grows (capped at 90). When it trips, the step is halved and 0x4F1900 PHYSICS_StepWorldThunk runs
+  twice. Flag `[0xE7F0A4 g_GameTrackerDebugFlags] & 0x100` scales the step by 0.05. OU models none of this.
 - **V051, 0x750040 PlayerChart_AirSteerUpdate.** This resolves one of the [U] air-brake time limits: it is `2 × pd[+0x4C] / 5.72443` (cached at
   0xFAE588 g_AirBrakeApexFrames), the frames to the apex of a `pd[+0x4C]` take-off [I]. The other limit is query `+0x70` against
   `[ctx+0x444]`.
 - **V056, 0x73F900 PlayerSC_PushPull_MustDetach.** MustDetach also tests player data `+0xCB4` pushDetachRelSpeed and three angular limits, `+0xCA8` pushDetachHeading0, `+0xCAC` pushDetachTiltPos and
   `+0xCB0` markupDownhill (degrees, via sin). OU models only `+0xCA0` attachPoint / `+0xCA4` pushDetachDistZ.
 - **V069, 0x702F10 Player_ApplyFallDamage.** The fall-damage maximum is `table.+8 × pd[+0x44]`, the same expression as max health (0x6E7960 Tailoring_GetLaraMaxHealth),
-  so it equals OU's `t_.max`. The result is then multiplied by `0x5D6170(height)`, and the thresholds pass through
+  so it equals OU's `t_.max`. The result is then multiplied by `0x5D6170 Rewards_GetRelicHealthFactor(height)`, and the thresholds pass through
   `0x702E90` FallDamage_GetThresholds. Neither is modelled; their meaning is [U].
 - **V054, 0x74FDF0 Player_CheckBadAttach.** The bad-attach sum `+0x6E0 + +0x6DC − +0x9F8` is confirmed. The same function also uses 0.03 and
   gravity; OU's comment does not cover them.
-- **V063.** Wall-jump `+0x82C` wallJumpA and `+0x838` wallJumpB are read at 0x759228 and 0x758B70, in the functions just before 0x759260 WallJump_Anticipate
+- **V063.** Wall-jump `+0x82C` wallJumpA and `+0x838` wallJumpB are read at 0x759228 (in WallJump_CheckNoFloorBelow) and 0x758B70 (in WallJump_CheckReachFromJumpStart), in the functions just before 0x759260 WallJump_Anticipate
   and 0x758BB0 WallJump_ComputeAttachTarget, not in the four functions cited.
 - **V048.** The mirror negation of the root quaternion's y / z, and of translation x (V047), happens in 0x441FB0 AnimLayer_StartClip, not
   0x4428A0 AnimLayer_PlayPattern. It applies when request flag 0x200 XOR clip flag `[+0xF4] & 0x20` is set.

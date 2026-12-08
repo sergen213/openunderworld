@@ -66,8 +66,8 @@ Gibbed, already cited); cdcEditor (#1) ships a TR8 PC bigfile file list usable a
 ## 3. Leads (to verify against tru.exe / our code; none confirmed)
 
 1. **Stumble cancel by sprint+forward** (#6a): GAMEPLAY.md:262 documents fall damage thresholds but not whether held
-   input skips the hard-landing recovery. Check the landing state's exit conditions in tru.exe (FallState 0x75C550 →
-   landing 0x75D080).
+   input skips the hard-landing recovery. Check the landing state's exit conditions in tru.exe (FallState 0x75C550 PSCAF_FallExit_StoreFallStartZ →
+   landing 0x75D080 PSCAF_ApplyLandingDamage).
 2. **Swan dive landing damage lower than jump** (#6b): our fall damage is height-only (GAMEPLAY.md:262, "never scaled");
    check whether swan-dive landing uses a different height origin or curve.
 3. **PC-only "crouch drop" no-damage bug** (#6c): suggests the fall height origin (+0x6DC set on FallState entry) is

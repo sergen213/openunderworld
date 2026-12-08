@@ -342,7 +342,7 @@ TEST(VulkanRenderer, ResidentPartsMatchFullUpload) {
     EXPECT_EQ(meanAbsDiff(v.frame(enhanced()), full), 0.0);
 }
 
-// PCFeedbackEffect feeds back the previous frame (tru.exe 0x509630 -> 0x51A2E0 copy, 0x51A530 draw): nothing on the
+// PCFeedbackEffect feeds back the previous frame (tru.exe 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame copy, 0x51A530 cdc::PCFeedbackEffect::EffectDrawable::EffectDrawable draw): nothing on the
 // first frame it runs (no copy yet, not even the keep darkening), afterwards scene x keep + last frame x amount.
 TEST(VulkanRenderer, ScreenFeedbackUsesPreviousFrame) {
     VkWindow v;

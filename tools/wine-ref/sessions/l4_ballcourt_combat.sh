@@ -14,7 +14,7 @@
 #
 # Why a save: a `wmem goto` straight after a new game runs with the prologue's chapter state; a chapter-4 save gives
 # tru.exe the chapter's script globals and gear. l4_ballcourt's enemies are dormant intros (+0x72 & 0x80, tru.exe
-# 0x5C2360) that trigger planes birth through dispatchers (instanceref Birth 0x4AC0D0): 6546 (the way in from
+# 0x5C2360 Unit_IntroduceInstancesAtLoad) that trigger planes birth through dispatchers (instanceref Birth 0x4AC0D0 InstanceRef_NativeBirth): 6546 (the way in from
 # l4_trailtube) the dead poachers 6540..6542, 6543 ("combat 4") panther 6532 + poachers 6537..6539, 6544 panther 6534.
 # 6543 is one-sided: only a move towards its local +Y (world (0.891, -0.454), i.e. east, coming from l4_templepath)
 # fires it, and a teleport (`ref tpv`) over it does not. Teleport with `ref tpv` (velocity zeroed): a `pole lara` jump

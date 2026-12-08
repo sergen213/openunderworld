@@ -1,6 +1,6 @@
 #!/bin/sh
 # The markup tru.exe's l3_chapel `ledge/ch_hang_*` catches attach to (ChartB): replay ch_hang_land, then read the
-# attached markup pointer *(0xFADB58)+0xC94 and dump the MarkUp box (0x80 bytes: +0x0C owner instance, +0x2C introID,
+# attached markup pointer *(0xFADB58 g_PlayerData)+0xC94 and dump the MarkUp box (0x80 bytes: +0x0C owner instance, +0x2C introID,
 # +0x2E id, +0x30 segment, +0x33 type, +0x34 position, +0x40 box, +0x58 -> polyline {int n; pad; float4 points[n]};
 # docs/formats/COLLISION.md) and its polyline, plus the owner's uid / position / object name when it has one.
 # Result 2026-11-21: *(pd+0xC94) is not the MarkUp box itself but a 0x40-byte list node (+0x00 / +0x04 / +0x08 links,

@@ -14,10 +14,10 @@ output only). **[I]** = inference, with a confidence word. Offsets are byte offs
 
 | Address | Name (tru_gog.csv) | Role | Conf. | Check |
 |---|---|---|---|---|
-| 0x5E7770 | CameraManager_Get | `mov eax,0xE804F0; ret` — the singleton | high | V |
+| 0x5E7770 | CameraManager_Get | `mov eax,0xE804F0 g_CameraManager; ret` — the singleton | high | V |
 | 0x5F3A70 | CameraManager_ctor | stores vftable 0x855AE4, constructs 16 embedded cameras, fills the camera table (§2) | high | V (member ctor calls 5F3AAB..5F3B6A) |
 | 0x5EB0A0 | CameraManager_dtor | runs the member destructors in reverse, ends on `ICameraManager` vftable | high | D |
-| 0x5EDD50 | CameraManager_scalar_dtor | slot 0 | high | D |
+| 0x5EDD50 CameraManager::scalar_dtor | CameraManager_scalar_dtor | slot 0 | high | D |
 | 0x837000 / 0x83CEE0 CameraManager_AtExitDtor | (CRT init / atexit stubs) | `mov ecx,0xE804F0; call 0x5F3A70` / calls 0x5EB0A0 CameraManager_dtor | high | V (837000) |
 | 0x5F3C70 | CameraManager_Update | slot 10, per game frame: platform self-motion (0x5E7EF0 Camera_PlayerSelfMotion), forced swaps (Exploration→Lara, Combat→LaraCombat), instance list GC (0x5F2E90 CameraManager_RemoveDeadInstances), mode commit (0x5E7FE0 CameraManager_CommitMode), markup tracking (0x5F2E00 CameraManager_TrackMarkup), vehicle (0x5F2760 CameraManager_UpdateVehicleCamera), anchored exit, transition end, debug key, then active camera vf1 (Update), then `+0x78 += dt` | high | D, V (`timeMult / 30.0` at 5F3C79) |
 | 0x5E8210 | CameraManager_RequestMode | slot 17: the player state machine asks for a Lara-camera **mode** (§4) | high | V (5E8210..5E8232) |
@@ -31,13 +31,13 @@ output only). **[I]** = inference, with a confidence word. Offsets are byte offs
 | 0x5EB310 | CameraManager_StartTransition | activates the TransitionCamera (+0x670 transitionCamera_670) towards `target`; `+0x70 = state`, `+0x4C = 4` | high | V (5EB310..5EB337) |
 | 0x5EE3C0 | CameraManager_EndTransition | when the transition's elapsed ≥ duration − 0.01: re-enters the state saved in +0x70 with the target's type, cut | high | D |
 | 0x5EDF50 | CameraManager_ToggleMode (existing name) | slot 8: reset flags, back to the Lara camera (state 0, type 11) and its vf 8 | medium | D |
-| 0x5EE460 / 0x5EE450 | CameraManager_ResetToLara / _ReenterGameplay | slot 32 / slots 30, 34 | high | D |
+| 0x5EE460 CameraManager::ResetToLara / 0x5EE450 CameraManager::ReenterGameplay | CameraManager_ResetToLara / _ReenterGameplay | slot 32 / slots 30, 34 | high | D |
 | 0x5EB300 | CameraManager_GetCamera | slot 57: `return [this + 4 + 4·type]` | high | V |
 | 0x433AB0 | CameraManager_GetActive | slot 56: `return [this+0x44]` | high | D |
 | 0x5EB160 / 0x5EB170 CameraManager::GetMarkupMode / 0x5EB180 CameraManager_GetMarkup / 0x5EB190 CameraManager_GetMode | CameraManager_IsFrozen / _MarkupMode / _GetMarkup / _GetMode | slots 1, 6, 7, 2: bytes +0x7E frozen, +0x7D markupMode, dwords +0x74 markup, +0x54 mode | high | D |
-| 0x5EB3C0 / 0x5EB420 | CameraManager_EnterModelView / _EnterObjectDebug | slots 29, 33: state 5 | medium | D |
-| 0x5F2BA0 | CameraManager_PlayCinematic | slot 31: state 3, type 7 | medium | D |
-| 0x5F2860 | CameraManager_ScriptSetType | slot 26 (script camera request with the vehicle check) | medium | D |
+| 0x5EB3C0 CameraManager::EnterModelView / 0x5EB420 CameraManager::EnterObjectDebug | CameraManager_EnterModelView / _EnterObjectDebug | slots 29, 33: state 5 | medium | D |
+| 0x5F2BA0 CameraManager::PlayCinematic | CameraManager_PlayCinematic | slot 31: state 3, type 7 | medium | D |
+| 0x5F2860 CameraManager::ScriptSetType | CameraManager_ScriptSetType | slot 26 (script camera request with the vehicle check) | medium | D |
 | 0x60B320 | TransitionCamera_Retarget | snapshot current frame, new target, duration from the table (§5) | high | D |
 | 0x60B4F0 | TransitionCamera_Activate | vf 7: snapshot the previous camera's matrix (vf 0x38), fov (vf 0x40) and type (vf 0x2C); elapsed = 0; duration (0x60B210 TransitionCamera_GetDuration) | high | D |
 | 0x60B3C0 | TransitionCamera_Update | vf 1: update target, `t = min(elapsed/duration, 1)`, lerp position, slerp rotation, lerp fov, `elapsed += 1/30` | high | V (constant 0x843CB0 kFrameStep30HzD = 0.0333) |
@@ -49,7 +49,7 @@ output only). **[I]** = inference, with a confidence word. Offsets are byte offs
 | 0x609830 | CameraFocus_Update | focus tracker: record blend, then carry by the carrier velocity, then the dead-zone lag 0x609440 CameraFocus_DeadZoneLag (§6) | high | V (609AFD..609B55) |
 | 0x7027B0 | Player_GetCarrierVelocity | the platform Lara rides and its velocity at her root per 30 Hz frame (§6) | high | V (702A03..702A71) |
 | 0x5D75B0 Instance_GetSegmentPointVelocity / 0x5DC120 | Carrier_PointVelocity / Carrier_RootVelocity | segment matrix delta (old +0x94 → new +0x90) applied to her root, / min(timeMult, 2) | high | D |
-| 0x5E7EF0 | Camera_PlayerSelfMotion | `0xE91F20 = (pos +0x20 − oldPos +0xC0) − timeMult·30·carrierVelocity`: her move relative to the platform | high | D, V (constant 0x845258 kThirtyF = 30.0) |
+| 0x5E7EF0 | Camera_PlayerSelfMotion | `0xE91F20 g_PlayerPlatformRelativeMove = (pos +0x20 − oldPos +0xC0) − timeMult·30·carrierVelocity`: her move relative to the platform | high | D, V (constant 0x845258 kThirtyF = 30.0) |
 | 0x5E7D70 Camera_GetHangMarkup / 0x5E7D40 Camera_GetStandMarkup / 0x5E7DB0 | Camera_HangMarkup / Camera_StandMarkup / Camera_MarkupMode | markup Lara holds (player +0xA64 jumpTargetMarkup, state +0xA80 jumpTargetType) / stands on (+0xC94 attachedMarkup); markup type → mode (§4) | high | D |
 | 0x5F2E00 | CameraManager_TrackMarkup | keeps +0x74 = the markup Lara is on (0x5F2D60 CameraManager_OnEnterMarkup enter, 0x5F2DB0 CameraManager_OnLeaveMarkup leave) | high | D |
 
@@ -119,7 +119,7 @@ State machine (+0x4C):
   │                   ▼  │                        │
   │                2 scope  (+0x50 = state before) │
   │   SwitchType(4|7|8|15) ──► 3 scripted ─────────┘
-  │                   any blended switch ──► 4 transition ──(elapsed ≥ duration−0.01, 0x5EE3C0)──► state +0x70
+  │                   any blended switch ──► 4 transition ──(elapsed ≥ duration−0.01, 0x5EE3C0 CameraManager_EndTransition)──► state +0x70
   └── debug/model-view keys ──► 5 debug
 ```
 
@@ -128,7 +128,7 @@ Slot 20 (cut) and slot 21 (blended) differ only in the last argument (0 / 1) pas
 
 ## 3. Per-frame order (0x5F3C70 CameraManager_Update)
 
-1. `dt = timeMult / 30` (V). Unless frozen, `0x5E7EF0(dt)` stores Lara's platform-relative move at 0xE91F20 g_PlayerPlatformRelativeMove.
+1. `dt = timeMult / 30` (V). Unless frozen, `0x5E7EF0 Camera_PlayerSelfMotion(dt)` stores Lara's platform-relative move at 0xE91F20 g_PlayerPlatformRelativeMove.
 2. Forced swaps: an active ExplorationCamera becomes the Lara camera; an active CombatCamera becomes
    LaraCombatCamera.
 3. Drop dead registered camera instances (0x5F2E90 CameraManager_RemoveDeadInstances); commit the requested mode (0x5E7FE0 CameraManager_CommitMode); track the markup she is
@@ -164,16 +164,16 @@ Commit overrides (0x5E7FE0 CameraManager_CommitMode, D): a requested 1 / 0x30 / 
   +0x124): a table of `{from, to, seconds}` (12 bytes; count +4, entries +8) with a default (+0); anchored→anchored
   takes the anchor record's +0x58.
 - Update (0x60B3C0 TransitionCamera_Update): updates the target first, `t = min(elapsed/duration, 1)`, linear position, quaternion slerp of
-  the rotation, linear fov; **`elapsed += 1/30` per call, a fixed step** (V: `fadd QWORD [0x843CB0]` = 0.0333).
+  the rotation, linear fov; **`elapsed += 1/30` per call, a fixed step** (V: `fadd QWORD [0x843CB0 kFrameStep30HzD]` = 0.0333).
   [I, medium] The game loop calls the camera once per game frame, so a transition's wall-clock length scales with
   the frame-rate lock (gameTracker +0x120 frameRateLock).
 - End: CameraManager_Update (step 5) → 0x5EE3C0 CameraManager_EndTransition re-enters the saved state with the target's type, cut.
 
 ## 6. Moving platforms (OU-CAM-001)
 
-**Carrier selection (0x7027B0 Player_GetCarrierVelocity, V for the velocity branch).** The player data at `*0xFADB58` names what she rides,
+**Carrier selection (0x7027B0 Player_GetCarrierVelocity, V for the velocity branch).** The player data at `*0xFADB58 g_PlayerData` names what she rides,
 first match wins: (1) handle +0x610 carrierInstance with segment +0x618 carrierSegment; (2) the markup she is on (+0xC94 attachedMarkup: its instance +0xC owner_C, segment
-from its +0x20 → +0x30); (3) handle +0x420 carrierInstance2, segment +0x428 carrierSegment2; (4) the player instance's (`*0xE7F094`) +0x228 standOnInstance handle,
+from its +0x20 → +0x30); (3) handle +0x420 carrierInstance2, segment +0x428 carrierSegment2; (4) the player instance's (`*0xE7F094 g_PlayerInstance`) +0x228 standOnInstance handle,
 segment +0x226 standOnSegment. A candidate needs current and previous segment matrices (instance +0x90 segmentMatrices, +0x94 prevBoneMatrices). [I, low] (1) and
 (3) are the grabbed / swung object.
 
@@ -183,7 +183,7 @@ segment +0x226 standOnSegment. A candidate needs current and previous segment ma
 frame**.
 
 **Focus (0x609830 CameraFocus_Update, V):** when the focus subject (+0x30 focusSubject) is the player instance and the manager is not frozen,
-`v = carrierVelocity · (dt · 30)` (V: `fmul QWORD [0x8439B8]` = 30.0, then 0x435470 Vector4_Scale scales the vector) is added to
+`v = carrierVelocity · (dt · 30)` (V: `fmul QWORD [0x8439B8 kFramesPerSecond30D]` = 30.0, then 0x435470 Vector4_Scale scales the vector) is added to
 the previous focus **before** the dead-zone lag 0x609440 CameraFocus_DeadZoneLag: the focus rides the platform and only her motion relative
 to it is eased. LaraCameraRewrite has two trackers, +0x3B0 and +0x620 lookPoint (0x6022F0 LaraCamera_UpdateTrackers, V) [I, medium: focus record and
 look target].
@@ -191,7 +191,7 @@ look target].
 **Position (0x5FF650 LaraCamera_CarryWithPlatform, V tail):** first thing in 0x600710 LaraCameraRewrite_Follow: if the carrier handle and segment equal last frame's
 (+0x1C0 carrierHandle/+0x1C4 handle, +0x1C8 carrierSegment segment), the camera position (+0x90) and proposed point (+0x150 proposedPoint) are transformed by
 `inverse(previous carrier matrix +0x180)` then the current matrix; the current matrix is stored at +0x180
-(5FF7BD `lea ecx,[ebx+0x180]; call 0x431E10`) and the handle at +0x1C0..+0x1C8. Skipped when frozen.
+(5FF7BD `lea ecx,[ebx+0x180]; call 0x431E10 Matrix4_Copy`) and the handle at +0x1C0..+0x1C8. Skipped when frozen.
 
 **Her move (0x5E7EF0 Camera_PlayerSelfMotion):** the move the camera force sets read is her displacement minus `timeMult · 30 · v`, i.e.
 relative to the platform.
@@ -220,7 +220,7 @@ and calls CameraManager slot 27 0x5F29A0 CameraManager::EnterTrigger / slot 28 0
 CameraManager +0x8C activeTriggers (≤ 4, "exceeded kMaxActiveTriggers"), with the instance handle at +0x18 instanceHandle. 0x601D30 LaraCamera_ApplyModeAndTriggers applies the
 mode-list entry, the triggers whose priority byte (+0x14 of the block = intro data +0x2C cameraPriority) is 0, the mode records
 +0x1348 modeRecordA / +0x1344 modeRecordB, the triggers with priority ≠ 0, then slot 5's record (+0x110 currentRegisteredCamera); commands are 0x18 bytes {type, 20
-bytes} (0x6019D0 LaraCamera_ApplyCommandList jump table 0x601CC0): 1 / 0x10 pitch / yaw set by id, **2** distance, **0xD** distance (and, with
+bytes} (0x6019D0 LaraCamera_ApplyCommandList jump table 0x601CC0 kLaraCameraCommandJumpTable): 1 / 0x10 pitch / yaw set by id, **2** distance, **0xD** distance (and, with
 byte +0xC, a cap +0x1340 distanceCap), **0x17 / 0x18** an inline yaw / pitch force set {angle, speed, dir, count, forces}
 (0x609C40 CameraForces_SwitchSet on +0x8F8 yawForceSet / +0xDA0 pitchForceSet; with count 0 its strength is 1, 0x607B90 CameraForceSet_GetStrength), 0x12 a level camera record, 0x1B / 0x1C
 tracker records (+0x3B0 focusTracker / +0x620 lookTracker via 0x5FE730 Vector3_ToVector4). Wine 2026-11-19 (`openunderworld-work/w2/DeckCam6/`, `camtrig.py`):
@@ -239,7 +239,7 @@ is our pivot, 458.6 against 451.6..457.5); 3857: 790.1 and +231.0.
 
 ## 8. Unknowns
 
-- Who sends requests 0x2A/0x2B/0x30..0x39 (player state properties; message 0x44E → 0x7683B0 per World.cpp:878).
+- Who sends requests 0x2A/0x2B/0x30..0x39 (player state properties; message 0x44E → 0x7683B0 Player_MsgHandler_RequestCamera44E per World.cpp:878).
 - LaraCamera (+0xB90 laraCamera_B90) is built but not in the table: dead code or a debug toggle [U].
 - The ICamera slots 0x28 / 0x4C (set / get resource id, 0x5E8180 CameraManager::SetCameraResource) are read from two callers only.
 - Whether the transition step is per render frame or per fixed game step under the 60 fps lock (needs a Wine trace,
@@ -251,7 +251,7 @@ A triggervolume's intro data +0x18 cameraBlock is a camera block (0x5E7BF0 Camer
 pointer +0x10 to 0x18-byte commands {u32 command, 20 bytes}, priority byte +0x14 (the copy CameraManager +0x8C keeps,
 ≤ 4, 0x5E85B0 CameraManager_AddActiveTrigger); kind 1 = +4 a record of type 4 and +8 a DTP id: 0x5EE4A0 CameraManager_ApplyTriggerBlock switches to the AnchoredCamera (type 4,
 +0x7C0 anchoredCamera_7C0) with it. 0x5EE4A0 CameraManager_ApplyTriggerBlock also handles commands 0x10 / 0x11 / 0x13 of a kind-0 block (AnchoredCamera, AutoSplineCamera,
-FollowSplineCamera) — none occur in a volume. 0x601D30 LaraCamera_ApplyModeAndTriggers hands every active block to 0x6019D0 LaraCamera_ApplyCommandList (jump table 0x601CC0)
+FollowSplineCamera) — none occur in a volume. 0x601D30 LaraCamera_ApplyModeAndTriggers hands every active block to 0x6019D0 LaraCamera_ApplyCommandList (jump table 0x601CC0 kLaraCameraCommandJumpTable)
 whatever its kind: priority-0 blocks before the mode records +0x1348 / +0x1344, the others after; the last writer wins.
 
 Survey of the 82 units (`ScriptRealData.CameraTriggerCommandSurvey`; 459 kind-0 volumes carry commands, 58 of them with
@@ -266,12 +266,12 @@ priority; 9 kind-1 volumes: l1_kraken_room 49 / 291 / 327 / 328 / 353, l2_maproo
 | 3 / 4 | 2 / 7 | yaw / pitch override by id (0x5FE7D0 CameraData_GetYawOverride / 0x5F9910 CameraData_GetPitchOverride: global data +0x170 yawOverrides / +0x174 pitchOverrides, 12-byte {angle, speed, hold} → 0x609F10 CameraAngleOverride_Set on +0x1248 yawOverride / +0x1278 pitchOverride): yaw id 7, pitch ids 9 and 1 | done (`kYawOverrides` / `kPitchOverrides`); 4 Wine-verified at 4468 |
 | 5 / 6 | 1 / 15 | inline yaw / pitch override {angle, speed, hold} (0x609F10 CameraAngleOverride_Set) | done (same functions as 3 / 4) |
 | 7 / 8 | 1 / 4 | yaw / pitch limits {centre, range} (0x609C00 CameraLimits_SetTarget → 0x607A30 CameraLimit_FromCommandArgs on +0x890 yawLimits / +0x8C4 lookLimits, as the mode lists' 7 / 8; 0x608700 CameraLimit_ClampAngle clamps to centre ± range) | done; 8 Wine-verified at 4349 (7: centre 0 in its one use) |
-| 9 | 0 | +0x133C modeListValue (as a mode list's 9, 0x5FF27D), handed by 0x602690 LaraCameraRewrite::Update to the object at +0x2800 splineObject (its +0x5C) while +0x2814 splineActive is set (2 with mode 6: a spline path, 0x5F1EF0 CameraPath_GetPosition) | nothing to model: no volume carries it |
+| 9 | 0 | +0x133C modeListValue (as a mode list's 9, 0x5FF27D (in CameraModeList_ApplyCommands)), handed by 0x602690 LaraCameraRewrite::Update to the object at +0x2800 splineObject (its +0x5C) while +0x2814 splineActive is set (2 with mode 6: a spline path, 0x5F1EF0 CameraPath_GetPosition) | nothing to model: no volume carries it |
 | 0xC | 2 | flag byte +0xD → 0x6017D0 LaraCamera_Cut at the end of 0x601D30 LaraCamera_ApplyModeAndTriggers: a cut | done (below): l1_krakenstairs_b 599, l7_arctic_sea 9226 |
-| 0xD | 109 | distance +0x1320 targetDistance (byte +0xC: cap +0x1340 distanceCap, read by 0x6000EF) | done (distance; the cap not) |
+| 0xD | 109 | distance +0x1320 targetDistance (byte +0xC: cap +0x1340 distanceCap, read by 0x6000EF (in LaraCamera_ApplyForcesAndDistance)) | done (distance; the cap not) |
 | 0x12 | 116 | level camera record (arg 0 → unit data +0x20C, 0x70 bytes) | done: the unit's record list (CollisionMesh::cameraRecords), in every mode, under a markup's record unless the priority is set |
 | 0x14 | 53 | flags focus point `id` of her unit (unit data +0x200 focusPointCount count / +0x204 focusPoints records of 0x100 bytes, the `focuspoint` script type 0x7758B0..0x775C20) with 0x20 at +0xFC (0x5ED2D0 FocusPoint_SetTriggerFlag) until 0x601D30 LaraCamera_ApplyModeAndTriggers runs again (0x5FEE10 LaraCamera_ResetModeSettings → 0x5F1480 FocusPoint_ClearTriggerFlags clears them all first) | done (below; `World::updateFocusPoints`); Wine-verified at 3859 |
-| 0x15 | 33 | clears +0x1338 onFootRayProbe: no on-foot ray probe (0x600591) | done |
+| 0x15 | 33 | clears +0x1338 onFootRayProbe: no on-foot ray probe (0x600591 (in LaraCamera_ProposePoint)) | done |
 | 0x16 | 54 | LaraCombatCamera distance cap +0x14C (0x603190 LaraCombatCamera_ApplyTriggerDistance / 0x603150 LaraCombatCamera_ApplyTriggerDistanceCap copy the active triggers' 0x16 into it; 0x6019D0 LaraCamera_ApplyCommandList skips it; 0x603C40 LaraCombatCamera_GetCappedDistance returns min(that camera's distance, +0x14C)) | not modelled: ours has no LaraCombatCamera (combat aim = mode 23) |
 | 0x17 / 0x18 | 24 / 155 | inline yaw / pitch force set {angle, speed, dir, count, forces} (0x609C40 CameraForces_SwitchSet); 23 / 66 carry forces (types 2, 3, 5, 7) | done, with their forces |
 | 0x19 / 0x1A | 65 / 73 | (x, y, z) onto the focus / look tracker (+0x3B0 focusTracker / +0x620 lookTracker +0x20, 0x5FE730 Vector3_ToVector4 → 0x608280 CameraTracker_SetOffset) | done (every offset is (0, 0, z); world frame [I]) |
@@ -306,7 +306,7 @@ cur {angle, speed, hold}, +0x10 target {angle (deg + 90) rad, speed rad/s, hold 
 +0x24 limit0 / +0x28 limit1 / +0x2C limit2 own limits (no writer seen). 0x609F10 CameraAngleOverride_Set: cur += (target − cur) × min(1, 4 × clock), target = the
 record, clock = time = 0 (null record: 0x608F10 CameraOverride_SwitchOff, target 0). Active while |target speed| > 0.001 (0x5FA4A0 CameraOverride_IsActive). 0x5FFB00 LaraCamera_ApplyForcesAndDistance runs,
 per controller, a level record (0x5FA500 LaraCamera_HasLevelRecord) else an active override (0x609D40 CameraAngleOverride_Update, **not** scaled by the look-idle weight:
-0x5FFE47 / 0x5FFEB8 skip the fmul) else the force set; look input switches both overrides off (0x5FFD18), and so does a
+0x5FFE47 (in LaraCamera_ApplyForcesAndDistance) / 0x5FFEB8 skip the fmul) else the force set; look input switches both overrides off (0x5FFD18), and so does a
 level record every frame (0x5FF930 LaraCamera_UpdateLevelRecordOverrides → 0x5FFA1F). 0x609D40 CameraAngleOverride_Update: speed and hold = mix(cur, target, min(1, 4 × clock)); the angle
 turns by sign × min(|wrapped gap|, speed × dt); once within 1° after more than `hold` seconds it switches itself off
 (0x608F10 + 0x607CA0 CameraOverride_SetClockBlended clock 0.25); time += dt. The clock runs at 1 × dt up to 0.25 every frame, on or off (Wine: written

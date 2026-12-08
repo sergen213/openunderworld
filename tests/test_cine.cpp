@@ -269,7 +269,7 @@ TEST(Cine, ClockFollowsTheSoundTrack) {
     EXPECT_LT(hi, 0.0190);
 }
 
-// tru.exe 0x4545C0: blur 4 / f-stop, the in-focus band around focus x 3.1605 and an alpha curve that is 0 at the focus
+// tru.exe 0x4545C0 Cine_ComputeDepthOfField: blur 4 / f-stop, the in-focus band around focus x 3.1605 and an alpha curve that is 0 at the focus
 // and saturates away from it; focus nearer than the focal length gives no curve (all the retail non-DOF cameras).
 TEST(Cine, DepthOfFieldAsTheExe) {
     const auto d = cine::depthOfField(100, 1, 70);
@@ -472,13 +472,13 @@ TEST(CineReal, EveryStreamPlaysWithItsActors) {
             const auto obj = names.find(i->objectId);
             if (obj == names.end()) { ADD_FAILURE() << "intro " << inst.intro << " object " << i->objectId; continue; }
             const auto s = cine::actorScene(bf, obj->second, inst.bones);
-            // Effect proxies (oflags 0x40000000, 0x5B5CA0) draw nothing: no meshes, the skeleton carries their effects.
+            // Effect proxies (oflags 0x40000000, 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags) draw nothing: no meshes, the skeleton carries their effects.
             const bool proxy = formats::objectFlags(cdc::parseDrm(*bf.read("pc-w\\" + obj->second + ".drm"))) & formats::kObjectNoInstanceDraw;
             if (proxy) EXPECT_TRUE(s.meshes.empty()) << obj->second;
             const bool rig = s.meshes.empty() && (proxy || !inst.lights.empty()) && !s.skeletons.empty();
             EXPECT_TRUE(!s.meshes.empty() || rig) << obj->second << " (intro " << inst.intro << ") has no model";
             const int skel = rig ? 0 : s.meshes.empty() ? -1 : s.meshes[0].skeleton;
-            if (skel >= 0) EXPECT_LE(inst.bones, s.skeletons[size_t(skel)].bones.size()) << obj->second; // else 0x454BD0 skips it
+            if (skel >= 0) EXPECT_LE(inst.bones, s.skeletons[size_t(skel)].bones.size()) << obj->second; // else 0x454BD0 CinematicHandlerImpl::PoseInstance skips it
             actors.emplace_back(&inst, skel >= 0 ? s.skeletons[size_t(skel)] : one);
         }
         int frames = 0;

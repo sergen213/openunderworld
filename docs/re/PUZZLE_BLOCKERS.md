@@ -77,7 +77,7 @@ turned by **section 1's records 528**, which sit at the jaguar head. Ours alread
 
 ### tru.exe evidence
 
-- 0x701310 Instance_PushPullGrab posts 0x158 on PushPull entry. 0x6D5AC0 case 0x158 runs 0x6D4790 UberObjectSection_TriggerEngage: the transition with trigger 20 and the
+- 0x701310 Instance_PushPullGrab posts 0x158 on PushPull entry. 0x6D5AC0 UberObject_MessageDispatch case 0x158 runs 0x6D4790 UberObjectSection_TriggerEngage: the transition with trigger 20 and the
   record's kind ([O] docs/GAMEPLAY.md "Push handles", already decoded). With no such transition in section 0's
   state 2, the post changes nothing.
 - [I medium] Havok would still transmit Lara's proxy impulse through the locked j0 into section 2 (j3 hinge to the
@@ -138,13 +138,13 @@ Scenario `known_gaps/ch15_ballcourt_exit_switch`, step `switch_without_the_key`:
 
 ### tru.exe evidence [O]
 
-- `modifiable` 7 thunk 0x79ABA0: `push [args[0]]; ecx = receiver; call 0x4A5A90`.
+- `modifiable` 7 thunk 0x79ABA0 ScriptNative_modifiable_fn7: `push [args[0]]; ecx = receiver; call 0x4A5A90 ScriptTarget_PostSetState`.
 - 0x4A5A90 ScriptTarget_PostSetState: `eax = *this (the member's instance); if (eax) INSTANCE_Post(eax, 0x2E, value)` (`push ecx; push 0x2E;
   push eax; call 0x5B3750 INSTANCE_Post`).
 - Anim-graph handler 0x6B4440 AnimGraph_HandleMessage (attached when instance +0x294 animComponent_294 is non-null): message − 0x15 indexes the byte table at
-  0x6B49C4 and jumps through 0x6B4998. For 0x2E: index 0x19 → table entry 4 → **0x6B453B**. That code queries 0xE6
-  (state list, `call 0x5B36F0`), walks records of 0x28 bytes comparing the s16 id at +2 with the value (sentinel
-  +0 = 0x2714), and enters the match (`call 0x6A5240`). The switch therefore enters state id 2 at once and stays
+  0x6B49C4 kAnimGraphMsgIndexTable and jumps through 0x6B4998 kAnimGraphMsgJumpTable. For 0x2E: index 0x19 → table entry 4 → **0x6B453B (in AnimGraph_HandleMessage)**. That code queries 0xE6
+  (state list, `call 0x5B36F0 INSTANCE_Query`), walks records of 0x28 bytes comparing the s16 id at +2 with the value (sentinel
+  +0 = 0x2714), and enters the match (`call 0x6A5240 PuzzleState_Enter`). The switch therefore enters state id 2 at once and stays
   locked until 7(1).
 
 ### Why the name check exists, and what it breaks [I high]
@@ -193,7 +193,7 @@ Scenario `known_gaps/ch15_pool_rune_block`, step `pull_the_block`.
 
 ### tru.exe evidence
 
-- [O, docs/GAMEPLAY.md "Push and pull objects"; 0x74AC00] PushPull puts an impulse-bounded velocity on the
+- [O, docs/GAMEPLAY.md "Push and pull objects"; 0x74AC00 PushPull_StateUpdate] PushPull puts an impulse-bounded velocity on the
   **object's body**, turned off her facing by the stick, through the proxy body (0x73F390 PushPull_ApplyProxyImpulse). No joint is consulted.
   With no joint the body is simply a free Havok body: the push slides it.
 - [U] Whether an uber section without any joint is dynamic at rest or keyframed until touched (bit 0 of physics
@@ -251,9 +251,9 @@ The post's return is not what is missing. Ours simulates it correctly once the s
 
 ### tru.exe evidence [O]
 
-- `larabase` 26 thunk 0x79A1A0 → **0x777C30 LaraBase_IsRopeAttachedTo**:
+- `larabase` 26 thunk 0x79A1A0 ScriptNative_larabase_fn26 → **0x777C30 LaraBase_IsRopeAttachedTo**:
   - It resolves the argument instance (0x4AA530 UnitRef_GetHandle → INSTANCE_Find 0x5B3950).
-  - It queries the player instance `*0xE7F094` with 0x175 (grapple controller), then 0x17C on that.
+  - It queries the player instance `*0xE7F094 g_PlayerInstance` with 0x175 (grapple controller), then 0x17C on that.
   - It returns `target->+0x4C->+0x44 == instance->+0x44`: "Lara's rope is attached to this instance".
 - `instance` 14 thunk 0x798D60 ScriptInstance_GetHandle_Thunk → 0x4AB400 NtInstance_GetIntroId: `*result = (this+0x20)->+0x58`, the instance's own handle.
 - Rope attach 0x6A35E0 GrappleRope_Attach: when the target's object has a script (`+0x60 != 0`) it calls 0x799840 ScriptThunk_CallAttached. That thunk reads
@@ -292,7 +292,7 @@ Scenario `known_gaps/ch13_temple_block_topple`.
   range passes). From the ledge (x −2790, y −14380 … −11800, z 3687), d = 4605..5064. Only target sets 1 / 4 / 5 apply
   (d > 2880). In every case the sight ray (`Combat.cpp:1166`: eye → target, length d − 60, `kSightMask`) is **blocked by
   terrain ≈115–126 units before the ring** (hit at d − 115 … d − 126). Nothing is offered.
-- [O 0x713090] tru.exe's sight test:
+- [O 0x713090 Targeting_CastSightRay] tru.exe's sight test:
   - the ray end comes from 0x6FF040 Grapple_GetTargetPoint(target, feature index): query 0xDE (feature point), else 0x159, else the instance
     position + query 0xDB offset;
   - the ray mask word is `0x1F`; the cast is 0x4935F0 Collision_CastSegment with hash 0xC5AC1983;
@@ -325,7 +325,7 @@ Scenario `known_gaps/ch13_temple_block_topple`.
   4.74 = 0x4097B43A via 0x4EE2B0 PhysShape_InitSphere, damping 0.02 = 0x3CA3D70A, 0x4DC770 MassProps_SetSphere(5.0, 4.74) [U: mass?], 0x4E9590 PhysicsWorld_AllocBody its physics
   instance) at the bend position, and, for the bend next to the hand, 0x699900 RopeBend_DestroyPhysics / 0x6996F0 GrappleRope_CreateRappelBody (a second body, size 3.95
   = 0x407CD70A, 0x4DC770 MassProps_SetSphere(55.0, 4.74)) / 0x699960 RopeBend_CreateJoint (a joint, 0x4E03F0 Joint_InitRope, between the rope body +0x38 and the bend,
-  callback 0x698BE0) re-chain the rope's end. 0x6C5490 GrappleRope_WrapBends reads each bend's position back from its body (0x4D8D90 RigidBody_GetPosition: body
+  callback 0x698BE0 GrappleBend_JointRemovalCallback) re-chain the rope's end. 0x6C5490 GrappleRope_WrapBends reads each bend's position back from its body (0x4D8D90 RigidBody_GetPosition: body
   +0x80 centerOfMass). [Corrected 2026-11-20, agent/Rope11] The bend body is not pushed by contacts: it is pinned to the touched
   instance's body by the type-11 joint (0x4E1260 Joint_BindBodies, re-made every frame by 0x6B3570 RopeBend_UpdateAndRepin while it touches), so the rope's
   pull on the bend reaches the body through that joint; 0x698BE0 is the joints' removal callback (it unlinks the
@@ -341,8 +341,8 @@ Scenario `known_gaps/ch13_temple_block_topple`.
 
 ### (c) `multibody` 92 / 93 [O]
 
-- 92: thunk 0x79B8F0 → 0x4A7300 Multibody_PostBreakAction: `if (*this) INSTANCE_Post(*this, 0x2C, value)`.
-- 93: thunk 0x79B910 → 0x4A7320 Multibody_IsBroken: `query(*this, 0xCA) != 0` → bool.
+- 92: thunk 0x79B8F0 ScriptNative_multibody_fn92 → 0x4A7300 Multibody_PostBreakAction: `if (*this) INSTANCE_Post(*this, 0x2C, value)`.
+- 93: thunk 0x79B910 ScriptNative_multibody_fn93 → 0x4A7320 Multibody_IsBroken: `query(*this, 0xCA) != 0` → bool.
 - Both are `no` in `script_natives.tsv`. [U] the breakable's 0x2C / 0xCA handlers (expected: "break" and "is broken").
 - Fix: 92(n) → `damageObject(self, ∞)` / break the class-30 object; 93 → `object broken`.
 
@@ -375,7 +375,7 @@ until the rope bends on 5236 (first at y −13365) and on to y −12940; one hel
 
 ### tru.exe evidence [O]
 
-- Action dispatch 0x4D86A0 switchD_006d5ed4::default (types 1..0x1A via table 0x4D8A78): 9 → 0x4D87F9 (create, 0x4D8000 Uber_CreateJoint; type 8 maps to an
+- Action dispatch 0x4D86A0 switchD_006d5ed4::default (types 1..0x1A via table 0x4D8A78 kUberActionTypeJumpTable): 9 → 0x4D87F9 (in UberSection_ExecuteStateAction) (create, 0x4D8000 Uber_CreateJoint; type 8 maps to an
   engine fixed constraint, 0x4D1040 UberJoint_TypeToEngineType, docs/formats/PHYSICS.md); 10 → 0x4D881D (remove, 0x4D6220 Physics_RemoveJointById).
 - Removing the fixed constraint leaves the slab body free under gravity, with no other joint.
 
@@ -400,7 +400,7 @@ section (model 1, section 0) is freed but stays a target. Fix: drop freed / loos
 
 ## OU-PZL-015: `multibody` 3 unbound (ch08); thrones (ch14)
 
-- [O] `multibody` 3: thunk 0x79ACD0 jumps to 0x4A6FF0 Multibody_Disable. That queries 0x13F (body count) and 0x140 (body array), and for
+- [O] `multibody` 3: thunk 0x79ACD0 ScriptNative_multibody_fn3 jumps to 0x4A6FF0 Multibody_Disable. That queries 0x13F (body count) and 0x140 (body array), and for
   each body with a physics component (+0x274 physicsComponent) calls **0x4D8FF0 PhysBody_Sleep**: `or [ecx+0x15C], 1; [ecx+0x160] = 0.0` (set the
   "fixed" bit, zero its timer).
 - `multibody` 4 (0x4A7070 Multibody_IsAnyAtomFixed → 0x4D9000 PhysBody_IsAsleep) returns true if any body has bit 0. `multibody` 2 (Enable) clears it via
@@ -453,7 +453,7 @@ through the body-A hinge j0 (pivot 595 up, 47 out).
 - OU-PZL-007: cause found. The scenario grips section 0's locked lever (record 540); the jaguar handle is section 1's
   record 528, and ours turns the ring with it (j2 −0.65 rad in 4 s). Fix the scenario step and probe sign. Move from
   C-JOINT to "test bug".
-- OU-PZL-009: the cause is confirmed at instruction level (0x4A5A90 ScriptTarget_PostSetState → 0x2E → 0x6B453B). The regression behind the name
+- OU-PZL-009: the cause is confirmed at instruction level (0x4A5A90 ScriptTarget_PostSetState → 0x2E → 0x6B453B (in AnimGraph_HandleMessage)). The regression behind the name
   check is CriticalGates gate 498 in a fresh World (locked until "Kraken dead"), not switch 30.
 - OU-PZL-010: cause confirmed. A jointless uber section is never moved by `pushUberHandle`. Fix: synthesize a
   three-axis joint on grip.

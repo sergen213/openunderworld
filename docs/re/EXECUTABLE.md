@@ -11,7 +11,7 @@ Tags: **[OBS]** observed in the file or decompile, **[INF]** inference, **[?]** 
 | Machine | i386 (0x14c), 32-bit, GUI subsystem 4.0 |
 | TimeDateStamp | 2008-12-16 17:31:02 UTC (`MainG2_InitEngine` logs `Dec 16 2008 18:30:39`) |
 | Linker | 8.0 (Visual Studio 2005) |
-| ImageBase / Entry | 0x400000 / 0x818421 (MSVC CRT `WinMainCRTStartup`, in `.text`) |
+| ImageBase / Entry | 0x400000 / 0x818421 entry (MSVC CRT `WinMainCRTStartup`, in `.text`) |
 | DllCharacteristics | 0 (no ASLR, no NX-compat flag) |
 | Debug dir | CodeView PDB `D:\tr8\output\win32_gm\game\tr8_win32_gm.pdb` (age 1; PDB not shipped) |
 | VERSIONINFO | Eidos Inc., "Tomb Raider: Underworld", FileVersion/ProductVersion 1.1 |
@@ -21,7 +21,7 @@ Tags: **[OBS]** observed in the file or decompile, **[INF]** inference, **[?]** 
 | Section | VA | VSize | RawSize | Notes |
 |---|---|---|---|---|
 | .text | 0x401000 bfx::Mover3D::scalar_dtor | 0x43d000 | 0x43d000 | code, entropy 6.59 (normal compiled code) |
-| .rdata | 0x83e000 | 0x50000 | 0x50000 | IAT at 0x83e000, RTTI, strings, vftables |
+| .rdata | 0x83e000 ADVAPI32.DLL!RegSetValueExA | 0x50000 | 0x50000 | IAT at 0x83e000, RTTI, strings, vftables |
 | .data | 0x88e000 g_DataSectionStart | 0x847000 | 0x31000 | ~8.2 MB zero-initialised globals |
 | .shad | 0x10d5000 kShadSectionStart | 0x5000 | 0x5000 | compiled D3D9 shader bytecode (`ps_2_0`, `ps_3_0`, `vs_1_1`, "Microsoft (R) HLSL Shader Compiler 9.19.949.1104") |
 | .rsrc | 0x10da000 kRsrcSectionStart | 0x15a000 | 0x15a000 | entropy 7.95 (icons/dialog/compressed resources) |
@@ -69,7 +69,7 @@ FMOD Ex is linked statically [OBS].
 tools/ghidra/analyze.sh            # first run: import + auto-analysis (~90 s) + post-scripts
 tools/ghidra/analyze.sh            # later runs: apply names + RTTI labels, re-export (~6 s)
 tools/ghidra/decompile.sh 0x5dfbe0 GAMELOOP_UpdateTime @list.txt   # -> $OU_WORK/ghidra/decomp
-tools/ghidra/xrefs.sh QueryPerformanceCounter 0xe7f188 str:BIGFILE  # TSV of references
+tools/ghidra/xrefs.sh QueryPerformanceCounter 0xe7f188 gameTracker_timeMult str:BIGFILE  # TSV of references
 tools/ghidra/analyze.sh --decompile-all                              # exports/decomp_all.c
 ```
 

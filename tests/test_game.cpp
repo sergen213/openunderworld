@@ -252,7 +252,7 @@ TEST(Game, GravityJumpAndLanding) {
 // tru.exe take-offs under Wine (openunderworld-work/screens/stairs j_*.txt, Instance +0x2A0 per 30 Hz frame):
 // standing 48.04 up (apex 201.6, 0.56 s air); stick 49.97 up + 40.00 along it; running, or the stick behind
 // her (she turns round), 42.53 up + 65.83 forward; the stick to a side jumps that way standing.
-// A free jump and the buttons / stick (tru.exe chart action 511, 0x750040; Player::airBrake): holding Jump changes
+// A free jump and the buttons / stick (tru.exe chart action 511, 0x750040 PlayerChart_AirSteerUpdate; Player::airBrake): holding Jump changes
 // nothing; the stick pulled back in flight sets the horizontal speed to the take-off's x (1 - 0.6 x how far back past
 // 0.2), straight back 40 %; easing off gives nothing back; the stick kept forward or let go does nothing.
 TEST(Game, JumpHoldNoEffectAndStickBackBrakes) {
@@ -404,9 +404,9 @@ float yawSet11(const CamTick& t, float weight) {
 }
 } // namespace
 
-// tru.exe camera forces (LaraCameraRewrite 0x5FFB00 -> 0x608B60, weight 0x5FFA90): the default yaw set 11 swings the
+// tru.exe camera forces (LaraCameraRewrite 0x5FFB00 LaraCamera_ApplyForcesAndDistance -> 0x608B60 CameraForceController_Update, weight 0x5FFA90 LaraCamera_GetLookIdleWeight): the default yaw set 11 swings the
 // camera round behind her while she runs across the view, only after 5 s without look input (full at 7 s), never
-// while she stands or while the camera is being turned. A camera reset (spawn, teleport: 0x600C10 -> 0x5FF7F0) starts
+// while she stands or while the camera is being turned. A camera reset (spawn, teleport: 0x600C10 LaraCameraRewrite::Reset -> 0x5FF7F0 LaraCamera_Reset) starts
 // that clock at 7 s (Wine camclock_birth.tsv: +0x1E4 = 7.01667 at frame 1), so the tests that time it look first.
 TEST(Game, CameraSwingsBehindRunningLara) {
     const auto world = [] {
@@ -600,7 +600,7 @@ TEST(Game, SwimSpeedMatchesTru) {
 // tru.exe swim turning with the camera standing still in the world (Wine, l1_seatop sea, camfollow-wine/turn1.txt): with
 // the stick swung round she turns at most 117.5 deg/s at full swim speed (2765 / speed rad/s); her angle off the view
 // line runs to the stick's at 1.755 rad/s (w2/WineMeasure/s1/swim-turn.txt). Her velocity moves a quarter of the way
-// to heading x speed every 30 Hz frame (0x755A00, player data +0x240), so it lags the heading and dips in speed.
+// to heading x speed every 30 Hz frame (0x755A00 PSCAF_AnalogLocomotionVelocity_Update, player data +0x240), so it lags the heading and dips in speed.
 TEST(Game, SwimTurnLagsLikeTru) {
     auto w = makeWorld(poolMesh(), {1000, -2500, 0}, glm::pi<float>() / 2);
     const auto& s = w->player().state();
@@ -729,7 +729,7 @@ TEST(Game, SwimSprintMatchesTru) {
     for (; n < 15 * 60 && s.clip == "swim_surface_sprint_forward"; ++n) w->tick(sprint);
     EXPECT_NEAR(n / 60.0f + 1.0f, 9.7f, 0.1f) << "one full sprint";
     EXPECT_EQ(s.clip, "swim_surface_exhausted");
-    for (int i = 0; i < 30; ++i) w->tick(sprint); // the velocity eases down to it (0x755A00: a quarter a 30 Hz frame)
+    for (int i = 0; i < 30; ++i) w->tick(sprint); // the velocity eases down to it (0x755A00 PSCAF_AnalogLocomotionVelocity_Update: a quarter a 30 Hz frame)
     EXPECT_NEAR(speed(sprint), 44.95f * 30, 5) << "exhausted: normal speed";
     int off = 60, on = 0;
     for (; off < 5 * 60 && s.clip != "swim_surface_sprint_forward"; ++off) w->tick(sprint);
@@ -925,7 +925,7 @@ TEST(Game, ControlBindings) {
     EXPECT_TRUE(a.save);
     EXPECT_FALSE(a.load || a.grapple || a.heal || a.jump);
     press("F5", false);
-    // tru.exe defaults (0x487710): Shift sprints, Alt walks, Q grapples, V heals, F light, Caps Lock grenade
+    // tru.exe defaults (0x487710 Input_SetDefaultBindings): Shift sprints, Alt walks, Q grapples, V heals, F light, Caps Lock grenade
     for (const auto& [key, field] : {std::pair{"Left Shift", &game::Actions::sprint}, std::pair{"Left Alt", &game::Actions::walk},
                                      std::pair{"Q", &game::Actions::grapple}, std::pair{"V", &game::Actions::heal},
                                      std::pair{"F", &game::Actions::light}, std::pair{"CapsLock", &game::Actions::grenade},
@@ -1110,7 +1110,7 @@ namespace {
 const char* gameDir() { return std::getenv("OU_GAME_DIR"); }
 }
 
-// tru.exe 0x5C7CA0 (docs/RENDERING.md "Neighbour units"): portal weights by plane / edge distance, and the blend.
+// tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks (docs/RENDERING.md "Neighbour units"): portal weights by plane / edge distance, and the blend.
 TEST(Game, NeighbourUnitBlendWeights) {
     formats::Portal p{};
     p.radius = 2500;
@@ -1230,7 +1230,7 @@ TEST(GameReal, PoolRunReplayStaysOnFloor) {
 }
 
 // l4_pool ledge markup id 1253 (rock ledge at z 3562, lower floor 523 below, rock top walkable; the line sits up to ~180
-// back from the rock face): the ledge class test measures the floor 94.8 out from the ledge point (tru.exe 0x728650),
+// back from the rock face): the ledge class test measures the floor 94.8 out from the ledge point (tru.exe 0x728650 Ledge_ClassifyMarkup),
 // which is the rock top here, so it is no hurdle (pulling her up 523 squared to the line sank her into the rock): a
 // standing jump grabs it and a second jump climbs onto the top.
 TEST(GameReal, PoolRockGrabNotHurdle) {
@@ -1385,7 +1385,7 @@ TEST(Game, DiveSwimDownAndSurface) {
     EXPECT_EQ(s.state, State::SwimUnder);
     EXPECT_LT(s.pitch, -1.2f);
     EXPECT_LT(s.pos.z, -150 - 300);
-    // released: coasts to a stop (swimDecel, the velocity easing after it a quarter a 30 Hz frame, 0x755A00)
+    // released: coasts to a stop (swimDecel, the velocity easing after it a quarter a 30 Hz frame, 0x755A00 PSCAF_AnalogLocomotionVelocity_Update)
     for (int i = 0; i < 60; ++i) w->tick({});
     EXPECT_LT(glm::length(s.vel), 1.0f);
     const float z = s.pos.z;
@@ -1849,7 +1849,7 @@ TEST(Game, HangJumpsUpRightAndBack) {
     EXPECT_EQ(lefts, 1) << "the last jump goes to her left";
 }
 
-// Jump in the hang under a top she can climb onto (clearance class 2, tru.exe 0x74E290), with a ledge 400 above as an
+// Jump in the hang under a top she can climb onto (clearance class 2, tru.exe 0x74E290 Player_ComputeHangClearanceClass), with a ledge 400 above as an
 // up-jump target: the top wins. The stick up + Jump pulls up at once (the lean S435's T613), held or not, with no
 // handstand; the stick neutral waits on the button (S439) and pulls up on the release. The same hang with something
 // standing on the lip (a slab 50 in, as the blown door leaf of l3_bedroom_hall came to rest over ledge 969: the ray
@@ -2131,11 +2131,11 @@ CollisionMesh rampMesh(float nz, uint16_t flags, float run = 3000) {
 }
 vec3 onRamp(float nz, float x, float run = 3000) { return {x, 0, (run - x) * std::sqrt(1 - nz * nz) / nz}; }
 
-// tru.exe's ground check 0x5DCE20: too steep under cos 52 deg = 0.6157 (unless flagged 0x20 / 0x100), slide-flagged
+// tru.exe's ground check 0x5DCE20 Instance_GroundCheck: too steep under cos 52 deg = 0.6157 (unless flagged 0x20 / 0x100), slide-flagged
 // faces (0x04 / 0x40) slid from cos 52 to cos 28 deg = 0.8829. Wine, l2_junglehub: stands on 0x0080 faces of normal z
 // 0.626..0.716 and on 0x0000 0.763, slides on 0x0004 faces of 0.753.
 // The 28-degree bound is the check's own (VERIFICATION.md V002 corrected): its slope limit is word 3 of the query record
-// 0x5C0CA0 builds (0x71BB6D..0x71BB9B, Lara +0x644 = cos(player data +0x100C), set at 0x71B550 / 0x720170), read as
+// 0x5C0CA0 Collision_AllocQueryRecord builds (0x71BB6D..0x71BB9B, Lara +0x644 = cos(player data +0x100C), set at 0x71B550 (in Player_InitOnSpawn) / 0x720170 (in Player_HandleMessage)), read as
 // [edi+0xC] at 0x5DD3A2 / 0x5DD45F / 0x5DD4E8 / 0x5DD56C: a flagged face flatter than 28 degrees (20: 0.9397) is ground.
 TEST(Game, SlopeStandsOrSlidesByFlagAndAngle) {
     struct Row { float nz; uint16_t flags; bool slides; };
@@ -2159,7 +2159,7 @@ TEST(Game, SlopeStandsOrSlidesByFlagAndAngle) {
     }
 }
 
-// The slide controller (tru.exe 0x73FF50, state group S814): the speed along the fall line approaches 35 units per
+// The slide controller (tru.exe 0x73FF50 Player_SlideAlignAnimTarget_guess, state group S814): the speed along the fall line approaches 35 units per
 // 30 Hz frame at 29 degrees .. 45 at 51, at 2.5 per frame^2 on 60 Hz ticks (Wine, l2_junglehub 0x0004 faces: +1.25
 // per tick; steady 35.0 at 28.4 degrees, 36.3 at 31.8, 38.3 at 36.2, 40.5 at 41.1, 42.3 at 45.1, 43.8 at 48.3).
 TEST(Game, SlopeSlideSpeedFollowsAngle) {
@@ -2367,7 +2367,7 @@ TEST(GameReal, TempleBalanceBeamWalkAndJump) {
 }
 
 // l3_chapel's scaffold: balance beam 1031 (63 wide, x 4708.6) has ledgegrab loop 1009 round its top (x 4740.6 /
-// 4677.4). Hanging from the ledge, jump: the top 139 over the ledge is air (tru.exe 0x74E290 clearance class 1, no
+// 4677.4). Hanging from the ledge, jump: the top 139 over the ledge is air (tru.exe 0x74E290 Player_ComputeHangClearanceClass clearance class 1, no
 // ledgeb_climbup_fast, which used to carry her 102 past the line and off the far side), the beam is the jump target:
 // bbeam_ledgeu_climbup puts her on the beam, then the beam idle (chart S439 T698 -> S882 -> S885).
 TEST(GameReal, ChapelHangClimbsOntoBalanceBeam) {
@@ -2743,7 +2743,7 @@ static std::pair<std::vector<std::string>, game::PlayerState> obstacleRun(const 
 }
 
 // l2_junglehub ledge 2: a 273-high, 240-thick wall (ledges both sides, the floor behind it ~3975): running into it the
-// ledge class is 5 (low) and 0x73DFF0's class 0: hurdle_low_over straight off the run (chart S958 -> S971), landing
+// ledge class is 5 (low) and 0x73DFF0 Hurdle_ClassifyPastLedge's class 0: hurdle_low_over straight off the run (chart S958 -> S971), landing
 // on the floor behind it at her own height.
 TEST(GameReal, JunglehubVaultOver) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -3308,7 +3308,7 @@ TEST(Game, WaterAirDrainsRefillsAndDrowns) {
     ASSERT_EQ(w->player().state().state, State::SwimTread);
     for (int i = 0; i < 30; ++i) w->tick({}); // treading: the head is out (root swimSurfaceDepth under the surface)
     EXPECT_GT(w->air(), low) << "surfacing refills the meter";
-    // tru.exe 0x755230: 4000 frames of breath (133.3 s), then 10 % of max health 20 frames after it ran out
+    // tru.exe 0x755230 Player_UpdateBreathUnderwater: 4000 frames of breath (133.3 s), then 10 % of max health 20 frames after it ran out
     for (int i = 0; i < 300 && w->air() < 1.0f; ++i) w->tick({}); // full again in 60 frames
     ASSERT_EQ(w->air(), 1.0f);
     int ticks = 0;
@@ -3350,7 +3350,7 @@ std::unique_ptr<game::World> climbWorld(CollisionMesh m, vec3 spawn) {
 }
 } // namespace
 
-// Pushing into the rock attaches at a hold (root at point 0 - 158.025, tru.exe 0x707C60); each push up steps one hold
+// Pushing into the rock attaches at a hold (root at point 0 - 158.025, tru.exe 0x707C60 FreeClimb_RootFromHold); each push up steps one hold
 // with DICE_B_to_B_Up's root motion; no hold above but the ledge on the up-jump query's arc (q31): pushing up leans into
 // the jump (DICE_B_antic_Up), jump leaps (DICE_B_jump_up) onto it, hang, climb up.
 TEST(GameReal, ClimbAttachClimbUpTopOut) {
@@ -3608,7 +3608,7 @@ TEST(GameReal, CliffclimbIndependentOfRenderRate) {
     }
 }
 
-// Caught after coming down more than Tuning::badAttachFall (1280.03: the fall states' air grab q44, tru.exe 0x74FDF0)
+// Caught after coming down more than Tuning::badAttachFall (1280.03: the fall states' air grab q44, tru.exe 0x74FDF0 Player_CheckBadAttach)
 // from where the fall began, the stance's bad attach holds: DICE_B_air_attach_bad_start onto the hold, its loop for the
 // saving-grab time; the Interact press pulls her back up (DICE_B_air_attach_bad_end, then DICE_B_Idle), Jump does not;
 // else she lets go. A shorter fall catches firmly, also one faster than a ledge's firm grab used to allow (1208 down:
@@ -3899,7 +3899,7 @@ float swingPeak(game::World& w, const Actions& a, int ticks) {
 }
 } // namespace
 
-// Roped on the ground the rope follows her (tru.exe 0x6A47E0: not hanging, its length is the distance); off the edge she
+// Roped on the ground the rope follows her (tru.exe 0x6A47E0 GrappleRope_FollowOnGround: not hanging, its length is the distance); off the edge she
 // hangs on it; the driven swing never stretches it; Jump leaps off along her facing with tru.exe's launch (player data
 // +0xA48 63.21 forward, +0xA4C 47.41 up per frame, or 0.45 / 0.85 of her speed where that is more) and lets go.
 TEST(Game, GrappleSwingAndRelease) {
@@ -3916,7 +3916,7 @@ TEST(Game, GrappleSwingAndRelease) {
     ASSERT_TRUE(jumpIntoGap(*w));
     const float len = w->player().state().ropeLength;
     for (int i = 0; i < 240; ++i) {
-        w->tick(forward()); // driving the swing must never stretch the rope: her body (the rope body, tru.exe 0x6A4570) stays
+        w->tick(forward()); // driving the swing must never stretch the rope: her body (the rope body, tru.exe 0x6A4570 Rope_CreateBody) stays
         // within the rope's length plus the hand's 400 (Grapple.cpp: the rope body's joint)
         ASSERT_LE(glm::distance(w->player().state().pos, w->player().state().grappleAnchor), len + 400 + 1.0f) << "tick " << i;
     }
@@ -3973,7 +3973,7 @@ TEST(Game, RopeIsLetGoInDeepWater) {
     }
 }
 
-// The swing law (tru.exe 0x746F60): the stick along her facing (forward, or back once she swings) pushes her the way
+// The swing law (tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing): the stick along her facing (forward, or back once she swings) pushes her the way
 // she is moving, so held it builds the swing up to the 45 degree limit (player data +0xA04), where she is braked;
 // without it, or with the stick across her facing, the swing dies down; from rest the stick back does not start one.
 TEST(Game, GrappleSwingDrive) {
@@ -4047,7 +4047,7 @@ TEST(Game, GrappleJumpIntoGapKeepsRope) {
     EXPECT_EQ(v->player().state().grappleUid, 1) << "landed with the rope in hand";
 }
 
-// Rope climbing (tru.exe 0x746F60, chart S391 -> S395 / S392): Interact held + forward climbs at +0x9E4 = 23.70 per
+// Rope climbing (tru.exe 0x746F60 PlayerGrapple_UpdateFreeSwing, chart S391 -> S395 / S392): Interact held + forward climbs at +0x9E4 = 23.70 per
 // frame, + back slides down at +0x9E8 = 41.09 per frame; neither Interact nor the stick alone moves the rope. Left /
 // right turns her on the rope (+0x9F4 = 3.5 degrees per frame once eased in).
 TEST(Game, GrappleRopeClimbNeedsInteract) {
@@ -4080,7 +4080,7 @@ TEST(Game, GrappleRopeClimbNeedsInteract) {
     EXPECT_NEAR(rope(), len - 23.70417f * 30 + 41.08723f * 15, 2.0f);
 }
 
-// On a wall (tru.exe 0x745FA0, chart T379 -> S320): the rope moves only with Interact held (+0x924 = 34.77 up, +0x928
+// On a wall (tru.exe 0x745FA0 PlayerGrapple_UpdateWallRappel, chart T379 -> S320): the rope moves only with Interact held (+0x924 = 34.77 up, +0x928
 // = 44.25 down per frame); Jump leaps off it and lets go: to the side the stick is held (+0x994 = 45.83 along the wall,
 // +0x998 = 44.25 up per frame), else back off the wall (+0x9A4 = 53.73 out, +0x9A8 = 44.25 up).
 TEST(Game, GrappleRappelInputsAndWallJump) {
@@ -4135,7 +4135,7 @@ TEST(Game, GrappleRappelInputsAndWallJump) {
     }
 }
 
-// The rope bends round geometry as tru.exe's (Player::wrapRope, 0x6C5490): swinging under a beam below the anchor, the
+// The rope bends round geometry as tru.exe's (Player::wrapRope, 0x6C5490 GrappleRope_WrapBends): swinging under a beam below the anchor, the
 // rope catches on its corner, gets a bend 7.9 off the surface there and swings her on it (the hand never farther from
 // the bend than the rope's free part; the total length kept); swinging back out past the corner the straight rope is
 // clear again and the bend slides off and goes.
@@ -4594,7 +4594,7 @@ TEST(GameReal, CameraLadderPitchesUpAfterClimbingUp) {
 // turned with her heading at once and the pivot, 43 ahead of her root, swung toward the camera). At 30 / 60 / 144 Hz
 // rendering the camera is the same. The heave under the pivot moves the pitch by a few degrees with the waves' phase,
 // and the Wine run recorded no game clock (swim_right.txt: Lara, camera, pivot only), so the per-second values carry
-// an unknown phase: on tru.exe's sin waves (0x69DA80) ours are 33.5 / 29.0 / 27.0 / 16.1 deg at 2 / 3 / 4 / 6 s (the
+// an unknown phase: on tru.exe's sin waves (0x69DA80 Water_GetWaveHeight) ours are 33.5 / 29.0 / 27.0 / 16.1 deg at 2 / 3 / 4 / 6 s (the
 // earlier cos waves' phase gave 35.6 / 29.1 / 20.0 / 14.2). Checked: risen >= 10 deg by 4 s, past -20 by 6 s.
 TEST(GameReal, SeaCircleCameraLevelsOut) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -4941,7 +4941,7 @@ TEST(GameReal, PillarJumpLeavesASolidShaft) {
     for (int i = 0; i < 120 && s.state != State::Pillar; ++i) w.tick(forward());
     ASSERT_EQ(s.state, State::Pillar);
     EXPECT_EQ(w.collision().markup[size_t(s.ledge)].id, 14);
-    // Screen-relative up climbs (Player::pillar, cond 0x195). Since the spawn's camera clock starts at 7 s (0x5FF7F0)
+    // Screen-relative up climbs (Player::pillar, cond 0x195). Since the spawn's camera clock starts at 7 s (0x5FF7F0 LaraCamera_Reset)
     // the camera turns at once, so world +x is no longer screen up here.
     for (int i = 0; i < 600 && s.pos.z < 4090; ++i) w.tick(forward());
     ASSERT_GE(s.pos.z, 4090);
@@ -5233,7 +5233,7 @@ TEST(GameReal, ElevatorUberCommandCreatesMovingCollision) {
     EXPECT_TRUE(moved);
 }
 
-// l7_yggdrasil_end natla_end_mover 8404: intro +0x68 path (200 Bezier keys, loop from the start, 0x5BA280). Its world
+// l7_yggdrasil_end natla_end_mover 8404: intro +0x68 path (200 Bezier keys, loop from the start, 0x5BA280 INSTANCE_SetupSplineMover). Its world
 // position is the path value + Level+0x80 at the current frame (30 per second); the movers' scripts call the spline
 // natives without a stop.
 TEST(GameReal, SplineMoverFollowsItsPath) {
@@ -5522,8 +5522,8 @@ TEST(GameReal, ScriptSurvey) {
     }
 }
 
-// instanceref 10 SetFloatProperty(symbol, float) has two arguments (docs/re/SCRIPT_NATIVES.md, thunk 0x799B30 ->
-// 0x4B1870): the unit scripts of l1_seatop and l2_cliffclimb store a float in the property store's float block instead
+// instanceref 10 SetFloatProperty(symbol, float) has two arguments (docs/re/SCRIPT_NATIVES.md, thunk 0x799B30 ScriptNative_instanceref_fn10 ->
+// 0x4B1870 InstanceRef_SetFloatProperty): the unit scripts of l1_seatop and l2_cliffclimb store a float in the property store's float block instead
 // of stopping at it.
 TEST(GameReal, UnitScriptsStoreFloatProperty) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -5780,9 +5780,9 @@ TEST(GameReal, KilledPoacherRagdollIndependentOfRenderRate) {
     EXPECT_GT(pelvis.z - floor->point.z, -10.0f) << "not through it";
 }
 
-// Dormant intros (+0x72 & 0x80) do not exist at unit load (tru.exe 0x5C2360): none of l4_ballcourt's panthers 6531..6534
+// Dormant intros (+0x72 & 0x80) do not exist at unit load (tru.exe 0x5C2360 Unit_IntroduceInstancesAtLoad): none of l4_ballcourt's panthers 6531..6534
 // and poachers 6537..6542 is an enemy or born, nor do triggerplanes 6545 / 6547 exist (their scripts do not run).
-// Crossing plane 6546 has dispatcher 6535 birth 6540..6542 (instanceref Birth, 0x4AC0D0): they exist from then on and
+// Crossing plane 6546 has dispatcher 6535 birth 6540..6542 (instanceref Birth, 0x4AC0D0 InstanceRef_NativeBirth): they exist from then on and
 // their constructors kill them; the others stay dormant (saves: StreamReal.SaveContinuesBitIdentically).
 TEST(GameReal, BallcourtDormantIntrosBornByScripts) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -5908,7 +5908,7 @@ TEST(GameReal, LaraPlaysInteractionClips) {
     use.interact = true;
     {
         // 100 in front of switch 4525 (origin (-8680, -8279, 1767), facing -0.177 rad), facing it: its use record's cone
-        // is 64 degrees about 15 degrees off its +X (ma_ei_wall_switch_electric, 0x6F3A50); on its origin she engages
+        // is 64 degrees about 15 degrees off its +X (ma_ei_wall_switch_electric, 0x6F3A50 Engagement_TestFacingCone); on its origin she engages
         // nothing (before the records the reach rule took her there).
         const auto w = worldMaker(bf, "l3_main_bedroom", game::Spawn{{-8581, -8297, 1767}, 2.965f})();
         w->tick({});
@@ -6175,7 +6175,7 @@ TEST(GameReal, EverySwitchRestsInItsIdlePose) {
     EXPECT_FALSE(cases.empty());
 }
 
-// A reward's use record walks her up too (0x703B50 pose type 1: 158.0 short of the artifact on the line from where she
+// A reward's use record walks her up too (0x703B50 Engagement_ComputeSwitchUsePose_guess pose type 1: 158.0 short of the artifact on the line from where she
 // pressed, facing along it; range 126.4, facing 35 degrees): l3_stairhall artifact 4701, pressed 190 out facing away
 // -> she turns, then takes it with the pickup clip, slid onto the stand point over the clip (record +0x4C -1).
 TEST(GameReal, LaraWalksUpToReward) {
@@ -6338,7 +6338,7 @@ TEST(GameReal, GrappleLeverJointIndependentOfRenderRate) {
 }
 
 // OU-GRP-005. The lever post's script (l4_trailstart 6695, type 16052): vt 46 "attached" (instance prototype 64, called by
-// the rope attach 0x6A35E0 -> 0x799840) enters state 1, which loops while `larabase` 26 (0x777C30: her rope is on this
+// the rope attach 0x6A35E0 GrappleRope_Attach -> 0x799840 ScriptThunk_CallAttached) enters state 1, which loops while `larabase` 26 (0x777C30 LaraBase_IsRopeAttachedTo: her rope is on this
 // instance) and then logs "detached" and sends command 1 (vt 60). Section 0: command 1 takes the out state 1 to 3 (no
 // motor), 1.5 s later to 2 (brake 158 below the gate's weight): the gate falls and drags the post back. Ours let go of
 // the rope after the one-second heave and never called vt 46, so the post stayed out.
@@ -6589,7 +6589,7 @@ TEST(GameReal, StairsWalkAndRunUpAndDown) {
     EXPECT_NEAR(h.player().state().pos.z, 87, 1);
 }
 
-// Wetness (tru.exe 0x6FF200 / 0x6ED130): soaked at once in water; out of it the regions dry at 0.0002 per 30 Hz frame
+// Wetness (tru.exe 0x6FF200 Wetness_TickRegions / 0x6ED130 Wetness_UpdateBoneChain): soaked at once in water; out of it the regions dry at 0.0002 per 30 Hz frame
 // (1 -> 0 in 5000 frames, ~167 s). The head chain's first bone follows its region; the feet, last down the chains, stay
 // wet until the bones above them dried (water runs down).
 TEST(Game, WetnessSoaksAndDries) {
@@ -6611,7 +6611,7 @@ TEST(Game, WetnessSoaksAndDries) {
     EXPECT_EQ(w.bone[95], 0.0f);
 }
 
-// Drying timeline after leaving the water, tru.exe 1.1 under Wine (l1_seatop yacht stern, *0xFADF98 sampled every
+// Drying timeline after leaving the water, tru.exe 1.1 under Wine (l1_seatop yacht stern, *0xFADF98 g_LaraWetness sampled every
 // 0.75 s): head first, then down the spine and arms, the feet last. Seconds from leaving the water until each bone
 // starts drying / is dry; World ticks at 60 Hz with timeMult 0.5.
 TEST(Game, WetnessDryingMatchesOriginalTimeline) {
@@ -6741,7 +6741,7 @@ TEST(Game, RecenterTurnsCameraBehindLara) {
     EXPECT_GT(glm::dot(glm::normalize(vec2(toLara)), vec2(std::cos(yaw), std::sin(yaw))), 0.95f);
 }
 
-// Q is both the grapple (button 1) and Recenter Camera (button 8) in tru.exe's keyboard defaults (0x487710: key 0x90).
+// Q is both the grapple (button 1) and Recenter Camera (button 8) in tru.exe's keyboard defaults (0x487710 Input_SetDefaultBindings: key 0x90).
 // With a grapple target in reach the press throws the grapple and leaves the camera where it is; with none it recenters.
 TEST(GameReal, SharedGrappleKeyThrowsWithoutRecentering) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -6804,7 +6804,7 @@ TEST(Game, FieldCameraTogglesEyeView) {
     EXPECT_FALSE(w->fieldCamera());
 }
 
-// tru.exe 0x6ACB60: a sink-only current pulls toward its marker at the strength (units per 30 Hz frame), falling off as
+// tru.exe 0x6ACB60 WaterVolume_GetFlow: a sink-only current pulls toward its marker at the strength (units per 30 Hz frame), falling off as
 // (radius / d)^2 beyond the radius; flag bit 0 keeps it level.
 TEST(Game, WaterFlowPullsTowardTheSink) {
     collision::Markup m{10, 1, std::vector<vec3>(game::kWaterIds + 1, vec3(0))};
@@ -6852,7 +6852,7 @@ TEST(GameReal, SwimWaterDataDecoded) {
     EXPECT_GT(glm::length(game::waterFlow(*v, v->points[2])), 0.0f);
 }
 
-// Wading (tru.exe 0x5D3860 class 0x100: floor 154..391 under the surface): wading_idle standing, wading_walk moving;
+// Wading (tru.exe 0x5D3860 Water_GetDepthClass class 0x100: floor 154..391 under the surface): wading_idle standing, wading_walk moving;
 // shallower water keeps the on-foot clips.
 TEST(Game, WadingClipsAtTheDecodedDepth) {
     for (const float depth : {250.0f, 100.0f}) {
@@ -6872,10 +6872,10 @@ TEST(Game, WadingClipsAtTheDecodedDepth) {
     }
 }
 
-// Scripted water (watervolumebase natives, tru.exe 0x6AC340 / 0x6C10D0): the water scripts of l7_yggdrasil_end (8309
+// Scripted water (watervolumebase natives, tru.exe 0x6AC340 WaterVolume_HandleMessage / 0x6C10D0 WaterVolume_Process): the water scripts of l7_yggdrasil_end (8309
 // SetLevelToMarker on load, 8209 / l4_pool 5608 GetDepth, larabase 3) run their watervolumebase and larabase 3 calls
 // without stopping. 8309's instance
-// argument is null in our runtime (its instanceref is unbound) and the exe's thunk 0x79E0E0 skips a null one, so its
+// argument is null in our runtime (its instanceref is unbound) and the exe's thunk 0x79E0E0 ScriptNative_watervolumebase_fn2 skips a null one, so its
 // level stays: the motion itself is GameReal.ScriptedWaterLevelMoves.
 TEST(GameReal, ScriptedWaterLevelsRun) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -6896,7 +6896,7 @@ TEST(GameReal, ScriptedWaterLevelsRun) {
     }
 }
 
-// A water level that drops away from under her (tru.exe 0x5D3860: class 0x400, dry, once her root is over the
+// A water level that drops away from under her (tru.exe 0x5D3860 Water_GetDepthClass: class 0x400, dry, once her root is over the
 // surface): l7_yggdrasil_end's finale pool 8309 fills its box up to z 2869.5 in the data, and its constructor sets it to
 // marker 8680 (z -11116.5) at once. A level start on the lower ring (z 474.1) is inside that box on the first tick:
 // she is swimming for that tick, then the water is gone and she falls to the ring she was put on; the goo volumes'
@@ -6983,8 +6983,8 @@ TEST(GameReal, OrbitRigsCarryTheRunestonesRound) {
     EXPECT_TRUE(ledge);
 }
 
-// SetLevel (watervolumebase 1, 0x7782D0 -> 0x1B4 mode 2): depth and speed in script lengths (x 3.1605 + 0.5, ints): 100
-// -> 316 over the volume's bottom, 10 -> 32 units per 30 Hz frame; the surface moves there (0x6C10D0), GetDepth reads
+// SetLevel (watervolumebase 1, 0x7782D0 WaterVolumeNative_SetLevel -> 0x1B4 mode 2): depth and speed in script lengths (x 3.1605 + 0.5, ints): 100
+// -> 316 over the volume's bottom, 10 -> 32 units per 30 Hz frame; the surface moves there (0x6C10D0 WaterVolume_Process), GetDepth reads
 // it back x 0.3164, and a save carries the moving level on bit for bit.
 TEST(GameReal, ScriptedWaterLevelMoves) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -7289,7 +7289,7 @@ TEST(GameReal, TemplePerchTurnsAndPillarTop) {
     EXPECT_EQ(s.state, State::Idle);
 }
 
-// Wall hug on l2_puzzleroom ledge 476 (a 88.5-139 deep shelf against a wall: tru.exe 0x74B920's test passes along
+// Wall hug on l2_puzzleroom ledge 476 (a 88.5-139 deep shelf against a wall: tru.exe 0x74B920 WallHug_ShelfClass's test passes along
 // most of it): walking along the shelf from just past its first end, bbeam_walk_turn180 turns her back to the wall
 // (Wall_Hug_Idle), Wall_Hug_Shimmy_Left (mirrored the other way) carries her along it, its end walks her off. The
 // floor before that end lies under an overhang 293.5 over it (faces 12686 / 12687, out to x -14303.9): no room for
@@ -7506,7 +7506,7 @@ TEST(GameReal, WallHugSideAndTwistJumpsByTheirQueries) {
     }
 }
 
-// Drop to water (chart T2069 -> S1270 Wall_Hug_Drop_to_Water; tru.exe 0x7420D0: the ray from 15 over her root and
+// Drop to water (chart T2069 -> S1270 Wall_Hug_Drop_to_Water; tru.exe 0x7420D0 Player_WallHugWaterBelow: the ray from 15 over her root and
 // 47.41 in front of it down 632.11 must meet water first): over a lip with water 300 below she drops in; where the
 // ray meets the shelf's floor the drop does nothing.
 TEST(GameReal, WallHugDropToWater) {
@@ -7596,7 +7596,7 @@ TEST(GameReal, PoleTraversalIndependentOfRenderRate) {
     EXPECT_EQ(a.first.state, State::PoleHang);
 }
 
-// tru.exe 0x4E76A0: a joint limit's impact fires once, on the step that finds the joint at it after being inside, with
+// tru.exe 0x4E76A0 PhysicsJoint_UpdateLimits: a joint limit's impact fires once, on the step that finds the joint at it after being inside, with
 // the speed it came at; a joint created at a limit or resting there fires nothing more. Bodies the game moves sleep
 // 0.5 s after they stop [I].
 TEST(JointSound, LimitImpactAndWake) {
@@ -7753,7 +7753,7 @@ TEST(GameReal, ChapelRingThrowAndSwingMatchWine) {
     ASSERT_EQ(w.player().state().state, State::GrappleThrow);
     EXPECT_NE(w.player().hookAt(), w.player().state().grappleAnchor) << "the hook is still in her hand";
     int held = 1;
-    bool recoil = false, grid = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 -> 0x6F1030, 0.4 s)
+    bool recoil = false, grid = false; // the hook leaving her hand plays reaction_grapple_fire_recoil (0x6C85C0 Grapple_LaunchHook -> 0x6F1030 Instance_PlaySecondaryAnimRequest, 0.4 s)
     for (; held < 60 && w.player().state().state == State::GrappleThrow; ++held) {
         w.tick({});
         const auto u = w.player().grappleUpper();
@@ -8017,7 +8017,7 @@ bool rebound(game::World& w, float* maxStep = nullptr) {
 
 // A jump at a wall plants her feet on it 110 out, facing it, at the height she reached; each jump press there leaps
 // back off it to the wall behind, higher: from wall to wall 700 apart (the holds 480) the jump back (46.81 out + 77.27
-// up a 30 Hz frame) is caught when the far wall comes inside 3 frames of its launch speed (271: tru.exe 0x758DD0),
+// up a 30 Hz frame) is caught when the far wall comes inside 3 frames of its launch speed (271: tru.exe 0x758DD0 WallJump_PredictPelvisPos),
 // 7.0 frames and 400.6 up. No step of it is a teleport.
 TEST(Game, ChimneyJumpGainsHeightEachRebound) {
     auto w = makeWorld(shaftMesh(), {0, 0, 0});
@@ -8128,7 +8128,7 @@ TEST(Game, ChimneyJumpTopsOutOntoLedge) {
     EXPECT_NEAR(hands.z, 1500, 0.01f);
 }
 
-// A wall face tru.exe's test refuses (terrain client flag 0x80, 0x5D3BA0) is no wall to jump off: she never holds on.
+// A wall face tru.exe's test refuses (terrain client flag 0x80, 0x5D3BA0 WallJump_FaceIsWall) is no wall to jump off: she never holds on.
 TEST(Game, ChimneyJumpRefusesFlaggedWall) {
     CollisionMesh m = shaftMesh();
     for (auto& f : m.faces) f.clientFlags |= 0x80;
@@ -8137,7 +8137,7 @@ TEST(Game, ChimneyJumpRefusesFlaggedWall) {
     EXPECT_NE(w->player().state().state, State::WallJump);
 }
 
-// tru.exe 0x7594C0 refuses the wall jump while the jump query in effect carries flag 0x80 (+0x2C): the standing jump's
+// tru.exe 0x7594C0 WallJump_Probe refuses the wall jump while the jump query in effect carries flag 0x80 (+0x2C): the standing jump's
 // q2 does. Under Wine a standing jump 111 from an unflagged wall (l2_junglehub, column A) is a plain jump, apex 201.6.
 TEST(Game, ChimneyJumpNotFromAStandingJump) {
     auto w = makeWorld(shaftMesh(), {290, 0, 0}); // 110 from wall A, facing it
@@ -8344,7 +8344,7 @@ Actions held(bool drop, bool jump = false, bool aim = false) {
 }
 } // namespace
 
-// Scuba (tru.exe 0x6EEF50 / 0x755230 / 0x7572F0): with the tanks in use the breath does not drain under water and the
+// Scuba (tru.exe 0x6EEF50 Player_IsScubaInUse / 0x755230 Player_UpdateBreathUnderwater / 0x7572F0 Player_SwimUpdate): with the tanks in use the breath does not drain under water and the
 // breath meter stays away; without them it drains and the meter takes the adrenaline meter's place while she is under.
 TEST(Game, SwimScubaKeepsTheBreath) {
     auto w = makeWorld(poolMesh(), {1000, 0, 400});
@@ -8426,7 +8426,7 @@ TEST(Game, SwimFollowsTheCameraPitchUnderWater) {
     for (int i = 0; i < 40; ++i) w->tick(down);
     float z = s.pos.z;
     for (int i = 0; i < 30; ++i) w->tick(forward());
-    EXPECT_LT(s.pos.z, z - 100); // the velocity swings down after the pitch (0x755A00: a quarter a 30 Hz frame)
+    EXPECT_LT(s.pos.z, z - 100); // the velocity swings down after the pitch (0x755A00 PSCAF_AnalogLocomotionVelocity_Update: a quarter a 30 Hz frame)
     EXPECT_LT(s.pitch, -0.15f);
     for (int i = 0; i < 180; ++i) w->tick(down); // well under again
     Actions up = forward();
@@ -8683,7 +8683,7 @@ TEST(GameReal, SeafloorScubaSwimKeepsTheBreath) {
 
 // l2_cliffclimb (Coastal Thailand, lara_jungle_a: no tanks): under the river she holds her breath 4000 frames; from then
 // the meter asks for 10 % of her health every 20 frames, every other one of which falls in the health's 30-frame
-// invulnerability window (0x6F5030), so she loses 10 % every 40 frames and drowns (death_drown) 146 s after going under.
+// invulnerability window (0x6F5030 PLAYER_TakeDamage), so she loses 10 % every 40 frames and drowns (death_drown) 146 s after going under.
 TEST(GameReal, ThailandDiveDrownsAtTheBreathTime) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -8995,7 +8995,7 @@ TEST(GameReal, ScriptedWaterLevelCarriesLara) {
 // nothing to it (its section takes no damage). A save carries the sensors on.
 // tru.exe (Wine 2026-11-20, openunderworld-work/Hazards11-wine/ref/h3-jelly.txt, Lara held in the spot below): the first
 // sting at each of three entries (26 ms / one sample), then every 1.981 .. 2.018 s (mean 1.998 s): `WAIT 2.0` adds to
-// the thread timer (0x57CE50 case 0x7F, update 0x57E970), so the stings keep a 2.0 s average, 120 ticks, not 121.
+// the thread timer (0x57CE50 ScriptExec_Interpret case 0x7F, update 0x57E970 cdc::ScriptExec::Update), so the stings keep a 2.0 s average, 120 ticks, not 121.
 TEST(GameReal, JellyfishStingOnTouch) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -9380,7 +9380,7 @@ TEST(GameReal, FuelTankExplosionHurtsLaraAndAMercenary) {
     EXPECT_TRUE(w.removedObjects().contains(1604));
 }
 
-// Input timing (game::ButtonTime, tru.exe 0x7607C0): pressed / released for one tick, the time since the change, a
+// Input timing (game::ButtonTime, tru.exe 0x7607C0 ChartCond_ButtonTimeCompare): pressed / released for one tick, the time since the change, a
 // hold counted as long past Lara data +0x6E2 = 15 frames (0.5 s), and the press kept for Tuning::pressBuffer.
 TEST(Game, ButtonTimingLayer) {
     CollisionMesh m;
@@ -9517,7 +9517,7 @@ int tickUntil(game::World& w, int max, const Actions& a, auto done) {
 }
 } // namespace
 
-// The saving grab (tru.exe 0x74FDF0 / chart S528): a ledge that hangs her root more than 1280.03 (the fall states' air
+// The saving grab (tru.exe 0x74FDF0 Player_CheckBadAttach / chart S528): a ledge that hangs her root more than 1280.03 (the fall states' air
 // grab q44) below where the fall began is a bad attach, a shorter fall a firm hang whatever the speed. She hangs on for
 // the difficulty's time (PLAYER TAILORING: 90 / 50 / 15 frames), then falls; the Interact press pulls her up; Jump does
 // nothing; Crouch lets go. Interact held since before the catch is no press.
@@ -9790,7 +9790,7 @@ TEST(GameReal, PillarCaughtAfterALongFallIsASavingGrab) {
 // The push law against tru.exe (Wine trace of block 6504, openunderworld-work/gameplaygoal/pushblocks/wine2.txt trial a;
 // docs/GAMEPLAY.md "Push and pull objects"): Lara 300 from the block's centre, facing it along its 201 degree axis,
 // Interact held; with the stick forward she and the block gain speed steadily, 231 units in 1.47 s (the original then
-// meets the wall); pulling back from rest 477 units in 2.18 s. Ours within 10 %: the impulse bound of 0x73F390 on the
+// meets the wall); pulling back from rest 477 units in 2.18 s. Ours within 10 %: the impulse bound of 0x73F390 PushPull_ApplyProxyImpulse on the
 // proxy's mass, velocities per 30 Hz frame: 212 units/s^2.
 TEST(GameReal, PushBlockGainsSpeedAsTheOriginal) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -9824,8 +9824,8 @@ TEST(GameReal, PushBlockGainsSpeedAsTheOriginal) {
 
 // The prologue's chest (l3_bedroom_hall 4363) gripped and pushed with Interact held, let go with it. Her grip survives the chest
 // settling down under it (a chest that rested 25 up, as one left tilted on a ledge by an earlier push: it dropped to the floor
-// when her push began and the grip was let go at once, the user's "grabs for a moment" 0.64.0): tru.exe's MustDetach (0x73F900) tests
-// the grip anchor's velocity upward only (0x73F9C3), never a fall.
+// when her push began and the grip was let go at once, the user's "grabs for a moment" 0.64.0): tru.exe's MustDetach (0x73F900 PlayerSC_PushPull_MustDetach) tests
+// the grip anchor's velocity upward only (0x73F9C3 (in PlayerSC_PushPull_MustDetach)), never a fall.
 TEST(GameReal, GrippedChestSettlingDownDoesNotLetGo) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -9862,10 +9862,10 @@ TEST(GameReal, GrippedChestSettlingDownDoesNotLetGo) {
 }
 
 // Thor's gauntlets (docs/GAMEPLAY.md "Thor's gauntlets"), the rules without game data: a push / pull record naming gear
-// admits Lara only while she carries it (tru.exe 0x6F3BB0); her push on a heavy slider is refused while its joint
+// admits Lara only while she carries it (tru.exe 0x6F3BB0 Player_FindCarriedObject); her push on a heavy slider is refused while its joint
 // motor brakes harder than her strength pushes; once the mechanism's script has raised her pull strength and freed it
 // it gains speed toward min(23.704 s, 2054.36 s / (0.125 m)) units a 30 Hz frame by her impulse bound a step, the
-// proxy's share (0x74AC00 / 0x73F390; the units as the Wine trace of push block 6504 fits them, docs/GAMEPLAY.md
+// proxy's share (0x74AC00 PushPull_StateUpdate / 0x73F390 PushPull_ApplyProxyImpulse; the units as the Wine trace of push block 6504 fits them, docs/GAMEPLAY.md
 // "Push and pull objects"); the stick's four ways.
 TEST(Game, ThorGauntletsMoveHeavyObjects) {
     const std::string gear[] = {"g_gauntletleft"}, pole = "ca_pt_pole_a", gauntlet = "g_gauntletleft";
@@ -10714,7 +10714,7 @@ TEST(Game, MovingMarkupLedgeOnSlider) {
     for (int i = 0; i < 60; ++i) slide(right);
     EXPECT_EQ(s.state, State::Shimmy);
     EXPECT_NEAR((s.pos.y - v.y * t) - y0, -9.8f * 30, 25.0f);
-    // a drop: she falls with the slider's velocity (tru.exe 0x714630: hers + her frame's)
+    // a drop: she falls with the slider's velocity (tru.exe 0x714630 Player_GetVelocityWithCarrier: hers + her frame's)
     Actions drop;
     drop.drop = true;
     slide(drop);
@@ -10761,7 +10761,7 @@ TEST(Game, MovingMarkupJumpOffInheritsVelocity) {
     EXPECT_LT(glm::length((moving - still) - vec3(0, 300, 0)), 1.0f) << "plus the slider's";
 }
 
-// tru.exe 0x6FC6B0 (MUD 0x40000000, the class test 21): the way in, flattened, against the ledge's outward normal, dot
+// tru.exe 0x6FC6B0 Markup_TestApproachSide (MUD 0x40000000, the class test 21): the way in, flattened, against the ledge's outward normal, dot
 // at most 0.2618, or 0.5236 when the ledge's owner moves at the attach point faster than 3.1605 units per 30 Hz frame
 // (candidate +0x80, 0x6FCAD2..0x6FCAE4). A standing jump (q2: straight up, so the way in is the way to the hit) from
 // behind the line past the ledge's end: at a dot of 0.41 / 0.31 a still ledge is refused and one sliding along its
@@ -11063,7 +11063,7 @@ TEST(GameReal, MovingMarkupCogWheelByInput) {
 
 // l2_junglehub, the ramp series measured in tru.exe under Wine (gameplaygoal/slope/session.sh: Lara put on the
 // centroid of one large open face per client-flag value and normal-z bin, left alone): by tru.exe's ground check
-// 0x5DCE20 she stands on unflagged faces down to cos 52 deg = 0.6157 and on 0x20-flagged ones at any slope, and
+// 0x5DCE20 Instance_GroundCheck she stands on unflagged faces down to cos 52 deg = 0.6157 and on 0x20-flagged ones at any slope, and
 // slides on 0x0004 faces from there to cos 28 deg = 0.8829.
 TEST(GameReal, SlopeJunglehubRampSeries) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -11453,7 +11453,7 @@ void expectNear(glm::vec3 a, glm::vec3 b, float eps) {
 } // namespace
 
 // lara.drm object data +0x5C8 / +0x5CC: the 30 limb-lock records tru.exe builds its GenericLimbLockControllers from
-// (0x6EFDA0 -> 0x445160), and the head look-at numbers 0x6FD080 reads.
+// (0x6EFDA0 Player_SetupLimbLocks -> 0x445160 cdc::GenericLimbLockController::GenericLimbLockController), and the head look-at numbers 0x6FD080 Lara_HeadLookAt reads.
 TEST(GameReal, IkTuningDecodesTheLimbLocks) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -11680,7 +11680,7 @@ TEST(GameReal, IkPassesAreCheap) {
     EXPECT_LT(hands, 1.0);
 }
 
-// The foot locks' gate (tru.exe 0x6EFD60: an instance under her feet): on the unit's terrain World runs no foot pass,
+// The foot locks' gate (tru.exe 0x6EFD60 Player_FootLocksAllowed: an instance under her feet): on the unit's terrain World runs no foot pass,
 // level or sloped; without a ledge or a target the other passes stay off too. (The object-floor side needs a placed
 // object: self-test ik_feet, l1_baldrs_tomb's press plate.)
 TEST(Game, IkPassesStayOffOnTerrain) {
@@ -11709,7 +11709,7 @@ TEST(Game, IkPassesStayOffOnTerrain) {
 // l7_helheim01, rune symbol 8995 (ar_uo_rune_wall_switch_d, an uber object) on the entrance frame's west pillar, 480
 // over the ledge. Its section offers one kind-8 "use" record in state 1 [O data: cylinder r 553.1, 632.1 high, centred
 // 158 under the symbol, cone 95 degrees about its facing]: Interact inside it starts the transition 1 -> 0 (trigger 20
-// with the record's kind, tru.exe 0x701310 -> 0x6D5AC0). The old reach rule (origin within 250 of her feet in height)
+// with the record's kind, tru.exe 0x701310 Instance_PushPullGrab -> 0x6D5AC0 UberObject_MessageDispatch). The old reach rule (origin within 250 of her feet in height)
 // never used it.
 TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -11735,7 +11735,7 @@ TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
         press(h.w);
         EXPECT_EQ(state(h.w), 0) << "used from the ledge in front of it";
         // in range and facing it: the use at once (its own clip), her last stretch the slide onto its record's stand
-        // point (pose type 3 at the section's marker 10, as the wall switches, 0x703B50); before, she stayed where she was
+        // point (pose type 3 at the section's marker 10, as the wall switches, 0x703B50 Engagement_ComputeSwitchUsePose_guess); before, she stayed where she was
         EXPECT_EQ(firstClip, "use:4129");
         EXPECT_GT(moved, 5.0f) << "onto the stand point";
         std::printf("rune symbol: slid %.1f\n", moved);
@@ -11749,8 +11749,8 @@ TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
 }
 
 // The pit at the foot of the l7_yggdrasil halls' slide: water volume 8742's script sends its volume message 0x30
-// (6000, 30) once a second (`modifiable` 1, tru.exe 0x4A59F0 -> 0x6AC340: water record +0xBA / +0xBC), and the volume
-// hits every instance it holds with that amount each frame (0x6AD070): eitr. Before, she trod water there unharmed.
+// (6000, 30) once a second (`modifiable` 1, tru.exe 0x4A59F0 Modifiable_PostMessage30 -> 0x6AC340 WaterVolume_HandleMessage: water record +0xBA / +0xBC), and the volume
+// hits every instance it holds with that amount each frame (0x6AD070 WaterVolume_UpdateContents): eitr. Before, she trod water there unharmed.
 TEST(GameReal, EitrPitKillsInTheYggdrasilHall) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     HazardWorld h("l7_yggdrasil_hall02", game::Spawn{{-4740.8f, -2597.7f, -2100}, 0.0f}); // 200 over the surface
@@ -12261,7 +12261,7 @@ TEST(GameReal, ClimbPoseDiceHoldStances) {
 
 // Ground and air clips (ng_*) start at start - blend, as the original does; see clipBlend.
 TEST(Game, GroundClipsStartAtStartMinusBlendUncut) {
-    // tru.exe 0x4428A0 / 0x441FB0: Lara's layer starts every request at (start - blend) frames, a negative time held at frame 0
+    // tru.exe 0x4428A0 AnimLayer_PlayPattern / 0x441FB0 AnimLayer_StartClip: Lara's layer starts every request at (start - blend) frames, a negative time held at frame 0
     // (Wine anim traces: pattern 678 start 1 / blend 2 -> -1 frame, 46 start 1 / blend 5 -> -4, 726 1 / 2 -> -1, 10 1 / 3 -> -2)
     const auto frames = [](const char* n) { return game::clipBlend("ng_run", n).startSeconds * 30.0; };
     EXPECT_NEAR(frames("ng_running_jump_forwards"), -1, 1e-6);

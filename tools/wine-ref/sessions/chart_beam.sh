@@ -8,7 +8,7 @@
 # Per tick ANIM (playing pattern + queue), CAMDUMP (sweep), the stick record +0x8 / +0x18, the main layer L +0xF4 /
 # +0xF8 (raw: +0xF6 sub-layer count, +0xF9 blend type, +0xF4 & 0x20 mirror), +0x8C / +0x90 / +0x94, weights
 # *(L+0x84)[0..5], channel 0 *(L+0x80) +0x28 time / +0x50 rate; the chart agent A = *(playerData+0xF10) (ChartB: the
-# beam controller 0x743900 runs on A+0x358): +0x28 heading target, +0x358 beam heading, +0x35C beam angle, +0x3A0 lean,
+# beam controller 0x743900 BeamController_BalanceSteer runs on A+0x358): +0x28 heading target, +0x358 beam heading, +0x35C beam angle, +0x3A0 lean,
 # +0x3A4 walk amount, +0x3A8 target - beam angle, +0x3B4 held stick heading; player data +0xC94 / +0xC98 / +0xED0.
 # Usage (session dir exported, see chart_lib.sh): sessions/chart_beam.sh [sweep]
 WREF_SRC=$(cd "$(dirname "$0")/.." && pwd); . "$WREF_SRC/env.sh"; wref_private_prefix

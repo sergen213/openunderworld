@@ -684,7 +684,7 @@ TEST(Anim, TwoBoneIkOutOfReachStretchesTowardsTheTargetAndWeightsPartWay) {
     EXPECT_FALSE(anim::solveTwoBone(sk, local, world, 1, from));
 }
 
-// tru.exe 0x437BA0: the anim layer's sub-layer weights by blend type (+0xF9) over +0x8C (x) / +0x90 (y).
+// tru.exe 0x437BA0 AnimLayer_ComputeBlendWeights: the anim layer's sub-layer weights by blend type (+0xF9) over +0x8C (x) / +0x90 (y).
 TEST(Anim, LayerBlendWeightsMatchTheOriginal) {
     const auto near = [](const std::vector<float>& a, const std::vector<float>& b) {
         ASSERT_EQ(a.size(), b.size());
@@ -710,7 +710,7 @@ TEST(Anim, LayerBlendWeightsMatchTheOriginal) {
     near(anim::layerBlendWeights(10, 0.5f, 0.75f, 9), {0, 0, 0, 0, 0.25f, 0.25f, 0, 0.25f, 0.25f});
     near(anim::layerBlendWeights(11, 0.75f, 0.5f, 4), {0, 0.25f, 0.25f, 0.5f});
     near(anim::layerBlendWeights(11, -1, 0.5f, 4), {0.5f, 0, 0, 0.5f});
-    // Lara's callback types (0x7162C0): 21 = 6, 22 = 5, 23 = 0x6EAAA0 (3 x 3), 30 = 0x7055F0 (3 x 2 x 2)
+    // Lara's callback types (0x7162C0 PlayerAnim_BlendWeightsCallback): 21 = 6, 22 = 5, 23 = 0x6EAAA0 PlayerAnim_BlendWeights_Grid3x3 (3 x 3), 30 = 0x7055F0 AnimBlend_Box3x2x2Weights (3 x 2 x 2)
     near(anim::layerBlendWeights(21, -0.25f, 0, 3), anim::layerBlendWeights(6, -0.25f, 0, 3));
     near(anim::layerBlendWeights(22, 0.5f, 0.25f, 6), anim::layerBlendWeights(5, 0.5f, 0.25f, 6));
     near(anim::layerBlendWeights(23, 0, 0, 9), {0, 0, 0, 0, 1, 0, 0, 0, 0}); // the beam walk R192: bbeam_walk

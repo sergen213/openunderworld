@@ -1,9 +1,9 @@
 #!/bin/sh
 # camhook.sh install | log
-# install: detour CameraManager 0x5E8210 (the camera mode request: ecx = camera, arg1 = mode) into a code cave that
+# install: detour CameraManager 0x5E8210 CameraManager_RequestMode (the camera mode request: ecx = camera, arg1 = mode) into a code cave that
 #   records (mode, caller) of every request whose mode differs from the current one (+0x58) in a 64-entry ring
 #   (cave +0x100 = index, cave +0x200 = 8-byte entries), then runs the two overwritten instructions
-#   (push esi; mov esi,[esp+8]) and jumps back to 0x5E8215. The cave address is kept in $OU_WREF_DIR/camcave.txt.
+#   (push esi; mov esi,[esp+8]) and jumps back to 0x5E8215 (in CameraManager_RequestMode). The cave address is kept in $OU_WREF_DIR/camcave.txt.
 # log: print the ring as mode@caller, oldest slot first (the ring wraps after 64 requests).
 WREF_SRC=$(cd "$(dirname "$0")" && pwd); . "$WREF_SRC/env.sh"; wref_private_prefix
 W="$WREF_SRC/w.sh"

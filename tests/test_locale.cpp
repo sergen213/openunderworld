@@ -158,7 +158,7 @@ TEST(MovieSchema, ParsesTimedCuesPerLanguage) {
     EXPECT_TRUE(parseMovieSchema(sch, Language::German).empty());
 }
 
-// TEXT.md "Validation": the .sch reader is lenient like 0x4A0720 / 0x4A0910 and never throws. Lines without a quote
+// TEXT.md "Validation": the .sch reader is lenient like 0x4A0720 MovieSubtitles_Load / 0x4A0910 MovieSubtitle_Update and never throws. Lines without a quote
 // pair are skipped (the next matching line is used); a bad or unclosed time marker reads as 0 / the rest of the text;
 // a trailing backslash is kept; empty input gives no cues.
 TEST(MovieSchema, MalformedLinesAreSkippedNotFatal) {

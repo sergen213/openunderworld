@@ -46,10 +46,10 @@ Tags: **[OBS]** seen in decompile, **[INF]** inference, **[?]** unknown.
 | 0x4F3540 JointSoundManager::Update | collision/physics pair list swap + qsort | double-buffered arrays swapped each frame [OBS] | low |
 | 0x709D10 Wetness_UpdateFrame | player-related per-frame update with `timeMult` | reads player instance `0xE7F094` g_PlayerInstance [OBS] | low |
 | 0x5904D0 Sound_DrainPendingQueue_guess, 0x5954D0 Sound_Update | sound / stream updaters | `MainG2_PlatformUpdate` passes `timeMultUnscaled/30` s [OBS] | low |
-| 0x5790B0 | per-frame updater taking `timeMult/30` [?] | `MainG2_PlatformUpdate` [OBS] | — |
+| 0x5790B0 ScriptManager::Update | per-frame updater taking `timeMult/30` [?] | `MainG2_PlatformUpdate` [OBS] | — |
 | 0x4825E0 Input_PollControllerConnections | input/device poll using `GetTickCount` | called every frame from `MainG2_PlatformUpdate` [OBS] | low |
 | 0x4869F0 Stopwatch_ReadAndReset / 0x4885F0 | QPC stopwatch + a profiler/sampler using it | QPC accumulate pattern [OBS]; role [?] | low |
-| 0x472990 | `ArchiveFileSystem_SetSpecMask` (vftable slot 4) | stores this+8, the mask tested by `FindEntry` [OBS]; no direct callers | medium |
+| 0x472990 ArchiveFileSystem::SetSpecMask | `ArchiveFileSystem_SetSpecMask` (vftable slot 4) | stores this+8, the mask tested by `FindEntry` [OBS]; no direct callers | medium |
 | 0x5033E0 cdc::PCNGAPrimitive::Draw | third `PCStreamDecl_CreateFromVertexDecl` caller (particles/immediate draw?) [?] | xref [OBS] | low |
 | 0x8AB798 g_GameLoopCountdownSeconds | countdown in seconds decremented in `GAMELOOP_UpdateTime` while playing; at ≤0 sets `gameTracker+0xBB = 10` | [OBS]; role [?] (timed sequence / game-over timer) | low |
 | DRM section header +0x10 | language/spec mask | position matches other cdc games [INF]; not read in the parts of the loader traced so far | low |
@@ -60,7 +60,7 @@ Tags: **[OBS]** seen in decompile, **[INF]** inference, **[?]** unknown.
 ```
 tools/ghidra/analyze.sh [--exports-only] [--decompile-all]   # applies names, writes exports
 tools/ghidra/decompile.sh -o DIR 0x5da230 GAMELOOP_UpdateTime @list.txt
-tools/ghidra/xrefs.sh 0xe7f188 QueryPerformanceCounter "str:Unable to open"
+tools/ghidra/xrefs.sh 0xe7f188 gameTracker_timeMult QueryPerformanceCounter "str:Unable to open"
 ```
 
 * Wrap these in `systemd-run --user --scope -q -p MemoryMax=6G -- …` and run only one Ghidra JVM at a time. The default heap is `GHIDRA_HEADLESS_MAXMEM=4G`.

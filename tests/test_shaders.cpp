@@ -320,7 +320,7 @@ TEST(Sm3Real, CharacterProgramsCompile) {
 
 // Light probes (formats::sampleIrradiance, LEVELS.md "Irradiance volume") at l1_kraken_entrance's snake head 751 and
 // press plate 752 match tru.exe: their SceneEntity irradiance caches (+0x13C: bounding centre +0x10, raw SH +0x60, region
-// tint +0x20, scale +0x34, L00 offset +0x30) read under Wine, and the IrradianceState Base hooked at 0x5043D0 (~0.095,
+// tint +0x20, scale +0x34, L00 offset +0x30) read under Wine, and the IrradianceState Base hooked at 0x5043D0 PCRenderDevice_SetIrradianceState (~0.095,
 // 0.098, 0.143).
 TEST(OriginalShading, KrakenHeadIrradianceMatchesOriginal) {
     const char* g = std::getenv("OU_GAME_DIR");
@@ -428,7 +428,7 @@ TEST(OriginalShading, LightTableAndSets) {
     EXPECT_EQ(render::original::lightSet(env, {5000, 0, 0}, 10).packed[0], ~0u);
 }
 
-// Spot cookie rows (0x50B910): a point on the cone axis maps to the cookie centre, the cone edge at the light to
+// Spot cookie rows (0x50B910 PCRenderLight_BuildRegisters): a point on the cone axis maps to the cookie centre, the cone edge at the light to
 // 0.5 ± 0.5 · radius / (radius + apex); the layer is the cookie's index in the backend's table.
 TEST(OriginalShading, SpotCookieProjection) {
     scene::Environment env;
@@ -455,7 +455,7 @@ TEST(OriginalShading, SpotCookieProjection) {
     EXPECT_FLOAT_EQ(f.lights[8][0], -1.f);
 }
 
-// tru.exe light slots (0x504CC0 / 0x5042B0): cookie spots 0-1, shadow casters next (3 special at most), plain lights
+// tru.exe light slots (0x504CC0 PCRenderLight_BuildSpecialLightSet / 0x5042B0 PCRender_AssignLightSlots): cookie spots 0-1, shadow casters next (3 special at most), plain lights
 // 3-5, a 4th plain light in a free special slot, later lights dropped; scene order decides.
 TEST(OriginalShading, LightSetGroups) {
     scene::Environment env;
@@ -479,8 +479,8 @@ TEST(OriginalShading, LightSetGroups) {
 }
 
 // Lara at the l3_main_bedroom start, read in tru.exe under Wine (2026-11-06): the entity's light list at the SetLights
-// call (0x55FDF0) holds the corridor's two cold point lights and the shadow-casting torch spot (tru.exe world = ours +
-// (9623, 331, -2978)); 0x5042B0 puts the spot in slot 0 and the points in slots 3 and 4.
+// call (0x55FDF0 (in RenderEntity_SetupLights)) holds the corridor's two cold point lights and the shadow-casting torch spot (tru.exe world = ours +
+// (9623, 331, -2978)); 0x5042B0 PCRender_AssignLightSlots puts the spot in slot 0 and the points in slots 3 and 4.
 TEST(OriginalShading, BedroomLightSetMatchesOriginal) {
     const char* g = std::getenv("OU_GAME_DIR");
     if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -509,7 +509,7 @@ TEST(OriginalShading, BedroomLightSetMatchesOriginal) {
     EXPECT_EQ(slot(5), 0xFF);
 }
 
-// Light switch by camera distance (tru.exe 0x5CC190 -> SceneLight::SetEnabled 0x5740C0; LEVELS.md "Lights"). Wine,
+// Light switch by camera distance (tru.exe 0x5CC190 SceneLight_UpdateDistanceSwitch -> SceneLight::SetEnabled 0x5740C0 SceneLight_SetEnabled; LEVELS.md "Lights"). Wine,
 // l3_main_bedroom start (openunderworld-work/tlp/hook5.py, 2026-11-06): with the camera at tru.exe (5358, 7553,
 // -2422) every frame switches lights 8, 13, 14, 15 and 17 off and the other 13 on.
 TEST(OriginalShading, BedroomLightsSwitchByCameraDistance) {
@@ -531,7 +531,7 @@ TEST(OriginalShading, BedroomLightsSwitchByCameraDistance) {
     for (int k = 0; k < 6; ++k) EXPECT_NE(int(s.packed[k >> 2] >> (8 * (k & 3)) & 0xFF), 8);
 }
 
-// tru.exe's PSSM (0x50CCB0) at the l2_junglehub start, read under Wine (openunderworld-work/tlp/hook4.py + dump4.py,
+// tru.exe's PSSM (0x50CCB0 PCRenderLight_RenderPssmShadows) at the l2_junglehub start, read under Wine (openunderworld-work/tlp/hook4.py + dump4.py,
 // 2026-11-06): the camera context (tru.exe frame: position, forward, 45 deg, 1.7778, near 16, far 105585.445) and the
 // registers the device got: VS c81-c84 WorldToPSSM0, PS c80-c85 PSSMToMap, c96 PSSMDistances. The sun's rows were its
 // PCRenderLight matrix; the unit's render settings give the split fractions.
@@ -548,7 +548,7 @@ TEST(OriginalShading, PssmSplitsMatchOriginal) {
     EXPECT_LT(glm::distance(glm::make_vec3(env.sunDirection), Z), 1e-4f);
     EXPECT_NEAR(env.shadowBias[0], 1.52587891e-5f, 1e-10f);
     EXPECT_NEAR(env.shadowBias[1], 2.2f, 1e-6f);
-    // The unit's own split fractions (render settings +0x28..); tru.exe blends them with l2_cliffhall_b's by 0x5C7CA0
+    // The unit's own split fractions (render settings +0x28..); tru.exe blends them with l2_cliffhall_b's by 0x5C7CA0 Unit_BlendNeighbourLooks
     // (tracker weights 0.6815 / 0.3185 there, RENDERING.md "Neighbour units"), so the fitting below gets the fractions it used.
     EXPECT_NEAR(env.pssmSplits[0], 0.02622f, 1e-6f);
     EXPECT_NEAR(env.pssmSplits[2], 0.14847f, 1e-6f);
@@ -591,7 +591,7 @@ TEST(OriginalShading, PssmSplitsMatchOriginal) {
     EXPECT_LT(q.z, 1);
 }
 
-// Terrain lights per node-tree leaf (tru.exe 0x56ABF0 / 0x55DC20 masks, drawn by 0x511810). Wine, l3_main_bedroom
+// Terrain lights per node-tree leaf (tru.exe 0x56ABF0 Terrain_BuildLeafLightMasks / 0x55DC20 TerrainTree_MarkLeafLightMask masks, drawn by 0x511810 PCRenderTerrain_DrawColourPass). Wine, l3_main_bedroom
 // start (openunderworld-work/tlp/dump3.py, 2026-11-06): each leaf took the cell lights whose sphere reaches its box; on top of that tru.exe
 // left out lights not seen this frame (L1, L11: SceneLight +0x2CA = 0), which we keep (they only free slots).
 TEST(OriginalShading, TerrainLeafLightsMatchOriginal) {

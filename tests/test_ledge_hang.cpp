@@ -103,7 +103,7 @@ TEST(LedgeHangReal, ChainedHustlePicksRandomlyAndRepeats) {
     EXPECT_GT(std::count(runs[0].begin(), runs[0].end(), "ledgeb_right_hustle2"), 0);
 }
 
-// l3_chapel's scaffold loop 1009 has no wall under it: tru.exe's free hang (0x74F480 finds no wall, ledgeu_idle 990, ledgeu_right, no hang jump).
+// l3_chapel's scaffold loop 1009 has no wall under it: tru.exe's free hang (0x74F480 Ledge_ProbeBraceWall finds no wall, ledgeu_idle 990, ledgeu_right, no hang jump).
 TEST(LedgeHangReal, FreeHangPlaysTheLedgeuSet) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());

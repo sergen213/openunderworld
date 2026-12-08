@@ -115,7 +115,7 @@ TEST(Physics, MassPropsBoxMatchesExeFormula) {
     const auto m = physics::massProps(o);
     EXPECT_FLOAT_EQ(m.mass, 12);
     EXPECT_EQ(m.com, vec3(0, 0, 50));
-    // 0x4E9100: sides clamped to >= 0.2 * longest (x: 10 -> 40).
+    // 0x4E9100 MassProps_SetBoxInertia: sides clamped to >= 0.2 * longest (x: 10 -> 40).
     EXPECT_FLOAT_EQ(m.inertia[0][0], 12 * (100.f * 100 + 200 * 200) / 12);
     EXPECT_FLOAT_EQ(m.inertia[1][1], 12 * (40.f * 40 + 200 * 200) / 12);
     EXPECT_FLOAT_EQ(m.inertia[2][2], 12 * (40.f * 40 + 100 * 100) / 12);
@@ -249,7 +249,7 @@ TEST(PhysicsRealData, BallcourtLeverObject) {
     EXPECT_NEAR(physics::massProps(o).mass, 50.0f, 1e-4f);
 }
 
-// The gameplay camera collides only with objects whose oflags have bit 0x02 (tru.exe 0x5E94C0): the Thor slide door
+// The gameplay camera collides only with objects whose oflags have bit 0x02 (tru.exe 0x5E94C0 CameraCollider_QueryObjects): the Thor slide door
 // does, a pole does not (its shape lacks kCameraObjectMask, so camera queries pass through it).
 TEST(PhysicsRealData, CameraCollidesOnlyWithFlaggedObjects) {
     const auto* bf = bigfile();
@@ -260,7 +260,7 @@ TEST(PhysicsRealData, CameraCollidesOnlyWithFlaggedObjects) {
             if (const auto shape = physics::solidShape(o, s)) return int(shape->faces[0].mask);
         return -1;
     };
-    // Both also have oflags bit 0x08, so they block the targeting line of sight (kSightObjectMask, tru.exe 0x713090).
+    // Both also have oflags bit 0x08, so they block the targeting line of sight (kSightObjectMask, tru.exe 0x713090 Targeting_CastSightRay).
     EXPECT_EQ(mask("ar_ei_thor_slide_door"), physics::kObjectMask | physics::kCameraObjectMask | physics::kSightObjectMask);
     EXPECT_EQ(mask("ar_pt_pole_a"), physics::kObjectMask | physics::kSightObjectMask);
     EXPECT_EQ(physics::kSightObjectMask & collision::kSightMask, physics::kSightObjectMask);
@@ -718,7 +718,7 @@ TEST(Physics, RagdollFallsDownAStepJointsHoldAndSaves) {
     EXPECT_FALSE(a.ragdoll(4));
 }
 
-// Scene::ragdollJoints (Lara's death-ragdoll joint sounds, tru.exe 0x4F2840 with lara.drm DTP 961): one entry per
+// Scene::ragdollJoints (Lara's death-ragdoll joint sounds, tru.exe 0x4F2840 JointSound_UpdateContact with lara.drm DTP 961): one entry per
 // jointed bone, the child's spin relative to its parent, and the limits acting when the chain folds on landing.
 TEST(Physics, RagdollJointsReportSpinAndLimitHits) {
     collision::CollisionMesh floor;
@@ -781,7 +781,7 @@ TEST(PhysicsRealData, PoacherRagdoll) {
     EXPECT_FALSE(physics::loadRagdoll(cdc::parseDrm(*bf->read("pc-w\\ca_rb_wall_hpole_door.drm"))));
 }
 
-// Buoyancy (Scene::setWater, tru.exe 0x6AD070 / 0x4DEE60, per primitive by its buoyancy percent): a 100-unit box of
+// Buoyancy (Scene::setWater, tru.exe 0x6AD070 WaterVolume_UpdateContents / 0x4DEE60 PhysPrimitive_ApplyBuoyancy, per primitive by its buoyancy percent): a 100-unit box of
 // 10 kg (220 kg/m^3) floats with 22 % of it under the surface; one of 100 kg (2200 kg/m^3) sinks to the floor, and so
 // does a light one whose primitive has no buoyancy percent (0: no buoyancy at all).
 TEST(Physics, LooseBodiesFloatOrSinkInWater) {
@@ -811,7 +811,7 @@ TEST(Physics, LooseBodiesFloatOrSinkInWater) {
     EXPECT_NEAR((*s.loose(3))[3].z, 0, 5) << "no buoyancy percent: sinks";
 }
 
-// A sphere afloat rides the waves under it (the plane at the surface + waves over each primitive's centre, 0x6AD070):
+// A sphere afloat rides the waves under it (the plane at the surface + waves over each primitive's centre, 0x6AD070 WaterVolume_UpdateContents):
 // half a 210-unit ball of 70 % buoyancy under a swell of 100 units heaves with it, a quarter period behind at most.
 TEST(Physics, FloatingSphereRidesTheWaves) {
     physics::ObjectPhysics ball;
@@ -839,7 +839,7 @@ TEST(Physics, FloatingSphereRidesTheWaves) {
 }
 
 // The switches' "use" record [O data]: class 6 without an engagement list keeps its default set in the physical record
-// itself (+0x70 {id -1, -> records, count}): one kind-8 record, a cylinder with a facing cone (tru.exe 0x6F3C60).
+// itself (+0x70 {id -1, -> records, count}): one kind-8 record, a cylinder with a facing cone (tru.exe 0x6F3C60 Engagement_TestRecord).
 TEST(PhysicsRealData, SwitchesCarryOneUseRecord) {
     const auto* bf = bigfile();
     if (!bf) GTEST_SKIP() << "OU_GAME_DIR not set";
@@ -901,7 +901,7 @@ TEST(PhysicsReal, SegmentQueriesMatchLevelCollision) {
                 std::chrono::duration<double, std::micro>(t2 - t1).count() / segs.size(), nj, nc, agree, segs.size());
 }
 
-// The grapple rope body (physics::stepRopeSwing, tru.exe 0x6A4570 / 0x699960): a 55 kg body on a rope joint under the
+// The grapple rope body (physics::stepRopeSwing, tru.exe 0x6A4570 Rope_CreateBody / 0x699960 RopeBend_CreateJoint): a 55 kg body on a rope joint under the
 // rope's 8.5 units / frame^2 swings as a pendulum of the rope's length (period 2 pi sqrt(L / g) at small amplitude), never
 // farther from the pivot than the rope, slack never pushed out, and the same inputs give the same tick bit for bit.
 TEST(Physics, RopeSwingIsARopePendulum) {

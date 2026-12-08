@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPAWN-free chart takes (Main, after the post-SPAWN carry, README "Carry after SPAWN"): Lara is born on a checkpoint at
 # a fresh load of its unit (the checkpoint_respawn.sh method: the checkpoint uid written into the player's level data
-# *0xC59264 +0x90 / +0x114 before and during `wmem goto`, 0x5D40C0 births her there), then reaches the target by
+# *0xC59264 g_GameState +0x90 / +0x114 before and during `wmem goto`, 0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint births her there), then reaches the target by
 # keys only, in closed loop (short key traces, her position read between them), with the camera pinned (CAMFOLLOW
 # moves only the camera) so Forward is a known world direction. No SPAWN, no RESET pin.
 #   pole: checkpoint 5786 (l4_traprooms, ours (14598.4, -23468.9, 6358.3) facing +y, the floor under pole 1336, tru z
@@ -62,7 +62,7 @@ json.dump(c, open(sys.argv[1], 'w'), indent=1)
 PY
         python3 "$CHART_PY" summary "$d/$n.tsv" | tee -a "$L" | cut -c1-400; }
     if [ "$1" = polecd ]; then
-        # ChartCD / ChartJ: tr_pole_drop_birth's jump again, CALLFN on 0x7234A0 (class test kind 13: [arg1] node, +8 hit
+        # ChartCD / ChartJ: tr_pole_drop_birth's jump again, CALLFN on 0x7234A0 ClassTest_HitTimeBelowThreshold (class test kind 13: [arg1] node, +8 hit
         # time, arg3 threshold, AL result) and the player data's markup-search fields; then the ids of the logged nodes
         n=tr_pole_drop_birth_cd
         CALLS=1 CALLFN=7234A0:1:R1 VARS=ac0:d:AC0,a64:d:A64,a68:d:A68:f,f77c:d:77C:f CAMFOLLOW=$CF OFFSET=$OFF "$W" chart trace 60 20:10:14 \
@@ -83,7 +83,7 @@ PY
     take tr_pole_top_jump_fwd_birth 520 "Jump 10..14: standing jump up to 1336, air grab; Jump 160..164: onto the pole top; Up 320..360 + Jump 324..328: jump forward (+y, toward pole 1337)" 20:10:14 20:160:164 26:320:360 20:324:328 ;;
 stickjump)
     # Main / ChartCD / ChartJ: take-off state for Forward + Jump from idle, 5 trials with both on the same tick and 5
-    # with Forward one tick earlier; per tick the stick record *(*(0xFADFB0)+0xB0) +0x18 (magnitude, 0x706540). Born on
+    # with Forward one tick earlier; per tick the stick record *(*(0xFADFB0 g_PlayerControl)+0xB0) +0x18 (magnitude, 0x706540 PlayerInput_UpdateStick). Born on
     # traprooms checkpoint 5786 (flat floor, idle drift 0); the camera direction alternates per trial (+y / -y) so she
     # jumps back and forth instead of away. Writes $OU_WREF_DIR/stickjump/<same|early><n>.tsv
     UNIT=l4_traprooms; L="$OU_WREF_DIR/birth_stickjump.txt"; mkdir -p "$OU_WREF_DIR/stickjump"

@@ -35,8 +35,8 @@ int main(int argc, char** argv) {
     MEMORY_BASIC_INFORMATION mi;
     static unsigned char buf[1 << 20];
     int types = 0, fns = 0;
-    // cdc::NativeBuiltInImpl (*0xCC4F68, built by 0x57BF90): +8 MAP (DataType 8) and +0xC DYNARRAY (7) builtin
-    // Function arrays (0x1C each, count at -4) that 0x57EE20 links CALLU operands {u8 1, u8 type, u16 index} to.
+    // cdc::NativeBuiltInImpl (*0xCC4F68 g_NativeBuiltInImpl, built by 0x57BF90): +8 MAP (DataType 8) and +0xC DYNARRAY (7) builtin
+    // Function arrays (0x1C each, count at -4) that 0x57EE20 Script_LinkCode links CALLU operands {u8 1, u8 type, u16 index} to.
     DWORD bi = rd32(0xCC4F68);
     for (int k = 0; bi && k < 2; ++k) {
         DWORD fa = rd32(bi + 8 + 4 * k), cnt = fa ? rd32(fa - 4) : 0;

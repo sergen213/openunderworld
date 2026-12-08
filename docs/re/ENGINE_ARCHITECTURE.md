@@ -76,7 +76,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 
 | Address | Name | Evidence |
 |---|---|---|
-| 0x5E0190 | MainG2: loop `MAIN_ProcessMainState(0xE7ED60, 0xE7F088)`; `STREAM_PollLoadQueue`; `MainG2_PlatformUpdate`; exits when 0xE7ED6C g_MainTrackerDone is set or the platform update returns false | **V** |
+| 0x5E0190 | MainG2: loop `MAIN_ProcessMainState(0xE7ED60 mainTracker, 0xE7F088 gameTracker)`; `STREAM_PollLoadQueue`; `MainG2_PlatformUpdate`; exits when 0xE7ED6C g_MainTrackerDone is set or the platform update returns false | **V** |
 | 0x5E0090 / 0x5E0050 | MAIN_ProcessMainState (mainState switch 1..10) / MAIN_PlayGame | N-m / N-l |
 | 0x5DFFE0 | GAMELOOP_Frame: Process → PollLoadQueue → DrawFrame → UpdateTime → frame counter +0x24 frameCounter | N-m |
 | 0x5DFBE0 | GAMELOOP_Process | N-h |
@@ -109,7 +109,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | 0x552BF0 / 0x552FC0 ResolveDecompressor_Receiver_ReceiveData | ResolveDecompressor_ParseCdrm / Receiver_ReceiveData | N-m |
 | 0x54EC60 | ResolveSection_ApplyRelocations | N-h |
 | 0x477970 / 0x477990 / 0x54F430 | LOAD_UnitFileName / LOAD_StreamGroupFileName / LOAD_ImageFile | N-h / N-h / N-m |
-| 0x54E200 | ObjectSection construct (section +0 = ObjectBase DTP id; +0xC8 object data) | C |
+| 0x54E200 ObjectSection::Construct | ObjectSection construct (section +0 = ObjectBase DTP id; +0xC8 object data) | C |
 
 - Data: [CONTAINERS.md](../formats/CONTAINERS.md) (bigfile, CDRM, DRM v19), [FILESYSTEM.md](FILESYSTEM.md).
 - Linux: `src/cdc/Cdc.{hpp,cpp}` (BigfileSet with patch first, CDRM, DRM relocations), `src/formats/`,
@@ -170,7 +170,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | Address | Name | Evidence |
 |---|---|---|
 | lara.drm state chart (player data +0x12508; conditions table 0x8B2838 kUpperBodyChartConditionTable, actions table 0x8B0A50 kLaraChartActionTable) | data-driven player state machine | C ([O lara.drm] docs/GAMEPLAY.md) |
-| 0x760C40 | indexes the 0x30-byte game-action table (chart inputs are actions, not buttons) | C |
+| 0x760C40 PSCCF_ActionPressed_guess | indexes the 0x30-byte game-action table (chart inputs are actions, not buttons) | C |
 | 0x73EDC0 Player_ReaimJumpToTarget | jump-to-target solver (velocity for a root delta under gravity) | C |
 | 0x70F300 JumpQuery_TestArcMarkup / 0x70EC60 JumpQuery_CheckLedgeHit / 0x710100 JumpQuery_KeepFirstAccepted | jump sweep / ledge checks / first accepted box | C |
 | 0x6FCB10 MarkupClass_CapsuleContainsPoint / 0x725B50 Ledge_CapsuleHitHolds | capsule test / hit holder | C |
@@ -180,7 +180,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | 0x742770 BalanceController_Update | balance controller update | C |
 | 0x75AA50 / 0x75AF90 | DeathState_Entry / DeathState_Process (90-frame wipe) | N-m |
 | 0x5DCE20 Instance_GroundCheck / 0x5D3AF0 Collision_GetHitSurfaceFlags | ground check (floor rule, slide surfaces 0x0004 / 0x0040) | C |
-| 0x7607C0 | input timing layer (controller input rules) | C (ROADMAP) |
+| 0x7607C0 ChartCond_ButtonTimeCompare | input timing layer (controller input rules) | C (ROADMAP) |
 
 - State machine: player states S### and transitions T### of the lara.drm chart, with `PlayerSC_*` condition
   classes (e.g. `PlayerSC_Grapple::OverhangDetected` 0x73AB70 PlayerSC_Grapple_OverhangDetected N-m, `PlayerSC_PushPull::MustDetach` 0x73F900 PlayerSC_PushPull_MustDetach C).
@@ -207,7 +207,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | 0x4DEE60 PhysPrimitive_ApplyBuoyancy | buoyancy force of a primitive in a water volume | C |
 | 0x6AD070 WaterVolume_UpdateContents | water-volume update: gathers primitives via 0x4DEE60 PhysPrimitive_ApplyBuoyancy, re-arms damage | **V** (call) |
 | 0x4923C0 Collision_ApplyHazardContactDamage / 0x48E040 HInfo_GetPrimitiveDamage / 0x4928C0 Collision_OverlapPairHandlerA / 0x492980 Collision_OverlapPairHandlerB | damaging contact handler / amounts / overlap pair handlers | C |
-| 0x4935F0 Collision_CastSegment / 0x493330 COLLIDE_RayQuery / 0x48EF50 | collision segment queries with flag masks / rays / filters | C |
+| 0x4935F0 Collision_CastSegment / 0x493330 COLLIDE_RayQuery / 0x48EF50 Collision_TerrainGroupFilter | collision segment queries with flag masks / rays / filters | C |
 | 0x5EB9B0 CameraCollider_QueryTerrainFaces / 0x5EC360 CameraCollider_RayTerrain / 0x462E10 CollisionMesh_QueryFacesInBox | camera collider queries (face mask 2, skip group flag 0x200) | C |
 | 0x4AACA0 | NtTerrainGroup::ResolveTerrainGroup | C |
 | 0x5C2440 TerrainGroup_SetEnabled / 0x5C2480 TerrainGroup_IsEnabled | terrain group disable bits | C |
@@ -234,7 +234,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | 0x44CAC0 AnimFragment_DecodeChannels / 0x44AEE0 AnimFragment_SetupComponentMasks / 0x432A70 AnimChannel_EvalPiecewiseLinear | channel data decode / bit-packed segments / piece-wise linear mode | C |
 | 0x438C40 AnimComponent_SetLayerRate | playback rate (channel +0x50, 1/4096) | C |
 | 0x443D00 IK_SolveChain / 0x445160 / 0x443C60 GenericLimbLockController_SetRecord / 0x443B50 GenericLimbLockController_SetTarget / 0x438F60 LimbLock_ProbeRay | IK chains / GenericLimbLockController ctor, parser / surface turn / probe ray | C |
-| 0x6FD080 Lara_HeadLookAt / 0x6EFDA0 Player_SetupLimbLocks / 0x6EFD60 | head look-at / limb target callback / foot lock gate | C |
+| 0x6FD080 Lara_HeadLookAt / 0x6EFDA0 Player_SetupLimbLocks / 0x6EFD60 Player_FootLocksAllowed | head look-at / limb target callback / foot lock gate | C |
 | 0x45FAB0 Cloth_SolveSubstep | hair cloth solver | C |
 | 0x6A5660 AnimGraph_EnterState / 0x6B3DD0 AnimGraph_StartTransition_6B3DD0 / 0x6B4440 AnimGraph_HandleMessage / 0x6B4090 AnimGraph_PickUseTransition | object anim graph (Instance +0x294 animComponent_294): run / transition pick / stimulus / Lara's use pick | C |
 | 0x5B1EA0 / 0x5B1F50 G2EmulationInstanceSetMode / 0x5B1FC0 G2EmulationInstanceQueryAnimation | G2EmulationInstanceSetAnimation / SetMode / QueryAnimation | N-m |
@@ -322,7 +322,7 @@ state field +0x4C, mode requests via slot 17, TransitionCamera durations, and th
 | 0x6C8840 GrappleRope_UpdatePerFrame → 0x6C5490 GrappleRope_WrapBends, 0x6B2CC0 GrappleRope_TestSegmentTrimmed, 0x6B3570 RopeBend_UpdateAndRepin | rope wrapping (bends, shortening, straightening) | C |
 | 0x734B70 Ladder_GetRungCount / 0x72B920 Ladder_GetCurrentRung / 0x74DCD0 | ladder rung count / current rung / LadderRungAlignAnimTarget | C |
 | 0x74B920 WallHug_ShelfClass / 0x737D60 Markup_GetSegmentFrame | wall-hug shelf test | C |
-| 0x764AA0 → 0x733E00 WallHug_CornerAngle | corners | C |
+| 0x764AA0 PSCCF_AttachAngleAtLeast_guess → 0x733E00 WallHug_CornerAngle | corners | C |
 | 0x7594C0 WallJump_Probe / 0x758F70 WallJump_AcceptWallFace / 0x5D3BA0 WallJump_FaceIsWall | wall-jump attach (flag 0x80 → 0; returns 1/2) / wall verticality / flagged faces | **V** (0x7594C0) |
 | 0x742770 BalanceController_Update | balance beam controller | C |
 
@@ -412,7 +412,7 @@ state field +0x4C, mode requests via slot 17, TransitionCamera durations, and th
 | 0x543F70 FX_StartParticleEmitter / 0x540B80 Fx_UpdateEmitters / 0x54C300 Particle_Update / 0x54AEC0 FX_DrawParticleSprites | particle start / emitter update / particle update / sprite draw | C |
 | 0x547B40 FX_RunEffectCommand | effect command switch (GenericFXObject) | C |
 | 0x539500 Ribbon_Update / 0x52DBC0 Ribbon_AddFaceQuad | ribbons | C |
-| 0x535FA0 / 0x536280 FX_DrawGlow | glows | C |
+| 0x535FA0 FX_DrawGlow_Setup_guess / 0x536280 FX_DrawGlow | glows | C |
 | 0x512D60 ViewFog_AddFogBlock / 0x519F20 PCRender_MipBlur / 0x51A530 cdc::PCFeedbackEffect::EffectDrawable::EffectDrawable / 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable | screen filters: fog block / blur / feedback / noise grid | C |
 | 0x6D3160 Breakable_MessageHandler_6D3160 / 0x6D2D70 Breakable_Update / 0x6D4030 Breakable_SpawnPieces | class-30 breakables | C |
 
@@ -523,7 +523,7 @@ the `savegame%02d.sav` table is a generic storage registration.
 
 | Address | Name | Evidence |
 |---|---|---|
-| 0x57CE50 ScriptExec_Interpret | SCMD interpreter: opcode = word >> 24, `op − 1` jump table of 133 cases at 0x57E52C, per-opcode counters at 0xCC4B58 g_ScriptOpcodeCounters | **V** |
+| 0x57CE50 ScriptExec_Interpret | SCMD interpreter: opcode = word >> 24, `op − 1` jump table of 133 cases at 0x57E52C kScriptOpcodeJumpTable, per-opcode counters at 0xCC4B58 g_ScriptOpcodeCounters | **V** |
 | 0x57B560 ScriptObject_Run / 0x57AF00 ScriptVM_CallConstructorFunction / 0x57C830 ScriptObject_ChangeState / 0x574960 ScriptVM_StartLatentNative | StartObject state 0 / constructor call / STATE (ends other threads) / latent native | C |
 | 0x57B380 | cdc_ScriptObject_CallFunction | N-l |
 | `Ns*_ScriptType` RTTI classes (e.g. `NsLaraBase_ScriptType`, `NsUIScreen_ScriptType`) | native bindings of the script types; their (type, function index) → handler mapping is not decoded | RTTI / I |
@@ -545,8 +545,8 @@ the `savegame%02d.sav` table is a generic storage registration.
 |---|---|---|
 | 0x480E50 | InputSystem_GetAxisValue | N-m |
 | 0x487710 Input_SetDefaultBindings | default virtual-pad → key table | C |
-| 0x4868F0 / 0x480BC0 InputMapper_Init | action map (generalbank DTP 47) handed to the mapper / action → control binding | C |
-| 0x760C40 | game-action table (0x30 bytes per action) | C |
+| 0x4868F0 (in Input_InitActionMaps) / 0x480BC0 InputMapper_Init | action map (generalbank DTP 47) handed to the mapper / action → control binding | C |
+| 0x760C40 PSCCF_ActionPressed_guess | game-action table (0x30 bytes per action) | C |
 | 0x4817B0 Rumble_Tick / 0x481160 RumbleSlot_Advance / 0x4811E0 RumbleSlot_Evaluate / 0x484940 PCXInputDevice::SetMotors | rumble manager tick / advance / evaluate / XInput motors | C |
 
 - Linux: `src/platform/Input.cpp` (SDL3 keyboard/mouse/gamepad, hotplug), `src/game/Input.cpp`,
@@ -595,7 +595,7 @@ the `savegame%02d.sav` table is a generic storage registration.
 | Rendering | PCDeviceManager/PCRenderDevice (N-h), materials 0x527A80 PCStateManager_SetBlendMode / 0x5066A0 PCDrawable_DrawTranslucent, lights 0x5042B0 PCRender_AssignLightSlots / 0x50B910 PCRenderLight_BuildRegisters, PSSM 0x50CCB0 PCRenderLight_RenderPssmShadows, filters 0x519F20.., shader libs 0x515530 cdc::PCShaderLib::Fill | Vulkan 1.3 + GL renderers with D3D9 SM3 → GLSL translation of the original shaders | Trace PCScene_Draw 0x5150E0 pass order end to end; RT/FSR stay optional additions |
 | Water | waves 0x69DA80 Water_GetWaveHeight **V** / 0x69DFB0 Water_SetWaveShaderParams, under-water 0x6D9DA0 Underwater_UpdateState / 0x6D8C20 Water_DrawUnderwaterPass / 0x5C78A0 Unit_ApplyOwnScreenFilter, volumes 0x6AD070 WaterVolume_UpdateContents **V**, buoyancy 0x4DEE60 PhysPrimitive_ApplyBuoyancy, entry S104/S105 (CHANGELOG 0.50.0) | Original preset: decoded waves/filters/rays; Enhanced: `src/render/{Water,WaterField,Ocean,Fluid}.cpp` (own design) | Keep Original as the fidelity reference; Enhanced remains a non-original option (its swell is part of gameplay only with Enhanced+FFT) |
 | AO / lighting | light slots 0x5042B0 PCRender_AssignLightSlots, SH irradiance 0x508570 cdc::PCRenderDevice::SetIrradianceState, light maps; no original AO (I) | `OriginalShading.cpp`, `sun.glsl`, CORTAO AO (`src/render/Cortao.cpp`) scaling the ambient registers only | No RE work; keep AO off in fidelity comparisons (viewer parity tests run `--ao off`) |
-| Input (SDL3) | defaults 0x487710 Input_SetDefaultBindings, action map 0x4868F0 (generalbank DTP 47), action table 0x760C40, rumble 0x4817B0 Rumble_Tick, axis 0x480E50 InputSystem_GetAxisValue, `PCXInputDevice` / `PCMouseDevice` / `PCKeyboardDevice` RTTI | `src/platform/Input.cpp` (SDL3), `src/game/Input.cpp`, `src/game/Feedback.cpp` | Check the runtime XInput load (0x4824F0 XInput_LoadLibrary, inferred); dead-zone and axis curve of 0x480E50 if any deltas are reported |
+| Input (SDL3) | defaults 0x487710 Input_SetDefaultBindings, action map 0x4868F0 (in Input_InitActionMaps) (generalbank DTP 47), action table 0x760C40 PSCCF_ActionPressed_guess, rumble 0x4817B0 Rumble_Tick, axis 0x480E50 InputSystem_GetAxisValue, `PCXInputDevice` / `PCMouseDevice` / `PCKeyboardDevice` RTTI | `src/platform/Input.cpp` (SDL3), `src/game/Input.cpp`, `src/game/Feedback.cpp` | Check the runtime XInput load (0x4824F0 XInput_LoadLibrary, inferred); dead-zone and axis curve of 0x480E50 if any deltas are reported |
 | Interaction | engagement 0x719520 Lara_FindEngagementRecord / 0x6F3C60 Engagement_TestRecord, records 0x6F3BB0 Player_FindCarriedObject, uber state machines 0x4D86A0 switchD_006d5ed4::default / 0x4D4A00 UberSection_StartTransition, portables 0x6B5890 Portable_MessageHandler | `src/game/Objects.cpp`, `src/formats/Uber.*`, `src/script/` | Command dispatch 0x4D77A0 UberObjectComposite::SendCommand (marked [I]); remaining uber action types |
 | UI | Font_* (N-m), text draw 0x476D80 Text_DrawKeyHighlight, prompts 0x5A7C20 UIText_ExpandButtonPrompts, cdc UI widgets (RTTI, mostly uncited) | `src/ui/{Ui,Hud,Art}.cpp` rebuilt from captures | Decode the cdc UI widget / PDAMap classes if menu fidelity issues come up; low priority |
 | Audio | FMOD Ex statically linked (library); SoundPlex 0x5920B0.., music 0x5950A0 MusSequencer_Tick / 0x593EB0 MusicSlot_RequestTrack, `.mul` 0x5957A0 MUL_DecodeAdpcmBlock, DSP mapping 0x587620 SOUND_CreateDspForEffectType | `src/audio/*` on SDL3 with own mixer and DSP stand-ins | Remaining SoundPlex node semantics (ROADMAP: Partial); FMOD DSP parity for reverb/EQ |
@@ -613,6 +613,6 @@ the `savegame%02d.sav` table is a generic storage registration.
   PDAMap, Screenshots, AsyncTaskManager) and the Win32 platform layer.
 - Indirect and virtual calls are not resolved in the call graph, so dispatch-heavy systems (AI behaviours, UI
   widgets, script natives) look less connected than they are.
-- The priority list (FUNCTION_DATABASE.md) puts large uncited functions next to animation (0x43F7F0), collision
-  (0x46E460, 0x47D850), game (0x6FAEB0 JumpTarget_BoxTest, 0x465780, 0x43B870 AnimCrossfade_StepWindowMotion) and fx (0x526EF0 Render_SetupTextureStageMode, 0x538930) at the top. They are
+- The priority list (FUNCTION_DATABASE.md) puts large uncited functions next to animation (0x43F7F0 Anim_ApplyIKJointConstraint_guess), collision
+  (0x46E460 Collision_CapsuleVsOBB, 0x47D850), game (0x6FAEB0 JumpTarget_BoxTest, 0x465780 Collision_BoxBoxCollide_guess, 0x43B870 AnimCrossfade_StepWindowMotion) and fx (0x526EF0 Render_SetupTextureStageMode, 0x538930 Fx_SampleIrradianceLighting_guess) at the top. They are
   callees of code we already follow, so they are where the next deviations are most likely to be found.

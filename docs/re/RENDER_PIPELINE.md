@@ -43,48 +43,48 @@ All rows are **A** (call order read from the disassembly of each function).
 
 ```
 GAMELOOP_Frame 0x5DFFE0
-  0x483810, 0x78BCC0, 0x5D4520             [not render; omitted from TIMING.md's listing]
+  0x483810 GAMELOOP_UpdateInputFilters, 0x78BCC0, 0x5D4520 GAMELOOP_UpdateUnitsAndInstances             [not render; omitted from TIMING.md's listing]
   GAMELOOP_Process 0x5DFBE0                simulation
   STREAM_PollLoadQueue 0x5C1DA0
   GAMELOOP_DrawFrame 0x5DA1C0              ── the whole render frame, below
-  0x5C1B50, 0x5B8FC0                       [not render]
+  0x5C1B50 StreamTracker_FindLoadedUnit, 0x5B8FC0 Stream_UpdateStreamingSet                       [not render]
   GAMELOOP_UpdateTime 0x5DA230
 
 GAMELOOP_DrawFrame 0x5DA1C0
-  0x69D740        reset per-frame water flags (0xED00C4 = 0: refraction not drawn yet; 0x8AFD79 = 1)
-  0x5CF190        light-data flush, per-unit stream tracker render updates, Scene vt 0x6C(dt)
-  0x5EA390        "camera under water" test (water look, also used below)
-  0x5CEBC0(!underwater)                    ── frame setup + main scene + planar reflection
-      0x5BF840    device vt 0x0C BeginFrame(dt = timeMult/30) 0x506F10: resets the scene stack; vt 0x88(0,0)
-      0x5CAFF0    view parameters, fog / ambient / misc globals into the device (vt 0x7C, 0x64, 0x74)
-      0x5CB1F0    device vt 0x20 BeginScene(main view 0xE496E0, render target or 0 = back buffer);
-                  sets view byte +0xCA (0xE497AA) = 1 → the main scene clears alpha and runs the 0x800 pass (§4)
-      0x5CE800    PLANAR REFLECTION (only if a plane was registered, see §7): BeginScene(mirror view, reflection
+  0x69D740 Water_ResetFrameFlags        reset per-frame water flags (0xED00C4 g_WaterRefractionDrawnThisFrame = 0: refraction not drawn yet; 0x8AFD79 g_WaterFrameFlag = 1)
+  0x5CF190 GAMELOOP_FlushLightAndStreamUpdate        light-data flush, per-unit stream tracker render updates, Scene vt 0x6C(dt)
+  0x5EA390 Camera_IsUnderwater        "camera under water" test (water look, also used below)
+  0x5CEBC0 Render_SetupFrameAndMainScene(!underwater)                    ── frame setup + main scene + planar reflection
+      0x5BF840 Render_BeginFrame    device vt 0x0C BeginFrame(dt = timeMult/30) 0x506F10: resets the scene stack; vt 0x88(0,0)
+      0x5CAFF0 Render_SetupViewFogAmbient    view parameters, fog / ambient / misc globals into the device (vt 0x7C, 0x64, 0x74)
+      0x5CB1F0 Render_BeginMainScene    device vt 0x20 BeginScene(main view 0xE496E0 g_MainView, render target or 0 = back buffer);
+                  sets view byte +0xCA (0xE497AA g_MainViewClearAlphaFlag) = 1 → the main scene clears alpha and runs the 0x800 pass (§4)
+      0x5CE800 Reflection_RenderMirroredScene    PLANAR REFLECTION (only if a plane was registered, see §7): BeginScene(mirror view, reflection
                   target), Scene::Render, EndScene, device vt 0x88(0, reflection texture)
-      0x5C04C0    scene visibility masks (Scene vt 0x48..0x54)
-  0x5D9F90                                 ── fill the main scene
-      0x698880, 0x52E900, 0x52C470, 0x5C0380, 0x773BF0 (engine globals c140..: player/bone positions)
-      0x5D4480 / 0x5C7CA0                  camera unit; neighbour-unit look blend (RENDERING.md "Neighbour units")
-      0x5462D0                             effects begin (FX camera)
-      instance loop (0x4D0D50 component lookups → 0x48FA40 / 0x69B700 / 0x69EA30)
-      0x5C0120(underwater), 0x5CC6A0       Scene::Render of the main view (Scene vt 0x04 = 0x572320, §3)
-      0x6D9DA0                             under-water full-screen pass + light rays (§7.4)
-      0x6A2C70                             effect / filter accumulation (calls 0x516E50 ColorDOF)
-      0x548CF0                             effect draw: FX primitives, then rain 0x5346A0 / snow 0x534DF0 if dry
-      0x52C4C0                             queued screen filters → device vt 0x5C (0x5074E0) with weights
-      0x696630, 0x454BC0, 0x489C60, 0x7212D0 (HUD), 0x5CDF30 (8 screen-overlay slots [INFERENCE m]),
-      0x6E4DE0, 0x583E20 (menu / text), font state reset
+      0x5C04C0 Scene_SetVisibilityMasks    scene visibility masks (Scene vt 0x48..0x54)
+  0x5D9F90 GAMELOOP_FillMainScene                                 ── fill the main scene
+      0x698880 Render_GetSkipSceneFlag_guess, 0x52E900 Render_UpdatePlayerBoneGlobals_guess, 0x52C470 Render_ClearAE4D74, 0x5C0380 Instance_ClearDrawnFlags, 0x773BF0 ColourRamp_Update (engine globals c140..: player/bone positions)
+      0x5D4480 Camera_GetCurrentUnit / 0x5C7CA0 Unit_BlendNeighbourLooks                  camera unit; neighbour-unit look blend (RENDERING.md "Neighbour units")
+      0x5462D0 Effects_BeginFrame                             effects begin (FX camera)
+      instance loop (0x4D0D50 INSTANCE_HasPhysicsClass component lookups → 0x48FA40 Instance_RenderComponent1F_guess / 0x69B700 Instance_RenderComponent24_guess / 0x69EA30 Instance_RenderComponent2A_guess)
+      0x5C0120 Render_SetUnderwater(underwater), 0x5CC6A0       Scene::Render of the main view (Scene vt 0x04 = 0x572320, §3)
+      0x6D9DA0 Underwater_UpdateState                             under-water full-screen pass + light rays (§7.4)
+      0x6A2C70 Render_AccumulateEffectFilters                             effect / filter accumulation (calls 0x516E50 ColorDOF_SetParams ColorDOF)
+      0x548CF0 FX_DrawEffects                             effect draw: FX primitives, then rain 0x5346A0 Weather_DrawRainDrops / snow 0x534DF0 Weather_DrawSnowFlakes if dry
+      0x52C4C0 ScreenFilter_FlushQueued                             queued screen filters → device vt 0x5C (0x5074E0 cdc::PCRenderDevice::AddScreenFilter) with weights
+      0x696630, 0x454BC0 Cinematic_ApplyDofFilter, 0x489C60 FrameDraw_TickBfxCallbacks, 0x7212D0 HUD_Draw (HUD), 0x5CDF30 ScreenOverlay_DrawSlots (8 screen-overlay slots [INFERENCE m]),
+      0x6E4DE0 Menu_DrawIfActive, 0x583E20 Subtitle_DrawAndTick (menu / text), font state reset
   Font_Flush 0x5C5A30  (tail call; the name is a hook label, the function is the frame end)
-      0x5BFD60    device vt 0x34 EndScene(main); vt 0x20 BeginScene(same view, no target, view +0xB0 clear = 0)
-                  = the 2-D scene; 0x5BFA00 (if 0xDA61C0) and 0x476D80 (font flush) fill it; vt 0x34 EndScene
-      0x5A4340    [U] (debug/profiler drawing gated by 0xCDC9A0)
+      0x5BFD60 Render_Draw2DScene    device vt 0x34 EndScene(main); vt 0x20 BeginScene(same view, no target, view +0xB0 clear = 0)
+                  = the 2-D scene; 0x5BFA00 Render_Fill2DSceneItems (if 0xDA61C0 g_Draw2DPending) and 0x476D80 Text_DrawKeyHighlight (font flush) fill it; vt 0x34 EndScene
+      0x5A4340 Debug_DrawProfiler_guess    [U] (debug/profiler drawing gated by 0xCDC9A0 g_HideUI)
       device vt 0x10 = EndFrame 0x509630    ── everything is drawn here (§5)
-      0x5C1990    free unit resources scheduled for release
+      0x5C1990 STREAM_FreeUnitResources    free unit resources scheduled for release
 ```
 
 So the **submission order** of scenes in a normal frame is: planar reflection (if any) → (nested scenes such as the
 water refraction, §7.3) → main 3-D scene → 2-D/text scene. EndScene appends a finished scene to the device's root list
-(device +0xFAA8 rootSceneList, **A** 0x507CF2) unless its depth target is shared with a scene still open, in which case it joins that
+(device +0xFAA8 rootSceneList, **A** 0x507CF2 (in cdc::PCRenderDevice::EndScene)) unless its depth target is shared with a scene still open, in which case it joins that
 scene's sub-scene list (+0x1D4 subSceneList, **A** 0x507CB4); sub-scenes are drawn from inside the parent's depth pass (§4 step 3,
 [INFERENCE m]). The root list is drawn in this order (§5 step 9).
 
@@ -144,12 +144,12 @@ Order verified instruction by instruction (0x515105–0x515415):
 |---|---|---|---|
 | 1 | 0x515115–0x51513B | colour target: scene +0x1C0 renderTarget (own target, 0x5104C0 PCRenderTarget_Bind) or the device default (vt 0xEC → 0x521D30 PCDeviceManager_SetRenderTarget) | SetRenderTarget |
 | 2 | 0x51514D–0x51518A | clear flags from view +0xB0 (scene +0xD0 clearFlags): 1 → TARGET, 2 → ZBUFFER\|STENCIL, 3 → all; colour +0x220, alpha forced to 0 when scene +0xEA isMainView (main view) | |
-| 3 | 0x51518C | 0x514680 PCScene_UploadFogConstants: fog registers (VS c22, PS c0, attenuation LUT fog row) | RENDERING.md "After geometry" |
+| 3 | 0x51518C (in PCScene_Draw) | 0x514680 PCScene_UploadFogConstants: fog registers (VS c22, PS c0, attenuation LUT fog row) | RENDERING.md "After geometry" |
 | 4 | 0x5151F1 | cull for this scene: if the view matrix determinant is negative (mirror), swap CW/CCW (0x8A34FC g_CullModeFront / 0x8A3500 g_CullModeBack = 3/2 or 2/3) | D3DRS_CULLMODE values |
 | 5 | 0x51522F / 0x51523D | PS c140 / VS c65 ← 16 registers at scene +0x49C shaderGlobals (engine globals) | SetPixel/VertexShaderConstantF |
 | 6 | 0x51526B / 0x51528A | when the scene differs from the last drawn one (+0xFA54 lastScene): colour / depth surfaces from +0x1CC colourSurface / +0x1D0 depthSurface (0x519A50 PCScene_CopyColorSurface / 0x519050 PCScene_CopyDepthSurface), dropping the matching clear bits | |
 | 7 | 0x5152AB | 0x521E80 PCDeviceManager_Clear Clear(flags, colour, z = 1.0, stencil +0xE4 clearStencil) | IDirect3DDevice9::Clear (vt 0xAC) |
-| 8 | 0x5152B2 | **0x514F50 PCScene_DrawDepthPrepass depth pre-pass**: list 0, pass 1, Z LEQUAL + write (0x526BB0 PCStateManager_SetDepthState(4,1)). When the target needs a depth texture (own target +0x54, or the default target's +0x1D == 0) the pass renders into a colour target (colour writes 0xF, cleared to 0xFFFFFFFF / 1.0 for clear modes 2 and 3) and 0x525000 StretchRects it into the DepthBufferTexture (global class 10); otherwise colour writes 0. Then the sub-scene list (+0x1D4 subSceneList, draw call with pass 0) [INFERENCE m] | ZFUNC 4, ZWRITE 1, COLORWRITEENABLE 0 or 0xF |
+| 8 | 0x5152B2 | **0x514F50 PCScene_DrawDepthPrepass depth pre-pass**: list 0, pass 1, Z LEQUAL + write (0x526BB0 PCStateManager_SetDepthState(4,1)). When the target needs a depth texture (own target +0x54, or the default target's +0x1D == 0) the pass renders into a colour target (colour writes 0xF, cleared to 0xFFFFFFFF / 1.0 for clear modes 2 and 3) and 0x525000 PCRenderTarget_CopySurface38To2C_guess StretchRects it into the DepthBufferTexture (global class 10); otherwise colour writes 0. Then the sub-scene list (+0x1D4 subSceneList, draw call with pass 0) [INFERENCE m] | ZFUNC 4, ZWRITE 1, COLORWRITEENABLE 0 or 0xF |
 | 9 | 0x5152C4–0x5152D0 | **list 1, pass 0x200: opaque colour**, state-sorted, Z EQUAL no writes (0x506040 PCMaterial_BeginOpaquePass) | per material blend (0–3), alpha test |
 | 10 | 0x5152E4–0x5152F7 | **list 2, pass 0x100** (if any): opaque without pre-pass | |
 | 11 | 0x51530D–0x515319 | **list 3, pass 0x80: translucent**, back to front | Z LEQUAL, no writes, material blend |
@@ -157,14 +157,14 @@ Order verified instruction by instruction (0x515105–0x515415):
 | 13 | 0x51538E | **0x512F30 PCScene_DrawScreenReaders: list 5, pass 0x400 screen readers**, back to front, only when the scene draws to the device back buffer: 0x524F90 PCRenderTarget_CopyBackBufferTexture StretchRects the back buffer into an A8R8G8B8 texture (BackBufferTexture, global class 9) first, 0x525190 PCRenderTarget_ReleaseBackBufferTexture releases it after | |
 | 14 | 0x5153A4–0x5153B0 | **list 6, pass 0x80: full-screen filters** (and 0x1000 primitives), only for scenes without their own target | |
 | 15 | 0x5153D6–0x515401 | **list 7, pass 0x80** (0x2000 primitives); with scene +0x678 readsScreen bracketed by the back-buffer copy 0x524F90 PCRenderTarget_CopyBackBufferTexture / 0x525190 PCRenderTarget_ReleaseBackBufferTexture | |
-| 16 | 0x515410 | 0x510050 PCDeviceManager_PopRenderTargetAndDepth: pop render-target / depth stacks (own target) | |
+| 16 | 0x515410 (in PCScene_Draw) | 0x510050 PCDeviceManager_PopRenderTargetAndDepth: pop render-target / depth stacks (own target) | |
 | 17 | 0x51541F, 0x51544F.. | reset D3DRS 0xC3 (depth bias); free the eight lists (0x512FE0 PCDrawList_Splice) | |
 
 ## 5. EndFrame 0x509630 (PCRenderDevice vt 0x10) — **A**
 
 | # | Address | Action |
 |---|---|---|
-| 1 | 0x509646 | vt 0x88(0,0) |
+| 1 | 0x509646 (in cdc::PCRenderDevice::EndFrame) | vt 0x88(0,0) |
 | 2 | 0x509672 / 0x50967A | resource manager tick (vt 0x18 of +0xFC94 resourceManager), 0x5249B0 PCDynamicResources_Flush (dynamic resource flush) |
 | 3 | 0x509699 / 0x5096A2 | SetRenderTarget(default), 0x5228A0 PCDeviceManager_SetInScene(1) |
 | 4 | 0x5096B9 | IDirect3DDevice9::BeginScene (vt 0xA4) |
@@ -177,7 +177,7 @@ Order verified instruction by instruction (0x515105–0x515415):
 | 11 | 0x509860 loop | reset sampler state on all 16 stages |
 | 12 | 0x509879 | IDirect3DDevice9::EndScene (vt 0xA8) |
 | 13 | 0x509888 | 0x5228A0 PCDeviceManager_SetInScene(0) |
-| 14 | 0x5098B5 | Present through +0xFC90 swapChain vt 0x18(0,0,0); or, with a capture object at +0xFC8C captureObject, set its "frame ready" byte instead |
+| 14 | 0x5098B5 (in cdc::PCRenderDevice::EndFrame) | Present through +0xFC90 swapChain vt 0x18(0,0,0); or, with a capture object at +0xFC8C captureObject, set its "frame ready" byte instead |
 | 15 | 0x5098CA.. | light manager end-frame (0x504C50 PCLightManager_EndFrame), transient render targets released (0x507F60 PCRenderDevice_ReleaseTransientTargets), deferred deletes (0x4F3900 PCRender_FlushDeferredDeletes), heap reset (0x47AB90 PCRenderDevice_ResetFrameHeap) |
 
 Because step 9 draws the whole root list before step 10, the feedback copy contains the 2-D/text scene too
@@ -343,7 +343,7 @@ removal); **reordered** = same pass, different position; **missing** = no equiva
 
 | Document | Statement | Correction | Confidence |
 |---|---|---|---|
-| TIMING.md "Per-frame order" | GAMELOOP_Frame = Process, poll, DrawFrame, UpdateTime | there are also 0x483810, 0x78BCC0, 0x5D4520 GAMELOOP_UpdateUnitsAndInstances before and 0x5C1B50 StreamTracker_FindLoadedUnit, 0x5B8FC0 Stream_UpdateStreamingSet after DrawFrame (**A** 0x5DFFE1–0x5E003A); none is render code [INFERENCE m] | high (calls) |
+| TIMING.md "Per-frame order" | GAMELOOP_Frame = Process, poll, DrawFrame, UpdateTime | there are also 0x483810 GAMELOOP_UpdateInputFilters, 0x78BCC0, 0x5D4520 GAMELOOP_UpdateUnitsAndInstances before and 0x5C1B50 StreamTracker_FindLoadedUnit, 0x5B8FC0 Stream_UpdateStreamingSet after DrawFrame (**A** 0x5DFFE1–0x5E003A); none is render code [INFERENCE m] | high (calls) |
 | `Font_Flush` 0x5C5A30 (tru_gog.csv, medium) | font flush | it ends the main scene, draws the 2-D scene and calls EndFrame (vt 0x10): the frame end | high |
 | GAMEPLAY.md "Interactive surface" | "TRU does not simulate ripples" | tru.exe has a render-side ripple map at ≤ 30 Hz (§7.2) | medium-high |
 | RENDERING.md "Under water" light rays | "50 × 50 A8R8G8B8 target" | 50 % × 50 % of the back buffer (target flag 0x10), plus a 25 % target | medium-high |
@@ -420,7 +420,7 @@ with a `D3DFMT_NULL` colour target (§6 "hardware shadow maps"). A GPU without t
 | 2 | 82816140..82817874 | 640x360 A8R8G8B8 / 640x360 D24S8 | **planar reflection**: `Clear(all, 0x006F7A7D)`, user clip plane 0 (`SetClipPlane`, clip space), pre-pass cull **CCW** (the main view's CW flipped), opaque EQUAL, translucent with colour writes RGBA, two-sided pairs CW + CCW | §7.4, §4 4 |
 | 3 | 82817880..82821058 | 640x360 A8R8G8B8 / 640x360 INTZ texture | **refraction view**: same clear, its own clip plane 0, cull CW, pre-pass / opaque / translucent | §7.3 |
 | 4 | 82821059..82823749 | back buffer / INTZ 1280x720 | main view `Clear(all, 0x006F7A7D)`: rgb (111, 122, 125), alpha 0; depth pre-pass | §4 7, 8 |
-| 5 | 82823750..82823881 | 640x360 + the reflection's 640x360 D24S8; 320x180 | inside the depth pass: a full-screen quad with depth ALWAYS writing `oDepth` from the INTZ main depth (half-size depth copy), `Clear(target \| stencil)`, a 384-primitive volume mesh drawn additively and depth-tested (VS reads InstanceParams c57–c63), a 9-tap blur to 320x180 and back: the volumetric ray targets (50 % / 25 %) [INFERENCE m: sizes and passes as 0x6D8C20 Water_DrawUnderwaterPass / 0x6D9660], drawn with the camera **above** the water | §4 8 sub-scene, §7.5 |
+| 5 | 82823750..82823881 | 640x360 + the reflection's 640x360 D24S8; 320x180 | inside the depth pass: a full-screen quad with depth ALWAYS writing `oDepth` from the INTZ main depth (half-size depth copy), `Clear(target \| stencil)`, a 384-primitive volume mesh drawn additively and depth-tested (VS reads InstanceParams c57–c63), a 9-tap blur to 320x180 and back: the volumetric ray targets (50 % / 25 %) [INFERENCE m: sizes and passes as 0x6D8C20 Water_DrawUnderwaterPass / 0x6D9660 UnderwaterRays_DrawInterior], drawn with the camera **above** the water | §4 8 sub-scene, §7.5 |
 | 6 | 82823938..82828042 | back buffer | opaque EQUAL (~1100 draws) | §4 9 |
 | 7 | 82828116..82830112 | same | translucent, 403 draws: the sea (material PS of call 13277874: refraction colour + depth of row 3, reflection of row 2, two 1024² normal maps) in pieces among the other translucent draws, Lara's two-sided pairs, FX particles alternating ONE / INVSRCALPHA, fixed-function sprites, and last the ray composite (screen-space, z off, ONE, × c100.x × c132) | §4 11 |
 | 8 | 82830113..82830404 | same | `StretchRect` → BackBufferTexture; 22 screen readers (copy + INTZ depth; one of 183 primitives with an environment cube) | §4 13 |

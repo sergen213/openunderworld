@@ -1,11 +1,11 @@
 // chart.exe: per-frame trace of Lara's player state chart in tru.exe, in lockstep with the game (docs/re/PLAYER_CHART.md,
 // tools/wine-ref/README.md "Chart traces"). Subcommands:
 //   chart info                      chart object, header, current state / parent / request / transition
-//   chart hook | unhook             install / remove the lockstep detour at the frame-counter increment (0x5E003F)
+//   chart hook | unhook             install / remove the lockstep detour at the frame-counter increment (0x5E003F (in GAMELOOP_Frame))
 //   chart trace <ticks> [vk:down:up ...]   lockstep trace; key times are TICKS (game frames) from the trace start
 //
-// Chart runtime [O: 0x787570 FindTransition, 0x7874D0 / 0x787E00 reset / enter, the ChangeState body at 0x789040..,
-// 0x785920 transition conditions, 0x783470 state anim request]: the locomotion chart object is *(playerData 0xFADB58 +
+// Chart runtime [O: 0x787570 ChartRuntime_FindTransition FindTransition, 0x7874D0 Chart_Reset / 0x787E00 ChartAgent_Start reset / enter, the ChangeState body at 0x789040..,
+// 0x785920 ChartRuntime_ConditionsHold transition conditions, 0x783470 ChartRuntime_EnterAnim state anim request]: the locomotion chart object is *(playerData 0xFADB58 g_PlayerData +
 // 0xF10) (the upper-body chart +0xF14); chart +4 -> the chart header in lara.drm (s16 +0 initial state, s16 +2 agent id,
 // u16 +8 states, u16 +0xA transitions, +0xC state pointer table, +0x10 transition pointer table); chart +0x510 the
 // current state record (0x28 bytes: s16 +4 anim request, s16 +6 parent), +0x514 the queued transition, +0x518 the
@@ -123,7 +123,7 @@ static DWORD hook(void) {
 }
 
 // Call log (CALLS=1, `chart callhook` / `callunhook`): detours at the entry of a list of functions, by default the anim
-// functions 0x441FB0 (start a clip on a channel, with its crossfade), 0x432850 (set a channel's clip time) and 0x4428A0
+// functions 0x441FB0 AnimLayer_StartClip (start a clip on a channel, with its crossfade), 0x432850 AnimChannel_SetTime (set a channel's clip time) and 0x4428A0 AnimLayer_PlayPattern
 // (a layer's blend test); CALLFN=hex[:k[:k2]][:Rn],... replaces the list (up to 8; each must begin with the 6-byte
 // prologue below): `:k` (1..5, up to two) also copies the 4 dwords argument k points to at entry, `:Rn` copies the 8
 // dwords argument n points to when the call returns (the entry swaps the return address for an exit stub; not
@@ -136,18 +136,18 @@ static DWORD hook(void) {
 // cave keeps the list (+0x1E00 count, +0x1E04 functions, +0x1D00 + 16 f the original bytes, +0x1EC0 their length) for callunhook.
 // A copy spec may add `+hex` (`:1+20` copies from argument 1 + 0x20, `:R1+20` likewise on return); up to three entry
 // copies (the third lands after the result in the slot). Besides the frame prologue, entries beginning
-// `mov ecx,[esp+8]; mov edx,[ecx]` (8B 4C 24 08 8B 11, e.g. 0x60F680) are accepted: both are position independent.
+// `mov ecx,[esp+8]; mov edx,[ecx]` (8B 4C 24 08 8B 11, e.g. 0x60F680 INSTANCE_SetPosition) are accepted: both are position independent.
 static DWORD gFn[8] = {0x441FB0, 0x432850, 0x4428A0}; static int gDeref[8][3], gDOff[8][3], gRes[8], gROff[8], gN = 3;
 static unsigned char gOrig[8][16]; static int gOrigLen[8], gForceLen[8], gFiltArg[8]; static DWORD gFiltAt[8]; // :Fk=hex: log when argument k == *(hex)
 // :L=n (n 5..16): copy the first n bytes verbatim, unchecked (the caller has verified they are whole, position-independent
-// instructions). Copy spec `P` in place of an argument number: the player data *(0xFADB58) (`:P+C94`, `:RP+C94`); `Y`:
-// Lara's main anim layer *(*(*(0xE7F094)+0x280)+0x14) (`:Y+8C`, `:RY+8C`).
+// instructions). Copy spec `P` in place of an argument number: the player data *(0xFADB58 g_PlayerData) (`:P+C94`, `:RP+C94`); `Y`:
+// Lara's main anim layer *(*(*(0xE7F094 g_PlayerInstance)+0x280)+0x14) (`:Y+8C`, `:RY+8C`).
 static const unsigned char kProlog[6] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0};
 static const unsigned char kProlog2[6] = {0x8B, 0x4C, 0x24, 0x08, 0x8B, 0x11};
-static const unsigned char kProlog3[7] = {0x8B, 0x44, 0x24, 0x04, 0xD9, 0x40, 0x08}; // mov eax,[esp+4]; fld dword [eax+8] (0x7234A0)
-static const unsigned char kProlog4[6] = {0x8B, 0x0D, 0x58, 0xDB, 0xFA, 0x00}; // mov ecx,[0xFADB58] (0x75E5C0)
-static const unsigned char kProlog5[6] = {0x51, 0xA1, 0x58, 0xDB, 0xFA, 0x00}; // push ecx; mov eax,[0xFADB58] (0x76DB40)
-static const unsigned char kProlog6[11] = {0xA1, 0x58, 0xDB, 0xFA, 0x00, 0x8B, 0x88, 0x54, 0x08, 0x00, 0x00}; // mov eax,[0xFADB58]; mov ecx,[eax+0x854] (0x772C00)
+static const unsigned char kProlog3[7] = {0x8B, 0x44, 0x24, 0x04, 0xD9, 0x40, 0x08}; // mov eax,[esp+4]; fld dword [eax+8] (0x7234A0 ClassTest_HitTimeBelowThreshold)
+static const unsigned char kProlog4[6] = {0x8B, 0x0D, 0x58, 0xDB, 0xFA, 0x00}; // mov ecx,[0xFADB58] (0x75E5C0 PSCAF_GrabHelperObject_Enter_guess)
+static const unsigned char kProlog5[6] = {0x51, 0xA1, 0x58, 0xDB, 0xFA, 0x00}; // push ecx; mov eax,[0xFADB58] (0x76DB40 PSCAF_GrabHelperObject_Update_guess)
+static const unsigned char kProlog6[11] = {0xA1, 0x58, 0xDB, 0xFA, 0x00, 0x8B, 0x88, 0x54, 0x08, 0x00, 0x00}; // mov eax,[0xFADB58]; mov ecx,[eax+0x854] (0x772C00 Player_SetEngagementAlignTarget)
 static void callList(void) {
     if (!getenv("CALLFN")) return;
     char buf[256]; strncpy(buf, getenv("CALLFN"), 255); buf[255] = 0; gN = 0;
@@ -206,8 +206,8 @@ static DWORD callhook(void) {
         B(0x8B); B(0x54); B(0x24); B(12);                  // mov edx,[esp+12] (return address)
         B(0x89); B(0x50); B(32);                           // mov [eax+32],edx
         for (int d = 0; d < 3; ++d) if (gDeref[f][d]) {
-            if (gDeref[f][d] == 9) { B(0x8B); B(0x15); D(0xFADB58); } // mov edx,[0xFADB58] (player data)
-            else if (gDeref[f][d] == 8) { B(0x8B); B(0x15); D(0xE7F094); B(0x8B); B(0x92); D(0x280); B(0x8B); B(0x52); B(0x14); } // edx = *(*(*(0xE7F094)+0x280)+0x14) (layer)
+            if (gDeref[f][d] == 9) { B(0x8B); B(0x15); D(0xFADB58); } // mov edx,[0xFADB58 g_PlayerData] (player data)
+            else if (gDeref[f][d] == 8) { B(0x8B); B(0x15); D(0xE7F094); B(0x8B); B(0x92); D(0x280); B(0x8B); B(0x52); B(0x14); } // edx = *(*(*(0xE7F094 g_PlayerInstance)+0x280)+0x14) (layer)
             else { B(0x8B); B(0x54); B(0x24); B(16 + 4 * (gDeref[f][d] - 1)); } // mov edx,[esp+16+4(k-1)] (the pointer)
             if (gDOff[f][d]) { B(0x81); B(0xC2); D((DWORD)gDOff[f][d]); } // add edx,off
             int at0 = d < 2 ? 36 + 16 * d : 104;           // slot dwords 9..12, 13..16, 26..29
@@ -250,10 +250,10 @@ static DWORD callhook(void) {
     return c;
 }
 
-// Ray log (RAY=1, `chart rayhook` / `rayunhook`): tru.exe's wall-under-hang ray 0x744E90(matrix*, float, arg3) (called
-// by 0x74F480; it builds two points from the matrix and player tuning +0x6E4 / +0x6E6 and casts 0x4935F0 with ray
+// Ray log (RAY=1, `chart rayhook` / `rayunhook`): tru.exe's wall-under-hang ray 0x744E90 Chart_RayWallUnderHang(matrix*, float, arg3) (called
+// by 0x74F480 Ledge_ProbeBraceWall; it builds two points from the matrix and player tuning +0x6E4 / +0x6E6 and casts 0x4935F0 Collision_CastSegment with ray
 // flags 0x2C19E7, returning result+0x10 != 0). Entry detour (the 6-byte prologue as in callhook): tag 1, frame, the
-// three arguments and the matrix's 16 dwords. Exit detour at 0x744FBB (`add esp,0x24; xor eax,eax`, after the ray
+// three arguments and the matrix's 16 dwords. Exit detour at 0x744FBB (in Chart_RayWallUnderHang) (`add esp,0x24; xor eax,eax`, after the ray
 // call, result struct at esp+0x40): tag 2, frame, the result's 24 dwords (0x4935F0: +0x10 kind, 3 = hit, 0 = none;
 // +0..+8 / +0xC, +0x18, +0x40.. +0x58 the hit's fields). 128-byte slots in a 256-slot ring; printed per tick as
 // var_ray=E@frame:a1:a2:a3:m0..m15;R@frame:kind:r0..r23;... (raw hex dwords).
@@ -424,9 +424,9 @@ int main(int argc, char** argv) {
         for (char* tk = strtok(cb, ","); tk && camUntilN < 8; tk = strtok(0, ",")) camUntilS[camUntilN++] = atoi(tk);
         if (camUntilN) camUntil = camUntilS[0]; }
     // VARS bases: pd player data, p instance, c chart, L Lara's main anim layer *(*(p+0x280)+0x14) (its +0x00..+0x24 is the
-    // alignment record 0x43E480 / 0x43E370 write: +0 target position, +0x10 rotation, +0x20 end time, +0x24 mode), r the
-    // layer's crossfade record *(L+0x7C) (0x441FB0: +0x50 outgoing root velocity, +0x60 incoming), k channel 0 *(L+0x80),
-    // s the stick controller *(*(0xFADFB0)+0xB0), m the gameplay camera g_camera *(0xE80534), q the player's proxy *(p+0x288), a an absolute address (the offset is the address). Without :f the
+    // alignment record 0x43E480 AnimLayer_SetAlignTargetPosRot / 0x43E370 AnimLayer_SetAlignTargetPos write: +0 target position, +0x10 rotation, +0x20 end time, +0x24 mode), r the
+    // layer's crossfade record *(L+0x7C) (0x441FB0 AnimLayer_StartClip: +0x50 outgoing root velocity, +0x60 incoming), k channel 0 *(L+0x80),
+    // s the stick controller *(*(0xFADFB0 g_PlayerControl)+0xB0), m the gameplay camera g_camera *(0xE80534), q the player's proxy *(p+0x288), a an absolute address (the offset is the address). Without :f the
     // dword is printed as raw hex (e.g. a float's exact bits).
     Var vars[64]; int nv = 0;
     if (getenv("VARS")) { static char buf[4096]; strncpy(buf, getenv("VARS"), 4095); buf[4095] = 0;
@@ -532,11 +532,11 @@ int main(int argc, char** argv) {
                    t, a.idx, a.par, a.req, stTicks, s[0] - off[0], s[1] - off[1], s[2] - off[2], wvx, wvy, s[5] * 30,
                    yawDeg, mask, t30, f, a.trIdx, a.qIdx, b.idx, an, s[0], s[1], s[2], s[6], s[3], s[4],
                    (tn.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart);
-            // ANIM=1: Lara's main anim layer L = *(*(Instance+0x280)+0x14) (the layer 0x43B390 tests; spec by ChartJ):
-            // L +0x44 s32 current pattern, +0xA4 / +0xA8 / +0xAC floats (0x4428A0's blend test), +0x314 s8 next-blend
+            // ANIM=1: Lara's main anim layer L = *(*(Instance+0x280)+0x14) (the layer 0x43B390 AnimGraphNative_IsPlaying tests; spec by ChartJ):
+            // L +0x44 s32 current pattern, +0xA4 / +0xA8 / +0xAC floats (0x4428A0 AnimLayer_PlayPattern's blend test), +0x314 s8 next-blend
             // override, +0xF6 u8 channel count, +0xF8 u8 current channel, +0x300 u8 queue busy, +0x2F4 / +0x2F8 s32 queue
             // read / write, +0x80 channel array, +0x310 object; per channel k (Ch = *(L+0x80) + 0x70 k): own = whether
-            // *(Ch+0x20)+0x80 == Ch (0x441FB0 crossfades only then), clip *(Ch+0x24) with its keys (clip +0x32 u16) and
+            // *(Ch+0x20)+0x80 == Ch (0x441FB0 AnimLayer_StartClip crossfades only then), clip *(Ch+0x24) with its keys (clip +0x32 u16) and
             // time per key (+0x34 u16), +0x28 clip time (100 = one 30 Hz frame), +0x2C, +0x50 floats, +0x58 u16 flags.
             if (getenv("ANIM") && p) {
                 { DWORD g = rd32(p + 0x50); printf("\tvar_gb90=%lx", g ? rd32(g + 0xB90) : 0); } // *(*(Instance+0x50)+0xB90): bit 0x4000000 read by the anim graph's module-1 native 7
@@ -593,13 +593,13 @@ int main(int argc, char** argv) {
                 else printf("\tvar_%s=%lx", vars[i].name, v);
             }
             if (cam && camUntil != -1000) printf("\tvar_campin=%d", camOn);
-            if (getenv("STICKDUMP")) { // STICKDUMP=len: hex bytes of the stick controller *(*(0xFADFB0)+0xB0) from +0
+            if (getenv("STICKDUMP")) { // STICKDUMP=len: hex bytes of the stick controller *(*(0xFADFB0 g_PlayerControl)+0xB0) from +0
                 int len = atoi(getenv("STICKDUMP")); if (len < 0 || len > 0x400) len = 0x1A0;
                 unsigned char b[0x400] = {0}; if (sc) ReadProcessMemory(h, (void*)sc, b, len, 0);
                 printf("\tvar_stick=%lx:", sc); for (int i = 0; i < len; ++i) printf("%02x", b[i]);
             }
-            if (getenv("CAMDUMP") && atoi(getenv("CAMDUMP"))) { // CAMDUMP=1 (ChartA): the matrices 0x5E7850 / 0x5E7870 return, flag and floats
-                // 0x5E7850 / 0x5E7870: if byte 0xE8EEC8 then 0xE8EE30 / 0xE8EE70, else g_camera (*(0xE80534)) vtable +0x38 /
+            if (getenv("CAMDUMP") && atoi(getenv("CAMDUMP"))) { // CAMDUMP=1 (ChartA): the matrices 0x5E7850 Camera_GetMatrix / 0x5E7870 Camera_GetInverseMatrix return, flag and floats
+                // 0x5E7850 / 0x5E7870: if byte 0xE8EEC8 g_UseOverrideCameraMatrix then 0xE8EE30 g_OverrideCameraMatrix / 0xE8EE70 g_OverrideCameraInverseMatrix, else g_camera (*(0xE80534)) vtable +0x38 /
                 // +0x3C; those getters are decoded as `lea eax,[ecx+d8|d32]; ret` (else their first bytes are printed).
                 unsigned char fl = 0; ReadProcessMemory(h, (void*)0xE8EEC8, &fl, 1, 0);
                 DWORD cm = rd32(0xE80534), m[2] = {0xE8EE30, 0xE8EE70};

@@ -437,7 +437,7 @@ TEST(RealData, ExteriorTerrain) {
     EXPECT_EQ(other, 0u);
 }
 
-// Terrain group +0x0C bit 1: shadow-only (tru.exe 0x511810 skips it in the colour pass, 0x511E20 keeps it as caster).
+// Terrain group +0x0C bit 1: shadow-only (tru.exe 0x511810 PCRenderTerrain_DrawColourPass skips it in the colour pass, 0x511E20 PCRenderTerrain_DrawShadowPass keeps it as caster).
 // l2_junglehub's stream terrain has four such groups: the canopy occluders over the hub (material 10914) and two more.
 TEST(RealData, ShadowOnlyTerrainGroups) {
     const char* g = gameDir();
@@ -515,7 +515,7 @@ TEST(RealData, NoMissingTextureWarningsForRenderTargets) {
     }
 }
 
-// Batch LOD (batch +0x00 / +0x04, tru.exe 0x50F7C0): viking_thrall's model 14580 holds three LODs of 5 batches each,
+// Batch LOD (batch +0x00 / +0x04, tru.exe 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists): viking_thrall's model 14580 holds three LODs of 5 batches each,
 // [0, 3160.56], [3160.56, 4740.83], [4740.83, 3.16e9], measured from the Mesh header +0x10 centre; at any distance the
 // renderers' selection (render::lodShown) draws exactly one of them, also with the model moved (instance matrix).
 TEST(RealData, BatchLodRanges) {
@@ -846,7 +846,7 @@ TEST(Model, MaterialStateFromBlob) {
     EXPECT_EQ(state(8, 0, 0).blend, scene::Blend::Average);
     EXPECT_EQ(state(8, 0, 0).alphaRef, 0);
     EXPECT_TRUE(state(0, 0x800, 0).doubleSided); // "render twice"
-    // Shadow casters: +0x44 bit 0x40000000 and blend mode < 4 (0x50F7C0 / 0x511E20).
+    // Shadow casters: +0x44 bit 0x40000000 and blend mode < 4 (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists / 0x511E20 PCRenderTerrain_DrawShadowPass).
     auto caster = [](uint32_t mode, uint32_t flags44) {
         std::vector<uint8_t> blob(0x60);
         set32(blob, 0x38, mode), set32(blob, 0x44, flags44);
@@ -911,14 +911,14 @@ TEST(RealData, LevelL4PoolInstancesOnTerrain) {
         const bool section = m.origin.find(" @section ") != std::string::npos; // jointed uber sections' own models
         placed += live && !section, sections += live && section;
     }
-    // fx_* proxies (oflags 0x40000000, never drawn by tru.exe 0x5B5CA0) are not placed; dormant intros (+0x72 0x80: not
-    // introduced at load, 0x5C2360) are tagged " @dormant": the 10 cinematic props parked at (0, 0, -11542), the revisit
+    // fx_* proxies (oflags 0x40000000, never drawn by tru.exe 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags) are not placed; dormant intros (+0x72 0x80: not
+    // introduced at load, 0x5C2360 Unit_IntroduceInstancesAtLoad) are tagged " @dormant": the 10 cinematic props parked at (0, 0, -11542), the revisit
     // snake heads 5632 / 5633, panther thrall 5645, ...; 10 meshes of live uber sections drawn with a model other than
     // the object's own (" @section <k>", every section is an instance of its model: LEVELS.md "Uber sections"); the
     // snake heads' unjointed section 2 brought it from 8.
     EXPECT_EQ(sections, 10u);
     EXPECT_EQ(placed, 28u);
-    // Intro +0x72 & 0x10 always hides the instance (both game notifiers, 0x5BCC30): l4_pool's 13 thrall generators.
+    // Intro +0x72 & 0x10 always hides the instance (both game notifiers, 0x5BCC30 INSTANCE_IntroduceInstance): l4_pool's 13 thrall generators.
     size_t flagged = 0;
     for (const auto& in : u.intros) {
         if (in.objectId == formats::kMarkerObjectId || !formats::introHidden(in)) continue;
@@ -1068,7 +1068,7 @@ TEST(RealData, UnitLightsAllUnits) {
     EXPECT_EQ(maxPerUnit, 28u);
 }
 
-// Each unit's settings DTP (Level+0x70) names Lara's outfit object at +0x294 (tru.exe 0x5DE2B0); survey of all
+// Each unit's settings DTP (Level+0x70) names Lara's outfit object at +0x294 (tru.exe 0x5DE2B0 LEVEL_SelectPlayerOutfit); survey of all
 // units 2026-10-28 in GAMEPLAY.md "Outfits": one outfit per chapter.
 TEST(RealData, UnitOutfitObjects) {
     const char* g = gameDir();
@@ -1127,7 +1127,7 @@ TEST(RealData, LaraOutfitsDrawTextured) {
     EXPECT_EQ(dropped, 1);
 }
 
-// tru.exe's LCG (0x48CA30, DAT_00A038E0 from 0) and the anim graph transition draws (docs/formats/ANIMGRAPH.md).
+// tru.exe's LCG (0x48CA30 AnimGraph_RandomRange, DAT_00A038E0 from 0) and the anim graph transition draws (docs/formats/ANIMGRAPH.md).
 TEST(AnimGraph, LcgAndTransitionPicks) {
     uint32_t seed = 0;
     EXPECT_EQ(formats::graphRandom(seed, 1), 0.0);
@@ -1221,7 +1221,7 @@ TEST(AnimGraph, RejectsMalformedRecords) {
     EXPECT_FALSE(load()) << "not physical class 6: no graph";
 }
 
-// Uber objects draw every section's model (UberObjectComposite 0x4D7D50 hides the intro's own instance; 0x4D3DA0 makes
+// Uber objects draw every section's model (UberObjectComposite 0x4D7D50 UberObjectComposite_ctor hides the intro's own instance; 0x4D3DA0 UberObject_CreateSectionInstances makes
 // one instance per section with its record +0x18 model, LEVELS.md "Uber sections"): the horizontal poles' bars
 // (sa_ei_hpole_b model 1, no joint) are drawn; sa_uo_naga_statue, without a section on model 0, draws no model 0.
 TEST(RealData, LevelUberSectionModels) {
