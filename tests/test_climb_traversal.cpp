@@ -44,16 +44,18 @@ struct TempleHang {
         for (int i = 0; i < 240 && s.state != State::Hang; ++i) w.tick(i < 6 ? jump : Actions{});
         for (int i = 0; i < 60; ++i) w.tick({});
     }
-    // Shimmy `x` (+1 her right = -Y here) until she is in the plain shimmy clip.
+    // Shimmy `x` (+1 her right = -Y here) until she is in one of the shimmy loop clips (after the transition `ledgeb_idlertol`).
     void shimmy(float x) {
-        for (int i = 0; i < 60 && s.clip != "ledgeb_right_3"; ++i) w.tick(stick(w, x, 0));
+        for (int i = 0; i < 120 && !isPass(s.clip); ++i) w.tick(stick(w, x, 0));
     }
+    static bool isPass(const std::string& c) { return c == "ledgeb_right" || c == "ledgeb_right_2" || c == "ledgeb_right_3"; }
+    static bool isHustle(const std::string& c) { return c == "ledgeb_right_hustle" || c == "ledgeb_right_hustle2"; }
 };
 } // namespace
 
-// The shimmy is ledgeb_right_3 both ways (S432 / S431 play request 33 / 34's node, the left one mirrored, never the right clip
-// played backwards, which crosses her arms); E with the stick plays the whole ledgeb_right_hustle2 (S441 / S442: Wine
-// hang_hustle_left 36 ticks = its 18 frames, 384.6 aside), mirrored to the left, equal both ways.
+// The shimmy is ledgeb_idlertol and then ledgeb_right / _2 / _3 both ways (S432 / S431 play request 33's node, the left one mirrored, never
+// the right clip played backwards, which crosses her arms); E with the stick plays the whole hustle (S441 / S442: Wine hang_hustle_left
+// ledgeb_right_hustle2 36 ticks = its 18 frames, 384.6 aside; ledgeb_right_hustle after ledgeb_right, 17 frames), mirrored to the left, equal both ways.
 TEST(ClimbTraversalReal, HustleIsTheChartsClipBothWays) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -64,19 +66,20 @@ TEST(ClimbTraversalReal, HustleIsTheChartsClipBothWays) {
         const auto& s = h.s;
         ASSERT_EQ(s.state, State::Hang);
         h.shimmy(float(side));
-        ASSERT_EQ(s.clip, "ledgeb_right_3");
+        ASSERT_TRUE(TempleHang::isPass(s.clip)) << s.clip;
         EXPECT_EQ(s.mirror, side < 0);
         EXPECT_EQ(s.clipRate, 1.0f);
         const vec3 p0 = s.pos;
+        const bool after1 = s.clip == "ledgeb_right"; // node 34: _hustle after ledgeb_right, _hustle2 after _2 / _3
         w.tick(stick(w, float(side), 0, true));
-        ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+        ASSERT_EQ(s.clip, after1 ? "ledgeb_right_hustle" : "ledgeb_right_hustle2");
         EXPECT_EQ(s.mirror, side < 0);
         int ticks = 1;
-        for (; ticks < 80 && s.clip == "ledgeb_right_hustle2"; ++ticks) w.tick(stick(w, float(side), 0));
-        EXPECT_NEAR(ticks, 36, 2);
-        EXPECT_EQ(s.clip, "ledgeb_right_3");
+        for (; ticks < 80 && TempleHang::isHustle(s.clip); ++ticks) w.tick(stick(w, float(side), 0));
+        EXPECT_NEAR(ticks, after1 ? 34 : 36, 3);
+        EXPECT_TRUE(TempleHang::isPass(s.clip)) << s.clip;
         moved[side > 0] = glm::length(game::vec2(s.pos - p0));
-        EXPECT_NEAR(moved[side > 0], 384.6f, 30);
+        if (!after1) EXPECT_NEAR(moved[side > 0], 384.6f, 30);
     }
     EXPECT_NEAR(moved[0], moved[1], 8);
 }
@@ -93,7 +96,7 @@ TEST(ClimbTraversalReal, HustleAgainWindowQueuesToTheClipsEnd) {
     ASSERT_EQ(s.state, State::Hang);
     h.shimmy(1);
     w.tick(stick(w, 1, 0, true));
-    ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
+    ASSERT_TRUE(TempleHang::isHustle(s.clip));
     const uint32_t first = s.clipSerial;
     for (int i = 0; i < 6; ++i) w.tick(stick(w, 1, 0));
     w.tick(stick(w, 1, 0, true)); // frame 3.5 of 18: too early
@@ -105,8 +108,8 @@ TEST(ClimbTraversalReal, HustleAgainWindowQueuesToTheClipsEnd) {
     int ticks = 0;
     double last = s.clipTime;
     for (; ticks < 40 && s.clipSerial == first; ++ticks) last = s.clipTime, w.tick(stick(w, 1, 0));
-    EXPECT_GE(last * 30.0, 17.0) << "restarted before the clip ended";
-    EXPECT_EQ(s.clip, "ledgeb_right_hustle2");
+    EXPECT_GE(last * 30.0, 16.0) << "restarted before the clip ended";
+    EXPECT_TRUE(TempleHang::isHustle(s.clip)) << "a queued press chains the other hustle clip (Wine hustle_inside: 967 then 968)";
     EXPECT_LT(s.clipTime * 30.0, 1.0);
 }
 
@@ -122,7 +125,7 @@ TEST(ClimbTraversalReal, HustleRejectsHeldAndStalePresses) {
         uint32_t serial = s.clipSerial;
         for (int i = 0; i < 90; ++i) {
             w.tick(stick(w, 1, 0, true));
-            if (s.clipSerial != serial && s.clip == "ledgeb_right_hustle2") ++starts;
+            if (s.clipSerial != serial && TempleHang::isHustle(s.clip)) ++starts;
             serial = s.clipSerial;
         }
         EXPECT_EQ(starts, 1);
@@ -134,7 +137,7 @@ TEST(ClimbTraversalReal, HustleRejectsHeldAndStalePresses) {
         for (int i = 0; i < 3; ++i) w.tick(stick(w, 0, 0, i == 0));
         for (int i = 0; i < 4; ++i) w.tick({});
         bool seen = false;
-        for (int i = 0; i < 60; ++i) w.tick(stick(w, 1, 0)), seen |= s.clip == "ledgeb_right_hustle2";
+        for (int i = 0; i < 60; ++i) w.tick(stick(w, 1, 0)), seen |= TempleHang::isHustle(s.clip);
         EXPECT_FALSE(seen);
     }
 }
@@ -320,4 +323,19 @@ TEST(ClimbTraversalReal, HoldMovesFollowTheChartsDropDownTargetSearch) {
     EXPECT_EQ(moveTarget(w, 11, {k, k}), 38);  // up-right [O-runtime: Wine]
     EXPECT_EQ(moveTarget(w, 14, {-k, k}), 15); // up-left: 155 up, 158 left
     EXPECT_EQ(moveTarget(w, 17, {k, k}), 13);  // up-right: 160 up, 54 + 149 along the wall
+}
+
+// The shimmy's entry ledgeb_idlertol moves her LEFT unmirrored (the clip's own motion), so it plays mirrored for the right shimmy: tru.exe's
+// 89 units in 27 ticks go the way the stick points (Wine left_end / shimmy_stop).
+TEST(ClimbTraversalReal, ShimmyEntryMovesTheWayTheStickPoints) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const int side : {-1, 1}) {
+        TempleHang h(bf);
+        const vec3 p0 = h.s.pos;
+        for (int i = 0; i < 27; ++i) h.w.tick(stick(h.w, float(side), 0));
+        EXPECT_EQ(h.s.clip, "ledgeb_idlertol");
+        const float along = glm::dot(h.s.pos - p0, glm::vec3(0, -float(side), 0)); // +1 right = -Y here
+        EXPECT_NEAR(along, 89.0f, 25.0f) << side;
+    }
 }

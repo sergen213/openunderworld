@@ -837,7 +837,7 @@ TEST(Game, LedgeGrabHangShimmyDrop) {
     right.move.x = 1;
     for (int i = 0; i < 60; ++i) w->tick(right);
     EXPECT_EQ(w->player().state().state, State::Shimmy);
-    EXPECT_NEAR(w->player().state().pos.y, -9.8f * 30, 10);
+    EXPECT_NEAR(w->player().state().pos.y, -9.8f * 30, 20); // the clip starts at start - blend frames (ledgeb_right_3)
     for (int i = 0; i < 600; ++i) w->tick(right);
     EXPECT_NEAR(w->player().state().pos.y, -800 - anims.hangHandOffset.x, 1e-2);
     EXPECT_NEAR(w->player().state().pos.z, ledgeZ - anims.hangHandOffset.z, 1e-2);
@@ -2774,9 +2774,10 @@ TEST(GameReal, HangLeapsMatchTruTraces) {
     EXPECT_NEAR(l.v.z, 34.77f, 0.01f);
 }
 
-// Leaning into hang jumps (l3_main_bedroom ledge 973). tru.exe under Wine: the stick held up keeps her in the up-lean
-// state S434 (no climb, though the top is climbable), back in S456, right at the ledge's end S457 -> S449, until released.
-// Ours: ledgeb_idle_to_jump_<way>_antic, its loop while held, _antic_to_idle when released; jump from the up lean climbs.
+// Leaning into hang jumps (l3_main_bedroom ledge 973). tru.exe under Wine (w2/Sweep19Ledge ledge19): the lean states S435 (up) and S457 (back) hold, and the
+// clip is chosen by the anim graph natives 1/78 (the hang query found a target, player +0xBF4) and 1/81 (it is the ledge she hangs from): up (target = this ledge)
+// keeps ledgeb_idle (954) for the 150 ticks of up_hold, back (no target) loops ledgeb_untargeted_jump_back_antic (977) from the first tick and goes
+// straight back to ledgeb_idle on the release; the side lean at the ledge's end (S450) stays ledgeb_idle (right_end: 550 ticks of 954).
 TEST(GameReal, HangJumpLeans) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -2788,18 +2789,18 @@ TEST(GameReal, HangJumpLeans) {
     ASSERT_EQ(s.clip, "ledgeb_idle");
     w.restore(s, s.yaw, -0.25f); // camera behind her
     const vec3 hang = s.pos;
-    for (const auto& [stick, way] : {std::pair{forward(), "up"}, std::pair{forward(-1), "back"}}) {
-        w.tick(stick);
-        EXPECT_EQ(s.clip, "ledgeb_idle_to_jump_" + std::string(way) + "_antic");
-        for (int i = 0; i < 90; ++i) w.tick(stick);
-        EXPECT_EQ(s.clip, "ledgeb_jump_" + std::string(way) + "_antic") << "the lean loops while held";
-        EXPECT_EQ(s.state, State::Hang);
-        EXPECT_LT(glm::distance(s.pos, hang), 1.0f);
-        w.tick({});
-        EXPECT_EQ(s.clip, "ledgeb_jump_" + std::string(way) + "_antic_to_idle");
-        for (int i = 0; i < 60; ++i) w.tick({});
-        EXPECT_EQ(s.clip, "ledgeb_idle");
-    }
+    for (int i = 0; i < 90; ++i) w.tick(forward());
+    EXPECT_EQ(s.clip, "ledgeb_idle") << "up lean without a target of its own: the idle";
+    w.tick({});
+    for (int i = 0; i < 30; ++i) w.tick({});
+    w.tick(forward(-1));
+    EXPECT_EQ(s.clip, "ledgeb_untargeted_jump_back_antic") << "back lean without a target: request 977 at once";
+    for (int i = 0; i < 90; ++i) w.tick(forward(-1));
+    EXPECT_EQ(s.clip, "ledgeb_untargeted_jump_back_antic");
+    EXPECT_EQ(s.state, State::Hang);
+    EXPECT_LT(glm::distance(s.pos, hang), 1.0f);
+    w.tick({});
+    EXPECT_EQ(s.clip, "ledgeb_idle");
     for (int i = 0; i < 60; ++i) w.tick(forward());
     Actions upJump = forward();
     upJump.jump = true;
@@ -10064,6 +10065,7 @@ TEST(Game, ShimmyHustleWithInteract) {
     anim::Clip hustle = rootClip(18, 0);
     for (int i = 0; i < 18; ++i) hustle.tracks[0][anim::TransX].push_back(-384.6f * float(i + 1) / 18);
     anims.clips["ledgeb_right_hustle2"] = hustle;
+    anims.clips["ledgeb_right_hustle"] = hustle; // the hustle after a hustle (Wine hustle_inside: 967 then 968)
     const auto tuning = game::defaultTuning();
     const float ledgeZ = anims.hangHandOffset.z + tuning.jumpVz * tuning.jumpVz / (2 * tuning.gravity) * 0.6f;
     CollisionMesh m;
@@ -10100,14 +10102,14 @@ TEST(Game, ShimmyHustleWithInteract) {
     double last = s.clipTime;
     int ticks = 0;
     for (; ticks < 60 && s.clipSerial == serial; ++ticks) last = s.clipTime, w.tick(right);
-    EXPECT_EQ(s.clip, "ledgeb_right_hustle2"); // started over exactly when the clip ended
+    EXPECT_EQ(s.clip, "ledgeb_right_hustle"); // the other hustle clip, started exactly when the clip ended
     EXPECT_GE(last * 30.0, 17.0);
     EXPECT_LT(s.clipTime * 30.0, 1.0);
     EXPECT_FALSE(s.fastAgain);
-    for (int i = 0; i < 40 && s.clip == "ledgeb_right_hustle2"; ++i) w.tick(right); // no more presses: the shimmy again
+    for (int i = 0; i < 40 && s.clip.starts_with("ledgeb_right_hustle"); ++i) w.tick(right); // no more presses: the shimmy again
     EXPECT_EQ(s.clip, "ledgeb_right_3");
     EXPECT_EQ(s.state, State::Shimmy);
-    EXPECT_NEAR(y0 - s.pos.y, 2 * 384.6f, 40); // two whole moves, started over exactly at the end
+    EXPECT_NEAR(y0 - s.pos.y, 2 * 384.6f, 60); // two whole moves, started over exactly at the end
     // reversed in the move: round at once, the move is not played out
     w.tick(rightE);
     ASSERT_EQ(s.clip, "ledgeb_right_hustle2");
@@ -10157,8 +10159,8 @@ TEST(GameReal, TempleShimmyHustle) {
         EXPECT_EQ(seen, hustle);
         moved[hustle] = y0 - s.pos.y;
     }
-    EXPECT_NEAR(moved[0], 300, 60);  // ledgeb_right: 196 in 0.70 s
-    EXPECT_GT(moved[1], 1.6f * moved[0]); // ledgeb_right_hustle: 371 in 0.57 s
+    EXPECT_NEAR(moved[0], 250, 50);  // ledgeb_idlertol (Wine 89 in 27 ticks) then ledgeb_right: 196 in 0.70 s
+    EXPECT_GT(moved[1], 1.3f * moved[0]); // ledgeb_right_hustle2: 380 in 0.58 s
 }
 
 // l7_arctic_sea ladder 2044 (14 rungs under her root): the stick up climbs a rung per ladder_climb_up (110.6 in 0.30 s);
@@ -10458,7 +10460,7 @@ TEST(Game, MovingMarkupLedgeOnSlider) {
     const float y0 = s.pos.y - v.y * t;
     for (int i = 0; i < 60; ++i) slide(right);
     EXPECT_EQ(s.state, State::Shimmy);
-    EXPECT_NEAR((s.pos.y - v.y * t) - y0, -9.8f * 30, 12.0f);
+    EXPECT_NEAR((s.pos.y - v.y * t) - y0, -9.8f * 30, 25.0f);
     // a drop: she falls with the slider's velocity (tru.exe 0x714630: hers + her frame's)
     Actions drop;
     drop.drop = true;
@@ -11861,7 +11863,7 @@ TEST(GameReal, ClimbPoseShimmyLeftIsTheMirroredRightShimmy) {
         for (int i = 0; i < 30; ++i) w.tick({});
         Actions a;
         a.move = {side, 0};
-        for (int i = 0; i < 24; ++i) w.tick(a); // the crossfade into the shimmy is over
+        for (int i = 0; i < 44; ++i) w.tick(a); // the ledgeb_idlertol transition (28 ticks) and the crossfade into the shimmy are over
         ASSERT_EQ(s.state, State::Shimmy) << side;
         ASSERT_TRUE(s.clip.starts_with("ledgeb_right")) << s.clip; // the shimmy clip (the chart plays ledgeb_right_3)
         const auto& sk = w.anims().skeleton;

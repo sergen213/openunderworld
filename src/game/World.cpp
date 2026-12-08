@@ -185,6 +185,15 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"ladder_jump_right_prepare_untargeted", 6, 6}, {"ladder_idle_to_jump_back_antic", 3, 3}, {"ladder_jump_back_prepare", 1, 1},
         {"ladder_jump_back_antic_to_idle", 1, 1}, {"ladder_reach_left", 5, 5}, {"ladder_reach_right", 5, 5},
         {"ladder_settle_left", 4, 3}, {"ladder_settle_right", 4, 3},
+        // ledge hang group [O: lara.drm requests the chart's hang states play, docs/re/PLAYER_CHART.md; Wine w2/Sweep19Ledge ledge19 per-tick patterns]:
+        // 954 idle (above), shimmy 966 / 965 / 964 ledgeb_right / _2 / _3 and transition 956 idlertol, hustles 967 / 968, 962 end of the ledge after a hustle,
+        // leans 972 / 974 / 973 (up), 971 / 978 / 976 and untargeted 977 (back), 970 / 981 / 980 (side), 982 jump from the side lean, saving grab 1071 / 1072 / 1012
+        {"ledgeb_idlertol", 3, 3}, {"ledgeb_right", 3, 3}, {"ledgeb_right_2", 3, 3}, {"ledgeb_right_hustle", 3, 3}, {"ledgeb_right_end", 4, 3},
+        {"ledgeb_idle_to_jump_up_antic", 1, 1}, {"ledgeb_jump_up_antic", 4, 4}, {"ledgeb_jump_up_antic_to_idle", 1, 1},
+        {"ledgeb_idle_to_jump_back_antic", 1, 1}, {"ledgeb_jump_back_antic", 6, 6}, {"ledgeb_jump_back_antic_to_idle", 2, 2},
+        {"ledgeb_untargeted_jump_back_antic", 7, 4}, {"ledgeb_idle_to_jump_right_antic", 1, 1}, {"ledgeb_jump_right_antic", 10, 0},
+        {"ledgeb_jump_right_antic_to_idle", 1, 1}, {"ledgeb_jump_right_from_antic", 1, 1},
+        {"ledgeb_bad_attach_M", 3, 5}, {"ledgeb_bad_attach_recover", 10, 5}, {"ledgeb_jumpuptostand", 3, 3},
         // ledge corners: requests 1040, 1041, 1030, 1031, 1045, 1046, 1038, 1039, 1037, 1036
         {"ledgeb_concave_right_phase1", 3, 2}, {"ledgeb_concave_right_phase2", 3, 1}, {"ledgeb_convex_right_phase1", 6, 4},
         {"ledgeb_convex_right_phase2", 6, 4}, {"ledgeb_concave_idle", 4, 2}, {"ledgeb_convex_idle", 8, 4},
@@ -241,7 +250,17 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
     static constexpr Lead kLead[] = {{"ng_standing_jump", false}, {"ng_running_jump_forwards", false}, {"ng_run_start", false},
                                      {"wall_jump_attach_air", true}, {"wall_jump_jump_back", true}, {"wall_jump_detach_fall", false},
                                      {"ledgeb_right_hustle2", false}, {"ladder_climb_up_fast", false}, {"pillar_climb_up_fast", false},
-                                     {"pillar_climb_up_fast_init", false}}; // hustle: Wine hang_hustle_left S441 36 ticks = the whole 18 frames
+                                     {"pillar_climb_up_fast_init", false}, // hustle: Wine hang_hustle_left S441 36 ticks = the whole 18 frames
+                                     // the ledge hang group: Wine ledge19 first-tick clip times (60 Hz ticks, half a frame each) = start - blend: 956 idlertol
+                                     // 0.5 (3 - 3), 966 / 967 0.03 / 0.5, 954 after a shimmy -3.5 (4 - 8: held at frame 0), 962 -0.5 (3 - 4). Negative leads are cut to 0
+                                     // here (a held lead of a looping clip is not modelled) [I: the cut]
+                                     {"ledgeb_idle", false}, {"ledgeb_idlertol", false}, {"ledgeb_right", false}, {"ledgeb_right_2", false},
+                                     {"ledgeb_right_3", false}, {"ledgeb_right_hustle", false}, {"ledgeb_right_end", false},
+                                     {"ledgeb_idle_to_jump_up_antic", false}, {"ledgeb_jump_up_antic", false}, {"ledgeb_jump_up_antic_to_idle", false},
+                                     {"ledgeb_idle_to_jump_back_antic", false}, {"ledgeb_jump_back_antic", false}, {"ledgeb_jump_back_antic_to_idle", false},
+                                     {"ledgeb_untargeted_jump_back_antic", false}, {"ledgeb_idle_to_jump_right_antic", false},
+                                     {"ledgeb_jump_right_antic", false}, {"ledgeb_jump_right_antic_to_idle", false}, {"ledgeb_jump_right_from_antic", false},
+                                     {"ledgeb_bad_attach_M", false}, {"ledgeb_bad_attach_recover", false}}; // 1071 / 1072 start 5 blend 3: frame 2; recover 1012 5 / 10: frame 0
     for (const auto& l : kLead)
         if (l.name == to) r.start = l.hold ? r.start - r.blend : std::max(0, r.start - r.blend);
     return {float(r.blend) / 30.0f, double(r.start) / 30.0};
@@ -332,6 +351,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "sprint_loop", "ng_sprint_to_exhaust", "ng_run_exhaust", "ng_roll_front_sprinting", // sprint (Player::tick)
     "ng_land_hard", "ng_land_rolling", "ng_running_land_stumble", // landings by fall height / Crouch (Player::land)
     "ledgeb_climbupflair", "ledgeb_right_hustle2", "ladder_climb_up_fast", "pillar_climb_up_fast_init", "pillar_climb_up_fast", // hand over hand faster with Interact (Player::tick Shimmy, Player::ladder)
+    "ledgeb_idlertol", "ledgeb_right", "ledgeb_right_2", "ledgeb_right_hustle", "ledgeb_right_end", "ledgeb_untargeted_jump_back_antic", // shimmy start / variants / hustle / end, back lean without a target
     "ledgeb_bad_attach_M", "ledgeb_bad_attach_recover", // saving grab (Player::tryGrab)
     "obj_block_grab", "obj_block_idle", "obj_block_release", "obj_block_front", "obj_block_back", "obj_block_left", "obj_block_right", // push blocks (Player::grip)
     "thor_engage", "thor_idle", "thor_disengage", "thor_forward", "thor_backward", "thor_left", "thor_right", // push / pull records

@@ -476,6 +476,10 @@ std::unordered_map<uint32_t, std::optional<uint32_t>> module1Values(ChartContext
     // bedroom and chimney units) [O-runtime there, I elsewhere]: 7 = +0xED4 attachSurfaceClass == 0
     v[7] = uint32_t(ctx.playerInt(0xED4) == 0);
     v[8] = uint32_t(ctx.playerInt(0xEDC));
+    // 82 (0x6EA5A0): +0xEDC clearanceResult not 0 and not 0xB (11, the wall-too-close shelf class) [O: disassembly]. 78 (0x6EA460) = player +0xBF4, the hang jump query's target
+    // markup != 0, 81 (0x6EA560) = it is the attached markup (+0xC94), 83 (0x6EA480) = (camera position - attach point +0xCA0) normalised . +0xCB0 >= 0 [O]: the chart drive keeps
+    // no hang-query result or camera here, so 78 / 81 / 83 stay unresolved; the legacy hang uses the decoded rules (Player.cpp State::Hang lean).
+    v[82] = uint32_t(ctx.playerInt(0xEDC) != 0 && ctx.playerInt(0xEDC) != 11);
     v[16] = 0u;
     // 13 (0x6E9780 AnimVM_Native13_MarkupPitchOk): an attached markup (+0xC94 attachedMarkup) that 0x733F60 Markup_IsLevelEnough accepts (0x733EC0 Markup_IsPitchWithinLimit: markup flags & 0xA000000 and the
     // pitch of its first segment, |atan2(-dz, |dxy|)| wrapped to (-pi, pi], within the global limit *(0xE7EE50 g_GlobalInfo)+0x184
