@@ -281,9 +281,9 @@ bool markupAngle(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
     if (mode(c) != 413 && std::abs(d) > kPi / 2) d = wrapPi(d + kPi);
     return moveDirSector(ctx, d) == sectorOf(mode(c));
 }
-// 0x1A8 (0x76ECC0 PSCCF_MarkupAngle_JumpTarget): the jump target (+0xA64 jumpTargetMarkup, +0xA68 jumpTargetParam).
+// 0x1A8 (0x76ECC0 PSCCF_MarkupAngle_JumpTargetHeading): the jump target (+0xA64 jumpTargetMarkup, +0xA68 jumpTargetParam).
 bool markupAngleJumpTarget(ChartContext& ctx, const Cond& c) { return markupAngle(ctx, c, chartJumpTarget(ctx)); }
-// 0x1AC (0x76ECF0 PSCCF_MarkupAngle_Attached): the attached markup (+0xC94, +0xC98).
+// 0x1AC (0x76ECF0 PSCCF_MarkupAngle_AttachedHeading): the attached markup (+0xC94, +0xC98).
 bool markupAngleAttached(ChartContext& ctx, const Cond& c) { return markupAngle(ctx, c, ctx.attachedMarkup()); }
 
 // 0x1A9 / 0x1AA (0x761C50 PSCCF_StickAngleAtLeast): the stick angle in degrees against the value: 0x1A9 value <= a, 0x1AA value >= a.
@@ -319,7 +319,7 @@ bool wallJumpAllowed(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, uint32_t(ctx.chart().field(0x4EC)) < ctx.chart().charts().data<uint8_t>(0x843));
 }
 
-// 0x282 / 0x283 (0x7627E0 PSCCF_CornerAngle_AtLeast / 0x762830 PSCCF_CornerAngle_AtMost_guess): with agent byte +0xA0 engagedRecord set, agent float +0x9C cornerAngle (the corner angle, degrees)
+// 0x282 / 0x283 (0x7627E0 PSCCF_CornerAngle_AtLeast / 0x762830 PSCCF_CornerAngle_AtMost): with agent byte +0xA0 engagedRecord set, agent float +0x9C cornerAngle (the corner angle, degrees)
 // against the value: 0x282 value <= x, 0x283 value >= x; +0xA0 clear: false whatever the negation.
 bool cornerAngle(ChartContext& ctx, const Cond& c) {
     if (!ctx.chart().field(0xA0)) return raw(c, false);
@@ -370,7 +370,7 @@ bool atMarkupVertex(ChartContext& ctx, const Cond&) {
 
 // ---- water ----------------------------------------------------------------------------------------------------------
 
-// 0x764340 PSCCF_WaterDepthClass_Equals / 0x764550 PSCCF_WaterDepthClassOwn depth classes: depth = -(player +0x914 waterSurfaceDepth) + waves (ChartContext::water); 805 >= +0xB2 (948), 804 >=
+// 0x764340 PSCCF_WaterDepthClass / 0x764550 PSCCF_WaterDepthClassOwn depth classes: depth = -(player +0x914 waterSurfaceDepth) + waves (ChartContext::water); 805 >= +0xB2 (948), 804 >=
 // +0xB0, 803 >= +0xAE (391), 802 >= +0xAC (154), 801 > 0, else 800.
 int depthClass(const Charts& d, float depth) {
     if (depth >= float(d.data<int16_t>(0xB2))) return 805;
@@ -379,7 +379,7 @@ int depthClass(const Charts& d, float depth) {
     if (depth >= float(d.data<int16_t>(0xAC))) return 802;
     return depth > 0 ? 801 : 800;
 }
-// 0x321 (0x764340 PSCCF_WaterDepthClass_Equals, id 0x321): class == value (mode 0).
+// 0x321 (0x764340 PSCCF_WaterDepthClass, id 0x321): class == value (mode 0).
 bool waterDepthIs(ChartContext& ctx, const Cond& c) {
     const auto w = ctx.water();
     if (!w) return ctx.chart().unported(c);
@@ -490,7 +490,7 @@ void unported(ChartContext& ctx, uint16_t id) { unportedSlot(ctx, id); }
 //   0x32D the water-material line query (hit byte +0x9D == 2); 0x5AA / 0x5AC / 0x5AD the engagement record player
 //   +0x854 stowData. 0x1E is Generic.cpp's (same function 0x764B40 PSCCF_FallDistance).
 // Actions not ported (their slots count as unported): 209 (beam-side blend from the camera, 0x756700 PSCAF_BeamFallSideBlend_Update), 237 / 238 (the
-// climb-out align / attach: anim root offset, 0x707B90 Player_AttachJumpTargetMarkup attach), 242 (0x6EB3A0 Anim_SetRateFromRootMotion_guess absent from the decomp), 302 (0x732C40 BeamBalanceController_Reset_guess
+// climb-out align / attach: anim root offset, 0x707B90 Player_AttachJumpTargetMarkup attach), 242 (0x6EB3A0 Anim_SetRateFromRootMotion_guess absent from the decomp), 302 (0x732C40 BeamController_AimStep_guess
 // not decompiled), 416 (jump-target search 0x7296C0 Player_MarkupSearch), 520 / 521 (bone-matrix push-out rays), 608 / 609 / 615 / 617 /
 // 740 (the heading system player +0x234..+0x248), 804 (weapon slot validity 0x6F5D00 Player_IsWeaponSlotValid), 1012 (pole wrestle align),
 // 1301 / 1302 (water surface player +0x91C waterSurface), 1306 (an unrecovered carrier vector), 1407 (engagement record).

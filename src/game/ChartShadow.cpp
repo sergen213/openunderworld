@@ -1681,7 +1681,7 @@ bool Shadow::Impl::driveTick(World& world, Player& player, glm::vec2 move, const
     }
     // What the chart decided -> Player::drive.
     Player::DriveStep d;
-    // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 PSCPF_SetProxyCapsuleBlock -> 0x6F1270 Player_SetHairPhysicsParams); ids no state sets keep their last value
+    // property 1301 in force (0x515: the state chain's capsule block, 0x766C50 PSCPF_ProxyShapeBlock_Apply -> 0x6F1270 Player_SetProxyShapeFromBlock); ids no state sets keep their last value
     if (const Property* pp = rt->property(1301))
         if (const auto b = ch->proxyBlock(*pp))
             d.proxy = Player::DriveStep::ProxyTarget::block(b->radius, b->cylinder, vec3(b->offset[0], b->offset[1], b->offset[2]),

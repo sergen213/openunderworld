@@ -239,7 +239,7 @@ is our pivot, 458.6 against 451.6..457.5); 3857: 790.1 and +231.0.
 
 ## 8. Unknowns
 
-- Who sends requests 0x2A/0x2B/0x30..0x39 (player state properties; message 0x44E → 0x7683B0 Player_MsgHandler_RequestCamera44E per World.cpp:878).
+- Who sends requests 0x2A/0x2B/0x30..0x39 (player state properties; message 0x44E → 0x7683B0 PSCPF_RequestCameraMode per World.cpp:878).
 - LaraCamera (+0xB90 laraCamera_B90) is built but not in the table: dead code or a debug toggle [U].
 - The ICamera slots 0x28 / 0x4C (set / get resource id, 0x5E8180 CameraManager::SetCameraResource) are read from two callers only.
 - Whether the transition step is per render frame or per fixed game step under the 60 fps lock (needs a Wine trace,

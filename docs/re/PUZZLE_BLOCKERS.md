@@ -77,7 +77,7 @@ turned by **section 1's records 528**, which sit at the jaguar head. Ours alread
 
 ### tru.exe evidence
 
-- 0x701310 Instance_PushPullGrab posts 0x158 on PushPull entry. 0x6D5AC0 UberObject_MessageDispatch case 0x158 runs 0x6D4790 UberObjectSection_TriggerEngage: the transition with trigger 20 and the
+- 0x701310 Instance_PushPullGrab posts 0x158 on PushPull entry. 0x6D5AC0 UberObjectSection_TR8_HandleMessage case 0x158 runs 0x6D4790 UberObjectSection_TriggerEngage: the transition with trigger 20 and the
   record's kind ([O] docs/GAMEPLAY.md "Push handles", already decoded). With no such transition in section 0's
   state 2, the post changes nothing.
 - [I medium] Havok would still transmit Lara's proxy impulse through the locked j0 into section 2 (j3 hinge to the

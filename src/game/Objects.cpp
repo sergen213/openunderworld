@@ -2042,12 +2042,12 @@ void World::syncObjects() {
                     if (auto shape = physics::solidShape(*rp, seg)) ropeSolids_.push_back({o.uid, std::move(shape), introModel(o) * rp->segments[seg]});
             // An instance's own model collision (0x496CB0 Instance_BuildModelCollision, called for each introduced instance by
             // 0x5BB160 INSTANCE_IntroduceSavedInstance / 0x5BA650 INSTANCE_InitAfterModelChange: shape class 3), posed by its
-            // clip; Lara meets it with oflags bit 0x08 (0x48D700 Collision_ShouldProcessPair_3_7), enemies with 0x10 (0x48D780 Collision_ShouldProcessPair_3_9) [O]. l1_seafloor's eye pieces
+            // clip; Lara meets it with oflags bit 0x08 (0x48D700 Collision_PairFilter_Instance_Lara), enemies with 0x10 (0x48D780 Collision_PairFilter_Instance_Enemy) [O]. l1_seafloor's eye pieces
             // 231-233 (0x9000145E) close the doorway until the centre opens; the plugs 236-238 in front (0xD0000010) stop
             // enemies, not her (OU-PLY-021); Wine: Lara stands on health pack 4364's box top (OU-PLY-022). Hidden, dead or
             // held: poseColliders puts it out of reach. Not the shot-only graphs above (shots meet those) nor portables.
             // Its own representation stands for it where ours has one: a character (enemy family, oflags2 0x400000:
-            // 0x5BF0E0 OBTABLE_SelectObjectFamily) by its enemy capsule, which 0x48D780 Collision_ShouldProcessPair_3_9 (3,9) keeps off its own instance; a vehicle by its body (the
+            // 0x5BF0E0 OBTABLE_SelectObjectFamily) by its enemy capsule, which 0x48D780 Collision_PairFilter_Instance_Enemy (3,9) keeps off its own instance; a vehicle by its body (the
             // unit's vehicle records), so the bike's probes and wheels never meet its own model; a rigid body by its body
             // (class 1, 0x48E710 Physics_CreatePrimShape; ropeSolids_ / Jolt): l4_temple's statue head 5236 does not hide
             // post 4951 from the east ledge [I]; a breakable by its pieces (breakableColliders; tru.exe 0x6D4030 Breakable_SpawnPieces
@@ -3440,7 +3440,7 @@ void World::stepPhysics(float dt) {
     for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
     physics_.setTerrain(terrain);
     // what loose bodies land on: every collider but their own, the plates' and the instance shapes (shortcut: tru.exe's
-    // class 3 meets bodies through 0x48D540 Collision_ShouldProcessPair_3_1 / 0x48D4C0 Collision_ShouldProcessPair_3_3, not ported: l4_pool's artifact 5488 under the debris it is
+    // class 3 meets bodies through 0x48D540 Collision_PairFilter_Instance_Body / 0x48D4C0 Collision_ShouldProcessPair_3_3, not ported: l4_pool's artifact 5488 under the debris it is
     // pulled off held the debris back; port with OU-PLY-022).
     std::set<int32_t> instanceIds;
     for (const auto& c : colliders_)

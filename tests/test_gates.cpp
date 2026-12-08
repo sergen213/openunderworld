@@ -2567,7 +2567,7 @@ std::vector<std::pair<vec3, float>> uberEngageSpots(const cdc::BigfileSet& bf, c
 } // namespace
 
 // tru.exe: the portable posts 0x165 to the section Lara engages (query 0x53 -> its engagement set: the section record's
-// +0x40, then state actions 0x1D, UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2); the section (0x6D5AC0 UberObject_MessageDispatch -> 0x6D4890 UberObjectSection_TriggerInsertRemove) starts its
+// +0x40, then state actions 0x1D, UberObjectSection_TR8 0x6D5EC0 UberObjectSection_TR8_vf2); the section (0x6D5AC0 UberObjectSection_TR8_HandleMessage -> 0x6D4890 UberObjectSection_TriggerInsertRemove) starts its
 // transition with trigger 20 / parameter 5 or 22, and the uber events reach the script's vt 54. Per receptacle: the
 // portable (carried from where it lies, out of its holder, or swimming under water in l7_arctic_sea), the section, its
 // state once the insert transition and what follows it ran, and the script calls the events make. A portable the
@@ -4373,7 +4373,7 @@ TEST(ProgressionReal, ShipSinkingHallDoorOpensOnItsHallway) {
     EXPECT_GT(most, 100.0f) << "the leaves' collision moved with the opening clip";
 }
 
-// The carry states' clips come from the portable's request tables (tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_Preenter_guess: chart property 213 looked up in portable
+// The carry states' clips come from the portable's request tables (tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_PreEnter: chart property 213 looked up in portable
 // data +0x1C, swimming +0x24; kind 1 = its animation pattern), not from the clip names: the sceptre weight inserts with
 // hosted_insert_sceptor, the poles have a high insert, the pick-ups blend three clips by height (0x76CE90 Player_UpdateStowTargetHeightBlend_guess).
 TEST(ProgressionReal, PortableStateClipsComeFromItsTables) {

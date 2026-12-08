@@ -46,7 +46,7 @@ Settled:
   0x7594C0 WallJump_Probe.
 - **Data, now with the read pinned.** V005 (the fifth class 0x80 is empty because `+0xAE` = `+0xB0` = 391), V011
   (slot 10 from the 16-byte handle stride at `[Lara+0x500]` + 4 [I]), V027, V041 (record fields +0x34 / +0x54 /
-  +0x58), V058, V036 (632.1 is credited to our probe, not to 0x7396E0 Grapple_FindWallGrabPoint_guess).
+  +0x58), V058, V036 (632.1 is credited to our probe, not to 0x7396E0 Grapple_ProbeAttachWall).
 - **Extra code that does not touch the claim.** V017 (clock wrap), V045 (OU's `ledgeClear` already has the 31.605
   column), V051, V054 (the rest of 0x74FDF0 Player_CheckBadAttach builds an attach message), V057 (return codes 0 / 1 / 3 / 2 map onto
   pushWay), V069 (0x5D6170 Rewards_GetRelicHealthFactor is the relic factor, which OU's maximum already includes).
@@ -114,14 +114,14 @@ Citation error, behaviour correct:
   address should be 0x7228E0 Lara_Update.
 - **V074, Combat.hpp:31-33.** The comment says there is "[I: no exe reader of either]" for difficulty-table `+0x08`
   and `+0x14`. Both have readers: `+0x08` field08 in 0x6E7960 Tailoring_GetLaraMaxHealth (max health) and inline at 0x702F5E (in Player_ApplyFallDamage) (fall-damage maximum);
-  `+0x14` savingGrabFrames at 0x75E600 (in PSCAF_GrabHelperObject_Enter_guess) (saving-grab timer, level from 0x6E7740 Tailoring_GetSavingGrabAdj = SavingGrabAdj). OU's behaviour already matches; only
+  `+0x14` savingGrabFrames at 0x75E600 (in PSCAF_GrabHelperObject_Enter) (saving-grab timer, level from 0x6E7740 Tailoring_GetSavingGrabAdj = SavingGrabAdj). OU's behaviour already matches; only
   the remark is wrong.
 
 ## Partial results worth follow-up
 
 - **V005, 0x5D3860 Water_GetDepthClass.** Besides 0x400, 0x200, 0x100, 0x40, 0x20 and 0x10, the code has a fifth depth class, **0x80**,
   between `+0xAE` and `+0xB0` (0x5D3922 (in Water_GetDepthClass)). It is empty only while both values are 391 (lara.drm, per the comment).
-  0x764340 PSCCF_WaterDepthClass_Equals_guess confirms the same shorts `+0xAC..+0xB2` → classes 0x323..0x325.
+  0x764340 PSCCF_WaterDepthClass confirms the same shorts `+0xAC..+0xB2` → classes 0x323..0x325.
 - **V020, 0x4DD820 PhysicsBodyTemplate_Init.** The template constructor stores 0.01 into `+0x100` / `+0x104` and 0 into `+0x154` / `+0x158`.
   The integrator 0x4EFB20 PhysBody_Integrate reads `+0x154` linearDamping / `+0x158` angularDamping, which 0x48E690 PhysBody_ApplyPhysicsRecord fills from the physics record (V019, match).
   No copy from `+0x100` to body `+0x154` was found. "Bodies without a record damp at 0.01" is therefore unproven; in

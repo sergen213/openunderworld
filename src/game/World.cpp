@@ -2111,7 +2111,7 @@ void World::flinchLayer(std::vector<anim::LocalTransform>& local) const {
 // tru.exe gives Lara 30 cdc::GenericLimbLockController records (lara.drm object data +0x5C8 limbLockCount; Ik.hpp). Which are on:
 // - the foot records 13 / 15 (type 1) from the start (flags 1 | 2), in every state but the ones whose state-chart
 //   property 0x142 turns all locks off (0x767390 PlayerState_ApplyLimbLockProperties: rappel, ladder, pillar, perch, wall jump, swim climb-out, ...); and
-//   each tick only through the gate 0x6EFD60 Player_FootLockGate: a type-1 lock needs an instance under her feet (player +0x610 carrierInstance, set by
+//   each tick only through the gate 0x6EFD60 Player_FootLocksAllowed: a type-1 lock needs an instance under her feet (player +0x610 carrierInstance, set by
 //   the floor query when the floor is an object), a floor that carried her this tick (+0x11CC floorMovedThisTick) or a mount (+0xF00).
 //   On unit terrain her feet follow the clip alone [O].
 // - the hand records 4 / 7 (type 7, the ledge's polyline at her place on it) by property 0x141 of the ledge hang

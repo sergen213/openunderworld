@@ -92,7 +92,7 @@ bool jumpQueryIs(ChartContext& ctx, const Cond& c) {
     return ctx.chart().value(c) == int(int16_t(s->jumpQuery));
 }
 
-// 0x16 (0x764B80 PSCCF_TimeSinceMarker -> 0x782B40 SCCond_CompareInt mode 1): round(agent +0x504 - agent +0x78) >= value; +0x78 = the total time action 501
+// 0x16 (0x764B80 PSCCF_TimeSinceMarkerAtLeast -> 0x782B40 SCCond_CompareInt mode 1): round(agent +0x504 - agent +0x78) >= value; +0x78 = the total time action 501
 // last stamped (0x75BD30 PSCAF_StickScaledAnimRate_Process at 0x75C079).
 bool timeSinceMarker(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
@@ -457,7 +457,7 @@ bool envProbeClass(ChartContext& ctx, const Cond& c) {
     if (!s) return ctx.chart().unported(c);
     return *s == ctx.chart().value(c);
 }
-// 0x1EF: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64, +0x62, +0x60}; then unless 0x759850 JumpCandidateSlot_PassesProbe_guess
+// 0x1EF: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64, +0x62, +0x60}; then unless 0x759850 JumpCandidate_IsRecent
 // holds for either candidate slot (+0x3A0 candidateSlot0 / +0x3E0 candidateSlot1; ours a candidate now, as Jump.cpp 0x1F0 [I]) 2 -> 0 and 9 -> 7.
 bool envProbeClassB(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
@@ -570,7 +570,7 @@ bool isWallSlide(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, *recent);
 }
 
-// 0x205 (0x752220 PSCCF_CanSprint, CanSprint): 0x74FD70 SprintStamina_CanSprint on the sprint stamina block agent +0x460 sprintStamina. 0 -> !cur, 1 -> cur.
+// 0x205 (0x752220 PSCCF_CanSprint, PSCCF_CanSprint): 0x74FD70 SprintStamina_CanSprint on the sprint stamina block agent +0x460 sprintStamina. 0 -> !cur, 1 -> cur.
 bool canSprint(ChartContext& ctx, const Cond& c) {
     const auto can = ctx.canSprint();
     if (!can) return ctx.chart().unported(c);
@@ -787,7 +787,7 @@ void flexSagProcess(ChartContext& ctx, uint16_t id) {
 // Process, 593 PreAnimEntry + Exit, 594 Entry + Reentry, 595 Entry + Exit, 596 PreAnimEntry, 597 Entry, 598 Process,
 // 599 Exit, 600 Reentry. The PreAnim / Entry / Reentry slots first record the jump reference height (0x72FBF0 PSCAF_RecordJumpRefHeight_Entry) when
 // bool property 565 is set. The profiles are player +0xB00 / +0xC90, which properties 541 / 546 set when a state names
-// one (0x766EC0 Player_SetSearchProfileFromProperty) and which persist until another does. The primary search is chartMarkupSearch into player
+// one (0x766EC0 PSCPF_SetSearchProfile) and which persist until another does. The primary search is chartMarkupSearch into player
 // +0xA64 jumpTargetMarkup; the secondary's object +0xB10 has no chart-side store yet (counted), nor has a search ours cannot model.
 enum Slot { PreEntry, Entry, Reentry, Process, Exit };
 bool scheduleRuns(int schedule, Slot slot) {
@@ -810,7 +810,7 @@ void scheduledSearch(ChartContext& ctx, uint16_t id) {
     if constexpr (S == PreEntry || S == Entry || S == Reentry)
         if (rt.propBool(0x235).value_or(false)) recordJumpRefHeight(ctx);
     if (const auto schedule = rt.propInt(0x1DF); schedule && scheduleRuns(*schedule, S)) {
-        const auto it = rt.field(0xB00); // player +0xB00, set by properties 541 (Jump.cpp searchProfileProp, 0x766EC0 Player_SetSearchProfileFromProperty)
+        const auto it = rt.field(0xB00); // player +0xB00, set by properties 541 (Jump.cpp searchProfileProp, 0x766EC0 PSCPF_SetSearchProfile)
         if (!it || !chartMarkupSearch(ctx, it)) unportedPart(ctx, id);
     }
     if (const auto schedule = rt.propInt(0x1E0); schedule && scheduleRuns(*schedule, S)) unportedPart(ctx, id);
@@ -885,8 +885,8 @@ void poleControlFrame(ChartContext& ctx, uint16_t id) {
 }
 
 // Markup-bound actions whose every slot needs the attached markup / jump target systems (counted each time a slot runs):
-// 220 (0x75C790 PSCAF_ResolveIKTargetBone_Enter_guess / 0x75CA20 PSCAF_ResolveIKTargetBone_Update_guess IK target bone), 230 (0x772CA0 PSCPF_MarkUpAttach_SetAnimTarget markup anim target), 236 (0x745100 PSCAF_AlignRootMotionToTarget_Enter root-motion warp), 323
-// (0x75E930 PSCAF_GearAttachmentVisibility_Apply_guess / 0x76E080 PSCAF_GearAttachmentVisibility_Exit gear attachments), 403 (0x76D4A0 PSCAF_JumpTargetOrientAndTrack_Enter / 0x76D240 PSCAF_JumpTargetOrientAndTrack_Update jump target frame), 426 (0x72BD40 PSCAF_LimbIKOffNearSegmentEnd_Update limb IK), 502
+// 220 (0x75C790 PSCAF_ResolveIKTargetBone_PreEnter / 0x75CA20 PSCAF_ResolveIKTargetBone_Update_guess IK target bone), 230 (0x772CA0 PSCPF_MarkUpAttach_SetAnimTarget markup anim target), 236 (0x745100 PSCAF_AlignRootMotionToTarget_Enter root-motion warp), 323
+// (0x75E930 PSCAF_GearAttachmentVisibility_PreEnter / 0x76E080 PSCAF_GearAttachmentVisibility_Exit gear attachments), 403 (0x76D4A0 PSCAF_JumpTargetOrientAndTrack_Enter / 0x76D240 PSCAF_JumpTargetOrientAndTrack_Update jump target frame), 426 (0x72BD40 PSCAF_LimbIKOffNearSegmentEnd_Update limb IK), 502
 // (0x75C540 PSCAF_AnalogLocomotionVelocity_UpdateThunk -> 0x755A00 PSCAF_AnalogLocomotionVelocity_Update analog velocity), 505 (0x74D980 PSCAF_LadderRungAlign / 0x734920 PSCAF_LadderRungAlign_Exit ladder rung), 508 (0x76BF40 PSCAF_SlideSpeedController_Enter / 0x75C620 PSCAF_SlideSpeedController_UpdateThunk / 0x75C550 PSCAF_FallExit_StoreFallStartZ
 // slide speed).
 void unportedSlot(ChartContext& ctx, uint16_t id) { unportedPart(ctx, id); }

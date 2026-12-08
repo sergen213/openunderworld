@@ -1,0 +1,422 @@
+address,name,confidence,evidence
+0x434EE0,AnimGraphNative_StoreResultSelector,medium,zword decompile: pops the VM stack top into the node result slot (+0x28 -> first word) and sets its flag byte; Chart.cpp: anim graph module 0 native 2 stores a selector
+0x434F00,AnimGraphNative_CommitResultSelector,medium,"zword decompile: virtual call on the result slot object, then clears the slot and its flag; Chart.cpp: module 0 native 3 commits (plays) the selector"
+0x434F30,AnimGraphNative_PushRandomSelector,medium,zword decompile: pushes 0x88F26C g_AnimGraphRandomSelector on the VM stack; Chart.cpp: module 0 native 4 pushes the static random selector
+0x434F50,AnimGraphNative_OpenBlendNode,medium,"zword decompile: when the result slot flag is set, a virtual call creates the blend record (type 0x74) into slot +8; Chart.cpp: module 0 native 5 opens a blend node"
+0x43E0C0,AnimLayer_EndCallback,medium,"decompile: event type 1 drains queue (+0x2F4/+0x2F8) else calls saved callback +0x304; generic end-of-layer hook, src Chart.cpp already uses this name"
+0x444950,AnimGraphNative_CloseBlendNode,medium,zword decompile: appends the open blend record (slot +8) to the owner vector (grown by 0x55E3C0) and clears slot +8; Chart.cpp: module 0 native 6 closes a blend node
+0x48D3D0,Collision_PairFilter_Instance_Instance_guess,low,"docs/audit/BUGS.md:1419 pair (3,3) filter 0x48D3D0/0x48D4C0 registered by 0x496360; zword decompile: both instance flags +0x14 &0x20 / +0x178 link tests"
+0x48D4C0,Collision_ShouldProcessPair_3_3,medium,decompile: both instances +0x18&0x24040000 clear then 0x48D3D0 both ways = class 3 vs class 3 pair filter; docs name InstanceBody is wrong (both are instances) and would clash with helper 0x48D3D0
+0x48D540,Collision_PairFilter_Instance_Body,medium,"decompile: instance vs rigid body, oflags&0x40, +0x18&0x20000000 clear (pair 3,1); PairFilter_ family already used for 0x48D700/0x48D780/0x69CD40"
+0x48D700,Collision_PairFilter_Instance_Lara,medium,"decompile: passes only oflags&8 and +0x18&0x20040000 clear (pair 3,7 vs Lara proxy class 7); BUGS.md OU-PLY-021/022 use this name"
+0x48D780,Collision_PairFilter_Instance_Enemy,medium,"decompile: same filter with oflags&0x10 (enemy), pair 3,9; BUGS.md uses this name"
+0x48E1C0,JointSound_OnJointImpact_Thunk,medium,zword decompile: pushes its argument and jumps to 0x4F2E40 JointSound_OnJointImpact; docs/formats/AUDIO.md:910
+0x48EF50,Collision_TerrainGroupFilter,medium,tests/test_collision.cpp:479 filter that skips TerrainGroupExtra flags 0x8/0x20000/0x40000/0x80000; zword decompile: tests (group+0x30) flag bytes against the query mask
+0x4A4CC0,Cinematic_NativeCreateSequence,medium,docs/re/SCRIPT_NATIVES.md:108 cinematic 10 -> 0x4A4CC0 returns a latent NtCineSequence (vftable 0x845B50); zword decompile stores vftable 0x845B50
+0x4AC0D0,InstanceRef_NativeBirth,medium,tests/test_game.cpp:5785 instanceref Birth native (handler 0x799B30 chain); zword decompile: births the referenced instance via 0x5B5580 with vftable 0x846A50
+0x4B05B0,MainG2_UpdateIntrusiveList_guess,low,"decompile: walks intrusive list at this+0xC (sentinel g_a13f48) counting nodes then calls 0x5D2780(node payload,1) on each; role name beats unk"
+0x4D5B10,UberSection_OnJointRangeWatch_Thunk,medium,zword decompile: reorders its stack args and jumps to 0x4D5A50 UberSection_OnJointRangeWatch; docs/formats/PHYSICS.md:185
+0x4D8A78,kUberActionTypeJumpTable,medium,docs/re/PUZZLE_BLOCKERS.md:378 action dispatch 0x4D86A0 switch table for types 1..0x1A
+0x4DD350,Collision_DefaultPairFilter,medium,"docs/audit/BUGS.md:1419 unregistered pairs run 0x4DD350 (no callback -> processed) when shape flags +0x9E have 0x02 and not 0x40; zword decompile: +0x9E &0x40 / &2 tests, same-body reject"
+0x535FA0,FX_DrawGlow_Setup_guess,low,docs/re/ENGINE_ARCHITECTURE.md:415 listed beside 0x536280 FX_DrawGlow as the other glow draw entry; x87 body adds g_adb690 to +0x20 (zword shows only opaque x87)
+0x5740C0,SceneLight_SetEnabled,medium,tests/test_shaders.cpp:512 SceneLight::SetEnabled; zword decompile: toggles byte +0x64 and rebuilds the light list
+0x574A30,ScriptDynArray_Native_Size,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x5767A0,ScriptMap_Native_Size,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x578630,ScriptMap_Native_Find,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x5793E0,ScriptMap_Native_Clear,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x579520,ScriptDynArray_Native_Resize,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x5795A0,ScriptDynArray_Native_Clear,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x5795B0,ScriptDynArray_Native_Pop,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x579F60,ScriptMap_Native_Erase,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x57BE50,ScriptDynArray_Native_Push,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x57CE30,ScriptDynArray_Native_Remove,high,"docs/re/SCRIPT_NATIVES.md:74-83 builtin function table (kScriptMapBuiltins 0x8A7688 / kScriptDynArrayBuiltins 0x8A7718); zword decompile agrees (e.g. Size reads +0x20 / +0x18, Pop does --count)"
+0x57E52C,kScriptOpcodeJumpTable,high,docs/re/ENGINE_ARCHITECTURE.md:526 interpreter op-1 jump table of 133 cases at 0x57E52C
+0x582C00,Audio_SetFadeFlag,medium,docs/re/PLAYER_CHART.md:979 sets 0xCCDEA4 g_AudioFadeFlag = 1; zword decompile: g_ccdea4 = 1
+0x5866B0,MusStem_CmdFadeToLevel,medium,"docs/formats/AUDIO.md:319,356 music opcode 0x62: stem a0 fade to a2 over a1 beats, calls 0x586650 MusStem_SetFade every frame"
+0x586720,MusStem_CmdFadeToLevelQuarterBeats_guess,low,docs/formats/AUDIO.md:319 music opcode 0x66: same fade with a1/32 beats; sibling of 0x5866B0
+0x5B64F0,Instance_UpdatePhysProxyTarget,medium,decompile (decomp_all.c 380789): from the instance matrix/position sets the Havok proxy (+0x288) target rotation (PhysProxy_SetTargetRotation) and position (PhysProxy_SetTargetPosition_guess) then PhysProxy_Update; docs/formats/PHYSICS.md:381 the instance position is the target copied each frame
+0x6187C0,Enemy_ProcessMessage_Thunk,medium,docs/GAMEPLAY.md:3893 object family 14 message 0x6164D0 Enemy_ProcessMessage is reached via 0x6187C0
+0x63C530,Enemy_Init_Thunk,medium,docs/GAMEPLAY.md:3893 object family 14 init 0x63C190 Enemy_Init is reached via 0x63C530
+0x63CCA0,INSTANCE_MakeNotifyPayload_E9_guess,low,"docs/re/PLAYER_CHART.md:983 INSTANCE_Post(inst, 0xE9, func_0x0063cca0(Lara instance, ..)); zword decompile: allocates a 0x40 block and stores an instance and a byte"
+0x645E40,INSTANCE_MakeAttackPayload_BE_guess,low,"decompile: ScratchArena_Alloc(0x40), copies two params and a vec4; only caller 0x71D3C0 Combat_StartHeadShot passes the result to 0x5B3750 as message 0xBE (disasm 0x71D5CC..0x71D5D8) so it is a message-0xBE payload builder"
+0x690E20,jpeg_fdct_float,high,"docs/re/FUNCTION_DATABASE.md:191 jpeg_fdct_float 0x690E20 (no Ghidra function; libjpeg 6b float forward DCT, entry named by the doc library run 0x683DE0..0x695ADF)"
+0x691B40,jpeg_idct_float,high,docs/re/FUNCTION_DATABASE.md:191 jpeg_idct_float 0x691B40 (no Ghidra function; libjpeg 6b float inverse DCT)
+0x698BE0,GrappleBend_JointRemovalCallback,medium,docs/GAMEPLAY.md:2400 0x698BE0 is the joints removal callback (it unlinks the bend); zword decompile: switches on Joint_GetType 4 / 6 / 0xB
+0x69CD40,Collision_PairFilter_Lara_Vehicle,medium,"docs/audit/BUGS.md:1397 pair (7,0xB) Lara vs the bike; zword decompile: compares body +0x148 type 7 against player +0xF00 vehicle"
+0x6B1810,Flashlight_UpdateBattery_guess,low,docs/GAMEPLAY.md:4616 drain/recharge frames -1 are skipped by 0x6B1810; next to 0x6B17C0 Flashlight_UpdateMode (zword decompile: instance g_ed00b0 handling only)
+0x6B4998,kAnimGraphMsgJumpTable,medium,docs/re/PUZZLE_BLOCKERS.md:145 0x6B4440 AnimGraph_HandleMessage indexes through 0x6B49C4 and jumps through 0x6B4998 (0x2E -> entry 4 -> 0x6B453B)
+0x6B49C4,kAnimGraphMsgIndexTable,medium,docs/re/PUZZLE_BLOCKERS.md:145 byte index table of AnimGraph_HandleMessage (0x2E -> index 0x19 -> jump entry 4)
+0x6CBDC0,Gadget_HandleMessage_guess,low,src/game/Gadgets.cpp:43 cites it as the Personal Light use; zword decompile: message switch (0x15 ...) reading gadget data +0xF8/+0xFC anim ids and toggling flag bit 0x100000
+0x6D5AC0,UberObjectSection_TR8_HandleMessage,medium,decompile: dispatcher on msg id 0x11C..0x186 (jump table 0x6D5C88) else 0x4D5D40; sibling 0x6D4690 UberObjectSection_TR8_OnHitMessage uses the same class prefix
+0x6E66C0,Combat_IsHeadShotLatched,high,decompile: (this+0x1FC>>22)&1; adjacent 0x6E6670 Combat_SpendHeadShotMeter and 0x71D3C0 Combat_StartHeadShot use Combat_ prefix
+0x6E7E80,PlayerHandle_IsLiveInList_guess,low,docs/re/PLAYER_CHART.md:869 0x6e7e80(t+0x10) != 0 tests a target handle block; zword decompile loops InstanceHandle_Get over +0xF4 slots
+0x6E9660,AnimVM_Native3_PushProperty205Byte,high,decompile: pushes byte player+0xEE0 via 0x432F20; AnimVM_NativeNN_ is the established family (Native13/16/64)
+0x6E9680,AnimVM_Native4_PushJumpTargetType,high,zword decompile: pushes int *(g_PlayerData+0xA80) jumpTargetType via 0x432F00; Chart.cpp: module 1 native 4
+0x6E96A0,AnimVM_Native5_PushJumpTargetOwnerGrabFlag,high,"zword decompile: pushes 1 when jump target +0xA64 has an owner (+0x24) with flag bit 0 of +0x50, else +0xEE8 grabHelperFlag; Chart.cpp: module 1 native 5"
+0x6E9700,AnimVM_Native7_PushAttachSurfaceClassFree,high,zword decompile: pushes (+0xED4 attachSurfaceClass == 0) and not bit 26 of g_PlayerInstance->+0x50->+0xB90; Chart.cpp: module 1 native 7
+0x6E9760,AnimVM_Native8_PushClearanceResult,high,zword decompile: pushes int *(g_PlayerData+0xEDC) clearanceResult via 0x432F00; Chart.cpp: module 1 native 8
+0x6EA070,AnimVM_Native65_PushAttachedMarkupClass,high,"zword decompile: attached markup (+0xC94) flags +0x28 & 0xFFFF7C10: 0x4000 -> 1, 0x2000 -> 2, else -1 (-1 when none); Chart.cpp: module 1 native 65"
+0x6EA1E0,AnimVM_Native76_PushCanSprint,high,"decompile: calls 0x74FD70 SprintStamina_CanSprint, pushes bool; AnimVM_ family"
+0x6EA440,AnimGraphModule1_Native77_HasJumpTarget,high,docs/re/PLAYER_CHART.md:541 native 77 = player +0xA64 jumpTargetMarkup != 0; zword decompile agrees
+0x6EA460,AnimVM_Native78_PushHangJumpTargetSet,high,decompile: pushes player+0xBF4 != 0; AnimVM_ family (Chart.cpp already cites)
+0x6EA560,AnimVM_Native81_PushJumpTargetIsAttachedMarkup,high,decompile: +0xBF4 != 0 and == +0xC94; AnimVM_ family
+0x6EA5A0,AnimVM_Native82_PushClearanceNotNoneNotEleven,high,"decompile: +0xEDC != 0 and != 0xB; factual wording, ""Blocked"" in the other name is interpretation"
+0x6EB3A0,Anim_SetRateFromRootMotion_guess,low,"docs/re/PLAYER_CHART.md action 242 enter 0x75F7F0 passes max(root motion*0.01,3) to this callee; not decompiled, role inferred from the caller"
+0x6ECAF0,PlayerSense_SetTypeEnables,high,"decompile: for i=1..4 sets this+0x5C+i = 0 when arg==i or 4, = 1 when arg==0 (sense type enable bytes); no limb role anywhere"
+0x6ED050,Wetness_SetRegionMask,medium,"decompile: jump table on arg-1 (<=0x10) sets the +0x38 water / +0x3C mud / +0x40 slow-soak masks, else clears all three; broader than ""in water"""
+0x6EFD60,Player_FootLocksAllowed,medium,decompile: returns 1 unless a type-1 lock has no carrier instance (+0x610); returns true = allowed
+0x6F1270,Player_SetProxyShapeFromBlock,medium,"decompile: needs instance+0x288 proxy, applies a 10-float block via 0x48CD60 PhysProxy_SetCapsuleSize and 0x48CD80 PhysProxy_SetShapeOffset; property handler 0x766C50 -> 0x6F1270; blocks equal Wine capsule radius 79.01 / cylinder 189.63, so character proxy shape not hair. Callers in comments use the old name with this address (Chart.hpp:172, ChartShadow.cpp:1684, Game.hpp:905)"
+0x6FEDE0,PlayerSense_ActivateShape,medium,"zword decompile: finds the sensor shape record (+0x6C, 0x60 bytes, id at +4) and sets its active byte +0x51, clearing the other shapes of the same category; UI.md section 11.6 names it for property 0x579"
+0x7145D0,Player_HasStandingClearance,medium,disasm: calls 0x7144B0 line query and returns !(hit flag 0x44); true = standing height clear; drop _guess
+0x7162C0,PlayerAnim_BlendWeightsCallback,medium,"docs/re/PLAYER_CHART.md:405 Lara blendCallback +0xDC = 0x7162C0, dispatch table 0x7163EC on type-0x15; tests/test_anim.cpp:713"
+0x7163EC,kPlayerBlendCallbackJumpTable,medium,docs/re/PLAYER_CHART.md:405 table 0x7163EC on type - 0x15 for Lara blendCallback 0x7162C0
+0x71D4F0,Combat_StartHeadShotMove_guess,low,zword decompile: copies the target transform into Lara and starts the move; Game.hpp: startHeadShot starts the target clip and carries her to its distance; follows 0x71D3C0 Combat_StartHeadShot
+0x72C5C0,PSCAF_PortableInsert_Exit,medium,"decompile: engaged record (player+0x854 +0xA0), looks up +0x114 via 0x4D0D50, tests stowed bits then posts messages (0x188/0x165 insert); Objects.cpp action 1403"
+0x72C690,PSCAF_PortableRemove_Exit,medium,src/game/Objects.cpp:2496 action 1404 Exit posts 0x186 (remove) when still in; zword decompile: engaged record test then message post
+0x72C790,PSCAF_Engagement_PlayRecordOrKick_guess,low,"decompile: with engaged object plays its record pattern (0x4428A0, 0x609FC0) else posts 0x158 and starts the kick (0x71EF60); name covers both branches"
+0x72C970,PSCAF_StampTimer3500ms_Enter,medium,PLAYER_CHART action 1409: g_ChartTimerDeadline = g_GameTimeMsScaled + 3500; spelling only (_guess dropped)
+0x72C990,PSCCF_EngagementKind_guess,low,"docs/re/PLAYER_CHART.md:868 chart condition 0x591 registry row, O: e = player +0x854 stowData (engagement context); if e+0xA0 active == 0 (none): true iff rec.value == 0; else t"
+0x72C9E0,PSCCF_EngagedObjectPhysicsClass_guess,low,"src/game/Objects.cpp:3001 condition 0x5B4 = 0x72C9E0 (engaged portable physics class 0x32); zword decompile: cached condition returning 1/2/3 for engaged instance object class 6/0x32/0x4F, else 0"
+0x72CAD0,PSCCF_MarkupTargetValid_guess,low,"docs/re/PLAYER_CHART.md:869 chart condition 0x5AA registry row, I: b = false unless (player+0x854)->+0xA0 != 0; then t = (player+0x854)->+0x114 target: b = t==0 \|\| t == player"
+0x72CB70,PSCCF_EngagementInRange,medium,"cond 0x5AC; two slices agree, only the _guess suffix differs"
+0x72CBF0,PSCCF_GlobalTimerPast,medium,cond 0x5AE: deadline < game time; spelling only
+0x72CE20,PSCCF_HoldingItemType1to7,medium,cond 0x2BD; spelling only
+0x72CEC0,PSCCF_GrappleAttached,medium,cond 0x2BE; spelling only
+0x72D1E0,PSCCF_GrappleGlobalFlag_guess,low,"docs/re/PLAYER_CHART.md:841 chart condition 0x2C4 registry row, I: b = owner has component 0x175 ? 0xfae440 g_GrappleGlobalFlag (byte, grapple support/target global) : 0. value"
+0x72D2E0,PSCCF_GrappleRopeLength,medium,cond 0x2C7; spelling only
+0x72D720,PSCCF_GrapplePullLengthExceeds_guess,low,docs/REFERENCE_COMPARISON.md:344 chart cond c2e4 (0x72D720) pull allowed with the rope longer than 395.07 (+0x8A0 grapplePullMinLength); zword decompile queries component 0x175
+0x72E070,PSCCF_Grapple_LengthCheck_guess,low,"docs/re/PLAYER_CHART.md:849 chart condition 0x2FE registry row, I: g = owner query 0x175; true iff g and float (query 0x176)+0xC8 <= float *(g+0x50)+0x108 (rope length vs grappl"
+0x72F1C0,PSCCF_HurdleClass,medium,"decompile: rec kind 470 and value == player int +0x6C (hurdle class, Ledge.cpp:339); ""Type"" is vaguer"
+0x72FAE0,PSCAF_AcrobaticCombo_Exit,medium,action 1002 exit; spelling only
+0x72FAF0,PSCCF_ComboMove,medium,cond 0x1E0 wrapper forwarding to 0x72F730 PSCCF_ComboMoveMatch; spelling only
+0x72FC40,PSCAF_RecordJumpRefHeight_Reenter,medium,action 515 reenter; spelling only
+0x72FDC0,PSCAF_JumpTimestamps_Enter_guess,low,"docs/re/PLAYER_CHART.md:955 chart action 516 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: player+0xA90 jumpStartTime = 0xe7f15c g_GameTimerMs (ms timer), +0xA94 = 0 (u64 start time).;"
+0x72FDF0,PSCAF_JumpTimestamps_Exit_guess,low,"docs/re/PLAYER_CHART.md:955 chart action 516 exit slot of kLaraChartActionTable (0x8B0A50), O: enter: player+0xA90 jumpStartTime = 0xe7f15c g_GameTimerMs (ms timer), +0xA94 = 0 (u64 start time).;"
+0x730120,PSCCF_HasCarriedObject_Pred,medium,docs/re/PLAYER_CHART.md cond 0x5DD predicate callback of 0x7301C0 via 0x782D70
+0x730140,PSCCF_Prop1501_Pred,medium,docs/re/PLAYER_CHART.md cond 0x5E0 predicate callback of 0x730250 via 0x782D70
+0x7301C0,PSCCF_HasCarriedObject,medium,cond 0x5DD: player+0x858 != 0; spelling only
+0x7301E0,PSCCF_CarriedPortableFlag18,medium,"conds 0x5DE/0x5DF: player+0x858 != 0 and byte (obj+0x50)+0x18 != 0; names the carried portable, not the raw offset +0x858"
+0x730250,PSCCF_Prop1501,medium,cond 0x5E0 bool property 1501; spelling only
+0x730420,PSCCF_EngagementObjectHasId_Core,medium,"docs/re/PLAYER_CHART.md:877 cond 0x60F 0x730420(sc,cache,rec,inst) true iff the instance has component 0x32 and the id matches"
+0x7304E0,PSCCF_EngagementObjectHasId_guess,low,"docs/re/PLAYER_CHART.md:877 chart condition 0x60F registry row, O: 0x730420(sc,cache,rec, inst = *(player+0x854 stowData)+0xA0): true iff inst, inst has component 0x32 (0x4D0D50"
+0x730BB0,PSCAF_SlideAlongMarkup_Enter,medium,action 414 enter: agent+0x3E0 = 0; spelling only
+0x732C40,BeamController_AimStep_guess,low,"disasm: gated on player data +0xE94 bit 4 (else 0x6EBA90), x87 step with limit +0x44 and a call 0x49A980; steps an aim angle, no reset behaviour; role unproven"
+0x738E50,PSCAF_RestoreAttachPrevRecord_Exit_guess,low,"docs/re/PLAYER_CHART.md:997 chart action 1407 exit slot of kLaraChartActionTable (0x8B0A50), O: exit: M = player+0x854 playerData_854 (attached-markup context). If M+0xA0 != 0 and (M+0xAC)+0x50 =="
+0x7396E0,Grapple_ProbeAttachWall,medium,"decompile: INSTANCE_Query 0x175 then 0x176 (grapple component), rays via 0x699300, writes a hit point/normal; probes a wall to attach the grapple to; old name only cited height floats"
+0x73E6C0,PSCAF_BalanceTimer_Exit,medium,action 512 exit; spelling only
+0x740D10,PSCAF_FlexMarkupSag_Enter,medium,"action 415 enter, sibling of Exit 0x740F70; spelling only"
+0x74FCF0,PSCAF_BalanceTimer_Update_guess,low,"docs/re/PLAYER_CHART.md:951 chart action 512 update slot of kLaraChartActionTable (0x8B0A50), I: enter: agent+0x460 = now (0xE7F154 g_GameTimeMs ms * const _0x841D80). agent+0x468 (remaining budget"
+0x752210,PSCAF_BalanceTimer_Enter_guess,low,"docs/re/PLAYER_CHART.md:951 chart action 512 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: agent+0x460 = now (0xE7F154 g_GameTimeMs ms * const _0x841D80). agent+0x468 (remaining budget"
+0x752220,PSCCF_CanSprint,high,"exe debug string ""--- CanSprint unhandled condition (%d) ---""; calls 0x74FD70; PSCCF_ prefix for chart conditions"
+0x7544F0,PSCAF_TurnToCameraHeading_EnterBody_guess,low,"docs/re/PLAYER_CHART.md:967 action 608 enter thunk target 0x7544f0: rappelIdleBrake0 = 0, +0x244 = Lara heading, heading mode 2"
+0x754F60,PSCAF_ClearAnimBlend_Exit,medium,"decompile: three stores zero agent +0x8C/+0x90 blend params; exit slot of actions 201 and 205; ""LeanBlend"" is not in the code"
+0x7550D0,PSCAF_LatchBlendParams_Update,medium,action 214 update; spelling only
+0x755100,PSCAF_LatchBlendParams_EnterExit,medium,"one function serves enter and exit of action 214; _EnterExit is accurate, _Enter is not"
+0x756BE0,PSCAF_BeamFallSideBlend_EnterBody,medium,docs/re/PLAYER_CHART.md:904 action 209 enter is a thunk of 0x756be0: agent+0x4B1 = ((player+0x500)+0x134 is 1 or 2); zword decompile agrees
+0x758AD0,PSCAF_ClearWallJumpTarget_Exit,medium,action 427 exit; spelling only
+0x7597E0,WallJump_ProbeIsJumpable,high,"zword decompile (assume_entry): pushes its argument, calls 0x7594C0 WallJump_Probe, returns result == 2; called by 0x7633E0 PSCCF_WallJumpAttach (Ground.cpp:529)"
+0x759800,WallJump_ProbeIsCollide,medium,"decompile: returns WallJump_Probe(0x7594C0)==1 = collide; cond 0x217 PSCCF_WallJumpCollide (Jump.cpp:140). Attach is result 2 (cond 0x203), so the _WallJumpAttach_ name is wrong"
+0x759850,JumpCandidate_IsRecent,medium,"disasm: slot markup valid (0x5BE2F0) and (game time*k - slot+0x34) < stack arg; ret 4 = recent within window; _guess dropped, role confirmed by the x87 compare"
+0x75B320,PSCAF_RandomCameraAnimVariation_Update_guess,low,"docs/re/PLAYER_CHART.md:900 chart action 101 update slot of kLaraChartActionTable (0x8B0A50), I: update: Returns at once if 0xe7f144 g_InputDisableFlags&1. Only when player+0x7A cameraVariationEnab"
+0x75B3E0,PSCAF_TurnToStickOnAttach_TurnFlag_guess,low,decompile: 0x433D10 AnimSection_IsTransitioning on the root section then lookup of property 0x25A; returns a bool stored by 0x75B720 into player +0x23C; role name beats unk
+0x75B430,PSCAF_GroundTurnToStick_Enter,medium,"decompile: PlayerTurn_SetMode(1), rate cap 0x75B330, +0x23C; spelling only"
+0x75B4E0,PSCAF_TurnToStickMode13_Enter_guess,low,"docs/re/PLAYER_CHART.md:963 chart action 602 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: player+0x244 = instance yaw (+0x38 heading); 0x6ed910 PlayerTurn_SetMode(inst, 13) sets turn"
+0x75B590,PSCAF_TurnToCameraHeading_Enter_guess,low,"docs/re/PLAYER_CHART.md:974 chart action 617 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: player+0x244 = instance heading; turn mode 0x10 (0x6ed910 PlayerTurn_SetMode); player+0x240 ="
+0x75B640,PSCAF_TurnMode17Camera_Enter_guess,low,"docs/re/PLAYER_CHART.md:975 chart action 618 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: player+0x244 = Lara heading; heading mode 0x11 (17) (0x6ed910 PlayerTurn_SetMode); +0x240 = t"
+0x75B720,PSCAF_TurnToStickOnAttach_Enter,medium,action 613 enter; spelling only
+0x75B970,PSCAF_TurnToTargetDir_Start,medium,"docs/re/PLAYER_CHART.md:965 action 604 enter 0x75b970(agent, player+0x800): player+0x244 = instance yaw, player+0x8C0..0x8CC = vector; zword decompile copies the vector to +0x8C0"
+0x75BA90,PSCAF_TurnToTargetDirMode4_Enter_guess,low,"docs/re/PLAYER_CHART.md:965 chart action 604 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: 0x75b970(agent, player+0x800): player+0x244 = instance yaw; player+0x8C0..+0x8CC = player+0x8"
+0x75BAE0,PSCAF_TurnToCameraHeading_Enter_75BAE0_guess,low,"docs/re/PLAYER_CHART.md:967 chart action 608 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: Thunk 0x7544f0: player+0x92C rappelIdleBrake0 = 0, +0x244 = Lara heading, +0x924 rappelAscend"
+0x75BC20,PSCAF_PoleBeamTurnTarget_Exit,high,action 611 exit; spelling only
+0x75BD00,PSCAF_JumpTakeoffHeading_Exit,medium,action 504 exit; spelling only
+0x75C540,PSCAF_AnalogLocomotionVelocity_UpdateThunk,high,disasm: jmp 0x755A00 PSCAF_AnalogLocomotionVelocity_Update; thunk named as thunk
+0x75C620,PSCAF_SlideSpeedController_UpdateThunk,high,disasm: jmp 0x73FFC0 PlayerSC_Slide_Update; thunk named as thunk
+0x75C640,PSCAF_ClimbUpWallPushOut_Enter_75C640_guess,low,"docs/re/PLAYER_CHART.md:957 chart action 520 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: thunk 0x758210 PSCAF_ClimbUpWallPushOut_Enter. Bone matrix M = skeleton (instance+0x90)[tune+"
+0x75C650,PSCAF_HeadClearancePushOut_Enter_guess,low,"docs/re/PLAYER_CHART.md:958 chart action 521 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: Bone B = tuning 0xfad764+0x164 segment of Lara's instance matrices (+0x90 segmentMatrices). O"
+0x75C790,PSCAF_ResolveIKTargetBone_PreEnter,medium,"action 220 slot is preenter/prereenter (state prop 213 type switch); PreEnter spelling is the majority (HurdleHeightBlend, GrabHelperObject)"
+0x75CA20,PSCAF_ResolveIKTargetBone_Update_guess,low,"docs/re/PLAYER_CHART.md:909 chart action 220 update slot of kLaraChartActionTable (0x8B0A50), I: preenter: Reads state prop 213 (0xD5) and switches on its property TYPE (+2): type 0x21: target inst"
+0x75CA60,PSCAF_ClearAgent4A0_Exit,medium,action 235 exit: agent+0x4A0 = 0; spelling only
+0x75CB90,PSCAF_BeamFallSideBlend_Enter_guess,low,"docs/re/PLAYER_CHART.md:904 chart action 209 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: Thunk of 0x756be0: agent+0x4B1 = (player+0x500 -> +0x134 is 1 or 2) (beam-side mode flag; pla"
+0x75CBA0,PSCAF_BeamFallSideBlend_Update_75CBA0_guess,low,"docs/re/PLAYER_CHART.md:904 chart action 209 update slot of kLaraChartActionTable (0x8B0A50), I: enter: Thunk of 0x756be0: agent+0x4B1 = (player+0x500 -> +0x134 is 1 or 2) (beam-side mode flag; pla"
+0x75CBB0,PSCAF_Prop915Timer_Enter,medium,action 573 enter; spelling only
+0x75CBE0,PSCAF_Prop915Timer_Update,medium,action 573 update; spelling only
+0x75CC90,PSCAF_BeamStickBlend_Enter,medium,action 212 enter: zeroes +0x8C/+0x90; spelling only
+0x75CCA0,PSCAF_BeamStickBlend_Update,medium,action 212 update; spelling only
+0x75CDA0,PSCAF_RunLeanToStick_Enter,high,action 221 enter; spelling only
+0x75CF30,PSCAF_RunLeanToStick_Exit,high,action 221 exit; spelling only
+0x75CF60,PSCAF_TorsoTwistTowardHeading_Enter,high,action 222 enter; spelling only
+0x75CFD0,PSCAF_TorsoTwistTowardHeading_Exit,high,action 222 exit; spelling only
+0x75D230,PSCAF_ApplyLandingFallDamage_Enter,medium,action 1304 enter; spelling only
+0x75D290,PSCAF_ApplyLandingFallDamage_Update,medium,action 1304 update; spelling only
+0x75D2F0,PSCAF_ApplyLandingFallDamage_Exit,medium,action 1304 exit; spelling only
+0x75D5D0,PSCAF_ProbeLandingWater_Exit_guess,low,"docs/re/PLAYER_CHART.md:996 chart action 1308 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: Thunk of 0x76ccd0 (same as update).; update: If instance velocity (+0x2A0, converted to world"
+0x75D5E0,PSCAF_BeamBalanceSteerBlend_Update_guess,low,"docs/re/PLAYER_CHART.md:902 chart action 205 update slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x72a5f0 BeamController_InitFacing(this=agent+0x358 beam controller B, agent) then 0x743900 B"
+0x75D600,PSCAF_BeamBalanceSteerBlend_Enter,high,action 205 enter: 0x72A5F0 BeamController_InitFacing then 0x743900; spelling only
+0x75D630,PSCAF_BeamDirectionTrack_Update,high,"f4 update slot of action 303 (action table 0x8B0A50); spelling only: same role, non-_guess name from the slice that decoded it"
+0x75D990,PSCAF_AttachedMarkupClimbMode_Update_guess,low,"docs/re/PLAYER_CHART.md:925 chart action 401 update slot of kLaraChartActionTable (0x8B0A50), I: preenter: Picks markup = player+0xC94 (attached; point +0xCA0, param +0xC98) else jump target player"
+0x75D9C0,PSCAF_MarkupContactProbeFlags_Exit,high,"f3 exit slot of action 404; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75DBC0,PSCAF_MarkupAttachFrame_PreEnter,high,f5 preenter slot of action 420; PreEnter spelling as in the other PSCAF names
+0x75DC00,PSCAF_DetachMarkupOnExit_Exit,high,"f3 exit slot of action 407; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E020,PSCAF_InteractTargetNotify_Enter_guess,low,"docs/re/PLAYER_CHART.md:983 chart action 1004 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: Calls func_0x006e6950() (absent from decomp_all.c; unknown). S = player+0x504; H = S+0xC (ref"
+0x75E060,PSCAF_InteractTargetNotify_Exit_guess,low,"docs/re/PLAYER_CHART.md:983 chart action 1004 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: Calls func_0x006e6950() (absent from decomp_all.c; unknown). S = player+0x504; H = S+0xC (ref"
+0x75E090,PSCAF_PairedAttackTargetA_Enter_guess,low,"docs/re/PLAYER_CHART.md:986 chart action 1013 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: C = player+0x504 weaponData (combat controller). T = target handle 0x71c9a0 Combat_GetTargetH"
+0x75E0A0,PSCAF_PairedAttackTargetA_Exit_guess,low,"docs/re/PLAYER_CHART.md:986 chart action 1013 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: C = player+0x504 weaponData (combat controller). T = target handle 0x71c9a0 Combat_GetTargetH"
+0x75E0B0,PSCAF_PairedAttackTargetB_Enter_guess,low,"docs/re/PLAYER_CHART.md:987 chart action 1014 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: C = player+0x504. If C+0x1FC bit21 clear: T = 0x71c9a0 Combat_GetTargetHandle(5); if live/not"
+0x75E0C0,PSCAF_PairedAttackTargetB_Update_guess,low,"docs/re/PLAYER_CHART.md:987 chart action 1014 update slot of kLaraChartActionTable (0x8B0A50), I: enter: C = player+0x504. If C+0x1FC bit21 clear: T = 0x71c9a0 Combat_GetTargetHandle(5); if live/not"
+0x75E0D0,PSCAF_PairedAttackTargetB_Exit_guess,low,"docs/re/PLAYER_CHART.md:987 chart action 1014 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: C = player+0x504. If C+0x1FC bit21 clear: T = 0x71c9a0 Combat_GetTargetHandle(5); if live/not"
+0x75E100,PSCAF_SetTuningValue1023_Enter,medium,"f1+f2 of action 1011, reads state prop 1023; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E1F0,PSCAF_RollExitRandomNotify_Exit_guess,low,"docs/re/PLAYER_CHART.md:988 chart action 1051 exit slot of kLaraChartActionTable (0x8B0A50), I: exit: 0x6e6750 Combat_PostRandomNotify(0) on an implicit ECX object (not resolvable from the bundle)"
+0x75E2E0,PSCAF_WaterVolumeDamage_Update_guess,low,"docs/re/PLAYER_CHART.md:977 chart action 801 update slot of kLaraChartActionTable (0x8B0A50), I: update: W = player+0x8DC waterVolume (current water volume instance). If W: wave height at Lara pos"
+0x75E2F0,PSCAF_AirMeter_Enter,medium,"action 802 slot f1 (table 0x8B0A50) matches Enter; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E300,PSCAF_AirMeter_Reenter,medium,"action 802 slot f2 (table 0x8B0A50) matches Reenter; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E310,PSCAF_AirMeter_Exit,medium,"action 802 slot f3 (table 0x8B0A50) matches Exit; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E320,PSCAF_AirMeter_Update,medium,"action 802 slot f4 (table 0x8B0A50) matches Update; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E330,PSCAF_SetAudioFadeFlag_Enter,medium,"sets g_AudioFadeFlag (0xCCDEA4, Audio_SetFadeFlag 0x582C00); exe global name beats the address-suffix name"
+0x75E340,PSCAF_SetAudioFadeFlag_Exit,medium,clears g_AudioFadeFlag; same reasoning as 0x75E330
+0x75E350,PSCAF_CountChain917_Enter,medium,f1+f2 of action 917: agent+0x4EC += 1 when state prop 917 true; two slices agree
+0x75E390,PSCAF_CountChain917_Exit,medium,"f3 exit of action 917: agent+0x4EC = 0; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E3A0,PSCAF_PoleControlFrame_Enter,medium,"f1 enter of action 571; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E3C0,PSCAF_PoleControlFrame_Update,medium,"f4 update of action 571; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E3E0,PSCAF_PoleControlFrame_Exit,medium,"f3 exit of action 571; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E530,PSCAF_HairPhysicsFrame_Update_guess,low,"docs/re/PLAYER_CHART.md:992 chart action 1303 update slot of kLaraChartActionTable (0x8B0A50), I: update: By prop 1313 (0x521): 612 -> 0x72b3e0 PSCAF_HairPhysics_ApplyBoneEuler: if pd+0x738 hairPara"
+0x75E590,PSCAF_GrabHelperObject_PreEnter,high,f5+f6 of action 411; PreEnter spelling
+0x75E5C0,PSCAF_GrabHelperObject_Enter,high,f1 enter of action 411; three slices agree on the name
+0x75E6C0,PSCAF_GrabHelperObject_Reenter,high,"f2 reenter of action 411; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E6E0,PSCAF_GrabHelperObject_Exit,high,f3 exit of action 411; two slices agree
+0x75E7D0,PSCAF_SpawnWrestleHelper_Exit,medium,"f3 exit of action 1053: Player_ReleaseHelperObject(1); spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E890,PSCAF_BalanceWobble_Enter_guess,low,"docs/re/PLAYER_CHART.md:921 chart action 301 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x742330 BalanceController_Enter (thiscall, ECX = balance object; fields below are on it). Tu"
+0x75E8B0,PSCAF_BalanceWobble_Reenter,high,"f2 reenter of action 301; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75E8D0,PSCAF_BalanceWobble_Update_guess,low,"docs/re/PLAYER_CHART.md:921 chart action 301 update slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x742330 BalanceController_Enter (thiscall, ECX = balance object; fields below are on it). Tu"
+0x75E8F0,PSCAF_BalanceWobble_Exit_guess,low,"docs/re/PLAYER_CHART.md:921 chart action 301 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x742330 BalanceController_Enter (thiscall, ECX = balance object; fields below are on it). Tu"
+0x75E910,PSCAF_BeamBalanceCtlReset302_Enter_guess,low,"docs/re/PLAYER_CHART.md:922 chart action 302 enter slot of kLaraChartActionTable (0x8B0A50), U: enter: 0x75e910 = thiscall 0x732c40(ECX = agent+0x358 sub-object, arg agent) (checked in tru.exe asm"
+0x75E930,PSCAF_GearAttachmentVisibility_PreEnter,medium,"table puts it in f5 preenter of action 323 (so not ""Apply""); decompile disables gear list then enables per prop 323; neither candidate had both slot and spelling right"
+0x75EA50,PSCAF_ScheduledJumpTargetSearch_Preenter_guess,low,"docs/re/PLAYER_CHART.md:938 chart action 423 preenter slot of kLaraChartActionTable (0x8B0A50), O: preenter: Two independent searches. Primary: schedule = state prop 479 (0x1DF, type 35); runs 0x7296"
+0x75EB50,PSCAF_ScheduledJumpTargetSearch_Enter_guess,low,"docs/re/PLAYER_CHART.md:938 chart action 423 enter slot of kLaraChartActionTable (0x8B0A50), O: preenter: Two independent searches. Primary: schedule = state prop 479 (0x1DF, type 35); runs 0x7296"
+0x75EC50,PSCAF_ScheduledJumpTargetSearch_Reenter_guess,low,"docs/re/PLAYER_CHART.md:938 chart action 423 reenter slot of kLaraChartActionTable (0x8B0A50), O: preenter: Two independent searches. Primary: schedule = state prop 479 (0x1DF, type 35); runs 0x7296"
+0x75EEB0,PSCAF_LookAtAttachPoint_Exit,high,"f3 exit of action 425; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75EED0,PSCAF_PlayEffectResource_Enter,medium,"f1 enter of action 2101; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75EF10,PSCAF_PlayEffectResource_Exit_guess,low,"docs/re/PLAYER_CHART.md:1007 chart action 2101 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: prop 1112 (0x458) must be type 5 (resource id; S528=968, S1281=969). Resource = 0xC36F28[id]"
+0x75EF50,PSCAF_CameraModePop_Exit_guess,low,shared exit (f3) of actions 2001-2006 (enter of 2005): camera vfunc +0xB4 only; a name tied to action 2001 would be wrong
+0x75EF70,PSCAF_CameraSuspendResume_Enter_guess,low,f1 of action 2001: camera vfunc +0xB0(0); role inferred so keeps _guess (low only with _guess)
+0x75EF90,PSCAF_CameraMode1_Enter_guess,low,f1 of action 2002: camera vfunc +0xB0(1); role inferred so keeps _guess
+0x75EFB0,PSCAF_CameraMode4_Enter_guess,low,"docs/re/PLAYER_CHART.md:1004 chart action 2003 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: CameraManager_Get(0) vfunc +0xB0 (4) (push/select camera mode 4 [I]).; exit: CameraManager_Ge"
+0x75EFD0,PSCAF_CameraMode5_Enter_guess,low,"docs/re/PLAYER_CHART.md:1005 chart action 2004 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: CameraManager_Get(0)->vtbl[+0xB0](5).; exit: CameraManager_Get(0)->vtbl[+0xB4]().; update: no"
+0x75F1A0,PSCAF_ProbeBelowSegment1_Exit_guess,low,"docs/re/PLAYER_CHART.md:1001 chart action 1900 exit slot of kLaraChartActionTable (0x8B0A50), O: update: Origin = translation of Lara instance matrix 1 ((+0x90)+0x40). Direction from prop 1326 enum"
+0x75F3A0,PSCAF_SwimClimbOutAttach_Preenter_guess,low,"docs/re/PLAYER_CHART.md:918 chart action 238 preenter slot of kLaraChartActionTable (0x8B0A50), O: preenter: Thunk of 0x7571b0 MarkupTarget_Class610_SetJumpTarget (= class-610 setter of action 230)."
+0x75F3B0,PSCAF_ClimboutAlignToSurface_Enter_guess,low,"docs/re/PLAYER_CHART.md:917 chart action 237 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x7570d0 Climbout_AlignToSurface(1): target point/rotation from 0x756ff0 Player_GetClimbOutTa"
+0x75F3C0,PSCAF_ClimboutAlignToSurface_Update_guess,low,"docs/re/PLAYER_CHART.md:917 chart action 237 update slot of kLaraChartActionTable (0x8B0A50), I: enter: 0x7570d0 Climbout_AlignToSurface(1): target point/rotation from 0x756ff0 Player_GetClimbOutTa"
+0x75F3D0,PSCAF_ClimbOutComputeTarget_Enter,medium,"f1 of action 239, thunk of Climbout_ComputeTarget 0x756ED0; spelling only: same role, non-_guess name from the slice that decoded it"
+0x75F550,PSCAF_AlignToTargetOverAnim_Enter,high,f1 of action 231; two slices agree
+0x75F7F0,PSCAF_SetRateFromRootMotion_Enter_guess,low,"docs/re/PLAYER_CHART.md:920 chart action 242 enter slot of kLaraChartActionTable (0x8B0A50), U: enter: p = 0x438970 AnimComponent_GetRootMotionData (anim component, ECX implicit): pointer to curre"
+0x75F910,PSCAF_StateMessage_Enter,medium,"decompile: reads prop 0x835, posts a message from props (0x75F860) at enter; supported by decompile alone"
+0x75F960,PSCAF_StateMessage_Update,medium,"decompile: same prop-0x835 message post, mode 1 per tick; f4 slot"
+0x75F9B0,PSCAF_StateMessage_Exit,medium,"decompile: same prop-0x835 message post, mode 2 at exit; f3 slot"
+0x75F9E0,PSCAF_ClearJumpTarget_PreEnter,high,f5 preenter of action 517 (Player_ClearJumpTarget thunk); PreEnter spelling
+0x75FA20,PSCAF_HandFlagsFromProp1602_Enter_guess,low,"docs/re/PLAYER_CHART.md:999 chart action 1603 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: set = agent+0x4E8, clr = agent+0x4E4. If player+0x500 gearData handle slot 10 (0x6e7b90 Playe"
+0x75FB20,PSCAF_HandFlagsFromProp1602_Exit_guess,low,"docs/re/PLAYER_CHART.md:999 chart action 1603 exit slot of kLaraChartActionTable (0x8B0A50), I: enter: set = agent+0x4E8, clr = agent+0x4E4. If player+0x500 gearData handle slot 10 (0x6e7b90 Playe"
+0x75FFB0,PSCAF_ValidateEquippedWeapon_Enter_guess,low,"docs/re/PLAYER_CHART.md:980 chart action 804 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: If the current weapon slot ((player+0x500)+0x138) fails 0x6f5d00 Player_IsWeaponSlotValid (sl"
+0x7606A0,SCCondFunction_AnimationCriticalSection,high,"docs/re/PLAYER_CHART.md:744 chart condition 0xCA registry row, O: Cached per update stamp: bit0 = player+0x78 regenDelay (byte) != 0 (anim critical section active), bit1 = sc+0"
+0x7607C0,PSCCF_Button,high,"exe prints ""--- PSCCF_Button %d unhandled condition ---"" at 0x760979 inside it; the exe name beats the descriptive ones"
+0x760A30,PSCCF_Button_Jump,medium,"chart cond 0x65 = action 52 (Jump) through 0x7607C0; spelling only: same role, non-_guess name from the slice that decoded it"
+0x760A50,PSCCF_Button_Crouch_guess,low,"docs/re/PLAYER_CHART.md:731 chart condition 0x66 registry row, O: Input action test 0x7607c0(sc,cache,rec,action): if input enabled (0x8ab4e6 g_PlayerControlEnabled && !(0xe7f1"
+0x760A70,PSCCF_ButtonSprint,medium,"forwards to 0x7607C0 with action 42; Generic.cpp names action 42 Sprint, the hex-number name says less"
+0x760A90,PSCCF_Button_99_guess,low,"docs/re/PLAYER_CHART.md:733 chart condition 0x68 registry row, O: Wrapper of input helper with button index 99 (0x63). 0x7607c0(sc,cache,rec,button): input sample (only when 0x"
+0x760AB0,PSCCF_Button_Action112_guess,low,"docs/re/PLAYER_CHART.md:735 chart condition 0x6A registry row, O: Input action test 0x7607c0(sc,cache,rec,action): if input enabled (0x8ab4e6 g_PlayerControlEnabled && !(0xe7f1"
+0x760AD0,PSCCF_Button_34_guess,low,"docs/re/PLAYER_CHART.md:736 chart condition 0x6B registry row, O: Wrapper of input helper with button index 34 (0x22). 0x7607c0(sc,cache,rec,button): input sample (only when 0x"
+0x760B30,PSCCF_Button_79,medium,"cond 0x6E = action 79, meaning unnamed; keeps the number name (ButtonAction79_guess adds nothing)"
+0x760B50,PSCCF_ButtonHeld,medium,"cond 0x96: tests record flag 4 (held) of any action index; spelling only: same role, non-_guess name from the slice that decoded it"
+0x760BC0,PSCCF_ButtonNotHeld,medium,"objdump: same shape as 0x760B50 (flag 0x04) with the result inverted; cond 0x97, Generic.cpp actionFlag"
+0x760C40,PSCCF_ActionPressed,medium,"conds 0x98/0x9E: record flag 0x10 (pressed this frame); one function, so no per-id suffix"
+0x760CB0,PSCCF_ActionReleased,medium,"objdump: flag 0x20 (released this frame); cond 0x99, Generic.cpp actionFlag"
+0x760E60,PSCCF_ButtonPressedWithinFrames,medium,conds 0x9C/0x9D: frames since last press/release against state float prop 991/992; Frames says the unit
+0x760FB0,PSCCF_FootSupport,high,"docs/re/PLAYER_CHART.md:754 chart condition 0x12D registry row, O: Cached per update: f = player globals int +0xF3C supportFoot (support foot, set by anim events 0x34/0x36, 0x71"
+0x761050,PSCCF_FootLockWanted,high,"docs/re/PLAYER_CHART.md:755 chart condition 0x12E registry row, O: Cached per update over the four foot-lock controllers player +0xF20 footLock0,+0xF24 footLock1,+0xF28 footLock"
+0x761520,PSCCF_MoveDirLeftOrRightStick,medium,"decompile: wraps stick angle (0x431D70) then calls 0x7868F0 whose exe string is PSCCF_MoveDirLeftOrRight; ""MoveDirMomentum"" is the exe string of the NEXT function 0x761560 (site 0x761616)"
+0x761840,PSCCF_MoveDirJumpTarget,medium,"decompile: uses jump-target markup player+0xA64 for the move direction; spelling only: same role, non-_guess name from the slice that decoded it"
+0x761B20,PSCCF_Vehicle_SteerDirection,high,"docs/re/PLAYER_CHART.md:759 chart condition 0x193 registry row, O: a = wrap(controlYaw - atan2(owner pos +0x20 -> player globals +0x800)); controlYaw = 0x6EBA90 PlayerInput_GetC"
+0x761BF0,PSCCF_TargetPointDir_guess,low,"docs/re/PLAYER_CHART.md:766 chart condition 0x19A registry row, O: a = wrap(atan2-angle from instance position (inst+0x20) to point player+0x800 targetPoint (0x49f030 Math_Headi"
+0x761C50,PSCCF_StickAngleAtLeast,medium,"conds 0x1A9/0x1AA: wrapped stick angle vs value via ChartCond_CompareFloat; spelling only: same role, non-_guess name from the slice that decoded it"
+0x761CD0,PSCCF_MoveSpeed,high,"docs/re/PLAYER_CHART.md:757 chart condition 0x191 registry row, O: Wrapper: 0x786af0(sc,cache,rec, m = *(0xfadfb0+0xB0)+0x18 (stick magnitude)). 0x786af0: reads current-state fl"
+0x762250,PSCCF_Markup_Type,medium,"cond 0x263: attached-markup class test via 0x782810; the exe string PSCCF_Markup_Modifier is printed by 0x7622D0 (site 0x7623A5), so Modifier cannot also name this"
+0x7622D0,PSCCF_Markup_Modifier,high,"exe prints ""--- PSCCF_Markup_Modifier %d unhandled condition ---"" at 0x7623A5 inside it"
+0x7623E0,PSCCF_Markup_ModifierThunk,high,decompile: single call to 0x7622D0 with M=player+0xC94; the docs MoveDir name contradicts the exe string of 0x7622D0
+0x762410,PSCCF_Markup_ModifierThunk_JumpTarget,medium,"wrapper of 0x7622D0 on jump-target markup player+0xA64; MoveDir candidates contradict the exe string, so named like the sibling thunk 0x7623E0 (not a candidate)"
+0x762440,PSCCF_Markup_TipAngle,high,"docs/re/PLAYER_CHART.md:828 chart condition 0x2A5 registry row, O: Shared fn 0x2A4/0x2A5/0x2A6. M = player+0xC94 if set else player+0xA64 (both null -> debug print, false). angl"
+0x7626B0,PSCCF_Markup_LookaheadResult,high,"docs/re/PLAYER_CHART.md:817 chart condition 0x280 registry row, O: bits = agent+0xF0 lookaheadResult (lookahead result, cached). value 640 -> bit0, 641 -> bit1, 642 -> bit2, 643"
+0x7627E0,PSCCF_CornerAngle_AtLeast,medium,"cond 0x282: ChartCond_CompareFloat mode 1 on agent+0x9C when +0xA0 set; spelling only: same role, non-_guess name from the slice that decoded it"
+0x762830,PSCCF_CornerAngle_AtMost,medium,"cond 0x283: same as 0x7627E0 with mode 2 (value >= angle), same fields; ""ClearanceResult"" is the exe string of 0x7629C0 only"
+0x762880,PSCCF_Markup_LookaheadDist,medium,"cond 0x281: value <= round(agent+0xF4); PlayerInstance+0xF4 is lookahead distance (structures.tsv, observed) not clearance"
+0x762920,PSCCF_Markup_LookaheadDist2,medium,cond 0x284: identical to 0x762880 with agent+0xF8 (second lookahead float); ClearanceResult is taken by 0x7629C0
+0x7629C0,PSCCF_Markup_ClearanceResult,high,"exe prints ""--- PSCCF_Markup_ClearanceResult %d unhandled condition ---"" at 0x762AB4 inside it"
+0x762B10,PSCCF_JumpQueryEquals,medium,"decompile: SCCond_CompareInt equality against s16 player+0xA84, which is the jump query in effect (GAMEPLAY.md); ""LowCeiling"" is the exe string of 0x762B40 (site 0x762C1E)"
+0x762B40,PSCCF_LowCeiling,high,"exe prints ""--- PSCCF_LowCeiling %d unhandled condition ---"" at 0x762C1E inside it"
+0x762C60,PSCCF_IsFalling,high,"docs/re/PLAYER_CHART.md:782 chart condition 0x1F6 registry row, O: b = (owner(sc+8)+0x14 flags_14 >> 19) & 1 (instance flag bit 19). value 0: !b; 1: b; other: debug print, false"
+0x762CE0,PSCCF_StateBoolProp2200_Callback,medium,"decompile: reads state bool property 0x898 = 2200 decimal (project names use decimal prop ids); spelling only: same role, non-_guess name from the slice that decoded it"
+0x762D00,PSCCF_StateBoolProp2200,medium,decompile: SCCondTest_DeferStatusCheck 0x782D70 wrapper with callback 0x762CE0; decimal 2200 per project style
+0x762D20,PSCCF_AtMarkupVertex,medium,"cond 0x2B5: attached markup + grip param at a vertex; spelling only: same role, non-_guess name from the slice that decoded it"
+0x762DA0,PSCCF_Markup_CornerConcave_guess,low,"docs/re/PLAYER_CHART.md:836 chart condition 0x2B6 registry row, I: cached b = 0x752790 Markup_VertexAdjacentSegmentTest(0x1E): with attached markup M = player+0xC94 and position"
+0x762E00,PSCCF_MarkupVertexTurn29_guess,low,"docs/re/PLAYER_CHART.md:837 chart condition 0x2B7 registry row, I: Cached per update: 0x752790 Markup_VertexAdjacentSegmentTest(0x1D): when attached markup +0xC94 is at a vertex"
+0x762E60,PSCCF_StateTimeExceedsProp915,medium,"decompile: float state prop 0x393 (915) compared with state timer; spelling only: same role, non-_guess name from the slice that decoded it"
+0x762F70,PSCCF_AimControllerByte195,medium,docs/GAMEPLAY.md:1968 cond 0x218 (0x762F70) is a byte of the aim controller (0xFADFB0+0x50+0x195); zword decompile: cached condition test
+0x762FC0,PSCCF_IsFalling_762FC0,high,"docs/re/PLAYER_CHART.md:800 chart condition 0x20A registry row, O: s = byte agent+0x3EC isFalling. value 0 -> !s, 1 -> s, other -> debug, false. XOR negate."
+0x763330,PSCCF_WallJumpAnticipate,high,"docs/re/PLAYER_CHART.md:801 chart condition 0x20B registry row, O: cur = 0x759260 WallJump_Anticipate(inst) (cached): false if player+0xA84 markup flag 0x80; requires inst veloc"
+0x7633E0,PSCCF_WallJumpAttach,high,"zword decompile: calls 0x7597E0 / 0x781FF0 around the cached wall probe; PLAYER_CHART.md table: condition 0x203 PSCCF_WallJumpAttach at 0x7633E0, 0x7594C0 WallJump_Probe == 2"
+0x763490,PSCCF_WallJumpCollide,high,"docs/re/PLAYER_CHART.md:807 chart condition 0x217 registry row, O: Cached per update: b = 0x7594c0 WallJump_Probe(owner) == 1 (0x759800). 0x7594c0: if player+0xA84 markup (0x6f1"
+0x763540,PSCCF_MantleLedgeAhead,medium,"cond 0x204 slot 0x8B3174 -> fn 0x763540; its ""JustLanded"" label is a copy of the one in cond 0x202 fn 0x763230 (ref 0x7632F3); body is a mantle ledge ray probe (Climb_MantleLedgeProbe)"
+0x7635F0,PSCCF_OnStairs,high,"docs/re/PLAYER_CHART.md:799 chart condition 0x208 registry row, O: s = byte player+0x11D4 onStairs. value 0 -> !s, 1 -> s, other -> debug, false. XOR negate."
+0x763670,PSCCF_OnSlopeSlide,high,"docs/re/PLAYER_CHART.md:788 chart condition 0x1FD registry row, O: Counter c = agent+0x3C4 slopeSlideCounter. If player+0x11D0 slideKind > 0 and byte player+0x11CF onSlopeSlide"
+0x763740,PSCCF_IsWallSlide,high,"docs/re/PLAYER_CHART.md:797 chart condition 0x206 registry row, O: Cached per update: now = agent int +0x90 != 0 and (0xe7f15c g_GameTimerMs - agent+0x90) <= 99 (game ms); cache"
+0x763830,PSCCF_IsInCheatMode,high,"docs/re/PLAYER_CHART.md:798 chart condition 0x207 registry row, O: cur = bit 30 of player+0x68 flags. Edge-coded bool: cache bit0 = current value, bit1 = value at previous chart"
+0x763A50,PSCCF_CombatFlag11_guess,low,"docs/re/PLAYER_CHART.md:803 chart condition 0x20D registry row, O: Generic predicate wrapper 0x782d70(sc,cache,rec,pred): pred(rec) evaluated once per update stamp; Edge-cache p"
+0x763AF0,PSCCF_CheckProxySupport,high,"docs/re/PLAYER_CHART.md:789 chart condition 0x1FE registry row, O: i = sc+0x3C8 proxySupport (int). value 0: i >= 0; 1: i < 0; 2: i == 0; 3: i < -2; other: debug print, false. R"
+0x763B80,PSCCF_InCombatMode_Callback,medium,decompile: bool predicate (*(player+0x504)+0x50 > 0) passed to 0x782D70 by cond 0x385; _Callback matches 0x762CE0 naming
+0x763BA0,PSCCF_InCombatMode_Deferred,medium,docs/re/PLAYER_CHART.md cond 0x385: SCCondTest_DeferStatusCheck 0x782d70 wrapper (cache = (prevNow&1)<<1 | cb(rec)); the exe string PSCCF_InCombatMode belongs to 0x763C50 (cond 0x1FA)
+0x763BC0,PSCCF_CombatMode4_Pred,medium,docs/re/PLAYER_CHART.md cond 0x386 predicate callback of 0x763BE0
+0x763BE0,PSCCF_CombatMode4,medium,"decompile: 0x782D70 wrapper with predicate 0x763BC0 (cond 0x386); spelling only: same role, non-_guess name from the slice that decoded it"
+0x763C50,PSCCF_InCombatMode,high,"exe prints ""--- PSCCF_InCombatMode %d unhandled condition ---"" at 0x763D2D inside it"
+0x763D70,PSCCF_UsingGear,high,"docs/re/PLAYER_CHART.md:786 chart condition 0x1FB registry row, O: slot = (player+0x500)+0x134; cur = slot != 0 && 0x6e8e30 Gear_IsSlotItemUsable(slot): gear instance handle at"
+0x763EB0,PSCCF_Markup_JumpTargetClass,medium,"cond 0x262: wrapper of 0x782AD0 with M=player+0xA64; spelling only: same role, non-_guess name from the slice that decoded it"
+0x763EE0,PSCCF_Markup_SecondaryClass_guess,low,"docs/re/PLAYER_CHART.md:814 chart condition 0x265 registry row, O: Wrapper: 0x782ad0 with M = player+0xBF4 secondaryMarkup, f = player+0xBF8 secondaryMarkupParam (another markup"
+0x763F10,PSCCF_Markup_JumpTargetSameAsAttached,high,"docs/re/PLAYER_CHART.md:832 chart condition 0x2B2 registry row, O: now = player+0xA64 (jump-target markup) == player+0xC94 (attached markup). Edge-cache pattern: cache[2] = (old"
+0x7641D0,PSCCF_DropDownTargetFound,medium,decompile calls 0x74C850 Player_DropDownTargetSearch (cond 0x264 type-27 drop-down); target found result
+0x764270,PSCCF_StickDirClass,medium,same role (caches controller direction class +0x24); spelling only
+0x7642C0,PSCCF_MarkupFacing,medium,cond 0x196; non-guess spelling of the same name
+0x764340,PSCCF_WaterDepthClass,medium,"shared by conds 0x321/0x322/0x323 (modes ==, <=, >=), so ""_Equals"" is wrong; classes depth 800..805 via 0x6ACFD0"
+0x7644F0,PSCCF_AgentFlag4A6,medium,cond 0x32E caches agent byte +0x4A6; non-guess spelling
+0x764830,PSCCF_WaterBelowBehind_guess,low,"docs/re/PLAYER_CHART.md:856 chart condition 0x32D registry row, O: cached b = 0x7420d0 Player_WallHugWaterBelow(): start = Lara pos (inst+0x20 position) + z pd+0x72C waterProbeZ"
+0x764940,PSCCF_AgentFlag345_guess,low,"docs/re/PLAYER_CHART.md:787 chart condition 0x1FC registry row, I: f = byte agent+0x345. value 0 -> f==0, 1 -> f!=0, other -> false. XOR negate. Writer of agent+0x345 not in bun"
+0x7649A0,PSCCF_MarkupGeometry_guess,low,cond 0x294 role only partly known (junction/corner states); keep low and _guess
+0x764AA0,PSCCF_AttachAngleAtLeast,medium,"conds 0x29F/0x2A0, 0x733E00 WallHug_CornerAngle; two slices agree"
+0x764B40,PSCCF_FallDistance,medium,cond 0x1E fallStartZ - z compare; two slices agree
+0x764B80,PSCCF_TimeSinceMarkerAtLeast,medium,decompile: ftol(agent+0x504 - agent+0x78) then 0x782b40 with mode 1 (value <= x) = at least; marker = action 501 stamp
+0x764BE0,PSCCF_AgentFloat374AtLeast_guess,low,decompile: ftol(agent+0x374) then 0x782b40 mode 1 = at least; writer unknown so _guess
+0x764C30,PSCCF_AgentFlag3BD_guess,low,"agent byte +0x3BD cached per update; role unknown so _guess; ""Agent"" matches AgentFlag4A6"
+0x764D40,PSCCF_HurdleAttached,medium,"byte agent+0x3E4 is set by 0x76D010 on attaching to a hurdle (0x73E610 Hurdle_AttachProbeClear), src/game/chart/Ledge.cpp:342"
+0x764D80,PSCCF_JumpTargetReached,medium,cond 0x2B0: jump target set and timer +0x77C <= timeMult*0.5 (decompile agrees)
+0x764E00,PSCCF_MoveSweepValue_1EF_guess,low,"decompile: ids 0x1EF/0x1F0, s16 from player+0x31C moveSweepRecord by state prop 0x214 slot; ""EnvProbe"" object identity unproven"
+0x764FD0,PSCCF_MoveSweepValue_1EA_guess,low,same shape as 0x764E00 for ids 0x1EA/0x1EB; record is the move sweep record (player +0x31C)
+0x7651E0,PSCCF_MoveSweepValue_1E5_guess,low,"ids 0x1E5/0x1E6, reads s16 at moveSweepRecord +0x32; same naming as the two siblings"
+0x765270,PSCCF_MeleeAllowed_Callback,medium,"decompile: 0x786E50 ChartState_GetBoolProperty(ctx, 0x3EA) = callback of 0x765290 (family suffix _Callback, see report)"
+0x765290,PSCCF_MeleeAllowed,medium,decompile: 0x782D70 SCCondTest_DeferStatusCheck with callback 0x765270 (bool property 1002)
+0x7652B0,PSCCF_StateBoolPropSwitch_Callback,medium,"decompile: switch on rec id 0x3E9..0x407 (3E9,3EB,3EC,3FD,3FE,407) all ending in 0x786E50 GetBoolProperty(id); suffix _Callback"
+0x765380,PSCCF_StateBoolProp1003,medium,"decompile: DeferStatusCheck with callback 0x7652B0, cond 0x3EB = property 1003"
+0x7653F0,PSCCF_UpperStateProp401_Callback_guess,low,docs/re/PLAYER_CHART.md:862 callback of condition 0x401 (PSCCF_UpperStateProp401_guess): cur = callback 0x7653f0: bool property of the UPPER-BODY chart's current state via 0x6eef0
+0x765420,PSCCF_UpperStateProp401,medium,decompile: DeferStatusCheck with callback 0x7653F0 (upper-body state bool property)
+0x765440,PSCCF_UpperStateProp408_Callback_guess,low,docs/re/PLAYER_CHART.md:865 callback of condition 0x408 (PSCCF_UpperStateProp408_guess): cur = callback 0x765440: bool property of the UPPER-BODY chart's current state via 0x6eef0
+0x765470,PSCCF_UpperStateProp408,medium,cond 0x408 upper-body state property via callback 0x765440
+0x7654C0,PSCCF_UpperStateProp404_Callback_guess,low,docs/re/PLAYER_CHART.md:864 callback of condition 0x404 (PSCCF_UpperStateProp404_guess): cur = callback 0x7654c0: bool property of the UPPER-BODY chart's current state via 0x6eef0
+0x7654F0,PSCCF_UpperStateProp404,medium,cond 0x404 upper-body state property via callback 0x7654C0
+0x765510,PSCCF_WeaponFlag10_Callback,medium,decompile: (player+0x504 -> +0x1FC) >> 10 & 1; suffix _Callback
+0x765530,PSCCF_WeaponFlag10,medium,decompile: DeferStatusCheck with callback 0x765510
+0x765600,PSCCF_CombatFlag27_Callback,medium,decompile: (player+0x504 -> +0x1FC) >> 27 & 1; suffix _Callback
+0x765620,PSCCF_CombatFlag27,medium,decompile: DeferStatusCheck with callback 0x765600
+0x7657A0,PSCCF_MeleeTargetSlot5Agrees_guess,low,"docs/re/PLAYER_CHART.md:879 chart condition 0x7D3 registry row, O: Generic predicate wrapper 0x782d70(sc,cache,rec,pred): pred(rec) evaluated once per update stamp; Edge-cache p"
+0x765810,PSCCF_CheckMeleeTargetHeight,high,"docs/re/PLAYER_CHART.md:881 chart condition 0x7D8 registry row, O: Cached per update: target = 0x71CAF0 Targeting_GetSlotInstance(5); none or flag 0x400000 -> false. h = target"
+0x7659E0,PSCCF_MeleeTargetInteract_guess,low,"docs/re/PLAYER_CHART.md:883 chart condition 0x7DB registry row, I: Generic predicate wrapper 0x782d70(sc,cache,rec,pred): pred(rec) evaluated once per update stamp; Edge-cache p"
+0x765A60,PSCCF_MeleeTargetSlot6Agrees_guess,low,"docs/re/PLAYER_CHART.md:882 chart condition 0x7DA registry row, O: Generic predicate wrapper 0x782d70(sc,cache,rec,pred): pred(rec) evaluated once per update stamp; Edge-cache p"
+0x765C90,SCCondFunction_AnimationCriticalSection_765C90,high,"docs/re/PLAYER_CHART.md:804 chart condition 0x210 registry row, O: c = agent byte +0x3ED animCriticalSection. value 0 -> c == 0, otherwise returns c (other values print a debug"
+0x765CE0,PSCCF_MarkupHasLinkedObject,medium,cond 0x2B1: player+0xC94 attached markup and 0x5BE2D0 Markup_IsOnLiveInstance (decompile agrees)
+0x765D20,PSCCF_GearSlotIs,medium,cond 0x836: compares (player+0x500)+0x134 with 0x7820E0 value; non-guess spelling
+0x765DA0,PSCCF_ClimbOutTargetHeightLatched_guess,low,"decompile: if cache owner/stamp (agent+0x50C) changed it recomputes from 0x756FF0 Player_GetClimbOutTargetHeight and latches a byte; nothing about scripts. WARNING: PSCCF_ScriptContextualAnimAllowed is the registry/debug name of several other conditions (0x213, 0x21A, 0x21B @0x765FD0) so rewrite comments for the loser ONLY where the address 0x765DA0 / cond 0xDA is cited, never globally"
+0x765F10,PSCCF_StateBoolProp1705_Callback,high,"decompile: 0x6EEF00 Chart_GetCurrentStateBoolProp(0x6A9,..,2), absent = true; the ScriptContextualAnimAllowed name belongs to 0x765FD0"
+0x765F40,PSCCF_StateBoolProp1705,high,"decompile: DeferStatusCheck with callback 0x765F10; ""ScriptContextualAnimAllowed"" is the debug string of 0x765FD0 (referenced at 0x766081), not this one"
+0x765F60,PSCCF_GearSlotIs2_Callback_guess,low,docs/re/PLAYER_CHART.md:885 callback of condition 0x8A0 (PSCCF_GearSlotIs2_guess): cur = callback 0x765f60: (player+0x500)+0x134 == 2. Edge-coded bool via generic helper 0x7
+0x765F80,PSCCF_GearSlotIs2_guess,low,"docs/re/PLAYER_CHART.md:885 chart condition 0x8A0 registry row, O: cur = callback 0x765f60: (player+0x500)+0x134 == 2. Edge-coded bool via generic helper 0x782d70(agent,cache,re"
+0x765FA0,PSCCF_WeaponFlag22_Callback,medium,"decompile: (player+0x504 -> +0x1FC) >> 22 & 1, same family as WeaponFlag10 / CombatFlag27; neither candidate fits (ScriptContextualAnimAllowed is 0x765FD0)"
+0x765FB0,PSCCF_ScriptContextualAnimAllowed_765FB0,high,"docs/re/PLAYER_CHART.md:809 chart condition 0x21A registry row, O: SCCondTest_DeferStatusCheck 0x782d70(sc,cache,rec,cb): cache = (prevNow&1)<<1 \| cb(rec) recomputed once per u"
+0x765FD0,PSCCF_ScriptContextualAnimAllowed,high,"decompile: this function pushes the string 0x85F6D8 ""PSCCF_ScriptContextualAnimAllowed unhandled condition"" at 0x766081 (cond 0x21B, property 0x645); 0x765DA0 only had the name by mistake (names20-overrides)"
+0x7660D0,PSCCF_WallJumpAllowed,high,zword decompile: edge-cached test chart context +0x4EC wallJumpCount against byte *(g_PlayerInstance->+0x50+0x843); PLAYER_CHART.md condition 0x21C
+0x766340,PSCCF_Do_PostPortable156,medium,"cond 0x8FC: INSTANCE_Post(carried portable +0x858, 0x156); non-guess spelling"
+0x7663D0,PSCCF_SetWeaponFlag,medium,cond 0x8FE sets weaponData +0x1FC bit; non-guess spelling
+0x766400,PSCCF_Do_FireAnimEvent38,medium,"cond 0x900 calls 0x718780 Anim_DispatchCurrentClipEvents(Lara,0x38,..); non-guess spelling"
+0x766C50,PSCPF_ProxyShapeBlock_Apply,medium,"decompile: property record block pointer +4, flag = (id==0x52F), applies via 0x6F1270 (now Player_SetProxyShapeFromBlock) and 0x48CD60/0x48CD80 on instance +0x288"
+0x766EC0,PSCPF_SetSearchProfile,medium,"decompile: property handler (ctx, record): id 0x222 -> player+0xC90 else +0xB00 when value>0, value 0x13 also sets +0xA84; property function so PSCPF_ prefix, neither candidate has it"
+0x767520,PlayerMsg_FootLockController37_guess,low,"docs/GAMEPLAY.md:5660 foot lock messages 0x37 / 0x38 (0x767520 / 0x767570); zword decompile: message code 2 branch, controller at player+0xF20"
+0x767570,PlayerMsg_FootLockController38_guess,low,docs/GAMEPLAY.md:5660 foot lock messages 0x37 / 0x38 (0x767520 / 0x767570); zword decompile: same as 0x767520 with controller at player+0xF24
+0x767900,PSCPF_SetProperty205Byte,high,property 205 handler writes byte to player +0xEE0 (docs and decompile agree); PSCPF_ prefix
+0x7682F0,PSCPF_SetEngagedInstanceInUse,medium,"zword decompile: property 0x5AA handler: true copies the sensor tracker +0xA0 into +0x12C, false clears it; UI.md"
+0x7683B0,PSCPF_RequestCameraMode,medium,"decompile: property record type 4 -> CameraManager vcall +0x44 (0x5E8210 RequestMode); property 1102 (0x44E) handler, so PSCPF_ not a message handler"
+0x7684C0,LaraChartProp_MoveSweep_Handler,medium,Jump.cpp moveSweepProp [O: disassembly]: handler of property 566 (0x236) in kLaraChartPropertyTable
+0x7686F0,Player_MsgHandler_SetWetnessRegion,medium,docs/GAMEPLAY.md:2080 INSTANCE message 0x641 handler; zword decompile forwards the message value to 0x6ED050 Wetness_SetRegionMask
+0x76AB20,PSCAF_TurnToControlYaw_Update,medium,"decompile: 0x6EBA90 PlayerInput_GetControlYaw then 0x76A860 PlayerTurn_StepTowardGoal; shared update of actions 601/602/608/617/618, not just 601"
+0x76AB40,PSCAF_TurnToStickOnAttach_Update_guess,low,"docs/re/PLAYER_CHART.md:972 chart action 613 update slot of kLaraChartActionTable (0x8B0A50), O: enter: If player+0xED4 attachSurfaceClass (attach surface class, act 420) == 0: turn mode 0. Else pl"
+0x76B350,PSCAF_TurnToJumpHeading_Reenter,medium,action 606 reenter; siblings _Enter/_Update/_Exit already use TurnToJumpHeading
+0x76B500,PSCAF_TurnToStickHeading_Enter_76B500_guess,low,"docs/re/PLAYER_CHART.md:968 chart action 609 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: prop 608 (0x260, def 1); 0x76ab70 PlayerTurn_StartTimedTurn(agent, input heading (0xFADFB0+0x"
+0x76B610,PSCAF_TurnAwayFromStick_Enter_guess,low,"docs/re/PLAYER_CHART.md:969 chart action 610 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: target = wrap(stick angle (0xfadfb0+0xB0 ->+8) + pi); 0x76ab70 PlayerTurn_StartTimedTurn(agen"
+0x76B640,PSCAF_Turn_unk_76B640,low,"zword decompile: gets the turn rate cap 0x75B330 then 0x76AB70 PlayerTurn_StartTimedTurn; sibling of 0x76B6A0 PSCAF_TurnAwayFromStick_Update, role not pinned"
+0x76B8A0,PSCAF_TurnToTargetDirMode4_Update_guess,low,"docs/re/PLAYER_CHART.md:965 chart action 604 update slot of kLaraChartActionTable (0x8B0A50), O: enter: 0x75b970(agent, player+0x800): player+0x244 = instance yaw; player+0x8C0..+0x8CC = player+0x8"
+0x76BC70,PSCAF_PoleBeamTurnTarget_Enter,high,"action 611 enter, property type 0x23 switch 0x1E1..0x1E5; non-guess spelling"
+0x76BD30,PSCAF_JumpTakeoffHeading_Enter,medium,action 504 enter; non-guess spelling
+0x76BF00,PSCAF_JumpTakeoffHeading_Update,medium,action 504 update; non-guess spelling
+0x76CE00,PSCAF_ProbeLandingWater_Enter_guess,low,"docs/re/PLAYER_CHART.md:996 chart action 1308 enter slot of kLaraChartActionTable (0x8B0A50), I: enter: Thunk of 0x76ccd0 (same as update).; update: If instance velocity (+0x2A0, converted to world"
+0x76D210,PSCAF_AttachToMarkupFrame_Update,high,decompile: tail call 0x76D010 PlayerChart_MarkupAttachInit (action 402 update)
+0x76D240,PSCAF_JumpTargetOrientAndTrack_Update,medium,decompile: tail call 0x76D010 (action 403 update)
+0x76D470,PSCAF_AttachToMarkupFrame_Enter,high,decompile: tail call 0x76D270 Player_ComputeMarkupAttachFrame (action 402 enter)
+0x76D4A0,PSCAF_JumpTargetOrientAndTrack_Enter,medium,decompile: tail call 0x76D270 (action 403 enter)
+0x76D6C0,PSCAF_BeamFallSearchLedge_Enter_guess,low,"docs/re/PLAYER_CHART.md:936 chart action 416 enter slot of kLaraChartActionTable (0x8B0A50), O: enter: Clears jump target (0x707500 Player_ClearJumpTarget: player+0xA64,+0xA6C,+0xAC0,+0xA74 = 0),"
+0x76DB40,PSCAF_GrabHelperObject_Update,medium,action 411 update; non-guess spelling
+0x76EC80,PSCCF_MarkupAngle_JumpTargetControlYaw,medium,decompile: 0x76EB10 MarkupAngleCommon with jumpTarget=1 and yaw from g_PlayerControl(+0xB0)+8 (control yaw); the two candidates (…Angle_JumpTarget / …AngleJumpTarget) would collide with 0x76ECC0
+0x76ECC0,PSCCF_MarkupAngle_JumpTargetHeading,medium,"decompile: wrapper of 0x76EB10 with last arg 1 (jump target), Lara heading inst+0x38; named apart from 0x76EC80"
+0x76ECF0,PSCCF_MarkupAngle_AttachedHeading,medium,"decompile: wrapper of 0x76EB10 with last arg 0 (attached markup), Lara heading inst+0x38"
+0x76F760,PSCCF_MarkupQueryFlag,medium,conds 0x2BA/0x2BB bit test on query result +0x140; two slices agree
+0x770EB0,PSCAF_MarkupContactProbeFlags_Enter,high,action 404 enter: agent +0xF0 &= ~0x3F then probe; non-guess spelling
+0x7712A0,PSCAF_MarkupAttachFrame_Enter,high,"action 420 enter, 0x781D80 Agent_SetFrameCallback(0x770ED0); non-guess spelling"
+0x771320,PSCAF_MarkupAttachFrame_Reenter,high,"action 420 reenter, single call 0x781D80; non-guess spelling"
+0x771330,PSCAF_MarkupAttachFrame_Exit,high,action 420 exit; non-guess spelling
+0x7715E0,PSCAF_PromoteSecondarySearch_PreEnter,high,"action 514 preenter, single call 0x6FD900 JumpTargetSearch_Copy; PreEnter matches the family (…_PreEnter)"
+0x782140,SCCond_UnhandledStub,high,"docs/re/PLAYER_CHART.md:87 placeholder condition ids point at 0x782140, which logs unhandled and returns true; zword decompile: debug print of chart id / state"
+0x7821E0,SCCondFunction_AnimationTransitioning,high,"docs/re/PLAYER_CHART.md:745 chart condition 0xCB registry row, O: Cached per update: t = 0x433d10 AnimSection_IsTransitioning(section) where section = the chart's anim section"
+0x782420,SCCondFunction_AnimationMirrored,high,"docs/re/PLAYER_CHART.md:746 chart condition 0xCE registry row, O: Anim layer record = (*(inst+0x280)+0x14)[chartHeader+2 u16] (800-byte records; inst = agent+8). mirrored = rec"
+0x7824F0,SCCondFunction_InWater,high,"docs/re/PLAYER_CHART.md:781 chart condition 0x1F5 registry row, O: Cached per update stamp: f = owner(sc+8) message 9 via vtable +0x11C (0x5b36f0 INSTANCE_Query) = water flags w"
+0x782700,PSCCF_Always,medium,cond 0x1 returns !negate; non-guess spelling
+0x782810,SCCondTest_MarkupType,high,"decompile: this function pushes string 0x860960 ""--- SCCondTest_MarkupType unhandled condition (%d) ---"" (xref 0x782A31): the exe's own name"
+0x782AD0,SCCond_MarkupClassWrapper,medium,"docs/re/PLAYER_CHART.md:811 wrapper 0x782ad0(sc,cache,rec,M,f) -> markup class test 0x782810; zword decompile: cache stamp compare"
+0x782D70,SCCondTest_DeferStatusCheck,high,"docs/re/PLAYER_CHART.md:803,809 SCCondTest_DeferStatusCheck 0x782d70(sc,cache,rec,cb) edge-cache wrapper, named by the doc and shared by 19 conditions"
+0x782E50,kSCCondEdgeModeJumpTable,medium,"docs/re/PLAYER_CHART.md:806 jump table 0x782e50 of SCCondTest_DeferStatusCheck: value 0 !cur, 1 cur, 2 falling edge, 3 rising edge"
+0x783950,SCCond_AnimFrameCompare,medium,"decompile: switch on rec.id 0xD4..0xD9 then 0x782B40 compare; one function for frame ==, >=, <=, remaining, percent, so not only AtLeast"
+0x783B70,SCCF_TimeInState,medium,decompile: ftol(agent+0x508) cached then 0x782B40 with mode = (id==0x14); neutral name fits both modes (StateTimeAtLeast only fits id 0x14)
+0x7840B0,SCCond_AnimBlendParamCompare,medium,"decompile: switch ids 0xD0..0xD3 over anim section blendParamX/Y (+0x8C/+0x90, fields csv) then 0x783BD0 float compare with modes 1 and 2, so not only AtLeast"
+0x7962A0,ScriptNative_vector_fn1,medium,"docs/re/db/script_natives.tsv: handler of vector native 1 (shared with vector 4, rotation 5, rotation 8); handler thunk, zword decompile"
+0x7962B0,ScriptNative_vector_fn14,medium,"docs/re/db/script_natives.tsv: handler of vector native 14 (shared with messagechannel 1, rotation 17, position 7); handler thunk, zword decompile"
+0x796360,ScriptNative_rotation_fn0,medium,"docs/re/db/script_natives.tsv: handler of rotation native 0; handler thunk, zword decompile"
+0x796440,ScriptNative_vector_fn2,medium,"docs/re/db/script_natives.tsv: handler of vector native 2 (shared with vector 5, rotation 6, rotation 9); handler thunk, zword decompile"
+0x796450,ScriptNative_vector_fn8,medium,"docs/re/db/script_natives.tsv: handler of vector native 8 (shared with rotation 12); handler thunk, zword decompile"
+0x7964B0,ScriptNative_rotation_fn15,medium,"docs/re/db/script_natives.tsv: handler of rotation native 15; handler thunk, zword decompile"
+0x7964D0,ScriptNative_vector_fn13,medium,"docs/re/db/script_natives.tsv: handler of vector native 13 (shared with uigamedata 114, messagechannel 0, rotation 16); handler thunk, zword decompile"
+0x796540,ScriptNative_vector_fn0,medium,"docs/re/db/script_natives.tsv: handler of vector native 0 (shared with vector 3, rotation 4, rotation 7); handler thunk, zword decompile"
+0x796550,ScriptNative_vector_fn6,medium,"docs/re/db/script_natives.tsv: handler of vector native 6 (shared with rotation 10); handler thunk, zword decompile"
+0x796560,ScriptNative_vector_fn7,medium,"docs/re/db/script_natives.tsv: handler of vector native 7 (shared with rotation 11); handler thunk, zword decompile"
+0x796570,ScriptNative_vector_fn9,medium,"docs/re/db/script_natives.tsv: handler of vector native 9 (shared with rotation 13); handler thunk, zword decompile"
+0x796FD0,ScriptNative_gamevalueid_fn0,medium,"docs/re/db/script_natives.tsv: handler of gamevalueid native 0 (shared with oldelete 0, olfeed 0, olmsg 0); handler thunk, zword decompile"
+0x797040,ScriptNative_cinematic_fn10,medium,"docs/re/db/script_natives.tsv: handler of cinematic native 10; handler thunk, zword decompile"
+0x797D90,ScriptNative_gamebase_fn27,medium,"docs/re/db/script_natives.tsv: handler of gamebase native 27; handler thunk, zword decompile"
+0x798F10,ScriptNative_instance_fn61,medium,"docs/re/db/script_natives.tsv: handler of instance native 61; handler thunk, zword decompile"
+0x798F50,ScriptNative_instance_fn63,medium,"docs/re/db/script_natives.tsv: handler of instance native 63; handler thunk, zword decompile"
+0x799B30,ScriptNative_instanceref_fn10,medium,"docs/re/db/script_natives.tsv: handler of instanceref native 10; handler thunk, zword decompile"
+0x79A0E0,ScriptNative_larabase_fn19,medium,"docs/re/db/script_natives.tsv: handler of larabase native 19; handler thunk, zword decompile"
+0x79A100,ScriptNative_larabase_fn20,medium,"docs/re/db/script_natives.tsv: handler of larabase native 20; handler thunk, zword decompile"
+0x79A110,ScriptNative_larabase_fn21,medium,"docs/re/db/script_natives.tsv: handler of larabase native 21; handler thunk, zword decompile"
+0x79A130,ScriptNative_larabase_fn22,medium,"docs/re/db/script_natives.tsv: handler of larabase native 22; handler thunk, zword decompile"
+0x79A1A0,ScriptNative_larabase_fn26,medium,"docs/re/db/script_natives.tsv: handler of larabase native 26; handler thunk, zword decompile"
+0x79A270,ScriptNative_larabase_fn35,medium,"docs/re/db/script_natives.tsv: handler of larabase native 35; handler thunk, zword decompile"
+0x79A4B0,ScriptNative_larabase_fn52,medium,"docs/re/db/script_natives.tsv: handler of larabase native 52; handler thunk, zword decompile"
+0x79A4E0,ScriptNative_larabase_fn54,medium,"docs/re/db/script_natives.tsv: handler of larabase native 54; handler thunk, zword decompile"
+0x79ABA0,ScriptNative_modifiable_fn7,medium,"docs/re/db/script_natives.tsv: handler of modifiable native 7; handler thunk, zword decompile"
+0x79ACD0,ScriptNative_multibody_fn3,medium,"docs/re/db/script_natives.tsv: handler of multibody native 3; handler thunk, zword decompile"
+0x79B710,ScriptNative_multibody_fn78,high,"SCMD native: bound as fn 78 of script type multibody by 0x7b2cf0 (docs/re/db/script_natives.tsv; GetJointValue, calls 0x4A9BB0)"
+0x79B8F0,ScriptNative_multibody_fn92,medium,"docs/re/db/script_natives.tsv: handler of multibody native 92; handler thunk, zword decompile"
+0x79B910,ScriptNative_multibody_fn93,medium,"docs/re/db/script_natives.tsv: handler of multibody native 93; handler thunk, zword decompile"
+0x79C0E0,ScriptNative_rewardsystem_fn0,medium,"docs/re/db/script_natives.tsv: handler of rewardsystem native 0; handler thunk, zword decompile"
+0x79D090,ScriptNative_uberobjectbase_fn2,medium,"docs/re/db/script_natives.tsv: handler of uberobjectbase native 2; handler thunk, zword decompile"
+0x79D0D0,ScriptNative_uberobjectbase_fn3,medium,"docs/re/db/script_natives.tsv: handler of uberobjectbase native 3; handler thunk, zword decompile"
+0x79D6B0,ScriptNative_unitref_fn1,medium,"docs/re/db/script_natives.tsv: handler of unitref native 1; handler thunk, zword decompile"
+0x79E0E0,ScriptNative_watervolumebase_fn2,medium,"docs/re/db/script_natives.tsv: handler of watervolumebase native 2; handler thunk, zword decompile"
+0x79E2E0,ScriptNative_weaponbase_fn0,medium,"docs/re/db/script_natives.tsv: handler of weaponbase native 0; handler thunk, zword decompile"
+0x7A0F30,ScriptNative_uigamedata_fn45,medium,"docs/re/db/script_natives.tsv: handler of uigamedata native 45; handler thunk, zword decompile"
+0x7A4040,ScriptNative_uipopupmgr_fn8,medium,"docs/re/db/script_natives.tsv: handler of uipopupmgr native 8; handler thunk, zword decompile"
+0x7A4620,ScriptNative_uisavemenu_fn5,medium,"docs/re/db/script_natives.tsv: handler of uisavemenu native 5; handler thunk, zword decompile"
+0x7B2BB0,ScriptNative_gamebase_fn50,medium,"docs/re/db/script_natives.tsv: handler of gamebase native 50; handler thunk, zword decompile"
+0x7B2C20,ScriptNative_instance_fn27,medium,"docs/re/db/script_natives.tsv: handler of instance native 27; handler thunk, zword decompile"
+0x7B37D0,ScriptNative_autosplinecamera_fn0,medium,"docs/re/db/script_natives.tsv: handler of autosplinecamera native 0; handler thunk, zword decompile"
+0x85E630,kInsertHighAboveHeight_553_0875,medium,"DATA (double 553.0875), only reader 0x738E80 (cond 0x5AB, insert high vs low, S1306); not a carry limit; label kept, not a function"
+0x8B2640,kPlayerPropertyHandlerTable,medium,CHANGELOG.md:9 table 0x8B2640 of property handlers (property 1301 -> 0x766C50 PlayerProp_Handler1301_Capsule)

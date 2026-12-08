@@ -134,7 +134,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-PLY-018 | Lara | Fall-damage thresholds: the jump query's override (0x702E90 FallDamage_GetThresholds) not modelled | Partly fixed (0.60.0, agent/Contradict11: Wine-verified mechanism, the jumps ours models; the fall states' query [U]) | pre-existing | — |
 | OU-PLY-019 | Lara / switches | Switch use plays where she stands (teleport), no walk-up; stand point from the collision box instead of the switch's HInfo marker | Fixed (agent/SwitchWalk13: walk-up decoded + Wine 4525, three starts; the turn-only entries' position share and lead fitted [I]; since also the reward pickups and insert records, decoded, not Wine-measured; the insert clip and pose type 2 too; the clips by the portable tables, the pick-up height blend Wine-checked, the remove clip) | pre-existing | — |
 | OU-PLY-021 | Lara | Prologue hall: the back jump off molding 967 hits the invisible chest guard 4365 and drops her into the fire pit; her collision met every solid object, tru.exe's only those with oflags bit 0x08 (0x48D590 Collision_ShouldProcessInstancePair / 0x48D700 Collision_PairFilter_Instance_Lara) | Fixed (agent/RingJump13: `game::LaraCollision`, `kLaraMask`, anim-graph instance collision; selftest `ch01_hall_molding_back_jump`) | pre-existing | user hand-test 0.63.0 |
-| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0 Instance_BuildModelCollision) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 Collision_PairFilter_Instance_Body / 0x48D4C0 Collision_PairFilter_Instance_InstanceBody_guess not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
+| OU-PLY-022 | Lara | Instance model collision (shape class 3, 0x496CB0 Instance_BuildModelCollision) exists in tru.exe for every placed instance with solid prims (Wine: Lara stands on health pack 4364's box top, z 138.7); ours builds it for every instance except those it already collides by other means (characters, the bike, rigid bodies, breakables, portables), and keeps it out of the physics scene (0x48D540 Collision_PairFilter_Instance_Body / 0x48D4C0 Collision_ShouldProcessPair_3_3 not ported) | Partly fixed (agent/RingJump13: every instance; the body pairs (3,1) / (3,3) open) | pre-existing | — |
 | OU-PLY-024 | Lara | Push block let go a moment after the grab: a chest that rested raised (a save of the prologue chest 4363 with its joint z +20.3) dropped to the floor when her push began, and ours released on a height gap in either direction; tru.exe 0x73F9C3 (in PlayerSC_PushPull_MustDetach) releases on the anchor's speed upward only | Fixed (agent/PushBlock14: upward only; `GameReal.GrippedChestSettlingDownDoesNotLetGo`; how the chest came to rest raised is not found; ordinary pushes never released in any of ~60 runs) | pre-existing | user hand test 0.64.0 |
 | OU-PLY-023 | Switches | Wall switches / levers drawn in the middle (bind) pose at rest, the pull jumped up first; the original rests in the switch's own `inactive_idle` clip (raised), pull `active_pulling` starts there | Fixed (agent/SwitchRest14: rest = clip `inactive_idle` frame 0 for all 8 switch types that have it, tests GameReal.SwitchRestsInItsIdlePose + EverySwitchRestsInItsIdlePose; the 8 state-graph levers lack the clip; `inactive_reset` not played) | pre-existing | — |
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
@@ -1363,7 +1363,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   portable goes in at its event 0x4D (0x716F30 Player_HandleAnimEvent -> message 0x165) [O chart + clip data]; ours plays `hosted_insert` /
   `hosted_swim_insert` from the portable's DRM with the walk-up's slide, the pole holes included (where she stands),
   and inserts at the event frame (`ProgressionReal.InsertRecordWalksHerUp`: during the clip, past frame 20). The clip
-  now comes from the portable's request table [O tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_Preenter_guess + data]: the state's property 213 key (3 pick up, 6
+  now comes from the portable's request table [O tru.exe 0x75C790 PSCAF_ResolveIKTargetBone_PreEnter + data]: the state's property 213 key (3 pick up, 6
   insert, 7 insert high, 8 remove) in portable data +0x1C (swimming +0x24) gives its animation pattern; the sceptre
   weight inserts with `hosted_insert_sceptor`, and a record marker more than 553.09 above her feet (0x738E80 PlayerSC_CondStowTargetAboveHeight_guess) plays the
   poles' `hosted_insert_high` (S1306; a stowed key there: no insert); leaving the insert state early still inserts
@@ -1416,7 +1416,7 @@ bad-attach of poles (ladders, pillars and perches done 2026-12), wrestle clips o
   when it is introduced (0x5BB160 INSTANCE_IntroduceSavedInstance, 0x5BA650 INSTANCE_InitAfterModelChange, 0x4D0E50
   UberObject_BirthSectionInstance, 0x69AA50 Instance_SetCarried). 0x496360 Physics_InitWorld pairs it with Lara (3,7) / enemies (3,9)
   through 0x48D700 Collision_PairFilter_Instance_Lara / 0x48D780 Collision_PairFilter_Instance_Enemy (oflags 0x08 / 0x10, instance +0x18 & 0x20040000 clear), with bodies (3,1) through
-  0x48D540 Collision_PairFilter_Instance_Body (oflags 0x40) and with class 3 (3,3) through 0x48D4C0 Collision_PairFilter_Instance_InstanceBody_guess / 0x48D3D0 Collision_PairFilter_Instance_Instance_guess. Unregistered pairs run (0x4DD350 Collision_DefaultPairFilter: no
+  0x48D540 Collision_PairFilter_Instance_Body (oflags 0x40) and with class 3 (3,3) through 0x48D4C0 Collision_ShouldProcessPair_3_3 / 0x48D3D0 Collision_PairFilter_Instance_Instance_guess. Unregistered pairs run (0x4DD350 Collision_DefaultPairFilter: no
   callback → processed) when the shape flags +0x9E have 0x02 and not 0x40. Uber composites set +0x18 0x20000000 on
   themselves (0x4D7D50 UberObjectComposite_ctor); their sections carry the collision. No separate anim-graph path [O].
 - Wine (`RingJump13-wine/out6`, `out7`): Lara put over health pack 4364 (oflags 0x900000EC, prim box 136 tall at
@@ -1779,7 +1779,7 @@ loop, not a gate). Fix: add a vec3 value kind to the VM. Status · Origin: Fixed
   them. What tru.exe does [O, docs/GAMEPLAY.md "Script flinch overlay"]: larabase 21 / 22 store `{kind 1, pattern}` at
   `+0x488` of her upper-body chart (`*(0xFADB58 g_PlayerData + 0xF14)`, lara.drm player data `+0x12530`). That chart's root S0 lists
   0x1DA → T11 and 0x1DB → T10 (flag 4: also re-enters from S90), into S90 under `PSCCF_OnGround` and condition 0x21B
-  (`0x765FD0 PSCCF_ChartProp645`: property 0x645, type 43 = the locomotion chart's value, `0x785BF6 (in StateChart_GetPropertyValue)`; set on idle / walk / run / turns /
+  (`0x765FD0 PSCCF_ScriptContextualAnimAllowed`: property 0x645, type 43 = the locomotion chart's value, `0x785BF6 (in StateChart_GetPropertyValue)`; set on idle / walk / run / turns /
   landings / crouch / slopes / wall hug / hurdles). S90's entry action 0x641 = `0x760530 PSCPF_PlayScriptUpperBodyAnim` plays the pattern on anim
   section 1 (`+0x320`). Its bone mask is `0x432780 AnimObject_GetBoneMask(obj, 1)`: globalaniminfo id 1 → lara.drm ObjectBase `+0xC0` mask 1
   = segments 14..106 at weight 1. S90 returns to S0 on clip done (0xC9) or 0x645 clear; S0's request 121 fades the
@@ -2122,7 +2122,7 @@ climb was the next gap (`ch18_container_climb`, unparked in batch 12). Status ·
   - V049: 0x622418 is not an instruction start. The world-time-scale divide is at 0x7228E0 Lara_Update. It is cited wrongly in
     `World.cpp:580`, `Combat.hpp:376`, `SCRIPTS.md:435` and `GAMEPLAY.md:4185`.
   - V074: the `Combat.hpp:32-33` comment says difficulty table +0x08 / +0x14 are unread. They are read, by 0x6E7960 Tailoring_GetLaraMaxHealth,
-    0x702F5E (in Player_ApplyFallDamage) and 0x75E600 (in PSCAF_GrabHelperObject_Enter_guess) (behaviour is already correct).
+    0x702F5E (in Player_ApplyFallDamage) and 0x75E600 (in PSCAF_GrabHelperObject_Enter) (behaviour is already correct).
 - tru_gog.csv rows 24 / 78 were fixed in 207426b.
 - The World.cpp:877 comment edit in 207426b was itself wrong. CameraManager "+0x54" is both the field holding the
   committed mode and vtable slot 21 (docs/re/CAMERA.md). STRUCTURES.md and ENGINE_ARCHITECTURE.md were corrected on

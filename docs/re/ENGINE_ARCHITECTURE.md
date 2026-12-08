@@ -170,7 +170,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | Address | Name | Evidence |
 |---|---|---|
 | lara.drm state chart (player data +0x12508; conditions table 0x8B2838 kUpperBodyChartConditionTable, actions table 0x8B0A50 kLaraChartActionTable) | data-driven player state machine | C ([O lara.drm] docs/GAMEPLAY.md) |
-| 0x760C40 PSCCF_ActionPressed_guess | indexes the 0x30-byte game-action table (chart inputs are actions, not buttons) | C |
+| 0x760C40 PSCCF_ActionPressed | indexes the 0x30-byte game-action table (chart inputs are actions, not buttons) | C |
 | 0x73EDC0 Player_ReaimJumpToTarget | jump-to-target solver (velocity for a root delta under gravity) | C |
 | 0x70F300 JumpQuery_TestArcMarkup / 0x70EC60 JumpQuery_CheckLedgeHit / 0x710100 JumpQuery_KeepFirstAccepted | jump sweep / ledge checks / first accepted box | C |
 | 0x6FCB10 MarkupClass_CapsuleContainsPoint / 0x725B50 Ledge_CapsuleHitHolds | capsule test / hit holder | C |
@@ -180,7 +180,7 @@ Shutdown decoded 2026-11-16: [SHUTDOWN.md](SHUTDOWN.md) (MAIN_Shutdown 0x5DF930,
 | 0x742770 BalanceController_Update | balance controller update | C |
 | 0x75AA50 / 0x75AF90 | DeathState_Entry / DeathState_Process (90-frame wipe) | N-m |
 | 0x5DCE20 Instance_GroundCheck / 0x5D3AF0 Collision_GetHitSurfaceFlags | ground check (floor rule, slide surfaces 0x0004 / 0x0040) | C |
-| 0x7607C0 ChartCond_ButtonTimeCompare | input timing layer (controller input rules) | C (ROADMAP) |
+| 0x7607C0 PSCCF_Button | input timing layer (controller input rules) | C (ROADMAP) |
 
 - State machine: player states S### and transitions T### of the lara.drm chart, with `PlayerSC_*` condition
   classes (e.g. `PlayerSC_Grapple::OverhangDetected` 0x73AB70 PlayerSC_Grapple_OverhangDetected N-m, `PlayerSC_PushPull::MustDetach` 0x73F900 PlayerSC_PushPull_MustDetach C).
@@ -322,7 +322,7 @@ state field +0x4C, mode requests via slot 17, TransitionCamera durations, and th
 | 0x6C8840 GrappleRope_UpdatePerFrame → 0x6C5490 GrappleRope_WrapBends, 0x6B2CC0 GrappleRope_TestSegmentTrimmed, 0x6B3570 RopeBend_UpdateAndRepin | rope wrapping (bends, shortening, straightening) | C |
 | 0x734B70 Ladder_GetRungCount / 0x72B920 Ladder_GetCurrentRung / 0x74DCD0 | ladder rung count / current rung / LadderRungAlignAnimTarget | C |
 | 0x74B920 WallHug_ShelfClass / 0x737D60 Markup_GetSegmentFrame | wall-hug shelf test | C |
-| 0x764AA0 PSCCF_AttachAngleAtLeast_guess → 0x733E00 WallHug_CornerAngle | corners | C |
+| 0x764AA0 PSCCF_AttachAngleAtLeast → 0x733E00 WallHug_CornerAngle | corners | C |
 | 0x7594C0 WallJump_Probe / 0x758F70 WallJump_AcceptWallFace / 0x5D3BA0 WallJump_FaceIsWall | wall-jump attach (flag 0x80 → 0; returns 1/2) / wall verticality / flagged faces | **V** (0x7594C0) |
 | 0x742770 BalanceController_Update | balance beam controller | C |
 
@@ -546,7 +546,7 @@ the `savegame%02d.sav` table is a generic storage registration.
 | 0x480E50 | InputSystem_GetAxisValue | N-m |
 | 0x487710 Input_SetDefaultBindings | default virtual-pad → key table | C |
 | 0x4868F0 (in Input_InitActionMaps) / 0x480BC0 InputMapper_Init | action map (generalbank DTP 47) handed to the mapper / action → control binding | C |
-| 0x760C40 PSCCF_ActionPressed_guess | game-action table (0x30 bytes per action) | C |
+| 0x760C40 PSCCF_ActionPressed | game-action table (0x30 bytes per action) | C |
 | 0x4817B0 Rumble_Tick / 0x481160 RumbleSlot_Advance / 0x4811E0 RumbleSlot_Evaluate / 0x484940 PCXInputDevice::SetMotors | rumble manager tick / advance / evaluate / XInput motors | C |
 
 - Linux: `src/platform/Input.cpp` (SDL3 keyboard/mouse/gamepad, hotplug), `src/game/Input.cpp`,
@@ -595,7 +595,7 @@ the `savegame%02d.sav` table is a generic storage registration.
 | Rendering | PCDeviceManager/PCRenderDevice (N-h), materials 0x527A80 PCStateManager_SetBlendMode / 0x5066A0 PCDrawable_DrawTranslucent, lights 0x5042B0 PCRender_AssignLightSlots / 0x50B910 PCRenderLight_BuildRegisters, PSSM 0x50CCB0 PCRenderLight_RenderPssmShadows, filters 0x519F20.., shader libs 0x515530 cdc::PCShaderLib::Fill | Vulkan 1.3 + GL renderers with D3D9 SM3 → GLSL translation of the original shaders | Trace PCScene_Draw 0x5150E0 pass order end to end; RT/FSR stay optional additions |
 | Water | waves 0x69DA80 Water_GetWaveHeight **V** / 0x69DFB0 Water_SetWaveShaderParams, under-water 0x6D9DA0 Underwater_UpdateState / 0x6D8C20 Water_DrawUnderwaterPass / 0x5C78A0 Unit_ApplyOwnScreenFilter, volumes 0x6AD070 WaterVolume_UpdateContents **V**, buoyancy 0x4DEE60 PhysPrimitive_ApplyBuoyancy, entry S104/S105 (CHANGELOG 0.50.0) | Original preset: decoded waves/filters/rays; Enhanced: `src/render/{Water,WaterField,Ocean,Fluid}.cpp` (own design) | Keep Original as the fidelity reference; Enhanced remains a non-original option (its swell is part of gameplay only with Enhanced+FFT) |
 | AO / lighting | light slots 0x5042B0 PCRender_AssignLightSlots, SH irradiance 0x508570 cdc::PCRenderDevice::SetIrradianceState, light maps; no original AO (I) | `OriginalShading.cpp`, `sun.glsl`, CORTAO AO (`src/render/Cortao.cpp`) scaling the ambient registers only | No RE work; keep AO off in fidelity comparisons (viewer parity tests run `--ao off`) |
-| Input (SDL3) | defaults 0x487710 Input_SetDefaultBindings, action map 0x4868F0 (in Input_InitActionMaps) (generalbank DTP 47), action table 0x760C40 PSCCF_ActionPressed_guess, rumble 0x4817B0 Rumble_Tick, axis 0x480E50 InputSystem_GetAxisValue, `PCXInputDevice` / `PCMouseDevice` / `PCKeyboardDevice` RTTI | `src/platform/Input.cpp` (SDL3), `src/game/Input.cpp`, `src/game/Feedback.cpp` | Check the runtime XInput load (0x4824F0 XInput_LoadLibrary, inferred); dead-zone and axis curve of 0x480E50 if any deltas are reported |
+| Input (SDL3) | defaults 0x487710 Input_SetDefaultBindings, action map 0x4868F0 (in Input_InitActionMaps) (generalbank DTP 47), action table 0x760C40 PSCCF_ActionPressed, rumble 0x4817B0 Rumble_Tick, axis 0x480E50 InputSystem_GetAxisValue, `PCXInputDevice` / `PCMouseDevice` / `PCKeyboardDevice` RTTI | `src/platform/Input.cpp` (SDL3), `src/game/Input.cpp`, `src/game/Feedback.cpp` | Check the runtime XInput load (0x4824F0 XInput_LoadLibrary, inferred); dead-zone and axis curve of 0x480E50 if any deltas are reported |
 | Interaction | engagement 0x719520 Lara_FindEngagementRecord / 0x6F3C60 Engagement_TestRecord, records 0x6F3BB0 Player_FindCarriedObject, uber state machines 0x4D86A0 switchD_006d5ed4::default / 0x4D4A00 UberSection_StartTransition, portables 0x6B5890 Portable_MessageHandler | `src/game/Objects.cpp`, `src/formats/Uber.*`, `src/script/` | Command dispatch 0x4D77A0 UberObjectComposite::SendCommand (marked [I]); remaining uber action types |
 | UI | Font_* (N-m), text draw 0x476D80 Text_DrawKeyHighlight, prompts 0x5A7C20 UIText_ExpandButtonPrompts, cdc UI widgets (RTTI, mostly uncited) | `src/ui/{Ui,Hud,Art}.cpp` rebuilt from captures | Decode the cdc UI widget / PDAMap classes if menu fidelity issues come up; low priority |
 | Audio | FMOD Ex statically linked (library); SoundPlex 0x5920B0.., music 0x5950A0 MusSequencer_Tick / 0x593EB0 MusicSlot_RequestTrack, `.mul` 0x5957A0 MUL_DecodeAdpcmBlock, DSP mapping 0x587620 SOUND_CreateDspForEffectType | `src/audio/*` on SDL3 with own mixer and DSP stand-ins | Remaining SoundPlex node semantics (ROADMAP: Partial); FMOD DSP parity for reverb/EQ |

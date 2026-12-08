@@ -162,13 +162,13 @@ bool wallJumpAnticipate(ChartContext& ctx, const Cond& c) {
     return flag01(c, cache.value != 0);
 }
 
-// 0x21A (0x765FB0 PSCCF_ScriptContextualAnimAllowed_765FB0 -> 0x782D70 SCCondTest_DeferStatusCheck, cb 0x765FA0 PSCCF_ScriptContextualAnimAllowed_Pred -> 0x6E66C0 CombatObject_IsHeadShotLatched): (player +0x504 combatObject) +0x1FC flags bit 22, the head-shot latch.
+// 0x21A (0x765FB0 PSCCF_ScriptContextualAnimAllowed_765FB0 -> 0x782D70 SCCondTest_DeferStatusCheck, cb 0x765FA0 PSCCF_WeaponFlag22_Callback -> 0x6E66C0 Combat_IsHeadShotLatched): (player +0x504 combatObject) +0x1FC flags bit 22, the head-shot latch.
 bool headShotLatch(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(22); }); }
-// 0x403 (0x765530 PSCCF_WeaponFlag10, cb 0x765510 PSCCF_WeaponFlag10_Pred): bit 10 of the same flags.
+// 0x403 (0x765530 PSCCF_WeaponFlag10, cb 0x765510 PSCCF_WeaponFlag10_Callback): bit 10 of the same flags.
 bool combatFlag10(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(10); }); }
-// 0x417 (0x765620 PSCCF_CombatFlag27, cb 0x765600 PSCCF_CombatFlag27_Pred): bit 27 (focused fire / adrenaline mode).
+// 0x417 (0x765620 PSCCF_CombatFlag27, cb 0x765600 PSCCF_CombatFlag27_Callback): bit 27 (focused fire / adrenaline mode).
 bool combatFlag27(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(27); }); }
-// 0x385 (0x763BA0 PSCCF_InCombatMode, cb 0x763B80 PSCCF_InCombatMode_Pred): (player +0x504) +0x50 mode != 0. 0x386 (0x763BE0 PSCCF_CombatMode4, cb 0x763BC0 PSCCF_CombatMode4_Pred): == 4.
+// 0x385 (0x763BA0 PSCCF_InCombatMode_Deferred, cb 0x763B80 PSCCF_InCombatMode_Callback): (player +0x504) +0x50 mode != 0. 0x386 (0x763BE0 PSCCF_CombatMode4, cb 0x763BC0 PSCCF_CombatMode4_Pred): == 4.
 bool combatMode(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> {
         const auto m = ctx.combatObjectMode();
@@ -266,7 +266,7 @@ bool dropDownTarget(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x782810 SCCond_MarkupClassTest (via 0x782AD0 SCCond_MarkupClassWrapper / 0x763EB0 PSCCF_Markup_JumpTargetClass for 0x262): the class test of markup flags F (+0x28 flags_28; 0 without a valid markup).
+// 0x782810 SCCondTest_MarkupType (via 0x782AD0 SCCond_MarkupClassWrapper / 0x763EB0 PSCCF_Markup_JumpTargetClass for 0x262): the class test of markup flags F (+0x28 flags_28; 0 without a valid markup).
 bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlot& m) {
     const int32_t f = m ? int32_t(m.flags) : 0;
     const uint32_t u = uint32_t(f);
@@ -308,7 +308,7 @@ bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
 // "JumpTargetSameAsAttached" belongs to a neighbour; this is the class test.
 bool jumpTargetClass(ChartContext& ctx, const Cond& c) { return markupClass(ctx, c, jt(ctx)); }
 
-// 0x26D (0x762410 PSCCF_Markup_MoveDir_JumpTarget -> 0x7622D0 PSCCF_Markup_ModifierBits on M = player +0xA64): bits {0 M has an owning object (M +0xC owner_C -> +0x10), 1 player +0xED4
+// 0x26D (0x762410 PSCCF_Markup_ModifierThunk_JumpTarget -> 0x7622D0 PSCCF_Markup_Modifier on M = player +0xA64): bits {0 M has an owning object (M +0xC owner_C -> +0x10), 1 player +0xED4
 // == 0, 2 +0xED4 != +0xED8 prevAttachSurfaceClass, 3 the owner's class flags & 0x100, 4 M valid}; value 690..694 tests bit value - 690.
 bool jumpTargetBits(ChartContext& ctx, const Cond& c) {
     const auto m = jt(ctx);
@@ -322,7 +322,7 @@ bool jumpTargetBits(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x294 (0x7649A0 PSCCF_MarkupGeometry): group 661 -> player +0xA80 jumpTargetType (jump target type) == value; else by value: 660..663 agent +0x340 agentState ==
+// 0x294 (0x7649A0 PSCCF_MarkupGeometry_guess): group 661 -> player +0xA80 jumpTargetType (jump target type) == value; else by value: 660..663 agent +0x340 agentState ==
 // 0..3, 673 / 674 / 675 +0xA80 == 2 / 1 / 4, 670 / 671 / 672 / 676 the segment-junction probe 0x737040 Markup_SegmentJunctionProbe (not ported).
 bool markupGeometry(ChartContext& ctx, const Cond& c) {
     const int a80 = jtType(ctx).value_or(jt(ctx) ? jt(ctx).type : 0);
@@ -390,7 +390,7 @@ bool ropeShort(ChartContext& ctx, const Cond& c) {
     return flag01(c, g->rope < g->ropeMax);
 }
 
-// 0x322 / 0x323 (0x764340 PSCCF_WaterDepthClass_Equals): water depth class: no water block 800; depth >= data +0xB2 diveDepth (948) 805, >= +0xB0 depthClass2 (391) 804,
+// 0x322 / 0x323 (0x764340 PSCCF_WaterDepthClass): water depth class: no water block 800; depth >= data +0xB2 diveDepth (948) 805, >= +0xB0 depthClass2 (391) 804,
 // >= +0xAE depthClass1 (391) 803, >= +0xAC wadeDepth (154) 802, > 0 801, else 800. 0x321 equal, 0x322 class <= value (800 counts as 807),
 // 0x323 value <= class.
 int depthClass(const Charts& d, float depth) {
@@ -414,7 +414,7 @@ bool waterDepth(ChartContext& ctx, const Cond& c) {
     return cmpI(ctx, c, k, 0);
 }
 // 0x325 (0x764550 PSCCF_WaterDepthClassOwn): swim depth class: player +0x918 waterFlags & 0x400 -> 800; 805 needs -player +0x910 waterHeight >= 948 as well as the
-// depth; else as 0x764340 PSCCF_WaterDepthClass_Equals. Class <= value (mode 2). [I] ours has no +0x910 head height: 805 is not decided.
+// depth; else as 0x764340 PSCCF_WaterDepthClass. Class <= value (mode 2). [I] ours has no +0x910 head height: 805 is not decided.
 bool swimDepth(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
     const auto w = ctx.water();
@@ -436,13 +436,13 @@ bool carriedEncumbers(ChartContext& ctx, const Cond& c) {
     return v == 0 ? !*b : v == 1 ? *b : false;
 }
 
-// 0x1EB (0x764FD0 PSCCF_EnvProbeClass) / 0x1F0 (0x764E00 PSCCF_EnvProbeClassB): an s16 of the move sweep's record (player +0x31C adrenalineModeScale, Chart.hpp moveSweepRecord) by
+// 0x1EB (0x764FD0 PSCCF_MoveSweepValue_1EA_guess) / 0x1F0 (0x764E00 PSCCF_MoveSweepValue_1EF_guess): an s16 of the move sweep's record (player +0x31C adrenalineModeScale, Chart.hpp moveSweepRecord) by
 // state int property 532 (0x214) i, the grapple's handle (owner messages 0x175 -> 0x176 -> +100: ours the grapple
 // attached [I]) and 0x6F2800 Combat_IsInCombatMode (combatMode). The record test passes on +0x31C alone (the "+0x320 sweepFresh fresh" byte is asked
 // only for the function's other ids). 0x1EB: grapple {+0x5C, +0x5A, +0x58}; else by byte +0x2C5 sweepCand (sweepCandidates) and
 // combat: {+0x3C, +0x3A, +0x38} / {+0x4C, +0x4A, +0x48} with a candidate, {+0x44, +0x42, +0x40} / {+0x54, +0x52,
 // +0x50} without (for i = 1 / 0 / 2). 0x1F0: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64,
-// +0x62, +0x60}; then unless 0x759850 JumpCandidate_IsRecent_guess holds for either candidate slot (+0x3A0 candidateMarkup / +0x3E0 jumpCandidateB: one found within data float
+// +0x62, +0x60}; then unless 0x759850 JumpCandidate_IsRecent holds for either candidate slot (+0x3A0 candidateMarkup / +0x3E0 jumpCandidateB: one found within data float
 // +0x624 = 7 of game time; ours a candidate now [I]) 2 -> 0 and 9 -> 7. No record: 0. Equal to the value [O].
 std::optional<int16_t> sweepSlot(ChartContext& ctx, const std::array<uint16_t, 3>& offs) {
     const auto rec = ctx.moveSweepRecord();
@@ -499,7 +499,7 @@ bool holdingItemType(ChartContext& ctx, const Cond& c) {
 bool prop1501(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> { return ctx.chart().propBool(1501).value_or(false); });
 }
-// 0x7D1 (0x765290 PSCCF_MeleeAllowed, cb 0x765270 PSCCF_MeleeAllowed_Pred -> 0x786E50 ChartState_GetBoolProperty): bool property 1002 (melee allowed) of the current state.
+// 0x7D1 (0x765290 PSCCF_MeleeAllowed, cb 0x765270 PSCCF_MeleeAllowed_Callback -> 0x786E50 ChartState_GetBoolProperty): bool property 1002 (melee allowed) of the current state.
 bool meleeAllowed(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> { return ctx.chart().propBool(1002).value_or(false); });
 }
@@ -520,7 +520,7 @@ bool fireEvent38(ChartContext& ctx, const Cond&) {
     return true;
 }
 
-// Properties 541 / 546 (handler 0x766EC0 LaraChartProp_SearchProfile_Handler, Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a value > 0 becomes the
+// Properties 541 / 546 (handler 0x766EC0 PSCPF_SetSearchProfile, Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a value > 0 becomes the
 // search profile id of action 423's primary search (player +0xB00 searchSlotProp) / its secondary (+0xC90 pullBackAngle), kept until another state
 // names one (the jump container S282 names none: its search takes the profile the take-off state set, S662's 17 for
 // the pole fling); 0x13 also sets the jump query +0xA84 jumpQuery = 0x13.
@@ -838,7 +838,7 @@ void markupAttachTarget(ChartContext& ctx, uint16_t) {
     }
 }
 
-// 2001 (0x75EF70 PSCAF_CameraSuspendResume_Enter: camera vfunc +0xB0 (0)), 2002 (0x75EF90 PSCAF_CameraMode1_Enter: +0xB0 (1)), 2005 (enter and exit 0x75EF50 PSCAF_CameraModePop_Exit_guess: +0xB4); 2001 /
+// 2001 (0x75EF70 PSCAF_CameraSuspendResume_Enter_guess: camera vfunc +0xB0 (0)), 2002 (0x75EF90 PSCAF_CameraMode1_Enter_guess: +0xB0 (1)), 2005 (enter and exit 0x75EF50 PSCAF_CameraModePop_Exit_guess: +0xB4); 2001 /
 // 2002 exit 0x75EF50.
 void cameraHold(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::CameraPush, 0); }
 void cameraMode1(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::CameraPush, 1); }

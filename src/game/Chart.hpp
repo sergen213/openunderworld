@@ -168,8 +168,8 @@ struct Charts {
     bool propBool(const Property& p) const;
     int propInt(const Property& p) const;
     float propFloat(const Property& p) const;
-    // The capsule block of property 1301 (0x515): 10 floats {euler deg x3, offset x3, cylinder, radius, 2 flags} that 0x766C50 PSCPF_SetProxyCapsuleBlock hands to
-    // 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5]) when the property comes into force.
+    // The capsule block of property 1301 (0x515): 10 floats {euler deg x3, offset x3, cylinder, radius, 2 flags} that 0x766C50 PSCPF_ProxyShapeBlock_Apply hands to
+    // 0x6F1270 Player_SetProxyShapeFromBlock (radius = block[7], cylinder = block[6], offset = block[3..5]) when the property comes into force.
     struct ProxyBlock { float euler[3], offset[3], cylinder, radius; };
     std::optional<ProxyBlock> proxyBlock(const Property& p) const;
 };
@@ -278,7 +278,7 @@ public:
     // unported).
     // Seconds since action `id` was last pressed (the action record's +8 press time against the input clock +0x1C).
     virtual std::optional<float> sincePress(int) const { return std::nullopt; }
-    // !0x7145D0 Player_IsHeadroomClear_guess: a ceiling lower than the standing height (player data +0x10 = 512.01) over her (condition 0x1F7).
+    // !0x7145D0 Player_HasStandingClearance: a ceiling lower than the standing height (player data +0x10 = 512.01) over her (condition 0x1F7).
     virtual std::optional<bool> lowCeiling() const { return std::nullopt; }
     // 0x1FD's "on a sliding slope" (player +0x11D0 slopeSlideKind > 0 and byte +0x11CF slideFlag): drive mode asks the floor under her (a slide
     // face); nullopt = take it from the controller's state (shadow).
@@ -569,7 +569,7 @@ std::optional<MarkupProfile> decodeProfile(const Charts& charts, int id);
 std::optional<bool> chartMarkupSearch(ChartContext& ctx, int profile);
 // ---- end group A ----
 
-// tru.exe 0x7607C0 PSCCF_InputActionState's value of an action: 1 on the press tick, frames held + 1 while down, -1 on the release tick,
+// tru.exe 0x7607C0 PSCCF_Button's value of an action: 1 on the press tick, frames held + 1 while down, -1 on the release tick,
 // -1 - frames while up (frames = 30 Hz frames since the change, at least 1).
 int actionValue(const ChartContext::Action& a);
 

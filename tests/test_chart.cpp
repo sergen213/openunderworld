@@ -90,7 +90,7 @@ TEST(ChartReal, LoadsBothChartsAndVariables) {
     EXPECT_FALSE(c->requests.empty());
 }
 
-// Property 1301's capsule block (0x766C50 PlayerProp_Handler1301_Capsule -> 0x6F1270 Player_SetHairPhysicsParams) of the states Wine's proxy columns measured (w2/Sweep19Collision): the decoded data equals the steady shapes.
+// Property 1301's capsule block (0x766C50 PSCPF_ProxyShapeBlock_Apply -> 0x6F1270 Player_SetProxyShapeFromBlock) of the states Wine's proxy columns measured (w2/Sweep19Collision): the decoded data equals the steady shapes.
 TEST(ChartReal, ProxyBlocksEqualWineSteadyShapes) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const ou::cdc::BigfileSet bf(gameDir());
@@ -184,7 +184,7 @@ TEST(ChartReal, ClipClockStartsAtStartMinusBlend) {
     EXPECT_EQ(rt.playingPattern(), 52);
     rt.enter(ctx, 245); // IsPlaying(52) branch
     EXPECT_EQ(rt.playingPattern(), 680);
-    // S40's node 46 plays 685 or 691 by module 1's native 76 (0x6EA1E0 AnimGraphModule1_Native76_CanSprint = 0x74FD70 SprintStamina_CanSprint on the sprint stamina, ctx.canSprint());
+    // S40's node 46 plays 685 or 691 by module 1's native 76 (0x6EA1E0 AnimVM_Native76_PushCanSprint = 0x74FD70 SprintStamina_CanSprint on the sprint stamina, ctx.canSprint());
     // unknown stamina leaves it unresolved (no clip clock, never a guess).
     rt.enter(ctx, 40);
     EXPECT_EQ(rt.pattern(), nullptr);

@@ -401,7 +401,7 @@ Tuning defaultTuning();
 
 enum class GrappleKind : uint8_t { Ceiling, Wall, Post, Mounted };
 
-// One button's timing, as tru.exe's player chart reads an input action (0x7607C0 PSCCF_InputActionState, conditions 0x65..0x6D; the compare
+// One button's timing, as tru.exe's player chart reads an input action (0x7607C0 PSCCF_Button, conditions 0x65..0x6D; the compare
 // modes of its table 0x7609C0 PSCCF_InputActionState_CompareJumpTable): down (> 0), up (< 0), pressed this frame (== 1), released this frame (== -1) and held
 // longer than Lara data +0x6E2 holdFrames = 15 frames [O]. Ours keeps the time since the last change in seconds, and a press that
 // nothing has acted on yet for Tuning::pressBuffer (`buffer`, ours [I]: tru.exe flags a press for one frame only).
@@ -673,7 +673,7 @@ struct MarkupProfile {
 };
 
 // The collision as Lara meets it: every query defaults to collision::kLaraMask (objects only with ObjectBase oflags bit
-// 0x08: tru.exe's pair filters for her class-7 proxy, 0x48D590 Collision_ShouldProcessInstancePair against object classes 1 / 6 and 0x48D700 Collision_ShouldProcessInstancePair_Class3_guess against class 3,
+// 0x08: tru.exe's pair filters for her class-7 proxy, 0x48D590 Collision_ShouldProcessInstancePair against object classes 1 / 6 and 0x48D700 Collision_PairFilter_Instance_Lara against class 3,
 // all test that bit).
 class LaraCollision {
 public:
@@ -902,7 +902,7 @@ public:
         // Added to the root motion this tick (Ground / free Hang): action 231's alignment (0x75F550 PSCAF_AlignToTargetOverAnim_Enter -> 0x43B870 AnimCrossfade_StepWindowMotion) moving
         // her onto a hurdle's AnimTarget (0x73DD70 Player_AnimTargetHurdleAlign) by a share of the gap per step [I: linear share, see ChartShadow].
         vec3 hurdleAlign{0};
-        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 PSCPF_SetProxyCapsuleBlock -> 0x6F1270 Player_SetHairPhysicsParams); the player moves its
+        // The proxy capsule the state in force asks for: property 1301's block (0x766C50 PSCPF_ProxyShapeBlock_Apply -> 0x6F1270 Player_SetProxyShapeFromBlock); the player moves its
         // shape toward it as 0x490E60 PlayerProxy_Resize does (Player::stepProxy). nullopt: the chart set none yet (the standing shape).
         struct ProxyTarget {
             float radius = 79.0139f, cylinder = 189.633f;
@@ -1348,7 +1348,7 @@ struct Wetness {
     static constexpr float kMax = 1.0f, kDry = 0.0002f, kSoak = 1.0f;
     std::array<float, kRegions> region{}; // +0x00
     std::array<float, kBones> bone{};     // +0x60 + 16 bone (.x)
-    uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionsInWater; swimming 0x7F [O Wine])
+    uint8_t water = 0;                    // +0x38: regions in water (message 0x641 -> 0x6ED050 Wetness_SetRegionMask; swimming 0x7F [O Wine])
     void tick(float frames);              // frames = timeMult (dt / 33.3 ms)
     void soak() { region.fill(kMax); }    // larabase 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll)
     void reset() { *this = {}; }          // larabase 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset)

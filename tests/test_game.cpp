@@ -9380,7 +9380,7 @@ TEST(GameReal, FuelTankExplosionHurtsLaraAndAMercenary) {
     EXPECT_TRUE(w.removedObjects().contains(1604));
 }
 
-// Input timing (game::ButtonTime, tru.exe 0x7607C0 ChartCond_ButtonTimeCompare): pressed / released for one tick, the time since the change, a
+// Input timing (game::ButtonTime, tru.exe 0x7607C0 PSCCF_Button): pressed / released for one tick, the time since the change, a
 // hold counted as long past Lara data +0x6E2 = 15 frames (0.5 s), and the press kept for Tuning::pressBuffer.
 TEST(Game, ButtonTimingLayer) {
     CollisionMesh m;
@@ -11709,7 +11709,7 @@ TEST(Game, IkPassesStayOffOnTerrain) {
 // l7_helheim01, rune symbol 8995 (ar_uo_rune_wall_switch_d, an uber object) on the entrance frame's west pillar, 480
 // over the ledge. Its section offers one kind-8 "use" record in state 1 [O data: cylinder r 553.1, 632.1 high, centred
 // 158 under the symbol, cone 95 degrees about its facing]: Interact inside it starts the transition 1 -> 0 (trigger 20
-// with the record's kind, tru.exe 0x701310 Instance_PushPullGrab -> 0x6D5AC0 UberObject_MessageDispatch). The old reach rule (origin within 250 of her feet in height)
+// with the record's kind, tru.exe 0x701310 Instance_PushPullGrab -> 0x6D5AC0 UberObjectSection_TR8_HandleMessage). The old reach rule (origin within 250 of her feet in height)
 // never used it.
 TEST(GameReal, RuneSymbolIsUsedThroughItsUseRecord) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";

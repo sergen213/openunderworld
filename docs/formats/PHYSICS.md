@@ -387,7 +387,7 @@ height under the root", which is the sweep mover's scheme (capsule bottom lifted
   +0x6C0): [O-decomp, Ghidra] radius +-20, cylinder +-40, offset vector length 20, each x gameTracker timeMult (1 per 30 Hz frame).
 - The targets [O, zword instructions_at 0x766C50 + Ghidra 0x6F1270 / 0x48CD60 / 0x48CD80 / 0x490D30]: the chart property 1301 (0x515)'s
   handler 0x766C50 (upper-body property table 0x8B2640; id 0x52F at 0x8B2670 runs the same code with the rigid-body flag set) passes the state's 10-float block {euler deg x3, offset x3,
-  cylinder, radius, 2 flags} to 0x6F1270 Player_SetHairPhysicsParams (radius = block[7], cylinder = block[6], offset = block[3..5]; PhysProxy_SetCapsuleSize
+  cylinder, radius, 2 flags} to 0x6F1270 Player_SetProxyShapeFromBlock (radius = block[7], cylinder = block[6], offset = block[3..5]; PhysProxy_SetCapsuleSize
   stores +0x6B0 / +0x6B4, PhysProxy_SetShapeOffset +0x6C0). Other callers (idle variations 0x701D80, roll enter 0x7598D0, death 0x75AA50, carrying 0x69AD30 / 0x6A6A20 and
   0x71F1D0) pass their own blocks. The 45 distinct blocks of Lara's chart are decoded from lara.drm (`ou-game chart-dump` prints each next to its property) and equal Wine's
   steady values wherever Wine measured: stand 79.01 / 189.63 / 0, hang 40 / 316.06 / (0, 31.6, -47.4), the catch 30 / 268.6 / (0, 0, 20), the leap 30 / 268.6 /

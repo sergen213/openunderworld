@@ -276,7 +276,7 @@ const Registry& Registry::player() { return registries().player; }
 const Registry& Registry::upper() { return registries().upper; }
 
 int actionValue(const ChartContext::Action& a) {
-    const int frames = std::max(1, int(a.seconds * 30.0f)); // 0x7607C0 PSCCF_InputActionState: ms x 30 / 1000, at least 1
+    const int frames = std::max(1, int(a.seconds * 30.0f)); // 0x7607C0 PSCCF_Button: ms x 30 / 1000, at least 1
     if (a.down) return a.edge ? 1 : frames + 1;
     return a.edge ? -1 : -1 - frames;
 }

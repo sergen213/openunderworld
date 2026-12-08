@@ -18,7 +18,7 @@ bool always(ChartContext&, const Cond&) { return true; }
 // 0x783B70 SCCF_TimeInState (id 0x14): the state's time, +0x508 truncated to whole 30 Hz frames, >= the value (0x782B40 SCCond_CompareInt mode 1).
 bool stateTime(ChartContext& ctx, const Cond& c) { return int(ctx.chart().stateTime()) >= ctx.chart().value(c); }
 
-// Player conditions 0x65..0x6E (0x760A30 PSCCF_Button_Jump..0x760B30 PSCCF_Button_79 -> 0x7607C0 PSCCF_InputActionTiming): one input action's timing each.
+// Player conditions 0x65..0x6E (0x760A30 PSCCF_Button_Jump..0x760B30 PSCCF_Button_79 -> 0x7607C0 PSCCF_Button): one input action's timing each.
 int buttonAction(int16_t id) {
     switch (id) {
     case 0x65: return 52; // Jump
@@ -114,8 +114,8 @@ bool moveSpeed(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// Property 205 (handler 0x767900 LaraChartProp_Property205Byte_Handler, Lara's property table 0x8B2280 kLaraChartPropertyTable [O: disassembly]): player byte +0xEE0 property205Byte = the property's
-// byte when it is a bool (type 2), else 1. Anim graph native 1/3 (0x6E9660 AnimGraphNative_GetProperty205Byte) pushes it (Chart.cpp module1Values).
+// Property 205 (handler 0x767900 PSCPF_SetProperty205Byte, Lara's property table 0x8B2280 kLaraChartPropertyTable [O: disassembly]): player byte +0xEE0 property205Byte = the property's
+// byte when it is a bool (type 2), else 1. Anim graph native 1/3 (0x6E9660 AnimVM_Native3_PushProperty205Byte) pushes it (Chart.cpp module1Values).
 void prop205(ChartContext& ctx, const Property& p) { ctx.playerInt(0xEE0) = p.type == 2 ? int(p.raw & 0xFF) : 1; }
 
 } // namespace

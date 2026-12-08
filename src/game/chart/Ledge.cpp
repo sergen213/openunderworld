@@ -6,8 +6,8 @@
 // effects in the chart-side stores of ChartContext (playerInt / playerFloat / agentFloat / animBlend / ...), never on
 // the live Player. Evidence: [O] read in tru.exe, [I] inferred, [U] open.
 //
-// Already registered by Generic.cpp (owned by B in the catalog, same functions): 0x14 (0x783B70 SCCond_StateTimeAtLeast), 0x67 / 0x6E
-// (0x760A70 PSCCF_ButtonSprint / 0x760B30 PSCCF_ButtonAction79_guess -> 0x7607C0 PSCCF_Button), 0x9E (0x760C40 PSCCF_ActionPressedThisFrame_9E_guess).
+// Already registered by Generic.cpp (owned by B in the catalog, same functions): 0x14 (0x783B70 SCCF_TimeInState), 0x67 / 0x6E
+// (0x760A70 PSCCF_ButtonSprint / 0x760B30 PSCCF_Button_79 -> 0x7607C0 PSCCF_Button), 0x9E (0x760C40 PSCCF_ActionPressed).
 #include "game/Chart.hpp"
 #include "game/Game.hpp"
 
@@ -159,7 +159,7 @@ bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
 
 // ---- conditions ----
 
-// 0x764BE0 PSCCF_AgentFloat374_guess (0x15): round(agent float +0x374 agentFloat374) >= the value (0x782B40 SCCond_CompareInt mode 1). [U] its writer (beam / hurdle).
+// 0x764BE0 PSCCF_AgentFloat374AtLeast_guess (0x15): round(agent float +0x374 agentFloat374) >= the value (0x782B40 SCCond_CompareInt mode 1). [U] its writer (beam / hurdle).
 bool agentFloat374(ChartContext& ctx, const Cond& c) { return cmpInt(ctx, c, roundI(ctx.agentFloat(0x374)), 1); }
 
 // 0x76F630 PSCCF_VerticalClearance (0x20): the segment from her root bone (x, y; z of the instance) straight up `value` cm (3.1605 units
@@ -177,7 +177,7 @@ bool verticalClearance(ChartContext& ctx, const Cond& c) {
     return !ctx.playerRay(p0, p0 + glm::vec3(0, 0, 3.1605f * cm));
 }
 
-// 0x7840B0 SCCond_AnimBlendParamAtLeast: the played clip's 2D blend parameters (anim section +0x8C / +0x90). 0xD0 |+0x8C| >= value, 0xD1 |+0x90|
+// 0x7840B0 SCCond_AnimBlendParamCompare: the played clip's 2D blend parameters (anim section +0x8C / +0x90). 0xD0 |+0x8C| >= value, 0xD1 |+0x90|
 // >= value (0x783BD0 ChartCond_CompareFloat mode 1).
 bool blendAbs(ChartContext& ctx, const Cond& c) {
     return cmpFloat(ctx, c, std::abs(c.id == 0xD0 ? ctx.animBlend.x : ctx.animBlend.y), 1);
@@ -285,7 +285,7 @@ int stickDirClass(ChartContext& ctx) {
     if (std::abs(u) <= std::abs(v)) return v >= 0 ? 4 : 3;
     return u >= 0 ? 1 : 2;
 }
-// 0x764270 PSCCF_StickDirectionClass (0x195): values 450..453 test classes 1..4, 454 class 0; other values are false whatever the negation.
+// 0x764270 PSCCF_StickDirClass (0x195): values 450..453 test classes 1..4, 454 class 0; other values are false whatever the negation.
 bool stickDir(ChartContext& ctx, const Cond& c) {
     auto& k = ctx.chart().cache(c.id);
     if (k.frame != ctx.chart().frame()) k = {ctx.chart().frame(), stickDirClass(ctx)};
@@ -320,7 +320,7 @@ bool moveDirJumpTarget(ChartContext& ctx, const Cond& c) {
     return moveDirSector(ctx, a) == sectorOf(mode(c));
 }
 
-// 0x76EC80 PSCCF_MarkupAngleJumpTarget -> 0x76EB10 PSCCF_MarkupAngleCommon (0x19C): the stick's world yaw (0xFADFB0 g_PlayerControl +0xB0 +8) against the jump target's segment at
+// 0x76EC80 PSCCF_MarkupAngle_JumpTargetControlYaw -> 0x76EB10 PSCCF_MarkupAngleCommon (0x19C): the stick's world yaw (0xFADFB0 g_PlayerControl +0xB0 +8) against the jump target's segment at
 // round(+0xA68 jumpTargetParam), folded to +-90 degrees (either way along the edge) unless the value is 413; 0x785FB0 PSCCF_MoveDir_ClassifySector. Without a
 // jump target it returns the negation bit; a degenerate segment takes the stick yaw itself.
 bool markupAngleJumpTarget(ChartContext& ctx, const Cond& c) {
@@ -1768,7 +1768,7 @@ void registerLedge(Registry& player, Registry&) {
     r.condition(0x2B4, segmentShort, "PSCCF_Markup_SegmentLengthLessThan", f);
     r.condition(0x3EB, stateFlag1003, "PSCCF_StateFlag1003", f);
     r.condition(0x960, throttledEffect, "PSCCF_ThrottledEffectTrigger", f);
-    // 0x264 (0x7641D0 PSCCF_Markup_DropDownQuery_guess, the type-27 drop-down markup query 0x7296C0 Player_MarkupSearch) is not ported: no pure markup-query port yet.
+    // 0x264 (0x7641D0 PSCCF_DropDownTargetFound, the type-27 drop-down markup query 0x7296C0 Player_MarkupSearch) is not ported: no pure markup-query port yet.
 
     r.action(205, {beamSteerEnter, nullptr, nullptr, nullptr, clearBlend, beamSteerUpdate}, "PSCAF_BeamBalanceSteerBlend", f);
     r.action(213, {nullptr, nullptr, hurdleOverBlend, hurdleOverBlend, nullptr, nullptr}, "PSCAF_HurdleOverBlendParams", f);

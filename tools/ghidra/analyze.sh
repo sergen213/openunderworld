@@ -6,7 +6,7 @@
 #   --decompile-all  additionally decompile every function into exports/decomp_all.c
 #   --exports-only   skip import/analysis, only (re)run post-scripts (default if program exists)
 #
-# Post-scripts (in order): ApplyNames (names/tru_gog_*.csv, then the curated names/tru_gog.csv), ExportRtti
+# Post-scripts (in order): ApplyNames (names/tru_gog_*.csv incl. the batch-20 tru_gog_b20.csv, then the curated names/tru_gog.csv), ExportRtti
 # (also labels vftables), ApplyStructs (names/tru_gog_fields.csv + tru_gog_types.csv), ExportFunctions,
 # ExportStrings, ExportImports. Names, labels and types are saved into the project (docs/re/NAMES.md).
 #
@@ -42,7 +42,7 @@ done
 mkdir -p "$PROJECT_DIR" "$EXPORT_DIR" "$LOG_DIR"
 
 sha256sum "$TRU_EXE" | cut -d' ' -f1 > "$GHIDRA_WORK/input.sha256"
-NAMES=("$SCRIPT_DIR"/names/tru_gog_{library,uncited,rtti,globals,cited}.csv "$SCRIPT_DIR"/names/tru_gog_pass2_*.csv "$SCRIPT_DIR/names/tru_gog.csv")
+NAMES=("$SCRIPT_DIR"/names/tru_gog_{library,uncited,rtti,globals,cited}.csv "$SCRIPT_DIR"/names/tru_gog_pass2_*.csv "$SCRIPT_DIR/names/tru_gog_b20.csv" "$SCRIPT_DIR/names/tru_gog.csv")
 POST=(
     -postScript ApplyNames.java "${NAMES[@]}"
     -postScript ExportRtti.java "$EXPORT_DIR" apply

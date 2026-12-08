@@ -3,7 +3,7 @@
 # ledge 1063 to the segment end (grip player+0xC98 0.898 -> 1.0). ch_hang_left_hold (clean before its carry-free window,
 # README "Carry after SPAWN") replayed for 60 ticks with the call log on the candidates, two lists (CALLFN takes 8):
 #   A: the named suspects 0x74ED30 Chart_LedgeHangTarget_Set 0x741130 AnimTarget_SetAlignmentTarget 0x76D010 PlayerChart_MarkupAttachInit 0x76D270 Player_ComputeMarkupAttachFrame 0x770ED0 PSCAF_MarkupAttachFrameCallback and the S533 actions' functions 0x772CA0 PSCPF_MarkUpAttach_SetAnimTarget
-#      (230 MarkUpAttach_SetAnimTarget preenter), 0x75E5C0 PSCAF_GrabHelperObject_Enter_guess / 0x76DB40 PSCAF_GrabHelperObject_Update_guess (411 GrabHelperObject enter / update);
+#      (230 MarkUpAttach_SetAnimTarget preenter), 0x75E5C0 PSCAF_GrabHelperObject_Enter / 0x76DB40 PSCAF_GrabHelperObject_Update (411 GrabHelperObject enter / update);
 #   B: functions that store player+0xC98 (decomp_all.c): 0x707530 MarkUpAttach_SetTargetAndClearJump 0x707730 PlayerAttach_SetMarkup 0x707990 MarkUpAttach_SetTargetNegated 0x708F90 Player_UpdateMarkupGripPosition_guess 0x741CB0 Player_AttachToMarkupSegment_guess 0x74E5A0 MarkupAttach_SetTarget621
 #      0x74DCD0 LadderRungAlignAnimTarget 0x752870 PlayerAttach_HoldGripSetter;  C: the rest 0x72B2C0 PSCAF_PoleClampPosition_guess 0x733210 PlayerChart_PoleSideClass 0x738050 PlayerAttach_BeamMarkup 0x74C110 Chart_BeamAttachSetter 0x7503B0 MarkupAttach_SetTarget614.
 # Per tick VARS player+0xC94 / +0xC98 / +0xCA0 / +0x1260..+0x1268. Writes pole-free corpus files
@@ -27,7 +27,7 @@ for part in ${*:-a b c}; do
     c) L=72B2C0,733210,738050,74C110,7503B0 ;;
     # d: functions that take a pointer to player+0xC8C..+0xCA0 (lea; the store goes through it): 0x7296C0 Player_MarkupSearch 0x74C8D0 Chart_PoleAttachSetter
     #    0x75D8D0 PSCAF_ClassifyAttachSurface 0x770BA0 PSCAF_MarkupContactProbe 0x772C00 Player_SetEngagementAlignTarget, and the remaining direct writers 0x737D60 Markup_GetSegmentFrame 0x753F80 PillarAttachGroundAnimTarget (2026-11-22: a/b/c show the
-    #    grip already 0.9999 after the frame of tick 19, only 0x76D010 PlayerChart_MarkupAttachInit / 0x76DB40 PSCAF_GrabHelperObject_Update_guess / 0x770ED0 PSCAF_MarkupAttachFrameCallback of a-c running)
+    #    grip already 0.9999 after the frame of tick 19, only 0x76D010 PlayerChart_MarkupAttachInit / 0x76DB40 PSCAF_GrabHelperObject_Update / 0x770ED0 PSCAF_MarkupAttachFrameCallback of a-c running)
     d) L=7296C0,74C8D0,75D8D0,770BA0,772C00,737D60,753F80 ;;
     # e: bracket by order: each entry copies player+0xC94..+0xCA0 (:P+C94) on the chart driver (0x7857D0 ChartAgent_RunStateProcessActions state update,
     #    0x787570 ChartRuntime_FindTransition / 0x7876E0 ChartRuntime_FireEvent transition scans, 0x787E60 ChartAgent_Tick) and 0x781D90 Agent_RunFrameCallback (calls 0x770ED0), 0x76D010, 0x770BA0
