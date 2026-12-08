@@ -1,0 +1,124 @@
+address,name,confidence,evidence
+# Batch 20 names for the tru.exe functions cited in src/game/chart/{Jump,Climb,Generic}.cpp that had no name: Lara chart condition/action/property functions.
+# None of these addresses is a function start in the Ghidra project (the analysis missed them); the apply step has to create the function first.
+0x6e66c0,CombatObject_IsHeadShotLatched,high,zword decompile: return (this+0x1FC >> 22) & 1; cb of cond 0x21A, Jump.cpp:165
+0x6e9660,AnimGraphNative_GetProperty205Byte,medium,docs/re/PLAYER_CHART.md:540 anim graph native 1/3 returns player byte +0xEE0 set by property 205 handler 0x767900
+0x6eb3a0,Anim_SetRateFromRootMotion_guess,low,docs/re/PLAYER_CHART.md action 242 enter 0x75F7F0 passes max(root motion*0.01,3) to this callee; not decompiled, role inferred from the caller
+0x72c970,PSCAF_StampTimer3500ms_Enter,medium,docs/re/PLAYER_CHART.md action 1409 enter: g_ChartTimerDeadline = g_GameTimeMsScaled + 3500
+0x72cbf0,PSCCF_GlobalTimerPast,medium,docs/re/PLAYER_CHART.md cond 0x5AE: g_ChartTimerDeadline < g_GameTimeMsScaled
+0x72ce20,PSCCF_HoldingItemType1to7,medium,docs/re/PLAYER_CHART.md cond 0x2BD: item type of owner message 0x175 component in 1..7
+0x72cec0,PSCCF_GrappleAttached,medium,docs/re/PLAYER_CHART.md cond 0x2BE: owner query 0x175 component answers query 0x17C
+0x72d2e0,PSCCF_GrappleRopeLength,medium,docs/re/PLAYER_CHART.md cond 0x2C7: rope length +0xCC under limit +0xC8
+0x72fae0,PSCAF_AcrobaticCombo_Exit,medium,docs/re/PLAYER_CHART.md action 1002 exit; sibling of PSCAF_AcrobaticCombo_Enter/_Reenter
+0x730120,PSCCF_HasCarriedObject_Pred,medium,docs/re/PLAYER_CHART.md cond 0x5DD predicate callback of 0x7301C0 via 0x782D70
+0x730140,PSCCF_Prop1501_Pred,medium,docs/re/PLAYER_CHART.md cond 0x5E0 predicate callback of 0x730250 via 0x782D70
+0x7301c0,PSCCF_HasCarriedObject,medium,docs/re/PLAYER_CHART.md cond 0x5DD: player +0x858 carried portable != 0
+0x7301e0,PSCCF_CarriedPortableFlag18,medium,docs/re/PLAYER_CHART.md conds 0x5DE/0x5DF share it: carried portable has object data byte +0x18 set
+0x730250,PSCCF_Prop1501,medium,docs/re/PLAYER_CHART.md cond 0x5E0: bool property 1501 of the current state
+0x730bb0,PSCAF_SlideAlongMarkup_Enter,medium,docs/re/PLAYER_CHART.md action 414 enter: agent +0x3E0 = 0; sibling of PSCAF_SlideAlongMarkup_Update
+0x732c40,BeamBalanceController_Reset_guess,low,docs/re/PLAYER_CHART.md action 302: 0x75E910 calls it thiscall on agent+0x358; not decompiled, role per PSCAF_BeamBalanceCtlReset302
+0x73e6c0,PSCAF_BalanceTimer_Exit,medium,docs/re/PLAYER_CHART.md action 512 exit: agent +0x464 = now
+0x7550d0,PSCAF_LatchBlendParams_Update,medium,docs/re/PLAYER_CHART.md action 214 update: +0x3AC/+0x3B0 = +0x8C/+0x90
+0x755100,PSCAF_LatchBlendParams_EnterExit,medium,docs/re/PLAYER_CHART.md action 214 enter and exit (one function): clears +0x3AC/+0x3B0
+0x758ad0,PSCAF_ClearWallJumpTarget_Exit,medium,docs/re/PLAYER_CHART.md action 427 exit: clears player +0x420 instance handle and +0x428
+0x759800,WallJump_ProbeIsCollide,medium,docs/re/PLAYER_CHART.md cond 0x217: WallJump_Probe(owner) == 1 wrapper
+0x759850,JumpCandidate_IsRecent_guess,low,zword decompile: this->markup valid (MarkupBox_IsEnabled), then compares game time (g_GameTime * kMsToFrames30D) against a stamp; role from Jump.cpp sweepSlot (candidate seen within +0x624 of game time)
+0x75bd00,PSCAF_JumpTakeoffHeading_Exit,medium,docs/re/PLAYER_CHART.md action 504 exit
+0x75ca60,PSCAF_ClearAgent4A0_Exit,medium,docs/re/PLAYER_CHART.md action 235 exit: agent +0x4A0 = 0
+0x75cbb0,PSCAF_Prop915Timer_Enter,medium,docs/re/PLAYER_CHART.md action 573 enter: agent +0x4B4 = float property 915
+0x75cbe0,PSCAF_Prop915Timer_Update,medium,docs/re/PLAYER_CHART.md action 573 update: +0x4B4 += timeMult/30 while 0 < +0x4B4 < prop
+0x75cc90,PSCAF_BeamStickBlend_Enter,medium,docs/re/PLAYER_CHART.md action 212 enter: zeroes blend params +0x8C/+0x90
+0x75cca0,PSCAF_BeamStickBlend_Update,medium,docs/re/PLAYER_CHART.md action 212 update: steers blend params by input axes
+0x75d230,PSCAF_ApplyLandingFallDamage_Enter,medium,docs/re/PLAYER_CHART.md action 1304 enter
+0x75d290,PSCAF_ApplyLandingFallDamage_Update,medium,docs/re/PLAYER_CHART.md action 1304 update
+0x75d2f0,PSCAF_ApplyLandingFallDamage_Exit,medium,docs/re/PLAYER_CHART.md action 1304 exit
+0x75e100,PSCAF_SetTuningValue1023_Enter,medium,docs/re/PLAYER_CHART.md action 1011 enter and reenter (one function)
+0x75e2f0,PSCAF_AirMeter_Enter,medium,docs/re/PLAYER_CHART.md action 802 enter: air = data +0xF8
+0x75e300,PSCAF_AirMeter_Reenter,medium,docs/re/PLAYER_CHART.md action 802 reenter
+0x75e310,PSCAF_AirMeter_Exit,medium,docs/re/PLAYER_CHART.md action 802 exit
+0x75e320,PSCAF_AirMeter_Update,medium,docs/re/PLAYER_CHART.md action 802 update
+0x75e330,PSCAF_SetAudioFadeFlag_Enter,medium,docs/re/PLAYER_CHART.md action 803 enter: g_AudioFadeFlag = 1
+0x75e340,PSCAF_SetAudioFadeFlag_Exit,medium,docs/re/PLAYER_CHART.md action 803 exit: g_AudioFadeFlag = 0
+0x75e350,PSCAF_CountChain917_Enter,medium,docs/re/PLAYER_CHART.md action 917 enter and reenter: agent +0x4EC += 1
+0x75e390,PSCAF_CountChain917_Exit,medium,docs/re/PLAYER_CHART.md action 917 exit: agent +0x4EC = 0
+0x75e7d0,PSCAF_SpawnWrestleHelper_Exit,medium,docs/re/PLAYER_CHART.md action 1053 exit: releases helper object
+0x75eed0,PSCAF_PlayEffectResource_Enter,medium,docs/re/PLAYER_CHART.md action 2101 enter: plays resource property 1112 through g_CameraShakeSlots
+0x75ef50,PSCAF_CameraModePop_Exit_guess,low,docs/re/PLAYER_CHART.md actions 2001/2002/2003/2005 exit: camera vfunc +0xB4 (pop/restore, [I])
+0x75ef70,PSCAF_CameraSuspendResume_Enter,low,docs/re/PLAYER_CHART.md action 2001 enter: camera vfunc +0xB0 (0)
+0x75ef90,PSCAF_CameraMode1_Enter,low,docs/re/PLAYER_CHART.md action 2002 enter: camera vfunc +0xB0 (1)
+0x75f3d0,PSCAF_ClimbOutComputeTarget_Enter,medium,docs/re/PLAYER_CHART.md action 239 enter: thunk of Climbout_ComputeTarget
+0x75f910,PSCAF_StateMessage_Enter,low,docs/re/PLAYER_CHART.md action 1800 enter
+0x75f960,PSCAF_StateMessage_Update,low,docs/re/PLAYER_CHART.md action 1800 update
+0x75f9b0,PSCAF_StateMessage_Exit,low,docs/re/PLAYER_CHART.md action 1800 exit
+0x7606a0,SCCondFunction_AnimationCriticalSection,high,string at 0x76073F: SCCondFunction_AnimationCriticalSection unhandled condition; docs/re/PLAYER_CHART.md cond 0xCA
+0x7607c0,PSCCF_InputActionTiming,medium,docs/re/PLAYER_CHART.md helper behind conds 0x65..0x6E: one input action timing (up/down/released/pressed/held-long)
+0x7609c0,PSCCF_InputActionTiming_ModeTable,low,Generic.cpp: switch table of the mode in 0x7607C0 (0 up, 1 down, 2 released, 3 pressed, 0x65 held long); data in .text
+0x760a30,PSCCF_Button_Jump,medium,docs/re/PLAYER_CHART.md cond 0x65: action 52 through 0x7607C0
+0x760b30,PSCCF_Button_79,medium,docs/re/PLAYER_CHART.md cond 0x6E: button 79 through 0x7607C0
+0x760b50,PSCCF_ButtonHeld,medium,docs/re/PLAYER_CHART.md cond 0x96; objdump: action flag 0x04 down
+0x760bc0,PSCCF_ButtonNotHeld,medium,objdump: same shape as 0x760B50 (flag 0x04) with the result inverted; cond 0x97, Generic.cpp actionFlag
+0x760c40,PSCCF_ActionPressed,medium,docs/re/PLAYER_CHART.md conds 0x98/0x9E; objdump flag 0x10
+0x760cb0,PSCCF_ActionReleased,medium,objdump: flag 0x20 (released this frame); cond 0x99, Generic.cpp actionFlag
+0x761c50,PSCCF_StickAngleAtLeast,medium,docs/re/PLAYER_CHART.md conds 0x1A9/0x1AA stick angle in degrees vs value
+0x761cd0,PSCCF_MoveSpeed,medium,docs/re/PLAYER_CHART.md cond 0x191: wrapper of SCCTest_MoveSpeed
+0x7622d0,PSCCF_Markup_ModifierBits,low,docs/re/PLAYER_CHART.md conds 0x26C/0x26D: common helper computing the markup modifier bits (objdump)
+0x762410,PSCCF_Markup_MoveDir_JumpTarget,medium,docs/re/PLAYER_CHART.md cond 0x26D: wrapper of 0x7622D0 on player +0xA64
+0x7627e0,PSCCF_CornerAngle_AtLeast,medium,docs/re/PLAYER_CHART.md cond 0x282: value <= agent corner angle +0x9C
+0x762830,PSCCF_CornerAngle_AtMost_guess,low,docs/re/PLAYER_CHART.md cond 0x283 beside 0x282; Climb.cpp: compares agent +0x9C corner angle the other way
+0x762c60,PSCCF_IsFalling,high,string at 0x762C9D: PSCCF_IsFalling unhandled condition; docs/re/PLAYER_CHART.md conds 0x1F6/0x1F8: instance flags bit 19
+0x762d20,PSCCF_AtMarkupVertex,medium,docs/re/PLAYER_CHART.md cond 0x2B5
+0x762e60,PSCCF_StateTimeExceedsProp915,medium,docs/re/PLAYER_CHART.md cond 0x219
+0x762fc0,PSCCF_IsFalling_762FC0,high,string at 0x762FF7 is the same registry string PSCCF_IsFalling as 0x762C60 (address suffix keeps names unique); cond 0x20A reads agent byte +0x3EC
+0x763330,PSCCF_WallJumpAnticipate,high,string at 0x76339C: PSCCF_WallJumpAnticipate unhandled condition; cond 0x20B
+0x763490,PSCCF_WallJumpCollide,high,string at 0x7634FC: PSCCF_WallJumpCollide unhandled condition; cond 0x217
+0x763540,PSCCF_MantleLedgeAhead,medium,docs/re/PLAYER_CHART.md cond 0x204 (registry string says PSCCF_JustLanded: misattributed)
+0x763b80,PSCCF_InCombatMode_Pred,medium,docs/re/PLAYER_CHART.md cond 0x385 predicate callback of 0x763BA0
+0x763ba0,PSCCF_InCombatMode,medium,docs/re/PLAYER_CHART.md cond 0x385
+0x763bc0,PSCCF_CombatMode4_Pred,medium,docs/re/PLAYER_CHART.md cond 0x386 predicate callback of 0x763BE0
+0x763be0,PSCCF_CombatMode4,medium,docs/re/PLAYER_CHART.md cond 0x386
+0x763eb0,PSCCF_Markup_JumpTargetClass,medium,docs/re/PLAYER_CHART.md cond 0x262
+0x763f10,PSCCF_Markup_JumpTargetSameAsAttached,high,string at 0x763FAD: PSCCF_Markup_JumpTargetSameAsAttached unhandled; cond 0x2B2
+0x7641d0,PSCCF_DropDownTargetFound,medium,docs/re/PLAYER_CHART.md cond 0x264
+0x7642c0,PSCCF_MarkupFacing,medium,docs/re/PLAYER_CHART.md cond 0x196
+0x764340,PSCCF_WaterDepthClass_Equals,medium,docs/re/PLAYER_CHART.md conds 0x321/0x322/0x323 water depth class
+0x7644f0,PSCCF_AgentFlag4A6,medium,docs/re/PLAYER_CHART.md cond 0x32E: agent byte +0x4A6
+0x7649a0,PSCCF_MarkupGeometry,low,docs/re/PLAYER_CHART.md cond 0x294
+0x764aa0,PSCCF_AttachAngleAtLeast,medium,docs/re/PLAYER_CHART.md conds 0x29F/0x2A0: WallHug_CornerAngle in degrees
+0x764b40,PSCCF_FallDistance,medium,docs/re/PLAYER_CHART.md cond 0x1E: fallStartZ - z compared with value
+0x764d80,PSCCF_JumpTargetReached,medium,docs/re/PLAYER_CHART.md cond 0x2B0
+0x764e00,PSCCF_EnvProbeClassB,low,docs/re/PLAYER_CHART.md cond 0x1F0
+0x764fd0,PSCCF_EnvProbeClass,low,docs/re/PLAYER_CHART.md cond 0x1EA/0x1EB
+0x765270,PSCCF_MeleeAllowed_Pred,medium,docs/re/PLAYER_CHART.md cond 0x7D1 predicate callback of 0x765290
+0x765290,PSCCF_MeleeAllowed,medium,docs/re/PLAYER_CHART.md cond 0x7D1: state bool property 1002
+0x765420,PSCCF_UpperStateProp401,medium,docs/re/PLAYER_CHART.md cond 0x401
+0x765470,PSCCF_UpperStateProp408,medium,docs/re/PLAYER_CHART.md cond 0x408
+0x7654f0,PSCCF_UpperStateProp404,medium,docs/re/PLAYER_CHART.md cond 0x404
+0x765510,PSCCF_WeaponFlag10_Pred,medium,docs/re/PLAYER_CHART.md cond 0x403 predicate callback of 0x765530
+0x765530,PSCCF_WeaponFlag10,medium,docs/re/PLAYER_CHART.md cond 0x403
+0x765600,PSCCF_CombatFlag27_Pred,medium,docs/re/PLAYER_CHART.md cond 0x417 predicate callback of 0x765620
+0x765620,PSCCF_CombatFlag27,medium,docs/re/PLAYER_CHART.md cond 0x417
+0x765c90,SCCondFunction_AnimationCriticalSection_765C90,high,string at 0x765CC1 is the registry string SCCondFunction_AnimationCriticalSection (same as 0x7606A0; address suffix keeps names unique); cond 0x210 reads agent byte +0x3ED
+0x765ce0,PSCCF_MarkupHasLinkedObject,medium,docs/re/PLAYER_CHART.md cond 0x2B1
+0x765d20,PSCCF_GearSlotIs,medium,docs/re/PLAYER_CHART.md cond 0x836
+0x765fa0,PSCCF_ScriptContextualAnimAllowed_Pred,medium,docs/re/PLAYER_CHART.md cond 0x21A predicate callback of 0x765FB0
+0x765fb0,PSCCF_ScriptContextualAnimAllowed_765FB0,high,string at 0x766087: PSCCF_ScriptContextualAnimAllowed unhandled condition, same registry string as 0x765DA0 (address suffix keeps names unique); cond 0x21A
+0x7660d0,PSCCF_WallJumpAllowed,high,string at 0x766176: PSCCF_WallJumpAllowed unhandled condition; cond 0x21C
+0x766340,PSCCF_Do_PostPortable156,medium,docs/re/PLAYER_CHART.md cond 0x8FC
+0x7663d0,PSCCF_SetWeaponFlag,medium,docs/re/PLAYER_CHART.md cond 0x8FE
+0x766400,PSCCF_Do_FireAnimEvent38,medium,docs/re/PLAYER_CHART.md cond 0x900
+0x766ec0,LaraChartProp_SearchProfile_Handler,medium,Jump.cpp searchProfileProp [O: disassembly]: handler of properties 541/546 in kLaraChartPropertyTable
+0x767900,LaraChartProp_Property205Byte_Handler,medium,docs/re/PLAYER_CHART.md:540 handler of property 205: player byte +0xEE0
+0x7684c0,LaraChartProp_MoveSweep_Handler,medium,Jump.cpp moveSweepProp [O: disassembly]: handler of property 566 (0x236) in kLaraChartPropertyTable
+0x76bd30,PSCAF_JumpTakeoffHeading_Enter,medium,docs/re/PLAYER_CHART.md action 504 enter
+0x76bf00,PSCAF_JumpTakeoffHeading_Update,medium,docs/re/PLAYER_CHART.md action 504 update
+0x76ecc0,PSCCF_MarkupAngle_JumpTarget,medium,docs/re/PLAYER_CHART.md cond 0x1A8 wrapper of PSCCF_MarkupAngleCommon with useJumpTarget=1
+0x76ecf0,PSCCF_MarkupAngle_Attached,medium,docs/re/PLAYER_CHART.md cond 0x1AC wrapper of PSCCF_MarkupAngleCommon with useJumpTarget=0
+0x76f760,PSCCF_MarkupQueryFlag,medium,docs/re/PLAYER_CHART.md conds 0x2BA/0x2BB
+0x7821e0,SCCondFunction_AnimationTransitioning,high,string at 0x782272: SCCondFunction_AnimationTransitioning unhandled; cond 0xCB
+0x782420,SCCondFunction_AnimationMirrored,high,string at 0x7824BC: SCCondFunction_AnimationMirrored unhandled; cond 0xCE
+0x7824f0,SCCondFunction_InWater,high,string at 0x7825E3: SCCondFunction_InWater unhandled condition; cond 0x1F5
+0x782700,PSCCF_Always,medium,docs/re/PLAYER_CHART.md cond 0x1: true unless negated
+0x782810,SCCond_MarkupClassTest,medium,docs/re/PLAYER_CHART.md class test of markup flags F (conds 0x262/0x263/0x265)
+0x782ad0,SCCond_MarkupClassWrapper,medium,docs/re/PLAYER_CHART.md wrapper caching F then calling 0x782810
+0x782d70,SCCondTest_DeferStatusCheck,high,string at 0x782E27: SCCondTest_DeferStatusCheck unhandled condition
+0x783b70,SCCF_TimeInState,medium,docs/re/PLAYER_CHART.md cond 0x14: round(agent +0x508)

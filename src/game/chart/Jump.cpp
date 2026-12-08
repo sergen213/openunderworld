@@ -124,7 +124,7 @@ bool isFalling(ChartContext& ctx, const Cond& c) {
     return flag01(c, *b);
 }
 
-// 0x20A (0x762FC0): agent byte +0x3EC. Cleared when the chart starts (0x768B60 StateControlState::Start); set by message 0x1CC's handler
+// 0x20A (0x762FC0 PSCCF_IsFalling_762FC0): agent byte +0x3EC. Cleared when the chart starts (0x768B60 StateControlState::Start); set by message 0x1CC's handler
 // 0x759900 RollState::HandleMessage when the ground check lost the floor with velocity z under player data short +0x256 fallVelocityThreshold (then player state
 // 0x13), and by 0x71FFE0 Player_HandleMessage. Ours posts no 0x1CC: it stays 0 [O read; ours never sets it].
 bool fastFall(ChartContext& ctx, const Cond& c) { return flag01(c, ctx.chart().field(0x3EC) != 0); }
@@ -137,7 +137,7 @@ bool velocityDown(ChartContext& ctx, const Cond& c) {
     return flag01(c, b);
 }
 
-// 0x217 (0x763490 -> 0x759800): the wall probe 0x7594C0 WallJump_Probe answered 1 (a wall met that is no wall jump), cached per update.
+// 0x217 (0x763490 PSCCF_WallJumpCollide -> 0x759800 WallJump_ProbeIsCollide): the wall probe 0x7594C0 WallJump_Probe answered 1 (a wall met that is no wall jump), cached per update.
 bool wallJumpCollide(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
     auto& cache = rt.cache(c.id);
@@ -162,13 +162,13 @@ bool wallJumpAnticipate(ChartContext& ctx, const Cond& c) {
     return flag01(c, cache.value != 0);
 }
 
-// 0x21A (0x765FB0 -> 0x782D70, cb 0x765FA0 -> 0x6E66C0): (player +0x504 combatObject) +0x1FC flags bit 22, the head-shot latch.
+// 0x21A (0x765FB0 PSCCF_ScriptContextualAnimAllowed_765FB0 -> 0x782D70 SCCondTest_DeferStatusCheck, cb 0x765FA0 PSCCF_ScriptContextualAnimAllowed_Pred -> 0x6E66C0 CombatObject_IsHeadShotLatched): (player +0x504 combatObject) +0x1FC flags bit 22, the head-shot latch.
 bool headShotLatch(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(22); }); }
-// 0x403 (0x765530, cb 0x765510): bit 10 of the same flags.
+// 0x403 (0x765530 PSCCF_WeaponFlag10, cb 0x765510 PSCCF_WeaponFlag10_Pred): bit 10 of the same flags.
 bool combatFlag10(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(10); }); }
-// 0x417 (0x765620, cb 0x765600): bit 27 (focused fire / adrenaline mode).
+// 0x417 (0x765620 PSCCF_CombatFlag27, cb 0x765600 PSCCF_CombatFlag27_Pred): bit 27 (focused fire / adrenaline mode).
 bool combatFlag27(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.combatFlag(27); }); }
-// 0x385 (0x763BA0, cb 0x763B80): (player +0x504) +0x50 mode != 0. 0x386 (0x763BE0, cb 0x763BC0): == 4.
+// 0x385 (0x763BA0 PSCCF_InCombatMode, cb 0x763B80 PSCCF_InCombatMode_Pred): (player +0x504) +0x50 mode != 0. 0x386 (0x763BE0 PSCCF_CombatMode4, cb 0x763BC0 PSCCF_CombatMode4_Pred): == 4.
 bool combatMode(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> {
         const auto m = ctx.combatObjectMode();
@@ -176,7 +176,7 @@ bool combatMode(ChartContext& ctx, const Cond& c) {
         return c.id == 0x385 ? *m != 0 : *m == 4;
     });
 }
-// 0x401 / 0x404 / 0x408 (0x765420 / 0x7654F0 / 0x765470): the upper-body chart's current state's bool property of the
+// 0x401 / 0x404 / 0x408 (0x765420 PSCCF_UpperStateProp401 / 0x7654F0 PSCCF_UpperStateProp404 / 0x765470 PSCCF_UpperStateProp408): the upper-body chart's current state's bool property of the
 // same id (0x6EEF00 Chart_GetCurrentStateBoolProp on player +0xF14 upperBodyChart), false when absent.
 bool upperProp(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.upperProp(uint16_t(c.id)); }); }
 
@@ -204,7 +204,7 @@ uint32_t markupClassWord(ChartContext& ctx, const ChartContext::MarkupSlot& m) {
     return f & 0x10000u;
 }
 
-// 0x264 (0x7641D0 -> 0x74C850 Player_DropDownTargetSearch): query profile 27 (0x6F1950 Player_GetQueryProfile(0x1B); 0x744310 Player_ComputeStickRelativeVelocity's stick-relative direction into +0xA40 searchControlYaw is
+// 0x264 (0x7641D0 PSCCF_DropDownTargetFound -> 0x74C850 Player_DropDownTargetSearch): query profile 27 (0x6F1950 Player_GetQueryProfile(0x1B); 0x744310 Player_ComputeStickRelativeVelocity's stick-relative direction into +0xA40 searchControlYaw is
 // the search's control yaw, Player::markupSearch) through 0x7296C0 Player_MarkupSearch on player +0x980 moveQueryResult; with a target (+0xA64) r = its
 // class word +0xA6C (0x770240 JumpTarget_SetFromCandidate = 0x6EC440 Markup_GetClassWord) & 0xFFFFFC10, else 0. value 0: r == 0 or r < 0; 1: r != 0 and r >= 0; else
 // false [O: decomp]. The search sets the chart's jump target as 0x7296C0 Player_MarkupSearch does.
@@ -266,7 +266,7 @@ bool dropDownTarget(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x782810 (via 0x782AD0 / 0x763EB0 for 0x262): the class test of markup flags F (+0x28 flags_28; 0 without a valid markup).
+// 0x782810 SCCond_MarkupClassTest (via 0x782AD0 SCCond_MarkupClassWrapper / 0x763EB0 PSCCF_Markup_JumpTargetClass for 0x262): the class test of markup flags F (+0x28 flags_28; 0 without a valid markup).
 bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlot& m) {
     const int32_t f = m ? int32_t(m.flags) : 0;
     const uint32_t u = uint32_t(f);
@@ -304,11 +304,11 @@ bool markupClass(ChartContext& ctx, const Cond& c, const ChartContext::MarkupSlo
     default: return false;
     }
 }
-// 0x262 (0x763EB0): the class of the jump-target markup (player +0xA64 jumpTargetMarkup / +0xA68). Registry name
+// 0x262 (0x763EB0 PSCCF_Markup_JumpTargetClass): the class of the jump-target markup (player +0xA64 jumpTargetMarkup / +0xA68). Registry name
 // "JumpTargetSameAsAttached" belongs to a neighbour; this is the class test.
 bool jumpTargetClass(ChartContext& ctx, const Cond& c) { return markupClass(ctx, c, jt(ctx)); }
 
-// 0x26D (0x762410 -> 0x7622D0 on M = player +0xA64): bits {0 M has an owning object (M +0xC owner_C -> +0x10), 1 player +0xED4
+// 0x26D (0x762410 PSCCF_Markup_MoveDir_JumpTarget -> 0x7622D0 PSCCF_Markup_ModifierBits on M = player +0xA64): bits {0 M has an owning object (M +0xC owner_C -> +0x10), 1 player +0xED4
 // == 0, 2 +0xED4 != +0xED8 prevAttachSurfaceClass, 3 the owner's class flags & 0x100, 4 M valid}; value 690..694 tests bit value - 690.
 bool jumpTargetBits(ChartContext& ctx, const Cond& c) {
     const auto m = jt(ctx);
@@ -322,7 +322,7 @@ bool jumpTargetBits(ChartContext& ctx, const Cond& c) {
     }
 }
 
-// 0x294 (0x7649A0): group 661 -> player +0xA80 jumpTargetType (jump target type) == value; else by value: 660..663 agent +0x340 agentState ==
+// 0x294 (0x7649A0 PSCCF_MarkupGeometry): group 661 -> player +0xA80 jumpTargetType (jump target type) == value; else by value: 660..663 agent +0x340 agentState ==
 // 0..3, 673 / 674 / 675 +0xA80 == 2 / 1 / 4, 670 / 671 / 672 / 676 the segment-junction probe 0x737040 Markup_SegmentJunctionProbe (not ported).
 bool markupGeometry(ChartContext& ctx, const Cond& c) {
     const int a80 = jtType(ctx).value_or(jt(ctx) ? jt(ctx).type : 0);
@@ -357,7 +357,7 @@ bool segmentPitch(ChartContext& ctx, const Cond& c) {
     return cmpF(ctx, c, float(cache.value), c.id == 0x2A2 ? 1 : c.id == 0x2A3 ? 2 : 0);
 }
 
-// 0x2BA (0x76F760): bit `value` of the u16 array at player +0x980 +0x140 = +0xAC0 jumpTargetFlags, the jump-target query's result
+// 0x2BA (0x76F760 PSCCF_MarkupQueryFlag): bit `value` of the u16 array at player +0x980 +0x140 = +0xAC0 jumpTargetFlags, the jump-target query's result
 // flags (cleared with the target by 0x707500 Player_ClearJumpTarget): the context's, else the chart-side store.
 bool queryFlag(ChartContext& ctx, const Cond& c) {
     const int v = ctx.chart().value(c);
@@ -368,20 +368,20 @@ bool queryFlag(ChartContext& ctx, const Cond& c) {
     return (word >> (v & 15)) & 1;
 }
 
-// 0x2BE (0x72CEC0): grapple component (query 0x175) answering query 0x17C (the rope attached).
+// 0x2BE (0x72CEC0 PSCCF_GrappleAttached): grapple component (query 0x175) answering query 0x17C (the rope attached).
 bool grappleAttached(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
     if (!g) return ctx.chart().unported(c);
     return flag01(c, g->component && g->attached);
 }
-// 0x2C6 (0x739C80, PlayerSC_Grapple::IsBelowAttachPoint): attached and the attach point z (0x4D8D90 +0x88) above her
+// 0x2C6 (0x739C80, PlayerSC_Grapple::IsBelowAttachPoint): attached and the attach point z (0x4D8D90 RigidBody_GetPosition +0x88) above her
 // z ((instance +0x90 segmentMatrices) +0x78, bone 1).
 bool belowAttach(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
     if (!g) return ctx.chart().unported(c);
     return flag01(c, g->attached && g->anchor.z > ctx.rootBone().z);
 }
-// 0x2C7 (0x72D2E0): rope length (component +0xCC ropeLength) under its limit (+0xC8 ropeLengthLimit).
+// 0x2C7 (0x72D2E0 PSCCF_GrappleRopeLength): rope length (component +0xCC ropeLength) under its limit (+0xC8 ropeLengthLimit).
 bool ropeShort(ChartContext& ctx, const Cond& c) {
     const auto g = ctx.grapple();
     if (!g) return ctx.chart().unported(c);
@@ -390,7 +390,7 @@ bool ropeShort(ChartContext& ctx, const Cond& c) {
     return flag01(c, g->rope < g->ropeMax);
 }
 
-// 0x322 / 0x323 (0x764340): water depth class: no water block 800; depth >= data +0xB2 diveDepth (948) 805, >= +0xB0 depthClass2 (391) 804,
+// 0x322 / 0x323 (0x764340 PSCCF_WaterDepthClass_Equals): water depth class: no water block 800; depth >= data +0xB2 diveDepth (948) 805, >= +0xB0 depthClass2 (391) 804,
 // >= +0xAE depthClass1 (391) 803, >= +0xAC wadeDepth (154) 802, > 0 801, else 800. 0x321 equal, 0x322 class <= value (800 counts as 807),
 // 0x323 value <= class.
 int depthClass(const Charts& d, float depth) {
@@ -414,7 +414,7 @@ bool waterDepth(ChartContext& ctx, const Cond& c) {
     return cmpI(ctx, c, k, 0);
 }
 // 0x325 (0x764550 PSCCF_WaterDepthClassOwn): swim depth class: player +0x918 waterFlags & 0x400 -> 800; 805 needs -player +0x910 waterHeight >= 948 as well as the
-// depth; else as 0x764340. Class <= value (mode 2). [I] ours has no +0x910 head height: 805 is not decided.
+// depth; else as 0x764340 PSCCF_WaterDepthClass_Equals. Class <= value (mode 2). [I] ours has no +0x910 head height: 805 is not decided.
 bool swimDepth(ChartContext& ctx, const Cond& c) {
     ChartRuntime& rt = ctx.chart();
     const auto w = ctx.water();
@@ -424,9 +424,9 @@ bool swimDepth(ChartContext& ctx, const Cond& c) {
     return cmpI(ctx, c, k, 2);
 }
 
-// 0x5DD (0x7301C0, cb 0x730120): player +0x858 carriedPortable (the carried portable) != 0.
+// 0x5DD (0x7301C0 PSCCF_HasCarriedObject, cb 0x730120 PSCCF_HasCarriedObject_Pred): player +0x858 carriedPortable (the carried portable) != 0.
 bool carrying(ChartContext& ctx, const Cond& c) { return edge(ctx, c, [&] { return ctx.carrying(); }); }
-// 0x5DE / 0x5DF (0x7301E0): b = the carried portable (player +0x858) has its object data byte +0x18 set (+0x858 ->
+// 0x5DE / 0x5DF (0x7301E0 PSCCF_CarriedPortableFlag18): b = the carried portable (player +0x858) has its object data byte +0x18 set (+0x858 ->
 // +0x50 data -> +0x18: the portable encumbers her, PortableDef::encumbers); value 0 -> !b, 1 -> b, else false [O]. The
 // chart's carrying set (S1318 portable_encumbered_idle from S3 T33, S705 T1328) waits on it.
 bool carriedEncumbers(ChartContext& ctx, const Cond& c) {
@@ -436,13 +436,13 @@ bool carriedEncumbers(ChartContext& ctx, const Cond& c) {
     return v == 0 ? !*b : v == 1 ? *b : false;
 }
 
-// 0x1EB (0x764FD0) / 0x1F0 (0x764E00): an s16 of the move sweep's record (player +0x31C adrenalineModeScale, Chart.hpp moveSweepRecord) by
+// 0x1EB (0x764FD0 PSCCF_EnvProbeClass) / 0x1F0 (0x764E00 PSCCF_EnvProbeClassB): an s16 of the move sweep's record (player +0x31C adrenalineModeScale, Chart.hpp moveSweepRecord) by
 // state int property 532 (0x214) i, the grapple's handle (owner messages 0x175 -> 0x176 -> +100: ours the grapple
 // attached [I]) and 0x6F2800 Combat_IsInCombatMode (combatMode). The record test passes on +0x31C alone (the "+0x320 sweepFresh fresh" byte is asked
 // only for the function's other ids). 0x1EB: grapple {+0x5C, +0x5A, +0x58}; else by byte +0x2C5 sweepCand (sweepCandidates) and
 // combat: {+0x3C, +0x3A, +0x38} / {+0x4C, +0x4A, +0x48} with a candidate, {+0x44, +0x42, +0x40} / {+0x54, +0x52,
 // +0x50} without (for i = 1 / 0 / 2). 0x1F0: grapple {+0x74, +0x72, +0x70}, combat {+0x6C, +0x6A, +0x68}, else {+0x64,
-// +0x62, +0x60}; then unless 0x759850 holds for either candidate slot (+0x3A0 candidateMarkup / +0x3E0 jumpCandidateB: one found within data float
+// +0x62, +0x60}; then unless 0x759850 JumpCandidate_IsRecent_guess holds for either candidate slot (+0x3A0 candidateMarkup / +0x3E0 jumpCandidateB: one found within data float
 // +0x624 = 7 of game time; ours a candidate now [I]) 2 -> 0 and 9 -> 7. No record: 0. Equal to the value [O].
 std::optional<int16_t> sweepSlot(ChartContext& ctx, const std::array<uint16_t, 3>& offs) {
     const auto rec = ctx.moveSweepRecord();
@@ -484,7 +484,7 @@ bool sweepArmedSlot(ChartContext& ctx, const Cond& c) { // 0x1F0
     }
     return *s == ctx.chart().value(c);
 }
-// 0x2BD (0x72CE20): b = the item type of owner message 0x175's component (+0x2D0 -> [0] -> +0x2EC -> +0x74 -> +4) lies
+// 0x2BD (0x72CE20 PSCCF_HoldingItemType1to7): b = the item type of owner message 0x175's component (+0x2D0 -> [0] -> +0x2EC -> +0x74 -> +4) lies
 // in 1..7; value 0 -> !b, 1 -> b, else false [O: disassembly]. Ours: that type is not modelled; with nothing in her
 // hands (no weapon drawn or aimed, combatMode false, and no carried portable) b is false [I: Wine
 // ch_beam_roll_walk_crouch_birth: a walk with nothing held takes T51 (value 0) to S86], otherwise unknown.
@@ -495,32 +495,32 @@ bool holdingItemType(ChartContext& ctx, const Cond& c) {
     const int v = ctx.chart().value(c);
     return v == 0;
 }
-// 0x5E0 (0x730250, cb 0x730140): bool property 1501 of the current state (0x6EEF00 Chart_GetCurrentStateBoolProp mode 2), false when absent.
+// 0x5E0 (0x730250 PSCCF_Prop1501, cb 0x730140 PSCCF_Prop1501_Pred): bool property 1501 of the current state (0x6EEF00 Chart_GetCurrentStateBoolProp mode 2), false when absent.
 bool prop1501(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> { return ctx.chart().propBool(1501).value_or(false); });
 }
-// 0x7D1 (0x765290, cb 0x765270 -> 0x786E50 ChartState_GetBoolProperty): bool property 1002 (melee allowed) of the current state.
+// 0x7D1 (0x765290 PSCCF_MeleeAllowed, cb 0x765270 PSCCF_MeleeAllowed_Pred -> 0x786E50 ChartState_GetBoolProperty): bool property 1002 (melee allowed) of the current state.
 bool meleeAllowed(ChartContext& ctx, const Cond& c) {
     return edge(ctx, c, [&]() -> std::optional<bool> { return ctx.chart().propBool(1002).value_or(false); });
 }
 
-// 0x8FC (0x766340): posts 0x156 to the carried portable if any; true.
+// 0x8FC (0x766340 PSCCF_Do_PostPortable156): posts 0x156 to the carried portable if any; true.
 bool postCarried(ChartContext& ctx, const Cond&) {
     if (ctx.carrying().value_or(false)) ctx.effect(JEffect::CarriedPost, 0x156);
     return true;
 }
-// 0x8FE (0x7663D0): (player +0x504 weaponData) +0x1FC |= 0x10000000, 0xFAE8D8 g_WeaponHeadShotFlag = 1, HUD flag 1 (0x77DA80 HUD_SetFlag); true.
+// 0x8FE (0x7663D0 PSCCF_SetWeaponFlag): (player +0x504 weaponData) +0x1FC |= 0x10000000, 0xFAE8D8 g_WeaponHeadShotFlag = 1, HUD flag 1 (0x77DA80 HUD_SetFlag); true.
 bool setWeaponFlag(ChartContext& ctx, const Cond&) {
     ctx.effect(JEffect::WeaponFlag, 28);
     return true;
 }
-// 0x900 (0x766400): dispatches the current clip's anim events 0x38 (0x718780 Anim_DispatchCurrentClipEvents); true.
+// 0x900 (0x766400 PSCCF_Do_FireAnimEvent38): dispatches the current clip's anim events 0x38 (0x718780 Anim_DispatchCurrentClipEvents); true.
 bool fireEvent38(ChartContext& ctx, const Cond&) {
     ctx.effect(JEffect::AnimEvent, 0x38);
     return true;
 }
 
-// Properties 541 / 546 (handler 0x766EC0, Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a value > 0 becomes the
+// Properties 541 / 546 (handler 0x766EC0 LaraChartProp_SearchProfile_Handler, Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a value > 0 becomes the
 // search profile id of action 423's primary search (player +0xB00 searchSlotProp) / its secondary (+0xC90 pullBackAngle), kept until another state
 // names one (the jump container S282 names none: its search takes the profile the take-off state set, S662's 17 for
 // the pole fling); 0x13 also sets the jump query +0xA84 jumpQuery = 0x13.
@@ -531,7 +531,7 @@ void searchProfileProp(ChartContext& ctx, const Property& p) {
     if (v == 0x13) ctx.playerInt(0xA84) = 0x13;
 }
 
-// Property 566 (0x236, handler 0x7684C0 in Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a bool; true turns the
+// Property 566 (0x236, handler 0x7684C0 LaraChartProp_MoveSweep_Handler in Lara's property table 0x8B2280 kLaraChartPropertyTable) [O: disassembly]: a bool; true turns the
 // move sweep on (collision mask 0xFADA74 g_PlayerCollisionMask |= 0xA00: 0x7002D0 Player_MoveSweepRun runs 0x5D7FA0 Player_MoveSweep, its +0x2C1 / +0x2C0 from bits 9 / 11) and
 // clears player bytes +0x2C4 sweepByte2C4 / +0x2C3 sweepByte2C3 / +0x2C7 sweepByte2C7, +0x2C2 sweepGrapple = (int property 532 == 1); false clears the bits and sets
 // +0x2C4 = 1.
@@ -551,7 +551,7 @@ void moveSweepProp(ChartContext& ctx, const Property& p) {
 
 // Process functions step by gameTracker_timeMult (ctx.timeMult, 30 Hz frames), as tru.exe's.
 
-// 504 (enter 0x76BD30, update 0x76BF00, exit 0x75BD00): take-off. Chart-side: agent +0x98 breathLowSound air time from 0, collision
+// 504 (enter 0x76BD30 PSCAF_JumpTakeoffHeading_Enter, update 0x76BF00 PSCAF_JumpTakeoffHeading_Update, exit 0x75BD00 PSCAF_JumpTakeoffHeading_Exit): take-off. Chart-side: agent +0x98 breathLowSound air time from 0, collision
 // mask 0xFADA74 g_PlayerCollisionMask = 0x49; jump type +0xA84 == 0x12 forces the end counter +0x24 = 1 (not representable: recorded).
 // [U] the take-off heading (0x76B210 PSCAF_TurnToJumpHeading_Enter / 0x76B380 PSCAF_TurnToJumpHeading_Update) needs the anim root-rotation flag: not ported.
 // The take-off state's query kind (the states that run q2 / q43 / q26 in lara.drm's chart: S248 standing, S245 / S247
@@ -661,7 +661,7 @@ void yawLimitEnter(ChartContext& ctx, uint16_t) {
 }
 void yawLimitExit(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::YawLimit, -1); }
 
-// 802 (enter 0x75E2F0, reenter 0x75E300, exit 0x75E310, update 0x75E320): the air meter player +0x920 airCounter. Enter: full
+// 802 (enter 0x75E2F0 PSCAF_AirMeter_Enter, reenter 0x75E300 PSCAF_AirMeter_Reenter, exit 0x75E310 PSCAF_AirMeter_Exit, update 0x75E320 PSCAF_AirMeter_Update): the air meter player +0x920 airCounter. Enter: full
 // (player data float +0xF8 breathMax). Update: prop 802 true drains timeMult x 1 a frame, every -data short +0xFE breathDelayFrames (20) costs data
 // short +0xFC breathLowPercent % health (recorded); else it refills max x dt / data short +0xFA breathRefillFrames.
 void airMeterEnter(ChartContext& ctx, uint16_t) {
@@ -686,13 +686,13 @@ void airMeterUpdate(ChartContext& ctx, uint16_t) {
     }
 }
 
-// 917 (enter / reenter 0x75E350, exit 0x75E390): chain counter agent +0x4EC wallJumpChain (wall jumps in a row) += 1 when prop 917.
+// 917 (enter / reenter 0x75E350 PSCAF_CountChain917_Enter, exit 0x75E390 PSCAF_CountChain917_Exit): chain counter agent +0x4EC wallJumpChain (wall jumps in a row) += 1 when prop 917.
 void chainEnter(ChartContext& ctx, uint16_t) {
     if (ctx.chart().propBool(917).value_or(false)) ++ctx.chart().field(0x4EC);
 }
 void chainExit(ChartContext& ctx, uint16_t) { ctx.chart().field(0x4EC) = 0; }
 
-// 1002 (enter 0x72FA00 PSCAF_AcrobaticCombo_Enter, reenter 0x72FA70 PSCAF_AcrobaticCombo_Reenter, exit 0x72FAE0): acrobatic combo. Prop 1010 (type 0xE) not 0 / 1 appends to
+// 1002 (enter 0x72FA00 PSCAF_AcrobaticCombo_Enter, reenter 0x72FA70 PSCAF_AcrobaticCombo_Reenter, exit 0x72FAE0 PSCAF_AcrobaticCombo_Exit): acrobatic combo. Prop 1010 (type 0xE) not 0 / 1 appends to
 // agent +0x46C[agent +0x484 comboCount] (max 6) and 0x72F920 AcrobaticCombo_MatchBuffer matches the buffer against player data +0xFE0[+0xFDC comboEntryCount] (0x14 bytes:
 // float mult, int enabled, int length, -> s16 move ids, stride 0x18): a match raises the meter to mult x max.
 void comboMatch(ChartContext& ctx) {
@@ -731,7 +731,7 @@ void comboReenter(ChartContext& ctx, uint16_t) {
 }
 void comboExit(ChartContext& ctx, uint16_t) { ctx.chart().field(0x484) = 0; }
 
-// 1011 (enter / reenter 0x75E100): prop 1023 selects player +0x588 = data byte +0x27C comboExitByte8 (8) or +0x58C = byte +0x294 comboExitByte9 /
+// 1011 (enter / reenter 0x75E100 PSCAF_SetTuningValue1023_Enter): prop 1023 selects player +0x588 = data byte +0x27C comboExitByte8 (8) or +0x58C = byte +0x294 comboExitByte9 /
 // +0x295 comboExitByte10 / +0x296 comboExitByte11 (9 / 10 / 11).
 void tuningValue(ChartContext& ctx, uint16_t) {
     const Property* p = ctx.chart().property(1023);
@@ -746,7 +746,7 @@ void tuningValue(ChartContext& ctx, uint16_t) {
     }
 }
 
-// 1053 (enter 0x75E750 PSCAF_SpawnWrestleHelper_Enter, exit 0x75E7D0): births the helper object data +0x70C hudButtonIcon over her (0x70CC50 PlayerHelperObject_Spawn); exit releases it
+// 1053 (enter 0x75E750 PSCAF_SpawnWrestleHelper_Enter, exit 0x75E7D0 PSCAF_SpawnWrestleHelper_Exit): births the helper object data +0x70C hudButtonIcon over her (0x70CC50 PlayerHelperObject_Spawn); exit releases it
 // (0x70CDE0 Player_ReleaseHelperObject) and clears player +0x74C timer2.
 void wrestleEnter(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::WrestleHelper, float(ctx.chart().charts().data<int16_t>(0x70C))); }
 void wrestleExit(ChartContext& ctx, uint16_t) {
@@ -754,7 +754,7 @@ void wrestleExit(ChartContext& ctx, uint16_t) {
     ctx.playerInt(0x74C) = 0;
 }
 
-// 1304 (enter 0x75D230, update 0x75D290, exit 0x75D2F0): landing damage. agent +0x3EE landDamageApplied = applied; prop 911 (seconds,
+// 1304 (enter 0x75D230 PSCAF_ApplyLandingFallDamage_Enter, update 0x75D290 PSCAF_ApplyLandingFallDamage_Update, exit 0x75D2F0 PSCAF_ApplyLandingFallDamage_Exit): landing damage. agent +0x3EE landDamageApplied = applied; prop 911 (seconds,
 // >= 0.0001) defers it until the state time passes it; exit applies it if still pending. The damage (0x75D080 PSCAF_ApplyLandingDamage) is
 // recorded with the fall height player +0x6DC fallStartZ + +0x6E0 fallStartZOffset - z.
 void landDamage(ChartContext& ctx) {
@@ -776,7 +776,7 @@ void landExit(ChartContext& ctx, uint16_t) {
     ctx.playerInt(0x70) = 0;
 }
 
-// 1800 (enter 0x75F910, update 0x75F960, exit 0x75F9B0): state message prop 2100 (queued when prop 2102 == 1). Prop
+// 1800 (enter 0x75F910 PSCAF_StateMessage_Enter, update 0x75F960 PSCAF_StateMessage_Update, exit 0x75F9B0 PSCAF_StateMessage_Exit): state message prop 2100 (queued when prop 2102 == 1). Prop
 // 2101: 0 / 1 send on entry, 1 also every frame while player +0x11C8 stateMessageGate == 0, 2 on exit.
 void stateMessage(ChartContext& ctx) {
     const int msg = ctx.chart().propInt(2100).value_or(0);
@@ -838,13 +838,13 @@ void markupAttachTarget(ChartContext& ctx, uint16_t) {
     }
 }
 
-// 2001 (0x75EF70: camera vfunc +0xB0 (0)), 2002 (0x75EF90: +0xB0 (1)), 2005 (enter and exit 0x75EF50: +0xB4); 2001 /
+// 2001 (0x75EF70 PSCAF_CameraSuspendResume_Enter: camera vfunc +0xB0 (0)), 2002 (0x75EF90 PSCAF_CameraMode1_Enter: +0xB0 (1)), 2005 (enter and exit 0x75EF50 PSCAF_CameraModePop_Exit_guess: +0xB4); 2001 /
 // 2002 exit 0x75EF50.
 void cameraHold(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::CameraPush, 0); }
 void cameraMode1(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::CameraPush, 1); }
 void cameraRelease(ChartContext& ctx, uint16_t) { ctx.effect(JEffect::CameraPop); }
 
-// 2101 (enter 0x75EED0): plays resource prop 1112 (type 5) through pool 0xE80020 g_CameraShakeSlots (0x5EE7F0 EffectPool_PlayResource).
+// 2101 (enter 0x75EED0 PSCAF_PlayEffectResource_Enter): plays resource prop 1112 (type 5) through pool 0xE80020 g_CameraShakeSlots (0x5EE7F0 EffectPool_PlayResource).
 void playResource(ChartContext& ctx, uint16_t) {
     const Property* p = ctx.chart().property(1112);
     if (p && p->type == 5) ctx.effect(JEffect::PlayResource, float(p->raw));
