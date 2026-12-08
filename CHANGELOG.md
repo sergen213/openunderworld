@@ -13,6 +13,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Fixed: a jump or fall that starts a tick inside a wall (a take-off clip carrying Lara into it) now puts her back out of it in that
   tick, as the original's physics capsule does in every state (it only did on the ground before). In the chart drive a hang jump into a wall now stops 76 units off it (Wine 76.2; it was 79) and the fall after it rests 95 off it. Known gap: the original also changes the capsule's size and
   offset with each chart state (measured: standing 79, hanging 40, hang-jump flight 30, the fall after it 50); only the hang leap and the fall after a hang jump are ported (chart drive only), the other states and the size ramp between them are not (their source records are not decoded).
+- Fixed: the jump straight up from the top of a pole now plays its whole take-off clip first and rises to the original's height (147 units over the pole top, it was 252); the sideways pole-top jumps and the ladder jump back also wait out their take-off clip as the original does.
+- Added: catching a pillar or a perch after a long fall is now the "saving grab" like ladders and ledges (pull yourself up with Interact, or let go).
+- Added: Crouch on a balance beam plays the original's drop to the right (or the forward somersault with the stick forward) instead of a plain fall; the beam sprint, the beam jumps and the drop onto a ledge beside the beam are still not ported.
 
 ## [0.68.0] - 2026-12-07
 

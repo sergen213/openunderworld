@@ -161,7 +161,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"bbeam_idle_wobble_fwd", 3, 3}, // request 158
         // off balance (Player::beamAboutFall / startBeamFall): requests 177, 187 / 190, 186 / 188
         {"bbeam_aboutfall_center", 6, 6}, {"bbeam_fall_left", 5, 2}, {"bbeam_fall_right", 5, 2},
-        {"bbeam_fall_left_no_ledge", 5, 2}, {"bbeam_fall_right_no_ledge", 5, 2},
+        {"bbeam_fall_left_no_ledge", 5, 2}, {"bbeam_fall_right_no_ledge", 5, 2}, {"bbeam_drop_right_no_ledge", 5, 5}, // request 164
         // poles: requests 194, 1337, 1351 / 1350 / 1352 / 1349, 1338 / 1343 / 1340 / 1341, 1309, 1333 / 1332 / 1331, 1330,
         // 1329, 1361 / 1362
         {"hpole_IdleHangPara", 4, 4}, {"Hpole_para_attach_S", 1, 1}, {"Hpole_PerptoPara", 6, 6}, {"Hpole_ParatoPerp", 3, 3},
@@ -171,7 +171,7 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"Hpole_swingreverseA", 1, 1}, {"Hpole_detach_dropPerp", 3, 1}, {"Hpole_detach_dropPara", 3, 1},
         // pole top (Player::poleTop): requests 1306, 1365, 1291, 1299, 1292, 1293, 1294, 1295, 1296, 1297, 1298
         {"hpole_to_perch", 1, 1}, {"hpole_para_to_perch", 1, 1}, {"hpole_perch_ready", 4, 4}, {"hpole_perch_fall_to_hpole", 1, 1},
-        {"hpole_perch_Jump_up", 10, 10}, {"hpole_perch_Jump_right", 10, 10}, {"hpole_perch_Jump_left", 10, 10},
+        {"hpole_perch_Jump_up", 10, 0}, {"hpole_perch_Jump_right", 10, 0}, {"hpole_perch_Jump_left", 10, 0}, // start 0: Wine plays Jump_up whole (34 ticks, tr_pole_top_jump_up) [O]; the sideways two alike [I]
         {"hpole_perch_Jump_forward_Antic", 15, 15}, {"hpole_perch_Jump_forward", 5, 5}, {"hpole_perch_Jump_back_Antic", 15, 15},
         {"hpole_perch_Jump_back", 10, 10},
         // ladders: requests 1161 (attach_M), 1163, 1165, 1175, 1169, 1168, 1173, 1172, 1171, 1176
@@ -197,7 +197,8 @@ ClipBlend clipBlend(std::string_view from, std::string_view to) {
         {"pillar_detach_drop", 3, 1}, {"pillar_jump_back", 3, 3}, {"pillar_jump_forward", 3, 3},
         {"pillar_jump_right", 3, 1}, {"pillar_jump_back_45R", 3, 3},
         // perches: requests 661, 647, 649, 658, 663, 664, 668 / 669 / 670
-        {"perch_idle", 6, 6}, {"perch_attach_air", 2, 8}, {"perch_attach_ground", 3, 1}, {"perch_detach_drop", 5, 1},
+        {"perch_idle", 6, 6}, {"perch_attach_air", 2, 8}, {"perch_attach_air_bad", 2, 2}, {"pillar_attach_air_bad", 3, 1}, // requests 651 / 620 (the saving grabs)
+         {"perch_attach_ground", 3, 1}, {"perch_detach_drop", 5, 1},
         {"perch_jump_forward", 3, 3}, {"perch_jump_up", 3, 3}, {"perch_turn_right_45", 3, 3}, {"perch_turn_right_90", 5, 5},
         {"perch_turn_right_180", 3, 3},
         // wall hug: requests 1421, 1402, 1378, 1416, 1410, 1403, 1400 / 1399 (corners), 1377, 161
@@ -307,7 +308,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "bbeam_ledgeu_climbup", "ledgeb_jumpuptocrouch", "bbeam_flip_foward", // from the hang by its clearance (Player.cpp State::Hang)
     "bbeam_unbalance_walk_left", "bbeam_unbalance_walk_right", "bbeam_idle_wobble_fwd", // off balance (Player::beam)
     "bbeam_aboutfall_center", "bbeam_aboutfall_left", "bbeam_aboutfall_right", "bbeam_fall_left", "bbeam_fall_right",
-    "bbeam_fall_left_no_ledge", "bbeam_fall_right_no_ledge", // about to fall, falling off (Player::beamAboutFall)
+    "bbeam_fall_left_no_ledge", "bbeam_fall_right_no_ledge", "bbeam_drop_right_no_ledge", // about to fall, falling off (Player::beamAboutFall)
     "ledgeb_jump_up", "ledgeb_jump_back", "ledgeb_jump_right", "ledgeb_attach_U", "ledgeb_attach_S", "ledgeb_attach_F",
     // leaning into a hang jump (Player.cpp State::Hang)
     "ledgeb_idle_to_jump_up_antic", "ledgeb_jump_up_antic", "ledgeb_jump_up_antic_to_idle", "ledgeb_idle_to_jump_right_antic",
@@ -438,7 +439,7 @@ const std::vector<std::string_view> kLaraClipNames = {
     "ladder_reach_right", "ladder_settle_left", "ladder_settle_right",
     "pillar_attach_M", "pillar_attach_ground", "pillar_attach_perch", "pillar_idle", "pillar_climb_up", "pillar_climb_right",
     "pillar_slide_down_start", "pillar_slide_down", "pillar_slide_down_stop", "pillar_detach_perch", "pillar_detach_ground",
-    "pillar_detach_drop", "pillar_jump_back", "pillar_jump_forward", "pillar_jump_right", "pillar_jump_back_45R", "perch_attach_air", "perch_attach_ground", "perch_idle", "perch_jump_forward",
+    "pillar_detach_drop", "pillar_jump_back", "pillar_jump_forward", "pillar_jump_right", "pillar_jump_back_45R", "perch_attach_air", "perch_attach_air_bad", "pillar_attach_air_bad", "perch_attach_ground", "perch_idle", "perch_jump_forward",
     "perch_jump_up", "perch_detach_drop", "perch_turn_right_45", "perch_turn_right_90", "perch_turn_right_180",
     "Wall_Hug_Idle", "Wall_Hug_Shimmy_Left", "Wall_Hug_Walk_Off", "Wall_Hug_Jump_Forward", // wall hug (Traverse.cpp)
     "Wall_Hug_jump_left", "Wall_hug_Jump_Up_Twist", "Wall_Hug_Shimmy_to_Concave_left_70", "Wall_Hug_Shimmy_to_Concave_left_90",

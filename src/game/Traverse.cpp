@@ -144,7 +144,11 @@ bool Player::tryLadder(bool fromAir) {
         s_.climbTo = vec3(xy(top), std::clamp(s_.pos.z + (fromAir ? 0.0f : kPillarGroundRise), pillarMinZ(m), pillarMaxZ(m)));
         s_.vel = vec3(0);
         s_.state = State::Pillar;
-        play(fromAir ? "pillar_attach_M" : "pillar_attach_ground", false);
+        // Caught too far under where the fall began: S1189 / S1230 / S1231 `pillar_attach_air_bad`, the states under the saving-grab
+        // action 411 (Player::badAttach, the same test as the ladder's) [O: chart T1986 / T1987 / T1994].
+        const bool bad = fromAir && badAttach(s_.climbTo.z);
+        s_.savingGrab = bad ? t_.savingGrabSeconds : 0.0f;
+        play(fromAir ? (bad ? "pillar_attach_air_bad" : "pillar_attach_M") : "pillar_attach_ground", false);
         return true;
     }
     return false;
@@ -582,6 +586,25 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     const auto& m = col_.markup[size_t(s_.ledge)];
     const vec3 axis(xy(m.points[0]), 0);
     const std::string clip = s_.clip;
+    // A bad attach (pillar_attach_air_bad): Interact recovers to the idle (T1987 -> S1202, no clip of its own), Crouch lets go
+    // (T1994, pillar_detach_drop), the time running out falls (T1986 -> S1012) [O: chart].
+    if (s_.savingGrab > 0) {
+        s_.savingGrab = std::max(0.0f, s_.savingGrab - dt);
+        if (s_.buttons.interact.buffered()) {
+            s_.buttons.interact.take();
+            s_.savingGrab = 0;
+            play("pillar_idle", true);
+        } else if (s_.savingGrab <= 0 || dropPressed) {
+            s_.savingGrab = 0;
+            s_.regrabCooldown = 0.3f;
+            startFall(s_.climbNormal * 100.0f);
+            play("pillar_detach_drop", false);
+            return;
+        } else {
+            if (!clipDone()) warpStep(dt);
+            return;
+        }
+    }
     // Faster with Interact (chart S1197 / S1198 -> S1197, T1980 / T1981: the press with the stick up; node 202 plays
     // `pillar_climb_up_fast_init` then `pillar_climb_up_fast`, or the fast clip again when either already plays): 151 up
     // in 5 frames, then 457 in 16 (a normal climb_up is 205 in 26). Needs the whole move's height under the top (the chart's
@@ -760,7 +783,10 @@ bool Player::tryPerch(bool fromAir) {
             s_.yaw = yawOf(-out);
             s_.vel = vec3(0);
             s_.state = State::Perch;
-            play(fromAir ? "perch_attach_air" : "perch_attach_ground", false);
+            // S872 perch_attach_air_bad: the same saving grab (Player::badAttach) as the other holds [O: chart T1465 / T1466]
+            const bool bad = fromAir && badAttach(q.z);
+            s_.savingGrab = bad ? t_.savingGrabSeconds : 0.0f;
+            play(fromAir ? (bad ? "perch_attach_air_bad" : "perch_attach_air") : "perch_attach_ground", false);
             return true;
         }
     }
@@ -776,6 +802,25 @@ bool Player::tryPerch(bool fromAir) {
 // down onto the perch (tryPerch from the air).
 void Player::perch(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
     const std::string clip = s_.clip;
+    // A bad attach: Interact recovers to the perch (T1466), the time running out falls (T1465 perch_detach_fall), Crouch drops.
+    if (s_.savingGrab > 0) {
+        s_.savingGrab = std::max(0.0f, s_.savingGrab - dt);
+        if (s_.buttons.interact.buffered()) {
+            s_.buttons.interact.take();
+            s_.savingGrab = 0;
+            play("perch_idle", true);
+        } else if (s_.savingGrab <= 0 || dropPressed) {
+            s_.savingGrab = 0;
+            s_.ledge = -1;
+            s_.regrabCooldown = 0.3f;
+            startFall(vec3(0));
+            play("perch_detach_drop", false);
+            return;
+        } else {
+            if (!clipDone()) advanceClip(dt);
+            return;
+        }
+    }
     if (clip.starts_with("perch_turn_right")) {
         advanceRoot(dt);
         if (!clipDone()) return;
