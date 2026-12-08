@@ -77,6 +77,16 @@ renderer calls back into the game). A frame with more than 8 ticks due (hitch, d
 the excess time: the world falls behind the wall clock, but no tick is shortened or merged, so outcomes are unchanged.
 Render rates dividing 60 Hz land on the tick exactly (a 1e-9 tick slack in `advance` against 1/240 rounding).
 
+What the render rate can still touch is input sampling: the app reads the devices once a frame and runs that frame's ticks on the
+sample, with the move stick filtered by the frame's wall time (`StickRateFilter`). `tests/test_climb_framerate.cpp` drives the
+real climbing routes (ledge shimmy / hustle / pull-up, the four hang jumps, ladder fast climb, pillar, pole, the cliff's free
+climb) from wall-clock input at 30 / 60 / 75 / 120 / 144 / 240 Hz, uneven frames and hitches, and asserts the same clip order and
+end state as 60 Hz, the hustle / ladder press windows with edges within one tick of 60 Hz's, and no root / pose jump that 60 Hz
+does not have. Measured, not changed: a tap shorter than the frame it falls in (a 60 ms tap inside a 120 ms hitch) is not seen, as a per-frame
+read; taps longer than the longest frame always are. 60 Hz's own root / pose jumps (every rate has them): the ledge pull-up's
+first tick (ledgeb_climbup_fast, 165 units), the pole attach (Hpole_perp_attach_M, a 206-unit bone step), ladder_jump_back (113),
+pillar_detach_ground (103) [measured, not compared with tru.exe].
+
 Audit (2026-10-29; path → tick-based? evidence):
 
 | Path | Tick-based | Evidence |
