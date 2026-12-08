@@ -3101,7 +3101,10 @@ void Player::poleTop(vec2 move, bool jumpPressed, bool dropPressed, float dt) {
             // Wine (l4_traprooms pole 1336, polefid2-style take tr_pole_top_jump_up): S676's clip plays 34 ticks, then the launch is
             // 1153.6 up a second on the first air sample (apex 147 over the root on top: 1239.5 at the launch a tick earlier; q35's 53.73 a
             // frame is not what flies) [O-runtime]
-            s_.vel = vec3(0, 0, 1239.5f);
+            // She also ends 82..90 units BEHIND her facing in the traces (Wine: 26.5 at the clip's tick 16 / 20, 37.5 on the first air tick,
+            // 27 more over the next 11 ticks, then none; the pole top is a different place in each take): the pole pushing her off, [I: the cause
+            // is not traced]. Ours: 180 a second back through the ~0.5 s of flight (the same 90), so she does not drop back onto the pole top.
+            s_.vel = vec3(-xy(forward()) * 180.0f, 1239.5f);
             play("hpole_perch_Jump_up", false);
         }
         return;
@@ -3933,6 +3936,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     case State::Jump:
     case State::Fall:
         // A free leap off a hang: the take-off clip carries her (root motion, turn), then the stored velocity launches.
+        if (s_.state == State::Jump && hangTakeOff(s_.clip) && s_.takeOffWait > 0) { s_.takeOffWait -= dt; break; }
         if (s_.state == State::Jump && hangTakeOff(s_.clip) && !clipDone()) {
             s_.pos += advanceRoot(dt);
             break;
@@ -3990,6 +3994,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
     case State::HangJump: {
         if (s_.ledge < 0) { startFall(s_.vel); break; } // target lost (loaded mid-flight)
         const bool takeOff = hangTakeOff(s_.clip);
+        if (takeOff && s_.takeOffWait > 0) { s_.takeOffWait -= dt; break; }
         if (takeOff && s_.vel == vec3(0)) { // the take-off clip's root motion (and turn), then the launch
             s_.pos += advanceRoot(dt);
             if (clipDone()) launchHangJump();

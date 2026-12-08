@@ -9,6 +9,13 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Changed: in the chart drive the player's collision capsule now follows the chart state in force with the original's own data: every state's capsule record (lara.drm property 1301, the table 0x8B2640 handler 0x766C50) sets the radius and cylinder, and the shape grows or shrinks towards it by at most 20 / 40 units per 30 Hz frame as the original's resize does. Before, only the hang leap and the fall after it had a hand-copied shape. Upright shapes are used in the air (push-out and wall stops); the tilted ones (swimming, crawling, the 10-degree free-climb holds) still use the standing capsule. The ground check also starts its ray as high as the original's (the capsule's centre height less its lower sphere), which only differs in the hang-leap shapes.
 - Known gaps (not fixed): the right hang jump still ends in the landing state 21 ticks later than the original, which falls at the leap's top (a chart transition on the jump target's markup being disabled by its owner object, not the ground check); the push-out is still not used on legacy jumps and falls (it moved her off the wall at the take-off of the Realm of the Dead valve-wheel jump; the original's rule for that jump is unproven).
 - Changed: on a balance beam, Shift now sprints (the sprint clip at the original's speed, stopping with a wobble short of an open end); Jump uses the beam's own jump clips (straight up when you stand, a leap with the stick), and Crouch drops onto a ledge beside the beam instead of falling past it. Start of the sprint and the stop distance are partly estimated.
+- Fixed: at the start of chapter 11 (the vertical pole in the caverns) Lara no longer rises out of the ground when she grabs a pillar from
+  the floor. Her body now stays standing on the floor while the grab carries her to the shaft (the original does this in a straight 0.14 s),
+  instead of her feet sinking up to 190 units below the floor for half a second.
+- Changed: ladder jumps (back, left, right) now leave the rungs as late as the original (13 ticks after the press for the jump back, 17 for the
+  sideways ones; they used to go after 10 and 9).
+- Changed: the jump straight up from a pole top now also pushes her about 90 units off the pole, as in the original, so she no longer
+  lands on the pole top again.
 
 ## [0.69.0] - 2026-12-07
 

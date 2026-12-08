@@ -587,7 +587,7 @@ int main(int argc, char** argv) {
                 char bc = vars[i].base;
                 DWORD base = bc == 'd' ? pd : bc == 'p' ? p : bc == 'c' ? c1 : bc == 'L' ? L : bc == 'r' ? (L ? rd32(L + 0x7C) : 0)
                            : bc == 'k' ? (L ? rd32(L + 0x80) : 0) : bc == 'w' ? (L ? rd32(L + 0x84) : 0) : bc == 's' ? sc : bc == 'S' ? rd32(0xFADFB0)
-                           : bc == 'm' ? rd32(0xE80534) : bc == 'q' ? (p ? rd32(p + 0x288) : 0) : 0; // q: the player's Havok proxy *(p+0x288)
+                           : bc == 'm' ? rd32(0xE80534) : bc == 'q' ? (p ? rd32(p + 0x288) : 0) : bc == 'b' ? (p ? rd32(p + 0x90) : 0) : 0; // q: the player's Havok proxy *(p+0x288); b: the segment matrices *(p+0x90) (0x40 each, translation at +0x30: bone i's z is b:<i*0x40+0x38>:f)
                 DWORD v = bc == 'a' ? rd32(vars[i].off) : base ? rd32(base + vars[i].off) : 0; // a: absolute address
                 if (vars[i].isF) { float fv; memcpy(&fv, &v, 4); printf("\tvar_%s=%g", vars[i].name, fv); }
                 else printf("\tvar_%s=%lx", vars[i].name, v);
