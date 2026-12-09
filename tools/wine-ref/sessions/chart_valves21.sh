@@ -45,6 +45,19 @@ startok() { # file hold
 }
 # warm-up: the first case after a load never catches (the old sessions began with the first-group jump cases): the S25 case of chart_freeclimb20c.sh
 ccase $F v21_warm $(tru -4289 -1407 9908 90) 120 $CD "warm-up, not part of the sweep" 26:80:140
+# CHEST=1: the chest while she chains hops (segment matrices: bone 14 = the spine the CliffclimbStances test measures, bone 17 = profile 27's chest; translation at +0x30), for the pose-pop limits
+if [ -n "$CHEST" ]; then
+  CV="c14x:b:3b0:f,c14y:b:3b4:f,c14z:b:3b8:f,c17x:b:470:f,c17y:b:474:f,c17z:b:478:f"
+  for spec in "11 26:100:230" "6 26:100:230,27:100:230" "12 26:100:230" "3 26:100:230,27:100:230"; do
+    set -- $spec; H=$1; K=$(echo $2 | tr ',' ' '); n=0
+    while [ $n -lt 3 ]; do
+      n=$((n+1))
+      VARS="$CV" ccase $F v21_chest_h${H} $(spawn $H) 280 $CD "chest chain from hold $H, keys $2, attempt $n" $K
+      startok "$OU_CHART_DIR/$F/v21_chest_h${H}.tsv" $H && break
+      echo "RETRY chest hold $H"
+    done
+  done
+fi
 for a in ${ANGLES:-0 15 30 45 60 75 90 105 120 135 150 165 180 195 210 225 240 255 270 285 300 315 330 345}; do
   for H in ${HOLDS:-6 3 15 14 26 16}; do
     n=0

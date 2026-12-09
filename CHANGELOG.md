@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: on the Realm of the Dead valve wheels, pushing the stick straight at a hold beside you now climbs to that hold: from the hold at the left end of a row, a pure Right used to go to the hold up and to the right instead of the level one (and one wheel over, to the one below instead), because two holds met the search arc at the same time and the tie went to whichever was met first. The search now scores the holds' positions along the arc as the original does (checked against tru.exe with the analogue stick written at every 15 degrees).
+- Fixed: free-climb hops straight up or sideways no longer stand still for 8 ticks (0.13 s) at every hold: the original starts the next hop the tick its root motion ends (52 ticks per 158-unit hop). Diagonal hops still end 8 ticks later than the original's, which snaps the last 21 units in one tick [I].
+
 ## [0.70.0] - 2026-12-08
 
 - Changed: in the chart drive the player's collision capsule now follows the chart state in force with the original's own data: every state's capsule record (lara.drm property 1301, the table 0x8B2640 kPlayerPropertyHandlerTable handler 0x766C50 PSCPF_ProxyShapeBlock_Apply) sets the radius and cylinder, and the shape grows or shrinks towards it by at most 20 / 40 units per 30 Hz frame as the original's resize does. Before, only the hang leap and the fall after it had a hand-copied shape. Upright shapes are used in the air (push-out and wall stops); the tilted ones (swimming, crawling, the 10-degree free-climb holds) still use the standing capsule. The ground check also starts its ray as high as the original's (the capsule's centre height less its lower sphere), which only differs in the hang-leap shapes.

@@ -2185,7 +2185,7 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   and 10° right of up and hold 3 from 20° to 90° right of up (no gap). The candidates that pass are scored (0x726690 FreeClimb_ScoreCandidate_guess terms at profile +0x80: kind 0 |t − a| / frames, kind 1
   the angle between the way to the hit and the arc's velocity, less a, wrapped, / 2π; each times its weight) and the lowest wins (0x728C30
   MarkupSearch_PickClassCandidate) [O: decomp; Wine: profile 27's one candidate scored 0.3094 = kind 0 0.2151 + kind 1 0.0796 + kind 2 ≈ 0.015; profile 45's
-  spawn pick t/40]; kinds 2..4 (positions along the arc against her root) count 0 [I]. Both the old +-0.2 rad fan and the thin sweep found the hold down-right of 898
+  spawn pick t/40]; kind 2 is ported (|root − her position − the arc's offset at the hit time|² against |the arc's offset at its end|², | · − a² | over the second, times w; the hold's root is point 0 less 158.025 (FreeClimb_RootFromHold): the hold nearer the arc scores lower), kinds 3 / 4 count 0 [I]. Holds that share a strip point (24's neighbours 4 and 11, 3's 13 and 16) meet the arc at the same time, so only this term tells them apart: tru.exe under Wine with the analogue stick (chart.c PAD, every 15 degrees, chart/valves21) goes from 24 to the level hold 4 for 15..90 degrees and to 11 only straight up, from 3 to 13 for 15..105 and to 16 for 120..195. Both the old +-0.2 rad fan and the thin sweep found the hold down-right of 898
   that tru.exe does not move to. Then the
   `DICE_<stance>_to_<its stance>_<dir>` clip whose root motion fits that step best. No diagonal fallback [O]: tru.exe
   under Wine on l2_cliffclimb hold 11 stays put with up or right alone and goes to hold 38 (159 right, 160 up) only
@@ -2193,11 +2193,11 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   carries her there (`Player::warpStep`: its root motion scaled per axis to the real offset, the residual eased in
   where the clip has none; the heading turns to the new hold's rock with it, so corners turn smoothly). Holding the
   stick chains the next step; a step's last frame is the new stance's idle pose (`DICE_B_to_B_Up` ends with the chest
-  within 4 of `DICE_B_Idle`'s), so she then idles. Open (Wine, l1_ship_sinking_hall, ValvesSweep21 [O-runtime], not ported): tru.exe leaves a hop (S592) when its root motion ends and starts
-  the next hop the tick after (hold 11 -> 12 -> 25 with Up held: arrival 52 ticks per hop, next hop z 9565.80 / 9574.64 / 9601.35 / 9672.55 at +8 / +18 / +24 / +40 after the root
-  reaches hold 12), where ours plays the clip's 8-tick tail first (stands still 8 ticks at every hold); diagonal hops (6 -> 26) end 8 ticks before the clip with the last 21 units
-  covered in one tick (z 10529.00 at 154, 10550.38 at 155). Ending the hop early fixes the timing but pops the pose in `GameReal.CliffclimbStances` (chest 30 a tick against 25): the
-  original crossfades the clips there. Also open: at 26 with Up + Right tru.exe leans (no move), ours moves to hold 14; from hold 24 / 3 a pure Right ties two holds in ours' score.
+  within 4 of `DICE_B_Idle`'s), so she then idles. A step ends where its root motion ends, not at its clip's end [O-runtime, Wine l1_ship_sinking_hall, ValvesSweep21]: tru.exe starts the next hop the tick after the root reaches the hold (hold 11 -> 12 -> 25 with Up held:
+  52 ticks per hop, z 9565.80 / 9574.64 / 9601.35 / 9672.55 at +8 / +18 / +24 / +40 after the root reaches hold 12); ours stood 8 ticks of clip tail at every hold (test `UpHopsFollowOnWithoutTheClipTailLikeWine`).
+  Open [I]: the diagonal clips (6 -> 26, Up + Right) have root motion to their last frame here, while tru.exe leaves S592 after 54 ticks (the clip runs 62) and covers the last 21 units in one tick (z 10529.00 at 154,
+  10550.38 at 155; the chest 20.6 / 26.7 units that tick, 24.0 / 24.5 against the tick before, the root 30.2: `GameReal.CliffclimbStances`' limits are these +25%). Ending every hop 4 frames early fits the three measured hops
+  but pops the chest 48 units on the cliff's chain: the original probably crossfades the poses there (not measured on a straight chain: the chest cases from holds 11 / 12 attached to hold 25 instead).
   The `DICE_<s>_settle_<dir>` clips are not played after a step: they
   start far off idle (`DICE_R_settle_right`: chest 211 to her left). Pushing toward no hold plays `DICE_<s>_reach_<dir>` (held at its last frame) without moving.
   lara.drm has 181 of the 300 stance pairs × 12 directions and spells the stances inconsistently (`Lw`/`LW`,
