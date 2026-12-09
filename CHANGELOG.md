@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Known gap (let-go from a pole): on Baldr's tomb's thick pole ours lets go 193 units out as the original does, then its collision pushes her a further ~10 out (original: none), so she lands about 10 units further out. The clip's way out follows the pole's width by a line through two measured poles (caverns, Baldr's tomb); a third pole was not measured. Disabled test `GameReal.DISABLED_BaldrsTombLetGoEndsWhereWineDoes` keeps the original's number.
 - Fixed: a running jump at a vertical pole (pillar) now catches it in the air, as the original does, instead of kicking off it like a wall (chapter 11's pole,
   the Temple's columns). Measured under tru.exe on chapter 11's pole from 244 to 896 units away and on a second, thicker pole (Baldr's tomb): the jump is aimed at the
   pole (16 ticks up to ~700 out, 35-36 ticks from ~790 out) and she lands on it 173-256 units from its axis, then the grab carries her to the shaft. Where exactly the

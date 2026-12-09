@@ -685,15 +685,22 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         // chart4 h_letgo_attach: the shaft's radius + 101 on both [I: two pillars; the radius read as the surface ours' rays meet at waist height]
         vec3 way = clipMove(anims_, "pillar_detach_drop");
         const vec2 flat = xy(rotYaw(s_.yaw, way));
+        std::optional<vec2> endXY;
         if (glm::length(flat) > 1.0f) {
             const vec2 dir = flat / glm::length(flat);
-            const vec3 from(xy(axis) + dir * 500.0f, s_.pos.z + capHeight() * 0.5f);
-            const auto hit = col_.raycast(from, vec3(-dir, 0), 500.0f);
-            const float radius = hit ? 500.0f - hit->t : 53.6f;
-            const float scale = (radius + 101.0f) / glm::length(vec2(way));
+            // The clip's way out against the shaft's radius (ours' rays at the waist): Wine ends 154.6 out on the caverns pole (ours' radius 53.6) and 192.8 on l1_baldrs_tomb 14
+            // (77.7; chart4 h_letgo_attach, no push-out there). A line through those two points: 1.59 x radius + 69.4 [I: two pillars, no third to check the line]
+            const auto ring = [&](float k) {
+                const auto hit = col_.raycast(vec3(xy(axis) + dir * 500.0f, s_.pos.z + capHeight() * k), vec3(-dir, 0), 500.0f);
+                return hit ? 500.0f - hit->t : 53.6f;
+            };
+            const float len = 1.59f * ring(0.5f) + 69.4f;
+            const float scale = len / glm::length(vec2(way));
             way.x *= scale, way.y *= scale;
+            endXY = xy(axis) + dir * len; // Wine measures the way out from the axis: her idle root is on it there, ours' is a few units off
         }
         s_.climbFrom = s_.pos, s_.climbTo = s_.pos + rotYaw(s_.yaw, way);
+        if (endXY) s_.climbTo.x = endXY->x, s_.climbTo.y = endXY->y;
         s_.climbYawFrom = s_.climbYawTo = s_.yaw;
         const anim::Clip* c = anims_.find("pillar_detach_drop");
         // S1194 lasts 25 ticks in Wine (8 still, then 17 of motion) where the clip is shorter: the clip is stretched to fit [I: the motion's shape inside it]
@@ -702,6 +709,11 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     if (clip == "pillar_detach_drop") {
         if (!warpStep(dt)) return;
         startFall(vec3(0));
+        // Wine's shaft collision pushes her root out to 164 (radius 101 + her 63) when the clip ends nearer, as on the caverns pole (154.6 -> 164, chart/pillar b_letgo_*);
+        // ours' shaft is thinner (53.6 against 101) and pushes nothing, so the floor is applied here [I: not measured on a thinner pole; Baldr's tomb ended at 193, no push]
+        if (const vec2 off = xy(s_.pos) - xy(axis); glm::length(off) > 1.0f && glm::length(off) < 164.0f) s_.pos += vec3(off / glm::length(off) * (164.0f - glm::length(off)), 0);
+        // ours' collision then pushes her a further 10.5 out on Baldr's tomb (203.5 at the first fall tick; Wine stays at 192.9): that column is wider in ours at the clip's end
+        // height than in Wine. Not clamped back: that would leave her capsule inside the column [open, see BaldrsTombLetGoEndsWhereWineDoes]
         s_.pos = depenetrate(s_.pos, t_.stepUp, false);
         // Not caught again on the way down: she still faces the shaft within its reach, and a catch at its foot put her back on it (Wine g_letgo_high: 236 down to the
         // floor, no catch; its plain falls past a pillar are not caught either, the saving grab needs Interact [O: batch 20]) [I: that rule ours does not have is the real fix]
