@@ -544,3 +544,16 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
 - **Open / guesses:** free-climb score kinds 2-4; Right+Jump saving grab and the per-tick hold search (tru.exe decides at the press); free hang probe reach 150 (original 20; 170 ledges change
   class); free-hang corners, up lean, concave hustle clips; beam stop 100 and no-target jump speed; beam Crouch back / left, jump 180; ground attach 8.16-tick move; wall hug; wrestle clips;
   pillar / perch saving grab (no Wine trace); stair sprint blend (request 740); jump-landing capsule and aim time; pad tilts (Wine harness injects keys only).
+
+## Batch 21 (2026-12-09): user hand test of 0.70.0, pillars and chapter 6 valve wheels
+
+- **User bugs:** jumping at a vertical pole acted like a wall; letting go left her hands on the pole and once put her through it; chapter 6 valve wheels did not grab nearby holds and climbing up differed from the original.
+- **Pillars (PillarJump21):** a running jump (and a walk-and-jump from 450+ out [I: threshold]) is aimed at the pillar and caught in the air (Wine tables on two poles); standing jumps are never aimed (Wine). Letting go plays `pillar_detach_drop`
+  by its own root motion (25 ticks) and falls from rest; the way out follows the pole's width by a line through two measured poles [I]; the foot exit after a slide is `pillar_detach_ground`.
+- **Valve wheels (ValvesSweep21):** free-climb score kind 2 ported (ties at holds 24 and 3 now resolve like tru.exe, Wine analogue-stick table every 15 degrees); a hop starts the tick its root motion ends (Wine 52 ticks per hop).
+  `GameReal.CliffclimbStances` limits raised 25 / 16 / 10 -> 33 / 30 / 35 from Wine's chest bone on a DIAGONAL hop only [I: straight-hop chest not measured; the diagonal snap itself is not ported].
+- **Checks on the merged tree (c210670940):** `ou_chart_tests` 44/44, `ou_game_tests` 396 passed, 2 env-gated skips, 1 DISABLED; `game_selftest_*` + `game_replay_*` 148/148 in three parallel private compositors.
+- **Open:** diagonal hop 6 -> 26 (Wine 54 ticks plus a one-tick snap, ours 62); Baldr's tomb let-go lands 10.5 further out than Wine (`DISABLED_BaldrsTombLetGoEndsWhereWineDoes`); pad / camera-relative stick class; kinds 3-4 of the score; pole let-go from high up can re-catch after 0.3 s;
+  PillarJump21's unmerged commit 51e92af9 (loosened two let-go assertions) was NOT taken.
+- **Process notes:** all runs used direct `systemd-run` 8G scopes on the user's order (no Chicken Run queue); the sweep was split into three `kwin-ctest.sh` runs (about 10 min instead of 14+). Wine GPU sessions one at a time.
+

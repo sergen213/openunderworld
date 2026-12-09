@@ -712,8 +712,8 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         // Wine's shaft collision pushes her root out to 164 (radius 101 + her 63) when the clip ends nearer, as on the caverns pole (154.6 -> 164, chart/pillar b_letgo_*);
         // ours' shaft is thinner (53.6 against 101) and pushes nothing, so the floor is applied here [I: not measured on a thinner pole; Baldr's tomb ended at 193, no push]
         if (const vec2 off = xy(s_.pos) - xy(axis); glm::length(off) > 1.0f && glm::length(off) < 164.0f) s_.pos += vec3(off / glm::length(off) * (164.0f - glm::length(off)), 0);
-        // ours' collision then pushes her a further 10.5 out on Baldr's tomb (203.5 at the first fall tick; Wine stays at 192.9): that column is wider in ours at the clip's end
-        // height than in Wine. Not clamped back: that would leave her capsule inside the column [open, see BaldrsTombLetGoEndsWhereWineDoes]
+        // on Baldr's tomb she is 203.5 out at the first fall tick (Wine stays at 192.9): 10.5 further than the clip's end. Probably ours' column is wider than Wine's at that height and
+        // this depenetrate pushes her [I: the step that adds it was not isolated]. Not clamped back: that would leave her capsule inside the column [open, see DISABLED_BaldrsTombLetGoEndsWhereWineDoes]
         s_.pos = depenetrate(s_.pos, t_.stepUp, false);
         // Not caught again on the way down: she still faces the shaft within its reach, and a catch at its foot put her back on it (Wine g_letgo_high: 236 down to the
         // floor, no catch; its plain falls past a pillar are not caught either, the saving grab needs Interact [O: batch 20]) [I: that rule ours does not have is the real fix]
