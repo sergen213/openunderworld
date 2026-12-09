@@ -2576,10 +2576,19 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             entry = int(hit - record.begin());
             // 0x726690 FreeClimb_ScoreCandidate_guess (the +0x80 terms, summed): kind 0 |t - a| / frames, kind 1 the angle between the way to the hit (the hit less the arc's start; the markups here
             // do not move) and the arc's velocity, less a, wrapped to 0..2 pi, over 2 pi, each times its weight; the lowest accepted candidate wins (0x728C30 MarkupSearch_PickClassCandidate, below the flight
-            // check). Kinds 2..4 (positions along the arc against her root: cand +0x50 / +0x74 not decoded) count 0 [O: decomp; Wine cc_dice_right_drop take B: profile 27's one candidate scored
-            // 0.3094, kinds 0 + 1 give 0.2947, kind 2 the rest (0.015) [I]]. The hold class record's +0x6C (0) is the per-markup constant.
+            // check). Kind 2 (the hold's root against the arc, below) is ported; kinds 3 / 4 count 0 [I] [O: decomp; Wine cc_dice_right_drop take B: profile 27's one candidate scored
+            // 0.3094, kinds 0 + 1 give 0.2947, kind 2 the rest (0.015)]. The hold class record's +0x6C (0) is the per-markup constant.
             for (const auto& term : q.score) {
                 if (term.kind == 0) score += std::abs(t - term.a) / q.frames * term.w;
+                if (term.kind == 2 && hitType >= 16 && hitType <= 20 && m.points.size() == 3) {
+                    // case 2: |root - her position - the arc's offset at the hit time|^2 against |the arc's offset at its end|^2, | . - a^2 | over the second, times w (the hold's root:
+                    // 0x707C60 FreeClimb_RootFromHold = point 0 less 158.025; the arc's start and her position cancel: local_f0 = traj(t) - (start - her position)) [O: decomp + Wine, ValvesSweep21:
+                    // holds that share a point of their strip (24's right neighbours 4 and 11, 3's 13 and 16) meet the arc at the same time and tell apart by this term only]
+                    const auto offset = [&](float k) { return q.v * k + a2 * (k * k); };
+                    const vec3 rel = m.points[0] - vec3(0, 0, 158.025f) - s_.pos - offset(t), whole = offset(q.frames);
+                    if (const float den = glm::dot(whole, whole); den > 0)
+                        score += std::abs(glm::dot(rel, rel) - term.a * term.a) / den * term.w;
+                }
                 if (term.kind != 1) continue;
                 const vec3 d = h - q.start;
                 const float ld = glm::length(d), lv = glm::length(q.v);

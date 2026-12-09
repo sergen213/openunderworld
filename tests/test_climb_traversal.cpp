@@ -6,6 +6,7 @@
 #include "engine/FrameClock.hpp"
 #include "game/Chart.hpp"
 
+#include <array>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -375,6 +376,56 @@ TEST(ClimbTraversalReal, HoldMovesMatchTheWineValveWheelDrives) {
     EXPECT_EQ(moveTarget(w, 3, {k, k}), 13);
 }
 
+// The analogue stick on the valve wheels (l1_ship_sinking_hall): tru.exe under Wine with the move stick written directly at every 15 degrees (0 up, + right; tools/wine-ref chart.c PAD,
+// chart/valves21 v21_h<hold>_a<deg>, the stick held from tick 80, start on the hold checked at tick 79): the first hold she moves to. Holds 24 and 3 have two neighbours the arc meets at
+// once (they share a point of their strip), told apart by the position terms of the candidate's score (0x726690 FreeClimb_ScoreCandidate_guess kind 2): a pure Right from 24 goes to the
+// level hold 4, not the one up and right (11); from 3 to 13 (level), not 16 (down and right), and the first angle past it to 16. A lean (no move) is the hold itself.
+TEST(ClimbTraversalReal, HoldMovesMatchTheWineAnalogueSweep) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    struct Row { int hold; std::array<int, 24> to; }; // the hold reached at 0, 15, ... 345 degrees (the hold itself: no move)
+    const std::vector<Row> wine = {
+        {24, {11, 4, 4, 4, 4, 4, 4, 24, 24, 24, 24, 24, 24, 24, 23, 23, 23, 23, 23, 24, 24, 24, 24, 24}},
+        {3, {3, 13, 13, 13, 13, 13, 13, 13, 16, 16, 16, 16, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3}},
+        {26, {26, 14, 14, 14, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, -1, -1, -1, -1, -1, 6, 14, 14, 14, 14}}, // -1: not measured (she did not start on the hold)
+    };
+    for (const Row& r : wine)
+        for (int i = 0; i < 24; ++i) {
+            if (r.to[size_t(i)] < 0) continue;
+            const float a = glm::radians(15.0f * float(i));
+            EXPECT_EQ(moveTarget(w, size_t(r.hold), {std::sin(a), std::cos(a)}), r.to[size_t(i)]) << "hold " << r.hold << " at " << 15 * i << " degrees";
+        }
+}
+
+// How long a hold-to-hold hop lasts and what follows it, from tru.exe under Wine (l1_ship_sinking_hall, Up held from the press at tick 100; chart/valves21 +
+// Batch20FreeClimb vl15_up / vl6_ur). Hold 11 -> 12 -> 25 with Up held: the root reaches hold 12 (z 9562.00) at tick 152 (52 after the press), the next hop starts at once
+// (z 9565.80 / 9574.64 / 9601.35 / 9672.55 at 8 / 18 / 24 / 40 ticks after the arrival: a slow start, then 4.45 a tick) and reaches hold 25 (z 9721.54) 52 ticks after hold 12.
+// Ours played the clip's 8-tick tail first: 8 ticks of standing at every hold.
+TEST(ClimbTraversalReal, UpHopsFollowOnWithoutTheClipTailLikeWine) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = unitWorld(bf, "l1_ship_sinking_hall", {{0, 0, 0}, 0});
+    placeAtHold(w, 11);
+    for (int t = 0; t < 100; ++t) w.tick({});
+    std::vector<float> z;
+    for (int t = 0; t < 200; ++t) {
+        Actions a;
+        a.move = {0, 1};
+        w.tick(a);
+        z.push_back(w.player().state().pos.z);
+    }
+    const auto at = [&](float height) { return int(std::find_if(z.begin(), z.end(), [&](float v) { return v >= height; }) - z.begin()); };
+    const int arrive12 = at(9561.7f), arrive25 = at(9721.5f);
+    EXPECT_NEAR(arrive12, 52, 2);
+    EXPECT_NEAR(arrive25 - arrive12, 52, 2);
+    ASSERT_LT(arrive12 + 40, int(z.size()));
+    EXPECT_NEAR(z[size_t(arrive12 + 8)], 9565.80f, 5.0f); // the creep: Wine 0.55 a tick from the first tick, ours stands 10 ticks then catches up (within 4 units) [I]
+    EXPECT_NEAR(z[size_t(arrive12 + 18)], 9574.64f, 8.0f);
+    EXPECT_NEAR(z[size_t(arrive12 + 24)], 9601.35f, 10.0f);
+    EXPECT_NEAR(z[size_t(arrive12 + 40)], 9672.55f, 12.0f);
+}
+
 // The DICE jump from the first group's top with a PLAIN Up (Wine vl_j_up: S578, jump S605 at the press, flight S291, air attach S595 at +25, idle at hold 6
 // (-4264, -1240, 10391) 70 ticks after the press) and with Up + Right (the same hold under tru's quadrant rule), and neutral / Left (no target: she falls).
 TEST(ClimbTraversalReal, PlainUpJumpFromTheFirstGroupTopReachesTheSecondGroup) {
@@ -440,6 +491,7 @@ TEST(ClimbTraversalReal, DiagonalKeysTakeTheClassTheControllerGives) {
     for (int t = 0; t < 3; ++t) w.tick(a);
     EXPECT_NE(w.player().state().clip.find("jump_back"), std::string::npos) << w.player().state().clip;
 }
+
 
 // The shimmy's entry ledgeb_idlertol moves her LEFT unmirrored (the clip's own motion), so it plays mirrored for the right shimmy: tru.exe's
 // 89 units in 27 ticks go the way the stick points (Wine left_end / shimmy_stop).

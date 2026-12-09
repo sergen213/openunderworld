@@ -14,7 +14,7 @@ ccase() {
     if [ -n "$ONLY" ]; then case " $ONLY " in *" $name "*) ;; *) return 0 ;; esac; fi   # ONLY="name ...": just those cases
     d="$OU_CHART_DIR/$fam"; mkdir -p "$d"
     cf=""; [ -n "$cam" ] && [ -z "$NOCAM" ] && cf="$cam,${CAMDIST:-1264},${CAMH:-300}"   # NOCAM=1: tru's own camera, unpinned
-    [ "${RESET:-150}" -gt 0 ] && SPAWN="$sp" HOLD="${HOLD:-30}" CAMFOLLOW="$cf" "$WREF_SRC/w.sh" chart trace "${RESET:-150}" \
+    [ "${RESET:-150}" -gt 0 ] && PAD= SPAWN="$sp" HOLD="${HOLD:-30}" CAMFOLLOW="$cf" "$WREF_SRC/w.sh" chart trace "${RESET:-150}" \
         ${RESETKEYS-11:5:9} > /dev/null
     SPAWN="$sp" HOLD="${HOLD:-30}" SETTLE="${SETTLE:-0}" OFFSET="$OFF" CAMFOLLOW="$cf" "$WREF_SRC/w.sh" chart trace "$ticks" "$@" \
         | tr -d '\r' > "$d/$name.tsv"

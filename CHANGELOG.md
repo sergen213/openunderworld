@@ -15,6 +15,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
   before she falls, instead of falling at the shaft with her hands still gripping it and through the column; next to the ground she no longer ends up inside the pole.
   Ctrl at the pole's foot after a slide is the foot exit (turn round, 150 out, standing on the floor), as the original's. How far she moves off follows the pole's
   thickness (the radius + 101; 155 on chapter 11's pole, 193 on the thicker one), and she is not caught by the pole again while she falls.
+- Fixed: on the Realm of the Dead valve wheels, pushing the stick straight at a hold beside you now climbs to that hold: from the hold at the left end of a row, a pure Right used to go to the hold up and to the right instead of the level one (and one wheel over, to the one below instead), because two holds met the search arc at the same time and the tie went to whichever was met first. The search now scores the holds' positions along the arc as the original does (checked against tru.exe with the analogue stick written at every 15 degrees).
+- Fixed: free-climb hops straight up or sideways no longer stand still for 8 ticks (0.13 s) at every hold: the original starts the next hop the tick its root motion ends (52 ticks per 158-unit hop). Diagonal hops still end 8 ticks later than the original's, which snaps the last 21 units in one tick [I].
 
 ## [0.70.0] - 2026-12-08
 

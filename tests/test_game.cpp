@@ -3549,9 +3549,11 @@ TEST(GameReal, CliffclimbStances) {
     EXPECT_EQ(w.player().state().ledge, 45);
     EXPECT_GE(stances.size(), 4u);
     EXPECT_GT(rise, 1800.0f);
-    EXPECT_LT(maxStep, 25.0f) << "no snapping (the attach clip's leap moves the chest up to ~19 units a tick)";
-    EXPECT_LT(maxChange, 16.0f) << "no pops (a settle clip after a step crossfaded the chest by up to 45 units a tick)";
-    EXPECT_LT(maxRootChange, 10.0f) << "the root follows the clips' root motion";
+    // The limits are tru.exe's own (Wine, l1_ship_sinking_hall, chart/valves21 v21_chest_h6 / _h3, the chest = segment 14 in the world): a diagonal hop ends in one tick that moves the root 30.2 units
+    // (2.7 before it) and the chest 20.6 / 26.7 units, 24.0 / 24.5 against the tick before; each +25%. A settle clip's crossfade moved it 45 (the old limits 25 / 16 / 10 are what ours did, not tru.exe).
+    EXPECT_LT(maxStep, 33.0f) << "no snapping beyond the original's hop end (the attach clip's leap moves the chest up to ~19 units a tick)";
+    EXPECT_LT(maxChange, 30.0f) << "no pops beyond the original's hop end (a settle clip after a step crossfaded the chest by up to 45 units a tick)";
+    EXPECT_LT(maxRootChange, 35.0f) << "the root follows the clips' root motion but for the original's hop-end snap";
     EXPECT_LT(maxTurn, 0.02f) << "the heading turns smoothly (re-pinned to each face it jumped by up to 0.067 rad)";
     EXPECT_GT(minCamera, 1000.0f) << "the camera stays back (its probe started touching the rock and collapsed onto the "
                                      "pivot: position = target, a NaN view, the screen white)";

@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <unordered_map>
 
 namespace ou::game {
 
@@ -245,9 +246,25 @@ bool Player::warpStep(float dt) {
     const anim::Clip* c = anims_.find(s_.clip);
     advanceClip(dt);
     const double dur = c ? c->durationSeconds() : 0;
-    const float u = dur > 0 ? float(std::clamp(s_.clipTime / dur, 0.0, 1.0)) : 1.0f, ease = u * u * (3 - 2 * u);
+    // A DICE hold-to-hold move (S592) ends where its root motion ends, not at the clip's end: tru.exe under Wine (l1_ship_sinking_hall, Up held from hold 11) starts the next hop 1 tick after the
+    // root reaches hold 12 (z 9562.00 at tick 152, 9562.58 at 154) and 52 ticks later is on hold 25, where the clip's settling tail (8 ticks, no root motion) used to stand her still at every hold
+    // [O-runtime]. The turn and the residual finish by then too. The diagonal clips (6 -> 26) have root motion to their last frame here, while Wine leaves S592 8 ticks earlier and snaps the last
+    // 21 units in one tick (z 10529.00 at 154, 10550.38 at 155): not ported, ending every hop 4 frames early fits all three measured hops but pops the chest 48 units on the cliff's chain [I].
+    double eff = dur;
+    if (c && s_.clip.starts_with("DICE_") && s_.clip.find("_to_") != std::string::npos) {
+        static thread_local std::unordered_map<const anim::Clip*, double> settle;
+        auto [it, fresh] = settle.try_emplace(c, dur);
+        if (fresh)
+            for (double t = dur; t > 0; t -= 1.0 / 60.0) {
+                const vec3 d = rootAt(*c, t) - rootAt(*c, dur);
+                if (std::abs(d.x) > 0.5f || std::abs(d.y) > 0.5f || std::abs(d.z) > 0.5f) break;
+                it->second = t;
+            }
+        eff = it->second;
+    }
+    const float u = eff > 0 ? float(std::clamp(s_.clipTime / eff, 0.0, 1.0)) : 1.0f, ease = u * u * (3 - 2 * u);
     const vec3 want = unrotYaw(s_.climbYawFrom, s_.climbTo - s_.climbFrom);
-    vec3 end = c ? rootAt(*c, dur) : vec3(0), now = c ? rootAt(*c, s_.clipTime) : vec3(0);
+    vec3 end = c ? rootAt(*c, dur) : vec3(0), now = c ? rootAt(*c, std::min<double>(s_.clipTime, eff)) : vec3(0);
     if (s_.mirror) end.x = -end.x, now.x = -now.x; // a mirrored request's root x negated (tru.exe 0x441FB0 AnimLayer_StartClip, rootDelta)
     vec3 p;
     for (int a = 0; a < 3; ++a) {
@@ -256,7 +273,7 @@ bool Player::warpStep(float dt) {
     }
     s_.pos = s_.climbFrom + rotYaw(s_.climbYawFrom, p);
     s_.yaw = lerpYaw(s_.climbYawFrom, s_.climbYawTo, ease);
-    if (!clipDone()) return false;
+    if (!(clipDone() || s_.clipTime >= eff)) return false;
     s_.pos = s_.climbTo, s_.yaw = s_.climbYawTo;
     return true;
 }
