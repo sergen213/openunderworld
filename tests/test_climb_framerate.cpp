@@ -451,6 +451,30 @@ TEST(ClimbFrameRate, PillarClimbRoundAndSlide) {
     expectSame(r, 70);
 }
 
+// l3_caverns_start's pole (pillar 963): a running jump at it from 700 out (aimed flight, the air attach), the idle, then Crouch: the let-go
+// clip's root motion, the fall and the landing outside the column. The flight is dt-stepped and the let-go a warp, so every rate must show
+// the same clips and end beside the shaft.
+TEST(ClimbFrameRate, PillarRunningJumpAndLetGo) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto make = [] { return unitWorld("l3_caverns_start", {{8533.3f - 700, -1264.2f, -6200}, 0}); };
+    const auto pre = [](game::World& w) {
+        for (int i = 0; i < 120; ++i) w.tick({});
+    };
+    const Script script = [](double t, const game::World& w) {
+        Cmd c;
+        if (w.player().state().state != State::Pillar && t < 2.0) c.dir = vec2(1, 0); // toward the pole (+X)
+        c.jump = held(t, 0.25, 0.1);
+        c.drop = held(t, 2.5, 0.1);
+        return c;
+    };
+    const Routes r(make, script, 6 * 60, pre);
+    const auto clips = r.ref().clips();
+    for (const char* c : {"pillar_attach_M", "pillar_idle", "pillar_detach_drop"}) EXPECT_NE(std::ranges::find(clips, c), clips.end()) << c;
+    EXPECT_EQ(r.ref().end().state, State::Idle);
+    EXPECT_GT(glm::length(vec2(r.ref().end().pos) - vec2(8533.3f, -1264.2f)), 158.0f);
+    expectSame(r, 30);
+}
+
 // l4_traprooms: jump to the pole, hand over hand, swing, stop (PoleTraversalIndependentOfRenderRate, by wall clock).
 TEST(ClimbFrameRate, PoleJumpHandOverHandAndSwing) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";

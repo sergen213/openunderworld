@@ -3466,21 +3466,27 @@ Player::MarkupFound Player::markupSearch(const MarkupProfile& p, bool mirrored, 
     }
     return out;
 }
-bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool running) {
+bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool running, bool stick) {
     constexpr float kRush = 11.0f / 60.0f;
     const vec2 f = xy(forward());
     JumpQuery q = groundJumpQuery(query, up, falling, cone);
-    // tru.exe under Wine (l3_caverns_start pillar 963, w2/PillarJump21 chart/pillar): running jumps at the pillar from 244 .. 896 out all take it as a target (S304
-    // -> pillar_attach_M); a stick jump from 400 did not (S294 free flight, a wall jump off the shaft at 216), so only the running jump sweeps pillars [I: why]
-    q.pillars = running;
+    // tru.exe under Wine (l3_caverns_start pillar 963, w2/PillarJump21 chart/pillar, chart2, chart3): running jumps at the pillar from 244 .. 896 out all take it as a
+    // target (S304 -> pillar_attach_M); a stick jump does only from far (aimAtPillar: 623 out at the launch yes, 433 and less no: S294 free flight, a wall jump off the
+    // shaft), a standing jump never [I: why]
+    q.pillars = running || stick;
     JumpTarget j = ledgeOnArc(q);
+    constexpr float kStickPillarMinD = 450.0f; // [I] the stick jump's pillar threshold, between Wine's 433 (no) and 473 (yes) at the launch
+    if (stick && j.markup >= 0 && col_.markup[size_t(j.markup)].type == 15 && glm::length(xy(col_.markup[size_t(j.markup)].points[0]) - xy(s_.pos)) < kStickPillarMinD) {
+        q.pillars = false; // too near: the pillar is no target, what the arc meets after it still is
+        j = ledgeOnArc(q);
+    }
     if (j.markup < 0) { // no ledge or perch: a balance beam or jump landing the arc meets (entries 0 / 3) [I: ledges first, as the legacy assist was a fallback]
         q.landings = true;
         j = ledgeOnArc(q);
     }
     if (j.markup < 0) return false;
     const auto& m = col_.markup[size_t(j.markup)];
-    if (m.type == 15) return aimAtPillar(j);
+    if (m.type == 15) return aimAtPillar(j, stick);
     const bool perch = m.type == 13 || m.type == 2 || m.type == 14; // landed on: her root arrives on the point (tryPerch / the beam catch from the air take it)
     const vec3 hit = pointOn(m, j.seg, j.t), goal = perch ? hit : attachPose(j.markup, j.seg, j.t, j.side).first;
     const GroundAim aim = groundAim(q, j);
@@ -4025,7 +4031,7 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
         // from a standing jump's take-off on
         s_.jumpQuery = running ? 1 : stick ? 43 : 2;
         const bool aimed = running    ? aimGroundJump({90.25f, 42.54f}, 300.0f, false, glm::radians(90.0f), true)
-                           : stick   ? aimGroundJump({40.0f, 50.0f}, 0.0f, false, glm::radians(90.0f))
+                           : stick   ? aimGroundJump({40.0f, 50.0f}, 0.0f, false, glm::radians(90.0f), false, true)
                                        : aimGroundJump({0.0f, 48.04f}, 300.0f, true, glm::radians(120.0f));
         s_.jumpAimed = aimed; // a markup target (a ledge, perch, beam or jump landing): no wall jump (chart cond 0x262)
         play(running ? "NG_InAir_Feet_Forward_stage1" : "NG_InAir_Feet_Forward_stage1_standing", false);

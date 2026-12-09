@@ -74,6 +74,21 @@ struct PillarFit { float from, end, rise; };
 constexpr PillarFit kPillarNear[] = {{244.0f, 172.9f, 76.7f}, {343.9f, 190.4f, 110.3f}, {458.3f, 210.8f, 140.5f},
                                      {494.8f, 217.4f, 149.4f}, {606.4f, 237.9f, 170.3f}, {707.3f, 256.3f, 184.7f}};
 constexpr PillarFit kPillarFar[] = {{790.6f, 220.0f, 203.8f}, {846.7f, 240.3f, 219.3f}, {896.0f, 239.0f, 209.6f}};
+// A stick jump's aimed flight (S245's take-off clip, then S304), the same measures against the launch distance (Wine, chart3 d_stick_s700, chart4 g_stick_s550 and
+// h_stick_s500 / s700 on the second pillar, l1_baldrs_tomb 14: both pillars on one line): end, rise and idle fall / rise by a straight line each way [I: four takes].
+struct StickFit { float from, end, rise, idle; };
+constexpr StickFit kPillarStick[] = {{472.7f, 209.2f, 194.1f, 383.4f}, {487.8f, 213.2f, 186.5f, 373.8f}, {585.0f, 234.1f, 160.7f, 334.9f}, {623.2f, 242.5f, 146.2f, 314.4f}};
+StickFit stickFit(float d) {
+    constexpr size_t n = std::size(kPillarStick);
+    if (d <= kPillarStick[0].from) return kPillarStick[0];
+    for (size_t i = 1; i < n; ++i) {
+        if (d > kPillarStick[i].from) continue;
+        const auto &a = kPillarStick[i - 1], &b = kPillarStick[i];
+        const float u = (d - a.from) / (b.from - a.from);
+        return {d, glm::mix(a.end, b.end, u), glm::mix(a.rise, b.rise, u), glm::mix(a.idle, b.idle, u)};
+    }
+    return kPillarStick[n - 1];
+}
 constexpr float kPillarIdle[][2] = {{244.0f, 271.1f}, {343.9f, 300.5f}, {458.3f, 324.1f}, {494.8f, 330.8f}, {606.4f, 343.5f},
                                     {707.3f, 349.6f}, {790.6f, 348.3f}, {846.7f, 344.0f}, {896.0f, 339.5f}};
 template <size_t N> PillarFit pillarFit(const PillarFit (&t)[N], float d) {
@@ -179,14 +194,16 @@ bool Player::tryLadder(bool fromAir) {
 
 // A ground jump whose arc met pillar `j`: flies her onto it the way tru.exe's S304 does (kPillarJumpFit); reaimJump holds the aim, the pillar's attach takes her on arrival.
 // climbTo is the flight's goal, climbFrom.z the root's height on the shaft after the attach (neither is used by a free jump otherwise).
-bool Player::aimAtPillar(const JumpTarget& j) {
+bool Player::aimAtPillar(const JumpTarget& j, bool stick) {
     const auto& m = col_.markup[size_t(j.markup)];
     const vec2 axis = xy(m.points[0]), way = axis - xy(s_.pos);
     const float d = glm::length(way);
     if (d < 1.0f) return false;
-    PillarFit f = pillarFit(kPillarNear, d);
+    // A stick jump (S245's take-off clip, then S304) takes the pillar only from far: launch 473 .. 623 out yes (kPillarStick), 433 and under no (aimGroundJump's kStickPillarMinD)
+    const StickFit sf = stickFit(d);
+    PillarFit f = stick ? PillarFit{d, sf.end, sf.rise} : pillarFit(kPillarNear, d);
     const bool near = d - f.end < kPillarJumpMaxFlat; // the time rule's flat reach, taken on the near table's end
-    if (!near) f = pillarFit(kPillarFar, d);
+    if (!near && !stick) f = pillarFit(kPillarFar, d);
     const vec3 goal(axis - way / d * std::min(f.end, d), s_.pos.z + f.rise);
     if (goal.z > m.points[0].z + 200.0f || goal.z < m.points[1].z - 100.0f) return false; // a catch the shaft's own limits (tryLadder's) refuse
     const float g = kJumpG, disc = kPillarAimVz * kPillarAimVz - 2 * g * f.rise;
@@ -194,7 +211,7 @@ bool Player::aimAtPillar(const JumpTarget& j) {
                                                                                                          : (kPillarAimVz + std::sqrt(disc)) / g;
     const float time = std::max(frames, kPillarJumpMinFrames) / 30.0f;
     s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side, s_.aimPerch = true, s_.aimLeft = time;
-    s_.climbTo = goal, s_.climbFrom = vec3(0, 0, s_.pos.z + pillarIdleRise(d));
+    s_.climbTo = goal, s_.climbFrom = vec3(0, 0, s_.pos.z + (stick ? sf.idle : pillarIdleRise(d)));
     const vec3 delta = goal - s_.pos; // the velocity that carries the root there in `time` under gravity (what reaimJump keeps solving)
     s_.vel = vec3(xy(delta), delta.z + 0.5f * t_.gravity * time * time) / time;
     return true;
@@ -664,7 +681,19 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     // on the axis with the clip's pose still round the shaft and fell at 100 units/s sideways inside the column.
     const auto letGo = [&] {
         s_.savingGrab = 0;
-        s_.climbFrom = s_.pos, s_.climbTo = s_.pos + rotYaw(s_.yaw, clipMove(anims_, "pillar_detach_drop"));
+        // The clip's way out is aligned to the shaft: Wine's root ends 154.6 out on the caverns pole (collision radius 53.6 in ours) and 193 on l1_baldrs_tomb 14 (radius ~88),
+        // chart4 h_letgo_attach: the shaft's radius + 101 on both [I: two pillars; the radius read as the surface ours' rays meet at waist height]
+        vec3 way = clipMove(anims_, "pillar_detach_drop");
+        const vec2 flat = xy(rotYaw(s_.yaw, way));
+        if (glm::length(flat) > 1.0f) {
+            const vec2 dir = flat / glm::length(flat);
+            const vec3 from(xy(axis) + dir * 500.0f, s_.pos.z + capHeight() * 0.5f);
+            const auto hit = col_.raycast(from, vec3(-dir, 0), 500.0f);
+            const float radius = hit ? 500.0f - hit->t : 53.6f;
+            const float scale = (radius + 101.0f) / glm::length(vec2(way));
+            way.x *= scale, way.y *= scale;
+        }
+        s_.climbFrom = s_.pos, s_.climbTo = s_.pos + rotYaw(s_.yaw, way);
         s_.climbYawFrom = s_.climbYawTo = s_.yaw;
         const anim::Clip* c = anims_.find("pillar_detach_drop");
         // S1194 lasts 25 ticks in Wine (8 still, then 17 of motion) where the clip is shorter: the clip is stretched to fit [I: the motion's shape inside it]
@@ -672,9 +701,12 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     };
     if (clip == "pillar_detach_drop") {
         if (!warpStep(dt)) return;
-        s_.regrabCooldown = 0.3f;
         startFall(vec3(0));
         s_.pos = depenetrate(s_.pos, t_.stepUp, false);
+        // Not caught again on the way down: she still faces the shaft within its reach, and a catch at its foot put her back on it (Wine g_letgo_high: 236 down to the
+        // floor, no catch; its plain falls past a pillar are not caught either, the saving grab needs Interact [O: batch 20]) [I: that rule ours does not have is the real fix]
+        const auto ground = col_.raycast(s_.pos, {0, 0, -1}, 20000.0f);
+        s_.regrabCooldown = ground ? std::sqrt(2.0f * ground->t / t_.gravity) + 0.1f : 1.0f;
         return;
     }
     // A bad attach (pillar_attach_air_bad): Interact recovers to the idle (T1987 -> S1202, no clip of its own), Crouch lets go

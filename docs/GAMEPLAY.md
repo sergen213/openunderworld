@@ -2832,8 +2832,8 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   30 Hz frame [O] (Wine: 55.8 out). Ctrl = `pillar_detach_drop` (below).
   Letting go [O-runtime: Wine l3_caverns_start pillar 963, `w2/PillarJump21 chart/pillar b_letgo_*`, `tools/wine-ref/sessions/chart_pillarjump21.sh`]: Ctrl on
   the idle or the slide's start is S1194 `pillar_detach_drop`, 25 ticks without input or gravity, the clip's own root motion carrying the root **154.6** out of
-  the axis and **110.9** down whatever the height (199 and 243 up measured), then the fall starts from rest sideways and the shaft's collision
-  (radius ~101 + her 63) pushes the root out to **164**. Ours (`Player::pillar` `letGo`): that clip with its root motion (`warpStep`), then `startFall(0)` and a push-out.
+  the axis (the shaft's radius + 101: **193** on l1_baldrs_tomb 14, `h_letgo_attach`, whose column is wider) and **110.9** (117 there) down whatever the height (199, 243 and 347 up measured), then the fall starts from rest sideways and the shaft's collision
+  (radius ~101 + her 63) pushes the root out to **164**. Ours (`Player::pillar` `letGo`): that clip with its root motion (`warpStep`), then `startFall(0)` and a push-out; no pillar catch until she has landed [I: she still faces the shaft within its reach, and ours' air catch (Wine's needs Interact, batch 20) put her back on the pole at its foot].
   Before 0.71 it left her root on the axis with the clip's pose round the shaft (hands still gripping it) and drifted her 100 units/s sideways inside the
   column (the user's "hands still grabbing", "phased through the pole"). At the foot after a slide Ctrl is S1192, request 163 = `pillar_detach_ground`
   (root down to the floor, 150 out, half turn, 24 ticks), as Down there [O-runtime after a slide; I: from an idle at the foot].
@@ -2843,11 +2843,16 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   under 474.08 takes the earlier root, at least jumpMinFrames 8; else the later root at launch speed 63.2111 a frame), ending **173 .. 256** (near) / **220 .. 240**
   (far) from the axis and 77 .. 220 over the take-off root; then `pillar_attach_M` (S1187, 10 ticks) takes her to the axis, 271 .. 350 over the take-off root. Where
   the flight ends is a table interpolated between the nine takes (`kPillarNear` / `kPillarFar` / `kPillarIdle`) [I: the rule that picks the point is not
-  decoded; the second session's three take-offs at 458 / 606 / 707 out were predicted by the first one's table to 0 / 19 / 38 units in distance for 606 / 707,
-  which is why the near table has all six rows]. The flight ignores the column's collision (Wine's root reaches 173 from the axis, the capsule 63 + the shaft 101 would stop it
-  at 164). A **stick** jump (Forward + Jump together) from 400 out was NOT aimed at the pillar under Wine (S294, then `wall_jump_attach_air` 6 ticks into the flight, 216 out),
-  so only the running jump sweeps pillars [I: why] and the others keep the wall jump (`GameReal.CavernsStickJumpAtThePillarStaysAWallJump`). Before, a running
-  jump flew its plain 1975 units/s arc, met the shaft's wall-jump reach and kicked off it like a wall (the user's "she acts like it is a wall").
+  decoded; the second session's take-offs at 458 / 606 / 707 out checked the first one's table, which is why the near table has all six rows]. The second pillar,
+  l1_baldrs_tomb 14 (2264 tall, thick; `chart4/pillar h_run_s*`), takes the same table at three launches (357 / 560 / 569 out: 192.8 / 229.2 / 231.0 out, 113 / 162 / 164 up,
+  idle 302 / 339 / 340 up) to within 3 units. The flight ignores the column's collision (Wine's root reaches 173 from the axis, the capsule 63 + the shaft would stop it earlier).
+  A jump 6 ticks into the walk start is a running jump (`d_walk6_s500`: S280, S304, 447 out: on the table); 2 or 3 ticks in it is the stick jump's S245 (below).
+  A **stick** jump (Forward + Jump together: S245's 15-tick take-off clip 75 units on, then S304 / S294) is aimed at the pillar only from far: launch 473 .. 623 out yes
+  (`g_stick_s550`, `d_stick_s700`, the second pillar's `h_stick_s500` / `s700`: 16 ticks, the flight ends 209 .. 242 out, **194 .. 146** up, the higher the nearer, the idle 383 .. 314
+  up; `kPillarStick`, both pillars on one line), 433 and nearer not (`d_stick_s500`: S294 free flight, a landing; `a_stick_d400` / `d_stick_s300`: `wall_jump_attach_air` 6 ticks into the
+  flight at 184 .. 216 out). Ours: `kStickPillarMinD` 450 at the launch [I: between 433 and 473]. (Ours' take-off runs 142 units where Wine's S245 moves 75: not changed here.)
+  A **standing** jump is never caught: S248 -> S294 straight up and down from 300 / 500 / 700 out on both pillars (`d_stand_s*`, `h_stand_s500`).
+  Before, a running jump flew its plain 1975 units/s arc, met the shaft's wall-jump reach and kicked off it like a wall (the user's "she acts like it is a wall").
   The climb limits (top − 341.8, foot + 193) are [I]. The flight starts outside the shaft [I]: her root is on the
   axis, inside a solid column's collision, so the jump first moves her out along its direction to just beyond the
   shaft's surface (rays from 300 out back to the axis at foot / waist / head height; l1_baldrs_sideroom's columns:

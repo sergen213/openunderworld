@@ -7,13 +7,14 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [Unreleased]
 
 - Fixed: a running jump at a vertical pole (pillar) now catches it in the air, as the original does, instead of kicking off it like a wall (chapter 11's pole,
-  the Temple's columns). Measured under tru.exe on chapter 11's pole from 244 to 896 units away: the jump is aimed at the pole (16 ticks up to ~700 out,
-  35-36 ticks from ~790 out) and she lands on it 173-256 units from its axis, then the grab carries her to the shaft. Where exactly the original ends the
-  flight is interpolated from those nine measurements (a guess in between). Stick and standing jumps still wall-jump off a pole, as the original's did in the one
-  stick jump measured.
+  the Temple's columns). Measured under tru.exe on chapter 11's pole from 244 to 896 units away and on a second, thicker pole (Baldr's tomb): the jump is aimed at the
+  pole (16 ticks up to ~700 out, 35-36 ticks from ~790 out) and she lands on it 173-256 units from its axis, then the grab carries her to the shaft. Where exactly the
+  original ends the flight is interpolated from those measurements (a guess in between). A jump with the stick (Forward + Jump together) is caught too when it starts
+  far enough from the pole (launch 473-623 out measured, 433 and nearer wall-jumps as before; the 450 threshold is a guess); a standing jump is never aimed at it.
 - Fixed: letting go of a pole (Ctrl) now plays the original's let-go as it does: she moves away from the shaft by the clip's own motion (out 155, down 111, 25 ticks)
   before she falls, instead of falling at the shaft with her hands still gripping it and through the column; next to the ground she no longer ends up inside the pole.
-  Ctrl at the pole's foot after a slide is the foot exit (turn round, 150 out, standing on the floor), as the original's.
+  Ctrl at the pole's foot after a slide is the foot exit (turn round, 150 out, standing on the floor), as the original's. How far she moves off follows the pole's
+  thickness (the radius + 101; 155 on chapter 11's pole, 193 on the thicker one), and she is not caught by the pole again while she falls.
 
 ## [0.70.0] - 2026-12-08
 

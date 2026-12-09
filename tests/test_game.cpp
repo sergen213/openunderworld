@@ -12283,6 +12283,11 @@ namespace {
 constexpr float kCavFloor = -6242.0f;
 const vec2 kCavAxis(8533.3f, -1264.2f);
 float cavDist(const game::PlayerState& s) { return glm::length(vec2(s.pos) - kCavAxis); }
+// A second pillar, l1_baldrs_tomb pillar 14 (2264 tall, a thick column; flat floor 1100 west of it), measured under Wine in w2/PillarJump21 chart4 (h_*).
+struct PillarSite { const char* unit; vec2 axis; float spawnZ; };
+const PillarSite kCaverns{"l3_caverns_start", kCavAxis, -6200.0f};
+const PillarSite kBaldrs{"l1_baldrs_tomb", {-3162.5f, -11375.3f}, 2540.0f};
+float siteDist(const game::PlayerState& s, const PillarSite& site) { return glm::length(vec2(s.pos) - site.axis); }
 
 // A running jump at the pillar: `spawn` out of the axis on the floor, Forward held, Jump pressed `pre` ticks in.
 struct CavJump {
@@ -12290,8 +12295,8 @@ struct CavJump {
     float takeoffDist = 0, takeoffZ = 0, caughtDist = 0, caughtZ = 0, idleZ = 0;
     bool wallFirst = false;
 };
-CavJump cavernsPillarJump(const cdc::BigfileSet& bf, float spawn, int pre) {
-    auto w = unitWorld(bf, "l3_caverns_start", {{kCavAxis.x - spawn, kCavAxis.y, -6200}, 0});
+CavJump cavernsPillarJump(const cdc::BigfileSet& bf, float spawn, int pre, const PillarSite& site = kCaverns) {
+    auto w = unitWorld(bf, site.unit, {{site.axis.x - spawn, site.axis.y, site.spawnZ}, 0});
     const auto& s = w.player().state();
     for (int i = 0; i < 120; ++i) w.tick({});
     CavJump r;
@@ -12299,8 +12304,8 @@ CavJump cavernsPillarJump(const cdc::BigfileSet& bf, float spawn, int pre) {
         Actions a = r.caught >= 0 ? Actions{} : worldStick(w, {1, 0});
         a.jump = i == pre;
         w.tick(a);
-        if (r.takeoff < 0 && s.state == State::Jump) r.takeoff = i, r.takeoffDist = cavDist(s), r.takeoffZ = s.pos.z;
-        if (r.takeoff >= 0 && r.caught < 0 && s.state == State::Pillar) r.caught = i, r.caughtDist = cavDist(s), r.caughtZ = s.pos.z;
+        if (r.takeoff < 0 && s.state == State::Jump) r.takeoff = i, r.takeoffDist = siteDist(s, site), r.takeoffZ = s.pos.z;
+        if (r.takeoff >= 0 && r.caught < 0 && s.state == State::Pillar) r.caught = i, r.caughtDist = siteDist(s, site), r.caughtZ = s.pos.z;
         if (r.caught < 0 && s.clip.starts_with("wall_jump")) r.wallFirst = true;
         if (s.state == State::Pillar && s.clip == "pillar_idle") r.idle = i, r.idleZ = s.pos.z;
         if (r.caught >= 0 && s.state != State::Pillar) break;
@@ -12310,44 +12315,57 @@ CavJump cavernsPillarJump(const cdc::BigfileSet& bf, float spawn, int pre) {
 }
 } // namespace
 
+namespace {
+struct WineRow { float d, end, rise, idle; }; // Wine: the flight's end (take-off + v T, ballistic), its rise, the idle's rise over the take-off root
+constexpr WineRow kWineNear[] = {{244, 172.9f, 76.7f, 271.1f}, {343.9f, 190.4f, 110.3f, 300.5f}, {458.3f, 210.8f, 140.5f, 324.1f},
+                                 {494.8f, 217.4f, 149.4f, 330.8f}, {606.4f, 237.9f, 170.3f, 343.5f}, {707.3f, 256.3f, 184.7f, 349.6f}};
+constexpr WineRow kWineFar[] = {{790.6f, 220.0f, 203.8f, 348.3f}, {846.7f, 240.3f, 219.3f, 344.0f}, {896.0f, 239.0f, 209.6f, 339.5f}};
+constexpr WineRow kWineStick[] = {{472.7f, 209.2f, 194.1f, 383.4f}, {487.8f, 213.2f, 186.5f, 373.8f}, {585.0f, 234.1f, 160.7f, 334.9f}, {623.2f, 242.5f, 146.2f, 314.4f}};
+float wineAt(std::span<const WineRow> t, float d, float WineRow::*f) { // Wine's rows, linear between them
+    for (size_t i = 1; i < t.size(); ++i)
+        if (d <= t[i].d) return glm::mix(t[i - 1].*f, t[i].*f, std::max(0.0f, (d - t[i - 1].d) / (t[i].d - t[i - 1].d)));
+    return t.back().*f;
+}
+void expectPillarCatch(const CavJump& r, std::span<const WineRow> tab, int ticks, const std::string& how) {
+    ASSERT_GE(r.takeoff, 0) << how;
+    EXPECT_FALSE(r.wallFirst) << how << ": no wall jump off the shaft";
+    ASSERT_GE(r.caught, 0) << how << ": caught in the air";
+    EXPECT_NEAR(r.caught - r.takeoff, ticks, ticks > 20 ? 2 : 1) << how;
+    EXPECT_NEAR(r.caughtDist, wineAt(tab, r.takeoffDist, &WineRow::end), 8.0f) << how;
+    EXPECT_NEAR(r.caughtZ - r.takeoffZ, wineAt(tab, r.takeoffDist, &WineRow::rise), 12.0f) << how;
+    ASSERT_GE(r.idle, 0) << how;
+    EXPECT_NEAR(r.idleZ - r.takeoffZ, wineAt(tab, r.takeoffDist, &WineRow::idle), 15.0f) << how;
+    EXPECT_NEAR(r.idle - r.caught, 10, 2) << how << ": pillar_attach_M is 10 ticks";
+}
+} // namespace
+
 // A running jump at a pillar is a jump AT it, not at a wall (Player::aimAtPillar). tru.exe under Wine (chart/pillar a_run_d*_j10, chart2/pillar c_run_s*_j10: take-offs
 // 244 .. 896 out of the axis): the jump query takes the pillar for its target and S304 flies her onto it, 16 ticks (8 frames) up to 707 out, 35-36 ticks from 790 out;
 // the flight ends 173 .. 256 (near) / 220 .. 240 (far) from the axis and 77 .. 220 over the take-off root, where pillar_attach_M (S1187, 10 ticks) takes her to the
-// axis, 271 .. 350 over the take-off root once it is done. Ours used to fly the plain jump, 1975 units/s past the shaft's wall-jump reach, and kick off the column.
+// axis, 271 .. 350 over the take-off root once it is done. The second pillar (l1_baldrs_tomb 14, chart4 h_run_s*) lies on the same table (357 / 560 / 569 out:
+// 192.8 / 229.2 / 231.0 out, 113 / 162 / 164 up). Ours used to fly the plain jump, 1975 units/s past the shaft's wall-jump reach, and kick off the column.
 TEST(GameReal, CavernsRunningJumpAtThePillarIsCaught) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    struct Row { float d, end, rise, idle; }; // Wine: the flight's end (take-off + v T, ballistic), its rise, the idle's rise over the take-off root
-    constexpr Row near[] = {{244, 172.9f, 76.7f, 271.1f}, {343.9f, 190.4f, 110.3f, 300.5f}, {458.3f, 210.8f, 140.5f, 324.1f},
-                            {494.8f, 217.4f, 149.4f, 330.8f}, {606.4f, 237.9f, 170.3f, 343.5f}, {707.3f, 256.3f, 184.7f, 349.6f}};
-    constexpr Row far[] = {{790.6f, 220.0f, 203.8f, 348.3f}, {846.7f, 240.3f, 219.3f, 344.0f}, {896.0f, 239.0f, 209.6f, 339.5f}};
-    const auto at = [](std::span<const Row> t, float d, float Row::*f) { // Wine's rows, linear between them
-        for (size_t i = 1; i < t.size(); ++i)
-            if (d <= t[i].d) return glm::mix(t[i - 1].*f, t[i].*f, std::max(0.0f, (d - t[i - 1].d) / (t[i].d - t[i - 1].d)));
-        return t.back().*f;
-    };
-    struct Take { float spawn; int pre; };
-    for (const Take t : {Take{600, 20}, Take{700, 20}, Take{700, 10}, Take{900, 12}, Take{900, 6}}) {
-        const CavJump r = cavernsPillarJump(bf, t.spawn, t.pre);
-        const std::string how = "spawn " + std::to_string(int(t.spawn)) + " pre " + std::to_string(t.pre);
+    struct Take { const PillarSite* site; float spawn; int pre; };
+    // 500 / 6: Wine d_walk6_s500 (take-off 447: 16 ticks, end 209.1, rise 135.2, idle 319.1)
+    for (const Take t : {Take{&kCaverns, 600, 20}, Take{&kCaverns, 700, 20}, Take{&kCaverns, 700, 10}, Take{&kCaverns, 900, 12}, Take{&kCaverns, 900, 6}, Take{&kCaverns, 500, 6},
+                         Take{&kBaldrs, 450, 10}, Take{&kBaldrs, 650, 10}}) {
+        const CavJump r = cavernsPillarJump(bf, t.spawn, t.pre, *t.site);
+        const std::string how = std::string(t.site->unit) + " spawn " + std::to_string(int(t.spawn)) + " pre " + std::to_string(t.pre);
         ASSERT_GE(r.takeoff, 0) << how;
         ASSERT_GT(r.takeoffDist, 244.0f) << how;
-        EXPECT_FALSE(r.wallFirst) << how << ": no wall jump off the shaft";
-        ASSERT_GE(r.caught, 0) << how << ": caught in the air";
         const bool far_ = r.takeoffDist > 735.0f;
-        const std::span<const Row> tab = far_ ? std::span<const Row>(far) : std::span<const Row>(near);
-        EXPECT_NEAR(r.caught - r.takeoff, far_ ? 36 : 16, far_ ? 2 : 1) << how;
-        EXPECT_NEAR(r.caughtDist, at(tab, r.takeoffDist, &Row::end), 8.0f) << how;
-        EXPECT_NEAR(r.caughtZ - r.takeoffZ, at(tab, r.takeoffDist, &Row::rise), 12.0f) << how;
-        ASSERT_GE(r.idle, 0) << how;
-        EXPECT_NEAR(r.idleZ - r.takeoffZ, at(tab, r.takeoffDist, &Row::idle), 15.0f) << how;
-        EXPECT_NEAR(r.idle - r.caught, 10, 2) << how << ": pillar_attach_M is 10 ticks";
+        expectPillarCatch(r, far_ ? std::span<const WineRow>(kWineFar) : std::span<const WineRow>(kWineNear), far_ ? 36 : 16, how);
     }
 }
 
-// The same pillar and a stick jump (Forward and Jump together) from 400 out: tru.exe under Wine (a_stick_d400) does NOT aim it at the pillar (S294, the free
-// flight; wall_jump_attach_air 6 ticks later 216 out), so ours keeps the wall jump for the stick and standing jumps [I: why they differ].
-TEST(GameReal, CavernsStickJumpAtThePillarStaysAWallJump) {
+// The same pillars and a stick jump (Forward and Jump together; S245's take-off clip first, 75 units on). tru.exe under Wine (chart/pillar a_stick_d400, chart3 d_stick_s*,
+// chart4 g_stick_s550 / h_stick_s*): from 400 / 300 out it is NOT aimed at the pillar (S294 free flight, wall_jump_attach_air 6 ticks in at 184..216 out), from 500 out
+// (433 at the launch) it flies on past and lands; from 550 (473 at the launch) .. 700 (623) it IS: S304, 16 ticks, the flight ends 209 .. 242 out, 194 .. 146 over the take-off
+// root (the higher the nearer), the idle 383 .. 314 over it; the second pillar agrees (h_stick_s500 / s700: launch 488 / 585). Ours: aimGroundJump's kStickPillarMinD
+// (450 at the launch, [I]: 433 no / 473 yes), the four takes' straight lines for the flight.
+TEST(GameReal, CavernsStickJumpAtThePillarFromNearStaysAWallJump) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
     const CavJump r = cavernsPillarJump(bf, 450, 0);
@@ -12355,9 +12373,45 @@ TEST(GameReal, CavernsStickJumpAtThePillarStaysAWallJump) {
     EXPECT_TRUE(r.caught < 0 || r.wallFirst) << "the first thing she meets is the wall, not an air catch";
 }
 
+TEST(GameReal, StickJumpAtAPillarFromFarIsCaught) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    struct Take { const PillarSite* site; float spawn; };
+    for (const Take t : {Take{&kCaverns, 650}, Take{&kCaverns, 720}, Take{&kBaldrs, 650}, Take{&kBaldrs, 720}}) { // ours runs 142 on in the take-off, Wine's S245 75: spawn - 142 = the launch
+        const CavJump r = cavernsPillarJump(bf, t.spawn, 0, *t.site);
+        const std::string how = std::string(t.site->unit) + " spawn " + std::to_string(int(t.spawn));
+        ASSERT_GE(r.takeoff, 0) << how;
+        ASSERT_GT(r.takeoffDist, 470.0f) << how << ": a launch the table covers";
+        ASSERT_LT(r.takeoffDist, 630.0f) << how;
+        expectPillarCatch(r, kWineStick, 16, how);
+    }
+}
+
+// A standing jump (Jump alone) is straight up and never meets the pillar: Wine d_stand_s300 / s500 / s700, a_stick_d400_nof (S248, S294, landing).
+TEST(GameReal, CavernsStandingJumpNearThePillarIsNeverCaught) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const float spawn : {300.0f, 500.0f, 700.0f}) {
+        auto w = unitWorld(bf, "l3_caverns_start", {{kCavAxis.x - spawn, kCavAxis.y, -6200}, 0});
+        const auto& s = w.player().state();
+        for (int i = 0; i < 120; ++i) w.tick({});
+        bool left = false;
+        for (int i = 0; i < 200; ++i) {
+            Actions a;
+            a.jump = i == 0;
+            w.tick(a);
+            left = left || s.state == State::Jump;
+            EXPECT_NE(s.state, State::Pillar) << "spawn " << spawn;
+            EXPECT_FALSE(s.clip.starts_with("wall_jump")) << "spawn " << spawn;
+        }
+        EXPECT_TRUE(left);
+        EXPECT_NEAR(cavDist(s), spawn, 40.0f) << "straight up and down";
+    }
+}
+
 namespace {
 // On pillar 963 from the floor, in the idle (Forward into it from 230 out, then wait for pillar_idle and a little more).
-game::World cavernsWorld(const cdc::BigfileSet& bf) { return unitWorld(bf, "l3_caverns_start", {{kCavAxis.x - 230, kCavAxis.y, -6200}, 0}); }
+game::World cavernsWorld(const cdc::BigfileSet& bf, const PillarSite& site = kCaverns) { return unitWorld(bf, site.unit, {{site.axis.x - 230, site.axis.y, site.spawnZ}, 0}); }
 void cavernsOnThePillar(game::World& w) {
     const auto& s = w.player().state();
     for (int i = 0; i < 120; ++i) w.tick({});
@@ -12372,7 +12426,7 @@ struct LetGo {
     State endState = State::Pillar;
     std::string clipAfter;
 };
-LetGo cavernsLetGo(game::World& w) {
+LetGo cavernsLetGo(game::World& w, const PillarSite& site = kCaverns) {
     const auto& s = w.player().state();
     const float z0 = s.pos.z;
     LetGo r;
@@ -12383,15 +12437,15 @@ LetGo cavernsLetGo(game::World& w) {
         const bool clip = s.state == State::Pillar && s.clip == "pillar_detach_drop";
         if (clip) {
             ++r.clipTicks;
-            r.outAtClipEnd = cavDist(s), r.dropAtClipEnd = z0 - s.pos.z;
+            r.outAtClipEnd = siteDist(s, site), r.dropAtClipEnd = z0 - s.pos.z;
         } else {
             if (r.clipAfter.empty()) r.clipAfter = s.clip;
-            if (s.state == State::Fall) r.nearestAfter = std::min(r.nearestAfter, cavDist(s));
+            if (s.state == State::Fall) r.nearestAfter = std::min(r.nearestAfter, siteDist(s, site));
             if (s.state == State::Idle || s.state == State::Land) break;
         }
         w.tick({});
     }
-    r.endState = s.state, r.endDist = cavDist(s), r.endZ = s.pos.z;
+    r.endState = s.state, r.endDist = siteDist(s, site), r.endZ = s.pos.z;
     return r;
 }
 } // namespace
@@ -12442,3 +12496,35 @@ TEST(GameReal, CavernsLetGoAtTheFootOfThePillarIsTheFootExit) {
     EXPECT_NEAR(cavDist(s), 150.0f, 15.0f) << "Wine: 150 out";
 }
 
+// Letting go on the second pillar (l1_baldrs_tomb 14, a thicker column; Wine chart4 h_letgo_attach): the same S1194 clip and 25 ticks, her root ending 193 out of the axis
+// (the caverns pole's 154.6, then 164 by the push-out), 117 down, and she lands on the floor there, outside the column.
+TEST(GameReal, BaldrsTombLetGoOfThePillarEndsOutsideTheColumn) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = cavernsWorld(bf, kBaldrs);
+    cavernsOnThePillar(w);
+    ASSERT_EQ(w.player().state().state, State::Pillar);
+    const LetGo r = cavernsLetGo(w, kBaldrs);
+    EXPECT_NEAR(r.clipTicks, 25, 2);
+    EXPECT_NEAR(r.outAtClipEnd, 193.0f, 10.0f) << "the clip's way out is the shaft's radius + 101 (Wine 193, the caverns pole's 154.6)";
+    EXPECT_GE(r.nearestAfter, 185.0f);
+    EXPECT_TRUE(r.endState == State::Idle || r.endState == State::Land) << int(r.endState);
+    EXPECT_NEAR(r.endDist, 193.0f, 10.0f);
+}
+
+// Let go half way up (Wine chart4 g_letgo_high: 347 over the floor, the fall after the clip 236): she falls to the floor beside the pole, 164 out, and is not caught again on the way down.
+TEST(GameReal, CavernsLetGoHalfwayUpFallsToTheFloor) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = cavernsWorld(bf);
+    cavernsOnThePillar(w);
+    const auto& s = w.player().state();
+    for (int i = 0; i < 300 && s.pos.z < kCavFloor + 340.0f; ++i) w.tick(forward());
+    for (int i = 0; i < 200 && s.clip != "pillar_idle"; ++i) w.tick({});
+    ASSERT_EQ(s.state, State::Pillar);
+    ASSERT_GT(s.pos.z, kCavFloor + 330.0f);
+    const LetGo r = cavernsLetGo(w);
+    EXPECT_TRUE(r.endState == State::Idle || r.endState == State::Land) << int(r.endState);
+    EXPECT_NEAR(r.endZ, kCavFloor, 3.0f);
+    EXPECT_NEAR(r.endDist, 164.0f, 10.0f);
+}
