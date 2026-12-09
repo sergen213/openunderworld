@@ -6,6 +6,15 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: a running jump at a vertical pole (pillar) now catches it in the air, as the original does, instead of kicking off it like a wall (chapter 11's pole,
+  the Temple's columns). Measured under tru.exe on chapter 11's pole from 244 to 896 units away: the jump is aimed at the pole (16 ticks up to ~700 out,
+  35-36 ticks from ~790 out) and she lands on it 173-256 units from its axis, then the grab carries her to the shaft. Where exactly the original ends the
+  flight is interpolated from those nine measurements (a guess in between). Stick and standing jumps still wall-jump off a pole, as the original's did in the one
+  stick jump measured.
+- Fixed: letting go of a pole (Ctrl) now plays the original's let-go as it does: she moves away from the shaft by the clip's own motion (out 155, down 111, 25 ticks)
+  before she falls, instead of falling at the shaft with her hands still gripping it and through the column; next to the ground she no longer ends up inside the pole.
+  Ctrl at the pole's foot after a slide is the foot exit (turn round, 150 out, standing on the floor), as the original's.
+
 ## [0.70.0] - 2026-12-08
 
 - Changed: in the chart drive the player's collision capsule now follows the chart state in force with the original's own data: every state's capsule record (lara.drm property 1301, the table 0x8B2640 kPlayerPropertyHandlerTable handler 0x766C50 PSCPF_ProxyShapeBlock_Apply) sets the radius and cylinder, and the shape grows or shrinks towards it by at most 20 / 40 units per 30 Hz frame as the original's resize does. Before, only the hang leap and the fall after it had a hand-copied shape. Upright shapes are used in the air (push-out and wall stops); the tilted ones (swimming, crawling, the 10-degree free-climb holds) still use the standing capsule. The ground check also starts its ray as high as the original's (the capsule's centre height less its lower sphere), which only differs in the hang-leap shapes.

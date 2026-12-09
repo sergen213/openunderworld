@@ -2200,7 +2200,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
         // a perch (13), and for the ground jumps' record (0x2AB8C entries 0 and 3) a balance beam (14) or jump landing (2), is landed on; the [I] step rule (q.minZ) is the ledges' (1) alone
         const int hitType = col_.markup[size_t(li)].type;
         const bool landing = q.landings && !q.strict && q.record == JumpRecord::Ground && (hitType == 2 || hitType == 14);
-        const bool perch = hitType == 13 || landing;
+        const bool perch = hitType == 13 || landing || (hitType == 15 && q.pillars && !q.strict && q.record == JumpRecord::Ground);
         if ((col_.markup[size_t(li)].type == 1 && h.z < q.minZ) || (q.score.empty() && t >= best.frames) ||
             (q.falling && q.v.z - q.gravity * t >= 0.05f))
             return;
@@ -2243,7 +2243,7 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
             int cls = -1; // the ledge class, worked out on first use (0x728A80 MarkupTest_GetLedgeClass)
             const auto ledgeClass = [&] {
                 if (cls >= 0) return cls;
-                if (!q.classify || landing) return cls = 0; // only a ledge's class tests fill +0xC0 (groundAim); a landing keeps 0 [O-data: as a perch]
+                if (!q.classify || landing || hitType == 15) return cls = 0; // only a ledge's class tests fill +0xC0 (groundAim); a landing keeps 0 [O-data: as a perch]
                 const auto c = ledgeClassTable(li, si, glm::length(xy(h - m.points[size_t(si)])), h, n * side, q.dir,
                                                {from, q.v, q.gravity, t, q.cornerZone, q.moveZone});
                 if (!c && q.strict) q.unknown = true; // an entry ours cannot evaluate decides the class
@@ -2691,8 +2691,10 @@ Player::JumpTarget Player::ledgeOnArcIn(const JumpQuery& q, int only) const {
                            (q.landings && !q.strict && q.record == JumpRecord::Ground && (m.type == 2 || m.type == 14)); // entries 3 and 0 of 0x2AB8C
         // free-climb holds (16..20, MUD 0x8000 + a sub-bit): live only with exactly 3 points (0x5D6F00 Markup_DisableBadPointCount disables the rest)
         const bool hold = m.type >= 16 && m.type <= 20 && m.points.size() == 3;
-        const bool climb = q.strict && (m.type == 9 || m.type == 15 || m.type == 4 || m.type == 5 || m.type == 6 || m.type == 2 ||
-                                        m.type == 14 || hold);
+        // the ground jumps' record (0x2AB8C) names pillars (15) in its entries 1 and 2 [O-data]: swept as a data-driven search sweeps them
+        const bool groundPillar = q.pillars && !q.strict && q.record == JumpRecord::Ground && m.type == 15;
+        const bool climb = groundPillar || (q.strict && (m.type == 9 || m.type == 15 || m.type == 4 || m.type == 5 || m.type == 6 || m.type == 2 ||
+                                                         m.type == 14 || hold));
         if (m.type >= 16 && m.type <= 20 && !hold) continue;
         // 0x771830 JumpQuery_BuildArc's skip list (0x6F9660 MarkupSweep_IsSkipped in the sweep): the attached markup unless the profile's +0x2C bit 0x10, the
         // whole markup with bit 0x20 or a one-segment markup (+0x34 boxCentre 0), else only the attached segment (0x814D20 ftol of
@@ -3266,7 +3268,7 @@ Player::GroundAim Player::groundAim(const JumpQuery& q, const JumpTarget& j) con
     // fills [O: decomp; Wine run_jump_bedroom ledge 973: S289 T313 = cond 0x294 group 661 value 0]. A class ours cannot
     // settle reads 0 here [U]: the legacy aim keeps no uncertainty.
     const vec2 sd = segDir(m, j.seg);
-    a.cls = int8_t(m.type == 13 || q.landings ? 0 : ledgeClassTable(j.markup, j.seg, j.t, hit, vec2(-sd.y, sd.x) * j.side, q.dir,
+    a.cls = int8_t(m.type != 1 || q.landings ? 0 : ledgeClassTable(j.markup, j.seg, j.t, hit, vec2(-sd.y, sd.x) * j.side, q.dir,
                                                       {j.from, q.v, q.gravity, j.frames}).value_or(0));
     return a;
 }
@@ -3468,6 +3470,9 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
     constexpr float kRush = 11.0f / 60.0f;
     const vec2 f = xy(forward());
     JumpQuery q = groundJumpQuery(query, up, falling, cone);
+    // tru.exe under Wine (l3_caverns_start pillar 963, w2/PillarJump21 chart/pillar): running jumps at the pillar from 244 .. 896 out all take it as a target (S304
+    // -> pillar_attach_M); a stick jump from 400 did not (S294 free flight, a wall jump off the shaft at 216), so only the running jump sweeps pillars [I: why]
+    q.pillars = running;
     JumpTarget j = ledgeOnArc(q);
     if (j.markup < 0) { // no ledge or perch: a balance beam or jump landing the arc meets (entries 0 / 3) [I: ledges first, as the legacy assist was a fallback]
         q.landings = true;
@@ -3475,6 +3480,7 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
     }
     if (j.markup < 0) return false;
     const auto& m = col_.markup[size_t(j.markup)];
+    if (m.type == 15) return aimAtPillar(j);
     const bool perch = m.type == 13 || m.type == 2 || m.type == 14; // landed on: her root arrives on the point (tryPerch / the beam catch from the air take it)
     const vec3 hit = pointOn(m, j.seg, j.t), goal = perch ? hit : attachPose(j.markup, j.seg, j.t, j.side).first;
     const GroundAim aim = groundAim(q, j);
@@ -3539,17 +3545,21 @@ bool Player::aimGroundJump(vec2 query, float up, bool falling, float cone, bool 
 // [I: the writer that counts +0x77C down is not traced].
 void Player::reaimJump(float dt) {
     if (s_.aimMarkup < 0) return;
-    if (size_t(s_.aimMarkup) >= col_.markup.size() || s_.aimLeft <= 1e-4f) {
+    if (size_t(s_.aimMarkup) >= col_.markup.size()) {
         s_.aimMarkup = -1;
         return;
     }
     const auto& m = col_.markup[size_t(s_.aimMarkup)];
+    if (s_.aimLeft <= 1e-4f) {
+        s_.aimMarkup = -1;
+        return;
+    }
     if (size_t(s_.aimSeg) + 1 >= m.points.size()) {
         s_.aimMarkup = -1;
         return;
     }
     const vec3 hit = pointOn(m, s_.aimSeg, s_.aimT);
-    const vec3 goal = s_.aimPerch ? hit : attachPose(s_.aimMarkup, s_.aimSeg, s_.aimT, s_.aimSide).first;
+    const vec3 goal = m.type == 15 ? s_.climbTo : s_.aimPerch ? hit : attachPose(s_.aimMarkup, s_.aimSeg, s_.aimT, s_.aimSide).first;
     s_.vel = aimVelocity(s_.vel, s_.pos, goal + markupVelocity(s_.aimMarkup, s_.aimSeg, hit) * s_.aimLeft, s_.aimLeft, t_.gravity);
     s_.aimLeft -= dt;
 }
@@ -4075,8 +4085,18 @@ void Player::tick(vec2 move, const Actions& a, float dt) {
             if (s_.state == State::Jump && s_.jumpTime == 0 && glm::length(xy(s_.vel)) < 1.0f) s_.jumpAimed = true, s_.flight = 0;
             if (s_.state == State::Jump) airBrake(move);
             if (s_.state == State::Jump && s_.jumpAimed) reaimJump(dt);
+            if (s_.state != State::Jump && s_.state != State::Fall) break; // the aim ended on a pillar
             if (s_.state == State::Jump) s_.jumpTime += dt;
             const bool test = s_.state == State::Jump && !s_.jumpAimed;
+            // tru.exe under Wine: an aimed jump at a pillar flies through its column's collision (the root reaches 158 from the axis, the capsule
+            // 63 + the shaft 101 would stop it at 164); a plain ballistic step
+            if (s_.state == State::Jump && s_.aimMarkup >= 0 && col_.markup[size_t(s_.aimMarkup)].type == 15) {
+                const float step = s_.aimLeft < 0 ? dt + s_.aimLeft : dt; // the last step is the flight's remaining time, not a whole tick
+                s_.pos += s_.vel * step + vec3(0, 0, -0.5f * t_.gravity * step * step);
+                s_.vel.z -= t_.gravity * step;
+                // the flight's end (S304 -> S1187 on the tick of its last step): the pillar's air attach (aimAtPillar)
+                if (s_.aimLeft <= 1e-4f) attachPillar(size_t(s_.aimMarkup), true, s_.climbFrom.z);
+            } else
             airMove(dt, move);
             if (test && s_.state == State::Jump && tryWallJump()) break;
         }

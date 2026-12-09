@@ -9776,13 +9776,18 @@ TEST(GameReal, PillarCaughtAfterALongFallIsASavingGrab) {
             EXPECT_EQ(s.state, State::Pillar);
             EXPECT_EQ(s.savingGrab, 0);
             EXPECT_EQ(s.clip, "pillar_idle");
-        } else if (how == 1) {
+        } else if (how == 1) { // the let-go clip (root motion, Player::pillar letGo), then the fall
+            EXPECT_EQ(s.state, State::Pillar);
+            EXPECT_EQ(s.clip, "pillar_detach_drop");
+            for (int i = 0; i < 60 && s.state == State::Pillar; ++i) w->tick({});
             EXPECT_EQ(s.state, State::Fall);
         } else {
             int held = 30;
-            for (; held < 300 && s.state == State::Pillar; ++held) w->tick({});
-            EXPECT_EQ(s.state, State::Fall);
+            for (; held < 300 && s.clip != "pillar_detach_drop"; ++held) w->tick({});
+            EXPECT_EQ(s.state, State::Pillar);
             EXPECT_NEAR(held / 60.0, 50 / 30.0, 0.05);
+            for (int i = 0; i < 60 && s.state == State::Pillar; ++i) w->tick({});
+            EXPECT_EQ(s.state, State::Fall);
         }
     }
 }
@@ -12270,3 +12275,170 @@ TEST(Game, GroundClipsStartAtStartMinusBlendUncut) {
     EXPECT_NEAR(frames("NG_InAir_Feet_Forward_stage1"), -4, 1e-6);
     for (const char* n : {"ng_running_stop", "ng_generic_land_forwards", "ng_land_hard", "ng_land_rolling"}) EXPECT_NEAR(frames(n), 0, 1e-6) << n;
 }
+
+
+// ---- l3_caverns_start pillar 963 (chapter 11's vertical pole), batch 21: the user's "jumping to the pole acts like it is a wall" and "letting go leaves
+// her hands on it / through it". tru.exe under Wine: w2/PillarJump21 chart/pillar (a_run_d*, b_letgo_*, chart_pillarjump21.sh).
+namespace {
+constexpr float kCavFloor = -6242.0f;
+const vec2 kCavAxis(8533.3f, -1264.2f);
+float cavDist(const game::PlayerState& s) { return glm::length(vec2(s.pos) - kCavAxis); }
+
+// A running jump at the pillar: `spawn` out of the axis on the floor, Forward held, Jump pressed `pre` ticks in.
+struct CavJump {
+    int takeoff = -1, caught = -1, idle = -1;
+    float takeoffDist = 0, takeoffZ = 0, caughtDist = 0, caughtZ = 0, idleZ = 0;
+    bool wallFirst = false;
+};
+CavJump cavernsPillarJump(const cdc::BigfileSet& bf, float spawn, int pre) {
+    auto w = unitWorld(bf, "l3_caverns_start", {{kCavAxis.x - spawn, kCavAxis.y, -6200}, 0});
+    const auto& s = w.player().state();
+    for (int i = 0; i < 120; ++i) w.tick({});
+    CavJump r;
+    for (int i = 0; i < 300 && r.idle < 0; ++i) {
+        Actions a = r.caught >= 0 ? Actions{} : worldStick(w, {1, 0});
+        a.jump = i == pre;
+        w.tick(a);
+        if (r.takeoff < 0 && s.state == State::Jump) r.takeoff = i, r.takeoffDist = cavDist(s), r.takeoffZ = s.pos.z;
+        if (r.takeoff >= 0 && r.caught < 0 && s.state == State::Pillar) r.caught = i, r.caughtDist = cavDist(s), r.caughtZ = s.pos.z;
+        if (r.caught < 0 && s.clip.starts_with("wall_jump")) r.wallFirst = true;
+        if (s.state == State::Pillar && s.clip == "pillar_idle") r.idle = i, r.idleZ = s.pos.z;
+        if (r.caught >= 0 && s.state != State::Pillar) break;
+        if (r.takeoff < 0 && s.state == State::Pillar) break; // walked onto it
+    }
+    return r;
+}
+} // namespace
+
+// A running jump at a pillar is a jump AT it, not at a wall (Player::aimAtPillar). tru.exe under Wine (chart/pillar a_run_d*_j10, chart2/pillar c_run_s*_j10: take-offs
+// 244 .. 896 out of the axis): the jump query takes the pillar for its target and S304 flies her onto it, 16 ticks (8 frames) up to 707 out, 35-36 ticks from 790 out;
+// the flight ends 173 .. 256 (near) / 220 .. 240 (far) from the axis and 77 .. 220 over the take-off root, where pillar_attach_M (S1187, 10 ticks) takes her to the
+// axis, 271 .. 350 over the take-off root once it is done. Ours used to fly the plain jump, 1975 units/s past the shaft's wall-jump reach, and kick off the column.
+TEST(GameReal, CavernsRunningJumpAtThePillarIsCaught) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    struct Row { float d, end, rise, idle; }; // Wine: the flight's end (take-off + v T, ballistic), its rise, the idle's rise over the take-off root
+    constexpr Row near[] = {{244, 172.9f, 76.7f, 271.1f}, {343.9f, 190.4f, 110.3f, 300.5f}, {458.3f, 210.8f, 140.5f, 324.1f},
+                            {494.8f, 217.4f, 149.4f, 330.8f}, {606.4f, 237.9f, 170.3f, 343.5f}, {707.3f, 256.3f, 184.7f, 349.6f}};
+    constexpr Row far[] = {{790.6f, 220.0f, 203.8f, 348.3f}, {846.7f, 240.3f, 219.3f, 344.0f}, {896.0f, 239.0f, 209.6f, 339.5f}};
+    const auto at = [](std::span<const Row> t, float d, float Row::*f) { // Wine's rows, linear between them
+        for (size_t i = 1; i < t.size(); ++i)
+            if (d <= t[i].d) return glm::mix(t[i - 1].*f, t[i].*f, std::max(0.0f, (d - t[i - 1].d) / (t[i].d - t[i - 1].d)));
+        return t.back().*f;
+    };
+    struct Take { float spawn; int pre; };
+    for (const Take t : {Take{600, 20}, Take{700, 20}, Take{700, 10}, Take{900, 12}, Take{900, 6}}) {
+        const CavJump r = cavernsPillarJump(bf, t.spawn, t.pre);
+        const std::string how = "spawn " + std::to_string(int(t.spawn)) + " pre " + std::to_string(t.pre);
+        ASSERT_GE(r.takeoff, 0) << how;
+        ASSERT_GT(r.takeoffDist, 244.0f) << how;
+        EXPECT_FALSE(r.wallFirst) << how << ": no wall jump off the shaft";
+        ASSERT_GE(r.caught, 0) << how << ": caught in the air";
+        const bool far_ = r.takeoffDist > 735.0f;
+        const std::span<const Row> tab = far_ ? std::span<const Row>(far) : std::span<const Row>(near);
+        EXPECT_NEAR(r.caught - r.takeoff, far_ ? 36 : 16, far_ ? 2 : 1) << how;
+        EXPECT_NEAR(r.caughtDist, at(tab, r.takeoffDist, &Row::end), 8.0f) << how;
+        EXPECT_NEAR(r.caughtZ - r.takeoffZ, at(tab, r.takeoffDist, &Row::rise), 12.0f) << how;
+        ASSERT_GE(r.idle, 0) << how;
+        EXPECT_NEAR(r.idleZ - r.takeoffZ, at(tab, r.takeoffDist, &Row::idle), 15.0f) << how;
+        EXPECT_NEAR(r.idle - r.caught, 10, 2) << how << ": pillar_attach_M is 10 ticks";
+    }
+}
+
+// The same pillar and a stick jump (Forward and Jump together) from 400 out: tru.exe under Wine (a_stick_d400) does NOT aim it at the pillar (S294, the free
+// flight; wall_jump_attach_air 6 ticks later 216 out), so ours keeps the wall jump for the stick and standing jumps [I: why they differ].
+TEST(GameReal, CavernsStickJumpAtThePillarStaysAWallJump) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const CavJump r = cavernsPillarJump(bf, 450, 0);
+    EXPECT_TRUE(r.wallFirst);
+    EXPECT_TRUE(r.caught < 0 || r.wallFirst) << "the first thing she meets is the wall, not an air catch";
+}
+
+namespace {
+// On pillar 963 from the floor, in the idle (Forward into it from 230 out, then wait for pillar_idle and a little more).
+game::World cavernsWorld(const cdc::BigfileSet& bf) { return unitWorld(bf, "l3_caverns_start", {{kCavAxis.x - 230, kCavAxis.y, -6200}, 0}); }
+void cavernsOnThePillar(game::World& w) {
+    const auto& s = w.player().state();
+    for (int i = 0; i < 120; ++i) w.tick({});
+    for (int i = 0; i < 60 && s.state != State::Pillar; ++i) w.tick(forward());
+    for (int i = 0; i < 200 && s.clip != "pillar_idle"; ++i) w.tick({});
+    for (int i = 0; i < 30; ++i) w.tick({});
+}
+// Press Crouch now and follow the let-go to the ground: the clip's ticks, where its root motion left her, the nearest she came to the axis once it ended.
+struct LetGo {
+    int clipTicks = 0;
+    float outAtClipEnd = 0, dropAtClipEnd = 0, nearestAfter = 1e9f, endDist = 0, endZ = 0;
+    State endState = State::Pillar;
+    std::string clipAfter;
+};
+LetGo cavernsLetGo(game::World& w) {
+    const auto& s = w.player().state();
+    const float z0 = s.pos.z;
+    LetGo r;
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    for (int i = 0; i < 400; ++i) {
+        const bool clip = s.state == State::Pillar && s.clip == "pillar_detach_drop";
+        if (clip) {
+            ++r.clipTicks;
+            r.outAtClipEnd = cavDist(s), r.dropAtClipEnd = z0 - s.pos.z;
+        } else {
+            if (r.clipAfter.empty()) r.clipAfter = s.clip;
+            if (s.state == State::Fall) r.nearestAfter = std::min(r.nearestAfter, cavDist(s));
+            if (s.state == State::Idle || s.state == State::Land) break;
+        }
+        w.tick({});
+    }
+    r.endState = s.state, r.endDist = cavDist(s), r.endZ = s.pos.z;
+    return r;
+}
+} // namespace
+
+// Letting go of the pillar just after the grab from the floor, 199 up (the user: "she phased through the pole when I let go close to the ground"): Crouch, S1194
+// pillar_detach_drop. tru.exe under Wine (b_letgo_attach / _mid, 199 and 243 up the shaft alike): the clip's own root
+// motion carries her out 154.6 from the axis and down 110.9 in its 25 ticks, with no gravity and no input; only then does the fall begin, from rest sideways, and
+// the shaft's collision pushes the root out to 164. Ours let go of the shaft with the root still on its axis, the clip's pose round the shaft (hands still
+// gripping it) and a 100 units/s drift sideways inside the column.
+TEST(GameReal, CavernsLetGoOfThePillarLeavesItAsTheOriginal) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = cavernsWorld(bf);
+    cavernsOnThePillar(w);
+    const auto& s = w.player().state();
+    ASSERT_EQ(s.state, State::Pillar);
+    const LetGo r = cavernsLetGo(w);
+    EXPECT_NEAR(r.clipTicks, 25, 2) << "S1194 lasts its clip";
+    EXPECT_NEAR(r.outAtClipEnd, 154.6f, 8.0f) << "out of the axis by the clip's root motion";
+    EXPECT_NEAR(r.dropAtClipEnd, 110.9f, 8.0f);
+    EXPECT_NE(r.clipAfter, "pillar_detach_drop");
+    EXPECT_GE(r.nearestAfter, 158.0f) << "never back inside the shaft (Wine 164)";
+    EXPECT_TRUE(r.endState == State::Idle || r.endState == State::Land) << int(r.endState);
+    EXPECT_NEAR(r.endZ, kCavFloor, 3.0f);
+    EXPECT_GE(r.endDist, 158.0f);
+}
+
+// Crouch at the foot after a slide is the foot's own exit: tru.exe under Wine (b_letgo_slide_274 / _278 / _284: S1192, request 163 = pillar_detach_ground) takes the
+// root down to the floor and out 150 in 24 ticks, a half turn, and stands her there.
+TEST(GameReal, CavernsLetGoAtTheFootOfThePillarIsTheFootExit) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto w = cavernsWorld(bf);
+    cavernsOnThePillar(w);
+    const auto& s = w.player().state();
+    for (int i = 0; i < 600 && s.pos.z > kCavFloor + 194.0f; ++i) w.tick(forward(-1));
+    ASSERT_EQ(s.state, State::Pillar);
+    ASSERT_LT(s.pos.z, kCavFloor + 195.0f);
+    Actions drop;
+    drop.drop = true;
+    w.tick(drop);
+    EXPECT_EQ(s.state, State::Pillar);
+    EXPECT_EQ(s.clip, "pillar_detach_ground");
+    for (int i = 0; i < 300 && s.state == State::Pillar; ++i) w.tick({});
+    for (int i = 0; i < 120 && s.state != State::Idle; ++i) w.tick({});
+    EXPECT_EQ(s.state, State::Idle);
+    EXPECT_NEAR(s.pos.z, kCavFloor, 3.0f);
+    EXPECT_NEAR(cavDist(s), 150.0f, 15.0f) << "Wine: 150 out";
+}
+

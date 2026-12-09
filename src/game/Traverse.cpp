@@ -63,6 +63,38 @@ constexpr float kPillarJumpSpeed = 55.63f * 30.0f, kPillarJumpVz = 28.45f * 30.0
 // 237 in 0.33 s); the slide loop then runs 10 a 60 Hz frame for three frames and a steady 15 (900 units/s) after [O].
 constexpr float kPillarSlideFirst = 600.0f, kPillarSlideSpeed = 900.0f, kPillarSlideRamp = 2.5f / 60.0f;
 constexpr float kPillarTopDrop = 341.8f, kPillarFootRise = 193.0f;
+// An aimed jump at a pillar (tru.exe under Wine, l3_caverns_start pillar 963; w2/PillarJump21 chart/pillar a_run_d*, chart2/pillar c_run_s*: running jumps from the
+// floor, nine take-off distances 244 .. 896 out of the axis): S304 flies her ballistically onto the pillar, then pillar_attach_M (S1187, 10 ticks) takes her
+// to the axis, `idle` above where she took off (pillar_idle). The flight time is Jump_SolveGravityFlight's [O: decomp, as the ledges' rush]: 8 frames
+// (jumpMinFrames) when the flat reach is under jumpMaxFlatDistance 474.08 (Wine: every take-off up to 707 out, 16 ticks), else the later root of the rise at the
+// launch speed 63.2111 a frame (Wine: 790 .. 896 out, 35 / 36 ticks = 17.6 / 18 frames; this rule gives 17.8 .. 18.2). Where it ends (distance from the axis,
+// rise over the take-off root) and the height of the idle are an interpolation of those takes, one table per time rule [I: the rule that picks the point is not
+// decoded; the kPillarNear rows are the take-off distance's straight line to within 3: end = 0.19 d + 120 or so].
+struct PillarFit { float from, end, rise; };
+constexpr PillarFit kPillarNear[] = {{244.0f, 172.9f, 76.7f}, {343.9f, 190.4f, 110.3f}, {458.3f, 210.8f, 140.5f},
+                                     {494.8f, 217.4f, 149.4f}, {606.4f, 237.9f, 170.3f}, {707.3f, 256.3f, 184.7f}};
+constexpr PillarFit kPillarFar[] = {{790.6f, 220.0f, 203.8f}, {846.7f, 240.3f, 219.3f}, {896.0f, 239.0f, 209.6f}};
+constexpr float kPillarIdle[][2] = {{244.0f, 271.1f}, {343.9f, 300.5f}, {458.3f, 324.1f}, {494.8f, 330.8f}, {606.4f, 343.5f},
+                                    {707.3f, 349.6f}, {790.6f, 348.3f}, {846.7f, 344.0f}, {896.0f, 339.5f}};
+template <size_t N> PillarFit pillarFit(const PillarFit (&t)[N], float d) {
+    if (d <= t[0].from) return t[0];
+    for (size_t i = 1; i < N; ++i) {
+        if (d > t[i].from) continue;
+        const float u = (d - t[i - 1].from) / (t[i].from - t[i - 1].from);
+        return {d, glm::mix(t[i - 1].end, t[i].end, u), glm::mix(t[i - 1].rise, t[i].rise, u)};
+    }
+    return t[N - 1];
+}
+float pillarIdleRise(float d) {
+    constexpr size_t n = std::size(kPillarIdle);
+    if (d <= kPillarIdle[0][0]) return kPillarIdle[0][1];
+    for (size_t i = 1; i < n; ++i)
+        if (d <= kPillarIdle[i][0]) return glm::mix(kPillarIdle[i - 1][1], kPillarIdle[i][1], (d - kPillarIdle[i - 1][0]) / (kPillarIdle[i][0] - kPillarIdle[i - 1][0]));
+    return kPillarIdle[n - 1][1];
+}
+constexpr float kPillarAirAlign = 10.0f / 60.0f, kPillarAirAlignShare = 0.66f; // the air attach's S1187: 10 ticks of root motion, then the idle's snap
+constexpr float kPillarLetGoTime = 25.0f / 60.0f;
+constexpr float kPillarAimVz = 63.2111f, kPillarJumpMaxFlat = 474.083f, kPillarJumpMinFrames = 8.0f, kJumpG = 5.72443f; // per 30 Hz frame
 float pillarMaxZ(const collision::Markup& m) { return std::max(m.points[0].z - kPillarTopDrop, m.points[1].z + kPillarFootRise); }
 float pillarMinZ(const collision::Markup& m) { return m.points[1].z + kPillarFootRise; }
 // The perch (13) on a pillar's top, or -1, and the point on it nearest the axis.
@@ -138,20 +170,56 @@ bool Player::tryLadder(bool fromAir) {
         // On, or in the air over, a floor that lies above the pillar's top (a column carrying a ledge:
         // l1_baldrs_sideroom pillar 33 under ledge 35): the pillar is under that floor, not in reach [I].
         if (s_.pos.z > top.z && (!fromAir || col_.groundProbe(s_.pos + vec3(0, 0, 10.0f), s_.pos.z - top.z + 10.0f))) continue;
-        s_.ledge = int(i);
         s_.climbNormal = out;
-        s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw, s_.climbYawTo = yawOf(-xy(out));
-        s_.climbTo = vec3(xy(top), std::clamp(s_.pos.z + (fromAir ? 0.0f : kPillarGroundRise), pillarMinZ(m), pillarMaxZ(m)));
-        s_.vel = vec3(0);
-        s_.state = State::Pillar;
-        // Caught too far under where the fall began: S1189 / S1230 / S1231 `pillar_attach_air_bad`, the states under the saving-grab
-        // action 411 (Player::badAttach, the same test as the ladder's) [O: chart T1986 / T1987 / T1994].
-        const bool bad = fromAir && badAttach(s_.climbTo.z);
-        s_.savingGrab = bad ? t_.savingGrabSeconds : 0.0f;
-        play(fromAir ? (bad ? "pillar_attach_air_bad" : "pillar_attach_M") : "pillar_attach_ground", false);
+        attachPillar(i, fromAir);
         return true;
     }
     return false;
+}
+
+// A ground jump whose arc met pillar `j`: flies her onto it the way tru.exe's S304 does (kPillarJumpFit); reaimJump holds the aim, the pillar's attach takes her on arrival.
+// climbTo is the flight's goal, climbFrom.z the root's height on the shaft after the attach (neither is used by a free jump otherwise).
+bool Player::aimAtPillar(const JumpTarget& j) {
+    const auto& m = col_.markup[size_t(j.markup)];
+    const vec2 axis = xy(m.points[0]), way = axis - xy(s_.pos);
+    const float d = glm::length(way);
+    if (d < 1.0f) return false;
+    PillarFit f = pillarFit(kPillarNear, d);
+    const bool near = d - f.end < kPillarJumpMaxFlat; // the time rule's flat reach, taken on the near table's end
+    if (!near) f = pillarFit(kPillarFar, d);
+    const vec3 goal(axis - way / d * std::min(f.end, d), s_.pos.z + f.rise);
+    if (goal.z > m.points[0].z + 200.0f || goal.z < m.points[1].z - 100.0f) return false; // a catch the shaft's own limits (tryLadder's) refuse
+    const float g = kJumpG, disc = kPillarAimVz * kPillarAimVz - 2 * g * f.rise;
+    const float frames = disc < 0 ? std::sqrt(2 * f.rise / g) : near && kPillarAimVz > std::sqrt(disc) ? (kPillarAimVz - std::sqrt(disc)) / g
+                                                                                                         : (kPillarAimVz + std::sqrt(disc)) / g;
+    const float time = std::max(frames, kPillarJumpMinFrames) / 30.0f;
+    s_.aimMarkup = j.markup, s_.aimSeg = j.seg, s_.aimT = j.t, s_.aimSide = j.side, s_.aimPerch = true, s_.aimLeft = time;
+    s_.climbTo = goal, s_.climbFrom = vec3(0, 0, s_.pos.z + pillarIdleRise(d));
+    const vec3 delta = goal - s_.pos; // the velocity that carries the root there in `time` under gravity (what reaimJump keeps solving)
+    s_.vel = vec3(xy(delta), delta.z + 0.5f * t_.gravity * time * time) / time;
+    return true;
+}
+
+// Onto pillar `i` from the floor (pillar_attach_ground) or the air (pillar_attach_M), her root going to its axis, her heading to face it. A caller that
+// knows where the air attach ends (an aimed jump, aimAtPillar) gives rootZ; else the root keeps its height (from the floor: rises kPillarGroundRise).
+void Player::attachPillar(size_t i, bool fromAir, std::optional<float> rootZ) {
+    const auto& m = col_.markup[i];
+    const vec3 top = m.points[0];
+    vec3 out = unitXY(s_.pos - top, vec3(0));
+    if (glm::length(out) < 0.5f) out = s_.climbNormal;
+    const float z = rootZ.value_or(s_.pos.z + (fromAir ? 0.0f : kPillarGroundRise));
+    s_.ledge = int(i);
+    s_.climbNormal = out;
+    s_.climbFrom = s_.pos, s_.climbYawFrom = s_.yaw, s_.climbYawTo = yawOf(-xy(out));
+    s_.climbTo = vec3(xy(top), std::clamp(z, pillarMinZ(m), pillarMaxZ(m)));
+    s_.aimMarkup = -1;
+    s_.vel = vec3(0);
+    s_.state = State::Pillar;
+    // Caught too far under where the fall began: S1189 / S1230 / S1231 `pillar_attach_air_bad`, the states under the saving-grab
+    // action 411 (Player::badAttach, the same test as the ladder's) [O: chart T1986 / T1987 / T1994].
+    const bool bad = fromAir && badAttach(s_.climbTo.z);
+    s_.savingGrab = bad ? t_.savingGrabSeconds : 0.0f;
+    play(fromAir ? (bad ? "pillar_attach_air_bad" : "pillar_attach_M") : "pillar_attach_ground", false);
 }
 
 namespace {
@@ -590,6 +658,25 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
     const auto& m = col_.markup[size_t(s_.ledge)];
     const vec3 axis(xy(m.points[0]), 0);
     const std::string clip = s_.clip;
+    // Letting go (Crouch, S1194 pillar_detach_drop): tru.exe under Wine (w2/PillarJump21 chart/pillar b_letgo_*) plays the clip with its root motion and no
+    // input for its 25 ticks, from the idle at any height alike: out 154.6 from the axis and 110.9 down (nothing of gravity), then the fall
+    // begins from rest horizontally, the shaft's collision pushing her root out to 164 (its radius 101 + her 63) [O-runtime]. The old drop left her root
+    // on the axis with the clip's pose still round the shaft and fell at 100 units/s sideways inside the column.
+    const auto letGo = [&] {
+        s_.savingGrab = 0;
+        s_.climbFrom = s_.pos, s_.climbTo = s_.pos + rotYaw(s_.yaw, clipMove(anims_, "pillar_detach_drop"));
+        s_.climbYawFrom = s_.climbYawTo = s_.yaw;
+        const anim::Clip* c = anims_.find("pillar_detach_drop");
+        // S1194 lasts 25 ticks in Wine (8 still, then 17 of motion) where the clip is shorter: the clip is stretched to fit [I: the motion's shape inside it]
+        play("pillar_detach_drop", false, c ? float(c->durationSeconds()) / kPillarLetGoTime : 1.0f);
+    };
+    if (clip == "pillar_detach_drop") {
+        if (!warpStep(dt)) return;
+        s_.regrabCooldown = 0.3f;
+        startFall(vec3(0));
+        s_.pos = depenetrate(s_.pos, t_.stepUp, false);
+        return;
+    }
     // A bad attach (pillar_attach_air_bad): Interact recovers to the idle (T1987 -> S1202, no clip of its own), Crouch lets go
     // (T1994, pillar_detach_drop), the time running out falls (T1986 -> S1012) [O: chart].
     if (s_.savingGrab > 0) {
@@ -599,10 +686,7 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
             s_.savingGrab = 0;
             play("pillar_idle", true);
         } else if (s_.savingGrab <= 0 || dropPressed) {
-            s_.savingGrab = 0;
-            s_.regrabCooldown = 0.3f;
-            startFall(s_.climbNormal * 100.0f);
-            play("pillar_detach_drop", false);
+            letGo();
             return;
         } else {
             if (!clipDone()) warpStep(dt);
@@ -637,7 +721,18 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         s_.pos = s_.climbTo, s_.yaw = s_.climbYawTo;
         play("pillar_idle", true);
     } else
-    if (clip == "pillar_attach_M" || clip == "pillar_attach_perch" || clip == "pillar_climb_up" ||
+    // Wine (chart2/pillar c_run_s560_j10): the air attach's S1187 carries her root toward the shaft for 10 ticks (201 -> 71 out, 17 up of its 57 [I: straight
+    // line over 2/3 of the way]), then the idle state S1202 puts it on the axis at its height in one tick [O-runtime]; the clip's body is the idle's from there.
+    if (clip == "pillar_attach_M") {
+        advanceClip(dt);
+        const float u = std::min(1.0f, float(s_.clipTime - s_.clipStart) / kPillarAirAlign);
+        s_.pos = glm::mix(s_.climbFrom, s_.climbTo, u * kPillarAirAlignShare);
+        s_.yaw = s_.climbYawFrom + wrapAngle(s_.climbYawTo - s_.climbYawFrom) * u;
+        if (u < 1.0f) return;
+        s_.pos = s_.climbTo, s_.yaw = s_.climbYawTo;
+        play("pillar_idle", true);
+    } else
+    if (clip == "pillar_attach_perch" || clip == "pillar_climb_up" ||
         clip == "pillar_climb_up_fast" || clip == "pillar_detach_perch" || clip == "pillar_detach_ground") {
         if (!warpStep(dt)) return;
         if (clip == "pillar_detach_ground") {
@@ -696,9 +791,15 @@ void Player::pillar(vec2 move, vec2 stick, bool jumpPressed, bool dropPressed, f
         return;
     }
     if (dropPressed) {
-        s_.regrabCooldown = 0.3f;
-        startFall(out * 100.0f);
-        play("pillar_detach_drop", false);
+        // At the foot, after a slide, Crouch is the same state as Down there (S1192, request 163 = pillar_detach_ground: Wine b_letgo_slide_274 / 278 / 284,
+        // the root going down to the floor 150 out in 24 ticks, turning half round) [O-runtime: after a slide; I: from any other idle at the foot]
+        if (s_.pos.z <= pillarMinZ(m) + 1.0f) {
+            s_.climbFrom = s_.pos, s_.climbTo = s_.pos + rotYaw(s_.yaw, clipMove(anims_, "pillar_detach_ground"));
+            s_.climbYawFrom = s_.yaw, s_.climbYawTo = s_.yaw + kPi;
+            play("pillar_detach_ground", false);
+            return;
+        }
+        letGo();
         return;
     }
     // Screen-relative like tru.exe's stick quadrant (cond 0x195): up climbs, down slides, right / left go round

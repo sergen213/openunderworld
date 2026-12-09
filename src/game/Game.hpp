@@ -1028,6 +1028,7 @@ private:
         std::span<const uint8_t> recordTypes, resultTypes; // the records' own type lists (0x7232E0 MarkupQuery_RecordTypeGate)
         uint8_t recordFlags = 0, resultRecordFlags = 0;     // their +8 (bit 1: the list excludes)
         bool landings = false; // the ground record also sweeps jump landings (2) and balance beams (14), entries 3 / 0 of 0x2AB8C: aimGroundJump's second pass
+        bool pillars = false;  // the ground record also sweeps pillars (15), entries 1 / 2 of 0x2AB8C: a running jump's (aimGroundJump), not the stick / standing jumps' [I: Wine]
         bool strict = false;
         uint32_t profileFlags = 0; // data-driven searches: the profile's +0x2C flags (0x771830 JumpQuery_BuildArc's skip list reads bits 0x10 / 0x20)
         int lastDetached = -1;     // and player +0xEA0 (bits 0x200 / 0x8000)
@@ -1066,6 +1067,8 @@ private:
     // ground jump query (forward, up a 30 Hz frame; start `up` over the root, +0x2C bit 0x80, cone in radians) meeting a
     // ledge: aim at its hang
     bool aimGroundJump(vec2 query, float up, bool falling, float cone, bool running = false);
+    bool aimAtPillar(const JumpTarget& j);          // a ground jump's pillar target (Traverse.cpp)
+    void attachPillar(size_t markup, bool fromAir, std::optional<float> rootZ = {}); // the pillar's attach from the floor / the air (Traverse.cpp), the root's height on the shaft
     JumpQuery groundJumpQuery(vec2 query, float up, bool falling, float cone) const; // aimGroundJump's query
     struct GroundAim { JumpTarget target; uint16_t flags = 0; int8_t cls = 0; };    // + the chart's +0xAC0 / +0xA80
     GroundAim groundAim(const JumpQuery& q, const JumpTarget& j) const;
