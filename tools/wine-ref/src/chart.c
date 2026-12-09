@@ -38,6 +38,11 @@
 //   CAMFOLLOW=dx,dy,dist,h (camera pinned behind her every frame: Forward means world (dx,dy)), GOD (default 1: health
 //   kept full), KEYWAIT=ms (default 40: the frame is held this long after a key change so that the press is queued
 //   before the next frame's message pump), FIXED (default 1).
+//   PAD=deg:down:up[,deg:down:up ...] (up to 8; tick numbers as the keys'): an ANALOGUE stick (batch 21): from tick `down` to `up` the
+//   move stick axes 0 / 1 of g_InputSystem (0xA02B68 +0x14 axes, stride 0x30: +0 current, +4 last output, +8 pending raw; 0x483520
+//   StickRateFilter_Update) are written with the stick at `deg` degrees from straight up (+ right, 0 up, 90 right, 180 down, -90 left) at full
+//   deflection; no key is sent, so no axis event overwrites them. PADMAG=m (default 1) scales it, PADY=-1 (default) is the y axis's sign for Up.
+//   PADSYS=n (default 0) picks the input system (g_InputSystem[n]). AXDUMP=1 adds var_axes<n> = system pointer / axes pointer / axis count, then current / last output / pending of axes 0..3 (calibration).
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdio.h>
@@ -410,6 +415,12 @@ int main(int argc, char** argv) {
     int ticks = atoi(argv[2]), ne = argc - 3; if (ne > 64) ne = 64;
     WORD vk[64]; int dn[64], up[64], st[64] = {0};
     for (int i = 0; i < ne; ++i) { unsigned k; sscanf(argv[3 + i], "%x:%d:%d", &k, &dn[i], &up[i]); vk[i] = (WORD)k; }
+    int padN = 0, padDn[8], padUp[8]; float padDeg[8];
+    if (getenv("PAD")) { char pb[256]; strncpy(pb, getenv("PAD"), 255); pb[255] = 0;
+        for (char* tk = strtok(pb, ","); tk && padN < 8; tk = strtok(0, ",")) {
+            float d; int a, b; if (sscanf(tk, "%f:%d:%d", &d, &a, &b) == 3) { padDeg[padN] = d; padDn[padN] = a; padUp[padN] = b; ++padN; } } }
+    const float padMag = getenv("PADMAG") ? (float)atof(getenv("PADMAG")) : 1.0f, padY = getenv("PADY") ? (float)atof(getenv("PADY")) : -1.0f;
+    int padWas = 0;
     int hold = getenv("HOLD") ? atoi(getenv("HOLD")) : 20, keyWait = getenv("KEYWAIT") ? atoi(getenv("KEYWAIT")) : 40;
     int god = !getenv("GOD") || atoi(getenv("GOD")), fixed = !getenv("FIXED") || atoi(getenv("FIXED"));
     float sp[4] = {0}; int nsp = getenv("SPAWN") ? sscanf(getenv("SPAWN"), "%f,%f,%f,%f", sp, sp + 1, sp + 2, sp + 3) : 0;
@@ -593,6 +604,8 @@ int main(int argc, char** argv) {
                 else printf("\tvar_%s=%lx", vars[i].name, v);
             }
             if (cam && camUntil != -1000) printf("\tvar_campin=%d", camOn);
+            if (getenv("AXDUMP") && atoi(getenv("AXDUMP"))) for (int sy = 0; sy < 2; ++sy) { DWORD is = rd32(0xA02B68 + 4 * sy), ax = is ? rd32(is + 0x14) : 0;
+                printf("\tvar_axes%d=%lx/%lx/n%lu", sy, is, ax, is ? rd32(is + 4) : 0); for (int k = 0; k < 4 && ax; ++k) printf(":%g/%g/%g", rdf(ax + 0x30 * k), rdf(ax + 0x30 * k + 4), rdf(ax + 0x30 * k + 8)); }
             if (getenv("STICKDUMP")) { // STICKDUMP=len: hex bytes of the stick controller *(*(0xFADFB0 g_PlayerControl)+0xB0) from +0
                 int len = atoi(getenv("STICKDUMP")); if (len < 0 || len > 0x400) len = 0x1A0;
                 unsigned char b[0x400] = {0}; if (sc) ReadProcessMemory(h, (void*)sc, b, len, 0);
@@ -628,6 +641,15 @@ int main(int argc, char** argv) {
         for (int i = 0; i < ne; ++i) {
             if (st[i] == 0 && t + 1 >= dn[i]) { sendKey(vk[i], 0); mask |= maskOf(vk[i]); st[i] = 1; changed = 1; }
             if (st[i] == 1 && t + 1 >= up[i]) { sendKey(vk[i], 1); mask &= ~maskOf(vk[i]); st[i] = 2; changed = 1; }
+        }
+        if (padN) { // analogue stick for the next frame (tick t + 1): written at the frame end, before 0x483520 StickRateFilter_Update runs
+            float x = 0, y = 0; int on = 0;
+            for (int i = 0; i < padN; ++i) if (t + 1 >= padDn[i] && t + 1 < padUp[i]) {
+                const float r = padDeg[i] * 3.14159265f / 180.0f; x = padMag * sinf(r); y = padMag * cosf(r) * padY; on = 1; }
+            if (on || padWas) { DWORD is = rd32(0xA02B68 + 4 * (getenv("PADSYS") ? atoi(getenv("PADSYS")) : 0)), ax = is ? rd32(is + 0x14) : 0; // g_InputSystem is an array of pointers
+                if (ax) { float v[2] = {x, y};
+                    for (int k = 0; k < 2; ++k) { DWORD u; memcpy(&u, &v[k], 4); w32(ax + 0x30 * k, u); w32(ax + 0x30 * k + 4, u); w32(ax + 0x30 * k + 8, u); } }
+                padWas = on; }
         }
         if (changed && keyWait > 0) Sleep(keyWait);
         // PAUSEAT=t1,t2,...: hold the game at the end of those ticks for PAUSEMS (default 1800) and print "SHOT <tick>" so the

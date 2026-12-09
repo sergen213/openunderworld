@@ -2193,7 +2193,12 @@ ou-game reaches that much from `--spawn -27614,38823,2700,0`), so those inserts 
   carries her there (`Player::warpStep`: its root motion scaled per axis to the real offset, the residual eased in
   where the clip has none; the heading turns to the new hold's rock with it, so corners turn smoothly). Holding the
   stick chains the next step; a step's last frame is the new stance's idle pose (`DICE_B_to_B_Up` ends with the chest
-  within 4 of `DICE_B_Idle`'s), so she then idles. The `DICE_<s>_settle_<dir>` clips are not played after a step: they
+  within 4 of `DICE_B_Idle`'s), so she then idles. Open (Wine, l1_ship_sinking_hall, ValvesSweep21 [O-runtime], not ported): tru.exe leaves a hop (S592) when its root motion ends and starts
+  the next hop the tick after (hold 11 -> 12 -> 25 with Up held: arrival 52 ticks per hop, next hop z 9565.80 / 9574.64 / 9601.35 / 9672.55 at +8 / +18 / +24 / +40 after the root
+  reaches hold 12), where ours plays the clip's 8-tick tail first (stands still 8 ticks at every hold); diagonal hops (6 -> 26) end 8 ticks before the clip with the last 21 units
+  covered in one tick (z 10529.00 at 154, 10550.38 at 155). Ending the hop early fixes the timing but pops the pose in `GameReal.CliffclimbStances` (chest 30 a tick against 25): the
+  original crossfades the clips there. Also open: at 26 with Up + Right tru.exe leans (no move), ours moves to hold 14; from hold 24 / 3 a pure Right ties two holds in ours' score.
+  The `DICE_<s>_settle_<dir>` clips are not played after a step: they
   start far off idle (`DICE_R_settle_right`: chest 211 to her left). Pushing toward no hold plays `DICE_<s>_reach_<dir>` (held at its last frame) without moving.
   lara.drm has 181 of the 300 stance pairs × 12 directions and spells the stances inconsistently (`Lw`/`LW`,
   `Rw`/`RW`), so `kLaraClipNames` lists every DICE clip exactly and names are looked up case-insensitively. The
