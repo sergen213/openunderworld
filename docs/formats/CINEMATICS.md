@@ -515,18 +515,81 @@ carry another video.
 - [O data] The call partners are ordinary stream instances of the same cutscene: `zip` (118 bones) and `co_alister` (93 bones), animated for the whole stream at about (-18700, -8400, 26900) in
   `030_med_yacht` (z 26610 floor .. 27216 head: about 25000 above the yacht deck, x -18900..-18400, y -8750..-7920, over the whole 2514 frames), where nothing else is. Their `co_light_rig_two` is a normal light rig
   (6 lights near the laptop). `co_wp_handgun` x2 / `co_recorder` / `co_lara_backpack` / `co_yacht` are props of the same stream.
-- [I] The original renders those two actors to the laptop's instance texture slot (tru.exe has the machinery: render-target scenes, 0x6D1AC0 MonitorDrawable renders a camera view to a render target and binds it to an instance's
-  texture list, 0x6D1C70 Monitor_RenderTargets_guess, started only while `Cinematic_IsGlobalPlaying`). No object of the unit or stream carries the camera record; the camera, the picture size and rate are not in the data.
-- Ours: `cine::videoSources("co_zip_laptop")` = `zip`, `co_alister` (`src/cine/ScreenVideo.*`). `playCinematic` gives the screen object's submeshes whose material has a `src 2 / cls 1` sampler their own 512x320 RGBA texture (`instanceTextures[0]`),
-  and every second stream frame (15 pictures per second, `cine::videoFrameAt`) rasterises the partners' posed meshes (the vertices the actors already get each frame) with `cine::SoftView` (z-buffer, perspective-correct bilinear
-  texture of the submesh's diffuse, one directional light + ambient, 0.45..1) from a fixed camera: 1050 units away on the +y side they face, at the middle of the box their bones sweep over the stream (every bone but the roots, 4th..96th percentile per axis, +25 units), vertical FOV 30 degrees,
-  backdrop (79, 87, 115) [I]. The picture goes up with `Renderer::updateTexture` (GL `glTextureSubImage2D`, Vulkan one staged copy; no scene re-upload). Clock = the stream frame, so it is deterministic and in step with replay / `--render-hz`.
+- [O, CineMirror22] The original renders the world from a camera record into the laptop's instance texture (MonitorDrawable in camera mode, next section): `l1_seatop` intro 1816 names camera record 1,
+  `l2_cliffclimb` intro 3925 record 2, field of view 27° / 30°. The partners stand in front of that camera.
+- Ours (CineMirror22, 2026-12-10; replaces CineVideo17's rasterised stand-in, `cine::SoftView` / `src/cine/ScreenVideo.*` removed): `playCinematic` turns the laptop actor's `src 2` instance samplers into
+  `render::kMonitorViewTexture` and, every frame its posed bounds are in view, asks the renderer for a `MonitorView::Mode::Camera` view from the record (rows x right, y up, z the look, position + the unit offset [I: row order as the
+  game camera's matrix]; field of view taken as vertical [I]). The renderers draw it in their planar-reflection pass (75 % of the screen, the whole scene; RENDERING.md "Planar reflection"). Viewed (030_med_yacht frames 1733 and others,
+  Vulkan and OpenGL, 1080p, Original preset): Alister and Zip at their desk with the monitors behind them fill the laptop screen, upright, the same on both renderers. [U] no Wine frame of the laptop to compare with.
 - Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
   `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
-  `160_man_shot` uses a mirror object (`co_cine160_mirror` intro 4125: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
-  [O, cinematics/actors.tsv] `186_mex_calendar_mirror` has no mirror object: its actors are `185_mex_calendar`'s five plus `co_shadow_card` 6398. `co_mirror_rig` (an opaque
-  textured 2571 x 1453 plane, render model 7102) is an actor of 060, 160 and 270; its role is [U].
-- Not done: other framing of the picture, interlace / webcam noise, more than 15 pictures per second. Without the partner models (a missing object DRM) the screen keeps its own flat colour.
+  `060_med_natla`, `160_man_shot` and `270_shp_escape` have planar mirrors (next section). `186_mex_calendar_mirror` has no mirror object despite its name (its 6 actors are the light rig, Lara, two `co_wp_handgun`, `co_recorder`, `co_shadow_card`) [O data, CineValidate22].
+
+### Mirrors and monitors (MonitorDrawable, intro data type 18)
+
+CineMirror22, 2026-12-09, static (tru.exe bytes + zword, data read with a throwaway probe over 112 units); not yet checked under Wine.
+
+**Creation.** [O] An intro whose intro data (intro +0x78) has type 18 gets a MonitorDrawable when its instance is born: 0x5DA230 GAMELOOP_UpdateTime registers 0x6D1AC0 (call it
+`MonitorDrawable_CreateFromIntroData`) for type 0x12 through 0x5B4310 (`IntroDataHook_Register`: table 0xDA2020, count 0xD98FA4); 0x5B42C0 (`IntroDataHook_Dispatch`, called from instance birth 0x5BB51F / 0x5BCF92) calls the hook with
+(instance, intro data + 4). The other registered types: 7 / 8 / 9 0x69EAB0, 0xB 0x6AC720 WaterVolume_TypeHookInit, 0x400 0x780D20, ... 0x6D1AC0 allocates a 0x3E0-byte MonitorDrawable (ctor 0x6D0C20, vtable 0x85D468) and fills, with `p` = intro data + 4:
+
+| MonitorDrawable field | from | meaning |
+|---|---|---|
+| +0x38C `monitorMode` | unit data (Level +0x74) +0x130 count of the instance's own unit | [O] 0 ("camera" mode) when the unit has camera records, 1 ("mirror" mode) when it has none. [I] the records are the unit's fixed cameras (0x60 bytes: 4x4 matrix, then 45, 45, ...; `l1_kraken_room` has 22) |
+| +0x368 `useAuthoredMirrorCamera` | byte `p`+0x2C | [O] mirror mode only: 0 = reflect the scene camera in the plane (0x6D10B0); else use rig bone 4 as is. All 6 type-18 intros in the game have 0 |
+| +0x370 `cameraRecord` | s16 `p`+0x34 | [O] camera mode: index into the camera records (unit data +0x134, 0x60 each); -1 on every mirror |
+| +0x37C `mirrorRigHandle` | u16 `p`+0x2E intro uid | [O] the rig whose bones give the mirror (on every mirror: the rig itself) |
+| +0x374 `mirrorSurfaceHandle` | u16 `p`+0x30 intro uid | [O] the instance that shows the reflection (the next intro: `co_cine160_mirror` / `co_test_tube`) |
+| +0x384 `ownerHandle` | the birthing instance | [O] |
+| +0x390 `unknownMaterialId` | u32 `p`+0x38 | [O] 6988 on all six (the mirror material's id, also on the laptops); no reader found [U] |
+| +0x394 `introParams` | `p` | [O] read later: +0x3C `maxOpacity`, +0x40 `fadeNearDistance`, +0x44 `fadeFarDistance`, +0x48 `fieldOfViewDegrees` (camera mode) |
+| +0x36C `renderTarget` | created on first use | [O] `g_pcRenderDevice` (0xA1407C) vtable +0xCC 0x508410 cdc::PCRenderDevice::CreateRenderTarget(75, 75, 0x1B): flag 0x10 makes the sizes percent of the back buffer (0x50FEC0: size x back buffer x 0.01), so **75 % x 75 % of the screen**, colour + depth (flags 1 / 2) |
+
+In camera mode 0x6D1AC0 also replaces the instance's own drawable (+0x244) with the MonitorDrawable and remembers it in 0xED3464 (`g_lastCameraMonitor`); every MonitorDrawable goes into the list 0x8AFDEC/0x8AFDF4.
+Unknown fields: `p`+0x0E u16 (an intro uid, e.g. 4301 for the 160 mirror, 1864 on the l1_seatop laptop) and `p`+0x32 u16 (same value), `p`+0x24 relocated pointer, `p`+0x4C (0x10 / 0x403), `p`+0x58 (0x300) [U].
+
+**The six type-18 intros** [O data]:
+
+| unit | intro | object | mode | surface | maxOpacity / fade near..far (units) / fov | cutscene |
+|---|---|---|---|---|---|---|
+| l1_seatop | 1816 | co_zip_laptop | camera, record 1 | - | (fade unused) / 27° | 030_med_yacht |
+| l2_cliffclimb | 3925 | co_zip_laptop | camera, record 2 | - | (fade unused) / 30° | 080_tha_yacht, 110_tha_yachtexit |
+| l1_ship_natla_room | 1370 | co_mirror_rig | mirror | 1371 co_test_tube | 1.0 / 500..2500 | 060_med_natla (both are actors) |
+| l6_ship_natla_room | 1398 | co_mirror_rig | mirror | 1399 co_test_tube | 0.681 / 500..2500 | 270_shp_escape (both are actors) |
+| l3_main_hall | 4124 | co_mirror_rig | mirror | 4125 co_cine160_mirror | 0.955 / 500..1000 | 160_man_shot (both are actors) |
+| l1_ship_engine_hall | 1430 | co_mirror_rig | mirror | 1431 co_test_tube | 1.0 / 500..2500 | none (same placement as 1370) |
+
+**Each frame.** [O] 0x6D1A70 (MonitorDrawable draw, vtable slot 7) runs when the owner is drawn: if a monitor pass is being drawn (0x5C0560 render pass mode != 0) it does nothing; in camera mode it draws the
+owner's own mesh (0x5BBA90 cdc::InstanceDrawable::Draw), in mirror mode it does **not** (the rig, an opaque 2571 x 1453 plane, is never visible); then it stores the draw matrix (+0x3A0) and adds itself to the frame list (0x6D1A00 `Monitor_AddToRenderList`, 0x8AFDE0/0x8AFDE8).
+So a mirror is rendered only in frames where the rig is drawn (in view); [I] not tied to cutscenes at all. During a cutscene (0x453F00 Cinematic_IsGlobalPlaying) with the flag 0xED3468 set (script `corebase` function 33, 0x796060 -> 0x775DA0 -> 0x6D0CB0, a bool) the last camera monitor is added even when not in view.
+0x6D1C70 (Monitor_RenderTargets_guess; called from the frame function 0x773BF0) first runs 0x6D1770 (`Monitor_UpdateList`: drops monitors whose owner died; in mirror mode resolves the rig by uid (0x5B3950 INSTANCE_Find) and hands it the MonitorDrawable), then for each listed monitor:
+1. Saves the scene camera's matrix (camera +0x30) and field of view (+0x20).
+2. Camera mode: fov = `p`+0x48 degrees; 0x6D1680 (`Monitor_ApplyCameraRecord`) sets the camera matrix to the record's matrix with its translation moved by the unit's offset (0x5C1E20 Unit_GetOffset). No clip plane.
+3. Mirror mode: 0x6D1450 (`MirrorMonitor_BuildQuadAndPlane`) reads the rig's bone matrices (instance +0x90): corners A = bone 1, B = bone 2, C = bone 3 translations, D = A + C - B;
+   plane normal = normalize(cross(D - A, B - A)) (0x49D270 Vector4_Normalize), plane point = bone 0 translation; the plane is (n, -n.point). It also fills a 4-vertex quad A, B, C, D with uv (1,0) (0,0) (0,1) (1,1), triangles (3,1,0) and (3,2,1)
+   (0x78E5A0 / 0x78E5B0 / 0x78E6B0 BasicRenderMesh at MonitorDrawable +0x24; [U] nothing found that draws it) and a candidate camera = bone 4's matrix with its third row negated (used only when `useAuthoredMirrorCamera` != 0).
+   With `useAuthoredMirrorCamera` = 0 (every mirror), 0x6D10B0 (`MirrorMonitor_ReflectCamera`) reflects the scene camera in the plane: each axis row v -> v - 2 (n.v) n, the position p -> p - 2 (n.p + d) n (no handedness fix [U: cull mode]),
+   and builds the lookup matrix T = transpose(reflected rotation) x 0x5129D0 Matrix_PerspectiveFovLH(scene camera's fov / aspect / near / far, camera +0x18..+0x24) x bias (x 0.5, y -0.5, + 0.5) (0x49AAA0, 0x49B650 Matrix_Multiply4x4_guess). The scene camera becomes the reflected one.
+4. 0x773390 (`Monitor_RenderView`) renders the scene into the target: viewport (0, 0, 1, 1), the clip plane copied to camera +0xD0..+0xDC with enable byte +0xC9 (mirror mode: the plane, so nothing behind the mirror is drawn), render pass mode 1 (0x5C04C0(1): pass mask 0x2000000 [I]), scene draw through 0xDBA164 vtable +4, then restores everything.
+5. Restores the camera matrix and fov.
+6. Camera mode: binds the target as the owner's instance texture (owner drawable vtable +0x20(-1, 0, target texture)).
+   Mirror mode: 0x6D0CC0 (`MirrorMonitor_SetSurfaceParams`) on the surface instance (`mirrorSurfaceHandle`): opacity = `maxOpacity` x (1 - clamp((|n.(lara - point)| - fadeNear) / (fadeFar - fadeNear), 0, 1)), Lara = 0xE7F094 g_PlayerInstance bone 1 (+0x70 of her bone matrices);
+   sets InstanceParams (drawable vtable +0x50) 0..3 = rows of T as (x, y, z, 1), 4 = the main camera position (0x5E7850 Camera_GetMatrix +0x30), 5 = (opacity, n.x, n.y, n.z), 6 = (point.x, point.y, point.z, 0), and binds the target as its instance texture.
+The list is emptied after the loop (0x8AFDE0 = 0).
+
+**The surface's material** [O]. `co_cine160_mirror` and `co_test_tube` share material 6988: additive blend, one sampler `source 2 / class 1` (the instance texture; fallback texture 121), 7 pixel InstanceParams (material +0x71 = 7: c132..c138), shader libraries vs 679 / ps 678. ps 678 (all 4 slots the same):
+with v0 = the world position: eye ray r = normalize(cameraPos (c1) - v0); its reflection in n (c137.yzw): q = 2 (n.r) n - r; uv = (q.x c132 + q.y c133 + q.z c134).xy / (...).z; colour = texture(uv) x MaterialParams.x (c100) x opacity (c137.x), fogged (AttenuationSampler s15, FogColor c0), alpha MaterialOpacity (c98).
+(c138.w = 0, so the step that would first project v0 onto the plane is off.) This is the same direction-only lookup as the water reflection (`original::reflection`, RENDERING.md "Planar reflection": 0x5CE800 Reflection_RenderMirroredScene, target 50 % CreateRenderTarget(50, 50, 0x19)).
+Without a monitor the instance texture is the fallback 121, so the surface adds the plain texture x opacity [U: what 121 looks like].
+
+**Ours** (CineMirror22, 2026-12-10). `formats::Intro::monitor` holds the type-18 fields above (`Unit::cameraRecords` the records). In a cutscene (`playCinematic`) the mirror rig actor keeps its bones but
+not its meshes; each frame `cine::mirrorPlane` builds the glass from its bones 0-3 (0x6D1450) and `cine::mirrorOpacity` the strength from Lara's bone 1 (0x6D0CC0); while the glass quad is in view
+`FrameOptions::monitorView` (Mode::Mirror) asks the renderer for the reflection. The surface actor's `src 2` instance samplers read `render::kMonitorViewTexture`: both renderers draw the scene from the camera reflected in the
+plane (`original::monitorReflection`, oblique near plane on the glass) into the planar-reflection target and give the surface draws c132-c134 (the eye-ray rows) and c137 / c138 (`ObjectBlock::waves[2..3]`, material flag 32).
+Differences: a frame with a mirror has no water reflection (no unit has both); the target is 75 % of the screen as tru.exe's, at the scene's MSAA count (Vulkan); c135 / c136 (T's 4th row, the camera position; ps 678 reads neither) are not set.
+Viewed (Vulkan and OpenGL, 1080p, Original preset; the two renderers match): 060_med_natla frame 1644 (Lara's face reflected in the tube behind Natla), 160_man_shot frames 882 / 1029 (the burning hall reflected over the glass wall Lara walks along; the second Lara behind the glass is an actor, there before the change too),
+270_shp_escape frames 664-1217, e.g. 885 (Lara reflected in the tube in front of Natla). 186_mex_calendar_mirror has no type-18 intro, so no monitor view (8 frames viewed).
+[U] Wine frames of the mirrors were not captured: the harness reaches units by `wmem goto`, not cutscenes.
 
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
 corridor, the rubble actor flying; "My god!"), 060_med_natla frames 130 ("Damn, it's too small..." close-up), 420

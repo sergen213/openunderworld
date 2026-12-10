@@ -55,7 +55,7 @@ Unit data `+0x0C u32 count`, `+0x10 Intro*` and a second list `+0x1C count`, `+0
 | +0x58 | i32 unique intro id | [O] |
 | +0x60 | i16 initial animation (−1 = none) | [O] `G2EmulationInstanceSetAnimation` |
 | +0x70..0x73 | flag bytes | [O] several bits are tested in 0x5BCC30 INSTANCE_IntroduceInstance; meanings [U] |
-| +0x78 | pointer to intro data | [O] instance +0x104 introData (0x5BA810 INSTANCE_InitFromObject); u32 +0x00 type (13 enemies, below; others [U]) |
+| +0x78 | pointer to intro data | [O] instance +0x104 introData (0x5BA810 INSTANCE_InitFromObject); u32 +0x00 type (13 enemies, below; 16 trigger / sound volumes [I]; 18 monitor / mirror, CINEMATICS.md "Mirrors and monitors"; others [U]). Instance birth passes (instance, data + 4) to the hook registered for the type (0x5B42C0 / 0x5B4310) [O] |
 
 Euler order [O]: `cdc_Matrix_Build_XYZOrder` 0x49D500 (disassembled) starts from identity and post-multiplies, in
 D3D row-vector form, a Z rotation by `euler.z`, then Y by `euler.y`, then X by `euler.x`. In column-vector form this

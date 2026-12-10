@@ -422,6 +422,33 @@ TEST(RealData, PackedTerrainNormalsCarryTheTangent) {
     EXPECT_GT(n, 100u);
 }
 
+// Intro data type 18 (tru.exe 0x6D1AC0): l3_main_hall's mirror rig 4124 (160_man_shot) and l1_seatop's laptop 1816 (camera record 1).
+TEST(RealData, MonitorIntros) {
+    const char* g = gameDir();
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto monitor = [&](const char* unit, int32_t uid) -> std::optional<formats::Intro::Monitor> {
+        for (const auto& in : formats::parseUnit(cdc::parseDrm(*bf.read(unit))).intros)
+            if (in.uniqueId == uid) return in.monitor;
+        return std::nullopt;
+    };
+    const auto mirror = monitor("pc-w\\l3_main_hall.drm", 4124);
+    ASSERT_TRUE(mirror);
+    EXPECT_TRUE(mirror->mirrorMode);
+    EXPECT_FALSE(mirror->useAuthoredMirrorCamera);
+    EXPECT_EQ(mirror->mirrorRigIntro, 4124);
+    EXPECT_EQ(mirror->mirrorSurfaceIntro, 4125);
+    EXPECT_NEAR(mirror->maxOpacity, 0.955f, 1e-3f);
+    EXPECT_FLOAT_EQ(mirror->fadeNearDistance, 500.0f);
+    EXPECT_FLOAT_EQ(mirror->fadeFarDistance, 1000.0f);
+    const auto laptop = monitor("pc-w\\l1_seatop.drm", 1816);
+    ASSERT_TRUE(laptop);
+    EXPECT_FALSE(laptop->mirrorMode);
+    EXPECT_EQ(laptop->cameraRecord, 1);
+    EXPECT_FLOAT_EQ(laptop->fieldOfViewDegrees, 27.0f);
+    EXPECT_GT(formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l1_seatop.drm"))).cameraRecords.size(), 1u);
+}
+
 // Cell group +0x14 exterior terrains (panorama cylinders), drawn behind everything (tru.exe far depth range).
 TEST(RealData, ExteriorTerrain) {
     const char* g = gameDir();

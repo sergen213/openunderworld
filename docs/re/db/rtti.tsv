@@ -311,7 +311,7 @@ MarkupManager	00853f54	3	1	0
 MaterialSection	0084c8d4	20	4	1	ResolveSection
 ModelParticleDrawable	00853ffc	14	3	0	cdc::IDrawable
 ModelViewCamera	0085614c	27	2	1	BaseDebugCamera;BaseCamera;ICamera
-MonitorDrawable	0085d468	12	5	0	cdc::InstanceDrawable;cdc::IDrawable;InstanceComponent
+MonitorDrawable	0085d468	12	6	1	cdc::InstanceDrawable;cdc::IDrawable;InstanceComponent
 MoveToPositionState	0085e060	5	0	0	TopLevelPlayerState;BasePlayerState;StateObj
 MultiFileSystem	008440ec	15	0	1	cdc::FileSystem
 MusicReceiver	00850860	5	0	0	cdc::FileAllocatedReceiver;cdc::FileReceiver

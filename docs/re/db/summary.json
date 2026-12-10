@@ -24,19 +24,19 @@
  },
  "status": {
   "Library": 2501,
-  "Named-only": 1075,
-  "Reimplemented-cited": 1931,
-  "Unknown": 13261
+  "Named-only": 1091,
+  "Reimplemented-cited": 1937,
+  "Unknown": 13239
  },
  "status_bytes": {
   "Library": 536971,
-  "Named-only": 301345,
-  "Reimplemented-cited": 870220,
-  "Unknown": 2297047
+  "Named-only": 302850,
+  "Reimplemented-cited": 873739,
+  "Unknown": 2292023
  },
  "nonlib_bytes": 3468612,
- "cited_bytes": 870220,
- "cited_pct_of_nonlib_bytes": 25.09,
+ "cited_bytes": 873739,
+ "cited_pct_of_nonlib_bytes": 25.19,
  "library_families": {
   "bfx": 513,
   "crt": 579,
@@ -62,24 +62,24 @@
  },
  "by_subsystem": {
   "game": {
-   "functions": 1215,
-   "bytes": 570279
+   "functions": 1216,
+   "bytes": 570344
   },
   "fx": {
    "functions": 104,
    "bytes": 80884
   },
   "formats": {
-   "functions": 120,
-   "bytes": 57584
+   "functions": 121,
+   "bytes": 57811
   },
   "script": {
    "functions": 264,
    "bytes": 48726
   },
   "render": {
-   "functions": 44,
-   "bytes": 26593
+   "functions": 47,
+   "bytes": 29267
   },
   "physics": {
    "functions": 25,
@@ -90,8 +90,8 @@
    "bytes": 16114
   },
   "cine": {
-   "functions": 13,
-   "bytes": 11358
+   "functions": 14,
+   "bytes": 11911
   },
   "anim": {
    "functions": 16,
@@ -134,49 +134,49 @@
    "bytes": 28
   }
  },
- "citations": 13169,
+ "citations": 13247,
  "citing_files": 309,
  "citation_kinds": {
-  "data": 11,
-  "data_symbol": 871,
-  "func_entry": 11775,
-  "func_interior": 440,
-  "vftable": 72
+  "data": 20,
+  "data_symbol": 875,
+  "func_entry": 11835,
+  "func_interior": 444,
+  "vftable": 73
  },
  "distinct_addresses_by_kind": {
-  "data": 9,
+  "data": 17,
   "data_symbol": 333,
-  "func_entry": 2989,
-  "func_interior": 279,
-  "vftable": 62
+  "func_entry": 3011,
+  "func_interior": 281,
+  "vftable": 63
  },
  "citations_by_subsystem": {
-  "docs/re": 3424,
-  "game": 3146,
-  "docs/formats": 1467,
+  "docs/re": 3430,
+  "game": 3147,
+  "docs/formats": 1520,
   "docs/gameplay": 1301,
   "docs/audit": 675,
   "script": 501,
-  "tests": 381,
+  "tests": 382,
   "fx": 304,
-  "formats": 228,
+  "formats": 229,
   "docs/roadmap": 214,
-  "tools/wine-ref": 202,
+  "tools/wine-ref": 205,
   "physics": 126,
   "docs/research": 125,
   "audio": 123,
-  "app/game": 113,
-  "render": 113,
+  "app/game": 117,
+  "render": 117,
   "docs/reference_comparison": 110,
-  "docs/rendering": 92,
+  "docs/rendering": 93,
   "tests/selftests": 87,
   "collision": 78,
   "docs/matrix": 52,
   "docs/progression": 46,
   "anim": 45,
+  "changelog": 37,
+  "cine": 35,
   "scene": 34,
-  "changelog": 34,
-  "cine": 34,
   "ui": 23,
   "tools/re": 15,
   "locale": 14,
@@ -193,16 +193,16 @@
   "tools/ou-audio": 1,
   "docs/checkpoints": 1
  },
- "roots": 1895,
- "reachable_uncited": 8097,
- "reachable_uncited_bytes": 1515431,
- "reachable_uncited_direct_only": 8020,
- "reachable_uncited_direct_only_bytes": 1504870,
+ "roots": 1901,
+ "reachable_uncited": 8079,
+ "reachable_uncited_bytes": 1510603,
+ "reachable_uncited_direct_only": 8002,
+ "reachable_uncited_direct_only_bytes": 1500042,
  "rtti_families": {
   "(global)": {
    "classes": 594,
    "slots": 2388,
-   "cited": 108,
+   "cited": 109,
    "named": 2376
   },
   "cdc": {
@@ -429,9 +429,9 @@
   "float": 549
  },
  "confidence": {
-  "none": 7411,
-  "low": 7201,
-  "medium": 4134,
+  "none": 7402,
+  "low": 7188,
+  "medium": 4156,
   "high": 22
  },
  "with_switch": 464,

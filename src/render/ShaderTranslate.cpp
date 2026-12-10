@@ -315,6 +315,10 @@ private:
         if (n == 2) return "vec4(ouMat.fixedParams.x)";
         if (n == 98) return "vec4(ouMat.fixedParams.y)";
         if (n >= 132 && n <= 134) return "ouObj.inst[" + std::to_string(n - 132) + "]"; // InstanceParams 0-2 (per draw)
+        // InstanceParams 3-6 of a monitor view reader (material flag 32: the mirror surface's c137 / c138, original::fillMirror) are per draw, in
+        // the registers of VS c60-c63; other draws keep the material block's c135-c138.
+        if (n >= 135 && n <= 138)
+            return "((int(ouMat.fixedParams.w) & 32) != 0 ? ouObj.waves[" + std::to_string(n - 135) + "] : ouMat.ps[" + std::to_string(n - kMaterialPsBase) + "])";
         if (n >= unsigned(kMaterialPsBase) && n < unsigned(kMaterialPsBase + kMaterialPs))
             return "ouMat.ps[" + std::to_string(n - kMaterialPsBase) + "]";
         if (n >= unsigned(kFramePs)) throw Fail("PS constant out of range");

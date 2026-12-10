@@ -232,9 +232,32 @@ Unit parseUnit(const cdc::Drm& d) {
                 in.splineTo = il.at<int16_t>(b + 0x6E);
             }
             if (in.data) patrol(in);
+            if (in.data && view(in.data->section).at<uint32_t>(in.data->offset) == 18) { // monitor / mirror (Intro::Monitor)
+                const View& dv = view(in.data->section);
+                const uint32_t p = in.data->offset + 4;
+                auto& mon = in.monitor.emplace();
+                mon.mirrorMode = ud.at<uint32_t>(up.offset + 0x130) == 0;
+                mon.useAuthoredMirrorCamera = dv.at<uint8_t>(p + 0x2C) != 0;
+                mon.mirrorRigIntro = dv.at<uint16_t>(p + 0x2E);
+                mon.mirrorSurfaceIntro = dv.at<uint16_t>(p + 0x30);
+                mon.cameraRecord = dv.at<int16_t>(p + 0x34);
+                mon.maxOpacity = dv.at<float>(p + 0x3C);
+                mon.fadeNearDistance = dv.at<float>(p + 0x40);
+                mon.fadeFarDistance = dv.at<float>(p + 0x44);
+                mon.fieldOfViewDegrees = dv.at<float>(p + 0x48);
+            }
             u.intros.push_back(in);
         }
     }
+
+    if (const uint32_t n = ud.at<uint32_t>(up.offset + 0x130); n) // camera records (Unit::cameraRecords)
+        if (const auto it = ud.ptrs.find(up.offset + 0x134); it != ud.ptrs.end()) {
+            const View& cv = view(it->second.section);
+            for (uint32_t k = 0; k < n; ++k) {
+                auto& rec = u.cameraRecords.emplace_back();
+                for (uint32_t j = 0; j < 16; ++j) rec[j] = cv.at<float>(it->second.offset + 0x60 * k + 4 * j);
+            }
+        }
 
     // Planner nodes (0x5C8EA0 Unit_GetPlannerNodePoint / 0x669D00 Planner_BuildNodeCoverFlags): +0x118 plannerRecordCount count, +0x11C plannerRecords -> 0x60-byte records {matrix, +0x4C nodeCount node count,
     // +0x50 -> 0x60-byte nodes {matrix, +0x40 pointMode u8 mode, +0x44 angle, +0x48 depth, +0x4C height, +0x50 flags}}

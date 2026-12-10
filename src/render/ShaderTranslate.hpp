@@ -22,7 +22,8 @@ namespace ou::render::sm3 {
 //   material (VK set 1 binding 0, GL UBO binding 1): vec4 vs[40] = c25..c64; vec4 ps[40] = c100..c139;
 //                                                  vec4 fixed = (c2 AlphaThreshold, c98 MaterialOpacity, alphaRef,
 //                                                  flags: 1 = fogged (VS c22 live), 2 = additive (PS c0 FogColor = 0),
-//                                                  4 = RT water (sun.glsl), 8 = opaque material (PS alpha is no opacity))
+//                                                  4 = RT water (sun.glsl), 8 = opaque material (PS alpha is no opacity),
+//                                                  16 = exterior terrain, 32 = monitor view reader (PS c135-c138 per draw))
 //   object  (VK push constant, GL UBO binding 2): vec4 v[8] = vs c0..c7 (WorldViewProject, World columns);
 //                                                  uvec2 lightSet: the object's light set (tru.exe 0x5042B0 PCRender_AssignLightSlots), one byte
 //                                                  per PS light slot 0-5 (x: slots 0-3, y: 4-5), 0xFF = empty;
@@ -33,12 +34,13 @@ namespace ou::render::sm3 {
 //                                                  vec4 inst[3] = PS c132..c134 (InstanceParams 0-2: the planar
 //                                                  reflection's matrix on reflecting draws, else 0);
 //                                                  vec4 waves[4] = VS c60..c63 (InstanceParams 3-6: the water
-//                                                  volume's sea waves, original::fillWaves; else 0);
+//                                                  volume's sea waves, original::fillWaves; else 0), and PS c135..c138
+//                                                  of monitor view readers (the mirror's, original::fillMirror);
 //   samplers s0..s15: VK set 1 binding 1 + n, GL texture unit n. s12/s13 of programs naming them ModulationMapSamplers
 //   are sampler2DArray (Glsl::samplerType kSamplerCookies): the scene's spot cookies, one layer each. s14
 //   ShadowMapSampler of the PSSM programs is sampler2DShadow (kSamplerShadow): the original::Pssm depth atlas, compare
 //   LESS_OR_EQUAL, bilinear; frame bools.z = 1 while it holds this frame's splits (else its fetches read 1).
-// Register -> block: VS c0-7 object, c60-63 object.waves, c25-64 material (MaterialParams + InstanceParams c57), else frame; PS c2/c98 material.fixed, c132-134 object.inst, c100-139 material (MaterialParams + InstanceParams c135),
+// Register -> block: VS c0-7 object, c60-63 object.waves, c25-64 material (MaterialParams + InstanceParams c57), else frame; PS c2/c98 material.fixed, c132-134 object.inst, c135-138 object.waves on monitor view readers (material flag 32), c100-139 material (MaterialParams + InstanceParams c135),
 // PS c178-c207 (Shadow/NonShadowLights, 5 per slot) frame.lights[lightSet slot] rows 0-4, c170-c175 (WorldToModulationMapSpot,
 // slots 0/1) rows 5-7, b0-b5 = slot used, c70-c76
 // frame.irradiance[object slot], else frame.

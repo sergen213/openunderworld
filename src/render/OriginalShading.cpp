@@ -142,8 +142,9 @@ void fillMaterial(sm3::MaterialBlock& m, const scene::Material& mat, const scene
     // Bit 0: fogged material (flags 0x04) -> VS c22; bit 1: additive modes 5/6 -> PS FogColor 0 (0x5068E6, 0x5066A0 PCDrawable_DrawTranslucent);
     // value 8: opaque (mode 0, alpha-blended as mode 4 while the instance fades, 0x5066A0 PCDrawable_DrawTranslucent); value 16: exterior terrain
     // (no FrameBlock::unlit tint: the time of day's backdrop pass tints it).
+    // Value 32: reads the monitor view (readsMonitorView): PS c135-c138 from the object block (ShaderTranslate).
     m.fixed[3] = float(((mat.flags & 4) ? 1 : 0) | ((mat.blendMode == 5 || mat.blendMode == 6) ? 2 : 0) |
-                       (sub.blend == scene::Blend::Opaque ? 8 : 0) | (sub.exterior ? 16 : 0));
+                       (sub.blend == scene::Blend::Opaque ? 8 : 0) | (sub.exterior ? 16 : 0) | (readsMonitorView(mat, sub.instanceTextures) ? 32 : 0));
 }
 
 void fillObject(sm3::ObjectBlock& o, const glm::mat4& viewProj, const glm::mat4& model, LightSet lights, float opacity) {
@@ -618,6 +619,17 @@ uint32_t reflectionSamplers(const scene::Material& mat) {
     return mask;
 }
 
+uint32_t reflectionSamplers(const scene::Material& mat, std::span<const uint32_t> inst) {
+    uint32_t mask = reflectionSamplers(mat);
+    for (const auto& s : mat.samplers)
+        if (s.reg < 16 && s.source == 2 && s.cls >= 1 && s.cls <= inst.size() && inst[s.cls - 1] == kMonitorViewTexture) mask |= 1u << s.reg;
+    return mask;
+}
+
+bool readsMonitorView(const scene::Material& mat, std::span<const uint32_t> inst) {
+    return reflectionSamplers(mat, inst) != reflectionSamplers(mat);
+}
+
 float reflectionPlaneZ(const scene::MeshData& m, const glm::mat4& model,
                        const std::unordered_map<uint32_t, const scene::Material*>& materials) {
     double z = 0;
@@ -631,6 +643,14 @@ float reflectionPlaneZ(const scene::MeshData& m, const glm::mat4& model,
     return n ? float(z / double(n)) : std::numeric_limits<float>::quiet_NaN();
 }
 
+// PS c132-c134 of the reflecting draws from r.camera: q = R.x c132 + R.y c133 + R.z c134 of the reflected eye ray R, uv = q.xy / q.z.
+static void lookupRows(Reflection& r, float aspect, bool flipY) {
+    const glm::mat4 pv = r.camera.projection(aspect) * r.camera.view();
+    auto row = [&](int i) { return glm::vec3(pv[0][i], pv[1][i], pv[2][i]); };
+    const glm::vec3 rows[3] = {0.5f * (row(0) + row(3)), 0.5f * ((flipY ? 1.0f : -1.0f) * row(1) + row(3)), row(3)};
+    for (int c = 0; c < 3; ++c) r.rows[c][0] = rows[0][c], r.rows[c][1] = rows[1][c], r.rows[c][2] = rows[2][c], r.rows[c][3] = 0;
+}
+
 Reflection reflection(const Camera& camera, float aspect, float planeZ, bool flipY) {
     Reflection r;
     Camera& m = r.camera;
@@ -642,11 +662,37 @@ Reflection reflection(const Camera& camera, float aspect, float planeZ, bool fli
     // InstanceParams 0-2 (0x5CE800 Reflection_RenderMirroredScene -> 0x5C5B80 TerrainCallback::RegisterReflection) hold the columns of a 3x3 map: q = R.x c132 + R.y c133 + R.z c134 of
     // the reflected eye ray R, uv = q.xy / q.z on the reflection target. The mirror camera sees along R what the plane
     // reflects there.
-    const glm::mat4 pv = m.projection(aspect) * m.view();
-    auto row = [&](int i) { return glm::vec3(pv[0][i], pv[1][i], pv[2][i]); };
-    const glm::vec3 rows[3] = {0.5f * (row(0) + row(3)), 0.5f * ((flipY ? 1.0f : -1.0f) * row(1) + row(3)), row(3)};
-    for (int c = 0; c < 3; ++c) r.rows[c][0] = rows[0][c], r.rows[c][1] = rows[1][c], r.rows[c][2] = rows[2][c], r.rows[c][3] = 0;
+    lookupRows(r, aspect, flipY);
     return r;
+}
+
+Reflection monitorReflection(const Camera& camera, float aspect, const MonitorView& view, bool flipY) {
+    Reflection r;
+    Camera& m = r.camera;
+    if (view.mode == MonitorView::Mode::Camera) {
+        m = view.camera;
+    } else {
+        const float len = glm::length(glm::vec3(view.mirrorPlane));
+        const glm::vec3 n = glm::vec3(view.mirrorPlane) / len;
+        const float d = view.mirrorPlane.w / len, side = glm::dot(n, camera.position) + d;
+        auto reflect = [&](glm::vec3 v) { return v - 2.0f * glm::dot(v, n) * n; };
+        m = camera;
+        m.position = camera.position - 2.0f * side * n;
+        const glm::vec3 f = reflect(camera.forward()); // from the direction: a look point would round at the world position's float grid
+        m.yaw = std::atan2(f.y, f.x), m.pitch = std::asin(glm::clamp(f.z, -1.0f, 1.0f));
+        m.up = reflect(camera.up);
+        m.clipPlane = (side >= 0.0f ? 1.0f : -1.0f) * glm::vec4(n, d); // keep the camera's side: what the glass faces
+    }
+    m.jitter = glm::vec2(0.0f);
+    lookupRows(r, aspect, flipY);
+    return r;
+}
+
+void fillMirror(sm3::ObjectBlock& o, const MonitorView& view) {
+    const glm::vec3 n = glm::normalize(glm::vec3(view.mirrorPlane));
+    const float c137[4] = {view.mirrorOpacity, n.x, n.y, n.z}, c138[4] = {view.mirrorPoint.x, view.mirrorPoint.y, view.mirrorPoint.z, 0.0f};
+    std::memcpy(o.waves[2], c137, sizeof c137);
+    std::memcpy(o.waves[3], c138, sizeof c138);
 }
 
 std::vector<uint32_t> spirv(const std::string& glsl, bool pixel, std::string& error) {

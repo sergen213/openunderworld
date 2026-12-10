@@ -1192,6 +1192,7 @@ public:
             original::fillWaves(ob, options.waterVolumes, m.center, m.radius);
             ob.irradiance = irradiance_.slot(d.mesh);
             if (reflection && od.reflection) std::memcpy(ob.inst, reflection->rows, sizeof ob.inst);
+            if (reflection && od.monitor && options.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(ob, options.monitorView);
             vkCmdPushConstants(cmd, origLayout_, kPushStages, 0, sizeof ob, &ob);
             bindMesh(d.mesh);
             clipTo(d.mesh);
@@ -1221,53 +1222,59 @@ public:
         };
         // Planar reflection (original::reflection): the plane of the nearest drawn reflecting submesh, with the camera above
         // it; the scene except the water surfaces and the screen / reflection readers, seen from the mirrored camera, into
-        // reflColor_ (half size). Enhanced water draws its reflecting submeshes itself (waterDraw): no reader, no pass.
+        // reflColor_ (half size; a monitor view: monColor_, 75 %). Enhanced water draws its reflecting submeshes itself (waterDraw): no reader, no pass.
         float planeZ = 0, nearest = std::numeric_limits<float>::max();
+        bool monitor = false; // a monitor view reader is drawn: its view instead of the water's
         for (const DrawRef& d : order_)
             if (const OrigDraw* od = origDraw(d); od && od->reflection && !(enhancedWater && waterDraw(d.mesh, d.sub))) {
                 const GpuMesh& m = meshes_[d.mesh];
+                monitor |= od->monitor && options.monitorView.mode != MonitorView::Mode::None;
                 if (const float dist = glm::distance(m.center, camera.position) - m.radius; dist < nearest) nearest = dist, planeZ = m.reflectZ;
             }
-        if (nearest < std::numeric_limits<float>::max() && camera.position.z > planeZ) {
-            reflection = original::reflection(camera, aspect, planeZ, false);
-            const VkExtent2D half{std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
+        if (nearest < std::numeric_limits<float>::max() && (monitor || camera.position.z > planeZ)) {
+            // The monitor view has its own target, 75 % of the screen (tru.exe 0x6D1AC0 CreateRenderTarget(75, 75)). shortcut: it replaces the
+            // water's reflection for the frame (no unit with a mirror or monitor has reflecting water); draw both when one does.
+            reflection = monitor ? original::monitorReflection(camera, aspect, options.monitorView, false)
+                                 : original::reflection(camera, aspect, planeZ, false);
+            GpuImage &target = monitor ? monColor_ : reflColor_, &msTarget = monitor ? monMsColor_ : reflMsColor_, &depthTarget = monitor ? monDepth_ : reflDepth_;
+            const VkExtent2D size = monitor ? monitorExtent(extent_) : VkExtent2D{std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
             sm3::FrameBlock fb;
-            original::fillFrame(fb, reflection->camera, {int(half.width), int(half.height)}, options.time, environment_, false,
+            original::fillFrame(fb, reflection->camera, {int(size.width), int(size.height)}, options.time, environment_, false,
                                 options.underwater, cookieIds_, options.fog, options.sky);
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
             std::memcpy(reflFrameUbo_[frameIndex_].mapped, &fb, sizeof fb);
             std::vector<VkImageMemoryBarrier2> rb = {
-                imageBarrier(reflColor_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                imageBarrier(target.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kColorOut,
                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT),
-                imageBarrier(reflDepth_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, kDepthStages,
+                imageBarrier(depthTarget.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, kDepthStages,
                              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, kDepthStages,
                              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                              VK_IMAGE_ASPECT_DEPTH_BIT),
             };
-            if (reflMsColor_.image)
-                rb.push_back(imageBarrier(reflMsColor_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            if (msTarget.image)
+                rb.push_back(imageBarrier(msTarget.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                           kColorOut, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kColorOut,
                                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT));
             barriers(cmd, rb);
             VkRenderingAttachmentInfo rc = color;
-            rc.imageView = reflMsColor_.image ? reflMsColor_.view : reflColor_.view;
-            rc.storeOp = reflMsColor_.image ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
-            rc.resolveImageView = reflMsColor_.image ? reflColor_.view : VK_NULL_HANDLE; // color resolves only with MSAA
+            rc.imageView = msTarget.image ? msTarget.view : target.view;
+            rc.storeOp = msTarget.image ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
+            rc.resolveImageView = msTarget.image ? target.view : VK_NULL_HANDLE; // color resolves only with MSAA
             VkRenderingAttachmentInfo rd{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            rd.imageView = reflDepth_.view;
+            rd.imageView = depthTarget.view;
             rd.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
             rd.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
             rd.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
             rd.clearValue.depthStencil = {1.0f, 0};
             VkRenderingInfo rri = ri;
-            rri.renderArea = {{0, 0}, half};
+            rri.renderArea = {{0, 0}, size};
             rri.pColorAttachments = &rc;
             rri.pDepthAttachment = &rd;
             vkCmdBeginRendering(cmd, &rri);
-            const VkViewport hv{0, float(half.height), float(half.width), -float(half.height), 0, 1};
-            const VkRect2D hs{{0, 0}, half};
+            const VkViewport hv{0, float(size.height), float(size.width), -float(size.height), 0, 1};
+            const VkRect2D hs{{0, 0}, size};
             vkCmdSetViewport(cmd, 0, 1, &hv);
             vkCmdSetScissor(cmd, 0, 1, &hs);
             viewProjD3D = original::viewProjD3D(reflection->camera, aspect);
@@ -1279,16 +1286,16 @@ public:
             // Exterior terrain first, then a depth clear, as in the main pass (SubMesh::exterior).
             const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(order_));
             const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(order_), exterior, opacityOf);
-            if (!exterior) drawSky(reflection->camera, half, 3, false);
+            if (!exterior) drawSky(reflection->camera, size, 3, false);
             for (const DrawRef& d : order_) {
                 const size_t i = size_t(&d - order_.data());
-                if (exterior && i == skyAt && skyAt < exterior) drawSky(reflection->camera, half, 1, true);
+                if (exterior && i == skyAt && skyAt < exterior) drawSky(reflection->camera, size, 1, true);
                 if (exterior && i == exterior) {
                     VkClearAttachment clear{VK_IMAGE_ASPECT_DEPTH_BIT};
                     clear.clearValue.depthStencil = {1.0f, 0};
                     const VkClearRect rect{hs, 0, 1};
                     vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
-                    drawSky(reflection->camera, half, skyAt < exterior ? 2 : 3, true);
+                    drawSky(reflection->camera, size, skyAt < exterior ? 2 : 3, true);
                 }
                 const GpuMesh& m = meshes_[d.mesh];
                 const scene::SubMesh& s = m.submeshes[d.sub];
@@ -1313,7 +1320,7 @@ public:
                 drawSides(s, opacityOf(d.mesh));
             }
             vkCmdEndRendering(cmd);
-            const VkImageMemoryBarrier2 toRead = imageBarrier(reflColor_.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            const VkImageMemoryBarrier2 toRead = imageBarrier(target.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kColorOut,
                                                               VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                                                               VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -1779,16 +1786,6 @@ public:
         frameActive_ = true;
     }
 
-    bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) override {
-        const auto it = textures_.find(id);
-        const size_t bytes = size_t(width) * size_t(height) * 4;
-        if (it == textures_.end() || it->second.cube || width <= 0 || height <= 0 || rgba.size() < bytes) return false;
-        UploadBatch batch;
-        batch.images.push_back({it->second.image, {{rgba.data(), bytes, uint32_t(width), uint32_t(height)}}});
-        flush(batch);
-        return true;
-    }
-
     Image readBackbuffer(Viewport vp) override {
         if (!frameActive_) // nothing rendered (minimised / out of date): black frame of the requested size
             return {vp.width, vp.height, std::vector<uint8_t>(size_t(std::max(0, vp.width)) * std::max(0, vp.height) * 3)};
@@ -2141,6 +2138,7 @@ private:
         VkDescriptorSet set = VK_NULL_HANDLE;
         uint32_t screen = 0; // original::screenSamplers: low 16 back buffer, high 16 depth (drawn after the copies)
         uint32_t reflection = 0; // original::reflectionSamplers: read reflColor_, InstanceParams 0-2 = the reflection
+        bool monitor = false;    // reads the monitor view (original::readsMonitorView, FrameOptions::monitorView)
     };
 
     VkPipeline origPipeline(int program, OrigVariant variant, scene::Blend blend) {
@@ -2308,7 +2306,8 @@ private:
                 if (d.program >= 0) {
                     d.screen = original::screenSamplers(*prep.materials.at(s.materialId), s.instanceTextures,
                                                         prep.programs[size_t(d.program)].psGlsl.readsDepth);
-                    d.reflection = original::reflectionSamplers(*prep.materials.at(s.materialId));
+                    d.reflection = original::reflectionSamplers(*prep.materials.at(s.materialId), s.instanceTextures);
+                    d.monitor = original::readsMonitorView(*prep.materials.at(s.materialId), s.instanceTextures);
                     meshes_[mi].irradiance |= prep.programs[size_t(d.program)].psGlsl.readsIrradiance;
                 }
                 size_t k = SIZE_MAX;
@@ -2377,7 +2376,7 @@ private:
                     auto& od = origDraws_[mi][si];
                     od.set = sets[slot[mi][si]];
                     if (od.screen) screenSets_.push_back({od.set, od.screen});
-                    if (od.reflection) reflectSets_.push_back({od.set, od.reflection});
+                    if (od.reflection) (od.monitor ? monitorSets_ : reflectSets_).push_back({od.set, od.reflection});
                 }
         for (size_t si = 0; si < scene.meshes.size() && si < meshSlot_.size(); ++si)
             if (meshSlot_[si] < meshes_.size()) {
@@ -2397,10 +2396,11 @@ private:
     // rewritten with the water sets when the targets change.
     void writeScreenSets() {
         if (!opaqueColor_.view || !opaqueDepth_.view) return;
-        for (const auto& [set, mask] : reflectSets_) // the planar reflection target (reflColor_)
+        for (const auto& [sets, view] : {std::pair{&reflectSets_, reflColor_.view}, std::pair{&monitorSets_, monColor_.view}})
+            for (const auto& [set, mask] : *sets) // the planar reflection target (reflColor_) / the monitor view's (monColor_)
             for (uint32_t n = 0; n < 16; ++n) {
                 if (!(mask >> n & 1)) continue;
-                const VkDescriptorImageInfo ii{postSampler_, reflColor_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                const VkDescriptorImageInfo ii{postSampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
                 VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
                 w.dstSet = set;
                 w.dstBinding = 1 + n;
@@ -6150,6 +6150,7 @@ private:
         origDraws_.clear();
         screenSets_.clear();
         reflectSets_.clear();
+        monitorSets_.clear();
         origMaterialImages_.clear();
         bury([this, ubo = std::exchange(origMaterialUbo_, {}), pool = std::exchange(origScenePool_, VK_NULL_HANDLE),
               tlas = std::exchange(tlas_, VK_NULL_HANDLE),
@@ -6397,6 +6398,15 @@ private:
             reflMsColor_ = createImage(swapMemory_, sceneFormat_, bw, bh, 1,
                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
                                        VK_IMAGE_ASPECT_COLOR_BIT, samples_);
+        const VkExtent2D me = monitorExtent(extent_);
+        monColor_ = createImage(swapMemory_, sceneFormat_, me.width, me.height, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                VK_IMAGE_ASPECT_COLOR_BIT);
+        monDepth_ = createImage(swapMemory_, depthFormat_, me.width, me.height, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                                VK_IMAGE_ASPECT_DEPTH_BIT, samples_);
+        if (samples_ != VK_SAMPLE_COUNT_1_BIT)
+            monMsColor_ = createImage(swapMemory_, sceneFormat_, me.width, me.height, 1,
+                                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+                                      VK_IMAGE_ASPECT_COLOR_BIT, samples_);
         feedback_ = createImage(swapMemory_, sceneFormat_, bw, bh, filterLevels_,
                                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                 VK_IMAGE_ASPECT_COLOR_BIT);
@@ -6423,7 +6433,7 @@ private:
                              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT),
             };
             barriers(cmd, b);
-            for (const GpuImage* t : {&shaftTargets_[0], &shaftTargets_[1]}) { // written before any read
+            for (const GpuImage* t : {&shaftTargets_[0], &shaftTargets_[1], &monColor_}) { // written before any read
                 const auto s = imageBarrier(t->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                             VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -6452,7 +6462,7 @@ private:
         presentReady_.clear();
         swapImages_.clear();
         for (GpuImage* img : {&depth_, &sceneColor_, &msColor_, &opaqueColor_, &opaqueDepth_, &filterBlur_, &feedback_, &reflColor_, &reflMsColor_,
-                              &reflDepth_, &motion_, &reactive_, &splashTargets_[0], &splashTargets_[1], &uwParticles_,
+                              &reflDepth_, &monColor_, &monMsColor_, &monDepth_, &motion_, &reactive_, &splashTargets_[0], &splashTargets_[1], &uwParticles_,
                               &shaftTargets_[0], &shaftTargets_[1], &uwHdr_,
                               &fsrInput_, &fsrOutput_, &fsrGenerated_})
             if (img->image) destroyImage(*img);
@@ -6523,6 +6533,9 @@ private:
     ocean::Clock oceanClock_;
     // Planar reflection (original::reflection): half size, the scene's sample count, resolved into reflColor_.
     GpuImage reflColor_, reflMsColor_, reflDepth_;
+    // The monitor view (FrameOptions::monitorView): 75 % of the screen, the scene's sample count, resolved into monColor_.
+    GpuImage monColor_, monMsColor_, monDepth_;
+    static VkExtent2D monitorExtent(VkExtent2D e) { return {std::max(1u, e.width * 3 / 4), std::max(1u, e.height * 3 / 4)}; }
     GpuImage filterBlur_;        // screen filters: the half-size scene + mips (recordFilterBlur)
     GpuImage feedback_;          // PCFeedbackEffect: the previous frame's final image, half size + mips (0x51A2E0 PCFeedbackEffect_CopyFrame)
     uint32_t filterLevels_ = 0;
@@ -6687,6 +6700,7 @@ private:
     std::vector<std::vector<OrigDraw>> origDraws_; // meshes_ index -> per submesh
     std::vector<std::pair<VkDescriptorSet, uint32_t>> screenSets_; // material sets with back/depth-buffer samplers
     std::vector<std::pair<VkDescriptorSet, uint32_t>> reflectSets_; // material sets with planar reflection samplers
+    std::vector<std::pair<VkDescriptorSet, uint32_t>> monitorSets_; // material sets with monitor view samplers (OrigDraw::monitor)
     std::vector<DrawRef> screenDraws_;                               // per frame: their draws, for the second pass
     Buffer origMaterialUbo_;
     scene::Environment environment_;

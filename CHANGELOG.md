@@ -19,6 +19,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
   music and sounds playing into chapter 1, as the original does.
 - Cutscene camera and character movement now matches the original game's own numbers, compared frame by frame in two cutscenes (the opening corridor and the yacht scene). Three small differences are fixed: very slow camera or body turns now step the way the original's do instead of gliding (under 0.03 degrees a frame), the first moment of a cutscene and every held shot before a cut now show the same pose as the original.
 - Cutscene inventory: `ou-asset cine-inventory <game folder>` lists all 53 cutscenes and the 5 movies (what starts each one, length, voice languages, cuts, actors and the model the game draws for each). The tables are in docs/formats/cinematics/ and a test keeps them in step with the game data.
+- Cutscene mirrors and the yacht laptop now show the live scene, as in the original: the mirrors in the cutscenes 060_med_natla, 160_man_shot and 270_shp_escape reflect the room (fading as Lara moves away from the glass), and Zip's laptop in the yacht cutscenes (030_med_yacht, 080_tha_yacht, 110_tha_yachtexit) shows the video call from the level's own camera instead of a small drawn stand-in. Both renderers, Original shaders.
 
 ## [0.70.1] - 2026-12-09
 
