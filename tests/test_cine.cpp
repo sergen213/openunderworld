@@ -998,12 +998,13 @@ TEST(CineReal, WineCaptureBonesMatchOurs) {
 // ---- Cinematic characters: every bone of every actor against tru.exe ----------------------------------------------------------------------------------
 // tests/data/cine/wine_bones_<stream>.json (tools/wine-ref/py/cine_bones_capture.py, hook 0x4550ED right after both bone loops of 0x454BD0
 // CinematicHandlerImpl::PoseInstance): all *(instance + 0x90) matrices of each actor with at least 50 stream bones: the stream bones and the tail the exe
-// fills up to the model's bone-table count (0x432430) with parent * translate(pivot). 270_shp_escape adds amanda, co_doppelganger, co_natla and
-// co_natla_cell_b_shatter (started by `play` after a `goto` from the prologue, so Lara still wears lara_casual).
+// fills up to the model's bone-table count (0x432430) with parent * translate(pivot). 242_val_traps: Lara's 98-bone stream (another rig, posed
+// index-for-index: her torn arm is the original's too). 270_shp_escape adds amanda, co_doppelganger, co_natla and co_natla_cell_b_shatter. Both are
+// started by `play` after a `goto` from the prologue, so Lara still wears lara_casual (the JSON's laraOutfit).
 
 namespace {
 
-const char* const kWineBoneCaptures[] = {"001_pro_corridor", "030_med_yacht", "270_shp_escape"};
+const char* const kWineBoneCaptures[] = {"001_pro_corridor", "030_med_yacht", "242_val_traps", "270_shp_escape"};
 // Deep chains (fingers ~8 levels, hair strands 15 links) round more often than bones 0..2: at z ~1.9e5 (float step 0.016) they land up to 4 steps
 // (0.0625) from the exe.
 constexpr float kDeepBonePositionTolerance = 0.1f;

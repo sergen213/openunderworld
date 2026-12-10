@@ -722,6 +722,7 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
 |---|---|---|---|
 | 001_pro_corridor | Lara 113 / 153 | 1 530 | 7.7e-7 / 0.003 |
 | 030_med_yacht | Lara 113 / 153, co_alister 93 / 126, zip 118 / 118 | 9 925 | 1e-6 / 0.078 (z ≈ 1.9e5: 5 float steps on deep chains) |
+| 242_val_traps | Lara 98 / 153 | 1 530 | 6e-7 / 0.018 |
 | 270_shp_escape | Lara 113 / 153, amanda 106 / 156, co_doppelganger 116 / 154, co_natla 195 / 198, co_natla_cell_b_shatter 155 / 155 | 6 528 | 7.7e-7 / 0.006 |
 
 - [O static + runtime] Past the stream's bones the exe fills the model's bone-table count (0x432430: `+0x68 ? *(+0x68) : +4`;
@@ -729,7 +730,8 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   exactly what `Player::bones()` does. For the player track (−1) 0x454BD0 skips the bone-count check altogether (no clamp, no
   "CONTENT MISMATCH"): it poses every stream bone index-for-index.
 - [O runtime] Lara's skeleton is her outfit's: the hair pivots 116–122 differ per outfit (`lara_casual` 116 = (0, 6.84, 0.99),
-  `lara` (0, 7.40, 0.99)); `wmem goto` keeps the outfit worn before, so the 270 capture shows `lara_casual`.
+  `lara` (0, 7.40, 0.99)); the 242 and 270 captures (reached by `wmem goto` from the prologue) show `lara_casual`, the capture
+  JSON names it (`laraOutfit`).
 - [O runtime] **The exe simulates the chain cloth of every character whose object has cloth data, not only Lara's.** In the
   0x454C73 records of 270_shp_escape (527 sampled frames) the bones past the stream count sit off parent · pivot: amanda 49 of
   50 (106–155, coat and hair; per-bone maximum median 39.5 units, up to 78.7), co_doppelganger 32 of 38 (ponytail, 11.2),
@@ -744,9 +746,9 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
 - [O static] 0x454BD0 also resets a cloth instance's simulation (copies the matrices to the previous-frame buffer +0x94,
   0x45CC70 ChainCloth_ResetActiveGroups, 0x45CA90 ChainCloth_SimulateImmediate) when the track's frame +0x3C (> 0) is reached
   or on the stream's frame 1; ours resets the hair on the first frame and on a root jump > 200 units [I].
-- [O data] 242_val_traps animates Lara with 98 bones exported against another rig (stream 71 = skeleton 72, 72–90 = 77–95,
-  91 = 97, 92–96 = 102–106, 97 ≈ 113), so her left arm is torn in that stream; the exe poses the player without any remap, so
-  this is the stream's data [I: original frame not captured yet].
+- [O data + runtime] 242_val_traps animates Lara with 98 bones exported against another rig (stream 71 = skeleton 72,
+  72–90 = 77–95, 91 = 97, 92–96 = 102–106, 97 ≈ 113), so her left arm is torn in that stream. The exe poses those 98 bones
+  index-for-index exactly as ours (table above), so the original shows the same torn arm: the stream's data, not a port bug.
 - Open [U]: the first PoseInstance of a stream started by `play` (270: frame position 71.9, the clock ran during the load) is
   up to 14.5 units off ours; every later frame matches. The capture keeps that frame (decoded, `"compare": false`).
 
