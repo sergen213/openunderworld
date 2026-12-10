@@ -503,119 +503,32 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
     return s;
 }
 
-anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton) {
-    const auto base = formats::objectBaseSection(object);
-    if (!base) return {};
-    std::map<uint32_t, std::unordered_map<uint32_t, cdc::Pointer>> pointers; // per section
-    auto follow = [&](cdc::Pointer at) -> std::optional<cdc::Pointer> {
-        const auto& m = pointers.try_emplace(at.section, cdc::sectionPointers(object, at.section)).first->second;
-        const auto p = m.find(at.offset);
-        return p == m.end() ? std::nullopt : std::optional(p->second);
-    };
-    auto bytesAt = [&](cdc::Pointer at, uint32_t size) {
-        const auto& d = object.sections.at(at.section).data;
-        if (size_t(at.offset) + size > d.size()) throw FormatError("cloth data out of range");
-        return d.data() + at.offset;
-    };
-    auto u32 = [&](cdc::Pointer at) { uint32_t v; std::memcpy(&v, bytesAt(at, 4), 4); return v; };
-    auto f32 = [&](cdc::Pointer at) { float v; std::memcpy(&v, bytesAt(at, 4), 4); return v; };
-    auto plus = [](cdc::Pointer p, uint32_t o) { return cdc::Pointer{p.section, p.offset + o}; };
-    const auto cloth = follow({*base, 0x94});
-    if (!cloth) return {};
-    const auto modes = follow(plus(*cloth, 0xC)), sets = follow(plus(*cloth, 0x14)), shapeLists = follow(plus(*cloth, 0x1C));
-    const uint32_t mode = u32(*cloth);
-    if (!modes || !sets || mode >= u32(plus(*cloth, 0x10))) return {};
-    const uint32_t setCount = u32(plus(*modes, 8 * mode));
-    const auto setList = follow(plus(*modes, 8 * mode + 4));
-
-    anim::HairParams params;
-    params.iterations = 16; // as Lara's hair (game::laraHair)
-    params.clampBody = false; // 0x459730 ChainClothGroup_BuildCollisionShapes copies each shape's radius verbatim (shape +0x68)
-    std::vector<bool> active;
-    std::set<uint32_t> usedShapeLists;
-    for (uint32_t i = 0; setList && i < setCount; ++i) {
-        const uint32_t index = u32(plus(*setList, 4 * i));
-        if (index >= u32(plus(*cloth, 0x18))) continue;
-        const auto set = plus(*sets, 0x34 * index);
-        // 0x45CAE0: group gravity -g * 100 * 3.1605 / 30^2 per frame^2 (units/s^2: g * 100 * 3.1605), [5] substeps per update (group +0x3C; 0x4601C0
-        // Cloth_SimulateSubsteps runs [5] x (1, 2 after a long step) substeps). 0x45FAB0 Cloth_SolveSubstep, per substep of s = h / [5] frames:
-        // velocity *= (1 - damping)^s, then velocity += (target - position) * drive * (1 - 0.9^s) / s (0.9: 1 - group +0x2C, 0.1 from 0x4591C0
-        // ChainCloth_SubmitGroupJob), so per update of h frames the drive adds [5]^2 * drive * (1 - 0.9^s) * (target - position) / h. On our 60 Hz
-        // Verlet tick (h = 0.5, velocity per tick = velocity * h): damping 1 - (1 - d)^0.5, and a pull of [5]^2 * drive * (1 - 0.9^s) per tick
-        // (HairGroupParams::stiffness moves the position, which carries into the velocity).
-        constexpr float kTick = 0.5f;
-        const float substeps = float(std::max(1u, u32(plus(set, 0x14))));
-        const float drive = substeps * substeps * f32(plus(set, 0x1C)) * (1 - std::pow(0.9f, kTick / substeps));
-        const anim::HairGroupParams g{f32(set) * 100.0f * 3.1605f, 1 - std::pow(1 - f32(plus(set, 4)), kTick), drive};
-        const auto groups = follow(plus(set, 0x28));
-        for (uint32_t k = 0; groups && k < u32(plus(set, 0x24)); ++k) {
-            const uint8_t group = *bytesAt(plus(*groups, k), 1);
-            if (group >= params.groups.size()) params.groups.resize(group + 1u), active.resize(group + 1u);
-            params.groups[group] = g, active[group] = true;
-        }
-        const auto lists = follow(plus(set, 0x30));
-        for (uint32_t k = 0; lists && k < u32(plus(set, 0x2C)); ++k) usedShapeLists.insert(u32(plus(*lists, 4 * k)));
-    }
-    // A shape end: reference kind 1 bone (its origin), 2 HInfo marker by its +6 id (0x458DB0 ChainCloth_UpdateCollisionShapes -> 0x46D7D0
-    // Model_FindHInfoMarkerById) in its segment's frame. shortcut: markers of model 0 only (every cloth object's actor model in the survey).
-    const auto markers = physics::loadObjectPhysics(object).hmarkers;
-    auto shapeEnd = [&](uint8_t kind, const uint8_t* at) -> std::optional<std::pair<uint32_t, glm::vec3>> {
-        uint16_t index;
-        std::memcpy(&index, at, 2);
-        if (kind == 1 && index < skeleton.bones.size()) return std::pair{uint32_t(index), glm::vec3(0)};
-        if (kind == 2)
-            for (const auto& m : markers)
-                if (m.birthId == index && m.segment >= 0 && size_t(m.segment) < skeleton.bones.size()) return std::pair{uint32_t(m.segment), m.pos};
-        return std::nullopt;
-    };
-    for (const uint32_t l : usedShapeLists) {
-        if (!shapeLists || l >= u32(plus(*cloth, 0x20))) continue;
-        const auto shapes = follow(plus(*shapeLists, 8 * l + 4));
-        for (uint32_t k = 0; shapes && k < u32(plus(*shapeLists, 8 * l)); ++k) {
-            const auto s = plus(*shapes, 0x14 * k);
-            const uint8_t* b = bytesAt(s, 0x14);
-            const auto a = shapeEnd(b[8], b + 0xA);
-            const auto c = b[0] == 0 ? a : shapeEnd(b[0xC], b + 0xE); // kind 0 sphere: one point
-            if (!a || !c) continue;
-            const anim::HairCapsule cap{a->first, c->first, c->second, f32(plus(s, 0x10)), a->second};
-            if (std::ranges::none_of(params.body, [&](const auto& o) {
-                    return o.boneA == cap.boneA && o.boneB == cap.boneB && o.offsetA == cap.offsetA && o.offsetB == cap.offsetB && o.radius == cap.radius;
-                }))
-                params.body.push_back(cap);
-        }
-    }
-
-    // Groups outside the mode's sets keep their animated (rigid) bones: drop their particles.
-    const anim::HairRig all = anim::decodeHair(object, skeleton);
-    anim::HairRig rig;
-    std::vector<int32_t> kept(all.particles.size(), -1);
-    for (size_t i = 0; i < all.particles.size(); ++i)
-        if (all.particles[i].group < active.size() && active[all.particles[i].group])
-            kept[i] = int32_t(rig.particles.size()), rig.particles.push_back(all.particles[i]);
-    for (auto& p : rig.particles) p.pred = p.pred >= 0 ? kept[size_t(p.pred)] : -1;
-    for (const auto& l : all.links)
-        if (kept[l.a] >= 0 && kept[l.b] >= 0) rig.links.push_back({uint32_t(kept[l.a]), uint32_t(kept[l.b]), l.rest});
-    if (rig.particles.empty()) return {};
-    return anim::HairSim(rig, skeleton, std::move(params));
-}
-
 constexpr int kClothSettleTicks = 30; // 15 frames of 30 Hz on the 60 Hz tick
 
 void ActorCloth::pose(std::span<glm::mat4> bones, double step, const Player& player) {
-    if (sim.empty() || bones.empty()) return;
+    if ((sim.empty() && chain.empty()) || bones.empty()) return;
     // 0x454BD0 after posing: an instance with a chain cloth (attribute 0xE) resets it (0x45CC70, 0x45CA90) while the decoded frame (handler +0x2C) is 1,
     // and once its track's armed cut frame (+0x3C > 0) is reached; the track is then disarmed (-1).
     const int frame = player.decodedFrame(), cut = player.clothResetFrame();
     const bool cutReached = cut > 0 && cut <= frame && cut != consumedReset;
-    if (fresh || frame == 1 || cutReached) {
-        // 0x45BAA0 ChainCloth_ResetGroupToAnimPose puts the particles on the animated bones at rest, then 0x45CA90 ChainCloth_SimulateImmediate runs
-        // 0x45D680 ChainCloth_Update once with a 15-frame step (+0x3E: substep factor 15) on this pose: the cloth starts the shot settled.
-        sim.reset(bones, glm::mat4(1.0f)), time = 0;
-        for (int tick = 0; tick < kClothSettleTicks; ++tick) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
-        consumedReset = cut;
+    bool reset = fresh || frame == 1 || cutReached;
+    if (reset) consumedReset = cut, time = 0;
+    if (!sim.empty()) { // Lara: her play hair; 0x45CA90's 15-frame settle as 30 ticks
+        if (reset) {
+            sim.reset(bones, glm::mat4(1.0f));
+            for (int tick = 0; tick < kClothSettleTicks; ++tick) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
+        }
+        for (time += step; time >= 1.0 / 60; time -= 1.0 / 60) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
+        sim.apply(bones, glm::mat4(1.0f));
+    } else { // every game frame of this drawn frame on its pose (rigid again for each); a reset is that frame's update
+        const std::vector<glm::mat4> rigid(bones.begin(), bones.end());
+        bool ran = false;
+        for (time += step; time >= 1.0 / 60 || reset; time = std::max(0.0, time - 1.0 / 60)) {
+            if (ran) std::ranges::copy(rigid, bones.begin());
+            chain.frame(bones, reset), ran = true, reset = false;
+        }
+        if (!ran) chain.apply(bones);
     }
-    for (time += step; time >= 1.0 / 60; time -= 1.0 / 60) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
-    sim.apply(bones, glm::mat4(1.0f));
     fresh = false;
 }
 

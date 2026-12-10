@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the hair, dresses and rags of the other characters in cutscenes (Amanda's hair, Natla's cloth, the doppelganger's ponytail) now move as in the original. They run the original game's own cloth solver instead of the one Lara's hair uses in play, so they hang, swing and settle after a cut as the original does: measured against the original under Wine, each hair bone rests within a tenth of a unit of where the original keeps it (before: up to 25 units off). Lara's hair is unchanged.
 - Fixed: cutscene lights that cast shadows in the original now cast them in the Original preset too. Their light no longer reaches what is hidden from it, such as the photo close-up in the Mediterranean yacht cutscene and the cabin wall behind Lara, which were far too bright. Both renderers; the Enhanced preset keeps its ray-traced light shadows.
 - Fixed: in the yacht cutscene that opens the Mediterranean Sea chapter, Lara no longer wears the dive harness and tank. The cutscene's start hides them, as in the original (measured under Wine); ours drew Lara as she was just before that, harness included.
 - Fixed: Lara carries her weapons in cutscenes, as in the original: her secondary weapon sits where she carries it in play (the speargun or the assault rifle on her back, the uzis), and her pistols and Mjolnir are put away as the original does. Cutscenes drew no weapon on her at all.

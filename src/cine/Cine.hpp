@@ -249,22 +249,91 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
 // 0x5BA810 INSTANCE_InitFromObject gives an instance a chain cloth (0x45D0D0 ChainCloth_Construct) when its object base +0x94 is set; 0x45C820
 // ChainCloth_UpdateAllInstances steps it every frame, cutscene actors included [O-runtime: amanda's tail bones leave parent * pivot by up to 79 units
 // in 270_shp_escape]. The +0x94 data [O: 0x45CAE0 ChainCloth_SetMode, 0x459730 ChainClothGroup_BuildCollisionShapes]:
-//   +0x00 u32 default mode; +0x04, +0x08 f32 [U] (5000 / 20000); +0x0C modes, +0x10 count: {u32 count, u32* parameter sets};
-//   +0x14 parameter sets, +0x18 count, 0x34 bytes: f32 gravity (m/s^2), damping, [2..5] u32 [U], f32 [6] wind scale (no wind here), drive (pull to the animated pose),
-//         u32 [8] [U], u32 group count, u8* chain groups, u32 shape-list count, u32* shape lists;
-//   +0x1C shape lists, +0x20 count: {u32 count, 0x14-byte shapes: u8 kind (0 sphere, 1 capsule), u8 +4 [U], u8 +8 / u16 +0xA end A,
-//         u8 +0xC / u16 +0xE end B (reference kind 1 bone, 2 marker), f32 +0x10 radius}.
-// The chain cloth of `object` on `skeleton` (its render model's, actorScene) in its default mode: the mode's parameter sets per chain group,
-// groups outside them stay rigid, its shapes as collision capsules (ends on bones or HInfo markers); empty when +0x94 is null or no group is active.
-anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton);
-// One actor's cloth stepped on its world-space stream pose at 60 Hz (as Lara's hair in play). Reset as 0x454BD0 CinematicHandlerImpl::PoseInstance
-// does: while the decoded frame is 1 and once per cut (Player::clothResetFrame), and when fresh (a restarted track).
+//   +0x00 u32 default mode; +0x04, +0x08 f32 near / far distance of the scheduler 0x45C850 (5000 / 20000); +0x0C modes, +0x10 count: {u32 count,
+//         u32* parameter sets};
+//   +0x14 parameter sets, +0x18 count, 0x34 bytes: f32 gravity (m/s^2), damping, u32 [2] velocity / [3] position iterations, [4] [U] (unread),
+//         [5] substeps, f32 [6] wind scale (no wind here), [7] drive (pull to the animated pose), u32 [8] bone mode (0x45AB00), u32 group count,
+//         u8* chain groups, u32 shape-list count, u32* shape lists;
+//   +0x1C shape lists, +0x20 count: {u32 count, 0x14-byte shapes: u8 kind (0 sphere, 1 capsule, 2 / 3 planes), u8 +4 impulse (0 per particle,
+//         1 per link), u8 +8 / u16 +0xA end A, u8 +0xC / u16 +0xE end B (reference kind 2 marker, else bone), f32 +0x10 radius}.
+// The rest of the chain cloth is tru.exe's own solver, ported for the cutscene actors (src/cine/ChainCloth.cpp, docs/formats/CINEMATICS.md
+// "Characters: tru.exe's chain cloth solver"). Per 60 Hz game frame (h = 0.5 frames of 30 Hz) [O: GAMELOOP_Process 0x5DFBE0]: the stream poses
+// every bone rigidly (0x454BD0), 0x45D680 ChainCloth_Update builds targets and collision shapes and runs the substeps (0x4601C0 -> 0x45FAB0),
+// 0x45AB00 ChainCloth_ApplyToBones writes the chain bones. Every frame: 0x4561C0 Cinematic_IntroduceActors sets instance +0x14 bit 0x200000 on
+// the stream's actors, which 0x45D680 lets past the distance scheduler 0x45C850's +0x3C [O; Wine 270: Natla's +0x3C clear in 1 300 updates that ran].
+class ChainCloth {
+public:
+    struct Influence { glm::vec3 offset{0}; float weight = 0; uint32_t bone = 0; }; // offset as stored: the pinned target is bone * -offset (0x458AF0)
+    struct Particle {
+        glm::vec3 pos{0}, vel{0}, target{0}; // world space; target: the drive's pull point (+0x20)
+        float invMass = 0;                   // 0 pinned, else 1 / (1 - depth / (2 L)) (0x45D0D0)
+        bool pinned = false;                 // segment flags == 1
+        uint32_t bone = 0;
+        uint16_t depth = 0;
+        int32_t pred = -1;                   // the first linked particle one level up (0x45D0D0), -1 pinned
+        glm::vec3 bind{0};                   // bind position (bone mode 0)
+        std::vector<Influence> influences;   // pinned particles
+        std::vector<glm::vec4> neighbours;   // bone mode 1: bind directions (xyz) of its links (w: link index), then their cross products
+    };
+    struct Link {
+        uint32_t a = 0, b = 0;
+        float rest = 0;
+        // 0x45FAB0 constraint state, kept across substeps and frames (0x459660 clears it once): normal, bias, impulse bounds, 1 / (wa + wb), accumulated impulse
+        glm::vec3 normal{0};
+        float bias = 0, lower = 0, upper = 0, mass = 1, impulse = 0;
+    };
+    struct ShapeEnd { uint32_t bone = 0; glm::vec3 offset{0}; }; // a bone's origin, or an HInfo marker in its segment's frame
+    struct Shape {
+        uint8_t kind = 0;    // 0 sphere (end A), 1 capsule
+        uint8_t impulse = 0; // 0 per particle (0x45ED20), 1 per link (0x45F600)
+        ShapeEnd a, b;
+        float radius = 0;
+        glm::vec3 posA{0}, posB{0}, velA{0}, velB{0}; // this frame (0x458DB0)
+    };
+    struct Group {
+        uint32_t attach = 0;  // segment the group's frame follows (bone modes 0 / 1, the frozen path)
+        uint16_t strand = 0;  // L: depths 0 .. L - 1
+        bool active = false;  // listed by the default mode's parameter sets
+        int velocityIterations = 1, positionIterations = 1, substeps = 1, boneMode = 0; // set [2], [3], [5], [8]
+        float gravity = 0, damping = 0, drive = 0; // per 30 Hz frame^2 (z), set [1], set [7]
+        std::vector<Particle> particles;
+        std::vector<uint16_t> order; // particles by depth, then index (0x457BA0)
+        std::vector<Link> links;
+        std::vector<Shape> shapes;
+    };
+
+    ChainCloth() = default;
+    // `rigid`: per skeleton bone its parent and pivot (the drive's target and the reset pose: parent * pivot).
+    ChainCloth(std::vector<Group> groups, std::vector<std::pair<int32_t, glm::vec3>> rigid);
+    bool empty() const { return groups_.empty(); }
+    const std::vector<Group>& groups() const { return groups_; }
+    // One 60 Hz game frame on `bones` (the instance's world-space matrices as the stream posed them, rigid), `reset` as 0x454BD0 at a cut (the last
+    // frame's matrices replaced by these, the groups back on the pose and settled 15 frames). Writes the chain bones.
+    void frame(std::span<glm::mat4> bones, bool reset);
+    // 0x45AB00 ChainCloth_ApplyToBones alone: the chain bones of `bones` from the particles as they are.
+    void apply(std::span<glm::mat4> bones) const;
+
+private:
+    void update(std::span<const glm::mat4> cur, float h, int multiplier);
+    std::vector<Group> groups_;
+    std::vector<std::pair<int32_t, glm::vec3>> rigid_;
+    std::vector<glm::mat4> prev_; // the instance's last-frame matrices (+0x94)
+};
+// The chain cloth of `object` on `skeleton` (its render model's, actorScene) in its default mode: its render model's chain groups, the mode's
+// parameter sets per group (the others stay rigid), each group's shapes from its set's shape lists (0x459730: radii verbatim, ends on bones or
+// HInfo markers); empty when +0x94 is null or no group is active.
+ChainCloth actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton);
+// One actor's cloth on its world-space stream pose: Lara's hair as in play (HairSim, `sim`), every other actor's tru.exe's chain cloth (`chain`).
+// Reset as 0x454BD0 CinematicHandlerImpl::PoseInstance does: while the decoded frame is 1 and once per cut (Player::clothResetFrame), and when
+// fresh (a restarted track).
 struct ActorCloth {
     anim::HairSim sim;
+    ChainCloth chain;
     double time = 0;
     bool fresh = true;
     int consumedReset = -1; // the cut frame this track's reset already ran for (the exe disarms +0x3C)
-    // Replaces the chain bones of `bones` (world space) after `step` seconds of stream time; no-op when `sim` is empty.
+    // Replaces the chain bones of `bones` (world space, as the stream posed them) after `step` seconds of stream time: one game frame per 1/60 s
+    // on this pose (none: the cloth as it is); no-op without cloth.
     void pose(std::span<glm::mat4> bones, double step, const Player& player);
 };
 

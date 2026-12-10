@@ -927,32 +927,22 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   co_amelia_temp; null in co_alister, zip, co_divercaptain — matching the runtime split. Affected streams (ours drew these
   characters' hair, dresses and rags rigid until the fix): 010 060 070 120 150 160 170 245 270 280 300 310 320 330 340 342 343.
 - [O static] The +0x94 cloth data (0x45CAE0 ChainCloth_SetMode, 0x459730 ChainClothGroup_BuildCollisionShapes, 0x458DB0
-  ChainCloth_UpdateCollisionShapes): u32 default mode (0 in every object), f32 +4 / +8 [U] (5000 / 20000), modes (+0xC, count
+  ChainCloth_UpdateCollisionShapes): u32 default mode (0 in every object), f32 +4 / +8 the scheduler's near / far distance
+  (5000 / 20000, 0x45C850), modes (+0xC, count
   +0x10: {u32 count, u32* parameter-set indices}), parameter sets (+0x14, count +0x18, 0x34 bytes: f32 gravity m/s², damping,
-  u32 [2] velocity iterations, [3] position iterations, [4] [U], [5] substeps per update (group +0x30 / +0x34 / +0x38 / +0x3C),
+  u32 [2] velocity iterations, [3] position iterations, [4] [U] (never read), [5] substeps per update (group +0x30 / +0x34 / +0x38 / +0x3C),
   f32 [6] wind scale (0x45D680 ChainCloth_Update multiplies Wind_GetAtPoint by it), f32 [7] drive (> 0: the
-  group is pulled to its animated target), u32 [8] bone write mode [U], u32 group count, u8* chain groups, u32 shape-list
+  group is pulled to its animated target), u32 [8] bone write mode (0x45AB00), u32 group count, u8* chain groups, u32 shape-list
   count, u32* shape lists), shape lists (+0x1C, count +0x20: {u32 count, 0x14-byte shapes: u8 kind 0 sphere / 1 capsule,
   u8 +4 collide against particles (0, 0x45ED20) or links (1, 0x45F600), two ends u8 kind + u16 index at +8 / +0xC (1 bone
   origin, 2 HInfo marker found by its +6 id through 0x46D7D0 Model_FindHInfoMarkerById), f32 +0x10 radius, copied as is: no
   clamp}). Groups outside the mode's sets are not simulated. Lara's mode 0 is the set
   pair game::laraHair uses; amanda: mode 0 = set 0 {9.8, damping 0.2, iterations 4 / 3, substeps 3, wind 0.3, drive 0.15,
   groups 0 2 1}, shapes: sphere on head marker 1, capsule head 17 → neck 16, capsule head marker 4 → 17.
-- **Fix** (`cine::actorCloth`, `cine::ActorCloth`, src/cine/Cine.cpp): every actor except the player gets its object's cloth in
-  the default mode (Lara keeps game::laraHair), stepped on the stream pose at 60 Hz like her hair; ends on markers use
-  `anim::HairCapsule::offsetA` / `offsetB`. Test `CineReal.ActorClothSwingsLikeTheExe` (270, frames 72–3210, amanda): per-bone
-  maximum median 39.5 units (exe 41.1), largest 154.8 (135.3), resting offset in the median frame 9.8 (11.3; Step 2: 6.4).
-  A free chain is not frame-for-frame comparable with the exe's (other solver, below).
-- [O static] 0x45FAB0 Cloth_SolveSubstep, run [5] × (1, or 2 after a long step) times per update by 0x4601C0 with
-  s = h / substeps frames: velocity ×= (1 − damping)^s; velocity.z += gravity·s; velocity += invMass · wind · s; links as
-  velocity ropes (active within 0.2 of their length, bias −(length − rest)·(1 − 0.9^s)/s, warm-started, pull only) plus
-  velocity += (target − position)·drive·(1 − 0.9^s)/s, [2] velocity passes (links, then collision impulses); position +=
-  velocity·s; [3] position passes (stretched links projected back, invMass-weighted; collisions 0x45E7F0). 0.9 = 1 − group
-  +0x2C (0.1, 0x4591C0). Ours maps this onto the 60 Hz Verlet chain (`anim::HairSim`, 16 projections): damping
-  1 − (1 − d)^0.5 per tick, drive [5]²·drive·(1 − 0.9^(0.5/[5])) per tick (the same velocity change per update), capsule radii
-  as decoded (`anim::HairParams::clampBody` false; Lara's hand-made capsules keep the clamp). [O runtime] Wine, 270, every
-  0x45D680 call after Wind_GetAtPoint (26 398 updates of Lara, amanda, Natla, the doppelganger): wind is exactly 0, step 0.5
-  frame; no unit of the cloth streams has wind records, so there is no wind to apply.
+- **Fix** (`cine::actorCloth`, `cine::ChainCloth`, `cine::ActorCloth`): every actor except the player gets its object's cloth in
+  the default mode, run by a port of the exe's own solver (next section); Lara keeps game::laraHair. [O runtime] Wine, 270,
+  every 0x45D680 call after Wind_GetAtPoint (26 398 updates of Lara, amanda, Natla, the doppelganger): wind is exactly 0, step
+  0.5 frame; no unit of the cloth streams has wind records, so there is no wind to apply.
 - [O runtime] **Cloth resets at cuts.** 0x457100 CinematicHandlerImpl::DecodeFrames arms every track's +0x3C = decoded frame
   + 1 when 0x453CE0 CinePlayer_IsCutAhead is true (the test that holds the camera, +0xDC); 0x456580 sets −1. 0x454BD0 after
   posing resets the cloth while `0 < +0x3C ≤ decoded frame` or the decoded frame is 1, then sets −1: 0x45BAA0 puts the
@@ -962,19 +952,49 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   frame is one less; amanda right after the reset at 655 hangs 11.0 units off the rigid bones (held pose: 11.31). There is no
   reset on a root jump: Natla's root moves 1 000–1 400 units within frames 2212–2214 without a cut and her cloth whips
   (bone 196: 18.8 → 225.5 → 4.2 units off). Ours (`cine::Player::clothResetFrame`, `cine::ActorCloth::pose`) arms and resets
-  the same way, then settles 30 ticks of 60 Hz on the pose (amanda after 655: 9.8); the earlier root-jump rule is gone.
-  Test `CineReal.ActorClothResetsAtTheExesCutFrames`.
-- Open [U]: the exe's solver itself (velocity ropes with 0.1 bias and few passes, per-particle invMass 1/(1 − strand
-  index/(2·group u16 +0x10)), collision impulses 0x45ED20 / 0x45F600 / 0x45E7F0, the drive target particle +0x20 whose writer
-  is not found) and its bone writer 0x45AB00 ChainCloth_ApplyToBones (three write modes, set [8]) are not ported. Seen in
-  Wine: amanda's tail bones sit up to 20 % beyond their bind length from their parents (51.5 vs 42.8), and Natla's bone 196
-  hangs 18.8 units off its rigid place at rest while ours stays on it (0.0) — ours hangs the same chain particles but writes
-  bones as our hair does.
+  the same way (the settle: next section); the earlier root-jump rule is gone. Test `CineReal.ActorClothResetsAtTheExesCutFrames`.
 - [O data + runtime] 242_val_traps animates Lara with 98 bones exported against another rig (stream 71 = skeleton 72,
   72–90 = 77–95, 91 = 97, 92–96 = 102–106, 97 ≈ 113), so her left arm is torn in that stream. The exe poses those 98 bones
   index-for-index exactly as ours (table above), so the original shows the same torn arm: the stream's data, not a port bug.
 - Open [U]: the first PoseInstance of a stream started by `play` (270: frame position 71.9, the clock ran during the load) is
   up to 14.5 units off ours; every later frame matches. The capture keeps that frame (decoded, `"compare": false`).
+
+### Characters: tru.exe's chain cloth solver
+
+`cine::ChainCloth` (src/cine/ChainCloth.cpp) ports it for the stream's actors (not Lara: game::laraHair). [O static] unless noted.
+
+- **Order in a 60 Hz game frame** (GAMELOOP_Process 0x5DFBE0): 0x45C850 the distance scheduler, the stream poses every bone
+  rigidly (0x454BD0, resets at cuts), 0x45D680 ChainCloth_Update (targets, collision shapes 0x458DB0, then 0x4601C0 runs
+  0x45FAB0 Cloth_SolveSubstep [5] × multiplier times with s = h / [5], h = 0.5), then 0x45C820 → 0x45AB00
+  ChainCloth_ApplyToBones writes the chain bones. The long-step doubling of the substeps never fires at 60 Hz.
+- **Scheduler 0x45C850: no effect on stream actors.** It ranks the cloth instances by the distance of their position (+0x20,
+  which 0x455104 PoseInstance sets to bone 0 every frame; the player's is Lara's bone 0, as `CineView::playerLook`): nearer
+  than object +0x94 +4 (5000) always, beyond +8 (20000) never, between by a per-instance budget, and clears +0x3C on the rest.
+  0x45D680 takes the frozen path (0x459230) only when +0x3C is clear and instance +0x14 lacks bit 0x200000, which 0x4561C0
+  Cinematic_IntroduceActors sets on every actor. [O runtime] Wine, 270: Natla stays 2 146–10 167 units from Lara (median 2 906),
+  so her +0x3C is clear on about 1 240 of 6 400 updates, and every one of them still simulated (the hook sits past the gate;
+  flags 0x00314200). Ours simulates every actor every game frame.
+- **Particles and links** (0x45D0D0 → 0x459660): per group strands of length L (u16 +0x10); invMass 1/(1 − depth / (2L)), 0
+  when pinned (depth 0, placed each update on the weighted influences 0x458AF0); links carry mass 1 / (invMass a + invMass b) and
+  a warm-started impulse that only 0x459660 clears: a reset keeps it (0x45BAA0 writes only particle position and velocity).
+  Drive target: the particle's bone parent · pivot on this frame's pose (written inline in 0x45D680).
+- **Substep 0x45FAB0**: velocity ×= (1 − damping)^s, gravity ((−g · 100 · 3.1605) / 30) / 30 per frame², drive pull
+  (target − position) · drive · k with k = (1 − 0.9^s) / s; [2] velocity passes of clamped link impulses (active within 0.2 of
+  the rest length, bias −(length − rest) · k) and collision impulses (0x45ED20 per particle: spheres / capsules with margin
+  (r + 2)²; 0x45F600 per link: closest points of segments, the full change on both ends); position += velocity · s; [3]
+  position passes that only shorten stretched links, invMass-weighted, then push particles out of shapes (0x45E7F0).
+  Planes (shape kinds 2 / 3) are not ported: no cutscene actor uses them.
+- **Bone writer 0x45AB00**, set [8]: mode 0 places the bone at its particle, keeping its rotation; mode 1 (Natla) turns the bone
+  by the rotation fitted from the bind directions of its links to the current ones (Σ bind ⊗ now, 0x49D720), mode 2 (amanda,
+  the doppelganger) swings each bone from its predecessor's direction to its own (0x49DA10) on top of the predecessor's
+  rotation; a tip copies its predecessor. A reset (0x454BD0 at a cut, or the first frame) copies the matrices over the last
+  frame's, puts the particles on parent · pivot, runs 0x45CA90 (15 frames of [5] substeps at h 1) and then the frame's own update.
+- [O runtime] **Against the exe** (test `CineReal.ActorClothMatchesTheExePerBone`, tests/data/cine/wine_cloth_270_shp_escape.json
+  from `cine_bones_capture.py clothdata`: 6 400 game frames of 270, replayed at the exe's own frame positions; a prePose record
+  holds the matrices of two frames before). Median distance of each chain bone from the rigid pose, ours vs exe, worst bone:
+  amanda 0.01 units (old Verlet chain: 24.8), Natla 0.04 (0.24; bone 196 20.9 vs 20.9), the doppelganger 0.02 (3.6). Link
+  length over rigid length, worst median: 0.003 (old 4.16), 0.0001, 0.002. Every bone right after each of the 27 resets: worst
+  0.91 / 0.23 / 1.73 units (the first frame's matrices before the intro differ [U]; old 44.3 / 2.5 / 8.1).
 
 ### Frame captures of any stream (CineWineRef23)
 

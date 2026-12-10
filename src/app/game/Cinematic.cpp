@@ -407,7 +407,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (a.inst->intro == -1) {
             if (!v.world.anims().hair.particles.empty()) cloth[i].sim = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
         } else if (a.skeleton && !a.object.empty()) {
-            if (auto bytes = v.bigfile.read("pc-w\\" + a.object + ".drm")) cloth[i].sim = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
+            if (auto bytes = v.bigfile.read("pc-w\\" + a.object + ".drm")) cloth[i].chain = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
         }
     }
 
