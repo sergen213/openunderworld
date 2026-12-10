@@ -74,6 +74,10 @@ bool pointsInView(std::span<const glm::vec3> corners, const glm::mat4& viewProj)
     return true;
 }
 
+// Near clip plane of every cutscene view (the stream camera and the camera monitor): tru.exe builds 16 for every scene it draws
+// [O Wine, CineWineRef23: 001_pro_corridor and 080_tha_yacht projections, menu and play too]; ours used 2.
+constexpr float kCinematicNearPlane = 16.0f;
+
 // A unit camera record (formats::Unit::cameraRecords) as a camera: rows x (right), y (up), z (the look), position [I: row 2 is the look as
 // the game camera's matrix, World.cpp camX], moved by the unit's offset; `fieldOfViewDegrees` vertical (camera +0x20, as the cutscene camera
 // stores it after 0x455910's conversion) [I].
@@ -84,7 +88,7 @@ render::Camera recordCamera(const std::array<float, 16>& r, glm::vec3 offset, fl
     c.yaw = std::atan2(look.y, look.x), c.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
     c.up = glm::normalize(glm::vec3(r[4], r[5], r[6]));
     c.verticalFovDeg = fieldOfViewDegrees;
-    c.nearZ = 2.0f;
+    c.nearZ = kCinematicNearPlane;
     return c;
 }
 
@@ -661,7 +665,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         cam.lookAt(pose.position + pose.forward);
         cam.up = pose.up;
         cam.verticalFovDeg = glm::degrees(pose.verticalFov(hgt > 0 ? float(w) / float(hgt) : 1.0f));
-        cam.nearZ = 2.0f;
+        cam.nearZ = kCinematicNearPlane;
         cam.farZ = v.farZ;
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx)
@@ -775,11 +779,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
-        if (frameDump) // the frame's clocks, water and upscaler (tests game_cine_water_clock, game_cine_upscaler_as_play)
+        if (frameDump) // the frame's clocks, water, upscaler and near plane (tests game_cine_water_clock, game_cine_frame_settings)
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
                                {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
-                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}});
+                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ}});
         sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);

@@ -32,7 +32,7 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 | 2 | Missing environment | several (260_ship_intro opening shot, others to be listed) | investigating (CineEnvironment23) |
 | 3 | Character glitches | to be listed | investigating (CineCharacters23) |
 | 4 | Camera projection / framing | all, if wrong | checking against Wine (CineWineRef23) |
-| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | **fixed** (atmosphere with #1; upscaler next commit), test `game_cine_upscaler_as_play` |
+| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | **fixed** (atmosphere with #1; upscaler next commit), test `game_cine_frame_settings` |
 
 ### 1. Static water — fixed
 
@@ -70,10 +70,14 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   ours poses the rest on their parents at the bind offset (`cine::Player::bones`). To check against 0x454BD0 and a Wine capture of all bones.
 - To check: outfit skeletons vs lara.drm's bone order, palette limits, stale skin buffers, root motion, a frame of pose lag.
 
-### 4. Camera — open
+### 4. Camera — projection matches; near plane fixed
 
-- [O, CineValidate22] The stream's FOV value matches. [U] Whether tru.exe treats it as horizontal (ours derives the vertical FOV from it and
-  the window aspect) — to measure from tru.exe's projection under Wine.
+- [O, CineValidate22] The stream's FOV value matches.
+- [O Wine, CineWineRef23: tru.exe's projection logged per frame, 001_pro_corridor and 080_tha_yacht at 1280x720] Channel 9 is the horizontal
+  FOV, made vertical as 2 atan(tan(ch9 / 2) / aspect), aspect 17778 / 10000: ours uses the same formula (vertical FOV within 6e-6 rad);
+  images line up at scale 1.000. Near plane: tru.exe 16 in every scene, ours 2 in cutscenes -> now 16 (`kCinematicNearPlane`, test
+  `game_cine_frame_settings`; near 2 vs 16 on 12 frames of 001 / 080: SSIM >= 0.990, worst 080 f450). Far plane: 080 189 633 in both [O]; 001's far plane moves
+  on frames 39-70 in tru.exe [U cause]. Play's near plane (5 in ours, 16 in tru.exe) is outside this cutscene work.
 
 ### 5. Graphics settings not passed to cutscenes
 
@@ -87,3 +91,11 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 
 - The cutscene uses the player's water quality (Original or Enhanced preset), as play does; the Original preset still gives Original water.
 - The inspector's hold and the pause give no world ticks, so the water holds with the stream (tru.exe's pause, game mode 6, freezes the world).
+
+## Original reference frames (Wine)
+
+- `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (CineWineRef23) plays any stream in tru.exe under Wine (level jump, then
+  0x4ADB50 Cinematic_Play inside the main loop, one stream frame per update via flag 0xE7F0A4 bit 2) and logs camera + projection per frame.
+- [O] The first screenshot grabber (X window grab) sometimes returned an older frame: 080 PNGs at 100 / 557 / 1000 do not match the logged
+  camera (which matches ours to 1e-7). Those PNGs are void; captures are being redone through the compositor. Until then only the logged
+  numbers (camera, projection) count as evidence.

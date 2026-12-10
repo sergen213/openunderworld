@@ -740,15 +740,16 @@ if(OU_BUILD_TESTS)
     n=$(tail -c 57600 "$out/f-680.ppm" | od -An -tx1 -v -w3 | sort | uniq -c | sort -rn | awk 'NR == 1 { print $1 }')
     echo "275_hel_explosion frame 680: the most common colour covers $n of 19200 pixels"; rm -rf "$out"; [ "$n" -lt 9600 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_camera_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
-  # The play upscaler reaches cutscene frames (--upscaler fsr): up to 0.71 cutscenes dropped it and drew at native resolution.
-  add_test(NAME game_cine_upscaler_as_play COMMAND sh -c [=[
+  # Cutscene frame settings: the play upscaler reaches cutscene frames (--upscaler fsr; up to 0.71 they dropped it and drew at native
+  # resolution) and the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2).
+  add_test(NAME game_cine_frame_settings COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
     out=$(mktemp -d)
     "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --upscaler fsr --cine 080_tha_yacht --render-hz 30 --frames 5 \
       --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
-    n=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); rm -rf "$out"
-    echo "$n frame records with the fsr upscaler"; [ "$n" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
-  set_tests_properties(game_cine_upscaler_as_play PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+    fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json"); rm -rf "$out"
+    echo "$fsr frame records with the fsr upscaler, $near with near plane 16"; [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_frame_settings PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Cutscene weather (docs/formats/CINEMATICS.md "Missing environment"): tru.exe runs its weather under streams (0x5DFBE0 ->
   # 0x547220 -> 0x546FC0 Weather_Process); 260_ship_intro's script sets rain 50% and the original shows rain in every outdoor shot.
   # Up to 0.71 cutscenes neither ticked nor drew it. Fails when no rain drop falls in the first 4 s. 77 = skipped (no OU_GAME_DIR or display).

@@ -10,6 +10,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 - Fixed: cutscene shots filmed from a neighbouring area no longer show an empty void. The cutscene drew the world as seen from the area the cutscene belongs to, so when the camera moved into the next area (Lara falling through the ice in the Arctic Sea cutscene) that area was cut away. Cutscenes now draw from the area under the camera, as the original does.
 - Fixed: water moves in cutscenes. Every cutscene drew the sea, rivers and pools frozen (its frames never got the game's clocks or water volumes), and with Enhanced water it drew the Original water instead. Cutscene frames now take the world's water, waves and clocks from the same code as play, so the sea keeps its swell, Enhanced water shows in cutscenes, and the water carries on from play.
 - Fixed: cutscenes use the same upscaler (FSR, its quality and sharpening) as play. They dropped it and rendered at full resolution, heavier and sharper than the game around them. Frame generation stays off in cutscenes.
+- Changed: the cutscene camera's near clip plane is 16 units, as the original builds it (was 2); measured from the original's projection under Wine.
 - New (debug): `--cine-frames F,F,...` writes the listed cutscene frames as screenshots (with `--screenshot`), `--cine-dump` records each frame's clocks and water, and `tools/cine-compare.py` compares two frames (SSIM, difference, side by side) for original-vs-ours checks.
 
 ## [0.71.0] - 2026-12-10
