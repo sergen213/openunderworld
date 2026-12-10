@@ -6,6 +6,7 @@
 #include "cdc/Cdc.hpp"
 #include "locale/Locale.hpp"
 #include "scene/Assets.hpp"
+#include "anim/Anim.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -226,5 +227,28 @@ std::string introCinematic(const cdc::Drm& unit, uint32_t scriptId);
 // rigs), as does an effect proxy (oflags formats::kObjectNoInstanceDraw: co_fx_*, no meshes). Throws when the object
 // DRM is missing or broken.
 scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& object, uint32_t bones);
+
+// ---- actor chain cloth (docs/formats/CINEMATICS.md "Characters: every bone against tru.exe (Wine)") --------------------------------------------
+// 0x5BA810 INSTANCE_InitFromObject gives an instance a chain cloth (0x45D0D0 ChainCloth_Construct) when its object base +0x94 is set; 0x45C820
+// ChainCloth_UpdateAllInstances steps it every frame, cutscene actors included [O-runtime: amanda's tail bones leave parent * pivot by up to 79 units
+// in 270_shp_escape]. The +0x94 data [O: 0x45CAE0 ChainCloth_SetMode, 0x459730 ChainClothGroup_BuildCollisionShapes]:
+//   +0x00 u32 default mode; +0x04, +0x08 f32 [U] (5000 / 20000); +0x0C modes, +0x10 count: {u32 count, u32* parameter sets};
+//   +0x14 parameter sets, +0x18 count, 0x34 bytes: f32 gravity (m/s^2), damping, [2..5] u32 [U], f32 [6] wind scale (no wind here), drive (pull to the animated pose),
+//         u32 [8] [U], u32 group count, u8* chain groups, u32 shape-list count, u32* shape lists;
+//   +0x1C shape lists, +0x20 count: {u32 count, 0x14-byte shapes: u8 kind (0 sphere, 1 capsule), u8 +4 [U], u8 +8 / u16 +0xA end A,
+//         u8 +0xC / u16 +0xE end B (reference kind 1 bone, 2 marker), f32 +0x10 radius}.
+// The chain cloth of `object` on `skeleton` (its render model's, actorScene) in its default mode: the mode's parameter sets per chain group,
+// groups outside them stay rigid, its shapes as collision capsules (ends on bones or HInfo markers); empty when +0x94 is null or no group is active.
+anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton);
+// One actor's cloth stepped on its world-space stream pose at 60 Hz (as Lara's hair in play). Reset when fresh (the exe resets at handler frame 1,
+// 0x454BD0 CinematicHandlerImpl::PoseInstance) and when the root jumps more than 200 units between frames [I, ours: shot cuts].
+struct ActorCloth {
+    anim::HairSim sim;
+    double time = 0;
+    bool fresh = true;
+    glm::vec3 root{0};
+    // Replaces the chain bones of `bones` (world space) after `step` seconds of stream time; no-op when `sim` is empty.
+    void pose(std::span<glm::mat4> bones, double step);
+};
 
 } // namespace ou::cine

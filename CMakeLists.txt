@@ -528,7 +528,7 @@ endif()
 
 # ---- ou_cine: in-engine cutscene streams (cinstream .mul), camera/actor playback (docs/formats/CINEMATICS.md) ----
 add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/Dump.cpp src/cine/Inventory.cpp)
-target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
+target_link_libraries(ou_cine PUBLIC ou_script ou_locale ou_physics glm::glm)
 if(OU_BUILD_TESTS)
   # + the cutscene inspector (app/game/CineInspect.cpp, ou-game F9): its keys on a synthetic stream (SDL for the event struct only)
   add_executable(ou_cine_tests tests/test_cine.cpp src/app/game/CineInspect.cpp)

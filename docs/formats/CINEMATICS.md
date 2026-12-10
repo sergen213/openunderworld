@@ -761,19 +761,35 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   `lara` (0, 7.40, 0.99)); the 242 and 270 captures (reached by `wmem goto` from the prologue) show `lara_casual`, the capture
   JSON names it (`laraOutfit`).
 - [O runtime] **The exe simulates the chain cloth of every character whose object has cloth data, not only Lara's.** In the
-  0x454C73 records of 270_shp_escape (527 sampled frames) the bones past the stream count sit off parent · pivot: amanda 49 of
-  50 (106–155, coat and hair; per-bone maximum median 39.5 units, up to 78.7), co_doppelganger 32 of 38 (ponytail, 11.2),
-  co_natla 2 of 3 (18.2), Lara 32 of 40 (hair, 12.1); in 030_med_yacht co_alister's 93–125 stay exactly at parent · pivot
-  (every sampled frame). [O static] 0x5BA810 INSTANCE_InitFromObject constructs a chain cloth (0x45D0D0 ChainCloth_Construct,
-  attribute 0xE) only when the object base's +0x94 cloth data is set; 0x45C820 ChainCloth_UpdateAllInstances then runs it every
-  frame for every instance with attribute 0xE, cutscene or not. Object base +0x94 (relocated pointer): set in lara, lara_wetsuit_warm, amanda,
-  co_amanda, co_doppelganger, co_natla, alister, winston, co_yeti_thrallc, co_amelia_temp; null in co_alister, zip,
-  co_divercaptain — matching the runtime split. Ours simulates Lara's hair only (`anim::HairSim`, app/game/Cinematic.cpp), so
-  in 17 streams (010 060 070 120 150 160 170 245 270 280 300 310 320 330 340 342 343) those characters' coats, dresses,
-  ponytails and rags stay rigid at their bind shape around the attach bone [verified for amanda / co_doppelganger / co_natla].
+  0x454C73 records of 270_shp_escape the bones past the stream count sit off parent · pivot: amanda 49 of 50 (106–155, her
+  hair: chain root 103 hangs from the head 17; frames 72–3210: per-bone maximum median 41.1 units, largest 135.3, mean 11.3 in
+  the median frame), co_doppelganger 32 of 38 (ponytail), co_natla 2 of 3, Lara 32 of 40 (hair); in 030_med_yacht co_alister's
+  93–125 stay exactly at parent · pivot (every sampled frame). [O static] 0x5BA810 INSTANCE_InitFromObject constructs a chain
+  cloth (0x45D0D0 ChainCloth_Construct, attribute 0xE) only when the object base's +0x94 cloth data is set; 0x45C820
+  ChainCloth_UpdateAllInstances then runs it every frame for every instance with attribute 0xE, cutscene or not. Object base
+  +0x94: set in lara, lara_wetsuit_warm, amanda, co_amanda, co_doppelganger, co_natla, alister, winston, co_yeti_thrallc,
+  co_amelia_temp; null in co_alister, zip, co_divercaptain — matching the runtime split. Affected streams (ours drew these
+  characters' hair, dresses and rags rigid until the fix): 010 060 070 120 150 160 170 245 270 280 300 310 320 330 340 342 343.
+- [O static] The +0x94 cloth data (0x45CAE0 ChainCloth_SetMode, 0x459730 ChainClothGroup_BuildCollisionShapes, 0x458DB0
+  ChainCloth_UpdateCollisionShapes): u32 default mode (0 in every object), f32 +4 / +8 [U] (5000 / 20000), modes (+0xC, count
+  +0x10: {u32 count, u32* parameter-set indices}), parameter sets (+0x14, count +0x18, 0x34 bytes: f32 gravity m/s², damping,
+  u32 [2..5] [U], f32 [6] wind scale (0x45D680 ChainCloth_Update multiplies Wind_GetAtPoint by it), f32 [7] drive (> 0: the
+  group is pulled to its animated target), u32 [8] bone write mode [U], u32 group count, u8* chain groups, u32 shape-list
+  count, u32* shape lists), shape lists (+0x1C, count +0x20: {u32 count, 0x14-byte shapes: u8 kind 0 sphere / 1 capsule,
+  u8 +4 [U], two ends u8 kind + u16 index at +8 / +0xC (1 bone origin, 2 HInfo marker found by its +6 id through 0x46D7D0
+  Model_FindHInfoMarkerById), f32 +0x10 radius}). Groups outside the mode's sets are not simulated. Lara's mode 0 is the set
+  pair game::laraHair uses; amanda: mode 0 = set 0 {9.8, damping 0.2, wind 0.3, drive 0.15, groups 0 2 1}, shapes: sphere on
+  head marker 1, capsule head 17 → neck 16, capsule head marker 4 → 17.
+- **Fix** (`cine::actorCloth`, `cine::ActorCloth`, src/cine/Cine.cpp): every actor except the player gets its object's cloth in
+  the default mode (Lara keeps game::laraHair), stepped on the stream pose at 60 Hz like her hair; ends on markers use
+  `anim::HairCapsule::offsetA` / `offsetB`. Test `CineReal.ActorClothSwingsLikeTheExe` (270, frames 72–3210): amanda's per-bone
+  maximum median 39.7 units (exe 41.1), largest 149.2 (135.3); the resting offset is about half the exe's (6.4 vs 11.3 units in
+  the median frame) [I: the level wind (set [6]) is not simulated in cutscenes; drive and damping per 30 Hz frame are
+  inferred]. A free chain is not frame-for-frame comparable with the exe's (solver order, substeps [U]).
 - [O static] 0x454BD0 also resets a cloth instance's simulation (copies the matrices to the previous-frame buffer +0x94,
   0x45CC70 ChainCloth_ResetActiveGroups, 0x45CA90 ChainCloth_SimulateImmediate) when the track's frame +0x3C (> 0) is reached
-  or on the stream's frame 1; ours resets the hair on the first frame and on a root jump > 200 units [I].
+  or on the stream's frame 1; who sets +0x3C (initialised to −1 in 0x456580) is [U]. Ours resets every actor's cloth on the
+  first frame and on a root jump > 200 units [I: shot cuts].
 - [O data + runtime] 242_val_traps animates Lara with 98 bones exported against another rig (stream 71 = skeleton 72,
   72–90 = 77–95, 91 = 97, 92–96 = 102–106, 97 ≈ 113), so her left arm is torn in that stream. The exe poses those 98 bones
   index-for-index exactly as ours (table above), so the original shows the same torn arm: the stream's data, not a port bug.

@@ -375,9 +375,17 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     if (sc.environment.valid) sc.environment.lights.insert(sc.environment.lights.begin(), lights.begin(), lights.end());
     else lights.clear();
 
-    // Lara's hair (render-model cloth chains) simulated on the stream's pose, as in play (World::updatePose).
-    anim::HairSim hair;
-    if (!v.world.anims().hair.particles.empty()) hair = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
+    // Chain cloth per actor, simulated on the stream's pose: Lara's hair as in play (World::updatePose), every other actor's from its object
+    // (cine::actorCloth: amanda's, Natla's and the doppelganger's hair, Amelia's dress, ...).
+    std::vector<cine::ActorCloth> cloth(actors.size());
+    for (size_t i = 0; i < actors.size(); ++i) {
+        const auto& a = actors[i];
+        if (a.inst->intro == -1) {
+            if (!v.world.anims().hair.particles.empty()) cloth[i].sim = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
+        } else if (a.skeleton && !a.object.empty()) {
+            if (auto bytes = v.bigfile.read("pc-w\\" + a.object + ".drm")) cloth[i].sim = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
+        }
+    }
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
@@ -477,9 +485,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     CineResult r;
     locale::SubtitleTicker ticker;
     cine::Clock clock;
-    double t = 0, hairTime = 0, fxTime = 0;
-    bool hairFresh = true;
-    glm::vec3 laraRoot(0);
+    double t = 0, fxTime = 0;
     uint64_t last = SDL_GetTicksNS();
     std::vector<std::string> overlay;
     std::vector<scene::Light> posedLights = lights;
@@ -590,7 +596,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         t = clock.seconds();
         if (const auto inspectTiming = inspect.streamTimeOverride(player, dt)) { // held / stepped / sought (silent, the inspector's time) or restarted
             if (voice) v.mixer->stop(voice, 0.1f), voice = 0;
-            if (inspectTiming->restart) clock = {}, ticker = {}, hairFresh = true; // the track plays again after this frame
+            if (inspectTiming->restart) clock = {}, ticker = {}, std::ranges::for_each(cloth, [](auto& c) { c.fresh = true; }); // the track plays again after this frame
             t = inspectTiming->seconds, step = inspectTiming->step;
         }
         const bool more = player.seek(t * cine::kFps);
@@ -613,14 +619,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
-            if (a.inst->intro == -1 && !hair.empty()) { // world-space bones: the hair's model frame is the world
-                const glm::vec3 root(bones[0][3]);
-                // [I] reset when she jumps between shots (the exe resets at frame 1 and at record +0x3C's frame)
-                if (hairFresh || glm::distance(root, laraRoot) > 200.0f) hair.reset(bones, glm::mat4(1.0f)), hairTime = 0;
-                for (hairTime += step; hairTime >= 1.0 / 60; hairTime -= 1.0 / 60) hair.step(bones, glm::mat4(1.0f), 1.0f / 60);
-                hair.apply(bones, glm::mat4(1.0f));
-                hairFresh = false, laraRoot = root;
-            }
+            cloth[size_t(&a - actors.data())].pose(bones, step); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
                 for (size_t k = 0; k < lp.size(); ++k) poseLight(posedLights[a.firstLight + k], lp[k]);
