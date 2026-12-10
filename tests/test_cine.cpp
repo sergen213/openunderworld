@@ -21,6 +21,7 @@
 #include "cine/Cine.hpp"
 #include "cine/Dump.hpp"
 #include "cine/Inventory.hpp"
+#include "cine/Mirror.hpp"
 #include "formats/Formats.hpp"
 #include "app/game/CineInspect.hpp"
 
@@ -1207,4 +1208,58 @@ TEST(CineReal, ActorClothResetsAtTheExesCutFrames) {
     }
     EXPECT_EQ(armed, std::vector<int>(std::begin(kExeClothResetFrames270), std::end(kExeClothResetFrames270)));
     EXPECT_EQ(resets, int(std::size(kExeClothResetFrames270)) - 1);
+}
+
+// The yacht laptop's picture (docs/formats/CINEMATICS.md "Lara's outfit and carried items"): the camera records its monitors film through are
+// left-handed, so tru.exe (0x6D1680 copies the record into the camera matrix) shows the mirror image of a look/up camera.
+TEST(CineReal, LaptopCameraRecordsMirrorThePicture) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* name : {"030_med_yacht", "080_tha_yacht", "110_tha_yachtexit"}) {
+        SCOPED_TRACE(name);
+        const auto h = cine::parseHeader(stream(bf, name));
+        std::string unit = h.unitName;
+        for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+        const auto u = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm")));
+        int monitors = 0;
+        for (const auto& inst : h.instances)
+            for (const auto& in : u.intros)
+                if (in.uniqueId == inst.intro && in.monitor && !in.monitor->mirrorMode && in.monitor->cameraRecord >= 0) {
+                    EXPECT_TRUE(cine::recordMirrorsPicture(u.cameraRecords.at(size_t(in.monitor->cameraRecord))));
+                    ++monitors;
+                }
+        EXPECT_EQ(monitors, 1);
+    }
+    std::array<float, 16> rightHanded{};
+    rightHanded[0] = 1, rightHanded[6] = 1, rightHanded[9] = 1, rightHanded[15] = 1; // right x, up z, look y: right = look x up (the gameplay camera)
+    EXPECT_FALSE(cine::recordMirrorsPicture(rightHanded));
+}
+
+// Mirroring a screen's picture flips u on the screen's vertices only: a vertex the frame also draws is copied, the frame keeps its own.
+TEST(Cine, MonitorPictureMirrorsOnlyTheScreen) {
+    scene::MeshData m;
+    for (const float u : {0.1f, 0.9f, 0.9f, 0.5f}) {
+        scene::Vertex v{};
+        v.uv[0] = u, v.uv[1] = 0.25f;
+        m.vertices.push_back(v);
+    }
+    m.skin.resize(4);
+    m.skin[2].bone[0] = 7;
+    m.indices = {0, 1, 2, 2, 1, 3}; // screen: 0 1 2, frame: 2 1 3 (shares 1 and 2)
+    m.submeshes.resize(2);
+    m.submeshes[0].firstIndex = 0, m.submeshes[0].indexCount = 3;
+    m.submeshes[1].firstIndex = 3, m.submeshes[1].indexCount = 3;
+    m.key = 42;
+    const std::vector<size_t> screen{0};
+    cine::mirrorPictureU(m, screen);
+    ASSERT_EQ(m.vertices.size(), 6u);
+    ASSERT_EQ(m.skin.size(), 6u);
+    EXPECT_FLOAT_EQ(m.vertices[m.indices[0]].uv[0], 0.9f);
+    EXPECT_FLOAT_EQ(m.vertices[m.indices[1]].uv[0], 0.1f);
+    EXPECT_FLOAT_EQ(m.vertices[m.indices[2]].uv[0], 0.1f);
+    EXPECT_EQ(m.skin[m.indices[2]].bone[0], 7);
+    for (int k = 3; k < 6; ++k) EXPECT_EQ(m.indices[size_t(k)], std::vector<uint32_t>({2, 1, 3})[size_t(k - 3)]);
+    EXPECT_FLOAT_EQ(m.vertices[1].uv[0], 0.9f);
+    EXPECT_FLOAT_EQ(m.vertices[3].uv[0], 0.5f);
+    EXPECT_EQ(m.key, 0u);
 }

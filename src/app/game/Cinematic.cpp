@@ -296,6 +296,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // where the stream poses the call partners (zip, co_alister) far above the yacht.
     std::optional<render::Camera> monitorCamera;
     size_t monitorOwner = SIZE_MAX;
+    bool monitorMirrored = false; // its camera record is left-handed (cine::recordMirrorsPicture)
     std::string loggedCarried = "-"; // the weapons Lara carries the scene log last named
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
@@ -330,7 +331,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (std::any_of(u.intros.begin(), u.intros.end(), [&](const auto& x) { return &x == in; }) && in->monitor->cameraRecord >= 0 &&
                     size_t(in->monitor->cameraRecord) < u.cameraRecords.size())
                     monitorCamera = recordCamera(u.cameraRecords[size_t(in->monitor->cameraRecord)], off, in->monitor->fieldOfViewDegrees),
-                    monitorOwner = actors.size();
+                    monitorMirrored = cine::recordMirrorsPicture(u.cameraRecords[size_t(in->monitor->cameraRecord)]), monitorOwner = actors.size();
         if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
             std::fprintf(stderr, "ou-game: cinematic %s: intro %d (%s) has no model\n", name.c_str(), inst.intro, obj->second.c_str());
             continue;
@@ -354,17 +355,24 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (shaderIds.insert(c.hash).second) sc.shaders.push_back(std::move(c));
         actors.push_back(std::move(a));
     }
-    // The mirror surface's / camera monitor's instance samplers (source 2) read the monitor view.
+    // The mirror surface's / camera monitor's instance samplers (source 2) read the monitor view. A camera monitor's picture is mirrored as
+    // tru.exe films it (cine::recordMirrorsPicture): its screen submeshes take u -> 1 - u.
     if (mirror || monitorCamera)
         for (const auto& a : actors)
             if (mirror ? a.inst->intro == mirror->mirrorSurfaceIntro : size_t(&a - actors.data()) == monitorOwner)
-                for (const size_t i : a.meshes)
+                for (const size_t i : a.meshes) {
+                    std::vector<size_t> picture;
                     for (auto& sm : sc.meshes[i].submeshes)
                         for (const auto& m : sc.materials)
                             if (m.id == sm.materialId)
                                 for (const auto& sp : m.samplers)
-                                    if (sp.source == 2 && sp.cls >= 1 && sp.cls <= std::size(sm.instanceTextures))
+                                    if (sp.source == 2 && sp.cls >= 1 && sp.cls <= std::size(sm.instanceTextures)) {
                                         sm.instanceTextures[sp.cls - 1] = render::kMonitorViewTexture;
+                                        if (picture.empty() || picture.back() != size_t(&sm - sc.meshes[i].submeshes.data()))
+                                            picture.push_back(size_t(&sm - sc.meshes[i].submeshes.data()));
+                                    }
+                    if (!mirror && monitorMirrored && !picture.empty()) cine::mirrorPictureU(sc.meshes[i], picture);
+                }
     // Pointers into sc.skeletons only now that it no longer grows.
     std::set<uint32_t> rowMaterials;
     for (const auto& m : sc.materials)

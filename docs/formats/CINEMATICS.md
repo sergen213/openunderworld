@@ -724,6 +724,12 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   chapter of the stream's unit (it took the prologue's: a shotgun in 080). Open [U]: the gear (grapple, PDA, lighter, light, belt and
   gauntlet objects, diving gear) has no model in ours outside its outfit draw groups, in cutscenes and in play (080's grapple at her hip).
   0xE03 vs ours 0xE01 in 080 / 260 (group 2) shows nothing: the jungle outfits have no group-2 primgroup.
+- Camera monitors [O static, O data, O Wine]: 0x6D1680 copies the unit camera record into the monitor camera's matrix unchanged; every
+  record is left-handed (row 0 = row 1 (up) x row 2 (look); the play camera's row 0 is look x up), so the laptop's picture is the mirror
+  image of a camera built from look and up, as ours built it (030 f1759: the hooded figure stands left of Zip in tru.exe, right in ours).
+  `cine::recordMirrorsPicture` tells the handedness; `cine::mirrorPictureU` flips u on the screen submeshes (copying vertices the frame
+  shares). The laptop shader's scrolling noise reads the same u and is mirrored too [I: not visible]. Tests
+  `CineReal.LaptopCameraRecordsMirrorThePicture`, `Cine.MonitorPictureMirrorsOnlyTheScreen`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
