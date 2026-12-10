@@ -364,8 +364,10 @@ void poseLight(scene::Light& l, bool templateShadow, const LightPose& p) {
         l.position[i] = p.on ? p.matrix[3][i] : 1e9f;
         l.color[i] = p.on ? p.colour[i] * p.intensity : 0.0f;
     }
+    // Rows 0-2 of the light's matrix: light-space X, Y and the direction (the shadow map's view, 0x50B910 PCRenderLight_BuildRegisters).
     const glm::vec3 dir = glm::normalize(glm::vec3(p.matrix[2]));
-    for (int i = 0; i < 3; ++i) l.direction[i] = dir[i];
+    const glm::vec3 ax = glm::normalize(glm::vec3(p.matrix[0])), ay = glm::normalize(glm::vec3(p.matrix[1]));
+    for (int i = 0; i < 3; ++i) l.direction[i] = dir[i], l.axes[0][i] = ax[i], l.axes[1][i] = ay[i];
     l.coneInner = p.coneInner, l.coneOuter = p.coneOuter;
     l.mask = p.mask; // reaches the receivers (MeshData::lightMask) it shares a bit with
     l.shadow = templateShadow && p.shadowMaskOn;

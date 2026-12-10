@@ -30,7 +30,7 @@ const char* kPrelude = R"(#version 450
 #define OU_SAMPLER(n) layout(binding = n)
 #define OU_DFDY_SIGN -1.0
 #endif
-OU_UBO(0, 0, 0) uniform OuFrame { vec4 vs[256]; vec4 ps[224]; ivec4 vsI[16]; ivec4 psI[16]; uvec4 bools; vec4 screen; vec4 lights[576]; vec4 irradiance[896]; vec4 unlit; vec4 backdrop; } ouFrame;
+OU_UBO(0, 0, 0) uniform OuFrame { vec4 vs[256]; vec4 ps[224]; ivec4 vsI[16]; ivec4 psI[16]; uvec4 bools; vec4 screen; vec4 lights[832]; vec4 irradiance[896]; vec4 unlit; vec4 backdrop; } ouFrame;
 OU_UBO(1, 0, 1) uniform OuMaterial { vec4 vs[40]; vec4 ps[40]; vec4 fixedParams; } ouMat;
 #ifdef OU_VULKAN
 layout(push_constant) uniform OuObject { vec4 v[8]; uvec2 lightSet; float opacity; uint irradiance; vec4 inst[3]; vec4 waves[4]; } ouObj;
@@ -39,9 +39,10 @@ layout(std140, binding = 2) uniform OuObject { vec4 v[8]; uvec2 lightSet; float 
 #endif
 // Light table index of PS light slot s (0-5), 255 = slot empty.
 #define OU_LIGHT(s) ((ouObj.lightSet[(s) >> 2] >> (8u * uint((s) & 3))) & 255u)
-// Row r of light slot s's table entry (9 rows per light: ShaderTranslate.hpp).
-#define OU_LIGHT_ROW(s, r) ouFrame.lights[min(OU_LIGHT(s), 63u) * 9u + (r)]
+// Row r of light slot s's table entry (13 rows per light: ShaderTranslate.hpp).
+#define OU_LIGHT_ROW(s, r) ouFrame.lights[min(OU_LIGHT(s), 63u) * 13u + (r)]
 )";
+static_assert(kMaxLights * kLightRegs == 832 && kLightRegs == 13, "kGlslInterface lights[], OU_LIGHT_ROW and sun.glsl hard-code the light table stride");
 
 std::string flt(uint32_t bits) {
     float f;
@@ -333,6 +334,9 @@ private:
         // WorldToModulationMapSpot: slots 0/1's cookie rows (x, y, w), light table rows 5-7 (tru.exe 0x50A5F0 PCRenderLight_UploadSlot).
         if (n >= unsigned(kCookieRowsBase) && n < unsigned(kCookieRowsBase + 6))
             return "OU_LIGHT_ROW(" + std::to_string((n - kCookieRowsBase) / 3) + ", " + std::to_string(5 + (n - kCookieRowsBase) % 3) + "u)";
+        // WorldToShadowMap: slots 0-2's shadow map projection, light table rows 9-12 (0x50A5F0 PCRenderLight_UploadSlot c158 + 4·slot).
+        if (n >= unsigned(kShadowRowsBase) && n < unsigned(kShadowRowsBase + 12))
+            return "OU_LIGHT_ROW(" + std::to_string((n - kShadowRowsBase) / 4) + ", " + std::to_string(9 + (n - kShadowRowsBase) % 4) + "u)";
         // FogColor: 0 for the additive blend modes 5/6 (tru.exe 0x5066A0 PCDrawable_DrawTranslucent).
         if (n == 0) return "((int(ouMat.fixedParams.w) & 2) != 0 ? vec4(0.0) : ouFrame.ps[0])";
         // SunLight colour (slot 6, c208 + 4): times the sun visibility (shadow map / rays) of OU_SUN builds.

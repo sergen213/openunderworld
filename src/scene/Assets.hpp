@@ -125,6 +125,8 @@ struct Material {
 struct Light {
     uint8_t type = 0;            // 0 point, 1 spot
     bool shadow = false;         // DTP +0x144C: the engine binds it to a shadow-light slot (0-2)
+    // DTP +0x1454: the shadow map's size in texels (tru.exe 0x50B5F0 PCRenderLight_ComputeShadowMapSize, <= 2048 in the atlas).
+    uint32_t shadowMapSize = 0;
     float position[3] = {};      // record row 3
     float direction[3] = {};     // record row 2: the way a spot points
     float axes[2][3] = {};       // record rows 0 / 1 (light-space X, Y: spot cookie orientation); 0 = unknown

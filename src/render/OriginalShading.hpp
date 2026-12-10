@@ -51,19 +51,35 @@ void applySky(scene::Environment& env, const SunFields& own, const Sky* sky);
 // depth atlas. The composite programs are slot kPssmVariant (device +0x11484 shadowPsVariant | slot: 6 under Wine/DXVK, the hardware
 // PCF variant, 4 compared taps of s14 ShadowMapSampler).
 inline constexpr int kPssmSplits = 4, kPssmTile = 1024, kPssmWidth = 4096, kPssmHeight = 3072, kPssmVariant = 6;
+// Spot shadow maps of shadow lights (0x5050C0 PCShadowManager_RenderShadowMaps -> 0x50C420 PCRenderLight_RenderSpotShadowMap) share the atlas: one
+// square tile per light (DTP +0x1454 texels), at most kMaxLightMaps besides the sun's 4 (0x504F30 ShadowAtlas_AllocateLightTiles: <= 16 tiles).
+inline constexpr int kMaxLightMaps = 16 - kPssmSplits;
+struct LightMap {
+    int light = -1;           // env.lights index
+    glm::ivec2 tile{};        // atlas texel origin (rows top-down)
+    int size = 0;             // tile edge, texels
+    glm::mat4 tileClip{1.0f}; // world -> D3D clip within the tile; z = linear depth + depth bias, which the caster pass multiplies by |w|
+    glm::mat4 map{1.0f};      // world -> (u·w, v·w, depth, w) as the receivers sample it (WorldToShadowMap)
+    float slopeBias = 0;      // D3DRS_SLOPESCALEDEPTHBIAS (PCRenderLight +0x110)
+};
 struct Pssm {
-    bool active = false;
+    bool active = false;                   // the sun's splits
     float distances[kPssmSplits + 1] = {}; // camera context +0x444 splitDistances: split far view depths, far to near, then the near plane
     glm::ivec2 tile[kPssmSplits] = {};     // atlas texel origin of each split's tile (rows top-down)
     glm::mat4 tileClip[kPssmSplits];       // world -> D3D clip of the split within its tile (y up, z 0..1 + depth bias)
     glm::mat4 map[kPssmSplits];            // world -> atlas (u, v, depth) as the receivers sample it
     float slopeBias = 0;                   // D3DRS_SLOPESCALEDEPTHBIAS (depth bias: in tileClip)
+    std::vector<LightMap> lights;          // spot shadow maps
+    bool drawn() const { return active || !lights.empty(); }
 };
-// Splits of the frame (inactive without a sun). `aspect`: viewport width / height.
-Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env);
+// Splits of the frame (inactive without a sun). `aspect`: viewport width / height. `lightMaps`: also the shadow spot lights' maps
+// (FrameOptions::lightShadowMaps).
+Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env, bool lightMaps = false);
+// The spot shadow map of env.lights[index] in `tile` (tru.exe 0x50B910 PCRenderLight_BuildRegisters + 0x50C420 PCRenderLight_RenderSpotShadowMap).
+LightMap spotShadowMap(const scene::Light& l, int index, glm::ivec2 tile, int size);
 // PSSM registers (fillFrame leaves them unlit): VS c81-c84 WorldToPSSM0 (split 0's map, w = view depth), PS c80-c85
-// PSSMToMap{1,2,3}{Lin,Const}, c96 PSSMDistances, the ShadowLights' WorldToShadowMap c158-c169 (no light shadow maps:
-// a lit texel), and frame bools.z = 1 (the translated s14 fetches compare; 0 = they read lit).
+// PSSMToMap{1,2,3}{Lin,Const}, c96 PSSMDistances, the mapped lights' WorldToShadowMap rows (light table rows 9-12, PS
+// c158-c169 of slots 0-2; others keep a lit texel), and frame bools.z = 1 (the translated s14 fetches compare; 0 = they read lit).
 void fillPssm(sm3::FrameBlock& f, const Pssm& p, const Camera& camera);
 // Material registers: MaterialParams, InstanceParams (zero, as tru.exe's default 0x848F78 kDefaultInstanceParams), AlphaThreshold, opacity.
 void fillMaterial(sm3::MaterialBlock& m, const scene::Material& mat, const scene::SubMesh& sub);

@@ -104,7 +104,7 @@ plant drew black (`ouUwFog` keeps TRU's colour as the albedo × light estimate a
 texel is pure black and the map has lit texels, the submesh reads a 1×1 map of the mean of the lit texels instead (id
 = source | 0x40000000); maps with lit corners (flushtunnel / grass gradients, fan coral) keep the corner read.
 
-Not fed yet [U/I]: light shadow maps (slots 0–2; RT traces instead), receiver masks, directional
+Not fed yet [U/I]: light shadow maps in play (slots 0–2; cutscenes: CINEMATICS.md "Cutscene lighting"), receiver masks, directional
 SH terms of IrradianceState, lights of object intros and cinematic light rigs, PSSM shadows, per-instance params (zero)
 except the planar reflection (global class 5 + PS InstanceParams 0–2, RENDERING.md "Planar reflection") and the sea
 waves (VS InstanceParams 3–6). Opacity fades: MaterialOpacity c98 stays 1;
@@ -147,9 +147,9 @@ reflections and depth fade in GL and Vulkan.
   loaded units by 0x5C7CA0 Unit_BlendNeighbourLooks, RENDERING.md "Neighbour units"); PSSMToMap = per-axis ratio of split n's and split 0's coefficient sums. Implemented
   (`original::pssm` / `fillPssm`, GL + Vulkan, FrameOptions::pssm = the Original preset's shadows): PS slot 6 with s14 as
   sampler2DShadow (LESS_OR_EQUAL, bilinear), the atlas rendered with the shadow-map casters, depth bias in the split
-  matrix, slope bias as polygon offset; the ShadowLights' WorldToShadowMap c158–c169 point at a lit texel (no light
-  shadow maps). `OriginalShading.PssmSplitsMatchOriginal` matches the Wine-read registers.
-- Missing vs the original: light shadow maps (PS slots 2–7 sample `WorldToShadowMap` c158–c169 in the shared atlas s14; we point them at a lit texel and use our shadow map / rays as `ouLightVis` outside the Original preset), directional SH terms on characters.
+  matrix, slope bias as polygon offset. The ShadowLights' WorldToShadowMap c158–c169 come from the light table (rows 9–12):
+  in cutscenes (`FrameOptions::lightShadowMaps`) the shadow spots' maps (`original::LightMap`, 0x50C420, linear depth), else a lit texel. `OriginalShading.PssmSplitsMatchOriginal` matches the Wine-read registers.
+- Missing vs the original: light shadow maps in play (PS slots 0–2 sample `WorldToShadowMap` c158–c169 in the shared atlas s14; play points them at a lit texel and uses our shadow map / rays as `ouLightVis` outside the Original preset; cutscenes draw them), directional SH terms on characters.
 - PSSM on the l2_cliffclimb yacht deck (2026-11-18) [O]: the deck receives. In the atlas dump, split 3's tile holds
   the yacht. Most of `co_yacht`'s 40 materials lack `+0x44` flags_44 0x40000000 and do not cast, but the hull, cabin and
   arch materials that do cast are enough. tru.exe's collector 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists uses the same per-primgroup rule (primgroup

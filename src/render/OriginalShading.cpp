@@ -264,6 +264,10 @@ void fillLights(sm3::FrameBlock& f, const scene::Environment& env, float t, std:
         const auto layer = std::find(cookies.begin(), cookies.end(), l.cookie);
         put(r, 7, 0, 0, 0, 1);
         put(r, 8, l.cookie && layer != cookies.end() ? float(layer - cookies.begin()) : -1.0f);
+        // Rows 9-12: WorldToShadowMap (PS c158 + 4·slot, slots 0-2): without a shadow map (fillPssm) texel (0, 0) at depth 0, which
+        // always passes the compare.
+        for (int j = 9; j < 12; ++j) put(r, j, 0);
+        put(r, 12, 0, 0, 0, 1);
         if (!l.cookie || layer == cookies.end()) continue;
         glm::vec3 x0 = glm::make_vec3(l.axes[0]), y0 = glm::make_vec3(l.axes[1]);
         if (glm::dot(x0, x0) < 1e-6f) { // dynamic lights without a record: any basis about the direction
@@ -362,7 +366,48 @@ float lightFade(const scene::Light& l, glm::vec3 eye) {
     return d <= near ? 1.0f : 1.0f - (d - near) / l.fadeRange;
 }
 
-Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env) {
+LightMap spotShadowMap(const scene::Light& l, int index, glm::ivec2 tile, int size) {
+    LightMap m;
+    m.light = index, m.tile = tile, m.size = size;
+    // Shadow bias (PCRenderLight +0x10C depth, +0x110 slope, +0x114 caster scale - 1): 0x50B120 ctor / 0x50A450 vt0x48 defaults
+    // 1.52587890625e-5 (0x37800000), 2.2, 0; only 0x5C6530 Light_ApplyRecordOverrides (unit lights) sets others [I: rig lights keep them].
+    constexpr float kDepthBias = 1.52587890625e-5f;
+    m.slopeBias = 2.2f;
+    // 0x50B910 PCRenderLight_BuildRegisters: the view from the cone apex (position moved back by near width / tan(outer/2)) along the
+    // light's rows X, Y, direction; far = radius + apex, fov = the outer cone.
+    const glm::vec3 dir = glm::normalize(glm::make_vec3(l.direction));
+    glm::vec3 X = glm::make_vec3(l.axes[0]), Y = glm::make_vec3(l.axes[1]);
+    if (glm::dot(X, X) < 1e-6f) { // no recorded basis: any about the direction (the map is round)
+        X = glm::normalize(glm::cross(std::abs(dir.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0), dir));
+        Y = glm::cross(dir, X);
+    }
+    const float t = std::max(std::tan(l.coneOuter * 0.5f), 1e-4f), apex = l.nearWidth / t;
+    const glm::vec3 pos = glm::make_vec3(l.position) - apex * dir;
+    const float far = std::max(l.radius, 1.0f) + apex, near = std::max(far * 1e-5f, apex);
+    // 0x50C420 PCRenderLight_RenderSpotShadowMap: 0x509E90 Matrix_BuildPerspectiveFov(fov, aspect 1, near, far) is x / t, y / t,
+    // z' = (z - near) / (far - near), w = z. The spot caster programs (VS slot 0x10, 0x505A50 PCRender_SetShadowStateMode_guess) write
+    // o0.z = |w|·z', so the map holds the linear depth z', which the receivers compare undivided.
+    glm::mat4 clip(0.0f); // columns: x, y, z inputs, translation
+    const float zs = 1.0f / (far - near);
+    for (int i = 0; i < 3; ++i) clip[i] = glm::vec4(X[i] / t, Y[i] / t, dir[i] * zs, dir[i]);
+    clip[3] = glm::vec4(-glm::dot(X, pos) / t, -glm::dot(Y, pos) / t, (-glm::dot(dir, pos) - near) * zs, -glm::dot(dir, pos));
+    // WorldToShadowMap = texture matrix x clip: u = (x·h + w·(x0 + h + 0.5)) / W, v = (-y·h + w·(y0 + h + 0.5)) / H, h = size / 2.
+    const float h = 0.5f * float(size);
+    glm::mat4 tex(1.0f);
+    tex[0][0] = h / kPssmWidth, tex[1][1] = -h / kPssmHeight;
+    tex[3] = glm::vec4((float(tile.x) + h + 0.5f) / kPssmWidth, (float(tile.y) + h + 0.5f) / kPssmHeight, 0, 1);
+    m.map = tex * clip;
+    // Rendering it: the half texel moves into the rendering as for the splits (pssm); z = z' + D3DRS_DEPTHBIAS, which the backends'
+    // linear-depth caster pass multiplies by |w| (the bias is added to the stored depth, after the divide).
+    glm::mat4 shift(1.0f);
+    shift[3] = glm::vec4(1.0f / float(size), -1.0f / float(size), 0, 1);
+    clip[3].z += kDepthBias;
+    m.tileClip = shift * clip;
+    return m;
+}
+
+namespace {
+Pssm sunSplits(const Camera& camera, float aspect, const scene::Environment& env) {
     Pssm p;
     if (!env.valid || !env.sun) return p;
     p.active = true;
@@ -408,8 +453,60 @@ Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env) {
     }
     return p;
 }
+} // namespace
+
+Pssm pssm(const Camera& camera, float aspect, const scene::Environment& env, bool lightMaps) {
+    Pssm p = sunSplits(camera, aspect, env);
+    if (!lightMaps || !env.valid) return p;
+    // 0x5050C0 PCShadowManager_RenderShadowMaps: the frame's shadow lights in list order, each 0x504F30 ShadowAtlas_AllocateLightTiles while it fits (DTP
+    // +0x1454 texels, <= 2048; <= 16 tiles and a 4096 x 3072 pixel budget, the sun's 4 tiles first; a light that does not fit gets none). 0x504800
+    // then sorts the tiles by (size << 16 | tile index) descending and gives each the top free square of a stack, splitting it into quadrants.
+    // shortcut: tiles are at most 1024 and the free squares are the 1024² blocks the splits leave (8, the exe's budget after them); the exe
+    // moves the splits when a 2048 tile comes first. Upgrade when a shadow light with a 2048 map is seen.
+    // shortcut: "the frame's shadow lights" = lit shadow spots whose sphere meets the camera's view (the exe: lights of drawn entities
+    // (+0x64) with a caster (+0x65)), in env.lights order (the exe's: first use in the frame; cutscene rig lights come first).
+    struct Request { int size, index; };
+    std::vector<Request> req;
+    const glm::mat4 view = viewProjD3D(camera, aspect);
+    int tiles = p.active ? kPssmSplits : 0;
+    int64_t budget = 8 * int64_t(kPssmTile) * kPssmTile; // the free squares below (with the sun: the exe's budget; without it the exe has the whole atlas)
+    for (size_t i = 0; i < env.lights.size() && i < size_t(sm3::kMaxLights); ++i) {
+        const scene::Light& l = env.lights[i];
+        const glm::vec3 c = glm::make_vec3(l.color);
+        if (l.type != 1 || !l.shadow || !l.lit || l.shadowMapSize == 0 || glm::dot(c, c) <= 0 ||
+            outsideClip(view, glm::make_vec3(l.position), l.radius))
+            continue;
+        const int size = int(std::min(l.shadowMapSize, uint32_t(kPssmTile)));
+        if (tiles + 1 > 16 || int64_t(size) * size > budget) continue;
+        ++tiles, budget -= int64_t(size) * size;
+        req.push_back({size, int(i)});
+    }
+    std::vector<size_t> order(req.size()); // tile index = acceptance order
+    for (size_t k = 0; k < order.size(); ++k) order[k] = k;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return req[a].size != req[b].size ? req[a].size > req[b].size : a > b; });
+    struct Square { glm::ivec2 at; int size; };
+    std::vector<Square> free = {{{0, 2048}, 1024}, {{1024, 2048}, 1024}, {{2048, 2048}, 1024}, {{3072, 2048}, 1024},
+                                {{3072, 1024}, 1024}, {{3072, 0}, 1024}, {{0, 1024}, 1024}, {{0, 0}, 1024}}; // popped from the back
+    for (const size_t k : order) {
+        Square s = free.back();
+        free.pop_back();
+        while (s.size > req[k].size) { // keep the top-left quadrant, push the others (0x5048C5)
+            s.size /= 2;
+            free.push_back({s.at + glm::ivec2(s.size, s.size), s.size});
+            free.push_back({s.at + glm::ivec2(s.size, 0), s.size});
+            free.push_back({s.at + glm::ivec2(0, s.size), s.size});
+        }
+        p.lights.push_back(spotShadowMap(env.lights[size_t(req[k].index)], req[k].index, s.at, req[k].size));
+    }
+    return p;
+}
 
 void fillPssm(sm3::FrameBlock& f, const Pssm& p, const Camera& camera) {
+    // The mapped lights' WorldToShadowMap (0x50A5F0 PCRenderLight_UploadSlot: c158 + 4·slot for slots 0-2, the registers +0x140 that 0x50C420
+    // PCRenderLight_RenderSpotShadowMap stores): x, y, z coefficients and translation of (u·w, v·w, depth, w).
+    for (const LightMap& m : p.lights)
+        for (int j = 0; j < 4; ++j) put(f.lights + m.light * sm3::kLightRegs, 9 + j, m.map[j].x, m.map[j].y, m.map[j].z, m.map[j].w);
+    if (p.drawn()) f.bools[2] = 1;
     if (!p.active) return;
     // WorldToPSSM0: split 0's map with the 4th output replaced by the view depth along the camera's forward axis.
     glm::mat4 m = p.map[0];
@@ -429,10 +526,6 @@ void fillPssm(sm3::FrameBlock& f, const Pssm& p, const Camera& camera) {
         put(f.ps, 79 + 2 * n, off[0], off[1], off[2], 1);
     }
     put(f.ps, 96, p.distances[0], p.distances[1], p.distances[2], p.distances[3]);
-    // WorldToShadowMap of shadow-light slots 0-2 (light shadow maps are not rendered): texel (0, 0) at depth 0, outside
-    // the split tiles, always passes the compare.
-    for (int l = 0; l < 3; ++l) put(f.ps, 161 + 4 * l, 0, 0, 0, 1);
-    f.bools[2] = 1;
 }
 
 namespace {
