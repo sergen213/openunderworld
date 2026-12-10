@@ -1785,14 +1785,15 @@ struct EffectsView {
         return it->second;
     }
     // The camera unit's look blended with its loaded neighbours' at Lara (game::unitLook, tru.exe 0x5C7CA0 Unit_BlendNeighbourLooks; RENDERING.md
-    // "Neighbour units"): FrameOptions::unitLook, the fog set below, the Original preset's far plane.
+    // "Neighbour units"): FrameOptions::unitLook, the fog set below, the Original preset's far plane. `at`: the blend point (a cutscene's
+    // streamed Lara), else Lara's position.
     ou::scene::Environment look;
-    void updateLook(const ou::game::World& w) {
+    void updateLook(const ou::game::World& w, std::optional<glm::vec3> at = std::nullopt) {
         ou::game::unitLook(w, [&](const std::string& name) -> const ou::scene::Environment* {
             for (const auto& u : w.units())
                 if (u.data.name == name) return &unitEntry(u.data).env;
             return nullptr;
-        }, look);
+        }, look, at);
     }
     // Time of day (render/TimeOfDay.hpp; the app sets the mode, the clock and the sky state before water()): in an outdoor
     // camera unit, its sun arc at the hour shown tints the look (ambient, fog sets), the filters' fog (finishFog) and the
@@ -3737,15 +3738,27 @@ int main(int argc, char** argv) {
         // The unit look and its fog (EffectsView::water, without the water look: the camera is not Lara's here), then the
         // time of day at the game time the cinematic starts (the fog set keeps the look's own colours: CineView::fogTint
         // tints the resolved fog once).
+        const float defaultFarZ = v.farZ;
+        const auto lookFog = [&, defaultFarZ, original = opt.graphics.preset == "original"](ou::render::Fog& fogSet, float& farZ) {
+            fogSet.nearZ = effects.look.fogNear, fogSet.farZ = effects.look.fogFar;
+            std::copy_n(effects.look.fogColor, 3, fogSet.color);
+            farZ = defaultFarZ;
+            if (effects.look.farPlane > 0 && (original || effects.look.farPlane > farZ))
+                farZ = effects.look.farPlane; // as in play: Enhanced keeps 200 000 but never less than the look's
+        };
         effects.updateLook(*world);
         v.frame.exteriorOrigin = world->exteriorOrigin();
         if (effects.look.valid) {
             v.frame.unitLook = &effects.look;
             v.fog = true, v.unitFilter = effects.unitEntry(world->currentUnit().data).own.get();
-            v.fogSet.nearZ = effects.look.fogNear, v.fogSet.farZ = effects.look.fogFar;
-            std::copy_n(effects.look.fogColor, 3, v.fogSet.color);
-            if (effects.look.farPlane > 0 && (opt.graphics.preset == "original" || effects.look.farPlane > v.farZ))
-                v.farZ = effects.look.farPlane; // as in play: Enhanced keeps 200 000 but never less than the look's
+            lookFog(v.fogSet, v.farZ);
+            // tru.exe blends the look every drawn frame (0x5D9F90 -> 0x5C7CA0) at the player instance (0x5E7920: CinematicCamera's
+            // vslot 0x48, 0x79C670, returns none), which the stream moves with Lara's root bone (0x455104): the same blend at that point.
+            v.playerLook = [&, lookFog](const glm::vec3& playerPosition, ou::render::Fog& fogSet, float& farZ) {
+                effects.updateLook(*world, playerPosition);
+                lookFog(fogSet, farZ);
+                if (effects.todActive) ou::render::applyTimeOfDay(effects.look, effects.tod);
+            };
         }
         effects.timeOfDay = ou::render::TimeOfDay(opt.gfx.timeOfDay), effects.dayLength = opt.gfx.dayLength;
         effects.todSeconds = double(world->ticks()) * ou::game::kTickSeconds;

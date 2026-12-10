@@ -264,16 +264,16 @@ void blendUnitLook(scene::Environment& out, const scene::Environment& own,
 }
 
 void unitLook(const World& w, const std::function<const scene::Environment*(const std::string&)>& environment,
-              scene::Environment& out) {
+              scene::Environment& out, std::optional<vec3> at) {
     const LoadedUnit& cur = w.currentUnit();
     const scene::Environment* own = environment(cur.data.name);
     if (!own) return void(out.valid = false);
     std::pair<const scene::Environment*, float> others[16];
     size_t n = 0;
-    const vec3 at = w.player().state().pos;
+    const vec3 blendPoint = at.value_or(w.player().state().pos);
     for (const auto& p : cur.data.portals) {
         if (n == std::size(others)) break;
-        const float k = portalBlendWeight(p, cur.offset, at);
+        const float k = portalBlendWeight(p, cur.offset, blendPoint);
         if (k <= 0) continue;
         const bool loaded = std::any_of(w.units().begin(), w.units().end(), [&](const LoadedUnit& u) { return u.data.name == p.toUnit; });
         if (loaded) others[n++] = {environment(p.toUnit), k};

@@ -1331,9 +1331,10 @@ void blendUnitLook(scene::Environment& out, const scene::Environment& own,
                    std::span<const std::pair<const scene::Environment*, float>> others);
 class World;
 // The look of World::currentUnit() at Lara (0x5C7CA0 Unit_BlendNeighbourLooks over its loaded portal neighbours). `environment` returns a
-// loaded unit's render settings by name (null: skipped).
+// loaded unit's render settings by name (null: skipped). `at`: the blend point, else Lara's position; tru.exe blends at the player
+// instance (0x5E7920 Camera_GetUnitOrDefault), which a stream moves with Lara's root bone (0x455104), so cutscenes pass that.
 void unitLook(const World& w, const std::function<const scene::Environment*(const std::string&)>& environment,
-              scene::Environment& out);
+              scene::Environment& out, std::optional<vec3> at = std::nullopt);
 struct CheckpointRef {
     std::string unit;
     int32_t id = 0;

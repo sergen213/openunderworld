@@ -666,12 +666,16 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   starts the portal clips (`unitClips`) from it, else from the stream's unit (standing in for the player's). Up to 0.71
   the clips always started from the stream's unit: in 275_hel_explosion frames 671-871 (the camera under the ice, over
   l7_arctic_sea) l7_arctic_sea was clipped away and the frame was the clear colour (test `game_cine_camera_unit`).
-- Look / fog [O static]: not the camera unit. 0x5C7CA0 Unit_BlendNeighbourLooks takes its unit and blend point from
-  0x5E7920 Camera_GetUnitOrDefault (active camera vslot 0x48, else the player instance 0xE7F094), not from 0x5D4480;
-  CinematicCamera's vslot 0x48 is 0x79C670 `xor eax,eax; ret`, so under a stream it blends the player's unit (instance
-  `+0xE0`, or the loaded unit 0xE7F148) at the player instance's position, as play does. `cineView` takes the look once
-  from play's unit at Lara (`effects.updateLook`); the same unless Lara's instance crosses a look boundary under the
-  stream [I: the stream places its instances only at the end, 0x455D90 PlaceInstancesAtTails], so nothing changes here.
+- Look / fog [O static, O capture]: not the camera unit. 0x5D9F90 GAMELOOP_FillMainScene calls 0x5C7CA0
+  Unit_BlendNeighbourLooks every drawn frame; it never reads the unit pushed for it (no `8(%ebp)` load) and takes its unit and
+  blend point from 0x5E7920 Camera_GetUnitOrDefault (active camera vslot 0x48, else the player instance 0xE7F094).
+  CinematicCamera's vslot 0x48 is 0x79C670 `xor eax,eax; ret`, so under a stream it blends the player's unit (instance `+0xE0`,
+  or the loaded unit 0xE7F148) at the player instance's position, which the stream writes from Lara's bone 0 every frame
+  (0x455104, CineValidate22). Up to 0.71 `cineView` took the look once, at play's Lara. Now `CineView::playerLook` blends it
+  each frame at Lara's streamed bone 0 (`game::unitLook(..., at)`): fog set, Original far plane, ambient; streams without a
+  Lara track keep the start's look [I: no track moves the player instance]. Sweep (OU_CINE_SCENE_LOG `look at Lara`
+  lines): within a stream it changes in 001, 060 (fog 4613..4727 / 17390..17516), 275, 300 and 310 (far plane 37927..42391,
+  ambient); 300 frame 4100 SSIM 0.979 against the old look (Vulkan, Original). Test `game_cine_player_look`.
 - Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
   0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Up to 0.71 ours
   ticked (`weatherTick`) and built (`weather.build`) the original rain only in play, so script rain 50% (260), 20% (001,

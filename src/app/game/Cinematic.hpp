@@ -52,6 +52,10 @@ struct CineView {
     render::Fog fogSet;
     float fogTint[3] = {1, 1, 1}; // x the resolved fog colour (the time of day, render/TimeOfDay.hpp)
     float farZ = 200000.0f; // camera far plane (Original: the unit look's; Enhanced: at least the look's, as in play)
+    // The unit look at Lara's streamed position (tru.exe blends it every drawn frame at the player instance, which the stream moves with
+    // Lara's root bone; CINEMATICS.md "Missing environment"): called each frame of a stream with a Lara track, updates `frame.unitLook`'s look
+    // and writes the frame's fog set and far plane (the values `fogSet` / `farZ` hold at the start). Null: the start's look all along.
+    std::function<void(const glm::vec3& playerPosition, render::Fog& fogSet, float& farZ)> playerLook;
     // The game's running effects (torches, fires, waterfalls and the actors' own emitters, e.g. co_fx_hell_gate in
     // 290_hel_gate): ticked at 60 Hz on the frame clock, the actors' emitters riding on their posed bones (moved back
     // afterwards), drawn by `drawFx` (sprites into the frame) for the cinematic camera. Null: none (--fx off).

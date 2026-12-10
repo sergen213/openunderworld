@@ -219,6 +219,7 @@ struct SceneLog {
     std::string cameraUnit;               // last logged camera unit (clip start)
     std::vector<std::string> clipStates;  // last logged per-unit clip state
     std::pair<int32_t, int32_t> weather{0, 0}; // last logged script snow / rain % (tru.exe runs its weather under streams: 0x5DFBE0 -> 0x547220 -> 0x546FC0)
+    std::optional<render::Fog> lookFog;   // last logged fog set of the look at Lara's streamed position (CineView::playerLook); none: the start's
 };
 
 int32_t introOfMesh(const std::string& origin) {
@@ -665,7 +666,25 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         cam.up = pose.up;
         cam.verticalFovDeg = glm::degrees(pose.verticalFov(hgt > 0 ? float(w) / float(hgt) : 1.0f));
         cam.nearZ = kCinematicNearPlane;
-        cam.farZ = v.farZ;
+        // The unit look at Lara's streamed position (0x5C7CA0 at the player instance, whose position 0x455104 takes from Lara's bone 0).
+        render::Fog fogSet = v.fogSet;
+        float farZ = v.farZ;
+        if (const auto lara = std::find_if(actors.begin(), actors.end(), [](const auto& a) { return a.inst->intro == -1; });
+            v.playerLook && lara != actors.end()) {
+            const scene::Skeleton rootOnly{{scene::Bone{}}, 0, {}};
+            const glm::vec3 playerPosition(player.bones(*lara->inst, rootOnly)[0][3]);
+            v.playerLook(playerPosition, fogSet, farZ);
+            const render::Fog& logged = sceneLog && sceneLog->lookFog ? *sceneLog->lookFog : v.fogSet;
+            if (sceneLog && (fogSet.nearZ != logged.nearZ || fogSet.farZ != logged.farZ || !std::equal(fogSet.color, fogSet.color + 3, logged.color))) {
+                sceneLog->lookFog = fogSet;
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d look at Lara %.0f %.0f %.0f: fog %.0f..%.0f colour %.3f %.3f %.3f, far %.0f%s\n",
+                             name.c_str(), player.frame(), playerPosition.x, playerPosition.y, playerPosition.z, fogSet.nearZ, fogSet.farZ,
+                             fogSet.color[0], fogSet.color[1], fogSet.color[2], farZ,
+                             fogSet.nearZ == v.fogSet.nearZ && fogSet.farZ == v.fogSet.farZ && std::equal(fogSet.color, fogSet.color + 3, v.fogSet.color)
+                                 ? " (the start's)" : " (differs from the start's)");
+            }
+        }
+        cam.farZ = farZ;
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx)
             for (fxTime += step; fxTime >= 1.0 / 60; fxTime -= 1.0 / 60) v.fx->tick(pose.position);
@@ -758,7 +777,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (pointsInView(box, viewProj)) {
                 fo.monitorView.mode = render::MonitorView::Mode::Camera;
                 fo.monitorView.camera = *monitorCamera;
-                fo.monitorView.camera.farZ = v.farZ;
+                fo.monitorView.camera.farZ = farZ;
             }
         }
         if (mirrorPlane && pointsInView(mirrorPlane->corners, viewProj)) {
@@ -774,7 +793,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             fx::FogSum sum;
             if (v.unitFilter) sum.add(*v.unitFilter, 1.0f);
             if (pose.dof && settings.dofFilter) sum.add(*settings.dofFilter, 1.0f);
-            fog = sum.resolve(v.fogSet);
+            fog = sum.resolve(fogSet);
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }

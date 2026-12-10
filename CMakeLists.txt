@@ -750,6 +750,16 @@ if(OU_BUILD_TESTS)
     fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json"); rm -rf "$out"
     echo "$fsr frame records with the fsr upscaler, $near with near plane 16"; [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_frame_settings PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # The unit look follows Lara's streamed position (docs/formats/CINEMATICS.md "Missing environment"): tru.exe blends it every drawn frame
+  # (0x5D9F90 -> 0x5C7CA0) at the player instance, which the stream moves with Lara's root bone (0x455104). 300_hel_mother's Lara leaves a
+  # portal's blend zone at frame 161 (Original far plane 42391 -> 37927). Up to 0.71 the look was taken once at the start (never logged).
+  add_test(NAME game_cine_player_look COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 300_hel_mother --render-hz 30 --frames 200 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    looks=$(echo "$log" | grep -E 'scene: frame [0-9]+ look at Lara' | grep -oE 'far [0-9]+' | sort -u | wc -l)
+    echo "$looks different far planes from the look at Lara"; [ "$looks" -ge 2 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_player_look PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Cutscene weather (docs/formats/CINEMATICS.md "Missing environment"): tru.exe runs its weather under streams (0x5DFBE0 ->
   # 0x547220 -> 0x546FC0 Weather_Process); 260_ship_intro's script sets rain 50% and the original shows rain in every outdoor shot.
   # Up to 0.71 cutscenes neither ticked nor drew it. Fails when no rain drop falls in the first 4 s. 77 = skipped (no OU_GAME_DIR or display).
