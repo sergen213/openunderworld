@@ -727,12 +727,15 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         cam.verticalFovDeg = glm::degrees(pose.verticalFov(hgt > 0 ? float(w) / float(hgt) : 1.0f));
         cam.nearZ = kCinematicNearPlane;
         // The unit look at Lara's streamed position (0x5C7CA0 at the player instance, whose position 0x455104 takes from Lara's bone 0).
+        // Without a Lara track the player instance stays where play left it.
         render::Fog fogSet = v.fogSet;
         float farZ = v.farZ;
-        if (const auto lara = std::find_if(actors.begin(), actors.end(), [](const auto& a) { return a.inst->intro == -1; });
-            v.playerLook && lara != actors.end()) {
+        glm::vec3 playerPosition = v.world.player().state().pos;
+        if (const auto lara = std::find_if(actors.begin(), actors.end(), [](const auto& a) { return a.inst->intro == -1; }); lara != actors.end()) {
             const scene::Skeleton rootOnly{{scene::Bone{}}, 0, {}};
-            const glm::vec3 playerPosition(player.bones(*lara->inst, rootOnly)[0][3]);
+            playerPosition = glm::vec3(player.bones(*lara->inst, rootOnly)[0][3]);
+        }
+        if (v.playerLook && std::any_of(actors.begin(), actors.end(), [](const auto& a) { return a.inst->intro == -1; })) {
             v.playerLook(playerPosition, fogSet, farZ);
             const render::Fog& logged = sceneLog && sceneLog->lookFog ? *sceneLog->lookFog : v.fogSet;
             if (sceneLog && (fogSet.nearZ != logged.nearZ || fogSet.farZ != logged.farZ || !std::equal(fogSet.color, fogSet.color + 3, logged.color))) {
@@ -775,24 +778,35 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     p = *end == ',' ? end + 1 : end;
                 }
         }
-        // The frame's screen filters: the unit's own (0x5C7CA0 Unit_BlendNeighbourLooks -> 0x5C78A0 Unit_ApplyOwnScreenFilter every drawn frame,
-        // streams included, weight 1: its Finish bloom / matrix as play draws it [O static, the same call adds the fog block Wine read in 080];
-        // up to 0.71 only its fog reached cutscenes: 080 frame 100 drew 3.6 luma darker than play at the same camera), then the DOF cameras'.
-        // Depth of field (camera flag bit 6, 0x4547D0 Cinematic_ApplyDofFilter): globalaniminfo's filter with the camera's depthOfField. That
-        // filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the original draws nothing; Enhanced turns it on (without
-        // its scene matrix) to show the cameras' focus.
-        std::array<std::pair<const fx::FilterResource*, float>, 2> filters;
-        size_t filterCount = 0;
-        if (v.unitFilter) filters[filterCount++] = {v.unitFilter, 1.0f};
+        // The frame's screen filters, as 0x5D9F90 GAMELOOP_FillMainScene builds them under a stream as in play: the unit's own (0x5C7CA0
+        // Unit_BlendNeighbourLooks -> 0x5C78A0 Unit_ApplyOwnScreenFilter every drawn frame, weight 1: its Finish bloom / matrix as play draws it
+        // [O static, the same call adds the fog block Wine read in 080]; up to 0.71 only its fog reached cutscenes: 080 frame 100 drew 3.6 luma
+        // darker than play at the same camera), then the running effects' (0x548CF0 FX_DrawEffects -> 0x5469A0 FX_DrawScreenFilter: the fires'
+        // filters in 160_man_shot), all through the five-entry queue (fx::System::screenFilter), the effects' fog blocks into the frame's fog;
+        // then the DOF filter straight to the device after the queue's flush (camera flag bit 6, 0x4547D0 Cinematic_ApplyDofFilter, vfunc 0x5C):
+        // globalaniminfo's filter with the camera's depthOfField. That filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the
+        // original draws nothing; Enhanced turns it on (without its scene matrix) to show the cameras' focus. With effects off (no v.fx) the
+        // effects add nothing.
+        fx::FogSum fogSum;
+        if (v.fog && v.unitFilter) fogSum.add(*v.unitFilter, 1.0f);
         std::optional<fx::FilterResource> dofRes;
         if (v.depthOfField && pose.dof && settings.dofFilter) {
             auto& res = dofRes.emplace(*settings.dofFilter);
             const auto d = cine::depthOfField(pose.focus, pose.fStop, pose.focalLength);
             res.blur = d.blur, res.dofNear = d.near, res.dofFar = d.far, res.dofCurve = d.curve;
             res.colorDof = true, res.matrix1 = false;
-            filters[filterCount++] = {&res, 1.0f};
         }
-        fx::System().screenFilter(pose.position, pose.position, filter, nullptr, {}, std::span(filters.data(), filterCount));
+        const std::pair<const fx::FilterResource*, float> ownFilter{v.unitFilter, 1.0f}, dofFilter{dofRes ? &*dofRes : nullptr, 1.0f};
+        const auto ownSpan = std::span(&ownFilter, v.unitFilter ? 1 : 0), dofSpan = std::span(&dofFilter, dofRes ? 1 : 0);
+        if (v.fx) {
+            const glm::mat4 filterViewProj = cam.projection(hgt > 0 ? float(w) / float(hgt) : 1.0f) * cam.view();
+            v.fx->screenFilter(cam.position, playerPosition, filter, &filterViewProj, [&](const glm::vec3& p) { // as play (main.cpp EffectsView::frame)
+                const glm::vec3 d = p - cam.position;
+                const float len = glm::length(d);
+                return len < 1 || !v.world.collision().raycast(cam.position, d / len, len - 1.0f).has_value();
+            }, ownSpan, v.fog ? &fogSum : nullptr, dofSpan);
+        } else
+            fx::System().screenFilter(pose.position, pose.position, filter, nullptr, {}, ownSpan, nullptr, dofSpan);
         render::ScreenFilter* screenFilter = filter.active() ? &filter : nullptr;
 
         ui::Canvas canvas(w, hgt, v.art);
@@ -889,8 +903,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (v.drawFx) v.drawFx(cam, hgt > 0 ? float(w) / float(hgt) : 1.0f, fo);
         render::Fog fog;
         if (v.fog) {
-            fx::FogSum sum;
-            if (v.unitFilter) sum.add(*v.unitFilter, 1.0f);
+            fx::FogSum& sum = fogSum; // the unit's own and the queued effect filters' fog blocks (above), then the DOF filter's
             if (pose.dof && settings.dofFilter) sum.add(*settings.dofFilter, 1.0f);
             fog = sum.resolve(fogSet);
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];

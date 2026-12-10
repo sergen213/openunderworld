@@ -281,7 +281,12 @@ weight × value (tables + round(t × w), saturating) and is topped up with the i
 | +0x2F60 | PCNoiseEffect (sum 0x51B110 PCNoiseEffect_Accumulate, draw 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable) | `+0` colour, `+4` alpha (<= 255), `+8` cells (<= 255), `+0xC` [U], `+0x10` enable | 10 x 8 quads of a noise texture at random offsets, alpha-blended; ours: hash noise |
 | +0x2FA4 | view fog (0x512D60 ViewFog_AddFogBlock, always, also with fullscreen effects off) | `+0` enable, `+4` colour R, G, B, `+8` near, `+0xC` fogFar far, `+0x10` curve (256), `+0x110` heightFogNear/`+0x114` heightFogFar/`+0x118` heightFogCurve height fog near / far / curve | the frame's fog for TRU's shaders (`fx::FogSum`, RENDERING.md "After geometry"); height fog unused |
 
-Ours: `fx::System::screenFilter` sums the running filters (camera, Lara) into `render::ScreenFilter`; the post pass
+0x52C480 ScreenFilter_QueueResource keeps only the first five non-zero weights of a frame (count 0xAE4D74, entries 0xADB694, flushed by 0x52C4C0
+ScreenFilter_FlushQueued after FX_DrawEffects): the unit's own filters come first (0x5C78A0), then the running effects' in start order [I];
+the cinematic DOF filter (0x4547D0) goes to the device outside the queue.
+
+Ours: `fx::System::screenFilter` sums the running filters (camera, Lara) into `render::ScreenFilter`, the first five non-zero weights
+after the caller's queued ones (unit filters), then the caller's direct ones (DOF); the post pass
 (`shaders/filter.glsl`, GL + Vulkan) applies the scene matrix, the ColorDOF overlay and the finish bloom; blur level r =
 trilinear mip r of a half-size scene copy (GL glGenerateTextureMipmap, Vulkan blit chain). Point sets run class 5 at
 birth although no record has the birth bit, centred on the first point [I]; transient owners' endless filters last 1 s
@@ -555,7 +560,7 @@ SRCALPHA / ONE), the same math as ours; a Wine series (s10, 8 shots) stays brigh
 pulses between grey 62 and 93 frame to frame (frames 480–720), so the faint first shot was a low frame of that pulse. Not the
 flame count (tru 39–48 flames in view over 10 pool dumps, s11; ours 67–83 over 9 frames, both steady, alpha sums steady) nor
 the screen filters (tru 392–402 live class-5 filters at the four spots and 392–395 over the s11 dumps; ours 390–400; ours'
-summed weights are saturated every frame: blur 8.1 → 4, bloom amount 4.1 → 2). With `--fx off` ours still alternates grey
+summed weights were saturated every frame before the five-entry queue: blur 8.1 → 4, bloom amount 4.1 → 2). With `--fx off` ours still alternates grey
 32.3 / 27.7 every 30 frames: the unit's flickering lights (DTP `+0x41C` curves, 0x50A500), which the bloom amplifies. tru.exe
 pulses the same way (Wine s12, memory reads of all 32 cdc::PCRenderLight objects at the corridor end): every light's clock offset
 `+0xF0` is 0, every flicker rate is 1 per second with the curve 0.667–1.0, and the clock is the device's millisecond counter

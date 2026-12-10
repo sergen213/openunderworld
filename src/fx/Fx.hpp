@@ -467,11 +467,14 @@ public:
     // The running screen filters at the camera / player, summed as tru.exe's PCColorDOF / PCFinish / PCFeedback /
     // PCNoise accumulators plus the tints. `viewProj` + `visible` (owner point not occluded): screen-centre filters
     // (sun glares, record +0x18 screenCentre); without them those filters are skipped.
-    // `extra`: resources added at a weight without a filter record (the unit's default and water filters, 0x5C78A0 Unit_ApplyOwnScreenFilter).
-    // `fog`: also sums the running filters' fog blocks (not the extras') into it.
+    // `extra`: resources added at a weight without a filter record (the unit's default and water filters, 0x5C78A0 Unit_ApplyOwnScreenFilter), queued
+    // ahead of the running filters; only the first five non-zero weights of the frame count (0x52C480 ScreenFilter_QueueResource).
+    // `fog`: also sums the queued running filters' fog blocks (not the extras') into it.
+    // `direct`: resources the device takes outside that queue (0x4547D0 Cinematic_ApplyDofFilter's DOF filter).
     void screenFilter(const glm::vec3& camera, const glm::vec3& player, render::ScreenFilter& out,
                       const glm::mat4* viewProj = nullptr, const std::function<bool(const glm::vec3&)>& visible = {},
-                      std::span<const std::pair<const FilterResource*, float>> extra = {}, FogSum* fog = nullptr) const;
+                      std::span<const std::pair<const FilterResource*, float>> extra = {}, FogSum* fog = nullptr,
+                      std::span<const std::pair<const FilterResource*, float>> direct = {}) const;
     size_t ribbonCount() const { return ribbons_.size(); }
     size_t faceCount() const { return faces_.size(); }
     size_t boltCount() const { return bolts_.size(); }

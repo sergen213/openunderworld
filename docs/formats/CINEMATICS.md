@@ -837,6 +837,23 @@ differences were in what lights the actors.
   Shortcuts: tiles at most 1024 in the 8 blocks the splits leave; "frame shadow lights" = lit shadow spots whose sphere meets the view, in
   scene order (rig lights first). 220_mex_exit frame 106: rig light 1 (orange back light) gets its map, yet Lara's hair stays brighter than
   Wine's (region mean 48 vs 36.5) [U]. Tests `OriginalShading.ShadowSpotMapsUseTheExeProjection`, `game_cine_spot_shadows`.
+- **Effect screen filters and the five-entry queue** [O static + Wine prim list]: 0x5D9F90 GAMELOOP_FillMainScene runs under a stream as in
+  play: 0x5C7CA0 → 0x5C78A0 queues the unit's own filter first, 0x548CF0 FX_DrawEffects → 0x5469A0 FX_DrawScreenFilter then queues every
+  running effect filter with a non-zero weight, 0x52C480 ScreenFilter_QueueResource keeps only the first five of the frame (count 0xAE4D74,
+  entries 0xADB694 {resource, weight}), 0x52C4C0 flushes them to the device; 0x4547D0's DOF filter goes to the device after the flush, outside
+  the queue. Cutscenes now run the effects' filters through `fx::System::screenFilter` with the cinematic camera and the player instance at
+  Lara's streamed root (Wine 160 frame 852: player (2919.6, −4776.2, −1981.0) = ours (1336, −6687, −41) + the level origin), their fog
+  blocks into the frame's fog; play gets the cap too. Queue order of the effects' filters: start order [I: 0x52B130 FX_InsertEffect links a
+  new prim behind the update list's head, 0x547220 rebuilds the draw list reversed]. Wine 160_man_shot frame 852 (`wmem filters`): 499
+  filter prims (495 fire point sets, 2 fx_fire carriers, one of Lara's, one fx_cinematics tint), of which only Lara's (resource 888,
+  weight 1) and one point set (4·10⁻⁵) weigh anything at that camera; ours runs the same 495 + 2. 30 reference frames (Vulkan, Original):
+  unchanged except 220_mex_exit 106, where a rainfx_mex lightning flash (object event 0x30, 0x53A650 Weather_LightningFarLight; random timing)
+  now reaches the cutscene. Not drawn yet [U]: the two filters that give 160's burning hall its warm wash are started during the stream by
+  something ours does not run (script effect calls [I]): fx_cinematics filter 57 (= lara_casual filter 8, tint `80576b79` added, endless;
+  Lara's object events 50 / 80 start it on her) and one of Lara's endless resource-888 filters (9 / 11 / 32: DOF blur, bloom 0.44, fog).
+  Measured on Lara's region at 852, Wine ≈ ours + 0.46 × that tint colour: the alpha-0x80 tint adds at about half its colour, not the
+  full colour ours gives it now [I: 0x52B860 mode 1 draws two quads, blend keys 1 / 2 not decoded]. Tests
+  `Fx.ScreenFilterQueueKeepsFiveWeights`, `FxReal.PrologueFireScreenFilter`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
