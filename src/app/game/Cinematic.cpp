@@ -373,8 +373,21 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             s.position[0] = s.position[1] = s.position[2] = 1e9f, s.color[0] = s.color[1] = s.color[2] = 0;
         }
     }
-    if (sc.environment.valid) sc.environment.lights.insert(sc.environment.lights.begin(), lights.begin(), lights.end());
-    else lights.clear();
+    if (sc.environment.valid) {
+        sc.environment.lights.insert(sc.environment.lights.begin(), lights.begin(), lights.end());
+        // The unit lights reach the actors through their record mask (scene::Light::recordMask, 0x8300000F in most units): tru.exe tests it against
+        // the entity's receiver mask, instance ch2 for actors (0x55FB60, `test [esi+0xE4], ecx` at 0x55FD6A), so no unit light without bit 0x10
+        // lights an actor with receiver 16 (Wine 080_tha_yacht frame 450: the actors get the 5 rig lights only). Play's light masks stay all bits:
+        // the bits the actors receive on (bit 0 excepted, the level meshes' receiver) are tested, every other bit passes.
+        uint32_t actorBits = 0;
+        for (const auto& a : actors)
+            for (const size_t i : a.meshes) actorBits |= sc.meshes[i].lightMask;
+        actorBits &= ~1u;
+        for (size_t k = lights.size(); k < sc.environment.lights.size(); ++k)
+            sc.environment.lights[k].mask = sc.environment.lights[k].recordMask | ~actorBits;
+    } else {
+        lights.clear();
+    }
 
     // Chain cloth per actor, simulated on the stream's pose: Lara's hair as in play (World::updatePose), every other actor's from its object
     // (cine::actorCloth: amanda's, Natla's and the doppelganger's hair, Amelia's dress, ...).

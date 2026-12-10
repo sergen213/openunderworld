@@ -167,7 +167,8 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
   0x55FB60 RenderEntity_SetupLights: entity `+0xE4` lightReceiverMask; terrain 0x56ABF0 Terrain_BuildLeafLightMasks: cell terrain data `+0x08` lightMask, 1 in l3_main_bedroom); unit lights carry
   0x8300000F. Ours (original shaders, `original::lightSet`): `scene::Light::mask` = the rig light's ch6 mask, the
   cinematic actors' meshes take instance ch2 as `MeshData::lightMask`, every other mesh 1 [I: level objects as the
-  bedroom terrain] and unit lights all bits, so a rig light with ch6 16 lights the actors only, 17 also the level.
+  bedroom terrain], so a rig light with ch6 16 lights the actors only, 17 also the level. Unit lights test their record mask
+  against the actors' receivers only ("Cutscene lighting" below).
   Not applied by the generic shading or the RT light shadows.
 
 ### Cameras (16 channels)
@@ -714,6 +715,15 @@ differences were in what lights the actors.
   091, 242, 310 have none (the exe keeps the last value [U]; ours 1). Up to 0.71 ours ignored vars (probes at full strength). Ours:
   `cine::Player::probeColour` (vars 0–2 of the instances in header order, the last writer wins, 1 where none) multiplies
   `render::Sky::probes` for the frame (on top of the time of day's scale). Test `CineReal.ProbeColourMatchesTheExe`.
+- **Unit lights miss the actors** [O]: 0x55FB60 RenderEntity_SetupLights adds a light to an entity only when `entity +0xE4 & light +0x2CC`
+  (`test [esi+0xE4], ecx` at 0x55FD6A); the unit light's mask comes from its record, one byte per bit (0x5C6530 Light_ApplyRecordOverrides:
+  +0x97/+0x96/+0x95/+0x94 bits 0–3, +0x9C..+0x9F bits 4–7, +0xA0..+0xA3 bits 8–11, +0x98..+0x9B bits 12–15, +0x8C/+0x8D/+0x8E 0x1000000 /
+  0x2000000 / 0x80000000). 080's and 030's unit lights carry 0x8300000F (030 also 0x8100000F, 0x83000005, 0x01000008): none has bit 0x10, the
+  receiver of Lara and most actors (instance ch2). Wine 080 frame 450: every receiver-0x10 entity gets exactly the 5 rig lights with mask 0x10,
+  the receiver-0x20 one only rig light #3. Up to 0.71 unit lights had every bit, so the level's lamps lit the actors too (080 Lara and the deck
+  much brighter). Ours: `scene::Light::recordMask` (formats::parseUnit); a cutscene sets each unit light's mask to `recordMask | ~actorBits`
+  (actorBits = the actors' receiver bits except bit 0), so actors are tested as tru.exe does and the level meshes (receiver 1, their own masks not
+  decoded) and play keep every unit light. Test `CineReal.UnitLightMasksMissTheActors`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

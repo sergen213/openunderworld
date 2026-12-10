@@ -1229,3 +1229,30 @@ TEST(CineReal, ProbeColourMatchesTheExe) {
         EXPECT_EQ(ending.probeColour(), glm::vec3(1.0f)) << frame;
     }
 }
+
+// Unit lights reach cutscene actors through their record mask (scene::Light::recordMask, 0x5C6530 Light_ApplyRecordOverrides; CINEMATICS.md
+// "Cutscene lighting"). Under Wine (CineLight23) the actors of 080_tha_yacht frame 450 (receiver mask = instance ch2 = 16) get the 5 rig lights and
+// no unit light: the unit's lights carry 0x8300000F. Up to 0.71 unit lights had every bit and lit the actors too.
+TEST(CineReal, UnitLightMasksMissTheActors) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* n : {"080_tha_yacht", "030_med_yacht"}) {
+        cine::Player p(stream(bf, n));
+        p.seek(0);
+        std::string unit = p.header().unitName;
+        for (auto& ch : unit) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        const auto lights = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).environment.lights;
+        ASSERT_FALSE(lights.empty()) << n;
+        const auto lara = std::find_if(p.header().instances.begin(), p.header().instances.end(), [](const auto& in) { return in.intro == -1; });
+        ASSERT_NE(lara, p.header().instances.end()) << n;
+        const uint32_t receiver = uint32_t(std::lround(p.raw(lara->channel + 2)));
+        EXPECT_EQ(receiver, 16u) << n;
+        int standard = 0;
+        for (const auto& l : lights) {
+            EXPECT_EQ(l.recordMask & receiver, 0u) << n << " light mask " << std::hex << l.recordMask;
+            standard += l.recordMask == 0x8300000Fu;
+        }
+        if (std::string(n) == "080_tha_yacht") EXPECT_EQ(standard, int(lights.size()));
+        else EXPECT_GT(standard, int(lights.size()) / 2) << n;
+    }
+}

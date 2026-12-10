@@ -494,6 +494,15 @@ Unit parseUnit(const cdc::Drm& d) {
             }
             if (rec.at<uint8_t>(r + 0x5C) && rec.at<float>(r + 0x58) > 0) l->radius = rec.at<float>(r + 0x58);
             l->lit = rec.at<uint8_t>(r + 0x8A) != 0;
+            // Light mask, one record byte per bit (0x5C6530 Light_ApplyRecordOverrides -> SceneLight vfunc 0x6C; the shadow mask, bytes +0xA9..+0xB7,
+            // is built the same way through vfunc 0x74).
+            static constexpr std::pair<uint32_t, uint32_t> kMaskBytes[] = {
+                {0x97, 1}, {0x96, 2}, {0x95, 4}, {0x94, 8}, {0x9C, 0x10}, {0x9D, 0x20}, {0x9E, 0x40}, {0x9F, 0x80}, {0xA0, 0x100}, {0xA1, 0x200},
+                {0xA2, 0x400}, {0xA3, 0x800}, {0x98, 0x1000}, {0x99, 0x2000}, {0x9A, 0x4000}, {0x9B, 0x8000}, {0x8C, 0x1000000}, {0x8D, 0x2000000},
+                {0x8E, 0x80000000u}};
+            l->recordMask = 0;
+            for (const auto& [byte, bit] : kMaskBytes)
+                if (rec.at<uint8_t>(r + byte)) l->recordMask |= bit;
             if (rec.at<uint8_t>(r + 0x80))
                 l->fadeDistance = rec.at<float>(r + 0x7C), l->fadeRange = rec.at<float>(r + 0x84), l->fadeRadius = dtp.at<float>(0x04);
             e.lights.push_back(std::move(*l));
