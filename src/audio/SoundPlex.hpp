@@ -129,6 +129,11 @@ Pcm oscillator(uint8_t wave, float hz, float seconds, uint32_t rate, uint32_t se
 // one ([16]); a voice runs its category's DSP, then each parent's [V-exe 0x58DD80 SoundCategories_Update / 0x5832C0 SoundCategory_IsDescendantOf; I: the group order].
 struct SoundCategory { int32_t parent = -1; Effect effect; };
 std::vector<SoundCategory> parseSoundCategories(const cdc::Drm& globalsoundinfo); // Throws FormatError
+// globalsoundinfo's category index ([[0xCCDEA0]+0x24]): +0x0C game music 10 (music stems, 0x591C30), +0x10 game sfx 14, +0x14 movie 25
+// (cinematic streams, 0x5B2460 CinStream_Create) [O exe]. A SoundPlex voice whose Assignments name no category plays in game sfx [I].
+inline constexpr int32_t kCategoryGameMusic = 10, kCategoryGameSfx = 14, kCategoryMovie = 25;
+// Mixer::setCategoryGains' gains: per category its volume (`volumes`, missing = 1) times every parent's in `tree` [I: FMOD's nested channel groups].
+std::vector<float> categoryGains(const std::vector<SoundCategory>& tree, const std::map<uint32_t, float>& volumes);
 // generalbank's GlobalInfo (object data, tru.exe 0xE7EE50 g_GlobalInfo) +4 {i16 n, i16* ids}: the player outfit object ids
 // (retail: 8..35) whose index is the Selector key (SoundPlayer::selectorKey). Throws FormatError.
 std::vector<uint16_t> parseOutfitList(const cdc::Drm& generalbank);
@@ -160,6 +165,7 @@ public:
     void setPosition(Handle h, glm::vec3 position);     // a 3D sound's emitter moved
     void update(double seconds);
     void setCategories(std::vector<SoundCategory> c) { categories_ = std::move(c); } // globalsoundinfo's (DSPs per category)
+    const std::vector<SoundCategory>& categories() const { return categories_; }
     // Started streams (voice lines): path plus its subtitle text in `language` (locale::Language index), oldest first;
     // cleared by the caller.
     struct Line { std::string path, subtitle; };

@@ -1608,6 +1608,23 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                         nc.result = vm::Value::scalar(0);
                         return true;
                     }
+            // soundgroup (Runtime::soundCategories): the value is the category, a local's initial value (Machine::push) or a member's.
+            if (!std::strcmp(name, "soundgroup")) {
+                std::optional<uint32_t> category;
+                if (nc.receiver.kind == vm::Value::Kind::Scalar) category = nc.receiver.bits;
+                else if (nc.receiver.kind == vm::Value::Kind::Member)
+                    if (const auto owner = resolve(nc.receiver.uid); owner && owner->program)
+                        if (const Member* m = owner->program->member(owner->typeId, nc.receiver.offset); m && m->init) category = *m->init;
+                if (category && (nc.function == 1 || nc.function == 3) && nc.args.size() == 2) {
+                    SoundCategoryFade& f = soundCategories_[*category];
+                    const float value = std::bit_cast<float>(nc.args[0].bits), seconds = std::bit_cast<float>(nc.args[1].bits);
+                    f.target = nc.function == 1 ? value : f.volume + value;
+                    f.secondsLeft = seconds;
+                    if (seconds <= 0) f.volume = f.target, f.secondsLeft = 0, soundCategoriesChanged(0); // [I] at once, not at the next update
+                }
+                nc.result = vm::Value::scalar(0);
+                return true;
+            }
             // cinematic (bind 0x7AC050 NtCinematic_ScriptType::Bind): 0 Create (0x4ABD30 Cinematic_CreateStream -> 0x4A4D10 Cinematic_CreateUnitStream) and 2 IsCreated (0x4ABD40 CinematicScript_IsStreamCreated) the member's stream,
             // which the cinematic base's preload state (3523 fn 13) polls; 1 Play(create) (0x796F90 -> 0x4ADB50 Cinematic_Play: plays the
             // stream, creating it first when asked; 1) from the play state 3523 fn 12 after its fade. Ours loads a cutscene
@@ -1617,7 +1634,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return true;
             }
             // unlockable (bind 0x7AD470 NtUnlockable_ScriptType::BindNatives): 1 IsUnlocked (0x5DB8A0 Unlockable_IsUnlocked), 2 Unlock (0x5D6600 Unlockable_Unlock) the extras item; ours has no extras.
-            for (const char* passive : {"soundgroup", "corebase", "uipopupmgr", "uilocalstrproperty", "globaleffect", "reverb",
+            for (const char* passive : {"corebase", "uipopupmgr", "uilocalstrproperty", "globaleffect", "reverb",
                                         "unlockable"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
             // gamebase 32 (0x797E50 -> 0x714DE0 GlobalEffect_FreeList) frees a global effect list at a cinematic's start (cinematic_object base
@@ -2307,7 +2324,8 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             if (!std::strcmp(name, "uitext") && nc.function == 4) return true;
             if (!std::strcmp(name, "uigamedata") && nc.function == 106) return true;
             // uigamedata 17 / 18 (0x7A0C90 / 0x7A0CB0 -> 0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 UIGameData_GetFadeWhiteFlag): set / get byte 0xFAE8DB g_FadeToWhiteFlag; while set, level
-            // changes fade to white instead of black (0x5DAB40 GAMELOOP_ProcessModeChange, GAMELOOP_RequestLevelChangeByName) [U: ours always black].
+            // changes keep the world sounds and the music (fadeToWhite(); 0x5DF760 GAMELOOP_LevelChange / 0x5DF8C0 GAMELOOP_RequestLevelChangeByName skip SOUND_StopAllWorldSounds) and
+            // 0x5DAB40 GAMELOOP_ProcessModeChange fogs white instead of black [U: ours draws no white].
             if (!std::strcmp(name, "uigamedata") && nc.function == 17 && nc.args.size() == 1) {
                 uiFlag_ = (nc.args[0].bits & 0xFF) != 0;
                 return true;
@@ -2595,7 +2613,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
             }
             // Existing engine systems already handle (or intentionally do not yet expose) these side effects.
             // Their return values are zero; unknown gameplay bindings remain unsupported instead of being ignored.
-            for (const char* passive : {"sound", "soundgroup", "music", "corebase", "uipopupmgr",
+            for (const char* passive : {"sound", "music", "corebase", "uipopupmgr",
                                         "uilocalstrproperty", "globaleffect"})
                 if (!std::strcmp(name, passive)) { nc.result = vm::Value::scalar(0); return true; }
             if (!std::strcmp(name, "unit") && nc.function == 15 && nc.args.size() == 1) {
@@ -3085,6 +3103,7 @@ void Runtime::tick(const TickInput& in) {
     }
     tickSensors(in.pos);
     stepFade(dt_);
+    stepSoundCategories(dt_);
     // Colour ramps (0x773BF0 ColourRamp_Update): the current colour covers dt / remaining of the way to the target each update.
     for (ColourRamp& c : colourRamps_) {
         const float dt = float(dt_);
@@ -3319,6 +3338,31 @@ std::vector<std::pair<std::pair<vec3, vec3>, uint32_t>> Runtime::debugLines() co
         }
     }
     return out;
+}
+
+void Runtime::stopAudio() {
+    musicRequests_.clear(), audio_ = {};
+    if (!soundCategories_.empty()) soundCategories_.clear(), soundCategoriesChanged(0);
+}
+
+// 0x589880 SoundCategories_UpdateFades: volume += (target - volume) * dt / secondsLeft, secondsLeft -= dt; the last step lands on the target.
+void Runtime::stepSoundCategories(double seconds) {
+    bool moved = false;
+    for (auto& [category, f] : soundCategories_) {
+        if (f.secondsLeft <= 0) continue;
+        const float dt = float(seconds);
+        if (f.secondsLeft > dt) f.volume += (f.target - f.volume) * (dt / f.secondsLeft), f.secondsLeft -= dt;
+        else f.volume = f.target, f.secondsLeft = 0;
+        moved = true;
+    }
+    if (moved) soundCategoriesChanged(float(seconds));
+}
+
+void Runtime::soundCategoriesChanged(float rampSeconds) {
+    if (!soundCategoryHook_) return;
+    std::map<uint32_t, float> volumes;
+    for (const auto& [category, f] : soundCategories_) volumes[category] = f.volume;
+    soundCategoryHook_(volumes, rampSeconds);
 }
 
 void Runtime::AudioState::apply(const MusicRequest& r) {

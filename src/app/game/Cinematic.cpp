@@ -334,8 +334,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     std::shared_ptr<const audio::Pcm> track;
     if (v.mixer) {
         try {
+            // The game's music and sounds play on under it: the cinematic object's script ducks their categories (soundgroup fades, 0x587770;
+            // CINEMATICS.md "Transitions"), the track itself plays in the movie category, which no cutscene fades.
             track = std::make_shared<const audio::Pcm>(audio::decodeMul(*mul).pcm);
-            v.mixer->setBusVolume(audio::Bus::Music, 0), v.mixer->setBusVolume(audio::Bus::Sfx, 0); // [I] gameplay audio paused
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: cinematic %s audio: %s\n", name.c_str(), e.what());
         }
@@ -656,8 +657,6 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     if (v.mixer) {
         if (voice) v.mixer->stop(voice, 0.3f);
         if (paused) v.mixer->setWorldPaused(false); // closed while paused
-        v.mixer->setBusVolume(audio::Bus::Music, v.musicVolume), v.mixer->setBusVolume(audio::Bus::Sfx, v.sfxVolume);
-        std::fprintf(stderr, "ou-game: cinematic %s ends: music / sfx buses back to %.1f / %.1f\n", name.c_str(), v.musicVolume, v.sfxVolume);
     }
     std::fprintf(stderr, "ou-game: cinematic %s: %d frames to frame %d%s\n", name.c_str(), r.frames, player.frame(),
                  r.skipped ? " (skipped)" : r.quit ? " (closed)" : "");

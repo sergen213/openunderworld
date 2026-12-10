@@ -420,7 +420,8 @@ public:
     const AudioState& audioState() const { return audio_; }
     // Leaving play (tru.exe 0x593D10 SOUND_StopAllWorldSounds on a level change, a load, quitting): queued music requests are dropped and the
     // audio state forgotten.
-    void stopAudio() { musicRequests_.clear(), audio_ = {}; }
+    // The category volumes go back to 1 (0x593D10 -> 0x5895F0 Sound_ResetCategoryVolumes).
+    void stopAudio();
     // Movies the scripts played (unlockablemovie 3: Movies\<name>.bik, then the frontend), oldest first. The endgame
     // (l7_monastery 8138's end) plays "credits": the game's ending.
     std::vector<std::string> takeMovies() { return std::exchange(movies_, {}); }
@@ -641,6 +642,22 @@ public:
         const float d = fadeStep_ * float(seconds * 30);
         fade_ = fade_ < fadeTarget_ ? std::min(fadeTarget_, fade_ + d) : std::max(fadeTarget_, fade_ - d);
     }
+    // `soundgroup` natives (script type 98, 0x7AD070 NtSoundGroup_ScriptType::RegisterNatives) on a value holding a globalsoundinfo sound category:
+    // 1 FadeVolumeTo(target, seconds) (0x4AA7B0 -> 0x587770), 3 FadeVolumeBy(delta, seconds) (0x587800: target = volume + delta). One fade per
+    // category (record +0x70), a new one replaces it; 0x589880 SoundCategories_UpdateFades moves the volume linearly in game seconds and lands on
+    // the target. 2 / 4 fade the record's second value (+0x04) [U: not applied]. The cinematic base type 3523 ducks music 10, world sfx 14
+    // and 64 with them around every stream (CINEMATICS.md "Transitions"). Not saved [I: a duck lasts a cutscene plus 2 s].
+    struct SoundCategoryFade { float volume = 1, target = 1, secondsLeft = 0; };
+    const std::map<uint32_t, SoundCategoryFade>& soundCategories() const { return soundCategories_; }
+    // Moves the category fades by `seconds` of game time (every tick; the caller's clock while a cutscene's tick runs).
+    void stepSoundCategories(double seconds);
+    // Called with every category's volume (missing = 1) when they change, and the seconds the change spans (0: at once).
+    using SoundCategoryHook = std::function<void(const std::map<uint32_t, float>& volumes, float rampSeconds)>;
+    void setSoundCategoryHook(SoundCategoryHook hook) { soundCategoryHook_ = std::move(hook); }
+    // uigamedata 17's flag (byte 0xFAE8DB g_FadeToWhiteFlag): a level change while it is set keeps the world sounds and the music
+    // (0x5DF760 GAMELOOP_LevelChange / 0x5DF8C0 GAMELOOP_RequestLevelChangeByName skip 0x593D10 SOUND_StopAllWorldSounds); generalbank object 6 vt 2 clears it in the next level.
+    bool fadeToWhite() const { return uiFlag_; }
+    void clearFadeToWhite() { uiFlag_ = false; }
     // gamebase 27 SetColourRamp(slot, r, g, b, seconds) (0x797D90 -> 0x776130 GameBase_SetColourRamp -> 0x773290 ColourRamp_SetTarget): the slot's target colour
     // (0xFAE6F0 g_ColourRampTarget + 16 slot, alpha 1) and seconds (0xFAE680[slot]); 0x773BF0 ColourRamp_Update moves the current colour (0xFAE6A0 g_ColourRampCurrent + 16 slot)
     // toward the target over the remaining seconds each update; 0x7731B0 ColourRamp_ResetToWhite resets them to white. tru.exe uploads slots 0 / 1
@@ -764,6 +781,9 @@ private:
     // retry, so a later call starts afresh).
     std::map<std::pair<int32_t, uint32_t>, uint64_t> soundWaits_;
     ReverbNative reverb_;
+    std::map<uint32_t, SoundCategoryFade> soundCategories_;
+    SoundCategoryHook soundCategoryHook_;
+    void soundCategoriesChanged(float rampSeconds);
     FeedbackNative feedback_;
     WeaponNative weapon_;
     std::vector<MusicRequest> musicRequests_;

@@ -13,6 +13,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
   cannot be skipped, as in the original. Esc / Start now pauses the cutscene (Space or A resumes) instead of skipping it.
 - Fixed: in the prologue cutscene the rubble on the stairs comes back at the original's moment (frame 85, unseen by the camera either way).
 - New (debug): `--cine-dump FILE.json` writes what a cutscene showed, frame by frame: the camera (position, rotation, field of view, cut and depth-of-field flags), every actor's root position and rotation, bone count, object and model, the events sent and the subtitles shown. Use it with `--cine NAME --render-hz 30` to compare a cutscene with the original game's; values ours does not know are left empty (null). The picture is unchanged.
+- Changed: cutscenes no longer cut all music and sound the moment they start and bring them back at once. As in the original, each cutscene's own script lowers the
+  game music, world sounds and Lara's sounds (the yacht opening of chapter 1 cuts the sea and Lara's sounds at once and stops the music; most others fade them out over 2 s) and
+  brings them back over 2 seconds when it ends; voices, help lines and the cutscene's own sound track are never lowered. The end of the prologue now keeps the
+  music and sounds playing into chapter 1, as the original does.
+- Cutscene camera and character movement now matches the original game's own numbers, compared frame by frame in two cutscenes (the opening corridor and the yacht scene). Three small differences are fixed: very slow camera or body turns now step the way the original's do instead of gliding (under 0.03 degrees a frame), the first moment of a cutscene and every held shot before a cut now show the same pose as the original.
+- Cutscene inventory: `ou-asset cine-inventory <game folder>` lists all 53 cutscenes and the 5 movies (what starts each one, length, voice languages, cuts, actors and the model the game draws for each). The tables are in docs/formats/cinematics/ and a test keeps them in step with the game data.
 
 ## [0.70.1] - 2026-12-09
 

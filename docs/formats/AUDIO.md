@@ -711,7 +711,9 @@ l4_pool_mus_01; tick 101 soundvolume 5674 vt 58 -> unit script 14147 vt 25 -> `l
 slot 0 (3 s), 0x7D 0 -> 8 — the original switches there, not on the unit change. l1_ship_lower_hallway: tick 1
 `l1_ship_engine_room_mus_01` (slot 1). 0x7B / 0x0D writers were not reached in a replay. Natives on a null receiver are
 skipped as the exe does (soundvolume 1002 stickybool 2), messagechannel Send without subscribers is a no-op.
-Cinematics mute the Music and Sfx buses while their stream plays and restore the menu volumes after (logged) [I].
+Cinematics: the cinematic object's `soundgroup` fades duck sound categories (§9.15, CINEMATICS.md "Transitions"): base type 3523 fades
+10 / 14 / 64 to 0 over 2 s at the start and back to 1 over 2 s at the end; the stream itself plays in category 25. Ours runs them (§9.15); the
+buses are no longer muted for a stream.
 
 ### 9.10 Enemy chatter [V-data; I: categories]
 
@@ -860,6 +862,24 @@ script; RMS of the Sfx + Voice mix) [O]:
   (parametric EQ 175 Hz, 3.5 oct, ×1.75) and its child 59 (8200 Hz, 4.4 oct, ×0.2) carry one; 18 Assignments name
   category 59. Ours: a voice runs its Effect nodes (inner first), then its innermost Assignment's category chain up to the
   root [I: the group order].
+- **Category tree** [V-data, `globalsoundinfo`]: root 0 → 1 music, 4 sfx, 7 voice. Music: 1 → 2 → 3 → 10 game music (11, 12, 13). Sfx: 4 → 5 → 6 → 14
+  world sfx (15-63: Lara's footsteps 40/41, Lara's body sounds 33/34/38/42, ambience, objects); 4 → 8 → 9 → 64 (65-76: 66 unit object sounds, 69 Lara's
+  vocal efforts, `VO\Lara\Lara_badwater`); 4 → 53 menu side (54, 56 menu/UI sounds in generalbank DTPs 100/101/140; 57 → 70 help lines `sc_xx`
+  hint/answer, 71). Voice: 7 → 25 movie (cinematic streams).
+- **Category index** [V-exe]: globalsoundinfo +0x24 (pointer at [[0xCCDEA0]+0x24]) = {music 1, sfx 4, voice 7, +0x0C game music 10, +0x10 game sfx 14,
+  +0x14 movie 25, +0x18 53, +0x1C −1, then a pause list 6, 25, 3, 9}. Music stems take index +0x0C (0x591C30, channel params 0x595EC0 at 0x591DBB);
+  cinematic streams take +0x14 (CINEMATICS.md §5).
+- **Category records** (0x8A80D8 = {records, count 77}, 0x5832B0 gets one): +0x00 volume, +0x04 a second volume [U], +0x64 runtime volume block
+  (0x571920 returns it), +0x68 parent, +0x70 / +0x74 fades {float* value, target, secondsLeft} on +0x00 / +0x04, +0x7C effect.
+  0x589880 SoundCategories_UpdateFades (from 0x58DD80 SoundCategories_Update ← 0x5954D0 Sound_Update(dt), call 0x595568) steps each running fade
+  linearly: value += (target − value) · dt / left, left −= dt, value = target at the end. Playing voices keep running; only the volume moves.
+- **`soundgroup` natives** (script type 98; 0x7AD070 NtSoundGroup_ScriptType::RegisterNatives; the member's init value is a category number):
+  fn 1 FadeVolumeTo(target, seconds) 0x79C6B0 → 0x4AA7B0 → 0x587770; fn 2 the same on +0x04 [U] (0x5877B0); fn 3 FadeVolumeBy (0x587800);
+  fn 4 +0x04 By (0x587840); fn 0 thunk 0x796FD0 [U]. The first pushed value is the target, the second the seconds. Animation events can fade
+  categories too (0x5B2160 / 0x5B21A0: frames / 30 s, volume / 100; called from 0x5B6640). Ours: `script::Runtime` keeps one fade per
+  category (fn 1 / 3; 0 s at once), steps it every tick and hands the volumes to `GameSound`, which sets `Mixer::setCategoryGains` (each
+  category times its parents, ramped over the tick); voices carry `PlayParams::category`. A level change, load or quit resets them
+  (`Runtime::stopAudio`, as 0x5895F0); a level change with uigamedata 17 set keeps them and every sound (CINEMATICS.md "Transitions").
 - **SFX reverb**: at init (0x586DB0 SOUND_InitFmod) a FMOD_DSP_TYPE_SFXREVERB unit is created and hung on the master group's DSP head
   with dry level −10000 mB (0x582200 SfxReverb_Attach), i.e. a wet send. Each update 0x582270 SOUND_SetSfxReverbParams sets its 13 I3DL2 parameters from the
   environment block globalsoundinfo +0x2C reverbEnvironment (default room −10000 mB = off). The script `reverb` native 1 (0x4AA750 ScriptNative_Reverb →

@@ -2,7 +2,8 @@
 
 Code: `src/cine/Cine.{hpp,cpp}` (`ou_cine`: demux, header, frame decoder, playback, unit binding),
 `src/app/game/Cinematic.{hpp,cpp}` (ou-game playback), CLI `ou-text cine <name>` (subtitles, counts).
-Tests: `tests/test_cine.cpp`. Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
+Tests: `tests/test_cine.cpp`. Per-stream inventory (trigger, counts, actors, models, the Bink movies): [cinematics/](cinematics/README.md)
+(`inventory.tsv`, `actors.tsv`). Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
 
 Labels: **[O]** observed in the GOG data, in a render, or in our tru.exe 1.1.0.0 decompile (VAs below); **[I]**
 inferred; **[U]** unknown.
@@ -93,7 +94,8 @@ order the camera's forward axis points at Lara's pelvis (median 13°, 34°, 29°
 gives 14°, 124°, 94°, and 060's 180°-yaw shots are only consistent with Z applied last.
 
 Interpolation: [O] between the previous and the current frame by the fraction of the frame position (0x453F30 CinePlayer_LerpChannel lerp;
-rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps). The handler decodes
+rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps, snapping to the current frame
+when the float dot product is exactly 1: §8 "Runtime comparison"). The handler decodes
 until the current frame is `floor(pos) + 1`, so subtitles of frame n appear at position n − 1 (as the exe).
 
 ### Area markers → scene origin
@@ -180,9 +182,9 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
 | 15 | [U] | 0 except one stream (100) |
 
 [O] 060_med_natla: 24 cut frames; inside shots the camera moves at most 8.9 units and turns at most 1.04° per frame,
-the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut our playback holds
-the old shot until the frame boundary instead of interpolating into the new one [I] (the exe resets per-instance
-interpolation state on cuts).
+the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut the exe and our
+playback hold the old shot (fraction 0, camera and actors) until the frame boundary instead of interpolating into the new
+one [O runtime: 001_pro_corridor frames 69 and 116; the hold's timing is in §8 "Runtime comparison"].
 
 Depth of field [O]: with camera flag bit 6 (045_med_kraken, 110_tha_yachtexit, 150_man_pinned: every frame; no other
 stream) 0x4547D0 Cinematic_ApplyDofFilter copies globalaniminfo's filter 808, applies 0x4545C0 Cine_ComputeDepthOfField (`cine::depthOfField`, focus a, f-stop N,
@@ -228,6 +230,14 @@ player intro).
   16.7 ± 1 ms. `Mixer::position` subtracts the audio already mixed but still queued for the device. The track starts
   after the first frame is drawn (that frame compiles pipelines, 20-370 ms on Vulkan, which used to skip the first 4-10
   stream frames). Measured with `OU_CINE_PERF=file` (per-frame phase times) and `OU_CINE_PACE_HZ=60` (vsync stand-in).
+- [O exe] Stream bus: 0x5B2460 CinStream_Create (8 slots × 0x30 at 0xDA5030: +0x10 stream from 0x58ACE0 CineStream_OpenMul, +0x14 id from
+  the counter 0x8AA5B0 (+2 per stream), +0x18 unit, +0x28 timeout 450.0 s (0x8536F8), +0x2C category) gives a stream that has sound the
+  category the globalsoundinfo index names as "movie" (index +0x14 = **category 25**, a child of voice 7; AUDIO.md §9.15). 0x5B22A0 (named
+  Music_Update, really the cine stream update) hands every audio channel that category's volume through 0x595EC0 with no 3D position
+  (argument 0) [I: plays 2D, at the category's volume, no own gain]. The cutscene duck (Transitions) never touches 25, 7 or the voice
+  categories, so the track always plays at full volume. When the stream ends and 0xD98F98 (set by 0x5B2520 CineStream_Play) still holds its
+  id, it asks 0x594320 Music_RequestPlay(slot 0, 0xD98F64 g_CurrentLevelMusicName, 2 s, 2 s) — that name is always empty (AUDIO.md §9.9),
+  so nothing plays. The language record is picked by the bigfile spec mask like every `.mul` (AUDIO.md §4); the stream code has no choice of its own [I].
 - [O] Subtitles: TEXT.md §3; shown with the exe ticker (TEXT.md §4) at y 352 / 374 of 640×480.
 
 ## 6. Playback in ou-game
@@ -240,7 +250,7 @@ player intro).
   session.
 - The game scene is re-used: Lara's skinned meshes are posed from the stream, other actors come from their object DRM
   (render model 0; rigid models follow bone 0; light rigs only for their bones), the actors' static level copies and
-  the pistols are hidden, game music is muted, the camera comes from the stream (with roll), the `.mul` track plays as a
+  the pistols are hidden, the cinematic object's script ducks the game sound (Transitions), the camera comes from the stream (with roll), the `.mul` track plays as a
   voice started with frame 0 and clocks the frames (§5); lights, depth of field and the palette rows as in §4.
 - Lara (instance −1) is the player instance, so she wears what she wears in play: the unit's outfit or the EXTRAS
   costume (GAMEPLAY.md "Outfits"). Her hair is simulated on the stream's pose (`anim::HairSim` with `game::laraHair()`,
@@ -356,10 +366,42 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   re-reads the devices when the cutscene is over (not with `--replay-input`).
 - Prep ("load hitch"): the cutscene's actor scenes are built and uploaded when it starts; `ou-game` logs `ready after N ms` (RelWithDebInfo, `--cine`:
   82-271 ms for 001, 010, 060, 220, 260, 290 [O run]); the world is frozen on its last frame meanwhile. The original creates the stream when its preload volume is entered (script vt 63, `Cine preloaded`) [I: no pre-built scene here].
-- [U] Music / sfx: ours mutes both buses at once while a stream plays and restores them at once; music requests the scripts post during the tick are handled after
-  the cutscene. What tru.exe does to the world sounds and music during a stream could not be observed (no audio capture of the Wine run); not changed.
+- [O data] Music / sfx (CineAudio22, 2026-12-10): the duck is script data, not engine code. The cinematic base type 3523 calls vt 58 from event 0 (word 139,
+  after the setup) and vt 60 from event 1 (word 265, after "post cine fadeOUT"). vt 58 runs `soundgroup` FadeVolumeTo(target 0.0, 2.0 s) and vt 60
+  FadeVolumeTo(1.0, 2.0 s) on three soundgroup members that hold the categories **10 (game music), 14 (world sfx: Lara's footsteps and body sounds,
+  ambience, objects) and 64 (Lara's vocal efforts, unit object sounds)** (AUDIO.md §9.15). Sounds keep playing, silent: no pause, no stop.
+  Voice and help lines (7, 57/70), menu sounds (53) and the stream (25) are not ducked. The fade is linear in game seconds (0x589880 SoundCategories_UpdateFades).
+- [O data] The duck is per cinematic: 49 subtypes of 3523 override vt 58 / vt 60 (survey of all units, `CineAudio22-scratch/cinesub.txt`). Some fade the same
+  three categories (most chapter streams), some others (12, 13, 17, 21, 45, 11), some at once (5790, 030_med_yacht's object: 14 and 64 at 0 s, plus music Stop),
+  some only call the base, and some fade nothing (l3_main_hall 11568-11570, l5_valgrind 17412). 12097 (`cinematic_001`, l3_main_bedroom / l3_chamberrockhall)
+  replaces vt 58 without a fade and calls the base vt 60: no duck at the start, a 2 s fade back to 1 at the end.
+- [O Wine] Category volumes read from tru.exe memory every 10 ms (`../openunderworld-work/CineAudio22-wine/ref/s1`, `s2`; game sound in a private null sink):
+  - 001_pro_corridor (s1 and s2): the stream handler 0xE7F1C0 is live for 8.0 s; categories 10 / 14 / 64 stay at 1.000 the whole time, and at the stream
+    end a 2.0 s fade to 1.0 starts on all three (1.98 s left at the first read) — exactly the 12097 data above.
+  - 030_med_yacht (s2, after `goto l1_seatop`; stream id 9045, live 84.3 s = its 2514 frames): 0.43 s after the handler appears, 14 and 64 drop to
+    0.000 in one step while 10 stays 1.000 (5790's vt 58 stops the music instead [O data; music slots not read at runtime]); at the end all three fade linearly 0 → 1 over 2.0 s (+0.0083 per 60 Hz update).
+    Exactly 5790's vt 58 / vt 60. Category 25 (the track), 7 and 1 never move. The duck starts with the script's start event, not with the stream.
+- Ours (CineAudio22): the `soundgroup` natives run (`script::Runtime::soundCategories`, stepped by each tick's game time) and the mixer scales every voice by its
+  category's volume times its parents' (`Mixer::setCategoryGains`, `audio::categoryGains`): music stems play in 10, SoundPlex voices in their Assignment's
+  category (none: 14 [I]), the stream track in no category. The old hard mute of the Music and Sfx buses is gone. The world now ticks under the stream (CineLoop22,
+  "Game loop during a stream"), so the fades run during it as in tru.exe. Tests `ChaptersReal.YachtCutsceneDucksWorldSoundAsTheOriginal`, `Mixer.CategoryGainsDuckOnlyTheirVoices`.
+  [O run] `--chapter 1` in a private KWin, audio captured from a private sink (030_med_yacht at the chapter start; 0.5 s windows after the
+  stream ends, old build corrected for its −20.8 dB stream volume): old 0.5 s of silence then the world at once (−159, −67, −32, −25 dB);
+  now no gap and a rise over 2 s (−32, −24, −23, −20, −19 dB); the cutscene itself −19.7 dB in both. The music requests the start handler posts
+  (5790 vt 58 stops every slot) are handled before the stream plays.
 - Skipping and pausing: see "Skipping" below (CineLoop22).
-- [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
+- [O exe] `uigamedata` 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 getter, byte 0xFAE8DB g_FadeToWhiteFlag; setting it also sets 0x8B40F0
+  g_LevelLoadFadeWhiteHold). At the level change 0x5DAB40 GAMELOOP_ProcessModeChange always sets the fog to black (0x5BFE10(0,0,0),
+  0x5BFE40(0,0,0, near 37887, far 37888)), then reads the flag (0x5DABAD): clear → 0x593D10 SOUND_StopAllWorldSounds (music slots and world sounds stop, 0x5895F0 resets the category volumes);
+  set → **no stop** and the fog colour becomes white (0x5BFE40(255,255,255, 37887, 37888), 0x5BFE10(255,255,255)) [I: a fog that starts at 37887 units, so
+  the far view / background turns white, not a timed fade]. The level change itself (0x5DF760 GAMELOOP_LevelChange at 0x5DF7FE, 0x5DF8C0
+  GAMELOOP_RequestLevelChangeByName at 0x5DF8E0) tests the flag the same way and skips StopAllWorldSounds and 0x5874D0 Sound_UnpauseWorld [O bytes]. 0x5DE040 GAMELOOP_LoadLevelAndWait then reads and clears 0x8B40F0 and keeps the loading loop for at least 15 s (0x3A98 ms,
+  0x5DE211) while 0x9DE714 is set [U: what 0x9DE714 means]. Ours: a level change with the flag set keeps the world sounds, the music and the category
+  volumes and clears the flag (`World::onLevelChange` in ou-game; test `ChaptersReal.PrologueEndKeepsTheWorldSoundThroughTheLevelChange`); the white fog is not drawn [U].
+  [O data] Only one script sets the flag (survey of every unit, generalbank and cinematic_object DRM, `CineAudio22-scratch/fadewhite_calls.txt`):
+  l3_main_hall type 11568 vt 60 [I: the end of 010_pro_surprise, intro 4106] posts "startIntroMusic", calls uigamedata 17 (1) and then level change
+  (uigamedata 0x358) to `l1_seatop` ("*** ABOUT TO DO SPECIAL LOAD INTO LEVEL L1_SEATOP"); it has no soundgroup fade. generalbank object 6 clears it
+  (17 (0)). So the prologue's white flash carries on through the load into chapter 1 with the started music kept.
 
 ### Game loop during a stream
 
@@ -480,7 +522,9 @@ carry another video.
   backdrop (79, 87, 115) [I]. The picture goes up with `Renderer::updateTexture` (GL `glTextureSubImage2D`, Vulkan one staged copy; no scene re-upload). Clock = the stream frame, so it is deterministic and in step with replay / `--render-hz`.
 - Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
   `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
-  `160_man_shot` and `186_mex_calendar_mirror` use mirror objects (`co_cine160_mirror`: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  `160_man_shot` uses a mirror object (`co_cine160_mirror` intro 4125: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  [O, cinematics/actors.tsv] `186_mex_calendar_mirror` has no mirror object: its actors are `185_mex_calendar`'s five plus `co_shadow_card` 6398. `co_mirror_rig` (an opaque
+  textured 2571 x 1453 plane, render model 7102) is an actor of 060, 160 and 270; its role is [U].
 - Not done: other framing of the picture, interlace / webcam noise, more than 15 pictures per second. Without the partner models (a missing object DRM) the screen keeps its own flat colour.
 
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
@@ -518,7 +562,9 @@ Synthetic: header fields, run-length decode of every value, out-of-sequence fram
 frame-boundary end), interpolation, camera basis and FOV, bone FK with a fix matrix and a rigid extra bone, cut
 holding, origin, end of stream. Gated on `OU_GAME_DIR`: all 53 streams decode to a clean end (3253 subtitle entries on
 845 frames), 060_med_natla subtitles + camera continuity + a voice-line stream, the chapter-end bindings, Lara's bones
-against lara.drm.
+against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation and their totals
+(`CineReal.InventoryMatchesTheDocs`), and our camera, FOV, bones and intro binding against tru.exe's own numbers
+captured under Wine (`CineReal.WineCapture*`, §8 "Runtime comparison").
 
 ## 8. Validation
 
@@ -529,6 +575,50 @@ against lara.drm.
 | Frames (`cine::Decoder`) | a frame number out of sequence; a frame whose size disagrees with its content; no frames. A truncation exactly at a frame boundary ends the stream (voice-line streams end that way) | `Cine.TruncationThrowsOrEndsAtAFrame` (every prefix), real `CineReal.AllStreamsDecodeToTheEnd`, `CineReal.EveryStreamPlaysWithItsActors` |
 | Unit cinematic table | an entry without relocation; a name out of range | `CineReal.ChapterEndCinematics` |
 
+### Runtime comparison with tru.exe (Wine)
+
+[O runtime] `tools/wine-ref/sessions/cine_capture.sh` plays the original under Wine (New Game → `001_pro_corridor`, then
+`wmem goto l1_seatop` → `030_med_yacht`) with three detours from `tools/wine-ref/py/cine_capture.py` writing one record
+per call into a ring in a code cave: 0x455AFD (in 0x455910 UpdateCamera, after 0x49CE80: frame fields, origin and the
+stack matrices), 0x4550ED (in 0x454BD0 PoseInstance, after the bone loop: track record, instance, its first 6 bone
+matrices) and 0x455D49 (after 0x5EA1D0: vertical FOV argument, handler +0x7C, device aspect). `testdata` keeps every
+6th (001) / 100th (030) game frame plus every held frame as `tests/data/cine/wine_<stream>.json` (floats at 9 digits,
+exact); `CineReal.WineCapture*` feed our `cine::Player` the same frame position and origin and compare. Captured:
+001_pro_corridor 455 game frames (84 kept), 030_med_yacht 5 031 (89 kept, to frame position 2 497.7 of 2 514 frames),
+60 Hz fixed step, aspect 1.7778. Worst differences after the fixes below:
+
+| Compared (per kept game frame) | Exe source | Ours | Tolerance | 001_pro_corridor | 030_med_yacht |
+|---|---|---|---|---|---|
+| Track intro id == bound instance's unique id (+0x58); Lara (−1) == player instance `*0xE7F094`; tracks == header instances | track record +0, +0x34 | `Header::instances` | exact | 7 / 7 bound | 11 / 11 bound |
+| Active camera channel | handler +0x6C | `header().cameras` (camera()'s pick) | exact | 2879 | 5313 |
+| Camera transform M | 0x454A90 → stack | `Player::transform(c)` | 2e-4 per rotation element, 0.05 units | 3.6e-7, 0 | 4.8e-7, 0 |
+| World = origin · M · Rx(−90°), and camera position / forward (+Y) / up (+Z) | 0x49B650 → stack | `origin * transform * Rx(−90°)`, `camera()` | same | same | same |
+| Horizontal FOV, vertical FOV for the device aspect | handler +0x7C, 0x5EA1D0 argument | `camera().horizontalFov`, `verticalFov(aspect)` | 1e-5 rad | 6e-8 | 6e-8 |
+| Bones 0–2 of every actor (world · fix, world's translation) | `*(instance + 0x90)` | `Player::bones()` | 2e-4, 0.05 units | 1 764 matrices: 7.2e-7, 0.002 | 2 581: 6e-7, 0.031 (z ≈ 1.9e5: 2 float steps) |
+
+Three exe behaviours the comparison found and `cine::Player` now copies (before: camera rotation off by up to 5.2e-4 per
+element on 4 of 73 frames of 001; every actor wrong at 001's frame position 0.64; 030 actor bones off by up to 7.2e-4 /
+0.35 units on held frames):
+
+- [O static + runtime] **Slerp snap.** 0x453F80 CinePlayer_SlerpRotation → 0x49D860 (cdc quaternion slerp): the dot product
+  is summed in float as SSE does (x + (y + (z + w))); exactly 1.0f returns the second quaternion unchanged, ≥ 0.99999
+  (double constant 0x845490) a normalised linear blend, below a true slerp (0x49D130 normalises). A rotation that moves
+  less than ~0.03° a frame therefore jumps to the next frame's value instead of interpolating. Reproducing which frames
+  snap needs the exe's float arithmetic in 0x49C6F0 Quaternion_FromEuler: its x87 runs at 24-bit precision (Direct3D 9's
+  default FPU control word [I: the per-step float model fits all 73 frames to 4e-7, an extended-precision model misses 4]).
+- [O static + runtime] **Hold timing.** 0x457100 DecodeFrames sets the hold byte +0xDC (0x453CE0: round-toward-zero of
+  channel `+0x6C + 10`, bit 0) only when it decodes frames, with +0x6C still the camera UpdateCamera picked on the
+  previous update; the constructor 0x4542F0 zeroes +0x6C, so the first decode tests channel 10 whatever it is. In
+  001_pro_corridor (channel 10 = an instance channel of intro 4488) and 030_med_yacht it is 1: the exe holds frame 0 for
+  camera and actors until frame 2 is decoded. The camera's own cut flags hold the frame before each cut as before.
+- [O static + runtime] **Held frames skip the slerp.** 0x454A90 CinePlayer_BuildTransform: with +0xDC set it builds the
+  matrix straight from the previous frame's values (rotation by 0x49DD70 from the Euler angles, scale 0x49BAC0,
+  translation copied); only without it does it call 0x454970 (lerp / 0x453F80 slerp), so a held frame never snaps.
+
+Instance +0x20 is set from bone 0's translation only after the pose hook (0x455104), so it is not compared. Not compared
+yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events, any stream
+reached by a level's own trigger rather than New Game / `goto`.
+
 ## 9. Tools
 
 `ou-asset cine <gameDir> <name> [channel [count]]` (`<name>` = a `pc-w\cinstream` stream such as `045_med_kraken`,
@@ -536,3 +626,8 @@ or a full bigfile path): the header (unit, markers, instances with their channel
 positions, cameras, events), the frame count, the subtitle entry count and whether the stream ends cleanly; with a
 channel, one line per decoded frame with `count` channel values from there. [O] `045_med_kraken`: 3 063 channels,
 1 081 frames (36.03 s), 7 instances, 1 camera, 18 subtitle entries, clean end. Subtitle text: `ou-text cine`.
+
+`ou-asset cine-inventory <gameDir> [--tsv dir]`: every stream the units' cinematic tables list plus the five Bink movies, one row
+each (trigger intro, frames, audio length and languages, header counts, cuts, depth of field, end placement, category); with
+`--tsv`, `inventory.tsv` and `actors.tsv` (one row per instance: intro, object, the model ou-game draws, bone counts, fix
+matrices, lights, end placement) into `dir`. Columns: [cinematics/README.md](cinematics/README.md).

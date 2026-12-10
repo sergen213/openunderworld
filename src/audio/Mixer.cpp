@@ -97,6 +97,9 @@ void Mixer::mix(float* out, size_t frames) {
         const size_t end = v.params.loop && p.loopEnd > 0 && size_t(p.loopEnd) < n ? size_t(p.loopEnd) : n;
         const size_t loopStart = p.loopStart >= 0 && size_t(p.loopStart) < end ? size_t(p.loopStart) : 0;
         const int16_t* s = p.samples.data();
+        // Sound category volume (setCategoryGains), ramped per frame as categories_ moves below.
+        const CategoryGain* cat = v.params.category >= 0 && size_t(v.params.category) < categories_.size() ? &categories_[size_t(v.params.category)] : nullptr;
+        float cg = cat ? cat->value : 1.f;
 
         float* o = voiceBuf_.data();
         std::fill(o, o + frames * 2, 0.f);
@@ -118,8 +121,9 @@ void Mixer::mix(float* out, size_t frames) {
                 L += x * gl[c];
                 R += x * gr[c];
             }
-            o[2 * i] += L * pl * v.fade;
-            o[2 * i + 1] += R * pr * v.fade;
+            o[2 * i] += L * pl * v.fade * cg;
+            o[2 * i + 1] += R * pr * v.fade * cg;
+            if (cat && cat->step != 0) cg = cat->step > 0 ? std::min(cg + cat->step, cat->target) : std::max(cg + cat->step, cat->target);
             if (v.fadeStep != 0) {
                 v.fade += v.fadeStep;
                 if ((v.fadeStep > 0) == (v.fade >= v.fadeTarget)) {
@@ -140,6 +144,11 @@ void Mixer::mix(float* out, size_t frames) {
             for (size_t i = 0; i < frames * 2; ++i) send_[i] += o[i];
     }
     if (reverb) reverb_.process(send_.data(), out, frames);
+    for (CategoryGain& c : categories_)
+        if (c.step != 0) {
+            c.value += c.step * float(frames);
+            if ((c.step > 0) == (c.value >= c.target)) c.value = c.target, c.step = 0;
+        }
     std::erase_if(voices_, [](const Voice& v) { return v.done; });
 }
 
@@ -251,10 +260,10 @@ void Mixer::setPitch(VoiceId id, float pitch) {
     if (Voice* v = find(id)) v->params.pitch = pitch;
 }
 
-VoiceId Mixer::playMusic(std::shared_ptr<const Pcm> pcm, float gain, std::vector<float> stemGains) {
+VoiceId Mixer::playMusic(std::shared_ptr<const Pcm> pcm, float gain, std::vector<float> stemGains, int32_t category) {
     std::lock_guard lock(mutex_);
     const bool loop = pcm && pcm->loopStart >= 0;
-    const VoiceId id = start(std::move(pcm), PlayParams{.loop = loop, .bus = Bus::Music}, 0);
+    const VoiceId id = start(std::move(pcm), PlayParams{.loop = loop, .bus = Bus::Music, .category = category}, 0);
     if (Voice* v = find(id)) v->fade = v->fadeTarget = gain, v->stemGains = std::move(stemGains);
     return id;
 }
@@ -283,6 +292,17 @@ void Mixer::setListener(const Listener& l) {
 void Mixer::setBusVolume(Bus b, float volume) {
     std::lock_guard lock(mutex_);
     bus_[size_t(b)] = volume;
+}
+
+void Mixer::setCategoryGains(const std::vector<float>& gains, float rampSeconds) {
+    std::lock_guard lock(mutex_);
+    if (categories_.size() < gains.size()) categories_.resize(gains.size());
+    for (size_t i = 0; i < categories_.size(); ++i) {
+        CategoryGain& c = categories_[i];
+        c.target = i < gains.size() ? gains[i] : 1.f;
+        c.step = rampSeconds > 0 && c.target != c.value ? (c.target - c.value) / (rampSeconds * float(rate_)) : 0.f;
+        if (c.step == 0) c.value = c.target;
+    }
 }
 
 void Mixer::setAttenuation(Attenuation a) {

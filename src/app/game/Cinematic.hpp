@@ -37,7 +37,6 @@ struct CineView {
     int maxFrames = 0;                 // > 0: stop after this many frames and keep the last image
     int shots = 0;                     // > 0: hand `shot` this many images, evenly spread over the stream's frames
     std::function<void(int frame, const render::Image&)> shot;
-    float musicVolume = 1, sfxVolume = 1; // Music / Sfx bus volumes restored afterwards (muted while playing)
     bool overlay = false;
     bool inspect = false;              // start with the inspection panel shown (F9 toggles it; app/game/CineInspect.hpp)
     int inspectAt = -1;                // >= 0: shown from the start, held at this stream frame

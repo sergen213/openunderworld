@@ -205,6 +205,14 @@ Plex parsePlex(const cdc::Drm& drm, uint32_t section, uint32_t offset) {
     return r.node({section, offset});
 }
 
+std::vector<float> categoryGains(const std::vector<SoundCategory>& tree, const std::map<uint32_t, float>& volumes) {
+    std::vector<float> out(tree.size(), 1.f);
+    for (size_t i = 0; i < tree.size(); ++i)
+        for (int32_t c = int32_t(i), n = 0; c >= 0 && size_t(c) < tree.size() && n < 64; c = tree[size_t(c)].parent, ++n)
+            if (const auto v = volumes.find(uint32_t(c)); v != volumes.end()) out[i] *= v->second;
+    return out;
+}
+
 std::vector<SoundCategory> parseSoundCategories(const cdc::Drm& drm) {
     Reader r{drm, {}};
     std::vector<SoundCategory> out;
@@ -412,6 +420,7 @@ double SoundPlayer::fire(Instance& in, const Plex& p, float volume, double at, c
         if (m->plex->type == PlexType::Effect) pp.effects.push_back(m->plex->effect);
     for (int32_t c = int32_t(category), n = 0; c >= 0 && size_t(c) < categories_.size() && n < 64; c = categories_[size_t(c)].parent, ++n)
         if (categories_[size_t(c)].effect.type != DspType::None) pp.effects.push_back(categories_[size_t(c)].effect);
+    pp.category = category ? int32_t(category) : kCategoryGameSfx;
     auto play = [&](VoiceId v) {
         if (!v) return;
         in.voices.push_back({v, volume * (p.type == PlexType::Stream ? p.volume : 1), mods});
