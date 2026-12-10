@@ -501,7 +501,8 @@ CineLoop22, 2026-12-10. [O bytecode] unless marked; actions from the input map (
   Crouch / Roll (`drop` binding) opens / closes the prompt, Jump confirms it; black at once, the player returns and `World::checkLevelEnd` runs the end as for a natural one
   (pending stream events, placement, event 1 with its fades, the end helper; a level end's next chapter). The prompt strip draws locals.bin 1284 / 1283 / 1285 with the bound
   controls [I: placement by eye from `s1-skip`]. Esc / Start (`pause`) pauses the stream, its sound track and the world with the "<jump> RESUME" strip (103); Jump resumes
-  (the track restarts from the stream time); no pause while the prompt shows. With `--replay-input` the cutscene takes no input. Not ours: the prompt's own UI script (3581, its fade-in
+  (the track restarts from the stream time); no pause while the prompt shows. `OU_CINE_SKIP_AT=FRAME` (captures, tests) presses Crouch/Roll at that stream frame
+  and Jump 15 frames later through the same input. With `--replay-input` the cutscene takes no input. Not ours: the prompt's own UI script (3581, its fade-in
   animation [U]), `corebase` 36's device reset (ours re-reads the devices afterwards).
 
 ### Video screens (the yacht laptop)

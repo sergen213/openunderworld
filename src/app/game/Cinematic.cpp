@@ -443,6 +443,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     bool paused = false;
     double voiceStart = 0;
     double worldTime = 0; // stream seconds not yet ticked into the world (tickWorld)
+    // OU_CINE_SKIP_AT=FRAME (captures): at that stream frame Crouch/Roll, 15 frames (0.5 s) later Jump, through the keys' skip input.
+    const int skipAt = std::getenv("OU_CINE_SKIP_AT") ? std::atoi(std::getenv("OU_CINE_SKIP_AT")) : -1;
+    int scriptedSkip = 0;
     const auto bound = [&](game::Controls::Action a, const SDL_Event& e) {
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat) return false;
         const auto ref = platform::pressedBy(e);
@@ -474,6 +477,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (voice) v.mixer->stop(voice, 0.05f), voice = 0;
             } else if (v.skipInput && bound(game::Controls::Drop, e)) v.skipInput(game::World::CinematicSkipInput::PromptToggle);
             else if (v.skipInput && bound(game::Controls::Jump, e)) v.skipInput(game::World::CinematicSkipInput::Confirm);
+        }
+        if (v.skipInput && skipAt >= 0 && scriptedSkip < 2 && player.frame() >= skipAt + 15 * scriptedSkip) { // OU_CINE_SKIP_AT
+            using In = game::World::CinematicSkipInput;
+            v.skipInput(scriptedSkip ? In::Confirm : In::PromptToggle);
+            std::fprintf(stderr, "ou-game: cinematic %s: scripted %s at frame %d: prompt %s, skip %s\n", name.c_str(), scriptedSkip ? "Jump" : "Crouch/Roll",
+                         player.frame(), v.world.cinematicSkipPromptShown() ? "shown" : "hidden", v.world.cinematicSkipRequested() ? "confirmed" : "no");
+            ++scriptedSkip;
         }
         if (v.world.cinematicSkipRequested()) r.skipped = true, running = false; // the script blacked the screen; the end runs as a natural one's
         if (!running) break;
