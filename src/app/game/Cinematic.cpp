@@ -775,19 +775,25 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     p = *end == ',' ? end + 1 : end;
                 }
         }
+        // The frame's screen filters: the unit's own (0x5C7CA0 Unit_BlendNeighbourLooks -> 0x5C78A0 Unit_ApplyOwnScreenFilter every drawn frame,
+        // streams included, weight 1: its Finish bloom / matrix as play draws it [O static, the same call adds the fog block Wine read in 080];
+        // up to 0.71 only its fog reached cutscenes: 080 frame 100 drew 3.6 luma darker than play at the same camera), then the DOF cameras'.
         // Depth of field (camera flag bit 6, 0x4547D0 Cinematic_ApplyDofFilter): globalaniminfo's filter with the camera's depthOfField. That
         // filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the original draws nothing; Enhanced turns it on (without
         // its scene matrix) to show the cameras' focus.
-        render::ScreenFilter* screenFilter = nullptr;
+        std::array<std::pair<const fx::FilterResource*, float>, 2> filters;
+        size_t filterCount = 0;
+        if (v.unitFilter) filters[filterCount++] = {v.unitFilter, 1.0f};
+        std::optional<fx::FilterResource> dofRes;
         if (v.depthOfField && pose.dof && settings.dofFilter) {
-            fx::FilterResource res = *settings.dofFilter;
+            auto& res = dofRes.emplace(*settings.dofFilter);
             const auto d = cine::depthOfField(pose.focus, pose.fStop, pose.focalLength);
             res.blur = d.blur, res.dofNear = d.near, res.dofFar = d.far, res.dofCurve = d.curve;
             res.colorDof = true, res.matrix1 = false;
-            const std::pair<const fx::FilterResource*, float> one{&res, 1.0f};
-            fx::System().screenFilter(pose.position, pose.position, filter, nullptr, {}, std::span(&one, 1));
-            if (filter.active()) screenFilter = &filter;
+            filters[filterCount++] = {&res, 1.0f};
         }
+        fx::System().screenFilter(pose.position, pose.position, filter, nullptr, {}, std::span(filters.data(), filterCount));
+        render::ScreenFilter* screenFilter = filter.active() ? &filter : nullptr;
 
         ui::Canvas canvas(w, hgt, v.art);
         drawSubtitles(canvas, ticker);
@@ -890,11 +896,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
-        if (frameDump) // the frame's clocks, water, upscaler and near plane (tests game_cine_water_clock, game_cine_frame_settings)
+        if (frameDump) // the frame's clocks, water, upscaler, near plane and screen filter bloom (tests game_cine_water_clock, game_cine_frame_settings)
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
                                {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
-                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ}});
+                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ},
+                               {"screen_filter_bloom", fo.screenFilter ? fo.screenFilter->amountC : 0.0f}});
         sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);

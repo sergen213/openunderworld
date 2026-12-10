@@ -757,15 +757,18 @@ if(OU_BUILD_TESTS)
     echo "275_hel_explosion frame 680: the most common colour covers $n of 19200 pixels"; rm -rf "$out"; [ "$n" -lt 9600 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_camera_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Cutscene frame settings: the play upscaler reaches cutscene frames (--upscaler fsr; up to 0.71 they dropped it and drew at native
-  # resolution) and the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2).
-  # Vulkan: FSR exists only there (other backends ignore the setting).
+  # resolution), the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2), and the unit's own screen filter
+  # draws its Finish bloom as in play (0x5C7CA0 -> 0x5C78A0 every drawn frame; up to 0.71 only its fog reached cutscenes: l2_cliffclimb's
+  # bloom 0.065 was missing). Vulkan: FSR exists only there (other backends ignore the setting).
   add_test(NAME game_cine_frame_settings COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
     out=$(mktemp -d)
     "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --upscaler fsr --cine 080_tha_yacht --render-hz 30 --frames 5 \
       --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
-    fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json"); rm -rf "$out"
-    echo "$fsr frame records with the fsr upscaler, $near with near plane 16"; [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
+    fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json")
+    bloom=$(grep -cE '"screen_filter_bloom": 0\.0*[1-9]' "$out/dump.json"); rm -rf "$out"
+    echo "$fsr frame records with the fsr upscaler, $near with near plane 16, $bloom with the unit filter's bloom"
+    [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ] && [ "$bloom" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_frame_settings PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # The unit look follows Lara's streamed position (docs/formats/CINEMATICS.md "Missing environment"): tru.exe blends it every drawn frame
   # (0x5D9F90 -> 0x5C7CA0) at the player instance, which the stream moves with Lara's root bone (0x455104). 300_hel_mother's Lara leaves a
