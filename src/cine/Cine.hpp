@@ -195,7 +195,7 @@ public:
     glm::mat4 originFromMarker(const Marker& m, const glm::mat4& markerIntroWorld) const;
 
 private:
-    bool cutAhead() const;
+    uint32_t activeCamera() const; // channel base of the camera camera() shows
     std::vector<uint8_t> bytes_;
     Header header_;
     Decoder dec_;
@@ -203,6 +203,7 @@ private:
     double pos_ = 0;
     float frac_ = 0;
     bool finished_ = false, fresh_ = true;
+    bool hold_ = false; // +0xDC: hold the current frame (frac 0) until the next decode
     std::vector<locale::CineSubtitle> subs_;
 };
 

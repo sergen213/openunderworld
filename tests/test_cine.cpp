@@ -6,11 +6,14 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <sstream>
 #include <set>
 
 #include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <nlohmann/json.hpp>
 
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
@@ -741,4 +744,171 @@ TEST(CineReal, InventoryMatchesTheDocs) {
     };
     EXPECT_EQ(doc("inventory.tsv"), inventory.streams) << "regenerate: ou-asset cine-inventory <gameDir> --tsv docs/formats/cinematics";
     EXPECT_EQ(doc("actors.tsv"), inventory.actors) << "regenerate: ou-asset cine-inventory <gameDir> --tsv docs/formats/cinematics";
+}
+
+// ---- tru.exe runtime captures (tests/data/cine/wine_*.json, tools/wine-ref/sessions/cine_capture.sh) -----------------------------------
+// Per game frame tru.exe 1.1 (under Wine) recorded what 0x455910 CinematicHandlerImpl::UpdateCamera and 0x454BD0 CinematicHandlerImpl::PoseInstance computed: the
+// frame position (+0xD4), the origin (+0x80), the active camera's transform M (0x454A90), world = origin * M * Rx(-90 deg), the horizontal / vertical FOV, and per
+// track its intro id, the bound instance's unique id and its first bone matrices (*(instance + 0x90)). Our player is fed the same frame position and origin, so
+// these compare our decode / interpolation / pose math alone. Matrices are the exe's row-major floats, i.e. glm's column-major layout.
+
+namespace {
+
+// Tolerances: positions are ~1e4 units, where float32 steps are ~1e-3, and the matrix products run in a different order: 0.05 units. Rotation elements:
+// 2e-4 (0.01 degree), under the ~5e-4 per-frame step the exe's slerp snap (0x49D860, Cine.cpp slerp()) makes, so a missing snap fails.
+constexpr float kPositionTolerance = 0.05f, kRotationTolerance = 2e-4f, kFovTolerance = 1e-5f;
+
+const char* const kWineCaptures[] = {"001_pro_corridor"};
+
+nlohmann::json wineCapture(const std::string& stream) {
+    std::ifstream f(std::string(OU_SOURCE_DIR "/tests/data/cine/wine_") + stream + ".json");
+    return nlohmann::json::parse(f);
+}
+
+glm::mat4 capturedMatrix(const nlohmann::json& a) {
+    float m[16];
+    for (int i = 0; i < 16; ++i) m[i] = a[size_t(i)].get<float>();
+    return glm::make_mat4(m);
+}
+
+struct MatrixDifference {
+    float rotation = 0, position = 0;
+};
+MatrixDifference difference(const glm::mat4& a, const glm::mat4& b) {
+    MatrixDifference d;
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) d.rotation = std::max(d.rotation, std::abs(a[c][r] - b[c][r]));
+    d.position = glm::length(glm::vec3(a[3]) - glm::vec3(b[3]));
+    return d;
+}
+
+// Skeleton per header instance as app/game/Cinematic.cpp binds it: Lara's from lara.drm, others from their object's actor scene.
+std::map<int32_t, scene::Skeleton> actorSkeletons(const cdc::BigfileSet& bf, const cine::Header& h) {
+    std::vector<std::string> warnings;
+    std::map<int32_t, scene::Skeleton> out;
+    const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
+    const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+    std::string unit = h.unitName;
+    for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+    const auto intros = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).intros;
+    for (const auto& inst : h.instances) {
+        if (inst.intro == -1) {
+            out[-1] = anim::decodeSkeletons(cdc::parseDrm(*bf.read("pc-w\\lara.drm")), warnings).at(0);
+            continue;
+        }
+        const auto i = std::find_if(intros.begin(), intros.end(), [&](const auto& x) { return x.uniqueId == inst.intro; });
+        if (i == intros.end() || !names.contains(i->objectId)) continue;
+        const auto s = cine::actorScene(bf, names.at(i->objectId), inst.bones);
+        const int skeleton = s.meshes.empty() ? (s.skeletons.empty() ? -1 : 0) : s.meshes[0].skeleton;
+        if (skeleton >= 0) out[inst.intro] = s.skeletons[size_t(skeleton)];
+    }
+    return out;
+}
+
+} // namespace
+
+// The exe binds every header instance: track intro id == the runtime instance's unique id (0x5B38D0 Unit_LookupIntroId), Lara's track (-1) holds the
+// player instance, and the tracks are exactly the header's instances.
+TEST(CineReal, WineCaptureBindsTheHeaderIntros) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* name : kWineCaptures) {
+        SCOPED_TRACE(name);
+        const auto capture = wineCapture(name);
+        cine::Player player(stream(bf, name));
+        std::set<int32_t> header, captured;
+        for (const auto& inst : player.header().instances) header.insert(inst.intro);
+        for (const auto& frame : capture["frames"])
+            for (const auto& actor : frame["actors"]) {
+                const int32_t intro = actor["intro"];
+                captured.insert(intro);
+                EXPECT_EQ(actor["uniqueId"].get<int32_t>(), intro);
+                EXPECT_EQ(actor["isPlayer"].get<bool>(), intro == -1) << intro;
+                EXPECT_TRUE(actor["trackHoldsInstance"].get<bool>()) << intro;
+            }
+        EXPECT_EQ(captured, header);
+    }
+}
+
+// Camera: the active camera channel, its transform M, world = origin * M * Rx(-90 deg), our camera() position / forward / up / horizontal FOV, and
+// the vertical FOV the exe derives for its aspect, all at the exe's frame positions (cut holds included).
+TEST(CineReal, WineCaptureCameraMatchesOurs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const glm::mat4 rotateXMinus90 = glm::rotate(glm::mat4(1.0f), -glm::half_pi<float>(), glm::vec3(1, 0, 0));
+    for (const char* name : kWineCaptures) {
+        SCOPED_TRACE(name);
+        const auto capture = wineCapture(name);
+        cine::Player player(stream(bf, name));
+        MatrixDifference worst;
+        float worstFov = 0;
+        int frames = 0, holds = 0;
+        for (const auto& frame : capture["frames"]) {
+            const double position = frame["framePosition"];
+            player.seek(position);
+            player.origin = capturedMatrix(frame["origin"]);
+            const uint32_t channel = frame["activeCameraChannel"];
+            const auto camera = player.camera();
+            SCOPED_TRACE("frame position " + std::to_string(position));
+            // the active camera is the one camera() picked: same transform
+            const auto& cameras = player.header().cameras;
+            ASSERT_NE(std::find(cameras.begin(), cameras.end(), channel), cameras.end()) << channel;
+            const MatrixDifference m = difference(player.transform(channel), capturedMatrix(frame["streamTransform"]));
+            const glm::mat4 ours = player.origin * player.transform(channel) * rotateXMinus90, world = capturedMatrix(frame["world"]);
+            const MatrixDifference w = difference(ours, world);
+            EXPECT_LE(m.rotation, kRotationTolerance);
+            EXPECT_LE(m.position, kPositionTolerance);
+            EXPECT_LE(w.rotation, kRotationTolerance);
+            EXPECT_LE(w.position, kPositionTolerance);
+            EXPECT_LE(glm::length(camera.position - glm::vec3(world[3])), kPositionTolerance);
+            EXPECT_LE(glm::length(camera.forward - glm::normalize(glm::vec3(world[1]))), kRotationTolerance); // the exe camera looks along +Y
+            EXPECT_LE(glm::length(camera.up - glm::normalize(glm::vec3(world[2]))), kRotationTolerance);
+            const float fov = std::abs(camera.horizontalFov - frame["horizontalFov"].get<float>());
+            EXPECT_LE(fov, kFovTolerance);
+            EXPECT_NEAR(camera.verticalFov(frame["aspect"].get<float>()), frame["verticalFov"].get<float>(), kFovTolerance);
+            worst.rotation = std::max({worst.rotation, m.rotation, w.rotation}), worst.position = std::max({worst.position, m.position, w.position});
+            worstFov = std::max(worstFov, fov);
+            ++frames, holds += frame["cutHold"].get<int>();
+        }
+        EXPECT_GT(frames, 20);
+        std::printf("%s: %d frames (%d cut holds), worst rotation %.2g, position %.3g, fov %.2g\n", name, frames, holds, worst.rotation, worst.position, worstFov);
+    }
+}
+
+// Bones: the exe's *(instance + 0x90) bone matrices (world * fix, world's translation) for bones 0..2 of every actor, against cine::Player::bones() with
+// the captured origin.
+TEST(CineReal, WineCaptureBonesMatchOurs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* name : kWineCaptures) {
+        SCOPED_TRACE(name);
+        const auto capture = wineCapture(name);
+        cine::Player player(stream(bf, name));
+        const auto skeletons = actorSkeletons(bf, player.header());
+        MatrixDifference worst;
+        int compared = 0;
+        for (const auto& frame : capture["frames"]) {
+            const double position = frame["framePosition"];
+            player.seek(position);
+            player.origin = capturedMatrix(frame["origin"]);
+            for (const auto& actor : frame["actors"]) {
+                const int32_t intro = actor["intro"];
+                const auto inst = std::find_if(player.header().instances.begin(), player.header().instances.end(), [&](const auto& i) { return i.intro == intro; });
+                ASSERT_NE(inst, player.header().instances.end()) << intro;
+                const auto skeleton = skeletons.find(intro);
+                ASSERT_NE(skeleton, skeletons.end()) << intro;
+                const auto ours = player.bones(*inst, skeleton->second);
+                const auto& bones = actor["bones"];
+                for (size_t b = 0; b < bones.size() && b < ours.size(); ++b) {
+                    const MatrixDifference d = difference(ours[b], capturedMatrix(bones[b]));
+                    EXPECT_LE(d.rotation, kRotationTolerance) << "intro " << intro << " bone " << b << " frame position " << position;
+                    EXPECT_LE(d.position, kPositionTolerance) << "intro " << intro << " bone " << b << " frame position " << position;
+                    worst.rotation = std::max(worst.rotation, d.rotation), worst.position = std::max(worst.position, d.position);
+                    ++compared;
+                }
+            }
+        }
+        EXPECT_GT(compared, 100);
+        std::printf("%s: %d bone matrices, worst rotation %.2g, position %.3g\n", name, compared, worst.rotation, worst.position);
+    }
 }

@@ -38,9 +38,31 @@ glm::vec3 lerp3(const std::vector<float>& a, const std::vector<float>& b, uint32
     return glm::mix(glm::vec3(a[c], a[c + 1], a[c + 2]), glm::vec3(b[c], b[c + 1], b[c + 2]), t);
 }
 
-glm::quat euler(const std::vector<float>& v, uint32_t c) { // R = Rz * Ry * Rx (0x49C6F0 Quaternion_FromEuler; camera survey in the doc)
-    return glm::angleAxis(v[c + 2], glm::vec3(0, 0, 1)) * glm::angleAxis(v[c + 1], glm::vec3(0, 1, 0)) *
-           glm::angleAxis(v[c], glm::vec3(1, 0, 0));
+// R = Rz * Ry * Rx (0x49C6F0 Quaternion_FromEuler), in the exe's arithmetic: tru.exe's x87 runs at 24-bit precision (Direct3D 9's default FPU control word),
+// so every product and sum rounds to float, in this order. Bit-close quaternions matter for the snap in slerp() below [O runtime: CINEMATICS.md §8].
+glm::quat euler(const std::vector<float>& v, uint32_t c) {
+    const float hx = v[c] * 0.5f, hy = v[c + 1] * 0.5f, hz = v[c + 2] * 0.5f;
+    const float cx = float(std::cos(double(hx))), cy = float(std::cos(double(hy))), cz = float(std::cos(double(hz)));
+    const float sx = float(std::sin(double(hx))), sy = float(std::sin(double(hy))), sz = float(std::sin(double(hz)));
+    const float cycz = cy * cz, sysz = sy * sz;
+    return glm::quat(cx * cycz + sx * sysz, sx * cycz - cx * sysz, cx * sy * cz + sx * cy * sz, cx * cy * sz - sx * sy * cz);
+}
+
+// 0x453F80 CinePlayer_SlerpRotation -> 0x49D860 (cdc quaternion slerp), in float: both flipped to w >= 0, the dot product summed as SSE does
+// (x + (y + (z + w))); a dot of exactly 1.0f returns `b` unchanged, so a rotation that moves less than ~0.03 degrees a frame snaps to the next frame
+// [O runtime: 001_pro_corridor's camera]; from 0.99999 a normalised linear blend, below that a true slerp; 0x49D130 normalises.
+glm::quat slerp(glm::quat a, glm::quat b, float t) {
+    if (a.w < 0) a = -a;
+    if (b.w < 0) b = -b;
+    float dot = a.x * b.x + (a.y * b.y + (a.z * b.z + a.w * b.w));
+    if (dot < 0) b = -b, dot = -dot;
+    if (dot == 1.0f) return b;
+    float wa = 1.0f - t, wb = t;
+    if (dot < 0.99999f) {
+        const float angle = std::acos(dot), s = std::sin(angle);
+        wa = std::sin(wa * angle) / s, wb = std::sin(t * angle) / s;
+    }
+    return glm::normalize(glm::quat(wa * a.w + wb * b.w, wa * a.x + wb * b.x, wa * a.y + wb * b.y, wa * a.z + wb * b.z));
 }
 
 } // namespace
@@ -200,39 +222,43 @@ Player::Player(std::vector<uint8_t> cine)
 }
 
 bool Player::seek(double pos) {
+    // 0x457100 CinematicHandlerImpl::DecodeFrames sets the hold (+0xDC, 0x453CE0 CinePlayer_IsCutAhead) from the camera UpdateCamera picked on the previous
+    // update (+0x6C), before this update picks again; the constructor (0x4542F0) zeroes +0x6C, so the first decode tests channel 0 + 10 [O runtime: 001_pro_corridor
+    // holds frame 0 until frame 2 is decoded: its channel 10 is 1].
+    const uint32_t holdCamera = fresh_ ? 0 : activeCamera();
     if (!fresh_) subs_.clear(); // frame 0's entries (decoded by the constructor) go out with the first seek
     fresh_ = false;
     pos_ = std::max(pos, pos_);
     const double whole = std::floor(pos_ + 1e-6); // n / 30 s * 30 may land just below n
     // Decode until the current frame is floor(pos) + 1 (0x457100 CinematicHandlerImpl::DecodeFrames), so values lerp from floor(pos).
+    bool decoded = false;
     while (!finished_ && dec_.frame() <= int(whole)) {
         if (!dec_.next()) {
             finished_ = true;
             break;
         }
+        decoded = true;
         prev_.swap(cur_);
         cur_.assign(dec_.values().begin(), dec_.values().end());
         locale::appendCineSubtitles(dec_.subtitleBlob(), dec_.frame(), subs_);
     }
+    // Flag bit 0 of the camera's channel 10, truncated as the exe's fistp does; set only when frames were decoded.
+    if (decoded) hold_ = !header_.cameras.empty() && (int(cur_[holdCamera + 10]) & 1) != 0;
     if (finished_) pos_ = std::min(pos_, double(dec_.frame()));
     frac_ = finished_ ? 1.0f : float(std::max(0.0, pos_ - whole));
-    if (cutAhead()) frac_ = 0; // the next frame starts a new shot: hold the old one until then
+    if (hold_ && !finished_) frac_ = 0; // the next frame starts a new shot: hold the old one until then
     return !finished_;
 }
 
-bool Player::cutAhead() const {
-    if (header_.cameras.empty() || finished_) return false;
-    return (int(std::lround(cur_[header_.cameras[0] + 10])) & 1) != 0; // 0x453CE0 CinePlayer_IsCutAhead, flag of camera 0's channel 10
+uint32_t Player::activeCamera() const { // 0x455910 CinematicHandlerImpl::UpdateCamera: the first camera whose flags have bit 2, else camera 0
+    for (const uint32_t k : header_.cameras)
+        if (int(std::lround(cur_[k + 10])) & 4) return k;
+    return header_.cameras.empty() ? 0 : header_.cameras[0];
 }
 
 float Player::value(uint32_t c) const { return prev_[c] + (cur_[c] - prev_[c]) * frac_; }
 
-glm::quat Player::rotation(uint32_t c) const {
-    glm::quat a = euler(prev_, c), b = euler(cur_, c);
-    if (a.w < 0) a = -a; // 0x453F80 CinePlayer_SlerpRotation flips both to w >= 0 before the slerp
-    if (b.w < 0) b = -b;
-    return glm::slerp(a, b, frac_);
-}
+glm::quat Player::rotation(uint32_t c) const { return slerp(euler(prev_, c), euler(cur_, c), frac_); }
 
 glm::mat4 Player::transform(uint32_t c) const { // 0x454970 CinePlayer_BuildTransformLerp: scale columns of R(q), translation in row 3
     glm::mat4 m = glm::mat4_cast(rotation(c + 3));
@@ -245,10 +271,7 @@ glm::mat4 Player::transform(uint32_t c) const { // 0x454970 CinePlayer_BuildTran
 CameraPose Player::camera() const {
     CameraPose p;
     if (header_.cameras.empty()) return p;
-    // 0x455910 CinematicHandlerImpl::UpdateCamera: the first camera whose flags have bit 2, else camera 0.
-    uint32_t c = header_.cameras[0];
-    for (const uint32_t k : header_.cameras)
-        if (int(std::lround(cur_[k + 10])) & 4) { c = k; break; }
+    const uint32_t c = activeCamera();
     const glm::mat4 m = origin * transform(c);
     // World = origin * M * Rx(-90 deg): the exe camera looks along its +Y, i.e. along M's -Z, up = M's +Y.
     p.position = glm::vec3(m[3]);

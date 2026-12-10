@@ -94,7 +94,8 @@ order the camera's forward axis points at Lara's pelvis (median 13°, 34°, 29°
 gives 14°, 124°, 94°, and 060's 180°-yaw shots are only consistent with Z applied last.
 
 Interpolation: [O] between the previous and the current frame by the fraction of the frame position (0x453F30 CinePlayer_LerpChannel lerp;
-rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps). The handler decodes
+rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps, snapping to the current frame
+when the float dot product is exactly 1: §8 "Runtime comparison"). The handler decodes
 until the current frame is `floor(pos) + 1`, so subtitles of frame n appear at position n − 1 (as the exe).
 
 ### Area markers → scene origin
@@ -181,9 +182,9 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
 | 15 | [U] | 0 except one stream (100) |
 
 [O] 060_med_natla: 24 cut frames; inside shots the camera moves at most 8.9 units and turns at most 1.04° per frame,
-the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut our playback holds
-the old shot until the frame boundary instead of interpolating into the new one [I] (the exe resets per-instance
-interpolation state on cuts).
+the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut the exe and our
+playback hold the old shot (fraction 0, camera and actors) until the frame boundary instead of interpolating into the new
+one [O runtime: 001_pro_corridor frames 69 and 116; the hold's timing is in §8 "Runtime comparison"].
 
 Depth of field [O]: with camera flag bit 6 (045_med_kraken, 110_tha_yachtexit, 150_man_pinned: every frame; no other
 stream) 0x4547D0 Cinematic_ApplyDofFilter copies globalaniminfo's filter 808, applies 0x4545C0 Cine_ComputeDepthOfField (`cine::depthOfField`, focus a, f-stop N,
@@ -376,6 +377,43 @@ against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation
 | CINE header (`cine::parseHeader` / `scan`) | magic ≠ `ENIC`; header size disagreeing with the bytes read; > 2²⁰ channels; truncation | `Cine.DemuxesAndParsesSyntheticStream` (bad magic, frame out of sequence) |
 | Frames (`cine::Decoder`) | a frame number out of sequence; a frame whose size disagrees with its content; no frames. A truncation exactly at a frame boundary ends the stream (voice-line streams end that way) | `Cine.TruncationThrowsOrEndsAtAFrame` (every prefix), real `CineReal.AllStreamsDecodeToTheEnd`, `CineReal.EveryStreamPlaysWithItsActors` |
 | Unit cinematic table | an entry without relocation; a name out of range | `CineReal.ChapterEndCinematics` |
+
+### Runtime comparison with tru.exe (Wine)
+
+[O runtime] `tools/wine-ref/sessions/cine_capture.sh` plays the original under Wine (New Game → `001_pro_corridor`, then
+`wmem goto l1_seatop` → `030_med_yacht`) with three detours from `tools/wine-ref/py/cine_capture.py` writing one record
+per call into a ring in a code cave: 0x455AFD (in 0x455910 UpdateCamera, after 0x49CE80: frame fields, origin and the
+stack matrices), 0x4550ED (in 0x454BD0 PoseInstance, after the bone loop: track record, instance, its first 6 bone
+matrices) and 0x455D49 (after 0x5EA1D0: vertical FOV argument, handler +0x7C, device aspect). `testdata` keeps every
+6th game frame (001) plus every held frame as `tests/data/cine/wine_<stream>.json`; `CineReal.WineCapture*` feed our
+`cine::Player` the same frame position and origin and compare:
+
+| Compared (per captured game frame) | Exe source | Ours | Tolerance | 001_pro_corridor |
+|---|---|---|---|---|
+| Track intro id == bound instance's unique id (+0x58); Lara (−1) == player instance `*0xE7F094`; tracks == header instances | track record +0, +0x34 | `Header::instances` | exact | 7 / 7 bound |
+| Active camera channel | handler +0x6C | `header().cameras` (camera()'s pick) | exact | 2879 |
+| Camera transform M | 0x454A90 → stack | `Player::transform(c)` | 2e-4 per rotation element, 0.05 units | 3.9e-7, 0.0008 |
+| World = origin · M · Rx(−90°), and camera position / forward (+Y) / up (+Z) | 0x49B650 → stack | `origin * transform * Rx(−90°)`, `camera()` | same | same |
+| Horizontal FOV, vertical FOV for the device aspect | handler +0x7C, 0x5EA1D0 argument | `camera().horizontalFov`, `verticalFov(aspect)` | 1e-5 rad | 6e-8 |
+| Bones 0–2 of every actor (world · fix, world's translation) | `*(instance + 0x90)` | `Player::bones()` | 2e-4, 0.05 units | 1 764 matrices: 6e-7, 0.004 |
+
+Two exe behaviours the comparison found and `cine::Player` now copies (before: camera rotation off by up to 5.2e-4 per
+element on 4 of 73 frames; every actor wrong at frame position 0.64):
+
+- [O static + runtime] **Slerp snap.** 0x453F80 CinePlayer_SlerpRotation → 0x49D860 (cdc quaternion slerp): the dot product
+  is summed in float as SSE does (x + (y + (z + w))); exactly 1.0f returns the second quaternion unchanged, ≥ 0.99999
+  (double constant 0x845490) a normalised linear blend, below a true slerp (0x49D130 normalises). A rotation that moves
+  less than ~0.03° a frame therefore jumps to the next frame's value instead of interpolating. Reproducing which frames
+  snap needs the exe's float arithmetic in 0x49C6F0 Quaternion_FromEuler: its x87 runs at 24-bit precision (Direct3D 9's
+  default FPU control word [I: the per-step float model fits all 73 frames to 4e-7, an extended-precision model misses 4]).
+- [O static + runtime] **Hold timing.** 0x457100 DecodeFrames sets the hold byte +0xDC (0x453CE0: round-toward-zero of
+  channel `+0x6C + 10`, bit 0) only when it decodes frames, with +0x6C still the camera UpdateCamera picked on the
+  previous update; the constructor 0x4542F0 zeroes +0x6C, so the first decode tests channel 10 whatever it is. In
+  001_pro_corridor channel 10 (an instance channel of intro 4488) is 1: the exe holds frame 0 for camera and actors until
+  frame 2 is decoded. The camera's own cut flags hold the frame before each cut (frames 69, 116, …) as before.
+
+Instance +0x20 is set from bone 0's translation only after the pose hook (0x455104), so it is not compared. Not compared
+yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events.
 
 ## 9. Tools
 

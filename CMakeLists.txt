@@ -531,8 +531,8 @@ add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/ScreenVideo.cpp src/cine/I
 target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
 if(OU_BUILD_TESTS)
   add_executable(ou_cine_tests tests/test_cine.cpp)
-  target_link_libraries(ou_cine_tests PRIVATE ou_cine GTest::gtest_main)
-  target_compile_definitions(ou_cine_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/formats/cinematics/*.tsv
+  target_link_libraries(ou_cine_tests PRIVATE ou_cine nlohmann_json::nlohmann_json GTest::gtest_main)
+  target_compile_definitions(ou_cine_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/formats/cinematics/*.tsv, tests/data/cine/*.json
   gtest_discover_tests(ou_cine_tests DISCOVERY_TIMEOUT 30)
 endif()
 
