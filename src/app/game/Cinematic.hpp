@@ -37,6 +37,9 @@ struct CineView {
     std::function<void(int frame, const render::Image&)> shot;
     float musicVolume = 1, sfxVolume = 1; // Music / Sfx bus volumes restored afterwards (muted while playing)
     bool overlay = false;
+    bool inspect = false;              // start with the inspection panel shown (F9 toggles it; app/game/CineInspect.hpp)
+    int inspectAt = -1;                // >= 0: shown from the start, held at this stream frame
+    std::string dumpPath;              // non-empty: write the per-frame capture dump there when the stream ends (cine/Dump.hpp)
     bool depthOfField = false;         // graphics cine_dof: draw the DOF cameras' focus (the original's filter has it off)
     const ui::Art* art = nullptr;      // the game font for the subtitles (null: none drawn)
     int language = 0;                  // subtitle language (locale::Language index)

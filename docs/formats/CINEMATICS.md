@@ -278,6 +278,60 @@ player intro).
   no script or link — a static placeholder (Lara in the bind pose at the marker, fixed camera); 343_hel_engame plays
   only when l7_himalaya_end is started directly.
 
+### Inspecting a cutscene (F9, `--cine-inspect`)
+
+A debug view of ours only (tru.exe has no such view; `app/game/CineInspect.{hpp,cpp}`). F9 while any cutscene plays shows it (also for the
+ones a script starts); `--cine-inspect` starts every cutscene with it shown, `--cine-inspect-at FRAME` also holds the stream at that frame
+from the start (with `--frames N --screenshot out.ppm` a still of the panel at that frame).
+
+- Panel (top-left text): stream name, frame / total frames, position and seconds, state (playing on the sound-track clock, or held /
+  playing on the inspector's time); the camera playback uses (index, channel base, flags with CUT and the bit-3 light-region probe,
+  horizontal FOV, position, yaw / pitch from its forward vector, up, the DOF focus / f-stop / focal length when bit 6 is set); the shot
+  (frames between cuts, from the camera flags' bit 0) and the next cut; the two subtitle lines on screen and the next subtitle frame of
+  the language; header events (with their channel values) and the pending stream events (`kStreamEvents`, e.g. 001_pro_corridor's id 8
+  at frame 70); one row per actor (intro id, -1 = Lara, objectlist name, stream bones / skeleton bones, meshes, bone 0 position, lights
+  and how many are on).
+- Lines: every actor's skeleton (parent to bone; Lara magenta, others cyan), an x / y / z axis triad at bone 0, the lights that are on
+  (spots as their outer cone up to 1500 units, others as a cross), and the current shot's camera path (yellow, from the stream decoded
+  once more when the panel first shows).
+- Keys while shown: Space / P pause, Right / `.` and Left / `,` one frame, PgDn / PgUp 30 frames, Home / End first / last frame,
+  digits + Enter seek to that frame, R restart from frame 0 with sound, Esc / Start still skip. Pausing, stepping or seeking stops the
+  sound track and runs the stream on the inspector's time (no sound until R); at the last frame it holds instead of ending. Going back
+  decodes the stream again from frame 0 (`cine::Player::restart`; the decoder is sequential). Stream events already sent stay sent
+  (the world's state does not rewind).
+- Off (the default) nothing changes: no lines, no extra text, the clock and the sound track as before.
+
+### Frame dump (`--cine-dump FILE.json`)
+
+The Linux side of the original-vs-ours comparison (the Wine side reads the same values from tru.exe 0x455910
+CinematicHandlerImpl::UpdateCamera and 0x454BD0 CinematicHandlerImpl::PoseInstance). `ou-game --game-dir DIR --cine NAME --render-hz 30
+--cine-dump out.json` writes one record per stream frame number when the stream ends (also a skipped or script-started one; when several
+play in a run the file holds the last). With `--render-hz 30` every drawn frame is the next stream frame; at other rates frames the clock
+jumps over have no record, a frame drawn twice has one. Code: `cine::FrameDump` (`src/cine/Dump.{hpp,cpp}`), test
+`Cine.FrameDumpRecordsTheChannelValues`.
+
+```
+{"format": "ou-cine-dump", "version": 1, "cutscene_id": NAME, "subtitle_language": N, "frames": [
+  {"cutscene_id": NAME, "frame": F, "time": seconds (position / 30), "position": frame position (fractional),
+   "actors": [{"instance_id": intro unique id (-1 = Lara), "object": objectlist name or null, "root_position": [x, y, z],
+               "root_rotation_euler": [x, y, z], "bone_count": stream bones, "model": render model section id or null}],
+   "camera": {"index", "position", "rotation_euler", "forward", "up", "fov_h", "fov_v", "aspect", "flags", "cut",
+              "depth_of_field": {"focus", "f_stop", "focal_length"} or null} or null,
+   "events": [event ids sent since the last record], "subtitles": [{"frame", "language", "text"}]}]}
+```
+
+- Every header instance has a row, drawn or not: bone 0 needs no skeleton (no parent: scene origin x its channels x its fix matrix,
+  `Player::bones`), so `root_position` / `root_rotation_euler` are known for all; `object` / `model` only for the actors playback drew
+  (null for Lara, whose object is the player's, and for intros that are not loaded) [O ours].
+- Rotations are Euler angles in radians in the stream's order, R = Rz · Ry · Rx (0x49C6F0 Quaternion_FromEuler), taken from the posed
+  world matrix with scale removed (`cine::eulerXyzOfRotation`); `forward` / `up` give the camera unambiguously.
+- `fov_h` is channel c+9; `fov_v` = 2 atan(tan(fov_h / 2) / aspect) for the window's aspect. `flags` / `cut` are read from the frame
+  ahead (the decoder's current frame), as `Player::camera` and 0x453CE0 CinePlayer_IsCutAhead read them [I]: `cut` true on frame F means
+  frame F + 1 starts a shot.
+- `events`: only what ou-game sends (`kStreamEvents`; retail headers list none). `subtitles`: the entries of the subtitle language
+  (`--lang`) at their own frame, text as stored (speaker prefix kept).
+- Fields we cannot know stay null; nothing is filled in.
+
 ### Transitions (start, end, join with play)
 
 What tru.exe does around a cutscene, and what ou-game does (CineTrans15, 2026-12-06; Wine captures `../openunderworld-work/CineTrans15-wine/ref/s1`,

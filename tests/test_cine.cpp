@@ -9,12 +9,15 @@
 
 #include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
+#include <SDL3/SDL.h>
 
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
 #include "cine/Cine.hpp"
+#include "cine/Dump.hpp"
 #include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
+#include "app/game/CineInspect.hpp"
 
 using namespace ou;
 using cdc::FormatError;
@@ -231,6 +234,152 @@ TEST(Cine, PlayerInterpolatesCutsAndPoses) {
     EXPECT_TRUE(p.finished());
     EXPECT_EQ(p.frame(), kFrames - 1);
     expectNear(glm::vec3(p.bones(in, sk)[0][3]), {300, 0, 1000});
+}
+
+// Seeking backwards (the inspector's seek, ou-game F9): restart() decodes again from frame 0, as a fresh player.
+TEST(Cine, PlayerRestartsAsFresh) {
+    cine::Player p(syntheticCine()), fresh(syntheticCine());
+    const auto& in = p.header().instances[0];
+    const auto sk = skeleton3();
+    EXPECT_FALSE(p.seek(10));
+    p.restart();
+    EXPECT_FALSE(p.finished());
+    EXPECT_EQ(p.frame(), 0);
+    EXPECT_TRUE(p.seek(0.5));
+    EXPECT_TRUE(fresh.seek(0.5));
+    expectNear(glm::vec3(p.bones(in, sk)[0][3]), glm::vec3(fresh.bones(in, sk)[0][3]));
+    expectNear(p.camera().position, fresh.camera().position);
+    EXPECT_EQ(p.newSubtitles().size(), fresh.newSubtitles().size()); // frame 0's and 1's subtitles come again
+}
+
+// The frame dump (ou-game --cine-dump): one record per frame number with the channels' values; what nobody drew stays null.
+TEST(Cine, FrameDumpRecordsTheChannelValues) {
+    const glm::mat4 rotation = glm::rotate(glm::mat4(1), 0.3f, glm::vec3(0, 0, 1)) * glm::rotate(glm::mat4(1), 0.2f, glm::vec3(0, 1, 0)) *
+                               glm::rotate(glm::mat4(1), 0.1f, glm::vec3(1, 0, 0));
+    expectNear(cine::eulerXyzOfRotation(glm::scale(rotation, glm::vec3(2, 3, 4))), {0.1f, 0.2f, 0.3f}, 1e-5f); // R = Rz Ry Rx, scale ignored
+
+    cine::Player p(syntheticCine());
+    cine::FrameDump dump("synthetic", 0);
+    const uint32_t eventSent[] = {8};
+    for (int f = 0; f < kFrames; ++f) {
+        p.seek(f);
+        dump.record(p, {}, 2.0f, f == 1 ? std::span<const uint32_t>(eventSent) : std::span<const uint32_t>{});
+        p.seek(f);
+        dump.record(p, {}, 2.0f, {}); // the same frame number again (a held frame): not recorded twice
+    }
+    const auto& frames = dump.json()["frames"];
+    ASSERT_EQ(frames.size(), size_t(kFrames));
+    for (int f = 0; f < kFrames; ++f) {
+        SCOPED_TRACE(f);
+        const auto& record = frames[size_t(f)];
+        EXPECT_EQ(record["cutscene_id"], "synthetic");
+        EXPECT_EQ(record["frame"], f);
+        EXPECT_NEAR(record["time"].get<double>(), f / 30.0, 1e-9);
+        ASSERT_EQ(record["actors"].size(), 1u);
+        const auto& actor = record["actors"][0];
+        EXPECT_EQ(actor["instance_id"], -1);
+        EXPECT_TRUE(actor["object"].is_null());
+        EXPECT_TRUE(actor["model"].is_null());
+        EXPECT_EQ(actor["bone_count"], 2);
+        EXPECT_NEAR(actor["root_position"][0].get<float>(), 100.0f * f, 1e-3f); // bone 0 walks along +x
+        for (int axis = 0; axis < 3; ++axis) EXPECT_NEAR(actor["root_rotation_euler"][axis].get<float>(), 0.0f, 1e-5f);
+        const auto& camera = record["camera"];
+        EXPECT_NEAR(camera["position"][1].get<float>(), f >= 2 ? 1000.0f : -500.0f + f, 1e-3f);
+        EXPECT_NEAR(camera["position"][2].get<float>(), 100.0f, 1e-3f);
+        EXPECT_NEAR(camera["rotation_euler"][0].get<float>(), 1.5707964f, 1e-5f); // Rx(90)
+        EXPECT_NEAR(camera["fov_h"].get<float>(), 1.0f, 1e-6f);
+        EXPECT_NEAR(camera["fov_v"].get<float>(), 2 * std::atan(std::tan(0.5f) / 2), 1e-5f);
+        EXPECT_EQ(camera["flags"], f == 1 ? 13 : 12); // the frame ahead's flags, as Player::camera reads them: frame 2 cuts
+        EXPECT_EQ(camera["cut"], f == 1);
+        EXPECT_TRUE(camera["depth_of_field"].is_null());
+        EXPECT_EQ(record["events"], f == 1 ? nlohmann::json::array({8}) : nlohmann::json::array());
+        ASSERT_EQ(record["subtitles"].size(), f == 1 ? 1u : 0u); // language 0 only, at its own frame
+        if (f == 1) EXPECT_EQ(record["subtitles"][0]["text"], "Lara: Hello");
+    }
+
+    cine::Player drawnPlayer(syntheticCine());
+    cine::FrameDump drawnDump("synthetic", 0);
+    const cine::DumpActor drawn[] = {{&drawnPlayer.header().instances[0], "co_test", 42u}};
+    drawnPlayer.seek(0);
+    drawnDump.record(drawnPlayer, drawn, 1.0f, {});
+    EXPECT_EQ(drawnDump.json()["frames"][0]["actors"][0]["object"], "co_test");
+    EXPECT_EQ(drawnDump.json()["frames"][0]["actors"][0]["model"], 42);
+}
+
+namespace {
+SDL_Event keyDown(SDL_Keycode key) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = key;
+    return e;
+}
+} // namespace
+
+// The cutscene inspector's keys (ou-game F9, app/game/CineInspect.hpp) driven as the playback loop does (Cinematic.cpp: its time
+// replaces the clock's, then the player seeks to it), on the 4-frame synthetic stream.
+TEST(CineInspect, KeysHoldStepSeekAndRestart) {
+    const auto cine = syntheticCine();
+    std::vector<uint8_t> mul(2048);
+    put32(mul, 1), put32(mul, uint32_t(cine.size())), put32(mul, 0), put32(mul, 0);
+    mul.insert(mul.end(), cine.begin(), cine.end());
+    cine::Player player(cine::demux(mul));
+    app::CineInspect inspect("synthetic", mul, {}, nullptr, 0, false);
+    double clockSeconds = 0;
+    bool restarted = false;
+    auto playFrame = [&] { // one drawn frame at 30 Hz; returns the stream frame shown
+        constexpr double dt = 1.0 / 30;
+        clockSeconds += dt;
+        double seconds = clockSeconds;
+        if (const auto timing = inspect.streamTimeOverride(player, dt)) {
+            if (timing->restart) clockSeconds = 0, restarted = true;
+            seconds = timing->seconds;
+        }
+        player.seek(seconds * cine::kFps);
+        return player.frame();
+    };
+    auto press = [&](SDL_Keycode key) { return inspect.handleEvent(keyDown(key)); };
+
+    EXPECT_FALSE(press(SDLK_SPACE)); // hidden: only F9 is taken
+    EXPECT_EQ(playFrame(), 1);
+    EXPECT_TRUE(press(SDLK_F9));
+    EXPECT_TRUE(inspect.shown());
+    EXPECT_FALSE(inspect.drivesStreamTime()); // shown alone changes nothing
+    EXPECT_EQ(playFrame(), 2);
+
+    EXPECT_TRUE(press(SDLK_SPACE)); // pause: held on frame 2
+    EXPECT_EQ(playFrame(), 2);
+    EXPECT_TRUE(inspect.drivesStreamTime());
+    EXPECT_EQ(playFrame(), 2);
+    EXPECT_TRUE(press(SDLK_LEFT)); // one frame back (decoded again from frame 0)
+    EXPECT_EQ(playFrame(), 1);
+    EXPECT_TRUE(press(SDLK_RIGHT));
+    EXPECT_EQ(playFrame(), 2);
+    EXPECT_TRUE(press(SDLK_HOME));
+    EXPECT_EQ(playFrame(), 0);
+    EXPECT_TRUE(press(SDLK_3)); // digits + Enter: seek
+    EXPECT_TRUE(press(SDLK_RETURN));
+    EXPECT_EQ(playFrame(), 3);
+    EXPECT_TRUE(press(SDLK_1));
+    EXPECT_TRUE(press(SDLK_BACKSPACE)); // typed and erased: no seek
+    EXPECT_TRUE(press(SDLK_RETURN));
+    EXPECT_EQ(playFrame(), 3);
+    EXPECT_TRUE(press(SDLK_SPACE)); // play on from the last frame: held there instead of ending
+    EXPECT_EQ(playFrame(), 3);
+    EXPECT_TRUE(inspect.drivesStreamTime());
+    std::vector<std::string> overlay;
+    std::vector<render::DebugLine> lines;
+    inspect.draw(player, {}, locale::SubtitleTicker{}, {}, overlay, lines);
+    ASSERT_GE(overlay.size(), 2u);
+    EXPECT_EQ(overlay[1].rfind("frame 3 / 4", 0), 0u) << overlay[1];
+
+    EXPECT_TRUE(press(SDLK_R)); // restart: frame 0, back on the clock
+    EXPECT_EQ(playFrame(), 0);
+    EXPECT_TRUE(restarted);
+    EXPECT_FALSE(inspect.drivesStreamTime());
+    EXPECT_EQ(playFrame(), 1);
+    EXPECT_FALSE(press(SDLK_ESCAPE)); // Esc still reaches the loop (skip)
+    EXPECT_TRUE(press(SDLK_F9));
+    EXPECT_FALSE(inspect.shown());
 }
 
 TEST(Cine, OriginFromMarker) {
