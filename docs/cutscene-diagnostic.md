@@ -29,10 +29,10 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 | # | class | reach | status |
 |---|---|---|---|
 | 1 | Static water | every cutscene with water (all 53 streams drew frozen frames) | **fixed** (b6f2377c), test `game_cine_water_clock` |
-| 2 | Missing environment | several (260_ship_intro opening shot, others to be listed) | investigating (CineEnvironment23) |
-| 3 | Character glitches | to be listed | investigating (CineCharacters23) |
-| 4 | Camera projection / framing | all, if wrong | checking against Wine (CineWineRef23) |
-| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | **fixed** (atmosphere with #1; upscaler next commit), test `game_cine_frame_settings` |
+| 2 | Missing environment | 275 (under-ice void), 055 (floor), 260/001/170 (rain) | **fixed** 32da4f15 (clips from the camera unit), cafd38d9 (weather); tests `game_cine_camera_unit`, `game_cine_weather`; open [I]: 030 fish, 245/320-340 hidden objects, 230 [U] |
+| 3 | Character glitches | 17 streams with NPC cloth (010 060 070 120 150 160 170 245 270 280 300 310 320 330 340 342 343) | **fixed** 86011aec (cloth for every actor with cloth data); bones match tru.exe; tests `CineReal.WineCaptureAllBonesMatchOurs`, `CineReal.ActorCloth*` |
+| 4 | Camera projection / framing | all | matches tru.exe; near plane fixed d0ce6f49, test `game_cine_frame_settings` |
+| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | **fixed** (atmosphere with #1; upscaler 405bd7ce), test `game_cine_frame_settings` |
 
 ### 1. Static water — fixed
 
@@ -56,19 +56,33 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   view) and 210_mex_belt (no water in view) have still shots longer than 20 frames; the clock evidence is the dump. Original-vs-ours water
   look: pending Wine frames.
 
-### 2. Missing environment — open
+### 2. Missing environment — main causes fixed (CineEnvironment23)
 
-- [O sweep, Nov sheets and now] 260_ship_intro's first shot draws a black lower half where the sea and ship should be. Others: to be listed
-  from the sweep.
-- Hypotheses: the stream's unit is loaded with its portal neighbours only (`--cine`), but in play the cutscene starts in whatever is loaded;
-  portal clips are computed from the cutscene camera's unit (`unitClips`), which may drop units the original draws; dormant / hidden intros;
-  terrain groups. Diagnostics will say which stage dropped each object.
+- Loading and scene assembly drop nothing in any of the 53 streams (`OU_CINE_SCENE_LOG=1` names the stage per object). Objects left out
+  are dormant co_* actors of other cutscenes, which tru.exe never activates either.
+- [O static + Wine 260] tru.exe starts portal clips and the unit look from the unit under the camera (0x5D4480 -> cinematic handler
+  +0xE0, written at 0x455D71 from probe 0x4540E0; kept when the probe finds nothing). Ours started from the stream's unit: 275_hel_explosion
+  f671-871 (under the ice) drew one flat colour, 055 f786 lost its floor. Fixed 32da4f15 (clips only), test `game_cine_camera_unit`
+  (one colour covered 18560 of 19200 pixels before, 12 after).
+- [O static + Wine 260] tru.exe runs weather under streams (0x5DFBE0 -> 0x547220 -> 0x546FC0). Ours never ticked or drew it: no rain in
+  260 (script 50 %), 001 and 170 (20 %). Fixed cafd38d9, test `game_cine_weather`. 260's "black void" was mostly this; its near sea is dark
+  in tru.exe too.
+- [O static] Effect proxies "with no model" (049, 270, 290, 300-340): their birth records are disabled (info & 4); every tru.exe record
+  runner skips those, so skipping them matches.
+- Open: look / fog from the camera unit (0x5C7CA0) not applied (055, 060) [I]; level objects the script changes mid-cutscene (030 fish,
+  245 yeti, natla_end in 320-340) [I]; 230 dark slab under the bike [U]; Enhanced weather layer not drawn in cutscenes.
 
-### 3. Character glitches — open
+### 3. Character glitches — cause fixed (CineCharacters23)
 
-- [O data] Streams animate fewer bones than the models have (Lara 113 of 153, co_alister 93 of 126, winston 94 of 139, co_amanda 106 of 156);
-  ours poses the rest on their parents at the bind offset (`cine::Player::bones`). To check against 0x454BD0 and a Wine capture of all bones.
-- To check: outfit skeletons vs lara.drm's bone order, palette limits, stale skin buffers, root motion, a frame of pose lag.
+- [O Wine, hook 0x4550ED] Every bone tru.exe poses matches ours: 19 513 matrices over 001, 030, 242, 270, rotation <= 1e-6, position
+  <= 0.08 units (`CineReal.WineCaptureAllBonesMatchOurs`). Bones past the stream's count, outfit skeletons and root motion match.
+- [O Wine 270] Cause: tru.exe builds chain cloth for every character whose object has cloth data (+0x94; 0x5BA810 -> 0x45D0D0, run every
+  frame by 0x45C820). Ours simulated only Lara's hair; Amanda's hair stayed rigid (0 vs 41 units median swing). Fixed 86011aec
+  (`cine::actorCloth` decodes +0x94 per 0x45CAE0 / 0x459730 / 0x458DB0, collision ends on bones or HInfo markers). Swing median 39.7 vs
+  41.1 in the exe (`CineReal.ActorClothSwingsLikeTheExe`). Lara/gameplay byte-identical.
+- [O Wine 242] Lara's torn arm in 242_val_traps is in the original: the stream's 98-bone rig does not match her skeleton, posed the same.
+- Open [I]: level wind on cloth (0x45D680) not applied (rest offset 6.4 vs 11.3); cloth reset at track +0x3C [U]; other actors checked by
+  eye only.
 
 ### 4. Camera — projection matches; near plane fixed
 
