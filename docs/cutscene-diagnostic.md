@@ -69,8 +69,13 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   in tru.exe too.
 - [O static] Effect proxies "with no model" (049, 270, 290, 300-340): their birth records are disabled (info & 4); every tru.exe record
   runner skips those, so skipping them matches.
-- Open: look / fog from the camera unit (0x5C7CA0) not applied (055, 060) [I]; level objects the script changes mid-cutscene (030 fish,
-  245 yeti, natla_end in 320-340) [I]; 230 dark slab under the bike [U]; Enhanced weather layer not drawn in cutscenes.
+- [O static] Look (fog, draw distance, ambient): 0x5D9F90 calls 0x5C7CA0 every drawn frame, which blends at the player instance (0x5E7920;
+  the cutscene camera's 0x79C670 returns none), moved by the stream from Lara's root bone (0x455104). Ours took it once at the start.
+  Fixed b96a8efb (`game::unitLook(..., at)`, re-blended per frame); changes within 001, 060, 275, 300, 310 (largest 300 f4100, SSIM 0.979).
+  Test `game_cine_player_look`. Not compared with Wine frames yet.
+- [O Wine 245] Objects a script hides at the first world tick were still drawn (two yetis in 245). Fixed f9f637ec (`syncHiddenObjects`
+  after each frame's ticks), test `game_cine_hidden_objects`. Enhanced rain in cutscenes: 00929b15, test `game_cine_enhanced_weather`.
+- Open: 030 fish a script activates mid-cutscene are not in the cutscene scene [I]; snow coat on Lara only in play; 230 dark slab [U].
 
 ### 3. Character glitches — cause fixed (CineCharacters23)
 
@@ -81,8 +86,12 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   (`cine::actorCloth` decodes +0x94 per 0x45CAE0 / 0x459730 / 0x458DB0, collision ends on bones or HInfo markers). Swing median 39.7 vs
   41.1 in the exe (`CineReal.ActorClothSwingsLikeTheExe`). Lara/gameplay byte-identical.
 - [O Wine 242] Lara's torn arm in 242_val_traps is in the original: the stream's 98-bone rig does not match her skeleton, posed the same.
-- Open [I]: level wind on cloth (0x45D680) not applied (rest offset 6.4 vs 11.3); cloth reset at track +0x3C [U]; other actors checked by
-  eye only.
+- [O Wine 270] Wind under streams is exactly 0 (26 398 cloth updates), so none to apply. The rest gap was a guessed drive and shrunk
+  capsules: drive now from the exe solver (0x45FAB0 / 0x4601C0), capsule radius as stored (0x459730); a2e3aa46. Rest offset 9.8 vs 11.3.
+- [O Wine 270] Cloth resets on the frame after each camera cut (armed by 0x457100, reset in 0x454BD0, 15-frame settle 0x45CA90); the
+  200-unit root-jump reset is not in the exe and is gone. 33d9b7dd, test `CineReal.ActorClothResetsAtTheExesCutFrames` (27 cut frames).
+- Open [U]: the exe's own cloth solver (collision 0x45ED20 / 0x45F600 / 0x45E7F0, bone writer 0x45AB00) is not ported; its links stretch
+  ~20 % (Amanda tail 51.5 vs bind 42.8), Natla bone 196 rests 18.8 off. Other actors checked by eye only.
 
 ### 4. Camera — projection matches; near plane fixed
 
