@@ -175,6 +175,10 @@ public:
     void restart();
     double position() const { return pos_; }
     int frame() const { return int(pos_ + 1e-6); }
+    // The last decoded frame (handler +0x2C: the frame values interpolate towards), -1 before the first.
+    int decodedFrame() const { return dec_.frame(); }
+    // The cloth reset frame every track holds (+0x3C): armed by the last decoded frame with a cut ahead (0x457100), -1 before any.
+    int clothResetFrame() const { return clothResetFrame_; }
     bool finished() const { return finished_; }
     // Scene origin: world = origin * cinematic space; the caller sets it from the area marker (originFromMarker).
     glm::mat4 origin{1.0f};
@@ -210,6 +214,7 @@ private:
     float frac_ = 0;
     bool finished_ = false, fresh_ = true;
     bool hold_ = false; // +0xDC: hold the current frame (frac 0) until the next decode
+    int clothResetFrame_ = -1;
     std::vector<locale::CineSubtitle> subs_;
 };
 
@@ -240,15 +245,15 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
 // The chain cloth of `object` on `skeleton` (its render model's, actorScene) in its default mode: the mode's parameter sets per chain group,
 // groups outside them stay rigid, its shapes as collision capsules (ends on bones or HInfo markers); empty when +0x94 is null or no group is active.
 anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton);
-// One actor's cloth stepped on its world-space stream pose at 60 Hz (as Lara's hair in play). Reset when fresh (the exe resets at handler frame 1,
-// 0x454BD0 CinematicHandlerImpl::PoseInstance) and when the root jumps more than 200 units between frames [I, ours: shot cuts].
+// One actor's cloth stepped on its world-space stream pose at 60 Hz (as Lara's hair in play). Reset as 0x454BD0 CinematicHandlerImpl::PoseInstance
+// does: while the decoded frame is 1 and once per cut (Player::clothResetFrame), and when fresh (a restarted track).
 struct ActorCloth {
     anim::HairSim sim;
     double time = 0;
     bool fresh = true;
-    glm::vec3 root{0};
+    int consumedReset = -1; // the cut frame this track's reset already ran for (the exe disarms +0x3C)
     // Replaces the chain bones of `bones` (world space) after `step` seconds of stream time; no-op when `sim` is empty.
-    void pose(std::span<glm::mat4> bones, double step);
+    void pose(std::span<glm::mat4> bones, double step, const Player& player);
 };
 
 } // namespace ou::cine

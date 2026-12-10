@@ -224,7 +224,7 @@ Player::Player(std::vector<uint8_t> cine)
 
 void Player::restart() {
     dec_ = Decoder(bytes_, header_);
-    pos_ = 0, frac_ = 0, finished_ = false, fresh_ = true, hold_ = false;
+    pos_ = 0, frac_ = 0, finished_ = false, fresh_ = true, hold_ = false, clothResetFrame_ = -1;
     subs_.clear();
     if (!dec_.next()) throw FormatError("cine: no frames");
     cur_.assign(dec_.values().begin(), dec_.values().end());
@@ -252,6 +252,8 @@ bool Player::seek(double pos) {
         prev_.swap(cur_);
         cur_.assign(dec_.values().begin(), dec_.values().end());
         locale::appendCineSubtitles(dec_.subtitleBlob(), dec_.frame(), subs_);
+        // 0x457100: a cut ahead (the hold test below) also arms every track's cloth reset (+0x3C) for the frame after this one.
+        if (!header_.cameras.empty() && (int(cur_[holdCamera + 10]) & 1) != 0) clothResetFrame_ = dec_.frame() + 1;
     }
     // Flag bit 0 of the camera's channel 10, truncated as the exe's fistp does; set only when frames were decoded.
     if (decoded) hold_ = !header_.cameras.empty() && (int(cur_[holdCamera + 10]) & 1) != 0;
@@ -575,13 +577,24 @@ anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton
     return anim::HairSim(rig, skeleton, std::move(params));
 }
 
-void ActorCloth::pose(std::span<glm::mat4> bones, double step) {
+constexpr int kClothSettleTicks = 30; // 15 frames of 30 Hz on the 60 Hz tick
+
+void ActorCloth::pose(std::span<glm::mat4> bones, double step, const Player& player) {
     if (sim.empty() || bones.empty()) return;
-    const glm::vec3 at(bones[0][3]);
-    if (fresh || glm::distance(at, root) > 200.0f) sim.reset(bones, glm::mat4(1.0f)), time = 0;
+    // 0x454BD0 after posing: an instance with a chain cloth (attribute 0xE) resets it (0x45CC70, 0x45CA90) while the decoded frame (handler +0x2C) is 1,
+    // and once its track's armed cut frame (+0x3C > 0) is reached; the track is then disarmed (-1).
+    const int frame = player.decodedFrame(), cut = player.clothResetFrame();
+    const bool cutReached = cut > 0 && cut <= frame && cut != consumedReset;
+    if (fresh || frame == 1 || cutReached) {
+        // 0x45BAA0 ChainCloth_ResetGroupToAnimPose puts the particles on the animated bones at rest, then 0x45CA90 ChainCloth_SimulateImmediate runs
+        // 0x45D680 ChainCloth_Update once with a 15-frame step (+0x3E: substep factor 15) on this pose: the cloth starts the shot settled.
+        sim.reset(bones, glm::mat4(1.0f)), time = 0;
+        for (int tick = 0; tick < kClothSettleTicks; ++tick) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
+        consumedReset = cut;
+    }
     for (time += step; time >= 1.0 / 60; time -= 1.0 / 60) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
     sim.apply(bones, glm::mat4(1.0f));
-    fresh = false, root = at;
+    fresh = false;
 }
 
 } // namespace ou::cine
