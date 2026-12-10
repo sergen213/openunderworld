@@ -150,7 +150,7 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
 | 8 (i) | intensity → PCRenderLight 0x20 (`+0xB0`) |
 | 3, 9 (i) | SceneLight 0x54 (0x574320 cdc::SceneLight::SetSpotAngles) `(ch3, ch3 + ch9)` → PCRenderLight 0x34 (0x50A280 cdc::PCRenderLight::SetSpotAngles): inner / outer cone, full angles (0.35–2.44 / 0.08–0.79 rad) |
 | 6 (p) | `round | 0x83000000` → SceneLight `+0x14` receiverMask_14 (vfunc 0x6C): receiver mask (16 / 17 / 32) |
-| 7 (p) | `round | 0x83000000` → SceneLight `+0x18` shadowMask_18 (0x74); `ch7 != 0` → SceneLight 0x58 → PCRenderLight `+0xC5` bit 2 [U: shadow mask] |
+| 7 (p) | `round | 0x83000000` → SceneLight `+0x18` shadowMask_18 (0x74); `ch7 != 0` → SceneLight 0x58 → PCRenderLight `+0xC5` bit 2 (0x50A3A0 SetCastsShadows: a shadow light, "Cutscene lighting") |
 | 4 | not read |
 
 - Template [O]: `globalaniminfo.drm` ObjectBase `+0xC8` data (0x4533A0 cdc::CinematicHandlerImpl::Init keeps it at handler `+0x10C` lightTemplate): `+0x14` lightDtpIds 20 light DTP
@@ -724,6 +724,13 @@ differences were in what lights the actors.
   much brighter). Ours: `scene::Light::recordMask` (formats::parseUnit); a cutscene sets each unit light's mask to `recordMask | ~actorBits`
   (actorBits = the actors' receiver bits except bit 0), so actors are tested as tru.exe does and the level meshes (receiver 1, their own masks not
   decoded) and play keep every unit light. Test `CineReal.UnitLightMasksMissTheActors`.
+- **Shadow lights of the rig** [O static, Wine slot choice not read]: 0x504CC0 PCRenderLight_BuildSpecialLightSet keeps at most 3 "special"
+  lights (cookie spots and shadow casters) and 3 plain ones per object; a shadow caster is 0x50A080 PCRenderLight::CastsShadows = `+0xC5` bit 2
+  AND resource `+0x1878` (= DTP +0x144C, the DTP sitting at resource +0x42C). Bit 2 is 1 from the constructor (0x50B120) and set by 0x50A3A0
+  (SetCastsShadows; named deleting_dtor in the export), which the rig's SceneLight 0x58 calls with `ch7 != 0`. Every rig template has +0x144C,
+  so a rig light is a shadow light only with ch7 set: 220_mex_exit lights 0 and 1 (key and orange back light), lights 2–5 plain. Up to 0.71 ours
+  took the template flag alone: all 6 were shadow lights and an actor kept the first 3, losing the cool fill lights. Ours: `cine::poseLight`
+  sets `shadow = template +0x144C && ch7 != 0`. Test `CineReal.RigShadowLightsFollowChannel7`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

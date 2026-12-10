@@ -358,6 +358,19 @@ std::vector<LightPose> Player::lights(const Instance& in, std::span<const glm::m
     return out;
 }
 
+void poseLight(scene::Light& l, bool templateShadow, const LightPose& p) {
+    l.type = p.type == 1 ? 1 : 0;
+    for (int i = 0; i < 3; ++i) {
+        l.position[i] = p.on ? p.matrix[3][i] : 1e9f;
+        l.color[i] = p.on ? p.colour[i] * p.intensity : 0.0f;
+    }
+    const glm::vec3 dir = glm::normalize(glm::vec3(p.matrix[2]));
+    for (int i = 0; i < 3; ++i) l.direction[i] = dir[i];
+    l.coneInner = p.coneInner, l.coneOuter = p.coneOuter;
+    l.mask = p.mask; // reaches the receivers (MeshData::lightMask) it shares a bit with
+    l.shadow = templateShadow && p.shadowMaskOn;
+}
+
 glm::vec3 Player::probeColour() const {
     glm::vec3 c(1.0f); // [U] the exe keeps the last stream's value where no instance writes a var (091, 242, 310 have none)
     for (const auto& in : header_.instances)

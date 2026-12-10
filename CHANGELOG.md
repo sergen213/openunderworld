@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: cutscene characters keep all of their fill lights. Only the cutscene lights that cast shadows count against the original's limit of three shadow lights per object; ours counted every cutscene light, so characters lost up to three soft fill lights (Lara on the bike leaving the Mexico temple, Zip and Lara in the burning manor).
 - Fixed: the level's lamps no longer light the characters in cutscenes. In the original each lamp only lights the things its mask allows, and cutscene characters are lit only by the cutscene's own lights; ours let every lamp light them, so faces and clothes looked too bright (most visible on the yacht deck). Play is unchanged.
 - Fixed: characters in cutscenes are no longer lit too brightly by the level's light probes. The original dims the probe light by a colour each cutscene stores with its lights (about a quarter of full strength in the Andaman Sea yacht cutscenes, full in others); ours used full strength. Measured against the original under Wine.
 - Fixed: the yeti cutscene in the Jan Mayen valley no longer shows two yetis lying inside each other. The game hides the level's own yeti when the cutscene starts and the cutscene brings its own; the cutscene kept drawing the level's copy. Cutscenes now follow what the game hides or shows while they play, as the original does.

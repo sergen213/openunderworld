@@ -140,6 +140,13 @@ struct LightPose {
     bool bit2 = false;          // round(ch5) bit 2: PCRenderLight 0x58 -> +0xC5 bit 0 [U]
 };
 
+// The scene light of a posed cinematic light, in place: `l` keeps the template's radius, falloff and flicker and takes the pose's type, colour x
+// intensity, cone and mask; off = dark and far away (the slot stays reserved). Shadow light (the light-set slots 0-2, original::lightSet): 0x50A080
+// PCRenderLight::CastsShadows = +0xC5 bit 2 AND the DTP's +0x144C (resource +0x1878, the DTP at +0x42C); the bit is set by the constructor
+// (0x50B120) and by 0x50A3A0 SetCastsShadows, which the rig's SceneLight 0x58 calls with ch7 != 0. So a rig light is a shadow light only
+// with ch7 set (220_mex_exit: 2 of 6), `templateShadow` being the template DTP's +0x144C.
+void poseLight(scene::Light& l, bool templateShadow, const LightPose& p);
+
 // tru.exe 0x4545C0 Cine_ComputeDepthOfField: the depth of field the cinematic camera writes into its filter resource (EFFECTS.md "Screen
 // filters": ColorDOF blur +0x1300, range +0x1310 rangeNear / +0x1314 rangeFar, overlay alpha curve +0x1200 overlayAlphaCurve over that range).
 struct DepthOfField {

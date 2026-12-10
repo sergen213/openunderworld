@@ -152,20 +152,6 @@ scene::Light defaultCineLight() {
     return l;
 }
 
-// The scene light of a posed cinematic light: the template's radius, falloff, flicker and shadow flag, the channels'
-// type, colour x intensity and cone; off = dark and far away (the slot stays reserved).
-void poseLight(scene::Light& l, const cine::LightPose& p) {
-    l.type = p.type == 1 ? 1 : 0;
-    for (int i = 0; i < 3; ++i) {
-        l.position[i] = p.on ? p.matrix[3][i] : 1e9f;
-        l.color[i] = p.on ? p.colour[i] * p.intensity : 0.0f;
-    }
-    const glm::vec3 dir = glm::normalize(glm::vec3(p.matrix[2]));
-    for (int i = 0; i < 3; ++i) l.direction[i] = dir[i];
-    l.coneInner = p.coneInner, l.coneOuter = p.coneOuter;
-    l.mask = p.mask; // reaches the receivers (MeshData::lightMask) it shares a bit with
-}
-
 // Where a segment from `a` to `b` crosses triangle (p0, p1, p2): the fraction along it, nullopt when it misses (Moller-Trumbore, both sides).
 std::optional<float> segmentTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 p0, glm::vec3 p1, glm::vec3 p2) {
     const glm::vec3 d = b - a, e1 = p1 - p0, e2 = p2 - p0, h = glm::cross(d, e2);
@@ -651,7 +637,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
-                for (size_t k = 0; k < lp.size(); ++k) poseLight(posedLights[a.firstLight + k], lp[k]);
+                for (size_t k = 0; k < lp.size(); ++k) cine::poseLight(posedLights[a.firstLight + k], lights[a.firstLight + k].shadow, lp[k]);
             }
             if (a.fx) { // its emitters (started at the intro) ride on bone 0; ribbons / bolts on its segments
                 const glm::vec3 at(bones[0][3]);

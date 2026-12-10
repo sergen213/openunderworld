@@ -1256,3 +1256,25 @@ TEST(CineReal, UnitLightMasksMissTheActors) {
         else EXPECT_GT(standard, int(lights.size()) / 2) << n;
     }
 }
+
+// A posed rig light is a shadow light (light-set slots 0-2, at most 3) only with ch7 set (cine::poseLight; 0x50A080 CastsShadows = +0xC5 bit 2, set
+// through 0x50A3A0 from ch7, AND the template DTP's +0x144C). 220_mex_exit frame 106: lights 0 and 1 have ch7 = 1, lights 2-5 are plain. Up to 0.71
+// all 6 counted as shadow lights (the template has +0x144C), so the actors kept 3 and lost the cool fill lights 3-5.
+TEST(CineReal, RigShadowLightsFollowChannel7) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    cine::Player p(stream(bf, "220_mex_exit"));
+    p.seek(106);
+    const scene::Skeleton one{{scene::Bone{}}, 0, {}};
+    std::vector<bool> shadow, plainTemplate;
+    for (const auto& in : p.header().instances)
+        for (const auto& pose : p.lights(in, p.bones(in, one))) {
+            scene::Light l;
+            cine::poseLight(l, true, pose);
+            shadow.push_back(l.shadow);
+            cine::poseLight(l, false, pose);
+            plainTemplate.push_back(l.shadow);
+        }
+    EXPECT_EQ(shadow, (std::vector<bool>{true, true, false, false, false, false}));
+    EXPECT_EQ(plainTemplate, std::vector<bool>(6, false));
+}
