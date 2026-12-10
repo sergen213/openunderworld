@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <format>
 #include <map>
+#include <optional>
 #include <set>
 
 #include <zlib.h>
@@ -978,6 +979,87 @@ TEST(ChaptersReal, CroftManorEndingRunsBothCinematics) {
 TEST(ChaptersReal, NatlaShipEndingPassesLoadedGuard) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     endingPlays("l6_ship_engine_hall", 6, 7566, 7565, {"270_shp_escape"}, 7);
+}
+
+// The cutscene duck is the cinematic object's script (soundgroup fades), as tru.exe under Wine measured it (CINEMATICS.md "Transitions",
+// category volumes read every 10 ms): 030_med_yacht's object (type 5790) cuts world sfx 14 and Lara's / object sounds 64 to 0 at its start and
+// leaves game music 10 at 1; at the end all three come back linearly over 2.0 s. Ours had muted the whole Music and Sfx buses instead.
+TEST(ChaptersReal, YachtCutsceneDucksWorldSoundAsTheOriginal) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l3_main_bedroom", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    const auto tree = audio::parseSoundCategories(cdc::parseDrm(*bf.read("pc-w\\globalsoundinfo.drm")));
+    std::vector<float> gains;
+    w.script().setSoundCategoryHook([&](const std::map<uint32_t, float>& v, float) { gains = audio::categoryGains(tree, v); });
+    const auto volume = [&](uint32_t c) {
+        const auto& cats = w.script().soundCategories();
+        const auto it = cats.find(c);
+        return it == cats.end() ? 1.0f : it->second.volume;
+    };
+    std::map<uint32_t, float> during;
+    std::vector<float> gainsDuring;
+    w.onCinematic = [&](const std::string& n, bool) {
+        if (n != "030_med_yacht") return;
+        for (const uint32_t c : {10u, 14u, 64u}) during[c] = volume(c);
+        gainsDuring = gains;
+    };
+    w.startChapter(1);
+    for (int i = 0; i < 30 && during.empty(); ++i) w.tick({});
+    ASSERT_FALSE(during.empty()) << "030_med_yacht did not play";
+    EXPECT_EQ(during, (std::map<uint32_t, float>{{10, 1.0f}, {14, 0.0f}, {64, 0.0f}}));
+    // Through the category tree: Lara's footsteps (40) and her vocal efforts (69) are silent, game music (11), the movie (25),
+    // help lines (70) and menu sounds (54) play.
+    ASSERT_EQ(gainsDuring.size(), 77u);
+    for (const int c : {14, 40, 64, 69}) EXPECT_EQ(gainsDuring[size_t(c)], 0.0f) << c;
+    for (const int c : {10, 11, 25, 54, 70}) EXPECT_EQ(gainsDuring[size_t(c)], 1.0f) << c;
+    // The end handler's 2 s fade: about half way after 1 s of ticks, at 1 after 2 s.
+    for (int i = 0; i < 60; ++i) w.tick({});
+    EXPECT_NEAR(volume(14), 0.5f, 0.05f);
+    EXPECT_NEAR(volume(64), 0.5f, 0.05f);
+    for (int i = 0; i < 70; ++i) w.tick({});
+    EXPECT_EQ(volume(14), 1.0f);
+    EXPECT_EQ(volume(64), 1.0f);
+    EXPECT_EQ(gains[40], 1.0f);
+}
+
+// The prologue's end (010_pro_surprise, l3_main_hall 11568 vt 60) sets uigamedata 17 before its level change to chapter 1: tru.exe's level
+// change then keeps the world sounds and the music (0x5DF760 skips 0x593D10 SOUND_StopAllWorldSounds); ou-game reads the flag at onLevelChange.
+TEST(ChaptersReal, PrologueEndKeepsTheWorldSoundThroughTheLevelChange) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = game::loadUnitData(bf, "l3_main_hall");
+    game::World w(game::UnitLoader([&](const std::string& name) { return game::loadUnitData(bf, name); }), "l3_main_hall",
+                  idleAnims(), game::Spawn{introPos(unit, 4129), 0});
+    w.script().setBigfile(&bf);
+    w.chapter = 0;
+    std::vector<std::string> played;
+    w.onCinematic = [&](const std::string& name, bool) { played.push_back(name); };
+    std::optional<bool> keep;
+    w.onLevelChange = [&](int) { keep = w.script().fadeToWhite(); };
+    w.tick({}); // the scripted objects exist from the first tick
+    const auto* t = w.script().find(4129); // the prologue's end volume (test_gates' critical gate), entered as there
+    ASSERT_TRUE(t);
+    const vec3 base = t->pos - vec3(0, 0, script::kTestPointHeight);
+    std::vector<vec3> steps{base};
+    if (t->kind == script::Kind::Plane) {
+        const glm::mat3 r = glm::mat3(glm::rotate(glm::mat4(1), t->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), t->rot.y, {0, 1, 0}) *
+                                      glm::rotate(glm::mat4(1), t->rot.z, {0, 0, 1}));
+        const vec3 n = r * vec3(0, 1, 0);
+        steps = {base - n * 300.0f, base + n * 300.0f};
+    }
+    for (const vec3 p : steps) {
+        auto s = w.player().state();
+        s.pos = p;
+        w.restore(s, 0, 0);
+        w.tick({});
+    }
+    for (int i = 0; i < 120 && w.chapter == 0; ++i) w.tick({});
+    EXPECT_EQ(played, std::vector<std::string>{"010_pro_surprise"});
+    ASSERT_TRUE(keep.has_value()) << "no level change";
+    EXPECT_TRUE(*keep);
+    EXPECT_EQ(w.chapter, 1);
 }
 
 TEST(ChaptersReal, PickupsAndMusic) {

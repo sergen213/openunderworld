@@ -1,4 +1,5 @@
 #include "audio/MusicPlayer.hpp"
+#include "audio/SoundPlex.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -76,7 +77,7 @@ void MusicPlayer::startTrack(Slot& s, int fadeInFrames) {
     s.master = 0, s.stopAfter = false;
     if (fadeInFrames != 0) s.fadeLeft = float(fadeInFrames) * kFrameSeconds, s.fadeTarget = 1;
     else s.master = 1, s.fadeLeft = 0;
-    s.voice = mixer_.playMusic(s.track.pcm, s.master, s.gains());
+    s.voice = mixer_.playMusic(s.track.pcm, s.master, s.gains(), kCategoryGameMusic); // 0x591C30: stems play in game music
 }
 
 // 0x58BD50 MusicPlayer_LoadTrackFiles: +0x505 = play; the name becomes the slot's track when the load is issued.

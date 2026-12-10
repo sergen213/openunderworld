@@ -6,6 +6,11 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: cutscenes no longer cut all music and sound the moment they start and bring them back at once. As in the original, each cutscene's own script lowers the
+  game music, world sounds and Lara's sounds (the yacht opening of chapter 1 cuts the sea and Lara's sounds at once and stops the music; most others fade them out over 2 s) and
+  brings them back over 2 seconds when it ends; voices, help lines and the cutscene's own sound track are never lowered. The end of the prologue now keeps the
+  music and sounds playing into chapter 1, as the original does.
+
 ## [0.70.1] - 2026-12-09
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

@@ -35,7 +35,6 @@ struct CineView {
     int maxFrames = 0;                 // > 0: stop after this many frames and keep the last image
     int shots = 0;                     // > 0: hand `shot` this many images, evenly spread over the stream's frames
     std::function<void(int frame, const render::Image&)> shot;
-    float musicVolume = 1, sfxVolume = 1; // Music / Sfx bus volumes restored afterwards (muted while playing)
     bool overlay = false;
     bool depthOfField = false;         // graphics cine_dof: draw the DOF cameras' focus (the original's filter has it off)
     const ui::Art* art = nullptr;      // the game font for the subtitles (null: none drawn)

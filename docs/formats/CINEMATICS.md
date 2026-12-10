@@ -248,7 +248,7 @@ player intro).
   session.
 - The game scene is re-used: Lara's skinned meshes are posed from the stream, other actors come from their object DRM
   (render model 0; rigid models follow bone 0; light rigs only for their bones), the actors' static level copies and
-  the pistols are hidden, game music is muted, the camera comes from the stream (with roll), the `.mul` track plays as a
+  the pistols are hidden, the cinematic object's script ducks the game sound (Transitions), the camera comes from the stream (with roll), the `.mul` track plays as a
   voice started with frame 0 and clocks the frames (§5); lights, depth of field and the palette rows as in §4.
 - Lara (instance −1) is the player instance, so she wears what she wears in play: the unit's outfit or the EXTRAS
   costume (GAMEPLAY.md "Outfits"). Her hair is simulated on the stream's pose (`anim::HairSim` with `game::laraHair()`,
@@ -325,14 +325,24 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   - 030_med_yacht (s2, after `goto l1_seatop`; stream id 9045, live 84.3 s = its 2514 frames): 0.43 s after the handler appears, 14 and 64 drop to
     0.000 in one step while 10 stays 1.000 (5790's vt 58 stops the music instead [O data; music slots not read at runtime]); at the end all three fade linearly 0 → 1 over 2.0 s (+0.0083 per 60 Hz update).
     Exactly 5790's vt 58 / vt 60. Category 25 (the track), 7 and 1 never move. The duck starts with the script's start event, not with the stream.
-- Ours: mutes the Music and Sfx buses at once for every stream and restores them at once (`Cinematic.cpp`) [differs: should run the script's soundgroup fades].
+- Ours (CineAudio22): the `soundgroup` natives run (`script::Runtime::soundCategories`, stepped by each tick's game time) and the mixer scales every voice by its
+  category's volume times its parents' (`Mixer::setCategoryGains`, `audio::categoryGains`): music stems play in 10, SoundPlex voices in their Assignment's
+  category (none: 14 [I]), the stream track in no category. The old hard mute of the Music and Sfx buses is gone. Ours still plays the stream inside one
+  tick, so a fade with a length only moves around the stream (030's 0 s cut holds through it; the base 2 s duck starts and ends at full volume) until the
+  tick runs during the stream. Tests `ChaptersReal.YachtCutsceneDucksWorldSoundAsTheOriginal`, `Mixer.CategoryGainsDuckOnlyTheirVoices`.
+  [O run] `--chapter 1` in a private KWin, audio captured from a private sink (030_med_yacht at the chapter start; 0.5 s windows after the
+  stream ends, old build corrected for its −20.8 dB stream volume): old 0.5 s of silence then the world at once (−159, −67, −32, −25 dB);
+  now no gap and a rise over 2 s (−32, −24, −23, −20, −19 dB); the cutscene itself −19.7 dB in both. The music requests the start handler posts
+  (5790 vt 58 stops every slot) are handled before the stream plays.
 - [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
 - [O exe] `uigamedata` 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 getter, byte 0xFAE8DB g_FadeToWhiteFlag; setting it also sets 0x8B40F0
   g_LevelLoadFadeWhiteHold). At the level change 0x5DAB40 GAMELOOP_ProcessModeChange always sets the fog to black (0x5BFE10(0,0,0),
-  0x5BFE40(0,0,0, near 37887, far 37888)), then reads the flag (0x5DABAD): clear → 0x593D10 SOUND_StopAllWorldSounds (music slots and world sounds stop);
-  set → **no stop** and the fog colour becomes white (0x5BFE40(255,255,255, 37887, 37888), 0x5BFE10(255,255,255)) [I: the whole view turns white at once,
-  no fade length exists]. 0x5DE040 GAMELOOP_LoadLevelAndWait then reads and clears 0x8B40F0 and keeps the loading loop for at least 15 s (0x3A98 ms,
-  0x5DE211) while 0x9DE714 is set [U: what 0x9DE714 means]. Ours' level change is black and stops the world sounds.
+  0x5BFE40(0,0,0, near 37887, far 37888)), then reads the flag (0x5DABAD): clear → 0x593D10 SOUND_StopAllWorldSounds (music slots and world sounds stop, 0x5895F0 resets the category volumes);
+  set → **no stop** and the fog colour becomes white (0x5BFE40(255,255,255, 37887, 37888), 0x5BFE10(255,255,255)) [I: a fog that starts at 37887 units, so
+  the far view / background turns white, not a timed fade]. The level change itself (0x5DF760 GAMELOOP_LevelChange at 0x5DF7FE, 0x5DF8C0
+  GAMELOOP_RequestLevelChangeByName at 0x5DF8E0) tests the flag the same way and skips StopAllWorldSounds and 0x5874D0 Sound_UnpauseWorld [O bytes]. 0x5DE040 GAMELOOP_LoadLevelAndWait then reads and clears 0x8B40F0 and keeps the loading loop for at least 15 s (0x3A98 ms,
+  0x5DE211) while 0x9DE714 is set [U: what 0x9DE714 means]. Ours: a level change with the flag set keeps the world sounds, the music and the category
+  volumes and clears the flag (`World::onLevelChange` in ou-game; test `ChaptersReal.PrologueEndKeepsTheWorldSoundThroughTheLevelChange`); the white fog is not drawn [U].
   [O data] Only one script sets the flag (survey of every unit, generalbank and cinematic_object DRM, `CineAudio22-scratch/fadewhite_calls.txt`):
   l3_main_hall type 11568 vt 60 [I: the end of 010_pro_surprise, intro 4106] posts "startIntroMusic", calls uigamedata 17 (1) and then level change
   (uigamedata 0x358) to `l1_seatop` ("*** ABOUT TO DO SPECIAL LOAD INTO LEVEL L1_SEATOP"); it has no soundgroup fade. generalbank object 6 clears it

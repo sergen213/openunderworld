@@ -495,6 +495,32 @@ TEST(Mixer, PositionalAttenuationAndPan) {
     EXPECT_EQ(o[0], 0);
 }
 
+// Script soundgroup fades (the cutscene duck): a category's gain scales only the voices in that category and ramps linearly
+// over the seconds it is given.
+TEST(Mixer, CategoryGainsDuckOnlyTheirVoices) {
+    Mixer m;
+    m.play(constant(1, {16384}, 4800), {.pan = -1, .category = kCategoryGameSfx}); // left
+    m.play(constant(1, {16384}, 4800), {.pan = 1});                                // right, no category
+    std::vector<float> g(26, 1.f);
+    g[kCategoryGameSfx] = 0;
+    m.setCategoryGains(g);
+    auto o = run(m, 2);
+    EXPECT_NEAR(o[0], 0, 1e-6);
+    EXPECT_NEAR(o[1], 0.5f, 1e-4);
+    g[kCategoryGameSfx] = 1;
+    m.setCategoryGains(g, 100.f / 48000); // back over 100 frames
+    o = run(m, 200);
+    EXPECT_NEAR(o[2 * 50], 0.25f, 0.01f);
+    EXPECT_NEAR(o[2 * 150], 0.5f, 1e-4);
+    EXPECT_NEAR(o[2 * 150 + 1], 0.5f, 1e-4);
+}
+
+// A category plays at its own volume times every parent's (globalsoundinfo's tree).
+TEST(SoundCategories, GainMultipliesTheParents) {
+    const std::vector<SoundCategory> tree{{-1, {}}, {0, {}}, {1, {}}, {0, {}}};
+    EXPECT_EQ(categoryGains(tree, {{1, 0.5f}, {2, 0.5f}}), (std::vector<float>{1, 0.5f, 0.25f, 1}));
+}
+
 TEST(Mixer, OneShotEndsLoopContinuesAndResamples) {
     Mixer m;
     const auto once = m.play(constant(1, {16384}, 10));

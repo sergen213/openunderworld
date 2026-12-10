@@ -59,6 +59,10 @@ GameSound::GameSound(const cdc::BigfileSet& bigfile, audio::Mixer& mixer)
 
 void GameSound::attach(game::World& world) {
     syncUnits(world), unitsVersion_ = world.unitsVersion();
+    // Script soundgroup fades (the cutscene duck): each category's volume times its parents', ramped over the step.
+    world.script().setSoundCategoryHook([this](const std::map<uint32_t, float>& volumes, float rampSeconds) {
+        mixer_.setCategoryGains(audio::categoryGains(player_.categories(), volumes), rampSeconds);
+    });
     world.script().setSoundNative([this, &world](int32_t owner, uint32_t member, cdc::Pointer at, uint32_t fn, int32_t anchor) {
         const auto key = std::make_pair(owner, member);
         if (fn == 5) { // Stop

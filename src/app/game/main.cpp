@@ -3012,13 +3012,43 @@ int main(int argc, char** argv) {
             }
         if (sound) sound->resume(*world);
     };
+    // Script `music` natives, in the order the scripts asked (every tick, and before a cutscene plays: the cinematic object's start
+    // handler stops or swaps the music there, 030_med_yacht's 5790 vt 58 Stop(0) in every slot).
+    auto musicRequests = [&](uint64_t tick) {
+        for (const auto& r : world->script().takeMusicRequests()) {
+            const auto* o = world->script().find(r.owner);
+            std::fprintf(stderr, "ou-game: tick %llu music request %s %s slot %d fade out %.2f%s (script %s %d)\n", (unsigned long long)tick,
+                         r.function == 1 ? "load" : r.function == 2 ? "play" : "stop", r.function == 3 ? "-" : r.track.c_str(), r.slot,
+                         r.fadeOut, r.function == 2 ? (" in " + std::to_string(r.fadeIn).substr(0, 4)).c_str() : "",
+                         o ? o->name.c_str() : "unit", r.owner);
+            if (!audioOn || !music.player) continue;
+            music.tick = tick;
+            const int slot = std::max(0, r.slot);
+            if (r.function == 3 && r.slot < 0)
+                for (int i = 0; i < ou::audio::MusicPlayer::kSlots; ++i) music.player->stop(i, r.fadeOut); // [I]
+            else if (r.function == 3) music.player->stop(slot, r.fadeOut);
+            else if (r.function == 2) music.player->play(slot, r.track, r.fadeOut, r.fadeIn);
+            else music.player->load(slot, r.track, r.fadeOut);
+        }
+    };
     auto loadGame = [&](const std::string& slot, const char* why) {
         menuAudio(false, "game starts"), resetAudio(why);
         const bool ok = quickLoad(*world, slot);
         if (ok) resumeAudio(why);
         return ok;
     };
-    world->onLevelChange = [&](int next) { resetAudio(("level change to chapter " + std::to_string(next)).c_str()); };
+    world->onLevelChange = [&](int next) {
+        // uigamedata 17 set (only the prologue's end does it: l3_main_hall 11568 vt 60, 010_pro_surprise -> l1_seatop): the level change keeps
+        // the world sounds, the music and the category volumes (0x5DF760 GAMELOOP_LevelChange skips 0x593D10 SOUND_StopAllWorldSounds). generalbank object 6
+        // vt 2 clears the flag in the next level [I: ours clears it here].
+        if (world->script().fadeToWhite()) {
+            world->script().clearFadeToWhite();
+            std::fprintf(stderr, "ou-game: tick %llu level change to chapter %d keeps the world sound (uigamedata 17)\n",
+                         (unsigned long long)world->ticks(), next);
+            return;
+        }
+        resetAudio(("level change to chapter " + std::to_string(next)).c_str());
+    };
     if (!opt.loadSlot.empty()) resumeAudio("--load");
     // Movies mute the game and the menu (generalbank script 110 "Unmuting audio during a movie" / stopTitleMusic).
     auto playMovieQuiet = [&](const std::string& file) {
@@ -3455,7 +3485,6 @@ int main(int argc, char** argv) {
                 fo.fxVertices = effects.vertices, fo.fxBatches = effects.batches;
             };
         }
-        v.musicVolume = float(menus.musicVolume) / 10, v.sfxVolume = float(menus.sfxVolume) / 10;
         v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
         v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
         if (opt.cineShots > 0 && !opt.screenshot.empty()) { // --cine-shots: also for the cinematics a script starts
@@ -3508,6 +3537,7 @@ int main(int argc, char** argv) {
     std::set<std::string> playedCines; // [I] each plays once per session
     world->onCinematic = [&](const std::string& name, bool levelEnd) {
         if (!playedCines.insert(name).second) return;
+        musicRequests(world->ticks());
         if (opt.noCinematics) std::fprintf(stderr, "ou-game: cinematic %s not shown (--no-cinematics)\n", name.c_str());
         else try {
             const auto r = ou::app::playCinematic(name, cineView());
@@ -3855,21 +3885,7 @@ int main(int argc, char** argv) {
                 logUnits();
                 unitEntered = true;
             }
-            for (const auto& r : world->script().takeMusicRequests()) { // script `music` natives
-                const auto* o = world->script().find(r.owner);
-                std::fprintf(stderr, "ou-game: tick %llu music request %s %s slot %d fade out %.2f%s (script %s %d)\n", tick,
-                             r.function == 1 ? "load" : r.function == 2 ? "play" : "stop", r.function == 3 ? "-" : r.track.c_str(), r.slot,
-                             r.fadeOut, r.function == 2 ? (" in " + std::to_string(r.fadeIn).substr(0, 4)).c_str() : "",
-                             o ? o->name.c_str() : "unit", r.owner);
-                if (!audioOn || !music.player) continue;
-                music.tick = tick;
-                const int slot = std::max(0, r.slot);
-                if (r.function == 3 && r.slot < 0)
-                    for (int i = 0; i < ou::audio::MusicPlayer::kSlots; ++i) music.player->stop(i, r.fadeOut); // [I]
-                else if (r.function == 3) music.player->stop(slot, r.fadeOut);
-                else if (r.function == 2) music.player->play(slot, r.track, r.fadeOut, r.fadeIn);
-                else music.player->load(slot, r.track, r.fadeOut);
-            }
+            musicRequests(tick);
             // A unit entered with no track in any slot after its scripts' requests: its own track [I].
             if (std::exchange(unitEntered, false) && audioOn && music.player && music.player->idle() &&
                 !world->currentUnit().data.music.empty()) {
