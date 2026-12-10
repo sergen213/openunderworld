@@ -676,6 +676,16 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   Lara track keep the start's look [I: no track moves the player instance]. Sweep (OU_CINE_SCENE_LOG `look at Lara`
   lines): within a stream it changes in 001, 060 (fog 4613..4727 / 17390..17516), 275, 300 and 310 (far plane 37927..42391,
   ambient); 300 frame 4100 SSIM 0.979 against the old look (Vulkan, Original). Test `game_cine_player_look`.
+- Level objects hidden under the stream [O Wine, O capture]: scripts keep running under a stream (tickWorld), and the
+  cinematic_object of 245_val_yeti hides the level's ar_uo_lying_yeti 7036 at the first world tick (320-342: natla_end 8403);
+  up to 0.71 the cutscene's level scene kept the start's state, so 245 drew the level yeti lying inside the stream's own
+  (frames 30-420 and 570-660). tru.exe's frames 60 / 300 / 660 show one yeti. `playCinematic` now syncs the level copies
+  with the world every frame after the world ticks (`syncHiddenObjects`: collapsed while an actor's copy or script-hidden,
+  vertices restored when shown again). 245 against Wine, SSIM old -> new: f300 0.660 -> 0.689, f660 0.648 -> 0.656, f60 0.521 ->
+  0.518 (one yeti now; lighting differences dominate there) (Vulkan; OpenGL alike). 320-340: natla_end is never in view (no
+  pixel change). Test `game_cine_hidden_objects`. Not done:
+  dormant objects a script introduces under the stream (030_med_yacht's fish 955 / 956 / 961) are not in the scene at all
+  [I, no Wine frame shows them].
 - Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
   0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Up to 0.71 ours
   ticked (`weatherTick`) and built (`weather.build`) the original rain only in play, so script rain 50% (260), 20% (001,

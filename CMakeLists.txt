@@ -777,6 +777,16 @@ if(OU_BUILD_TESTS)
       --render-hz 30 --frames 120 --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
     echo "$log" | grep -E '^ou-game: cinematic weather: [1-9][0-9]* Enhanced rain particles']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_enhanced_weather PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Level objects a script hides under a stream leave the cutscene (docs/formats/CINEMATICS.md "Missing environment"): 245_val_yeti's
+  # cinematic_object hides ar_uo_lying_yeti 7036 at the first world tick, the stream's own yeti takes its place; up to 0.71 the cutscene kept
+  # drawing the level's copy (two yetis lying in each other). Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_hidden_objects COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 245_val_yeti --render-hz 30 --frames 90 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E 'scene: level object 7036 collapsed \(hidden by a script\)' &&
+      ! echo "$log" | grep -E 'level object 7036 .*the cutscene still draws it']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_hidden_objects PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

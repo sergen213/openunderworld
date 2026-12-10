@@ -411,20 +411,33 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
     };
     syncTerrain();
-    // The actors' static copies in the level scene, and the objects a script hid before the stream (the cinematic_object's start handler hides
-    // l1_seatop's ms_uo_yacht 998, whose place the cutscene's co_yacht takes): the scene was uploaded before that tick's hide.
+    // The actors' static copies in the level scene, and the objects a script hides (the cinematic_object's start handler hides l1_seatop's
+    // ms_uo_yacht 998, whose place the cutscene's co_yacht takes): the scene was uploaded before that tick's hide. Scripts keep running under the
+    // stream (tickWorld): an object hidden later (245_val_yeti's ar_uo_lying_yeti 7036, 320-340's natla_end 8403 at the first tick) goes, one
+    // shown again comes back (syncHiddenObjects, every frame).
     std::optional<SceneLog> sceneLog;
     if (std::getenv("OU_CINE_SCENE_LOG")) sceneLog.emplace();
+    std::vector<std::pair<size_t, int32_t>> levelCopies; // (mesh, uid) of every level object's mesh in the scene
     for (size_t i = 0; i < v.scene.meshes.size(); ++i)
-        if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos) {
-            const int32_t uid = std::atoi(sc.meshes[i].origin.c_str() + at + 8);
-            if (const auto* o = v.world.script().find(uid); actorIntros.contains(uid) || (o && o->hidden)) {
+        if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos)
+            levelCopies.emplace_back(i, std::atoi(sc.meshes[i].origin.c_str() + at + 8));
+    std::set<size_t> hiddenCopies; // collapsed by syncHiddenObjects
+    auto syncHiddenObjects = [&] {
+        for (const auto& [i, uid] : levelCopies) {
+            const auto* o = v.world.script().find(uid);
+            const bool hidden = actorIntros.contains(uid) || (o && o->hidden);
+            if (hidden && hiddenCopies.insert(i).second) {
                 collapse(i);
                 if (sceneLog && sceneLog->collapsed.insert(uid).second)
                     std::fprintf(stderr, "ou-game: cinematic %s scene: level object %d collapsed (%s)\n", name.c_str(), uid,
-                                 actorIntros.contains(uid) ? "a stream actor's level copy" : "hidden by a script at the start");
+                                 actorIntros.contains(uid) ? "a stream actor's level copy" : "hidden by a script");
+            } else if (!hidden && hiddenCopies.erase(i)) {
+                v.renderer.updateVertices(i, sc.meshes[i].vertices);
+                if (sceneLog) sceneLog->collapsed.erase(uid);
             }
         }
+    };
+    syncHiddenObjects();
     if (sceneLog) {
         const auto& wu = v.world.units();
         for (size_t k = 0; k < wu.size(); ++k) {
@@ -602,8 +615,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         const bool more = player.seek(t * cine::kFps);
         sendEvents(player.frame());
-        if (v.tickWorld && step > 0) // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
+        if (v.tickWorld && step > 0) { // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
             for (worldTime += step; worldTime >= 1.0 / 60.0; worldTime -= 1.0 / 60.0) v.tickWorld();
+            syncHiddenObjects();
+        }
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
         ticker.advance(step * cine::kFps);
         for (const auto& s : player.newSubtitles())
