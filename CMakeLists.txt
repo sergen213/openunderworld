@@ -945,6 +945,8 @@ if(OU_BUILD_TESTS)
   set_property(TEST game_input_replay_smoke game_render_rate_smoke game_vulkan_rt_smoke vulkan_lavapipe movie_intro_screenshot
                viewer_placeholder_screenshot viewer_vulkan_placeholder_screenshot viewer_vulkan_matches_gl
                viewer_vulkan_matches_gl_enhanced viewer_vulkan_matches_gl_agx APPEND PROPERTY ENVIRONMENT ${OU_TEST_XDG_ENV})
+  # Each starts 2-3 ou-game processes (~2.5 GB each): alone, so a parallel ctest stays inside a memory-capped scope.
+  set_tests_properties(game_input_replay_smoke game_render_rate_smoke PROPERTIES RUN_SERIAL TRUE)
   if(TEST launcher_self_test)
     set_tests_properties(launcher_self_test PROPERTIES LABELS protected)
   endif()

@@ -149,3 +149,7 @@ Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pi
 | 9 overlays | loading-screen text over a chapter's first cutscene and the camcorder viewfinder: drawing code not found [U] |
 | 10 monitor | laptop picture mirrored as stored 6a04bdee; photo was lighting (fixed with 6) |
 | 11 060 f600 | fixed: animated level objects (script objects, uber sections, plants: 0-100 per cutscene, incl. the 080 macaws) posed from the world each frame fdee7abe; door 1291 opened by its script d791d381; test `game_cine_world_pose`. Open: 080 bird fly-away behaviour (type 8425, play too); 220 fires need the statue raised earlier in play |
+
+Particle birth animations (9e1e4ba3) in play [O run]: fx count after 600 / 1800 / 3600 / 7200 ticks stays bounded — l3_main_bedroom
+1221 / 1507 / 1657 / 1327, l2_cliffclimb 544 / 541 / 603 / 561, l1_seatop 49 / 572 / 59 / 61 — so instances kept alive past their clip
+do not accumulate. The bedroom fire's new look is not yet compared with the original [I].
