@@ -138,3 +138,14 @@ Framing matches on every frame (camera <= 4.5e-7, scale 1.000), so these are con
 | 11 | 060 f600: ours draws an empty dark frame | 060 | scene / clip for that shot |
 
 Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pictures: `../openunderworld-work/CineWineRef23-scratch/refs/`.
+
+### Round 2 status
+
+| # | status |
+|---|---|
+| 6 lighting | causes fixed: probe colour 102b348b, level light masks vs actors ee97b35d, shadow-light count 4ca58f7d, probe table order a36d952c, spot shadow maps for rig lights (Original, GL + VK) 2ae49653; mean SSIM vs Wine 0.696 -> 0.758, 030 f1107 photo 0.458 -> 0.904. Open: 220 hair brighter [U]; level-object receiver masks; spot shadow maps in play (tru.exe uses the same pass; play left unchanged) |
+| 7 props | 030 harness hidden (draw groups after the start script) f4323b46; carried weapons with tru.exe's hidden slots 3ee04254. Open: gear models (grapple, PDA, belt, gauntlets) in cutscenes and play |
+| 8 effects | seabirds 9e1e4ba3 (particle birth animation, also play; bedroom goldens re-blessed c6b18352 for the fire). Open: 220 braziers, 160 flame walls, 030 ship smoke [U] |
+| 9 overlays | loading-screen text over a chapter's first cutscene and the camcorder viewfinder: drawing code not found [U] |
+| 10 monitor | laptop picture mirrored as stored 6a04bdee; photo was lighting (fixed with 6) |
+| 11 060 f600 | closed door between camera and Lara; same cause as frozen parrots (080, user report) and the stuck 220 statue: animated level objects not posed under streams — in progress |
