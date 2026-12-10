@@ -434,10 +434,18 @@ struct ScriptedMeshes {
     // Sections follow their joint and play their anim component's clip (World::uberSectionPose, under the joint's motion);
     // a removed section (action 28), a hidden object or a model the section does not show now (action 1) collapses
     // to a point.
-    void poseSections(const ou::game::World& w, const ou::scene::SceneData& s, ou::render::Renderer& r) {
+    // skip (a cutscene, CineView::poseWorld): objects whose meshes the caller draws itself (a stream actor's level copy, collapsed) are
+    // left alone and forgotten, so they are posed again once it stops drawing them.
+    void poseSections(const ou::game::World& w, const ou::scene::SceneData& s, ou::render::Renderer& r,
+                      const std::function<bool(int32_t)>& skip = {}, std::vector<int32_t>* changed = nullptr) { // changed: uids re-uploaded
+
         std::vector<glm::mat4> palette;
         for (const auto& [key, indices] : sections) {
             const auto [uid, section, model] = key;
+            if (skip && skip(uid)) {
+                sectionPosed.erase(key);
+                continue;
+            }
             bool removed = false;
             const auto body = w.uberSectionBody(uid, section, &removed);
             int32_t record = -1;
@@ -465,6 +473,7 @@ struct ScriptedMeshes {
                 r.updateVertices(i, scratch);
             }
             sectionPosed[key] = palette;
+            if (changed) changed->push_back(uid);
         }
     }
     // An object whose own mesh's section shows another model now (World::switchedObjects): that mesh collapses to a
@@ -520,10 +529,15 @@ struct ScriptedMeshes {
     }
     // Only poses that changed upload (a re-upload re-skins on this thread and rebuilds the mesh's BLAS: l4_ballcourt's
     // still-posed objects cost ~1.5 ms a frame).
-    void pose(const ou::script::Runtime& rt, const ou::scene::SceneData& s, ou::render::Renderer& r, uint64_t tick, double alpha) {
+    void pose(const ou::script::Runtime& rt, const ou::scene::SceneData& s, ou::render::Renderer& r, uint64_t tick, double alpha,
+              const std::function<bool(int32_t)>& skip = {}, std::vector<int32_t>* changed = nullptr) { // skip, changed: as poseSections
         for (const auto& o : rt.objects()) {
             const auto it = meshes.find(o.uid);
             if (it == meshes.end() || switched.contains(o.uid)) continue;
+            if (skip && skip(o.uid)) {
+                posed.erase(o.uid), looseTicks.erase(o.uid);
+                continue;
+            }
             auto palette = rt.pose(o);
             if (o.loose && palette && palette->size() == 1) {
                 auto& lt = looseTicks[o.uid];
@@ -541,6 +555,7 @@ struct ScriptedMeshes {
             }
             if (palette) posed[o.uid] = std::move(*palette);
             else posed.erase(o.uid); // back at the bind pose
+            if (changed) changed->push_back(o.uid);
         }
     }
 };
@@ -1577,7 +1592,9 @@ struct EffectsView {
         if (it == intros.end()) return;
         if (const auto* list = it->second.first->clip("pickup")) system.runVariant(it->second.first, *list, it->second.second, uid, 1);
     }
-    void events(const ou::game::World& w) {
+    // underStream (a tick under a playing cutscene): the enemies' and objects' events only; Lara's own (her clip, shots, weapon layer,
+    // Mjolnir) are left to the stream, which poses her [I: tru.exe's player instance under 0x455104].
+    void events(const ou::game::World& w, bool underStream = false) {
         logTick = (unsigned long long)w.ticks();
         if (!library) return;
         const auto& c = w.combat();
@@ -1585,6 +1602,7 @@ struct EffectsView {
         int flashed = 0; // hands whose fire events ran this tick: one flash per trigger pull, not per pellet
         laraShot = true; // her weapon's records count as hers (0x547B40 FX_RunEffectCommand: the instance's parent +0x214 parent_214 is the player)
         for (const auto& s : c.shots) {
+            if (underStream) break;
             shot(w, gun, s.gun, !s.impact && !(flashed & (1 << s.hand)), s.from, s.to, s.target != nullptr, s.hit, w.submerged());
             flashed |= 1 << s.hand;
         }
@@ -1599,7 +1617,7 @@ struct EffectsView {
             return h ? material(w.collision(), *h) : 0;
         };
         const auto &ps = w.player().state(), &pp = w.previous();
-        if (const auto* clip = w.anims().find(ps.clip)) {
+        if (const auto* clip = underStream ? nullptr : w.anims().find(ps.clip)) {
             // Lara's material (0x6F06B0 Lara_UpdateSurfaceMaterial reads instance +0x186 material_186): the floor face's, 2 with the feet under a water surface
             // [I: swimming], 3 under water [I]. +0x186 is the contact face's material from her last collision update
             // (0x5DCE20 Instance_GroundCheck), 0xFF with no contact: in the air and on the landing tick (Wine fall / jump sound logs: material
@@ -1631,7 +1649,7 @@ struct EffectsView {
         }
         // The combat upper-body clip (reload / equip / unequip): Lara's and the weapon object's lists for that clip
         // name (tru.exe keeps weapon-handling sounds in the weapon object's lists, e.g. wp_handgun "reload").
-        if (auto [name, t] = w.combatLayerClip(); !name.empty() || !layerClip.empty()) {
+        if (auto [name, t] = w.combatLayerClip(); !underStream && (!name.empty() || !layerClip.empty())) {
             const auto m = w.player().modelMatrix(ps.pos, ps.yaw, ps.pitch, ps.roll);
             for (const auto& obj : {std::string("lara"), std::string(ou::game::weaponObject(c.weapon))})
                 clipEvents(library->get(obj), name, layerClip, layerTime, t, 1e9, 0, m, [&] { return w.pose(1.0); });
@@ -1639,7 +1657,7 @@ struct EffectsView {
         }
         // Mjolnir's swing / ground pound: wp_thorhammer's events of Lara's clip run on Lara (her segments: the ground
         // pound's lightning arcs from her root, wp_thorhammer bolt 1), frames (prevT, t].
-        if (const auto& h = c.hammer; !h.clip.empty())
+        if (const auto& h = c.hammer; !underStream && !h.clip.empty())
             if (const auto ham = library->get("wp_thorhammer"))
                 if (const auto* ev = ham->clip(h.clip)) {
                     const glm::mat4 model = w.player().modelMatrix(ps.pos, ps.yaw, ps.pitch, ps.roll);
@@ -3697,10 +3715,22 @@ int main(int argc, char** argv) {
             };
         }
         v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
+        // The level's animated objects as play poses them each frame (script objects on their clips / graphs, uber sections, bending plants):
+        // the world ticks on under the stream (0x5DFBE0), and its instances keep animating; up to 0.72 the cutscene drew them in the pose
+        // they had when it started (bind pose after a load: 080_tha_yacht's macaws spread flat).
+        v.poseWorld = [&](const ou::render::Camera& cam, const std::function<bool(int32_t)>& drawnByCutscene) {
+            std::vector<int32_t> changed;
+            objects.pose(world->script(), scene, *renderer, world->ticks(), 1.0, drawnByCutscene, &changed);
+            objects.poseSections(*world, scene, *renderer, drawnByCutscene, &changed);
+            plants.pose(*world, scene, *renderer, cam.position);
+            return changed;
+        };
         v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
         v.tickWorld = [&, weatherCamera, weatherLogged] { // the game loop runs on under the stream: scripts, wipes, clocks, weather, and the tick's music / world sound as in the main loop
             world->tickWhileCinematicPlays();
             const uint64_t t = world->ticks();
+            // the tick's animation events (objects' clips: the l4_ballcourt statue's fires, the ambient birds' calls), as play's tick runs them
+            effects.events(*world, true);
             musicRequests(t);
             if (const auto rain = effects.weatherTick(*world, *weatherCamera)) world->script().gameValues()[2] = *rain; // the rain bus, as in play
             if (const size_t drops = effects.weather.dropCount(); drops && !*weatherLogged) // once per cutscene (test game_cine_weather)

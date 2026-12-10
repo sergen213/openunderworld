@@ -712,6 +712,30 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   tru.exe does (positions are random); l1_seatop play shows them (`--camera` at the seabird 1828). l2_cliffclimb play
   frame 90: sim hash unchanged, fx 532 -> 531, SSIM 1.0000. Tests `Fx.BirthAnimationRunsTheClipEventsWithoutAnEventList`,
   `FxReal.SeabirdCarrierSpawnsGulls` (0 particles on the old code).
+- Animated level objects under the stream [O static, O capture]: 0x5DFBE0 GAMELOOP_Process runs 0x5B3090 INSTANCE_ProcessAll
+  under a stream too, so every instance keeps animating and its clip events run (0x5BA0D0 AnimEvents_RunKeyFrameRange). Up to
+  0.72 the cutscene drew the level's script objects, uber sections and bending plants in the pose they had when it started
+  (after `--cine` or a load: the bind pose) and ran no object clip events. 080_tha_yacht frame 280: the two macaws on the
+  ledge (l2_cliffclimb 2567 `sa_uo_ambient_bird_a`, 2568 `_b`) stood with their wings spread flat. `CineView::poseWorld`
+  now poses them every frame as play does (`ScriptedMeshes::pose` / `poseSections`, `BendMeshes::pose`), leaving the stream
+  actors' level copies and script-hidden objects to `syncHiddenObjects`; each world tick under the stream runs the enemies'
+  and objects' clip events (`EffectsView::events(world, underStream)`; Lara's own stay with the stream, which poses her [I]).
+  `OU_CINE_SCENE_LOG` names each object posed (`level object N NAME posed from the world`). Sweep of all 53 streams:
+  `../openunderworld-work/CineEnvironment23-scratch/posesweep/` (most: crates, gears, runestones, fish, jellyfish, switches
+  that were drawn in the bind pose). Test `game_cine_world_pose`.
+- l1_ship_natla_room door 1291 (060_med_natla) [O data, O Wine]: its type 6571's constructor calls `modifiable` 7 (1)
+  (member +8 = 1), the door graph's state id 1 = anim `idle_open`; the cinematic's start (type 6556 vt 58) calls 7 (4) on it
+  (anim -1: keep the pose), its end 4 (2) (close). tru.exe at 060 frames 600 / 620 (Wine, `goto l1_ship_engine_hall`): 1291's
+  leaf segments 1043 units off its root, 1290's 552 [I: open / shut]. Ours handled modifiable 7 only for anim-graph objects and
+  graph-less switches, so 1291 started shut and stood in front of the frame-600 camera. A door (`Kind::Door`) now takes the
+  state's animation: its open idle → open (state 2), an `idle_close` clip → shut, no animation → unchanged.
+- l4_ballcourt statue fires (220_mex_exit) [O data, O Wine]: tru.exe's frames 300-420 hold 10 persistent statue (5466)
+  emitters beyond the 12 dust ones of its birth list; they are exactly the enabled effect records of `initialraise` frame 350
+  (effects 11-13, 25-27, 40-43). That clip is the statue's raise, which temple 5464 vt 54 (`ReopenFromXibalba`) starts; the
+  Xibalba exit switch 5469 (type 13914 vt 55) and debug cheats call it, the cinematic's own start does not. `--cine` starts
+  from a fresh load where nothing ran it, so the statue stays on `initial` [O ours, World probe]; with `ReopenFromXibalba` run
+  first our world plays `initialraise` (12.67 s) through the stream, and its frame-350 events now run under it. How tru.exe's
+  `goto` harness reached the raised state is [U].
 
 ### Lara's outfit and carried items (CineProps23)
 

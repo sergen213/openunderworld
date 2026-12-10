@@ -68,6 +68,11 @@ struct CineView {
     // One 60 Hz world tick (World::tickWhileCinematicPlays), run once per 1/60 s of stream time: tru.exe's game loop keeps running under a stream
     // (CINEMATICS.md "Game loop during a stream"). Null: the world holds while the stream plays.
     std::function<void()> tickWorld;
+    // The level's animated objects posed from the world's animation state, as play poses them each frame (app/game/main.cpp: script objects,
+    // uber sections, bending plants), seen from `camera`; called every frame. `drawnByCutscene(uid)`: the cutscene draws that object itself
+    // (a stream actor) or keeps its meshes collapsed (hidden), so its meshes are left alone. Returns the objects whose pose it uploaded.
+    // Null: they keep the pose they had at the start.
+    std::function<std::vector<int32_t>(const render::Camera& camera, const std::function<bool(int32_t uid)>& drawnByCutscene)> poseWorld;
     // The world's render state for this frame as play fills it (water volumes and their waves, the frame and sea clocks, the wave field, fading
     // instances; app/game/main.cpp fillWorldRenderState), seen from the cutscene camera. tickFraction: the part of the next 60 Hz world tick
     // the stream time has already covered. Null: the frame keeps `frame`'s values (every clock 0: the water stands still).
