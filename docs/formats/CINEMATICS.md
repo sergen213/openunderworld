@@ -254,9 +254,8 @@ player intro).
   the pistols are hidden, the cinematic object's script ducks the game sound (Transitions), the camera comes from the stream (with roll), the `.mul` track plays as a
   voice started with frame 0 and clocks the frames (§5); lights, depth of field and the palette rows as in §4.
 - Lara (instance −1) is the player instance, so she wears what she wears in play: the unit's outfit or the EXTRAS
-  costume (GAMEPLAY.md "Outfits"). Her hair is simulated on the stream's pose (`anim::HairSim` with `game::laraHair()`,
-  60 Hz steps on the frame clock), reset at the first frame and [I] when her root jumps more than 200 units in a frame
-  (the exe resets at frame 1 and at instance record `+0x3C` resetFrame's frame [U]).
+  costume (GAMEPLAY.md "Outfits"). Her hair is her outfit's chain cloth on the stream's pose, run as the exe runs it
+  ("Characters: tru.exe's chain cloth solver"; play keeps `game::laraHair()`), reset at frame 1 and at the cuts.
 - Actors: `cine::actorScene` (render model 0's skinned meshes; [I] the model whose skeleton has exactly the stream's
   bones when model 0's has fewer: ms_ani_sunsphere_plat's 33-bone model 1 in 049_med_kraken_death). Meshes with Mesh
   flags bit 0x40 or primgroup `+0x1C` bit 0 are left out of the colour pass (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists [O]): `co_shadow_card` (38
@@ -937,10 +936,10 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   u8 +4 collide against particles (0, 0x45ED20) or links (1, 0x45F600), two ends u8 kind + u16 index at +8 / +0xC (1 bone
   origin, 2 HInfo marker found by its +6 id through 0x46D7D0 Model_FindHInfoMarkerById), f32 +0x10 radius, copied as is: no
   clamp}). Groups outside the mode's sets are not simulated. Lara's mode 0 is the set
-  pair game::laraHair uses; amanda: mode 0 = set 0 {9.8, damping 0.2, iterations 4 / 3, substeps 3, wind 0.3, drive 0.15,
+  pair game::laraHair approximates in play; amanda: mode 0 = set 0 {9.8, damping 0.2, iterations 4 / 3, substeps 3, wind 0.3, drive 0.15,
   groups 0 2 1}, shapes: sphere on head marker 1, capsule head 17 → neck 16, capsule head marker 4 → 17.
 - **Fix** (`cine::actorCloth`, `cine::ChainCloth`, `cine::ActorCloth`): every actor except the player gets its object's cloth in
-  the default mode, run by a port of the exe's own solver (next section); Lara keeps game::laraHair. [O runtime] Wine, 270,
+  the default mode, run by a port of the exe's own solver (next section), Lara her outfit's (play keeps game::laraHair). [O runtime] Wine, 270,
   every 0x45D680 call after Wind_GetAtPoint (26 398 updates of Lara, amanda, Natla, the doppelganger): wind is exactly 0, step
   0.5 frame; no unit of the cloth streams has wind records, so there is no wind to apply.
 - [O runtime] **Cloth resets at cuts.** 0x457100 CinematicHandlerImpl::DecodeFrames arms every track's +0x3C = decoded frame
@@ -961,7 +960,9 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
 
 ### Characters: tru.exe's chain cloth solver
 
-`cine::ChainCloth` (src/cine/ChainCloth.cpp) ports it for the stream's actors (not Lara: game::laraHair). [O static] unless noted.
+`cine::ChainCloth` (src/cine/ChainCloth.cpp) ports it for the stream's actors, Lara included (her outfit's cloth: ponytail 116–122, 7
+particles, bone mode 2, damping 0.1, 9 shapes; front strands 123– and 138–, 15 particles each in strands of 5, bone mode 1, damping 0.25,
+4 shapes; 4 / 2 passes, 3 substeps, no drive). Play keeps game::laraHair. [O static] unless noted.
 
 - **Order in a 60 Hz game frame** (GAMELOOP_Process 0x5DFBE0): 0x45C850 the distance scheduler, the stream poses every bone
   rigidly (0x454BD0, resets at cuts), 0x45D680 ChainCloth_Update (targets, collision shapes 0x458DB0, then 0x4601C0 runs
@@ -994,7 +995,9 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
   holds the matrices of two frames before). Median distance of each chain bone from the rigid pose, ours vs exe, worst bone:
   amanda 0.01 units (old Verlet chain: 24.8), Natla 0.04 (0.24; bone 196 20.9 vs 20.9), the doppelganger 0.02 (3.6). Link
   length over rigid length, worst median: 0.003 (old 4.16), 0.0001, 0.002. Every bone right after each of the 27 resets: worst
-  0.91 / 0.23 / 1.73 units (the first frame's matrices before the intro differ [U]; old 44.3 / 2.5 / 8.1).
+  0.91 / 0.23 / 1.73 units (the first frame's matrices before the intro differ [U]; old 44.3 / 2.5 / 8.1). Lara (lara_casual, 40
+  chain bones, also wine_cloth_001_pro_corridor.json: 440 game frames, no reset records): worst bone median 0.03 in 270, 0.30 in 001
+  (her play hair, `anim::HairSim` with `game::laraHair()`: 7.0 and 13.0); after the resets 1.47 (play hair 31.2).
 
 ### Frame captures of any stream (CineWineRef23)
 

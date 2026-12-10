@@ -503,32 +503,22 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
     return s;
 }
 
-constexpr int kClothSettleTicks = 30; // 15 frames of 30 Hz on the 60 Hz tick
-
 void ActorCloth::pose(std::span<glm::mat4> bones, double step, const Player& player) {
-    if ((sim.empty() && chain.empty()) || bones.empty()) return;
+    if (chain.empty() || bones.empty()) return;
     // 0x454BD0 after posing: an instance with a chain cloth (attribute 0xE) resets it (0x45CC70, 0x45CA90) while the decoded frame (handler +0x2C) is 1,
     // and once its track's armed cut frame (+0x3C > 0) is reached; the track is then disarmed (-1).
     const int frame = player.decodedFrame(), cut = player.clothResetFrame();
     const bool cutReached = cut > 0 && cut <= frame && cut != consumedReset;
     bool reset = fresh || frame == 1 || cutReached;
     if (reset) consumedReset = cut, time = 0;
-    if (!sim.empty()) { // Lara: her play hair; 0x45CA90's 15-frame settle as 30 ticks
-        if (reset) {
-            sim.reset(bones, glm::mat4(1.0f));
-            for (int tick = 0; tick < kClothSettleTicks; ++tick) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
-        }
-        for (time += step; time >= 1.0 / 60; time -= 1.0 / 60) sim.step(bones, glm::mat4(1.0f), 1.0f / 60);
-        sim.apply(bones, glm::mat4(1.0f));
-    } else { // every game frame of this drawn frame on its pose (rigid again for each); a reset is that frame's update
-        const std::vector<glm::mat4> rigid(bones.begin(), bones.end());
-        bool ran = false;
-        for (time += step; time >= 1.0 / 60 || reset; time = std::max(0.0, time - 1.0 / 60)) {
-            if (ran) std::ranges::copy(rigid, bones.begin());
-            chain.frame(bones, reset), ran = true, reset = false;
-        }
-        if (!ran) chain.apply(bones);
+    // every game frame of this drawn frame on its pose (rigid again for each); a reset is that frame's update
+    const std::vector<glm::mat4> rigid(bones.begin(), bones.end());
+    bool ran = false;
+    for (time += step; time >= 1.0 / 60 || reset; time = std::max(0.0, time - 1.0 / 60)) {
+        if (ran) std::ranges::copy(rigid, bones.begin());
+        chain.frame(bones, reset), ran = true, reset = false;
     }
+    if (!ran) chain.apply(bones);
     fresh = false;
 }
 

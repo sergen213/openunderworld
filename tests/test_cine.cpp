@@ -1124,116 +1124,155 @@ TEST(CineReal, ActorClothDecodedFromObject) {
     EXPECT_EQ(natla.groups()[0].boneMode, 1);
     ASSERT_EQ(natla.groups()[0].particles.size(), 3u);
     EXPECT_EQ(natla.groups()[0].particles[0].influences.at(0).bone, 9u);
+    for (const char* outfit : {"lara", "lara_casual"}) {
+        std::vector<std::string> warnings;
+        auto skeletons = anim::decodeSkeletons(cdc::parseDrm(*bf.read(std::string("pc-w\\") + outfit + ".drm")), warnings);
+        const auto& skeleton = *std::max_element(skeletons.begin(), skeletons.end(), [](const auto& a, const auto& b) { return a.bones.size() < b.bones.size(); });
+        const auto lara = cine::actorCloth(cdc::parseDrm(*bf.read(std::string("pc-w\\") + outfit + ".drm")), skeleton);
+        // Lara (cutscenes run it; play keeps game::laraHair): the ponytail 116.. (7 in one strand, bone mode 2, damping 0.1, 9 shapes) and the two
+        // front strands 123.. / 138.. (15 particles, strands of 5, bone mode 1, damping 0.25, 4 shapes); 4 / 2 iterations, 3 substeps, no drive
+        ASSERT_EQ(lara.groups().size(), 3u) << outfit;
+        for (size_t k = 0; k < 3; ++k) {
+            const auto& g = lara.groups()[k];
+            EXPECT_EQ(g.particles.size(), k ? 15u : 7u) << outfit << " group " << k;
+            EXPECT_EQ(g.strand, k ? 5 : 7);
+            EXPECT_EQ(g.boneMode, k ? 1 : 2);
+            EXPECT_EQ(g.damping, k ? 0.25f : 0.1f);
+            EXPECT_EQ(g.shapes.size(), k ? 4u : 9u);
+            EXPECT_EQ(g.particles.at(0).bone, k == 0 ? 116u : k == 1 ? 123u : 138u);
+            EXPECT_EQ(g.velocityIterations, 4);
+            EXPECT_EQ(g.positionIterations, 2);
+            EXPECT_EQ(g.substeps, 3);
+            EXPECT_EQ(g.drive, 0.0f);
+        }
+    }
     EXPECT_FALSE(cloth("co_amelia_temp", 113).empty());
     // +0x94 null: rigid as in the exe (030_med_yacht's co_alister: Wine tail bones on parent * pivot)
     EXPECT_TRUE(cloth("co_alister", 93).empty());
     EXPECT_TRUE(cloth("zip", 118).empty());
 }
 
-// tests/data/cine/wine_cloth_270_shp_escape.json (tools/wine-ref/py/cine_bones_capture.py clothdata, the capture of wine_bones_270_shp_escape.json):
-// every game frame's stream position and, per actor (amanda 1386, Natla 1400, the doppelganger 1393), the chain bones' distance from the stream's
-// rigid pose (median and 90th percentile over 6 400 game frames), the length of each bone's two nearest neighbour links against its rigid length
-// (median, 95th percentile), and every bone's distance from the rigid pose on the game frames of the 27 resets (settled 15 frames: 0x45CA90).
+// tests/data/cine/wine_cloth_<stream>.json (tools/wine-ref/py/cine_bones_capture.py clothdata, the captures of wine_bones_<stream>.json): every
+// game frame's stream position and, per actor (270: amanda 1386, Natla 1400, the doppelganger 1393, Lara; 001: Lara), the chain bones' distance from
+// the stream's rigid pose (median and 90th percentile over 6 400 / 440 game frames), the length of each bone's two nearest neighbour links against
+// its rigid length (median, 95th percentile), and every bone's distance from the rigid pose on the game frames of the resets (270: 27; settled 15
+// frames: 0x45CA90; 001's capture predates the reset field). Lara's hair is her outfit's chain cloth as everyone's (ponytail mode 2, front mode 1).
 TEST(CineReal, ActorClothMatchesTheExePerBone) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    std::ifstream f(OU_SOURCE_DIR "/tests/data/cine/wine_cloth_270_shp_escape.json");
-    const auto wine = nlohmann::json::parse(f);
-    cine::Player player(stream(bf, "270_shp_escape"));
-    const std::map<int, std::string> objects{{1386, "amanda"}, {1400, "co_natla"}, {1393, "co_doppelganger"}};
-    struct Actor {
-        const nlohmann::json* wine;
-        const cine::Instance* inst;
-        scene::Skeleton skeleton;
-        cine::ActorCloth cloth;
-        std::vector<std::vector<float>> offsets;            // per bone, per compared frame
-        std::vector<std::vector<float>> ratios;             // per Wine link
-        std::map<int, std::vector<float>> afterReset;       // game frame -> per bone
-    };
-    std::vector<Actor> actors;
-    for (const auto& a : wine["actors"]) {
-        const int intro = a["intro"];
-        const auto inst = std::find_if(player.header().instances.begin(), player.header().instances.end(), [&](const auto& i) { return i.intro == intro; });
-        ASSERT_NE(inst, player.header().instances.end());
-        const auto scene = cine::actorScene(bf, objects.at(intro), inst->bones);
-        const auto mesh = std::find_if(scene.meshes.begin(), scene.meshes.end(), [](const auto& m) { return m.skeleton >= 0; });
-        ASSERT_NE(mesh, scene.meshes.end());
-        Actor& x = actors.emplace_back(Actor{&a, &*inst, scene.skeletons[size_t(mesh->skeleton)], {}, {}, {}, {}});
-        x.cloth.chain = cine::actorCloth(cdc::parseDrm(*bf.read("pc-w\\" + objects.at(intro) + ".drm")), x.skeleton);
-        ASSERT_FALSE(x.cloth.chain.empty());
-        x.offsets.resize(x.skeleton.bones.size() - a["firstBone"].get<size_t>());
-        x.ratios.resize(a["links"].size());
-    }
-    std::set<int> resetFrames;
-    for (const auto& r : wine["actors"][0]["afterReset"]) resetFrames.insert(r["gameFrame"].get<int>());
-    for (const auto& frame : wine["frames"]) { // the exe's game frames: its stream position each
-        const int game = frame[0];
-        const double position = frame[1];
-        player.seek(position);
-        for (auto& x : actors) {
-            auto bones = player.bones(*x.inst, x.skeleton);
-            const std::vector<glm::mat4> rigid = bones;
-            x.cloth.pose(bones, 1.0 / 60, player);
-            const size_t first = (*x.wine)["firstBone"];
-            std::vector<float> off;
-            for (size_t b = first; b < bones.size(); ++b) {
-                off.push_back(glm::distance(glm::vec3(bones[b][3]), glm::vec3(rigid[b][3])));
-                ASSERT_TRUE(std::isfinite(off.back())) << "game frame " << game << " bone " << b;
+    for (const std::string name : {"270_shp_escape", "001_pro_corridor"}) {
+        SCOPED_TRACE(name);
+        std::ifstream f(OU_SOURCE_DIR "/tests/data/cine/wine_cloth_" + name + ".json");
+        const auto wine = nlohmann::json::parse(f);
+        cine::Player player(stream(bf, name));
+        std::map<int, std::string> objects{{1386, "amanda"}, {1400, "co_natla"}, {1393, "co_doppelganger"}};
+        { // Lara: the capture's outfit, else the stream unit's (as cinematicSkeletons)
+            std::string unit = player.header().unitName;
+            for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+            const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
+            const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+            const auto outfitId = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).playerObjectId;
+            objects[-1] = wine.value("laraOutfit", outfitId && names.contains(outfitId) ? names.at(outfitId) : std::string("lara"));
+        }
+        const auto laraSkeleton = cinematicSkeletons(bf, player.header(), objects[-1]).at(-1);
+        struct Actor {
+            const nlohmann::json* wine;
+            const cine::Instance* inst;
+            scene::Skeleton skeleton;
+            cine::ActorCloth cloth;
+            std::vector<std::vector<float>> offsets;            // per bone, per compared frame
+            std::vector<std::vector<float>> ratios;             // per Wine link
+            std::map<int, std::vector<float>> afterReset;       // game frame -> per bone
+        };
+        std::vector<Actor> actors;
+        for (const auto& a : wine["actors"]) {
+            const int intro = a["intro"];
+            const auto inst = std::find_if(player.header().instances.begin(), player.header().instances.end(), [&](const auto& i) { return i.intro == intro; });
+            ASSERT_NE(inst, player.header().instances.end());
+            scene::Skeleton skeleton = laraSkeleton;
+            if (intro != -1) {
+                const auto scene = cine::actorScene(bf, objects.at(intro), inst->bones);
+                const auto mesh = std::find_if(scene.meshes.begin(), scene.meshes.end(), [](const auto& m) { return m.skeleton >= 0; });
+                ASSERT_NE(mesh, scene.meshes.end());
+                skeleton = scene.skeletons[size_t(mesh->skeleton)];
             }
-            if (resetFrames.contains(game)) x.afterReset[game] = off;
-            if (position < 2) continue;
-            for (size_t b = 0; b < off.size(); ++b) x.offsets[b].push_back(off[b]);
+            Actor& x = actors.emplace_back(Actor{&a, &*inst, std::move(skeleton), {}, {}, {}, {}});
+            x.cloth.chain = cine::actorCloth(cdc::parseDrm(*bf.read("pc-w\\" + objects.at(intro) + ".drm")), x.skeleton);
+            ASSERT_FALSE(x.cloth.chain.empty());
+            x.offsets.resize(x.skeleton.bones.size() - a["firstBone"].get<size_t>());
+            x.ratios.resize(a["links"].size());
+        }
+        std::set<int> resetFrames;
+        for (const auto& r : wine["actors"][0]["afterReset"]) resetFrames.insert(r["gameFrame"].get<int>());
+        for (const auto& frame : wine["frames"]) { // the exe's game frames: its stream position each
+            const int game = frame[0];
+            const double position = frame[1];
+            player.seek(position);
+            for (auto& x : actors) {
+                auto bones = player.bones(*x.inst, x.skeleton);
+                const std::vector<glm::mat4> rigid = bones;
+                x.cloth.pose(bones, 1.0 / 60, player);
+                const size_t first = (*x.wine)["firstBone"];
+                std::vector<float> off;
+                for (size_t b = first; b < bones.size(); ++b) {
+                    off.push_back(glm::distance(glm::vec3(bones[b][3]), glm::vec3(rigid[b][3])));
+                    ASSERT_TRUE(std::isfinite(off.back())) << "game frame " << game << " bone " << b;
+                }
+                if (resetFrames.contains(game)) x.afterReset[game] = off;
+                if (position < 2) continue;
+                for (size_t b = 0; b < off.size(); ++b) x.offsets[b].push_back(off[b]);
+                for (size_t l = 0; l < x.ratios.size(); ++l) {
+                    const auto& link = (*x.wine)["links"][l];
+                    const size_t a = link[0], b = link[1];
+                    x.ratios[l].push_back(glm::distance(glm::vec3(bones[a][3]), glm::vec3(bones[b][3])) / glm::distance(glm::vec3(rigid[a][3]), glm::vec3(rigid[b][3])));
+                }
+            }
+        }
+        auto quantile = [](std::vector<float> v, double q) {
+            std::ranges::sort(v);
+            return v.empty() ? 0.0f : v[std::min(v.size() - 1, size_t(q * double(v.size())))];
+        };
+        for (auto& x : actors) {
+            const int intro = (*x.wine)["intro"];
+            const size_t first = (*x.wine)["firstBone"];
+            float worstMedian = 0, worstHigh = 0, worstReset = 0, worstStretch = 0, worstStretchHigh = 0, largestStretch = 0;
+            std::vector<float> oursMedians, exeMedians;
+            for (size_t b = 0; b < x.offsets.size(); ++b) {
+                const float ours = quantile(x.offsets[b], 0.5), exe = (*x.wine)["offset"][b][0];
+                oursMedians.push_back(ours), exeMedians.push_back(exe);
+                worstMedian = std::max(worstMedian, std::fabs(ours - exe));
+                worstHigh = std::max(worstHigh, std::fabs(quantile(x.offsets[b], 0.9) - (*x.wine)["offset"][b][1].get<float>()));
+                EXPECT_NEAR(ours, exe, 0.5f) << objects.at(intro) << " bone " << first + b << ": median distance from the rigid pose";
+                EXPECT_NEAR(quantile(x.offsets[b], 0.9), (*x.wine)["offset"][b][1].get<float>(), 2.0f) << objects.at(intro) << " bone " << first + b;
+            }
             for (size_t l = 0; l < x.ratios.size(); ++l) {
                 const auto& link = (*x.wine)["links"][l];
-                const size_t a = link[0], b = link[1];
-                x.ratios[l].push_back(glm::distance(glm::vec3(bones[a][3]), glm::vec3(bones[b][3])) / glm::distance(glm::vec3(rigid[a][3]), glm::vec3(rigid[b][3])));
+                const float median = quantile(x.ratios[l], 0.5), high = quantile(x.ratios[l], 0.95);
+                worstStretch = std::max(worstStretch, std::fabs(median - link[3].get<float>()));
+                worstStretchHigh = std::max(worstStretchHigh, std::fabs(high - link[4].get<float>()) / link[4].get<float>());
+                largestStretch = std::max(largestStretch, link[4].get<float>());
+                EXPECT_NEAR(median, link[3].get<float>(), 0.01f) << objects.at(intro) << " link " << link[0] << "-" << link[1] << ": median length / rigid";
+                EXPECT_NEAR(high, link[4].get<float>(), link[4].get<float>() * 0.05f) << objects.at(intro) << " link " << link[0] << "-" << link[1];
             }
-        }
-    }
-    auto quantile = [](std::vector<float> v, double q) {
-        std::ranges::sort(v);
-        return v.empty() ? 0.0f : v[std::min(v.size() - 1, size_t(q * double(v.size())))];
-    };
-    for (auto& x : actors) {
-        const int intro = (*x.wine)["intro"];
-        const size_t first = (*x.wine)["firstBone"];
-        float worstMedian = 0, worstHigh = 0, worstReset = 0, worstStretch = 0, worstStretchHigh = 0, largestStretch = 0;
-        std::vector<float> oursMedians, exeMedians;
-        for (size_t b = 0; b < x.offsets.size(); ++b) {
-            const float ours = quantile(x.offsets[b], 0.5), exe = (*x.wine)["offset"][b][0];
-            oursMedians.push_back(ours), exeMedians.push_back(exe);
-            worstMedian = std::max(worstMedian, std::fabs(ours - exe));
-            worstHigh = std::max(worstHigh, std::fabs(quantile(x.offsets[b], 0.9) - (*x.wine)["offset"][b][1].get<float>()));
-            EXPECT_NEAR(ours, exe, 0.5f) << objects.at(intro) << " bone " << first + b << ": median distance from the rigid pose";
-            EXPECT_NEAR(quantile(x.offsets[b], 0.9), (*x.wine)["offset"][b][1].get<float>(), 2.0f) << objects.at(intro) << " bone " << first + b;
-        }
-        for (size_t l = 0; l < x.ratios.size(); ++l) {
-            const auto& link = (*x.wine)["links"][l];
-            const float median = quantile(x.ratios[l], 0.5), high = quantile(x.ratios[l], 0.95);
-            worstStretch = std::max(worstStretch, std::fabs(median - link[3].get<float>()));
-            worstStretchHigh = std::max(worstStretchHigh, std::fabs(high - link[4].get<float>()) / link[4].get<float>());
-            largestStretch = std::max(largestStretch, link[4].get<float>());
-            EXPECT_NEAR(median, link[3].get<float>(), 0.01f) << objects.at(intro) << " link " << link[0] << "-" << link[1] << ": median length / rigid";
-            EXPECT_NEAR(high, link[4].get<float>(), link[4].get<float>() * 0.05f) << objects.at(intro) << " link " << link[0] << "-" << link[1];
-        }
-        int resets = 0;
-        for (const auto& r : (*x.wine)["afterReset"]) {
-            const int game = r["gameFrame"];
-            if (!x.afterReset.contains(game)) continue;
-            ++resets;
-            for (size_t b = 0; b < r["offsets"].size(); ++b) {
-                const float ours = x.afterReset[game][b], exe = r["offsets"][b];
-                worstReset = std::max(worstReset, std::fabs(ours - exe));
-                // the first: the exe's last-frame matrices are the intro placement's (0x4561C0), ours this pose [U]: up to 1.7 on the doppelganger's tips
-                const float tolerance = game == wine["frames"][0][0].get<int>() ? 2.5f : 1.5f;
-                EXPECT_NEAR(ours, exe, tolerance) << objects.at(intro) << " bone " << first + b << " settled at the reset of game frame " << game;
+            int resets = 0;
+            for (const auto& r : (*x.wine)["afterReset"]) {
+                const int game = r["gameFrame"];
+                if (!x.afterReset.contains(game)) continue;
+                ++resets;
+                for (size_t b = 0; b < r["offsets"].size(); ++b) {
+                    const float ours = x.afterReset[game][b], exe = r["offsets"][b];
+                    worstReset = std::max(worstReset, std::fabs(ours - exe));
+                    // the first: the exe's last-frame matrices are the intro placement's (0x4561C0), ours this pose [U]: up to 1.7 on the doppelganger's tips
+                    const float tolerance = game == wine["frames"][0][0].get<int>() ? 2.5f : 1.5f;
+                    EXPECT_NEAR(ours, exe, tolerance) << objects.at(intro) << " bone " << first + b << " settled at the reset of game frame " << game;
+                }
             }
+            EXPECT_EQ(resets, int((*x.wine)["afterReset"].size()));
+            std::printf("%s: distance from the rigid pose, median over bones ours %.1f exe %.1f, worst bone median %.2f / 90th %.2f; link length / rigid "
+                        "worst median %.4f, 95th %.1f%% (exe up to %.2f); settled after the resets worst bone %.2f\n",
+                        objects.at(intro).c_str(), quantile(oursMedians, 0.5), quantile(exeMedians, 0.5), worstMedian, worstHigh, worstStretch,
+                        worstStretchHigh * 100, largestStretch, worstReset);
         }
-        EXPECT_EQ(resets, 27);
-        std::printf("%s: distance from the rigid pose, median over bones ours %.1f exe %.1f, worst bone median %.2f / 90th %.2f; link length / rigid "
-                    "worst median %.4f, 95th %.1f%% (exe up to %.2f); settled after the resets worst bone %.2f\n",
-                    objects.at(intro).c_str(), quantile(oursMedians, 0.5), quantile(exeMedians, 0.5), worstMedian, worstHigh, worstStretch,
-                    worstStretchHigh * 100, largestStretch, worstReset);
     }
 }
 

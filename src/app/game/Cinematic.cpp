@@ -399,16 +399,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         lights.clear();
     }
 
-    // Chain cloth per actor, simulated on the stream's pose: Lara's hair as in play (World::updatePose), every other actor's from its object
-    // (cine::actorCloth: amanda's, Natla's and the doppelganger's hair, Amelia's dress, ...).
+    // Chain cloth per actor from its object, simulated on the stream's pose as tru.exe does (cine::actorCloth: Lara's hair from her outfit, amanda's,
+    // Natla's and the doppelganger's hair, Amelia's dress, ...; play keeps Lara's game::laraHair).
     std::vector<cine::ActorCloth> cloth(actors.size());
     for (size_t i = 0; i < actors.size(); ++i) {
         const auto& a = actors[i];
-        if (a.inst->intro == -1) {
-            if (!v.world.anims().hair.particles.empty()) cloth[i].sim = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
-        } else if (a.skeleton && !a.object.empty()) {
-            if (auto bytes = v.bigfile.read("pc-w\\" + a.object + ".drm")) cloth[i].chain = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
-        }
+        const std::string& object = a.inst->intro == -1 ? v.world.outfit : a.object;
+        if (!a.skeleton || object.empty()) continue;
+        if (auto bytes = v.bigfile.read("pc-w\\" + object + ".drm")) cloth[i].chain = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
     }
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());

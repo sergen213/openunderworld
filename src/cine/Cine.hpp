@@ -323,11 +323,10 @@ private:
 // parameter sets per group (the others stay rigid), each group's shapes from its set's shape lists (0x459730: radii verbatim, ends on bones or
 // HInfo markers); empty when +0x94 is null or no group is active.
 ChainCloth actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton);
-// One actor's cloth on its world-space stream pose: Lara's hair as in play (HairSim, `sim`), every other actor's tru.exe's chain cloth (`chain`).
-// Reset as 0x454BD0 CinematicHandlerImpl::PoseInstance does: while the decoded frame is 1 and once per cut (Player::clothResetFrame), and when
+// One actor's tru.exe chain cloth on its world-space stream pose (Lara's hair too: her outfit's, ponytail mode 2 and front strands mode 1, as the
+// exe runs it in cutscenes; play keeps game::laraHair). Reset as 0x454BD0 CinematicHandlerImpl::PoseInstance does: while the decoded frame is 1 and once per cut (Player::clothResetFrame), and when
 // fresh (a restarted track).
 struct ActorCloth {
-    anim::HairSim sim;
     ChainCloth chain;
     double time = 0;
     bool fresh = true;
