@@ -713,6 +713,38 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   frame 90: sim hash unchanged, fx 532 -> 531, SSIM 1.0000. Tests `Fx.BirthAnimationRunsTheClipEventsWithoutAnEventList`,
   `FxReal.SeabirdCarrierSpawnsGulls` (0 particles on the old code).
 
+### Lara's outfit and carried items (CineProps23)
+
+- Draw groups [O Wine, O script run]: the cinematic's start handler (event 0) can hide groups of Lara's outfit through
+  `instance` 61 on the player (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup). Every traced start (030, 060, 080, 160,
+  220, 260) hides group 1; l1_seatop's 997 also hides group 3, the dive harness and tank, for 030_med_yacht. Wine, player
+  +0x23C: 0xE07 at every probed 030 frame, 0xE03 four seconds after its end and in 060 / 080 / 260 (+0x240 = 2). The game
+  scene ours draws Lara from is built before event 0 runs (World::checkLevelEnd and `--cine` both run it first), so
+  `playCinematic` drops the primgroups of `World::laraHiddenGroups()` from its copy of Lara's meshes at the start and
+  collapses a mesh left empty (`OU_CINE_SCENE_LOG`: `Lara draw groups hidden 0x...`; test `game_cine_lara_draw_groups`).
+  A group changed while the stream plays is not followed [shortcut: no traced stream does]. Open [U]: at 030 f2279 ours
+  shows the suit's zipper pull (group 0, texture 438) on her chest, where tru.exe shows none (posing, not a draw group).
+- Weapons [O Wine, O script run]: tru.exe keeps Lara's carried items in 15 handle slots (g_PlayerData 0xFADB58 -> +0x500, slot * 0x10 + 4
+  and + 0xC: two {instance, serial} handles, 0x6E7B90 Player_GetHandleSlotInstance). Wine, every probed cutscene: 0 wp_handgun x2, 1 the
+  secondary (030 / 060 wp_speargun, 080 wp_uzi x2, 260 wp_assault_rifle), 2 wp_thorhammer, 3 g_grapple, 4 g_grenade_thrower, 6
+  g_personal_light, 7 g_binoculars, 8 / 14 the gauntlets, 9 g_belt, 10 g_divinggear, 11 g_lighter, 12 g_pda. Each sits at one of her
+  HInfo markers (instance +0x222; handguns 4 / 6, uzis 36 / 37, rifles 15, Mjolnir 31). The cinematic base 3523 fn 10 (every start) calls
+  larabase 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible, flag 0x800 on both models) for its `invslot` locals 0, 2 and 7; 030's start
+  (997, type 5790) also for 1. Wine: hidden = exactly those slots plus 4 (the grenade thrower is never shown). Ours' VM left `invslot` locals
+  0 (their record's value, 0x778770, as `soundgroup`'s), so nothing was hidden and the cutscene drew no weapon at all. Now
+  `Runtime::playerHiddenSlots` keeps the slots larabase 16 hid (cleared at the stream's end, not saved) and `playCinematic` poses Lara's
+  weapon meshes (CombatView's) at their play mounts (`World::gunMount`) on her stream bones, slot 0 for the pistols, 2 for Mjolnir, 1 for
+  the rest (`OU_CINE_SCENE_LOG`: `Lara carries rifle@15 (weapon slots hidden 0x85)`; test `game_cine_lara_weapons`). `--cine` takes the
+  chapter of the stream's unit (it took the prologue's: a shotgun in 080). Open [U]: the gear (grapple, PDA, lighter, light, belt and
+  gauntlet objects, diving gear) has no model in ours outside its outfit draw groups, in cutscenes and in play (080's grapple at her hip).
+  0xE03 vs ours 0xE01 in 080 / 260 (group 2) shows nothing: the jungle outfits have no group-2 primgroup.
+- Camera monitors [O static, O data, O Wine]: 0x6D1680 copies the unit camera record into the monitor camera's matrix unchanged; every
+  record is left-handed (row 0 = row 1 (up) x row 2 (look); the play camera's row 0 is look x up), so the laptop's picture is the mirror
+  image of a camera built from look and up, as ours built it (030 f1759: the hooded figure stands left of Zip in tru.exe, right in ours).
+  `cine::recordMirrorsPicture` tells the handedness; `cine::mirrorPictureU` flips u on the screen submeshes (copying vertices the frame
+  shares). The laptop shader's scrolling noise reads the same u and is mirrored too [I: not visible]. Tests
+  `CineReal.LaptopCameraRecordsMirrorThePicture`, `Cine.MonitorPictureMirrorsOnlyTheScreen`.
+
 ### Cutscene lighting (CineLight23)
 
 Compared with tru.exe under Wine (own detours after 0x55FDF2 SetLights and 0x55FE93 SampleIrradiance; 080_tha_yacht frames 450 / 800 /

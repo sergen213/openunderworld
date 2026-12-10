@@ -258,6 +258,20 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     for (const auto& t : sc.textures) textureIds.insert(t.id);
     for (const auto& m : sc.materials) materialIds.insert(m.id);
     for (const auto& c : sc.shaders) shaderIds.insert(c.hash);
+    // Lara's hidden draw groups as the cinematic's start handler left them: l1_seatop's 997 (030_med_yacht) hides group 3, the dive harness and
+    // tank, through instance 61 on the player (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup) [O Wine: player +0x23C = 0xE07 under 030, 0xE03
+    // after it]. The game scene was built before that handler ran (World::checkLevelEnd runs event 0, then the cutscene; --cine the same), so its
+    // Lara meshes still hold the group: drop it here. A mesh left without primgroups collapses after the upload.
+    // shortcut: a group hidden or shown while the stream plays is not followed (no traced stream does); the play scene rebuilds afterwards.
+    const uint32_t laraHidden = v.world.laraHiddenGroups();
+    std::vector<size_t> laraEmptied;
+    size_t laraDropped = 0;
+    for (const size_t i : v.laraMeshes) {
+        if (i >= sc.meshes.size()) continue;
+        const size_t before = sc.meshes[i].submeshes.size();
+        if (!scene::hideDrawGroups(sc.meshes[i], laraHidden)) laraEmptied.push_back(i);
+        laraDropped += before - sc.meshes[i].submeshes.size();
+    }
     std::vector<Actor> actors;
     std::set<int32_t> actorIntros;
     // A mirror (intro data type 18 in mirror mode, docs/formats/CINEMATICS.md "Mirrors and monitors"): the rig actor's bones give the glass plane,
@@ -268,6 +282,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // where the stream poses the call partners (zip, co_alister) far above the yacht.
     std::optional<render::Camera> monitorCamera;
     size_t monitorOwner = SIZE_MAX;
+    bool monitorMirrored = false; // its camera record is left-handed (cine::recordMirrorsPicture)
+    std::string loggedCarried = "-"; // the weapons Lara carries the scene log last named
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
             actors.push_back({.inst = &inst, .skeleton = &v.world.anims().skeleton, .meshes = v.laraMeshes});
@@ -301,7 +317,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (std::any_of(u.intros.begin(), u.intros.end(), [&](const auto& x) { return &x == in; }) && in->monitor->cameraRecord >= 0 &&
                     size_t(in->monitor->cameraRecord) < u.cameraRecords.size())
                     monitorCamera = recordCamera(u.cameraRecords[size_t(in->monitor->cameraRecord)], off, in->monitor->fieldOfViewDegrees),
-                    monitorOwner = actors.size();
+                    monitorMirrored = cine::recordMirrorsPicture(u.cameraRecords[size_t(in->monitor->cameraRecord)]), monitorOwner = actors.size();
         if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
             std::fprintf(stderr, "ou-game: cinematic %s: intro %d (%s) has no model\n", name.c_str(), inst.intro, obj->second.c_str());
             continue;
@@ -325,17 +341,24 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (shaderIds.insert(c.hash).second) sc.shaders.push_back(std::move(c));
         actors.push_back(std::move(a));
     }
-    // The mirror surface's / camera monitor's instance samplers (source 2) read the monitor view.
+    // The mirror surface's / camera monitor's instance samplers (source 2) read the monitor view. A camera monitor's picture is mirrored as
+    // tru.exe films it (cine::recordMirrorsPicture): its screen submeshes take u -> 1 - u.
     if (mirror || monitorCamera)
         for (const auto& a : actors)
             if (mirror ? a.inst->intro == mirror->mirrorSurfaceIntro : size_t(&a - actors.data()) == monitorOwner)
-                for (const size_t i : a.meshes)
+                for (const size_t i : a.meshes) {
+                    std::vector<size_t> picture;
                     for (auto& sm : sc.meshes[i].submeshes)
                         for (const auto& m : sc.materials)
                             if (m.id == sm.materialId)
                                 for (const auto& sp : m.samplers)
-                                    if (sp.source == 2 && sp.cls >= 1 && sp.cls <= std::size(sm.instanceTextures))
+                                    if (sp.source == 2 && sp.cls >= 1 && sp.cls <= std::size(sm.instanceTextures)) {
                                         sm.instanceTextures[sp.cls - 1] = render::kMonitorViewTexture;
+                                        if (picture.empty() || picture.back() != size_t(&sm - sc.meshes[i].submeshes.data()))
+                                            picture.push_back(size_t(&sm - sc.meshes[i].submeshes.data()));
+                                    }
+                    if (!mirror && monitorMirrored && !picture.empty()) cine::mirrorPictureU(sc.meshes[i], picture);
+                }
     // Pointers into sc.skeletons only now that it no longer grows.
     std::set<uint32_t> rowMaterials;
     for (const auto& m : sc.materials)
@@ -396,6 +419,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         v.renderer.updateVertices(i, scratch);
     };
     for (const size_t i : v.hide) collapse(i);
+    for (const size_t i : laraEmptied) collapse(i);
     // Terrain a `terraingroup` SetEnabled(false) switched off (the cinematic_object's event 0): l3_main_bedroom's rubble pile is not there yet.
     // Drawn again when an event switches the group back on (syncTerrain).
     std::set<size_t> hiddenTerrain;
@@ -416,6 +440,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // shown again comes back (syncHiddenObjects, every frame).
     std::optional<SceneLog> sceneLog;
     if (std::getenv("OU_CINE_SCENE_LOG")) sceneLog.emplace();
+    if (sceneLog)
+        std::fprintf(stderr, "ou-game: cinematic %s scene: Lara draw groups hidden 0x%x (%zu primgroups dropped at the start)\n", name.c_str(),
+                     laraHidden, laraDropped);
     std::vector<std::pair<size_t, int32_t>> levelCopies; // (mesh, uid) of every level object's mesh in the scene
     for (size_t i = 0; i < v.scene.meshes.size(); ++i)
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos)
@@ -634,6 +661,26 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
+            if (a.inst->intro == -1) { // her weapons at their play mounts (holsters, back) on the stream pose, in the slots the cinematic shows
+                // tru.exe's slot table (g_PlayerData 0xFADB58 +0x500, 0x6E7B90): 0 the handguns, 1 the secondary (080's two uzis), 2 Mjolnir [O Wine 030 / 080 / 260]
+                const auto slot = [](game::Weapon w) { return w == game::Weapon::Pistols ? 0 : w == game::Weapon::ThorHammer ? 2 : 1; };
+                const uint32_t hiddenSlots = v.world.script().playerHiddenSlots();
+                std::string carried; // OU_CINE_SCENE_LOG: "weapon@segment ..."
+                for (size_t h = 0; h < v.hide.size() && h < v.gunSlots.size(); ++h) {
+                    const auto [weapon, hand] = v.gunSlots[h];
+                    const auto mount = hiddenSlots >> slot(weapon) & 1 ? std::nullopt : v.world.gunMount(weapon, hand);
+                    if (!mount || size_t(mount->first) >= bones.size()) {
+                        collapse(v.hide[h]);
+                        continue;
+                    }
+                    anim::skinVertices(sc.meshes[v.hide[h]], {}, scratch, bones[size_t(mount->first)] * mount->second);
+                    v.renderer.updateVertices(v.hide[h], scratch);
+                    carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
+                }
+                if (sceneLog && carried != loggedCarried)
+                    std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),
+                                 carried.empty() ? "no weapon" : carried.c_str(), hiddenSlots), loggedCarried = carried;
+            }
             cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);

@@ -231,8 +231,10 @@ bool Machine::push(Instance& object, const Function& f, std::span<const Value> a
             fr.locals[l.offset] = Value::object(int32_t(*l.init));
             continue;
         }
-        // `soundgroup` locals hold their sound category (cinematic base 3523 vt 58 / vt 60: 14, 10, 64; Runtime::soundCategories).
-        if (l.init && !std::strcmp(type, "soundgroup")) {
+        // `soundgroup` locals hold their sound category (cinematic base 3523 vt 58 / vt 60: 14, 10, 64; Runtime::soundCategories). `invslot` locals hold
+        // their inventory slot (a byte, 0x778770 NtInvSlot_Assign): the cinematic base 3523 fn 10 hands three to larabase 16 (0x779480
+        // Lara_SetWeaponSlotVisible), which read 0 before.
+        if (l.init && (!std::strcmp(type, "soundgroup") || !std::strcmp(type, "invslot"))) {
             if (l.offset >= fr.locals.size()) fr.locals.resize(l.offset + 1);
             fr.locals[l.offset] = Value::scalar(*l.init);
             continue;

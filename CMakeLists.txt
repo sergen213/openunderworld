@@ -802,6 +802,28 @@ if(OU_BUILD_TESTS)
       rm -rf "$out"; echo "$r: mean luminance $y (tru.exe 25)"; [ "$y" -lt 50 ] || exit 1
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_spot_shadows PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Lara's draw groups as the cutscene's start handler leaves them (docs/formats/CINEMATICS.md "Lara's outfit and carried items"): l1_seatop's
+  # cinematic 997 hides group 3 (dive harness and tank) through instance 61 before 030_med_yacht plays [O Wine: player +0x23C = 0xE07]; up to
+  # 0.71 the cutscene drew Lara from the scene built before that call and showed the harness. Fails without bit 2 in the start's mask or without
+  # a dropped primgroup. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_lara_draw_groups COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 030_med_yacht --render-hz 30 --frames 5 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E 'scene: Lara draw groups hidden 0x[0-9a-f]*[4-7c-f] \([1-9][0-9]* primgroups dropped']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_draw_groups PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Lara's weapons in cutscenes (docs/formats/CINEMATICS.md "Lara's outfit and carried items"): the cinematic base's start (3523 fn 10) hides
+  # weapon slots 0 (handguns), 2 (Mjolnir) and 7 through larabase 16 with `invslot` locals, 030's start also slot 1 (the speargun); the rest
+  # ride her stream pose at their play mounts. Wine: 030 no weapon, 260 the assault rifle on her back (marker 15). Up to 0.71 the slot locals
+  # read 0 and the cutscene drew no weapon at all.
+  add_test(NAME game_cine_lara_weapons COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    for case in "030_med_yacht:carries no weapon (weapon slots hidden 0x87)" "260_ship_intro:carries rifle@15 (weapon slots hidden 0x85)"; do
+      log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine "${case%%:*}" --render-hz 30 --frames 5 \
+        --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+      echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.
