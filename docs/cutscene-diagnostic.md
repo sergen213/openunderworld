@@ -122,3 +122,18 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 - [O] The first screenshot grabber (X window grab) sometimes returned an older frame: 080 PNGs at 100 / 557 / 1000 do not match the logged
   camera (which matches ours to 1e-7). Those PNGs are void; captures are being redone through the compositor. Until then only the logged
   numbers (camera, projection) count as evidence.
+
+## Round 2: differences against Wine frames (CineWineRef23, 30 frames of 030 / 060 / 080 / 160 / 220 / 260)
+
+Framing matches on every frame (camera <= 4.5e-7, scale 1.000), so these are content differences [O pictures; causes open]:
+
+| # | class | frames | lead |
+|---|---|---|---|
+| 6 | Lighting on characters and scenes: ours brighter / warmer, hair red-orange, fire light weak, fog on the boat and in Amanda's tank thin | 030, 060, 080, 160, 220, 260 (most frames) | light records / ambient / fog per frame; captured before the look-at-Lara fix (b96a8efb) |
+| 7 | Props and outfit on Lara: camcorder in hand (080 f800), rifle / cylinder on her back (060, 160, 220, 260), backpack in 030 that the original lacks | 060, 080, 160, 220, 260, 030 | attachments from stream events vs player inventory [I] |
+| 8 | Missing effects: braziers (220 f355), flames (160), tank frost (060), birds (030 f251) | 030, 060, 160, 220 | effect birth from level objects / clips under streams |
+| 9 | Overlays only the original draws: camcorder viewfinder (080 f100), "ONE WEEK EARLIER" title (030 f251) | 030, 080 | script-driven HUD under streams |
+| 10 | Monitor / photo: laptop video mirrored (030 f1759), photo greyscale in the original, sepia in ours (030 f1107) | 030 | monitor UV / material |
+| 11 | 060 f600: ours draws an empty dark frame | 060 | scene / clip for that shot |
+
+Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pictures: `../openunderworld-work/CineWineRef23-scratch/refs/`.
