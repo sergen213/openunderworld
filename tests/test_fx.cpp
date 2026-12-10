@@ -542,8 +542,36 @@ TEST(Fx, ScreenFilterWeightsFadeAndStop) {
     EXPECT_EQ(out.lut[(6 * 256 + 200) * 4 + 1], 0);
 }
 
+// 0x52C480 ScreenFilter_QueueResource keeps the first five non-zero weights of a frame: the unit's own filters (queued first by 0x5C78A0)
+// and then the running effects' in start order; 0x4547D0's DOF filter goes to the device outside the queue. 160_man_shot's burning hall
+// runs ~500 fire filters (Wine prim list 0xAE4D04).
+TEST(Fx, ScreenFilterQueueKeepsFiveWeights) {
+    std::vector<uint8_t> res(0x31C0, 0);
+    res[0x2640 + 0x909] = 1;
+    put<float>(res, 0x2640 + 0x900, 0.25f);
+    put<float>(res, 0x2640 + 0x904, 0.1f);
+    const auto r = std::make_shared<const fx::FilterResource>(fx::parseFilterResource(res));
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::FilterDef f;
+    f.hold = -1, f.intensity = 1, f.resource = r;
+    o->filters.push_back(f);
+    fx::System s;
+    for (int32_t owner = 1; owner <= 8; ++owner) EXPECT_TRUE(s.runCommand(o, {0xB, 0, 0, 0}, glm::mat4(1), owner));
+    s.tick({0, 0, 0});
+    render::ScreenFilter out;
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out);
+    EXPECT_NEAR(out.blurC, 5 * 0.25f, 1e-4f); // 8 running, 5 queued
+    EXPECT_NEAR(out.amountC, 5 * 0.1f * 0.5f, 1e-4f);
+    const std::pair<const fx::FilterResource*, float> own{r.get(), 1.0f};
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1)); // the unit's own takes a slot
+    EXPECT_NEAR(out.blurC, 5 * 0.25f, 1e-4f);
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1), nullptr, std::span(&own, 1)); // DOF: outside the queue
+    EXPECT_NEAR(out.blurC, 6 * 0.25f, 1e-4f);
+}
+
 // The prologue corridor fire's point sets run fx_fire's class-5 record 0 (filter 4190: finish blur 4, amount 2,
-// intensity 0.625, radius 1580 around Lara): close to the rubble the bloom saturates; far up the corridor it is off.
+// intensity 0.625, radius 1580 around Lara): close to the rubble a strong bloom from the five filters the queue keeps (0x52C480), not
+// the saturated sum of every set in reach; far up the corridor it is off.
 TEST(FxReal, PrologueFireScreenFilter) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -572,8 +600,9 @@ TEST(FxReal, PrologueFireScreenFilter) {
     s.tick({0, 0, 0});
     render::ScreenFilter out;
     s.screenFilter({-4258, 2364, 661}, {-4263, 1109, 87}, out); // the fire_rubble_close view
-    EXPECT_FLOAT_EQ(out.blurC, 4.0f);
-    EXPECT_FLOAT_EQ(out.amountC, 1.0f);
+    EXPECT_GT(out.blurC, 3.0f);
+    EXPECT_LT(out.blurC, 4.0f); // more than five sets reach Lara here
+    EXPECT_GT(out.amountC, 0.75f);
     s.screenFilter({-4257, 7552, 668}, {-4263, 6291, 87}, out); // fire_corridor_far: none
     EXPECT_FALSE(out.active());
 }

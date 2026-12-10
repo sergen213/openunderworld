@@ -1623,9 +1623,10 @@ void System::lights(std::vector<LiveLight>& out) const {
 
 void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, render::ScreenFilter& out,
                           const glm::mat4* viewProj, const std::function<bool(const glm::vec3&)>& visible,
-                          std::span<const std::pair<const FilterResource*, float>> extra, FogSum* fog) const {
+                          std::span<const std::pair<const FilterResource*, float>> extra, FogSum* fog,
+                          std::span<const std::pair<const FilterResource*, float>> direct) const {
     out = {};
-    if (filters_.empty() && extra.empty()) return;
+    if (filters_.empty() && extra.empty() && direct.empty()) return;
     // tru.exe sums each running filter's resource x weight into the effects' accumulators (0x516E70 PCColorDOFEffect_Accumulate ColorDOF,
     // 0x51AAB0 PCFinishEffect_Accumulate Finish; tables: + round(t x w), saturating at 255) and fills what the weights leave below 1 with the
     // identity (0x517570 PCColorDOFEffect_FillIdentity, 0x51AE50 PCFinishEffect_FillIdentity).
@@ -1669,6 +1670,15 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             }
         }
     };
+    // 0x5D9F90 GAMELOOP_FillMainScene queues the unit's own / water filters (0x5C7CA0 -> 0x5C78A0 Unit_ApplyOwnScreenFilter) before the effects'
+    // (0x548CF0 FX_DrawEffects -> 0x5469A0 FX_DrawScreenFilter), each through 0x52C480 ScreenFilter_QueueResource, which keeps the first five
+    // non-zero weights of the frame and drops the rest; 0x52C4C0 ScreenFilter_FlushQueued then hands them to the device (vfunc 0x5C). The
+    // effects' filters queue in the draw list's order, oldest first [I: 0x52B130 FX_InsertEffect links each new prim behind the update list's
+    // head, and 0x547220 rebuilds the draw list reversed]. Tints are drawn as quads, not queued.
+    constexpr int kQueuedFilters = 5;
+    int queued = 0;
+    for (const auto& [r, w] : extra)
+        if (r && w > 0 && queued < kQueuedFilters) accumulate(*r, w), ++queued;
     for (const auto& f : filters_) {
         // Weight (0x5469A0 FX_DrawScreenFilter): intensity x fade in / out x (1 - d^2 / radius^2), d from mix(camera, player) to the owner.
         const FilterDef& d = *f.def;
@@ -1705,13 +1715,14 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             f.hidden = std::clamp(f.hidden + (seen ? -0.125f : 0.125f), 0.0f, 1.0f);
             w *= 1 - f.hidden;
         }
-        if (w > 0) {
+        if (w > 0 && queued < kQueuedFilters) {
+            ++queued;
             accumulate(r, w);
             if (fog) fog->add(r, w);
         }
     }
-    // Resources added without a filter record: the unit's under-water filters (0x5C78A0 Unit_ApplyOwnScreenFilter -> 0x52C480 ScreenFilter_QueueResource).
-    for (const auto& [r, w] : extra)
+    // Submitted straight to the device after the flush (0x4547D0 Cinematic_ApplyDofFilter: vfunc 0x5C, weight 1), outside the queue.
+    for (const auto& [r, w] : direct)
         if (r && w > 0) accumulate(*r, w);
     identity(m1, 1.0f - wM1), identity(m2, 1.0f - wA), identity(mf, 1.0f - wF);
     tint += glm::vec3(255.0f * std::max(0.0f, 1.0f - wA));
