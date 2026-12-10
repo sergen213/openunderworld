@@ -604,6 +604,9 @@ public:
     // (SubMesh::drawGroup). Changes bump visibilityVersion. Default: the Thor gear groups of lara.drm type 205
     // (+40/+44/+48 = 10, 11 gauntlets, 12 belt) hidden; instance native 61 from scripts shows/hides them.
     uint32_t playerHiddenGroups() const { return playerHiddenGroups_; }
+    // Lara's weapon slots a cinematic hid: bit n = slot n (0..14), larabase 16 (0x779480 Lara_SetWeaponSlotVisible) sets / clears it as tru.exe sets /
+    // clears flag 0x800 on the slot's two models (0x6E7B90 Player_GetHandleSlotInstance). Cleared at a cinematic's end; not saved (only cutscenes read it).
+    uint32_t playerHiddenSlots() const { return playerHiddenSlots_; }
     const std::set<std::string>& playerObjects() const { return playerObjects_; } // carried gear (g_belt, ...)
     void setPlayerObjects(std::set<std::string> objects) { playerObjects_ = std::move(objects); } // chapter starts
     // The experience-adjustment settings the scripts read and set (`uiexperienceadjustmentmenu`, tru.exe game state
@@ -846,6 +849,7 @@ private:
     std::vector<std::array<int32_t, 3>> placements_; // takePlacements
     uint64_t visibilityVersion_ = 0;
     uint32_t playerHiddenGroups_ = 0, playerGearGroups_ = 0; // current / default (setBigfile) hidden draw groups
+    uint32_t playerHiddenSlots_ = 0; // playerHiddenSlots
     Experience experience_;
     bool experienceSet_ = false; // a script set one this tick
     std::set<std::string> playerObjects_; // Thor gear objects Lara carries (larabase 37/38/42)

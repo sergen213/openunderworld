@@ -710,6 +710,20 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   collapses a mesh left empty (`OU_CINE_SCENE_LOG`: `Lara draw groups hidden 0x...`; test `game_cine_lara_draw_groups`).
   A group changed while the stream plays is not followed [shortcut: no traced stream does]. Open [U]: at 030 f2279 ours
   shows the suit's zipper pull (group 0, texture 438) on her chest, where tru.exe shows none (posing, not a draw group).
+- Weapons [O Wine, O script run]: tru.exe keeps Lara's carried items in 15 handle slots (g_PlayerData 0xFADB58 -> +0x500, slot * 0x10 + 4
+  and + 0xC: two {instance, serial} handles, 0x6E7B90 Player_GetHandleSlotInstance). Wine, every probed cutscene: 0 wp_handgun x2, 1 the
+  secondary (030 / 060 wp_speargun, 080 wp_uzi x2, 260 wp_assault_rifle), 2 wp_thorhammer, 3 g_grapple, 4 g_grenade_thrower, 6
+  g_personal_light, 7 g_binoculars, 8 / 14 the gauntlets, 9 g_belt, 10 g_divinggear, 11 g_lighter, 12 g_pda. Each sits at one of her
+  HInfo markers (instance +0x222; handguns 4 / 6, uzis 36 / 37, rifles 15, Mjolnir 31). The cinematic base 3523 fn 10 (every start) calls
+  larabase 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible, flag 0x800 on both models) for its `invslot` locals 0, 2 and 7; 030's start
+  (997, type 5790) also for 1. Wine: hidden = exactly those slots plus 4 (the grenade thrower is never shown). Ours' VM left `invslot` locals
+  0 (their record's value, 0x778770, as `soundgroup`'s), so nothing was hidden and the cutscene drew no weapon at all. Now
+  `Runtime::playerHiddenSlots` keeps the slots larabase 16 hid (cleared at the stream's end, not saved) and `playCinematic` poses Lara's
+  weapon meshes (CombatView's) at their play mounts (`World::gunMount`) on her stream bones, slot 0 for the pistols, 2 for Mjolnir, 1 for
+  the rest (`OU_CINE_SCENE_LOG`: `Lara carries rifle@15 (weapon slots hidden 0x85)`; test `game_cine_lara_weapons`). `--cine` takes the
+  chapter of the stream's unit (it took the prologue's: a shotgun in 080). Open [U]: the gear (grapple, PDA, lighter, light, belt and
+  gauntlet objects, diving gear) has no model in ours outside its outfit draw groups, in cutscenes and in play (080's grapple at her hip).
+  0xE03 vs ours 0xE01 in 080 / 260 (group 2) shows nothing: the jungle outfits have no group-2 primgroup.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

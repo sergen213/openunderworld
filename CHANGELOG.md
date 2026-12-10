@@ -7,6 +7,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [Unreleased]
 
 - Fixed: in the yacht cutscene that opens the Mediterranean Sea chapter, Lara no longer wears the dive harness and tank. The cutscene's start hides them, as in the original (measured under Wine); ours drew Lara as she was just before that, harness included.
+- Fixed: Lara carries her weapons in cutscenes, as in the original: her secondary weapon sits where she carries it in play (the speargun or the assault rifle on her back, the uzis), and her pistols and Mjolnir are put away as the original does. Cutscenes drew no weapon on her at all.
 - Fixed: the yeti cutscene in the Jan Mayen valley no longer shows two yetis lying inside each other. The game hides the level's own yeti when the cutscene starts and the cutscene brings its own; the cutscene kept drawing the level's copy. Cutscenes now follow what the game hides or shows while they play, as the original does.
 - Fixed: a cutscene's fog, draw distance and ambient light follow where Lara is in the cutscene, as in the original, instead of staying as they were where she stood when it started. The difference is small: a slightly different ambient light on the characters in some Helheim cutscenes.
 - Fixed: with the Enhanced preset, cutscenes show the Enhanced rain and snow (the 3D raindrops and flakes, and the wet look) that play shows. Cutscenes only had the game's original flat rain streaks, so the weather changed look as soon as a cutscene started. The Original preset is unchanged.

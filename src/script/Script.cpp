@@ -1163,6 +1163,7 @@ bool Runtime::pollsRope(int32_t uid) const {
 }
 
 void Runtime::endCinematic(int32_t uid) {
+    playerHiddenSlots_ = 0; // [I] the end handlers show every slot their start hid (3523's end, 030's 997); a skipped or broken one leaves none hidden in play
     if (Object* object = findMut(uid)) fire(EventKind::CinematicEnd, *object);
 }
 
@@ -2293,9 +2294,14 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 if (nc.function != 25) events_.push_back({EventKind::PlayerMessage, source, nc.function == 27 ? 0x10D : 0x106, tick_});
                 return true;
             }
-            // 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible): hide (false) / show the two models of a weapon slot (flag 0x800); cinematics show
-            // her weapons again at their end. Ours draws weapons from the combat state [I].
-            if (!std::strcmp(name, "larabase") && nc.function == 16 && nc.args.size() == 2) return true;
+            // 16 (0x79A090 -> 0x779480 Lara_SetWeaponSlotVisible): hide (false) / show the two models of a weapon slot (flag 0x800); cinematics hide
+            // some at their start and show them at their end (cinematic base 3523 fn 10 / its end; 030's 997 also slot 0). Ours keeps the hidden
+            // slots for the cutscene's carried items (Runtime::playerHiddenSlots); play draws weapons from the combat state.
+            if (!std::strcmp(name, "larabase") && nc.function == 16 && nc.args.size() == 2) {
+                if (const uint32_t slot = nc.args[0].bits & 0xFF; slot < 15)
+                    playerHiddenSlots_ = nc.args[1].bits & 0xFF ? playerHiddenSlots_ & ~(1u << slot) : playerHiddenSlots_ | 1u << slot;
+                return true;
+            }
             // 30 (0x777CE0 LaraBase_PostMessage146ToSlot6) posts 0x146 to the slot-6 object [U: no effect on ours]. 67 (0x778140 LaraBase_Native67_SoakWetness -> 0x6ED510 Wetness_SoakAll) soaks Lara:
             // every wetness region at its maximum, dirt 0; 68 (0x778150 LaraBase_Native68_ResetWetness -> 0x6ED460 Wetness_Reset) resets wetness and dirt (they run
             // around a cinematic; docs/GAMEPLAY.md "Wetness").

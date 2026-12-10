@@ -2626,8 +2626,9 @@ int main(int argc, char** argv) {
             if (const int p = t.preset(); p >= 0) t.unknown = p; // a preset sets the fifth level too
             world->setTailoring(t);
         }
-        // --level with --chapter: a unit of two chapters (the manor: prologue and the return) plays in the one named
-        world->chapter = opt.level.empty() ? std::max(opt.chapter, 0) : opt.chapter >= 0 ? opt.chapter : std::max(0, ou::game::chapterOfUnit(unit));
+        // --level with --chapter: a unit of two chapters (the manor: prologue and the return) plays in the one named; --cine too, else its
+        // unit's chapter (the loadout Lara carries in it: 080's uzis)
+        world->chapter = opt.level.empty() && opt.cine.empty() ? std::max(opt.chapter, 0) : opt.chapter >= 0 ? opt.chapter : std::max(0, ou::game::chapterOfUnit(unit));
         spawnFromIntro = !opt.spawn && world->currentUnit().data.spawn && world->currentUnit().data.spawn->fromIntro;
         if (opt.cameraFollow) world->pinStickYaw(std::atan2(opt.cameraFollow->dy, opt.cameraFollow->dx)), world->pinCamera(opt.cameraFollow);
         world->script().setPlayerObjects(ou::game::chapterGear(world->chapter)); // a direct chapter start
@@ -3651,7 +3652,7 @@ int main(int argc, char** argv) {
     };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
-        ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices};
+        ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices, streamed.gunSlots};
         v.unitMeshes = streamed.unitMeshes;
         v.language = int(language);
         v.renderHz = opt.renderHz;

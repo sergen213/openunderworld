@@ -296,6 +296,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // where the stream poses the call partners (zip, co_alister) far above the yacht.
     std::optional<render::Camera> monitorCamera;
     size_t monitorOwner = SIZE_MAX;
+    std::string loggedCarried = "-"; // the weapons Lara carries the scene log last named
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
             actors.push_back({.inst = &inst, .skeleton = &v.world.anims().skeleton, .meshes = v.laraMeshes});
@@ -653,6 +654,26 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
+            if (a.inst->intro == -1) { // her weapons at their play mounts (holsters, back) on the stream pose, in the slots the cinematic shows
+                // tru.exe's slot table (g_PlayerData 0xFADB58 +0x500, 0x6E7B90): 0 the handguns, 1 the secondary (080's two uzis), 2 Mjolnir [O Wine 030 / 080 / 260]
+                const auto slot = [](game::Weapon w) { return w == game::Weapon::Pistols ? 0 : w == game::Weapon::ThorHammer ? 2 : 1; };
+                const uint32_t hiddenSlots = v.world.script().playerHiddenSlots();
+                std::string carried; // OU_CINE_SCENE_LOG: "weapon@segment ..."
+                for (size_t h = 0; h < v.hide.size() && h < v.gunSlots.size(); ++h) {
+                    const auto [weapon, hand] = v.gunSlots[h];
+                    const auto mount = hiddenSlots >> slot(weapon) & 1 ? std::nullopt : v.world.gunMount(weapon, hand);
+                    if (!mount || size_t(mount->first) >= bones.size()) {
+                        collapse(v.hide[h]);
+                        continue;
+                    }
+                    anim::skinVertices(sc.meshes[v.hide[h]], {}, scratch, bones[size_t(mount->first)] * mount->second);
+                    v.renderer.updateVertices(v.hide[h], scratch);
+                    carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
+                }
+                if (sceneLog && carried != loggedCarried)
+                    std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),
+                                 carried.empty() ? "no weapon" : carried.c_str(), hiddenSlots), loggedCarried = carried;
+            }
             cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
