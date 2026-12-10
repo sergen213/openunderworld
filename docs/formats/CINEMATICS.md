@@ -668,8 +668,11 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   l7_arctic_sea) l7_arctic_sea was clipped away and the frame was the clear colour (test `game_cine_camera_unit`).
   The look / fog still comes from play's unit (main.cpp `cineView`) [open: tru.exe takes it from the camera unit too].
 - Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
-  0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Ours
-  ticks (`weatherTick`) and builds (`weather.build`) the original rain only in play: script rain 50% (260), 20% (001, 170) is not drawn.
+  0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Up to 0.71 ours
+  ticked (`weatherTick`) and built (`weather.build`) the original rain only in play, so script rain 50% (260), 20% (001,
+  170) was not drawn. `cineView` now ticks it with each world tick under the stream (from the camera the last cutscene frame
+  drew; music variable 2 as in play) and builds it with the frame's camera; the first falling drops are logged once
+  (`cinematic weather: N rain drops falling`, test `game_cine_weather`). The Enhanced weather (`fx::Precip`) stays play-only.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

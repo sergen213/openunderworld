@@ -749,6 +749,15 @@ if(OU_BUILD_TESTS)
     n=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); rm -rf "$out"
     echo "$n frame records with the fsr upscaler"; [ "$n" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_upscaler_as_play PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Cutscene weather (docs/formats/CINEMATICS.md "Missing environment"): tru.exe runs its weather under streams (0x5DFBE0 ->
+  # 0x547220 -> 0x546FC0 Weather_Process); 260_ship_intro's script sets rain 50% and the original shows rain in every outdoor shot.
+  # Up to 0.71 cutscenes neither ticked nor drew it. Fails when no rain drop falls in the first 4 s. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_weather COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$("$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 260_ship_intro --render-hz 30 --frames 120 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E '^ou-game: cinematic weather: [1-9][0-9]* rain drops']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_weather PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

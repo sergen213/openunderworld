@@ -3572,19 +3572,36 @@ int main(int argc, char** argv) {
         v.dumpPath = opt.cineDump;
         v.depthOfField = opt.gfx.cineDof && opt.gfx.effects;
         v.art = art ? &*art : nullptr;
+        // The original weather runs on under a stream with the cutscene camera (tru.exe 0x5DFBE0 GAMELOOP_Process -> 0x547220 -> 0x546FC0
+        // Weather_Process every frame, streams included; CINEMATICS.md "Missing environment"): ticked with the world, from the camera the
+        // last frame drew (the play camera before the first), built with the frame's.
+        auto weatherCamera = std::make_shared<ou::render::Camera>();
+        auto weatherLogged = std::make_shared<bool>(false);
+        {
+            const auto& c = world->camera();
+            weatherCamera->verticalFovDeg = c.fovDeg > 0 ? c.fovDeg : world->fovDeg;
+            weatherCamera->position = c.position, weatherCamera->lookAt(c.target), weatherCamera->up = c.up;
+        }
         if (opt.gfx.effects) {
             v.fx = &effects.system;
-            v.drawFx = [&](const ou::render::Camera& c, float aspect, ou::render::FrameOptions& fo) {
+            v.drawFx = [&, weatherCamera](const ou::render::Camera& c, float aspect, ou::render::FrameOptions& fo) {
                 effects.system.build(c, aspect, effects.vertices, effects.batches);
+                *weatherCamera = c, effects.weatherAspect = aspect;
+                if (effects.drawWeather && effects.weatherDef)
+                    effects.weather.build(*effects.weatherDef, EffectsView::weatherCamera(c, aspect), effects.vertices, effects.batches);
                 fo.fxVertices = effects.vertices, fo.fxBatches = effects.batches;
             };
         }
         v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
         v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
-        v.tickWorld = [&] { // the game loop runs on under the stream: scripts, wipes, clocks, and the tick's music / world sound as in the main loop
+        v.tickWorld = [&, weatherCamera, weatherLogged] { // the game loop runs on under the stream: scripts, wipes, clocks, weather, and the tick's music / world sound as in the main loop
             world->tickWhileCinematicPlays();
             const uint64_t t = world->ticks();
             musicRequests(t);
+            if (const auto rain = effects.weatherTick(*world, *weatherCamera)) world->script().gameValues()[2] = *rain; // the rain bus, as in play
+            if (const size_t drops = effects.weather.dropCount(); drops && !*weatherLogged) // once per cutscene (test game_cine_weather)
+                *weatherLogged = true, std::fprintf(stderr, "ou-game: cinematic weather: %zu rain drops falling at tick %llu\n", drops,
+                                                    (unsigned long long)t);
             if (audioOn) music.update(float(ou::game::kTickSeconds), world->script().gameValues(), t);
             if (sound) sound->tick(*world);
         };
