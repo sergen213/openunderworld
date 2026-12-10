@@ -845,6 +845,60 @@ the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py`
 - Open [U]: the first PoseInstance of a stream started by `play` (270: frame position 71.9, the clock ran during the load) is
   up to 14.5 units off ours; every later frame matches. The capture keeps that frame (decoded, `"compare": false`).
 
+### Frame captures of any stream (CineWineRef23)
+
+CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)
+plays any stream in tru.exe under Wine and stops on the listed frames; output `frame_F.png` (1280×720) and `STREAM.json`.
+
+- Start [O run]: after New Game and `wmem goto <unit>`, 0x4ADB50 Cinematic_Play(create) is called in the game thread (detour at
+  0x5E003F, the end of 0x5DFFE0 GAMELOOP_Frame) on a `cinematic` member `{index in the unit's table (level data +0x1DC / +0x288), 0,
+  unit id}` — the script's StartCinematic call without its fades, HUD hiding and control changes. 080_tha_yacht (unit 9): returns 1,
+  all 11 actors bound and posed (roots equal ours to 0.1 unit). `001_pro_corridor` is captured as the prologue plays it.
+  Some units' scripts play the stream themselves right after a `goto` [O run: 080_tha_yacht in l2_cliffclimb, 030_med_yacht in
+  l1_seatop, 260_ship_intro in l6_ship_exterior; first frame within ~1 s of the load]: the frames are armed and served from before
+  the goto, and a stream already playing when the unit is in is not started again. l1_cineseatop's script plays 030_med_yacht
+  at load (cameras equal our 030 to 1e-7) and then moves on to l1_seatop; `LOADPLAY=wait` / `replace` play the requested stream
+  after / over it, but 052_med_shipapproach still showed only sea fog (no actors, no yacht; tutorial "Press Control to dive" and
+  camcorder overlays) [U]: no 052 reference. 060_med_natla started in l1_ship_natla_room ends after 2 frames [U]; with
+  `GOTO=l1_ship_engine_hall` (its actors' unit) it plays through. Twice the goto stayed pending (gameTracker flags bit 0 set,
+  nothing loaded: l1_cineseatop, l4_ballcourt; a second session loaded) [U why]; the session then stops with exit 3.
+- Outfit [O run]: a `goto` keeps the prologue's sweater (game state `*0xC59264 +0x20C` override, 10); `unit-outfit` clears it before
+  the goto and 0x5DE2B0 LEVEL_SelectPlayerOutfit dresses her in the unit's own outfit (l2_cliffclimb: the same top as ours).
+- Step mode [O static + run]: gameTracker debug flags 0xE7F0A4 bit 2 is tru.exe's own frame step: 0x5DA230 takes a fixed 33 333 µs step,
+  0x5800C0 / 0x5901A0 run the stream clock on game time, and 0x457100 (test at 0x457258) decodes exactly one frame per update with fraction
+  +0xD8 = 0. Captured: fraction 0 and one game frame per stream frame, except frame 0 (held, fraction 0.99999, cut-hold set).
+- Frame numbering [O run, 001 and 080]: while the handler's current frame (+0x2C, the next frame to decode) is k, the drawn frame is
+  stream frame k − 1: the camera equals ours at frame k − 1 to 4.5e-7 (forward / up), and the 001 cut between frames 69 and 70 shows
+  between current frames 70 and 71. `F` in the tool and in `STREAM.json` is that drawn frame, as ou-game's `--cine-frames` counts.
+  The last frame (001: 225, 080: 1218) is never drawn: the stream ends as it is decoded.
+- Alignment [O]: the present detour (0x524F5C, after the swap chain's Present in 0x524F20 cdc::PCRenderContext::Present) holds the
+  game thread while the window is screenshot. The picture is taken from the compositor (`shotc.sh`: KWin ScreenShot2 through
+  spectacle, cropped to the window): the Xwayland window grab (`shot.sh`, kept as `frame_F.x.png`) can return an older frame
+  [O: 080 frame 100 held frame 0's picture, frames 450 / 557 / 676 held frame 302's; 030 frame 1107 differed from the compositor's],
+  since Xwayland need not copy a presented buffer into the window's pixmap. Now and then the compositor grab was all black
+  (220 frame 717, 060 frame 403; a second session showed the picture) [U]: serve grabs again up to 3 times.
+
+Projection [O run, 001_pro_corridor and 080_tha_yacht, 1280×720]. tru.exe builds the scene projection in 0x513BE0
+cdc::PCScene::PCScene with 0x5129D0 Matrix_PerspectiveFovLH(fovY, aspect, near, far) [O disassembly: m00 = 1 / (tan(fovY / 2) ·
+aspect), m11 = 1 / tan(fovY / 2)]; the water reflection scene (0x5CE958 in 0x5CE800 Reflection_RenderMirroredScene) uses the same values.
+
+| | tru.exe | ours (Cinematic.cpp) |
+|---|---|---|
+| FOV channel 9 | horizontal; fovY = 2 atan(tan(ch9 / 2) / A) is the D3D fovY | the same, `verticalFov(w / h)` as the GL fovy |
+| aspect A | device `+0x170` / 10000 = 1.7778 (integer ×10 000) | window w / h = 1.777778 |
+| fovY, 001 (ch9 0.848300) | 0.4974746 | 0.4974837 (+6e-6 rad: the vertical extent 1.25e-5 larger, 0.005 px at 720 lines) |
+| fovY, 080 (ch9 0.497481 / 0.124791 / 0.772024 / 0.848295) | 0.283826 / 0.070256 / 0.449472 / 0.497475 | +3.5e-6 / +0.9e-6 / +5.4e-6 / +6e-6 rad |
+| screen horizontal FOV | ch9 | ch9 |
+| near | **16.0** (every scene: front end, play, cutscenes) | was 2.0, now 16 (`kCinematicNearPlane`); play 5.0 |
+| far | 080 189 633.4 (play and stream); 001 45 200.85, but 45 066–45 567 (changing every frame) on frames 39–70 [I: the unit look's far plane; U: why it moves] | the unit look's `farPlane` at the stream start (main.cpp) |
+| camera | PCScene +0x50 = world (rows x, up, forward); equal to the UpdateCamera world to 1e-7 | `camera()` |
+
+Images (`tools/cine-compare.py`, edge correlation over scale 0.96–1.04 and shift): 001 frames 9 / 59 / 68 / 70 / 149 / 224 and 080
+frames 0–1217 (10 frames) align at scale 1.000 (step 0.005) and a shift of 0–1 px: the framing is the same. The 1 px is in x and y
+on most frames [I: D3D9's half-pixel raster offset]. The original's camcorder overlay ("REC SP", battery) is drawn over 080's first
+shot. (An earlier note here, "at 080 frame 450 the original's Lara still holds the camcorder", was a stale Xwayland screenshot
+of frame 302.) Reference frames of 001 / 030 / 080 / 160 / 260 and others with SSIM: CineWineRef23 report.
+
 ## 9. Tools
 
 `ou-asset cine <gameDir> <name> [channel [count]]` (`<name>` = a `pc-w\cinstream` stream such as `045_med_kraken`,

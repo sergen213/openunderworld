@@ -150,52 +150,67 @@ def install():
     print('cave %X index %X ring %X' % (cave, index, ring))
 
 
-def dump(path):
-    cave, index, ring = (int(x, 16) for x in open(CAVE_FILE).read().split())
+def dump_ring(path, index, ring):
     n = struct.unpack('<I', read(index, 4))[0]
     out = wmem('dump', '%X' % ring, str(RING_RECORDS * RECORD_BYTES), 'Z:' + path.replace('/', '\\'))
     open(path + '.count', 'w').write('%d\n' % n)
     print('records', n, out.strip())
 
 
+def dump(path):
+    cave, index, ring = (int(x, 16) for x in open(CAVE_FILE).read().split())
+    dump_ring(path, index, ring)
+
+
 def floats(b, off, n):
     return list(struct.unpack_from('<%df' % n, b, off))
 
 
-def reduce(raw_path, out_path):
+def decode(r, k):
+    """One ring record (RECORD_BYTES) of a camera / pose / fov detour as a dict, None for other kinds."""
+    hook_id, a, uid, intro = struct.unpack_from('<IIiI', r, 0)
+    pos, frame, frac, cut, game_frame, active, player = struct.unpack_from('<fifIIII', r, 0x10)
+    rec = {'seq': k, 'gameFrame': game_frame, 'framePosition': pos, 'currentFrame': frame, 'fraction': frac, 'cutHold': cut,
+           'playerInstance': '%08x' % player}
+    if hook_id == HOOK_CAMERA:
+        # Stack offsets from the hooked esp + 0x60 (see the module doc; derived from the pushes before 0x455AFD): the routine's frame base E =
+        # hooked esp + 0x24, so E + 0x70 (Rx) = data + 0x34, E + 0xB0 (world) = data + 0x74, E + 0xF0 (M) = data + 0xB4, E + 0x130 (M * Rx) = data + 0xF4.
+        data = r[0x80:0x200]
+        rec.update(kind='camera', handler='%08x' % a, activeCameraChannel=active, origin=floats(r, 0x40, 16),
+                   rotateXMinus90=floats(data, 0x34, 16), world=floats(data, 0x74, 16), streamTransform=floats(data, 0xB4, 16),
+                   transformTimesRotate=floats(data, 0xF4, 16))
+    elif hook_id == HOOK_POSE:
+        track_instance, bones = struct.unpack_from('<II', r, 0x2C)
+        rec.update(kind='pose', instance='%08x' % a, uniqueId=uid, trackIntro=struct.unpack('<i', struct.pack('<I', intro))[0],
+                   trackInstance='%08x' % track_instance, trackBones=bones, position=floats(r, 0x40, 3),
+                   boneMatrices=[floats(r, 0x80 + 0x40 * i, 16) for i in range(6)])
+    elif hook_id == HOOK_FOV:
+        vfov, hfov = struct.unpack_from('<ff', r, 0x40)
+        rec.update(kind='fov', handler='%08x' % a, verticalFov=vfov, horizontalFov=hfov, aspectTimes10000=struct.unpack_from('<i', r, 0x48)[0])
+    else:
+        return None
+    return rec
+
+
+def records(raw_path, decoder=decode):
+    """The decoded records still in the ring, oldest first."""
     raw = open(raw_path, 'rb').read()
     total = int(open(raw_path + '.count').read())
-    first = max(0, total - RING_RECORDS)
-    records = []
-    for k in range(first, total):
-        r = raw[(k % RING_RECORDS) * RECORD_BYTES:(k % RING_RECORDS + 1) * RECORD_BYTES]
-        hook_id, a, uid, intro = struct.unpack_from('<IIiI', r, 0)
-        pos, frame, frac, cut, game_frame, active, player = struct.unpack_from('<fifIIII', r, 0x10)
-        rec = {'seq': k, 'gameFrame': game_frame, 'framePosition': pos, 'currentFrame': frame, 'fraction': frac, 'cutHold': cut,
-               'playerInstance': '%08x' % player}
-        if hook_id == HOOK_CAMERA:
-            # Stack offsets from the hooked esp + 0x60 (see the module doc; derived from the pushes before 0x455AFD): the routine's frame base E =
-            # hooked esp + 0x24, so E + 0x70 (Rx) = data + 0x34, E + 0xB0 (world) = data + 0x74, E + 0xF0 (M) = data + 0xB4, E + 0x130 (M * Rx) = data + 0xF4.
-            data = r[0x80:0x200]
-            rec.update(kind='camera', handler='%08x' % a, activeCameraChannel=active, origin=floats(r, 0x40, 16),
-                       rotateXMinus90=floats(data, 0x34, 16), world=floats(data, 0x74, 16), streamTransform=floats(data, 0xB4, 16),
-                       transformTimesRotate=floats(data, 0xF4, 16))
-        elif hook_id == HOOK_POSE:
-            track_instance, bones = struct.unpack_from('<II', r, 0x2C)
-            rec.update(kind='pose', instance='%08x' % a, uniqueId=uid, trackIntro=struct.unpack('<i', struct.pack('<I', intro))[0],
-                       trackInstance='%08x' % track_instance, trackBones=bones, position=floats(r, 0x40, 3),
-                       boneMatrices=[floats(r, 0x80 + 0x40 * i, 16) for i in range(6)])
-        elif hook_id == HOOK_FOV:
-            vfov, hfov = struct.unpack_from('<ff', r, 0x40)
-            rec.update(kind='fov', handler='%08x' % a, verticalFov=vfov, horizontalFov=hfov, aspectTimes10000=struct.unpack_from('<i', r, 0x48)[0])
-        else:
-            continue
-        records.append(rec)
-    json.dump({'records': records, 'total': total}, open(out_path, 'w'))
+    out = []
+    for k in range(max(0, total - RING_RECORDS), total):
+        rec = decoder(raw[(k % RING_RECORDS) * RECORD_BYTES:(k % RING_RECORDS + 1) * RECORD_BYTES], k)
+        if rec:
+            out.append(rec)
+    return out, total
+
+
+def reduce(raw_path, out_path):
+    records_, total = records(raw_path)
+    json.dump({'records': records_, 'total': total}, open(out_path, 'w'))
     kinds = {}
-    for r in records:
+    for r in records_:
         kinds[r['kind']] = kinds.get(r['kind'], 0) + 1
-    print('records', len(records), kinds)
+    print('records', len(records_), kinds)
 
 
 def testdata(reduced_path, stream, out_path, every, from_seq, commands):

@@ -137,6 +137,24 @@ last frames are the scene. A session writes 16..22 GB. `py/d3d9_frames.py` reduc
 numbers; ~3 min), then `frame` (pass list of one frame), `sort` (translucent order), `shader`, `lod` (batch LODs by
 primitive totals). docs/re/RENDER_PIPELINE.md §13 is its result.
 
+`sessions/cine_frames.sh STREAM F,F,...` captures any of the 53 cutscene streams frame by frame (docs/formats/CINEMATICS.md
+§8 "Frame captures of any stream"): new game, then (except for `001_pro_corridor`, which the prologue plays) the outfit
+override cleared and `wmem goto` the stream's unit, then `py/cine_frames.py play` runs 0x4ADB50 Cinematic_Play in the game
+thread. tru.exe's own cutscene step mode (debug flags 0xE7F0A4 bit 2: fixed 30 Hz step, stream clock on game time, one
+whole stream frame per update) is on unless `STEP=0`. At each listed frame (ou-game's numbering, `--cine-frames`) a
+detour after the swap chain's Present holds the game thread until the window is screenshot, so `frame_F.png` is exactly
+the presented frame; `STREAM.json` holds per frame the camera (world matrix, stream transform, origin), the horizontal /
+vertical FOV and device aspect, every projection 0x5129D0 built for it (with the scene's near / far / camera matrix)
+and the back-buffer size. The picture comes from the compositor (`shotc.sh`, spectacle on the private KWin): the
+Xwayland window grab `shot.sh` can return an older frame (kept as `frame_F.x.png`). A unit whose script plays the
+stream at load (l2_cliffclimb, l1_seatop, l6_ship_exterior) is served from before the goto and not started again; a
+goto that stays pending (seen for l1_cineseatop and l4_ballcourt) ends the session with exit 3: run it again.
+`LOADPLAY=wait|replace` plays the stream after / over another one the unit plays at load; `GOTO=<unit>` jumps to
+another unit than the inventory's (060_med_natla needs `GOTO=l1_ship_engine_hall`).
+One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
+Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
+and `tools/cine-compare.py pair`.
+
 Rules learnt the hard way (details in docs/REFERENCE_COMPARISON.md "Method"):
 
 - Only the first `wmem goto` of a session is reliable: one unit per session.
