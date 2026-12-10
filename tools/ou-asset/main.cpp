@@ -2,6 +2,7 @@
 // cinematics, the UI font) from the bigfile, and check container round trips.
 #include "anim/Anim.hpp"
 #include "cine/Cine.hpp"
+#include "cine/Inventory.hpp"
 #include "collision/Collision.hpp"
 #include "formats/Formats.hpp"
 #include "formats/Shader.hpp"
@@ -43,6 +44,8 @@ int usage() {
                  "  ou-asset materials <gameDir> <drm>                   material sections: state, shaders, textures\n"
                  "  ou-asset script <gameDir> <drm> [typeId]             script types; typeId: members + bytecode listing\n"
                  "  ou-asset cine <gameDir> <name> [channel [count]]     cinematic header/summary; channel: per-frame values\n"
+                 "  ou-asset cine-inventory <gameDir> [--tsv dir]        every cutscene stream + Bink movie, actors; --tsv writes\n"
+                 "                                                       inventory.tsv / actors.tsv (docs/formats/cinematics/)\n"
                  "  ou-asset font <gameDir> <drm> [dtpId]                font DTP glyph table (pc-w\\generalbank.drm, 46)\n"
                  "  ou-asset roundtrip <gameDir> all|<drm>              DRM serialise, CDRM re-wrap, PCD9 re-wrap identity\n"
                  "--level loads a unit DRM as a whole level (stream groups, IMFs, intros; transforms baked).\n"
@@ -621,7 +624,7 @@ void roundTrip(const std::string& label, std::vector<uint8_t> bytes, RoundTripCo
 
 int main(int argc, char** argv) try {
     std::vector<std::string> a(argv + 1, argv + argc);
-    std::string out, view = "front";
+    std::string out, view = "front", tsvDir;
     int size = 1024;
     bool textured = false, deps = false, level = false;
     std::vector<std::string> pos;
@@ -631,8 +634,23 @@ int main(int argc, char** argv) try {
         else if (a[i] == "--size" && i + 1 < a.size()) size = std::stoi(a[++i]);
         else if (a[i] == "--textured" || a[i] == "--textures") textured = true;
         else if (a[i] == "--deps") deps = true;
+        else if (a[i] == "--tsv" && i + 1 < a.size()) tsvDir = a[++i];
         else if (a[i] == "--level") level = true;
         else pos.push_back(a[i]);
+    }
+    if (pos.size() == 2 && pos[0] == "cine-inventory") { // docs/formats/cinematics/README.md
+        const auto cutsceneInventory = cine::inventory(pos[1]);
+        if (tsvDir.empty()) std::fputs(cutsceneInventory.streams.c_str(), stdout);
+        else {
+            for (const auto& [file, body] : {std::pair{"inventory.tsv", &cutsceneInventory.streams}, std::pair{"actors.tsv", &cutsceneInventory.actors}}) {
+                std::ofstream o(fs::path(tsvDir) / file, std::ios::binary);
+                if (!(o << *body)) throw cdc::FormatError("cannot write " + (fs::path(tsvDir) / file).string());
+            }
+        }
+        std::fprintf(stderr, "%zu streams (%zu triggered by a cinematic_object), %zu movies, %zu instances (%zu player), %zu with fix matrices, "
+                     "%zu lights, %zu subtitle entries\n", cutsceneInventory.streamCount, cutsceneInventory.triggered, cutsceneInventory.movieCount, cutsceneInventory.instances, cutsceneInventory.players,
+                     cutsceneInventory.fixInstances, cutsceneInventory.lights, cutsceneInventory.subtitles);
+        return 0;
     }
     if (pos.size() < 3) return usage();
     const std::string& cmd = pos[0];

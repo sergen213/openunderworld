@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <set>
 
 #include <gtest/gtest.h>
@@ -13,6 +15,7 @@
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
 #include "cine/Cine.hpp"
+#include "cine/Inventory.hpp"
 #include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
 
@@ -710,4 +713,32 @@ TEST(CineReal, VideoCallStreamsCarryScreenAndPartners) {
         ASSERT_TRUE(objects.contains("co_zip_laptop"));
         for (const auto partner : cine::videoSources("co_zip_laptop")) EXPECT_TRUE(objects.contains(std::string(partner))) << partner;
     }
+}
+
+// The cutscene inventory (docs/formats/cinematics/): the streams the units' cinematic tables list are exactly the 53, the
+// totals hold, and the TSVs in the docs are what `ou-asset cine-inventory <gameDir> --tsv docs/formats/cinematics` writes now.
+TEST(CineReal, InventoryMatchesTheDocs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const auto inventory = cine::inventory(gameDir());
+    EXPECT_EQ(inventory.streamCount, std::size(kStreams));
+    EXPECT_EQ(inventory.movieCount, 5u);       // Movies\*.bik, VIDEO.md
+    EXPECT_EQ(inventory.triggered, 52u);       // 310_hel_saved: no cinematic_object names it
+    EXPECT_EQ(inventory.instances, 469u);
+    EXPECT_EQ(inventory.players, 51u);         // 049_med_kraken_death and 330_hel_thralls have no Lara instance
+    EXPECT_EQ(inventory.fixInstances, 248u);   // CINEMATICS.md §4 "Instances"
+    EXPECT_EQ(inventory.lights, 306u);         // 6 per stream except 091, 242 (Lara alone)
+    EXPECT_EQ(inventory.subtitles, 3253u);
+    std::set<std::string> listed;
+    std::istringstream rows(inventory.streams);
+    std::string line;
+    std::getline(rows, line);
+    while (std::getline(rows, line))
+        if (line.rfind("Movies", 0) != 0) listed.insert(line.substr(0, line.find('\t')));
+    EXPECT_EQ(listed, std::set<std::string>(std::begin(kStreams), std::end(kStreams)));
+    const auto doc = [](const char* file) {
+        std::ifstream f(std::string(OU_SOURCE_DIR "/docs/formats/cinematics/") + file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    EXPECT_EQ(doc("inventory.tsv"), inventory.streams) << "regenerate: ou-asset cine-inventory <gameDir> --tsv docs/formats/cinematics";
+    EXPECT_EQ(doc("actors.tsv"), inventory.actors) << "regenerate: ou-asset cine-inventory <gameDir> --tsv docs/formats/cinematics";
 }

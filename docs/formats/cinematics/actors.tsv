@@ -1,0 +1,470 @@
+stream	index	intro	object	object_drm	model_ours	bones_stream	bones_model	fix_non_identity	lights	light_bones	vars	end_position	end_rotation	end_unit
+001_pro_corridor	0	4488	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-4424.0 5179.3 454.0	1.7098 -0.0621 -0.0182	1
+001_pro_corridor	1	4489	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-4366.6 5441.6 348.7	-1.0018 0.7306 2.7657	1
+001_pro_corridor	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-4337.4 5849.1 83.6	-0.0000 0.0000 1.5708	1
+001_pro_corridor	3	4486	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4358.6 5511.9 334.7	1.9058 -0.8392 0.4358	1
+001_pro_corridor	4	4487	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4454.0 5478.8 314.7	0.8049 -1.4397 0.1046	1
+001_pro_corridor	5	4491	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 -1871.7	-0.0000 0.0000 -0.0000	1
+001_pro_corridor	6	4490	co_ma_main_bedroom_rubble	pc-w\co_ma_main_bedroom_rubble.drm	skinned render model 12195, 1 meshes	21	21	0/21	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	1
+010_pro_surprise	0	4136	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4154.2 -335.4 629.3	1.7301 0.6686 1.3858	2
+010_pro_surprise	1	4135	co_wp_magazine	pc-w\co_wp_magazine.drm	skinned render model 11863, 2 meshes	8	8	1/8	0	-	0	-4632.5 -336.6 440.9	1.7298 -0.1777 -2.6701	2
+010_pro_surprise	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1411.7 821.9 -29.2	-0.0000 0.0000 -1.5708	2
+010_pro_surprise	3	4123	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-4014.2 -615.3 361.8	-0.0000 0.0000 -0.0000	2
+010_pro_surprise	4	4130	co_white_flash	pc-w\co_white_flash.drm	skinned render model 11857, 1 meshes	1	1	0/1	0	-	0	-4136.5 -163.9 -1850.9	1.5708 -0.9550 1.5708	2
+010_pro_surprise	5	4104	co_candle	pc-w\co_candle.drm	skinned render model 11834, 1 meshes	3	3	0/3	0	-	0	-1064.8 -852.8 147.3	-0.0000 0.0000 -0.0000	2
+010_pro_surprise	6	4134	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	75/118	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	2
+010_pro_surprise	7	4131	winston	pc-w\winston.drm	skinned render model 11433, 6 meshes	94	139	49/94	0	-	0	-4430.8 -790.2 208.2	-0.0000 0.0000 -0.0000	2
+030_med_yacht	0	1805	co_alister	pc-w\co_alister.drm	skinned render model 8103, 5 meshes	93	126	50/93	0	-	0	-18699.1 -2441.2 26532.9	-0.0000 0.0000 -0.0000	3
+030_med_yacht	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-21416.5 -9127.4 1543.2	-0.0000 0.0000 1.8299	3
+030_med_yacht	2	1817	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-19338.5 -8770.4 2012.2	1.4216 0.0966 -0.4423	3
+030_med_yacht	3	1818	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-19340.4 -8872.2 1987.4	1.9178 -0.3362 0.7382	3
+030_med_yacht	4	1820	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-19291.9 -8799.3 2038.9	-1.2756 -0.7012 -3.1256	3
+030_med_yacht	5	1816	co_zip_laptop	pc-w\co_zip_laptop.drm	skinned render model 8139, 1 meshes	1	1	0/1	0	-	0	-20225.6 -9241.1 2049.8	-0.0000 0.0000 -2.8471	3
+030_med_yacht	6	1819	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-19876.6 -8432.0 2196.1	-0.0000 0.0000 -0.0000	3
+030_med_yacht	7	1825	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	75/118	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	3
+030_med_yacht	8	1824	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	-21276.6 -9094.0 1466.2	-0.0000 0.0000 0.2618	3
+030_med_yacht	9	1815	co_laptop_blank	pc-w\co_laptop_blank.drm	skinned render model 8133, 1 meshes	1	1	0/1	0	-	0	-20225.6 -9241.1 2049.8	-0.0000 0.0000 -2.8471	3
+030_med_yacht	10	1806	co_lara_backpack	pc-w\co_lara_backpack.drm	skinned render model 8129, 1 meshes	11	11	10/11	0	-	0	-19285.4 -8858.3 1970.8	-3.0758 -0.1723 -0.8873	3
+040_med_ruin	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1116.1 -573.8 0.0	-0.0000 0.0000 -0.6611	38
+040_med_ruin	1	701	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	239.3 -2991.2 324.7	2.6982 0.9979 0.0215	38
+040_med_ruin	2	699	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	266.4 -3270.4 480.8	-0.0000 0.0000 -0.0000	38
+040_med_ruin	3	697	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	310.4 -2946.3 283.0	-1.7619 -0.8724 3.0346	38
+040_med_ruin	4	698	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	222.3 -2877.8 288.6	-1.5419 -0.8552 3.0915	38
+045_med_kraken	0	389	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	42.2 931.2 2342.7	3.0996 -1.4675 1.3950	4
+045_med_kraken	1	390	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-63.9 947.9 2334.0	-1.1999 -1.2673 -2.5881	4
+045_med_kraken	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-132.0 1520.2 2054.7	0.0000 0.0000 1.5708	4
+045_med_kraken	3	393	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	4.4 881.0 2359.5	-0.8848 1.0536 2.4931	4
+045_med_kraken	4	397	co_kraken_tentacle	pc-w\co_kraken_tentacle.drm	skinned render model 4847, 2 meshes	59	59	0/59	0	-	0	-218.0 -605.5 -9280.3	-0.0000 0.0000 -0.0000	4
+045_med_kraken	5	391	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-55.5 971.3 2069.9	-0.0000 0.0000 -0.0000	4
+045_med_kraken	6	88	co_kraken_floor	pc-w\co_kraken_floor.drm	skinned render model 4813, 1 meshes	7	7	0/7	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	0	31	ms_ani_tentacle_door	pc-w\ms_ani_tentacle_door.drm	skinned render model 4975, 2 meshes	59	59	0/59	0	-	0	-4731.6 -11292.3 -4814.5	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	1	33	ms_ani_kraken_body	pc-w\ms_ani_kraken_body.drm	skinned render model 4923, 5 meshes	171	171	169/171	0	-	0	192.1 -11492.8 -4704.6	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	2	497	ms_ani_tombdoor	pc-w\ms_ani_tombdoor.drm	skinned render model 5136, 1 meshes	3	3	0/3	0	-	0	-17.5 -15986.1 -2182.5	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	3	397	co_kraken_tentacle	pc-w\co_kraken_tentacle.drm	skinned render model 4847, 2 meshes	59	59	0/59	0	-	0	-946.5 -10125.1 -10613.8	-0.0000 0.0000 -3.0065	4
+049_med_kraken_death	4	398	co_kraken_tentacle	pc-w\co_kraken_tentacle.drm	skinned render model 4847, 2 meshes	59	59	0/59	0	-	0	1128.0 -10185.9 -7692.7	-0.0000 0.0000 2.9232	4
+049_med_kraken_death	5	27	ms_ani_sunsphere_plat	pc-w\ms_ani_sunsphere_plat.drm	skinned render model 4961, 1 meshes	33	33	20/33	0	-	0	-3.4 -11379.5 2756.7	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	6	388	co_kraken_death	pc-w\co_kraken_death.drm	effect proxy (draws nothing)	12	12	0/12	0	-	0	0.0 -10107.0 -2980.8	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	7	396	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 -7226.1 -12618.5	-0.0000 0.0000 -0.0000	4
+049_med_kraken_death	8	391	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	0.0 -7226.1 0.0	-0.0000 0.0000 -0.0000	4
+050_med_thor	0	180	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	3.3 -14602.1 2959.4	-1.6323 -0.0000 -0.0000	5
+050_med_thor	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1547.6 -14317.6 2531.4	-0.0000 -0.0000 -3.1416	5
+050_med_thor	2	176	co_gauntletleft	pc-w\co_gauntletleft.drm	skinned render model 4104, 2 meshes	54	54	0/54	0	-	0	3.3 -14602.1 2959.4	-1.6323 -0.0000 -0.0000	5
+050_med_thor	3	177	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	124.6 -12751.8 2818.3	1.9286 -1.2226 0.3079	5
+050_med_thor	4	178	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	19.9 -12772.4 2816.9	-0.9942 -1.5614 -2.6290	5
+050_med_thor	5	181	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	110.8 -12810.9 2834.9	-1.2691 0.7544 2.9947	5
+050_med_thor	6	179	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 -11696.4 3793.1	-0.0000 0.0000 -0.0000	5
+050_med_thor	7	182	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 -11696.4 4314.0	-0.0000 0.0000 -0.0000	5
+051_med_thor2	0	174	co_soldiersatchel	pc-w\co_soldiersatchel.drm	skinned render model 4097, 1 meshes	2	2	0/2	0	-	0	-321.0 -8056.9 -1989.5	-0.0000 -0.0000 -0.6178	5
+051_med_thor2	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1442.2 -15347.5 2597.5	-0.0000 -0.0000 -3.1416	5
+051_med_thor2	2	176	co_gauntletleft	pc-w\co_gauntletleft.drm	skinned render model 4104, 2 meshes	54	54	0/54	0	-	0	3.3 -14602.1 2959.4	-1.6323 -0.0000 -0.0000	5
+051_med_thor2	3	180	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	3.3 -14602.1 2054.0	-1.6323 -0.0000 -0.0000	5
+051_med_thor2	4	167	co_cine051_rubble	pc-w\co_cine051_rubble.drm	skinned render model 4053, 1 meshes	30	30	0/30	0	-	0	0.0 -5777.8 2598.8	-0.0000 0.0000 -0.0000	5
+051_med_thor2	5	177	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	25.6 -14617.6 2894.7	3.0032 0.0192 1.4943	5
+051_med_thor2	6	178	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	28.7 -14778.2 2751.4	1.3699 0.8199 1.7138	5
+051_med_thor2	7	181	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-24.1 -14695.9 2778.6	0.6969 -1.5350 -0.8219	5
+051_med_thor2	8	182	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 -11322.3 3925.6	-0.0000 0.0000 -0.0000	5
+051_med_thor2	9	179	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	7.0 -14583.8 2878.9	-0.0000 0.0000 -0.0000	5
+051_med_thor2	10	168	co_detonator	pc-w\co_detonator.drm	skinned render model 4059, 1 meshes	2	2	0/2	0	-	0	-435.3 -3500.6 2923.7	0.4269 -0.2033 -1.3579	5
+051_med_thor2	11	173	co_divercaptain	pc-w\co_divercaptain.drm	skinned render model 4086, 3 meshes	114	114	107/114	0	-	0	1078.4 -10697.2 -3144.4	-0.0000 0.0000 1.5416	5
+051_med_thor2	12	162	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	827.0 0.0 0.0	-0.0000 0.0000 -0.0000	5
+051_med_thor2	13	169	co_diver	pc-w\co_diver.drm	skinned render model 4065, 2 meshes	62	62	51/62	0	-	0	737.1 -11518.7 -2399.0	-0.0000 0.0000 1.3901	5
+051_med_thor2	14	163	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	-509.5 -10224.1 -2232.9	-0.0028 -0.0838 1.7245	5
+051_med_thor2	15	171	co_diver	pc-w\co_diver.drm	skinned render model 4065, 2 meshes	62	62	51/62	0	-	0	-2324.7 -12007.6 -2400.6	0.0000 0.0000 0.2913	5
+051_med_thor2	16	170	co_diver	pc-w\co_diver.drm	skinned render model 4065, 2 meshes	62	62	51/62	0	-	0	2437.8 -11667.3 -2400.2	-0.0000 0.0000 1.7205	5
+051_med_thor2	17	172	co_diver	pc-w\co_diver.drm	skinned render model 4065, 2 meshes	62	62	51/62	0	-	0	-1375.8 -11387.5 -2383.7	-0.0001 -0.0043 -0.0186	5
+051_med_thor2	18	165	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	-487.9 -10678.6 -2164.4	-0.0281 -0.0544 1.7645	5
+051_med_thor2	19	166	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	330.4 -10608.7 -2153.0	-0.1863 0.0683 1.4939	5
+051_med_thor2	20	164	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	409.6 -10868.6 -2317.6	-0.1027 0.0489 1.4308	5
+052_med_shipapproach	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-17038.2 -24577.2 10406.0	0.0000 0.0000 0.4733	6
+052_med_shipapproach	1	1787	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-28147.2 -4955.7 2164.9	-1.8095 0.9823 -1.5256	6
+052_med_shipapproach	2	1788	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-28041.5 -4916.8 2166.2	-0.7196 1.3824 -2.5600	6
+052_med_shipapproach	3	1791	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-28135.1 -4903.2 2203.0	1.3698 -0.6224 -0.1880	6
+052_med_shipapproach	4	1790	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-19867.6 -8917.2 2450.4	-0.0000 0.0000 -0.0000	6
+052_med_shipapproach	5	1792	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-19867.6 -9489.6 -7252.4	-0.0000 0.0000 -0.0000	6
+052_med_shipapproach	6	1793	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	-27747.9 -5705.3 1468.9	-0.0000 0.0000 -1.0974	6
+052_med_shipapproach	7	1782	co_divercaptain	pc-w\co_divercaptain.drm	skinned render model 4086, 3 meshes	114	114	107/114	0	-	0	-22231.5 23942.5 27197.3	-0.0000 0.0000 -1.4556	6
+052_med_shipapproach	8	1783	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	-20505.2 21959.7 27737.6	1.0455 0.9197 1.5557	6
+055_med_merc	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	2741.7 -17414.9 15.5	-0.0000 0.0000 -0.0000	47
+055_med_merc	1	1455	co_divercaptain	pc-w\co_divercaptain.drm	skinned render model 4086, 3 meshes	114	114	107/114	0	-	0	-3281.1 -17670.4 73.8	1.5627 -0.4436 -3.0229	47
+055_med_merc	2	1459	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-3086.9 -9746.0 240.8	-3.1070 1.2369 -1.3688	47
+055_med_merc	3	1458	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2977.3 -9727.5 236.7	-1.4008 1.4370 -2.6563	47
+055_med_merc	4	1461	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-3073.6 -9695.1 250.7	1.4187 -0.8069 0.1269	47
+055_med_merc	5	1462	wp_akrifle	pc-w\wp_akrifle.drm	skinned render model 4043, 1 meshes	3	3	2/3	0	-	0	-3325.5 -17972.6 101.0	-1.7138 -0.6478 -0.2779	47
+055_med_merc	6	1460	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 -17261.7 963.9	-0.0000 0.0000 -0.0000	47
+055_med_merc	7	1463	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	47
+055_med_merc	8	1457	co_ship_door	pc-w\co_ship_door.drm	skinned render model 7461, 1 meshes	4	4	0/4	0	-	0	-2899.0 -14533.9 18.5	-0.0000 0.0000 -0.0000	47
+055_med_merc	9	1456	co_ship_door	pc-w\co_ship_door.drm	skinned render model 7461, 1 meshes	4	4	0/4	0	-	0	3833.5 -17065.9 31.0	-0.0000 0.0000 1.5708	47
+060_med_natla	0	1366	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	-1260.9 747.9 1978.1	-1.6418 0.7797 -1.2584	44
+060_med_natla	1	1373	co_natla_cage	pc-w\co_natla_cage.drm	skinned render model 7146, 1 meshes	26	26	18/26	0	-	0	0.5 -2452.1 179.9	-0.0000 0.0000 -0.0000	44
+060_med_natla	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1653.5 -5026.5 217.1	-0.0000 0.0000 2.2427	44
+060_med_natla	3	1289	co_amanda	pc-w\co_amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	-1770.1 -3250.3 1699.6	-0.0000 0.0000 2.2427	44
+060_med_natla	4	1370	co_mirror_rig	pc-w\co_mirror_rig.drm	skinned render model 7102, 1 meshes	7	7	0/7	0	-	0	-328.8 -2842.9 461.2	-0.0000 0.0000 2.1879	44
+060_med_natla	5	1369	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-2611.6 -2922.4 386.4	1.6656 -0.3598 0.0457	44
+060_med_natla	6	1371	co_test_tube	pc-w\co_test_tube.drm	skinned render model 7107, 1 meshes	1	1	0/1	0	-	0	-444.7 -2768.6 9469.3	-0.0000 0.0000 2.1991	44
+060_med_natla	7	1372	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	2889.7 -2826.0 9927.7	0.1281 0.6403 -0.9663	44
+060_med_natla	8	1365	co_copter	pc-w\co_copter.drm	skinned render model 6106, 1 meshes	14	14	0/14	0	-	0	5298.8 -2931.9 13633.4	-0.8780 0.1613 -0.9291	44
+070_med_dive	0	1019	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	-21660.2 -9065.2 1526.1	-0.0000 0.0000 0.2618	41
+070_med_dive	1	1004	amanda	pc-w\amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	3081.4 -2634.3 11755.7	-0.0132 0.0302 0.5903	41
+070_med_dive	2	1018	co_sinking_ship	pc-w\co_sinking_ship.drm	skinned render model 6137, 2 meshes	2	2	0/2	0	-	0	0.0 -0.0 -20260.9	1.5708 0.0000 -0.0000	41
+070_med_dive	3	1015	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	-19160.7 -7977.3 2055.6	-1.7290 0.8427 0.3082	41
+070_med_dive	4	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-16540.7 -6754.4 1521.8	0.0000 -0.0000 -1.4576	41
+070_med_dive	5	1012	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-19131.9 -8101.5 2070.5	-1.5281 0.1516 -2.6505	41
+070_med_dive	6	1013	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-19129.0 -7986.5 2082.0	-1.7801 -0.0552 2.9868	41
+070_med_dive	7	1016	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-19171.8 -8075.0 2106.2	1.5650 0.6001 -0.0330	41
+070_med_dive	8	1017	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	1416.5 -7323.9 10603.1	-0.0000 0.0000 -0.0000	41
+070_med_dive	9	1014	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-19981.5 -9412.9 3870.5	-0.0000 0.0000 -0.0000	41
+070_med_dive	10	1007	co_copter	pc-w\co_copter.drm	skinned render model 6106, 1 meshes	14	14	0/14	0	-	0	-14217.3 -143026.6 6604.9	0.2177 -0.0182 -3.1129	41
+080_tha_yacht	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-36520.2 -17862.5 87.1	0.0000 0.0000 2.3568	9
+080_tha_yacht	1	3931	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	-36432.7 -16567.0 -210.1	0.0000 0.0000 0.7824	9
+080_tha_yacht	2	3926	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-35385.6 -15113.0 375.1	-1.8287 -0.9547 2.7808	9
+080_tha_yacht	3	3927	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-35467.5 -15043.9 350.6	-1.5918 -0.7278 -2.6676	9
+080_tha_yacht	4	3929	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-35446.2 -15139.9 376.4	0.2234 0.9437 1.5288	9
+080_tha_yacht	5	3921	co_alister	pc-w\co_alister.drm	skinned render model 8103, 5 meshes	93	126	50/93	0	-	0	-14302.5 8237.8 1654.1	-0.0000 0.0000 -0.0000	9
+080_tha_yacht	6	3925	co_zip_laptop	pc-w\co_zip_laptop.drm	skinned render model 8139, 1 meshes	1	1	0/1	0	-	0	-35668.7 -15106.1 234.3	-0.0000 0.0000 1.5488	9
+080_tha_yacht	7	3928	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-34057.0 -13839.3 853.0	-0.0000 0.0000 -0.0000	9
+080_tha_yacht	8	3930	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-34321.6 -14830.8 -1144.9	-0.0000 0.0000 -0.0000	9
+080_tha_yacht	9	3923	co_book_with_page	pc-w\co_book_with_page.drm	skinned render model 11312, 1 meshes	5	5	3/5	0	-	0	-14187.9 1926.9 2117.1	-1.7918 0.2376 -2.1638	9
+080_tha_yacht	10	3932	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	74/118	0	-	0	-60.8 197.0 21.3	-0.0000 0.0000 -0.0000	9
+090_tha_ruins	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-19261.4 32822.8 6134.7	-0.0000 0.0000 1.5708	10
+090_tha_ruins	1	2939	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20313.9 36098.0 6423.9	2.9833 1.2535 -1.2906	10
+090_tha_ruins	2	2940	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20211.6 36076.6 6411.2	1.8635 1.1163 -0.3200	10
+090_tha_ruins	3	2942	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-20278.6 36146.8 6438.0	1.0205 -1.0956 -0.5053	10
+090_tha_ruins	4	2941	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-20304.9 35671.2 6319.3	-0.0000 0.0000 -1.6586	10
+091_tha_naga	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	56/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	10
+092_tha_arch	0	2490	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	204.0 -3259.7 -4905.1	-1.1551 1.0208 2.8473	53
+092_tha_arch	1	2489	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	145.0 -3290.3 -4883.1	-0.0000 0.0000 -0.0000	53
+092_tha_arch	2	2488	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	127.4 -3197.2 -4923.5	-1.3279 -1.2757 -2.7681	53
+092_tha_arch	3	2487	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	231.9 -3203.8 -4921.7	2.3267 -1.3817 0.7401	53
+092_tha_arch	4	2491	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	1014.1 -3138.1 -4072.9	0.2208 0.0988 -0.8752	53
+092_tha_arch	5	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	93.3 -1881.3 -5206.7	0.0000 0.0000 1.5708	53
+095_tha_powerup	0	2628	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	-20213.3 54401.3 -8558.4	-0.2935 1.0387 1.5042	12
+095_tha_powerup	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-20288.7 54210.9 -8810.4	-0.0000 0.0000 -0.0000	12
+095_tha_powerup	2	2635	co_thordoor	pc-w\co_thordoor.drm	skinned render model 9789, 1 meshes	3	3	0/3	0	-	0	-20257.0 53937.0 -8803.9	-0.0000 0.0000 -3.1416	12
+095_tha_powerup	3	2634	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-19958.8 53164.0 -9154.9	-0.0000 0.0000 -0.0000	12
+095_tha_powerup	4	2632	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-20070.3 54678.5 -8545.7	-0.0000 0.0000 -0.0000	12
+100_tha_thor	0	2633	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-20153.7 38589.7 -8553.8	-1.0343 1.0887 2.7111	12
+100_tha_thor	1	2629	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20119.0 38640.0 -8569.8	-2.8581 -1.4594 1.7632	12
+100_tha_thor	2	2630	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20226.5 38655.6 -8571.8	-1.3116 -1.3012 -2.8702	12
+100_tha_thor	3	2631	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-20179.6 38613.3 -8587.3	-0.0000 0.0000 -0.0000	12
+100_tha_thor	4	2634	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-20394.3 41799.3 -7760.6	-0.0000 0.0000 -0.0000	12
+100_tha_thor	5	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-18773.3 38303.3 -8856.1	-0.0000 -0.0000 -3.1416	12
+105_tha_powerdown	0	2628	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	-20230.9 31595.6 -8407.6	-0.8486 0.4581 -3.0016	12
+105_tha_powerdown	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-20178.2 32601.1 -8812.1	0.0000 0.0000 1.5708	12
+105_tha_powerdown	2	2632	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-20240.9 31541.9 -8663.1	-0.0000 0.0000 -0.0000	12
+105_tha_powerdown	3	2629	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20180.7 31564.3 -8526.5	-1.7864 -1.5068 2.9006	12
+105_tha_powerdown	4	2630	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-20287.7 31583.4 -8529.4	-1.3966 -1.2475 -2.8446	12
+105_tha_powerdown	5	2633	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-20218.4 31515.8 -8505.2	-0.9585 1.0732 2.5844	12
+105_tha_powerdown	6	2634	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-19248.8 33790.9 -6612.5	-0.0000 0.0000 -0.0000	12
+105_tha_powerdown	7	2635	co_thordoor	pc-w\co_thordoor.drm	skinned render model 9789, 1 meshes	3	3	0/3	0	-	0	-20376.2 31970.8 -8842.5	-0.0000 0.0000 -3.1416	12
+110_tha_yachtexit	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-45676.3 -52688.5 502.4	-0.0000 0.0000 2.8617	9
+110_tha_yachtexit	1	3921	co_alister	pc-w\co_alister.drm	skinned render model 8103, 5 meshes	93	126	50/93	0	-	0	-14243.6 7933.4 1638.9	-0.0000 0.0000 -0.0000	9
+110_tha_yachtexit	2	3928	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-36468.1 -14238.1 1305.9	-0.0000 0.0000 -0.0000	9
+110_tha_yachtexit	3	3924	co_laptop_blank	pc-w\co_laptop_blank.drm	skinned render model 8133, 1 meshes	1	1	0/1	0	-	0	-46696.8 -52036.8 -8690.5	-0.0080 -0.0093 1.1677	9
+110_tha_yachtexit	4	3932	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	75/118	0	-	0	-16244.3 3877.1 1791.4	0.0000 0.0000 -0.0000	9
+110_tha_yachtexit	5	3926	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-46301.6 -52131.1 678.3	-1.7612 -0.9219 -1.9718	9
+110_tha_yachtexit	6	3927	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-46408.0 -52085.6 694.9	-0.7505 -0.9863 -1.2033	9
+110_tha_yachtexit	7	3929	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-46333.2 -52150.5 713.3	-1.2329 1.1558 2.8781	9
+110_tha_yachtexit	8	3931	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	-46078.4 -51272.8 -34.7	-0.0226 0.0065 1.2910	9
+110_tha_yachtexit	9	3925	co_zip_laptop	pc-w\co_zip_laptop.drm	skinned render model 8139, 1 meshes	1	1	0/1	0	-	0	-46672.5 -52009.9 657.3	-0.0076 -0.0084 1.1677	9
+120_man_vault	0	4334	winston	pc-w\winston.drm	skinned render model 11433, 6 meshes	94	139	49/94	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	62
+120_man_vault	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-2704.7 -4321.0 -7.3	0.0000 0.0000 0.0000	62
+120_man_vault	2	4333	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	62
+120_man_vault	3	4322	co_flashlight	pc-w\co_flashlight.drm	skinned render model 11781, 1 meshes	1	1	0/1	0	-	0	-303.3 -7487.4 -1284.0	-1.3822 0.6663 -1.2006	62
+120_man_vault	4	4321	co_flashlight	pc-w\co_flashlight.drm	skinned render model 11781, 1 meshes	1	1	0/1	0	-	0	-679.1 -7557.4 -1061.2	-0.2670 0.5761 -1.6339	62
+120_man_vault	5	4317	alister	pc-w\alister.drm	skinned render model 11429, 5 meshes	93	137	50/93	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	62
+120_man_vault	6	4328	co_sarcophagus	pc-w\co_sarcophagus.drm	skinned render model 11793, 1 meshes	3	3	3/3	0	-	0	167.9 -8116.4 -1552.2	3.1416 -1.5640 3.1416	62
+120_man_vault	7	4320	co_crypt_door	pc-w\co_crypt_door.drm	skinned render model 11773, 1 meshes	3	3	0/3	0	-	0	-2272.6 -6582.5 0.0	-0.0000 0.0000 -0.0000	62
+120_man_vault	8	4326	co_locker	pc-w\co_locker.drm	skinned render model 11786, 1 meshes	2	2	0/2	0	-	0	-681.0 -7591.5 -1267.8	0.0288 -0.0480 0.7149	62
+120_man_vault	9	4325	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 -6387.4 1159.8	-0.0000 0.0000 -0.0000	62
+120_man_vault	10	4335	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	74/118	0	-	0	-894.5 -7391.4 -1386.8	-0.0664 -0.0218 0.5952	62
+120_man_vault	11	4329	co_sarcophagus	pc-w\co_sarcophagus.drm	skinned render model 11793, 1 meshes	3	3	3/3	0	-	0	-812.2 -8875.2 -1552.2	1.5708 0.0000 1.5776	62
+120_man_vault	12	4330	co_sarcophagus	pc-w\co_sarcophagus.drm	skinned render model 11793, 1 meshes	3	3	3/3	0	-	0	525.0 -8875.2 -1552.2	1.5708 0.0000 1.5776	62
+120_man_vault	13	4331	co_sarcophagus	pc-w\co_sarcophagus.drm	skinned render model 11793, 1 meshes	3	3	3/3	0	-	0	525.0 -6951.5 -1552.2	-1.5708 0.0000 -1.5776	62
+120_man_vault	14	4332	co_sarcophagus	pc-w\co_sarcophagus.drm	skinned render model 11793, 1 meshes	3	3	3/3	0	-	0	-812.2 -6951.5 -1552.2	-1.5708 0.0000 -1.5776	62
+130_man_study	0	4658	co_gauntletright	pc-w\co_gauntletright.drm	skinned render model 4319, 2 meshes	54	54	0/54	0	-	0	-27816.3 1988.1 -1456.8	-0.0000 0.0000 2.9266	14
+130_man_study	1	4662	co_gauntlet_pendent_right	pc-w\co_gauntlet_pendent_right.drm	skinned render model 12558, 1 meshes	17	17	17/17	0	-	0	-28005.1 1982.5 -1366.3	-1.7541 -1.0479 -0.9813	14
+130_man_study	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-29719.4 590.7 -1732.1	0.0000 0.0000 1.5708	14
+130_man_study	3	4659	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-28102.6 2023.6 -1449.5	1.6114 0.7366 0.0809	14
+130_man_study	4	4660	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-28065.3 1931.6 -1450.5	1.5535 0.0558 0.0746	14
+130_man_study	5	4663	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-28036.1 2024.5 -1427.3	-1.1338 -0.8894 -2.7752	14
+130_man_study	6	4657	co_file_folder	pc-w\co_file_folder.drm	skinned render model 12549, 1 meshes	4	4	0/4	0	-	0	-27886.0 1871.4 -1465.8	-1.5721 0.0295 1.5719	14
+130_man_study	7	4664	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-27958.8 2430.8 146.7	-0.0000 0.0000 -0.0000	14
+130_man_study	8	4661	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-27985.9 2043.5 -1036.3	-0.0000 0.0000 -0.0000	14
+130_man_study	9	4665	co_cassette_player	pc-w\co_cassette_player.drm	skinned render model 12563, 1 meshes	4	4	0/4	0	-	0	-27822.2 2090.3 -1467.4	-0.0000 0.0000 1.5708	14
+145_man_powerdown	0	4662	co_gauntlet_pendent_right	pc-w\co_gauntlet_pendent_right.drm	skinned render model 12558, 1 meshes	17	17	17/17	0	-	0	-28982.1 -3438.2 691.7	2.3263 0.3392 -2.6893	14
+145_man_powerdown	1	4661	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-29183.6 -3866.5 1171.6	-0.0000 0.0000 -0.0000	14
+145_man_powerdown	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-28854.4 -3106.4 294.5	0.0000 0.0000 1.1381	14
+145_man_powerdown	3	4664	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-29129.9 -5135.8 -368.5	-0.0000 0.0000 -0.0000	14
+150_man_pinned	0	4136	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-3155.9 352.1 10.0	-2.9739 -0.1121 2.5034	2
+150_man_pinned	1	4135	co_wp_magazine	pc-w\co_wp_magazine.drm	skinned render model 11863, 2 meshes	8	8	1/8	0	-	0	-3218.2 325.6 7.1	1.5303 0.6630 0.1777	2
+150_man_pinned	2	4120	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2809.0 -2553.0 255.8	1.4217 0.1364 0.5477	2
+150_man_pinned	3	4121	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2754.6 -2663.4 261.9	1.6505 0.2362 0.2362	2
+150_man_pinned	4	4123	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-4014.2 -615.3 361.8	-0.0000 0.0000 -0.0000	2
+150_man_pinned	5	4127	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-1885.2 -585.2 -1676.4	-0.0000 0.0000 -0.0000	2
+150_man_pinned	6	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1411.7 821.9 0.0	-0.0000 0.0000 -1.5708	2
+150_man_pinned	7	4104	co_candle	pc-w\co_candle.drm	skinned render model 11834, 1 meshes	3	3	0/3	0	-	0	-1064.8 -852.8 147.3	-0.0000 0.0000 -0.0000	2
+150_man_pinned	8	4134	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	75/118	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	2
+150_man_pinned	9	4131	winston	pc-w\winston.drm	skinned render model 11433, 6 meshes	94	139	50/94	0	-	0	-1374.6 821.9 -31.1	-0.0000 0.0000 3.1416	2
+160_man_shot	0	4120	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-393.4 -5687.8 12.3	3.0721 0.0024 1.0689	2
+160_man_shot	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1467.5 -6672.1 -41.4	-0.0000 -0.0000 -3.1416	2
+160_man_shot	2	4121	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2.9 -5224.2 3.8	-3.0548 0.0243 0.8317	2
+160_man_shot	3	4126	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	1735.3 -2523.3 44.0	1.4249 -0.6300 -0.3058	2
+160_man_shot	4	4127	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	1232.8 -5863.4 -2051.8	-0.0000 0.0000 -0.0000	2
+160_man_shot	5	4124	co_mirror_rig	pc-w\co_mirror_rig.drm	skinned render model 7102, 1 meshes	7	7	0/7	0	-	0	1191.8 -4415.0 662.1	-0.0000 0.0000 -3.1416	2
+160_man_shot	6	4105	alister	pc-w\alister.drm	skinned render model 11429, 5 meshes	93	137	50/93	0	-	0	0.0 0.0 -41.4	-0.0000 0.0000 -0.0000	2
+160_man_shot	7	4123	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	997.9 -5794.8 672.3	-0.0000 0.0000 -0.0000	2
+160_man_shot	8	4111	co_crypt_door	pc-w\co_crypt_door.drm	skinned render model 11773, 1 meshes	3	3	0/3	0	-	0	-2272.6 -6582.5 0.0	-0.0000 0.0000 -0.0000	2
+160_man_shot	9	4125	co_cine160_mirror	pc-w\co_cine160_mirror.drm	skinned render model 11851, 1 meshes	3	3	0/3	0	-	0	1191.8 -4415.0 0.0	-0.0000 0.0000 -3.1416	2
+160_man_shot	10	4113	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	57.3 4858.2 2763.0	-1.6881 0.6168 -1.1842	2
+160_man_shot	11	4112	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-24.4 4784.7 2769.3	-1.7158 0.9583 -1.3185	2
+160_man_shot	12	4110	co_manor_main_hall_techroom_doors	pc-w\co_manor_main_hall_techroom_doors.drm	skinned render model 11841, 1 meshes	3	3	0/3	0	-	0	-47.5 -4467.8 -34.0	-0.0000 0.0000 -0.0000	2
+160_man_shot	13	4114	co_doppelganger	pc-w\co_doppelganger.drm	skinned render model 7067, 6 meshes	116	154	58/116	0	-	0	0.0 0.0 -41.4	-0.0000 0.0000 -0.0000	2
+170_man_exit	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1498.7 -8430.1 -31.6	0.0000 -0.0000 -0.0458	15
+170_man_exit	1	4073	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	3115.6 -12315.8 250.5	-1.3101 1.0833 2.7360	15
+170_man_exit	2	4074	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	3213.5 -12272.8 245.8	-2.2139 1.3776 -2.3019	15
+170_man_exit	3	4076	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	3117.9 -12260.4 276.0	1.3522 -0.4252 -0.1130	15
+170_man_exit	4	4078	winston	pc-w\winston.drm	skinned render model 11433, 6 meshes	94	139	49/94	0	-	0	1560.0 -8383.9 -21.9	-0.0000 0.0000 -1.6166	15
+170_man_exit	5	4075	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	2059.8 -8290.7 0.0	-0.0000 0.0000 -0.0000	15
+170_man_exit	6	4072	co_doppelganger	pc-w\co_doppelganger.drm	skinned render model 7067, 6 meshes	116	154	58/116	0	-	0	3307.7 -1207.5 0.0	-0.0000 0.0000 -0.0000	15
+170_man_exit	7	4069	alister	pc-w\alister.drm	skinned render model 11429, 5 meshes	93	137	50/93	0	-	0	1498.7 -8430.1 -31.6	-0.0000 0.0000 -1.6166	15
+170_man_exit	8	4079	zip	pc-w\zip.drm	skinned render model 8161, 4 meshes	118	118	75/118	0	-	0	1498.7 -8430.1 -24.0	-0.0000 0.0000 -1.6166	15
+180_mex_intro	0	6672	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	37054.2 -52177.2 1741.9	1.1313 -0.5283 0.4611	16
+180_mex_intro	1	6671	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	37088.2 -52075.2 1728.4	1.6900 -0.0905 1.1319	16
+180_mex_intro	2	6674	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	37126.5 -52114.9 1764.8	-1.3703 -0.3592 3.1373	16
+180_mex_intro	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	16
+180_mex_intro	4	5482	motorcycle	pc-w\motorcycle.drm	skinned render model 13639, 1 meshes	19	19	15/19	0	-	0	37147.2 -52141.4 1472.6	-1.5708 0.2866 0.5528	16
+180_mex_intro	5	6673	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	36959.6 -51753.4 1563.6	-0.0000 0.0000 -0.0000	16
+180_mex_intro	6	6675	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	15348.2 -47047.2 -524.4	-0.0000 0.0000 -0.0000	16
+185_mex_calendar	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-16483.9 10831.8 3551.8	-0.0000 0.0000 1.4778	17
+185_mex_calendar	1	6392	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-13650.3 9087.8 3836.0	1.6584 0.0612 0.0865	17
+185_mex_calendar	2	6397	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-13597.6 9063.5 3855.8	-1.2360 -0.6733 -2.8954	17
+185_mex_calendar	3	6393	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-13645.6 8978.5 3836.7	1.4997 -0.1195 -0.0210	17
+185_mex_calendar	4	6395	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-17014.1 11166.8 3582.0	-0.0000 0.0000 -0.0000	17
+186_mex_calendar_mirror	0	6395	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	4937.4 9976.9 3816.2	-0.0000 0.0000 -0.0000	17
+186_mex_calendar_mirror	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	6586.4 10816.2 3551.8	-0.0000 0.0000 1.6650	17
+186_mex_calendar_mirror	2	6392	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	3750.4 8959.2 3836.8	-1.6419 -0.1165 3.1197	17
+186_mex_calendar_mirror	3	6393	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	3755.0 9068.6 3836.1	-1.4835 0.0642 -3.0541	17
+186_mex_calendar_mirror	4	6397	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	3695.3 8992.2 3855.5	1.3002 0.4121 0.1512	17
+186_mex_calendar_mirror	5	6398	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	6099.8 9545.0 4179.0	-0.0000 0.0000 -3.1416	17
+190_mex_mayan	0	6393	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4693.2 24353.7 -1851.4	-1.6516 -1.1906 3.1321	17
+190_mex_mayan	1	6397	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-4720.6 24323.6 -1855.5	-2.9321 -0.1143 0.1233	17
+190_mex_mayan	2	6395	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-4765.1 24275.9 -1434.4	-0.0000 0.0000 -0.0000	17
+190_mex_mayan	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-5107.6 24532.5 -2127.3	0.0709 0.0219 -1.7767	17
+190_mex_mayan	4	5464	ca_ani_temple_reveal	pc-w\ca_ani_temple_reveal.drm	skinned render model 13501, 3 meshes	97	97	40/97	0	-	0	-5069.9 12539.1 -2817.6	-0.0000 0.0000 -0.0000	17
+190_mex_mayan	5	6402	co_demo_spikewalls	pc-w\co_demo_spikewalls.drm	skinned render model 15772, 1 meshes	3	3	1/3	0	-	0	6041.9 15252.3 -2833.0	-0.0000 -1.1138 -0.0000	17
+190_mex_mayan	6	6403	co_motorcycle	pc-w\co_motorcycle.drm	skinned render model 13639, 1 meshes	19	19	15/19	0	-	0	-5109.5 24532.9 -2127.7	1.6368 -0.2080 -2.7158	17
+190_mex_mayan	7	6398	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-4765.1 24275.9 -13335.2	-0.0000 0.0000 -0.0000	17
+190_mex_mayan	8	5466	ca_ani_temple_reveal_templestatue	pc-w\ca_ani_temple_reveal_templestatue.drm	skinned render model 13533, 3 meshes	3	3	0/3	0	-	0	-5069.9 12539.1 -414.6	-0.0000 0.0000 -0.0000	17
+190_mex_mayan	9	6392	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4591.7 24349.4 -1860.1	1.6971 -1.3883 0.3843	17
+195_mex_lords	0	5843	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	6717.2 -33553.9 4715.0	-1.8211 0.9540 -2.8161	18
+195_mex_lords	1	5844	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	6811.0 -33503.6 4716.7	-1.7733 1.2978 -2.9657	18
+195_mex_lords	2	5846	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	6711.1 -33495.3 4732.5	1.4152 -0.4548 0.0448	18
+195_mex_lords	3	5845	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	6895.7 -33250.6 5274.3	-0.0000 0.0000 -0.0000	18
+195_mex_lords	4	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	8101.6 -32185.8 4431.1	-0.0000 0.0000 0.0000	18
+195_mex_lords	5	5851	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	7313.7 -33095.3 2992.0	-0.0000 0.0000 -0.0000	18
+198_mex_thralls	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-5281.4 -563.4 2841.3	0.0000 0.0000 -3.1416	20
+198_mex_thralls	1	5557	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-4227.3 -568.7 2840.8	-0.0000 0.0000 -0.0000	20
+198_mex_thralls	2	5555	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4373.3 -531.8 3129.6	2.2993 -1.3756 0.6422	20
+198_mex_thralls	3	5556	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4482.0 -533.2 3127.9	-1.9702 -1.4840 2.6857	20
+198_mex_thralls	4	5559	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-4496.0 -560.6 3114.6	3.0258 -0.2181 -0.0522	20
+200_mex_serpent	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-211.6 5078.1 -7852.6	0.0000 0.0000 -0.0000	19
+200_mex_serpent	1	5677	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2241.9 2713.4 -7565.4	-2.0638 -1.3651 2.6102	19
+200_mex_serpent	2	5678	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2133.4 2739.1 -7571.6	-1.5465 -1.3089 -2.9814	19
+200_mex_serpent	3	5680	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	2116.1 2650.4 -7514.7	2.0277 0.2156 0.4540	19
+200_mex_serpent	4	5679	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	2133.1 2680.5 -7576.0	-0.0000 0.0000 -0.0000	19
+200_mex_serpent	5	5682	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	2393.6 3682.4 -7793.8	-0.0000 0.0000 -0.0000	19
+210_mex_belt	0	5555	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2348.8 -79.0 283.4	1.6330 0.0785 0.0533	20
+210_mex_belt	1	5556	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2350.1 -190.0 283.0	1.5498 -0.0433 0.0098	20
+210_mex_belt	2	5559	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	2400.1 -107.8 307.2	-1.3453 -0.5683 -3.0697	20
+210_mex_belt	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	2790.2 -155.3 0.0	-0.0000 0.0000 3.0463	20
+210_mex_belt	4	5558	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	2374.8 -82.2 0.0	-0.0000 0.0000 -0.0000	20
+210_mex_belt	5	5553	co_thorbelt	pc-w\co_thorbelt.drm	skinned render model 14210, 2 meshes	59	59	0/59	0	-	0	2943.2 -148.9 427.4	-0.0000 0.0000 -1.5708	20
+210_mex_belt	6	5551	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	2368.9 -57.0 272.7	-0.9471 -0.1479 2.5581	20
+210_mex_belt	7	5552	co_gauntlet_pendent_right	pc-w\co_gauntlet_pendent_right.drm	skinned render model 12558, 1 meshes	17	17	17/17	0	-	0	2350.5 -218.4 284.3	-2.2153 -0.3299 -0.4133	20
+210_mex_belt	8	5554	co_thorbelt_buckle	pc-w\co_thorbelt_buckle.drm	skinned render model 14217, 1 meshes	7	7	0/7	0	-	0	2400.5 -134.0 305.2	0.0117 -0.1476 1.5748	20
+220_mex_exit	0	6398	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-5114.8 5762.6 -5693.7	-0.0000 0.0000 -0.0000	17
+220_mex_exit	1	6396	co_pda	pc-w\co_pda.drm	skinned render model 15763, 1 meshes	1	1	0/1	0	-	0	-5167.4 326.2 1715.5	2.3737 -0.0277 -1.7096	17
+220_mex_exit	2	6392	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-5108.7 386.7 1602.0	3.0524 -1.0658 2.3443	17
+220_mex_exit	3	6393	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-5222.2 386.0 1601.6	-0.0625 -1.0794 -0.7546	17
+220_mex_exit	4	6397	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-5139.0 330.5 1598.2	-0.6275 0.9590 2.7997	17
+220_mex_exit	5	6395	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-5114.8 5762.6 443.8	-0.0000 0.0000 -0.0000	17
+220_mex_exit	6	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	17
+220_mex_exit	7	5464	ca_ani_temple_reveal	pc-w\ca_ani_temple_reveal.drm	skinned render model 13501, 3 meshes	97	97	40/97	0	-	0	-5079.2 12279.7 -2841.1	-0.0000 0.0000 -0.0000	17
+220_mex_exit	8	5466	ca_ani_temple_reveal_templestatue	pc-w\ca_ani_temple_reveal_templestatue.drm	skinned render model 13533, 3 meshes	3	3	0/3	0	-	0	-5280.6 12232.3 -2773.6	-0.0000 0.0000 -0.0000	17
+220_mex_exit	9	6403	co_motorcycle	pc-w\co_motorcycle.drm	skinned render model 13639, 1 meshes	19	19	15/19	0	-	0	-5162.8 256.8 1330.5	-1.1071 1.5708 -0.0000	17
+230_val_intro	0	7533	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-33727.3 -3839.9 -4362.8	-2.0287 0.8542 -2.2497	21
+230_val_intro	1	7534	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-33638.2 -3771.4 -4354.0	-0.7480 0.7133 -2.9859	21
+230_val_intro	2	7528	motorcycle	pc-w\motorcycle.drm	skinned render model 13639, 1 meshes	19	19	15/19	0	-	0	-33738.0 -3699.3 -4625.1	1.6772 -0.8528 -2.6227	21
+230_val_intro	3	7535	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-4496.9 9059.3 -414.8	-0.0000 0.0000 -0.0000	21
+230_val_intro	4	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	21
+230_val_intro	5	7536	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-33735.8 -3776.2 -4354.2	1.1719 -0.4567 0.1157	21
+230_val_intro	6	7537	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	11457.6 23266.6 -1265.8	-0.0000 0.0000 -0.0000	21
+235_val_shaft	0	7470	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-1782.4 5728.6 24151.8	-0.0000 0.0000 -0.0000	22
+235_val_shaft	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-4493.7 5610.4 24098.6	0.0000 0.0000 2.4649	22
+235_val_shaft	2	7467	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2949.5 4510.1 24384.6	1.5094 0.4860 0.1824	22
+235_val_shaft	3	7466	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-2936.1 4414.6 24388.2	1.5511 -0.3003 0.0380	22
+235_val_shaft	4	7469	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-2890.3 4496.2 24416.4	-1.3463 -0.7715 -3.1140	22
+235_val_shaft	5	7468	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-3909.7 4755.8 24228.6	-0.0000 0.0000 -0.0000	22
+240_val_gate	0	7469	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	245.5 -4630.5 372.3	-3.0467 -0.5433 -2.5345	22
+240_val_gate	1	7470	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	1636.8 -4243.9 1440.5	-0.0000 0.0000 -0.0000	22
+240_val_gate	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	1517.3 -6209.9 69.8	-0.0000 -0.0000 -3.1416	22
+240_val_gate	3	7466	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	254.4 -4575.5 354.2	2.2802 -1.3297 0.6260	22
+240_val_gate	4	7467	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	147.4 -4576.5 354.2	-1.6556 -1.4719 3.0680	22
+240_val_gate	5	7468	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	0.0 -4556.9 0.0	-0.0000 0.0000 -0.0000	22
+242_val_traps	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	98	153	47/98	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	23
+245_val_yeti	0	6854	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-11626.6 -88054.4 -10923.6	-1.0921 1.4662 -1.3861	23
+245_val_yeti	1	6855	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-11558.6 -88142.5 -10989.3	-1.1507 1.4735 -1.3222	23
+245_val_yeti	2	6869	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-11676.6 -85265.0 -11365.7	-0.0000 0.0000 -0.0000	23
+245_val_yeti	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-11142.6 -85757.8 -11384.7	0.0000 0.0000 0.1619	23
+245_val_yeti	4	6865	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-11190.1 -85892.8 -14416.5	-0.0000 0.0000 -0.0000	23
+245_val_yeti	5	6857	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-11575.8 -88161.2 -11115.0	-0.9458 -0.9488 -2.8254	23
+245_val_yeti	6	6856	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-11759.4 -87203.5 -10372.2	-0.0000 0.0000 -0.0000	23
+250_val_hammer	0	6848	co_lightning	pc-w\co_lightning.drm	skinned render model 7044, 1 meshes	22	22	0/22	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	23
+250_val_hammer	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	23
+250_val_hammer	2	6854	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	5371.1 -99019.6 -6014.0	-1.7429 0.1470 3.1075	23
+250_val_hammer	3	6854	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	5415.9 -98926.9 -6013.9	-1.3340 0.5928 -3.0592	23
+250_val_hammer	4	6857	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	5330.7 -98973.2 -5994.5	1.4578 0.0490 -0.0442	23
+250_val_hammer	5	6853	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	5370.3 -98856.0 -5925.9	1.3789 0.7382 0.2811	23
+250_val_hammer	6	6856	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	5986.4 -99413.5 -5984.3	-0.0000 0.0000 -0.0000	23
+260_ship_intro	0	7712	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	4961.3 22008.3 5655.3	1.1737 0.5898 0.2719	24
+260_ship_intro	1	7709	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	5011.9 22091.5 5629.7	-1.4674 0.0633 -2.7010	24
+260_ship_intro	2	7710	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	5015.9 21980.9 5627.1	-1.5442 -0.1014 -2.6308	24
+260_ship_intro	3	7714	co_yacht	pc-w\co_yacht.drm	skinned render model 6171, 2 meshes	4	4	1/4	0	-	0	10072.5 18504.9 1491.2	-0.0000 0.0000 -1.6319	24
+260_ship_intro	4	7711	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	5117.9 22107.8 5383.3	-0.0000 0.0000 -0.0000	24
+260_ship_intro	5	7713	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	4941.2 21941.7 6561.5	-0.0000 0.0000 -0.0000	24
+260_ship_intro	6	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	11287.5 20732.2 2011.3	-0.0004 -0.0058 -1.7192	24
+270_shp_escape	0	1390	co_lightning	pc-w\co_lightning.drm	skinned render model 7044, 1 meshes	22	22	0/22	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	1	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	2080.4 -668.5 234.5	-0.0000 0.0000 -0.8427	25
+270_shp_escape	2	1395	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	356.3 -2456.2 514.8	-1.8498 0.6439 -2.9160	25
+270_shp_escape	3	1396	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	426.8 -2378.8 514.5	-1.1363 0.9183 2.7780	25
+270_shp_escape	4	1402	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	336.5 -2402.5 533.4	1.3304 -0.0575 -0.0998	25
+270_shp_escape	5	1386	amanda	pc-w\amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.6305	25
+270_shp_escape	6	1397	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	7	1393	co_doppelganger	pc-w\co_doppelganger.drm	skinned render model 7067, 6 meshes	116	154	58/116	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 3.0882	25
+270_shp_escape	8	1403	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	9	1394	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	331.6 -2341.8 535.6	1.2440 1.3244 0.3834	25
+270_shp_escape	10	1400	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	171.8 -1095.1 10211.6	-0.2950 -0.0399 -3.0034	25
+270_shp_escape	11	1401	co_natla_cage	pc-w\co_natla_cage.drm	skinned render model 7146, 1 meshes	26	26	18/26	0	-	0	-1.7 -2449.1 -1878.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	12	1392	co_leathernecklace	pc-w\co_leathernecklace.drm	skinned render model 7058, 2 meshes	14	14	0/14	0	-	0	-1831.0 -542.2 -1765.9	1.7453 0.3053 -0.9702	25
+270_shp_escape	13	1399	co_test_tube	pc-w\co_test_tube.drm	skinned render model 7107, 1 meshes	1	1	0/1	0	-	0	343.4 -26.1 158.7	-0.0000 0.0000 -1.0832	25
+270_shp_escape	14	1398	co_mirror_rig	pc-w\co_mirror_rig.drm	skinned render model 7102, 1 meshes	7	7	0/7	0	-	0	498.9 -2233.1 558.9	-0.0229 0.0622 -0.9790	25
+270_shp_escape	15	1385	co_fx_shp_escape	pc-w\co_fx_shp_escape.drm	effect proxy (draws nothing)	9	9	0/9	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	16	1391	co_natla_cell_b_shatter	pc-w\co_natla_cell_b_shatter.drm	skinned render model 7051, 4 meshes	155	155	0/155	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	25
+270_shp_escape	17	1383	co_glass_cooordinates	pc-w\co_glass_cooordinates.drm	skinned render model 7030, 1 meshes	2	2	0/2	0	-	0	134.5 -2404.2 269.8	-0.4682 -0.2814 -0.6337	25
+275_hel_explosion	0	9078	co_motorcycle	pc-w\co_motorcycle.drm	skinned render model 13639, 1 meshes	19	19	15/19	0	-	0	5927.0 -7645.4 3425.5	1.2625 -0.7877 -2.7118	26
+275_hel_explosion	1	9080	co_satchel	pc-w\co_satchel.drm	skinned render model 19668, 1 meshes	1	1	0/1	0	-	0	0.0 0.0 377.5	-0.0000 0.0000 2.1796	26
+275_hel_explosion	2	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-243.6 -96.7 -1946.9	-0.0000 0.0000 -1.6045	26
+275_hel_explosion	3	9075	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	401.0 153.8 -2045.7	1.2257 1.0714 0.8805	26
+275_hel_explosion	4	9074	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	494.9 97.5 -2035.1	1.7681 0.9393 -0.1341	26
+275_hel_explosion	5	9079	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	450.6 185.7 -2012.0	0.1804 -1.3116 -1.3036	26
+275_hel_explosion	6	9081	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	1268.2 0.0 -4754.2	-0.0000 0.0000 -0.0000	26
+275_hel_explosion	7	9073	co_detonator	pc-w\co_detonator.drm	skinned render model 4059, 1 meshes	2	2	0/2	0	-	0	6396.6 -7981.5 3682.1	1.5654 -1.4178 0.7695	26
+275_hel_explosion	8	9076	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	-248.4 682.2 368.4	-0.0000 0.0000 -0.0000	26
+280_hel_intro	0	8956	co_helheim_door	pc-w\co_helheim_door.drm	skinned render model 19695, 1 meshes	9	9	0/9	0	-	0	0.0 -27812.4 2250.4	-0.0000 0.0000 -0.0000	27
+280_hel_intro	1	8962	co_gauntlet_pendent_left	pc-w\co_gauntlet_pendent_left.drm	skinned render model 4138, 1 meshes	17	17	0/17	0	-	0	77.4 -5442.3 2181.1	-0.5521 1.0541 1.2879	27
+280_hel_intro	2	8963	co_gauntlet_pendent_right	pc-w\co_gauntlet_pendent_right.drm	skinned render model 12558, 1 meshes	17	17	17/17	0	-	0	-68.5 -5422.3 2239.5	0.7907 -0.3565 2.7943	27
+280_hel_intro	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1482.2 -4666.9 1896.7	-0.0000 0.0000 -0.0000	27
+280_hel_intro	4	8957	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	57.4 -5379.5 2180.9	-2.5553 -1.4373 2.0256	27
+280_hel_intro	5	8958	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-47.6 -5355.1 2181.0	-1.0697 -1.2323 -2.6997	27
+280_hel_intro	6	8964	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-75.9 -5426.9 2243.8	1.8213 -0.3102 1.7605	27
+280_hel_intro	7	8959	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-39.4 -902.1 2652.7	-0.0000 0.0000 -0.0000	27
+280_hel_intro	8	8965	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-39.4 -902.1 1540.2	-0.0000 0.0000 -0.0000	27
+280_hel_intro	9	8961	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	-28.4 -843.8 68.1	-0.0000 0.0000 -0.0000	27
+280_hel_intro	10	8953	co_empty_tank	pc-w\co_empty_tank.drm	skinned render model 19687, 1 meshes	1	1	0/1	0	-	0	-71.1 2310.7 1172.6	0.7614 -0.2594 -0.0458	27
+290_hel_gate	0	8959	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 -25043.3 2569.6	-0.0000 0.0000 -0.0000	27
+290_hel_gate	1	7148	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	39.4 -24987.9 2544.7	-2.6548 -0.3650 3.1356	27
+290_hel_gate	2	8965	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 -25043.3 510.1	-0.0000 0.0000 -0.0000	27
+290_hel_gate	3	8949	co_fx_hell_gate	pc-w\co_fx_hell_gate.drm	effect proxy (draws nothing)	11	11	0/11	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	27
+290_hel_gate	4	8956	co_helheim_door	pc-w\co_helheim_door.drm	skinned render model 19695, 1 meshes	9	9	0/9	0	-	0	0.0 -27769.8 2328.0	-0.0000 0.0000 -0.0000	27
+290_hel_gate	5	8954	fx_cine_lightning	pc-w\fx_cine_lightning.drm	effect proxy (draws nothing)	1	1	0/1	0	-	0	-2.3 -27807.7 3874.3	1.1727 0.0000 -0.0000	27
+290_hel_gate	6	8960	co_lightning	pc-w\co_lightning.drm	skinned render model 7044, 1 meshes	22	22	0/22	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	27
+290_hel_gate	7	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1420.7 -21970.5 1979.5	0.0000 0.0000 -0.0000	27
+300_hel_mother	0	8801	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	2059.8 -499.0 -1054.9	0.0350 0.1435 -2.1933	28
+300_hel_mother	1	8809	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-412.2 1189.5 -14.6	0.0000 0.0000 0.0696	28
+300_hel_mother	2	8800	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-38.7 -11.5 1082.0	-0.0000 0.0000 -0.0000	28
+300_hel_mother	3	8797	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	-1445.4 -693.3 39.6	1.5740 -1.2284 3.1410	28
+300_hel_mother	4	8803	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 -400.1	-0.0000 0.0000 -0.0000	28
+300_hel_mother	5	8790	co_amelia_temp	pc-w\co_amelia_temp.drm	skinned render model 19362, 6 meshes	113	193	58/113	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	28
+300_hel_mother	6	8807	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	296.2 1699.9 -12.0	-0.0000 0.0000 -0.0000	28
+300_hel_mother	7	8796	co_doppelganger	pc-w\co_doppelganger.drm	skinned render model 7067, 6 meshes	116	154	58/116	0	-	0	-1310.8 1820.4 0.0	0.0000 0.0000 -0.0000	28
+300_hel_mother	8	8808	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-86.2 1222.2 -12.2	-0.0000 0.0000 -0.0000	28
+300_hel_mother	9	8805	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-118.9 2039.1 -10.9	-0.0000 0.0000 -0.0000	28
+300_hel_mother	10	8810	co_fx_hel_saved	pc-w\co_fx_hel_saved.drm	effect proxy (draws nothing)	11	11	0/11	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	28
+300_hel_mother	11	8806	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-411.9 1298.3 -11.2	-0.0000 0.0000 -0.0000	28
+300_hel_mother	12	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1310.8 744.8 0.0	0.0000 0.0000 -0.0000	28
+300_hel_mother	13	8798	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2819.7 -1177.7 227.8	1.2923 -0.9908 0.2404	28
+300_hel_mother	14	8799	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2727.4 -1233.3 243.0	1.5663 -1.2026 0.3497	28
+300_hel_mother	15	8802	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	2828.9 -1233.7 256.1	-1.4045 0.3931 -2.9771	28
+300_hel_mother	16	8774	co_amanda	pc-w\co_amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	-1324.1 655.1 0.0	0.0000 0.0000 -0.0000	28
+310_hel_saved	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-1310.8 744.8 0.0	0.0000 0.0000 -0.0000	28
+310_hel_saved	1	8774	co_amanda	pc-w\co_amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	-1324.1 655.1 0.0	0.0000 0.0000 -0.0000	28
+310_hel_saved	2	8805	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-118.9 2039.1 -10.9	-0.0000 0.0000 -0.0000	28
+310_hel_saved	3	8810	co_fx_hel_saved	pc-w\co_fx_hel_saved.drm	effect proxy (draws nothing)	11	11	0/11	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	28
+310_hel_saved	4	8806	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-411.9 1298.3 -11.2	-0.0000 0.0000 -0.0000	28
+310_hel_saved	5	8809	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-412.2 1189.5 -14.6	0.0000 0.0000 0.0696	28
+310_hel_saved	6	8807	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	296.2 1699.9 -12.0	-0.0000 0.0000 -0.0000	28
+310_hel_saved	7	8808	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	-86.2 1222.2 -12.2	-0.0000 0.0000 -0.0000	28
+310_hel_saved	8	8798	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2815.0 -1173.7 230.1	1.3134 -0.9201 0.1751	28
+310_hel_saved	9	8799	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	2726.9 -1235.6 245.9	1.5140 -1.1426 0.2124	28
+310_hel_saved	10	8802	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	2828.9 -1230.9 253.5	-1.3553 0.3464 -2.9073	28
+310_hel_saved	11	8796	co_doppelganger	pc-w\co_doppelganger.drm	skinned render model 7067, 6 meshes	116	154	58/116	0	-	0	-1310.8 1820.4 0.0	0.0000 0.0000 -0.0000	28
+310_hel_saved	12	8800	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	0	-181.9 -27.4 141.0	-0.0000 0.0000 -0.0000	28
+310_hel_saved	13	8803	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 -2424.7	-0.0000 0.0000 -0.0000	28
+320_hel_boss	0	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-9645.9 -1474.8 4311.8	0.0000 0.0000 1.5708	29
+320_hel_boss	1	8290	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-7922.2 1006.8 4577.7	-2.9624 -1.3755 2.3819	29
+320_hel_boss	2	8291	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-8022.1 1035.2 4594.6	-0.9103 -1.0109 -2.5353	29
+320_hel_boss	3	8295	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-7963.1 957.5 4600.0	-0.8635 1.2532 2.5710	29
+320_hel_boss	4	8292	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-9460.1 -55.4 5071.4	-0.0000 0.0000 -0.0000	29
+320_hel_boss	5	8302	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	-9460.1 0.0 5491.7	-0.0000 0.0000 -0.0000	29
+320_hel_boss	6	8294	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	0.0 0.0 -20.1	-0.0000 0.0000 -0.0000	29
+320_hel_boss	7	8289	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	-8044.4 943.2 4658.2	3.0560 -0.8993 -3.0770	29
+320_hel_boss	8	8259	co_hell_thrall	pc-w\co_hell_thrall.drm	effect proxy (draws nothing)	7	7	0/7	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+320_hel_boss	9	8272	ar_ani_crumbling_platform	pc-w\ar_ani_crumbling_platform.drm	skinned render model 19148, 2 meshes	17	17	0/17	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+320_hel_boss	10	8397	ar_ani_yiggdrasil_end_mounts	pc-w\ar_ani_yiggdrasil_end_mounts.drm	skinned render model 19210, 1 meshes	27	27	5/27	0	-	0	0.0 0.0 5522.6	-0.0000 0.0000 -0.0000	29
+320_hel_boss	11	8293	co_lightning	pc-w\co_lightning.drm	skinned render model 7044, 1 meshes	22	22	0/22	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	0	8308	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	1	8260	amanda	pc-w\amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	2	8307	co_yeti_thrallc	pc-w\co_yeti_thrallc.drm	skinned render model 16678, 4 meshes	68	130	50/68	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	3	8292	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-25762.3 0.0 7567.7	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	4	8302	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	5	8259	co_hell_thrall	pc-w\co_hell_thrall.drm	effect proxy (draws nothing)	7	7	0/7	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+330_hel_thralls	6	8294	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	0.0 821.7 711.1	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	0	8397	ar_ani_yiggdrasil_end_mounts	pc-w\ar_ani_yiggdrasil_end_mounts.drm	skinned render model 19210, 1 meshes	27	27	5/27	0	-	0	0.0 0.0 5522.6	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	1	8265	co_cine340a_blocks	pc-w\co_cine340a_blocks.drm	skinned render model 19128, 1 meshes	6	6	0/6	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 0.0850	29
+340_hel_endgame	2	8294	co_natla	pc-w\co_natla.drm	skinned render model 7120, 6 meshes	195	198	155/195	0	-	0	0.0 4824.5 11631.6	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	3	8292	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	-19685.9 1108.7 6341.5	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	4	8266	co_cine341_dias	pc-w\co_cine341_dias.drm	skinned render model 19133, 1 meshes	1	1	0/1	0	-	0	20397.6 -20.5 5391.7	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	5	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	17885.9 -32.7 5410.8	-0.0000 -0.0000 -3.1416	29
+340_hel_endgame	6	8268	ar_goo_watersurface	pc-w\ar_goo_watersurface.drm	skinned render model 19137, 1 meshes	1	1	0/1	0	-	0	0.0 0.0 1274.5	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	7	8260	amanda	pc-w\amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	17885.9 -32.7 5410.8	-0.0000 -0.0000 -3.1416	29
+340_hel_endgame	8	8290	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	20338.1 -1060.6 5672.3	-1.8745 0.4465 2.8407	29
+340_hel_endgame	9	8291	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	20392.2 -973.3 5640.5	-1.3828 0.8642 -2.4206	29
+340_hel_endgame	10	8295	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	20300.9 -1012.5 5664.5	0.9548 0.0714 0.3258	29
+340_hel_endgame	11	8271	co_leathernecklace	pc-w\co_leathernecklace.drm	skinned render model 7058, 2 meshes	14	14	0/14	0	-	0	17941.5 -329.8 -3248.6	-1.6334 -0.1030 -1.7034	29
+340_hel_endgame	12	8401	ar_uo_yggdrasil_endgame_gun	pc-w\ar_uo_yggdrasil_endgame_gun.drm	skinned render model 19233, 1 meshes	28	28	24/28	0	-	0	0.0 0.0 5329.4	3.1416 -0.0000 -2.3212	29
+340_hel_endgame	13	8259	co_hell_thrall	pc-w\co_hell_thrall.drm	effect proxy (draws nothing)	7	7	0/7	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	29
+340_hel_endgame	14	8267	co_excalibur_tru	pc-w\co_excalibur_tru.drm	skinned render model 18445, 1 meshes	2	2	0/2	0	-	0	20400.1 -466.5 5954.2	0.1258 -0.8665 0.2327	29
+340_hel_endgame	15	8289	co_thorhammer	pc-w\co_thorhammer.drm	skinned render model 7097, 1 meshes	3	3	1/3	0	-	0	10310.1 3056.3 -1843.0	-0.2588 1.1990 0.2407	29
+340_hel_endgame	16	8270	co_portal_ring	pc-w\co_portal_ring.drm	skinned render model 18527, 1 meshes	2	2	0/2	0	-	0	21056.4 -25.7 5337.9	0.0000 1.5708 -0.0000	29
+340_hel_endgame	17	8269	co_pillar_broken_piece	pc-w\co_pillar_broken_piece.drm	skinned render model 19141, 1 meshes	1	1	0/1	0	-	0	20422.2 -1447.9 5854.3	-0.0000 0.0000 -1.2079	29
+342_hel_endgame	0	8147	co_light_rig	pc-w\co_light_rig.drm	light rig (skeleton only)	9	9	0/9	6	1,2,3,4,6,7	3	0.0 5572.6 0.0	-0.0000 0.0000 -0.0000	79
+342_hel_endgame	1	8137	co_amanda	pc-w\co_amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	-414.6 4373.2 32.4	0.0000 0.0000 1.5708	79
+342_hel_endgame	2	8149	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 0.0 0.0	-0.0000 0.0000 -0.0000	79
+342_hel_endgame	3	8145	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-1534.4 625.0 294.2	0.0888 -1.4577 -0.8006	79
+342_hel_endgame	4	8146	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-1645.0 622.3 305.4	-3.0659 -1.4032 1.8378	79
+342_hel_endgame	5	8148	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-1556.3 582.5 336.0	-1.5439 0.8728 3.0378	79
+342_hel_endgame	6	8140	co_diarypage	pc-w\co_diarypage.drm	skinned render model 18511, 1 meshes	11	11	0/11	0	-	0	-1506.5 634.8 269.8	1.3231 -0.4050 0.6512	79
+342_hel_endgame	7	8150	co_leathernecklace	pc-w\co_leathernecklace.drm	skinned render model 7058, 2 meshes	14	14	0/14	0	-	0	2514.9 1759.1 362.5	-0.4492 0.8305 2.7439	79
+342_hel_endgame	8	8141	co_excalibur_tru	pc-w\co_excalibur_tru.drm	skinned render model 18445, 1 meshes	2	2	0/2	0	-	0	-1639.8 651.1 488.2	-2.9100 0.3605 2.6424	79
+342_hel_endgame	9	8143	co_portal_ring	pc-w\co_portal_ring.drm	skinned render model 18527, 1 meshes	2	2	0/2	0	-	0	-11.2 4124.4 -2.4	-0.0000 0.0000 1.5708	79
+342_hel_endgame	10	8142	co_monastery_pillar_runes	pc-w\co_monastery_pillar_runes.drm	skinned render model 18517, 1 meshes	2	2	1/2	0	-	0	0.0 0.0 0.0	3.1416 -1.5395 3.1416	79
+342_hel_endgame	11	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	-414.6 4373.2 28.7	0.0000 0.0000 1.5708	79
+343_hel_engame	0	8002	co_light_rig_two	pc-w\co_light_rig_two.drm	light rig (skeleton only)	8	8	0/8	6	1,2,3,4,6,7	3	0.0 -14150.1 4019.6	-0.0000 0.0000 -0.0000	78
+343_hel_engame	1	8004	co_shadow_card	pc-w\co_shadow_card.drm	skinned render model 4148, 1 meshes	34	34	0/34	0	-	0	0.0 -11498.1 5529.0	-0.0000 0.0000 -0.0000	78
+343_hel_engame	2	7998	co_cine343_rock	pc-w\co_cine343_rock.drm	skinned render model 18438, 1 meshes	3	3	0/3	0	-	0	-856.8 -13442.1 3671.7	-1.5486 -0.2784 2.4548	78
+343_hel_engame	3	-1	(player)	pc-w\lara.drm	player model (the unit's outfit or the EXTRAS costume)	113	153	58/113	0	-	0	776.2 -11721.2 3837.4	0.0000 0.0000 0.9201	78
+343_hel_engame	4	8000	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4862.3 -19170.5 3901.7	-1.1914 -1.1235 3.0713	78
+343_hel_engame	5	8001	co_wp_handgun	pc-w\co_wp_handgun.drm	skinned render model 4121, 2 meshes	8	8	1/8	0	-	0	-4949.3 -19108.1 3895.4	-1.8826 -0.8210 -2.9752	78
+343_hel_engame	6	8003	co_recorder	pc-w\co_recorder.drm	skinned render model 4143, 1 meshes	7	7	0/7	0	-	0	-4911.9 -19197.5 3928.3	1.2408 1.4966 0.2879	78
+343_hel_engame	7	7995	co_amanda	pc-w\co_amanda.drm	skinned render model 6070, 7 meshes	106	156	53/106	0	-	0	-845.6 -10927.2 3747.1	0.0000 0.0000 1.5708	78
+343_hel_engame	8	7999	co_excalibur_tru	pc-w\co_excalibur_tru.drm	skinned render model 18445, 1 meshes	2	2	0/2	0	-	0	-4865.7 -19089.6 4064.4	2.9231 -0.1688 -2.2734	78

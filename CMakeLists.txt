@@ -527,11 +527,12 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_cine: in-engine cutscene streams (cinstream .mul), camera/actor playback (docs/formats/CINEMATICS.md) ----
-add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/ScreenVideo.cpp)
+add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/ScreenVideo.cpp src/cine/Inventory.cpp)
 target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
 if(OU_BUILD_TESTS)
   add_executable(ou_cine_tests tests/test_cine.cpp)
   target_link_libraries(ou_cine_tests PRIVATE ou_cine GTest::gtest_main)
+  target_compile_definitions(ou_cine_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/formats/cinematics/*.tsv
   gtest_discover_tests(ou_cine_tests DISCOVERY_TIMEOUT 30)
 endif()
 

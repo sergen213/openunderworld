@@ -2,7 +2,8 @@
 
 Code: `src/cine/Cine.{hpp,cpp}` (`ou_cine`: demux, header, frame decoder, playback, unit binding),
 `src/app/game/Cinematic.{hpp,cpp}` (ou-game playback), CLI `ou-text cine <name>` (subtitles, counts).
-Tests: `tests/test_cine.cpp`. Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
+Tests: `tests/test_cine.cpp`. Per-stream inventory (trigger, counts, actors, models, the Bink movies): [cinematics/](cinematics/README.md)
+(`inventory.tsv`, `actors.tsv`). Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
 
 Labels: **[O]** observed in the GOG data, in a render, or in our tru.exe 1.1.0.0 decompile (VAs below); **[I]**
 inferred; **[U]** unknown.
@@ -325,7 +326,9 @@ carry another video.
   backdrop (79, 87, 115) [I]. The picture goes up with `Renderer::updateTexture` (GL `glTextureSubImage2D`, Vulkan one staged copy; no scene re-upload). Clock = the stream frame, so it is deterministic and in step with replay / `--render-hz`.
 - Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
   `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
-  `160_man_shot` and `186_mex_calendar_mirror` use mirror objects (`co_cine160_mirror`: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  `160_man_shot` uses a mirror object (`co_cine160_mirror` intro 4125: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  [O, cinematics/actors.tsv] `186_mex_calendar_mirror` has no mirror object: its actors are `185_mex_calendar`'s five plus `co_shadow_card` 6398. `co_mirror_rig` (an opaque
+  textured 2571 x 1453 plane, render model 7102) is an actor of 060, 160 and 270; its role is [U].
 - Not done: other framing of the picture, interlace / webcam noise, more than 15 pictures per second. Without the partner models (a missing object DRM) the screen keeps its own flat colour.
 
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
@@ -362,7 +365,8 @@ Synthetic: header fields, run-length decode of every value, out-of-sequence fram
 frame-boundary end), interpolation, camera basis and FOV, bone FK with a fix matrix and a rigid extra bone, cut
 holding, origin, end of stream. Gated on `OU_GAME_DIR`: all 53 streams decode to a clean end (3253 subtitle entries on
 845 frames), 060_med_natla subtitles + camera continuity + a voice-line stream, the chapter-end bindings, Lara's bones
-against lara.drm.
+against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation and their totals
+(`CineReal.InventoryMatchesTheDocs`).
 
 ## 8. Validation
 
@@ -380,3 +384,8 @@ or a full bigfile path): the header (unit, markers, instances with their channel
 positions, cameras, events), the frame count, the subtitle entry count and whether the stream ends cleanly; with a
 channel, one line per decoded frame with `count` channel values from there. [O] `045_med_kraken`: 3 063 channels,
 1 081 frames (36.03 s), 7 instances, 1 camera, 18 subtitle entries, clean end. Subtitle text: `ou-text cine`.
+
+`ou-asset cine-inventory <gameDir> [--tsv dir]`: every stream the units' cinematic tables list plus the five Bink movies, one row
+each (trigger intro, frames, audio length and languages, header counts, cuts, depth of field, end placement, category); with
+`--tsv`, `inventory.tsv` and `actors.tsv` (one row per instance: intro, object, the model ou-game draws, bone counts, fix
+matrices, lights, end placement) into `dir`. Columns: [cinematics/README.md](cinematics/README.md).

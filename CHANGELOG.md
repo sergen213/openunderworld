@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Cutscene inventory: `ou-asset cine-inventory <game folder>` lists all 53 cutscenes and the 5 movies (what starts each one, length, voice languages, cuts, actors and the model the game draws for each). The tables are in docs/formats/cinematics/ and a test keeps them in step with the game data.
+
 ## [0.70.1] - 2026-12-09
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
