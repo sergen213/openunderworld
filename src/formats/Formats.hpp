@@ -132,6 +132,17 @@ struct Intro {
     int32_t patrolRecord = -1;
     std::vector<PatrolPath> patrolPaths;
     uint32_t patrolMode = 0; // 0 loop, 1 once, 2 ping-pong, 3 random free node, 4 random unvisited (0x637870 EnemyAI_NextPatrolPoint)
+    // Intro data type 18: a monitor / mirror (tru.exe 0x6D1AC0 MonitorDrawable_CreateFromIntroData reads p = data + 4; docs/formats/CINEMATICS.md
+    // "Mirrors and monitors"). Mirror mode when the unit has no camera records (unit data +0x130 count 0, MonitorDrawable +0x38C).
+    struct Monitor {
+        bool mirrorMode = false;
+        bool useAuthoredMirrorCamera = false; // p+0x2C (0 on every mirror: reflect the scene camera)
+        int32_t mirrorRigIntro = -1;          // p+0x2E u16: the rig whose bones 0-3 give the plane
+        int32_t mirrorSurfaceIntro = -1;      // p+0x30 u16: the instance that shows the reflection
+        int16_t cameraRecord = -1;            // p+0x34: camera mode's Unit::cameraRecords index
+        float maxOpacity = 1, fadeNearDistance = 0, fadeFarDistance = 0, fieldOfViewDegrees = 45; // p+0x3C, +0x40, +0x44, +0x48
+    };
+    std::optional<Monitor> monitor;
 };
 // Dormant intro (+0x72 flags_72 & 0x82; only 0x80 occurs): not introduced when its unit loads (tru.exe 0x5C2360 Unit_IntroduceInstancesAtLoad); a script's
 // instanceref Birth (fn 3, 0x4AC0D0 -> 0x5BD080 INSTANCE_IntroduceIntro) or a cinematic (0x4561C0 Cinematic_IntroduceActors) introduces it later.
@@ -258,6 +269,9 @@ struct NavLink {
 
 struct Unit {
     std::vector<Intro> intros;
+    // Unit data +0x130 count / +0x134 records (0x60 bytes): fixed cameras, a 4x4 matrix (rows x, y, z axes, position) first [I: the rest
+    // (45, 45, ...) unread]; a camera-mode monitor renders from one (tru.exe 0x6D1680 Monitor_ApplyCameraRecord).
+    std::vector<std::array<float, 16>> cameraRecords;
     std::vector<std::string> streamGroups; // stream DRM base names ("pc-w\\streamgroups\\<name>.drm")
     std::vector<uint32_t> exteriorTerrains; // cell group +0x14: render terrain ids drawn behind everything (SubMesh::exterior)
     // Cell group +0x10 cells -> CellData +0x04 terrainData {render terrain ref, 0, 1, TerrainGroup* @+0x0C}: render terrain id -> index of

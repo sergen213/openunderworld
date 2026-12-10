@@ -1,5 +1,6 @@
 // D3D9 SM3 parser/disassembler (formats/Shader), TRU ShaderLib container, SM3 -> GLSL translator (render/ShaderTranslate).
 #include "cdc/Cdc.hpp"
+#include "cine/Mirror.hpp"
 #include "formats/Shader.hpp"
 #include "formats/Formats.hpp"
 #include "render/Fluid.hpp"
@@ -650,6 +651,57 @@ TEST(Sm3Real, PackedTerrainNormalsAreRepacked) {
 }
 
 // Two-sided blended submeshes draw back faces, then front faces (BUGS OU-REN-011); opaque or one-sided ones once.
+// A cutscene mirror (render::MonitorView, cine::mirrorPlane): the glass from the rig's bones, the reflected camera, and the
+// eye-ray lookup of the mirror's ps 678 (q = 2 (n.r) n - r, uv = (q.x c132 + q.y c133 + q.z c134).xy / .z) landing on the
+// pixel where the reflected camera drew the reflected point.
+TEST(OriginalShading, MirrorViewLooksUpTheReflectedRay) {
+    auto bone = [](glm::vec3 p) { return glm::translate(glm::mat4(1.0f), p); };
+    const glm::mat4 rig[4] = {bone({100, 0, 0}), bone({100, -50, -40}), bone({100, 50, -40}), bone({100, 50, 40})};
+    const auto glass = cine::mirrorPlane(rig);
+    EXPECT_NEAR(std::abs(glass.normal.x), 1.0f, 1e-6f);
+    EXPECT_NEAR(glm::dot(glm::vec4(glass.corners[3], 1.0f), glass.plane), 0.0f, 1e-4f);
+    EXPECT_EQ(glass.corners[3], glm::vec3(100, -50, 40));
+    // Lara's distance fades it between fadeNear and fadeFar.
+    EXPECT_FLOAT_EQ(cine::mirrorOpacity(glass, {-300, 0, 0}, 0.8f, 500, 1000), 0.8f);
+    EXPECT_FLOAT_EQ(cine::mirrorOpacity(glass, {-650, 0, 0}, 0.8f, 500, 1000), 0.4f);
+    EXPECT_FLOAT_EQ(cine::mirrorOpacity(glass, {2000, 0, 0}, 0.8f, 500, 1000), 0.0f);
+
+    render::Camera cam;
+    cam.position = {0, 10, 5};
+    cam.yaw = 0.1f, cam.pitch = 0.05f;
+    cam.verticalFovDeg = 50;
+    render::MonitorView view;
+    view.mode = render::MonitorView::Mode::Mirror;
+    view.mirrorPlane = glass.plane;
+    const float aspect = 16.0f / 9.0f;
+    for (const bool flipY : {false, true}) {
+        const auto r = render::original::monitorReflection(cam, aspect, view, flipY);
+        EXPECT_NEAR(glm::distance(r.camera.position, glm::vec3(200, 10, 5)), 0.0f, 1e-3f);
+        EXPECT_NEAR(r.camera.forward().x, -cam.forward().x, 1e-5f);
+        EXPECT_GT(glm::dot(r.camera.clipPlane, glm::vec4(cam.position, 1.0f)), 0.0f) << "keeps the camera's side";
+        // A point in front of the glass, seen in it: the eye ray to its mirror image hits the glass at s.
+        const glm::vec3 x(30, 40, 20), image(170, 40, 20);
+        const glm::vec3 eyeRay = glm::normalize(image - cam.position);
+        const glm::vec3 s = cam.position + eyeRay * ((100.0f - cam.position.x) / eyeRay.x);
+        const glm::vec3 n = glass.normal, rv = glm::normalize(cam.position - s), q = 2.0f * glm::dot(n, rv) * n - rv;
+        glm::vec3 t(0);
+        for (int c = 0; c < 3; ++c) t += q[c] * glm::vec3(r.rows[c][0], r.rows[c][1], r.rows[c][2]);
+        const glm::vec2 uv = glm::vec2(t) / t.z;
+        const glm::vec4 clip = r.camera.projection(aspect) * r.camera.view() * glm::vec4(x, 1.0f);
+        const glm::vec2 expected(0.5f * clip.x / clip.w + 0.5f, (flipY ? 0.5f : -0.5f) * clip.y / clip.w + 0.5f);
+        EXPECT_NEAR(uv.x, expected.x, 1e-4f) << flipY;
+        EXPECT_NEAR(uv.y, expected.y, 1e-4f) << flipY;
+        EXPECT_GT(glm::dot(r.camera.clipPlane, glm::vec4(x, 1.0f)), 0.0f) << "the point is not clipped";
+    }
+    view.mirrorOpacity = 0.5f, view.mirrorPoint = glass.point;
+    render::sm3::ObjectBlock ob{};
+    render::original::fillMirror(ob, view);
+    EXPECT_FLOAT_EQ(ob.waves[2][0], 0.5f);
+    EXPECT_NEAR(std::abs(ob.waves[2][1]), 1.0f, 1e-6f);
+    EXPECT_FLOAT_EQ(ob.waves[3][0], 100.0f);
+    EXPECT_FLOAT_EQ(ob.waves[3][3], 0.0f);
+}
+
 TEST(RenderCommon, TwoSidedBlendedDrawsSidesApart) {
     scene::SubMesh s;
     s.doubleSided = true, s.blend = scene::Blend::Alpha;

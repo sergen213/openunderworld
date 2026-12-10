@@ -180,6 +180,10 @@ uint32_t screenSamplers(const scene::Material& mat, std::span<const uint32_t> in
 // creates with vfunc 0xCC(50, 50, 25), half the screen; bound as engine texture class 5, device 0x507150 cdc::PCRenderDevice::SetEngineTexture slot 0).
 // Samplers reading it: global table entries (source 1) of class 5 (the l1_seatop / l2_cliffclimb sea).
 uint32_t reflectionSamplers(const scene::Material& mat);
+// The same plus the instance samplers (source 2) whose texture is the monitor view (kMonitorViewTexture, FrameOptions::monitorView).
+uint32_t reflectionSamplers(const scene::Material& mat, std::span<const uint32_t> instanceTextures);
+// Whether a submesh reads the monitor view.
+bool readsMonitorView(const scene::Material& mat, std::span<const uint32_t> instanceTextures);
 // World z of the plane of m's reflecting submeshes (their vertices' mean under `model`); NaN when none reflects.
 float reflectionPlaneZ(const scene::MeshData& m, const glm::mat4& model,
                        const std::unordered_map<uint32_t, const scene::Material*>& materials);
@@ -189,5 +193,11 @@ struct Reflection {
 };
 // `flipY`: the target's rows are stored bottom-up (GL).
 Reflection reflection(const Camera& camera, float aspect, float planeZ, bool flipY);
+// The monitor view's camera (FrameOptions::monitorView): Mirror = `camera` reflected in the mirror plane (tru.exe 0x6D10B0: axes and position
+// reflected; ours keeps a rotation, the eye-ray lookup makes it the same picture), clipped at the plane on the camera's side; Camera = its camera.
+// Rows as reflection().
+Reflection monitorReflection(const Camera& camera, float aspect, const MonitorView& view, bool flipY);
+// The mirror surface's InstanceParams 5 / 6 (PS c137 = (opacity, normal), c138 = (point, 0); ObjectBlock::waves[2..3], tru.exe 0x6D0CC0).
+void fillMirror(sm3::ObjectBlock& o, const MonitorView& view);
 
 } // namespace ou::render::original

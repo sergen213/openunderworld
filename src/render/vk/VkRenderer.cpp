@@ -1192,6 +1192,7 @@ public:
             original::fillWaves(ob, options.waterVolumes, m.center, m.radius);
             ob.irradiance = irradiance_.slot(d.mesh);
             if (reflection && od.reflection) std::memcpy(ob.inst, reflection->rows, sizeof ob.inst);
+            if (reflection && od.monitor && options.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(ob, options.monitorView);
             vkCmdPushConstants(cmd, origLayout_, kPushStages, 0, sizeof ob, &ob);
             bindMesh(d.mesh);
             clipTo(d.mesh);
@@ -1223,13 +1224,18 @@ public:
         // it; the scene except the water surfaces and the screen / reflection readers, seen from the mirrored camera, into
         // reflColor_ (half size). Enhanced water draws its reflecting submeshes itself (waterDraw): no reader, no pass.
         float planeZ = 0, nearest = std::numeric_limits<float>::max();
+        bool monitor = false; // a monitor view reader is drawn: its view instead of the water's
         for (const DrawRef& d : order_)
             if (const OrigDraw* od = origDraw(d); od && od->reflection && !(enhancedWater && waterDraw(d.mesh, d.sub))) {
                 const GpuMesh& m = meshes_[d.mesh];
+                monitor |= od->monitor && options.monitorView.mode != MonitorView::Mode::None;
                 if (const float dist = glm::distance(m.center, camera.position) - m.radius; dist < nearest) nearest = dist, planeZ = m.reflectZ;
             }
-        if (nearest < std::numeric_limits<float>::max() && camera.position.z > planeZ) {
-            reflection = original::reflection(camera, aspect, planeZ, false);
+        if (nearest < std::numeric_limits<float>::max() && (monitor || camera.position.z > planeZ)) {
+            // shortcut: the monitor view shares the water's half-size target (tru.exe: 75 %, 0x6D1AC0) and replaces its reflection for the
+            // frame; no unit with a mirror or monitor has reflecting water. Own target when one does.
+            reflection = monitor ? original::monitorReflection(camera, aspect, options.monitorView, false)
+                                 : original::reflection(camera, aspect, planeZ, false);
             const VkExtent2D half{std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
             sm3::FrameBlock fb;
             original::fillFrame(fb, reflection->camera, {int(half.width), int(half.height)}, options.time, environment_, false,
@@ -1779,16 +1785,6 @@ public:
         frameActive_ = true;
     }
 
-    bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) override {
-        const auto it = textures_.find(id);
-        const size_t bytes = size_t(width) * size_t(height) * 4;
-        if (it == textures_.end() || it->second.cube || width <= 0 || height <= 0 || rgba.size() < bytes) return false;
-        UploadBatch batch;
-        batch.images.push_back({it->second.image, {{rgba.data(), bytes, uint32_t(width), uint32_t(height)}}});
-        flush(batch);
-        return true;
-    }
-
     Image readBackbuffer(Viewport vp) override {
         if (!frameActive_) // nothing rendered (minimised / out of date): black frame of the requested size
             return {vp.width, vp.height, std::vector<uint8_t>(size_t(std::max(0, vp.width)) * std::max(0, vp.height) * 3)};
@@ -2141,6 +2137,7 @@ private:
         VkDescriptorSet set = VK_NULL_HANDLE;
         uint32_t screen = 0; // original::screenSamplers: low 16 back buffer, high 16 depth (drawn after the copies)
         uint32_t reflection = 0; // original::reflectionSamplers: read reflColor_, InstanceParams 0-2 = the reflection
+        bool monitor = false;    // reads the monitor view (original::readsMonitorView, FrameOptions::monitorView)
     };
 
     VkPipeline origPipeline(int program, OrigVariant variant, scene::Blend blend) {
@@ -2308,7 +2305,8 @@ private:
                 if (d.program >= 0) {
                     d.screen = original::screenSamplers(*prep.materials.at(s.materialId), s.instanceTextures,
                                                         prep.programs[size_t(d.program)].psGlsl.readsDepth);
-                    d.reflection = original::reflectionSamplers(*prep.materials.at(s.materialId));
+                    d.reflection = original::reflectionSamplers(*prep.materials.at(s.materialId), s.instanceTextures);
+                    d.monitor = original::readsMonitorView(*prep.materials.at(s.materialId), s.instanceTextures);
                     meshes_[mi].irradiance |= prep.programs[size_t(d.program)].psGlsl.readsIrradiance;
                 }
                 size_t k = SIZE_MAX;

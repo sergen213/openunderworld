@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Cutscene mirrors and the yacht laptop now show the live scene, as in the original: the mirrors in the cutscenes 060_med_natla, 160_man_shot and 270_shp_escape reflect the room (fading as Lara moves away from the glass), and Zip's laptop in the yacht cutscenes (030_med_yacht, 080_tha_yacht, 110_tha_yachtexit) shows the video call from the level's own camera instead of a small drawn stand-in. Both renderers, Original shaders.
+
 ## [0.70.1] - 2026-12-09
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

@@ -11,8 +11,10 @@
 #include <cstring>
 #include <memory>
 #include <map>
+#include <cfloat>
 #include <climits>
 #include <set>
+#include <span>
 #include <optional>
 #include <stdexcept>
 
@@ -23,7 +25,7 @@
 #include "anim/Anim.hpp"
 #include "audio/Audio.hpp"
 #include "cine/Cine.hpp"
-#include "cine/ScreenVideo.hpp"
+#include "cine/Mirror.hpp"
 #include "formats/Formats.hpp"
 #include "fx/Fx.hpp"
 #include "locale/Locale.hpp"
@@ -38,6 +40,32 @@ namespace {
 std::string lower(std::string s) {
     for (auto& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
+}
+
+// Whether a shape is in the view: false when all its corners lie outside one clip plane.
+bool pointsInView(std::span<const glm::vec3> corners, const glm::mat4& viewProj) {
+    for (int axis = 0; axis < 3; ++axis)
+        for (const float sign : {-1.0f, 1.0f})
+            if (std::all_of(corners.begin(), corners.end(), [&](const glm::vec3& p) {
+                    const glm::vec4 c = viewProj * glm::vec4(p, 1.0f);
+                    return sign * c[axis] > c.w;
+                }))
+                return false;
+    return true;
+}
+
+// A unit camera record (formats::Unit::cameraRecords) as a camera: rows x (right), y (up), z (the look), position [I: row 2 is the look as
+// the game camera's matrix, World.cpp camX], moved by the unit's offset; `fieldOfViewDegrees` vertical (camera +0x20, as the cutscene camera
+// stores it after 0x455910's conversion) [I].
+render::Camera recordCamera(const std::array<float, 16>& r, glm::vec3 offset, float fieldOfViewDegrees) {
+    render::Camera c;
+    c.position = glm::vec3(r[12], r[13], r[14]) + offset;
+    const glm::vec3 look = glm::normalize(glm::vec3(r[8], r[9], r[10]));
+    c.yaw = std::atan2(look.y, look.x), c.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
+    c.up = glm::normalize(glm::vec3(r[4], r[5], r[6]));
+    c.verticalFovDeg = fieldOfViewDegrees;
+    c.nearZ = 2.0f;
+    return c;
 }
 
 glm::mat4 introWorld(const formats::Intro& in, glm::vec3 offset) {
@@ -125,9 +153,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     const auto& h = player.header();
 
     // Intros of the loaded units, the cinematic's own unit first (ids are looked up per unit, 0x5B38D0 Unit_LookupIntroId).
-    struct UnitIntros { const game::LoadedUnit* unit; std::vector<formats::Intro> intros; };
+    struct UnitIntros { const game::LoadedUnit* unit; std::vector<formats::Intro> intros; std::vector<std::array<float, 16>> cameraRecords; };
     std::vector<UnitIntros> units;
-    for (const auto& u : v.world.units()) units.push_back({&u, formats::parseUnit(*u.data.drm).intros});
+    for (const auto& u : v.world.units()) {
+        auto parsed = formats::parseUnit(*u.data.drm);
+        units.push_back({&u, std::move(parsed.intros), std::move(parsed.cameraRecords)});
+    }
     std::stable_partition(units.begin(), units.end(), [&](const auto& x) { return x.unit->data.name == lower(h.unitName); });
     auto find = [&](int32_t id) -> std::pair<const formats::Intro*, glm::vec3> {
         for (const auto& u : units)
@@ -158,6 +189,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     for (const auto& c : sc.shaders) shaderIds.insert(c.hash);
     std::vector<Actor> actors;
     std::set<int32_t> actorIntros;
+    // A mirror (intro data type 18 in mirror mode, docs/formats/CINEMATICS.md "Mirrors and monitors"): the rig actor's bones give the glass plane,
+    // the surface actor shows the reflection (render::MonitorView). The rig itself is never drawn (tru.exe 0x6D1A70).
+    std::optional<formats::Intro::Monitor> mirror;
+    size_t mirrorRig = SIZE_MAX;
+    // A camera-mode monitor (the yacht cutscenes' laptop, co_zip_laptop): its own screen shows the scene from one of its unit's camera records,
+    // where the stream poses the call partners (zip, co_alister) far above the yacht.
+    std::optional<render::Camera> monitorCamera;
+    size_t monitorOwner = SIZE_MAX;
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
             actors.push_back({.inst = &inst, .skeleton = &v.world.anims().skeleton, .meshes = v.laraMeshes});
@@ -184,7 +223,15 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         // Light rigs (co_light_rig*) have no geometry but bones for their lights; effect proxies (co_fx_*) draw nothing
         // but carry their effects.
         const bool fx = v.fx && v.fx->hasOwner(inst.intro);
-        if (s.meshes.empty() && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
+        const bool rig = in->monitor && in->monitor->mirrorMode && !s.skeletons.empty();
+        if (rig) s.meshes.clear(), mirror = in->monitor, mirrorRig = actors.size();
+        if (in->monitor && !in->monitor->mirrorMode) // camera mode: its view from the unit's camera record (tru.exe 0x6D1680 Monitor_ApplyCameraRecord)
+            for (const auto& u : units)
+                if (std::any_of(u.intros.begin(), u.intros.end(), [&](const auto& x) { return &x == in; }) && in->monitor->cameraRecord >= 0 &&
+                    size_t(in->monitor->cameraRecord) < u.cameraRecords.size())
+                    monitorCamera = recordCamera(u.cameraRecords[size_t(in->monitor->cameraRecord)], off, in->monitor->fieldOfViewDegrees),
+                    monitorOwner = actors.size();
+        if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
             std::fprintf(stderr, "ou-game: cinematic %s: intro %d (%s) has no model\n", name.c_str(), inst.intro, obj->second.c_str());
             continue;
         }
@@ -207,6 +254,17 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (shaderIds.insert(c.hash).second) sc.shaders.push_back(std::move(c));
         actors.push_back(std::move(a));
     }
+    // The mirror surface's / camera monitor's instance samplers (source 2) read the monitor view.
+    if (mirror || monitorCamera)
+        for (const auto& a : actors)
+            if (mirror ? a.inst->intro == mirror->mirrorSurfaceIntro : size_t(&a - actors.data()) == monitorOwner)
+                for (const size_t i : a.meshes)
+                    for (auto& sm : sc.meshes[i].submeshes)
+                        for (const auto& m : sc.materials)
+                            if (m.id == sm.materialId)
+                                for (const auto& sp : m.samplers)
+                                    if (sp.source == 2 && sp.cls >= 1 && sp.cls <= std::size(sm.instanceTextures))
+                                        sm.instanceTextures[sp.cls - 1] = render::kMonitorViewTexture;
     // Pointers into sc.skeletons only now that it no longer grows.
     std::set<uint32_t> rowMaterials;
     for (const auto& m : sc.materials)
@@ -237,44 +295,6 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     anim::HairSim hair;
     if (!v.world.anims().hair.particles.empty()) hair = anim::HairSim(v.world.anims().hair, v.world.anims().skeleton, game::laraHair());
 
-    // Video screens (cine/ScreenVideo.hpp): the screen object's class-1 instance texture slot gets its own small texture, refilled with the call
-    // picture rendered from the partner actors; their meshes' textures are decoded once for the rasteriser.
-    constexpr uint32_t kVideoTexture = 0xFFFF0001; // above every cdc texture id
-    std::set<std::string_view> videoPartners;
-    bool videoScreen = false;
-    for (const auto& a : actors) {
-        const auto src = cine::videoSources(a.object);
-        if (src.empty()) continue;
-        std::set<uint32_t> screenMaterials;
-        for (const auto& m : sc.materials)
-            for (const auto& sp : m.samplers)
-                if (sp.source == 2 && sp.cls == 1) screenMaterials.insert(m.id);
-        for (const size_t i : a.meshes)
-            for (auto& sm : sc.meshes[i].submeshes)
-                if (screenMaterials.contains(sm.materialId)) sm.instanceTextures[0] = kVideoTexture, videoScreen = true;
-        videoPartners.insert(src.begin(), src.end());
-    }
-    std::map<uint32_t, cine::SoftView::Texture> videoTextures;
-    if (videoScreen) {
-        scene::TextureData t;
-        t.id = kVideoTexture, t.format = scene::PixelFormat::RGBA8, t.origin = "cinematic video screen";
-        t.mips.push_back({uint32_t(cine::kVideoWidth), uint32_t(cine::kVideoHeight), std::vector<uint8_t>(size_t(cine::kVideoWidth) * cine::kVideoHeight * 4)});
-        for (size_t i = 0; i < t.mips[0].data.size(); i += 4) std::memcpy(&t.mips[0].data[i], &cine::kVideoBackdrop, 4);
-        sc.textures.push_back(std::move(t));
-        std::map<uint32_t, const scene::TextureData*> byId;
-        for (const auto& t : sc.textures) byId.emplace(t.id, &t);
-        for (const auto& a : actors)
-            if (videoPartners.contains(a.object))
-                for (const size_t i : a.meshes)
-                    for (const auto& sm : sc.meshes[i].submeshes) {
-                        const auto td = byId.find(sm.textureId);
-                        if (td == byId.end() || videoTextures.contains(sm.textureId)) continue;
-                        size_t level = 0; // the first mip no wider than 256: the picture is small, the smaller mip is smoother
-                        while (level + 1 < td->second->mips.size() && td->second->mips[level].width > 256) ++level;
-                        const auto& mip = td->second->mips[level];
-                        videoTextures[sm.textureId] = {int(mip.width), int(mip.height), formats::toRgba8(td->second->format, mip.width, mip.height, mip.data)};
-                    }
-    }
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
     auto collapse = [&](size_t i) {
@@ -335,48 +355,6 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     render::ScreenFilter filter;
     const int totalFrames = v.shots > 0 ? cine::scan(cine::demux(*mul)).frames : 0;
     int shot = 0;
-    int lastVideoFrame = -1;
-    cine::SoftView videoView(cine::kVideoWidth, cine::kVideoHeight);
-    // The call picture from the partners' posed vertices. The camera is fixed for the whole stream: it looks at the middle of the box their bones sweep
-    // (sampled every 10 frames), from the +y side they face, far enough to hold it [I: the original's camera is not in the data].
-    std::optional<glm::mat4> videoViewProj;
-    if (videoScreen) {
-        cine::Player sweep(cine::demux(*mul));
-        std::vector<glm::vec3> points; // every bone but the roots (a root can sit anywhere: Zip's at the origin, Alister's 5900 units off)
-        for (double f = 0; sweep.seek(f); f += 10) {
-            if (marker) sweep.origin = sweep.originFromMarker(*marker, markerIntro);
-            for (const auto& a : actors)
-                if (videoPartners.contains(a.object) && a.skeleton) {
-                    const auto bones = sweep.bones(*a.inst, *a.skeleton);
-                    for (size_t k = 1; k < bones.size(); ++k) points.emplace_back(bones[k][3]);
-                }
-        }
-        if (!points.empty()) { // the 4th..96th percentile per axis: a stray bone must not shrink the picture
-            glm::vec3 lo, hi;
-            for (int axis = 0; axis < 3; ++axis) {
-                std::vector<float> c;
-                for (const auto& p : points) c.push_back(p[axis]);
-                std::sort(c.begin(), c.end());
-                lo[axis] = c[c.size() / 25], hi[axis] = c[c.size() - 1 - c.size() / 25];
-            }
-            videoViewProj = cine::videoViewProj(lo, hi);
-        }
-    }
-    auto renderVideo = [&](const std::vector<std::pair<size_t, std::vector<scene::Vertex>>>& draws) {
-        if (draws.empty() || !videoViewProj) return;
-        videoView.clear(cine::kVideoBackdrop);
-        for (const auto& [mesh, verts] : draws) {
-            const auto& m = sc.meshes[mesh];
-            for (const auto& sm : m.submeshes) {
-                if (sm.blend == scene::Blend::Additive || sm.indexCount == 0) continue;
-                const auto tex = videoTextures.find(sm.textureId);
-                videoView.draw(*videoViewProj, glm::normalize(glm::vec3(0.3f, 1.0f, 0.4f)),
-                               {verts, std::span<const uint32_t>(m.indices).subspan(sm.firstIndex, sm.indexCount),
-                                tex != videoTextures.end() ? &tex->second : nullptr, sm.alphaRef, sm.doubleSided});
-            }
-        }
-        v.renderer.updateTexture(kVideoTexture, cine::kVideoWidth, cine::kVideoHeight, videoView.pixels());
-    };
     // OU_CINE_PERF=file: per-frame phase times (ms) for measuring stutter.
     FILE* perf = std::getenv("OU_CINE_PERF") ? std::fopen(std::getenv("OU_CINE_PERF"), "w") : nullptr;
     const uint64_t perfStart = SDL_GetTicksNS();
@@ -427,11 +405,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 
         lap(1);
         double skinMs = 0;
-        const bool videoDue = videoScreen && cine::videoFrameAt(player.frame()) != lastVideoFrame;
-        std::vector<std::pair<size_t, std::vector<scene::Vertex>>> videoDraws; // posed meshes of the call partners
+        std::optional<cine::MirrorPlane> mirrorPlane;
+        std::array<glm::vec3, 2> monitorBox{glm::vec3(FLT_MAX), glm::vec3(-FLT_MAX)}; // the camera monitor's posed bounds
+        glm::vec3 laraBone1(0);
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
+            if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
+            if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
             if (a.inst->intro == -1 && !hair.empty()) { // world-space bones: the hair's model frame is the world
                 const glm::vec3 root(bones[0][3]);
                 // [I] reset when she jumps between shots (the exe resets at frame 1 and at record +0x3C's frame)
@@ -468,12 +449,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 const uint64_t u0 = SDL_GetTicksNS();
                 v.renderer.updateVertices(i, scratch);
                 skinMs += double(SDL_GetTicksNS() - u0) * 1e-6;
-                if (videoDue && videoPartners.contains(a.object)) videoDraws.emplace_back(i, scratch);
+                if (size_t(&a - actors.data()) == monitorOwner)
+                    for (const auto& vx : scratch)
+                        monitorBox[0] = glm::min(monitorBox[0], glm::make_vec3(vx.position)), monitorBox[1] = glm::max(monitorBox[1], glm::make_vec3(vx.position));
             }
-        }
-        if (videoDue) {
-            lastVideoFrame = cine::videoFrameAt(player.frame());
-            renderVideo(videoDraws);
         }
         lap(2);
         pt[3] = skinMs;
@@ -522,6 +501,25 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
         fo.screenFilter = screenFilter;
+        // The mirror / monitor while in view (tru.exe renders one in the frames its owner is drawn, 0x6D1A70; ours does not need
+        // corebase 33's off-screen camera monitor: the picture is drawn again whenever the screen is in view).
+        const glm::mat4 viewProj = cam.projection(hgt > 0 ? float(w) / float(hgt) : 1.0f) * cam.view();
+        if (monitorCamera && monitorBox[0].x <= monitorBox[1].x) {
+            const glm::vec3 lo = monitorBox[0], hi = monitorBox[1];
+            const std::array<glm::vec3, 8> box{lo, {hi.x, lo.y, lo.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z},
+                                               {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {lo.x, hi.y, hi.z}, hi};
+            if (pointsInView(box, viewProj)) {
+                fo.monitorView.mode = render::MonitorView::Mode::Camera;
+                fo.monitorView.camera = *monitorCamera;
+                fo.monitorView.camera.farZ = v.farZ;
+            }
+        }
+        if (mirrorPlane && pointsInView(mirrorPlane->corners, viewProj)) {
+            fo.monitorView.mode = render::MonitorView::Mode::Mirror;
+            fo.monitorView.mirrorPlane = mirrorPlane->plane;
+            fo.monitorView.mirrorPoint = mirrorPlane->point;
+            fo.monitorView.mirrorOpacity = cine::mirrorOpacity(*mirrorPlane, laraBone1, mirror->maxOpacity, mirror->fadeNearDistance, mirror->fadeFarDistance);
+        }
         if (v.fade) fo.screenFade = v.fade(step);
         if (v.drawFx) v.drawFx(cam, hgt > 0 ? float(w) / float(hgt) : 1.0f, fo);
         render::Fog fog;

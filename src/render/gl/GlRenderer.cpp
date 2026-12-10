@@ -493,6 +493,7 @@ struct GpuMesh {
     // reflecting submeshes' plane (NaN: none).
     std::vector<uint32_t> reflection;
     float reflectZ = std::numeric_limits<float>::quiet_NaN();
+    bool monitor = false; // a submesh reads the monitor view (original::readsMonitorView, FrameOptions::monitorView)
     float waterRestZ = std::numeric_limits<float>::max(); // render::waterRestZ (max: none), the Enhanced water's clamp
     glm::mat4 model;
     glm::vec3 exteriorShift{0.0f};      // exterior terrain: translation added to `model` (followExterior)
@@ -548,6 +549,9 @@ struct Targets {
     Texture reflection;
     Renderbuffer reflectionDepth;
     Framebuffer reflectionFbo;
+    // A camera-mode monitor view (FrameOptions::monitorView) top row first, as its screen's uvs (D3D) read it: `reflection` flipped.
+    Texture monitorView;
+    Framebuffer monitorViewFbo;
     // Enhanced under-water sun shafts (render/Water.hpp): [0] march, [1] blurred (half size, RGBA16F; units 13, 14).
     std::array<Texture, 2> shaft;
     std::array<Framebuffer, 2> shaftFbo;
@@ -1316,14 +1320,6 @@ public:
         }
     }
 
-    bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) override {
-        const auto it = res_->textures.find(id);
-        if (it == res_->textures.end() || cubes_.contains(id) || width <= 0 || height <= 0 || rgba.size() < size_t(width) * size_t(height) * 4)
-            return false;
-        glTextureSubImage2D(it->second, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        return true;
-    }
-
     Image readBackbuffer(Viewport vp) override {
         Image img{vp.width, vp.height, std::vector<uint8_t>(size_t(vp.width) * vp.height * 3)};
         std::vector<uint8_t> raw(img.rgb.size());
@@ -1486,6 +1482,14 @@ private:
         t.reflectionFbo = newFramebuffer();
         glNamedFramebufferTexture(t.reflectionFbo.get(), GL_COLOR_ATTACHMENT0, t.reflection.get(), 0);
         glNamedFramebufferRenderbuffer(t.reflectionFbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.reflectionDepth.get());
+        t.monitorView = newTexture();
+        glTextureStorage2D(t.monitorView.get(), 1, format, bw, bh);
+        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        t.monitorViewFbo = newFramebuffer();
+        glNamedFramebufferTexture(t.monitorViewFbo.get(), GL_COLOR_ATTACHMENT0, t.monitorView.get(), 0);
         for (size_t i = 0; i < 2; ++i) {
             t.shaft[i] = newTexture();
             glTextureStorage2D(t.shaft[i].get(), 1, GL_RGBA16F, (vp.width + 1) / 2, (vp.height + 1) / 2);
@@ -2127,7 +2131,8 @@ private:
             g.samplers.back()[size_t(n)] = tex;
         }
         g.screenSamplers.back() = original::screenSamplers(mat, s.instanceTextures, prog.psGlsl.readsDepth);
-        g.reflection.back() = original::reflectionSamplers(mat);
+        g.reflection.back() = original::reflectionSamplers(mat, s.instanceTextures);
+        g.monitor |= original::readsMonitorView(mat, s.instanceTextures);
     }
 
     // Submeshes whose materials sample the back / depth buffer (original::screenSamplers; the sea): copy the scene drawn
@@ -2176,7 +2181,8 @@ private:
         auto tex = m.samplers[d.sub];
         if (reflecting_)
             for (int n = 0; n < 16; ++n)
-                if (m.reflection[d.sub] >> n & 1) tex[size_t(n)] = res_->targets.reflection.get();
+                if (m.reflection[d.sub] >> n & 1)
+                    tex[size_t(n)] = cameraMonitor_ && m.monitor ? res_->targets.monitorView.get() : res_->targets.reflection.get();
         return tex;
     }
 
@@ -2185,19 +2191,24 @@ private:
     // into Targets::reflection. Returns the reflection (reflecting_) or nullopt.
     std::optional<original::Reflection> drawReflection(const Camera& camera, Viewport vp, const FrameOptions& options) {
         Resources& r = *res_;
-        reflecting_ = false;
+        reflecting_ = cameraMonitor_ = false;
         if (!options.originalShaders || r.originals.empty()) return std::nullopt;
         float planeZ = 0, best = std::numeric_limits<float>::max();
+        bool monitor = false; // a monitor view reader is drawn: its view instead of the water's
         for (const DrawRef& d : r.order) {
             const GpuMesh& m = r.meshes[d.mesh];
             if (m.program[d.sub] < 0 || !m.reflection[d.sub]) continue;
+            monitor |= m.monitor && options.monitorView.mode != MonitorView::Mode::None;
             const float dist = glm::distance(m.center, camera.position) - m.radius;
             if (dist < best) best = dist, planeZ = m.reflectZ;
         }
-        if (best == std::numeric_limits<float>::max() || camera.position.z <= planeZ) return std::nullopt;
+        if (best == std::numeric_limits<float>::max() || (!monitor && camera.position.z <= planeZ)) return std::nullopt;
         Targets& t = r.targets;
         const Viewport half{std::max(1, vp.width / 2), std::max(1, vp.height / 2)};
-        const auto refl = original::reflection(camera, float(vp.width) / float(vp.height), planeZ, true);
+        // shortcut: the monitor view shares the water's half-size target (tru.exe: 75 %, 0x6D1AC0) and replaces its reflection for the
+        // frame; no unit with a mirror or monitor has reflecting water. Own target when one does.
+        const auto refl = monitor ? original::monitorReflection(camera, float(vp.width) / float(vp.height), options.monitorView, true)
+                                  : original::reflection(camera, float(vp.width) / float(vp.height), planeZ, true);
         const glm::mat4 viewProj = refl.camera.projection(float(vp.width) / float(vp.height)) * refl.camera.view();
         glBindFramebuffer(GL_FRAMEBUFFER, t.reflectionFbo.get());
         glViewport(0, 0, half.width, half.height);
@@ -2253,6 +2264,11 @@ private:
         }
         setBlend(int(scene::Blend::Opaque));
         reflecting_ = true;
+        if (monitor && options.monitorView.mode == MonitorView::Mode::Camera) { // the picture upright for the screen's uvs
+            glBlitNamedFramebuffer(t.reflectionFbo.get(), t.monitorViewFbo.get(), 0, 0, half.width, half.height, 0, half.height, half.width, 0,
+                                   GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            cameraMonitor_ = true;
+        }
         return refl;
     }
 
@@ -2319,10 +2335,11 @@ private:
                 std::memcpy(group.lightSet, original::lightSet(environment_, g.lightBoxes[k], g.model, g.lightMask, &camera.position).packed,
                             sizeof group.lightSet);
             }
-            if (!reflection || std::isnan(r.meshes[i].reflectZ)) continue;
+            if (!reflection || (std::isnan(g.reflectZ) && !g.monitor)) continue;
             auto& lit = *reinterpret_cast<sm3::ObjectBlock*>(&objectScratch_[(n + i) * stride]);
             lit = block;
             std::memcpy(lit.inst, reflection->rows, sizeof lit.inst);
+            if (g.monitor && o.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(lit, o.monitorView);
         }
         if (r.objectUbo.get())
             glNamedBufferSubData(r.objectUbo.get(), 0, GLsizeiptr(objectScratch_.size()), objectScratch_.data());
@@ -2759,8 +2776,9 @@ private:
     std::vector<DrawRef> deferred_; // per frame: back/depth-buffer readers (drawScreenReaders)
     std::span<const UnitClip> unitClips_; // per frame: FrameOptions::unitClips
     std::vector<int> meshClip_;           // per frame and GPU mesh: index into unitClips_, -1 = unclipped
-    int scissorClip_ = -1;
-    bool reflecting_ = false;             // drawReflection drew Targets::reflection this frame                // clip the GL scissor is set to, -1 = scissor test off
+    int scissorClip_ = -1;                // clip the GL scissor is set to, -1 = scissor test off
+    bool reflecting_ = false;             // drawReflection drew Targets::reflection this frame
+    bool cameraMonitor_ = false;          // the monitor readers sample Targets::monitorView this frame (drawReflection)
     std::vector<float> opacity_;    // per frame: FrameOptions::meshOpacity per mesh (empty: all 1)
     glm::vec3 lodEye_{0.0f};        // per frame: the camera batch LODs are measured from (every pass, 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists)
     std::vector<uint8_t> sea_;      // per frame (Enhanced): render::reflectsWater per mesh

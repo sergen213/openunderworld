@@ -228,6 +228,19 @@ struct Fog {
     std::array<uint8_t, 256> curve{};
 };
 
+// tru.exe's MonitorDrawable (0x6D1C70 Monitor_RenderTargets_guess; docs/formats/CINEMATICS.md "Mirrors and monitors"): one view of the scene
+// rendered into a texture this frame and read by the submeshes whose class-n instance texture (SubMesh::instanceTextures) is
+// kMonitorViewTexture (translated original shaders only). Mirror: the scene camera reflected in `mirrorPlane`, clipped at it,
+// looked up by the reflected eye ray (PS c132-c134 rows, c137 (opacity, normal), c138 (point, 0)). Camera: the scene from `camera`.
+inline constexpr uint32_t kMonitorViewTexture = 0xFFFF0002; // above every cdc texture id
+struct MonitorView {
+    enum class Mode { None, Mirror, Camera } mode = Mode::None;
+    glm::vec4 mirrorPlane{0.0f}; // world plane (normal, d) of the glass
+    glm::vec3 mirrorPoint{0.0f}; // a point on it (the rig's bone 0)
+    float mirrorOpacity = 0.0f;  // the surface's reflection strength (0x6D0CC0's fade by Lara's distance)
+    Camera camera;               // Camera mode's view
+};
+
 struct FrameOptions {
     bool lighting = true;                   // simple lambert vs unlit
     bool cullBackFaces = true;              // front = counter-clockwise (cdc meshes are CCW)
@@ -298,6 +311,7 @@ struct FrameOptions {
     std::span<const FxBatch> fxBatches;
     const ScreenFilter* screenFilter = nullptr; // original class-5 screen filters (post pass); nullptr / inactive = none
     std::span<const MeshOpacity> meshOpacity; // unlisted meshes: 1
+    MonitorView monitorView; // the cutscene's mirror / monitor (Mode::None: no pass)
     std::span<const UnitClip> unitClips;     // meshes in no range: unclipped
     const Underwater* underwater = nullptr;  // nullptr = above water
     const Fog* fog = nullptr;                // nullptr = the uploaded scene's unit fog, identity curve
@@ -365,9 +379,6 @@ public:
     // Replaces the vertices of uploaded mesh `meshIndex` (index into the last upload's SceneData::meshes;
     // same vertex count). Used for CPU skinning. false = no such mesh or vertex count mismatch.
     virtual bool updateVertices(size_t meshIndex, std::span<const scene::Vertex> vertices) = 0;
-    // Replaces all pixels of the uploaded RGBA8 texture `id` (one mip, `width` x `height` = its uploaded size, top row first), e.g. an in-world
-    // video screen (src/cine/ScreenVideo.hpp). Costs one small upload, no scene re-upload. False: no such 2D texture (or not supported).
-    virtual bool updateTexture(uint32_t id, int width, int height, std::span<const uint8_t> rgba) { (void)id, (void)width, (void)height, (void)rgba; return false; }
     virtual void resize(Viewport viewport) = 0;
     virtual void drawFrame(const Camera& camera, Viewport viewport, const FrameOptions& options) = 0;
     virtual Image readBackbuffer(Viewport viewport) = 0; // after drawFrame, before present

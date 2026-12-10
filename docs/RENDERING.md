@@ -394,6 +394,14 @@ count, resolved; its own frame block per frame in flight) before the main pass; 
 `ObjectBlock::inst` (GL: a second half of the object buffer). Viewed (2026-10-29): the ch2 start's cliffs reflect in
 the sea in GL Original and Vulkan Original / Enhanced.
 
+The same pass draws a cutscene's mirror or monitor (`FrameOptions::monitorView`, tru.exe's MonitorDrawable 0x6D1C70;
+docs/formats/CINEMATICS.md "Mirrors and monitors") when a submesh whose instance texture is `kMonitorViewTexture` is drawn:
+Mirror = the camera reflected in the glass plane (`original::monitorReflection`, clip plane on the glass, the eye-ray rows
+as above, PS c137 (opacity, normal) / c138 (point, 0) in `ObjectBlock::waves` for the draws whose material block has flag 32);
+Camera = the scene from a unit camera record (the yacht laptop). GL copies a camera view upright into `Targets::monitorView`
+(its screen's uvs read top row first). It shares the half-size target with the water (tru.exe: 75 %) and replaces the
+water's reflection that frame (no unit has both).
+
 Sea waves (VS InstanceParams 3–6 = c60–c63, `ObjectBlock::waves`): tru.exe's water volume hook 0x69DFB0 sets the
 sea program's x / y wave numbers, phases (speed × game seconds mod 200π) and heights each frame; the program lowers each
 vertex by Σ height (1 − sin(kx x + ky y + phase)) (GAMEPLAY.md "Water"; the l2 sea program reduces a = kx x + ky y + phase
