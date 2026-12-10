@@ -16,7 +16,8 @@ play <unitId> <stream>: start any stream of a loaded unit in the game thread, as
         cinematic table (level data +0x1DC count, +0x288 names), no stream yet, unitId}); without the script's fades, HUD, control or warp.
 Ring: RING_RECORDS records; dump it more than once while a long cutscene plays (records carry a running sequence number; reduce merges dumps).
 dump <file>, reduce <out.json> <firstSeq> <raw>..., testdata <stream> <out.json> <every> <maxBones> <firstSeq> <holds 0|1> <commands> <raw>... (env OUTFIT: Lara's outfit when not the unit's; START_UNCOMPARED=1: see testdata) (reads the raw dumps; pose records only).
-clothdata <stream> <out.json> <firstSeq> <intro,...> <commands> <raw>...: the chain cloth of those actors (bones from the track's bone count on) as
+clothdata <stream> <out.json> <firstSeq> <intro,...> <commands> <raw>... (env OUTFIT: Lara's, as testdata): the chain cloth of those actors (bones
+        from the track's bone count on; Lara -1) as
         tru.exe left it against the stream's rigid pose, for the tests (needs numpy). A prePose record holds the matrices of two game frames before
         (the buffer 0x5B8BA0 INSTANCE_SwapMatrixBuffers makes current again): game frame g's cloth is prePose(g + 2), its rigid pose pose(g).
 """
@@ -352,6 +353,8 @@ def clothdata(stream, out_path, first_seq, intros, commands, raws):
                                   rnd(np.percentile(ratio[:, i], 95))] for i, (a, b) in enumerate(links)],
                        'afterReset': after})
     doc = {'stream': stream, 'commands': commands, 'frames': [[g, float('%.9g' % pos[g])] for g in frames], 'actors': actors}
+    if os.environ.get('OUTFIT'):
+        doc['laraOutfit'] = os.environ['OUTFIT']
     json.dump(doc, open(out_path, 'w'), separators=(',', ':'))
     print(stream, 'game frames', len(frames), [(a['intro'], a['comparedFrames'], len(a['afterReset'])) for a in actors])
 
