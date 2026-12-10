@@ -38,6 +38,9 @@ struct PlayParams {
     bool world = true;
     // DSPs over this voice's stereo output, in order (SoundPlex Effect nodes, its sound category's DSP).
     std::vector<Effect> effects{};
+    // globalsoundinfo sound category (AUDIO.md §9.15) whose volume, scaled by its parents', multiplies this voice
+    // (setCategoryGains); -1: none, never ducked.
+    int32_t category = -1;
 };
 
 struct Listener {
@@ -87,7 +90,7 @@ public:
     // Loops from Pcm::loopStart when it has one. gain: the voice's master (the exe's Mus slot +0x38 masterVolume); stemGains: per
     // stereo pair (channels 2k, 2k+1), missing entries = 1. setMusic ramps the master linearly over rampSeconds (the
     // caller's tick, so per-tick gain steps do not click) and sets the stem gains at once. stop() ends it.
-    VoiceId playMusic(std::shared_ptr<const Pcm> pcm, float gain = 1, std::vector<float> stemGains = {});
+    VoiceId playMusic(std::shared_ptr<const Pcm> pcm, float gain = 1, std::vector<float> stemGains = {}, int32_t category = -1);
     void setMusic(VoiceId v, float gain, std::vector<float> stemGains, float rampSeconds = 0);
 
     // The pause menu / PDA: world voices of the Sfx and Music buses hold their position and stay silent (tru.exe
@@ -98,6 +101,10 @@ public:
 
     void setListener(const Listener& l);
     void setBusVolume(Bus b, float volume);
+    // Per sound category, the volume its voices play at: the category's own volume times its parents' (the exe's
+    // nested FMOD channel groups, 0x58DD80 SoundCategories_Update; script `soundgroup` fades, AUDIO.md §9.15). Index =
+    // category, missing = 1. Each gain moves linearly over rampSeconds of output (the caller's tick, as setMusic).
+    void setCategoryGains(const std::vector<float>& gains, float rampSeconds = 0);
     void setAttenuation(Attenuation a);
     size_t activeVoices() const;
     // The SFX reverb environment (script `reverb` native; AUDIO.md §9.15). World voices of the Sfx and Voice buses feed it
@@ -130,6 +137,8 @@ private:
     VoiceId nextId_ = 1;
     Listener listener_;
     float bus_[size_t(Bus::Count)] = {1, 1, 1};
+    struct CategoryGain { float value = 1, target = 1, step = 0; }; // step per output frame
+    std::vector<CategoryGain> categories_;
     bool worldPaused_ = false;
     Attenuation atten_;
     SDL_AudioStream* stream_ = nullptr;

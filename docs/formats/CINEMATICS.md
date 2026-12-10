@@ -228,6 +228,14 @@ player intro).
   16.7 ± 1 ms. `Mixer::position` subtracts the audio already mixed but still queued for the device. The track starts
   after the first frame is drawn (that frame compiles pipelines, 20-370 ms on Vulkan, which used to skip the first 4-10
   stream frames). Measured with `OU_CINE_PERF=file` (per-frame phase times) and `OU_CINE_PACE_HZ=60` (vsync stand-in).
+- [O exe] Stream bus: 0x5B2460 CinStream_Create (8 slots × 0x30 at 0xDA5030: +0x10 stream from 0x58ACE0 CineStream_OpenMul, +0x14 id from
+  the counter 0x8AA5B0 (+2 per stream), +0x18 unit, +0x28 timeout 450.0 s (0x8536F8), +0x2C category) gives a stream that has sound the
+  category the globalsoundinfo index names as "movie" (index +0x14 = **category 25**, a child of voice 7; AUDIO.md §9.15). 0x5B22A0 (named
+  Music_Update, really the cine stream update) hands every audio channel that category's volume through 0x595EC0 with no 3D position
+  (argument 0) [I: plays 2D, at the category's volume, no own gain]. The cutscene duck (Transitions) never touches 25, 7 or the voice
+  categories, so the track always plays at full volume. When the stream ends and 0xD98F98 (set by 0x5B2520 CineStream_Play) still holds its
+  id, it asks 0x594320 Music_RequestPlay(slot 0, 0xD98F64 g_CurrentLevelMusicName, 2 s, 2 s) — that name is always empty (AUDIO.md §9.9),
+  so nothing plays. The language record is picked by the bigfile spec mask like every `.mul` (AUDIO.md §4); the stream code has no choice of its own [I].
 - [O] Subtitles: TEXT.md §3; shown with the exe ticker (TEXT.md §4) at y 352 / 374 of 640×480.
 
 ## 6. Playback in ou-game
@@ -240,7 +248,7 @@ player intro).
   session.
 - The game scene is re-used: Lara's skinned meshes are posed from the stream, other actors come from their object DRM
   (render model 0; rigid models follow bone 0; light rigs only for their bones), the actors' static level copies and
-  the pistols are hidden, game music is muted, the camera comes from the stream (with roll), the `.mul` track plays as a
+  the pistols are hidden, the cinematic object's script ducks the game sound (Transitions), the camera comes from the stream (with roll), the `.mul` track plays as a
   voice started with frame 0 and clocks the frames (§5); lights, depth of field and the palette rows as in §4.
 - Lara (instance −1) is the player instance, so she wears what she wears in play: the unit's outfit or the EXTRAS
   costume (GAMEPLAY.md "Outfits"). Her hair is simulated on the stream's pose (`anim::HairSim` with `game::laraHair()`,
@@ -356,10 +364,43 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   re-reads the devices when the cutscene is over (not with `--replay-input`).
 - Prep ("load hitch"): the cutscene's actor scenes are built and uploaded when it starts; `ou-game` logs `ready after N ms` (RelWithDebInfo, `--cine`:
   82-271 ms for 001, 010, 060, 220, 260, 290 [O run]); the world is frozen on its last frame meanwhile. The original creates the stream when its preload volume is entered (script vt 63, `Cine preloaded`) [I: no pre-built scene here].
-- [U] Music / sfx: ours mutes both buses at once while a stream plays and restores them at once; music requests the scripts post during the tick are handled after
-  the cutscene. What tru.exe does to the world sounds and music during a stream could not be observed (no audio capture of the Wine run); not changed.
+- [O data] Music / sfx (CineAudio22, 2026-12-10): the duck is script data, not engine code. The cinematic base type 3523 calls vt 58 from event 0 (word 139,
+  after the setup) and vt 60 from event 1 (word 265, after "post cine fadeOUT"). vt 58 runs `soundgroup` FadeVolumeTo(target 0.0, 2.0 s) and vt 60
+  FadeVolumeTo(1.0, 2.0 s) on three soundgroup members that hold the categories **10 (game music), 14 (world sfx: Lara's footsteps and body sounds,
+  ambience, objects) and 64 (Lara's vocal efforts, unit object sounds)** (AUDIO.md §9.15). Sounds keep playing, silent: no pause, no stop.
+  Voice and help lines (7, 57/70), menu sounds (53) and the stream (25) are not ducked. The fade is linear in game seconds (0x589880 SoundCategories_UpdateFades).
+- [O data] The duck is per cinematic: 49 subtypes of 3523 override vt 58 / vt 60 (survey of all units, `CineAudio22-scratch/cinesub.txt`). Some fade the same
+  three categories (most chapter streams), some others (12, 13, 17, 21, 45, 11), some at once (5790, 030_med_yacht's object: 14 and 64 at 0 s, plus music Stop),
+  some only call the base, and some fade nothing (l3_main_hall 11568-11570, l5_valgrind 17412). 12097 (`cinematic_001`, l3_main_bedroom / l3_chamberrockhall)
+  replaces vt 58 without a fade and calls the base vt 60: no duck at the start, a 2 s fade back to 1 at the end.
+- [O Wine] Category volumes read from tru.exe memory every 10 ms (`../openunderworld-work/CineAudio22-wine/ref/s1`, `s2`; game sound in a private null sink):
+  - 001_pro_corridor (s1 and s2): the stream handler 0xE7F1C0 is live for 8.0 s; categories 10 / 14 / 64 stay at 1.000 the whole time, and at the stream
+    end a 2.0 s fade to 1.0 starts on all three (1.98 s left at the first read) — exactly the 12097 data above.
+  - 030_med_yacht (s2, after `goto l1_seatop`; stream id 9045, live 84.3 s = its 2514 frames): 0.43 s after the handler appears, 14 and 64 drop to
+    0.000 in one step while 10 stays 1.000 (5790's vt 58 stops the music instead [O data; music slots not read at runtime]); at the end all three fade linearly 0 → 1 over 2.0 s (+0.0083 per 60 Hz update).
+    Exactly 5790's vt 58 / vt 60. Category 25 (the track), 7 and 1 never move. The duck starts with the script's start event, not with the stream.
+- Ours (CineAudio22): the `soundgroup` natives run (`script::Runtime::soundCategories`, stepped by each tick's game time) and the mixer scales every voice by its
+  category's volume times its parents' (`Mixer::setCategoryGains`, `audio::categoryGains`): music stems play in 10, SoundPlex voices in their Assignment's
+  category (none: 14 [I]), the stream track in no category. The old hard mute of the Music and Sfx buses is gone. Ours still plays the stream inside one
+  tick, so a fade with a length only moves around the stream (030's 0 s cut holds through it; the base 2 s duck starts and ends at full volume) until the
+  tick runs during the stream. Tests `ChaptersReal.YachtCutsceneDucksWorldSoundAsTheOriginal`, `Mixer.CategoryGainsDuckOnlyTheirVoices`.
+  [O run] `--chapter 1` in a private KWin, audio captured from a private sink (030_med_yacht at the chapter start; 0.5 s windows after the
+  stream ends, old build corrected for its −20.8 dB stream volume): old 0.5 s of silence then the world at once (−159, −67, −32, −25 dB);
+  now no gap and a rise over 2 s (−32, −24, −23, −20, −19 dB); the cutscene itself −19.7 dB in both. The music requests the start handler posts
+  (5790 vt 58 stops every slot) are handled before the stream plays.
 - [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
-- [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
+- [O exe] `uigamedata` 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 getter, byte 0xFAE8DB g_FadeToWhiteFlag; setting it also sets 0x8B40F0
+  g_LevelLoadFadeWhiteHold). At the level change 0x5DAB40 GAMELOOP_ProcessModeChange always sets the fog to black (0x5BFE10(0,0,0),
+  0x5BFE40(0,0,0, near 37887, far 37888)), then reads the flag (0x5DABAD): clear → 0x593D10 SOUND_StopAllWorldSounds (music slots and world sounds stop, 0x5895F0 resets the category volumes);
+  set → **no stop** and the fog colour becomes white (0x5BFE40(255,255,255, 37887, 37888), 0x5BFE10(255,255,255)) [I: a fog that starts at 37887 units, so
+  the far view / background turns white, not a timed fade]. The level change itself (0x5DF760 GAMELOOP_LevelChange at 0x5DF7FE, 0x5DF8C0
+  GAMELOOP_RequestLevelChangeByName at 0x5DF8E0) tests the flag the same way and skips StopAllWorldSounds and 0x5874D0 Sound_UnpauseWorld [O bytes]. 0x5DE040 GAMELOOP_LoadLevelAndWait then reads and clears 0x8B40F0 and keeps the loading loop for at least 15 s (0x3A98 ms,
+  0x5DE211) while 0x9DE714 is set [U: what 0x9DE714 means]. Ours: a level change with the flag set keeps the world sounds, the music and the category
+  volumes and clears the flag (`World::onLevelChange` in ou-game; test `ChaptersReal.PrologueEndKeepsTheWorldSoundThroughTheLevelChange`); the white fog is not drawn [U].
+  [O data] Only one script sets the flag (survey of every unit, generalbank and cinematic_object DRM, `CineAudio22-scratch/fadewhite_calls.txt`):
+  l3_main_hall type 11568 vt 60 [I: the end of 010_pro_surprise, intro 4106] posts "startIntroMusic", calls uigamedata 17 (1) and then level change
+  (uigamedata 0x358) to `l1_seatop` ("*** ABOUT TO DO SPECIAL LOAD INTO LEVEL L1_SEATOP"); it has no soundgroup fade. generalbank object 6 clears it
+  (17 (0)). So the prologue's white flash carries on through the load into chapter 1 with the started music kept.
 
 ### Video screens (the yacht laptop)
 

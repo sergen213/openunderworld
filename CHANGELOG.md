@@ -8,6 +8,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 - New (debug): a cutscene inspector. Press F9 while a cutscene plays (or start with `--cine-inspect`, or `--cine-inspect-at FRAME` to open it held at a frame) to see the stream's frame and length, the active camera with its field of view and cut / depth-of-field flags, the current shot and the next cut, the subtitles, pending events and one row per actor, with the actors' skeletons, their lights and the shot's camera path drawn over the picture. While it is shown, Space pauses, the arrow keys step a frame, Page Up / Down jump 30 frames, typing a frame number and Enter seeks there, and R restarts from the beginning with sound; Esc still skips. With the inspector off nothing changes.
 - New (debug): `--cine-dump FILE.json` writes what a cutscene showed, frame by frame: the camera (position, rotation, field of view, cut and depth-of-field flags), every actor's root position and rotation, bone count, object and model, the events sent and the subtitles shown. Use it with `--cine NAME --render-hz 30` to compare a cutscene with the original game's; values ours does not know are left empty (null). The picture is unchanged.
+- Changed: cutscenes no longer cut all music and sound the moment they start and bring them back at once. As in the original, each cutscene's own script lowers the
+  game music, world sounds and Lara's sounds (the yacht opening of chapter 1 cuts the sea and Lara's sounds at once and stops the music; most others fade them out over 2 s) and
+  brings them back over 2 seconds when it ends; voices, help lines and the cutscene's own sound track are never lowered. The end of the prologue now keeps the
+  music and sounds playing into chapter 1, as the original does.
 
 ## [0.70.1] - 2026-12-09
 
