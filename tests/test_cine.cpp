@@ -1092,7 +1092,9 @@ TEST(CineReal, ActorClothDecodedFromObject) {
     for (const auto& g : amanda.params().groups) {
         EXPECT_NEAR(g.gravity, 9.8f * 100.0f * 3.1605f, 0.01f);
         EXPECT_NEAR(g.damping, 1 - std::sqrt(0.8f), 1e-6f);
-        EXPECT_NEAR(g.stiffness, 1 - std::sqrt(0.85f), 1e-6f);
+        // 0x45FAB0: velocity += (target - position) * drive * (1 - 0.9^s) / s per substep of s frames, 3 substeps per update; per 60 Hz tick
+        // (s = 1/6) a pull of 9 * 0.15 * (1 - 0.9^(1/6)) = 0.0235
+        EXPECT_NEAR(g.stiffness, 9 * 0.15f * (1 - std::pow(0.9f, 1.0f / 6)), 1e-6f);
     }
     const auto& body = amanda.params().body;
     ASSERT_EQ(body.size(), 3u);
@@ -1129,7 +1131,7 @@ TEST(CineReal, ActorClothSwingsLikeTheExe) {
     for (int frame = 72; frame <= 3210; ++frame) {
         player.seek(frame);
         auto bones = player.bones(*inst, skeleton);
-        cloth.pose(bones, 1.0 / cine::kFps);
+        cloth.pose(bones, 1.0 / cine::kFps, player);
         float sum = 0;
         for (size_t b = 106; b < bones.size(); ++b) {
             const auto& bone = skeleton.bones[b];
@@ -1145,11 +1147,64 @@ TEST(CineReal, ActorClothSwingsLikeTheExe) {
     const float medianBoneMax = tails[tails.size() / 2], medianFrameMean = frameMean[frameMean.size() / 2];
     std::printf("amanda: tail deviation median per-bone max %.1f (exe 41.1), largest %.1f (exe 135.3), median frame mean %.1f (exe 11.3)\n",
                 medianBoneMax, tails.back(), medianFrameMean);
-    // a free chain is not deterministic against the exe's (other solver order and substeps [U]): same swing, no blow-up. The resting offset is about
-    // half the exe's: its groups also take the level wind times set [6] (0x45D680 ChainCloth_Update -> Wind_GetAtPoint), which we do not have [U].
-    EXPECT_GT(medianBoneMax, 41.1f * 0.7f);
-    EXPECT_LT(medianBoneMax, 41.1f * 1.3f);
-    EXPECT_GT(medianFrameMean, 11.3f * 0.4f);
-    EXPECT_LT(medianFrameMean, 11.3f * 1.3f);
+    // a free chain is not deterministic against the exe's (other solver, 0x45FAB0, and bone writer, 0x45AB00 [U]): same swing, same resting
+    // offset, no blow-up. Wind is 0 in the exe here (Wine, 0x45D680 after Wind_GetAtPoint). With the drive read as a position pull per tick and the
+    // capsule radii clamped, the hair rested at 6.4 units.
+    EXPECT_GT(medianBoneMax, 41.1f * 0.85f);
+    EXPECT_LT(medianBoneMax, 41.1f * 1.15f);
+    EXPECT_GT(medianFrameMean, 11.3f * 0.75f);
+    EXPECT_LT(medianFrameMean, 11.3f * 1.25f);
     EXPECT_LT(tails.back(), 135.3f * 2);
+}
+
+// Wine capture of tru.exe 1.1.0.0 playing 270_shp_escape (tools/wine-ref/sessions/cine_bones_capture.sh, pose hook at 0x454BD0): the frames each
+// track's cloth reset is armed for (+0x3C), all armed while the decoded frame (handler +0x2C) is one less (0x457100 on CinePlayer_IsCutAhead).
+constexpr int kExeClothResetFrames270[] = {2,    655,  782,  1284, 1514, 1552, 1601, 1733, 1891, 1959, 2033, 2132, 2177, 2195,
+                                           2243, 2291, 2332, 2353, 2395, 2476, 2518, 2568, 2758, 2831, 2876, 2926, 3053};
+
+TEST(CineReal, ActorClothResetsAtTheExesCutFrames) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    cine::Player player(stream(bf, "270_shp_escape"));
+    const auto inst = std::find_if(player.header().instances.begin(), player.header().instances.end(), [](const auto& i) { return i.intro == 1386; });
+    ASSERT_NE(inst, player.header().instances.end());
+    const auto scene = cine::actorScene(bf, "amanda", inst->bones);
+    const auto mesh = std::find_if(scene.meshes.begin(), scene.meshes.end(), [](const auto& m) { return m.skeleton >= 0; });
+    ASSERT_NE(mesh, scene.meshes.end());
+    const auto& skeleton = scene.skeletons[size_t(mesh->skeleton)];
+    const auto object = cdc::parseDrm(*bf.read("pc-w\\amanda.drm"));
+    cine::ActorCloth cloth{cine::actorCloth(object, skeleton)};
+    auto meanOffset = [&](std::span<const glm::mat4> bones) {
+        float sum = 0;
+        for (size_t b = 106; b < bones.size(); ++b) {
+            const auto& bone = skeleton.bones[b];
+            sum += glm::distance(glm::vec3(bones[b][3]), glm::vec3(bones[size_t(bone.parent)] * glm::vec4(bone.pivot[0], bone.pivot[1], bone.pivot[2], 1)));
+        }
+        return sum / float(bones.size() - 106);
+    };
+    std::vector<int> armed;
+    int lastArmed = -1, resets = 0;
+    for (int step = 0; step <= 2 * 3100; ++step) { // the exe's 60 Hz game frames: half a stream frame each
+        player.seek(step * 0.5);
+        if (const int cut = player.clothResetFrame(); cut != lastArmed && cut > 0) {
+            EXPECT_EQ(cut, player.decodedFrame() + 1) << "armed at decoded frame " << player.decodedFrame();
+            armed.push_back(cut), lastArmed = cut;
+        }
+        auto bones = player.bones(*inst, skeleton);
+        const bool resetDue = player.decodedFrame() == lastArmed && cloth.consumedReset != lastArmed;
+        cloth.pose(bones, 0.5 / cine::kFps, player);
+        if (!resetDue || lastArmed == 2) continue;
+        // a reset puts the cloth exactly where a new one starts on this pose: on the animated bones, settled 15 frames
+        cine::ActorCloth fresh{cine::actorCloth(object, skeleton)};
+        auto freshBones = player.bones(*inst, skeleton);
+        fresh.pose(freshBones, 0.5 / cine::kFps, player);
+        float worst = 0;
+        for (size_t b = 106; b < bones.size(); ++b) worst = std::max(worst, glm::distance(glm::vec3(bones[b][3]), glm::vec3(freshBones[b][3])));
+        EXPECT_LT(worst, 1e-3f) << "no reset at cut frame " << lastArmed;
+        ++resets;
+        // amanda's frame 655 is a held pose: the exe's settled hair hangs 11.0 units off the rigid bones right after the reset (prePose, game frame 2205)
+        if (lastArmed == 655) EXPECT_NEAR(meanOffset(bones), 11.0f, 11.0f * 0.2f);
+    }
+    EXPECT_EQ(armed, std::vector<int>(std::begin(kExeClothResetFrames270), std::end(kExeClothResetFrames270)));
+    EXPECT_EQ(resets, int(std::size(kExeClothResetFrames270)) - 1);
 }

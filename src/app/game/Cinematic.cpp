@@ -635,7 +635,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
-            cloth[size_t(&a - actors.data())].pose(bones, step); // world-space bones: the cloth's model frame is the world
+            cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
                 for (size_t k = 0; k < lp.size(); ++k) poseLight(posedLights[a.firstLight + k], lp[k]);

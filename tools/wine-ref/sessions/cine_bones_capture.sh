@@ -1,7 +1,7 @@
 #!/bin/bash
 # cine_bones_capture.sh [STREAM]: new game -> 001_pro_corridor, then `goto <STREAM's unit>` -> STREAM (default 030_med_yacht, which entering
 # l1_seatop starts; any other stream is started with `cine_bones_capture.py play`), with py/cine_bones_capture.py's detours in PoseInstance
-# recording every bone matrix tru.exe writes for the characters. STREAM outlasts the ring, so it is dumped every 8 s while it plays.
+# recording every bone matrix tru.exe writes for the characters. STREAM outlasts the ring, so it is dumped every 8 s (env DUMP_EVERY) while it plays.
 # Writes $O/001.raw, $O/STREAM-<n>.raw (+ .count), $O/STREAM.first and the reduced $O/001.json.
 # Run one Wine session at a time: flock $OU_WORK/ou-wine.lock heavy.sh -m 8G bash cine_bones_capture.sh [STREAM]
 WREF_SRC=$(cd "$(dirname "$0")/.." && pwd); . "$WREF_SRC/env.sh"; wref_private_prefix
@@ -30,7 +30,7 @@ wait_end() { # until the records stop growing for 4 s (at most $1 s); with $2: d
   s=$SECONDS; last=-1; t=$SECONDS; d=0
   while [ $((SECONDS - s)) -lt $1 ]; do
     n=$(( $(records) )); [ $n = $last ] && break; last=$n
-    if [ -n "$2" ] && [ $((SECONDS - t)) -ge 8 ]; then $C dump "$2-$d.raw" | tee -a "$O/times.txt"; d=$((d+1)); t=$SECONDS; fi
+    if [ -n "$2" ] && [ $((SECONDS - t)) -ge ${DUMP_EVERY:-8} ]; then $C dump "$2-$d.raw" | tee -a "$O/times.txt"; d=$((d+1)); t=$SECONDS; fi
     sleep 4
   done
   echo "ended at $(date +%s.%N) records $(( $(records) ))" | tee -a "$O/times.txt"; }

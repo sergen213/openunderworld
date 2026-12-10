@@ -24,7 +24,7 @@ import cine_capture as cc
 RECORD_SHIFT, RING_RECORDS = 14, 4096  # 64 MiB
 RECORD_BYTES = 1 << RECORD_SHIFT
 MIN_TRACK_BONES, MAX_BONES = 50, 250  # 250 x 64 + 0x100 header <= 16 KiB (co_natla: 198)
-HOOK_POSE_ALL, HOOK_PRE_POSE = 4, 5
+HOOK_POSE_ALL, HOOK_PRE_POSE, HOOK_CLOTH_WIND = 4, 5, 6
 STREAM_TRACKER, STREAM_ENTRIES, STREAM_ENTRY_BYTES = 0xDBAB40, 32, 0xD8  # +0 unit id, +4 state (2 loaded), +8 level (0x5C1B10)
 CINEMATIC_PLAY = 0x4ADB50
 # control block after the code: record index, then the play request
@@ -69,6 +69,8 @@ POSE_BODY = '''
     mov [edx+0x2c], eax
     mov eax, [edi+8]
     mov [edx+0x30], eax
+    mov eax, [edi+0x3c]
+    mov [edx+0x34], eax
 ''' + cc.HANDLER_FIELDS + '''
     mov eax, [ebx+0x20]
     mov [edx+0x40], eax
@@ -116,13 +118,54 @@ POSE_BODY = '''
 9:
 '''
 
+# cloth 0x45D710, in 0x45D680 ChainCloth_Update right after its 0x53C9F0 Wind_GetAtPoint call (eax = the wind vector it wrote; esi = the chain cloth, [esi] its
+# instance; [ebp+8] = the update's time step in 30 Hz frames): small records {instance, unique id, game frames, wind xyzw, step, mode (+0xC),
+# simulate flag (+0x3C byte), instance flags (+0x14)}, only while a cutscene handler is current (0xE7F094 != 0 is not tested: every update).
+CLOTH_BODY = '''
+    mov ecx, eax
+    mov edx, ds:[%(index)s]
+    and edx, %(mask)s
+    shl edx, %(shift)d
+    add edx, %(ring)s
+    mov dword ptr [edx], %(id)d
+    mov eax, [esi]
+    mov [edx+4], eax
+    mov eax, [eax+0x58]
+    mov [edx+8], eax
+    mov eax, ds:[0xe7f0ac]
+    mov [edx+0x20], eax
+    mov eax, ds:[0xe7f094]
+    mov [edx+0x28], eax
+    mov eax, [ecx]
+    mov [edx+0x40], eax
+    mov eax, [ecx+4]
+    mov [edx+0x44], eax
+    mov eax, [ecx+8]
+    mov [edx+0x48], eax
+    mov eax, [ecx+0xc]
+    mov [edx+0x4c], eax
+    mov eax, [ebp+8]
+    mov [edx+0x50], eax
+    mov eax, [esi+0xc]
+    mov [edx+0x54], eax
+    movzx eax, byte ptr [esi+0x3c]
+    mov [edx+0x58], eax
+    mov eax, [esi]
+    mov eax, [eax+0x14]
+    mov [edx+0x5c], eax
+    inc dword ptr ds:[%(index)s]
+'''
 
 # (id, address, stolen bytes as in the binary, how the body finds the handler in esi; pushfd + pushad put the hooked esp at esp + 0x24)
-HOOKS = [(HOOK_PRE_POSE, 0x454C73, '814b1400020000', 'mov esi, [esp+0x24+0x14]'), (HOOK_POSE_ALL, 0x4550ED, '8b8390000000', '')]
+HOOKS = [(HOOK_PRE_POSE, 0x454C73, '814b1400020000', 'mov esi, [esp+0x24+0x14]'), (HOOK_POSE_ALL, 0x4550ED, '8b8390000000', ''),
+         (HOOK_CLOTH_WIND, 0x45D710, '8b068b8890000000', None)]
 
 
 def stub(hook_id, handler, index, ring):
     # edi (track record) / ebx (instance) keep the hooked code's values until the body uses them.
+    if handler is None:
+        return cc.assemble('pushfd\npushad\ncld\n' + CLOTH_BODY % {'index': hex(index), 'mask': hex(RING_RECORDS - 1), 'shift': RECORD_SHIFT,
+                                                                      'ring': hex(ring), 'id': hook_id} + '\npopad\npopfd\n')
     return cc.assemble('pushfd\npushad\ncld\n' + POSE_BODY % {'index': hex(index), 'mask': hex(RING_RECORDS - 1), 'shift': RECORD_SHIFT,
                                                                'ring': hex(ring), 'id': hook_id, 'handler': handler, 'min': MIN_TRACK_BONES,
                                                                'max': MAX_BONES} + '\npopad\npopfd\n')
@@ -196,7 +239,7 @@ def dump(path):
     print('records', n, out.strip())
 
 
-def records(raws, first_seq=0, kinds=('pose', 'prePose')):
+def records(raws, first_seq=0, kinds=('pose', 'prePose')):  # 'clothWind' records: instance, uniqueId, gameFrame, wind, step, mode, simulate, flags
     """Yields every complete hook record numbered from `first_seq` in the raw ring dumps once, oldest first (dumps overlap; a record is taken from the
     first dump holding it). The ring is not cleared between cutscenes: `first_seq` is the record count before the wanted one started."""
     seen = first_seq - 1
@@ -207,13 +250,21 @@ def records(raws, first_seq=0, kinds=('pose', 'prePose')):
             seen = k
             r = raw[(k % RING_RECORDS) * RECORD_BYTES:(k % RING_RECORDS + 1) * RECORD_BYTES]
             hook_id, inst, uid, intro = struct.unpack_from('<IIii', r, 0)
-            kind = {HOOK_POSE_ALL: 'pose', HOOK_PRE_POSE: 'prePose'}.get(hook_id)
+            kind = {HOOK_POSE_ALL: 'pose', HOOK_PRE_POSE: 'prePose', HOOK_CLOTH_WIND: 'clothWind'}.get(hook_id)
             if kind not in kinds:
+                continue
+            if kind == 'clothWind':
+                game_frame, handler = struct.unpack_from('<II', r, 0x20)[0], struct.unpack_from('<I', r, 0x28)[0]
+                step, mode, simulate, flags = struct.unpack_from('<fiII', r, 0x50)
+                yield {'seq': k, 'kind': kind, 'instance': '%08x' % inst, 'uniqueId': uid, 'gameFrame': game_frame, 'handler': '%08x' % handler,
+                       'wind': cc.floats(r, 0x40, 4), 'step': step, 'mode': mode, 'simulate': simulate, 'instanceFlags': '%08x' % flags}
                 continue
             pos, frame, frac, cut, game_frame, active, player, track_instance, bones = struct.unpack_from('<fifIIIIII', r, 0x10)
             model, model_bones, bone_table, copied = struct.unpack_from('<IIII', r, 0x50)
             n = min(copied, MAX_BONES)
+            cloth_reset_frame = struct.unpack_from('<i', r, 0x34)[0]  # track +0x3C (0x457100 sets it to the frame + 1 when a cut is ahead)
             yield {'seq': k, 'kind': kind, 'gameFrame': game_frame, 'framePosition': pos, 'currentFrame': frame, 'fraction': frac, 'cutHold': cut,
+                      'clothResetFrame': cloth_reset_frame,
                       'instance': '%08x' % inst, 'playerInstance': '%08x' % player, 'trackInstance': '%08x' % track_instance,
                       'uniqueId': uid, 'trackIntro': intro, 'trackBones': bones, 'model': '%08x' % model, 'modelBones': model_bones,
                       'modelBoneTable': '%08x' % bone_table, 'boneCount': copied, 'origin': cc.floats(r, 0x60, 16),
