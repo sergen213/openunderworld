@@ -295,17 +295,109 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   and every frame moves the wipe by `step x timeMult` (0x5DA230 GAMELOOP_UpdateTime: timeMult = frame time / 33 333 us), so frames are **30 fps frames**, whatever the
   render rate. (The death wipe's 90 frames are 3 s, as `World::screenFade` already had.) Ours stepped 1 / frames per 60 Hz tick: every scripted fade ran twice as fast, and a FadeOut(1) took a tick,
   so the first frame after a cutscene could show the world before the black. Now `script::Runtime::stepFade` (frames x 30 fps, `< 2` immediate).
-- [O] tru.exe keeps its game loop running under a cutscene (0x4579A0 Cinematic_PlatformUpdate decodes frames from the platform update), so the wipes, scripts and clocks run during it;
+- [O] tru.exe keeps its game loop running under a cutscene (see "Game loop during a stream" below), so the wipes, scripts and clocks run during it;
   a FadeIn that event 0 starts is seen over the first seconds of the stream. Ours plays the stream inside one tick (`World::checkLevelEnd`), so the script
-  does not run during it [I: not changed], but the wipe now does: `CineView::fade` steps it per frame and the wipe is drawn over the cutscene.
+  does not run during it, but the wipe does: `CineView::fade` steps it per frame and the wipe is drawn over the cutscene.
 - Held input: ours' cutscene loop takes every SDL event, so a key or button released during it stayed "held" after it (Lara kept walking). `platform::DeviceState::sync`
   re-reads the devices when the cutscene is over (not with `--replay-input`).
 - Prep ("load hitch"): the cutscene's actor scenes are built and uploaded when it starts; `ou-game` logs `ready after N ms` (RelWithDebInfo, `--cine`:
   82-271 ms for 001, 010, 060, 220, 260, 290 [O run]); the world is frozen on its last frame meanwhile. The original creates the stream when its preload volume is entered (script vt 63, `Cine preloaded`) [I: no pre-built scene here].
 - [U] Music / sfx: ours mutes both buses at once while a stream plays and restores them at once; music requests the scripts post during the tick are handled after
   the cutscene. What tru.exe does to the world sounds and music during a stream could not be observed (no audio capture of the Wine run); not changed.
-- [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
+- Skipping: see "Skipping" below (CineLoop22). Ours skips at once on Esc / Start.
 - [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
+
+### Game loop during a stream
+
+CineLoop22, 2026-12-10. Static: zword + instruction bytes of tru.exe 1.1.0.0; script bytecode of `cinematic_object.drm` (`ou-asset script ... 3523`).
+
+- [O static] Per frame 0x5E0190 MainG2 runs 0x5E0090 MAIN_ProcessMainState (the world: 0x5DFBE0 GAMELOOP_Process), then 0x5C1DA0 STREAM_PollLoadQueue,
+  then 0x47AFD0 MainG2_PlatformUpdate. The platform update runs, in this order: 0x5904D0 Sound_DrainPendingQueue, **0x4579A0 Cinematic_PlatformUpdate**,
+  0x5954D0 Sound_Update, 0x5AB9E0 Platform_UpdateFrame, 0x5CD520 TriggerVolume_TestInstancesInside, 0x4AFF70 Input_DispatchScriptEvents,
+  0x77A020 NtPlayerSensor_UpdateAll, 0x5790B0 ScriptManager::Update. None of them is gated on a cutscene: **scripts, script clocks, input-to-script events,
+  trigger volumes and sounds run every frame while a stream plays.** The stream decodes once per frame, after the world update of that frame.
+- [O static] 0x4579A0 Cinematic_PlatformUpdate: with the stream object at 0x9CDFB0 and its handler (`+8`): unless `+0x2F`, 0x453D30 flushes queued
+  chunks; 0x453520; 0x457100 decodes the due frames; then handler vtable slot 3 (0x454540 IsFinished: handler `+0x2C` current frame == -1) ends the
+  stream through the stream object's vtable slot 5 (`+0x14`). The writer of 0x9CDFB0 was not found statically [U].
+- [O static] The current cutscene is the global **0xE7F1C0 currentCinematicHandler** (set at 0x58A7F0 when a MultiplexStream starts its cinematic: an older
+  handler's stream is stopped first, log "!! STOPPING old cinematic %s to play %s"; cleared at 0x580011 in 0x57FFE0 MultiplexStream_ReleaseCinematic; also
+  written at 0x5D3E8C GAMELOOP_ResetLevelTime). "Playing" = handler `+0xDD` playing flag and `+0x2C` != -1 (0x453B50; 0x453F00 Cinematic_IsGlobalPlaying,
+  0x77BC40 `uigamedata` IsCinematicPlaying). What changes in the world while it plays:
+  - 0x5DA4AB GAMELOOP_UpdateTime: 0x454BB0 applies the stream's time scale, and the global / world time scales (0xE7F1D4, 0xE7F1A0) are held at 1 (their ramps are skipped).
+  - 0x5DFC6C GAMELOOP_Process: while the camera is in mode 0xB (cinematic camera, 0x5E7BC0) the "player moved into another stream unit" step is skipped.
+  - 0x5DFF77: while playing and 0xE7F208 is set, the unit 0xE7F148 is looked up (0x5C1B50 StreamTracker_FindLoadedUnit) and 0x5D2940 STREAM_LevelLoadAdjacentUnits loads its neighbours (then 0xE7F208 = 0).
+  - Readers that switch to the stream's data: 0x5E8910 CinematicCamera::Update, 0x5DA132 GAMELOOP_FillMainScene (0x454BC0 depth of field), 0x5B8242 INSTANCE_BuildMatrices,
+    0x5B22B2 Music_Update, 0x773D3F ColourRamp_Update, 0x6C2A64 AnimGraphObject_MessageHandler, MonitorDrawable (render targets only while playing).
+- [O static] Physics (0x492B80 PHYSICS_StepWorld), instances (0x5B3090 INSTANCE_ProcessAll), AI and the water / wetness clocks are **not** gated on a cutscene in
+  0x5DFBE0 (it gates only on game pause 0xE7F0B8 & 0x1000 and 0xE7F098 & 0x100000): the world keeps simulating. Control is taken away by the script, not the engine:
+- [O bytecode] The cinematic base (type 3523) start, `StartCinematic` (function 12): hides the HUD; if `+0x97` playerPreAnim: Lara message 0x1D6 and WAIT 0.5 s; if `+0x80`
+  preFadeOut (init 1): FadeOut(`+0x84` seconds x 30 frames) and WAIT `+0x84` s (init 0.5); message "LaraFireAnim_Disable"; `cinematic` Play (0x4ADB50 Cinematic_Play:
+  creates the stream if needed, 0x5B2520 makes it the current stream 0xD98F98 and plays it).
+- [O bytecode] Event 0 (vt 45, `Cine_Start`): `gamebase` 32 (0x776820 -> 0x714DE0 GlobalEffect_FreeList), `gamebase` 30(false) (0x7761B0 -> 0x60F5B0: gameTracker flags 0xE7F0B4 |= 0x4000, monsters' control off),
+  `corebase` 29 (0x775D60 -> 0x698810 Player_PostSlot7ItemMsg1A5), `corebase` 28 (0x775D50 -> 0x6A3060, [U] meaning), `corebase` 33(0) (0x775DA0 -> 0x6D0CB0), `larabase` 28 (0x777CB0: player message 0x106), Lara's script 205 `SetControlEnabledForReveal(false)` (vt 58 -> `larabase` 56 0x777FC0), or, when
+  `+0x280` useCinematicControl is 1 (2 types of 139), `SetControlEnabledForCinematic(false)` (vt 54 -> `larabase` 31 0x776EF0, plays an animation on false);
+  weapon slots hidden (`larabase` 16 x3), wetness reset, cinematic lighting on (3523 vt 62(1)), **`+0x3D` cinePlaying = 1, skip clock `+0x90` Start**, FadeIn(`+0x84` s x 30).
+- [O bytecode] Event 1 (vt 45, `Cine_End`): cinePlaying = 0; "LaraFireAnim_Enable"; if `+0x81` postFadeOut (init 1) or `+0x8C` warpLara: FadeOut(1) (black at once);
+  skip prompt hidden; weapons shown; if `+0x8C`: WAIT 0.1 s, Lara warped to the marker, WAIT 0.1 s; cinematic lighting off; Lara's control on (same vt 54 / 58 with true);
+  monsters on (`gamebase` 30(true): clears 0xE7F0B4 & 0x4000); if `+0x81`: FadeIn(`+0x88` s x 30, init 0.5) else if `+0x8C`: FadeIn(1); if `+0x99`: checkpoint + autosave.
+- Data (139 cinematic types derived from 3523 in the units, `ou-asset script`; each type re-declares the members it changes): `+0x81` 1 in 73 types / 0 in 1;
+  `+0x8C` 1 in 65 / 0 in 2; `+0x97` 1 in 40; `+0x280` 1 in 2; `+0x98` 1 in 4 (below).
+- Ours: `World::checkLevelEnd` runs event 0, `onCinematic` (the whole stream inside one tick), event 1, then `Runtime::endCinematic`. Scripts, clocks, physics and AI do not
+  run while the stream plays [I: differs from tru.exe].
+
+### Stream end and return to play
+
+CineLoop22, 2026-12-10. [O runtime]: Wine, new game -> `001_pro_corridor`, entry detours on the functions below logging the game frame counter
+(0xE7F0AC, one per game loop frame), the handler's stream frame (`+0x2C`) and arguments (`../openunderworld-work` -> `/mnt/4TBNVMEXT4/openunderworld-work/CineLoop22-wine/ref/s1-natural/hooks.txt`).
+
+| game frame | what (tru.exe) |
+|---|---|
+| 239 | `StartCinematic`: FadeOut(15 frames) (0x4A4EB0; `+0x80` preFadeOut, `+0x84` 0.5 s x 30) |
+| 269 | 30 game frames later (the WAIT 0.5 s): `cinematic` Play (0x4ADB50) |
+| 294 | the stream is playing: event 0 handled (vt 45), FadeIn(15) (0x4A4EF0) in the same frame |
+| 471 | event 8 handled at stream frame 85 (the rubble pile's terrain group comes back) |
+| 751 | stream frame -1: 0x5901A0 MultiplexStream_Update -> 0x57FFE0 MultiplexStream_ReleaseCinematic -> handler vt 1 0x456FA0 -> 0x455D90 PlaceInstancesAtTails, **then** event 1 handled, FadeOut(1) and FadeIn(15) — all in this one frame |
+
+- [O runtime] The stream's 226 frames took 457 game frames (the game ran at about 60 frames a second, the stream at 30): the world and the scripts ran every frame in between.
+- [O runtime] Event 1 comes after the end placement and in the same frame; with `+0x8C` warpLara 0 (001) there is no WAIT, so FadeOut(1) and FadeIn(15) are issued together:
+  FadeOut(1) jumps to black (frames < 2) and the FadeIn then starts from black, so play returns through a 0.5 s fade from black [I: what the screen shows on the first frame after, not captured here;
+  CineTrans15 saw a hard cut for 001, which a FadeIn from a 1-frame black looks like at 0.27 s sampling].
+- [O runtime] Event 8 of `001_pro_corridor` arrives at stream frame 85 (ours sends it at 70 from `kStreamEvents`; its sender in tru.exe is still [U]).
+- [O bytecode] Control comes back through the script's event 1 only (Lara's control, monsters, weapons, cinematic lighting off); the camera leaves mode 0xB when the handler is released [I: the camera code was not traced].
+
+### Skipping
+
+CineLoop22, 2026-12-10. [O bytecode] unless marked; actions from the input map (generalbank DTP 47, `W/gameplaygoal/melee/am.txt`).
+
+- The engine has no skip key: skipping is the cinematic base script reacting to input actions. 0x4AFF70 Input_DispatchScriptEvents sends each input action pressed this
+  frame (controller 0; actions 1..144, flag 0x10) to the scripts' vt 9 OnInputAction(action, controller) through 0x7982E0.
+- 3523 vt 9 (function 6) opens the prompt when **all** hold: `+0x3D` cinePlaying, `+0x94` skipClockDone == 1, the game is not paused (`uigamedata` 10 = 0x77BC30:
+  game mode 0xE7F143 != 6), `+0x98` skipDisabled == 0, and the action is **13** (input map: control 1 = virtual button 2, Crouch / Roll: Left Ctrl, pad B; [O runtime] Left Ctrl sends action 13, Space action 14).
+  First press: the skip prompt screen (`+0x278`, type 3581, `cinematic_object.drm` section 18) is shown (3581 vt 2: `uigamedata` 3 0x77BC00 sets the UI flag 0xFAE8DE, `uiscreen` 6 show),
+  `+0x95` promptShown = 1. Action 13 again while it is shown: prompt hidden, skip clock Stop, alarm **0.4 s** (0x3ECCCCCD), Start, skipClockDone = 0, promptShown = 0.
+- Skip clock `+0x90` (`clock`, init2 1.0 [I: first alarm 1 s after event 0]); its alarm calls 3523 vt 1 (function 9), which sets skipClockDone = 1 ("Cine Skip Clock Done").
+  So the prompt cannot open in the first moment of a stream nor within 0.4 s of being dismissed.
+- The prompt (3581 vt 14, function 3) takes action **14** (control 0 = virtual button 3, Jump: Space, pad A): the cinematic object's `+0x96` skipConfirmed = 1, `+0x81`
+  postFadeOut = 1, skipClockDone = 0, FadeOut(FTOI(1/30) = 0 frames: black at once), `cinematic` 5 (0x4ADBB0: when 0x4ABD80 the stream is playing,
+  0x5B2550 CineStream_Release releases it), "Skipping Cine, A was pressed", prompt hidden (3581 vt 3), `corebase` 36 (0x775E90 -> 0x4829A0 Input_ResetAllDevices: no key stays held). Action 13 on the prompt only hides it.
+  A skip therefore always ends black and fades in after event 1 (`+0x81` forced to 1), even for a stream whose type has no post fade.
+- Unskippable: `+0x98` skipDisabled = 1 in types 12097 (l3_main_bedroom / l3_chamberrockhall, stream unit 1 index 0: `001_pro_corridor`, [O runtime] the 001 instance reads 1) and 8003 (l1_seatop / l1_cineseatop,
+  unit 6 index 0) — the first cutscene of the game and of chapter 1 [I].
+- [O runtime] Wine run (`/mnt/4TBNVMEXT4/openunderworld-work/CineLoop22-wine/ref/s1-skip`: `keys.txt` script flags after each key, `hooks.txt`, screenshots `f*.png`), 001 with its
+  instance's `+0x98` set to 0 by hand so it can be skipped (game frame = 0xE7F0AC, about 60 a second; stream frame in brackets):
+  1. 295: event 0. 310 (5): Left Ctrl while skipClockDone = 0 and skipDisabled = 1 — nothing. About 1 s after event 0 skipClockDone reads 1 (the 1.0 s first alarm).
+  2. 424 (62): Space with no prompt — nothing. 442 (71): Left Ctrl — the prompt shows: a dark strip at the bottom, "space YES   SKIP CINEMATIC?   Control NO"; the stream keeps playing under it.
+  3. 485 (92): Left Ctrl — the prompt closes. 502 (101, 0.28 s later): Left Ctrl — nothing (the 0.4 s clock). 545 (122, 1 s after the close): Left Ctrl — the prompt shows again.
+  4. 587 (143): Space — in that one frame: FadeOut(0) (from the prompt's script), `cinematic` 5 -> 0x5B2550 CineStream_Release -> 0x57FFE0 -> handler vt 1 0x456FA0 -> **0x455D90 PlaceInstancesAtTails**
+     (the stream's instances are put where the stream leaves them, as at a natural end), then event 1: FadeOut(1), FadeIn(15). The next screenshot is black with the prompt strip still drawn,
+     then play (Lara in the corridor where the stream ends) fades in from black over 0.5 s.
+  - The gameplay dispatch 0x7982E0 logged action 14 one game frame after the skip (588): the prompt screen gets its action 14 through another path [I: the UI screen input].
+- [U] Events still pending in the stream when it is skipped (001 has none after frame 85): whether tru.exe sends them is not observed or traced.
+- Pausing (Esc) during a stream. [O runtime] (`ref/s1-esc`): Esc at stream frame 47 sets game mode 0xE7F143 = 6 and shows a bottom strip "space RESUME" (not the full pause menu);
+  the stream frame stays at 47 for the 3.5 s sampled while game frames keep counting; a second Esc does not resume (mode stays 6) [I: Space resumes, from the strip's text; not pressed].
+  [O static] 0x5D4780 PauseMenu_Open does nothing while the skip prompt is open (UI flag 0xFAE8DE, 0x77BC10) or Lara is dead (0x6E7860 Player_GetHealth), else sets mode 6,
+  0xE7F0B4 |= 0x10000000, pauses the world sounds (0x5874B0 SOUND_PauseWorldSound) and the input state (0x4834D0); while paused, 3523 vt 9 refuses the skip prompt (mode 6).
+  Ours: Esc / Start skip at once (no pause during a stream).
 
 ### Video screens (the yacht laptop)
 
