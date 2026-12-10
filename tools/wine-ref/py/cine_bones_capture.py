@@ -15,9 +15,9 @@ play <unitId> <stream>: start any stream of a loaded unit in the game thread, as
         at the end of 0x5DFFE0 GAMELOOP_Frame, calls 0x4ADB50 Cinematic_Play(create) on a `cinematic` member {index of <stream> in the unit's
         cinematic table (level data +0x1DC count, +0x288 names), no stream yet, unitId}); without the script's fades, HUD, control or warp.
 Ring: RING_RECORDS records; dump it more than once while a long cutscene plays (records carry a running sequence number; reduce merges dumps).
-dump <file>, reduce <out.json> <firstSeq> <raw>..., testdata <stream> <out.json> <every> <maxBones> <firstSeq> <commands> <raw>... (reads the raw dumps; pose records only).
+dump <file>, reduce <out.json> <firstSeq> <raw>..., testdata <stream> <out.json> <every> <maxBones> <firstSeq> <holds 0|1> <commands> <raw>... (env OUTFIT: Lara's outfit when not the unit's; START_UNCOMPARED=1: see testdata) (reads the raw dumps; pose records only).
 """
-import json, struct, sys, time
+import json, os, struct, sys, time
 
 import cine_capture as cc
 
@@ -162,13 +162,15 @@ def play(unit_id, stream):
     u32 = lambda addr: struct.unpack('<I', cc.read(addr, 4))[0]
     tracker = b''.join(cc.read(STREAM_TRACKER + o, min(0x1000, STREAM_ENTRIES * STREAM_ENTRY_BYTES - o))
                        for o in range(0, STREAM_ENTRIES * STREAM_ENTRY_BYTES, 0x1000))
-    level = 0
+    level, loaded = 0, []
     for e in range(STREAM_ENTRIES):
         uid, state, lvl = struct.unpack_from('<IBxxxI', tracker, e * STREAM_ENTRY_BYTES)
+        if state:
+            loaded.append((uid, state))
         if uid == unit_id and state == 2:
             level = lvl
     if not level:
-        sys.exit('unit %d is not loaded' % unit_id)
+        sys.exit('unit %d is not loaded (stream tracker: %s)' % (unit_id, loaded))
     data = u32(level + 0x70)
     count, table = u32(data + 0x1DC), u32(data + 0x288)
     names = [cc.read(u32(table + 4 * i), 96).split(b'\0')[0].decode('latin-1') for i in range(count)]
@@ -224,25 +226,32 @@ def reduce(out_path, first_seq, raws):
     print('records', len(rs))
 
 
-def testdata(stream, out_path, every, max_bones, first_seq, commands, raws):
-    """Every `every`-th game frame plus the first frame of each run on which the exe holds a shot (cutHold): the origin and the first `max_bones` bone matrices of each
+def testdata(stream, out_path, every, max_bones, first_seq, holds, commands, raws):
+    """Every `every`-th game frame plus (holds != 0) the first frame of each run on which the exe holds a shot (cutHold): the origin and the first `max_bones` bone matrices of each
     recorded actor, as PoseInstance left them (before cloth)."""
     frames = {}
     for r in records(raws, first_seq, ('pose',)):
         frames.setdefault(r['gameFrame'], []).append(r)
-    out, n, held = [], 0, False
+    # env START_UNCOMPARED=1: the first captured frame is kept (the player must decode it first, as the exe did) but marked "compare": false. A
+    # stream started by `play` first poses at a clock that ran on during the load (270_shp_escape: frame position 71.9), and that first
+    # PoseInstance is up to 14.5 units off ours [U]; every later frame matches (open item, CINEMATICS.md).
+    out, n, held, start_uncompared = [], 0, False, os.environ.get('START_UNCOMPARED') == '1'
     rnd = lambda v: [float('%.9g' % x) for x in v]  # 9 digits round-trip a float exactly
     for game_frame in sorted(frames):
         rs = frames[game_frame]
         n += 1
         first_held, held = rs[0]['cutHold'] and not held, bool(rs[0]['cutHold'])
-        if (n - 1) % every and not first_held:
+        if (n - 1) % every and not (holds and first_held):
             continue
         out.append({'gameFrame': game_frame, 'framePosition': rs[0]['framePosition'], 'cutHold': rs[0]['cutHold'], 'origin': rnd(rs[0]['origin']),
+                    **({'compare': False} if start_uncompared and n == 1 else {}),
                     'actors': [{'intro': p['trackIntro'], 'uniqueId': p['uniqueId'], 'isPlayer': p['instance'] == p['playerInstance'],
                                 'trackBones': p['trackBones'], 'modelBones': p['modelBones'], 'boneCount': p['boneCount'],
                                 'bones': [rnd(m) for m in p['boneMatrices'][:max_bones]]} for p in rs]})
-    json.dump({'stream': stream, 'capturedFrames': n, 'commands': commands, 'frames': out}, open(out_path, 'w'), separators=(',', ':'))
+    doc = {'stream': stream, 'capturedFrames': n, 'commands': commands, 'frames': out}
+    if os.environ.get('OUTFIT'):  # Lara's outfit in the capture when it is not the stream unit's (a `goto` keeps the outfit worn before)
+        doc['laraOutfit'] = os.environ['OUTFIT']
+    json.dump(doc, open(out_path, 'w'), separators=(',', ':'))
     print(stream, 'frames', n, 'kept', len(out))
 
 
@@ -252,6 +261,6 @@ if __name__ == '__main__':
     elif cmd == 'dump': dump(sys.argv[2])
     elif cmd == 'play': play(int(sys.argv[2]), sys.argv[3])
     elif cmd == 'reduce': reduce(sys.argv[2], int(sys.argv[3]), sys.argv[4:])
-    elif cmd == 'testdata': testdata(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), sys.argv[7], sys.argv[8:])
+    elif cmd == 'testdata': testdata(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7]), sys.argv[8], sys.argv[9:])
     elif cmd == 'asmtest': print([len(stub(i, h, 0x12340000, 0x12350000)) for i, _, _, h in HOOKS])
     else: sys.exit(__doc__)

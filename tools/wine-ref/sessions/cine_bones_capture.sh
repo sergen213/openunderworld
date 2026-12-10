@@ -42,6 +42,7 @@ $W wmem goto "$UNIT"
 if [ "$STREAM" != 030_med_yacht ]; then
   i=0; until $W wmem state 2>/dev/null | tr -d '\r' | grep '^main 1 ' | grep -qi "unit $UNIT " || [ $i -ge 60 ]; do sleep 5; i=$((i+1)); done
   sleep 20
+  $W wmem state | tee -a "$O/times.txt"
   $C play "$UNIT_ID" "$STREAM" | tee -a "$O/times.txt"
 fi
 wait_start 400; wait_end 400 "$O/$STREAM"

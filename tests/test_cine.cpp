@@ -998,25 +998,26 @@ TEST(CineReal, WineCaptureBonesMatchOurs) {
 // ---- Cinematic characters: every bone of every actor against tru.exe ----------------------------------------------------------------------------------
 // tests/data/cine/wine_bones_<stream>.json (tools/wine-ref/py/cine_bones_capture.py, hook 0x4550ED right after both bone loops of 0x454BD0
 // CinematicHandlerImpl::PoseInstance): all *(instance + 0x90) matrices of each actor with at least 50 stream bones: the stream bones and the tail the exe
-// fills up to the model's bone-table count (0x432430) with parent * translate(pivot). Lara wears the stream unit's outfit (Level DTP +0x294).
+// fills up to the model's bone-table count (0x432430) with parent * translate(pivot). 270_shp_escape adds amanda, co_doppelganger, co_natla and
+// co_natla_cell_b_shatter (started by `play` after a `goto` from the prologue, so Lara still wears lara_casual).
 
 namespace {
 
-const char* const kWineBoneCaptures[] = {"001_pro_corridor", "030_med_yacht"};
+const char* const kWineBoneCaptures[] = {"001_pro_corridor", "030_med_yacht", "270_shp_escape"};
 // Deep chains (fingers ~8 levels, hair strands 15 links) round more often than bones 0..2: at z ~1.9e5 (float step 0.016) they land up to 4 steps
 // (0.0625) from the exe.
 constexpr float kDeepBonePositionTolerance = 0.1f;
 
-// As actorSkeletons, but Lara's skeleton is the unit's outfit render model (World rigOutfit: the largest skeleton): outfits differ in the hair pivots
-// 116..122 (030_med_yacht wears another outfit than lara.drm).
-std::map<int32_t, scene::Skeleton> cinematicSkeletons(const cdc::BigfileSet& bf, const cine::Header& h) {
+// As actorSkeletons, but Lara's skeleton is her outfit's render model (World rigOutfit: the largest skeleton): the stream unit's (Level DTP +0x294),
+// or `outfit` when the capture says she wore another (a `goto` keeps the outfit worn before). Outfits differ in the hair pivots 116..122.
+std::map<int32_t, scene::Skeleton> cinematicSkeletons(const cdc::BigfileSet& bf, const cine::Header& h, std::string outfit = {}) {
     auto out = actorSkeletons(bf, h);
     std::string unit = h.unitName;
     for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
     const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
     const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
     const auto outfitId = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).playerObjectId;
-    const std::string outfit = outfitId && names.contains(outfitId) ? names.at(outfitId) : "lara";
+    if (outfit.empty()) outfit = outfitId && names.contains(outfitId) ? names.at(outfitId) : "lara";
     std::vector<std::string> warnings;
     auto skeletons = anim::decodeSkeletons(cdc::parseDrm(*bf.read("pc-w\\" + outfit + ".drm")), warnings);
     out[-1] = *std::max_element(skeletons.begin(), skeletons.end(), [](const auto& a, const auto& b) { return a.bones.size() < b.bones.size(); });
@@ -1033,12 +1034,13 @@ TEST(CineReal, WineCaptureAllBonesMatchOurs) {
         std::ifstream f(std::string(OU_SOURCE_DIR "/tests/data/cine/wine_bones_") + name + ".json");
         const auto capture = nlohmann::json::parse(f);
         cine::Player player(stream(bf, name));
-        const auto skeletons = cinematicSkeletons(bf, player.header());
+        const auto skeletons = cinematicSkeletons(bf, player.header(), capture.value("laraOutfit", std::string()));
         MatrixDifference worst;
         int compared = 0, tail = 0;
         for (const auto& frame : capture["frames"]) {
             const double position = frame["framePosition"];
             player.seek(position);
+            if (!frame.value("compare", true)) continue; // decoded as the exe did, not compared (a `play` start's first frame: open item)
             player.origin = capturedMatrix(frame["origin"]);
             for (const auto& actor : frame["actors"]) {
                 const int32_t intro = actor["intro"];
