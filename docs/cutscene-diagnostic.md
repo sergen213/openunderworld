@@ -160,9 +160,11 @@ do not accumulate. The bedroom fire's new look is not yet compared with the orig
 
 - Graphics settings now come from one function for both (`applyGraphicsSettings`, main.cpp); the world fill (`fillWorldRenderState`,
   `fillWeatherState`) was already shared.
-- [O run] 080 f100 camera given to play (`--camera` eye/target/up/FOV/near 16, Lara spawned at her streamed root): same geometry, but the
-  cutscene frame is brighter and flatter than play's (SSIM 0.58 between them). Against Wine f100 the cutscene is closer (0.70) than play
-  (0.64). Not drift in shared code [I]: the cutscene-only light rig / probe colour and the look blended at Lara's streamed position differ
-  from play by design. A pixel parity test would need those switched off; not added.
+- [O run, CineDrift23] 080 f100 at the exact stream camera in play vs the cutscene: the whole brightness difference was the unit's own
+  screen filter ("Finish": bloom 0.065, blur 4, colour matrix). Play drew it, cutscenes only its haze; tru.exe draws it every frame,
+  streams included (0x5C7CA0 -> 0x5C78A0, no stream check) [O static]. Fixed 7b25b44c (unit filter and DoF filter through one
+  fx::System::screenFilter; `game_cine_frame_settings` checks it). Cutscene vs play now SSIM 0.998 / mean abs 0.13 (was 0.995 / 3.50);
+  vs Wine 0.721 / 8.43 (was 0.714 / 10.18), the same as play. The earlier 0.58 was a rounded play camera. Remaining gap to Wine (luma 56
+  vs 60) is in play too. Effects' own screen filters (sun glare) still draw only in play [open].
 - [O Wine, CineWineRef23 refs/bedroom_gameplay] tru.exe's l3_main_bedroom fire has a brown smoke layer along the vault ceiling over the
   first archways; the re-blessed goldens (c6b18352) gained smoke above the arch, the direction of the original.
