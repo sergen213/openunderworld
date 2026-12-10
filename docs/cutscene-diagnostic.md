@@ -108,7 +108,8 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   and sharpening, or anti-lag; frame generation is off by design in cutscenes (their present loop has no generated frames). Atmosphere and light
   shafts now come with #1. Decision: cutscenes take play's upscaler, quality and sharpening (not anti-lag; no frame generation). The Vulkan
   renderer already resets FSR's history on a camera jump of more than 500 units, which covers cuts. [O run] 080_tha_yacht, Enhanced, FSR,
-  Vulkan 1080p: frames 220 / 700 drawn with Enhanced water (`CineFid23-scratch/fsr700.png`); frames right after a cut not inspected yet.
+  Vulkan 1080p: frames 220 / 700 drawn with Enhanced water (`CineFid23-scratch/fsr700.png`); [O run] 001 Enhanced Vulkan 1080p across the cut at 69/70: frame 70 (first of the new shot) shows no trace of the old shot
+  with FSR; SSIM FSR vs native 0.91 / 0.97 / 0.98 at 69 / 70 / 71 (`CineFid23-scratch/cut70.png`). The test runs on Vulkan, the only FSR backend.
 
 ## Decisions taken without asking
 
