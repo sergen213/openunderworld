@@ -843,6 +843,23 @@ if(OU_BUILD_TESTS)
       echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Play / cutscene drift guard: 080_tha_yacht frame 100 (cliffs, no actor in view) against a play frame of l2_cliffclimb at the exact stream
+  # camera (Lara spawned out of view), both at the same frame clock (play frame 100 at 30 Hz = the cutscene's 3.33 s: foliage sways alike).
+  # Any per-frame render input that one path sets and the other forgets shows here. Measured (Vulkan Original 320x180): SSIM 0.998, mean
+  # abs 0.10; without the unit screen filter in cutscenes (up to 0.71, CineDrift23) SSIM 0.995, mean abs 3.49: SSIM barely sees a global
+  # brightness change, so the mean abs (<= 1) is the check that catches it. 77 = skipped (no OU_GAME_DIR, display or numpy / scipy / Pillow).
+  add_test(NAME game_cine_play_parity COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, scipy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d); game=$0; compare=$1
+    set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180
+    "$game" "$@" --cine 080_tha_yacht --frames 105 --cine-frames 100 --screenshot "$out/cine.ppm" > "$out/cine.log" 2>&1 &&
+      "$game" "$@" --level 'pc-w\l2_cliffclimb.drm' --spawn -45017.1,-26283.5,-0.1,0 --no-movies --frames 100 --screenshot "$out/play.ppm" \
+        --camera -34611.398438,-14944.406250,561.168762,-33997.589844,-14211.353516,854.206665,-0.1880701,-0.2243918,0.9561789,16.2622414,16 \
+        > "$out/play.log" 2>&1 && [ -f "$out/cine-100.ppm" ] && [ -f "$out/play.ppm" ] ||
+      { tail -n 10 "$out/cine.log" "$out/play.log"; rm -rf "$out"; exit 1; }
+    r=$(python3 "$compare" pair "$out/cine-100.ppm" "$out/play.ppm" | head -n 1); rm -rf "$out"; echo "080 frame 100 vs play: $r"
+    echo "$r" | awk '{ exit !($3 >= 0.99 && $5 <= 1.0) }']=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tools/cine-compare.py)
+  set_tests_properties(game_cine_play_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

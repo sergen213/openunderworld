@@ -684,7 +684,8 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   0.13 after (l2_cliffclimb: bloom 0.065, blur 4, Finish matrix); against Wine (viewfinder masked) mean abs 10.18 -> 8.43,
   SSIM 0.714 -> 0.721, mean luma 52.6 -> 56.2 (Wine 59.8). The unit filter and the DOF cameras' filter now go through one
   `fx::System::screenFilter`; the running effects' own filters (sun glares) are still play-only [open]. Test
-  `game_cine_frame_settings` (`screen_filter_bloom`).
+  `game_cine_frame_settings` (`screen_filter_bloom`), and the drift guard `game_cine_play_parity`: frame 100 against play at the
+  exact stream camera and frame clock (320x180: SSIM 0.998 / mean abs 0.10; without the filter 0.995 / 3.49, fails on mean abs > 1).
 - Level objects hidden under the stream [O Wine, O capture]: scripts keep running under a stream (tickWorld), and the
   cinematic_object of 245_val_yeti hides the level's ar_uo_lying_yeti 7036 at the first world tick (320-342: natla_end 8403);
   up to 0.71 the cutscene's level scene kept the start's state, so 245 drew the level yeti lying inside the stream's own
