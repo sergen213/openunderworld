@@ -149,6 +149,8 @@ and the back-buffer size. The picture comes from the compositor (`shotc.sh`, spe
 Xwayland window grab `shot.sh` can return an older frame (kept as `frame_F.x.png`). A unit whose script plays the
 stream at load (l2_cliffclimb, l1_seatop, l6_ship_exterior) is served from before the goto and not started again; a
 goto that stays pending (seen for l1_cineseatop and l4_ballcourt) ends the session with exit 3: run it again.
+`LOADPLAY=wait|replace` plays the stream after / over another one the unit plays at load; `GOTO=<unit>` jumps to
+another unit than the inventory's (060_med_natla needs `GOTO=l1_ship_engine_hall`).
 One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
 Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
 and `tools/cine-compare.py pair`.

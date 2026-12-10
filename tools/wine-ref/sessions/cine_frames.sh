@@ -4,6 +4,7 @@
 # renderer built and the back-buffer size (py/cine_frames.py). New game first; 001_pro_corridor is captured as the
 # prologue plays it, any other stream after `wmem goto <its unit>` through 0x4ADB50 Cinematic_Play in the game thread.
 # OUTFIT=keep keeps the prologue outfit after the goto (default: the unit's own, py/cine_frames.py unit-outfit).
+# GOTO=<unit> jumps to another unit than the inventory's (one that loads the stream's unit too).
 # STEP=0 leaves tru.exe's cutscene step mode off (default on: one whole stream frame per drawn frame, fraction 0).
 # Writes $O (default $OU_WREF_DIR/frames/STREAM): frame_FFFF.png, STREAM.raw (+ .count), STREAM.json, serve.log, state.txt.
 # One Wine session at a time: heavy.sh -m 8G flock -w 20 -E 99 $OU_WORK/ou-wine.lock bash cine_frames.sh STREAM F,F
@@ -15,6 +16,7 @@ C="python3 $WREF_SRC/py/cine_frames.py"
 INV="$WREF_SRC/../../docs/formats/cinematics/inventory.tsv"
 read -r UNIT UNIT_ID < <(awk -F'\t' -v s="$STREAM" '$1 == s { print $2, $3 }' "$INV")
 [ -n "${UNIT_ID:-}" ] || { echo "unknown stream $STREAM (not in $INV)"; exit 2; }
+UNIT=${GOTO:-$UNIT}  # GOTO=<unit>: jump there instead (the stream's unit must still be loaded with it)
 O=${O:-$OU_WREF_DIR/frames/$STREAM}; rm -rf "$O"; mkdir -p "$O"
 log() { echo "$(date +%T) $*" | tee -a "$O/session.log"; }
 state() { $W wmem state 2>/dev/null | tr -d '\r'; }
@@ -42,9 +44,10 @@ if [ "$STREAM" != 001_pro_corridor ]; then
   [ "${OUTFIT:-unit}" = unit ] && $C unit-outfit | tee -a "$O/session.log"  # OUTFIT=keep: the prologue's sweater
   # armed before the goto, served from then on: a unit whose script plays the stream at load (030_med_yacht in l1_seatop)
   # runs it at once, at one stream frame per update
-  $C arm "$FRAMES"
-  $C serve "$O" "${SERVE_TIMEOUT:-1200}" >> "$O/session.log" 2>&1 &
-  SERVE=$!
+  # LOADPLAY=wait: the unit plays another stream at load (l1_cineseatop plays 030_med_yacht): let it end, then arm and play
+  # this one; LOADPLAY=replace: play this one over it at once
+  serve_bg() { $C arm "$FRAMES"; $C serve "$O" "${SERVE_TIMEOUT:-1200}" >> "$O/session.log" 2>&1 & SERVE=$!; }
+  [ "${LOADPLAY:-auto}" = auto ] && serve_bg
   $W wmem goto "$UNIT" | tee -a "$O/session.log"
   # the unit name changes at once; loading is main mode 10, then play (1) with a player again
   i=0; until state | grep -q '^main 10 ' || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
@@ -56,8 +59,13 @@ if [ "$STREAM" != 001_pro_corridor ]; then
   log "loaded: $(state)"
   $C device "$O/device.json" | tee -a "$O/session.log"
   i=0; until [ "$(handler)" != 00000000 ] || [ $i -ge 10 ]; do sleep 2; i=$((i+1)); done
+  if [ "${LOADPLAY:-auto}" = wait ]; then
+      i=0; until [ "$(handler)" = 00000000 ] || [ $i -ge 300 ]; do sleep 2; i=$((i+1)); done
+      sleep 5; log "load-time stream over: $(state)"; serve_bg; fi
   $W wmem inst > "$O/instances.txt" 2>&1
-  if [ "$(handler)" != 00000000 ]; then log "a stream plays at load: not started again"
+  if [ "${LOADPLAY:-auto}" = replace ]; then  # play this one over the load-time stream, while its unit is still loaded
+      log "replacing the load-time stream (handler $(handler))"; serve_bg; $C play "$UNIT_ID" "$STREAM" | tee -a "$O/session.log"
+  elif [ "$(handler)" != 00000000 ]; then log "a stream plays at load: not started again"
   else $C play "$UNIT_ID" "$STREAM" | tee -a "$O/session.log"; fi
   wait $SERVE
 else

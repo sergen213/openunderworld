@@ -283,6 +283,12 @@ def png_size(path):
     return struct.unpack('>II', h[16:24]) if h[:8] == b'\x89PNG\r\n\x1a\n' else None
 
 
+def blank(path):
+    """True when the image is all black (ImageMagick's max channel value is 0)."""
+    out = subprocess.run(['magick', path, '-format', '%[max]', 'info:'], capture_output=True, text=True).stdout.strip()
+    return out == '0' if out else None
+
+
 def serve(outdir, timeout):
     os.makedirs(outdir, exist_ok=True)
     _, ctrl, _ = cave()
@@ -298,6 +304,11 @@ def serve(outdir, timeout):
             png = '%s/frame_%04d.png' % (outdir, latch - 1)
             # the compositor's picture (shotc.sh); the Xwayland window's (shot.sh) can be an older frame, kept as .x.png
             subprocess.run([WREF_SRC + '/shotc.sh', png], check=False)
+            for _ in range(3):  # a compositor grab was all black now and then (220 frame 717, 060 frame 403; a re-run showed the picture)
+                if not os.path.exists(png) or blank(png) is False:
+                    break
+                time.sleep(1)
+                subprocess.run([WREF_SRC + '/shotc.sh', png], check=False)
             subprocess.run([WREF_SRC + '/shot.sh', png[:-4] + '.x.png'], check=False)
             if not os.path.exists(png):
                 shutil.copy(png[:-4] + '.x.png', png)

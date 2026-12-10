@@ -720,8 +720,12 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   all 11 actors bound and posed (roots equal ours to 0.1 unit). `001_pro_corridor` is captured as the prologue plays it.
   Some units' scripts play the stream themselves right after a `goto` [O run: 080_tha_yacht in l2_cliffclimb, 030_med_yacht in
   l1_seatop, 260_ship_intro in l6_ship_exterior; first frame within ~1 s of the load]: the frames are armed and served from before
-  the goto, and a stream already playing when the unit is in is not started again. Twice the goto stayed pending (gameTracker
-  flags bit 0 set, nothing loaded: l1_cineseatop, l4_ballcourt) [U why]; the session then stops with exit 3.
+  the goto, and a stream already playing when the unit is in is not started again. l1_cineseatop's script plays 030_med_yacht
+  at load (cameras equal our 030 to 1e-7) and then moves on to l1_seatop; `LOADPLAY=wait` / `replace` play the requested stream
+  after / over it, but 052_med_shipapproach still showed only sea fog (no actors, no yacht; tutorial "Press Control to dive" and
+  camcorder overlays) [U]: no 052 reference. 060_med_natla started in l1_ship_natla_room ends after 2 frames [U]; with
+  `GOTO=l1_ship_engine_hall` (its actors' unit) it plays through. Twice the goto stayed pending (gameTracker flags bit 0 set,
+  nothing loaded: l1_cineseatop, l4_ballcourt; a second session loaded) [U why]; the session then stops with exit 3.
 - Outfit [O run]: a `goto` keeps the prologue's sweater (game state `*0xC59264 +0x20C` override, 10); `unit-outfit` clears it before
   the goto and 0x5DE2B0 LEVEL_SelectPlayerOutfit dresses her in the unit's own outfit (l2_cliffclimb: the same top as ours).
 - Step mode [O static + run]: gameTracker debug flags 0xE7F0A4 bit 2 is tru.exe's own frame step: 0x5DA230 takes a fixed 33 333 µs step,
@@ -735,7 +739,8 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   game thread while the window is screenshot. The picture is taken from the compositor (`shotc.sh`: KWin ScreenShot2 through
   spectacle, cropped to the window): the Xwayland window grab (`shot.sh`, kept as `frame_F.x.png`) can return an older frame
   [O: 080 frame 100 held frame 0's picture, frames 450 / 557 / 676 held frame 302's; 030 frame 1107 differed from the compositor's],
-  since Xwayland need not copy a presented buffer into the window's pixmap.
+  since Xwayland need not copy a presented buffer into the window's pixmap. Now and then the compositor grab was all black
+  (220 frame 717, 060 frame 403; a second session showed the picture) [U]: serve grabs again up to 3 times.
 
 Projection [O run, 001_pro_corridor and 080_tha_yacht, 1280×720]. tru.exe builds the scene projection in 0x513BE0
 cdc::PCScene::PCScene with 0x5129D0 Matrix_PerspectiveFovLH(fovY, aspect, near, far) [O disassembly: m00 = 1 / (tan(fovY / 2) ·
