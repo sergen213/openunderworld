@@ -3564,6 +3564,9 @@ int main(int argc, char** argv) {
         v.frame.ao = ou::render::AmbientOcclusion(opt.gfx.ao), v.frame.aoSamples = opt.gfx.aoSamples;
         v.frame.originalShaders = opt.gfx.originalShaders, v.frame.brightness = opt.gfx.brightness;
         v.frame.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
+        // The upscaler as in play (its history resets at camera cuts, VkRenderer); no frame generation: the cutscene loop presents no generated frames.
+        v.frame.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
+        v.frame.fsrQuality = opt.gfx.fsrQuality, v.frame.sharpness = opt.gfx.sharpness;
         v.overlay = !opt.noOverlay;
         v.inspect = opt.cineInspect, v.inspectAt = opt.cineInspectAt;
         v.dumpPath = opt.cineDump;
