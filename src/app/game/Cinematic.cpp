@@ -748,8 +748,20 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         cam.farZ = farZ;
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
-        if (v.fx)
+        if (v.fx) {
             for (fxTime += step; fxTime >= 1.0 / 60; fxTime -= 1.0 / 60) v.fx->tick(pose.position);
+            // OU_CINE_FX_STATS=F1,F2,...: the live effects at those stream frames (fx::System::inventory, as play's OU_FX_STATS), logging only.
+            if (static const char* fxStats = std::getenv("OU_CINE_FX_STATS"); fxStats)
+                for (const char* p = fxStats; *p;) {
+                    char* end = nullptr;
+                    const long f = std::strtol(p, &end, 10);
+                    if (end == p) break;
+                    if (f == player.frame())
+                        std::fprintf(stderr, "ou-game: cinematic %s fx stats frame %ld camera %.0f,%.0f,%.0f\n%s", name.c_str(), f, pose.position.x,
+                                     pose.position.y, pose.position.z, v.fx->inventory().c_str());
+                    p = *end == ',' ? end + 1 : end;
+                }
+        }
         // Depth of field (camera flag bit 6, 0x4547D0 Cinematic_ApplyDofFilter): globalaniminfo's filter with the camera's depthOfField. That
         // filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the original draws nothing; Enhanced turns it on (without
         // its scene matrix) to show the cameras' focus.

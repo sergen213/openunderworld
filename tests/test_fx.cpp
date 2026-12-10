@@ -1507,3 +1507,53 @@ TEST(Fx, TiedListInstancesEmitOnlyInView) {
     EXPECT_EQ(run(0x41, {-1000, 0, 0}), 1u); // tied, behind the camera: only the carrier
     EXPECT_GT(run(0x01, {-1000, 0, 0}), 2u); // untied: no gate
 }
+
+// Particle birth / death animations (def +0x148 / +0x149): a mode-1 def without an event list (list id 0) still makes
+// 0x537E90 Fx_SpawnEmitterInstance create an instance at the particle and play that animation on it (0x5C5260), so the
+// object's clip events run there (fx_seabird: the carrier's anim 1 "spawn" starts the gulls).
+TEST(Fx, BirthAnimationRunsTheClipEventsWithoutAnEventList) {
+    auto carrierDef = flameDef();
+    carrierDef[0x148] = 1;                       // birth animation: list index 1
+    put<uint16_t>(carrierDef, 0x14A, 0x0001);    // birth mode 1, untied
+    const auto carrier = fx::parseParticleDef(carrierDef);
+    EXPECT_EQ(carrier.birthAnim, 1);
+    EXPECT_EQ(carrier.deathAnim, 0);
+    const auto make = [&](std::vector<std::string> names) {
+        auto o = std::make_shared<fx::ObjectFx>();
+        auto c = carrier;
+        c.rate = 2, c.duration = 1; // one tick, one carrier
+        auto child = fx::parseParticleDef(flameDef());
+        child.rate = 1, child.duration = -1;
+        o->particles = {c, child};
+        o->animNames = std::move(names);
+        o->clips["spawn"] = {{0x2001, 0, 0, {3, 1, 0, 0}}}; // the clip starts the child emitter
+        return o;
+    };
+    const auto particles = [](std::shared_ptr<fx::ObjectFx> o) {
+        fx::System s;
+        EXPECT_TRUE(s.start(o, 0, glm::mat4(1), 1));
+        for (int t = 0; t < 60; ++t) s.tick({0, 0, 0});
+        return s.particleCount();
+    };
+    EXPECT_GT(particles(make({"idle", "spawn"})), 10u); // the carrier's instance plays "spawn": the child emits
+    EXPECT_LE(particles(make({"spawn", "idle"})), 1u);  // index 1 is "idle", no events: only the carrier
+}
+
+TEST(FxReal, SeabirdCarrierSpawnsGulls) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto parsed = load(bf, "fx_seabird");
+    ASSERT_TRUE(parsed);
+    const auto seabird = std::make_shared<fx::ObjectFx>(*parsed);
+    fx::System s;
+    ASSERT_EQ(s.startBirth(seabird, glm::mat4(1), 7), 1); // the carrier (def 1)
+    for (int t = 0; t < 600; ++t) s.tick({0, 0, 0});
+    render::Camera cam;
+    cam.position = {-12000, 0, 0};
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    // The gulls (defs 0 / 2, texture list 2576...): one carrier every 128 frames, each "spawn" starts both gull emitters.
+    EXPECT_GE(s.particleCount(), 4u);
+    EXPECT_TRUE(std::any_of(b.begin(), b.end(), [](const render::FxBatch& x) { return x.textureId != 159; }));
+}

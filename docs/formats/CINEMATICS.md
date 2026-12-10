@@ -698,6 +698,19 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   `drawFx` draws the particles (`EffectsView::precipitation`) and logs the first ones (`cinematic weather: N Enhanced rain
   particles`, test `game_cine_enhanced_weather`). Original (weather `auto` = off) is byte-identical (260 frames 20 / 377 /
   802, Vulkan and OpenGL). The snow coat on Lara (`fx::SnowCoat`) stays play-only [open].
+- Particle birth / death animations (gulls) [O static + data, O capture]: a particle def's +0x148 / +0x149 byte is an index
+  into its object's animation list (0x543F70 -> emitter +0x136 / +0x137, 0x540B80 -> particle +0xF0 / +0xF1). When the def
+  has no event list (list id 0), 0x537E90 Fx_SpawnEmitterInstance still creates the instance at the particle (0x5D07E0) and
+  plays that animation (0xFF: the first) on it (0x5C5260), so the clip's events run there. fx_seabird's carrier (def 1,
+  mode 1, anim 1 `spawn`) starts the gull sprites (defs 0 / 2, texture 2576, anim 2 `bird_call`); ours ran only event lists,
+  so the sky of l1_seatop and of 030_med_yacht had no gulls. `fx::System::particleList` now falls back to the animation's
+  clip events (`ParticleDef::birthAnim` / `deathAnim`, `ObjectFx::animNames`); a particle tied to such an instance lives
+  its own life [I: its instance outlives its clip's events]. Census (all objectlist objects): 145 mode-1 / mode-7 defs now
+  run a clip: gulls, flying bugs and butterflies (bird_call / buzz sounds), surf splashes (seatop, cliffclimb, storm ship),
+  bubbles, goo pools, falling dust and snow, torches, sparks, grenade / fireball trails. 030 f251 now shows three gulls as
+  tru.exe does (positions are random); l1_seatop play shows them (`--camera` at the seabird 1828). l2_cliffclimb play
+  frame 90: sim hash unchanged, fx 532 -> 531, SSIM 1.0000. Tests `Fx.BirthAnimationRunsTheClipEventsWithoutAnEventList`,
+  `FxReal.SeabirdCarrierSpawnsGulls` (0 particles on the old code).
 
 ### Lara's outfit and carried items (CineProps23)
 
