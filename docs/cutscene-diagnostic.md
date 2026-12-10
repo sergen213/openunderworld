@@ -153,3 +153,14 @@ Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pi
 Particle birth animations (9e1e4ba3) in play [O run]: fx count after 600 / 1800 / 3600 / 7200 ticks stays bounded — l3_main_bedroom
 1221 / 1507 / 1657 / 1327, l2_cliffclimb 544 / 541 / 603 / 561, l1_seatop 49 / 572 / 59 / 61 — so instances kept alive past their clip
 do not accumulate. The bedroom fire's new look is not yet compared with the original [I].
+
+### Play vs cutscene at the same camera (drift check)
+
+- Graphics settings now come from one function for both (`applyGraphicsSettings`, main.cpp); the world fill (`fillWorldRenderState`,
+  `fillWeatherState`) was already shared.
+- [O run] 080 f100 camera given to play (`--camera` eye/target/up/FOV/near 16, Lara spawned at her streamed root): same geometry, but the
+  cutscene frame is brighter and flatter than play's (SSIM 0.58 between them). Against Wine f100 the cutscene is closer (0.70) than play
+  (0.64). Not drift in shared code [I]: the cutscene-only light rig / probe colour and the look blended at Lara's streamed position differ
+  from play by design. A pixel parity test would need those switched off; not added.
+- [O Wine, CineWineRef23 refs/bedroom_gameplay] tru.exe's l3_main_bedroom fire has a brown smoke layer along the vault ceiling over the
+  first archways; the re-blessed goldens (c6b18352) gained smoke above the arch, the direction of the original.

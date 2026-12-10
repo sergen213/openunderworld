@@ -3668,23 +3668,26 @@ int main(int argc, char** argv) {
             effects.precipFrame.kind = ou::fx::Precip::Kind::None;
         }
     };
+    // The player's graphics settings, one copy for play and cutscene frames so they cannot drift apart. Each caller adds what
+    // only it has: play frame generation / anti-lag (the cutscene loop presents no generated frames), cutscenes light shadow maps.
+    auto applyGraphicsSettings = [&](ou::render::FrameOptions& fo) {
+        fo.msaa = opt.gfx.msaa, fo.shadows = opt.gfx.shadows, fo.pssm = opt.gfx.pssm, fo.fxaa = opt.gfx.fxaa, fo.hdr = opt.gfx.hdr;
+        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays;
+        fo.rtLights = opt.gfx.rtLights, fo.rtReflections = opt.gfx.rtReflections, fo.rtGi = opt.gfx.rtGi;
+        fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
+        fo.originalShaders = opt.gfx.originalShaders, fo.brightness = opt.gfx.brightness;
+        fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
+        fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
+        fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness;
+    };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
         ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices, streamed.gunSlots};
         v.unitMeshes = streamed.unitMeshes;
         v.language = int(language);
         v.renderHz = opt.renderHz;
-        v.frame.msaa = opt.gfx.msaa, v.frame.shadows = opt.gfx.shadows, v.frame.pssm = opt.gfx.pssm, v.frame.lightShadowMaps = opt.gfx.pssm, v.frame.fxaa = opt.gfx.fxaa, v.frame.hdr = opt.gfx.hdr;
-        v.frame.rt = ou::render::RayTracing(opt.gfx.rt), v.frame.rtRays = opt.gfx.rtRays;
-        v.frame.rtLights = opt.gfx.rtLights;
-        v.frame.rtReflections = opt.gfx.rtReflections;
-        v.frame.rtGi = opt.gfx.rtGi;
-        v.frame.ao = ou::render::AmbientOcclusion(opt.gfx.ao), v.frame.aoSamples = opt.gfx.aoSamples;
-        v.frame.originalShaders = opt.gfx.originalShaders, v.frame.brightness = opt.gfx.brightness;
-        v.frame.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
-        // The upscaler as in play (its history resets at camera cuts, VkRenderer); no frame generation: the cutscene loop presents no generated frames.
-        v.frame.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
-        v.frame.fsrQuality = opt.gfx.fsrQuality, v.frame.sharpness = opt.gfx.sharpness;
+        applyGraphicsSettings(v.frame);
+        v.frame.lightShadowMaps = opt.gfx.pssm;
         v.overlay = !opt.noOverlay;
         v.inspect = opt.cineInspect, v.inspectAt = opt.cineInspectAt;
         v.dumpPath = opt.cineDump;
@@ -4540,19 +4543,11 @@ int main(int argc, char** argv) {
         }
         fo.uiImages = {ou::render::RgbaImage{art->rgba, art->width, art->height, art->version}, movieImage,
                        ou::render::RgbaImage{extrasImage.rgba, extrasImage.width, extrasImage.height, extrasVersion}};
-        fo.msaa = opt.gfx.msaa, fo.shadows = opt.gfx.shadows, fo.pssm = opt.gfx.pssm, fo.fxaa = opt.gfx.fxaa, fo.hdr = opt.gfx.hdr;
-        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays;
-        fo.rtLights = opt.gfx.rtLights;
-        fo.rtReflections = opt.gfx.rtReflections;
-        fo.rtGi = opt.gfx.rtGi;
-        fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
-        fo.originalShaders = opt.gfx.originalShaders, fo.time = float((double(clock.ticks()) + clock.alpha()) * clock.step());
+        applyGraphicsSettings(fo);
+        fo.time = float((double(clock.ticks()) + clock.alpha()) * clock.step());
         playRenderClock = fo.time;
-        fo.brightness = opt.gfx.brightness, fo.screenFade = std::max(world->screenFade(), loadFade);
-        fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
-        fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
-        fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness, fo.frameGeneration = opt.gfx.frameGeneration;
-        fo.antiLag = opt.gfx.antiLag;
+        fo.screenFade = std::max(world->screenFade(), loadFade);
+        fo.frameGeneration = opt.gfx.frameGeneration, fo.antiLag = opt.gfx.antiLag;
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
         fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
         fillWeatherState(fo, cam, waveSeconds, float(h), dt, mainMenu);
