@@ -127,8 +127,8 @@ the stream's unit first [I].
 - [O] 0x454BD0 CinematicHandlerImpl::PoseInstance (per instance, per frame): `world[b] = (parent < 0 ? origin : world[parent]) · local[b]`, the parent
   index from the instance's model skeleton; the instance matrix = `world[b] · fix[b]` with world's translation. Model
   bones beyond the stream's count take their parent's matrix with the translation moved to the bind pivot. For the
-  player (−1) the count is clamped to the model's; for others a stream with more bones than the model is skipped with
-  "CONTENT MISMATCH". The instance position becomes bone 0's.
+  player (−1) there is no count check (every stream bone is posed by index; CineCharacters23, Wine all-bones capture); for others a stream
+  with more bones than the model is skipped with "CONTENT MISMATCH". The instance position becomes bone 0's.
 - [O] Lara (−1) has 113 animated bones; their offsets match lara.drm's bind pivots (test
   `CineReal.LaraBonesMatchHerSkeleton`: > 90 % of the compared offsets within 5 %); fix matrices are non-identity for
   248 instances (Lara included). Scales ≠ 1 occur on 834 bones.
