@@ -16,6 +16,9 @@ play <unitId> <stream>: start any stream of a loaded unit in the game thread, as
         cinematic table (level data +0x1DC count, +0x288 names), no stream yet, unitId}); without the script's fades, HUD, control or warp.
 Ring: RING_RECORDS records; dump it more than once while a long cutscene plays (records carry a running sequence number; reduce merges dumps).
 dump <file>, reduce <out.json> <firstSeq> <raw>..., testdata <stream> <out.json> <every> <maxBones> <firstSeq> <holds 0|1> <commands> <raw>... (env OUTFIT: Lara's outfit when not the unit's; START_UNCOMPARED=1: see testdata) (reads the raw dumps; pose records only).
+clothdata <stream> <out.json> <firstSeq> <intro,...> <commands> <raw>...: the chain cloth of those actors (bones from the track's bone count on) as
+        tru.exe left it against the stream's rigid pose, for the tests (needs numpy). A prePose record holds the matrices of two game frames before
+        (the buffer 0x5B8BA0 INSTANCE_SwapMatrixBuffers makes current again): game frame g's cloth is prePose(g + 2), its rigid pose pose(g).
 """
 import json, os, struct, sys, time
 
@@ -306,6 +309,53 @@ def testdata(stream, out_path, every, max_bones, first_seq, holds, commands, raw
     print(stream, 'frames', n, 'kept', len(out))
 
 
+def clothdata(stream, out_path, first_seq, intros, commands, raws):
+    import numpy as np
+    pose, pre, pos, reset = {}, {}, {}, {}
+    seen = first_seq - 1
+    for total, raw_path in sorted((int(open(p + '.count').read()), p) for p in raws):
+        raw = np.fromfile(raw_path, dtype=np.uint8)
+        for k in range(max(seen + 1, total - RING_RECORDS + 8), max(0, total - 8)):
+            seen = k
+            r = raw[(k % RING_RECORDS) * RECORD_BYTES:(k % RING_RECORDS + 1) * RECORD_BYTES].tobytes()
+            hook_id, intro = struct.unpack_from('<I', r, 0)[0], struct.unpack_from('<i', r, 0xC)[0]
+            if hook_id not in (HOOK_POSE_ALL, HOOK_PRE_POSE) or intro not in intros:
+                continue
+            frame_pos, game_frame, bones = struct.unpack_from('<f', r, 0x10)[0], struct.unpack_from('<I', r, 0x20)[0], struct.unpack_from('<I', r, 0x30)[0]
+            n = min(struct.unpack_from('<I', r, 0x5C)[0], MAX_BONES)
+            m = np.frombuffer(r, dtype='<f4', count=16 * n, offset=0x100).reshape(n, 16)[:, 12:15].astype(np.float64)
+            (pose if hook_id == HOOK_POSE_ALL else pre)[(intro, game_frame)] = (bones, m)
+            if hook_id == HOOK_POSE_ALL:
+                pos[game_frame] = frame_pos
+                reset[(intro, game_frame)] = struct.unpack_from('<i', r, 0x34)[0]
+    frames = sorted(pos)
+    actors = []
+    for intro in intros:
+        first = next(pose[(intro, g)][0] for g in frames if (intro, g) in pose)
+        pairs_of = lambda g: [(pose[(intro, g)][1][first:], pre[(intro, g + 2)][1][first:]) for _ in [0]
+                              if (intro, g) in pose and (intro, g + 2) in pre and pos[g] >= 2][0:1]
+        used = [(g, *pairs_of(g)[0]) for g in frames if pairs_of(g)]
+        rigid0 = used[0][1]
+        nb = len(rigid0)
+        dist = np.linalg.norm(rigid0[:, None] - rigid0[None], axis=2) + np.eye(nb) * 1e9
+        links = sorted({tuple(sorted((a, int(b)))) for a in range(nb) for b in np.argsort(dist[a])[:2]})
+        off = np.array([np.linalg.norm(c - r, axis=1) for _, r, c in used])
+        ratio = np.array([[np.linalg.norm(c[a] - c[b]) / np.linalg.norm(r[a] - r[b]) for a, b in links] for _, r, c in used])
+        rnd = lambda v: float('%.4g' % v)
+        # the game frames a reset ran on (decoded frame reached the armed one: the track disarms on the next record)
+        resets = [g for g in frames if (intro, g) in pose and (intro, g + 1) in reset and reset[(intro, g)] > 0 and reset[(intro, g + 1)] != reset[(intro, g)]]
+        after = [{'gameFrame': g, 'offsets': [rnd(v) for v in np.linalg.norm(pre[(intro, g + 2)][1][first:] - pose[(intro, g)][1][first:], axis=1)]}
+                 for g in resets if (intro, g + 2) in pre]
+        actors.append({'intro': intro, 'firstBone': first, 'comparedFrames': len(used),
+                       'offset': [[rnd(np.median(off[:, b])), rnd(np.percentile(off[:, b], 90))] for b in range(nb)],
+                       'links': [[first + a, first + b, rnd(np.linalg.norm(rigid0[a] - rigid0[b])), rnd(np.median(ratio[:, i])),
+                                  rnd(np.percentile(ratio[:, i], 95))] for i, (a, b) in enumerate(links)],
+                       'afterReset': after})
+    doc = {'stream': stream, 'commands': commands, 'frames': [[g, float('%.9g' % pos[g])] for g in frames], 'actors': actors}
+    json.dump(doc, open(out_path, 'w'), separators=(',', ':'))
+    print(stream, 'game frames', len(frames), [(a['intro'], a['comparedFrames'], len(a['afterReset'])) for a in actors])
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     if cmd == 'install': install()
@@ -313,5 +363,6 @@ if __name__ == '__main__':
     elif cmd == 'play': play(int(sys.argv[2]), sys.argv[3])
     elif cmd == 'reduce': reduce(sys.argv[2], int(sys.argv[3]), sys.argv[4:])
     elif cmd == 'testdata': testdata(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7]), sys.argv[8], sys.argv[9:])
+    elif cmd == 'clothdata': clothdata(sys.argv[2], sys.argv[3], int(sys.argv[4]), [int(i) for i in sys.argv[5].split(',')], sys.argv[6], sys.argv[7:])
     elif cmd == 'asmtest': print([len(stub(i, h, 0x12340000, 0x12350000)) for i, _, _, h in HOOKS])
     else: sys.exit(__doc__)
