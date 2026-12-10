@@ -646,6 +646,29 @@ Lara in the sea beside where co_yacht stood, then 997 puts her on 998's stern (W
 Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
 (actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
 
+### Missing environment
+
+`OU_CINE_SCENE_LOG=1` (any value; logging only, nothing drawn changes) names the stage that leaves an environment
+piece out of a cutscene: the loaded units (mesh range, terrain meshes off, which one is the stream's unit), the level
+copies the cutscene collapses, every drawable intro of the loaded units the cutscene's scene never had (enemy, dormant
+and not introduced, script-hidden), and per shot the camera unit as tru.exe probes it next to our per-unit portal
+clips (whole / through a portal / hidden), level objects the world shows or hides under the stream while the
+cutscene keeps the start's state, and the script weather. Sweep of all 53 streams: `../openunderworld-work/CineEnvironment23-report.md`.
+
+- Camera unit [O static]: 0x5D4480 Camera_GetCurrentUnit returns the unit at cinematic handler `+0xE0` while a stream
+  plays (0xE7F1C0 set), else the active camera's target / the player's unit. 0x455910 writes `+0xE0` (0x455D71) only when
+  the camera's ch10 bit 3 is set (every camera in the data) and 0x4540E0 finds one: a 65536-unit segment down (0x4935F0
+  Collision_CastSegment), the hit terrain's unit, overridden by the highest portal of a loaded unit above the hit
+  (0x5C0630); no hit keeps the last value (0 from the handler's constructor, 0x454347). 0x5D9F90 starts the scene
+  (0x5CC6A0, unit `+0xD0`) and the unit look (0x5C7CA0) from that unit. [O Wine] 260_ship_intro: `+0xE0` reads 0 until
+  stream frame ~357, then unit 24 (l6_ship_exterior); ours probes it from frame 344 (the shot change). Ours starts the
+  portal clips from the stream's unit (`unitClips`) and the look from play's unit: in 275_hel_explosion frames 671-871
+  (the camera under the ice, over l7_arctic_sea) l7_arctic_sea is clipped away and the frame is the clear colour
+  [O capture; clips started from the probed unit draw the sea floor and the temple].
+- Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
+  0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Ours
+  ticks (`weatherTick`) and builds (`weather.build`) the original rain only in play: script rain 50% (260), 20% (001, 170) is not drawn.
+
 ## 7. Tests (`tests/test_cine.cpp`)
 
 Synthetic: header fields, run-length decode of every value, out-of-sequence frames, every truncation (throws, or a
