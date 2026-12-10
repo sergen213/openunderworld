@@ -127,8 +127,8 @@ the stream's unit first [I].
 - [O] 0x454BD0 CinematicHandlerImpl::PoseInstance (per instance, per frame): `world[b] = (parent < 0 ? origin : world[parent]) · local[b]`, the parent
   index from the instance's model skeleton; the instance matrix = `world[b] · fix[b]` with world's translation. Model
   bones beyond the stream's count take their parent's matrix with the translation moved to the bind pivot. For the
-  player (−1) the count is clamped to the model's; for others a stream with more bones than the model is skipped with
-  "CONTENT MISMATCH". The instance position becomes bone 0's.
+  player (−1) there is no count check (every stream bone is posed by index; CineCharacters23, Wine all-bones capture); for others a stream
+  with more bones than the model is skipped with "CONTENT MISMATCH". The instance position becomes bone 0's.
 - [O] Lara (−1) has 113 animated bones; their offsets match lara.drm's bind pivots (test
   `CineReal.LaraBonesMatchHerSkeleton`: > 90 % of the compared offsets within 5 %); fix matrices are non-identity for
   248 instances (Lara included). Scales ≠ 1 occur on 834 bones.
@@ -645,6 +645,34 @@ static copies; `ou-game --cine` starts the stream's cinematic_object event 0 too
 Lara in the sea beside where co_yacht stood, then 997 puts her on 998's stern (World.cpp "12 ticks"). Test `StreamReal.LevelYachtIsHiddenWhileTheOpeningCutscenePlays`.
 Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
 (actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
+
+### Missing environment
+
+`OU_CINE_SCENE_LOG=1` (any value; logging only, nothing drawn changes) names the stage that leaves an environment
+piece out of a cutscene: the loaded units (mesh range, terrain meshes off, which one is the stream's unit), the level
+copies the cutscene collapses, every drawable intro of the loaded units the cutscene's scene never had (enemy, dormant
+and not introduced, script-hidden), and per shot the camera unit as tru.exe probes it next to our per-unit portal
+clips (whole / through a portal / hidden), level objects the world shows or hides under the stream while the
+cutscene keeps the start's state, and the script weather. Sweep of all 53 streams: `../openunderworld-work/CineEnvironment23-report.md`.
+
+- Camera unit [O static]: 0x5D4480 Camera_GetCurrentUnit returns the unit at cinematic handler `+0xE0` while a stream
+  plays (0xE7F1C0 set), else the active camera's target / the player's unit. 0x455910 writes `+0xE0` (0x455D71) only when
+  the camera's ch10 bit 3 is set (every camera in the data) and 0x4540E0 finds one: a 65536-unit segment down (0x4935F0
+  Collision_CastSegment), the hit terrain's unit, overridden by the highest portal of a loaded unit above the hit
+  (0x5C0630); no hit keeps the last value (0 from the handler's constructor, 0x454347). 0x5D9F90 starts the scene
+  (0x5CC6A0, unit `+0xD0`) and the unit look (0x5C7CA0) from that unit. [O Wine] 260_ship_intro: `+0xE0` reads 0 until
+  stream frame ~357, then unit 24 (l6_ship_exterior); ours probes it from frame 344 (the shot change). `playCinematic`
+  holds that unit the same way (by name, empty at the start, kept on a frame without a hit, probed only with bit 3) and
+  starts the portal clips (`unitClips`) from it, else from the stream's unit (standing in for the player's). Up to 0.71
+  the clips always started from the stream's unit: in 275_hel_explosion frames 671-871 (the camera under the ice, over
+  l7_arctic_sea) l7_arctic_sea was clipped away and the frame was the clear colour (test `game_cine_camera_unit`).
+  The look / fog still comes from play's unit (main.cpp `cineView`) [open: tru.exe takes it from the camera unit too].
+- Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
+  0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Up to 0.71 ours
+  ticked (`weatherTick`) and built (`weather.build`) the original rain only in play, so script rain 50% (260), 20% (001,
+  170) was not drawn. `cineView` now ticks it with each world tick under the stream (from the camera the last cutscene frame
+  drew; music variable 2 as in play) and builds it with the frame's camera; the first falling drops are logged once
+  (`cinematic weather: N rain drops falling`, test `game_cine_weather`). The Enhanced weather (`fx::Precip`) stays play-only.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

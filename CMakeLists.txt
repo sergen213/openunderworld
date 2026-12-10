@@ -727,6 +727,38 @@ if(OU_BUILD_TESTS)
                print n " frames, sea clock " w[0] " -> " w[n - 1] " s, " v[0] " water volumes" }' "$out/dump.json"
     code=$?; rm -rf "$out"; exit $code]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_water_clock PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Cutscene camera unit (docs/formats/CINEMATICS.md "Missing environment"): 275_hel_explosion frame 680 looks up from under the
+  # ice, over l7_arctic_sea. The portal clips start at the camera's unit as tru.exe's scene does (0x5D4480 -> handler +0xE0); started
+  # from the stream's unit (l7_thin_ice, up to 0.71) they clipped the sea away and 97% of the frame was one colour. Fails when one
+  # colour covers half the frame or more. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_camera_unit COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 275_hel_explosion --render-hz 30 --frames 690 \
+      --cine-frames 680 --screenshot "$out/f.ppm" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 &&
+      [ -f "$out/f-680.ppm" ] || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+    n=$(tail -c 57600 "$out/f-680.ppm" | od -An -tx1 -v -w3 | sort | uniq -c | sort -rn | awk 'NR == 1 { print $1 }')
+    echo "275_hel_explosion frame 680: the most common colour covers $n of 19200 pixels"; rm -rf "$out"; [ "$n" -lt 9600 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_camera_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Cutscene frame settings: the play upscaler reaches cutscene frames (--upscaler fsr; up to 0.71 they dropped it and drew at native
+  # resolution) and the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2).
+  add_test(NAME game_cine_frame_settings COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --upscaler fsr --cine 080_tha_yacht --render-hz 30 --frames 5 \
+      --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+    fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json"); rm -rf "$out"
+    echo "$fsr frame records with the fsr upscaler, $near with near plane 16"; [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_frame_settings PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Cutscene weather (docs/formats/CINEMATICS.md "Missing environment"): tru.exe runs its weather under streams (0x5DFBE0 ->
+  # 0x547220 -> 0x546FC0 Weather_Process); 260_ship_intro's script sets rain 50% and the original shows rain in every outdoor shot.
+  # Up to 0.71 cutscenes neither ticked nor drew it. Fails when no rain drop falls in the first 4 s. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_weather COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$("$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 260_ship_intro --render-hz 30 --frames 120 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E '^ou-game: cinematic weather: [1-9][0-9]* rain drops']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_weather PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

@@ -74,6 +74,10 @@ bool pointsInView(std::span<const glm::vec3> corners, const glm::mat4& viewProj)
     return true;
 }
 
+// Near clip plane of every cutscene view (the stream camera and the camera monitor): tru.exe builds 16 for every scene it draws
+// [O Wine, CineWineRef23: 001_pro_corridor and 080_tha_yacht projections, menu and play too]; ours used 2.
+constexpr float kCinematicNearPlane = 16.0f;
+
 // A unit camera record (formats::Unit::cameraRecords) as a camera: rows x (right), y (up), z (the look), position [I: row 2 is the look as
 // the game camera's matrix, World.cpp camX], moved by the unit's offset; `fieldOfViewDegrees` vertical (camera +0x20, as the cutscene camera
 // stores it after 0x455910's conversion) [I].
@@ -84,7 +88,7 @@ render::Camera recordCamera(const std::array<float, 16>& r, glm::vec3 offset, fl
     c.yaw = std::atan2(look.y, look.x), c.pitch = std::asin(std::clamp(look.z, -1.0f, 1.0f));
     c.up = glm::normalize(glm::vec3(r[4], r[5], r[6]));
     c.verticalFovDeg = fieldOfViewDegrees;
-    c.nearZ = 2.0f;
+    c.nearZ = kCinematicNearPlane;
     return c;
 }
 
@@ -160,6 +164,66 @@ void poseLight(scene::Light& l, const cine::LightPose& p) {
     for (int i = 0; i < 3; ++i) l.direction[i] = dir[i];
     l.coneInner = p.coneInner, l.coneOuter = p.coneOuter;
     l.mask = p.mask; // reaches the receivers (MeshData::lightMask) it shares a bit with
+}
+
+// Where a segment from `a` to `b` crosses triangle (p0, p1, p2): the fraction along it, nullopt when it misses (Moller-Trumbore, both sides).
+std::optional<float> segmentTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 p0, glm::vec3 p1, glm::vec3 p2) {
+    const glm::vec3 d = b - a, e1 = p1 - p0, e2 = p2 - p0, h = glm::cross(d, e2);
+    const float det = glm::dot(e1, h);
+    if (std::abs(det) < 1e-9f) return std::nullopt;
+    const glm::vec3 s = a - p0, q = glm::cross(s, e1);
+    const float u = glm::dot(s, h) / det, w = glm::dot(d, q) / det, t = glm::dot(e2, q) / det;
+    if (u < 0 || w < 0 || u + w > 1 || t < 0 || t > 1) return std::nullopt;
+    return t;
+}
+
+// The loaded unit tru.exe takes as the cutscene camera's (index into world.units()). While a cinematic handler is current (0xE7F1C0),
+// 0x5D4480 Camera_GetCurrentUnit returns the handler's +0xE0 unit, which 0x455910 CinematicHandlerImpl::UpdateCamera sets (0x455D71) from
+// 0x4540E0 CineCamera_ProbeLightRegion when the active camera's flags (channel 10) have bit 3: a segment 65536 units straight down from the
+// camera; its collision hit gives a unit (hit object +0x34 level, +0x4C unit id), and a stream portal face (0x5C0630, each loaded unit's portal
+// mesh) above that hit and below the camera, with a bound portal (+0x10 != -1), gives the unit holding that portal mesh instead; no collision
+// hit: no unit (the handler keeps the last one) [O static]. Ours: the merged collision's faces are the units' in World::units() order
+// (World::rebuildCollision), mask 0xFF [I: tru.exe's query mask not decoded]; the portal faces are the units' portal quads [I].
+std::optional<size_t> cameraProbeUnit(const game::World& world, glm::vec3 eye) {
+    constexpr float kDrop = 65536.0f;
+    const auto hit = world.collision().raycast(eye, glm::vec3(0, 0, -1), kDrop, 0xFF);
+    if (!hit || hit->dynamic >= 0) return std::nullopt;
+    const auto& units = world.units();
+    std::optional<size_t> unit;
+    for (size_t k = 0, first = 0; k < units.size() && !unit; first += units[k].data.col.faces.size(), ++k)
+        if (hit->face < first + units[k].data.col.faces.size()) unit = k;
+    if (!unit) return std::nullopt;
+    float best = hit->point.z;
+    const glm::vec3 below = eye - glm::vec3(0, 0, kDrop);
+    for (size_t k = 0; k < units.size(); ++k)
+        for (const auto& p : units[k].data.portals) {
+            if (std::none_of(units.begin(), units.end(), [&](const auto& u) { return u.data.name == p.toUnit; })) continue; // not bound
+            glm::vec3 q[4];
+            for (int c = 0; c < 4; ++c) q[c] = glm::vec3(p.quad[c][0], p.quad[c][1], p.quad[c][2]) + units[k].offset;
+            auto t = segmentTriangle(eye, below, q[0], q[1], q[2]);
+            if (!t) t = segmentTriangle(eye, below, q[0], q[2], q[3]);
+            if (t && eye.z - *t * kDrop > best) best = eye.z - *t * kDrop, unit = k;
+        }
+    return unit;
+}
+
+// OU_CINE_SCENE_LOG (any value): which stage leaves an environment object out of a cutscene (docs/formats/CINEMATICS.md "Missing environment"):
+// the loaded units and their portal clips per shot (with tru.exe's camera unit, cameraProbeUnit), the level objects the cutscene's scene has
+// collapsed or never had, and every level object whose world state (introduced, script-hidden) changes under the stream while the cutscene's
+// scene keeps the start's. Logging only: nothing drawn changes.
+struct SceneLog {
+    struct Object { int32_t uid; std::string object; size_t unit; bool inScene, dormant; };
+    std::vector<Object> objects;          // drawable intros of the loaded units (their unit's level scene has an " @intro" mesh)
+    std::set<int32_t> collapsed;          // level copies the cutscene collapsed at the start
+    std::map<int32_t, bool> worldDrawn;   // last logged world state per uid
+    std::string cameraUnit;               // last logged camera unit (clip start)
+    std::vector<std::string> clipStates;  // last logged per-unit clip state
+    std::pair<int32_t, int32_t> weather{0, 0}; // last logged script snow / rain % (tru.exe runs its weather under streams: 0x5DFBE0 -> 0x547220 -> 0x546FC0)
+};
+
+int32_t introOfMesh(const std::string& origin) {
+    const auto at = origin.rfind(" @intro ");
+    return at == std::string::npos ? INT32_MIN : std::atoi(origin.c_str() + at + 8);
 }
 
 } // namespace
@@ -340,11 +404,57 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     syncTerrain();
     // The actors' static copies in the level scene, and the objects a script hid before the stream (the cinematic_object's start handler hides
     // l1_seatop's ms_uo_yacht 998, whose place the cutscene's co_yacht takes): the scene was uploaded before that tick's hide.
+    std::optional<SceneLog> sceneLog;
+    if (std::getenv("OU_CINE_SCENE_LOG")) sceneLog.emplace();
     for (size_t i = 0; i < v.scene.meshes.size(); ++i)
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos) {
             const int32_t uid = std::atoi(sc.meshes[i].origin.c_str() + at + 8);
-            if (const auto* o = v.world.script().find(uid); actorIntros.contains(uid) || (o && o->hidden)) collapse(i);
+            if (const auto* o = v.world.script().find(uid); actorIntros.contains(uid) || (o && o->hidden)) {
+                collapse(i);
+                if (sceneLog && sceneLog->collapsed.insert(uid).second)
+                    std::fprintf(stderr, "ou-game: cinematic %s scene: level object %d collapsed (%s)\n", name.c_str(), uid,
+                                 actorIntros.contains(uid) ? "a stream actor's level copy" : "hidden by a script at the start");
+            }
         }
+    if (sceneLog) {
+        const auto& wu = v.world.units();
+        for (size_t k = 0; k < wu.size(); ++k) {
+            const auto range = k < v.unitMeshes.size() ? v.unitMeshes[k] : std::pair<uint32_t, uint32_t>{0, 0};
+            size_t terrainOff = 0;
+            for (const size_t i : hiddenTerrain) terrainOff += i >= range.first && i - range.first < range.second;
+            std::fprintf(stderr, "ou-game: cinematic %s scene: unit %s offset %.0f %.0f %.0f meshes %u..%u, %zu terrain meshes off (terrain group)%s\n",
+                         name.c_str(), wu[k].data.name.c_str(), wu[k].offset.x, wu[k].offset.y, wu[k].offset.z, range.first, range.first + range.second,
+                         terrainOff, wu[k].data.name == lower(h.unitName) ? " - the stream's unit: portal clips start here" : "");
+        }
+        // Every drawable level object of the loaded units (its unit's level scene has an " @intro" mesh): in the cutscene's scene or not, and why not.
+        std::set<int32_t> inScene, enemies;
+        for (const auto& m : v.scene.meshes) inScene.insert(introOfMesh(m.origin));
+        for (const auto& e : v.world.enemies().all()) enemies.insert(e->uid());
+        for (size_t k = 0; k < wu.size(); ++k) {
+            std::shared_ptr<const scene::SceneData> unitScene = wu[k].data.scene;
+            if (!unitScene) unitScene = std::make_shared<const scene::SceneData>(formats::loadLevelScene(v.bigfile, "pc-w\\" + wu[k].data.name + ".drm"));
+            std::map<int32_t, bool> drawable; // uid -> dormant (" @dormant": born by a script, formats::loadLevelScene)
+            for (const auto& m : unitScene->meshes)
+                if (const int32_t uid = introOfMesh(m.origin); uid != INT32_MIN) drawable[uid] = m.origin.find(" @dormant ") != std::string::npos;
+            for (const auto& [uid, dormant] : drawable) {
+                std::string object;
+                for (const auto& u : units)
+                    if (u.unit == &wu[k])
+                        for (const auto& in : u.intros)
+                            if (in.uniqueId == uid)
+                                if (const auto o = objectNames.find(in.objectId); o != objectNames.end()) object = o->second;
+                sceneLog->objects.push_back({uid, object, k, inScene.contains(uid), dormant});
+                if (inScene.contains(uid) || actorIntros.contains(uid)) continue;
+                const auto* o = v.world.script().find(uid);
+                const char* why = enemies.contains(uid) ? "an enemy: play poses it, the cutscene does not"
+                                  : dormant && !v.world.introduced(uid) ? "dormant: not introduced when the scene was built"
+                                  : o && o->hidden            ? "hidden by a script when the scene was built"
+                                                              : "left out of the game scene [U]";
+                std::fprintf(stderr, "ou-game: cinematic %s scene: level object %d %s (unit %s) not in the cutscene's scene: %s\n", name.c_str(), uid,
+                             object.c_str(), wu[k].data.name.c_str(), why);
+            }
+        }
+    }
 
     // Audio: the .mul's own sound track (voice, music, effects), started with frame 0; its playback position is the
     // frame clock (cine::Clock), as the exe drives the frame position from the stream's playback clock.
@@ -422,6 +532,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     bool paused = false;
     double voiceStart = 0;
     double worldTime = 0; // stream seconds not yet ticked into the world (tickWorld)
+    // The camera's unit (tru.exe's cinematic handler +0xE0, CINEMATICS.md "Missing environment"): empty from the start (the handler's constructor
+    // zeroes it, 0x454347); the probe updates it, a frame without a hit keeps it. Held by name: the world may load / drop units under the stream.
+    std::string heldCameraUnit;
+    const std::string streamUnit = lower(h.unitName);
     // OU_CINE_SKIP_AT=FRAME (captures): at that stream frame Crouch/Roll, 15 frames (0.5 s) later Jump, through the keys' skip input.
     const int skipAt = std::getenv("OU_CINE_SKIP_AT") ? std::atoi(std::getenv("OU_CINE_SKIP_AT")) : -1;
     int scriptedSkip = 0;
@@ -551,7 +665,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         cam.lookAt(pose.position + pose.forward);
         cam.up = pose.up;
         cam.verticalFovDeg = glm::degrees(pose.verticalFov(hgt > 0 ? float(w) / float(hgt) : 1.0f));
-        cam.nearZ = 2.0f;
+        cam.nearZ = kCinematicNearPlane;
         cam.farZ = v.farZ;
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx)
@@ -591,7 +705,47 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;
         if (v.art) fo.uiImages[0] = {v.art->rgba, v.art->width, v.art->height, v.art->version};
-        const auto clips = unitClips(v.world, v.unitMeshes, lower(h.unitName), cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
+        // The scene starts from the camera's unit (0x5D9F90 GAMELOOP_FillMainScene -> 0x5CC6A0 from 0x5D4480 Camera_GetCurrentUnit): the handler's
+        // +0xE0, written (0x455D71) only while the active camera's channel 10 has bit 3; with none, the stream's unit stands in for the player's.
+        if (!h.cameras.empty() && (int(std::lround(player.raw(h.cameras[player.activeCameraIndex()] + 10))) & 8) != 0)
+            if (const auto p = cameraProbeUnit(v.world, pose.position)) heldCameraUnit = v.world.units()[*p].data.name;
+        const std::string& clipStart = heldCameraUnit.empty() || std::none_of(v.world.units().begin(), v.world.units().end(),
+                                                                                [&](const auto& u) { return u.data.name == heldCameraUnit; })
+                                           ? streamUnit
+                                           : heldCameraUnit;
+        const auto clips = unitClips(v.world, v.unitMeshes, clipStart, cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
+        if (sceneLog) { // OU_CINE_SCENE_LOG: the shot's camera unit and portal clips, and the world's changes to level objects
+            const auto& wu = v.world.units();
+            std::vector<std::string> states;
+            for (const auto& c : clips)
+                states.push_back(render::clipHidden(c) ? "hidden"
+                                 : c.rect[0] <= -1 && c.rect[1] <= -1 && c.rect[2] >= 1 && c.rect[3] >= 1 ? "whole" : "through a portal");
+            if (clipStart != sceneLog->cameraUnit || states != sceneLog->clipStates) {
+                std::string line;
+                for (size_t k = 0; k < states.size() && k < wu.size(); ++k) line += " " + wu[k].data.name + ":" + states[k];
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d camera %.0f %.0f %.0f, clips from %s (%s):%s\n", name.c_str(),
+                             player.frame(), pose.position.x, pose.position.y, pose.position.z, clipStart.c_str(),
+                             &clipStart == &heldCameraUnit ? "tru.exe's camera unit" : "the stream's unit: no camera unit yet", line.c_str());
+                sceneLog->cameraUnit = clipStart, sceneLog->clipStates = std::move(states);
+            }
+            for (const auto& o : sceneLog->objects) { // logged when the world's state differs from what the cutscene draws, from the first frame on
+                const auto* so = v.world.script().find(o.uid);
+                const bool world = (!o.dormant || v.world.introduced(o.uid)) && !(so && so->hidden); // as StreamedScene::build leaves them out
+                const bool drawn = o.inScene && !sceneLog->collapsed.contains(o.uid) && !actorIntros.contains(o.uid);
+                bool& last = sceneLog->worldDrawn.try_emplace(o.uid, drawn).first->second;
+                if (last == world) continue;
+                last = world;
+                if (drawn != world && !actorIntros.contains(o.uid))
+                    std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d level object %d %s (unit %s) %s by the world; the cutscene %s it\n",
+                                 name.c_str(), player.frame(), o.uid, o.object.c_str(), o.unit < wu.size() ? wu[o.unit].data.name.c_str() : "?",
+                                 world ? "shown / introduced" : "hidden", drawn ? "still draws" : "does not draw");
+            }
+            if (const auto& s = v.world.script().weather(); std::pair{s.snow, s.rain} != sceneLog->weather) {
+                sceneLog->weather = {s.snow, s.rain};
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d script weather snow %d%% rain %d%%\n",
+                             name.c_str(), player.frame(), s.snow, s.rain);
+            }
+        }
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
         fo.screenFilter = screenFilter;
@@ -625,10 +779,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
-        if (frameDump) // the frame's clocks and water: a stream that freezes them shows static water (test game_cine_water_clock)
+        if (frameDump) // the frame's clocks, water, upscaler and near plane (tests game_cine_water_clock, game_cine_frame_settings)
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
-                               {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"}});
+                               {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
+                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ}});
         sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);
