@@ -280,7 +280,7 @@ player intro).
   (a meshless proxy that owns none is skipped: 1385 in 270, 8954 in 290).
   The `cinstream\*.drm` files hold no GenericFXObject (`fx::parseObjectFx` finds none in all 53); their birth records
   that are disabled (info 0x2005, e.g. all 10 of co_fx_hel_saved) are started by nothing we run [U].
-- Not done: events / vars (no retail stream has events; vars only on the light rigs).
+- Not done: events (no retail stream has events). Vars (only on the light rigs) drive the light probes ("Cutscene lighting" below).
 - Sweep 2026-11-06 (`../openunderworld-work/cinesweep`, `run.sh`: Vulkan, invisible KWin, `--render-hz 30
   --cine-shots 6`, contact sheets `sheets/*.png`): all 53 play to their last frame. Triggers (test
   `CineReal.EveryStreamPlaysWithItsActors` prints them): 52 streams have a `cinematic_object` intro; 310_hel_saved has
@@ -698,6 +698,22 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   `drawFx` draws the particles (`EffectsView::precipitation`) and logs the first ones (`cinematic weather: N Enhanced rain
   particles`, test `game_cine_enhanced_weather`). Original (weather `auto` = off) is byte-identical (260 frames 20 / 377 /
   802, Vulkan and OpenGL). The snow coat on Lara (`fx::SnowCoat`) stays play-only [open].
+
+### Cutscene lighting (CineLight23)
+
+Compared with tru.exe under Wine (own detours after 0x55FDF2 SetLights and 0x55FE93 SampleIrradiance; 080_tha_yacht frames 450 / 800 /
+1000, 220_mex_exit 106 / 355) and against the 30 reference frames of "Frame captures" (SSIM per frame in `../openunderworld-work/CineLight23-report.md`).
+Ambient (0xDBA290), fog (near 0xDB6A54, far 0xDB73E0, colour 0xDBC690), the colour ramps and 0xDBA300 match ours exactly [O]; the
+differences were in what lights the actors.
+
+- **Light probes x the rig's vars** [O]: 0x454BD0 PoseInstance hands every var channel, interpolated as the bones (held: the frame's
+  value), to `g_CineVarChannelCallback` 0x773190, which stores vars 0–2 at 0xFAE690 (index > 2 ignored). 0x773BF0 ColourRamp_Update
+  copies 0xFAE690 to 0xAD7CB0 (0x529D10 ColourRamp_SetGlobalColor) while a cinematic handler plays, else (1, 1, 1); 0x52ABF0
+  Irradiance_ApplyRegionTintScaleOffset multiplies every sampled probe by it. Wine: 0xAD7CB0 = 0xFAE690 = (0.2730, 0.2740, 0.2721) in
+  080 (frames 450–1000), (1, 1, 1) in 220. Rig vars: 080 0.273, 030 0.216, 160 0.26 (0 on frames 364–736), 260 0.26, 060 / 220 1;
+  091, 242, 310 have none (the exe keeps the last value [U]; ours 1). Up to 0.71 ours ignored vars (probes at full strength). Ours:
+  `cine::Player::probeColour` (vars 0–2 of the instances in header order, the last writer wins, 1 where none) multiplies
+  `render::Sky::probes` for the frame (on top of the time of day's scale). Test `CineReal.ProbeColourMatchesTheExe`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

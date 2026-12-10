@@ -781,6 +781,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
+        // The light probes x the rig's var colour (cine::Player::probeColour; 0.27 in 080_tha_yacht), on top of the time of day's scale.
+        render::Sky probeSky = fo.sky ? *fo.sky : render::Sky{};
+        if (const glm::vec3 probe = player.probeColour(); probe != glm::vec3(1.0f)) {
+            for (int c = 0; c < 3; ++c) probeSky.probes[c] *= probe[c];
+            fo.sky = &probeSky;
+        }
         fo.screenFilter = screenFilter;
         // The mirror / monitor while in view (tru.exe renders one in the frames its owner is drawn, 0x6D1A70; ours does not need
         // corebase 33's off-screen camera monitor: the picture is drawn again whenever the screen is in view).

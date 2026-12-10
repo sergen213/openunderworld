@@ -1208,3 +1208,24 @@ TEST(CineReal, ActorClothResetsAtTheExesCutFrames) {
     EXPECT_EQ(armed, std::vector<int>(std::begin(kExeClothResetFrames270), std::end(kExeClothResetFrames270)));
     EXPECT_EQ(resets, int(std::size(kExeClothResetFrames270)) - 1);
 }
+
+// The cutscene light-probe colour (Player::probeColour, CINEMATICS.md "Cutscene light probes"): the light rig's var channels 0-2, which tru.exe
+// writes to 0xAD7CB0 (0x773190 -> 0xFAE690 -> 0x773BF0) and multiplies every sampled probe by. Read under Wine (CineLight23): 080_tha_yacht
+// frames 450, 800 and 1000 hold 0.2730 0.2740 0.2721, 220_mex_exit frames 106 and 355 hold 1. Up to 0.71 cutscenes left the probes at full strength.
+TEST(CineReal, ProbeColourMatchesTheExe) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    cine::Player yacht(stream(bf, "080_tha_yacht"));
+    for (const double frame : {450.0, 800.0, 1000.0}) {
+        yacht.seek(frame);
+        const glm::vec3 c = yacht.probeColour();
+        EXPECT_NEAR(c.r, 0.2730f, 5e-4f) << frame;
+        EXPECT_NEAR(c.g, 0.2740f, 5e-4f) << frame;
+        EXPECT_NEAR(c.b, 0.2721f, 5e-4f) << frame;
+    }
+    cine::Player ending(stream(bf, "220_mex_exit"));
+    for (const double frame : {106.0, 355.0}) {
+        ending.seek(frame);
+        EXPECT_EQ(ending.probeColour(), glm::vec3(1.0f)) << frame;
+    }
+}

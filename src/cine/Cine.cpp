@@ -358,6 +358,13 @@ std::vector<LightPose> Player::lights(const Instance& in, std::span<const glm::m
     return out;
 }
 
+glm::vec3 Player::probeColour() const {
+    glm::vec3 c(1.0f); // [U] the exe keeps the last stream's value where no instance writes a var (091, 242, 310 have none)
+    for (const auto& in : header_.instances)
+        for (uint32_t k = 0; k < std::min(in.vars, 3u); ++k) c[int(k)] = value(in.varChannel + k);
+    return c;
+}
+
 std::vector<glm::vec4> Player::boneRows(const Instance& in) const {
     std::vector<glm::vec4> out(in.bones);
     for (uint32_t b = 0; b < in.bones; ++b) {
