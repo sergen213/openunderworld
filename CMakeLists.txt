@@ -759,6 +759,14 @@ if(OU_BUILD_TESTS)
       --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
     echo "$log" | grep -E '^ou-game: cinematic weather: [1-9][0-9]* rain drops']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_weather PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # The Enhanced weather (graphics.weather, fx::Precip) in cutscenes as play draws it: 260_ship_intro with the Enhanced preset (weather auto,
+  # script rain 50%). Up to 0.71 only play built it; cutscenes drew no Enhanced rain. Fails without the cutscene's first particles in 4 s.
+  add_test(NAME game_cine_enhanced_weather COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$("$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset enhanced --rt off --upscaler off --frame-generation off --cine 260_ship_intro \
+      --render-hz 30 --frames 120 --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E '^ou-game: cinematic weather: [1-9][0-9]* Enhanced rain particles']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_enhanced_weather PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

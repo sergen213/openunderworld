@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: with the Enhanced preset, cutscenes show the Enhanced rain and snow (the 3D raindrops and flakes, and the wet look) that play shows. Cutscenes only had the game's original flat rain streaks, so the weather changed look as soon as a cutscene started. The Original preset is unchanged.
 - Fixed: other characters' hair and clothes move in cutscenes. Only Lara's hair was simulated, so Amanda's, Natla's and the doppelganger's hair, Amelia's dress and the other loose parts of characters stayed stiff in their modelled shape. The original simulates every character that has cloth data, with the gravity, damping and body collision stored in that character; cutscenes now do the same (17 cutscenes affected, from the prologue to Helheim).
 - Fixed: rain falls in cutscenes where the game has rain. Cutscenes never ran the game's weather, so the storm over the sea in the Andaman Sea cutscene had no rain (the prologue manor's rain was missing too); the original keeps its weather running while a cutscene plays. The rain now falls in cutscenes, seen from the cutscene camera.
 - Fixed: cutscene shots filmed from a neighbouring area no longer show an empty void. The cutscene drew the world as seen from the area the cutscene belongs to, so when the camera moved into the next area (Lara falling through the ice in the Arctic Sea cutscene) that area was cut away. Cutscenes now draw from the area under the camera, as the original does.

@@ -660,19 +660,30 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   the camera's ch10 bit 3 is set (every camera in the data) and 0x4540E0 finds one: a 65536-unit segment down (0x4935F0
   Collision_CastSegment), the hit terrain's unit, overridden by the highest portal of a loaded unit above the hit
   (0x5C0630); no hit keeps the last value (0 from the handler's constructor, 0x454347). 0x5D9F90 starts the scene
-  (0x5CC6A0, unit `+0xD0`) and the unit look (0x5C7CA0) from that unit. [O Wine] 260_ship_intro: `+0xE0` reads 0 until
+  (0x5CC6A0, unit `+0xD0`) from that unit. [O Wine] 260_ship_intro: `+0xE0` reads 0 until
   stream frame ~357, then unit 24 (l6_ship_exterior); ours probes it from frame 344 (the shot change). `playCinematic`
   holds that unit the same way (by name, empty at the start, kept on a frame without a hit, probed only with bit 3) and
   starts the portal clips (`unitClips`) from it, else from the stream's unit (standing in for the player's). Up to 0.71
   the clips always started from the stream's unit: in 275_hel_explosion frames 671-871 (the camera under the ice, over
   l7_arctic_sea) l7_arctic_sea was clipped away and the frame was the clear colour (test `game_cine_camera_unit`).
-  The look / fog still comes from play's unit (main.cpp `cineView`) [open: tru.exe takes it from the camera unit too].
+- Look / fog [O static]: not the camera unit. 0x5C7CA0 Unit_BlendNeighbourLooks takes its unit and blend point from
+  0x5E7920 Camera_GetUnitOrDefault (active camera vslot 0x48, else the player instance 0xE7F094), not from 0x5D4480;
+  CinematicCamera's vslot 0x48 is 0x79C670 `xor eax,eax; ret`, so under a stream it blends the player's unit (instance
+  `+0xE0`, or the loaded unit 0xE7F148) at the player instance's position, as play does. `cineView` takes the look once
+  from play's unit at Lara (`effects.updateLook`); the same unless Lara's instance crosses a look boundary under the
+  stream [I: the stream places its instances only at the end, 0x455D90 PlaceInstancesAtTails], so nothing changes here.
 - Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
   0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Up to 0.71 ours
   ticked (`weatherTick`) and built (`weather.build`) the original rain only in play, so script rain 50% (260), 20% (001,
   170) was not drawn. `cineView` now ticks it with each world tick under the stream (from the camera the last cutscene frame
   drew; music variable 2 as in play) and builds it with the frame's camera; the first falling drops are logged once
-  (`cinematic weather: N rain drops falling`, test `game_cine_weather`). The Enhanced weather (`fx::Precip`) stays play-only.
+  (`cinematic weather: N rain drops falling`, test `game_cine_weather`).
+- Enhanced weather (graphics.weather, `fx::Precip`, Enhanced preset only; not a tru.exe feature): up to 0.71 only play
+  built it, so an Enhanced cutscene showed the original rain instead. Play's state (unit / script weather, shelter, wet
+  look, the cover query) moved into `fillWeatherState`, which `cineView`'s `worldFrame` calls with the cutscene camera;
+  `drawFx` draws the particles (`EffectsView::precipitation`) and logs the first ones (`cinematic weather: N Enhanced rain
+  particles`, test `game_cine_enhanced_weather`). Original (weather `auto` = off) is byte-identical (260 frames 20 / 377 /
+  802, Vulkan and OpenGL). The snow coat on Lara (`fx::SnowCoat`) stays play-only [open].
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

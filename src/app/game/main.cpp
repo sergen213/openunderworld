@@ -1699,6 +1699,22 @@ struct EffectsView {
         if (fo.water != ou::render::WaterQuality::Enhanced) bubbles.clear();
         weatherAspect = aspect;
         if (drawWeather && weatherDef) weather.build(*weatherDef, weatherCamera(cam, aspect), vertices, batches);
+        precipitation(fo);
+        snowCoat.build(precipFrame, vertices, batches);
+        fo.fxVertices = vertices, fo.fxBatches = batches;
+        // Sun-glare filters fade while the owner point is occluded (0x535C50 FX_ScreenFilterOwnerVisible): a collision ray from the camera [I].
+        const glm::mat4 viewProj = cam.projection(aspect) * cam.view();
+        system.screenFilter(cam.position, w.player().state().pos, filter, &viewProj, [&](const glm::vec3& p) {
+            const glm::vec3 d = p - cam.position;
+            const float len = glm::length(d);
+            return len < 1 || !w.collision().raycast(cam.position, d / len, len - 1.0f).has_value();
+        }, waterFilters, &effectFog);
+        fo.screenFilter = filter.active() ? &filter : nullptr;
+        finishFog(fo, &effectFog);
+    }
+    // The Enhanced weather's drops / flakes (fx::Precip, docs/RENDERING.md "Weather"): appends the worker's last job to vertices / batches and
+    // submits this frame's (precipFrame, set by the app). Play's frame() and cutscene frames (cineView's drawFx) both draw it.
+    void precipitation(const ou::render::FrameOptions& fo) {
         if (precipFrame.kind != ou::fx::Precip::Kind::None || snowCoat.clumps()) {
             // Lit by the unit look: its fog colour (the sky / air light the drops catch) over a floor, as the post pass did.
             glm::vec3 light(0.7f);
@@ -1734,17 +1750,6 @@ struct EffectsView {
             if (r.valid || precipFrame.kind != ou::fx::Precip::Kind::None)
                 precipMainMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         }
-        snowCoat.build(precipFrame, vertices, batches);
-        fo.fxVertices = vertices, fo.fxBatches = batches;
-        // Sun-glare filters fade while the owner point is occluded (0x535C50 FX_ScreenFilterOwnerVisible): a collision ray from the camera [I].
-        const glm::mat4 viewProj = cam.projection(aspect) * cam.view();
-        system.screenFilter(cam.position, w.player().state().pos, filter, &viewProj, [&](const glm::vec3& p) {
-            const glm::vec3 d = p - cam.position;
-            const float len = glm::length(d);
-            return len < 1 || !w.collision().raycast(cam.position, d / len, len - 1.0f).has_value();
-        }, waterFilters, &effectFog);
-        fo.screenFilter = filter.active() ? &filter : nullptr;
-        finishFog(fo, &effectFog);
     }
     // Under water (docs/RENDERING.md "Under water"; tru.exe 0x6D9DA0 Underwater_UpdateState, 0x5C1F50 Unit_GetFogSet, 0x5C78A0 Unit_ApplyOwnScreenFilter, 0x5C7CA0 Unit_BlendNeighbourLooks): while Lara is in a
     // water volume, the camera unit's water look below its surface (full-screen pass, fog set + the filters' fog, the
@@ -3550,6 +3555,99 @@ int main(int argc, char** argv) {
         fo.waterDetail = opt.gfx.waterDetail, fo.oceanFft = opt.gfx.oceanFft, fo.waterDebug = opt.waterDebug;
         fo.atmosphere = ou::render::Atmosphere(opt.gfx.atmosphere), fo.lightShafts = opt.gfx.lightShafts;
     };
+    // The Enhanced weather (graphics.weather, docs/RENDERING.md "Weather") for a frame seen from `cam`: fo.weather, the fx::Precip frame and its
+    // cover query, and whether the original rain (fx::Weather) still draws. Play's frames and cutscene frames (cineView's worldFrame) alike;
+    // off (Original's `auto`): the original rain only. dt: game seconds since the last call (the shelter fade).
+    auto fillWeatherState = [&](ou::render::FrameOptions& fo, const ou::render::Camera& cam, double waveSeconds, float viewportHeight, double dt,
+                                bool inMenu) {
+        effects.drawWeather = true; // the original rain, unless the Enhanced layer shows this unit's weather
+        if (opt.gfx.weather && !inMenu) {
+            using P = ou::game::Precipitation;
+            ou::game::UnitWeather uw{opt.gfx.weather == 2 ? P::Rain : P::Snow, opt.gfx.weather == 2 ? 0.8f : 1.0f};
+            if (opt.gfx.weather == 1) {
+                const auto& unit = world->currentUnit();
+                const auto& u = unit.data;
+                auto it = unitWeathers.find(u.name);
+                if (it == unitWeathers.end()) {
+                    auto found = u.drm ? ou::game::unitWeather(objectNames, *u.drm) : ou::game::UnitWeather{};
+                    // Each source's column: how far its particles spread sideways and fall within their life
+                    // (per 30 Hz frame velocities x life frames, docs/formats/EFFECTS.md).
+                    if (!weatherFx) weatherFx.emplace(*bigfile);
+                    for (auto& s : found.sources)
+                        if (const auto fx = weatherFx->get(s.object))
+                            for (const auto& p : fx->particles) {
+                                if (p.rate == 0) continue;
+                                const float life = float(p.life);
+                                s.radius = std::max(s.radius, p.radiusMax + std::hypot(p.offset.x, p.offset.y) +
+                                                                  std::hypot(p.velocity.x, p.velocity.y) * life);
+                                s.depth = std::max(s.depth, p.radiusMax - p.offset.z + std::max(0.0f, -p.velocity.z) * life);
+                            }
+                    it = unitWeathers.emplace(u.name, std::move(found)).first;
+                }
+                uw.kind = it->second.kind;
+                uw.intensity = it->second.intensity * ou::game::weatherCoverage(it->second, cam.position - unit.offset);
+            }
+            // Script weather (prologue rain, ...) shows through the same world-space particles in Enhanced: the original
+            // camera-relative pools (fx::Weather) stay for the Original preset.
+            const auto& sw = world->script().weather();
+            if (sw.rain > 0 && uw.kind != P::Snow)
+                uw.kind = P::Rain, uw.intensity = std::max(uw.intensity, std::min(1.0f, float(sw.rain) / 100.0f));
+            else if (sw.snow > 0 && uw.kind != P::Rain)
+                uw.kind = P::Snow, uw.intensity = std::max(uw.intensity, std::min(1.0f, float(sw.snow) / 100.0f));
+            effects.drawWeather = uw.kind == P::None || uw.intensity <= 0;
+            const ou::physics::Scene::Segment up{cam.position, cam.position + glm::vec3(0, 0, 3000.0f)};
+            std::optional<ou::physics::Scene::SegmentHit> roofHit;
+            world->physics().castSegments({&up, 1}, {&roofHit, 1}); // Jolt narrow phase on the scene's terrain / colliders
+            const bool roof = roofHit.has_value();
+            shelter += (float(roof) - shelter) * (1.0f - std::exp(-3.0f * float(dt))); // same fade at any render rate
+            fo.weather.kind = uw.kind == P::Rain ? ou::render::Weather::Kind::Rain
+                              : uw.kind == P::Snow ? ou::render::Weather::Kind::Snow : ou::render::Weather::Kind::None;
+            // The post pass keeps only the wet look (darkening); the particles are world space (fx::Precip), so they keep
+            // falling outside a door while the camera stands under the roof: the cover grid hides them under roofs.
+            fo.weather.intensity = uw.intensity * (1.0f - shelter);
+            auto& pf = effects.precipFrame;
+            pf.kind = uw.kind == P::Rain ? ou::fx::Precip::Kind::Rain : uw.kind == P::Snow ? ou::fx::Precip::Kind::Snow : ou::fx::Precip::Kind::None;
+            pf.intensity = uw.intensity;
+            pf.time = waveSeconds;
+            pf.eye = cam.position, pf.forward = cam.forward();
+            pf.tanHalfFovY = std::tan(glm::radians(cam.verticalFovDeg) * 0.5f), pf.viewportHeight = viewportHeight;
+            {
+                const auto& cu = world->currentUnit();
+                const glm::vec2 bw = world->bends().wind(cu.data.name, cam.position);
+                const float wl = glm::length(bw);
+                pf.wind = (wl > 0 ? bw / wl * std::min(wl, 1.0f) : glm::vec2(0)) * (pf.kind == ou::fx::Precip::Kind::Snow ? 60.0f : 140.0f);
+            }
+            if (pf.kind != ou::fx::Precip::Kind::None && pf.intensity > 0) {
+                // The worker's cover query (fx::PrecipWorker): a frozen copy of the Jolt query shapes and the water
+                // volumes, so it never touches the live scene.
+                const auto t0 = std::chrono::steady_clock::now();
+                auto water = std::make_shared<std::vector<ou::collision::Markup>>();
+                for (const auto& m : world->collision().markup)
+                    if (m.type == 10 && m.points.size() >= 2) water->push_back(m);
+                effects.precipQuery = [caster = world->physics().segmentCaster(), water = std::shared_ptr<const std::vector<ou::collision::Markup>>(std::move(water))](
+                                          std::span<const glm::vec3> from, std::span<const glm::vec3> to, std::span<std::optional<float>> hits) {
+                    std::vector<ou::physics::Scene::Segment> segs(from.size());
+                    std::vector<std::optional<ou::physics::Scene::SegmentHit>> out(from.size());
+                    for (size_t i = 0; i < from.size(); ++i) segs[i] = {from[i], to[i]};
+                    caster->cast(segs, out);
+                    for (size_t i = 0; i < from.size(); ++i) {
+                        hits[i] = out[i] ? std::optional(out[i]->point.z) : std::nullopt;
+                        // Water volumes are no collision: their surface tops the column too (drops splash and ripple
+                        // on it instead of falling through to the bed).
+                        for (const auto& m : *water) {
+                            const float wz = m.points[1].z;
+                            if (wz > from[i].z || wz < to[i].z || (hits[i] && *hits[i] >= wz)) continue;
+                            if (ou::game::insideWater(m, {from[i].x, from[i].y, wz - 1})) hits[i] = wz;
+                        }
+                    }
+                };
+                precipSnapshotSum += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                ++precipFrames;
+            }
+        } else {
+            effects.precipFrame.kind = ou::fx::Precip::Kind::None;
+        }
+    };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
         ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices};
@@ -3576,7 +3674,7 @@ int main(int argc, char** argv) {
         // Weather_Process every frame, streams included; CINEMATICS.md "Missing environment"): ticked with the world, from the camera the
         // last frame drew (the play camera before the first), built with the frame's.
         auto weatherCamera = std::make_shared<ou::render::Camera>();
-        auto weatherLogged = std::make_shared<bool>(false);
+        auto weatherLogged = std::make_shared<bool>(false), precipLogged = std::make_shared<bool>(false);
         {
             const auto& c = world->camera();
             weatherCamera->verticalFovDeg = c.fovDeg > 0 ? c.fovDeg : world->fovDeg;
@@ -3584,11 +3682,15 @@ int main(int argc, char** argv) {
         }
         if (opt.gfx.effects) {
             v.fx = &effects.system;
-            v.drawFx = [&, weatherCamera](const ou::render::Camera& c, float aspect, ou::render::FrameOptions& fo) {
+            v.drawFx = [&, weatherCamera, precipLogged](const ou::render::Camera& c, float aspect, ou::render::FrameOptions& fo) {
                 effects.system.build(c, aspect, effects.vertices, effects.batches);
                 *weatherCamera = c, effects.weatherAspect = aspect;
                 if (effects.drawWeather && effects.weatherDef)
                     effects.weather.build(*effects.weatherDef, EffectsView::weatherCamera(c, aspect), effects.vertices, effects.batches);
+                effects.precipitation(fo); // the Enhanced weather, as play draws it (worldFrame's fillWeatherState set it)
+                if (effects.precipCount && !*precipLogged) // once per cutscene (test game_cine_enhanced_weather)
+                    *precipLogged = true, std::fprintf(stderr, "ou-game: cinematic weather: %zu Enhanced %s particles\n", effects.precipCount,
+                                                       effects.precipFrame.kind == ou::fx::Precip::Kind::Snow ? "snow" : "rain");
                 fo.fxVertices = effects.vertices, fo.fxBatches = effects.batches;
             };
         }
@@ -3606,11 +3708,18 @@ int main(int argc, char** argv) {
             if (sound) sound->tick(*world);
         };
         // The frame clock carries on from play's by the world ticks run under the stream; the sea clock is the world's, as in play.
-        v.worldFrame = [&, ticksAtStart = world->ticks(), renderClockAtStart = playRenderClock](const ou::render::Camera& cam, double tickFraction,
-                                                                                                  ou::render::FrameOptions& fo) {
+        v.worldFrame = [&, ticksAtStart = world->ticks(), renderClockAtStart = playRenderClock,
+                        lastWeatherSeconds = std::make_shared<double>(-1)](const ou::render::Camera& cam, double tickFraction, ou::render::FrameOptions& fo) {
             const double ticksSinceStart = double(world->ticks() - ticksAtStart) + tickFraction;
             fo.time = float(renderClockAtStart + ticksSinceStart * ou::game::kTickSeconds);
-            fillWorldRenderState(fo, cam, (double(world->ticks()) + tickFraction) * ou::game::kTickSeconds, false);
+            const double waveSeconds = (double(world->ticks()) + tickFraction) * ou::game::kTickSeconds;
+            fillWorldRenderState(fo, cam, waveSeconds, false);
+            // The Enhanced weather as play shows it (Original: off, the original rain only); dt: the game seconds since the last frame.
+            int pw = 0, ph = 0;
+            SDL_GetWindowSizeInPixels(window.get(), &pw, &ph);
+            const double dt = *lastWeatherSeconds < 0 ? 0.0 : std::max(0.0, waveSeconds - *lastWeatherSeconds);
+            *lastWeatherSeconds = waveSeconds;
+            fillWeatherState(fo, cam, waveSeconds, float(ph), dt, false);
         };
         if (opt.replayInput.empty()) { // a replay's input is the main loop's; the stream plays to its end
             v.controls = &opt.controls;
@@ -4402,93 +4511,7 @@ int main(int argc, char** argv) {
         fo.antiLag = opt.gfx.antiLag;
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
         fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
-        effects.drawWeather = true; // the original rain, unless the Enhanced layer shows this unit's weather
-        if (opt.gfx.weather && !mainMenu) {
-            using P = ou::game::Precipitation;
-            ou::game::UnitWeather uw{opt.gfx.weather == 2 ? P::Rain : P::Snow, opt.gfx.weather == 2 ? 0.8f : 1.0f};
-            if (opt.gfx.weather == 1) {
-                const auto& unit = world->currentUnit();
-                const auto& u = unit.data;
-                auto it = unitWeathers.find(u.name);
-                if (it == unitWeathers.end()) {
-                    auto found = u.drm ? ou::game::unitWeather(objectNames, *u.drm) : ou::game::UnitWeather{};
-                    // Each source's column: how far its particles spread sideways and fall within their life
-                    // (per 30 Hz frame velocities x life frames, docs/formats/EFFECTS.md).
-                    if (!weatherFx) weatherFx.emplace(*bigfile);
-                    for (auto& s : found.sources)
-                        if (const auto fx = weatherFx->get(s.object))
-                            for (const auto& p : fx->particles) {
-                                if (p.rate == 0) continue;
-                                const float life = float(p.life);
-                                s.radius = std::max(s.radius, p.radiusMax + std::hypot(p.offset.x, p.offset.y) +
-                                                                  std::hypot(p.velocity.x, p.velocity.y) * life);
-                                s.depth = std::max(s.depth, p.radiusMax - p.offset.z + std::max(0.0f, -p.velocity.z) * life);
-                            }
-                    it = unitWeathers.emplace(u.name, std::move(found)).first;
-                }
-                uw.kind = it->second.kind;
-                uw.intensity = it->second.intensity * ou::game::weatherCoverage(it->second, cam.position - unit.offset);
-            }
-            // Script weather (prologue rain, ...) shows through the same world-space particles in Enhanced: the original
-            // camera-relative pools (fx::Weather) stay for the Original preset.
-            const auto& sw = world->script().weather();
-            if (sw.rain > 0 && uw.kind != P::Snow)
-                uw.kind = P::Rain, uw.intensity = std::max(uw.intensity, std::min(1.0f, float(sw.rain) / 100.0f));
-            else if (sw.snow > 0 && uw.kind != P::Rain)
-                uw.kind = P::Snow, uw.intensity = std::max(uw.intensity, std::min(1.0f, float(sw.snow) / 100.0f));
-            effects.drawWeather = uw.kind == P::None || uw.intensity <= 0;
-            const ou::physics::Scene::Segment up{cam.position, cam.position + glm::vec3(0, 0, 3000.0f)};
-            std::optional<ou::physics::Scene::SegmentHit> roofHit;
-            world->physics().castSegments({&up, 1}, {&roofHit, 1}); // Jolt narrow phase on the scene's terrain / colliders
-            const bool roof = roofHit.has_value();
-            shelter += (float(roof) - shelter) * (1.0f - std::exp(-3.0f * float(dt))); // same fade at any render rate
-            fo.weather.kind = uw.kind == P::Rain ? ou::render::Weather::Kind::Rain
-                              : uw.kind == P::Snow ? ou::render::Weather::Kind::Snow : ou::render::Weather::Kind::None;
-            // The post pass keeps only the wet look (darkening); the particles are world space (fx::Precip), so they keep
-            // falling outside a door while the camera stands under the roof: the cover grid hides them under roofs.
-            fo.weather.intensity = uw.intensity * (1.0f - shelter);
-            auto& pf = effects.precipFrame;
-            pf.kind = uw.kind == P::Rain ? ou::fx::Precip::Kind::Rain : uw.kind == P::Snow ? ou::fx::Precip::Kind::Snow : ou::fx::Precip::Kind::None;
-            pf.intensity = uw.intensity;
-            pf.time = waveSeconds;
-            pf.eye = cam.position, pf.forward = cam.forward();
-            pf.tanHalfFovY = std::tan(glm::radians(cam.verticalFovDeg) * 0.5f), pf.viewportHeight = float(h);
-            {
-                const auto& cu = world->currentUnit();
-                const glm::vec2 bw = world->bends().wind(cu.data.name, cam.position);
-                const float wl = glm::length(bw);
-                pf.wind = (wl > 0 ? bw / wl * std::min(wl, 1.0f) : glm::vec2(0)) * (pf.kind == ou::fx::Precip::Kind::Snow ? 60.0f : 140.0f);
-            }
-            if (pf.kind != ou::fx::Precip::Kind::None && pf.intensity > 0) {
-                // The worker's cover query (fx::PrecipWorker): a frozen copy of the Jolt query shapes and the water
-                // volumes, so it never touches the live scene.
-                const auto t0 = std::chrono::steady_clock::now();
-                auto water = std::make_shared<std::vector<ou::collision::Markup>>();
-                for (const auto& m : world->collision().markup)
-                    if (m.type == 10 && m.points.size() >= 2) water->push_back(m);
-                effects.precipQuery = [caster = world->physics().segmentCaster(), water = std::shared_ptr<const std::vector<ou::collision::Markup>>(std::move(water))](
-                                          std::span<const glm::vec3> from, std::span<const glm::vec3> to, std::span<std::optional<float>> hits) {
-                    std::vector<ou::physics::Scene::Segment> segs(from.size());
-                    std::vector<std::optional<ou::physics::Scene::SegmentHit>> out(from.size());
-                    for (size_t i = 0; i < from.size(); ++i) segs[i] = {from[i], to[i]};
-                    caster->cast(segs, out);
-                    for (size_t i = 0; i < from.size(); ++i) {
-                        hits[i] = out[i] ? std::optional(out[i]->point.z) : std::nullopt;
-                        // Water volumes are no collision: their surface tops the column too (drops splash and ripple
-                        // on it instead of falling through to the bed).
-                        for (const auto& m : *water) {
-                            const float wz = m.points[1].z;
-                            if (wz > from[i].z || wz < to[i].z || (hits[i] && *hits[i] >= wz)) continue;
-                            if (ou::game::insideWater(m, {from[i].x, from[i].y, wz - 1})) hits[i] = wz;
-                        }
-                    }
-                };
-                precipSnapshotSum += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-                ++precipFrames;
-            }
-        } else {
-            effects.precipFrame.kind = ou::fx::Precip::Kind::None;
-        }
+        fillWeatherState(fo, cam, waveSeconds, float(h), dt, mainMenu);
         // Snow on Lara (fx::SnowCoat): builds while she stands in snowfall under open sky, fades / sheds with motion.
         if (!mainMenu) {
             const auto& ps = world->player().state();
