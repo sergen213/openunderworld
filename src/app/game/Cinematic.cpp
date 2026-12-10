@@ -201,6 +201,7 @@ struct SceneLog {
     struct Object { int32_t uid; std::string object; size_t unit; bool inScene, dormant; };
     std::vector<Object> objects;          // drawable intros of the loaded units (their unit's level scene has an " @intro" mesh)
     std::set<int32_t> collapsed;          // level copies the cutscene collapsed at the start
+    std::set<int32_t> posed;              // level objects CineView::poseWorld posed (logged once each)
     std::map<int32_t, bool> worldDrawn;   // last logged world state per uid
     std::string cameraUnit;               // last logged camera unit (clip start)
     std::vector<std::string> clipStates;  // last logged per-unit clip state
@@ -746,6 +747,21 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
         }
         cam.farZ = farZ;
+        // The world's animated objects (tru.exe's game loop keeps animating every instance under a stream, 0x5DFBE0 GAMELOOP_Process): the
+        // actors' level copies and hidden objects stay as syncHiddenObjects left them.
+        if (v.poseWorld) {
+            const auto posedObjects = v.poseWorld(cam, [&](int32_t uid) {
+                const auto* o = v.world.script().find(uid);
+                return actorIntros.contains(uid) || (o && o->hidden);
+            });
+            if (sceneLog)
+                for (const int32_t uid : posedObjects)
+                    if (sceneLog->posed.insert(uid).second) {
+                        const auto it = std::ranges::find(sceneLog->objects, uid, &SceneLog::Object::uid);
+                        std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d level object %d %s posed from the world\n", name.c_str(),
+                                     player.frame(), uid, it != sceneLog->objects.end() ? it->object.c_str() : "");
+                    }
+        }
         if (v.mixer) v.mixer->setListener({pose.position, pose.forward, pose.up});
         if (v.fx) {
             for (fxTime += step; fxTime >= 1.0 / 60; fxTime -= 1.0 / 60) v.fx->tick(pose.position);

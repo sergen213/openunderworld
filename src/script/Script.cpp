@@ -2051,6 +2051,20 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                         }
                     return true;
                 }
+                // A door keeps its own open / close flow (Object::state, the opening and open clips; modifiable 4 below): the state's
+                // animation says where it goes, at once. Ship hall doors (graph: id 1 idle_open, 2 / 3 idle_close, 4 no animation):
+                // l1_ship_natla_room door 1291's constructor (type 6571) enters 1, so it stands open from the load (tru.exe: open
+                // at 060_med_natla, Wine segment matrices of 1291 = 1290's after modifiable 4 (1)); 060's start enters 4 on it, which keeps its pose.
+                if (Object* o = findMut(self->uid); o && o->kind == Kind::Door && !o->graph) {
+                    if (const auto set = graphSet(o->name); set && set->graph && o->clipNames && o->clipNames->size() == 2)
+                        if (const int state = set->graph->stateById(int32_t(nc.args[0].bits)); state >= 0) {
+                            const int anim = set->graph->states[size_t(state)].anim;
+                            const std::string clip = anim >= 0 && size_t(anim) < set->names.size() ? set->names[size_t(anim)] : std::string();
+                            if (clip == (*o->clipNames)[1]) o->state = 2, o->t = 0;                     // its open idle
+                            else if (contains(clip, "close") && contains(clip, "idle")) o->state = 0, o->t = 0; // closed
+                        }
+                    return true;
+                }
                 if (const Object* o = find(self->uid); o && o->graph && o->graph->set->graph)
                     if (const int state = o->graph->set->graph->stateById(int32_t(nc.args[0].bits)); state >= 0) graphEnter(self->uid, state);
                 return true;
