@@ -32,7 +32,7 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 | 2 | Missing environment | several (260_ship_intro opening shot, others to be listed) | investigating (CineEnvironment23) |
 | 3 | Character glitches | to be listed | investigating (CineCharacters23) |
 | 4 | Camera projection / framing | all, if wrong | checking against Wine (CineWineRef23) |
-| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | partly fixed with #1 (atmosphere); FSR / sharpening / anti-lag still not passed [O code] |
+| 5 | Cutscene frames drop play's graphics settings (FSR, atmosphere was off) | all | **fixed** (atmosphere with #1; upscaler next commit), test `game_cine_upscaler_as_play` |
 
 ### 1. Static water — fixed
 
@@ -79,8 +79,9 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
 
 - [O code] `cineView()` copies msaa, shadows, pssm, fxaa, hdr, RT, AO, shaders, brightness and tonemap, but not the upscaler (FSR), its quality
   and sharpening, or anti-lag; frame generation is off by design in cutscenes (their present loop has no generated frames). Atmosphere and light
-  shafts now come with #1. [I] With FSR on, cutscenes render at native resolution and look sharper / heavier than play. Decision pending: pass
-  FSR (as play) or keep native; not an Original-parity question.
+  shafts now come with #1. Decision: cutscenes take play's upscaler, quality and sharpening (not anti-lag; no frame generation). The Vulkan
+  renderer already resets FSR's history on a camera jump of more than 500 units, which covers cuts. [O run] 080_tha_yacht, Enhanced, FSR,
+  Vulkan 1080p: frames 220 / 700 drawn with Enhanced water (`CineFid23-scratch/fsr700.png`); frames right after a cut not inspected yet.
 
 ## Decisions taken without asking
 

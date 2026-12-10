@@ -625,10 +625,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
-        if (frameDump) // the frame's clocks and water: a stream that freezes them shows static water (test game_cine_water_clock)
+        if (frameDump) // the frame's clocks, water and upscaler (tests game_cine_water_clock, game_cine_upscaler_as_play)
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
-                               {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"}});
+                               {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
+                               {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}});
         sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);

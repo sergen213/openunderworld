@@ -727,6 +727,15 @@ if(OU_BUILD_TESTS)
                print n " frames, sea clock " w[0] " -> " w[n - 1] " s, " v[0] " water volumes" }' "$out/dump.json"
     code=$?; rm -rf "$out"; exit $code]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_water_clock PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # The play upscaler reaches cutscene frames (--upscaler fsr): up to 0.71 cutscenes dropped it and drew at native resolution.
+  add_test(NAME game_cine_upscaler_as_play COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --upscaler fsr --cine 080_tha_yacht --render-hz 30 --frames 5 \
+      --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+    n=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); rm -rf "$out"
+    echo "$n frame records with the fsr upscaler"; [ "$n" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_upscaler_as_play PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.
