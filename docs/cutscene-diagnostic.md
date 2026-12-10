@@ -90,8 +90,10 @@ Labels: **[O]** observed (capture, value, test, disassembly), **[I]** inferred, 
   capsules: drive now from the exe solver (0x45FAB0 / 0x4601C0), capsule radius as stored (0x459730); a2e3aa46. Rest offset 9.8 vs 11.3.
 - [O Wine 270] Cloth resets on the frame after each camera cut (armed by 0x457100, reset in 0x454BD0, 15-frame settle 0x45CA90); the
   200-unit root-jump reset is not in the exe and is gone. 33d9b7dd, test `CineReal.ActorClothResetsAtTheExesCutFrames` (27 cut frames).
-- Open [U]: the exe's own cloth solver (collision 0x45ED20 / 0x45F600 / 0x45E7F0, bone writer 0x45AB00) is not ported; its links stretch
-  ~20 % (Amanda tail 51.5 vs bind 42.8), Natla bone 196 rests 18.8 off. Other actors checked by eye only.
+- [O Wine 270, CineCloth23] The exe's own chain cloth solver is ported for cutscene actors (5d7a2d8d, src/cine/ChainCloth.cpp: driver
+  0x45D680, substeps 0x45FAB0 / 0x4601C0, collision 0x45ED20 / 0x45F600 / 0x45E7F0, bone writer 0x45AB00). Every chain bone over 6425
+  frames within 0.04 of the exe (median; old solver up to 24.8); test `CineReal.ActorClothMatchesTheExePerBone`. Lara keeps her play hair.
+  The scheduler (0x45C850) never freezes cutscene actors (flag 0x200000 from 0x4561C0), so none is needed.
 
 ### 4. Camera — projection matches; near plane fixed
 
