@@ -6,7 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
-- New (debug): a cutscene inspector. Press F9 while a cutscene plays (or start with `--cine-inspect`, or `--cine-inspect-at FRAME` to open it held at a frame) to see the stream's frame and length, the active camera with its field of view and cut / depth-of-field flags, the current shot and the next cut, the subtitles, pending events and one row per actor, with the actors' skeletons, their lights and the shot's camera path drawn over the picture. While it is shown, Space pauses, the arrow keys step a frame, Page Up / Down jump 30 frames, typing a frame number and Enter seeks there, and R restarts from the beginning with sound; Esc still skips. With the inspector off nothing changes.
+- New (debug): a cutscene inspector. Press F9 while a cutscene plays (or start with `--cine-inspect`, or `--cine-inspect-at FRAME` to open it held at a frame) to see the stream's frame and length, the active camera with its field of view and cut / depth-of-field flags, the current shot and the next cut, the subtitles, pending events and one row per actor, with the actors' skeletons, their lights and the shot's camera path drawn over the picture. While it is shown, Space pauses, the arrow keys step a frame, Page Up / Down jump 30 frames, typing a frame number and Enter seeks there, and R restarts from the beginning with sound; Esc pauses as in play. With the inspector off nothing changes.
+- Changed: cutscenes skip and pause as in the original. The game keeps running under a cutscene (script fades, timers, effects and physics go on, so fades
+  and events land when the original's do). Crouch/Roll (Left Ctrl, pad B) opens a "SKIP CINEMATIC?" prompt once the cutscene has played for a second; Jump
+  (Space, pad A) then skips it and play fades back in where the cutscene would have left Lara; Crouch/Roll again closes the prompt. The game's opening cutscene
+  cannot be skipped, as in the original. Esc / Start now pauses the cutscene (Space or A resumes) instead of skipping it.
+- Fixed: in the prologue cutscene the rubble on the stairs comes back at the original's moment (frame 85, unseen by the camera either way).
 - New (debug): `--cine-dump FILE.json` writes what a cutscene showed, frame by frame: the camera (position, rotation, field of view, cut and depth-of-field flags), every actor's root position and rotation, bone count, object and model, the events sent and the subtitles shown. Use it with `--cine NAME --render-hz 30` to compare a cutscene with the original game's; values ours does not know are left empty (null). The picture is unchanged.
 
 ## [0.70.1] - 2026-12-09

@@ -233,7 +233,7 @@ player intro).
 ## 6. Playback in ou-game
 
 - `ou-game --game-dir DIR --cine NAME [--render-hz 30 --frames N --screenshot out.ppm [--cine-shots N]]`: loads the stream's unit (with
-  its portal neighbours), plays the cutscene, exits. Esc or gamepad Start skips.
+  its portal neighbours), plays the cutscene, exits. The skip prompt and the pause work as in play ("Skipping").
 - [O run] When a script activates a `cinematic_object` that has a stream (`UnitData::cinematics`), `World::onCinematic`
   plays it first; a level end's chapter change follows. Replay check: spawning in l4_ballcourt's volume 6407 activates
   5483 → 220_mex_exit plays (1061 frames), then chapter 5 starts in l5_startsnow. [I] each cinematic plays once per
@@ -289,7 +289,7 @@ from the start (with `--frames N --screenshot out.ppm` a still of the panel at t
   horizontal FOV, position, yaw / pitch from its forward vector, up, the DOF focus / f-stop / focal length when bit 6 is set); the shot
   (frames between cuts, from the camera flags' bit 0) and the next cut; the two subtitle lines on screen and the next subtitle frame of
   the language; header events (with their channel values) and the pending stream events (`kStreamEvents`, e.g. 001_pro_corridor's id 8
-  at frame 70); one row per actor (intro id, -1 = Lara, objectlist name, stream bones / skeleton bones, meshes, bone 0 position, lights
+  at frame 85); one row per actor (intro id, -1 = Lara, objectlist name, stream bones / skeleton bones, meshes, bone 0 position, lights
   and how many are on).
 - Lines: every actor's skeleton (parent to bone; Lara magenta, others cyan), an x / y / z axis triad at bone 0, the lights that are on
   (spots as their outer cone up to 1500 units, others as a cross), and the current shot's camera path (yellow, from the stream decoded
@@ -350,15 +350,15 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   render rate. (The death wipe's 90 frames are 3 s, as `World::screenFade` already had.) Ours stepped 1 / frames per 60 Hz tick: every scripted fade ran twice as fast, and a FadeOut(1) took a tick,
   so the first frame after a cutscene could show the world before the black. Now `script::Runtime::stepFade` (frames x 30 fps, `< 2` immediate).
 - [O] tru.exe keeps its game loop running under a cutscene (see "Game loop during a stream" below), so the wipes, scripts and clocks run during it;
-  a FadeIn that event 0 starts is seen over the first seconds of the stream. Ours plays the stream inside one tick (`World::checkLevelEnd`), so the script
-  does not run during it, but the wipe does: `CineView::fade` steps it per frame and the wipe is drawn over the cutscene.
+  a FadeIn that event 0 starts is seen over the first seconds of the stream. Ours ticks the world under the stream (`CineView::tickWorld`, below), and the wipe the
+  ticks step is drawn over the cutscene (`CineView::fade`).
 - Held input: ours' cutscene loop takes every SDL event, so a key or button released during it stayed "held" after it (Lara kept walking). `platform::DeviceState::sync`
   re-reads the devices when the cutscene is over (not with `--replay-input`).
 - Prep ("load hitch"): the cutscene's actor scenes are built and uploaded when it starts; `ou-game` logs `ready after N ms` (RelWithDebInfo, `--cine`:
   82-271 ms for 001, 010, 060, 220, 260, 290 [O run]); the world is frozen on its last frame meanwhile. The original creates the stream when its preload volume is entered (script vt 63, `Cine preloaded`) [I: no pre-built scene here].
 - [U] Music / sfx: ours mutes both buses at once while a stream plays and restores them at once; music requests the scripts post during the tick are handled after
   the cutscene. What tru.exe does to the world sounds and music during a stream could not be observed (no audio capture of the Wine run); not changed.
-- Skipping: see "Skipping" below (CineLoop22). Ours skips at once on Esc / Start.
+- Skipping and pausing: see "Skipping" below (CineLoop22).
 - [U] `uigamedata` 17 / 18 (g_FadeToWhiteFlag): 0x5DAB40 GAMELOOP_ProcessModeChange makes a level change fade to white and keeps the world sounds when the flag is set; ours' level change is black.
 
 ### Game loop during a stream
@@ -396,8 +396,11 @@ CineLoop22, 2026-12-10. Static: zword + instruction bytes of tru.exe 1.1.0.0; sc
   monsters on (`gamebase` 30(true): clears 0xE7F0B4 & 0x4000); if `+0x81`: FadeIn(`+0x88` s x 30, init 0.5) else if `+0x8C`: FadeIn(1); if `+0x99`: checkpoint + autosave.
 - Data (139 cinematic types derived from 3523 in the units, `ou-asset script`; each type re-declares the members it changes): `+0x81` 1 in 73 types / 0 in 1;
   `+0x8C` 1 in 65 / 0 in 2; `+0x97` 1 in 40; `+0x280` 1 in 2; `+0x98` 1 in 4 (below).
-- Ours: `World::checkLevelEnd` runs event 0, `onCinematic` (the whole stream inside one tick), event 1, then `Runtime::endCinematic`. Scripts, clocks, physics and AI do not
-  run while the stream plays [I: differs from tru.exe].
+- Ours: `World::checkLevelEnd` runs event 0, `onCinematic`, event 1, then `Runtime::endCinematic`. `onCinematic`'s player (`playCinematic`) runs one 60 Hz world tick
+  (`World::tickWhileCinematicPlays`: scripts, clocks, wipes, physics; no player input) per 1/60 s of stream time, so with `--render-hz` the ticks stay deterministic; the inspector's
+  hold / seek and the pause give none. A cinematic activated in those ticks plays after the current one ends [I: tru.exe stops the old stream for the new one, 0x58A7F0; not seen in
+  retail scripts]. Monsters: `gamebase` 30(false) holds `World`'s enemies until 30(true) [I: tru.exe puts them in their puppet behaviour]. `--no-cinematics` and the
+  tests' `onCinematic` without ticks play nothing, as before. Not done: stream-preload while the world runs (the prep hitch above).
 
 ### Stream end and return to play
 
@@ -416,7 +419,7 @@ CineLoop22, 2026-12-10. [O runtime]: Wine, new game -> `001_pro_corridor`, entry
 - [O runtime] Event 1 comes after the end placement and in the same frame; with `+0x8C` warpLara 0 (001) there is no WAIT, so FadeOut(1) and FadeIn(15) are issued together:
   FadeOut(1) jumps to black (frames < 2) and the FadeIn then starts from black, so play returns through a 0.5 s fade from black [I: what the screen shows on the first frame after, not captured here;
   CineTrans15 saw a hard cut for 001, which a FadeIn from a 1-frame black looks like at 0.27 s sampling].
-- [O runtime] Event 8 of `001_pro_corridor` arrives at stream frame 85 (ours sends it at 70 from `kStreamEvents`; its sender in tru.exe is still [U]).
+- [O runtime] Event 8 of `001_pro_corridor` arrives at stream frame 85 (ours sends it there from `kStreamEvents`; its sender in tru.exe is still [U]).
 - [O bytecode] Control comes back through the script's event 1 only (Lara's control, monsters, weapons, cinematic lighting off); the camera leaves mode 0xB when the handler is released [I: the camera code was not traced].
 
 ### Skipping
@@ -436,7 +439,8 @@ CineLoop22, 2026-12-10. [O bytecode] unless marked; actions from the input map (
   0x5B2550 CineStream_Release releases it), "Skipping Cine, A was pressed", prompt hidden (3581 vt 3), `corebase` 36 (0x775E90 -> 0x4829A0 Input_ResetAllDevices: no key stays held). Action 13 on the prompt only hides it.
   A skip therefore always ends black and fades in after event 1 (`+0x81` forced to 1), even for a stream whose type has no post fade.
 - Unskippable: `+0x98` skipDisabled = 1 in types 12097 (l3_main_bedroom / l3_chamberrockhall, stream unit 1 index 0: `001_pro_corridor`, [O runtime] the 001 instance reads 1) and 8003 (l1_seatop / l1_cineseatop,
-  unit 6 index 0) — the first cutscene of the game and of chapter 1 [I].
+  unit 6 index 0). [O test] l1_seatop's 030_med_yacht (997, type 5790) reads 0: the chapter-1 intro can be skipped; the 8003 instance is none of l1_seatop's
+  stream-playing cinematics [U: which stream it plays].
 - [O runtime] Wine run (`/mnt/4TBNVMEXT4/openunderworld-work/CineLoop22-wine/ref/s1-skip`: `keys.txt` script flags after each key, `hooks.txt`, screenshots `f*.png`), 001 with its
   instance's `+0x98` set to 0 by hand so it can be skipped (game frame = 0xE7F0AC, about 60 a second; stream frame in brackets):
   1. 295: event 0. 310 (5): Left Ctrl while skipClockDone = 0 and skipDisabled = 1 — nothing. About 1 s after event 0 skipClockDone reads 1 (the 1.0 s first alarm).
@@ -451,7 +455,12 @@ CineLoop22, 2026-12-10. [O bytecode] unless marked; actions from the input map (
   the stream frame stays at 47 for the 3.5 s sampled while game frames keep counting; a second Esc does not resume (mode stays 6) [I: Space resumes, from the strip's text; not pressed].
   [O static] 0x5D4780 PauseMenu_Open does nothing while the skip prompt is open (UI flag 0xFAE8DE, 0x77BC10) or Lara is dead (0x6E7860 Player_GetHealth), else sets mode 6,
   0xE7F0B4 |= 0x10000000, pauses the world sounds (0x5874B0 SOUND_PauseWorldSound) and the input state (0x4834D0); while paused, 3523 vt 9 refuses the skip prompt (mode 6).
-  Ours: Esc / Start skip at once (no pause during a stream).
+- Ours (`World::cinematicSkipInput`, `playCinematic`): the same logic on the instance's own members (`+0x3D`, `+0x81`, `+0x90` clock, `+0x94`..`+0x96`, `+0x98` from the data):
+  Crouch / Roll (`drop` binding) opens / closes the prompt, Jump confirms it; black at once, the player returns and `World::checkLevelEnd` runs the end as for a natural one
+  (pending stream events, placement, event 1 with its fades, the end helper; a level end's next chapter). The prompt strip draws locals.bin 1284 / 1283 / 1285 with the bound
+  controls [I: placement by eye from `s1-skip`]. Esc / Start (`pause`) pauses the stream, its sound track and the world with the "<jump> RESUME" strip (103); Jump resumes
+  (the track restarts from the stream time); no pause while the prompt shows. With `--replay-input` the cutscene takes no input. Not ours: the prompt's own UI script (3581, its fade-in
+  animation [U]), `corebase` 36's device reset (ours re-reads the devices afterwards).
 
 ### Video screens (the yacht laptop)
 
@@ -489,10 +498,11 @@ cinematic_object's script (type 12097, vt 45) handles **event 8** with `terraing
 (`001_pro_corridor` lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] The stream is three shots, cuts at frames 0 / 70 / 117 (every channel jumps together). The camera faces the stairs (+y) in shots 1 and 3 and away from them
 in shot 2, the explosion at the other end of the corridor; at frame 117 the rubble actor's pieces also jump onto the pile terrain's area (y 7500-8300; rasterised
 against the terrain pile, they cover a few stones of it, the pile itself is the terrain). [O Wine] tru.exe's frames (CineLook15 `orig/001`, 0.27 s apart) show the stairs clear
-for the whole first shot (frames 0-69; the "clear until frame 23" in earlier notes was only the sampling of ours) and the pile in the shot after the explosion. [I] ours sends
-event 8 at frame 70 (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`, `CineView::streamEvent`): nothing in the unit, the stream or
-tru.exe (0x457556 is the only caller of StreamTracker_SendEvent, from the header's event table) sends it, so the exact frame inside 70-116, where no shot sees the stairs, is not
-observable; a skipped stream sends what is pending, the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
+for the whole first shot (frames 0-69; the "clear until frame 23" in earlier notes was only the sampling of ours) and the pile in the shot after the explosion. [O Wine]
+tru.exe handles event 8 at stream frame **85** (CineLoop22, breakpoint on the 12097 vt 45 handler in a natural playback, s1-natural), inside the explosion shot
+(70-116) whose camera faces away from the stairs; ours sends it there (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`,
+`CineView::streamEvent`). [U] What sends it: nothing in the unit or the stream (0x457556 is the only caller of StreamTracker_SendEvent, from the header's event table), so it
+stays a table entry of ours; the exact frame is not visible on screen either way. A skipped stream sends what is pending, the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
 030_med_yacht (CineYacht17): [O data] the stream's `co_yacht` actor (intro 1824, at (-21277, -9094, 1466)) is the cutscene's own yacht; the level's `ms_uo_yacht` 998 (loose
 body, at (-21327, -3753, 1728), 5340 units off) is another instance of the same model, and ours drew both (two white yachts at frame 167). [O bytecode] l1_seatop's cinematic_object 997
 (script 5790) hides 998 in its start handler (vt 58, event 0: `instance` 60 SetHidden(1) on its `instanceref` 998) and shows it in the end handler (vt 60, event 1). Ours already ran

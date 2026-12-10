@@ -460,6 +460,18 @@ public:
     void cameraSplineDone(uint32_t value);
     // larabase 56 SetControlEnabledForReveal (0x777FC0 LaraBase_SetControlEnabledForReveal: input flag 0x8AB4E6 g_PlayerControlEnabled zeroes the move axes).
     bool playerControl() const { return playerControl_; }
+    // gamebase 30 SetAllMonsterControlEnabled(bool) (0x7761B0 -> 0x60F5B0 GAME_SetFlag4000AndUiElement: false sets gameTracker flag 0x4000 of 0xE7F0B4, which
+    // puts every enemy in its puppet behaviour, 0x61B680 EnemyBehavior_Puppet::CanRun / 0x650F90 EnemyState_Puppet::GetPriority): the cinematic base turns it off
+    // at a stream's start and on at its end (CINEMATICS.md "Game loop during a stream"). World holds the enemies while it is off [I: puppets stand still].
+    bool monsterControl() const { return monsterControl_; }
+    // A script instance's member (its field; 0 when unset), by intro uid and member offset. The cutscene skip (World) reads and writes the cinematic
+    // base's flags with these, as its own bytecode does.
+    uint32_t memberBits(int32_t uid, uint32_t offset) const;
+    void setMemberBits(int32_t uid, uint32_t offset, uint32_t bits);
+    // The clock natives Stop, SetAlarm(seconds), Start on the clock member at `offset` of `uid` (3523 function 6 re-arms the skip clock so).
+    void restartClock(int32_t uid, uint32_t offset, float alarmSeconds);
+    // globaleffect FadeOut (`out`) / FadeIn over `frames` 30 fps frames, as the natives (frames < 2: at once).
+    void screenWipe(bool out, int32_t frames);
     // gamebase natives 4-7 = the global music variables (0x4A3E00 Script_GetMusicVariable/10/30/50 -> 0x583D40 Music_GetVariable/30, array 0xCCB560 g_MusicVariables).
     std::array<uint8_t, 256>& gameValues() { return gameValues_; }
     // Help-on-demand condition ("hint_NN") a unit script last stored: unit vt 28 copies its string argument into a
@@ -762,6 +774,7 @@ private:
     double dt_ = 1.0 / 60.0;
     std::vector<std::string> cameraUnits_; // unit names by cameraspline value high word
     bool playerControl_ = true;
+    bool monsterControl_ = true; // gamebase 30; saved only when off
     bool uiFlag_ = false; // uigamedata 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 UIGameData_GetFadeWhiteFlag: byte 0xFAE8DB g_FadeToWhiteFlag, level changes fade to white when set)
     uint32_t cameraSplineValue(const vm::Value& v); // (unit ordinal << 16) | spline index; 0xFFFFFFFF = unknown
     // Runs `uid`'s override of the prototype `prototype` of native base `base` (an engine callback) with `args`.

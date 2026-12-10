@@ -1067,6 +1067,28 @@ std::shared_ptr<vm::Instance> Runtime::instance(int32_t uid) const {
     return {};
 }
 
+uint32_t Runtime::memberBits(int32_t uid, uint32_t offset) const {
+    const auto in = instance(uid);
+    if (!in) return 0;
+    const auto it = in->fields.find(offset);
+    return it == in->fields.end() ? 0 : it->second;
+}
+
+void Runtime::setMemberBits(int32_t uid, uint32_t offset, uint32_t bits) {
+    if (const auto in = instance(uid)) in->fields[offset] = bits;
+}
+
+void Runtime::restartClock(int32_t uid, uint32_t offset, float alarmSeconds) {
+    clocks_[(uint64_t(uint32_t(uid)) << 32) | offset] = {2, 0, alarmSeconds, false}; // Stop, SetAlarm, Start
+}
+
+void Runtime::screenWipe(bool out, int32_t frames) {
+    fadeTarget_ = out ? 1.0f : 0.0f;
+    frames = std::max<int32_t>(frames, 1);
+    fadeStep_ = std::fabs(fadeTarget_ - fade_) / float(frames);
+    if (frames < 2) fade_ = fadeTarget_;
+}
+
 void Runtime::recordFailure(const Object& o) {
     if (o.machine) recordFailure(o.uid, o.name, *o.machine);
 }
@@ -1381,10 +1403,7 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 // FadeOut / FadeIn over N frames (0x4A4EB0 NtGlobalEffect_FadeOut / 0x4A4EF0 NtGlobalEffect_FadeIn: GAMELOOP_SetScreenWipe(10, 100 | 0, max(N, 1))).
                 // 0x52E8B0 GAMELOOP_SetScreenWipe [O decomp]: step = (target - current) / N, N < 2 jumps to the target at once; each frame moves
                 // it by step x timeMult (0x5DA230 GAMELOOP_UpdateTime: timeMult = frame time / 33 333 us), so N counts 30 fps frames.
-                fadeTarget_ = nc.function == 5 ? 1.0f : 0.0f;
-                const int32_t frames = std::max<int32_t>(int32_t(nc.args[0].bits), 1);
-                fadeStep_ = std::fabs(fadeTarget_ - fade_) / float(frames);
-                if (frames < 2) fade_ = fadeTarget_;
+                screenWipe(nc.function == 5, int32_t(nc.args[0].bits));
                 return true;
             }
             // globaleffect 8 Snow(%) (0x4A4F90 GlobalEffect_SetSnow -> 0x52E130 Weather_SetSnow) and 11 Rain(%) (0x4A4FC0 GlobalEffect_SetRain -> 0x53AB30 Weather_SetRain): the weather amounts
@@ -2230,8 +2249,12 @@ std::shared_ptr<vm::Machine> Runtime::makeMachine(int32_t source) {
                 return nc.function == 43 || r;
             }
             // gamebase 30 (0x7761B0 GameBase_SetGameFlag4000Native -> 0x60F5B0 GAME_SetFlag4000AndUiElement): bool clears/sets game flag 0x4000 of 0xE7F0B4 g_GameFlags and UI element 0xC
-            // (0x655280 Message_Broadcast); reveal scripts call it with true after their camera [U: what the flag gates].
-            if (!std::strcmp(name, "gamebase") && nc.function == 30 && nc.args.size() == 1) return true;
+            // (0x655280 Message_Broadcast). The flag puts the enemies in their puppet behaviour (monsterControl()); the cinematic base clears it for a stream,
+            // reveal scripts set it again after their camera.
+            if (!std::strcmp(name, "gamebase") && nc.function == 30 && nc.args.size() == 1) {
+                monsterControl_ = (nc.args[0].bits & 0xFF) != 0;
+                return true;
+            }
             // gamebase 2 / 24 set / ramp (target, seconds) the global time scale 0xE7F1D4 g_GlobalTimeScale, 1 / 23 the second one 0xE7F1A0 g_WorldTimeScale
             // (0x4A3DD0 Script_SetGlobalTimeScale / 0x776090 Script_RampGlobalTimeScale, 0x4A3DC0 Script_SetWorldTimeScale [I: 1 by its pairing with 2 in every script that restores both] /
             // 0x776030 Script_RampWorldTimeScale -> ramp records read by 0x78C4E0 TimeRamp_Step); the game loop multiplies timeMult by both and Lara's update
@@ -3386,6 +3409,7 @@ nlohmann::json Runtime::serialize() const {
                     {"weather", {weather_.snow, weather_.rain, weather_.lightningMin, weather_.lightningMax}},
                     {"deferredUnits", deferredUnits_}, {"grappleOff", grappleOff_}, {"born", born_}, {"anchors", anchors_},
                     {"floatProperties", floatProperties_}};
+    if (!monsterControl_) j["runtime"]["monsterControl"] = false; // a stream's or reveal's hold on the enemies
     if (!away_.empty()) { // instances away from their birth unit; the loaded ones where they are now
         nlohmann::json away = nlohmann::json::array();
         for (const auto& [uid, a] : away_) {
@@ -3590,6 +3614,7 @@ void Runtime::restoreRuntime(const nlohmann::json& r) {
         playerUnit_.reset();
     fade_ = r.at("fade").at(0), fadeTarget_ = r.at("fade").at(1), fadeStep_ = r.at("fade").at(2);
     playerControl_ = r.at("control"), uiFlag_ = r.at("uiFlag"), unitEffect_ = r.at("unitEffect");
+    monsterControl_ = r.value("monsterControl", true);
     const auto& last = r.at("last");
     lastPos_ = vec3(last.at(0).get<float>(), last.at(1).get<float>(), last.at(2).get<float>()), hasLast_ = last.at(3);
     interactHeld_ = r.at("interactHeld");

@@ -875,20 +875,33 @@ void World::beginCinematic(const std::string& stream) {
 }
 
 void World::checkLevelEnd() {
-    const auto events = script_.events(); // copy: the cinematic events' handlers add events
+    if (playingCinematic_) { // a tick under a playing stream (tickWhileCinematicPlays): its cinematics wait for that stream's end
+        // [I: tru.exe stops the playing stream for a new one, 0x58A7F0 "!! STOPPING old cinematic %s to play %s"; no retail script was seen to]
+        for (const auto& e : script_.events())
+            if (e.kind == script::EventKind::Activate && cinematicEnds_.contains(e.target)) deferredCinematics_.push_back(e.target);
+        return;
+    }
+    std::vector<int32_t> targets; // copy: the cinematic events' handlers add events
+    for (const auto& e : script_.events())
+        if (e.kind == script::EventKind::Activate) targets.push_back(e.target);
     std::set<int32_t> done; // two scripts may activate one cinematic in a tick (l1_seatop's 5789 instances -> 997)
-    for (const auto& e : events) {
-        if (e.kind != script::EventKind::Activate || !done.insert(e.target).second) continue;
-        const auto end = cinematicEnds_.find(e.target);
+    for (size_t i = 0; i < targets.size(); ++i) {
+        const int32_t target = targets[i];
+        if (!done.insert(target).second) continue;
+        const auto end = cinematicEnds_.find(target);
         if (end == cinematicEnds_.end()) continue;
         const auto next = nextChapter(chapter, end->second.chapters);
         const std::string stream = end->second.stream;
-        script_.cinematicEvent(e.target, 0);
-        if (!stream.empty() && onCinematic) playingCinematic_ = e.target, onCinematic(stream, next.has_value()), playingCinematic_ = 0;
+        script_.cinematicEvent(target, 0);
+        cinematicSkipRequested_ = false;
+        if (!stream.empty() && onCinematic) playingCinematic_ = target, onCinematic(stream, next.has_value()), playingCinematic_ = 0;
+        // The end, natural or skipped (tru.exe: 0x57FFE0 MultiplexStream_ReleaseCinematic -> 0x456FA0 -> 0x455D90 placement, then event 1, one frame).
         if (!stream.empty() && !next) placeAfterCinematic(stream);
-        script_.cinematicEvent(e.target, 1);
+        script_.cinematicEvent(target, 1);
         for (const int32_t bike : script_.takeMounts()) mountBike(bike);
-        script_.endCinematic(e.target);
+        script_.endCinematic(target);
+        targets.insert(targets.end(), deferredCinematics_.begin(), deferredCinematics_.end());
+        deferredCinematics_.clear();
         if (next) {
             if (onLevelChange) onLevelChange(*next);
             try {
@@ -899,6 +912,48 @@ void World::checkLevelEnd() {
             return;
         }
     }
+}
+
+namespace {
+// The cinematic base's members (cinematic_object.drm script type 3523; a cutscene's own type re-declares the values it changes). tru.exe bytecode,
+// CINEMATICS.md "Skipping"; byte flags.
+constexpr uint32_t kCinePlayingMember = 0x3D;     // event 0 sets it, event 1 clears it
+constexpr uint32_t kPostFadeMember = 0x81;        // event 1 fades out and in again; a skip sets it
+constexpr uint32_t kSkipClockMember = 0x90;       // `clock`, started by event 0 (first alarm: its init2, 1 s); the alarm (function 9) sets skipClockDone
+constexpr uint32_t kSkipClockDoneMember = 0x94;
+constexpr uint32_t kSkipPromptShownMember = 0x95;
+constexpr uint32_t kSkipConfirmedMember = 0x96;
+constexpr uint32_t kSkipDisabledMember = 0x98;    // 1: the cutscene cannot be skipped (types 12097 001_pro_corridor, 8003 in l1_seatop)
+constexpr float kSkipClockRearmSeconds = 0.4f;    // 0x3ECCCCCD: closing the prompt re-arms the clock
+} // namespace
+
+bool World::cinematicSkipPromptShown() const {
+    return playingCinematic_ && (script_.memberBits(playingCinematic_, kSkipPromptShownMember) & 0xFF);
+}
+
+void World::cinematicSkipInput(CinematicSkipInput input) {
+    const int32_t uid = playingCinematic_;
+    if (!uid || cinematicSkipRequested_) return;
+    const auto flag = [&](uint32_t member) { return (script_.memberBits(uid, member) & 0xFF) != 0; };
+    if (input == CinematicSkipInput::PromptToggle) {
+        // 3523 function 6 (vt 9 OnInputAction(13)); its "game not paused" test (0x77BC30) holds: ou-game's stream pause takes no skip input.
+        if (!flag(kCinePlayingMember) || !flag(kSkipClockDoneMember) || flag(kSkipDisabledMember)) return;
+        if (!flag(kSkipPromptShownMember)) {
+            script_.setMemberBits(uid, kSkipPromptShownMember, 1); // 3581 vt 2: the prompt shows
+            return;
+        }
+        script_.setMemberBits(uid, kSkipPromptShownMember, 0); // closed: the prompt hides, the clock runs 0.4 s again
+        script_.setMemberBits(uid, kSkipClockDoneMember, 0);
+        script_.restartClock(uid, kSkipClockMember, kSkipClockRearmSeconds);
+        return;
+    }
+    if (!flag(kSkipPromptShownMember)) return; // 3581 function 3 (vt 14 on action 14): the prompt's
+    script_.setMemberBits(uid, kSkipConfirmedMember, 1);
+    script_.setMemberBits(uid, kPostFadeMember, 1);
+    script_.setMemberBits(uid, kSkipClockDoneMember, 0);
+    script_.setMemberBits(uid, kSkipPromptShownMember, 0);
+    script_.screenWipe(true, 0); // FadeOut(FTOI(1 / 30)) = 0 frames: black at once
+    cinematicSkipRequested_ = true; // then `cinematic` 5 (0x4ADBB0 -> 0x5B2550 CineStream_Release) ends the stream
 }
 
 // The stream's header tails (tru.exe 0x455D90 CinematicHandler_PlaceInstancesAtTails places every instance that has one): position relative to the area

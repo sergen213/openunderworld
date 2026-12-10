@@ -960,7 +960,7 @@ void World::tick(const Actions& input) {
         const bool thor = !(uberHandle_.hold && !uberHandle_.gear);
         player_.grip(uberGrip_, pushed ? uberMoving_ : 0, thor);
     }
-    if (!enemiesFrozen_)
+    if (!enemiesFrozen_ && script_.monsterControl()) // gamebase 30: held under a cutscene or a reveal (puppets)
         enemies_.tick(col_, {player_.state().pos, !health().dead(), player_.tuning().height, player_.tuning().radius, player_.state().water >= 0},
                       [this](float damage, vec3 from, int type) { damageLara(damage, from, type); }, wdt);
     syncRagdolls(false); // bodies for this tick's starting ragdolls, so a save between ticks holds them

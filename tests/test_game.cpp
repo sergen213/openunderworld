@@ -5154,7 +5154,7 @@ TEST(GameReal, TerrainGroupNativeUpdatesMergedCollision) {
 }
 
 // 001_pro_corridor's cinematic_object (l3_main_bedroom 4483, script 12097): event 0 switches the rubble pile's terrain group off, the stream's event 8
-// (CineView::streamEvent at frame 70, the cut to the explosion shot) back on. Outside a playing stream World::cinematicStreamEvent does nothing.
+// (CineView::streamEvent at frame 85, inside the explosion shot) back on. Outside a playing stream World::cinematicStreamEvent does nothing.
 TEST(GameReal, PrologueCorridorRubbleGroupComesBackOnEvent8) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
@@ -5576,6 +5576,109 @@ TEST(GameReal, ScriptedChapterEndChainsStartNextChapter) {
         EXPECT_EQ(w.chapter, c.next) << c.unit;
         EXPECT_FALSE(played.empty()) << c.unit;
     }
+}
+
+// Cutscene skip (docs/formats/CINEMATICS.md "Skipping"): the world ticks under the stream, and the cinematic base's skip clock (member +0x90, first
+// alarm 1 s) has to run out before Crouch/Roll opens the "SKIP CINEMATIC?" prompt; closing it re-arms the clock for 0.4 s; Jump confirms: black at once
+// and the stream ends. A cutscene whose data sets +0x98 (001_pro_corridor's type 12097) never offers it, though its clock runs.
+TEST(GameReal, CutsceneSkipWaitsForItsClock) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    using In = game::World::CinematicSkipInput;
+    const auto world = [&](const char* unit) {
+        auto w = std::make_unique<game::World>([&](const std::string& n) { return game::loadUnitData(bf, n); }, unit, game::loadLaraAnims(bf));
+        w->script().setBigfile(&bf);
+        w->enemies().setBigfile(&bf);
+        return w;
+    };
+    const auto member = [](game::World& w, int32_t uid, uint32_t offset) { return w.script().memberBits(uid, offset) & 0xFF; };
+    {
+        const int32_t uid = 1005; // l1_ship_sinking_hall's closing cutscene (GameReal.ScriptedChapterEndChainsStartNextChapter)
+        auto w = world("l1_ship_sinking_hall");
+        w->chapter = 1;
+        w->beginCinematic(game::loadUnitData(bf, "l1_cine_ship_sinking").cinematics.at(uid)); // a resident cinematic unit
+        EXPECT_EQ(member(*w, uid, 0x3D), 1u) << "event 0 ran";
+        EXPECT_EQ(member(*w, uid, 0x98), 0u);
+        const auto ticks = [&](int n) { for (int i = 0; i < n; ++i) w->tickWhileCinematicPlays(); };
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_FALSE(w->cinematicSkipPromptShown()) << "the skip clock has not run";
+        ticks(55);
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_FALSE(w->cinematicSkipPromptShown()) << "0.92 s";
+        ticks(10);
+        EXPECT_EQ(member(*w, uid, 0x94), 1u) << "the clock's alarm ran its handler";
+        w->cinematicSkipInput(In::Confirm);
+        EXPECT_FALSE(w->cinematicSkipRequested()) << "Jump without the prompt";
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_TRUE(w->cinematicSkipPromptShown());
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_FALSE(w->cinematicSkipPromptShown()) << "closed";
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_FALSE(w->cinematicSkipPromptShown()) << "the clock re-armed";
+        ticks(30);
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_TRUE(w->cinematicSkipPromptShown()) << "0.5 s later";
+        w->cinematicSkipInput(In::Confirm);
+        EXPECT_TRUE(w->cinematicSkipRequested());
+        EXPECT_FALSE(w->cinematicSkipPromptShown());
+        EXPECT_EQ(member(*w, uid, 0x96), 1u);
+        EXPECT_EQ(w->screenFade(), 1.0f) << "black at once";
+    }
+    {
+        const int32_t uid = 4483; // l3_main_bedroom's 001_pro_corridor (type 12097), the game's opening cutscene
+        auto w = world("l3_main_bedroom");
+        w->beginCinematic("001_pro_corridor");
+        for (int i = 0; i < 120; ++i) w->tickWhileCinematicPlays();
+        EXPECT_EQ(member(*w, uid, 0x98), 1u);
+        EXPECT_EQ(member(*w, uid, 0x94), 1u) << "its clock runs too";
+        w->cinematicSkipInput(In::PromptToggle);
+        EXPECT_FALSE(w->cinematicSkipPromptShown());
+    }
+}
+
+// A skipped cutscene ends as a played one: the player returns early, World runs the stream's end (event 1, its end helper) and, for a closing
+// cutscene, starts the next chapter. Its world ticked under it (the scripts' clocks ran).
+TEST(GameReal, SkippedClosingCutsceneStartsNextChapter) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w(game::UnitLoader([&](const std::string& name) { return game::loadUnitData(bf, name); }), "l1_ship_sinking_hall",
+                  game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.chapter = 1;
+    std::vector<std::string> played;
+    bool skipped = false;
+    uint64_t ticksUnder = 0;
+    w.onCinematic = [&](const std::string& name, bool levelEnd) {
+        played.push_back(name);
+        EXPECT_TRUE(levelEnd);
+        const uint64_t before = w.ticks();
+        for (int i = 0; i < 70 && !w.cinematicSkipPromptShown(); ++i) {
+            w.tickWhileCinematicPlays();
+            w.cinematicSkipInput(game::World::CinematicSkipInput::PromptToggle);
+        }
+        w.cinematicSkipInput(game::World::CinematicSkipInput::Confirm);
+        skipped = w.cinematicSkipRequested(), ticksUnder = w.ticks() - before;
+    };
+    w.tick({});
+    const auto* t = w.script().find(1074);
+    ASSERT_TRUE(t);
+    const glm::mat4 rot = glm::rotate(glm::mat4(1), t->rot.x, {1, 0, 0}) * glm::rotate(glm::mat4(1), t->rot.y, {0, 1, 0}) *
+                          glm::rotate(glm::mat4(1), t->rot.z, {0, 0, 1});
+    const vec3 n = glm::normalize(vec3(rot * glm::vec4(0, 1, 0, 0)));
+    const vec3 base = t->pos - vec3(0, 0, script::kTestPointHeight);
+    game::PlayerState s = w.player().state();
+    for (const vec3 p : t->kind == script::Kind::Plane ? std::vector<vec3>{base - n * 300.0f, base + n * 300.0f}
+                                                       : std::vector<vec3>{base + vec3(5000, 0, 0), base}) {
+        s.pos = p;
+        w.restore(s, 0, 0);
+        w.tick({});
+    }
+    for (int i = 0; i < 1800 && w.chapter == 1; ++i) w.tick({});
+    ASSERT_EQ(played.size(), 1u);
+    EXPECT_TRUE(skipped);
+    EXPECT_GE(ticksUnder, 60u) << "1 s of world under the stream before the prompt";
+    EXPECT_LT(ticksUnder, 70u);
+    EXPECT_EQ(w.chapter, 2);
 }
 
 // Reveal camera (docs/GAMEPLAY.md "Cameras"): l1_kraken_room plane 37 calls reveal_object 53, which plays camera spline

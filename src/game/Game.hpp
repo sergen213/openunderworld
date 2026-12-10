@@ -1772,6 +1772,18 @@ public:
     void cinematicStreamEvent(uint32_t id);
     // `ou-game --cine`: starts `stream` as its cinematic_object would (event 0: hides what the script hides, e.g. l1_seatop's yacht 998), then streams events reach it.
     void beginCinematic(const std::string& stream);
+    // One 60 Hz world tick under a playing cutscene (onCinematic's player calls it per tick of stream time): tru.exe's game loop keeps running while a stream
+    // plays (scripts, clocks, wipes, physics, enemies; CINEMATICS.md "Game loop during a stream"); the player gives no input, the stream's script took
+    // Lara's control. Activations of other cinematics in these ticks are played after this one ends.
+    void tickWhileCinematicPlays() { tick(Actions{}); }
+    // The skip of the playing cutscene: the cinematic base's own logic (script type 3523 function 6, prompt type 3581 function 3; CINEMATICS.md "Skipping"),
+    // on its members. PromptToggle = input action 13 (Crouch / Roll: Left Ctrl, pad B): opens the "SKIP CINEMATIC?" prompt once the skip clock is done and the
+    // instance is skippable, closes it again (the clock re-arms for 0.4 s). Confirm = action 14 (Jump: Space, pad A) while the prompt shows: black at once
+    // and skipRequested; the player then ends the stream and World runs the end as for a natural one (placement, event 1 with its fades, end helper).
+    enum class CinematicSkipInput { PromptToggle, Confirm };
+    void cinematicSkipInput(CinematicSkipInput input);
+    bool cinematicSkipPromptShown() const;
+    bool cinematicSkipRequested() const { return cinematicSkipRequested_; }
     // A level end leaves the chapter: called after its cinematic and its scripts' last events, right before
     // startChapter(next) builds the next one (tru.exe 0x5DF760 GAMELOOP_LevelChange -> 0x593D10 SOUND_StopAllWorldSounds stops every sound and the music there).
     std::function<void(int next)> onLevelChange;
@@ -2153,6 +2165,8 @@ private:
     std::vector<script::UnitRef> cinematicRefs_;
     std::map<int32_t, CinematicEnd> cinematicEnds_;
     int32_t playingCinematic_ = 0; // the cinematic_object whose stream onCinematic is playing (checkLevelEnd), 0 = none
+    std::vector<int32_t> deferredCinematics_; // cinematic_objects activated while a stream plays: started after it
+    bool cinematicSkipRequested_ = false;     // the playing stream's skip prompt was confirmed
 
     collision::CollisionMesh col_;
     AnimLibrary anims_;

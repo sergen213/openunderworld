@@ -42,6 +42,24 @@ std::string lower(std::string s) {
     return s;
 }
 
+// The cutscene's prompt strip (CINEMATICS.md "Skipping"; Wine captures s1-skip / s1-esc): a dark band low on the screen. Skip prompt: "<jump> YES" left,
+// "SKIP CINEMATIC?" centred, "<drop> NO" right (locals.bin 1284 / 1283 / 1285, their placeholders the bound controls); pause: "<jump> RESUME" (103)
+// centred [I: placement from the captures, sizes by eye].
+void drawCinePrompt(ui::Canvas& c, const locale::Strings& strings, const ui::PromptNames* prompts, bool paused) {
+    constexpr float kScale = 0.5f, kY = 430;
+    c.prompts = prompts;
+    c.rect(0, c.sy(kY - 4), float(c.width), c.sy(22), ui::kShade);
+    const auto centred = [&](int id) {
+        const std::string_view s = strings.get(id);
+        c.fontText(320 - c.fontWidth(s, kScale) / 2, kY, kScale, s, ui::kWhite);
+    };
+    if (paused) return centred(103);
+    centred(1283);
+    c.fontText(20, kY, kScale, strings.get(1284), ui::kWhite);
+    const std::string_view no = strings.get(1285);
+    c.fontText(620 - c.fontWidth(no, kScale), kY, kScale, no, ui::kWhite);
+}
+
 glm::mat4 introWorld(const formats::Intro& in, glm::vec3 offset) {
     float m[16];
     formats::introMatrix(in, m);
@@ -388,11 +406,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     if (perf) std::fprintf(stderr, "ou-game: cinematic setup %.1f ms (stream, actor scenes, upload)\n", double(perfStart - entered) * 1e-6);
     if (perf) std::fprintf(perf, "frame wall_ms events clock bones skin draw present step t cineframe audio\n");
     // Stream events the retail .mul does not carry (its header lists none; 0x457556 is the only caller of StreamTracker_SendEvent) but the scripts wait
-    // for [I: nothing found that sends them, the frame is justified by captures]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45)
-    // switches the rubble pile's terrain group on. tru.exe (Wine frames at 0.27 s) shows the stairs clear for the whole first shot, frames 0-69, up to the
-    // cut to the explosion shot at frame 70, where the camera turns to face away from the stairs until the cut at 117; the pile is up in the shot after.
+    // for [U: the sender]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45) switches the rubble pile's terrain group on; tru.exe
+    // under Wine handles it at stream frame 85 [O: CineLoop22 breakpoint on the event handler, natural playback], inside the explosion shot (frames
+    // 70-116) whose camera faces away from the stairs; the pile is up in the shot after.
     struct StreamEvent { const char* stream; int frame; uint32_t id; };
-    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 70, 8}};
+    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 85, 8}};
     std::vector<StreamEvent> pendingEvents;
     for (const auto& se : kStreamEvents)
         if (name == se.stream) pendingEvents.push_back(se);
@@ -419,23 +437,52 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             dumpActors.push_back({a.inst, a.object,
                                   a.skeleton && a.skeleton->renderModelId ? std::optional<uint32_t>(a.skeleton->renderModelId) : std::nullopt});
     }
+    // Pause (Esc / pad Start; tru.exe game mode 6 via the pause menu's strip, CINEMATICS.md "Skipping"): the stream, its sound track and the world hold, the
+    // strip "<jump> RESUME" (locals.bin 103) shows; only jump resumes. The track then plays on from the stream time (voiceStart).
+    bool paused = false;
+    double voiceStart = 0;
+    double worldTime = 0; // stream seconds not yet ticked into the world (tickWorld)
+    const auto bound = [&](game::Controls::Action a, const SDL_Event& e) {
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat) return false;
+        const auto ref = platform::pressedBy(e);
+        return ref && v.controls->bound(a, *ref);
+    };
     for (bool running = true; running;) {
         pm = SDL_GetTicksNS();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (inspect.handleEvent(e)) continue;
             if (e.type == SDL_EVENT_QUIT) r.quit = true, running = false;
-            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat) r.skipped = true, running = false;
-            else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) r.skipped = true, running = false;
             else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) v.renderer.resize({e.window.data1, e.window.data2});
+            else if (!v.controls) continue;
+            else if (paused) {
+                if (bound(game::Controls::Jump, e)) { // resume
+                    paused = false, last = SDL_GetTicksNS();
+                    if (v.mixer) v.mixer->setWorldPaused(false);
+                    if (track && t < double(track->frames()) / track->sampleRate) {
+                        auto rest = std::make_shared<audio::Pcm>();
+                        rest->sampleRate = track->sampleRate, rest->channels = track->channels;
+                        rest->volLeft = track->volLeft, rest->volRight = track->volRight;
+                        rest->samples.assign(track->samples.begin() + ptrdiff_t(size_t(t * track->sampleRate) * track->channels), track->samples.end());
+                        voice = v.mixer->playVoice(std::move(rest)), voiceStart = t;
+                    }
+                }
+            } else if (bound(game::Controls::Pause, e) && !v.world.cinematicSkipPromptShown()) { // 0x5D4780 PauseMenu_Open: not over the prompt
+                paused = true;
+                if (v.mixer) v.mixer->setWorldPaused(true);
+                if (voice) v.mixer->stop(voice, 0.05f), voice = 0;
+            } else if (v.skipInput && bound(game::Controls::Drop, e)) v.skipInput(game::World::CinematicSkipInput::PromptToggle);
+            else if (v.skipInput && bound(game::Controls::Jump, e)) v.skipInput(game::World::CinematicSkipInput::Confirm);
         }
+        if (v.world.cinematicSkipRequested()) r.skipped = true, running = false; // the script blacked the screen; the end runs as a natural one's
         if (!running) break;
         lap(0);
         const uint64_t now = SDL_GetTicksNS();
-        const double dt = r.frames == 0 ? 0.0 : v.renderHz > 0 ? 1.0 / v.renderHz : double(now - last) * 1e-9;
+        const double dt = r.frames == 0 || paused ? 0.0 : v.renderHz > 0 ? 1.0 / v.renderHz : double(now - last) * 1e-9;
         last = now;
         // Fixed frame time (replays, screenshots) stays deterministic; else the sound track's position leads.
-        double step = clock.update(dt, voice && v.renderHz <= 0 ? v.mixer->position(voice) : std::nullopt) - t;
+        const auto heard = voice && v.renderHz <= 0 ? v.mixer->position(voice) : std::nullopt;
+        double step = clock.update(dt, heard ? std::optional<double>(*heard + voiceStart) : std::nullopt) - t;
         t = clock.seconds();
         if (const auto inspectTiming = inspect.streamTimeOverride(player, dt)) { // held / stepped / sought (silent, the inspector's time) or restarted
             if (voice) v.mixer->stop(voice, 0.1f), voice = 0;
@@ -444,6 +491,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         const bool more = player.seek(t * cine::kFps);
         sendEvents(player.frame());
+        if (v.tickWorld && step > 0) // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
+            for (worldTime += step; worldTime >= 1.0 / 60.0; worldTime -= 1.0 / 60.0) v.tickWorld();
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
         ticker.advance(step * cine::kFps);
         for (const auto& s : player.newSubtitles())
@@ -534,10 +583,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 
         ui::Canvas canvas(w, hgt, v.art);
         drawSubtitles(canvas, ticker);
+        if (v.art && v.strings && (paused || v.world.cinematicSkipPromptShown())) drawCinePrompt(canvas, *v.strings, v.prompts, paused);
         overlay.clear();
         if (v.overlay) {
             char buf[160];
-            std::snprintf(buf, sizeof buf, "cinematic %s | frame %d | %.2f s | Esc skips", name.c_str(), player.frame(), t);
+            std::snprintf(buf, sizeof buf, "cinematic %s | frame %d | %.2f s | Ctrl/Space skip, Esc pause", name.c_str(), player.frame(), t);
             overlay.emplace_back(buf);
         }
         inspectLines.clear();
@@ -555,7 +605,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
         fo.screenFilter = screenFilter;
-        if (v.fade) fo.screenFade = v.fade(step);
+        if (v.fade) fo.screenFade = v.fade(v.tickWorld ? 0.0 : step); // the world's ticks step the wipe
         if (v.drawFx) v.drawFx(cam, hgt > 0 ? float(w) / float(hgt) : 1.0f, fo);
         render::Fog fog;
         if (v.fog) {
@@ -579,7 +629,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             running = false;
         }
         v.renderer.present();
-        if (track && !voice && !inspect.drivesStreamTime()) voice = v.mixer->playVoice(track), last = SDL_GetTicksNS();
+        if (track && !voice && !paused && !inspect.drivesStreamTime()) voice = v.mixer->playVoice(track), voiceStart = 0, last = SDL_GetTicksNS();
         if (perf) {
             lap(6);
             if (const char* hz = std::getenv("OU_CINE_PACE_HZ")) { // stand-in for vsync in a virtual compositor
@@ -605,6 +655,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (a.fx) v.fx->moveOwner(a.inst->intro, a.fxHome - a.fxAt);
     if (v.mixer) {
         if (voice) v.mixer->stop(voice, 0.3f);
+        if (paused) v.mixer->setWorldPaused(false); // closed while paused
         v.mixer->setBusVolume(audio::Bus::Music, v.musicVolume), v.mixer->setBusVolume(audio::Bus::Sfx, v.sfxVolume);
         std::fprintf(stderr, "ou-game: cinematic %s ends: music / sfx buses back to %.1f / %.1f\n", name.c_str(), v.musicVolume, v.sfxVolume);
     }

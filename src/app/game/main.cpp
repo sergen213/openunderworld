@@ -159,7 +159,8 @@ void usage() {
                  "          gamepad: left stick, right stick, A jump, B drop, X use, Y draw, RT fire, LT lock, R3 switch, LB walk,\n"
                  "          d-pad right switch weapon, d-pad up health pack, d-pad left flashlight, d-pad down grenade,\n"
                  "          Start pause; Esc pause menu, F1 overlay, F5 quicksave, F9 quickload (slot 'quick'), F7 water debug view;\n"
-                 "          in a cutscene: Esc / Start skip, F9 inspection panel (Space pause, Right/Left step, PgDn/PgUp 30 frames,\n"
+                 "          in a cutscene: Ctrl or B skip prompt, then Space or A skips (not before 1 s, not the opening one); Esc or\n"
+                 "          Start pauses, Space or A resumes; F9 inspection panel (Space pause, Right/Left step, PgDn/PgUp 30 frames,\n"
                  "          Home/End, digits + Enter seek, R restart)\n"
                  "motorcycle: E beside it gets on / off (almost stopped); forward throttle, back brake/reverse, left/right steer,\n"
                  "          Space hop\n"
@@ -3468,6 +3469,12 @@ int main(int argc, char** argv) {
         v.musicVolume = float(menus.musicVolume) / 10, v.sfxVolume = float(menus.sfxVolume) / 10;
         v.fade = [&](double seconds) { return world->script().stepFade(seconds), world->screenFade(); };
         v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
+        v.tickWorld = [&] { world->tickWhileCinematicPlays(); }; // the game loop runs on under the stream (scripts, wipes, clocks)
+        if (opt.replayInput.empty()) { // a replay's input is the main loop's; the stream plays to its end
+            v.controls = &opt.controls;
+            v.skipInput = [&](ou::game::World::CinematicSkipInput in) { world->cinematicSkipInput(in); };
+            v.strings = strings ? &*strings : nullptr, v.prompts = &prompts;
+        }
         if (opt.cineShots > 0 && !opt.screenshot.empty()) { // --cine-shots: also for the cinematics a script starts
             v.shots = opt.cineShots;
             v.shot = [&](int frame, const ou::render::Image& img) {

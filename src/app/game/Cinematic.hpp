@@ -14,9 +14,11 @@
 #include "game/Game.hpp"
 #include "fx/Fx.hpp"
 #include "render/Renderer.hpp"
+#include "ui/Ui.hpp"
 
 struct SDL_Window;
 namespace ou::ui { struct Art; }
+namespace ou::locale { class Strings; }
 
 namespace ou::app {
 
@@ -56,15 +58,25 @@ struct CineView {
     fx::System* fx = nullptr;
     std::function<void(const render::Camera&, float aspect, render::FrameOptions&)> drawFx;
     // The game's screen wipe (globaleffect FadeOut / FadeIn) keeps running under the cutscene: called each frame with the game seconds since
-    // the last one, returns the wipe (0 clear, 1 black) to draw over it. Null: none.
+    // the last one (0 when tickWorld runs the world, whose ticks step the wipe), returns the wipe (0 clear, 1 black) to draw over it. Null: none.
     std::function<float(double seconds)> fade;
+    // One 60 Hz world tick (World::tickWhileCinematicPlays), run once per 1/60 s of stream time: tru.exe's game loop keeps running under a stream
+    // (CINEMATICS.md "Game loop during a stream"). Null: the world holds while the stream plays.
+    std::function<void()> tickWorld;
+    // The player's controls in a cutscene (CINEMATICS.md "Skipping"): drop (Left Ctrl / pad B) opens / closes the skip prompt, jump (Space / pad A)
+    // confirms it (skipInput -> World::cinematicSkipInput; the world decides), pause (Esc / pad Start) pauses the stream and the world, jump resumes.
+    // Null controls: no input (replays; the stream plays to its end).
+    const game::Controls* controls = nullptr;
+    std::function<void(game::World::CinematicSkipInput)> skipInput;
+    const locale::Strings* strings = nullptr; // the prompts' text (locals.bin 1283..1285, 103); null: none drawn
+    const ui::PromptNames* prompts = nullptr; // their control names
     // The stream reached a scripted event (kStreamEvents): the game sends it to the cinematic_object that plays it (World::cinematicStreamEvent). Null: none.
     std::function<void(uint32_t id)> streamEvent;
 };
 
 struct CineResult {
     int frames = 0;                    // rendered
-    bool skipped = false;              // Esc / gamepad Start
+    bool skipped = false;              // the skip prompt was confirmed (World::cinematicSkipRequested)
     bool quit = false;                 // window closed
     std::optional<render::Image> lastImage; // maxFrames reached
 };
