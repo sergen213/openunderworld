@@ -321,7 +321,7 @@ carry another video.
   `l2_cliffclimb` intro 3925 record 2, field of view 27° / 30°. The partners stand in front of that camera.
 - Ours (CineMirror22, 2026-12-10; replaces CineVideo17's rasterised stand-in, `cine::SoftView` / `src/cine/ScreenVideo.*` removed): `playCinematic` turns the laptop actor's `src 2` instance samplers into
   `render::kMonitorViewTexture` and, every frame its posed bounds are in view, asks the renderer for a `MonitorView::Mode::Camera` view from the record (rows x right, y up, z the look, position + the unit offset [I: row order as the
-  game camera's matrix]; field of view taken as vertical [I]). The renderers draw it in their planar-reflection pass (half size, the whole scene; RENDERING.md "Planar reflection"). Viewed (030_med_yacht frames 1733 and others,
+  game camera's matrix]; field of view taken as vertical [I]). The renderers draw it in their planar-reflection pass (75 % of the screen, the whole scene; RENDERING.md "Planar reflection"). Viewed (030_med_yacht frames 1733 and others,
   Vulkan and OpenGL, 1080p, Original preset): Alister and Zip at their desk with the monitors behind them fill the laptop screen, upright, the same on both renderers. [U] no Wine frame of the laptop to compare with.
 - Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
   `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
@@ -388,7 +388,7 @@ Without a monitor the instance texture is the fallback 121, so the surface adds 
 not its meshes; each frame `cine::mirrorPlane` builds the glass from its bones 0-3 (0x6D1450) and `cine::mirrorOpacity` the strength from Lara's bone 1 (0x6D0CC0); while the glass quad is in view
 `FrameOptions::monitorView` (Mode::Mirror) asks the renderer for the reflection. The surface actor's `src 2` instance samplers read `render::kMonitorViewTexture`: both renderers draw the scene from the camera reflected in the
 plane (`original::monitorReflection`, oblique near plane on the glass) into the planar-reflection target and give the surface draws c132-c134 (the eye-ray rows) and c137 / c138 (`ObjectBlock::waves[2..3]`, material flag 32).
-Differences: the target is half the screen (tru.exe 75 %); a frame with a mirror has no water reflection (no unit has both); c135 / c136 (T's 4th row, the camera position; ps 678 reads neither) are not set.
+Differences: a frame with a mirror has no water reflection (no unit has both); the target is 75 % of the screen as tru.exe's, at the scene's MSAA count (Vulkan); c135 / c136 (T's 4th row, the camera position; ps 678 reads neither) are not set.
 Viewed (Vulkan and OpenGL, 1080p, Original preset; the two renderers match): 060_med_natla frame 1644 (Lara's face reflected in the tube behind Natla), 160_man_shot frames 882 / 1029 (the burning hall reflected over the glass wall Lara walks along; the second Lara behind the glass is an actor, there before the change too),
 270_shp_escape frames 664-1217, e.g. 885 (Lara reflected in the tube in front of Natla). 186_mex_calendar_mirror has no type-18 intro, so no monitor view (8 frames viewed).
 [U] Wine frames of the mirrors were not captured: the harness reaches units by `wmem goto`, not cutscenes.

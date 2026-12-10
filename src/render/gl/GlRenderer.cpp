@@ -549,9 +549,11 @@ struct Targets {
     Texture reflection;
     Renderbuffer reflectionDepth;
     Framebuffer reflectionFbo;
-    // A camera-mode monitor view (FrameOptions::monitorView) top row first, as its screen's uvs (D3D) read it: `reflection` flipped.
-    Texture monitorView;
-    Framebuffer monitorViewFbo;
+    // The monitor view (FrameOptions::monitorView): 75 % of the screen (tru.exe 0x6D1AC0 CreateRenderTarget(75, 75)), single sample;
+    // monitorView: a camera-mode view top row first, as its screen's uvs (D3D) read it (`monitor` flipped).
+    Texture monitor, monitorView;
+    Renderbuffer monitorDepth;
+    Framebuffer monitorFbo, monitorViewFbo;
     // Enhanced under-water sun shafts (render/Water.hpp): [0] march, [1] blurred (half size, RGBA16F; units 13, 14).
     std::array<Texture, 2> shaft;
     std::array<Framebuffer, 2> shaftFbo;
@@ -1482,14 +1484,19 @@ private:
         t.reflectionFbo = newFramebuffer();
         glNamedFramebufferTexture(t.reflectionFbo.get(), GL_COLOR_ATTACHMENT0, t.reflection.get(), 0);
         glNamedFramebufferRenderbuffer(t.reflectionFbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.reflectionDepth.get());
-        t.monitorView = newTexture();
-        glTextureStorage2D(t.monitorView.get(), 1, format, bw, bh);
-        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTextureParameteri(t.monitorView.get(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        t.monitorViewFbo = newFramebuffer();
-        glNamedFramebufferTexture(t.monitorViewFbo.get(), GL_COLOR_ATTACHMENT0, t.monitorView.get(), 0);
+        const Viewport mv = monitorSize(vp);
+        for (auto [tex, fbo] : {std::pair{&t.monitor, &t.monitorFbo}, std::pair{&t.monitorView, &t.monitorViewFbo}}) {
+            *tex = newTexture();
+            glTextureStorage2D(tex->get(), 1, format, mv.width, mv.height);
+            glTextureParameteri(tex->get(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTextureParameteri(tex->get(), GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTextureParameteri(tex->get(), GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTextureParameteri(tex->get(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            *fbo = newFramebuffer();
+            glNamedFramebufferTexture(fbo->get(), GL_COLOR_ATTACHMENT0, tex->get(), 0);
+        }
+        t.monitorDepth = newRenderbuffer(1, GL_DEPTH_COMPONENT32F, mv.width, mv.height);
+        glNamedFramebufferRenderbuffer(t.monitorFbo.get(), GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.monitorDepth.get());
         for (size_t i = 0; i < 2; ++i) {
             t.shaft[i] = newTexture();
             glTextureStorage2D(t.shaft[i].get(), 1, GL_RGBA16F, (vp.width + 1) / 2, (vp.height + 1) / 2);
@@ -2182,9 +2189,11 @@ private:
         if (reflecting_)
             for (int n = 0; n < 16; ++n)
                 if (m.reflection[d.sub] >> n & 1)
-                    tex[size_t(n)] = cameraMonitor_ && m.monitor ? res_->targets.monitorView.get() : res_->targets.reflection.get();
+                    tex[size_t(n)] = !m.monitor ? res_->targets.reflection.get() : cameraMonitor_ ? res_->targets.monitorView.get() : res_->targets.monitor.get();
         return tex;
     }
+
+    static Viewport monitorSize(Viewport vp) { return {std::max(1, vp.width * 3 / 4), std::max(1, vp.height * 3 / 4)}; } // Targets::monitor
 
     // Planar reflection (original::reflection): the plane of the nearest drawn reflecting submesh, when the camera is
     // above it; the opaque and blended scene except the water surfaces and screen readers, from the mirrored camera,
@@ -2204,36 +2213,36 @@ private:
         }
         if (best == std::numeric_limits<float>::max() || (!monitor && camera.position.z <= planeZ)) return std::nullopt;
         Targets& t = r.targets;
-        const Viewport half{std::max(1, vp.width / 2), std::max(1, vp.height / 2)};
-        // shortcut: the monitor view shares the water's half-size target (tru.exe: 75 %, 0x6D1AC0) and replaces its reflection for the
-        // frame; no unit with a mirror or monitor has reflecting water. Own target when one does.
+        // A monitor view: its own 75 % target (Targets::monitor). shortcut: it replaces the water's reflection for the frame (no unit with
+        // a mirror or monitor has reflecting water); draw both when one does.
+        const Viewport size = monitor ? monitorSize(vp) : Viewport{std::max(1, vp.width / 2), std::max(1, vp.height / 2)};
         const auto refl = monitor ? original::monitorReflection(camera, float(vp.width) / float(vp.height), options.monitorView, true)
                                   : original::reflection(camera, float(vp.width) / float(vp.height), planeZ, true);
         const glm::mat4 viewProj = refl.camera.projection(float(vp.width) / float(vp.height)) * refl.camera.view();
-        glBindFramebuffer(GL_FRAMEBUFFER, t.reflectionFbo.get());
-        glViewport(0, 0, half.width, half.height);
+        glBindFramebuffer(GL_FRAMEBUFFER, monitor ? t.monitorFbo.get() : t.reflectionFbo.get());
+        glViewport(0, 0, size.width, size.height);
         glClearColor(0.08f, 0.09f, 0.11f, 1.0f);
         glDepthMask(GL_TRUE);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_SCISSOR_TEST);
         scissorClip_ = -1;
-        beginOriginals(refl.camera, half, options);
+        beginOriginals(refl.camera, size, options);
         int state = -1, program = -2;
         const size_t exterior = exteriorCount(r.meshes, std::span<const DrawRef>(r.order));
         const size_t skyAt = exteriorBlendStart(r.meshes, std::span<const DrawRef>(r.order), exterior,
                                                 [&](uint32_t m) { return m < opacity_.size() ? opacity_[m] : 1.0f; });
-        if (!exterior && drawSky(refl.camera, half, options, 3, false)) program = -3;
+        if (!exterior && drawSky(refl.camera, size, options, 3, false)) program = -3;
         for (const DrawRef& d : r.order) {
             const size_t i = size_t(&d - r.order.data());
             if (exterior && i == skyAt && skyAt < exterior) { // the tint after the opaque exterior (drawSky)
-                if (drawSky(refl.camera, half, options, 1, true)) program = -3;
+                if (drawSky(refl.camera, size, options, 1, true)) program = -3;
                 state = -1;
             }
             if (exterior && i == exterior) { // exterior drawn: behind everything else
                 glDepthMask(GL_TRUE);
                 glClear(GL_DEPTH_BUFFER_BIT);
-                if (drawSky(refl.camera, half, options, skyAt < exterior ? 2 : 3, true)) program = -3;
+                if (drawSky(refl.camera, size, options, skyAt < exterior ? 2 : 3, true)) program = -3;
                 state = -1;
             }
             const GpuMesh& m = r.meshes[d.mesh];
@@ -2265,7 +2274,7 @@ private:
         setBlend(int(scene::Blend::Opaque));
         reflecting_ = true;
         if (monitor && options.monitorView.mode == MonitorView::Mode::Camera) { // the picture upright for the screen's uvs
-            glBlitNamedFramebuffer(t.reflectionFbo.get(), t.monitorViewFbo.get(), 0, 0, half.width, half.height, 0, half.height, half.width, 0,
+            glBlitNamedFramebuffer(t.monitorFbo.get(), t.monitorViewFbo.get(), 0, 0, size.width, size.height, 0, size.height, size.width, 0,
                                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
             cameraMonitor_ = true;
         }
