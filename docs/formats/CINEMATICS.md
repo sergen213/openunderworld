@@ -699,6 +699,18 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   particles`, test `game_cine_enhanced_weather`). Original (weather `auto` = off) is byte-identical (260 frames 20 / 377 /
   802, Vulkan and OpenGL). The snow coat on Lara (`fx::SnowCoat`) stays play-only [open].
 
+### Lara's outfit and carried items (CineProps23)
+
+- Draw groups [O Wine, O script run]: the cinematic's start handler (event 0) can hide groups of Lara's outfit through
+  `instance` 61 on the player (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup). Every traced start (030, 060, 080, 160,
+  220, 260) hides group 1; l1_seatop's 997 also hides group 3, the dive harness and tank, for 030_med_yacht. Wine, player
+  +0x23C: 0xE07 at every probed 030 frame, 0xE03 four seconds after its end and in 060 / 080 / 260 (+0x240 = 2). The game
+  scene ours draws Lara from is built before event 0 runs (World::checkLevelEnd and `--cine` both run it first), so
+  `playCinematic` drops the primgroups of `World::laraHiddenGroups()` from its copy of Lara's meshes at the start and
+  collapses a mesh left empty (`OU_CINE_SCENE_LOG`: `Lara draw groups hidden 0x...`; test `game_cine_lara_draw_groups`).
+  A group changed while the stream plays is not followed [shortcut: no traced stream does]. Open [U]: at 030 f2279 ours
+  shows the suit's zipper pull (group 0, texture 438) on her chest, where tru.exe shows none (posing, not a draw group).
+
 ## 7. Tests (`tests/test_cine.cpp`)
 
 Synthetic: header fields, run-length decode of every value, out-of-sequence frames, every truncation (throws, or a

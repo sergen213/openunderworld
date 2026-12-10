@@ -272,6 +272,20 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     for (const auto& t : sc.textures) textureIds.insert(t.id);
     for (const auto& m : sc.materials) materialIds.insert(m.id);
     for (const auto& c : sc.shaders) shaderIds.insert(c.hash);
+    // Lara's hidden draw groups as the cinematic's start handler left them: l1_seatop's 997 (030_med_yacht) hides group 3, the dive harness and
+    // tank, through instance 61 on the player (0x798F10 -> 0x5B3DD0 INSTANCE_HideUnhideDrawGroup) [O Wine: player +0x23C = 0xE07 under 030, 0xE03
+    // after it]. The game scene was built before that handler ran (World::checkLevelEnd runs event 0, then the cutscene; --cine the same), so its
+    // Lara meshes still hold the group: drop it here. A mesh left without primgroups collapses after the upload.
+    // shortcut: a group hidden or shown while the stream plays is not followed (no traced stream does); the play scene rebuilds afterwards.
+    const uint32_t laraHidden = v.world.laraHiddenGroups();
+    std::vector<size_t> laraEmptied;
+    size_t laraDropped = 0;
+    for (const size_t i : v.laraMeshes) {
+        if (i >= sc.meshes.size()) continue;
+        const size_t before = sc.meshes[i].submeshes.size();
+        if (!scene::hideDrawGroups(sc.meshes[i], laraHidden)) laraEmptied.push_back(i);
+        laraDropped += before - sc.meshes[i].submeshes.size();
+    }
     std::vector<Actor> actors;
     std::set<int32_t> actorIntros;
     // A mirror (intro data type 18 in mirror mode, docs/formats/CINEMATICS.md "Mirrors and monitors"): the rig actor's bones give the glass plane,
@@ -397,6 +411,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         v.renderer.updateVertices(i, scratch);
     };
     for (const size_t i : v.hide) collapse(i);
+    for (const size_t i : laraEmptied) collapse(i);
     // Terrain a `terraingroup` SetEnabled(false) switched off (the cinematic_object's event 0): l3_main_bedroom's rubble pile is not there yet.
     // Drawn again when an event switches the group back on (syncTerrain).
     std::set<size_t> hiddenTerrain;
@@ -417,6 +432,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // shown again comes back (syncHiddenObjects, every frame).
     std::optional<SceneLog> sceneLog;
     if (std::getenv("OU_CINE_SCENE_LOG")) sceneLog.emplace();
+    if (sceneLog)
+        std::fprintf(stderr, "ou-game: cinematic %s scene: Lara draw groups hidden 0x%x (%zu primgroups dropped at the start)\n", name.c_str(),
+                     laraHidden, laraDropped);
     std::vector<std::pair<size_t, int32_t>> levelCopies; // (mesh, uid) of every level object's mesh in the scene
     for (size_t i = 0; i < v.scene.meshes.size(); ++i)
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos)

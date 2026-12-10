@@ -788,6 +788,16 @@ if(OU_BUILD_TESTS)
     echo "$log" | grep -E 'scene: level object 7036 collapsed \(hidden by a script\)' &&
       ! echo "$log" | grep -E 'level object 7036 .*the cutscene still draws it']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_hidden_objects PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Lara's draw groups as the cutscene's start handler leaves them (docs/formats/CINEMATICS.md "Lara's outfit and carried items"): l1_seatop's
+  # cinematic 997 hides group 3 (dive harness and tank) through instance 61 before 030_med_yacht plays [O Wine: player +0x23C = 0xE07]; up to
+  # 0.71 the cutscene drew Lara from the scene built before that call and showed the harness. Fails without bit 2 in the start's mask or without
+  # a dropped primgroup. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_lara_draw_groups COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 030_med_yacht --render-hz 30 --frames 5 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E 'scene: Lara draw groups hidden 0x[0-9a-f]*[4-7c-f] \([1-9][0-9]* primgroups dropped']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_draw_groups PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.
