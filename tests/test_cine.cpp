@@ -994,3 +994,74 @@ TEST(CineReal, WineCaptureBonesMatchOurs) {
         std::printf("%s: %d bone matrices, worst rotation %.2g, position %.3g\n", name, compared, worst.rotation, worst.position);
     }
 }
+
+// ---- Cinematic characters: every bone of every actor against tru.exe ----------------------------------------------------------------------------------
+// tests/data/cine/wine_bones_<stream>.json (tools/wine-ref/py/cine_bones_capture.py, hook 0x4550ED right after both bone loops of 0x454BD0
+// CinematicHandlerImpl::PoseInstance): all *(instance + 0x90) matrices of each actor with at least 50 stream bones: the stream bones and the tail the exe
+// fills up to the model's bone-table count (0x432430) with parent * translate(pivot). Lara wears the stream unit's outfit (Level DTP +0x294).
+
+namespace {
+
+const char* const kWineBoneCaptures[] = {"001_pro_corridor", "030_med_yacht"};
+// Deep chains (fingers ~8 levels, hair strands 15 links) round more often than bones 0..2: at z ~1.9e5 (float step 0.016) they land up to 4 steps
+// (0.0625) from the exe.
+constexpr float kDeepBonePositionTolerance = 0.1f;
+
+// As actorSkeletons, but Lara's skeleton is the unit's outfit render model (World rigOutfit: the largest skeleton): outfits differ in the hair pivots
+// 116..122 (030_med_yacht wears another outfit than lara.drm).
+std::map<int32_t, scene::Skeleton> cinematicSkeletons(const cdc::BigfileSet& bf, const cine::Header& h) {
+    auto out = actorSkeletons(bf, h);
+    std::string unit = h.unitName;
+    for (auto& c : unit) c = char(std::tolower(static_cast<unsigned char>(c)));
+    const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt");
+    const auto names = formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+    const auto outfitId = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).playerObjectId;
+    const std::string outfit = outfitId && names.contains(outfitId) ? names.at(outfitId) : "lara";
+    std::vector<std::string> warnings;
+    auto skeletons = anim::decodeSkeletons(cdc::parseDrm(*bf.read("pc-w\\" + outfit + ".drm")), warnings);
+    out[-1] = *std::max_element(skeletons.begin(), skeletons.end(), [](const auto& a, const auto& b) { return a.bones.size() < b.bones.size(); });
+    return out;
+}
+
+} // namespace
+
+TEST(CineReal, WineCaptureAllBonesMatchOurs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* name : kWineBoneCaptures) {
+        SCOPED_TRACE(name);
+        std::ifstream f(std::string(OU_SOURCE_DIR "/tests/data/cine/wine_bones_") + name + ".json");
+        const auto capture = nlohmann::json::parse(f);
+        cine::Player player(stream(bf, name));
+        const auto skeletons = cinematicSkeletons(bf, player.header());
+        MatrixDifference worst;
+        int compared = 0, tail = 0;
+        for (const auto& frame : capture["frames"]) {
+            const double position = frame["framePosition"];
+            player.seek(position);
+            player.origin = capturedMatrix(frame["origin"]);
+            for (const auto& actor : frame["actors"]) {
+                const int32_t intro = actor["intro"];
+                const auto inst = std::find_if(player.header().instances.begin(), player.header().instances.end(), [&](const auto& i) { return i.intro == intro; });
+                ASSERT_NE(inst, player.header().instances.end()) << intro;
+                const auto skeleton = skeletons.find(intro);
+                ASSERT_NE(skeleton, skeletons.end()) << intro;
+                const auto ours = player.bones(*inst, skeleton->second);
+                // the exe fills exactly as many matrices as our skeleton has: stream bones, then the model's remaining bones
+                EXPECT_EQ(actor["trackBones"].get<uint32_t>(), inst->bones) << intro;
+                ASSERT_EQ(actor["boneCount"].get<size_t>(), ours.size()) << intro;
+                const auto& bones = actor["bones"];
+                ASSERT_EQ(bones.size(), ours.size()) << intro;
+                for (size_t b = 0; b < ours.size(); ++b) {
+                    const MatrixDifference d = difference(ours[b], capturedMatrix(bones[b]));
+                    EXPECT_LE(d.rotation, kRotationTolerance) << "intro " << intro << " bone " << b << " frame position " << position;
+                    EXPECT_LE(d.position, kDeepBonePositionTolerance) << "intro " << intro << " bone " << b << " frame position " << position;
+                    worst.rotation = std::max(worst.rotation, d.rotation), worst.position = std::max(worst.position, d.position);
+                    ++compared, tail += b >= inst->bones;
+                }
+            }
+        }
+        EXPECT_GT(tail, 100);
+        std::printf("%s: %d bone matrices (%d past the stream bones), worst rotation %.2g, position %.3g\n", name, compared, tail, worst.rotation, worst.position);
+    }
+}
