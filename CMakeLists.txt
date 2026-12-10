@@ -709,6 +709,24 @@ if(OU_BUILD_TESTS)
         { echo "$out" | tail -n 20; echo "$1: exit $code"; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_vulkan_rt_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 ENVIRONMENT "${OU_VK_TEST_ENV}")
+  # Cutscene water (docs/formats/CINEMATICS.md "Water and clocks"): 080_tha_yacht's first 2 s on the sea, every stream frame
+  # recorded by --cine-dump. Fails when a frame draws no water volume or its sea / frame clock does not move on (the cutscene's
+  # water stood still up to 0.71: its frames were a frozen copy of the settings). 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_water_clock COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 080_tha_yacht --render-hz 30 --frames 60 \
+      --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+    awk '/"render_clock":/ { gsub(",", ""); r[n] = $2 } /"water_clock":/ { gsub(",", ""); w[n] = $2 }
+         /"water_volumes":/ { gsub(",", ""); v[n++] = $2 }
+         END { if (n < 55) { print "only " n " frame records"; exit 1 }
+               for (i = 0; i < n; ++i) {
+                 if (v[i] < 1) { print "frame record " i ": no water volume"; exit 1 }
+                 if (i && (w[i] <= w[i - 1] || r[i] <= r[i - 1])) { print "frame record " i ": clock stood still (sea " w[i] ", frame " r[i] ")"; exit 1 } }
+               if (w[n - 1] - w[0] < 1.8) { print "sea clock moved " w[n - 1] - w[0] " s over " n " frames"; exit 1 }
+               print n " frames, sea clock " w[0] " -> " w[n - 1] " s, " v[0] " water volumes" }' "$out/dump.json"
+    code=$?; rm -rf "$out"; exit $code]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_water_clock PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

@@ -25,8 +25,10 @@ class FrameDump {
 public:
     FrameDump(std::string cutsceneId, int language);
     // Records the player's current frame number once (a number already recorded is skipped). `eventsSent`: the event ids the
-    // game sent since the last call (kept for the next record when this one is skipped); `aspect`: viewport width / height.
-    void record(const Player& player, std::span<const DumpActor> actors, float aspect, std::span<const uint32_t> eventsSent);
+    // game sent since the last call (kept for the next record when this one is skipped); `aspect`: viewport width / height;
+    // `world`: what the frame drew of the world (its clocks and water; null when not known).
+    void record(const Player& player, std::span<const DumpActor> actors, float aspect, std::span<const uint32_t> eventsSent,
+                const nlohmann::json& world = nullptr);
     const nlohmann::json& json() const { return json_; }
     void write(const std::string& path) const; // throws std::runtime_error
 

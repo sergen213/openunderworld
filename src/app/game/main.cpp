@@ -105,6 +105,7 @@ struct Options {
     std::string loadSlot; // --load SLOT: start from $XDG_DATA_HOME/openunderworld/saves/SLOT.ousave
     std::string cine;     // --cine NAME: play pc-w\cinstream\NAME.mul in its unit (--frames/--screenshot apply), then exit
     int cineShots = 0;    // --cine-shots N: N frames spread over the stream, written as <--screenshot stem>-<frame>.ppm
+    std::vector<int> cineFrames; // --cine-frames F,F,...: also these stream frames, same file names (side-by-side comparisons, water over time)
     bool cineInspect = false; // --cine-inspect: cutscenes start with the inspection panel shown (F9 toggles it; app/game/CineInspect.hpp)
     int cineInspectAt = -1;   // --cine-inspect-at FRAME: shown, and held at that stream frame from the start
     std::string cineDump;     // --cine-dump FILE.json: per-frame capture dump of the cutscene played (cine/Dump.hpp; the last one when several play)
@@ -131,7 +132,7 @@ void usage() {
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
                  "       ou-game chart-dump [--game-dir DIR] [--state N] [--coverage] [--upper] [--names conditions.json]\n"
-                 "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N]] [--cine-inspect] [--cine-inspect-at FRAME] [--cine-dump FILE.json]\n"
+                 "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N] [--cine-frames F,F,...]] [--cine-inspect] [--cine-inspect-at FRAME] [--cine-dump FILE.json]\n"
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
@@ -276,6 +277,15 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--die") o.die = std::atof(v);
         else if (a == "--cine") o.cine = v;
         else if (a == "--cine-shots") o.cineShots = std::atoi(v);
+        else if (a == "--cine-frames") {
+            for (const char* p = v; *p;) {
+                char* end = nullptr;
+                o.cineFrames.push_back(int(std::strtol(p, &end, 10)));
+                if (end == p) return false;
+                p = *end == ',' ? end + 1 : end;
+            }
+            std::sort(o.cineFrames.begin(), o.cineFrames.end());
+        }
         else if (a == "--cine-inspect-at") o.cineInspectAt = std::max(0, std::atoi(v));
         else if (a == "--cine-dump") o.cineDump = v;
         else if (a == "--target") {
@@ -311,7 +321,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
     } else {
         o.game.language = ou::locale::languageCode(*l);
     }
-    if (!o.screenshot.empty() && o.frames == 0 && !o.cineShots) o.frames = 1;
+    if (!o.screenshot.empty() && o.frames == 0 && !o.cineShots && o.cineFrames.empty()) o.frames = 1;
     if (o.autopilot.empty() != o.recordScript.empty()) { std::fprintf(stderr, "--autopilot and --record-script go together\n"); return false; }
     if (!o.autopilot.empty() && (!o.inputScript.empty() || !o.replayInput.empty())) { std::fprintf(stderr, "--autopilot excludes --input-script / --replay-input\n"); return false; }
     if ((!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty()) && o.renderHz == 0) o.renderHz = 60;
@@ -3470,6 +3480,76 @@ int main(int argc, char** argv) {
         ensureMenuMovie();
         menuAudio(true, "main menu");
     }
+    // The world's per-frame render state, the same in play and in a cutscene (which keeps the game loop running, CINEMATICS.md "Game loop
+    // during a stream"): the water settings, the loaded units' water volumes with their waves at `waveSeconds` (the sim's sea clock), the
+    // wave field and its new kicks, the splash bursts, the fading instances, the atmosphere. Before this was shared the cutscene drew a
+    // frozen copy of the graphics settings: no water volumes, Original water whatever the preset, and every clock at 0 (static water).
+    double playRenderClock = 0; // FrameOptions::time of the last play frame: a cutscene's frame clock carries on from it
+    auto fillWorldRenderState = [&](ou::render::FrameOptions& fo, const ou::render::Camera& cam, double waveSeconds, bool inMenu) {
+        fo.water = ou::render::WaterQuality(opt.gfx.water);
+        // Enhanced water colour: "auto" follows the chapter being played (a level end's chapter change applies at once).
+        fo.waterColor = ou::render::waterColorFor(ou::render::waterColorSetting(opt.gfx.waterColor), world->chapter);
+        if (opt.gfx.water && fo.waterColor != loggedWaterColor) {
+            loggedWaterColor = fo.waterColor;
+            const auto o = ou::render::waterOptics(fo.waterColor);
+            std::fprintf(stderr, "ou-game: water colour %s (setting %s, chapter %d): extinction/m %.3f %.3f %.3f\n",
+                         std::string(ou::render::waterColorName(fo.waterColor)).c_str(),
+                         std::string(ou::config::kWaterColors[size_t(opt.gfx.waterColor)]).c_str(), world->chapter,
+                         o[0].r * 290.0f, o[0].g * 290.0f, o[0].b * 290.0f);
+        }
+        const auto& ws = world->water();
+        { // every kick once, also those of ticks run while the field rested (it then ignores them)
+            static_assert(sizeof(ou::game::WaveKick) == sizeof(ou::render::WaveKick) && sizeof(ou::game::WaveBody) == sizeof(ou::render::WaveBody));
+            static_assert(ou::game::WaveWindow::kN == ou::render::waterfield::kN);
+            const auto kicks = ws.kicks();
+            const size_t from = size_t(std::clamp<uint64_t>(waveKickSerial - std::min(waveKickSerial, ws.kickBase()), 0, kicks.size()));
+            waveKickSerial = ws.kickBase() + kicks.size();
+            waveKicks.clear(), waveBodies.clear();
+            for (size_t i = from; i < kicks.size(); ++i) waveKicks.push_back(std::bit_cast<ou::render::WaveKick>(kicks[i]));
+            for (const auto& b : ws.bodies()) waveBodies.push_back(std::bit_cast<ou::render::WaveBody>(b));
+        }
+        if (opt.gfx.water && ws.active() && !inMenu) {
+            const auto& win = ws.window();
+            if (ws.generation() + 1 != loggedWaveField) {
+                loggedWaveField = ws.generation() + 1;
+                std::fprintf(stderr, "ou-game: wave field on the surface at z %.1f (depth %.0f) around %.0f, %.0f\n", ws.surfaceZ(),
+                             ws.depth(), ws.originX() + 0.5f * float(ou::game::WaveWindow::kN) * ou::game::WaveWindow::kCell,
+                             ws.originY() + 0.5f * float(ou::game::WaveWindow::kN) * ou::game::WaveWindow::kCell);
+            }
+            fo.waterField = {true, ws.originX(), ws.originY(), ou::game::WaveWindow::kCell, ws.surfaceZ(), ws.depth(),
+                             ws.generation(), waveKicks, waveBodies, win.mask(), ou::game::WaveWindow::kMaskN, win.version()};
+        }
+        waterVolumes.clear();
+        fo.oceanTime = waveSeconds; // the swell the sim's sea includes (game::setSeaSwell)
+        for (const auto& m : world->collision().markup)
+            if (!inMenu && m.type == 10 && m.points.size() >= 2) {
+                // max z = the surface under the camera: a sea's waves lower it below the box top (water look, fog, caustics)
+                const float surface = ou::game::waterSurface(m, glm::vec2(cam.position), waveSeconds);
+                auto& v = waterVolumes.emplace_back(ou::render::WaterVolume{{m.points[0].x, m.points[0].y, m.points[0].z},
+                                                                            {m.points[1].x, m.points[1].y, surface}});
+                const auto r = ou::game::waveRegisters(m, waveSeconds);
+                for (int i = 0; i < 4; ++i)
+                    for (int k = 0; k < 4; ++k) v.waves[i][k] = r[size_t(i)][k];
+            }
+        fo.waterVolumes = waterVolumes;
+        fluidBursts.clear();
+        if (const auto bursts = ws.bursts(); !bursts.empty()) {
+            if (bursts.back().serial < fluidSerial) fluidSerial = 0; // a new world numbers from 1 again
+            for (const auto& b : bursts) {
+                if (b.serial <= fluidSerial) continue;
+                if (opt.gfx.water && !inMenu)
+                    fluidBursts.push_back({{b.pos.x, b.pos.y, b.pos.z}, b.surfaceZ, {b.carry.x, b.carry.y, b.carry.z}, b.radius,
+                                           b.speed, b.up, b.spread, uint32_t(b.kind), uint32_t(b.count),
+                                           uint32_t(b.serial * 2654435761u), b.restZ});
+            }
+            fluidSerial = bursts.back().serial;
+        }
+        fo.fluidBursts = fluidBursts;
+        objects.opacities(effects.system, meshOpacity);
+        fo.meshOpacity = meshOpacity;
+        fo.waterDetail = opt.gfx.waterDetail, fo.oceanFft = opt.gfx.oceanFft, fo.waterDebug = opt.waterDebug;
+        fo.atmosphere = ou::render::Atmosphere(opt.gfx.atmosphere), fo.lightShafts = opt.gfx.lightShafts;
+    };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
         ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices};
@@ -3505,13 +3585,20 @@ int main(int argc, char** argv) {
             if (audioOn) music.update(float(ou::game::kTickSeconds), world->script().gameValues(), t);
             if (sound) sound->tick(*world);
         };
+        // The frame clock carries on from play's by the world ticks run under the stream; the sea clock is the world's, as in play.
+        v.worldFrame = [&, ticksAtStart = world->ticks(), renderClockAtStart = playRenderClock](const ou::render::Camera& cam, double tickFraction,
+                                                                                                  ou::render::FrameOptions& fo) {
+            const double ticksSinceStart = double(world->ticks() - ticksAtStart) + tickFraction;
+            fo.time = float(renderClockAtStart + ticksSinceStart * ou::game::kTickSeconds);
+            fillWorldRenderState(fo, cam, (double(world->ticks()) + tickFraction) * ou::game::kTickSeconds, false);
+        };
         if (opt.replayInput.empty()) { // a replay's input is the main loop's; the stream plays to its end
             v.controls = &opt.controls;
             v.skipInput = [&](ou::game::World::CinematicSkipInput in) { world->cinematicSkipInput(in); };
             v.strings = strings ? &*strings : nullptr, v.prompts = &prompts;
         }
-        if (opt.cineShots > 0 && !opt.screenshot.empty()) { // --cine-shots: also for the cinematics a script starts
-            v.shots = opt.cineShots;
+        if ((opt.cineShots > 0 || !opt.cineFrames.empty()) && !opt.screenshot.empty()) { // --cine-shots / --cine-frames: also for the cinematics a script starts
+            v.shots = opt.cineShots, v.shotFrames = opt.cineFrames;
             v.shot = [&](int frame, const ou::render::Image& img) {
                 auto p = opt.screenshot;
                 p.replace_filename(p.stem().string() + "-" + std::to_string(frame) + ".ppm");
@@ -4287,75 +4374,14 @@ int main(int argc, char** argv) {
         fo.rtGi = opt.gfx.rtGi;
         fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
         fo.originalShaders = opt.gfx.originalShaders, fo.time = float((double(clock.ticks()) + clock.alpha()) * clock.step());
+        playRenderClock = fo.time;
         fo.brightness = opt.gfx.brightness, fo.screenFade = std::max(world->screenFade(), loadFade);
         fo.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
         fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off;
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness, fo.frameGeneration = opt.gfx.frameGeneration;
         fo.antiLag = opt.gfx.antiLag;
-        fo.water = ou::render::WaterQuality(opt.gfx.water);
-        // Enhanced water colour: "auto" follows the chapter being played (a level end's chapter change applies at once).
-        fo.waterColor = ou::render::waterColorFor(ou::render::waterColorSetting(opt.gfx.waterColor), world->chapter);
-        if (opt.gfx.water && fo.waterColor != loggedWaterColor) {
-            loggedWaterColor = fo.waterColor;
-            const auto o = ou::render::waterOptics(fo.waterColor);
-            std::fprintf(stderr, "ou-game: water colour %s (setting %s, chapter %d): extinction/m %.3f %.3f %.3f\n",
-                         std::string(ou::render::waterColorName(fo.waterColor)).c_str(),
-                         std::string(ou::config::kWaterColors[size_t(opt.gfx.waterColor)]).c_str(), world->chapter,
-                         o[0].r * 290.0f, o[0].g * 290.0f, o[0].b * 290.0f);
-        }
-        const auto& ws = world->water();
-        { // every kick once, also those of ticks run while the field rested (it then ignores them)
-            static_assert(sizeof(ou::game::WaveKick) == sizeof(ou::render::WaveKick) && sizeof(ou::game::WaveBody) == sizeof(ou::render::WaveBody));
-            static_assert(ou::game::WaveWindow::kN == ou::render::waterfield::kN);
-            const auto kicks = ws.kicks();
-            const size_t from = size_t(std::clamp<uint64_t>(waveKickSerial - std::min(waveKickSerial, ws.kickBase()), 0, kicks.size()));
-            waveKickSerial = ws.kickBase() + kicks.size();
-            waveKicks.clear(), waveBodies.clear();
-            for (size_t i = from; i < kicks.size(); ++i) waveKicks.push_back(std::bit_cast<ou::render::WaveKick>(kicks[i]));
-            for (const auto& b : ws.bodies()) waveBodies.push_back(std::bit_cast<ou::render::WaveBody>(b));
-        }
-        if (opt.gfx.water && ws.active() && !mainMenu) {
-            const auto& win = ws.window();
-            if (ws.generation() + 1 != loggedWaveField) {
-                loggedWaveField = ws.generation() + 1;
-                std::fprintf(stderr, "ou-game: wave field on the surface at z %.1f (depth %.0f) around %.0f, %.0f\n", ws.surfaceZ(),
-                             ws.depth(), ws.originX() + 0.5f * float(ou::game::WaveWindow::kN) * ou::game::WaveWindow::kCell,
-                             ws.originY() + 0.5f * float(ou::game::WaveWindow::kN) * ou::game::WaveWindow::kCell);
-            }
-            fo.waterField = {true, ws.originX(), ws.originY(), ou::game::WaveWindow::kCell, ws.surfaceZ(), ws.depth(),
-                             ws.generation(), waveKicks, waveBodies, win.mask(), ou::game::WaveWindow::kMaskN, win.version()};
-        }
-        waterVolumes.clear();
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
-        fo.oceanTime = waveSeconds; // the swell the sim's sea includes (game::setSeaSwell)
-        for (const auto& m : world->collision().markup)
-            if (!mainMenu && m.type == 10 && m.points.size() >= 2) {
-                // max z = the surface under the camera: a sea's waves lower it below the box top (water look, fog, caustics)
-                const float surface = ou::game::waterSurface(m, glm::vec2(cam.position), waveSeconds);
-                auto& v = waterVolumes.emplace_back(ou::render::WaterVolume{{m.points[0].x, m.points[0].y, m.points[0].z},
-                                                                            {m.points[1].x, m.points[1].y, surface}});
-                const auto r = ou::game::waveRegisters(m, waveSeconds);
-                for (int i = 0; i < 4; ++i)
-                    for (int k = 0; k < 4; ++k) v.waves[i][k] = r[size_t(i)][k];
-            }
-        fo.waterVolumes = waterVolumes;
-        fluidBursts.clear();
-        if (const auto bursts = ws.bursts(); !bursts.empty()) {
-            if (bursts.back().serial < fluidSerial) fluidSerial = 0; // a new world numbers from 1 again
-            for (const auto& b : bursts) {
-                if (b.serial <= fluidSerial) continue;
-                if (opt.gfx.water && !mainMenu)
-                    fluidBursts.push_back({{b.pos.x, b.pos.y, b.pos.z}, b.surfaceZ, {b.carry.x, b.carry.y, b.carry.z}, b.radius,
-                                           b.speed, b.up, b.spread, uint32_t(b.kind), uint32_t(b.count),
-                                           uint32_t(b.serial * 2654435761u), b.restZ});
-            }
-            fluidSerial = bursts.back().serial;
-        }
-        fo.fluidBursts = fluidBursts;
-        objects.opacities(effects.system, meshOpacity);
-        fo.meshOpacity = meshOpacity;
-        fo.waterDetail = opt.gfx.waterDetail, fo.oceanFft = opt.gfx.oceanFft, fo.waterDebug = opt.waterDebug;
-        fo.atmosphere = ou::render::Atmosphere(opt.gfx.atmosphere), fo.lightShafts = opt.gfx.lightShafts;
+        fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
         effects.drawWeather = true; // the original rain, unless the Enhanced layer shows this unit's weather
         if (opt.gfx.weather && !mainMenu) {
             using P = ou::game::Precipitation;

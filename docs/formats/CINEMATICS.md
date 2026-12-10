@@ -327,7 +327,8 @@ jumps over have no record, a frame drawn twice has one. Code: `cine::FrameDump` 
                "root_rotation_euler": [x, y, z], "bone_count": stream bones, "model": render model section id or null}],
    "camera": {"index", "position", "rotation_euler", "forward", "up", "fov_h", "fov_v", "aspect", "flags", "cut",
               "depth_of_field": {"focus", "f_stop", "focal_length"} or null} or null,
-   "events": [event ids sent since the last record], "subtitles": [{"frame", "language", "text"}]}]}
+   "events": [event ids sent since the last record], "subtitles": [{"frame", "language", "text"}],
+   "world": {"render_clock", "water_clock", "water_volumes", "water_quality"}}]}
 ```
 
 - Every header instance has a row, drawn or not: bone 0 needs no skeleton (no parent: scene origin x its channels x its fix matrix,
@@ -340,6 +341,11 @@ jumps over have no record, a frame drawn twice has one. Code: `cine::FrameDump` 
   frame F + 1 starts a shot.
 - `events`: only what ou-game sends (`kStreamEvents`; retail headers list none). `subtitles`: the entries of the subtitle language
   (`--lang`) at their own frame, text as stored (speaker prefix kept).
+- `world`: what the frame drew of the world (below, "Water and clocks"): `render_clock` = `FrameOptions::time` (seconds; the shaders'
+  TimeVector), `water_clock` = `FrameOptions::oceanTime` (the sea's wave clock), `water_volumes` = the water boxes drawn with their waves,
+  `water_quality` = `original` / `enhanced`.
+- `--cine-frames F,F,...` (with `--screenshot out.ppm`) writes the first drawn frame at or past each listed stream frame as
+  `out-<frame>.ppm`, for aligned comparisons (`tools/cine-compare.py`, §9).
 - Fields we cannot know stay null; nothing is filled in.
 
 ### Transitions (start, end, join with play)
@@ -443,6 +449,26 @@ CineLoop22, 2026-12-10. Static: zword + instruction bytes of tru.exe 1.1.0.0; sc
   hold / seek and the pause give none. A cinematic activated in those ticks plays after the current one ends [I: tru.exe stops the old stream for the new one, 0x58A7F0; not seen in
   retail scripts]. Monsters: `gamebase` 30(false) holds `World`'s enemies until 30(true) [I: tru.exe puts them in their puppet behaviour]. `--no-cinematics` and the
   tests' `onCinematic` without ticks play nothing, as before. Not done: stream-preload while the world runs (the prep hitch above).
+
+### Water and clocks
+
+CineFid23, 2026-12-10. [O ours, code] Up to 0.71 every cutscene frame was a copy of `CineView::frame`, filled once with the graphics
+settings when the stream started: `FrameOptions::time` and `oceanTime` stayed 0 (the shaders' TimeVector and the sea's wave clock), no water
+volume was passed (so no wave registers, no water box for the look, caustics or Enhanced water) and the water quality was always Original,
+whatever the preset. Water surfaces stood still in every cutscene; what still moved was effect particles (waterfalls, splashes), which tick
+on the frame clock [I: that is the "water animates in some" report].
+[O static] tru.exe does not stop the water under a stream: 0x5DFBE0 GAMELOOP_Process runs the water / wetness clocks with the rest of the world
+("Game loop during a stream" above). Ours now fills the world's part of every cutscene frame with the same code as play
+(`fillWorldRenderState` in `app/game/main.cpp`, `CineView::worldFrame`): water quality and colour, the loaded units' water volumes with their
+waves at the world's sea clock (60 Hz ticks run under the stream plus the part of the next one), the wave field, splash bursts, fading
+instances, the atmosphere; the frame clock carries on from play's last frame. The inspector's hold and the pause give no world ticks, so the
+water holds with the stream, as the world does in tru.exe's pause (game mode 6).
+- [O run] 080_tha_yacht, Original and Enhanced, Vulkan 1080p (`../openunderworld-work/CineFid23-scratch/shots/080-*`): before, frame 220 drew the
+  sea with Original water even in Enhanced; now Enhanced draws its own ocean. `--cine-dump`: 4 water volumes on every frame, sea clock 0 -> 40.6 s
+  over the 1219 frames (before: 0 volumes, both clocks 0).
+- Test `game_cine_water_clock` (GPU, needs `OU_GAME_DIR`): 080_tha_yacht's first 60 frames must each draw a water volume and move both clocks
+  on; it fails on the old code ("frame record 0: no water volume").
+- Play frames are unchanged by the move: l2_cliffclimb deck, Enhanced, 90 frames, 0.71.0 vs now: mean difference 0.000.
 
 ### Stream end and return to play
 
@@ -695,3 +721,9 @@ channel, one line per decoded frame with `count` channel values from there. [O] 
 each (trigger intro, frames, audio length and languages, header counts, cuts, depth of field, end placement, category); with
 `--tsv`, `inventory.tsv` and `actors.tsv` (one row per instance: intro, object, the model ou-game draws, bone counts, fix
 matrices, lights, end placement) into `dir`. Columns: [cinematics/README.md](cinematics/README.md).
+
+`tools/cine-compare.py` (numpy, Pillow, scipy): `pair A B [--out PREFIX] [--grid 4x4] [--region X,Y,W,H]` compares two images of the same
+moment (tru.exe under Wine vs ou-game, or a build before vs after a change, aligned on a cut, a subtitle or an actor event rather than a
+timestamp): SSIM (luma, Gaussian window) and mean absolute difference for the frame, the region and the worst grid cells, plus side-by-side,
+overlay, difference and SSIM-map images; `motion A B [--region ...] [--min M]` measures how much a region changed between two frames of one run
+(exit 1 below `--min`: a still region). Capture ours with `ou-game --cine NAME --render-hz 30 --cine-frames F,F,... --screenshot out.ppm`.

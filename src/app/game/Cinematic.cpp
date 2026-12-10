@@ -376,6 +376,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     render::ScreenFilter filter;
     const int totalFrames = v.shots > 0 ? cine::scan(cine::demux(*mul)).frames : 0;
     int shot = 0;
+    size_t nextShotFrame = 0; // into v.shotFrames
     // OU_CINE_PERF=file: per-frame phase times (ms) for measuring stutter.
     FILE* perf = std::getenv("OU_CINE_PERF") ? std::fopen(std::getenv("OU_CINE_PERF"), "w") : nullptr;
     const uint64_t perfStart = SDL_GetTicksNS();
@@ -545,8 +546,6 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         int w = 0, hgt = 0;
         SDL_GetWindowSizeInPixels(v.window, &w, &hgt);
         const auto pose = player.camera();
-        if (frameDump) frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds);
-        sentEventIds.clear();
         render::Camera cam;
         cam.position = pose.position;
         cam.lookAt(pose.position + pose.forward);
@@ -587,6 +586,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             inspect.draw(player, posedLights, ticker, pendingEventFrames, overlay, inspectLines);
         }
         render::FrameOptions fo = v.frame;
+        if (v.worldFrame) v.worldFrame(cam, worldTime * 60.0, fo); // the water, its waves and the clocks, as in play
         fo.overlay = overlay;
         fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;
@@ -625,13 +625,21 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
+        if (frameDump) // the frame's clocks and water: a stream that freezes them shows static water (test game_cine_water_clock)
+            frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
+                              {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
+                               {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"}});
+        sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);
         lap(5);
         ++r.frames;
-        if (v.shots > 0 && v.shot && shot < v.shots && (!more || player.frame() >= shot * (totalFrames - 1) / std::max(1, v.shots - 1))) {
+        const bool spreadShot = v.shots > 0 && shot < v.shots && (!more || player.frame() >= shot * (totalFrames - 1) / std::max(1, v.shots - 1));
+        bool listedShot = false; // --cine-frames: the first drawn frame at or past each listed one
+        for (; nextShotFrame < v.shotFrames.size() && player.frame() >= v.shotFrames[nextShotFrame]; ++nextShotFrame) listedShot = true;
+        if (v.shot && (spreadShot || listedShot)) {
             v.shot(player.frame(), v.renderer.readBackbuffer({w, hgt}));
-            ++shot;
+            if (spreadShot) ++shot;
         }
         if (v.maxFrames && r.frames >= v.maxFrames) {
             r.lastImage = v.renderer.readBackbuffer({w, hgt});

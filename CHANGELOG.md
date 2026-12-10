@@ -6,6 +6,9 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: water moves in cutscenes. Every cutscene drew the sea, rivers and pools frozen (its frames never got the game's clocks or water volumes), and with Enhanced water it drew the Original water instead. Cutscene frames now take the world's water, waves and clocks from the same code as play, so the sea keeps its swell, Enhanced water shows in cutscenes, and the water carries on from play.
+- New (debug): `--cine-frames F,F,...` writes the listed cutscene frames as screenshots (with `--screenshot`), `--cine-dump` records each frame's clocks and water, and `tools/cine-compare.py` compares two frames (SSIM, difference, side by side) for original-vs-ours checks.
+
 ## [0.71.0] - 2026-12-10
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

@@ -36,6 +36,7 @@ struct CineView {
     double renderHz = 0;               // > 0: fixed frame time (replays, screenshots)
     int maxFrames = 0;                 // > 0: stop after this many frames and keep the last image
     int shots = 0;                     // > 0: hand `shot` this many images, evenly spread over the stream's frames
+    std::vector<int> shotFrames;       // ascending stream frames whose images `shot` also gets (--cine-frames)
     std::function<void(int frame, const render::Image&)> shot;
     bool overlay = false;
     bool inspect = false;              // start with the inspection panel shown (F9 toggles it; app/game/CineInspect.hpp)
@@ -62,6 +63,10 @@ struct CineView {
     // One 60 Hz world tick (World::tickWhileCinematicPlays), run once per 1/60 s of stream time: tru.exe's game loop keeps running under a stream
     // (CINEMATICS.md "Game loop during a stream"). Null: the world holds while the stream plays.
     std::function<void()> tickWorld;
+    // The world's render state for this frame as play fills it (water volumes and their waves, the frame and sea clocks, the wave field, fading
+    // instances; app/game/main.cpp fillWorldRenderState), seen from the cutscene camera. tickFraction: the part of the next 60 Hz world tick
+    // the stream time has already covered. Null: the frame keeps `frame`'s values (every clock 0: the water stands still).
+    std::function<void(const render::Camera&, double tickFraction, render::FrameOptions&)> worldFrame;
     // The player's controls in a cutscene (CINEMATICS.md "Skipping"): drop (Left Ctrl / pad B) opens / closes the skip prompt, jump (Space / pad A)
     // confirms it (skipInput -> World::cinematicSkipInput; the world decides), pause (Esc / pad Start) pauses the stream and the world, jump resumes.
     // Null controls: no input (replays; the stream plays to its end).

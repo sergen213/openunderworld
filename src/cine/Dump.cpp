@@ -34,7 +34,8 @@ FrameDump::FrameDump(std::string cutsceneId, int language) : cutsceneId_(std::mo
              {"frames", nlohmann::json::array()}};
 }
 
-void FrameDump::record(const Player& player, std::span<const DumpActor> actors, float aspect, std::span<const uint32_t> eventsSent) {
+void FrameDump::record(const Player& player, std::span<const DumpActor> actors, float aspect, std::span<const uint32_t> eventsSent,
+                       const nlohmann::json& world) {
     unrecordedEvents_.insert(unrecordedEvents_.end(), eventsSent.begin(), eventsSent.end());
     for (const auto& subtitle : player.newSubtitles())
         if (subtitle.language == language_) unrecordedSubtitles_.push_back(subtitle);
@@ -97,6 +98,7 @@ void FrameDump::record(const Player& player, std::span<const DumpActor> actors, 
         {"camera", std::move(camera)},
         {"events", unrecordedEvents_},
         {"subtitles", std::move(subtitles)},
+        {"world", world},
     });
     unrecordedEvents_.clear();
 }
