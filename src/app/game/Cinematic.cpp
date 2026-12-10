@@ -738,7 +738,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
             if (const auto& s = v.world.script().weather(); std::pair{s.snow, s.rain} != sceneLog->weather) {
                 sceneLog->weather = {s.snow, s.rain};
-                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d script weather snow %d%% rain %d%% (the cutscene draws no script weather)\n",
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d script weather snow %d%% rain %d%%\n",
                              name.c_str(), player.frame(), s.snow, s.rain);
             }
         }
