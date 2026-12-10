@@ -1120,7 +1120,8 @@ public:
         if (originals) warmOriginalPipelines(rtOn, shadowMap, options.rtReflections);
         glm::mat4 viewProjD3D = original::viewProjD3D(camera, aspect);
         VkDescriptorSet frameSet = origFrameSet_[frameIndex_];
-        std::optional<original::Reflection> reflection; // the planar reflection the reflecting draws sample this frame
+        // The planar reflection (water) and the monitor view (FrameOptions::monitorView) the reflecting draws sample this frame.
+        std::optional<original::Reflection> reflection, monitorView;
         if (originals) {
             // The fog curve (Fog) changed: the LUT again, staged after upload()'s (recorded with the next frame).
             if (const auto row = original::fogLutRow(options.fog); row != fogRow_) {
@@ -1191,8 +1192,8 @@ public:
             original::fillObject(ob, viewProjD3D, m.model, lights, opacityOf(d.mesh));
             original::fillWaves(ob, options.waterVolumes, m.center, m.radius);
             ob.irradiance = irradiance_.slot(d.mesh);
-            if (reflection && od.reflection) std::memcpy(ob.inst, reflection->rows, sizeof ob.inst);
-            if (reflection && od.monitor && options.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(ob, options.monitorView);
+            if (const auto& r = od.monitor ? monitorView : reflection; r && od.reflection) std::memcpy(ob.inst, r->rows, sizeof ob.inst);
+            if (monitorView && od.monitor && options.monitorView.mode == MonitorView::Mode::Mirror) original::fillMirror(ob, options.monitorView);
             vkCmdPushConstants(cmd, origLayout_, kPushStages, 0, sizeof ob, &ob);
             bindMesh(d.mesh);
             clipTo(d.mesh);
@@ -1220,30 +1221,32 @@ public:
                 vkCmdDraw(cmd, 3, 1, 0, 0);
             }
         };
-        // Planar reflection (original::reflection): the plane of the nearest drawn reflecting submesh, with the camera above
+        // Planar reflection (original::reflection): the plane of the nearest drawn water reflecting submesh, with the camera above
         // it; the scene except the water surfaces and the screen / reflection readers, seen from the mirrored camera, into
-        // reflColor_ (half size; a monitor view: monColor_, 75 %). Enhanced water draws its reflecting submeshes itself (waterDraw): no reader, no pass.
+        // reflColor_ (half size). Enhanced water draws its reflecting submeshes itself (waterDraw): no reader, no pass.
+        // A drawn monitor view reader (a cutscene mirror / camera monitor): the monitor view the same way into monColor_ (75 % of the
+        // screen, tru.exe 0x6D1AC0 CreateRenderTarget(75, 75)), in the same frame as the water's (the yacht cutscenes have both).
         float planeZ = 0, nearest = std::numeric_limits<float>::max();
-        bool monitor = false; // a monitor view reader is drawn: its view instead of the water's
+        bool monitor = false; // a monitor view reader is drawn
         for (const DrawRef& d : order_)
             if (const OrigDraw* od = origDraw(d); od && od->reflection && !(enhancedWater && waterDraw(d.mesh, d.sub))) {
                 const GpuMesh& m = meshes_[d.mesh];
-                monitor |= od->monitor && options.monitorView.mode != MonitorView::Mode::None;
+                if (od->monitor) {
+                    monitor |= options.monitorView.mode != MonitorView::Mode::None;
+                    continue;
+                }
                 if (const float dist = glm::distance(m.center, camera.position) - m.radius; dist < nearest) nearest = dist, planeZ = m.reflectZ;
             }
-        if (nearest < std::numeric_limits<float>::max() && (monitor || camera.position.z > planeZ)) {
-            // The monitor view has its own target, 75 % of the screen (tru.exe 0x6D1AC0 CreateRenderTarget(75, 75)). shortcut: it replaces the
-            // water's reflection for the frame (no unit with a mirror or monitor has reflecting water); draw both when one does.
-            reflection = monitor ? original::monitorReflection(camera, aspect, options.monitorView, false)
-                                 : original::reflection(camera, aspect, planeZ, false);
-            GpuImage &target = monitor ? monColor_ : reflColor_, &msTarget = monitor ? monMsColor_ : reflMsColor_, &depthTarget = monitor ? monDepth_ : reflDepth_;
-            const VkExtent2D size = monitor ? monitorExtent(extent_) : VkExtent2D{std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
+        auto reflectionPass = [&](const original::Reflection& refl, bool monitorPass) {
+            GpuImage &target = monitorPass ? monColor_ : reflColor_, &msTarget = monitorPass ? monMsColor_ : reflMsColor_,
+                     &depthTarget = monitorPass ? monDepth_ : reflDepth_;
+            const VkExtent2D size = monitorPass ? monitorExtent(extent_) : VkExtent2D{std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
             sm3::FrameBlock fb;
-            original::fillFrame(fb, reflection->camera, {int(size.width), int(size.height)}, options.time, environment_, false,
+            original::fillFrame(fb, refl.camera, {int(size.width), int(size.height)}, options.time, environment_, false,
                                 options.underwater, cookieIds_, options.fog, options.sky);
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
-            std::memcpy(reflFrameUbo_[frameIndex_].mapped, &fb, sizeof fb);
+            std::memcpy((monitorPass ? monFrameUbo_ : reflFrameUbo_)[frameIndex_].mapped, &fb, sizeof fb);
             std::vector<VkImageMemoryBarrier2> rb = {
                 imageBarrier(target.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kColorOut,
@@ -1277,25 +1280,25 @@ public:
             const VkRect2D hs{{0, 0}, size};
             vkCmdSetViewport(cmd, 0, 1, &hv);
             vkCmdSetScissor(cmd, 0, 1, &hs);
-            viewProjD3D = original::viewProjD3D(reflection->camera, aspect);
-            frameSet = reflFrameSet_[frameIndex_];
+            viewProjD3D = original::viewProjD3D(refl.camera, aspect);
+            frameSet = (monitorPass ? monFrameSet_ : reflFrameSet_)[frameIndex_];
             portalClips = false;
             ScenePush rp = push;
-            rp.viewProj = zRemap * reflection->camera.projection(aspect) * reflection->camera.view();
+            rp.viewProj = zRemap * refl.camera.projection(aspect) * refl.camera.view();
             rp.rt = 0;
             // Exterior terrain first, then a depth clear, as in the main pass (SubMesh::exterior).
             const size_t exterior = exteriorCount(meshes_, std::span<const DrawRef>(order_));
             const size_t skyAt = exteriorBlendStart(meshes_, std::span<const DrawRef>(order_), exterior, opacityOf);
-            if (!exterior) drawSky(reflection->camera, size, 3, false);
+            if (!exterior) drawSky(refl.camera, size, 3, false);
             for (const DrawRef& d : order_) {
                 const size_t i = size_t(&d - order_.data());
-                if (exterior && i == skyAt && skyAt < exterior) drawSky(reflection->camera, size, 1, true);
+                if (exterior && i == skyAt && skyAt < exterior) drawSky(refl.camera, size, 1, true);
                 if (exterior && i == exterior) {
                     VkClearAttachment clear{VK_IMAGE_ASPECT_DEPTH_BIT};
                     clear.clearValue.depthStencil = {1.0f, 0};
                     const VkClearRect rect{hs, 0, 1};
                     vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
-                    drawSky(reflection->camera, size, skyAt < exterior ? 2 : 3, true);
+                    drawSky(refl.camera, size, skyAt < exterior ? 2 : 3, true);
                 }
                 const GpuMesh& m = meshes_[d.mesh];
                 const scene::SubMesh& s = m.submeshes[d.sub];
@@ -1329,7 +1332,10 @@ public:
             frameSet = origFrameSet_[frameIndex_];
             portalClips = true;
             layout = Bound::None; // the frame set changes back
-        }
+        };
+        if (nearest < std::numeric_limits<float>::max() && camera.position.z > planeZ)
+            reflectionPass(*(reflection = original::reflection(camera, aspect, planeZ, false)), false);
+        if (monitor) reflectionPass(*(monitorView = original::monitorReflection(camera, aspect, options.monitorView, false)), true);
         gpuMark(cmd, 4);
         // Depth pre-pass (RT shadows / AO / GI, screen-space AO; prepassPipelines_): the exterior draws first with depth
         // writes, then the pre-pass renders the inside's opaque depth + normals in a pass of its own (prepassNormal_), the
@@ -2073,6 +2079,7 @@ public:
             vkDestroyDescriptorSetLayout(device_, std::exchange(splashSetLayout_, VK_NULL_HANDLE), nullptr);
             for (auto& b : origFrameUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
             for (auto& b : reflFrameUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
+            for (auto& b : monFrameUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
             for (auto& b : shadowUbo_) vkDestroyBuffer(device_, std::exchange(b, {}).buffer, nullptr);
             vkDestroyDescriptorPool(device_, std::exchange(origStaticPool_, VK_NULL_HANDLE), nullptr);
             vkDestroyPipelineLayout(device_, std::exchange(origLayout_, VK_NULL_HANDLE), nullptr);
@@ -4696,13 +4703,14 @@ private:
         batch.images.push_back({cookies_.image, {{cookies.rgba.data(), cookies.rgba.size(), uint32_t(cookies.width), uint32_t(cookies.height)}},
                                 uint32_t(cookies.layers)});
         flush(batch);
-        // Per frame in flight: the camera's frame block and the planar reflection camera's (reflFrame*).
-        VkDescriptorPoolSize ups{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * kFramesInFlight};
-        VkDescriptorPoolCreateInfo upci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 2 * kFramesInFlight, 1, &ups};
+        // Per frame in flight: the camera's frame block, the planar reflection camera's (reflFrame*) and the monitor view's (monFrame*).
+        VkDescriptorPoolSize ups{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3 * kFramesInFlight};
+        VkDescriptorPoolCreateInfo upci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 3 * kFramesInFlight, 1, &ups};
         VK_CHECK(vkCreateDescriptorPool(device_, &upci, nullptr, &origStaticPool_));
-        for (uint32_t i = 0; i < 2 * kFramesInFlight; ++i) {
-            Buffer& ubo = i < kFramesInFlight ? origFrameUbo_[i] : reflFrameUbo_[i - kFramesInFlight];
-            VkDescriptorSet& set = i < kFramesInFlight ? origFrameSet_[i] : reflFrameSet_[i - kFramesInFlight];
+        for (uint32_t i = 0; i < 3 * kFramesInFlight; ++i) {
+            const uint32_t k = i % kFramesInFlight, kind = i / kFramesInFlight;
+            Buffer& ubo = kind == 0 ? origFrameUbo_[k] : kind == 1 ? reflFrameUbo_[k] : monFrameUbo_[k];
+            VkDescriptorSet& set = kind == 0 ? origFrameSet_[k] : kind == 1 ? reflFrameSet_[k] : monFrameSet_[k];
             ubo = createBuffer(staticMemory_, sizeof(sm3::FrameBlock), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             VkDescriptorSetAllocateInfo fai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, origStaticPool_, 1, &origFrameLayout_};
@@ -6689,6 +6697,8 @@ private:
     std::array<VkDescriptorSet, kFramesInFlight> origFrameSet_{};
     std::array<Buffer, kFramesInFlight> reflFrameUbo_{}; // the planar reflection camera's frame block
     std::array<VkDescriptorSet, kFramesInFlight> reflFrameSet_{};
+    std::array<Buffer, kFramesInFlight> monFrameUbo_{}; // the monitor view camera's frame block
+    std::array<VkDescriptorSet, kFramesInFlight> monFrameSet_{};
     GpuImage attenuation_, blackCube_, cookies_; // cookies_: s12/s13 spot cookie array (original::cookieArray)
     std::vector<uint32_t> cookieIds_;            // its layers (upload)
     std::array<uint8_t, 256 * 4> fogRow_ = original::fogLutRow(nullptr); // the attenuation LUT's fog row as uploaded
