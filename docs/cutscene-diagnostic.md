@@ -148,4 +148,4 @@ Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pi
 | 8 effects | seabirds 9e1e4ba3 (particle birth animation, also play; bedroom goldens re-blessed c6b18352 for the fire). Open: 220 braziers, 160 flame walls, 030 ship smoke [U] |
 | 9 overlays | loading-screen text over a chapter's first cutscene and the camcorder viewfinder: drawing code not found [U] |
 | 10 monitor | laptop picture mirrored as stored 6a04bdee; photo was lighting (fixed with 6) |
-| 11 060 f600 | closed door between camera and Lara; same cause as frozen parrots (080, user report) and the stuck 220 statue: animated level objects not posed under streams — in progress |
+| 11 060 f600 | fixed: animated level objects (script objects, uber sections, plants: 0-100 per cutscene, incl. the 080 macaws) posed from the world each frame fdee7abe; door 1291 opened by its script d791d381; test `game_cine_world_pose`. Open: 080 bird fly-away behaviour (type 8425, play too); 220 fires need the statue raised earlier in play |
