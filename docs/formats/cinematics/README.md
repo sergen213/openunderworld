@@ -25,7 +25,7 @@ which say what ou-game does with it.
 | subtitles, subtitle_languages | subtitle entries of all languages in the English record, and the number of languages among them (TEXT.md §3) |
 | dof | any frame with camera flags bit 6 (0x4547D0 Cinematic_ApplyDofFilter) |
 | end_placement | every instance has the header tail (0x455D90 CinematicHandler_PlaceInstancesAtTails): `yes` / `partial` / `no` |
-| category | `engine-rendered stream` (drawn by the engine from the stream), plus `video screen (<object>)` when an actor is a call screen (`cine::videoSources`), `mirror object (co_cine160_mirror …)` and `co_mirror_rig plane (mirror role [U])`; movies `pre-rendered video (Bink …)` |
+| category | `engine-rendered stream` (drawn by the engine from the stream), plus per actor whose intro data has type 18 (0x6D1AC0 MonitorDrawable_CreateFromIntroData, CINEMATICS.md "Mirrors and monitors"): `video screen (camera monitor <intro> <object>, camera record <n>)` in camera mode, `mirror (rig <intro> <object>, surface <intro> <object>)` in mirror mode; movies `pre-rendered video (Bink …)` |
 
 ## actors.tsv: one row per stream instance
 
@@ -45,8 +45,9 @@ which say what ou-game does with it.
 
 - [O] 186_mex_calendar_mirror has no mirror object: its actors are 185_mex_calendar's five (light rig 6395, Lara, `co_wp_handgun`
   6392 / 6393, `co_recorder` 6397) plus `co_shadow_card` 6398. `co_cine160_mirror` appears only in 160_man_shot (intro 4125).
-  `co_mirror_rig` (skinned model 7102, an opaque textured 2571 × 1453 plane, material 4124) is an actor of 060_med_natla (1370),
-  160_man_shot (4124) and 270_shp_escape (1398); whether it is a mirror is [U].
+  `co_mirror_rig` (skinned model 7102, an opaque 2571 × 1453 plane tru.exe never draws) is the mirror-mode MonitorDrawable rig of
+  060_med_natla (1370, surface `co_test_tube` 1371), 160_man_shot (4124, surface `co_cine160_mirror` 4125) and 270_shp_escape
+  (1398, surface `co_test_tube` 1399); the camera-mode monitors are the `co_zip_laptop`s of 030 (1816) and 080 / 110 (3925).
 - [O] 15 streams have one language-independent sound record (`any`): 049, 052, 070, 091, 180, 210, 235, 242, 260, 275, 280, 290,
   310, 330, 343; all but 242 (9 subtitle entries), 310 (49) and 343 (8) carry no subtitles either.
 - [O] 049_med_kraken_death and 330_hel_thralls have no Lara instance; 091_tha_naga and 242_val_traps are Lara alone (1 instance,

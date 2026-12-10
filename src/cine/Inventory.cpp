@@ -3,7 +3,6 @@
 
 #include "anim/Anim.hpp"
 #include "cine/Cine.hpp"
-#include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
 
 #include <algorithm>
@@ -207,13 +206,24 @@ Inventory inventory(const fs::path& gameDir) {
                 inventoryTables.actors += "-\t-\t-\n";
         }
 
+        // Monitors among the actors, from their type-18 intro data (0x6D1AC0 MonitorDrawable_CreateFromIntroData; CINEMATICS.md "Mirrors and monitors"):
+        // camera mode shows a unit camera record on the actor's screen, mirror mode reflects the scene in the rig's plane onto the surface instance.
         std::string category = "engine-rendered stream";
-        for (const auto& o : objects)
-            if (!videoSources(o).empty()) category += "; video screen (" + o + ")";
-        // co_cine160_mirror: additive black card, the planar mirror of MonitorDrawable mode 1 (CINEMATICS.md "Video screens"); co_mirror_rig: an opaque
-        // textured 2571 x 1453 plane whose mirror role is not established. Neither is drawn as a mirror by ou-game.
-        if (objects.contains("co_cine160_mirror")) category += "; mirror object (co_cine160_mirror, not drawn as a mirror [U])";
-        if (objects.contains("co_mirror_rig")) category += "; co_mirror_rig plane (mirror role [U])";
+        for (const auto& in : h.instances) {
+            const auto& ui = intros[unit];
+            const auto i = std::ranges::find_if(ui, [&](const auto& x) { return x.uniqueId == in.intro; });
+            if (i == ui.end() || !i->monitor) continue;
+            const auto& m = *i->monitor;
+            const auto object = [&](int32_t intro) {
+                const auto x = std::ranges::find_if(ui, [&](const auto& y) { return y.uniqueId == intro; });
+                const auto n = x == ui.end() ? names.end() : names.find(x->objectId);
+                return std::to_string(intro) + (n == names.end() ? "" : " " + n->second);
+            };
+            if (m.mirrorMode)
+                category += "; mirror (rig " + object(m.mirrorRigIntro) + ", surface " + object(m.mirrorSurfaceIntro) + ")";
+            else
+                category += "; video screen (camera monitor " + object(in.intro) + ", camera record " + std::to_string(m.cameraRecord) + ")";
+        }
         std::set<int> subLangs;
         for (const auto& s : sum.subtitles) subLangs.insert(s.language);
         const uint32_t rate = readU32(*mul, 0), samples = readU32(*mul, 8); // MultiplexStream header (AUDIO.md §4.1), English record
