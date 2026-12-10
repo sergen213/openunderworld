@@ -557,3 +557,17 @@ on `int/batch13`; builds and gameplay tests on server1 (`openunderworld-work/s1.
   PillarJump21's unmerged commit 51e92af9 (loosened two let-go assertions) was NOT taken.
 - **Process notes:** all runs used direct `systemd-run` 8G scopes on the user's order (no Chicken Run queue); the sweep was split into three `kwin-ctest.sh` runs (about 10 min instead of 14+). Wine GPU sessions one at a time.
 
+
+## Batch 22 (2026-12-10): cutscenes — game loop, skip, sound, mirrors, inspector, original-vs-ours checks
+
+- **Slices (one agent each, reports `../openunderworld-work/<Name>-report.md`):**
+  - CineLoop22: the world ticks during a stream (60 Hz world ticks per 1/60 s of stream time); skip as tru.exe's script (Left Ctrl / B opens "SKIP CINEMATIC?" after 1 s, 0.4 s re-open clock, Space / A confirms, unskippable streams from the cinematic object's `+0x98` flag); Esc / Start pauses; 001's event 8 at frame 85 (Wine).
+  - CineAudio22: cutscenes duck sound categories through their scripts' `soundgroup` calls (0x587770 / 0x589880) instead of a bus mute; white level change (uigamedata 17) keeps world sound. Wine runtime category volumes in 001 and 030.
+  - CineMirror22: tru.exe's MonitorDrawable (intro data type 18): planar mirrors in 060 / 160 / 270 and the yacht laptops' camera view, both renderers, 75 % target; `cine::SoftView` / `ScreenVideo` removed.
+  - CineInspect22: F9 cutscene inspector (`--cine-inspect[-at]`) and `--cine-dump` per-frame JSON; off = byte-identical frames to 38502530 (Vulkan + OpenGL).
+  - CineValidate22: `ou-asset cine-inventory` -> `docs/formats/cinematics/` (53 streams, 5 movies, 469 actors); camera / FOV / bone 0-2 matrices and intro bindings compared with tru.exe under Wine (001, 030): three Player fixes (slerp snap 0x49D860, hold timing 0x453CE0, held frames skip the slerp 0x454A90).
+- **Baseline:** main 38502530 CPU ctest 0 failures (`../openunderworld-work/base22-failures.txt`).
+- **Fixed by the merge:** Inventory's video-screen category used the deleted `ScreenVideo` (now from type-18 intro data); `Player::activeCamera()` delegates to `activeCameraIndex()`, `restart()` clears the hold; docs/re/db regenerated.
+- **Checks on the merged tree (2a956997):** CPU ctest 1131/1131; GPU set (golden / render / Vk / Camera / selftest / replay, 194 tests) in three private compositors: all passed. `game_input_replay_smoke` (three ou-game at once) peaks at 7.1 GB in main too, so a 6 GB sweep cap OOM-kills it: rerun at 8 GB, passed.
+- **Not checked:** real key presses for skip / pause / inspector (logic covered by tests and `OU_CINE_SKIP_AT`); the 2 s sound fades during a stream were not measured after the merge; no Wine frames of the mirrors; prompt strip size / position by eye.
+- **Open [U]:** what sends 001's event 8 in tru.exe; enemies under `gamebase` 30 are frozen instead of puppeted; `soundgroup` fn 0 / 2 / 4; white fog look; mirror intro fields `+0x0E/+0x24/+0x32/+0x4C/+0x58`; instance channel 10.
