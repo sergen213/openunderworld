@@ -367,7 +367,8 @@ frame-boundary end), interpolation, camera basis and FOV, bone FK with a fix mat
 holding, origin, end of stream. Gated on `OU_GAME_DIR`: all 53 streams decode to a clean end (3253 subtitle entries on
 845 frames), 060_med_natla subtitles + camera continuity + a voice-line stream, the chapter-end bindings, Lara's bones
 against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation and their totals
-(`CineReal.InventoryMatchesTheDocs`).
+(`CineReal.InventoryMatchesTheDocs`), and our camera, FOV, bones and intro binding against tru.exe's own numbers
+captured under Wine (`CineReal.WineCapture*`, §8 "Runtime comparison").
 
 ## 8. Validation
 
@@ -385,20 +386,23 @@ against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation
 per call into a ring in a code cave: 0x455AFD (in 0x455910 UpdateCamera, after 0x49CE80: frame fields, origin and the
 stack matrices), 0x4550ED (in 0x454BD0 PoseInstance, after the bone loop: track record, instance, its first 6 bone
 matrices) and 0x455D49 (after 0x5EA1D0: vertical FOV argument, handler +0x7C, device aspect). `testdata` keeps every
-6th game frame (001) plus every held frame as `tests/data/cine/wine_<stream>.json`; `CineReal.WineCapture*` feed our
-`cine::Player` the same frame position and origin and compare:
+6th (001) / 100th (030) game frame plus every held frame as `tests/data/cine/wine_<stream>.json` (floats at 9 digits,
+exact); `CineReal.WineCapture*` feed our `cine::Player` the same frame position and origin and compare. Captured:
+001_pro_corridor 455 game frames (84 kept), 030_med_yacht 5 031 (89 kept, to frame position 2 497.7 of 2 514 frames),
+60 Hz fixed step, aspect 1.7778. Worst differences after the fixes below:
 
-| Compared (per captured game frame) | Exe source | Ours | Tolerance | 001_pro_corridor |
-|---|---|---|---|---|
-| Track intro id == bound instance's unique id (+0x58); Lara (−1) == player instance `*0xE7F094`; tracks == header instances | track record +0, +0x34 | `Header::instances` | exact | 7 / 7 bound |
-| Active camera channel | handler +0x6C | `header().cameras` (camera()'s pick) | exact | 2879 |
-| Camera transform M | 0x454A90 → stack | `Player::transform(c)` | 2e-4 per rotation element, 0.05 units | 3.9e-7, 0.0008 |
-| World = origin · M · Rx(−90°), and camera position / forward (+Y) / up (+Z) | 0x49B650 → stack | `origin * transform * Rx(−90°)`, `camera()` | same | same |
-| Horizontal FOV, vertical FOV for the device aspect | handler +0x7C, 0x5EA1D0 argument | `camera().horizontalFov`, `verticalFov(aspect)` | 1e-5 rad | 6e-8 |
-| Bones 0–2 of every actor (world · fix, world's translation) | `*(instance + 0x90)` | `Player::bones()` | 2e-4, 0.05 units | 1 764 matrices: 6e-7, 0.004 |
+| Compared (per kept game frame) | Exe source | Ours | Tolerance | 001_pro_corridor | 030_med_yacht |
+|---|---|---|---|---|---|
+| Track intro id == bound instance's unique id (+0x58); Lara (−1) == player instance `*0xE7F094`; tracks == header instances | track record +0, +0x34 | `Header::instances` | exact | 7 / 7 bound | 11 / 11 bound |
+| Active camera channel | handler +0x6C | `header().cameras` (camera()'s pick) | exact | 2879 | 5313 |
+| Camera transform M | 0x454A90 → stack | `Player::transform(c)` | 2e-4 per rotation element, 0.05 units | 3.6e-7, 0 | 4.8e-7, 0 |
+| World = origin · M · Rx(−90°), and camera position / forward (+Y) / up (+Z) | 0x49B650 → stack | `origin * transform * Rx(−90°)`, `camera()` | same | same | same |
+| Horizontal FOV, vertical FOV for the device aspect | handler +0x7C, 0x5EA1D0 argument | `camera().horizontalFov`, `verticalFov(aspect)` | 1e-5 rad | 6e-8 | 6e-8 |
+| Bones 0–2 of every actor (world · fix, world's translation) | `*(instance + 0x90)` | `Player::bones()` | 2e-4, 0.05 units | 1 764 matrices: 7.2e-7, 0.002 | 2 581: 6e-7, 0.031 (z ≈ 1.9e5: 2 float steps) |
 
-Two exe behaviours the comparison found and `cine::Player` now copies (before: camera rotation off by up to 5.2e-4 per
-element on 4 of 73 frames; every actor wrong at frame position 0.64):
+Three exe behaviours the comparison found and `cine::Player` now copies (before: camera rotation off by up to 5.2e-4 per
+element on 4 of 73 frames of 001; every actor wrong at 001's frame position 0.64; 030 actor bones off by up to 7.2e-4 /
+0.35 units on held frames):
 
 - [O static + runtime] **Slerp snap.** 0x453F80 CinePlayer_SlerpRotation → 0x49D860 (cdc quaternion slerp): the dot product
   is summed in float as SSE does (x + (y + (z + w))); exactly 1.0f returns the second quaternion unchanged, ≥ 0.99999
@@ -409,11 +413,15 @@ element on 4 of 73 frames; every actor wrong at frame position 0.64):
 - [O static + runtime] **Hold timing.** 0x457100 DecodeFrames sets the hold byte +0xDC (0x453CE0: round-toward-zero of
   channel `+0x6C + 10`, bit 0) only when it decodes frames, with +0x6C still the camera UpdateCamera picked on the
   previous update; the constructor 0x4542F0 zeroes +0x6C, so the first decode tests channel 10 whatever it is. In
-  001_pro_corridor channel 10 (an instance channel of intro 4488) is 1: the exe holds frame 0 for camera and actors until
-  frame 2 is decoded. The camera's own cut flags hold the frame before each cut (frames 69, 116, …) as before.
+  001_pro_corridor (channel 10 = an instance channel of intro 4488) and 030_med_yacht it is 1: the exe holds frame 0 for
+  camera and actors until frame 2 is decoded. The camera's own cut flags hold the frame before each cut as before.
+- [O static + runtime] **Held frames skip the slerp.** 0x454A90 CinePlayer_BuildTransform: with +0xDC set it builds the
+  matrix straight from the previous frame's values (rotation by 0x49DD70 from the Euler angles, scale 0x49BAC0,
+  translation copied); only without it does it call 0x454970 (lerp / 0x453F80 slerp), so a held frame never snaps.
 
 Instance +0x20 is set from bone 0's translation only after the pose hook (0x455104), so it is not compared. Not compared
-yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events.
+yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events, any stream
+reached by a level's own trigger rather than New Game / `goto`.
 
 ## 9. Tools
 

@@ -754,11 +754,11 @@ TEST(CineReal, InventoryMatchesTheDocs) {
 
 namespace {
 
-// Tolerances: positions are ~1e4 units, where float32 steps are ~1e-3, and the matrix products run in a different order: 0.05 units. Rotation elements:
+// Tolerances: positions are 1e4..2e5 units (030_med_yacht at z ~1.9e5, float32 step 0.016) and the products run in another order: 0.05 units. Rotation elements:
 // 2e-4 (0.01 degree), under the ~5e-4 per-frame step the exe's slerp snap (0x49D860, Cine.cpp slerp()) makes, so a missing snap fails.
 constexpr float kPositionTolerance = 0.05f, kRotationTolerance = 2e-4f, kFovTolerance = 1e-5f;
 
-const char* const kWineCaptures[] = {"001_pro_corridor"};
+const char* const kWineCaptures[] = {"001_pro_corridor", "030_med_yacht"};
 
 nlohmann::json wineCapture(const std::string& stream) {
     std::ifstream f(std::string(OU_SOURCE_DIR "/tests/data/cine/wine_") + stream + ".json");

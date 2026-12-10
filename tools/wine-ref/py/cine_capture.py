@@ -206,7 +206,7 @@ def testdata(reduced_path, stream, out_path, every, from_seq, commands):
         if r['seq'] >= from_seq:
             frames.setdefault(r['gameFrame'], []).append(r)
     out, n = [], 0
-    rnd = lambda v: [float('%.7g' % x) for x in v]
+    rnd = lambda v: [float('%.9g' % x) for x in v]  # 9 digits round-trip a float exactly
     for game_frame in sorted(frames):
         rs = frames[game_frame]
         cam = next((r for r in rs if r['kind'] == 'camera'), None)

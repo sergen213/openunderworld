@@ -258,7 +258,12 @@ uint32_t Player::activeCamera() const { // 0x455910 CinematicHandlerImpl::Update
 
 float Player::value(uint32_t c) const { return prev_[c] + (cur_[c] - prev_[c]) * frac_; }
 
-glm::quat Player::rotation(uint32_t c) const { return slerp(euler(prev_, c), euler(cur_, c), frac_); }
+glm::quat Player::rotation(uint32_t c) const {
+    // 0x454A90 CinePlayer_BuildTransform: while held, the previous frame's Euler angles as they are (0x49DD70), no slerp and so no snap [O runtime:
+    // 030_med_yacht's held frames]; else 0x454970 with 0x453F80's slerp.
+    if (hold_ && !finished_) return euler(prev_, c);
+    return slerp(euler(prev_, c), euler(cur_, c), frac_);
+}
 
 glm::mat4 Player::transform(uint32_t c) const { // 0x454970 CinePlayer_BuildTransformLerp: scale columns of R(q), translation in row 3
     glm::mat4 m = glm::mat4_cast(rotation(c + 3));

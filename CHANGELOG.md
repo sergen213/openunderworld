@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Cutscene camera and character movement now matches the original game's own numbers, compared frame by frame in two cutscenes (the opening corridor and the yacht scene). Three small differences are fixed: very slow camera or body turns now step the way the original's do instead of gliding (under 0.03 degrees a frame), the first moment of a cutscene and every held shot before a cut now show the same pose as the original.
 - Cutscene inventory: `ou-asset cine-inventory <game folder>` lists all 53 cutscenes and the 5 movies (what starts each one, length, voice languages, cuts, actors and the model the game draws for each). The tables are in docs/formats/cinematics/ and a test keeps them in step with the game data.
 
 ## [0.70.1] - 2026-12-09
