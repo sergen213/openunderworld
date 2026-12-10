@@ -100,12 +100,17 @@ void irradianceState(const float sh[9][3], float out[7][4]);
 class IrradianceSlots {
 public:
     void reset() { cache_.clear(); } // the scene (environment, mesh indices) changed
-    // `M`: .center (world) and .irradiance (bool: reads c70-c76). Call once per frame before fill() / slot().
+    // `M`: .center (world), .irradiance (bool: reads c70-c76) and .lightMask (scene::MeshData::lightMask). Call once per frame before fill() / slot().
+    // Cutscene actors (a receiver mask of their own, instance ch2; every level and play mesh has 1) take their states first: tru.exe gives every
+    // drawn entity its own state, ours holds kIrradianceSlots - 1 and a mesh placed once the table is full stays on slot 0 (ambient only). The
+    // actors, added after the level, lost their probe light that way in 080_tha_yacht and 220_mex_exit (161 and 399+ states). Play is unchanged:
+    // shortcut: 15 of the 38 self-test levels overflow too (level meshes only); a bigger table or per-entity states would give them theirs.
     template <class M>
     void assign(const scene::Environment& env, const std::vector<M>& meshes) {
         begin(meshes.size());
-        for (size_t i = 0; i < meshes.size(); ++i)
-            if (meshes[i].irradiance) slot_[i] = place(env, i, meshes[i].center);
+        for (const bool actors : {true, false})
+            for (size_t i = 0; i < meshes.size(); ++i)
+                if (meshes[i].irradiance && (meshes[i].lightMask != 1) == actors) slot_[i] = place(env, i, meshes[i].center);
     }
     // Slots 1..: after fillFrame (which writes slot 0). `scale`: rgb factor of every state (Sky::probes); null = 1.
     void fill(sm3::FrameBlock& f, const float* scale = nullptr) const;

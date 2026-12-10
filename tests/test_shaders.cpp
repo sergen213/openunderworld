@@ -1034,3 +1034,29 @@ TEST(WaterField, StepperScrollsRestartsAndPacks) {
     o.water = ou::render::WaterQuality::Original;
     EXPECT_FALSE(st.frame(o, *kicks, *frame)) << "Original water draws no field";
 }
+
+// IrradianceSlots holds kIrradianceSlots - 1 probe states a frame; a mesh placed once it is full stays on slot 0 (the ambient alone). Cutscene actors
+// (receiver mask = instance ch2, not the level's 1) are placed first, so they keep their probe light though they are uploaded after the level:
+// 080_tha_yacht needs 161 states, 220_mex_exit 399 or more, and up to 0.71 their actors were drawn with the ambient only (CINEMATICS.md "Cutscene lighting").
+TEST(OriginalShading, CutsceneActorsKeepTheirProbeStateInAFullTable) {
+    ou::scene::Environment env;
+    env.irradiance.regions.resize(1);
+    struct Mesh {
+        glm::vec3 center;
+        bool irradiance = true;
+        uint32_t lightMask = 1;
+    };
+    std::vector<Mesh> meshes;
+    for (int i = 0; i < 200; ++i) { // 200 distinct states: one probe per mesh, 1000 units apart
+        auto& p = env.irradiance.probes.emplace_back();
+        p.pos[0] = 1000.0f * float(i);
+        p.sh[0][0] = p.sh[0][1] = p.sh[0][2] = 0.001f * float(i + 1);
+        meshes.push_back({glm::vec3(1000.0f * float(i), 0.0f, 0.0f)});
+    }
+    meshes.back().lightMask = 16;
+    ou::render::original::IrradianceSlots slots;
+    slots.assign(env, meshes);
+    EXPECT_NE(slots.slot(0), 0u);
+    EXPECT_NE(slots.slot(meshes.size() - 1), 0u) << "the actor keeps its state";
+    EXPECT_EQ(slots.slot(meshes.size() - 2), 0u) << "the table is full for the last level meshes";
+}

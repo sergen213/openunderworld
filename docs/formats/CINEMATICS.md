@@ -731,6 +731,18 @@ differences were in what lights the actors.
   so a rig light is a shadow light only with ch7 set: 220_mex_exit lights 0 and 1 (key and orange back light), lights 2–5 plain. Up to 0.71 ours
   took the template flag alone: all 6 were shadow lights and an actor kept the first 3, losing the cool fill lights. Ours: `cine::poseLight`
   sets `shadow = template +0x144C && ch7 != 0`. Test `CineReal.RigShadowLightsFollowChannel7`.
+- **Probe states for the actors** [O ours]: tru.exe samples the probes for every drawn entity (0x55F530 SceneEntity_SampleIrradiance) and has no
+  table; ours keeps the distinct states of a frame in `original::IrradianceSlots` (`sm3::kIrradianceSlots` - 1 = 127), and a mesh placed once it is
+  full falls back to slot 0 (the ambient alone). The cutscene scene appends the actors after the level, so in 080_tha_yacht (161 states) and
+  220_mex_exit (399 or more) every actor mesh got the ambient only (48 760 and 335 276 placements lost over the streams; 030 / 060 / 160 / 260 never
+  fill the table). Wine 220 frame 106: the actors' L00 is about (0.236, 0.263, 0.276). Ours: `IrradianceSlots::assign` places the meshes with a
+  receiver mask other than the level's 1 (the actors, instance ch2) first. Play never has such a mesh, so it is unchanged, though 15 of the 38
+  self-test levels also fill the table (l2_*, l4_ballcourt, l4_temple, l5_valaskjalf*, l5_valgrind, l7_helheim02/03; level meshes only) [open].
+  Test `OriginalShading.CutsceneActorsKeepTheirProbeStateInAFullTable`.
+- **Not done: spot shadow maps** (0x50C420 PCRenderLight_RenderSpotShadowMap): rig lights with ch7 set are shadow casters, and the Original preset
+  draws no light shadow maps (LIGHTING.md), so they light what tru.exe shadows. Seen in 220_mex_exit (the orange back light, light 1, on Lara's hair
+  and the bike) and 030_med_yacht (the photo, lit by light 2, intensity 2.15: Wine frame 1107 luminance 25, ours 91; 22 with the Enhanced RT light
+  shadows, SSIM 0.458 -> 0.902). The Enhanced preset's RT light shadows (`--rt-lights on`) already give the original's look.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
