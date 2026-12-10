@@ -150,7 +150,7 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
 | 8 (i) | intensity → PCRenderLight 0x20 (`+0xB0`) |
 | 3, 9 (i) | SceneLight 0x54 (0x574320 cdc::SceneLight::SetSpotAngles) `(ch3, ch3 + ch9)` → PCRenderLight 0x34 (0x50A280 cdc::PCRenderLight::SetSpotAngles): inner / outer cone, full angles (0.35–2.44 / 0.08–0.79 rad) |
 | 6 (p) | `round | 0x83000000` → SceneLight `+0x14` receiverMask_14 (vfunc 0x6C): receiver mask (16 / 17 / 32) |
-| 7 (p) | `round | 0x83000000` → SceneLight `+0x18` shadowMask_18 (0x74); `ch7 != 0` → SceneLight 0x58 → PCRenderLight `+0xC5` bit 2 [U: shadow mask] |
+| 7 (p) | `round | 0x83000000` → SceneLight `+0x18` shadowMask_18 (0x74); `ch7 != 0` → SceneLight 0x58 → PCRenderLight `+0xC5` bit 2 (0x50A3A0 SetCastsShadows: a shadow light, "Cutscene lighting") |
 | 4 | not read |
 
 - Template [O]: `globalaniminfo.drm` ObjectBase `+0xC8` data (0x4533A0 cdc::CinematicHandlerImpl::Init keeps it at handler `+0x10C` lightTemplate): `+0x14` lightDtpIds 20 light DTP
@@ -167,7 +167,8 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
   0x55FB60 RenderEntity_SetupLights: entity `+0xE4` lightReceiverMask; terrain 0x56ABF0 Terrain_BuildLeafLightMasks: cell terrain data `+0x08` lightMask, 1 in l3_main_bedroom); unit lights carry
   0x8300000F. Ours (original shaders, `original::lightSet`): `scene::Light::mask` = the rig light's ch6 mask, the
   cinematic actors' meshes take instance ch2 as `MeshData::lightMask`, every other mesh 1 [I: level objects as the
-  bedroom terrain] and unit lights all bits, so a rig light with ch6 16 lights the actors only, 17 also the level.
+  bedroom terrain], so a rig light with ch6 16 lights the actors only, 17 also the level. Unit lights test their record mask
+  against the actors' receivers only ("Cutscene lighting" below).
   Not applied by the generic shading or the RT light shadows.
 
 ### Cameras (16 channels)
@@ -280,7 +281,7 @@ player intro).
   (a meshless proxy that owns none is skipped: 1385 in 270, 8954 in 290).
   The `cinstream\*.drm` files hold no GenericFXObject (`fx::parseObjectFx` finds none in all 53); their birth records
   that are disabled (info 0x2005, e.g. all 10 of co_fx_hel_saved) are started by nothing we run [U].
-- Not done: events / vars (no retail stream has events; vars only on the light rigs).
+- Not done: events (no retail stream has events). Vars (only on the light rigs) drive the light probes ("Cutscene lighting" below).
 - Sweep 2026-11-06 (`../openunderworld-work/cinesweep`, `run.sh`: Vulkan, invisible KWin, `--render-hz 30
   --cine-shots 6`, contact sheets `sheets/*.png`): all 53 play to their last frame. Triggers (test
   `CineReal.EveryStreamPlaysWithItsActors` prints them): 52 streams have a `cinematic_object` intro; 310_hel_saved has
@@ -743,6 +744,50 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   `cine::recordMirrorsPicture` tells the handedness; `cine::mirrorPictureU` flips u on the screen submeshes (copying vertices the frame
   shares). The laptop shader's scrolling noise reads the same u and is mirrored too [I: not visible]. Tests
   `CineReal.LaptopCameraRecordsMirrorThePicture`, `Cine.MonitorPictureMirrorsOnlyTheScreen`.
+
+### Cutscene lighting (CineLight23)
+
+Compared with tru.exe under Wine (own detours after 0x55FDF2 SetLights and 0x55FE93 SampleIrradiance; 080_tha_yacht frames 450 / 800 /
+1000, 220_mex_exit 106 / 355) and against the 30 reference frames of "Frame captures" (SSIM per frame in `../openunderworld-work/CineLight23-report.md`).
+Ambient (0xDBA290), fog (near 0xDB6A54, far 0xDB73E0, colour 0xDBC690), the colour ramps and 0xDBA300 match ours exactly [O]; the
+differences were in what lights the actors.
+
+- **Light probes x the rig's vars** [O]: 0x454BD0 PoseInstance hands every var channel, interpolated as the bones (held: the frame's
+  value), to `g_CineVarChannelCallback` 0x773190, which stores vars 0–2 at 0xFAE690 (index > 2 ignored). 0x773BF0 ColourRamp_Update
+  copies 0xFAE690 to 0xAD7CB0 (0x529D10 ColourRamp_SetGlobalColor) while a cinematic handler plays, else (1, 1, 1); 0x52ABF0
+  Irradiance_ApplyRegionTintScaleOffset multiplies every sampled probe by it. Wine: 0xAD7CB0 = 0xFAE690 = (0.2730, 0.2740, 0.2721) in
+  080 (frames 450–1000), (1, 1, 1) in 220. Rig vars: 080 0.273, 030 0.216, 160 0.26 (0 on frames 364–736), 260 0.26, 060 / 220 1;
+  091, 242, 310 have none (the exe keeps the last value [U]; ours 1). Up to 0.71 ours ignored vars (probes at full strength). Ours:
+  `cine::Player::probeColour` (vars 0–2 of the instances in header order, the last writer wins, 1 where none) multiplies
+  `render::Sky::probes` for the frame (on top of the time of day's scale). Test `CineReal.ProbeColourMatchesTheExe`.
+- **Unit lights miss the actors** [O]: 0x55FB60 RenderEntity_SetupLights adds a light to an entity only when `entity +0xE4 & light +0x2CC`
+  (`test [esi+0xE4], ecx` at 0x55FD6A); the unit light's mask comes from its record, one byte per bit (0x5C6530 Light_ApplyRecordOverrides:
+  +0x97/+0x96/+0x95/+0x94 bits 0–3, +0x9C..+0x9F bits 4–7, +0xA0..+0xA3 bits 8–11, +0x98..+0x9B bits 12–15, +0x8C/+0x8D/+0x8E 0x1000000 /
+  0x2000000 / 0x80000000). 080's and 030's unit lights carry 0x8300000F (030 also 0x8100000F, 0x83000005, 0x01000008): none has bit 0x10, the
+  receiver of Lara and most actors (instance ch2). Wine 080 frame 450: every receiver-0x10 entity gets exactly the 5 rig lights with mask 0x10,
+  the receiver-0x20 one only rig light #3. Up to 0.71 unit lights had every bit, so the level's lamps lit the actors too (080 Lara and the deck
+  much brighter). Ours: `scene::Light::recordMask` (formats::parseUnit); a cutscene sets each unit light's mask to `recordMask | ~actorBits`
+  (actorBits = the actors' receiver bits except bit 0), so actors are tested as tru.exe does and the level meshes (receiver 1, their own masks not
+  decoded) and play keep every unit light. Test `CineReal.UnitLightMasksMissTheActors`.
+- **Shadow lights of the rig** [O static, Wine slot choice not read]: 0x504CC0 PCRenderLight_BuildSpecialLightSet keeps at most 3 "special"
+  lights (cookie spots and shadow casters) and 3 plain ones per object; a shadow caster is 0x50A080 PCRenderLight::CastsShadows = `+0xC5` bit 2
+  AND resource `+0x1878` (= DTP +0x144C, the DTP sitting at resource +0x42C). Bit 2 is 1 from the constructor (0x50B120) and set by 0x50A3A0
+  (SetCastsShadows; named deleting_dtor in the export), which the rig's SceneLight 0x58 calls with `ch7 != 0`. Every rig template has +0x144C,
+  so a rig light is a shadow light only with ch7 set: 220_mex_exit lights 0 and 1 (key and orange back light), lights 2–5 plain. Up to 0.71 ours
+  took the template flag alone: all 6 were shadow lights and an actor kept the first 3, losing the cool fill lights. Ours: `cine::poseLight`
+  sets `shadow = template +0x144C && ch7 != 0`. Test `CineReal.RigShadowLightsFollowChannel7`.
+- **Probe states for the actors** [O ours]: tru.exe samples the probes for every drawn entity (0x55F530 SceneEntity_SampleIrradiance) and has no
+  table; ours keeps the distinct states of a frame in `original::IrradianceSlots` (`sm3::kIrradianceSlots` - 1 = 127), and a mesh placed once it is
+  full falls back to slot 0 (the ambient alone). The cutscene scene appends the actors after the level, so in 080_tha_yacht (161 states) and
+  220_mex_exit (399 or more) every actor mesh got the ambient only (48 760 and 335 276 placements lost over the streams; 030 / 060 / 160 / 260 never
+  fill the table). Wine 220 frame 106: the actors' L00 is about (0.236, 0.263, 0.276). Ours: `IrradianceSlots::assign` places the meshes with a
+  receiver mask other than the level's 1 (the actors, instance ch2) first. Play never has such a mesh, so it is unchanged, though 15 of the 38
+  self-test levels also fill the table (l2_*, l4_ballcourt, l4_temple, l5_valaskjalf*, l5_valgrind, l7_helheim02/03; level meshes only) [open].
+  Test `OriginalShading.CutsceneActorsKeepTheirProbeStateInAFullTable`.
+- **Not done: spot shadow maps** (0x50C420 PCRenderLight_RenderSpotShadowMap): rig lights with ch7 set are shadow casters, and the Original preset
+  draws no light shadow maps (LIGHTING.md), so they light what tru.exe shadows. Seen in 220_mex_exit (the orange back light, light 1, on Lara's hair
+  and the bike) and 030_med_yacht (the photo, lit by light 2, intensity 2.15: Wine frame 1107 luminance 25, ours 91; 22 with the Enhanced RT light
+  shadows, SSIM 0.458 -> 0.902). The Enhanced preset's RT light shadows (`--rt-lights on`) already give the original's look.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

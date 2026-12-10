@@ -152,20 +152,6 @@ scene::Light defaultCineLight() {
     return l;
 }
 
-// The scene light of a posed cinematic light: the template's radius, falloff, flicker and shadow flag, the channels'
-// type, colour x intensity and cone; off = dark and far away (the slot stays reserved).
-void poseLight(scene::Light& l, const cine::LightPose& p) {
-    l.type = p.type == 1 ? 1 : 0;
-    for (int i = 0; i < 3; ++i) {
-        l.position[i] = p.on ? p.matrix[3][i] : 1e9f;
-        l.color[i] = p.on ? p.colour[i] * p.intensity : 0.0f;
-    }
-    const glm::vec3 dir = glm::normalize(glm::vec3(p.matrix[2]));
-    for (int i = 0; i < 3; ++i) l.direction[i] = dir[i];
-    l.coneInner = p.coneInner, l.coneOuter = p.coneOuter;
-    l.mask = p.mask; // reaches the receivers (MeshData::lightMask) it shares a bit with
-}
-
 // Where a segment from `a` to `b` crosses triangle (p0, p1, p2): the fraction along it, nullopt when it misses (Moller-Trumbore, both sides).
 std::optional<float> segmentTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 p0, glm::vec3 p1, glm::vec3 p2) {
     const glm::vec3 d = b - a, e1 = p1 - p0, e2 = p2 - p0, h = glm::cross(d, e2);
@@ -396,8 +382,21 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             s.position[0] = s.position[1] = s.position[2] = 1e9f, s.color[0] = s.color[1] = s.color[2] = 0;
         }
     }
-    if (sc.environment.valid) sc.environment.lights.insert(sc.environment.lights.begin(), lights.begin(), lights.end());
-    else lights.clear();
+    if (sc.environment.valid) {
+        sc.environment.lights.insert(sc.environment.lights.begin(), lights.begin(), lights.end());
+        // The unit lights reach the actors through their record mask (scene::Light::recordMask, 0x8300000F in most units): tru.exe tests it against
+        // the entity's receiver mask, instance ch2 for actors (0x55FB60, `test [esi+0xE4], ecx` at 0x55FD6A), so no unit light without bit 0x10
+        // lights an actor with receiver 16 (Wine 080_tha_yacht frame 450: the actors get the 5 rig lights only). Play's light masks stay all bits:
+        // the bits the actors receive on (bit 0 excepted, the level meshes' receiver) are tested, every other bit passes.
+        uint32_t actorBits = 0;
+        for (const auto& a : actors)
+            for (const size_t i : a.meshes) actorBits |= sc.meshes[i].lightMask;
+        actorBits &= ~1u;
+        for (size_t k = lights.size(); k < sc.environment.lights.size(); ++k)
+            sc.environment.lights[k].mask = sc.environment.lights[k].recordMask | ~actorBits;
+    } else {
+        lights.clear();
+    }
 
     // Chain cloth per actor, simulated on the stream's pose: Lara's hair as in play (World::updatePose), every other actor's from its object
     // (cine::actorCloth: amanda's, Natla's and the doppelganger's hair, Amelia's dress, ...).
@@ -685,7 +684,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
-                for (size_t k = 0; k < lp.size(); ++k) poseLight(posedLights[a.firstLight + k], lp[k]);
+                for (size_t k = 0; k < lp.size(); ++k) cine::poseLight(posedLights[a.firstLight + k], lights[a.firstLight + k].shadow, lp[k]);
             }
             if (a.fx) { // its emitters (started at the intro) ride on bone 0; ribbons / bolts on its segments
                 const glm::vec3 at(bones[0][3]);
@@ -840,6 +839,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         fo.unitClips = clips;
         fo.dynamicLights = posedLights;
+        // The light probes x the rig's var colour (cine::Player::probeColour; 0.27 in 080_tha_yacht), on top of the time of day's scale.
+        render::Sky probeSky = fo.sky ? *fo.sky : render::Sky{};
+        if (const glm::vec3 probe = player.probeColour(); probe != glm::vec3(1.0f)) {
+            for (int c = 0; c < 3; ++c) probeSky.probes[c] *= probe[c];
+            fo.sky = &probeSky;
+        }
         fo.screenFilter = screenFilter;
         // The mirror / monitor while in view (tru.exe renders one in the frames its owner is drawn, 0x6D1A70; ours does not need
         // corebase 33's off-screen camera monitor: the picture is drawn again whenever the screen is in view).

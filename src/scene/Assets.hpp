@@ -135,8 +135,11 @@ struct Light {
     std::vector<uint8_t> falloff; // 256 AttenuationSampler texels (R) over d / radius: DTP +0x1C floats x 255, last 0
     float flickerRate = 0;     // DTP +0x420 cycles per second when DTP +0x41C flickerFlag is set, else 0 (steady)
     // Light mask (SceneLight +0x154): the light reaches receivers with (mask & MeshData::lightMask) != 0 (tru.exe
-    // 0x55FB60 RenderEntity_SetupLights entities, 0x56ABF0 Terrain_BuildLeafLightMasks terrain). Unit lights: all (their 0x8300000F is not applied); cinematic rigs: ch6.
+    // 0x55FB60 RenderEntity_SetupLights entities, 0x56ABF0 Terrain_BuildLeafLightMasks terrain). Unit lights: all in play (their recordMask is applied
+    // to cutscene actors only, app/game/Cinematic.cpp: the level objects' own receiver masks are not decoded); cinematic rigs: ch6.
     uint32_t mask = ~0u;
+    // Unit lights: the record's light mask (0x5C6530 Light_ApplyRecordOverrides from bytes +0x8C..+0xA3, 0x8300000F in most units); ~0 otherwise.
+    uint32_t recordMask = ~0u;
     std::vector<float> flicker;  // DTP +0x424 flickerCurve: 256 intensity multipliers over one period
     // Spot cookie (DTP +0x824 cookieEnabled flag, +0x828 cookieTexture texture; LEVELS.md "Lights"): projected texture id (0 = none), scale
     // (+0x82C cookieScale), rotation deg/s (+0x830 cookieRotation), uv scroll per second (+0x834 cookieScrollU / +0x838 cookieScrollV).

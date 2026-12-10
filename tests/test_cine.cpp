@@ -1263,3 +1263,73 @@ TEST(Cine, MonitorPictureMirrorsOnlyTheScreen) {
     EXPECT_FLOAT_EQ(m.vertices[3].uv[0], 0.5f);
     EXPECT_EQ(m.key, 0u);
 }
+
+// The cutscene light-probe colour (Player::probeColour, CINEMATICS.md "Cutscene light probes"): the light rig's var channels 0-2, which tru.exe
+// writes to 0xAD7CB0 (0x773190 -> 0xFAE690 -> 0x773BF0) and multiplies every sampled probe by. Read under Wine (CineLight23): 080_tha_yacht
+// frames 450, 800 and 1000 hold 0.2730 0.2740 0.2721, 220_mex_exit frames 106 and 355 hold 1. Up to 0.71 cutscenes left the probes at full strength.
+TEST(CineReal, ProbeColourMatchesTheExe) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    cine::Player yacht(stream(bf, "080_tha_yacht"));
+    for (const double frame : {450.0, 800.0, 1000.0}) {
+        yacht.seek(frame);
+        const glm::vec3 c = yacht.probeColour();
+        EXPECT_NEAR(c.r, 0.2730f, 5e-4f) << frame;
+        EXPECT_NEAR(c.g, 0.2740f, 5e-4f) << frame;
+        EXPECT_NEAR(c.b, 0.2721f, 5e-4f) << frame;
+    }
+    cine::Player ending(stream(bf, "220_mex_exit"));
+    for (const double frame : {106.0, 355.0}) {
+        ending.seek(frame);
+        EXPECT_EQ(ending.probeColour(), glm::vec3(1.0f)) << frame;
+    }
+}
+
+// Unit lights reach cutscene actors through their record mask (scene::Light::recordMask, 0x5C6530 Light_ApplyRecordOverrides; CINEMATICS.md
+// "Cutscene lighting"). Under Wine (CineLight23) the actors of 080_tha_yacht frame 450 (receiver mask = instance ch2 = 16) get the 5 rig lights and
+// no unit light: the unit's lights carry 0x8300000F. Up to 0.71 unit lights had every bit and lit the actors too.
+TEST(CineReal, UnitLightMasksMissTheActors) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    for (const char* n : {"080_tha_yacht", "030_med_yacht"}) {
+        cine::Player p(stream(bf, n));
+        p.seek(0);
+        std::string unit = p.header().unitName;
+        for (auto& ch : unit) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        const auto lights = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\" + unit + ".drm"))).environment.lights;
+        ASSERT_FALSE(lights.empty()) << n;
+        const auto lara = std::find_if(p.header().instances.begin(), p.header().instances.end(), [](const auto& in) { return in.intro == -1; });
+        ASSERT_NE(lara, p.header().instances.end()) << n;
+        const uint32_t receiver = uint32_t(std::lround(p.raw(lara->channel + 2)));
+        EXPECT_EQ(receiver, 16u) << n;
+        int standard = 0;
+        for (const auto& l : lights) {
+            EXPECT_EQ(l.recordMask & receiver, 0u) << n << " light mask " << std::hex << l.recordMask;
+            standard += l.recordMask == 0x8300000Fu;
+        }
+        if (std::string(n) == "080_tha_yacht") EXPECT_EQ(standard, int(lights.size()));
+        else EXPECT_GT(standard, int(lights.size()) / 2) << n;
+    }
+}
+
+// A posed rig light is a shadow light (light-set slots 0-2, at most 3) only with ch7 set (cine::poseLight; 0x50A080 CastsShadows = +0xC5 bit 2, set
+// through 0x50A3A0 from ch7, AND the template DTP's +0x144C). 220_mex_exit frame 106: lights 0 and 1 have ch7 = 1, lights 2-5 are plain. Up to 0.71
+// all 6 counted as shadow lights (the template has +0x144C), so the actors kept 3 and lost the cool fill lights 3-5.
+TEST(CineReal, RigShadowLightsFollowChannel7) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    cine::Player p(stream(bf, "220_mex_exit"));
+    p.seek(106);
+    const scene::Skeleton one{{scene::Bone{}}, 0, {}};
+    std::vector<bool> shadow, plainTemplate;
+    for (const auto& in : p.header().instances)
+        for (const auto& pose : p.lights(in, p.bones(in, one))) {
+            scene::Light l;
+            cine::poseLight(l, true, pose);
+            shadow.push_back(l.shadow);
+            cine::poseLight(l, false, pose);
+            plainTemplate.push_back(l.shadow);
+        }
+    EXPECT_EQ(shadow, (std::vector<bool>{true, true, false, false, false, false}));
+    EXPECT_EQ(plainTemplate, std::vector<bool>(6, false));
+}

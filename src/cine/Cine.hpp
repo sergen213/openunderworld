@@ -140,6 +140,13 @@ struct LightPose {
     bool bit2 = false;          // round(ch5) bit 2: PCRenderLight 0x58 -> +0xC5 bit 0 [U]
 };
 
+// The scene light of a posed cinematic light, in place: `l` keeps the template's radius, falloff and flicker and takes the pose's type, colour x
+// intensity, cone and mask; off = dark and far away (the slot stays reserved). Shadow light (the light-set slots 0-2, original::lightSet): 0x50A080
+// PCRenderLight::CastsShadows = +0xC5 bit 2 AND the DTP's +0x144C (resource +0x1878, the DTP at +0x42C); the bit is set by the constructor
+// (0x50B120) and by 0x50A3A0 SetCastsShadows, which the rig's SceneLight 0x58 calls with ch7 != 0. So a rig light is a shadow light only
+// with ch7 set (220_mex_exit: 2 of 6), `templateShadow` being the template DTP's +0x144C.
+void poseLight(scene::Light& l, bool templateShadow, const LightPose& p);
+
 // tru.exe 0x4545C0 Cine_ComputeDepthOfField: the depth of field the cinematic camera writes into its filter resource (EFFECTS.md "Screen
 // filters": ColorDOF blur +0x1300, range +0x1310 rangeNear / +0x1314 rangeFar, overlay alpha curve +0x1200 overlayAlphaCurve over that range).
 struct DepthOfField {
@@ -196,6 +203,11 @@ public:
     std::vector<glm::mat4> bones(const Instance& inst, const scene::Skeleton& skeleton) const;
     // Lights of `inst` posed on `bones` (as returned by bones()).
     std::vector<LightPose> lights(const Instance& inst, std::span<const glm::mat4> bones) const;
+    // The cutscene light-probe colour: var channels 0-2 (interpolated) of the instances that have them, the light rig's in 50 of 53 streams, in
+    // instance order (the last writer wins); 1 where no instance has the var. tru.exe 0x454BD0 PoseInstance hands each var to g_CineVarChannelCallback
+    // 0x773190, which stores vars 0-2 at 0xFAE690; 0x773BF0 ColourRamp_Update copies that to 0xAD7CB0 while a cinematic plays and 0x52ABF0
+    // Irradiance_ApplyRegionTintScaleOffset multiplies every sampled light probe by it (Wine 080_tha_yacht frame 450: 0.2730 0.2740 0.2721).
+    glm::vec3 probeColour() const;
     // Per stream bone the 4th skin-palette row (channels 10-13, interpolated): 0x454BD0 CinematicHandlerImpl::PoseInstance passes them to 0x5B60F0 ModelInstance_SetBoneParamRows
     // (x wetness, y dirt as GAMEPLAY.md "Wetness"; Lara's face bones 22-30 animate z / w).
     std::vector<glm::vec4> boneRows(const Instance& inst) const;

@@ -192,7 +192,7 @@ uint32_t IrradianceSlots::place(const scene::Environment& env, size_t mesh, glm:
     }
     for (size_t i = 0; i < states_.size(); ++i)
         if (states_[i] == c.state) return uint32_t(i + 1);
-    if (states_.size() + 1 >= size_t(sm3::kIrradianceSlots)) return 0; // ponytail: full -> ambient; grow the table if a scene hits it
+    if (states_.size() + 1 >= size_t(sm3::kIrradianceSlots)) return 0; // full -> ambient (cutscene actors are placed first: assign)
     states_.push_back(c.state);
     return uint32_t(states_.size());
 }

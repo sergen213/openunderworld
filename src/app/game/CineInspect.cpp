@@ -18,7 +18,7 @@ namespace {
 constexpr uint32_t kActorBoneColour = 0xFFFFFF00, kLaraBoneColour = 0xFFFF00FF;
 constexpr uint32_t kRootAxisXColour = 0xFF0000FF, kRootAxisYColour = 0xFF00FF00, kRootAxisZColour = 0xFFFF0000;
 constexpr uint32_t kLightColour = 0xFF00C0FF, kCameraPathColour = 0xFF00FFFF;
-constexpr float kLightOffPosition = 1e8f; // posed lights that are off sit at 1e9 (Cinematic.cpp poseLight)
+constexpr float kLightOffPosition = 1e8f; // posed lights that are off sit at 1e9 (cine::poseLight)
 // A camera's flags channel (channel base + 10) and its bits (cine::CameraPose; CINEMATICS.md "Cameras").
 constexpr uint32_t kCameraFlagsChannel = 10;
 constexpr int kCameraFlagCut = 1, kCameraFlagActive = 4, kCameraFlagLightProbe = 8;
