@@ -53,7 +53,7 @@ HairSim::HairSim(const HairRig& rig, const scene::Skeleton& sk, HairParams param
 }
 
 glm::vec3 HairSim::capsulePoint(const HairCapsule& c, std::span<const glm::mat4> bones, const glm::mat4& toWorld, bool end) const {
-    const glm::vec4 local = end ? bones[c.boneB] * glm::vec4(c.offsetB, 1) : bones[c.boneA][3];
+    const glm::vec4 local = end ? bones[c.boneB] * glm::vec4(c.offsetB, 1) : bones[c.boneA] * glm::vec4(c.offsetA, 1);
     return glm::vec3(toWorld * local);
 }
 

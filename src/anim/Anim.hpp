@@ -210,7 +210,7 @@ struct HairRig {
 // Particles and distance constraints of every chain group of the skeleton's render model.
 HairRig decodeHair(const cdc::Drm& drm, const scene::Skeleton& skeleton);
 
-struct HairCapsule { uint32_t boneA = 0, boneB = 0; glm::vec3 offsetB{0}; float radius = 0; }; // offsetB: in boneB's frame
+struct HairCapsule { uint32_t boneA = 0, boneB = 0; glm::vec3 offsetB{0}; float radius = 0; glm::vec3 offsetA{0}; }; // offsetA / offsetB: in boneA's / boneB's frame
 struct HairGroupParams {
     float gravity = 5.72443f * 900.0f; // units/s^2 (default: Lara's gravity, tru.exe 5.72443 per 30 Hz frame^2)
     float damping = 0.08f;             // velocity fraction lost per tick
