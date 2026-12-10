@@ -316,12 +316,15 @@ ours `../openunderworld-work/CineTrans15-scratch`):
   ambience, objects) and 64 (Lara's vocal efforts, unit object sounds)** (AUDIO.md §9.15). Sounds keep playing, silent: no pause, no stop.
   Voice and help lines (7, 57/70), menu sounds (53) and the stream (25) are not ducked. The fade is linear in game seconds (0x589880 SoundCategories_UpdateFades).
 - [O data] The duck is per cinematic: 49 subtypes of 3523 override vt 58 / vt 60 (survey of all units, `CineAudio22-scratch/cinesub.txt`). Some fade the same
-  three categories (most chapter streams), some others (12, 13, 17, 21, 45, 11), some at once (5790 l1_cine_ship_sinking: 14 and 64 at 0 s, plus music Stop),
+  three categories (most chapter streams), some others (12, 13, 17, 21, 45, 11), some at once (5790, 030_med_yacht's object: 14 and 64 at 0 s, plus music Stop),
   some only call the base, and some fade nothing (l3_main_hall 11568-11570, l5_valgrind 17412). 12097 (`cinematic_001`, l3_main_bedroom / l3_chamberrockhall)
   replaces vt 58 without a fade and calls the base vt 60: no duck at the start, a 2 s fade back to 1 at the end.
-- [O Wine] 001_pro_corridor (session `../openunderworld-work/CineAudio22-wine/ref/s1`, category volumes read from memory every 10 ms): the stream handler
-  0xE7F1C0 is live for 8.0 s; categories 10 / 14 / 64 stay at 1.000 the whole time, and at the stream end a 2.0 s fade to 1.0 starts on all three
-  (1.98 s left at the first read) — exactly the 12097 data above.
+- [O Wine] Category volumes read from tru.exe memory every 10 ms (`../openunderworld-work/CineAudio22-wine/ref/s1`, `s2`; game sound in a private null sink):
+  - 001_pro_corridor (s1 and s2): the stream handler 0xE7F1C0 is live for 8.0 s; categories 10 / 14 / 64 stay at 1.000 the whole time, and at the stream
+    end a 2.0 s fade to 1.0 starts on all three (1.98 s left at the first read) — exactly the 12097 data above.
+  - 030_med_yacht (s2, after `goto l1_seatop`; stream id 9045, live 84.3 s = its 2514 frames): 0.43 s after the handler appears, 14 and 64 drop to
+    0.000 in one step while 10 stays 1.000 (5790's vt 58 stops the music instead [O data; music slots not read at runtime]); at the end all three fade linearly 0 → 1 over 2.0 s (+0.0083 per 60 Hz update).
+    Exactly 5790's vt 58 / vt 60. Category 25 (the track), 7 and 1 never move. The duck starts with the script's start event, not with the stream.
 - Ours: mutes the Music and Sfx buses at once for every stream and restores them at once (`Cinematic.cpp`) [differs: should run the script's soundgroup fades].
 - [U] Skipping: the script has a 0.4 s skip clock and a skip prompt widget (vt 9, function 6 of type 3523); ours skips at once on Esc / Start.
 - [O exe] `uigamedata` 17 / 18 (0x77BB70 UIGameData_SetFadeWhiteFlag / 0x77BB90 getter, byte 0xFAE8DB g_FadeToWhiteFlag; setting it also sets 0x8B40F0
