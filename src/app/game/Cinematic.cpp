@@ -212,7 +212,7 @@ struct SceneLog {
     std::vector<Object> objects;          // drawable intros of the loaded units (their unit's level scene has an " @intro" mesh)
     std::set<int32_t> collapsed;          // level copies the cutscene collapsed at the start
     std::map<int32_t, bool> worldDrawn;   // last logged world state per uid
-    std::optional<size_t> probeUnit;      // last logged camera unit
+    std::string cameraUnit;               // last logged camera unit (clip start)
     std::vector<std::string> clipStates;  // last logged per-unit clip state
     std::pair<int32_t, int32_t> weather{0, 0}; // last logged script snow / rain % (tru.exe runs its weather under streams: 0x5DFBE0 -> 0x547220 -> 0x546FC0)
 };
@@ -528,6 +528,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     bool paused = false;
     double voiceStart = 0;
     double worldTime = 0; // stream seconds not yet ticked into the world (tickWorld)
+    // The camera's unit (tru.exe's cinematic handler +0xE0, CINEMATICS.md "Missing environment"): empty from the start (the handler's constructor
+    // zeroes it, 0x454347); the probe updates it, a frame without a hit keeps it. Held by name: the world may load / drop units under the stream.
+    std::string heldCameraUnit;
+    const std::string streamUnit = lower(h.unitName);
     // OU_CINE_SKIP_AT=FRAME (captures): at that stream frame Crouch/Roll, 15 frames (0.5 s) later Jump, through the keys' skip input.
     const int skipAt = std::getenv("OU_CINE_SKIP_AT") ? std::atoi(std::getenv("OU_CINE_SKIP_AT")) : -1;
     int scriptedSkip = 0;
@@ -697,25 +701,28 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;
         if (v.art) fo.uiImages[0] = {v.art->rgba, v.art->width, v.art->height, v.art->version};
-        const auto clips = unitClips(v.world, v.unitMeshes, lower(h.unitName), cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
+        // The scene starts from the camera's unit (0x5D9F90 GAMELOOP_FillMainScene -> 0x5CC6A0 from 0x5D4480 Camera_GetCurrentUnit): the handler's
+        // +0xE0, written (0x455D71) only while the active camera's channel 10 has bit 3; with none, the stream's unit stands in for the player's.
+        if (!h.cameras.empty() && (int(std::lround(player.raw(h.cameras[player.activeCameraIndex()] + 10))) & 8) != 0)
+            if (const auto p = cameraProbeUnit(v.world, pose.position)) heldCameraUnit = v.world.units()[*p].data.name;
+        const std::string& clipStart = heldCameraUnit.empty() || std::none_of(v.world.units().begin(), v.world.units().end(),
+                                                                                [&](const auto& u) { return u.data.name == heldCameraUnit; })
+                                           ? streamUnit
+                                           : heldCameraUnit;
+        const auto clips = unitClips(v.world, v.unitMeshes, clipStart, cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
         if (sceneLog) { // OU_CINE_SCENE_LOG: the shot's camera unit and portal clips, and the world's changes to level objects
             const auto& wu = v.world.units();
-            const bool probes = !h.cameras.empty() && (int(std::lround(player.raw(h.cameras[player.activeCameraIndex()] + 10))) & 8) != 0;
-            std::optional<size_t> probe = sceneLog->probeUnit;
-            if (probes)
-                if (const auto p = cameraProbeUnit(v.world, pose.position)) probe = p;
             std::vector<std::string> states;
             for (const auto& c : clips)
                 states.push_back(render::clipHidden(c) ? "hidden"
                                  : c.rect[0] <= -1 && c.rect[1] <= -1 && c.rect[2] >= 1 && c.rect[3] >= 1 ? "whole" : "through a portal");
-            if (probe != sceneLog->probeUnit || states != sceneLog->clipStates) {
+            if (clipStart != sceneLog->cameraUnit || states != sceneLog->clipStates) {
                 std::string line;
                 for (size_t k = 0; k < states.size() && k < wu.size(); ++k) line += " " + wu[k].data.name + ":" + states[k];
-                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d camera %.0f %.0f %.0f over unit %s (tru.exe's camera unit%s), clips from %s:%s\n",
-                             name.c_str(), player.frame(), pose.position.x, pose.position.y, pose.position.z,
-                             probe && *probe < wu.size() ? wu[*probe].data.name.c_str() : "-", probes ? "" : "; flag bit 3 off", lower(h.unitName).c_str(),
-                             line.c_str());
-                sceneLog->probeUnit = probe, sceneLog->clipStates = std::move(states);
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d camera %.0f %.0f %.0f, clips from %s (%s):%s\n", name.c_str(),
+                             player.frame(), pose.position.x, pose.position.y, pose.position.z, clipStart.c_str(),
+                             &clipStart == &heldCameraUnit ? "tru.exe's camera unit" : "the stream's unit: no camera unit yet", line.c_str());
+                sceneLog->cameraUnit = clipStart, sceneLog->clipStates = std::move(states);
             }
             for (const auto& o : sceneLog->objects) { // logged when the world's state differs from what the cutscene draws, from the first frame on
                 const auto* so = v.world.script().find(o.uid);

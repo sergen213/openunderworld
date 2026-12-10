@@ -661,10 +661,12 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   Collision_CastSegment), the hit terrain's unit, overridden by the highest portal of a loaded unit above the hit
   (0x5C0630); no hit keeps the last value (0 from the handler's constructor, 0x454347). 0x5D9F90 starts the scene
   (0x5CC6A0, unit `+0xD0`) and the unit look (0x5C7CA0) from that unit. [O Wine] 260_ship_intro: `+0xE0` reads 0 until
-  stream frame ~357, then unit 24 (l6_ship_exterior); ours probes it from frame 344 (the shot change). Ours starts the
-  portal clips from the stream's unit (`unitClips`) and the look from play's unit: in 275_hel_explosion frames 671-871
-  (the camera under the ice, over l7_arctic_sea) l7_arctic_sea is clipped away and the frame is the clear colour
-  [O capture; clips started from the probed unit draw the sea floor and the temple].
+  stream frame ~357, then unit 24 (l6_ship_exterior); ours probes it from frame 344 (the shot change). `playCinematic`
+  holds that unit the same way (by name, empty at the start, kept on a frame without a hit, probed only with bit 3) and
+  starts the portal clips (`unitClips`) from it, else from the stream's unit (standing in for the player's). Up to 0.71
+  the clips always started from the stream's unit: in 275_hel_explosion frames 671-871 (the camera under the ice, over
+  l7_arctic_sea) l7_arctic_sea was clipped away and the frame was the clear colour (test `game_cine_camera_unit`).
+  The look / fog still comes from play's unit (main.cpp `cineView`) [open: tru.exe takes it from the camera unit too].
 - Weather [O static, O Wine]: 0x5DFBE0 GAMELOOP_Process runs 0x547220 -> 0x546FC0 Weather_Process every frame unless
   0xE7F0B8 & 0x1000, streams included; tru.exe's 260_ship_intro shows rain streaks in every outdoor shot. Ours
   ticks (`weatherTick`) and builds (`weather.build`) the original rain only in play: script rain 50% (260), 20% (001, 170) is not drawn.
