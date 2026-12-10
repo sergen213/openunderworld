@@ -709,6 +709,47 @@ Instance +0x20 is set from bone 0's translation only after the pose hook (0x4551
 yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events, any stream
 reached by a level's own trigger rather than New Game / `goto`.
 
+### Characters: every bone against tru.exe (Wine)
+
+[O runtime] `tools/wine-ref/sessions/cine_bones_capture.sh [STREAM]` (New Game → `001_pro_corridor`, then `wmem goto` the
+stream's unit; streams other than `030_med_yacht` start with `cine_bones_capture.py play`, 0x4ADB50 Cinematic_Play called from
+the game thread) with two detours from `tools/wine-ref/py/cine_bones_capture.py` for every actor with ≥ 50 stream bones:
+0x454C73 (in 0x454BD0 PoseInstance before any bone is posed: the matrices as the rest of the previous frame left them) and
+0x4550ED (after both bone loops). `CineReal.WineCaptureAllBonesMatchOurs` compares every matrix of the second against
+`Player::bones()` (`tests/data/cine/wine_bones_<stream>.json`):
+
+| Stream | Actors (stream bones / matrices the exe fills) | Matrices | Worst rotation / position |
+|---|---|---|---|
+| 001_pro_corridor | Lara 113 / 153 | 1 530 | 7.7e-7 / 0.003 |
+| 030_med_yacht | Lara 113 / 153, co_alister 93 / 126, zip 118 / 118 | 9 925 | 1e-6 / 0.078 (z ≈ 1.9e5: 5 float steps on deep chains) |
+| 270_shp_escape | Lara 113 / 153, amanda 106 / 156, co_doppelganger 116 / 154, co_natla 195 / 198, co_natla_cell_b_shatter 155 / 155 | 6 528 | 7.7e-7 / 0.006 |
+
+- [O static + runtime] Past the stream's bones the exe fills the model's bone-table count (0x432430: `+0x68 ? *(+0x68) : +4`;
+  bones `+0x68 → +4`, else `+0xC`): each bone copies its parent's matrix with the translation moved to parent · pivot (0x49BA20),
+  exactly what `Player::bones()` does. For the player track (−1) 0x454BD0 skips the bone-count check altogether (no clamp, no
+  "CONTENT MISMATCH"): it poses every stream bone index-for-index.
+- [O runtime] Lara's skeleton is her outfit's: the hair pivots 116–122 differ per outfit (`lara_casual` 116 = (0, 6.84, 0.99),
+  `lara` (0, 7.40, 0.99)); `wmem goto` keeps the outfit worn before, so the 270 capture shows `lara_casual`.
+- [O runtime] **The exe simulates the chain cloth of every character whose object has cloth data, not only Lara's.** In the
+  0x454C73 records of 270_shp_escape (527 sampled frames) the bones past the stream count sit off parent · pivot: amanda 49 of
+  50 (106–155, coat and hair; per-bone maximum median 39.5 units, up to 78.7), co_doppelganger 32 of 38 (ponytail, 11.2),
+  co_natla 2 of 3 (18.2), Lara 32 of 40 (hair, 12.1); in 030_med_yacht co_alister's 93–125 stay exactly at parent · pivot
+  (every sampled frame). [O static] 0x5BA810 INSTANCE_InitFromObject constructs a chain cloth (0x45D0D0 ChainCloth_Construct,
+  attribute 0xE) only when the object base's +0x94 cloth data is set; 0x45C820 ChainCloth_UpdateAllInstances then runs it every
+  frame for every instance with attribute 0xE, cutscene or not. Object base +0x94 (relocated pointer): set in lara, lara_wetsuit_warm, amanda,
+  co_amanda, co_doppelganger, co_natla, alister, winston, co_yeti_thrallc, co_amelia_temp; null in co_alister, zip,
+  co_divercaptain — matching the runtime split. Ours simulates Lara's hair only (`anim::HairSim`, app/game/Cinematic.cpp), so
+  in 17 streams (010 060 070 120 150 160 170 245 270 280 300 310 320 330 340 342 343) those characters' coats, dresses,
+  ponytails and rags stay rigid at their bind shape around the attach bone [verified for amanda / co_doppelganger / co_natla].
+- [O static] 0x454BD0 also resets a cloth instance's simulation (copies the matrices to the previous-frame buffer +0x94,
+  0x45CC70 ChainCloth_ResetActiveGroups, 0x45CA90 ChainCloth_SimulateImmediate) when the track's frame +0x3C (> 0) is reached
+  or on the stream's frame 1; ours resets the hair on the first frame and on a root jump > 200 units [I].
+- [O data] 242_val_traps animates Lara with 98 bones exported against another rig (stream 71 = skeleton 72, 72–90 = 77–95,
+  91 = 97, 92–96 = 102–106, 97 ≈ 113), so her left arm is torn in that stream; the exe poses the player without any remap, so
+  this is the stream's data [I: original frame not captured yet].
+- Open [U]: the first PoseInstance of a stream started by `play` (270: frame position 71.9, the clock ran during the load) is
+  up to 14.5 units off ours; every later frame matches. The capture keeps that frame (decoded, `"compare": false`).
+
 ## 9. Tools
 
 `ou-asset cine <gameDir> <name> [channel [count]]` (`<name>` = a `pc-w\cinstream` stream such as `045_med_kraken`,
