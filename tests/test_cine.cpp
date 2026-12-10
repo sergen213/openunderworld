@@ -1092,7 +1092,9 @@ TEST(CineReal, ActorClothDecodedFromObject) {
     for (const auto& g : amanda.params().groups) {
         EXPECT_NEAR(g.gravity, 9.8f * 100.0f * 3.1605f, 0.01f);
         EXPECT_NEAR(g.damping, 1 - std::sqrt(0.8f), 1e-6f);
-        EXPECT_NEAR(g.stiffness, 1 - std::sqrt(0.85f), 1e-6f);
+        // 0x45FAB0: velocity += (target - position) * drive * (1 - 0.9^s) / s per substep of s frames, 3 substeps per update; per 60 Hz tick
+        // (s = 1/6) a pull of 9 * 0.15 * (1 - 0.9^(1/6)) = 0.0235
+        EXPECT_NEAR(g.stiffness, 9 * 0.15f * (1 - std::pow(0.9f, 1.0f / 6)), 1e-6f);
     }
     const auto& body = amanda.params().body;
     ASSERT_EQ(body.size(), 3u);
@@ -1145,11 +1147,12 @@ TEST(CineReal, ActorClothSwingsLikeTheExe) {
     const float medianBoneMax = tails[tails.size() / 2], medianFrameMean = frameMean[frameMean.size() / 2];
     std::printf("amanda: tail deviation median per-bone max %.1f (exe 41.1), largest %.1f (exe 135.3), median frame mean %.1f (exe 11.3)\n",
                 medianBoneMax, tails.back(), medianFrameMean);
-    // a free chain is not deterministic against the exe's (other solver order and substeps [U]): same swing, no blow-up. The resting offset is about
-    // half the exe's: its groups also take the level wind times set [6] (0x45D680 ChainCloth_Update -> Wind_GetAtPoint), which we do not have [U].
-    EXPECT_GT(medianBoneMax, 41.1f * 0.7f);
-    EXPECT_LT(medianBoneMax, 41.1f * 1.3f);
-    EXPECT_GT(medianFrameMean, 11.3f * 0.4f);
-    EXPECT_LT(medianFrameMean, 11.3f * 1.3f);
+    // a free chain is not deterministic against the exe's (other solver, 0x45FAB0, and bone writer, 0x45AB00 [U]): same swing, same resting
+    // offset, no blow-up. Wind is 0 in the exe here (Wine, 0x45D680 after Wind_GetAtPoint). With the drive read as a position pull per tick and the
+    // capsule radii clamped, the hair rested at 6.4 units.
+    EXPECT_GT(medianBoneMax, 41.1f * 0.85f);
+    EXPECT_LT(medianBoneMax, 41.1f * 1.15f);
+    EXPECT_GT(medianFrameMean, 11.3f * 0.75f);
+    EXPECT_LT(medianFrameMean, 11.3f * 1.25f);
     EXPECT_LT(tails.back(), 135.3f * 2);
 }

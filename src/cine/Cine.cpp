@@ -506,15 +506,23 @@ anim::HairSim actorCloth(const cdc::Drm& object, const scene::Skeleton& skeleton
 
     anim::HairParams params;
     params.iterations = 16; // as Lara's hair (game::laraHair)
+    params.clampBody = false; // 0x459730 ChainClothGroup_BuildCollisionShapes copies each shape's radius verbatim (shape +0x68)
     std::vector<bool> active;
     std::set<uint32_t> usedShapeLists;
     for (uint32_t i = 0; setList && i < setCount; ++i) {
         const uint32_t index = u32(plus(*setList, 4 * i));
         if (index >= u32(plus(*cloth, 0x18))) continue;
         const auto set = plus(*sets, 0x34 * index);
-        // 0x45CAE0: group gravity -g * 100 * 3.1605 / 30^2 per frame^2 (units/s^2: g * 100 * 3.1605); damping and drive per 30 Hz frame [I],
-        // per 60 Hz tick 1 - (1 - x)^0.5 (as game::laraHair).
-        const anim::HairGroupParams g{f32(set) * 100.0f * 3.1605f, 1 - std::sqrt(1 - f32(plus(set, 4))), 1 - std::sqrt(1 - f32(plus(set, 0x1C)))};
+        // 0x45CAE0: group gravity -g * 100 * 3.1605 / 30^2 per frame^2 (units/s^2: g * 100 * 3.1605), [5] substeps per update (group +0x3C; 0x4601C0
+        // Cloth_SimulateSubsteps runs [5] x (1, 2 after a long step) substeps). 0x45FAB0 Cloth_SolveSubstep, per substep of s = h / [5] frames:
+        // velocity *= (1 - damping)^s, then velocity += (target - position) * drive * (1 - 0.9^s) / s (0.9: 1 - group +0x2C, 0.1 from 0x4591C0
+        // ChainCloth_SubmitGroupJob), so per update of h frames the drive adds [5]^2 * drive * (1 - 0.9^s) * (target - position) / h. On our 60 Hz
+        // Verlet tick (h = 0.5, velocity per tick = velocity * h): damping 1 - (1 - d)^0.5, and a pull of [5]^2 * drive * (1 - 0.9^s) per tick
+        // (HairGroupParams::stiffness moves the position, which carries into the velocity).
+        constexpr float kTick = 0.5f;
+        const float substeps = float(std::max(1u, u32(plus(set, 0x14))));
+        const float drive = substeps * substeps * f32(plus(set, 0x1C)) * (1 - std::pow(0.9f, kTick / substeps));
+        const anim::HairGroupParams g{f32(set) * 100.0f * 3.1605f, 1 - std::pow(1 - f32(plus(set, 4)), kTick), drive};
         const auto groups = follow(plus(set, 0x28));
         for (uint32_t k = 0; groups && k < u32(plus(set, 0x24)); ++k) {
             const uint8_t group = *bytesAt(plus(*groups, k), 1);

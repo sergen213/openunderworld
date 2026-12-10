@@ -221,7 +221,8 @@ struct HairParams {
     std::vector<HairGroupParams> groups; // per chain group, overriding `defaults` where present
     float follow = 0.0f;               // fraction of the animated motion carried over without inertia
     int iterations = 4;
-    std::vector<HairCapsule> body;     // radii are clamped so no bind-pose particle starts inside
+    std::vector<HairCapsule> body;     // radii are clamped so no bind-pose particle starts inside, unless !clampBody
+    bool clampBody = true;             // false: radii as given (data-decoded shapes: tru.exe copies them verbatim, 0x459730)
     const HairGroupParams& group(size_t g) const { return g < groups.size() ? groups[g] : defaults; }
 };
 

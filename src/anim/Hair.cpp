@@ -48,7 +48,7 @@ HairSim::HairSim(const HairRig& rig, const scene::Skeleton& sk, HairParams param
         if (c.boneA >= bind_.size() || c.boneB >= bind_.size()) { c.radius = 0; continue; }
         const glm::vec3 a = capsulePoint(c, bindBones, glm::mat4(1), false), b = capsulePoint(c, bindBones, glm::mat4(1), true);
         for (const auto& pt : rig_.particles)
-            if (!pt.pinned) c.radius = std::min(c.radius, 0.9f * glm::length(bind_[pt.bone] - closestOnSegment(a, b, bind_[pt.bone])));
+            if (p_.clampBody && !pt.pinned) c.radius = std::min(c.radius, 0.9f * glm::length(bind_[pt.bone] - closestOnSegment(a, b, bind_[pt.bone])));
     }
 }
 
