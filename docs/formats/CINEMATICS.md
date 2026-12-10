@@ -718,6 +718,10 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   0x5E003F, the end of 0x5DFFE0 GAMELOOP_Frame) on a `cinematic` member `{index in the unit's table (level data +0x1DC / +0x288), 0,
   unit id}` — the script's StartCinematic call without its fades, HUD hiding and control changes. 080_tha_yacht (unit 9): returns 1,
   all 11 actors bound and posed (roots equal ours to 0.1 unit). `001_pro_corridor` is captured as the prologue plays it.
+  Some units' scripts play the stream themselves right after a `goto` [O run: 080_tha_yacht in l2_cliffclimb, 030_med_yacht in
+  l1_seatop, 260_ship_intro in l6_ship_exterior; first frame within ~1 s of the load]: the frames are armed and served from before
+  the goto, and a stream already playing when the unit is in is not started again. Twice the goto stayed pending (gameTracker
+  flags bit 0 set, nothing loaded: l1_cineseatop, l4_ballcourt) [U why]; the session then stops with exit 3.
 - Outfit [O run]: a `goto` keeps the prologue's sweater (game state `*0xC59264 +0x20C` override, 10); `unit-outfit` clears it before
   the goto and 0x5DE2B0 LEVEL_SelectPlayerOutfit dresses her in the unit's own outfit (l2_cliffclimb: the same top as ours).
 - Step mode [O static + run]: gameTracker debug flags 0xE7F0A4 bit 2 is tru.exe's own frame step: 0x5DA230 takes a fixed 33 333 µs step,
@@ -728,7 +732,10 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   between current frames 70 and 71. `F` in the tool and in `STREAM.json` is that drawn frame, as ou-game's `--cine-frames` counts.
   The last frame (001: 225, 080: 1218) is never drawn: the stream ends as it is decoded.
 - Alignment [O]: the present detour (0x524F5C, after the swap chain's Present in 0x524F20 cdc::PCRenderContext::Present) holds the
-  game thread while the window is screenshot; the image is the presented frame whose camera update had that current frame.
+  game thread while the window is screenshot. The picture is taken from the compositor (`shotc.sh`: KWin ScreenShot2 through
+  spectacle, cropped to the window): the Xwayland window grab (`shot.sh`, kept as `frame_F.x.png`) can return an older frame
+  [O: 080 frame 100 held frame 0's picture, frames 450 / 557 / 676 held frame 302's; 030 frame 1107 differed from the compositor's],
+  since Xwayland need not copy a presented buffer into the window's pixmap.
 
 Projection [O run, 001_pro_corridor and 080_tha_yacht, 1280×720]. tru.exe builds the scene projection in 0x513BE0
 cdc::PCScene::PCScene with 0x5129D0 Matrix_PerspectiveFovLH(fovY, aspect, near, far) [O disassembly: m00 = 1 / (tan(fovY / 2) ·
@@ -741,15 +748,15 @@ aspect), m11 = 1 / tan(fovY / 2)]; the water reflection scene (0x5CE958 in 0x5CE
 | fovY, 001 (ch9 0.848300) | 0.4974746 | 0.4974837 (+6e-6 rad: the vertical extent 1.25e-5 larger, 0.005 px at 720 lines) |
 | fovY, 080 (ch9 0.497481 / 0.124791 / 0.772024 / 0.848295) | 0.283826 / 0.070256 / 0.449472 / 0.497475 | +3.5e-6 / +0.9e-6 / +5.4e-6 / +6e-6 rad |
 | screen horizontal FOV | ch9 | ch9 |
-| near | **16.0** (every scene: front end, play, cutscenes) | **2.0** (play: 5.0) |
+| near | **16.0** (every scene: front end, play, cutscenes) | was 2.0, now 16 (`kCinematicNearPlane`); play 5.0 |
 | far | 080 189 633.4 (play and stream); 001 45 200.85, but 45 066–45 567 (changing every frame) on frames 39–70 [I: the unit look's far plane; U: why it moves] | the unit look's `farPlane` at the stream start (main.cpp) |
 | camera | PCScene +0x50 = world (rows x, up, forward); equal to the UpdateCamera world to 1e-7 | `camera()` |
 
 Images (`tools/cine-compare.py`, edge correlation over scale 0.96–1.04 and shift): 001 frames 9 / 59 / 68 / 70 / 149 / 224 and 080
 frames 0–1217 (10 frames) align at scale 1.000 (step 0.005) and a shift of 0–1 px: the framing is the same. The 1 px is in x and y
-on most frames [I: D3D9's half-pixel raster offset]. Differences seen in the same captures (not framing; leads): 080 frame 450, the
-original's Lara still holds the camcorder to her face, ours has lowered it (her root and the co_recorder prop are at the same
-place in both); the original draws a camcorder overlay ("REC SP", battery) over 080's first shot; lighting on Lara differs (001, 080).
+on most frames [I: D3D9's half-pixel raster offset]. The original's camcorder overlay ("REC SP", battery) is drawn over 080's first
+shot. (An earlier note here, "at 080 frame 450 the original's Lara still holds the camcorder", was a stale Xwayland screenshot
+of frame 302.) Reference frames of 001 / 030 / 080 / 160 / 260 and others with SSIM: CineWineRef23 report.
 
 ## 9. Tools
 

@@ -145,7 +145,11 @@ whole stream frame per update) is on unless `STEP=0`. At each listed frame (ou-g
 detour after the swap chain's Present holds the game thread until the window is screenshot, so `frame_F.png` is exactly
 the presented frame; `STREAM.json` holds per frame the camera (world matrix, stream transform, origin), the horizontal /
 vertical FOV and device aspect, every projection 0x5129D0 built for it (with the scene's near / far / camera matrix)
-and the back-buffer size. One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
+and the back-buffer size. The picture comes from the compositor (`shotc.sh`, spectacle on the private KWin): the
+Xwayland window grab `shot.sh` can return an older frame (kept as `frame_F.x.png`). A unit whose script plays the
+stream at load (l2_cliffclimb, l1_seatop, l6_ship_exterior) is served from before the goto and not started again; a
+goto that stays pending (seen for l1_cineseatop and l4_ballcourt) ends the session with exit 3: run it again.
+One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
 Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
 and `tools/cine-compare.py pair`.
 

@@ -40,15 +40,30 @@ if [ "$STREAM" != 001_pro_corridor ]; then
   i=0; until [ "$(handler)" = 00000000 ] || [ $i -ge 150 ]; do sleep 2; i=$((i+1)); done
   sleep 5; log "prologue: $(state)"
   [ "${OUTFIT:-unit}" = unit ] && $C unit-outfit | tee -a "$O/session.log"  # OUTFIT=keep: the prologue's sweater
-  $W wmem goto "$UNIT" | tee -a "$O/session.log"
-  i=0; until state | grep '^main 1 ' | grep -qi "unit $UNIT " || [ $i -ge 60 ]; do sleep 5; i=$((i+1)); done
-  sleep 20; log "loaded: $(state)"
-  $W wmem inst > "$O/instances.txt" 2>&1
+  # armed before the goto, served from then on: a unit whose script plays the stream at load (030_med_yacht in l1_seatop)
+  # runs it at once, at one stream frame per update
   $C arm "$FRAMES"
-  $C play "$UNIT_ID" "$STREAM" | tee -a "$O/session.log"
+  $C serve "$O" "${SERVE_TIMEOUT:-1200}" >> "$O/session.log" 2>&1 &
+  SERVE=$!
+  $W wmem goto "$UNIT" | tee -a "$O/session.log"
+  # the unit name changes at once; loading is main mode 10, then play (1) with a player again
+  i=0; until state | grep -q '^main 10 ' || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
+  if state | grep -q '^main 1 .*flags [0-9a-f]*[13579bdf] '; then
+      # seen twice (l1_cineseatop, l4_ballcourt): the change stays pending (gameTracker flags bit 0) and nothing loads
+      log "goto $UNIT pending, never loaded: $(state)"; kill $SERVE; "$WREF_SRC/stop.sh"; exit 3; fi
+  i=0; until state | grep '^main 1 ' | grep -qi "unit $UNIT " && ! state | grep -q 'player 00000000' || [ $i -ge 60 ]; do
+      sleep 5; i=$((i+1)); done
+  log "loaded: $(state)"
+  $C device "$O/device.json" | tee -a "$O/session.log"
+  i=0; until [ "$(handler)" != 00000000 ] || [ $i -ge 10 ]; do sleep 2; i=$((i+1)); done
+  $W wmem inst > "$O/instances.txt" 2>&1
+  if [ "$(handler)" != 00000000 ]; then log "a stream plays at load: not started again"
+  else $C play "$UNIT_ID" "$STREAM" | tee -a "$O/session.log"; fi
+  wait $SERVE
+else
+  $C device "$O/device.json" | tee -a "$O/session.log"
+  $C serve "$O" "${SERVE_TIMEOUT:-900}" | tee -a "$O/session.log"
 fi
-$C device "$O/device.json" | tee -a "$O/session.log"
-$C serve "$O" "${SERVE_TIMEOUT:-900}" | tee -a "$O/session.log"
 sleep 2
 $C dump "$O/$STREAM.raw" | tee -a "$O/session.log"
 state > "$O/state.txt"

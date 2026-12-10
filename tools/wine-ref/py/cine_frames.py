@@ -22,7 +22,7 @@
                            LEVEL_SelectPlayerOutfit: no override -> level data +0x294; GAMEPLAY.md "Outfits") instead of
                            the prologue's sweater a `goto` otherwise keeps
   serve <outdir> [timeout] while the stream plays: when the present detour holds a frame, screenshot the window
-                           (shot.sh) to <outdir>/frame_<F>.png (F = current frame - 1) and release it; ends when every armed frame is taken or the
+                           (shotc.sh, the compositor's picture; shot.sh's Xwayland one as frame_<F>.x.png) to <outdir>/frame_<F>.png (F = current frame - 1) and release it; ends when every armed frame is taken or the
                            stream ends (handler 0xE7F1C0 back to 0)
   dump <raw>               the record ring into a Linux file (+ .count)
   reduce <raw> <out.json> <stream> <shotdir>   one JSON entry per captured frame (below)
@@ -42,7 +42,7 @@ Detours (each writes a 512-byte record into a ring, cine_capture.py's layout and
              last camera update's current frame; if that frame is armed (and not yet taken) the game thread spins here
              (pause loop, ~20 s cap) until `serve` has the screenshot, so the window shows exactly that presented frame.
 """
-import json, os, struct, subprocess, sys, time
+import json, os, shutil, struct, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cine_capture as cc
@@ -296,7 +296,11 @@ def serve(outdir, timeout):
         if latch >= 0:
             time.sleep(settle)  # DXVK hands the presented image to the compositor on its own thread
             png = '%s/frame_%04d.png' % (outdir, latch - 1)
-            subprocess.run([WREF_SRC + '/shot.sh', png], check=False)
+            # the compositor's picture (shotc.sh); the Xwayland window's (shot.sh) can be an older frame, kept as .x.png
+            subprocess.run([WREF_SRC + '/shotc.sh', png], check=False)
+            subprocess.run([WREF_SRC + '/shot.sh', png[:-4] + '.x.png'], check=False)
+            if not os.path.exists(png):
+                shutil.copy(png[:-4] + '.x.png', png)
             w32(ctrl + C_ACK, latch)
             taken += 1
             print('frame', latch - 1, png, png_size(png) if os.path.exists(png) else 'no shot', file=log, flush=True)
