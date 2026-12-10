@@ -193,6 +193,13 @@ float CameraPose::verticalFov(float aspect) const { return 2.0f * std::atan(std:
 
 Player::Player(std::vector<uint8_t> cine)
     : bytes_(std::move(cine)), header_(parseHeader(bytes_)), dec_(bytes_, header_) {
+    restart();
+}
+
+void Player::restart() {
+    dec_ = Decoder(bytes_, header_);
+    pos_ = 0, frac_ = 0, finished_ = false, fresh_ = true;
+    subs_.clear();
     if (!dec_.next()) throw FormatError("cine: no frames");
     cur_.assign(dec_.values().begin(), dec_.values().end());
     prev_ = cur_; // 0x453C00 Cine_ResetToFirstFrame: both halves start at the first values
@@ -242,13 +249,16 @@ glm::mat4 Player::transform(uint32_t c) const { // 0x454970 CinePlayer_BuildTran
     return m;
 }
 
+size_t Player::activeCameraIndex() const {
+    for (size_t k = 0; k < header_.cameras.size(); ++k) // 0x455910 CinematicHandlerImpl::UpdateCamera: the first camera whose flags have bit 2
+        if (int(std::lround(cur_[header_.cameras[k] + 10])) & 4) return k;
+    return 0;
+}
+
 CameraPose Player::camera() const {
     CameraPose p;
     if (header_.cameras.empty()) return p;
-    // 0x455910 CinematicHandlerImpl::UpdateCamera: the first camera whose flags have bit 2, else camera 0.
-    uint32_t c = header_.cameras[0];
-    for (const uint32_t k : header_.cameras)
-        if (int(std::lround(cur_[k + 10])) & 4) { c = k; break; }
+    const uint32_t c = header_.cameras[activeCameraIndex()];
     const glm::mat4 m = origin * transform(c);
     // World = origin * M * Rx(-90 deg): the exe camera looks along its +Y, i.e. along M's -Z, up = M's +Y.
     p.position = glm::vec3(m[3]);

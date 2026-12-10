@@ -170,6 +170,8 @@ public:
     const Header& header() const { return header_; }
     // Advances to frame position `pos` (>= the last one). Returns false once the stream has ended.
     bool seek(double pos);
+    // Back to frame 0 as constructed (the decoder is sequential: going backwards decodes again from the start).
+    void restart();
     double position() const { return pos_; }
     int frame() const { return int(pos_ + 1e-6); }
     bool finished() const { return finished_; }
@@ -181,6 +183,9 @@ public:
     glm::quat rotation(uint32_t channel) const;   // 3 Euler channels, R = Rz * Ry * Rx
     glm::mat4 transform(uint32_t channel) const;  // 9 channels: T * R * S
     CameraPose camera() const;                    // in the world (origin applied)
+    // Index into header().cameras of the camera camera() uses (0x455910 CinematicHandlerImpl::UpdateCamera: the first whose flags have bit 2,
+    // read from the frame ahead, else camera 0); 0 without cameras.
+    size_t activeCameraIndex() const;
     // World matrices of instance `inst`'s skeleton: animated bones as 0x454BD0 CinematicHandlerImpl::PoseInstance, the skeleton's remaining bones
     // rigidly on their parents. Use with anim::skinPalette.
     std::vector<glm::mat4> bones(const Instance& inst, const scene::Skeleton& skeleton) const;

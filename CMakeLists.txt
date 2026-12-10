@@ -527,11 +527,12 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_cine: in-engine cutscene streams (cinstream .mul), camera/actor playback (docs/formats/CINEMATICS.md) ----
-add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/ScreenVideo.cpp)
+add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/Dump.cpp src/cine/ScreenVideo.cpp)
 target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
 if(OU_BUILD_TESTS)
-  add_executable(ou_cine_tests tests/test_cine.cpp)
-  target_link_libraries(ou_cine_tests PRIVATE ou_cine GTest::gtest_main)
+  # + the cutscene inspector (app/game/CineInspect.cpp, ou-game F9): its keys on a synthetic stream (SDL for the event struct only)
+  add_executable(ou_cine_tests tests/test_cine.cpp src/app/game/CineInspect.cpp)
+  target_link_libraries(ou_cine_tests PRIVATE ou_cine SDL3::SDL3 GTest::gtest_main)
   gtest_discover_tests(ou_cine_tests DISCOVERY_TIMEOUT 30)
 endif()
 
@@ -555,7 +556,7 @@ add_library(ou_ui STATIC src/ui/Ui.cpp src/ui/Hud.cpp src/ui/Art.cpp src/ui/Pda.
 target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 # ou-asset inspection subcommands (collision, script, cine, font; docs/formats/*.md "Tools").
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
-add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/Sound.cpp)
+add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp)
 target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp tests/test_climb_traversal.cpp tests/test_climb_framerate.cpp tests/test_ledge_hang.cpp

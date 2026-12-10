@@ -105,6 +105,9 @@ struct Options {
     std::string loadSlot; // --load SLOT: start from $XDG_DATA_HOME/openunderworld/saves/SLOT.ousave
     std::string cine;     // --cine NAME: play pc-w\cinstream\NAME.mul in its unit (--frames/--screenshot apply), then exit
     int cineShots = 0;    // --cine-shots N: N frames spread over the stream, written as <--screenshot stem>-<frame>.ppm
+    bool cineInspect = false; // --cine-inspect: cutscenes start with the inspection panel shown (F9 toggles it; app/game/CineInspect.hpp)
+    int cineInspectAt = -1;   // --cine-inspect-at FRAME: shown, and held at that stream frame from the start
+    std::string cineDump;     // --cine-dump FILE.json: per-frame capture dump of the cutscene played (cine/Dump.hpp; the last one when several play)
     double die = -1;      // --die SECONDS: Lara dies then (death clip) and respawns at the last checkpoint
     std::vector<std::array<float, 3>> targets; // --target X,Y,Z (repeatable): shootable dummy, feet in the unit frame
     std::optional<ou::game::Weapon> weapon;    // --weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer: carried secondary with max reserve (thorhammer: Mjolnir)
@@ -128,7 +131,7 @@ void usage() {
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
                  "       ou-game chart-dump [--game-dir DIR] [--state N] [--coverage] [--upper] [--names conditions.json]\n"
-                 "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N]]\n"
+                 "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N]] [--cine-inspect] [--cine-inspect-at FRAME] [--cine-dump FILE.json]\n"
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
                  "               [--report-objects UID,...] (with --frames: the script calls to / from them and their state at exit; 0 = every object)\n"
                  "               [--load SLOT] [--die SECONDS] [--target X,Y,Z]... [--weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer]\n"
@@ -155,7 +158,9 @@ void usage() {
                  "          head-shot window (Mjolnir: E + lock = ground pound), mouse look;\n"
                  "          gamepad: left stick, right stick, A jump, B drop, X use, Y draw, RT fire, LT lock, R3 switch, LB walk,\n"
                  "          d-pad right switch weapon, d-pad up health pack, d-pad left flashlight, d-pad down grenade,\n"
-                 "          Start pause; Esc pause menu, F1 overlay, F5 quicksave, F9 quickload (slot 'quick'), F7 water debug view\n"
+                 "          Start pause; Esc pause menu, F1 overlay, F5 quicksave, F9 quickload (slot 'quick'), F7 water debug view;\n"
+                 "          in a cutscene: Esc / Start skip, F9 inspection panel (Space pause, Right/Left step, PgDn/PgUp 30 frames,\n"
+                 "          Home/End, digits + Enter seek, R restart)\n"
                  "motorcycle: E beside it gets on / off (almost stopped); forward throttle, back brake/reverse, left/right steer,\n"
                  "          Space hop\n"
                  "menus: arrows/WASD or d-pad navigate, Enter/Space or A accept, E or X alt (PDA task), Esc or B back,\n"
@@ -198,6 +203,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         if (a == "--draw-last") { o.drawLast = true; continue; }
         if (a == "--self-test-trace") { o.selfTestTrace = true; continue; }
         if (a == "--chart-shadow") { o.chartShadow = true; continue; }
+        if (a == "--cine-inspect") { o.cineInspect = true; continue; }
         if (a == "--help" || a == "-h") return false;
         if (i + 1 >= argc) { std::fprintf(stderr, "missing value for %s\n", a.c_str()); return false; }
         const char* v = argv[++i];
@@ -269,6 +275,8 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--die") o.die = std::atof(v);
         else if (a == "--cine") o.cine = v;
         else if (a == "--cine-shots") o.cineShots = std::atoi(v);
+        else if (a == "--cine-inspect-at") o.cineInspectAt = std::max(0, std::atoi(v));
+        else if (a == "--cine-dump") o.cineDump = v;
         else if (a == "--target") {
             std::array<float, 3> t{};
             if (std::sscanf(v, "%f,%f,%f", &t[0], &t[1], &t[2]) != 3) { std::fprintf(stderr, "--target wants X,Y,Z\n"); return false; }
@@ -3446,6 +3454,8 @@ int main(int argc, char** argv) {
         v.frame.originalShaders = opt.gfx.originalShaders, v.frame.brightness = opt.gfx.brightness;
         v.frame.tonemap = ou::render::Tonemap(opt.gfx.tonemap);
         v.overlay = !opt.noOverlay;
+        v.inspect = opt.cineInspect, v.inspectAt = opt.cineInspectAt;
+        v.dumpPath = opt.cineDump;
         v.depthOfField = opt.gfx.cineDof && opt.gfx.effects;
         v.art = art ? &*art : nullptr;
         if (opt.gfx.effects) {

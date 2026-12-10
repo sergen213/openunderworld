@@ -25,6 +25,8 @@ ou-game --game-dir DIR --self-test tests/selftests/locomotion.json [--self-test-
   to stderr.
 - Ticks are fixed 60 Hz (`--render-hz` defaults to 60; one tick per frame). Movies are off; script cinematics are
   skipped unless the scenario says `"cinematics": true` (their events and placement still run, as `--no-cinematics`).
+  With `"cinematics": true`, `--cine-dump FILE.json` writes the per-frame capture dump of the cutscene the scenario plays
+  (the last one when several play; docs/formats/CINEMATICS.md "Frame dump"); at 60 Hz every stream frame gets a record.
   `--draw-last` skips all drawing (the simulation never reads it); without it the run can be watched.
 - The same scenario gives the same report on every run (the report's `sim` is the World's state digest at the last
   step's end); the desktop's mouse is ignored. `--sync-loads` loads neighbour units on the main thread, as the replay

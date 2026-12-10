@@ -1,5 +1,6 @@
 // ou-game cutscene playback. Docs: docs/formats/CINEMATICS.md "Playback in ou-game".
 #include "app/game/Cinematic.hpp"
+#include "app/game/CineInspect.hpp"
 #include "app/game/Sound.hpp"
 
 #include <array>
@@ -23,6 +24,7 @@
 #include "anim/Anim.hpp"
 #include "audio/Audio.hpp"
 #include "cine/Cine.hpp"
+#include "cine/Dump.hpp"
 #include "cine/ScreenVideo.hpp"
 #include "formats/Formats.hpp"
 #include "fx/Fx.hpp"
@@ -394,16 +396,34 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     std::vector<StreamEvent> pendingEvents;
     for (const auto& se : kStreamEvents)
         if (name == se.stream) pendingEvents.push_back(se);
+    std::vector<uint32_t> sentEventIds; // this frame's, for the frame dump
     auto sendEvents = [&](int upToFrame) {
         for (; !pendingEvents.empty() && pendingEvents.front().frame <= upToFrame; pendingEvents.erase(pendingEvents.begin())) {
+            sentEventIds.push_back(pendingEvents.front().id);
             if (v.streamEvent) v.streamEvent(pendingEvents.front().id);
             syncTerrain();
         }
     };
+    // Inspection (F9, --cine-inspect; app/game/CineInspect.hpp): panel, debug lines, hold / step / seek / restart. Off: nothing changes.
+    std::vector<InspectActor> inspectActors;
+    for (const auto& a : actors) inspectActors.push_back({a.inst, a.skeleton, a.object, a.meshes.size(), a.firstLight});
+    CineInspect inspect(name, *mul, std::move(inspectActors), [&](cine::Player& p) { if (marker) p.origin = p.originFromMarker(*marker, markerIntro); },
+                        v.language, v.inspect, v.inspectAt);
+    std::vector<render::DebugLine> inspectLines;
+    // Frame dump (--cine-dump FILE.json; cine/Dump.hpp): one record per stream frame, written when the stream ends.
+    std::optional<cine::FrameDump> frameDump;
+    std::vector<cine::DumpActor> dumpActors;
+    if (!v.dumpPath.empty()) {
+        frameDump.emplace(name, v.language);
+        for (const auto& a : actors)
+            dumpActors.push_back({a.inst, a.object,
+                                  a.skeleton && a.skeleton->renderModelId ? std::optional<uint32_t>(a.skeleton->renderModelId) : std::nullopt});
+    }
     for (bool running = true; running;) {
         pm = SDL_GetTicksNS();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (inspect.handleEvent(e)) continue;
             if (e.type == SDL_EVENT_QUIT) r.quit = true, running = false;
             else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat) r.skipped = true, running = false;
             else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) r.skipped = true, running = false;
@@ -415,8 +435,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         const double dt = r.frames == 0 ? 0.0 : v.renderHz > 0 ? 1.0 / v.renderHz : double(now - last) * 1e-9;
         last = now;
         // Fixed frame time (replays, screenshots) stays deterministic; else the sound track's position leads.
-        const double step = clock.update(dt, voice && v.renderHz <= 0 ? v.mixer->position(voice) : std::nullopt) - t;
+        double step = clock.update(dt, voice && v.renderHz <= 0 ? v.mixer->position(voice) : std::nullopt) - t;
         t = clock.seconds();
+        if (const auto inspectTiming = inspect.streamTimeOverride(player, dt)) { // held / stepped / sought (silent, the inspector's time) or restarted
+            if (voice) v.mixer->stop(voice, 0.1f), voice = 0;
+            if (inspectTiming->restart) clock = {}, ticker = {}, hairFresh = true; // the track plays again after this frame
+            t = inspectTiming->seconds, step = inspectTiming->step;
+        }
         const bool more = player.seek(t * cine::kFps);
         sendEvents(player.frame());
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
@@ -481,6 +506,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         int w = 0, hgt = 0;
         SDL_GetWindowSizeInPixels(v.window, &w, &hgt);
         const auto pose = player.camera();
+        if (frameDump) frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds);
+        sentEventIds.clear();
         render::Camera cam;
         cam.position = pose.position;
         cam.lookAt(pose.position + pose.forward);
@@ -513,9 +540,15 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             std::snprintf(buf, sizeof buf, "cinematic %s | frame %d | %.2f s | Esc skips", name.c_str(), player.frame(), t);
             overlay.emplace_back(buf);
         }
+        inspectLines.clear();
+        if (inspect.shown()) {
+            std::vector<std::pair<int, uint32_t>> pendingEventFrames;
+            for (const auto& se : pendingEvents) pendingEventFrames.emplace_back(se.frame, se.id);
+            inspect.draw(player, posedLights, ticker, pendingEventFrames, overlay, inspectLines);
+        }
         render::FrameOptions fo = v.frame;
         fo.overlay = overlay;
-        fo.debugLines = {};
+        fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;
         if (v.art) fo.uiImages[0] = {v.art->rgba, v.art->width, v.art->height, v.art->version};
         const auto clips = unitClips(v.world, v.unitMeshes, lower(h.unitName), cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
@@ -546,7 +579,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             running = false;
         }
         v.renderer.present();
-        if (track && !voice) voice = v.mixer->playVoice(track), last = SDL_GetTicksNS();
+        if (track && !voice && !inspect.drivesStreamTime()) voice = v.mixer->playVoice(track), last = SDL_GetTicksNS();
         if (perf) {
             lap(6);
             if (const char* hz = std::getenv("OU_CINE_PACE_HZ")) { // stand-in for vsync in a virtual compositor
@@ -556,9 +589,18 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             std::fprintf(perf, "%d %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.5f %.5f %d %.5f\n", r.frames, double(SDL_GetTicksNS() - perfStart) * 1e-6, pt[0], pt[1], pt[2], pt[4], pt[5], pt[6], step, t, player.frame(), voice && v.mixer ? v.mixer->position(voice).value_or(-1) : -1.0);
             std::fflush(perf);
         }
-        if (!more) running = false;
+        if (!more && !inspect.drivesStreamTime()) running = false; // the inspector holds the last frame
     }
     sendEvents(INT_MAX); // a skipped stream still ends in the state its events leave
+    if (frameDump) { // shortcut: one file per run, the last cutscene played wins; add the stream name to the path if several are wanted
+        try {
+            frameDump->write(v.dumpPath);
+            std::fprintf(stderr, "ou-game: cinematic %s: wrote %zu frame records to %s\n", name.c_str(), frameDump->json()["frames"].size(),
+                         v.dumpPath.c_str());
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "ou-game: cinematic %s dump: %s\n", name.c_str(), e.what());
+        }
+    }
     for (const auto& a : actors) // back where the game left their effects
         if (a.fx) v.fx->moveOwner(a.inst->intro, a.fxHome - a.fxAt);
     if (v.mixer) {
