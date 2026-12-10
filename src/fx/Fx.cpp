@@ -220,6 +220,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.texture = rd<uint32_t>(d, 0x110);
     p.depthBias = rd<int16_t>(d, 0x15E), p.rateLength = rd<int16_t>(d, 0x164);
     p.eventModes = rd<uint16_t>(d, 0x14A); // the lists (+0x150 / +0x154) are resolved by parseFxSections
+    p.birthAnim = rd<uint8_t>(d, 0x148), p.deathAnim = rd<uint8_t>(d, 0x149);
     p.atlasCols = rd<uint8_t>(d, 0x174), p.atlasRows = rd<uint8_t>(d, 0x175);
     p.atlasFrames = rd<uint8_t>(d, 0x176), p.atlasFirst = rd<uint8_t>(d, 0x177);
     // Keys (0x544078..0x5442B9): key 0 always; middle keys when their colour is set or their size is >= 0; last key.
@@ -306,10 +307,12 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
             for (uint32_t i = 0; i < n; ++i) {
                 const uint32_t e = list->second.offset + 12 * i;
                 const auto name = ptrs.find(e + 8);
-                const int list19 = dtpIndex(drm, rd<uint32_t>(s.data, e + 4));
-                if (name == ptrs.end() || list19 < 0 || name->second.section != uint32_t(base)) continue;
+                if (name == ptrs.end() || name->second.section != uint32_t(base)) continue;
                 std::string nm;
                 for (size_t k = name->second.offset; k < s.data.size() && s.data[k]; ++k) nm += char(s.data[k]);
+                fx.animNames.resize(n), fx.animNames[i] = nm;
+                const int list19 = dtpIndex(drm, rd<uint32_t>(s.data, e + 4));
+                if (list19 < 0) continue;
                 auto events = parseEvents(drm, size_t(list19), 4); // u32 header
                 if (std::any_of(events.begin(), events.end(), [](const Event& x) { return x.effect() || x.isSound() || x.slotSound(); }))
                     fx.clips.emplace(std::move(nm), std::move(events));
@@ -1074,10 +1077,22 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
     p.owner = e.owner;
     // 0x540B80 Fx_UpdateEmitters: a list of mode 1 starts as the particle is born (0x537E90 Fx_SpawnEmitterInstance), how it is tied
     // to the particle from def +0x14A bits 5-6 (birth list) / 12-13 (death list) (0x543F70: emitter +0x134 -> particle +0xF2 bits 13-14 / 7-8).
-    if (d.birthMode() == 1 && !d.birthEvents.empty()) startParticleList(p, d.birthEvents, (d.eventModes >> 5) & 3);
-    if (d.deathMode() == 1 && !d.deathEvents.empty()) startParticleList(p, d.deathEvents, (d.eventModes >> 12) & 3);
+    if (d.birthMode() == 1)
+        if (const auto* list = particleList(*p.fx, d, true)) {
+            p.animationInstance = list != &d.birthEvents;
+            startParticleList(p, *list, (d.eventModes >> 5) & 3);
+        }
+    if (d.deathMode() == 1)
+        if (const auto* list = particleList(*p.fx, d, false)) startParticleList(p, *list, (d.eventModes >> 12) & 3);
     particles_.push_back(std::move(p));
     if (d.mode == 2) e.persistent = particles_.back().id;
+}
+
+const std::vector<Event>* System::particleList(const ObjectFx& fx, const ParticleDef& d, bool birth) {
+    if (const auto& events = birth ? d.birthEvents : d.deathEvents; !events.empty()) return &events;
+    const uint8_t anim = birth ? d.birthAnim : d.deathAnim;
+    const size_t index = anim == 0xFF ? 0 : anim; // 0x537E90: 0xFF plays the first animation
+    return index < fx.animNames.size() ? fx.clip(fx.animNames[index]) : nullptr;
 }
 
 // 0x537E90 Fx_SpawnEmitterInstance: the list runs on a new instance at the particle. Tie 1: the particle dies at once (life 0); 2 / 3: the
@@ -1112,8 +1127,10 @@ void System::tick(const glm::vec3& camera) {
         ++p.age;
         p.pos += p.vel, p.vel += p.acc, p.rot += p.spin;
         if (!p.attached) continue;
-        // its instance is gone [I: once nothing of it runs: no emitter or sequence]
-        if (p.age > 1 && !hasOwner(p.attached) &&
+        // its instance is gone [I: once nothing of it runs: no emitter or sequence]; one playing an animation (ParticleDef::birthAnim)
+        // lives on until the particle frees it [I: the gulls (fx_seabird defs 0 / 2, life 546) stay in tru.exe's sky while their
+        // "bird_call" instance has nothing left to run]
+        if (p.age > 1 && !p.animationInstance && !hasOwner(p.attached) &&
             std::none_of(sequences_.begin(), sequences_.end(), [&](const Sequence& s) { return s.owner == p.attached; }))
             p.life = std::min(p.life, p.age);
         else poses_[p.attached].world = glm::translate(glm::mat4(1), p.pos);
@@ -1164,8 +1181,10 @@ void System::tick(const glm::vec3& camera) {
     }
     for (const auto& p : particles_) // 0x543B00 Particle_ProcessList_guess: lists of mode 7 start where the particle dies
         if (p.age >= p.life) {
-            if (p.def->birthMode() == 7 && !p.def->birthEvents.empty()) particleEvents_.push_back({p.fx, &p.def->birthEvents, p.pos, p.owner});
-            if (p.def->deathMode() == 7 && !p.def->deathEvents.empty()) particleEvents_.push_back({p.fx, &p.def->deathEvents, p.pos, p.owner});
+            if (p.def->birthMode() == 7)
+                if (const auto* list = particleList(*p.fx, *p.def, true)) particleEvents_.push_back({p.fx, list, p.pos, p.owner});
+            if (p.def->deathMode() == 7)
+                if (const auto* list = particleList(*p.fx, *p.def, false)) particleEvents_.push_back({p.fx, list, p.pos, p.owner});
         }
     // A tied instance dies with its particle, and with it its sequence; the particles its emitters made live on (Wine s11: 173
     // sparks in the pool, no carrier alive) [O].

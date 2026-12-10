@@ -94,6 +94,10 @@ struct ParticleDef {
     // 2 / 4 (periodic, particle flag 0x40000) not run [U: what sets the flag].
     uint16_t eventModes = 0;
     std::vector<Event> birthEvents, deathEvents;
+    // +0x148 birth / +0x149 death animation-list index (0x543F70 -> emitter +0x136 / +0x137 -> particle +0xF0 / +0xF1): with no event list
+    // (list id 0), 0x537E90 Fx_SpawnEmitterInstance plays that animation (0xFF: the first) on the instance it creates at the particle
+    // (0x5C5260), so the owner object's clip events run there: fx_seabird's carrier (anim 1 "spawn") starts the gulls [O].
+    uint8_t birthAnim = 0xFF, deathAnim = 0xFF;
     int birthMode() const { return eventModes & 7; }
     int deathMode() const { return (eventModes >> 7) & 7; }
     bool model() const { return flags4 & 0x80; } // model particles (casings, debris): drawn as small sprites [I]
@@ -332,6 +336,7 @@ struct ObjectFx {
     // Animation list (ObjectBase +0x54 animCount / +0x58 animList_58 {i16 anim, i16, u32 event-list DTP, char* name}) -> that clip's
     // event list (DTP rtype 19: u32 header, then records as `events`). Only clips with an event list.
     std::map<std::string, std::vector<Event>> clips;
+    std::vector<std::string> animNames; // the whole animation list's names in list order (an index -> `clips`; ParticleDef::birthAnim)
     std::vector<glm::mat4> segments;     // bind frames of model 0's segments, object frame
     std::map<int, Marker> markers;       // HInfo marker id -> marker
     std::vector<uint32_t> textureIds() const; // every texture a drawn particle or glow references (kGlowTexture apart)
@@ -540,6 +545,7 @@ private:
         uint32_t id = 0, emitter = 0;
         int32_t owner = 0; // the emitter's (its event lists run as that owner)
         int32_t attached = 0; // owner id of the list instance tied to it (0x537E90 mode 2: particle +0x2C & 2, +0xF4), 0 none
+        bool animationInstance = false; // that instance plays the def's birth animation (no event list, ParticleDef::birthAnim)
     };
     struct Sequence {
         std::shared_ptr<const ObjectFx> fx;
@@ -584,6 +590,9 @@ private:
     float randSigned() { return float(int(rand15() & 0x1FFF) - 0xFFF) / 4096.0f; }
     void spawn(Emitter& e, const glm::vec3& camera);
     void startParticleList(Particle& p, const std::vector<Event>& events, int attach);
+    // What a particle's birth / death instance runs (0x537E90 Fx_SpawnEmitterInstance): its event list, else (list id 0) the clip events of
+    // the def's animation (ParticleDef::birthAnim / deathAnim) on its object; null when that clip has none.
+    static const std::vector<Event>* particleList(const ObjectFx& fx, const ParticleDef& d, bool birth);
     uint32_t seed_;
     uint32_t nextId_ = 1;
     std::vector<Emitter> emitters_;
