@@ -527,12 +527,13 @@ if(OU_BUILD_TESTS)
 endif()
 
 # ---- ou_cine: in-engine cutscene streams (cinstream .mul), camera/actor playback (docs/formats/CINEMATICS.md) ----
-add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/Dump.cpp src/cine/ScreenVideo.cpp)
+add_library(ou_cine STATIC src/cine/Cine.cpp src/cine/Dump.cpp src/cine/ScreenVideo.cpp src/cine/Inventory.cpp)
 target_link_libraries(ou_cine PUBLIC ou_script ou_locale glm::glm)
 if(OU_BUILD_TESTS)
   # + the cutscene inspector (app/game/CineInspect.cpp, ou-game F9): its keys on a synthetic stream (SDL for the event struct only)
   add_executable(ou_cine_tests tests/test_cine.cpp src/app/game/CineInspect.cpp)
-  target_link_libraries(ou_cine_tests PRIVATE ou_cine SDL3::SDL3 GTest::gtest_main)
+  target_link_libraries(ou_cine_tests PRIVATE ou_cine SDL3::SDL3 nlohmann_json::nlohmann_json GTest::gtest_main)
+  target_compile_definitions(ou_cine_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # docs/formats/cinematics/*.tsv, tests/data/cine/*.json
   gtest_discover_tests(ou_cine_tests DISCOVERY_TIMEOUT 30)
 endif()
 

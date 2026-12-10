@@ -2,7 +2,8 @@
 
 Code: `src/cine/Cine.{hpp,cpp}` (`ou_cine`: demux, header, frame decoder, playback, unit binding),
 `src/app/game/Cinematic.{hpp,cpp}` (ou-game playback), CLI `ou-text cine <name>` (subtitles, counts).
-Tests: `tests/test_cine.cpp`. Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
+Tests: `tests/test_cine.cpp`. Per-stream inventory (trigger, counts, actors, models, the Bink movies): [cinematics/](cinematics/README.md)
+(`inventory.tsv`, `actors.tsv`). Subtitle text and the ticker: [TEXT.md](TEXT.md) §3–4. Audio packets: [AUDIO.md](AUDIO.md) §4.
 
 Labels: **[O]** observed in the GOG data, in a render, or in our tru.exe 1.1.0.0 decompile (VAs below); **[I]**
 inferred; **[U]** unknown.
@@ -93,7 +94,8 @@ order the camera's forward axis points at Lara's pelvis (median 13°, 34°, 29°
 gives 14°, 124°, 94°, and 060's 180°-yaw shots are only consistent with Z applied last.
 
 Interpolation: [O] between the previous and the current frame by the fraction of the frame position (0x453F30 CinePlayer_LerpChannel lerp;
-rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps). The handler decodes
+rotations: 0x453F80 CinePlayer_SlerpRotation converts both Euler triples to quaternions, flips each to w ≥ 0, then slerps, snapping to the current frame
+when the float dot product is exactly 1: §8 "Runtime comparison"). The handler decodes
 until the current frame is `floor(pos) + 1`, so subtitles of frame n appear at position n − 1 (as the exe).
 
 ### Area markers → scene origin
@@ -180,9 +182,9 @@ on a `co_light_rig` / `co_light_rig_two` instance, bones 1–4, 6, 7, type 2 (sp
 | 15 | [U] | 0 except one stream (100) |
 
 [O] 060_med_natla: 24 cut frames; inside shots the camera moves at most 8.9 units and turns at most 1.04° per frame,
-the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut our playback holds
-the old shot until the frame boundary instead of interpolating into the new one [I] (the exe resets per-instance
-interpolation state on cuts).
+the cut frames jump 119–3970 units (test `CineReal.NatlaSubtitlesCameraAndVoiceLines`). Across a cut the exe and our
+playback hold the old shot (fraction 0, camera and actors) until the frame boundary instead of interpolating into the new
+one [O runtime: 001_pro_corridor frames 69 and 116; the hold's timing is in §8 "Runtime comparison"].
 
 Depth of field [O]: with camera flag bit 6 (045_med_kraken, 110_tha_yachtexit, 150_man_pinned: every frame; no other
 stream) 0x4547D0 Cinematic_ApplyDofFilter copies globalaniminfo's filter 808, applies 0x4545C0 Cine_ComputeDepthOfField (`cine::depthOfField`, focus a, f-stop N,
@@ -420,7 +422,9 @@ carry another video.
   backdrop (79, 87, 115) [I]. The picture goes up with `Renderer::updateTexture` (GL `glTextureSubImage2D`, Vulkan one staged copy; no scene re-upload). Clock = the stream frame, so it is deterministic and in step with replay / `--render-hz`.
 - Where an in-world video / render-to-texture appears (all 53 streams scanned for screen-like objects, `co_zip_laptop`, `co_laptop_blank`, `co_monitor_frame`, `co_pda`, `co_cine160_mirror`, `co_mirror_rig`):
   `030_med_yacht` (intro 1816), `080_tha_yacht` (3925), `110_tha_yachtexit` (3925; the closed laptop `co_laptop_blank` 3924 shows nothing). Not videos: `co_pda` in `220_mex_exit` has its own static texture (5424);
-  `160_man_shot` and `186_mex_calendar_mirror` use mirror objects (`co_cine160_mirror`: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  `160_man_shot` uses a mirror object (`co_cine160_mirror` intro 4125: an additive black material, the planar mirror of MonitorDrawable mode 1) [U: not implemented].
+  [O, cinematics/actors.tsv] `186_mex_calendar_mirror` has no mirror object: its actors are `185_mex_calendar`'s five plus `co_shadow_card` 6398. `co_mirror_rig` (an opaque
+  textured 2571 x 1453 plane, render model 7102) is an actor of 060, 160 and 270; its role is [U].
 - Not done: other framing of the picture, interlace / webcam noise, more than 15 pictures per second. Without the partner models (a missing object DRM) the screen keeps its own flat colour.
 
 Viewed renders (`../openunderworld-work/screens/cine`): 001_pro_corridor frames 40 and 150 (Lara walking into the
@@ -457,7 +461,9 @@ Synthetic: header fields, run-length decode of every value, out-of-sequence fram
 frame-boundary end), interpolation, camera basis and FOV, bone FK with a fix matrix and a rigid extra bone, cut
 holding, origin, end of stream. Gated on `OU_GAME_DIR`: all 53 streams decode to a clean end (3253 subtitle entries on
 845 frames), 060_med_natla subtitles + camera continuity + a voice-line stream, the chapter-end bindings, Lara's bones
-against lara.drm.
+against lara.drm, the inventory TSVs in `cinematics/` against a fresh generation and their totals
+(`CineReal.InventoryMatchesTheDocs`), and our camera, FOV, bones and intro binding against tru.exe's own numbers
+captured under Wine (`CineReal.WineCapture*`, §8 "Runtime comparison").
 
 ## 8. Validation
 
@@ -468,6 +474,50 @@ against lara.drm.
 | Frames (`cine::Decoder`) | a frame number out of sequence; a frame whose size disagrees with its content; no frames. A truncation exactly at a frame boundary ends the stream (voice-line streams end that way) | `Cine.TruncationThrowsOrEndsAtAFrame` (every prefix), real `CineReal.AllStreamsDecodeToTheEnd`, `CineReal.EveryStreamPlaysWithItsActors` |
 | Unit cinematic table | an entry without relocation; a name out of range | `CineReal.ChapterEndCinematics` |
 
+### Runtime comparison with tru.exe (Wine)
+
+[O runtime] `tools/wine-ref/sessions/cine_capture.sh` plays the original under Wine (New Game → `001_pro_corridor`, then
+`wmem goto l1_seatop` → `030_med_yacht`) with three detours from `tools/wine-ref/py/cine_capture.py` writing one record
+per call into a ring in a code cave: 0x455AFD (in 0x455910 UpdateCamera, after 0x49CE80: frame fields, origin and the
+stack matrices), 0x4550ED (in 0x454BD0 PoseInstance, after the bone loop: track record, instance, its first 6 bone
+matrices) and 0x455D49 (after 0x5EA1D0: vertical FOV argument, handler +0x7C, device aspect). `testdata` keeps every
+6th (001) / 100th (030) game frame plus every held frame as `tests/data/cine/wine_<stream>.json` (floats at 9 digits,
+exact); `CineReal.WineCapture*` feed our `cine::Player` the same frame position and origin and compare. Captured:
+001_pro_corridor 455 game frames (84 kept), 030_med_yacht 5 031 (89 kept, to frame position 2 497.7 of 2 514 frames),
+60 Hz fixed step, aspect 1.7778. Worst differences after the fixes below:
+
+| Compared (per kept game frame) | Exe source | Ours | Tolerance | 001_pro_corridor | 030_med_yacht |
+|---|---|---|---|---|---|
+| Track intro id == bound instance's unique id (+0x58); Lara (−1) == player instance `*0xE7F094`; tracks == header instances | track record +0, +0x34 | `Header::instances` | exact | 7 / 7 bound | 11 / 11 bound |
+| Active camera channel | handler +0x6C | `header().cameras` (camera()'s pick) | exact | 2879 | 5313 |
+| Camera transform M | 0x454A90 → stack | `Player::transform(c)` | 2e-4 per rotation element, 0.05 units | 3.6e-7, 0 | 4.8e-7, 0 |
+| World = origin · M · Rx(−90°), and camera position / forward (+Y) / up (+Z) | 0x49B650 → stack | `origin * transform * Rx(−90°)`, `camera()` | same | same | same |
+| Horizontal FOV, vertical FOV for the device aspect | handler +0x7C, 0x5EA1D0 argument | `camera().horizontalFov`, `verticalFov(aspect)` | 1e-5 rad | 6e-8 | 6e-8 |
+| Bones 0–2 of every actor (world · fix, world's translation) | `*(instance + 0x90)` | `Player::bones()` | 2e-4, 0.05 units | 1 764 matrices: 7.2e-7, 0.002 | 2 581: 6e-7, 0.031 (z ≈ 1.9e5: 2 float steps) |
+
+Three exe behaviours the comparison found and `cine::Player` now copies (before: camera rotation off by up to 5.2e-4 per
+element on 4 of 73 frames of 001; every actor wrong at 001's frame position 0.64; 030 actor bones off by up to 7.2e-4 /
+0.35 units on held frames):
+
+- [O static + runtime] **Slerp snap.** 0x453F80 CinePlayer_SlerpRotation → 0x49D860 (cdc quaternion slerp): the dot product
+  is summed in float as SSE does (x + (y + (z + w))); exactly 1.0f returns the second quaternion unchanged, ≥ 0.99999
+  (double constant 0x845490) a normalised linear blend, below a true slerp (0x49D130 normalises). A rotation that moves
+  less than ~0.03° a frame therefore jumps to the next frame's value instead of interpolating. Reproducing which frames
+  snap needs the exe's float arithmetic in 0x49C6F0 Quaternion_FromEuler: its x87 runs at 24-bit precision (Direct3D 9's
+  default FPU control word [I: the per-step float model fits all 73 frames to 4e-7, an extended-precision model misses 4]).
+- [O static + runtime] **Hold timing.** 0x457100 DecodeFrames sets the hold byte +0xDC (0x453CE0: round-toward-zero of
+  channel `+0x6C + 10`, bit 0) only when it decodes frames, with +0x6C still the camera UpdateCamera picked on the
+  previous update; the constructor 0x4542F0 zeroes +0x6C, so the first decode tests channel 10 whatever it is. In
+  001_pro_corridor (channel 10 = an instance channel of intro 4488) and 030_med_yacht it is 1: the exe holds frame 0 for
+  camera and actors until frame 2 is decoded. The camera's own cut flags hold the frame before each cut as before.
+- [O static + runtime] **Held frames skip the slerp.** 0x454A90 CinePlayer_BuildTransform: with +0xDC set it builds the
+  matrix straight from the previous frame's values (rotation by 0x49DD70 from the Euler angles, scale 0x49BAC0,
+  translation copied); only without it does it call 0x454970 (lerp / 0x453F80 slerp), so a held frame never snaps.
+
+Instance +0x20 is set from bone 0's translation only after the pose hook (0x455104), so it is not compared. Not compared
+yet: lights, bones beyond 2, the origin's derivation from the marker intro (the capture feeds it in), events, any stream
+reached by a level's own trigger rather than New Game / `goto`.
+
 ## 9. Tools
 
 `ou-asset cine <gameDir> <name> [channel [count]]` (`<name>` = a `pc-w\cinstream` stream such as `045_med_kraken`,
@@ -475,3 +525,8 @@ or a full bigfile path): the header (unit, markers, instances with their channel
 positions, cameras, events), the frame count, the subtitle entry count and whether the stream ends cleanly; with a
 channel, one line per decoded frame with `count` channel values from there. [O] `045_med_kraken`: 3 063 channels,
 1 081 frames (36.03 s), 7 instances, 1 camera, 18 subtitle entries, clean end. Subtitle text: `ou-text cine`.
+
+`ou-asset cine-inventory <gameDir> [--tsv dir]`: every stream the units' cinematic tables list plus the five Bink movies, one row
+each (trigger intro, frames, audio length and languages, header counts, cuts, depth of field, end placement, category); with
+`--tsv`, `inventory.tsv` and `actors.tsv` (one row per instance: intro, object, the model ou-game draws, bone counts, fix
+matrices, lights, end placement) into `dir`. Columns: [cinematics/README.md](cinematics/README.md).
