@@ -135,8 +135,14 @@ layout(location = 0) in vec3 aPos;
 layout(location = 2) in vec2 aUv;
 layout(location = 0) uniform mat4 uViewProj;
 layout(location = 1) uniform mat4 uModel;
+layout(location = 4) uniform int uLinearDepth; // a spot shadow map tile (original::LightMap): uViewProj is D3D clip (z 0..1), stored z = linear depth
 out vec2 vUv;
-void main() { vUv = aUv; gl_Position = uViewProj * uModel * vec4(aPos, 1.0); })";
+void main() {
+    vUv = aUv;
+    gl_Position = uViewProj * uModel * vec4(aPos, 1.0);
+    // tru.exe's spot caster programs (VS slot 0x10) write o0.z = |w|·z; then D3D z [0, w] -> GL [-w, w].
+    if (uLinearDepth != 0) gl_Position.z = 2.0 * gl_Position.z * abs(gl_Position.w) - gl_Position.w;
+})";
 
 const char* kShadowFs = R"(#version 460 core
 in vec2 vUv;
@@ -1142,8 +1148,8 @@ public:
         pssm_ = {};
         pssmCamera_ = camera;
         if (options.pssm && options.originalShaders && !r.originals.empty()) {
-            pssm_ = original::pssm(camera, float(vp.width) / float(std::max(vp.height, 1)), environment_);
-            if (pssm_.active) drawPssm(pssm_);
+            pssm_ = original::pssm(camera, float(vp.width) / float(std::max(vp.height, 1)), environment_, options.lightShadowMaps);
+            if (pssm_.drawn()) drawPssm(pssm_);
         }
         const auto reflection = drawReflections(camera, vp, options);
         // Screen-space AO for the main scene pass only (the reflection above saw screen.w = 0): ouAoMap on unit 17.
@@ -1875,9 +1881,9 @@ private:
         return true;
     }
 
-    // tru.exe's PSSM atlas (original::Pssm): one 1024² tile per split, the casters of the shadow map above, D3D9 depth
-    // bias (in the split's matrix) and slope bias. D3D clip -> GL: y flipped (rows top-down as tru.exe's lookups count
-    // them), z [0, 1] -> [-1, 1].
+    // tru.exe's PSSM atlas (original::Pssm): one 1024² tile per split and one per mapped shadow spot (original::LightMap),
+    // the casters of the shadow map above, D3D9 depth bias (in the tile's matrix) and slope bias. D3D clip -> GL: y flipped
+    // (rows top-down as tru.exe's lookups count them), z [0, 1] -> [-1, 1].
     void drawPssm(const original::Pssm& p) {
         Resources& r = *res_;
         glBindFramebuffer(GL_FRAMEBUFFER, r.pssmFbo.get());
@@ -1890,16 +1896,20 @@ private:
         const float one = 1.0f;
         glClearNamedFramebufferfv(r.pssmFbo.get(), GL_DEPTH, 0, &one);
         glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(p.slopeBias, 0.0f);
         glUseProgram(r.shadowProgram.get());
         glm::mat4 toGl(1.0f);
         toGl[1][1] = -1.0f, toGl[2][2] = 2.0f, toGl[3][2] = -1.0f;
-        for (int k = 0; k < original::kPssmSplits; ++k) {
-            const glm::mat4 vp = toGl * p.tileClip[k];
-            glViewport(p.tile[k].x, p.tile[k].y, original::kPssmTile, original::kPssmTile);
+        glm::mat4 flipY(1.0f);
+        flipY[1][1] = -1.0f;
+        auto tile = [&](const glm::mat4& tileClip, glm::ivec2 at, int size, float slopeBias, bool perspective) {
+            const glm::mat4 vp = (perspective ? flipY : toGl) * tileClip;
+            glUniform1i(4, perspective ? 1 : 0);
+            glPolygonOffset(slopeBias, 0.0f);
+            glViewport(at.x, at.y, size, size);
             glUniformMatrix4fv(0, 1, GL_FALSE, glm::value_ptr(vp));
             for (const auto& m : r.meshes) {
-                if (!lodShown(m, lodEye_) || outsideOrtho(vp, m.center, m.radius)) continue;
+                if (!lodShown(m, lodEye_) || (perspective ? outsideClip(tileClip, m.center, m.radius) : outsideOrtho(vp, m.center, m.radius)))
+                    continue;
                 glUniformMatrix4fv(1, 1, GL_FALSE, glm::value_ptr(m.model));
                 glBindVertexArray(m.vao.get());
                 for (const auto& s : m.submeshes) {
@@ -1908,7 +1918,11 @@ private:
                     drawSubmesh(s);
                 }
             }
-        }
+        };
+        if (p.active)
+            for (int k = 0; k < original::kPssmSplits; ++k) tile(p.tileClip[k], p.tile[k], original::kPssmTile, p.slopeBias, false);
+        for (const auto& l : p.lights) tile(l.tileClip, l.tile, l.size, l.slopeBias, true);
+        glUniform1i(4, 0); // the sun shadow map shares the program
         glDisable(GL_POLYGON_OFFSET_FILL);
     }
 

@@ -752,10 +752,27 @@ differences were in what lights the actors.
   receiver mask other than the level's 1 (the actors, instance ch2) first. Play never has such a mesh, so it is unchanged, though 15 of the 38
   self-test levels also fill the table (l2_*, l4_ballcourt, l4_temple, l5_valaskjalf*, l5_valgrind, l7_helheim02/03; level meshes only) [open].
   Test `OriginalShading.CutsceneActorsKeepTheirProbeStateInAFullTable`.
-- **Not done: spot shadow maps** (0x50C420 PCRenderLight_RenderSpotShadowMap): rig lights with ch7 set are shadow casters, and the Original preset
-  draws no light shadow maps (LIGHTING.md), so they light what tru.exe shadows. Seen in 220_mex_exit (the orange back light, light 1, on Lara's hair
-  and the bike) and 030_med_yacht (the photo, lit by light 2, intensity 2.15: Wine frame 1107 luminance 25, ours 91; 22 with the Enhanced RT light
-  shadows, SSIM 0.458 -> 0.902). The Enhanced preset's RT light shadows (`--rt-lights on`) already give the original's look.
+- **Spot shadow maps** [O static + Wine frames, map size and placement [O] decompile]: 0x5050C0 PCShadowManager_RenderShadowMaps gives every
+  frame shadow light (CastsShadows, drawn receiver +0x64, a caster +0x65) tiles of the 4096 x 3072 atlas with 0x504F30
+  ShadowAtlas_AllocateLightTiles, in list order while they fit: DTP +0x1454 texels (<= 2048, 0x50B5F0 halves it by distance only with `+0xC5`
+  bit 1, a unit-record option), <= 16 tiles, <= two of 2048, the pixel budget 0xC00000 (the whole atlas; the sun's 4 tiles first).
+  0x504800 sorts them by (size << 16 | tile) descending and packs them into a free-square stack (two 2048² at the top, four 1024² below),
+  splitting squares into quadrants. 0x50C420 PCRenderLight_RenderSpotShadowMap draws each: from the cone apex (0x50B910: position moved back
+  by DTP +0x14 / tan(outer / 2)) along the light's rows X, Y, direction, 0x509E90 Matrix_BuildPerspectiveFov(outer cone, 1,
+  max(far · 1e-5, apex), far = radius + apex) whose z is the *linear* (z − near) / (far − near); the spot caster programs (VS slot 0x10, set
+  by 0x505A50) write `o0.z = |w| · z`, so the map holds linear depth; D3DRS_DEPTHBIAS / SLOPESCALEDEPTHBIAS = light +0x10C / +0x110 (0x50B120 /
+  0x50A450 defaults 1.52587890625e-5 and 2.2; only unit records change them), casters = drawable list 2 (model instances with material
+  0x40000000, 0x504EE0; terrain groups, 0x512400; not exterior terrain). The receivers' WorldToShadowMap (stored at registers +0x140,
+  uploaded as PS c158 + 4·slot for slots 0–2 by 0x50A5F0) = tile texture matrix x projection x view; the composite programs divide u, v by w
+  and compare the undivided linear depth with 4 hardware-PCF taps (variant 6). Gameplay uses the same pass for level shadow spots (Wine
+  §13 of RENDER_PIPELINE.md: 3 atlas tiles in l3_main_bedroom, 8 in l2_cliffclimb). Up to 0.71 the Original preset drew no light shadow
+  maps, so rig lights with ch7 lit what tru.exe shadows: 030_med_yacht's photo (frame 1107, rig light 2, intensity 2.15: Wine mean luminance
+  25, ours 91, now 22, SSIM 0.458 -> 0.904) and the cabin wall behind Lara (703, 0.523 -> 0.744). Ours: `original::pssm(…, lightMaps)` /
+  `original::LightMap` (tiles in the PSSM atlas, light table rows 9–12 = WorldToShadowMap), the backends' PSSM pass draws the tiles with
+  linear depth; `FrameOptions::lightShadowMaps` is set for cutscenes only, so play stays unchanged [open: enable for play's level spots].
+  Shortcuts: tiles at most 1024 in the 8 blocks the splits leave; "frame shadow lights" = lit shadow spots whose sphere meets the view, in
+  scene order (rig lights first). 220_mex_exit frame 106: rig light 1 (orange back light) gets its map, yet Lara's hair stays brighter than
+  Wine's (region mean 48 vs 36.5) [U]. Tests `OriginalShading.ShadowSpotMapsUseTheExeProjection`, `game_cine_spot_shadows`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

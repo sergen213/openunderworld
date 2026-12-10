@@ -63,7 +63,7 @@ per node-tree leaf over its cell's light table (0x5128B0 cdc::PCRenderTerrain::D
 (l1_ship_sinking_hall) [O]. Ours merges the lights of every loaded unit (`StreamReal.BedroomNeighbourLights`).
 
 Not applied [O code]: the unit light records' own mask bytes (unit lights get all bits, as their observed `0x8300000F`
-never excludes a receiver with mask 1 [I]); directional SH terms of `IrradianceState`; light shadow maps.
+never excludes a receiver with mask 1 [I]); directional SH terms of `IrradianceState`; light shadow maps in play (cutscenes draw them: CINEMATICS.md "Cutscene lighting").
 
 ## 4. Validation
 

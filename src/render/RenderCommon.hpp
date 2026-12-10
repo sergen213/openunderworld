@@ -51,6 +51,8 @@ glm::mat4 shadowViewProj(const Camera& camera, float aspect, const Bounds& scene
 // True when the world-space sphere lies entirely outside x or y of an orthographic view-projection's clip volume
 // ([-1, 1]): none of it can rasterise, so skipping its draw leaves the target unchanged (shadow cascades).
 bool outsideOrtho(const glm::mat4& viewProj, glm::vec3 center, float radius);
+// Same for any D3D clip volume (|x|, |y| <= w, 0 <= z <= w; perspective views: spot shadow maps).
+bool outsideClip(const glm::mat4& viewProjD3D, glm::vec3 center, float radius);
 
 // std140 `OuShadow` block of src/render/sun.glsl (keep in step).
 struct SunShadowBlock {

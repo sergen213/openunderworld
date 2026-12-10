@@ -254,6 +254,9 @@ struct FrameOptions {
     // tru.exe's own sun shadows (original::Pssm: 4 splits in a 4096x3072 atlas, its PCF) for the translated programs
     // (originalShaders; the Original preset). Off: they read lit, leaving the sun to `shadows` / RT.
     bool pssm = false;
+    // With `pssm`: the shadow spot lights' maps in the same atlas (original::LightMap, tru.exe 0x50C420 PCRenderLight_RenderSpotShadowMap).
+    // Set for cutscenes (their rig lights with ch7); play keeps them lit (tru.exe maps its level shadow spots too: not yet checked).
+    bool lightShadowMaps = false;
     bool fxaa = false;     // FXAA on the resolved image
     bool hdr = false;      // RGBA16F scene target + ACES tonemap
     // Materials draw with TRU's own shaders translated from D3D9 SM3 (docs/formats/SHADERS.md) where they translate;

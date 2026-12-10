@@ -3655,7 +3655,7 @@ int main(int argc, char** argv) {
         v.unitMeshes = streamed.unitMeshes;
         v.language = int(language);
         v.renderHz = opt.renderHz;
-        v.frame.msaa = opt.gfx.msaa, v.frame.shadows = opt.gfx.shadows, v.frame.pssm = opt.gfx.pssm, v.frame.fxaa = opt.gfx.fxaa, v.frame.hdr = opt.gfx.hdr;
+        v.frame.msaa = opt.gfx.msaa, v.frame.shadows = opt.gfx.shadows, v.frame.pssm = opt.gfx.pssm, v.frame.lightShadowMaps = opt.gfx.pssm, v.frame.fxaa = opt.gfx.fxaa, v.frame.hdr = opt.gfx.hdr;
         v.frame.rt = ou::render::RayTracing(opt.gfx.rt), v.frame.rtRays = opt.gfx.rtRays;
         v.frame.rtLights = opt.gfx.rtLights;
         v.frame.rtReflections = opt.gfx.rtReflections;

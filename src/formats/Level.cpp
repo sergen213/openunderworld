@@ -925,6 +925,7 @@ std::optional<scene::Light> lightFromDtp(const cdc::Drm& d, uint32_t dtpIndex) {
     scene::Light l;
     l.type = uint8_t(type);
     l.shadow = dtp.at<uint8_t>(0x144C) != 0;
+    l.shadowMapSize = dtp.at<uint32_t>(0x1454);
     for (int c = 0; c < 3; ++c) l.color[c] = dtp.at<float>(0x08) * dtp.at<uint8_t>(0x18 + c) / 255.0f;
     l.radius = dtp.at<float>(0x04);
     l.coneInner = dtp.at<float>(0x0C), l.coneOuter = dtp.at<float>(0x10);

@@ -788,6 +788,20 @@ if(OU_BUILD_TESTS)
     echo "$log" | grep -E 'scene: level object 7036 collapsed \(hidden by a script\)' &&
       ! echo "$log" | grep -E 'level object 7036 .*the cutscene still draws it']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_hidden_objects PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Cutscene spot shadow maps (docs/formats/CINEMATICS.md "Cutscene lighting"): 030_med_yacht frame 1107 is a close-up of the photo, which the rig's
+  # shadow spot #2 (ch7 set) cannot reach (tru.exe 0x50C420 PCRenderLight_RenderSpotShadowMap; Wine mean luminance 25). Up to 0.71 the Original
+  # preset drew no light shadow maps and the light lit it (mean 91). Fails when the frame's mean luminance is 50 or more, in either renderer.
+  add_test(NAME game_cine_spot_shadows COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    for r in opengl vulkan; do
+      out=$(mktemp -d)
+      "$0" --game-dir "$OU_GAME_DIR" --renderer $r --preset original --rt off --upscaler off --frame-generation off --cine 030_med_yacht \
+        --render-hz 30 --frames 1110 --cine-frames 1107 --screenshot "$out/f.ppm" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 &&
+        [ -f "$out/f-1107.ppm" ] || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+      y=$(tail -c 57600 "$out/f-1107.ppm" | od -An -tu1 -v -w3 | awk '{ s += 0.2126 * $1 + 0.7152 * $2 + 0.0722 * $3 } END { printf "%d", s / NR }')
+      rm -rf "$out"; echo "$r: mean luminance $y (tru.exe 25)"; [ "$y" -lt 50 ] || exit 1
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_spot_shadows PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

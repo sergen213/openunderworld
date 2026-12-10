@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include <SDL3/SDL.h>
+#include <glm/gtc/matrix_access.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -117,6 +118,13 @@ bool outsideOrtho(const glm::mat4& viewProj, glm::vec3 center, float radius) {
         const float d = glm::dot(row, center) + viewProj[3][i], e = radius * glm::length(row) + 1e-3f;
         if (d - e > 1.0f || d + e < -1.0f) return true;
     }
+    return false;
+}
+
+bool outsideClip(const glm::mat4& m, glm::vec3 center, float radius) {
+    const glm::vec4 x = glm::row(m, 0), y = glm::row(m, 1), z = glm::row(m, 2), w = glm::row(m, 3);
+    for (const glm::vec4& plane : {w + x, w - x, w + y, w - y, z, w - z})
+        if (glm::dot(glm::vec3(plane), center) + plane.w < -radius * glm::length(glm::vec3(plane))) return true;
     return false;
 }
 

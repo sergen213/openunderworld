@@ -1060,3 +1060,48 @@ TEST(OriginalShading, CutsceneActorsKeepTheirProbeStateInAFullTable) {
     EXPECT_NE(slots.slot(meshes.size() - 1), 0u) << "the actor keeps its state";
     EXPECT_EQ(slots.slot(meshes.size() - 2), 0u) << "the table is full for the last level meshes";
 }
+
+// Shadow spot maps (0x50C420 PCRenderLight_RenderSpotShadowMap): with FrameOptions::lightShadowMaps a lit shadow spot gets a DTP +0x1454 tile in
+// the PSSM atlas; its WorldToShadowMap (light table rows 9-12, PS c158 + 4·slot) maps the cone axis to the tile centre and the cone edge to the tile
+// edge (+ half texel) and gives the *linear* depth z' = (z - near) / (far - near) (0x509E90 Matrix_BuildPerspectiveFov), which the receivers compare
+// undivided; the caster pass stores z' + 1.52587890625e-5 too (spot caster VS slot 0x10: o0.z = |w|·z). Without the option the rows keep the lit texel.
+TEST(OriginalShading, ShadowSpotMapsUseTheExeProjection) {
+    namespace o = ou::render::original;
+    ou::scene::Environment env;
+    env.valid = true;
+    ou::scene::Light spot;
+    spot.type = 1, spot.shadow = true, spot.shadowMapSize = 512, spot.radius = 1000, spot.coneOuter = glm::radians(90.0f), spot.coneInner = 1.0f;
+    spot.direction[0] = 1, spot.axes[0][1] = 1, spot.axes[1][2] = 1, spot.color[0] = 1;
+    spot.falloff.assign(256, 255);
+    ou::scene::Light plain = spot;
+    plain.shadow = false;
+    env.lights = {plain, spot};
+    ou::render::Camera cam;
+    EXPECT_FALSE(o::pssm(cam, 1.0f, env).drawn()) << "play: no light maps";
+    const o::Pssm p = o::pssm(cam, 1.0f, env, true);
+    ASSERT_EQ(p.lights.size(), 1u);
+    const o::LightMap& m = p.lights[0];
+    EXPECT_EQ(m.light, 1);
+    EXPECT_EQ(m.size, 512);
+    EXPECT_EQ(m.tile, glm::ivec2(0, 0));
+    ou::render::sm3::FrameBlock f{};
+    o::fillLights(f, env, 0);
+    o::fillPssm(f, p, cam);
+    EXPECT_EQ(f.bools[2], 1u);
+    auto lookup = [&](int light, glm::vec3 x) { // the PS: r = x·c158 + y·c159 + z·c160 + c161, (u, v) / w, depth undivided
+        const float(*r)[4] = f.lights + light * ou::render::sm3::kLightRegs + 9;
+        glm::vec4 q;
+        for (int c = 0; c < 4; ++c) q[c] = x.x * r[0][c] + x.y * r[1][c] + x.z * r[2][c] + r[3][c];
+        return glm::vec3(q.x / q.w, q.y / q.w, q.z);
+    };
+    const float near = 1000 * 1e-5f, W = o::kPssmWidth, H = o::kPssmHeight;
+    const glm::vec3 axis = lookup(1, {500, 0, 0}), edge = lookup(1, {500, 500, 500});
+    EXPECT_NEAR(axis.x, 256.5f / W, 1e-6f);
+    EXPECT_NEAR(axis.y, 256.5f / H, 1e-6f);
+    EXPECT_NEAR(axis.z, (500 - near) / (1000 - near), 1e-6f);
+    EXPECT_NEAR(edge.x, 512.5f / W, 1e-6f);
+    EXPECT_NEAR(edge.y, 0.5f / H, 1e-6f);
+    const glm::vec4 c = m.tileClip * glm::vec4(500, 0, 0, 1);
+    EXPECT_NEAR(c.z, (500 - near) / (1000 - near) + 1.52587890625e-5f, 1e-6f) << "the caster's depth before the pass's |w| scale";
+    EXPECT_FLOAT_EQ(lookup(0, {500, 0, 0}).z, 0.0f) << "a light without a map reads the lit texel";
+}

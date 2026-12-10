@@ -1033,8 +1033,8 @@ public:
         // Original preset: tru.exe's own sun shadows for the translated programs (they read lit otherwise).
         original::Pssm pssm;
         if (options.pssm && options.originalShaders && !origPrograms_.empty()) {
-            pssm = original::pssm(camera, aspect, environment_);
-            if (pssm.active) recordPssmPass(cmd, pssm);
+            pssm = original::pssm(camera, aspect, environment_, options.lightShadowMaps);
+            if (pssm.drawn()) recordPssmPass(cmd, pssm);
         }
         gpuMark(cmd, 3);
 
@@ -2681,9 +2681,9 @@ private:
         if (snowMask_.image) destroyImage(snowMask_);
     }
 
-    // tru.exe's PSSM atlas (original::Pssm): cleared to 1 (the area outside the split tiles is the ShadowLights' lit
-    // texel), one 1024² tile per split with the shadow map's casters. The splits' matrices are D3D clip (y up, z 0..1):
-    // negative-height viewports put row 0 at the top, as tru.exe's lookups count rows.
+    // tru.exe's PSSM atlas (original::Pssm): cleared to 1 (the area outside the tiles is the ShadowLights' lit texel), one
+    // 1024² tile per split and one per mapped shadow spot (original::LightMap) with the shadow map's casters. The tiles'
+    // matrices are D3D clip (y up, z 0..1): negative-height viewports put row 0 at the top, as tru.exe's lookups count rows.
     void recordPssmPass(VkCommandBuffer cmd, const original::Pssm& p) {
         constexpr VkPipelineStageFlags2 kDepthStages =
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -2705,17 +2705,20 @@ private:
         vkCmdBeginRendering(cmd, &ri);
         vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pssmPipeline_);
-        vkCmdSetDepthBias(cmd, 0.0f, 0.0f, p.slopeBias);
         ScenePush push{};
-        for (int k = 0; k < original::kPssmSplits; ++k) {
-            constexpr float t = float(original::kPssmTile);
-            const VkViewport viewport{float(p.tile[k].x), float(p.tile[k].y) + t, t, -t, 0, 1};
-            const VkRect2D tile{{p.tile[k].x, p.tile[k].y}, {uint32_t(original::kPssmTile), uint32_t(original::kPssmTile)}};
+        auto tile = [&](const glm::mat4& tileClip, glm::ivec2 at, int size, float slopeBias, bool perspective) {
+            const float t = float(size);
+            const VkViewport viewport{float(at.x), float(at.y) + t, t, -t, 0, 1};
+            const VkRect2D rect{{at.x, at.y}, {uint32_t(size), uint32_t(size)}};
+            vkCmdSetDepthBias(cmd, 0.0f, 0.0f, slopeBias);
             vkCmdSetViewport(cmd, 0, 1, &viewport);
-            vkCmdSetScissor(cmd, 0, 1, &tile);
-            push.viewProj = p.tileClip[k];
+            vkCmdSetScissor(cmd, 0, 1, &rect);
+            push.viewProj = tileClip;
+            push.lighting = perspective ? 2 : 0; // shadow.vert: linear depth (spot tiles)
             for (const auto& m : meshes_) {
-                if (!lodShown(m, lodEye_) || outsideOrtho(push.viewProj, m.center, m.radius)) continue;
+                if (!lodShown(m, lodEye_) ||
+                    (perspective ? outsideClip(tileClip, m.center, m.radius) : outsideOrtho(push.viewProj, m.center, m.radius)))
+                    continue;
                 const VkDeviceSize zero = 0;
                 vkCmdBindVertexBuffers(cmd, 0, 1, &m.vertices.buffer, &zero);
                 vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
@@ -2730,7 +2733,10 @@ private:
                     vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
                 }
             }
-        }
+        };
+        if (p.active)
+            for (int k = 0; k < original::kPssmSplits; ++k) tile(p.tileClip[k], p.tile[k], original::kPssmTile, p.slopeBias, false);
+        for (const auto& l : p.lights) tile(l.tileClip, l.tile, l.size, l.slopeBias, true);
         vkCmdEndRendering(cmd);
         const VkImageMemoryBarrier2 toRead = imageBarrier(
             pssm_.image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kDepthStages,

@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: cutscene lights that cast shadows in the original now cast them in the Original preset too. Their light no longer reaches what is hidden from it, such as the photo close-up in the Mediterranean yacht cutscene and the cabin wall behind Lara, which were far too bright. Both renderers; the Enhanced preset keeps its ray-traced light shadows.
 - Fixed: characters in large cutscenes get their light from the level's light probes, as in the original. In the yacht cutscene in the Andaman Sea and in the Mexico temple exit cutscene, ours ran out of room for probe light before reaching the characters and lit them with the flat ambient light only. Play is unchanged.
 - Fixed: cutscene characters keep all of their fill lights. Only the cutscene lights that cast shadows count against the original's limit of three shadow lights per object; ours counted every cutscene light, so characters lost up to three soft fill lights (Lara on the bike leaving the Mexico temple, Zip and Lara in the burning manor).
 - Fixed: the level's lamps no longer light the characters in cutscenes. In the original each lamp only lights the things its mask allows, and cutscene characters are lit only by the cutscene's own lights; ours let every lamp light them, so faces and clothes looked too bright (most visible on the yacht deck). Play is unchanged.
