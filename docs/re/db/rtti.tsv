@@ -98,7 +98,7 @@ EnemyBehavior_PatrolAttack	0085758c	15	5	1	EnemyBehavior
 EnemyBehavior_PatrolIncr	0085744c	14	3	0	EnemyBehavior
 EnemyBehavior_PatrolLookTurn	008574ec	15	5	0	EnemyBehavior
 EnemyBehavior_PatrolMove	0085749c	16	6	0	EnemyBehavior
-EnemyBehavior_Puppet	00856c2c	17	2	0	EnemyBehavior
+EnemyBehavior_Puppet	00856c2c	17	3	0	EnemyBehavior
 EnemyBehavior_RangedCombat	0085690c	15	3	0	EnemyBehavior
 EnemyBehavior_ReactGrenadeAttach	0085aa5c	16	2	0	EnemyBehavior
 EnemyBehavior_ReactToAdrenaline	0085822c	18	2	0	EnemyBehavior
@@ -201,7 +201,7 @@ EnemyState_PanicDive	0085b044	12	1	0	EnemyState
 EnemyState_PanicIdle	0085af4c	13	1	0	EnemyState
 EnemyState_PanicRemoveAttachedGrenade	0085b08c	10	2	0	EnemyState
 EnemyState_PanicTurn	0085afa4	12	1	0	EnemyState
-EnemyState_Puppet	008595c4	9	2	0	EnemyState
+EnemyState_Puppet	008595c4	9	3	0	EnemyState
 EnemyState_Regenerate	0085b134	10	3	0	EnemyState
 EnemyState_RegenerateDeath	0085b0d4	13	5	0	EnemyState
 EnemyState_Reload	008590e4	12	2	0	EnemyState
@@ -463,7 +463,7 @@ NtSightSensor	008600bc	2	0	0	ScriptInstanceSensor
 NtSightSensorInst	008600c8	4	0	0	ScriptInstanceSensorInst;cdc::RCObject
 NtSightSensor_ScriptType	008631cc	13	2	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundEndType_ScriptType	00863250	13	3	0	cdc::NativeScriptType;cdc::RCObject
-NtSoundGroup_ScriptType	00863298	13	2	0	cdc::NativeScriptType;cdc::RCObject
+NtSoundGroup_ScriptType	00863298	13	3	0	cdc::NativeScriptType;cdc::RCObject
 NtSoundInst	00846f94	2	0	0	cdc::RCObject
 NtSoundThread	00846330	6	2	0	cdc::ScriptThread;cdc::RCObject
 NtSound_ScriptType	00863210	13	2	0	cdc::NativeScriptType;cdc::RCObject
@@ -726,8 +726,8 @@ cdc::BaseInstanceAnchor	00853738	7	0	0	cdc::IAnchor
 cdc::BaseInstanceBoneAnchor	0084644c	7	0	0	cdc::IAnchor
 cdc::CapturedModel	00848cd0	6	2	0	cdc::RenderResource
 cdc::CenterOfMassAnchor	00845dc4	6	1	0	cdc::IAnchor
-cdc::CinematicHandler	0084399c	6	0	0	cdc::MediaStreamHandler
-cdc::CinematicHandlerImpl	008439d0	7	1	0	cdc::CinematicHandler;cdc::MediaStreamHandler
+cdc::CinematicHandler	0084399c	6	1	0	cdc::MediaStreamHandler
+cdc::CinematicHandlerImpl	008439d0	7	2	0	cdc::CinematicHandler;cdc::MediaStreamHandler
 cdc::CommonMaterial	0084902c	3	0	0	cdc::IMaterial
 cdc::CommonRenderModelInstance	00848c5c	21	3	0	cdc::RenderModelInstance;cdc::RenderResource
 cdc::DP_Checkpts	00853c10	3	2	0	cdc::DP_Obj
