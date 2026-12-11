@@ -381,6 +381,15 @@ std::vector<PointSet> parsePointSets(const cdc::Drm& unit, std::vector<std::stri
 // An event list placed without points (DTP: u32 GenericFXObject DTP id, then event records; the unit's under-water
 // enter / leave lists): nullopt when the list or its GenericFXObject is not in `unit`.
 std::optional<PointSet> parseEffectList(const cdc::Drm& unit, uint32_t listId, std::vector<std::string>* warnings = nullptr);
+// A cutscene's effect events: section 0 of pc-w\cinstream\<name>.drm (tru.exe 0x58AA40 loads it with the .mul into MultiplexStream
+// +0x79C), records with 12-byte headers (parseEvents) whose commands run on the scene instance `targets[i]` (intro uid; 1 the player,
+// as globalaniminfo's id) when the stream passes their frame (variant 0), starts (1) or is released (2). docs/formats/CINEMATICS.md
+// "Stream effect events".
+struct StreamEvents {
+    std::vector<Event> events;
+    std::vector<int32_t> targets; // per event
+};
+StreamEvents parseStreamEvents(const cdc::Drm& cinstream);
 
 enum class Blend : uint8_t { Alpha, Additive, Subtract, Multiply };
 Blend blendFor(uint8_t keyBlend); // tru.exe 0x52AE60 FX_BlendModeFromKey: 1 -> mode 4, 2 -> 5, 3 -> 0, 4 -> 6, 5 -> 7, else 5
@@ -492,6 +501,9 @@ public:
     size_t faceCount() const { return faces_.size(); }
     size_t boltCount() const { return bolts_.size(); }
     size_t filterCount() const { return filters_.size(); }
+    // Command 0x34's weight of the units' own screen filters (tru.exe 0xAE3C94 g_ScreenFilterUnitWeight, read by 0x5C78A0
+    // Unit_ApplyOwnScreenFilter): every cutscene's start records set 0, its end records 1 (CINEMATICS.md "Stream effect events").
+    float unitFilterWeight() const { return unitFilterWeight_; }
     size_t emitterCount() const { return emitters_.size(); }
     size_t particleCount() const { return particles_.size(); }
     size_t glowCount() const { return glows_.size(); }
@@ -628,6 +640,7 @@ private:
     std::unordered_map<int32_t, Fade> fades_;
     void setFade(int32_t owner, float from, float to, int frames); // from < 0: from the current value (0x52C890 INSTANCE_SetFadeOverFrames)
     std::optional<glm::vec3> target_; // segment -100 while a sequence with a target runs its events
+    float unitFilterWeight_ = 1; // command 0x34
 };
 
 // Object DRM effects by object name, loaded once, with the decoded textures their particles use.

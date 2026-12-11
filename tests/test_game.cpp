@@ -5165,7 +5165,7 @@ TEST(GameReal, PrologueCorridorRubbleGroupComesBackOnEvent8) {
     ASSERT_EQ(w.collision().terrainGroupEnabled(0), true);
     w.script().cinematicEvent(4483, 0);
     EXPECT_EQ(w.collision().terrainGroupEnabled(0), false);
-    w.cinematicStreamEvent(8);
+    w.cinematicStreamEvent(4483, 8);
     EXPECT_EQ(w.collision().terrainGroupEnabled(0), false) << "no stream is playing";
     w.script().cinematicEvent(4483, 8);
     EXPECT_EQ(w.collision().terrainGroupEnabled(0), true);

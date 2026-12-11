@@ -14,8 +14,9 @@ inferred; **[U]** unknown.
 
 - [O] A cutscene is `pc-w\cinstream\<nnn_name>.mul` (MultiplexStream: sound packets + cinematic packets, one record per
   voice language) plus `pc-w\cinstream\<nnn_name>.drm`, an object DRM (ObjectBase DTP res 32 whose effect list holds
-  e.g. 59 screen-filter records over 0x31C0 tables in 060_med_natla, light DTPs in 220_mex_exit). Who starts those
-  effects is [U]; the camera filter and the light templates of the stream come from `globalaniminfo.drm` (§4). 53 streams.
+  e.g. 59 screen-filter records over 0x31C0 tables in 060_med_natla, light DTPs in 220_mex_exit). Its section 0 is the stream's
+  effect event list, which starts those effects ("Stream effect events", §6); the camera filter and the light templates of the stream
+  come from `globalaniminfo.drm` (§4). 53 streams.
 - [O] Concatenating the type-1 packet payloads gives the CINE stream (`cine::demux`).
 - [O] Each unit lists its cinematics: `Level+0x70` → level data, `+0x1DC` cinematicCount u32 count, `+0x288` cinematicNames `char*` table
   (`cine::unitCinematics`; 0x4A4D10 Cinematic_CreateUnitStream opens `table[index]` through 0x5B2460 CinStream_Create / 0x58ACE0 CineStream_OpenMul "%s%s.mul"). l4_ballcourt:
@@ -278,9 +279,11 @@ player intro).
   (torches, the burning manor in 170); actors that own effects (`co_fx_hell_gate`, `co_fx_shp_escape`,
   `co_fx_hel_saved`, `fx_cine_lightning`, `co_lightning`) carry their emitters on bone 0 and are moved back afterwards
   (a meshless proxy that owns none is skipped: 1385 in 270, 8954 in 290).
-  The `cinstream\*.drm` files hold no GenericFXObject (`fx::parseObjectFx` finds none in all 53); their birth records
-  that are disabled (info 0x2005, e.g. all 10 of co_fx_hel_saved) are started by nothing we run [U].
-- Not done: events (no retail stream has events). Vars (only on the light rigs) drive the light probes ("Cutscene lighting" below).
+  The `cinstream\*.drm` files hold no GenericFXObject of their own as an object (`fx::parseObjectFx` finds none in all 53): their
+  section 0 is the stream's effect event list, run every update ("Stream effect events" below); actors' disabled birth records
+  (info 0x2005, e.g. all 10 of co_fx_hel_saved) stay unstarted unless such a record starts them.
+- Header events: no retail stream lists any (the script events a stream sends are effect event records, command 0x33). Vars (only on the
+  light rigs) drive the light probes ("Cutscene lighting" below).
 - Sweep 2026-11-06 (`../openunderworld-work/cinesweep`, `run.sh`: Vulkan, invisible KWin, `--render-hz 30
   --cine-shots 6`, contact sheets `sheets/*.png`): all 53 play to their last frame. Triggers (test
   `CineReal.EveryStreamPlaysWithItsActors` prints them): 52 streams have a `cinematic_object` intro; 310_hel_saved has
@@ -298,8 +301,8 @@ from the start (with `--frames N --screenshot out.ppm` a still of the panel at t
   playing on the inspector's time); the camera playback uses (index, channel base, flags with CUT and the bit-3 light-region probe,
   horizontal FOV, position, yaw / pitch from its forward vector, up, the DOF focus / f-stop / focal length when bit 6 is set); the shot
   (frames between cuts, from the camera flags' bit 0) and the next cut; the two subtitle lines on screen and the next subtitle frame of
-  the language; header events (with their channel values) and the pending stream events (`kStreamEvents`, e.g. 001_pro_corridor's id 8
-  at frame 85); one row per actor (intro id, -1 = Lara, objectlist name, stream bones / skeleton bones, meshes, bone 0 position, lights
+  the language; header events (with their channel values) and the script calls still ahead (effect event records with command 0x33,
+  e.g. 001_pro_corridor's id 8 at frame 85); one row per actor (intro id, -1 = Lara, objectlist name, stream bones / skeleton bones, meshes, bone 0 position, lights
   and how many are on).
 - Lines: every actor's skeleton (parent to bone; Lara magenta, others cyan), an x / y / z axis triad at bone 0, the lights that are on
   (spots as their outer cone up to 1500 units, others as a cross), and the current shot's camera path (yellow, from the stream decoded
@@ -339,7 +342,7 @@ jumps over have no record, a frame drawn twice has one. Code: `cine::FrameDump` 
 - `fov_h` is channel c+9; `fov_v` = 2 atan(tan(fov_h / 2) / aspect) for the window's aspect. `flags` / `cut` are read from the frame
   ahead (the decoder's current frame), as `Player::camera` and 0x453CE0 CinePlayer_IsCutAhead read them [I]: `cut` true on frame F means
   frame F + 1 starts a shot.
-- `events`: only what ou-game sends (`kStreamEvents`; retail headers list none). `subtitles`: the entries of the subtitle language
+- `events`: the script events the frame's effect event records sent (command 0x33; retail headers list none). `subtitles`: the entries of the subtitle language
   (`--lang`) at their own frame, text as stored (speaker prefix kept).
 - `world`: what the frame drew of the world (below, "Water and clocks"): `render_clock` = `FrameOptions::time` (seconds; the shaders'
   TimeVector), `water_clock` = `FrameOptions::oceanTime` (the sea's wave clock), `water_volumes` = the water boxes drawn with their waves,
@@ -487,7 +490,7 @@ CineLoop22, 2026-12-10. [O runtime]: Wine, new game -> `001_pro_corridor`, entry
 - [O runtime] Event 1 comes after the end placement and in the same frame; with `+0x8C` warpLara 0 (001) there is no WAIT, so FadeOut(1) and FadeIn(15) are issued together:
   FadeOut(1) jumps to black (frames < 2) and the FadeIn then starts from black, so play returns through a 0.5 s fade from black [I: what the screen shows on the first frame after, not captured here;
   CineTrans15 saw a hard cut for 001, which a FadeIn from a 1-frame black looks like at 0.27 s sampling].
-- [O runtime] Event 8 of `001_pro_corridor` arrives at stream frame 85 (ours sends it there from `kStreamEvents`; its sender in tru.exe is still [U]).
+- [O runtime] Event 8 of `001_pro_corridor` arrives at stream frame 85: [O data] the stream DRM's frame-85 record, command 0x33 a1 8 on 4483 ("Stream effect events").
 - [O bytecode] Control comes back through the script's event 1 only (Lara's control, monsters, weapons, cinematic lighting off); the camera leaves mode 0xB when the handler is released [I: the camera code was not traced].
 
 ### Skipping
@@ -628,15 +631,14 @@ until the explosion (frame ~91); ours drew l3_main_bedroom's rubble-pile terrain
 terrainData group 1) from frame 0. The cinematic_object script (4483) runs `terraingroup` SetEnabled(false) before
 the stream; the render side now skips terrain sections of a disabled group (`World::terrainDrawn`, cells'
 `{ref,0,1,TerrainGroup*}` array parsed into `Unit::terrainGroupOf`). The pile comes back (CinePrologue16): [O data] the
-cinematic_object's script (type 12097, vt 45) handles **event 8** with `terraingroup` SetEnabled(true), and nothing in the unit or the stream sends it
-(`001_pro_corridor` lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] The stream is three shots, cuts at frames 0 / 70 / 117 (every channel jumps together). The camera faces the stairs (+y) in shots 1 and 3 and away from them
+cinematic_object's script (type 12097, vt 45) handles **event 8** with `terraingroup` SetEnabled(true), sent by the stream's effect event record at frame 85
+(command 0x33 a1 8 on 4483, "Stream effect events"; the .mul header lists no events; actor 4490 `co_ma_main_bedroom_rubble` only holds ~900 debris vertices at the stairs, not the pile). [O] The stream is three shots, cuts at frames 0 / 70 / 117 (every channel jumps together). The camera faces the stairs (+y) in shots 1 and 3 and away from them
 in shot 2, the explosion at the other end of the corridor; at frame 117 the rubble actor's pieces also jump onto the pile terrain's area (y 7500-8300; rasterised
 against the terrain pile, they cover a few stones of it, the pile itself is the terrain). [O Wine] tru.exe's frames (CineLook15 `orig/001`, 0.27 s apart) show the stairs clear
 for the whole first shot (frames 0-69; the "clear until frame 23" in earlier notes was only the sampling of ours) and the pile in the shot after the explosion. [O Wine]
 tru.exe handles event 8 at stream frame **85** (CineLoop22, breakpoint on the 12097 vt 45 handler in a natural playback, s1-natural), inside the explosion shot
-(70-116) whose camera faces away from the stairs; ours sends it there (`kStreamEvents` in `src/app/game/Cinematic.cpp`, `World::cinematicStreamEvent`,
-`CineView::streamEvent`). [U] What sends it: nothing in the unit or the stream (0x457556 is the only caller of StreamTracker_SendEvent, from the header's event table), so it
-stays a table entry of ours; the exact frame is not visible on screen either way. A skipped stream sends what is pending, the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
+(70-116) whose camera faces away from the stairs; ours sends it from that record (`CineView::streamEvent`, `World::cinematicStreamEvent`). A skipped stream
+sends the script calls still ahead [I: 0x57FFE0 releases the stream without them], the cutscene redraws terrain whose group is switched back on, and the group stays on in play.
 030_med_yacht (CineYacht17): [O data] the stream's `co_yacht` actor (intro 1824, at (-21277, -9094, 1466)) is the cutscene's own yacht; the level's `ms_uo_yacht` 998 (loose
 body, at (-21327, -3753, 1728), 5340 units off) is another instance of the same model, and ours drew both (two white yachts at frame 167). [O bytecode] l1_seatop's cinematic_object 997
 (script 5790) hides 998 in its start handler (vt 58, event 0: `instance` 60 SetHidden(1) on its `instanceref` 998) and shows it in the end handler (vt 60, event 1). Ours already ran
@@ -645,6 +647,79 @@ static copies; `ou-game --cine` starts the stream's cinematic_object event 0 too
 Lara in the sea beside where co_yacht stood, then 997 puts her on 998's stern (World.cpp "12 ticks"). Test `StreamReal.LevelYachtIsHiddenWhileTheOpeningCutscenePlays`.
 Still open [U]: the original's large yellow fireball/debris/smoke at frames ~91-138 (ours: small flames) and a soft shadow under Lara
 (actor 4491 `co_shadow_card` is a static card at z -1872, not under her).
+
+### Stream effect events
+
+[O static + Wine runtime, CineOverlay23] Section 0 of `pc-w\cinstream\<name>.drm` (resource type 0) is the stream's effect event list. tru.exe loads
+it with the .mul (0x58AA40, cinstream case: 0x551470 into MultiplexStream +0x79C) and runs it through 0x5BBFD0 AnimEvent_RunEffectRecords:
+every update the records whose frame lies in [previous stream frame, current) (0x5901A0 MultiplexStream_Update, variant 0), the variant-1
+records when the stream starts (0x585CE0) and the variant-2 records when it is released (0x57FFE0; natural end or skip). All 53 streams have
+one (2 to 191 records; `fx::parseStreamEvents`).
+
+- Record: `u16 info, u16 frame, u32 target intro uid, u16 uber index (0xFFFF none), u8, u8 event byte, command (u16 type, u16 a1, a2, a3,
+  ...)`, 12 + (info >> 12) * 4 bytes, ended by 0xFFFF. info as object event records (EFFECTS.md): & 3 kind (1 effect command, 2 camera pad
+  command 0x5B69C0, 0 / 3 sounds: none in the data), & 4 disabled, & 0x3F0 material (0 in every record), bits 10-11 the variant.
+- Target: 0x5B3950 INSTANCE_Find(uid); uid 1 is globalaniminfo's player id, Lara. The command runs with the target's own object effects
+  (0x548850 FX_RunEffectCommand_Flagged -> 0x547B40), so `0x0B 22` on 3942 is fx_cinematics' filter 22. Ours: a stream actor runs it on
+  its posed bones (its new effects then ride on bone 0 like those it owned at the start), a level instance at its intro; Lara's get
+  owner 1, not play's transient owners < 0, whose endless filters last 1 s: her start-record filter lasts until the release record.
+- Ours runs them in `playCinematic` (src/app/game/Cinematic.cpp) on `fx::System`; script calls (0x33) also with effects off.
+
+Commands the 53 lists use (enabled records; v0 / v1 / v2 = variant):
+
+| cmd | records | what it does | ours |
+|---|---|---|---|
+| 0x03 particles | 1201 v0 | particle emitter def a1 on segment a2 (0x543F70) | yes |
+| 0x06 glow | 26 v0, 2 v2 | class 2 glow a1 | yes |
+| 0x09 lightning | 150 v0 | class 3 bolt a1 (4 in 340_hel_endgame name uber section 1 of 8401) | yes (uber index not followed) |
+| 0x0B screen filter | 137 v0, 48 v1 | class 5 filter a1 (0x535CC0); every v1 one is the player's cutscene grade (080: lara 23, 030: 12, 001: 9) | yes; a filter's second-effect material (the camcorder quads) is drawn by the render side (CineLight23) |
+| 0x0E / 0x0F rumble | 2 / 2 v0 | pad shock (045 / 049 kraken) | yes (`System::rumble`) |
+| 0x11 light | 3 v0 | class 6 light a1 | yes |
+| 0x15 fade by id | 81 v0, 2 v1, 3 v2 | prims with id a1 (0xFFFF all) fade out (0x53D070) | yes |
+| 0x18 remove by id | 29 v0, 56 v2 | prims with id a1 removed (0x52F4D0: every prim type, emitters and particle chains too); every stream's release removes the player's (0xFFFF); 030's f350 one ends the funnel plume on 1808 | yes (emitters / particles only on 0xFFFF) |
+| 0x22 instance fade | 26 v0, 2 v2 | class 7 fade record a1 (0x52C920) | runs; cutscene actors are not drawn with instance fades [open] |
+| 0x32 event sequence | 91 v0 | 0x535EB0 Fx_StartEventSequence on the stream DRM's list DTP a2:a3 (u32 GenericFXObject DTP, then 8-byte records; 055_med_merc's 57 muzzle flashes) | yes (`fx::Library::effectList`, `System::play`) |
+| 0x33 script call | 46 v0, 52 v1, 65 v2 | 0x799800: the target's script event a1 (vt 45). v1 a1 0 / v2 a1 1 on the cinematic_object are its start / end events (all 52 triggered streams); others e.g. 001's 8 at 85 (rubble), 030's 9 at 10, 080's 22 at 245 | yes; 0 / 1 stay `World`'s (sent around the stream) |
+| 0x34 unit filter weight | 52 v1, 52 v2 | 0xAE3C94 g_ScreenFilterUnitWeight = f32 a2:a3 (eased over a u32 frame count at +8, always 0 here): v1 0.0, v2 1.0 | yes |
+| kind 2 0x6C | 5 v1, 5 v2 | 0x5B69C0 AnimEvent_RunCameraPadCommand (145, 180, 245, 320, 340) | no [U: what it does] |
+
+Disabled only (never run): 0x05, 0x21, 0x2C and the player's v1 0x32 in 49 streams.
+
+- Unit filter weight [O static]: 0x5C78A0 Unit_ApplyOwnScreenFilter queues the units' own filters at their weight x 0xAE3C94; the start
+  records set it 0, so under a stream the original draws no unit filter (water filters aside) [O Wine runtime: 0xAE3C90..0xAE3C9B
+  (target, weight, rate) read 0 throughout 080_tha_yacht, `weight080b` session polled every 0.3 s: 1.0 in play, 0.0 from stream frame 5 to 1112, 1.0 after; asm 0x5C7B41 multiplies the
+  slot weight by it before 0x52C480]: the player's v1 filter (a resource filter, endless, removed by the release's `0x18 0xFFFF`) stands
+  in for it. In 080 that is lara 23, whose resource is byte-identical to l2_cliffclimb's own filter DTP 11093 [O data: Finish 0.13 /
+  blur 4 / curves, ColorDOF blur 4 alpha 1, fog b4aca4 0..56890], so the look is play's; the weight-1 queue entry CineDrift23 read at
+  0xADB694 during 080 is this filter (same resource pointer). Ours: `fx::System::unitFilterWeight` multiplies the unit's own filter
+  (and its fog block) in cutscenes; play keeps weight 1 (it never runs a stream's records). 060_med_natla frame 924 against Wine
+  (Vulkan Original 1280x720): mean abs 107.6 -> 26.6, SSIM 0.515 -> 0.718 (the washed-out white is gone). 080 after the viewfinder (760): mean colour
+  78.4 / 84.8 / 69.8 with the events, the same as with the unit filter; frame 100 with the viewfinder 60.1 / 63.4 / 51.6 against Wine's
+  59.3 / 62.4 / 50.6 (inside the icons; the play-like grade alone 55.9 / 59.4 / 47.4). Test `game_cine_play_parity`.
+- Camcorder viewfinder (080_tha_yacht frames 0-300) [O Wine]: frame-0 records start fx_cinematics (objectlist 133, l2_cliffclimb intro 3942)
+  filters 22 and 19, the frame-301 record `0x18 0xFFFF` on 3942 removes them. Both have no filter resource but a second effect (+0x1C
+  material): 22 = material 4204 (texture 945, 1024x1024 DXT5 icon sheet: REC, SP, tape, battery, 12bit, A; alpha-blended), 19 = material 847
+  (texture 158, 64x64 scan lines tiled 6x6, over a copy of the screen with red / green / blue shifted -0.003 / -0.001 / +0.002 in x, + 0.03 x
+  line; constants c100 (6, 6, 0.03, 0.002), c101 (-0.001, -0.003, 1, 0)). tru.exe draws them as full-screen quads after the post filters
+  (0x5469A0 FX_DrawScreenFilter -> 0x546340 FX_DrawFilterSecondEffect, alpha = colour alpha x weight -> 0x53EF30, D3D9 trace of frame 100).
+  Runtime: a hook on 0x535CC0 saw 22 and 19 start on 3942 at stream frame ~1, filter 20 at ~1215, the player's 23 at the start.
+  Test `FxReal.CamcorderStreamEventsStartAndStopTheViewfinder`, `game_cine_effect_events`.
+
+### Loading screen over the opening stream
+
+[O Wine runtime, real time, CineOverlay23; `wmem goto l1_seatop` / `l2_cliffclimb`, the UI clock 0xCDCA34 polled every 20 ms] A chapter's
+loading screen (ScriptLoadScreen, script type 6 "uiloading", 0xA13F4C) stays up, still animating, while the level loads and until its opening
+stream runs. Then 0x5DFBE0 GAMELOOP_Process's deferred block (cinematic playing, fast-load flag 0xE7F208 set by 0x5D330F) clears the flag and
+calls 0x4BDD60 (vt 0x10, the screen's "about to fade out" function), whose colour timeline +0x3B0 runs 0.85 s; the screen is destroyed at its
+end. 030: stream frame 0 at 405.688 s, fade from 406.087, gone 406.939 (stream frame 23); 080: 409.704, 410.120, 410.974 (frame 23). The
+stream stood at frame 0 for the first ~0.4 s, under the opaque screen. Up to 0.72 ours hid it the moment the stream started.
+
+Ours: a loading screen still up over the game when a stream starts (`fadingChapter`, its load just done) is handed to the cutscene
+(`CineView::loadingScreen`), which draws it (`ui::drawLoading`, under the subtitles) fading out linearly over 0.85 s of the frame clock from
+the stream's first frame [I: the curve]; a direct `--chapter` start shows it as the menu's New Game would. Test
+`game_cine_chapter_loading_screen`. [I] 030's "ONE WEEK EARLIER..." (locals 1307, white at the bottom centre over stream frames ~26-145 in
+Wine) is not this screen (gone at frame 23) nor a subtitle; it is likely the chapter title card l1_seatop's start handler (script 5790,
+"Opening Chapter Title Screen...") opens [U: its drawing code]; ours shows that text as a HUD title in play only.
 
 ### Missing environment
 
@@ -677,7 +752,10 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   lines): within a stream it changes in 001, 060 (fog 4613..4727 / 17390..17516), 275, 300 and 310 (far plane 37927..42391,
   ambient); 300 frame 4100 SSIM 0.979 against the old look (Vulkan, Original). Test `game_cine_player_look`.
 - Unit screen filter [O static, I image]: 0x5C7CA0 Unit_BlendNeighbourLooks calls 0x5C78A0 Unit_ApplyOwnScreenFilter (0x5C85BD) every
-  drawn frame, streams included; it adds the unit's own filter at weight 1 (0x52C480 -> device 0x5074E0) with no stream test, the
+  drawn frame, streams included; it adds the unit's own filter at its slot weight x 0xAE3C94 g_ScreenFilterUnitWeight (0x52C480 -> device 0x5074E0) with
+  no stream test; every stream's start record (command 0x34) sets that weight 0 and its release record 1 again ("Stream effect events"), so
+  under a stream the unit filter is off; 080's start record runs Lara's filter 23 instead, whose resource is byte-identical to
+  l2_cliffclimb's own (DTP 11093), so what follows still holds there. The filter is the
   whole resource in one call: its fog block (the 080 haze Wine read under the stream, CineLight23) and its Finish bloom / matrix.
   Up to 0.71 `playCinematic` summed only the fog block; play drew the Finish too (`EffectsView::frame`). 080_tha_yacht frame 100
   (cliffs, no actor in view) against play at the exact same camera and frame clock: SSIM 0.995 / mean abs 3.50 before, 0.998 /
@@ -763,9 +841,9 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   at random from vt 55, which its player sensor (radius 1264) or the cinematic object calls. l2_cliffclimb's cinematic object 2562
   (type 9512) holds both as `instanceref`s and, in its vt 45, on cinematic event 22 (member +0x23C) calls bird_a's vt 55, waits 20,
   then bird_b's ("Birds flying away done"). tru.exe (Wine, hook on 0x4A4D70 cinematicevent.Equals, `080h`): events 0 at frame 0,
-  22 at frame **245**, 1 at the end, none through 0x5B2120 StreamTracker_SendEvent (the header lists no events), so like 001's
-  event 8 the sender is [U]; bird_a's section leaves its perch between frames 250 and 260, bird_b's between 270 and 280; at
-  frames 100-250 both sit at their intros. Ours sends it from the same table as 001 (`kStreamEvents`, frame 245), in play too.
+  22 at frame **245**, 1 at the end, none through 0x5B2120 StreamTracker_SendEvent (the header lists no events): [O data] the
+  stream DRM's frame-245 effect event record, command 0x33 a1 22 on 2562, sends it ("Stream effect events"); bird_a's section leaves
+  its perch between frames 250 and 260, bird_b's between 270 and 280; at frames 100-250 both sit at their intros. Ours runs that record.
   [I] Ours lifts off a few frames earlier (the command and the chained transitions run in one 60 Hz update; Wine's lockstep
   harness takes one update per stream frame), and the clip is random in both. Test `game_cine_stream_events`.
 - 230_val_intro anchoring [O static, O Wine, O capture]: 230 is the one stream with two markers, l5_valgrind_tunnel's 7379 (stream

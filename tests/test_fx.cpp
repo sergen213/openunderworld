@@ -337,6 +337,50 @@ TEST(FxReal, EveryFxObjectParses) {
     EXPECT_EQ(textured, 2270); // per-object distinct particle (incl. material) + glow / ribbon / lightning + filter material textures, all in the DRM
 }
 
+// A cutscene's effect events (pc-w\cinstream\<name>.drm section 0; tru.exe 0x58AA40 / 0x5BBFD0): 080_tha_yacht's camcorder viewfinder is
+// fx_cinematics (l2_cliffclimb intro 3942) screen filters 22 (icons) and 19 (scan lines), started at stream frame 0 and removed at 301; its start
+// records set the units' own filter weight 0 (command 0x34), its end records 1.
+TEST(FxReal, CamcorderStreamEventsStartAndStopTheViewfinder) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto b = bf.read("pc-w\\cinstream\\080_tha_yacht.drm");
+    ASSERT_TRUE(b);
+    const auto s = fx::parseStreamEvents(cdc::parseDrm(std::move(*b)));
+    ASSERT_EQ(s.events.size(), 20u);
+    ASSERT_EQ(s.targets.size(), 20u);
+    const auto cinematics = load(bf, "fx_cinematics"), lara = load(bf, "lara");
+    ASSERT_TRUE(cinematics && lara);
+    const auto fxc = std::make_shared<fx::ObjectFx>(*cinematics), player = std::make_shared<fx::ObjectFx>(*lara);
+    fxc->name = "fx_cinematics", player->name = "lara";
+    fx::System sys;
+    auto run = [&](int variant, float from, float to, int32_t target) {
+        for (size_t k = 0; k < s.events.size(); ++k) {
+            const auto& e = s.events[k];
+            if (s.targets[k] == target && e.effect() && e.variant() == variant && (variant || (e.frame >= from && e.frame < to)))
+                sys.runCommand(target == 1 ? player : fxc, e.cmd, glm::mat4(1), target == 1 ? -1 : target);
+        }
+    };
+    const auto viewfinder = [&] {
+        const std::string inv = sys.inventory();
+        return inv.find("3942 fx_cinematics filter 19 1") != std::string::npos && inv.find("3942 fx_cinematics filter 22 1") != std::string::npos;
+    };
+    run(1, 0, 0, 1);
+    EXPECT_EQ(sys.unitFilterWeight(), 0.0f);
+    EXPECT_NE(sys.inventory().find("-1 lara filter 23 1"), std::string::npos) << sys.inventory(); // the cutscene's own grade
+    run(0, 0, 1, 3942);
+    EXPECT_TRUE(viewfinder()) << sys.inventory();
+    run(0, 1, 301, 3942);
+    sys.tick({});
+    EXPECT_TRUE(viewfinder()) << sys.inventory();
+    run(0, 301, 302, 3942); // 0x18 a1 0xFFFF: every prim of the instance, now
+    sys.tick({});
+    EXPECT_FALSE(viewfinder()) << sys.inventory();
+    run(2, 0, 0, 1); // the release: weight 1, the player's prims removed (0x18 a1 0xFFFF)
+    sys.tick({});
+    EXPECT_EQ(sys.unitFilterWeight(), 1.0f);
+    EXPECT_EQ(sys.filterCount(), 0u) << sys.inventory();
+}
+
 // Hitscan impacts: the ammo object names its hit objects (data +0x3C above water, +0xA8 under water; tru.exe 0x6C64D0 Weapon_HitscanHit
 // -> 0x6B7030 Weapon_SpawnHitObject), whose "idle" clip events pick the particles by the hit surface's material (info & 0x3F0).
 TEST(FxReal, BulletHitPicksParticlesBySurfaceMaterial) {

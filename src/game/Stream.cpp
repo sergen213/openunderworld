@@ -855,8 +855,8 @@ void World::collectPickups(bool pressed) {
     }
 }
 
-void World::cinematicStreamEvent(uint32_t id) {
-    if (playingCinematic_) script_.cinematicEvent(playingCinematic_, id);
+void World::cinematicStreamEvent(int32_t uid, uint32_t id) {
+    if (playingCinematic_) script_.cinematicEvent(uid, id);
 }
 
 void World::beginCinematic(const std::string& stream) {

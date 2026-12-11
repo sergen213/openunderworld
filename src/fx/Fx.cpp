@@ -9,6 +9,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -269,10 +270,13 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     return p;
 }
 
-// Records until 0xFFFF, 8 + (info >> 12) * 4 bytes each, from `o`.
+// Records until 0xFFFF, `header` + (info >> 12) * 4 bytes each, from `o`: object / animation lists have 8-byte headers (event byte at +4,
+// command at +8); cinstream lists 12-byte ones (u32 target intro uid at +4, u16 uber index at +8, event byte at +10, command at +12; tru.exe
+// 0x5BBFD0 AnimEvent_RunEffectRecords), whose targets go to `targets`.
 // Sound records (AUDIO.md §9.7): info & 3 == 0 command {u8 kind, u8 flags, i16 segment, Plex* (kind 0) | u8 ... u32 DTP
 // at +8 (kind 1)}; == 3 {i16, u8 weight[3], volumes, u32 DTP[3] at +0xC}.
-static std::vector<Event> parseEvents(const cdc::Drm& drm, size_t section, size_t o) {
+static std::vector<Event> parseEvents(const cdc::Drm& drm, size_t section, size_t o, size_t header = 8,
+                                      std::vector<int32_t>* targets = nullptr) {
     const auto d = std::span<const uint8_t>(drm.sections[section].data);
     std::unordered_map<uint32_t, cdc::Pointer> ptrs;
     bool havePtrs = false;
@@ -280,10 +284,11 @@ static std::vector<Event> parseEvents(const cdc::Drm& drm, size_t section, size_
     while (o + 2 <= d.size()) {
         const auto info = rd<uint16_t>(d, o);
         if (info == 0xFFFF) break;
-        const size_t size = 8 + size_t(info >> 12) * 4;
-        Event e{info, rd<uint16_t>(d, o + 2), rd<uint8_t>(d, o + 4),
-                {rd<uint16_t>(d, o + 8), rd<uint16_t>(d, o + 10), rd<uint16_t>(d, o + 12), rd<uint16_t>(d, o + 14)}};
-        const size_t c = o + 8;
+        const size_t size = header + size_t(info >> 12) * 4;
+        const size_t c = o + header;
+        Event e{info, rd<uint16_t>(d, o + 2), rd<uint8_t>(d, header == 12 ? o + 10 : o + 4),
+                {rd<uint16_t>(d, c), rd<uint16_t>(d, c + 2), rd<uint16_t>(d, c + 4), rd<uint16_t>(d, c + 6)}};
+        if (targets) targets->push_back(rd<int32_t>(d, o + 4));
         if ((info & 3) == 0 && size >= 16 && o + size <= d.size()) {
             const uint8_t kind = d[c];
             if (kind == 0) {
@@ -312,6 +317,12 @@ static std::vector<Event> parseEvents(const cdc::Drm& drm, size_t section, size_
         o += size;
     }
     return out;
+}
+
+StreamEvents parseStreamEvents(const cdc::Drm& cinstream) {
+    StreamEvents s;
+    if (!cinstream.sections.empty()) s.events = parseEvents(cinstream, 0, 0, 12, &s.targets);
+    return s;
 }
 
 // Event list `ev`, GenericFXObject `gen` and ObjectBase `base` (section indices, -1 = none) of `drm`.
@@ -735,6 +746,11 @@ bool System::runCommand(const std::shared_ptr<const ObjectFx>& fx, const Command
         if (rumble) rumble(c, owner, glm::vec3(world[3]));
         return false;
     }
+    if (c.type == 0x34) { // 0xAE3C90 g_FxEasedGlobalFloat = f32 at +4; frames u32 at +8 == 0: 0xAE3C94 g_ScreenFilterUnitWeight at once
+        // shortcut: the eased change (frames > 0, 0xAE3C98 step per frame) is not modelled; every cinstream record has 0 frames.
+        unitFilterWeight_ = std::bit_cast<float>(uint32_t(c.a2) | uint32_t(c.a3) << 16);
+        return false;
+    }
     if (!visuals && c.type != 0x21 && c.type != 0x22) return false; // --fx off: instance fades (pickups vanishing) stay
     const int16_t seg = int16_t(c.a2 == 0xFF ? 0 : c.a2);
     auto particle = [&](int i, int16_t s, int16_t s2) {
@@ -881,6 +897,13 @@ bool System::startLight(const std::shared_ptr<const ObjectFx>& fx, int def, cons
 }
 
 void System::stopId(int32_t owner, int id, bool now) {
+    // 0x52F4D0 Fx_RemovePrimsById marks every prim of the owner dead, emitters and particle chains (type 0x87) included: 030_med_yacht's frame-350
+    // `0x18 0xFFFF` on 1808 ends fx_cine_ship_funnel's plume.
+    // shortcut: emitters / particles carry no prim id here, so only a remove-all (id < 0) takes them; per-id removal would need the def's id.
+    if (now && id < 0) {
+        std::erase_if(emitters_, [&](const Emitter& e) { return e.owner == owner; });
+        std::erase_if(particles_, [&](const Particle& p) { return p.owner == owner; });
+    }
     for (auto& g : glows_)
         if (g.owner == owner && (id < 0 || g.def->id == id) && g.fadeOut < 0) g.fadeOut = now ? 0 : 2 * g.def->fadeOut;
     for (auto& l : lights_)

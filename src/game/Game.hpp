@@ -1768,9 +1768,9 @@ public:
     // (src/app/game/Cinematic.*); unset = skipped. Afterwards World places Lara and the bikes where the stream leaves
     // them (its header tails, 0x455D90 CinematicHandler_PlaceInstancesAtTails).
     std::function<void(const std::string& cinematic, bool levelEnd)> onCinematic;
-    // A cinematic event the playing stream reaches (onCinematic's player calls it at the frame the stream names): runs the playing cinematic_object's
-    // vt 45 handler with `id` (the prologue corridor's event 8 switches its rubble terrain group back on). No-op when no script started the stream.
-    void cinematicStreamEvent(uint32_t id);
+    // A script call the playing stream's effect events make (command 0x33, CINEMATICS.md "Stream effect events"): runs intro `uid`'s vt 45 handler
+    // with `id` (the prologue corridor's cinematic_object event 8 at frame 85 switches its rubble terrain group back on). No-op when no stream plays.
+    void cinematicStreamEvent(int32_t uid, uint32_t id);
     // `ou-game --cine`: starts `stream` as its cinematic_object would (event 0: hides what the script hides, e.g. l1_seatop's yacht 998), then streams events reach it.
     void beginCinematic(const std::string& stream);
     // One 60 Hz world tick under a playing cutscene (onCinematic's player calls it per tick of stream time): tru.exe's game loop keeps running while a stream
