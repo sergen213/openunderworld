@@ -59,7 +59,7 @@ Editing it by hand is safe while the launcher or the game runs. **Save settings*
 Loading rules:
 - Unknown keys are ignored (and kept in the file by the launcher and the game), and missing keys keep their defaults.
 - `game.traversal`: `legacy` (default, the hand-written controller) or `chart` (Lara's lara.drm state chart, experimental); anything else is an error.
-- `launcher.game_args`: the launcher's Launch options (a string; only the launcher reads it).
+- `launcher.game_args`: the launcher's Launch options (a string; only the launcher reads it). To play any single cutscene, see [CUTSCENES.md](CUTSCENES.md).
 - `fov`: the play camera's vertical field of view in degrees. Absent = the preset's: `original` 45° (tru.exe's), `enhanced` 60°; it is written only once the player picks one. A saved 60 counts as absent, because configs written by earlier versions always held the old default 60.
 - A bad `renderer` (`auto` | `opengl` | `vulkan`), size, FOV or graphics value is an error.
 
