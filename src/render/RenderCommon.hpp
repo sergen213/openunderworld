@@ -44,6 +44,13 @@ struct Bounds {
 Bounds sceneBounds(const scene::SceneData& scene);
 // Bounds of mesh `m` in world space.
 Bounds meshBounds(const scene::MeshData& m);
+// RT detail casters (docs/RENDERING.md "Ray tracing"): tru.exe leaves most small props out of its shadow pass (the
+// yacht's wheel and throttle levers, shelf clutter; SubMesh::castsShadow false), which reads as flat under ray-traced
+// sun shadows. The triangles of `m`'s opaque non-caster submeshes whose connected piece (vertices welded by position)
+// is at most `maxSize` units along every axis, as an index list: traced by sun and local-light shadow rays besides the
+// original casters. Larger pieces (hulls, walls, ceilings the designers let the key lights shine through) stay out.
+constexpr float kDetailCasterSize = 200.0f; // [I]
+std::vector<uint32_t> detailCasterIndices(const scene::MeshData& m, float maxSize = kDetailCasterSize);
 
 // Orthographic sun view-projection (GL clip convention, z in [-w, w]) fitted to the camera frustum slice
 // [sliceNear, sliceFar], texel-snapped against shimmering; depth spans the whole scene so off-screen casters still cast.

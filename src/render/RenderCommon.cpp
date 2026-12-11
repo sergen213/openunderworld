@@ -1,5 +1,10 @@
 #include "render/RenderCommon.hpp"
 
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <unordered_map>
+
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -95,6 +100,47 @@ Bounds meshBounds(const scene::MeshData& m) {
         b.hi = glm::max(b.hi, p);
     }
     return b;
+}
+
+std::vector<uint32_t> detailCasterIndices(const scene::MeshData& m, float maxSize) {
+    std::vector<uint32_t> out, parent;
+    std::unordered_map<uint64_t, uint32_t> welded; // quantised position -> vertex set
+    const auto find = [&](uint32_t i) {
+        while (parent[i] != i) i = parent[i] = parent[parent[i]];
+        return i;
+    };
+    for (const scene::SubMesh& s : m.submeshes) {
+        if (s.castsShadow || s.blend != scene::Blend::Opaque || s.alphaRef != 0 || s.exterior || s.shadowOnly || s.indexCount < 3 ||
+            uint64_t(s.firstIndex) + s.indexCount > m.indices.size())
+            continue;
+        const std::span<const uint32_t> idx(m.indices.data() + s.firstIndex, s.indexCount / 3 * 3);
+        parent.clear(), welded.clear();
+        std::vector<uint32_t> set(idx.size()); // per corner: its welded vertex
+        std::vector<Bounds> bounds;
+        for (size_t i = 0; i < idx.size(); ++i) {
+            if (idx[i] >= m.vertices.size()) return {};
+            const float* p = m.vertices[idx[i]].position;
+            const auto q = [](float x) { return uint64_t(int64_t(std::lround(x * 8.0f)) & 0x1FFFFF); }; // 1/8 unit
+            const auto [it, added] = welded.try_emplace(q(p[0]) | q(p[1]) << 21 | q(p[2]) << 42, uint32_t(parent.size()));
+            if (added) parent.push_back(it->second);
+            set[i] = it->second;
+        }
+        for (size_t t = 0; t < idx.size(); t += 3) {
+            const uint32_t a = find(set[t]);
+            parent[find(set[t + 1])] = a, parent[find(set[t + 2])] = a;
+        }
+        bounds.assign(parent.size(), {});
+        for (size_t i = 0; i < idx.size(); ++i) {
+            Bounds& b = bounds[find(set[i])];
+            const glm::vec3 p(m.vertices[idx[i]].position[0], m.vertices[idx[i]].position[1], m.vertices[idx[i]].position[2]);
+            b.lo = glm::min(b.lo, p), b.hi = glm::max(b.hi, p);
+        }
+        for (size_t t = 0; t < idx.size(); t += 3) {
+            const glm::vec3 size = bounds[find(set[t])].hi - bounds[find(set[t])].lo;
+            if (std::max({size.x, size.y, size.z}) <= maxSize) out.insert(out.end(), {idx[t], idx[t + 1], idx[t + 2]});
+        }
+    }
+    return out;
 }
 
 Bounds sceneBounds(const scene::SceneData& scene) {

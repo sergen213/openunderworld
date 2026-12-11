@@ -303,7 +303,7 @@ struct RtGeometry {
     VkDeviceAddress vertices, indices;
     uint32_t firstIndex, texture; // texture = slot in the bindless array
     float alphaRef;
-    uint32_t pad;
+    uint32_t skinned; // a skinned mesh's geometry (sun.glsl ouSelfSkip)
     VkDeviceAddress transform; // merged static BLAS: the mesh model (VkTransformMatrixKHR), else 0 (sun.glsl OuGeom)
 };
 
@@ -476,7 +476,11 @@ struct GpuMesh {
     bool rtLodHidden = false; // its TLAS instances have mask 0: batch LOD out of range (updateRtLods)
     std::vector<std::pair<uint32_t, uint32_t>> rtMerged; // its geometries there: (rtGroups_ index, geometry index)
     uint64_t rtSerial = 0;        // identity of its BLAS geometries for RtGroup::members (new mesh / new masks)
-    std::vector<uint8_t> rtMasks; // per submesh: the ray mask its BLASes were made with (0: not traced)
+    std::vector<uint8_t> rtMasks; // per submesh: the ray mask its BLASes were made with (0: not traced); one more entry
+                                  // (8, sun.glsl kOuMaskDetail) for the detail casters when the mesh has any
+    Buffer detailIndices;         // render::detailCasterIndices (RT sun-shadow rays only), `detailCount` indices
+    std::vector<uint32_t> detail; // their upload source
+    uint32_t detailCount = 0;
     // FSR motion vectors of meshes moved by updateVertices: the previous drawn frame's vertices (GPU copy at the start
     // of the frame) and the frame counter of the last update; the staging slot of a pending updateVertices.
     Buffer prevVertices;
@@ -1039,6 +1043,9 @@ public:
             }
             rtLights.z = uint32_t(std::clamp(options.rtRays / 2, 1, 32));
         }
+        // OU_RT_DEBUG=1|2: shadowed pixels show the occluder's distance / geometry (sun.glsl ouRtDebug).
+        static const uint32_t rtDebug = std::getenv("OU_RT_DEBUG") ? uint32_t(std::atoi(std::getenv("OU_RT_DEBUG"))) : 0u;
+        rtLights.w = rtDebug;
         std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, lights), &rtLights, sizeof rtLights);
         if (shadowMap) recordShadowPass(cmd, sun, zRemap);
         if (snowOn) recordSnow(cmd, snowMap, *options.snow, zRemap);
@@ -5650,13 +5657,32 @@ private:
         // Geometries of `mask` (GpuMesh::rtMasks) into `b`.
         auto geometries = [&](const GpuMesh& m, uint32_t mask, RtBlas& b, VkDeviceAddress transform) {
             const VkDeviceAddress va = address(m.vertices.buffer), ia = address(m.indices.buffer);
-            for (size_t i = 0; i < m.submeshes.size(); ++i) {
+            for (size_t i = 0; i < m.rtMasks.size(); ++i) {
                 if (m.rtMasks[i] != mask) continue;
+                if (i == m.submeshes.size()) { // the detail casters: opaque, untextured, their own index list
+                    VkAccelerationStructureGeometryKHR g{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
+                    g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+                    g.flags = m.skinned ? 0 : VK_GEOMETRY_OPAQUE_BIT_KHR;
+                    auto& t = g.geometry.triangles;
+                    t.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
+                    t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+                    t.vertexData.deviceAddress = va;
+                    t.vertexStride = sizeof(scene::Vertex);
+                    t.maxVertex = uint32_t(m.vertexCount - 1);
+                    t.indexType = VK_INDEX_TYPE_UINT32;
+                    t.indexData.deviceAddress = address(m.detailIndices.buffer);
+                    t.transformData.deviceAddress = transform;
+                    b.geometries.push_back(g);
+                    b.ranges.push_back({m.detailCount / 3, 0, 0, 0});
+                    b.records.push_back({va, t.indexData.deviceAddress, 0, 0, 0.0f, m.skinned ? 1u : 0u, transform});
+                    b.textures.push_back(0);
+                    continue;
+                }
                 const scene::SubMesh& s = m.submeshes[i];
                 const uint8_t ref = s.blend == scene::Blend::Alpha ? std::max<uint8_t>(s.alphaRef, 128) : s.alphaRef;
                 VkAccelerationStructureGeometryKHR g{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
                 g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-                g.flags = ref == 0 ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0; // non-opaque: alpha test in sun.glsl
+                g.flags = ref == 0 && !m.skinned ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0; // non-opaque: alpha test / skinned self-hit skip in sun.glsl
                 auto& t = g.geometry.triangles;
                 t.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
                 t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
@@ -5668,7 +5694,7 @@ private:
                 t.transformData.deviceAddress = transform;
                 b.geometries.push_back(g);
                 b.ranges.push_back({s.indexCount / 3, s.firstIndex * uint32_t(sizeof(uint32_t)), 0, 0});
-                b.records.push_back({va, ia, s.firstIndex, 0, ref / 255.0f, 0, transform});
+                b.records.push_back({va, ia, s.firstIndex, 0, ref / 255.0f, m.skinned ? 1u : 0u, transform});
                 b.textures.push_back(s.textureId);
             }
         };
@@ -5699,11 +5725,12 @@ private:
             }
             maxScratch = std::max(maxScratch, b.scratch); // rebuildBlases / evictStatic rebuild any of them later
         };
-        constexpr uint32_t kMasks[] = {1u, 2u, 4u, 5u, 6u};
+        constexpr uint32_t kMasks[] = {1u, 2u, 4u, 5u, 6u, 8u};
         size_t meshInstances = 0;
         for (GpuMesh& m : meshes_) {
             std::vector<uint8_t> masks;
             for (const scene::SubMesh& s : m.submeshes) masks.push_back(uint8_t(maskOf(m, s)));
+            if (m.detailCount) masks.push_back(8);
             if (masks != m.rtMasks) { // new mesh (or its materials changed)
                 buryRt(m);
                 m.rtSerial = ++rtSerials_; // groups holding its old geometries no longer match
@@ -6131,6 +6158,15 @@ private:
                                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         batch.buffers.push_back({g.vertices.buffer, {m.vertices.data(), vb, 0, 0}});
         batch.buffers.push_back({g.indices.buffer, {m.indices.data(), ib, 0, 0}});
+        // RT detail casters (render::detailCasterIndices; OU_RT_DETAIL=0: the original caster set only). Not of water.
+        static const bool rtDetail = !std::getenv("OU_RT_DETAIL") || std::atoi(std::getenv("OU_RT_DETAIL")) != 0;
+        if (rtStatus_.supported && rtDetail && !g.water) g.detail = detailCasterIndices(m);
+        if (!g.detail.empty()) {
+            g.detailCount = uint32_t(g.detail.size());
+            g.detailIndices = createBuffer(gen->memory, g.detail.size() * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT | rtInput,
+                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            batch.buffers.push_back({g.detailIndices.buffer, {g.detail.data(), g.detail.size() * sizeof(uint32_t), 0, 0}});
+        }
         g.vertexCount = m.vertices.size();
         g.indexCount = m.indices.size();
         return true;
@@ -6222,8 +6258,8 @@ private:
         });
     }
     void buryMesh(GpuMesh& g) {
-        bury([this, v = g.vertices, i = g.indices, prev = g.prevVertices, b = std::move(g.blases), gen = std::move(g.gen)] {
-            for (const Buffer& x : {v, i, prev}) vkDestroyBuffer(device_, x.buffer, nullptr);
+        bury([this, v = g.vertices, i = g.indices, di = g.detailIndices, prev = g.prevVertices, b = std::move(g.blases), gen = std::move(g.gen)] {
+            for (const Buffer& x : {v, i, di, prev}) vkDestroyBuffer(device_, x.buffer, nullptr);
             destroyBlases(b);
         });
     }
