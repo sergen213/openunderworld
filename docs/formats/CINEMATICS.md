@@ -1057,6 +1057,17 @@ differences were in what lights the actors.
   runs the same timer (`Weather::lightning`, reset on level load as 0x539A60); ours flashed at frame 93 because `--cine` starts the stream
   sooner after the load than the Wine capture. Left as is. [U] ours draws the interval with `Weather::rand`, not the lagged-Fibonacci
   generator 0x597780 (state 0x8A9C78).
+- **Camcorder scan lines line up with tru.exe** [O Wine 080 frame 100]: material 847's pixel program draws 1 − line at the D3D9 texcoord
+  (EFFECTS.md "Material quads"); ours drew line, half a pixel off, so the dark rows sat between Wine's (row profile r −0.55 → 0.98). 080
+  frame 100 SSIM 0.614 → 0.798 (Vulkan and OpenGL); this frame was the whole 080 drop after the stream effect events came in (0.718 → 0.697).
+- **Wine references and stream effect records** [O Wine 160]: the stream's effect records run on the multiplex stream's own clock
+  (0x5901A0 passes its +0x384 time to 0x5BBFD0), which follows the audio, not the camera frame. The reference harness's step mode advances
+  the camera one stream frame per drawn frame, so under Wine the records run ahead of the camera: in 160_man_shot the runner's time was
+  2206 at camera frame 1200 (hook on 0x5BBFD0), so fx_cinematics filter 57 (records at 1209 and 1394, faded at 1322 and 1587) had come and
+  gone before the reference frame 1434 was taken. Natural playback (step mode off, one held frame) at 1434 has filter 57 on 4150 (colour
+  80576b79, weight 1) and a warm frame (mean 58.6, the step-mode reference 23.8); ours 55.5, SSIM 0.878 against it. So the 160 frame 1434
+  drop after the effect events came in (SSIM 0.893 → 0.602 against the step-mode reference) is the reference, not the game. Reference
+  frames after a mid-stream effect record need a step-off capture (`STEP=0`, one frame per session).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
@@ -1227,6 +1238,61 @@ particles, bone mode 2, damping 0.1, 9 shapes; front strands 123– and 138–, 
   0.91 / 0.23 / 1.73 units (the first frame's matrices before the intro differ [U]; old 44.3 / 2.5 / 8.1). Lara (lara_casual, 40
   chain bones, also wine_cloth_001_pro_corridor.json: 440 game frames, no reset records): worst bone median 0.03 in 270, 0.30 in 001
   (her play hair, `anim::HairSim` with `game::laraHair()`: 7.0 and 13.0); after the resets 1.47 (play hair 31.2).
+
+### Characters: Lara in a stream without her track
+
+CineCharacters23, 2026-12-10.
+- [O Wine] A stream whose instance list has no player instance (intro -1; of the 53 retail streams only 049_med_kraken_death and 330_hel_thralls, actors.tsv) does not take Lara over: the
+  game loop keeps posing the player instance in its play animation where play left her, and she is drawn with the stream's actors.
+  Wine 330_hel_thralls after `wmem goto l7_yggdrasil_end` (player at -26744.7 2546.4 11479.5): she stands in front of the thrall at
+  frames 159 / 1115 and in the doorway at 796, each at that spot projected through the exe's camera of the frame (796: predicted
+  screen 0.433 / 0.34, seen 0.43 / 0.34).
+- Ours (playCinematic): with no intro -1 actor, Lara's meshes take the world's pose each update (World::pose / interpolated at the
+  fraction of the next 60 Hz tick tickWorld runs, as play's LaraMeshes::pose), with her per-bone wetness, and her weapons ride
+  those bones at their play mounts (the slots the cinematic hides stay hidden). Before, her meshes were never posed without a
+  track, so she was missing. Ours spawned at Wine's spot (`--spawn -28256.6,-74.5,7373.8,0`: Wine's world minus the stream
+  origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
+  Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
+
+### Level instances' birth animation (310's T-pose figure)
+
+CineCharacters23, 2026-12-10.
+- [O static] 0x5BA810 INSTANCE_InitFromObject starts every new instance on an animation unless ObjectBase +4 & 0x400 is set or the
+  object has an anim graph (+0x74 byte 0 and +0x64 set, 0x5BAA53: the graph component instead): ObjectBase s16 +0xB8 (-1: 0,
+  0x5BAD15) through 0x5B1EA0 G2EmulationInstanceSetAnimation(instance, section 0, index, frame 0). 0x5BCC30 INSTANCE_IntroduceInstance
+  then plays the intro's s16 +0x60 instead when it is not -1 (no retail intro sets it; `formats::Intro::animation`).
+  `formats::birthAnimation`.
+- [O Wine] l7_yggdrasil's co_amelia_temp 8790 (oflags 0x90001014, not dormant) stands at the 310_hel_saved stream origin. Wine after
+  `goto l7_yggdrasil`: its bone 0 at the intro (36.28 4610.10 -683.21), bone 1 at (42.85 2161.55 -354.81) = the intro + clip "pose"
+  (+0xB8 = 2) frame 0 root track (6.57, -2449, 328.4): she stands 2449 units off her intro, out of every 310 shot and of play's view
+  at the spawn. Frame 0 exactly (the clip's keys give z 328.4 / 325.7; Wine 328.40), so the 2-key clip does not advance [I: held].
+- Ours drew every level instance in its bind pose: Amelia T-posed at the stream origin, behind 310's fighters, and at Lara's spawn in
+  play. Now formats::loadLevelScene stores each placed skinned instance's birth pose (`MeshData::birthPalette`, frame 0 of that
+  animation; empty when frame 0 is the bind pose) and ou-game's level objects draw it while no script object poses the instance (a
+  script pose under a rigid motion takes the birth pose under that motion). 310 vs Wine (84869ada -> this): SSIM 171 0.826 -> 0.848,
+  564 0.857 -> 0.892, 1198 0.813 -> 0.855. Test `CineReal.LevelInstanceStandsInItsBirthAnimation`.
+- Survey (the 82 units of the chapter routes): 703 placed instances in 59 units get a birth pose, 520 of them dormant (enemies and
+  cinematic objects, drawn by their own posers once born); the 183 others include fish_medsea, ca_ei_flame_trap, sharks, the ambient birds (posed by their uber sections),
+  natla_end, ar_ani_* / ca_ani_* props and switches (their rest clip still wins).
+
+### Play: far enemies T-posed at the world origin (l7_yggdrasil start)
+
+CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the l7_yggdrasil spawn; a play draw fault, not a stream one.
+- [O Wine] `goto l7_yggdrasil`: Lara alone in the hall, tru.exe camera (36.3 5871.2 -193.8) looking at her (35.3 4607.0 -199.1),
+  1264 units back; no figure near her (`loaded.png`).
+- [O ours, e1b5abbf] a giant yeti thrall and a viking thrall in T-pose, arms out, stood around Lara's spawn (the unit origin). Hiding
+  meshes by source pinned them to `yeti_thrall.drm` / `viking_thrall.drm` appended by EnemyMeshes (not intro meshes: hiding every
+  intro uid, Amelia 8790 included, changed no pixel). The enemies are the thralls of l7_yggdrasil_hall01 / l7_helheim03, ~14000
+  units away. EnemyMeshes' view-cone skip ("keep their last uploaded pose") also skipped entries never posed since the scene was
+  composed, and composed enemy meshes sit in their bind pose at the world origin.
+- Now an entry is skinned at least once after every scene composition (`EnemyMeshes::posedSinceCompose`); the cone skip applies only
+  after that. Spawn frame vs Wine: no figure, hall and waterfall behind Lara. Test `game_far_enemies_posed` (hall back wall mean
+  blue 155 now, 59 with the figures; 320 x 180 gate >= 100).
+- [O] Lara looks smaller at this spawn than in tru.exe, but the camera is in the same place: ours distance 1264.22, camera = her
+  root + (0.0, 1260.0, 469.5) after 1 s (Wine: 1264.2, + (0.0, 1261.1, 468.0)). The difference is the field of view: tru.exe 45°
+  vertical, ours the configured `--fov`, default 60° (docs/GAMEPLAY.md camera table, REFERENCE_COMPARISON R16). With `--fov 45`
+  the spawn frame matches Wine's framing (SSIM vs Wine 0.480 at 60° -> 0.593 at 45°, 1280 x 720 Original Vulkan). Self-test
+  `camera_spawn_distance` pins the camera's place (not the view angle).
 
 ### Frame captures of any stream (CineWineRef23)
 

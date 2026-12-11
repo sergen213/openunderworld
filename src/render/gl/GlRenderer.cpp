@@ -192,6 +192,7 @@ out vec4 oColor;
 vec3 ouOverlayCopy(vec2 s) { return textureLod(uCopy, vec2(s.x, 1.0 - s.y), 0.0).rgb; }
 vec4 ouOverlayTexture(vec2 uv) { return texture(uTexture, uv); }
 vec4 ouOverlayNormal(vec2 uv) { return texture(uNormal, uv); }
+vec2 ouOverlayTexel() { return 1.0 / vec2(textureSize(uCopy, 0)); }
 )";
 const char* kScreenOverlayGlsl =
 #include "screen_overlay.glsl.inc"

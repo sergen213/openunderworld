@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -139,6 +140,32 @@ void loadTextures(scene::SceneData& sc, const Drms& drms) {
         t->origin = *from + "#texture " + std::to_string(id);
         sc.textures.push_back(std::move(*t));
     }
+}
+
+// Model `model`'s skin palette at frame 0 of animation-list entry `index` of `object`; empty when it equals the bind pose (or the
+// skeleton / clip is missing).
+std::vector<std::array<float, 16>> birthPose(const cdc::Drm& object, uint32_t model, uint32_t index) {
+    const auto list = anim::animList(object);
+    if (!model || index >= list.size()) return {};
+    std::vector<std::string> warnings;
+    for (const auto& sk : anim::decodeSkeletons(object, warnings)) {
+        if (sk.renderModelId != model) continue;
+        for (const auto& s : object.sections)
+            if (s.type == cdc::SectionType::Animation && s.id == list[index].animId) {
+                const auto clip = anim::decodeClip(s.data);
+                if (!clip.keyCount) return {};
+                const auto palette = anim::skinPalette(sk, anim::worldMatrices(sk, anim::sample(clip, sk, 0.0, false)));
+                std::vector<std::array<float, 16>> out(palette.size());
+                bool bind = true;
+                for (size_t b = 0; b < palette.size(); ++b) {
+                    std::memcpy(out[b].data(), &palette[b][0][0], sizeof out[b]);
+                    for (int k = 0; k < 16; ++k) bind = bind && std::abs(out[b][size_t(k)] - (k % 5 == 0 ? 1.0f : 0.0f)) < 1e-4f; // frame 0 = bind pose
+                }
+                return bind ? std::vector<std::array<float, 16>>{} : out;
+            }
+        return {};
+    }
+    return {};
 }
 
 // Copy of `meshes` with `matrix` as model transform.
@@ -311,6 +338,8 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
     // section's state action 1 switches it to, by (section, model)
     struct ObjectMeshes {
         std::string name; std::vector<scene::MeshData> meshes; size_t intros = 0; std::string problem; bool hidden = false;
+        const cdc::Drm* drm = nullptr; uint32_t model = 0; // model 0's render model, for the birth pose
+        std::map<uint32_t, std::vector<std::array<float, 16>>> birthPoses; // by animation-list index (empty: the bind pose)
         std::vector<std::pair<uint32_t, std::vector<scene::MeshData>>> sections;
         std::vector<std::pair<std::pair<uint32_t, uint32_t>, std::vector<scene::MeshData>>> models;
     };
@@ -343,6 +372,7 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                     } else {
                         const auto ids = objectRenderModels(*d);
                         const uint32_t model = ids.empty() ? 0 : ids[0];
+                        o.drm = d, o.model = model;
                         auto decoded = decodeRenderResources(*d, sc.warnings, path);
                         std::optional<UberObjectData> uber;
                         try { uber = loadUberObject(*d); } catch (const cdc::FormatError&) {}
@@ -385,7 +415,17 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
         float m[16];
         introMatrix(in, m);
         const std::string tag = std::string(dormant(in) ? " @dormant" : "") + " @intro " + std::to_string(in.uniqueId);
+        const size_t first = sc.meshes.size();
         place(sc, o.meshes, m, tag);
+        // The birth pose (birthAnimation): model 0's skin palette at frame 0 of the animation the instance starts with [O Wine: l7_yggdrasil's
+        // co_amelia_temp 8790 holds its "pose" clip's frame 0, bone 1 at intro + (6.57, -2449, 328.4), not the bind pose].
+        if (const auto a = o.drm && !o.meshes.empty() ? birthAnimation(*o.drm, in) : std::nullopt) {
+            auto [pose, fresh] = o.birthPoses.try_emplace(*a);
+            if (fresh) pose->second = birthPose(*o.drm, o.model, *a);
+            if (!pose->second.empty())
+                for (size_t i = first; i < sc.meshes.size(); ++i)
+                    if (!sc.meshes[i].skin.empty()) sc.meshes[i].birthPalette = pose->second;
+        }
         for (const auto& [k, meshes] : o.sections) place(sc, meshes, m, tag + " @section " + std::to_string(k));
         for (const auto& [km, meshes] : o.models)
             place(sc, meshes, m, tag + " @section " + std::to_string(km.first) + " @model " + std::to_string(km.second));

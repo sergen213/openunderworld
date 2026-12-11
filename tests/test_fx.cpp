@@ -613,6 +613,45 @@ TEST(Fx, ScreenFilterQueueKeepsFiveWeights) {
     EXPECT_NEAR(out.blurC, 6 * 0.25f, 1e-4f);
 }
 
+// 0x516E70 PCColorDOFEffect_Accumulate adds a resource's ColorDOF block (alpha, blur, M2 tables, DOF curve) only when the device
+// manager's EnableDepthOfField (+0x182) and EnableFullscreenEffects (+0x181) are on; the setting is off by default and in the Wine
+// reference, so the unit's own, water and effect filters and Lara's stream grades draw no ColorDOF. Wine with it on blurs the Natla
+// room (unit filter 6975). The Enhanced cutscene DOF (the direct span) is not gated.
+TEST(Fx, ScreenFilterColorDofNeedsDepthOfFieldSetting) {
+    std::vector<uint8_t> res(0x31C0, 0);
+    res[0x130E] = 1, res[0x130C] = 1;
+    put<float>(res, 0x1300, 1.5f);
+    put<float>(res, 0x1304, 0.5f);
+    put<float>(res, 0x1310, 500.0f);
+    put<float>(res, 0x1314, 30000.0f);
+    res[0x2640 + 0x909] = 1;
+    put<float>(res, 0x2640 + 0x900, 0.25f);
+    const auto r = std::make_shared<const fx::FilterResource>(fx::parseFilterResource(res));
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::FilterDef f;
+    f.hold = -1, f.intensity = 1, f.resource = r;
+    o->filters.push_back(f);
+    fx::System s;
+    EXPECT_FALSE(s.colorDofEnabled);
+    EXPECT_TRUE(s.runCommand(o, {0xB, 0, 0, 0}, glm::mat4(1), 1));
+    s.tick({0, 0, 0});
+    const std::pair<const fx::FilterResource*, float> own{r.get(), 1.0f};
+    render::ScreenFilter out;
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1)); // an effect's filter and the unit's own
+    EXPECT_EQ(out.alphaA, 0.0f);
+    EXPECT_EQ(out.blurA, 0.0f);
+    EXPECT_FALSE(out.dof);
+    EXPECT_NEAR(out.blurC, 2 * 0.25f, 1e-4f); // their Finish blocks still apply
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, {}, nullptr, std::span(&own, 1)); // Enhanced cutscene DOF
+    EXPECT_NEAR(out.alphaA, 0.5f, 1e-4f);
+    EXPECT_TRUE(out.dof);
+    s.colorDofEnabled = true; // EnableDepthOfField on
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1));
+    EXPECT_NEAR(out.alphaA, 1.0f, 1e-4f); // 0.5 + 0.5, capped at 1
+    EXPECT_NEAR(out.blurA, 3.0f, 1e-4f);
+    EXPECT_TRUE(out.dof);
+}
+
 // 0x5469A0 FX_DrawScreenFilter: a filter with a material (+0x1C) draws it as a full-screen quad at alpha = record alpha x weight (fade x
 // distance, not the intensity; 0x546340) and is never a tint; the five-entry queue does not limit the quads. 160_man_shot's warm grade
 // (fx_cinematics 57, Lara's filter 8: material 4211 / 863, colour 80576b79) was drawn as an added tint before.
@@ -964,6 +1003,17 @@ TEST(FxReal, UnderwaterSettings) {
     EXPECT_NEAR(arctic.waterPass[0][2], 0.662745f, 1e-5); // material 19575
     EXPECT_NEAR(arctic.waterPass[1][3], 60000.0f, 1.0f);
     EXPECT_EQ(arctic.waterFilter[0], 859u);
+    EXPECT_FLOAT_EQ(arctic.waterPassFar[3], 0.0f); // +0xDC clear: no far colour
+
+    // l2_cliffclimb's record sets +0xDC: far colour +0xE0 ARGB 0x00417A7C (0x474BD0 Color_FromARGB32), range +0xE4.
+    // PS lib 410 leans the pass colour toward it and adds sat(viewZ / range) to its alpha (Wine UW4 frame, 2026-12-11).
+    auto c = bf.read("pc-w\\l2_cliffclimb.drm");
+    ASSERT_TRUE(c);
+    const auto cliff = formats::parseUnit(cdc::parseDrm(std::move(*c))).environment;
+    EXPECT_NEAR(cliff.waterPassFar[0], 0x41 / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[1], 0x7A / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[2], 0x7C / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[3], 71426.9f, 0.1f);
 }
 
 // Every unit's own screen filter (render settings +0x0C) carries the level's haze in its fog block. At the l2_junglehub

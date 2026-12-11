@@ -871,6 +871,29 @@ if(OU_BUILD_TESTS)
       echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # A stream without a Lara track (330_hel_thralls) leaves Lara to the game loop: tru.exe draws her in her play pose where play left her
+  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8]. Frame 159 with
+  # her there shows her right of the thrall; with the unit's own spawn (out of that spot) it does not. Up to 0.71 her meshes were never posed
+  # without a track, so both runs drew the same (no Lara).
+  add_test(NAME game_cine_lara_without_track COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d); game=$0
+    set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180 \
+      --cine 330_hel_thralls --frames 162 --cine-frames 159
+    "$game" "$@" --spawn -28256.6,-74.5,7373.8,0 --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 &&
+      "$game" "$@" --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
+      { tail -n 10 "$out/at.log" "$out/away.log"; rm -rf "$out"; exit 1; }
+    python3 - "$out/at-159.ppm" "$out/away-159.ppm" <<'PY'; r=$?; rm -rf "$out"; exit $r
+import sys
+import numpy as np
+from PIL import Image
+at, away = (np.asarray(Image.open(p).convert('RGB'), float)[81:171, 253:285] for p in sys.argv[1:3]) # where Wine shows her
+d = np.abs(at - away).mean()
+print(f"330 frame 159, Lara's box: mean abs difference with / without her there {d:.2f}")
+sys.exit(0 if d >= 8 else 1)
+PY
+  ]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_without_track PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Play / cutscene drift guard: 080_tha_yacht frame 100 (cliffs, no actor in view) against a play frame of l2_cliffclimb at the exact stream
   # camera (Lara spawned out of view), both at the same frame clock (play frame 100 at 30 Hz = the cutscene's 3.33 s: foliage sways alike).
   # Any per-frame render input that one path sets and the other forgets shows here. The cutscene runs its stream's effect events (CINEMATICS.md
@@ -920,6 +943,22 @@ a = n.asarray(Image.open(sys.argv[1]).convert("L"), float); wall, ceil = a[62:82
 print("natla room walls %.1f ceiling %.1f (Wine 29.2 / 37.4)" % (wall, ceil)); sys.exit(not (25 <= wall <= 35 and 32 <= ceil <= 44))' "$out/play.ppm"
     r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_natla_bloom PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # l7_yggdrasil in play: the thralls far down the next hall (viking / yeti, ~14000 units away) are outside the view cone, so
+  # EnemyMeshes never posed them and their composed bind-pose meshes stood T-posed at the world origin, around Lara at the spawn
+  # (up to 0.72). Wine (goto l7_yggdrasil, tru.exe camera 1264 behind Lara): the hall and its waterfall behind her, no figure.
+  # The upper middle of the frame (hall back wall) is blue there: mean blue ~155 of 255 at 1280 x 720; ~59 with the figures.
+  # 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
+  add_test(NAME game_far_enemies_posed COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --rt off --upscaler off --frame-generation off --render-hz 30 \
+      --no-audio --no-overlay --no-vsync --width 320 --height 180 --level 'pc-w\l7_yggdrasil.drm' --no-movies --frames 30 \
+      --screenshot "$out/play.ppm" > "$out/play.log" 2>&1 && [ -f "$out/play.ppm" ] || { tail -n 10 "$out/play.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+b = n.asarray(Image.open(sys.argv[1]).convert("RGB"), float)[18:81, 112:208, 2].mean()
+print("l7_yggdrasil spawn: hall back wall mean blue %.1f (no figure ~155, T-posed thralls ~59)" % b); sys.exit(not b >= 100)' "$out/play.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_far_enemies_posed PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # 245_val_yeti frame 112 is sharp in tru.exe (Wine: mean horizontal gradient 3.14 at 640 x 360). Its grade filter (Lara's stream
   # filter, the unit's own resource) has a feedback block amount 0 / keep 1, which ours read swapped (keep 0, amount 1: the frame
   # replaced by its half-size copy, a smear: gradient 0.23 up to 0.71). Ours now 3.35 (OpenGL 3.39). 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
@@ -955,6 +994,33 @@ print("245 frame 112 gradient %.2f (Wine 3.14)" % s); sys.exit(not s >= 2.5)' "$
     echo "viewfinder filter at frame 10: $on, at 320: $off; Lara's grade at 320: $grade; 030 funnel plume at 300: $plume, at 360: $plumeOff; 030 frame records with event 9: $ev"
     [ "$on" = 1 ] && [ "$off" = 0 ] && [ "$grade" = 1 ] && [ "$plume" = 1 ] && [ "$plumeOff" = 0 ] && [ "$ev" = 1 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_effect_events PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # The camcorder viewfinder's scan lines (fx_cinematics filter 19, material 847, pixel program 14; docs/formats/EFFECTS.md "Material quads"):
+  # tru.exe draws 1 - texture(v x 6) (the c101.w = 0 scroll term is 0 under D3D9's 0 x anything = 0, so `cmp` picks 1 - line) at the D3D9
+  # texcoord v = 1 - row / height. Wine 080 frame 100: its rows' high-pass profile fits that model (r 0.94); ours up to 0.73 drew `line` at the
+  # pixel-centre v (r -0.55 against the model). Texture 158 is 64 rows alternating 0 / 1, tiled 6 x 6. 77 = skipped.
+  add_test(NAME game_cine_scan_lines COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    for r in opengl vulkan; do
+      out=$(mktemp -d)
+      "$0" --game-dir "$OU_GAME_DIR" --renderer $r --preset original --rt off --upscaler off --frame-generation off --cine 080_tha_yacht \
+        --render-hz 30 --frames 103 --cine-frames 100 --screenshot "$out/f.ppm" --no-audio --no-overlay --width 1280 --height 720 > "$out/log" 2>&1 &&
+        [ -f "$out/f-100.ppm" ] || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+      python3 - "$out/f-100.ppm" $r <<'PY' || { rm -rf "$out"; exit 1; }
+import sys
+import numpy as np
+from PIL import Image
+hp = lambda r: r - np.convolve(r, np.ones(15) / 15, 'same')
+rows = np.arange(60, 700)
+t = (1 - rows / 720) * 384 - 0.5; i = np.floor(t).astype(int); f = t - i
+model = hp(1 - ((i % 2) * (1 - f) + ((i + 1) % 2) * f))
+got = hp(np.asarray(Image.open(sys.argv[1]).convert('L'), float)[60:700, 100:1100].mean(1))
+r = np.corrcoef(model[20:-20], got[20:-20])[0, 1]
+print(f"{sys.argv[2]}: scan-line rows vs tru.exe's model r {r:.3f} (Wine 0.94)")
+sys.exit(0 if r >= 0.8 else 1)
+PY
+      rm -rf "$out"
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_scan_lines PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A chapter's loading screen stays up until its opening stream runs, then fades out over it in 0.85 s (tru.exe 0x4BDD60 colour timeline +0x3B0;
   # Wine 030 / 080: gone at stream frame 23), docs/formats/CINEMATICS.md "Loading screen over the opening stream". Up to 0.72 the stream hid it at
   # once. A direct --chapter start shows it too; the scripted skip (OU_CINE_SKIP_AT) ends 080 early.

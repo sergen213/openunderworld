@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "camera_spawn_distance",
+  "chapter": "Camera: the on-foot follow camera where play starts in a unit",
+  "note": "l7_yggdrasil entered at its player intro (root (0, 0, 21.44), facing -Y). tru.exe under Wine (goto l7_yggdrasil, LaraCameraRewrite *0xE80534 read after the load): distance +0x1D4 = 1264.2 (camera DTP 0x14 +0x60), camera = her root + (0.0, 1261.1, 468.0), mode 1. Only the camera's place is pinned: how big she looks also depends on the field of view (tru.exe 45 deg vertical, ours the configured --fov, default 60).",
+  "level": "l7_yggdrasil",
+  "steps": [
+    {"step": "settled", "duration": 1,
+     "expect": [{"probe": "camera.mode", "eq": 1},
+                {"probe": "camera.distance", "near": 1264.2, "tol": 0.5, "note": "tru.exe 1264.2"},
+                {"probe": "player.pos.z", "near": 21.44, "tol": 0.5},
+                {"probe": "camera.pos.x", "near": 0, "tol": 5, "note": "straight behind her: tru.exe 0.0 off her root"},
+                {"probe": "camera.pos.y", "near": 1261.1, "tol": 5, "note": "tru.exe 1261.1 behind her root"},
+                {"probe": "camera.pos.z", "near": 489.4, "tol": 5, "note": "tru.exe 468.0 over her root (21.44)"}]}
+  ]
+}

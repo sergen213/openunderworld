@@ -474,6 +474,13 @@ public:
     // outside the window (water.frag), and a sprite over it showed as a flat pale disc (l1_seatop: a texture-160 smoke
     // sprite 72 m up, ~190 m away).
     float spritesBelowZ = 1e30f;
+    // tru.exe's EnableDepthOfField display setting (setup dialog checkbox 0x40A, only enabled with Enable Fullscreen Effects 0x3F8 on and
+    // adapter caps +0x650 bit 3 (0x51EBF0); registry Graphics\EnableDepthOfField -> display settings 0x8A2CB6 -> device manager 0xAD75E4
+    // +0x182, beside +0x181 EnableFullscreenEffects; 0x522A10 PCDeviceManager_ResetDevice): 0x516E70 PCColorDOFEffect_Accumulate skips every
+    // queued resource's ColorDOF block unless both are on (units' own and water filters, effects' filters, stream grades). Off when the
+    // value is absent (0x51CAA0 zeroes it, 0x51E120 PCDisplaySettings_LoadFromRegistry) and in the Wine reference; Wine with it on
+    // blurs the Natla room (unit filter 6975) [O]. screenFilter's `direct` span (Enhanced cutscene DOF) is not gated.
+    bool colorDofEnabled = false;
     void stopOwner(int32_t owner);  // emitters stop, live particles finish, glows fade out, lights end
     void moveOwner(int32_t owner, const glm::vec3& delta); // its emitters' origins and glows (effects carried by a moving instance)
     bool hasOwner(int32_t owner) const;

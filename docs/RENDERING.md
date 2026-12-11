@@ -327,9 +327,12 @@ much darker than the generic lambert; the 060_med_natla cutscene keeps Lara/acto
   rising to 99/255 (the unit set itself, 790k..1.1M, is invisible). Ours: `fx::FogSum` → `render::Fog`
   (`FrameOptions::fog`), used by `original::fillFrame`; both backends rewrite the LUT when the curve changes (GL the row,
   Vulkan the image staged after `upload()`'s). Test `FxReal.UnitFilterFogMatchesOriginal` (the Wine-read registers).
-- **ColorDOF** [O]: 0x516E70 accumulates only with device manager +0x182 = the `EnableDepthOfField` display setting
-  (registry, missing = off; off in the Wine reference) and +0x181. The unit filters' ColorDOF (distance blur) is dropped;
-  effect filters keep theirs [I: tru.exe gates them too].
+- **ColorDOF** [O]: 0x516E70 accumulates any queued resource's ColorDOF block only with device manager +0x182 = the
+  `EnableDepthOfField` display setting and +0x181 = `EnableFullscreenEffects` (registry `Graphics\EnableDepthOfField`,
+  missing = off (0x51CAA0, 0x51E120); setup dialog checkbox 0x40A, enabled only with Enable Fullscreen Effects and adapter
+  caps +0x650 bit 3 (0x51EBF0); no in-game option). Off in the Wine reference; Wine with it on blurs the Natla room (door
+  region gradient 2.29 -> 2.08). So the unit's own, deep / surface water, effect filters and the stream grades draw no
+  ColorDOF: `fx::System::colorDofEnabled` (false). Enhanced's cutscene depth of field (`direct` span) is ours and not gated.
 - **Finish / bloom** [O]: with `EnableFullscreenEffects` (device +0xFDD4 object byte 0) the unit filter's Finish block
   draws (junglehub: blur 4, amount 0.2); ours through the existing post-pass filter (`--fx on`).
 - **Brightness** [O]: 0x5222D0 sets a D3D gamma ramp `(k/255)^(1 − 8(b − 0.05))`, b = registry `Brightness` / 1000 in
@@ -821,10 +824,16 @@ without the pass but stays blue with it, alpha 0.56 at Lara):
   0x6D8C20: the `+0x74` material (l1 5767, l7 19575; PS lib 410 slot 0) over the screen, alpha-blended. Its
   MaterialParams c100 = surface colour + alpha at the eye (l1 0.235 / 0.455 / 0.608, 0.6), c101 = deep colour + full-fog
   distance (l1 0.031 / 0.118 / 0.157, 45000; l7 0.216 / 0.408 / 0.663, 0.5 and 0 / 0.059 / 0.176, 60000). Colour =
-  mix(deep, surface, 0.5 + 0.5 · view-dir z), alpha = mix(eye alpha, 1, view depth / distance) · strength.
-  `scene::Environment::waterPass`, `ouWaterPass` (shaders/underwater.glsl, post pass, after the screen filters).
-  Left out [U]: the noise texture's ±0.05 gradient wobble, the scripted murk (InstanceParams c134.y, underwaterray
-  native 0x776C70, 0 by default), the `+0xDC` / `+0xE0` / `+0xE4` colour lerp (off in every unit).
+  mix(deep, surface, 0.5 + 0.5 · view-dir z), alpha = sat(mix(eye alpha, 1, view depth / distance) + k) · strength.
+  Far colour [O]: with record byte `+0xDC` set, InstanceParams c132 = `+0xE0` ARGB colour (0x474BD0 Color_FromARGB32)
+  and c133.y = `+0xE4` range; k = sat(view depth / range), the colour leans toward c132 by k and k adds to the alpha
+  (l2_cliffclimb: 0x00417A7C, 71426.9; k = 0 where the byte is clear). Wine, l2_cliffclimb under-water camera
+  (2026-12-11): without it ours was 3–9 levels darker, far rocks the most; with it the 16-px block mean difference
+  drops from 6.3 to 2.4. `scene::Environment::waterPass` / `waterPassFar`, `ouWaterPass` (shaders/underwater.glsl,
+  post pass, after the screen filters).
+  Left out [U]: the noise texture's ±0.05 gradient wobble and its 0.004 colour grain (the ~1.5-level rest of that
+  frame), the scripted murk (InstanceParams c134.y, underwaterray native 0x776C70, 0 by default), the attenuation-LUT
+  max() term (the fog curve, identity under water, never above the mix).
 - Light rays [O]: the same record's grid of light columns (`scene::Environment::WaterRays`, `render::UnderwaterRays`).
   Mesh (0x6D6640, built once): the `+0xC8` DTP's N × N vertices (DTP +0, N = 32 in every sea; x, y = −1 + 2 i / N) at
   z = 1 and again at z = 0, and for every cell whose DTP byte (+0x12 + 4 · (row · N + column), rows and columns
@@ -951,7 +960,8 @@ without the pass but stays blue with it, alpha 0.56 at Lara):
 - Screen filters [O]: render settings `+0x84` deep / `+0x88` surface filter DTPs, `+0x90` / `+0x8C` fade ranges below /
   above (0x5C78A0): w = 1 − min(|camera z − surface|, range) / range; below: surface × w + deep × (1 − w); above:
   surface × w. Summed into the running filters (`fx::System::screenFilter` `extra`): l1's deep filter 5292 is a ColorDOF
-  blur (alpha 0.89, DOF) + bloom, the surface filter 5557 a blur + feedback.
+  blur (alpha 0.89, DOF; drawn only with `EnableDepthOfField`, "ColorDOF" above, so not by default) + bloom, the surface
+  filter 5557 a blur + feedback.
 - Enter / leave lists [O]: render settings `+0x68` / `+0x6C` event lists (l1 / l7: 4455 = GenericFXObject 845's
   motes and soft blobs, 835) run on Lara when the camera goes under / comes out (0x5C7CA0 → 0x535EB0); leaving stops
   the enter list's effects (player prims 0x402, 0x52F4D0). `fx::parseEffectList`, `Library::effectList`; the effects

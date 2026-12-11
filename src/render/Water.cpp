@@ -252,6 +252,7 @@ WaterBlock waterBlock(const Camera& camera, Viewport vp, const glm::mat4& viewPr
             w.waterPass[0] = glm::vec4(u->pass[0][0], u->pass[0][1], u->pass[0][2], u->pass[0][3]);
             w.waterPass[1] = glm::vec4(u->pass[1][0], u->pass[1][1], u->pass[1][2], u->pass[1][3]);
             w.waterPass[2].x = u->strength;
+            w.waterPass[3] = glm::vec4(u->passFar[0], u->passFar[1], u->passFar[2], u->passFar[3]);
         }
         if (u->rayWeight > 0) {
             w.waterPass[2].y = u->rayWeight;

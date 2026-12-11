@@ -504,6 +504,7 @@ tested behaviour happen.
 
 | scenario | level | what it proves (measured) |
 |---|---|---|
+| `camera_spawn_distance` | l7_yggdrasil | the on-foot camera 1264.2 straight behind her, 468 over her root, as tru.exe [O Wine] |
 | `locomotion` | l3_main_bedroom | idle; walk 348 and run 1274 units/s; stopping on the spot inside the run loop's first 15 frames [O Wine]; standing jump 201.6 high / 0.56 s, stick jump 218.1 / 0.58 s, running jump 157.1 / 0.50 s at 1974.9 units/s [O Wine] |
 | `sprint` | l4_trailstart | sprint_loop 9.7 s, the exhausted clips, ~2.2 s until a 0.9 s second sprint, refill at rest [O Wine] |
 | `fall_damage` | l4_pool | falls of 1000 / 1500 / 2000: air time, landing, 0 / 204.7 / 729.4 damage [O curve] |

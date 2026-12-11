@@ -11,7 +11,7 @@ layout(binding = 4) uniform Water {
     vec4 ripple; vec4 rippleInfo; vec4 ambient;
     vec4 detail; vec4 lamps[4]; vec4 lampColor[4]; vec4 haze; vec4 mist; vec4 weather; vec4 volumes[16];
     vec4 filters[9]; uvec4 filterLut[640]; // original screen filters (shaders/filter.glsl)
-    vec4 waterPass[3]; // tru.exe's full-screen under-water pass (ouWaterPass); [2].y light-ray weight (ouRays)
+    vec4 waterPass[4]; // tru.exe's full-screen under-water pass (ouWaterPass); [2].y light-ray weight (ouRays)
     uvec4 rays[157];   // tru.exe's under-water light rays, 50 x 50 bytes (ouRays)
     mat4 seaWaves;     // tru.exe's sea waves at the camera (caustics: shaders/waves.glsl)
     vec4 optics[3];    // Enhanced water colour (render::waterOptics; water.frag ouWaterLook): all 0 = the unit's own
@@ -112,7 +112,12 @@ vec3 ouWaterPass(vec3 c, vec2 uv) {
         vec3 a = 1.0 - (1.0 - w.waterPass[0].w) * exp(-w.optics[0].rgb * min(viewZ, 1e5));
         return mix(c, ouPresetHue(col), clamp(a * w.waterPass[2].x, 0.0, 1.0));
     }
-    float a = mix(w.waterPass[0].w, 1.0, clamp(viewZ / w.waterPass[1].w, 0.0, 1.0)) * w.waterPass[2].x;
+    // tru.exe PS lib 410: the far colour (InstanceParams c132, c133 = (on, range, strength)) by k = sat(viewZ / range):
+    // the colour leans toward it and the alpha adds it, sat(mix(c100.w, 1, x) + k) x strength. The attenuation LUT's
+    // max() term is the fog curve, identity under water, below the mix (not drawn).
+    float k = w.waterPass[3].w > 0.0 ? clamp(viewZ / w.waterPass[3].w, 0.0, 1.0) : 0.0;
+    col = mix(col, w.waterPass[3].rgb, k);
+    float a = clamp(mix(w.waterPass[0].w, 1.0, clamp(viewZ / w.waterPass[1].w, 0.0, 1.0)) + k, 0.0, 1.0) * w.waterPass[2].x;
     return mix(c, col, clamp(a, 0.0, 1.0));
 }
 // tru.exe's under-water light rays (render::UnderwaterRays, both water qualities): the 50 x 50 additive image of the
