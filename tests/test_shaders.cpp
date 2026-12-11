@@ -429,6 +429,22 @@ TEST(OriginalShading, LightTableAndSets) {
     EXPECT_EQ(render::original::lightSet(env, {5000, 0, 0}, 10).packed[0], ~0u);
 }
 
+// tru.exe 0x572DB0 SceneLight_UpdateVolume: a spot's cone volume uses tan(outer / 2); a cone wider than half a turn (220_mex_exit rig light 2,
+// 190 deg) has a negative tangent and reaches no entity (Wine frames 106, 355). The same light at 110 deg is picked.
+TEST(OriginalShading, SpotWiderThanHalfATurnReachesNothing) {
+    scene::Environment env;
+    env.valid = true;
+    scene::Light spot;
+    spot.type = 1, spot.radius = 40000, spot.direction[2] = -1, spot.coneInner = 3.141f, spot.coneOuter = 3.316f;
+    spot.color[0] = spot.color[1] = spot.color[2] = 0.3f;
+    env.lights = {spot};
+    const auto none = render::original::lightSet(env, {0, 0, -500}, 100);
+    EXPECT_EQ(none.packed[0], ~0u);
+    EXPECT_EQ(none.packed[1], ~0u);
+    env.lights[0].coneInner = 1.745f, env.lights[0].coneOuter = 1.920f;
+    EXPECT_EQ(render::original::lightSet(env, {0, 0, -500}, 100).packed[0], 0x00FFFFFFu);
+}
+
 // Spot cookie rows (0x50B910 PCRenderLight_BuildRegisters): a point on the cone axis maps to the cookie centre, the cone edge at the light to
 // 0.5 ± 0.5 · radius / (radius + apex); the layer is the cookie's index in the backend's table.
 TEST(OriginalShading, SpotCookieProjection) {
@@ -737,7 +753,7 @@ TEST(PortalClips, NeighbourSeenOnlyThroughItsPortal) {
     render::Camera cam;
     cam.position = {0, 0, 0};
     cam.lookAt({-1, 0, 0});
-    auto clips = render::portalClips(units, 0, cam, 1.0f);
+    auto clips = render::portalClips(units, 0, 0, cam, 1.0f);
     ASSERT_EQ(clips.size(), 3u);
     EXPECT_FLOAT_EQ(clips[0].rect[0], -1.0f);
     EXPECT_FLOAT_EQ(clips[0].rect[2], 1.0f);
@@ -752,18 +768,42 @@ TEST(PortalClips, NeighbourSeenOnlyThroughItsPortal) {
     EXPECT_NEAR(px.width, e * 1000.0f + 2, 2.5f);
 
     cam.lookAt({1, 0, 0}); // portal behind the camera
-    EXPECT_TRUE(render::clipHidden(render::portalClips(units, 0, cam, 1.0f)[1]));
+    EXPECT_TRUE(render::clipHidden(render::portalClips(units, 0, 0, cam, 1.0f)[1]));
     cam.position = {-1500, 0, 0}; // through the portal: B whole
     cam.lookAt({0, 0, 0});
-    clips = render::portalClips(units, 0, cam, 1.0f);
+    clips = render::portalClips(units, 0, 0, cam, 1.0f);
     EXPECT_FLOAT_EQ(clips[1].rect[0], -1.0f);
     EXPECT_FLOAT_EQ(clips[1].rect[3], 1.0f);
     cam.position = {-999.5f, 0, 0}; // in the doorway: the quad lies behind the near plane
-    clips = render::portalClips(units, 0, cam, 1.0f);
+    clips = render::portalClips(units, 0, 0, cam, 1.0f);
     EXPECT_FLOAT_EQ(clips[1].rect[2], 1.0f);
     cam.position = {-1500, 5000, 0}; // past the portal's plane far from its quad: still in A, the portal faces away
     cam.lookAt({-3000, 5000, 0});
-    EXPECT_TRUE(render::clipHidden(render::portalClips(units, 0, cam, 1.0f)[1]));
+    EXPECT_TRUE(render::clipHidden(render::portalClips(units, 0, 0, cam, 1.0f)[1]));
+}
+
+// Only the current level draws its exterior terrain (tru.exe 0x5C5B80 at 0x5C5D46: a cell entry whose terrain group has
+// flag 0x10 is refused unless its level is GameTracker +0x34). Wine, 030_med_yacht frame 251: l1_seatop's panorama drawn,
+// l1_cineseatop's (seen through l1_seatop's sky portal) never submitted; ours drew it as a blue band in the sky.
+TEST(PortalClips, OnlyTheCurrentUnitDrawsItsExterior) {
+    using render::PortalUnit;
+    const glm::vec3 q[4] = {{-1000, -100, -100}, {-1000, 100, -100}, {-1000, 100, 100}, {-1000, -100, 100}};
+    std::vector<PortalUnit> units(2);
+    units[0] = {0, 10, {{1, {q[0], q[1], q[2], q[3]}, {1, 0, 0}}}, {4}};    // A: exterior mesh 4
+    units[1] = {10, 5, {{0, {q[0], q[1], q[2], q[3]}, {-1, 0, 0}}}, {13, 14}}; // B: exterior meshes 13, 14
+    render::Camera cam;
+    cam.position = {0, 0, 0};
+    cam.lookAt({-1, 0, 0});
+    auto clips = render::portalClips(units, 0, 0, cam, 1.0f);
+    ASSERT_GE(clips.size(), 2u);
+    EXPECT_FALSE(render::clipHidden(clips[size_t(render::clipIndex(clips, 4))]));  // A's own panorama
+    EXPECT_EQ(render::clipIndex(clips, 12), 1);                                    // B's terrain through the portal
+    EXPECT_FALSE(render::clipHidden(clips[1]));
+    EXPECT_TRUE(render::clipHidden(clips[size_t(render::clipIndex(clips, 13))]));  // B's panorama: not drawn
+    EXPECT_TRUE(render::clipHidden(clips[size_t(render::clipIndex(clips, 14))]));
+    clips = render::portalClips(units, 0, 1, cam, 1.0f); // B is the current level: its panorama, not A's
+    EXPECT_TRUE(render::clipHidden(clips[size_t(render::clipIndex(clips, 4))]));
+    EXPECT_FALSE(render::clipHidden(clips[size_t(render::clipIndex(clips, 13))]));
 }
 
 // tru.exe's under-water light rays (render::UnderwaterRays, docs/RENDERING.md "Under water"): a lit grid seen from

@@ -171,7 +171,11 @@ FilterResource parseFilterResource(std::span<const uint8_t> d) {
     tables(f.mf, c);
     constexpr size_t fb = 0x2F74, nz = 0x2F60;
     f.feedback = rd<uint8_t>(d, fb + 0x20);
-    f.fbKeep = rd<float>(d, fb), f.fbAmount = rd<float>(d, fb + 4), f.fbBlur = rd<float>(d, fb + 8);
+    // +0 the previous frame's amount, +4 the scene's keep: 0x51A190 sums them into the effect's +0x14 / +0x18, 0x51A460 fills the
+    // rest of the weight into +0x18 (keep 1: an untouched scene), and 0x51A390 swaps them into the drawable (+0x14 keep, +0x18
+    // amount), whose draw 0x51A530 darkens the scene by 1 - keep and adds the previous frame at amount. Up to 0.71 these two were
+    // read the other way round: a filter with amount 0, keep 1 (245_val_yeti's grade) replaced the frame by its half-size copy, a smear.
+    f.fbAmount = rd<float>(d, fb), f.fbKeep = rd<float>(d, fb + 4), f.fbBlur = rd<float>(d, fb + 8);
     f.fbZoomX = rd<float>(d, fb + 0xC), f.fbZoomY = rd<float>(d, fb + 0x10);
     f.fbAngle = rd<float>(d, fb + 0x14), f.fbAngle2 = rd<float>(d, fb + 0x18), f.fbColour = rd<uint32_t>(d, fb + 0x1C);
     f.noise = rd<uint8_t>(d, nz + 0x10), f.noiseColour = rd<uint32_t>(d, nz);

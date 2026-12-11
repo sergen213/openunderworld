@@ -107,8 +107,10 @@ struct CineResult {
 CineResult playCinematic(const std::string& name, const CineView& view);
 
 // Portal clips (render::portalClips) of the loaded units whose meshes are `unitMeshes` (per World::units() entry, as
-// StreamedScene builds the scene), seen from `camera` in unit `cameraUnit`. Empty when the ranges are stale.
+// StreamedScene builds the scene; `meshes` that scene's meshes), seen from `camera` in unit `cameraUnit`; only
+// World::currentUnit() keeps its exterior terrain. Empty when the ranges are stale.
 std::vector<render::UnitClip> unitClips(const game::World& world, std::span<const std::pair<uint32_t, uint32_t>> unitMeshes,
-                                        const std::string& cameraUnit, const render::Camera& camera, float aspect);
+                                        std::span<const scene::MeshData> meshes, const std::string& cameraUnit,
+                                        const render::Camera& camera, float aspect);
 
 } // namespace ou::app

@@ -1422,6 +1422,16 @@ LEVELS.md "Streaming"), and draws them the same way:
   before → after, same host load; other agents were running, so absolute times are above the sweep's): ch1 Vulkan
   6.34 → 6.09, GL 7.19 → 6.75; ch2 Vulkan 17.6 → 16.5, GL 9.18 → 7.77; ch4 Vulkan 15.6 → 15.3, GL 6.92 → 7.18. The
   walk and per-mesh clip lookup are within noise; hidden neighbours save their draws.
+- Neighbour exteriors [O static + Wine]: a unit's exterior terrain groups (cell group +0x14, byte 0 bit 0x10) are drawn only
+  for the current level. The cell drawable culler (scene +0x7C; in cutscenes 0x8B3BB0 forwarding to the game's 0x8AA884,
+  slot 1 0x5C5B80) returns false at 0x5C5D46 when an exterior group's unit (+0x34) is not GameTracker +0x34 (0xE7F0BC); it
+  also skips groups with bit 4 and stream units with +5 set (unit table 0xDBAB40, 0xD8 bytes each). Wine 030_med_yacht
+  frame 251 (detour on 0x568580, the per-cell draw): in the sea-top exterior cell, l1_seatop's exterior entry is
+  submitted, l1_cineseatop's is not. `portalClips` takes the current unit (`World::currentUnit`, the unit Lara is in) and
+  appends a hidden clip for every other unit's `PortalUnit::exteriorMeshes` (from `SubMesh::exterior`); `clipIndex` takes
+  the last clip that holds a mesh. Effect [O]: the blue sky rectangle over the horizon in 030 frame 251 (l1_cineseatop's
+  exterior, section 7996 vb 1) is gone; gameplay frames (l2_cliffclimb VK + GL, l3_main_bedroom) unchanged. Test
+  `PortalClips.OnlyTheCurrentUnitDrawsItsExterior`.
 
 ## Visual sweep (2026-10-29)
 

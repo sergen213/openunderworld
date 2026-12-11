@@ -539,7 +539,7 @@ LightSet pickLights(const scene::Environment& env, const glm::vec3* eye, Reaches
     // the special ones). Read under Wine (OriginalShading.BedroomLightSetMatchesOriginal). Ours: "touching" = the
     // light's sphere reaches the object's bounding sphere, or a terrain group's leaf boxes (terrain takes its lights
     // per leaf the same way, 0x511810 PCRenderTerrain_DrawColourPass). [I] Not done: receiver masks (record +0x8C..+0xB7 vs the entity's +0xE4 lightReceiverMask /
-    // cell terrain data +0x08 lightMask; 0x8300000F and 1 in l3_main_bedroom), spot cones (tested as spheres), and tru.exe's
+    // cell terrain data +0x08 lightMask; 0x8300000F and 1 in l3_main_bedroom), spot cones (tested as spheres, except the inside-out cones wider than half a turn), and tru.exe's
     // per-frame light visibility (+0x2CA seenThisFrame: lights whose volume is not seen through the portals are left out, which
     // only frees slots). Lights switched off for the camera (lightFade 0, tru.exe SceneLight +0x64 enabled) are left out.
     std::array<int, sm3::kLightSlots> taken;
@@ -547,6 +547,12 @@ LightSet pickLights(const scene::Environment& env, const glm::vec3* eye, Reaches
     const size_t n = std::min(env.lights.size(), size_t(sm3::kMaxLights));
     for (size_t i = 0; i < n && nTaken < sm3::kLightSlots; ++i) {
         const scene::Light& l = env.lights[i];
+        // A spot whose cone is wider than half a turn reaches nothing: 0x558FF1 SceneLight_SetSpotCone stores tan(+0x160 outer cone x 0.5)
+        // at +0x180, 0x572DB0 SceneLight_UpdateVolume builds the light's cone volume (kind 1, 0x55B120) with far radius tan x range + near
+        // width, which a negative tangent turns inside out, so the volume test (0x55B9D0 -> 0x4FBF40) never marks the light seen (+0x2CA)
+        // and no entity lists it. Wine: 220_mex_exit rig light 2 (outer 190 deg) is on no entity's list at frames 106 and 355; the render
+        // light's tan(outer / 2) field reads 0.268 / 1.428 / 2.145 for outers 30 / 110 / 130 deg.
+        if (l.type == 1 && std::tan(l.coneOuter * 0.5f) < 0) continue;
         if (!reaches(l) || (eye && lightFade(l, *eye) <= 0)) continue;
         const bool cookie = l.type == 1 && l.cookie && cookies < 2;
         if (cookie || l.shadow) {

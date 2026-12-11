@@ -934,6 +934,20 @@ a = n.asarray(Image.open(sys.argv[1]).convert("L"), float); wall, ceil = a[62:82
 print("natla room walls %.1f ceiling %.1f (Wine 29.2 / 37.4)" % (wall, ceil)); sys.exit(not (25 <= wall <= 35 and 32 <= ceil <= 44))' "$out/play.ppm"
     r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_natla_bloom PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # 245_val_yeti frame 112 is sharp in tru.exe (Wine: mean horizontal gradient 3.14 at 640 x 360). Its grade filter (Lara's stream
+  # filter, the unit's own resource) has a feedback block amount 0 / keep 1, which ours read swapped (keep 0, amount 1: the frame
+  # replaced by its half-size copy, a smear: gradient 0.23 up to 0.71). Ours now 3.35 (OpenGL 3.39). 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
+  add_test(NAME game_cine_feedback_sharp COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --rt off --upscaler off --frame-generation off --render-hz 30 \
+      --no-audio --no-overlay --no-vsync --width 640 --height 360 --cine 245_val_yeti --frames 116 --cine-frames 112 \
+      --screenshot "$out/f.ppm" > "$out/cine.log" 2>&1 && [ -f "$out/f-112.ppm" ] || { tail -n 10 "$out/cine.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+g = n.asarray(Image.open(sys.argv[1]).convert("L"), float); s = n.abs(n.diff(g, axis=1)).mean()
+print("245 frame 112 gradient %.2f (Wine 3.14)" % s); sys.exit(not s >= 2.5)' "$out/f-112.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_feedback_sharp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # The cutscene's effect events (pc-w\cinstream\<name>.drm section 0, docs/formats/CINEMATICS.md "Stream effect events"): 080_tha_yacht's frame-0
   # records start fx_cinematics (l2_cliffclimb intro 3942) filter 19, the camcorder viewfinder's scan lines, and its frame-301 record removes it;
   # 030_med_yacht's frame-0 record starts fx_cine_ship_funnel's plume on 1808 and its frame-350 `0x18 0xFFFF` removes it (0x52F4D0 takes the

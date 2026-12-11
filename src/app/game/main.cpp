@@ -4661,7 +4661,7 @@ int main(int argc, char** argv) {
         fo.bubbles = uwBubbles;
         effects.lightSlots(gadgets.update(*world, clock.alpha()), dynamicLights);
         fo.dynamicLights = dynamicLights;
-        const auto clips = ou::app::unitClips(*world, streamed.unitMeshes, world->cameraUnit(), cam, float(w) / float(std::max(1, h)));
+        const auto clips = ou::app::unitClips(*world, streamed.unitMeshes, scene.meshes, world->cameraUnit(), cam, float(w) / float(std::max(1, h)));
         fo.unitClips = clips;
         renderer->drawFrame(cam, {w, h}, fo);
         if (selfTest) { // what this frame drew (engine.* probes)

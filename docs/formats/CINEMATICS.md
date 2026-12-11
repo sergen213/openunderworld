@@ -974,6 +974,25 @@ differences were in what lights the actors.
   agree within 0.5 of a level: icons placed as in Wine's 080 frame 100, scan lines and colour fringes visible); gameplay without
   them byte-identical. The `screen_overlays` field of `--cine-dump` lists a frame's quads (kind, texture, alpha). Tests
   `Fx.ScreenFilterMaterialDrawsAQuadNotATint`, `FxReal.CinematicFilterMaterials`.
+- **Neighbour exteriors are not drawn** [O static + Wine]: only the current level's exterior terrain draws (0x5C5B80 at 0x5C5D46 against
+  GameTracker +0x34 0xE7F0BC; RENDERING.md "Portal clipping"). 030_med_yacht frame 251: l1_cineseatop's exterior (section 7996 vb 1)
+  drew a blue rectangle over the horizon; Wine's cell draw submits l1_seatop's exterior entry and not l1_cineseatop's. Fixed through the
+  unit clips (`app::unitClips` takes the scene meshes; current unit = `World::currentUnit`). SSIM 030 f251 0.828 → 0.832 (mean 167.7 →
+  168.4, Wine 160.8); the other 29 reference frames unchanged.
+- **Spot cones wider than half a turn reach nothing** [O Wine + static]: 220_mex_exit rig light 2 (greenish fill, outer 190°,
+  mask 0x30) is on no entity's light list at frames 106 and 355 (Lara's parts list the other 5 rig lights). 0x558FF1 stores tan(outer / 2)
+  (the render light's field reads 0.268 / 1.428 / 2.145 for 30 / 110 / 130°), 0x572DB0 builds the cone volume with it; a negative tangent
+  never passes the volume test [I mechanism inside 0x4FBF40]. `original::pickLights` skips such spots (cutscenes and play). Lara's hair at
+  frame 355 (box 600..760 × 100..260): ours 69.5 → 54.8, Wine 49.5. 30 reference frames (Vulkan, Original), SSIM: 220_mex_exit
+  0.702 → 0.748 (frame 404 0.719 → 0.798), 060_med_natla 0.595 → 0.615 [I: a wide rig light there too, not Wine-checked], others
+  unchanged; all 0.7312 → 0.7431. Gameplay frames unchanged. Test `OriginalShading.SpotWiderThanHalfATurnReachesNothing`.
+- **Lightning during streams** [O Wine 220]: tru.exe keeps rainfx_mex's lightning running under a stream. The timer 0xAE5144 counts down
+  one per 30 Hz frame through the stream (0x16A at frame 1 → 2 at frame 361), fires at about frame 363 (new timer 0x2A2 from 0x597780
+  Rng_LaggedFibonacciNext, interval 0xAE5148..0xAE514C = 600..900), and the flash filter shows (2 filter prims, frame mean 38 → 55 at 376).
+  Nothing reseeds or pauses it at the stream start, so when a flash lands depends on how long the level ran before the cutscene. Ours
+  runs the same timer (`Weather::lightning`, reset on level load as 0x539A60); ours flashed at frame 93 because `--cine` starts the stream
+  sooner after the load than the Wine capture. Left as is. [U] ours draws the interval with `Weather::rand`, not the lagged-Fibonacci
+  generator 0x597780 (state 0x8A9C78).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
