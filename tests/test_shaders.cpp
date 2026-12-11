@@ -1233,3 +1233,27 @@ TEST(OriginalShading, ShadowSpotMapsUseTheExeProjection) {
     EXPECT_NEAR(c.z, (500 - near) / (1000 - near) + 1.52587890625e-5f, 1e-6f) << "the caster's depth before the pass's |w| scale";
     EXPECT_FLOAT_EQ(lookup(0, {500, 0, 0}).z, 0.0f) << "a light without a map reads the lit texel";
 }
+
+// RT detail casters: small disconnected pieces of opaque non-caster submeshes only.
+TEST(RenderCommon, DetailCastersAreSmallNonCasterPieces) {
+    ou::scene::MeshData m;
+    const auto quad = [&](float x, float size, bool casts) {
+        const uint32_t v = uint32_t(m.vertices.size()), first = uint32_t(m.indices.size());
+        for (const auto [dx, dy] : {std::pair{0.0f, 0.0f}, {size, 0.0f}, {size, size}, {0.0f, size}}) {
+            ou::scene::Vertex& p = m.vertices.emplace_back();
+            p.position[0] = x + dx, p.position[1] = dy, p.position[2] = 0;
+        }
+        m.indices.insert(m.indices.end(), {v, v + 1, v + 2, v, v + 2, v + 3});
+        return std::pair{first, casts};
+    };
+    quad(0, 10, false), quad(100, 1000, false); // one non-caster submesh: a knob and a wall
+    ou::scene::SubMesh& props = m.submeshes.emplace_back();
+    props.indexCount = 12, props.castsShadow = false;
+    quad(5000, 10, true); // already a caster
+    ou::scene::SubMesh& caster = m.submeshes.emplace_back();
+    caster.firstIndex = 12, caster.indexCount = 6;
+    EXPECT_EQ(ou::render::detailCasterIndices(m), (std::vector<uint32_t>{0, 1, 2, 0, 2, 3}));
+    EXPECT_EQ(ou::render::detailCasterIndices(m, 2000.0f).size(), 12u);
+    m.submeshes[0].blend = ou::scene::Blend::Alpha;
+    EXPECT_TRUE(ou::render::detailCasterIndices(m).empty()) << "blended geometry keeps the authored caster flag";
+}

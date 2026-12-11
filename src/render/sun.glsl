@@ -65,14 +65,15 @@ float ouShadowMapVisibility(vec3 p) {
 layout(set = OU_RT_SET, binding = 0) uniform accelerationStructureEXT ouTlas;
 // One record per BLAS geometry (= traced submesh), indexed by instance custom index + geometry index. `transform`: the
 // geometry's own model (VkTransformMatrixKHR rows) in the merged static BLASes (VkRenderer::buildRayTracing), else 0.
-struct OuGeom { uint64_t vertices; uint64_t indices; uint firstIndex; uint texture; float alphaRef; uint pad; uint64_t transform; };
+struct OuGeom { uint64_t vertices; uint64_t indices; uint firstIndex; uint texture; float alphaRef; uint skinned; uint64_t transform; };
 layout(set = OU_RT_SET, binding = 1, std430) readonly buffer OuGeoms { OuGeom ouGeoms[]; };
 layout(set = OU_RT_SET, binding = 2) uniform sampler2D ouRtTextures[];
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer OuWords { uint w[]; };
 const uint kOuVertexWords = 18u; // scene::Vertex: position 0-2, normal 3-5, uv 6-7, RGBA8 colour 8, original-shader inputs 9-17
 // Instance masks (VkRenderer::buildRayTracing): 1 solid (reflection rays: not water, not shadow-only), 2 water (water never
-// reflects itself), 4 sun-shadow casters (shadow rays; SubMesh::castsShadow).
-const uint kOuMaskSolid = 1u, kOuMaskShadow = 4u;
+// reflects itself), 4 shadow casters (shadow rays; SubMesh::castsShadow), 8 detail casters (render::detailCasterIndices:
+// small props tru.exe left out of its shadow pass; sun and local-light shadow rays, kOuMaskSun).
+const uint kOuMaskSolid = 1u, kOuMaskShadow = 4u, kOuMaskSun = 12u;
 const float kOuSunTan = 0.012;   // sun disc half-angle (tan) of the soft-shadow cone; the real sun is 0.0047
 const float kOuTMax = 1.0e6;
 
@@ -104,27 +105,53 @@ bool ouAlphaPasses(uint record, uint prim, vec2 b2) {
     OuTri t = ouCorners(g, prim);
     return textureLod(ouRtTextures[nonuniformEXT(g.texture)], ouAttr2(OuWords(g.vertices), t, 6u, ouBary(b2)), 0.0).a >= g.alphaRef;
 }
-void ouResolveCandidates(rayQueryEXT rq) {
-    while (rayQueryProceedEXT(rq))
-        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
-            ouAlphaPasses(uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) +
-                               rayQueryGetIntersectionGeometryIndexEXT(rq, false)),
-                          uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)),
-                          rayQueryGetIntersectionBarycentricsEXT(rq, false)))
+// Candidates are the non-opaque geometries: alpha-tested ones and every skinned mesh (VkRenderer buildRayTracing). A
+// skinned candidate closer than tSelf is skipped: the receiver's own coarse, smooth-shaded mesh (ouSelfSkip).
+void ouResolveCandidates(rayQueryEXT rq, float tSelf) {
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+        uint rec = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false));
+        if (ouGeoms[rec].skinned != 0u && rayQueryGetIntersectionTEXT(rq, false) < tSelf) continue;
+        if (ouGeoms[rec].alphaRef == 0.0 || ouAlphaPasses(rec, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)),
+                                                          rayQueryGetIntersectionBarycentricsEXT(rq, false)))
             rayQueryConfirmIntersectionEXT(rq);
+    }
 }
-float ouVisible(vec3 o, vec3 d) {
+void ouResolveCandidates(rayQueryEXT rq) { ouResolveCandidates(rq, 0.0); }
+// Shadow rays leave a face whose geometric normal makes cosine `ngl` with the light, but the material shades it with
+// the smooth vertex normal. Without care that shows the mesh's triangles: faces just past the geometric terminator are
+// still lit by the smooth normal (untraced they stayed fully lit inside another object's shadow; traced from the face
+// they hit their own mesh), and faces just before it are shadowed by the neighbouring facets of a coarse skinned
+// mesh (Lara's eye corner, sleeve). So every lit pixel traces, and x = tMin (any geometry: the chord through the face's
+// own bulge behind it, 0 while it faces the light), y = tSelf (skinned geometry only: its own facets. A constant: scaled
+// by the facet's angle, concave spots (eye corner, collar) kept facet-shaped shadows 2-8 units away. A character's
+// contact shadows closer than kOuSelfSkip units are lost) [I sizes].
+const float kOuSelfSkip = 10.0;
+vec2 ouSelfSkip(float ngl) {
+    float back = max(-ngl, 0.0);
+    return vec2(back > 0.0 ? min(2.0 + 60.0 * back, 30.0) : 0.0, kOuSelfSkip);
+}
+// Unoccluded segment o + d tMin -> o + d tMax (unit d); skip = ouSelfSkip. Local-light rays stop short of the light.
+float ouVisibleWithin(vec3 o, vec3 d, float tMax, vec2 skip, uint mask) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsTerminateOnFirstHitEXT, kOuMaskShadow, o, 0.0, d, kOuTMax);
-    ouResolveCandidates(rq);
+    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsTerminateOnFirstHitEXT, mask, o, skip.x, d, tMax);
+    ouResolveCandidates(rq, max(skip.x, skip.y));
     return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
 }
-// Unoccluded segment o -> o + d tMax (unit d): local-light shadow rays stop short of the light.
-float ouVisibleWithin(vec3 o, vec3 d, float tMax) {
+float ouVisible(vec3 o, vec3 d) { return ouVisibleWithin(o, d, kOuTMax, vec2(0.0), kOuMaskSun); } // a sun ray
+// OU_RT_DEBUG (ouShadow.lights.w): the closest sun occluder of this pixel. 1 = its distance (red < 2, yellow < 8, green
+// < 40, blue beyond), 2 = a colour per geometry record (skinned: bright), 3 = alpha-tested occluders magenta.
+vec3 ouDbgCol = vec3(-1.0);
+void ouRtDebug(vec3 o, vec3 d, float tMax, uint mode, vec2 skip, uint mask) {
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsTerminateOnFirstHitEXT, kOuMaskShadow, o, 0.0, d, tMax);
-    ouResolveCandidates(rq);
-    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, mask, o, skip.x, d, tMax);
+    ouResolveCandidates(rq, max(skip.x, skip.y));
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return;
+    float t = rayQueryGetIntersectionTEXT(rq, true);
+    uint rec = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true));
+    if (mode == 1u) ouDbgCol = t < 2.0 ? vec3(1, 0, 0) : t < 8.0 ? vec3(1, 1, 0) : t < 40.0 ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    else if (mode == 2u) ouDbgCol = (ouGeoms[rec].skinned != 0u ? 0.5 : 0.0) + 0.5 * fract(vec3(rec * 7u, rec * 13u, rec * 29u) / 16.0);
+    else ouDbgCol = ouGeoms[rec].alphaRef > 0.0 ? vec3(1, 0, 1) : vec3(0, 1, 1);
 }
 // Local light: a disc of kOuLightSize radius facing p (lamp flame / flashlight lens size [I]); rays stop kOuLightClear
 // short of its centre so a fixture's own housing (brazier, lamp glass) around the light does not shadow it [I].
@@ -134,14 +161,17 @@ const float kOuLightSize = 15.0, kOuLightClear = 40.0;
 float ouRtLight(vec3 p, vec3 n, vec3 lp, int rays, float seed) {
     vec3 o = p + n * (2.0 + 2.0e-4 * distance(p, ouShadow.eye.xyz));
     vec3 l = normalize(lp - o);
+    vec2 skip = ouSelfSkip(dot(n, l));
+    if (skip.x > 0.0) rays = 1; // past the geometric terminator: dim, one ray
     vec3 t1 = normalize(cross(l, abs(l.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0))), t2 = cross(l, t1);
     float rot = 6.2831853 * fract(seed + 52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (ouShadow.lights.w >= 4u && distance(lp, o) > kOuLightClear + 1.0) ouRtDebug(o, l, distance(lp, o) - kOuLightClear, ouShadow.lights.w - 3u, skip, kOuMaskSun);
     float v = 0.0;
     for (int i = 0; i < rays; ++i) {
         float r = sqrt((float(i) + 0.5) / float(rays)), a = rot + float(i) * 2.3999632;
         vec3 q = lp + kOuLightSize * r * (cos(a) * t1 + sin(a) * t2) - o;
         float len = length(q);
-        v += len > kOuLightClear + 1.0 ? ouVisibleWithin(o, q / len, len - kOuLightClear) : 1.0;
+        v += len > kOuLightClear + 1.0 + skip.x ? ouVisibleWithin(o, q / len, len - kOuLightClear, skip, kOuMaskSun) : 1.0;
     }
     return v / float(rays);
 }
@@ -153,11 +183,14 @@ float ouRtSun(vec3 p, vec3 n, int rays) {
     float rot = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     // Normal offset against self-intersection, growing with distance (float precision of far surfaces).
     vec3 o = p + n * (2.0 + 2.0e-4 * distance(p, ouShadow.eye.xyz));
+    vec2 skip = ouSelfSkip(dot(n, sun));
+    if (skip.x > 0.0) rays = 1; // past the geometric terminator: dim, one ray
+    if (ouShadow.lights.w != 0u && ouShadow.lights.w < 4u) ouRtDebug(o, sun, kOuTMax, ouShadow.lights.w, skip, kOuMaskSun);
     float v = 0.0;
     for (int i = 0; i < rays; ++i) {
         float r = sqrt((float(i) + 0.5) / float(rays)), a = rot + float(i) * 2.3999632;
         vec2 d = r * kOuSunTan * vec2(cos(a), sin(a));
-        v += ouVisible(o, normalize(sun + d.x * t1 + d.y * t2));
+        v += ouVisibleWithin(o, normalize(sun + d.x * t1 + d.y * t2), kOuTMax, skip, kOuMaskSun);
     }
     return v / float(rays);
 }
@@ -242,7 +275,7 @@ vec4 ouRtWater(vec4 c, vec3 p, vec3 n, bool lit, float gain) {
 float ouSunVisibility(vec3 p, vec3 n, bool lit, bool rays) {
 #ifdef OU_RT
     if (rays) {
-        bool traces = lit && !gl_HelperInvocation && dot(n, ouShadow.sun.xyz) > 0.0 && ouRayInputsFinite(p, n);
+        bool traces = lit && !gl_HelperInvocation && ouRayInputsFinite(p, n); // faces turned from the sun too: ouSelfSkip
         float w = ouQuadSum(traces ? 1.0 : 0.0);
         float v = ouQuadSum(traces ? ouRtSun(p, n, int(ouShadow.eye.w)) : 0.0);
         return w > 0.0 ? v / w : 1.0;
@@ -423,7 +456,7 @@ void ouLightsBegin(uint slots, out float vis[6]) {
         vec3 lp = r0.xyz - r1.xyz * (r2.z / r2.x), fromApex = ouP - r0.xyz;
         float d = length(fromApex);
         bool traces = !gl_HelperInvocation && ouRayInputsFinite(ouP, ouN) && ouRayInputsFinite(lp, vec3(0.0)) && d > 1.0 &&
-                      d * r2.x + r2.z < 1.0 && dot(fromApex / d, r1.xyz) * r3.x + r3.y > 0.0 && dot(ouN, lp - ouP) > 0.0;
+                      d * r2.x + r2.z < 1.0 && dot(fromApex / d, r1.xyz) * r3.x + r3.y > 0.0; // faces turned from it too: ouSelfSkip
         float w = ouQuadSum(traces ? 1.0 : 0.0);
         float v = ouQuadSum(traces ? ouRtLight(ouP, ouN, lp, rays, 0.37 * float(s)) : 0.0);
         vis[s] = w > 0.0 ? v / w : 1.0;
@@ -444,6 +477,9 @@ vec4 ouSunEnd(vec4 c) {
     if ((int(ouMat.fixedParams.w) & 4) == 0) c.rgb = ouIndirect(c.rgb);
 #endif
     if ((int(ouMat.fixedParams.w) & 4) == 0) c = ouSnowApply(c, ouP, ouN);
+#ifdef OU_RT
+    if (ouDbgCol.x >= 0.0) c.rgb = mix(c.rgb, ouDbgCol, 0.8);
+#endif
     return c;
 #endif
 }
