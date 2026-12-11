@@ -1727,7 +1727,7 @@ struct EffectsView {
             const float len = glm::length(d);
             return len < 1 || !w.collision().raycast(cam.position, d / len, len - 1.0f).has_value();
         }, waterFilters, &effectFog);
-        fo.screenFilter = filter.active() ? &filter : nullptr;
+        fo.screenFilter = filter.active() || !filter.overlays.empty() ? &filter : nullptr; // overlays: material quads after post
         finishFog(fo, &effectFog);
     }
     // The Enhanced weather's drops / flakes (fx::Precip, docs/RENDERING.md "Weather"): appends the worker's last job to vertices / batches and

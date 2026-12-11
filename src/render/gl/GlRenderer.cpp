@@ -176,6 +176,31 @@ out vec4 oColor;
 const char* kTonemapGlsl =
 #include "tonemap.glsl.inc"
     ;
+// Screen filter material quads (render::ScreenOverlay; drawScreenOverlays): kPostVs's triangle, vUv (0, 0) = bottom left.
+const char* kScreenOverlayFsHead = R"(#version 460 core
+in vec2 vUv;
+layout(location = 0) uniform int uKind;
+layout(location = 1) uniform vec4 uColour;
+layout(location = 2) uniform vec4 uC100;
+layout(location = 3) uniform vec4 uC101;
+layout(location = 4) uniform vec4 uC102;
+layout(location = 5) uniform float uFade;
+layout(binding = 0) uniform sampler2D uCopy;    // the frame before this quad (GL rows: bottom first)
+layout(binding = 1) uniform sampler2D uTexture; // the material's colour texture
+layout(binding = 2) uniform sampler2D uNormal;  // its normal map
+out vec4 oColor;
+vec3 ouOverlayCopy(vec2 s) { return textureLod(uCopy, vec2(s.x, 1.0 - s.y), 0.0).rgb; }
+vec4 ouOverlayTexture(vec2 uv) { return texture(uTexture, uv); }
+vec4 ouOverlayNormal(vec2 uv) { return texture(uNormal, uv); }
+)";
+const char* kScreenOverlayGlsl =
+#include "screen_overlay.glsl.inc"
+    ;
+const char* kScreenOverlayFsMain = R"(
+void main() {
+    vec4 c = ouScreenOverlay(uKind, vec2(vUv.x, 1.0 - vUv.y), uColour, uC100, uC101, uC102);
+    oColor = vec4(c.rgb, c.a * (1.0 - uFade)); // the post pass faded the frame below (FrameOptions::screenFade)
+})";
 // After kPostFsHead + kTonemapGlsl.
 const char* kPostFs = R"(
 vec3 fetch(vec2 uv) {
@@ -551,6 +576,9 @@ struct Targets {
     Texture feedback;
     Framebuffer feedbackFbo;
     bool hasFeedback = false;
+    // Screen filter material quads (drawScreenOverlays): the default framebuffer, copied before each quad that reads it.
+    Texture overlayCopy;
+    Framebuffer overlayCopyFbo;
     // Planar reflection (original::reflection): the scene seen from the mirrored camera, half size, single sample.
     Texture reflection;
     Renderbuffer reflectionDepth;
@@ -572,7 +600,7 @@ struct Targets {
 };
 
 struct Resources {
-    Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram;
+    Program sceneProgram, textProgram, lineProgram, shadowProgram, postProgram, overlayProgram;
     Program waterProgram, splashSplatProgram, splashBlurProgram, splashCompositeProgram; // Enhanced water (render/Water.cpp sources)
     Program waterTessProgram; // water.tesc / water.tese (null: no tessellation): draws GL_PATCHES of 3
     std::array<Program, 2> shaftPrograms; // under-water sun shafts: march, blur (render/Water.hpp)
@@ -738,6 +766,9 @@ public:
                                    kPostFsMain; // sun: shafts
         r.postProgram = linkProgram(kPostVs, postFs.c_str(), error);
         if (!r.postProgram.get()) return false;
+        const std::string overlayFs = std::string(kScreenOverlayFsHead) + kScreenOverlayGlsl + kScreenOverlayFsMain;
+        r.overlayProgram = linkProgram(kPostVs, overlayFs.c_str(), error);
+        if (!r.overlayProgram.get()) return false;
         // Per vertex, and tessellated where the driver builds it (render/Water.hpp: the field's waves as geometry; the
         // meshes reaching into the field's window; not with OU_WATER_NO_TESS, for comparisons).
         const std::string waterVs = waterVertexSource(false), waterFs = waterFragmentSource(false);
@@ -1300,6 +1331,8 @@ public:
         glBindVertexArray(r.emptyVao.get());
         glDrawArrays(GL_TRIANGLES, 0, 3);
         if (grade.on) drawUwComposite(vp, grade, shafts, std::clamp(options.screenFade, 0.0f, 1.0f));
+        if (options.screenFilter && !options.screenFilter->overlays.empty())
+            drawScreenOverlays(vp, options.screenFilter->overlays, std::clamp(options.screenFade, 0.0f, 1.0f));
         if (feedback) { // 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame: this frame's image (before the HUD) for the next frame's feedback
             glBlitNamedFramebuffer(0, t.feedbackFbo.get(), 0, 0, vp.width, vp.height, 0, 0, std::max(1, vp.width / 2),
                                    std::max(1, vp.height / 2), GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -1307,6 +1340,38 @@ public:
         }
         t.hasFeedback = feedback;
         drawOverlay(vp, options.overlay, options.ui, options.uiImages);
+    }
+
+    // Screen filter material quads (render::ScreenOverlay, after the post pass; 0x53EF30 FX_DrawFilterQuad_guess): each alpha-blended over the
+    // default framebuffer in filter order, the ones reading the frame (ScanLines, Grade) after a fresh copy of it.
+    void drawScreenOverlays(Viewport vp, std::span<const ScreenOverlay> overlays, float fade) {
+        Resources& r = *res_;
+        auto tex = [&](uint32_t id) {
+            const auto it = r.textures.find(id);
+            return it != r.textures.end() ? it->second : r.white.get();
+        };
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, vp.width, vp.height);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glUseProgram(r.overlayProgram.get());
+        glBindVertexArray(r.emptyVao.get());
+        glUniform1f(5, fade);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (const ScreenOverlay& o : overlays) {
+            if (o.kind != ScreenOverlay::Kind::Texture)
+                glBlitNamedFramebuffer(0, r.targets.overlayCopyFbo.get(), 0, 0, vp.width, vp.height, 0, 0, vp.width, vp.height,
+                                       GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glEnable(GL_BLEND);
+            glUniform1i(0, int(o.kind));
+            glUniform4fv(1, 1, o.colour);
+            for (int i = 0; i < 3; ++i) glUniform4fv(2 + i, 1, o.params + 4 * i); // c100..c102
+            glBindTextureUnit(0, r.targets.overlayCopy.get());
+            glBindTextureUnit(1, tex(o.texture));
+            glBindTextureUnit(2, tex(o.normal));
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glDisable(GL_BLEND);
+        }
     }
 
     // (Re)creates the texture on a size change and uploads when the version changes; empty images keep the old one.
@@ -1469,6 +1534,14 @@ private:
         glTextureParameteri(t.uwParticles.get(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         t.uwParticlesFbo = newFramebuffer();
         glNamedFramebufferTexture(t.uwParticlesFbo.get(), GL_COLOR_ATTACHMENT0, t.uwParticles.get(), 0);
+        t.overlayCopy = newTexture();
+        glTextureStorage2D(t.overlayCopy.get(), 1, GL_RGBA8, vp.width, vp.height);
+        glTextureParameteri(t.overlayCopy.get(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTextureParameteri(t.overlayCopy.get(), GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTextureParameteri(t.overlayCopy.get(), GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTextureParameteri(t.overlayCopy.get(), GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        t.overlayCopyFbo = newFramebuffer();
+        glNamedFramebufferTexture(t.overlayCopyFbo.get(), GL_COLOR_ATTACHMENT0, t.overlayCopy.get(), 0);
         const int bw = std::max(1, vp.width / 2), bh = std::max(1, vp.height / 2);
         for (auto [tex, fbo] : {std::pair{&t.filterBlur, &t.filterFbo}, std::pair{&t.feedback, &t.feedbackFbo}}) {
             *tex = newTexture();

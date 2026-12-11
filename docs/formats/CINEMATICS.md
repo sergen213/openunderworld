@@ -872,12 +872,18 @@ differences were in what lights the actors.
   filter prims (495 fire point sets, 2 fx_fire carriers, one of Lara's, one fx_cinematics tint), of which only Lara's (resource 888,
   weight 1) and one point set (4·10⁻⁵) weigh anything at that camera; ours runs the same 495 + 2. 30 reference frames (Vulkan, Original):
   unchanged except 220_mex_exit 106, where a rainfx_mex lightning flash (object event 0x30, 0x53A650 Weather_LightningFarLight; random timing)
-  now reaches the cutscene. Not drawn yet [U]: the two filters that give 160's burning hall its warm wash are started during the stream by
-  something ours does not run (script effect calls [I]): fx_cinematics filter 57 (= lara_casual filter 8, tint `80576b79` added, endless;
-  Lara's object events 50 / 80 start it on her) and one of Lara's endless resource-888 filters (9 / 11 / 32: DOF blur, bloom 0.44, fog).
-  Measured on Lara's region at 852, Wine ≈ ours + 0.46 × that tint colour: the alpha-0x80 tint adds at about half its colour, not the
-  full colour ours gives it now [I: 0x52B860 mode 1 draws two quads, blend keys 1 / 2 not decoded]. Tests
-  `Fx.ScreenFilterQueueKeepsFiveWeights`, `FxReal.PrologueFireScreenFilter`.
+  now reaches the cutscene. The warm wash of 160's burning hall comes from fx_cinematics filter 57 and Lara's endless resource-888 filters,
+  started by the stream's own effect records (next bullet).
+  Tests `Fx.ScreenFilterQueueKeepsFiveWeights`, `FxReal.PrologueFireScreenFilter`.
+- **Filter material quads** [O static + Wine 080]: fx_cinematics 57 and Lara's filter 8 are not tints: their record names material
+  4211 / 863 (+0x1C), which 0x546340 draws as a full-screen quad over a copy of the frame (EFFECTS.md "Material quads"): the warm
+  grade of 160's burning hall (2 c101.w (0.5 − |c − 0.5|) toward 2 × colour 80576b79, then 10 % of the way to it). 080's camcorder
+  viewfinder is filters 22 (4204, icons) and 19 (847, scan lines). The 160 fire filters (fx_fire 6603-6605 records) have no material:
+  they are resource filters only (above). Started by the cinstream effect records (160: fx_cinematics 57 at frames 1209 and 1394,
+  Lara filter 33 at the start; CineOverlay23's record runner). Checked in play with the filters forced on (l2_cliffclimb, VK and GL
+  agree within 0.5 of a level: icons placed as in Wine's 080 frame 100, scan lines and colour fringes visible); gameplay without
+  them byte-identical. The `screen_overlays` field of `--cine-dump` lists a frame's quads (kind, texture, alpha). Tests
+  `Fx.ScreenFilterMaterialDrawsAQuadNotATint`, `FxReal.CinematicFilterMaterials`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

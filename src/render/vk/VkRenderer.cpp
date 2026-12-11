@@ -156,6 +156,9 @@ const uint32_t kPostVert[] = {
 const uint32_t kPostFrag[] = {
 #include "post.frag.inc"
 };
+const uint32_t kScreenOverlayFrag[] = { // screen filter material quads (render::ScreenOverlay, shaders/screen_overlay.glsl)
+#include "screen_overlay.frag.inc"
+};
 const uint32_t kShaftMarchFrag[] = { // Enhanced under-water sun shafts, passes 1-2 (render/Water.hpp, post.vert)
 #include "uw_shafts.frag.inc"
 };
@@ -259,6 +262,15 @@ enum class PipelineKind { Opaque, Alpha, Additive, Average, Shadow, Pssm, Lines,
                           SplashBlur, SplashComposite, FxAlpha, FxAdditive, FxSubtract, FxMultiply, // Fx*: FxBatch::blend order
                           CausticSplat, // ONE + ONE into G only (uw_caustics.*)
                           SkyMultiply, SkyAdd };
+
+// screen_overlay.frag push constants (render::ScreenOverlay).
+struct ScreenOverlayPush {
+    float colour[4];
+    float params[12];
+    int32_t kind;
+    float fade;
+    float pad[2];
+};
 
 struct LineVertex {
     float pos[3];
@@ -1683,6 +1695,12 @@ public:
         } else {
             drawPost(postPipeline_);
         }
+        if (options.screenFilter && !options.screenFilter->overlays.empty()) {
+            vkCmdEndRendering(cmd);
+            recordScreenOverlays(cmd, postTarget, ri, options.screenFilter->overlays, post.fade);
+            swap.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // the overlay draws over the post output
+            vkCmdBeginRendering(cmd, &ri);
+        }
         if (feedback) { // 0x509630 cdc::PCRenderDevice::EndFrame -> 0x51A2E0 PCFeedbackEffect_CopyFrame: this frame's image (before the HUD) for the next frame's feedback
             vkCmdEndRendering(cmd);
             recordFilterBlur(cmd, postTarget, feedback_.image);
@@ -2090,9 +2108,10 @@ public:
             destroyFsr();
             for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_,
                                  shaftMarchPipeline_, shaftBlurPipeline_, uwResolvePipeline_, uwBloomPipeline_, uwBloomUpPipeline_,
-                                 uwGradePipeline_, agWaterPipeline_, agCausticPipeline_})
+                                 uwGradePipeline_, agWaterPipeline_, agCausticPipeline_, overlayPipeline_})
                 vkDestroyPipeline(device_, p, nullptr);
-            for (VkPipelineLayout l : {sceneLayout_, textLayout_, lineLayout_, postLayout_, fxLayout_, uwGradeLayout_, agWaterLayout_, skyLayout_})
+            for (VkPipelineLayout l : {sceneLayout_, textLayout_, lineLayout_, postLayout_, fxLayout_, uwGradeLayout_, agWaterLayout_, skyLayout_,
+                                       overlayLayout_})
                 vkDestroyPipelineLayout(device_, l, nullptr);
             for (auto& m : lineMemory_) m.reset();
             vkDestroyDescriptorSetLayout(device_, setLayout_, nullptr);
@@ -3902,6 +3921,11 @@ private:
         VkPushConstantRange gradePush{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(glm::vec4)};
         VkPipelineLayoutCreateInfo gl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 3, gradeSets, 1, &gradePush};
         VK_CHECK(vkCreatePipelineLayout(device_, &gl, nullptr, &uwGradeLayout_));
+        // Screen filter material quads (recordScreenOverlays): set 0 = the frame copy, 1 = the material texture, 2 = its normal map.
+        const VkDescriptorSetLayout overlaySets[3] = {setLayout_, setLayout_, setLayout_};
+        VkPushConstantRange overlayPush{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ScreenOverlayPush)};
+        VkPipelineLayoutCreateInfo ovl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 3, overlaySets, 1, &overlayPush};
+        VK_CHECK(vkCreatePipelineLayout(device_, &ovl, nullptr, &overlayLayout_));
 
         const VkVertexInputBindingDescription textBinding{0, sizeof(TextVertex), VK_VERTEX_INPUT_RATE_VERTEX};
         const VkVertexInputAttributeDescription textAttrs[] = {
@@ -3931,6 +3955,8 @@ private:
         uwBloomUpPipeline_ = createPipeline(kPostVert, kUwBloomFrag, uwGradeLayout_, nullptr, {}, PipelineKind::Additive,
                                             VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_UNDEFINED);
         uwGradePipeline_ = createPipeline(kPostVert, kUwGradeFrag, uwGradeLayout_, nullptr, {}, PipelineKind::Post,
+                                          VK_SAMPLE_COUNT_1_BIT, swap, VK_FORMAT_UNDEFINED);
+        overlayPipeline_ = createPipeline(kPostVert, kScreenOverlayFrag, overlayLayout_, nullptr, {}, PipelineKind::Overlay,
                                           VK_SAMPLE_COUNT_1_BIT, swap, VK_FORMAT_UNDEFINED);
         shadowPipeline_ = createPipeline(kShadowVert, kShadowFrag, sceneLayout_, &kSceneBinding, kShadowAttrs,
                                          PipelineKind::Shadow, VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_UNDEFINED, shadowFormat_);
@@ -4610,12 +4636,12 @@ private:
         sci.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
         VK_CHECK(vkCreateSampler(device_, &sci, nullptr, &shadowSampler_));
 
-        // post, white, font, the three UI images, the under-water composite's 1 + kUwBloomLevels images + the per-frame sun
-        // shadow sets (atlas + OuShadow UBO + the RT AO / GI map and geometry).
+        // post, white, font, the three UI images, the screen overlays' frame copy, the under-water composite's 1 + kUwBloomLevels
+        // images + the per-frame sun shadow sets (atlas + OuShadow UBO + the RT AO / GI map and geometry).
         constexpr uint32_t kUwSets = 1 + kUwBloomLevels;
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6 + kUwSets + 6 * kFramesInFlight},
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 6 * kFramesInFlight},
                                             {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight}};
-        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 6 + kUwSets + kFramesInFlight, 2, ps};
+        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 7 + kUwSets + kFramesInFlight, 2, ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &staticPool_));
 
         // Sun shadow atlas (kShadowCascades tiles side by side): always allocated so the shadow sets are valid; kept in
@@ -4654,6 +4680,7 @@ private:
         VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, staticPool_, 1, &setLayout_};
         VK_CHECK(vkAllocateDescriptorSets(device_, &ai, &postSet_)); // written per swapchain (recreateSwapchain)
         VK_CHECK(vkAllocateDescriptorSets(device_, &ai, &uwHdrSet_)); // ... as these (the under-water composite's images)
+        VK_CHECK(vkAllocateDescriptorSets(device_, &ai, &overlayCopySet_)); // ... and the screen overlays' frame copy
         for (VkDescriptorSet& s : uwBloomSets_) VK_CHECK(vkAllocateDescriptorSets(device_, &ai, &s));
 
         // Enhanced water: one WaterBlock UBO and one water + post-water set (+ 3 splash fluid sets) per frame in flight;
@@ -5047,6 +5074,57 @@ private:
         batch.images.push_back({u.gpu.image, {{img.rgba.data(), img.rgba.size_bytes(), uint32_t(img.width), uint32_t(img.height)}}});
         flush(batch);
         u.version = img.version;
+    }
+
+    // Screen filter material quads (render::ScreenOverlay, after the post pass; 0x53EF30 FX_DrawFilterQuad_guess): each alpha-blended over
+    // `target` (render size, COLOR_ATTACHMENT, outside a rendering; `ri` renders to it) in filter order, the ones reading the frame (ScanLines,
+    // Grade) after a fresh copy of it into overlayCopy_ (skipped when the target cannot be a blit source). Leaves `target` COLOR_ATTACHMENT.
+    void recordScreenOverlays(VkCommandBuffer cmd, VkImage target, VkRenderingInfo ri, std::span<const ScreenOverlay> overlays, float fade) {
+        constexpr VkPipelineStageFlags2 kBlit = VK_PIPELINE_STAGE_2_BLIT_BIT, kColorOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        VkRenderingAttachmentInfo att = *ri.pColorAttachments;
+        att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        ri.pColorAttachments = &att;
+        const VkViewport upright{0, 0, float(extent_.width), float(extent_.height), 0, 1};
+        for (const ScreenOverlay& o : overlays) {
+            if (o.kind != ScreenOverlay::Kind::Texture) {
+                if (!feedbackCopyable_) continue;
+                const VkImageMemoryBarrier2 pre[] = {
+                    imageBarrier(target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kColorOut,
+                                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kBlit, VK_ACCESS_2_TRANSFER_READ_BIT),
+                    imageBarrier(overlayCopy_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, kBlit,
+                                 VK_ACCESS_2_TRANSFER_WRITE_BIT),
+                };
+                barriers(cmd, pre);
+                VkImageBlit b{};
+                b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                b.srcOffsets[1] = b.dstOffsets[1] = {int32_t(extent_.width), int32_t(extent_.height), 1};
+                vkCmdBlitImage(cmd, target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, overlayCopy_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               1, &b, VK_FILTER_NEAREST);
+                const VkImageMemoryBarrier2 back[] = {
+                    imageBarrier(target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kBlit,
+                                 VK_ACCESS_2_NONE, kColorOut, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT),
+                    imageBarrier(overlayCopy_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                 kBlit, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT),
+                };
+                barriers(cmd, back);
+            }
+            ScreenOverlayPush push{};
+            std::copy_n(o.colour, 4, push.colour);
+            std::copy_n(o.params, 12, push.params);
+            push.kind = int32_t(o.kind), push.fade = fade;
+            vkCmdBeginRendering(cmd, &ri);
+            vkCmdSetViewport(cmd, 0, 1, &upright);
+            vkCmdSetScissor(cmd, 0, 1, &ri.renderArea);
+            vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
+            vkCmdPushConstants(cmd, overlayLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+            const VkDescriptorSet sets[3] = {overlayCopySet_, textureSet(o.texture), textureSet(o.normal)};
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayLayout_, 0, 3, sets, 0, nullptr);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+            vkCmdEndRendering(cmd);
+        }
     }
 
     // Original screen filters: `src` (render size, COLOR_ATTACHMENT) blitted to half size into `dst` mip 0, each further
@@ -6425,6 +6503,8 @@ private:
                                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                 VK_IMAGE_ASPECT_COLOR_BIT);
         hasFeedback_ = false;
+        overlayCopy_ = createImage(swapMemory_, sceneFormat_, extent_.width, extent_.height, 1,
+                                   VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         oneShot([&](VkCommandBuffer cmd) { // valid sampled layouts from the start (post binds them always)
             const VkImageMemoryBarrier2 b[6] = {
                 imageBarrier(uwParticles_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -6447,7 +6527,7 @@ private:
                              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT),
             };
             barriers(cmd, b);
-            for (const GpuImage* t : {&shaftTargets_[0], &shaftTargets_[1], &monColor_}) { // written before any read
+            for (const GpuImage* t : {&shaftTargets_[0], &shaftTargets_[1], &monColor_, &overlayCopy_}) { // written before any read
                 const auto s = imageBarrier(t->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                             VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -6461,6 +6541,7 @@ private:
                                    VK_IMAGE_ASPECT_COLOR_BIT, samples_);
         writeSet(postSet_, sceneColor_.view, postSampler_);
         writeSet(uwHdrSet_, uwHdr_.view, postSampler_);
+        writeSet(overlayCopySet_, overlayCopy_.view, postSampler_);
         for (int i = 0; i < kUwBloomLevels; ++i) writeSet(uwBloomSets_[size_t(i)], uwBloom_[size_t(i)].view, postSampler_);
         createFsrTargets();
         createIndirectTargets();
@@ -6475,7 +6556,7 @@ private:
         swapViews_.clear();
         presentReady_.clear();
         swapImages_.clear();
-        for (GpuImage* img : {&depth_, &sceneColor_, &msColor_, &opaqueColor_, &opaqueDepth_, &filterBlur_, &feedback_, &reflColor_, &reflMsColor_,
+        for (GpuImage* img : {&depth_, &sceneColor_, &msColor_, &opaqueColor_, &opaqueDepth_, &filterBlur_, &feedback_, &overlayCopy_, &reflColor_, &reflMsColor_,
                               &reflDepth_, &monColor_, &monMsColor_, &monDepth_, &motion_, &reactive_, &splashTargets_[0], &splashTargets_[1], &uwParticles_,
                               &shaftTargets_[0], &shaftTargets_[1], &uwHdr_,
                               &fsrInput_, &fsrOutput_, &fsrGenerated_})
@@ -6637,6 +6718,11 @@ private:
     GpuImage uwHdr_;
     std::array<GpuImage, kUwBloomLevels> uwBloom_{};
     VkDescriptorSet uwHdrSet_ = VK_NULL_HANDLE;
+    // Screen filter material quads (render::ScreenOverlay): a copy of the post target, taken before each quad that reads it.
+    GpuImage overlayCopy_;
+    VkDescriptorSet overlayCopySet_ = VK_NULL_HANDLE;
+    VkPipelineLayout overlayLayout_ = VK_NULL_HANDLE;
+    VkPipeline overlayPipeline_ = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, kUwBloomLevels> uwBloomSets_{};
     VkPipelineLayout uwGradeLayout_ = VK_NULL_HANDLE;
     VkPipeline uwResolvePipeline_ = VK_NULL_HANDLE, uwBloomPipeline_ = VK_NULL_HANDLE, uwBloomUpPipeline_ = VK_NULL_HANDLE,

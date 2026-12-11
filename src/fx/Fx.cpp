@@ -137,6 +137,25 @@ std::shared_ptr<const FilterResource> filterResource(const cdc::Drm& drm, uint32
 
 } // namespace
 
+std::optional<FilterMaterial> filterMaterial(const cdc::Drm& drm, uint32_t id) {
+    const auto s = std::find_if(drm.sections.begin(), drm.sections.end(),
+                                [&](const cdc::Section& x) { return x.type == cdc::SectionType::Material && x.id == id; });
+    if (s == drm.sections.end()) return std::nullopt;
+    const auto m = formats::decodeMaterial(*s);
+    FilterMaterial fm;
+    fm.id = id;
+    bool backBuffer = false;
+    for (const auto& t : m.samplers) {
+        if (t.source == 1) backBuffer |= t.cls == 9;
+        else if (t.source == 0 && t.category == 3) fm.normal = fm.normal ? fm.normal : t.textureId;
+        else if (t.source == 0) fm.texture = fm.texture ? fm.texture : t.textureId;
+    }
+    using K = render::ScreenOverlay::Kind;
+    fm.kind = !backBuffer ? K::Texture : fm.normal ? K::Grade : K::ScanLines;
+    for (size_t i = 0; i < 12 && i < m.psParams.size(); ++i) fm.params[i] = m.psParams[i];
+    return fm;
+}
+
 FilterResource parseFilterResource(std::span<const uint8_t> d) {
     FilterResource f;
     auto tables = [&](FilterResource::Matrix& m, size_t off) { std::memcpy(m.data(), d.data() + off, m.size()); };
@@ -434,6 +453,8 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
             f.intensity = float(rd<int16_t>(r, 0x0E)) / 128.0f, f.radius = rd<uint16_t>(r, 0x10);
             f.playerMix = float(rd<int16_t>(r, 0x12)) / 4096.0f, f.screen = rd<float>(r, 0x18), f.other = rd<uint32_t>(r, 0x1C);
             f.resource = filterResource(drm, rd<uint32_t>(r, 0x14), resources); // plain DTP id
+            if (f.other)
+                if (auto m = filterMaterial(drm, f.other)) f.material = std::make_shared<const FilterMaterial>(*m);
             fx.filters.push_back(std::move(f));
         });
         records(0x14, 0x18, 0x2C, [&](std::span<const uint8_t> r, const auto&, uint32_t) {
@@ -606,6 +627,9 @@ std::vector<uint32_t> ObjectFx::textureIds() const {
     }
     for (const auto& b : bolts)
         for (const uint32_t id : {b.texture, b.texture2}) if (id) out.push_back(id);
+    for (const auto& f : filters)
+        if (f.material)
+            for (const uint32_t id : {f.material->texture, f.material->normal}) if (id) out.push_back(id);
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
@@ -878,7 +902,7 @@ bool System::startFilter(const std::shared_ptr<const ObjectFx>& fx, int def, con
                          int16_t segment, std::span<const glm::mat4> bones) {
     if (!fx || def < 0 || size_t(def) >= fx->filters.size()) return false;
     const FilterDef& d = fx->filters[size_t(def)];
-    if (!d.resource && !(d.rgba & 0xFFFFFF)) return false; // neither a filter resource nor a tint colour
+    if (!d.resource && !d.other && !(d.rgba & 0xFFFFFF)) return false; // neither a filter resource, a material nor a tint colour
     Filter f;
     f.fx = fx, f.def = &d, f.owner = owner;
     f.pos = segment == -126 ? glm::vec3(world[3]) : glm::vec3((world * fx->frame(segment, bones))[3]); // the instance
@@ -1686,7 +1710,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
         float k = 1; // fade in / out
         if (f.age < in) k = float(f.age) / float(in);
         else if (f.holdEnd >= 0 && f.age > f.holdEnd) k = fade ? std::max(0.0f, 1.0f - float(f.age - f.holdEnd) / float(fade)) : 0.0f;
-        if (!d.resource) { // a tint (0x52B860 FX_DrawScreenTintQuad): the record colour over the screen, mode 1 (alpha 0x80) added, else blended
+        if (!d.resource && !d.other) { // a tint (0x52B860 FX_DrawScreenTintQuad): the record colour over the screen, mode 1 (alpha 0x80) added, else blended
             const float a = float(d.rgba >> 24) / 128.0f * k;
             if ((d.rgba >> 24) == 0x80) {
                 const glm::vec3 c = rgb(d.rgba) * a;
@@ -1699,8 +1723,7 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             }
             continue;
         }
-        const FilterResource& r = *d.resource;
-        float w = d.intensity * k;
+        float w = k;
         if (d.radius > 0) {
             const glm::vec3 v = glm::mix(camera, player, d.playerMix) - f.pos;
             w *= std::max(0.0f, 1.0f - glm::dot(v, v) / (d.radius * d.radius));
@@ -1715,10 +1738,22 @@ void System::screenFilter(const glm::vec3& camera, const glm::vec3& player, rend
             f.hidden = std::clamp(f.hidden + (seen ? -0.125f : 0.125f), 0.0f, 1.0f);
             w *= 1 - f.hidden;
         }
-        if (w > 0 && queued < kQueuedFilters) {
+        if (w <= 0) continue;
+        if (d.material) { // 0x546340 FX_DrawFilterSecondEffect: alpha = record alpha x weight (no intensity), 0x53EF30's quad
+            render::ScreenOverlay& o = out.overlays.emplace_back();
+            const FilterMaterial& m = *d.material;
+            o.kind = m.kind, o.texture = m.texture, o.normal = m.normal;
+            const glm::vec3 c = rgb(d.rgba);
+            for (int i = 0; i < 3; ++i) o.colour[i] = c[i];
+            o.colour[3] = float(std::min(std::lround(float(d.rgba >> 24) * w), 255L)) / 255.0f;
+            std::copy_n(m.params, 12, o.params);
+        }
+        if (d.resource && queued < kQueuedFilters) { // 0x52C480 ScreenFilter_QueueResource(resource, intensity x weight)
+            w *= d.intensity;
+            if (w <= 0) continue;
             ++queued;
-            accumulate(r, w);
-            if (fog) fog->add(r, w);
+            accumulate(*d.resource, w);
+            if (fog) fog->add(*d.resource, w);
         }
     }
     // Submitted straight to the device after the flush (0x4547D0 Cinematic_ApplyDofFilter: vfunc 0x5C, weight 1), outside the queue.

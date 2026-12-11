@@ -334,7 +334,7 @@ TEST(FxReal, EveryFxObjectParses) {
     EXPECT_EQ(objects, 205);  // fx* objects with an event list or GenericFXObject
     EXPECT_EQ(defs, 2011);    // particle definitions
     EXPECT_EQ(birth, 389);    // enabled event-0 effect records
-    EXPECT_EQ(textured, 2266); // per-object distinct particle (incl. material) + glow / ribbon / lightning textures, all in the DRM
+    EXPECT_EQ(textured, 2270); // per-object distinct particle (incl. material) + glow / ribbon / lightning + filter material textures, all in the DRM
 }
 
 // Hitscan impacts: the ammo object names its hit objects (data +0x3C above water, +0xA8 under water; tru.exe 0x6C64D0 Weapon_HitscanHit
@@ -567,6 +567,66 @@ TEST(Fx, ScreenFilterQueueKeepsFiveWeights) {
     EXPECT_NEAR(out.blurC, 5 * 0.25f, 1e-4f);
     s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1), nullptr, std::span(&own, 1)); // DOF: outside the queue
     EXPECT_NEAR(out.blurC, 6 * 0.25f, 1e-4f);
+}
+
+// 0x5469A0 FX_DrawScreenFilter: a filter with a material (+0x1C) draws it as a full-screen quad at alpha = record alpha x weight (fade x
+// distance, not the intensity; 0x546340) and is never a tint; the five-entry queue does not limit the quads. 160_man_shot's warm grade
+// (fx_cinematics 57, Lara's filter 8: material 4211 / 863, colour 80576b79) was drawn as an added tint before.
+TEST(Fx, ScreenFilterMaterialDrawsAQuadNotATint) {
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::FilterDef f;
+    f.hold = -1, f.intensity = 0.5f, f.rgba = 0x80576b79, f.other = 4211, f.radius = 100;
+    auto m = std::make_shared<fx::FilterMaterial>();
+    m->id = 4211, m->kind = render::ScreenOverlay::Kind::Grade, m->texture = 223, m->normal = 157, m->params[7] = 2;
+    f.material = m;
+    o->filters.push_back(f);
+    fx::System s;
+    for (int32_t owner = 1; owner <= 7; ++owner) EXPECT_TRUE(s.runCommand(o, {0xB, 0, 0, 0}, glm::mat4(1), owner));
+    render::ScreenFilter out;
+    s.screenFilter({50, 0, 0}, {50, 0, 0}, out); // d = 50 of radius 100: weight 0.75
+    EXPECT_FALSE(out.active()); // no tint
+    ASSERT_EQ(out.overlays.size(), 7u);
+    EXPECT_EQ(out.overlays[0].kind, render::ScreenOverlay::Kind::Grade);
+    EXPECT_EQ(out.overlays[0].texture, 223u);
+    EXPECT_NEAR(out.overlays[0].colour[3], 96.0f / 255.0f, 1e-6f); // round(128 x 0.75)
+    EXPECT_NEAR(out.overlays[0].colour[0], 0x79 / 255.0f, 1e-6f);
+    EXPECT_FLOAT_EQ(out.overlays[0].params[7], 2.0f);
+    s.screenFilter({200, 0, 0}, {200, 0, 0}, out); // out of reach
+    EXPECT_TRUE(out.overlays.empty());
+    o->filters[0].material = nullptr; // a material the object does not hold: still no tint
+    fx::System t;
+    EXPECT_TRUE(t.runCommand(o, {0xB, 0, 0, 0}, glm::mat4(1), 1));
+    t.screenFilter({0, 0, 0}, {0, 0, 0}, out);
+    EXPECT_FALSE(out.active());
+    EXPECT_TRUE(out.overlays.empty());
+}
+
+// fx_cinematics' filter materials resolve to the three quad kinds of their pixel programs (camcorder icons 4204, scan lines 847, the
+// cinematics' warm grade 4211), with their textures and MaterialParams.
+TEST(FxReal, CinematicFilterMaterials) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto b = bf.read("pc-w\\fx_cinematics.drm");
+    ASSERT_TRUE(b);
+    const auto o = fx::parseObjectFx(cdc::parseDrm(std::move(*b)));
+    ASSERT_TRUE(o);
+    ASSERT_GT(o->filters.size(), 57u);
+    using K = render::ScreenOverlay::Kind;
+    const auto& icons = o->filters[22].material, &lines = o->filters[19].material, &grade = o->filters[57].material;
+    ASSERT_TRUE(icons && lines && grade);
+    EXPECT_EQ(icons->kind, K::Texture);
+    EXPECT_EQ(icons->texture, 945u);
+    EXPECT_EQ(lines->kind, K::ScanLines);
+    EXPECT_EQ(lines->texture, 158u);
+    EXPECT_FLOAT_EQ(lines->params[0], 6.0f);
+    EXPECT_FLOAT_EQ(lines->params[5], -0.003f);
+    EXPECT_EQ(grade->kind, K::Grade);
+    EXPECT_EQ(grade->texture, 223u);
+    EXPECT_EQ(grade->normal, 157u);
+    EXPECT_FLOAT_EQ(grade->params[7], 2.0f);
+    EXPECT_FLOAT_EQ(grade->params[8], 0.1f);
+    const auto ids = o->textureIds();
+    for (const uint32_t id : {945u, 158u, 223u, 157u}) EXPECT_TRUE(std::binary_search(ids.begin(), ids.end(), id)) << id;
 }
 
 // The prologue corridor fire's point sets run fx_fire's class-5 record 0 (filter 4190: finish blur 4, amount 2,
