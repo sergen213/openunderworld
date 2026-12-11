@@ -62,6 +62,9 @@ struct CineView {
     // afterwards), drawn by `drawFx` (sprites into the frame) for the cinematic camera. Null: none (--fx off).
     fx::System* fx = nullptr;
     std::function<void(const render::Camera&, float aspect, render::FrameOptions&)> drawFx;
+    // The effect library (null: the stream's effect events start no effects; their script calls still run). The stream's effect events (fx::StreamEvents, CINEMATICS.md "Stream effect
+    // events") run on `fx` with their targets' object effects and the stream DRM's own event lists, whose textures join the cutscene's scene.
+    fx::Library* fxLibrary = nullptr;
     // The game's screen wipe (globaleffect FadeOut / FadeIn) keeps running under the cutscene: called each frame with the game seconds since
     // the last one (0 when tickWorld runs the world, whose ticks step the wipe), returns the wipe (0 clear, 1 black) to draw over it. Null: none.
     std::function<float(double seconds)> fade;
@@ -84,8 +87,9 @@ struct CineView {
     std::function<void(game::World::CinematicSkipInput)> skipInput;
     const locale::Strings* strings = nullptr; // the prompts' text (locals.bin 1283..1285, 103); null: none drawn
     const ui::PromptNames* prompts = nullptr; // their control names
-    // The stream reached a scripted event (kStreamEvents): the game sends it to the cinematic_object that plays it (World::cinematicStreamEvent). Null: none.
-    std::function<void(uint32_t id)> streamEvent;
+    // A stream record's script call (command 0x33, tru.exe 0x5BBFD0 -> 0x799800): event `id` to the script of intro `uid` (World::cinematicStreamEvent;
+    // the cinematic_object's events 0 / 1 at the start / release are World's own). Null: none.
+    std::function<void(int32_t uid, uint32_t id)> streamEvent;
 };
 
 struct CineResult {

@@ -109,6 +109,7 @@ struct Actor {
     size_t firstLight = 0;           // its lights' slots in the scene's environment lights
     bool fx = false;                 // owns running effects (CineView::fx): its emitters follow bone 0
     glm::vec3 fxHome{0}, fxAt{0};    // where its effects were started (the intro) / are now
+    int32_t fxOwner = 0;             // their fx::System owner: its intro, Lara's stream effects 1
     std::string object;              // its objectlist name (empty: the player)
 };
 
@@ -325,7 +326,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         Actor a{&inst};
         a.object = obj->second;
-        if (fx) a.fxHome = a.fxAt = glm::vec3(introWorld(*in, off)[3]), a.fx = true;
+        if (fx) a.fxHome = a.fxAt = glm::vec3(introWorld(*in, off)[3]), a.fx = true, a.fxOwner = inst.intro;
         const size_t skelBase = sc.skeletons.size();
         sc.skeletons.insert(sc.skeletons.end(), s.skeletons.begin(), s.skeletons.end());
         if (s.meshes.empty()) a.skelIndex = int32_t(skelBase);
@@ -407,6 +408,54 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         const std::string& object = a.inst->intro == -1 ? v.world.outfit : a.object;
         if (!a.skeleton || object.empty()) continue;
         if (auto bytes = v.bigfile.read("pc-w\\" + object + ".drm")) cloth[i].chain = cine::actorCloth(cdc::parseDrm(std::move(*bytes)), *a.skeleton);
+    }
+
+    // The stream's effect events (CINEMATICS.md "Stream effect events"): section 0 of pc-w\cinstream\<name>.drm, loaded with the .mul (tru.exe 0x58AA40)
+    // and run each update on the instance with the record's intro uid (0x5BBFD0 AnimEvent_RunEffectRecords -> 0x5B3950 INSTANCE_Find; uid 1, globalaniminfo's
+    // player id, Lara). A target in the stream runs them on its posed bones, a level instance at its intro. Their textures (the targets' objects, the
+    // DRM's own effect lists of command 0x32) join the scene before the upload.
+    struct StreamFxTarget {
+        std::shared_ptr<const fx::ObjectFx> fx; // null: script calls only (cinematic_objects)
+        glm::mat4 world{1.0f};
+        int32_t owner = 0;
+        int actor = -1; // into `actors`: posed by the stream
+    };
+    fx::StreamEvents streamFx;
+    std::map<int32_t, StreamFxTarget> streamTargets;
+    std::vector<const fx::PointSet*> streamLists; // per event: command 0x32's list (0x535EB0 Fx_StartEventSequence)
+    std::vector<std::vector<glm::mat4>> actorBones(actors.size()); // this frame's, for the actors records target
+    std::vector<char> streamFxActor(actors.size()); // records target it
+    if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
+        const cdc::Drm drm = cdc::parseDrm(std::move(*bytes));
+        streamFx = fx::parseStreamEvents(drm);
+        streamLists.resize(streamFx.events.size());
+        for (size_t k = 0; k < streamFx.events.size(); ++k) {
+            const auto& e = streamFx.events[k];
+            if (!e.effect()) continue; // disabled records; kind 2 (0x5B69C0 AnimEvent_RunCameraPadCommand) is not run
+            const int32_t uid = streamFx.targets[k];
+            if (e.cmd.type == 0x32 && v.fxLibrary) streamLists[k] = v.fxLibrary->effectList(drm, "cinstream\\" + name, uint32_t(e.cmd.a2) | uint32_t(e.cmd.a3) << 16);
+            if (streamTargets.contains(uid)) continue;
+            StreamFxTarget tg;
+            tg.owner = uid == 1 ? -1 : uid; // Lara's effects are play's owner -1
+            const int32_t intro = uid == 1 ? -1 : uid;
+            if (const auto a = std::ranges::find(actors, intro, [](const Actor& x) { return x.inst->intro; }); a != actors.end())
+                tg.actor = int(a - actors.begin());
+            std::string object = uid == 1 ? "lara" : "";
+            if (uid == 1) tg.world = glm::translate(glm::mat4(1.0f), v.world.player().state().pos);
+            else if (const auto [in, off] = find(uid); in) {
+                tg.world = introWorld(*in, off);
+                if (const auto o = objectNames.find(in->objectId); o != objectNames.end()) object = o->second;
+            } else {
+                std::fprintf(stderr, "ou-game: cinematic %s: effect event target %d not loaded\n", name.c_str(), uid);
+                continue;
+            }
+            if (!object.empty() && v.fxLibrary) tg.fx = v.fxLibrary->get(object);
+            streamTargets.emplace(uid, std::move(tg));
+        }
+        if (v.fxLibrary)
+            for (const auto& t : v.fxLibrary->textures())
+                if (textureIds.insert(t.id).second) sc.textures.push_back(t);
+        std::fprintf(stderr, "ou-game: cinematic %s: %zu effect events on %zu instances\n", name.c_str(), streamFx.events.size(), streamTargets.size());
     }
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
@@ -540,30 +589,47 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     auto lap = [&](int k) { const uint64_t n = SDL_GetTicksNS(); pt[k] = double(n - pm) * 1e-6, pm = n; };
     if (perf) std::fprintf(stderr, "ou-game: cinematic setup %.1f ms (stream, actor scenes, upload)\n", double(perfStart - entered) * 1e-6);
     if (perf) std::fprintf(perf, "frame wall_ms events clock bones skin draw present step t cineframe audio\n");
-    // Stream events the retail .mul does not carry (its header lists none; 0x457556 is the only caller of StreamTracker_SendEvent) but the scripts wait
-    // for [U: the sender]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45) switches the rubble pile's terrain group on; tru.exe
-    // under Wine handles it at stream frame 85 [O: CineLoop22 breakpoint on the event handler, natural playback], inside the explosion shot (frames
-    // 70-116) whose camera faces away from the stairs; the pile is up in the shot after. 080_tha_yacht: event 22 of its cinematic_object
-    // (l2_cliffclimb 2562, script 9512 vt 45) sends the two macaws on the ledge (2567 / 2568, sa_uo_ambient_bird_a / _b, script 8425 vt 55)
-    // their fly-away uber command, bird_b 20 later; tru.exe under Wine delivers it at stream frame 245 [O: hook on 0x4A4D70
-    // cinematicevent.Equals, CineEnvironment23 080h], without a StreamTracker_SendEvent (0x5B2120) call; the birds leave the ledge from
-    // frame ~250.
-    struct StreamEvent { const char* stream; int frame; uint32_t id; };
-    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 85, 8}, {"080_tha_yacht", 245, 22}};
-    std::vector<StreamEvent> pendingEvents;
-    for (const auto& se : kStreamEvents)
-        if (name == se.stream) pendingEvents.push_back(se);
+    // The stream's effect events (setup above) as 0x5BBFD0 AnimEvent_RunEffectRecords runs them: variant 0 records whose frame lies in [from, to), the stream
+    // frames an update passed (0x5901A0 MultiplexStream_Update), variant 1 at the start (0x585CE0), 2 at the release (0x57FFE0; natural end or skip).
+    // Script calls (command 0x33) run without effects too: 001_pro_corridor's frame-85 event 8 to its cinematic_object puts the rubble pile back
+    // [O: CineLoop22 breakpoint on the event handler, natural playback].
     std::vector<uint32_t> sentEventIds; // this frame's, for the frame dump
-    auto sendEvents = [&](int upToFrame) {
-        for (; !pendingEvents.empty() && pendingEvents.front().frame <= upToFrame; pendingEvents.erase(pendingEvents.begin())) {
-            sentEventIds.push_back(pendingEvents.front().id);
-            if (sceneLog)
-                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d stream event %u sent\n", name.c_str(), upToFrame,
-                             pendingEvents.front().id);
-            if (v.streamEvent) v.streamEvent(pendingEvents.front().id);
-            syncTerrain();
+    auto runStreamEvents = [&](int variant, float from, float to, bool scriptCallsOnly = false) {
+        for (size_t k = 0; k < streamFx.events.size(); ++k) {
+            const auto& e = streamFx.events[k];
+            if (!e.effect() || e.variant() != variant || (variant == 0 && (float(e.frame) < from || float(e.frame) >= to))) continue;
+            if (scriptCallsOnly && e.cmd.type != 0x33) continue;
+            const auto it = streamTargets.find(streamFx.targets[k]);
+            if (it == streamTargets.end()) continue;
+            const StreamFxTarget& tg = it->second;
+            if (e.cmd.type == 0x33) { // 0x799800: the target's script event a1 (vt 45); the cinematic_object's start 0 / release 1 are World's own
+                if ((variant == 1 && e.cmd.a1 == 0) || (variant == 2 && e.cmd.a1 == 1)) continue;
+                sentEventIds.push_back(e.cmd.a1);
+                if (sceneLog) // test game_cine_stream_events (080's macaws, 22 at frame 245)
+                    std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d stream event %u sent (to %d)\n", name.c_str(), int(e.frame), e.cmd.a1,
+                                 streamFx.targets[k]);
+                if (v.streamEvent) v.streamEvent(streamFx.targets[k], e.cmd.a1);
+                syncTerrain();
+                continue;
+            }
+            if (!v.fx || (!tg.fx && e.cmd.type != 0x32)) continue;
+            // shortcut: the record's uber index (340_hel_endgame's 4 bolts on 8401 section 1) is not followed; they run on the instance itself.
+            const auto bones = tg.actor >= 0 ? std::span<const glm::mat4>(actorBones[size_t(tg.actor)]) : std::span<const glm::mat4>{};
+            const glm::mat4 world = bones.empty() ? tg.world : glm::mat4(1.0f); // a stream actor: its posed world-space bones
+            if (e.cmd.type == 0x32) { // 0x535EB0 Fx_StartEventSequence: the stream DRM's list, with its own effects object
+                if (const fx::PointSet* l = streamLists[k]) v.fx->play(l->fx, l->events, bones.empty() ? world : bones[0], tg.owner, 0);
+            } else {
+                v.fx->runCommand(tg.fx, e.cmd, world, tg.owner, bones);
+            }
+            if (!bones.empty() && tg.owner != -1 && !actors[size_t(tg.actor)].fx && v.fx->hasOwner(tg.owner)) { // its effects ride on bone 0 from now
+                Actor& a = actors[size_t(tg.actor)];
+                a.fx = true, a.fxOwner = tg.owner, a.fxHome = a.fxAt = glm::vec3(bones[0][3]);
+                if (const auto [in, off] = find(a.inst->intro); in) a.fxHome = glm::vec3(introWorld(*in, off)[3]);
+            }
         }
     };
+    float streamFxFrame = 0; // the stream frame the effect events ran to
+    bool streamFxStarted = false;
     // Inspection (F9, --cine-inspect; app/game/CineInspect.hpp): panel, debug lines, hold / step / seek / restart. Off: nothing changes.
     std::vector<InspectActor> inspectActors;
     for (const auto& a : actors) inspectActors.push_back({a.inst, a.skeleton, a.object, a.meshes.size(), a.firstLight});
@@ -646,7 +712,6 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             t = inspectTiming->seconds, step = inspectTiming->step;
         }
         const bool more = player.seek(t * cine::kFps);
-        sendEvents(player.frame());
         if (v.tickWorld && step > 0) { // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
             for (worldTime += step; worldTime >= 1.0 / 60.0; worldTime -= 1.0 / 60.0) v.tickWorld();
             syncHiddenObjects();
@@ -665,6 +730,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
+            if (streamFxActor[size_t(&a - actors.data())]) actorBones[size_t(&a - actors.data())] = bones; // the stream's effect events run on them
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
             if (a.inst->intro == -1) { // her weapons at their play mounts (holsters, back) on the stream pose, in the slots the cinematic shows
@@ -694,8 +760,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
             if (a.fx) { // its emitters (started at the intro) ride on bone 0; ribbons / bolts on its segments
                 const glm::vec3 at(bones[0][3]);
-                v.fx->moveOwner(a.inst->intro, at - a.fxAt), a.fxAt = at;
-                v.fx->track(a.inst->intro, glm::mat4(1.0f), bones);
+                v.fx->moveOwner(a.fxOwner, at - a.fxAt), a.fxAt = at;
+                v.fx->track(a.fxOwner, glm::mat4(1.0f), bones);
             }
             const auto palette = a.skeleton ? anim::skinPalette(*a.skeleton, bones) : std::vector<glm::mat4>{};
             const auto rows = a.rows ? player.boneRows(*a.inst) : std::vector<glm::vec4>{};
@@ -721,6 +787,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                         monitorBox[0] = glm::min(monitorBox[0], glm::make_vec3(vx.position)), monitorBox[1] = glm::max(monitorBox[1], glm::make_vec3(vx.position));
             }
         }
+        // The stream's effect events this update (0x5901A0 -> 0x5BBFD0), the start's first (0x585CE0). Sought back / restarted (the
+        // inspector): the frames passed again run again.
+        const float streamFrame = float(t * cine::kFps);
+        if (!std::exchange(streamFxStarted, true)) runStreamEvents(1, 0, 0);
+        runStreamEvents(0, std::min(streamFxFrame, streamFrame), streamFrame);
+        streamFxFrame = streamFrame;
         lap(2);
         pt[3] = skinMs;
 
@@ -786,7 +858,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 }
         }
         // The frame's screen filters, as 0x5D9F90 GAMELOOP_FillMainScene builds them under a stream as in play: the unit's own (0x5C7CA0
-        // Unit_BlendNeighbourLooks -> 0x5C78A0 Unit_ApplyOwnScreenFilter every drawn frame, weight 1: its Finish bloom / matrix as play draws it
+        // Unit_BlendNeighbourLooks -> 0x5C78A0 Unit_ApplyOwnScreenFilter every drawn frame, at the unit weight below: its Finish bloom / matrix as play draws it
         // [O static, the same call adds the fog block Wine read in 080]; up to 0.71 only its fog reached cutscenes: 080 frame 100 drew 3.6 luma
         // darker than play at the same camera), then the running effects' (0x548CF0 FX_DrawEffects -> 0x5469A0 FX_DrawScreenFilter: the fires'
         // filters in 160_man_shot), all through the five-entry queue (fx::System::screenFilter), the effects' fog blocks into the frame's fog;
@@ -794,8 +866,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         // globalaniminfo's filter with the camera's depthOfField. That filter has its ColorDOF block off (+0x130E colorDofEnabled 0), so the
         // original draws nothing; Enhanced turns it on (without its scene matrix) to show the cameras' focus. With effects off (no v.fx) the
         // effects add nothing.
+        // The unit's own at 0xAE3C94 g_ScreenFilterUnitWeight (0x5C78A0 multiplies it in): the stream's start records set it 0 (command 0x34,
+        // CINEMATICS.md "Stream effect events"), so under a stream with effects the player's filter its start records begin stands in for it.
+        const float ownWeight = v.fx ? v.fx->unitFilterWeight() : 1.0f;
         fx::FogSum fogSum;
-        if (v.fog && v.unitFilter) fogSum.add(*v.unitFilter, 1.0f);
+        if (v.fog && v.unitFilter) fogSum.add(*v.unitFilter, ownWeight);
         std::optional<fx::FilterResource> dofRes;
         if (v.depthOfField && pose.dof && settings.dofFilter) {
             auto& res = dofRes.emplace(*settings.dofFilter);
@@ -803,7 +878,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             res.blur = d.blur, res.dofNear = d.near, res.dofFar = d.far, res.dofCurve = d.curve;
             res.colorDof = true, res.matrix1 = false;
         }
-        const std::pair<const fx::FilterResource*, float> ownFilter{v.unitFilter, 1.0f}, dofFilter{dofRes ? &*dofRes : nullptr, 1.0f};
+        const std::pair<const fx::FilterResource*, float> ownFilter{v.unitFilter, ownWeight}, dofFilter{dofRes ? &*dofRes : nullptr, 1.0f};
         const auto ownSpan = std::span(&ownFilter, v.unitFilter ? 1 : 0), dofSpan = std::span(&dofFilter, dofRes ? 1 : 0);
         if (v.fx) {
             const glm::mat4 filterViewProj = cam.projection(hgt > 0 ? float(w) / float(hgt) : 1.0f) * cam.view();
@@ -828,7 +903,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         inspectLines.clear();
         if (inspect.shown()) {
             std::vector<std::pair<int, uint32_t>> pendingEventFrames;
-            for (const auto& se : pendingEvents) pendingEventFrames.emplace_back(se.frame, se.id);
+            for (size_t k = 0; k < streamFx.events.size(); ++k) // the script calls still ahead
+                if (const auto& e = streamFx.events[k]; e.effect() && !e.variant() && e.cmd.type == 0x33 && e.frame >= player.frame())
+                    pendingEventFrames.emplace_back(e.frame, e.cmd.a1);
             inspect.draw(player, posedLights, ticker, pendingEventFrames, overlay, inspectLines);
         }
         render::FrameOptions fo = v.frame;
@@ -958,7 +1035,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (!more && !inspect.drivesStreamTime()) running = false; // the inspector holds the last frame
     }
-    sendEvents(INT_MAX); // a skipped stream still ends in the state its events leave
+    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records.
+    runStreamEvents(0, streamFxFrame, FLT_MAX, true);
+    runStreamEvents(2, 0, 0);
     if (frameDump) { // shortcut: one file per run, the last cutscene played wins; add the stream name to the path if several are wanted
         try {
             frameDump->write(v.dumpPath);
@@ -969,7 +1048,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
     }
     for (const auto& a : actors) // back where the game left their effects
-        if (a.fx) v.fx->moveOwner(a.inst->intro, a.fxHome - a.fxAt);
+        if (a.fx) v.fx->moveOwner(a.fxOwner, a.fxHome - a.fxAt);
     if (v.mixer) {
         if (voice) v.mixer->stop(voice, 0.3f);
         if (paused) v.mixer->setWorldPaused(false); // closed while paused

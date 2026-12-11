@@ -3703,6 +3703,7 @@ int main(int argc, char** argv) {
             weatherCamera->verticalFovDeg = c.fovDeg > 0 ? c.fovDeg : world->fovDeg;
             weatherCamera->position = c.position, weatherCamera->lookAt(c.target), weatherCamera->up = c.up;
         }
+        v.fxLibrary = effects.library ? &*effects.library : nullptr;
         if (opt.gfx.effects) {
             v.fx = &effects.system;
             v.drawFx = [&, weatherCamera, precipLogged](const ou::render::Camera& c, float aspect, ou::render::FrameOptions& fo) {
@@ -3728,7 +3729,7 @@ int main(int argc, char** argv) {
             plants.pose(*world, scene, *renderer, cam.position);
             return changed;
         };
-        v.streamEvent = [&](uint32_t id) { world->cinematicStreamEvent(id); };
+        v.streamEvent = [&](int32_t uid, uint32_t id) { world->cinematicStreamEvent(uid, id); };
         v.tickWorld = [&, weatherCamera, weatherLogged] { // the game loop runs on under the stream: scripts, wipes, clocks, weather, and the tick's music / world sound as in the main loop
             world->tickWhileCinematicPlays();
             const uint64_t t = world->ticks();

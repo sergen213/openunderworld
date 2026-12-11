@@ -745,8 +745,8 @@ if(OU_BUILD_TESTS)
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_world_pose PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # 080_tha_yacht's macaws fly off the ledge mid-shot (docs/formats/CINEMATICS.md "Missing environment"): the cinematic_object's event 22 (l2_cliffclimb
-  # 2562, script 9512 vt 45) sends both birds their fly-away command; tru.exe delivers it at stream frame 245 (Wine hook on 0x4A4D70). Up to 0.72 nothing
-  # sent it and the birds sat on the ledge all cutscene. Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
+  # 2562, script 9512 vt 45) sends both birds their fly-away command; tru.exe delivers it at stream frame 245 (Wine hook on 0x4A4D70), the stream's
+  # effect event record (command 0x33). Up to 0.72 nothing sent it and the birds sat on the ledge all cutscene. Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
   add_test(NAME game_cine_stream_events COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
     log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 080_tha_yacht --render-hz 30 --frames 250 \
@@ -767,9 +767,9 @@ if(OU_BUILD_TESTS)
     echo "275_hel_explosion frame 680: the most common colour covers $n of 19200 pixels"; rm -rf "$out"; [ "$n" -lt 9600 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_camera_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Cutscene frame settings: the play upscaler reaches cutscene frames (--upscaler fsr; up to 0.71 they dropped it and drew at native
-  # resolution), the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2), and the unit's own screen filter
-  # draws its Finish bloom as in play (0x5C7CA0 -> 0x5C78A0 every drawn frame; up to 0.71 only its fog reached cutscenes: l2_cliffclimb's
-  # bloom 0.065 was missing). Vulkan: FSR exists only there (other backends ignore the setting).
+  # resolution), the camera's near plane is tru.exe's 16 (CineWineRef23 Wine projections; ours used 2), and the frame has a Finish bloom:
+  # under the stream it is Lara's cutscene grade (filter 23, started by the stream's start record, bloom 0.065 like l2_cliffclimb's own), the
+  # unit's filter being off (command 0x34, docs/formats/CINEMATICS.md "Stream effect events"); up to 0.71 neither reached cutscenes. Vulkan: FSR exists only there (other backends ignore the setting).
   add_test(NAME game_cine_frame_settings COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
     out=$(mktemp -d)
@@ -777,7 +777,7 @@ if(OU_BUILD_TESTS)
       --cine-dump "$out/dump.json" --no-audio --no-overlay --width 160 --height 120 > "$out/log" 2>&1 || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
     fsr=$(grep -c '"upscaler": "fsr"' "$out/dump.json"); near=$(grep -c '"camera_near": 16.0' "$out/dump.json")
     bloom=$(grep -cE '"screen_filter_bloom": 0\.0*[1-9]' "$out/dump.json"); rm -rf "$out"
-    echo "$fsr frame records with the fsr upscaler, $near with near plane 16, $bloom with the unit filter's bloom"
+    echo "$fsr frame records with the fsr upscaler, $near with near plane 16, $bloom with a screen filter bloom"
     [ "$fsr" -ge 4 ] && [ "$near" -ge 4 ] && [ "$bloom" -ge 4 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_frame_settings PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # The unit look follows Lara's streamed position (docs/formats/CINEMATICS.md "Missing environment"): tru.exe blends it every drawn frame
@@ -855,21 +855,54 @@ if(OU_BUILD_TESTS)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Play / cutscene drift guard: 080_tha_yacht frame 100 (cliffs, no actor in view) against a play frame of l2_cliffclimb at the exact stream
   # camera (Lara spawned out of view), both at the same frame clock (play frame 100 at 30 Hz = the cutscene's 3.33 s: foliage sways alike).
-  # Any per-frame render input that one path sets and the other forgets shows here. Measured (Vulkan Original 320x180): SSIM 0.998, mean
-  # abs 0.10; without the unit screen filter in cutscenes (up to 0.71, CineDrift23) SSIM 0.995, mean abs 3.49: SSIM barely sees a global
-  # brightness change, so the mean abs (<= 1) is the check that catches it. 77 = skipped (no OU_GAME_DIR, display or numpy / scipy / Pillow).
+  # Any per-frame render input that one path sets and the other forgets shows here. The cutscene runs its stream's effect events (CINEMATICS.md
+  # "Stream effect events"): they switch the unit's own filter off and start Lara's filter 23, byte-identical to it, and the camcorder
+  # viewfinder (fx_cinematics 22 / 19, frames 0-301), which tru.exe draws over this frame too. No other frame serves: after 301 every shot
+  # holds a stream-only actor (Lara, the yacht's cabin and roof, the laptop) or pans (760: SSIM 0.92 at the dump camera, a sub-frame offset).
+  # So the two frames are compared box-downscaled to 40x22 (the scan lines averaged out) inside the icons. The band for the lift of every
+  # channel, [2.5, 4.5], comes from Wine: tru.exe's frame 100 (CineOverlay23, 1280x720 inside the icons) is 59.3 / 62.4 / 50.6 against
+  # 55.9 / 59.4 / 47.4 for the play-like grade, about +3.4, and ours lifts 3.34 / 3.38 / 3.37 at correlation 0.967. It catches (1) a
+  # missing grade: Lara's filter 23 gone (it died after 1 s while her owner was play's transient -1) or the unit filter missing (up to
+  # 0.71) puts the lift at or below 0; (2) a missing or extra unit filter or viewfinder, a wrong camera, clock or scene: the lift leaves the
+  # band or the correlation drops below 0.95. 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
   add_test(NAME game_cine_play_parity COMMAND sh -c [=[
-    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, scipy, PIL' 2>/dev/null || exit 77
-    out=$(mktemp -d); game=$0; compare=$1
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d); game=$0
     set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180
     "$game" "$@" --cine 080_tha_yacht --frames 105 --cine-frames 100 --screenshot "$out/cine.ppm" > "$out/cine.log" 2>&1 &&
       "$game" "$@" --level 'pc-w\l2_cliffclimb.drm' --spawn -45017.1,-26283.5,-0.1,0 --no-movies --frames 100 --screenshot "$out/play.ppm" \
         --camera -34611.398438,-14944.406250,561.168762,-33997.589844,-14211.353516,854.206665,-0.1880701,-0.2243918,0.9561789,16.2622414,16 \
         > "$out/play.log" 2>&1 && [ -f "$out/cine-100.ppm" ] && [ -f "$out/play.ppm" ] ||
       { tail -n 10 "$out/cine.log" "$out/play.log"; rm -rf "$out"; exit 1; }
-    r=$(python3 "$compare" pair "$out/cine-100.ppm" "$out/play.ppm" | head -n 1); rm -rf "$out"; echo "080 frame 100 vs play: $r"
-    echo "$r" | awk '{ exit !($3 >= 0.99 && $5 <= 1.0) }']=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tools/cine-compare.py)
+    python3 - "$out/cine-100.ppm" "$out/play.ppm" <<'PY'; r=$?; rm -rf "$out"; exit $r
+import sys
+import numpy as np
+from PIL import Image
+a, b = (np.asarray(Image.open(p).convert('RGB').resize((40, 22), Image.BOX), float)[3:19, 2:38] for p in sys.argv[1:3])
+lift = (a - b).reshape(-1, 3).mean(0); corr = np.corrcoef(a.ravel(), b.ravel())[0, 1]
+print(f"080 frame 100 vs play (40x22): lift {lift.round(2)}, correlation {corr:.4f}")
+sys.exit(0 if (lift >= 2.5).all() and (lift <= 4.5).all() and corr >= 0.95 else 1)
+PY
+  ]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_play_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # The cutscene's effect events (pc-w\cinstream\<name>.drm section 0, docs/formats/CINEMATICS.md "Stream effect events"): 080_tha_yacht's frame-0
+  # records start fx_cinematics (l2_cliffclimb intro 3942) filter 19, the camcorder viewfinder's scan lines, and its frame-301 record removes it;
+  # 030_med_yacht's frame-0 record starts fx_cine_ship_funnel's plume on 1808 and its frame-350 `0x18 0xFFFF` removes it (0x52F4D0 takes the
+  # owner's emitters and particles too; Wine: plume at ~f250, gone by ~f420); its frame-10 script call sends its cinematic_object event 9. Up to 0.72 no stream DRM was read.
+  add_test(NAME game_cine_effect_events COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    out=$(mktemp -d)
+    OU_CINE_FX_STATS=10,320 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 080_tha_yacht --render-hz 30 --frames 325 \
+      --no-audio --no-overlay --width 160 --height 120 > "$out/080" 2>&1 || { tail -n 20 "$out/080"; rm -rf "$out"; exit 1; }
+    OU_CINE_FX_STATS=300,360 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 030_med_yacht --render-hz 30 --frames 365 --cine-dump "$out/dump.json" \
+      --no-audio --no-overlay --width 160 --height 120 > "$out/030" 2>&1 || { tail -n 20 "$out/030"; rm -rf "$out"; exit 1; }
+    stats() { awk -v f="fx stats frame $2 " 'index($0, f) { on = 1; next } /^ou-game:/ { on = 0 } on' "$out/$1" | grep -c "^$3 "; }
+    on=$(stats 080 10 '3942 fx_cinematics filter 19'); off=$(stats 080 320 '3942 fx_cinematics filter 19')
+    plume=$(stats 030 300 '1808 fx_cine_ship_funnel emitter 0'); plumeOff=$(stats 030 360 '1808 fx_cine_ship_funnel')
+    ev=$(tr -d ' \n' < "$out/dump.json" | grep -o '"events":\[9\]' | wc -l); rm -rf "$out"
+    echo "viewfinder filter at frame 10: $on, at 320: $off; 030 funnel plume at 300: $plume, at 360: $plumeOff; 030 frame records with event 9: $ev"
+    [ "$on" = 1 ] && [ "$off" = 0 ] && [ "$plume" = 1 ] && [ "$plumeOff" = 0 ] && [ "$ev" = 1 ]]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_effect_events PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.
