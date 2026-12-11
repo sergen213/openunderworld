@@ -429,6 +429,22 @@ TEST(OriginalShading, LightTableAndSets) {
     EXPECT_EQ(render::original::lightSet(env, {5000, 0, 0}, 10).packed[0], ~0u);
 }
 
+// tru.exe 0x572DB0 SceneLight_UpdateVolume: a spot's cone volume uses tan(outer / 2); a cone wider than half a turn (220_mex_exit rig light 2,
+// 190 deg) has a negative tangent and reaches no entity (Wine frames 106, 355). The same light at 110 deg is picked.
+TEST(OriginalShading, SpotWiderThanHalfATurnReachesNothing) {
+    scene::Environment env;
+    env.valid = true;
+    scene::Light spot;
+    spot.type = 1, spot.radius = 40000, spot.direction[2] = -1, spot.coneInner = 3.141f, spot.coneOuter = 3.316f;
+    spot.color[0] = spot.color[1] = spot.color[2] = 0.3f;
+    env.lights = {spot};
+    const auto none = render::original::lightSet(env, {0, 0, -500}, 100);
+    EXPECT_EQ(none.packed[0], ~0u);
+    EXPECT_EQ(none.packed[1], ~0u);
+    env.lights[0].coneInner = 1.745f, env.lights[0].coneOuter = 1.920f;
+    EXPECT_EQ(render::original::lightSet(env, {0, 0, -500}, 100).packed[0], 0x00FFFFFFu);
+}
+
 // Spot cookie rows (0x50B910 PCRenderLight_BuildRegisters): a point on the cone axis maps to the cookie centre, the cone edge at the light to
 // 0.5 ± 0.5 · radius / (radius + apex); the layer is the cookie's index in the backend's table.
 TEST(OriginalShading, SpotCookieProjection) {
