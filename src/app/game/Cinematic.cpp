@@ -543,9 +543,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // Stream events the retail .mul does not carry (its header lists none; 0x457556 is the only caller of StreamTracker_SendEvent) but the scripts wait
     // for [U: the sender]. 001_pro_corridor: event 8 of its cinematic_object (script 12097 vt 45) switches the rubble pile's terrain group on; tru.exe
     // under Wine handles it at stream frame 85 [O: CineLoop22 breakpoint on the event handler, natural playback], inside the explosion shot (frames
-    // 70-116) whose camera faces away from the stairs; the pile is up in the shot after.
+    // 70-116) whose camera faces away from the stairs; the pile is up in the shot after. 080_tha_yacht: event 22 of its cinematic_object
+    // (l2_cliffclimb 2562, script 9512 vt 45) sends the two macaws on the ledge (2567 / 2568, sa_uo_ambient_bird_a / _b, script 8425 vt 55)
+    // their fly-away uber command, bird_b 20 later; tru.exe under Wine delivers it at stream frame 245 [O: hook on 0x4A4D70
+    // cinematicevent.Equals, CineEnvironment23 080h], without a StreamTracker_SendEvent (0x5B2120) call; the birds leave the ledge from
+    // frame ~250.
     struct StreamEvent { const char* stream; int frame; uint32_t id; };
-    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 85, 8}};
+    static constexpr StreamEvent kStreamEvents[] = {{"001_pro_corridor", 85, 8}, {"080_tha_yacht", 245, 22}};
     std::vector<StreamEvent> pendingEvents;
     for (const auto& se : kStreamEvents)
         if (name == se.stream) pendingEvents.push_back(se);
@@ -553,6 +557,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     auto sendEvents = [&](int upToFrame) {
         for (; !pendingEvents.empty() && pendingEvents.front().frame <= upToFrame; pendingEvents.erase(pendingEvents.begin())) {
             sentEventIds.push_back(pendingEvents.front().id);
+            if (sceneLog)
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d stream event %u sent\n", name.c_str(), upToFrame,
+                             pendingEvents.front().id);
             if (v.streamEvent) v.streamEvent(pendingEvents.front().id);
             syncTerrain();
         }

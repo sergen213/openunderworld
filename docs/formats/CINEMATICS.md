@@ -684,7 +684,8 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   0.13 after (l2_cliffclimb: bloom 0.065, blur 4, Finish matrix); against Wine (viewfinder masked) mean abs 10.18 -> 8.43,
   SSIM 0.714 -> 0.721, mean luma 52.6 -> 56.2 (Wine 59.8). The unit filter and the DOF cameras' filter now go through one
   `fx::System::screenFilter`; the running effects' own filters (sun glares) are still play-only [open]. Test
-  `game_cine_frame_settings` (`screen_filter_bloom`).
+  `game_cine_frame_settings` (`screen_filter_bloom`), and the drift guard `game_cine_play_parity`: frame 100 against play at the
+  exact stream camera and frame clock (320x180: SSIM 0.998 / mean abs 0.10; without the filter 0.995 / 3.49, fails on mean abs > 1).
 - Level objects hidden under the stream [O Wine, O capture]: scripts keep running under a stream (tickWorld), and the
   cinematic_object of 245_val_yeti hides the level's ar_uo_lying_yeti 7036 at the first world tick (320-342: natla_end 8403);
   up to 0.71 the cutscene's level scene kept the start's state, so 245 drew the level yeti lying inside the stream's own
@@ -743,7 +744,30 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   Xibalba exit switch 5469 (type 13914 vt 55) and debug cheats call it, the cinematic's own start does not. `--cine` starts
   from a fresh load where nothing ran it, so the statue stays on `initial` [O ours, World probe]; with `ReopenFromXibalba` run
   first our world plays `initialraise` (12.67 s) through the stream, and its frame-350 events now run under it. How tru.exe's
-  `goto` harness reached the raised state is [U].
+  `goto` harness reached the raised state is [U]. Callers of 5464's `ReopenFromXibalba` (290:29ac) in l4_ballcourt [O bytecode]:
+  the exit switch's use (13914 vt 55), the unit script's cheat handler (13918 vt 21, cheats 1 / 2) and `is_cheat_button` 6512
+  (type 15646 vt 20; not in the Wine session's instance list); the temple's own vt 20 ("on modifiable state changed",
+  "Reveal: both calendars solved") is the untested lead for a goto that keeps the prologue's chapter state.
+- 060_med_natla frame 600 background [O static, O Wine, O capture]: tru.exe's reference frame (wall with safety signs and a
+  gas bottle behind Lara) against ours (pipes and a grating) is a harness artifact, not a missing piece. 0x457100
+  CinematicHandlerImpl::DecodeFrames anchors the stream only to a marker whose unit is `g_PlayerInstance->unit` (else the
+  origin stays identity, "Area markers → scene origin"). The Wine session jumped with `goto l1_ship_engine_hall`, so the
+  player stood in the engine hall while 060's one marker (1364) is in l1_ship_natla_room: the stream played at its raw
+  coordinates in a world the goto had moved (every unit +(62.3, 5684.9, -284.5) against ours with the engine hall at 0;
+  marker 1364 at (205.8, 8229.1, -284.4)), i.e. in the engine hall's corridor. Ours started from the engine hall with that
+  identity origin reproduces the Wine frame (SSIM 0.85, against 0.50 for the anchored view). In play the stream starts from
+  cinematic object 1288 in the natla room, the player's unit holds the marker, and the anchored view (ours) is what shows.
+- 080_tha_yacht macaws [O data, O Wine, O capture]: the two birds on the ledge (2567 / 2568, sa_uo_ambient_bird_a / _b) are uber
+  objects with one section: state 0 loops `idle`; command 1 (trigger 0x10, parameter 0) runs `fly_01`, command 0 (parameter 1)
+  `fly_02` (root climbs ~15 000 units over 6.4 s), then state 2 removes the section. Their script (type 8425) sends one of the two
+  at random from vt 55, which its player sensor (radius 1264) or the cinematic object calls. l2_cliffclimb's cinematic object 2562
+  (type 9512) holds both as `instanceref`s and, in its vt 45, on cinematic event 22 (member +0x23C) calls bird_a's vt 55, waits 20,
+  then bird_b's ("Birds flying away done"). tru.exe (Wine, hook on 0x4A4D70 cinematicevent.Equals, `080h`): events 0 at frame 0,
+  22 at frame **245**, 1 at the end, none through 0x5B2120 StreamTracker_SendEvent (the header lists no events), so like 001's
+  event 8 the sender is [U]; bird_a's section leaves its perch between frames 250 and 260, bird_b's between 270 and 280; at
+  frames 100-250 both sit at their intros. Ours sends it from the same table as 001 (`kStreamEvents`, frame 245), in play too.
+  [I] Ours lifts off a few frames earlier (the command and the chained transitions run in one 60 Hz update; Wine's lockstep
+  harness takes one update per stream frame), and the clip is random in both. Test `game_cine_stream_events`.
 
 ### Lara's outfit and carried items (CineProps23)
 
