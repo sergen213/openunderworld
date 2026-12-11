@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: Lara's grapple now hangs at her right hip, in cutscenes and in play, as in the original. It was never drawn before (seen in the Thailand yacht cutscene).
 - Fixed: the camcorder viewfinder's scan lines in the Thailand yacht cutscene sat between the original's lines; they now line up with the original.
 - Fixed: when play starts in the Helheim hall after Lara is saved, a giant yeti and a viking stood in a T-pose around Lara. They were the far-away enemies of the next halls, drawn at the level's origin before they had ever been posed. Enemies are now posed once before they are drawn; the hall is empty around Lara, as in the original.
 - Fixed: screen effects no longer blur the distance unless depth of field is on. The original draws that blur only with its hidden Enable Depth of Field setting, which is off by default; ours drew it for water (under the surface), torches and fires, glare and light rays, and Lara's cutscene grades. The cutscene depth of field option is unchanged.

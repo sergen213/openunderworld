@@ -746,19 +746,24 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         // Lara's weapons at their play mounts (holsters, back) on her world-space `bones`, in the slots the cinematic shows.
         auto poseLaraWeapons = [&](std::span<const glm::mat4> bones) {
             // tru.exe's slot table (g_PlayerData 0xFADB58 +0x500, 0x6E7B90): 0 the handguns, 1 the secondary (080's two uzis), 2 Mjolnir [O Wine 030 / 080 / 260]
+            // 3 the grapple (v.hide's mesh past the guns: World::grappleMount, stowed at her right hip)
             const auto slot = [](game::Weapon w) { return w == game::Weapon::Pistols ? 0 : w == game::Weapon::ThorHammer ? 2 : 1; };
+            constexpr int kGrappleSlot = 3;
             const uint32_t hiddenSlots = v.world.script().playerHiddenSlots();
             std::string carried; // OU_CINE_SCENE_LOG: "weapon@segment ..."
-            for (size_t h = 0; h < v.hide.size() && h < v.gunSlots.size(); ++h) {
-                const auto [weapon, hand] = v.gunSlots[h];
-                const auto mount = hiddenSlots >> slot(weapon) & 1 ? std::nullopt : v.world.gunMount(weapon, hand);
+            for (size_t h = 0; h < v.hide.size() && h <= v.gunSlots.size(); ++h) {
+                const bool grapple = h == v.gunSlots.size();
+                const auto [weapon, hand] = grapple ? std::pair{game::Weapon::Pistols, 0} : v.gunSlots[h];
+                const auto mount = hiddenSlots >> (grapple ? kGrappleSlot : slot(weapon)) & 1 ? std::nullopt
+                                   : grapple                                                  ? v.world.grappleMount()
+                                                                                              : v.world.gunMount(weapon, hand);
                 if (!mount || size_t(mount->first) >= bones.size()) {
                     collapse(v.hide[h]);
                     continue;
                 }
                 anim::skinVertices(sc.meshes[v.hide[h]], {}, scratch, bones[size_t(mount->first)] * mount->second);
                 v.renderer.updateVertices(v.hide[h], scratch);
-                carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
+                if (!grapple) carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
             }
             if (sceneLog && carried != loggedCarried)
                 std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),

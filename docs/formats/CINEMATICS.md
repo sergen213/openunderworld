@@ -1268,6 +1268,18 @@ CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the
   the spawn frame matches Wine's framing (SSIM vs Wine 0.480 at 60° -> 0.593 at 45°, 1280 x 720 Original Vulkan). Self-test
   `camera_spawn_distance` pins the camera's place (not the view angle).
 
+### Characters: Lara's grapple (080_tha_yacht)
+
+CineCharacters23, 2026-12-11. Reported as "camcorder missing from Lara's hand" at 080 f800.
+- [O Wine] the silver object at Lara's right hip at f800 is her grapple (carried slot 3, tru.exe 0x6E7B90), drawn in play and in
+  every stream that does not hide it. The co_recorder actor is there in both games, at her left hip, mostly hidden by her arm.
+- [O ours] no `g_grapple` model was ever drawn (play or stream). `g_grapple.drm` is one rigid mesh on bone 0; its object data
+  +0xB4 markers are {in hand 30, stowed 9} (pelvis, segment 3).
+- Now the grapple is the last entry of Lara's carried models (`World::grappleMount`): the stowed marker, the in-hand marker while a
+  grapple line is out [I: switch time]. Streams pose it like the weapons (`poseLaraWeapons`; the "Lara carries" log keeps weapons
+  only). Test `game_cine_lara_grapple` (080 f800, hip box 320 x 180: Wine mean 107.8 / bright 0.288, ours now 104.0 / 0.268,
+  before 42.0 / 0.004).
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)

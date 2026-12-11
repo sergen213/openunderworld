@@ -1915,6 +1915,9 @@ public:
     // thigh / back holster otherwise) and its matrix in that bone's frame; nullopt when it is not shown (not
     // carried, a two-handed weapon's hand 1, the uzi out of hand). World matrix = modelMatrix * pose[bone] * offset.
     std::optional<std::pair<int, glm::mat4>> gunMount(Weapon w, int hand) const;
+    // The grapple's model (g_grapple, her carried slot 3) as gunMount: stowed at its HInfo marker on her pelvis, in her hand
+    // while the grapple is out; nullopt without markers (synthetic skeletons).
+    std::optional<std::pair<int, glm::mat4>> grappleMount() const;
     // The current weapon's model `hand` in the world, this tick's pose (its "fire" events play in this frame);
     // muzzle = its shot origin (WeaponDef::muzzle) in it.
     glm::mat4 gunMatrix(int hand) const;

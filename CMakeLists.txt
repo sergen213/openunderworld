@@ -862,6 +862,21 @@ if(OU_BUILD_TESTS)
       echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Lara's grapple (g_grapple, carried slot 3; no cinematic hides it) hangs at her HInfo marker 9 on her right hip (g_grapple data +0xB4 {in hand
+  # 30, stowed 9}). Wine 080_tha_yacht frame 800: the silver grapple at her right hip, box mean 107.8, 29 % of it brighter than 150 at
+  # 320 x 180. Up to 0.72 ours drew no grapple model at all (box mean 42.0, 0.4 % bright); now 104.0 / 27 %. 77 = skipped (no OU_GAME_DIR,
+  # display or numpy / Pillow).
+  add_test(NAME game_cine_lara_grapple COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --rt off --upscaler off --frame-generation off --render-hz 30 \
+      --no-audio --no-overlay --no-vsync --width 320 --height 180 --cine 080_tha_yacht --frames 805 --cine-frames 800 \
+      --screenshot "$out/f.ppm" > "$out/cine.log" 2>&1 && [ -f "$out/f-800.ppm" ] || { tail -n 10 "$out/cine.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+a = n.asarray(Image.open(sys.argv[1]).convert("L"), float)[155:178, 133:163]; m, b = a.mean(), (a > 150).mean()
+print("080 frame 800 right hip: mean %.1f, bright %.3f (Wine 107.8 / 0.288, no grapple 42.0 / 0.004)" % (m, b)); sys.exit(not (m >= 70 and b >= 0.12))' "$out/f-800.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_grapple PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A stream without a Lara track (330_hel_thralls) leaves Lara to the game loop: tru.exe draws her in her play pose where play left her
   # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8]. Frame 159 with
   # her there shows her right of the thrall; with the unit's own spawn (out of that spot) it does not. Up to 0.71 her meshes were never posed

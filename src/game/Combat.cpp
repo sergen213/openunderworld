@@ -729,7 +729,7 @@ std::optional<GrappleTuning> loadGrappleTuning(const cdc::BigfileSet& bf) {
     if (!range || !maxRope || !minRope || !bends || !markers || !(*range > 0) || !(*minRope > 0) || *maxRope < *minRope ||
         *bends <= 0)
         return std::nullopt;
-    return GrappleTuning{*range, *maxRope, *minRope, std::min(int(*bends), kRopeBends), (*markers)[1]};
+    return GrappleTuning{*range, *maxRope, *minRope, std::min(int(*bends), kRopeBends), (*markers)[1], (*markers)[0]};
 }
 
 std::optional<DifficultyTable> loadDifficulty(const cdc::BigfileSet& bf) {
@@ -855,6 +855,16 @@ std::optional<std::pair<int, glm::mat4>> World::gunMount(Weapon w, int hand) con
     }
     if (hand != 0 || (w != c.weapon && w != c.secondary)) return std::nullopt;
     return inHand ? grip(d.hand[0], kHandBone[1]) : marker(d.stow[0]); // stowed 15: across her back
+}
+
+// [O] tru.exe keeps the g_grapple instance in her carried slot 3 (g_PlayerData 0xFADB58 +0x500, 0x6E7B90 Player_GetHandleSlotInstance)
+// attached to one of her HInfo markers by g_grapple data +0xB4 {in hand 30, stowed 9} (GrappleTuning): stowed on her pelvis's
+// marker 9 (segment 3) at her right hip; Wine, every probed cutscene: drawn there (080_tha_yacht frame 800). In hand while
+// the grapple is out (thrown, on the rope) [I: when it changes markers; ours from the throw to the release].
+std::optional<std::pair<int, glm::mat4>> World::grappleMount() const {
+    const auto it = anims_.markers.find(player_.state().grappleUid ? anims_.grapple.handMarker : anims_.grapple.stowMarker);
+    if (it == anims_.markers.end()) return std::nullopt;
+    return it->second;
 }
 
 glm::mat4 World::gunMatrix(int hand) const {

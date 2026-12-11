@@ -869,12 +869,12 @@ struct CombatView {
         healthPacksUsed = c.healthPacksUsed, weapon = c.weapon;
     }
 
-    // Guns: world-space vertices from Lara's interpolated pose; slots not shown collapse to a point.
+    // Guns and, past them, the grapple: world-space vertices from Lara's interpolated pose; slots not shown collapse to a point.
     void pose(const ou::game::World& w, const ou::game::PlayerState& s, double alpha, const ou::scene::SceneData& scene,
               const std::vector<size_t>& gunIndices, const std::vector<std::pair<ou::game::Weapon, int>>& gunSlots, ou::render::Renderer& r) {
         const auto bones = w.pose(alpha);
-        for (size_t h = 0; h < gunIndices.size() && h < gunSlots.size(); ++h) {
-            const auto mount = w.gunMount(gunSlots[h].first, gunSlots[h].second);
+        for (size_t h = 0; h < gunIndices.size() && h <= gunSlots.size(); ++h) {
+            const auto mount = h < gunSlots.size() ? w.gunMount(gunSlots[h].first, gunSlots[h].second) : w.grappleMount();
             if (!mount || size_t(mount->first) >= bones.size()) {
                 scratch = scene.meshes[gunIndices[h]].vertices;
                 for (auto& v : scratch) v.position[0] = v.position[1] = v.position[2] = 0;
@@ -962,7 +962,7 @@ struct StreamedScene {
     std::map<std::string, std::shared_ptr<const ou::scene::SceneData>> units; // unit frame
     std::vector<std::pair<uint32_t, uint32_t>> unitMeshes; // per World::units() entry: first scene mesh, count (portal clips)
     ou::scene::SceneData lara;                         // Lara's skinned meshes, skeletons, textures
-    ou::scene::SceneData guns;                         // weapon models, one per gunSlots entry (CombatView::pose)
+    ou::scene::SceneData guns;                         // weapon models, one per gunSlots entry, then the grapple's (CombatView::pose)
     std::vector<std::pair<ou::game::Weapon, int>> gunSlots; // weapon, hand of each guns mesh
     std::vector<size_t> gunIndices;
     ou::scene::SceneData grenades;                     // GadgetView::kSlots copies of pr_grenade's mesh (GadgetView::pose)
@@ -2698,6 +2698,13 @@ int main(int argc, char** argv) {
                 streamed.guns.meshes.push_back(gunScene.meshes[0]);
                 streamed.gunSlots.emplace_back(wpn, hand);
             }
+        }
+        // The grapple she always carries (g_grapple, in every level's loadout), after the guns: World::grappleMount.
+        if (auto g = gunModel(bf, "g_grapple", warnings); !g.meshes.empty()) {
+            for (auto& t : g.textures) streamed.guns.textures.push_back(std::move(t));
+            for (auto& m : g.materials) streamed.guns.materials.push_back(std::move(m));
+            for (auto& c : g.shaders) streamed.guns.shaders.push_back(std::move(c));
+            streamed.guns.meshes.push_back(std::move(g.meshes[0]));
         }
         for (const auto& t : opt.targets) {
             auto& d = combat.dummies.emplace_back(std::make_unique<ou::game::DummyTarget>());
