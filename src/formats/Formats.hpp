@@ -293,6 +293,9 @@ struct Unit {
     // Level+0x70 DTP +0x2B4 skySettings -> byte +0x0A flashlightBoth: the personal light also turns on its spot ("Both" mode) in this unit, else
     // only its omni light (tru.exe 0x5D3FF0 Unit_OnPlayerEnter -> 0x698890 Flashlight_SetSpotEnabled flag 0xED00AA g_FlashlightSpotEnabled, read by 0x6B17C0 Flashlight_UpdateMode). docs/GAMEPLAY.md "Flashlight".
     bool flashlightSpot = false;
+    // Level+0x70 DTP +0x2B4 -> S; S+8 u16: the intro index a fresh load without a checkpoint id starts Lara at (tru.exe 0x5D40C0
+    // LEVEL_SpawnPlayerAtCheckpoint: gs +0x90 = 0 -> the checkpoint / invis_checkpoint intro at this index, else the last one listed).
+    uint16_t startIntroIndex = 0xFFFF;
     // Sky dome object (tru.exe 0x5D3FF0 Unit_OnPlayerEnter -> 0x6D4480 SkyDome_OnUnitEnter on the player entering the unit; docs/formats/LEVELS.md "Sky dome"):
     // Level+0x70 DTP +0x2B4 -> S; S+0x0C hasSkyObject byte set: object S+0x0E skyObject u16, offset S+0x14 skyOffset f32, else the shared sky DTP S+0
     // (resource id): object +0x18 u16, offset +0x20. skyObject 0: keep the current dome (skyClears: remove it; the DTP's
