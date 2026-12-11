@@ -3294,6 +3294,13 @@ int main(int argc, char** argv) {
         drawLoadingFrame(), ++loadingFrames;
         SDL_Delay(5);
     };
+    // A direct chapter start (--chapter) loads before the window shows anything: its loading screen, texts revealed, is up as the menu's New Game
+    // leaves it, for the chapter's opening stream to fade out (cineView); interactive and input-script runs, as holdLoading.
+    if (opt.level.empty() && opt.chapter >= 0 && opt.loadSlot.empty() && opt.cine.empty() && holdLoading) {
+        useScreenImage(ou::ui::loadingImage(opt.chapter));
+        fadingChapter = opt.chapter, fadingSince = SDL_GetTicksNS();
+        loadingSince = fadingSince - uint64_t(double(ou::ui::loadingRevealSeconds(*strings, opt.chapter)) * 1e9);
+    }
     // What the player reached across games (save::Profile): chapter ends and the ending (TREASURE HUNT, EXTRAS unlocks),
     // and the EXTRAS OUTFITS choice (World::costume).
     ou::save::Profile profile = ou::save::readProfile();
@@ -3730,6 +3737,20 @@ int main(int argc, char** argv) {
             return changed;
         };
         v.streamEvent = [&](int32_t uid, uint32_t id) { world->cinematicStreamEvent(uid, id); };
+        // The loading screen still up over the game as a stream starts (its load just done: fadingChapter) is the chapter's opening stream's:
+        // tru.exe keeps it up until the stream runs, then 0x5DFBE0 GAMELOOP_Process's deferred block (fast-load flag 0xE7F208, 0x4BDD60 ScriptLoadScreen
+        // fade-out) fades it over the stream on colour timeline +0x3B0, 0.85 s of real time, and drops it [O Wine 030 / 080: gone at stream frame 23;
+        // I: linear].
+        if (fadingChapter >= 0) {
+            v.loadingScreen = [&, chapter = fadingChapter](ou::ui::Canvas& c, double seconds, ou::render::RgbaImage& image) {
+                constexpr double kOutSeconds = 0.85;
+                if (seconds >= kOutSeconds) return false;
+                ou::ui::drawLoading(c, *strings, chapter, secondsSince(loadingSince), float(1 - seconds / kOutSeconds));
+                image = {screenImage.rgba, screenImage.width, screenImage.height, screenVersion};
+                return true;
+            };
+            fadingChapter = -1;
+        }
         v.tickWorld = [&, weatherCamera, weatherLogged] { // the game loop runs on under the stream: scripts, wipes, clocks, weather, and the tick's music / world sound as in the main loop
             world->tickWhileCinematicPlays();
             const uint64_t t = world->ticks();

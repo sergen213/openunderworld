@@ -630,6 +630,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }
         }
     };
+    bool loadingUp = bool(v.loadingScreen); // the chapter's loading screen still fading out over the stream
+    double loadingSeconds = 0;
     float streamFxFrame = 0; // the stream frame the effect events ran to
     bool streamFxStarted = false;
     // Inspection (F9, --cine-inspect; app/game/CineInspect.hpp): panel, debug lines, hold / step / seek / restart. Off: nothing changes.
@@ -894,6 +896,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         render::ScreenFilter* screenFilter = filter.active() || !filter.overlays.empty() ? &filter : nullptr;
 
         ui::Canvas canvas(w, hgt, v.art);
+        loadingSeconds += dt;
+        render::RgbaImage loadingImage;
+        if (loadingUp && !(loadingUp = v.loadingScreen(canvas, loadingSeconds, loadingImage))) // test game_cine_chapter_loading_screen
+            std::fprintf(stderr, "ou-game: cinematic %s: chapter loading screen faded out at frame %d (%.2f s)\n", name.c_str(), player.frame(), loadingSeconds);
         drawSubtitles(canvas, ticker);
         if (v.art && v.strings && (paused || v.world.cinematicSkipPromptShown())) drawCinePrompt(canvas, *v.strings, v.prompts, paused);
         overlay.clear();
@@ -916,6 +922,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;
         if (v.art) fo.uiImages[0] = {v.art->rgba, v.art->width, v.art->height, v.art->version};
+        if (loadingUp) fo.uiImages[1] = loadingImage;
         // The scene starts from the camera's unit (0x5D9F90 GAMELOOP_FillMainScene -> 0x5CC6A0 from 0x5D4480 Camera_GetCurrentUnit): the handler's
         // +0xE0, written (0x455D71) only while the active camera's channel 10 has bit 3; with none, the stream's unit stands in for the player's.
         if (!h.cameras.empty() && (int(std::lround(player.raw(h.cameras[player.activeCameraIndex()] + 10))) & 8) != 0)

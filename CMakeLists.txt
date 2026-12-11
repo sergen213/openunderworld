@@ -906,6 +906,15 @@ PY
     echo "viewfinder filter at frame 10: $on, at 320: $off; Lara's grade at 320: $grade; 030 funnel plume at 300: $plume, at 360: $plumeOff; 030 frame records with event 9: $ev"
     [ "$on" = 1 ] && [ "$off" = 0 ] && [ "$grade" = 1 ] && [ "$plume" = 1 ] && [ "$plumeOff" = 0 ] && [ "$ev" = 1 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_effect_events PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # A chapter's loading screen stays up until its opening stream runs, then fades out over it in 0.85 s (tru.exe 0x4BDD60 colour timeline +0x3B0;
+  # Wine 030 / 080: gone at stream frame 23), docs/formats/CINEMATICS.md "Loading screen over the opening stream". Up to 0.72 the stream hid it at
+  # once. A direct --chapter start shows it too; the scripted skip (OU_CINE_SKIP_AT) ends 080 early.
+  add_test(NAME game_cine_chapter_loading_screen COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SKIP_AT=40 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --chapter 2 --render-hz 30 --frames 30 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E 'cinematic 080_tha_yacht: chapter loading screen faded out at frame (2[4-8]) ']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_chapter_loading_screen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.

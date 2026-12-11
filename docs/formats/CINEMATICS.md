@@ -705,6 +705,22 @@ Disabled only (never run): 0x05, 0x21, 0x2C and the player's v1 0x32 in 49 strea
   Runtime: a hook on 0x535CC0 saw 22 and 19 start on 3942 at stream frame ~1, filter 20 at ~1215, the player's 23 at the start.
   Test `FxReal.CamcorderStreamEventsStartAndStopTheViewfinder`, `game_cine_effect_events`.
 
+### Loading screen over the opening stream
+
+[O Wine runtime, real time, CineOverlay23; `wmem goto l1_seatop` / `l2_cliffclimb`, the UI clock 0xCDCA34 polled every 20 ms] A chapter's
+loading screen (ScriptLoadScreen, script type 6 "uiloading", 0xA13F4C) stays up, still animating, while the level loads and until its opening
+stream runs. Then 0x5DFBE0 GAMELOOP_Process's deferred block (cinematic playing, fast-load flag 0xE7F208 set by 0x5D330F) clears the flag and
+calls 0x4BDD60 (vt 0x10, the screen's "about to fade out" function), whose colour timeline +0x3B0 runs 0.85 s; the screen is destroyed at its
+end. 030: stream frame 0 at 405.688 s, fade from 406.087, gone 406.939 (stream frame 23); 080: 409.704, 410.120, 410.974 (frame 23). The
+stream stood at frame 0 for the first ~0.4 s, under the opaque screen. Up to 0.72 ours hid it the moment the stream started.
+
+Ours: a loading screen still up over the game when a stream starts (`fadingChapter`, its load just done) is handed to the cutscene
+(`CineView::loadingScreen`), which draws it (`ui::drawLoading`, under the subtitles) fading out linearly over 0.85 s of the frame clock from
+the stream's first frame [I: the curve]; a direct `--chapter` start shows it as the menu's New Game would. Test
+`game_cine_chapter_loading_screen`. [I] 030's "ONE WEEK EARLIER..." (locals 1307, white at the bottom centre over stream frames ~26-145 in
+Wine) is not this screen (gone at frame 23) nor a subtitle; it is likely the chapter title card l1_seatop's start handler (script 5790,
+"Opening Chapter Title Screen...") opens [U: its drawing code]; ours shows that text as a HUD title in play only.
+
 ### Missing environment
 
 `OU_CINE_SCENE_LOG=1` (any value; logging only, nothing drawn changes) names the stage that leaves an environment

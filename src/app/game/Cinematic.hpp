@@ -90,6 +90,10 @@ struct CineView {
     // A stream record's script call (command 0x33, tru.exe 0x5BBFD0 -> 0x799800): event `id` to the script of intro `uid` (World::cinematicStreamEvent;
     // the cinematic_object's events 0 / 1 at the start / release are World's own). Null: none.
     std::function<void(int32_t uid, uint32_t id)> streamEvent;
+    // The chapter's loading screen over a chapter-opening stream (CINEMATICS.md "Loading screen over the opening stream"): called each frame
+    // with the seconds since the stream's first frame (the frame clock: real time, or --render-hz steps); draws it (ui::drawLoading, its image
+    // to `image`, the frame's UI image 1) under the subtitles and returns false once it has faded out. Null: none.
+    std::function<bool(ui::Canvas&, double seconds, render::RgbaImage& image)> loadingScreen;
 };
 
 struct CineResult {
