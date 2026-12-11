@@ -858,6 +858,28 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   std 11/13/16). Not the look's unit: 0x5C7CA0 never reads the unit 0x5D9F90 pushes (no `8(%ebp)` load) and blends the player
   instance's unit at its position, both l5_startsnow's under this stream (Wine values above), as ours. Not the unit's own screen
   filter either: ours without it is no closer (frame 1269 SSIM 0.687 -> 0.683, frame 648 worse).
+- Bedroom fire after 001 (play) [O Wine, O D3D9 capture, O disasm]: tru.exe gets the colour of a material particle to its pixel
+  program unscaled, 0xFF = 1.0: 0x54A510 (the material path of 0x54AEC0 FX_DrawParticleSprites, particle `+0xC0`) unpacks the
+  colour bytes / 255 (0x52AD80) and repacks them x 255 (0x54A567..0x54A618); the vertex programs pass it through (`mov o1, v1`)
+  and the pixel programs read it as is: ShaderLib 652 (the soft fire, materials 6603-6605 / 6691) rgb = texture x colour, alpha =
+  texture alpha x colour alpha x soft fade x c98; lib 17 the same; the distortion libs 21 / 159 / 228 take texture alpha x colour
+  alpha (census of every objectlist particle material: libs 17, 21, 151, 159, 163, 167, 174, 181, 207, 221, 228, 260, 286, 483, 487,
+  629, 652, 655, 658, 758, 1624; none scales the colour by 2 except lib 151's alpha). rendercap10 bedroom (same camera as the Wine
+  shots below): the VB of call 19971575 holds the flame keys C8C8C8 / alpha D7 as vertex colour 0xD7C8C8C8 for soft-sprite draw
+  19974139. Ours drew every non-lit material sprite through the sprite renderer's 0x80 = 1.0 scale, i.e. at twice its colour and
+  at full alpha; `fx::System::build` now halves (rounded) a material sprite's bytes (lit sprites already read theirs as they are).
+  State gap removed first: ours after 001 (`--chapter 0`, no `--no-cinematics`) at tru.exe's camera (45 degrees), 6 / 9 / 12 / 15 s
+  after 001 ends, against Wine `bedroom5` / `bedroom6` (8 shots 3 s apart, 6-15 s after 001). Point-set emitters 2470 ours / 2471
+  tru.exe (`wmem emitters`); flame particles per 92x80 screen cell (alpha x projected px^2, Wine `wmem fxparts` pool dump, with
+  the particle's `+0x1C` scale where `+0x2C & 0x80`) match cell by cell (largest: 5 ours / 6 Wine, 4 / 3), sizes q25/med/q75
+  ours 101/124/142 vs 105/135/174 (flames), 269/306/337 vs 266/305/336 (smoke). Flame pixels (R > 170, R - B > 60) in the arch box
+  x 520-800, y 200-460: Wine 1070-1757 (mean 1378), ours before 877 / 3000 / 4014 / 853 (mean 2186, 1.59x), after 344 / 2011 / 3295
+  / 44 (mean 1424, 1.03x); box luma Wine 23.0-27.3, before 26.5-35.6, after 24.5-31.4 (the spread is the rolling smoke drifting
+  over the arch, which both games show). 9e1e4ba3 (particle birth animations) is not involved: with the clip fallback disabled the
+  same 221 point-set owners live at tick 989, and in the bedroom the fallback runs only for fx_dust_chunk_fall defs 17 / 18 in the
+  chamber rock hall. Test `FxReal.MaterialFlamesReachTheRendererUnscaled` (fails on the old code: alpha 0xFF).
+  Open [U]: ours' floor and walls are brighter than tru.exe here also with `--fx off` (floor luma 18.2 without effects, 20.7 with;
+  Wine 15.3-16.4 with), i.e. the level lighting, not the fire particles.
 
 ### Lara's outfit and carried items (CineProps23)
 
