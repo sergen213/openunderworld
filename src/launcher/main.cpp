@@ -349,6 +349,7 @@ private:
     QDoubleSpinBox* sharpness_;
     QSpinBox *width_, *height_;
     QDoubleSpinBox *fov_, *brightness_;
+    bool fovFollowsPreset_ = true; // config fov unset: fov_ shows the preset's default until the player changes it
     QListWidget *pads_, *backups_;
     QTableWidget* bindings_;
     QDoubleSpinBox* mouseSensitivity_;
@@ -585,7 +586,13 @@ private:
         fov_ = new QDoubleSpinBox;
         fov_->setRange(30, 120);
         fov_->setSuffix("°");
-        fov_->setValue(cfg_.fov);
+        fov_->setToolTip("Vertical field of view of the play camera. Until changed it follows the preset: Original 45° (the "
+                         "original game's), Enhanced 60°");
+        showFov(cfg_.fov, cfg_.graphics.preset);
+        connect(fov_, &QDoubleSpinBox::valueChanged, this, [this] { fovFollowsPreset_ = false; });
+        connect(gfxPreset_, &QComboBox::currentIndexChanged, this, [this] {
+            if (fovFollowsPreset_) showFov({}, s(gfxPreset_->currentData().toString()));
+        });
         vsync_ = new QCheckBox("VSync");
         vsync_->setChecked(cfg_.vsync);
         drm_ = new QLineEdit(q(cfg_.drm));
@@ -1025,7 +1032,7 @@ private:
         cfg_.width = width_->value();
         cfg_.height = height_->value();
         cfg_.fullscreen = fullscreen_->isChecked();
-        cfg_.fov = float(fov_->value());
+        cfg_.fov = fovFollowsPreset_ ? std::nullopt : std::optional(float(fov_->value()));
         cfg_.vsync = vsync_->isChecked();
         cfg_.updatesEnabled = updatesEnabled_->isChecked();
         cfg_.updateChannel = s(channel_->currentText().trimmed());
@@ -1079,6 +1086,13 @@ private:
         cfg_.controls.lookStick = s(lookStick_->currentData().toString());
     }
 
+    // config fov in fov_ without counting as the player's change: unset shows the preset's default and follows it.
+    void showFov(std::optional<float> fov, const std::string& preset) {
+        fovFollowsPreset_ = !fov;
+        const QSignalBlocker quiet(fov_);
+        fov_->setValue(fov.value_or(ou::config::defaultFov(preset)));
+    }
+
     // Shows `disk`'s values in the widgets where they differ from `old` (what the widgets showed).
     void showConfig(const ou::config::Config& disk, const ou::config::Config& old) {
         {
@@ -1105,7 +1119,7 @@ private:
             if (disk.width != old.width) width_->setValue(disk.width);
             if (disk.height != old.height) height_->setValue(disk.height);
             if (disk.fullscreen != old.fullscreen) fullscreen_->setChecked(disk.fullscreen);
-            if (disk.fov != old.fov) fov_->setValue(disk.fov);
+            if (disk.fov != old.fov) showFov(disk.fov, disk.graphics.preset); // an unset one then follows the preset below
             if (disk.vsync != old.vsync) vsync_->setChecked(disk.vsync);
             if (d.preset != o.preset) pick(gfxPreset_, q(d.preset));
             if (d.rt != o.rt) pick(rt_, q(d.rt));

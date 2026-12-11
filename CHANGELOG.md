@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Changed: the Original graphics preset now uses the original game's field of view, 45°, unless you have picked one; Enhanced keeps 60°. The launcher and the in-game FIELD OF VIEW setting show the preset's value and follow a preset switch until you change it; a field of view you picked is kept. Settings saved with exactly 60° (the old default every earlier version wrote) now follow the preset.
 - Fixed: the dark wisps Amanda throws in the Helheim thralls cutscene showed as long dark streaks across the doorway. They are now drawn facing their direction of travel, as in the original, and show as a dark smear under the thralls.
 - Fixed: effects fixed to part of an object now move with that part. Thor's hammer glow in the Helheim gate cutscene sat about 60 units off the hammer head; it now sits on it and turns with it.
 - Fixed: the seated statue on the Xibalba trap-room throne now holds its sceptre, as in the original (it was missing).

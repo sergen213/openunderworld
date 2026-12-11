@@ -88,7 +88,7 @@ build/ou-viewer --frames 5 --screenshot out.ppm   # render N frames, save PPM, e
 | `--game-dir DIR` | install containing `bigfile.000` (read-only access) |
 | `--drm PATH` | bigfile path, e.g. `pc-w\lara.drm` (quote the backslash in the shell) |
 | `--width W --height H` | initial window size in logical pixels (HiDPI scaling applies) |
-| `--fov DEG` | vertical FOV; horizontal FOV follows the aspect ratio (Hor+, ultrawide-safe) |
+| `--fov DEG` | vertical FOV; horizontal FOV follows the aspect ratio (Hor+, ultrawide-safe). Default: the config's, else the preset's (ou-game: Original 45°, Enhanced 60°) |
 | `--frames N` | exit after N frames |
 | `--screenshot FILE` | after the last frame, save the back buffer as binary PPM (implies `--frames 1`) |
 | `--no-vsync` | start with vsync off |

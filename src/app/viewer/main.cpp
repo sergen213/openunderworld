@@ -77,7 +77,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         try {
             auto c = ou::config::load(argv[i + 1]);
             o.gameDir = c.gameDir, o.drm = c.drm, o.renderer = c.renderer, o.width = c.width, o.height = c.height;
-            o.fov = c.fov, o.vsync = c.vsync, o.fullscreen = c.fullscreen, o.graphics = c.graphics;
+            o.fov = c.fov.value_or(ou::config::defaultFov(c.graphics.preset)), o.vsync = c.vsync, o.fullscreen = c.fullscreen, o.graphics = c.graphics;
         } catch (const std::exception& e) {
             std::fprintf(stderr, "--config: %s\n", e.what());
             return false;

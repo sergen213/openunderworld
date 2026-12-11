@@ -113,6 +113,9 @@ struct GraphicsSettings {
 // timeOfDay value, explicit rt without the enhanced preset, frame generation without FSR, brightness outside [0.5, 2.0],
 // sharpness outside [0, 1] or dayLength outside [1, 240].
 GraphicsSettings resolve(const GraphicsConfig& g);
+// Play camera vertical field of view (degrees) when the player has not chosen one: the original preset uses tru.exe's
+// 45 [O] (camera DTP 0x14 +0x64), enhanced 60. Cutscene cameras carry their own FOV.
+inline float defaultFov(std::string_view preset) { return preset == "original" ? 45.0f : 60.0f; }
 // Command-line graphics flags shared by the apps: --preset, --msaa, --shadows/--fxaa/--hdr on|off, --shaders original|generic,
 // --rt, --rt-quality, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
 // --water original|enhanced, --water-detail, --water-color, --ocean fft|procedural,
@@ -168,7 +171,9 @@ struct Config {
     std::string renderer = "auto"; // "auto" (Vulkan, else OpenGL) | "opengl" | "vulkan"
     int width = 1280, height = 720;
     bool fullscreen = false;
-    float fov = 60.0f;
+    // Play camera vertical FOV in degrees; unset = defaultFov(graphics.preset). Written only when set. A saved 60 loads
+    // as unset: configs before the preset default always wrote the old default 60.
+    std::optional<float> fov;
     bool vsync = true;
     bool updatesEnabled = true;
     std::string updateChannel = "stable";

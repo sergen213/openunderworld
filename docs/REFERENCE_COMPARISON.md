@@ -433,7 +433,7 @@ original; BUGS entry), **API difference** (D3D9 against Vulkan / OpenGL mechanic
 | R13 | B, C | Glows / fixed-function sprites after the filters in tru.exe, before them in ours (ours blooms them) | not seen | not seen | defect (order) [I] | RENDER_PIPELINE §13.2 row 10 |
 | R14 | B, C | Edges: tru.exe without MSAA (the capture prefix's `AntiAliasing` 0); ours Enhanced 4x MSAA | same | smoother | intentional enhancement | RENDERING.md "Graphics presets" |
 | R15 | B, C | Ambient occlusion in corners and under Lara | none | CORTAO | intentional enhancement | RENDERING.md "Ambient occlusion" |
-| R16 | B, C | Default field of view: tru.exe 45° vertical, ours 60° unless `--fov` / config | — | — | intentional (configurable; these views were rendered at 45°) | docs/GAMEPLAY.md camera table |
+| R16 | B, C | Default field of view: tru.exe 45° vertical; ours follows the preset unless `--fov` / config set one | 45° | 60° | defect, fixed: Original 45° (was 60°); Enhanced 60° intentional (configurable; these views were rendered at 45°) | docs/GAMEPLAY.md camera table |
 | R17 | B, C | Depth: tru.exe pre-pass + EQUAL into an INTZ depth texture; shadow atlas as D16 depth texture with a NULL colour target; ours one LESS pass into Vulkan / GL depth formats | — | — | API difference | RENDER_PIPELINE §13 "API caveat", §9 "Depth pre-pass" |
 | R18 | B, C | Clear colour: tru.exe per unit ((45, 26, 0), (111, 122, 125)), ours a constant | not seen (nothing undrawn in view) | not seen | API difference | RENDER_PIPELINE §9 "Clear" |
 | R19 | B, C | Brightness gamma: tru.exe a D3D gamma ramp over the whole display, ours a post-pass gamma before the HUD | — | — | API difference | RENDER_PIPELINE §9 "Brightness" (no HUD in these views) |
