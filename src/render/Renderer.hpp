@@ -126,6 +126,20 @@ struct FxBatch {
 // blur(r): the half-resolution scene at mip level r (trilinear, as tru.exe's ceil(r) down/up chain with the fraction
 // blended). M = 3x3 matrix of 256-entry curves: lut row 3k + c, texel x = the curve input channel c's value, RGB = its
 // contributions (rows 0-2 M1, 3-5 M2, 6-8 MF, 9 the DOF curve in R over sat(view depth x dofScale + dofBias)).
+// A screen filter's material quad (effect filter record +0x1C, 0x5469A0 FX_DrawScreenFilter -> 0x546340 FX_DrawFilterSecondEffect ->
+// 0x53EF30 FX_DrawFilterQuad_guess: a full-screen quad through render device vfunc 0x58, after the post filters, over a copy of the
+// frame), alpha-blended (material blend 4). The install's filter materials use three pixel programs (shaders/screen_overlay.glsl):
+//   Texture   (ps 289, e.g. 4204 camcorder icons): rgba = texture;
+//   ScanLines (ps 14, 847): the copy, its R / G / B read at small offsets, blended in by a tiled line texture, + c100.z x line;
+//   Grade     (ps 11, 4211 / 863: Lara's and the cinematics' warm grade, adrenaline): the copy (R / G / B offset, optionally
+//             refracted by a normal map) pushed toward the vertex colour by 2 c101.w (0.5 - |c - 0.5|), alpha 2 texture.a colour.a.
+// colour = the record colour, alpha x the filter's weight (vertex colour, 0x546340); params = MaterialParams c100..c102.
+struct ScreenOverlay {
+    enum class Kind : uint8_t { Texture, ScanLines, Grade } kind = Kind::Texture;
+    uint32_t texture = 0, normal = 0; // texture ids (0: white / flat)
+    float colour[4] = {1, 1, 1, 1};
+    float params[12] = {};
+};
 struct ScreenFilter {
     static constexpr int kLutRows = 10;
     bool colourMatrix = false, dof = false, finishMatrix = false;
@@ -138,6 +152,7 @@ struct ScreenFilter {
     float tintAdd[3] = {0, 0, 0}, tintMix[4] = {0, 0, 0, 0};
     float noiseAlpha = 0, noiseCells = 0, noiseColour[3] = {1, 1, 1}, noiseSeed = 0;
     std::array<uint8_t, 256 * kLutRows * 4> lut{}; // RGBA8, row-major
+    std::vector<ScreenOverlay> overlays; // drawn after the post pass, in filter order (not part of active())
     bool feedback() const { return feedbackAmount > 0 || feedbackKeep < 1; }
     bool active() const {
         return colourMatrix || alphaA > 0 || amountC > 0 || feedback() || noiseAlpha > 0 || tintMix[3] > 0 ||

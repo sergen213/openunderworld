@@ -73,7 +73,7 @@ target_include_directories(ou_render_common PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/
 
 # Enhanced water / splash / underwater-post GLSL shared by GL (runtime compile) and Vulkan (glslc).
 foreach(s water.vert water.tesc water.tese water.frag splash.vert splash_splat.frag splash_screen.vert splash_blur.frag splash_composite.frag
-        underwater.glsl uw_medium.glsl atmosphere.glsl filter.glsl waves.glsl tonemap.glsl ocean.comp fluid.glsl fluid.comp
+        underwater.glsl uw_medium.glsl atmosphere.glsl filter.glsl screen_overlay.glsl waves.glsl tonemap.glsl ocean.comp fluid.glsl fluid.comp
         water_surface.glsl water_field.comp uw_particles.glsl uw_light.glsl uw_snow.vert uw_snow.frag uw_bubble.vert uw_bubble.frag
         uw_shafts.frag uw_shafts_blur.frag uw_water.frag uw_caustics.vert uw_caustics.frag uw_bloom.frag uw_grade.frag
         sky.vert sky.frag snow_mask.comp)
@@ -114,13 +114,14 @@ set(OU_VK_SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/vk_shaders)
 file(MAKE_DIRECTORY ${OU_VK_SPV_DIR})
 set(OU_VK_SPV)
 foreach(s scene.vert scene.frag text.vert text.frag line.vert line.frag shadow.vert shadow.frag post.vert post.frag
-        prepass.vert prepass.frag fsr_mask.vert fsr_mask.frag fsr_camera.frag fsr_fx.frag fsr_splash.frag)
+        prepass.vert prepass.frag fsr_mask.vert fsr_mask.frag fsr_camera.frag fsr_fx.frag fsr_splash.frag screen_overlay.frag)
   set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/${s})
   add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
                      COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
                      DEPENDS ${src} ${OU_SUN_GLSL_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/underwater.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/atmosphere.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/filter.glsl
+                             ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/screen_overlay.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/tonemap.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/uw_medium.glsl
                              ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/waves.glsl VERBATIM)

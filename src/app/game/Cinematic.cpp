@@ -807,7 +807,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             }, ownSpan, v.fog ? &fogSum : nullptr, dofSpan);
         } else
             fx::System().screenFilter(pose.position, pose.position, filter, nullptr, {}, ownSpan, nullptr, dofSpan);
-        render::ScreenFilter* screenFilter = filter.active() ? &filter : nullptr;
+        render::ScreenFilter* screenFilter = filter.active() || !filter.overlays.empty() ? &filter : nullptr;
 
         ui::Canvas canvas(w, hgt, v.art);
         drawSubtitles(canvas, ticker);
@@ -909,12 +909,19 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             for (int k = 0; k < 3; ++k) fog.color[k] *= v.fogTint[k];
             fo.fog = &fog;
         }
-        if (frameDump) // the frame's clocks, water, upscaler, near plane and screen filter bloom (tests game_cine_water_clock, game_cine_frame_settings)
+        if (frameDump) { // the frame's clocks, water, upscaler, near plane, screen filter bloom and material quads (tests game_cine_water_clock,
+                         // game_cine_frame_settings, game_cine_screen_overlays)
+            nlohmann::json overlays = nlohmann::json::array();
+            if (fo.screenFilter)
+                for (const auto& o : fo.screenFilter->overlays)
+                    overlays.push_back({{"kind", int(o.kind)}, {"texture", o.texture}, {"alpha", o.colour[3]}});
             frameDump->record(player, dumpActors, hgt > 0 ? float(w) / float(hgt) : 1.0f, sentEventIds,
                               {{"render_clock", fo.time}, {"water_clock", fo.oceanTime}, {"water_volumes", fo.waterVolumes.size()},
                                {"water_quality", fo.water == render::WaterQuality::Enhanced ? "enhanced" : "original"},
                                {"upscaler", fo.upscaler == render::Upscaler::Fsr ? "fsr" : "off"}, {"camera_near", cam.nearZ},
-                               {"screen_filter_bloom", fo.screenFilter ? fo.screenFilter->amountC : 0.0f}});
+                               {"screen_filter_bloom", fo.screenFilter ? fo.screenFilter->amountC : 0.0f},
+                               {"screen_overlays", std::move(overlays)}});
+        }
         sentEventIds.clear();
         lap(4);
         v.renderer.drawFrame(cam, {w, hgt}, fo);

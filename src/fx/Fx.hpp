@@ -258,6 +258,17 @@ std::shared_ptr<const FilterResource> loadFilterResource(const cdc::Drm& drm, ui
 
 // Class 5 screen filter (GenericFXObject +0x34 screenFilterCount / +0x38 screenFilters, 0x28 bytes; command 0xB, creator tru.exe 0x535CC0 FX_StartScreenFilter, per-frame
 // weight 0x5469A0 FX_DrawScreenFilter). Times in 30 Hz frames.
+// The material a screen filter draws as a full-screen quad (record +0x1C, render::ScreenOverlay), reduced to its pixel program's kind
+// (by the material's samplers: no back-buffer copy = Texture; a copy with a normal map = Grade, without = ScanLines), its first colour
+// texture, its normal map and MaterialParams c100..c102.
+struct FilterMaterial {
+    uint32_t id = 0;
+    render::ScreenOverlay::Kind kind = render::ScreenOverlay::Kind::Texture;
+    uint32_t texture = 0, normal = 0;
+    float params[12] = {};
+};
+std::optional<FilterMaterial> filterMaterial(const cdc::Drm& drm, uint32_t id); // nullopt: no such material section
+
 struct FilterDef {
     bool birth = false;              // +0x01 & 1
     int16_t fadeIn = 0;              // +0x02
@@ -268,7 +279,8 @@ struct FilterDef {
     float radius = 0;                // +0x10: weight x (1 - d^2 / r^2), 0 = everywhere
     float playerMix = 0;             // +0x12 / 4096: d measured from mix(camera, player, playerMix) to the owner
     float screen = 0;                // +0x18 screen-centre term (sun glares) [not drawn]
-    uint32_t other = 0;              // +0x1C second effect (0x546340 FX_DrawFilterSecondEffect) [not drawn]
+    uint32_t other = 0;              // +0x1C material drawn as a full-screen quad (0x546340 FX_DrawFilterSecondEffect); no tint when set
+    std::shared_ptr<const FilterMaterial> material; // `other` resolved in the object's DRM (null: none / not there)
     std::shared_ptr<const FilterResource> resource; // +0x14 resourceId DTP id
 };
 
@@ -471,6 +483,7 @@ public:
     // ahead of the running filters; only the first five non-zero weights of the frame count (0x52C480 ScreenFilter_QueueResource).
     // `fog`: also sums the queued running filters' fog blocks (not the extras') into it.
     // `direct`: resources the device takes outside that queue (0x4547D0 Cinematic_ApplyDofFilter's DOF filter).
+    // Filters with a material (record +0x1C) add a quad to out.overlays at their weight without the intensity (0x546340), queue cap or not.
     void screenFilter(const glm::vec3& camera, const glm::vec3& player, render::ScreenFilter& out,
                       const glm::mat4* viewProj = nullptr, const std::function<bool(const glm::vec3&)>& visible = {},
                       std::span<const std::pair<const FilterResource*, float>> extra = {}, FogSum* fog = nullptr,

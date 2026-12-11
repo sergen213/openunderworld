@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: screen effects that draw a picture over the whole screen now show, as in the original: the camcorder viewfinder (REC / battery icons, scan lines and colour fringes) and the warm colour grade of cutscenes and of adrenaline mode. The grade was drawn as a flat added colour before, and the viewfinder not at all.
 - Fixed: cutscenes draw the screen glow and haze of running effects (the fires burning in the manor hall cutscene, rain flashes), as play and the original do. At most five such screen filters count per frame, as in the original; next to many fires the glow is weaker than before and no longer washes out.
 - Fixed: cutscenes draw the level's own screen filter (its soft glow and colour grading) as play does and as the original does in cutscenes. Cutscenes kept only its haze, so the same view looked darker and flatter in a cutscene than in play (the cliffs in the Thailand yacht cutscene).
 - Fixed: the hair, dresses and rags of the other characters in cutscenes (Amanda's hair, Natla's cloth, the doppelganger's ponytail) now move as in the original. They run the original game's own cloth solver instead of the one Lara's hair uses in play, so they hang, swing and settle after a cut as the original does: measured against the original under Wine, each hair bone rests within a tenth of a unit of where the original keeps it (before: up to 25 units off). Lara's hair is unchanged.

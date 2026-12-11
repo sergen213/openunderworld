@@ -281,6 +281,20 @@ weight × value (tables + round(t × w), saturating) and is topped up with the i
 | +0x2F60 | PCNoiseEffect (sum 0x51B110 PCNoiseEffect_Accumulate, draw 0x51B1D0 cdc::PCNoiseEffect::EffectDrawable::EffectDrawable) | `+0` colour, `+4` alpha (<= 255), `+8` cells (<= 255), `+0xC` [U], `+0x10` enable | 10 x 8 quads of a noise texture at random offsets, alpha-blended; ours: hash noise |
 | +0x2FA4 | view fog (0x512D60 ViewFog_AddFogBlock, always, also with fullscreen effects off) | `+0` enable, `+4` colour R, G, B, `+8` near, `+0xC` fogFar far, `+0x10` curve (256), `+0x110` heightFogNear/`+0x114` heightFogFar/`+0x118` heightFogCurve height fog near / far / curve | the frame's fog for TRU's shaders (`fx::FogSum`, RENDERING.md "After geometry"); height fog unused |
 
+Material quads [O static: 0x5469A0, 0x546340, 0x53EF30, the materials' pixel programs; Wine: fx_cinematics 22 / 19 over 080]: a filter
+record with a material (`+0x1C`) is never a tint (0x5469A0 draws the tint quad only when `+0x34` resource and `+0x4C` material are both 0);
+with a non-zero weight (fade × distance × screen term, without the intensity) 0x546340 FX_DrawFilterSecondEffect draws the material as a
+full-screen quad (0x53EF30, vertices 0x8A3730: screen (0, 0) has uv (0, 1); vertex colour = record colour, alpha × weight; render device
+vfunc 0x58 flags 0x10010040), alpha-blended after the post filters over a copy of the frame, then queues the resource if there is one.
+The install has 35 such records (fx_cinematics 24, every Lara outfit's filter 8, adrenaline_tracker 1) with three pixel programs:
+4204 (ps 289) the camcorder icon sheet (texture 945), 847 (ps 14) scan lines with colour fringes over the copy (texture 158 tiled
+6 × 6), 4211 / 863 (ps 11) a grade of the copy toward 2 × the vertex colour with R / G / B read at small offsets (863: refracted by
+normal map 157, no pull to the colour); formulas in `src/render/shaders/screen_overlay.glsl`. Ours: `fx::FilterDef::material`
+(`fx::filterMaterial`: kind by the material's samplers) → `render::ScreenFilter::overlays` → both backends draw them after the post
+pass in filter order, copying the frame before each one that reads it [I: the 080 trace shows one copy before the quads], alpha ×
+(1 − the screen fade) [I]; MaterialOpacity c98 = 1 [I]. `fx::System` also starts material filters that have neither a resource nor a
+tint colour (0x535CC0 FX_StartScreenFilter refuses neither).
+
 0x52C480 ScreenFilter_QueueResource keeps only the first five non-zero weights of a frame (count 0xAE4D74, entries 0xADB694, flushed by 0x52C4C0
 ScreenFilter_FlushQueued after FX_DrawEffects): the unit's own filters come first (0x5C78A0), then the running effects' in start order [I];
 the cinematic DOF filter (0x4547D0) goes to the device outside the queue.
