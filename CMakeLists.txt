@@ -879,6 +879,23 @@ if(OU_BUILD_TESTS)
     r=$(python3 "$compare" pair "$out/cine-100.ppm" "$out/play.ppm" | head -n 1); rm -rf "$out"; echo "080 frame 100 vs play: $r"
     echo "$r" | awk '{ exit !($3 >= 0.99 && $5 <= 1.0) }']=] $<TARGET_FILE:ou-game> ${CMAKE_CURRENT_SOURCE_DIR}/tools/cine-compare.py)
   set_tests_properties(game_cine_play_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # l1_ship_natla_room in play at tru.exe's own camera (Wine scene-projection record: 45 deg vertical FOV, near 16; tru.exe's goto
+  # frame = ours + (-81.2, 2462.2, -13834.4)). Its unit filter has a Finish without curves (amount 1.5), which tru.exe draws with
+  # its no-curves pixel shader (c * c.a * a, .shad record at file 0x4C329C): Wine walls / ceiling luma 29.2 / 37.4 at 1280 x 720
+  # (bloom zeroed in tru.exe: 19.3 / 25.2). Ours at 320 x 180: 30.2 / 39.4; with the curves shader's extra `+ c` (up to 0.71):
+  # 44.5 / 57.3. 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
+  add_test(NAME game_natla_bloom COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 \
+      --height 180 --level 'pc-w\l1_ship_natla_room.drm' --spawn -559.9,-2824.3,182.0,36.62 --no-movies --frames 30 \
+      --camera -1562.0,-3583.9,649.9,-763.6,-2981.8,645.6,0.0035,0.0026,1.0,45,16 --screenshot "$out/play.ppm" > "$out/play.log" 2>&1 &&
+      [ -f "$out/play.ppm" ] || { tail -n 10 "$out/play.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+a = n.asarray(Image.open(sys.argv[1]).convert("L"), float); wall, ceil = a[62:82, 175:300].mean(), a[5:30, 125:225].mean()
+print("natla room walls %.1f ceiling %.1f (Wine 29.2 / 37.4)" % (wall, ceil)); sys.exit(not (25 <= wall <= 35 and 32 <= ceil <= 44))' "$out/play.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_natla_bloom PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped
   # device-local block) and FSR found no memory type (ffx ou patch 8). OU_LAVAPIPE_ICD = its ICD json; 77 = no lavapipe.
