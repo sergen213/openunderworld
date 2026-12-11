@@ -1690,3 +1690,37 @@ TEST(FxReal, SeabirdCarrierSpawnsGulls) {
     EXPECT_GE(s.particleCount(), 4u);
     EXPECT_TRUE(std::any_of(b.begin(), b.end(), [](const render::FxBatch& x) { return x.textureId != 159; }));
 }
+
+// ---- CineEnvironment23: material particle colour scale ----
+// A material particle's pixel program reads the particle colour unscaled, 0xFF = 1.0 (0x54A510 -> 0x52AD80, rendercap10 bedroom
+// VB of call 19971575: flame keys C8C8C8 / alpha D7 reach soft-sprite draw 19974139 as 0xD7C8C8C8; ShaderLib 652 takes texture x
+// colour). The sprite renderer reads bytes with 0x80 = 1.0, so the hall's soft pillar flames (keys FFFFFF, alpha FF -> E1 -> C8)
+// reach it at most 0x80 per channel; before, they drew at twice their colour and at full alpha.
+TEST(FxReal, MaterialFlamesReachTheRendererUnscaled) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_bedroom_hall.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.id == 50099; });
+    ASSERT_NE(it, sets.end());
+    fx::System s;
+    ASSERT_GT(s.startPointSet(*it, glm::translate(glm::mat4(1), glm::vec3(449.2f, 49.5f, 23.9f)), 1), 0);
+    render::Camera cam;
+    cam.position = {-8600, -9000, 2300};
+    for (int t = 0; t < 120; ++t) s.tick(cam.position);
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    uint32_t brightest = 0, mostOpaque = 0, soft = 0;
+    for (const auto& batch : b) {
+        if (batch.softScale <= 0) continue; // the soft fire material (ShaderLib 652)
+        for (uint32_t i = batch.first; i < batch.first + batch.count; ++i, ++soft) {
+            for (int c = 0; c < 3; ++c) brightest = std::max(brightest, (v[i].rgba >> (8 * c)) & 0xFFu);
+            mostOpaque = std::max(mostOpaque, v[i].rgba >> 24);
+        }
+    }
+    ASSERT_GT(soft, 0u);
+    EXPECT_EQ(brightest, 0x80u);   // FFFFFF keys -> 1.0 in the renderer's scale
+    EXPECT_LE(mostOpaque, 0x80u);  // key alphas FF / E1 / C8 at most 1.0
+    EXPECT_GT(mostOpaque, 0x60u);
+}

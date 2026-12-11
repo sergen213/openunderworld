@@ -91,6 +91,20 @@ bool readsLightColours(const cdc::Drm& drm, uint32_t lib) {
     return false;
 }
 
+// A material particle's pixel program gets the particle colour as its vertex colour unscaled, 0xFF = 1.0 [O]: 0x54A510 (the
+// material sprite draw 0x54AEC0 FX_DrawParticleSprites calls for a particle with a material, +0xC0) unpacks the colour bytes / 255
+// (0x52AD80) and repacks them x 255 into the D3DCOLOR (0x54A567..0x54A618); the vertex programs pass it through and the pixel
+// programs read it as is (ShaderLib 652 soft fire: rgb = texture x colour, alpha = texture alpha x colour alpha x soft fade x c98;
+// lib 17 likewise; the distortion libs 21 / 159 / 228 take texture alpha x colour alpha). rendercap10 bedroom, VB of D3D9 call
+// 19971575: the flame keys C8C8C8 / alpha D7 reach the soft-sprite draw 19974139 as vertex colour 0xD7C8C8C8. The sprite renderer
+// reads colour bytes with 0x80 = 1.0 (render::FxVertex), so a material sprite's bytes are halved, rounded; lit sprites read their
+// bytes as they are (render::FxBatch::lit). Before, the prologue flames drew at twice their colour and at full alpha.
+uint32_t materialSpriteColour(uint32_t rgba) {
+    uint32_t out = 0;
+    for (int c = 0; c < 4; ++c) out |= ((((rgba >> (8 * c)) & 0xFFu) + 1u) >> 1) << (8 * c);
+    return out;
+}
+
 ParticleMaterial particleMaterial(const cdc::Drm& drm, uint32_t id) {
     ParticleMaterial pm;
     pm.id = id;
@@ -1413,6 +1427,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         };
         if (!d.materials.empty()) { // material path: the material's blend, texture and screen reads; atlas UVs as below
             sp.mat = &d.materials[d.materials.size() > 1 ? frameOf(d.materials.size()) : 0], sp.lights = d.lights;
+            if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
             sp.tex = sp.mat->texture;
             sp.blend = uint8_t(sp.mat->distort || !sp.mat->additive ? Blend::Alpha : Blend::Additive);
         }

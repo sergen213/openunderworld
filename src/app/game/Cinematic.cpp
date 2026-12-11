@@ -669,6 +669,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // OU_CINE_SKIP_AT=FRAME (captures): at that stream frame Crouch/Roll, 15 frames (0.5 s) later Jump, through the keys' skip input.
     const int skipAt = std::getenv("OU_CINE_SKIP_AT") ? std::atoi(std::getenv("OU_CINE_SKIP_AT")) : -1;
     int scriptedSkip = 0;
+    bool replaced = false; // World::cinematicReplaced: a script started another stream; tru.exe's open stops this one within the update (0x58A7E8)
     const auto bound = [&](game::Controls::Action a, const SDL_Event& e) {
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat) return false;
         const auto ref = platform::pressedBy(e);
@@ -725,8 +726,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         const bool more = player.seek(t * cine::kFps);
         if (v.tickWorld && step > 0) { // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
-            for (worldTime += step; worldTime >= 1.0 / 60.0; worldTime -= 1.0 / 60.0) v.tickWorld();
+            for (worldTime += step; worldTime >= 1.0 / 60.0 && !v.world.cinematicReplaced(); worldTime -= 1.0 / 60.0) v.tickWorld();
             syncHiddenObjects();
+            if (v.world.cinematicReplaced()) { replaced = true; break; } // nothing of this frame runs (its stream events, the draw)
         }
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
         ticker.advance(step * cine::kFps);
@@ -1052,8 +1054,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (!more && !inspect.drivesStreamTime()) running = false; // the inspector holds the last frame
     }
-    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records.
-    runStreamEvents(0, streamFxFrame, FLT_MAX, true);
+    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records. A stopped one
+    // gets none of its later script calls [O Wine: 340_hel_endgame stopped at frame 1350 never sends its frame-1355 event 23].
+    if (!replaced) runStreamEvents(0, streamFxFrame, FLT_MAX, true);
     runStreamEvents(2, 0, 0);
     if (frameDump) { // shortcut: one file per run, the last cutscene played wins; add the stream name to the path if several are wanted
         try {
@@ -1071,7 +1074,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (paused) v.mixer->setWorldPaused(false); // closed while paused
     }
     std::fprintf(stderr, "ou-game: cinematic %s: %d frames to frame %d%s\n", name.c_str(), r.frames, player.frame(),
-                 r.skipped ? " (skipped)" : r.quit ? " (closed)" : "");
+                 r.skipped ? " (skipped)" : r.quit ? " (closed)" : replaced ? " (stopped for another stream)" : "");
     return r;
 }
 

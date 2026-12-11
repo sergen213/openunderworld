@@ -875,10 +875,14 @@ void World::beginCinematic(const std::string& stream) {
 }
 
 void World::checkLevelEnd() {
-    if (playingCinematic_) { // a tick under a playing stream (tickWhileCinematicPlays): its cinematics wait for that stream's end
-        // [I: tru.exe stops the playing stream for a new one, 0x58A7F0 "!! STOPPING old cinematic %s to play %s"; no retail script was seen to]
+    if (playingCinematic_) { // a tick under a playing stream (tickWhileCinematicPlays): its cinematics play after that stream's end
+        // One with a stream stops the playing stream first (cinematicReplaced: tru.exe's open 0x58A7B0 -> 0x58A7E8 Stop; Wine 340_hel_endgame -> 320_hel_boss
+        // -> 342_hel_endgame, CINEMATICS.md "Missing environment"); the player ends it and the loop below plays the deferred one.
         for (const auto& e : script_.events())
-            if (e.kind == script::EventKind::Activate && cinematicEnds_.contains(e.target)) deferredCinematics_.push_back(e.target);
+            if (e.kind == script::EventKind::Activate && cinematicEnds_.contains(e.target)) {
+                deferredCinematics_.push_back(e.target);
+                if (streamStartedByWorld_ && e.target != playingCinematic_ && !cinematicEnds_.at(e.target).stream.empty()) cinematicReplaced_ = true;
+            }
         return;
     }
     std::vector<int32_t> targets; // copy: the cinematic events' handlers add events
@@ -893,9 +897,14 @@ void World::checkLevelEnd() {
         const auto next = nextChapter(chapter, end->second.chapters);
         const std::string stream = end->second.stream;
         script_.cinematicEvent(target, 0);
-        cinematicSkipRequested_ = false;
-        if (!stream.empty() && onCinematic) playingCinematic_ = target, onCinematic(stream, next.has_value()), playingCinematic_ = 0;
-        // The end, natural or skipped (tru.exe: 0x57FFE0 MultiplexStream_ReleaseCinematic -> 0x456FA0 -> 0x455D90 placement, then event 1, one frame).
+        cinematicSkipRequested_ = cinematicReplaced_ = false;
+        if (!stream.empty() && onCinematic) {
+            playingCinematic_ = target, streamStartedByWorld_ = true;
+            onCinematic(stream, next.has_value());
+            playingCinematic_ = 0, streamStartedByWorld_ = cinematicReplaced_ = false;
+        }
+        // The end, natural, skipped or stopped for another stream (tru.exe: 0x57FFE0 MultiplexStream_ReleaseCinematic -> 0x456FA0 -> 0x455D90 placement, then
+        // event 1, one frame; a stop releases through the same 0x57FFE0, called from 0x585A37 in MultiplexStreamImpl::Stop [O Wine hook]).
         if (!stream.empty() && !next) placeAfterCinematic(stream);
         script_.cinematicEvent(target, 1);
         for (const int32_t bike : script_.takeMounts()) mountBike(bike);
