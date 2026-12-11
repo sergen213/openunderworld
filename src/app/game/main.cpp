@@ -1892,6 +1892,23 @@ struct EffectsView {
         }
     }
     ou::render::Underwater underwater;
+    // tru.exe's interior light shafts (0x6D9660 UnderwaterRays_DrawInterior): every loaded unit's records, those of +0xB9 only in their own unit
+    std::vector<ou::render::PlacedInteriorRays> shaftRecords; // candidates (reused)
+    void interiorShafts(const glm::vec3& eye, const ou::game::World& w, ou::render::Underwater& out) {
+        shaftRecords.clear();
+        for (const auto& lu : w.units())
+            for (const auto& r : unitEntry(lu.data).env.interiorRays)
+                if (!r.ownUnitOnly || lu.data.name == w.currentUnit().data.name) shaftRecords.push_back({&r, lu.offset});
+        ou::render::selectInteriorShafts(shaftRecords, eye, out);
+    }
+    // A cinematic's frame (no water(): the camera is not Lara's): the shafts only, above water as in play
+    ou::render::Underwater cineUnderwater;
+    void cineShafts(const ou::render::Camera& cam, const ou::game::World& w, ou::render::FrameOptions& fo) {
+        cineUnderwater = {};
+        if (fo.underwater || ou::render::cameraUnderwater(cam, fo.waterVolumes)) return;
+        interiorShafts(cam.position, w, cineUnderwater);
+        if (cineUnderwater.shaftCount > 0) fo.underwater = &cineUnderwater;
+    }
     ou::render::UnderwaterRays rays; // the camera unit's light rays (tru.exe 0x6D8C20 Water_DrawUnderwaterPass), reset on a unit change
     std::string raysUnit;
     bool submerged = false;
@@ -2007,6 +2024,7 @@ struct EffectsView {
                     underwater.rayWeight = rays.draw(cam, aspect, v.waves, underwater.rays) ? underwater.light[3] : 0.0f;
                     break;
                 }
+        if (!under) interiorShafts(eye, w, underwater); // 0x6D9DA0 Underwater_UpdateState -> 0x6D9660 UnderwaterRays_DrawInterior: only above water
         fo.underwater = &underwater; // the colours tint Enhanced water from above too; strength 0 = no pass, no fog
         finishFog(fo, nullptr);
         if (lists && library && unit.drm && under != submerged) {
@@ -3808,6 +3826,7 @@ int main(int argc, char** argv) {
             const double dt = *lastWeatherSeconds < 0 ? 0.0 : std::max(0.0, waveSeconds - *lastWeatherSeconds);
             *lastWeatherSeconds = waveSeconds;
             fillWeatherState(fo, cam, waveSeconds, float(ph), dt, false);
+            effects.cineShafts(cam, *world, fo);
         };
         if (opt.replayInput.empty()) { // a replay's input is the main loop's; the stream plays to its end
             v.controls = &opt.controls;

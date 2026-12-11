@@ -17,6 +17,9 @@ layout(binding = 4) uniform Water {
     vec4 optics[3];    // Enhanced water colour (render::waterOptics; water.frag ouWaterLook): all 0 = the unit's own
     vec4 ocean[2];     // the FFT ocean (caustics: shaders/waves.glsl ouOcean*)
     vec4 medium;       // the medium's light (render::Underwater::light; uw_medium.glsl agSkyK / agSunK)
+    vec4 shafts[24];   // tru.exe's interior light shafts (render::Underwater::shafts; ouInteriorShafts), 6 per shaft
+    uvec4 shaftMask[32];
+    vec4 shaftTint;    // rgb tint, w shaft count
 } w;
 #ifdef VULKAN
 layout(set = 1, binding = 1) uniform sampler2D uDepth;
@@ -215,6 +218,63 @@ vec4 agRaysBlur(ivec2 p) {
             acc += r.rgb * wk, ws += wk;
         }
     return vec4(acc / ws, c.a);
+}
+// tru.exe's interior light shafts (0x6D9660 UnderwaterRays_DrawInterior; render::Underwater::shafts): each masked cell of a
+// shaft's grid is a column (0x6D83C0) from the window rectangle (size xy at the origin) toward the far one (size zw),
+// of its own random length lengthBase + r (length - lengthBase), drawn additively and depth-tested (VS lib 624 slot 32,
+// PS lib 623: colour c136.w toward the fog colour, alpha linear from the window to the column's end, negative =
+// nothing) into a half-size 8-bit target, blurred (5381) and added x the tint (6502: c100.x x the +0xC4 colour) before
+// the screen filters. Ours walks the view ray to the scene depth inside each shaft: every grid line it crosses into a
+// masked cell is a column it enters, weighted by the alpha there averaged over the random lengths [I: the grid spread
+// at the mean length; the fog linear; the counted crossings stand in for the blur].
+float ouShaftAlpha(float d, float a0, float a1, float lmax, float lbase) { // E over r in [0, 1] of max(a0 - (a0 - a1) d / L(r), 0), d <= L(r)
+    float k = a0 - a1, a = lmax - lbase;
+    if (a0 <= 0.0 || d < 0.0) return 0.0;
+    float need = d * max(1.0, k / a0); // the column must reach d with alpha left
+    if (a < 1.0) return need <= lbase ? a0 - k * d / lbase : 0.0;
+    float r0 = clamp((need - lbase) / a, 0.0, 1.0);
+    return max(a0 * (1.0 - r0) - k * d / a * log(lmax / (r0 * a + lbase)), 0.0);
+}
+vec3 ouInteriorShafts(vec3 c, vec2 uv) {
+    int n = int(w.shaftTint.w);
+    if (n <= 0) return c;
+    vec3 e = w.eye.xyz, r = ouWorld(uv, texture(uDepth, uv).r, w.invViewProj) - e;
+    float rl = length(r), fogSpan = max(w.fogRange.y - w.fogRange.x, 1.0);
+    vec3 sum = vec3(0.0);
+    for (int b = 0; b < n; ++b) {
+        vec4 b0 = w.shafts[6 * b], b1 = w.shafts[6 * b + 1], b2 = w.shafts[6 * b + 2], b3 = w.shafts[6 * b + 3], b4 = w.shafts[6 * b + 4];
+        float lbase = w.shafts[6 * b + 5].x, lmean = 0.5 * (b0.w + lbase);
+        vec3 o = e - b0.xyz;
+        vec3 lo = vec3(dot(o, b1.xyz), dot(o, b2.xyz), dot(o, b3.xyz)), ld = vec3(dot(r, b1.xyz), dot(r, b2.xyz), dot(r, b3.xyz));
+        vec3 hi = vec3(0.5 * max(b1.w, b3.w), 0.5 * max(b2.w, b4.x), b0.w), mn = vec3(-hi.xy, 0.0);
+        vec3 inv = 1.0 / mix(ld, vec3(1e-9), lessThan(abs(ld), vec3(1e-9)));
+        vec3 t0 = (mn - lo) * inv, t1 = (hi - lo) * inv;
+        vec3 ta = min(t0, t1), tb = max(t0, t1);
+        float tn = max(max(ta.x, ta.y), max(ta.z, 0.0)), tf = min(min(tb.x, tb.y), min(tb.z, 1.0));
+        if (tn >= tf) continue;
+        float g = b4.w;
+        vec2 prev = vec2(0.0);
+        const int kSteps = 48;
+        for (int k = 0; k <= kSteps; ++k) {
+            float t = mix(tn, tf, float(k) / float(kSteps));
+            vec3 p = lo + ld * t;
+            vec2 q = p.xy / (0.5 * mix(vec2(b1.w, b2.w), vec2(b3.w, b4.x), clamp(p.z / lmean, 0.0, 1.0))); // the grid's [-1, 1]
+            if (k > 0) {
+                vec2 m = 0.5 * (q + prev);
+                ivec2 cell = ivec2(floor((m + 1.0) * 0.5 * g));
+                if (all(greaterThanEqual(cell, ivec2(0))) && all(lessThan(cell, ivec2(int(g))))) {
+                    uint i = uint(cell.y * int(g) + cell.x), word = i >> 5u;
+                    if ((w.shaftMask[8 * b + int(word >> 2u)][word & 3u] & (1u << (i & 31u))) != 0u) {
+                        float a = ouShaftAlpha(p.z, b4.y, b4.z, b0.w, lbase);
+                        vec3 col = mix(vec3(1.0), w.fogColor.rgb, clamp((t * rl - w.fogRange.x) / fogSpan, 0.0, 1.0));
+                        sum += (abs(q.x - prev.x) + abs(q.y - prev.y)) * 0.5 * g * a * col;
+                    }
+                }
+            }
+            prev = q;
+        }
+    }
+    return c + clamp(sum, 0.0, 1.0) * w.shaftTint.rgb;
 }
 vec3 ouUnderwater(vec3 c, vec2 uv) {
     // the water pass relights and fogs the scene (Enhanced: ouUwFog), then tru.exe's rays add light (0x6D8C20 order;

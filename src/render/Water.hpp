@@ -10,6 +10,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -73,8 +74,24 @@ struct WaterBlock {
     // gravity height RMS (m); [1] xyz the cascades' tiles (world units), w whitecap strength.
     glm::vec4 ocean[2];
     glm::vec4 medium; // Underwater::light: the under-water medium's sky light rgb, sun w (1 = its daylight)
+    // Underwater::shafts (ouInteriorShafts), 6 per shaft: (origin, length), (x axis, window width x), (y axis, window
+    // width y), (shaft axis, far width x), (far width y, alpha at the window, alpha at the far end, grid), (lengthBase).
+    glm::vec4 shafts[6 * Underwater::kMaxShafts];
+    glm::uvec4 shaftMask[8 * Underwater::kMaxShafts]; // Shaft::mask, 8 per shaft
+    glm::vec4 shaftTint;                              // rgb Underwater::shaftTint, w the shaft count
 };
-static_assert(sizeof(WaterBlock) == 2 * 64 + 9 * 16 + 28 * 16 + 9 * 16 + ScreenFilter::kLutRows * 1024 + 4 * 16 + 157 * 16 + 64 + 3 * 16 + 2 * 16 + 16);
+static_assert(sizeof(WaterBlock) == 2 * 64 + 9 * 16 + 28 * 16 + 9 * 16 + ScreenFilter::kLutRows * 1024 + 4 * 16 + 157 * 16 + 64 + 3 * 16 + 2 * 16 + 16 +
+                                        Underwater::kMaxShafts * (6 + 8) * 16 + 16);
+static_assert(sizeof(WaterBlock) <= 16384); // Vulkan's guaranteed maxUniformBufferRange
+
+// tru.exe 0x6D9660 UnderwaterRays_DrawInterior's record choice: every loaded unit's interior shaft record (frame: its unit's,
+// moved by `offset`) whose bounds (0x6D7030 UnderwaterRays_ComputeLightBoxBounds, 0x6D8190 UnderwaterRays_IsCameraInsideBox) hold the eye and
+// whose distance fade (+0xBC / +0xC0) leaves light, nearest first, into out.shafts / shaftCount / shaftTint.
+struct PlacedInteriorRays {
+    const scene::Environment::InteriorRays* rays = nullptr;
+    glm::vec3 offset{0};
+};
+void selectInteriorShafts(std::span<const PlacedInteriorRays> records, const glm::vec3& eye, Underwater& out);
 inline constexpr int kWaterDebugViews = 7; // 0 off, 1 normals, 2 water depth, 3 reflection hits, 4 sun glint, 5 fresnel, 6 wave field
 
 // Enhanced water colour (docs/RENDERING.md "Water colour"). NeuralSpecOcean's bio-optical palettes (MIT, Sheng Choi;

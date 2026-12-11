@@ -9,6 +9,7 @@
 #include "render/RenderCommon.hpp"
 
 #include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -259,6 +260,18 @@ WaterBlock waterBlock(const Camera& camera, Viewport vp, const glm::mat4& viewPr
             std::memcpy(w.rays, u->rays.data(), u->rays.size());
         }
         w.medium = {u->light[0], u->light[1], u->light[2], u->light[3]};
+        for (int i = 0; i < u->shaftCount && i < Underwater::kMaxShafts; ++i) {
+            const auto& s = u->shafts[size_t(i)];
+            glm::vec4* b = &w.shafts[6 * i];
+            b[0] = {s.origin[0], s.origin[1], s.origin[2], s.length};
+            b[1] = {s.axes[0][0], s.axes[0][1], s.axes[0][2], s.size[0]};
+            b[2] = {s.axes[1][0], s.axes[1][1], s.axes[1][2], s.size[1]};
+            b[3] = {s.axes[2][0], s.axes[2][1], s.axes[2][2], s.size[2]};
+            b[4] = {s.size[3], s.alpha[0], s.alpha[1], float(s.grid)};
+            b[5] = {s.lengthBase, 0, 0, 0};
+            std::memcpy(&w.shaftMask[8 * i], s.mask.data(), sizeof s.mask);
+        }
+        if (u->shaftCount > 0) w.shaftTint = {u->shaftTint[0], u->shaftTint[1], u->shaftTint[2], float(u->shaftCount)};
     }
     if (const ScreenFilter* f = options.screenFilter; f && f->active()) {
         w.filter[0] = {f->alphaA, f->blurA, f->dof ? 1.0f : 0.0f, f->colourMatrix ? 1.0f : 0.0f};
@@ -351,6 +364,52 @@ float rayRandom(uint32_t& s) { // tru.exe: (rand() & 0x7FFFFF) / 8388607 [I: gen
     return float(s >> 9) / 8388607.0f;
 }
 } // namespace
+
+void selectInteriorShafts(std::span<const PlacedInteriorRays> records, const glm::vec3& eye, Underwater& out) {
+    struct Pick {
+        float distance;
+        const PlacedInteriorRays* p;
+        float fade;
+    };
+    std::vector<Pick> picks;
+    for (const auto& p : records) {
+        const auto& r = *p.rays;
+        const glm::vec3 o = glm::vec3(r.origin[0], r.origin[1], r.origin[2]) + p.offset, x = glm::make_vec3(r.axes[0]),
+                        y = glm::make_vec3(r.axes[1]), d = glm::make_vec3(r.axes[2]);
+        // 0x6D7030: the bounds of the box of half width max(+0x54, +0x58, +0x5C, +0x60) / 2 from the window along the length
+        const float h = 0.5f * std::max(std::max(r.size[0], r.size[2]), std::max(r.size[1], r.size[3]));
+        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+        for (int c = 0; c < 8; ++c) {
+            const glm::vec3 q = o + h * ((c & 1) ? x : -x) + h * ((c & 2) ? y : -y) + ((c & 4) ? r.length * d : glm::vec3(0));
+            lo = glm::min(lo, q), hi = glm::max(hi, q);
+        }
+        if (glm::any(glm::lessThan(eye, lo)) || glm::any(glm::greaterThan(eye, hi))) continue;
+        // 0x6D9660: distance to the shaft's centre (window + axis x length / 2, +0x3D0) against +0xBC / +0xC0
+        const float dist = glm::distance(o + 0.5f * r.length * d, eye);
+        const float fade = dist <= r.fade[0] ? 1.0f : dist >= r.fade[1] ? 0.0f : 1.0f - (dist - r.fade[0]) / (r.fade[1] - r.fade[0]);
+        if (fade > 0) picks.push_back({dist, &p, fade});
+    }
+    std::ranges::sort(picks, {}, &Pick::distance);
+    out.shaftCount = int(std::min(picks.size(), size_t(Underwater::kMaxShafts)));
+    for (int i = 0; i < out.shaftCount; ++i) {
+        const auto& r = *picks[size_t(i)].p->rays;
+        auto& s = out.shafts[size_t(i)];
+        s = {};
+        for (int c = 0; c < 3; ++c) {
+            s.origin[c] = r.origin[c] + picks[size_t(i)].p->offset[c];
+            for (int a = 0; a < 3; ++a) s.axes[a][c] = r.axes[a][c];
+        }
+        std::copy(r.size, r.size + 4, s.size);
+        s.length = r.length, s.lengthBase = r.lengthBase;
+        // PS lib 623: colour c136.w (the fade x +0x3A8 = 1) x alpha (vertex alpha x c136.w)
+        const float f2 = picks[size_t(i)].fade * picks[size_t(i)].fade;
+        s.alpha[0] = r.alpha[0] * f2, s.alpha[1] = r.alpha[1] * f2;
+        s.grid = r.grid;
+        for (size_t k = 0; k < r.mask.size() && k < 1024; ++k)
+            if (r.mask[k]) s.mask[k >> 5] |= 1u << (k & 31);
+    }
+    if (out.shaftCount > 0) std::copy(picks[0].p->rays->colour, picks[0].p->rays->colour + 3, out.shaftTint);
+}
 
 void UnderwaterRays::reset(const scene::Environment::WaterRays& r) {
     rec = r;

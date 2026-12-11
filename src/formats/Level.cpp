@@ -608,14 +608,46 @@ Unit parseUnit(const cdc::Drm& d) {
     // Full-screen water pass (tru.exe 0x5D4AB0 TRGameNotifier::OnUnitLoaded_guess -> 0x6DA130 UnderWaterRay_RegisterUnitRecords registers unit data +0x160 waterRecords count / +0x164 underwaterRecords 0x100-byte
     // records; 0x6D9DA0 Underwater_UpdateState draws those with +0x84 flags bit 0 through 0x6D8C20 Water_DrawUnderwaterPass while the camera is under water): the +0x74
     // material's MaterialParams, and the record's light rays (scene::Environment::WaterRays; markers index the unit
-    // data +0x20 intro list). The +0x80 flashlightBeam flashlight beam and the bit-0-clear interior ray records are not drawn [U].
+    // data +0x20 intro list). The +0x80 flashlightBeam flashlight beam is not drawn [U]. The bit-0-clear records are the
+    // interior light shafts (scene::Environment::InteriorRays, drawn by 0x6D9660 UnderwaterRays_DrawInterior).
     if (const auto n = d.sections[up.section].data.size() >= up.offset + 0x168 ? ud.at<uint32_t>(up.offset + 0x160) : 0;
         n && n < 64 && ud.ptrs.count(up.offset + 0x164)) {
         const auto rp = ud.ptr(up.offset + 0x164, "unit water records");
         const View rv(d, rp.section);
         for (uint32_t k = 0; k < n; ++k) {
             const uint32_t r = rp.offset + 0x100 * k;
-            if (!(rv.at<uint32_t>(r + 0x84) & 1) || cdc::resourceRefType(d.sections[rp.section], r + 0x74) != int(cdc::SectionType::Material))
+            if (!(rv.at<uint32_t>(r + 0x84) & 1)) {
+                uint32_t gi = 0, ci = 0;
+                if (!findSection(d, cdc::SectionType::DtpData, rv.at<uint32_t>(r + 0xC8), &gi) ||
+                    !findSection(d, cdc::SectionType::Material, rv.at<uint32_t>(r + 0x6C), &ci))
+                    continue;
+                const View g(d, gi);
+                const int side = g.at<int32_t>(0);
+                const auto cm = decodeMaterial(d.sections[ci]);
+                if (side < 1 || side > 32 || cm.psParams.empty()) continue;
+                scene::Environment::InteriorRays x;
+                x.follow = rv.at<uint16_t>(r + 0x00), x.ownUnitOnly = rv.at<uint8_t>(r + 0xB9) != 0;
+                for (int c = 0; c < 3; ++c) {
+                    x.origin[c] = rv.at<float>(r + 0x40 + 4 * c);
+                    for (int a = 0; a < 3; ++a) x.axes[a][c] = rv.at<float>(r + 0x10 + 0x10 * a + 4 * c);
+                }
+                for (int c = 0; c < 4; ++c) x.size[c] = rv.at<float>(r + 0x54 + 4 * c);
+                x.lengthBase = rv.at<float>(r + 0x50), x.length = rv.at<float>(r + 0x98) * 1000.0f + x.lengthBase;
+                const float div = rv.at<float>(r + 0xB0) * 100000.0f;
+                if (!(div > 0)) continue;
+                x.alpha[0] = rv.at<float>(r + 0x50) / div, x.alpha[1] = rv.at<float>(r + 0xB4) * -1000.0f / div;
+                x.fade[0] = rv.at<float>(r + 0xBC), x.fade[1] = rv.at<float>(r + 0xC0);
+                const uint32_t argb = rv.at<uint32_t>(r + 0xC4);
+                for (int c = 0; c < 3; ++c) x.colour[c] = float((argb >> (16 - 8 * c)) & 0xFF) / 255.0f * cm.psParams[0];
+                x.grid = side;
+                x.mask.resize(size_t(side) * size_t(side));
+                for (size_t i = 0; i < x.mask.size(); ++i) x.mask[i] = g.at<uint8_t>(0x12 + 4 * i);
+                for (const auto& in : u.intros) // the followed instance, at its intro position [I: a moving one is not followed]
+                    if (x.follow && in.uniqueId == x.follow) std::copy(in.position, in.position + 3, x.origin);
+                u.environment.interiorRays.push_back(std::move(x));
+                continue;
+            }
+            if (cdc::resourceRefType(d.sections[rp.section], r + 0x74) != int(cdc::SectionType::Material))
                 continue;
             uint32_t mi = 0;
             if (!findSection(d, cdc::SectionType::Material, rv.at<uint32_t>(r + 0x74), &mi)) continue;

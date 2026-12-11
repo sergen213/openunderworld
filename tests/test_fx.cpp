@@ -956,6 +956,35 @@ TEST(FxReal, LaraRibbonsAreOnUnfiredEventsAndVisualsOffStartsNothing) {
     EXPECT_GT(sounds, 0); // the fire clip's sound record still plays
 }
 
+// tru.exe's interior light shafts (docs/RENDERING.md "Under water"): l2_maproom's two water records with +0x84 bit 0
+// clear (0x6D9660 UnderwaterRays_DrawInterior), their window, columns, alpha ramp and tint (material 6502 c100.x 1.5).
+TEST(FxReal, InteriorLightShafts) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    auto b = bf.read("pc-w\\l2_maproom.drm");
+    ASSERT_TRUE(b);
+    const auto e = formats::parseUnit(cdc::parseDrm(std::move(*b))).environment;
+    ASSERT_EQ(e.interiorRays.size(), 2u);
+    const auto it = std::find_if(e.interiorRays.begin(), e.interiorRays.end(), [](const auto& r) { return r.size[0] > 1000; });
+    ASSERT_NE(it, e.interiorRays.end());
+    const auto& r = *it;
+    EXPECT_EQ(r.follow, 2767);
+    EXPECT_NEAR(r.origin[0], -20425.0f, 1.0f);
+    EXPECT_NEAR(r.origin[2], -311.6f, 0.5f);
+    EXPECT_NEAR(r.axes[2][2], -1.0f, 1e-4f);          // straight down
+    EXPECT_NEAR(r.size[0], 1580.0f, 1.0f);
+    EXPECT_NEAR(r.size[2], 5689.0f, 1.0f);
+    EXPECT_NEAR(r.lengthBase, 3160.6f, 0.5f);         // +0x50
+    EXPECT_NEAR(r.length, 33160.6f, 0.5f);            // + 30 x 1000
+    EXPECT_NEAR(r.alpha[0], 3160.6f / 150000.0f, 1e-5f);
+    EXPECT_NEAR(r.alpha[1], -2000.0f / 150000.0f, 1e-5f);
+    EXPECT_NEAR(r.colour[0], 1.5f, 1e-3f);            // 0x00FFFCD0 x 1.5
+    EXPECT_NEAR(r.colour[2], 208.0f / 255.0f * 1.5f, 1e-3f);
+    EXPECT_EQ(r.grid, 32);
+    ASSERT_EQ(r.mask.size(), 32u * 32u);
+    EXPECT_GT(std::count(r.mask.begin(), r.mask.end(), uint8_t(1)), 0);
+}
+
 // Under water (docs/RENDERING.md "Under water"): the unit's water fog set, deep / surface screen filters with their fog
 // blocks, the full-screen pass material and the enter list (tru.exe 0x5C1F50 Unit_GetFogSet, 0x5C78A0 Unit_ApplyOwnScreenFilter, 0x6D8C20 Water_DrawUnderwaterPass, 0x5C7CA0 Unit_BlendNeighbourLooks).
 TEST(FxReal, UnderwaterSettings) {
