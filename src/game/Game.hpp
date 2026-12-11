@@ -1775,8 +1775,15 @@ public:
     void beginCinematic(const std::string& stream);
     // One 60 Hz world tick under a playing cutscene (onCinematic's player calls it per tick of stream time): tru.exe's game loop keeps running while a stream
     // plays (scripts, clocks, wipes, physics, enemies; CINEMATICS.md "Game loop during a stream"); the player gives no input, the stream's script took
-    // Lara's control. Activations of other cinematics in these ticks are played after this one ends.
+    // Lara's control. A cinematic with a stream that a script activates in these ticks stops the playing one (cinematicReplaced) and plays after its end;
+    // activations of streamless cinematics wait for the end too.
     void tickWhileCinematicPlays() { tick(Actions{}); }
+    // A script activated another cinematic_object with a stream while one plays: tru.exe's stream open stops the playing stream first (0x58A7B0 -> 0x58A7E8
+    // MultiplexStreamImpl::Stop 0x585980 -> release 0x57FFE0, "!! STOPPING old cinematic %s to play %s. THERE CAN BE ONLY ONE" 0x850E10; Wine: 320_hel_boss
+    // opened at 340_hel_endgame frame 1350 stops 340, 342_hel_endgame stops 320 47 ticks later). The player then ends the stream at once, without its
+    // later script calls; World runs the end as a natural one's (placement at the tails, event 1) and then plays the new one. Only for streams World
+    // started (checkLevelEnd): `ou-game --cine` (beginCinematic) keeps the requested stream [I: tool mode].
+    bool cinematicReplaced() const { return cinematicReplaced_; }
     // The skip of the playing cutscene: the cinematic base's own logic (script type 3523 function 6, prompt type 3581 function 3; CINEMATICS.md "Skipping"),
     // on its members. PromptToggle = input action 13 (Crouch / Roll: Left Ctrl, pad B): opens the "SKIP CINEMATIC?" prompt once the skip clock is done and the
     // instance is skippable, closes it again (the clock re-arms for 0.4 s). Confirm = action 14 (Jump: Space, pad A) while the prompt shows: black at once
@@ -2168,6 +2175,8 @@ private:
     int32_t playingCinematic_ = 0; // the cinematic_object whose stream onCinematic is playing (checkLevelEnd), 0 = none
     std::vector<int32_t> deferredCinematics_; // cinematic_objects activated while a stream plays: started after it
     bool cinematicSkipRequested_ = false;     // the playing stream's skip prompt was confirmed
+    bool streamStartedByWorld_ = false;       // the playing stream was started by checkLevelEnd (not beginCinematic): another stream can replace it
+    bool cinematicReplaced_ = false;          // a script activated another cinematic with a stream under the playing one (cinematicReplaced)
 
     collision::CollisionMesh col_;
     AnimLibrary anims_;

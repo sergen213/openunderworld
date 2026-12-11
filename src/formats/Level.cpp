@@ -2,6 +2,8 @@
 // Evidence and offsets: docs/formats/LEVELS.md.
 #include "formats/Formats.hpp"
 
+#include "anim/Anim.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -221,6 +223,7 @@ Unit parseUnit(const cdc::Drm& d) {
             in.objectId = il.at<uint16_t>(b + 0x50);
             in.uniqueId = il.at<int32_t>(b + 0x58);
             in.marker = il.at<uint16_t>(b + 0x52);
+            in.animation = il.at<int16_t>(b + 0x60);
             for (int i = 0; i < 4; ++i) in.flags[i] = il.at<uint8_t>(b + 0x70 + i);
             if (const auto it = il.ptrs.find(uint32_t(b + 0x78)); it != il.ptrs.end()) in.data = it->second;
             in.scriptId = il.at<uint32_t>(b + 0x7C);
@@ -974,6 +977,18 @@ std::vector<scene::Light> objectLights(const cdc::Drm& d) {
 uint32_t objectFlags(const cdc::Drm& d) {
     const auto base = objectBaseSection(d);
     return base ? View(d, *base).at<uint32_t>(0) : 0;
+}
+
+std::optional<uint32_t> birthAnimation(const cdc::Drm& object, const Intro& in) {
+    const auto base = objectBaseSection(object);
+    if (!base) return std::nullopt;
+    const View ob(object, *base);
+    if (ob.at<uint32_t>(4) & 0x400) return std::nullopt;                       // 0x5BAC5E
+    if (ob.at<uint8_t>(0x74) == 0 && ob.at<uint32_t>(0x64) != 0) return std::nullopt; // 0x5BAA53: anim graph objects
+    const int16_t fallback = ob.at<int16_t>(0xB8);                                 // 0x5BAD15
+    const int32_t index = in.animation != -1 ? in.animation : fallback == -1 ? 0 : fallback;
+    if (index < 0 || size_t(index) >= anim::animList(object).size()) return std::nullopt;
+    return uint32_t(index);
 }
 
 void introMatrix(const Intro& in, float out[16]) {

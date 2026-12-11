@@ -613,6 +613,45 @@ TEST(Fx, ScreenFilterQueueKeepsFiveWeights) {
     EXPECT_NEAR(out.blurC, 6 * 0.25f, 1e-4f);
 }
 
+// 0x516E70 PCColorDOFEffect_Accumulate adds a resource's ColorDOF block (alpha, blur, M2 tables, DOF curve) only when the device
+// manager's EnableDepthOfField (+0x182) and EnableFullscreenEffects (+0x181) are on; the setting is off by default and in the Wine
+// reference, so the unit's own, water and effect filters and Lara's stream grades draw no ColorDOF. Wine with it on blurs the Natla
+// room (unit filter 6975). The Enhanced cutscene DOF (the direct span) is not gated.
+TEST(Fx, ScreenFilterColorDofNeedsDepthOfFieldSetting) {
+    std::vector<uint8_t> res(0x31C0, 0);
+    res[0x130E] = 1, res[0x130C] = 1;
+    put<float>(res, 0x1300, 1.5f);
+    put<float>(res, 0x1304, 0.5f);
+    put<float>(res, 0x1310, 500.0f);
+    put<float>(res, 0x1314, 30000.0f);
+    res[0x2640 + 0x909] = 1;
+    put<float>(res, 0x2640 + 0x900, 0.25f);
+    const auto r = std::make_shared<const fx::FilterResource>(fx::parseFilterResource(res));
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::FilterDef f;
+    f.hold = -1, f.intensity = 1, f.resource = r;
+    o->filters.push_back(f);
+    fx::System s;
+    EXPECT_FALSE(s.colorDofEnabled);
+    EXPECT_TRUE(s.runCommand(o, {0xB, 0, 0, 0}, glm::mat4(1), 1));
+    s.tick({0, 0, 0});
+    const std::pair<const fx::FilterResource*, float> own{r.get(), 1.0f};
+    render::ScreenFilter out;
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1)); // an effect's filter and the unit's own
+    EXPECT_EQ(out.alphaA, 0.0f);
+    EXPECT_EQ(out.blurA, 0.0f);
+    EXPECT_FALSE(out.dof);
+    EXPECT_NEAR(out.blurC, 2 * 0.25f, 1e-4f); // their Finish blocks still apply
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, {}, nullptr, std::span(&own, 1)); // Enhanced cutscene DOF
+    EXPECT_NEAR(out.alphaA, 0.5f, 1e-4f);
+    EXPECT_TRUE(out.dof);
+    s.colorDofEnabled = true; // EnableDepthOfField on
+    s.screenFilter({0, 0, 0}, {0, 0, 0}, out, nullptr, {}, std::span(&own, 1));
+    EXPECT_NEAR(out.alphaA, 1.0f, 1e-4f); // 0.5 + 0.5, capped at 1
+    EXPECT_NEAR(out.blurA, 3.0f, 1e-4f);
+    EXPECT_TRUE(out.dof);
+}
+
 // 0x5469A0 FX_DrawScreenFilter: a filter with a material (+0x1C) draws it as a full-screen quad at alpha = record alpha x weight (fade x
 // distance, not the intensity; 0x546340) and is never a tint; the five-entry queue does not limit the quads. 160_man_shot's warm grade
 // (fx_cinematics 57, Lara's filter 8: material 4211 / 863, colour 80576b79) was drawn as an added tint before.
@@ -1689,4 +1728,38 @@ TEST(FxReal, SeabirdCarrierSpawnsGulls) {
     // The gulls (defs 0 / 2, texture list 2576...): one carrier every 128 frames, each "spawn" starts both gull emitters.
     EXPECT_GE(s.particleCount(), 4u);
     EXPECT_TRUE(std::any_of(b.begin(), b.end(), [](const render::FxBatch& x) { return x.textureId != 159; }));
+}
+
+// ---- CineEnvironment23: material particle colour scale ----
+// A material particle's pixel program reads the particle colour unscaled, 0xFF = 1.0 (0x54A510 -> 0x52AD80, rendercap10 bedroom
+// VB of call 19971575: flame keys C8C8C8 / alpha D7 reach soft-sprite draw 19974139 as 0xD7C8C8C8; ShaderLib 652 takes texture x
+// colour). The sprite renderer reads bytes with 0x80 = 1.0, so the hall's soft pillar flames (keys FFFFFF, alpha FF -> E1 -> C8)
+// reach it at most 0x80 per channel; before, they drew at twice their colour and at full alpha.
+TEST(FxReal, MaterialFlamesReachTheRendererUnscaled) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto unit = cdc::parseDrm(std::move(*bf.read("pc-w\\l3_bedroom_hall.drm")));
+    const auto sets = fx::parsePointSets(unit);
+    const auto it = std::find_if(sets.begin(), sets.end(), [](const fx::PointSet& x) { return x.id == 50099; });
+    ASSERT_NE(it, sets.end());
+    fx::System s;
+    ASSERT_GT(s.startPointSet(*it, glm::translate(glm::mat4(1), glm::vec3(449.2f, 49.5f, 23.9f)), 1), 0);
+    render::Camera cam;
+    cam.position = {-8600, -9000, 2300};
+    for (int t = 0; t < 120; ++t) s.tick(cam.position);
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    uint32_t brightest = 0, mostOpaque = 0, soft = 0;
+    for (const auto& batch : b) {
+        if (batch.softScale <= 0) continue; // the soft fire material (ShaderLib 652)
+        for (uint32_t i = batch.first; i < batch.first + batch.count; ++i, ++soft) {
+            for (int c = 0; c < 3; ++c) brightest = std::max(brightest, (v[i].rgba >> (8 * c)) & 0xFFu);
+            mostOpaque = std::max(mostOpaque, v[i].rgba >> 24);
+        }
+    }
+    ASSERT_GT(soft, 0u);
+    EXPECT_EQ(brightest, 0x80u);   // FFFFFF keys -> 1.0 in the renderer's scale
+    EXPECT_LE(mostOpaque, 0x80u);  // key alphas FF / E1 / C8 at most 1.0
+    EXPECT_GT(mostOpaque, 0x60u);
 }

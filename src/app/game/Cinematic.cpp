@@ -366,6 +366,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                                     }
                     if (!mirror && monitorMirrored && !picture.empty()) cine::mirrorPictureU(sc.meshes[i], picture);
                 }
+    // The stream poses Lara itself only when it has a track for the player instance (intro -1); otherwise the world does (below).
+    const bool laraTrack = std::ranges::any_of(actors, [](const auto& a) { return a.inst->intro == -1; });
     // Pointers into sc.skeletons only now that it no longer grows.
     std::set<uint32_t> rowMaterials;
     for (const auto& m : sc.materials)
@@ -669,6 +671,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     // OU_CINE_SKIP_AT=FRAME (captures): at that stream frame Crouch/Roll, 15 frames (0.5 s) later Jump, through the keys' skip input.
     const int skipAt = std::getenv("OU_CINE_SKIP_AT") ? std::atoi(std::getenv("OU_CINE_SKIP_AT")) : -1;
     int scriptedSkip = 0;
+    bool replaced = false; // World::cinematicReplaced: a script started another stream; tru.exe's open stops this one within the update (0x58A7E8)
     const auto bound = [&](game::Controls::Action a, const SDL_Event& e) {
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat) return false;
         const auto ref = platform::pressedBy(e);
@@ -725,8 +728,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         const bool more = player.seek(t * cine::kFps);
         if (v.tickWorld && step > 0) { // the game loop under the stream: a 60 Hz world tick per 1/60 s of stream time
-            for (worldTime += step; worldTime >= 1.0 / 60.0; worldTime -= 1.0 / 60.0) v.tickWorld();
+            for (worldTime += step; worldTime >= 1.0 / 60.0 && !v.world.cinematicReplaced(); worldTime -= 1.0 / 60.0) v.tickWorld();
             syncHiddenObjects();
+            if (v.world.cinematicReplaced()) { replaced = true; break; } // nothing of this frame runs (its stream events, the draw)
         }
         if (marker) player.origin = player.originFromMarker(*marker, markerIntro);
         ticker.advance(step * cine::kFps);
@@ -739,32 +743,34 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         std::optional<cine::MirrorPlane> mirrorPlane;
         std::array<glm::vec3, 2> monitorBox{glm::vec3(FLT_MAX), glm::vec3(-FLT_MAX)}; // the camera monitor's posed bounds
         glm::vec3 laraBone1(0);
+        // Lara's weapons at their play mounts (holsters, back) on her world-space `bones`, in the slots the cinematic shows.
+        auto poseLaraWeapons = [&](std::span<const glm::mat4> bones) {
+            // tru.exe's slot table (g_PlayerData 0xFADB58 +0x500, 0x6E7B90): 0 the handguns, 1 the secondary (080's two uzis), 2 Mjolnir [O Wine 030 / 080 / 260]
+            const auto slot = [](game::Weapon w) { return w == game::Weapon::Pistols ? 0 : w == game::Weapon::ThorHammer ? 2 : 1; };
+            const uint32_t hiddenSlots = v.world.script().playerHiddenSlots();
+            std::string carried; // OU_CINE_SCENE_LOG: "weapon@segment ..."
+            for (size_t h = 0; h < v.hide.size() && h < v.gunSlots.size(); ++h) {
+                const auto [weapon, hand] = v.gunSlots[h];
+                const auto mount = hiddenSlots >> slot(weapon) & 1 ? std::nullopt : v.world.gunMount(weapon, hand);
+                if (!mount || size_t(mount->first) >= bones.size()) {
+                    collapse(v.hide[h]);
+                    continue;
+                }
+                anim::skinVertices(sc.meshes[v.hide[h]], {}, scratch, bones[size_t(mount->first)] * mount->second);
+                v.renderer.updateVertices(v.hide[h], scratch);
+                carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
+            }
+            if (sceneLog && carried != loggedCarried)
+                std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),
+                             carried.empty() ? "no weapon" : carried.c_str(), hiddenSlots), loggedCarried = carried;
+        };
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
             if (streamFxActor[size_t(&a - actors.data())]) actorBones[size_t(&a - actors.data())] = bones; // the stream's effect events run on them
             if (size_t(&a - actors.data()) == mirrorRig && bones.size() >= 4) mirrorPlane = cine::mirrorPlane(bones);
             if (a.inst->intro == -1 && bones.size() > 1) laraBone1 = glm::vec3(bones[1][3]);
-            if (a.inst->intro == -1) { // her weapons at their play mounts (holsters, back) on the stream pose, in the slots the cinematic shows
-                // tru.exe's slot table (g_PlayerData 0xFADB58 +0x500, 0x6E7B90): 0 the handguns, 1 the secondary (080's two uzis), 2 Mjolnir [O Wine 030 / 080 / 260]
-                const auto slot = [](game::Weapon w) { return w == game::Weapon::Pistols ? 0 : w == game::Weapon::ThorHammer ? 2 : 1; };
-                const uint32_t hiddenSlots = v.world.script().playerHiddenSlots();
-                std::string carried; // OU_CINE_SCENE_LOG: "weapon@segment ..."
-                for (size_t h = 0; h < v.hide.size() && h < v.gunSlots.size(); ++h) {
-                    const auto [weapon, hand] = v.gunSlots[h];
-                    const auto mount = hiddenSlots >> slot(weapon) & 1 ? std::nullopt : v.world.gunMount(weapon, hand);
-                    if (!mount || size_t(mount->first) >= bones.size()) {
-                        collapse(v.hide[h]);
-                        continue;
-                    }
-                    anim::skinVertices(sc.meshes[v.hide[h]], {}, scratch, bones[size_t(mount->first)] * mount->second);
-                    v.renderer.updateVertices(v.hide[h], scratch);
-                    carried += std::string(carried.empty() ? "" : " ") + std::string(game::weaponName(weapon)) + "@" + std::to_string(mount->first);
-                }
-                if (sceneLog && carried != loggedCarried)
-                    std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),
-                                 carried.empty() ? "no weapon" : carried.c_str(), hiddenSlots), loggedCarried = carried;
-            }
+            if (a.inst->intro == -1) poseLaraWeapons(bones); // on the stream pose
             cloth[size_t(&a - actors.data())].pose(bones, step, player); // world-space bones: the cloth's model frame is the world
             if (!lights.empty() && !a.inst->lights.empty()) {
                 const auto lp = player.lights(*a.inst, bones);
@@ -798,6 +804,32 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     for (const auto& vx : scratch)
                         monitorBox[0] = glm::min(monitorBox[0], glm::make_vec3(vx.position)), monitorBox[1] = glm::max(monitorBox[1], glm::make_vec3(vx.position));
             }
+        }
+        // A stream without a Lara track (245 has one; 320 / 330 / 340 not): tru.exe leaves the player instance to the game loop, which keeps
+        // posing (0x5B3090 INSTANCE_ProcessAll) and drawing her where play left her [O Wine 330 frames 159 / 1115: Lara in front of the thrall].
+        // Her meshes take the world's pose as play's LaraMeshes::pose does (the blend into the next 60 Hz world tick tickWorld runs).
+        if (!laraTrack) {
+            const double alpha = std::clamp(worldTime * 60.0, 0.0, 1.0);
+            const auto model = v.world.pose(alpha);
+            const auto state = v.world.interpolated(alpha);
+            const glm::mat4 toWorld = v.world.player().modelMatrix(state.pos, state.yaw, state.pitch, state.roll);
+            const auto palette = anim::skinPalette(v.world.anims().skeleton, model);
+            const auto& wet = v.world.wetness().bone;
+            for (const size_t i : v.laraMeshes) {
+                if (i >= sc.meshes.size()) continue;
+                const auto& m = sc.meshes[i];
+                anim::skinVertices(m, palette, scratch, toWorld);
+                for (size_t vx = 0; vx < m.skin.size() && vx < scratch.size(); ++vx) { // COLOR0: per-bone wetness, as in play
+                    float x = 0;
+                    for (int j = 0; j < 4; ++j)
+                        if (m.skin[vx].bone[j] < wet.size()) x += float(m.skin[vx].weight[j]) * wet[m.skin[vx].bone[j]];
+                    scratch[vx].color0 = uint32_t(std::lround(std::min(x, 255.0f)));
+                }
+                v.renderer.updateVertices(i, scratch);
+            }
+            std::vector<glm::mat4> worldBones(model.size());
+            for (size_t b = 0; b < model.size(); ++b) worldBones[b] = toWorld * model[b];
+            poseLaraWeapons(worldBones);
         }
         // The stream's effect events this update (0x5901A0 -> 0x5BBFD0), the start's first (0x585CE0). Sought back / restarted (the
         // inspector): the frames passed again run again.
@@ -1052,8 +1084,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         if (!more && !inspect.drivesStreamTime()) running = false; // the inspector holds the last frame
     }
-    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records.
-    runStreamEvents(0, streamFxFrame, FLT_MAX, true);
+    // A skipped stream still ends in the state its script calls leave [I: 0x57FFE0 releases it without them]; then the release's records. A stopped one
+    // gets none of its later script calls [O Wine: 340_hel_endgame stopped at frame 1350 never sends its frame-1355 event 23].
+    if (!replaced) runStreamEvents(0, streamFxFrame, FLT_MAX, true);
     runStreamEvents(2, 0, 0);
     if (frameDump) { // shortcut: one file per run, the last cutscene played wins; add the stream name to the path if several are wanted
         try {
@@ -1071,7 +1104,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         if (paused) v.mixer->setWorldPaused(false); // closed while paused
     }
     std::fprintf(stderr, "ou-game: cinematic %s: %d frames to frame %d%s\n", name.c_str(), r.frames, player.frame(),
-                 r.skipped ? " (skipped)" : r.quit ? " (closed)" : "");
+                 r.skipped ? " (skipped)" : r.quit ? " (closed)" : replaced ? " (stopped for another stream)" : "");
     return r;
 }
 

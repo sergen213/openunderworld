@@ -858,6 +858,44 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   std 11/13/16). Not the look's unit: 0x5C7CA0 never reads the unit 0x5D9F90 pushes (no `8(%ebp)` load) and blends the player
   instance's unit at its position, both l5_startsnow's under this stream (Wine values above), as ours. Not the unit's own screen
   filter either: ours without it is no closer (frame 1269 SSIM 0.687 -> 0.683, frame 648 worse).
+- Bedroom fire after 001 (play) [O Wine, O D3D9 capture, O disasm]: tru.exe gets the colour of a material particle to its pixel
+  program unscaled, 0xFF = 1.0: 0x54A510 (the material path of 0x54AEC0 FX_DrawParticleSprites, particle `+0xC0`) unpacks the
+  colour bytes / 255 (0x52AD80) and repacks them x 255 (0x54A567..0x54A618); the vertex programs pass it through (`mov o1, v1`)
+  and the pixel programs read it as is: ShaderLib 652 (the soft fire, materials 6603-6605 / 6691) rgb = texture x colour, alpha =
+  texture alpha x colour alpha x soft fade x c98; lib 17 the same; the distortion libs 21 / 159 / 228 take texture alpha x colour
+  alpha (census of every objectlist particle material: libs 17, 21, 151, 159, 163, 167, 174, 181, 207, 221, 228, 260, 286, 483, 487,
+  629, 652, 655, 658, 758, 1624; none scales the colour by 2 except lib 151's alpha). rendercap10 bedroom (same camera as the Wine
+  shots below): the VB of call 19971575 holds the flame keys C8C8C8 / alpha D7 as vertex colour 0xD7C8C8C8 for soft-sprite draw
+  19974139. Ours drew every non-lit material sprite through the sprite renderer's 0x80 = 1.0 scale, i.e. at twice its colour and
+  at full alpha; `fx::System::build` now halves (rounded) a material sprite's bytes (lit sprites already read theirs as they are).
+  State gap removed first: ours after 001 (`--chapter 0`, no `--no-cinematics`) at tru.exe's camera (45 degrees), 6 / 9 / 12 / 15 s
+  after 001 ends, against Wine `bedroom5` / `bedroom6` (8 shots 3 s apart, 6-15 s after 001). Point-set emitters 2470 ours / 2471
+  tru.exe (`wmem emitters`); flame particles per 92x80 screen cell (alpha x projected px^2, Wine `wmem fxparts` pool dump, with
+  the particle's `+0x1C` scale where `+0x2C & 0x80`) match cell by cell (largest: 5 ours / 6 Wine, 4 / 3), sizes q25/med/q75
+  ours 101/124/142 vs 105/135/174 (flames), 269/306/337 vs 266/305/336 (smoke). Flame pixels (R > 170, R - B > 60) in the arch box
+  x 520-800, y 200-460: Wine 1070-1757 (mean 1378), ours before 877 / 3000 / 4014 / 853 (mean 2186, 1.59x), after 344 / 2011 / 3295
+  / 44 (mean 1424, 1.03x); box luma Wine 23.0-27.3, before 26.5-35.6, after 24.5-31.4 (the spread is the rolling smoke drifting
+  over the arch, which both games show). 9e1e4ba3 (particle birth animations) is not involved: with the clip fallback disabled the
+  same 221 point-set owners live at tick 989, and in the bedroom the fallback runs only for fx_dust_chunk_fall defs 17 / 18 in the
+  chamber rock hall. Test `FxReal.MaterialFlamesReachTheRendererUnscaled` (fails on the old code: alpha 0xFF).
+  Open [U]: ours' floor and walls are brighter than tru.exe here also with `--fx off` (floor luma 18.2 without effects, 20.7 with;
+  Wine 15.3-16.4 with), i.e. the level lighting, not the fire particles.
+- One stream at a time (340_hel_endgame / 320_hel_boss / 342_hel_endgame) [O Wine hook, O disasm, O bytecode]: tru.exe's stream open
+  stops a playing stream first: 0x58A7B0 logs "!! STOPPING old cinematic %s to play %s. THERE CAN BE ONLY ONE" (0x850E10; old name
+  handler `+4` -> `+0x24`, new name `+0x24`) and calls the old one's Stop (0x58A7E8 -> 0x585980 MultiplexStreamImpl::Stop -> 0x585A37 ->
+  0x57FFE0 release, the same release as a natural end: placement at the tails, then event 1 to its cinematic_object). Wine
+  (`CineEnvironment23-wine/ref/hook340n`, names read at 0x58A7D3): 340 started by the harness on a fresh l7_yggdrasil_end load
+  carries Lara into the boss-arena volume 8303 at stream frame 1350; 320_hel_boss has not played in that state, so its object opens
+  320 and that stops 340 (340's frame-1355 event 23 is never delivered); 340's event 1 runs 8263 (script 18669) vt 61 (the
+  cinematic base 3523 calls vt 61 at the end of its event-1 path), whose state 3 ": Warping to monastery" puts Lara on l7_monastery's
+  8138 and plays 342 through it (Cinematic_Play called from the script thunk, ret 0x796FA4) 47 ticks later, stopping 320. This early
+  end of 340 is a harness state, not play: in a game 320 is done long before, and 340 runs to its end (dialogue to frame 5055),
+  then the same vt 61 chain plays 342. Ours up to 0.73 kept a stream activated under a playing one for after its end; now
+  `World::cinematicReplaced` stops the playing stream (the player ends it within the tick, without its later script calls; a skip
+  still runs them), World runs its end (placement, event 1) and plays the new one. Streams started by `ou-game --cine` are not
+  replaced [I: tool mode]. Ours starts a stream at its activation (no 0.5 s StartCinematic wait), so 342 replaces 320 after 18 ticks
+  (tru.exe 47). Tests `GameReal.ScriptStartedStreamStopsThePlayingOne` (the Wine sequence) and
+  `GameReal.EndgameStreamPlaysToItsEndThenTheMonasteryOne` (natural play: 340 all 5139 frames, then 342 in l7_monastery).
 
 ### Lara's outfit and carried items (CineProps23)
 
@@ -1174,6 +1212,42 @@ particles, bone mode 2, damping 0.1, 9 shapes; front strands 123– and 138–, 
   0.91 / 0.23 / 1.73 units (the first frame's matrices before the intro differ [U]; old 44.3 / 2.5 / 8.1). Lara (lara_casual, 40
   chain bones, also wine_cloth_001_pro_corridor.json: 440 game frames, no reset records): worst bone median 0.03 in 270, 0.30 in 001
   (her play hair, `anim::HairSim` with `game::laraHair()`: 7.0 and 13.0); after the resets 1.47 (play hair 31.2).
+
+### Characters: Lara in a stream without her track
+
+CineCharacters23, 2026-12-10.
+- [O Wine] A stream whose instance list has no player instance (intro -1; of the 53 retail streams only 049_med_kraken_death and 330_hel_thralls, actors.tsv) does not take Lara over: the
+  game loop keeps posing the player instance in its play animation where play left her, and she is drawn with the stream's actors.
+  Wine 330_hel_thralls after `wmem goto l7_yggdrasil_end` (player at -26744.7 2546.4 11479.5): she stands in front of the thrall at
+  frames 159 / 1115 and in the doorway at 796, each at that spot projected through the exe's camera of the frame (796: predicted
+  screen 0.433 / 0.34, seen 0.43 / 0.34).
+- Ours (playCinematic): with no intro -1 actor, Lara's meshes take the world's pose each update (World::pose / interpolated at the
+  fraction of the next 60 Hz tick tickWorld runs, as play's LaraMeshes::pose), with her per-bone wetness, and her weapons ride
+  those bones at their play mounts (the slots the cinematic hides stay hidden). Before, her meshes were never posed without a
+  track, so she was missing. Ours spawned at Wine's spot (`--spawn -28256.6,-74.5,7373.8,0`: Wine's world minus the stream
+  origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
+  Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
+
+### Level instances' birth animation (310's T-pose figure)
+
+CineCharacters23, 2026-12-10.
+- [O static] 0x5BA810 INSTANCE_InitFromObject starts every new instance on an animation unless ObjectBase +4 & 0x400 is set or the
+  object has an anim graph (+0x74 byte 0 and +0x64 set, 0x5BAA53: the graph component instead): ObjectBase s16 +0xB8 (-1: 0,
+  0x5BAD15) through 0x5B1EA0 G2EmulationInstanceSetAnimation(instance, section 0, index, frame 0). 0x5BCC30 INSTANCE_IntroduceInstance
+  then plays the intro's s16 +0x60 instead when it is not -1 (no retail intro sets it; `formats::Intro::animation`).
+  `formats::birthAnimation`.
+- [O Wine] l7_yggdrasil's co_amelia_temp 8790 (oflags 0x90001014, not dormant) stands at the 310_hel_saved stream origin. Wine after
+  `goto l7_yggdrasil`: its bone 0 at the intro (36.28 4610.10 -683.21), bone 1 at (42.85 2161.55 -354.81) = the intro + clip "pose"
+  (+0xB8 = 2) frame 0 root track (6.57, -2449, 328.4): she stands 2449 units off her intro, out of every 310 shot and of play's view
+  at the spawn. Frame 0 exactly (the clip's keys give z 328.4 / 325.7; Wine 328.40), so the 2-key clip does not advance [I: held].
+- Ours drew every level instance in its bind pose: Amelia T-posed at the stream origin, behind 310's fighters, and at Lara's spawn in
+  play. Now formats::loadLevelScene stores each placed skinned instance's birth pose (`MeshData::birthPalette`, frame 0 of that
+  animation; empty when frame 0 is the bind pose) and ou-game's level objects draw it while no script object poses the instance (a
+  script pose under a rigid motion takes the birth pose under that motion). 310 vs Wine (84869ada -> this): SSIM 171 0.826 -> 0.848,
+  564 0.857 -> 0.892, 1198 0.813 -> 0.855. Test `CineReal.LevelInstanceStandsInItsBirthAnimation`.
+- Survey (the 82 units of the chapter routes): 703 placed instances in 59 units get a birth pose, 520 of them dormant (enemies and
+  cinematic objects, drawn by their own posers once born); the 183 others include fish_medsea, ca_ei_flame_trap, sharks, the ambient birds (posed by their uber sections),
+  natla_end, ar_ani_* / ca_ani_* props and switches (their rest clip still wins).
 
 ### Frame captures of any stream (CineWineRef23)
 

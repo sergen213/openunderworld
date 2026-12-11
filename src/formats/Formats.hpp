@@ -110,6 +110,9 @@ struct Intro {
     float scale[3];    // only applied when (flags[1] & 0x10), else 1 (INSTANCE_IntroduceInstance 0x5BCC30)
     uint16_t objectId; // objectlist.txt id; 0xFFFA (-6) = marker, no object
     int32_t uniqueId;
+    // +0x60 animation: the animation-list index the instance starts at birth instead of its object's default (birthAnimation), -1 none
+    // (every retail intro).
+    int16_t animation = -1;
     uint16_t marker = 0; // +0x52 markerId: the id water volumes name their flow / level markers by (0x69D690 WaterVolume_ResolveFlowMarkers, message 0x1B4 mode 3)
     uint8_t flags[4];  // bytes +0x70..+0x73
     std::optional<cdc::Pointer> data; // +0x78 intro data (trigger shapes etc., docs/formats/SCRIPTS.md); none if null
@@ -360,6 +363,11 @@ uint32_t objectFlags(const cdc::Drm& object);
 // Throws cdc::FormatError when the reference does not resolve.
 std::optional<uint32_t> objectBaseSection(const cdc::Drm& object);
 inline constexpr uint32_t kObjectHiddenAtBirth = 0x800000;
+// The animation-list index an instance of `object` born from `in` plays, from frame 0 (G2EmulationInstanceSetAnimation 0x5B1EA0, section 0):
+// tru.exe 0x5BA810 INSTANCE_InitFromObject starts ObjectBase s16 +0xB8 defaultAnimation (-1: 0), then 0x5BCC30 INSTANCE_IntroduceInstance the intro's
+// +0x60 animation when set. nullopt: ObjectBase +4 & 0x400 (no birth animation), an object with an anim graph (+0x74 byte 0 and +0x64 set:
+// 0x5BAA53, the graph component instead) or one without an animation list.
+std::optional<uint32_t> birthAnimation(const cdc::Drm& object, const Intro& in);
 // Effect-only objects (fx_* proxies, bullet hits, squibs, camera anchors, ...): cdc::InstanceDrawable returns no draw
 // flags (tru.exe 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags) and no bounds (0x5B5BE0 cdc::InstanceDrawable::GetBounds) for oflags bit 0x40000000, so their models are never drawn.
 inline constexpr uint32_t kObjectNoInstanceDraw = 0x40000000;

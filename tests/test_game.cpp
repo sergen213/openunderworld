@@ -12644,3 +12644,103 @@ TEST(GameReal, CavernsLetGoHalfwayUpFallsToTheFloor) {
     EXPECT_NEAR(r.endZ, kCavFloor, 3.0f);
     EXPECT_NEAR(r.endDist, 164.0f, 10.0f);
 }
+
+// ---- CineEnvironment23: a script-started stream stops the playing one ----
+namespace {
+// l7_yggdrasil_end's endgame chain (docs/formats/CINEMATICS.md "Missing environment"): manager 8360 (script 18751) vt 67 AllButtressesBroken_BreakGun
+// plays 340_hel_endgame through cinematic_object 8263 (script 18669); its end (event 1) runs 8263 vt 61, state 3 ": Warping to monastery" puts Lara on
+// l7_monastery's 8138 and plays 342_hel_endgame. `streamTicks(frame)`: the stream's script calls to 8263 (frames 778 / 1000 / 1231 / 1355, events
+// 7 / 8 / 22 / 23) and two world ticks per frame, as ou-game's player runs them at 30 stream frames a second.
+struct EndgameWorld {
+    explicit EndgameWorld(const cdc::BigfileSet& bf)
+        : loader([&bf, this](const std::string& n) {
+              auto& d = cache[n];
+              if (!d.drm) d = game::loadUnitData(bf, n);
+              return d;
+          }),
+          w(loader, "l7_yggdrasil_end", game::loadLaraAnims(bf)) {
+        w.script().setBigfile(&bf);
+        w.enemies().setBigfile(&bf);
+    }
+    void streamFrame(int frame) {
+        static const std::map<int, uint32_t> events{{778, 7}, {1000, 8}, {1231, 22}, {1355, 23}};
+        if (const auto e = events.find(frame); e != events.end()) w.cinematicStreamEvent(8263, e->second), sent.push_back(e->second);
+        for (int k = 0; k < 2 && !w.cinematicReplaced(); ++k) w.tickWhileCinematicPlays();
+    }
+    std::map<std::string, game::UnitData> cache;
+    game::UnitLoader loader;
+    game::World w;
+    std::vector<uint32_t> sent;
+};
+} // namespace
+
+// Natural play: 340_hel_endgame runs to its last frame (dialogue to frame 5055), nothing stops it, and its end warps Lara to the monastery,
+// where 342_hel_endgame plays.
+TEST(GameReal, EndgameStreamPlaysToItsEndThenTheMonasteryOne) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    EndgameWorld e(bf);
+    std::vector<std::pair<std::string, int>> played; // stream, frames it ran
+    std::string monasteryUnit;
+    e.w.onCinematic = [&](const std::string& name, bool) {
+        int frame = 0;
+        if (name == "340_hel_endgame")
+            for (; frame < 5139 && !e.w.cinematicReplaced(); ++frame) e.streamFrame(frame);
+        else monasteryUnit = e.w.currentUnit().data.name;
+        played.emplace_back(name, frame);
+    };
+    for (int i = 0; i < 60; ++i) e.w.tick({});
+    e.w.script().call(8360, 67);
+    for (int i = 0; i < 120 && played.size() < 2; ++i) e.w.tick({});
+    ASSERT_EQ(played.size(), 2u);
+    EXPECT_EQ(played[0], std::make_pair(std::string("340_hel_endgame"), 5139));
+    EXPECT_EQ(played[1].first, "342_hel_endgame");
+    EXPECT_EQ(monasteryUnit, "l7_monastery");
+    EXPECT_EQ(e.sent, (std::vector<uint32_t>{7, 8, 22, 23}));
+}
+
+// tru.exe's stream open stops the playing stream (0x58A7B0 -> 0x58A7E8 Stop, "THERE CAN BE ONLY ONE"). Wine (CineEnvironment23-wine/ref/hook340n,
+// names read at 0x58A7D3): 340_hel_endgame started on a fresh load (320_hel_boss not yet played) walks Lara into boss-arena volume 8303 at frame 1350;
+// 320's open stops 340 (release, 340's event 1 at once, event 23 of frame 1355 never sent); 340's end warps Lara and 8138 opens 342, stopping 320
+// 47 ticks later (ours 18: World starts a stream at its activation, without the 0.5 s StartCinematic wait). Up to 0.73 the new stream waited for
+// the playing one's end.
+TEST(GameReal, ScriptStartedStreamStopsThePlayingOne) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    EndgameWorld e(bf);
+    vec3 arenaPos(0);
+    std::vector<std::pair<std::string, int>> played; // stream, frame / tick it stopped at
+    e.w.onCinematic = [&](const std::string& name, bool) {
+        int at = 0;
+        if (name == "340_hel_endgame") {
+            for (; at < 5139 && !e.w.cinematicReplaced(); ++at) {
+                if (at == 1350) { // where tru.exe's stream had carried her
+                    game::PlayerState s;
+                    s.pos = arenaPos;
+                    e.w.restore(s, 0, 0);
+                    e.w.script().playerJumped();
+                }
+                e.streamFrame(at);
+            }
+        } else if (name == "320_hel_boss") {
+            for (; at < 600 && !e.w.cinematicReplaced(); ++at) e.w.tickWhileCinematicPlays();
+        }
+        played.emplace_back(name, at);
+    };
+    for (int i = 0; i < 60; ++i) e.w.tick({});
+    const auto* arena = e.w.script().find(8303);
+    ASSERT_TRUE(arena);
+    arenaPos = arena->pos;
+    e.w.script().call(8360, 67);
+    for (int i = 0; i < 120 && played.size() < 3; ++i) e.w.tick({});
+    ASSERT_EQ(played.size(), 3u);
+    EXPECT_EQ(played[0].first, "340_hel_endgame");
+    EXPECT_GE(played[0].second, 1350);
+    EXPECT_LE(played[0].second, 1352) << "stopped in the frame Lara entered the arena";
+    EXPECT_EQ(e.sent, (std::vector<uint32_t>{7, 8, 22})) << "the frame-1355 event 23 is never sent";
+    EXPECT_EQ(played[1].first, "320_hel_boss");
+    EXPECT_GE(played[1].second, 10);
+    EXPECT_LE(played[1].second, 60) << "ticks until 342 replaces it";
+    EXPECT_EQ(played[2].first, "342_hel_endgame");
+    EXPECT_EQ(e.w.currentUnit().data.name, "l7_monastery");
+}

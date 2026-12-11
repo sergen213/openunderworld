@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include "app/game/Graphics.hpp"
 #include "app/game/Autopilot.hpp"
@@ -414,11 +415,13 @@ struct ScriptedMeshes {
     // (uid, section, model; -1 the section record's model) -> scene mesh indices
     std::map<std::tuple<int32_t, int32_t, int32_t>, std::vector<size_t>> sections;
     std::map<std::tuple<int32_t, int32_t, int32_t>, std::vector<glm::mat4>> sectionPosed; // uploaded off the bind pose: that palette
+    // intro unique id -> its birth pose (scene::MeshData::birthPalette, formats::birthAnimation): drawn while nothing else poses it
+    std::map<int32_t, std::vector<glm::mat4>> birth;
     std::vector<std::pair<int32_t, float>> faded;  // scratch: fx::System::fadedOwners
     std::vector<ou::scene::Vertex> scratch;
 
     void index(const ou::scene::SceneData& s) {
-        meshes.clear(), posed.clear(), hidden.clear(), switched.clear(), sections.clear(), sectionPosed.clear();
+        meshes.clear(), posed.clear(), hidden.clear(), switched.clear(), sections.clear(), sectionPosed.clear(), birth.clear();
         for (size_t i = 0; i < s.meshes.size(); ++i)
             if (const auto at = s.meshes[i].origin.rfind(" @intro "); at != std::string::npos) {
                 const std::string& o = s.meshes[i].origin;
@@ -428,6 +431,10 @@ struct ScriptedMeshes {
                     sections[{uid, std::atoi(o.c_str() + sec + 10), model != std::string::npos ? std::atoi(o.c_str() + model + 8) : -1}].push_back(i);
                 } else {
                     meshes[uid].push_back(i);
+                    if (const auto& b = s.meshes[i].birthPalette; !b.empty() && !birth.contains(uid)) {
+                        auto& palette = birth[uid];
+                        for (const auto& m : b) palette.push_back(glm::make_mat4(m.data()));
+                    }
                 }
             }
     }
@@ -539,6 +546,11 @@ struct ScriptedMeshes {
                 continue;
             }
             auto palette = rt.pose(o);
+            if (const auto b = birth.find(o.uid); b != birth.end() && (!palette || palette->size() == 1)) { // its birth pose, under a rigid motion
+                const glm::mat4 rigid = palette ? (*palette)[0] : glm::mat4(1.0f);
+                palette = b->second;
+                for (auto& m : *palette) m = rigid * m;
+            }
             if (o.loose && palette && palette->size() == 1) {
                 auto& lt = looseTicks[o.uid];
                 if (lt.tick != tick) lt.prev = lt.tick + 1 == tick ? lt.cur : (*palette)[0], lt.cur = (*palette)[0], lt.tick = tick;
@@ -556,6 +568,22 @@ struct ScriptedMeshes {
             if (palette) posed[o.uid] = std::move(*palette);
             else posed.erase(o.uid); // back at the bind pose
             if (changed) changed->push_back(o.uid);
+        }
+        // Instances no script object poses stand in their birth pose (uploaded once per scene).
+        for (const auto& [uid, palette] : birth) {
+            if (skip && skip(uid)) {
+                posed.erase(uid);
+                continue;
+            }
+            if (posed.contains(uid) || hidden.contains(uid) || switched.contains(uid)) continue;
+            for (const size_t i : meshes.at(uid)) {
+                const auto& m = s.meshes[i];
+                if (!m.skin.empty() && palette.size() > 1) ou::anim::skinVertices(m, palette, scratch);
+                else ou::anim::skinVertices(m, {}, scratch, palette[0]);
+                r.updateVertices(i, scratch);
+            }
+            posed[uid] = palette;
+            if (changed) changed->push_back(uid);
         }
     }
 };
@@ -1776,9 +1804,8 @@ struct EffectsView {
     struct UnitWater {
         ou::scene::Environment env; // the water* fields, the unit fog set
         std::shared_ptr<const ou::fx::FilterResource> filter[2]; // deep, surface
-        // The unit's own filter (Environment::filter) without its ColorDOF block: tru.exe draws ColorDOF only with
-        // the EnableDepthOfField display setting (0x516E70 PCColorDOFEffect_Accumulate, device manager +0x182), off by default and in the Wine
-        // reference [O]. Its Finish (bloom) and fog blocks apply.
+        // The unit's own filter (Environment::filter, 0x5C78A0 Unit_ApplyOwnScreenFilter): its ColorDOF block is dropped with every
+        // other queued resource's by fx::System::colorDofEnabled (tru.exe's EnableDepthOfField setting, off by default).
         std::shared_ptr<const ou::fx::FilterResource> own;
         bool outdoor = false; // the time of day applies (render::timeOfDayApplies)
     };
@@ -1794,11 +1821,7 @@ struct EffectsView {
             it->second.outdoor = ou::render::timeOfDayApplies(unit.name, it->second.env, !parsed.exteriorTerrains.empty(), rain);
             it->second.env.lights.clear();
             for (int k = 0; k < 2; ++k) it->second.filter[k] = ou::fx::loadFilterResource(*unit.drm, it->second.env.waterFilter[k]);
-            if (const auto own = ou::fx::loadFilterResource(*unit.drm, it->second.env.filter)) {
-                auto f = std::make_shared<ou::fx::FilterResource>(*own);
-                f->colorDof = false;
-                it->second.own = std::move(f);
-            }
+            it->second.own = ou::fx::loadFilterResource(*unit.drm, it->second.env.filter);
         }
         return it->second;
     }
