@@ -1362,6 +1362,16 @@ CineCharacters23, 2026-12-11. Reported as "camcorder missing from Lara's hand" a
   grapple line is out [I: switch time]. Streams pose it like the weapons (`poseLaraWeapons`; the "Lara carries" log keeps weapons
   only). Test `game_cine_lara_grapple` (080 f800, hip box 320 x 180: Wine mean 107.8 / bright 0.288, ours now 104.0 / 0.268,
   before 42.0 / 0.004).
+- When it is in her hand, settled under Wine (CineCharacters23, 2026-12-11; l3_main_hall ring 4089 thrown from the ground, 60 Hz
+  `chart trace` with `VARS` reading the g_grapple instance's +0x20 position and her segment matrices each tick): at the hip (44.3
+  from segment 3) from the press through S70's equip (press +0..+6), in her hand (40.3 from segment 80) from S72's aim (+7) through
+  the hook's flight, back at the hip 9 ticks after the upper body takes up the rope (S78 at +17, hip at +26), and at the hip while
+  she stands roped, swings, lets go and falls [O]. Ours had it in her hand the whole time the rope was out; now
+  `Player::grappleInHand` uses that window, from the end of our equip. Open: ours' equip (lara_equip at rate 2.197) ends after 4.6
+  ticks where S70 lasts 7 [U]; lengthening it shifts every throw by 3 ticks and broke selftest ch04_kraken_swing (the swing
+  across falls short), so it is left for a gameplay pass.
+  What moves it back in tru.exe is not traced [U]; the in-air throw and pull targets follow the same window [I].
+  Test `GameReal.GrappleDeviceLeavesTheHipOnlyForTheThrow`.
 
 ### Level objects: l4_traprooms' active thrones (195_mex_lords)
 

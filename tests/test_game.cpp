@@ -12769,3 +12769,43 @@ TEST(GameReal, TrapRoomsThronesTurnToTheirJointLimit) {
     const glm::vec3 pivot = glm::vec3(t->body * glm::vec4(0, 0, 316.1f, 1)); // the joint marker stays where it is
     EXPECT_NEAR(glm::length(pivot - glm::vec3(0, 0, 316.1f)), 0.0f, 0.1f);
 }
+
+// Where the grapple device hangs during a throw, against tru.exe under Wine (l3_main_hall ring 4089 from the ground, 60 Hz:
+// the g_grapple instance's position against her segments each tick): at her hip through the equip (press +0..+6), in her
+// hand from the aim (+7; ours: its shorter equip's end), back at the hip 9 ticks after the rope holds (+26), and at the hip while she stands roped and
+// swings (Player::grappleInHand, World::grappleMount). Ours drew it in her hand the whole time the rope was out.
+TEST(GameReal, GrappleDeviceLeavesTheHipOnlyForTheThrow) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const float west = 3.1415927f;
+    game::World w(game::UnitLoader([&](const std::string& n) { return game::loadUnitData(bf, n); }), "l3_chapel",
+                  game::loadLaraAnims(bf), game::Spawn{{-5126, 1900, -3141}, west});
+    w.script().setBigfile(&bf);
+    game::PlayerState s0;
+    s0.pos = {-5126, 1900, -3141}, s0.yaw = west;
+    w.restore(s0, west, -0.25f);
+    for (int i = 0; i < 5; ++i) w.tick({});
+    ASSERT_TRUE(w.grappleTarget());
+    ASSERT_FALSE(w.player().grappleInHand());
+    Actions throwIt;
+    throwIt.grapple = true;
+    w.tick(throwIt);
+    ASSERT_EQ(w.player().state().state, State::GrappleThrow);
+    int toHand = -1, toHip = -1, held = -1;
+    for (int i = 1; i < 120; ++i) {
+        w.tick({});
+        const bool hand = w.player().grappleInHand();
+        if (held < 0 && w.player().state().state != State::GrappleThrow) held = i;
+        if (hand && toHand < 0) toHand = i;
+        if (!hand && toHand >= 0 && toHip < 0) toHip = i;
+    }
+    EXPECT_GT(toHand, 2) << "at the hip through the equip (Wine: S70, 7 ticks; ours shorter)";
+    EXPECT_LE(toHand, 7) << "in her hand once the equip is over (S72)";
+    EXPECT_NEAR(held, 18, 2) << "press to attach";
+    EXPECT_NEAR(toHip - held, 9, 1) << "back at the hip 9 ticks after the rope holds";
+    EXPECT_EQ(w.player().state().grappleUid, 4744) << "still roped, the device at her hip";
+    EXPECT_FALSE(w.player().grappleInHand());
+    const auto mount = w.grappleMount();
+    ASSERT_TRUE(mount);
+    EXPECT_EQ(mount->first, 3) << "marker 9 rides her pelvis segment";
+}

@@ -782,6 +782,7 @@ public:
         float u = 0, v = 0;
     };
     UpperClip grappleUpper() const;
+    bool grappleInHand() const; // the grapple on her hand marker rather than at her hip (World::grappleMount)
     UpperClip aimGrid(const char* prefix, const char* mid, double t, float w) const;
     void advanceGrappleUpper(float dt); // its one-shots' clocks (PlayerState::grappleRecoil / grappleUnequip)
     void die(std::string_view clip);       // State::Dead playing `clip` once

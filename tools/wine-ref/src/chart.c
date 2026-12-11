@@ -366,7 +366,7 @@ static unsigned maskOf(int vk) {
     return 0;
 }
 
-typedef struct { char name[24]; char base; DWORD off; int isF; } Var;
+typedef struct { char name[24]; char base; DWORD inner, off; int isF; } Var;
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
     if (getenv("CAMUNTIL")) { char cb[128]; strncpy(cb, getenv("CAMUNTIL"), 127); cb[127] = 0;
         for (char* tk = strtok(cb, ","); tk && camUntilN < 8; tk = strtok(0, ",")) camUntilS[camUntilN++] = atoi(tk);
         if (camUntilN) camUntil = camUntilS[0]; }
-    // VARS bases: pd player data, p instance, c chart, L Lara's main anim layer *(*(p+0x280)+0x14) (its +0x00..+0x24 is the
+    // VARS bases: pd player data, D<hex> the pointer at player data + hex (a carried instance: D500), p instance, c chart, L Lara's main anim layer *(*(p+0x280)+0x14) (its +0x00..+0x24 is the
     // alignment record 0x43E480 AnimLayer_SetAlignTargetPosRot / 0x43E370 AnimLayer_SetAlignTargetPos write: +0 target position, +0x10 rotation, +0x20 end time, +0x24 mode), r the
     // layer's crossfade record *(L+0x7C) (0x441FB0 AnimLayer_StartClip: +0x50 outgoing root velocity, +0x60 incoming), k channel 0 *(L+0x80),
     // s the stick controller *(*(0xFADFB0 g_PlayerControl)+0xB0), m the gameplay camera g_camera *(0xE80534), q the player's proxy *(p+0x288), a an absolute address (the offset is the address). Without :f the
@@ -443,7 +443,9 @@ int main(int argc, char** argv) {
     if (getenv("VARS")) { static char buf[4096]; strncpy(buf, getenv("VARS"), 4095); buf[4095] = 0;
         for (char* t = strtok(buf, ","); t && nv < 64; t = strtok(0, ",")) {
             Var v = {{0}}; char b[8] = {0}, f[4] = {0}; unsigned off;
-            if (sscanf(t, "%23[^:]:%7[^:]:%x:%3s", v.name, b, &off, f) >= 3) { v.base = !strcmp(b, "pd") ? 'd' : b[0]; v.off = off; v.isF = f[0] == 'f'; vars[nv++] = v; } } }
+            if (sscanf(t, "%23[^:]:%7[^:]:%x:%3s", v.name, b, &off, f) >= 3) { v.base = !strcmp(b, "pd") ? 'd' : b[0]; v.off = off;
+                if (v.base == 'D') v.inner = strtoul(b + 1, 0, 16); /* D<hex>: the instance a player-data pointer names, *(pd + hex) */
+                v.isF = f[0] == 'f'; vars[nv++] = v; } } }
 
     SetForegroundWindow(w); timeBeginPeriod(1);
     DWORD cave = hook(), EN = cave + 0x100, PO = cave + 0x104, AK = cave + 0x108;
@@ -598,7 +600,7 @@ int main(int argc, char** argv) {
                 char bc = vars[i].base;
                 DWORD base = bc == 'd' ? pd : bc == 'p' ? p : bc == 'c' ? c1 : bc == 'L' ? L : bc == 'r' ? (L ? rd32(L + 0x7C) : 0)
                            : bc == 'k' ? (L ? rd32(L + 0x80) : 0) : bc == 'w' ? (L ? rd32(L + 0x84) : 0) : bc == 's' ? sc : bc == 'S' ? rd32(0xFADFB0)
-                           : bc == 'm' ? rd32(0xE80534) : bc == 'q' ? (p ? rd32(p + 0x288) : 0) : bc == 'b' ? (p ? rd32(p + 0x90) : 0) : 0; // q: the player's Havok proxy *(p+0x288); b: the segment matrices *(p+0x90) (0x40 each, translation at +0x30: bone i's z is b:<i*0x40+0x38>:f)
+                           : bc == 'm' ? rd32(0xE80534) : bc == 'D' ? (pd ? rd32(pd + vars[i].inner) : 0) : bc == 'q' ? (p ? rd32(p + 0x288) : 0) : bc == 'b' ? (p ? rd32(p + 0x90) : 0) : 0; // q: the player's Havok proxy *(p+0x288); b: the segment matrices *(p+0x90) (0x40 each, translation at +0x30: bone i's z is b:<i*0x40+0x38>:f)
                 DWORD v = bc == 'a' ? rd32(vars[i].off) : base ? rd32(base + vars[i].off) : 0; // a: absolute address
                 if (vars[i].isF) { float fv; memcpy(&fv, &v, 4); printf("\tvar_%s=%g", vars[i].name, fv); }
                 else printf("\tvar_%s=%lx", vars[i].name, v);
