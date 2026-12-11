@@ -1012,6 +1012,30 @@ PY
       rm -rf "$out"
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_scan_lines PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Sprites without a material draw sat(2 x texture x colour) for colour and alpha (tru.exe D3D9: stage 0 COLOROP / ALPHAOP MODULATE2X,
+  # SRCALPHA source blend; docs/formats/EFFECTS.md "Rendering"). The l1_ship_sinking_hall fire's sparks (fx_ship_fire / fx_sparks, key alphas
+  # above 0x80) fly into the top 60 rows of this view alone: 355 pixels brighter than 60 there (both renderers); up to 0.73 the colour's alpha
+  # was capped at 1 before the texture multiply and only 159 were.
+  add_test(NAME game_fx_sprite_modulate2x COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    for r in opengl vulkan; do
+      out=$(mktemp -d)
+      "$0" --game-dir "$OU_GAME_DIR" --renderer $r --preset original --rt off --upscaler off --frame-generation off \
+        --level 'pc-w\l1_ship_sinking_hall.drm' --spawn -6616.6,1504.1,410,90 --camera -12500,-600,500,-14000,82,100,0,0,1,60 \
+        --render-hz 30 --frames 360 --screenshot "$out/f.ppm" --no-audio --no-overlay --width 1280 --height 720 > "$out/log" 2>&1 &&
+        [ -f "$out/f.ppm" ] || { tail -n 20 "$out/log"; rm -rf "$out"; exit 1; }
+      python3 - "$out/f.ppm" $r <<'PY' || { rm -rf "$out"; exit 1; }
+import sys
+import numpy as np
+from PIL import Image
+top = np.asarray(Image.open(sys.argv[1]).convert('RGB'), dtype=np.int32)[0:60]
+n = int((top.max(2) > 60).sum())
+print(sys.argv[2], 'spark pixels', n)
+sys.exit(0 if n >= 260 else 1)
+PY
+      rm -rf "$out"
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_fx_sprite_modulate2x PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A chapter's loading screen stays up until its opening stream runs, then fades out over it in 0.85 s (tru.exe 0x4BDD60 colour timeline +0x3B0;
   # Wine 030 / 080: gone at stream frame 23), docs/formats/CINEMATICS.md "Loading screen over the opening stream". Up to 0.72 the stream hid it at
   # once. A direct --chapter start shows it too; the scripted skip (OU_CINE_SKIP_AT) ends 080 early.

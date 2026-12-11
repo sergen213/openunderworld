@@ -86,8 +86,16 @@ draw `JobHarness_fxParticleDraw` 0x54BAB0 JobHarness_fxParticleDraw::Run → spr
 ## Rendering
 
 Instances of objects with oflags 0x40000000 (fx proxies, bullet hits, squibs, camera anchors, …) are not drawn:
-`InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing,
-back-to-front, depth-tested without writes, `tex × colour × 2`.
+`InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing
+and depth-tested without writes.
+
+- Colour [O]: sprites without a material draw `sat(2 · tex · colour)` for colour **and** alpha, with SRCALPHA source blend (D3D9 trace
+  rendercap10 bedroom: D3DRS_SRCBLEND = SRCALPHA set once at call 1625 and never changed; state block 0x126D1A38, calls 39239–39248, stage 0
+  COLOROP and ALPHAOP MODULATE2X, stage 1 off, last applied at call 2334952; the sprite draws 20004190 / 20008333 use no pixel shader and vertex
+  program `mov oD0, v1.zyxw`). Colour bytes 0x80 = 1.0; key alphas above 0x80 (fx_fire / fx_ship_fire smoke 26–29, fx_sparks, wp_handgun, …:
+  32 non-material defs over the install) give up to twice the texture alpha, saturated. Up to 0.73 ours capped the colour's alpha at 1 before the
+  texture multiply, which drew those sprites' soft edges up to half as opaque. Material sprites keep their own programs (below), whose bytes reach
+  the renderer halved, so nothing is doubled twice.
 
 - Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80 Fx_UpdateEmitters, unless def
   `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 FX_DrawParticleSprites then builds the quad with 0x549500 FX_BuildFlatSpriteQuad on the world XY plane at the
