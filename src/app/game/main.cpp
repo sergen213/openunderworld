@@ -1776,9 +1776,8 @@ struct EffectsView {
     struct UnitWater {
         ou::scene::Environment env; // the water* fields, the unit fog set
         std::shared_ptr<const ou::fx::FilterResource> filter[2]; // deep, surface
-        // The unit's own filter (Environment::filter) without its ColorDOF block: tru.exe draws ColorDOF only with
-        // the EnableDepthOfField display setting (0x516E70 PCColorDOFEffect_Accumulate, device manager +0x182), off by default and in the Wine
-        // reference [O]. Its Finish (bloom) and fog blocks apply.
+        // The unit's own filter (Environment::filter, 0x5C78A0 Unit_ApplyOwnScreenFilter): its ColorDOF block is dropped with every
+        // other queued resource's by fx::System::colorDofEnabled (tru.exe's EnableDepthOfField setting, off by default).
         std::shared_ptr<const ou::fx::FilterResource> own;
         bool outdoor = false; // the time of day applies (render::timeOfDayApplies)
     };
@@ -1794,11 +1793,7 @@ struct EffectsView {
             it->second.outdoor = ou::render::timeOfDayApplies(unit.name, it->second.env, !parsed.exteriorTerrains.empty(), rain);
             it->second.env.lights.clear();
             for (int k = 0; k < 2; ++k) it->second.filter[k] = ou::fx::loadFilterResource(*unit.drm, it->second.env.waterFilter[k]);
-            if (const auto own = ou::fx::loadFilterResource(*unit.drm, it->second.env.filter)) {
-                auto f = std::make_shared<ou::fx::FilterResource>(*own);
-                f->colorDof = false;
-                it->second.own = std::move(f);
-            }
+            it->second.own = ou::fx::loadFilterResource(*unit.drm, it->second.env.filter);
         }
         return it->second;
     }
