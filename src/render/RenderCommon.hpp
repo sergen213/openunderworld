@@ -187,15 +187,20 @@ struct PortalUnit {
     struct Link { size_t to; glm::vec3 quad[4]; glm::vec3 normal; };
     uint32_t firstMesh = 0, meshCount = 0;
     std::vector<Link> links;
+    std::vector<uint32_t> exteriorMeshes; // its exterior terrain's scene meshes (SubMesh::exterior: panoramas, sky domes)
 };
 // tru.exe binds every stream portal (0x5CEC60 STREAM_PreStreamIn / 0x5CF070 STREAM_BindPortal) as a cdc::ScenePortal of the unit's cell group: a neighbour
 // is drawn only through its portal. From the camera's unit, depth first through the portals facing the camera, each
 // unit gets the union of its portal paths' screen rects (projected quad bounds, intersected along the path). A camera
 // in a portal of its own unit, or behind it within 1500 units of the quad, sees that neighbour whole; behind it farther
 // away (past the plane only, as l1_seatop's sky portal to l1_cineseatop) the portal is back-facing. Unreached units are
-// hidden.
-std::vector<UnitClip> portalClips(std::span<const PortalUnit> units, size_t cameraUnit, const Camera& camera, float aspect);
-// Index into `clips` of scene mesh `mesh`, -1 when it is in no clip range.
+// hidden. Only unit `currentUnit` (the game's current level, GameTracker +0x34 0xE7F0BC) draws its exterior terrain:
+// 0x5C5B80 (the cell drawable test) refuses an entry whose terrain group has flag 0x10 unless the entry's level is that
+// one, so a neighbour's panorama never shows through a portal. The clips of units 0..n-1 come first, in unit order;
+// after them one hidden clip per run of a neighbour's exterior meshes, which clipIndex prefers.
+std::vector<UnitClip> portalClips(std::span<const PortalUnit> units, size_t cameraUnit, size_t currentUnit, const Camera& camera,
+                                  float aspect);
+// Index into `clips` of scene mesh `mesh`, -1 when it is in no clip range; the last clip holding it wins.
 int clipIndex(std::span<const UnitClip> clips, size_t mesh);
 inline bool clipHidden(const UnitClip& c) { return c.rect[0] >= c.rect[2] || c.rect[1] >= c.rect[3]; }
 struct PixelRect { int x = 0, y = 0, width = 0, height = 0; };

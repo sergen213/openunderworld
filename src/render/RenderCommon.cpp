@@ -285,7 +285,8 @@ Rect projectQuad(const glm::mat4& viewProj, const glm::vec3 (&quad)[4]) {
 }
 } // namespace
 
-std::vector<UnitClip> portalClips(std::span<const PortalUnit> units, size_t cameraUnit, const Camera& camera, float aspect) {
+std::vector<UnitClip> portalClips(std::span<const PortalUnit> units, size_t cameraUnit, size_t currentUnit, const Camera& camera,
+                                  float aspect) {
     if (cameraUnit >= units.size()) return {};
     const glm::mat4 viewProj = camera.projection(aspect) * camera.view();
     const glm::vec3 eye = camera.position;
@@ -317,11 +318,22 @@ std::vector<UnitClip> portalClips(std::span<const PortalUnit> units, size_t came
     out.reserve(units.size());
     for (size_t i = 0; i < units.size(); ++i)
         out.push_back({units[i].firstMesh, units[i].meshCount, {seen[i].x, seen[i].y, seen[i].z, seen[i].w}});
+    // 0x5C5D46: an exterior terrain (group flag 0x10) draws only when its level is GameTracker +0x34 (0xE7F0BC, the current level).
+    for (size_t i = 0; i < units.size(); ++i) {
+        if (i == currentUnit) continue;
+        const auto& ext = units[i].exteriorMeshes;
+        for (size_t k = 0; k < ext.size();) {
+            size_t n = 1;
+            while (k + n < ext.size() && ext[k + n] == ext[k] + n) ++n;
+            out.push_back({ext[k], uint32_t(n), {kNoRect.x, kNoRect.y, kNoRect.z, kNoRect.w}});
+            k += n;
+        }
+    }
     return out;
 }
 
 int clipIndex(std::span<const UnitClip> clips, size_t mesh) {
-    for (size_t i = 0; i < clips.size(); ++i)
+    for (size_t i = clips.size(); i-- > 0;)
         if (mesh >= clips[i].firstMesh && mesh - clips[i].firstMesh < clips[i].meshCount) return int(i);
     return -1;
 }

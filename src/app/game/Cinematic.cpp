@@ -939,7 +939,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                                                                                 [&](const auto& u) { return u.data.name == heldCameraUnit; })
                                            ? streamUnit
                                            : heldCameraUnit;
-        const auto clips = unitClips(v.world, v.unitMeshes, clipStart, cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
+        const auto clips = unitClips(v.world, v.unitMeshes, sc.meshes, clipStart, cam, hgt > 0 ? float(w) / float(hgt) : 1.0f);
         if (sceneLog) { // OU_CINE_SCENE_LOG: the shot's camera unit and portal clips, and the world's changes to level objects
             const auto& wu = v.world.units();
             std::vector<std::string> states;
@@ -1076,14 +1076,18 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 }
 
 std::vector<render::UnitClip> unitClips(const game::World& world, std::span<const std::pair<uint32_t, uint32_t>> unitMeshes,
-                                        const std::string& cameraUnit, const render::Camera& camera, float aspect) {
+                                        std::span<const scene::MeshData> meshes, const std::string& cameraUnit,
+                                        const render::Camera& camera, float aspect) {
     const auto& units = world.units();
     if (unitMeshes.size() != units.size()) return {};
     std::vector<render::PortalUnit> pu(units.size());
-    size_t cam = units.size();
+    size_t cam = units.size(), current = units.size();
     for (size_t i = 0; i < units.size(); ++i) {
         pu[i].firstMesh = unitMeshes[i].first, pu[i].meshCount = unitMeshes[i].second;
         if (units[i].data.name == cameraUnit) cam = i;
+        if (&units[i] == &world.currentUnit()) current = i;
+        for (uint32_t m = pu[i].firstMesh; m < pu[i].firstMesh + pu[i].meshCount && m < meshes.size(); ++m)
+            if (!meshes[m].submeshes.empty() && meshes[m].submeshes[0].exterior) pu[i].exteriorMeshes.push_back(m);
         for (const auto& p : units[i].data.portals)
             for (size_t j = 0; j < units.size(); ++j) {
                 if (units[j].data.name != p.toUnit) continue;
@@ -1092,7 +1096,7 @@ std::vector<render::UnitClip> unitClips(const game::World& world, std::span<cons
                 pu[i].links.push_back(l);
             }
     }
-    return render::portalClips(pu, cam, camera, aspect);
+    return render::portalClips(pu, cam, current, camera, aspect);
 }
 
 } // namespace ou::app

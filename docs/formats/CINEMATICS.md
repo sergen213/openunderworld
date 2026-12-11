@@ -974,6 +974,11 @@ differences were in what lights the actors.
   agree within 0.5 of a level: icons placed as in Wine's 080 frame 100, scan lines and colour fringes visible); gameplay without
   them byte-identical. The `screen_overlays` field of `--cine-dump` lists a frame's quads (kind, texture, alpha). Tests
   `Fx.ScreenFilterMaterialDrawsAQuadNotATint`, `FxReal.CinematicFilterMaterials`.
+- **Neighbour exteriors are not drawn** [O static + Wine]: only the current level's exterior terrain draws (0x5C5B80 at 0x5C5D46 against
+  GameTracker +0x34 0xE7F0BC; RENDERING.md "Portal clipping"). 030_med_yacht frame 251: l1_cineseatop's exterior (section 7996 vb 1)
+  drew a blue rectangle over the horizon; Wine's cell draw submits l1_seatop's exterior entry and not l1_cineseatop's. Fixed through the
+  unit clips (`app::unitClips` takes the scene meshes; current unit = `World::currentUnit`). SSIM 030 f251 0.828 → 0.832 (mean 167.7 →
+  168.4, Wine 160.8); the other 29 reference frames unchanged.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
