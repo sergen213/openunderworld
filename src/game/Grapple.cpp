@@ -143,8 +143,9 @@ std::optional<RopeContact> ropeHit(const collision::CollisionMesh& col, const st
 
 // Seconds from the press to the hook holding: equip, aim, the hook's flight from her hand.
 static float throwTime(const AnimLibrary& anims, const PlayerState& s, float* equip = nullptr, float* fly = nullptr) {
+    // [O Wine: S70 lasts 7 ticks (l3_chapel and l3_main_hall throws, 60 Hz)]; lara_equip's 0.167 s at rate 2.197 ends ours after 4.6 [U]
     const anim::Clip* c = anims.find(kUpperEquip);
-    const float e = c ? float(c->durationSeconds()) / kEquipRate : 7.0f / 60.0f; // [O Wine: S70 lasts 7 ticks]
+    const float e = c ? float(c->durationSeconds()) / kEquipRate : 7.0f / 60.0f;
     const float f = glm::distance(s.grappleAnchor, s.pos + vec3(0, 0, kHandZ)) / kHookSpeed;
     if (equip) *equip = e;
     if (fly) *fly = f;
@@ -193,6 +194,28 @@ Player::UpperClip Player::grappleUpper() const {
         return aimGrid("g_grapple:lara_idle", kUpperHold, s_.clipTime, 1.0f);
     }
     return {};
+}
+
+// Where the grapple device hangs, against tru.exe under Wine (l3_main_hall ring 4089 thrown from the ground, 60 Hz; the g_grapple
+// instance's +0x20 position against her segment matrices each tick): at the hip (marker 9: 44.3 from segment 3) from the
+// press through S70's equip (+0..+6), in her hand (marker 30: 40.3 from segment 80) from S72's aim (+7) through the hook's
+// flight, and back at the hip 9 ticks after the upper body takes up the rope (S78 at +17, the hip at +26). Ours keys the
+// same phases: from the end of our equip (shorter than S70: throwTime) to 9 ticks after the hold. Standing on the
+// rope, swinging, letting go and falling it stays at the hip [O]. [U] what moves it back in tru.exe (the marker switch
+// itself was not traced); [I] the in-air throw and pull targets (Mounted) follow the same window.
+bool Player::grappleInHand() const {
+    constexpr float kStowAfterHold = 9.0f / 60.0f;
+    if (!s_.grappleUid) return false;
+    if (s_.state == State::GrappleThrow) {
+        if (s_.grappleKind == GrappleKind::Mounted) return true; // the pull target's throw clip (no equip on the upper body)
+        float equip = 0;
+        throwTime(anims_, s_, &equip);
+        return s_.flight >= equip;
+    }
+    if (s_.grappleRecoil < 0) return false; // the recoil clock runs from the hook's launch; the rope held `fly` after it
+    float fly = 0;
+    throwTime(anims_, s_, nullptr, &fly);
+    return s_.grappleRecoil < fly + kStowAfterHold;
 }
 
 void Player::advanceGrappleUpper(float dt) {
