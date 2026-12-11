@@ -235,6 +235,20 @@ struct Underwater {
     // over the screen (bilinear) x rayWeight; 0 = not drawn this frame. Both water qualities.
     float rayWeight = 0;
     std::array<uint8_t, 2500> rays{};
+    // tru.exe's interior light shafts this frame (0x6D9660 UnderwaterRays_DrawInterior, render::selectInteriorShafts; only above
+    // water): up to kMaxShafts records whose bounds hold the camera, nearest first. Frame axes world; alpha already x
+    // the distance fade squared (the PS's c136.w colour x alpha). Each masked grid cell is a column of its own random
+    // length (lengthBase .. length) the eye entering it adds the alpha at that depth to; the sum (clamped, the 8-bit
+    // target) x shaftTint is added before the screen filters.
+    static constexpr int kMaxShafts = 4;
+    struct Shaft {
+        float origin[3] = {}, axes[3][3] = {}, size[4] = {}, length = 0, lengthBase = 0, alpha[2] = {};
+        int grid = 0;
+        std::array<uint32_t, 32> mask{}; // bit i = cell i (row-major, x fastest)
+    };
+    std::array<Shaft, kMaxShafts> shafts{};
+    int shaftCount = 0;
+    float shaftTint[3] = {}; // the nearest record's colour x its composite material's c100.x
 };
 // TRU's distance fog for the translated shaders this frame (tru.exe 0x514D90 ViewFog_FillRemainingWeight / 0x514680 PCScene_UploadFogConstants): the running screen filters'
 // fog blocks (the unit's own filter is the level's haze), topped up to weight 1 by the camera unit's fog set (under

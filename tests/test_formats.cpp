@@ -479,6 +479,28 @@ TEST(RealData, ShadowOnlyTerrainGroups) {
     EXPECT_EQ(occluders, 2u);
 }
 
+// Model shadow casters (tru.exe 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists): mesh flags 0x80 / 0x02 and
+// primgroup +0x1C bit 1 keep a primgroup out of the shadow lights' caster lists (SubMesh::bakedNoCast, the Original
+// atlas). l4_trailstart's baked IMF trees (flags 0x80, primgroups 0x02; material 13387 trunks) are flagged: their
+// shadows are in the light maps, and in tru.exe the 180_mex_intro road under them is lit. They stay sun casters
+// (castsShadow, Enhanced); the other objects are not flagged.
+TEST(RealData, BakedImfModelsCastNoShadows) {
+    const char* g = gameDir();
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    const auto sc = formats::loadLevelScene(bf, "pc-w\\l4_trailstart.drm");
+    size_t trunks = 0, trunksFlagged = 0, trunkSunCasters = 0, atlasCasters = 0;
+    for (const auto& m : sc.meshes)
+        for (const auto& s : m.submeshes) {
+            if (s.materialId == 13387) ++trunks, trunksFlagged += s.bakedNoCast, trunkSunCasters += s.castsShadow;
+            atlasCasters += s.castsShadow && !s.bakedNoCast;
+        }
+    EXPECT_GT(trunks, 0u);
+    EXPECT_EQ(trunksFlagged, trunks);
+    EXPECT_EQ(trunkSunCasters, trunks);
+    EXPECT_GT(atlasCasters, 0u);
+}
+
 // Light maps read without TEXCOORD1 (formats::loadLevelScene meanLightMaps): l2_cliffclimb's palm kelp (l1_seafloor
 // IMF, no TEXCOORD1) reads its atlas 1340 at uv (0, 0), black padding, so it gets the atlas's mean map instead; the
 // flushtunnel seaweed bushes (gradient 3176, lit corners) and the kelp with light-map coordinates keep their maps.

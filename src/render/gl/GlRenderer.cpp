@@ -230,7 +230,7 @@ vec3 fxaa(vec2 uv) { // classic FXAA (Lottes), edge direction from 4 diagonal ta
 // Underwater + atmosphere declarations/functions (render/Water.cpp) go between kPostFs and kPostFsMain.
 const char* kPostFsMain = R"(
 void main() {
-    vec3 c = pow(ouScreenFilter(uFxaa != 0 ? fxaa(vUv) : fetch(vUv), vUv), vec3(1.0 / uBrightness));
+    vec3 c = pow(ouScreenFilter(ouInteriorShafts(uFxaa != 0 ? fxaa(vUv) : fetch(vUv), vUv), vUv), vec3(1.0 / uBrightness));
     vec3 u = ouUnderwater(ouAtmosphere(c, vUv), vUv);
     if ((uUw & 3) == 0) {
         oColor = vec4(u * (1.0 - uFade), 1.0);
@@ -1987,7 +1987,7 @@ private:
                 glUniformMatrix4fv(1, 1, GL_FALSE, glm::value_ptr(m.model));
                 glBindVertexArray(m.vao.get());
                 for (const auto& s : m.submeshes) {
-                    if ((s.blend != scene::Blend::Opaque && s.blend != scene::Blend::Alpha) || !s.castsShadow) continue;
+                    if ((s.blend != scene::Blend::Opaque && s.blend != scene::Blend::Alpha) || !s.castsShadow || s.bakedNoCast) continue;
                     glUniform1f(3, (s.blend == scene::Blend::Alpha ? std::max<int>(s.alphaRef, 128) : s.alphaRef) / 255.0f);
                     drawSubmesh(s);
                 }

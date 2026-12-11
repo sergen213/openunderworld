@@ -68,6 +68,10 @@ struct SubMesh {
     // material blob +0x44 flags_44 has 0x40000000 and blend mode +0x38 < 4, terrain groups also need +0x0C flags bit 2 clear
     // (models 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists / terrain 0x511E20 PCRenderTerrain_DrawShadowPass; docs/formats/MATERIALS.md). True for non-cdc meshes.
     bool castsShadow = true;
+    // Left out of tru.exe's shadow-light caster lists although castsShadow (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists: Mesh
+    // +0x04 flags 0x80 / 0x02, primgroup +0x1C bit 1): the baked IMF trees, whose shadows are in the light maps. Only the Original
+    // preset's tru.exe shadow atlas (original::Pssm) honours it; Enhanced sun shadows and RT keep them as casters.
+    bool bakedNoCast = false;
     // Shadow-only terrain group (+0x0C bit 1): tru.exe's colour pass 0x511810 PCRenderTerrain_DrawColourPass skips it, the shadow pass 0x511E20 PCRenderTerrain_DrawShadowPass keeps
     // it (caster rule above). Not in drawOrder; RT colour rays pass through it, shadow rays hit it.
     bool shadowOnly = false;
@@ -232,6 +236,26 @@ struct Environment {
         float extinction[2] = {};  // +0xA8 extinctionBottom bottom, +0xAC extinctionTop top vertices, x the material's VS c25.x
         float vsExtinction = 0;    // +0x68 vsConstCount material VS MaterialParams c25.x
     } waterRays;
+    // Interior light shafts: the records with +0x84 bit 0 clear (window light through a roof or a canopy; RENDERING.md
+    // "Interior light shafts"). 0x6D83C0 UnderwaterRays_BuildInteriorMesh builds a closed column per masked cell of the
+    // +0xC8 DTP grid (x, y in [-1, 1], z 0 at the window, 1 at the far end); VS lib 624 slot 32 (params 0x6D75C0
+    // UnderwaterRays_SetShaderParams) spreads it from the window rectangle at the origin along the shaft axis.
+    struct InteriorRays {
+        int32_t follow = 0;        // +0x00 (u16): the instance whose position the window takes when it exists (0x6D7510 UnderwaterRays_GetRecordPosition)
+        bool ownUnitOnly = false;  // +0xB9: drawn only while the camera is in the record's own unit
+        float origin[3] = {};      // +0x40: the window centre, unit frame
+        float axes[3][3] = {};     // +0x10 / +0x20 / +0x30 rows: grid x, grid y, shaft direction (c57 / c58 / c59)
+        float size[4] = {};        // +0x54 / +0x58 window width x / y, +0x5C / +0x60 far-end width x / y (c60)
+        // Each column's own length: random r (0x597780, per cell at load) x +0x98 x 1000 + +0x50 (VS: z x c59.w + c63.z);
+        // the longest bounds the shaft (0x6D7030 UnderwaterRays_ComputeLightBoxBounds)
+        float length = 0, lengthBase = 0; // +0x98 x 1000 + +0x50, +0x50
+        float alpha[2] = {};       // vertex alpha at the window (+0x50) and a column's far end (+0xB4 x -1000), both / (+0xB0 x 100000) (c63.z, c58.w, c57.w)
+        float fade[2] = {};        // +0xBC / +0xC0: full brightness within, none beyond this distance from the shaft's centre
+        float colour[3] = {};      // +0xC4 ARGB (0x474BD0 Color_FromARGB32) x the +0x6C material's c100.x: the composite's tint
+        int grid = 0;              // +0xC8 DTP +0x00: cells per side
+        std::vector<uint8_t> mask; // DTP +0x12 + 4 i: cell i (row-major, x fastest) drawn
+    };
+    std::vector<InteriorRays> interiorRays;
     std::vector<Light> lights; // point and spot lights (type 0/1 records), unit frame
     IrradianceVolume irradiance; // unit frame
 };

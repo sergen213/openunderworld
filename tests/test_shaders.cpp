@@ -806,6 +806,32 @@ TEST(PortalClips, OnlyTheCurrentUnitDrawsItsExterior) {
     EXPECT_FALSE(render::clipHidden(clips[size_t(render::clipIndex(clips, 13))]));
 }
 
+// tru.exe's interior light shafts (render::selectInteriorShafts, 0x6D9660 UnderwaterRays_DrawInterior): only shafts
+// whose bounds hold the eye draw, faded by distance from their centre (squared: colour and alpha), tinted by the nearest.
+TEST(UnderwaterRays, InteriorShaftsNeedTheEyeInsideAndFade) {
+    scene::Environment::InteriorRays r;
+    r.origin[2] = 0, r.axes[0][0] = 1, r.axes[1][1] = 1, r.axes[2][2] = -1; // window at z 0, shining down
+    r.size[0] = r.size[1] = 1000, r.size[2] = r.size[3] = 4000;
+    r.lengthBase = 2000, r.length = 10000, r.alpha[0] = 0.02f, r.alpha[1] = -0.01f;
+    r.fade[0] = 3000, r.fade[1] = 6000;
+    r.colour[0] = 1.5f, r.colour[1] = 1.0f, r.colour[2] = 0.5f;
+    r.grid = 2, r.mask.assign(4, 1);
+    const render::PlacedInteriorRays one[] = {{&r, glm::vec3(0)}};
+    render::Underwater u;
+    render::selectInteriorShafts(one, {0, 0, -5000}, u);    // at the centre
+    ASSERT_EQ(u.shaftCount, 1);
+    EXPECT_FLOAT_EQ(u.shafts[0].alpha[0], 0.02f);
+    EXPECT_FLOAT_EQ(u.shaftTint[0], 1.5f);
+    render::selectInteriorShafts(one, {0, 0, 5000}, u);     // above the window: outside the bounds
+    EXPECT_EQ(u.shaftCount, 0);
+    render::selectInteriorShafts(one, {0, 0, -9500}, u);    // inside, 4500 from the centre: half way through the fade
+    ASSERT_EQ(u.shaftCount, 1);
+    EXPECT_NEAR(u.shafts[0].alpha[0], 0.02f * 0.25f, 1e-6f);
+    const render::PlacedInteriorRays moved[] = {{&r, glm::vec3(100000, 0, 0)}}; // the unit's offset moves it away
+    render::selectInteriorShafts(moved, {0, 0, -5000}, u);
+    EXPECT_EQ(u.shaftCount, 0);
+}
+
 // tru.exe's under-water light rays (render::UnderwaterRays, docs/RENDERING.md "Under water"): a lit grid seen from
 // under it adds light to the 50 x 50 image; looking away adds none; above the first depth marker nothing is drawn.
 TEST(UnderwaterRays, DrawsColumnsInView) {

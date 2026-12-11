@@ -876,8 +876,19 @@ without the pass but stays blue with it, alpha 0.56 at Lara):
   (vt 0xCC(0x19, 0x19, 0x19), RENDER_PIPELINE.md §7.5), blurs it twice at that size with `+0x70` (5381, 9 taps), and
   the `+0x6C` composite adds it too (InstanceParams c132 = depth fade,
   1 − murk / 0.7, beam drawn, rays drawn: out = rays · c132.w · c132.y + beam · c132.z).
-- Interior ray records (`+0x84` bit 0 clear; l1 ship halls, l2 Norse halls / puzzle room / map room, l4 ballcourt) [O,
-  not drawn]: window light boxes (0x6D83C0) drawn above water only by 0x6D9660 into the 50 % target, blurred, composited.
+- Interior light shafts: the records with `+0x84` bit 0 clear (l1 ship halls, l2 Norse halls / puzzle room / map room,
+  l4 ballcourt / trap rooms) [O]. 0x6D9DA0 calls 0x6D9660 UnderwaterRays_DrawInterior while the camera is above water:
+  every record whose bounds (0x6D7030) hold the camera, faded by its distance to the shaft centre (`+0xBC` / `+0xC0`,
+  squared: colour and alpha). Each masked cell of the `+0xC8` grid is a column (0x6D83C0) from the window rectangle
+  (`+0x54` / `+0x58`) toward the far one (`+0x5C` / `+0x60`), of its own random length `+0x50` + r · `+0x98` · 1000; its
+  alpha runs from `+0x50` at the window to `+0xB4` · −1000 at its end, both / (`+0xB0` · 10⁵) (VS lib 624 slot 32, PS
+  lib 623). tru.exe draws them additively, depth-tested, into the 50 % target, blurs it (`+0x70`, 5381) and adds it × the
+  `+0xC4` colour × `+0x6C`'s c100.x (6502) before the screen filters. Wine A/B: 195_mex_lords f375 with 0x6D9660
+  patched to `ret` loses the shafts and the haze (mean 88 → 49, ours without them 47) [O]. Ours (`ouInteriorShafts`,
+  underwater.glsl, in the post pass before `ouScreenFilter`; Original and Enhanced; cinematics too): the view ray is
+  walked to the scene depth inside each shaft (at most 4, nearest first; tint of the nearest); each grid line it crosses
+  into a masked cell adds the alpha there averaged over the random lengths; the sum is clamped (the 8-bit target) [I:
+  the grid spread at the mean length, linear fog, no blur; the follow instance `+0x00` only when it is an intro].
 - Enhanced scene light and fog (ours, camera submerged: the water block's submerged flag, Enhanced only; Original keeps
   the full-screen pass above): `ouUwFog` (underwater.glsl, called by `ouWaterPass`) is abyssal-garden's `W_SOLID` light
   and `S_B` fog ported literally (Noniv, MIT; RESEARCH 8.11), the `ag` section of `shaders/uw_medium.glsl`: the demo's
