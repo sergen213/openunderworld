@@ -888,7 +888,9 @@ PY
   # The cutscene's effect events (pc-w\cinstream\<name>.drm section 0, docs/formats/CINEMATICS.md "Stream effect events"): 080_tha_yacht's frame-0
   # records start fx_cinematics (l2_cliffclimb intro 3942) filter 19, the camcorder viewfinder's scan lines, and its frame-301 record removes it;
   # 030_med_yacht's frame-0 record starts fx_cine_ship_funnel's plume on 1808 and its frame-350 `0x18 0xFFFF` removes it (0x52F4D0 takes the
-  # owner's emitters and particles too; Wine: plume at ~f250, gone by ~f420); its frame-10 script call sends its cinematic_object event 9. Up to 0.72 no stream DRM was read.
+  # owner's emitters and particles too; Wine: plume at ~f250, gone by ~f420); its frame-10 script call sends its cinematic_object event 9.
+  # Lara's start-record filter (080: 23, the cutscene grade) is endless: it must still run at frame 320 (it died after 1 s while her stream
+  # owner was play's transient -1). Up to 0.72 no stream DRM was read.
   add_test(NAME game_cine_effect_events COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
     out=$(mktemp -d)
@@ -899,9 +901,10 @@ PY
     stats() { awk -v f="fx stats frame $2 " 'index($0, f) { on = 1; next } /^ou-game:/ { on = 0 } on' "$out/$1" | grep -c "^$3 "; }
     on=$(stats 080 10 '3942 fx_cinematics filter 19'); off=$(stats 080 320 '3942 fx_cinematics filter 19')
     plume=$(stats 030 300 '1808 fx_cine_ship_funnel emitter 0'); plumeOff=$(stats 030 360 '1808 fx_cine_ship_funnel')
+    grade=$(stats 080 320 '1 lara filter 23')
     ev=$(tr -d ' \n' < "$out/dump.json" | grep -o '"events":\[9\]' | wc -l); rm -rf "$out"
-    echo "viewfinder filter at frame 10: $on, at 320: $off; 030 funnel plume at 300: $plume, at 360: $plumeOff; 030 frame records with event 9: $ev"
-    [ "$on" = 1 ] && [ "$off" = 0 ] && [ "$plume" = 1 ] && [ "$plumeOff" = 0 ] && [ "$ev" = 1 ]]=] $<TARGET_FILE:ou-game>)
+    echo "viewfinder filter at frame 10: $on, at 320: $off; Lara's grade at 320: $grade; 030 funnel plume at 300: $plume, at 360: $plumeOff; 030 frame records with event 9: $ev"
+    [ "$on" = 1 ] && [ "$off" = 0 ] && [ "$grade" = 1 ] && [ "$plume" = 1 ] && [ "$plumeOff" = 0 ] && [ "$ev" = 1 ]]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_effect_events PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Lavapipe (Mesa's CPU Vulkan driver: one memory type, device-local and host-visible): ou_vk_tests, then an ou-game
   # frame of real data with FSR, under validation. 0.30.0 crashed there (a mapped allocation landed in an unmapped

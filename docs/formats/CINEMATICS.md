@@ -661,8 +661,8 @@ one (2 to 191 records; `fx::parseStreamEvents`).
   command 0x5B69C0, 0 / 3 sounds: none in the data), & 4 disabled, & 0x3F0 material (0 in every record), bits 10-11 the variant.
 - Target: 0x5B3950 INSTANCE_Find(uid); uid 1 is globalaniminfo's player id, Lara. The command runs with the target's own object effects
   (0x548850 FX_RunEffectCommand_Flagged -> 0x547B40), so `0x0B 22` on 3942 is fx_cinematics' filter 22. Ours: a stream actor runs it on
-  its posed bones (its new effects then ride on bone 0 like those it owned at the start), a level instance at its intro; Lara's are
-  owner -1 as in play.
+  its posed bones (its new effects then ride on bone 0 like those it owned at the start), a level instance at its intro; Lara's get
+  owner 1, not play's transient owners < 0, whose endless filters last 1 s: her start-record filter lasts until the release record.
 - Ours runs them in `playCinematic` (src/app/game/Cinematic.cpp) on `fx::System`; script calls (0x33) also with effects off.
 
 Commands the 53 lists use (enabled records; v0 / v1 / v2 = variant):

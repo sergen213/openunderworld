@@ -436,7 +436,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             if (e.cmd.type == 0x32 && v.fxLibrary) streamLists[k] = v.fxLibrary->effectList(drm, "cinstream\\" + name, uint32_t(e.cmd.a2) | uint32_t(e.cmd.a3) << 16);
             if (streamTargets.contains(uid)) continue;
             StreamFxTarget tg;
-            tg.owner = uid == 1 ? -1 : uid; // Lara's effects are play's owner -1
+            // Lara's (uid 1, globalaniminfo's player id) get owner 1, not play's transient owners < 0 (an endless filter of those lasts 1 s): her
+            // start-record filter (080's 23, the cutscene grade) runs until the release record's `0x18 0xFFFF` removes it.
+            tg.owner = uid;
             const int32_t intro = uid == 1 ? -1 : uid;
             if (const auto a = std::ranges::find(actors, intro, [](const Actor& x) { return x.inst->intro; }); a != actors.end())
                 tg.actor = int(a - actors.begin());
@@ -621,7 +623,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             } else {
                 v.fx->runCommand(tg.fx, e.cmd, world, tg.owner, bones);
             }
-            if (!bones.empty() && tg.owner != -1 && !actors[size_t(tg.actor)].fx && v.fx->hasOwner(tg.owner)) { // its effects ride on bone 0 from now
+            if (!bones.empty() && !actors[size_t(tg.actor)].fx && v.fx->hasOwner(tg.owner)) { // its effects ride on bone 0 from now
                 Actor& a = actors[size_t(tg.actor)];
                 a.fx = true, a.fxOwner = tg.owner, a.fxHome = a.fxAt = glm::vec3(bones[0][3]);
                 if (const auto [in, off] = find(a.inst->intro); in) a.fxHome = glm::vec3(introWorld(*in, off)[3]);
