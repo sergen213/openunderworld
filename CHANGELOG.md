@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the camcorder viewfinder's scan lines in the Thailand yacht cutscene sat between the original's lines; they now line up with the original.
 - Fixed: scenes whose screen grade carries a feedback block (the yeti cutscene in Jan Mayen) were smeared over the whole frame. The block's two strengths were read the wrong way round; the frame is sharp again, as in the original.
 - Fixed: a blue rectangle over the horizon in the opening yacht cutscene. Neighbouring levels no longer draw their outdoor ground and sky pieces; only the level Lara is in does, as in the original.
 - Fixed: Lara and the motorbike were too bright in the Mexico ball court exit cutscene. A spot light with a cone wider than half a turn now lights nothing, as in the original.

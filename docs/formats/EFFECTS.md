@@ -289,7 +289,11 @@ vfunc 0x58 flags 0x10010040), alpha-blended after the post filters over a copy o
 The install has 35 such records (fx_cinematics 24, every Lara outfit's filter 8, adrenaline_tracker 1) with three pixel programs:
 4204 (ps 289) the camcorder icon sheet (texture 945), 847 (ps 14) scan lines with colour fringes over the copy (texture 158 tiled
 6 × 6), 4211 / 863 (ps 11) a grade of the copy toward 2 × the vertex colour with R / G / B read at small offsets (863: refracted by
-normal map 157, no pull to the colour); formulas in `src/render/shaders/screen_overlay.glsl`. Ours: `fx::FilterDef::material`
+normal map 157, no pull to the colour); formulas in `src/render/shaders/screen_overlay.glsl`. Two D3D9 details matter for 847 [O Wine 080
+frame 100, rows' high-pass profile fitted to the texture]: its scroll term frac(TimeVectorPS.x / c101.w) · c101.w − c101.w / 2 has c101.w = 0,
+which D3D9's 0 × anything = 0 (DXVK's d3d9 float emulation) makes 0, so `cmp` draws 1 − line, not line; and the quad's texcoord is D3D9's
+v = 1 − row / height (pixel centres at integer screen positions), half a pixel off the copy reads (vPos · ScreenExtents adds the half texel).
+With both, Wine's scan lines and ours line up row for row (profile r 0.98; 080 frame 100 SSIM 0.614 → 0.798). Test `game_cine_scan_lines`. Ours: `fx::FilterDef::material`
 (`fx::filterMaterial`: kind by the material's samplers) → `render::ScreenFilter::overlays` → both backends draw them after the post
 pass in filter order, copying the frame before each one that reads it [I: the 080 trace shows one copy before the quads], alpha ×
 (1 − the screen fade) [I]; MaterialOpacity c98 = 1 [I]. `fx::System` also starts material filters that have neither a resource nor a

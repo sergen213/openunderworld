@@ -993,6 +993,17 @@ differences were in what lights the actors.
   runs the same timer (`Weather::lightning`, reset on level load as 0x539A60); ours flashed at frame 93 because `--cine` starts the stream
   sooner after the load than the Wine capture. Left as is. [U] ours draws the interval with `Weather::rand`, not the lagged-Fibonacci
   generator 0x597780 (state 0x8A9C78).
+- **Camcorder scan lines line up with tru.exe** [O Wine 080 frame 100]: material 847's pixel program draws 1 − line at the D3D9 texcoord
+  (EFFECTS.md "Material quads"); ours drew line, half a pixel off, so the dark rows sat between Wine's (row profile r −0.55 → 0.98). 080
+  frame 100 SSIM 0.614 → 0.798 (Vulkan and OpenGL); this frame was the whole 080 drop after the stream effect events came in (0.718 → 0.697).
+- **Wine references and stream effect records** [O Wine 160]: the stream's effect records run on the multiplex stream's own clock
+  (0x5901A0 passes its +0x384 time to 0x5BBFD0), which follows the audio, not the camera frame. The reference harness's step mode advances
+  the camera one stream frame per drawn frame, so under Wine the records run ahead of the camera: in 160_man_shot the runner's time was
+  2206 at camera frame 1200 (hook on 0x5BBFD0), so fx_cinematics filter 57 (records at 1209 and 1394, faded at 1322 and 1587) had come and
+  gone before the reference frame 1434 was taken. Natural playback (step mode off, one held frame) at 1434 has filter 57 on 4150 (colour
+  80576b79, weight 1) and a warm frame (mean 58.6, the step-mode reference 23.8); ours 55.5, SSIM 0.878 against it. So the 160 frame 1434
+  drop after the effect events came in (SSIM 0.893 → 0.602 against the step-mode reference) is the reference, not the game. Reference
+  frames after a mid-stream effect record need a step-off capture (`STEP=0`, one frame per session).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 
