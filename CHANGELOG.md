@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the cutscene that opens the Jan Mayen Island chapter (Lara on the motorbike) plays on the open snow plain in the blizzard, as in the original. Ours placed it in the ice cliffs of the next area, with no snowfall and a dark slab under the jumping bike.
 - Fixed: screen effects that draw a picture over the whole screen now show, as in the original: the camcorder viewfinder (REC / battery icons, scan lines and colour fringes) and the warm colour grade of cutscenes and of adrenaline mode. The grade was drawn as a flat added colour before, and the viewfinder not at all.
 - Fixed: cutscenes now run the effects each cutscene file schedules on its own timeline, as the original does: the camcorder viewfinder over the first shot of the Thailand yacht cutscene, muzzle flashes, sparks, smoke, lights and screen grades placed on cutscene frames, and the script events tied to frames (the corridor rubble in the prologue). As in the original, the level's own glow, haze and colour filter is switched off while a cutscene plays and the cutscene's own grade takes its place (the Natla cutscene was washed out white).
 - Fixed: a chapter's loading screen stays up until the chapter's opening cutscene starts and then fades out over its first second (0.85 s), as in the original, instead of vanishing the moment the cutscene starts. Starting a chapter directly with `--chapter` shows it too.

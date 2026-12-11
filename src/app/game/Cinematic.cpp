@@ -240,15 +240,20 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         return {nullptr, glm::vec3(0)};
     };
 
-    // Scene origin from the first area marker present (0x457100 CinematicHandlerImpl::DecodeFrames takes the one in the player's unit).
+    // Scene origin from the area marker in the player's unit: 0x457100 CinematicHandlerImpl::DecodeFrames compares each marker's unit with
+    // g_PlayerInstance's (+0xE0, cmp at 0x457671) and leaves the origin at identity when none matches (the stream plays at raw coordinates).
+    // 230_val_intro is the one stream with two markers (l5_valgrind_tunnel 7379, then l5_startsnow 7531): tru.exe, started from l5_startsnow,
+    // anchors to 7531 [O Wine]; the first marker found would put the cutscene in the tunnel's ice cliffs.
     const cine::Marker* marker = nullptr;
     glm::mat4 markerIntro(1.0f);
+    const auto& playerUnit = v.world.currentUnit();
     for (const auto& m : h.markers)
-        if (const auto [in, off] = find(m.intro); in) {
-            marker = &m, markerIntro = introWorld(*in, off);
-            break;
-        }
-    if (!marker) std::fprintf(stderr, "ou-game: cinematic %s: no area marker loaded (unit %s); origin at 0\n", name.c_str(), h.unitName.c_str());
+        if (const auto it = std::find_if(units.begin(), units.end(), [&](const auto& u) { return u.unit == &playerUnit; }); it != units.end())
+            if (const auto in = std::find_if(it->intros.begin(), it->intros.end(), [&](const auto& x) { return x.uniqueId == m.intro; }); in != it->intros.end()) {
+                marker = &m, markerIntro = introWorld(*in, playerUnit.offset);
+                break;
+            }
+    if (!marker) std::fprintf(stderr, "ou-game: cinematic %s: no area marker in the player's unit %s; origin at 0\n", name.c_str(), playerUnit.data.name.c_str());
 
     // Actors: Lara's meshes of the game scene, other instances from their object DRM (render model 0).
     const auto list = v.bigfile.read("\\tr8\\pc-w\\objectlist.txt");
@@ -493,6 +498,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     if (sceneLog)
         std::fprintf(stderr, "ou-game: cinematic %s scene: Lara draw groups hidden 0x%x (%zu primgroups dropped at the start)\n", name.c_str(),
                      laraHidden, laraDropped);
+    if (sceneLog && marker)
+        std::fprintf(stderr, "ou-game: cinematic %s scene: anchored to marker intro %d (stream unit %u) in the player's unit %s\n", name.c_str(),
+                     marker->intro, marker->unit, playerUnit.data.name.c_str());
     std::vector<std::pair<size_t, int32_t>> levelCopies; // (mesh, uid) of every level object's mesh in the scene
     for (size_t i = 0; i < v.scene.meshes.size(); ++i)
         if (const auto at = sc.meshes[i].origin.rfind(" @intro "); at != std::string::npos)
