@@ -12744,3 +12744,28 @@ TEST(GameReal, ScriptStartedStreamStopsThePlayingOne) {
     EXPECT_EQ(played[2].first, "342_hel_endgame");
     EXPECT_EQ(e.w.currentUnit().data.name, "l7_monastery");
 }
+
+// ---- planar-joint rigid bodies: l4_traprooms' active thrones (World::posePlanarTurns) ----
+// ca_rb_active_throne_b's constructor (script type 14785 fn 0) limits its planar joint's turn (limit 3) to -90..-90 deg
+// while the puzzle is unsolved: tru.exe under Wine (goto l4_traprooms) stands thrones 5709..5712 88.0 deg clockwise of their
+// intros, facing the seal (195_mex_lords shows 5711's seated statue). Ours drew them at the intro, seen side-on.
+// (Saves: StreamReal.TrapRoomsThroneTurnSurvivesALoad.)
+TEST(GameReal, TrapRoomsThronesTurnToTheirJointLimit) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const game::Spawn spawn{{14300, -21328, 6400}, glm::radians(90.0f)};
+    const game::UnitLoader loader([&](const std::string& name) { return game::loadUnitData(bf, name); });
+    game::World w(loader, "l4_traprooms", game::loadLaraAnims(bf), spawn);
+    w.script().setBigfile(&bf);
+    for (int i = 0; i < 90; ++i) w.tick({}); // the constructor waits 0.5 s
+    const auto turn = [](const game::World& v, int32_t uid) {
+        const script::Object* o = v.script().find(uid);
+        return o ? std::atan2(o->body[0][1], o->body[0][0]) : 99.0f;
+    };
+    for (const int32_t uid : {5709, 5710, 5711, 5712})
+        EXPECT_NEAR(glm::degrees(turn(w, uid)), -88.0f, 2.5f) << uid;
+    const script::Object* t = w.script().find(5711);
+    ASSERT_NE(t, nullptr);
+    const glm::vec3 pivot = glm::vec3(t->body * glm::vec4(0, 0, 316.1f, 1)); // the joint marker stays where it is
+    EXPECT_NEAR(glm::length(pivot - glm::vec3(0, 0, 316.1f)), 0.0f, 0.1f);
+}

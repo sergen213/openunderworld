@@ -1280,6 +1280,23 @@ CineCharacters23, 2026-12-11. Reported as "camcorder missing from Lara's hand" a
   only). Test `game_cine_lara_grapple` (080 f800, hip box 320 x 180: Wine mean 107.8 / bright 0.288, ours now 104.0 / 0.268,
   before 42.0 / 0.004).
 
+### Level objects: l4_traprooms' active thrones (195_mex_lords)
+
+CineCharacters23, 2026-12-11. Reported as "a broken slab where tru.exe has a seated statue" at 195 f75.
+- [O] The slab is throne 5711 (`ca_rb_active_throne_b`, class-34 rigid body, script type 14816 -> 14785) seen side-on. Wine
+  instance dump after `goto l4_traprooms` (+0x30 rotation z): 5709..5712 stand at their intro positions, each turned -88.0° from
+  its intro yaw (5711: 45.0° -> -43.0°), all facing the seal 5701. Ours stood them at the intro.
+- [O bytecode] Type 14785 fn 0 (constructor): after 0.5 s, `multibody` 79 watches (joint 0, limit 3, 89..100) and (0, 2,
+  -2100..-1420); while its sticky int (+0x28) reads 0 (member +0x44: its first state), `multibody` 77 (0, 3, -90, -90) (0x4A9C40 Multibody_SetJointLimit),
+  then 2 (enable). CALLU offsets map to native index (offset - 4) / 0x1C - 4 (0x8E0 = 77, 0x918 = 79, 0xAC = 2, 0x950 = 81).
+- [I] The model's first marker (the joint, 0x6B6440 RigidObject_CreatePhysics) is kind 3 at (0, 0, 316.1), rot 0: a planar joint,
+  limits 1 / 2 its slides, 3 its turn about the marker's Z. The -2° left by tru.exe is Havok's limit settling [U].
+- Now `multibody` 77 limit 3 on a planar-joint body without a hinge is kept (`World::planarTurnLimits_`, saved as `planarTurns`)
+  and `World::posePlanarTurns` turns the body from its intro to the nearest bound about the marker (5711 -> -90°). Its slides are
+  not simulated [U]. 195 f75 vs Wine: the seated statue faces the camera (`r15/195cmp.png`). Tests
+  `GameReal.TrapRoomsThronesTurnToTheirJointLimit`, `StreamReal.TrapRoomsThroneTurnSurvivesALoad`.
+- Open [O Wine]: tru.exe's statue holds a sceptre in its right hand; ours draws none.
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)
