@@ -960,6 +960,17 @@ Effects on stream actors and lightning end instances (round 7):
   `runStreamEvents`), so the records already read this frame's bones. No particle of theirs is near the origin: sprite dumps at
   158, 160, 170, 200, 300, 500, 629, 631, 640, 700 and 796 have none within 2000 units of it (only fx_goo_tubes_bowl_ist, a world
   effect placed there). Not a defect.
+- [U] 330_hel_thralls frame 796: Wine shows a large orange-white glow in the doorway that ours lacks. Wine particle pool at 796 (STEP=0): about 77
+  co_hell_thrall smoke sprites around (-29500, 0, 8000) (+0x30 0x8802: key blend 2 -> mode 5 additive, as ours), in three colour sets:
+  27 of RGB (0x70, 0x38, 0x2D) fading out (particle +0x34 life left 1-8 ticks), 25 of (0x80, 0x5E, 0x2B) fading in (life left
+  39-73 ticks, so born in the last ~15 frames) and about 25 at alpha 0x80 with colours between the two; sizes 534-1014. Those are
+  particles 11 / 12 (keys 0x2B5E80 -> 0x2D3870, life 30, rates 2 and 1/2 per frame) and maybe 19 (key 0 alpha 0x80). Ours at 796:
+  18 of particle 11, all fading out, and none of 12 or 19. The stream's records on 8259 (ours, `runStreamEvents`) start 12 at
+  frame 650 and 11 at 700, then nothing until 828; with def +0x44 counted in 60 Hz ticks (EFFECTS.md) 11 stops at 775 and 12
+  at 750. tru.exe still emits both at 796 (2 game frames per stream frame in the pool records, so its effect clock runs at 60 Hz).
+  So tru.exe either keeps these emitters running past +0x44 in a stream (e.g. a record that spans frames), or starts them from
+  something our record list lacks; particle 19 is started by no record before 828 in ours. Next: hook the emitter start
+  (0x543F70) and the stream record dispatcher in Wine over 330 frames 640-800 to read each start's frame and life.
 
 ### Lara's outfit and carried items (CineProps23)
 
