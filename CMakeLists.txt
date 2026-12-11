@@ -753,6 +753,15 @@ if(OU_BUILD_TESTS)
       --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
     echo "$log" | grep -E 'cinematic 080_tha_yacht scene: frame 245 stream event 22 sent']=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_stream_events PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Area marker in the player's unit (docs/formats/CINEMATICS.md "Missing environment"): 230_val_intro has two markers, l5_valgrind_tunnel's 7379 first,
+  # then l5_startsnow's 7531. tru.exe anchors to the one in the player's unit (0x457100, cmp at 0x457671; Wine: the open snow plain); up to 0.72 the first
+  # marker found anchored it in the tunnel's ice cliffs. Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_marker_unit COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine 230_val_intro --render-hz 30 --frames 2 \
+      --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+    echo "$log" | grep -E 'cinematic 230_val_intro scene: anchored to marker intro 7531 \(stream unit 21\) in the player.s unit l5_startsnow']=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_marker_unit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Cutscene camera unit (docs/formats/CINEMATICS.md "Missing environment"): 275_hel_explosion frame 680 looks up from under the
   # ice, over l7_arctic_sea. The portal clips start at the camera's unit as tru.exe's scene does (0x5D4480 -> handler +0xE0); started
   # from the stream's unit (l7_thin_ice, up to 0.71) they clipped the sea away and 97% of the frame was one colour. Fails when one

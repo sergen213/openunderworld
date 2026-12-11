@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the cutscene that opens the Jan Mayen Island chapter (Lara on the motorbike) plays on the open snow plain in the blizzard, as in the original. Ours placed it in the ice cliffs of the next area, with no snowfall and a dark slab under the jumping bike.
 - Fixed: screen effects that draw a picture over the whole screen now show, as in the original: the camcorder viewfinder (REC / battery icons, scan lines and colour fringes) and the warm colour grade of cutscenes and of adrenaline mode. The grade was drawn as a flat added colour before, and the viewfinder not at all.
 - Fixed: cutscenes draw the screen glow and haze of running effects (the fires burning in the manor hall cutscene, rain flashes), as play and the original do. At most five such screen filters count per frame, as in the original; next to many fires the glow is weaker than before and no longer washes out.
 - Fixed: cutscenes draw the level's own screen filter (its soft glow and colour grading) as play does and as the original does in cutscenes. Cutscenes kept only its haze, so the same view looked darker and flatter in a cutscene than in play (the cliffs in the Thailand yacht cutscene).

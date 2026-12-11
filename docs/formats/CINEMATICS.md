@@ -103,8 +103,8 @@ until the current frame is `floor(pos) + 1`, so subtitles of frame n appear at p
 [O] 0x457100 CinematicHandlerImpl::DecodeFrames: for the marker whose unit is the player's unit, `origin = markerIntro · inverse(M(marker channels))`
 (handler `+0x80` origin); `markerIntro` = the `co_cinetest_marker` intro matrix. Bones without a parent and the camera are
 relative to it. [O] 51 streams have identity marker channels; 230_val_intro's second marker carries the offset
-between its two units (translation −15 980, −40 809, −37 156). We use the first marker found among the loaded units,
-the stream's unit first [I].
+between its two units (translation −15 980, −40 809, −37 156). Ours takes the marker found in the player's unit (World::currentUnit()),
+else none (identity origin), as the exe does ("Missing environment": 230_val_intro anchoring).
 
 ### Instances (3 + 14 per bone)
 
@@ -768,6 +768,18 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   frames 100-250 both sit at their intros. Ours sends it from the same table as 001 (`kStreamEvents`, frame 245), in play too.
   [I] Ours lifts off a few frames earlier (the command and the chained transitions run in one 60 Hz update; Wine's lockstep
   harness takes one update per stream frame), and the clip is random in both. Test `game_cine_stream_events`.
+- 230_val_intro anchoring [O static, O Wine, O capture]: 230 is the one stream with two markers, l5_valgrind_tunnel's 7379 (stream
+  unit 74) listed first, then l5_startsnow's 7531 (unit 21); every other engine stream has one, in its header unit. 0x457100 uses
+  the marker whose unit is the player's (cmp at 0x457671). Wine (`230u`, l5_startsnow's script plays 230 at load): player instance
+  `+0xE0` = 21 at frames 100-1400, its position fixed (−56955.4, 9467.0, −60599.0), the handler's camera unit 21 until frame 1240 and
+  74 from 1269. Up to 0.72 ours took the first marker it found in any loaded unit, 7379, which put the whole cutscene in the
+  tunnel's ice cliffs with no snowfall; anchored to 7531 it is the open snow plain in the blizzard: against Wine frame 648 SSIM
+  0.749 -> 0.804 (mean abs 29.6 -> 9.4), 922 0.675 -> 0.808 (68.7 -> 40.6), 205 mean abs 38.1 -> 10.7; the dark slab under the
+  jumping bike (sweep frames ~1160 / 1305) is gone (it was tunnel geometry). Test `game_cine_marker_unit`.
+  Open [U]: inside the tunnel (frame 1269) ours is hazier than tru.exe (Wine mean RGB 62/71/82, std 24/28/34; ours 76/93/106,
+  std 11/13/16). Not the look's unit: 0x5C7CA0 never reads the unit 0x5D9F90 pushes (no `8(%ebp)` load) and blends the player
+  instance's unit at its position, both l5_startsnow's under this stream (Wine values above), as ours. Not the unit's own screen
+  filter either: ours without it is no closer (frame 1269 SSIM 0.687 -> 0.683, frame 648 worse).
 
 ### Lara's outfit and carried items (CineProps23)
 
