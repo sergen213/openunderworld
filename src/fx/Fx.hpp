@@ -57,6 +57,7 @@ struct ParticleDef {
     uint8_t flags4 = 0, flags5 = 0;
     int8_t mode = 0;                       // +0x06: 0 free particles, 1 attached, 2 one persistent particle
     bool flat = false;                     // drawn lying on the world XY plane, not facing the camera (parseParticleDef)
+    bool facesVelocity = false;            // drawn as a world quad square to its velocity, not facing the camera (parseParticleDef)
     int16_t segment = 0, segment2 = kNoSegment;
     float radiusMax = 0, radiusMin = 0;    // +0x10 / +0x6C spawn shell radius
     glm::vec3 velocity{0}, velocityRandom{0}, accel{0}, offset{0}; // +0x14 / +0x20 / +0x2C / +0x4C, per 30 Hz frame
@@ -74,6 +75,10 @@ struct ParticleDef {
     bool relativeSizes = false;            // +0x88 & 8: key sizes after the first add to the previous one (Particle spawn, 0x540B80)
     float maxDistance = 0, minDistance = 0; // +0x74 spawnRangeNear / +0x78 spawnRangeFar emit only while the camera is in range (0 = off)
     int16_t radialSegment = kNoSegment, velocitySegment = kNoSegment, offsetSegment = kNoSegment; // +0x94/+0x96/+0xAA
+    // +0xA8 attachSegment (emitter +0xFC): a particle born while it is set lives in that segment's frame (0x540B80 Fx_UpdateEmitters spawn at
+    // 0x541E37: particle +0x2C |= 0x1008000, +0x10C the instance, +0xD0 the tracked segment slot 0x52D550, +0x80 its local position); every
+    // update re-derives the world position as the segment's current matrix x that local position (0x54C952, 0x435220) [O].
+    int16_t attachSegment = kNoSegment;
     uint8_t animRate = 0;                  // +0xB1 texture frame rate (0 random frame per particle)
     int8_t animStart = 0;                  // +0x91
     std::vector<Key> keys;                 // 2..4, times ascending
@@ -576,6 +581,7 @@ private:
         int16_t segment = 0, segment2 = kNoSegment; // resolved (command or def); re-read every tick from a tracked pose
         glm::vec3 origin{0}, origin2{0};
         glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 velFrameSegment / +0xAA offsetFrameSegment frames (identity when "none")
+        glm::mat4 attachFrame{1};                   // world frame of ParticleDef::attachSegment (when set)
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever
         float accum = 0;
@@ -598,6 +604,11 @@ private:
         int32_t owner = 0; // the emitter's (its event lists run as that owner)
         int32_t attached = 0; // owner id of the list instance tied to it (0x537E90 mode 2: particle +0x2C & 2, +0xF4), 0 none
         bool animationInstance = false; // that instance plays the def's birth animation (no event list, ParticleDef::birthAnim)
+        // Lives in its owner's segment (ParticleDef::attachSegment, particle +0x2C & 0x1008000): pos = attachFrame x attachLocal, the frame
+        // re-read from the owner's tracked pose every tick (0x54C952); velocity and acceleration move attachLocal.
+        int16_t attachSegment = kNoSegment;
+        glm::vec3 attachLocal{0};
+        glm::mat4 attachFrame{1};
     };
     struct Sequence {
         std::shared_ptr<const ObjectFx> fx;

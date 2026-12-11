@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the dark wisps Amanda throws in the Helheim thralls cutscene showed as long dark streaks across the doorway. They are now drawn facing their direction of travel, as in the original, and show as a dark smear under the thralls.
+- Fixed: effects fixed to part of an object now move with that part. Thor's hammer glow in the Helheim gate cutscene sat about 60 units off the hammer head; it now sits on it and turns with it.
 - Fixed: in the Helheim thralls cutscene a dark-red cloud of smoke covered the bottom of the picture. The smoke belongs to the thralls and now rises around them in the doorway.
 - Fixed: effects that a cutscene starts on a character or object (Thor's hammer glowing and arcing in Lara's hand, gun flashes) appeared at the object's starting spot or not at all. They now start on the object where the cutscene holds it, and lightning that ends on another object (the arcs to the hammer at Helheim's gate) reaches it.
 - Fixed: playing a cutscene from the command line (`--cine`) in which the original leaves Lara where she was (the Helheim thralls cutscene) now starts her where the original's level load does, at the level's start checkpoint. She now stands in the doorway in front of the thralls, as in the original.

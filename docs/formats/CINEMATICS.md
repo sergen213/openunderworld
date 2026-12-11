@@ -929,17 +929,37 @@ Effects on stream actors and lightning end instances (round 7):
   (ours without particles, texture 163 decoded): ours set -> mean 0.89, tru.exe's set -> 0.61. So the white is this moment's random
   draw of glow sizes and ages; tru.exe itself spans 0.49..0.83 at the same frame. Skipping that particle alone takes ours to
   0.44 / 0.51 / 0.59 (r/g/b).
-- [U] The glow sits 61 units nearer the camera in ours. tru.exe's hammer bone 0 at 434 equals ours within 0.3 units (cine_frames
-  pose detour, rotation identical); tru.exe's particles (all six share one position, re-derived every frame) are at bone 0 + (0,
-  7.81, 0) in its frame, ours at bone 0 + def +0x4C offset (0, 69.53, 0) as the spawn 0x540B80 (0x541EC0: 0x435220 segment matrix
-  x offset, particle +0x80 = the offset) reads. Where the 7.81 comes from is not found. Placing ours at tru.exe's spot changes the
-  composite only from 0.89 to 0.84.
+- [O] The glow sat 61 units nearer the camera in ours. tru.exe's six particles (one shared position, re-derived every frame) are at
+  bone 1 x (0.08, 69.54, 0.02), Wine pose records at 434 (bone 1 = bone 0 + (0, -61.7, 0) in bone 0's frame, so bone 0 + (0, 7.81, 0)).
+  Particle 0 is attached: def +0xA8 (`ParticleDef::attachSegment`, emitter +0xFC) = 1. At spawn 0x541E37 sets particle +0x2C |=
+  0x1008000, +0x10C the instance, +0xD0 the tracked segment slot (0x52D550) and +0x80 the local position, the def offset plus the
+  shape offset, not turned by +0xAA's frame; every update (0x54C952) recomputes the world position as the segment's current matrix
+  x +0x80 (0x435220). A line (shape 7, 0x541EF2) keeps its world spot, stored in the segment's frame. Ours added the offset to segment
+  0 once and left the particle there. Now attached particles live in their segment's frame and follow it (`Particle::attachLocal`);
+  the glow is at (67, -24842, 2444), tru.exe's (66.8, -24841.6, 2444.7). [I] velocity and acceleration move the local position (no
+  attached particle with a velocity was compared). Users: co_thorhammer particles 0-3, 5, 7, 13-16, 22-24, 28-32, 36, 41, 43-45,
+  50-53, co_hell_thrall 26 and 31. Test `Fx.AttachedParticleLivesInItsSegmentFrame`.
 - [O] An effect proxy whose effects only start from the stream's records was dropped from the actors: co_hell_thrall 8259 in
   330_hel_thralls (no meshes, 7 stream and model bones; no birth effects, so `fx::System::hasOwner` was false when the scene was
   built). Its records (frame 628) then started at its intro, and at frame 796 its dark-red smoke (particles 4 and 11) filled the
   bottom of the frame (Wine has none there). The actor list now keeps every instance the stream's effect records target
   (0x454BD0 PoseInstance poses every stream instance); the smoke follows its posed bones to the thralls in the doorway, where
   tru.exe shows the red. Test `game_cine_effects_on_posed_actors` (now also 330, uid 8259).
+- [O] amanda's particle 14 in 330_hel_thralls (dark wisps from her hand toward the doorway, texture 1378, key blend 4 -> 0x52AE60 mode
+  6, SRCALPHA / ONE reverse-subtract) drew long dark streaks at random angles across the doorway at frame 796; Wine shows one dark
+  vertical smear below the thralls. Its def has +0x05 & 2 -> emitter +0x24 |= 0x2000 (0x544AA9) -> particle +0x30 |= 0x400
+  (0x542ABC, 0x543209; Wine particle pool at 796: the 19 live ones carry 0x8404). 0x54AEC0 FX_DrawParticleSprites tests 0x400 first
+  (0x54B6F6) and builds the quad with 0x549EF0 in the world: A = the velocity (+0x60, = +0x40 in the pool), C = A x (0, 0, -1)
+  ((-1, 0, 0) when A is vertical), D = A x C, corners +-width on C, +-height on D, turned by +0x94 (0 on all 19 [U: its source]),
+  not by the sprite's random rotation; no velocity: not drawn (0x4354D0). Width (f20 x f24 = 3 x 6..86) and height scale
+  (+0xB4 / 4096) match ours. Ours drew it camera-facing and rotated; now `ParticleDef::facesVelocity` draws that quad. Test
+  `Fx.VelocityFacingParticleIsAQuadSquareToItsVelocity`.
+- [O] amanda (330, frame 157) and co_hell_thrall 8259 (628) report (0, 0, 0) on their first effect frame because bone 0 of these
+  rigs is the stream origin on every frame (our dump: root_position [0, 0, 0] at 150, 157, 300, 628, 796); the bodies hang on bones
+  1+. Actors are posed before the frame's effect records run (`Cinematic.cpp`: the posing loop fills the bones, then
+  `runStreamEvents`), so the records already read this frame's bones. No particle of theirs is near the origin: sprite dumps at
+  158, 160, 170, 200, 300, 500, 629, 631, 640, 700 and 796 have none within 2000 units of it (only fx_goo_tubes_bowl_ist, a world
+  effect placed there). Not a defect.
 
 ### Lara's outfit and carried items (CineProps23)
 
