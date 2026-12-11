@@ -1805,3 +1805,31 @@ TEST(Fx, ParticlesDrawGroupByGroupThenBackToFront) {
     EXPECT_EQ(order(0), (std::vector<uint32_t>{1001, 1002})); // own groups: the first emitter's, though nearer, draws first
     EXPECT_EQ(order(2), (std::vector<uint32_t>{1002, 1001})); // one shared group: back to front
 }
+
+// ShaderLib 286 (material 4188, the 6x6 explosion atlas of fx_cine055_bullet_hits / fx_cine_explosion /
+// fx_sinkingship_barrel_explode) declares no colour input: oC0.rgb = texture, oC0.a = texture alpha x c98. Before, the particle
+// colour (keys FF808080, halved for the renderer) dimmed it to half; its alpha still culls it at 0 (0x54AEC0).
+TEST(FxReal, ColourlessExplosionMaterialDrawsItsTexture) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto o = load(bf, "fx_cine055_bullet_hits");
+    ASSERT_TRUE(o);
+    ASSERT_GT(o->particles.size(), 20u);
+    ASSERT_EQ(o->particles[15].materials.size(), 1u);
+    EXPECT_EQ(o->particles[15].materials[0].id, 4188u);
+    EXPECT_FALSE(o->particles[15].materials[0].vertexColour);
+    EXPECT_TRUE(o->particles[8].materials[0].vertexColour);  // refraction, ShaderLib 174: dcl_color0
+    EXPECT_TRUE(o->particles[20].materials[0].vertexColour); // lit smoke, ShaderLib 655
+    fx::System s;
+    ASSERT_TRUE(s.start(std::make_shared<const fx::ObjectFx>(*o), 15, glm::translate(glm::mat4(1), glm::vec3(0, 0, 100)), 1));
+    for (int t = 0; t < 6; ++t) s.tick({0, 0, 0});
+    render::Camera cam;
+    cam.position = {-4000, 0, 200}; // nearer, the on-screen size fade (def +0x60 / +0x64) hides these large sprites
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    uint32_t drawn = 0;
+    for (const auto& batch : b)
+        for (uint32_t i = batch.first; i < batch.first + batch.count; ++i, ++drawn) EXPECT_EQ(v[i].rgba, 0x80808080u);
+    EXPECT_GT(drawn, 0u);
+}

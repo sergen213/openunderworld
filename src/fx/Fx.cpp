@@ -75,6 +75,24 @@ int distortParam(uint32_t pixelLib) {
     }
 }
 
+// Whether the first program of pixel ShaderLib section `lib` declares a colour input (dcl_color v#): material particle programs
+// that do not (ShaderLib 286: oC0.rgb = texture (fogged), oC0.a = texture alpha x c98 MaterialOpacity) never see the particle colour.
+bool readsVertexColour(const cdc::Drm& drm, uint32_t lib) {
+    const auto s = std::find_if(drm.sections.begin(), drm.sections.end(),
+                                [&](const cdc::Section& x) { return x.type == cdc::SectionType::ShaderLib && x.id == lib; });
+    if (s == drm.sections.end()) return true;
+    try {
+        const auto sl = formats::d3d9::parseShaderLib(s->data);
+        if (!sl.pixel || sl.entries.empty()) return true;
+        for (const auto& i : formats::d3d9::parse(sl.entries.front().bytecode).instructions)
+            if (i.op == formats::d3d9::Dcl && i.usage == formats::d3d9::Usage::Color && i.hasDst && i.dst.type == formats::d3d9::Reg::Input)
+                return true;
+        return false;
+    } catch (const std::exception&) {
+    }
+    return true;
+}
+
 // Whether the first program of pixel ShaderLib section `lib` reads PS c133 or c135 (InstanceParams 1 / 3).
 bool readsLightColours(const cdc::Drm& drm, uint32_t lib) {
     const auto s = std::find_if(drm.sections.begin(), drm.sections.end(),
@@ -136,6 +154,7 @@ ParticleMaterial particleMaterial(const cdc::Drm& drm, uint32_t id) {
     // rgb = texture x (mix(c135, c133, s) + vertex colour) (rendercap10 bedroom, D3D9 call 1504259; BUGS OU-REN-012).
     if (!backBuffer && !depth && pm.normal && readsLightColours(drm, libs.pixel))
         pm.lit = true, pm.litLow = param(0), pm.litHigh = param(1);
+    pm.vertexColour = readsVertexColour(drm, libs.pixel);
     return pm;
 }
 
@@ -1414,6 +1433,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             if (half > s4) rgba[3] *= 1.0f - (half - s4) / (s5 - s4);
         }
         rgba[3] *= window;
+        // 0x54AEC0 draws a particle only while its colour alpha byte, after the size and distance fades, is non-zero, whatever program draws it.
         if (rgba[3] < 0.5f) continue;
         if (bubbles && d.water == 1 && !d.model() && d.bubble()) { // Enhanced water: shaded as a bubble (render/Water.hpp), alpha 0x80 = 1;
                                                                     // moved by the effect itself (no shader sway)
@@ -1439,7 +1459,8 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         };
         if (!d.materials.empty()) { // material path: the material's blend, texture and screen reads; atlas UVs as below
             sp.mat = &d.materials[d.materials.size() > 1 ? frameOf(d.materials.size()) : 0], sp.lights = d.lights;
-            if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
+            if (!sp.mat->vertexColour) sp.rgba = 0x80808080u; // 0x80 = 1.0 under the sprite shader's MODULATE2X: texture as is
+            else if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
             sp.tex = sp.mat->texture;
             sp.blend = uint8_t(sp.mat->distort || !sp.mat->additive ? Blend::Alpha : Blend::Additive);
         }

@@ -1042,6 +1042,13 @@ differences were in what lights the actors.
   80576b79, weight 1) and a warm frame (mean 58.6, the step-mode reference 23.8); ours 55.5, SSIM 0.878 against it. So the 160 frame 1434
   drop after the effect events came in (SSIM 0.893 → 0.602 against the step-mode reference) is the reference, not the game. Reference
   frames after a mid-stream effect record need a step-off capture (`STEP=0`, one frame per session).
+- **Effect sprites in cutscenes** [O static + D3D9 trace; EFFECTS.md "Rendering"]: plain sprites draw sat(2 · texture · colour) for alpha
+  too, particles draw group by group (emitter start order) and back to front inside a group, and the explosion atlas material 4188
+  (ShaderLib 286, no colour input) draws its texture as is. 055_med_merc frame 630 (natural-playback Wine reference, box x 250–900,
+  y 0–380): fire-coloured pixels 0 % → 39 % (Wine 74 %); the doubled alpha alone moves that frame by at most 3 levels, the draw order by at
+  most 7. Ours is now brighter than Wine there (box 181 vs 126) [U: MaterialOpacity c98, the atlas frame at that instant]. Earlier
+  side-by-sides of this frame against `ou-game.r6s` mixed in CineEnvironment23's material colour halving (merged at 3734baba), which is
+  what greyed its fire: compare against a build of the merge base.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

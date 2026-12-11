@@ -106,6 +106,12 @@ and depth-tested without writes.
   every sprite by depth alone. Play check (l3_main_bedroom at tru.exe's camera after 001, 4 frames): the flames draw clear of their smoke as in
   Wine (top 1% brightness 249 vs Wine 235, before 207), but their area (4368 bright pixels vs Wine 2434, before 3347) also depends on where
   ours places them (CineEnvironment23: centred in the arch, Wine left).
+- Material programs without a colour input [O]: ShaderLib 286 (material 4188, the 6×6 explosion atlas 938 of fx_cine055_bullet_hits 13–15,
+  fx_cine_explosion 6, fx_sinkingship_barrel_explode 6) and 9880 (ca_pt_pole_a) declare no `dcl_color`: oC0.rgb = texture (fogged),
+  oC0.a = texture alpha × c98 MaterialOpacity. The particle colour never reaches them; 0x54AEC0 still skips a particle whose colour alpha byte is
+  0. Ours: `ParticleMaterial::vertexColour` (any `dcl_color` input in the pixel program), else colour 0x80808080 (1.0). 10 of the install's 2450
+  particle materials. Before, the explosion drew at half colour (keys FF808080 halved) and so grey under its smoke: 055_med_merc frame 630,
+  fire-coloured pixels 0 % → 39 % (Wine 74 %); ours now brighter than Wine there (box 181 vs 126) [U: c98, timing of the atlas frames].
 
 - Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80 Fx_UpdateEmitters, unless def
   `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 FX_DrawParticleSprites then builds the quad with 0x549500 FX_BuildFlatSpriteQuad on the world XY plane at the

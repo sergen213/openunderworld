@@ -47,6 +47,9 @@ struct ParticleMaterial {
     // Lit sprite (the pixel shader reads InstanceParams c133 / c135 = ParticleDef::lights, e.g. smoke 6946): the normal
     // map's facing down, windowed by MaterialParams c100.x / c100.y, blends light 1 to light 0 (EFFECTS.md).
     bool lit = false;
+    // The pixel program declares the vertex colour (dcl_color): texture x colour. Without it (e.g. ShaderLib 286, the explosion
+    // atlas material 4188 of fx_cine055_bullet_hits) the sprite is its texture alone, alpha = texture alpha x MaterialOpacity.
+    bool vertexColour = true;
     float litLow = 0, litHigh = 1;
 };
 
