@@ -880,6 +880,22 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   chamber rock hall. Test `FxReal.MaterialFlamesReachTheRendererUnscaled` (fails on the old code: alpha 0xFF).
   Open [U]: ours' floor and walls are brighter than tru.exe here also with `--fx off` (floor luma 18.2 without effects, 20.7 with;
   Wine 15.3-16.4 with), i.e. the level lighting, not the fire particles.
+- One stream at a time (340_hel_endgame / 320_hel_boss / 342_hel_endgame) [O Wine hook, O disasm, O bytecode]: tru.exe's stream open
+  stops a playing stream first: 0x58A7B0 logs "!! STOPPING old cinematic %s to play %s. THERE CAN BE ONLY ONE" (0x850E10; old name
+  handler `+4` -> `+0x24`, new name `+0x24`) and calls the old one's Stop (0x58A7E8 -> 0x585980 MultiplexStreamImpl::Stop -> 0x585A37 ->
+  0x57FFE0 release, the same release as a natural end: placement at the tails, then event 1 to its cinematic_object). Wine
+  (`CineEnvironment23-wine/ref/hook340n`, names read at 0x58A7D3): 340 started by the harness on a fresh l7_yggdrasil_end load
+  carries Lara into the boss-arena volume 8303 at stream frame 1350; 320_hel_boss has not played in that state, so its object opens
+  320 and that stops 340 (340's frame-1355 event 23 is never delivered); 340's event 1 runs 8263 (script 18669) vt 61 (the
+  cinematic base 3523 calls vt 61 at the end of its event-1 path), whose state 3 ": Warping to monastery" puts Lara on l7_monastery's
+  8138 and plays 342 through it (Cinematic_Play called from the script thunk, ret 0x796FA4) 47 ticks later, stopping 320. This early
+  end of 340 is a harness state, not play: in a game 320 is done long before, and 340 runs to its end (dialogue to frame 5055),
+  then the same vt 61 chain plays 342. Ours up to 0.73 kept a stream activated under a playing one for after its end; now
+  `World::cinematicReplaced` stops the playing stream (the player ends it within the tick, without its later script calls; a skip
+  still runs them), World runs its end (placement, event 1) and plays the new one. Streams started by `ou-game --cine` are not
+  replaced [I: tool mode]. Ours starts a stream at its activation (no 0.5 s StartCinematic wait), so 342 replaces 320 after 18 ticks
+  (tru.exe 47). Tests `GameReal.ScriptStartedStreamStopsThePlayingOne` (the Wine sequence) and
+  `GameReal.EndgameStreamPlaysToItsEndThenTheMonasteryOne` (natural play: 340 all 5139 frames, then 342 in l7_monastery).
 
 ### Lara's outfit and carried items (CineProps23)
 
