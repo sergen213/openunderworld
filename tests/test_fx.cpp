@@ -1003,6 +1003,17 @@ TEST(FxReal, UnderwaterSettings) {
     EXPECT_NEAR(arctic.waterPass[0][2], 0.662745f, 1e-5); // material 19575
     EXPECT_NEAR(arctic.waterPass[1][3], 60000.0f, 1.0f);
     EXPECT_EQ(arctic.waterFilter[0], 859u);
+    EXPECT_FLOAT_EQ(arctic.waterPassFar[3], 0.0f); // +0xDC clear: no far colour
+
+    // l2_cliffclimb's record sets +0xDC: far colour +0xE0 ARGB 0x00417A7C (0x474BD0 Color_FromARGB32), range +0xE4.
+    // PS lib 410 leans the pass colour toward it and adds sat(viewZ / range) to its alpha (Wine UW4 frame, 2026-12-11).
+    auto c = bf.read("pc-w\\l2_cliffclimb.drm");
+    ASSERT_TRUE(c);
+    const auto cliff = formats::parseUnit(cdc::parseDrm(std::move(*c))).environment;
+    EXPECT_NEAR(cliff.waterPassFar[0], 0x41 / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[1], 0x7A / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[2], 0x7C / 255.0f, 1e-6);
+    EXPECT_NEAR(cliff.waterPassFar[3], 71426.9f, 0.1f);
 }
 
 // Every unit's own screen filter (render settings +0x0C) carries the level's haze in its fog block. At the l2_junglehub

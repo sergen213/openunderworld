@@ -212,6 +212,10 @@ struct Environment {
     // +0x74 material; that material's PS MaterialParams c100 = surface colour + alpha at the eye, c101 = deep colour +
     // full-fog distance. waterPass[1].w = 0: none.
     float waterPass[2][4] = {};
+    // That record's far colour (PS InstanceParams c132 / c133, set by 0x6D8C20 Water_DrawUnderwaterPass): +0xE0 ARGB colour
+    // (0x474BD0 Color_FromARGB32) rgb and +0xE4 range in w, used when the +0xDC byte is set. The pass leans its colour
+    // toward this colour and adds to its alpha by viewZ / range (both saturated). w = 0: off.
+    float waterPassFar[4] = {};
     // Under-water light rays of that record (0x6D8C20 Water_DrawUnderwaterPass -> 0x6D75C0 UnderwaterRays_SetShaderParams / VS lib 403; RENDERING.md "Under water"): a grid of
     // light columns hanging from the waved surface along the refracted sun. grid = 0: none.
     struct WaterRays {

@@ -38,7 +38,7 @@ layout(binding = 4) uniform Water {
     vec4 ripple; vec4 rippleInfo; vec4 ambient;
     vec4 detail; vec4 lamps[4]; vec4 lampColor[4]; vec4 haze; vec4 mist; vec4 weather; vec4 volumes[16];
     vec4 filters[9]; uvec4 filterLut[640]; // (unused here; the post pass's screen filters)
-    vec4 waterPass[3]; // the unit's water look: [0] surface rgb, [1] deep rgb + full-fog distance (ouWaterLook)
+    vec4 waterPass[4]; // the unit's water look: [0] surface rgb, [1] deep rgb + full-fog distance (ouWaterLook)
     uvec4 rays[157]; mat4 seaWaves; // (rays unused here); tru.exe's sea waves at the camera (caustics)
     vec4 optics[3]; // Enhanced water colour (render::waterOptics): [0] extinction/unit + on, [1] in-scatter hue, [2] Kd/unit
     vec4 ocean[2];     // the FFT ocean (render/Water.hpp WaterBlock::ocean)
