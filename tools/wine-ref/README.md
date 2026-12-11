@@ -150,8 +150,12 @@ Xwayland window grab `shot.sh` can return an older frame (kept as `frame_F.x.png
 stream at load (l2_cliffclimb, l1_seatop, l6_ship_exterior) is served from before the goto and not started again; a
 goto that stays pending (seen for l1_cineseatop and l4_ballcourt) ends the session with exit 3: run it again.
 `LOADPLAY=wait|replace` plays the stream after / over another one the unit plays at load; `GOTO=<unit>` jumps to
-another unit than the inventory's (060_med_natla needs `GOTO=l1_ship_engine_hall`).
-One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
+another unit than the inventory's, but the stream is then usually not anchored: tru.exe applies the marker origin only
+in the marker's unit (0x457100), and `serve` writes `anchor-<handler>.json` (player unit, marker units, applied origin)
+at each stream's start — a capture with `"anchored": false` plays at raw coordinates and is not a valid reference.
+`CINE_INDEX=<n>` overrides the stream's index in the unit's table, `SERVE_KEEP=1` keeps serving after a stream ends,
+`PLAYDELAY=<s>` waits before the play, `O=<dir>` sets the output directory.
+One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM` unless `O` is set.
 Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
 and `tools/cine-compare.py pair`.
 

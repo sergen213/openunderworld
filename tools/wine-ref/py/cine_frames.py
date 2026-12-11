@@ -264,6 +264,8 @@ def play(unit_id, stream):
     names = [cstring(u32(table + 4 * i)) for i in range(count)]
     print('unit %d level %08x cinematics %s' % (unit_id, level, names))
     hits = [i for i, n in enumerate(names) if n.replace('\\', '/').lower().rsplit('/', 1)[-1] == stream.lower()]
+    if os.environ.get('CINE_INDEX'):  # l2_maproom: index 1 (100_tha_thor in the table) plays 095_tha_powerup [O run]
+        hits = [int(os.environ['CINE_INDEX'])]
     if len(hits) != 1:
         sys.exit('stream %s not (uniquely) in the unit table' % stream)
     _, ctrl, _ = cave()
@@ -289,15 +291,46 @@ def blank(path):
     return out == '0' if out else None
 
 
+PLAYER_INSTANCE = 0xE7F094  # g_PlayerInstance; instance +0xE0 = its unit id (the one 0x457100 compares the markers with)
+
+
+def anchor(handler):
+    """0x457100 CinematicHandlerImpl::DecodeFrames (cmp at 0x457671) applies a marker's origin only when the marker's unit id
+    (handler +0x3C list of 12-byte {unit id, intro id, channel base}, +0x38 count) is the player's (*0xE7F094 +0xE0);
+    with no match the stream plays at raw coordinates (handler +0x80 origin stays identity)."""
+    player_unit = u32(u32(PLAYER_INSTANCE) + 0xE0)
+    markers = []
+    lst = u32(handler + 0x3C)
+    for i in range(min(u32(handler + 0x38), 8)):
+        unit, intro, channel = struct.unpack('<III', cc.read(lst + 12 * i, 12))
+        markers.append({'unitId': unit, 'intro': intro, 'channel': channel})
+    origin = struct.unpack('<16f', cc.read(handler + 0x80, 64))
+    return {'handler': '%08x' % handler, 'playerUnitId': player_unit, 'markers': markers,
+            'anchored': any(m['unitId'] == player_unit for m in markers), 'originTranslation': [round(v, 2) for v in origin[12:15]]}
+
+
 def serve(outdir, timeout):
     os.makedirs(outdir, exist_ok=True)
     _, ctrl, _ = cave()
     settle = float(os.environ.get('SETTLE', '0.5'))
-    start, seen_handler, taken = time.time(), False, 0
+    start, seen_handler, taken, last_handler = time.time(), False, 0, 0
     log = open(outdir + '/serve.log', 'a')
     while time.time() - start < timeout:
         blk = cc.read(ctrl, C_BITMAP + MAX_FRAMES // 8)
         latch, handler = struct.unpack_from('<i', blk, C_LATCH)[0], struct.unpack_from('<I', blk, C_HANDLER)[0]
+        if handler and handler != last_handler:  # the stream's start: record whether its marker origin applies
+            last_handler = handler
+            time.sleep(0.2)  # let the first DecodeFrames run
+            try:
+                info = anchor(handler)
+            except (struct.error, OSError) as e:  # the handler can be gone already (a stream that ends after 2 frames)
+                info = None
+                print('anchor: handler %08x unreadable (%s)' % (handler, e), file=log, flush=True)
+            if info:
+                json.dump(info, open('%s/anchor-%s.json' % (outdir, info['handler']), 'w'), indent=1)
+                print('anchor:', json.dumps(info), file=log, flush=True)
+                print('anchor: player unit %s, marker units %s, %s' % (info['playerUnitId'], [m['unitId'] for m in info['markers']],
+                                                                       'anchored' if info['anchored'] else 'NOT ANCHORED (raw coordinates)'), flush=True)
         seen_handler |= handler != 0
         if latch >= 0:
             time.sleep(settle)  # DXVK hands the presented image to the compositor on its own thread
@@ -323,7 +356,7 @@ def serve(outdir, timeout):
                 continue
             print('all armed frames taken', file=log, flush=True)
             break
-        if seen_handler and handler == 0:
+        if seen_handler and handler == 0 and not os.environ.get('SERVE_KEEP'):  # SERVE_KEEP=1: a unit chains streams (l2_maproom: 095 before 100)
             left = [i - 1 for i in range(MAX_FRAMES) if blk[C_BITMAP + (i >> 3)] >> (i & 7) & 1]
             print('stream ended; not reached:', left, file=log, flush=True)
             print('stream ended; not reached:', left)

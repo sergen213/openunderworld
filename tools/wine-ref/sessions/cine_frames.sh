@@ -5,6 +5,7 @@
 # prologue plays it, any other stream after `wmem goto <its unit>` through 0x4ADB50 Cinematic_Play in the game thread.
 # OUTFIT=keep keeps the prologue outfit after the goto (default: the unit's own, py/cine_frames.py unit-outfit).
 # GOTO=<unit> jumps to another unit than the inventory's (one that loads the stream's unit too).
+# PLAYDELAY=<s> waits before the play.
 # STEP=0 leaves tru.exe's cutscene step mode off (default on: one whole stream frame per drawn frame, fraction 0).
 # Writes $O (default $OU_WREF_DIR/frames/STREAM): frame_FFFF.png, STREAM.raw (+ .count), STREAM.json, serve.log, state.txt.
 # One Wine session at a time: heavy.sh -m 8G flock -w 20 -E 99 $OU_WORK/ou-wine.lock bash cine_frames.sh STREAM F,F
@@ -63,6 +64,7 @@ if [ "$STREAM" != 001_pro_corridor ]; then
       i=0; until [ "$(handler)" = 00000000 ] || [ $i -ge 300 ]; do sleep 2; i=$((i+1)); done
       sleep 5; log "load-time stream over: $(state)"; serve_bg; fi
   $W wmem inst > "$O/instances.txt" 2>&1
+  sleep "${PLAYDELAY:-0}"  # PLAYDELAY=<s>: let the unit's neighbours stream in before the play
   if [ "${LOADPLAY:-auto}" = replace ]; then  # play this one over the load-time stream, while its unit is still loaded
       log "replacing the load-time stream (handler $(handler))"; serve_bg; $C play "$UNIT_ID" "$STREAM" | tee -a "$O/session.log"
   elif [ "$(handler)" != 00000000 ]; then log "a stream plays at load: not started again"
