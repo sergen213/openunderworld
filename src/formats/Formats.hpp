@@ -359,6 +359,10 @@ std::map<uint16_t, std::string> parseObjectList(std::string_view text);
 // model). Object section (type 11) +0 → ObjectBase DTP; +0xA0 numModels_A0 u16 numModels, +0xA4 models Model**;
 // Model DTP +0x64 renderModel → render model. Empty if the DRM has no object section.
 std::vector<uint32_t> objectRenderModels(const cdc::Drm& object);
+// A rigid body's (physical class 34) further models hinged on its first: model k >= 1 whose joint marker (model 0's marker k, one per
+// model) is a hinge (kind 0) linked to atom 0 (+0x24). [I] tru.exe's multibody builds one atom per model, each joined by its marker;
+// l4_traprooms' ca_rb_active_throne_b: model 1 = the statue's sceptre (Wine 195_mex_lords f75: in its hand). Drawn riding model 0.
+std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& object);
 // ObjectBase +0 flags ("oflags") of an object DRM; 0 if it has no object section.
 // INSTANCE_IntroduceInstance (0x5BCC30) sets instance flag 0x800 (not drawn) for kObjectHiddenAtBirth.
 uint32_t objectFlags(const cdc::Drm& object);

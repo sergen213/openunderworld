@@ -1367,7 +1367,13 @@ CineCharacters23, 2026-12-11. Reported as "a broken slab where tru.exe has a sea
   and `World::posePlanarTurns` turns the body from its intro to the nearest bound about the marker (5711 -> -90°). Its slides are
   not simulated [U]. 195 f75 vs Wine: the seated statue faces the camera (`r15/195cmp.png`). Tests
   `GameReal.TrapRoomsThronesTurnToTheirJointLimit`, `StreamReal.TrapRoomsThroneTurnSurvivesALoad`.
-- Open [O Wine]: tru.exe's statue holds a sceptre in its right hand; ours draws none.
+- [O Wine] tru.exe's statue holds a sceptre in its right hand: the throne's model 1 (688 vertices, object space beside the right
+  armrest), whose joint marker 1 is a hinge (kind 0) linked to atom 0. Ours drew model 0 only. Of the eight class-34 objects with
+  several models (survey of objectlist.txt: falling bridge / columns, crusher, calendar centre, tomb gate, grapple wall, this throne)
+  only this one has a marker per model with a hinge on atom 0. [I] tru.exe's multibody has one atom per model, each joined by its
+  marker; such atoms now ride model 0 (`formats::rigidBodyModelsOnBody`, placed with the intro's meshes, posed by its body). Models
+  2 / 3 (rail rollers, hinged to the world) stay undrawn [U]. 195 f75: Wine | before | now `r15/195sceptre.png`. Test
+  `CineScenes.ThroneStatueHoldsItsSceptre`.
 
 ### Frame captures of any stream (CineWineRef23)
 

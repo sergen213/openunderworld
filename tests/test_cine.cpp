@@ -1456,3 +1456,20 @@ TEST(CineReal, LevelInstanceStandsInItsBirthAnimation) {
     EXPECT_NEAR(bone1.y, 2161.55f - 4610.10f, 0.05f);
     EXPECT_NEAR(bone1.z, -354.81f + 683.21f, 0.05f);
 }
+
+// ---- rigid bodies with several models: atoms hinged on the first ride it (formats::rigidBodyModelsOnBody) ----
+// 195_mex_lords f75 (Wine): the seated statue on throne 5711 (ca_rb_active_throne_b) holds a sceptre, its model 1 (hinge marker 1 on
+// atom 0). Ours drew only model 0. The other multi-model rigid bodies keep model 0 alone (no marker per model, or no hinge on atom 0).
+TEST(CineScenes, ThroneStatueHoldsItsSceptre) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto models = [&](const char* object) { return formats::rigidBodyModelsOnBody(cdc::parseDrm(*bf.read(std::string("pc-w\\") + object + ".drm"))); };
+    EXPECT_EQ(models("ca_rb_active_throne_b"), std::vector<uint32_t>{1});
+    for (const char* other : {"ca_rb_crusher_slim", "ca_rb_calendar_center_a", "ar_rb_falling_bridge", "ms_rb_tomb_gate"})
+        EXPECT_TRUE(models(other).empty()) << other;
+    const auto sc = formats::loadLevelScene(bf, "pc-w\\l4_traprooms.drm");
+    size_t sceptre = 0;
+    for (const auto& m : sc.meshes)
+        if (m.origin.ends_with(" @intro 5711") && m.vertices.size() == 688) ++sceptre; // model 1: 688 vertices
+    EXPECT_EQ(sceptre, 1u);
+}
