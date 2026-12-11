@@ -260,6 +260,9 @@ struct MeshData {
     float transform[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}; // column-major model matrix
     std::string origin;        // provenance, as for TextureData::origin
     std::vector<SkinInfluence> skin; // empty, or one per vertex (vertices are the bind pose)
+    // A placed level instance's birth pose (formats::birthAnimation: its default animation at frame 0, column-major model-space skin
+    // palette), drawn while nothing else poses it; empty = the bind pose.
+    std::vector<std::array<float, 16>> birthPalette;
     int32_t skeleton = -1;     // SceneData::skeletons index when skinned
     // Receiver light mask (entity +0xE4 lightReceiverMask, terrain cell data +0x08 lightMask = 1 in l3_main_bedroom) tested against Light::mask.
     // [I] 1 for everything but cinematic actors (their instance channel 2).

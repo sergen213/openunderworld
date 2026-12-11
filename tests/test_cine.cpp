@@ -1435,3 +1435,24 @@ TEST(CineReal, RigShadowLightsFollowChannel7) {
     EXPECT_EQ(shadow, (std::vector<bool>{true, true, false, false, false, false}));
     EXPECT_EQ(plainTemplate, std::vector<bool>(6, false));
 }
+// ---- Level instances' birth animation (CineCharacters23) -------------------------------------------------------
+// tru.exe 0x5BA810 INSTANCE_InitFromObject starts every instance on its object's default animation (ObjectBase +0xB8, frame 0). l7_yggdrasil's
+// co_amelia_temp 8790 (at the 310_hel_saved stream origin) holds clip "pose" frame 0, whose root track carries her 2449 units off her
+// intro: Wine reads her bone-0 / bone-1 matrices at (36.28, 4610.10, -683.21) / (42.85, 2161.55, -354.81) [O]. Ours drew her in the bind pose at the intro, a T-pose figure behind
+// 310's fighters.
+TEST(CineReal, LevelInstanceStandsInItsBirthAnimation) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto sc = formats::loadLevelScene(bf, "pc-w\\l7_yggdrasil.drm");
+    const scene::MeshData* amelia = nullptr;
+    for (const auto& m : sc.meshes)
+        if (m.origin.ends_with(" @intro 8790") && !m.skin.empty()) amelia = &m;
+    ASSERT_NE(amelia, nullptr);
+    ASSERT_GT(amelia->birthPalette.size(), 1u);
+    const glm::mat4 skin = glm::make_mat4(amelia->birthPalette[1].data()); // bone 1's bind origin: pivot (0, 0, 325.72) over bone 0
+    const glm::vec3 bone1 = glm::vec3(glm::make_mat4(amelia->transform) * skin * glm::vec4(0, 0, 325.72f, 1));
+    // Wine's bone 1 less its bone 0 (the intro, 36.28 4610.10 -683.21 in Wine's world; unit-local (0, 0, 0) here)
+    EXPECT_NEAR(bone1.x, 42.85f - 36.28f, 0.05f);
+    EXPECT_NEAR(bone1.y, 2161.55f - 4610.10f, 0.05f);
+    EXPECT_NEAR(bone1.z, -354.81f + 683.21f, 0.05f);
+}

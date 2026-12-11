@@ -7,6 +7,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 ## [Unreleased]
 
 - Fixed: screen effects no longer blur the distance unless depth of field is on. The original draws that blur only with its hidden Enable Depth of Field setting, which is off by default; ours drew it for water (under the surface), torches and fires, glare and light rays, and Lara's cutscene grades. The cutscene depth of field option is unchanged.
+- Fixed: objects placed in a level now stand in the pose their first animation gives them, as in the original, instead of the model's raw T-pose. A T-posed woman stood behind the fighters in the Helheim cutscene where Lara is saved (and next to Lara where play starts in that area); in the original she stands far out of view.
+- Fixed: in cutscenes that do not animate Lara herself (the thralls cutscene in Helheim), Lara is now drawn where she stood when the cutscene started, in her play pose, as in the original. She was missing from them.
 - Fixed: scenes whose screen grade carries a feedback block (the yeti cutscene in Jan Mayen) were smeared over the whole frame. The block's two strengths were read the wrong way round; the frame is sharp again, as in the original.
 - Fixed: a blue rectangle over the horizon in the opening yacht cutscene. Neighbouring levels no longer draw their outdoor ground and sky pieces; only the level Lara is in does, as in the original.
 - Fixed: Lara and the motorbike were too bright in the Mexico ball court exit cutscene. A spot light with a cone wider than half a turn now lights nothing, as in the original.
