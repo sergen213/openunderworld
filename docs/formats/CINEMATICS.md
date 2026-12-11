@@ -897,6 +897,32 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   (tru.exe 47). Tests `GameReal.ScriptStartedStreamStopsThePlayingOne` (the Wine sequence) and
   `GameReal.EndgameStreamPlaysToItsEndThenTheMonasteryOne` (natural play: 340 all 5139 frames, then 342 in l7_monastery).
 
+Effects on stream actors and lightning end instances (round 7):
+
+- [O] Stream effect records whose target is a stream actor start on that actor's posed bones (tru.exe runs them on the instance
+  segments, 0x547B40 FX_RunEffectCommand). Ours set up a per-actor flag for this but never set it (since the effect-event commit), so
+  every record effect on an actor started at the actor's intro, often the world origin, and was not seen: 290_hel_gate's hammer 7148
+  glow and the arcs in Lara's hand (Wine frame 263), 250_val_hammer's hammer, 055's rifle flashes. 52 of the 53 streams have such
+  records (45 on actors other than Lara). Test `game_cine_effects_on_posed_actors` (scene log line).
+- [O] 0x537230 FX_StartLightning: LightningDef +0x5C endTargetMode, +0x5A endTargetUid -> prim +0x7C end instance. Mode 0: uid via
+  0x5B3950 INSTANCE_Find (then the spawned-instance pool 0x5BEE10); uid 0 or not found -> the owner. Modes 2 / 3 -> the owner; other
+  modes -> the player 0xE7F094. 0x53F8C0 Lightning_Draw reads endpoint A from the owner's segment and endpoint B from the end
+  instance's segment every frame. Ours: `fx::System::boltEndInstance` (the cinematic resolves stream targets; play has no end
+  instances). fx_cine_lightning bolts 1 / 4 end on co_thorhammer 7148 (290); before both ends sat on the proxy (zero length). Test
+  `Fx.LightningEndFollowsItsTargetInstance`. [U] def +1 owner redirect through instance links (+0x214/+0x218/+0x21C, 0x5B36F0) is not
+  done; mode 1 (player) ends only resolve when Lara is a stream target.
+- [O] Non-material particle sprites draw with PS NULL and VS 0x1E373110 (`mov oD0, v1.zyxw`, no scale); stage 0 comes from state block
+  0x126D1A38: COLOROP and ALPHAOP D3DTOP_MODULATE2X (TEXTURE, DIFFUSE), so the output is saturate(2 x texture x vertex colour) for
+  rgb and alpha (rendercap10 bedroom trace, calls 39240-39248, applied 2334952, draw 20004190). Our rgb x2 matched; alpha was
+  t.a x min(2a, 1) (render side, CineLight23).
+- [O] 340_hel_endgame frame 3211's arcs and blue glow at the right statue (Wine) come from 320_hel_boss: co_lightning 8293 is born at
+  320's start and its birth list starts particle 0 three times (segments 5 / 10 / 15, mode 1, endless, texture 160; Wine hooks on
+  0x543F70). 340 never stops it. `ou-game --cine 340_hel_endgame` alone cannot show it. [I] In play, parity needs dormant stream
+  actors kept in the world at their tail (0x455D90) with their effects; ours moves actor effects back to the intro after a stream.
+- [U] With the effects now on the hammer, 290 frames about 395-450 turn white in ours (co_thorhammer particle 0: texture 163, sizes
+  to 540, five additive sprites each 2.3x the screen; fx_cine_lightning particles 7 / 8 add orange). Wine frame 434 is bright but
+  blue-washed with Lara visible (mean 0.49; ours 1.0, before the fix 0.2). Needs tru.exe's particle pool at that frame.
+
 ### Lara's outfit and carried items (CineProps23)
 
 - Draw groups [O Wine, O script run]: the cinematic's start handler (event 0) can hide groups of Lara's outfit through

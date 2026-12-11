@@ -1724,3 +1724,47 @@ TEST(FxReal, MaterialFlamesReachTheRendererUnscaled) {
     EXPECT_LE(mostOpaque, 0x80u);  // key alphas FF / E1 / C8 at most 1.0
     EXPECT_GT(mostOpaque, 0x60u);
 }
+
+// ---- Lightning ends on another instance (CineEnvironment23 round 7) -------------------------------------------------------------------------
+// LightningDef +0x5C endTargetMode / +0x5A endTargetUid: 0x537230 FX_StartLightning puts the bolt's end on that instance (prim +0x7C) and
+// 0x53F8C0 Lightning_Draw reads its segment every frame. 290_hel_gate's fx_cine_lightning bolts 1 / 4 end on the hammer 7148; before, both ends
+// sat on the lightning proxy and the bolt had no length.
+TEST(Fx, LightningEndFollowsItsTargetInstance) {
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::LightningDef l;
+    l.life = 20, l.segment = 0, l.segment2 = 0, l.segments = 4, l.width = l.width2 = 10, l.glow = l.glow2 = 20;
+    l.core = l.core2 = l.outer = l.outer2 = 0x80808080u;
+    l.endTargetMode = 0, l.endTargetUid = 7148;
+    o->bolts.push_back(l);
+    fx::System s;
+    glm::mat4 hammer = glm::translate(glm::mat4(1), glm::vec3(1000, 3000, 0));
+    s.boltEndInstance = [&](int8_t mode, uint16_t uid) -> std::optional<fx::System::BoltEndInstance> {
+        if (mode != 0 || uid != 7148) return std::nullopt;
+        fx::System::BoltEndInstance end;
+        end.owner = 7148, end.world = hammer;
+        return end;
+    };
+    ASSERT_TRUE(s.runCommand(o, {9, 0, 0, 0}, glm::translate(glm::mat4(1), glm::vec3(0, 3000, 0)), 8954));
+    render::Camera cam;
+    cam.position = {500, 0, 0};
+    cam.lookAt({500, 3000, 0});
+    auto reach = [&] { // the bolt's vertices' largest x: its end
+        std::vector<render::FxVertex> v;
+        std::vector<render::FxBatch> b;
+        s.build(cam, 1.0f, v, b);
+        float x = -1e9f;
+        for (const auto& p : v) x = std::max(x, p.pos[0]);
+        return v.empty() ? -1e9f : x;
+    };
+    EXPECT_NEAR(reach(), 1000.0f, 60.0f); // to the hammer, not the proxy's own root at x 0
+    hammer = glm::translate(glm::mat4(1), glm::vec3(2000, 3000, 0));
+    s.track(7148, hammer, {});
+    s.tick({0, 0, 0});
+    EXPECT_NEAR(reach(), 2000.0f, 60.0f); // and follows it
+    fx::System alone; // no such instance: both ends on the owner, as 0x537230 falls back
+    ASSERT_TRUE(alone.runCommand(o, {9, 0, 0, 0}, glm::translate(glm::mat4(1), glm::vec3(0, 3000, 0)), 8954));
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    alone.build(cam, 1.0f, v, b);
+    for (const auto& p : v) EXPECT_LT(p.pos[0], 100.0f);
+}

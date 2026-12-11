@@ -430,6 +430,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     std::vector<const fx::PointSet*> streamLists; // per event: command 0x32's list (0x535EB0 Fx_StartEventSequence)
     std::vector<std::vector<glm::mat4>> actorBones(actors.size()); // this frame's, for the actors records target
     std::vector<char> streamFxActor(actors.size()); // records target it
+    std::set<int32_t> loggedFxTargets;               // scene log: where each target's effect events first ran
     if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
         const cdc::Drm drm = cdc::parseDrm(std::move(*bytes));
         streamFx = fx::parseStreamEvents(drm);
@@ -445,8 +446,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             // start-record filter (080's 23, the cutscene grade) runs until the release record's `0x18 0xFFFF` removes it.
             tg.owner = uid;
             const int32_t intro = uid == 1 ? -1 : uid;
+            // a stream actor: its effects start on its posed segments (tru.exe's instance segments; 290_hel_gate's hammer glow and arcs in Lara's
+            // hand). Up to 0.72 this flag was never set and they started at the intro, under the floor or at the world origin.
             if (const auto a = std::ranges::find(actors, intro, [](const Actor& x) { return x.inst->intro; }); a != actors.end())
-                tg.actor = int(a - actors.begin());
+                tg.actor = int(a - actors.begin()), streamFxActor[size_t(tg.actor)] = 1;
             std::string object = uid == 1 ? "lara" : "";
             if (uid == 1) tg.world = glm::translate(glm::mat4(1.0f), v.world.player().state().pos);
             else if (const auto [in, off] = find(uid); in) {
@@ -464,6 +467,24 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (textureIds.insert(t.id).second) sc.textures.push_back(t);
         std::fprintf(stderr, "ou-game: cinematic %s: %zu effect events on %zu instances\n", name.c_str(), streamFx.events.size(), streamTargets.size());
     }
+    // Lightning that ends on another instance (fx::System::boltEndInstance; 290_hel_gate's fx_cine_lightning bolts 1 / 4 end on the hammer 7148): a
+    // stream effect target, on its posed bones (the frame's, actorBones) or at its intro. Mode 1 (the player) and instances no record names fall
+    // back to the bolt's owner [I: no retail bolt uses mode 1; 340's endgame gun names 8740, which no l7 unit introduces].
+    struct BoltEndsReset {
+        fx::System* fx;
+        ~BoltEndsReset() { if (fx) fx->boltEndInstance = nullptr; }
+    } boltEndsReset{v.fx};
+    if (v.fx)
+        v.fx->boltEndInstance = [&](int8_t mode, uint16_t uid) -> std::optional<fx::System::BoltEndInstance> {
+            const auto it = mode == 0 ? streamTargets.find(int32_t(uid)) : streamTargets.end();
+            if (it == streamTargets.end()) return std::nullopt;
+            const StreamFxTarget& tg = it->second;
+            fx::System::BoltEndInstance end;
+            end.owner = tg.owner, end.fx = tg.fx;
+            if (tg.actor >= 0 && !actorBones[size_t(tg.actor)].empty()) end.bones = actorBones[size_t(tg.actor)]; // world-space bones
+            else end.world = tg.world;
+            return end;
+        };
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
@@ -630,6 +651,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (const fx::PointSet* l = streamLists[k]) v.fx->play(l->fx, l->events, bones.empty() ? world : bones[0], tg.owner, 0);
             } else {
                 v.fx->runCommand(tg.fx, e.cmd, world, tg.owner, bones);
+            }
+            if (sceneLog && loggedFxTargets.insert(tg.owner).second) { // test game_cine_effects_on_posed_actors
+                const glm::vec3 at(bones.empty() ? world[3] : bones[0][3]);
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d effect events on %d run %s (%.0f,%.0f,%.0f)\n", name.c_str(), int(e.frame), tg.owner,
+                             bones.empty() ? "at its intro" : "on its posed bones", at.x, at.y, at.z);
             }
             if (!bones.empty() && !actors[size_t(tg.actor)].fx && v.fx->hasOwner(tg.owner)) { // its effects ride on bone 0 from now
                 Actor& a = actors[size_t(tg.actor)];
