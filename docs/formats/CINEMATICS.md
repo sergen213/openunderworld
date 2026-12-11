@@ -1179,6 +1179,27 @@ CineCharacters23, 2026-12-10.
   origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
   Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
 
+### Level instances' birth animation (310's T-pose figure)
+
+CineCharacters23, 2026-12-10.
+- [O static] 0x5BA810 INSTANCE_InitFromObject starts every new instance on an animation unless ObjectBase +4 & 0x400 is set or the
+  object has an anim graph (+0x74 byte 0 and +0x64 set, 0x5BAA53: the graph component instead): ObjectBase s16 +0xB8 (-1: 0,
+  0x5BAD15) through 0x5B1EA0 G2EmulationInstanceSetAnimation(instance, section 0, index, frame 0). 0x5BCC30 INSTANCE_IntroduceInstance
+  then plays the intro's s16 +0x60 instead when it is not -1 (no retail intro sets it; `formats::Intro::animation`).
+  `formats::birthAnimation`.
+- [O Wine] l7_yggdrasil's co_amelia_temp 8790 (oflags 0x90001014, not dormant) stands at the 310_hel_saved stream origin. Wine after
+  `goto l7_yggdrasil`: its bone 0 at the intro (36.28 4610.10 -683.21), bone 1 at (42.85 2161.55 -354.81) = the intro + clip "pose"
+  (+0xB8 = 2) frame 0 root track (6.57, -2449, 328.4): she stands 2449 units off her intro, out of every 310 shot and of play's view
+  at the spawn. Frame 0 exactly (the clip's keys give z 328.4 / 325.7; Wine 328.40), so the 2-key clip does not advance [I: held].
+- Ours drew every level instance in its bind pose: Amelia T-posed at the stream origin, behind 310's fighters, and at Lara's spawn in
+  play. Now formats::loadLevelScene stores each placed skinned instance's birth pose (`MeshData::birthPalette`, frame 0 of that
+  animation; empty when frame 0 is the bind pose) and ou-game's level objects draw it while no script object poses the instance (a
+  script pose under a rigid motion takes the birth pose under that motion). 310 vs Wine (84869ada -> this): SSIM 171 0.826 -> 0.848,
+  564 0.857 -> 0.892, 1198 0.813 -> 0.855. Test `CineReal.LevelInstanceStandsInItsBirthAnimation`.
+- Survey (the 82 units of the chapter routes): 703 placed instances in 59 units get a birth pose, 520 of them dormant (enemies and
+  cinematic objects, drawn by their own posers once born); the 183 others include fish_medsea, ca_ei_flame_trap, sharks, the ambient birds (posed by their uber sections),
+  natla_end, ar_ani_* / ca_ani_* props and switches (their rest clip still wins).
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)
