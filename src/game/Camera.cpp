@@ -364,6 +364,7 @@ nlohmann::json World::serializeRuntime() const {
         out["flinch"] = {f.playing, f.pattern, f.playingPattern, f.weight, f.target, f.step, std::move(section)};
     }
     if (!multibodyFixed_.empty()) out["multibodyFixed"] = multibodyFixed_; // (only once a script fixed one)
+    if (!planarTurnLimits_.empty()) out["planarTurns"] = planarTurnLimits_;
     return out;
 }
 
@@ -383,6 +384,8 @@ void World::restoreWorldRuntime(const nlohmann::json& j) {
     multibodyLo_ = std::move(lo), multibodyHi_ = std::move(hi); // the hinges take them when the next sync builds them
     multibodyLimitOff_ = j.value("limitsOff", std::set<int32_t>{}); // older saves: every limit on
     multibodyFixed_ = j.value("multibodyFixed", std::set<int32_t>{});
+    planarTurnLimits_ = j.value("planarTurns", std::map<int32_t, std::pair<float, float>>{}); // (only once a script set one)
+    posePlanarTurns(); // (their constructors do not run again)
     flinch_ = {}, flinchAnim_ = anim::AnimController(anims_.skeleton); // the script flinch overlay (the key only while it shows)
     if (const auto& f = j.value("flinch", nlohmann::json(nullptr)); f.is_array()) {
         flinch_ = {f.at(0).get<bool>(), f.at(1).get<uint32_t>(), f.at(2).get<uint32_t>(), f.at(3).get<float>(), f.at(4).get<float>(),

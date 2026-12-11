@@ -168,3 +168,12 @@ do not accumulate. The bedroom fire's new look is not yet compared with the orig
   vs 60) is in play too. Effects' own screen filters (sun glare) still draw only in play [open].
 - [O Wine, CineWineRef23 refs/bedroom_gameplay] tru.exe's l3_main_bedroom fire has a brown smoke layer along the vault ceiling over the
   first archways; the re-blessed goldens (c6b18352) gained smoke above the arch, the direction of the original.
+
+All 53 streams (2026-12-11, `CineWineRef23-scratch/refs/index.md`, per-stream status table; ours re-shot at int/batch23 3734baba):
+37 valid, 9 partial (early frames only: the Wine picture goes black ~33-48 s after a harness play; 242 opens black; 300 / 340
+miss a frame), 6 BLOCKED (052; 092, 190, 210, 240 end at once in their own unit [U]; 105 unreachable after 100's level load),
+060 INVALID (unanchored). Every Wine frame there was taken in step mode, where effect records run ahead of the camera: effects
+and overlays in frames marked "unreliable" need a `STEP=0` re-take (done for 080, 186, 280: 280's viewfinder windows 735-1008 /
+1078-1290 / 1368-1788 and 186's f375 viewfinder match ours in normal playback). Leads at 3734baba: sun shafts and haze missing in
+100 / 195; the camcorder missing from Lara's hand in 080 f800; waterfalls missing in 198; laptop video dark in 110; a dark-red
+blob in 330 f796; the skin-coloured block in 342 f1600; the altar cracks and flare in 280 f1196.

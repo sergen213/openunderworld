@@ -831,8 +831,11 @@ without the pass but stays blue with it, alpha 0.56 at Lara):
   (2026-12-11): without it ours was 3–9 levels darker, far rocks the most; with it the 16-px block mean difference
   drops from 6.3 to 2.4. `scene::Environment::waterPass` / `waterPassFar`, `ouWaterPass` (shaders/underwater.glsl,
   post pass, after the screen filters).
-  Left out [U]: the noise texture's ±0.05 gradient wobble and its 0.004 colour grain (the ~1.5-level rest of that
-  frame), the scripted murk (InstanceParams c134.y, underwaterray native 0x776C70, 0 by default), the attenuation-LUT
+  Left out [U]: the material's noise texture (s0 = texture 1207, 256² grey, mean 0.71, sd 0.37): t += 0.05 · noise(10 ·
+  uv) and colour += 0.004 · noise(2 · uv + sin(2π · ray clock 0xEDB570) · (0.02, 0.04)). Its mean lifts the colour by
+  ~0.036 of (surface − deep) + 0.003, about 1.8 levels after the alpha: the ~1.5-level rest of that frame. Not drawn:
+  the post pass has no material-texture binding (VK post layout set, GL unit) and the quad's uv origin from 0x773540 is
+  unread. The scripted murk (InstanceParams c134.y, underwaterray native 0x776C70, 0 by default), the attenuation-LUT
   max() term (the fog curve, identity under water, never above the mix).
 - Light rays [O]: the same record's grid of light columns (`scene::Environment::WaterRays`, `render::UnderwaterRays`).
   Mesh (0x6D6640, built once): the `+0xC8` DTP's N × N vertices (DTP +0, N = 32 in every sea; x, y = −1 + 2 i / N) at

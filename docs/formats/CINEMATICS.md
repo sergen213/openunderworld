@@ -1312,6 +1312,35 @@ CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the
   the spawn frame matches Wine's framing (SSIM vs Wine 0.480 at 60° -> 0.593 at 45°, 1280 x 720 Original Vulkan). Self-test
   `camera_spawn_distance` pins the camera's place (not the view angle).
 
+### Characters: Lara's grapple (080_tha_yacht)
+
+CineCharacters23, 2026-12-11. Reported as "camcorder missing from Lara's hand" at 080 f800.
+- [O Wine] the silver object at Lara's right hip at f800 is her grapple (carried slot 3, tru.exe 0x6E7B90), drawn in play and in
+  every stream that does not hide it. The co_recorder actor is there in both games, at her left hip, mostly hidden by her arm.
+- [O ours] no `g_grapple` model was ever drawn (play or stream). `g_grapple.drm` is one rigid mesh on bone 0; its object data
+  +0xB4 markers are {in hand 30, stowed 9} (pelvis, segment 3).
+- Now the grapple is the last entry of Lara's carried models (`World::grappleMount`): the stowed marker, the in-hand marker while a
+  grapple line is out [I: switch time]. Streams pose it like the weapons (`poseLaraWeapons`; the "Lara carries" log keeps weapons
+  only). Test `game_cine_lara_grapple` (080 f800, hip box 320 x 180: Wine mean 107.8 / bright 0.288, ours now 104.0 / 0.268,
+  before 42.0 / 0.004).
+
+### Level objects: l4_traprooms' active thrones (195_mex_lords)
+
+CineCharacters23, 2026-12-11. Reported as "a broken slab where tru.exe has a seated statue" at 195 f75.
+- [O] The slab is throne 5711 (`ca_rb_active_throne_b`, class-34 rigid body, script type 14816 -> 14785) seen side-on. Wine
+  instance dump after `goto l4_traprooms` (+0x30 rotation z): 5709..5712 stand at their intro positions, each turned -88.0° from
+  its intro yaw (5711: 45.0° -> -43.0°), all facing the seal 5701. Ours stood them at the intro.
+- [O bytecode] Type 14785 fn 0 (constructor): after 0.5 s, `multibody` 79 watches (joint 0, limit 3, 89..100) and (0, 2,
+  -2100..-1420); while its sticky int (+0x28) reads 0 (member +0x44: its first state), `multibody` 77 (0, 3, -90, -90) (0x4A9C40 Multibody_SetJointLimit),
+  then 2 (enable). CALLU offsets map to native index (offset - 4) / 0x1C - 4 (0x8E0 = 77, 0x918 = 79, 0xAC = 2, 0x950 = 81).
+- [I] The model's first marker (the joint, 0x6B6440 RigidObject_CreatePhysics) is kind 3 at (0, 0, 316.1), rot 0: a planar joint,
+  limits 1 / 2 its slides, 3 its turn about the marker's Z. The -2° left by tru.exe is Havok's limit settling [U].
+- Now `multibody` 77 limit 3 on a planar-joint body without a hinge is kept (`World::planarTurnLimits_`, saved as `planarTurns`)
+  and `World::posePlanarTurns` turns the body from its intro to the nearest bound about the marker (5711 -> -90°). Its slides are
+  not simulated [U]. 195 f75 vs Wine: the seated statue faces the camera (`r15/195cmp.png`). Tests
+  `GameReal.TrapRoomsThronesTurnToTheirJointLimit`, `StreamReal.TrapRoomsThroneTurnSurvivesALoad`.
+- Open [O Wine]: tru.exe's statue holds a sceptre in its right hand; ours draws none.
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)
@@ -1326,8 +1355,10 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   the goto, and a stream already playing when the unit is in is not started again. l1_cineseatop's script plays 030_med_yacht
   at load (cameras equal our 030 to 1e-7) and then moves on to l1_seatop; `LOADPLAY=wait` / `replace` play the requested stream
   after / over it, but 052_med_shipapproach still showed only sea fog (no actors, no yacht; tutorial "Press Control to dive" and
-  camcorder overlays) [U]: no 052 reference. 060_med_natla started in l1_ship_natla_room ends after 2 frames [U]; with
-  `GOTO=l1_ship_engine_hall` (its actors' unit) it plays through. Twice the goto stayed pending (gameTracker flags bit 0 set,
+  camcorder overlays) [U]: no 052 reference. 060_med_natla, 210_mex_belt and 240_val_gate started in their own unit
+  (l1_ship_natla_room, l4_pool, l5_valgrind; anchored) stop after 2–17 decoded frames, also 60 s after the load (`PLAYDELAY=60`)
+  [U why; other streams of the same units, e.g. 235_val_shaft, play through]: no reference. A `GOTO` to another unit lets 060 play
+  through but unanchored (below), so those pictures are not valid. Twice the goto stayed pending (gameTracker flags bit 0 set,
   nothing loaded: l1_cineseatop, l4_ballcourt; a second session loaded) [U why]; the session then stops with exit 3.
 - Outfit [O run]: a `goto` keeps the prologue's sweater (game state `*0xC59264 +0x20C` override, 10); `unit-outfit` clears it before
   the goto and 0x5DE2B0 LEVEL_SelectPlayerOutfit dresses her in the unit's own outfit (l2_cliffclimb: the same top as ours).
@@ -1344,6 +1375,18 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   [O: 080 frame 100 held frame 0's picture, frames 450 / 557 / 676 held frame 302's; 030 frame 1107 differed from the compositor's],
   since Xwayland need not copy a presented buffer into the window's pixmap. Now and then the compositor grab was all black
   (220 frame 717, 060 frame 403; a second session showed the picture) [U]: serve grabs again up to 3 times.
+- Anchoring [O static + run]: 0x457100 DecodeFrames applies a marker's origin (handler `+0x80`) only when the marker's unit id
+  (handler `+0x3C` list of 12-byte {unit id, intro id, channel base}, `+0x38` count; compare at 0x457671) equals the player's
+  (`*0xE7F094` +0xE0); otherwise the stream plays at raw coordinates and the capture is not valid (060 from l1_ship_engine_hall:
+  identity origin). Every stream's marker unit is its header unit; 230_val_intro has two (unit 74 and l5_startsnow 21).
+  `serve` writes `anchor-<handler>.json` (player unit, marker units, applied origin) at each stream's start. 230 shows why it
+  matters: played by l5_startsnow's script at load it anchors to unit 21; played again after that script has moved on to
+  l5_valgrind_tunnel (`LOADPLAY=wait`) it takes another origin [O] (unit 74 [I]), and 3 of 4 frames are black.
+- After a goto, a unit can sit in tru.exe's world turned about the vertical [O run: l5_startsnow 0.828°, positions and cameras
+  alike, framing in the image unchanged, 0–2 px]: compare cameras with that yaw taken out.
+- Options: `CINE_INDEX=<n>` overrides the table index (l2_maproom: index 1 and 2 both play 095_tha_powerup [O], so no
+  100_tha_thor reference); `SERVE_KEEP=1` keeps serving after a stream ends (a unit that chains streams); `PLAYDELAY=<s>` waits
+  before the play.
 
 Projection [O run, 001_pro_corridor and 080_tha_yacht, 1280×720]. tru.exe builds the scene projection in 0x513BE0
 cdc::PCScene::PCScene with 0x5129D0 Matrix_PerspectiveFovLH(fovY, aspect, near, far) [O disassembly: m00 = 1 / (tan(fovY / 2) ·

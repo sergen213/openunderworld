@@ -1965,6 +1965,16 @@ void World::bindMultibody() {
             if (args.size() != 4 || args[1].bits < 1 || args[1].bits > 3) return false;
             const float lo = glm::radians(std::bit_cast<float>(args[2].bits));
             const float hi = glm::radians(std::bit_cast<float>(args[3].bits));
+            // A planar joint's limit 3 is its turn about the marker's Z (l4_traprooms' active thrones: their constructor, type 14785 fn 0,
+            // sets (0, 3, -90, -90) while its sticky int +0x28 reads 0, its first state) [I: the joint type from marker kind 3, limits 1 / 2 its two
+            // slides (fn 79 watches limit 2 at -2100..-1420)]. Wine (goto l4_traprooms): thrones 5709..5712 each stand 88.0 deg clockwise
+            // of their intro (5711: intro yaw 45.0, instance +0x30 z -43.0) [O]. Its slides are not simulated [U].
+            if (const physics::ObjectPhysics* p = o && index < 0 ? objectPhysics(o->name) : nullptr;
+                p && args[1].bits == 3 && !p->markers.empty() && p->markers[0].kind == 3) {
+                planarTurnLimits_[uid] = {lo, hi};
+                posePlanarTurns();
+                return true;
+            }
             // Kept per object too: a rebuilt hinge (syncObjects) and a load (serializeRuntime) take them again.
             if (args[1].bits != 3) {
                 if (index >= 0) physics_.hinges[index].lo = lo;
@@ -1991,6 +2001,21 @@ void World::bindMultibody() {
         if (index >= 0) physics_.hinges[index].maxTorque = 1e11f;
         return true;
     });
+}
+
+// Planar-joint bodies (planarTurnLimits_) at rest turned into their limit about the joint marker's Z through its point: from their intro
+// (turn 0) to the nearest bound [I: the body is still until then; tru.exe's Havok limit leaves the thrones 2 deg short of -90, U].
+void World::posePlanarTurns() {
+    for (const auto& [uid, limit] : planarTurnLimits_) {
+        const script::Object* o = script_.find(uid);
+        const physics::ObjectPhysics* p = o ? objectPhysics(o->name) : nullptr;
+        if (!p || p->markers.empty()) continue;
+        const auto& m = p->markers[0];
+        const glm::mat4 frame = glm::translate(glm::mat4(1), m.pos) * glm::rotate(glm::mat4(1), m.rot.x, {1, 0, 0}) *
+                                glm::rotate(glm::mat4(1), m.rot.y, {0, 1, 0}) * glm::rotate(glm::mat4(1), m.rot.z, {0, 0, 1});
+        const float turn = std::clamp(0.0f, limit.first, std::max(limit.first, limit.second));
+        script_.setBody(uid, frame * glm::rotate(glm::mat4(1), turn, {0, 0, 1}) * glm::inverse(frame));
+    }
 }
 
 void World::syncObjects() {
@@ -2159,6 +2184,7 @@ void World::syncObjects() {
     // ground probe met nothing and she fell and landed (OU-PLY-015) where tru.exe stays in one chart state (rq 46) for
     // 15 s (Wine deck-idle.txt): an instance's collision follows its own segment matrices, there is no global rebuild.
     if (restoredColliders_ || ticks_ > 0) poseUberModels(), poseColliders();
+    posePlanarTurns();
 }
 
 // An anchored object (script::Runtime::anchor) sits in the frame of its host's HInfo marker: the marker's segment as

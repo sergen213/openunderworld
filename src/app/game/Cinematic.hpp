@@ -30,7 +30,7 @@ struct CineView {
     audio::Mixer* mixer = nullptr;     // null: silent
     const scene::SceneData& scene;     // the game scene now uploaded (units, Lara, ...); re-upload it afterwards
     std::vector<size_t> laraMeshes;    // Lara's skinned meshes in `scene`
-    std::vector<size_t> hide;          // Lara's weapon meshes of `scene` (CombatView): collapsed, posed where the cutscene shows them
+    std::vector<size_t> hide;          // Lara's weapon meshes of `scene` (CombatView), then her grapple's: collapsed, posed where shown
     std::vector<std::pair<game::Weapon, int>> gunSlots; // per `hide` mesh: its weapon and hand
     std::vector<std::pair<uint32_t, uint32_t>> unitMeshes; // per World::units() entry: its first mesh in `scene`, count
     render::FrameOptions frame{};      // graphics settings
