@@ -1049,6 +1049,11 @@ differences were in what lights the actors.
   most 7. Ours is now brighter than Wine there (box 181 vs 126) [U: MaterialOpacity c98, the atlas frame at that instant]. Earlier
   side-by-sides of this frame against `ou-game.r6s` mixed in CineEnvironment23's material colour halving (merged at 3734baba), which is
   what greyed its fire: compare against a build of the merge base.
+- **Probe scale and the region offset** [O static + Wine 110]: 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset scales the probe by the region
+  tint, its scale and 0xAD7CB0 (the rig's var colour in a cutscene), then adds the region's L00 offset unscaled. Wine 110_tha_yachtexit
+  frame 920, Lara (vars 0.26): L00 (0.0242, 0.0619, 0.0708), her L1 terms ours × 0.26 exactly, so the offset (−0.052 there) stays out of the
+  var scale. `original::IrradianceSlots::fill` keeps it (state float 28, from `formats::sampleIrradiance`); before, L00 came out 0.064 for 0.024.
+  `OriginalShading.ProbeScaleLeavesTheRegionOffset`. Whole frame 562: mean 83.1 → 81.9 (Wine 59.2).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

@@ -848,7 +848,7 @@ const Probe* blendNeighbours(const scene::IrradianceVolume& v, const Probe& p, g
 }
 } // namespace
 
-bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[9][3]) {
+bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[9][3], float* l00Add) {
     if (v.probes.empty()) return false;
     // ponytail: brute-force nearest probe (tru.exe walks its sphere tree, same result); tree walk if units grow past ~1k probes
     const Probe* p = &v.probes[0];
@@ -869,6 +869,7 @@ bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[
         const float raw = (z ? b[i] + z->sh[i / 3][i % 3] - s : 0.0f) * t + a[i] * (1 - t) + s;
         sh[i / 3][i % 3] = raw * r.color[i % 3] * r.scale + (i < 3 ? r.add : 0.0f);
     }
+    if (l00Add) *l00Add = r.add;
     return true;
 }
 

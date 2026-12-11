@@ -346,8 +346,8 @@ Unit parseUnit(const cdc::Drm& unit);
 scene::IrradianceVolume parseIrradianceVolume(const cdc::Drm& unit);
 // Spherical harmonics of a dynamic object at `pos` (the volume's frame): tru.exe 0x55F530 SceneEntity_SampleIrradiance -> 0x55D360 SceneCellGroup_SampleIrradiance -> 0x52A450 IrradianceVolume_SampleProbes
 // (nearest probe, its x / y / z neighbours blended in), then the probe region's tint, scale and L00 offset (0x52ABF0 Irradiance_ApplyRegionTintScaleOffset).
-// False (sh untouched) when the volume is empty.
-bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[9][3]);
+// False (sh untouched) when the volume is empty. `l00Add`: the region's L00 offset (already in sh[0]), for callers that scale the probe light.
+bool sampleIrradiance(const scene::IrradianceVolume& v, glm::vec3 pos, float sh[9][3], float* l00Add = nullptr);
 
 // objectlist.txt ("count\r\n" then "id,name" lines) -> id → lower-case name.
 std::map<uint16_t, std::string> parseObjectList(std::string_view text);

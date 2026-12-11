@@ -1101,6 +1101,29 @@ TEST(OriginalShading, CutsceneActorsKeepTheirProbeStateInAFullTable) {
     EXPECT_EQ(slots.slot(meshes.size() - 2), 0u) << "the table is full for the last level meshes";
 }
 
+// 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset: probe x region tint x scale x 0xAD7CB0 (the cutscene rig's var colour, Sky::probes), then + the
+// region's L00 offset, unscaled. Wine 110_tha_yachtexit frame 920, Lara (vars 0.26, hook after 0x55F530 SceneEntity_SampleIrradiance): L00
+// (0.0242, 0.0619, 0.0708), L20 (-0.0028, 0.0025, 0.0059); her L1-1 is ours x 0.26 exactly. Up to 0.73 ours scaled the offset (-0.052) too:
+// L00 0.064 for 0.024 in red.
+TEST(OriginalShading, ProbeScaleLeavesTheRegionOffset) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    ou::scene::Environment env;
+    env.irradiance = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment.irradiance;
+    struct Mesh { glm::vec3 center; bool irradiance = true; uint32_t lightMask = 16; };
+    const std::vector<Mesh> lara{{glm::vec3(-36025, -17715, 1241)}}; // her head mesh's centre (tru.exe world - (12446.2, 59357.3, -19003.8))
+    ou::render::original::IrradianceSlots slots;
+    slots.assign(env, lara);
+    ASSERT_EQ(slots.slot(0), 1u);
+    auto f = std::make_unique<ou::render::sm3::FrameBlock>();
+    const float vars[3] = {0.26f, 0.26f, 0.26f};
+    slots.fill(*f, vars);
+    const float* base = f->irradiance[ou::render::sm3::kIrradianceRegs + 6];
+    const float wineL00[3] = {0.0242f, 0.0619f, 0.0708f}, wineL20[3] = {-0.0028f, 0.0025f, 0.0059f};
+    for (int c = 0; c < 3; ++c) EXPECT_NEAR(base[c], wineL00[c] * 0.886227f - wineL20[c] * 0.247708f, 0.002f) << c;
+}
+
 // Shadow spot maps (0x50C420 PCRenderLight_RenderSpotShadowMap): with FrameOptions::lightShadowMaps a lit shadow spot gets a DTP +0x1454 tile in
 // the PSSM atlas; its WorldToShadowMap (light table rows 9-12, PS c158 + 4·slot) maps the cone axis to the tile centre and the cone edge to the tile
 // edge (+ half texel) and gives the *linear* depth z' = (z - near) / (far - near) (0x509E90 Matrix_BuildPerspectiveFov), which the receivers compare

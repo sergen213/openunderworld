@@ -185,10 +185,11 @@ void IrradianceSlots::begin(size_t meshes) {
 uint32_t IrradianceSlots::place(const scene::Environment& env, size_t mesh, glm::vec3 center) {
     Cached& c = cache_[mesh];
     if (c.center != center) {
-        float sh[9][3];
-        if (!formats::sampleIrradiance(env.irradiance, center, sh)) return 0;
+        float sh[9][3], add = 0;
+        if (!formats::sampleIrradiance(env.irradiance, center, sh, &add)) return 0;
         c.center = center;
         irradianceState(sh, reinterpret_cast<float(*)[4]>(c.state.data()));
+        c.state[28] = add;
     }
     for (size_t i = 0; i < states_.size(); ++i)
         if (states_[i] == c.state) return uint32_t(i + 1);
@@ -200,12 +201,14 @@ uint32_t IrradianceSlots::place(const scene::Environment& env, size_t mesh, glm:
 void IrradianceSlots::fill(sm3::FrameBlock& f, const float* scale) const {
     for (size_t i = 0; i < states_.size(); ++i) {
         float* dst = f.irradiance[(i + 1) * sm3::kIrradianceRegs];
-        std::memcpy(dst, states_[i].data(), sizeof(State));
+        std::memcpy(dst, states_[i].data(), sizeof(float) * 4 * sm3::kIrradianceRegs);
         if (!scale) continue;
-        // irradianceState rows: 0-2 and 3-5 per colour channel (r, g, b), row 6 = Base rgb.
+        // irradianceState rows: 0-2 and 3-5 per colour channel (r, g, b), row 6 = Base rgb. The region's L00 offset reaches Base as
+        // 0.886227 x offset (irradianceState) and is added after the scale (0x52ABF0: probe x tint x 0xAD7CB0 x scale, then + offset).
+        const float offset = 0.886227f * states_[i][28];
         for (int c = 0; c < 3; ++c) {
             for (int k = 0; k < 4; ++k) dst[c * 4 + k] *= scale[c], dst[(3 + c) * 4 + k] *= scale[c];
-            dst[6 * 4 + c] *= scale[c];
+            dst[6 * 4 + c] = dst[6 * 4 + c] * scale[c] + offset * (1.0f - scale[c]); // exact at scale 1 (play)
         }
     }
 }
