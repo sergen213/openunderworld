@@ -291,6 +291,15 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     size_t monitorOwner = SIZE_MAX;
     bool monitorMirrored = false; // its camera record is left-handed (cine::recordMirrorsPicture)
     std::string loggedCarried = "-"; // the weapons Lara carries the scene log last named
+    // The stream's effect records (run below as the frames play), read before the actors: an actor they target keeps its skeleton.
+    std::optional<cdc::Drm> streamDrm;
+    fx::StreamEvents streamFx;
+    std::set<int32_t> streamEffectTargets;
+    if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
+        streamDrm = cdc::parseDrm(std::move(*bytes)), streamFx = fx::parseStreamEvents(*streamDrm);
+        for (size_t k = 0; k < streamFx.events.size(); ++k)
+            if (streamFx.events[k].effect()) streamEffectTargets.insert(streamFx.targets[k]);
+    }
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
             actors.push_back({.inst = &inst, .skeleton = &v.world.anims().skeleton, .meshes = v.laraMeshes});
@@ -325,7 +334,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     size_t(in->monitor->cameraRecord) < u.cameraRecords.size())
                     monitorCamera = recordCamera(u.cameraRecords[size_t(in->monitor->cameraRecord)], off, in->monitor->fieldOfViewDegrees),
                     monitorMirrored = cine::recordMirrorsPicture(u.cameraRecords[size_t(in->monitor->cameraRecord)]), monitorOwner = actors.size();
-        if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
+        // An effect proxy (co_hell_thrall in 330_hel_thralls) whose effects only start from the stream's records still has its bones posed:
+        // they carry those effects (0x454BD0 CinematicHandlerImpl::PoseInstance poses every stream instance). Up to 0.72 it was dropped
+        // here and its smoke burned at the intro, in front of 330's camera.
+        if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx && !streamEffectTargets.contains(inst.intro)))) {
             std::fprintf(stderr, "ou-game: cinematic %s: intro %d (%s) has no model\n", name.c_str(), inst.intro, obj->second.c_str());
             continue;
         }
@@ -427,14 +439,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         int32_t owner = 0;
         int actor = -1; // into `actors`: posed by the stream
     };
-    fx::StreamEvents streamFx;
     std::map<int32_t, StreamFxTarget> streamTargets;
     std::vector<const fx::PointSet*> streamLists; // per event: command 0x32's list (0x535EB0 Fx_StartEventSequence)
     std::vector<std::vector<glm::mat4>> actorBones(actors.size()); // this frame's, for the actors records target
     std::vector<char> streamFxActor(actors.size()); // records target it
-    if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
-        const cdc::Drm drm = cdc::parseDrm(std::move(*bytes));
-        streamFx = fx::parseStreamEvents(drm);
+    std::set<int32_t> loggedFxTargets;               // scene log: where each target's effect events first ran
+    if (streamDrm) {
+        const cdc::Drm& drm = *streamDrm;
         streamLists.resize(streamFx.events.size());
         for (size_t k = 0; k < streamFx.events.size(); ++k) {
             const auto& e = streamFx.events[k];
@@ -447,8 +458,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             // start-record filter (080's 23, the cutscene grade) runs until the release record's `0x18 0xFFFF` removes it.
             tg.owner = uid;
             const int32_t intro = uid == 1 ? -1 : uid;
+            // a stream actor: its effects start on its posed segments (tru.exe's instance segments; 290_hel_gate's hammer glow and arcs in Lara's
+            // hand). Up to 0.72 this flag was never set and they started at the intro, under the floor or at the world origin.
             if (const auto a = std::ranges::find(actors, intro, [](const Actor& x) { return x.inst->intro; }); a != actors.end())
-                tg.actor = int(a - actors.begin());
+                tg.actor = int(a - actors.begin()), streamFxActor[size_t(tg.actor)] = 1;
             std::string object = uid == 1 ? "lara" : "";
             if (uid == 1) tg.world = glm::translate(glm::mat4(1.0f), v.world.player().state().pos);
             else if (const auto [in, off] = find(uid); in) {
@@ -466,6 +479,24 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (textureIds.insert(t.id).second) sc.textures.push_back(t);
         std::fprintf(stderr, "ou-game: cinematic %s: %zu effect events on %zu instances\n", name.c_str(), streamFx.events.size(), streamTargets.size());
     }
+    // Lightning that ends on another instance (fx::System::boltEndInstance; 290_hel_gate's fx_cine_lightning bolts 1 / 4 end on the hammer 7148): a
+    // stream effect target, on its posed bones (the frame's, actorBones) or at its intro. Mode 1 (the player) and instances no record names fall
+    // back to the bolt's owner [I: no retail bolt uses mode 1; 340's endgame gun names 8740, which no l7 unit introduces].
+    struct BoltEndsReset {
+        fx::System* fx;
+        ~BoltEndsReset() { if (fx) fx->boltEndInstance = nullptr; }
+    } boltEndsReset{v.fx};
+    if (v.fx)
+        v.fx->boltEndInstance = [&](int8_t mode, uint16_t uid) -> std::optional<fx::System::BoltEndInstance> {
+            const auto it = mode == 0 ? streamTargets.find(int32_t(uid)) : streamTargets.end();
+            if (it == streamTargets.end()) return std::nullopt;
+            const StreamFxTarget& tg = it->second;
+            fx::System::BoltEndInstance end;
+            end.owner = tg.owner, end.fx = tg.fx;
+            if (tg.actor >= 0 && !actorBones[size_t(tg.actor)].empty()) end.bones = actorBones[size_t(tg.actor)]; // world-space bones
+            else end.world = tg.world;
+            return end;
+        };
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
@@ -632,6 +663,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 if (const fx::PointSet* l = streamLists[k]) v.fx->play(l->fx, l->events, bones.empty() ? world : bones[0], tg.owner, 0);
             } else {
                 v.fx->runCommand(tg.fx, e.cmd, world, tg.owner, bones);
+            }
+            if (sceneLog && loggedFxTargets.insert(tg.owner).second) { // test game_cine_effects_on_posed_actors
+                const glm::vec3 at(bones.empty() ? world[3] : bones[0][3]);
+                std::fprintf(stderr, "ou-game: cinematic %s scene: frame %d effect events on %d run %s (%.0f,%.0f,%.0f)\n", name.c_str(), int(e.frame), tg.owner,
+                             bones.empty() ? "at its intro" : "on its posed bones", at.x, at.y, at.z);
             }
             if (!bones.empty() && !actors[size_t(tg.actor)].fx && v.fx->hasOwner(tg.owner)) { // its effects ride on bone 0 from now
                 Actor& a = actors[size_t(tg.actor)];
@@ -900,9 +936,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     char* end = nullptr;
                     const long f = std::strtol(p, &end, 10);
                     if (end == p) break;
-                    if (f == player.frame())
+                    if (f == player.frame()) {
                         std::fprintf(stderr, "ou-game: cinematic %s fx stats frame %ld camera %.0f,%.0f,%.0f\n%s", name.c_str(), f, pose.position.x,
                                      pose.position.y, pose.position.z, v.fx->inventory().c_str());
+                        // OU_CINE_FX_SPRITES=DIR: also this frame's drawn particles to DIR/sprites-F.txt (fx::System::spriteDumpPath)
+                        if (const char* dir = std::getenv("OU_CINE_FX_SPRITES")) v.fx->spriteDumpPath = std::string(dir) + "/sprites-" + std::to_string(f) + ".txt";
+                    }
                     p = *end == ',' ? end + 1 : end;
                 }
         }

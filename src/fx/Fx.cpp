@@ -515,6 +515,7 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
             l.texture = rd<uint32_t>(r, 0x64), l.texture2 = rd<uint32_t>(r, 0x68);
             l.spread = rd<uint16_t>(r, 0x6C), l.spread2 = rd<uint16_t>(r, 0x6E);
             l.speed = rd<int16_t>(r, 0xA8), l.length = rd<int16_t>(r, 0xAA);
+            l.endTargetMode = rd<int8_t>(r, 0x5C), l.endTargetUid = rd<uint16_t>(r, 0x5A);
             fx.bolts.push_back(std::move(l));
         });
         records(0x44, 0x48, 0x0C, [&](std::span<const uint8_t> r, const auto&, uint32_t) {
@@ -738,6 +739,9 @@ bool System::startRibbon(const std::shared_ptr<const ObjectFx>& fx, int def, int
     return true;
 }
 
+// A bolt end's instance without effects of its own (System::BoltEndInstance::fx null): its posed segments; its markers are not known (the root).
+const ObjectFx kNoEffects{};
+
 bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                        int16_t s1, int16_t s2, std::span<const glm::mat4> bones) {
     const LightningDef& d = fx->bolts[size_t(def)];
@@ -750,7 +754,14 @@ bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const
     auto jitter = [&](float r) { return r ? glm::vec3(randSigned(), randSigned(), randSigned()) * r : glm::vec3(0); };
     b.jitterA = jitter(d.spread), b.jitterB = jitter(d.spread2);
     b.a = glm::vec3(segmentFrame(*fx, b.segment, world, bones) * glm::vec4(d.offset, 1)) + b.jitterA;
-    b.b = glm::vec3(segmentFrame(*fx, b.segment2, world, bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    // The end's instance (0x537230 -> prim +0x7C): +0x5C 0 = uid +0x5A (0: the owner), 2 / 3 = the owner, else the player [O 0x5373D4..0x53743D].
+    const bool endElsewhere = d.endTargetMode == 0 ? d.endTargetUid != 0 : d.endTargetMode != 2 && d.endTargetMode != 3;
+    if (const auto end = endElsewhere && boltEndInstance ? boltEndInstance(d.endTargetMode, d.endTargetUid) : std::nullopt; end) {
+        b.endOwner = end->owner, b.endFx = end->fx;
+        b.b = glm::vec3(end->world * (end->fx ? *end->fx : kNoEffects).frame(b.segment2, end->bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    } else {
+        b.b = glm::vec3(segmentFrame(*fx, b.segment2, world, bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    }
     bolts_.push_back(std::move(b));
     return true;
 }
@@ -1315,9 +1326,14 @@ void System::tick(const glm::vec3& camera) {
         if (const auto pose = poses_.find(b.owner); pose != poses_.end()) {
             const auto& p = pose->second;
             b.a = glm::vec3(segmentFrame(*b.fx, b.segment, p.world, p.bones) * glm::vec4(b.def->offset, 1)) + b.jitterA;
-            if (b.segment2 != -100)
+            if (b.segment2 != -100 && !b.endOwner)
                 b.b = glm::vec3(segmentFrame(*b.fx, b.segment2, p.world, p.bones) * glm::vec4(b.def->offset2, 1)) + b.jitterB;
         }
+        if (b.endOwner) // the end on its own instance (prim +0x7C)
+            if (const auto pose = poses_.find(*b.endOwner); pose != poses_.end()) {
+                const auto& p = pose->second;
+                b.b = glm::vec3(p.world * (b.endFx ? *b.endFx : kNoEffects).frame(b.segment2, p.bones) * glm::vec4(b.def->offset2, 1)) + b.jitterB;
+            }
     }
     std::erase_if(bolts_, [](const Bolt& b) { return b.left == 0 || b.fadeOut == 0; });
     poses_.clear();
@@ -1359,6 +1375,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     FILE* dump = nullptr;
     if (dumpSpec && ++builds == std::strtol(dumpSpec, nullptr, 10))
         if (const char* c = std::strchr(dumpSpec, ':')) dump = std::fopen(c + 1, "w");
+    if (!spriteDumpPath.empty()) dump = std::fopen(spriteDumpPath.c_str(), "w"), spriteDumpPath.clear();
     for (const auto& p : particles_) {
         const ParticleDef& d = *p.def;
         const float depth = glm::dot(p.pos - camera.position, fwd);

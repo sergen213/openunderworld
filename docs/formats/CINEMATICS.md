@@ -897,6 +897,50 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   (tru.exe 47). Tests `GameReal.ScriptStartedStreamStopsThePlayingOne` (the Wine sequence) and
   `GameReal.EndgameStreamPlaysToItsEndThenTheMonasteryOne` (natural play: 340 all 5139 frames, then 342 in l7_monastery).
 
+Effects on stream actors and lightning end instances (round 7):
+
+- [O] Stream effect records whose target is a stream actor start on that actor's posed bones (tru.exe runs them on the instance
+  segments, 0x547B40 FX_RunEffectCommand). Ours set up a per-actor flag for this but never set it (since the effect-event commit), so
+  every record effect on an actor started at the actor's intro, often the world origin, and was not seen: 290_hel_gate's hammer 7148
+  glow and the arcs in Lara's hand (Wine frame 263), 250_val_hammer's hammer, 055's rifle flashes. 52 of the 53 streams have such
+  records (45 on actors other than Lara). Test `game_cine_effects_on_posed_actors` (scene log line).
+- [O] 0x537230 FX_StartLightning: LightningDef +0x5C endTargetMode, +0x5A endTargetUid -> prim +0x7C end instance. Mode 0: uid via
+  0x5B3950 INSTANCE_Find (then the spawned-instance pool 0x5BEE10); uid 0 or not found -> the owner. Modes 2 / 3 -> the owner; other
+  modes -> the player 0xE7F094. 0x53F8C0 Lightning_Draw reads endpoint A from the owner's segment and endpoint B from the end
+  instance's segment every frame. Ours: `fx::System::boltEndInstance` (the cinematic resolves stream targets; play has no end
+  instances). fx_cine_lightning bolts 1 / 4 end on co_thorhammer 7148 (290); before both ends sat on the proxy (zero length). Test
+  `Fx.LightningEndFollowsItsTargetInstance`. [U] def +1 owner redirect through instance links (+0x214/+0x218/+0x21C, 0x5B36F0) is not
+  done; mode 1 (player) ends only resolve when Lara is a stream target.
+- [O] Non-material particle sprites draw with PS NULL and VS 0x1E373110 (`mov oD0, v1.zyxw`, no scale); stage 0 comes from state block
+  0x126D1A38: COLOROP and ALPHAOP D3DTOP_MODULATE2X (TEXTURE, DIFFUSE), so the output is saturate(2 x texture x vertex colour) for
+  rgb and alpha (rendercap10 bedroom trace, calls 39240-39248, applied 2334952, draw 20004190). Our rgb x2 matched; alpha was
+  t.a x min(2a, 1) (render side, CineLight23).
+- [O] 340_hel_endgame frame 3211's arcs and blue glow at the right statue (Wine) come from 320_hel_boss: co_lightning 8293 is born at
+  320's start and its birth list starts particle 0 three times (segments 5 / 10 / 15, mode 1, endless, texture 160; Wine hooks on
+  0x543F70). 340 never stops it. `ou-game --cine 340_hel_endgame` alone cannot show it. [I] In play, parity needs dormant stream
+  actors kept in the world at their tail (0x455D90) with their effects; ours moves actor effects back to the intro after a stream.
+- [O] 290_hel_gate frames ~400-450 (the hammer glow on Lara's hand, camera ~250 units from it) are near-saturated in tru.exe too.
+  Wine, STEP=0, frame 434 in three runs: mean 0.49, 0.66 and 0.83 (that one r/g/b 0.53 / 0.95 / 1.00, cyan-saturated); frame 400:
+  0.56. Ours: 400 0.84, 434 1.00. Sprite-for-sprite against tru.exe's particle pool at 434 (detours at 0x54AEC0
+  FX_DrawParticleSprites entry and 0x54B17E, 7186 records): the glow is co_thorhammer particle 0 (texture 163 BC1, key 0 size 316
+  +-252, +0x30 & 7 = 2 -> 0x52AE60 mode 5 additive, screen-size fade off: +0xA4 / +0xA5 = 0), 6 alive in tru.exe (sizes 66-414),
+  5 in ours (261-468); colours, blend, texture and the size distribution match (ours over 400-450: 76..567, uniform). The draw is
+  the same: SRCALPHA / ONE, stage 0 MODULATE2X for rgb and alpha (rendercap10, CineLight23). Composited on the same background
+  (ours without particles, texture 163 decoded): ours set -> mean 0.89, tru.exe's set -> 0.61. So the white is this moment's random
+  draw of glow sizes and ages; tru.exe itself spans 0.49..0.83 at the same frame. Skipping that particle alone takes ours to
+  0.44 / 0.51 / 0.59 (r/g/b).
+- [U] The glow sits 61 units nearer the camera in ours. tru.exe's hammer bone 0 at 434 equals ours within 0.3 units (cine_frames
+  pose detour, rotation identical); tru.exe's particles (all six share one position, re-derived every frame) are at bone 0 + (0,
+  7.81, 0) in its frame, ours at bone 0 + def +0x4C offset (0, 69.53, 0) as the spawn 0x540B80 (0x541EC0: 0x435220 segment matrix
+  x offset, particle +0x80 = the offset) reads. Where the 7.81 comes from is not found. Placing ours at tru.exe's spot changes the
+  composite only from 0.89 to 0.84.
+- [O] An effect proxy whose effects only start from the stream's records was dropped from the actors: co_hell_thrall 8259 in
+  330_hel_thralls (no meshes, 7 stream and model bones; no birth effects, so `fx::System::hasOwner` was false when the scene was
+  built). Its records (frame 628) then started at its intro, and at frame 796 its dark-red smoke (particles 4 and 11) filled the
+  bottom of the frame (Wine has none there). The actor list now keeps every instance the stream's effect records target
+  (0x454BD0 PoseInstance poses every stream instance); the smoke follows its posed bones to the thralls in the doorway, where
+  tru.exe shows the red. Test `game_cine_effects_on_posed_actors` (now also 330, uid 8259).
+
 ### Lara's outfit and carried items (CineProps23)
 
 - Draw groups [O Wine, O script run]: the cinematic's start handler (event 0) can hide groups of Lara's outfit through

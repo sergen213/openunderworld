@@ -728,6 +728,20 @@ if(OU_BUILD_TESTS)
                print n " frames, sea clock " w[0] " -> " w[n - 1] " s, " v[0] " water volumes" }' "$out/dump.json"
     code=$?; rm -rf "$out"; exit $code]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_water_clock PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Stream effect records on stream actors (docs/formats/CINEMATICS.md "Missing environment"): 290_hel_gate's hammer 7148 (glow, the arcs to
+  # Lara's hand) starts its effects on its posed bones, as tru.exe's instance segments (Wine: the blue glow in her hand at frame 263). Up to 0.72
+  # they started at the intro, at the world origin. 330_hel_thralls' effect proxy co_hell_thrall 8259 (no meshes, 7 bones) whose smoke only starts
+  # from the stream's records at frame 628 is kept and posed too; up to 0.72 it was dropped and its smoke burned at the intro, a dark-red blob in
+  # front of the camera at frame 796. Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_effects_on_posed_actors COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    for c in 290_hel_gate,200,7148 330_hel_thralls,640,8259; do
+      name=${c%%,*}; rest=${c#*,}; frames=${rest%%,*}; uid=${rest#*,}
+      log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine $name --render-hz 30 --frames $frames \
+        --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+      echo "$log" | grep -E "cinematic $name scene: frame [0-9]+ effect events on $uid run on its posed bones" || exit 1
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_effects_on_posed_actors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # The level's animated objects keep animating under a cutscene (docs/formats/CINEMATICS.md "Missing environment", CineView::poseWorld): 080_tha_yacht's
   # macaws on the l2_cliffclimb ledges (2567, 2568) take their idle pose from the world's clip; up to 0.72 the cutscene drew them as they were at its start
   # (bind pose, wings spread). l1_ship_natla_room door 1291 stands open (its constructor's modifiable 7 (1): graph state idle_open); up to 0.72 it stood shut
