@@ -694,6 +694,10 @@ struct EnemyMeshes {
     // (EnemyState::ragdollPhase 4; the body shrinks to a speck then), uploaded shrunk to a speck until then
     struct PieceMesh { size_t piece, mesh; const ou::scene::MeshData* source; }; // source: the unshrunk model (types)
     std::vector<std::vector<PieceMesh>> pieceIndices;
+    // per entry: posed since the scene was composed. Composed meshes stand in their bind pose at the world origin (at the
+    // l7_yggdrasil spawn the viking and yeti thralls ~14000 units away stood T-posed around Lara, where tru.exe draws nothing), so
+    // the view-cone skip below applies only to an entry that already holds a pose.
+    std::vector<bool> posedSinceCompose;
     struct SkinJob { size_t mesh, palette; glm::mat4 model; const ou::scene::MeshData* source = nullptr; }; // palette SIZE_MAX: rigid (a gun)
     std::vector<SkinJob> jobs;
     std::vector<std::vector<glm::mat4>> palettes;     // per posed enemy this frame
@@ -772,13 +776,14 @@ struct EnemyMeshes {
         for (size_t k = 0; k < all.size() && k < meshIndices.size(); ++k) {
             const auto& e = *all[k];
             const auto s = e.interpolated(alpha);
-            if (fovDeg < 180.0f) {
+            if (fovDeg < 180.0f && k < posedSinceCompose.size() && posedSinceCompose[k]) {
                 const glm::vec3 d = s.pos - eye;
                 const float dist = glm::length(d);
                 if (dist > kNear && std::acos(std::clamp(glm::dot(d / dist, fwd), -1.0f, 1.0f)) >
                                         halfDiag + std::asin(std::min(1.0f, kRadius / dist)))
                     continue;
             }
+            if (k < posedSinceCompose.size()) posedSinceCompose[k] = true;
             const auto bones = e.pose(alpha);
             palettes.push_back(ou::anim::skinPalette(e.type().skeleton, bones));
             const glm::mat4 m = ou::game::ai::Enemy::modelMatrix(s.pos, s.yaw, s.tip, s.tilt);
@@ -1234,6 +1239,7 @@ struct StreamedScene {
                     }
                 }
         }
+        enemyMeshes.posedSinceCompose.assign(enemyMeshes.meshIndices.size(), false);
         bikeIndices.clear();
         for (const auto& [uid, b] : w.bikes())
             if (w.bikeMatrix(uid, 1)) {
