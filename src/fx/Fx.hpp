@@ -72,6 +72,9 @@ struct ParticleDef {
     // (bubbles), 2 only while it is not (flashes, smoke): spawned (0x540B80 Fx_UpdateEmitters) and drawn (0x54AEC0 FX_DrawParticleSprites / 0x549C00 FX_DrawParticleWaterGated) only then.
     uint8_t water = 0;
     bool relativeSizes = false;            // +0x88 & 8: key sizes after the first add to the previous one (Particle spawn, 0x540B80)
+    // +0x89 >> 2 & 3 draw-sort group mode (0x543F70 FX_StartParticleEmitter -> emitter +0x54 -> particle +0x0C, the high half of the
+    // 0x52B000 draw sort key): 0 a new group per emitter, 1 one group per owner instance (instance +0x1C8), 2 the shared group 0.
+    uint8_t sortGroupMode = 0;
     float maxDistance = 0, minDistance = 0; // +0x74 spawnRangeNear / +0x78 spawnRangeFar emit only while the camera is in range (0 = off)
     int16_t radialSegment = kNoSegment, velocitySegment = kNoSegment, offsetSegment = kNoSegment; // +0x94/+0x96/+0xAA
     uint8_t animRate = 0;                  // +0xB1 texture frame rate (0 random frame per particle)
@@ -562,6 +565,7 @@ private:
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever
         float accum = 0;
+        uint16_t sortGroup = 0; // emitter +0x54 (ParticleDef::sortGroupMode)
         float rateScale = 1; // def +0x164: |origin2 - origin| / +0x164 (0x5386F0 FX_EmitterLineRateScale)
         bool burst = false, stopped = false;
         uint32_t persistent = 0; // mode 2: id + 1 of its particle
@@ -578,6 +582,7 @@ private:
         float rot = 0, spin = 0;   // radians, radians per tick
         uint16_t frame = 0;
         uint32_t id = 0, emitter = 0;
+        uint16_t sortGroup = 0; // particle +0x0C = its emitter's +0x54 (0x540B80): draw-sort group
         int32_t owner = 0; // the emitter's (its event lists run as that owner)
         int32_t attached = 0; // owner id of the list instance tied to it (0x537E90 mode 2: particle +0x2C & 2, +0xF4), 0 none
         bool animationInstance = false; // that instance plays the def's birth animation (no event list, ParticleDef::birthAnim)
@@ -630,6 +635,8 @@ private:
     static const std::vector<Event>* particleList(const ObjectFx& fx, const ParticleDef& d, bool birth);
     uint32_t seed_;
     uint32_t nextId_ = 1;
+    uint16_t nextSortGroup_ = 1;                            // 0x8A37F0, skips 0 on wrap (0x543F70)
+    std::unordered_map<int32_t, uint16_t> ownerSortGroup_; // owner -> its group (instance +0x1C8, mode 1)
     std::vector<Emitter> emitters_;
     std::vector<Particle> particles_;
     std::vector<Sequence> sequences_;

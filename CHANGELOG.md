@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: overlapping particle effects now draw in the original's order. The original draws each effect's particles together, in the order the effects started, back to front within an effect (effects marked as shared sort with each other by distance); ours sorted every particle by distance alone.
 - Fixed: sparks and other plain effect sprites whose colour is more than half opaque (the sparks over the fires on the sinking ship, gun smoke, fire smoke) drew their soft edges too faint. The original doubles the sprite's opacity together with its colour, as it does for brightness; ours now does too.
 - Fixed: the camcorder viewfinder's scan lines in the Thailand yacht cutscene sat between the original's lines; they now line up with the original.
 - Fixed: when play starts in the Helheim hall after Lara is saved, a giant yeti and a viking stood in a T-pose around Lara. They were the far-away enemies of the next halls, drawn at the level's origin before they had ever been posed. Enemies are now posed once before they are drawn; the hall is empty around Lara, as in the original.

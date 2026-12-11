@@ -96,6 +96,16 @@ and depth-tested without writes.
   32 non-material defs over the install) give up to twice the texture alpha, saturated. Up to 0.73 ours capped the colour's alpha at 1 before the
   texture multiply, which drew those sprites' soft edges up to half as opaque. Material sprites keep their own programs (below), whose bytes reach
   the renderer halved, so nothing is doubled twice.
+- Draw order [O static]: 0x52B000 queues one key per particle, `(particle +0x0C group << 16) | (0xFFFF − ftol((view z + bias) · 0.5))` (keys
+  with depth ≤ 2 dropped; array 0xADBC90, count 0xAE4D28), 0x54BEB0 sorts them ascending and 0x54BAB0 draws them in that order through 0x54AEC0,
+  a new batch whenever the group changes. The group is emitter `+0x54`, set by 0x543F70 FX_StartParticleEmitter from def `+0x89 >> 2 & 3`:
+  0 a new number per emitter (0x8A37F0, counting up, 0 skipped), 1 one per owner instance (kept in instance `+0x1C8`), 2 the shared group 0.
+  So group 0 draws first, back to front, then every other emitter's particles in start order, each back to front. Ours (`fx::System::build`):
+  the same key; glows, ribbons and bolts in group 0 [I]; mode 1 on an owner that already has a group leaves `+0x54` as the pool slot held it
+  in tru.exe, taken as the owner's group [I]; how the device orders the batches among translucent meshes (list 3) [U]. Up to 0.73 ours sorted
+  every sprite by depth alone. Play check (l3_main_bedroom at tru.exe's camera after 001, 4 frames): the flames draw clear of their smoke as in
+  Wine (top 1% brightness 249 vs Wine 235, before 207), but their area (4368 bright pixels vs Wine 2434, before 3347) also depends on where
+  ours places them (CineEnvironment23: centred in the arch, Wine left).
 
 - Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80 Fx_UpdateEmitters, unless def
   `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 FX_DrawParticleSprites then builds the quad with 0x549500 FX_BuildFlatSpriteQuad on the world XY plane at the
