@@ -431,6 +431,7 @@ struct GrappleTuning {
     // 3), where the target sets' "in range" is measured from [O Wine: idle, the instance 30 ahead, 37 right, 295 up of
     // her root; marker 9 in ours 22 / 37 / 303].
     int stowMarker = 9;
+    int handMarker = 30; // +0xB4: in hand (World::grappleMount)
 };
 std::optional<GrappleTuning> loadGrappleTuning(const cdc::BigfileSet& bigfile);
 // A thrown grenade: flying, then stuck to the world or to a target (moving with it) until the fuse runs out.

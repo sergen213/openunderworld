@@ -897,6 +897,70 @@ cutscene keeps the start's state, and the script weather. Sweep of all 53 stream
   (tru.exe 47). Tests `GameReal.ScriptStartedStreamStopsThePlayingOne` (the Wine sequence) and
   `GameReal.EndgameStreamPlaysToItsEndThenTheMonasteryOne` (natural play: 340 all 5139 frames, then 342 in l7_monastery).
 
+Effects on stream actors and lightning end instances (round 7):
+
+- [O] Stream effect records whose target is a stream actor start on that actor's posed bones (tru.exe runs them on the instance
+  segments, 0x547B40 FX_RunEffectCommand). Ours set up a per-actor flag for this but never set it (since the effect-event commit), so
+  every record effect on an actor started at the actor's intro, often the world origin, and was not seen: 290_hel_gate's hammer 7148
+  glow and the arcs in Lara's hand (Wine frame 263), 250_val_hammer's hammer, 055's rifle flashes. 52 of the 53 streams have such
+  records (45 on actors other than Lara). Test `game_cine_effects_on_posed_actors` (scene log line).
+- [O] 0x537230 FX_StartLightning: LightningDef +0x5C endTargetMode, +0x5A endTargetUid -> prim +0x7C end instance. Mode 0: uid via
+  0x5B3950 INSTANCE_Find (then the spawned-instance pool 0x5BEE10); uid 0 or not found -> the owner. Modes 2 / 3 -> the owner; other
+  modes -> the player 0xE7F094. 0x53F8C0 Lightning_Draw reads endpoint A from the owner's segment and endpoint B from the end
+  instance's segment every frame. Ours: `fx::System::boltEndInstance` (the cinematic resolves stream targets; play has no end
+  instances). fx_cine_lightning bolts 1 / 4 end on co_thorhammer 7148 (290); before both ends sat on the proxy (zero length). Test
+  `Fx.LightningEndFollowsItsTargetInstance`. [U] def +1 owner redirect through instance links (+0x214/+0x218/+0x21C, 0x5B36F0) is not
+  done; mode 1 (player) ends only resolve when Lara is a stream target.
+- [O] Non-material particle sprites draw with PS NULL and VS 0x1E373110 (`mov oD0, v1.zyxw`, no scale); stage 0 comes from state block
+  0x126D1A38: COLOROP and ALPHAOP D3DTOP_MODULATE2X (TEXTURE, DIFFUSE), so the output is saturate(2 x texture x vertex colour) for
+  rgb and alpha (rendercap10 bedroom trace, calls 39240-39248, applied 2334952, draw 20004190). Our rgb x2 matched; alpha was
+  t.a x min(2a, 1) (render side, CineLight23).
+- [O] 340_hel_endgame frame 3211's arcs and blue glow at the right statue (Wine) come from 320_hel_boss: co_lightning 8293 is born at
+  320's start and its birth list starts particle 0 three times (segments 5 / 10 / 15, mode 1, endless, texture 160; Wine hooks on
+  0x543F70). 340 never stops it. `ou-game --cine 340_hel_endgame` alone cannot show it. [I] In play, parity needs dormant stream
+  actors kept in the world at their tail (0x455D90) with their effects; ours moves actor effects back to the intro after a stream.
+- [O] 290_hel_gate frames ~400-450 (the hammer glow on Lara's hand, camera ~250 units from it) are near-saturated in tru.exe too.
+  Wine, STEP=0, frame 434 in three runs: mean 0.49, 0.66 and 0.83 (that one r/g/b 0.53 / 0.95 / 1.00, cyan-saturated); frame 400:
+  0.56. Ours: 400 0.84, 434 1.00. Sprite-for-sprite against tru.exe's particle pool at 434 (detours at 0x54AEC0
+  FX_DrawParticleSprites entry and 0x54B17E, 7186 records): the glow is co_thorhammer particle 0 (texture 163 BC1, key 0 size 316
+  +-252, +0x30 & 7 = 2 -> 0x52AE60 mode 5 additive, screen-size fade off: +0xA4 / +0xA5 = 0), 6 alive in tru.exe (sizes 66-414),
+  5 in ours (261-468); colours, blend, texture and the size distribution match (ours over 400-450: 76..567, uniform). The draw is
+  the same: SRCALPHA / ONE, stage 0 MODULATE2X for rgb and alpha (rendercap10, CineLight23). Composited on the same background
+  (ours without particles, texture 163 decoded): ours set -> mean 0.89, tru.exe's set -> 0.61. So the white is this moment's random
+  draw of glow sizes and ages; tru.exe itself spans 0.49..0.83 at the same frame. Skipping that particle alone takes ours to
+  0.44 / 0.51 / 0.59 (r/g/b).
+- [O] The glow sat 61 units nearer the camera in ours. tru.exe's six particles (one shared position, re-derived every frame) are at
+  bone 1 x (0.08, 69.54, 0.02), Wine pose records at 434 (bone 1 = bone 0 + (0, -61.7, 0) in bone 0's frame, so bone 0 + (0, 7.81, 0)).
+  Particle 0 is attached: def +0xA8 (`ParticleDef::attachSegment`, emitter +0xFC) = 1. At spawn 0x541E37 sets particle +0x2C |=
+  0x1008000, +0x10C the instance, +0xD0 the tracked segment slot (0x52D550) and +0x80 the local position, the def offset plus the
+  shape offset, not turned by +0xAA's frame; every update (0x54C952) recomputes the world position as the segment's current matrix
+  x +0x80 (0x435220). A line (shape 7, 0x541EF2) keeps its world spot, stored in the segment's frame. Ours added the offset to segment
+  0 once and left the particle there. Now attached particles live in their segment's frame and follow it (`Particle::attachLocal`);
+  the glow is at (67, -24842, 2444), tru.exe's (66.8, -24841.6, 2444.7). [I] velocity and acceleration move the local position (no
+  attached particle with a velocity was compared). Users: co_thorhammer particles 0-3, 5, 7, 13-16, 22-24, 28-32, 36, 41, 43-45,
+  50-53, co_hell_thrall 26 and 31. Test `Fx.AttachedParticleLivesInItsSegmentFrame`.
+- [O] An effect proxy whose effects only start from the stream's records was dropped from the actors: co_hell_thrall 8259 in
+  330_hel_thralls (no meshes, 7 stream and model bones; no birth effects, so `fx::System::hasOwner` was false when the scene was
+  built). Its records (frame 628) then started at its intro, and at frame 796 its dark-red smoke (particles 4 and 11) filled the
+  bottom of the frame (Wine has none there). The actor list now keeps every instance the stream's effect records target
+  (0x454BD0 PoseInstance poses every stream instance); the smoke follows its posed bones to the thralls in the doorway, where
+  tru.exe shows the red. Test `game_cine_effects_on_posed_actors` (now also 330, uid 8259).
+- [O] amanda's particle 14 in 330_hel_thralls (dark wisps from her hand toward the doorway, texture 1378, key blend 4 -> 0x52AE60 mode
+  6, SRCALPHA / ONE reverse-subtract) drew long dark streaks at random angles across the doorway at frame 796; Wine shows one dark
+  vertical smear below the thralls. Its def has +0x05 & 2 -> emitter +0x24 |= 0x2000 (0x544AA9) -> particle +0x30 |= 0x400
+  (0x542ABC, 0x543209; Wine particle pool at 796: the 19 live ones carry 0x8404). 0x54AEC0 FX_DrawParticleSprites tests 0x400 first
+  (0x54B6F6) and builds the quad with 0x549EF0 in the world: A = the velocity (+0x60, = +0x40 in the pool), C = A x (0, 0, -1)
+  ((-1, 0, 0) when A is vertical), D = A x C, corners +-width on C, +-height on D, turned by +0x94 (0 on all 19 [U: its source]),
+  not by the sprite's random rotation; no velocity: not drawn (0x4354D0). Width (f20 x f24 = 3 x 6..86) and height scale
+  (+0xB4 / 4096) match ours. Ours drew it camera-facing and rotated; now `ParticleDef::facesVelocity` draws that quad. Test
+  `Fx.VelocityFacingParticleIsAQuadSquareToItsVelocity`.
+- [O] amanda (330, frame 157) and co_hell_thrall 8259 (628) report (0, 0, 0) on their first effect frame because bone 0 of these
+  rigs is the stream origin on every frame (our dump: root_position [0, 0, 0] at 150, 157, 300, 628, 796); the bodies hang on bones
+  1+. Actors are posed before the frame's effect records run (`Cinematic.cpp`: the posing loop fills the bones, then
+  `runStreamEvents`), so the records already read this frame's bones. No particle of theirs is near the origin: sprite dumps at
+  158, 160, 170, 200, 300, 500, 629, 631, 640, 700 and 796 have none within 2000 units of it (only fx_goo_tubes_bowl_ist, a world
+  effect placed there). Not a defect.
+
 ### Lara's outfit and carried items (CineProps23)
 
 - Draw groups [O Wine, O script run]: the cinematic's start handler (event 0) can hide groups of Lara's outfit through
@@ -1251,6 +1315,14 @@ CineCharacters23, 2026-12-10.
   track, so she was missing. Ours spawned at Wine's spot (`--spawn -28256.6,-74.5,7373.8,0`: Wine's world minus the stream
   origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
   Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
+- [O] Where `--cine` starts her (CineCharacters23, 2026-12-11; 330 f796 "no Lara in the doorway"): Wine's spot is l7_yggdrasil_end's start
+  checkpoint 8176 (-28256.7 -74.6 7357.2), not the 'player' intro 8175 784 units west that ours spawned on. tru.exe's fresh load without a
+  checkpoint id (0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint, game state +0x90 = 0) walks the intros for `checkpoint` / `invis_checkpoint` and
+  takes the one at index renderSettings +0x2B4 -> +8 (`formats::Unit::startIntroIndex`; 22 in l7_yggdrasil_end = 8176), else the last
+  one listed; the 'player' intro only names the player record. `--cine` of a stream without a player instance now spawns there (log
+  "spawn start checkpoint 8176", at -28256.7 -74.6 7373.8 after the drop, Wine's z). 330 f796: Lara in the doorway left of the thralls'
+  middle, as in Wine (`r15/330door.png`: Wine | before | now). [U] Streams with a Lara track and plain unit loads keep the 'player' intro
+  spawn (findSpawn); tru.exe's rule would move every fresh-load start (l4_ballcourt 6120, l2_junglehub 3219, l4_traprooms 5704).
 
 ### Level instances' birth animation (310's T-pose figure)
 
@@ -1291,6 +1363,41 @@ CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the
   vertical, ours the configured `--fov`, default 60° (docs/GAMEPLAY.md camera table, REFERENCE_COMPARISON R16). With `--fov 45`
   the spawn frame matches Wine's framing (SSIM vs Wine 0.480 at 60° -> 0.593 at 45°, 1280 x 720 Original Vulkan). Self-test
   `camera_spawn_distance` pins the camera's place (not the view angle).
+
+### Characters: Lara's grapple (080_tha_yacht)
+
+CineCharacters23, 2026-12-11. Reported as "camcorder missing from Lara's hand" at 080 f800.
+- [O Wine] the silver object at Lara's right hip at f800 is her grapple (carried slot 3, tru.exe 0x6E7B90), drawn in play and in
+  every stream that does not hide it. The co_recorder actor is there in both games, at her left hip, mostly hidden by her arm.
+- [O ours] no `g_grapple` model was ever drawn (play or stream). `g_grapple.drm` is one rigid mesh on bone 0; its object data
+  +0xB4 markers are {in hand 30, stowed 9} (pelvis, segment 3).
+- Now the grapple is the last entry of Lara's carried models (`World::grappleMount`): the stowed marker, the in-hand marker while a
+  grapple line is out [I: switch time]. Streams pose it like the weapons (`poseLaraWeapons`; the "Lara carries" log keeps weapons
+  only). Test `game_cine_lara_grapple` (080 f800, hip box 320 x 180: Wine mean 107.8 / bright 0.288, ours now 104.0 / 0.268,
+  before 42.0 / 0.004).
+
+### Level objects: l4_traprooms' active thrones (195_mex_lords)
+
+CineCharacters23, 2026-12-11. Reported as "a broken slab where tru.exe has a seated statue" at 195 f75.
+- [O] The slab is throne 5711 (`ca_rb_active_throne_b`, class-34 rigid body, script type 14816 -> 14785) seen side-on. Wine
+  instance dump after `goto l4_traprooms` (+0x30 rotation z): 5709..5712 stand at their intro positions, each turned -88.0° from
+  its intro yaw (5711: 45.0° -> -43.0°), all facing the seal 5701. Ours stood them at the intro.
+- [O bytecode] Type 14785 fn 0 (constructor): after 0.5 s, `multibody` 79 watches (joint 0, limit 3, 89..100) and (0, 2,
+  -2100..-1420); while its sticky int (+0x28) reads 0 (member +0x44: its first state), `multibody` 77 (0, 3, -90, -90) (0x4A9C40 Multibody_SetJointLimit),
+  then 2 (enable). CALLU offsets map to native index (offset - 4) / 0x1C - 4 (0x8E0 = 77, 0x918 = 79, 0xAC = 2, 0x950 = 81).
+- [I] The model's first marker (the joint, 0x6B6440 RigidObject_CreatePhysics) is kind 3 at (0, 0, 316.1), rot 0: a planar joint,
+  limits 1 / 2 its slides, 3 its turn about the marker's Z. The -2° left by tru.exe is Havok's limit settling [U].
+- Now `multibody` 77 limit 3 on a planar-joint body without a hinge is kept (`World::planarTurnLimits_`, saved as `planarTurns`)
+  and `World::posePlanarTurns` turns the body from its intro to the nearest bound about the marker (5711 -> -90°). Its slides are
+  not simulated [U]. 195 f75 vs Wine: the seated statue faces the camera (`r15/195cmp.png`). Tests
+  `GameReal.TrapRoomsThronesTurnToTheirJointLimit`, `StreamReal.TrapRoomsThroneTurnSurvivesALoad`.
+- [O Wine] tru.exe's statue holds a sceptre in its right hand: the throne's model 1 (688 vertices, object space beside the right
+  armrest), whose joint marker 1 is a hinge (kind 0) linked to atom 0. Ours drew model 0 only. Of the eight class-34 objects with
+  several models (survey of objectlist.txt: falling bridge / columns, crusher, calendar centre, tomb gate, grapple wall, this throne)
+  only this one has a marker per model with a hinge on atom 0. [I] tru.exe's multibody has one atom per model, each joined by its
+  marker; such atoms now ride model 0 (`formats::rigidBodyModelsOnBody`, placed with the intro's meshes, posed by its body). Models
+  2 / 3 (rail rollers, hinged to the world) stay undrawn [U]. 195 f75: Wine | before | now `r15/195sceptre.png`. Test
+  `CineScenes.ThroneStatueHoldsItsSceptre`.
 
 ### Frame captures of any stream (CineWineRef23)
 

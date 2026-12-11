@@ -869,12 +869,12 @@ struct CombatView {
         healthPacksUsed = c.healthPacksUsed, weapon = c.weapon;
     }
 
-    // Guns: world-space vertices from Lara's interpolated pose; slots not shown collapse to a point.
+    // Guns and, past them, the grapple: world-space vertices from Lara's interpolated pose; slots not shown collapse to a point.
     void pose(const ou::game::World& w, const ou::game::PlayerState& s, double alpha, const ou::scene::SceneData& scene,
               const std::vector<size_t>& gunIndices, const std::vector<std::pair<ou::game::Weapon, int>>& gunSlots, ou::render::Renderer& r) {
         const auto bones = w.pose(alpha);
-        for (size_t h = 0; h < gunIndices.size() && h < gunSlots.size(); ++h) {
-            const auto mount = w.gunMount(gunSlots[h].first, gunSlots[h].second);
+        for (size_t h = 0; h < gunIndices.size() && h <= gunSlots.size(); ++h) {
+            const auto mount = h < gunSlots.size() ? w.gunMount(gunSlots[h].first, gunSlots[h].second) : w.grappleMount();
             if (!mount || size_t(mount->first) >= bones.size()) {
                 scratch = scene.meshes[gunIndices[h]].vertices;
                 for (auto& v : scratch) v.position[0] = v.position[1] = v.position[2] = 0;
@@ -962,7 +962,7 @@ struct StreamedScene {
     std::map<std::string, std::shared_ptr<const ou::scene::SceneData>> units; // unit frame
     std::vector<std::pair<uint32_t, uint32_t>> unitMeshes; // per World::units() entry: first scene mesh, count (portal clips)
     ou::scene::SceneData lara;                         // Lara's skinned meshes, skeletons, textures
-    ou::scene::SceneData guns;                         // weapon models, one per gunSlots entry (CombatView::pose)
+    ou::scene::SceneData guns;                         // weapon models, one per gunSlots entry, then the grapple's (CombatView::pose)
     std::vector<std::pair<ou::game::Weapon, int>> gunSlots; // weapon, hand of each guns mesh
     std::vector<size_t> gunIndices;
     ou::scene::SceneData grenades;                     // GadgetView::kSlots copies of pr_grenade's mesh (GadgetView::pose)
@@ -2554,6 +2554,7 @@ int main(int argc, char** argv) {
     effects.system.visuals = opt.gfx.effects; // --fx off: no particles / ribbons / lightning / glows / lights / filters
     std::vector<ou::scene::Light> dynamicLights; // gadget + effect light slots, per frame
     bool spawnFromIntro = false;
+    int32_t cineStartCheckpoint = 0; // --cine of a stream without a Lara track: the start checkpoint she stands on (its uid)
     try {
         if (!opt.inputScript.empty()) script = ou::game::InputScript::load(opt.inputScript);
         if (!opt.autopilot.empty()) autopilot = ou::app::Autopilot::load(opt.autopilot, opt.recordScript);
@@ -2610,13 +2611,37 @@ int main(int argc, char** argv) {
         std::string unit = opt.level.substr(opt.level.find_last_of('\\') + 1);
         if (unit.ends_with(".drm")) unit.resize(unit.size() - 4);
         if (opt.level.empty()) unit = std::string(ou::game::kChapters[size_t(std::max(opt.chapter, 0))].unit);
+        std::optional<ou::game::Spawn> spawn;
         if (!opt.cine.empty()) { // the cinematic's own unit (CINE header)
             const auto mul = bf.read("pc-w\\cinstream\\" + opt.cine + ".mul");
             if (!mul) throw std::runtime_error("pc-w\\cinstream\\" + opt.cine + ".mul not in bigfile");
-            unit = ou::cine::parseHeader(ou::cine::demux(*mul)).unitName;
+            const auto header = ou::cine::parseHeader(ou::cine::demux(*mul));
+            unit = header.unitName;
             std::transform(unit.begin(), unit.end(), unit.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+            // A stream without a player instance (049_med_kraken_death, 330_hel_thralls) leaves Lara where play has her
+            // (CINEMATICS.md "Characters: Lara in a stream without her track"). --cine stands in for tru.exe's `goto` of the stream's unit
+            // and play: a fresh load without a checkpoint id starts her on the unit's start checkpoint (0x5D40C0
+            // LEVEL_SpawnPlayerAtCheckpoint: the checkpoint / invis_checkpoint intro at index renderSettings +0x2B4 -> +8, else the last one
+            // listed), not on the 'player' intro (l7_yggdrasil_end: 8176, 784 units from 'player' 8175; Wine 330 after goto stood on 8176).
+            const bool laraTrack = std::ranges::any_of(header.instances, [](const auto& in) { return in.intro == -1; });
+            if (!opt.spawn && opt.loadSlot.empty() && !laraTrack)
+                if (const auto drm = bf.read("pc-w\\" + unit + ".drm"); drm)
+                    if (const auto list = bf.read("\\tr8\\pc-w\\objectlist.txt")) {
+                        const auto names = ou::formats::parseObjectList({reinterpret_cast<const char*>(list->data()), list->size()});
+                        const auto u = ou::formats::parseUnit(ou::cdc::parseDrm(std::move(*drm)));
+                        const ou::formats::Intro* start = nullptr;
+                        for (size_t i = 0; i < u.intros.size(); ++i) {
+                            const auto n = names.find(u.intros[i].objectId);
+                            if (n == names.end() || (n->second != "checkpoint" && n->second != "invis_checkpoint")) continue;
+                            start = &u.intros[i];
+                            if (i == u.startIntroIndex) break;
+                        }
+                        if (start) {
+                            spawn = ou::game::Spawn{{start->position[0], start->position[1], start->position[2]}, start->rotation[2] - glm::half_pi<float>(), true};
+                            cineStartCheckpoint = start->uniqueId;
+                        }
+                    }
         }
-        std::optional<ou::game::Spawn> spawn;
         if (opt.spawn) spawn = ou::game::Spawn{{(*opt.spawn)[0], (*opt.spawn)[1], (*opt.spawn)[2]}, glm::radians((*opt.spawn)[3])};
         world = std::make_unique<ou::game::World>([&bf](const std::string& n) { return ou::game::loadUnitData(bf, n); }, unit,
                                                   ou::game::loadLaraAnims(bf, "lara", chartDrive), spawn);
@@ -2698,6 +2723,13 @@ int main(int argc, char** argv) {
                 streamed.guns.meshes.push_back(gunScene.meshes[0]);
                 streamed.gunSlots.emplace_back(wpn, hand);
             }
+        }
+        // The grapple she always carries (g_grapple, in every level's loadout), after the guns: World::grappleMount.
+        if (auto g = gunModel(bf, "g_grapple", warnings); !g.meshes.empty()) {
+            for (auto& t : g.textures) streamed.guns.textures.push_back(std::move(t));
+            for (auto& m : g.materials) streamed.guns.materials.push_back(std::move(m));
+            for (auto& c : g.shaders) streamed.guns.shaders.push_back(std::move(c));
+            streamed.guns.meshes.push_back(std::move(g.meshes[0]));
         }
         for (const auto& t : opt.targets) {
             auto& d = combat.dummies.emplace_back(std::make_unique<ou::game::DummyTarget>());
@@ -2855,7 +2887,8 @@ int main(int argc, char** argv) {
     const auto& sp = world->player().state();
     std::fprintf(stderr, "ou-game: %s | chapter %d | spawn %s at %.1f %.1f %.1f yaw %.1f\n", world->currentUnit().data.name.c_str(),
                  world->chapter,
-                 !opt.loadSlot.empty() ? "--load" : opt.spawn ? "--spawn" : spawnFromIntro ? "'player' intro" : "first intro (no 'player' intro)",
+                 !opt.loadSlot.empty() ? "--load" : cineStartCheckpoint ? ("start checkpoint " + std::to_string(cineStartCheckpoint)).c_str()
+                 : opt.spawn ? "--spawn" : spawnFromIntro ? "'player' intro" : "first intro (no 'player' intro)",
                  sp.pos.x, sp.pos.y, sp.pos.z, glm::degrees(sp.yaw));
     auto logUnits = [&] {
         std::string names;

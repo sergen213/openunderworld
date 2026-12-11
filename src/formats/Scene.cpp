@@ -377,8 +377,13 @@ scene::SceneData loadLevelScene(const cdc::BigfileSet& bigfile, std::string_view
                         std::optional<UberObjectData> uber;
                         try { uber = loadUberObject(*d); } catch (const cdc::FormatError&) {}
                         if (!uber || uber->sections.empty()) {
-                            if (model && !decoded[model].empty()) o.meshes = decoded[model];
-                            else o.problem = model ? "model has no drawable batches" : "object has no render model";
+                            if (model && !decoded[model].empty()) {
+                                o.meshes = decoded[model];
+                                for (const uint32_t k : rigidBodyModelsOnBody(*d)) // (its sceptre on the Xibalba throne)
+                                    if (k < ids.size() && ids[k]) o.meshes.insert(o.meshes.end(), decoded[ids[k]].begin(), decoded[ids[k]].end());
+                            } else {
+                                o.problem = model ? "model has no drawable batches" : "object has no render model";
+                            }
                         } else {
                             // Uber objects (class 79): UberObjectComposite (0x4D7D50 UberObjectComposite_ctor) hides the intro's own instance
                             // (flags 0x800) and every section is an instance of its record's model (+0x18) at the

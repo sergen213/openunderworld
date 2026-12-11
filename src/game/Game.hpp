@@ -1915,6 +1915,9 @@ public:
     // thigh / back holster otherwise) and its matrix in that bone's frame; nullopt when it is not shown (not
     // carried, a two-handed weapon's hand 1, the uzi out of hand). World matrix = modelMatrix * pose[bone] * offset.
     std::optional<std::pair<int, glm::mat4>> gunMount(Weapon w, int hand) const;
+    // The grapple's model (g_grapple, her carried slot 3) as gunMount: stowed at its HInfo marker on her pelvis, in her hand
+    // while the grapple is out; nullopt without markers (synthetic skeletons).
+    std::optional<std::pair<int, glm::mat4>> grappleMount() const;
     // The current weapon's model `hand` in the world, this tick's pose (its "fire" events play in this frame);
     // muzzle = its shot origin (WeaponDef::muzzle) in it.
     glm::mat4 gunMatrix(int hand) const;
@@ -2358,6 +2361,10 @@ private:
     bool pulledHinge(const script::Object& o);
     std::set<int32_t> multibodyLimitOff_; // `multibody` 75: objects whose joint limit is switched off (joint +0x174 flags bit 2)
     std::set<int32_t> multibodyFixed_; // `multibody` 3 (Disable) minus 2 (Enable): objects whose bodies are fixed again (+0x15C flags bit 0)
+    // Class-34 rigid bodies on a planar joint (first model marker kind 3: l4_traprooms' ca_rb_active_throne_b): `multibody` 77 limit 3, the
+    // turn about the marker's Z, lo / hi (radians). posePlanarTurns stands the body at the limited turn.
+    std::map<int32_t, std::pair<float, float>> planarTurnLimits_;
+    void posePlanarTurns();
     std::map<std::string, std::shared_ptr<const cdc::Drm>> objectDrms_;
     std::map<int32_t, std::optional<formats::UberObjectData>> uberData_;
     std::map<int32_t, std::vector<uint32_t>> uberStates_; // per section: current state, 0xFFFFFFFF in a transition

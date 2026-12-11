@@ -36,7 +36,7 @@ std::vector<uint8_t> flameDef() {
     put<uint16_t>(d, 0x46, 25);
     put<float>(d, 0x48, -1.0f);           // one per 30 Hz frame
     put<float>(d, 0x80, 31.6f);           // last size
-    for (size_t o : {0x94, 0x96, 0xAA}) put<int16_t>(d, o, fx::kNoSegment);
+    for (size_t o : {0x94, 0x96, 0xA8, 0xAA}) put<int16_t>(d, o, fx::kNoSegment);
     put<uint32_t>(d, 0xB8, 0);            // key 1: no colour (interpolated) but a size
     put<float>(d, 0xBC, 110.6f);
     put<int16_t>(d, 0xCE, 33);
@@ -1832,4 +1832,128 @@ TEST(FxReal, ColourlessExplosionMaterialDrawsItsTexture) {
     for (const auto& batch : b)
         for (uint32_t i = batch.first; i < batch.first + batch.count; ++i, ++drawn) EXPECT_EQ(v[i].rgba, 0x80808080u);
     EXPECT_GT(drawn, 0u);
+}
+
+// ---- Lightning ends on another instance (CineEnvironment23 round 7) -------------------------------------------------------------------------
+// LightningDef +0x5C endTargetMode / +0x5A endTargetUid: 0x537230 FX_StartLightning puts the bolt's end on that instance (prim +0x7C) and
+// 0x53F8C0 Lightning_Draw reads its segment every frame. 290_hel_gate's fx_cine_lightning bolts 1 / 4 end on the hammer 7148; before, both ends
+// sat on the lightning proxy and the bolt had no length.
+TEST(Fx, LightningEndFollowsItsTargetInstance) {
+    auto o = std::make_shared<fx::ObjectFx>();
+    fx::LightningDef l;
+    l.life = 20, l.segment = 0, l.segment2 = 0, l.segments = 4, l.width = l.width2 = 10, l.glow = l.glow2 = 20;
+    l.core = l.core2 = l.outer = l.outer2 = 0x80808080u;
+    l.endTargetMode = 0, l.endTargetUid = 7148;
+    o->bolts.push_back(l);
+    fx::System s;
+    glm::mat4 hammer = glm::translate(glm::mat4(1), glm::vec3(1000, 3000, 0));
+    s.boltEndInstance = [&](int8_t mode, uint16_t uid) -> std::optional<fx::System::BoltEndInstance> {
+        if (mode != 0 || uid != 7148) return std::nullopt;
+        fx::System::BoltEndInstance end;
+        end.owner = 7148, end.world = hammer;
+        return end;
+    };
+    ASSERT_TRUE(s.runCommand(o, {9, 0, 0, 0}, glm::translate(glm::mat4(1), glm::vec3(0, 3000, 0)), 8954));
+    render::Camera cam;
+    cam.position = {500, 0, 0};
+    cam.lookAt({500, 3000, 0});
+    auto reach = [&] { // the bolt's vertices' largest x: its end
+        std::vector<render::FxVertex> v;
+        std::vector<render::FxBatch> b;
+        s.build(cam, 1.0f, v, b);
+        float x = -1e9f;
+        for (const auto& p : v) x = std::max(x, p.pos[0]);
+        return v.empty() ? -1e9f : x;
+    };
+    EXPECT_NEAR(reach(), 1000.0f, 60.0f); // to the hammer, not the proxy's own root at x 0
+    hammer = glm::translate(glm::mat4(1), glm::vec3(2000, 3000, 0));
+    s.track(7148, hammer, {});
+    s.tick({0, 0, 0});
+    EXPECT_NEAR(reach(), 2000.0f, 60.0f); // and follows it
+    fx::System alone; // no such instance: both ends on the owner, as 0x537230 falls back
+    ASSERT_TRUE(alone.runCommand(o, {9, 0, 0, 0}, glm::translate(glm::mat4(1), glm::vec3(0, 3000, 0)), 8954));
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    alone.build(cam, 1.0f, v, b);
+    for (const auto& p : v) EXPECT_LT(p.pos[0], 100.0f);
+}
+
+// ---- particles attached to a segment (CineEnvironment23 round 9) ----------------------------------------------------------------------------
+// Def +0xA8 attachSegment: tru.exe's particle lives in that segment's frame, world = segment matrix x (offset + shape offset), re-read every frame
+// (0x541E37 spawn, 0x54C952 update). 290_hel_gate's hammer glow (co_thorhammer particle 0, segment 1, offset (0, 69.53, 0)) sits at bone 1 x
+// (0, 69.54, 0) in Wine at frame 434; ours added the offset to segment 0 (61 units nearer the camera) and never turned with the hammer.
+namespace {
+glm::vec3 onlySpriteCentre(const fx::System& s) {
+    render::Camera cam;
+    cam.position = {-2000, 0, 0};
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    glm::vec3 c(0);
+    for (const auto& x : v) c += glm::vec3(x.pos[0], x.pos[1], x.pos[2]);
+    return v.empty() ? glm::vec3(1e9f) : c / float(v.size());
+}
+} // namespace
+
+TEST(Fx, AttachedParticleLivesInItsSegmentFrame) {
+    auto d = flameDef();
+    put<float>(d, 0x14 + 8, 0.0f), put<float>(d, 0x2C + 8, 0.0f); // no velocity / acceleration
+    put<float>(d, 0x4C + 4, 69.5f);                                 // offset y
+    put<int16_t>(d, 0xA8, 1);                                       // attached to segment 1
+    put<int16_t>(d, 0x44, 0), put<float>(d, 0x48, 1.0f);            // one burst particle
+    auto o = std::make_shared<fx::ObjectFx>();
+    o->particles.push_back(fx::parseParticleDef(d));
+    ASSERT_EQ(o->particles[0].attachSegment, 1);
+    // bone 0 at the origin, bone 1 60 units down the hammer and turned 90 degrees about z
+    auto bone1 = [](float deg, glm::vec3 at) { return glm::rotate(glm::translate(glm::mat4(1), at), glm::radians(deg), glm::vec3(0, 0, 1)); };
+    std::vector<glm::mat4> bones{glm::mat4(1), bone1(90, {0, -60, 0})};
+    fx::System s;
+    ASSERT_TRUE(s.start(o, 0, glm::mat4(1), 1, 0, fx::kNoSegment, bones));
+    s.track(1, glm::mat4(1), bones);
+    s.tick({});
+    ASSERT_EQ(s.particleCount(), 1u);
+    glm::vec3 want(bones[1] * glm::vec4(0, 69.5f, 0, 1)); // (-69.5, -60, 0)
+    glm::vec3 got = onlySpriteCentre(s);
+    EXPECT_NEAR(got.x, want.x, 0.5f);
+    EXPECT_NEAR(got.y, want.y, 0.5f);
+    EXPECT_NEAR(got.z, want.z, 0.5f);
+    // the segment moves and turns: the particle goes with it
+    bones[1] = bone1(180, {100, -60, 40});
+    s.track(1, glm::mat4(1), bones);
+    s.tick({});
+    want = glm::vec3(bones[1] * glm::vec4(0, 69.5f, 0, 1)); // (100, -129.5, 40)
+    got = onlySpriteCentre(s);
+    EXPECT_NEAR(got.x, want.x, 0.5f);
+    EXPECT_NEAR(got.y, want.y, 0.5f);
+    EXPECT_NEAR(got.z, want.z, 0.5f);
+}
+
+// Def +0x05 & 2 (amanda's particle 14, the dark wisps of 330_hel_thralls): tru.exe draws the particle as a world quad square to its velocity
+// (0x549EF0), not as a camera-facing sprite; ours drew long camera-facing streaks at random angles across the doorway.
+TEST(Fx, VelocityFacingParticleIsAQuadSquareToItsVelocity) {
+    auto d = flameDef();
+    d[5] = 2;                                                       // faces its velocity
+    put<float>(d, 0x14 + 4, 40.0f), put<float>(d, 0x14 + 8, 0.0f); // velocity along +y
+    put<float>(d, 0x2C + 8, 0.0f);
+    put<int16_t>(d, 0x44, 0), put<float>(d, 0x48, 1.0f);            // one burst particle
+    auto o = std::make_shared<fx::ObjectFx>();
+    o->particles.push_back(fx::parseParticleDef(d));
+    ASSERT_TRUE(o->particles[0].facesVelocity);
+    fx::System s;
+    ASSERT_TRUE(s.start(o, 0, glm::mat4(1), 1));
+    s.tick({});
+    ASSERT_EQ(s.particleCount(), 1u);
+    render::Camera cam;
+    cam.position = {-2000, 0, 0}; // looking along +x: a camera-facing sprite would spread over y and z
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    ASSERT_EQ(v.size(), 6u);
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+    for (const auto& x : v)
+        minX = std::min(minX, x.pos[0]), maxX = std::max(maxX, x.pos[0]), minY = std::min(minY, x.pos[1]), maxY = std::max(maxY, x.pos[1]),
+        minZ = std::min(minZ, x.pos[2]), maxZ = std::max(maxZ, x.pos[2]);
+    EXPECT_LT(maxY - minY, 0.01f); // in the plane square to the velocity (C = (-1, 0, 0), D = (0, 0, 1))
+    EXPECT_GT(maxX - minX, 10.0f);
+    EXPECT_GT(maxZ - minZ, 10.0f);
 }

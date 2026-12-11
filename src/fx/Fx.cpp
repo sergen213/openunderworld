@@ -259,6 +259,11 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     // Flat on the world XY plane (water rings): def +0x05 flags5 & 1 -> emitter +0x24 flags_24 & 1 -> particle +0x2C flags & 4 unless
     // def +0x14C flags14C & 2 (0x540B80 Fx_UpdateEmitters spawn) or mode 2; drawn by 0x54AEC0 FX_DrawParticleSprites -> 0x549500 FX_BuildFlatSpriteQuad as a horizontal quad.
     p.flat = (p.flags5 & 1) && !(rd<uint8_t>(d, 0x14C) & 2) && p.mode != 2;
+    // Square to its velocity (amanda's particle 14, the dark wisps she throws in 330_hel_thralls): def +0x05 flags5 & 2 -> emitter +0x24 |= 0x2000
+    // (0x544AA9) -> particle +0x30 |= 0x400 for a mode-0/1 particle (0x540B80 spawn, 0x542ABC / 0x543209). 0x54AEC0 FX_DrawParticleSprites then
+    // draws it (0x54B6F6, before the flat test) with 0x549EF0 as a world quad in the plane square to its velocity (+0x60, = +0x40 at 330's frame 796
+    // [O Wine]) [O].
+    p.facesVelocity = (p.flags5 & 2) && p.mode != 2;
     p.segment = rd<int16_t>(d, 0x0A), p.segment2 = rd<int16_t>(d, 0x0C);
     p.radiusMax = rd<float>(d, 0x10), p.radiusMin = rd<float>(d, 0x6C); // emitter +0x90 / +0x92 (0x5445B8)
     p.velocity = vec3At(d, 0x14), p.velocityRandom = vec3At(d, 0x20), p.accel = vec3At(d, 0x2C), p.offset = vec3At(d, 0x4C);
@@ -272,6 +277,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.shape = rd<uint8_t>(d, 0x68);
     p.maxDistance = rd<float>(d, 0x74), p.minDistance = rd<float>(d, 0x78);
     p.radialSegment = rd<int16_t>(d, 0x94), p.velocitySegment = rd<int16_t>(d, 0x96), p.offsetSegment = rd<int16_t>(d, 0xAA);
+    p.attachSegment = rd<int16_t>(d, 0xA8);
     p.animStart = rd<int8_t>(d, 0x91), p.animRate = rd<uint8_t>(d, 0xB1);
     p.rot0 = rd<int16_t>(d, 0xF4), p.rotRange = rd<int16_t>(d, 0xF6);
     p.spin = rd<float>(d, 0xF8), p.spinRange = rd<float>(d, 0xFC);
@@ -535,6 +541,7 @@ static ObjectFx parseFxSections(const cdc::Drm& drm, int ev, int gen, int base, 
             l.texture = rd<uint32_t>(r, 0x64), l.texture2 = rd<uint32_t>(r, 0x68);
             l.spread = rd<uint16_t>(r, 0x6C), l.spread2 = rd<uint16_t>(r, 0x6E);
             l.speed = rd<int16_t>(r, 0xA8), l.length = rd<int16_t>(r, 0xAA);
+            l.endTargetMode = rd<int8_t>(r, 0x5C), l.endTargetUid = rd<uint16_t>(r, 0x5A);
             fx.bolts.push_back(std::move(l));
         });
         records(0x44, 0x48, 0x0C, [&](std::span<const uint8_t> r, const auto&, uint32_t) {
@@ -742,6 +749,7 @@ void System::place(Emitter& e, const glm::mat4& world, std::span<const glm::mat4
     e.origin = at(s1)[3], e.origin2 = d.shape == 7 && s2 != kNoSegment ? glm::vec3(at(s2)[3]) : e.origin;
     if (d.velocitySegment != kNoSegment) e.velocityFrame = glm::mat3(at(d.velocitySegment));
     if (d.offsetSegment != kNoSegment) e.offsetFrame = glm::mat3(at(d.offsetSegment));
+    if (d.attachSegment != kNoSegment) e.attachFrame = at(d.attachSegment);
     // 0x543F70 FX_StartParticleEmitter -> 0x5386F0 FX_EmitterLineRateScale: def +0x164 lineLength scales the rate by the distance between the emitter's two segments (the second
     // = the first when none: no emission) over +0x164, i.e. +0x164 units of line per authored rate.
     if (d.rateLength) e.rateScale = glm::length(glm::vec3(at(s2 == kNoSegment ? s1 : s2)[3]) - glm::vec3(at(s1)[3])) / float(d.rateLength);
@@ -768,6 +776,9 @@ bool System::startRibbon(const std::shared_ptr<const ObjectFx>& fx, int def, int
     return true;
 }
 
+// A bolt end's instance without effects of its own (System::BoltEndInstance::fx null): its posed segments; its markers are not known (the root).
+const ObjectFx kNoEffects{};
+
 bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner,
                        int16_t s1, int16_t s2, std::span<const glm::mat4> bones) {
     const LightningDef& d = fx->bolts[size_t(def)];
@@ -780,7 +791,14 @@ bool System::startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const
     auto jitter = [&](float r) { return r ? glm::vec3(randSigned(), randSigned(), randSigned()) * r : glm::vec3(0); };
     b.jitterA = jitter(d.spread), b.jitterB = jitter(d.spread2);
     b.a = glm::vec3(segmentFrame(*fx, b.segment, world, bones) * glm::vec4(d.offset, 1)) + b.jitterA;
-    b.b = glm::vec3(segmentFrame(*fx, b.segment2, world, bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    // The end's instance (0x537230 -> prim +0x7C): +0x5C 0 = uid +0x5A (0: the owner), 2 / 3 = the owner, else the player [O 0x5373D4..0x53743D].
+    const bool endElsewhere = d.endTargetMode == 0 ? d.endTargetUid != 0 : d.endTargetMode != 2 && d.endTargetMode != 3;
+    if (const auto end = endElsewhere && boltEndInstance ? boltEndInstance(d.endTargetMode, d.endTargetUid) : std::nullopt; end) {
+        b.endOwner = end->owner, b.endFx = end->fx;
+        b.b = glm::vec3(end->world * (end->fx ? *end->fx : kNoEffects).frame(b.segment2, end->bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    } else {
+        b.b = glm::vec3(segmentFrame(*fx, b.segment2, world, bones) * glm::vec4(d.offset2, 1)) + b.jitterB;
+    }
     bolts_.push_back(std::move(b));
     return true;
 }
@@ -1148,6 +1166,16 @@ void System::spawn(Emitter& e, const glm::vec3& camera) {
                                          randSigned() * d.velocityRandom.z);
     p.vel = e.velocityFrame * v * 0.5f;
     p.acc = d.accel * 0.25f; // emitter +0xA8 = def +0x2C * 0.25 (0x544331)
+    if (d.attachSegment != kNoSegment) {
+        // 0x541E37: born in the segment's frame. Its local position is the def offset plus the shape offset as is (0x541EC0 0x435220: segment
+        // matrix x local; 290_hel_gate's hammer glow, particle 0 on segment 1: tru.exe's particle = bone 1 x (0, 69.54, 0) at frame 434 [O Wine],
+        // not the offset turned by +0xAA's frame and added to segment 0). A line (shape 7, 0x541EF2) keeps its world spot, stored in that frame.
+        // Velocity and acceleration then move the local position (0x54C941) [I: in the segment's frame, without +0x96's].
+        p.attachSegment = d.attachSegment, p.attachFrame = e.attachFrame;
+        p.attachLocal = d.shape == 7 ? glm::vec3(glm::inverse(e.attachFrame) * glm::vec4(p.pos, 1)) : d.offset + off;
+        p.pos = glm::vec3(e.attachFrame * glm::vec4(p.attachLocal, 1));
+        p.vel = v * 0.5f;
+    }
     int life = d.life;
     if (d.lifeVar) life += int(rand15() % (2u * d.lifeVar + 1u)) - d.lifeVar;
     p.life = std::max(1, life) * 2; // key times scale by 2 * life (0x54223F >> 11)
@@ -1220,7 +1248,13 @@ void System::tick(const glm::vec3& camera) {
     });
     for (auto& p : particles_) {
         ++p.age;
-        p.pos += p.vel, p.vel += p.acc, p.rot += p.spin;
+        if (p.attachSegment != kNoSegment) { // re-derived from its owner's segment as it is now (0x54C952)
+            p.attachLocal += p.vel, p.vel += p.acc, p.rot += p.spin;
+            if (const auto pose = poses_.find(p.owner); pose != poses_.end())
+                p.attachFrame = segmentFrame(*p.fx, p.attachSegment, pose->second.world, pose->second.bones);
+            p.pos = glm::vec3(p.attachFrame * glm::vec4(p.attachLocal, 1));
+        } else
+            p.pos += p.vel, p.vel += p.acc, p.rot += p.spin;
         if (!p.attached) continue;
         // its instance is gone [I: once nothing of it runs: no emitter or sequence]; one playing an animation (ParticleDef::birthAnim)
         // lives on until the particle frees it [I: the gulls (fx_seabird defs 0 / 2, life 546) stay in tru.exe's sky while their
@@ -1345,9 +1379,14 @@ void System::tick(const glm::vec3& camera) {
         if (const auto pose = poses_.find(b.owner); pose != poses_.end()) {
             const auto& p = pose->second;
             b.a = glm::vec3(segmentFrame(*b.fx, b.segment, p.world, p.bones) * glm::vec4(b.def->offset, 1)) + b.jitterA;
-            if (b.segment2 != -100)
+            if (b.segment2 != -100 && !b.endOwner)
                 b.b = glm::vec3(segmentFrame(*b.fx, b.segment2, p.world, p.bones) * glm::vec4(b.def->offset2, 1)) + b.jitterB;
         }
+        if (b.endOwner) // the end on its own instance (prim +0x7C)
+            if (const auto pose = poses_.find(*b.endOwner); pose != poses_.end()) {
+                const auto& p = pose->second;
+                b.b = glm::vec3(p.world * (b.endFx ? *b.endFx : kNoEffects).frame(b.segment2, p.bones) * glm::vec4(b.def->offset2, 1)) + b.jitterB;
+            }
     }
     std::erase_if(bolts_, [](const Bolt& b) { return b.left == 0 || b.fadeOut == 0; });
     poses_.clear();
@@ -1390,6 +1429,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     FILE* dump = nullptr;
     if (dumpSpec && ++builds == std::strtol(dumpSpec, nullptr, 10))
         if (const char* c = std::strchr(dumpSpec, ':')) dump = std::fopen(c + 1, "w");
+    if (!spriteDumpPath.empty()) dump = std::fopen(spriteDumpPath.c_str(), "w"), spriteDumpPath.clear();
     for (const auto& p : particles_) {
         const ParticleDef& d = *p.def;
         const float depth = glm::dot(p.pos - camera.position, fwd);
@@ -1475,6 +1515,20 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
                 sp.u0 = float(cell % d.atlasCols) / d.atlasCols, sp.v0 = float(cell / d.atlasCols) / d.atlasRows;
                 sp.u1 = sp.u0 + 1.0f / d.atlasCols, sp.v1 = sp.v0 + 1.0f / d.atlasRows;
             }
+        }
+        if (d.facesVelocity) {
+            // 0x549EF0: axes A = the velocity (no direction: not drawn, 0x4354D0), C = A x (0, 0, -1) ((-1, 0, 0) when A is vertical) and
+            // D = A x C; corners (+-width, +-height) on C / D, turned by particle +0x94 [U: what sets it; 0 on all 19 of amanda's particle 14 at
+            // 330's frame 796, Wine], not by the random sprite rotation (+0x34).
+            const glm::vec3 vel = p.attachSegment != kNoSegment ? glm::mat3(p.attachFrame) * p.vel : p.vel;
+            if (glm::dot(vel, vel) < 1e-12f) continue;
+            const glm::vec3 a = glm::normalize(vel);
+            glm::vec3 c = glm::cross(a, glm::vec3(0, 0, -1));
+            c = glm::dot(c, c) > 1e-12f ? glm::normalize(c) : glm::vec3(-1, 0, 0);
+            const glm::vec3 rx = c * sp.hw, ry = glm::cross(a, c) * sp.hh;
+            sp.quad = true;
+            sp.q[0] = p.pos - rx - ry, sp.q[1] = p.pos + rx - ry, sp.q[2] = p.pos + rx + ry, sp.q[3] = p.pos - rx + ry;
+            std::fill(std::begin(sp.corner), std::end(sp.corner), sp.rgba);
         }
         if (dump)
             std::fprintf(dump, "%s %ld %.0f %.0f %.0f %.1f %.2f %08x %u %u %u\n", p.fx->name.c_str(), long(p.def - p.fx->particles.data()),

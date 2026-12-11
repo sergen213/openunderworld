@@ -2724,3 +2724,29 @@ TEST(Save, ButtonTimingRoundTrip) {
     w.tick(jump);
     EXPECT_FALSE(w.player().state().buttons.jump.pressed()) << "held through the load: no press edge";
 }
+
+// ---- planar-joint rigid bodies (World::posePlanarTurns): a load keeps l4_traprooms' thrones turned into their joint limit ----
+TEST(StreamReal, TrapRoomsThroneTurnSurvivesALoad) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    const game::UnitLoader load([&](const std::string& n) { return game::loadUnitData(bf, n); });
+    const auto make = [&] {
+        auto w = std::make_unique<game::World>(load, "l4_traprooms", anims, game::Spawn{{14300, -21328, 6400}, glm::radians(90.0f)});
+        w->script().setBigfile(&bf);
+        w->enemies().setBigfile(&bf);
+        w->onCinematic = [](const std::string&, bool) {};
+        return w;
+    };
+    const auto turn = [](const game::World& v) {
+        const script::Object* o = v.script().find(5711);
+        return o ? glm::degrees(std::atan2(o->body[0][1], o->body[0][0])) : 999.0f;
+    };
+    auto w = make();
+    for (int i = 0; i < 90; ++i) w->tick({}); // its constructor waits 0.5 s
+    ASSERT_NEAR(turn(*w), -88.0f, 2.5f);
+    auto l = make();
+    save::apply(save::parse(save::serialize(save::capture(*w))), *l);
+    l->tick({}); // (one tick: far shorter than the constructor's 0.5 s wait, which does not run again)
+    EXPECT_NEAR(turn(*l), turn(*w), 1e-4f);
+}

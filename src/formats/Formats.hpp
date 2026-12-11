@@ -293,6 +293,9 @@ struct Unit {
     // Level+0x70 DTP +0x2B4 skySettings -> byte +0x0A flashlightBoth: the personal light also turns on its spot ("Both" mode) in this unit, else
     // only its omni light (tru.exe 0x5D3FF0 Unit_OnPlayerEnter -> 0x698890 Flashlight_SetSpotEnabled flag 0xED00AA g_FlashlightSpotEnabled, read by 0x6B17C0 Flashlight_UpdateMode). docs/GAMEPLAY.md "Flashlight".
     bool flashlightSpot = false;
+    // Level+0x70 DTP +0x2B4 -> S; S+8 u16: the intro index a fresh load without a checkpoint id starts Lara at (tru.exe 0x5D40C0
+    // LEVEL_SpawnPlayerAtCheckpoint: gs +0x90 = 0 -> the checkpoint / invis_checkpoint intro at this index, else the last one listed).
+    uint16_t startIntroIndex = 0xFFFF;
     // Sky dome object (tru.exe 0x5D3FF0 Unit_OnPlayerEnter -> 0x6D4480 SkyDome_OnUnitEnter on the player entering the unit; docs/formats/LEVELS.md "Sky dome"):
     // Level+0x70 DTP +0x2B4 -> S; S+0x0C hasSkyObject byte set: object S+0x0E skyObject u16, offset S+0x14 skyOffset f32, else the shared sky DTP S+0
     // (resource id): object +0x18 u16, offset +0x20. skyObject 0: keep the current dome (skyClears: remove it; the DTP's
@@ -356,6 +359,10 @@ std::map<uint16_t, std::string> parseObjectList(std::string_view text);
 // model). Object section (type 11) +0 → ObjectBase DTP; +0xA0 numModels_A0 u16 numModels, +0xA4 models Model**;
 // Model DTP +0x64 renderModel → render model. Empty if the DRM has no object section.
 std::vector<uint32_t> objectRenderModels(const cdc::Drm& object);
+// A rigid body's (physical class 34) further models hinged on its first: model k >= 1 whose joint marker (model 0's marker k, one per
+// model) is a hinge (kind 0) linked to atom 0 (+0x24). [I] tru.exe's multibody builds one atom per model, each joined by its marker;
+// l4_traprooms' ca_rb_active_throne_b: model 1 = the statue's sceptre (Wine 195_mex_lords f75: in its hand). Drawn riding model 0.
+std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& object);
 // ObjectBase +0 flags ("oflags") of an object DRM; 0 if it has no object section.
 // INSTANCE_IntroduceInstance (0x5BCC30) sets instance flag 0x800 (not drawn) for kObjectHiddenAtBirth.
 uint32_t objectFlags(const cdc::Drm& object);

@@ -728,6 +728,20 @@ if(OU_BUILD_TESTS)
                print n " frames, sea clock " w[0] " -> " w[n - 1] " s, " v[0] " water volumes" }' "$out/dump.json"
     code=$?; rm -rf "$out"; exit $code]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_water_clock PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Stream effect records on stream actors (docs/formats/CINEMATICS.md "Missing environment"): 290_hel_gate's hammer 7148 (glow, the arcs to
+  # Lara's hand) starts its effects on its posed bones, as tru.exe's instance segments (Wine: the blue glow in her hand at frame 263). Up to 0.72
+  # they started at the intro, at the world origin. 330_hel_thralls' effect proxy co_hell_thrall 8259 (no meshes, 7 bones) whose smoke only starts
+  # from the stream's records at frame 628 is kept and posed too; up to 0.72 it was dropped and its smoke burned at the intro, a dark-red blob in
+  # front of the camera at frame 796. Read from OU_CINE_SCENE_LOG. 77 = skipped (no OU_GAME_DIR or display).
+  add_test(NAME game_cine_effects_on_posed_actors COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+    for c in 290_hel_gate,200,7148 330_hel_thralls,640,8259; do
+      name=${c%%,*}; rest=${c#*,}; frames=${rest%%,*}; uid=${rest#*,}
+      log=$(OU_CINE_SCENE_LOG=1 "$0" --game-dir "$OU_GAME_DIR" --renderer opengl --preset original --cine $name --render-hz 30 --frames $frames \
+        --no-audio --no-overlay --width 160 --height 120 2>&1) || { echo "$log" | tail -n 20; exit 1; }
+      echo "$log" | grep -E "cinematic $name scene: frame [0-9]+ effect events on $uid run on its posed bones" || exit 1
+    done]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_effects_on_posed_actors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # The level's animated objects keep animating under a cutscene (docs/formats/CINEMATICS.md "Missing environment", CineView::poseWorld): 080_tha_yacht's
   # macaws on the l2_cliffclimb ledges (2567, 2568) take their idle pose from the world's clip; up to 0.72 the cutscene drew them as they were at its start
   # (bind pose, wings spread). l1_ship_natla_room door 1291 stands open (its constructor's modifiable 7 (1): graph state idle_open); up to 0.72 it stood shut
@@ -862,17 +876,33 @@ if(OU_BUILD_TESTS)
       echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # Lara's grapple (g_grapple, carried slot 3; no cinematic hides it) hangs at her HInfo marker 9 on her right hip (g_grapple data +0xB4 {in hand
+  # 30, stowed 9}). Wine 080_tha_yacht frame 800: the silver grapple at her right hip, box mean 107.8, 29 % of it brighter than 150 at
+  # 320 x 180. Up to 0.72 ours drew no grapple model at all (box mean 42.0, 0.4 % bright); now 104.0 / 27 %. 77 = skipped (no OU_GAME_DIR,
+  # display or numpy / Pillow).
+  add_test(NAME game_cine_lara_grapple COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --rt off --upscaler off --frame-generation off --render-hz 30 \
+      --no-audio --no-overlay --no-vsync --width 320 --height 180 --cine 080_tha_yacht --frames 805 --cine-frames 800 \
+      --screenshot "$out/f.ppm" > "$out/cine.log" 2>&1 && [ -f "$out/f-800.ppm" ] || { tail -n 10 "$out/cine.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+a = n.asarray(Image.open(sys.argv[1]).convert("L"), float)[155:178, 133:163]; m, b = a.mean(), (a > 150).mean()
+print("080 frame 800 right hip: mean %.1f, bright %.3f (Wine 107.8 / 0.288, no grapple 42.0 / 0.004)" % (m, b)); sys.exit(not (m >= 70 and b >= 0.12))' "$out/f-800.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_grapple PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A stream without a Lara track (330_hel_thralls) leaves Lara to the game loop: tru.exe draws her in her play pose where play left her
-  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8]. Frame 159 with
-  # her there shows her right of the thrall; with the unit's own spawn (out of that spot) it does not. Up to 0.71 her meshes were never posed
-  # without a track, so both runs drew the same (no Lara).
+  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8: start checkpoint
+  # 8176]. --cine of such a stream starts her where tru.exe's fresh load does, on the unit's start checkpoint (0x5D40C0). Frame 159 then
+  # shows her right of the thrall; spawned on the 'player' intro 8175 (784 units off, what --cine used before) it does not. Up to 0.71 her
+  # meshes were never posed without a track, so both runs drew the same (no Lara).
   add_test(NAME game_cine_lara_without_track COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
     out=$(mktemp -d); game=$0
     set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180 \
       --cine 330_hel_thralls --frames 162 --cine-frames 159
-    "$game" "$@" --spawn -28256.6,-74.5,7373.8,0 --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 &&
-      "$game" "$@" --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
+    "$game" "$@" --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 && grep -q "spawn start checkpoint 8176" "$out/at.log" &&
+      "$game" "$@" --spawn -29036.3,0,7357.2,0 --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
       { tail -n 10 "$out/at.log" "$out/away.log"; rm -rf "$out"; exit 1; }
     python3 - "$out/at-159.ppm" "$out/away-159.ppm" <<'PY'; r=$?; rm -rf "$out"; exit $r
 import sys

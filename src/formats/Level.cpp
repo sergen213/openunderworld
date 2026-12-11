@@ -575,6 +575,7 @@ Unit parseUnit(const cdc::Drm& d) {
             const View sv(d, f->second.section);
             const uint32_t s = f->second.offset;
             u.flashlightSpot = sv.at<uint8_t>(s + 0x0A) != 0;
+            u.startIntroIndex = sv.at<uint16_t>(s + 0x08);
             // Sky dome (0x6D4480 SkyDome_OnUnitEnter): the unit's own override, else the shared sky DTP (resource id S+0) in this DRM.
             const cdc::Section* sky = findSection(d, cdc::SectionType::DtpData, sv.at<uint32_t>(s));
             if (sky && sky->data.size() < 0x28) sky = nullptr;
@@ -917,6 +918,35 @@ std::vector<uint32_t> objectRenderModels(const cdc::Drm& d) {
         const auto* model = modelDtp ? findSection(d, cdc::SectionType::DtpData, modelDtp) : nullptr;
         out.push_back(model ? resourceId(*model, 0x64, cdc::SectionType::RenderResource) : 0);
     }
+    return out;
+}
+
+std::vector<uint32_t> rigidBodyModelsOnBody(const cdc::Drm& d) {
+    const auto base = objectBaseSection(d);
+    if (!base) return {};
+    const View ob(d, *base);
+    const auto& obData = d.sections[*base].data;
+    // ObjectBase +0xC8 -> physical data {+2 class, +4 magic 0xB00B} (physics::loadObjectPhysics)
+    const auto phys = ob.ptrs.find(0xC8);
+    if (phys == ob.ptrs.end() || phys->second.section != *base || phys->second.offset + 6 > obData.size() ||
+        ob.at<uint16_t>(phys->second.offset + 4) != 0xB00B || ob.at<uint16_t>(phys->second.offset + 2) != 34)
+        return {};
+    const uint16_t models = ob.at<uint16_t>(0xA0);
+    const auto lp = ob.ptrs.find(0xA4);
+    if (models < 2 || lp == ob.ptrs.end()) return {};
+    uint32_t modelIndex = 0;
+    const uint32_t model0 = resourceId(d.sections[lp->second.section], lp->second.offset, cdc::SectionType::DtpData);
+    if (!model0 || !findSection(d, cdc::SectionType::DtpData, model0, &modelIndex)) return {};
+    // dtp Model +0x38 marker count, +0x3C markers (0x30 each: kind +0x20, link +0x24)
+    const View m(d, modelIndex);
+    const auto mk = m.ptrs.find(0x3C);
+    if (d.sections[modelIndex].data.size() < 0x40 || m.at<uint32_t>(0x38) != models || mk == m.ptrs.end()) return {};
+    const View mv(d, mk->second.section);
+    if (mk->second.offset + 0x30 * size_t(models) > d.sections[mk->second.section].data.size()) return {};
+    std::vector<uint32_t> out;
+    for (uint32_t k = 1; k < models; ++k)
+        if (mv.at<uint32_t>(mk->second.offset + 0x30 * k + 0x20) == 0 && mv.at<int32_t>(mk->second.offset + 0x30 * k + 0x24) == 0)
+            out.push_back(k);
     return out;
 }
 

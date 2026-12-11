@@ -60,6 +60,7 @@ struct ParticleDef {
     uint8_t flags4 = 0, flags5 = 0;
     int8_t mode = 0;                       // +0x06: 0 free particles, 1 attached, 2 one persistent particle
     bool flat = false;                     // drawn lying on the world XY plane, not facing the camera (parseParticleDef)
+    bool facesVelocity = false;            // drawn as a world quad square to its velocity, not facing the camera (parseParticleDef)
     int16_t segment = 0, segment2 = kNoSegment;
     float radiusMax = 0, radiusMin = 0;    // +0x10 / +0x6C spawn shell radius
     glm::vec3 velocity{0}, velocityRandom{0}, accel{0}, offset{0}; // +0x14 / +0x20 / +0x2C / +0x4C, per 30 Hz frame
@@ -80,6 +81,10 @@ struct ParticleDef {
     uint8_t sortGroupMode = 0;
     float maxDistance = 0, minDistance = 0; // +0x74 spawnRangeNear / +0x78 spawnRangeFar emit only while the camera is in range (0 = off)
     int16_t radialSegment = kNoSegment, velocitySegment = kNoSegment, offsetSegment = kNoSegment; // +0x94/+0x96/+0xAA
+    // +0xA8 attachSegment (emitter +0xFC): a particle born while it is set lives in that segment's frame (0x540B80 Fx_UpdateEmitters spawn at
+    // 0x541E37: particle +0x2C |= 0x1008000, +0x10C the instance, +0xD0 the tracked segment slot 0x52D550, +0x80 its local position); every
+    // update re-derives the world position as the segment's current matrix x that local position (0x54C952, 0x435220) [O].
+    int16_t attachSegment = kNoSegment;
     uint8_t animRate = 0;                  // +0xB1 texture frame rate (0 random frame per particle)
     int8_t animStart = 0;                  // +0x91
     std::vector<Key> keys;                 // 2..4, times ascending
@@ -187,6 +192,11 @@ struct LightningDef {
     int16_t fadeIn = 0, fadeOut = 0; // +0x56 / +0x58
     float speed = 0, length = 0;     // +0xA8 movingSpeed / +0xAA movingLength moving section (tracers): head speed per frame, length
     uint32_t texture = 0, texture2 = 0; // +0x64 coreTexture core / +0x68 glowTexture glow (0 = kRibbonTexture)
+    // The instance the end (segment2) sits on (0x537230 FX_StartLightning -> prim +0x7C, read by 0x53F8C0 Lightning_Draw every frame):
+    // +0x5C endTargetMode 0 = the instance with uid +0x5A endTargetUid (0x5B3950 INSTANCE_Find, then 0x5BEE10; 0 or not found: the owner),
+    // 1 = the player (0xE7F094), 2 / 3 = the owner.
+    int8_t endTargetMode = 0;
+    uint16_t endTargetUid = 0;
 };
 
 // Class 6 effect light (GenericFXObject +0x3C lightCount / +0x40 lights_40, 0x24 bytes; tru.exe 0x546710 FX_CreateEffectLight -> 0x5C35D0 LIGHT_CreateDynamic).
@@ -452,6 +462,16 @@ public:
     std::function<void(int32_t owner)> ownerStopped; // stopOwner: the instance is gone (its slot sounds end)
     // Pad rumble commands 0xD..0x10 (0x547B40 FX_RunEffectCommand): owner and its position (0x10 scales by the distance to it).
     std::function<void(const Command&, int32_t owner, glm::vec3 position)> rumble;
+    // The instance a lightning bolt's end sits on (LightningDef::endTargetMode / endTargetUid; 0x537230 FX_StartLightning -> prim +0x7C): its owner id
+    // (whose track() pose the end follows from then on, 0x53F8C0 Lightning_Draw), its effects object (the end segment's markers) and its pose now.
+    // Unset, or no such instance: the bolt's own owner, as 0x537230 falls back when 0x5B3950 INSTANCE_Find / 0x5BEE10 find nothing.
+    struct BoltEndInstance {
+        int32_t owner = 0;
+        std::shared_ptr<const ObjectFx> fx;
+        glm::mat4 world{1};
+        std::vector<glm::mat4> bones;
+    };
+    std::function<std::optional<BoltEndInstance>(int8_t mode, uint16_t uid)> boltEndInstance;
     // The tick's camera view-projection (ou-game sets it before tick; none in tests and tools: no gate). 0x540B80 Fx_UpdateEmitters
     // emits nothing for an owner instance it does not see; ours applies that to the instances particle lists are tied to (System::spawn).
     std::optional<glm::mat4> view;
@@ -489,6 +509,8 @@ public:
     // water keep their sprites.
     void build(const render::Camera& camera, float aspect, std::vector<render::FxVertex>& vertices,
                std::vector<render::FxBatch>& batches, std::vector<render::Bubble>* bubbles = nullptr) const;
+    // Debug: the next build writes its drawn particles there (as OU_FX_SPRITES), then clears it (ou-game OU_CINE_FX_SPRITES).
+    mutable std::string spriteDumpPath;
     // Live effect lights at their current colour / radius.
     struct LiveLight {
         glm::vec3 pos{0}, dir{0}, colour{0}; // colour: rgb x fades, 1 = full
@@ -565,6 +587,7 @@ private:
         int16_t segment = 0, segment2 = kNoSegment; // resolved (command or def); re-read every tick from a tracked pose
         glm::vec3 origin{0}, origin2{0};
         glm::mat3 velocityFrame{1}, offsetFrame{1}; // def +0x96 velFrameSegment / +0xAA offsetFrameSegment frames (identity when "none")
+        glm::mat4 attachFrame{1};                   // world frame of ParticleDef::attachSegment (when set)
         int32_t owner = 0;
         int32_t ticksLeft = -1; // -1 forever
         float accum = 0;
@@ -589,6 +612,11 @@ private:
         int32_t owner = 0; // the emitter's (its event lists run as that owner)
         int32_t attached = 0; // owner id of the list instance tied to it (0x537E90 mode 2: particle +0x2C & 2, +0xF4), 0 none
         bool animationInstance = false; // that instance plays the def's birth animation (no event list, ParticleDef::birthAnim)
+        // Lives in its owner's segment (ParticleDef::attachSegment, particle +0x2C & 0x1008000): pos = attachFrame x attachLocal, the frame
+        // re-read from the owner's tracked pose every tick (0x54C952); velocity and acceleration move attachLocal.
+        int16_t attachSegment = kNoSegment;
+        glm::vec3 attachLocal{0};
+        glm::mat4 attachFrame{1};
     };
     struct Sequence {
         std::shared_ptr<const ObjectFx> fx;
@@ -624,6 +652,8 @@ private:
         int16_t segment = 0, segment2 = 0;
         glm::vec3 a{0}, b{0}, jitterA{0}, jitterB{0};
         uint32_t id = 0;
+        std::optional<int32_t> endOwner;       // the end's instance (BoltEndInstance::owner); none: the bolt's owner
+        std::shared_ptr<const ObjectFx> endFx; // its effects object (segment2's markers)
     };
     bool startRibbon(const std::shared_ptr<const ObjectFx>& fx, int def, int32_t owner, int16_t s1, int16_t s2);
     bool startBolt(const std::shared_ptr<const ObjectFx>& fx, int def, const glm::mat4& world, int32_t owner, int16_t s1,
