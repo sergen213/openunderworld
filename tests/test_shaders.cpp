@@ -548,6 +548,22 @@ TEST(OriginalShading, BedroomLightsSwitchByCameraDistance) {
     for (int k = 0; k < 6; ++k) EXPECT_NE(int(s.packed[k >> 2] >> (8 * (k & 3)) & 0xFF), 8);
 }
 
+// While a cinematic plays, 0x5CF190 GAMELOOP_FlushLightAndStreamUpdate calls 0x5CC190 with "playing" set and the switch reads record +0x8B for
+// +0x8A. l2_cliffclimb's lab light over Zip is off in play and on in 110_tha_yachtexit [O Wine frame 920: the receiver-4 entity's light list
+// holds this light, colour (1, 1, 1), intensity 1]; Cinematic.cpp switches the unit lights to litInCinematic. Up to 0.73 ours kept it off and
+// the laptop's view of the lab was near black (game_cine_yacht_lighting).
+TEST(OriginalShading, CutsceneLightsSwitchByTheirCinematicFlag) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    const auto env = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment;
+    const auto lab = std::find_if(env.lights.begin(), env.lights.end(),
+                                  [](const scene::Light& l) { return glm::distance(glm::make_vec3(l.position), glm::vec3(-14247, 2364, 2538)) < 2; });
+    ASSERT_NE(lab, env.lights.end());
+    EXPECT_FALSE(lab->lit);
+    EXPECT_TRUE(lab->litInCinematic);
+}
+
 // tru.exe's PSSM (0x50CCB0 PCRenderLight_RenderPssmShadows) at the l2_junglehub start, read under Wine (openunderworld-work/tlp/hook4.py + dump4.py,
 // 2026-11-06): the camera context (tru.exe frame: position, forward, 45 deg, 1.7778, near 16, far 105585.445) and the
 // registers the device got: VS c81-c84 WorldToPSSM0, PS c80-c85 PSSMToMap, c96 PSSMDistances. The sun's rows were its
@@ -1125,6 +1141,52 @@ TEST(OriginalShading, CutsceneActorsKeepTheirProbeStateInAFullTable) {
     EXPECT_NE(slots.slot(0), 0u);
     EXPECT_NE(slots.slot(meshes.size() - 1), 0u) << "the actor keeps its state";
     EXPECT_EQ(slots.slot(meshes.size() - 2), 0u) << "the table is full for the last level meshes";
+}
+
+// l2_cliffclimb's sun reaches only the receivers in its record mask (0x5C6530 Light_ApplyRecordOverrides): Wine 110_tha_yachtexit frame 920
+// (hook after SetLights in 0x55FB60) lists it on the receiver-8 entities and never on the actors (receivers 0x10, 0x20, 4), whose draws run
+// with SunLightEnabled b6 off. A cutscene tests the actors' bits only (Cinematic.cpp: sunMask = record mask | ~actor bits), so the level keeps
+// it. Up to 0.73 every object drew the sun: the yacht cabin and Lara twice as bright as tru.exe (laptop body 65 vs 22).
+TEST(OriginalShading, CutsceneSunMissesActorsOutsideItsMask) {
+    namespace o = ou::render::original;
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto env = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment;
+    ASSERT_TRUE(env.sun);
+    EXPECT_EQ(env.sunRecordMask & 0x10u, 0u);
+    EXPECT_NE(env.sunRecordMask & 8u, 0u);
+    auto sunByte = [](o::LightSet s) { return s.packed[ou::render::sm3::kSunSlot >> 2] >> (8 * (ou::render::sm3::kSunSlot & 3)) & 0xFFu; };
+    const glm::vec3 at(-36025, -17715, 1241);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x10)), 255u) << "play: every receiver";
+    env.sunMask = env.sunRecordMask | ~0x34u; // 110's actors: receivers 0x10, 0x20, 4
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x10)), ou::render::sm3::kSunMissed);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x20)), ou::render::sm3::kSunMissed);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 1)), 255u) << "the level keeps the sun";
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 8)), 255u);
+}
+
+// 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset: probe x region tint x scale x 0xAD7CB0 (the cutscene rig's var colour, Sky::probes), then + the
+// region's L00 offset, unscaled. Wine 110_tha_yachtexit frame 920, Lara (vars 0.26, hook after 0x55F530 SceneEntity_SampleIrradiance): L00
+// (0.0242, 0.0619, 0.0708), L20 (-0.0028, 0.0025, 0.0059); her L1-1 is ours x 0.26 exactly. Up to 0.73 ours scaled the offset (-0.052) too:
+// L00 0.064 for 0.024 in red.
+TEST(OriginalShading, ProbeScaleLeavesTheRegionOffset) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    ou::scene::Environment env;
+    env.irradiance = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment.irradiance;
+    struct Mesh { glm::vec3 center; bool irradiance = true; uint32_t lightMask = 16; };
+    const std::vector<Mesh> lara{{glm::vec3(-36025, -17715, 1241)}}; // her head mesh's centre (tru.exe world - (12446.2, 59357.3, -19003.8))
+    ou::render::original::IrradianceSlots slots;
+    slots.assign(env, lara);
+    ASSERT_EQ(slots.slot(0), 1u);
+    auto f = std::make_unique<ou::render::sm3::FrameBlock>();
+    const float vars[3] = {0.26f, 0.26f, 0.26f};
+    slots.fill(*f, vars);
+    const float* base = f->irradiance[ou::render::sm3::kIrradianceRegs + 6];
+    const float wineL00[3] = {0.0242f, 0.0619f, 0.0708f}, wineL20[3] = {-0.0028f, 0.0025f, 0.0059f};
+    for (int c = 0; c < 3; ++c) EXPECT_NEAR(base[c], wineL00[c] * 0.886227f - wineL20[c] * 0.247708f, 0.002f) << c;
 }
 
 // Shadow spot maps (0x50C420 PCRenderLight_RenderSpotShadowMap): with FrameOptions::lightShadowMaps a lit shadow spot gets a DTP +0x1454 tile in

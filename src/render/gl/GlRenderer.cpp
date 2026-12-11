@@ -304,7 +304,7 @@ layout(location = 0) uniform mat4 uViewProj;
 out vec2 vUv; out vec4 vColor; out vec4 vRaw; out vec3 vNormal; out vec3 vTangent;
 void main() {
     vUv = aUv;
-    vColor = min(aColor * 2.0, vec4(2.0, 2.0, 2.0, 1.0));
+    vColor = aColor * 2.0;
     vRaw = aColor, vNormal = aNormal, vTangent = aTangent;
     gl_Position = uViewProj * vec4(aPos, 1.0);
 })";
@@ -345,7 +345,7 @@ void main() {
     float a = 1.0;
     if (uParams.y > 0.0)
         a = clamp((viewDepth(texture(uDepth, suv).r) - viewDepth(gl_FragCoord.z) - (1.0 - t.a) * uParams.z) * uParams.y, 0.0, 1.0);
-    oColor = t * vColor * vec4(1.0, 1.0, 1.0, a);
+    oColor = clamp(t * vColor, 0.0, 1.0) * vec4(1.0, 1.0, 1.0, a); // MODULATE2X, saturated (vk fx.frag)
 })";
 
 // ---- CORTAO ambient occlusion (docs/RENDERING.md "Ambient occlusion"; third_party/cortao, MIT) ----

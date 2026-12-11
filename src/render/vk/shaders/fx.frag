@@ -40,5 +40,8 @@ void main() {
         a = clamp((viewDepth(texture(uDepth, suv).r) - viewDepth(gl_FragCoord.z) - (1.0 - t.a) * pc.params.z) * pc.params.y,
                   0.0, 1.0);
     }
-    oColor = t * vColor * vec4(1.0, 1.0, 1.0, a);
+    // tru.exe draws a sprite without a material with no pixel shader: stage 0 COLOROP and ALPHAOP D3DTOP_MODULATE2X of texture and
+    // diffuse (the vertex program passes the colour bytes through), so saturate(2 x texture x colour) for rgb and alpha [O D3D9
+    // trace, l3_main_bedroom]. Material sprites' bytes are halved (fx::materialSpriteColour), so theirs stays texture x colour.
+    oColor = clamp(t * vColor, 0.0, 1.0) * vec4(1.0, 1.0, 1.0, a);
 }

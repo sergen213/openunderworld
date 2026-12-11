@@ -86,8 +86,32 @@ draw `JobHarness_fxParticleDraw` 0x54BAB0 JobHarness_fxParticleDraw::Run → spr
 ## Rendering
 
 Instances of objects with oflags 0x40000000 (fx proxies, bullet hits, squibs, camera anchors, …) are not drawn:
-`InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing,
-back-to-front, depth-tested without writes, `tex × colour × 2`.
+`InstanceDrawable` 0x5B5CA0 cdc::InstanceDrawable::GetDrawFlags returns no draw flags [O] (`formats::kObjectNoInstanceDraw`). Sprites are camera-facing
+and depth-tested without writes.
+
+- Colour [O]: sprites without a material draw `sat(2 · tex · colour)` for colour **and** alpha, with SRCALPHA source blend (D3D9 trace
+  rendercap10 bedroom: D3DRS_SRCBLEND = SRCALPHA set once at call 1625 and never changed; state block 0x126D1A38, calls 39239–39248, stage 0
+  COLOROP and ALPHAOP MODULATE2X, stage 1 off, last applied at call 2334952; the sprite draws 20004190 / 20008333 use no pixel shader and vertex
+  program `mov oD0, v1.zyxw`). Colour bytes 0x80 = 1.0; key alphas above 0x80 (fx_fire / fx_ship_fire smoke 26–29, fx_sparks, wp_handgun, …:
+  32 non-material defs over the install) give up to twice the texture alpha, saturated. Up to 0.73 ours capped the colour's alpha at 1 before the
+  texture multiply, which drew those sprites' soft edges up to half as opaque. Material sprites keep their own programs (below), whose bytes reach
+  the renderer halved, so nothing is doubled twice.
+- Draw order [O static]: 0x52B000 queues one key per particle, `(particle +0x0C group << 16) | (0xFFFF − ftol((view z + bias) · 0.5))` (keys
+  with depth ≤ 2 dropped; array 0xADBC90, count 0xAE4D28), 0x54BEB0 sorts them ascending and 0x54BAB0 draws them in that order through 0x54AEC0,
+  a new batch whenever the group changes. The group is emitter `+0x54`, set by 0x543F70 FX_StartParticleEmitter from def `+0x89 >> 2 & 3`:
+  0 a new number per emitter (0x8A37F0, counting up, 0 skipped), 1 one per owner instance (kept in instance `+0x1C8`), 2 the shared group 0.
+  So group 0 draws first, back to front, then every other emitter's particles in start order, each back to front. Ours (`fx::System::build`):
+  the same key; glows, ribbons and bolts in group 0 [I]; mode 1 on an owner that already has a group leaves `+0x54` as the pool slot held it
+  in tru.exe, taken as the owner's group [I]; how the device orders the batches among translucent meshes (list 3) [U]. Up to 0.73 ours sorted
+  every sprite by depth alone. Play check (l3_main_bedroom at tru.exe's camera after 001, 4 frames): the flames draw clear of their smoke as in
+  Wine (top 1% brightness 249 vs Wine 235, before 207), but their area (4368 bright pixels vs Wine 2434, before 3347) also depends on where
+  ours places them (CineEnvironment23: centred in the arch, Wine left).
+- Material programs without a colour input [O]: ShaderLib 286 (material 4188, the 6×6 explosion atlas 938 of fx_cine055_bullet_hits 13–15,
+  fx_cine_explosion 6, fx_sinkingship_barrel_explode 6) and 9880 (ca_pt_pole_a) declare no `dcl_color`: oC0.rgb = texture (fogged),
+  oC0.a = texture alpha × c98 MaterialOpacity. The particle colour never reaches them; 0x54AEC0 still skips a particle whose colour alpha byte is
+  0. Ours: `ParticleMaterial::vertexColour` (any `dcl_color` input in the pixel program), else colour 0x80808080 (1.0). 10 of the install's 2450
+  particle materials. Before, the explosion drew at half colour (keys FF808080 halved) and so grey under its smoke: 055_med_merc frame 630,
+  fire-coloured pixels 0 % → 39 % (Wine 74 %); ours now brighter than Wine there (box 181 vs 126) [U: c98, timing of the atlas frames].
 
 - Flat sprites [O]: def `+0x05 & 1` → emitter `+0x24 & 1` → particle `+0x2C & 4` (spawn in 0x540B80 Fx_UpdateEmitters, unless def
   `+0x14C & 2` or mode 2); the sprite draw 0x54AEC0 FX_DrawParticleSprites then builds the quad with 0x549500 FX_BuildFlatSpriteQuad on the world XY plane at the

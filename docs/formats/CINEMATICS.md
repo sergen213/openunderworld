@@ -1117,6 +1117,30 @@ differences were in what lights the actors.
   80576b79, weight 1) and a warm frame (mean 58.6, the step-mode reference 23.8); ours 55.5, SSIM 0.878 against it. So the 160 frame 1434
   drop after the effect events came in (SSIM 0.893 → 0.602 against the step-mode reference) is the reference, not the game. Reference
   frames after a mid-stream effect record need a step-off capture (`STEP=0`, one frame per session).
+- **Effect sprites in cutscenes** [O static + D3D9 trace; EFFECTS.md "Rendering"]: plain sprites draw sat(2 · texture · colour) for alpha
+  too, particles draw group by group (emitter start order) and back to front inside a group, and the explosion atlas material 4188
+  (ShaderLib 286, no colour input) draws its texture as is. 055_med_merc frame 630 (natural-playback Wine reference, box x 250–900,
+  y 0–380): fire-coloured pixels 0 % → 39 % (Wine 74 %); the doubled alpha alone moves that frame by at most 3 levels, the draw order by at
+  most 7. Ours is now brighter than Wine there (box 181 vs 126) [U: MaterialOpacity c98, the atlas frame at that instant]. Earlier
+  side-by-sides of this frame against `ou-game.r6s` mixed in CineEnvironment23's material colour halving (merged at 3734baba), which is
+  what greyed its fire: compare against a build of the merge base.
+- **Probe scale and the region offset** [O static + Wine 110]: 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset scales the probe by the region
+  tint, its scale and 0xAD7CB0 (the rig's var colour in a cutscene), then adds the region's L00 offset unscaled. Wine 110_tha_yachtexit
+  frame 920, Lara (vars 0.26): L00 (0.0242, 0.0619, 0.0708), her L1 terms ours × 0.26 exactly, so the offset (−0.052 there) stays out of the
+  var scale. `original::IrradianceSlots::fill` keeps it (state float 28, from `formats::sampleIrradiance`); before, L00 came out 0.064 for 0.024.
+  `OriginalShading.ProbeScaleLeavesTheRegionOffset`. Whole frame 562: mean 83.1 → 81.9 (Wine 59.2).
+- **The sun and the actors** [O Wine 110 + static]: the sun record carries a light mask like the unit lights (0x5C6530
+  Light_ApplyRecordOverrides; l2_cliffclimb: bit 8 set, 0x10 clear). Wine 110 frame 920 (hook after SetLights in 0x55FB60 RenderEntity_SetupLights,
+  both entity lists +0x120 / +0x118): the sun (colour 0.96, 0.98, 0.69, intensity 1.5) is in the light list of the receiver-8 objects only; the
+  actors (receivers 0x10, 0x20, 4) never get it and draw with SunLightEnabled (b6) off. A cutscene tests the actors' bits only, as for the unit
+  lights: `Environment::sunMask = sunRecordMask | ~actor bits`; `original::lightSet` marks slot 6 `sm3::kSunMissed` for a receiver outside
+  it and the translated pixel shaders test that next to the frame's b6. Play keeps every bit (no change). 110 frame 562 laptop body 65 → 23
+  (Wine 22), frame 920 seat 221 → 161 (Wine 161), Lara's skin 185 → 94 (Wine 86). `OriginalShading.CutsceneSunMissesActorsOutsideItsMask`.
+- **Cutscene light switches** [O static + Wine 110]: 0x5CF190 GAMELOOP_FlushLightAndStreamUpdate passes "a cinematic plays" (0xE7F1C0
+  handler, CinematicHandler_IsPlaying) to 0x5CC190 SceneLight_UpdateDistanceSwitch, which then reads record +0x8B instead of +0x8A for
+  "on". The cutscene switches each unit light to `Light::litInCinematic`. l2_cliffclimb's lab light over Zip (ours −14247, 2364, 2538,
+  colour 1) is off in play and on in 110: Wine frame 920 lists it on the receiver-4 entity (Zip). The laptop's view of the lab, frame 562
+  screen mean 29 → 62 (Wine 58). `OriginalShading.CutsceneLightsSwitchByTheirCinematicFlag`, GPU `game_cine_yacht_lighting` (both renderers).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

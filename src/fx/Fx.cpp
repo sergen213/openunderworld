@@ -75,6 +75,24 @@ int distortParam(uint32_t pixelLib) {
     }
 }
 
+// Whether the first program of pixel ShaderLib section `lib` declares a colour input (dcl_color v#): material particle programs
+// that do not (ShaderLib 286: oC0.rgb = texture (fogged), oC0.a = texture alpha x c98 MaterialOpacity) never see the particle colour.
+bool readsVertexColour(const cdc::Drm& drm, uint32_t lib) {
+    const auto s = std::find_if(drm.sections.begin(), drm.sections.end(),
+                                [&](const cdc::Section& x) { return x.type == cdc::SectionType::ShaderLib && x.id == lib; });
+    if (s == drm.sections.end()) return true;
+    try {
+        const auto sl = formats::d3d9::parseShaderLib(s->data);
+        if (!sl.pixel || sl.entries.empty()) return true;
+        for (const auto& i : formats::d3d9::parse(sl.entries.front().bytecode).instructions)
+            if (i.op == formats::d3d9::Dcl && i.usage == formats::d3d9::Usage::Color && i.hasDst && i.dst.type == formats::d3d9::Reg::Input)
+                return true;
+        return false;
+    } catch (const std::exception&) {
+    }
+    return true;
+}
+
 // Whether the first program of pixel ShaderLib section `lib` reads PS c133 or c135 (InstanceParams 1 / 3).
 bool readsLightColours(const cdc::Drm& drm, uint32_t lib) {
     const auto s = std::find_if(drm.sections.begin(), drm.sections.end(),
@@ -136,6 +154,7 @@ ParticleMaterial particleMaterial(const cdc::Drm& drm, uint32_t id) {
     // rgb = texture x (mix(c135, c133, s) + vertex colour) (rendercap10 bedroom, D3D9 call 1504259; BUGS OU-REN-012).
     if (!backBuffer && !depth && pm.normal && readsLightColours(drm, libs.pixel))
         pm.lit = true, pm.litLow = param(0), pm.litHigh = param(1);
+    pm.vertexColour = readsVertexColour(drm, libs.pixel);
     return pm;
 }
 
@@ -252,6 +271,7 @@ ParticleDef parseParticleDef(std::span<const uint8_t> d) {
     p.duration = rd<int16_t>(d, 0x44), p.life = std::max<uint16_t>(1, rd<uint16_t>(d, 0x46)), p.lifeVar = rd<uint8_t>(d, 0x7C);
     p.rate = rd<float>(d, 0x48);
     p.water = (rd<uint8_t>(d, 0x88) >> 5) & 3, p.relativeSizes = rd<uint8_t>(d, 0x88) & 8;
+    p.sortGroupMode = (rd<uint8_t>(d, 0x89) >> 2) & 3;
     p.fadeFar = rd<uint16_t>(d, 0x5A), p.fadeNear = rd<uint16_t>(d, 0x5C);
     p.screenFadeStart = rd<float>(d, 0x60), p.screenFadeEnd = rd<float>(d, 0x64);
     p.shape = rd<uint8_t>(d, 0x68);
@@ -704,6 +724,16 @@ bool System::start(std::shared_ptr<const ObjectFx> fx, int def, const glm::mat4&
     // Emitter +0x12 = def +0x44 as is, counted down by the elapsed 60 Hz ticks (0x538640 Fx_UpdatePrimLifetime, DAT_00ADB690, the same count that
     // ages particles, whose +0x34 life is 2 x def frames): ticks, not 30 Hz frames [O; Wine: <= 24 sparks per fx_fire spark emitter, 10 x 5 / 2 = 25].
     e.ticksLeft = d.duration < 0 ? -1 : d.duration;
+    // Draw-sort group (0x543F70 FX_StartParticleEmitter, emitter +0x54): a new one (0x8A37F0++, 0 skipped) per emitter, one per owner
+    // instance (first emitter allocates it into instance +0x1C8), or 0. Mode 1 on an owner that already has one leaves +0x54 stale in
+    // tru.exe (pool slot not cleared by 0x543DD0); taken as the owner's group [I]. Mode 3 assigns nothing: 0 [I].
+    auto newGroup = [&] { const uint16_t g = nextSortGroup_++; if (!nextSortGroup_) nextSortGroup_ = 1; return g; };
+    if (d.sortGroupMode == 0) e.sortGroup = newGroup();
+    else if (d.sortGroupMode == 1) {
+        auto [it, fresh] = ownerSortGroup_.try_emplace(owner, uint16_t(0));
+        if (fresh) it->second = newGroup();
+        e.sortGroup = it->second;
+    }
     e.fx = std::move(fx);
     emitters_.push_back(std::move(e));
     return true;
@@ -1111,7 +1141,7 @@ static void advance(float& value, float target, float step) {
 void System::spawn(Emitter& e, const glm::vec3& camera) {
     const ParticleDef& d = *e.def;
     Particle p;
-    p.def = &d, p.fx = e.fx, p.id = nextId_++;
+    p.def = &d, p.fx = e.fx, p.id = nextId_++, p.sortGroup = e.sortGroup;
     // Shell radius in [min, max] (0x5416E0), shape offset (switch on emitter +0x3C = def +0x68 spawnShape).
     const float r = d.radiusMin + rand01() * (d.radiusMax - d.radiusMin);
     glm::vec3 off(0);
@@ -1385,13 +1415,14 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     struct Sprite { float depth; glm::vec3 c; float hw, hh, rot; uint32_t rgba, tex; float u0, v0, u1, v1; uint8_t blend; float pull;
                     const ParticleMaterial* mat = nullptr; const glm::vec3* lights = nullptr; // ParticleDef::lights
                     bool quad = false; glm::vec3 q[4]{}; uint32_t corner[4]{}; // quad: world corners + colours (ribbons, bolts)
-                    bool flat = false; }; // lying on the world XY plane (ParticleDef::flat)
+                    bool flat = false;   // lying on the world XY plane (ParticleDef::flat)
+                    uint16_t group = 0; }; // particle draw-sort group (Particle::sortGroup); glows, ribbons and bolts 0 [I]
     std::vector<Sprite> sprites;
     sprites.reserve(particles_.size());
     const glm::vec3 fwd = camera.forward(), right = camera.right(), up = glm::cross(right, fwd);
     const float cot = 1.0f / std::tan(glm::radians(camera.verticalFovDeg) * 0.5f);
     (void)aspect;
-    // OU_FX_SPRITES=N:path: the N-th build's drawn particles (object def x y z size yScale rgba tex blend), for comparisons
+    // OU_FX_SPRITES=N:path: the N-th build's drawn particles (object def x y z size yScale rgba tex blend group), for comparisons
     // with tru.exe's particle pool (tools/wine-ref `wmem fxpool`).
     static const char* dumpSpec = std::getenv("OU_FX_SPRITES");
     static long builds = 0;
@@ -1442,6 +1473,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             if (half > s4) rgba[3] *= 1.0f - (half - s4) / (s5 - s4);
         }
         rgba[3] *= window;
+        // 0x54AEC0 draws a particle only while its colour alpha byte, after the size and distance fades, is non-zero, whatever program draws it.
         if (rgba[3] < 0.5f) continue;
         if (bubbles && d.water == 1 && !d.model() && d.bubble()) { // Enhanced water: shaded as a bubble (render/Water.hpp), alpha 0x80 = 1;
                                                                     // moved by the effect itself (no shader sway)
@@ -1467,7 +1499,8 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
         };
         if (!d.materials.empty()) { // material path: the material's blend, texture and screen reads; atlas UVs as below
             sp.mat = &d.materials[d.materials.size() > 1 ? frameOf(d.materials.size()) : 0], sp.lights = d.lights;
-            if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
+            if (!sp.mat->vertexColour) sp.rgba = 0x80808080u; // 0x80 = 1.0 under the sprite shader's MODULATE2X: texture as is
+            else if (!sp.mat->lit) sp.rgba = materialSpriteColour(sp.rgba);
             sp.tex = sp.mat->texture;
             sp.blend = uint8_t(sp.mat->distort || !sp.mat->additive ? Blend::Alpha : Blend::Additive);
         }
@@ -1498,8 +1531,9 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             std::fill(std::begin(sp.corner), std::end(sp.corner), sp.rgba);
         }
         if (dump)
-            std::fprintf(dump, "%s %ld %.0f %.0f %.0f %.1f %.2f %08x %u %u\n", p.fx->name.c_str(), long(p.def - p.fx->particles.data()),
-                         p.pos.x, p.pos.y, p.pos.z, size, ys, sp.rgba, sp.tex, unsigned(sp.blend));
+            std::fprintf(dump, "%s %ld %.0f %.0f %.0f %.1f %.2f %08x %u %u %u\n", p.fx->name.c_str(), long(p.def - p.fx->particles.data()),
+                         p.pos.x, p.pos.y, p.pos.z, size, ys, sp.rgba, sp.tex, unsigned(sp.blend), unsigned(p.sortGroup));
+        sp.group = p.sortGroup;
         sprites.push_back(sp);
     }
     if (dump) std::fclose(dump);
@@ -1648,7 +1682,10 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
             }
         }
     }
-    std::sort(sprites.begin(), sprites.end(), [](const Sprite& a, const Sprite& b) { return a.depth > b.depth; });
+    // 0x52B000 queues one key per particle, (particle +0x0C group << 16) | (0xFFFF - (view z + bias) / 2), sorted ascending by
+    // 0x54BEB0 and drawn in that order by 0x54BAB0 / 0x54AEC0: group by group (lowest first), each back to front.
+    std::stable_sort(sprites.begin(), sprites.end(),
+                     [](const Sprite& a, const Sprite& b) { return a.group != b.group ? a.group < b.group : a.depth > b.depth; });
     vertices.reserve(sprites.size() * 6);
     for (const auto& s : sprites) {
         const float cs = std::cos(s.rot), sn = std::sin(s.rot);

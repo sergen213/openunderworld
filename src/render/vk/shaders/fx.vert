@@ -1,6 +1,7 @@
 #version 460
-// Original particle effects (FrameOptions::fxVertices, src/fx): colour bytes 0x80 = 1.0; vRaw = the bytes / 255 and the
-// sprite frame (FxVertex::normal / tangent) for lit material sprites.
+// Original particle effects (FrameOptions::fxVertices, src/fx): colour bytes 0x80 = 1.0 (vColor = 2 x the bytes / 255, colour and
+// alpha alike; the fragment stage clamps the product); vRaw = the bytes / 255 and the sprite frame (FxVertex::normal / tangent) for lit
+// material sprites.
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUv;
 layout(location = 2) in vec4 aColor;
@@ -14,7 +15,7 @@ layout(location = 3) out vec3 vNormal;
 layout(location = 4) out vec3 vTangent;
 void main() {
     vUv = aUv;
-    vColor = min(aColor * 2.0, vec4(2.0, 2.0, 2.0, 1.0));
+    vColor = aColor * 2.0;
     vRaw = aColor;
     vNormal = aNormal;
     vTangent = aTangent;

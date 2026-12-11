@@ -6,6 +6,12 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: the explosion in the ship cutscene where Lara is shot at (and the other big fireball explosions: the barrel blast on the sinking ship, the explosion in Baldr's tomb) drew at half brightness and half see-through, so the smoke and dust in front of them turned the fire grey. Their material ignores the particle colour in the original; they now draw their fire texture as it is.
+- Fixed: overlapping particle effects now draw in the original's order. The original draws each effect's particles together, in the order the effects started, back to front within an effect (effects marked as shared sort with each other by distance); ours sorted every particle by distance alone.
+- Fixed: sparks and other plain effect sprites whose colour is more than half opaque (the sparks over the fires on the sinking ship, gun smoke, fire smoke) drew their soft edges too faint. The original doubles the sprite's opacity together with its colour, as it does for brightness; ours now does too.
+- Fixed: characters in cutscenes came out too bright where their light probes are dimmed (the yacht cabin in the cutscene where Lara leaves the yacht). The probe light's darkening offset was dimmed along with the probe; the original adds it after.
+- Fixed: cutscene characters were lit by the sun even where the original keeps the sun off them, so Lara, the laptop and the yacht cabin looked about twice as bright as the original in the cutscene where Lara leaves the yacht. The sun now lights only the characters its level setting names, as other level lights already did.
+- Fixed: level lights that the original switches on only for cutscenes stayed off. In the cutscene where Lara leaves the yacht, the lab seen on the laptop screen (Zip and the walls) was nearly black; it is now lit as in the original.
 - Fixed: the dark wisps Amanda throws in the Helheim thralls cutscene showed as long dark streaks across the doorway. They are now drawn facing their direction of travel, as in the original, and show as a dark smear under the thralls.
 - Fixed: effects fixed to part of an object now move with that part. Thor's hammer glow in the Helheim gate cutscene sat about 60 units off the hammer head; it now sits on it and turns with it.
 - Fixed: the seated statue on the Xibalba trap-room throne now holds its sceptre, as in the original (it was missing).

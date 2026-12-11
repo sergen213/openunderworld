@@ -50,6 +50,10 @@ inline constexpr int kFrameVs = 256, kFramePs = 224, kMaterialVsBase = 25, kMate
                      kMaterialPs = 40, kObjectVs = 8, kMaxLights = 64, kLightRegs = 13, kSlotRegs = 5, kLightSlots = 6,
                      kLightSlotBase = 178, kCookieRowsBase = 170, kShadowRowsBase = 158, kCookieSampler = 12, kSamplerCookies = 5, kSamplerShadow = 6,
                      kIrradianceSlots = 128, kIrradianceRegs = 7, kIrradianceBase = 70;
+// Light-set byte 6 (SunLightEnabled b6's slot): kSunMissed when the sun's mask misses the object's receiver mask (original::lightSet), any other
+// value leaves b6 to the frame's sun.
+inline constexpr int kSunSlot = 6;
+inline constexpr unsigned kSunMissed = 254;
 struct FrameBlock {
     float vs[kFrameVs][4];
     float ps[kFramePs][4];

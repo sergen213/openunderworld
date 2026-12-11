@@ -128,12 +128,14 @@ public:
             for (size_t i = 0; i < meshes.size(); ++i)
                 if (meshes[i].irradiance && (meshes[i].lightMask != 1) == actors) slot_[i] = place(env, i, meshes[i].center);
     }
-    // Slots 1..: after fillFrame (which writes slot 0). `scale`: rgb factor of every state (Sky::probes); null = 1.
+    // Slots 1..: after fillFrame (which writes slot 0). `scale`: rgb factor of every state (Sky::probes = tru.exe 0xAD7CB0, the cutscene rig's var
+    // colour); null = 1. 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset multiplies the probe SH by it before adding the region's L00 offset, so the
+    // offset's share of Base stays unscaled.
     void fill(sm3::FrameBlock& f, const float* scale = nullptr) const;
     uint32_t slot(size_t mesh) const { return mesh < slot_.size() ? slot_[mesh] : 0; }
 
 private:
-    using State = std::array<float, 28>;
+    using State = std::array<float, 29>; // the 7 IrradianceState registers, then the region's L00 offset (IrradianceVolume::Region::add)
     struct Cached { glm::vec3 center{NAN}; State state{}; };
     void begin(size_t meshes);
     uint32_t place(const scene::Environment& env, size_t mesh, glm::vec3 center);

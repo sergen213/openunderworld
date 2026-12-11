@@ -1804,6 +1804,65 @@ TEST(FxReal, MaterialFlamesReachTheRendererUnscaled) {
     EXPECT_GT(mostOpaque, 0x60u);
 }
 
+// 0x52B000 queues one draw key per particle, (particle +0x0C group << 16) | (0xFFFF - depth / 2), sorted ascending: groups draw in
+// order, each back to front. The group is emitter +0x54 (0x543F70 FX_StartParticleEmitter, def +0x89 >> 2 & 3): mode 0 a new one per
+// emitter, mode 2 the shared group 0. Before, every sprite sorted by depth alone.
+TEST(Fx, ParticlesDrawGroupByGroupThenBackToFront) {
+    auto order = [](uint8_t mode) {
+        auto o = std::make_shared<fx::ObjectFx>();
+        for (const uint32_t tex : {1001u, 1002u}) {
+            auto d = flameDef();
+            put<uint32_t>(d, 0x110, tex);
+            d[0x89] = uint8_t(mode << 2);
+            o->particles.push_back(fx::parseParticleDef(d));
+        }
+        fx::System s;
+        // Texture 1001 starts first, 600 units nearer the camera than 1002.
+        EXPECT_TRUE(s.start(o, 0, glm::translate(glm::mat4(1), glm::vec3(0, 0, 100)), 1));
+        EXPECT_TRUE(s.start(o, 1, glm::translate(glm::mat4(1), glm::vec3(600, 0, 100)), 2));
+        for (int t = 0; t < 60; ++t) s.tick({0, 0, 0});
+        render::Camera cam;
+        cam.position = {-2000, 0, 200};
+        std::vector<render::FxVertex> v;
+        std::vector<render::FxBatch> b;
+        s.build(cam, 16.0f / 9, v, b);
+        std::vector<uint32_t> textures;
+        for (const auto& x : b)
+            if (textures.empty() || textures.back() != x.textureId) textures.push_back(x.textureId);
+        return textures;
+    };
+    EXPECT_EQ(order(0), (std::vector<uint32_t>{1001, 1002})); // own groups: the first emitter's, though nearer, draws first
+    EXPECT_EQ(order(2), (std::vector<uint32_t>{1002, 1001})); // one shared group: back to front
+}
+
+// ShaderLib 286 (material 4188, the 6x6 explosion atlas of fx_cine055_bullet_hits / fx_cine_explosion /
+// fx_sinkingship_barrel_explode) declares no colour input: oC0.rgb = texture, oC0.a = texture alpha x c98. Before, the particle
+// colour (keys FF808080, halved for the renderer) dimmed it to half; its alpha still culls it at 0 (0x54AEC0).
+TEST(FxReal, ColourlessExplosionMaterialDrawsItsTexture) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto o = load(bf, "fx_cine055_bullet_hits");
+    ASSERT_TRUE(o);
+    ASSERT_GT(o->particles.size(), 20u);
+    ASSERT_EQ(o->particles[15].materials.size(), 1u);
+    EXPECT_EQ(o->particles[15].materials[0].id, 4188u);
+    EXPECT_FALSE(o->particles[15].materials[0].vertexColour);
+    EXPECT_TRUE(o->particles[8].materials[0].vertexColour);  // refraction, ShaderLib 174: dcl_color0
+    EXPECT_TRUE(o->particles[20].materials[0].vertexColour); // lit smoke, ShaderLib 655
+    fx::System s;
+    ASSERT_TRUE(s.start(std::make_shared<const fx::ObjectFx>(*o), 15, glm::translate(glm::mat4(1), glm::vec3(0, 0, 100)), 1));
+    for (int t = 0; t < 6; ++t) s.tick({0, 0, 0});
+    render::Camera cam;
+    cam.position = {-4000, 0, 200}; // nearer, the on-screen size fade (def +0x60 / +0x64) hides these large sprites
+    std::vector<render::FxVertex> v;
+    std::vector<render::FxBatch> b;
+    s.build(cam, 16.0f / 9, v, b);
+    uint32_t drawn = 0;
+    for (const auto& batch : b)
+        for (uint32_t i = batch.first; i < batch.first + batch.count; ++i, ++drawn) EXPECT_EQ(v[i].rgba, 0x80808080u);
+    EXPECT_GT(drawn, 0u);
+}
+
 // ---- Lightning ends on another instance (CineEnvironment23 round 7) -------------------------------------------------------------------------
 // LightningDef +0x5C endTargetMode / +0x5A endTargetUid: 0x537230 FX_StartLightning puts the bolt's end on that instance (prim +0x7C) and
 // 0x53F8C0 Lightning_Draw reads its segment every frame. 290_hel_gate's fx_cine_lightning bolts 1 / 4 end on the hammer 7148; before, both ends
