@@ -49,6 +49,12 @@ Both lists have the form `{u32 count, u32 ids[count]}`. The material ids are mat
   from ObjectBase `+0x5C` clipCount / Object `+0x3A` brokenModel1). It is not a visibility gate [O data]: translucent-only models (skydomes,
   goo water surfaces, `ar_uo_rune_glow_strip`, material flags `0x10000000`) get none of those bits and are drawn.
   `co_monitor_frame`'s model has material flags `0x90000000`, like ordinary props.
+- [O] Shadow casters (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists): a primgroup joins the shadow lights' caster
+  lists (pass bit 2, 0x504EE0 PCRenderDevice_AddShadowCaster) only when its material has `+0x44` bit `0x40000000` and blend
+  mode < 4, the Mesh `+0x04` flags have neither bit `0x80` (0x50F82C) nor bit `0x02` (0x50FAFA), and the primgroup `+0x1C`
+  has no bit `0x02` (0x50FAD4). The baked IMF trees and bushes (l4_trailstart: Mesh flags `0x80`, primgroups `0x02`) cast
+  nothing; their shadows are in the light maps (`SubMesh::bakedNoCast`, test `RealData.BakedImfModelsCastNoShadows`).
+  Ours honours it in the Original preset's shadow atlas only; Enhanced sun shadows and RT keep them as casters.
 
 Batch (0x34 bytes) [O]:
 

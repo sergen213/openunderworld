@@ -68,6 +68,10 @@ struct SubMesh {
     // material blob +0x44 flags_44 has 0x40000000 and blend mode +0x38 < 4, terrain groups also need +0x0C flags bit 2 clear
     // (models 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists / terrain 0x511E20 PCRenderTerrain_DrawShadowPass; docs/formats/MATERIALS.md). True for non-cdc meshes.
     bool castsShadow = true;
+    // Left out of tru.exe's shadow-light caster lists although castsShadow (0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists: Mesh
+    // +0x04 flags 0x80 / 0x02, primgroup +0x1C bit 1): the baked IMF trees, whose shadows are in the light maps. Only the Original
+    // preset's tru.exe shadow atlas (original::Pssm) honours it; Enhanced sun shadows and RT keep them as casters.
+    bool bakedNoCast = false;
     // Shadow-only terrain group (+0x0C bit 1): tru.exe's colour pass 0x511810 PCRenderTerrain_DrawColourPass skips it, the shadow pass 0x511E20 PCRenderTerrain_DrawShadowPass keeps
     // it (caster rule above). Not in drawOrder; RT colour rays pass through it, shadow rays hit it.
     bool shadowOnly = false;

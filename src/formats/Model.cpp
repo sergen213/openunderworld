@@ -290,7 +290,7 @@ void appendIndices(scene::MeshData& m, const Reader& r, size_t indexBase, uint32
     auto& b = m.submeshes;
     if (!b.empty() && b.back().textureId == sm.textureId && b.back().blend == sm.blend &&
         b.back().alphaRef == sm.alphaRef && b.back().doubleSided == sm.doubleSided && b.back().materialId == sm.materialId &&
-        b.back().drawGroup == sm.drawGroup && b.back().castsShadow == sm.castsShadow && b.back().shadowOnly == sm.shadowOnly &&
+        b.back().drawGroup == sm.drawGroup && b.back().castsShadow == sm.castsShadow && b.back().bakedNoCast == sm.bakedNoCast && b.back().shadowOnly == sm.shadowOnly &&
         b.back().lightGroup == sm.lightGroup &&
         std::equal(sm.instanceTextures, sm.instanceTextures + 4, b.back().instanceTextures) &&
         b.back().firstIndex + b.back().indexCount == sm.firstIndex)
@@ -356,6 +356,10 @@ void decodeModel(Ctx& c, const cdc::Section& s, std::vector<scene::MeshData>& ou
             // Mesh flags bit 0x40 / primgroup +0x1C bit 0: left out of the colour pass, still shadow casters (model
             // list builder 0x50F7C0 cdc::PCRenderModelInstance::BuildDrawLists) [O]: co_shadow_card (flags 0x41) in 186, 230, 235, 275, 290.
             sm.shadowOnly = (r.u32(M + 0x04) & 0x40) || (r.at<uint8_t>(P + 0x1C) & 1);
+            // Not in tru.exe's caster lists (same builder): mesh flags bit 0x80 (0x50F82C: the instance casts nothing) or bit 0x02
+            // (0x50FAFA), primgroup +0x1C bit 1 (0x50FAD4) [O]. The baked IMF foliage and trees (flags 0x80, primgroups 0x02):
+            // their shadows are in the light maps. SubMesh::bakedNoCast: the Original shadow atlas only.
+            sm.bakedNoCast = (r.u32(M + 0x04) & 0x82) || (r.at<uint8_t>(P + 0x1C) & 2);
             Ctx::instanceTextures(sm, r, P + 0x2C, texIds);
             sm.drawGroup = uint8_t(r.u32(P + 0x20)); // hide/unhide group (DXHR PrimGroup dword20)
             appendIndices(m, r, indexBase, first, 3 * tris, numVerts, sm);
