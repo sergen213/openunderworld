@@ -73,7 +73,7 @@ struct Options {
     int chapter = -1;  // --chapter N: start chapter N (game::kChapters)
     std::string renderer = ou::config::Config{}.renderer; // auto | opengl | vulkan
     int width = 1280, height = 720;
-    float fov = 60.0f;
+    std::optional<float> fov; // --fov / config; unset = ou::config::defaultFov(graphics.preset)
     bool vsync = true, fullscreen = false, noOverlay = false, showCollision = false, showTriggers = false, showEnemies = false;
     bool noEnemies = false; // --no-enemies: enemy AI frozen (Wine replays without enemy contact; tools/chart-replay.sh)
     int frames = 0; // 0 = until closed
@@ -305,7 +305,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         std::fprintf(stderr, "--renderer wants auto, opengl or vulkan\n");
         return false;
     }
-    if (o.width <= 0 || o.height <= 0 || o.fov <= 1.0f || o.fov >= 179.0f || o.frames < 0 || o.renderHz < 0 ||
+    if (o.width <= 0 || o.height <= 0 || (o.fov && (*o.fov <= 1.0f || *o.fov >= 179.0f)) || o.frames < 0 || o.renderHz < 0 ||
         o.chapter >= int(ou::game::kChapters.size())) {
         std::fprintf(stderr, "invalid --width/--height/--fov/--frames/--render-hz/--chapter\n");
         return false;
@@ -2680,7 +2680,7 @@ int main(int argc, char** argv) {
                 decoded->scenes.push_back(u.scene);
                 return u;
             });
-        world->fovDeg = opt.fov;
+        world->fovDeg = opt.fov.value_or(ou::config::defaultFov(opt.graphics.preset));
         world->script().setBigfile(&bf);
         if (!opt.reportObjects.empty()) // --report-objects: the (callee, vt) pairs reaching or leaving them, first-call order
             world->script().onCall = [&](int32_t from, int32_t to, int16_t vt) {
@@ -3012,7 +3012,9 @@ int main(int argc, char** argv) {
         }
         opt.graphics = g;
         effects.system.visuals = opt.gfx.effects;
-        world->fovDeg = opt.fov = d.fov;
+        opt.fov = d.fov;
+        world->fovDeg = d.fov.value_or(ou::config::defaultFov(g.preset));
+        menus.graphics.fov = ou::app::graphics_detail::fovStep(world->fovDeg); // an unset FOV follows a preset switch
         if (d.vsync != opt.vsync) renderer->setVsync(opt.vsync = d.vsync);
         if (d.fullscreen != opt.fullscreen || d.width != opt.width || d.height != opt.height) {
             opt.fullscreen = d.fullscreen, opt.width = d.width, opt.height = d.height;
@@ -3027,7 +3029,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "ou-game: tick %llu graphics: %s %dx%d%s vsync %d fov %.0f | %s rt %s msaa %d water %s fsr %s fx %d tonemap %s "
                              "time of day %s (%.0f min)\n",
                      (unsigned long long)world->ticks(), opt.renderer.c_str(), opt.width, opt.height, opt.fullscreen ? " fullscreen" : "",
-                     int(opt.vsync), opt.fov, g.preset.c_str(), g.rt.c_str(), opt.gfx.msaa, g.water.c_str(),
+                     int(opt.vsync), world->fovDeg, g.preset.c_str(), g.rt.c_str(), opt.gfx.msaa, g.water.c_str(),
                      opt.gfx.fsr ? g.fsrQuality.c_str() : "off", int(opt.gfx.effects), g.tonemap.c_str(), g.timeOfDay.c_str(), g.dayLength);
     };
     // AUDIO/VISUAL > LANGUAGE (locale::kInstallLanguages order, its names in the current text). A switch applies at once as

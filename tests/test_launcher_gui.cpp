@@ -261,7 +261,7 @@ TEST_F(LauncherGui, GraphicsSettingsSaveAndAdoptGameChanges) {
     EXPECT_TRUE(c.graphics.frameGeneration);
     EXPECT_EQ(c.graphics.weather, "snow");
     EXPECT_FLOAT_EQ(c.graphics.brightness, 1.25f);
-    EXPECT_FLOAT_EQ(c.fov, 75.f);
+    EXPECT_EQ(c.fov, std::optional(75.f));
     EXPECT_TRUE(c.fullscreen);
     // Frame generation only exists with FSR: turning the upscaler off saves it off.
     pick(field<QComboBox>("Upscaler"), "off");
@@ -285,6 +285,12 @@ TEST_F(LauncherGui, HandEditsSurviveTraversalAndLaunchOptions) {
     ou::config::save(paths.config, ou::config::Config{});
     open(0);
     EXPECT_EQ(field<QComboBox>("Traversal")->currentData().toString(), "legacy");
+    // an unset field of view shows the preset's default and follows a preset switch (tru.exe's 45 for Original)
+    EXPECT_EQ(field<QDoubleSpinBox>("Field of view")->value(), 60);
+    pick(field<QComboBox>("Preset"), "original");
+    EXPECT_EQ(field<QDoubleSpinBox>("Field of view")->value(), 45);
+    pick(field<QComboBox>("Preset"), "enhanced");
+    EXPECT_EQ(field<QDoubleSpinBox>("Field of view")->value(), 60);
     auto j = nlohmann::json::parse(readText(paths.config));
     j["game"]["traversal"] = "chart";
     j["graphics"]["weather"] = "snow";
@@ -296,7 +302,7 @@ TEST_F(LauncherGui, HandEditsSurviveTraversalAndLaunchOptions) {
     auto c = ou::config::load(paths.config);
     EXPECT_EQ(c.game.traversal, "chart");
     EXPECT_EQ(c.graphics.weather, "snow");
-    EXPECT_FLOAT_EQ(c.fov, 80.f);
+    EXPECT_EQ(c.fov, std::optional(80.f));
     EXPECT_EQ(nlohmann::json::parse(readText(paths.config)).value("someone_elses", ""), "kept");
     EXPECT_EQ(field<QComboBox>("Traversal")->currentData().toString(), "chart"); // the widgets adopt the file
     EXPECT_EQ(field<QComboBox>("Weather")->currentData().toString(), "snow");

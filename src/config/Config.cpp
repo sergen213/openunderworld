@@ -233,7 +233,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
         c.width = j.value("width", c.width);
         c.height = j.value("height", c.height);
         c.fullscreen = j.value("fullscreen", c.fullscreen);
-        c.fov = j.value("fov", c.fov);
+        if (const float fov = j.value("fov", 60.0f); fov != 60.0f) c.fov = fov; // 60: the old always-written default
         c.vsync = j.value("vsync", c.vsync);
         if (auto u = j.find("updates"); u != j.end()) {
             c.updatesEnabled = u->value("enabled", c.updatesEnabled);
@@ -312,7 +312,8 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
     const std::string path = where.string();
     if (c.renderer != "auto" && c.renderer != "opengl" && c.renderer != "vulkan")
         throw std::runtime_error(path + ": renderer must be auto, opengl or vulkan");
-    if (c.width <= 0 || c.height <= 0 || c.fov <= 1.0f || c.fov >= 179.0f) throw std::runtime_error(path + ": bad width/height/fov");
+    if (c.width <= 0 || c.height <= 0 || (c.fov && (*c.fov <= 1.0f || *c.fov >= 179.0f)))
+        throw std::runtime_error(path + ": bad width/height/fov");
     if (!(c.controls.mouseSensitivity >= 0.1f && c.controls.mouseSensitivity <= 10.0f))
         throw std::runtime_error(path + ": controls.mouse_sensitivity must be 0.1..10");
     try {
@@ -326,7 +327,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
 nlohmann::json toJson(const Config& c) {
     nlohmann::json j = {
         {"game_dir", c.gameDir}, {"drm", c.drm}, {"renderer", c.renderer}, {"width", c.width},
-        {"height", c.height}, {"fullscreen", c.fullscreen}, {"fov", c.fov}, {"vsync", c.vsync},
+        {"height", c.height}, {"fullscreen", c.fullscreen}, {"vsync", c.vsync},
         {"updates", {{"enabled", c.updatesEnabled}, {"channel", c.updateChannel}, {"manifest_url", c.updateManifestUrl}}},
     };
     auto& g = j["graphics"] = {{"preset", c.graphics.preset}, {"msaa", c.graphics.msaa}, {"rt", c.graphics.rt},
@@ -341,6 +342,7 @@ nlohmann::json toJson(const Config& c) {
                                {"time_of_day", c.graphics.timeOfDay}, {"day_length", c.graphics.dayLength}};
     for (auto [key, field] : {std::pair{"shadows", &c.graphics.shadows}, std::pair{"fxaa", &c.graphics.fxaa}, std::pair{"hdr", &c.graphics.hdr}})
         if (*field) g[key] = **field;
+    if (c.fov) j["fov"] = *c.fov; // unset: the preset's default (defaultFov)
     if (c.graphics.originalShaders) g["original_shaders"] = *c.graphics.originalShaders;
     if (c.graphics.rtGi) g["rt_gi"] = *c.graphics.rtGi;
     if (c.graphics.lightShafts) g["light_shafts"] = *c.graphics.lightShafts;

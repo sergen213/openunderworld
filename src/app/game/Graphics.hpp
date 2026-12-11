@@ -21,7 +21,7 @@ struct Display {
     std::string renderer = "auto";
     int width = 1280, height = 720;
     bool fullscreen = false, vsync = true;
-    float fov = 60.0f;
+    std::optional<float> fov; // config::Config::fov: unset = config::defaultFov(preset)
 };
 
 namespace graphics_detail {
@@ -75,7 +75,7 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
     m.renderer = indexOf(kRenderers, d.renderer);
     m.resolutions = resolutionChoices(desktop, {d.width, d.height});
     m.resolution = indexOf(m.resolutions, std::pair(d.width, d.height));
-    m.fullscreen = d.fullscreen, m.vsync = d.vsync, m.fov = fovStep(d.fov);
+    m.fullscreen = d.fullscreen, m.vsync = d.vsync, m.fov = fovStep(d.fov.value_or(config::defaultFov(g.preset)));
     m.preset = indexOf(kPresets, g.preset), m.rt = indexOf(kRt, g.rt), m.rtQuality = indexOf(kRtQuality, g.rtQuality);
     m.rtLights = toTri(g.rtLights), m.rtReflections = toTri(g.rtReflections), m.rtGi = toTri(g.rtGi);
     m.ao = indexOf(kAo, g.ao), m.aoQuality = indexOf(kAoQuality, g.aoQuality);
@@ -91,14 +91,15 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
 }
 
 // Menu values back into the config + display. Keys the menu does not show (brightness, fxaa, hdr) stay; finer launcher
-// values (fov 62.5, sharpness 0.33, day length 30) stay while their slider / choice step is unchanged. Sanitized so
-// config::resolve() accepts it: explicit RT with the original preset -> "auto" (off), frame generation needs FSR.
+// values (fov 62.5, sharpness 0.33, day length 30) stay while their slider / choice step is unchanged, and an unset fov
+// stays unset (following the preset) while its slider is untouched. Sanitized so config::resolve() accepts it: explicit RT
+// with the original preset -> "auto" (off), frame generation needs FSR.
 inline void applyGraphicsMenu(const ui::GraphicsOptions& m, config::GraphicsConfig& g, Display& d) {
     using namespace graphics_detail;
     d.renderer = at(kRenderers, m.renderer);
     if (m.resolution >= 0 && m.resolution < int(m.resolutions.size())) std::tie(d.width, d.height) = m.resolutions[size_t(m.resolution)];
     d.fullscreen = m.fullscreen, d.vsync = m.vsync;
-    if (m.fov != fovStep(d.fov)) d.fov = float(std::clamp(m.fov, 30, 120));
+    if (m.fov != fovStep(d.fov.value_or(config::defaultFov(g.preset)))) d.fov = float(std::clamp(m.fov, 30, 120)); // before the preset
     g.preset = at(kPresets, m.preset);
     g.rt = at(kRt, m.rt);
     if (g.preset == "original" && (g.rt == "shadows" || g.rt == "full")) g.rt = "auto";

@@ -48,7 +48,7 @@ Editing it by hand is safe while the launcher or the game runs. **Save settings*
   "game_dir": "/path/to/Tomb Raider Underworld",
   "drm": "pc-w\\lara.drm",
   "renderer": "auto",
-  "width": 1280, "height": 720, "fullscreen": false, "fov": 60.0, "vsync": true,
+  "width": 1280, "height": 720, "fullscreen": false, "fov": 70.0, "vsync": true,
   "updates": {"enabled": true, "channel": "stable", "manifest_url": "https://github.com/sergen213/openunderworld/releases/latest/download/manifest.json"},
   "graphics": {"preset": "enhanced", "msaa": 0, "rt": "auto", "rt_quality": "medium", "brightness": 1.0},
   "game": {"traversal": "legacy"},
@@ -60,6 +60,7 @@ Loading rules:
 - Unknown keys are ignored (and kept in the file by the launcher and the game), and missing keys keep their defaults.
 - `game.traversal`: `legacy` (default, the hand-written controller) or `chart` (Lara's lara.drm state chart, experimental); anything else is an error.
 - `launcher.game_args`: the launcher's Launch options (a string; only the launcher reads it).
+- `fov`: the play camera's vertical field of view in degrees. Absent = the preset's: `original` 45° (tru.exe's), `enhanced` 60°; it is written only once the player picks one. A saved 60 counts as absent, because configs written by earlier versions always held the old default 60.
 - A bad `renderer` (`auto` | `opengl` | `vulkan`), size, FOV or graphics value is an error.
 
 Defaults (best look out of the box): `renderer` `auto` = Vulkan, falling back to OpenGL with a note on stderr when Vulkan is unavailable; preset `enhanced` = 4x MSAA + sun shadow map + TRU's translated shaders, FXAA and HDR off (the HDR tonemap compresses the original shaders' LDR output); `rt` `auto` = ray-traced sun shadows on Vulkan devices with ray queries (off with the `original` preset); `brightness` 1.0 = neutral (post-pass gamma `out = in^(1/brightness)`, 0.5–2.0). `msaa` 0 and absent `shadows`/`fxaa`/`hdr`/`original_shaders` mean "preset default". The `original` preset is the purist option: no MSAA, no shadow map, no post, no RT.

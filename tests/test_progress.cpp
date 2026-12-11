@@ -1318,6 +1318,47 @@ TEST(TimeOfDay, ConfigUnitsAndLight) {
     EXPECT_LT(sunless.medium[3], 0.05f); // no sun, no moon: no sunlight under water
 }
 
+// Play camera FOV: unset follows the preset (Original = tru.exe's 45, camera DTP 0x14 +0x64; Enhanced 60). Configs
+// written before the preset default always held "fov": 60, so a saved 60 loads as unset; any other saved value is the
+// player's and is kept for both presets. The in-game slider sets it only when moved.
+TEST(Config, FovFollowsPresetUntilChosen) {
+    namespace fs = std::filesystem;
+    const fs::path p = fs::temp_directory_path() / ("ou_fov_" + std::to_string(::getpid()) + "/config.json");
+    fs::create_directories(p.parent_path());
+    const auto effective = [](const config::Config& c) { return c.fov.value_or(config::defaultFov(c.graphics.preset)); };
+    std::ofstream(p) << R"({"fov": 60, "graphics": {"preset": "original"}})"; // a legacy config
+    auto c = config::load(p);
+    EXPECT_FALSE(c.fov);
+    EXPECT_EQ(effective(c), 45.0f);
+    c.graphics.preset = "enhanced";
+    EXPECT_EQ(effective(c), 60.0f);
+    config::save(p, c); // unset is not written
+    EXPECT_FALSE(nlohmann::json::parse(std::ifstream(p)).contains("fov"));
+    for (const char* preset : {"original", "enhanced"}) { // a chosen FOV is kept and round-trips
+        c.graphics.preset = preset, c.fov = 70.0f;
+        config::save(p, c);
+        EXPECT_EQ(config::load(p).fov, std::optional(70.0f)) << preset;
+        EXPECT_EQ(effective(config::load(p)), 70.0f) << preset;
+    }
+    fs::remove_all(p.parent_path());
+
+    // AUDIO/VISUAL > FIELD OF VIEW: shows the effective value; an untouched slider keeps it unset across a preset switch
+    config::GraphicsConfig g;
+    g.preset = "original";
+    app::Display d;
+    auto m = app::graphicsMenu(g, d, {0, 0});
+    EXPECT_EQ(m.fov, 45);
+    m.preset = 0; // enhanced
+    app::applyGraphicsMenu(m, g, d);
+    EXPECT_EQ(g.preset, "enhanced");
+    EXPECT_FALSE(d.fov);
+    EXPECT_EQ(app::graphicsMenu(g, d, {0, 0}).fov, 60);
+    m = app::graphicsMenu(g, d, {0, 0});
+    m.fov = 75; // moved: the player's from now on
+    app::applyGraphicsMenu(m, g, d);
+    EXPECT_EQ(d.fov, std::optional(75.0f));
+}
+
 // The l1 sea is two stacked water boxes in separate units (l1_seatop z -7177..1400, l1_seafloor -48412..-6295; values
 // from the units as loaded): diving from the surface to the bed the eye stays under water (tru.exe 0x5EA200 Water_GetCameraDepthUnderSurface compares the
 // camera with Lara's water surface only) and the medium's surface stays the sea's, so its depth, exposure and shaft
