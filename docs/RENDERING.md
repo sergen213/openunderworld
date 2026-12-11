@@ -327,9 +327,12 @@ much darker than the generic lambert; the 060_med_natla cutscene keeps Lara/acto
   rising to 99/255 (the unit set itself, 790k..1.1M, is invisible). Ours: `fx::FogSum` → `render::Fog`
   (`FrameOptions::fog`), used by `original::fillFrame`; both backends rewrite the LUT when the curve changes (GL the row,
   Vulkan the image staged after `upload()`'s). Test `FxReal.UnitFilterFogMatchesOriginal` (the Wine-read registers).
-- **ColorDOF** [O]: 0x516E70 accumulates only with device manager +0x182 = the `EnableDepthOfField` display setting
-  (registry, missing = off; off in the Wine reference) and +0x181. The unit filters' ColorDOF (distance blur) is dropped;
-  effect filters keep theirs [I: tru.exe gates them too].
+- **ColorDOF** [O]: 0x516E70 accumulates any queued resource's ColorDOF block only with device manager +0x182 = the
+  `EnableDepthOfField` display setting and +0x181 = `EnableFullscreenEffects` (registry `Graphics\EnableDepthOfField`,
+  missing = off (0x51CAA0, 0x51E120); setup dialog checkbox 0x40A, enabled only with Enable Fullscreen Effects and adapter
+  caps +0x650 bit 3 (0x51EBF0); no in-game option). Off in the Wine reference; Wine with it on blurs the Natla room (door
+  region gradient 2.29 -> 2.08). So the unit's own, deep / surface water, effect filters and the stream grades draw no
+  ColorDOF: `fx::System::colorDofEnabled` (false). Enhanced's cutscene depth of field (`direct` span) is ours and not gated.
 - **Finish / bloom** [O]: with `EnableFullscreenEffects` (device +0xFDD4 object byte 0) the unit filter's Finish block
   draws (junglehub: blur 4, amount 0.2); ours through the existing post-pass filter (`--fx on`).
 - **Brightness** [O]: 0x5222D0 sets a D3D gamma ramp `(k/255)^(1 − 8(b − 0.05))`, b = registry `Brightness` / 1000 in
@@ -951,7 +954,8 @@ without the pass but stays blue with it, alpha 0.56 at Lara):
 - Screen filters [O]: render settings `+0x84` deep / `+0x88` surface filter DTPs, `+0x90` / `+0x8C` fade ranges below /
   above (0x5C78A0): w = 1 − min(|camera z − surface|, range) / range; below: surface × w + deep × (1 − w); above:
   surface × w. Summed into the running filters (`fx::System::screenFilter` `extra`): l1's deep filter 5292 is a ColorDOF
-  blur (alpha 0.89, DOF) + bloom, the surface filter 5557 a blur + feedback.
+  blur (alpha 0.89, DOF; drawn only with `EnableDepthOfField`, "ColorDOF" above, so not by default) + bloom, the surface
+  filter 5557 a blur + feedback.
 - Enter / leave lists [O]: render settings `+0x68` / `+0x6C` event lists (l1 / l7: 4455 = GenericFXObject 845's
   motes and soft blobs, 835) run on Lara when the camera goes under / comes out (0x5C7CA0 → 0x535EB0); leaving stops
   the enter list's effects (player prims 0x402, 0x52F4D0). `fx::parseEffectList`, `Library::effectList`; the effects

@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: screen effects no longer blur the distance unless depth of field is on. The original draws that blur only with its hidden Enable Depth of Field setting, which is off by default; ours drew it for water (under the surface), torches and fires, glare and light rays, and Lara's cutscene grades. The cutscene depth of field option is unchanged.
 - Fixed: scenes whose screen grade carries a feedback block (the yeti cutscene in Jan Mayen) were smeared over the whole frame. The block's two strengths were read the wrong way round; the frame is sharp again, as in the original.
 - Fixed: rooms whose screen glow has no colour curves (the Natla room and the engine hall on the ship, the sea top, the Mexico ball court and trail tube) were too bright in play and cutscenes: the Natla room by about half again, the others by up to a tenth. The glow now uses the original's own drawing for that case; the Natla room's walls measure 29.5 against the original's 29.2 at the same camera (ours was 43.5).
 - Fixed: the cutscene that opens the Jan Mayen Island chapter (Lara on the motorbike) plays on the open snow plain in the blizzard, as in the original. Ours placed it in the ice cliffs of the next area, with no snowfall and a dark slab under the jumping bike.
