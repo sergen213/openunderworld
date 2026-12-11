@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: when play starts in the Helheim hall after Lara is saved, a giant yeti and a viking stood in a T-pose around Lara. They were the far-away enemies of the next halls, drawn at the level's origin before they had ever been posed. Enemies are now posed once before they are drawn; the hall is empty around Lara, as in the original.
 - Fixed: screen effects no longer blur the distance unless depth of field is on. The original draws that blur only with its hidden Enable Depth of Field setting, which is off by default; ours drew it for water (under the surface), torches and fires, glare and light rays, and Lara's cutscene grades. The cutscene depth of field option is unchanged.
 - Fixed: objects placed in a level now stand in the pose their first animation gives them, as in the original, instead of the model's raw T-pose. A T-posed woman stood behind the fighters in the Helheim cutscene where Lara is saved (and next to Lara where play starts in that area); in the original she stands far out of view.
 - Fixed: in cutscenes that do not animate Lara herself (the thralls cutscene in Helheim), Lara is now drawn where she stood when the cutscene started, in her play pose, as in the original. She was missing from them.

@@ -934,6 +934,22 @@ a = n.asarray(Image.open(sys.argv[1]).convert("L"), float); wall, ceil = a[62:82
 print("natla room walls %.1f ceiling %.1f (Wine 29.2 / 37.4)" % (wall, ceil)); sys.exit(not (25 <= wall <= 35 and 32 <= ceil <= 44))' "$out/play.ppm"
     r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_natla_bloom PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # l7_yggdrasil in play: the thralls far down the next hall (viking / yeti, ~14000 units away) are outside the view cone, so
+  # EnemyMeshes never posed them and their composed bind-pose meshes stood T-posed at the world origin, around Lara at the spawn
+  # (up to 0.72). Wine (goto l7_yggdrasil, tru.exe camera 1264 behind Lara): the hall and its waterfall behind her, no figure.
+  # The upper middle of the frame (hall back wall) is blue there: mean blue ~155 of 255 at 1280 x 720; ~59 with the figures.
+  # 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).
+  add_test(NAME game_far_enemies_posed COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d)
+    "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --rt off --upscaler off --frame-generation off --render-hz 30 \
+      --no-audio --no-overlay --no-vsync --width 320 --height 180 --level 'pc-w\l7_yggdrasil.drm' --no-movies --frames 30 \
+      --screenshot "$out/play.ppm" > "$out/play.log" 2>&1 && [ -f "$out/play.ppm" ] || { tail -n 10 "$out/play.log"; rm -rf "$out"; exit 1; }
+    python3 -c 'import sys, numpy as n; from PIL import Image
+b = n.asarray(Image.open(sys.argv[1]).convert("RGB"), float)[18:81, 112:208, 2].mean()
+print("l7_yggdrasil spawn: hall back wall mean blue %.1f (no figure ~155, T-posed thralls ~59)" % b); sys.exit(not b >= 100)' "$out/play.ppm"
+    r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_far_enemies_posed PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # 245_val_yeti frame 112 is sharp in tru.exe (Wine: mean horizontal gradient 3.14 at 640 x 360). Its grade filter (Lara's stream
   # filter, the unit's own resource) has a feedback block amount 0 / keep 1, which ours read swapped (keep 0, amount 1: the frame
   # replaced by its half-size copy, a smear: gradient 0.23 up to 0.71). Ours now 3.35 (OpenGL 3.39). 77 = skipped (no OU_GAME_DIR, display or numpy / Pillow).

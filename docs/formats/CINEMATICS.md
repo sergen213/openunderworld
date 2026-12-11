@@ -1238,6 +1238,21 @@ CineCharacters23, 2026-12-10.
   cinematic objects, drawn by their own posers once born); the 183 others include fish_medsea, ca_ei_flame_trap, sharks, the ambient birds (posed by their uber sections),
   natla_end, ar_ani_* / ca_ani_* props and switches (their rest clip still wins).
 
+### Play: far enemies T-posed at the world origin (l7_yggdrasil start)
+
+CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the l7_yggdrasil spawn; a play draw fault, not a stream one.
+- [O Wine] `goto l7_yggdrasil`: Lara alone in the hall, tru.exe camera (36.3 5871.2 -193.8) looking at her (35.3 4607.0 -199.1),
+  1264 units back; no figure near her (`loaded.png`).
+- [O ours, e1b5abbf] a giant yeti thrall and a viking thrall in T-pose, arms out, stood around Lara's spawn (the unit origin). Hiding
+  meshes by source pinned them to `yeti_thrall.drm` / `viking_thrall.drm` appended by EnemyMeshes (not intro meshes: hiding every
+  intro uid, Amelia 8790 included, changed no pixel). The enemies are the thralls of l7_yggdrasil_hall01 / l7_helheim03, ~14000
+  units away. EnemyMeshes' view-cone skip ("keep their last uploaded pose") also skipped entries never posed since the scene was
+  composed, and composed enemy meshes sit in their bind pose at the world origin.
+- Now an entry is skinned at least once after every scene composition (`EnemyMeshes::posedSinceCompose`); the cone skip applies only
+  after that. Spawn frame vs Wine: no figure, hall and waterfall behind Lara. Test `game_far_enemies_posed` (hall back wall mean
+  blue 155 now, 59 with the figures; 320 x 180 gate >= 100).
+- [U] Ours frames the spawn from further back than tru.exe's 1264 (play camera, not this fix).
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)
