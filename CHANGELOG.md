@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-11
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 - Fixed: the explosion in the ship cutscene where Lara is shot at (and the other big fireball explosions: the barrel blast on the sinking ship, the explosion in Baldr's tomb) drew at half brightness and half see-through, so the smoke and dust in front of them turned the fire grey. Their material ignores the particle colour in the original; they now draw their fire texture as it is.
 - Fixed: overlapping particle effects now draw in the original's order. The original draws each effect's particles together, in the order the effects started, back to front within an effect (effects marked as shared sort with each other by distance); ours sorted every particle by distance alone.
 - Fixed: sparks and other plain effect sprites whose colour is more than half opaque (the sparks over the fires on the sinking ship, gun smoke, fire smoke) drew their soft edges too faint. The original doubles the sprite's opacity together with its colour, as it does for brightness; ours now does too.
