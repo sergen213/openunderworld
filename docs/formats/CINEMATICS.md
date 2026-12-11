@@ -1145,6 +1145,21 @@ particles, bone mode 2, damping 0.1, 9 shapes; front strands 123– and 138–, 
   chain bones, also wine_cloth_001_pro_corridor.json: 440 game frames, no reset records): worst bone median 0.03 in 270, 0.30 in 001
   (her play hair, `anim::HairSim` with `game::laraHair()`: 7.0 and 13.0); after the resets 1.47 (play hair 31.2).
 
+### Characters: Lara in a stream without her track
+
+CineCharacters23, 2026-12-10.
+- [O Wine] A stream whose instance list has no player instance (intro -1; of the 53 retail streams only 049_med_kraken_death and 330_hel_thralls, actors.tsv) does not take Lara over: the
+  game loop keeps posing the player instance in its play animation where play left her, and she is drawn with the stream's actors.
+  Wine 330_hel_thralls after `wmem goto l7_yggdrasil_end` (player at -26744.7 2546.4 11479.5): she stands in front of the thrall at
+  frames 159 / 1115 and in the doorway at 796, each at that spot projected through the exe's camera of the frame (796: predicted
+  screen 0.433 / 0.34, seen 0.43 / 0.34).
+- Ours (playCinematic): with no intro -1 actor, Lara's meshes take the world's pose each update (World::pose / interpolated at the
+  fraction of the next 60 Hz tick tickWorld runs, as play's LaraMeshes::pose), with her per-bone wetness, and her weapons ride
+  those bones at their play mounts (the slots the cinematic hides stay hidden). Before, her meshes were never posed without a
+  track, so she was missing. Ours spawned at Wine's spot (`--spawn -28256.6,-74.5,7373.8,0`: Wine's world minus the stream
+  origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
+  Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
+
 ### Frame captures of any stream (CineWineRef23)
 
 CineWineRef23, 2026-12-10. `tools/wine-ref/sessions/cine_frames.sh STREAM F,F,...` (`py/cine_frames.py`, tools/wine-ref/README.md)

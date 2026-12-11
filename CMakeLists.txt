@@ -862,6 +862,29 @@ if(OU_BUILD_TESTS)
       echo "$log" | grep -F "scene: Lara ${case#*:}" || { echo "${case%%:*}: no 'Lara ${case#*:}'"; echo "$log" | grep 'Lara carries'; exit 1; }
     done]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
+  # A stream without a Lara track (330_hel_thralls) leaves Lara to the game loop: tru.exe draws her in her play pose where play left her
+  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8]. Frame 159 with
+  # her there shows her right of the thrall; with the unit's own spawn (out of that spot) it does not. Up to 0.71 her meshes were never posed
+  # without a track, so both runs drew the same (no Lara).
+  add_test(NAME game_cine_lara_without_track COMMAND sh -c [=[
+    [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
+    out=$(mktemp -d); game=$0
+    set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180 \
+      --cine 330_hel_thralls --frames 162 --cine-frames 159
+    "$game" "$@" --spawn -28256.6,-74.5,7373.8,0 --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 &&
+      "$game" "$@" --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
+      { tail -n 10 "$out/at.log" "$out/away.log"; rm -rf "$out"; exit 1; }
+    python3 - "$out/at-159.ppm" "$out/away-159.ppm" <<'PY'; r=$?; rm -rf "$out"; exit $r
+import sys
+import numpy as np
+from PIL import Image
+at, away = (np.asarray(Image.open(p).convert('RGB'), float)[81:171, 253:285] for p in sys.argv[1:3]) # where Wine shows her
+d = np.abs(at - away).mean()
+print(f"330 frame 159, Lara's box: mean abs difference with / without her there {d:.2f}")
+sys.exit(0 if d >= 8 else 1)
+PY
+  ]=] $<TARGET_FILE:ou-game>)
+  set_tests_properties(game_cine_lara_without_track PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # Play / cutscene drift guard: 080_tha_yacht frame 100 (cliffs, no actor in view) against a play frame of l2_cliffclimb at the exact stream
   # camera (Lara spawned out of view), both at the same frame clock (play frame 100 at 30 Hz = the cutscene's 3.33 s: foliage sways alike).
   # Any per-frame render input that one path sets and the other forgets shows here. The cutscene runs its stream's effect events (CINEMATICS.md

@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: in cutscenes that do not animate Lara herself (the thralls cutscene in Helheim), Lara is now drawn where she stood when the cutscene started, in her play pose, as in the original. She was missing from them.
 - Fixed: rooms whose screen glow has no colour curves (the Natla room and the engine hall on the ship, the sea top, the Mexico ball court and trail tube) were too bright in play and cutscenes: the Natla room by about half again, the others by up to a tenth. The glow now uses the original's own drawing for that case; the Natla room's walls measure 29.5 against the original's 29.2 at the same camera (ours was 43.5).
 - Fixed: the cutscene that opens the Jan Mayen Island chapter (Lara on the motorbike) plays on the open snow plain in the blizzard, as in the original. Ours placed it in the ice cliffs of the next area, with no snowfall and a dark slab under the jumping bike.
 - Fixed: screen effects that draw a picture over the whole screen now show, as in the original: the camcorder viewfinder (REC / battery icons, scan lines and colour fringes) and the warm colour grade of cutscenes and of adrenaline mode. The grade was drawn as a flat added colour before, and the viewfinder not at all.
