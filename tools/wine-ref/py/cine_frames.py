@@ -252,22 +252,31 @@ def cstring(addr, n=96):
 def play(unit_id, stream):
     tracker = b''.join(cc.read(STREAM_TRACKER + o, min(0x1000, STREAM_ENTRIES * STREAM_ENTRY_BYTES - o))
                        for o in range(0, STREAM_ENTRIES * STREAM_ENTRY_BYTES, 0x1000))
-    level = 0
+    def table_of(lvl):
+        data = u32(lvl + 0x70)
+        count, table = u32(data + 0x1DC), u32(data + 0x288)
+        return [cstring(u32(table + 4 * i)) for i in range(count)]
+    loaded = []
     for e in range(STREAM_ENTRIES):
         uid, state, lvl = struct.unpack_from('<IBxxxI', tracker, e * STREAM_ENTRY_BYTES)
-        if uid == unit_id and state == 2:
-            level = lvl
-    if not level:
+        if state == 2 and lvl:
+            loaded.append((uid, lvl))
+    if not any(uid == unit_id for uid, _ in loaded):
         sys.exit('unit %d is not loaded' % unit_id)
-    data = u32(level + 0x70)
-    count, table = u32(data + 0x1DC), u32(data + 0x288)
-    names = [cstring(u32(table + 4 * i)) for i in range(count)]
-    print('unit %d level %08x cinematics %s' % (unit_id, level, names))
-    hits = [i for i, n in enumerate(names) if n.replace('\\', '/').lower().rsplit('/', 1)[-1] == stream.lower()]
+    # the stream's own unit first; else any loaded unit whose table names it (310_hel_saved: in l7_yggdrasil_hall01/02's
+    # tables, its marker in l7_yggdrasil)
+    for uid, lvl in sorted(loaded, key=lambda t: t[0] != unit_id):
+        names = table_of(lvl)
+        hits = [i for i, n in enumerate(names) if n.replace('\\', '/').lower().rsplit('/', 1)[-1] == stream.lower()]
+        if uid == unit_id or len(hits) == 1:
+            print('unit %d level %08x cinematics %s' % (uid, lvl, names))
+        if len(hits) == 1 or (uid == unit_id and os.environ.get('CINE_INDEX')):
+            unit_id = uid
+            break
     if os.environ.get('CINE_INDEX'):  # l2_maproom: index 1 (100_tha_thor in the table) plays 095_tha_powerup [O run]
         hits = [int(os.environ['CINE_INDEX'])]
     if len(hits) != 1:
-        sys.exit('stream %s not (uniquely) in the unit table' % stream)
+        sys.exit('stream %s not (uniquely) in a loaded unit table' % stream)
     _, ctrl, _ = cave()
     cc.write(ctrl + C_MEMBER, struct.pack('<III', hits[0], 0, unit_id))
     w32(ctrl + C_PENDING, 1)

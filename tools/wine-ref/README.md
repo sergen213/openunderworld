@@ -154,7 +154,10 @@ another unit than the inventory's, but the stream is then usually not anchored: 
 in the marker's unit (0x457100), and `serve` writes `anchor-<handler>.json` (player unit, marker units, applied origin)
 at each stream's start — a capture with `"anchored": false` plays at raw coordinates and is not a valid reference.
 `CINE_INDEX=<n>` overrides the stream's index in the unit's table, `SERVE_KEEP=1` keeps serving after a stream ends,
-`PLAYDELAY=<s>` waits before the play, `O=<dir>` sets the output directory.
+`PLAYDELAY=<s>` waits before the play, `O=<dir>` sets the output directory. `PREPLAY=<stream>[,...]` plays other streams
+of the unit first and lets each end: some units play their first stream not played yet whatever the index (l2_maproom:
+100_tha_thor needs `PREPLAY=095_tha_powerup`), and 340_hel_endgame needs `PREPLAY=320_hel_boss` (else 320 stops it).
+tru.exe's 186_mex_calendar_mirror stream scales the camera axes by 25: compare camera directions normalised.
 One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM` unless `O` is set.
 Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
 and `tools/cine-compare.py pair`.

@@ -137,3 +137,9 @@ Framing matches on every frame (camera <= 4.5e-7, scale 1.000), so these are con
 | 11 | 060 f600: ours draws an empty dark frame | 060 | scene / clip for that shot |
 
 Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pictures: `../openunderworld-work/CineWineRef23-scratch/refs/`.
+
+All 53 streams (2026-12-11, `CineWineRef23-scratch/refs/index.md`, per-stream status table): 37 valid, 9 partial (early frames
+only: the Wine picture goes black ~33-48 s after a harness play; 242 opens black; 300 / 340 miss a frame), 6 BLOCKED (052; 092,
+190, 210, 240 end at once in their own unit [U]; 105 unreachable after 100's level load), 060 INVALID (unanchored). New
+leads from the last batch: waterfalls / water streams missing in 198; sun shafts and haze missing in 100 / 195; laptop video
+dark in 110; ours draws the camcorder overlay in 186 f375 where the original does not; an extra dark post in 185 f125.
