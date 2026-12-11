@@ -6,6 +6,13 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-11
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Changed: with ray tracing on, small props now cast shadows everywhere, from the sun and from lamps, torches and cutscene lights. The original game leaves most small props out of its shadows (the steering wheel, throttle levers and instrument hood on the yacht's upper deck, clutter on shelves), so they looked flat. Large parts that the original lets light pass through (hulls, walls, roofs) still do, so characters in cutscenes stay lit as before. `OU_RT_DETAIL=0` in the environment turns this off.
+- Fixed: with ray tracing on, triangle-shaped patches of light and shadow on characters in close-ups (Lara's sleeve, shoulder and chest, the corner of her eye, her neck at the collar, under her nose in the first Mediterranean yacht cutscene). The cost: a character's own shadows closer than about 10 cm to the surface that casts them (under the nose, a collar on the neck) are no longer drawn.
+
 ## [0.72.0] - 2026-12-11
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
