@@ -59,8 +59,9 @@ struct WaterBlock {
     // all 0 except feedback keep / zoom 1.
     glm::vec4 filter[9];
     glm::uvec4 filterLut[ScreenFilter::kLutRows * 64]; // ScreenFilter::lut, 4 RGBA8 texels per element
-    glm::vec4 waterPass[3]; // FrameOptions::underwater: [0] surface rgb + alpha at the eye, [1] deep rgb + distance,
-                            // [2] x strength (0 = off), y light-ray weight (Underwater::rayWeight); both water qualities
+    glm::vec4 waterPass[4]; // FrameOptions::underwater: [0] surface rgb + alpha at the eye, [1] deep rgb + distance,
+                            // [2] x strength (0 = off), y light-ray weight (Underwater::rayWeight); both water qualities,
+                            // [3] far colour rgb + range (Underwater::passFar; w 0 = off)
     glm::uvec4 rays[157];   // Underwater::rays, 4 texels per uint (ouRays)
     glm::mat4 seaWaves;     // render::waterWaves at the camera: tru.exe's sea waves c60-c63 (zero = no sea; caustics)
     // Enhanced water colour (FrameOptions::waterColor, render::waterOptics; all 0 = the unit's own colours): [0] rgb
@@ -73,7 +74,7 @@ struct WaterBlock {
     glm::vec4 ocean[2];
     glm::vec4 medium; // Underwater::light: the under-water medium's sky light rgb, sun w (1 = its daylight)
 };
-static_assert(sizeof(WaterBlock) == 2 * 64 + 9 * 16 + 28 * 16 + 9 * 16 + ScreenFilter::kLutRows * 1024 + 3 * 16 + 157 * 16 + 64 + 3 * 16 + 2 * 16 + 16);
+static_assert(sizeof(WaterBlock) == 2 * 64 + 9 * 16 + 28 * 16 + 9 * 16 + ScreenFilter::kLutRows * 1024 + 4 * 16 + 157 * 16 + 64 + 3 * 16 + 2 * 16 + 16);
 inline constexpr int kWaterDebugViews = 7; // 0 off, 1 normals, 2 water depth, 3 reflection hits, 4 sun glint, 5 fresnel, 6 wave field
 
 // Enhanced water colour (docs/RENDERING.md "Water colour"). NeuralSpecOcean's bio-optical palettes (MIT, Sheng Choi;

@@ -1966,6 +1966,7 @@ struct EffectsView {
         system.cameraUnderwater = under; // particle defs' water side (fx::ParticleDef::water): bubbles only under water
         if (uw.own && ownWeight > 0) waterFilters.push_back({uw.own.get(), ownWeight});
         std::copy(&uw.env.waterPass[0][0], &uw.env.waterPass[0][0] + 8, &underwater.pass[0][0]);
+        std::copy(uw.env.waterPassFar, uw.env.waterPassFar + 4, underwater.passFar);
         // The fog set (0x5C1F50 Unit_GetFogSet: under water the water set), replaced by the filters' fog blocks as far as their
         // weights go (finishFog).
         fogValid = look.valid;
@@ -1981,6 +1982,7 @@ struct EffectsView {
         if (todActive) {
             for (auto& p : underwater.pass)
                 for (int k = 0; k < 3; ++k) p[k] *= tod.fog[k];
+            for (int k = 0; k < 3; ++k) underwater.passFar[k] *= tod.fog[k];
             std::copy(tod.medium, tod.medium + 4, underwater.light);
         }
         unitFog = {}, effectFog = {};

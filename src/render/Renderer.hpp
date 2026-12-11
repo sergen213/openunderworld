@@ -224,6 +224,7 @@ struct UnitClip { uint32_t firstMesh = 0, meshCount = 0; float rect[4] = {-1, -1
 struct Underwater {
     float strength = 0;    // full-screen pass alpha scale: 1 below the surface, 1 - height / 600 above; 0 = no pass
     float pass[2][4] = {}; // scene::Environment::waterPass (surface rgb + alpha at the eye, deep rgb + full-fog distance)
+    float passFar[4] = {}; // scene::Environment::waterPassFar (far colour rgb, range; w 0 = off)
     bool fog = false;      // below the surface: this fog replaces the unit fog (TRU's shaders, water, atmosphere)
     float fogColor[3] = {}, fogNear = 0, fogFar = 0;
     // Enhanced water's under-water medium light (shaders/uw_medium.glsl; the time of day, render/TimeOfDay.hpp): rgb x

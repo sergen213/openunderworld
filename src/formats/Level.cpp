@@ -622,6 +622,11 @@ Unit parseUnit(const cdc::Drm& d) {
             const auto m = decodeMaterial(d.sections[mi]);
             if (m.psParams.size() < 8) continue;
             for (int i = 0; i < 8; ++i) u.environment.waterPass[i / 4][i % 4] = m.psParams[size_t(i)];
+            if (rv.at<uint8_t>(r + 0xDC) && rv.at<float>(r + 0xE4) > 0) {
+                const uint32_t argb = rv.at<uint32_t>(r + 0xE0);
+                for (int c = 0; c < 3; ++c) u.environment.waterPassFar[c] = float((argb >> (16 - 8 * c)) & 0xFF) / 255.0f;
+                u.environment.waterPassFar[3] = rv.at<float>(r + 0xE4);
+            }
             auto& wr = u.environment.waterRays;
             const auto marker = [&](uint32_t at, float* out, int cnt) { // position (cnt 3) or z (cnt 1)
                 const auto idx = rv.at<int32_t>(at);
