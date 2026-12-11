@@ -1282,8 +1282,10 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   the goto, and a stream already playing when the unit is in is not started again. l1_cineseatop's script plays 030_med_yacht
   at load (cameras equal our 030 to 1e-7) and then moves on to l1_seatop; `LOADPLAY=wait` / `replace` play the requested stream
   after / over it, but 052_med_shipapproach still showed only sea fog (no actors, no yacht; tutorial "Press Control to dive" and
-  camcorder overlays) [U]: no 052 reference. 060_med_natla started in l1_ship_natla_room ends after 2 frames [U]; with
-  `GOTO=l1_ship_engine_hall` (its actors' unit) it plays through. Twice the goto stayed pending (gameTracker flags bit 0 set,
+  camcorder overlays) [U]: no 052 reference. 060_med_natla, 210_mex_belt and 240_val_gate started in their own unit
+  (l1_ship_natla_room, l4_pool, l5_valgrind; anchored) stop after 2–17 decoded frames, also 60 s after the load (`PLAYDELAY=60`)
+  [U why; other streams of the same units, e.g. 235_val_shaft, play through]: no reference. A `GOTO` to another unit lets 060 play
+  through but unanchored (below), so those pictures are not valid. Twice the goto stayed pending (gameTracker flags bit 0 set,
   nothing loaded: l1_cineseatop, l4_ballcourt; a second session loaded) [U why]; the session then stops with exit 3.
 - Outfit [O run]: a `goto` keeps the prologue's sweater (game state `*0xC59264 +0x20C` override, 10); `unit-outfit` clears it before
   the goto and 0x5DE2B0 LEVEL_SelectPlayerOutfit dresses her in the unit's own outfit (l2_cliffclimb: the same top as ours).
@@ -1300,6 +1302,18 @@ plays any stream in tru.exe under Wine and stops on the listed frames; output `f
   [O: 080 frame 100 held frame 0's picture, frames 450 / 557 / 676 held frame 302's; 030 frame 1107 differed from the compositor's],
   since Xwayland need not copy a presented buffer into the window's pixmap. Now and then the compositor grab was all black
   (220 frame 717, 060 frame 403; a second session showed the picture) [U]: serve grabs again up to 3 times.
+- Anchoring [O static + run]: 0x457100 DecodeFrames applies a marker's origin (handler `+0x80`) only when the marker's unit id
+  (handler `+0x3C` list of 12-byte {unit id, intro id, channel base}, `+0x38` count; compare at 0x457671) equals the player's
+  (`*0xE7F094` +0xE0); otherwise the stream plays at raw coordinates and the capture is not valid (060 from l1_ship_engine_hall:
+  identity origin). Every stream's marker unit is its header unit; 230_val_intro has two (unit 74 and l5_startsnow 21).
+  `serve` writes `anchor-<handler>.json` (player unit, marker units, applied origin) at each stream's start. 230 shows why it
+  matters: played by l5_startsnow's script at load it anchors to unit 21; played again after that script has moved on to
+  l5_valgrind_tunnel (`LOADPLAY=wait`) it takes another origin [O] (unit 74 [I]), and 3 of 4 frames are black.
+- After a goto, a unit can sit in tru.exe's world turned about the vertical [O run: l5_startsnow 0.828°, positions and cameras
+  alike, framing in the image unchanged, 0–2 px]: compare cameras with that yaw taken out.
+- Options: `CINE_INDEX=<n>` overrides the table index (l2_maproom: index 1 and 2 both play 095_tha_powerup [O], so no
+  100_tha_thor reference); `SERVE_KEEP=1` keeps serving after a stream ends (a unit that chains streams); `PLAYDELAY=<s>` waits
+  before the play.
 
 Projection [O run, 001_pro_corridor and 080_tha_yacht, 1280×720]. tru.exe builds the scene projection in 0x513BE0
 cdc::PCScene::PCScene with 0x5129D0 Matrix_PerspectiveFovLH(fovY, aspect, near, far) [O disassembly: m00 = 1 / (tan(fovY / 2) ·

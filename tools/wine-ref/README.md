@@ -150,8 +150,19 @@ Xwayland window grab `shot.sh` can return an older frame (kept as `frame_F.x.png
 stream at load (l2_cliffclimb, l1_seatop, l6_ship_exterior) is served from before the goto and not started again; a
 goto that stays pending (seen for l1_cineseatop and l4_ballcourt) ends the session with exit 3: run it again.
 `LOADPLAY=wait|replace` plays the stream after / over another one the unit plays at load; `GOTO=<unit>` jumps to
-another unit than the inventory's (060_med_natla needs `GOTO=l1_ship_engine_hall`).
-One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM`.
+another unit than the inventory's, but the stream is then usually not anchored: tru.exe applies the marker origin only
+in the marker's unit (0x457100), and `serve` writes `anchor-<handler>.json` (player unit, marker units, applied origin)
+at each stream's start — a capture with `"anchored": false` plays at raw coordinates and is not a valid reference.
+`CINE_INDEX=<n>` overrides the stream's index in the unit's table, `SERVE_KEEP=1` keeps serving after a stream ends,
+`PLAYDELAY=<s>` waits before the play, `O=<dir>` sets the output directory. `PREPLAY=<stream>[,...]` plays other streams
+of the unit first and lets each end: some units play their first stream not played yet whatever the index (l2_maproom:
+100_tha_thor needs `PREPLAY=095_tha_powerup`), and 340_hel_endgame needs `PREPLAY=320_hel_boss` (else 320 stops it).
+tru.exe's 186_mex_calendar_mirror stream scales the camera axes by 25: compare camera directions normalised.
+**Effects and overlays: use `STEP=0`.** In step mode the stream's effect event records (screen filters such as the camcorder
+viewfinder, particles, fades, removals) run on the audio clock, which runs ahead of the camera (CineOverlay23: 186's frame-411
+removal had already run at camera frame 375), so any record after frame 0 can fire at the wrong camera frame. Step-mode frames
+are exact for cameras, poses and static lighting only; take every effect / overlay reference with `STEP=0` (normal playback).
+One session takes 3..5 min plus 1 s per frame; output in `$OU_WREF_DIR/frames/STREAM` unless `O` is set.
 Compare with ours: `ou-game --cine STREAM --render-hz 30 --cine-frames F,... --screenshot out.ppm --width 1280 --height 720`
 and `tools/cine-compare.py pair`.
 
