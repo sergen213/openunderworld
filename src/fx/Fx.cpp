@@ -1375,6 +1375,7 @@ void System::build(const render::Camera& camera, float aspect, std::vector<rende
     FILE* dump = nullptr;
     if (dumpSpec && ++builds == std::strtol(dumpSpec, nullptr, 10))
         if (const char* c = std::strchr(dumpSpec, ':')) dump = std::fopen(c + 1, "w");
+    if (!spriteDumpPath.empty()) dump = std::fopen(spriteDumpPath.c_str(), "w"), spriteDumpPath.clear();
     for (const auto& p : particles_) {
         const ParticleDef& d = *p.def;
         const float depth = glm::dot(p.pos - camera.position, fwd);

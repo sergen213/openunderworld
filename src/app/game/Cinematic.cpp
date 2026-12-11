@@ -291,6 +291,15 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
     size_t monitorOwner = SIZE_MAX;
     bool monitorMirrored = false; // its camera record is left-handed (cine::recordMirrorsPicture)
     std::string loggedCarried = "-"; // the weapons Lara carries the scene log last named
+    // The stream's effect records (run below as the frames play), read before the actors: an actor they target keeps its skeleton.
+    std::optional<cdc::Drm> streamDrm;
+    fx::StreamEvents streamFx;
+    std::set<int32_t> streamEffectTargets;
+    if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
+        streamDrm = cdc::parseDrm(std::move(*bytes)), streamFx = fx::parseStreamEvents(*streamDrm);
+        for (size_t k = 0; k < streamFx.events.size(); ++k)
+            if (streamFx.events[k].effect()) streamEffectTargets.insert(streamFx.targets[k]);
+    }
     for (const auto& inst : h.instances) {
         if (inst.intro == -1) {
             actors.push_back({.inst = &inst, .skeleton = &v.world.anims().skeleton, .meshes = v.laraMeshes});
@@ -325,7 +334,10 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     size_t(in->monitor->cameraRecord) < u.cameraRecords.size())
                     monitorCamera = recordCamera(u.cameraRecords[size_t(in->monitor->cameraRecord)], off, in->monitor->fieldOfViewDegrees),
                     monitorMirrored = cine::recordMirrorsPicture(u.cameraRecords[size_t(in->monitor->cameraRecord)]), monitorOwner = actors.size();
-        if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx))) {
+        // An effect proxy (co_hell_thrall in 330_hel_thralls) whose effects only start from the stream's records still has its bones posed:
+        // they carry those effects (0x454BD0 CinematicHandlerImpl::PoseInstance poses every stream instance). Up to 0.72 it was dropped
+        // here and its smoke burned at the intro, in front of 330's camera.
+        if (s.meshes.empty() && !rig && (s.skeletons.empty() || (inst.lights.empty() && !fx && !streamEffectTargets.contains(inst.intro)))) {
             std::fprintf(stderr, "ou-game: cinematic %s: intro %d (%s) has no model\n", name.c_str(), inst.intro, obj->second.c_str());
             continue;
         }
@@ -427,15 +439,13 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         int32_t owner = 0;
         int actor = -1; // into `actors`: posed by the stream
     };
-    fx::StreamEvents streamFx;
     std::map<int32_t, StreamFxTarget> streamTargets;
     std::vector<const fx::PointSet*> streamLists; // per event: command 0x32's list (0x535EB0 Fx_StartEventSequence)
     std::vector<std::vector<glm::mat4>> actorBones(actors.size()); // this frame's, for the actors records target
     std::vector<char> streamFxActor(actors.size()); // records target it
     std::set<int32_t> loggedFxTargets;               // scene log: where each target's effect events first ran
-    if (auto bytes = v.bigfile.read("pc-w\\cinstream\\" + name + ".drm")) {
-        const cdc::Drm drm = cdc::parseDrm(std::move(*bytes));
-        streamFx = fx::parseStreamEvents(drm);
+    if (streamDrm) {
+        const cdc::Drm& drm = *streamDrm;
         streamLists.resize(streamFx.events.size());
         for (size_t k = 0; k < streamFx.events.size(); ++k) {
             const auto& e = streamFx.events[k];
@@ -921,9 +931,12 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                     char* end = nullptr;
                     const long f = std::strtol(p, &end, 10);
                     if (end == p) break;
-                    if (f == player.frame())
+                    if (f == player.frame()) {
                         std::fprintf(stderr, "ou-game: cinematic %s fx stats frame %ld camera %.0f,%.0f,%.0f\n%s", name.c_str(), f, pose.position.x,
                                      pose.position.y, pose.position.z, v.fx->inventory().c_str());
+                        // OU_CINE_FX_SPRITES=DIR: also this frame's drawn particles to DIR/sprites-F.txt (fx::System::spriteDumpPath)
+                        if (const char* dir = std::getenv("OU_CINE_FX_SPRITES")) v.fx->spriteDumpPath = std::string(dir) + "/sprites-" + std::to_string(f) + ".txt";
+                    }
                     p = *end == ',' ? end + 1 : end;
                 }
         }

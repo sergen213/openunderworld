@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: in the Helheim thralls cutscene a dark-red cloud of smoke covered the bottom of the picture. The smoke belongs to the thralls and now rises around them in the doorway.
 - Fixed: effects that a cutscene starts on a character or object (Thor's hammer glowing and arcing in Lara's hand, gun flashes) appeared at the object's starting spot or not at all. They now start on the object where the cutscene holds it, and lightning that ends on another object (the arcs to the hammer at Helheim's gate) reaches it.
 - Fixed: the camcorder viewfinder's scan lines in the Thailand yacht cutscene sat between the original's lines; they now line up with the original.
 - Fixed: when play starts in the Helheim hall after Lara is saved, a giant yeti and a viking stood in a T-pose around Lara. They were the far-away enemies of the next halls, drawn at the level's origin before they had ever been posed. Enemies are now posed once before they are drawn; the hall is empty around Lara, as in the original.

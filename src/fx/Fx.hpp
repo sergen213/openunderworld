@@ -498,6 +498,8 @@ public:
     // water keep their sprites.
     void build(const render::Camera& camera, float aspect, std::vector<render::FxVertex>& vertices,
                std::vector<render::FxBatch>& batches, std::vector<render::Bubble>* bubbles = nullptr) const;
+    // Debug: the next build writes its drawn particles there (as OU_FX_SPRITES), then clears it (ou-game OU_CINE_FX_SPRITES).
+    mutable std::string spriteDumpPath;
     // Live effect lights at their current colour / radius.
     struct LiveLight {
         glm::vec3 pos{0}, dir{0}, colour{0}; // colour: rgb x fades, 1 = full
