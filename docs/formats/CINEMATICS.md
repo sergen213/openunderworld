@@ -1227,6 +1227,14 @@ CineCharacters23, 2026-12-10.
   track, so she was missing. Ours spawned at Wine's spot (`--spawn -28256.6,-74.5,7373.8,0`: Wine's world minus the stream
   origin of l7_yggdrasil_end) matches Wine's frames 159 / 796 / 1115 (SSIM 0.786 / 0.911 / 0.821 -> 0.860 / 0.917 / 0.823).
   Test `game_cine_lara_without_track` (frame 159: Lara's box differs by 15.1 with her there vs the unit's own spawn; 0.38 before).
+- [O] Where `--cine` starts her (CineCharacters23, 2026-12-11; 330 f796 "no Lara in the doorway"): Wine's spot is l7_yggdrasil_end's start
+  checkpoint 8176 (-28256.7 -74.6 7357.2), not the 'player' intro 8175 784 units west that ours spawned on. tru.exe's fresh load without a
+  checkpoint id (0x5D40C0 LEVEL_SpawnPlayerAtCheckpoint, game state +0x90 = 0) walks the intros for `checkpoint` / `invis_checkpoint` and
+  takes the one at index renderSettings +0x2B4 -> +8 (`formats::Unit::startIntroIndex`; 22 in l7_yggdrasil_end = 8176), else the last
+  one listed; the 'player' intro only names the player record. `--cine` of a stream without a player instance now spawns there (log
+  "spawn start checkpoint 8176", at -28256.7 -74.6 7373.8 after the drop, Wine's z). 330 f796: Lara in the doorway left of the thralls'
+  middle, as in Wine (`r15/330door.png`: Wine | before | now). [U] Streams with a Lara track and plain unit loads keep the 'player' intro
+  spawn (findSpawn); tru.exe's rule would move every fresh-load start (l4_ballcourt 6120, l2_junglehub 3219, l4_traprooms 5704).
 
 ### Level instances' birth animation (310's T-pose figure)
 

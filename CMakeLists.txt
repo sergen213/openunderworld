@@ -878,16 +878,17 @@ print("080 frame 800 right hip: mean %.1f, bright %.3f (Wine 107.8 / 0.288, no g
     r=$?; rm -rf "$out"; exit $r]=] $<TARGET_FILE:ou-game>)
   set_tests_properties(game_cine_lara_grapple PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${OU_TEST_XDG_ENV}")
   # A stream without a Lara track (330_hel_thralls) leaves Lara to the game loop: tru.exe draws her in her play pose where play left her
-  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8]. Frame 159 with
-  # her there shows her right of the thrall; with the unit's own spawn (out of that spot) it does not. Up to 0.71 her meshes were never posed
-  # without a track, so both runs drew the same (no Lara).
+  # [O Wine 330 frames 159 / 796 / 1115, Lara spawned by `goto` at -26744.7 2546.4 11479.5 = ours -28256.6 -74.5 7373.8: start checkpoint
+  # 8176]. --cine of such a stream starts her where tru.exe's fresh load does, on the unit's start checkpoint (0x5D40C0). Frame 159 then
+  # shows her right of the thrall; spawned on the 'player' intro 8175 (784 units off, what --cine used before) it does not. Up to 0.71 her
+  # meshes were never posed without a track, so both runs drew the same (no Lara).
   add_test(NAME game_cine_lara_without_track COMMAND sh -c [=[
     [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && python3 -c 'import numpy, PIL' 2>/dev/null || exit 77
     out=$(mktemp -d); game=$0
     set -- --game-dir "$OU_GAME_DIR" --renderer vulkan --preset original --render-hz 30 --no-audio --no-overlay --no-vsync --width 320 --height 180 \
       --cine 330_hel_thralls --frames 162 --cine-frames 159
-    "$game" "$@" --spawn -28256.6,-74.5,7373.8,0 --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 &&
-      "$game" "$@" --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
+    "$game" "$@" --screenshot "$out/at.ppm" > "$out/at.log" 2>&1 && grep -q "spawn start checkpoint 8176" "$out/at.log" &&
+      "$game" "$@" --spawn -29036.3,0,7357.2,0 --screenshot "$out/away.ppm" > "$out/away.log" 2>&1 && [ -f "$out/at-159.ppm" ] && [ -f "$out/away-159.ppm" ] ||
       { tail -n 10 "$out/at.log" "$out/away.log"; rm -rf "$out"; exit 1; }
     python3 - "$out/at-159.ppm" "$out/away-159.ppm" <<'PY'; r=$?; rm -rf "$out"; exit $r
 import sys

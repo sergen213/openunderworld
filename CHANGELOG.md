@@ -6,6 +6,7 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: playing a cutscene from the command line (`--cine`) in which the original leaves Lara where she was (the Helheim thralls cutscene) now starts her where the original's level load does, at the level's start checkpoint. She now stands in the doorway in front of the thralls, as in the original.
 - Fixed: Lara's grapple now hangs at her right hip, in cutscenes and in play, as in the original. It was never drawn before (seen in the Thailand yacht cutscene).
 - Fixed: the four stone thrones in the Xibalba trap rooms now face the middle of the room, as in the original. They stood turned a quarter away, so in the cutscene where the lords appear the seated statue was seen side-on and looked like a broken slab.
 - Fixed: the camcorder viewfinder's scan lines in the Thailand yacht cutscene sat between the original's lines; they now line up with the original.

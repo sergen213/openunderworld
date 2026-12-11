@@ -570,6 +570,7 @@ Unit parseUnit(const cdc::Drm& d) {
             const View sv(d, f->second.section);
             const uint32_t s = f->second.offset;
             u.flashlightSpot = sv.at<uint8_t>(s + 0x0A) != 0;
+            u.startIntroIndex = sv.at<uint16_t>(s + 0x08);
             // Sky dome (0x6D4480 SkyDome_OnUnitEnter): the unit's own override, else the shared sky DTP (resource id S+0) in this DRM.
             const cdc::Section* sky = findSection(d, cdc::SectionType::DtpData, sv.at<uint32_t>(s));
             if (sky && sky->data.size() < 0x28) sky = nullptr;
