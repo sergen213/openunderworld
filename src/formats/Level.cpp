@@ -509,7 +509,7 @@ Unit parseUnit(const cdc::Drm& d) {
                 l->color[c] = color[c];
             }
             if (rec.at<uint8_t>(r + 0x5C) && rec.at<float>(r + 0x58) > 0) l->radius = rec.at<float>(r + 0x58);
-            l->lit = rec.at<uint8_t>(r + 0x8A) != 0;
+            l->lit = rec.at<uint8_t>(r + 0x8A) != 0, l->litInCinematic = rec.at<uint8_t>(r + 0x8B) != 0;
             l->recordMask = recordMask(rec, r);
             if (rec.at<uint8_t>(r + 0x80))
                 l->fadeDistance = rec.at<float>(r + 0x7C), l->fadeRange = rec.at<float>(r + 0x84), l->fadeRadius = dtp.at<float>(0x04);

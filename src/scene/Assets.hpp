@@ -151,6 +151,7 @@ struct Light {
     // record +0x80 distanceFade set = lit only while the camera is near: fadeDistance (+0x7C), fadeRange (+0x84), measured from
     // `fadeRadius` (DTP +0x04) for points (render::original::lightFade). fadeRange 0 = no fade.
     bool lit = true;
+    bool litInCinematic = true; // record +0x8B: the switch 0x5CC190 reads while a cinematic plays (app/game/Cinematic.cpp)
     float fadeDistance = 0, fadeRange = 0, fadeRadius = 0;
 };
 

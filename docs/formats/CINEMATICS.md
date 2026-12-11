@@ -1061,6 +1061,11 @@ differences were in what lights the actors.
   lights: `Environment::sunMask = sunRecordMask | ~actor bits`; `original::lightSet` marks slot 6 `sm3::kSunMissed` for a receiver outside
   it and the translated pixel shaders test that next to the frame's b6. Play keeps every bit (no change). 110 frame 562 laptop body 65 → 23
   (Wine 22), frame 920 seat 221 → 161 (Wine 161), Lara's skin 185 → 94 (Wine 86). `OriginalShading.CutsceneSunMissesActorsOutsideItsMask`.
+- **Cutscene light switches** [O static + Wine 110]: 0x5CF190 GAMELOOP_FlushLightAndStreamUpdate passes "a cinematic plays" (0xE7F1C0
+  handler, CinematicHandler_IsPlaying) to 0x5CC190 SceneLight_UpdateDistanceSwitch, which then reads record +0x8B instead of +0x8A for
+  "on". The cutscene switches each unit light to `Light::litInCinematic`. l2_cliffclimb's lab light over Zip (ours −14247, 2364, 2538,
+  colour 1) is off in play and on in 110: Wine frame 920 lists it on the receiver-4 entity (Zip). The laptop's view of the lab, frame 562
+  screen mean 29 → 62 (Wine 58). `OriginalShading.CutsceneLightsSwitchByTheirCinematicFlag`, GPU `game_cine_yacht_lighting` (both renderers).
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

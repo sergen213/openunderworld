@@ -401,8 +401,14 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         for (const auto& a : actors)
             for (const size_t i : a.meshes) actorBits |= sc.meshes[i].lightMask;
         actorBits &= ~1u;
-        for (size_t k = lights.size(); k < sc.environment.lights.size(); ++k)
-            sc.environment.lights[k].mask = sc.environment.lights[k].recordMask | ~actorBits;
+        for (size_t k = lights.size(); k < sc.environment.lights.size(); ++k) {
+            auto& l = sc.environment.lights[k];
+            l.mask = l.recordMask | ~actorBits;
+            // 0x5CF190 GAMELOOP_FlushLightAndStreamUpdate passes "a cinematic plays" (0xE7F1C0 handler, CinematicHandler_IsPlaying) to 0x5CC190
+            // SceneLight_UpdateDistanceSwitch, which then reads record +0x8B instead of +0x8A: the unit's cutscene lights (110_tha_yachtexit:
+            // the lab light over Zip, l2_cliffclimb light 17, off in play).
+            l.lit = l.litInCinematic;
+        }
         sc.environment.sunMask = sc.environment.sunRecordMask | ~actorBits; // the sun likewise (original::lightSet: b6 off where it misses)
     } else {
         lights.clear();

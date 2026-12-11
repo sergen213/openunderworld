@@ -548,6 +548,22 @@ TEST(OriginalShading, BedroomLightsSwitchByCameraDistance) {
     for (int k = 0; k < 6; ++k) EXPECT_NE(int(s.packed[k >> 2] >> (8 * (k & 3)) & 0xFF), 8);
 }
 
+// While a cinematic plays, 0x5CF190 GAMELOOP_FlushLightAndStreamUpdate calls 0x5CC190 with "playing" set and the switch reads record +0x8B for
+// +0x8A. l2_cliffclimb's lab light over Zip is off in play and on in 110_tha_yachtexit [O Wine frame 920: the receiver-4 entity's light list
+// holds this light, colour (1, 1, 1), intensity 1]; Cinematic.cpp switches the unit lights to litInCinematic. Up to 0.73 ours kept it off and
+// the laptop's view of the lab was near black (game_cine_yacht_lighting).
+TEST(OriginalShading, CutsceneLightsSwitchByTheirCinematicFlag) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    const auto env = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment;
+    const auto lab = std::find_if(env.lights.begin(), env.lights.end(),
+                                  [](const scene::Light& l) { return glm::distance(glm::make_vec3(l.position), glm::vec3(-14247, 2364, 2538)) < 2; });
+    ASSERT_NE(lab, env.lights.end());
+    EXPECT_FALSE(lab->lit);
+    EXPECT_TRUE(lab->litInCinematic);
+}
+
 // tru.exe's PSSM (0x50CCB0 PCRenderLight_RenderPssmShadows) at the l2_junglehub start, read under Wine (openunderworld-work/tlp/hook4.py + dump4.py,
 // 2026-11-06): the camera context (tru.exe frame: position, forward, 45 deg, 1.7778, near 16, far 105585.445) and the
 // registers the device got: VS c81-c84 WorldToPSSM0, PS c80-c85 PSSMToMap, c96 PSSMDistances. The sun's rows were its
