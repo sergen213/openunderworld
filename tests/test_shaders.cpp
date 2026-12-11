@@ -1101,6 +1101,29 @@ TEST(OriginalShading, CutsceneActorsKeepTheirProbeStateInAFullTable) {
     EXPECT_EQ(slots.slot(meshes.size() - 2), 0u) << "the table is full for the last level meshes";
 }
 
+// l2_cliffclimb's sun reaches only the receivers in its record mask (0x5C6530 Light_ApplyRecordOverrides): Wine 110_tha_yachtexit frame 920
+// (hook after SetLights in 0x55FB60) lists it on the receiver-8 entities and never on the actors (receivers 0x10, 0x20, 4), whose draws run
+// with SunLightEnabled b6 off. A cutscene tests the actors' bits only (Cinematic.cpp: sunMask = record mask | ~actor bits), so the level keeps
+// it. Up to 0.73 every object drew the sun: the yacht cabin and Lara twice as bright as tru.exe (laptop body 65 vs 22).
+TEST(OriginalShading, CutsceneSunMissesActorsOutsideItsMask) {
+    namespace o = ou::render::original;
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    auto env = formats::parseUnit(cdc::parseDrm(*bf.read("pc-w\\l2_cliffclimb.drm"))).environment;
+    ASSERT_TRUE(env.sun);
+    EXPECT_EQ(env.sunRecordMask & 0x10u, 0u);
+    EXPECT_NE(env.sunRecordMask & 8u, 0u);
+    auto sunByte = [](o::LightSet s) { return s.packed[ou::render::sm3::kSunSlot >> 2] >> (8 * (ou::render::sm3::kSunSlot & 3)) & 0xFFu; };
+    const glm::vec3 at(-36025, -17715, 1241);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x10)), 255u) << "play: every receiver";
+    env.sunMask = env.sunRecordMask | ~0x34u; // 110's actors: receivers 0x10, 0x20, 4
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x10)), ou::render::sm3::kSunMissed);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 0x20)), ou::render::sm3::kSunMissed);
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 1)), 255u) << "the level keeps the sun";
+    EXPECT_EQ(sunByte(o::lightSet(env, at, 100, 8)), 255u);
+}
+
 // 0x52ABF0 Irradiance_ApplyRegionTintScaleOffset: probe x region tint x scale x 0xAD7CB0 (the cutscene rig's var colour, Sky::probes), then + the
 // region's L00 offset, unscaled. Wine 110_tha_yachtexit frame 920, Lara (vars 0.26, hook after 0x55F530 SceneEntity_SampleIrradiance): L00
 // (0.0242, 0.0619, 0.0708), L20 (-0.0028, 0.0025, 0.0059); her L1-1 is ours x 0.26 exactly. Up to 0.73 ours scaled the offset (-0.052) too:

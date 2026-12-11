@@ -395,6 +395,8 @@ private:
     std::string boolExpr(unsigned n) const {
         if (const auto it = boolDefs_.find(n); it != boolDefs_.end()) return it->second->value[0] ? "true" : "false";
         if (p_.pixel && n < unsigned(kLightSlots)) return "OU_LIGHT(" + std::to_string(n) + ") != 255u";
+        if (p_.pixel && n == unsigned(kSunSlot)) // the frame's sun, unless it misses this object (light-set byte 6)
+            return "((ouFrame.bools.y >> 6u) & 1u) != 0u && OU_LIGHT(6) != " + std::to_string(kSunMissed) + "u";
         return std::string("((ouFrame.bools.") + (p_.pixel ? "y" : "x") + " >> " + std::to_string(n) + "u) & 1u) != 0u";
     }
 

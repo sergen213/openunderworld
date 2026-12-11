@@ -403,6 +403,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         actorBits &= ~1u;
         for (size_t k = lights.size(); k < sc.environment.lights.size(); ++k)
             sc.environment.lights[k].mask = sc.environment.lights[k].recordMask | ~actorBits;
+        sc.environment.sunMask = sc.environment.sunRecordMask | ~actorBits; // the sun likewise (original::lightSet: b6 off where it misses)
     } else {
         lights.clear();
     }

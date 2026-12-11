@@ -1054,6 +1054,13 @@ differences were in what lights the actors.
   frame 920, Lara (vars 0.26): L00 (0.0242, 0.0619, 0.0708), her L1 terms ours × 0.26 exactly, so the offset (−0.052 there) stays out of the
   var scale. `original::IrradianceSlots::fill` keeps it (state float 28, from `formats::sampleIrradiance`); before, L00 came out 0.064 for 0.024.
   `OriginalShading.ProbeScaleLeavesTheRegionOffset`. Whole frame 562: mean 83.1 → 81.9 (Wine 59.2).
+- **The sun and the actors** [O Wine 110 + static]: the sun record carries a light mask like the unit lights (0x5C6530
+  Light_ApplyRecordOverrides; l2_cliffclimb: bit 8 set, 0x10 clear). Wine 110 frame 920 (hook after SetLights in 0x55FB60 RenderEntity_SetupLights,
+  both entity lists +0x120 / +0x118): the sun (colour 0.96, 0.98, 0.69, intensity 1.5) is in the light list of the receiver-8 objects only; the
+  actors (receivers 0x10, 0x20, 4) never get it and draw with SunLightEnabled (b6) off. A cutscene tests the actors' bits only, as for the unit
+  lights: `Environment::sunMask = sunRecordMask | ~actor bits`; `original::lightSet` marks slot 6 `sm3::kSunMissed` for a receiver outside
+  it and the translated pixel shaders test that next to the frame's b6. Play keeps every bit (no change). 110 frame 562 laptop body 65 → 23
+  (Wine 22), frame 920 seat 221 → 161 (Wine 161), Lara's skin 185 → 94 (Wine 86). `OriginalShading.CutsceneSunMissesActorsOutsideItsMask`.
 
 ## 7. Tests (`tests/test_cine.cpp`)
 

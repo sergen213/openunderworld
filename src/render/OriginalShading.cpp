@@ -577,12 +577,21 @@ LightSet pickLights(const scene::Environment& env, const glm::vec3* eye, Reaches
     }
     return s;
 }
+
+// The sun (type 2) reaches an entity only through its light list, with the same receiver-mask test as the other lights: Wine 110_tha_yachtexit
+// frame 920 (hook after the device SetLights call in 0x55FB60): the sun (colour (0.96, 0.98, 0.69) x 1.5) is on the lists of the receiver-8
+// entities, never on the actors' (receivers 0x10, 0x20, 4), whose draws so run without it (SunLightEnabled b6, 0x5042B0 PCRender_AssignLightSlots).
+LightSet withSun(const scene::Environment& env, uint32_t receiver, LightSet s) {
+    if (env.sun && !(env.sunMask & receiver))
+        s.packed[sm3::kSunSlot >> 2] = (s.packed[sm3::kSunSlot >> 2] & ~(0xFFu << (8 * (sm3::kSunSlot & 3)))) | sm3::kSunMissed << (8 * (sm3::kSunSlot & 3));
+    return s;
+}
 } // namespace
 
 LightSet lightSet(const scene::Environment& env, glm::vec3 center, float radius, uint32_t receiver, const glm::vec3* eye) {
-    return pickLights(env, eye, [&](const scene::Light& l) {
+    return withSun(env, receiver, pickLights(env, eye, [&](const scene::Light& l) {
         return (l.mask & receiver) && glm::distance(glm::make_vec3(l.position), center) - radius < l.radius;
-    });
+    }));
 }
 
 LightSet lightSet(const scene::Environment& env, std::span<const std::array<float, 6>> boxes, const glm::mat4& model, uint32_t receiver,
@@ -601,10 +610,10 @@ LightSet lightSet(const scene::Environment& env, std::span<const std::array<floa
             all[size_t(k)] = std::min(all[size_t(k)], w[size_t(k)]), all[size_t(k) + 3] = std::max(all[size_t(k) + 3], w[size_t(k) + 3]);
         }
     }
-    return pickLights(env, eye, [&](const scene::Light& l) {
+    return withSun(env, receiver, pickLights(env, eye, [&](const scene::Light& l) {
         if (!(l.mask & receiver) || !scene::sphereTouchesBox(l.position, l.radius, all)) return false;
         return std::ranges::any_of(world, [&](const auto& w) { return scene::sphereTouchesBox(l.position, l.radius, w); });
-    });
+    }));
 }
 
 glm::vec4 boundingSphere(std::span<const scene::Vertex> vertices, const glm::mat4& model) {

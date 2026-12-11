@@ -181,6 +181,9 @@ struct Environment {
     float ambient[3] = {};    // g_Ambient: U+0x1E4 ambientColor bytes x U+0x1E8 ambientScale / 255
     // Sun: the unit's directional (type 2) light record (unit data +0x04 list; SHADERS.md, LEVELS.md "Lights").
     bool sun = false;
+    // The sun record's light mask (as Light::recordMask, 0x5C6530 Light_ApplyRecordOverrides) and the receivers it reaches (as Light::mask: an
+    // object whose MeshData::lightMask misses it draws without the sun, b6 off; original::lightSet). Cutscenes test the actors' bits only.
+    uint32_t sunRecordMask = ~0u, sunMask = ~0u;
     float sunDirection[3] = {}; // record matrix row 2: the direction light travels (PS SunLight c209)
     float sunColor[3] = {};     // intensity x colour (c212)
     // Sun cookie ("modulation map", s11 via WorldToModulationMapSun c176/c177): texture id (0 = none), projected
