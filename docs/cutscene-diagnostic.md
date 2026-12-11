@@ -138,8 +138,11 @@ Framing matches on every frame (camera <= 4.5e-7, scale 1.000), so these are con
 
 Not captured: 052 (only fog under Wine), 060 shot 360-590 (black under Wine). Pictures: `../openunderworld-work/CineWineRef23-scratch/refs/`.
 
-All 53 streams (2026-12-11, `CineWineRef23-scratch/refs/index.md`, per-stream status table): 37 valid, 9 partial (early frames
-only: the Wine picture goes black ~33-48 s after a harness play; 242 opens black; 300 / 340 miss a frame), 6 BLOCKED (052; 092,
-190, 210, 240 end at once in their own unit [U]; 105 unreachable after 100's level load), 060 INVALID (unanchored). New
-leads from the last batch: waterfalls / water streams missing in 198; sun shafts and haze missing in 100 / 195; laptop video
-dark in 110; ours draws the camcorder overlay in 186 f375 where the original does not; an extra dark post in 185 f125.
+All 53 streams (2026-12-11, `CineWineRef23-scratch/refs/index.md`, per-stream status table; ours re-shot at int/batch23 3734baba):
+37 valid, 9 partial (early frames only: the Wine picture goes black ~33-48 s after a harness play; 242 opens black; 300 / 340
+miss a frame), 6 BLOCKED (052; 092, 190, 210, 240 end at once in their own unit [U]; 105 unreachable after 100's level load),
+060 INVALID (unanchored). Every Wine frame there was taken in step mode, where effect records run ahead of the camera: effects
+and overlays in frames marked "unreliable" need a `STEP=0` re-take (done for 080, 186, 280: 280's viewfinder windows 735-1008 /
+1078-1290 / 1368-1788 and 186's f375 viewfinder match ours in normal playback). Leads at 3734baba: sun shafts and haze missing in
+100 / 195; the camcorder missing from Lara's hand in 080 f800; waterfalls missing in 198; laptop video dark in 110; a dark-red
+blob in 330 f796; the skin-coloured block in 342 f1600; the altar cracks and flare in 280 f1196.
