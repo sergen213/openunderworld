@@ -1262,7 +1262,11 @@ CineCharacters23, 2026-12-11. Found while checking the 310 birth-pose fix at the
 - Now an entry is skinned at least once after every scene composition (`EnemyMeshes::posedSinceCompose`); the cone skip applies only
   after that. Spawn frame vs Wine: no figure, hall and waterfall behind Lara. Test `game_far_enemies_posed` (hall back wall mean
   blue 155 now, 59 with the figures; 320 x 180 gate >= 100).
-- [U] Ours frames the spawn from further back than tru.exe's 1264 (play camera, not this fix).
+- [O] Lara looks smaller at this spawn than in tru.exe, but the camera is in the same place: ours distance 1264.22, camera = her
+  root + (0.0, 1260.0, 469.5) after 1 s (Wine: 1264.2, + (0.0, 1261.1, 468.0)). The difference is the field of view: tru.exe 45°
+  vertical, ours the configured `--fov`, default 60° (docs/GAMEPLAY.md camera table, REFERENCE_COMPARISON R16). With `--fov 45`
+  the spawn frame matches Wine's framing (SSIM vs Wine 0.480 at 60° -> 0.593 at 45°, 1280 x 720 Original Vulkan). Self-test
+  `camera_spawn_distance` pins the camera's place (not the view angle).
 
 ### Frame captures of any stream (CineWineRef23)
 
