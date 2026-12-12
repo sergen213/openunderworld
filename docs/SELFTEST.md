@@ -139,7 +139,8 @@ autopilot"); it reads the World to steer, so it reaches places and objects by co
 does), `push FORWARD RIGHT SECONDS [ACTION]`, `wait SECONDS`, `near R`, `map R [CELL] [UP]` (logs the floor round her as a grid), `ride X Y [R] [THROTTLE] [SPEED] [BRAKESTEER]` (on the
 motorcycle: raw stick towards the point, throttle while slower than SPEED units/s, braking above 1.25 SPEED; while
 braking the stick stays within BRAKESTEER, default 1: brake + stick past half is the power slide, so long descents
-ride with 0.5), `swim X Y Z [R]` (in water: the stick towards the point, Jump / Drop held while it lies above / below
+ride with 0.5), `sail X Y [R] [THROTTLE]` (at the yacht's wheel: the raw stick steers the bow to the point; done within
+R, default 1500, or once she has lain still for 4 s, held by the sea's edge or rock; 2 min), `swim X Y Z [R]` (in water: the stick towards the point, Jump / Drop held while it lies above / below
 her, until within R, default 150, in space; 60 s), `fight [R] [SECONDS] [all]` (below). Coordinates are world frame.
 With both `plan` and `input`, the plan steers and presses and the input lines add to it (a button is down if either
 holds it; a non-zero stick or look rate from `input` wins).
@@ -297,6 +298,12 @@ The passes of `World::limbLocks` on the last tick (docs/GAMEPLAY.md "Animation l
 | `bike.stunt` | `none burnout powerslide donut` |
 | `bike.throttle`, `bike.rpm`, `bike.brake_time` | engine state; seconds the brakes have been on |
 | `bike.yaw`, `bike.pitch`, `bike.roll`, `bike.pos.x/.y/.z` | its attitude; Lara's root on it |
+| `boat.count` | yachts whose wheel was ever taken in this game (0: the feature was never used) |
+| `boat.helm` | Lara is taking, holding or leaving a yacht's wheel. The probes below, except `boat.navigable`, are unavailable when she is not |
+| `boat.navigable` | the sea at her place is water the yacht may be over (deep enough, over a floor, not closed) |
+| `boat.uid`, `boat.phase`, `boat.wheel` | the yacht's intro uid; `mount ride dismount`; which wheel (0 saloon, 1 flybridge) |
+| `boat.speed`, `boat.throttle`, `boat.rudder` | along the bow (< 0 astern); engine and rudder, -1 .. 1 (+ = starboard) |
+| `boat.yaw`, `boat.roll`, `boat.pos.x/.y/.z` | the bow's heading; roll, + = port side down; the hull's origin |
 
 ### Camera, world, objects
 
@@ -542,6 +549,7 @@ tested behaviour happen.
 | `combat` | l2_cliffclimb | draw, hard lock (the HUD's `locked` reticle), pistols kill three spiders and hit a 700 hp target dummy 8+ times, adrenaline fills |
 | `input_devices` | l3_main_bedroom | keyboard and gamepad through SDL events and the default bindings, no `Actions`: Space jumps and catches ledge 973, Left Ctrl drops; scenario pad 1: the left stick runs her back (> 1000 units/s), the stick released at the next step's start, A jumps (201.6 up), the left trigger draws (free-aim reticle), the right stick turns the camera 71.6 degrees in 0.5 s (2.5 rad/s) |
 | `motorcycle` | l4_trailstart | mount bike 5482, accelerate (wheels on the ground), steer left, brake and hold it with the Vehicle Brake (Space), dismount |
+| `yacht_drive` | l2_cliffclimb | Coastal Thailand: Interact at the foot of the saloon's helm steps takes yacht 2566's wheel; autopilot `sail` lines across the bay at about 2000 units/s, then east until the edge of the playable sea holds her (every tick navigable, speed 0); the wheel let go, she stands in the saloon; a quicksave, a walk, a quickload: `save.restored`, the yacht where it was left |
 | `bike_ride` | l4_trailstart | Southern Mexico's first ride by autopilot `ride` lines: bike 5482 over the stair hump, down the valley, through the stone tunnel, off its ramp over the pit (no wheel down, landing beyond x 67700, no damage), to checkpoint 6620 |
 | `chimney_floor_jumps` | l2_junglehub | at column A's unflagged face: a standing jump is a plain jump (no wall jump, apex 201.6); a stick jump plants her feet on the wall ~43 over the floor, and with no press she comes down again (both as tru.exe under Wine, docs/REFERENCE_COMPARISON.md M06) |
 | `pole_drop_after_fling` | l4_traprooms | the fling 1336 -> 1337, then Drop: `Hpole_detach_dropPerp`, down 27 beside the rubble mound under the pole, standing within 1.2 s (not caught again by pole 1337) |

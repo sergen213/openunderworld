@@ -1,0 +1,219 @@
+{
+ "version": 1,
+ "name": "yacht_drive",
+ "chapter": "Coastal Thailand: Lara takes her yacht's wheel, sails across the bay, is held at the edge of the playable sea, lets the wheel go and saves",
+ "note": "l2_cliffclimb yacht 2566 (src/game/Boat.cpp, docs/GAMEPLAY.md \"Driving the yacht\"). She starts in the saloon at the foot of the helm steps. The autopilot's `sail` lines steer with the raw stick as a player would. The same drive is sailed by ou_vehicle_tests BoatReal.*; the input-script version is ctest game_replay_yacht_drive.",
+ "level": "l2_cliffclimb",
+ "spawn": [
+  -36562,
+  -16722,
+  140,
+  -135.2
+ ],
+ "steps": [
+  {
+   "step": "take_wheel",
+   "input": [
+    "0.5 interact 1",
+    "0.6 interact 0"
+   ],
+   "duration": 3,
+   "until": {
+    "probe": "boat.phase",
+    "eq": "ride"
+   },
+   "expect": [
+    {
+     "probe": "boat.uid",
+     "eq": 2566
+    },
+    {
+     "probe": "boat.wheel",
+     "eq": 0
+    },
+    {
+     "probe": "boat.count",
+     "eq": 1
+    },
+    {
+     "probe": "player.state",
+     "eq": "vehicle"
+    }
+   ]
+  },
+  {
+   "step": "across_the_bay",
+   "plan": [
+    "sail -24000 -22000 1500"
+   ],
+   "duration": 30,
+   "expect": [
+    {
+     "probe": "boat.helm",
+     "over": "all",
+     "eq": true
+    },
+    {
+     "probe": "boat.speed",
+     "over": "max",
+     "min": 1800,
+     "max": 2250,
+     "note": "top speed about 2000 units/s"
+    },
+    {
+     "probe": "boat.navigable",
+     "over": "all",
+     "eq": true
+    },
+    {
+     "probe": "boat.pos.x",
+     "min": -27500,
+     "note": "13000 units east of the anchorage (-36434)"
+    },
+    {
+     "probe": "step.health_lost",
+     "eq": 0
+    }
+   ]
+  },
+  {
+   "step": "sea_edge",
+   "plan": [
+    "sail -4000 -24000 1500"
+   ],
+   "duration": 40,
+   "expect": [
+    {
+     "probe": "boat.helm",
+     "over": "all",
+     "eq": true
+    },
+    {
+     "probe": "boat.navigable",
+     "over": "all",
+     "eq": true,
+     "note": "the sea floor ends near x -8000: she is held short of it"
+    },
+    {
+     "probe": "boat.pos.x",
+     "min": -13500,
+     "max": -10500
+    },
+    {
+     "probe": "boat.speed",
+     "near": 0,
+     "tol": 80,
+     "note": "stopped by the edge, the engine still ahead"
+    }
+   ]
+  },
+  {
+   "step": "leave_wheel",
+   "input": [
+    "0.3 interact 1",
+    "0.4 interact 0"
+   ],
+   "duration": 4,
+   "until": {
+    "probe": "boat.helm",
+    "eq": false
+   },
+   "expect": [
+    {
+     "probe": "player.state",
+     "eq": "idle"
+    },
+    {
+     "probe": "object.2566.lara.z",
+     "near": 281.3,
+     "tol": 15,
+     "note": "on the saloon deck, at the foot of the helm steps"
+    },
+    {
+     "probe": "boat.count",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "step": "save",
+   "input": [
+    "0.2 save 1",
+    "0.3 save 0"
+   ],
+   "duration": 1,
+   "expect": [
+    {
+     "probe": "save.saves",
+     "eq": 1
+    },
+    {
+     "probe": "save.failed",
+     "eq": 0
+    },
+    {
+     "probe": "object.2566.pos.x",
+     "min": -13500,
+     "max": -10500
+    }
+   ]
+  },
+  {
+   "step": "walk_away",
+   "input": [
+    "0 forward -1",
+    "0 walk 1",
+    "1 forward 0"
+   ],
+   "duration": 2,
+   "expect": [
+    {
+     "probe": "object.2566.lara.z",
+     "near": 281.3,
+     "tol": 15
+    }
+   ]
+  },
+  {
+   "step": "load",
+   "input": [
+    "0.2 load 1",
+    "0.3 load 0"
+   ],
+   "duration": 1,
+   "expect": [
+    {
+     "probe": "save.loads",
+     "eq": 1
+    },
+    {
+     "probe": "save.failed",
+     "eq": 0
+    },
+    {
+     "probe": "save.restored",
+     "eq": true,
+     "note": "the yacht where it was left, with everything on it"
+    },
+    {
+     "probe": "object.2566.pos.x",
+     "min": -13500,
+     "max": -10500
+    },
+    {
+     "probe": "object.2566.lara.z",
+     "near": 281.3,
+     "tol": 15
+    },
+    {
+     "probe": "boat.count",
+     "eq": 1
+    },
+    {
+     "probe": "player.state",
+     "eq": "idle"
+    }
+   ]
+  }
+ ]
+}

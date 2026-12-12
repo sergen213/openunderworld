@@ -31,6 +31,8 @@ public:
     //                               (default 300), (or once past it), throttle THROTTLE (default 1) while slower than SPEED
     //                               units/s, coasting above it, braking above 1.25 SPEED; while braking the stick stays
     //                               within BRAKESTEER (default 1; 0.5 = no power slide, which is brake + stick past half)
+    //   sail X Y [R] [THROTTLE]     at a yacht's wheel (Boat.cpp): steer its bow to (X, Y) with the raw stick until she is
+    //                               within R (default 1500), or the yacht has stood still for 4 s (the sea's edge, rock)
     //   swim X Y Z [R]              in water: the stick towards (X, Y), Jump / Drop held while the point lies above /
     //                               below her, until within R (default 150) units in space; fails after 60 s
     //   fight [R] [SECONDS] [all]   fight the enemies within R (default 3000) units that are aware of her (not idle,

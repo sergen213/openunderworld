@@ -114,6 +114,8 @@ const std::set<std::string_view>& fixedProbes() {
         "bike.count", "bike.mounted", "bike.uid", "bike.phase", "bike.speed", "bike.airborne", "bike.wheels", "bike.steer", "bike.stunt",
         "bike.throttle", "bike.rpm", "bike.yaw", "bike.pitch", "bike.roll", "bike.brake_time", "bike.mounts", "bike.pos.x", "bike.pos.y",
         "bike.pos.z",
+        "boat.count", "boat.helm", "boat.navigable", "boat.uid", "boat.phase", "boat.wheel", "boat.speed", "boat.throttle", "boat.rudder",
+        "boat.yaw", "boat.roll", "boat.pos.x", "boat.pos.y", "boat.pos.z",
         "camera.yaw", "camera.pitch", "camera.distance", "camera.mode", "camera.spline", "camera.field", "camera.pos.x", "camera.pos.y",
         "camera.pos.z",
         "world.unit", "world.units", "world.chapter", "world.checkpoint", "world.checkpoint_unit", "world.checkpoint_pos.x", "world.checkpoint_pos.y",
@@ -764,6 +766,29 @@ Value SelfTest::probe(game::World& w, std::string_view name) const {
         if (f == "roll") return degrees(b->roll);
         if (f == "brake_time") return num(b->brakeT);
         if (f == "pos") return component(s.pos, p[2]); // Lara rides it: her root
+        return {};
+    }
+    if (p[0] == "boat") { // the yacht she can drive (Boat.cpp)
+        const std::string_view f = p[1];
+        if (f == "count") return num(w.boats().size()); // yachts whose wheel was ever taken
+        const game::Boat* b = w.helm();
+        if (f == "helm") return b != nullptr;
+        if (f == "navigable") { // the sea under her: water the yacht may be over
+            const game::BoatSpec* spec = game::boatSpec(w.currentUnit().data.name);
+            return spec ? Value(w.boatNavigable(*spec, glm::vec2(s.pos))) : Value();
+        }
+        if (!b) return {};
+        if (f == "uid") return num(b->uid);
+        if (f == "phase") return str(game::bikePhaseName(b->phase));
+        if (f == "wheel") return num(b->helm);
+        if (f == "speed") return num(w.boatSpeed(b->uid));
+        if (f == "throttle") return num(b->throttle);
+        if (f == "rudder") return num(b->rudder);
+        if (const auto frame = w.boatFrame(b->uid)) {
+            if (f == "yaw") return degrees(std::atan2(-(*frame)[0].y, -(*frame)[0].x));
+            if (f == "roll") return degrees(std::asin(std::clamp((*frame)[1].z, -1.0f, 1.0f)));
+            if (f == "pos") return component(glm::vec3((*frame)[3]), p[2]);
+        }
         return {};
     }
     if (p[0] == "camera") {
