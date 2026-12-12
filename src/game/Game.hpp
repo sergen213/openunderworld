@@ -2578,6 +2578,8 @@ private:
     void seatAtHelm(const Boat& b);                          // her root on the hull: the seat, or her way to / from it
     std::vector<physics::Scene::LooseDrive> boatDrives();    // the driven yachts' push for physics_ (stepPhysics)
     void readBoats();                                        // after the step: she is where the hull went; riders follow
+    bool updateBoatCamera(const Actions& a, float dt);       // the helm camera; false: the orbit camera's turn
+    void easeCameraFromHere();                               // the next camera blends out of this tick's (Camera.cpp)
     std::optional<glm::mat4> boatCarry(const BoatSpec& spec) const; // intro-frame -> now, for what rides the driven yacht
     std::optional<Prompt> boatPrompt() const;                // the icon at a wheel she can take (updatePrompt)
     void boatRespawn();                                      // a respawn at a driven yacht's deck checkpoint: on its deck

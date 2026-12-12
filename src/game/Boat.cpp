@@ -169,6 +169,7 @@ bool World::tickBoat(const Actions& a, float dt, bool interactPressed) {
         }
         if (!b) return false;
         combat_.drawn = combat_.redraw = false, combat_.drawT = 0; // guns away, as mounting the bike
+        blendFrom_ = cam_; // the helm camera eases out of the view she had (updateBoatCamera)
     }
     const auto clip = [&](std::string_view name) {
         if (s.clip != name) s.clip = std::string(name), s.clipTime = 0;
@@ -205,8 +206,61 @@ bool World::tickBoat(const Actions& a, float dt, bool interactPressed) {
         if (const auto g = col_.groundProbe(s.pos + vec3(0, 0, 150), 400)) s.pos.z = g->point.z;
         s.state = State::Idle, s.pitch = s.roll = 0, s.clipTime = 0, s.fallStartZ = s.pos.z;
         player_.restore(s);
+        // The camera on foot takes over behind her, where the saloon has room for it (from the helm camera's own
+        // angles it could start beyond the wall in front of her), through the blend that follows a spline camera.
+        cam_.yaw = s.yaw, cam_.pitch = CameraState{}.pitch;
+        easeCameraFromHere();
         b->phase = BikePhase::Parked, b->t = 0;
     }
+    return true;
+}
+
+// The helm camera, in place of the orbit camera while she takes and holds a wheel. Inside the cabin the camera on foot
+// has no room (its boom collapses against the walls): this one orbits a point of the hull over the cabin roof, outside,
+// behind the yacht. Its boom is shortened by level terrain and other objects, not by the yacht's own colliders. The
+// look stick turns and tilts it; with no look input and way on it swings behind the stern, lagging the hull in a turn
+// (the vehicle camera's pattern). Taking the wheel it eases out of the view she had (blendFrom_, over the mount) to
+// behind the stern; once she stands beside the wheel again the camera on foot takes over (tickBoat).
+bool World::updateBoatCamera(const Actions& a, float dt) {
+    const Boat* b = helm();
+    const auto frame = b ? boatFrame(b->uid) : std::nullopt;
+    if (!frame) return false;
+    const BoatTuning& t = kTuning;
+    if (orbit_.valid) orbit_.valid = false, orbit_.dist = t.camDistance;
+    const float bow = attitude(*frame).yaw;
+    if (b->phase == BikePhase::Ride) {
+        const float way = std::abs(glm::dot(vec2(b->vel), vec2(std::cos(bow), std::sin(bow))));
+        const float swing = std::min(1.0f, dt * t.camSwing * std::min(1.0f, way / t.camSwingSpeed));
+        cam_.yaw += a.look.x * dt;
+        if (a.look.x == 0) cam_.yaw += wrap(bow - cam_.yaw) * swing;
+        cam_.yaw = wrap(cam_.yaw);
+        cam_.pitch += a.look.y * dt;
+        if (a.look.y == 0) cam_.pitch += (t.camPitch - cam_.pitch) * swing;
+    }
+    if (b->phase == BikePhase::Mount) { // taking the wheel: behind the stern, looking a little down
+        const float k = std::min(1.0f, dt / t.mountTime * 4.0f);
+        cam_.yaw = wrap(cam_.yaw + wrap(bow - cam_.yaw) * k), cam_.pitch += (t.camPitch - cam_.pitch) * k;
+    }
+    cam_.pitch = std::clamp(cam_.pitch, t.camPitchLo, t.camPitchHi);
+    const vec3 pivot(*frame * glm::vec4(t.camPivot, 1));
+    const vec3 back = -vec3(std::cos(cam_.pitch) * std::cos(cam_.yaw), std::cos(cam_.pitch) * std::sin(cam_.yaw), std::sin(cam_.pitch));
+    float reach = t.camDistance, gone = 0;
+    for (int pass = 0; pass < 16 && gone < t.camDistance; ++pass) { // through the yacht's own colliders
+        const auto hit = col_.raycast(pivot + back * gone, back, t.camDistance + t.camClear - gone, collision::kCameraMask);
+        if (!hit) break;
+        if (hit->dynamic < 0 || col_.dynamics[size_t(hit->dynamic)].id != b->uid) {
+            reach = std::max(0.0f, gone + hit->t - t.camClear);
+            break;
+        }
+        gone += hit->t + 1;
+    }
+    orbit_.dist = reach < orbit_.dist ? reach : std::min(reach, orbit_.dist + t.camEase * dt);
+    vec3 position = pivot + back * orbit_.dist, target = pivot;
+    if (b->phase == BikePhase::Mount) {
+        const float k = glm::smoothstep(0.0f, 1.0f, float(b->t) / t.mountTime);
+        position = glm::mix(blendFrom_.position, position, k), target = glm::mix(blendFrom_.target, target, k);
+    }
+    cam_.position = position, cam_.target = target, cam_.up = vec3(0, 0, 1), cam_.fovDeg = 0;
     return true;
 }
 
@@ -291,7 +345,7 @@ std::optional<World::Prompt> World::boatPrompt() const {
         for (size_t i = 0; f && i < spec->helms.size(); ++i)
             if (const auto spot = boatMountSpot(spec->uid, i);
                 spot && glm::length(vec2(*spot - s.pos)) < kTuning.mountReach && std::abs(spot->z - s.pos.z) < kTuning.mountHeight)
-                return Prompt{spec->uid, kPromptIcon, vec3(*f * glm::vec4(spec->helms[i].mount + vec3(-120, 0, 260), 1)), glm::mat3(*f)};
+                return Prompt{spec->uid, kPromptIcon, vec3(*f * glm::vec4(spec->helms[i].wheel + vec3(150, 0, 150), 1)), glm::mat3(*f)}; // over the wheel, on her side of it
     }
     return std::nullopt;
 }

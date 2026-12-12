@@ -192,6 +192,14 @@ struct BoatTuning {
     // hull's Jolt contacts alone wedged her at a tilt (seen at the north shore's stacks); the spacing (1200 by 1700)
     // lets nothing wider than 2100 between the points (a BoatSpec::noGo circle is at least 1100 in radius).
     glm::vec2 hull{3600, 1700};
+    // The helm camera (World::updateBoatCamera) [I]: it orbits a point of the hull over the cabin roof, from outside.
+    glm::vec3 camPivot{300, 0, 1950};           // the yacht's model space (the hardtop arch ends at z 1864)
+    float camDistance = 6800;                   // units from the pivot: the whole hull in view from astern
+    float camPitchLo = -1.1f, camPitchHi = 0.0f; // rad; she looks along the pitch, so below 0 the camera is above
+    float camPitch = -0.34f;                    // where the pitch goes taking the wheel and sailing without looking
+    float camSwing = 1.5f, camSwingSpeed = 1000; // 1/s behind the stern at camSwingSpeed and faster, with no look input
+    float camEase = 5000;                       // units/s the boom lengthens again after level rock shortened it
+    float camClear = 60;                        // units kept off what shortened it
 };
 
 struct Boat {

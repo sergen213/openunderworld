@@ -254,6 +254,8 @@ bool World::tickSplineCamera(float dt) {
     return true;
 }
 
+void World::easeCameraFromHere() { blendFrom_ = cam_, blendOut_ = kCameraBlendSeconds; }
+
 void World::updateCamera(const Actions& a, float dt) {
     cameraSwing_ = 0;
     const vec3 carrierMove = std::exchange(carrierMove_, vec3(0)); // this tick's carrier (tickObjects)
@@ -269,6 +271,7 @@ void World::updateCamera(const Actions& a, float dt) {
         orbit_.valid = false; // the orbit reseeds behind her when it ends
         return;
     }
+    if (updateBoatCamera(a, dt)) return; // at a yacht's wheel (Boat.cpp)
     updateOrbitCamera(a, dt, carrierMove);
     cam_.up = vec3(0, 0, 1), cam_.fovDeg = 0;
     if (blendOut_ <= 0) return;
