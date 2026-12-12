@@ -875,8 +875,10 @@ void World::tick(const Actions& input) {
         script_.setPlayerUnit(streamUnitId(now), playerUnit_.empty() ? std::nullopt : std::optional<uint32_t>(streamUnitId(playerUnit_)));
         playerUnit_ = now;
     }
+    bool placed = false; // put somewhere else this tick: her pose starts there, not blended from the one she left in
     if (const auto to = script_.takeTeleport(); to && !units_.empty()) // instance 26 on Lara: onto an object / its marker
         if (const auto* o = script_.find(to->first)) {
+            placed = true;
             const std::string unit = o->unit; // `o` may move when the units change
             vec3 at = o->pos;
             float yaw = o->rot.z - kPi / 2; // intro heading as findSpawn: facing the frame's -Y
@@ -978,7 +980,7 @@ void World::tick(const Actions& input) {
     wetness_.water = player_.state().water >= 0 && script_.screenFade() < 1.0f ? 0x7F : 0;
     wetness_.tick(dt * 30.0f);
     water_.tick(*this, wdt); // after combat: this tick's shots make rings
-    updatePose(dt, false);
+    updatePose(dt, placed);
     updatePrompt(); // the interaction icon (Objects.cpp)
     rumble.tick(real), cameraShake.tick(real); // output only (Feedback.hpp): 0x4817B0 Rumble_Tick, 0x5F3390 CameraShake_TickAll
     ++ticks_;
@@ -1669,6 +1671,25 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // [I] riding without looking: swing behind the bike, faster the faster it goes
     if (bike && bike->phase == BikePhase::Ride && a.look.x == 0 && bike->speed > 0)
         cam_.yaw = lerpAngle(cam_.yaw, bike->yaw, std::min(1.0f, dt * 3.0f * std::min(1.0f, bike->speed / 1500.0f)));
+    // Camera assist (setCameraAssist; ours, not tru.exe's, which leaves the camera where it is until she moves sideways):
+    // in the on-foot mode (1) the ray probe below never brings the camera under 300, only the sphere collider does, e.g. turned to
+    // face her where she stands at a wall, where it ends inside her (cameraHidesLara). Held under that 300 (or the
+    // mode's distance, if less) a second after the last look input, it turns round her toward her back and the rest
+    // pitch, as Recenter Camera does at once (orbit_.assist eases the turn in over 0.5 s; it eases out over the last
+    // 0.5 rad and the last 100 of distance), until it is there or has the mode's distance again; the collider and the
+    // distance return do the rest. Look or move input ends it: moving, she takes the camera with her as in tru.exe.
+    if (cameraAssist_ && mode.id == 1 && mode.floorProbe && !bike && orbit_.hintMarkup == -1 && a.look.x == 0 && a.look.y == 0 && a.move == vec2(0)) {
+        const float off = std::remainder(cam_.yaw - s.yaw, 6.2831853f), tilt = cam_.pitch - CameraState{}.pitch, room = kDistance - orbit_.dist;
+        const float left = std::max(std::abs(off), std::abs(tilt));
+        if (left < 0.01f || room < 1.0f) orbit_.assist = 0;
+        else if (orbit_.assist > 0 || (orbit_.idle >= 1.0f && orbit_.dist < std::min(300.0f, kDistance) - 1.0f))
+            orbit_.assist = std::min(1.0f, orbit_.assist + 2.0f * dt);
+        const float step = 2.0f * orbit_.assist * std::min(1.0f, left / 0.5f) * std::min(1.0f, room / 100.0f) * dt;
+        cam_.yaw -= std::copysign(std::min(std::abs(off), step), off);
+        cam_.pitch -= std::copysign(std::min(std::abs(tilt), step), tilt);
+    } else {
+        orbit_.assist = 0;
+    }
     // Look input does not turn the proposed point (0x600200 LaraCamera_ProposePoint skips it when 0x5FFB00 LaraCamera_ApplyForcesAndDistance flags the frame as turned): the
     // camera is turned after it has followed (below).
     const bool looking = a.look.x != 0 || a.look.y != 0;

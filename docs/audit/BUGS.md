@@ -205,7 +205,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-TST-005 | tests | ctest entries that start ou-game / ou-viewer / ou-movie without their own XDG dirs read the user's saves/profile.json | Fixed (agent/Regress13, 657e951: per-build `xdg-test` dirs; strace shows nothing under the user's dirs) | pre-existing | — |
 | OU-CAM-005 | camera | Yacht deck camera distance 1264.2 vs tru.exe 948.2 | Fixed-verified (0.54.0, merge bccdaa7: camera trigger volumes, Wine-verified at two spots) | pre-existing | — |
 | OU-CAM-006 | camera | Camera trigger commands beyond distance / pitch ignored; yacht volumes stay at their intro place | Partly fixed: 0.55.0 (merge 6aa19ec: 0x12 / 0x15 / 0x17-0x1C with forces, riding volumes; Wine-verified at 3852 / 3859 / 3861), 0.56.0 (merge dece273: 1, 3-6 overrides, 7 / 8 limits; Wine-verified at 4468 / 4349), 0.58.0 (merge b9b4166: 0xC cut, 0x14 focus points Wine-verified at 3859; 9 carried by no volume); 0xC Wine-verified walking into 599, shown at the distance state (agent/WineCheck10); 0x16 (no LaraCombatCamera) and kind 1 open | pre-existing | — |
-| OU-CAM-007 | camera | l1_seatop yacht: camera at deck level looking up after the chapter start; in the cabin the view tilted down at her hips, jerked at the door and dived at the floor when turned; Lara filled the view with the camera pulled in | Fixed (agent/YachtCabinCam: one-sided pivot clearance, tracker offsets after the lag, Lara not drawn with the camera inside her; Wine-measured 2026-12-12) | pre-existing | — |
+| OU-CAM-007 | camera | l1_seatop yacht: camera at deck level looking up after the chapter start; in the cabin the view tilted down at her hips, jerked at the door and dived at the floor when turned; Lara filled the view with the camera pulled in and it stayed in front of her; her hips under the deck after the chapter's placement | Fixed (agent/YachtCabinCam: one-sided pivot clearance, tracker offsets after the lag, Lara not drawn with the camera inside her, the pose reset on a script placement, the camera assist `game.camera` over tru.exe's rule; Wine-measured 2026-12-12) | pre-existing | — |
 | OU-CMB-003 | AI | l2_cliffclimb sharks attack within 5 s of entering the water (tru.exe: no bite while treading; only a Lara 497+ under the top is in reach) | Fixed-verified (0.54.0, 76cc040; presence, CloseCombat slots, bite range 0.55.0, merge a57583f) | pre-existing | — |
 
 ## Root-cause clusters
@@ -1056,16 +1056,34 @@ cabin and on to the helm the camera "lowers itself and behaves oddly". Three fau
   head 51..52 not drawn / 62..71 drawn. Fix: `World::cameraHidesLara` (within 120 of the line from her root to 430 up
   it [I: the shape fitted to those samples; tru.exe's code not located]); ou-game then draws neither her nor her
   weapons, her shadow stays.
+- Fault 4, the placement pose: the chapter starts her in the sea and its script puts her on the stern 12 ticks later
+  (instance 26 on Lara, `World::tick`'s `takeTeleport`); her pose was blended from the tread-water one she left in, so for
+  the first ticks her hips were 265 / 250 / 188 under her feet, under the deck (behind the chapter title's black fade,
+  so never seen; it fed fault 1). The other
+  placements (`respawn`, a level start) already reset the pose; this one now does too (`updatePose(dt, placed)`).
+- Original behaviour changed on purpose, the camera assist: a camera turned to face her where she stands at the helm
+  block stays there in tru.exe until she moves (`walkout1.txt`: distance 106.6 against the volume's 948.2 a minute
+  later, Lara not drawn all the while). Ours by default (config `game.camera` `assisted`; `original` and
+  `--camera-rule original` keep tru.exe's rule, and so do scripted runs unless told): on foot, a camera the collider
+  holds under 300 and not behind her turns round her toward her back and the rest pitch, from 1 s after the last look
+  input while the move stick rests, eased; in the cabin it is behind her at 948.2 after 2.2 s, no step over 0.05 rad
+  or 100 units a tick. Two of the 575 gameplay tests change under the assist, both true cases of it
+  (`game_selftest_kraken_kill`: camera in front at 178 at a wall; `game_replay_baldrs_plates_gate`: at 14 and 209),
+  which is why scripted runs default to `original`.
+- Not a difference after all: "ours pulls in to 51..66, tru.exe to 105..125". What stops the camera is the same thing in
+  both, the helm block: one solid box of the yacht's collision (ms_uo_yacht box id 5, 314 x 1359 x 848, the steps and
+  the helm platform in one), faces 614 / 615, which is also what stops her at the steps. Ours was measured with her
+  pressed against it (pivot 74 from the face, less the collider's 13.9 radius), tru.exe's `spin1.txt` with her ~55
+  further back (root x 9584..9586 against 9530 pressed, `steps1.txt`). The camera is at the largest clear distance on
+  its line in both.
 - Not ours to fix: she cannot climb the steps to the helm (tru.exe blocks her at the same place, `steps1.txt`,
-  `steps2.txt`); a camera left in front of her stays there until she moves sideways (tru.exe the same: distance 106.6
-  with target 948.2 a minute later).
-- Open: ours pulls in nearer than tru.exe (51..66 against 105..125): our camera stops at the unseen wall at the foot
-  of the steps, which tru.exe's camera passes [not looked into]. `--level` / `--spawn` starts drop her ~480 onto the
-  settling yacht and leave the camera looking down 21° (deck) or 60..70° (under the cabin roof) until she runs
-  [harness path; the chapter start does not]. Her hips under the deck for the first 4 ticks after the chapter's
-  placement (the pose blend) are drawn so too [not looked into].
-- Test: `StreamReal.CameraInTheYachtCabin` (chapter start, the walk in, a turn, the walk out; fails on 0.74.0 at
-  "deck tick 0": camera 36 over her root, view +32.4°).
+  `steps2.txt`: that box).
+- Open: `--level` / `--spawn` starts drop her ~480 onto the settling yacht and leave the camera looking down 21°
+  (deck) or 60..70° (under the cabin roof) until she runs or, with the assist, until it has turned back [harness path;
+  the chapter start does not]. With the assist off a camera pulled in keeps the pitch it was read back with.
+- Test: `StreamReal.CameraInTheYachtCabin` (chapter start with the hips check, the walk in, a turn, tru.exe's rule
+  holding it there, the walk out, in again and the assist; fails on 0.74.0 at "deck tick 0": camera 36 over her root,
+  view +32.4°).
 - Status · Origin: Fixed (agent/YachtCabinCam) · pre-existing.
 
 **OU-CMB-003 Shark aggression**

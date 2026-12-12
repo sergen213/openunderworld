@@ -90,6 +90,7 @@ struct Options {
     std::string chartState; // --chart-state N[@T[@pose[@F]]]: the shadow chart enters state N at world tick T (a Wine case's start.state), F frames into it
     std::filesystem::path chartRng; // --chart-rng FILE: replay only, tru.exe's recorded generator results (hex / decimal, one per token, # comments)
     std::filesystem::path recordInput, replayInput; // --record-input / --replay-input FILE: device events (platform::EventLog)
+    std::string cameraRule; // --camera-rule: over config game.camera
     double renderHz = 0; // > 0: fixed virtual frame time (deterministic replays); default 60 with --input-script / --replay-input
     std::optional<std::array<float, 4>> spawn; // --spawn X,Y,Z,YAWDEG overrides the unit's player intro
     std::optional<ou::game::CameraFollow> cameraFollow; // --camera-follow DX,DY[,DIST,HEIGHT]: the stick's frame pinned along (DX, DY) (World::pinStickYaw) and the camera pinned (World::pinCamera)
@@ -132,6 +133,8 @@ void usage() {
                  "                exit 0: every step passed, 1: a step failed, 2: malformed scenario)\n"
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
+                 "               [--camera-rule assisted|original] (a camera a wall holds close in front of Lara turns back behind her by\n"
+                 "                itself / stays, as tru.exe; config game.camera, default assisted; scripted runs default to original)\n"
                  "       ou-game chart-dump [--game-dir DIR] [--state N] [--coverage] [--upper] [--names conditions.json]\n"
                  "               [--width W --height H] [--fov DEG] [--no-vsync] [--fullscreen] [--no-overlay] [--cine NAME [--cine-shots N] [--cine-frames F,F,...]] [--cine-inspect] [--cine-inspect-at FRAME] [--cine-dump FILE.json]\n"
                  "               [--spawn X,Y,Z,YAWDEG] [--camera X,Y,Z,TX,TY,TZ[,UX,UY,UZ[,FOVDEG[,NEAR]]]] [--intro] [--intro-frames N] [--no-movies] [--no-cinematics] [--no-audio] [--sync-loads] [--music-wav out.wav]\n"
@@ -242,6 +245,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
             if (std::string(v) != "legacy" && std::string(v) != "chart") throw std::runtime_error("--traversal: legacy or chart");
             o.game.traversal = v;
         }
+        else if (a == "--camera-rule") {
+            if (std::string(v) != "assisted" && std::string(v) != "original") throw std::runtime_error("--camera-rule: assisted or original");
+            o.cameraRule = v;
+        }
         else if (a == "--report-objects") {
             for (const char* p = v; *p;) {
                 char* end = nullptr;
@@ -328,6 +335,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
     if (o.autopilot.empty() != o.recordScript.empty()) { std::fprintf(stderr, "--autopilot and --record-script go together\n"); return false; }
     if (!o.autopilot.empty() && (!o.inputScript.empty() || !o.replayInput.empty())) { std::fprintf(stderr, "--autopilot excludes --input-script / --replay-input\n"); return false; }
     if ((!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty()) && o.renderHz == 0) o.renderHz = 60;
+    // Scripted runs hold camera-relative sticks written under tru.exe's camera rule (the replays, the self-tests): they
+    // keep it unless --camera-rule asks for the other.
+    if (!o.cameraRule.empty()) o.game.camera = o.cameraRule;
+    else if (!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty() || !o.selfTest.empty()) o.game.camera = "original";
     if (!o.inputScript.empty() && !o.replayInput.empty()) { std::fprintf(stderr, "--input-script and --replay-input exclude each other\n"); return false; }
     if (!o.selfTest.empty() && (!o.inputScript.empty() || !o.replayInput.empty() || !o.autopilot.empty() || o.frames || !o.cine.empty())) {
         std::fprintf(stderr, "--self-test excludes --input-script / --replay-input / --autopilot / --frames / --cine\n");
@@ -2720,6 +2731,7 @@ int main(int argc, char** argv) {
             if (const int p = t.preset(); p >= 0) t.unknown = p; // a preset sets the fifth level too
             world->setTailoring(t);
         }
+        world->setCameraAssist(opt.game.camera == "assisted");
         // --level with --chapter: a unit of two chapters (the manor: prologue and the return) plays in the one named; --cine too, else its
         // unit's chapter (the loadout Lara carries in it: 080's uzis)
         world->chapter = opt.level.empty() && opt.cine.empty() ? std::max(opt.chapter, 0) : opt.chapter >= 0 ? opt.chapter : std::max(0, ou::game::chapterOfUnit(unit));
@@ -3064,7 +3076,7 @@ int main(int argc, char** argv) {
         applyControls();
         if (menus.brightness != menuBrightness) menuBrightness = menus.brightness, opt.gfx.brightness = 0.5f * std::exp2(float(menus.brightness) / 5);
         if (menus.graphics != appliedGraphics) applyGraphics();
-        // Only the menu fields: the rest of GameConfig (traversal: no menu, --traversal is per run) stays as read.
+        // Only the menu fields: the rest of GameConfig (traversal, camera: no menu, --traversal / --camera-rule are per run) stays as read.
         ou::config::GameConfig g = opt.game;
         g.sfxVolume = menus.sfxVolume, g.musicVolume = menus.musicVolume, g.cinematicVolume = menus.cinematicVolume;
         g.subtitles = menus.subtitles, g.reticles = menus.reticles, g.helperButtons = menus.helperButtons, g.trainingText = menus.trainingText;
@@ -3075,9 +3087,9 @@ int main(int argc, char** argv) {
             return;
         try { // only what the menus changed: keys the launcher, a hand edit or --traversal touched stay as on disk
             auto after = opt.configWritten;
-            const std::string traversal = after.game.traversal;
+            const std::string traversal = after.game.traversal, camera = after.game.camera;
             after.game = opt.game = g;
-            after.game.traversal = traversal;
+            after.game.traversal = traversal, after.game.camera = camera;
             after.controls = opt.configInput = opt.input;
             if (graphicsDirty) {
                 after.graphics = opt.graphics;

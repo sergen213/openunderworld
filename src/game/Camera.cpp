@@ -341,7 +341,7 @@ nlohmann::json World::serializeRuntime() const {
                                    o.modeTime, o.idle, std::vector<float>(o.moves, o.moves + 10), v(o.lastPos), v(o.hint), hint,
                                    forces(o.yawForce), forces(o.pitchForce), o.along, inlineSet(o.yawInline), inlineSet(o.pitchInline),
                                    trackerAdd(o.pivotAdd), trackerAdd(o.lookAdd), override(o.yawOverride), override(o.pitchOverride),
-                                   o.limitTime, v(o.limitTo), o.triggers, focus(o)}},
+                                   o.limitTime, v(o.limitTo), o.triggers, focus(o), o.assist}},
                         {"spline", std::move(spline)}, {"blendOut", blendOut_}, {"blendFrom", pose(blendFrom_)}}},
             {"hair", std::move(hair)}, {"playerUnit", playerUnit_}, {"air", air_}, {"submerged", submerged_},
             {"hingeLimits", {multibodyLo_, multibodyHi_}}, {"limitsOff", multibodyLimitOff_}, {"anim", std::move(layers)}, {"aimTime", aimTime_}, {"bones", std::move(bones)},
@@ -457,6 +457,7 @@ void World::restoreRuntime(const nlohmann::json& j) {
             o.focusIn = list(fp.at(0)), o.focusOut = list(fp.at(1));
             o.focusFlags = fp.at(2).get<std::vector<std::pair<std::string, int>>>(), o.focusBlend = fp.at(3).get<float>();
         }
+        if (a.size() > 28) o.assist = a.at(28); // older saves: no camera assist turn in flight
         const auto& f = cam.at("focus");
         const std::optional<vec3> focus = f.is_null() ? std::nullopt : std::optional<vec3>(v(f));
         const auto l = cam.find("look"); // older saves: none, the look point starts on its goal

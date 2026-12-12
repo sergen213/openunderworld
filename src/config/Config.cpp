@@ -309,6 +309,8 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
                 if (level < 0 || level > 2) throw std::runtime_error("game.tailoring levels must be 0..2");
             c.game.traversal = g->value("traversal", c.game.traversal);
             if (c.game.traversal != "legacy" && c.game.traversal != "chart") throw std::runtime_error("game.traversal must be legacy or chart");
+            c.game.camera = g->value("camera", c.game.camera);
+            if (c.game.camera != "assisted" && c.game.camera != "original") throw std::runtime_error("game.camera must be assisted or original");
         }
         if (auto l = j.find("launcher"); l != j.end()) c.gameArgs = l->value("game_args", c.gameArgs);
     } catch (const std::exception& e) {
@@ -361,7 +363,7 @@ nlohmann::json toJson(const Config& c) {
     j["game"] = {{"sfx_volume", c.game.sfxVolume}, {"music_volume", c.game.musicVolume}, {"cinematic_volume", c.game.cinematicVolume},
                  {"subtitles", c.game.subtitles}, {"reticles", c.game.reticles}, {"helper_buttons", c.game.helperButtons},
                  {"training_text", c.game.trainingText}, {"language", c.game.language}, {"tailoring", c.game.tailoring},
-                 {"traversal", c.game.traversal}};
+                 {"traversal", c.game.traversal}, {"camera", c.game.camera}};
     j["launcher"] = {{"game_args", c.gameArgs}};
     return j;
 }
