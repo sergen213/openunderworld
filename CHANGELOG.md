@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-12
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 This release reworks ray-traced lighting (Vulkan, Enhanced preset, `graphics.rt full` with `graphics.ao rt` and `graphics.rt_gi`). With ray tracing off, and in the Original preset, nothing changes.
 
 - Changed: ray-traced bounced light (GI) now comes from the game's own lights. Torches, lamps, fires and cutscene lights light the room around them with their original colours and falloff, the sun's bounce uses the level's real sun, and open sky adds fill light outdoors. Light bounces more than once (a world-space probe volume around the camera). Before, only an approximated sun bounced, so interiors got no bounced light at all.
