@@ -563,6 +563,7 @@ bool World::tickVehicles(const Actions& a, float dt) {
     for (auto& [uid, b] : bikes_)
         b.prevPos = b.pos + bikeOffset(b), b.prevYaw = b.yaw, b.prevPitch = b.pitch, b.prevRoll = b.roll, b.prevSteer = b.steer,
         b.prevWheel = b.wheel, b.prevRearWheel = b.rearWheel;
+    if (!riding_ && tickBoat(a, dt, interactPressed)) return true; // at a yacht's wheel (Boat.cpp)
     const BikeTuning& t = anims_.bike;
     auto it = bikes_.find(riding_);
     if (riding_ && (it == bikes_.end() || player_.state().state != State::Vehicle)) { // died, respawned, loaded, a cutscene's end
@@ -679,7 +680,12 @@ nlohmann::json World::serializeVehicles() const {
                          {"kick", {b.kick.x, b.kick.y, b.kick.z}}, {"brakeT", b.brakeT}, {"airT", b.airT}, {"landT", b.landT},
                          {"launchCharge", b.launchCharge}, {"launchT", b.launchT}, {"launchRpm", b.launchRpm}, {"reverseT", b.reverseT},
                          {"phase", std::string(bikePhaseName(b.phase))}, {"t", b.t}});
-    return {{"riding", riding_}, {"mounts", bikeMounts}, {"bikes", bikes}};
+    nlohmann::json out = {{"riding", riding_}, {"mounts", bikeMounts}, {"bikes", bikes}};
+    // Only once a yacht's wheel was taken (Boat.cpp): a game that never did saves what it always did. At a wheel
+    // `riding` names the yacht, so builds without the feature refuse the save instead of loading her seated on nothing.
+    if (!boats_.empty()) out["boats"] = serializeBoats();
+    if (const Boat* b = helm()) out["riding"] = b->uid;
+    return out;
 }
 
 void World::restoreVehicles(const nlohmann::json& j) {
@@ -711,7 +717,9 @@ void World::restoreVehicles(const nlohmann::json& j) {
         b.prevWheel = b.wheel, b.prevRearWheel = b.rearWheel;
         bikes_[b.uid] = std::move(b);
     }
+    restoreBoats(j.value("boats", nlohmann::json::array()));
     riding_ = j.value("riding", 0);
+    if (boats_.contains(riding_)) riding_ = 0; // at a yacht's wheel: the boat's own phase says so
     bikeMounts = j.value("mounts", 0);
     if (riding_ && !bikes_.contains(riding_)) throw std::runtime_error("vehicle state: ridden bike " + std::to_string(riding_) + " unknown");
     bikeInteractHeld_ = true;

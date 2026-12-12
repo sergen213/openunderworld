@@ -1991,6 +1991,24 @@ public:
     // when it is not there to mount.
     std::optional<vec3> bikeMountSpot(int32_t uid) const;
     int bikeMounts = 0;         // mounts so far (ou-game starts l4_laras_new_bike on the first)
+    // ---- the yacht she can drive (Boat.cpp; docs/GAMEPLAY.md "Driving the yacht") ----
+    // The yachts whose wheel she has taken in this game (by intro uid): none until the first time, and then nothing
+    // of the yacht's motion, saves or state hash differs from a game without the feature.
+    const std::map<int32_t, Boat>& boats() const { return boats_; }
+    const Boat* helm() const; // the yacht whose wheel she is taking, holding or leaving; null otherwise
+    // Yacht `uid`'s model -> world frame as of the last physics step; nullopt when it is not loaded.
+    std::optional<glm::mat4> boatFrame(int32_t uid) const;
+    // Its velocity (units/s) and speed along the bow (< 0 astern); zero when it is not a loose body.
+    vec3 boatVelocity(int32_t uid) const;
+    float boatSpeed(int32_t uid) const;
+    // Where Interact takes helm `helm` of yacht `uid` (world); nullopt when the yacht is not there to drive.
+    std::optional<vec3> boatMountSpot(int32_t uid, size_t helm) const;
+    // Is the sea at world `xy` water the yacht may be over: its unit's water with enough depth over a floor, outside
+    // the spec's closed areas (BoatTuning::minDepth, BoatSpec::noGo).
+    bool boatNavigable(const BoatSpec& spec, vec2 xy) const;
+    // A point placed about the yacht at anchor (world, as its intro has it) where the driven yacht has carried it;
+    // unchanged while no wheel of that yacht was ever taken.
+    vec3 boatCarried(const BoatSpec& spec, vec3 introWorld) const;
     nlohmann::json serializeVehicles() const;
     void restoreVehicles(const nlohmann::json& j); // throws std::runtime_error on a malformed state
     // Uber section state machines (states, transitions, timers, once-events, travel) and the carried portable, for saves.
@@ -2553,6 +2571,17 @@ private:
     int32_t riding_ = 0;                           // uid of the bike Lara is on, 0 = none
     bool bikeInteractHeld_ = true;
     std::map<const Damageable*, uint64_t> rammed_; // target -> tick of the last ram (one hit per contact)
+    // the yacht she can drive (Boat.cpp)
+    bool tickBoat(const Actions& a, float dt, bool interactPressed); // from tickVehicles; true while she is at a wheel
+    void seatAtHelm(const Boat& b);                          // her root on the hull: the seat, or her way to / from it
+    std::vector<physics::Scene::LooseDrive> boatDrives();    // the driven yachts' push for physics_ (stepPhysics)
+    void readBoats();                                        // after the step: she is where the hull went; riders follow
+    std::optional<glm::mat4> boatCarry(const BoatSpec& spec) const; // intro-frame -> now, for what rides the driven yacht
+    std::optional<Prompt> boatPrompt() const;                // the icon at a wheel she can take (updatePrompt)
+    void boatRespawn();                                      // a respawn at a driven yacht's deck checkpoint: on its deck
+    nlohmann::json serializeBoats() const;                   // serializeVehicles' "boats"
+    void restoreBoats(const nlohmann::json& j);
+    std::map<int32_t, Boat> boats_;
 };
 
 // The unit's `player` intro (objectlist.txt name), else the first intro; nullopt if the unit has none.

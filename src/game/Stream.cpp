@@ -505,6 +505,7 @@ void World::respawn() {
         else enterUnit(startUnit_, startSpawn_);
         if (save.is_object()) {
             restoreCheckpointSave(save);
+            boatRespawn(); // a driven yacht's deck checkpoint is where the deck is (Boat.cpp)
         } else { // she died within the first tick: nothing was saved yet
             holster();
             enemies_.reset();
@@ -709,7 +710,8 @@ void World::touchCheckpoints() {
     const vec3 p = player_.state().pos;
     for (const auto& u : units_)
         for (const auto& c : u.data.checkpoints) {
-            const vec3 w = c.pos + u.offset;
+            vec3 w = c.pos + u.offset;
+            if (const BoatSpec* boat = boatSpec(u.data.name); boat && boat->deckCheckpoint == c.id) w = boatCarried(*boat, w);
             if (glm::length(vec2(p - w)) < kCheckpointRadius && std::abs(p.z - w.z) < kCheckpointHeight &&
                 checkpoint_ != CheckpointRef{u.data.name, c.id}) {
                 checkpoint_ = CheckpointRef{u.data.name, c.id};

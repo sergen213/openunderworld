@@ -2268,7 +2268,8 @@ void World::tickObjects(float dt) {
     // Lara rides the dynamic she stands on (platforms, a door swinging under her); gripping a block, its push carries her.
     const vec3 feet = player_.state().pos;
     const auto ground = col_.groundProbe(feet + vec3(0, 0, 20), 60);
-    const int under = ground && player_.state().state != State::Block ? ground->dynamic : -1;
+    // (not at a yacht's wheel: her seat is set from the hull's frame, Boat.cpp)
+    const int under = ground && player_.state().state != State::Block && !helm() ? ground->dynamic : -1;
     const glm::mat4 before = under >= 0 ? col_.dynamics[under].transform : glm::mat4(1);
     // ... and the markup she is on (a ledge, pole, beam, ladder, hold of an object: tickObjectMarkup), by its frame.
     const int ride = player_.attachedMarkup();
@@ -2783,8 +2784,10 @@ void World::updatePrompt() {
     updateSense();
     const Engaged e = inUse_ || !senseScan_ ? Engaged{} : engaged();
     engagedUid_ = inUse_ ? inUse_ : e.uid;
-    if (!script_.experience().metaIcons || !e.record || !e.record->iconObject) return;
-    prompt_ = {e.uid, e.record->iconObject, e.origin + (e.record->iconLocal ? e.turn * e.record->iconOffset : e.record->iconOffset), e.turn};
+    if (!script_.experience().metaIcons) return;
+    if (e.record && e.record->iconObject)
+        prompt_ = {e.uid, e.record->iconObject, e.origin + (e.record->iconLocal ? e.turn * e.record->iconOffset : e.record->iconOffset), e.turn};
+    else if (const auto wheel = boatPrompt()) prompt_ = *wheel; // a yacht's wheel she can take (Boat.cpp)
 }
 
 // Lara's sensor shapes and each chart state's sensor properties in force, from her chart (lara.drm player data) [O data].
@@ -3451,6 +3454,7 @@ void World::stepPhysics(float dt) {
         }
     }
     physics_.setRopeBends(ropeBends);
+    physics_.setLooseDrives(boatDrives()); // the driven yacht's push (Boat.cpp); none unless a wheel was taken
     const auto bikes = bikeVehicles();
     physics_.setVehicles(bikes); // the ridden motorcycle (Vehicle.cpp); readBikes takes the step's result
     // Lara's proxy shoves loose bodies and ragdolls she walks into (by her mass); not while she rides or lies dead, nor
@@ -3460,7 +3464,8 @@ void World::stepPhysics(float dt) {
     // The proxy stays there as a sensor then, so a save taken off the deck restores onto it alike.
     const auto ground = col_.groundProbe(player_.state().pos + vec3(0, 0, 20), 60);
     const bool onLoose = ground && ground->dynamic >= 0 && looseIds.contains(col_.dynamics[size_t(ground->dynamic)].id);
-    const physics::Scene::Character lara{player_.state().pos, player_.tuning().radius, player_.tuning().height, kLaraMass, !onLoose};
+    // ... nor at a yacht's wheel, where she is part of the hull.
+    const physics::Scene::Character lara{player_.state().pos, player_.tuning().radius, player_.tuning().height, kLaraMass, !onLoose && !helm()};
     physics_.setCharacter(bikes.empty() && player_.state().state != State::Dead ? &lara : nullptr);
     std::vector<physics::Scene::Terrain> terrain;
     for (const auto& u : units_) terrain.push_back({u.data.name, &u.data.col, u.offset});
@@ -3495,6 +3500,7 @@ void World::stepPhysics(float dt) {
     for (auto& [uid, rt] : uberRuntime_)
         if (const auto d = uberData_.find(uid); d != uberData_.end() && d->second) uberWatches(uid);
     readBikes(dt);
+    readBoats();
 }
 
 // Dead enemies' ragdolls (physics::Scene::setRagdolls, ai::EnemyState::ragdollPhase): a starting one (1) gets bodies at

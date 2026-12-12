@@ -542,7 +542,7 @@ endif()
 # ---- ou_game: world, Lara controller, follow camera, input (docs/GAMEPLAY.md); ou-game ----------
 add_library(ou_game STATIC src/game/Player.cpp src/game/World.cpp src/game/Input.cpp src/game/Stream.cpp src/game/Combat.cpp src/game/Ik.cpp src/game/Aim.cpp
   src/game/Water.cpp src/game/Climb.cpp src/game/Grapple.cpp src/game/Traverse.cpp src/game/WallJump.cpp src/game/ai/Enemy.cpp src/game/ai/EnemyData.cpp src/game/ai/Nav.cpp src/game/Progress.cpp
-  src/game/Vehicle.cpp src/game/Weather.cpp src/game/Gadgets.cpp src/game/Camera.cpp src/game/Bend.cpp src/game/Feedback.cpp
+  src/game/Vehicle.cpp src/game/Boat.cpp src/game/Weather.cpp src/game/Gadgets.cpp src/game/Camera.cpp src/game/Bend.cpp src/game/Feedback.cpp
   src/game/Melee.cpp src/game/Chart.cpp src/game/ChartShadow.cpp src/game/chart/Families.cpp src/game/chart/Generic.cpp
   src/game/chart/Ground.cpp src/game/chart/Ledge.cpp src/game/chart/Climb.cpp)
 target_sources(ou_game PRIVATE src/game/chart/Jump.cpp) # chart group J (jump / air)
@@ -1133,7 +1133,7 @@ PY
   add_executable(ou_hud_tests tests/test_hud.cpp)
   target_link_libraries(ou_hud_tests PRIVATE ou_ui GTest::gtest_main)
   gtest_discover_tests(ou_hud_tests DISCOVERY_TIMEOUT 30)
-  add_executable(ou_vehicle_tests tests/test_vehicle.cpp src/app/game/Autopilot.cpp)
+  add_executable(ou_vehicle_tests tests/test_vehicle.cpp tests/test_boat.cpp src/app/game/Autopilot.cpp)
   target_link_libraries(ou_vehicle_tests PRIVATE ou_save GTest::gtest_main)
   target_compile_definitions(ou_vehicle_tests PRIVATE OU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   gtest_discover_tests(ou_vehicle_tests DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 900)

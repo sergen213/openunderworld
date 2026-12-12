@@ -136,4 +136,67 @@ struct Bike {
 // The bike skeleton's local pose: wheels (bones 5, 8) spun, handlebars (bone 3) turned by the interpolated steer.
 std::vector<anim::LocalTransform> bikePose(const scene::Skeleton& skeleton, const Bike& b, double alpha);
 
+// ---- The yacht she can drive (Boat.cpp; docs/GAMEPLAY.md "Driving the yacht"). Ours: tru.exe's yachts stay at anchor,
+// so every number here is [I] unless marked. The yacht is the loose Jolt body it already is (physics::Scene::setLoose,
+// afloat by Scene::Impl::buoyancy); driving adds an acceleration and a spin to that body each tick (Scene::setLooseDrives).
+
+// A steering wheel of a drivable yacht, in the yacht's model space (-X = bow, +Y = starboard), so it follows the hull.
+struct BoatHelm {
+    glm::vec3 mount{0}; // where she stands to take the wheel, and where leaving it puts her: on the deck her feet reach
+    glm::vec3 seat{0};  // her root at the wheel, facing the bow
+    glm::vec3 wheel{0}; // the wheel's centre [V-data: the mesh's ring] (the interaction icon's place)
+};
+struct BoatSpec {
+    std::string_view unit;       // the yacht's unit: its sea, its floor and the things below are this unit's
+    int32_t uid = 0;             // the yacht's intro
+    std::vector<BoatHelm> helms; // the first in reach takes
+    // Level objects placed about the anchored hull without being tied to it by their scripts (its cabin's sound
+    // volume, its water-line foam): once the yacht has been driven they are where the hull is. The deck's checkpoint
+    // likewise (its touch test and its respawn place).
+    std::vector<int32_t> riders;
+    int32_t deckCheckpoint = 0;
+    // Water the collision leaves open where the level shows rock: circles (x, y, radius) in the unit's frame the hull
+    // does not enter, beside the depth rule.
+    std::vector<glm::vec3> noGo;
+};
+// The drivable yacht of `unit`, by its intro `uid` when given; null when there is none.
+const BoatSpec* boatSpec(std::string_view unit, int32_t uid = 0);
+
+struct BoatTuning {
+    float mountReach = 250;       // units from the mount spot (as BikeTuning::mountReach), feet within mountHeight of it
+    float mountHeight = 150;
+    float mountTime = 0.5f;       // seconds from her standing spot onto the seat, and back
+    float accel = 1750;           // units/s^2 at full ahead; the water's drag (about 0.87 /s) sets the top speed, 2000 units/s
+    float reverse = 0.4f;         // share of it astern
+    float spoolUp = 0.7f, spoolDown = 1.5f; // throttle change per second towards / away from the stick
+    float rudderRate = 2.0f;      // rudder change per second
+    float keel = 2.5f;            // 1/s: sideways speed lost
+    float turn = 0.75f;           // rad/s^2 at full rudder with way on
+    float steerSpeed = 900;       // units/s of way for the full turn (none standing still with the engine idle)
+    float propWash = 0.35f;       // share of the full turn the engine alone gives the rudder (turning away from an edge)
+    float yawDamp = 1.2f;         // 1/s
+    float bank = 1.2f;            // rad/s^2 about the bow at full rudder with way on: she leans into the turn
+    float brake = 1.5f;           // 1/s: the wheel let go, the hull is braked until slower than restSpeed
+    float restSpeed = 30, restSpin = 0.02f; // units/s, rad/s
+    // The playable sea: water of the yacht's unit with its floor at least minDepth under the volume's top (the hull's
+    // lowest point reaches 890 under it in a swell trough [V-data: collider box, recorded heave]).
+    float minDepth = 1000, floorReach = 9000;
+    float lookAhead = 1.2f;       // seconds of travel tested ahead of each hull point
+    float edgeBrake = 3.0f;       // 1/s: speed towards a point that is not navigable
+    float edgePush = 300;         // units/s^2 back from one the hull is already over
+    glm::vec2 hull{3300, 1000};   // half length, half beam of the tested points, units (model x, y)
+};
+
+struct Boat {
+    int32_t uid = 0;
+    BikePhase phase = BikePhase::Parked; // Mount / Dismount: her way onto and off the seat
+    uint8_t helm = 0;      // BoatSpec::helms index
+    double t = 0;          // seconds into Mount / Dismount
+    float throttle = 0;    // engine, -1 .. 1 (follows the stick)
+    float rudder = 0;      // -1 (port) .. 1 (starboard)
+    bool coast = false;    // the wheel was let go under way: braked to a stop
+    glm::vec3 from{0};     // Mount: where she stood, the yacht's model space
+    float fromYaw = 0;     // ... and her heading against the bow's
+};
+
 } // namespace ou::game
