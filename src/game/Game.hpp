@@ -1861,6 +1861,8 @@ public:
     // camera().target is where it looks: that point (while swimming the look tracker's point, which trails it) moved by
     // a trigger's look offset (commands 0x1A / 0x1C) and turned toward the focus points (World.cpp).
     vec3 cameraPivot() const { return pivot_; }
+    // The gameplay camera is so near her that tru.exe does not draw her (World.cpp).
+    bool cameraHidesLara() const;
     // The trigger volume whose level camera record (command 0x12) the orbit camera follows now, if any.
     std::optional<int32_t> cameraRecordVolume() const {
         return orbit_.hintMarkup <= -2 ? std::optional<int32_t>(-2 - orbit_.hintMarkup) : std::nullopt;

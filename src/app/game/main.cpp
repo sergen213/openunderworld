@@ -4657,6 +4657,11 @@ int main(int argc, char** argv) {
         fo.frameGeneration = opt.gfx.frameGeneration, fo.antiLag = opt.gfx.antiLag;
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
         fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
+        if (!mainMenu && world->cameraHidesLara()) { // the camera is inside her (World::cameraHidesLara): not drawn, her shadow stays
+            for (const size_t i : lara.meshIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
+            for (const size_t i : streamed.gunIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
+            fo.meshOpacity = meshOpacity;
+        }
         fillWeatherState(fo, cam, waveSeconds, float(h), dt, mainMenu);
         // Snow on Lara (fx::SnowCoat): builds while she stands in snowfall under open sky, fades / sheds with motion.
         if (!mainMenu) {

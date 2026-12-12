@@ -1281,6 +1281,19 @@ TEST(StreamReal, CameraInTheYachtCabin) {
                  w.cameraPivot().z - root.z, w.camera().position.z - root.z, glm::degrees(w.camera().pitch));
     EXPECT_NEAR(w.cameraDistance(), 948.17f, 1.0f) << "the cabin volume's distance (tru.exe 948.2)";
     EXPECT_NEAR(w.cameraPivot().z - root.z, 365.0f, 12.0f) << "the pivot 94.82 lower (tru.exe 347..365)";
+    // Turned round to face her the cabin pulls the camera in (tru.exe: to 105..125, and Lara is no longer drawn); the
+    // view stays on the pivot (ours looked down 45..62 deg at the floor there).
+    EXPECT_FALSE(w.cameraHidesLara());
+    game::Actions turn;
+    turn.look.x = 0.43f;
+    for (int i = 0; i < 8 * 60; ++i) w.tick(turn);
+    {
+        const glm::vec3 look = w.camera().target - w.camera().position;
+        EXPECT_LT(glm::distance(w.camera().position, w.cameraPivot()), 130.0f) << "pulled in by the cabin";
+        EXPECT_TRUE(w.cameraHidesLara()) << "not drawn this near";
+        EXPECT_GT(glm::degrees(std::asin(look.z / glm::length(look))), -12.0f) << "view pitch";
+    }
+    haveLast = false;
     // And back out to the stern: the distance and the pivot ease back.
     back = true;
     ASSERT_TRUE(walk({-20300, -3776, 0}, "down the aisle")) << w.player().state().pos.x << " " << w.player().state().pos.y;

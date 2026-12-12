@@ -989,6 +989,20 @@ void World::tick(const Actions& input) {
     if (!units_.empty()) checkLevelEnd(); // last: a chapter change re-spawns Lara (enterUnit)
 }
 
+// tru.exe does not draw Lara (body and gear; cut, not faded) while the gameplay camera is this near her, where she would
+// fill the view. [O-runtime] Wine 2026-12-12, l1_seatop deck (YachtCabinCam fade-*, fd2-*, p2-*: the target distance
+// +0x1320 or the camera point +0x90 / +0x150 written, 40 screenshots): level behind her head (463 over her root) drawn
+// at 116 and 117, not at 114 and 115, going in and coming out; at her back (326..337 up) not at 93..97 out, drawn at
+// 129; over her head (517..547 up) not at 51..52 out, drawn at 62..71. [I] the shape that fits those within the samples'
+// ~5 units of heave: within 120 of the line from her root to 430 up it (her code in tru.exe not located; sideways and
+// low angles not measured). The yacht cabin pulls a camera turned to face her in to 105..125 (ours 51..66).
+bool World::cameraHidesLara() const {
+    if (!orbit_.valid) return false;
+    const auto& s = player_.state();
+    const vec3 up(player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll)[2]), d = cam_.position - s.pos;
+    return glm::distance(d, up * std::clamp(glm::dot(d, up), 0.0f, 430.0f)) < 120.0f;
+}
+
 // Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C LaraCameraRewrite::vftable, *0xE80534 g_camera under Wine; update 0x602690 LaraCameraRewrite::Update).
 // It orbits a pivot near Lara at the camera mode's distance, its yaw/pitch read back each tick from where it ended up
 // (0x5FF320 LaraCamera_AnglesFromProposedPoint) relative to the moved pivot: whatever the collider swung it to stays, and as she moves it drags after her
