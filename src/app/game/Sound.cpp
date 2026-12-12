@@ -15,6 +15,38 @@ constexpr uint32_t kLaraDrown = 2315; // lara.drm DTP: ChoiceList of lara_drown_
 // motorcycle.drm DTP: Overlap of the SV650 engine loops, each under a Reaction on game parameters 2 (rpm, 1500..10000),
 // 5 (0..700) and 0 (0..50) (AUDIO.md §9.8). [I] What the Bike class feeds them is not traced: rpm follows the speed.
 constexpr uint32_t kBikeEngine = 13589;
+// The yacht's engine at the wheel (src/game/Boat.cpp). The game's sound data has no boat engine [V-data: ou-audio list
+// of ms_uo_yacht.drm, l2_cliffclimb.drm, l1_seatop.drm: footsteps, water, wind]; the one recording of her yacht under
+// way is the sound track of the cinematic that sails it to the enemy ship, a finished stereo mix. Its seconds 39 .. 47
+// are a steady drone [V-data by spectrum: lines at 57, 84 and 113 Hz held, level -11 .. -14 dBFS, quarter-second
+// spectra alike; not checked by ear]: 6 s of it loop, the last half second fading into the half second before the
+// stretch so the end meets the start.
+constexpr const char* kYachtEngineStream = "pc-w\\cinstream\\052_med_shipapproach.mul";
+constexpr double kYachtEngineFrom = 40.0, kYachtEngineSeconds = 6.0, kYachtEngineFade = 0.5;
+std::shared_ptr<const audio::Pcm> yachtEngineLoop(const cdc::BigfileSet& bf) {
+    try {
+        const auto d = bf.read(kYachtEngineStream);
+        if (!d) return nullptr;
+        const audio::Pcm all = audio::decodeMul(*d).pcm;
+        const size_t ch = all.channels, from = size_t(kYachtEngineFrom * all.sampleRate), n = size_t(kYachtEngineSeconds * all.sampleRate),
+                     fade = size_t(kYachtEngineFade * all.sampleRate);
+        if (!ch || fade == 0 || from < fade || all.frames() < from + n) return nullptr;
+        auto out = std::make_shared<audio::Pcm>();
+        out->sampleRate = all.sampleRate, out->channels = all.channels, out->loopStart = 0;
+        out->volLeft = all.volLeft, out->volRight = all.volRight;
+        out->samples.assign(all.samples.begin() + ptrdiff_t(from * ch), all.samples.begin() + ptrdiff_t((from + n) * ch));
+        for (size_t i = 0; i < fade; ++i) {
+            const float w = float(i + 1) / float(fade);
+            for (size_t c = 0; c < ch; ++c) {
+                int16_t& s = out->samples[(n - fade + i) * ch + c];
+                s = int16_t(std::lround(float(s) * (1 - w) + float(all.samples[(from - fade + i) * ch + c]) * w));
+            }
+        }
+        return out;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
 std::shared_ptr<const cdc::Drm> load(const cdc::BigfileSet& bf, const std::string& path) {
     auto d = bf.read(path);
     return d ? std::make_shared<const cdc::Drm>(cdc::parseDrm(std::move(*d))) : nullptr;
@@ -156,6 +188,7 @@ void GameSound::reset() {
     for (auto& [name, u] : units_) u.handles.clear(), u.triggers = audio::SfxMarkerTriggers(u.markers); // Init fires again
     scriptHandles_.clear(), slots_.clear(), jointVoices_.clear();
     drown_ = engine_ = help_ = 0;
+    mixer_.stop(yachtEngine_), yachtEngine_ = 0, yachtLogged_ = false;
     lastVars_ = {};
     ticker_ = {};
     lastCondition_.clear();
@@ -463,6 +496,24 @@ void GameSound::tick(game::World& world) {
     } else if (engine_) {
         player_.stop(engine_, 0.5f), engine_ = 0;
         std::fprintf(stderr, "ou-game: tick %llu bike engine stop\n", tick);
+    }
+
+    // The yacht's engine while she holds a wheel: the loop above, not placed in the world (she is aboard). [I] Idle
+    // it is quiet and low; the recording's own pitch and about half its level at full speed.
+    if (const game::Boat* b = world.helm(); b && b->phase == game::BikePhase::Ride) {
+        if (!yachtEngine_ || !mixer_.playing(yachtEngine_)) {
+            if (!yachtLoopTried_) yachtLoop_ = yachtEngineLoop(bf_), yachtLoopTried_ = true;
+            yachtEngine_ = yachtLoop_ ? mixer_.play(yachtLoop_, {.volume = 0, .loop = true}) : 0;
+            if (!yachtLogged_) std::fprintf(stderr, "ou-game: tick %llu yacht engine %s (%s)\n", tick, yachtLoop_ ? "start" : "missing", kYachtEngineStream);
+            yachtLogged_ = true;
+        }
+        if (yachtEngine_) {
+            const float way = std::min(1.0f, std::abs(world.boatSpeed(b->uid)) / 2000.0f), power = std::abs(b->throttle);
+            mixer_.setVolume(yachtEngine_, 0.18f + 0.14f * power + 0.23f * way);
+            mixer_.setPitch(yachtEngine_, 0.7f + 0.1f * power + 0.2f * way);
+        }
+    } else if (yachtEngine_) {
+        mixer_.stop(yachtEngine_, 1.0f), yachtEngine_ = 0, yachtLogged_ = false;
     }
 
     jointSounds(world);

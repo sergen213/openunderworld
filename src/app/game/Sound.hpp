@@ -83,6 +83,9 @@ private:
     uint64_t unitsVersion_ = ~0ull;
     audio::SoundPlayer::Handle drown_ = 0;
     audio::SoundPlayer::Handle engine_ = 0; // the bike's engine graph while ridden
+    std::shared_ptr<const audio::Pcm> yachtLoop_; // the yacht's engine loop, cut on the first drive (Sound.cpp)
+    bool yachtLoopTried_ = false, yachtLogged_ = false;
+    audio::VoiceId yachtEngine_ = 0;              // its voice while she holds a wheel
     std::array<uint8_t, 256> lastVars_{};
     locale::SubtitleTicker ticker_;
     std::map<std::string, uint32_t> helpLines_; // generalbank stream path -> its DTP
