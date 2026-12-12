@@ -366,10 +366,10 @@ template <class Local> std::optional<Hit> CollisionMesh::withDynamics(std::optio
 }
 
 // Rigid transforms keep distances, so local t values compare directly with terrain ones.
-std::optional<Hit> CollisionMesh::raycast(vec3 origin, vec3 dir, float maxDist, uint8_t mask) const {
-    auto best = rayFaces(origin, dir, maxDist, mask);
+std::optional<Hit> CollisionMesh::raycast(vec3 origin, vec3 dir, float maxDist, uint8_t mask, bool frontOnly) const {
+    auto best = rayFaces(origin, dir, maxDist, mask, 0, frontOnly);
     return withDynamics(best, [&](const CollisionMesh& s, const glm::mat4& inv) {
-        return s.rayFaces(vec3(inv * glm::vec4(origin, 1)), glm::mat3(inv) * dir, best ? best->t : maxDist, mask);
+        return s.rayFaces(vec3(inv * glm::vec4(origin, 1)), glm::mat3(inv) * dir, best ? best->t : maxDist, mask, 0, frontOnly);
     });
 }
 

@@ -1216,6 +1216,81 @@ TEST(StreamReal, CameraRidesTheYachtDeck) {
     EXPECT_GT(bestR, 0.99f);
 }
 
+// Owner report (0.74.0): on the l1_seatop yacht the camera sat at deck level looking up after the chapter start, and in
+// the cabin it tilted down at her hips and jerked at the door. tru.exe 1.1 under Wine (2026-12-12, YachtCabinCam walk1 /
+// walkout1, `goto l1_seatop`): on the deck (volume 1799 {2 1422.25}) distance 1422.3, camera - root 435..530, pitch
+// +1.5..-3.5 deg; in the cabin (1798 {2 948.17}, {0x19 / 0x1A (0, 0, -94.82)}) distance 948.2, pivot - root 347..365,
+// camera - root 420..495, pitch -4.5..-8, the view (+0x160) on the camera-to-pivot line throughout (-7.35 / -7.37), the
+// pivot easing down over ~0.6 s. Ours before: 28..80 over her feet looking up 17..32 deg on the deck (the pivot clearance
+// met the deck she stood on), the view 5.6 deg under the pivot line in the cabin and 4 deg of it in one tick at the door
+// (the look offset on top of the pivot's).
+TEST(StreamReal, CameraInTheYachtCabin) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l1_seatop", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.startChapter(1);
+    float lastLook = 0;
+    bool haveLast = false, back = false; // back: she runs at the camera, which the cabin then pulls in and swings
+    // One tick with the stick toward `to` (null: released), then the checks every tick of the walk must pass.
+    const auto step = [&](const glm::vec3* to, const char* where, int i) {
+        game::Actions a;
+        if (to) {
+            const glm::vec3 p = w.player().state().pos;
+            const glm::vec2 d = glm::normalize(glm::vec2(to->x - p.x, to->y - p.y));
+            const float yaw = w.camera().yaw;
+            a.move = {d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw)};
+        }
+        w.tick(a);
+        const glm::vec3 root = w.player().state().pos, cam = w.camera().position, pivot = w.cameraPivot(), look = w.camera().target - cam;
+        const float lookDeg = glm::degrees(std::asin(look.z / glm::length(look)));
+        const float pivotDeg = glm::degrees(std::asin((pivot.z - cam.z) / glm::distance(pivot, cam)));
+        SCOPED_TRACE(std::string(where) + " tick " + std::to_string(i));
+        EXPECT_EQ(w.cameraMode(), 1);
+        EXPECT_GT(pivot.z - root.z, 330.0f) << "pivot over her feet (tru.exe 347..470)";
+        if (!back) {
+            EXPECT_GT(cam.z - root.z, 380.0f) << "camera over her feet (tru.exe 420..545)";
+            EXPECT_LT(cam.z - root.z, 680.0f) << "camera over her feet (tru.exe 420..545)";
+            EXPECT_GT(glm::distance(cam, pivot), 850.0f) << "camera distance (tru.exe 948.2..1422.3)";
+            EXPECT_GT(lookDeg, -12.0f) << "view pitch (tru.exe +1.5..-8)";
+            EXPECT_LT(lookDeg, 5.0f) << "view pitch (tru.exe +1.5..-8)";
+        }
+        EXPECT_NEAR(lookDeg, pivotDeg, 0.5f) << "the view stays on the camera-to-pivot line";
+        if (haveLast) EXPECT_LT(std::abs(lookDeg - lastLook), 1.0f) << "no jerk of the view in one tick";
+        lastLook = lookDeg, haveLast = true;
+        return !testing::Test::HasFailure();
+    };
+    const auto walk = [&](glm::vec3 to, const char* where) {
+        for (int i = 0; i < 8 * 60 && glm::distance(glm::vec2(w.player().state().pos), glm::vec2(to)) > 60.0f; ++i)
+            if (!step(&to, where, i)) return false;
+        return glm::distance(glm::vec2(w.player().state().pos), glm::vec2(to)) <= 60.0f;
+    };
+    for (int i = 0; i < 180; ++i) w.tick({}); // she is put on the rear deck and the yacht settles
+    ASSERT_TRUE(w.script().find(1799)->inside) << "on the rear deck";
+    for (int i = 0; i < 60; ++i) ASSERT_TRUE(step(nullptr, "deck", i));
+    EXPECT_NEAR(w.cameraDistance(), 1422.25f, 1.0f) << "the deck volume's distance";
+    // Round the deck sofa to the door and up the aisle (the yacht drifts a few units; the points are generous).
+    ASSERT_TRUE(walk({-19600, -3800, 0}, "to the door")) << w.player().state().pos.x << " " << w.player().state().pos.y;
+    ASSERT_TRUE(walk({-20300, -3776, 0}, "through the door")) << w.player().state().pos.x << " " << w.player().state().pos.y;
+    ASSERT_TRUE(w.script().find(1798)->inside) << "in the cabin";
+    ASSERT_TRUE(walk({-21350, -3776, 0}, "up the aisle")) << w.player().state().pos.x << " " << w.player().state().pos.y;
+    for (int i = 0; i < 3 * 60; ++i) ASSERT_TRUE(step(nullptr, "in the cabin", i));
+    const glm::vec3 root = w.player().state().pos;
+    std::fprintf(stderr, "cabin: distance %.1f, pivot - root %.1f, camera - root %.1f, pitch %.2f deg\n", w.cameraDistance(),
+                 w.cameraPivot().z - root.z, w.camera().position.z - root.z, glm::degrees(w.camera().pitch));
+    EXPECT_NEAR(w.cameraDistance(), 948.17f, 1.0f) << "the cabin volume's distance (tru.exe 948.2)";
+    EXPECT_NEAR(w.cameraPivot().z - root.z, 365.0f, 12.0f) << "the pivot 94.82 lower (tru.exe 347..365)";
+    // And back out to the stern: the distance and the pivot ease back.
+    back = true;
+    ASSERT_TRUE(walk({-20300, -3776, 0}, "down the aisle")) << w.player().state().pos.x << " " << w.player().state().pos.y;
+    ASSERT_TRUE(walk({-19300, -3800, 0}, "out of the door")) << w.player().state().pos.x << " " << w.player().state().pos.y;
+    for (int i = 0; i < 8 * 60; ++i) ASSERT_TRUE(step(nullptr, "back on the deck", i));
+    EXPECT_FALSE(w.script().find(1798)->inside);
+    EXPECT_NEAR(w.cameraDistance(), 1422.25f, 1.0f);
+    EXPECT_NEAR(w.cameraPivot().z - w.player().state().pos.z, 457.0f, 12.0f) << "tru.exe 451..457";
+}
+
 // A floating object's frame now: its intro frame, displacement and loose body motion (identity at rest).
 static glm::mat4 yachtFrame(const game::World& w, int32_t uid) {
     const auto* o = w.script().find(uid);
