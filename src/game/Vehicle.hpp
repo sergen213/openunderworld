@@ -175,16 +175,23 @@ struct BoatTuning {
     float steerSpeed = 900;       // units/s of way for the full turn (none standing still with the engine idle)
     float propWash = 0.35f;       // share of the full turn the engine alone gives the rudder (turning away from an edge)
     float yawDamp = 1.2f;         // 1/s
-    float bank = 1.2f;            // rad/s^2 about the bow at full rudder with way on: she leans into the turn
+    float bank = 2.2f;            // rad/s^2 about the bow at full rudder with way on: she leans into the turn
     float brake = 1.5f;           // 1/s: the wheel let go, the hull is braked until slower than restSpeed
     float restSpeed = 30, restSpin = 0.02f; // units/s, rad/s
     // The playable sea: water of the yacht's unit with its floor at least minDepth under the volume's top (the hull's
     // lowest point reaches 890 under it in a swell trough [V-data: collider box, recorded heave]).
     float minDepth = 1000, floorReach = 9000;
+    // ... and nothing of the level over it up to this height above the water: a rock stack, a cliff, the brow of one
+    // (the bay's stacks overhang their feet; the yacht is 2700 tall).
+    float overhead = 20000;
     float lookAhead = 1.2f;       // seconds of travel tested ahead of each hull point
     float edgeBrake = 3.0f;       // 1/s: speed towards a point that is not navigable
     float edgePush = 300;         // units/s^2 back from one the hull is already over
-    glm::vec2 hull{3300, 1000};   // half length, half beam of the tested points, units (model x, y)
+    // The tested points: 7 along by 3 across a box about the hull (half length, half beam; the hull itself is 3500 by
+    // 1030). The margin keeps her out of clefts as wide as herself and off rock that slopes under the water, where the
+    // hull's Jolt contacts alone wedged her at a tilt (seen at the north shore's stacks); the spacing (1200 by 1700)
+    // lets nothing wider than 2100 between the points (a BoatSpec::noGo circle is at least 1100 in radius).
+    glm::vec2 hull{3600, 1700};
 };
 
 struct Boat {
@@ -197,6 +204,10 @@ struct Boat {
     bool coast = false;    // the wheel was let go under way: braked to a stop
     glm::vec3 from{0};     // Mount: where she stood, the yacht's model space
     float fromYaw = 0;     // ... and her heading against the bow's
+    // The hull's velocity and turn rate after the last physics step. The push is worked out from these and the scripted
+    // object's pose, not from the physics scene: a loaded game's bodies take their saved motion only in its first step.
+    glm::vec3 vel{0};
+    float spin = 0;
 };
 
 } // namespace ou::game

@@ -43,7 +43,9 @@ const std::vector<BoatSpec> kBoats = {
       {{430, 70, 1129}, {395, -278, 1131}, {280, -278, 1470}}},  // flybridge
      {3916, 3973, 3974, 3975, 3976, 3977, 3978, 3979, 3980, 3981, 3982}, // cabin sound volume, the hull's ten foam emitters
      3835,
-     {}},
+     // Rock the navigable test does not see (BoatReal.Trace's OU_BOAT_MAP audit): the north shore's hollow stack (its
+     // collision has sides and no top) and the low landing rock east of it, smaller than the tested points' spacing.
+     {{-26200, -4400, 1100}, {-23700, -3400, 1100}}},
 };
 } // namespace
 
@@ -83,9 +85,6 @@ std::optional<vec3> World::boatMountSpot(int32_t uid, size_t helm) const {
     return vec3(*f * glm::vec4(spec->helms[helm].mount, 1));
 }
 
-// The edge of the playable sea has nothing solid to stop the hull: the unit's sea floor ends in open water, and its
-// shallows and the flush tunnel's mouth are water too. Navigable: inside a water volume, with terrain at least minDepth
-// under that volume's top (a probe from there down), outside the spec's closed circles.
 bool World::boatNavigable(const BoatSpec& spec, vec2 xy) const {
     vec3 offset(0);
     for (const auto& u : units_)
@@ -96,8 +95,17 @@ bool World::boatNavigable(const BoatSpec& spec, vec2 xy) const {
         if (m.type != 10 || m.points.size() <= kWaterIds) continue;
         const vec2 d = xy - vec2(m.points[2]), yaw(m.points[4]);
         if (std::abs(yaw.x * d.x + yaw.y * d.y) > m.points[3].x || std::abs(-yaw.y * d.x + yaw.x * d.y) > m.points[3].y) continue;
-        const auto floor = col_.groundProbe(vec3(xy, m.points[1].z - kTuning.minDepth), kTuning.floorReach);
-        if (floor && floor->dynamic < 0) return true;
+        const float top = m.points[1].z;
+        vec3 from(xy, top + kTuning.overhead);
+        float reach = kTuning.overhead + kTuning.minDepth + kTuning.floorReach;
+        for (int pass = 0; pass < 16; ++pass) { // through the yacht's own colliders and what lies deep enough
+            const auto hit = col_.groundProbe(from, reach);
+            if (!hit) break;
+            const bool own = hit->dynamic >= 0 && col_.dynamics[size_t(hit->dynamic)].id == spec.uid;
+            if (!own && hit->point.z > top - kTuning.minDepth) break; // rock, a level object, shallows
+            if (hit->dynamic < 0) return true;                        // the sea floor
+            from.z -= hit->t + 1, reach -= hit->t + 1;
+        }
     }
     return false;
 }
@@ -140,7 +148,9 @@ bool World::tickBoat(const Actions& a, float dt, bool interactPressed) {
     for (auto& [uid, x] : boats_)
         if (x.phase != BikePhase::Parked) b = &x;
     PlayerState s = player_.state();
-    if (b && (s.state != State::Vehicle || !boatFrame(b->uid))) { // died, respawned, loaded, a cutscene took her off it
+    // Died, respawned, loaded, a cutscene or a level change took her off it. (Not "the yacht has no frame": on a loaded
+    // game's first tick the scripted objects stand only after this.)
+    if (b && s.state != State::Vehicle) {
         b->phase = BikePhase::Parked, b->coast = true, b->throttle = b->rudder = 0;
         return false;
     }
@@ -212,16 +222,15 @@ std::vector<physics::Scene::LooseDrive> World::boatDrives() {
         if (!engine && !b.coast) continue;
         const auto* o = script_.find(uid);
         const BoatSpec* spec = o ? boatSpec(o->unit, uid) : nullptr;
-        const auto frame = physics_.loose(uid);
-        const auto motion = physics_.looseMotion(uid);
-        if (!spec || !frame || !motion) continue;
+        const auto frame = boatFrame(uid);
+        if (!spec || !frame) continue;
         vec2 bow = -vec2((*frame)[0]);
         if (glm::length(bow) < 1e-3f) continue; // standing on end
         bow = glm::normalize(bow);
-        const vec2 starboard(bow.y, -bow.x), v(motion->vel);
+        const vec2 starboard(bow.y, -bow.x), v(b.vel);
         const float way = glm::dot(v, bow);
         vec2 accel = -starboard * (t.keel * glm::dot(v, starboard));
-        float yaw = -t.yawDamp * motion->spin.z, lean = 0;
+        float yaw = -t.yawDamp * b.spin, lean = 0;
         if (engine) {
             const float steer = b.rudder * std::clamp(way / t.steerSpeed + t.propWash * b.throttle, -1.0f, 1.0f);
             accel += bow * (t.accel * b.throttle * (b.throttle < 0 ? t.reverse : 1.0f));
@@ -229,20 +238,21 @@ std::vector<physics::Scene::LooseDrive> World::boatDrives() {
             lean = t.bank * std::abs(steer) * (b.rudder < 0 ? -1.0f : 1.0f); // about the bow: + = starboard side down
         } else {
             accel -= v * t.brake;
-            if (glm::length(v) < t.restSpeed && std::abs(motion->spin.z) < t.restSpin) b.coast = false;
+            if (glm::length(v) < t.restSpeed && std::abs(b.spin) < t.restSpin) b.coast = false;
         }
         // The edge: hull points over, or about to be over, water that is not navigable.
         const vec2 centre(*frame * glm::vec4(0, 0, 0, 1));
         vec2 edge(0);
         bool over = false;
-        for (const vec2 m : {vec2(-t.hull.x, 0), vec2(t.hull.x, 0), vec2(0, -t.hull.y), vec2(0, t.hull.y), vec2(0)}) {
-            const vec2 now(*frame * glm::vec4(m, 0, 1)), ahead = now + v * t.lookAhead;
-            const bool nowBad = !boatNavigable(*spec, now);
-            if (!nowBad && boatNavigable(*spec, ahead)) continue;
-            const vec2 to = (nowBad ? now : ahead) - centre;
-            if (glm::length(to) < 1.0f) continue;
-            edge += glm::normalize(to), over |= nowBad;
-        }
+        for (int i = -3; i <= 3; ++i)
+            for (int j = -1; j <= 1; ++j) {
+                const vec2 now(*frame * glm::vec4(float(i) / 3 * t.hull.x, float(j) * t.hull.y, 0, 1)), ahead = now + v * t.lookAhead;
+                const bool nowBad = !boatNavigable(*spec, now);
+                if (!nowBad && boatNavigable(*spec, ahead)) continue;
+                const vec2 to = (nowBad ? now : ahead) - centre;
+                if (glm::length(to) < 1.0f) continue;
+                edge += glm::normalize(to), over |= nowBad;
+            }
         if (glm::length(edge) > 1e-3f) {
             edge = glm::normalize(edge);
             accel -= edge * std::max(0.0f, glm::dot(accel, edge));           // no push further out
@@ -256,7 +266,8 @@ std::vector<physics::Scene::LooseDrive> World::boatDrives() {
 
 // After the physics step: she sits where the hull went, and what rides the driven yacht is where the hull is.
 void World::readBoats() {
-    for (const auto& [uid, b] : boats_) {
+    for (auto& [uid, b] : boats_) {
+        if (const auto motion = physics_.looseMotion(uid)) b.vel = motion->vel, b.spin = motion->spin.z;
         if (b.phase != BikePhase::Parked) seatAtHelm(b);
         const auto* o = script_.find(uid);
         const BoatSpec* spec = o ? boatSpec(o->unit, uid) : nullptr;
@@ -308,7 +319,8 @@ nlohmann::json World::serializeBoats() const {
     nlohmann::json out = nlohmann::json::array();
     for (const auto& [uid, b] : boats_)
         out.push_back({{"uid", uid}, {"phase", std::string(bikePhaseName(b.phase))}, {"helm", b.helm}, {"t", b.t}, {"throttle", b.throttle},
-                       {"rudder", b.rudder}, {"coast", b.coast}, {"from", {b.from.x, b.from.y, b.from.z}}, {"fromYaw", b.fromYaw}});
+                       {"rudder", b.rudder}, {"coast", b.coast}, {"from", {b.from.x, b.from.y, b.from.z}}, {"fromYaw", b.fromYaw},
+                       {"vel", {b.vel.x, b.vel.y, b.vel.z}}, {"spin", b.spin}});
     return out;
 }
 
@@ -323,7 +335,8 @@ void World::restoreBoats(const nlohmann::json& j) {
         b.helm = e.value("helm", uint8_t(0)), b.t = e.value("t", 0.0);
         b.throttle = e.value("throttle", 0.0f), b.rudder = e.value("rudder", 0.0f), b.coast = e.value("coast", false);
         if (const auto f = e.find("from"); f != e.end()) b.from = vec3(f->at(0).get<float>(), f->at(1).get<float>(), f->at(2).get<float>());
-        b.fromYaw = e.value("fromYaw", 0.0f);
+        b.fromYaw = e.value("fromYaw", 0.0f), b.spin = e.value("spin", 0.0f);
+        if (const auto f = e.find("vel"); f != e.end()) b.vel = vec3(f->at(0).get<float>(), f->at(1).get<float>(), f->at(2).get<float>());
         boats_[b.uid] = b;
     }
 }

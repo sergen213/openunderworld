@@ -2296,7 +2296,7 @@ std::vector<std::pair<std::string, uint64_t>> World::stateParts() const {
     }
     for (const auto& [uid, d] : waterDamage_) part("water damage " + std::to_string(uid)), add(uid), add(d.amount), add(d.frames);
     for (const auto& [uid, b] : boats_) // only once a yacht's wheel was taken (Boat.cpp)
-        part("boat " + std::to_string(uid)), add(b.phase), add(b.helm), add(b.t), add(b.throttle), add(b.rudder), add(b.coast), add(b.from), add(b.fromYaw);
+        part("boat " + std::to_string(uid)), add(b.phase), add(b.helm), add(b.t), add(b.throttle), add(b.rudder), add(b.coast), add(b.from), add(b.fromYaw), add(b.vel), add(b.spin);
     return out;
 }
 
