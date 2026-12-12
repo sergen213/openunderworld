@@ -203,6 +203,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-TST-005 | tests | ctest entries that start ou-game / ou-viewer / ou-movie without their own XDG dirs read the user's saves/profile.json | Fixed (agent/Regress13, 657e951: per-build `xdg-test` dirs; strace shows nothing under the user's dirs) | pre-existing | — |
 | OU-CAM-005 | camera | Yacht deck camera distance 1264.2 vs tru.exe 948.2 | Fixed-verified (0.54.0, merge bccdaa7: camera trigger volumes, Wine-verified at two spots) | pre-existing | — |
 | OU-CAM-006 | camera | Camera trigger commands beyond distance / pitch ignored; yacht volumes stay at their intro place | Partly fixed: 0.55.0 (merge 6aa19ec: 0x12 / 0x15 / 0x17-0x1C with forces, riding volumes; Wine-verified at 3852 / 3859 / 3861), 0.56.0 (merge dece273: 1, 3-6 overrides, 7 / 8 limits; Wine-verified at 4468 / 4349), 0.58.0 (merge b9b4166: 0xC cut, 0x14 focus points Wine-verified at 3859; 9 carried by no volume); 0xC Wine-verified walking into 599, shown at the distance state (agent/WineCheck10); 0x16 (no LaraCombatCamera) and kind 1 open | pre-existing | — |
+| OU-CAM-007 | camera | l1_seatop yacht: camera at deck level looking up after the chapter start; in the cabin the view tilted down at her hips, jerked at the door and dived at the floor when turned; Lara filled the view with the camera pulled in | Fixed (agent/YachtCabinCam: one-sided pivot clearance, tracker offsets after the lag, Lara not drawn with the camera inside her; Wine-measured 2026-12-12) | pre-existing | — |
 | OU-CMB-003 | AI | l2_cliffclimb sharks attack within 5 s of entering the water (tru.exe: no bite while treading; only a Lara 497+ under the top is in reach) | Fixed-verified (0.54.0, 76cc040; presence, CloseCombat slots, bite range 0.55.0, merge a57583f) | pre-existing | — |
 
 ## Root-cause clusters
@@ -1021,6 +1022,49 @@ inline force sets without forces; the l2_cliffclimb yacht volumes (3851..3854) w
   of 9); the frame of x / y tracker offsets; a volume record of type 1 / 2 off a markup (her place 0 [I]); the look
   tracker's own lag (ours uses the focus's). OU-CAM-004 (reveal blends) not touched.
 - Status · Origin: Partly fixed (0.55.0, 0.56.0, 0.58.0, agent/WineCheck10; see open) · pre-existing.
+
+**OU-CAM-007 Yacht deck and cabin camera (l1_seatop)** — owner report on 0.74.0: walking from the rear deck into the
+cabin and on to the helm the camera "lowers itself and behaves oddly". Three faults of ours; tru.exe 1.1 under Wine
+(2026-12-12, `openunderworld-work/YachtCabinCam-wine/out/`) does none of them.
+- What the level asks for [O data]: two camera trigger volumes ride the yacht. 1799 (rear deck) {2 1422.25}; 1798
+  (cabin, from ~150 before the door) {2 948.17}, {0x19 (0, 0, −94.82)}, {0x1A (0, 0, −94.82)}. So the original brings the
+  camera in to 948 and its pivot down 95 in the cabin. Wine (`walk1.txt`, `walkout1.txt`): deck distance 1422.3, camera
+  435..530 over her root, pitch +1.5..−3.5°; cabin 948.2, pivot − root 347..365, camera 420..495 over her root, pitch
+  −4.5..−8°, the view on the camera-to-pivot line (−7.35° / −7.37°), the pivot easing over ~0.6 s both ways.
+- Fault 1, chapter start: the camera ended 28..80 over her feet, looking up 27..32°, 790..855 away, and stayed while she
+  stood (`--chapter 1`, with or without the cutscene). Cause, measured with a print in the clearance (tick 15, 16, 18;
+  with the cutscene tick 5043): the pivot clearance's ray up from her root (`col_.raycast`, two-sided) met the deck
+  she stands on, yacht 998 face 682, at t = 0.00 (ground z == root z: no lag between the deck and her; the ray starts
+  on the face) on most ticks; and on the first ticks after she is placed her hips (bone 1) are 265 / 250 / 188 under
+  her root, the pose still blending out of the tread-water pose she was placed from, so the second ray, hips to pivot,
+  met the deck from below: pivot 28 under her feet for a tick, the distance state 1266 → 39, the angles read back
+  from there. Fix: both rays count only faces met from the front, as tru.exe's ray query does (0x5EA050
+  Camera_PivotClearance → 0x493330 COLLIDE_RayQuery → 0x461640 COLLIDE_SegmentTriangleOneSided [O terrain; I objects]).
+  After: 468.8 over her root, pitch −0.5°, 1422.3.
+- Fault 2, cabin: the look point was lowered twice (`look = target + lookAdd` with the pivot's 0x19 already in
+  `target`): view 5.6° under the pivot line, 4° of it in the one tick the volume was entered, and −45..−62° (the floor)
+  with the camera pulled in by a mouse turn. tru.exe adds each offset to its own tracker's lagged point where the
+  point is read (0x607F50 CameraTracker_GetPoint; Wine: focus tracker z == look tracker z, pivot = it − 94.82) and blends
+  a changed offset (0x608280 CameraTracker_SetOffset restarts the blend clock +0x250). Fix: the offsets leave the lagged
+  goal and are added after the lag, blending over 0.5 s [I: the tracker blend time; Wine ~0.6 s]. After: cabin 948.2,
+  pivot − root 365.7, camera 484 over her root, view pitch = pivot line = −7.2°, level through a mouse turn.
+- Fault 3, a camera turned to face her in the cabin is pulled in to 51..66 of the pivot and Lara filled the view.
+  tru.exe pulls in to 105..125 there (`spin1.txt`) and does not draw her: Wine, 40 screenshots with the camera placed
+  by memory writes: behind her head not drawn nearer than 115..116, at her back 93..97 not drawn / 129 drawn, over her
+  head 51..52 not drawn / 62..71 drawn. Fix: `World::cameraHidesLara` (within 120 of the line from her root to 430 up
+  it [I: the shape fitted to those samples; tru.exe's code not located]); ou-game then draws neither her nor her
+  weapons, her shadow stays.
+- Not ours to fix: she cannot climb the steps to the helm (tru.exe blocks her at the same place, `steps1.txt`,
+  `steps2.txt`); a camera left in front of her stays there until she moves sideways (tru.exe the same: distance 106.6
+  with target 948.2 a minute later).
+- Open: ours pulls in nearer than tru.exe (51..66 against 105..125): our camera stops at the unseen wall at the foot
+  of the steps, which tru.exe's camera passes [not looked into]. `--level` / `--spawn` starts drop her ~480 onto the
+  settling yacht and leave the camera looking down 21° (deck) or 60..70° (under the cabin roof) until she runs
+  [harness path; the chapter start does not]. Her hips under the deck for the first 4 ticks after the chapter's
+  placement (the pose blend) are drawn so too [not looked into].
+- Test: `StreamReal.CameraInTheYachtCabin` (chapter start, the walk in, a turn, the walk out; fails on 0.74.0 at
+  "deck tick 0": camera 36 over her root, view +32.4°).
+- Status · Origin: Fixed (agent/YachtCabinCam) · pre-existing.
 
 **OU-CMB-003 Shark aggression**
 - Repro: l2_cliffclimb, into the sea and tread (`w2/WineMeasure/ours/tread_*`): ours bit within ~7 s and every 1.5..3 s.

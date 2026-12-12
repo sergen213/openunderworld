@@ -193,8 +193,9 @@ public:
     // (Re)builds the BVH over `faces`. Queries need it; loadLevelCollision calls it.
     void build();
 
-    // Nearest double-sided hit along `dir` (any length) within `maxDist`.
-    std::optional<Hit> raycast(vec3 origin, vec3 dir, float maxDist, uint8_t mask = kSolidMask) const;
+    // Nearest double-sided hit along `dir` (any length) within `maxDist`; frontOnly: only faces the ray meets from their
+    // front (playerRayOneSided's rule), so a ray starting on a floor and going up does not meet that floor.
+    std::optional<Hit> raycast(vec3 origin, vec3 dir, float maxDist, uint8_t mask = kSolidMask, bool frontOnly = false) const;
     // raycast as tru.exe's player code casts its rays (0x493330 COLLIDE_RayQuery with ray flags 0x2C19E7: terrain faces with mask bit 1,
     // and the ray filter 0x48EF50 drops terrain groups flagged 0x800 for rays with class bit 0x4 [O disassembly]): the
     // faces of those groups (Face::rays & kSkipPlayerRays) are passed. Her capsule and ground check still meet them

@@ -989,6 +989,20 @@ void World::tick(const Actions& input) {
     if (!units_.empty()) checkLevelEnd(); // last: a chapter change re-spawns Lara (enterUnit)
 }
 
+// tru.exe does not draw Lara (body and gear; cut, not faded) while the gameplay camera is this near her, where she would
+// fill the view. [O-runtime] Wine 2026-12-12, l1_seatop deck (YachtCabinCam fade-*, fd2-*, p2-*: the target distance
+// +0x1320 or the camera point +0x90 / +0x150 written, 40 screenshots): level behind her head (463 over her root) drawn
+// at 116 and 117, not at 114 and 115, going in and coming out; at her back (326..337 up) not at 93..97 out, drawn at
+// 129; over her head (517..547 up) not at 51..52 out, drawn at 62..71. [I] the shape that fits those within the samples'
+// ~5 units of heave: within 120 of the line from her root to 430 up it (her code in tru.exe not located; sideways and
+// low angles not measured). The yacht cabin pulls a camera turned to face her in to 105..125 (ours 51..66).
+bool World::cameraHidesLara() const {
+    if (!orbit_.valid) return false;
+    const auto& s = player_.state();
+    const vec3 up(player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll)[2]), d = cam_.position - s.pos;
+    return glm::distance(d, up * std::clamp(glm::dot(d, up), 0.0f, 430.0f)) < 120.0f;
+}
+
 // Orbit camera (tru.exe's gameplay camera LaraCameraRewrite, vtable 0x85600C LaraCameraRewrite::vftable, *0xE80534 g_camera under Wine; update 0x602690 LaraCameraRewrite::Update).
 // It orbits a pivot near Lara at the camera mode's distance, its yaw/pitch read back each tick from where it ended up
 // (0x5FF320 LaraCamera_AnglesFromProposedPoint) relative to the moved pivot: whatever the collider swung it to stays, and as she moves it drags after her
@@ -1171,7 +1185,12 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const script::Object::CameraCommand* recordCommand = nullptr;
     bool recordLate = false;
     vec3 pivotAdd(0), lookAdd(0);
-    float pivotTime = 0, lookTime = 0;
+    // 0x608280 CameraTracker_SetOffset restarts the tracker's blend clock (+0x250) when the offset changes by more than 1, so a 0x19 / 0x1A
+    // offset blends in and out over the tracker's blend time (+0x260; 0x1B / 0x1C set it first, 0x608200 CameraTracker_SetBlendTime). 0.5 s is
+    // [I] the settings' focus blend time: tru.exe under Wine 2026-12-12 on the l1_seatop yacht, volume 1798 {0x19, 0x1A (0, 0, -94.82)}:
+    // pivot - root 456.9 -> 362 over ~0.6 s walking in, 353 -> 431 over ~0.6 s walking out (YachtCabinCam walk1 / walkout1).
+    constexpr float kOffsetBlend = 0.5f;
+    float pivotTime = kOffsetBlend, lookTime = kOffsetBlend;
     const float* yawOverride = nullptr; // the override record a trigger sets ({angle deg, speed deg/s, hold s}), if any
     const float* pitchOverride = nullptr;
     // The active triggers in CameraManager +0x8C activeTriggers order: entering appends (0x5E85B0 CameraManager_AddActiveTrigger), leaving moves the last entry into the
@@ -1229,11 +1248,11 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         case 0x18: inlineSet(orbit_.pitchInline, c), pitchSet = kInlineSet; break;
         case 0x19: case 0x1B:
             pivotAdd = {c.arg[0], c.arg[1], c.arg[2]};
-            pivotTime = c.command == 0x1B && std::bit_cast<uint32_t>(c.arg[4]) & 0xFF ? c.arg[3] : 0.0f;
+            pivotTime = c.command == 0x1B && std::bit_cast<uint32_t>(c.arg[4]) & 0xFF ? c.arg[3] : kOffsetBlend;
             break;
         case 0x1A: case 0x1C:
             lookAdd = {c.arg[0], c.arg[1], c.arg[2]};
-            lookTime = c.command == 0x1C && std::bit_cast<uint32_t>(c.arg[4]) & 0xFF ? c.arg[3] : 0.0f;
+            lookTime = c.command == 0x1C && std::bit_cast<uint32_t>(c.arg[4]) & 0xFF ? c.arg[3] : kOffsetBlend;
             break;
         case 0x12:
             if constexpr (requires { c.record; })
@@ -1364,9 +1383,8 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // rock climbing) through the mode's focus record (settings +0x50 focusRecords, 0x6C bytes: bone, offset, dead zones, speed,
     // 64-byte ease curve): record 1 (0, 0, 142.23) on foot, 10 (0, 0, 79.01) free climbing, 8 (0, 63.21, 316.06) hanging.
     const glm::mat4 model = player_.modelMatrix(s.pos, s.yaw, s.pitch, s.roll);
-    // A trigger's 0x19 / 0x1B offset rides on top of the record's (the focus tracker's +0x20 triggerOffset).
-    const vec3 goal = (bones_.size() > 108 ? vec3(model * bones_[108] * glm::vec4(lim.offset, 1)) : s.pos + vec3(0, 0, 320.3f) + lim.offset) +
-                      orbit_.pivotAdd.now();
+    // A trigger's 0x19 / 0x1B offset is not part of the goal: it is added to the lagged point where the point is read (pivotOffset below).
+    const vec3 goal = bones_.size() > 108 ? vec3(model * bones_[108] * glm::vec4(lim.offset, 1)) : s.pos + vec3(0, 0, 320.3f) + lim.offset;
     // The focus lags its goal (0x609830 CameraFocus_Update -> 0x609440 CameraFocus_DeadZoneLag) per axis of the camera's horizontal frame (0x6091A0 Camera_GetHorizontalFrame: right,
     // forward, up) by the record's dead zones: what is past a zone is caught up at once, the rest at up to 1896.3
     // units/s scaled by the record's ease curve at (distance / zone) (0x5E4530 Curve64_Evaluate).
@@ -1387,7 +1405,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     const bool snap = !focus_ || bike || glm::distance(*focus_, goal) > 2000.0f; // spawns, teleports
     if (snap || cut) focus_ = goal; // a cut: 0x6084A0 CameraTracker_SnapToGoal(1), focus = goal
     // Look tracker (+0x620 lookTracker, updated with the focus by 0x6022F0 LaraCamera_UpdateTrackers: the same 0x609830 CameraFocus_Update -> 0x609440 CameraFocus_DeadZoneLag lag toward the same
-    // goal, without the pivot's 0x19 / 0x1B offset). Its record is the focus record with the right and forward dead
+    // goal). Its record is the focus record with the right and forward dead
     // zones swapped (tru.exe under Wine 2026-11-20, camera mode 20, w2/Swim9/s4/cam-*.txt: +0x3B0 focusTracker +0x1C0 zones
     // (3.16, 126.42, 252.84), +0x620 lookTracker +0x1C0 (126.42, 3.16, 252.84), speed +0x210 lookSpeed 1896.33 and the ease curve equal), so
     // in a turn the look point trails the pivot sideways and the view (+0x160 lookVector, look point - camera) the camera-to-pivot
@@ -1397,7 +1415,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // 3.16, 252.84), speed 1896.33, ease curve byte-equal to mode 20's; the focus record +0x3B0 +0x1C0 has no dead zones,
     // record 41); the other modes keep the look point on the pivot [U: their look records].
     const bool lookLags = mode.id == 19 || mode.id == 20;
-    const vec3 lookGoal = goal - orbit_.pivotAdd.now();
+    const vec3 lookGoal = goal;
     if (!lookLags) lookPoint_.reset(); // saves outside the water keep their bytes
     else if (snap || cut || !lookPoint_ || glm::distance(*lookPoint_, lookGoal) > 2000.0f) lookPoint_ = lookGoal; // a cut snaps both trackers (0x6017D0 LaraCamera_Cut -> 0x6084A0 CameraTracker_SnapToGoal(1))
     {
@@ -1423,18 +1441,28 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // Pivot clearance (0x5EA050 Camera_PivotClearance): when the 474.075 above her root is blocked, the pivot is pulled back toward bone 1 to
     // keep 2 x 13.91 clear of what is in the way. Every camera query sees only what tru.exe's camera collides with
     // (collision::kCameraMask: not the terrain groups it skips, only objects with oflags bit 2).
+    // Both rays are 0x493330 COLLIDE_RayQuery, one-sided (0x461640 COLLIDE_SegmentTriangleOneSided: a face counts only when the ray meets its
+    // front [O terrain; I objects]). Two-sided, the ray up from her root met the floor she stands on at t = 0 whenever her
+    // root sat a rounding error under it (l1_seatop, the heaving yacht deck 998 face 682, most ticks), and with her hips
+    // under the deck (the pose blending out of the water she was placed from: bone 1 265 under her root, 3 ticks) the second
+    // ray met the deck from below: pivot 28 under her feet for a tick, the distance collapsed 1266 -> 39 (chapter 1 start).
     constexpr uint8_t kMask = collision::kCameraMask;
     const auto clearance = [&](vec3 p) {
-        if (col_.raycast(s.pos, {0, 0, 1}, 474.075f, kMask) && bones_.size() > 1) {
+        if (col_.raycast(s.pos, {0, 0, 1}, 474.075f, kMask, true) && bones_.size() > 1) {
             const vec3 from(model * bones_[1][3]), ray = p - from;
             if (glm::length(ray) > 1e-3f) {
                 const vec3 dir = glm::normalize(ray);
-                if (const auto h = col_.raycast(from, dir, glm::length(ray) + 2 * kRadius, kMask)) p = from + dir * (h->t - 2 * kRadius);
+                if (const auto h = col_.raycast(from, dir, glm::length(ray) + 2 * kRadius, kMask, true)) p = from + dir * (h->t - 2 * kRadius);
             }
         }
         return p;
     };
-    const vec3 target = clearance(*focus_);
+    // The trackers' points are read with their trigger offset on top (0x607F50 CameraTracker_GetPoint: the lagged point +0x00 plus the
+    // blended offset; Wine 2026-12-12, l1_seatop 1798: focus tracker +0x3B0 z == look tracker +0x620 z, pivot +0x100 = it - 94.82,
+    // view pitch -7.35 = camera-to-pivot pitch -7.37; l3_main_bedroom 4476 the same, -9.93 / -9.96): each tracker its own, so
+    // equal 0x19 and 0x1A offsets keep the look point on the pivot.
+    const vec3 pivotOffset = orbit_.pivotAdd.now();
+    const vec3 target = clearance(*focus_ + pivotOffset);
     if (seeded) orbit_.dist = glm::distance(orbit_.desired, target), orbit_.speed = 0; // +0x1D4 distanceState = |+0x150 proposedPoint - focus| (0x5FE9A0 CameraOrbit_SetDistance)
     const float kDistance = bike ? 1711.0f : mode.distance; // [I] VehicleCamera pulls back on the bike (our old 950/700 ratio)
     const bool reseed = snap || !orbit_.valid || (!cut && (cam_.yaw != orbit_.yaw || cam_.pitch != orbit_.pitch)); // [I] set from outside
@@ -1659,7 +1687,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
     // points 79.01 under the pivot), turned toward the focus points: 0x6022F0 LaraCamera_UpdateTrackers hands 0x5F1540 CameraFocusPoints_Update (updateFocusPoints) the
     // same look point, 0x607F50 CameraTracker_GetPoint -> 0x5FE930 LaraCamera_ClearLookPoint, after both trackers' 0x609830 CameraFocus_Update updates.
     pivot_ = target;
-    const vec3 look = (lookLags ? clearance(*lookPoint_) : target) + orbit_.lookAdd.now();
+    const vec3 look = (lookLags ? clearance(*lookPoint_) : target - pivotOffset) + orbit_.lookAdd.now();
     cam_.target = bike ? look : updateFocusPoints(look, last, weight, std::min(1.0f, glm::length(a.move)), glm::length(move), dt);
     // Distance back toward the mode's (0x5FFB00 LaraCamera_ApplyForcesAndDistance): its speed accelerates by 1106.36 x clamp((gap - 2 step) / step, -1, 1)
     // per second (step = speed x dt, at least 1) up to 4741.4; it moves by at most last tick's step.
