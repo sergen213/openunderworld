@@ -1064,10 +1064,14 @@ cabin and on to the helm the camera "lowers itself and behaves oddly". Three fau
   later, Lara not drawn all the while). Ours by default (config `game.camera` `assisted`; `original` and
   `--camera-rule original` keep tru.exe's rule, and so do scripted runs unless told): on foot, a camera the collider
   holds under 300 and not behind her turns round her toward her back and the rest pitch, from 1 s after the last look
-  input while the move stick rests, eased; in the cabin it is behind her at 948.2 after 2.2 s, no step over 0.05 rad
-  or 100 units a tick. Two of the 575 gameplay tests change under the assist, both true cases of it
-  (`game_selftest_kraken_kill`: camera in front at 178 at a wall; `game_replay_baldrs_plates_gate`: at 14 and 209),
-  which is why scripted runs default to `original`.
+  input while she stands (or crouches) with both sticks at rest and no weapon out, eased; in the cabin it is behind her
+  at 948.2 after 2.2 s, no step over 0.05 rad or 100 units a tick. Only if a swept sphere gets at least 100 further
+  behind her than the camera is now, once per rest, ended by any input or by the collider swinging it back: across the
+  cabin's aisle (wall in front at 185.7, wall behind) it stays put (`StreamReal.CameraAssistLeavesABlockedCameraAlone`;
+  without that check it changed direction 20 times against the collider). Off in every other camera mode and state
+  (measured identical traces: ledge, pole, swimming, ladder, rope, bike, weapons out; docs/GAMEPLAY.md "Camera").
+  Scripted runs default to `original`: their sticks are camera-relative (the first version of the assist changed
+  `game_selftest_kraken_kill` and `game_replay_baldrs_plates_gate`).
 - Not a difference after all: "ours pulls in to 51..66, tru.exe to 105..125". What stops the camera is the same thing in
   both, the helm block: one solid box of the yacht's collision (ms_uo_yacht box id 5, 314 x 1359 x 848, the steps and
   the helm platform in one), faces 614 / 615, which is also what stops her at the steps. Ours was measured with her
@@ -1080,7 +1084,7 @@ cabin and on to the helm the camera "lowers itself and behaves oddly". Three fau
   (deck) or 60..70° (under the cabin roof) until she runs or, with the assist, until it has turned back [harness path;
   the chapter start does not]. With the assist off a camera pulled in keeps the pitch it was read back with.
 - Test: `StreamReal.CameraInTheYachtCabin` (chapter start with the hips check, the walk in, a turn, tru.exe's rule
-  holding it there, the walk out, in again and the assist; fails on 0.74.0 at "deck tick 0": camera 36 over her root,
+  holding it there, the walk out, in again and the assist; `StreamReal.CameraAssistLeavesABlockedCameraAlone`; the first fails on 0.74.0 at "deck tick 0": camera 36 over her root,
   view +32.4°).
 - Status · Origin: Fixed (agent/YachtCabinCam) · pre-existing.
 
