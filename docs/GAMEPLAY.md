@@ -3644,6 +3644,71 @@ braces (a crash is only the simulation's), the jump dismounts, PDA on the bike, 
 reactions while riding (damage applies without a clip), dismount clearance checks (`PSCCF_Vehicle_DismountClearance`),
 the revisit spawner, water, the rear tyre's burnout smoke.
 
+## Driving the yacht (src/game/Boat.cpp)
+
+Ours: tru.exe's yachts stay at anchor and have no helm. In Coastal Thailand (`l2_cliffclimb`, yacht 2566
+`ms_uo_yacht`) Lara can take the wheel and sail the bay.
+
+- **Taking and leaving the wheel.** The saloon's helm is the main one: the wheel stands behind the collision wall
+  that closes the cabin's corridor, so its spot is the foot of the helm's steps (model -200, -20, 281). Interact
+  there (the usual hand icon shows over the wheel) seats her in the helm chair in half a second; Interact again
+  stands her back at the foot of the steps. The flybridge wheel works the same from the deck beside its bench. While
+  she is seated her root is a point of the hull (set before and after the physics step), her pistols stay holstered,
+  and move, jump, drop and the grapple are the wheel's. Seated pose [I]: the motorcycle's slow riding clip, the only
+  seated hands-forward clip she has; the wheel itself does not turn.
+- **The drive.** The yacht stays the loose Jolt body it is at anchor (buoyancy, waves, contacts). At the wheel the
+  stick adds, each fixed tick, accelerations on that body (`physics::Scene::LooseDrive`): thrust along the bow
+  (forward 1750 units/s^2, astern 0.4 of it; the water's own drag of about 0.87 /s makes that a top speed of about
+  2000 units/s ahead, 830 astern [V-test `BoatReal.ThrottleRudderAndDrag`]), a keel force against sideways motion,
+  a turn from the rudder that grows with way on (plus a share from the propeller wash, so she can turn away from an
+  edge at rest; astern the same rudder turns her the other way), turn damping, and a lean into the turn (about 4
+  degrees at full rudder and speed). The engine and rudder follow the stick at a limited rate. All [I]: tuned by
+  eye, `BoatTuning` in `src/game/Vehicle.hpp`. The wheel let go under way, she is braked to a stop and then left
+  alone, afloat exactly as a yacht never driven.
+- **Everything aboard moves with the hull.** The deck's collision, ladders and markup are the yacht's own colliders
+  and already move with the body. What the level places about the anchored hull by fixed coordinates is carried by
+  the hull's motion from its anchorage once the wheel was taken: the cabin's sound volume 3916, the ten foam
+  emitters 3973..3982, and the deck's checkpoint 3835 (its touch test and the respawn there). The camera volumes of
+  the cabin are anchored to the yacht's markers by the level itself.
+- **The edge of the playable sea.** Nothing solid ends the bay: the sea floor stops in open water (about x -48000 ..
+  -8000, y -29000 .. -2500), and shallows and the flush tunnel's mouth are water too. A point is navigable when it
+  is inside a water volume and the first level terrain or object under the sky there is the sea floor, 1000 units or
+  more under the surface. That also keeps her off rock stacks, cliffs and the brows of both (the bay's stacks
+  overhang their feet). 21 points of a box about the hull (7200 by 3400; the hull is 7000 by 2060) are tested each
+  tick, where they are and where they will be in 1.2 s: towards a point that is not navigable the engine does not
+  push, the speed is braked away (3 /s), and a hull already over it is pushed back. She comes to a soft stop; no
+  wall is drawn. Two rocks of the north shore that this test cannot see (a stack whose collision has sides and no
+  top, and the low landing rock east of it) are closed as circles (`BoatSpec::noGo`). `BoatReal.TheHullReachesNoRock`
+  sweeps the whole bay: no pose the rule allows puts the hull over rock that stands in the waterline. The hull's
+  Jolt contacts stay as the last stop.
+- **The camera at the wheel** (`World::updateBoatCamera`). Inside the cabin the camera on foot has no room. At a
+  wheel the camera orbits a point of the hull over the hardtop (model 300, 0, 1950) from 6800 units, outside, behind
+  the stern and a little above. Level terrain and other objects shorten its boom; the yacht's own colliders do not.
+  The look stick turns and tilts it; with no look input and way on it swings back behind the stern, lagging the hull
+  in a turn. Taking the wheel it eases out of the view she had; when she stands beside the wheel again the camera on
+  foot takes over behind her through the half-second blend that follows a spline camera.
+- **The sea.** A driven yacht pushes the wave field (Enhanced water) aside as five pressure patches along its keel,
+  as a swimmer does with one, so she trails a wake [I: 2 m patches, 0.4 m draft].
+- **Sound.** The game's sound data has no boat engine. The one recording of the yacht under way is the sound track
+  of the cinematic `052_med_shipapproach`: six seconds of its steady engine drone (from 40 s in) loop while she
+  holds a wheel, quieter and lower at rest, the recording's own pitch at full speed [the stretch was picked by its
+  spectrum, not by ear; `src/app/game/Sound.cpp`].
+- **Saves, checkpoints, scripts.** The hull's pose was always saved (a loose object's `offset` and `body`, its Jolt
+  state in `objects.physics`). The wheel adds `vehicles.boats` (docs/SAVES.md), written only once a wheel was taken;
+  a save from before that, or an older save, loads with the yacht at anchor and no trace of the feature. A
+  checkpoint save is an ordinary save, so a death puts the yacht back where that checkpoint saw it; the deck's
+  checkpoint 3835 is touched, and respawns her, where the deck is now. The chapter's scripts need the yacht nowhere
+  in particular: its triggers ride its markers or are the level's own places (the level-end volume 2564 is a fixed
+  box). Movement is refused in no state; cutscenes take her off the wheel (the hull is braked) and place the yacht
+  themselves, so the chapter's end cinematic shows it at its anchorage wherever it was left.
+- **Never driven: nothing changes.** No record exists until a wheel is first taken: no push, no `boats` key, no
+  `boat` part in `World::stateParts`, nothing carried. Existing replays and saves are bit for bit what they were.
+- Tests: ou_vehicle_tests `BoatReal.*` (wheel, throttle and rudder, the drive to the rock with a deck walk, save and
+  load, the sea's edge, the bay sweep, the replay at 30 / 60 / 144 Hz, a save mid-drive, old saves and the deck
+  checkpoint, the camera); ctest `game_replay_yacht_drive`, self-test `yacht_drive` (docs/SELFTEST.md).
+- Known limits: the borrowed seated pose and the still wheel; the sea's edge is not drawn; the end cinematic shows
+  the yacht at anchor; her flybridge shins sink a little into the bench cushion.
+
 ## Interactions: switches, push blocks, pickups (src/game/Objects.cpp `useSwitchClip`, Player `use` / `grip`)
 
 The interaction icon (a hand, the pad's Y on a gamepad) over whatever she would interact with: docs/formats/UI.md §11
