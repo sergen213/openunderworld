@@ -689,6 +689,7 @@ place where tru starts a turning run, and it lands differently from a raised spa
 5. Use fixtures only for set-up the walkthrough takes for granted (a weapon, health), never for the thing under test.
    A chapter leg is named `chNN_<unit or leg>.json` (NN = the section's number in docs/matrix); a unit that belongs
    to two chapters takes `level_chapter`. `stick` is camera-relative: for a move along a known direction (a roll through
-   a gap, a running jump) use `run YAWDEG ...`.
+   a gap, a running jump) use `run YAWDEG ...`. Self-tests and the other scripted runs keep tru.exe's camera rule (config
+   `game.camera` `original`; [GAMEPLAY.md](GAMEPLAY.md) "Camera", camera assist) unless `--camera-rule assisted` is passed.
 6. Save it as `tests/selftests/<chapter>_<what>.json`, re-run CMake, run `ctest -R game_selftest_<name>` in a private
    compositor. A sequence that shows a defect goes to `tests/selftests/known_gaps/` with a `note` describing it.

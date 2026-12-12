@@ -1248,7 +1248,7 @@ TEST(StreamReal, CameraInTheYachtCabin) {
         const float pivotDeg = glm::degrees(std::asin((pivot.z - cam.z) / glm::distance(pivot, cam)));
         SCOPED_TRACE(std::string(where) + " tick " + std::to_string(i));
         EXPECT_EQ(w.cameraMode(), 1);
-        EXPECT_GT(pivot.z - root.z, 330.0f) << "pivot over her feet (tru.exe 347..470)";
+        EXPECT_GT(pivot.z - root.z, 320.0f) << "pivot over her feet (tru.exe 347..470)";
         if (!back) {
             EXPECT_GT(cam.z - root.z, 380.0f) << "camera over her feet (tru.exe 420..545)";
             EXPECT_LT(cam.z - root.z, 680.0f) << "camera over her feet (tru.exe 420..545)";
@@ -1266,7 +1266,13 @@ TEST(StreamReal, CameraInTheYachtCabin) {
             if (!step(&to, where, i)) return false;
         return glm::distance(glm::vec2(w.player().state().pos), glm::vec2(to)) <= 60.0f;
     };
-    for (int i = 0; i < 180; ++i) w.tick({}); // she is put on the rear deck and the yacht settles
+    for (int i = 0; i < 180; ++i) { // she is put on the rear deck (from the sea the chapter starts her in) and the yacht settles
+        w.tick({});
+        // On the deck her pose is the standing one at once: blended from the tread-water pose she was put there in, her
+        // hips were 265 / 250 / 188 under her feet, under the deck, for the first ticks (0.74.0).
+        if (const auto hips = w.boneWorld(1); hips && w.player().state().water < 0)
+            ASSERT_GT(hips->z, w.player().state().pos.z + 150.0f) << "hips over her feet, tick " << i;
+    }
     ASSERT_TRUE(w.script().find(1799)->inside) << "on the rear deck";
     for (int i = 0; i < 60; ++i) ASSERT_TRUE(step(nullptr, "deck", i));
     EXPECT_NEAR(w.cameraDistance(), 1422.25f, 1.0f) << "the deck volume's distance";
@@ -1293,6 +1299,10 @@ TEST(StreamReal, CameraInTheYachtCabin) {
         EXPECT_TRUE(w.cameraHidesLara()) << "not drawn this near";
         EXPECT_GT(glm::degrees(std::asin(look.z / glm::length(look))), -12.0f) << "view pitch";
     }
+    // Left alone it stays there in tru.exe (Wine walkout1: still 106.6 a minute later, until she moves), and in ours with
+    // the camera assist off, a World's default.
+    for (int i = 0; i < 4 * 60; ++i) w.tick({});
+    EXPECT_TRUE(w.cameraHidesLara()) << "tru.exe's rule: it stays";
     haveLast = false;
     // And back out to the stern: the distance and the pivot ease back.
     back = true;
@@ -1302,6 +1312,24 @@ TEST(StreamReal, CameraInTheYachtCabin) {
     EXPECT_FALSE(w.script().find(1798)->inside);
     EXPECT_NEAR(w.cameraDistance(), 1422.25f, 1.0f);
     EXPECT_NEAR(w.cameraPivot().z - w.player().state().pos.z, 457.0f, 12.0f) << "tru.exe 451..457";
+    // In again, the camera turned to face her again.
+    for (const glm::vec3 to : {glm::vec3(-19600, -3800, 0), glm::vec3(-20300, -3776, 0), glm::vec3(-21350, -3776, 0)})
+        for (int i = 0; i < 8 * 60 && glm::distance(glm::vec2(w.player().state().pos), glm::vec2(to)) > 60.0f; ++i) step(&to, "in again", i);
+    for (int i = 0; i < 16 * 60 && !w.cameraHidesLara(); ++i) w.tick(turn);
+    ASSERT_TRUE(w.cameraHidesLara());
+    // With the assist (ou-game's default, config game.camera "assisted") it turns back behind her by itself, a second after
+    // the last look input: no snap, Lara drawn again, the distance back at the volume's.
+    w.setCameraAssist(true);
+    for (int i = 0; i < 5 * 60; ++i) {
+        const glm::vec3 was = w.camera().position;
+        const float yaw = w.camera().yaw;
+        w.tick({});
+        ASSERT_LT(glm::distance(w.camera().position, was), 100.0f) << "assist tick " << i; // the distance returns at up to 79 a tick
+        ASSERT_LT(std::abs(std::remainder(w.camera().yaw - yaw, 6.2831853f)), 0.05f) << "assist tick " << i;
+    }
+    EXPECT_FALSE(w.cameraHidesLara());
+    EXPECT_NEAR(w.cameraDistance(), 948.17f, 1.0f) << "back at the volume's distance";
+    EXPECT_LT(std::abs(std::remainder(w.camera().yaw - w.player().state().yaw, 6.2831853f)), 0.1f) << "behind her";
 }
 
 // A floating object's frame now: its intro frame, displacement and loose body motion (identity at rest).

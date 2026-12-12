@@ -164,6 +164,11 @@ struct GameConfig {
     // Who decides Lara's traversal: "legacy" (the hand-written controller, Player::tick) or "chart" (her lara.drm state
     // chart, docs/re/PLAYER_CHART.md "Drive mode"); read when the game starts (ou-game --traversal overrides it).
     std::string traversal = "legacy";
+    // The on-foot camera a wall holds nearer than 300 and not behind Lara: "assisted" turns it back behind her by itself
+    // once both sticks rest (ours, World::setCameraAssist); "original" leaves it there until she moves, as tru.exe does.
+    // ou-game --camera-rule overrides it; its scripted runs (--input-script, --replay-input, --autopilot, --self-test)
+    // use "original" unless told.
+    std::string camera = "assisted";
     bool operator==(const GameConfig&) const = default;
 };
 
