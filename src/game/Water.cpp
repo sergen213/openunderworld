@@ -345,6 +345,17 @@ void WaterSim::tick(const World& w, float dt) {
         now[d.id] = b;
     }
     bodies_ = std::move(now);
+    // A driven yacht (Boat.cpp): the hull as a row of pressure patches along its keel, each moving as its part of the
+    // hull does, so she pushes the sea aside and trails a wake as wide as herself. (Never driven, she is the one small
+    // floating body above, as every loose object.) [I] 2 m patches, a 0.4 m draft: the dip stays hidden under the hull.
+    for (const auto& [uid, b] : w.boats()) {
+        const auto f = w.boatFrame(uid);
+        if (!f) continue;
+        for (const float x : {-2800.0f, -1400.0f, 0.0f, 1400.0f, 2800.0f}) {
+            const vec2 p(*f * glm::vec4(x, 0, 0, 1)), arm = p - vec2((*f)[3]), v = vec2(b.vel) + b.spin * vec2(-arm.y, arm.x);
+            if (waterAt(p) != kNoWater && waveBodies_.size() < 64) waveBodies_.push_back({p.x, p.y, 2.0f * kM, 0.4f * kM, v.x, v.y, 0.0f, 0.0f});
+        }
+    }
 
     // Craters being pushed in: this tick's share of each one's kick (complete after kCraterOpen s).
     for (Crater& c : craters_) {
