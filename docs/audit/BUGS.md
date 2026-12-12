@@ -143,6 +143,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-SWM-001 | swimming | Swim turn: symmetric and view-relative (d122a62); the stick is now read against the view, which trails the camera-to-pivot line (look tracker +0x620): circle 46.2 / 47.2 deg/s (tru.exe 46.7 / 48.3), 42.2° off the line (42.1) | Fixed-verified (0.53.0 d122a62; view tracker 0.58.0, merge 1a5bb3b; mode-19 look record Wine-verified, agent/WineCheck10) | pre-existing | — |
 | OU-SWM-002 | swimming | Surface swim velocity lag: 4.96 / 5.07° vs tru.exe 5.44 / 5.6° (0x755A00 PSCAF_AnalogLocomotionVelocity_Update blend 0.25 = player data +0x240; the rest is the 30 Hz blend spread over 60 Hz ticks) | Fixed-verified (0.53.0, d122a62; re-measured for 0.58.0) | pre-existing | — |
 | OU-SWM-003 | swimming | Scuba slot not read live; grenades under water unchanged | Open | pre-existing | — |
+| OU-SWM-004 | swimming | Swim climb-out is taken on any wall top 50..400 over the water, not only at ledge markup: along the l2_cliffclimb yacht's side she climbs onto the gunwale and drops back into the sea | Reproduced | pre-existing | — |
 | OU-GRP-001 | grapple | Throw uses a stand-in clip; hook attaches at once | Fixed (agent/GrappleJolt13: g_grapple equip / aim clips, hook flight, 18-tick attach as Wine) | pre-existing | — |
 | OU-GRP-002 | grapple | Swing dynamics unmeasured (five failed Wine sessions) | Partly fixed (agent/GrappleJolt13: Jolt rope body, rope gravity 8.5 / frame^2; first chapel swing timed as Wine (free swing period 4.43 s against Wine 4.04, open); rope climb / slide follow the rope with Wine's lag; hall ring 4089 measured: 3.46 s, both rings fit one pendulum law whose rope end is not yet decoded) | pre-existing | C-MEASURE |
 | OU-GRP-003 | grapple | Jump into the gap released the rope; leap off a wall ignored the stick | Fixed-verified | pre-existing | — |
@@ -187,6 +188,7 @@ Sources harvested: `docs/ROADMAP.md` "Known deviations" column (cited as `ROADMA
 | OU-CMB-011 | AI / combat | poacher_long_range fire: ours 3-shot bursts every 10 s with the 2nd / 3rd shot lost to Lara's 1 s window; tru.exe 40 a hit every 2..4.5 s, hits 65..186 ms apart all count | Reproduced (Wine, two runs) | pre-existing | — |
 | OU-CMB-012 | AI | Poachers patrol at 264..269 units/s; tru.exe's at 199..207 | Reproduced (Wine, two runs) | pre-existing | — |
 | OU-VEH-001 | motorcycle | Brake strength, slopes, coasting, top speed, pit jump unmeasured | Open | pre-existing | C-MEASURE |
+| OU-VEH-002 | yacht helm | Driving the yacht (ours, not in tru.exe): borrowed seated pose, still wheel, no foam trail, undrawn sea edge, end cinematic shows the yacht at its anchorage | Open (limits of a new feature) | new-feature defect | — |
 | OU-PHY-001 | physics | Body-A motion and fixed riders on a freed body A not simulated (fixed joints done, ecf03db) | Fixed-verified (0.56.0, merge 02b7a09: poses follow body A; fixed riders follow a freed body A [I: mass not merged]) | pre-existing | C-JOINT |
 | OU-PHY-002 | physics | Push-block / Thor-mechanism speed fitted to one block trace | Open | pre-existing | C-MEASURE |
 | OU-PHY-003 | physics | Damping of loose bodies without a physics record unproven (template 0.01 never reaches the integrator) | Needs-Windows-ref | pre-existing | C-MEASURE |
@@ -1525,6 +1527,18 @@ at 46.2 / 47.2 deg/s (the 30 Hz blend spread over two 60 Hz ticks lags ~0.4° le
 **OU-SWM-003 Scuba slot, grenades under water** — scuba slot not read live; grenades under water unchanged; swan-dive
 input window and dodge side flag [I] (ROADMAP L82). Status · Origin: Open · pre-existing.
 
+**OU-SWM-004 Climb-out at the yacht's side** — `Player::tryClimbOut` goes by geometry (a wall within 230 ahead whose
+top is 50..400 over the water), tru.exe by a ledge markup query (chart cond 0x262; docs/GAMEPLAY.md "Climb out" [O chart,
+I geometry]). The l2_cliffclimb yacht has one boarding ledge (markup 382, the stern platform); ours also starts
+`swim_climbout` along the hull's side, puts her on the gunwale (model z 327..353 at y −975..−1130), where nothing
+holds her, and she drops back into the sea (`swim_jump_land`).
+- Repro [O]: agent/YachtDrive, a temporary print in `BoatReal.DivesAndBoardsAgainAfterADrive` with the route
+  "surface to starboard, swim along the hull to the stern": swimclimbout → swimsplash three times (model x 1953,
+  2267, 2552), the third time she ended on the platform's level. Seen with the yacht driven away; the hull's
+  colliders and the rule are the same at anchor [I: not rerun there].
+- Not changed here (the test and the autopilot route approach the stern ledge from astern). Fix idea: ask the ledge
+  markup first where a hull has any. Status · Origin: Reproduced · pre-existing.
+
 ### Grapple (OU-GRP)
 
 **OU-GRP-001 Throw stand-in; hook attaches at once**
@@ -2086,6 +2100,19 @@ Open · pre-existing.
 **OU-VEH-001 Motorcycle unmeasured** — brake strength, slopes, coasting, top speed, pit jump, crash rules, water,
 ramming, dismount position, respawn with the bike (ROADMAP L77, L96; Wine session in REFERENCE_COMPARISON
 "Unmeasured"). Status · Origin: Open · pre-existing.
+
+**OU-VEH-002 Driving the yacht: known limits** — the helm is ours (tru.exe's yachts stay at anchor), so nothing here
+can be compared with the original. Limits of the first version (docs/GAMEPLAY.md "Driving the yacht"):
+- Seated pose borrowed from the motorcycle's slow riding clip; the wheel does not turn; on the flybridge her shins
+  sink a little into the bench cushion.
+- No foam trail: the wake is the Enhanced water wave field only (five pressure patches; a faint V in the normal
+  view, clear in `--water-debug 6`), nothing with Original water.
+- The edge of the playable sea is not drawn: she slows and stops.
+- The chapter's end cinematic 110_tha_yachtexit hides the real yacht and shows its own at the anchorage, wherever the
+  yacht was left [O data: `instance` 12 on 2566 at the cinematic's start; `ProgressionReal.Chapter2EndsWithTheYachtDrivenAway`
+  covers that the chapter ends, not the picture].
+- The hull's own heave against the drawn sea is not part of this (OU-WAT-006 / -007).
+Status · Origin: Open (limits) · new-feature defect.
 
 **OU-PHY-001 Joint model gaps** — fixed joints and body-A motion not simulated; uber body A is the world; types 5 / 7 on
 moving bodies (ROADMAP L54, "Planned: Jolt" step 1; `Objects.cpp:694`, `:826`). Plates' Havok motor numbers [I].
