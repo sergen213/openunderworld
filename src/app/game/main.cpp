@@ -166,6 +166,8 @@ void usage() {
                  "          Home/End, digits + Enter seek, R restart)\n"
                  "motorcycle: E beside it gets on / off (almost stopped); forward throttle, back brake/reverse, left/right steer,\n"
                  "          Space hop\n"
+                 "yacht (chapter 2): E at the foot of the saloon's helm steps, or beside the flybridge bench, takes / leaves the\n"
+                 "          wheel; forward ahead, back astern, left/right rudder, mouse or right stick turns the camera\n"
                  "menus: arrows/WASD or d-pad navigate, Enter/Space or A accept, E or X alt (PDA task), Esc or B back,\n"
                  "          Backspace or Y deletes a save slot (controls.menu_* in --config; GAME OPTIONS > CONTROL / GAMEPAD\n"
                  "          CONFIGURATION rebinds them, the sticks and the game's actions)\n"

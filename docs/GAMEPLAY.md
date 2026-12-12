@@ -3685,8 +3685,10 @@ Ours: tru.exe's yachts stay at anchor and have no helm. In Coastal Thailand (`l2
   wheel the camera orbits a point of the hull over the hardtop (model 300, 0, 1950) from 6800 units, outside, behind
   the stern and a little above. Level terrain and other objects shorten its boom; the yacht's own colliders do not.
   The look stick turns and tilts it; with no look input and way on it swings back behind the stern, lagging the hull
-  in a turn. Taking the wheel it eases out of the view she had; when she stands beside the wheel again the camera on
-  foot takes over behind her through the half-second blend that follows a spline camera.
+  in a turn. Taking the wheel it eases out of the view she had. Leaving it, the same half second flies it to where
+  the camera on foot sits behind her at the mount spot (`BoatHelm::footEye` / `footLook`, the yacht's space,
+  measured), and that camera then starts there at once (a tracker snap): no jump, at most 360 units in a tick
+  [V-test `BoatReal.HelmCameraOrbitsTheYachtFromOutside`, both wheels].
 - **The sea.** A driven yacht pushes the wave field (Enhanced water) aside as five pressure patches along its keel,
   as a swimmer does with one, so she trails a wake [I: 2 m patches, 0.4 m draft].
 - **Sound.** The game's sound data has no boat engine. The one recording of the yacht under way is the sound track
@@ -3703,9 +3705,17 @@ Ours: tru.exe's yachts stay at anchor and have no helm. In Coastal Thailand (`l2
   themselves, so the chapter's end cinematic shows it at its anchorage wherever it was left.
 - **Never driven: nothing changes.** No record exists until a wheel is first taken: no push, no `boats` key, no
   `boat` part in `World::stateParts`, nothing carried. Existing replays and saves are bit for bit what they were.
+- **Heave.** Driven or not, the hull rides the sea's wave formula ("Floating objects" above): its origin swings
+  through about 300 units at anchor and the same elsewhere in the bay [V: 320 at anchor, 480 after a drive over
+  seven samples of one run each], while Enhanced water draws its own waves. So the stern platform is at times well
+  clear of the drawn surface and at times awash, at anchor as after a drive; Lara stays on the deck throughout
+  (within 12 units of its height in the yacht's space, `BoatReal.DivesAndBoardsAgainAfterADrive`).
 - Tests: ou_vehicle_tests `BoatReal.*` (wheel, throttle and rudder, the drive to the rock with a deck walk, save and
   load, the sea's edge, the bay sweep, the replay at 30 / 60 / 144 Hz, a save mid-drive, old saves and the deck
-  checkpoint, the camera); ctest `game_replay_yacht_drive`, self-test `yacht_drive` (docs/SELFTEST.md).
+  checkpoint, the camera at both wheels, over the stern / dive / aboard again after a drive);
+  `ProgressionReal.Chapter2EndsWithTheYachtDrivenAway` (the chapter's gates and its end with the yacht elsewhere, the
+  yacht where it was left when the route returns to the bay); ctest `game_replay_yacht_drive`, self-test
+  `yacht_drive` (docs/SELFTEST.md).
 - Known limits: the borrowed seated pose and the still wheel; the sea's edge is not drawn; the end cinematic shows
   the yacht at anchor; her flybridge shins sink a little into the bench cushion.
 
