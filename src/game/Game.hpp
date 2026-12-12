@@ -1950,7 +1950,8 @@ public:
     void setTailoring(const Tailoring& t);
     // Camera assist (ou-game config game.camera "assisted", its default; off here = tru.exe's rule): on foot, a camera
     // the collider holds nearer than 300 and not behind Lara turns round her toward her back, a second after the last
-    // look input while the move stick rests (World::updateOrbitCamera). A setting, not saved (the turn in flight is).
+    // look input while she stands with the move stick at rest, once per rest and only if there is more room behind her
+    // (World::updateOrbitCamera). A setting, not saved (the turn in flight is).
     void setCameraAssist(bool on) { cameraAssist_ = on; }
     const Tailoring& tailoring() const { return tailoring_; }
     // GAME OPTIONS' training text and helper toggles as the scripts read them (uiexperienceadjustmentmenu 11 / 12).
@@ -2237,7 +2238,7 @@ private:
         } from, now;
         int mode = -1;
         float modeTime = 0, idle = 0; // seconds in this mode / since the last look input (+0x1E4 lookIdleClock)
-        float assist = 0;             // camera assist's turn behind her in progress, eased in 0..1 (World::setCameraAssist)
+        float assist = 0;             // camera assist (World::setCameraAssist): > 0 seconds into its turn behind her, -1 done until the next input
         float moves[10] = {}; // her last per-tick moves (units per frame) for force type 7 (0x5E9E30 MoveHistory_Push / 0x5E9D70 MoveHistory_GetMean)
         // A force controller (yaw, pitch; LaraCameraRewrite 0x608B60 CameraForceController_Update, built 0x607AD0 CameraForces_Construct): set B is the camera mode's (yaw
         // sets global data DTP 0x1C, pitch 0x1D; -1 none), set A the one it blends from over 0.25 s (0x609C40 CameraForces_SwitchSet).
