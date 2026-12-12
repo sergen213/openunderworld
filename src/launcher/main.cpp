@@ -335,7 +335,7 @@ private:
     QPushButton* restartBtn_ = nullptr;
     std::vector<QPushButton*> updateButtons_; // check / install / rollback: disabled while one runs
     QPlainTextEdit *scanOut_, *diag_, *changelog_;
-    QComboBox *renderer_, *channel_, *gfxPreset_, *rt_, *rtQuality_, *msaa_, *shadows_, *shaders_, *ao_, *aoQuality_;
+    QComboBox *renderer_, *channel_, *gfxPreset_, *rt_, *rtQuality_, *rtProfile_, *msaa_, *shadows_, *shaders_, *ao_, *aoQuality_;
     QComboBox *water_, *waterDetail_, *waterColor_, *atmosphere_, *shafts_, *cineDof_, *weather_, *upscaler_, *fsrQuality_, *tonemap_;
     QComboBox* language_; // config game.language (also ou-game's AUDIO/VISUAL > LANGUAGE)
     QComboBox* traversal_; // config game.traversal
@@ -471,6 +471,11 @@ private:
         rtQuality_->addItem("Medium (2 rays/pixel)", "medium");
         rtQuality_->addItem("High (4 rays/pixel)", "high");
         rtQuality_->setCurrentIndex(std::max(0, rtQuality_->findData(q(g.rtQuality))));
+        rtProfile_ = new QComboBox; // config rt_profile: the RT budget tier
+        rtProfile_->addItem("Quality (4K / 60)", "quality");
+        rtProfile_->addItem("Balanced (4K / 120)", "balanced");
+        rtProfile_->addItem("High refresh (4K / 240)", "high_refresh");
+        rtProfile_->setCurrentIndex(std::max(0, rtProfile_->findData(q(g.rtProfile))));
         rtLights_ = new QCheckBox("Local-light shadows (flashlight, fires)");
         rtLights_->setToolTip("Ray-traced shadows of the original's shadow-casting point / spot lights; default on with "
                               "\"Shadows + water reflections\"");
@@ -497,6 +502,7 @@ private:
             bool on = gfxPreset_->currentData().toString() == "enhanced";
             rt_->setEnabled(on);
             rtQuality_->setEnabled(on);
+            rtProfile_->setEnabled(on);
             rtLights_->setEnabled(on);
             rtReflections_->setEnabled(on);
             rtGi_->setEnabled(on);
@@ -614,6 +620,7 @@ private:
         f->addRow("Preset", gfxPreset_);
         f->addRow("Ray tracing", rt_);
         f->addRow("RT quality", rtQuality_);
+        f->addRow("RT profile", rtProfile_);
         f->addRow("", rtLights_);
         f->addRow("", rtReflections_);
         f->addRow("", rtGi_);
@@ -1042,6 +1049,7 @@ private:
         // RT needs the enhanced preset: "auto" resolves to off for original, so resolve() never throws.
         g.rt = rt_->isEnabled() ? s(rt_->currentData().toString()) : "auto";
         g.rtQuality = s(rtQuality_->currentData().toString());
+        g.rtProfile = s(rtProfile_->currentData().toString());
         // Unset when it matches the RT mode's default (on with full), so a later mode change keeps the default.
         if (const bool lights = rtLights_->isChecked(); lights == (g.rt == "full")) g.rtLights.reset();
         else g.rtLights = lights;
@@ -1124,6 +1132,7 @@ private:
             if (d.preset != o.preset) pick(gfxPreset_, q(d.preset));
             if (d.rt != o.rt) pick(rt_, q(d.rt));
             if (d.rtQuality != o.rtQuality) pick(rtQuality_, q(d.rtQuality));
+            if (d.rtProfile != o.rtProfile) pick(rtProfile_, q(d.rtProfile));
             if (d.rtLights != o.rtLights || d.rt != o.rt) rtLights_->setChecked(d.rtLights.value_or(d.rt == "full"));
             if (d.rtReflections != o.rtReflections)
                 rtReflections_->setCheckState(!d.rtReflections ? Qt::PartiallyChecked : *d.rtReflections ? Qt::Checked : Qt::Unchecked);

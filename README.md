@@ -31,7 +31,7 @@ All images are captured from OpenUnderworld 0.62.2 itself on Vulkan at 1920x1080
 
 ![Day and night at the Thailand cliffs and in the jungle hub](docs/images/day-night.jpg)
 
-**Ray-traced lighting (optional, Vulkan with ray queries).** Sun shadows, reflections, effect lights, global illumination and ambient occlusion by ray query (`--rt shadows|full`, `--ao rt`), with the CORTAO screen-space AO as the portable option. Without ray queries the renderer falls back to a cascaded shadow map.
+**Ray-traced lighting (optional, Vulkan with ray queries).** Sun shadows, reflections, effect lights, global illumination and ambient occlusion by ray query (`--rt shadows|full`, `--ao rt`), with the CORTAO screen-space AO as the portable option. Without ray queries the renderer falls back to a cascaded shadow map. `--rt-quality low|medium|high` (`graphics.rt_quality`) sets the sun shadow rays per pixel; `--rt-profile quality|balanced|high_refresh` (`graphics.rt_profile`, default `quality`): Ray-tracing budget tier. `quality` targets 4K / 60 Hz (ray-traced work up to about 6 ms per frame), `balanced` 4K / 120 Hz (about 2.8 ms), `high_refresh` 4K / 240 Hz (about 1 ms). Lower tiers trace fewer rays and update the GI probe volume less often; no feature is silently switched off.
 
 | | |
 |---|---|

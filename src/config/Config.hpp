@@ -31,6 +31,7 @@ struct GraphicsConfig {
     std::string rt = "auto";                // "auto" (enhanced -> shadows, original -> off) | "off" | "shadows" | "full"
                                             // (Vulkan ray queries; explicit shadows/full need the enhanced preset)
     std::string rtQuality = "medium";       // "low" | "medium" | "high": 1, 2, 4 shadow rays per pixel
+    std::string rtProfile = "quality";      // RT budget tier: "quality" (4K/60) | "balanced" (4K/120) | "high_refresh" (4K/240)
     std::optional<bool> rtLights;           // RT shadows of the point / spot shadow lights (flashlight, fixtures); unset = on with rt "full"
     std::optional<bool> rtReflections;      // ray-traced water reflections (replace SSR); unset = on with rt "full"
     std::optional<bool> rtGi;               // RT one-bounce sun GI; unset = on with rt "full"
@@ -107,9 +108,10 @@ struct GraphicsSettings {
     int timeOfDay = 0;    // render::TimeOfDay: 0 default, 1 day, 2 night, 3 cycle; last, as above
     float dayLength = 24; // real minutes per cycle day (render::TimeOfDay::Cycle); last, as above
     bool snowAccumulation = true; // Enhanced snow builds up (render::FrameOptions::snow, fx::SnowCoat); last, as above
+    int rtProfile = 0;    // render::RtProfile: 0 quality, 1 balanced, 2 high refresh (render::FrameOptions::rtProfile); last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
-// Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, ao, aoQuality, upscaler, fsrQuality, tonemap or
+// Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
 // timeOfDay value, explicit rt without the enhanced preset, frame generation without FSR, brightness outside [0.5, 2.0],
 // sharpness outside [0, 1] or dayLength outside [1, 240].
 GraphicsSettings resolve(const GraphicsConfig& g);
@@ -117,7 +119,7 @@ GraphicsSettings resolve(const GraphicsConfig& g);
 // 45 [O] (camera DTP 0x14 +0x64), enhanced 60. Cutscene cameras carry their own FOV.
 inline float defaultFov(std::string_view preset) { return preset == "original" ? 45.0f : 60.0f; }
 // Command-line graphics flags shared by the apps: --preset, --msaa, --shadows/--fxaa/--hdr on|off, --shaders original|generic,
-// --rt, --rt-quality, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
+// --rt, --rt-quality, --rt-profile quality|balanced|high_refresh, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
 // --water original|enhanced, --water-detail, --water-color, --ocean fft|procedural,
 // --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
 // --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES. false = not a

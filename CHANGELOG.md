@@ -6,6 +6,18 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+This release reworks ray-traced lighting (Vulkan, Enhanced preset, `graphics.rt full` with `graphics.ao rt` and `graphics.rt_gi`). With ray tracing off, and in the Original preset, nothing changes.
+
+- Changed: ray-traced bounced light (GI) now comes from the game's own lights. Torches, lamps, fires and cutscene lights light the room around them with their original colours and falloff, the sun's bounce uses the level's real sun, and open sky adds fill light outdoors. Light bounces more than once (a world-space probe volume around the camera). Before, only an approximated sun bounced, so interiors got no bounced light at all.
+- Changed: bounced light no longer adds to the lighting the original artists baked into a level; where the traced light is brighter it takes the baked light's place. Sunlit rooms keep their contrast instead of washing out.
+- Changed: ray-traced sun and lamp shadows are traced once per frame at half resolution and accumulated over frames, with soft edges; sharp edges, foliage and hair still trace per pixel. In the jungle hub at 4K output this takes the frame from 20.4 ms to 10.7 ms on an RX 7900 XTX (temple: 14.8 to 10.9).
+- Added: materials the original game gave an environment reflection (polished tables, wet stone, metal) now mirror the real scene around them up to about 8 m away, lit by the same lights; farther away they keep the original reflection.
+- Added: glowing surfaces (lamp glass, screens, embers) light their surroundings. Glows that pulse or scroll over time, and glows drawn through a mask texture, do not yet.
+- Added: RT profile setting: `--rt-profile quality|balanced|high_refresh`, config key `graphics.rt_profile` (default `quality`), in the launcher and the in-game RAY TRACING menu next to RT quality; the RT overlay line ends in `| profile <name>`. `balanced` and `high_refresh` trace fewer rays per frame and update the probe volume less often; no feature is silently switched off. They are faster (jungle hub: about 10.7, 8.9 and 8.4 ms per frame) but do not yet reach their 4K / 120 Hz and 4K / 240 Hz targets.
+- Added: `OU_VK_PRESENT_STATS=1` prints GPU time per ray-tracing pass, ray counts and ray-tracing memory; `OU_RT_DEBUG=7..12` debug views (docs/RENDERING.md "RT screen pass").
+- Fixed: with ray tracing and MSAA on, distant ground seen at a shallow angle could shadow itself in a band.
+- Known limits: reflections are mirrors (no blur by roughness) and only on materials with an original environment reflection; a mirrored room shows no baked light-map light; bounced light can leak through walls thinner than about 1.3 m on its second bounce; shadows from the half-resolution pass take a few frames to settle after a fast camera cut.
+
 ## [0.73.0] - 2026-12-11
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

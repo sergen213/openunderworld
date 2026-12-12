@@ -275,12 +275,15 @@ std::string rtSummary(const RtStatus& s, RayTracing requested, int rays) {
     if (requested != RayTracing::Off)
         line += " | " + std::to_string(rays) + " ray(s)/px" + (s.reflections ? " | reflections" : "") + (s.active ? "" : " | NOT ACTIVE");
     if (s.gi) line += " | sun GI";
-    return line + " | " + std::to_string(s.blas) + " BLAS, " + std::to_string(s.geometries) + " geometries, " +
+    line += " | " + std::to_string(s.blas) + " BLAS, " + std::to_string(s.geometries) + " geometries, " +
            std::to_string(s.instances) + " instances (" + std::to_string(s.waterInstances) + " water, " +
            std::to_string(s.lodHidden) + " LOD-masked) | TLAS builds " +
            std::to_string(s.tlasBuilds) + " updates " + std::to_string(s.tlasUpdates) + " | BLAS builds " +
            std::to_string(s.blasBuilds) + " refits " + std::to_string(s.blasRefits) + " rebuilds " +
            std::to_string(s.blasRebuilds) + (s.lights ? " | local-light shadows" : "");
+    static constexpr const char* kProfiles[] = {"quality", "balanced", "high_refresh"};
+    if (s.active) line += std::string(" | profile ") + kProfiles[size_t(s.profile)]; // last: game_vulkan_rt_smoke greps the prefix
+    return line;
 }
 
 std::unique_ptr<Renderer> selectRenderer(std::string_view name, const std::function<std::unique_ptr<Renderer>(bool)>& create,

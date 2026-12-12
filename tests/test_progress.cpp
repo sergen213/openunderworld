@@ -3,6 +3,7 @@
 #include "game/Progress.hpp"
 #include "config/Config.hpp"
 #include "app/game/Graphics.hpp"
+#include "render/Renderer.hpp"
 #include "render/Water.hpp"
 #include "render/TimeOfDay.hpp"
 #include "save/Save.hpp"
@@ -288,20 +289,24 @@ TEST(Menus, GraphicsOptions) {
     EXPECT_EQ(g.rt, 0);
     m.input(ui::Nav::Back), m.input(ui::Nav::Down), m.input(ui::Nav::Accept); // RAY TRACING
     ASSERT_EQ(m.screen(), ui::Screen::GfxRayTracing);
-    EXPECT_EQ(m.cursor(), 5); // every RT row greyed with preset original: BACK
+    EXPECT_EQ(m.cursor(), 6); // every RT row greyed with preset original: BACK
     m.input(ui::Nav::Back);
     EXPECT_EQ(m.cursor(), 1);
     g.preset = 0, g.rt = 1; // OFF: only the mode row stays selectable
     m.input(ui::Nav::Accept);
     EXPECT_EQ(m.cursor(), 0);
     m.input(ui::Nav::Down);
-    EXPECT_EQ(m.cursor(), 5); // greyed rows skipped
+    EXPECT_EQ(m.cursor(), 6); // greyed rows skipped
     m.input(ui::Nav::Down);
     EXPECT_EQ(m.cursor(), 0);
     m.input(ui::Nav::Right), m.input(ui::Nav::Right);
     EXPECT_EQ(g.rt, 3); // FULL
     m.input(ui::Nav::Down);
     EXPECT_EQ(m.cursor(), 1); // RT QUALITY now selectable
+    m.input(ui::Nav::Down);
+    EXPECT_EQ(m.cursor(), 2); // RT PROFILE too
+    m.input(ui::Nav::Right);
+    EXPECT_EQ(g.rtProfile, 1); // BALANCED (4K / 120)
     m.input(ui::Nav::Back), m.input(ui::Nav::Down), m.input(ui::Nav::Down), m.input(ui::Nav::Accept); // UPSCALING
     ASSERT_EQ(m.screen(), ui::Screen::GfxUpscaling);
     g.fsr = true, g.frameGeneration = true;
@@ -319,6 +324,45 @@ TEST(Menus, GraphicsOptions) {
     m.input(ui::Nav::Accept); // BACK
     EXPECT_EQ(m.screen(), ui::Screen::GfxSettings);
     EXPECT_EQ(m.cursor(), 3);
+}
+
+// RT PROFILE: config string <-> menu index, and the RT overlay line gains " | profile <name>" at its end only.
+// The RT PROFILE choices use characters no other menu row does: the game's font must hold them (a missing code draws
+// the placeholder glyph U+18AF).
+TEST(MenusReal, RtProfileLabelsHaveGlyphs) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    std::string why;
+    const auto art = ui::loadArt(cdc::BigfileSet(gameDir()), &why);
+    ASSERT_TRUE(art) << why;
+    for (char c : std::string("QUALITY (4K / 60) BALANCED (4K / 120) HIGH REFRESH (4K / 240)"))
+        if (c != ' ') EXPECT_TRUE(art->font.glyphs.contains(uint32_t(c))) << "no glyph for '" << c << "'";
+}
+
+TEST(Menus, RtProfile) {
+    config::GraphicsConfig g;
+    EXPECT_EQ(app::graphicsMenu(g, {}, {0, 0}).rtProfile, 0); // default quality
+    g.rtProfile = "high_refresh";
+    auto m = app::graphicsMenu(g, {}, {0, 0});
+    EXPECT_EQ(m.rtProfile, 2);
+    m.rtProfile = 1;
+    app::Display d;
+    app::applyGraphicsMenu(m, g, d);
+    EXPECT_EQ(g.rtProfile, "balanced");
+    g.rtProfile = "bogus";
+    EXPECT_EQ(app::graphicsMenu(g, {}, {0, 0}).rtProfile, 0); // unknown: first row, as every menu string
+
+    render::RtStatus s;
+    s.supported = s.active = true;
+    const std::string quality = render::rtSummary(s, render::RayTracing::Full, 4);
+    s.profile = render::RtProfile::HighRefresh;
+    const std::string high = render::rtSummary(s, render::RayTracing::Full, 4);
+    const std::string suffix = " | profile high_refresh";
+    ASSERT_GT(high.size(), suffix.size());
+    EXPECT_EQ(high.substr(high.size() - suffix.size()), suffix);
+    const std::string prefix = high.substr(0, high.size() - suffix.size());
+    EXPECT_EQ(quality, prefix + " | profile quality");
+    s.active = false; // not traced: no profile
+    EXPECT_EQ(render::rtSummary(s, render::RayTracing::Full, 4).find("profile"), std::string::npos);
 }
 
 TEST(Menus, PauseSlotsAndPda) {

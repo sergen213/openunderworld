@@ -745,6 +745,15 @@ TEST(Config, GraphicsPresets) {
     EXPECT_FLOAT_EQ(resolve(bright).brightness, 1.5f);
     EXPECT_THROW(resolve(rt("enhanced", "on")), std::runtime_error);
     EXPECT_THROW(resolve(rt("enhanced", "full", "ultra")), std::runtime_error);
+    auto profile = rt("enhanced", "full"); // rt_profile: the RT budget tier, default quality
+    EXPECT_EQ(profile.rtProfile, "quality");
+    EXPECT_EQ(resolve(profile).rtProfile, 0);
+    profile.rtProfile = "balanced";
+    EXPECT_EQ(resolve(profile).rtProfile, 1);
+    profile.rtProfile = "high_refresh";
+    EXPECT_EQ(resolve(profile).rtProfile, 2);
+    profile.rtProfile = "ultra";
+    EXPECT_THROW(resolve(profile), std::runtime_error);
     ou::config::GraphicsConfig flags;
     EXPECT_TRUE(ou::config::applyGraphicsFlag(flags, "--rt", "full"));
     EXPECT_TRUE(ou::config::applyGraphicsFlag(flags, "--rt-quality", "low"));
@@ -755,6 +764,8 @@ TEST(Config, GraphicsPresets) {
     EXPECT_THROW(ou::config::applyGraphicsFlag(flags, "--fxaa", "yes"), std::runtime_error);
     EXPECT_EQ(flags.rt, "full");
     EXPECT_EQ(flags.rtQuality, "low");
+    EXPECT_TRUE(ou::config::applyGraphicsFlag(flags, "--rt-profile", "balanced"));
+    EXPECT_EQ(flags.rtProfile, "balanced");
     EXPECT_TRUE(ou::config::applyGraphicsFlag(flags, "--rt-lights", "off"));
     EXPECT_EQ(flags.rtLights, std::optional<bool>(false));
     EXPECT_THROW(ou::config::applyGraphicsFlag(flags, "--rt-lights", "maybe"), std::runtime_error);
@@ -775,6 +786,12 @@ TEST(Config, GraphicsPresets) {
     c.graphics.rtLights = true;
     c.graphics.ao = "cortao", c.graphics.aoQuality = "ultra";
     ou::config::save(p, c);
+    EXPECT_EQ(ou::config::load(p).graphics.rtProfile, "quality"); // default written and read back
+    c.graphics.rtProfile = "high_refresh";
+    ou::config::save(p, c);
+    EXPECT_EQ(ou::config::load(p).graphics.rtProfile, "high_refresh");
+    c.graphics.rtProfile = "quality";
+    ou::config::save(p, c);
     EXPECT_EQ(ou::config::load(p).graphics.ao, "cortao");
     EXPECT_EQ(ou::config::load(p).graphics.aoQuality, "ultra");
     EXPECT_FALSE(ou::config::load(p).graphics.rtGi.has_value());
@@ -793,6 +810,8 @@ TEST(Config, GraphicsPresets) {
     EXPECT_EQ(rd.aoSamples, 32); // ao_quality ultra
     rd.aoSamples = 12;
     EXPECT_EQ(rd, enhancedAo(GraphicsSettings{2, true, true, false, 1, 4, true, 1, 0.75f, true, 3, false, 1}));
+    std::ofstream(p) << R"({"graphics":{"rt_profile":"ultra"}})";
+    EXPECT_THROW(ou::config::load(p), std::runtime_error);
     std::ofstream(p) << R"({"graphics":{"brightness":0.2}})";
     EXPECT_THROW(ou::config::load(p), std::runtime_error);
     std::ofstream(p) << R"({"graphics":{"preset":"enhanced","msaa":5}})";

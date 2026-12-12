@@ -25,6 +25,8 @@ OU_SHADOW_UBO uniform OuShadow {
     vec4 screen;      // 1 / width, 1 / height, ray tracing (0 off, 1 shadows, 2 + water reflections), w = bits: 1 RT AO and
                       // 2 RT sun GI in ouIndirectMap (OU_RT), 4 screen-space AO in ouAoMap (CORTAO, both renderers)
     uvec4 lights;     // local-light shadow rays: x / y shadow-light bits (light table 0-31 / 32-63), z rays per light (0 off)
+    uvec4 lit;        // x / y: lights of the table that can light a ray's hit (0-31 / 32-63); z 1 = the table is this frame's
+    ivec4 probes;     // GI probe volume: world cell of its first probe; w != 0: in use (ouProbeA / ouProbeB)
     // Enhanced snow layer (render/Snow.hpp; all zero = off): snowMap = top-down map origin xy, 1 / extent, w 1 = on;
     // snowZ = map z low, z span, mask texel size, mask texels; snowLight = lit snow rgb, sparkle; laraSnow = Lara's
     // coverage per region (head + shoulders, arms, torso, legs); laraBody = her feet xyz, height (0 = no coat);
@@ -65,7 +67,9 @@ float ouShadowMapVisibility(vec3 p) {
 layout(set = OU_RT_SET, binding = 0) uniform accelerationStructureEXT ouTlas;
 // One record per BLAS geometry (= traced submesh), indexed by instance custom index + geometry index. `transform`: the
 // geometry's own model (VkTransformMatrixKHR rows) in the merged static BLASes (VkRenderer::buildRayTracing), else 0.
-struct OuGeom { uint64_t vertices; uint64_t indices; uint firstIndex; uint texture; float alphaRef; uint skinned; uint64_t transform; };
+// `emissive`: the light its material emits by itself (scene::Material::emissive), 10 bits a channel in steps of 8 / 1023,
+// bit 30 = times the hit's texture (ouEmissive).
+struct OuGeom { uint64_t vertices; uint64_t indices; uint firstIndex; uint texture; float alphaRef; uint skinned; uint64_t transform; uint emissive; uint pad; };
 layout(set = OU_RT_SET, binding = 1, std430) readonly buffer OuGeoms { OuGeom ouGeoms[]; };
 layout(set = OU_RT_SET, binding = 2) uniform sampler2D ouRtTextures[];
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer OuWords { uint w[]; };
@@ -77,6 +81,12 @@ const uint kOuMaskSolid = 1u, kOuMaskShadow = 4u, kOuMaskSun = 12u;
 const float kOuSunTan = 0.012;   // sun disc half-angle (tan) of the soft-shadow cone; the real sun is 0.0047
 const float kOuTMax = 1.0e6;
 
+// Colour a hit on g shows with no light on it (`tex` = its texture there): display-encoded, as the raster pass writes it.
+vec3 ouEmissive(OuGeom g, vec3 tex) {
+    if (g.emissive == 0u) return vec3(0.0);
+    vec3 e = vec3(g.emissive & 1023u, (g.emissive >> 10) & 1023u, (g.emissive >> 20) & 1023u) * (8.0 / 1023.0);
+    return (g.emissive & (1u << 30)) != 0u ? e * tex : e;
+}
 struct OuTri { uint v0, v1, v2; };
 OuTri ouCorners(OuGeom g, uint prim) {
     OuWords ib = OuWords(g.indices);
@@ -165,7 +175,7 @@ float ouRtLight(vec3 p, vec3 n, vec3 lp, int rays, float seed) {
     if (skip.x > 0.0) rays = 1; // past the geometric terminator: dim, one ray
     vec3 t1 = normalize(cross(l, abs(l.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0))), t2 = cross(l, t1);
     float rot = 6.2831853 * fract(seed + 52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (ouShadow.lights.w >= 4u && distance(lp, o) > kOuLightClear + 1.0) ouRtDebug(o, l, distance(lp, o) - kOuLightClear, ouShadow.lights.w - 3u, skip, kOuMaskSun);
+    if (ouShadow.lights.w >= 4u && ouShadow.lights.w <= 6u && distance(lp, o) > kOuLightClear + 1.0) ouRtDebug(o, l, distance(lp, o) - kOuLightClear, ouShadow.lights.w - 3u, skip, kOuMaskSun);
     float v = 0.0;
     for (int i = 0; i < rays; ++i) {
         float r = sqrt((float(i) + 0.5) / float(rays)), a = rot + float(i) * 2.3999632;
@@ -207,11 +217,14 @@ float ouQuadSum(float v) {
 // along r (two-sided, as gl_FrontFacing in the raster pass), 0 where the mesh has none. Shade with ouRtLit.
 // ouRtRough: half-angle (rad) of the caller's reflection lobe; the hit's texture is read at the mip of the lobe's
 // footprint there (rough water: its averaged colour, not crisp texels). 0 = a mirror.
-float ouRtRough = 0.0;
+// ouRtReach: how far the ray looks (a miss beyond it).
+// ouRtEmit: what the hit emits by itself (ouEmissive).
+float ouRtRough = 0.0, ouRtReach = kOuTMax;
+vec3 ouRtEmit = vec3(0.0);
 float ouRtHit(vec3 p, vec3 r, out vec3 col, out vec3 n) {
-    col = vec3(0.0), n = vec3(0.0);
+    col = vec3(0.0), n = vec3(0.0), ouRtEmit = vec3(0.0);
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, kOuMaskSolid, p, 1.0, r, kOuTMax);
+    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, kOuMaskSolid, p, 1.0, r, ouRtReach);
     ouResolveCandidates(rq);
     if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return -1.0;
     OuGeom g = ouGeoms[uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true))];
@@ -220,8 +233,9 @@ float ouRtHit(vec3 p, vec3 r, out vec3 col, out vec3 n) {
     vec3 b = ouBary(rayQueryGetIntersectionBarycentricsEXT(rq, true));
     float dist = rayQueryGetIntersectionTEXT(rq, true);
     // ponytail: mip from hit distance (+ the lobe, ouRtRough) only, no ray cones.
-    vec4 c = textureLod(ouRtTextures[nonuniformEXT(g.texture)], ouAttr2(vb, t, 6u, b), clamp(log2(dist / 400.0) + log2(1.0 + ouRtRough * 400.0), 0.0, 10.0)) *
-             ouColorAt(vb, t, b);
+    vec4 c = textureLod(ouRtTextures[nonuniformEXT(g.texture)], ouAttr2(vb, t, 6u, b), clamp(log2(dist / 400.0) + log2(1.0 + ouRtRough * 400.0), 0.0, 10.0));
+    ouRtEmit = ouEmissive(g, c.rgb);
+    c *= ouColorAt(vb, t, b);
     n = ouAttr3(vb, t, 3u, b);
     if (g.transform != uint64_t(0)) {
         OuWords x = OuWords(g.transform);
@@ -269,15 +283,118 @@ vec4 ouRtWater(vec4 c, vec3 p, vec3 n, bool lit, float gain) {
 }
 #endif
 
+#ifdef OU_RT
+// Half-resolution maps of the ray-traced screen pass (VkRenderer recordIndirect, rt_indirect.comp): the AO / GI composite
+// map, its geometry (.w = view depth = clip w, 0 = no surface), and the shadow visibility map (r the sun, gba the
+// frame's screen shadow lights, ouShadow.lights.z; valid where ouShadow.screen.w bit 8 / 16 says so).
+layout(set = OU_SHADOW_SET, binding = 2) uniform sampler2D ouIndirectMap;
+layout(set = OU_SHADOW_SET, binding = 3) uniform sampler2D ouIndirectGeom;
+layout(set = OU_SHADOW_SET, binding = 7) uniform sampler2D ouVisMap;
+// For shading a ray's hit as the game lights it: the light falloff curves (AttenuationSampler s15, a curve per row) and
+// the GI probe volume (rt_indirect.comp uProbeA / uProbeB: mean radiance, luminance x direction).
+layout(set = OU_SHADOW_SET, binding = 8) uniform sampler2D ouAttenMap;
+layout(set = OU_SHADOW_SET, binding = 9) uniform sampler3D ouProbeA;
+layout(set = OU_SHADOW_SET, binding = 10) uniform sampler3D ouProbeB;
+const ivec3 kOuProbeGrid = ivec3(32, 32, 16); // VkRenderer kProbeDim
+const float kOuProbeCell = 400.0;             // ... kProbeCell
+// One definition for the screen pass and the fragment programs, which name their frame block and samplers differently.
+// NAME(i, p, n, lp): light `i` of the table FRAME at p (unit normal n), unshadowed, exactly as the translated pixel
+// shaders apply it (tru.exe PCRenderLight registers, original::fillLights): colour x falloff curve(d / radius) x spot
+// cone x lambert. `lp` = the light's position (R0 is a spot's cone apex).
+#define OU_DEFINE_LIGHT_AT(NAME, FRAME, ATTEN) \
+vec3 NAME(uint i, vec3 p, vec3 n, out vec3 lp) { \
+    vec4 r0 = FRAME.lights[i * 13u], r1 = FRAME.lights[i * 13u + 1u], r2 = FRAME.lights[i * 13u + 2u]; \
+    vec4 r3 = FRAME.lights[i * 13u + 3u], r4 = FRAME.lights[i * 13u + 4u]; \
+    lp = r0.xyz - r1.xyz * (r2.z / r2.x); \
+    vec3 L = r0.xyz - p; \
+    float d = length(L), u = d * r2.x + r2.z; \
+    if (u >= 1.0 || d < 1.0e-3) return vec3(0.0); /* the curve ends at the radius (texel 255 = 0) */ \
+    vec3 l = L / d; \
+    float ndl = dot(n, l), cosS = dot(l, -r1.xyz); \
+    if (ndl <= 0.0 || cosS * d - r3.z < 0.0) return vec3(0.0); \
+    float cone = clamp(cosS * r3.x + r3.y, 0.0, 1.0); \
+    if (cone <= 0.0) return vec3(0.0); \
+    return r4.rgb * (textureLod(ATTEN, vec2(u, r2.w), 0.0).r * cone * ndl); \
+}
+// NAME(p, n): light of the probe volume (first cell GRID.xyz, GRID.w != 0: in use; samplers A / B) arriving at p from the
+// side of n: the mean radiance, weighted toward n by the first SH band, faded out over the outer cell. No visibility
+// test per probe (the volume can leak through a wall thinner than a cell).
+#define OU_DEFINE_CACHE_AT(NAME, GRID, A, B) \
+vec3 NAME(vec3 p, vec3 n) { \
+    if (GRID.w == 0) return vec3(0.0); \
+    vec3 s = (p + n * (0.5 * kOuProbeCell)) / kOuProbeCell, r = s - vec3(GRID.xyz); \
+    vec3 e = min(r - 0.5, vec3(kOuProbeGrid) - 0.5 - r); \
+    float w = clamp(min(e.x, min(e.y, e.z)), 0.0, 1.0); \
+    if (w <= 0.0) return vec3(0.0); \
+    vec3 uvw = s / vec3(kOuProbeGrid); \
+    vec3 a = textureLod(A, uvw, 0.0).rgb; \
+    float lum = dot(a, vec3(0.3, 0.6, 0.1)); \
+    if (lum <= 1.0e-6) return vec3(0.0); \
+    return a * (w * max(1.0 + 2.0 * dot(textureLod(B, uvw, 0.0).xyz, n) / lum, 0.0)); \
+}
+// Depth-aware 2x2 read of such a map at this fragment. False where none of the four texels is this surface: a
+// translucent / not pre-passed surface in front of the one the pass saw (the caller traces its own rays then).
+// `flags`: the map's texels carry a flag per channel (value + 2): `flagged` = the flags of the four, values without.
+bool ouHalfSample(sampler2D map, bool flags, out vec4 s, out vec4 flagged) {
+    flagged = vec4(0.0);
+    float z = 1.0 / gl_FragCoord.w;
+    vec2 h = (gl_FragCoord.xy - 0.5) * 0.5;
+    ivec2 b = ivec2(floor(h)), last = textureSize(map, 0) - 1;
+    vec2 t = h - vec2(b);
+    vec4 sum = vec4(0.0), best = vec4(0.0);
+    float wsum = 0.0, bestErr = 1.0e30;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 o = ivec2(i & 1, i >> 1), q = clamp(b + o, ivec2(0), last);
+        float d = texelFetch(ouIndirectGeom, q, 0).w;
+        if (d <= 0.0) continue;
+        vec4 v = texelFetch(map, q, 0);
+        if (flags) {
+            vec4 f = step(1.5, v);
+            v -= 2.0 * f;
+            flagged = max(flagged, f);
+        }
+        float err = abs(d - z) / z;
+        float w = mix(1.0 - t.x, t.x, float(o.x)) * mix(1.0 - t.y, t.y, float(o.y)) * exp(-50.0 * err);
+        sum += w * v;
+        wsum += w;
+        if (err < bestErr) bestErr = err, best = v;
+    }
+    s = wsum > 1.0e-4 ? sum / wsum : best;
+    return bestErr <= 0.05;
+}
+// The shadow visibility map at this fragment, read once per fragment (ouVisNow): false = this surface is not in it.
+// ouVisEdge: per channel, 1 where the map says a sharp shadow edge crosses here (rt_indirect.comp): half resolution
+// cannot hold it, so the fragment traces its own rays there (unless screen.w bit 32: the map alone, High refresh).
+int ouVisState = 0;
+vec4 ouVisNow = vec4(1.0), ouVisEdge = vec4(0.0);
+bool ouVisMapped() {
+#ifdef OU_PREPASS
+    return false; // the map is built from this pass
+#else
+    if (ouVisState == 0) {
+        ouVisState = (int(ouShadow.screen.w) & 24) != 0 && ouHalfSample(ouVisMap, true, ouVisNow, ouVisEdge) ? 1 : 2;
+        if ((int(ouShadow.screen.w) & 32) != 0) ouVisEdge = vec4(0.0);
+    }
+    return ouVisState == 1;
+#endif
+}
+#endif
 // Sun visibility at world point p with unit normal n facing the viewer: traced when `rays` (OU_RT builds), else the
 // cascaded shadow map. `lit` false = 1 (nothing to shadow). Call in uniform control flow: the traced term is averaged
 // over the lanes of the 2x2 quad that trace (quads never span primitives, so nothing bleeds across edges).
 float ouSunVisibility(vec3 p, vec3 n, bool lit, bool rays) {
 #ifdef OU_RT
     if (rays) {
-        bool traces = lit && !gl_HelperInvocation && ouRayInputsFinite(p, n); // faces turned from the sun too: ouSelfSkip
+        // The screen pass traced it for the opaque, pre-passed surfaces (one ray per half-resolution texel and frame,
+        // accumulated: rt_indirect.comp "Shadow visibility"); any other surface traces its own rays here.
+        bool mapped = (int(ouShadow.screen.w) & 8) != 0 && ouVisMapped() && ouVisEdge.r == 0.0;
+        bool traces = lit && !mapped && !gl_HelperInvocation && ouRayInputsFinite(p, n) && ouShadow.lights.w != 10u; // faces turned from the sun too: ouSelfSkip
         float w = ouQuadSum(traces ? 1.0 : 0.0);
-        float v = ouQuadSum(traces ? ouRtSun(p, n, int(ouShadow.eye.w)) : 0.0);
+        // With the map, the fragments that still trace are its sharp edges and what it does not hold (blended surfaces,
+        // silhouettes between its texels): one ray each, the quad averages four.
+        float v = ouQuadSum(traces ? ouRtSun(p, n, (int(ouShadow.screen.w) & 8) != 0 ? 1 : int(ouShadow.eye.w)) : 0.0);
+        if (ouShadow.lights.w == 9u) ouDbgCol = traces ? vec3(1.0, 0.0, 0.0) : mapped ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0); // OU_RT_DEBUG 9
+        if (mapped) return lit ? ouVisNow.r : 1.0;
         return w > 0.0 ? v / w : 1.0;
     }
 #endif
@@ -287,36 +404,20 @@ float ouSunVisibility(vec3 p, vec3 n, bool lit, bool rays) {
 #ifdef OU_RT
 // Ray-traced AO / sun bounce (VkRenderer recordIndirect, RENDERING.md "RT AO / GI"): half resolution, denoised; map rgb =
 // bounce light x the receiver's albedo, a = AO factor; geometry .w = view depth (clip w, 0 = no surface).
-layout(set = OU_SHADOW_SET, binding = 2) uniform sampler2D ouIndirectMap;
-layout(set = OU_SHADOW_SET, binding = 3) uniform sampler2D ouIndirectGeom;
 // The pass's sample at an opaque, pre-passed fragment (the pass traced from the pre-pass depth): joint-bilateral
 // upsampling from the 2x2 half-resolution texels around it, weighted by view-depth agreement (none agrees: the closest
 // one in depth, so silhouettes take their own side; none within 5 %: another surface, nothing). rgb bounce, a AO.
 // screen.w bits 1 (AO) / 2 (GI) clear = the pass did not run.
 vec4 ouIndirectSample() {
-    if ((int(ouShadow.screen.w) & 3) == 0) return vec4(0.0, 0.0, 0.0, 1.0);
-    float z = 1.0 / gl_FragCoord.w;
-    vec2 h = (gl_FragCoord.xy - 0.5) * 0.5;
-    ivec2 b = ivec2(floor(h)), last = textureSize(ouIndirectMap, 0) - 1;
-    vec2 t = h - vec2(b);
-    vec4 sum = vec4(0.0), best = vec4(0.0, 0.0, 0.0, 1.0);
-    float wsum = 0.0, bestErr = 1.0e30;
-    for (int i = 0; i < 4; ++i) {
-        ivec2 o = ivec2(i & 1, i >> 1), q = clamp(b + o, ivec2(0), last);
-        float d = texelFetch(ouIndirectGeom, q, 0).w;
-        if (d <= 0.0) continue;
-        vec4 s = texelFetch(ouIndirectMap, q, 0);
-        float err = abs(d - z) / z;
-        float w = mix(1.0 - t.x, t.x, float(o.x)) * mix(1.0 - t.y, t.y, float(o.y)) * exp(-50.0 * err);
-        sum += w * s;
-        wsum += w;
-        if (err < bestErr) bestErr = err, best = s;
-    }
-    if (bestErr > 0.05) return vec4(0.0, 0.0, 0.0, 1.0);
-    return wsum > 1.0e-4 ? sum / wsum : best;
+    vec4 s, flagged;
+    return (int(ouShadow.screen.w) & 3) != 0 && ouHalfSample(ouIndirectMap, false, s, flagged) ? s : vec4(0.0, 0.0, 0.0, 1.0);
 }
 // c + the sun bounce (its AO darkens the ambient light through ouAo instead, not c as a whole).
-vec3 ouIndirect(vec3 c) { return (int(ouShadow.screen.w) & 2) != 0 ? c + ouIndirectSample().rgb : c; }
+vec3 ouIndirect(vec3 c) { return (int(ouShadow.screen.w) & 2) != 0 ? c + c * ouIndirectSample().rgb : c; }
+// The ray-traced bounced light arriving at this fragment (rt_indirect.comp), in the direct lights' units (colour x n.l):
+// a shader adds it to its ambient light, so its own albedo multiplies it (ShaderTranslate: g_Ambient c15, or the constant
+// term c76 of a probe-lit program; scene.frag). 0 without the pass.
+vec3 ouGi() { return (int(ouShadow.screen.w) & 2) != 0 ? ouIndirectSample().rgb : vec3(0.0); }
 #endif
 
 // Ambient / indirect light visibility at this fragment: the screen-space AO map (bit 4) or the RT AO (bit 1, OU_RT
@@ -435,6 +536,79 @@ float ouAoBegin() { return 1.0; } // the map is built from this pass
 #else
 float ouAoBegin() { return ouAo(); }
 #endif
+// Environment cube lookup of a translated program (ShaderTranslate, Tex on a cube sampler) along r: with RT reflections
+// the scene a ray from the surface finds along r, shaded as the water's mirror image (ouRtHit / ouRtLit); the cube where
+// the ray leaves the scene (sky), without RT, and for lookups that are no reflection off this surface.
+// shortcut: a mirror (the programs sample their cube unblurred too).
+#if defined(OU_RT) && !defined(OU_PREPASS)
+OU_DEFINE_LIGHT_AT(ouLightAt, ouFrame, ouAttenMap)
+OU_DEFINE_CACHE_AT(ouCacheAt, ouShadow.probes, ouProbeA, ouProbeB)
+// What a reflection ray's hit at h shows (normal n and col = texture x vertex colour from ouRtHit), lit as the raster pass
+// lights such a surface: the sun (in units with one) with a shadow ray, every light of the table, the strongest of them
+// with a shadow ray (the raster pass shadows only its few shadow lights too; no noise in a mirror image), and the
+// larger of the unit's ambient colour and the probe volume's light, the two estimates of its indirect light.
+// shortcut: no light map at the hit (the ray tracing set holds one texture a surface); bind the light maps if
+// baked-lit rooms mirror too dark.
+vec3 ouRtLitTable(vec3 h, vec3 n, vec3 col) {
+    if (dot(n, n) < 0.5) return col + ouRtEmit;
+    vec3 o = h + n * (2.0 + 2.0e-4 * distance(h, ouShadow.eye.xyz)), sum = vec3(0.0), sel = vec3(0.0), selPos = vec3(0.0);
+    float ndl = dot(n, ouShadow.sun.xyz);
+    if (ndl > 0.0 && (ouFrame.bools.y & 64u) != 0u) sum = ouFrame.ps[212].rgb * (ndl * ouVisible(o, ouShadow.sun.xyz));
+    float wSel = 0.0;
+    for (uint k = 0u; k < 2u; ++k) {
+        uint bits = k == 0u ? ouShadow.lit.x : ouShadow.lit.y;
+        while (bits != 0u) {
+            int b = findLSB(bits);
+            bits &= bits - 1u;
+            vec3 lp;
+            vec3 c = ouLightAt(k * 32u + uint(b), h, n, lp);
+            float w = dot(c, vec3(0.3, 0.6, 0.1));
+            sum += c;
+            if (w > wSel) wSel = w, sel = c, selPos = lp;
+        }
+    }
+    if (wSel > 0.0) {
+        vec3 toLight = selPos - o;
+        float len = length(toLight);
+        if (len > kOuLightClear + 1.0) sum -= sel * (1.0 - ouVisibleWithin(o, toLight / len, len - kOuLightClear, vec2(0.0), kOuMaskSun));
+    }
+    return col * (sum + max(ouFrame.ps[15].rgb, pow(ouCacheAt(h, n), vec3(1.0 / 2.2)))) + ouRtEmit;
+}
+#endif
+vec4 ouEnvRefl(vec4 cube, vec3 r) {
+#if defined(OU_RT) && !defined(OU_PREPASS)
+    if (ouShadow.screen.z < 2.0 || gl_HelperInvocation || !ouRayInputsFinite(ouP, ouN) || !(dot(r, r) > 1.0e-8) || !(dot(r, r) < 1.0e30)) return cube;
+    vec3 d = normalize(r);
+    if (ouShadow.lights.w == 12u) ouDbgCol = vec3(dot(d, reflect(normalize(ouP - ouShadow.eye.xyz), ouN)) * 0.5 + 0.5); // OU_RT_DEBUG 12
+    if (dot(d, ouN) < 0.05) return cube; // into the surface (a bumped normal at a grazing view)
+    // Local reflections: surfaces within kReach of the eye mirror what lies within kReach of them, fading into the cube
+    // over the last quarter of both (these materials cover whole levels with a faint sheen: unbounded rays through
+    // foliage cost 10 ms in l4_temple for it).
+    const float kReach = 2500.0;
+    float eyeDist = distance(ouP, ouShadow.eye.xyz);
+    if (eyeDist >= kReach) return cube;
+    vec3 o = ouP + ouN * (2.0 + 2.0e-4 * eyeDist), col, hn;
+    ouRtReach = kReach;
+    float t = ouRtHit(o, d, col, hn);
+    ouRtReach = kOuTMax;
+    if (t < 0.0) return cube;
+    float near = (1.0 - smoothstep(0.75 * kReach, kReach, eyeDist)) * (1.0 - smoothstep(0.75 * kReach, kReach, t));
+    // Without this frame's light table: the generic sun shading, x 2 (ouRtWater's gain under these programs).
+    vec3 lit = ouShadow.lit.z != 0u ? ouRtLitTable(o + d * t, hn, col) : ouRtLit(o + d * t, hn, col) * 2.0;
+    return vec4(mix(cube.rgb, min(lit, vec3(1.0)), near), cube.a);
+#else
+    return cube;
+#endif
+}
+// Ray-traced bounced light of a translated program: ShaderTranslate adds it to the program's ambient light (g_Ambient
+// c15, or the constant term c76 of its probe SH), so the program's own albedo, light-map-free shading and fog apply to it
+// as to tru.exe's ambient term. Programs with no ambient register take it in ouSunEnd instead.
+bool ouGiTaken = false;
+#if defined(OU_RT) && !defined(OU_PREPASS)
+vec3 ouGiBegin() { ouGiTaken = true; return ouGi(); }
+#else
+vec3 ouGiBegin() { return vec3(0.0); }
+#endif
 // Local-light shadows (OU_RT with ouShadow.lights.z rays): visibility of the object's light slots `slots` (bit s: the
 // program reads slot s's colour, which ShaderTranslate scales by vis[s]) from ouP, after ouSunBegin. tru.exe gives its
 // shadow lights (DTP +0x144C, scene::Light::shadow) shadow maps in slots 0-2 (0x5042B0); here the first 4 slots of the
@@ -444,8 +618,13 @@ float ouAoBegin() { return ouAo(); }
 void ouLightsBegin(uint slots, out float vis[6]) {
     for (int s = 0; s < 6; ++s) vis[s] = 1.0;
 #ifdef OU_RT
-    const int rays = int(ouShadow.lights.z);
+    const int rays = int(ouShadow.lights.z & 255u);
     if (rays == 0) return;
+    // The frame's screen shadow lights (ouShadow.lights.z: 3 table indices of 6 bits from bit 8, their count from bit
+    // 26) are in the visibility map for the surfaces it holds; the others trace here.
+    bool mapped = (int(ouShadow.screen.w) & 16) != 0 && ouVisMapped();
+    uvec3 mapLight = (uvec3(ouShadow.lights.z) >> uvec3(8u, 14u, 20u)) & 63u;
+    uint mapCount = mapped ? ouShadow.lights.z >> 26u : 0u;
     for (int s = 0; s < 4; ++s) { // ponytail: 4-light budget (slots 4-5 stay unshadowed); raise with the ray budget
         uint i = OU_LIGHT(s);
         if ((slots >> uint(s) & 1u) == 0u || i > 63u || ((i < 32u ? ouShadow.lights.x >> i : ouShadow.lights.y >> (i - 32u)) & 1u) == 0u)
@@ -455,11 +634,13 @@ void ouLightsBegin(uint slots, out float vis[6]) {
         vec4 r0 = ouFrame.lights[i * 13u], r1 = ouFrame.lights[i * 13u + 1u], r2 = ouFrame.lights[i * 13u + 2u], r3 = ouFrame.lights[i * 13u + 3u];
         vec3 lp = r0.xyz - r1.xyz * (r2.z / r2.x), fromApex = ouP - r0.xyz;
         float d = length(fromApex);
-        bool traces = !gl_HelperInvocation && ouRayInputsFinite(ouP, ouN) && ouRayInputsFinite(lp, vec3(0.0)) && d > 1.0 &&
+        int k = mapCount > 0u && i == mapLight.x ? 1 : mapCount > 1u && i == mapLight.y ? 2 : mapCount > 2u && i == mapLight.z ? 3 : 0;
+        if (k != 0 && ouVisEdge[k] != 0.0) k = 0; // a sharp edge of this light's shadow: traced here
+        bool traces = k == 0 && !gl_HelperInvocation && ouRayInputsFinite(ouP, ouN) && ouRayInputsFinite(lp, vec3(0.0)) && d > 1.0 &&
                       d * r2.x + r2.z < 1.0 && dot(fromApex / d, r1.xyz) * r3.x + r3.y > 0.0; // faces turned from it too: ouSelfSkip
         float w = ouQuadSum(traces ? 1.0 : 0.0);
-        float v = ouQuadSum(traces ? ouRtLight(ouP, ouN, lp, rays, 0.37 * float(s)) : 0.0);
-        vis[s] = w > 0.0 ? v / w : 1.0;
+        float v = ouQuadSum(traces ? ouRtLight(ouP, ouN, lp, (int(ouShadow.screen.w) & 16) != 0 ? 1 : rays, 0.37 * float(s)) : 0.0); // one ray: as the sun's
+        vis[s] = k != 0 ? ouVisNow[k] : w > 0.0 ? v / w : 1.0;
     }
 #endif
 }
@@ -474,11 +655,16 @@ vec4 ouSunEnd(vec4 c) {
 #else
 #ifdef OU_RT
     if ((int(ouMat.fixedParams.w) & 4) != 0 && ouShadow.screen.z >= 2.0) return ouRtWater(c, ouP, ouN, true, 2.0);
-    if ((int(ouMat.fixedParams.w) & 4) == 0) c.rgb = ouIndirect(c.rgb);
+    // ponytail: a program with no ambient register (light baked into vertex colours / textures) has no light sum to
+    // add to; its output stands in for its albedo. Exact once such programs' albedo is separated.
+    if ((int(ouMat.fixedParams.w) & 4) == 0 && !ouGiTaken) c.rgb = ouIndirect(c.rgb);
 #endif
     if ((int(ouMat.fixedParams.w) & 4) == 0) c = ouSnowApply(c, ouP, ouN);
 #ifdef OU_RT
     if (ouDbgCol.x >= 0.0) c.rgb = mix(c.rgb, ouDbgCol, 0.8);
+    // OU_RT_DEBUG 7: the ray-traced bounced light arriving at the surface alone (before its albedo); 8: the AO factor.
+    if (ouShadow.lights.w == 7u) c.rgb = ouGi();
+    if (ouShadow.lights.w == 8u) c.rgb = vec3(ouAo());
 #endif
     return c;
 #endif

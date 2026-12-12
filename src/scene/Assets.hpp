@@ -87,6 +87,16 @@ struct SubMesh {
     uint16_t lightGroup = 0xFFFF;
 };
 
+// What Material::emissive depends on, found by setting each of the material's textures black in turn
+// (formats::d3d9::materialEmissive; normal maps, cubes, light maps and screen samplers excluded).
+enum class EmissiveSource : uint8_t {
+    Constant, // no texture: `emissive` is the colour everywhere on the surface
+    Albedo,   // category-1 textures only, as albedo x constant: `emissive` x the albedo texel at the hit
+    AlbedoAlpha, // category-1 textures only, as albedo rgb x albedo alpha x constant: `emissive` x texel.rgb x texel.a
+    Masked,   // another texture (glow mask, specular map, blend mask...) or albedo plus a constant: not reproducible
+              // from `emissive` and the albedo texel alone (`emissive` is the value with every texture white)
+};
+
 // One D3D9 SM3 program of a TRU ShaderLib (formats/Shader.hpp parses it).
 struct ShaderCode {
     uint64_t hash = 0;         // ShaderLib entry hash
@@ -123,6 +133,12 @@ struct Material {
     // wetness / dirt, tru.exe 0x5B60F0 ModelInstance_SetBoneParamRows); our unskinned slot writes 0 there. Set: the translated VS takes COLOR0 from
     // the vertex's color0 instead, which CPU skinning fills (docs/GAMEPLAY.md "Wetness").
     bool skinParams = false;
+    // Light the surface emits by itself, linear rgb in raster-output units (1 = full white, before tone mapping): the
+    // composite pixel program's output with every light, ambient, light-map and probe term at zero, COLOR0 = 0 and the
+    // material's textures white (formats::d3d9::materialEmissive). 0 = not emissive, or the program was not evaluable.
+    // emissiveSource: how a ray hit gets the emission from `emissive` (see EmissiveSource).
+    float emissive[3] = {0, 0, 0};
+    EmissiveSource emissiveSource = EmissiveSource::Constant;
 };
 
 // Point / spot light of a unit (0xE0-byte record + light DTP, tru.exe 0x5C6530 Light_ApplyRecordOverrides / PCRenderLight 0x50B910 PCRenderLight_BuildRegisters).

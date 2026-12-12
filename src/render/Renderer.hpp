@@ -38,6 +38,8 @@ struct TextVertex {
 
 // Optional hardware ray tracing (Vulkan ray queries, Enhanced only). Full = shadows + water reflections.
 enum class RayTracing : uint8_t { Off, Shadows, Full };
+// Ray-tracing budget tier (config graphics.rt_profile): Quality 4K / 60 Hz, Balanced 4K / 120 Hz, HighRefresh 4K / 240 Hz.
+enum class RtProfile { Quality, Balanced, HighRefresh };
 // Temporal upscaler of the Vulkan backend.
 enum class Upscaler : uint8_t { Off, Fsr };
 // Global tone mapping of the post pass (docs/RENDERING.md "Tone mapping"). Original = the scene as drawn (FrameOptions::hdr
@@ -301,6 +303,7 @@ struct FrameOptions {
     // Replaces the sun shadow map when the backend supports it; otherwise the shadow map is used.
     RayTracing rt = RayTracing::Off;
     int rtRays = 2; // sun-cone shadow rays per pixel (then averaged over the 2x2 pixel quad)
+    RtProfile rtProfile = RtProfile::Quality; // RT budget tier (config::GraphicsSettings::rtProfile)
     bool rtLights = false; // ray-traced shadows of the point / spot shadow lights (sun.glsl ouLightsBegin; Vulkan RT only)
     bool rtReflections = false; // ray-traced reflections on water (Enhanced: instead of SSR; Original: its water materials)
     bool rtGi = false; // ray-traced one-bounce sun GI (Vulkan RT; RENDERING.md "RT AO / GI")
@@ -369,7 +372,7 @@ struct RtStatus {
     bool supported = false;   // device + driver can (and may: OU_VK_NO_RT unset) do ray queries
     bool active = false;      // the last frame traced rays
     bool lights = false;      // the last frame traced local-light shadows (FrameOptions::rtLights)
-    bool gi = false; // the last frame traced the RT sun bounce
+    bool gi = false; // the last frame traced the RT GI (rt_indirect.comp: sun + local lights + probe volume)
     AmbientOcclusion ao = AmbientOcclusion::Off; // the AO the last frame drew (both renderers; Rt only with RT)
     uint32_t waterSurfaces = 0; // the last frame: water surface draws with Enhanced water's own shading (0 with Original)
     uint32_t blas = 0, instances = 0, geometries = 0, waterInstances = 0; // current scene
@@ -377,6 +380,12 @@ struct RtStatus {
     bool reflections = false; // the last frame traced water reflections (FrameOptions::rtReflections)
     uint32_t tlasBuilds = 0, tlasUpdates = 0, blasRefits = 0, blasRebuilds = 0; // since init
     uint32_t blasBuilds = 0; // since init: BLASes built for uploads (new meshes / merged groups; resident ones are kept)
+    uint32_t giRays = 0, probeRays = 0; // last frame: GI rays from pixels / from the probe volume (each + its hit's shadow rays)
+    uint32_t shadowRays = 0; // last frame: shadow rays of the screen pass (sun + screen shadow lights, upper bound)
+    bool shadowMap = false;  // the last frame's opaque surfaces took their ray-traced shadows from the screen pass
+    RtProfile profile = RtProfile::Quality; // the profile the last frame ran with
+    uint64_t screenBytes = 0, probeBytes = 0; // memory of the screen pass's targets / the GI probe volume
+    uint64_t blasBytes = 0, tlasBytes = 0;    // ... of the live bottom-level structures / the top-level one (without scratch)
     std::string reason; // why unsupported
 };
 // One overlay line: requested mode, whether it is traced or falls back to the shadow map, scene counts.
