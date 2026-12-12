@@ -228,6 +228,43 @@ Cost scales with rays per pixel; in the jungle it is dominated by alpha-tested c
 the `player` start at 1 ray: 6.2 ms, 3.4 ms with the alpha test forced to pass). Before the depth
 pre-pass and the shadow-map fallback for blended receivers the same view took 22 ms at 1 ray.
 
+### RT screen pass, 2026-12 (`shaders/rt_indirect.comp`, `VkRenderer::recordIndirect`)
+
+This section describes the pass as it is now; where the table under "RT AO / GI" below disagrees, this section holds.
+Background and measurements: `docs/audit/RT_GI_ASSESSMENT_2026-12.md`.
+
+One half-resolution compute pass between the depth pre-pass and the opaque draws, whenever RT is on. It writes three
+things the fragment shaders read (`sun.glsl`): the shadow visibility map, the AO factor, the bounced light.
+
+| Part | What it does |
+|---|---|
+| Shadow visibility map | One ray per texel, frame and light toward a random point of the light's disc: the sun (where the shading has one) and the 3 shadow lights nearest the camera. The ray starts from one of the texel's four pixels in turn. Accumulated over ~10 frames with a 5x5 clamp against this frame's rays, then one 3x3 edge-stopping filter. Opaque draws read it (`ouVisMapped`) instead of tracing 4 rays per pixel. A texel whose neighbours differ by more than half the range is flagged; fragments there trace one ray of their own (Quality profile). Surfaces the map does not hold (blended foliage, hair, anything not pre-passed) trace one ray per fragment. |
+| Hit lighting | A GI ray's hit is lit by the sun (only in units with a sun record under the translated programs) and by one light of the frame's light table, picked by weighted reservoir over up to 64 lights with the game's own falloff curve (attenuation LUT), cone and lambert, each with a shadow ray. No gain factor. |
+| Probe volume | 32 x 32 x 16 probes, 400 units apart, centred on the camera, toroidal addressing, two RGBA16F volumes (0.25 MiB). 8 rays per probe and frame; hits are lit as above plus the volume's own light there, so each update adds a bounce. Pixel rays add the volume's light at their hits too. No per-probe visibility test: light can leak through a wall thinner than a cell, second bounce onward only. |
+| Sky | A ray that leaves the scene sees the fog colour in units with a sun record, nothing in the others. |
+| Colour space | Rays gather linear radiance (`toLinear`, hits clamped to the displayable range); the composite encodes the result again, so the raster product albedo x light is right for an indirectly lit surface. |
+| Composite | The traced light and the baked fill (g_Ambient c15, the probe SH, light map x c148 / c149) are two estimates of the same indirect light and are never summed: the program's constant ambient term rises to the traced light where that is larger, and a light-map term gives up what was added (`ShaderTranslate` `ouLmTerm`). `scene.frag` takes `max(ambient, traced)`. Programs with no ambient register keep the old post-add. |
+| Reflections on cube materials | A translated program's environment-cube lookup returns the ray-traced scene along the lookup vector where a ray finds geometry within 2500 units (surface within 2500 units of the eye, fading over the last quarter), the cube otherwise (`ouEnvRefl`). The program's own weight, masks and tint apply. Mirror only. A hit is lit as the raster pass lights such a surface (`ouRtLitTable`): the sun with a shadow ray, every light of the table, the strongest with a shadow ray, and the larger of the unit's ambient colour and the probe volume's light. No light map at the hit. |
+| Shared hit lighting | `sun.glsl` defines the light-table and probe-volume evaluation once (`OU_DEFINE_LIGHT_AT`, `OU_DEFINE_CACHE_AT`) for the screen pass and the fragment programs. The fragment programs get the light bits and probe origin in `OuShadow` (`lit`, `probes`) and the falloff curves and probe volumes in the shadow set (bindings 8 - 10). |
+| Emissive materials | `scene::Material::emissive` (CPU evaluation of the material's pixel program with every light off, `formats/ShaderEval.cpp`) is carried per traced geometry (`OuGeom::emissive`, `ouEmissive`) and added at GI and reflection hits, for materials whose emission is a constant or albedo x constant (`scene::EmissiveSource`; 46 opaque materials in the game). Not for emission that another texture masks (a hit has the albedo texel only; unmasked, l1_ship_sinking_hall floods with light), nor for emission that depends on time or the camera (bakes to 0: animated glows such as pulsing lights are not light sources). |
+| MSAA | The depth read is sample 0; rays are built through that sample's position, not the pixel centre. |
+
+RT profiles (`graphics.rt_profile`, `--rt-profile`):
+
+| Profile | Shadows | AO / GI rays | Probes |
+|---|---|---|---|
+| `quality` | map + one ray per fragment at flagged edges | every texel, every frame | all, every frame |
+| `balanced` | map only | every 2nd texel a frame (checkerboard) | every 2nd probe a frame |
+| `high_refresh` | map only | every 4th texel a frame | every 4th probe a frame |
+
+Debug views (`OU_RT_DEBUG`): 7 traced bounced light alone, 8 AO factor, 9 where sun shadows come from (green map, red
+own rays, blue unlit), 10 surfaces outside the map read lit, 11 map off (per-fragment rays, for A/B), 12 agreement of a
+cube lookup with the geometric reflection. `OU_VK_PRESENT_STATS=1` prints GPU ms per RT pass (BLAS, TLAS, screen pass,
+probes, trace, filter), ray counts and RT memory.
+
+Not done: masked and animated emissive surfaces as light sources (see the table), roughness-dependent reflection blur,
+reflections on materials with a specular lobe but no cube, light maps at reflection hits.
+
 ### RT AO / GI (`graphics.ao rt`, `graphics.rt_gi`; `shaders/rt_indirect.comp`, `VkRenderer::recordIndirect`)
 
 Ray-traced ambient occlusion and one bounce of sun light, sharing the rays. Only where the RT depth pre-pass ran (opaque,

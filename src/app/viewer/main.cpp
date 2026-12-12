@@ -59,7 +59,7 @@ void usage() {
                  "                 [--anim ID|#INDEX|NAME] [--anim-time SECONDS] [--anim-list] [--show-collision]\n"
                  "                 [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off]\n"
                  "                 [--hdr on|off] [--shaders original|generic] [--rt auto|off|shadows|full] [--rt-quality low|medium|high]\n"
-                 "                 [--rt-lights on|off]\n"
+                 "                 [--rt-profile quality|balanced|high_refresh] [--rt-lights on|off]\n"
                  "                 [--rt-reflections on|off] (unset: on with --rt full)\n"
                  "                 [--rt-gi on|off] [--ao off|cortao|rt] [--ao-quality low|medium|high|ultra]\n"
                  "                 [--water original|enhanced] [--water-detail auto|standard|high] [--ocean fft|procedural] [--water-debug 0-6]\n"
@@ -511,7 +511,7 @@ int main(int argc, char** argv) {
         fo.lighting = lighting, fo.cullBackFaces = cull;
         fo.overlay = lines, fo.debugLines = debugLines;
         fo.msaa = opt.gfx.msaa, fo.shadows = opt.gfx.shadows, fo.pssm = opt.gfx.pssm, fo.fxaa = opt.gfx.fxaa, fo.hdr = opt.gfx.hdr;
-        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays;
+        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays, fo.rtProfile = ou::render::RtProfile(opt.gfx.rtProfile);
         fo.rtLights = opt.gfx.rtLights;
         fo.rtReflections = opt.gfx.rtReflections;
         fo.rtGi = opt.gfx.rtGi;

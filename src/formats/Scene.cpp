@@ -93,6 +93,7 @@ void loadMaterials(scene::SceneData& sc, const Drms& drms) {
         }
         return false;
     };
+    const size_t first = sc.materials.size();
     for (const uint32_t id : wanted) {
         const cdc::Section* sec = findSection(drms, cdc::SectionType::Material, id);
         if (!sec) continue;
@@ -104,6 +105,21 @@ void loadMaterials(scene::SceneData& sc, const Drms& drms) {
         // render::original::kPssmVariant); without its atlas it reads lit, as slot 0 (libs without one: slot 0).
         m.pixelShader = program(libs.pixel, {6, 0});
         sc.materials.push_back(std::move(m));
+    }
+    // Material::emissive: each pixel program parsed once (a level has ~10x fewer programs than materials).
+    std::unordered_map<uint64_t, const scene::ShaderCode*> code;
+    for (const auto& c : sc.shaders) code.emplace(c.hash, &c);
+    std::unordered_map<uint64_t, std::optional<d3d9::Program>> parsed;
+    for (size_t i = first; i < sc.materials.size(); ++i) {
+        auto& m = sc.materials[i];
+        const auto c = code.find(m.pixelShader);
+        if (c == code.end()) continue;
+        auto [it, fresh] = parsed.try_emplace(m.pixelShader);
+        if (fresh) try {
+                it->second = d3d9::parse(std::span<const uint8_t>(c->second->bytecode));
+            } catch (const cdc::FormatError&) {
+            }
+        if (it->second) d3d9::materialEmissive(m, *it->second, m.emissive, &m.emissiveSource);
     }
 }
 

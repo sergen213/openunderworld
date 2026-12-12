@@ -231,7 +231,14 @@ public:
             h += "#ifdef OU_PREPASS\nvec4 ouColor;\n#else\nlayout(location = 0) out vec4 ouColor;\n#endif\n";
             // Sun shadow / RT hooks (render/sun.glsl, defined by the backend with OU_SUN): first thing in main and before
             // the alpha test; SunLight colour reads (c212) are scaled by the visibility.
-            h += "#ifdef OU_SUN\nfloat ouSunBegin(bool sunLit);\nvec4 ouSunEnd(vec4 c);\nvoid ouLightsBegin(uint slots, out float vis[6]);\n"
+            // Traced GI against the baked fill (below, "two estimates"): what the traced light exceeds the constant
+            // ambient term by, not yet given up by a light-map term; the traced light a program with no constant term
+            // still has to add.
+            h += "vec4 ouGiExtra = vec4(0.0), ouGiPending = vec4(0.0);\n"
+                 "vec4 ouLmTerm(vec4 b) {\n    vec4 t = min(max(b, vec4(0.0)), ouGiExtra), add = ouGiPending;\n"
+                 "    ouGiExtra -= t, ouGiPending = vec4(0.0);\n    return b - t + add;\n}\n";
+            h += "#ifdef OU_SUN\nvec4 ouEnvRefl(vec4 cube, vec3 r);\n#else\n#define ouEnvRefl(c, r) (c)\n#endif\n";
+            h += "#ifdef OU_SUN\nfloat ouSunBegin(bool sunLit);\nvec4 ouSunEnd(vec4 c);\nvoid ouLightsBegin(uint slots, out float vis[6]);\nvec3 ouGiBegin();\n"
                  "float ouAoBegin();\n#endif\n";
             for (unsigned n = 0; n < std::max(colorOuts_, 1u); ++n) pre += "    vec4 oC" + std::to_string(n) + " = vec4(0.0);\n";
             if (depthOut_) pre += "    vec4 oDepth = vec4(gl_FragCoord.z);\n";
@@ -278,6 +285,21 @@ public:
             post += "    if ((int(ouMat.fixedParams.w) & 24) == 24) ouColor.a = 1.0 - smoothstep(0.04, 0.15, ouColor.b - max(ouColor.r, ouColor.g));\n";
             // Ambient / indirect registers read by the body are scaled by the screen-space AO (render/sun.glsl
             // ouAoBegin; 1 without OU_SUN or without a map this frame).
+            // The ray-traced bounced light (render/sun.glsl ouGiBegin; 0 without OU_SUN or the pass) and the program's
+            // baked fill (g_Ambient c15 / the probe SH, the light map x its scale c148 / c149) are two estimates of the
+            // same indirect light: the art's, and the traced one of what the sun and the lights bounce now. The larger
+            // stands; they are never summed (the bounce the artists painted would count twice). So the program's
+            // constant ambient term (the probe SH's constant c76 where it is probe-lit, else c15) rises to the traced
+            // light where that is larger, and a light-map term gives up what was added (ouLmTerm above).
+            if (giAmbient_ || giProbe_ || lmTerm_) {
+                const std::string own = giProbe_ ? "ouFrame.irradiance[min(ouObj.irradiance, " + std::to_string(kIrradianceSlots - 1) + "u) * 7u + " +
+                                                       std::to_string(kIrradianceRegs - 1) + "u] * ouAoVis"
+                                        : giAmbient_ ? "ouFrame.ps[15] * ouAoVis" : "vec4(0.0)";
+                pre = std::string("#ifdef OU_SUN\n    vec4 ouGiNow = vec4(ouGiBegin(), 0.0);\n#else\n    const vec4 ouGiNow = vec4(0.0);\n#endif\n") +
+                      "    ouGiExtra = max(ouGiNow - " + own + ", vec4(0.0));\n" +
+                      (giAmbient_ || giProbe_ ? "" : "    ouGiPending = ouGiNow;\n") + // no constant term: the light-map term takes it
+                      "    vec4 ouGiAmbient = " + (giProbe_ ? "vec4(0.0)" : "ouGiExtra") + ", ouGiProbe = ouGiExtra;\n" + pre;
+            }
             if (ambientRead_)
                 pre = "#ifdef OU_SUN\n    float ouAoVis = ouAoBegin();\n#else\n    const float ouAoVis = 1.0;\n#endif\n" + pre;
             // Light colours (slot register 4) read by the body are scaled by their local-light shadow visibility
@@ -285,7 +307,7 @@ public:
             if (lightsLit_)
                 pre = "#ifdef OU_SUN\n    float ouLightVis[6];\n    ouLightsBegin(" + std::to_string(lightsLit_) +
                       "u, ouLightVis);\n#else\n    const float ouLightVis[6] = float[6](1.0, 1.0, 1.0, 1.0, 1.0, 1.0);\n#endif\n" + pre;
-            pre = std::string("#ifdef OU_SUN\n    float ouSunVis = ouSunBegin(") + (out_.sunLit ? "true" : "false") +
+            pre = std::string("#ifdef OU_SUN\n    float ouSunVis = ouSunBegin(") + (out_.sunLit ? "((ouFrame.bools.y >> 6u) & 1u) != 0u" : "false") +
                   ");\n#else\n    const float ouSunVis = 1.0;\n#endif\n" + pre;
         }
         return h + "void main() {\n" + pre + body + post + "}\n";
@@ -300,6 +322,8 @@ private:
     bool usesA0_ = false, usesAL_ = false, usesP0_ = false, depthOut_ = false, colorFromVertex_ = false;
     mutable unsigned lightsLit_ = 0; // bit s: the PS reads light slot s's colour (constRef)
     mutable bool ambientRead_ = false; // the PS reads an ambient / indirect register (constRef: scaled by ouAoVis)
+    mutable bool giAmbient_ = false, giProbe_ = false; // ... g_Ambient c15 / the probe SH's constant c76 (+ the traced GI)
+    mutable bool lmTerm_ = false;                       // ... a product with the light map's scale (ouLmTerm)
 
     std::string constRef(unsigned n) const {
         if (floatDefs_.count(n)) return "c" + std::to_string(n) + "_def";
@@ -344,13 +368,17 @@ private:
         if (n == 77) out_.readsDepth = true; // DepthToW: a depth-buffer reader (original::screenSamplers)
         // Ambient / indirect light, times the screen-space AO of OU_SUN builds: g_Ambient c15, light-map scale sets
         // c148 / c149 (the baked static light: TRU's sun and dynamic lights are not in its light maps [I]).
-        if (n == 15 || n == 148 || n == 149) return ambientRead_ = true, "(ouFrame.ps[" + std::to_string(n) + "] * ouAoVis)";
+        if (n == 15) return ambientRead_ = giAmbient_ = true, "(ouFrame.ps[15] * ouAoVis + ouGiAmbient)";
+        if (n == 148 || n == 149) return ambientRead_ = true, "(ouFrame.ps[" + std::to_string(n) + "] * ouAoVis)";
         // IrradianceState: the object's slot (tru.exe sets c70-c76 per drawable from device +0xFC88, 0x5043D0 PCRenderDevice_SetIrradianceState); probe /
         // ambient SH = indirect light, times the AO as well.
-        if (n >= unsigned(kIrradianceBase) && n < unsigned(kIrradianceBase + kIrradianceRegs))
+        if (n >= unsigned(kIrradianceBase) && n < unsigned(kIrradianceBase + kIrradianceRegs)) {
+            const bool constant = n == unsigned(kIrradianceBase + kIrradianceRegs - 1); // c76 rgb: the SH's constant term
+            if (constant) giProbe_ = true;
             return out_.readsIrradiance = true, ambientRead_ = true,
                    "(ouFrame.irradiance[min(ouObj.irradiance, " + std::to_string(kIrradianceSlots - 1) + "u) * 7u + " +
-                       std::to_string(n - kIrradianceBase) + "u] * ouAoVis)";
+                       std::to_string(n - kIrradianceBase) + "u] * ouAoVis" + (constant ? " + ouGiProbe)" : ")");
+        }
         return "ouFrame.ps[" + std::to_string(n) + "]";
     }
 
@@ -509,6 +537,14 @@ private:
         return assign(in, e);
     }
 
+    // s[0] * s[1]; a pixel shader's light-map term (a product with the light map's scale, c148 / c149) through ouLmTerm.
+    std::string product(const std::vector<Src>& s) const {
+        const std::string v = src(s[0]) + " * " + src(s[1]);
+        for (int i = 0; i < 2; ++i)
+            if (p_.pixel && s[i].type == Reg::Const && !s[i].relative && (s[i].num == 148 || s[i].num == 149) && !floatDefs_.count(s[i].num))
+                return lmTerm_ = true, "ouLmTerm(" + v + ")";
+        return v;
+    }
     std::string statement(const Instruction& in, int& loops) {
         const auto& s = in.src;
         auto need = [&](size_t n) {
@@ -518,8 +554,8 @@ private:
         case Mov: need(1); return assign(in, src(s[0]));
         case Add: need(2); return assign(in, src(s[0]) + " + " + src(s[1]));
         case Sub: need(2); return assign(in, src(s[0]) + " - " + src(s[1]));
-        case Mul: need(2); return assign(in, src(s[0]) + " * " + src(s[1]));
-        case Mad: need(3); return assign(in, src(s[0]) + " * " + src(s[1]) + " + " + src(s[2]));
+        case Mul: need(2); return assign(in, product(s));
+        case Mad: need(3); return assign(in, product(s) + " + " + src(s[2]));
         case Rcp: need(1); return assign(in, "vec4(1.0 / " + scalar(s[0]) + ")");
         case Rsq: need(1); return assign(in, "vec4(inversesqrt(abs(" + scalar(s[0]) + ")))");
         case Dp3: need(2); return assign(in, "vec4(dot((" + src(s[0]) + ").xyz, (" + src(s[1]) + ").xyz))");
@@ -574,8 +610,12 @@ private:
                 if (out_.samplerType[s[1].num & 15] != 2) throw Fail("projected fetch from non-2D sampler");
                 return texResult(in, "textureProj(" + smp + ", " + src(s[0]) + ")");
             }
-            if (in.control == 2) return texResult(in, "texture(" + smp + ", " + coords(s[0], s[1]) + ", (" + src(s[0]) + ").w)");
-            return texResult(in, "texture(" + smp + ", " + coords(s[0], s[1]) + ")");
+            std::string fetch = in.control == 2 ? "texture(" + smp + ", " + coords(s[0], s[1]) + ", (" + src(s[0]) + ").w)"
+                                                : "texture(" + smp + ", " + coords(s[0], s[1]) + ")";
+            // A pixel shader's environment cube: the ray-traced scene along the lookup where a ray finds it
+            // (render/sun.glsl ouEnvRefl), so the program's own reflection weight, masks and tint apply to it.
+            if (p_.pixel && out_.samplerType[s[1].num & 15] == 3) fetch = "ouEnvRefl(" + fetch + ", " + coords(s[0], s[1]) + ")";
+            return texResult(in, fetch);
         }
         case TexLdl:
             need(2);

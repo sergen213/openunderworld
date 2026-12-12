@@ -113,7 +113,7 @@ struct Options {
     double die = -1;      // --die SECONDS: Lara dies then (death clip) and respawns at the last checkpoint
     std::vector<std::array<float, 3>> targets; // --target X,Y,Z (repeatable): shootable dummy, feet in the unit frame
     std::optional<ou::game::Weapon> weapon;    // --weapon uzi|shotgun|speargun|rifle|tranquilizer|thorhammer: carried secondary with max reserve (thorhammer: Mjolnir)
-    ou::config::GraphicsConfig graphics; // --preset/--msaa/--shadows/--fxaa/--hdr/--rt/--rt-quality (or --config)
+    ou::config::GraphicsConfig graphics; // --preset/--msaa/--shadows/--fxaa/--hdr/--rt/--rt-quality/--rt-profile (or --config)
     ou::config::InputConfig input;       // --config "controls" (default bindings without it); the menus edit it
     ou::game::Controls controls;         // `input` compiled
     ou::config::GameConfig game;         // --config "game": in-game menu settings
@@ -142,7 +142,7 @@ void usage() {
                  "               [--preset original|enhanced] [--msaa 1|2|4|8] [--shadows on|off] [--fxaa on|off] [--hdr on|off]\n"
                  "               [--shaders original|generic]\n"
                  "               [--rt auto|off|shadows|full] [--rt-quality low|medium|high] [--brightness 0.5..2.0] [--tonemap original|agx]\n"
-                 "               [--rt-lights on|off]\n"
+                 "               [--rt-profile quality|balanced|high_refresh] [--rt-lights on|off]\n"
                  "               [--rt-reflections on|off] (unset: on with --rt full)\n"
                  "               [--rt-gi on|off] [--ao off|cortao|rt] [--ao-quality low|medium|high|ultra]\n"
                  "               [--water original|enhanced] [--water-detail auto|standard|high] [--ocean fft|procedural] [--water-debug 0-6]\n"
@@ -3763,7 +3763,7 @@ int main(int argc, char** argv) {
     // only it has: play frame generation / anti-lag (the cutscene loop presents no generated frames), cutscenes light shadow maps.
     auto applyGraphicsSettings = [&](ou::render::FrameOptions& fo) {
         fo.msaa = opt.gfx.msaa, fo.shadows = opt.gfx.shadows, fo.pssm = opt.gfx.pssm, fo.fxaa = opt.gfx.fxaa, fo.hdr = opt.gfx.hdr;
-        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays;
+        fo.rt = ou::render::RayTracing(opt.gfx.rt), fo.rtRays = opt.gfx.rtRays, fo.rtProfile = ou::render::RtProfile(opt.gfx.rtProfile);
         fo.rtLights = opt.gfx.rtLights, fo.rtReflections = opt.gfx.rtReflections, fo.rtGi = opt.gfx.rtGi;
         fo.ao = ou::render::AmbientOcclusion(opt.gfx.ao), fo.aoSamples = opt.gfx.aoSamples;
         fo.originalShaders = opt.gfx.originalShaders, fo.brightness = opt.gfx.brightness;

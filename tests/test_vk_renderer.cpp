@@ -166,10 +166,11 @@ TEST(VulkanRenderer, RayTracingBuildsUpdatesAndTearsDown) {
     EXPECT_EQ(v.r->rtStatus().blasRebuilds, 2u);
     EXPECT_EQ(v.r->rtStatus().tlasBuilds, 2u);
     EXPECT_EQ(v.r->rtStatus().instances, 2u);
-    // Moved again: only its own BLAS, then a TLAS update.
+    // Moved again: only its own BLAS, refitted in place (a mesh's own BLAS allows updates), then a TLAS update.
     EXPECT_TRUE(v.r->updateVertices(0, scene.meshes[0].vertices));
     v.frame(enhanced(RayTracing::Full));
-    EXPECT_EQ(v.r->rtStatus().blasRebuilds, 3u);
+    EXPECT_EQ(v.r->rtStatus().blasRebuilds, 2u);
+    EXPECT_EQ(v.r->rtStatus().blasRefits, 1u);
     EXPECT_EQ(v.r->rtStatus().tlasUpdates, 1u);
     v.frame(enhanced(RayTracing::Full));
     EXPECT_EQ(v.r->rtStatus().tlasUpdates, 1u); // clean TLAS: no update
@@ -187,8 +188,8 @@ TEST(VulkanRenderer, RayTracingBuildsUpdatesAndTearsDown) {
     EXPECT_TRUE(v.r->updateVertices(0, scene.meshes[0].vertices));
     EXPECT_TRUE(v.r->updateVertices(0, moved)); // overwrites the staged pose: one copy, one refit
     v.frame(enhanced(RayTracing::Shadows));
-    EXPECT_EQ(v.r->rtStatus().blasRefits, 1u);
-    EXPECT_EQ(v.r->rtStatus().blasRebuilds, 3u);
+    EXPECT_EQ(v.r->rtStatus().blasRefits, 2u);
+    EXPECT_EQ(v.r->rtStatus().blasRebuilds, 2u);
     EXPECT_EQ(v.r->rtStatus().tlasUpdates, 2u);
 }
 

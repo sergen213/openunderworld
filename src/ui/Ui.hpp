@@ -225,6 +225,7 @@ struct GraphicsOptions {
     int preset = 0;                                // 0 enhanced, 1 original
     int rt = 0;                                    // 0 auto, 1 off, 2 shadows, 3 full (explicit 2/3 need preset enhanced)
     int rtQuality = 1;                             // 0 low, 1 medium, 2 high
+    int rtProfile = 0;                             // 0 quality, 1 balanced, 2 high refresh (config rt_profile)
     int rtLights = 0, rtReflections = 0, rtGi = 0; // tri-state (default = on with rt full)
     int ao = 0;                                    // 0 auto, 1 off, 2 cortao, 3 rt (config ao)
     int aoQuality = 1;                             // 0 low, 1 medium, 2 high, 3 ultra (config ao_quality)

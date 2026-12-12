@@ -8,6 +8,11 @@
 #include <string>
 #include <vector>
 
+namespace ou::scene {
+struct Material;
+enum class EmissiveSource : uint8_t;
+}
+
 namespace ou::formats::d3d9 {
 
 // D3DSHADER_PARAM_REGISTER_TYPE
@@ -94,6 +99,15 @@ struct Program {
 Program parse(std::span<const uint32_t> tokens);
 Program parse(std::span<const uint8_t> bytes); // little-endian, size multiple of 4
 std::string disassemble(const Program& p);
+
+// Emissive colour of material `m` (scene::Material::emissive): its composite pixel program `ps` evaluated on the CPU
+// (formats/ShaderEval.cpp) with every light, ambient / SH, fog, light-map, environment-cube and screen term at zero,
+// COLOR0 = 0, a flat normal, the camera along it, and the material's own textures white (1, normal maps flat).
+// Linear raster-output units (1 = full white before tone mapping), clamped at 0. False (out = 0) when the program uses
+// something the evaluator does not implement (loops, calls, predication, relative addressing, unknown opcodes).
+// Out = 0 (true) as well when the emission changes with an engine register the bake cannot know (time c53, camera c1...).
+// `source` (optional): which textures the emission depends on (scene::EmissiveSource; Constant when out is 0).
+bool materialEmissive(const scene::Material& m, const Program& ps, float out[3], scene::EmissiveSource* source = nullptr);
 std::string format(const Src& s);
 std::string format(const Dst& d);
 

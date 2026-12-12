@@ -38,9 +38,14 @@ void main() {
     if (c.a < pc.alphaRef) discard;
     if (abs(pc.opacity) < 1.0) c.a = (pc.opacity < 0.0 ? 1.0 : c.a) * abs(pc.opacity);
     // Screen-space AO (sun.glsl ouAo: the pre-passed opaque surface at this pixel only) darkens the ambient term only.
-    if (pc.lighting != 0 && len > 1e-6) c.rgb *= 0.45 * ouAo() + 0.55 * ndl * vis;
+    // The ray-traced bounced light (opaque, pre-passed draws only) joins the light sum, so the albedo multiplies it.
+    vec3 gi = vec3(0.0);
 #ifdef OU_RT
-    if ((pc.rt & 1) != 0) c.rgb = ouIndirect(c.rgb); // RT sun bounce (opaque, pre-passed draws only; RT AO is in ouAo)
+    if ((pc.rt & 1) != 0) gi = ouGi();
+#endif
+    // ... as the larger of it and the ambient term (two estimates of the same indirect light, never summed).
+    if (pc.lighting != 0 && len > 1e-6) c.rgb *= max(vec3(0.45 * ouAo()), gi) + 0.55 * ndl * vis;
+#ifdef OU_RT
     if ((pc.rt & 2) != 0 && len > 1e-6) c = ouRtWater(c, vWorld, n, pc.lighting != 0, 1.0);
 #endif
     if ((pc.rt & 2) == 0) c = ouSnowApply(c, vWorld, face); // not on water draws

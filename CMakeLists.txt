@@ -232,8 +232,9 @@ add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/water_tess.vert.inc
                            ${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/waves.glsl VERBATIM)
 list(APPEND OU_VK_SPV ${OU_VK_SPV_DIR}/water_tess.vert.inc)
 # RT AO / GI (rt_indirect.comp): trace, trace from MSAA depth, denoise.
-foreach(def OU_TRACE OU_MS OU_DENOISE)
+foreach(def OU_TRACE OU_MS OU_DENOISE OU_PROBES)
   string(REPLACE "OU_TRACE" "rt_indirect" name ${def})
+  string(REPLACE "OU_PROBES" "rt_probes" name ${name})
   string(REPLACE "OU_MS" "rt_indirect_ms" name ${name})
   string(REPLACE "OU_DENOISE" "rt_denoise" name ${name})
   set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/rt_indirect.comp)
@@ -358,7 +359,7 @@ endif()
 
 # ---- ou_formats: PCD9 textures, render models, terrain -> ou::scene; ou-asset CLI ----------
 add_library(ou_formats STATIC src/formats/Texture.cpp src/formats/Model.cpp src/formats/Scene.cpp src/formats/Level.cpp
-            src/formats/Shader.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp)
+            src/formats/Shader.cpp src/formats/ShaderEval.cpp src/formats/Uber.cpp src/formats/AnimGraph.cpp src/formats/Births.cpp)
 target_link_libraries(ou_formats PUBLIC ou_cdc ou_anim)
 add_executable(ou-asset tools/ou-asset/main.cpp)
 target_link_libraries(ou-asset PRIVATE ou_formats ou_physics)

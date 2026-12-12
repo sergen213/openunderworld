@@ -63,6 +63,9 @@ const uint32_t kSceneRtFrag[] = { // scene.frag -DOU_RT: ray-queried sun shadows
 const uint32_t kRtIndirect[] = { // RT AO / sun bounce: trace (rt_indirect.comp), from MSAA depth, denoise
 #include "rt_indirect.comp.inc"
 };
+const uint32_t kRtProbes[] = {
+#include "rt_probes.comp.inc"
+};
 const uint32_t kRtIndirectMs[] = {
 #include "rt_indirect_ms.comp.inc"
 };
@@ -305,7 +308,9 @@ struct RtGeometry {
     float alphaRef;
     uint32_t skinned; // a skinned mesh's geometry (sun.glsl ouSelfSkip)
     VkDeviceAddress transform; // merged static BLAS: the mesh model (VkTransformMatrixKHR), else 0 (sun.glsl OuGeom)
+    uint32_t emissive, pad;    // GpuMesh::emissive (sun.glsl ouEmissive)
 };
+static_assert(sizeof(RtGeometry) == 48, "render/sun.glsl OuGeom");
 
 const VkVertexInputBindingDescription kSceneBinding{0, sizeof(scene::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
 const VkVertexInputAttributeDescription kSceneAttrs[] = {
@@ -427,9 +432,11 @@ struct RtBlas {
     std::vector<RtGeometry> records; // per geometry, texture = 0 (each upload resolves the slot from `textures`)
     std::vector<uint32_t> textures;  // per geometry: SubMesh::textureId
     VkDeviceSize scratch = 0; // aligned max(build, update) scratch size
+    VkDeviceSize bytes = 0;   // of the structure (RtStatus::blasBytes)
     VkAccelerationStructureInstanceKHR instance{}; // its TLAS instance (custom index set per upload)
     uint32_t mask = 0;
-    bool skinned = false; // built for refits (ALLOW_UPDATE)
+    bool skinned = false; // deforms: built fast (PREFER_FAST_BUILD), self-hits skipped (sun.glsl ouSelfSkip)
+    bool refits = false;  // a mesh's own BLAS (ALLOW_UPDATE): every vertex update after its first build is a refit
     bool built = false;   // holds its geometries' current vertices
 };
 
@@ -467,6 +474,9 @@ struct GpuMesh {
     float reflectZ = std::numeric_limits<float>::quiet_NaN(); // original::reflectionPlaneZ (NaN: nothing reflects)
     float waterRestZ = std::numeric_limits<float>::max(); // render::waterRestZ (max: none), the Enhanced water's clamp
     std::vector<uint8_t> reflective; // per submesh: a planar-reflection material (render::reflectsWater candidates)
+    // Per submesh: scene::Material::emissive for the ray-traced hits (RtGeometry::emissive: 10 bits a channel in steps
+    // of 8 / 1023, bit 30 = times the texture), 0 = none / generic shading (no materials).
+    std::vector<uint32_t> emissive;
     // Ray tracing (empty without RT support): one BLAS geometry per traced submesh (Opaque + Alpha
     // blends, as the shadow map). Skinned meshes are refitted, others rebuilt, on updateVertices.
     bool skinned = false, water = false;
@@ -517,6 +527,7 @@ struct Frame {
     bool gpuTimed = false;                 // gpuTimes holds this frame's previous results
     bool fluidTimed = false;               // ... including the splash fluid's (VkRenderer::kFluidMarks)
     bool aoTimed = false;                  // ... and the screen-space AO passes' (VkRenderer::kAoMarks)
+    uint32_t rtTimed = 0;                  // ... and the ray-tracing passes' (bit per VkRenderer::RtPass)
 };
 
 // updateVertices staging of one frame in flight (host-visible, grown on demand), recorded by recordVertexUploads.
@@ -853,8 +864,10 @@ public:
                                       VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                       VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
         barriers(cmd, {}, &vertex);
+        rtMark(cmd, kRtPassBlas, 0);
         rebuildBlases(cmd, st.meshes);
         evictStatic(cmd);
+        rtMark(cmd, kRtPassBlas, 1);
         st.meshes.clear();
         st.used = 0;
         st.idle = false; // this frame's submit reads it
@@ -1013,21 +1026,53 @@ public:
         for (size_t i = 0; i < meshSlot_.size(); ++i)
             if (meshSlot_[i] < meshes_.size()) meshClip_[meshSlot_[i]] = clipIndex(unitClips_, i);
         std::erase_if(order_, [&](const DrawRef& d) { return clippedAway(d.mesh); });
+        if (rtOn) rtMark(cmd, kRtPassTlas, 0);
         if (rtOn) updateRtLods(cmd);
         if (rtOn && tlasDirty_) recordTlasUpdate(cmd);
+        if (rtOn) rtMark(cmd, kRtPassTlas, 1);
         gpuMark(cmd, 2);
         // RT AO / sun bounce (recordIndirect): traced from the opaque pre-pass depth, between the pre-pass and the draws.
         const bool indirectReady = rtOn && indTrace_ && ind_.final.image;
         const bool rtAo = indirectReady && options.ao == AmbientOcclusion::Rt;
-        const bool indirect = indirectReady && (rtAo || options.rtGi);
+        const bool indirect = indirectReady; // its shadow visibility map is always wanted
         rtStatus_.gi = indirect && options.rtGi;
+        // OU_RT_DEBUG=1..6: shadowed pixels show the occluder's distance / geometry (sun.glsl ouRtDebug), 7 / 8 the GI /
+        // AO alone (ouSunEnd). 1-6 show the fragment shaders' own rays, so the shadow visibility map is off then.
+        static const uint32_t rtDebug = std::getenv("OU_RT_DEBUG") ? uint32_t(std::atoi(std::getenv("OU_RT_DEBUG"))) : 0u;
+        const bool lightTable = options.originalShaders && !origPrograms_.empty(); // the frame block's light table is filled
+        // Shadow visibility map (rt_indirect.comp, sun.glsl ouVisMap): the sun where a shader has one (the generic
+        // shading always, the translated programs in the units with a sun record), and the screen shadow lights.
+        rtStatus_.shadowMap = indirect && !(rtDebug >= 1 && rtDebug <= 6) && rtDebug != 11; // 11: per-fragment shadow rays, for A/B
+        indSunMapped_ = rtStatus_.shadowMap && (environment_.sun || !lightTable);
         // Screen-space AO (recordCortao, RENDERING.md "Ambient occlusion"): requested, or RT AO requested without RT.
         const bool cortao = cortaoReady() && (options.ao == AmbientOcclusion::Cortao || (options.ao == AmbientOcclusion::Rt && !rtAo));
         rtStatus_.ao = rtAo ? AmbientOcclusion::Rt : cortao ? AmbientOcclusion::Cortao : AmbientOcclusion::Off;
         // Sun shadow block (render/sun.glsl) for both the generic and the translated shaders, per frame in flight.
         SunShadow sun = sunShadow(camera, {int(extent_.width), int(extent_.height)}, bounds_, sunToward(environment_), true,
                                   shadowMap, rtOn ? (options.rtReflections ? 2 : 1) : 0, std::clamp(options.rtRays, 1, 64));
-        sun.block.screen.w = float((rtAo ? 1 : 0) | (rtStatus_.gi ? 2 : 0) | (cortao ? 4 : 0)); // sun.glsl ouAo / ouIndirect
+        rtStatus_.lights = rtOn && options.rtLights;
+        // Screen shadow lights: the 3 shadow lights nearest the camera (by distance to their reach) get their shadows
+        // from the map; any further ones a surface is lit by trace in its fragment shader as before.
+        indVisLights_ = glm::ivec4(0);
+        if (rtStatus_.shadowMap && rtStatus_.lights && lightTable) {
+            std::array<std::pair<float, int>, sm3::kMaxLights> near;
+            size_t n = 0;
+            for (size_t i = 0; i < std::min(environment_.lights.size(), size_t(sm3::kMaxLights)); ++i) {
+                const scene::Light& l = environment_.lights[i];
+                if (l.shadow && l.color[0] + l.color[1] + l.color[2] > 0)
+                    near[n++] = {glm::distance(camera.position, glm::vec3(l.position[0], l.position[1], l.position[2])) - l.radius, int(i)};
+            }
+            const size_t take = std::min(n, size_t(3));
+            std::partial_sort(near.begin(), near.begin() + take, near.begin() + n);
+            for (size_t k = 0; k < take; ++k) indVisLights_[int(k)] = near[k].second;
+            indVisLights_.w = int(take);
+        }
+        // RT profile (docs/RENDERING.md "RT profiles"): Quality traces sharp shadow edges per pixel on top of the map;
+        // Balanced / High refresh read the map alone and trace AO / GI from every 2nd / 4th texel and probe a frame.
+        rtStatus_.profile = options.rtProfile;
+        sun.block.screen.w = float((rtAo ? 1 : 0) | (rtStatus_.gi ? 2 : 0) | (cortao ? 4 : 0) | // sun.glsl ouAo / ouIndirect
+                                   (indSunMapped_ ? 8 : 0) | (indVisLights_.w ? 16 : 0) |        // ... ouVisMapped
+                                   (options.rtProfile != RtProfile::Quality ? 32 : 0));           // ... ouVisEdge
         const snow::Map snowMap = snow::map(camera.position, camera.forward()); // Enhanced snow layer (render/Snow.hpp)
         const bool snowOn = options.snow && snowPipeline_;
         snow::fillBlock(sun.block, snowMap, snowOn ? options.snow : nullptr, environment_, options.underwater, options.fog);
@@ -1035,16 +1080,14 @@ public:
         // Local-light shadows (sun.glsl ouLightsBegin): the shadow lights of the table (scene::Light::shadow, tru.exe
         // DTP +0x144C: the flashlight's spot, fixtures), half the sun's rays per light (each pixel may trace 4 lights).
         glm::uvec4 rtLights(0);
-        rtStatus_.lights = rtOn && options.rtLights;
         if (rtStatus_.lights) {
             for (size_t i = 0; i < std::min(environment_.lights.size(), size_t(sm3::kMaxLights)); ++i) {
                 const scene::Light& l = environment_.lights[i]; // colour 0: a switched-off dynamic light (flashlight)
                 if (l.shadow && l.color[0] + l.color[1] + l.color[2] > 0) rtLights[i >> 5] |= 1u << (i & 31);
             }
-            rtLights.z = uint32_t(std::clamp(options.rtRays / 2, 1, 32));
+            rtLights.z = uint32_t(std::clamp(options.rtRays / 2, 1, 32)) | uint32_t(indVisLights_.x) << 8 | uint32_t(indVisLights_.y) << 14 |
+                         uint32_t(indVisLights_.z) << 20 | uint32_t(indVisLights_.w) << 26; // sun.glsl ouLightsBegin
         }
-        // OU_RT_DEBUG=1|2: shadowed pixels show the occluder's distance / geometry (sun.glsl ouRtDebug).
-        static const uint32_t rtDebug = std::getenv("OU_RT_DEBUG") ? uint32_t(std::atoi(std::getenv("OU_RT_DEBUG"))) : 0u;
         rtLights.w = rtDebug;
         std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, lights), &rtLights, sizeof rtLights);
         if (shadowMap) recordShadowPass(cmd, sun, zRemap);
@@ -1473,7 +1516,11 @@ public:
             scissorClip = -1;
             prepass(inside);
             vkCmdEndRendering(cmd);
-            if (indirect) recordIndirect(cmd, options, rtAo, camera, aspect, zRemap, push.viewProj);
+            if (indirect) {
+                rtMark(cmd, kRtPassIndirect, 0);
+                recordIndirect(cmd, options, rtAo, originals, camera, aspect, zRemap, push.viewProj);
+                rtMark(cmd, kRtPassIndirect, 1);
+            }
             if (cortao) recordCortao(cmd, options, camera, aspect, zRemap * camera.projection(aspect) * camera.view());
             color.loadOp = depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // ri: the same attachments, resolves included
             vkCmdBeginRendering(cmd, &ri);
@@ -2248,6 +2295,7 @@ private:
     // block + descriptor set per distinct (program, material, instance textures, alpha ref) of the uploaded submeshes.
     void uploadOriginals(const scene::SceneData& scene, std::vector<std::string>& warnings) {
         environment_ = scene.environment;
+        probeOrigin_.w = 0; // another scene's light: the probes restart
         uploadSun_ = original::sunFields(environment_);
         irradiance_.reset(); // mesh indices and probes change with the scene
         const original::Prepared prep = original::prepare(scene, true);
@@ -2416,10 +2464,20 @@ private:
                 GpuMesh& g = meshes_[meshSlot_[si]];
                 g.reflectZ = original::reflectionPlaneZ(scene.meshes[si], g.model, prep.materials);
                 g.waterRestZ = waterRestZ(scene.meshes[si], prep.materials);
-                g.reflective.clear();
+                g.reflective.clear(), g.emissive.clear();
                 for (const auto& s : g.submeshes) {
                     const auto it = prep.materials.find(s.materialId);
                     g.reflective.push_back(it != prep.materials.end() && original::reflectionSamplers(*it->second) != 0);
+                    uint32_t e = 0;
+                    // Constant and albedo-proportional emitters only. Not the ones another texture masks
+                    // (scene::EmissiveSource::Masked: a hit has the albedo texel only, and unmasked they flood
+                    // l1_ship_sinking_hall with light); no material in the game is AlbedoAlpha.
+                    if (it != prep.materials.end() && it->second->emissiveSource <= scene::EmissiveSource::Albedo) {
+                        for (int c = 0; c < 3; ++c)
+                            e |= uint32_t(std::lround(std::clamp(it->second->emissive[c], 0.0f, 8.0f) * (1023.0f / 8.0f))) << (10 * c);
+                        if (e && it->second->emissiveSource == scene::EmissiveSource::Albedo) e |= 1u << 30;
+                    }
+                    g.emissive.push_back(e);
                 }
             }
         writeScreenSets();
@@ -2775,9 +2833,22 @@ private:
     // Half render resolution: trace from the depth pre-pass (cosine hemisphere rays, AO + sun bounce, receiver albedo
     // and direct sun from a primary ray), temporal accumulation, a-trous x3 into ind_.final, which the opaque ray-traced
     // draws composite through sun.glsl ouIndirect. Recorded with no render pass active; leaves depth_ DEPTH_ATTACHMENT.
-    static constexpr float kAoStrength = 0.85f, kGiStrength = 1.5f, kAoRange = 250.0f, kGiRange = 2000.0f;
-    struct IndirectPush { glm::mat4 reproject; glm::vec4 depthW, sunColor, sky; glm::ivec4 cfg; }; // rt_indirect.comp Push
-    void recordIndirect(VkCommandBuffer cmd, const FrameOptions& o, bool ao, const Camera& camera, float aspect,
+    static constexpr float kAoStrength = 0.85f, kAoRange = 250.0f, kGiRange = 2000.0f;
+    struct IndirectPush { // rt_indirect.comp Push
+        glm::mat4 reproject;
+        glm::vec4 depthW, sunColor, sky;
+        glm::ivec4 cfg;
+        glm::uvec4 lights;
+        glm::ivec4 grid, gridPrev;
+        glm::ivec4 visLights;
+    };
+    // The GI's world-space probe volume (rt_indirect.comp kGrid / kCell, "probe volume" there): 32 x 32 x 16 probes 400
+    // units (~1.4 m) apart around the camera, two RGBA16F volumes (256 KiB).
+    // shortcut: one volume of 12800 x 12800 x 6400 units; hits beyond it get direct light only. A second, coarser
+    // cascade if distant interiors read too dark.
+    static constexpr int kProbeDim[3] = {32, 32, 16}, kProbeRays = 8;
+    static constexpr float kProbeCell = 400.0f;
+    void recordIndirect(VkCommandBuffer cmd, const FrameOptions& o, bool ao, bool lightTable, const Camera& camera, float aspect,
                         const glm::mat4& zRemap, const glm::mat4& viewProj) {
         constexpr VkPipelineStageFlags2 kDepthStages =
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -2806,13 +2877,60 @@ private:
         toWorld[3] = glm::dvec4(eye, 1.0);
         const glm::mat4 proj = zRemap * camera.projection(aspect);
         const scene::Environment& e = environment_;
+        const int every = o.rtProfile == RtProfile::Quality ? 1 : o.rtProfile == RtProfile::Balanced ? 2 : 4; // AO / GI texels, probes
+        // The generic shading's sun (scene.frag lights every unit with one); the translated programs' is in their frame
+        // block, absent in the units without a sun record. No gain on the bounce: hits are lit in the raster shading's units.
         const glm::vec3 sunColor = e.sun ? glm::vec3(e.sunColor[0], e.sunColor[1], e.sunColor[2]) : glm::vec3(0.7f);
-        // Escaping rays see a dim sky in the fog colour (the art's ambient already holds most of the sky light).
-        const glm::vec3 sky = 0.15f * glm::vec3(e.fogColor[0], e.fogColor[1], e.fogColor[2]);
+        // Rays that leave the scene see the sky: in the units with a sun record (the ones with an exterior) the fog
+        // colour, which is what the horizon shows on screen, decoded to linear (rt_indirect.comp toLinear); none in the
+        // sunless units, whose geometry is not closed against the void everywhere. The traced light and the baked fill
+        // are never summed (ShaderTranslate "two estimates"), so this sky is not counted on top of the painted one.
+        // shortcut: one colour for the whole sky; sample the sky dome's texture if its gradient matters.
+        const glm::vec3 sky = e.sun ? glm::pow(glm::clamp(glm::vec3(e.fogColor[0], e.fogColor[1], e.fogColor[2]), 0.0f, 1.0f), glm::vec3(2.2f))
+                                    : glm::vec3(0.0f);
+        // Lights of this frame's table (original::fillLights, the first kMaxLights) a hit may receive: all but the spots
+        // tru.exe never lists (cone wider than half a turn, original::pickLights); faded / switched-off ones are black.
+        glm::uvec4 lights(0);
+        if (lightTable) {
+            lights.w = 1;
+            for (size_t i = 0; i < std::min(e.lights.size(), size_t(sm3::kMaxLights)); ++i)
+                if (const scene::Light& l = e.lights[i]; !(l.type == 1 && std::tan(l.coneOuter * 0.5f) < 0)) lights[int(i >> 5)] |= 1u << (i & 31);
+        }
+        // The same for the fragment programs' reflection hits (sun.glsl ouRtLitTable; zero in the block drawFrame copied).
+        const glm::uvec4 lit(lights.x, lights.y, lights.w, 0);
+        std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, lit), &lit, sizeof lit);
         IndirectPush p{glm::mat4(indPrevVP_ * toWorld), {proj[2][2], proj[3][2], kAoRange, kGiRange},
-                       {sunColor * kGiStrength, kAoStrength}, {sky * kGiStrength, 0.0f},
-                       {(ao ? 1 : 0) | (o.rtGi ? 2 : 0) | (history ? 4 : 0), int(frameCounter_ % 1024), 0, o.rtRays >= 4 && o.rtGi ? 2 : 1}};
+                       {sunColor, kAoStrength}, {sky, 0.0f},
+                       {(ao ? 1 : 0) | (o.rtGi ? 2 : 0) | (history ? 4 : 0) | (indSunMapped_ ? 8 : 0) | (every == 2 ? 16 : every == 4 ? 32 : 0),
+                        int(frameCounter_ % 1024), 0, o.rtRays >= 4 && o.rtGi && every == 1 ? 2 : 1},
+                       lights, glm::ivec4(0), probeOrigin_, indVisLights_};
+        rtStatus_.shadowRays = indExtent_.width * indExtent_.height * uint32_t((indSunMapped_ ? 1 : 0) + indVisLights_.w);
+        if (o.rtGi) { // the volume follows the camera in whole cells
+            const glm::ivec3 c = glm::ivec3(glm::floor(camera.position / kProbeCell)) - glm::ivec3(kProbeDim[0], kProbeDim[1], kProbeDim[2]) / 2;
+            p.grid = probeOrigin_ = glm::ivec4(c, 1);
+            std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, probes), &p.grid, sizeof p.grid);
+        }
         indPrevVP_ = glm::dmat4(viewProj), indPrevEye_ = eye, indLast_ = frameCounter_ + 1;
+        if (!indLightsBound_[frameIndex_]) { // once per set: both outlive the swapchain targets (createIndirectTargets)
+            const VkDescriptorBufferInfo bi{origFrameUbo_[frameIndex_].buffer, 0, sizeof(sm3::FrameBlock)};
+            const VkDescriptorImageInfo ii{postSampler_, attenuation_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
+            w[0].dstSet = w[1].dstSet = indSets_[frameIndex_];
+            w[0].dstBinding = 12, w[0].descriptorCount = 1, w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, w[0].pBufferInfo = &bi;
+            w[1].dstBinding = 13, w[1].descriptorCount = 1, w[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, w[1].pImageInfo = &ii;
+            vkUpdateDescriptorSets(device_, 2, w, 0, nullptr);
+            VkDescriptorImageInfo pi[4];
+            VkWriteDescriptorSet pw[4];
+            for (uint32_t i = 0; i < 4; ++i) { // 14 / 15 the probe volumes as storage, 16 / 17 sampled
+                pi[i] = {i < 2 ? VK_NULL_HANDLE : probeSampler_, probes_[i & 1].view, VK_IMAGE_LAYOUT_GENERAL};
+                pw[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                pw[i].dstSet = indSets_[frameIndex_], pw[i].dstBinding = 14 + i, pw[i].descriptorCount = 1;
+                pw[i].descriptorType = i < 2 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                pw[i].pImageInfo = &pi[i];
+            }
+            vkUpdateDescriptorSets(device_, 4, pw, 0, nullptr);
+            indLightsBound_[frameIndex_] = true;
+        }
         const VkDescriptorSet sets[3] = {indSets_[frameIndex_], rtSet_, shadowSets_[frameIndex_]};
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, indLayout_, 0, 3, sets, 0, nullptr);
         const uint32_t gx = (indExtent_.width + 7) / 8, gy = (indExtent_.height + 7) / 8;
@@ -2825,8 +2943,26 @@ private:
             vkCmdDispatch(cmd, gx, gy, 1);
             barriers(cmd, {}, &step);
         };
+        if (o.rtGi) { // the probe volume first: this frame's rays read it
+            rtMark(cmd, kRtPassProbes, 0);
+            const int pixelRays = p.cfg.w;
+            p.cfg.w = kProbeRays;
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, indProbes_);
+            vkCmdPushConstants(cmd, indLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof p, &p);
+            vkCmdDispatch(cmd, kProbeDim[0] / 4, kProbeDim[1] / 4, kProbeDim[2] / 4);
+            barriers(cmd, {}, &step);
+            p.cfg.w = pixelRays;
+            rtStatus_.probeRays = uint32_t(kProbeDim[0] * kProbeDim[1] * kProbeDim[2] * kProbeRays / every);
+            rtMark(cmd, kRtPassProbes, 1);
+        } else probeOrigin_.w = 0; // not kept up to date: restart when GI returns
+        rtStatus_.giRays = ao || o.rtGi ? indExtent_.width * indExtent_.height * uint32_t(p.cfg.w + (o.rtGi ? 1 : 0)) / uint32_t(every) : 0;
+        rtMark(cmd, kRtPassTrace, 0);
         dispatch(samples_ != VK_SAMPLE_COUNT_1_BIT ? indTraceMs_ : indTrace_, 0);
-        for (int z : {0, 1, 2, 4}) dispatch(indDenoise_, z); // temporal, a-trous strides 1 / 2 / 4
+        rtMark(cmd, kRtPassTrace, 1);
+        rtMark(cmd, kRtPassDenoise, 0);
+        for (int z : {0, 1, 2, 4}) // temporal, a-trous strides 1 / 2 (AO / GI only), 4 + the composite and shadow maps
+            if (z == 0 || z == 4 || ao || o.rtGi) dispatch(indDenoise_, z);
+        rtMark(cmd, kRtPassDenoise, 1);
         const VkImageMemoryBarrier2 back =
             imageBarrier(depth_.image, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                          kCompute, 0, kDepthStages,
@@ -2841,9 +2977,14 @@ private:
     // the RT set, set 2 = the sun shadow set (OuShadow: eye, camera rays, sun). RT devices only.
     void createIndirect() {
         constexpr VkShaderStageFlags cs = VK_SHADER_STAGE_COMPUTE_BIT;
-        std::array<VkDescriptorSetLayoutBinding, 12> b{};
+        std::array<VkDescriptorSetLayoutBinding, 22> b{};
         b[0] = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr};
-        for (uint32_t i = 1; i < b.size(); ++i) b[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, cs, nullptr};
+        for (uint32_t i = 1; i < 12; ++i) b[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, cs, nullptr};
+        b[12] = {12, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, cs, nullptr};         // the frame block: light table, sun registers
+        b[13] = {13, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr}; // the lights' falloff curves (attenuation_)
+        for (uint32_t i = 14; i < 18; ++i) // the probe volume: written (14 / 15), sampled (16 / 17)
+            b[i] = {i, i < 16 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, cs, nullptr};
+        for (uint32_t i = 18; i < 22; ++i) b[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, cs, nullptr}; // shadow visibility
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, uint32_t(b.size()), b.data()};
         VK_CHECK(vkCreateDescriptorSetLayout(device_, &dl, nullptr, &indSetLayout_));
         const VkDescriptorSetLayout sets[3] = {indSetLayout_, rtSetLayout_, shadowSetLayout_};
@@ -2861,9 +3002,45 @@ private:
             return p;
         };
         indTrace_ = pipeline(kRtIndirect), indTraceMs_ = pipeline(kRtIndirectMs), indDenoise_ = pipeline(kRtDenoise);
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFramesInFlight},
-                                            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 11 * kFramesInFlight}};
-        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, kFramesInFlight, 2, ps};
+        indProbes_ = pipeline(kRtProbes);
+        indLightsBound_ = {}; // new sets (also after a shutdown + init)
+        // The probe volume: world space, so it outlives the swapchain targets (staticMemory_). Never cleared: a probe
+        // restarts when probeOrigin_ says it was not updated last time.
+        VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sci.magFilter = sci.minFilter = VK_FILTER_LINEAR;
+        sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; // toroidal addressing
+        VK_CHECK(vkCreateSampler(device_, &sci, nullptr, &probeSampler_));
+        for (GpuImage& img : probes_) {
+            VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ici.imageType = VK_IMAGE_TYPE_3D;
+            ici.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            ici.extent = {uint32_t(kProbeDim[0]), uint32_t(kProbeDim[1]), uint32_t(kProbeDim[2])};
+            ici.mipLevels = ici.arrayLayers = 1;
+            ici.samples = VK_SAMPLE_COUNT_1_BIT;
+            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            VK_CHECK(vkCreateImage(device_, &ici, nullptr, &img.image));
+            VkMemoryRequirements req;
+            vkGetImageMemoryRequirements(device_, img.image, &req);
+            const auto a = staticMemory_.alloc(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            VK_CHECK(vkBindImageMemory(device_, img.image, a.memory, a.offset));
+            VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi.image = img.image, vi.viewType = VK_IMAGE_VIEW_TYPE_3D, vi.format = ici.format;
+            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            VK_CHECK(vkCreateImageView(device_, &vi, nullptr, &img.view));
+        }
+        rtStatus_.probeBytes = 2ull * 8ull * uint64_t(kProbeDim[0] * kProbeDim[1] * kProbeDim[2]);
+        oneShot([&](VkCommandBuffer cmd) {
+            VkImageMemoryBarrier2 ib[2];
+            for (size_t i = 0; i < 2; ++i)
+                ib[i] = imageBarrier(probes_[i].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+            barriers(cmd, ib);
+        });
+        const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kFramesInFlight},
+                                            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 17 * kFramesInFlight},
+                                            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight}};
+        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, kFramesInFlight, 3, ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &indPool_));
         for (VkDescriptorSet& s : indSets_) {
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, indPool_, 1, &indSetLayout_};
@@ -3216,14 +3393,16 @@ private:
         return true;
     }
     void destroyIndirect() {
-        for (VkPipeline* p : {&indTrace_, &indTraceMs_, &indDenoise_}) vkDestroyPipeline(device_, std::exchange(*p, VK_NULL_HANDLE), nullptr);
+        for (VkPipeline* p : {&indTrace_, &indTraceMs_, &indDenoise_, &indProbes_}) vkDestroyPipeline(device_, std::exchange(*p, VK_NULL_HANDLE), nullptr);
+        for (GpuImage& img : probes_) destroyImage(img);
+        vkDestroySampler(device_, std::exchange(probeSampler_, VK_NULL_HANDLE), nullptr);
         vkDestroyPipelineLayout(device_, std::exchange(indLayout_, VK_NULL_HANDLE), nullptr);
         vkDestroyDescriptorPool(device_, std::exchange(indPool_, VK_NULL_HANDLE), nullptr);
         vkDestroyDescriptorSetLayout(device_, std::exchange(indSetLayout_, VK_NULL_HANDLE), nullptr);
     }
-    std::array<GpuImage*, 11> indImages() {
+    std::array<GpuImage*, 15> indImages() {
         return {&ind_.signal, &ind_.geom[0], &ind_.geom[1], &ind_.albedo, &ind_.hist[0], &ind_.hist[1], &ind_.len[0], &ind_.len[1],
-                &ind_.tmpA, &ind_.tmpB, &ind_.final};
+                &ind_.tmpA, &ind_.tmpB, &ind_.final, &ind_.vis, &ind_.visHist[0], &ind_.visHist[1], &ind_.visFinal};
     }
     // Per swapchain (half the render resolution), with the RT pipelines: the targets in GENERAL, cleared (no history,
     // no surface), and their descriptors, including the shadow sets' ouIndirectMap / ouIndirectGeom (binding 2 / 3).
@@ -3237,6 +3416,7 @@ private:
                                                                              : VK_FORMAT_R16G16B16A16_SFLOAT;
             *img = createImage(swapMemory_, f, indExtent_.width, indExtent_.height, 1, u, VK_IMAGE_ASPECT_COLOR_BIT);
         }
+        rtStatus_.screenBytes = uint64_t(indExtent_.width) * indExtent_.height * (14 * 8 + 4); // 14 of 8 bytes a texel, albedo 4
         oneShot([&](VkCommandBuffer cmd) {
             std::vector<VkImageMemoryBarrier2> b;
             for (GpuImage* img : indImages())
@@ -3254,23 +3434,26 @@ private:
         });
         for (uint32_t i = 0; i < kFramesInFlight; ++i) {
             const uint32_t j = (i + 1) % kFramesInFlight; // the previous frame's
-            const VkImageView views[14] = {depth_.view, ind_.signal.view, ind_.geom[i].view, ind_.albedo.view, ind_.geom[j].view,
-                                           ind_.hist[j].view, ind_.hist[i].view, ind_.len[j].view, ind_.len[i].view,
-                                           ind_.tmpA.view, ind_.tmpB.view, ind_.final.view,
-                                           ind_.final.view, ind_.geom[i].view}; // 12, 13: shadow set binding 2, 3
-            VkDescriptorImageInfo ii[14];
-            VkWriteDescriptorSet w[14];
-            for (uint32_t n = 0; n < 14; ++n) {
-                const bool shadowSet = n >= 12;
-                ii[n] = {fontSampler_, views[n], n == 0 ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
+            // The pass's set: binding 0 the depth, 1-11 and 18-21 its targets; the shadow set's maps (sun.glsl): 2 the
+            // composite map, 3 its geometry, 7 the shadow visibility map.
+            struct { bool shadowSet; uint32_t binding; VkImageView view; } const views[19] = {
+                {false, 0, depth_.view},         {false, 1, ind_.signal.view},  {false, 2, ind_.geom[i].view}, {false, 3, ind_.albedo.view},
+                {false, 4, ind_.geom[j].view},   {false, 5, ind_.hist[j].view}, {false, 6, ind_.hist[i].view}, {false, 7, ind_.len[j].view},
+                {false, 8, ind_.len[i].view},    {false, 9, ind_.tmpA.view},    {false, 10, ind_.tmpB.view},   {false, 11, ind_.final.view},
+                {false, 18, ind_.vis.view},      {false, 19, ind_.visHist[j].view}, {false, 20, ind_.visHist[i].view},
+                {false, 21, ind_.visFinal.view}, {true, 2, ind_.final.view},    {true, 3, ind_.geom[i].view},  {true, 7, ind_.visFinal.view}};
+            VkDescriptorImageInfo ii[19];
+            VkWriteDescriptorSet w[19];
+            for (uint32_t n = 0; n < 19; ++n) {
+                ii[n] = {fontSampler_, views[n].view, n == 0 ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL};
                 w[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-                w[n].dstSet = shadowSet ? shadowSets_[i] : indSets_[i];
-                w[n].dstBinding = shadowSet ? n - 10 : n;
+                w[n].dstSet = views[n].shadowSet ? shadowSets_[i] : indSets_[i];
+                w[n].dstBinding = views[n].binding;
                 w[n].descriptorCount = 1;
-                w[n].descriptorType = n == 0 || shadowSet ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+                w[n].descriptorType = n == 0 || views[n].shadowSet ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
                 w[n].pImageInfo = &ii[n];
             }
-            vkUpdateDescriptorSets(device_, 14, w, 0, nullptr);
+            vkUpdateDescriptorSets(device_, 19, w, 0, nullptr);
         }
         indLast_ = 0; // new targets: no history
     }
@@ -3810,7 +3993,7 @@ private:
         constexpr VkShaderStageFlags fcs = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT; // + rt_indirect.comp
         // Binding 4: the screen-space AO map (sun.glsl ouAoMap; createCortaoTargets), always written.
         // Binding 5 / 6: the Enhanced snow layer's top-down depth and mask (sun.glsl ouSnowApply; createSnow), always written.
-        const VkDescriptorSetLayoutBinding sb[7] = {
+        const VkDescriptorSetLayoutBinding sb[11] = {
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, fcs, nullptr},
             {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
@@ -3818,8 +4001,13 @@ private:
             {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr}, // the RT shadow visibility map (as 2 / 3)
+            // 8 the light falloff curves, 9 / 10 the GI probe volume (sun.glsl ouRtLitTable; RT devices, createStaticResources)
+            {8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {10, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
         };
-        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 7, sb};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 11, sb};
         VK_CHECK(vkCreateDescriptorSetLayout(device_, &sl, nullptr, &shadowSetLayout_));
         if (rtStatus_.supported) {
             constexpr VkShaderStageFlags fs = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT; // + rt_indirect.comp
@@ -4646,7 +4834,7 @@ private:
         // post, white, font, the three UI images, the screen overlays' frame copy, the under-water composite's 1 + kUwBloomLevels
         // images + the per-frame sun shadow sets (atlas + OuShadow UBO + the RT AO / GI map and geometry).
         constexpr uint32_t kUwSets = 1 + kUwBloomLevels;
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 6 * kFramesInFlight},
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 10 * kFramesInFlight},
                                             {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight}};
         VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 7 + kUwSets + kFramesInFlight, 2, ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &staticPool_));
@@ -4736,6 +4924,19 @@ private:
         attenuation_ = createImage(staticMemory_, VK_FORMAT_R8G8B8A8_UNORM, uint32_t(lut.width), uint32_t(lut.height), 1, usage,
                                    VK_IMAGE_ASPECT_COLOR_BIT);
         batch.images.push_back({attenuation_.image, {{lut.rgba.data(), lut.rgba.size(), uint32_t(lut.width), uint32_t(lut.height)}}});
+        if (rtStatus_.supported) // shadow set 8 - 10 (sun.glsl ouRtLitTable): the curves, the probe volume (createIndirect)
+            for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+                const VkDescriptorImageInfo ii[3] = {{postSampler_, attenuation_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                                     {probeSampler_, probes_[0].view, VK_IMAGE_LAYOUT_GENERAL},
+                                                     {probeSampler_, probes_[1].view, VK_IMAGE_LAYOUT_GENERAL}};
+                VkWriteDescriptorSet w[3];
+                for (uint32_t b = 0; b < 3; ++b) {
+                    w[b] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                    w[b].dstSet = shadowSets_[i], w[b].dstBinding = 8 + b, w[b].descriptorCount = 1;
+                    w[b].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, w[b].pImageInfo = &ii[b];
+                }
+                vkUpdateDescriptorSets(device_, 3, w, 0, nullptr);
+            }
         // s12/s13 spot cookies (original::cookieArray): white until upload() stages the scene's.
         const auto cookies = original::cookieArray({}, {});
         cookies_ = createImage(staticMemory_, VK_FORMAT_R8G8B8A8_UNORM, uint32_t(cookies.width), uint32_t(cookies.height), 1, usage,
@@ -5579,12 +5780,13 @@ private:
         return vkGetBufferDeviceAddress(device_, &i);
     }
 
-    // Build (or refit: mode UPDATE) info for a BLAS. Skinned meshes are built for refits, the rest for tracing speed.
+    // Build (or refit: mode UPDATE) info for a BLAS. Skinned meshes build fast, the rest for tracing speed; a mesh's own
+    // BLAS allows refits (rigid movers keep their topology exactly), the merged static ones do not.
     VkAccelerationStructureBuildGeometryInfoKHR blasInfo(const RtBlas& b, VkBuildAccelerationStructureModeKHR mode) const {
         VkAccelerationStructureBuildGeometryInfoKHR bi{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR};
         bi.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-        bi.flags = b.skinned ? VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR
-                             : VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+        bi.flags = (b.refits ? VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR : 0) |
+                   (b.skinned ? VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR : VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR);
         bi.mode = mode;
         bi.srcAccelerationStructure = mode == VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR ? b.as : VK_NULL_HANDLE;
         bi.dstAccelerationStructure = b.as;
@@ -5674,7 +5876,7 @@ private:
                     t.transformData.deviceAddress = transform;
                     b.geometries.push_back(g);
                     b.ranges.push_back({m.detailCount / 3, 0, 0, 0});
-                    b.records.push_back({va, t.indexData.deviceAddress, 0, 0, 0.0f, m.skinned ? 1u : 0u, transform});
+                    b.records.push_back({va, t.indexData.deviceAddress, 0, 0, 0.0f, m.skinned ? 1u : 0u, transform, 0, 0});
                     b.textures.push_back(0);
                     continue;
                 }
@@ -5694,18 +5896,20 @@ private:
                 t.transformData.deviceAddress = transform;
                 b.geometries.push_back(g);
                 b.ranges.push_back({s.indexCount / 3, s.firstIndex * uint32_t(sizeof(uint32_t)), 0, 0});
-                b.records.push_back({va, ia, s.firstIndex, 0, ref / 255.0f, m.skinned ? 1u : 0u, transform});
+                b.records.push_back({va, ia, s.firstIndex, 0, ref / 255.0f, m.skinned ? 1u : 0u, transform,
+                                     i < m.emissive.size() ? m.emissive[i] : 0u, 0});
                 b.textures.push_back(s.textureId);
             }
         };
-        auto create = [&](RtBlas& b, bool skinned, uint32_t mask, LinearAllocator& memory) {
-            b.mask = mask, b.skinned = skinned;
+        auto create = [&](RtBlas& b, bool skinned, bool refits, uint32_t mask, LinearAllocator& memory) {
+            b.mask = mask, b.skinned = skinned, b.refits = refits;
             std::vector<uint32_t> counts;
             for (const auto& r : b.ranges) counts.push_back(r.primitiveCount);
             const auto bi = blasInfo(b, VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
             VkAccelerationStructureBuildSizesInfoKHR sz{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
             vkGetAccelerationStructureBuildSizesKHR_(device_, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &bi, counts.data(), &sz);
             b.as = createAs(VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, sz.accelerationStructureSize, b.buffer, memory);
+            rtStatus_.blasBytes += b.bytes = sz.accelerationStructureSize;
             b.scratch = alignUp(std::max(sz.buildScratchSize, sz.updateScratchSize));
             VkAccelerationStructureDeviceAddressInfoKHR ai{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR, nullptr, b.as};
             b.instance.accelerationStructureReference = vkGetAccelerationStructureDeviceAddressKHR_(device_, &ai);
@@ -5739,7 +5943,7 @@ private:
                     RtBlas b;
                     geometries(m, mask, b, 0);
                     if (b.geometries.empty()) continue;
-                    create(b, m.skinned, mask, m.gen->memory);
+                    create(b, m.skinned, true, mask, m.gen->memory);
                     m.blases.push_back(std::move(b));
                 }
             }
@@ -5821,7 +6025,7 @@ private:
                         geometries(*m, mask, g.blas, transform);
                         transform += sizeof(VkTransformMatrixKHR);
                     }
-                    create(g.blas, false, mask, g.gen->memory);
+                    create(g.blas, false, false, mask, g.gen->memory);
                     pending.push_back(&g.blas);
                 }
                 RtGroup& g = rtGroups_.back();
@@ -5860,6 +6064,7 @@ private:
         VkAccelerationStructureBuildSizesInfoKHR tsz{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
         vkGetAccelerationStructureBuildSizesKHR_(device_, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &ti, &tlasInstanceCapacity_, &tsz);
         tlas_ = createAs(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, tsz.accelerationStructureSize, tlasBuffer_, gen_->memory);
+        rtStatus_.tlasBytes = tsz.accelerationStructureSize;
         ti.dstAccelerationStructure = tlas_;
 
         // Scratch: a shared BLAS region (upload batches, later refits/rebuilds one at a time) + the TLAS's own.
@@ -5956,7 +6161,9 @@ private:
         for (const size_t slot : slots) {
             for (RtBlas& b : meshes_[slot].blases) {
                 if (used + b.scratch > capacity) submit();
-                const bool refit = b.skinned && b.built; // a static mesh's own BLAS: first built now
+                // A static mesh's own BLAS is first built now; rigid movers (the yacht's parts, doors, pistols) used to be
+                // rebuilt in full every frame: 19-29 builds per frame, 0.7-1.8 ms of GPU time at the bench spawns.
+                const bool refit = b.refits && b.built;
                 auto bi = blasInfo(b, refit ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
                 bi.scratchData.deviceAddress = scratchBlas_ + used;
                 used += b.scratch;
@@ -6241,6 +6448,7 @@ private:
     void destroyBlases(std::span<const RtBlas> blases) {
         for (const RtBlas& b : blases) {
             if (b.as) vkDestroyAccelerationStructureKHR_(device_, b.as, nullptr);
+            rtStatus_.blasBytes -= std::min<uint64_t>(rtStatus_.blasBytes, b.bytes);
             vkDestroyBuffer(device_, b.buffer.buffer, nullptr);
         }
     }
@@ -6864,8 +7072,14 @@ private:
     VkPipelineLayout indLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool indPool_ = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, kFramesInFlight> indSets_{};
-    VkPipeline indTrace_ = VK_NULL_HANDLE, indTraceMs_ = VK_NULL_HANDLE, indDenoise_ = VK_NULL_HANDLE;
-    struct { GpuImage signal, geom[2], albedo, hist[2], len[2], tmpA, tmpB, final; } ind_;
+    std::array<bool, kFramesInFlight> indLightsBound_{}; // bindings 12 / 13 written (recordIndirect)
+    VkPipeline indTrace_ = VK_NULL_HANDLE, indTraceMs_ = VK_NULL_HANDLE, indDenoise_ = VK_NULL_HANDLE, indProbes_ = VK_NULL_HANDLE;
+    std::array<GpuImage, 2> probes_{};     // the GI's probe volume (kProbeDim): mean radiance + count, luminance x direction
+    VkSampler probeSampler_ = VK_NULL_HANDLE;
+    glm::ivec4 probeOrigin_{0};            // world cell of its first probe at the last update; w = 0: none (probes restart)
+    struct { GpuImage signal, geom[2], albedo, hist[2], len[2], tmpA, tmpB, final, vis, visHist[2], visFinal; } ind_;
+    bool indSunMapped_ = false;    // this frame: the shadow visibility map holds the sun (sun.glsl screen.w bit 8)
+    glm::ivec4 indVisLights_{0};   // ... and these lights of the table (xyz, w = how many): the screen shadow lights
     VkExtent2D indExtent_{};
     glm::dmat4 indPrevVP_{1.0};
     glm::dvec3 indPrevEye_{0.0};
@@ -6957,11 +7171,20 @@ private:
     uint64_t fluidTimedFrames_ = 0;
     double aoMs_ = 0;
     uint64_t aoTimedFrames_ = 0;
+    // ... and the ray-tracing passes' own (queries kRtQuery + 2 * pass + {0 begin, 1 end}), per timed frame that ran the
+    // pass, for the average and p95 against the RT budget. Rays traced inside the scene and water fragment shaders (sun
+    // and local-light shadows, water reflections) have no boundary a timestamp could mark: they are part of "scene" /
+    // "water" above and are measured as the difference to an RT-off run.
+    enum RtPass : uint32_t { kRtPassBlas, kRtPassTlas, kRtPassIndirect, kRtPassProbes, kRtPassTrace, kRtPassDenoise, kRtPassCount };
+    static constexpr const char* kRtPassNames[kRtPassCount] = {
+        "BLAS refits + rebuilds", "TLAS update", "screen pass (shadows + AO + GI: the next three)", "GI probe volume",
+        "shadow + AO + GI trace", "temporal + spatial filter"};
+    static constexpr uint32_t kRtQuery = kAoQuery + kAoMarks, kGpuQueries = kRtQuery + 2 * kRtPassCount;
+    std::array<std::vector<double>, kRtPassCount> rtMs_;
     void gpuBegin(Frame& f, VkCommandBuffer cmd) {
         if (!presentStats_) return;
         if (!f.gpuTimes) {
-            const VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP,
-                                           kGpuMarks + kFluidMarks + kAoMarks};
+            const VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, kGpuQueries};
             VK_CHECK(vkCreateQueryPool(device_, &qi, nullptr, &f.gpuTimes));
         } else if (f.gpuTimed) { // its fence was waited: the previous results are final
             VkPhysicalDeviceProperties props;
@@ -6985,14 +7208,26 @@ private:
                 aoMs_ += double(at[1] - at[0]) * toMs;
                 ++aoTimedFrames_;
             }
+            for (uint32_t p = 0; p < kRtPassCount; ++p) {
+                uint64_t rt[2];
+                if ((f.rtTimed >> p & 1) && vkGetQueryPoolResults(device_, f.gpuTimes, kRtQuery + 2 * p, 2, sizeof rt, rt, sizeof rt[0],
+                                                                 VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+                    rtMs_[p].push_back(double(rt[1] - rt[0]) * toMs);
+            }
         }
-        vkCmdResetQueryPool(cmd, f.gpuTimes, 0, kGpuMarks + kFluidMarks + kAoMarks);
+        vkCmdResetQueryPool(cmd, f.gpuTimes, 0, kGpuQueries);
         f.gpuTimed = true;
         f.fluidTimed = f.aoTimed = false;
+        f.rtTimed = 0;
         gpuMark(cmd, 0);
     }
     void gpuMark(VkCommandBuffer cmd, uint32_t i) {
         if (presentStats_) vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frames_[frameIndex_].gpuTimes, i);
+    }
+    void rtMark(VkCommandBuffer cmd, RtPass pass, uint32_t end) {
+        if (!presentStats_) return;
+        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frames_[frameIndex_].gpuTimes, kRtQuery + 2 * pass + end);
+        if (end) frames_[frameIndex_].rtTimed |= 1u << pass;
     }
     void aoMark(VkCommandBuffer cmd, uint32_t i) {
         if (!presentStats_) return;
@@ -7045,6 +7280,26 @@ private:
         if (aoTimedFrames_) // inside the "scene" segment above
             std::fprintf(stderr, "ou: screen-space AO (CORTAO prepass + main + filter + temporal) GPU ms per frame (%llu frames): %.3f\n",
                          (unsigned long long)aoTimedFrames_, aoMs_ / double(aoTimedFrames_));
+        // The last 500 frames that ran each pass, as the segments above (load and unit stream-in builds excluded).
+        for (uint32_t p = 0; p < kRtPassCount; ++p) {
+            if (rtMs_[p].empty()) continue;
+            std::vector<double> v(rtMs_[p].end() - std::ptrdiff_t(std::min<size_t>(rtMs_[p].size(), 500)), rtMs_[p].end());
+            std::sort(v.begin(), v.end());
+            double mean = 0;
+            for (double x : v) mean += x / double(v.size());
+            std::fprintf(stderr, "ou: RT pass GPU ms (last %zu frames): %s mean %.3f p95 %.3f max %.3f\n", v.size(), kRtPassNames[p], mean,
+                         v[v.size() * 95 / 100], v.back());
+        }
+        if (rtStatus_.active) {
+            // Rays the screen pass and the probes sent last frame (upper bounds: a ray whose light cannot reach its
+            // point is not sent; the fragment shaders' own shadow rays, at edges and on blended surfaces, are not counted).
+            static constexpr const char* kProfiles[] = {"quality", "balanced", "high_refresh"};
+            std::fprintf(stderr, "ou: RT rays last frame (profile %s): shadow map %u, AO / GI %u (+ up to 2 shadow rays per GI hit), probes %u (+ up to 2 per hit)\n",
+                         kProfiles[int(rtStatus_.profile)], rtStatus_.shadowRays, rtStatus_.giRays, rtStatus_.probeRays);
+            std::fprintf(stderr, "ou: RT memory MiB: BLAS %.1f, TLAS %.1f, screen-pass targets %.1f, GI probes %.2f (without build scratch, vertex / index copies)\n",
+                         double(rtStatus_.blasBytes) / 1048576.0, double(rtStatus_.tlasBytes) / 1048576.0, double(rtStatus_.screenBytes) / 1048576.0,
+                         double(rtStatus_.probeBytes) / 1048576.0);
+        }
     }
     std::atomic<int64_t> fenceNs_{0}, acquireNs_{0}, presentNs_{0}; // OU_VK_PRESENT_STATS wait totals
     int64_t frameAcquireNs_ = 0; // this frame's acquire wait (present())

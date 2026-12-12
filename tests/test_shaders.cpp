@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <filesystem>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -1256,4 +1258,302 @@ TEST(RenderCommon, DetailCastersAreSmallNonCasterPieces) {
     EXPECT_EQ(ou::render::detailCasterIndices(m, 2000.0f).size(), 12u);
     m.submeshes[0].blend = ou::scene::Blend::Alpha;
     EXPECT_TRUE(ou::render::detailCasterIndices(m).empty()) << "blended geometry keeps the authored caster flag";
+}
+
+// Material::emissive (formats::d3d9::materialEmissive): the composite program on an unlit canonical surface.
+namespace {
+// ps_3_0: r0 = texld(s0); oC0 = r0 * c15 (+ c100 when `emissive`) (+ COLOR0).
+std::vector<uint32_t> emissivePs(bool emissive) {
+    std::vector<uint32_t> t{0xFFFF0300};
+    t.insert(t.end(), {ins(Dcl, 2), 0x80000000u | 5, dst(Reg::Input, 0, 0x3)});
+    t.insert(t.end(), {ins(Dcl, 2), 0x80000000u | 10, dst(Reg::Input, 1)}); // color0
+    t.insert(t.end(), {ins(Dcl, 2), 0x80000000u | (2u << 27), dst(Reg::Sampler, 0)});
+    t.insert(t.end(), {ins(Tex, 3), dst(Reg::Temp, 0), src(Reg::Input, 0), src(Reg::Sampler, 0)});
+    t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 1), src(Reg::Temp, 0), src(Reg::Const, 15), src(Reg::Input, 1)});
+    if (emissive) t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 1), src(Reg::Temp, 0), src(Reg::Const, 100), src(Reg::Temp, 1)});
+    t.insert(t.end(), {ins(Mov, 2), dst(Reg::ColorOut, 0), src(Reg::Temp, 1)});
+    t.push_back(0x0000FFFF);
+    return t;
+}
+// Sampler categories the emission of `m` depends on: all of a category's samplers read black (source 1) in turn.
+std::string emissiveDeps(const scene::Material& m, const Program& p, const float e[3]) {
+    std::string out;
+    std::set<uint32_t> cats;
+    for (const auto& x : m.samplers) cats.insert(x.category);
+    for (const uint32_t c : cats) {
+        scene::Material d = m;
+        for (auto& x : d.samplers)
+            if (x.category == c) x.source = 1;
+        float f[3];
+        if (!materialEmissive(d, p, f)) continue;
+        const float tol = 0.02f * std::max({e[0], e[1], e[2]});
+        if (std::fabs(f[0] - e[0]) > tol || std::fabs(f[1] - e[1]) > tol || std::fabs(f[2] - e[2]) > tol)
+            out += (out.empty() ? "cat" : ",cat") + std::to_string(c);
+    }
+    return out.empty() ? "-" : out;
+}
+const char* sourceName(scene::EmissiveSource s) {
+    return s == scene::EmissiveSource::Albedo        ? "Albedo"
+           : s == scene::EmissiveSource::AlbedoAlpha ? "AlbedoAlpha"
+           : s == scene::EmissiveSource::Masked      ? "Masked"
+                                                     : "Constant";
+}
+scene::Material albedoMaterial() {
+    scene::Material m;
+    m.psParams = {2.0f, 1.0f, 0.5f, 1.0f};
+    scene::MaterialSampler s;
+    s.reg = 0, s.category = 1, s.textureId = 1;
+    m.samplers.push_back(s);
+    return m;
+}
+} // namespace
+
+TEST(MaterialEmissive, AmbientOnlyProgramIsZero) {
+    float e[3] = {9, 9, 9};
+    EXPECT_TRUE(materialEmissive(albedoMaterial(), parse(emissivePs(false)), e));
+    EXPECT_EQ(e[0], 0.0f);
+    EXPECT_EQ(e[1], 0.0f);
+    EXPECT_EQ(e[2], 0.0f);
+}
+
+TEST(MaterialEmissive, ConstantTimesWhiteAlbedo) {
+    float e[3];
+    auto source = scene::EmissiveSource::Masked;
+    EXPECT_TRUE(materialEmissive(albedoMaterial(), parse(emissivePs(true)), e, &source));
+    EXPECT_EQ(source, scene::EmissiveSource::Albedo);
+    EXPECT_FLOAT_EQ(e[0], 2.0f);
+    EXPECT_FLOAT_EQ(e[1], 1.0f);
+    EXPECT_FLOAT_EQ(e[2], 0.5f);
+}
+
+// oC0 = c100 (constant), or tex(s0 albedo) x tex(s1 mask) x c100 with s1 category `maskCat` (masked).
+TEST(MaterialEmissive, ConstantAndMaskedSources) {
+    std::vector<uint32_t> t{0xFFFF0300};
+    t.insert(t.end(), {ins(Mov, 2), dst(Reg::ColorOut, 0), src(Reg::Const, 100)});
+    t.push_back(0x0000FFFF);
+    float e[3];
+    auto source = scene::EmissiveSource::Masked;
+    EXPECT_TRUE(materialEmissive(albedoMaterial(), parse(t), e, &source));
+    EXPECT_FLOAT_EQ(e[0], 2.0f);
+    EXPECT_EQ(source, scene::EmissiveSource::Constant);
+
+    std::vector<uint32_t> u{0xFFFF0300};
+    u.insert(u.end(), {ins(Dcl, 2), 0x80000000u | 5, dst(Reg::Input, 0, 0x3)});
+    u.insert(u.end(), {ins(Dcl, 2), 0x80000000u | (2u << 27), dst(Reg::Sampler, 0)});
+    u.insert(u.end(), {ins(Dcl, 2), 0x80000000u | (2u << 27), dst(Reg::Sampler, 1)});
+    u.insert(u.end(), {ins(Tex, 3), dst(Reg::Temp, 0), src(Reg::Input, 0), src(Reg::Sampler, 0)});
+    u.insert(u.end(), {ins(Tex, 3), dst(Reg::Temp, 1), src(Reg::Input, 0), src(Reg::Sampler, 1)});
+    u.insert(u.end(), {ins(Mul, 3), dst(Reg::Temp, 0), src(Reg::Temp, 0), src(Reg::Temp, 1)});
+    u.insert(u.end(), {ins(Mul, 3), dst(Reg::ColorOut, 0), src(Reg::Temp, 0), src(Reg::Const, 100)});
+    u.push_back(0x0000FFFF);
+    for (const uint32_t maskCat : {2u, 0u}) {
+        auto m = albedoMaterial();
+        scene::MaterialSampler mask;
+        mask.reg = 1, mask.category = maskCat, mask.textureId = 2;
+        m.samplers.push_back(mask);
+        source = scene::EmissiveSource::Constant;
+        EXPECT_TRUE(materialEmissive(m, parse(u), e, &source));
+        EXPECT_FLOAT_EQ(e[0], 2.0f); // textures white
+        EXPECT_EQ(source, scene::EmissiveSource::Masked) << maskCat;
+        EXPECT_EQ(emissiveDeps(m, parse(u), e), "cat" + std::to_string(std::min(maskCat, 1u)) + ",cat" + std::to_string(std::max(maskCat, 1u)));
+    }
+}
+
+// oC0 = tex(s0).rgb x tex(s0).a x c100 (glow mask in the albedo alpha) -> AlbedoAlpha; + c101 -> Masked.
+TEST(MaterialEmissive, AlbedoAlphaSource) {
+    for (const bool plusConstant : {false, true}) {
+        std::vector<uint32_t> t{0xFFFF0300};
+        t.insert(t.end(), {ins(Dcl, 2), 0x80000000u | 5, dst(Reg::Input, 0, 0x3)});
+        t.insert(t.end(), {ins(Dcl, 2), 0x80000000u | (2u << 27), dst(Reg::Sampler, 0)});
+        t.insert(t.end(), {ins(Tex, 3), dst(Reg::Temp, 0), src(Reg::Input, 0), src(Reg::Sampler, 0)});
+        t.insert(t.end(), {ins(Mul, 3), dst(Reg::Temp, 0), src(Reg::Temp, 0), src(Reg::Temp, 0, 0xFF /*wwww*/)});
+        if (plusConstant) t.insert(t.end(), {ins(Mad, 4), dst(Reg::Temp, 0), src(Reg::Temp, 0), src(Reg::Const, 100), src(Reg::Const, 101)});
+        else t.insert(t.end(), {ins(Mul, 3), dst(Reg::Temp, 0), src(Reg::Temp, 0), src(Reg::Const, 100)});
+        t.insert(t.end(), {ins(Mov, 2), dst(Reg::ColorOut, 0), src(Reg::Temp, 0)});
+        t.push_back(0x0000FFFF);
+        auto m = albedoMaterial();
+        m.psParams.insert(m.psParams.end(), {0.25f, 0.25f, 0.25f, 0});
+        float e[3];
+        auto source = scene::EmissiveSource::Constant;
+        EXPECT_TRUE(materialEmissive(m, parse(t), e, &source));
+        EXPECT_FLOAT_EQ(e[0], plusConstant ? 2.25f : 2.0f);
+        EXPECT_EQ(source, plusConstant ? scene::EmissiveSource::Masked : scene::EmissiveSource::AlbedoAlpha);
+    }
+}
+
+// oC0 = c100 x c53.x (TimeVectorPS): the bake cannot know the time -> not emissive (0), not a guess.
+TEST(MaterialEmissive, RunTimeRegisterGivesZero) {
+    std::vector<uint32_t> t{0xFFFF0300};
+    t.insert(t.end(), {ins(Add, 3), dst(Reg::Temp, 0), src(Reg::Const, 53, 0x00), src(Reg::Const, 102, 0x00)}); // c53.x + c102.x
+    t.insert(t.end(), {ins(Mul, 3), dst(Reg::ColorOut, 0), src(Reg::Const, 100), src(Reg::Temp, 0)});
+    t.push_back(0x0000FFFF);
+    auto m = albedoMaterial();
+    m.psParams.resize(12, 0.0f);
+    m.psParams[8] = 1; // c102.x
+    float e[3] = {9, 9, 9};
+    EXPECT_TRUE(materialEmissive(m, parse(t), e));
+    EXPECT_EQ(e[0], 0.0f);
+    EXPECT_EQ(e[1], 0.0f);
+    EXPECT_EQ(e[2], 0.0f);
+}
+
+TEST(MaterialEmissive, UnimplementedInstructionIsRejected) {
+    // rep i0 / add r1, r1, c100 / endrep: loops are not implemented -> false, emissive 0.
+    std::vector<uint32_t> t{0xFFFF0300};
+    t.insert(t.end(), {ins(Mov, 2), dst(Reg::Temp, 1), src(Reg::Const, 100)});
+    t.insert(t.end(), {ins(Rep, 1), src(Reg::ConstInt, 0)});
+    t.insert(t.end(), {ins(Add, 3), dst(Reg::Temp, 1), src(Reg::Temp, 1), src(Reg::Const, 100)});
+    t.insert(t.end(), {ins(EndRep, 0)});
+    t.insert(t.end(), {ins(Mov, 2), dst(Reg::ColorOut, 0), src(Reg::Temp, 1)});
+    t.push_back(0x0000FFFF);
+    float e[3] = {9, 9, 9};
+    EXPECT_FALSE(materialEmissive(albedoMaterial(), parse(t), e));
+    EXPECT_EQ(e[0], 0.0f);
+    EXPECT_EQ(e[1], 0.0f);
+    EXPECT_EQ(e[2], 0.0f);
+}
+
+// Audit mats.tsv: material 10539 (l2_junglehub, blend mode 0, PS 33850f43ba4098c9) emits 1.0 lights off; the level's
+// lit terrain (most materials) emits 0. Also reports the added load cost (rt-gi-2026-12 report).
+TEST(MaterialEmissive, RealLevelMaterials) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(g);
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto sc = formats::loadLevelScene(bf, "pc-w\\l2_junglehub.drm");
+    const auto t1 = std::chrono::steady_clock::now();
+    const scene::Material* lamp = nullptr;
+    size_t emissive = 0;
+    for (const auto& m : sc.materials) {
+        if (m.id == 10539) lamp = &m;
+        emissive += std::max({m.emissive[0], m.emissive[1], m.emissive[2]}) > 0.02f;
+    }
+    ASSERT_NE(lamp, nullptr);
+    EXPECT_NEAR(lamp->emissive[0], 1.0f, 0.02f);
+    EXPECT_NEAR(lamp->emissive[1], 1.0f, 0.02f);
+    EXPECT_NEAR(lamp->emissive[2], 1.0f, 0.02f);
+    EXPECT_EQ(lamp->emissiveSource, scene::EmissiveSource::Albedo); // oC0 = albedo x c100 (PS 33850f43ba4098c9)
+    EXPECT_LT(emissive * 4, sc.materials.size());
+    // The bake alone, as loadMaterials runs it (parse once per program, evaluate per material).
+    const auto t2 = std::chrono::steady_clock::now();
+    std::map<uint64_t, Program> progs;
+    for (const auto& c : sc.shaders)
+        if (c.pixel) progs.emplace(c.hash, parse(std::span<const uint8_t>(c.bytecode)));
+    float sink = 0;
+    for (const auto& m : sc.materials)
+        if (const auto p = progs.find(m.pixelShader); p != progs.end()) {
+            float e[3];
+            auto source = scene::EmissiveSource::Constant;
+            materialEmissive(m, p->second, e, &source);
+            sink += e[0] + float(source);
+        }
+    const auto t3 = std::chrono::steady_clock::now();
+    auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    std::printf("l2_junglehub: %zu materials, %zu pixel programs, %zu emissive; level load %.1f ms, emissive bake %.2f ms (%g)\n",
+                sc.materials.size(), progs.size(), emissive, ms(t0, t1), ms(t2, t3), sink);
+}
+
+// Install-wide count (every Material section, composite PS slot 0 as the audit, slot 6 as loadMaterials), by blend mode.
+TEST(MaterialEmissive, InstallSurvey) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g || !std::getenv("OU_EMISSIVE_SURVEY")) GTEST_SKIP() << "OU_GAME_DIR / OU_EMISSIVE_SURVEY not set";
+    namespace fs = std::filesystem;
+    std::map<uint32_t, std::pair<scene::Material, uint32_t>> mats; // id -> material, pixel lib
+    std::map<uint32_t, std::map<uint32_t, std::vector<uint8_t>>> libs; // lib id -> slot -> bytecode
+    std::vector<fs::path> archives;
+    if (fs::exists(fs::path(g) / "patch.000")) archives.push_back(fs::path(g) / "patch.000");
+    archives.push_back(fs::path(g) / "bigfile.000");
+    for (const auto& a : archives) {
+        const cdc::Bigfile bfile(a);
+        for (const auto& rec : bfile.records()) {
+            if (rec.size < 24 || rec.size > (256u << 20)) continue;
+            auto bytes = bfile.read(rec);
+            uint32_t magic;
+            std::memcpy(&magic, bytes.data(), 4);
+            if (!cdc::isCdrm(bytes) && magic != cdc::kDrmVersion) continue;
+            cdc::Drm drm;
+            try { drm = cdc::parseDrm(std::move(bytes)); } catch (const cdc::FormatError&) { continue; }
+            for (const auto& s : drm.sections) try {
+                    if (s.type == cdc::SectionType::Material && !mats.count(s.id)) {
+                        formats::MaterialShaderLibs l;
+                        auto m = formats::decodeMaterial(s, &l);
+                        mats.emplace(s.id, std::pair{std::move(m), l.pixel});
+                    } else if (s.type == cdc::SectionType::ShaderLib && !libs.count(s.id)) {
+                        const auto lib = parseShaderLib(s.data);
+                        if (!lib.pixel) continue;
+                        for (const uint32_t slot : {0u, 6u})
+                            if (const auto* e = lib.find(slot)) libs[s.id][slot].assign(e->bytecode.begin(), e->bytecode.end());
+                    }
+                } catch (const cdc::FormatError&) {}
+        }
+    }
+    for (const uint32_t slot : {0u, 6u}) {
+        std::map<int, std::array<size_t, 2>> byMode; // mode -> {materials, emissive}
+        size_t total = 0, emissive = 0, rejected = 0, noProgram = 0, albedoPlusConstant = 0;
+        size_t bySource[2][4]{};                     // [opaque (mode 0/1)][EmissiveSource]
+        std::map<uint32_t, Program> cache;
+        for (const auto& [id, mp] : mats) {
+            const auto& [m, lib] = mp;
+            ++byMode[m.blendMode][0], ++total;
+            const auto l = libs.find(lib);
+            if (l == libs.end()) { ++noProgram; continue; }
+            auto b = l->second.find(slot);
+            if (b == l->second.end()) b = l->second.find(0);
+            if (b == l->second.end()) { ++noProgram; continue; }
+            const uint32_t key = lib * 16 + (b->first);
+            if (!cache.count(key)) cache.emplace(key, parse(std::span<const uint8_t>(b->second)));
+            float e[3];
+            if (!materialEmissive(m, cache[key], e)) { ++rejected; continue; }
+            const float lum = 0.2126f * e[0] + 0.7152f * e[1] + 0.0722f * e[2];
+            if (lum <= 0.02f) continue;
+            ++byMode[m.blendMode][1], ++emissive;
+            auto source = scene::EmissiveSource::Constant;
+            materialEmissive(m, cache[key], e, &source);
+            ++bySource[m.blendMode <= 1][int(source)];
+            albedoPlusConstant += source == scene::EmissiveSource::Masked && emissiveDeps(m, cache[key], e) == "cat1";
+        }
+        std::printf("PS slot %u: %zu materials, %zu emissive (lum > 0.02), %zu rejected by the evaluator, %zu without a program\n",
+                    slot, total, emissive, rejected, noProgram);
+        for (const auto& [mode, n] : byMode) std::printf("  blend mode %d: %zu materials, %zu emissive\n", mode, n[0], n[1]);
+        for (const int o : {1, 0})
+            std::printf("  %s: Constant %zu, Albedo %zu, AlbedoAlpha %zu, Masked %zu\n", o ? "opaque (mode 0/1)" : "non-opaque",
+                        bySource[o][0], bySource[o][1], bySource[o][2], bySource[o][3]);
+        std::printf("  Masked only through category 1 (albedo plus a constant): %zu\n", albedoPlusConstant);
+        EXPECT_GT(emissive, 0u);
+    }
+}
+
+// Emissive materials of one level (OU_EMISSIVE_LEVEL, default l1_ship_sinking_hall) with the categories they depend on.
+TEST(MaterialEmissive, LevelTable) {
+    const char* g = std::getenv("OU_GAME_DIR");
+    if (!g) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const char* lv = std::getenv("OU_EMISSIVE_LEVEL");
+    const cdc::BigfileSet bf(g);
+    const auto sc = formats::loadLevelScene(bf, std::string("pc-w\\") + (lv ? lv : "l1_ship_sinking_hall") + ".drm");
+    ASSERT_FALSE(sc.materials.empty());
+    std::map<uint64_t, Program> progs;
+    for (const auto& c : sc.shaders)
+        if (c.pixel) progs.emplace(c.hash, parse(std::span<const uint8_t>(c.bytecode)));
+    std::map<uint32_t, size_t> tris;
+    size_t allTris = 0;
+    for (const auto& mesh : sc.meshes)
+        for (const auto& sm : mesh.submeshes) tris[sm.materialId] += sm.indexCount / 3, allTris += sm.indexCount / 3;
+    std::printf("%zu materials, %zu triangles\nid\tps\temissive\tsource\tblend\ttriangles\tdepends on\tsamplers (reg:category)\n",
+                sc.materials.size(), allTris);
+    for (const auto& m : sc.materials) {
+        if (0.2126f * m.emissive[0] + 0.7152f * m.emissive[1] + 0.0722f * m.emissive[2] <= 0.02f) continue;
+        if (const char* dir = std::getenv("OU_EMISSIVE_DIS"))
+            if (FILE* f = std::fopen((std::string(dir) + "/" + std::to_string(m.id) + ".txt").c_str(), "w")) {
+                std::string params;
+                for (size_t i = 0; i < m.psParams.size(); ++i)
+                    params += (i % 4 ? " " : "\n// c" + std::to_string(100 + i / 4) + " ") + std::to_string(m.psParams[i]);
+                std::fprintf(f, "%s%s\n", params.c_str(), disassemble(progs.at(m.pixelShader)).c_str());
+                std::fclose(f);
+            }
+        std::string smp;
+        for (const auto& x : m.samplers) smp += "s" + std::to_string(x.reg) + ":" + std::to_string(x.category) + (x.source ? "i " : " ");
+        std::printf("%u\t%016llx\t%.3g,%.3g,%.3g\t%s\t%u\t%zu\t%s\t%s\n", m.id, (unsigned long long)m.pixelShader, m.emissive[0],
+                    m.emissive[1], m.emissive[2], sourceName(m.emissiveSource), m.blendMode, tris[m.id],
+                    emissiveDeps(m, progs.at(m.pixelShader), m.emissive).c_str(), smp.c_str());
+    }
 }

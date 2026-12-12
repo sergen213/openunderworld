@@ -42,6 +42,9 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     if (g.rtQuality == "low") s.rtRays = 1;
     else if (g.rtQuality == "high") s.rtRays = 4;
     else if (g.rtQuality != "medium") throw std::runtime_error("rt quality must be low, medium or high, got " + g.rtQuality);
+    if (g.rtProfile == "balanced") s.rtProfile = 1;
+    else if (g.rtProfile == "high_refresh") s.rtProfile = 2;
+    else if (g.rtProfile != "quality") throw std::runtime_error("rt profile must be quality, balanced or high_refresh, got " + g.rtProfile);
     s.rtLights = s.rt != 0 && g.rtLights.value_or(s.rt == 2); // needs RT; an explicit override wins over the mode
     s.rtReflections = s.rt != 0 && g.rtReflections.value_or(s.rt == 2); // explicit on also works with rt shadows
     if (g.ao == "auto") s.ao = g.preset == "enhanced" ? 1 : 0;
@@ -128,6 +131,7 @@ bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_vie
     else if (flag == "--atmosphere") g.atmosphere = value;
     else if (flag == "--weather") g.weather = value;
     else if (flag == "--rt-quality") g.rtQuality = value;
+    else if (flag == "--rt-profile") g.rtProfile = value;
     else if (flag == "--rt-reflections") {
         if (value != "on" && value != "off") throw std::runtime_error("--rt-reflections wants on or off");
         g.rtReflections = value == "on";
@@ -256,6 +260,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             if (g->contains("cine_dof")) c.graphics.cineDof = g->at("cine_dof").get<bool>();
             if (g->contains("snow_accumulation")) c.graphics.snowAccumulation = g->at("snow_accumulation").get<bool>();
             c.graphics.rtQuality = g->value("rt_quality", c.graphics.rtQuality);
+            c.graphics.rtProfile = g->value("rt_profile", c.graphics.rtProfile);
             if (g->contains("rt_lights")) c.graphics.rtLights = g->at("rt_lights").get<bool>();
             if (g->contains("rt_reflections")) c.graphics.rtReflections = g->at("rt_reflections").get<bool>();
             c.graphics.ao = g->value("ao", c.graphics.ao); // the old rt_ao key is ignored
@@ -334,7 +339,7 @@ nlohmann::json toJson(const Config& c) {
                                {"water", c.graphics.water}, {"water_detail", c.graphics.waterDetail}, {"ocean", c.graphics.ocean},
                                {"water_color", c.graphics.waterColor},
                                {"atmosphere", c.graphics.atmosphere}, {"weather", c.graphics.weather},
-                               {"rt_quality", c.graphics.rtQuality}, {"ao", c.graphics.ao}, {"ao_quality", c.graphics.aoQuality},
+                               {"rt_quality", c.graphics.rtQuality}, {"rt_profile", c.graphics.rtProfile}, {"ao", c.graphics.ao}, {"ao_quality", c.graphics.aoQuality},
                                {"brightness", c.graphics.brightness}, {"tonemap", c.graphics.tonemap},
                                {"upscaler", c.graphics.upscaler}, {"fsr_quality", c.graphics.fsrQuality},
                                {"sharpness", c.graphics.sharpness}, {"frame_generation", c.graphics.frameGeneration},

@@ -1,6 +1,10 @@
 #version 460
-// Ray-traced ambient occlusion + one-bounce sun GI (VkRenderer::recordIndirect, docs/RENDERING.md "RT AO / GI"), at half
-// the render resolution from the RT depth pre-pass. Compiled three times:
+// Ray-traced ambient occlusion + diffuse GI (VkRenderer::recordIndirect, docs/RENDERING.md "RT AO / GI"), at half the
+// render resolution from the RT depth pre-pass: each pixel's rays gather the light their hits receive from the sun and
+// the scene's point / spot lights (the game's own light table and falloff curves), plus the light that already bounced
+// there, from a world-space probe volume the rt_probes variant keeps up to date (so bounces accumulate over frames:
+// multi-bounce, independent of the screen). Compiled four times:
+// - rt_probes.comp.inc (-DOU_PROBES): the probe volume's update,
 // - rt_indirect.comp.inc: trace from the single-sample depth,
 // - rt_indirect_ms.comp.inc (-DOU_MS): the same from sample 0 of the MSAA depth,
 // - rt_denoise.comp.inc (-DOU_DENOISE): cfg.z 0 = temporal accumulation, 1 / 2 / 4 = one a-trous iteration (stride 4
@@ -20,22 +24,39 @@
 #define dFdyFine(x) (0.0 * (x))
 #include "sun.glsl"
 
+#ifdef OU_PROBES
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+#else
 layout(local_size_x = 8, local_size_y = 8) in;
+#endif
 layout(push_constant) uniform Push {
     mat4 reproject; // this frame's eye-relative position -> the previous frame's jittered clip (built in double)
     vec4 depthW;    // view depth = y / (depth + x); z AO ray length, w GI ray length (world units)
-    vec4 sunColor;  // rgb: sun colour (c212) x GI strength; w: AO strength
-    vec4 sky;       // rgb: radiance of GI rays that escape (x GI strength)
-    ivec4 cfg;      // x bits 1 AO, 2 GI, 4 history valid; y frame number; z denoise step; w rays per pixel
+    vec4 sunColor;  // rgb: sun colour of the generic shading (lights.w bit 0 clear); w: AO strength
+    vec4 sky;       // rgb: radiance (linear) of GI rays that leave the scene: the sky, 0 in a unit without one
+    ivec4 cfg;      // x bits 1 AO, 2 GI, 4 history valid, 8 the unit has a sun, 16 / 32 AO + GI rays from every 2nd / 4th
+                    // texel a frame (RT profile); y frame number; z denoise step; w rays per pixel
+    uvec4 lights;   // x / y: lights of the table that can light a hit (0-31 / 32-63); w bit 0: uFrame is this frame's
+    ivec4 grid;     // probe volume: world cell of its first probe; w != 0: the volume is in use
+    ivec4 gridPrev; // ... at its last update; w != 0: that update happened (else every probe restarts)
+    ivec4 visLights; // xyz: table index of the screen shadow lights (uVis g, b, a); w: how many
 } pc;
 #ifdef OU_MS
 layout(set = 0, binding = 0) uniform sampler2DMS uDepth;
 float depthAt(ivec2 p) { return texelFetch(uDepth, p, 0).r; }
 ivec2 depthSize() { return textureSize(uDepth); }
+// Where in its pixel the depth read above was taken: sample 0 of Vulkan's standard sample locations. A ray through the
+// pixel centre with that depth lands off the surface (by more than the rays' bias on distant ground seen at a grazing
+// angle: its rays then hit the ground itself).
+vec2 depthSpot() {
+    int n = textureSamples(uDepth);
+    return n == 2 ? vec2(0.75) : n == 4 ? vec2(0.375, 0.125) : n == 8 ? vec2(0.5625, 0.3125) : vec2(0.5625);
+}
 #else
 layout(set = 0, binding = 0) uniform sampler2D uDepth;
 float depthAt(ivec2 p) { return texelFetch(uDepth, p, 0).r; }
 ivec2 depthSize() { return textureSize(uDepth, 0); }
+vec2 depthSpot() { return vec2(0.5); }
 #endif
 layout(set = 0, binding = 1, rgba16f) uniform image2D uSignal;   // raw: bounce irradiance rgb, AO (unoccluded) a
 layout(set = 0, binding = 2, rgba16f) uniform image2D uGeom;     // this frame: normal xyz, view depth w (0 = none)
@@ -48,6 +69,35 @@ layout(set = 0, binding = 8, rg32f) uniform image2D uLen;
 layout(set = 0, binding = 9, rgba16f) uniform image2D uTmpA;
 layout(set = 0, binding = 10, rgba16f) uniform image2D uTmpB;
 layout(set = 0, binding = 11, rgba16f) uniform image2D uFinal;   // sun.glsl ouIndirectMap
+// The translated programs' frame block (sm3::FrameBlock, ShaderTranslate OuFrame): the light table, the sun registers.
+layout(set = 0, binding = 12, std140) uniform OuFrameBlock {
+    vec4 vs[256]; vec4 ps[224]; ivec4 vsI[16]; ivec4 psI[16]; uvec4 bools; vec4 screen; vec4 lights[832]; vec4 irradiance[896];
+    vec4 unlit; vec4 backdrop;
+} uFrame;
+layout(set = 0, binding = 13) uniform sampler2D uAtten;          // AttenuationSampler s15: a falloff curve per row
+// The probe volume (VkRenderer kProbeDim / kProbeCell): one probe at the centre of each world cell of kCell units,
+// addressed toroidally (texel = world cell mod size), so moving the volume with the camera copies nothing: probes whose
+// cell changed restart. A = mean radiance arriving at the probe (rgb), update count (a); B = mean of luminance x
+// direction (the first SH band, shared by the three colours).
+layout(set = 0, binding = 14, rgba16f) uniform image3D uProbeA;
+layout(set = 0, binding = 15, rgba16f) uniform image3D uProbeB;
+layout(set = 0, binding = 16) uniform sampler3D uCacheA;
+layout(set = 0, binding = 17) uniform sampler3D uCacheB;
+// Shadow visibility (sun.glsl ouVisMap): r the sun, gba the frame's screen shadow lights: this frame's rays (one per
+// light), accumulated (last frame's / this frame's), filtered.
+layout(set = 0, binding = 18, rgba16f) uniform image2D uVis;
+layout(set = 0, binding = 19, rgba16f) uniform image2D uVisPrev;
+layout(set = 0, binding = 20, rgba16f) uniform image2D uVisHist;
+layout(set = 0, binding = 21, rgba16f) uniform image2D uVisFinal;
+const ivec3 kGrid = kOuProbeGrid;
+// tru.exe shades and writes gamma-space colour (docs/RENDERING.md "Colour space"): what a surface shows is the display
+// encoding of the light leaving it. Light transport is linear, so the rays gather decoded radiance, a hit reflects the
+// cached light with its decoded albedo, and the composite encodes the gathered light again (denoise stage 4): for a
+// surface lit only indirectly the raster product albedo x light is then the encoding of the linear one, exactly.
+// The target is LDR: a surface shows at most 1 however bright its lights (their colours exceed 1), so that is all it
+// can send on.
+vec3 toLinear(vec3 c) { return pow(clamp(c, vec3(0.0), vec3(1.0)), vec3(2.2)); }
+const float kCell = kOuProbeCell;
 
 // Camera ray through full-resolution pixel centre `frag`, scaled so that eye-relative position = ray x view depth
 // (render::sunShadow rayBase / rayU / rayV with the jittered camera, as the depth pre-pass drew).
@@ -60,13 +110,15 @@ vec2 fragOf(ivec2 q) { return vec2(2 * q) + 0.5; }
 
 #ifndef OU_DENOISE
 float viewDepth(float d) { return pc.depthW.y / (d + pc.depthW.x); }
-vec3 relAt(ivec2 p) { return rayDir(vec2(p) + 0.5) * viewDepth(depthAt(p)); }
+vec3 relAt(ivec2 p) { return rayDir(vec2(p) + depthSpot()) * viewDepth(depthAt(p)); }
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // Closest alpha-tested hit among the `mask` instances (sun.glsl kOuMask*): texture and vertex colour, world normal facing
 // the ray origin (two-sided, as the raster pass). Mip from the hit distance + `mipBias`.
+vec3 hitEmit; // ... and what the hit emits by itself (sun.glsl ouEmissive)
 bool traceSurface(vec3 o, vec3 d, uint mask, float tmin, float tmax, float mipBias, out float t, out vec4 tex, out vec4 vc,
                   out vec3 n) {
+    hitEmit = vec3(0.0);
     rayQueryEXT rq;
     rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, mask, o, tmin, d, tmax);
     ouResolveCandidates(rq);
@@ -79,6 +131,7 @@ bool traceSurface(vec3 o, vec3 d, uint mask, float tmin, float tmax, float mipBi
     // ponytail: mip from hit distance only (no ray cones), as ouRtReflect; the bounce is blurred anyway.
     tex = textureLod(ouRtTextures[nonuniformEXT(g.texture)], ouAttr2(vb, tri, 6u, b), clamp(log2(t / 400.0) + mipBias, 0.0, 8.0));
     vc = ouColorAt(vb, tri, b);
+    hitEmit = ouEmissive(g, tex.rgb);
     n = ouAttr3(vb, tri, 3u, b);
     if (g.transform != uint64_t(0)) {
         OuWords x = OuWords(g.transform);
@@ -92,12 +145,102 @@ bool traceSurface(vec3 o, vec3 d, uint mask, float tmin, float tmax, float mipBi
     return true;
 }
 
+OU_DEFINE_LIGHT_AT(lightAt, uFrame, uAtten) // sun.glsl
+// Direct light arriving at hit point p (unit normal n, ray origin offset `bias`), in the raster shading's units (light
+// colour x n.l, to be multiplied by the albedo): the sun with one shadow ray, and one of the lights in reach picked in
+// proportion to its unshadowed contribution (weighted reservoir over the table, `xi` uniform in [0, 1)) with one shadow
+// ray, divided by its probability: unbiased for any number of lights at two rays per hit. Every light is tested for
+// occlusion here, also those the raster pass leaves unshadowed: light does not bounce off surfaces it cannot reach.
+vec3 directAt(vec3 p, vec3 n, float bias, float xi) {
+    vec3 o = p + n * bias, sum = vec3(0.0);
+    bool table = (pc.lights.w & 1u) != 0u;
+    vec3 sunColor = table ? ((uFrame.bools.y & 64u) != 0u ? uFrame.ps[212].rgb : vec3(0.0)) : pc.sunColor.rgb;
+    float ndl = dot(n, ouShadow.sun.xyz);
+    if (ndl > 0.0 && dot(sunColor, sunColor) > 0.0) sum = sunColor * (ndl * ouVisible(o, ouShadow.sun.xyz));
+    if (!table) return sum;
+    float wSum = 0.0, wSel = 0.0;
+    vec3 sel = vec3(0.0), selPos = vec3(0.0);
+    for (uint k = 0u; k < 2u; ++k) {
+        uint bits = k == 0u ? pc.lights.x : pc.lights.y;
+        while (bits != 0u) {
+            int b = findLSB(bits);
+            bits &= bits - 1u;
+            vec3 lp;
+            vec3 c = lightAt(k * 32u + uint(b), p, n, lp);
+            float w = dot(c, vec3(0.3, 0.6, 0.1));
+            if (w <= 0.0) continue;
+            wSum += w;
+            float pr = w / wSum;
+            if (xi < pr) sel = c, selPos = lp, wSel = w, xi /= pr;
+            else xi = (xi - pr) / (1.0 - pr);
+        }
+    }
+    if (wSel <= 0.0) return sum;
+    vec3 toLight = selPos - o;
+    float len = length(toLight);
+    float vis = len > kOuLightClear + 1.0 ? ouVisibleWithin(o, toLight / len, len - kOuLightClear, vec2(0.0), kOuMaskSun) : 1.0;
+    return sum + sel * (wSum / wSel * vis);
+}
+
+// Light that already bounced, arriving at p (unit normal n) from the probe volume, in the same units as directAt
+// (irradiance / pi): trilinear over the probes around a point half a cell off the surface (away from probes inside or
+// behind it), the band-1 lobe toward n. 0 outside the volume (fading over its outermost cell).
+// shortcut: no per-probe visibility, so a probe can light a hit through a wall thinner than a cell; it only ever feeds a
+// ray's hit (second bounce onward), never a pixel directly. Upgrade to depth-tested probes if such leaks show.
+OU_DEFINE_CACHE_AT(cacheAt, pc.grid, uCacheA, uCacheB) // sun.glsl
+
+#ifdef OU_PROBES
+uint pcg(uint v) {
+    uint s = v * 747796405u + 2891336453u, w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+// One probe: pc.cfg.w rays over the sphere, each hit's radiance toward the probe = texture x vertex colour x (direct
+// light + the volume's own light there: every update adds a bounce), blended into the probe's running mean.
+void main() {
+    ivec3 t = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(t, kGrid))) return;
+    ivec3 cell = pc.grid.xyz + ((t - pc.grid.xyz) & (kGrid - 1));
+    bool fresh = pc.gridPrev.w == 0 || cell != pc.gridPrev.xyz + ((t - pc.gridPrev.xyz) & (kGrid - 1));
+    // RT profiles Balanced / High refresh: every 2nd / 4th probe a frame (a probe that just entered the volume is
+    // cleared at once either way: its texel held another cell).
+    if ((pc.cfg.x & 16) != 0 ? ((t.x + t.y + t.z + pc.cfg.y) & 1) != 0 : (pc.cfg.x & 32) != 0 && ((t.x + 2 * t.y + 3 * t.z + pc.cfg.y) & 3) != 0) {
+        if (fresh) imageStore(uProbeA, t, vec4(0.0)), imageStore(uProbeB, t, vec4(0.0));
+        return;
+    }
+    vec4 a = fresh ? vec4(0.0) : imageLoad(uProbeA, t);
+    vec3 b = fresh ? vec3(0.0) : imageLoad(uProbeB, t).xyz;
+    vec3 p = (vec3(cell) + 0.5) * kCell, sum = vec3(0.0), dsum = vec3(0.0);
+    uint seed = pcg(uint(t.x) + 32u * uint(t.y) + 1024u * uint(t.z) + 16384u * uint(pc.cfg.y));
+    int rays = max(pc.cfg.w, 1);
+    for (int i = 0; i < rays; ++i) {
+        vec3 xi;
+        for (int k = 0; k < 3; ++k) seed = pcg(seed), xi[k] = float(seed) * (1.0 / 4294967296.0);
+        float z = 1.0 - 2.0 * xi.x, rr = sqrt(max(1.0 - z * z, 0.0)), ang = 6.2831853 * xi.y;
+        vec3 rd = vec3(rr * cos(ang), rr * sin(ang), z);
+        float th;
+        vec4 ht, hv;
+        vec3 hn;
+        vec3 li = pc.sky.rgb; // a ray that leaves the scene sees the sky
+        if (traceSurface(p, rd, kOuMaskSolid | kOuMaskShadow, 0.0, pc.depthW.w, 0.0, th, ht, hv, hn)) {
+            vec3 hp = p + rd * th;
+            vec3 ha = ht.rgb * hv.rgb;
+            vec3 he = hitEmit; // before directAt's rays
+            li = toLinear(ha * directAt(hp, hn, 2.0 + 2.0e-4 * th, xi.z) + he) + toLinear(ha) * cacheAt(hp, hn);
+        }
+        sum += li;
+        dsum += dot(li, vec3(0.3, 0.6, 0.1)) * rd;
+    }
+    float k = max(1.0 / (a.a + 1.0), 0.03);
+    imageStore(uProbeA, t, vec4(mix(a.rgb, sum / float(rays), k), min(a.a + 1.0, 64.0)));
+    imageStore(uProbeB, t, vec4(mix(b, dsum / float(rays), k), 0.0));
+}
+#else
 void main() {
     ivec2 q = ivec2(gl_GlobalInvocationID.xy), size = imageSize(uSignal);
     if (any(greaterThanEqual(q, size))) return;
     ivec2 last = depthSize() - 1, full = min(2 * q, last);
     float d = depthAt(full);
-    vec3 ray = rayDir(vec2(full) + 0.5);
+    vec3 ray = rayDir(vec2(full) + depthSpot());
     float w = viewDepth(d);
     vec3 rel = ray * w, p = ouShadow.eye.xyz + rel;
     // Surface normal from the depth: per axis the one-sided difference with the smaller step (never across an edge).
@@ -111,31 +254,61 @@ void main() {
         imageStore(uGeom, q, vec4(0.0));
         imageStore(uSignal, q, vec4(0.0, 0.0, 0.0, 1.0));
         imageStore(uAlbedo, q, vec4(0.0));
+        imageStore(uVis, q, vec4(1.0));
         return;
     }
     float dist = length(rel);
     vec3 dir = rel / dist, n = nd, albedo = vec3(0.5);
-    // GI: primary ray onto the triangle under the pixel (within 1 % of the depth): its texture is the receiver's albedo,
-    // its vertex normal (where it agrees with the depth's) the smooth shading normal. AO alone keeps the depth normal.
+    // GI: primary ray onto the triangle under the pixel (within 1 % of the depth): its vertex normal (where it agrees
+    // with the depth's) is the smooth shading normal. AO alone keeps the depth normal.
     bool gi = (pc.cfg.x & 2) != 0;
+    // RT profiles Balanced / High refresh: the AO / GI rays of a texel every 2nd (checkerboard) / 4th (2x2 in turn) frame;
+    // between them its history stands (the temporal stage; where it has none, the traced neighbours).
+    bool idle = (pc.cfg.x & 16) != 0 ? ((q.x + q.y + pc.cfg.y) & 1) != 0
+              : (pc.cfg.x & 32) != 0 ? ((q.x & 1) | (q.y & 1) << 1) != (pc.cfg.y & 3) : false;
     float t;
     vec4 tex, vc;
     vec3 ns;
     float win = 4.0 + 0.01 * dist;
-    if (gi && traceSurface(ouShadow.eye.xyz, dir, kOuMaskSolid, max(dist - win, 0.0), dist + win, 1.0, t, tex, vc, ns)) {
+    if (gi && !idle && traceSurface(ouShadow.eye.xyz, dir, kOuMaskSolid, max(dist - win, 0.0), dist + win, 1.0, t, tex, vc, ns)) {
         albedo = tex.rgb;
         if (dot(ns, nd) > 0.3) n = ns;
     }
     vec3 sun = ouShadow.sun.xyz;
     vec3 o = p + n * (2.0 + 2.0e-4 * dist); // as ouRtSun: against self-intersection, growing with float spacing
-    // Direct sun at the receiver: AO darkens the ambient part of the lighting, much less what the sun lights directly.
+    // Shadow visibility: one ray per light and frame toward a random point of its disc (the temporal pass averages them
+    // into the penumbra): the sun (sun.glsl ouRtSun's cone), and the frame's screen shadow lights where they reach p
+    // (sun.glsl ouLightsBegin's tests). The opaque draws read the filtered map instead of tracing per pixel.
+    vec4 vis = vec4(1.0);
     float sunlit = 0.0, ndl = dot(n, sun);
-    if ((pc.cfg.x & 1) != 0 && ndl > 0.0) sunlit = ndl * ouVisible(o, sun);
+    // The shadow rays start from one of the texel's four pixels in turn, so over four frames the map holds the block's
+    // mean visibility (a shadow thinner than the half-resolution grid is not skipped).
+    ivec2 sfull = min(2 * q + ivec2(pc.cfg.y & 1, (pc.cfg.y >> 1) & 1), last);
+    float sd = depthAt(sfull);
+    vec3 sp = sd < 1.0 ? ouShadow.eye.xyz + relAt(sfull) : p;
+    vec3 so = sp + n * (2.0 + 2.0e-4 * distance(sp, ouShadow.eye.xyz));
+    vec2 vx = fract(vec2(ign(vec2(q) + vec2(31.0, 97.0)), ign(vec2(q.yx) + vec2(5.0, 59.0))) + float(pc.cfg.y) * vec2(0.7548776662, 0.5698402910));
+    if ((pc.cfg.x & 8) != 0) {
+        vec3 s1 = normalize(cross(sun, abs(sun.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0))), s2 = cross(sun, s1);
+        vec2 dsk = sqrt(vx.x) * kOuSunTan * vec2(cos(6.2831853 * vx.y), sin(6.2831853 * vx.y));
+        vis.r = ouVisibleWithin(so, normalize(sun + dsk.x * s1 + dsk.y * s2), kOuTMax, ouSelfSkip(ndl), kOuMaskSun);
+        // Direct sun at the receiver: AO darkens the ambient part of the lighting, much less what the sun lights directly.
+        sunlit = max(ndl, 0.0) * vis.r;
+    }
+    for (int k = 0; k < pc.visLights.w; ++k) {
+        uint i = uint(pc.visLights[k]) * 13u;
+        vec4 r0 = uFrame.lights[i], r1 = uFrame.lights[i + 1u], r2 = uFrame.lights[i + 2u], r3 = uFrame.lights[i + 3u];
+        vec3 lp = r0.xyz - r1.xyz * (r2.z / r2.x), fromApex = sp - r0.xyz;
+        float d = length(fromApex);
+        if (ouRayInputsFinite(lp, vec3(0.0)) && d > 1.0 && d * r2.x + r2.z < 1.0 && dot(fromApex / d, r1.xyz) * r3.x + r3.y > 0.0)
+            vis[1 + k] = ouRtLight(sp, n, lp, 1, vx.y + 0.37 * float(k));
+    }
+    imageStore(uVis, q, vis);
     float aoRange = pc.depthW.z, tMax = gi ? pc.depthW.w : aoRange;
     vec3 t1 = normalize(cross(n, abs(n.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0))), t2 = cross(n, t1);
     vec3 bounce = vec3(0.0);
     float occ = 0.0;
-    int rays = max(pc.cfg.w, 1);
+    int rays = (pc.cfg.x & 3) != 0 && !idle ? max(pc.cfg.w, 1) : 0; // shadows alone: no hemisphere rays
     // Cosine-weighted hemisphere: interleaved gradient noise per pixel, shifted per frame along the R2 sequence (the
     // temporal pass integrates the frames). Lambertian receiver with cosine sampling: bounce = mean incoming radiance.
     // The two dimensions come from independent linear forms of q (x / y swapped): ign(q) and ign(q + offset) are both
@@ -154,19 +327,24 @@ void main() {
         if (traceSurface(o, rd, kOuMaskSolid | kOuMaskShadow, 0.0, tMax, 0.0, th, ht, hv, hn)) {
             float u = th / aoRange;
             occ += clamp(1.0 - u * u, 0.0, 1.0);
-            float hl = dot(hn, sun);
-            // The hit's sunlit radiance in the generic shading's units: texture x vertex colour x sun colour x lambert x
-            // its own sun visibility (one shadow ray). Its baked / ambient light is not bounced (already in the art).
-            if (gi && hl > 0.0) {
-                vec3 hp = o + rd * th + hn * (2.0 + 2.0e-4 * (dist + th));
-                bounce += ht.rgb * hv.rgb * pc.sunColor.rgb * (hl * ouVisible(hp, sun));
+            // The hit's radiance toward the receiver: texture x vertex colour x (the direct light it receives + the
+            // light that bounced there before, from the probe volume). Its baked fill (light map, g_Ambient: the unit's
+            // painted sky / ambient term) is not bounced: the receiver has it too.
+            if (gi) {
+                vec3 hp = o + rd * th;
+                vec3 ha = ht.rgb * hv.rgb, he = hitEmit;
+                bounce += toLinear(ha * directAt(hp, hn, 2.0 + 2.0e-4 * (dist + th),
+                                                 fract(ign(vec2(q) + vec2(113.0, 71.0)) + float(pc.cfg.y * rays + i) * 0.6180339887)) + he) +
+                          toLinear(ha) * cacheAt(hp, hn);
             }
         } else if (gi) bounce += pc.sky.rgb;
     }
-    imageStore(uSignal, q, vec4(bounce / float(rays), 1.0 - occ / float(rays)));
+    imageStore(uSignal, q, idle ? vec4(0.0, 0.0, 0.0, -1.0) // a < 0: no rays this frame
+                                : vec4(bounce, occ) / float(max(rays, 1)) * vec4(1.0, 1.0, 1.0, -1.0) + vec4(0.0, 0.0, 0.0, 1.0));
     imageStore(uGeom, q, vec4(n, w));
     imageStore(uAlbedo, q, vec4(albedo, sunlit));
 }
+#endif // OU_PROBES
 
 #else // OU_DENOISE
 vec3 relOf(ivec2 q, float w) { return rayDir(fragOf(q)) * w; }
@@ -196,9 +374,23 @@ void main() {
         // Temporal: reproject through the previous frame's jittered view-projection into its geometry; bilinear over
         // the taps whose view depth (5 %) and normal (cos 0.8) agree, so disocclusions restart.
         vec4 s = imageLoad(uSignal, q);
+        // A texel with no rays this frame (rt profile, a < 0) keeps its history; without one it takes the mean of its
+        // traced neighbours.
+        bool idle = s.a < 0.0;
+        if (idle) {
+            vec4 sum = vec4(0.0);
+            float n = 0.0;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x) {
+                    vec4 t = imageLoad(uSignal, clamp(q + ivec2(x, y), ivec2(0), size - 1));
+                    if (t.a >= 0.0) sum += t, n += 1.0;
+                }
+            s = n > 0.0 ? sum / n : vec4(0.0, 0.0, 0.0, 1.0);
+        }
         // The direct-sun term (one hard ray at the half-resolution sample) toggled along every shadow edge as the FSR
         // jitter moved the sample across it, and the AO lift with it: accumulated like the AO, clamped to its 3x3 range.
         float len = 0.0, sun = imageLoad(uAlbedo, q).a;
+        vec4 v = imageLoad(uVis, q);
         if (g.w > 0.0 && (pc.cfg.x & 4) != 0) {
             vec4 c = pc.reproject * vec4(relOf(q, g.w), 1.0);
             if (c.w > 0.0) {
@@ -206,7 +398,7 @@ void main() {
                 vec2 h = (fb - 0.5) * 0.5;
                 ivec2 b = ivec2(floor(h));
                 vec2 f = h - vec2(b);
-                vec4 hist = vec4(0.0);
+                vec4 hist = vec4(0.0), hv = vec4(0.0);
                 float hl = 0.0, hs = 0.0, ws = 0.0;
                 for (int i = 0; i < 4; ++i) {
                     ivec2 o = ivec2(i & 1, i >> 1), pp = b + o;
@@ -215,6 +407,7 @@ void main() {
                     if (pg.w <= 0.0 || abs(pg.w - c.w) > 0.05 * c.w || dot(pg.xyz, g.xyz) < 0.8) continue;
                     float w = mix(1.0 - f.x, f.x, float(o.x)) * mix(1.0 - f.y, f.y, float(o.y));
                     hist += w * imageLoad(uHistPrev, pp);
+                    hv += w * imageLoad(uVisPrev, pp);
                     vec2 lp = imageLoad(uLenPrev, pp).rg;
                     hl += w * lp.r;
                     hs += w * lp.g;
@@ -226,21 +419,33 @@ void main() {
                         for (int x = -1; x <= 1; ++x) {
                             ivec2 pp = clamp(q + ivec2(x, y), ivec2(0), size - 1);
                             float v = imageLoad(uSignal, pp).a, a = imageLoad(uAlbedo, pp).a;
+                            if (v < 0.0) v = s.a; // idle neighbour
                             m1 += v;
                             m2 += v * v;
                             sMin = min(sMin, a), sMax = max(sMax, a);
                         }
                     hist /= ws;
                     hist.a = clipHistory(hist.a, m1, m2);
-                    len = min(hl / ws + 1.0, 32.0);
+                    len = min(hl / ws + (idle ? 0.0 : 1.0), 32.0);
                     // ~1 / frames up to 12 (AO) / 16 (GI) frames: stable, and a moved shadow fades within ~0.2 s.
-                    s = vec4(mix(hist.rgb, s.rgb, max(1.0 / (len + 1.0), 0.06)), mix(hist.a, s.a, max(1.0 / (len + 1.0), 0.08)));
+                    if (idle) s = hist;
+                    else s = vec4(mix(hist.rgb, s.rgb, max(1.0 / (len + 1.0), 0.06)), mix(hist.a, s.a, max(1.0 / (len + 1.0), 0.08)));
                     sun = mix(clamp(hs / ws, sMin, sMax), sun, max(1.0 / (len + 1.0), 0.08));
+                    // Shadow visibility: ~10 frames of rays; history outside what this frame's rays saw around the
+                    // texel (5x5) is clamped to it, so a shadow that moved away does not trail.
+                    vec4 vMin = vec4(1.0), vMax = vec4(0.0);
+                    for (int y = -2; y <= 2; ++y)
+                        for (int x = -2; x <= 2; ++x) {
+                            vec4 r = imageLoad(uVis, clamp(q + ivec2(x, y), ivec2(0), size - 1));
+                            vMin = min(vMin, r), vMax = max(vMax, r);
+                        }
+                    v = mix(clamp(hv / ws, vMin, vMax), v, max(1.0 / (len + 1.0), 0.1));
                 }
             }
         }
         imageStore(uHist, q, s);
         imageStore(uLen, q, vec4(len, sun, 0.0, 0.0));
+        imageStore(uVisHist, q, v);
         return;
     }
     // A-trous (B3 5x5, strides 1, 2, 4) with plane-distance and normal edge stopping.
@@ -266,13 +471,40 @@ void main() {
     if (stride == 1) imageStore(uTmpA, q, c);
     else if (stride == 2) imageStore(uTmpB, q, c);
     else {
-        // Composite map: bounce x receiver albedo, AO factor (lifted where the sun lights the receiver directly); both
-        // fade out with distance (6000-12000 units), where fog takes over and the rays' scale is below a pixel.
-        vec4 alb = imageLoad(uAlbedo, q);
+        // Composite map: the bounced light arriving at the receiver (its shader multiplies it by its own albedo: sun.glsl
+        // ouGi), AO factor (lifted where the sun lights the receiver directly); both fade out with distance (6000-12000
+        // units), where fog takes over and the rays' scale is below a pixel.
         float fade = 1.0 - smoothstep(6000.0, 12000.0, g.w);
         float ao = (pc.cfg.x & 1) != 0 ? mix(1.0, mix(c.a * c.a, 1.0, 0.4 * imageLoad(uLen, q).g), pc.sunColor.w * fade) : 1.0;
-        vec3 gi = (pc.cfg.x & 2) != 0 ? c.rgb * alb.rgb * fade : vec3(0.0);
+        vec3 gi = (pc.cfg.x & 2) != 0 ? pow(max(c.rgb, vec3(0.0)), vec3(1.0 / 2.2)) * fade : vec3(0.0);
         imageStore(uFinal, q, g.w > 0.0 ? vec4(gi, ao) : vec4(0.0, 0.0, 0.0, 1.0));
+        // Shadow visibility: one 3x3 pass over the accumulated map with the same edge stopping (no wider: shadow edges
+        // stay as sharp as the half-resolution grid gives them).
+        vec4 v = imageLoad(uVisHist, q);
+        if (g.w > 0.0) {
+            vec3 rel = relOf(q, g.w);
+            vec4 sum = vec4(0.0), lo = v, hi = v;
+            float ws = 0.0;
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x) {
+                    ivec2 pp = q + ivec2(x, y);
+                    if (any(lessThan(pp, ivec2(0))) || any(greaterThanEqual(pp, size))) continue;
+                    vec4 pg = imageLoad(uGeom, pp);
+                    if (pg.w <= 0.0) continue;
+                    float plane = abs(dot(g.xyz, relOf(pp, pg.w) - rel));
+                    float same = exp(-plane / (0.01 * g.w + 1.0)) * pow(max(dot(pg.xyz, g.xyz), 0.0), 16.0);
+                    vec4 pv = imageLoad(uVisHist, pp);
+                    if (same > 0.5) lo = min(lo, pv), hi = max(hi, pv);
+                    float w = float((2 - abs(x)) * (2 - abs(y))) * same;
+                    sum += w * pv;
+                    ws += w;
+                }
+            if (ws > 0.0) v = sum / ws;
+            // A sharp edge (more than half the range within a texel's neighbours on this surface) is flagged (+ 2):
+            // the opaque draws trace their own rays there (sun.glsl ouVisEdge), a smooth penumbra is read from here.
+            v += 2.0 * step(vec4(0.5), hi - lo);
+        }
+        imageStore(uVisFinal, q, g.w > 0.0 ? v : vec4(1.0));
     }
 }
 #endif

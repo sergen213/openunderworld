@@ -665,6 +665,8 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
         const std::vector<std::string> tri{"DEFAULT", "ON", "OFF"};
         return {{.label = "RAY TRACING", .greyed = none, .choice = &g.rt, .choices = {"AUTO", "OFF", "SHADOWS", "FULL"}},
                 {.label = "RT QUALITY", .greyed = off, .choice = &g.rtQuality, .choices = {"LOW", "MEDIUM", "HIGH"}},
+                {.label = "RT PROFILE", .greyed = off, .choice = &g.rtProfile,
+                 .choices = {"QUALITY (4K / 60)", "BALANCED (4K / 120)", "HIGH REFRESH (4K / 240)"}},
                 {.label = "LOCAL LIGHT SHADOWS", .greyed = off, .choice = &g.rtLights, .choices = tri},
                 {.stringId = 1022, .greyed = off, .choice = &g.rtReflections, .choices = tri}, // REFLECTIONS
                 {.label = "SUN BOUNCE", .greyed = off, .choice = &g.rtGi, .choices = tri},
