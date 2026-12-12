@@ -1332,6 +1332,61 @@ TEST(StreamReal, CameraInTheYachtCabin) {
     EXPECT_LT(std::abs(std::remainder(w.camera().yaw - w.player().state().yaw, 6.2831853f)), 0.1f) << "behind her";
 }
 
+// The camera assist (ou-game's default, config game.camera) where it has nothing to gain: she stands across the yacht
+// cabin's aisle, a side wall close in front of her and the other close behind, the camera in front of her and held
+// under 300 by the wall. Behind her is no better, so the assist must leave the camera alone: no turn, no hunting
+// between the two walls, no restart every second. (Its first version turned behind her whatever was there; where
+// behind her is free it turns once: StreamReal.CameraInTheYachtCabin.)
+TEST(StreamReal, CameraAssistLeavesABlockedCameraAlone) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    game::World w([&](const std::string& n) { return game::loadUnitData(bf, n); }, "l1_seatop", game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    w.enemies().setBigfile(&bf);
+    w.startChapter(1);
+    w.setCameraAssist(true);
+    for (int i = 0; i < 180; ++i) w.tick({});
+    for (const glm::vec3 to : {glm::vec3(-19600, -3800, 0), glm::vec3(-20300, -3776, 0), glm::vec3(-21000, -3776, 0)})
+        for (int i = 0; i < 8 * 60 && glm::distance(glm::vec2(w.player().state().pos), glm::vec2(to)) > 60.0f; ++i) {
+            const glm::vec3 p = w.player().state().pos;
+            const glm::vec2 d = glm::normalize(glm::vec2(to.x - p.x, to.y - p.y));
+            const float yaw = w.camera().yaw;
+            game::Actions a;
+            a.move = {d.x * std::sin(yaw) - d.y * std::cos(yaw), d.x * std::cos(yaw) + d.y * std::sin(yaw)};
+            w.tick(a);
+        }
+    ASSERT_TRUE(w.script().find(1798)->inside) << "in the cabin";
+    for (int i = 0; i < 120; ++i) w.tick({}); // she stops
+    const auto off = [&] { return std::remainder(w.camera().yaw - w.player().state().yaw, 6.2831853f); };
+    // Standing where she is, facing `yawDeg`, the camera in front of her; then `seconds` at rest. Returns the largest
+    // turn of the camera round her from where it rested after the first second, and counts its changes of direction.
+    const auto rest = [&](float yawDeg, int seconds, int& reversals) {
+        game::PlayerState st = w.player().state();
+        st.yaw = glm::radians(yawDeg);
+        w.restore(st, st.yaw + 3.1415927f, game::CameraState{}.pitch);
+        for (int i = 0; i < 50; ++i) w.tick({}); // the wall pulls it in
+        const float from = off();
+        float turned = 0, last = from, way = 0;
+        reversals = 0;
+        for (int i = 0; i < seconds * 60; ++i) {
+            w.tick({});
+            const float step = std::remainder(off() - last, 6.2831853f);
+            if (std::abs(step) > 0.002f) {
+                if (way * step < 0) ++reversals;
+                way = step;
+            }
+            last = off(), turned = std::max(turned, std::abs(std::remainder(last - from, 6.2831853f)));
+        }
+        return turned;
+    };
+    int reversals = 0;
+    const float across = rest(90, 10, reversals);
+    std::fprintf(stderr, "across the aisle: distance %.1f, turned %.3f rad, reversals %d\n", w.cameraDistance(), across, reversals);
+    EXPECT_LT(w.cameraDistance(), 299.0f) << "held by the side wall";
+    EXPECT_LT(across, 0.05f) << "nothing to gain behind her: the camera stays";
+    EXPECT_EQ(reversals, 0);
+}
+
 // A floating object's frame now: its intro frame, displacement and loose body motion (identity at rest).
 static glm::mat4 yachtFrame(const game::World& w, int32_t uid) {
     const auto* o = w.script().find(uid);

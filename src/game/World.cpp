@@ -1472,6 +1472,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         const vec3 dir(std::cos(cam_.pitch) * std::cos(cam_.yaw), std::cos(cam_.pitch) * std::sin(cam_.yaw), std::sin(cam_.pitch));
         const float dist = snap || !orbit_.valid ? kDistance : orbit_.dist;
         orbit_.desired = target - dir * dist, orbit_.dist = dist, orbit_.speed = 0, orbit_.valid = true;
+        orbit_.assist = 0; // a camera put somewhere (a placement, Recenter, a cut, a cutscene's end): the assist starts afresh
         if (snap) cam_.position = orbit_.desired;
     } else if (glm::length(orbit_.desired - target) > 1e-3f) { // angles from where it ended up (0x5FF320 LaraCamera_AnglesFromProposedPoint)
         const vec3 look = glm::normalize(target - orbit_.desired);
@@ -1673,22 +1674,37 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         cam_.yaw = lerpAngle(cam_.yaw, bike->yaw, std::min(1.0f, dt * 3.0f * std::min(1.0f, bike->speed / 1500.0f)));
     // Camera assist (setCameraAssist; ours, not tru.exe's, which leaves the camera where it is until she moves sideways):
     // in the on-foot mode (1) the ray probe below never brings the camera under 300, only the sphere collider does, e.g. turned to
-    // face her where she stands at a wall, where it ends inside her (cameraHidesLara). Held under that 300 (or the
-    // mode's distance, if less) a second after the last look input, it turns round her toward her back and the rest
-    // pitch, as Recenter Camera does at once (orbit_.assist eases the turn in over 0.5 s; it eases out over the last
-    // 0.5 rad and the last 100 of distance), until it is there or has the mode's distance again; the collider and the
-    // distance return do the rest. Look or move input ends it: moving, she takes the camera with her as in tru.exe.
-    if (cameraAssist_ && mode.id == 1 && mode.floorProbe && !bike && orbit_.hintMarkup == -1 && a.look.x == 0 && a.look.y == 0 && a.move == vec2(0)) {
+    // face her where she stands at a wall, where it ends inside her (cameraHidesLara). While she stands (or crouches)
+    // with both sticks at rest, no weapon out, and nothing else steers the camera (a trigger's force set, limits,
+    // override or record), a camera held under that 300 (or the mode's distance, if less) a second after the last look
+    // input turns round her toward her back and the rest pitch, as Recenter Camera does at once, if a sphere swept
+    // from the pivot gets at least 100 further that way than the camera is now. orbit_.assist is the turn's clock: it
+    // eases in over 0.5 s, out over the last 0.5 rad and the last 100 of distance, and ends behind her, at the mode's
+    // distance, or after 4 s, or the first tick the collider swings the camera back the other way (below); the collider
+    // and the distance return do the rest. Once per rest: ended, or with nothing to gain behind her, it waits (-1) for
+    // the next input, so it cannot hunt. Any input or other state ends it at once.
+    float assistFrom = -1; // how far from behind her the assist's step began this tick
+    if (!(cameraAssist_ && mode.id == 1 && mode.floorProbe && yawSet == 11 && pitchSet == 4 && lim.yawRange >= 3.14f && !bike &&
+          orbit_.hintMarkup == -1 && !orbit_.yawOverride.active() && !orbit_.pitchOverride.active() && !combat_.drawn &&
+          (s.state == State::Idle || s.state == State::Crouch) && a.look.x == 0 && a.look.y == 0 && a.move == vec2(0))) {
+        orbit_.assist = 0;
+    } else if (orbit_.assist >= 0) {
         const float off = std::remainder(cam_.yaw - s.yaw, 6.2831853f), tilt = cam_.pitch - CameraState{}.pitch, room = kDistance - orbit_.dist;
         const float left = std::max(std::abs(off), std::abs(tilt));
-        if (left < 0.01f || room < 1.0f) orbit_.assist = 0;
-        else if (orbit_.assist > 0 || (orbit_.idle >= 1.0f && orbit_.dist < std::min(300.0f, kDistance) - 1.0f))
-            orbit_.assist = std::min(1.0f, orbit_.assist + 2.0f * dt);
-        const float step = 2.0f * orbit_.assist * std::min(1.0f, left / 0.5f) * std::min(1.0f, room / 100.0f) * dt;
-        cam_.yaw -= std::copysign(std::min(std::abs(off), step), off);
-        cam_.pitch -= std::copysign(std::min(std::abs(tilt), step), tilt);
-    } else {
-        orbit_.assist = 0;
+        if (orbit_.assist > 0) {
+            orbit_.assist = left < 0.01f || room < 1.0f || orbit_.assist > 4.0f ? -1.0f : orbit_.assist + dt;
+        } else if (orbit_.idle >= 1.0f && orbit_.dist < std::min(300.0f, kDistance) - 1.0f) {
+            const float rest = CameraState{}.pitch;
+            const vec3 back = -vec3(std::cos(rest) * std::cos(s.yaw), std::cos(rest) * std::sin(s.yaw), std::sin(rest)) * kDistance;
+            const auto h = col_.sweepSphere(target, kRadius, back, kMask);
+            orbit_.assist = left >= 0.01f && kDistance * (h ? h->t : 1.0f) >= orbit_.dist + 100.0f ? dt : -1.0f;
+        }
+        if (orbit_.assist > 0) {
+            const float step = 2.0f * std::min(1.0f, 2.0f * orbit_.assist) * std::min(1.0f, left / 0.5f) * std::min(1.0f, room / 100.0f) * dt;
+            cam_.yaw -= std::copysign(std::min(std::abs(off), step), off);
+            cam_.pitch -= std::copysign(std::min(std::abs(tilt), step), tilt);
+            assistFrom = std::abs(off);
+        }
     }
     // Look input does not turn the proposed point (0x600200 LaraCamera_ProposePoint skips it when 0x5FFB00 LaraCamera_ApplyForcesAndDistance flags the frame as turned): the
     // camera is turned after it has followed (below).
@@ -1825,6 +1841,7 @@ void World::updateOrbitCamera(const Actions& a, float dt, vec3 carrierMove) {
         if (turned < orbit_.dist - 0.1f) orbit_.speed = 0;
         orbit_.dist = turned;
     }
+    if (assistFrom >= 0 && std::abs(std::remainder(cam_.yaw - s.yaw, 6.2831853f)) > assistFrom + 1e-4f) orbit_.assist = -1; // the collider won
     orbit_.yaw = cam_.yaw, orbit_.pitch = cam_.pitch;
 }
 
