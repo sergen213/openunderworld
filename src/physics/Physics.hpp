@@ -369,6 +369,15 @@ public:
     struct Loose { int32_t id = 0; const ObjectPhysics* physics = nullptr; mat4 model{1}; uint64_t rail = 0; vec3 vel{0}, angVel{0}; Hang hang; };
     void setLoose(std::span<const Loose> loose);
     std::optional<mat4> loose(int32_t id) const; // model -> world as of the last step
+    // A drive on loose body `id` for the next step only (World's driven yacht, Boat.cpp): the acceleration `accel`
+    // (units/s^2, world) at its centre of mass and the angular acceleration `spin` (rad/s^2, world), as a force and a
+    // torque by the body's own mass and inertia, added after its buoyancy. Bodies that are not loose are skipped.
+    // Empty: none (nothing in the step changes).
+    struct LooseDrive { int32_t id = 0; vec3 accel{0}, spin{0}; };
+    void setLooseDrives(std::span<const LooseDrive> drives);
+    // Loose body `id`'s motion as of the last step: its centre of mass (world), velocity (units/s) and spin (rad/s, world).
+    struct LooseMotion { vec3 com{0}, vel{0}, spin{0}; };
+    std::optional<LooseMotion> looseMotion(int32_t id) const;
     // The grapple rope's bends on loose bodies, for the next steps. tru.exe makes each bend a body of its own (0x6A4D40 GrappleRope_AddBend ->
     // 0x699A50 RopeBend_CreateBody: a sphere of radius 4.74, 0x4DC770 MassProps_SetSphere(5.0, 4.74), damping 0.02) held to the instance's body it touched by a
     // type-11 joint at the bend (0x4E1260 Joint_BindBodies; 0x6B3570 RopeBend_UpdateAndRepin re-pins it there each frame), and the rope pulls the bends. Ours: a

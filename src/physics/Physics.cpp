@@ -632,6 +632,7 @@ struct Scene::Impl {
     // Rope bends on loose bodies (Scene::setRopeBends), in order: a body each (keys "q<i>") pinned to its loose body.
     struct RopeE { int32_t on; JPH::BodyID body; JPH::Ref<JPH::TwoBodyConstraint> pin; vec3 force{0}; };
     std::vector<RopeE> rope;
+    std::vector<LooseDrive> looseDrives; // Scene::setLooseDrives, for the next step
     void dropRope(RopeE& e) {
         if (e.pin) sys.RemoveConstraint(e.pin), e.pin = nullptr;
         remove(e.body);
@@ -1301,6 +1302,15 @@ void Scene::setLoose(std::span<const Loose> loose) {
     m.loose = std::move(next);
 }
 
+void Scene::setLooseDrives(std::span<const LooseDrive> drives) { impl_->looseDrives.assign(drives.begin(), drives.end()); }
+
+std::optional<Scene::LooseMotion> Scene::looseMotion(int32_t id) const {
+    const auto it = std::ranges::find(impl_->loose, id, &Impl::LooseE::id);
+    if (it == impl_->loose.end()) return std::nullopt;
+    return LooseMotion{G(impl_->bi->GetCenterOfMassPosition(it->body)) * kUnitsPerMetre, G(impl_->bi->GetLinearVelocity(it->body)) * kUnitsPerMetre,
+                       G(impl_->bi->GetAngularVelocity(it->body))};
+}
+
 void Scene::setRopeBends(std::span<const RopeBend> bends) {
     Impl& m = *impl_;
     constexpr float kRadius = 4.7407503f, kMass = 5.0f, kDamping = 0.02f; // 0x699A50 RopeBend_CreateBody: 0x4EE2B0 PhysShape_InitSphere(4.74), 0x4DC770 MassProps_SetSphere(5.0, 4.74), 0x4D8D00 RigidBody_SetLinearDamping / 0x4D8D20 RigidBody_SetAngularDamping(0.02)
@@ -1849,6 +1859,22 @@ void Scene::step(float dt) {
     m.buoyancy(dt);
     for (const auto& r : m.rope) // the rope's pull on its bends (Scene::setRopeBends)
         if (r.force != vec3(0)) m.bi->AddForce(r.body, Jm(r.force));
+    for (const LooseDrive& d : std::exchange(m.looseDrives, {})) { // Scene::setLooseDrives: this step only
+        const auto l = std::ranges::find(m.loose, d.id, &Impl::LooseE::id);
+        if (l == m.loose.end()) continue;
+        float invMass = 0;
+        JPH::Mat44 inertia = JPH::Mat44::sIdentity();
+        {
+            JPH::BodyLockRead lock(m.sys.GetBodyLockInterfaceNoLock(), l->body);
+            if (!lock.Succeeded() || !lock.GetBody().IsDynamic()) continue;
+            const JPH::MotionProperties& mp = *lock.GetBody().GetMotionProperties();
+            invMass = mp.GetInverseMass();
+            inertia = mp.GetInverseInertiaForRotation(JPH::Mat44::sRotation(lock.GetBody().GetRotation())).Inversed3x3();
+        }
+        if (invMass <= 0) continue;
+        m.bi->AddForce(l->body, Jm(d.accel) / invMass); // both wake the body
+        m.bi->AddTorque(l->body, inertia.Multiply3x3(J(d.spin)));
+    }
     for (auto& l : m.loose) // knocked bodies clear of where they were knocked: the walls hold them again
         if (l.clear > 0 && glm::distance(G(m.bi->GetCenterOfMassPosition(l.body)) * kUnitsPerMetre, l.knockedAt) > l.clear)
             m.bi->SetUserData(l.body, 0), l.clear = 0;
