@@ -145,6 +145,10 @@ struct BoatHelm {
     glm::vec3 mount{0}; // where she stands to take the wheel, and where leaving it puts her: on the deck her feet reach
     glm::vec3 seat{0};  // her root at the wheel, facing the bow
     glm::vec3 wheel{0}; // the wheel's centre [V-data: the mesh's ring] (the interaction icon's place)
+    // Where the camera on foot sits and looks once she stands on the mount spot facing the bow, the yacht's space
+    // [V-test: BoatReal.HelmCameraOrbitsTheYachtFromOutside, which bounds the step at the hand-over]. Leaving the wheel
+    // the helm camera flies there, so that the camera on foot takes over without a jump.
+    glm::vec3 footEye{0}, footLook{0};
 };
 struct BoatSpec {
     std::string_view unit;       // the yacht's unit: its sea, its floor and the things below are this unit's

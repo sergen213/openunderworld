@@ -254,8 +254,6 @@ bool World::tickSplineCamera(float dt) {
     return true;
 }
 
-void World::easeCameraFromHere() { blendFrom_ = cam_, blendOut_ = kCameraBlendSeconds; }
-
 void World::updateCamera(const Actions& a, float dt) {
     cameraSwing_ = 0;
     const vec3 carrierMove = std::exchange(carrierMove_, vec3(0)); // this tick's carrier (tickObjects)

@@ -39,8 +39,8 @@ bool standing(State s) { return s == State::Idle || s == State::Walk || s == Sta
 // foot of the helm's steps, in front of that wall.
 const std::vector<BoatSpec> kBoats = {
     {"l2_cliffclimb", 2566,
-     {{{-200, -20, 281}, {-905, 45, 487}, {-1005, 50, 798}},     // saloon
-      {{430, 70, 1129}, {395, -278, 1131}, {280, -278, 1470}}},  // flybridge
+     {{{-200, -20, 281}, {-905, 45, 487}, {-1005, 50, 798}, {440, -43, 717}, {-192, -45, 739}},       // saloon
+      {{430, 70, 1129}, {395, -278, 1131}, {280, -278, 1470}, {3588, 31, 1842}, {438, 45, 1587}}},  // flybridge
      {3916, 3973, 3974, 3975, 3976, 3977, 3978, 3979, 3980, 3981, 3982}, // cabin sound volume, the hull's ten foam emitters
      3835,
      // Rock the navigable test does not see (BoatReal.Trace's OU_BOAT_MAP audit): the north shore's hollow stack (its
@@ -207,9 +207,10 @@ bool World::tickBoat(const Actions& a, float dt, bool interactPressed) {
         s.state = State::Idle, s.pitch = s.roll = 0, s.clipTime = 0, s.fallStartZ = s.pos.z;
         player_.restore(s);
         // The camera on foot takes over behind her, where the saloon has room for it (from the helm camera's own
-        // angles it could start beyond the wall in front of her), through the blend that follows a spline camera.
+        // angles it could start beyond the wall in front of her): at once (no tracker left from before the drive: a
+        // snap), where the helm camera has just flown to (updateBoatCamera).
         cam_.yaw = s.yaw, cam_.pitch = CameraState{}.pitch;
-        easeCameraFromHere();
+        focus_.reset(), lookPoint_.reset();
         b->phase = BikePhase::Parked, b->t = 0;
     }
     return true;
@@ -259,6 +260,12 @@ bool World::updateBoatCamera(const Actions& a, float dt) {
     if (b->phase == BikePhase::Mount) {
         const float k = glm::smoothstep(0.0f, 1.0f, float(b->t) / t.mountTime);
         position = glm::mix(blendFrom_.position, position, k), target = glm::mix(blendFrom_.target, target, k);
+    }
+    const BoatSpec* spec = boatSpec(currentUnit().data.name);
+    if (b->phase == BikePhase::Dismount && spec && b->helm < spec->helms.size()) { // to where the camera on foot will sit
+        const float k = glm::smoothstep(0.0f, 1.0f, float(b->t) / t.mountTime);
+        const BoatHelm& h = spec->helms[b->helm];
+        position = glm::mix(position, vec3(*frame * glm::vec4(h.footEye, 1)), k), target = glm::mix(target, vec3(*frame * glm::vec4(h.footLook, 1)), k);
     }
     cam_.position = position, cam_.target = target, cam_.up = vec3(0, 0, 1), cam_.fovDeg = 0;
     return true;
