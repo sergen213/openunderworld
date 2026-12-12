@@ -695,6 +695,10 @@ if(OU_BUILD_TESTS)
                        "object 45 .* joint (8[5-9]|9[0-9])\\.[0-9]"
                        "object 218 .* pos 1[0-5][0-9]{2}\\.[0-9] -(9[89]|10[0-5])[0-9]{2}\\."
                        "object 220 .* pos 1[0-5][0-9]{2}\\.[0-9] -(9[89]|10[0-5])[0-9]{2}\\.")
+  # Lara drives yacht 2566 from its anchorage (-36434, -16567) across the bay and is held at the sea's east edge
+  # (docs/GAMEPLAY.md "Driving the yacht"); the wheel let go, she stands in the saloon of the yacht lying there.
+  ou_receptacle_replay(yacht_drive l2_cliffclimb -36562,-16722,140,-135.2 2400 2566
+                       "final tick 2400 .* state idle" "object 2566 ms_uo_yacht pos -1[1-4][0-9]{3}\\.[0-9] -1[5-9][0-9]{3}\\.")
   # Vulkan + RT sun shadows with the translated shaders on the spawns that lost the device (non-finite ray origins,
   # docs/RENDERING.md "Ray tracing"); 77 = skipped (no OU_GAME_DIR, display or ray-query device).
   add_test(NAME game_vulkan_rt_smoke COMMAND sh -c [=[

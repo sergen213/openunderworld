@@ -1,0 +1,14 @@
+# l2_cliffclimb, the anchored yacht's saloon at the foot of the helm steps: take the wheel (Interact), full ahead, hard
+# to port round to the east, across the bay, a touch of starboard rudder, engine astern to stop, and the wheel let go.
+# ou-game --level 'pc-w\l2_cliffclimb.drm' --spawn -36562,-16722,140,-135.2 --input-script tests/replays/yacht_drive.txt
+0.5 interact 1
+0.6 interact 0
+1.5 forward 1
+2.5 right -1
+10.5 right 0
+18 right 0.6
+21 right 0
+24 forward -1
+27 forward 0
+30 interact 1
+30.1 interact 0
