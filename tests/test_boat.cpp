@@ -385,17 +385,21 @@ TEST(BoatReal, ReplayRepeatsWithTheYachtMoved) {
     EXPECT_EQ(a, run(144));
 }
 
-// At the saloon wheel the camera is outside, behind the yacht, at its full distance (the camera on foot collapses
-// against the cabin walls there); it turns with the hull and swings back astern; taking and leaving the wheel it moves
-// without a jump.
+// At a wheel the camera is outside, behind the yacht, at its full distance (the camera on foot collapses against the
+// cabin walls at the saloon's); it turns with the hull and swings back astern; taking and leaving the wheel it moves
+// without a jump (leaving it: the helm camera flies to BoatHelm::footEye / footLook, where the camera on foot starts).
 TEST(BoatReal, HelmCameraOrbitsTheYachtFromOutside) {
     if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
     const cdc::BigfileSet bf(gameDir());
-    const auto world = cliffclimb(bf, game::loadLaraAnims(bf), kSaloon);
+    const auto anims = game::loadLaraAnims(bf);
+    for (const bool upper : {false, true}) {
+    SCOPED_TRACE(upper ? "flybridge" : "saloon");
+    const game::Spawn& spawn = upper ? kFlybridge : kSaloon;
+    const auto world = cliffclimb(bf, anims, spawn);
     game::World& w = *world;
     const game::BoatTuning t;
     glm::vec3 last = w.camera().position;
-    float step = 0, nearest = 1e9f;
+    float step = 0, leaving = 0, nearest = 1e9f;
     const auto astern = [&] { // the camera's bearing off the stern, seen from the pivot
         const glm::vec3 c = inYacht(w, w.camera().position) - t.camPivot;
         return std::abs(std::atan2(c.y, c.x));
@@ -404,6 +408,7 @@ TEST(BoatReal, HelmCameraOrbitsTheYachtFromOutside) {
     sail(w, kTakeWheel + "3 forward 1\n3 right -1\n8 right 0\n13 forward 0\n13 interact 1\n13.1 interact 0\n", 16, [&](uint64_t i, game::World& w) {
         const glm::vec3 c = w.camera().position;
         if (i > 31) step = std::max(step, glm::distance(c, last)); // from the tick after the press on
+        if (i >= 13 * 60) leaving = std::max(leaving, glm::distance(c, last));
         last = c;
         if (i < 2 * 60 || i >= 13 * 60) return;
         const glm::vec3 m = inYacht(w, c);
@@ -415,11 +420,12 @@ TEST(BoatReal, HelmCameraOrbitsTheYachtFromOutside) {
         if (i == 8 * 60) EXPECT_GT(astern(), 0.05f) << "in the turn the hull leads the camera";
         if (i == 13 * 60 - 1) EXPECT_LT(astern(), 0.15f) << "sailing straight it is behind the stern again";
     });
-    std::printf("boat camera: nearest %.0f, largest step %.0f units a tick\n", nearest, step);
+    std::printf("boat camera (%s): nearest %.0f, largest step %.0f units a tick, leaving the wheel %.0f\n", upper ? "flybridge" : "saloon", nearest, step, leaving);
     EXPECT_GT(nearest, t.camDistance - 5) << "open sea: nothing shortens the boom, the yacht itself least of all";
     EXPECT_LT(step, 600) << "no jump taking or leaving the wheel: the 6800 of the boom in half a second, eased";
     EXPECT_EQ(w.helm(), nullptr);
-    EXPECT_LT(glm::distance(w.camera().position, w.player().state().pos), 1600) << "the camera on foot again";
+    EXPECT_LT(glm::distance(w.camera().position, w.player().state().pos), 4200) << "the camera on foot again";
+    }
 }
 
 // A save in the middle of a turn at speed, Lara at the wheel: the loaded game goes on bit for bit.
@@ -526,6 +532,37 @@ TEST(BoatReal, OldSavesAndTheDeckCheckpoint) {
     EXPECT_EQ(w.helm(), nullptr);
     for (int i = 0; i < 60; ++i) w.tick({});
     EXPECT_LT(glm::distance(glm::vec2((*w.boatFrame(kYacht))[3]), glm::vec2(anchorage)), 30);
+}
+
+// After a drive she leaves the wheel, walks aft, goes over the stern (hang, let go), dives, comes up astern and swims
+// straight at the stern platform's ledge, which lifts her aboard: the deck is under her feet at its own height in the yacht's
+// space, and the yacht did not go anywhere meanwhile.
+TEST(BoatReal, DivesAndBoardsAgainAfterADrive) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    const auto anims = game::loadLaraAnims(bf);
+    auto w = cliffclimb(bf, anims, kSaloon);
+    ASSERT_TRUE(pilot(*w, kToTheWheel + "sail -30000 -22000 1500\nwait 5\npress interact\nwait 1.5\n", 60, kNothing));
+    EXPECT_GT(glm::distance(onYacht(*w, glm::vec3(0)), glm::vec3(-36434, -16567, -162)), 5000.0f);
+    // On the moving (coasting, heaving) deck she stays at deck height in the yacht's space, tick by tick.
+    float lo = 1e9f, hi = -1e9f;
+    ASSERT_TRUE(pilot(*w, "aboard 1250 -20 100\naboard 2450 0 100\nwait 1\n", 30, [&](uint64_t, game::World& w) {
+        const glm::vec3 m = inYacht(w, w.player().state().pos);
+        if (m.x > 1500) lo = std::min(lo, m.z), hi = std::max(hi, m.z);
+    }));
+    const glm::vec3 left = onYacht(*w, glm::vec3(0)); // braked to a stop by now
+    EXPECT_GT(lo, 281 - 12.0f) << "she sank into the aft deck";
+    EXPECT_LT(hi, 281 + 12.0f) << "she floated above the aft deck";
+    ASSERT_TRUE(pilot(*w, "aboard 3050 0 120\naboard 3700 0 200\n", 30, kNothing));
+    EXPECT_EQ(w->player().state().state, game::State::Hang) << "over the stern she hangs from the platform's ledge";
+    ASSERT_TRUE(pilot(*w, "hold drop 0.2\nwait 3\nhold drop 2\nwait 1\n", 30, kNothing));
+    EXPECT_EQ(w->player().state().state, game::State::SwimUnder);
+    ASSERT_TRUE(pilot(*w, "hold jump 3\nwait 1\naboard 5200 0 300\naboard 2450 0 150\nwait 2\n", 90, kNothing));
+    const glm::vec3 m = inYacht(*w, w->player().state().pos);
+    EXPECT_EQ(w->player().state().state, game::State::Idle);
+    EXPECT_NEAR(m.z, 281, 12) << "on the aft deck again";
+    EXPECT_NEAR(m.x, 2450, 200);
+    EXPECT_LT(glm::distance(glm::vec2(onYacht(*w, glm::vec3(0))), glm::vec2(left)), 400.0f) << "the yacht stayed where she left it";
 }
 
 TEST(BoatReal, Trace) {

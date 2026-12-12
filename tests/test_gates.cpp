@@ -962,6 +962,47 @@ TEST(ProgressionReal, CriticalPathPerChapter) {
     }
 }
 
+// Chapter 2 with the yacht driven away from its anchorage first (src/game/Boat.cpp): the chapter's gates and its end
+// (volume 2564 -> 110_tha_yachtexit -> chapter 3) work as with the yacht at anchor, and the yacht is where she left it
+// when the route comes back to the bay.
+TEST(ProgressionReal, Chapter2EndsWithTheYachtDrivenAway) {
+    if (!gameDir()) GTEST_SKIP() << "OU_GAME_DIR not set";
+    const cdc::BigfileSet bf(gameDir());
+    std::map<std::string, game::UnitData> cache;
+    const game::UnitLoader load = [&](const std::string& n) {
+        auto& d = cache[n];
+        if (!d.drm) d = game::loadUnitData(bf, n);
+        return d;
+    };
+    game::World w(load, std::string(game::kChapters[2].unit), game::loadLaraAnims(bf));
+    w.script().setBigfile(&bf);
+    // The yacht in the bay: from the bay's checkpoint 3831 on the north shore's ledge (the route's level loads relocate
+    // the bay's unit in the world, tru.exe 0x5D13E0 STREAM_HookUnitPortalsBySignal).
+    const auto inTheBay = [&]() -> std::optional<vec3> {
+        const auto f = w.boatFrame(2566);
+        const auto* ledge = w.script().find(3831);
+        return f && ledge ? std::optional(vec3((*f)[3]) - ledge->pos) : std::nullopt;
+    };
+    std::optional<vec3> atTheEnd; // ... when the chapter's end cinematic starts
+    w.onCinematic = [&](const std::string& name, bool) { // as runGateIn: cinematics end at once
+        if (name == "110_tha_yachtexit") atTheEnd = inTheBay();
+    };
+    w.startChapter(2);
+    for (int i = 0; i < 60; ++i) w.tick({});
+    place(w, {-36562, -16722, 140}, glm::radians(-135.2f)); // the foot of the saloon's helm steps
+    auto plan = app::Autopilot::parse("wait 0.5\npress interact\nwait 1\nsail -30000 -22000 1500\nwait 4\npress interact\nwait 1\n");
+    for (uint64_t i = 0; i < 60 * 60 && !plan.done(); ++i) w.tick(plan.step(i, w));
+    ASSERT_TRUE(plan.done() && !plan.failed()) << plan.failure();
+    const auto left = inTheBay();
+    ASSERT_TRUE(left);
+    EXPECT_GT(glm::distance(*left, vec3(-36434, -16567, -162) - vec3(-23809, -3905, 158)), 5000.0f) << "the yacht left its anchorage";
+    w.script().playerJumped(); // the route's first level load is no walk through the trigger planes between here and there
+    runRoute(w, 2);
+    EXPECT_EQ(w.chapter, 3);
+    ASSERT_TRUE(atTheEnd) << "110_tha_yachtexit played with the bay loaded";
+    EXPECT_LT(glm::distance(glm::vec2(*atTheEnd), glm::vec2(*left)), 400.0f) << "the yacht stayed where she left it";
+}
+
 // The whole game in one World, as a player walks it: every chapter's route (runRoute), each chapter end starting the
 // next chapter (World::startChapter); chapter 7 ends with the Natla fight and the credits (playEnding).
 TEST(ProgressionReal, CriticalPathInOrder) {
