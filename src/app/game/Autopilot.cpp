@@ -40,7 +40,7 @@ Autopilot Autopilot::parse(std::string_view plan) {
         for (std::string w; ls >> w;) s.args.push_back(w);
         static const std::vector<std::pair<std::string, size_t>> kOps = {{"go", 2}, {"engage", 1}, {"face", 1}, {"press", 0},
                                                                          {"hold", 2}, {"stick", 3}, {"run", 2}, {"push", 3}, {"wait", 1}, {"near", 1},
-                                                                         {"ride", 2}, {"sail", 2}, {"map", 1}, {"swim", 3}, {"fight", 0}};
+                                                                         {"ride", 2}, {"sail", 2}, {"aboard", 2}, {"map", 1}, {"swim", 3}, {"fight", 0}};
         const auto it = std::ranges::find(kOps, s.op, &std::pair<std::string, size_t>::first);
         if (it == kOps.end() || s.args.size() < it->second)
             throw std::runtime_error("autopilot plan line " + std::to_string(no) + ": unknown step or missing arguments");
@@ -135,12 +135,20 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
         if (aimPhase_ < 0 || tick == releaseUntil_) aimPhase_ = int64_t(t) + (late ? 1 : 0);
         return late ? 1 : 0;
     };
-    if (s.op == "go" || s.op == "engage") {
+    if (s.op == "go" || s.op == "engage" || s.op == "aboard") {
         glm::vec2 to(0);
         int32_t uid = 0;
         size_t walkArg = 2;
         if (s.op == "go") {
             to = glm::vec2(std::stof(s.args[0]), std::stof(s.args[1])) + rebase_;
+        } else if (s.op == "aboard") { // a point of the unit's yacht (its model space), wherever the yacht is now
+            const game::BoatSpec* spec = game::boatSpec(w.currentUnit().data.name);
+            const auto frame = spec ? w.boatFrame(spec->uid) : std::nullopt;
+            if (!frame) {
+                next(tick, "no yacht here");
+                return a;
+            }
+            to = glm::vec2(*frame * glm::vec4(std::stof(s.args[0]), std::stof(s.args[1]), 0, 1));
         } else {
             uid = std::stoi(s.args[0]);
             if (const auto spot = w.bikeMountSpot(uid)) { // a parked motorcycle: to where Interact mounts it
@@ -174,13 +182,17 @@ game::Actions Autopilot::step(uint64_t tick, game::World& w) {
             if (const auto* o = w.script().find(uid))
                 reported_ = true, std::fprintf(stderr, "ou-game: autopilot tick %llu engage %d (%s) at %.1f %.1f %.1f (target %.1f %.1f), Lara at %.1f %.1f %.1f\n",
                              (unsigned long long)tick, uid, o->name.c_str(), o->pos.x, o->pos.y, o->pos.z, to.x, to.y, lara.pos.x, lara.pos.y, lara.pos.z);
-        const float radius = s.op == "go" && s.args.size() > walkArg && s.args[walkArg] != "walk" ? std::stof(s.args[walkArg]) : s.op == "go" ? 40.0f : 30.0f;
+        const bool point = s.op != "engage";
+        const float radius = point && s.args.size() > walkArg && s.args[walkArg] != "walk" ? std::stof(s.args[walkArg]) : point ? 40.0f : 30.0f;
         const glm::vec2 d = to - (glm::vec2(lara.pos) + motion); // from a tick on: the stick's change lands then
         const float dist = glm::length(d);
         if (uid && w.engaged().uid == uid) {
             centre();
             std::fprintf(stderr, "ou-game: autopilot tick %llu engages %d at %.1f %.1f %.1f yaw %.1f\n", (unsigned long long)tick, uid,
                          lara.pos.x, lara.pos.y, lara.pos.z, glm::degrees(lara.yaw));
+            next(tick, nullptr);
+        } else if (s.op == "aboard" && lara.state == game::State::Hang && glm::dot(d, glm::vec2(std::cos(lara.yaw), std::sin(lara.yaw))) < 0) {
+            centre(); // over the side: she hangs from the hull's edge, the point behind her
             next(tick, nullptr);
         } else if (dist <= radius) {
             // Another coarse point (both radii >= 80) straight on: within 30 deg of both her heading and her motion (when

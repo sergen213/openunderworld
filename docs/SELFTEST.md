@@ -140,7 +140,8 @@ does), `push FORWARD RIGHT SECONDS [ACTION]`, `wait SECONDS`, `near R`, `map R [
 motorcycle: raw stick towards the point, throttle while slower than SPEED units/s, braking above 1.25 SPEED; while
 braking the stick stays within BRAKESTEER, default 1: brake + stick past half is the power slide, so long descents
 ride with 0.5), `sail X Y [R] [THROTTLE]` (at the yacht's wheel: the raw stick steers the bow to the point; done within
-R, default 1500, or once she has lain still for 4 s, held by the sea's edge or rock; 2 min), `swim X Y Z [R]` (in water: the stick towards the point, Jump / Drop held while it lies above / below
+R, default 1500, or once she has lain still for 4 s, held by the sea's edge or rock; 2 min), `aboard X Y [R]` (`go` to a point given in the unit's yacht's own space, -X its bow, wherever the yacht is
+now; also done once she hangs from the hull's edge with the point behind her, the way over the side), `swim X Y Z [R]` (in water: the stick towards the point, Jump / Drop held while it lies above / below
 her, until within R, default 150, in space; 60 s), `fight [R] [SECONDS] [all]` (below). Coordinates are world frame.
 With both `plan` and `input`, the plan steers and presses and the input lines add to it (a button is down if either
 holds it; a non-zero stick or look rate from `input` wins).
