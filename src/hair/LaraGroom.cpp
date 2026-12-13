@@ -258,8 +258,9 @@ void addStrand(Group& g, const std::vector<glm::vec3>& path, uint16_t bone) {
 // Follow offsets: a disc around the first segment (bundles), or with `shell` (the scalp centre) a band across the strand on
 // the scalp: the strand's lateral axis (scalp normal x root-to-tip) is constant along a strand sweeping over the head, so
 // those followers stay on the shell (disc offsets turned radial along the arc and stood off the head: the puffy crown,
-// ~1.5 units a side over the original silhouette); a little inward depth only, never outward.
-void makeFollow(Group& g, float radius, Rng& rng, const glm::vec3* shell = nullptr) {
+// ~1.5 units a side over the original silhouette); inward depth up to `depth` x radius only, never outward: the band
+// also fills the layer under its guide toward the scalp, so the gaps between bands show hair, not the cap.
+void makeFollow(Group& g, float radius, Rng& rng, const glm::vec3* shell = nullptr, float depth = 0.0f) {
     g.followRootOffsets.clear();
     for (uint32_t s = 0; s < g.guideCount(); ++s) {
         const auto st = g.strand(s);
@@ -270,7 +271,7 @@ void makeFollow(Group& g, float radius, Rng& rng, const glm::vec3* shell = nullp
             a = safeNormalize(glm::cross(up, glm::vec3(st[g.pointsPerStrand - 1]) - glm::vec3(st[0])), a);
             for (uint32_t f = 0; f < g.followPerGuide; ++f) {
                 const float r = radius * std::sqrt(rng.uniform()), t = 2 * kPi * rng.uniform();
-                g.followRootOffsets.push_back({a * (r * std::cos(t)) - up * (0.25f * r * std::abs(std::sin(t))), rng.uniform()});
+                g.followRootOffsets.push_back({a * (r * std::cos(t)) - up * (depth * r * std::abs(std::sin(t))), rng.uniform()});
             }
             continue;
         }
@@ -399,6 +400,12 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
     const float step = num(h, "step"), minField = num(h, "minField"), smooth = num(h, "smooth"), maxUp = num(h, "maxUp"), maxDown = num(h, "maxDown");
     const float endRadius = num(h, "endRadius"), endRadiusDown = num(h, "endRadiusDown"), minFieldDown = num(h, "minFieldDown");
     const float rootDepth = num(p, "rootDepth"), noise = num(p, "noise");
+    // Ear clearance (head space, mirrored in x): hanging strands stop where they would enter it. The cards over the ear
+    // are thin alpha-textured wisps there, the strands made of them a dense sheet hiding the ear (face close-up); the
+    // original's hair passes over the ear top (z ~480, the ear spans z 458-478, |x| up to 22.8, y -3..10).
+    const json& ear = h.at("earClear");
+    const float earX = num(ear, "absXMin"), earY0 = num(ear, "yMin"), earY1 = num(ear, "yMax"), earZ = num(ear, "zMax");
+    auto inEar = [&](glm::vec3 q) { return std::abs(q.x) > earX && q.y > earY0 && q.y < earY1 && q.z < earZ; };
     const auto& s = cx.src;
     const glm::vec3 c = cx.centre;
     // Candidate triangles: visible, not ponytail, off the cap (direction not covered by the cap, or well outside it).
@@ -424,6 +431,7 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
         const float er = toScalp ? endRadius : endRadiusDown, mf = toScalp ? minField : minFieldDown;
         for (float len = 0; len < maxLen; len += step) {
             if (cx.field.at(pos, er).w < mf) return !toScalp; // past the end of the cards
+            if (!toScalp && inEar(pos)) return true;
             const glm::vec4 f = cx.field.at(pos, 4);
             const glm::vec3 fd = safeNormalize(glm::vec3(f) * sign, dir);
             dir = dir == glm::vec3(0) ? fd : safeNormalize(glm::mix(fd, dir, smooth), fd);
@@ -444,6 +452,7 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
         float a = rng.uniform(), b = rng.uniform();
         if (a + b > 1) a = 1 - a, b = 1 - b;
         const glm::vec3 seed = s.cards.pos[tr.x] + a * (s.cards.pos[tr.y] - s.cards.pos[tr.x]) + b * (s.cards.pos[tr.z] - s.cards.pos[tr.x]);
+        if (inEar(seed)) continue;
         std::vector<glm::vec3> up, down;
         if (!trace(seed, -1, maxUp, up, true)) continue;
         trace(seed, 1, maxDown, down, false);
@@ -1094,7 +1103,7 @@ Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) 
                 }
                 clearColliders(g, uint32_t(i));
             }
-            makeFollow(g.groups[i], num(jg, "followRootRadius"), rFollow, i == 0 ? &cx.centre : nullptr);
+            makeFollow(g.groups[i], num(jg, "followRootRadius"), rFollow, i == 0 ? &cx.centre : nullptr, i == 0 ? num(jg, "followDepth") : 0.0f);
             shuffleForLod(g.groups[i], seed + i * 0x1000193ull);
         }
         for (const auto& jp : cx.P.at("presets"))

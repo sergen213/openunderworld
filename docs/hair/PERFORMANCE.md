@@ -85,6 +85,13 @@ hair-research/HairPerf/cap/<level>/m2{off,full}_*_3840_*.log.
 | yacht | ultra | 0.78 | 0.23 | 0.17 | 0.19 | 0.18 | 0.80 | 0.25 | 0.19 | 0.20 | 0.17 |
 | yacht | cinematic | 1.17 | 0.46 | 0.23 | 0.26 | 0.23 | 1.19 | 0.48 | 0.24 | 0.25 | 0.23 |
 
+Close-up look pass (HairLook3: denser scalp follow bands, 768 hanging seeds, 16-point locks with 15 followers; high
+draws 49.8 k strands instead of 44.6 k): same views, 3840 × 2160 Release, `--rt off`, the HEAD groom parameters
+(`--hair-groom`) and the new ones on one binary, interleaved, two runs each (identical to 0.01 ms). Total = VkHair +
+deep map: close-up high 1.26 → 1.21 ms (pre-pass 0.44 → 0.36: the filled crown occludes more of itself early; main +
+soft 0.48 → 0.50, deep map 0.155 → 0.164), yacht high 0.48 → 0.48 ms (5.1 k → 5.2 k strands). [O] logs in
+hair-research/HairLook3/perf/cap/<level>/{old,new}{1,2}_*_3840_high.log.
+
 The deep map runs from high up with RT off and at every preset with RT full (0.18–0.26 ms). Against the spec's 4K
 targets, the yacht is inside or below the band at every preset with RT off. With RT full, medium is 0.03 ms over
 (0.53 against 0.50) because of the deep map. The close-up is over the band from medium up, for the reason in §4.
