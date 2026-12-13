@@ -1,0 +1,102 @@
+#version 460
+//---------------------------------------------------------------------------------------
+// Strand hair: signed distance field build from the skinned collision mesh, and hair vs SDF collision.
+//---------------------------------------------------------------------------------------
+// Copyright (c) 2019 Advanced Micro Devices, Inc. All rights reserved.
+// MIT licence: see the full notice in hair_common.glsl and third_party/tressfx/LICENSE.txt.
+//
+// Provenance: port of AMD TressFX 4.1 (third_party/tressfx, ba0bdacd) TressFXSDFCollision.hlsl kernels
+// `InitializeSignedDistanceField`, `ConstructSignedDistanceField`, `FinalizeSignedDistanceField`,
+// `CollideHairVerticesWithSdf` (mixed forward/backward difference gradient).
+// Modified for OpenUnderworld: grid origin / cell size from the GPU-computed bounds (sdfBounds, written by
+// hair_skin.comp mode 2; OpenUnderworld implementation of the GPU SDF AABB described in AMD TressFX 5.0 docs, no
+// AMD/UE 5.0 code) instead of a CPU constant; pinned points skipped through rest.w; contact response with margin and
+// friction shared with the capsules (TressFX zeroed the velocity).
+// The CPU mirror is RefSdf in src/hair/RefSolver.cpp.
+//
+// push.mode: 0 init (one thread per cell), 1 construct (one per triangle), 2 finalize (one per cell),
+//            3 collide (one per guide vertex; after the frame's last substep).
+layout(local_size_x = 64) in;
+#include "hair_common.glsl"
+
+layout(std140, set = 0, binding = 0) uniform HairSimBlock { HairSimUniforms u; };
+layout(std430, set = 0, binding = 2) readonly buffer Rest { vec4 rest[]; };
+layout(std430, set = 0, binding = 4) buffer Pos { vec4 pos[]; };
+layout(std430, set = 0, binding = 5) buffer PrevPos { vec4 prevPos[]; };
+layout(std430, set = 0, binding = 12) buffer Sdf { uint sdf[]; };
+layout(std430, set = 0, binding = 13) readonly buffer SdfBounds { uint sdfBounds[8]; };
+layout(std430, set = 0, binding = 15) readonly buffer CollSkinned { vec4 collSkinned[]; };
+layout(std430, set = 0, binding = 16) readonly buffer CollIndices { uint collIndices[]; };
+layout(push_constant) uniform Push { HairPush pc; };
+
+vec3 gOrigin;
+float gCell;
+
+int cellIndex(ivec3 g) { return (u.sdfDims.x * u.sdfDims.y) * g.z + u.sdfDims.x * g.y + g.x; }
+ivec3 cellCoords(vec3 p) { return ivec3((p - gOrigin) / gCell); }
+vec3 cellPosition(ivec3 g) { return vec3(g) * gCell + gOrigin; }
+
+void main()
+{
+    uint id = gl_GlobalInvocationID.x;
+    int cells = u.sdfDims.x * u.sdfDims.y * u.sdfDims.z;
+    vec3 bmin = vec3(hairOrderedFloat(sdfBounds[0]), hairOrderedFloat(sdfBounds[1]), hairOrderedFloat(sdfBounds[2]));
+    vec3 bmax = vec3(hairOrderedFloat(sdfBounds[4]), hairOrderedFloat(sdfBounds[5]), hairOrderedFloat(sdfBounds[6]));
+    hairSdfFrame(bmin, bmax, u, gOrigin, gCell);
+
+    if (pc.mode == 0u) {
+        if (int(id) < cells) sdf[id] = hairFloatFlip3(kHairSdfInitial);
+        return;
+    }
+    if (pc.mode == 2u) {
+        if (int(id) < cells) sdf[id] = hairIFloatFlip3(sdf[id]);
+        return;
+    }
+    if (pc.mode == 1u) {
+        if (int(id) >= u.sdfDims.w) return;
+        vec3 t0 = vec3(collSkinned[collIndices[id * 3u + 0u]]);
+        vec3 t1 = vec3(collSkinned[collIndices[id * 3u + 1u]]);
+        vec3 t2 = vec3(collSkinned[collIndices[id * 3u + 2u]]);
+        ivec3 dimsMax = u.sdfDims.xyz - ivec3(1);
+        ivec3 band = ivec3(max(int(u.sdfParams.z), 1));
+        ivec3 gmin = clamp(cellCoords(min(t0, min(t1, t2)) - vec3(gCell)) - band, ivec3(0), dimsMax);
+        ivec3 gmax = clamp(cellCoords(max(t0, max(t1, t2)) + vec3(gCell)) + band, ivec3(0), dimsMax);
+        for (int z = gmin.z; z <= gmax.z; ++z)
+            for (int y = gmin.y; y <= gmax.y; ++y)
+                for (int x = gmin.x; x <= gmax.x; ++x) {
+                    ivec3 g = ivec3(x, y, z);
+                    float d = hairSignedDistancePointToTriangle(cellPosition(g), t0, t1, t2);
+                    atomicMin(sdf[cellIndex(g)], hairFloatFlip3(d));
+                }
+        return;
+    }
+
+    // 3 collide
+    uint total = uint(u.counts0.w * u.counts0.z);
+    if (id >= total || rest[id].w <= 0.0) return;
+    vec3 x = vec3(pos[id]);
+    ivec3 g = cellCoords(x);
+    if (any(lessThan(g, ivec3(0))) || any(greaterThanEqual(g, u.sdfDims.xyz - ivec3(2)))) return;
+    int i0 = cellIndex(g);
+    int sx = 1, sy = u.sdfDims.x, sz = u.sdfDims.x * u.sdfDims.y;
+    float d[8];
+    for (int j = 0; j < 8; ++j) {
+        float v = uintBitsToFloat(sdf[i0 + ((j & 1) != 0 ? sx : 0) + ((j & 2) != 0 ? sy : 0) + ((j & 4) != 0 ? sz : 0)]);
+        if (v == kHairSdfInitial) return;
+        d[j] = v;
+    }
+    vec3 f = (x - cellPosition(g)) / gCell;
+    float dist = hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z);
+    float margin = u.sdfParams.y;
+    if (dist >= margin) return;
+    float hstep = 0.1;
+    vec3 dir = vec3(f.x + hstep < 1.0 ? 1.0 : -1.0, f.y + hstep < 1.0 ? 1.0 : -1.0, f.z + hstep < 1.0 ? 1.0 : -1.0);
+    vec3 nd = vec3(hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x + hstep * dir.x, f.y, f.z),
+                   hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y + hstep * dir.y, f.z),
+                   hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z + hstep * dir.z));
+    vec3 n = hairSafeNormalize(dir * (nd - vec3(dist)), vec3(0.0, 0.0, 1.0));
+    vec3 xp = vec3(prevPos[id]);
+    hairContact(x, xp, n, margin - dist, u.shape2.x);
+    pos[id] = vec4(x, rest[id].w);
+    prevPos[id] = vec4(xp, rest[id].w);
+}

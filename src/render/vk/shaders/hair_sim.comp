@@ -1,0 +1,142 @@
+#version 460
+//---------------------------------------------------------------------------------------
+// Strand hair: one guide-strand simulation substep.
+//---------------------------------------------------------------------------------------
+// Copyright (c) 2019 Advanced Micro Devices, Inc. All rights reserved.
+// MIT licence: see the full notice in hair_common.glsl and third_party/tressfx/LICENSE.txt.
+//
+// Provenance: port of AMD TressFX 4.1 (third_party/tressfx, ba0bdacd) TressFXSimulation.hlsl kernels
+// `IntegrationAndGlobalShapeConstraints`, `CalculateStrandLevelData` (VSP part), `VelocityShockPropagation`,
+// `LocalShapeConstraints`, `LengthConstriantsWindAndCollision`, fused into one dispatch per substep (shared memory and
+// barriers between the phases, in TressFX's order).
+// Modified for OpenUnderworld: descriptor set 0 (hair_common.glsl), world space Z up, root frames from hair_skin.comp,
+// wind folded into integration as drag toward the medium velocity, frame-rate independent stiffness, inverse-mass
+// distance constraint, local-shape correction clamp, capsule/sphere colliders with margin and friction, NaN guard and
+// corrected velocity clamp. OpenUnderworld implementation of two-threshold VSP and water drag / buoyancy / wetness
+// damping (described in AMD TressFX 5.0 docs / project spec); no AMD/UE 5.0 code.
+// The CPU mirror is src/hair/RefSolver.cpp (RefSolver::substep): keep the phase order identical.
+//
+// Threads: 64 per group, strand-contiguous: strand = group * (64 / pps) + local / pps, vertex = local % pps.
+// Phases per substep:
+//   1 integrate (pinned points: the skinned bind position) + global shape     4 local shape x localIterations
+//   2 velocity shock propagation (new and previous position)                  5 length x lengthIterations (even/odd)
+//   3 (shared memory write)                                                   5b strain limit + capsules (root to tip)
+//   4b capsules (position only)                                               6 capsules (friction), 7 finalize, store
+layout(local_size_x = 64) in;
+#include "hair_common.glsl"
+
+layout(std140, set = 0, binding = 0) uniform HairSimBlock { HairSimUniforms u; };
+layout(std430, set = 0, binding = 2) readonly buffer Rest { vec4 rest[]; };
+layout(std430, set = 0, binding = 4) buffer Pos { vec4 pos[]; };
+layout(std430, set = 0, binding = 5) buffer PrevPos { vec4 prevPos[]; };
+layout(std430, set = 0, binding = 6) readonly buffer State { HairStrandState state[]; };
+layout(std430, set = 0, binding = 8) readonly buffer Capsules { HairCapsule capsules[]; };
+layout(std430, set = 0, binding = 17) writeonly buffer LastPos { vec4 lastPos[]; };
+layout(push_constant) uniform Push { HairPush pc; };
+
+shared vec4 sp[kHairGroupSize];   // xyz position, w inverse mass
+shared vec4 stgt[kHairGroupSize]; // skinned bind position
+
+void main()
+{
+    uint pps = uint(u.counts0.z);
+    uint local = gl_LocalInvocationIndex;
+    uint vi = local % pps;
+    uint base = local - vi;
+    uint strand = gl_WorkGroupID.x * (kHairGroupSize / pps) + local / pps;
+    bool valid = strand < uint(u.counts0.w);
+    uint gv = strand * pps + vi;
+    float h = u.shape2.w;
+
+    HairStrandState s;
+    vec4 r = vec4(0.0);
+    vec3 x = vec3(0.0), xold = vec3(0.0), target = vec3(0.0);
+    if (valid) {
+        s = state[strand];
+        r = rest[gv];
+        target = hairQuatRotate(s.qCur, vec3(r)) + vec3(s.tCur);
+        x = vec3(pos[gv]);
+        xold = vec3(prevPos[gv]);
+        if (s.rootVel.w > 0.5) { x = target; xold = target; }
+    }
+    sp[local] = vec4(x, r.w);
+    stgt[local] = vec4(target, 0.0);
+    barrier();
+
+    // 1 integrate + global shape
+    vec3 xn = target;
+    if (valid && r.w > 0.0) {
+        vec3 tangent = vi > 0u ? hairSafeNormalize(x - vec3(sp[local - 1u]), vec3(0.0, 0.0, -1.0))
+                               : hairSafeNormalize(vec3(sp[local + 1u]) - x, vec3(0.0, 0.0, -1.0));
+        xn = hairIntegrate(x, xold, tangent, hairSubmersion(x.z, u), u);
+        if (float(vi) < u.shape0.w * float(pps)) xn += hairStepFraction(u.shape0.z, h) * (target - xn);
+        // 2 velocity shock propagation: the root's rigid motion over this substep, on new and previous position
+        vec4 qD = hairQuatMul(s.qCur, hairQuatConj(s.qPrev));
+        vec3 tD = vec3(s.tCur) - hairQuatRotate(qD, vec3(s.tPrev));
+        float c = hairVspCoeff(s.tCur.w, u);
+        xn = mix(xn, hairQuatRotate(qD, xn) + tD, c);
+        xold = mix(x, hairQuatRotate(qD, x) + tD, c);
+    } else {
+        xold = target;
+    }
+    barrier();
+    sp[local] = vec4(xn, r.w);
+    barrier();
+
+    // 4 local shape (one thread per strand walks it root to tip)
+    float sl = hairLocalStiffness(u.shape0.y, u.counts0.x, h);
+    for (int it = 0; it < u.counts0.x; ++it) {
+        if (valid && vi == 0u && sl > 0.0) {
+            for (uint j = 1u; j + 1u < pps; ++j) {
+                uint i = base + j;
+                vec3 del = hairLocalShapeDelta(vec3(sp[i - 1u]), vec3(sp[i]), vec3(sp[i + 1u]),
+                                               vec3(stgt[i]) - vec3(stgt[i - 1u]), vec3(stgt[i + 1u]) - vec3(stgt[i]), sl);
+                if (sp[i].w > 0.0) sp[i].xyz -= del;
+                if (sp[i + 1u].w > 0.0) sp[i + 1u].xyz += del;
+            }
+        }
+        barrier();
+    }
+    // 4b capsules, position only (the length passes then work from outside the body; history untouched)
+    float friction = u.shape2.x;
+    if (valid && r.w > 0.0) {
+        vec3 p = vec3(sp[local]), keep = xold;
+        for (int c = 0; c < u.counts1.y; ++c) hairCollideCapsule(p, keep, capsules[c], u.shape3.z, friction);
+        sp[local].xyz = p;
+    }
+    barrier();
+
+    // 5 length constraints: pairs (2k, 2k+1), then (2k+1, 2k+2)
+    uint a = pps / 2u, b = (pps - 1u) / 2u;
+    uint i0 = base + 2u * vi;
+    for (int it = 0; it < u.counts0.y; ++it) {
+        if (valid && vi < a)
+            hairDistanceConstraint(sp[i0], sp[i0 + 1u], length(vec3(stgt[i0 + 1u]) - vec3(stgt[i0])), u.shape1.x);
+        barrier();
+        if (valid && vi < b)
+            hairDistanceConstraint(sp[i0 + 1u], sp[i0 + 2u], length(vec3(stgt[i0 + 2u]) - vec3(stgt[i0 + 1u])), u.shape1.x);
+        barrier();
+    }
+    // 5b strain limit, root to tip, each point pushed back out of the colliders right after (position only)
+    if (valid && vi == 0u)
+        for (uint j = 1u; j < pps; ++j) {
+            uint i = base + j;
+            hairStrainLimit(sp[i - 1u], sp[i], length(vec3(stgt[i]) - vec3(stgt[i - 1u])), u.limits.x);
+            if (sp[i].w <= 0.0) continue;
+            vec3 p = vec3(sp[i]), keep = p;
+            for (int c = 0; c < u.counts1.y; ++c) hairCollideCapsule(p, keep, capsules[c], u.shape3.z, friction);
+            sp[i].xyz = p;
+        }
+    barrier();
+    if (!valid) return;
+
+    // 6 capsules, 7 finalize
+    xn = vec3(sp[local]);
+    if (r.w > 0.0) {
+        for (int c = 0; c < u.counts1.y; ++c) hairCollideCapsule(xn, xold, capsules[c], u.shape3.z, friction);
+        hairFinalize(xn, xold, target, u.shape3.w * h);
+    }
+    lastPos[gv] = vec4(x, r.w);
+    pos[gv] = vec4(xn, r.w);
+    prevPos[gv] = vec4(xold, r.w);
+}

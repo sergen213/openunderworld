@@ -1,0 +1,409 @@
+// CPU reference of the GPU strand hair solver. Each block below mirrors one shader phase in the same order, calling the
+// same functions (render/vk/shaders/hair_common.glsl compiled as C++); barriers in the shader separate phases whose
+// writes are disjoint, so loop order inside a phase does not change results. Keep in lockstep with:
+//   skinSubstep / finishFrame  hair_skin.comp modes 0 / 1      substep        hair_sim.comp
+//   renderPositions            hair_follow.comp                RefSdf         hair_skin.comp mode 2 + hair_sdf.comp
+#include "hair/RefSolver.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#if __has_include("hair/Groom.hpp")
+#include "hair/Groom.hpp"
+#else
+#include "hair_groom_fixture.hpp" // shortcut: tests/ stand-in until the Groom slice is merged; drop with the include dir
+#endif
+
+namespace ou::hair {
+namespace gpu {
+#include "render/vk/shaders/hair_common.glsl"
+} // namespace gpu
+
+using namespace gpu;
+
+bool RefSolver::init(const Groom& groom, uint32_t group, const Options& options)
+{
+    if (group >= groom.groups.size()) return false;
+    const Group& g = groom.groups[group];
+    uint32_t pps = g.pointsPerStrand;
+    if (pps < 2 || pps > kHairGroupSize || (pps & (pps - 1)) || g.restPositions.size() % pps) return false;
+    uint32_t guides = uint32_t(g.restPositions.size() / pps);
+    if (!guides || g.influenceBone.size() != guides * 16u || g.influenceWeight.size() != guides * 16u ||
+        g.influenceCount.size() != guides || g.followRootOffsets.size() != size_t(guides) * g.followPerGuide)
+        return false;
+    opt_ = options;
+    guides_ = guides;
+    pps_ = pps;
+    rest_ = g.restPositions;
+    pos_ = rest_;
+    prev_ = rest_;
+    last_ = rest_;
+    follow_ = g.followRootOffsets;
+    uint32_t maxBone = 0;
+    infl_.assign(guides, HairInfluence{});
+    for (uint32_t s = 0; s < guides; ++s)
+        for (uint32_t k = 0; k < 16; ++k) {
+            bool used = k < g.influenceCount[s];
+            infl_[s].bone[k >> 2][k & 3] = used ? g.influenceBone[s * 16 + k] : 0u;
+            infl_[s].weight[k >> 2][k & 3] = used ? g.influenceWeight[s * 16 + k] : 0.0f;
+            if (used) maxBone = std::max<uint32_t>(maxBone, g.influenceBone[s * 16 + k]);
+        }
+    colliders_.clear();
+    for (const Collider& c : groom.colliders) {
+        if (!(c.groupMask >> group & 1u)) continue;
+        HairCollider hc;
+        hc.p0 = glm::vec4(c.p0, c.radius);
+        hc.p1 = glm::vec4(c.p1, 0.0f);
+        hc.info = glm::ivec4(c.kind == Collider::Kind::Capsule ? 1 : 0, c.bone, c.bone1, 0);
+        maxBone = std::max<uint32_t>(maxBone, uint32_t(std::max(c.bone, c.bone1)));
+        colliders_.push_back(hc);
+    }
+    capsules_.assign(colliders_.size(), HairCapsule{});
+    boneCount_ = std::max(groom.skeletonBones, maxBone + 1);
+    state_.assign(guides, HairStrandState{});
+    for (HairStrandState& s : state_) {
+        s.qPrev = s.qCur = s.qRender = glm::vec4(0, 0, 0, 1);
+        s.rootVel = glm::vec4(0, 0, 0, 2);
+    }
+    const SimParams& p = g.sim;
+    u_ = HairSimUniforms{};
+    u_.shape0 = glm::vec4(p.damping, p.localStiffness, p.globalStiffness, p.globalRange);
+    u_.shape1 = glm::vec4(p.lengthStiffness, p.gravity, p.vspCoeff, p.vspAccelThreshold);
+    u_.shape2 = glm::vec4(p.friction, p.drag, p.buoyancy, 1.0f / float(opt_.simRate));
+    u_.shape3 = glm::vec4(p.windScale, p.wetScale, p.collisionMargin, opt_.maxSpeed);
+    u_.counts0 = glm::ivec4(p.localIterations, p.lengthIterations, int(pps), int(guides));
+    u_.counts1 = glm::ivec4(int(boneCount_), int(colliders_.size()), int(std::min(opt_.follow, g.followPerGuide)), 0);
+    u_.env = glm::vec4(-1e30f, g.followTipSpread, opt_.airDrag, opt_.teleportDistance);
+    u_.sdfParams = glm::vec4(4.0f, p.collisionMargin, 2.0f, 0.0f);
+    u_.counts2 = glm::ivec4(int(g.followPerGuide), 0, 0, 0);
+    u_.limits = glm::vec4(opt_.maxStretch, 0.0f, 0.0f, 0.0f);
+    bones_.assign(boneCount_ * 2u, glm::mat4(1.0f));
+    acc_ = frac_ = 0;
+    pendingReset_ = true;
+    haveFrame_ = false;
+    return true;
+}
+
+float RefSolver::restLength(uint32_t strand, uint32_t i) const
+{
+    return glm::length(glm::vec3(rest_[strand * pps_ + i + 1]) - glm::vec3(rest_[strand * pps_ + i]));
+}
+
+void RefSolver::setFrame(std::span<const glm::mat4> bones, const SimEnv& env)
+{
+    size_t n = std::min<size_t>(bones.size(), boneCount_);
+    if (haveFrame_) std::copy(bones_.begin() + boneCount_, bones_.end(), bones_.begin());
+    for (size_t b = 0; b < n; ++b) {
+        bones_[boneCount_ + b] = bones[b];
+        if (!haveFrame_) bones_[b] = bones[b];
+    }
+    haveFrame_ = true;
+    u_.wind = glm::vec4(env.wind, env.wetness);
+    u_.water = glm::vec4(env.waterFlow, env.submersion);
+    u_.env.x = env.waterSurfaceZ;
+}
+
+std::span<const RefSolver::Substep> RefSolver::plan(float frameDt)
+{
+    plan_.clear();
+    const float h = u_.shape2.w;
+    if (pendingReset_) { // re-pose at the frame-end pose, then settle there; the reset frame consumes no sim time
+        pendingReset_ = false;
+        acc_ = 0;
+        plan_.push_back({1.0f, true});
+        for (int i = 0; i < opt_.settleSteps; ++i) plan_.push_back({1.0f, false});
+        return plan_;
+    }
+    frameDt = std::max(frameDt, 0.0f);
+    const float acc0 = acc_;
+    acc_ += frameDt;
+    int n = int(std::floor(acc_ * float(opt_.simRate) + 1e-3f));
+    const int cap = (opt_.simRate + 29) / 30 + 1; // 30 fps keeps full rate; longer spikes drop time (no catch-up)
+    if (n > cap) {
+        n = cap;
+        acc_ = 0;
+    } else {
+        acc_ = std::max(acc_ - float(n) * h, 0.0f);
+    }
+    for (int k = 0; k < n; ++k)
+        plan_.push_back({std::clamp((float(k + 1) * h - acc0) / frameDt, 0.0f, 1.0f), false});
+    return plan_;
+}
+
+void RefSolver::step(float frameDt, std::span<const glm::mat4> bones, const SimEnv& env)
+{
+    setFrame(bones, env);
+    for (const Substep& s : plan(frameDt)) substep(s);
+    finishFrame();
+}
+
+void RefSolver::boneAt(uint32_t b, float alpha, glm::vec4& q, glm::vec3& t) const
+{
+    hairBoneAt(bones_[b], bones_[boneCount_ + b], alpha, q, t);
+}
+
+void RefSolver::rootFrame(uint32_t s, float alpha, glm::vec4& q, glm::vec3& t) const
+{
+    glm::vec3 root = glm::vec3(rest_[s * pps_]);
+    glm::vec4 qSum(0.0f);
+    glm::vec3 pSum(0.0f);
+    for (int i = 0; i < 16; ++i) {
+        float w = infl_[s].weight[i >> 2][i & 3];
+        if (w <= 0.0f) continue;
+        glm::vec4 qb;
+        glm::vec3 tb;
+        boneAt(infl_[s].bone[i >> 2][i & 3], alpha, qb, tb);
+        hairAccumInfluence(qSum, pSum, qb, tb, w, root);
+    }
+    hairFinishInfluence(qSum, pSum, root, q, t);
+}
+
+// hair_skin.comp mode 0
+void RefSolver::skinSubstep(float alpha, bool reset)
+{
+    const float h = u_.shape2.w;
+    for (uint32_t id = 0; id < guides_; ++id) {
+        glm::vec4 q;
+        glm::vec3 t;
+        rootFrame(id, alpha, q, t);
+        HairStrandState s = state_[id];
+        glm::vec3 r1 = glm::vec3(rest_[id * pps_ + 1]);
+        glm::vec3 p1 = hairQuatRotate(q, r1) + t;
+        glm::vec3 p1Prev = hairQuatRotate(s.qCur, r1) + glm::vec3(s.tCur);
+        if (reset || s.rootVel.w > 1.5f || !(glm::length(p1 - p1Prev) <= u_.env.w)) {
+            s.qPrev = q;
+            s.tPrev = glm::vec4(t, 0.0f);
+            s.tCur = glm::vec4(t, 0.0f);
+            s.rootVel = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        } else {
+            glm::vec3 v = (p1 - p1Prev) / h;
+            s.qPrev = s.qCur;
+            s.tPrev = glm::vec4(glm::vec3(s.tCur), 0.0f);
+            s.tCur = glm::vec4(t, glm::length(v - glm::vec3(s.rootVel)) / h);
+            s.rootVel = glm::vec4(v, 0.0f);
+        }
+        s.qCur = q;
+        state_[id] = s;
+    }
+    for (size_t c = 0; c < colliders_.size(); ++c) {
+        const HairCollider& col = colliders_[c];
+        glm::vec4 q;
+        glm::vec3 t;
+        boneAt(uint32_t(col.info.y), alpha, q, t);
+        glm::vec3 a = hairQuatRotate(q, glm::vec3(col.p0)) + t;
+        glm::vec3 b = a;
+        if (col.info.x != 0) {
+            boneAt(uint32_t(col.info.z >= 0 ? col.info.z : col.info.y), alpha, q, t);
+            b = hairQuatRotate(q, glm::vec3(col.p1)) + t;
+        }
+        capsules_[c].a = glm::vec4(a, col.p0.w);
+        capsules_[c].b = glm::vec4(b, 0.0f);
+    }
+}
+
+// hair_skin.comp mode 1
+void RefSolver::finishFrame()
+{
+    for (uint32_t id = 0; id < guides_; ++id) {
+        glm::vec4 q;
+        glm::vec3 t;
+        rootFrame(id, 1.0f, q, t);
+        state_[id].qRender = q;
+        state_[id].tRender = glm::vec4(t, 0.0f);
+    }
+    frac_ = std::clamp(acc_ * float(opt_.simRate), 0.0f, 1.0f);
+}
+
+// hair_skin.comp mode 0, then hair_sim.comp
+void RefSolver::substep(const Substep& sub)
+{
+    skinSubstep(sub.alpha, sub.reset);
+    const uint32_t pps = pps_;
+    const float h = u_.shape2.w;
+    glm::vec4 sp[kHairGroupSize], stgt[kHairGroupSize];
+    glm::vec3 xs[kHairGroupSize], xold[kHairGroupSize], target[kHairGroupSize];
+    for (uint32_t strand = 0; strand < guides_; ++strand) {
+        const HairStrandState& s = state_[strand];
+        for (uint32_t vi = 0; vi < pps; ++vi) {
+            uint32_t gv = strand * pps + vi;
+            glm::vec4 r = rest_[gv];
+            target[vi] = hairQuatRotate(s.qCur, glm::vec3(r)) + glm::vec3(s.tCur);
+            xs[vi] = glm::vec3(pos_[gv]);
+            xold[vi] = glm::vec3(prev_[gv]);
+            if (s.rootVel.w > 0.5f) xs[vi] = xold[vi] = target[vi];
+            sp[vi] = glm::vec4(xs[vi], r.w);
+            stgt[vi] = glm::vec4(target[vi], 0.0f);
+        }
+        // 1 integrate + global shape, 2 VSP
+        glm::vec3 xn[kHairGroupSize];
+        for (uint32_t vi = 0; vi < pps; ++vi) {
+            float w = rest_[strand * pps + vi].w;
+            glm::vec3 x = xs[vi];
+            xn[vi] = target[vi];
+            if (w > 0.0f) {
+                glm::vec3 tangent = vi > 0u ? hairSafeNormalize(x - glm::vec3(sp[vi - 1u]), glm::vec3(0.0f, 0.0f, -1.0f))
+                                            : hairSafeNormalize(glm::vec3(sp[vi + 1u]) - x, glm::vec3(0.0f, 0.0f, -1.0f));
+                glm::vec3 n = hairIntegrate(x, xold[vi], tangent, hairSubmersion(x.z, u_), u_);
+                if (float(vi) < u_.shape0.w * float(pps)) n += hairStepFraction(u_.shape0.z, h) * (target[vi] - n);
+                glm::vec4 qD = hairQuatMul(s.qCur, hairQuatConj(s.qPrev));
+                glm::vec3 tD = glm::vec3(s.tCur) - hairQuatRotate(qD, glm::vec3(s.tPrev));
+                float c = hairVspCoeff(s.tCur.w, u_);
+                xn[vi] = glm::mix(n, hairQuatRotate(qD, n) + tD, c);
+                xold[vi] = glm::mix(x, hairQuatRotate(qD, x) + tD, c);
+            } else {
+                xold[vi] = target[vi];
+            }
+        }
+        for (uint32_t vi = 0; vi < pps; ++vi) sp[vi] = glm::vec4(xn[vi], sp[vi].w);
+        // 4 local shape
+        float sl = hairLocalStiffness(u_.shape0.y, u_.counts0.x, h);
+        for (int it = 0; it < u_.counts0.x; ++it) {
+            if (sl <= 0.0f) break;
+            for (uint32_t i = 1u; i + 1u < pps; ++i) {
+                glm::vec3 del = hairLocalShapeDelta(glm::vec3(sp[i - 1u]), glm::vec3(sp[i]), glm::vec3(sp[i + 1u]),
+                                                    glm::vec3(stgt[i]) - glm::vec3(stgt[i - 1u]),
+                                                    glm::vec3(stgt[i + 1u]) - glm::vec3(stgt[i]), sl);
+                if (sp[i].w > 0.0f) sp[i] -= glm::vec4(del, 0.0f);
+                if (sp[i + 1u].w > 0.0f) sp[i + 1u] += glm::vec4(del, 0.0f);
+            }
+        }
+        // 4b capsules, position only
+        const float friction = u_.shape2.x;
+        for (uint32_t vi = 0; vi < pps; ++vi) {
+            if (sp[vi].w <= 0.0f) continue;
+            glm::vec3 p = glm::vec3(sp[vi]), keep = xold[vi];
+            for (int c = 0; c < u_.counts1.y; ++c) hairCollideCapsule(p, keep, capsules_[c], u_.shape3.z, friction);
+            sp[vi] = glm::vec4(p, sp[vi].w);
+        }
+        // 5 length constraints
+        uint32_t a = pps / 2u, b = (pps - 1u) / 2u;
+        for (int it = 0; it < u_.counts0.y; ++it) {
+            for (uint32_t k = 0; k < a; ++k)
+                hairDistanceConstraint(sp[2u * k], sp[2u * k + 1u],
+                                       glm::length(glm::vec3(stgt[2u * k + 1u]) - glm::vec3(stgt[2u * k])), u_.shape1.x);
+            for (uint32_t k = 0; k < b; ++k)
+                hairDistanceConstraint(sp[2u * k + 1u], sp[2u * k + 2u],
+                                       glm::length(glm::vec3(stgt[2u * k + 2u]) - glm::vec3(stgt[2u * k + 1u])), u_.shape1.x);
+        }
+        // 5b strain limit + capsules, root to tip
+        for (uint32_t j = 1u; j < pps; ++j) {
+            hairStrainLimit(sp[j - 1u], sp[j], glm::length(glm::vec3(stgt[j]) - glm::vec3(stgt[j - 1u])), u_.limits.x);
+            if (sp[j].w <= 0.0f) continue;
+            glm::vec3 p = glm::vec3(sp[j]), keep = p;
+            for (int c = 0; c < u_.counts1.y; ++c) hairCollideCapsule(p, keep, capsules_[c], u_.shape3.z, friction);
+            sp[j] = glm::vec4(p, sp[j].w);
+        }
+        // 6 capsules, 7 finalize
+        for (uint32_t vi = 0; vi < pps; ++vi) {
+            uint32_t gv = strand * pps + vi;
+            float w = rest_[gv].w;
+            glm::vec3 x = glm::vec3(sp[vi]);
+            if (w > 0.0f) {
+                for (int c = 0; c < u_.counts1.y; ++c) hairCollideCapsule(x, xold[vi], capsules_[c], u_.shape3.z, friction);
+                hairFinalize(x, xold[vi], target[vi], u_.shape3.w * h);
+            }
+            last_[gv] = glm::vec4(xs[vi], w);
+            pos_[gv] = glm::vec4(x, w);
+            prev_[gv] = glm::vec4(xold[vi], w);
+        }
+    }
+}
+
+// hair_follow.comp
+std::vector<glm::vec4> RefSolver::renderPositions(std::vector<glm::vec4>* tangents) const
+{
+    const uint32_t pps = pps_, fpg = uint32_t(u_.counts1.z);
+    std::vector<glm::vec4> out(size_t(guides_) * (fpg + 1u) * pps);
+    if (tangents) tangents->assign(out.size(), glm::vec4(0.0f));
+    glm::vec3 sr[kHairGroupSize];
+    for (uint32_t strand = 0; strand < guides_; ++strand) {
+        const HairStrandState& s = state_[strand];
+        for (uint32_t vi = 0; vi < pps; ++vi)
+            sr[vi] = hairRenderPos(glm::vec3(pos_[strand * pps + vi]), glm::vec3(last_[strand * pps + vi]), s, frac_);
+        uint32_t first = strand * (fpg + 1u);
+        for (uint32_t vi = 0; vi < pps; ++vi) {
+            uint32_t ti = vi + 1u < pps ? vi : vi - 1u;
+            glm::vec4 tangent = glm::vec4(hairSafeNormalize(sr[ti + 1u] - sr[ti], glm::vec3(0.0f, 0.0f, -1.0f)), 0.0f);
+            out[first * pps + vi] = glm::vec4(sr[vi], 1.0f);
+            if (tangents) (*tangents)[first * pps + vi] = tangent;
+            float t01 = float(vi) / float(pps - 1u);
+            for (uint32_t f = 0; f < fpg; ++f) {
+                glm::vec3 off = hairQuatRotate(s.qRender, glm::vec3(follow_[strand * uint32_t(u_.counts2.x) + f]));
+                uint32_t o = (first + 1u + f) * pps + vi;
+                out[o] = glm::vec4(hairFollowPos(sr[vi], off, t01, u_), 1.0f);
+                if (tangents) (*tangents)[o] = tangent;
+            }
+        }
+    }
+    return out;
+}
+
+// hair_skin.comp mode 2 (bounds) + hair_sdf.comp modes 0-2
+void RefSdf::build(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices)
+{
+    glm::vec3 bmin(3e38f), bmax(-3e38f);
+    for (glm::vec3 v : vertices) {
+        bmin = glm::min(bmin, v);
+        bmax = glm::max(bmax, v);
+    }
+    HairSimUniforms u{};
+    u.sdfDims = glm::ivec4(dims, int(indices.size() / 3));
+    u.sdfParams = glm::vec4(padding, margin, float(band), 0.0f);
+    hairSdfFrame(bmin, bmax, u, origin, cellSize);
+    std::vector<uint32_t> flip(size_t(dims.x) * dims.y * dims.z, hairFloatFlip3(kHairSdfInitial));
+    auto coords = [&](glm::vec3 p) { return glm::ivec3((p - origin) / cellSize); };
+    for (size_t tri = 0; tri + 2 < indices.size(); tri += 3) {
+        glm::vec3 t0 = vertices[indices[tri]], t1 = vertices[indices[tri + 1]], t2 = vertices[indices[tri + 2]];
+        glm::ivec3 b(std::max(int(u.sdfParams.z), 1));
+        glm::ivec3 gmin = glm::clamp(coords(glm::min(t0, glm::min(t1, t2)) - glm::vec3(cellSize)) - b, glm::ivec3(0), dims - 1);
+        glm::ivec3 gmax = glm::clamp(coords(glm::max(t0, glm::max(t1, t2)) + glm::vec3(cellSize)) + b, glm::ivec3(0), dims - 1);
+        for (int z = gmin.z; z <= gmax.z; ++z)
+            for (int y = gmin.y; y <= gmax.y; ++y)
+                for (int x = gmin.x; x <= gmax.x; ++x) {
+                    float d = hairSignedDistancePointToTriangle(glm::vec3(x, y, z) * cellSize + origin, t0, t1, t2);
+                    uint32_t& c = flip[size_t(dims.x * dims.y) * z + size_t(dims.x) * y + x];
+                    c = std::min(c, hairFloatFlip3(d));
+                }
+    }
+    cells.resize(flip.size());
+    for (size_t i = 0; i < flip.size(); ++i) cells[i] = glm::uintBitsToFloat(hairIFloatFlip3(flip[i]));
+}
+
+float RefSdf::distance(glm::vec3 p) const
+{
+    glm::ivec3 g = glm::ivec3((p - origin) / cellSize);
+    if (glm::any(glm::lessThan(g, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(g, dims - 2))) return kHairSdfInitial;
+    size_t i0 = size_t(dims.x * dims.y) * g.z + size_t(dims.x) * g.y + g.x;
+    float d[8];
+    for (int j = 0; j < 8; ++j) {
+        d[j] = cells[i0 + ((j & 1) ? 1 : 0) + ((j & 2) ? dims.x : 0) + ((j & 4) ? dims.x * dims.y : 0)];
+        if (d[j] == kHairSdfInitial) return kHairSdfInitial;
+    }
+    glm::vec3 f = (p - (glm::vec3(g) * cellSize + origin)) / cellSize;
+    return hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z);
+}
+
+// hair_sdf.comp mode 3
+bool RefSdf::collide(glm::vec3& x, glm::vec3& xp) const
+{
+    glm::ivec3 g = glm::ivec3((x - origin) / cellSize);
+    if (glm::any(glm::lessThan(g, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(g, dims - 2))) return false;
+    size_t i0 = size_t(dims.x * dims.y) * g.z + size_t(dims.x) * g.y + g.x;
+    float d[8];
+    for (int j = 0; j < 8; ++j) {
+        d[j] = cells[i0 + ((j & 1) ? 1 : 0) + ((j & 2) ? dims.x : 0) + ((j & 4) ? dims.x * dims.y : 0)];
+        if (d[j] == kHairSdfInitial) return false;
+    }
+    glm::vec3 f = (x - (glm::vec3(g) * cellSize + origin)) / cellSize;
+    float dist = hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z);
+    if (dist >= margin) return false;
+    const float hstep = 0.1f;
+    glm::vec3 dir(f.x + hstep < 1.0f ? 1.0f : -1.0f, f.y + hstep < 1.0f ? 1.0f : -1.0f, f.z + hstep < 1.0f ? 1.0f : -1.0f);
+    glm::vec3 nd(hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x + hstep * dir.x, f.y, f.z),
+                 hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y + hstep * dir.y, f.z),
+                 hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z + hstep * dir.z));
+    glm::vec3 n = hairSafeNormalize(dir * (nd - glm::vec3(dist)), glm::vec3(0.0f, 0.0f, 1.0f));
+    hairContact(x, xp, n, margin - dist, friction);
+    return true;
+}
+} // namespace ou::hair

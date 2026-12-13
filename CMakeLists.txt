@@ -352,6 +352,17 @@ if(OU_BUILD_TESTS)
   gtest_discover_tests(ou_shader_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 1200) # every-shader sweep: ~570 s under ASan
 endif()
 
+# ---- strand hair GPU parity (docs/hair/GPU_SIMULATION.md); shaders come from the OU_VK_HAIR_SPV glob above ----
+if(OU_BUILD_TESTS)
+  # hair_sim.comp vs RefSolver on the GPU (compute only, no window); exits 77 without a Vulkan 1.3 device.
+  add_executable(ou_hair_gpu_parity tests/hair_gpu_parity.cpp ${OU_VK_HAIR_SPV})
+  target_include_directories(ou_hair_gpu_parity PRIVATE tests ${OU_VK_SPV_DIR})
+  target_link_libraries(ou_hair_gpu_parity PRIVATE ou_hair Vulkan::Vulkan)
+  target_compile_options(ou_hair_gpu_parity PRIVATE -Wno-missing-field-initializers)
+  add_test(NAME hair_gpu_parity COMMAND ou_hair_gpu_parity)
+  set_tests_properties(hair_gpu_parity PROPERTIES SKIP_RETURN_CODE 77 LABELS hair ENVIRONMENT "${OU_VK_TEST_ENV}")
+endif()
+
 # ---- ou_anim: skeletons, animation clips, pose sampling, CPU skinning (docs/formats/ANIMATION.md) ----
 add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp)
 target_include_directories(ou_anim PUBLIC src)
@@ -446,16 +457,8 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_PARAMS "${OU_HAIR_PAR
 file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp "${OU_HAIR_PARAMS}\n")
 configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc COPYONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_groom.json)
-add_library(ou_hair STATIC src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp)
-target_include_directories(ou_hair PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/gen third_party/tressfx)
-target_link_libraries(ou_hair PUBLIC ou_formats ou_anim glm::glm PRIVATE nlohmann_json::nlohmann_json)
 add_executable(ou-hair-groom tools/hair/ou-hair-groom/main.cpp)
 target_link_libraries(ou-hair-groom PRIVATE ou_hair ZLIB::ZLIB)
-if(OU_BUILD_TESTS)
-  add_executable(ou_hair_groom_tests tests/test_hair_groom.cpp)
-  target_link_libraries(ou_hair_groom_tests PRIVATE ou_hair GTest::gtest_main)
-  gtest_discover_tests(ou_hair_groom_tests DISCOVERY_TIMEOUT 30)
-endif()
 if(OU_BUILD_TESTS)
   add_executable(ou_audio_tests tests/test_audio.cpp)
   target_link_libraries(ou_audio_tests PRIVATE ou_audio SDL3::SDL3 GTest::gtest_main)
@@ -484,18 +487,19 @@ add_library(ou_config STATIC src/config/Config.cpp)
 target_include_directories(ou_config PUBLIC src)
 target_link_libraries(ou_config PUBLIC nlohmann_json::nlohmann_json)
 # ---- ou_hair: strand hair, CPU side (docs/hair/ENGINE_ARCHITECTURE.md §2.2): renderer contract, controller, legacy hair ----
-set(OU_HAIR_SOURCES src/hair/HairTypes.hpp src/hair/Controller.cpp src/hair/Legacy.cpp)
-# Groom / Binding / RefSolver slices append their sources here:
-# list(APPEND OU_HAIR_SOURCES src/hair/Groom.cpp src/hair/Binding.cpp src/hair/RefSolver.cpp)
+set(OU_HAIR_SOURCES src/hair/HairTypes.hpp src/hair/Controller.cpp src/hair/Legacy.cpp
+    src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp src/hair/RefSolver.cpp)
 add_library(ou_hair STATIC ${OU_HAIR_SOURCES})
-target_include_directories(ou_hair PUBLIC src)
-target_link_libraries(ou_hair PUBLIC ou_config glm::glm)
+target_include_directories(ou_hair PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/gen third_party/tressfx)
+target_link_libraries(ou_hair PUBLIC ou_config ou_formats ou_anim glm::glm PRIVATE nlohmann_json::nlohmann_json)
 if(OU_BUILD_TESTS)
-  # tests/test_hair.cpp (config + legacy) and every slice's tests/test_hair_*.cpp; CPU only, no game data.
+  # tests/test_hair.cpp (config + legacy) and every slice's tests/test_hair_*.cpp (groom, solver); game-data tests skip
+  # without OU_GAME_DIR.
   file(GLOB OU_HAIR_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/test_hair_*.cpp)
   add_executable(ou_hair_tests tests/test_hair.cpp ${OU_HAIR_TESTS})
+  target_include_directories(ou_hair_tests PRIVATE tests)
   target_link_libraries(ou_hair_tests PRIVATE ou_hair GTest::gtest_main)
-  gtest_discover_tests(ou_hair_tests)
+  gtest_discover_tests(ou_hair_tests DISCOVERY_TIMEOUT 30)
 endif()
 # ---- ou_input: control binding names <-> SDL3 devices, device state from events, recordings (ou-game, launcher) ----
 add_library(ou_input STATIC src/platform/Input.cpp)
