@@ -25,7 +25,7 @@
   "noise": 0.25,
   "parting": { "x": 4.0, "maxY": -6.0, "width": 9.0, "strength": 0.55 },
   "hanging": { "guides": 768, "step": 0.8, "minField": 0.05, "endRadius": 2.0, "endRadiusDown": 1.0, "minFieldDown": 0.1, "smooth": 0.7, "maxUp": 40.0, "maxDown": 40.0,
-               "earClear": { "absXMin": 15.0, "yMin": -6.0, "yMax": 12.0, "zMax": 483.0 } },
+               "earClear": { "absXMin": 15.0, "yMin": -12.0, "yMax": 14.0, "zMax": 490.0 } },
   "sim": { "damping": 0.3, "localStiffness": 0.9, "globalStiffness": 0.55, "globalRange": 0.9, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.04, "buoyancy": 0.3,
            "localIterations": 2, "lengthIterations": 2, "windScale": 0.4, "wetScale": 1.0, "collisionMargin": 0.25 },
@@ -73,11 +73,7 @@
   "noise": 0.3,
   "locks": [
    { "name": "left_fringe",  "bones": [123, 131, 128, 129, 125] },
-   { "name": "left_ear",     "bones": [124, 132, 127, 130, 126] },
-   { "name": "left_temple",  "bones": [133, 134, 135, 136, 137] },
-   { "name": "right_fringe", "bones": [138, 146, 143, 144, 140], "tipShift": [-3.0, 6.0, 6.0] },
-   { "name": "right_ear",    "bones": [139, 147, 142, 145, 141] },
-   { "name": "right_temple", "bones": [148, 149, 150, 151, 152] }
+   { "name": "right_fringe", "bones": [138, 146, 143, 144, 140], "tipShift": [-3.0, 6.0, 6.0] }
   ],
   "sim": { "damping": 0.25, "localStiffness": 0.85, "globalStiffness": 0.5, "globalRange": 1.0, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.05, "buoyancy": 0.6,

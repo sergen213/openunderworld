@@ -23,11 +23,12 @@ void main()
     uint src = min(s * pc.drawStrands / pc.strands, pc.drawStrands - 1u) * pc.pps + j;
     float segs = float(pc.pps - 1u);
     vec3 p = renderPos[src].xyz;
-    float r = mix(pc.radius.x, pc.radius.y, float(j) / segs);
+    float t0 = float(j) / segs, t1 = float(j + 1u) / segs;
+    float r = mix(pc.radius.x, pc.radius.y, t0 * t0); // HairLook3: the raster ribbons' s^2 taper (hair_strands.vert)
     points[pc.pointBase + i] = vec4(p, r);
     if (j + 1u == pc.pps) return;
     vec3 q = renderPos[src + 1u].xyz;
-    float rq = mix(pc.radius.x, pc.radius.y, float(j + 1u) / segs);
+    float rq = mix(pc.radius.x, pc.radius.y, t1 * t1);
     vec3 lo = min(p - r, q - rq), hi = max(p + r, q + rq);
     uint a = (pc.segBase + s * (pc.pps - 1u) + j) * 6u;
     aabbs[a] = lo.x, aabbs[a + 1u] = lo.y, aabbs[a + 2u] = lo.z;

@@ -210,10 +210,19 @@ change measured on its own (lobe ablations by recompiling the strand shader with
 The cutscene crown is 2 % under the ±12 % band: the denser groom (LARA_GROOM.md "follow-strand offsets": the bands
 now fill the layer under each guide, which removed the black gaps in sun) shows more inner strands there, which the
 cutscene's lights reach less (the old groom with the new shading: 0.92; follow radius 1.0 instead of 1.4: 0.88).
+Measured there (debug outputs of the strand pass): the cutscene's hair gets no sun (Lara's sun slot is off), only the
+light state and the key highlight, and the dark pixels are strands, not the cap between them (a quarter of the opaque
+strand pixels under L* 15). Lighting them from all round the fibre instead of the eye-side normal made it worse: the
+light state's mean over the fibre circle (half / all of the ambient) gave 0.75 / 0.66 (bedroom 1.05 / 1.01), so the
+strands keep the eye-side normal and the cutscene stays at 0.86.
+
+Side of the head (after dropping the ear and temple locks and clearing the ear, LARA_GROOM.md), `hair-research/HairLook3`
+captures `a00_*`: bedroom 1.09 / ΔE 0.5, yacht deck 1.06 / 2.9, cutscene 0.86 / 3.1, face crown 1.13 / 2.5. Ultra
+(blended transparency, HairOit): bedroom 1.15 / 0.9, yacht 0.94 / 1.7, cutscene 0.78 / 4.5.
 
 Width profile (hair_strands.vert): `mix(thicknessRoot, thicknessTip, s²)` instead of linear in s, with the scalp and
 ponytail roots at 0.10 (was 0.12): the same mean width, finer at the hairline and parting, thicker over the crown where
-the scalp strands' outer halves lie. The traced tubes (hair_rt_build.comp) still taper linearly.
+the scalp strands' outer halves lie. The traced tubes (hair_rt_build.comp) use the same s² taper.
 
 Sub-pixel stability (hair_strands.glsl `hairDither`): strands thinner than a pixel are widened to one pixel and drawn
 with probability = their real coverage, decided once per strand (formerly per pixel, which sparkled). Yacht deck, Lara

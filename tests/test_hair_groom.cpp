@@ -261,7 +261,7 @@ TEST(HairGroomLara, GeneratesValidDeterministicGroomForEveryOutfit) {
         ASSERT_GE(g.groups.size(), 3u);
         EXPECT_EQ(g.groups[0].name, "scalp");
         EXPECT_EQ(g.groups[1].name, "ponytail");
-        EXPECT_EQ(g.groups[2].guideCount(), 6u * 16u);
+        EXPECT_EQ(g.groups[2].guideCount(), 2u * 16u); // the two fringe locks
         // Ponytail, pre-settled under gravity: it hangs from the tie down her back as one bundle (cross-section still
         // ~19 units across, nothing splayed over the shoulders); the longest strand (~134 units from the tie, the card
         // tips) ends well below the tie, the median strand (the alpha-tested silhouette, ~113) ends below the shoulders.

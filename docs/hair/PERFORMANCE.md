@@ -90,7 +90,9 @@ draws 49.8 k strands instead of 44.6 k): same views, 3840 × 2160 Release, `--rt
 (`--hair-groom`) and the new ones on one binary, interleaved, two runs each (identical to 0.01 ms). Total = VkHair +
 deep map: close-up high 1.26 → 1.21 ms (pre-pass 0.44 → 0.36: the filled crown occludes more of itself early; main +
 soft 0.48 → 0.50, deep map 0.155 → 0.164), yacht high 0.48 → 0.48 ms (5.1 k → 5.2 k strands). [O] logs in
-hair-research/HairLook3/perf/cap/<level>/{old,new}{1,2}_*_3840_high.log.
+hair-research/HairLook3/perf/cap/<level>/{old,new}{1,2}_*_3840_high.log. Second round (the ear and temple locks gone,
+the wider ear clearance, merged with HairOit; high 49.4 k strands; logs `fold*` / `fnew*`): close-up high 1.30 / 1.29
+→ 1.25 / 1.23 ms, yacht high 0.49 → 0.49 ms.
 
 The deep map runs from high up with RT off and at every preset with RT full (0.18–0.26 ms). Against the spec's 4K
 targets, the yacht is inside or below the band at every preset with RT off. With RT full, medium is 0.03 ms over
