@@ -42,7 +42,7 @@ wide — below that a pixel already covers several strands and the ribbons were 
 coverage anyway. A camera inside the sphere draws every strand.
 
 [O] (1080p / 4K, high, 44 568 strands): bedroom close-up 44 568 / 44 568 (every strand); yacht deck third person
-5 733 / 11 315. Shadow tiles (cascade texels are 1–3 units) draw 1/64 to 1/8 of the strands.
+5 588 / 11 030. All shadow tiles of a frame together: 6 100 (bedroom) / 4 400 (yacht) strands.
 
 ## 4. Same coverage, no popping
 
