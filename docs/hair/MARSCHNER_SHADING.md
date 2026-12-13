@@ -181,6 +181,11 @@ Tolerance: luminance within ±12 %, ΔE76 ≤ 3 where the hair is lit by ambient
 game's (added linearly it lifted the dark blue channel most: yacht ΔE 7.5), ×1.5 for the cards' broader
 `pow(R·V, 1)` lobe.
 
+After merging the deep shadows, RT and LOD work (agent/Hair up to e310a093) with the soft pass and the new front locks
+(captures `z_*`): bedroom Y 1.14 / ΔE 0.8, cutscene 0.95 / ΔE 1.7, yacht deck 1.31 / ΔE 6.0, over the ±12 % / ΔE 5
+tolerance. The merge a9d13e2a without this pass's changes gives the yacht 1.29 / 5.6 already (captures `mb_*`), so
+the yacht shift came with the merged work, not with the soft pass or the groom; it needs recalibrating there.
+
 Sub-pixel stability (hair_strands.glsl `hairDither`): strands thinner than a pixel are widened to one pixel and drawn
 with probability = their real coverage, decided once per strand (formerly per pixel, which sparkled). Yacht deck, Lara
 idle, 30 consecutive frames, crop inside crown + ponytail (`hair-research/HairLook/flickm.py`): frame-to-frame change
@@ -191,7 +196,7 @@ Soft edges and tips (hair_strands.vert / .frag mode 4, VkHair `soft_`): after th
 the same strands are drawn again 0.5 px wider each side, alpha-blended without depth writes, adding only what the opaque
 pass lacks: the pixels along each ribbon's edge by their box-filter coverage, and past the strand's dither cut the rest
 of the tip fading to zero (alpha 1 at the cut). Without TAA / FSR the 1 px ribbons and their tips had shown hard
-stair-step pixel blocks over the face (fringe over the eye, `hair-research/HairLook/shots/p_tips_zoom.png`: left
+stair-step pixel blocks over the face (fringe over the eye, `hair-research/HairLook/shots/z_tips_zoom.png`: left
 before, right after). The per-pixel across-normal stays: shading thin ribbons with their mean normal, an average over
 the ribbon or one normal per strand all darkened the strands (cutscene 030 crown 0.74–0.78 of the cards' luminance,
 against 0.91 per pixel).

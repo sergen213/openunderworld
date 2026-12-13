@@ -47,14 +47,15 @@ void main()
     if (!valid) return;
     uint ti = vi + 1u < pps ? local : local - 1u;
     vec4 tangent = vec4(hairSafeNormalize(vec3(sr[ti + 1u]) - vec3(sr[ti]), vec3(0.0, 0.0, -1.0)), 0.0);
-    uint fpg = uint(u.counts1.z);
-    uint first = strand * (fpg + 1u);
-    renderPos[first * pps + vi] = vec4(p, 1.0);
-    renderTangent[first * pps + vi] = tangent;
+    // Follow-major: strand j * guides + g (j 0 = the guide), so any prefix is all guides, then a follow layer at a time
+    // (guides are a deterministic LOD shuffle): the continuous LOD draws a prefix (VkHair, hair_strands.vert).
+    uint fpg = uint(u.counts1.z), guides = uint(u.counts0.w);
+    renderPos[strand * pps + vi] = vec4(p, 1.0);
+    renderTangent[strand * pps + vi] = tangent;
     float t01 = float(vi) / float(pps - 1u);
     for (uint f = 0u; f < fpg; ++f) {
         vec3 off = hairQuatRotate(s.qRender, vec3(followOffsets[strand * uint(u.counts2.x) + f]));
-        uint o = (first + 1u + f) * pps + vi;
+        uint o = ((f + 1u) * guides + strand) * pps + vi;
         renderPos[o] = vec4(hairFollowPos(p, off, t01, u), 1.0);
         renderTangent[o] = tangent;
         if (u.limits.y > 0.0) { // HairBraid hook: plait follow strands (hairBraidOffset)

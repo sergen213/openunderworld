@@ -3,6 +3,7 @@
 #include "hair/RefSolver.hpp"
 #include "hair_groom_fixture.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -308,9 +309,9 @@ TEST(HairSolver, RenderFollowsRootBetweenSubsteps)
     glm::mat4 m = pose(glm::vec3(5, -3, 1), 0.2f);
     frame(s, 1.0f / 240, m);
     std::vector<glm::vec4> r = s.renderPositions();
-    uint32_t n = s.pointsPerStrand(), stride = n * (uint32_t(s.uniforms().counts1.z) + 1);
+    uint32_t n = s.pointsPerStrand(); // follow-major render layout: guide g is strand g
     for (uint32_t g = 0; g < s.guides(); ++g)
-        EXPECT_LT(glm::length(glm::vec3(r[g * stride]) - glm::vec3(m * glm::vec4(glm::vec3(s.rest()[g * n]), 1))), 1e-3f);
+        EXPECT_LT(glm::length(glm::vec3(r[g * n]) - glm::vec3(m * glm::vec4(glm::vec3(s.rest()[g * n]), 1))), 1e-3f);
 }
 
 // Wet follow strands hug their guide.
@@ -322,11 +323,11 @@ TEST(HairSolver, WetFollowStrandsClump)
         env.wetness = wetness;
         frame(s, 1.0f / 60, glm::mat4(1), env);
         std::vector<glm::vec4> r = s.renderPositions();
-        uint32_t n = s.pointsPerStrand(), f = uint32_t(s.uniforms().counts1.z);
+        uint32_t n = s.pointsPerStrand(), f = uint32_t(s.uniforms().counts1.z), gs = s.guides();
         float d = 0;
-        for (uint32_t g = 0; g < s.guides(); ++g)
+        for (uint32_t g = 0; g < gs; ++g)
             for (uint32_t k = 1; k <= f; ++k)
-                d += glm::length(glm::vec3(r[(g * (f + 1) + k) * n + n - 1]) - glm::vec3(r[g * (f + 1) * n + n - 1]));
+                d += glm::length(glm::vec3(r[(k * gs + g) * n + n - 1]) - glm::vec3(r[g * n + n - 1]));
         return d;
     };
     EXPECT_LT(spread(1), 0.5f * spread(0));
@@ -352,3 +353,104 @@ TEST(HairSdf, PushesPointsOutOfClosedMesh)
         EXPECT_GT(sdf.distance(x), sdf.margin - 1.0f) << p.x << " " << p.y << " " << p.z;
     }
 }
+
+namespace {
+// Signed distance of p to each collider of g at the bind pose (negative inside).
+std::vector<float> colliderDistances(const Groom& g, glm::vec3 p)
+{
+    std::vector<float> d;
+    for (const Collider& c : g.colliders) {
+        const glm::vec3 a = c.p0, b = c.kind == Collider::Kind::Capsule ? c.p1 : c.p0, ab = b - a;
+        const float l2 = glm::dot(ab, ab);
+        const float t = l2 > 0 ? glm::clamp(glm::dot(p - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
+        d.push_back(glm::length(p - (a + t * ab)) - c.radius);
+    }
+    return d;
+}
+
+RefSdf proxySdf(const Groom& g)
+{
+    std::vector<gpu::HairCollVertex> verts;
+    std::vector<uint32_t> idx;
+    sdfProxy(g, verts, idx);
+    std::vector<glm::vec3> world;
+    std::vector<float> parts;
+    for (const gpu::HairCollVertex& v : verts) world.push_back(glm::vec3(v.pos)), parts.push_back(v.pos.w);
+    RefSdf sdf;
+    sdf.dims = glm::ivec3(32); // VkHair's grid
+    sdf.margin = 0.25f;        // SimParams::collisionMargin default
+    sdf.build(world, idx, parts);
+    return sdf;
+}
+} // namespace
+
+// The proxy SDF's sign comes from the nearest triangle. Where several triangles share the nearest edge or vertex, every
+// one of them must agree on the outside: a negative cell outside the colliders makes collide() push the hair by the
+// whole (wrong) depth along a meaningless gradient (the 25x strand tears of collision = sdf).
+TEST(HairSdf, ProxySignMatchesColliders)
+{
+    const Groom g = test::makeTestGroom(8, 0);
+    const RefSdf sdf = proxySdf(g);
+    int outside = 0, inside = 0, wrongOutside = 0, wrongInside = 0;
+    for (int z = 0; z < sdf.dims.z; ++z)
+        for (int y = 0; y < sdf.dims.y; ++y)
+            for (int x = 0; x < sdf.dims.x; ++x) {
+                const float v = sdf.cells[size_t(sdf.dims.x * sdf.dims.y) * z + size_t(sdf.dims.x) * y + x];
+                if (v == 1e10f) continue;
+                const std::vector<float> d = colliderDistances(g, glm::vec3(x, y, z) * sdf.cellSize + sdf.origin);
+                const float nearest = *std::min_element(d.begin(), d.end());
+                if (nearest > sdf.cellSize) {
+                    ++outside;
+                    wrongOutside += v <= 0;
+                    continue;
+                }
+                // Inside the union, over a cell and within the narrow band (band cells) from a collider's surface:
+                // deeper, a part may have no triangle in reach and the cell no meaningful value.
+                if (nearest < -sdf.cellSize && nearest > -float(sdf.band) * sdf.cellSize) {
+                    ++inside;
+                    wrongInside += v >= 0;
+                }
+            }
+    EXPECT_GT(outside, 500);
+    EXPECT_GT(inside, 50);
+    EXPECT_EQ(wrongOutside, 0) << "cells outside the colliders reading inside";
+    EXPECT_EQ(wrongInside, 0) << "cells inside the colliders reading outside";
+}
+
+// The proxy contains the colliders: a point the SDF pushes out ends outside the true sphere / capsule (an inscribed
+// polygon left the hair up to 1.4 units inside the chest capsule).
+TEST(HairSdf, PushLeavesTheColliders)
+{
+    const Groom g = test::makeTestGroom(8, 0);
+    const RefSdf sdf = proxySdf(g);
+    const glm::vec3 head = g.colliders[0].p0;
+    const float r = g.colliders[0].radius;
+    int pushed = 0;
+    for (int i = 0; i < 64; ++i) { // upper half of the head sphere (clear of the body capsule), spiral directions
+        const float zc = 0.3f + 0.7f * (float(i) + 0.5f) / 64.0f, phi = float(i) * 2.399963f;
+        const glm::vec3 dir(std::sqrt(1 - zc * zc) * std::cos(phi), std::sqrt(1 - zc * zc) * std::sin(phi), zc);
+        glm::vec3 x = head + (r - 0.5f) * dir, xp = x;
+        if (!sdf.collide(x, xp)) continue;
+        ++pushed;
+        EXPECT_GT(colliderDistances(g, x)[0], -0.1f) << "direction " << i;
+    }
+    EXPECT_GT(pushed, 32);
+}
+
+// collision = sdf on the hair self-test's walk: lengths hold like with capsules only.
+TEST(HairSdf, WalkKeepsLengths)
+{
+    const Groom g = test::makeTestGroom(64, 4);
+    RefSolver s;
+    RefSolver::Options o;
+    o.sdf = true;
+    ASSERT_TRUE(s.init(g, 0, o));
+    const Motion walk = [](float t) {
+        return pose(glm::vec3(8 * std::sin(2 * kPi * 1.8f * t), -1.5f * kMeter * t, 4 * std::sin(2 * kPi * 3.6f * t)), 0.3f * std::sin(2 * kPi * 0.9f * t));
+    };
+    float worst = 0;
+    run(s, walk, 0, 2, 60, {}, [&](float) { worst = std::max(worst, maxStretch(s)); });
+    EXPECT_TRUE(allFinite(s));
+    EXPECT_LT(worst, 0.03f);
+}
+

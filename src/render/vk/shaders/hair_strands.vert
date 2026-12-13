@@ -18,25 +18,34 @@ layout(location = 5) out float vCoverage;
 layout(location = 6) flat out uint vStrand;
 layout(location = 7) out vec4 vCurrent;  // motion: this frame / previous frame clip position (unjittered)
 layout(location = 8) out vec4 vPrevious;
+invariant gl_Position; // HairPerf: the main pass tests against the pre-pass depth without writing (VkHair drawMain)
 layout(location = 9) out float vHalfPx;  // soft pass: drawn half width in pixels (the core's + 0.5)
 
 // Soft pass (hair_strands.frag): the drawn strands again, 0.5 px wider each side, blended over the opaque core.
 const float kHairModeSoft = 4.0;
 
-const uint kEnd[6] = uint[](0u, 0u, 1u, 1u, 0u, 1u);
-const float kAcross[6] = float[](-1.0, 1.0, -1.0, -1.0, 1.0, 1.0);
+const float kAcross[2] = float[](-1.0, 1.0);
 
 void main()
 {
     uint pps = uint(hd.counts.x);
     uint segs = pps - 1u;
-    uint quad = uint(gl_VertexIndex) / 6u, corner = uint(gl_VertexIndex) % 6u;
-    uint strand = quad / segs;
-    bool shadow = pc.eye.w == 1.0 || pc.eye.w == 2.0; // modes 1 / 2: the shadow LOD draws every counts.z-th strand
-    uint stride = shadow ? uint(max(hd.counts.z, 1)) : 1u;
-    strand = min(strand * stride, uint(hd.counts.y) - 1u);
-    uint i = quad % segs + kEnd[corner];
+    // HairPerf: one triangle strip per strand, 2 * pps + 2 vertices: (point i, side -1 / +1) pairs, the first and last
+    // vertex repeated so the joins between strands are degenerate (VkHair draw; a third of the list's vertices).
+    uint per = 2u * pps + 2u;
+    uint strand = uint(gl_VertexIndex) / per;
+    uint k = clamp(uint(gl_VertexIndex) % per, 1u, 2u * pps) - 1u;
+    uint corner = k & 1u;
+    uint i = k >> 1u;
     uint v = strand * pps + i;
+    // HairPerf: continuous LOD. VkHair draws a prefix of the strands (follow-major render layout: any prefix is a uniform
+    // subset), fraction pc.viewport.w of hd.counts.y, each strand widened by 1 / fraction (same coverage); the last
+    // tenth of the prefix narrows to nothing as the fraction falls, so strands fade in and out instead of popping.
+    float lodN = float(hd.counts.y), lodC = pc.viewport.w * lodN;
+    float lodBand = max(min(0.1 * lodC, lodN - lodC), 1e-6);
+    float lodFade = clamp((lodC - float(strand)) / lodBand, 0.0, 1.0);
+    // Below 2 % the pixel width below is measured in rounding noise (a near-zero width blew up into streaks): off.
+    float lodWidth = lodFade < 0.02 ? 0.0 : lodFade * lodN / max(lodC - 0.5 * min(0.1 * lodC, lodN - lodC), 1.0);
     vec3 p = renderPos[v].xyz;
     vec3 t = renderTangent[v].xyz;
     float s = float(i) / float(segs);
@@ -52,7 +61,7 @@ void main()
     side = sl > 1e-12 ? side / sl : normalize(cross(t, abs(t.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
 
     // Half width in units, widened to half the minimum pixel width (the dither keeps the real coverage).
-    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s) * hd.shape.z * float(stride); // k times as wide: same coverage
+    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s) * hd.shape.z * lodWidth; // HairPerf: LOD width (same coverage)
     vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
     float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
     float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;

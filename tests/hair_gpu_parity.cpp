@@ -389,16 +389,13 @@ int main()
     float extent = 0;
     for (glm::vec4 p : cpu.positions()) extent = std::max(extent, glm::length(glm::vec3(p) - glm::vec3(cpu.positions()[0])));
 
-    // SDF: skin the box at the frame-end pose, GPU bounds, build, collide the final positions; CPU: RefSdf.
+    // SDF: skin the box at the frame-end pose, GPU bounds, build; CPU: RefSdf.
     begin();
     vkCmdFillBuffer(cmd, b[13].buf, 0, 16, ~0u);
     vkCmdFillBuffer(cmd, b[13].buf, 16, 16, 0u);
     barrier(cmd);
     dispatch(skin, 2, 0, 1, 0, uint32_t(coll.size()));
-    dispatch(sdfPipe, 0, 0, 0, 0, cells);
-    dispatch(sdfPipe, 1, 0, 0, 0, uint32_t(collIdx.size() / 3));
-    dispatch(sdfPipe, 2, 0, 0, 0, cells);
-    dispatch(sdfPipe, 3, 0, 0, 0, verts);
+    dispatch(sdfPipe, 1, 0, 0, 0, cells); // one pass per cell (hair_sdf.comp)
     submit();
     glm::mat4 m = cpu.bones()[cpu.bones().size() / 2]; // this frame's bone 0
     std::vector<glm::vec3> world;
@@ -412,27 +409,87 @@ int main()
         sdfDiff = std::max(sdfDiff, std::abs(gcells[i] - refSdf.cells[i]));
         ++sdfFinite;
     }
-    std::vector<glm::vec4> collided(cpu.positions().begin(), cpu.positions().end());
-    int contacts = 0;
-    for (uint32_t i = 0; i < verts; ++i) {
-        if (cpu.rest()[i].w <= 0) continue;
-        glm::vec3 x(collided[i]), xp(cpu.prevPositions()[i]);
-        if (refSdf.collide(x, xp)) {
-            collided[i] = glm::vec4(x, collided[i].w);
-            ++contacts;
+
+    // collision = sdf in the frame loop, VkHair's order (substeps, then bounds + build + collide at the frame-end pose):
+    // the hair self-test's walk on both sides, RefSolver with Options::sdf (its proxy of the groom's shared colliders).
+    RefSolver cs;
+    RefSolver::Options so;
+    so.sdf = true;
+    if (!cs.init(groom, 0, so)) return 1;
+    std::vector<gpu::HairCollVertex> proxy(cs.sdfMeshVertices().begin(), cs.sdfMeshVertices().end());
+    std::vector<uint32_t> proxyIdx(cs.sdfMeshIndices().begin(), cs.sdfMeshIndices().end());
+    for (int i : {14, 15, 16}) vkDestroyBuffer(g.device, b[i].buf, nullptr), vkFreeMemory(g.device, b[i].mem, nullptr);
+    b[14] = makeBuf(g, proxy.size() * sizeof(gpu::HairCollVertex), ssbo);
+    b[15] = makeBuf(g, proxy.size() * sizeof(glm::vec4), ssbo);
+    b[16] = makeBuf(g, proxyIdx.size() * sizeof(uint32_t), ssbo);
+    upload(b[14], proxy.data(), proxy.size());
+    upload(b[16], proxyIdx.data(), proxyIdx.size());
+    for (uint32_t i = 14; i <= 16; ++i) infos[i] = {b[i].buf, 0, VK_WHOLE_SIZE};
+    vkUpdateDescriptorSets(g.device, 3, writes + 14, 0, nullptr);
+    upload(b[4], cs.positions().data(), verts);
+    upload(b[5], cs.prevPositions().data(), verts);
+    upload(b[17], cs.lastPositions().data(), verts);
+    upload(b[6], cs.states().data(), cs.states().size());
+    const uint32_t sdfCells = uint32_t(so.sdfCells * so.sdfCells * so.sdfCells);
+    float sdfLoopDiff = 0, gpuStretch = 0, cpuStretch = 0;
+    int sdfFrames = 0, contacts = 0;
+    auto stretch = [&](const glm::vec4* p) {
+        float worst = 0;
+        for (uint32_t s = 0; s < guides; ++s)
+            for (uint32_t i = 0; i + 1 < pps; ++i)
+                if (p[s * pps + i + 1].w > 0)
+                    worst = std::max(worst, glm::length(glm::vec3(p[s * pps + i + 1]) - glm::vec3(p[s * pps + i])) / cs.restLength(s, i) - 1.0f);
+        return worst;
+    };
+    for (int f = 0; f <= 120; ++f) {
+        float t = float(f) / 60.0f; // HairTest.cpp selfTest `walk`
+        glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1), glm::vec3(8.0f * std::sin(2 * kPi * 1.8f * t), -474.084f * t, 4.0f * std::sin(2 * kPi * 3.6f * t))),
+                                  0.3f * std::sin(2 * kPi * 0.9f * t), glm::vec3(0, 0, 1));
+        glm::mat4 bones[2] = {m, m};
+        cs.setFrame(bones, {});
+        std::span<const RefSolver::Substep> planned = cs.plan(1.0f / 60.0f);
+        std::vector<RefSolver::Substep> plan(planned.begin(), planned.end());
+        upload(b[1], cs.bones().data(), cs.bones().size());
+        gpu::HairSimUniforms u = cs.uniforms();
+        u.counts1.w = int(proxy.size());
+        u.sdfDims = glm::ivec4(glm::ivec3(so.sdfCells), int(proxyIdx.size() / 3));
+        upload(b[0], &u, 1);
+        begin();
+        for (const RefSolver::Substep& s : plan) {
+            dispatch(skin, 0, s.reset ? 1u : 0u, s.alpha, 0, guides + uint32_t(cs.colliders().size()));
+            dispatch(sim, 0, 0, 0, 0, simGroups);
+            cs.substep(s);
         }
+        if (!plan.empty()) {
+            vkCmdFillBuffer(cmd, b[13].buf, 0, 16, ~0u);
+            vkCmdFillBuffer(cmd, b[13].buf, 16, 16, 0u);
+            barrier(cmd);
+            dispatch(skin, 2, 0, 1, 0, uint32_t(proxy.size()));
+            dispatch(sdfPipe, 1, 0, 0, 0, sdfCells);
+            dispatch(sdfPipe, 3, 0, 0, 0, guides); // one thread per strand
+            std::vector<glm::vec4> before(cs.positions().begin(), cs.positions().end());
+            cs.collideSdf();
+            for (uint32_t i = 0; i < verts; ++i) contacts += before[i] != cs.positions()[i];
+            ++sdfFrames;
+        }
+        cs.finishFrame();
+        submit();
+        const auto* gp = static_cast<const glm::vec4*>(b[4].map);
+        sdfLoopDiff = std::max(sdfLoopDiff, maxDiff(gp, cs.positions()));
+        gpuStretch = std::max(gpuStretch, stretch(gp));
+        cpuStretch = std::max(cpuStretch, stretch(cs.positions().data()));
     }
-    float collideDiff = maxDiff(static_cast<const glm::vec4*>(b[4].map), collided);
 
     std::printf("substeps %d, guides %u x %u points, strand extent %.1f units, capsule contacts (point-frames) %d\n",
                 substeps, guides, pps, extent, capsuleContacts);
     std::printf("max |gpu - cpu| positions over all frames %.6f, prev %.6f, render %.6f (tol %.3f / %.3f), tangents %.6f\n",
                 worstPos, prevDiff, renderDiff, kPosTolerance, kRenderTolerance, tangentDiff);
-    std::printf("SDF %d cells near the mesh: max |gpu - cpu| %.6f (tol %.4f); SDF contacts %d, collided max diff %.6f\n",
-                sdfFinite, sdfDiff, kSdfTolerance, contacts, collideDiff);
+    std::printf("SDF %d cells near the mesh: max |gpu - cpu| %.6f (tol %.4f)\n", sdfFinite, sdfDiff, kSdfTolerance);
+    std::printf("SDF in the frame loop (walk 2 s, %d SDF frames, %zu proxy triangles, %d point-frames moved by it): max |gpu - cpu| %.6f, "
+                "stretch gpu %.4f cpu %.4f\n", sdfFrames, proxyIdx.size() / 3, contacts, sdfLoopDiff, gpuStretch, cpuStretch);
     bool ok = worstPos <= kPosTolerance && prevDiff <= kPosTolerance && renderDiff <= kRenderTolerance &&
-              tangentDiff <= 1e-2f && sdfDiff <= kSdfTolerance && sdfFinite > 0 && contacts > 0 &&
-              collideDiff <= kPosTolerance && capsuleContacts > 0;
+              tangentDiff <= 1e-2f && sdfDiff <= kSdfTolerance && sdfFinite > 0 && capsuleContacts > 0 && contacts > 0 &&
+              sdfLoopDiff <= kPosTolerance && gpuStretch < 0.05f; // contact segments included (selftest: kTolStretchHard)
     std::printf("hair_gpu_parity: %s\n", ok ? "PASS" : "FAIL");
     vkDeviceWaitIdle(g.device);
     for (Buf& x : b) {

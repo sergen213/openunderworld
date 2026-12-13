@@ -391,6 +391,6 @@ by the ears ~6 % wider. The ponytail now hangs down the back (side view), as in 
 - Colour under game lighting: compared in-engine, MARSCHNER_SHADING.md "Calibration in game".
 - Cutscene 030 frame 251 (side view): the front locks fan out in front of the ear and the side of the crown is still
   a little fuller than the cards; the ponytail and its colour match.
-- Yacht deck, face lit from the front (`hair-research/HairLook/shots/s_face_*`): the fringe now sweeps to the temple and
+- Yacht deck, face lit from the front (`hair-research/HairLook/shots/z_face_compare.png`: before, high, high + FSR, original): the fringe now sweeps to the temple and
   leaves the eye clear; the crown still reads lighter and more golden than the cards in direct sun (crown box Y 77 vs
   68) with dark gaps between the swept-back clumps where the cap below, shadowed by the strands, shows through.

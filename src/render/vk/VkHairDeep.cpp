@@ -206,7 +206,7 @@ void HairDeep::applySettings(VkDescriptorSetLayout drawSetLayout) {
         };
         VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; // HairPerf: a strip per strand (hair_strands.vert)
         VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
         vp.viewportCount = vp.scissorCount = 1;
         VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
@@ -378,7 +378,7 @@ void HairDeep::record(VkCommandBuffer cmd, const HairRenderer& hair) {
                  VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     const VkViewport viewport{0, 0, float(n), float(n), 0, 1};
     const VkRect2D area{{0, 0}, {n, n}};
-    const DrawPush push{clip_, glm::vec4(0, 0, 0, kModeShadow), glm::vec4(float(n), float(n), 1.0f, 0.0f)};
+    DrawPush push{clip_, glm::vec4(0, 0, 0, kModeShadow), glm::vec4(float(n), float(n), 1.0f, 1.0f)}; // HairPerf: w = LOD fraction
     auto draws = [&](VkPipeline p, bool layers) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
         vkCmdSetViewport(cmd, 0, 1, &viewport);
@@ -388,7 +388,9 @@ void HairDeep::record(VkCommandBuffer cmd, const HairRenderer& hair) {
         for (const auto& g : groups) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &g.set, 0, nullptr);
             const uint32_t strands = (g.strands + g.shadowStride - 1) / g.shadowStride; // the shadow LOD (hair_strands.vert)
-            vkCmdDraw(cmd, strands * (g.pps - 1) * 6, 1, 0, 0);
+            push.viewport.w = float(strands) / float(g.strands); // HairPerf: the drawn prefix's fraction (width compensated)
+            vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push); // HairPerf
+            vkCmdDraw(cmd, strands * (2 * g.pps + 2), 1, 0, 0); // HairPerf: strip, 2 * pps + 2 vertices per strand
         }
     };
     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};

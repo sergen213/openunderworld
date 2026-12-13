@@ -54,7 +54,9 @@ using hair::gpu::HairSimUniforms;
 
 constexpr uint32_t kSimBindings = 18;          // hair_common.glsl set 0
 constexpr uint32_t kGroup = 64;                // hair compute workgroup (kHairGroupSize)
-constexpr uint32_t kShadowStrands = 4000;       // shadow LOD: about this many strands per group into each shadow tile
+// Continuous LOD (docs/hair/CONTINUOUS_LOD.md): a view draws the fraction of the strands at which each one, widened to
+// keep the coverage, is kLodPixels wide in that view (sun cascade texels for the shadow tiles), at least kLodMin.
+constexpr float kLodPixels = 1.0f, kLodMin = 1.0f / 64.0f;
 constexpr float kMinStrandPixels = 1.0f;       // ribbons are at least this wide; thinner strands keep coverage by dither
 constexpr float kModeColor = 0, kModeShadow = 1, kModeLinear = 2, kModeMotion = 3; // hair_strands.glsl
 constexpr float kModeSoft = 4; // HairLook hook: hair_strands.vert / .frag soft-edge pass
@@ -84,62 +86,6 @@ struct Buffer {
 
 hair::Quality presetQuality(hair::Quality q) { return q == hair::Quality::Adaptive ? hair::Quality::High : q; }
 
-// A closed low-poly capsule (sphere when bone1 is unset and p0 = p1) per groom collider every group collides with, bind
-// space, each end skinned rigidly to its bone: the SDF's collision mesh (docs/hair/SDF_COLLISIONS.md "Lara's collision
-// mesh in the game"). One SDF serves every group, so group-specific colliders (the back for the ponytail) stay capsules.
-void capsuleProxy(const hair::Groom& g, std::vector<HairCollVertex>& verts, std::vector<uint32_t>& idx) {
-    constexpr int kSeg = 12, kRings = 4; // around the axis; latitude rings per hemisphere (pole excluded)
-    constexpr float kPi = 3.14159265358979f;
-    const uint32_t all = g.groups.size() >= 32 ? ~0u : (1u << g.groups.size()) - 1u;
-    for (const hair::Collider& c : g.colliders) {
-        if ((c.groupMask & all) != all) continue;
-        const bool capsule = c.kind == hair::Collider::Kind::Capsule;
-        const glm::vec3 a = c.p0, b = capsule ? c.p1 : c.p0;
-        const uint32_t boneA = uint32_t(std::max(c.bone, 0)), boneB = capsule && c.bone1 >= 0 ? uint32_t(c.bone1) : boneA;
-        glm::vec3 axis = b - a;
-        const float len = glm::length(axis);
-        axis = len > 1e-4f ? axis / len : glm::vec3(0, 0, 1);
-        const glm::vec3 u = glm::normalize(glm::cross(axis, std::abs(axis.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)));
-        const glm::vec3 v = glm::cross(axis, u);
-        const uint32_t base = uint32_t(verts.size());
-        auto vertex = [&](glm::vec3 p, uint32_t bone) {
-            HairCollVertex cv{};
-            cv.pos = glm::vec4(p, 1.0f);
-            cv.bone = glm::uvec4(bone, 0, 0, 0);
-            cv.weight = glm::vec4(1, 0, 0, 0);
-            verts.push_back(cv);
-        };
-        vertex(a - axis * c.radius, boneA); // south pole
-        // rings from the south pole's side of a to the north side of b: latitude -90 < lat <= 0 at a, 0 <= lat < 90 at b
-        for (int side = 0; side < 2; ++side)
-            for (int r = 0; r < kRings; ++r) {
-                const float lat = side == 0 ? -kPi / 2 + kPi / 2 * float(r + 1) / float(kRings) : kPi / 2 * float(r) / float(kRings);
-                const glm::vec3 centre = (side == 0 ? a : b) + axis * (c.radius * std::sin(lat));
-                for (int s = 0; s < kSeg; ++s) {
-                    const float phi = 2 * kPi * float(s) / float(kSeg);
-                    vertex(centre + c.radius * std::cos(lat) * (std::cos(phi) * u + std::sin(phi) * v), side == 0 ? boneA : boneB);
-                }
-            }
-        vertex(b + axis * c.radius, boneB); // north pole
-        const uint32_t rings = 2 * kRings, south = base, north = uint32_t(verts.size()) - 1;
-        auto ring = [&](uint32_t r, int s) { return base + 1 + r * kSeg + uint32_t((s + kSeg) % kSeg); };
-        auto tri = [&](uint32_t i0, uint32_t i1, uint32_t i2) { // outward winding (sign of the SDF)
-            const glm::vec3 p0(verts[i0].pos), p1(verts[i1].pos), p2(verts[i2].pos);
-            const glm::vec3 centroid = (p0 + p1 + p2) / 3.0f;
-            const float t = glm::clamp(glm::dot(centroid - a, axis), 0.0f, len);
-            if (glm::dot(glm::cross(p1 - p0, p2 - p0), centroid - (a + axis * t)) < 0) std::swap(i1, i2);
-            idx.insert(idx.end(), {i0, i1, i2});
-        };
-        for (int s = 0; s < kSeg; ++s) {
-            tri(south, ring(0, s), ring(0, s + 1));
-            for (uint32_t r = 0; r + 1 < rings; ++r) {
-                tri(ring(r, s), ring(r + 1, s), ring(r + 1, s + 1));
-                tri(ring(r, s), ring(r + 1, s + 1), ring(r, s + 1));
-            }
-            tri(north, ring(rings - 1, s + 1), ring(rings - 1, s));
-        }
-    }
-}
 } // namespace
 
 // ---- per-instance resources ----
@@ -152,8 +98,6 @@ struct HairRenderer::Res {
         Buffer rest, infl, pos, prev, last, state, collider, capsules, followOff, tangent, render[kFrames];
         Buffer simUbo[kFrames], drawUbo[kFrames];
         VkDescriptorSet sim[kFrames]{}, draw[kFrames][2]{}; // draw[f][0]: previous = the other frame's render, [1]: own
-        uint32_t drawStrands = 0;
-        uint32_t shadowStride = 1; // shadow LOD: every k-th strand (DrawUniforms counts.z)
     };
     VkDevice device = VK_NULL_HANDLE;
     const hair::Groom* groom = nullptr;
@@ -172,6 +116,11 @@ struct HairRenderer::Res {
     hair::SubstepClock clock;
     std::vector<hair::SubstepClock::Substep> plan;
     std::vector<glm::mat4> lastBones;
+    // Bounding sphere of the drawn strands (bind space, around the root bone; radius = farthest root + its strand length,
+    // so it holds every pose) and its world centre this frame: LOD scale and view culling.
+    glm::vec3 centre{0}, centreWorld{0};
+    float radius = 0, thickness = 0; // thickest strand root (units, before the thickness setting)
+    uint32_t centreBone = 0;
     float lastGameTime = 0;
     bool haveBones = false, fresh = true, sdfOn = false;
     uint64_t renderSerial[kFrames]{};
@@ -314,6 +263,14 @@ void HairRenderer::init(const Device& d, std::string reason) {
         sim_ = compute(kSimSpv, sizeof kSimSpv);
         follow_ = compute(kFollowSpv, sizeof kFollowSpv);
         sdf_ = compute(kSdfSpv, sizeof kSdfSpv);
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(dev_.gpu, &props);
+        tickMs_ = double(props.limits.timestampPeriod) * 1e-6;
+        const VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, kMaxMarks};
+        for (Timer& t : timers_) check(vkCreateQueryPool(dev_.device, &qi, nullptr, &t.pool), "vkCreateQueryPool");
+        auto on = [](const char* name) { const char* v = std::getenv(name); return v && *v && *v != '0'; };
+        profile_ = on("OU_HAIR_PROFILE");
+        report_ = profile_ || on("OU_VK_PRESENT_STATS");
     } catch (const std::exception& e) {
         status_.reason = e.what();
     }
@@ -324,6 +281,9 @@ void HairRenderer::shutdown() {
     live_.clear();
     retired_.clear();
     destroyPipelines();
+    printTimes();
+    for (Timer& t : timers_) vkDestroyQueryPool(dev_.device, std::exchange(t.pool, VK_NULL_HANDLE), nullptr), t.used = 0;
+    profMs_.clear(), drawnStrands_.clear(), timedFrames_ = 0;
     for (VkPipeline* p : {&skin_, &sim_, &follow_, &sdf_}) vkDestroyPipeline(dev_.device, std::exchange(*p, VK_NULL_HANDLE), nullptr);
     vkDestroyPipelineLayout(dev_.device, std::exchange(simLayout_, VK_NULL_HANDLE), nullptr);
     vkDestroyPipelineLayout(dev_.device, std::exchange(drawLayout_, VK_NULL_HANDLE), nullptr);
@@ -363,7 +323,7 @@ void HairRenderer::applySettings(const Targets& t) {
             };
             VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
             VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-            ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; // a strip per strand, degenerate joins (hair_strands.vert)
             VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
             vp.viewportCount = vp.scissorCount = 1;
             VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
@@ -444,15 +404,63 @@ void HairRenderer::retireAll() {
     live_.clear();
 }
 
+// Timestamps: pass 0 simulation, 1 shadow, 2 draws (pre-pass, main, motion) = hair::Status simMs / shadowMs / drawMs.
+void HairRenderer::mark(VkCommandBuffer cmd, const char* label, uint32_t pass) {
+    Timer& t = timers_[frameIndex_];
+    if (!t.pool || t.used >= kMaxMarks) return;
+    t.label[t.used] = label, t.pass[t.used] = uint8_t(pass);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, t.pool, t.used++);
+}
+
+void HairRenderer::readTimes() { // this frame index's last use: its fence was waited (beginFrame's contract)
+    Timer& t = timers_[frameIndex_];
+    const uint32_t n = std::exchange(t.used, 0);
+    if (n < 2) return;
+    uint64_t ts[kMaxMarks];
+    if (vkGetQueryPoolResults(dev_.device, t.pool, 0, n, sizeof(uint64_t) * n, ts, sizeof ts[0], VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) return;
+    float ms[3] = {};
+    for (uint32_t i = 1; i < n; ++i) {
+        if (!t.label[i]) continue;
+        const double d = double(ts[i] - ts[i - 1]) * tickMs_;
+        ms[t.pass[i]] += float(d);
+        if (!report_ || serial_ <= 30) continue; // the report skips the first frames (settle substeps, pipeline warm-up)
+        auto it = std::find_if(profMs_.begin(), profMs_.end(), [&](const auto& p) { return p.first == t.label[i]; });
+        if (it == profMs_.end()) it = profMs_.insert(profMs_.end(), {t.label[i], 0.0});
+        it->second += d;
+    }
+    status_.simMs = ms[0], status_.shadowMs = ms[1], status_.drawMs = ms[2];
+    timedFrames_ += serial_ > 30;
+}
+
+void HairRenderer::printTimes() {
+    if (!report_ || !timedFrames_) return;
+    std::string s;
+    double total = 0;
+    for (const auto& [label, sum] : profMs_) {
+        const double m = sum / double(timedFrames_);
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s%s %.3f", s.empty() ? "" : ", ", label.c_str(), m);
+        s += buf;
+        total += m;
+    }
+    std::fprintf(stderr, "ou: strand hair GPU ms per frame (VkHair, %llu frames): %s; total %.3f\n", (unsigned long long)timedFrames_,
+                 s.c_str(), total);
+    s.clear();
+    for (const auto& [label, sum] : drawnStrands_) s += (s.empty() ? "" : ", ") + label + " " + std::to_string(sum / (serial_ - 30));
+    std::fprintf(stderr, "ou: strand hair strands drawn per frame (all views of a pass): %s\n", s.c_str());
+}
+
 void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
     ++serial_;
     frameIndex_ = frameIndex;
     collect(false);
+    readTimes();
     const bool usable = status_.supported && status_.reason.empty() && color_;
     frame_ = usable ? frame : nullptr;
     active_ = false;
     status_.active = false;
     status_.guides = status_.strands = status_.vertices = 0;
+    if (!frame) status_.simMs = status_.shadowMs = status_.drawMs = 0;
     status_.bytes = 0;
     if (!frame_) { // original hair: no hair work and no hair memory (freed once the frames in flight are done)
         retireAll();
@@ -522,6 +530,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     rg.colliders = uint32_t(pack.colliders().size());
                     rg.localIterations = src.sim.localIterations;
                     rg.material = src.material;
+                    r->thickness = std::max(r->thickness, src.material.thicknessRoot);
                     r->boneCount = std::max(r->boneCount, uint32_t(rg.base.counts1.x));
                     const VkPhysicalDevice gpu = dev_.gpu;
                     const size_t verts = size_t(rg.guides) * rg.pps;
@@ -543,12 +552,36 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     }
                 }
                 if (r->groups.empty()) throw std::runtime_error("hair: no group at this quality");
+                { // bounding sphere of the drawn guides (follow offsets add at most a few units: margin below)
+                    glm::vec3 lo(3e38f), hi(-3e38f);
+                    for (const auto& rg : r->groups) {
+                        const hair::Group& src = g.groups[rg.index];
+                        for (size_t i = 0; i < size_t(rg.guides) * src.pointsPerStrand; ++i)
+                            lo = glm::min(lo, glm::vec3(src.restPositions[i])), hi = glm::max(hi, glm::vec3(src.restPositions[i]));
+                    }
+                    r->centre = 0.5f * (lo + hi);
+                    for (const auto& rg : r->groups) {
+                        const hair::Group& src = g.groups[rg.index];
+                        for (uint32_t s = 0; s < rg.guides; ++s) {
+                            const glm::vec4* p = &src.restPositions[size_t(s) * src.pointsPerStrand];
+                            float len = 0;
+                            for (uint32_t i = 1; i < src.pointsPerStrand; ++i) len += glm::length(glm::vec3(p[i] - p[i - 1]));
+                            r->radius = std::max(r->radius, glm::length(glm::vec3(p[0]) - r->centre) + len);
+                        }
+                    }
+                    r->radius += 8.0f; // follow spread and wetness / wind margins
+                    const hair::Group& g0 = g.groups[r->groups[0].index];
+                    int best = 0; // the first guide's strongest influence: the head
+                    for (int k = 1; k < int(hair::kMaxInfluences); ++k)
+                        if (g0.influenceWeight[k] > g0.influenceWeight[best]) best = k;
+                    r->centreBone = g0.influenceBone[best];
+                }
                 // Shared by the groups: bones (both frames' palettes), the SDF and its collision proxy.
                 for (uint32_t f = 0; f < kFrames; ++f)
                     r->bones[f] = makeBuffer(*r, dev_.gpu, size_t(r->boneCount) * 2 * sizeof(glm::mat4), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
                 std::vector<HairCollVertex> coll;
                 std::vector<uint32_t> collIdx;
-                capsuleProxy(g, coll, collIdx);
+                hair::sdfProxy(g, coll, collIdx);
                 r->collVerts = uint32_t(coll.size()), r->collTris = uint32_t(collIdx.size() / 3);
                 staticBuffer(*r, dev_.gpu, coll.data(), coll.size() * sizeof(HairCollVertex), &r->collRest);
                 staticBuffer(*r, dev_.gpu, collIdx.data(), collIdx.size() * sizeof(uint32_t), &r->collIdx);
@@ -628,6 +661,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             r.lastBones[b] = m;
         }
         r.haveBones = true;
+        r.centreWorld = glm::vec3(bones[nb + std::min(r.centreBone, nb - 1)] * glm::vec4(r.centre, 1.0f));
         // Substeps from the game clock (FrameOptions::time deltas: a pause takes none).
         static_assert(sizeof(float) == 4);
         if (in.reset || r.fresh) r.clock.pendingReset = true;
@@ -648,22 +682,16 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             u.water = glm::vec4(in.waterFlow, in.submersion);
             u.env.x = in.waterSurfaceZ;
             std::memcpy(rg.simUbo[frameIndex].map, &u, sizeof u);
-            rg.drawStrands = std::clamp(uint32_t(std::lround(double(rg.strands) * std::clamp(frame_->lodScale, 0.0f, 1.0f))), 1u, rg.strands);
             DrawUniforms d;
             const hair::Material& m = rg.material;
             d.colorRoot = glm::vec4(m.baseColorSrgb, m.melanin);
             d.colorTip = glm::vec4(m.redness, m.rootDarken, m.tipLighten, m.wetDarken);
             d.shape = glm::vec4(m.thicknessRoot, m.thicknessTip, frame_->thickness, m.roughnessR);
             d.shade = glm::vec4(m.shift, frame_->wetness ? in.wetness : 0.0f, 0, 0);
-            // Shadow LOD: every k-th strand, k times as wide (same coverage), about 4k strands per group into each shadow
-            // tile. [O] high 1920x1080: shadow 2.44 ms with every strand.
-            rg.shadowStride = std::clamp(rg.drawStrands / kShadowStrands, 1u, 16u);
-            d.counts = glm::ivec4(int(rg.pps), int(rg.drawStrands), int(rg.shadowStride), 0);
+            d.counts = glm::ivec4(int(rg.pps), int(rg.strands), 0, 0);
             d.light[0].w = -1.0f; // HairLook hook: generic light until drawMain gets View::light
             std::memcpy(rg.drawUbo[frameIndex].map, &d, sizeof d);
-            status_.guides += rg.guides;
-            status_.strands += rg.drawStrands;
-            status_.vertices += rg.drawStrands * rg.pps;
+            status_.guides += rg.guides; // strands / vertices: the main view's LOD (drawMain)
         }
         status_.bytes += r.bytes;
         active_ = true;
@@ -673,6 +701,11 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
 void HairRenderer::simulate(VkCommandBuffer cmd) {
     if (!active_) return;
     const uint32_t f = frameIndex_;
+    if (timers_[f].pool) vkCmdResetQueryPool(cmd, timers_[f].pool, 0, kMaxMarks);
+    mark(cmd, nullptr, 0);
+    auto stage = [&](const char* label) { // fine marks: OU_HAIR_PROFILE only (each one waits for the work before it)
+        if (profile_) mark(cmd, label, 0);
+    };
     // The previous frames' draws read the render buffers this frame rewrites; their compute wrote what this one reads.
     memoryBarrier(cmd, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
@@ -706,11 +739,14 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
                           VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
             r.fresh = false;
         }
+        stage("sim:barrier+upload");
         for (const hair::SubstepClock::Substep& s : r.plan) {
             for (auto& rg : r.groups) dispatch(rg, skin_, 0, s.reset ? 1u : 0u, s.alpha, 0, rg.guides + rg.colliders);
             computeBarrier(cmd);
+            stage("sim:skin");
             for (auto& rg : r.groups) dispatch(rg, sim_, 0, 0, 0, 0, strandThreads(rg));
             computeBarrier(cmd);
+            stage("sim:solve");
         }
         if (r.sdfOn && !r.plan.empty()) { // SDF of the skinned proxy at the frame-end pose, then each group against it
             vkCmdFillBuffer(cmd, r.sdfBounds.buf, 0, 16, ~0u);
@@ -721,23 +757,23 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
             const uint32_t cells = uint32_t(g0.base.sdfDims.x * g0.base.sdfDims.y * g0.base.sdfDims.z);
             dispatch(g0, skin_, 2, 0, 1, 0, r.collVerts);
             computeBarrier(cmd);
-            dispatch(g0, sdf_, 0, 0, 0, 0, cells);
+            dispatch(g0, sdf_, 1, 0, 0, 0, cells);
             computeBarrier(cmd);
-            dispatch(g0, sdf_, 1, 0, 0, 0, r.collTris);
+            stage("sim:sdf build");
+            for (auto& rg : r.groups) dispatch(rg, sdf_, 3, 0, 0, 0, rg.guides); // one thread per strand
             computeBarrier(cmd);
-            dispatch(g0, sdf_, 2, 0, 0, 0, cells);
-            computeBarrier(cmd);
-            for (auto& rg : r.groups) dispatch(rg, sdf_, 3, 0, 0, 0, rg.guides * rg.pps);
-            computeBarrier(cmd);
+            stage("sim:sdf collide");
         }
         for (auto& rg : r.groups) dispatch(rg, skin_, 1, 0, 1, 0, rg.guides);
         computeBarrier(cmd);
+        stage("sim:render frames");
         const float frac = r.clock.fraction();
         for (auto& rg : r.groups) dispatch(rg, follow_, 0, 0, 0, frac, strandThreads(rg));
     }
     memoryBarrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
                   VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                   VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    mark(cmd, profile_ ? "sim:follow" : "sim", 0);
 }
 
 // HairRt: what vkhair::HairRt / HairDeep build and draw from.
@@ -747,30 +783,62 @@ void HairRenderer::drawGroups(std::vector<DrawGroup>& out) const {
     for (const auto& res : live_) {
         if (!res || res->lastUse != serial_) continue;
         for (const auto& rg : res->groups)
-            out.push_back({rg.draw[frameIndex_][1], rg.render[frameIndex_].buf, rg.pps, rg.drawStrands, rg.shadowStride,
+            // HairPerf: every strand of the follow-major render layout (a prefix is a uniform subset); HairDeep's map
+            // draws every k-th fraction, about 4 k strands per group (hair_strands.vert continuous LOD, push viewport.w).
+            out.push_back({rg.draw[frameIndex_][1], rg.render[frameIndex_].buf, rg.pps, rg.strands, std::clamp(rg.strands / 4096u, 1u, 16u),
                            rg.material.thicknessRoot * frame_->thickness, rg.material.thicknessTip * frame_->thickness,
                            rg.material.baseColorSrgb});
     }
 }
 
 bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat4& viewProj, glm::vec3 eye, float mode,
-                        glm::vec2 size, VkDescriptorSet shadowSet, bool motion) {
+                        glm::vec2 size, VkDescriptorSet shadowSet, bool motion, bool depthWrite) {
     if (!active_ || !pipeline) return false;
     const uint32_t f = frameIndex_;
+    const bool shadow = mode == kModeShadow || mode == kModeLinear;
+    mark(cmd, nullptr, 0);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
-    if (!motion) vkCmdSetDepthWriteEnable(cmd, mode == kModeSoft ? VK_FALSE : VK_TRUE); // HairLook hook: soft pass writes no depth
+    if (!motion) vkCmdSetDepthWriteEnable(cmd, depthWrite ? VK_TRUE : VK_FALSE);
     if (shadowSet) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, drawLayout_, 1, 1, &shadowSet, 0, nullptr);
-    const DrawPush push{viewProj, glm::vec4(eye, mode), glm::vec4(size, kMinStrandPixels, 0)};
-    vkCmdPushConstants(cmd, drawLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+    const glm::vec3 r0(viewProj[0][0], viewProj[1][0], viewProj[2][0]), r1(viewProj[0][1], viewProj[1][1], viewProj[2][1]),
+        r3(viewProj[0][3], viewProj[1][3], viewProj[2][3]);
+    const float w0 = viewProj[3][0], w1 = viewProj[3][1], w3 = viewProj[3][3];
+    const bool mainView = color_ && pipeline == color_;
+    if (mainView) status_.strands = status_.vertices = 0;
+    const char* label = shadow ? "shadow" : motion ? "motion" : pipeline == prepass_ ? "prepass" : pipeline == soft_ ? "soft" : "main"; // HairLook hook: soft
+    uint64_t drawn = 0;
     for (auto& res : live_) {
         if (!res || res->lastUse != serial_) continue;
+        // Culled when the sphere is outside a side plane of the view (near / far: shadow casters in front still cast).
+        const glm::vec3 c = res->centreWorld;
+        const float rad = res->radius, cw = glm::dot(r3, c) + w3;
+        const float cx = glm::dot(r0, c) + w0, cy = glm::dot(r1, c) + w1;
+        auto outside = [&](glm::vec3 n, float d) { return glm::dot(n, c) + d < -rad * glm::length(n); };
+        if (outside(r3 + r0, w3 + w0) || outside(r3 - r0, w3 - w0) || outside(r3 + r1, w3 + w1) || outside(r3 - r1, w3 - w1)) continue;
+        // Pixels per unit at the centre (orthographic: r3 = 0, w = 1); camera inside the sphere: every strand.
+        float fraction = 1;
+        if (cw > 1e-3f && glm::length(c - glm::vec3(eye)) > rad * float(mode != kModeShadow && mode != kModeLinear)) {
+            const float sx = glm::length(r0 - (cx / cw) * r3) / cw * 0.5f * size.x, sy = glm::length(r1 - (cy / cw) * r3) / cw * 0.5f * size.y;
+            fraction = std::clamp(res->thickness * frame_->thickness * std::max(sx, sy) / kLodPixels, kLodMin, 1.0f);
+        }
+        fraction = std::clamp(fraction * std::clamp(frame_->lodScale, 0.0f, 1.0f), kLodMin, 1.0f);
+        const DrawPush push{viewProj, glm::vec4(eye, mode), glm::vec4(size, kMinStrandPixels, fraction)};
+        vkCmdPushConstants(cmd, drawLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
         for (const auto& rg : res->groups) {
             const VkDescriptorSet set = rg.draw[f][motion && res->prevValid ? 0 : 1];
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, drawLayout_, 0, 1, &set, 0, nullptr);
-            const uint32_t strands = mode == kModeShadow || mode == kModeLinear ? (rg.drawStrands + rg.shadowStride - 1) / rg.shadowStride : rg.drawStrands;
-            vkCmdDraw(cmd, strands * (rg.pps - 1) * 6, 1, 0, 0);
+            const uint32_t strands = std::clamp(uint32_t(std::ceil(double(fraction) * rg.strands)), 1u, rg.strands);
+            vkCmdDraw(cmd, strands * (2 * rg.pps + 2), 1, 0, 0);
+            if (mainView) status_.strands += strands, status_.vertices += strands * rg.pps;
+            drawn += strands;
         }
+    }
+    mark(cmd, label, shadow ? 1 : 2);
+    if (report_ && serial_ > 30) {
+        auto it = std::find_if(drawnStrands_.begin(), drawnStrands_.end(), [&](const auto& p) { return p.first == label; });
+        if (it == drawnStrands_.end()) it = drawnStrands_.insert(drawnStrands_.end(), {label, 0});
+        it->second += drawn;
     }
     return true;
 }
@@ -778,11 +846,13 @@ bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat
 bool HairRenderer::drawShadow(VkCommandBuffer cmd, const glm::mat4& lightViewProj, const ShadowTile& tile) {
     if (!active_ || !shadow_ || !frame_ || frame_->shadows == 0) return false;
     vkCmdSetDepthBias(cmd, tile.constantBias, 0.0f, tile.slopeBias); // kept by draw()'s pipeline (dynamic)
-    return draw(cmd, shadow_, lightViewProj, glm::vec3(0), tile.linearDepth ? kModeLinear : kModeShadow, glm::vec2(tile.size), VK_NULL_HANDLE, false);
+    return draw(cmd, shadow_, lightViewProj, glm::vec3(0), tile.linearDepth ? kModeLinear : kModeShadow, glm::vec2(tile.size), VK_NULL_HANDLE, false, true);
 }
 
 bool HairRenderer::drawPrepass(VkCommandBuffer cmd, const View& v) {
-    return draw(cmd, prepass_, v.viewProj, v.eye, kModeColor, v.size, VK_NULL_HANDLE, false);
+    const bool drawn = draw(cmd, prepass_, v.viewProj, v.eye, kModeColor, v.size, VK_NULL_HANDLE, false, true);
+    if (drawn) prepassSerial_ = serial_, prepassViewProj_ = v.viewProj;
+    return drawn;
 }
 
 bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
@@ -793,10 +863,13 @@ bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
                 auto* d = static_cast<DrawUniforms*>(rg.drawUbo[frameIndex_].map); // HairLook hook
                 if (v.light) std::memcpy(d->light, v.light, sizeof d->light); else d->light[0].w = -1.0f; // HairLook hook
             } // HairLook hook
-    const bool drawn = draw(cmd, color_, v.viewProj, v.eye, kModeColor, v.size, v.shadowSet, false);
-    if (drawn && soft_) { // HairLook hook: blended edges / tips over the opaque strands, then depth writes back on
-        draw(cmd, soft_, v.viewProj, v.eye, kModeSoft, v.size, v.shadowSet, false); // HairLook hook
-        vkCmdSetDepthWriteEnable(cmd, VK_TRUE); // HairLook hook
+    // After this view's hair pre-pass the depth is final: no writes, so the discarding shader still gets the early depth
+    // test and only the front fragments are shaded ([O] high 1080p bedroom: main 2.53 ms with writes).
+    const bool prepassed = prepassSerial_ == serial_ && prepassViewProj_ == v.viewProj;
+    const bool drawn = draw(cmd, color_, v.viewProj, v.eye, kModeColor, v.size, v.shadowSet, false, !prepassed);
+    if (drawn && soft_) { // HairLook hook: blended edges / tips over the opaque strands (no depth writes), then the main pass's depth-write state back
+        draw(cmd, soft_, v.viewProj, v.eye, kModeSoft, v.size, v.shadowSet, false, false); // HairLook hook
+        vkCmdSetDepthWriteEnable(cmd, prepassed ? VK_FALSE : VK_TRUE); // HairLook hook
     } // HairLook hook
     status_.active = status_.active || drawn;
     return drawn;
@@ -810,7 +883,7 @@ bool HairRenderer::drawMotion(VkCommandBuffer cmd, const View& v, const glm::mat
                 auto* d = static_cast<DrawUniforms*>(rg.drawUbo[frameIndex_].map);
                 d->current = current, d->previous = previous;
             }
-    return draw(cmd, motion_, v.viewProj, v.eye, kModeMotion, v.size, VK_NULL_HANDLE, true);
+    return draw(cmd, motion_, v.viewProj, v.eye, kModeMotion, v.size, VK_NULL_HANDLE, true, false);
 }
 
 bool HairRenderer::readback(std::vector<glm::vec4>& positions) {
@@ -836,6 +909,8 @@ bool HairRenderer::readback(std::vector<glm::vec4>& positions) {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cmd, &bi);
+    // The frame's hair compute (an earlier submission) must be finished and visible before the copy.
+    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     VkDeviceSize at = 0;
     for (const auto& rg : r.groups) {
         const VkBufferCopy copy{0, at, VkDeviceSize(rg.guides) * rg.pps * 16};
@@ -854,10 +929,6 @@ bool HairRenderer::readback(std::vector<glm::vec4>& positions) {
     const auto* p = static_cast<const glm::vec4*>(staging.map);
     positions.assign(p, p + total / 16);
     return true;
-}
-
-void HairRenderer::setTimes(float simMs, float shadowMs, float drawMs) {
-    status_.simMs = simMs, status_.shadowMs = shadowMs, status_.drawMs = drawMs;
 }
 
 } // namespace ou::render::vkhair

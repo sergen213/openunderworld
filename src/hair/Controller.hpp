@@ -71,6 +71,7 @@ private:
     std::string outfit_;
     int cineConsumed_ = -1, lastCineFrame_ = -1;
     glm::vec3 lastRoot_{0};
+    float smoothedMs_ = 0; // adaptive: hair GPU ms, exponentially smoothed
     std::map<std::string, std::unique_ptr<Groom>> grooms_; // by outfit ("" = the groom file); null = it failed
     std::string groomOutfit_, reason_;
     std::filesystem::path groomFile_;
