@@ -132,6 +132,27 @@ TEST(HairGroom, TfxRoundTrip) {
     EXPECT_THROW(importTfx(tfx, bone, {"root"}), std::runtime_error); // bone names missing from the skeleton
 }
 
+TEST(HairGroom, TfxImportRepairsDegenerateStrands) {
+    // Real exporters write duplicate points and zero-length strands (AMD's Ratboy_mohawk.tfx): respace / drop them.
+    Group g = synthetic(3).groups[1];
+    g.strand(0)[3] = g.strand(0)[2];                                   // duplicate point
+    for (auto& p : g.strand(1)) p = glm::vec4(glm::vec3(g.strand(1)[0]), p.w); // no length at all
+    std::vector<std::string> names = {"root", "neck", "head", "tie"};
+    const Group back = importTfx(exportTfx(g), exportTfxBone(g, names), names);
+    ASSERT_EQ(back.guideCount(), 2u);                                  // the zero-length strand is gone, its bones with it
+    EXPECT_EQ(back.influenceCount[1], g.influenceCount[2]);
+    std::vector<glm::vec3> a, b;
+    for (const auto& p : g.strand(0)) a.emplace_back(p);
+    for (const auto& p : back.strand(0)) b.emplace_back(p);
+    EXPECT_LE(polylineLength(b), polylineLength(a) + 1e-4f);              // respaced along the same polyline
+    EXPECT_GT(polylineLength(b), 0.8f * polylineLength(a));
+    EXPECT_EQ(b.front(), a.front());
+    EXPECT_EQ(b.back(), a.back());
+    Groom wrap;
+    wrap.groups.push_back(back);
+    EXPECT_TRUE(validate(wrap).empty());
+}
+
 TEST(HairGroom, ResamplePreservesLengthAndEnds) {
     std::vector<glm::vec3> arc;
     for (int i = 0; i <= 200; ++i) arc.push_back({30 * std::cos(i * 0.01f), 30 * std::sin(i * 0.01f), float(i) * 0.1f});

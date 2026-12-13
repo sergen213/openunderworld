@@ -3,6 +3,7 @@
 //   ou-hair-groom generate <gameDir> <outDir> [--outfit NAME|all] [--params FILE] [--json]
 //   ou-hair-groom validate <groom> [--bones N]
 //   ou-hair-groom stats <groom>
+//   ou-hair-groom convert <in> <out> [--lod-shuffle SEED]      (.json <-> binary; shuffle = LOD order for authored grooms)
 //   ou-hair-groom export <groom> <out.obj|out.ply> [--preset NAME] [--follow]
 //   ou-hair-groom preview <gameDir> <outfit> <groom> <outDir> [--preset NAME] [--size N]
 //   ou-hair-groom tfx-import <in.tfx> [in.tfxbone] <out> [--scale S] [--y-up] [--bone-names a,b,...] [--group NAME]
@@ -283,6 +284,7 @@ int usage() {
                          "  ou-hair-groom generate <gameDir> <outDir> [--outfit NAME|all] [--params FILE] [--json]\n"
                          "  ou-hair-groom validate <groom> [--bones N]\n"
                          "  ou-hair-groom stats <groom>\n"
+                         "  ou-hair-groom convert <in> <out> [--lod-shuffle SEED]\n"
                          "  ou-hair-groom export <groom> <out.obj|out.ply> [--preset NAME] [--follow]\n"
                          "  ou-hair-groom preview <gameDir> <outfit> <groom> <outDir> [--preset NAME] [--size N]\n"
                          "  ou-hair-groom tfx-import <in.tfx> [in.tfxbone] <out> [--scale S] [--y-up] [--bone-names a,b,..] [--group NAME]\n"
@@ -333,6 +335,14 @@ int main(int argc, char** argv) try {
         return e.empty() ? 0 : 1;
     }
     if (cmd == "stats") { printStats(loadFile(argv[2])); return 0; }
+    if (cmd == "convert" && argc >= 4) {
+        Groom g = loadFile(argv[2]);
+        if (const char* seed = arg(argc, argv, "--lod-shuffle"))
+            for (size_t i = 0; i < g.groups.size(); ++i) shuffleForLod(g.groups[i], std::stoull(seed) + i * 0x1000193ull);
+        saveFile(g, argv[3]);
+        printStats(g);
+        return 0;
+    }
     if (cmd == "export" && argc >= 4) {
         const Groom g = loadFile(argv[2]);
         exportLines(polylines(g, findPreset(g, arg(argc, argv, "--preset")), flag(argc, argv, "--follow")), argv[3]);

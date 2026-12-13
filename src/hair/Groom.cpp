@@ -445,6 +445,26 @@ Group importTfx(std::span<const uint8_t> tfx, std::span<const uint8_t> tfxbone, 
         // TressFX stores inverse mass in w with 0 for the immovable root vertices; keep it, force the root pinned.
         g.restPositions[i] = {q, i % verts == 0 ? 0.0f : (std::isfinite(p.w) && p.w >= 0 ? p.w : 1.0f)};
     }
+    // Exporters emit duplicate points (zero-length segments, e.g. Ratboy_mohawk.tfx strand 185): respace such strands
+    // evenly along their length; strands with no length at all (Ratboy_mohawk.tfx strand 435) are dropped.
+    std::vector<uint8_t> drop(strands, 0);
+    for (uint32_t s = 0; s < strands; ++s) {
+        auto st = g.strand(s);
+        std::vector<glm::vec3> pts;
+        for (const auto& q : st) pts.emplace_back(q);
+        const float L = polylineLength(pts);
+        const float minSeg = std::max(L * 1e-3f, 2e-4f); // validate() rejects segments under 1e-4
+        if (!(L / float(verts - 1) >= minSeg)) { drop[s] = 1; continue; } // no usable length: dropped below
+        bool degenerate = false;
+        for (size_t k = 1; k < pts.size(); ++k) degenerate |= glm::length(pts[k] - pts[k - 1]) < minSeg;
+        if (!degenerate) continue;
+        std::vector<glm::vec3> dedup{pts[0]};
+        for (size_t k = 1; k < pts.size(); ++k)
+            if (glm::length(pts[k] - dedup.back()) >= minSeg) dedup.push_back(pts[k]);
+        if (dedup.size() < 2) dedup.push_back(pts.back());
+        const auto r = resample(dedup, verts);
+        for (uint32_t k = 0; k < verts; ++k) st[k] = {r[k], st[k].w};
+    }
     if (offUV) {
         if (offUV > tfx.size() || (tfx.size() - offUV) / 8 < strands) fail(".tfx strand UVs run past the end of the file");
         g.strandUV.resize(strands);
@@ -454,7 +474,24 @@ Group importTfx(std::span<const uint8_t> tfx, std::span<const uint8_t> tfxbone, 
     g.influenceBone.assign(size_t(strands) * kMaxInfluences, 0);
     g.influenceWeight.assign(size_t(strands) * kMaxInfluences, 0);
     for (uint32_t i = 0; i < strands; ++i) g.influenceWeight[size_t(i) * kMaxInfluences] = 1;
-    if (tfxbone.empty()) return g;
+    auto compact = [&] {
+        uint32_t o = 0;
+        for (uint32_t s = 0; s < strands; ++s) {
+            if (drop[s]) continue;
+            std::copy_n(g.restPositions.begin() + size_t(s) * verts, verts, g.restPositions.begin() + size_t(o) * verts);
+            std::copy_n(g.influenceBone.begin() + size_t(s) * kMaxInfluences, kMaxInfluences, g.influenceBone.begin() + size_t(o) * kMaxInfluences);
+            std::copy_n(g.influenceWeight.begin() + size_t(s) * kMaxInfluences, kMaxInfluences, g.influenceWeight.begin() + size_t(o) * kMaxInfluences);
+            g.influenceCount[o] = g.influenceCount[s];
+            if (!g.strandUV.empty()) g.strandUV[o] = g.strandUV[s];
+            ++o;
+        }
+        if (!o) fail(".tfx has no strand with a length");
+        g.restPositions.resize(size_t(o) * verts), g.influenceBone.resize(size_t(o) * kMaxInfluences);
+        g.influenceWeight.resize(size_t(o) * kMaxInfluences), g.influenceCount.resize(o);
+        if (!g.strandUV.empty()) g.strandUV.resize(o);
+        return g;
+    };
+    if (tfxbone.empty()) return compact();
 
     size_t at = 0;
     const int32_t nb = rd<int32_t>(tfxbone, at); at += 4;
@@ -490,7 +527,7 @@ Group importTfx(std::span<const uint8_t> tfx, std::span<const uint8_t> tfxbone, 
         for (int j = 0; j < n; ++j) g.influenceWeight[size_t(s) * kMaxInfluences + j] /= sum;
         g.influenceCount[size_t(s)] = n;
     }
-    return g;
+    return compact();
 }
 
 std::vector<uint8_t> exportTfx(const Group& g) {
