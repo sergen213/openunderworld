@@ -88,6 +88,7 @@ struct Options {
     bool selfTestTrace = false;
     // --self-test-hair / --benchmark-hair REPORT.json (app/game/HairTest.hpp); --hair-groom FILE.json (dev: a groom file)
     std::filesystem::path hairSelfTest, hairBenchmark, hairGroom;
+    bool hairStrictBudget = false; // --hair-strict-budget: the hair self-test fails (not warns) over the preset GPU budget
     // --chart-shadow / --chart-trace FILE: Lara's state chart runs beside the controller, logging where its clip
     // differs from hers / writing the per-tick TSV (docs/re/PLAYER_CHART.md "Shadow mode").
     bool chartShadow = false;
@@ -136,7 +137,7 @@ void usage() {
                  "               [--record-input FILE] [--replay-input FILE] (keyboard / mouse / gamepad events per tick)\n"
                  "               [--self-test FILE.json [--self-test-report OUT.json] [--self-test-trace]] (a gameplay scenario, docs/SELFTEST.md;\n"
                  "                exit 0: every step passed, 1: a step failed, 2: malformed scenario)\n"
-                 "               [--self-test-hair REPORT.json | --benchmark-hair REPORT.json] [--hair-groom FILE.json] (strand hair, docs/RENDERING.md \"Strand hair\")\n"
+                 "               [--self-test-hair REPORT.json [--hair-strict-budget] | --benchmark-hair REPORT.json] [--hair-groom FILE.json] (strand hair, docs/hair/TEST_RESULTS.md)\n"
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
                  "               [--camera-rule assisted|original] (a camera a wall holds close in front of Lara turns back behind her by\n"
@@ -218,6 +219,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         if (a == "--self-test-trace") { o.selfTestTrace = true; continue; }
         if (a == "--chart-shadow") { o.chartShadow = true; continue; }
         if (a == "--cine-inspect") { o.cineInspect = true; continue; }
+        if (a == "--hair-strict-budget") { o.hairStrictBudget = true; continue; }
         if (a == "--help" || a == "-h") return false;
         if (i + 1 >= argc) { std::fprintf(stderr, "missing value for %s\n", a.c_str()); return false; }
         const char* v = argv[++i];
@@ -2547,8 +2549,11 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) { usage(); return 2; }
     if (!opt.hairSelfTest.empty() || !opt.hairBenchmark.empty()) { // strand hair checks / timings (docs/hair/ENGINE_ARCHITECTURE.md §2.9)
         const bool bench = opt.hairSelfTest.empty();
-        return ou::app::hairtest::run({bench ? ou::app::hairtest::Kind::Benchmark : ou::app::hairtest::Kind::SelfTest,
-                                       bench ? opt.hairBenchmark : opt.hairSelfTest, opt.level, opt.renderer, opt.hairGroom, opt.gfx});
+        return ou::app::hairtest::run({.kind = bench ? ou::app::hairtest::Kind::Benchmark : ou::app::hairtest::Kind::SelfTest,
+                                       .report = bench ? opt.hairBenchmark : opt.hairSelfTest, .gameDir = opt.gameDir,
+                                       .specMask = ou::locale::specMask(*ou::locale::parseLanguage(opt.game.language)),
+                                       .level = opt.level, .renderer = opt.renderer, .groom = opt.hairGroom, .gfx = opt.gfx,
+                                       .width = opt.width, .height = opt.height, .frames = opt.frames, .strictBudget = opt.hairStrictBudget});
     }
     // shortcut: the groom file is read once the Groom slice provides hair::Groom loading; until then the built-in rule applies.
     if (!opt.hairGroom.empty()) std::fprintf(stderr, "ou-game: --hair-groom %s: groom files are not read yet\n", opt.hairGroom.string().c_str());
