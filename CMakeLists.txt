@@ -338,6 +338,40 @@ if(OU_BUILD_TESTS)
   gtest_discover_tests(ou_shader_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 1200) # every-shader sweep: ~570 s under ASan
 endif()
 
+# ---- strand hair simulation (docs/hair/GPU_SIMULATION.md): compute shaders (glslc) + the CPU reference solver ----
+set(OU_VK_HAIR_SPV)
+set(OU_HAIR_COMMON_GLSL ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_common.glsl)
+foreach(s hair_skin.comp hair_sim.comp hair_follow.comp hair_sdf.comp)
+  set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/${s})
+  add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
+                     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
+                     DEPENDS ${src} ${OU_HAIR_COMMON_GLSL} VERBATIM)
+  list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/${s}.inc)
+endforeach()
+add_custom_target(ou_vk_hair_spv ALL DEPENDS ${OU_VK_HAIR_SPV})
+if(NOT TARGET ou_hair)
+  add_library(ou_hair STATIC)
+  target_include_directories(ou_hair PUBLIC src)
+  target_link_libraries(ou_hair PUBLIC glm::glm)
+endif()
+target_sources(ou_hair PRIVATE src/hair/RefSolver.cpp)
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/hair/Groom.hpp)
+  target_include_directories(ou_hair PRIVATE tests) # shortcut: tests/hair_groom_fixture.hpp until the Groom slice lands
+endif()
+if(OU_BUILD_TESTS)
+  add_executable(ou_hair_solver_tests tests/test_hair_solver.cpp)
+  target_include_directories(ou_hair_solver_tests PRIVATE tests)
+  target_link_libraries(ou_hair_solver_tests PRIVATE ou_hair GTest::gtest_main)
+  gtest_discover_tests(ou_hair_solver_tests)
+  # hair_sim.comp vs RefSolver on the GPU (compute only, no window); exits 77 without a Vulkan 1.3 device.
+  add_executable(ou_hair_gpu_parity tests/hair_gpu_parity.cpp ${OU_VK_HAIR_SPV})
+  target_include_directories(ou_hair_gpu_parity PRIVATE tests ${OU_VK_SPV_DIR})
+  target_link_libraries(ou_hair_gpu_parity PRIVATE ou_hair Vulkan::Vulkan)
+  target_compile_options(ou_hair_gpu_parity PRIVATE -Wno-missing-field-initializers)
+  add_test(NAME hair_gpu_parity COMMAND ou_hair_gpu_parity)
+  set_tests_properties(hair_gpu_parity PROPERTIES SKIP_RETURN_CODE 77 LABELS hair ENVIRONMENT "${OU_VK_TEST_ENV}")
+endif()
+
 # ---- ou_anim: skeletons, animation clips, pose sampling, CPU skinning (docs/formats/ANIMATION.md) ----
 add_library(ou_anim STATIC src/anim/Anim.cpp src/anim/Blend.cpp src/anim/Hair.cpp src/anim/Ik.cpp)
 target_include_directories(ou_anim PUBLIC src)

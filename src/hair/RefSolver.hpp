@@ -1,0 +1,108 @@
+// CPU reference of the GPU strand hair solver (hair_skin.comp, hair_sim.comp, hair_follow.comp, hair_sdf.comp).
+// The math is the GPU's own text: RefSolver.cpp includes render/vk/shaders/hair_common.glsl. Unit tests and the hair
+// self-test compare against it; the game never runs it. docs/hair/GPU_SIMULATION.md describes the step.
+#pragma once
+#include <cstdint>
+#include <span>
+#include <vector>
+#include <glm/glm.hpp>
+
+namespace ou::hair {
+struct Groom;
+
+namespace gpu {
+using namespace glm;
+using uint = unsigned;
+#define OU_HAIR_TYPES_ONLY
+#include "render/vk/shaders/hair_common.glsl"
+#undef OU_HAIR_TYPES_ONLY
+} // namespace gpu
+
+struct SimEnv {                       // world units, units/s
+    glm::vec3 wind{0}, waterFlow{0};
+    float wetness = 0, submersion = 0;
+    float waterSurfaceZ = -1e30f;     // <= -1e29: unknown (submersion alone decides)
+};
+
+class RefSolver {
+public:
+    struct Options {
+        int simRate = 120;            // Hz (60, 120, 240)
+        float airDrag = 1.5f;         // 1/s toward the wind
+        float maxSpeed = 4740.0f;     // units/s (15 m/s) velocity clamp
+        float teleportDistance = 600.0f;
+        float maxStretch = 0.02f;     // strain limit (fraction of rest length); >= 1e3 disables it
+        int settleSteps = 30;         // substeps after a reset with the root held at the frame-end pose
+        uint32_t follow = ~0u;        // active follow strands per guide (clamped to the groom's)
+    };
+    struct Substep { float alpha; bool reset; };
+
+    // Simulates groom.groups[group]. False when the group is unusable (pointsPerStrand not a power of two in 2..64,
+    // sizes inconsistent).
+    bool init(const Groom& groom, uint32_t group, const Options& options);
+    void reset() { pendingReset_ = true; }   // next frame re-poses to the skinned bind shape and settles
+
+    // One render frame: frameDt seconds since the last frame, `bones` = this frame's world-space skin palette
+    // (toWorld * anim::skinPalette). Runs the substeps planned by plan() and the render-frame update.
+    void step(float frameDt, std::span<const glm::mat4> bones, const SimEnv& env);
+
+    // The pieces of step(), for the GPU parity harness (same order): setFrame, plan, substep per entry, finishFrame.
+    void setFrame(std::span<const glm::mat4> bones, const SimEnv& env);
+    std::span<const Substep> plan(float frameDt);
+    void substep(const Substep& s);
+    void finishFrame();
+
+    std::span<const glm::vec4> positions() const { return pos_; }      // simulated guides, last substep (w inv mass)
+    std::span<const glm::vec4> prevPositions() const { return prev_; } // Verlet history
+    std::span<const glm::vec4> lastPositions() const { return last_; } // positions at the start of the last substep
+    std::vector<glm::vec4> renderPositions(std::vector<glm::vec4>* tangents = nullptr) const; // hair_follow layout
+    float renderFraction() const { return frac_; }
+    float restLength(uint32_t strand, uint32_t i) const;                // bind length of segment (i, i+1)
+
+    // GPU-facing data (uploaded as-is by VkHair and the parity harness).
+    const gpu::HairSimUniforms& uniforms() const { return u_; }
+    std::span<const glm::vec4> rest() const { return rest_; }
+    std::span<const gpu::HairInfluence> influences() const { return infl_; }
+    std::span<const gpu::HairStrandState> states() const { return state_; }
+    std::span<const gpu::HairCollider> colliders() const { return colliders_; }
+    std::span<const gpu::HairCapsule> capsules() const { return capsules_; }
+    std::span<const glm::vec4> followOffsets() const { return follow_; }
+    std::span<const glm::mat4> bones() const { return bones_; }         // previous frame then this frame
+    uint32_t guides() const { return guides_; }
+    uint32_t pointsPerStrand() const { return pps_; }
+
+private:
+    void skinSubstep(float alpha, bool reset);
+    void boneAt(uint32_t b, float alpha, glm::vec4& q, glm::vec3& t) const;
+    void rootFrame(uint32_t s, float alpha, glm::vec4& q, glm::vec3& t) const;
+
+    Options opt_{};
+    uint32_t guides_ = 0, pps_ = 0, boneCount_ = 0;
+    gpu::HairSimUniforms u_{};
+    std::vector<glm::vec4> rest_, pos_, prev_, last_, follow_;
+    std::vector<gpu::HairInfluence> infl_;
+    std::vector<gpu::HairStrandState> state_;
+    std::vector<gpu::HairCollider> colliders_;
+    std::vector<gpu::HairCapsule> capsules_;
+    std::vector<glm::mat4> bones_;
+    std::vector<Substep> plan_;
+    float acc_ = 0, frac_ = 0;
+    bool pendingReset_ = true, haveFrame_ = false;
+};
+
+// CPU reference of hair_skin.comp mode 2 + hair_sdf.comp: SDF of a closed triangle mesh (already skinned, world space)
+// inside its own padded bounds, and the hair collision against it.
+struct RefSdf {
+    glm::ivec3 dims{48, 48, 48};
+    float padding = 4, margin = 1, friction = 0.3f;
+    int band = 2;                         // cells beyond one around each triangle (TressFX: 1); deeper is "no data"
+    glm::vec3 origin{0};
+    float cellSize = 1;
+    std::vector<float> cells;
+
+    void build(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices);
+    float distance(glm::vec3 p) const;    // trilinear; kHairSdfInitial outside the grid
+    // Pushes x (and its previous position xp) out to the margin; false when not in contact or outside the grid.
+    bool collide(glm::vec3& x, glm::vec3& xp) const;
+};
+} // namespace ou::hair
