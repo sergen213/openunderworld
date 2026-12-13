@@ -14,6 +14,8 @@
 #include "render/vk/AntiLag.hpp"
 #include "render/vk/VkFsr.hpp"
 #include "render/vk/VkHair.hpp"
+#include "render/vk/VkHairDeep.hpp"
+#include "render/vk/VkHairRt.hpp"
 
 #include <algorithm>
 #include <array>
@@ -646,6 +648,10 @@ public:
             createPipelines();
             createStaticResources();
             hair_.init({gpu_, device_, pipelineCache_, rtStatus_.supported, queue_, queueFamily_}, hairReason_);
+            // HairRt: deep hair shadow (placeholder maps in every shadow set) and the hair BLAS.
+            hairDeep_.init(gpu_, device_, pipelineCache_, queue_, queueFamily_, shadowFormat_);
+            for (uint32_t i = 0; i < kFramesInFlight; ++i) writeHairDeepSet(i);
+            if (rtStatus_.supported) hairRt_.init(gpu_, device_, pipelineCache_);
             return true;
         } catch (const std::exception& e) {
             error = e.what();
@@ -916,6 +922,10 @@ public:
         }
         retire(false);
         hair_.beginFrame(options.hair, frameIndex_); // nullptr (original hair): every hair_ call below records nothing
+        // HairRt: this frame's deep hair shadow fit and its shadow set bindings (before anything binds the set).
+        hairDeep_.beginFrame(options.hair, hair_.active(), frameIndex_, sunToward(environment_), options.shadows || options.rt != RayTracing::Off,
+                             rtPipelines_ && options.rt != RayTracing::Off);
+        writeHairDeepSet(frameIndex_);
         {
             std::vector<std::string> ignored; // the upload listing them reports them
             pumpParts(kPartBytesPerFrame, ignored);
@@ -952,9 +962,24 @@ public:
         if (hair_.active()) { // strand hair simulation on this frame's pose, before the TLAS update reads its BLAS
             hairMark(cmd, vkhair::HairRenderer::kSim, 0);
             hair_.simulate(cmd);
-            if (rtPipelines_ && tlas_ && hair_.refitBlas(cmd)) tlasDirty_ = true;
             hairMark(cmd, vkhair::HairRenderer::kSim, 1);
         }
+        // HairRt: the hair BLAS from this frame's strands (RT on, hair_rt), its geometry records and TLAS instance.
+        if (rtPipelines_ && tlas_ && options.rt != RayTracing::Off && hair_.active()) {
+            if (hairRt_.build(cmd, hair_, options.hair, frameIndex_)) tlasDirty_ = true;
+        } else {
+            hairRt_.deactivate();
+        }
+        if (hairRt_.active() && (hairRt_.takeRecordChange() || !hairRtRecords_)) {
+            const auto& recs = hairRt_.records();
+            asBarrier(cmd, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                      VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdUpdateBuffer(cmd, geometryBuffer_.buffer, VkDeviceSize(hairRtBase_) * sizeof(RtGeometry), recs.size() * sizeof(RtGeometry), recs.data());
+            asBarrier(cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+            hairRtRecords_ = true;
+        }
+        if (tlas_ && hairRt_.takeInstanceChange()) writeInstances(cmd);
         gpuMark(cmd, 1);
         // FSR: sub-pixel jitter on every scene projection (camera.jitter); `eye` keeps the unjittered one for motion.
         Camera camera = eye;
@@ -1104,6 +1129,10 @@ public:
         rtLights.w = rtDebug;
         std::memcpy(shadowUbo_[frameIndex_].mapped + offsetof(SunShadowBlock, lights), &rtLights, sizeof rtLights);
         if (shadowMap) recordShadowPass(cmd, sun, zRemap);
+        // HairRt: the deep hair shadow replaces the strands in the sun cascades (timed as their shadow pass).
+        if (hairDeep_.active()) hairMark(cmd, vkhair::HairRenderer::kShadow, 0);
+        hairDeep_.record(cmd, hair_);
+        if (hairDeep_.active()) hairMark(cmd, vkhair::HairRenderer::kShadow, 1);
         if (snowOn) recordSnow(cmd, snowMap, *options.snow, zRemap);
         // Original preset: tru.exe's own sun shadows for the translated programs (they read lit otherwise).
         original::Pssm pssm;
@@ -2218,6 +2247,8 @@ public:
                 vkDestroyDescriptorSetLayout(device_, std::exchange(*l, VK_NULL_HANDLE), nullptr);
             vkDestroyDescriptorPool(device_, staticPool_, nullptr);
             destroyScenePipelines();
+            hairDeep_.shutdown(); // HairRt
+            hairRt_.shutdown();
             hair_.shutdown();
             destroyFsr();
             for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_,
@@ -2621,6 +2652,7 @@ private:
         destroyOriginalPipelines(); // recreated on demand at the new sample count / format
         createScenePipelines();
         hair_.applySettings({samples_, sceneFormat_, depthFormat_, kPrepassNormalFormat, prepassPipelines_, shadowFormat_, shadowSetLayout_});
+        hairDeep_.applySettings(hair_.drawSetLayout()); // HairRt
         swapchainDirty_ = true; // targets follow the new sample count / format
     }
 
@@ -2637,6 +2669,7 @@ private:
         for (VkPipeline& p : fxPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
         for (VkPipeline& p : skyPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
         hair_.destroyPipelines();
+        hairDeep_.destroyPipelines(); // HairRt
     }
 
     // Sun shadow atlas, one tile per cascade: opaque and alpha-blended submeshes (the latter alpha-tested at 50 %),
@@ -2689,7 +2722,7 @@ private:
                 }
             }
         }
-        if (hair_.active()) { // strand hair casters, one draw per cascade tile (timed on their own)
+        if (hair_.active() && !hairDeep_.active()) { // strand hair casters, one draw per cascade tile (timed on their own); HairRt: not with the deep shadow
             hairMark(cmd, vkhair::HairRenderer::kShadow, 0);
             for (int c = 0; c < kShadowCascades; ++c) {
                 const VkViewport viewport{float(c * kShadowMapSize), 0, float(kShadowMapSize), float(kShadowMapSize), 0, 1};
@@ -4075,7 +4108,8 @@ private:
         constexpr VkShaderStageFlags fcs = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT; // + rt_indirect.comp
         // Binding 4: the screen-space AO map (sun.glsl ouAoMap; createCortaoTargets), always written.
         // Binding 5 / 6: the Enhanced snow layer's top-down depth and mask (sun.glsl ouSnowApply; createSnow), always written.
-        const VkDescriptorSetLayoutBinding sb[11] = {
+        // HairRt: 11 - 13 the deep hair shadow (sun.glsl ouHairDeepT; vkhair::HairDeep, writeHairDeepSet), always written.
+        const VkDescriptorSetLayoutBinding sb[14] = {
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, fcs, nullptr},
             {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
@@ -4088,8 +4122,11 @@ private:
             {8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
             {10, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {11, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {12, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, fcs, nullptr},
+            {13, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, fcs, nullptr},
         };
-        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 11, sb};
+        VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 14, sb};
         VK_CHECK(vkCreateDescriptorSetLayout(device_, &sl, nullptr, &shadowSetLayout_));
         if (rtStatus_.supported) {
             constexpr VkShaderStageFlags fs = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT; // + rt_indirect.comp
@@ -4918,8 +4955,8 @@ private:
         // post, white, font, the three UI images, the screen overlays' frame copy, the under-water composite's 1 + kUwBloomLevels
         // images + the per-frame sun shadow sets (atlas + OuShadow UBO + the RT AO / GI map and geometry).
         constexpr uint32_t kUwSets = 1 + kUwBloomLevels;
-        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 10 * kFramesInFlight},
-                                            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFramesInFlight}};
+        const VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 + kUwSets + 12 * kFramesInFlight},
+                                            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * kFramesInFlight}}; // HairRt: + bindings 11 - 13
         VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 7 + kUwSets + kFramesInFlight, 2, ps};
         VK_CHECK(vkCreateDescriptorPool(device_, &pci, nullptr, &staticPool_));
 
@@ -6129,12 +6166,16 @@ private:
         rtStatus_.blas = uint32_t(meshInstances + rtGroups_.size());
         rtStatus_.blasBuilds += uint32_t(pending.size());
         rtStatus_.geometries = uint32_t(records.size());
+        // HairRt: the hair BLAS's geometry records (written per frame, vkhair::HairRt) and its instance's slot.
+        hairRtBase_ = uint32_t(records.size());
+        records.resize(records.size() + vkhair::HairRt::kMaxRecords);
+        hairRtRecords_ = false;
         const std::vector<VkAccelerationStructureInstanceKHR> instances = tlasInstances();
         rtStatus_.instances = tlasInstanceCount_ = uint32_t(instances.size());
 
         // Instance + record buffers (a 0-instance TLAS is valid and keeps set 2 complete). Sized and the TLAS built for
         // every instance there can be (all meshes evicted): evictStatic rewrites the list and rebuilds the TLAS in place.
-        tlasInstanceCapacity_ = uint32_t(meshInstances + rtGroups_.size());
+        tlasInstanceCapacity_ = uint32_t(meshInstances + rtGroups_.size()) + 1; // HairRt: + the hair instance
         instanceBuffer_ = createBuffer(gen_->memory, std::max<size_t>(1, tlasInstanceCapacity_) * sizeof(VkAccelerationStructureInstanceKHR),
                                        asInput, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         geometryBuffer_ = createBuffer(gen_->memory, std::max<size_t>(1, records.size()) * sizeof(RtGeometry),
@@ -6280,7 +6321,26 @@ private:
                     out.push_back(b.instance);
                     if (m.rtLodHidden) out.back().mask = 0;
                 }
+        if (VkAccelerationStructureInstanceKHR h; hairRt_.instance(h, hairRtBase_)) out.push_back(h); // HairRt: the strand hair
         return out;
+    }
+
+    // HairRt: shadow set `i`'s deep hair shadow bindings (sun.glsl ouHairDeep*), when its maps changed. After the frame's
+    // fence, before the frame binds the set.
+    void writeHairDeepSet(uint32_t i) {
+        if (hairDeepSerial_[i] == hairDeep_.mapSerial()) return;
+        hairDeepSerial_[i] = hairDeep_.mapSerial();
+        const VkDescriptorImageInfo images[2] = {hairDeep_.layersInfo(), hairDeep_.frontInfo()};
+        const VkDescriptorBufferInfo block = hairDeep_.blockInfo(i);
+        VkWriteDescriptorSet w[3];
+        for (uint32_t b = 0; b < 3; ++b) {
+            w[b] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w[b].dstSet = shadowSets_[i], w[b].dstBinding = 11 + b, w[b].descriptorCount = 1;
+            w[b].descriptorType = b < 2 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            if (b < 2) w[b].pImageInfo = &images[b];
+            else w[b].pBufferInfo = &block;
+        }
+        vkUpdateDescriptorSets(device_, 3, w, 0, nullptr);
     }
 
     // The instance list into instanceBuffer_ (earlier frames' TLAS builds read the old one), then a TLAS rebuild.
@@ -7194,6 +7254,15 @@ private:
     vkhair::HairRenderer hair_;
     static_assert(vkhair::HairRenderer::kFrames == kFramesInFlight);
     std::string hairReason_; // vkhair::probe: why it cannot run here
+    // HairRt: strand hair in the RT (hair BLAS, mask 16; docs/hair/RAY_TRACING.md) and its deep opacity shadow
+    // (docs/hair/DEEP_SHADOWS.md): records at hairRtBase_ (written once per buildRayTracing), deep maps per shadow set.
+    vkhair::HairRt hairRt_;
+    vkhair::HairDeep hairDeep_;
+    static_assert(vkhair::HairRt::kFrames == kFramesInFlight && vkhair::HairDeep::kFrames == kFramesInFlight);
+    static_assert(sizeof(vkhair::HairRtRecord) == sizeof(RtGeometry));
+    uint32_t hairRtBase_ = 0;
+    bool hairRtRecords_ = false;
+    uint64_t hairDeepSerial_[kFramesInFlight]{}; // HairDeep::mapSerial written into each shadow set (0 = none yet)
     bool fsrRequested_ = false, fsrFrameGen_ = false, fsrHistory_ = false;
     int fsrQuality_ = 1;
     // AMD Anti-Lag (docs/RENDERING.md "Anti-Lag"): null = no VK_AMD_anti_lag on this device.

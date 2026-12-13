@@ -76,8 +76,14 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer OuW
 const uint kOuVertexWords = 18u; // scene::Vertex: position 0-2, normal 3-5, uv 6-7, RGBA8 colour 8, original-shader inputs 9-17
 // Instance masks (VkRenderer::buildRayTracing): 1 solid (reflection rays: not water, not shadow-only), 2 water (water never
 // reflects itself), 4 shadow casters (shadow rays; SubMesh::castsShadow), 8 detail casters (render::detailCasterIndices:
-// small props tru.exe left out of its shadow pass; sun and local-light shadow rays, kOuMaskSun).
+// small props tru.exe left out of its shadow pass; sun and local-light shadow rays, kOuMaskSun), 16 strand hair
+// (HairRt: vkhair::HairRt's procedural segment BLAS; local-light rays take its transmittance, reflection rays see it as a
+// surface; docs/hair/RAY_TRACING.md).
+const uint kOuMaskHair = 16u;
 const uint kOuMaskSolid = 1u, kOuMaskShadow = 4u, kOuMaskSun = 12u;
+// HairRt: local-light shadow rays also see the strand hair tubes (kOuMaskHair). Sun rays do not: the deep opacity map
+// (ouHairDeepT) carries the hair in the sun's shadow on both paths, 8x cheaper than tracing it at 4K (RAY_TRACING.md).
+const uint kOuMaskLight = kOuMaskSun | kOuMaskHair;
 const float kOuSunTan = 0.012;   // sun disc half-angle (tan) of the soft-shadow cone; the real sun is 0.0047
 const float kOuTMax = 1.0e6;
 
@@ -107,6 +113,42 @@ vec4 ouColorAt(OuWords vb, OuTri t, vec3 b) {
     return unpackUnorm4x8(vb.w[t.v0 + 8u]) * b.x + unpackUnorm4x8(vb.w[t.v1 + 8u]) * b.y + unpackUnorm4x8(vb.w[t.v2 + 8u]) * b.z;
 }
 
+// HairRt: strand hair candidates (AABB geometry of the kOuMaskHair instance; docs/hair/RAY_TRACING.md). Its records:
+// vertices = vec4 (world xyz, radius) per point of the traced strand subset, firstIndex = points per strand, pad = sRGB
+// albedo (RGBA8); primitive = strand * (points - 1) + segment. Each traced tube stands for `stride` drawn strands (its
+// radius is that many strands wide), and a ray through it loses kOuHairRtOpacity of its light, as one counted strand
+// layer of the deep shadow map (1 - 0.4^0.15: VkHairDeep.cpp kStrandOpacity, kDensity).
+const float kOuHairRtOpacity = 0.128;
+float ouHairT = 1.0;          // transmittance of the hair along the last ray (ouResolveCandidates)
+float ouHairTMax = kOuTMax;   // that ray's tMax (ray queries have no getter)
+bool ouHairSurface = false;   // reflection rays: the core of a tube is a surface (closest hit), not a transmittance
+void ouHairSegment(OuGeom g, uint prim, out vec4 a, out vec4 b) {
+    uint v = (prim + prim / (g.firstIndex - 1u)) * 4u;
+    OuWords pb = OuWords(g.vertices);
+    a = vec4(uintBitsToFloat(pb.w[v]), uintBitsToFloat(pb.w[v + 1u]), uintBitsToFloat(pb.w[v + 2u]), uintBitsToFloat(pb.w[v + 3u]));
+    b = vec4(uintBitsToFloat(pb.w[v + 4u]), uintBitsToFloat(pb.w[v + 5u]), uintBitsToFloat(pb.w[v + 6u]), uintBitsToFloat(pb.w[v + 7u]));
+}
+void ouHairCandidate(rayQueryEXT rq) {
+    OuGeom g = ouGeoms[uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false))];
+    vec4 a, b;
+    ouHairSegment(g, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), a, b);
+    vec3 o = rayQueryGetIntersectionObjectRayOriginEXT(rq, false), d = rayQueryGetIntersectionObjectRayDirectionEXT(rq, false);
+    // Closest approach of the ray o + t d and the segment a + s e.
+    vec3 e = b.xyz - a.xyz, r = o - a.xyz;
+    float dd = dot(d, d), de = dot(d, e), ee = dot(e, e), denom = dd * ee - de * de;
+    float s = denom > 1e-12 ? clamp((dd * dot(e, r) - de * dot(d, r)) / denom, 0.0, 1.0) : 0.0;
+    float t = (s * de - dot(d, r)) / dd;
+    float rad = mix(a.w, b.w, s);
+    vec3 m = r + t * d - s * e;
+    float tEnd = rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT ? rayQueryGetIntersectionTEXT(rq, true) : ouHairTMax;
+    if (t < rayQueryGetRayTMinEXT(rq) || t > tEnd || dot(m, m) >= rad * rad) return;
+    if (ouHairSurface) {
+        if (dot(m, m) < 0.36 * rad * rad) rayQueryGenerateIntersectionEXT(rq, t);
+        return;
+    }
+    ouHairT *= 1.0 - kOuHairRtOpacity;
+    if (ouHairT < 0.02) rayQueryGenerateIntersectionEXT(rq, t); // opaque enough: the shadow ray ends
+}
 // The any-hit equivalent: alpha test of a non-opaque candidate. Texture alpha only, as the shadow-map pass
 // (shadow.frag); vertex alpha is ignored for casters. Which rays see non-casters and shadow-only geometry is the
 // instance mask's business (kOuMask*), not the candidate loop's.
@@ -118,7 +160,12 @@ bool ouAlphaPasses(uint record, uint prim, vec2 b2) {
 // Candidates are the non-opaque geometries: alpha-tested ones and every skinned mesh (VkRenderer buildRayTracing). A
 // skinned candidate closer than tSelf is skipped: the receiver's own coarse, smooth-shaded mesh (ouSelfSkip).
 void ouResolveCandidates(rayQueryEXT rq, float tSelf) {
+    ouHairT = 1.0;
     while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionAABBEXT) {
+            ouHairCandidate(rq);
+            continue;
+        }
         if (rayQueryGetIntersectionTypeEXT(rq, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
         uint rec = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false));
         if (ouGeoms[rec].skinned != 0u && rayQueryGetIntersectionTEXT(rq, false) < tSelf) continue;
@@ -142,11 +189,14 @@ vec2 ouSelfSkip(float ngl) {
     return vec2(back > 0.0 ? min(2.0 + 60.0 * back, 30.0) : 0.0, kOuSelfSkip);
 }
 // Unoccluded segment o + d tMin -> o + d tMax (unit d); skip = ouSelfSkip. Local-light rays stop short of the light.
+// Strand hair on the way (kOuMaskHair in mask) lets its transmittance through.
 float ouVisibleWithin(vec3 o, vec3 d, float tMax, vec2 skip, uint mask) {
     rayQueryEXT rq;
     rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsTerminateOnFirstHitEXT, mask, o, skip.x, d, tMax);
+    ouHairTMax = tMax;
     ouResolveCandidates(rq, max(skip.x, skip.y));
-    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 1.0 : 0.0;
+    ouHairTMax = kOuTMax;
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT ? ouHairT : 0.0;
 }
 float ouVisible(vec3 o, vec3 d) { return ouVisibleWithin(o, d, kOuTMax, vec2(0.0), kOuMaskSun); } // a sun ray
 // OU_RT_DEBUG (ouShadow.lights.w): the closest sun occluder of this pixel. 1 = its distance (red < 2, yellow < 8, green
@@ -175,13 +225,13 @@ float ouRtLight(vec3 p, vec3 n, vec3 lp, int rays, float seed) {
     if (skip.x > 0.0) rays = 1; // past the geometric terminator: dim, one ray
     vec3 t1 = normalize(cross(l, abs(l.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0))), t2 = cross(l, t1);
     float rot = 6.2831853 * fract(seed + 52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    if (ouShadow.lights.w >= 4u && ouShadow.lights.w <= 6u && distance(lp, o) > kOuLightClear + 1.0) ouRtDebug(o, l, distance(lp, o) - kOuLightClear, ouShadow.lights.w - 3u, skip, kOuMaskSun);
+    if (ouShadow.lights.w >= 4u && ouShadow.lights.w <= 6u && distance(lp, o) > kOuLightClear + 1.0) ouRtDebug(o, l, distance(lp, o) - kOuLightClear, ouShadow.lights.w - 3u, skip, kOuMaskLight);
     float v = 0.0;
     for (int i = 0; i < rays; ++i) {
         float r = sqrt((float(i) + 0.5) / float(rays)), a = rot + float(i) * 2.3999632;
         vec3 q = lp + kOuLightSize * r * (cos(a) * t1 + sin(a) * t2) - o;
         float len = length(q);
-        v += len > kOuLightClear + 1.0 + skip.x ? ouVisibleWithin(o, q / len, len - kOuLightClear, skip, kOuMaskSun) : 1.0;
+        v += len > kOuLightClear + 1.0 + skip.x ? ouVisibleWithin(o, q / len, len - kOuLightClear, skip, kOuMaskLight) : 1.0;
     }
     return v / float(rays);
 }
@@ -224,10 +274,22 @@ vec3 ouRtEmit = vec3(0.0);
 float ouRtHit(vec3 p, vec3 r, out vec3 col, out vec3 n) {
     col = vec3(0.0), n = vec3(0.0), ouRtEmit = vec3(0.0);
     rayQueryEXT rq;
-    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, kOuMaskSolid, p, 1.0, r, ouRtReach);
+    rayQueryInitializeEXT(rq, ouTlas, gl_RayFlagsNoneEXT, kOuMaskSolid | kOuMaskHair, p, 1.0, r, ouRtReach);
+    ouHairSurface = true, ouHairTMax = ouRtReach;
     ouResolveCandidates(rq);
+    ouHairSurface = false, ouHairTMax = kOuTMax;
     if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) return -1.0;
     OuGeom g = ouGeoms[uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true))];
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionGeneratedEXT) {
+        // HairRt: a strand tube. Its albedo, the normal across the strand facing back along r (shaded as a surface).
+        vec4 a, b;
+        ouHairSegment(g, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)), a, b);
+        vec3 t = normalize(b.xyz - a.xyz);
+        n = -r + t * dot(r, t);
+        n = dot(n, n) > 1e-12 ? normalize(n) : -r;
+        col = unpackUnorm4x8(g.pad).rgb;
+        return rayQueryGetIntersectionTEXT(rq, true);
+    }
     OuWords vb = OuWords(g.vertices);
     OuTri t = ouCorners(g, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)));
     vec3 b = ouBary(rayQueryGetIntersectionBarycentricsEXT(rq, true));
@@ -379,9 +441,42 @@ bool ouVisMapped() {
 #endif
 }
 #endif
+// HairRt: strand hair deep opacity shadow (vkhair::HairDeep, docs/hair/DEEP_SHADOWS.md): light-space depth of the first
+// strand (ouHairDeepFront, depth 0..1 over params.w units) and the strand layers counted in 4 depth slabs behind it
+// (ouHairDeepMap rgba; slab k ends layers[k] units behind the first strand). params.x 1 = valid this frame (else every
+// lookup is exactly 1: no hair shadow), z = log2 of one counted strand layer's transmittance, w = depth range (units).
+// lightViewProj: world -> map uv (xy) and units from its near plane (z).
+#if defined(OU_SHADOW_SET) && !defined(OU_PREPASS)
+layout(set = OU_SHADOW_SET, binding = 11) uniform sampler2D ouHairDeepMap;
+layout(set = OU_SHADOW_SET, binding = 12) uniform sampler2D ouHairDeepFront;
+layout(std140, set = OU_SHADOW_SET, binding = 13) uniform OuHairDeep { mat4 lightViewProj; vec4 params; vec4 layers; } ouHairDeep;
+// Fraction of the sun reaching p through the hair; bias (units) pulls p toward the light (a strand's own layer).
+float ouHairDeepT(vec3 p, float bias) {
+    if (ouHairDeep.params.x < 0.5) return 1.0;
+    vec3 q = (ouHairDeep.lightViewProj * vec4(p, 1.0)).xyz;
+    if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q.xy, vec2(1.0)))) return 1.0;
+    vec2 size = vec2(textureSize(ouHairDeepFront, 0));
+    // The first strand: the nearest of the 2x2 texels the opacity's bilinear footprint covers.
+    ivec2 b = ivec2(floor(q.xy * size - 0.5)), last = ivec2(size) - 1;
+    float zf = 1.0;
+    for (int i = 0; i < 4; ++i) zf = min(zf, texelFetch(ouHairDeepFront, clamp(b + ivec2(i & 1, i >> 1), ivec2(0), last), 0).r);
+    float d = q.z - bias - zf * ouHairDeep.params.w;
+    if (d <= 0.0) return 1.0;
+    vec4 ends = ouHairDeep.layers, starts = vec4(0.0, ends.xyz);
+    vec4 w = clamp((d - starts) / (ends - starts), 0.0, 1.0);
+    // 4 bilinear taps a texel apart: a soft edge (the strands' multiple scattering blurs it too).
+    vec2 o = 0.5 / size;
+    float n = dot(textureLod(ouHairDeepMap, q.xy + vec2(-o.x, -o.y), 0.0) + textureLod(ouHairDeepMap, q.xy + vec2(o.x, -o.y), 0.0) +
+                  textureLod(ouHairDeepMap, q.xy + vec2(-o.x, o.y), 0.0) + textureLod(ouHairDeepMap, q.xy + vec2(o.x, o.y), 0.0), w);
+    return exp2(0.25 * n * ouHairDeep.params.z);
+}
+#else
+float ouHairDeepT(vec3 p, float bias) { return 1.0; }
+#endif
 // Sun visibility at world point p with unit normal n facing the viewer: traced when `rays` (OU_RT builds), else the
 // cascaded shadow map. `lit` false = 1 (nothing to shadow). Call in uniform control flow: the traced term is averaged
 // over the lanes of the 2x2 quad that trace (quads never span primitives, so nothing bleeds across edges).
+// Strand hair: its deep opacity shadow on either result (sun rays do not trace the hair: kOuMaskSun).
 float ouSunVisibility(vec3 p, vec3 n, bool lit, bool rays) {
 #ifdef OU_RT
     if (rays) {
@@ -394,11 +489,11 @@ float ouSunVisibility(vec3 p, vec3 n, bool lit, bool rays) {
         // silhouettes between its texels): one ray each, the quad averages four.
         float v = ouQuadSum(traces ? ouRtSun(p, n, (int(ouShadow.screen.w) & 8) != 0 ? 1 : int(ouShadow.eye.w)) : 0.0);
         if (ouShadow.lights.w == 9u) ouDbgCol = traces ? vec3(1.0, 0.0, 0.0) : mapped ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0); // OU_RT_DEBUG 9
-        if (mapped) return lit ? ouVisNow.r : 1.0;
-        return w > 0.0 ? v / w : 1.0;
+        if (mapped) return lit ? ouVisNow.r * ouHairDeepT(p, 0.0) : 1.0;
+        return w > 0.0 ? v / w * ouHairDeepT(p, 0.0) : 1.0;
     }
 #endif
-    return lit && ouShadow.sun.w != 0.0 ? ouShadowMapVisibility(p) : 1.0;
+    return lit && ouShadow.sun.w != 0.0 ? ouShadowMapVisibility(p) * ouHairDeepT(p, 0.0) : 1.0;
 }
 
 #ifdef OU_RT

@@ -27,8 +27,10 @@ void main()
     HairShadingParams p = ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y, hd.colorTip.z,
                                                    hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd);
     float vis = ouShadow.sun.w > 0.5 ? ouShadowMapVisibility(vWorld) : 1.0;
+    // HairRt: the strands in front toward the sun (deep opacity shadow; 1 without it, the strands then in the cascades).
+    float self = ouShadow.sun.w > 0.5 ? ouHairDeepT(vWorld, 0.5) : 1.0;
     vec3 sun = 3.14159265 * ouHairSrgbToLinear(vec3(0.55));
-    vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), sun, p, 1.0) +
+    vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), sun, p, self) +
                ouHairAmbient(T, V, ouHairSrgbToLinear(vec3(0.45)), p, ouAo());
     oColor = vec4(ouHairLinearToSrgb(lin), 1.0);
 }
