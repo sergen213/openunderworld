@@ -425,6 +425,23 @@ target_link_libraries(ou-lara-voice PRIVATE ou_audio ou_fx ou_formats SDL3::SDL3
 # Lara hair reference dump (docs/hair/LARA_GROOM.md): hair submeshes, skin influences, cloth chains, textures per outfit
 add_executable(ou-lara-hair tools/hair/lara_hair_dump.cpp)
 target_link_libraries(ou-lara-hair PRIVATE ou_formats ou_cine nlohmann_json::nlohmann_json)
+# ---- ou_hair (groom slice): hair::Groom asset, skeletal binding, Lara groom generator; ou-hair-groom CLI (docs/hair/ASSET_PIPELINE.md) ----
+# assets/hair/lara_groom.json (authored parameters, our own data) is embedded; copy-if-different keeps rebuilds incremental.
+file(READ ${CMAKE_SOURCE_DIR}/assets/hair/lara_groom.json OU_HAIR_PARAMS HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_PARAMS "${OU_HAIR_PARAMS}")
+file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp "${OU_HAIR_PARAMS}\n")
+configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_groom.json)
+add_library(ou_hair STATIC src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp)
+target_include_directories(ou_hair PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/gen third_party/tressfx)
+target_link_libraries(ou_hair PUBLIC ou_formats ou_anim glm::glm PRIVATE nlohmann_json::nlohmann_json)
+add_executable(ou-hair-groom tools/hair/ou-hair-groom/main.cpp)
+target_link_libraries(ou-hair-groom PRIVATE ou_hair ZLIB::ZLIB)
+if(OU_BUILD_TESTS)
+  add_executable(ou_hair_groom_tests tests/test_hair_groom.cpp)
+  target_link_libraries(ou_hair_groom_tests PRIVATE ou_hair GTest::gtest_main)
+  gtest_discover_tests(ou_hair_groom_tests DISCOVERY_TIMEOUT 30)
+endif()
 if(OU_BUILD_TESTS)
   add_executable(ou_audio_tests tests/test_audio.cpp)
   target_link_libraries(ou_audio_tests PRIVATE ou_audio SDL3::SDL3 GTest::gtest_main)
