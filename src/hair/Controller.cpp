@@ -1,8 +1,11 @@
 #include "hair/Controller.hpp"
 
+#include "hair/LaraGroom.hpp"
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <iterator>
 #include <utility>
 
@@ -45,6 +48,31 @@ void Controller::setGroom(const Groom* groom, uint64_t version) {
     instance_.groom = groom, instance_.groomVersion = version;
 }
 
+bool Controller::useOutfit(const cdc::BigfileSet& bigfile, const std::string& outfit) {
+    const std::string key = groomFile_.empty() ? outfit : std::string();
+    if (key == groomOutfit_ && (instance_.groom || !reason_.empty())) return instance_.groom != nullptr;
+    groomOutfit_ = key;
+    auto it = grooms_.find(key);
+    if (it == grooms_.end()) { // first use of this outfit: build (the generator reads the outfit DRM; ~1 s in Release)
+        std::unique_ptr<Groom> g;
+        try {
+            g = std::make_unique<Groom>(key.empty() ? loadFile(groomFile_.string()) : generateLaraGroom(loadLaraHairSource(bigfile, outfit)));
+            reason_.clear();
+        } catch (const std::exception& e) {
+            reason_ = std::string("groom: ") + e.what();
+        }
+        it = grooms_.emplace(key, std::move(g)).first;
+    }
+    if (!it->second) {
+        setGroom(nullptr, 0);
+        if (reason_.empty()) reason_ = "groom: " + (key.empty() ? groomFile_.string() : outfit) + " failed";
+        return false;
+    }
+    reason_.clear();
+    setGroom(it->second.get(), it->second->contentHash());
+    return true;
+}
+
 const Frame* Controller::frame(const Inputs& in, float gameTime) {
     if (!enabled() || in.palette.empty()) {
         haveLast_ = false; // the next enabled frame starts from the bind shape
@@ -72,6 +100,12 @@ const Frame* Controller::frame(const Inputs& in, float gameTime) {
     instance_.wind = frame_.wind ? in.wind : glm::vec3(0);
     frame_.gameTime = gameTime;
     frame_.instances = std::span<const Instance>(&instance_, 1);
+    // The groom's preset for this quality sets the follow strands per guide (its strand counts, LARA_GROOM.md).
+    if (instance_.groom) {
+        const auto q = uint8_t(frame_.quality == Quality::Adaptive ? Quality::High : frame_.quality);
+        for (const Preset& p : instance_.groom->presets)
+            if (p.quality == q) frame_.strandsPerGuide = int(p.followCount);
+    }
     return &frame_;
 }
 

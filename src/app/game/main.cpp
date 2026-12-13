@@ -2550,8 +2550,6 @@ int main(int argc, char** argv) {
         return ou::app::hairtest::run({bench ? ou::app::hairtest::Kind::Benchmark : ou::app::hairtest::Kind::SelfTest,
                                        bench ? opt.hairBenchmark : opt.hairSelfTest, opt.level, opt.renderer, opt.hairGroom, opt.gfx});
     }
-    // shortcut: the groom file is read once the Groom slice provides hair::Groom loading; until then the built-in rule applies.
-    if (!opt.hairGroom.empty()) std::fprintf(stderr, "ou-game: --hair-groom %s: groom files are not read yet\n", opt.hairGroom.string().c_str());
     // --self-test: the scenario names how the game is entered; a malformed one ends the run before anything loads.
     std::optional<ou::app::SelfTest> selfTest;
     if (!opt.selfTest.empty()) {
@@ -2915,14 +2913,26 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "ou-game: %s\n", renderer->description().c_str());
     // Strand hair (docs/RENDERING.md "Strand hair"): the renderer can and the quality asks for it. Its original hair
     // cards leave the colour passes; the first scene was built before the renderer existed (--cine plays it as is).
+    // Lara's groom comes from her outfit's DRM (hair::Controller::useOutfit; cached per outfit) or the --hair-groom file.
+    ou::hair::Controller hairCtl;
+    if (!opt.hairGroom.empty()) hairCtl.setGroomFile(opt.hairGroom);
+    std::string hairReported; // the last groom failure printed
     auto hairAvailable = [&] {
         if (opt.gfx.hair == int(ou::hair::Quality::Original)) return false;
         const auto hs = renderer->hairStatus();
-        return hs.supported && hs.reason.empty();
+        if (!hs.supported || !hs.reason.empty()) return false;
+        if (hairCtl.useOutfit(*bigfile, streamed.laraOutfit.empty() ? world->outfit : streamed.laraOutfit)) return true;
+        if (hairCtl.reason() != hairReported)
+            std::fprintf(stderr, "ou-game: strand hair off, original hair: %s\n", (hairReported = hairCtl.reason()).c_str());
+        return false;
     };
-    // shortcut: ShadowOnly (cards out of the colour passes, which they never cast shadows in) until the strands cast
-    // their own shadows and RT hits; then Hidden.
-    auto hairLegacyMode = [&] { return hairAvailable() ? ou::hair::LegacyMode::ShadowOnly : ou::hair::LegacyMode::Visible; };
+    // The cards leave every pass once the strands cast the shadows (the sun map / PSSM; RT sun shadows trace the cards,
+    // not the strands: ShadowOnly keeps them there).
+    auto hairLegacyMode = [&] {
+        if (!hairAvailable()) return ou::hair::LegacyMode::Visible;
+        const bool rtShadows = opt.gfx.rt != 0 && renderer->rtStatus().supported;
+        return opt.gfx.hairShadows != 0 && !rtShadows ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
+    };
     if (hairLegacyMode() != streamed.builtHairLegacy) {
         streamed.hairLegacy = hairLegacyMode();
         scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
@@ -3832,7 +3842,6 @@ int main(int argc, char** argv) {
     // Strand hair for Lara (docs/RENDERING.md "Strand hair", docs/hair/ENGINE_ARCHITECTURE.md §2.4 / §2.6): the renderer
     // can and the quality asks for it, else the original hair cards and no hair work at all (OpenGL, OU_VK_NO_HAIR, a
     // runtime failure: the next frame rebuilds with the cards). Render-side only: the World never sees it.
-    ou::hair::Controller hairCtl;
     // This frame's hair::Frame from Lara's pose (`in`: palette, world matrix, head; cutscene cut state) and the frame's
     // world state in `fo` (water volumes, clock); nullptr = original hair.
     auto hairFrame = [&](ou::hair::Inputs& in, const ou::render::FrameOptions& fo) -> const ou::hair::Frame* {
@@ -3841,7 +3850,13 @@ int main(int argc, char** argv) {
             hairCtl.requestReset();
             return nullptr;
         }
-        hairCtl.feedback(renderer->hairStatus());
+        const auto hs = renderer->hairStatus();
+        hairCtl.feedback(hs);
+        if (const std::string line = hs.reason.empty() ? fmt("%s, %u guides, %u strands, %.1f MB", hs.active ? "active" : "inactive", hs.guides,
+                                                              hs.strands, double(hs.bytes) / 1048576.0)
+                                                         : "off: " + hs.reason;
+            line != hairReported)
+            std::fprintf(stderr, "ou-game: strand hair %s\n", (hairReported = line).c_str());
         in.levelLoads = world->levelLoads(), in.respawns = world->respawns(), in.sceneBuilds = streamed.builds;
         in.outfit = world->outfit;
         const auto& wet = world->wetness().bone;
@@ -4866,6 +4881,12 @@ int main(int argc, char** argv) {
         ++frame;
         if (opt.frames && frame >= opt.frames) {
             running = false;
+            if (std::vector<glm::vec4> hp; std::getenv("OU_HAIR_DUMP") && renderer->hairReadback(hp)) { // TEMP debug
+                glm::vec3 lo(1e30f), hi(-1e30f);
+                size_t bad = 0;
+                for (auto p : hp) { if (!std::isfinite(p.x)) { ++bad; continue; } lo = glm::min(lo, glm::vec3(p)); hi = glm::max(hi, glm::vec3(p)); }
+                std::fprintf(stderr, "HAIRDUMP n %zu bad %zu lo %.1f %.1f %.1f hi %.1f %.1f %.1f first %.1f %.1f %.1f\n", hp.size(), bad, lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, hp[0].x, hp[0].y, hp[0].z);
+            }
             const auto& fs = world->player().state(); // the simulated tick, not the interpolated frame: rate-independent
             std::fprintf(stderr, "ou-game: final tick %llu unit %s chapter %d checkpoint %d found %d/%d/%d state %s pos %.1f %.1f %.1f yaw %.1f clip %s sim %016llx fx %zu\n",
                          (unsigned long long)world->ticks(), world->currentUnit().data.name.c_str(), world->chapter,

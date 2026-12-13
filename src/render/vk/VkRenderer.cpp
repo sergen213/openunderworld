@@ -645,7 +645,7 @@ public:
             createDevice();
             createPipelines();
             createStaticResources();
-            hair_.init({gpu_, device_, pipelineCache_, rtStatus_.supported}, hairReason_);
+            hair_.init({gpu_, device_, pipelineCache_, rtStatus_.supported, queue_, queueFamily_}, hairReason_);
             return true;
         } catch (const std::exception& e) {
             error = e.what();
@@ -1404,7 +1404,8 @@ public:
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
                 drawSides(s, opacityOf(d.mesh));
             }
-            if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position})) hairRebind(); // else hair vanishes from mirrors
+            if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position, {float(size.width), float(size.height)}, shadowSets_[frameIndex_]}))
+                hairRebind(); // else hair vanishes from mirrors
             vkCmdEndRendering(cmd);
             const VkImageMemoryBarrier2 toRead = imageBarrier(target.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kColorOut,
@@ -1544,7 +1545,7 @@ public:
             vkCmdSetScissor(cmd, 0, 1, &scissor);
             scissorClip = -1;
             prepass(inside);
-            if (hair_.drawPrepass(cmd, {push.viewProj, camera.position})) hairRebind();
+            if (hair_.drawPrepass(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}})) hairRebind();
             vkCmdEndRendering(cmd);
             if (indirect) {
                 rtMark(cmd, kRtPassIndirect, 0);
@@ -1564,7 +1565,8 @@ public:
         auto drawHair = [&] {
             hairDrawn = true;
             hairMark(cmd, vkhair::HairRenderer::kDraw, 0);
-            if (hair_.drawMain(cmd, {push.viewProj, camera.position})) hairRebind();
+            if (hair_.drawMain(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}, shadowSets_[frameIndex_]}))
+                hairRebind();
             hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
         };
         for (const DrawRef& d : inside) {
@@ -2120,6 +2122,11 @@ public:
 
     RtStatus rtStatus() const override { return rtStatus_; }
     hair::Status hairStatus() const override { return hair_.status(); }
+    bool hairReadback(std::vector<glm::vec4>& positions) override { // tests only: the queue idle, no frame recording
+        waitIdle();
+        const std::lock_guard lock(queueMutex_);
+        return hair_.readback(positions);
+    }
 
     std::string upscalerSummary() const override {
         static constexpr const char* kQuality[] = {"native AA", "quality", "balanced", "performance", "ultra performance"};
@@ -2613,7 +2620,7 @@ private:
         destroyScenePipelines();
         destroyOriginalPipelines(); // recreated on demand at the new sample count / format
         createScenePipelines();
-        hair_.applySettings({samples_, sceneFormat_, depthFormat_, kPrepassNormalFormat, prepassPipelines_});
+        hair_.applySettings({samples_, sceneFormat_, depthFormat_, kPrepassNormalFormat, prepassPipelines_, shadowFormat_, shadowSetLayout_});
         swapchainDirty_ = true; // targets follow the new sample count / format
     }
 
@@ -2689,7 +2696,7 @@ private:
                 const VkRect2D tile{{c * kShadowMapSize, 0}, {uint32_t(kShadowMapSize), uint32_t(kShadowMapSize)}};
                 vkCmdSetViewport(cmd, 0, 1, &viewport);
                 vkCmdSetScissor(cmd, 0, 1, &tile);
-                hair_.drawShadow(cmd, zRemap * sun.lightViewProj[c]);
+                hair_.drawShadow(cmd, zRemap * sun.lightViewProj[c], {float(kShadowMapSize), 2.0f, 2.0f, false}); // the scene shadow pipeline's bias
             }
             hairMark(cmd, vkhair::HairRenderer::kShadow, 1);
         }
@@ -2860,6 +2867,7 @@ private:
         vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pssmPipeline_);
         ScenePush push{};
+        bool hairDrew = false;
         auto tile = [&](const glm::mat4& tileClip, glm::ivec2 at, int size, float slopeBias, bool perspective) {
             const float t = float(size);
             const VkViewport viewport{float(at.x), float(at.y) + t, t, -t, 0, 1};
@@ -2869,6 +2877,7 @@ private:
             vkCmdSetScissor(cmd, 0, 1, &rect);
             push.viewProj = tileClip;
             push.lighting = perspective ? 2 : 0; // shadow.vert: linear depth (spot tiles)
+            if (hairDrew) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pssmPipeline_); // the last tile's strands bound theirs
             for (const auto& m : meshes_) {
                 if (!lodShown(m, lodEye_) ||
                     (perspective ? outsideClip(tileClip, m.center, m.radius) : outsideOrtho(push.viewProj, m.center, m.radius)))
@@ -2887,6 +2896,8 @@ private:
                     vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
                 }
             }
+            // Strand hair casts into the splits and the spot tiles too (linear depth there, as shadow.vert lighting 2).
+            hairDrew = hair_.drawShadow(cmd, tileClip, {t, 0.0f, slopeBias, perspective});
         };
         if (p.active)
             for (int k = 0; k < original::kPssmSplits; ++k) tile(p.tileClip[k], p.tile[k], original::kPssmTile, p.slopeBias, false);
@@ -4697,7 +4708,7 @@ private:
             for (const auto& s : m.submeshes)
                 if (s.blend == scene::Blend::Opaque || s.depthWrite) draw(mi, s, {s.alphaRef / 255.0f, 0, 0, 0});
         }
-        hair_.drawMotion(cmd, {jitteredVP, lodEye_}, previousVP); // the strands' own motion (the reactive pipeline binds next)
+        hair_.drawMotion(cmd, {jitteredVP, lodEye_, {float(extent_.width), float(extent_.height)}}, currentVP, previousVP); // the strands' own motion (the reactive pipeline binds next)
         // Reactivity: blended surfaces that do not write depth by their alpha (90 %), Enhanced water surfaces 60 %
         // (animated shading with no motion of its own), fx sprites and splash droplets by their contribution (90 %).
         const bool reactive = fsr_.reactiveUsed();
@@ -7181,6 +7192,7 @@ private:
     std::string fsrReason_, fsrError_; // why FSR cannot run here; a runtime failure (FSR off until the settings change)
     // Strand hair (docs/RENDERING.md "Strand hair"; VkHair.hpp): every pass behind hair_.active().
     vkhair::HairRenderer hair_;
+    static_assert(vkhair::HairRenderer::kFrames == kFramesInFlight);
     std::string hairReason_; // vkhair::probe: why it cannot run here
     bool fsrRequested_ = false, fsrFrameGen_ = false, fsrHistory_ = false;
     int fsrQuality_ = 1;

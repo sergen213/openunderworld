@@ -2,6 +2,7 @@
 // The math is the GPU's own text: RefSolver.cpp includes render/vk/shaders/hair_common.glsl. Unit tests and the hair
 // self-test compare against it; the game never runs it. docs/hair/GPU_SIMULATION.md describes the step.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -24,6 +25,19 @@ struct SimEnv {                       // world units, units/s
     float waterSurfaceZ = -1e30f;     // <= -1e29: unknown (submersion alone decides)
 };
 
+// The solver's fixed-step clock (RefSolver::plan; VkHair runs the same): each frame adds its seconds to an accumulator and
+// takes floor(acc * rate) substeps of 1 / rate s, capped at rate / 30 + 1 (a longer spike drops the excess time); substep
+// k gets the bone blend alpha of its end within the frame. A pending reset re-poses (alpha 1) and settles settleSteps
+// substeps without consuming time. fraction() = accumulator / h, the render interpolation of hair_follow.comp.
+struct SubstepClock {
+    struct Substep { float alpha; bool reset; };
+    int rate = 120, settleSteps = 30;
+    float acc = 0;
+    bool pendingReset = true;
+    void plan(float frameDt, std::vector<Substep>& out);
+    float fraction() const { return std::clamp(acc * float(rate), 0.0f, 1.0f); }
+};
+
 class RefSolver {
 public:
     struct Options {
@@ -35,12 +49,12 @@ public:
         int settleSteps = 30;         // substeps after a reset with the root held at the frame-end pose
         uint32_t follow = ~0u;        // active follow strands per guide (clamped to the groom's)
     };
-    struct Substep { float alpha; bool reset; };
+    using Substep = SubstepClock::Substep;
 
     // Simulates groom.groups[group]. False when the group is unusable (pointsPerStrand not a power of two in 2..64,
     // sizes inconsistent).
     bool init(const Groom& groom, uint32_t group, const Options& options);
-    void reset() { pendingReset_ = true; }   // next frame re-poses to the skinned bind shape and settles
+    void reset() { clock_.pendingReset = true; }   // next frame re-poses to the skinned bind shape and settles
 
     // One render frame: frameDt seconds since the last frame, `bones` = this frame's world-space skin palette
     // (toWorld * anim::skinPalette). Runs the substeps planned by plan() and the render-frame update.
@@ -86,8 +100,9 @@ private:
     std::vector<gpu::HairCapsule> capsules_;
     std::vector<glm::mat4> bones_;
     std::vector<Substep> plan_;
-    float acc_ = 0, frac_ = 0;
-    bool pendingReset_ = true, haveFrame_ = false;
+    SubstepClock clock_;
+    float frac_ = 0;
+    bool haveFrame_ = false;
 };
 
 // CPU reference of hair_skin.comp mode 2 + hair_sdf.comp: SDF of a closed triangle mesh (already skinned, world space)

@@ -4,6 +4,9 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,7 +14,10 @@
 #include <glm/glm.hpp>
 
 #include "config/Config.hpp"
+#include "hair/Groom.hpp"
 #include "hair/HairTypes.hpp"
+
+namespace ou::cdc { class BigfileSet; }
 
 namespace ou::hair {
 
@@ -41,6 +47,12 @@ public:
     // The groom of the current outfit (Groom slice); nullptr until one is loaded. A new version re-uploads.
     void setGroom(const Groom* groom, uint64_t version);
     const Groom* groom() const { return instance_.groom; }
+    // Lara's groom for `outfit` (the pc-w\<outfit>.drm her meshes come from): generated from the game files on first use
+    // (hair::generateLaraGroom), cached per outfit, set as the current groom. With a groom file (--hair-groom) that file
+    // serves every outfit. False when it cannot be built (reason(); retried only for another outfit): original hair.
+    bool useOutfit(const cdc::BigfileSet& bigfile, const std::string& outfit);
+    void setGroomFile(std::filesystem::path path) { groomFile_ = std::move(path); }
+    const std::string& reason() const { return reason_; } // why the last useOutfit failed; empty = it did not
     void requestReset() { resetPending_ = true; }
     bool enabled() const { return frame_.quality != Quality::Original; }
     // This frame's hair input, or nullptr when the quality is original (no hair work at all). Valid until the next call.
@@ -59,6 +71,9 @@ private:
     std::string outfit_;
     int cineConsumed_ = -1, lastCineFrame_ = -1;
     glm::vec3 lastRoot_{0};
+    std::map<std::string, std::unique_ptr<Groom>> grooms_; // by outfit ("" = the groom file); null = it failed
+    std::string groomOutfit_, reason_;
+    std::filesystem::path groomFile_;
 };
 
 } // namespace ou::hair

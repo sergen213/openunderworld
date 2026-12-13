@@ -302,7 +302,7 @@ if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)
 endif()
 target_include_directories(ou_render_vk PRIVATE ${OU_VK_SPV_DIR})
-target_link_libraries(ou_render_vk PUBLIC ou_render_common PRIVATE Vulkan::Vulkan)
+target_link_libraries(ou_render_vk PUBLIC ou_render_common PRIVATE Vulkan::Vulkan ou_hair) # ou_hair: RefSolver packs the hair uniforms
 target_compile_options(ou_render_vk PRIVATE -Wno-missing-field-initializers) # Vk{sType} init idiom
 
 add_executable(ou-viewer src/app/viewer/main.cpp)

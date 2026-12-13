@@ -82,8 +82,8 @@ bool RefSolver::init(const Groom& groom, uint32_t group, const Options& options)
     u_.counts2 = glm::ivec4(int(g.followPerGuide), 0, 0, 0);
     u_.limits = glm::vec4(opt_.maxStretch, 0.0f, 0.0f, 0.0f);
     bones_.assign(boneCount_ * 2u, glm::mat4(1.0f));
-    acc_ = frac_ = 0;
-    pendingReset_ = true;
+    clock_ = SubstepClock{opt_.simRate, opt_.settleSteps};
+    frac_ = 0;
     haveFrame_ = false;
     return true;
 }
@@ -107,30 +107,34 @@ void RefSolver::setFrame(std::span<const glm::mat4> bones, const SimEnv& env)
     u_.env.x = env.waterSurfaceZ;
 }
 
-std::span<const RefSolver::Substep> RefSolver::plan(float frameDt)
+void SubstepClock::plan(float frameDt, std::vector<Substep>& out)
 {
-    plan_.clear();
-    const float h = u_.shape2.w;
-    if (pendingReset_) { // re-pose at the frame-end pose, then settle there; the reset frame consumes no sim time
-        pendingReset_ = false;
-        acc_ = 0;
-        plan_.push_back({1.0f, true});
-        for (int i = 0; i < opt_.settleSteps; ++i) plan_.push_back({1.0f, false});
-        return plan_;
+    out.clear();
+    const float h = 1.0f / float(rate);
+    if (pendingReset) { // re-pose at the frame-end pose, then settle there; the reset frame consumes no sim time
+        pendingReset = false;
+        acc = 0;
+        out.push_back({1.0f, true});
+        for (int i = 0; i < settleSteps; ++i) out.push_back({1.0f, false});
+        return;
     }
     frameDt = std::max(frameDt, 0.0f);
-    const float acc0 = acc_;
-    acc_ += frameDt;
-    int n = int(std::floor(acc_ * float(opt_.simRate) + 1e-3f));
-    const int cap = (opt_.simRate + 29) / 30 + 1; // 30 fps keeps full rate; longer spikes drop time (no catch-up)
+    const float acc0 = acc;
+    acc += frameDt;
+    int n = int(std::floor(acc * float(rate) + 1e-3f));
+    const int cap = (rate + 29) / 30 + 1; // 30 fps keeps full rate; longer spikes drop time (no catch-up)
     if (n > cap) {
         n = cap;
-        acc_ = 0;
+        acc = 0;
     } else {
-        acc_ = std::max(acc_ - float(n) * h, 0.0f);
+        acc = std::max(acc - float(n) * h, 0.0f);
     }
-    for (int k = 0; k < n; ++k)
-        plan_.push_back({std::clamp((float(k + 1) * h - acc0) / frameDt, 0.0f, 1.0f), false});
+    for (int k = 0; k < n; ++k) out.push_back({std::clamp((float(k + 1) * h - acc0) / frameDt, 0.0f, 1.0f), false});
+}
+
+std::span<const RefSolver::Substep> RefSolver::plan(float frameDt)
+{
+    clock_.plan(frameDt, plan_);
     return plan_;
 }
 
@@ -215,7 +219,7 @@ void RefSolver::finishFrame()
         state_[id].qRender = q;
         state_[id].tRender = glm::vec4(t, 0.0f);
     }
-    frac_ = std::clamp(acc_ * float(opt_.simRate), 0.0f, 1.0f);
+    frac_ = clock_.fraction();
 }
 
 // hair_skin.comp mode 0, then hair_sim.comp
