@@ -318,9 +318,9 @@ coverage alpha, V = 0 at the root) [O "Materials"].
 | group | built from | result (every outfit) |
 |---|---|---|
 | scalp, swept back | 2048 roots Poisson-disc sampled on the outer cap layer (0.6 under its surface), minus the tie disc; grown over the cap along the **card direction field** (the 3D gradient of texture V on each visible card triangle = the authored strand direction) and a parting push (x ≈ +4, LARA_GROOM "Scalp"), steered into the tie ring from 30 % to 80 % of the way; height between the cap and the alpha-tested card surface less `volumeInset` 2 (the original volume, ≤ 5 units; the inset leaves room for the follow strands and the ribbon width, which otherwise grew the silhouette ~1.5 units a side); each strand ends inside the band | 16 points, lengths 6–85 |
-| scalp, hanging | 384 seeds on visible card area hanging off the cap (fringe over the forehead, hair over the ears), traced up the field to a root on the scalp and down it until the cards end (no card within 2 units) | the fringe sweep from the parting across her right temple, side strands to the jaw |
+| scalp, hanging | 384 seeds on visible card area hanging off the cap (fringe over the forehead, hair over the ears), traced up the field to a root on the scalp (ends: no card within `endRadius` 2 or field under `minField` 0.05) and down it until the cards end (tighter: `endRadiusDown` 1, `minFieldDown` 0.1; the looser test carried the fringe past the card tips over the eye) | the fringe sweep from the parting across her right temple, side strands to the jaw |
 | ponytail | 1024 roots on a Vogel disc (r 7) inside the tie; centre line = the outfit's chain 116..122; cross-section per 5-unit slab = 85th percentile of the visible ponytail card vertices around it, smoothed, tapering after its thickest point; most strands end at the visible end (y ≈ 150), a thinning few at the card tips (y 168.9); slight twist and wave | 32 points, 99–117 units (31–37 cm) to the visible end, 19 × 16 cross-section |
-| front locks | six locks on the original chains (123/131/128/129/125, 124/…, 133/…, 138/…, 139/…, 148/…), rooted on the scalp 4 units up from each chain root; width / depth from the cards weighted to each lock (≤ 2.5 / 1.2), clumping to the tip | 8 points, 16 guides per lock, 27–38 units |
+| front locks | six locks on the original chains (123/131/128/129/125, 124/…, 133/…, 138/…, 139/…, 148/…), rooted on the scalp 4 units up from each chain root; the centre line follows the **cards** weighted to the lock, not the bare chain: per fifth of the chain the cards' mean offset shifts it, and the lock ends after the last fifth with ≥ 8 card vertices (left fringe: cards 26 / 19 / 4 / 1 / 0, so 40 % of its chain, ending at the brow; its chain hangs on over the eye); optional authored `tipShift` sweeps the end (right fringe (−3, 6, 6): out to the temple, back and up, clearing the eye); width / depth from the cards (≤ 2.5 / 1.2), clumping to the tip | 8 points, 16 guides per lock, 16–46 units |
 | fly-aways | 256 short strands (5–16 units) along the hairline (boundary edges of the outer cap), lifted, curled; Cinematic only (`minQuality` 5) | 8 points |
 
 Then per group, in bind pose with the colliders below:
@@ -328,9 +328,10 @@ Then per group, in bind pose with the colliders below:
 1. **Collider clearance**: every movable point is moved out of each collider of its group to radius + `collisionMargin`
    + 0.05 (roots stay). Points the solver found inside were pushed out on its first step, stretching the pinned root
    segment (RefSolver at bind: scalp +36 %, fly-aways +117 %) and making the root contact chaotic.
-2. **Gravity settle** (ponytail, front locks; `settle` in the parameters): each bundle's centre line (the ponytail's slab
-   centres root → longest tip; per lock the mean of its guides) is simulated alone with RefSolver (the group's
-   parameters, no global shape constraint, collision margin = the bundle's half thickness: 6 ponytail, 1 locks; 3 runs of
+2. **Gravity settle** (ponytail; `settle` in the parameters; the front locks keep their card shape, held at runtime by a
+   global shape constraint 0.5 over the whole strand: settled they dropped over the face): the bundle's centre line (the
+   ponytail's slab centres root → longest tip) is simulated alone with RefSolver (the group's
+   parameters, no global shape constraint, collision margin = the bundle's half thickness 6; 3 runs of
    3 s at 60 Hz, each run's end shape the next run's rest), then every strand of the bundle keeps its offset from the
    nearest centre-line point, turned with the line's tangent onto the settled line (`sweepBundle`). The ponytail so hangs
    from the tie down her back as one bundle and the runtime global constraint (ponytail 0.2 over 60 %) holds that hanging
@@ -390,3 +391,6 @@ by the ears ~6 % wider. The ponytail now hangs down the back (side view), as in 
 - Colour under game lighting: compared in-engine, MARSCHNER_SHADING.md "Calibration in game".
 - Cutscene 030 frame 251 (side view): the front locks fan out in front of the ear and the side of the crown is still
   a little fuller than the cards; the ponytail and its colour match.
+- Yacht deck, face lit from the front (`hair-research/HairLook/shots/s_face_*`): the fringe now sweeps to the temple and
+  leaves the eye clear; the crown still reads lighter and more golden than the cards in direct sun (crown box Y 77 vs
+  68) with dark gaps between the swept-back clumps where the cap below, shadowed by the strands, shows through.

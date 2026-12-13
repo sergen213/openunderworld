@@ -397,7 +397,7 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
     const json& h = p.at("hanging");
     const uint32_t n = count(h, "guides", 0, 1 << 16);
     const float step = num(h, "step"), minField = num(h, "minField"), smooth = num(h, "smooth"), maxUp = num(h, "maxUp"), maxDown = num(h, "maxDown");
-    const float endRadius = num(h, "endRadius");
+    const float endRadius = num(h, "endRadius"), endRadiusDown = num(h, "endRadiusDown"), minFieldDown = num(h, "minFieldDown");
     const float rootDepth = num(p, "rootDepth"), noise = num(p, "noise");
     const auto& s = cx.src;
     const glm::vec3 c = cx.centre;
@@ -417,10 +417,13 @@ void addHanging(const Context& cx, Group& g, const json& p, Rng& rng) {
         cdf.push_back(area), tri.push_back(uint32_t(t));
     }
     if (tri.empty() || !n) return;
+    // Up to the scalp the trace tolerates gaps between cards (endRadius, minField); down it stops where the cards stop
+    // (endRadiusDown, minFieldDown): the looser test carried the fringe past the card ends down over the eye.
     auto trace = [&](glm::vec3 pos, float sign, float maxLen, std::vector<glm::vec3>& out, bool toScalp) {
         glm::vec3 dir(0);
+        const float er = toScalp ? endRadius : endRadiusDown, mf = toScalp ? minField : minFieldDown;
         for (float len = 0; len < maxLen; len += step) {
-            if (cx.field.at(pos, endRadius).w < minField) return !toScalp; // past the end of the cards
+            if (cx.field.at(pos, er).w < mf) return !toScalp; // past the end of the cards
             const glm::vec4 f = cx.field.at(pos, 4);
             const glm::vec3 fd = safeNormalize(glm::vec3(f) * sign, dir);
             dir = dir == glm::vec3(0) ? fd : safeNormalize(glm::mix(fd, dir, smooth), fd);
@@ -665,6 +668,12 @@ Group buildFrontLocks(const Context& cx, Rng& rng) {
         for (size_t i = 1; i < P.size(); ++i) cum[i] = cum[i - 1] + glm::length(P[i] - P[i - 1]);
         const float L = cum.back();
         const glm::vec3 T = safeNormalize(P.back() - P.front(), {0, 0, -1});
+        auto chainAt = [&](float d) {
+            size_t seg = 1;
+            while (seg + 1 < P.size() && cum[seg] < d) ++seg;
+            const float t = std::clamp((d - cum[seg - 1]) / std::max(1e-6f, cum[seg] - cum[seg - 1]), 0.0f, 1.0f);
+            return glm::mix(P[seg - 1], P[seg], t);
+        };
         // Cards weighted to this lock: offsets from the chain polyline.
         struct Off { float s; glm::vec3 o; };
         std::vector<Off> offs;
@@ -681,8 +690,38 @@ Group buildFrontLocks(const Context& cx, Rng& rng) {
                 const glm::vec3 q = P[i - 1] + t * ab, o = cards.pos[v] - q;
                 if (glm::length(o) < best) best = glm::length(o), bs = (cum[i - 1] + t * (cum[i] - cum[i - 1])) / L, bo = o;
             }
-            offs.push_back({bs, tangentPart(bo, T)});
+            offs.push_back({bs, bo});
         }
+        // The lock follows its cards, not the bare chain: the chain bones hang straight down in front of the face, the
+        // cards weighted to them sweep aside and stop at the brow (left fringe: cards to 480, chain to 464 over the
+        // eye). Per slab along the chain, the cards' mean offset shifts the centre line; the lock ends after the last
+        // slab with cards.
+        constexpr int kSlabs = 5;
+        glm::vec3 slabOff[kSlabs];
+        int slabN[kSlabs] = {};
+        for (auto& v : slabOff) v = glm::vec3(0);
+        for (const auto& o : offs) {
+            const int b = std::min(int(o.s * kSlabs), kSlabs - 1);
+            slabOff[b] += o.o, ++slabN[b];
+        }
+        int lastSlab = -1;
+        constexpr int kSlabCards = 8; // fewer card vertices in a slab: stray vertices, not a lock (left fringe: 4, 1, 0)
+        for (int b = 0; b < kSlabs; ++b)
+            if (slabN[b] >= kSlabCards) slabOff[b] /= float(slabN[b]), lastSlab = b;
+        const float sEnd = lastSlab < 0 ? 1.0f : std::max(0.4f, float(lastSlab + 1) / kSlabs);
+        for (int b = 0; b < kSlabs; ++b) // slabs without cards take the nearest slab's shift
+            if (slabN[b] < kSlabCards) {
+                int best = -1;
+                for (int q = 0; q < kSlabs; ++q)
+                    if (slabN[q] >= kSlabCards && (best < 0 || std::abs(q - b) < std::abs(best - b))) best = q;
+                slabOff[b] = best < 0 ? glm::vec3(0) : slabOff[best];
+            }
+        auto shiftAt = [&](float s) {
+            const float f = std::clamp(s * kSlabs - 0.5f, 0.0f, float(kSlabs - 1));
+            const int i = std::min(int(f), kSlabs - 2);
+            return glm::mix(slabOff[i], slabOff[i + 1], f - float(i));
+        };
+        for (auto& o : offs) o.o = tangentPart(o.o - shiftAt(o.s), T);
         // Width axis A: principal direction of the offsets (power iteration on their covariance), B = T x A.
         glm::mat3 C(0);
         for (const auto& o : offs) C += glm::outerProduct(o.o, o.o);
@@ -713,6 +752,15 @@ Group buildFrontLocks(const Context& cx, Rng& rng) {
             if (v.size() != 3) fail("front lock rootShift needs 3 numbers");
             shift = {v[0], v[1], v[2]};
         }
+        // Optional authored sweep of the lock's end (units, head space; growing with the square of the length): the
+        // right fringe's chain and cards end in front of the eye, a dense strand lock there hid it (the cards' thin
+        // tapered tips did not); swept out to the temple and up it clears the eye as the original's sweep reads.
+        glm::vec3 tipShift(0);
+        if (lock.contains("tipShift")) {
+            const auto v = lock["tipShift"].get<std::vector<float>>();
+            if (v.size() != 3) fail("front lock tipShift needs 3 numbers");
+            tipShift = {v[0], v[1], v[2]};
+        }
         const glm::vec3 d0 = glm::normalize(P.front() + shift - c), up(0, 0, 1);
         const float th = std::acos(std::clamp(glm::dot(d0, up), -1.0f, 1.0f));
         const glm::vec3 ur = slerp(d0, up, th > 1e-3f ? std::min(1.0f, rootBack / (cx.cap.at(d0) * th)) : 0.0f);
@@ -727,12 +775,9 @@ Group buildFrontLocks(const Context& cx, Rng& rng) {
             path.push_back(rootC + rootOff);
             constexpr int K = 24;
             for (int k = 0; k <= K; ++k) {
-                const float s = float(k) / K * lenScale, d = s * L;
-                size_t seg = 1;
-                while (seg + 1 < P.size() && cum[seg] < d) ++seg;
-                const float t = std::clamp((d - cum[seg - 1]) / std::max(1e-6f, cum[seg] - cum[seg - 1]), 0.0f, 1.0f);
-                const glm::vec3 q = glm::mix(P[seg - 1], P[seg], t);
-                const float clump = 1 - tipClump * s;
+                const float s = float(k) / K * lenScale * sEnd;
+                const glm::vec3 q = chainAt(s * L) + shiftAt(s) + tipShift * (s * s / (sEnd * sEnd));
+                const float clump = 1 - tipClump * s / sEnd;
                 const glm::vec3 o = (A * (al * ext(s, ea)) + B * (be * ext(s, eb))) * clump + A * (amp * 0.3f * std::sin(ph + s * 2 * kPi) * s);
                 path.push_back(q + o);
             }

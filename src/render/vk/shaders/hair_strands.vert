@@ -18,6 +18,10 @@ layout(location = 5) out float vCoverage;
 layout(location = 6) flat out uint vStrand;
 layout(location = 7) out vec4 vCurrent;  // motion: this frame / previous frame clip position (unjittered)
 layout(location = 8) out vec4 vPrevious;
+layout(location = 9) out float vHalfPx;  // soft pass: drawn half width in pixels (the core's + 0.5)
+
+// Soft pass (hair_strands.frag): the drawn strands again, 0.5 px wider each side, blended over the opaque core.
+const float kHairModeSoft = 4.0;
 
 const uint kEnd[6] = uint[](0u, 0u, 1u, 1u, 0u, 1u);
 const float kAcross[6] = float[](-1.0, 1.0, -1.0, -1.0, 1.0, 1.0);
@@ -52,7 +56,9 @@ void main()
     vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
     float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
     float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;
-    vec3 offset = side * (hw * grow * kAcross[corner]);
+    float margin = pc.eye.w == kHairModeSoft && grow * px > 1e-6 ? 0.5 / px : 0.0; // +0.5 px in units of hw
+    vec3 offset = side * (hw * (grow + margin) * kAcross[corner]);
+    vHalfPx = px * (grow + margin);
     vec3 world = p + offset;
 
     vWorld = world;

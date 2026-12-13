@@ -187,6 +187,15 @@ idle, 30 consecutive frames, crop inside crown + ponytail (`hair-research/HairLo
 3.6 % of the hair's luminance without an upscaler (was 5.7 %), pixels jumping by more than 25 % 1.5 % (was 3.1 %);
 FSR balanced 1.7 % / 0.4 % (was 1.9 % / 0.4 %).
 
+Soft edges and tips (hair_strands.vert / .frag mode 4, VkHair `soft_`): after the opaque strands (which write depth),
+the same strands are drawn again 0.5 px wider each side, alpha-blended without depth writes, adding only what the opaque
+pass lacks: the pixels along each ribbon's edge by their box-filter coverage, and past the strand's dither cut the rest
+of the tip fading to zero (alpha 1 at the cut). Without TAA / FSR the 1 px ribbons and their tips had shown hard
+stair-step pixel blocks over the face (fringe over the eye, `hair-research/HairLook/shots/p_tips_zoom.png`: left
+before, right after). The per-pixel across-normal stays: shading thin ribbons with their mean normal, an average over
+the ribbon or one normal per strand all darkened the strands (cutscene 030 crown 0.74–0.78 of the cards' luminance,
+against 0.91 per pixel).
+
 ## 6. Validation
 
 - **Furnace**: σa = 0, roughness 0.1/0.25/0.5, dry/wet, τ 1/0.3/0, θo 0/1/1.55, light integrated over the sphere

@@ -57,6 +57,7 @@ constexpr uint32_t kGroup = 64;                // hair compute workgroup (kHairG
 constexpr uint32_t kShadowStrands = 4000;       // shadow LOD: about this many strands per group into each shadow tile
 constexpr float kMinStrandPixels = 1.0f;       // ribbons are at least this wide; thinner strands keep coverage by dither
 constexpr float kModeColor = 0, kModeShadow = 1, kModeLinear = 2, kModeMotion = 3; // hair_strands.glsl
+constexpr float kModeSoft = 4; // HairLook hook: hair_strands.vert / .frag soft-edge pass
 
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) throw std::runtime_error(std::string("hair: ") + what + " failed (" + std::to_string(int(r)) + ")");
@@ -334,7 +335,7 @@ void HairRenderer::shutdown() {
 
 void HairRenderer::destroyPipelines() {
     if (!dev_.device) return;
-    for (VkPipeline* p : {&color_, &prepass_, &shadow_, &motion_}) vkDestroyPipeline(dev_.device, std::exchange(*p, VK_NULL_HANDLE), nullptr);
+    for (VkPipeline* p : {&color_, &prepass_, &shadow_, &motion_, &soft_}) vkDestroyPipeline(dev_.device, std::exchange(*p, VK_NULL_HANDLE), nullptr); // HairLook hook: soft_
 }
 
 void HairRenderer::applySettings(const Targets& t) {
@@ -353,7 +354,7 @@ void HairRenderer::applySettings(const Targets& t) {
             check(vkCreatePipelineLayout(dev_.device, &plci, nullptr, &drawLayout_), "vkCreatePipelineLayout");
         }
         const VkShaderModule vs = shaderModule(dev_.device, kStrandsVert, sizeof kStrandsVert);
-        enum class Kind { Color, Prepass, Shadow, Motion };
+        enum class Kind { Color, Prepass, Shadow, Motion, Soft }; // HairLook hook: Soft
         auto make = [&](Kind kind, const uint32_t* fsCode, size_t fsBytes) {
             const VkShaderModule fs = shaderModule(dev_.device, fsCode, fsBytes);
             const VkPipelineShaderStageCreateInfo stages[2] = {
@@ -372,14 +373,19 @@ void HairRenderer::applySettings(const Targets& t) {
             rs.depthBiasEnable = kind == Kind::Shadow || kind == Kind::Motion;
             if (kind == Kind::Motion) rs.depthBiasConstantFactor = -64.0f, rs.depthBiasSlopeFactor = -1.0f; // as the mesh motion
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-            ms.rasterizationSamples = kind == Kind::Color || kind == Kind::Prepass ? t.samples : VK_SAMPLE_COUNT_1_BIT;
+            ms.rasterizationSamples = kind == Kind::Color || kind == Kind::Prepass || kind == Kind::Soft ? t.samples : VK_SAMPLE_COUNT_1_BIT; // HairLook hook: Soft
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
             ds.depthTestEnable = VK_TRUE;
             ds.depthWriteEnable = kind != Kind::Motion; // dynamic for the others (always on)
             ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
             VkPipelineColorBlendAttachmentState blend[2]{};
             constexpr VkColorComponentFlags kRG = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-            blend[0].colorWriteMask = kind == Kind::Color ? kRG | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT : kRG;
+            blend[0].colorWriteMask = kind == Kind::Color || kind == Kind::Soft ? kRG | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT : kRG; // HairLook hook: Soft
+            if (kind == Kind::Soft) { // HairLook hook: colour over, the target's alpha kept
+                blend[0].blendEnable = VK_TRUE; // HairLook hook
+                blend[0].srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA, blend[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; // HairLook hook
+                blend[0].srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO, blend[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; // HairLook hook
+            } // HairLook hook
             VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
             cb.attachmentCount = kind == Kind::Shadow ? 0 : kind == Kind::Motion ? 2 : 1;
             cb.pAttachments = blend;
@@ -413,6 +419,7 @@ void HairRenderer::applySettings(const Targets& t) {
         };
         try {
             if (t.color != VK_FORMAT_UNDEFINED && t.shadowLayout) color_ = make(Kind::Color, kStrandsFrag, sizeof kStrandsFrag);
+            if (color_) soft_ = make(Kind::Soft, kStrandsFrag, sizeof kStrandsFrag); // HairLook hook
             if (t.prepass && t.prepassNormal != VK_FORMAT_UNDEFINED && t.shadowLayout)
                 prepass_ = make(Kind::Prepass, kPrepassFrag, sizeof kPrepassFrag);
             if (t.shadowDepth != VK_FORMAT_UNDEFINED) shadow_ = make(Kind::Shadow, kShadowFrag, sizeof kShadowFrag);
@@ -752,7 +759,7 @@ bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat
     const uint32_t f = frameIndex_;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     vkCmdSetCullMode(cmd, VK_CULL_MODE_NONE);
-    if (!motion) vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
+    if (!motion) vkCmdSetDepthWriteEnable(cmd, mode == kModeSoft ? VK_FALSE : VK_TRUE); // HairLook hook: soft pass writes no depth
     if (shadowSet) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, drawLayout_, 1, 1, &shadowSet, 0, nullptr);
     const DrawPush push{viewProj, glm::vec4(eye, mode), glm::vec4(size, kMinStrandPixels, 0)};
     vkCmdPushConstants(cmd, drawLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
@@ -787,6 +794,10 @@ bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
                 if (v.light) std::memcpy(d->light, v.light, sizeof d->light); else d->light[0].w = -1.0f; // HairLook hook
             } // HairLook hook
     const bool drawn = draw(cmd, color_, v.viewProj, v.eye, kModeColor, v.size, v.shadowSet, false);
+    if (drawn && soft_) { // HairLook hook: blended edges / tips over the opaque strands, then depth writes back on
+        draw(cmd, soft_, v.viewProj, v.eye, kModeSoft, v.size, v.shadowSet, false); // HairLook hook
+        vkCmdSetDepthWriteEnable(cmd, VK_TRUE); // HairLook hook
+    } // HairLook hook
     status_.active = status_.active || drawn;
     return drawn;
 }

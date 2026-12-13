@@ -116,6 +116,7 @@ private:
     VkPipelineLayout simLayout_ = VK_NULL_HANDLE, drawLayout_ = VK_NULL_HANDLE;
     VkPipeline skin_ = VK_NULL_HANDLE, sim_ = VK_NULL_HANDLE, follow_ = VK_NULL_HANDLE, sdf_ = VK_NULL_HANDLE;
     VkPipeline color_ = VK_NULL_HANDLE, prepass_ = VK_NULL_HANDLE, shadow_ = VK_NULL_HANDLE, motion_ = VK_NULL_HANDLE;
+    VkPipeline soft_ = VK_NULL_HANDLE; // HairLook hook: soft-edge pass (blended strand edges / tips after color_)
     std::vector<std::unique_ptr<Res>> live_;            // per hair::Frame instance
     std::vector<std::unique_ptr<Res>> retired_;         // destroyed once no frame in flight can use them
 };

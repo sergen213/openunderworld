@@ -11,6 +11,7 @@ layout(location = 3) in float vAcross;
 layout(location = 4) in float vT;
 layout(location = 5) in float vCoverage;
 layout(location = 6) flat in uint vStrand;
+layout(location = 9) in float vHalfPx;
 layout(location = 0) out vec4 oColor;
 #include "sun.glsl"
 
@@ -18,7 +19,19 @@ layout(location = 0) out vec4 oColor;
 
 void main()
 {
-    if (hairCoverage(vCoverage, vT) <= hairDither(gl_FragCoord.xy, vStrand)) discard;
+    // Opaque core (mode 0): the strands the per-strand dither draws, at least 1 px wide, cut where the tip coverage
+    // falls under their threshold; writes depth. Soft pass (mode 4, after the core, blended, no depth writes): the same
+    // strands 0.5 px wider each side, adding only what the core lacks as alpha: the pixels along its edges by their
+    // coverage (box filter), and past the core's cut the rest of the tip fading to 0, so neither the 1 px edges nor the
+    // tips show as stair-step pixel blocks (without TAA / FSR).
+    float thr = hairDither(gl_FragCoord.xy, vStrand), alpha = 1.0;
+    if (pc.eye.w == 4.0) {
+        if (vCoverage <= thr) discard; // a strand the dither does not draw
+        float tip = clamp(hairCoverage(vCoverage, vT) / max(thr, 1e-3), 0.0, 1.0); // 1 at the core's cut, 0 at the tip
+        float edge = clamp(vHalfPx - abs(vAcross) * vHalfPx, 0.0, 1.0);          // core half + 0.5 - distance
+        alpha = tip * edge;
+        if (alpha >= 0.999 || alpha < 1.0 / 255.0) discard; // the core drew it / nothing to add
+    } else if (hairCoverage(vCoverage, vT) <= thr) discard;
     vec3 T = normalize(vTangent);
     vec3 V = normalize(pc.eye.xyz - vWorld);
     // Marschner hair (hair_shading.glsl; linear light) under the light Lara's original hair gets (PS lib 56, hd.light):
@@ -58,5 +71,5 @@ void main()
     }
     vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), 3.14159265 * ouHairDisplayToLinear(sunE), p, self) +
                ouHairAmbient(T, V, ouHairDisplayToLinear(ambE), p, 1.0);
-    oColor = vec4(ouHairLinearToDisplay(lin) + 1.5 * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), 1.0);
+    oColor = vec4(ouHairLinearToDisplay(lin) + 1.5 * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), alpha);
 }
