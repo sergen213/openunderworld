@@ -88,8 +88,10 @@ Strand hair GPU passes with `--rt full` (simulation includes the hair BLAS build
 Hair high with `--rt off` at 1080p: 1.05 / 0.32 / 2.08 / 3.45 ms — the same passes run about twice as long without RT
 load on the GPU [I: clocks under a lighter load]; the hair cost is not the RT path's.
 
-The spec's 4K targets (high 0.5–0.8 ms) are not met by the hair passes; that is the simulation / draw budget
-(`GPU_SIMULATION.md`, HairPerf), not RT: RT adds ≤ 0.25 ms.
+These pass totals were taken before the HairPerf changes. With them, the 4K gameplay camera is inside the spec's
+targets at every preset with RT off. With RT full it is too, except medium, which is 0.03 ms over because of the deep
+map. RT itself adds ≤ 0.25 ms. The 4K face close-up is still over the targets from medium up
+(`PERFORMANCE.md` "4K on the merged tree", `KNOWN_ISSUES.md` P1).
 
 ## Validation
 

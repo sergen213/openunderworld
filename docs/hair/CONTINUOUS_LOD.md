@@ -3,6 +3,9 @@
 How the Vulkan strand hair (src/render/vk/VkHair.cpp, hair_strands.vert, hair_follow.comp) chooses how many strands a
 view draws, and how the adaptive preset steers it (spec §25, §27 "Adaptive"). Measurements: docs/hair/PERFORMANCE.md.
 
+Status (2026-12-13): **verified**. Built in e0f315d1, measured with the camera dolly in §4, and checked by the self-test
+`lod.continuous` (`TEST_RESULTS.md`). Tags: **[O]** observed, **[I]** inferred.
+
 ## 1. What is fixed per preset and what is continuous
 
 The preset fixes the simulated guides (`Preset::guideFraction`, a prefix of each group's deterministic LOD shuffle) and
@@ -15,6 +18,16 @@ during play. Everything below changes per view and per frame without touching th
 | strand width compensation | the same fraction (1 / fraction) | hair_strands.vert `lodWidth` |
 | shadow strand count | the same rule in sun cascade / spot tile texels | `drawShadow` → `draw` |
 | view culling | the hair's bounding sphere against the view's side planes | `draw` |
+
+How the other hair passes relate to the per-view fraction:
+
+- **Soft edge pass** (`soft_`, `MARSCHNER_SHADING.md` §5): it redraws exactly the strands the main pass just drew, so it
+  follows the main view's fraction.
+- **Deep opacity map** (`VkHairDeep::record`): every frame it draws a fixed prefix of 1 / `shadowStride` strands per
+  group, widened by the same compensation. The map has a constant size per groom (`DEEP_SHADOWS.md`), so a fraction
+  measured in its texels would not change with the camera.
+- **Hair BLAS** (`hair_rt_build.comp`): a fixed traced-strand count per preset, so a change in the draw LOD only refits
+  the BLAS (`RAY_TRACING.md`).
 
 Guide count, vertices per strand, solver iterations and the simulation rate stay per preset: changing them mid-play
 moves the simulated shape (a visible discontinuity), and the simulation is not the cost (§3 of PERFORMANCE.md).
@@ -78,7 +91,14 @@ command, read back after the frame's fence: available without OU_VK_PRESENT_STAT
 Because the renderer fades strands by width, each step is a gradual change in density, not a strand popping. The
 simulation is not scaled (its cost is fixed per preset and small).
 
-## 7. Not done, and why
+## 7. Tests
+
+- Self-test `lod.continuous`: adaptive at a 0.1 ms budget. `lodScale` and the drawn strand count may only fall, with
+  no reset and finite positions. The check skips when the GPU is already under budget.
+- Camera dolly (`PERFORMANCE.md` "LOD transition"): 16 stills from 1× to 15.6× the close-up distance. Hair brightness
+  stays within 1 % of the full-strand image, and the difference image falls smoothly with no step.
+
+## 8. Not done, and why
 
 - GPU-generated draw arguments / per-strand GPU culling: one character, whose bound the CPU already has from the bone
   palette; a per-strand compaction would break the prefix order (the LOD) and add a pass per view. The draw count is a

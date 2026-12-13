@@ -1,6 +1,8 @@
 # Strand hair: GPU simulation
 
-Status: compute shaders, CPU reference solver and tests done; not yet wired into the renderer (`VkHair`, wave 2).
+Status (2026-12-13): **verified**. The compute shaders, the CPU reference solver and the tests are done. The shaders
+run in the game every frame through `VkHair` (4b61dddb), and the self-test compares them with the reference
+(`TEST_RESULTS.md`). §5 below records the wave-1 notes for that integration.
 Tags: **[O]** observed (test output, code), **[I]** inferred.
 
 Files:

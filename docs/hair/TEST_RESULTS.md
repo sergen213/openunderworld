@@ -145,6 +145,22 @@ generation is off; generated frames are never counted as native); `phases.hair.h
 
 ## Results
 
+### 2026-12-13, final run on the merged tree (agent/HairPerf at e63ab21a)
+
+RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.2, Vulkan 1.4.363, Ryzen 9 9950X3D; 1280x720, `--hair high` (collision sdf,
+shadows deep, hair RT on, RT 1). Report: `hair-research/HairPerf/st/final/report.json`. **30 pass, 0 fail, 1 skip**
+(exit code 77, because a skip is never counted as a pass).
+
+- skip: `vulkan.validation`, because the validation layer was off in this run. Khronos validation with 0 errors was
+  recorded separately in the HairRt and HairBraid runs (below, and `BRAID.md` §7).
+- The two GPU defects of the run below are fixed: `sim.collision_sdf` (SDF sign rule and per-strand collide,
+  fe5f0370) and `sim.stability.sprint_stop` (substep clock, e63ab21a).
+- Measured: root error ≤ 0.00013 units; free stretch 2.05 % (CPU 2.02 %); deepest penetration −0.00006 (capsules) /
+  −0.00003 (SDF) units; root-contact stretch 0 (the groom fit warning of the run below is gone); 0 non-finite frames.
+- `perf.budget`: passes with a warning, 1.545 ms mean hair GPU time against the 0.80 ms target (self-test scene, every
+  strand drawn; warn-only without `--hair-strict-budget`).
+- Peak hair memory 118.4 MB (cinematic).
+
 ### 2026-12-13, agent/HairTest2 on agent/Hair 4b61dddb (VkHair in game)
 
 RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.2, Vulkan 1.4.363, Ryzen 9 9950X3D; Debug build, validation on, 1280x720,

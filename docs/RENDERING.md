@@ -1463,10 +1463,12 @@ setting switches live; off, nothing calls `vkAntiLagUpdateAMD` after one OFF upd
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
 ## Strand hair (Vulkan only; `graphics.hair original|low|medium|high|ultra|cinematic|adaptive`, `--hair`, QUALITY > HAIR QUALITY)
-Simulated strand hair for Lara in the style of AMD TressFX (design and naming: `docs/hair/ENGINE_ARCHITECTURE.md`; Lara's
-original hair: `docs/hair/LARA_GROOM.md`). Lara's groom is generated per outfit at the level load (`hair::Controller::useOutfit`,
-cached per outfit; `--hair-groom FILE` loads a groom file instead), simulated on the GPU every frame and drawn as
-camera-facing ribbons in play and in cutscenes.
+Simulated strand hair for Lara in the style of AMD TressFX. Start at `docs/hair/TRESSFX_5_INTEGRATION.md` (how to try
+it, settings, build and hardware needs, links to every hair document). Status per feature:
+`docs/hair/TRESSFX_5_FEATURE_PARITY.md`; open items: `docs/hair/KNOWN_ISSUES.md`. Design and naming:
+`docs/hair/ENGINE_ARCHITECTURE.md`; Lara's original hair: `docs/hair/LARA_GROOM.md`. Lara's groom is generated per outfit
+at the level load (`hair::Controller::useOutfit`, cached per outfit; `--hair-groom FILE` loads a groom file instead),
+simulated on the GPU every frame and drawn as camera-facing ribbons in play and in cutscenes.
 - **Default `original`**: the game's own hair cards and no hair work at all (`FrameOptions::hair == nullptr`). OpenGL,
   a Vulkan device without support (`OU_VK_NO_HAIR=1` simulates one) or a runtime failure always fall back to it; F1 /
   `Renderer::hairStatus()` give the reason.
@@ -1485,20 +1487,31 @@ camera-facing ribbons in play and in cutscenes.
   running underneath.
 - **Original hair cards** (`hair::stripLegacyHair`): the alpha-blended card submeshes (material 2406 in every outfit,
   found as the alpha materials skinned to the hair bones 113–152) leave the colour passes at the scene build while
-  strand hair is active (`SubMesh::shadowOnly`); they leave the shadow passes too (Hidden) when the strands cast the
-  shadows themselves (`hair_shadows` on and ray tracing off: RT sun shadows trace the cards); switching back rebuilds
-  the scene with them.
+  strand hair is active (`SubMesh::shadowOnly`). They leave every pass, RT included (Hidden), whenever `hair_shadows` is
+  not `off`: the strands then cast the sun shadow themselves (cascades, PSSM tiles or the deep map, which RT sun shadows
+  use too) and RT local-light rays and reflections see the hair BLAS. Switching back rebuilds the scene with the cards.
 - **Vulkan passes** (`src/render/vk/VkHair.cpp`, `vkhair::HairRenderer`; `docs/hair/GPU_SIMULATION.md` §3): after the
   CPU-skinned uploads, per substep `hair_skin` → `hair_sim`, then (collision `sdf`) the SDF of a closed capsule proxy
   (`docs/hair/SDF_COLLISIONS.md` §3), then `hair_skin` render frames → `hair_follow`. The strands (guides + follow
-  strands of the preset's LOD prefix) draw as camera-facing ribbons pulled from the render buffers
-  (`hair_strands.vert`, 6 vertices per segment, at least one pixel wide with the coverage scaled down to match, the tip
-  fading over its last 15 %), opaque with a stable dither for the coverage: into the sun cascades and PSSM spot tiles
-  (`hair_shadow.frag`), the depth pre-pass (`hair_prepass.frag`), the main pass and the planar reflection
-  (`hair_strands.frag`: Marschner shading from `hair_shading.glsl`, sun shadowed by the cascades, ambient by the AO)
-  and the FSR motion / reactive masks (`hair_motion.frag`). No hair BLAS yet: RT shadows and reflections do not see
-  the strands. GPU times with `OU_VK_PRESENT_STATS` (line `ou: strand hair GPU ms per frame`: simulation, shadow,
-  main draw). Shaders `src/render/vk/shaders/hair_*` (glslc, CMake `OU_VK_HAIR_SPV`).
+  strands) draw as camera-facing ribbons pulled from the render buffers (`hair_strands.vert`, one triangle strip per
+  strand). Each ribbon is at least one pixel wide with its coverage scaled down to match, decided once per strand (a
+  stable dither), and the tip fades out. The number of strands drawn per view follows the hair's size on screen
+  (`docs/hair/CONTINUOUS_LOD.md`); `adaptive` also scales it to `hair_budget_ms`. Passes: the sun cascades and PSSM
+  spot tiles (`hair_shadow.frag`; with the deep shadow only the PSSM tiles), the depth pre-pass (`hair_prepass.frag`),
+  the main pass and the planar reflection (`hair_strands.frag`: Marschner shading from `hair_shading.glsl` with the
+  game's light rig and irradiance probes, no screen-space AO on the hair), then a soft pass that blends the strands'
+  edges and tips over them without depth writes, and the FSR motion / reactive masks (`hair_motion.frag`).
+- **Deep opacity shadow** (`VkHairDeep`, `docs/hair/DEEP_SHADOWS.md`; `hair_shadows deep`, and `map` under RT sun
+  shadows): a sun-aligned map around the head with 4 depth slabs. It gives the hair its self-shadow and casts a soft,
+  semi-transparent hair shadow on Lara and the scene (`ouHairDeepT` in `sun.glsl`'s sun visibility), on the raster and
+  RT paths alike.
+- **Ray tracing** (`VkHairRt`, `docs/hair/RAY_TRACING.md`; `hair_rt`, on by default from high when RT is on): a
+  procedural BLAS of tubes over a fixed strand subset, TLAS mask 16. Local-light shadow rays and reflection rays see it.
+  Sun rays and RT AO / GI do not (the deep map covers the sun). The Enhanced ocean traces no reflection rays, so the sea
+  does not show the hair.
+- **GPU times**: VkHair times its own passes every frame (`hair::Status`, the adaptive preset's input);
+  `OU_VK_PRESENT_STATS=1` or `OU_HAIR_PROFILE=1` print per-pass means at shutdown (`docs/hair/PERFORMANCE.md`). Shaders
+  `src/render/vk/shaders/hair_*` (glslc, CMake `OU_VK_HAIR_SPV`).
 - **Tests**: `ou_hair_tests` (CPU solver, groom, shading), `ou_hair_gpu_parity` (GPU solver vs `hair::RefSolver`);
   `ou-game --self-test-hair REPORT.json` / `--benchmark-hair REPORT.json` (ctest `game_hair_selftest`, label `hair`;
   `game_hair_benchmark`, label `perf`; `docs/hair/TEST_RESULTS.md`).

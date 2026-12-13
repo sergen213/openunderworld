@@ -1,7 +1,9 @@
 # Strand hair: collisions (capsules, spheres, signed distance field)
 
-Status (wave 1): analytic capsules/spheres in the guide solver and the GPU SDF build/collide kernels are done and
-tested against the CPU reference; the Lara collision mesh and the renderer wiring are wave 2.
+Status (2026-12-13): **verified**. The analytic capsules and spheres and the GPU SDF build and collide passes run in
+the game; medium and higher presets use the SDF. They are checked against the CPU reference: self-test
+`sim.collision`, `sim.collision_sdf`, `hair_gpu_parity` "SDF in the frame loop". Lara's SDF body is a closed union of
+her capsule proxies, not her skin mesh (§3).
 Tags: **[O]** observed, **[I]** inferred. Code: `src/render/vk/shaders/hair_common.glsl` (shared math),
 `hair_sim.comp` (capsules), `hair_skin.comp` mode 2 + `hair_sdf.comp` (SDF), CPU mirror `RefSdf` in
 `src/hair/RefSolver.cpp`.

@@ -1,7 +1,9 @@
 # Strand hair: underwater and wet hair (simulation side)
 
-Status (wave 1): solver response done and tested on the CPU reference and the GPU; the inputs come from
-`hair::Instance` (filled by `hair::Controller`, wave 2); shading of wet hair is the renderer's part (not here).
+Status (2026-12-13): **verified**. The solver response runs in the game, and `hair::Controller` fills its inputs from
+`hair::Instance`: head wetness, the water surface over the head, and the unit wind. Self-test `env.wetness` and
+`env.underwater` measure the effect in game (`TEST_RESULTS.md`). Wet-hair shading belongs to the renderer and is not
+covered here. Water flow stays 0 until the game has a current source.
 Tags: **[O]** observed, **[I]** inferred. Project spec §18–§19; code in `src/render/vk/shaders/hair_common.glsl`
 (`hairSubmersion`, `hairIntegrate`, `hairFollowPos`).
 

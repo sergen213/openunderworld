@@ -45,6 +45,10 @@ Runtime execution of these modules was **not** tested yet (no Vulkan harness in 
   [O: `third_party/fidelityfx-sdk/README.md`]. Either compiler works; glslc keeps the build lighter.
 - Recommendation: build TressFX HLSL with our glslc loop. Keep HLSL as the source of truth for verbatim MIT files (so
   diffs against upstream stay readable); write our new 5.0-class shaders in GLSL like the rest of the renderer.
+- **As built (2026-12-13):** not followed. The kernels were hand-ported to GLSL (`ENGINE_ARCHITECTURE.md` §2.1;
+  `SOURCE_PROVENANCE.md` "As built"). The HLSL in `third_party/tressfx/` is reference only and is not compiled. All
+  hair shaders build with the existing `glslc --target-env=vulkan1.3` loop (`TRESSFX_5_INTEGRATION.md` "Shader
+  compilation"). This sidesteps items 1–3 of §4: bindings are our own, bones live in an SSBO, matrices are GLSL.
 
 ## 4. Vulkan adaptation list (confirmed issues)
 
@@ -93,3 +97,5 @@ Our GL backend is GL 4.6 with compute shaders [O: `#version 460` shaders, `glDis
 but GL has no descriptor sets, so bindings must be flattened [I]; not runtime-tested. Options, cheapest first:
 (a) GL keeps today's mesh hair; (b) load the same SPIR-V via `glSpecializeShader` with remapped bindings; (c) hand-port to
 GLSL (Scthe/TressFX-OpenGL as cross-check). Decision belongs to the engine-integration phase.
+
+Decided: (a). OpenGL keeps the original hair cards (`ENGINE_ARCHITECTURE.md` §2.7).

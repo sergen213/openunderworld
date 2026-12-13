@@ -1,7 +1,32 @@
 # Hair system source provenance manifest
 
-Date: 2026-12-12 (Phase A: plan, nothing vendored yet). Tags: **[O]** observed, **[I]** inferred, **[U]** unknown.
-Keep this file current: every hair file that enters the repo gets a row, and its header must match the row.
+Date: 2026-12-12 (Phase A plan, §1–§4); "As built" updated 2026-12-13 on `agent/Hair`. Tags: **[O]** observed,
+**[I]** inferred, **[U]** unknown. Keep this file current: every hair file that enters the repo gets a row, and its
+header must match the row.
+
+## As built (what is in the repository)
+
+The plan in §1 listed more 4.1 code than was needed. Only the simulation, SDF and skinning kernels were ported. All
+drawing, shading, shadows, LOD and RT are our own code. [O] = checked against the file headers.
+
+| Repository path | What | Class | Origin |
+|---|---|---|---|
+| `third_party/tressfx/src/Shaders/TressFXSimulation.hlsl`, `TressFXSDFCollision.hlsl`, `TressFXBoneSkinning.hlsl` | 4.1 HLSL, unmodified, **not compiled**: the reference for the ports below | 1 | Upstream A, MIT (`third_party/tressfx/README.md`, `LICENSE.txt`) [O] |
+| `third_party/tressfx/TressFXFileFormat.h` | `.tfx` header struct, unmodified | 1 | Upstream A, MIT [O] |
+| `src/render/vk/shaders/hair_common.glsl`, `hair_skin.comp`, `hair_sim.comp`, `hair_follow.comp`, `hair_sdf.comp`; CPU mirror `src/hair/RefSolver.{hpp,cpp}` | hand ports of the 4.1 kernels to GLSL, with our changes. Each shader keeps AMD's MIT header plus a provenance line naming the kernels it ports and listing the changes; `RefSolver` loops the same phases and compiles `hair_common.glsl` (which carries the full notice) as C++. The 5.0-class parts (two-threshold VSP, GPU SDF bounds, 16 influences, water / wetness, substeps, strain limit, SDF sign rule, braid follow offsets) are marked as OpenUnderworld implementations | 2 (modified 4.1) + ours | Upstream A + N [O] (`GPU_SIMULATION.md` §1) |
+| `src/hair/Groom.{hpp,cpp}` | groom asset; `.tfx` / `.tfxbone` import and export. The parsing code is ours, the layout follows 4.1 | ours (format compatible) | N [O] |
+| `src/hair/Binding.*`, `Controller.*`, `LaraGroom.*`, `LaraBraid.*`, `Legacy.*`, `HairTypes.hpp` | binding, per-frame control, Lara's groom and braid generators, legacy-card handling | ours | N |
+| `src/render/vk/VkHair.*`, `VkHairDeep.*`, `VkHairRt.*`; shaders `hair_strands.*`, `hair_prepass.frag`, `hair_shadow.frag`, `hair_motion.frag`, `hair_deep*.frag`, `hair_rt_build.comp`; hair code in `src/render/sun.glsl` | drawing (ribbons, LOD, soft edges), deep opacity shadows (Yuksel & Keyser 2008), hair BLAS | ours ("OpenUnderworld code" in the headers) | N [O] |
+| `src/render/vk/shaders/hair_shading.glsl` | Marschner-class fibre BSDF, from papers (`MARSCHNER_SHADING.md`) | ours | N [O] |
+| `tools/hair/ou-hair-groom/`, `tools/hair/blender/`, `tools/hair/lara_hair_dump.cpp` | groom CLI, Blender add-on, original-hair dump tool | ours | N |
+| `assets/hair/lara_groom.json`, `lara_braid.json` | authored generator parameters, no game data | ours | N |
+
+Not taken: the 4.1 strand rendering (`TressFXStrands.hlsl`), ShortCut and PPLL OIT, `TressFXLighting.hlsl`,
+marching cubes, the asset loader, hair object and drivers, the math library, Cauldron, the Maya exporter, and the
+Ratboy art (used only as local import-test input, never committed). Nothing from TressFX 5.0 or Unreal Engine (§2).
+Open: the TressFX licence is not yet installed with the binaries (`KNOWN_ISSUES.md` T5).
+
+## Phase A plan (2026-12-12)
 
 Classes (from the project spec §6):
 1. Directly reusable under a compatible licence (verbatim or with trivial binding edits).

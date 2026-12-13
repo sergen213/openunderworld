@@ -6,7 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
-- Added (work in progress, Vulkan): a "Hair quality" setting for simulated strand hair (launcher Graphics page, in-game QUALITY > HAIR QUALITY, `"graphics": {"hair": ...}`, `--hair`). Only the settings and the hiding of the original hair cards work so far: any quality other than Original (the default) shows Lara without hair until the strand drawing lands.
+- Added (Vulkan, off by default): strand hair for Lara. Her hair can now be drawn as thousands of individually simulated strands (about 8 000 at Low up to 112 000 at Cinematic) instead of the game's hair cards. It swings, collides with her head and shoulders, gets wet, floats under water and moves in the wind. It casts a soft, see-through shadow on her face and the scene, and shows in ray-traced lamp shadows and reflections when ray tracing is on. Choose it under "Hair quality" in the launcher's Graphics page, in game under QUALITY > HAIR QUALITY, with `--hair`, or with `"graphics": {"hair": "high"}`. Original (the default) keeps the game's hair exactly as before. OpenGL always keeps the original hair. Details and known limits: `docs/hair/TRESSFX_5_INTEGRATION.md`, `docs/hair/KNOWN_ISSUES.md`.
+- Added: Adaptive hair quality, which thins the strands to stay within a GPU time budget (`hair_budget_ms`, default 0.8 ms). Every quality also draws fewer strands when Lara is far from the camera, with no visible popping.
+- Added: a braid hairstyle for Lara, like the classic games, as an alternative to her Underworld ponytail. With strand hair it is a simulated three-strand plait. With the original hair it is the Doppelgänger's braid, recoloured to Lara's hair. Choose it under "Hair style" in the launcher, with `--hair-style braid`, or in game.
+- Added: an APPEARANCE page in the pause menu (AUDIO/VISUAL > APPEARANCE) to change outfit, hairstyle and hair quality without reloading the level. The first switch to a new outfit or hairstyle can pause for a moment while its hair is built.
 
 ## [0.75.0] - 2026-12-12
 

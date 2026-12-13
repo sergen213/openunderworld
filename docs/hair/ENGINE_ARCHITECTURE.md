@@ -275,6 +275,11 @@ Resolved by `config::resolve` into `GraphicsSettings`; copied to `hair::Frame` i
 
 Default `hair = "original"` until Phase G validation flips the enhanced default.
 
+As built (2026-12-13; `src/config/Config.cpp` `kHairPresets`): the table holds, except that **transparency is not used
+by the renderer**. Every preset draws opaque strands plus a soft blended edge pass (`KNOWN_ISSUES.md` L3, L4). Shadows
+`map` switch to the deep map under RT sun shadows (`DEEP_SHADOWS.md`). The resolved strand counts are in
+`TRESSFX_5_INTEGRATION.md`.
+
 ### 2.9 Test hooks
 
 - `ou_hair_tests` (gtest, CPU only, no game data): `RefSolver` invariants (finite positions/velocities, length
@@ -387,6 +392,8 @@ Not touched by design: `src/game/*` (World, saves, HairSim), `src/cine/ChainClot
 ## 5. Open items
 
 - [U] Exact legacy-hair submesh rule and per-outfit bone/pivot table (owner: `LARA_GROOM.md`).
-- [U] Whether blended (ShortCut) hair can run on the 4× MSAA target or needs MSAA off / per-sample resolve (Phase D).
-- [U] Hair in RT reflections / GI hits (mask 1) vs. shadow-only (mask 16) — cost to measure (Phase D/F).
+- [U] Whether blended (ShortCut) hair can run on the 4× MSAA target or needs MSAA off / per-sample resolve. Still
+  open: ShortCut was not built (`KNOWN_ISSUES.md` L3).
+- Settled: the hair is its own TLAS mask 16, seen by local-light shadow rays and reflection rays, and left out of
+  sun rays and RT AO / GI (`RAY_TRACING.md`).
 - [I] Gravity: `laraHair` uses 12 m/s² (×316.056 u/m), the game's `Tuning::gravity` is 5.72443 × 900 = 5 152 u/s² (`src/game/Game.hpp:278`); pick by look.

@@ -23,9 +23,11 @@ per substep with the prev → current palette.
 ## Triangle attachment (optional)
 
 `bindRootsToTriangles(group, verts, tris)` stores the closest triangle and barycentrics (b1, b2) per root
-(`rootTriangle`, `rootBarycentric`; b0 = 1 − b1 − b2) and returns the worst root-to-surface distance. The backend then
-skins the three corners and interpolates, so roots follow deformations that bone weights alone miss (facial animation
-under a fringe, a stretching scalp). The Blender exporter does the same against a chosen mesh (`--scalp`).
+(`rootTriangle`, `rootBarycentric`; b0 = 1 − b1 − b2) and returns the worst root-to-surface distance. The Blender
+exporter does the same against a chosen mesh (`--scalp`). The data is meant for a backend that skins the three
+corners and interpolates, so roots follow deformations that bone weights alone miss (facial animation under a fringe,
+a stretching scalp). **Planned:** the GPU skin pass (`hair_skin.comp`) does not read it yet and skins roots with their
+bone influences only.
 For Lara it is not needed: the cap is skinned to bone 17 alone [O], so the triangle and the bone give the same root.
 
 ## Per-outfit pivots
