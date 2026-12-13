@@ -39,6 +39,7 @@ struct View {
     glm::vec3 eye{0};
     glm::vec2 size{1};     // the target's pixels (minimum strand width)
     VkDescriptorSet shadowSet = VK_NULL_HANDLE; // this frame's shadow set (colour draws: sun shadow, AO)
+    const float* light = nullptr; // HairLook hook: 9 vec4 (hair_strands.glsl HairDrawBlock::light); nullptr = generic light
 };
 // One shadow map tile: its pixels, depth bias (vkCmdSetDepthBias) and whether z stores the linear depth (PSSM spots).
 struct ShadowTile {

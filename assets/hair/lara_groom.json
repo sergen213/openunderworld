@@ -9,25 +9,26 @@
   "pointsPerStrand": 16,
   "minQuality": 1,
   "followPerGuide": 31,
-  "followRootRadius": 1.5,
-  "followTipSpread": 0.5,
-  "followCurl": 0.12,
+  "followRootRadius": 1.0,
+  "followTipSpread": 0.2,
+  "followCurl": 0.05,
   "rootDepth": 0.6,
   "layerMin": 0.25,
-  "volumeMax": 7.0,
+  "volumeMax": 5.0,
+  "volumeInset": 2.0,
   "cardFollow": 0.7,
   "convergeStart": 0.3,
   "convergeEnd": 0.8,
   "tieRadiusFraction": 0.8,
   "tieExclude": 3.0,
-  "noise": 0.4,
+  "noise": 0.25,
   "parting": { "x": 4.0, "maxY": -6.0, "width": 9.0, "strength": 0.55 },
   "hanging": { "guides": 384, "step": 0.8, "minField": 0.05, "endRadius": 2.0, "smooth": 0.5, "maxUp": 40.0, "maxDown": 40.0 },
   "sim": { "damping": 0.3, "localStiffness": 0.9, "globalStiffness": 0.55, "globalRange": 0.9, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.04, "buoyancy": 0.3,
            "localIterations": 2, "lengthIterations": 2, "windScale": 0.4, "wetScale": 1.0, "collisionMargin": 0.25 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.3, "tipLighten": 0.06,
-                "roughnessR": 0.24, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.04, "wetDarken": 0.35 }
+  "material": { "baseColorSrgb": [0.2353, 0.1631, 0.1098], "melanin": -1, "redness": 0.35, "rootDarken": 0.3, "tipLighten": 0.06,
+                "roughnessR": 0.34, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.04, "wetDarken": 0.35 }
  },
  "ponytail": {
   "guides": 1024,
@@ -35,8 +36,8 @@
   "minQuality": 1,
   "followPerGuide": 31,
   "followRootRadius": 0.9,
-  "followTipSpread": 1.2,
-  "followCurl": 0.25,
+  "followTipSpread": 0.6,
+  "followCurl": 0.12,
   "rootRadius": 7.0,
   "rootInset": 2.5,
   "slab": 5.0,
@@ -45,11 +46,12 @@
   "twist": 0.3,
   "wave": 0.6,
   "noise": 0.5,
-  "sim": { "damping": 0.12, "localStiffness": 0.55, "globalStiffness": 0.02, "globalRange": 0.25, "lengthStiffness": 1.0, "gravity": 12.0,
+  "settle": { "rounds": 3, "seconds": 3.0, "margin": 6.0 },
+  "sim": { "damping": 0.12, "localStiffness": 0.55, "globalStiffness": 0.2, "globalRange": 0.6, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.6, "vspAccelThreshold": 1.208, "friction": 0.2, "drag": 0.06, "buoyancy": 0.9,
            "localIterations": 3, "lengthIterations": 3, "windScale": 1.0, "wetScale": 1.0, "collisionMargin": 0.4 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.15, "tipLighten": 0.12,
-                "roughnessR": 0.26, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.03, "wetDarken": 0.35 }
+  "material": { "baseColorSrgb": [0.2353, 0.1631, 0.1098], "melanin": -1, "redness": 0.35, "rootDarken": 0.15, "tipLighten": 0.12,
+                "roughnessR": 0.36, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.03, "wetDarken": 0.35 }
  },
  "frontLocks": {
   "guidesPerLock": 16,
@@ -57,8 +59,8 @@
   "minQuality": 1,
   "followPerGuide": 7,
   "followRootRadius": 0.6,
-  "followTipSpread": 0.8,
-  "followCurl": 0.15,
+  "followTipSpread": 0.6,
+  "followCurl": 0.08,
   "rootBack": 4.0,
   "rootDepth": 0.6,
   "widthMin": 1.0,
@@ -67,6 +69,7 @@
   "depthMax": 1.2,
   "tipClump": 0.6,
   "noise": 0.3,
+  "settle": { "rounds": 3, "seconds": 3.0, "margin": 1.0 },
   "locks": [
    { "name": "left_fringe",  "bones": [123, 131, 128, 129, 125] },
    { "name": "left_ear",     "bones": [124, 132, 127, 130, 126] },
@@ -78,8 +81,8 @@
   "sim": { "damping": 0.25, "localStiffness": 0.75, "globalStiffness": 0.15, "globalRange": 0.6, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.05, "buoyancy": 0.6,
            "localIterations": 2, "lengthIterations": 2, "windScale": 1.0, "wetScale": 1.0, "collisionMargin": 0.25 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.25, "tipLighten": 0.1,
-                "roughnessR": 0.25, "shift": -0.06, "thicknessRoot": 0.11, "thicknessTip": 0.03, "wetDarken": 0.35 }
+  "material": { "baseColorSrgb": [0.2353, 0.1631, 0.1098], "melanin": -1, "redness": 0.35, "rootDarken": 0.25, "tipLighten": 0.1,
+                "roughnessR": 0.35, "shift": -0.06, "thicknessRoot": 0.11, "thicknessTip": 0.03, "wetDarken": 0.35 }
  },
  "flyaways": {
   "guides": 256,
@@ -96,8 +99,8 @@
   "sim": { "damping": 0.2, "localStiffness": 0.5, "globalStiffness": 0.1, "globalRange": 0.5, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.1, "drag": 0.1, "buoyancy": 0.8,
            "localIterations": 1, "lengthIterations": 1, "windScale": 1.5, "wetScale": 1.0, "collisionMargin": 0.15 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.1, "tipLighten": 0.15,
-                "roughnessR": 0.3, "shift": -0.06, "thicknessRoot": 0.06, "thicknessTip": 0.02, "wetDarken": 0.35 }
+  "material": { "baseColorSrgb": [0.2353, 0.1631, 0.1098], "melanin": -1, "redness": 0.35, "rootDarken": 0.1, "tipLighten": 0.15,
+                "roughnessR": 0.4, "shift": -0.06, "thicknessRoot": 0.06, "thicknessTip": 0.02, "wetDarken": 0.35 }
  },
  "colliders": [
   { "name": "cranium",     "kind": "sphere",  "bone": 17, "offset": [0.2, -2.76, 33.59], "radius": 24.0, "groups": ["all"] },
