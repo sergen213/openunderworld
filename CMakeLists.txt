@@ -1301,5 +1301,12 @@ if(TARGET ou-launcher)
   install(TARGETS ou-launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 install(TARGETS ou-audio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Vendored third-party licences (MIT/BSD notices must ship with the binaries; docs/hair/LICENSING.md checklist).
+# FidelityFX installs its own (third_party/fidelityfx-sdk/CMakeLists.txt).
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/openunderworld)
+foreach(dep abyssal-garden cortao jolt neuralspecocean opengl-water-simulation tressfx)
+  file(GLOB _lic ${CMAKE_CURRENT_SOURCE_DIR}/third_party/${dep}/LICENSE*)
+  install(FILES ${_lic} DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/openunderworld/${dep})
+endforeach()
 install(FILES packaging/openunderworld.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/openunderworld.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
