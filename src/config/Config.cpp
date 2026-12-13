@@ -69,6 +69,9 @@ void resolveHair(const GraphicsConfig& g, GraphicsSettings& s) {
     if (g.hairBudgetMs != 0 && !(g.hairBudgetMs >= 0.1f && g.hairBudgetMs <= 5.0f))
         throw std::runtime_error("hair budget must be 0 or within 0.1..5.0 ms");
     s.hairBudgetMs = g.hairBudgetMs ? g.hairBudgetMs : 0.8f;
+    const auto st = std::find(kHairStyles.begin(), kHairStyles.end(), g.hairStyle);
+    if (st == kHairStyles.end()) throw std::runtime_error("hair style must be ponytail or braid, got " + g.hairStyle);
+    s.hairStyle = int(st - kHairStyles.begin());
 }
 } // namespace
 
@@ -217,6 +220,7 @@ bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_vie
     else if (flag == "--hair-transparency") g.hairTransparency = value;
     else if (flag == "--hair-shadows") g.hairShadows = value;
     else if (flag == "--hair-budget") g.hairBudgetMs = std::strtof(std::string(value).c_str(), nullptr);
+    else if (flag == "--hair-style") g.hairStyle = value;
     else if (flag == "--ao") g.ao = value;
     else if (flag == "--ao-quality") g.aoQuality = value;
     else if (flag == "--time-of-day") g.timeOfDay = value;
@@ -352,6 +356,7 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             if (g->contains("hair_wetness")) c.graphics.hairWetness = g->at("hair_wetness").get<bool>();
             if (g->contains("hair_rt")) c.graphics.hairRt = g->at("hair_rt").get<bool>();
             c.graphics.hairBudgetMs = g->value("hair_budget_ms", c.graphics.hairBudgetMs);
+            c.graphics.hairStyle = g->value("hair_style", c.graphics.hairStyle);
         }
         if (auto in = j.find("controls"); in != j.end()) {
             c.controls.mouseSensitivity = in->value("mouse_sensitivity", c.controls.mouseSensitivity);
@@ -425,7 +430,8 @@ nlohmann::json toJson(const Config& c) {
                                {"hair", c.graphics.hair}, {"hair_sim_rate", c.graphics.hairSimRate},
                                {"hair_iterations", c.graphics.hairIterations}, {"hair_thickness", c.graphics.hairThickness},
                                {"hair_collision", c.graphics.hairCollision}, {"hair_transparency", c.graphics.hairTransparency},
-                               {"hair_shadows", c.graphics.hairShadows}, {"hair_budget_ms", c.graphics.hairBudgetMs}};
+                               {"hair_shadows", c.graphics.hairShadows}, {"hair_budget_ms", c.graphics.hairBudgetMs},
+                               {"hair_style", c.graphics.hairStyle}};
     for (auto [key, field] : {std::pair{"shadows", &c.graphics.shadows}, std::pair{"fxaa", &c.graphics.fxaa}, std::pair{"hdr", &c.graphics.hdr}})
         if (*field) g[key] = **field;
     if (c.fov) j["fov"] = *c.fov; // unset: the preset's default (defaultFov)

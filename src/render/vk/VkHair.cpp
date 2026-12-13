@@ -497,6 +497,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     dst.followRootOffsets.assign(src.followRootOffsets.begin(),
                                                  src.followRootOffsets.begin() + size_t(keep) * src.followPerGuide);
                     dst.followTipSpread = src.followTipSpread, dst.followCurl = src.followCurl;
+                    dst.followBraid = src.followBraid; // HairBraid hook: plait follow strands (RefSolver packs limits.yzw)
                     dst.sim = src.sim;
                     if (frame_->iterations > 0) dst.sim.localIterations = frame_->iterations;
                     for (const hair::Collider& c : g.colliders)

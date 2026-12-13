@@ -1,5 +1,6 @@
 #include "hair/Controller.hpp"
 
+#include "hair/LaraBraid.hpp"
 #include "hair/LaraGroom.hpp"
 
 #include <algorithm>
@@ -41,6 +42,7 @@ void Controller::configure(const config::GraphicsSettings& s, bool rt) {
     frame_.shadows = uint8_t(s.hairShadows);
     frame_.wind = s.hairWind, frame_.wetness = s.hairWetness, frame_.rt = s.hairRt && rt;
     frame_.debug = debug_;
+    if (s.hairStyle != style_) style_ = s.hairStyle, resetPending_ = true; // HairBraid hook: useOutfit regenerates the groom
 }
 
 void Controller::setGroom(const Groom* groom, uint64_t version) {
@@ -49,14 +51,16 @@ void Controller::setGroom(const Groom* groom, uint64_t version) {
 }
 
 bool Controller::useOutfit(const cdc::BigfileSet& bigfile, const std::string& outfit) {
-    const std::string key = groomFile_.empty() ? outfit : std::string();
+    const std::string key = groomFile_.empty() ? outfit + (style_ == 1 ? "#braid" : "") : std::string(); // HairBraid hook
     if (key == groomOutfit_ && (instance_.groom || !reason_.empty())) return instance_.groom != nullptr;
     groomOutfit_ = key;
     auto it = grooms_.find(key);
     if (it == grooms_.end()) { // first use of this outfit: build (the generator reads the outfit DRM; ~1 s in Release)
         std::unique_ptr<Groom> g;
         try {
-            g = std::make_unique<Groom>(key.empty() ? loadFile(groomFile_.string()) : generateLaraGroom(loadLaraHairSource(bigfile, outfit)));
+            g = std::make_unique<Groom>(key.empty()   ? loadFile(groomFile_.string())
+                                        : style_ == 1 ? generateLaraBraidGroom(loadLaraHairSource(bigfile, outfit)) // HairBraid hook
+                                                      : generateLaraGroom(loadLaraHairSource(bigfile, outfit)));
             reason_.clear();
         } catch (const std::exception& e) {
             reason_ = std::string("groom: ") + e.what();

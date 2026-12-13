@@ -3,6 +3,7 @@
 // TressFXAsset::LoadHairData / LoadBoneData (TressFX commit ba0bdacd, src/TressFX/TressFXAsset.cpp:94-170, :401-470).
 // The parsing code below is our own; no TressFX source is copied.
 #include "hair/Groom.hpp"
+#include "hair/RefSolver.hpp" // HairBraid hook: braidOffset
 
 #include <TressFXFileFormat.h>
 #include <nlohmann/json.hpp>
@@ -92,8 +93,14 @@ Material readMat(Reader& r) {
     return m;
 }
 
+// HairBraid hook: header flag bit 0 = every group record ends with followBraid (vec2). Unset for grooms without a braid,
+// so their bytes and contentHash stay what version 1 always wrote.
+constexpr uint32_t kFlagBraid = 1;
+bool hasBraid(const Groom& g) { return std::any_of(g.groups.begin(), g.groups.end(), [](const Group& gr) { return gr.followBraid.x > 0; }); }
+
 // Everything but the magic/version header and the trailing hash.
 void writeBody(Writer& w, const Groom& g) {
+    const bool braid = hasBraid(g);
     w.str(g.name);
     w.array(g.boneBind);
     w.pod(g.skeletonBones), w.pod(uint32_t(g.groups.size())), w.pod(uint32_t(g.colliders.size())), w.pod(uint32_t(g.presets.size()));
@@ -104,6 +111,7 @@ void writeBody(Writer& w, const Groom& g) {
         writeMat(w, gr.material);
         w.array(gr.restPositions), w.array(gr.influenceCount), w.array(gr.influenceBone), w.array(gr.influenceWeight);
         w.array(gr.rootTriangle), w.array(gr.rootBarycentric), w.array(gr.strandUV), w.array(gr.followRootOffsets);
+        if (braid) w.pod(gr.followBraid); // HairBraid hook
     }
     for (const auto& c : g.colliders) {
         w.str(c.name);
@@ -154,6 +162,8 @@ std::vector<std::string> validate(const Groom& g, uint32_t bones) {
         if (gr.followRootOffsets.size() != size_t(n) * gr.followPerGuide) err(at, "followRootOffsets size != guides * followPerGuide");
         if (gr.minQuality < 1 || gr.minQuality > 5) err(at, "minQuality out of 1..5");
         if (!std::isfinite(gr.followTipSpread) || !std::isfinite(gr.followCurl)) err(at, "non-finite follow parameter");
+        if (!(gr.followBraid.x >= 0 && gr.followBraid.x <= 64) || !(gr.followBraid.y > 0 && gr.followBraid.y <= 1))
+            err(at, "followBraid cycles outside 0..64 or tie outside (0, 1]"); // HairBraid hook
         const auto& s = gr.sim;
         for (float f : {s.damping, s.localStiffness, s.globalStiffness, s.globalRange, s.lengthStiffness, s.friction})
             if (!(f >= 0 && f <= 1)) { err(at, "sim stiffness/damping/range/friction outside 0..1"); break; }
@@ -210,7 +220,7 @@ std::vector<std::string> validate(const Groom& g, uint32_t bones) {
 std::vector<uint8_t> saveBinary(const Groom& g) {
     Writer w;
     w.b.insert(w.b.end(), kMagic, kMagic + 8);
-    w.pod(g.version), w.pod(uint32_t(0)); // version, flags
+    w.pod(g.version), w.pod(hasBraid(g) ? kFlagBraid : 0u); // version, flags
     w.align();
     writeBody(w, g);
     w.pod(fnv1a(w.b)); // integrity check over everything before it
@@ -225,7 +235,8 @@ Groom loadBinary(std::span<const uint8_t> bytes) {
     Groom g;
     g.version = r.pod<uint32_t>();
     if (g.version != kGroomVersion) fail("unsupported version " + std::to_string(g.version)); // upgrade paths go here
-    if (r.pod<uint32_t>() != 0) fail("unknown flags");
+    const uint32_t flags = r.pod<uint32_t>();
+    if (flags & ~kFlagBraid) fail("unknown flags");
     r.align();
     if (bytes.size() < 8 || fnv1a(bytes.first(bytes.size() - 8)) != [&] { uint64_t h; std::memcpy(&h, bytes.data() + bytes.size() - 8, 8); return h; }())
         fail("checksum mismatch (corrupt file)");
@@ -244,6 +255,7 @@ Groom loadBinary(std::span<const uint8_t> bytes) {
         gr.restPositions = r.array<glm::vec4>(), gr.influenceCount = r.array<uint8_t>(), gr.influenceBone = r.array<uint16_t>();
         gr.influenceWeight = r.array<float>(), gr.rootTriangle = r.array<int32_t>(), gr.rootBarycentric = r.array<glm::vec2>();
         gr.strandUV = r.array<glm::vec2>(), gr.followRootOffsets = r.array<glm::vec4>();
+        if (flags & kFlagBraid) gr.followBraid = r.pod<glm::vec2>(); // HairBraid hook
         g.groups.push_back(std::move(gr));
     }
     for (uint32_t i = 0; i < nc; ++i) {
@@ -332,6 +344,7 @@ std::string saveJson(const Groom& g) {
             {"restPositions", flat(gr.restPositions)}, {"influenceCount", gr.influenceCount}, {"influenceBone", gr.influenceBone},
             {"influenceWeight", gr.influenceWeight}, {"rootTriangle", gr.rootTriangle}, {"rootBarycentric", flat(gr.rootBarycentric)},
             {"strandUV", flat(gr.strandUV)}, {"followRootOffsets", flat(gr.followRootOffsets)}});
+        if (gr.followBraid.x > 0) j["groups"].back()["followBraid"] = {gr.followBraid.x, gr.followBraid.y}; // HairBraid hook
     }
     j["colliders"] = json::array();
     for (const auto& c : g.colliders)
@@ -371,6 +384,11 @@ Groom loadJson(std::string_view text) {
             gr.rootBarycentric = unflat<2>(jg.value("rootBarycentric", json::array()));
             gr.strandUV = unflat<2>(jg.value("strandUV", json::array()));
             gr.followRootOffsets = unflat<4>(jg.value("followRootOffsets", json::array()));
+            if (jg.contains("followBraid")) { // HairBraid hook
+                const auto b = jg["followBraid"].get<std::vector<float>>();
+                if (b.size() != 2) fail("followBraid needs 2 numbers");
+                gr.followBraid = {b[0], b[1]};
+            }
             g.groups.push_back(std::move(gr));
         }
         for (const auto& jc : j.value("colliders", json::array())) {
@@ -607,6 +625,16 @@ std::vector<glm::vec3> resample(std::span<const glm::vec3> p, uint32_t n) {
 void followStrand(const Group& g, uint32_t guide, uint32_t f, std::vector<glm::vec3>& out) {
     const auto st = g.strand(guide);
     const glm::vec4 o = g.followRootOffsets[size_t(guide) * g.followPerGuide + f];
+    if (g.followBraid.x > 0) { // HairBraid hook: the follow pass's plait (bind pose: root frame = identity, side = +X)
+        out.resize(st.size());
+        for (size_t k = 0; k < st.size(); ++k) {
+            const glm::vec3 t = glm::vec3(st[std::min(k + 1, st.size() - 1)]) - glm::vec3(st[k ? k - 1 : 0]);
+            const float l = glm::length(t);
+            out[k] = glm::vec3(st[k]) + braidOffset(l > 1e-6f ? t / l : glm::vec3(0, 0, -1), {1, 0, 0}, o, float(k) / float(st.size() - 1),
+                                                    {g.followBraid.x, g.followCurl, g.followBraid.y, g.followTipSpread});
+        }
+        return;
+    }
     const glm::vec3 off(o);
     const float ol = glm::length(off);
     const glm::vec3 a = ol > 1e-6f ? off / ol : glm::vec3(1, 0, 0);

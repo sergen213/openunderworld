@@ -89,7 +89,9 @@ enum class Nav : uint8_t { Up, Down, Left, Right, Accept, Back, Delete, Alt };
 enum class Screen : uint8_t { None, Main, Pause, Load, Save, GameOptions, AudioVisual, Volume, Tailoring, Pda, Message, Confirm,
                               PdaSonar, PdaWeapons, PdaInventory, PdaItems, Revisit, Extras, ExtrasCategory, ExtrasView, Journal,
                               TailoringOptions, GfxDisplay, GfxSettings, GfxQuality, GfxRayTracing, GfxWater, GfxUpscaling,
-                              ControlConfig, ButtonConfig, GamepadConfig, RevisitWeapon };
+                              ControlConfig, ButtonConfig, GamepadConfig, RevisitWeapon, Appearance };
+// Appearance: AUDIO/VISUAL > APPEARANCE (ours, docs/hair/BRAID.md): OUTFIT (opens EXTRAS OUTFITS: unlocked outfits, worn
+// live), HAIR STYLE and HAIR QUALITY (GraphicsOptions, applied live).
 // RevisitWeapon: after REVISIT LOCATION's chapter, the secondary weapon the level starts with (PdaData::weapons; tru.exe
 // keeps the choice for a level started from the menu at 0xE7F204 g_ChosenStartWeaponId, script native 0x77BD60 ScriptNative_SetChosenWeapon, and gives it in place of the
 // level list's last weapon, 0x7198D0 Player_GiveLevelLoadout) [I: the page as the other PDA lists, not captured].
@@ -251,6 +253,7 @@ struct GraphicsOptions {
     int timeOfDay = 0;                             // config::kTimesOfDay: 0 default, 1 day, 2 night, 3 cycle
     int dayLength = 1;                             // cycle minutes per day: app::graphics_detail::kDayLengths index
     int hair = 0;                                  // config::kHairQualities: 0 original .. 6 adaptive (strand hair)
+    int hairStyle = 0;                             // config::kHairStyles: 0 ponytail, 1 braid
     // Set by the app from the live renderer: rows that cannot apply are greyed (shown, not selectable).
     bool rtSupported = true, fsrSupported = true, antiLagSupported = true, hairSupported = true;
     bool operator==(const GraphicsOptions&) const = default;
