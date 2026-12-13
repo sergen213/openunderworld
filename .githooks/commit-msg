@@ -1,0 +1,6 @@
+#!/bin/sh
+# Drop Co-authored-by trailers (tools add them automatically; GitHub lists every one as a contributor) and the blank
+# lines they leave at the end. Enabled with: git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
+msg=$1
+sed '/^[Cc]o-[Aa]uthored-[Bb]y:/d' "$msg" | awk '{ a[NR] = $0 } END { n = NR; while (n > 0 && a[n] == "") n--; for (i = 1; i <= n; i++) print a[i] }' > "$msg.tmp" &&
+    mv "$msg.tmp" "$msg"

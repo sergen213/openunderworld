@@ -7,7 +7,9 @@ the maintainer.
 ## How to contribute
 
 1. Fork this repository on GitHub.
-2. Make your change on a branch in your fork.
+2. Make your change on a branch in your fork. Run
+   `git config core.hooksPath .githooks` once: its commit-msg hook removes
+   `Co-authored-by:` lines, which tools add on their own.
 3. Open a pull request against this repository's default branch and
    describe what the change does and how you tested it.
 
