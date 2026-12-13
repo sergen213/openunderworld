@@ -6,6 +6,8 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+- Added (work in progress, Vulkan): a "Hair quality" setting for simulated strand hair (launcher Graphics page, in-game QUALITY > HAIR QUALITY, `"graphics": {"hair": ...}`, `--hair`). Only the settings and the hiding of the original hair cards work so far: any quality other than Original (the default) shows Lara without hair until the strand drawing lands.
+
 ## [0.75.0] - 2026-12-12
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.

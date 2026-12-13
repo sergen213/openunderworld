@@ -347,7 +347,7 @@ const std::vector<std::string_view>& selftest::engineProbeNames() {
         "engine.sdl.video", "engine.sdl.audio", "engine.sdl.gamepad", "engine.sdl.events", "engine.sdl.video_driver", "engine.sdl.audio_driver",
         "engine.renderer", "engine.device", "engine.frames", "engine.water", "engine.water_surfaces", "engine.water_as_requested", "engine.ao",
         "engine.ao_requested", "engine.ao_as_requested", "engine.rt_requested", "engine.rt_supported", "engine.rt_active",
-        "engine.rt_as_requested", "hud.frames", "hud.health_alpha", "hud.weapons_alpha", "hud.gear_alpha", "hud.health", "hud.bar",
+        "engine.rt_as_requested", "engine.hair_requested", "engine.hair_active", "engine.hair_reason", "engine.hair_strands", "hud.frames", "hud.health_alpha", "hud.weapons_alpha", "hud.gear_alpha", "hud.health", "hud.bar",
         "hud.bar_kind", "hud.health_packs", "hud.clip", "hud.reticle", "hud.reticle_slowmo", "hud.toast", "hud.title", "hud.hint", "audio.on",
         "audio.voices", "audio.music", "audio.music_state"};
     return k;
@@ -399,6 +399,10 @@ Value selftest::engineProbe(const Engine& e, std::string_view n) {
     if (n == "engine.rt_supported") return e.rtSupported;
     if (n == "engine.rt_active") return e.rtActive;
     if (n == "engine.rt_as_requested") return e.rtActive == (e.rtRequested != "off" && e.rtSupported);
+    if (n == "engine.hair_requested") return e.hairRequested;
+    if (n == "engine.hair_active") return e.hairActive;
+    if (n == "engine.hair_reason") return e.hairReason;
+    if (n == "engine.hair_strands") return num(e.hairStrands);
     return {};
 }
 

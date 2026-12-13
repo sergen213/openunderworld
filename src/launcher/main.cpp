@@ -341,6 +341,10 @@ private:
     QComboBox* traversal_; // config game.traversal
     QLineEdit* gameArgs_;  // config launcher.game_args
     QComboBox* timeOfDay_; // config graphics.time_of_day (also ou-game's WATER & SKY > TIME OF DAY)
+    // Strand hair (config graphics.hair*, docs/RENDERING.md "Strand hair"; also ou-game's QUALITY > HAIR QUALITY)
+    QComboBox *hair_, *hairSimRate_, *hairCollision_, *hairTransparency_, *hairShadows_, *hairWind_, *hairWetness_, *hairRt_;
+    QSpinBox* hairIterations_;
+    QDoubleSpinBox *hairThickness_, *hairBudget_;
     QDoubleSpinBox* dayLength_;
     QCheckBox *frameGeneration_, *antiLag_;
     QCheckBox* rtLights_;
@@ -555,6 +559,32 @@ private:
         brightness_->setDecimals(2);
         brightness_->setValue(g.brightness);
         tonemap_ = choice({{"Original", "original"}, {"AgX (Oklab, filmic)", "agx"}}, g.tonemap);
+        hair_ = choice({{"Original (the game's hair cards)", "original"}, {"Low", "low"}, {"Medium", "medium"}, {"High", "high"},
+                        {"Ultra", "ultra"}, {"Cinematic", "cinematic"}, {"Adaptive (GPU time budget)", "adaptive"}}, g.hair);
+        hair_->setToolTip("Simulated strand hair for Lara (Vulkan only; OpenGL keeps the original hair)");
+        hairSimRate_ = new QComboBox;
+        for (const int hz : {0, 60, 120, 240}) hairSimRate_->addItem(hz ? QString("%1 Hz").arg(hz) : QString("Preset default"), hz);
+        hairSimRate_->setCurrentIndex(std::max(0, hairSimRate_->findData(g.hairSimRate)));
+        hairIterations_ = new QSpinBox;
+        hairIterations_->setRange(0, 20);
+        hairIterations_->setSpecialValueText("Preset default");
+        hairIterations_->setValue(g.hairIterations);
+        hairThickness_ = new QDoubleSpinBox;
+        hairThickness_->setRange(0.25, 4.0);
+        hairThickness_->setSingleStep(0.05);
+        hairThickness_->setValue(g.hairThickness);
+        hairCollision_ = choice({{"Preset default", "auto"}, {"Capsules", "capsules"}, {"Signed distance field", "sdf"}}, g.hairCollision);
+        hairTransparency_ = choice({{"Preset default", "auto"}, {"Opaque", "opaque"}, {"Blended", "blended"}}, g.hairTransparency);
+        hairShadows_ = choice({{"Preset default", "auto"}, {"Off", "off"}, {"Shadow map", "map"}, {"Deep shadows", "deep"}}, g.hairShadows);
+        hairWind_ = overrideCombo(g.hairWind);
+        hairWetness_ = overrideCombo(g.hairWetness);
+        hairRt_ = overrideCombo(g.hairRt);
+        hairBudget_ = new QDoubleSpinBox;
+        hairBudget_->setRange(0.0, 5.0);
+        hairBudget_->setSingleStep(0.1);
+        hairBudget_->setSpecialValueText("Preset default");
+        hairBudget_->setSuffix(" ms");
+        hairBudget_->setValue(g.hairBudgetMs);
         // AMD FSR (Vulkan only, docs/RENDERING.md "FSR").
         upscaler_ = choice({{"Off (native)", "off"}, {"AMD FSR 3.1 (Vulkan)", "fsr"}}, g.upscaler);
         fsrQuality_ = choice({{"Native AA", "native"}, {"Quality (1.5x)", "quality"}, {"Balanced (1.7x)", "balanced"},
@@ -640,6 +670,17 @@ private:
         f->addRow("Day length", dayLength_);
         f->addRow("Tone mapping", tonemap_);
         f->addRow("Brightness", brightness_);
+        f->addRow("Hair quality", hair_);
+        f->addRow("Hair sim rate", hairSimRate_);
+        f->addRow("Hair iterations", hairIterations_);
+        f->addRow("Hair thickness", hairThickness_);
+        f->addRow("Hair collision", hairCollision_);
+        f->addRow("Hair transparency", hairTransparency_);
+        f->addRow("Hair shadows", hairShadows_);
+        f->addRow("Hair wind", hairWind_);
+        f->addRow("Hair wetness", hairWetness_);
+        f->addRow("Hair ray tracing", hairRt_);
+        f->addRow("Hair GPU budget", hairBudget_);
         f->addRow("Upscaler", upscaler_);
         f->addRow("FSR quality", fsrQuality_);
         f->addRow("FSR sharpness", sharpness_);
@@ -1077,6 +1118,18 @@ private:
         g.sharpness = float(sharpness_->value());
         g.frameGeneration = g.upscaler == "fsr" && frameGeneration_->isChecked();
         g.antiLag = antiLag_->isChecked();
+        g.hair = s(hair_->currentData().toString());
+        g.hairSimRate = hairSimRate_->currentData().toInt();
+        g.hairIterations = hairIterations_->value();
+        g.hairThickness = float(hairThickness_->value());
+        g.hairCollision = s(hairCollision_->currentData().toString());
+        g.hairTransparency = s(hairTransparency_->currentData().toString());
+        g.hairShadows = s(hairShadows_->currentData().toString());
+        g.hairWind = overrideValue(hairWind_);
+        g.hairWetness = overrideValue(hairWetness_);
+        g.hairRt = overrideValue(hairRt_);
+        // The spin box rounds to 0.1: below the 0.1 floor resolve() wants means the preset.
+        g.hairBudgetMs = hairBudget_->value() < 0.1 ? 0.0f : float(hairBudget_->value());
         const auto& actions = ou::config::bindableActions();
         for (int i = 0; i < int(actions.size()); ++i) {
             auto& names = cfg_.controls.bindings[actions[i]];
@@ -1158,6 +1211,17 @@ private:
             if (d.sharpness != o.sharpness) sharpness_->setValue(d.sharpness);
             if (d.frameGeneration != o.frameGeneration) frameGeneration_->setChecked(d.frameGeneration);
             if (d.antiLag != o.antiLag) antiLag_->setChecked(d.antiLag);
+            if (d.hair != o.hair) pick(hair_, q(d.hair));
+            if (d.hairSimRate != o.hairSimRate) pick(hairSimRate_, d.hairSimRate);
+            if (d.hairIterations != o.hairIterations) hairIterations_->setValue(d.hairIterations);
+            if (d.hairThickness != o.hairThickness) hairThickness_->setValue(d.hairThickness);
+            if (d.hairCollision != o.hairCollision) pick(hairCollision_, q(d.hairCollision));
+            if (d.hairTransparency != o.hairTransparency) pick(hairTransparency_, q(d.hairTransparency));
+            if (d.hairShadows != o.hairShadows) pick(hairShadows_, q(d.hairShadows));
+            if (d.hairWind != o.hairWind) tri(hairWind_, d.hairWind);
+            if (d.hairWetness != o.hairWetness) tri(hairWetness_, d.hairWetness);
+            if (d.hairRt != o.hairRt) tri(hairRt_, d.hairRt);
+            if (d.hairBudgetMs != o.hairBudgetMs) hairBudget_->setValue(d.hairBudgetMs);
         }
     }
 

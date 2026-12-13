@@ -69,7 +69,7 @@ inline std::vector<std::pair<int, int>> resolutionChoices(std::pair<int, int> de
     return r;
 }
 
-// Menu values of a graphics config + display. rtSupported / fsrSupported / antiLagSupported stay true (the app sets them from the renderer).
+// Menu values of a graphics config + display. rtSupported / fsrSupported / antiLagSupported / hairSupported stay true (the app sets them from the renderer).
 inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const Display& d, std::pair<int, int> desktop) {
     using namespace graphics_detail;
     ui::GraphicsOptions m;
@@ -89,6 +89,7 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
     m.fsr = g.upscaler == "fsr", m.fsrQuality = indexOf(kFsrQuality, g.fsrQuality), m.sharpness = sharpnessStep(g.sharpness);
     m.frameGeneration = g.frameGeneration, m.effects = g.effects, m.antiLag = g.antiLag, m.tonemap = indexOf(kTonemap, g.tonemap);
     m.timeOfDay = indexOf(config::kTimesOfDay, g.timeOfDay), m.dayLength = dayLengthStep(g.dayLength);
+    m.hair = indexOf(config::kHairQualities, g.hair);
     return m;
 }
 
@@ -120,6 +121,7 @@ inline void applyGraphicsMenu(const ui::GraphicsOptions& m, config::GraphicsConf
     g.frameGeneration = m.fsr && m.frameGeneration, g.effects = m.effects, g.antiLag = m.antiLag;
     g.timeOfDay = at(config::kTimesOfDay, m.timeOfDay);
     if (m.dayLength != dayLengthStep(g.dayLength)) g.dayLength = float(at(kDayLengths, m.dayLength));
+    g.hair = at(config::kHairQualities, m.hair); // the advanced hair keys stay (launcher / config only)
 }
 
 } // namespace ou::app

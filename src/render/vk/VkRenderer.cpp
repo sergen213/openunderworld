@@ -13,6 +13,7 @@
 #include "render/Snow.hpp"
 #include "render/vk/AntiLag.hpp"
 #include "render/vk/VkFsr.hpp"
+#include "render/vk/VkHair.hpp"
 
 #include <algorithm>
 #include <array>
@@ -531,6 +532,7 @@ struct Frame {
     bool fluidTimed = false;               // ... including the splash fluid's (VkRenderer::kFluidMarks)
     bool aoTimed = false;                  // ... and the screen-space AO passes' (VkRenderer::kAoMarks)
     uint32_t rtTimed = 0;                  // ... and the ray-tracing passes' (bit per VkRenderer::RtPass)
+    uint32_t hairTimed = 0;                // ... and the strand hair passes' (bit per vkhair::HairRenderer::Pass)
 };
 
 // updateVertices staging of one frame in flight (host-visible, grown on demand), recorded by recordVertexUploads.
@@ -643,6 +645,7 @@ public:
             createDevice();
             createPipelines();
             createStaticResources();
+            hair_.init({gpu_, device_, pipelineCache_, rtStatus_.supported}, hairReason_);
             return true;
         } catch (const std::exception& e) {
             error = e.what();
@@ -912,6 +915,7 @@ public:
             fenceNs_ += (std::chrono::steady_clock::now() - start).count();
         }
         retire(false);
+        hair_.beginFrame(options.hair, frameIndex_); // nullptr (original hair): every hair_ call below records nothing
         {
             std::vector<std::string> ignored; // the upload listing them reports them
             pumpParts(kPartBytesPerFrame, ignored);
@@ -945,6 +949,12 @@ public:
         recordPending(cmd);
         if (rtPipelines_ && !tlas_ && gen_) buildRayTracing(cmd); // first RT frame after upload()
         recordVertexUploads(cmd);
+        if (hair_.active()) { // strand hair simulation on this frame's pose, before the TLAS update reads its BLAS
+            hairMark(cmd, vkhair::HairRenderer::kSim, 0);
+            hair_.simulate(cmd);
+            if (rtPipelines_ && tlas_ && hair_.refitBlas(cmd)) tlasDirty_ = true;
+            hairMark(cmd, vkhair::HairRenderer::kSim, 1);
+        }
         gpuMark(cmd, 1);
         // FSR: sub-pixel jitter on every scene projection (camera.jitter); `eye` keeps the unjittered one for motion.
         Camera camera = eye;
@@ -1213,6 +1223,8 @@ public:
             layout = Bound::Generic;
         };
         auto opacityOf = [&](uint32_t mesh) { return mesh < opacity_.size() ? opacity_[mesh] : 1.0f; };
+        // A hair draw bound its own pipeline / sets / buffers (vkhair::HairRenderer): the next scene draw binds again.
+        auto hairRebind = [&] { bound = VK_NULL_HANDLE, boundMesh = UINT32_MAX, layout = Bound::None; };
         // With a depth pre-pass the opaque pipelines set their depth writes per draw (createPipeline): off for the pre-passed
         // draws of the main pass, on where nothing pre-passed them (planar reflection, screen readers).
         bool opaqueWrites = true;
@@ -1392,6 +1404,7 @@ public:
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
                 drawSides(s, opacityOf(d.mesh));
             }
+            if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position})) hairRebind(); // else hair vanishes from mirrors
             vkCmdEndRendering(cmd);
             const VkImageMemoryBarrier2 toRead = imageBarrier(target.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kColorOut,
@@ -1531,6 +1544,7 @@ public:
             vkCmdSetScissor(cmd, 0, 1, &scissor);
             scissorClip = -1;
             prepass(inside);
+            if (hair_.drawPrepass(cmd, {push.viewProj, camera.position})) hairRebind();
             vkCmdEndRendering(cmd);
             if (indirect) {
                 rtMark(cmd, kRtPassIndirect, 0);
@@ -1545,7 +1559,19 @@ public:
             scissorClip = -1;
             opaqueWrites = false; // pre-passed
         }
-        for (const DrawRef& d : inside) drawMain(d);
+        // Strand hair after the opaque draws, before the blended scenery (a yacht pane in front of Lara draws over it).
+        bool hairDrawn = !hair_.active();
+        auto drawHair = [&] {
+            hairDrawn = true;
+            hairMark(cmd, vkhair::HairRenderer::kDraw, 0);
+            if (hair_.drawMain(cmd, {push.viewProj, camera.position})) hairRebind();
+            hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
+        };
+        for (const DrawRef& d : inside) {
+            if (!hairDrawn && drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh)) != scene::Blend::Opaque) drawHair();
+            drawMain(d);
+        }
+        if (!hairDrawn) drawHair();
         opaqueWrites = true;
         clipTo(UINT32_MAX);
         gpuMark(cmd, 5);
@@ -2093,6 +2119,7 @@ public:
     }
 
     RtStatus rtStatus() const override { return rtStatus_; }
+    hair::Status hairStatus() const override { return hair_.status(); }
 
     std::string upscalerSummary() const override {
         static constexpr const char* kQuality[] = {"native AA", "quality", "balanced", "performance", "ultra performance"};
@@ -2184,6 +2211,7 @@ public:
                 vkDestroyDescriptorSetLayout(device_, std::exchange(*l, VK_NULL_HANDLE), nullptr);
             vkDestroyDescriptorPool(device_, staticPool_, nullptr);
             destroyScenePipelines();
+            hair_.shutdown();
             destroyFsr();
             for (VkPipeline p : {textPipeline_, shadowPipeline_, pssmPipeline_, postPipeline_,
                                  shaftMarchPipeline_, shaftBlurPipeline_, uwResolvePipeline_, uwBloomPipeline_, uwBloomUpPipeline_,
@@ -2585,6 +2613,7 @@ private:
         destroyScenePipelines();
         destroyOriginalPipelines(); // recreated on demand at the new sample count / format
         createScenePipelines();
+        hair_.applySettings({samples_, sceneFormat_, depthFormat_, kPrepassNormalFormat, prepassPipelines_});
         swapchainDirty_ = true; // targets follow the new sample count / format
     }
 
@@ -2600,6 +2629,7 @@ private:
             vkDestroyPipeline(device_, std::exchange(*p, VK_NULL_HANDLE), nullptr);
         for (VkPipeline& p : fxPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
         for (VkPipeline& p : skyPipelines_) vkDestroyPipeline(device_, std::exchange(p, VK_NULL_HANDLE), nullptr);
+        hair_.destroyPipelines();
     }
 
     // Sun shadow atlas, one tile per cascade: opaque and alpha-blended submeshes (the latter alpha-tested at 50 %),
@@ -2651,6 +2681,17 @@ private:
                     vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
                 }
             }
+        }
+        if (hair_.active()) { // strand hair casters, one draw per cascade tile (timed on their own)
+            hairMark(cmd, vkhair::HairRenderer::kShadow, 0);
+            for (int c = 0; c < kShadowCascades; ++c) {
+                const VkViewport viewport{float(c * kShadowMapSize), 0, float(kShadowMapSize), float(kShadowMapSize), 0, 1};
+                const VkRect2D tile{{c * kShadowMapSize, 0}, {uint32_t(kShadowMapSize), uint32_t(kShadowMapSize)}};
+                vkCmdSetViewport(cmd, 0, 1, &viewport);
+                vkCmdSetScissor(cmd, 0, 1, &tile);
+                hair_.drawShadow(cmd, zRemap * sun.lightViewProj[c]);
+            }
+            hairMark(cmd, vkhair::HairRenderer::kShadow, 1);
         }
         vkCmdEndRendering(cmd);
         const VkImageMemoryBarrier2 toRead = imageBarrier(
@@ -3917,6 +3958,7 @@ private:
             f2.features.shaderImageGatherExtended = cortaoFeatures_;
         f2.features.shaderInt64 = rtStatus_.supported; // 64-bit buffer addresses in scene_rt.frag
         // FSR (docs/RENDERING.md "FSR"): its compute passes read and write storage images without a declared format.
+        hairReason_ = vkhair::probe(gpu_); // strand hair (docs/RENDERING.md "Strand hair"); OU_VK_NO_HAIR=1: unsupported
         fsrReason_ = std::getenv("OU_VK_NO_FSR") ? "disabled by OU_VK_NO_FSR" : vkfsr::probe(gpu_);
         // Its DXC-compiled passes sample with implicit LOD in compute (compute shader derivatives); our mask pass blends its
         // two attachments differently (independentBlend).
@@ -4655,6 +4697,7 @@ private:
             for (const auto& s : m.submeshes)
                 if (s.blend == scene::Blend::Opaque || s.depthWrite) draw(mi, s, {s.alphaRef / 255.0f, 0, 0, 0});
         }
+        hair_.drawMotion(cmd, {jitteredVP, lodEye_}, previousVP); // the strands' own motion (the reactive pipeline binds next)
         // Reactivity: blended surfaces that do not write depth by their alpha (90 %), Enhanced water surfaces 60 %
         // (animated shading with no motion of its own), fx sprites and splash droplets by their contribution (90 %).
         const bool reactive = fsr_.reactiveUsed();
@@ -4667,7 +4710,8 @@ private:
                 // Depth writers (blend modes 2-3: foliage, seaweed; SubMesh::depthWrite) are in the depth and motion
                 // FSR reprojects, so their history is valid; marked reactive, the alpha-tested plants shimmered with
                 // every jitter phase (l2_cliffclimb cliffs).
-                else if (s.blend != scene::Blend::Opaque && !s.depthWrite) draw(mi, s, {s.alphaRef / 255.0f, 0.9f, 1, 0});
+                // Shadow-only blended submeshes (legacy hair cards under strand hair, hair::stripLegacyHair) draw no colour.
+                else if (s.blend != scene::Blend::Opaque && !s.depthWrite && !s.shadowOnly) draw(mi, s, {s.alphaRef / 255.0f, 0.9f, 1, 0});
             }
         }
         vkCmdSetScissor(cmd, 0, 1, &scissor);
@@ -7135,6 +7179,9 @@ private:
     // AMD FSR (docs/RENDERING.md "FSR").
     vkfsr::Context fsr_;
     std::string fsrReason_, fsrError_; // why FSR cannot run here; a runtime failure (FSR off until the settings change)
+    // Strand hair (docs/RENDERING.md "Strand hair"; VkHair.hpp): every pass behind hair_.active().
+    vkhair::HairRenderer hair_;
+    std::string hairReason_; // vkhair::probe: why it cannot run here
     bool fsrRequested_ = false, fsrFrameGen_ = false, fsrHistory_ = false;
     int fsrQuality_ = 1;
     // AMD Anti-Lag (docs/RENDERING.md "Anti-Lag"): null = no VK_AMD_anti_lag on this device.
@@ -7216,8 +7263,17 @@ private:
     static constexpr const char* kRtPassNames[kRtPassCount] = {
         "BLAS refits + rebuilds", "TLAS update", "screen pass (shadows + AO + GI: the next three)", "GI probe volume",
         "shadow + AO + GI trace", "temporal + spatial filter"};
-    static constexpr uint32_t kRtQuery = kAoQuery + kAoMarks, kGpuQueries = kRtQuery + 2 * kRtPassCount;
+    static constexpr uint32_t kRtQuery = kAoQuery + kAoMarks;
     std::array<std::vector<double>, kRtPassCount> rtMs_;
+    // ... and the strand hair passes' (queries kHairQuery + 2 * pass + {0 begin, 1 end}: sim, shadow, draw, resolve), handed
+    // to hair_ per timed frame for hair::Status.
+    static constexpr uint32_t kHairMarks = vkhair::HairRenderer::kPassCount, kHairQuery = kRtQuery + 2 * kRtPassCount;
+    static constexpr uint32_t kGpuQueries = kHairQuery + 2 * kHairMarks;
+    void hairMark(VkCommandBuffer cmd, uint32_t pass, uint32_t end) {
+        if (!presentStats_) return;
+        vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frames_[frameIndex_].gpuTimes, kHairQuery + 2 * pass + end);
+        if (end) frames_[frameIndex_].hairTimed |= 1u << pass;
+    }
     void gpuBegin(Frame& f, VkCommandBuffer cmd) {
         if (!presentStats_) return;
         if (!f.gpuTimes) {
@@ -7251,11 +7307,22 @@ private:
                                                                  VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
                     rtMs_[p].push_back(double(rt[1] - rt[0]) * toMs);
             }
+            if (f.hairTimed) {
+                float ms[kHairMarks] = {};
+                for (uint32_t p = 0; p < kHairMarks; ++p) {
+                    uint64_t ht[2];
+                    if ((f.hairTimed >> p & 1) && vkGetQueryPoolResults(device_, f.gpuTimes, kHairQuery + 2 * p, 2, sizeof ht, ht, sizeof ht[0],
+                                                                       VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+                        ms[p] = float(double(ht[1] - ht[0]) * toMs);
+                }
+                hair_.setTimes(ms[vkhair::HairRenderer::kSim], ms[vkhair::HairRenderer::kShadow],
+                               ms[vkhair::HairRenderer::kDraw] + ms[vkhair::HairRenderer::kResolve]);
+            }
         }
         vkCmdResetQueryPool(cmd, f.gpuTimes, 0, kGpuQueries);
         f.gpuTimed = true;
         f.fluidTimed = f.aoTimed = false;
-        f.rtTimed = 0;
+        f.rtTimed = f.hairTimed = 0;
         gpuMark(cmd, 0);
     }
     void gpuMark(VkCommandBuffer cmd, uint32_t i) {

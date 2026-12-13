@@ -1462,6 +1462,35 @@ setting switches live; off, nothing calls `vkAntiLagUpdateAMD` after one OFF upd
   thread's next submits, so a driver frame can mix two renderer frames; the pacer averages them out.
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
+## Strand hair (Vulkan only; `graphics.hair original|low|medium|high|ultra|cinematic|adaptive`, `--hair`, QUALITY > HAIR QUALITY)
+Simulated strand hair for Lara in the style of AMD TressFX (design and naming: `docs/hair/ENGINE_ARCHITECTURE.md`; Lara's
+original hair: `docs/hair/LARA_GROOM.md`). Work in progress: the settings, the per-frame plumbing and the hiding of the
+original hair cards are in; the groom, the GPU simulation and the strand drawing are not, so a quality other than
+`original` currently shows Lara with the scalp cap and the tie but without hair.
+- **Default `original`**: the game's own hair cards and no hair work at all (`FrameOptions::hair == nullptr`). OpenGL,
+  a Vulkan device without support (`OU_VK_NO_HAIR=1` simulates one) or a runtime failure always fall back to it; F1 /
+  `Renderer::hairStatus()` give the reason.
+- **Settings** (`graphics` keys, CLI flags, launcher Graphics page rows): `hair`; overrides of the preset
+  `hair_sim_rate` (60 / 120 / 240 Hz), `hair_iterations` (1–20), `hair_thickness` (0.25–4), `hair_collision`
+  (`capsules` / `sdf`), `hair_transparency` (`opaque` / `blended`), `hair_shadows` (`off` / `map` / `deep`),
+  `hair_wind`, `hair_wetness`, `hair_rt` (needs ray tracing on), `hair_budget_ms` (adaptive's GPU time target). 0 /
+  `auto` / unset = the preset's value (`config::resolve`).
+- **Per frame** (`hair::Controller`, `src/hair`): Lara's skin palette and world matrix of the frame being drawn (the
+  ones the CPU skinning uses, play and cutscenes), her head wetness, the water surface over her head, the unit wind,
+  and a reset on a level load, respawn, scene rebuild, outfit change, cutscene cut or a jump of more than 600 units.
+  Nothing feeds back into the simulation: saves, replays and `stateHash` are unchanged, the original hair chain keeps
+  running underneath.
+- **Original hair cards** (`hair::stripLegacyHair`): the alpha-blended card submeshes (material 2406 in every outfit,
+  found as the alpha materials skinned to the hair bones 113–152) leave the colour passes at the scene build while
+  strand hair is active (`SubMesh::shadowOnly`); switching back rebuilds the scene with them.
+- **Vulkan passes** (`src/render/vk/VkHair.cpp`, `vkhair::HairRenderer`): simulation after the CPU-skinned uploads,
+  sun shadow tiles, depth pre-pass, main draw before the blended scenery, planar reflection, FSR motion; GPU times
+  with `OU_VK_PRESENT_STATS` (sim, shadow, draw, resolve). Shaders `src/render/vk/shaders/hair_*` (glslc, CMake
+  `OU_VK_HAIR_SPV`).
+- **Tests**: `ou_hair_tests` (CPU); `ou-game --self-test-hair REPORT.json` / `--benchmark-hair REPORT.json` (ctest
+  `game_hair_selftest`, label `hair`; `game_hair_benchmark`, label `perf`) write a "not implemented" report and skip
+  for now; self-test probes `engine.hair_requested`, `engine.hair_active`, `engine.hair_reason`, `engine.hair_strands`.
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

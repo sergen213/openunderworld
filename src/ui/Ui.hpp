@@ -250,8 +250,9 @@ struct GraphicsOptions {
     int tonemap = 0;                               // 0 original, 1 agx (config tonemap)
     int timeOfDay = 0;                             // config::kTimesOfDay: 0 default, 1 day, 2 night, 3 cycle
     int dayLength = 1;                             // cycle minutes per day: app::graphics_detail::kDayLengths index
+    int hair = 0;                                  // config::kHairQualities: 0 original .. 6 adaptive (strand hair)
     // Set by the app from the live renderer: rows that cannot apply are greyed (shown, not selectable).
-    bool rtSupported = true, fsrSupported = true, antiLagSupported = true;
+    bool rtSupported = true, fsrSupported = true, antiLagSupported = true, hairSupported = true;
     bool operator==(const GraphicsOptions&) const = default;
 };
 

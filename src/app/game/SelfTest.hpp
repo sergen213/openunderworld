@@ -111,6 +111,10 @@ struct Engine {
     std::string aoRequested, ao;             // FrameOptions::ao of the last frame; the AO it drew (RtStatus::ao): off / cortao / rt
     std::string rtRequested;                 // FrameOptions::rt of the last frame: off / shadows / full
     bool rtSupported = false, rtActive = false; // RtStatus: the device can trace; the last frame traced rays
+    std::string hairRequested;               // GraphicsSettings::hair of the last frame: original / low / ... / adaptive
+    bool hairActive = false;                 // hair::Status::active: the last frame simulated and drew strands
+    std::string hairReason;                  // hair::Status::reason ("" = available)
+    uint32_t hairStrands = 0;                // hair::Status::strands
     uint64_t hudFrames = 0;                  // frames that drew the HUD with one of its groups showing
     std::array<float, 3> hudAlpha{};         // ui::Hud group opacity: health, weapons, gear (after the last tick)
     float hudHealth = 0, hudBar = 0;         // the health meter's fill 0..1; the adrenaline / breath bar's fill 0..1

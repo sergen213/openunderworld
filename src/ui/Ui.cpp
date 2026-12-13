@@ -657,6 +657,8 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
                 {.label = "AMBIENT OCCLUSION", .choice = &g.ao, .choices = {"AUTO", "OFF", "CORTAO", "RAY TRACED"}},
                 {.label = "AO QUALITY", .greyed = g.ao == 1 || (g.ao == 0 && g.preset == 1), .choice = &g.aoQuality,
                  .choices = {"LOW", "MEDIUM", "HIGH", "ULTRA"}},
+                {.label = "HAIR QUALITY", .greyed = !g.hairSupported, .choice = &g.hair, // config::kHairQualities
+                 .choices = {"ORIGINAL", "LOW", "MEDIUM", "HIGH", "ULTRA", "CINEMATIC", "ADAPTIVE"}},
                 {.stringId = 469}};
     }
     case Screen::GfxRayTracing: {

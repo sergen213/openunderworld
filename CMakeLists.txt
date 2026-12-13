@@ -282,7 +282,21 @@ foreach(t 24x24x16x16_R16_UINT 24x24x16x32_R32_UINT)
 endforeach()
 # AMD FSR 3.1.6 upscaling + frame generation (FidelityFX SDK 2.4.0 ffx-api, third_party/fidelityfx-sdk; sets OU_HAS_FSR).
 add_subdirectory(third_party/fidelityfx-sdk)
-add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp ${OU_VK_SPV})
+# Strand hair shaders (docs/hair/ENGINE_ARCHITECTURE.md §3): src/render/vk/shaders/hair_*.{comp,vert,frag} -> <name>.inc,
+# included by VkHair.cpp. Empty while no slice has added one; hair_common.glsl is an include, not a stage.
+file(GLOB OU_VK_HAIR_SHADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.comp
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.vert ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.frag)
+file(GLOB OU_VK_HAIR_INCLUDES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.glsl)
+set(OU_VK_HAIR_SPV)
+foreach(src ${OU_VK_HAIR_SHADERS})
+  get_filename_component(s ${src} NAME)
+  add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
+                     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
+                     DEPENDS ${src} ${OU_VK_HAIR_INCLUDES}
+                     COMMENT "glslc ${s}")
+  list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/${s}.inc)
+endforeach()
+add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
 target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}>)
 if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)
@@ -452,6 +466,20 @@ find_package(CURL REQUIRED)
 add_library(ou_config STATIC src/config/Config.cpp)
 target_include_directories(ou_config PUBLIC src)
 target_link_libraries(ou_config PUBLIC nlohmann_json::nlohmann_json)
+# ---- ou_hair: strand hair, CPU side (docs/hair/ENGINE_ARCHITECTURE.md §2.2): renderer contract, controller, legacy hair ----
+set(OU_HAIR_SOURCES src/hair/HairTypes.hpp src/hair/Controller.cpp src/hair/Legacy.cpp)
+# Groom / Binding / RefSolver slices append their sources here:
+# list(APPEND OU_HAIR_SOURCES src/hair/Groom.cpp src/hair/Binding.cpp src/hair/RefSolver.cpp)
+add_library(ou_hair STATIC ${OU_HAIR_SOURCES})
+target_include_directories(ou_hair PUBLIC src)
+target_link_libraries(ou_hair PUBLIC ou_config glm::glm)
+if(OU_BUILD_TESTS)
+  # tests/test_hair.cpp (config + legacy) and every slice's tests/test_hair_*.cpp; CPU only, no game data.
+  file(GLOB OU_HAIR_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/test_hair_*.cpp)
+  add_executable(ou_hair_tests tests/test_hair.cpp ${OU_HAIR_TESTS})
+  target_link_libraries(ou_hair_tests PRIVATE ou_hair GTest::gtest_main)
+  gtest_discover_tests(ou_hair_tests)
+endif()
 # ---- ou_input: control binding names <-> SDL3 devices, device state from events, recordings (ou-game, launcher) ----
 add_library(ou_input STATIC src/platform/Input.cpp)
 target_link_libraries(ou_input PUBLIC ou_config SDL3::SDL3)
@@ -562,8 +590,9 @@ add_library(ou_ui STATIC src/ui/Ui.cpp src/ui/Hud.cpp src/ui/Art.cpp src/ui/Pda.
 target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 # ou-asset inspection subcommands (collision, script, cine, font; docs/formats/*.md "Tools").
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
-add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp)
-target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
+add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp
+               src/app/game/HairTest.cpp)
+target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx ou_hair)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp tests/test_climb_traversal.cpp tests/test_climb_framerate.cpp tests/test_ledge_hang.cpp
                  src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
@@ -666,6 +695,25 @@ if(OU_BUILD_TESTS)
     [ $code = 0 ] || grep -E 'self-test|error' "$2.log" | tail -n 40
     exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json ${CMAKE_BINARY_DIR}/selftest/engine.report.json)
   set_tests_properties(game_selftest_engine PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS engine)
+  # Strand hair (docs/hair/ENGINE_ARCHITECTURE.md §2.9): ou-game --self-test-hair / --benchmark-hair on Vulkan with their
+  # own XDG dirs. Run them in a private KWin per the GPU rules. 77 = skipped (no OU_GAME_DIR / display / Vulkan, or the
+  # runner not implemented yet). The benchmark carries only the perf label: `ctest -L perf` runs it.
+  foreach(kind selftest benchmark)
+    set(flag --self-test-hair)
+    if(kind STREQUAL benchmark)
+      set(flag --benchmark-hair)
+    endif()
+    add_test(NAME game_hair_${kind} COMMAND sh -c [=[
+      [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+      rm -rf "$2.data" "$2.config" && mkdir -p "$2.data" "$2.config" || exit 1
+      SDL_AUDIO_DRIVER=dummy XDG_DATA_HOME="$2.data" XDG_CONFIG_HOME="$2.config" "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan \
+        --hair high "$1" "$2" --no-movies --no-overlay 2>"$2.log"
+      code=$?
+      [ $code = 0 ] || [ $code = 77 ] || tail -n 40 "$2.log"
+      exit $code]=] $<TARGET_FILE:ou-game> ${flag} ${CMAKE_BINARY_DIR}/selftest/hair_${kind}.report.json)
+  endforeach()
+  set_tests_properties(game_hair_selftest PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS hair ENVIRONMENT "${OU_VK_TEST_ENV}")
+  set_tests_properties(game_hair_benchmark PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 LABELS perf ENVIRONMENT "${OU_VK_TEST_ENV}")
   # throne 5891: the weight bears its press plate into "in position" (-150..-90) -> seal 5701 vt 54
   ou_receptacle_replay(traprooms_throne_insert l4_traprooms 7400,-34900,4440,-135 900 5883,5891,5701
                        "portables held 0 inserted .*5883>5891" "calls .* 5701:54( |$)" "object 5891 .* joint -(1[0-4][0-9]|150|9[0-9])\\.[0-9] uber 2 ")

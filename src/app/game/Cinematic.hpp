@@ -13,6 +13,7 @@
 #include "cdc/Cdc.hpp"
 #include "game/Game.hpp"
 #include "fx/Fx.hpp"
+#include "hair/Controller.hpp"
 #include "render/Renderer.hpp"
 #include "ui/Ui.hpp"
 
@@ -34,6 +35,10 @@ struct CineView {
     std::vector<std::pair<game::Weapon, int>> gunSlots; // per `hide` mesh: its weapon and hand
     std::vector<std::pair<uint32_t, uint32_t>> unitMeshes; // per World::units() entry: its first mesh in `scene`, count
     render::FrameOptions frame{};      // graphics settings
+    // Strand hair for Lara's actor (docs/hair/ENGINE_ARCHITECTURE.md §2.4): called each frame with her palette, world matrix,
+    // head height and the stream's cut state, after the frame's world state (water volumes) is in `fo`; returns the frame's
+    // hair::Frame (nullptr: original hair). Null: original hair all along.
+    std::function<const hair::Frame*(hair::Inputs& in, const render::FrameOptions& fo)> hair;
     double renderHz = 0;               // > 0: fixed frame time (replays, screenshots)
     int maxFrames = 0;                 // > 0: stop after this many frames and keep the last image
     int shots = 0;                     // > 0: hand `shot` this many images, evenly spread over the stream's frames

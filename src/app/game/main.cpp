@@ -30,6 +30,9 @@
 #include "app/game/SelfTest.hpp"
 #include "app/game/Cinematic.hpp"
 #include "app/game/Sound.hpp"
+#include "app/game/HairTest.hpp"
+#include "hair/Controller.hpp"
+#include "hair/Legacy.hpp"
 #include "anim/Anim.hpp"
 #include "audio/Audio.hpp"
 #include "audio/Mixer.hpp"
@@ -83,6 +86,8 @@ struct Options {
     // --self-test FILE.json [--self-test-report OUT.json] [--self-test-trace]: a gameplay scenario (docs/SELFTEST.md)
     std::filesystem::path selfTest, selfTestReport;
     bool selfTestTrace = false;
+    // --self-test-hair / --benchmark-hair REPORT.json (app/game/HairTest.hpp); --hair-groom FILE.json (dev: a groom file)
+    std::filesystem::path hairSelfTest, hairBenchmark, hairGroom;
     // --chart-shadow / --chart-trace FILE: Lara's state chart runs beside the controller, logging where its clip
     // differs from hers / writing the per-tick TSV (docs/re/PLAYER_CHART.md "Shadow mode").
     bool chartShadow = false;
@@ -131,6 +136,7 @@ void usage() {
                  "               [--record-input FILE] [--replay-input FILE] (keyboard / mouse / gamepad events per tick)\n"
                  "               [--self-test FILE.json [--self-test-report OUT.json] [--self-test-trace]] (a gameplay scenario, docs/SELFTEST.md;\n"
                  "                exit 0: every step passed, 1: a step failed, 2: malformed scenario)\n"
+                 "               [--self-test-hair REPORT.json | --benchmark-hair REPORT.json] [--hair-groom FILE.json] (strand hair, docs/RENDERING.md \"Strand hair\")\n"
                  "               [--chart-shadow] [--chart-trace FILE.tsv] [--chart-state N[@TICK[@X,Y,Z,YAW[@FRAMES]]]] [--chart-rng FILE] (Lara's state chart beside the controller, docs/re/PLAYER_CHART.md)\n"
                  "               [--traversal legacy|chart] (who decides Lara's traversal; config game.traversal, default legacy)\n"
                  "               [--camera-rule assisted|original] (a camera a wall holds close in front of Lara turns back behind her by\n"
@@ -238,6 +244,9 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (a == "--autopilot") o.autopilot = v;
         else if (a == "--self-test") o.selfTest = v;
         else if (a == "--self-test-report") o.selfTestReport = v;
+        else if (a == "--self-test-hair") o.hairSelfTest = v;
+        else if (a == "--benchmark-hair") o.hairBenchmark = v;
+        else if (a == "--hair-groom") o.hairGroom = v;
         else if (a == "--chart-trace") o.chartTrace = v;
         else if (a == "--chart-state") o.chartState = v;
         else if (a == "--chart-rng") o.chartRng = v;
@@ -388,11 +397,17 @@ struct LaraMeshes {
     std::vector<size_t> meshIndices; // into the uploaded scene
     std::vector<ou::scene::Vertex> scratch;
     glm::vec3 lo{0}, hi{0}; // world bounds of the last pose (the Enhanced snow coat's body capsule)
+    // The last pose, for the strand hair (hair::Inputs): skin palette, world matrix, the head bone's world position.
+    std::vector<glm::mat4> palette;
+    glm::mat4 toWorld{1};
+    glm::vec3 head{0};
 
     void pose(const ou::game::World& world, const ou::game::PlayerState& s, double alpha, const ou::scene::SceneData& scene,
               ou::render::Renderer& r) {
-        const auto palette = ou::anim::skinPalette(world.anims().skeleton, world.pose(alpha));
-        const glm::mat4 m = world.player().modelMatrix(s.pos, s.yaw, s.pitch, s.roll);
+        const auto bones = world.pose(alpha);
+        palette = ou::anim::skinPalette(world.anims().skeleton, bones);
+        const glm::mat4 m = toWorld = world.player().modelMatrix(s.pos, s.yaw, s.pitch, s.roll);
+        if (bones.size() > ou::hair::Controller::kHeadBone) head = glm::vec3(m * bones[ou::hair::Controller::kHeadBone][3]);
         const auto& wet = world.wetness().bone;
         lo = glm::vec3(1e30f), hi = glm::vec3(-1e30f);
         for (const size_t i : meshIndices) {
@@ -1041,6 +1056,9 @@ struct StreamedScene {
     uint64_t version = ~0ull, enemyVersion = ~0ull, lightsVersion = ~0ull, visibilityVersion = ~0ull, terrainVersion = ~0ull;
     uint64_t bornVersion = ~0ull; // World::bornVersion(): treasures out of their broken urns
     uint32_t hiddenGroups = 0; // World::laraHiddenGroups() the scene was built with
+    // Lara's original hair cards under strand hair (hair::stripLegacyHair): the mode the next build applies / the last one did.
+    ou::hair::LegacyMode hairLegacy = ou::hair::LegacyMode::Visible, builtHairLegacy = ou::hair::LegacyMode::Visible;
+    uint64_t builds = 0; // build() calls (hair::Inputs::sceneBuilds: the strands reset with a rebuilt Lara)
     std::string laraOutfit; // pc-w\<laraOutfit>.drm is in `lara` and rigs the world's pose skeleton
 
     // Renderer parts (Renderer::uploadPart): unit scenes the background streamer finished (`decoded`, filled on its
@@ -1219,12 +1237,16 @@ struct StreamedScene {
         // Draw groups hidden on Lara (Thor's gear, wetsuit dive gear; GAMEPLAY.md). Lara's meshes are the last block of
         // `out` here, so the ones hideDrawGroups emptied are dropped in place.
         hiddenGroups = w.laraHiddenGroups();
+        builtHairLegacy = hairLegacy, ++builds;
+        const auto hairMaterials = hairLegacy == ou::hair::LegacyMode::Visible ? std::vector<uint32_t>{}
+                                                                                : ou::hair::legacyHairMaterials(lara.meshes);
         laraMeshes.meshIndices.clear();
         const size_t laraFirst = out.meshes.size();
         append(lara, glm::vec3(0), nullptr);
         size_t kept = laraFirst;
         for (size_t i = laraFirst; i < out.meshes.size(); ++i) {
             if (!ou::scene::hideDrawGroups(out.meshes[i], hiddenGroups)) continue;
+            if (!ou::hair::stripLegacyHair(out.meshes[i], hairLegacy, hairMaterials)) continue;
             if (kept != i) out.meshes[kept] = std::move(out.meshes[i]);
             laraMeshes.meshIndices.push_back(kept++);
         }
@@ -2523,6 +2545,13 @@ int main(int argc, char** argv) {
         }
     }
     if (!parseArgs(argc, argv, opt)) { usage(); return 2; }
+    if (!opt.hairSelfTest.empty() || !opt.hairBenchmark.empty()) { // strand hair checks / timings (docs/hair/ENGINE_ARCHITECTURE.md §2.9)
+        const bool bench = opt.hairSelfTest.empty();
+        return ou::app::hairtest::run({bench ? ou::app::hairtest::Kind::Benchmark : ou::app::hairtest::Kind::SelfTest,
+                                       bench ? opt.hairBenchmark : opt.hairSelfTest, opt.level, opt.renderer, opt.hairGroom, opt.gfx});
+    }
+    // shortcut: the groom file is read once the Groom slice provides hair::Groom loading; until then the built-in rule applies.
+    if (!opt.hairGroom.empty()) std::fprintf(stderr, "ou-game: --hair-groom %s: groom files are not read yet\n", opt.hairGroom.string().c_str());
     // --self-test: the scenario names how the game is entered; a malformed one ends the run before anything loads.
     std::optional<ou::app::SelfTest> selfTest;
     if (!opt.selfTest.empty()) {
@@ -2884,6 +2913,20 @@ int main(int argc, char** argv) {
     renderer->setVsync(opt.vsync);
     spirvWarm = chosen != "vulkan" ? 0 : renderer->rtStatus().supported ? 2 : 1;
     std::fprintf(stderr, "ou-game: %s\n", renderer->description().c_str());
+    // Strand hair (docs/RENDERING.md "Strand hair"): the renderer can and the quality asks for it. Its original hair
+    // cards leave the colour passes; the first scene was built before the renderer existed (--cine plays it as is).
+    auto hairAvailable = [&] {
+        if (opt.gfx.hair == int(ou::hair::Quality::Original)) return false;
+        const auto hs = renderer->hairStatus();
+        return hs.supported && hs.reason.empty();
+    };
+    // shortcut: ShadowOnly (cards out of the colour passes, which they never cast shadows in) until the strands cast
+    // their own shadows and RT hits; then Hidden.
+    auto hairLegacyMode = [&] { return hairAvailable() ? ou::hair::LegacyMode::ShadowOnly : ou::hair::LegacyMode::Visible; };
+    if (hairLegacyMode() != streamed.builtHairLegacy) {
+        streamed.hairLegacy = hairLegacyMode();
+        scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
+    }
     for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
     objects.index(scene);
     plants.index(scene);
@@ -3005,6 +3048,7 @@ int main(int argc, char** argv) {
         menus.graphics.rtSupported = renderer->rtStatus().supported;
         menus.graphics.fsrSupported = renderer->fsrSupported();
         menus.graphics.antiLagSupported = renderer->antiLagSupported();
+        menus.graphics.hairSupported = renderer->hairStatus().supported;
     };
     fillGraphicsMenu();
     ou::ui::GraphicsOptions appliedGraphics = menus.graphics;
@@ -3785,6 +3829,29 @@ int main(int argc, char** argv) {
         fo.upscaler = opt.gfx.fsr ? ou::render::Upscaler::Fsr : ou::render::Upscaler::Off; // FSR history resets at camera cuts (VkRenderer)
         fo.fsrQuality = opt.gfx.fsrQuality, fo.sharpness = opt.gfx.sharpness;
     };
+    // Strand hair for Lara (docs/RENDERING.md "Strand hair", docs/hair/ENGINE_ARCHITECTURE.md §2.4 / §2.6): the renderer
+    // can and the quality asks for it, else the original hair cards and no hair work at all (OpenGL, OU_VK_NO_HAIR, a
+    // runtime failure: the next frame rebuilds with the cards). Render-side only: the World never sees it.
+    ou::hair::Controller hairCtl;
+    // This frame's hair::Frame from Lara's pose (`in`: palette, world matrix, head; cutscene cut state) and the frame's
+    // world state in `fo` (water volumes, clock); nullptr = original hair.
+    auto hairFrame = [&](ou::hair::Inputs& in, const ou::render::FrameOptions& fo) -> const ou::hair::Frame* {
+        hairCtl.configure(opt.gfx, fo.rt != ou::render::RayTracing::Off && renderer->rtStatus().supported);
+        if (!hairAvailable()) {
+            hairCtl.requestReset();
+            return nullptr;
+        }
+        hairCtl.feedback(renderer->hairStatus());
+        in.levelLoads = world->levelLoads(), in.respawns = world->respawns(), in.sceneBuilds = streamed.builds;
+        in.outfit = world->outfit;
+        const auto& wet = world->wetness().bone;
+        in.wetness = ou::hair::Controller::kHeadBone < wet.size() ? wet[ou::hair::Controller::kHeadBone] : 0.0f;
+        for (const auto& v : fo.waterVolumes) // the highest surface of a volume the head is in or under
+            if (in.head.x >= v.min[0] && in.head.x <= v.max[0] && in.head.y >= v.min[1] && in.head.y <= v.max[1] && in.head.z >= v.min[2])
+                in.waterSurfaceZ = std::max(in.waterSurfaceZ, v.max[2]);
+        if (!world->units().empty()) in.wind = glm::vec3(world->bends().wind(world->currentUnit().data.name, in.head), 0.0f);
+        return hairCtl.frame(in, fo.time);
+    };
     // ---- cinematics (src/cine, app/game/Cinematic.*): --cine, and the cinematic_objects scripts activate (level ends) ----
     auto cineView = [&] {
         ou::app::CineView v{*bigfile, *world, *renderer, window.get(), audioOn ? &mixer : nullptr, scene, lara.meshIndices, streamed.gunIndices, streamed.gunSlots};
@@ -3792,6 +3859,7 @@ int main(int argc, char** argv) {
         v.language = int(language);
         v.renderHz = opt.renderHz;
         applyGraphicsSettings(v.frame);
+        v.hair = hairFrame;
         v.frame.water = ou::render::WaterQuality(opt.gfx.water); // known at load: the yacht's panes (cine::actorScene)
         v.frame.lightShadowMaps = opt.gfx.pssm;
         v.overlay = !opt.noOverlay;
@@ -4374,6 +4442,7 @@ int main(int argc, char** argv) {
             swapFrom.reset();
             menus.graphics.rtSupported = renderer->rtStatus().supported, menus.graphics.fsrSupported = renderer->fsrSupported();
             menus.graphics.antiLagSupported = renderer->antiLagSupported();
+            menus.graphics.hairSupported = renderer->hairStatus().supported;
             appliedGraphics = menus.graphics;
         }
         try { // a level load or save changed the outfit: new Lara meshes, rig and waves
@@ -4391,8 +4460,10 @@ int main(int argc, char** argv) {
             world->lightsVersion() != streamed.lightsVersion || world->script().visibilityVersion() != streamed.visibilityVersion ||
             world->terrainVersion() != streamed.terrainVersion ||
             world->bornVersion() != streamed.bornVersion ||
-            world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey) {
+            world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
+            hairLegacyMode() != streamed.builtHairLegacy) {
             // streamed in/out, loaded, respawned or enemies spawned: new render scene
+            streamed.hairLegacy = hairLegacyMode();
             try {
                 const uint64_t t0 = SDL_GetTicksNS();
                 effects.sync(*bigfile, *world, warnings);
@@ -4511,6 +4582,12 @@ int main(int argc, char** argv) {
             lines.push_back(renderer->description());
             lines.push_back(ou::render::rtSummary(renderer->rtStatus(), ou::render::RayTracing(opt.gfx.rt), opt.gfx.rtRays));
             lines.push_back(renderer->upscalerSummary());
+            if (opt.gfx.hair) { // strand hair asked for: active, or why the original hair shows
+                const auto hs = renderer->hairStatus();
+                lines.push_back(hs.reason.empty() ? fmt("hair %s | %s | %u strands", std::string(ou::config::kHairQualities[size_t(opt.gfx.hair) % 7]).c_str(),
+                                                        hs.active ? "active" : "no groom yet", hs.strands)
+                                                  : "!hair: original (" + hs.reason + ")");
+            }
             lines.push_back(fmt("lara %s | clip %s t %.2f | pos %.0f %.0f %.0f | yaw %.0f", std::string(ou::game::stateName(s.state)).c_str(),
                                 s.clip.c_str(), s.clipTime, s.pos.x, s.pos.y, s.pos.z, glm::degrees(s.yaw)));
             lines.push_back(fmt("unit %s (%zu loaded) | checkpoint %d | chapter %d | found %d/%d/%d | music %s",
@@ -4672,6 +4749,10 @@ int main(int argc, char** argv) {
         fo.frameGeneration = opt.gfx.frameGeneration, fo.antiLag = opt.gfx.antiLag;
         const double waveSeconds = (double(world->ticks()) + clock.alpha()) * ou::game::kTickSeconds; // the sim's sea clock
         fillWorldRenderState(fo, cam, waveSeconds, mainMenu);
+        if (!mainMenu) {
+            ou::hair::Inputs in{.palette = lara.palette, .toWorld = lara.toWorld, .head = lara.head};
+            fo.hair = hairFrame(in, fo);
+        }
         if (!mainMenu && world->cameraHidesLara()) { // the camera is inside her (World::cameraHidesLara): not drawn, her shadow stays
             for (const size_t i : lara.meshIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
             for (const size_t i : streamed.gunIndices) meshOpacity.push_back({uint32_t(i), 0.0f});
@@ -4778,6 +4859,9 @@ int main(int argc, char** argv) {
             engineState.waterSurfaces = rs.waterSurfaces;
             engineState.aoRequested = kAo[size_t(fo.ao) % 3], engineState.ao = kAo[size_t(rs.ao) % 3];
             engineState.rtRequested = kRt[size_t(fo.rt) % 3], engineState.rtSupported = rs.supported, engineState.rtActive = rs.active;
+            const auto hs = renderer->hairStatus();
+            engineState.hairRequested = ou::config::kHairQualities[size_t(opt.gfx.hair) % ou::config::kHairQualities.size()];
+            engineState.hairActive = hs.active, engineState.hairReason = hs.reason, engineState.hairStrands = hs.strands;
         }
         ++frame;
         if (opt.frames && frame >= opt.frames) {
