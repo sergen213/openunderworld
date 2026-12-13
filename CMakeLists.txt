@@ -422,6 +422,9 @@ target_link_libraries(ou-chapter-data PRIVATE ou_audio ou_formats SDL3::SDL3)
 # Lara movement-voice audit (docs/formats/AUDIO.md §9.16): every Lara anim-event sound -> DTP -> Wave -> rate / channels / length, per outfit
 add_executable(ou-lara-voice tools/re/lara_voice_dump.cpp)
 target_link_libraries(ou-lara-voice PRIVATE ou_audio ou_fx ou_formats SDL3::SDL3)
+# Lara hair reference dump (docs/hair/LARA_GROOM.md): hair submeshes, skin influences, cloth chains, textures per outfit
+add_executable(ou-lara-hair tools/hair/lara_hair_dump.cpp)
+target_link_libraries(ou-lara-hair PRIVATE ou_formats ou_cine nlohmann_json::nlohmann_json)
 if(OU_BUILD_TESTS)
   add_executable(ou_audio_tests tests/test_audio.cpp)
   target_link_libraries(ou_audio_tests PRIVATE ou_audio SDL3::SDL3 GTest::gtest_main)
