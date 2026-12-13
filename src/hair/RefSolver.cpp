@@ -133,7 +133,12 @@ void SubstepClock::plan(float frameDt, std::vector<Substep>& out)
     } else {
         acc = std::max(acc - float(n) * h, 0.0f);
     }
-    for (int k = 0; k < n; ++k) out.push_back({std::clamp((float(k + 1) * h - acc0) / frameDt, 0.0f, 1.0f), false});
+    // The frame times are float seconds since the game start: at a few minutes one frame's dt carries ~1e-5 s of rounding,
+    // which left that much time over and ended the last substep short of the frame-end pose (0.03 units at a sprint). A
+    // leftover within the snap above is that rounding: dropped, so the last substep lands on the frame end (alpha 1).
+    float span = frameDt;
+    if (n > 0 && acc < 1e-3f * h) span -= acc, acc = 0;
+    for (int k = 0; k < n; ++k) out.push_back({std::clamp((float(k + 1) * h - acc0) / span, 0.0f, 1.0f), false});
 }
 
 std::span<const RefSolver::Substep> RefSolver::plan(float frameDt)
