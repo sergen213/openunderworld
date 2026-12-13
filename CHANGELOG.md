@@ -6,6 +6,17 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-12
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
+- Added: the yacht in Coastal Thailand (Chapter 2) can be driven. Press Interact at the foot of the helm steps in the cabin (or at the wheel on the upper deck), steer with the move stick (forward and back = engine, left and right = rudder), Interact again to leave the wheel. The yacht stops softly before shallows, cliffs, rocks and the edge of the playable sea, and stays where you leave it, also across saves. A save made while holding the wheel does not load in 0.74.0 and older. Known limits: Lara sits in the motorcycle's pose and the wheel does not turn; the edge of the sea is invisible; the engine sound is a loop taken from a cutscene's sound track; the chapter's end cutscene shows the yacht at its anchorage wherever it was left.
+- Added: camera assist, on by default. When a wall holds the camera close to Lara and it is not behind her, it swings back behind her one second after you let go of both sticks, if there is clearly more room there (the original game leaves it stuck close, for example in the yacht's cabin). `"game": {"camera": "original"}` in the config or `--camera-rule original` keeps the original rule.
+- Added: with ray-traced reflections on, window glass (the yacht's windscreen, cabin doors and upper-deck panes, and other glass with an original environment reflection) mirrors the scene around it, from both sides and at any distance. The yacht in the Mediterranean cutscenes, which the original game draws with open window holes, gets the window glass of the yacht you walk on (with Enhanced water, the Enhanced preset's default).
+- Fixed: after the start of the first chapter the camera sat at deck level looking up at Lara; inside the yacht's cabin it looked down at her hips, jerked at the door, and looked at the floor with Lara filling the view after it was turned to face her.
+- Fixed: with ray-traced reflections on, polished walls, floors and furniture acted like mirrors (picture frames showed as ghost images on the yacht's cabin walls). Such surfaces now only darken where something is close to them; only glass shows a mirror image.
+- Fixed: with Enhanced water or ray tracing on, the sea and sky showed through Lara's ponytail in cutscenes.
+
 ## [0.74.0] - 2026-12-12
 
 Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
