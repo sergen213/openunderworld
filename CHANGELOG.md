@@ -6,6 +6,10 @@ All notable changes to OpenUnderworld are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-13
+
+Experimental. Requires your own legally owned copy of Tomb Raider: Underworld (GOG build); no game data is included.
+
 - Added (Vulkan, off by default): strand hair for Lara. Her hair can now be drawn as thousands of individually simulated strands (about 8 000 at Low up to 112 000 at Cinematic) instead of the game's hair cards. It swings, collides with her head and shoulders, gets wet, floats under water and moves in the wind. It casts a soft, see-through shadow on her face and the scene, and shows in ray-traced lamp shadows and reflections when ray tracing is on. Choose it under "Hair quality" in the launcher's Graphics page, in game under QUALITY > HAIR QUALITY, with `--hair`, or with `"graphics": {"hair": "high"}`. Original (the default) keeps the game's hair exactly as before. OpenGL always keeps the original hair. Details and known limits: `docs/hair/TRESSFX_5_INTEGRATION.md`, `docs/hair/KNOWN_ISSUES.md`.
 - Added: see-through strand edges for strand hair (`hair_transparency blended`, the default on Ultra and Cinematic). Thin strands and the ends of the locks now fade out softly instead of breaking into one-pixel lines, without dark or bright halos. It costs more GPU time, so Low to High keep the opaque strands by default; choose it with `--hair-transparency blended` or `"hair_transparency": "blended"`.
 - Added: Adaptive hair quality, which thins the strands to stay within a GPU time budget (`hair_budget_ms`, default 0.8 ms). Every quality also draws fewer strands when Lara is far from the camera, with no visible popping.
