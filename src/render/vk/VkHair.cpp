@@ -84,62 +84,6 @@ struct Buffer {
 
 hair::Quality presetQuality(hair::Quality q) { return q == hair::Quality::Adaptive ? hair::Quality::High : q; }
 
-// A closed low-poly capsule (sphere when bone1 is unset and p0 = p1) per groom collider every group collides with, bind
-// space, each end skinned rigidly to its bone: the SDF's collision mesh (docs/hair/SDF_COLLISIONS.md "Lara's collision
-// mesh in the game"). One SDF serves every group, so group-specific colliders (the back for the ponytail) stay capsules.
-void capsuleProxy(const hair::Groom& g, std::vector<HairCollVertex>& verts, std::vector<uint32_t>& idx) {
-    constexpr int kSeg = 12, kRings = 4; // around the axis; latitude rings per hemisphere (pole excluded)
-    constexpr float kPi = 3.14159265358979f;
-    const uint32_t all = g.groups.size() >= 32 ? ~0u : (1u << g.groups.size()) - 1u;
-    for (const hair::Collider& c : g.colliders) {
-        if ((c.groupMask & all) != all) continue;
-        const bool capsule = c.kind == hair::Collider::Kind::Capsule;
-        const glm::vec3 a = c.p0, b = capsule ? c.p1 : c.p0;
-        const uint32_t boneA = uint32_t(std::max(c.bone, 0)), boneB = capsule && c.bone1 >= 0 ? uint32_t(c.bone1) : boneA;
-        glm::vec3 axis = b - a;
-        const float len = glm::length(axis);
-        axis = len > 1e-4f ? axis / len : glm::vec3(0, 0, 1);
-        const glm::vec3 u = glm::normalize(glm::cross(axis, std::abs(axis.z) < 0.9f ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0)));
-        const glm::vec3 v = glm::cross(axis, u);
-        const uint32_t base = uint32_t(verts.size());
-        auto vertex = [&](glm::vec3 p, uint32_t bone) {
-            HairCollVertex cv{};
-            cv.pos = glm::vec4(p, 1.0f);
-            cv.bone = glm::uvec4(bone, 0, 0, 0);
-            cv.weight = glm::vec4(1, 0, 0, 0);
-            verts.push_back(cv);
-        };
-        vertex(a - axis * c.radius, boneA); // south pole
-        // rings from the south pole's side of a to the north side of b: latitude -90 < lat <= 0 at a, 0 <= lat < 90 at b
-        for (int side = 0; side < 2; ++side)
-            for (int r = 0; r < kRings; ++r) {
-                const float lat = side == 0 ? -kPi / 2 + kPi / 2 * float(r + 1) / float(kRings) : kPi / 2 * float(r) / float(kRings);
-                const glm::vec3 centre = (side == 0 ? a : b) + axis * (c.radius * std::sin(lat));
-                for (int s = 0; s < kSeg; ++s) {
-                    const float phi = 2 * kPi * float(s) / float(kSeg);
-                    vertex(centre + c.radius * std::cos(lat) * (std::cos(phi) * u + std::sin(phi) * v), side == 0 ? boneA : boneB);
-                }
-            }
-        vertex(b + axis * c.radius, boneB); // north pole
-        const uint32_t rings = 2 * kRings, south = base, north = uint32_t(verts.size()) - 1;
-        auto ring = [&](uint32_t r, int s) { return base + 1 + r * kSeg + uint32_t((s + kSeg) % kSeg); };
-        auto tri = [&](uint32_t i0, uint32_t i1, uint32_t i2) { // outward winding (sign of the SDF)
-            const glm::vec3 p0(verts[i0].pos), p1(verts[i1].pos), p2(verts[i2].pos);
-            const glm::vec3 centroid = (p0 + p1 + p2) / 3.0f;
-            const float t = glm::clamp(glm::dot(centroid - a, axis), 0.0f, len);
-            if (glm::dot(glm::cross(p1 - p0, p2 - p0), centroid - (a + axis * t)) < 0) std::swap(i1, i2);
-            idx.insert(idx.end(), {i0, i1, i2});
-        };
-        for (int s = 0; s < kSeg; ++s) {
-            tri(south, ring(0, s), ring(0, s + 1));
-            for (uint32_t r = 0; r + 1 < rings; ++r) {
-                tri(ring(r, s), ring(r + 1, s), ring(r + 1, s + 1));
-                tri(ring(r, s), ring(r + 1, s + 1), ring(r, s + 1));
-            }
-            tri(north, ring(rings - 1, s + 1), ring(rings - 1, s));
-        }
-    }
-}
 } // namespace
 
 // ---- per-instance resources ----
@@ -628,7 +572,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     r->bones[f] = makeBuffer(*r, dev_.gpu, size_t(r->boneCount) * 2 * sizeof(glm::mat4), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
                 std::vector<HairCollVertex> coll;
                 std::vector<uint32_t> collIdx;
-                capsuleProxy(g, coll, collIdx);
+                hair::sdfProxy(g, coll, collIdx);
                 r->collVerts = uint32_t(coll.size()), r->collTris = uint32_t(collIdx.size() / 3);
                 staticBuffer(*r, dev_.gpu, coll.data(), coll.size() * sizeof(HairCollVertex), &r->collRest);
                 staticBuffer(*r, dev_.gpu, collIdx.data(), collIdx.size() * sizeof(uint32_t), &r->collIdx);
@@ -806,7 +750,7 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
             dispatch(g0, sdf_, 1, 0, 0, 0, cells);
             computeBarrier(cmd);
             stage("sim:sdf build");
-            for (auto& rg : r.groups) dispatch(rg, sdf_, 3, 0, 0, 0, rg.guides * rg.pps);
+            for (auto& rg : r.groups) dispatch(rg, sdf_, 3, 0, 0, 0, rg.guides); // one thread per strand
             computeBarrier(cmd);
             stage("sim:sdf collide");
         }
@@ -935,6 +879,8 @@ bool HairRenderer::readback(std::vector<glm::vec4>& positions) {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cmd, &bi);
+    // The frame's hair compute (an earlier submission) must be finished and visible before the copy.
+    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     VkDeviceSize at = 0;
     for (const auto& rg : r.groups) {
         const VkBufferCopy copy{0, at, VkDeviceSize(rg.guides) * rg.pps * 16};

@@ -25,7 +25,7 @@
 // Provenance: GLSL port of helper functions from AMD TressFX 4.1 (third_party/tressfx, commit ba0bdacd)
 // src/Shaders/TressFXSimulation.hlsl (MakeQuaternion, MultQuaternionAndVector, MultQuaternionAndQuaternion,
 // NormalizeQuaternion, QuatFromTwoUnitVectors, ApplyDistanceConstraint, Integrate, CapsuleCollision) and
-// src/Shaders/TressFXSDFCollision.hlsl (FloatFlip3, IFloatFlip3, DistancePointToEdge, SignedDistancePointToTriangle,
+// src/Shaders/TressFXSDFCollision.hlsl (DistancePointToEdge as a closest point, SignedDistancePointToTriangle,
 // LinearInterpolate, BilinearInterpolate, TrilinearInterpolate).
 // Modified for OpenUnderworld: one source for GLSL and the C++ reference solver (src/hair/RefSolver.cpp includes this
 // file: every formula the GPU uses is the same text on the CPU); world space Z up, units of 1/316.056 m; inverse-mass
@@ -48,7 +48,7 @@
 //   9  SSBO  vec4 followOffsets[]        guide g follow f at [g * followPerGuide + f]; xyz root offset (root frame)
 //  10  SSBO  vec4 renderPos[]            guides + follows for drawing: strand (j * guides + g) * pps + i, j 0 = guide (follow-major)
 //  11  SSBO  vec4 renderTangent[]        same layout
-//  12  SSBO  uint sdf[]                  SDF cells (float bits; FloatFlip3 while building)
+//  12  SSBO  uint sdf[]                  SDF cells (float bits)
 //  13  SSBO  uint sdfBounds[8]           ordered-uint AABB of the skinned collision mesh: min xyz, -, max xyz, -
 //  14  SSBO  HairCollVertex collRest[]   collision mesh bind vertices (+4 influences)
 //  15  SSBO  vec4 collSkinned[]          collision mesh skinned (world)
@@ -400,24 +400,24 @@ vec3 hairRenderPos(vec3 x, vec3 xLast, HAIR_IN(HairStrandState) s, float frac)
 }
 
 // ---- SDF (TressFX SDF collision helpers) ----
-uint hairFloatFlip3(float fl) { uint f = floatBitsToUint(fl); return (f << 1) | (f >> 31); }
-uint hairIFloatFlip3(uint f2) { return (f2 >> 1) | (f2 << 31); }
 // Order-preserving float <-> uint for atomicMin / atomicMax bounds.
 uint hairOrderedUint(float f) { uint b = floatBitsToUint(f); return (b & 0x80000000u) != 0u ? ~b : (b | 0x80000000u); }
 float hairOrderedFloat(uint u) { return uintBitsToFloat((u & 0x80000000u) != 0u ? (u & 0x7fffffffu) : ~u); }
 
-float hairDistancePointToEdge(vec3 p, vec3 x0, vec3 x1)
+vec3 hairClosestPointOnEdge(vec3 p, vec3 x0, vec3 x1)
 {
     vec3 x10 = x1 - x0;
-    float t = dot(x1 - p, x10) / dot(x10, x10);
+    float l2 = dot(x10, x10);
+    float t = l2 > 0.0f ? dot(x1 - p, x10) / l2 : 1.0f;
     t = max(0.0f, min(t, 1.0f));
-    return length(p - (t * x0 + (1.0f - t) * x1));
+    return t * x0 + (1.0f - t) * x1;
 }
 
-// Signed by the side of the triangle normal ((x1 - x0) x (x2 - x0)).
-float hairSignedDistancePointToTriangle(vec3 p, vec3 x0, vec3 x1, vec3 x2)
+// Distance from p to the triangle, signed by the side of its normal ((x1 - x0) x (x2 - x0)) (TressFX
+// SignedDistancePointToTriangle), and how squarely p faces it: |cos| between the normal and p - (closest point); 1 over
+// the face, less past an edge or a vertex, 0 for a degenerate triangle. OpenUnderworld change: the facing value.
+vec2 hairSdfTriangle(vec3 p, vec3 x0, vec3 x1, vec3 x2)
 {
-    float d = 0.0f;
     vec3 x02 = x0 - x2;
     float l0 = length(x02) + 1e-30f;
     x02 = x02 / l0;
@@ -430,16 +430,30 @@ float hairSignedDistancePointToTriangle(vec3 p, vec3 x0, vec3 x1, vec3 x2)
     float b = dot(x12, px2) / l2;
     float a = (dot(x02, px2) - l1 * b) / l0;
     float c = 1.0f - a - b;
-    vec3 nTri = cross((x1 - x0), (x2 - x0));
     float tol = 1e-8f;
+    vec3 q;
     if (a >= -tol && b >= -tol && c >= -tol) {
-        d = length(p - (a * x0 + b * x1 + c * x2));
+        q = a * x0 + b * x1 + c * x2;
     } else {
-        d = hairDistancePointToEdge(p, x0, x1);
-        d = min(d, hairDistancePointToEdge(p, x1, x2));
-        d = min(d, hairDistancePointToEdge(p, x0, x2));
+        q = hairClosestPointOnEdge(p, x0, x1);
+        vec3 q12 = hairClosestPointOnEdge(p, x1, x2), q02 = hairClosestPointOnEdge(p, x0, x2);
+        if (length(p - q12) < length(p - q)) q = q12;
+        if (length(p - q02) < length(p - q)) q = q02;
     }
-    return (dot(p - x0, nTri) < 0.0f) ? -d : d;
+    vec3 nTri = cross((x1 - x0), (x2 - x0));
+    float d = length(p - q), ln = length(nTri);
+    float facing = ln <= 0.0f ? 0.0f : d > 0.0f ? abs(dot(p - q, nTri)) / (ln * d) : 1.0f;
+    return vec2((dot(p - x0, nTri) < 0.0f) ? -d : d, facing);
+}
+
+// One SDF cell's running choice (xy as hairSdfTriangle): the nearest triangle, and among triangles equally near (the
+// nearest edge or vertex is shared, |difference| <= tol) the one p faces most squarely, so a tie cannot take the sign
+// of a face p only grazes. TressFX took min(FloatFlip3(d)): ties went to rounding, and a negative cell outside the body
+// threw the hair across the grid (25x strand tears). OpenUnderworld change.
+void hairSdfKeep(HAIR_INOUT(vec2) best, vec2 cand, float tol)
+{
+    float db = abs(best.x), dc = abs(cand.x);
+    if (dc < db - tol || (dc <= db + tol && cand.y > best.y)) best = cand;
 }
 
 float hairTrilinear(float d000, float d100, float d010, float d110, float d001, float d101, float d011, float d111,

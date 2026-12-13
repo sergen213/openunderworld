@@ -48,6 +48,8 @@ public:
         float maxStretch = 0.02f;     // strain limit (fraction of rest length); >= 1e3 disables it
         int settleSteps = 30;         // substeps after a reset with the root held at the frame-end pose
         uint32_t follow = ~0u;        // active follow strands per guide (clamped to the groom's)
+        bool sdf = false;             // collision=sdf: after each frame's substeps, the SDF of sdfProxy(groom) (VkHair)
+        int sdfCells = 32;            // cells per axis (VkHair)
     };
     using Substep = SubstepClock::Substep;
 
@@ -64,6 +66,7 @@ public:
     void setFrame(std::span<const glm::mat4> bones, const SimEnv& env);
     std::span<const Substep> plan(float frameDt);
     void substep(const Substep& s);
+    void collideSdf(); // Options::sdf, after a frame's last substep (hair_skin.comp mode 2 + hair_sdf.comp modes 1, 3)
     void finishFrame();
 
     std::span<const glm::vec4> positions() const { return pos_; }      // simulated guides, last substep (w inv mass)
@@ -82,6 +85,8 @@ public:
     std::span<const gpu::HairCapsule> capsules() const { return capsules_; }
     std::span<const glm::vec4> followOffsets() const { return follow_; }
     std::span<const glm::mat4> bones() const { return bones_; }         // previous frame then this frame
+    std::span<const gpu::HairCollVertex> sdfMeshVertices() const { return proxyVerts_; } // Options::sdf: bind space
+    std::span<const uint32_t> sdfMeshIndices() const { return proxyIdx_; }
     uint32_t guides() const { return guides_; }
     uint32_t pointsPerStrand() const { return pps_; }
 
@@ -99,6 +104,8 @@ private:
     std::vector<gpu::HairCollider> colliders_;
     std::vector<gpu::HairCapsule> capsules_;
     std::vector<glm::mat4> bones_;
+    std::vector<gpu::HairCollVertex> proxyVerts_;
+    std::vector<uint32_t> proxyIdx_;
     std::vector<Substep> plan_;
     SubstepClock clock_;
     float frac_ = 0;
@@ -115,9 +122,18 @@ struct RefSdf {
     float cellSize = 1;
     std::vector<float> cells;
 
-    void build(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices);
+    // parts: per vertex closed sub-mesh id (HairCollVertex::pos.w; each part's triangles contiguous), empty = one part.
+    void build(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices, std::span<const float> parts = {});
     float distance(glm::vec3 p) const;    // trilinear; kHairSdfInitial outside the grid
-    // Pushes x (and its previous position xp) out to the margin; false when not in contact or outside the grid.
+    // Pushes x out to the margin, friction on its previous position xp (hair_sdf.comp sdfPush); false when not in
+    // contact or outside the grid.
+    bool push(glm::vec3& x, glm::vec3& xp) const;
+    // push, and xp moved along with x (a position fix: no velocity).
     bool collide(glm::vec3& x, glm::vec3& xp) const;
 };
+
+// The SDF's collision mesh (docs/hair/SDF_COLLISIONS.md "Lara's collision mesh in the game"): a closed low-poly capsule
+// (sphere when p0 = p1) per groom collider that every group collides with, bind space, each end skinned rigidly to its
+// bone. VkHair uploads it; RefSolver (Options::sdf) mirrors it.
+void sdfProxy(const Groom& g, std::vector<gpu::HairCollVertex>& verts, std::vector<uint32_t>& idx);
 } // namespace ou::hair
