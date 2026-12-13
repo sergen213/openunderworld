@@ -1224,6 +1224,8 @@ public:
         if (originals) warmOriginalPipelines(rtOn, shadowMap, options.rtReflections);
         glm::mat4 viewProjD3D = original::viewProjD3D(camera, aspect);
         VkDescriptorSet frameSet = origFrameSet_[frameIndex_];
+        std::array<glm::vec4, 9> hairLight{}; // HairLook hook: vkhair::View::light
+        bool hairLit = false; // HairLook hook
         // The planar reflection (water) and the monitor view (FrameOptions::monitorView) the reflecting draws sample this frame.
         std::optional<original::Reflection> reflection, monitorView;
         if (originals) {
@@ -1242,6 +1244,46 @@ public:
             original::fillPssm(fb, pssm, camera);
             irradiance_.fill(fb, options.sky ? options.sky->probes : nullptr);
             std::memcpy(origFrameUbo_[frameIndex_].mapped, &fb, sizeof fb); // host-coherent, per frame in flight
+            if (options.hair && !options.hair->instances.empty() && !options.hair->instances[0].palette.empty()) { // HairLook hook
+                // Lara's original hair light (PS lib 56): sun colour c212 (w: b6 SunLightEnabled), the IrradianceState c70-c76 // HairLook hook
+                // of the character mesh nearest her head (the slot her body's programs read) + g_Ambient c15 + her light slots. // HairLook hook
+                const auto& in = options.hair->instances[0]; // HairLook hook
+                const auto& pal = in.palette[std::min<size_t>(17, in.palette.size() - 1)]; // HairLook hook
+                const glm::vec3 head = glm::vec3(in.toWorld * pal * glm::vec4(0.2f, 5.2f, 481.7f, 1)); // HairLook hook: scalp centre (LARA_GROOM.md)
+                size_t lara = SIZE_MAX; float best = 400.0f; // HairLook hook
+                for (size_t i = 0; i < meshes_.size(); ++i) // HairLook hook
+                    if (meshes_[i].character && meshes_[i].irradiance && glm::distance(meshes_[i].center, head) < best) best = glm::distance(meshes_[i].center, head), lara = i; // HairLook hook
+                const uint32_t slot = lara == SIZE_MAX ? 0 : irradiance_.slot(lara); // HairLook hook
+                const original::LightSet ls = lara == SIZE_MAX ? original::LightSet{} : original::lightSet(environment_, meshes_[lara].center, meshes_[lara].radius, meshes_[lara].lightMask, &camera.position); // HairLook hook
+                const auto slotLight = [&](int s) { return (ls.packed[s >> 2] >> (8 * (s & 3))) & 0xFFu; }; // HairLook hook
+                hairLight[0] = glm::vec4(glm::make_vec3(fb.ps[212]), (fb.bools[1] & 64u) && slotLight(sm3::kSunSlot) != sm3::kSunMissed ? 1.0f : 0.0f); // HairLook hook
+                for (uint32_t k = 0; k < sm3::kIrradianceRegs; ++k) hairLight[2 + k] = glm::make_vec4(fb.irradiance[slot * sm3::kIrradianceRegs + k]); // HairLook hook
+                const glm::vec3 amb = glm::make_vec3(fb.ps[15]); // HairLook hook: g_Ambient c15 joins Base (the clamp below keeps it outside the SH's 1)
+                for (int s = 0; s < 6; ++s) { // HairLook hook: light slots 0-5 at the head (PS lib 56 b0-b5, unshadowed), folded into the SH as // HairLook hook
+                    const uint32_t li = slotLight(s); // HairLook hook: directional lobes: max(n.l, 0) ~ 1/4 + n.l / 2 + 5/32 (3 (n.l)² - 1) // HairLook hook
+                    if (li >= environment_.lights.size() || li >= uint32_t(sm3::kMaxLights)) continue; // HairLook hook
+                    const float(*r)[4] = fb.lights + li * sm3::kLightRegs; // HairLook hook
+                    const glm::vec3 L = glm::make_vec3(r[0]) - head, dir = glm::make_vec3(r[1]); // HairLook hook
+                    const float d = glm::length(L), u = d * r[2][0] + r[2][2]; // HairLook hook
+                    if (u >= 1.0f || d < 1e-3f) continue; // HairLook hook
+                    const glm::vec3 l = L / d; // HairLook hook
+                    const float cosS = glm::dot(l, -dir), cone = glm::clamp(cosS * r[3][0] + r[3][1], 0.0f, 1.0f); // HairLook hook
+                    if (cosS * d - r[3][2] < 0.0f || cone <= 0.0f) continue; // HairLook hook
+                    const auto& curve = environment_.lights[li].falloff; // HairLook hook
+                    const float fall = curve.size() == 256 ? curve[size_t(std::clamp(u, 0.0f, 1.0f) * 255.0f)] / 255.0f : 1.0f - std::max(u, 0.0f); // HairLook hook
+                    const glm::vec3 E = glm::make_vec3(r[4]) * (fall * cone); // HairLook hook
+                    const float a = 15.0f / 64.0f * (l.x * l.x + l.y * l.y) + 3.0f / 32.0f, q = 15.0f / 16.0f; // HairLook hook
+                    for (int c = 0; c < 3; ++c) { // HairLook hook: c70 + 2c Red0/Green0/Blue0, c71 + 2c Red1..., c76 Base // HairLook hook
+                        hairLight[2 + 2 * c] += E[c] * glm::vec4(q * l.x * l.y, q * l.x * l.z, q * l.y * l.z, 15.0f / 32.0f * (l.z * l.z - 0.5f * (l.x * l.x + l.y * l.y))); // HairLook hook
+                        hairLight[3 + 2 * c] += E[c] * glm::vec4(0.5f * l, 15.0f / 64.0f * (l.x * l.x - l.y * l.y)); // HairLook hook
+                        hairLight[8][c] += E[c] * a; // HairLook hook
+                    } // HairLook hook
+                    hairLight[1] += glm::vec4(E, 0.0f); // HairLook hook: the lights' summed colour (key highlight)
+                } // HairLook hook
+                hairLight[8] += glm::vec4(amb, 0.0f); // HairLook hook
+                hairLight[1].w = 1.0f + std::max(amb.x, std::max(amb.y, amb.z)) + std::max(hairLight[1].x, std::max(hairLight[1].y, hairLight[1].z)); // HairLook hook: SH clamp
+                hairLit = true; // HairLook hook
+            } // HairLook hook
         }
         // Sets shared by every draw of a pipeline layout (binding with the other layout disturbs them).
         enum class Bound { None, Generic, Original } layout = Bound::None;
@@ -1433,7 +1475,7 @@ public:
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout_, 0, 1, &set, 0, nullptr);
                 drawSides(s, opacityOf(d.mesh));
             }
-            if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position, {float(size.width), float(size.height)}, shadowSets_[frameIndex_]}))
+            if (hair_.drawMain(cmd, {rp.viewProj, refl.camera.position, {float(size.width), float(size.height)}, shadowSets_[frameIndex_], hairLit ? &hairLight[0].x : nullptr})) // HairLook hook: light
                 hairRebind(); // else hair vanishes from mirrors
             vkCmdEndRendering(cmd);
             const VkImageMemoryBarrier2 toRead = imageBarrier(target.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1594,7 +1636,7 @@ public:
         auto drawHair = [&] {
             hairDrawn = true;
             hairMark(cmd, vkhair::HairRenderer::kDraw, 0);
-            if (hair_.drawMain(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}, shadowSets_[frameIndex_]}))
+            if (hair_.drawMain(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}, shadowSets_[frameIndex_], hairLit ? &hairLight[0].x : nullptr})) // HairLook hook: light
                 hairRebind();
             hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
         };

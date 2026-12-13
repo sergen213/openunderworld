@@ -14,11 +14,13 @@
 //      from the outfit's bone pivots, presets.
 // Everything uses hair::Rng seeded from the parameters and iterates in mesh order: same input -> same bytes.
 #include "hair/LaraGroom.hpp"
+#include "hair/RefSolver.hpp"
 
 #include "anim/Anim.hpp"
 #include "cdc/Cdc.hpp"
 #include "formats/Formats.hpp"
 
+#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -253,12 +255,25 @@ void addStrand(Group& g, const std::vector<glm::vec3>& path, uint16_t bone) {
     for (uint32_t j = 0; j < kMaxInfluences; ++j) g.influenceBone.push_back(j ? 0 : bone), g.influenceWeight.push_back(j ? 0.0f : 1.0f);
 }
 
-void makeFollow(Group& g, float radius, Rng& rng) {
+// Follow offsets: a disc around the first segment (bundles), or with `shell` (the scalp centre) a band across the strand on
+// the scalp: the strand's lateral axis (scalp normal x root-to-tip) is constant along a strand sweeping over the head, so
+// those followers stay on the shell (disc offsets turned radial along the arc and stood off the head: the puffy crown,
+// ~1.5 units a side over the original silhouette); a little inward depth only, never outward.
+void makeFollow(Group& g, float radius, Rng& rng, const glm::vec3* shell = nullptr) {
     g.followRootOffsets.clear();
     for (uint32_t s = 0; s < g.guideCount(); ++s) {
         const auto st = g.strand(s);
         glm::vec3 a, b;
         basis(safeNormalize(glm::vec3(st[1]) - glm::vec3(st[0]), {0, 0, 1}), a, b);
+        if (shell) {
+            const glm::vec3 up = safeNormalize(glm::vec3(st[0]) - *shell, {0, 0, 1});
+            a = safeNormalize(glm::cross(up, glm::vec3(st[g.pointsPerStrand - 1]) - glm::vec3(st[0])), a);
+            for (uint32_t f = 0; f < g.followPerGuide; ++f) {
+                const float r = radius * std::sqrt(rng.uniform()), t = 2 * kPi * rng.uniform();
+                g.followRootOffsets.push_back({a * (r * std::cos(t)) - up * (0.25f * r * std::abs(std::sin(t))), rng.uniform()});
+            }
+            continue;
+        }
         for (uint32_t f = 0; f < g.followPerGuide; ++f) {
             const float r = radius * std::sqrt(rng.uniform()), t = 2 * kPi * rng.uniform();
             g.followRootOffsets.push_back({a * (r * std::cos(t)) + b * (r * std::sin(t)), rng.uniform()});
@@ -445,7 +460,7 @@ Group buildScalp(const Context& cx, Rng& rng) {
     const json& p = cx.P.at("scalp");
     Group g = makeGroup(p, "scalp");
     const uint32_t n = count(p, "guides", 1, 1 << 16);
-    const float rootDepth = num(p, "rootDepth"), layerMin = num(p, "layerMin"), volumeMax = num(p, "volumeMax");
+    const float rootDepth = num(p, "rootDepth"), layerMin = num(p, "layerMin"), volumeMax = num(p, "volumeMax"), volumeInset = num(p, "volumeInset");
     const float cardFollow = num(p, "cardFollow"), c0 = num(p, "convergeStart"), c1 = num(p, "convergeEnd");
     const float tieFrac = num(p, "tieRadiusFraction"), noise = num(p, "noise");
     const json& part = p.at("parting");
@@ -485,7 +500,9 @@ Group buildScalp(const Context& cx, Rng& rng) {
             const float step = remaining / float(M - i) * (1 + 0.6f * (1 - w));
             u = stepOnSphere(u, d, std::min(step, remaining));
             const float tt = float(i + 1) / M;
-            const float base = cx.cap.at(u), vol = std::clamp(cx.volume.covered(u) ? cx.volume.at(u) : base, base, base + volumeMax);
+            // The outermost guides stay volumeInset under the cards' outer surface: their follow strands and ribbon width
+            // reach it (the silhouette had grown ~1.6 units a side over the original's).
+            const float base = cx.cap.at(u), vol = std::clamp(cx.volume.covered(u) ? cx.volume.at(u) - volumeInset : base, base, base + volumeMax);
             float h = base + 0.3f + layer * (vol - base) * glm::smoothstep(0.0f, 0.12f, tt);
             h = glm::mix(h, glm::length(E - c), glm::smoothstep(0.82f, 1.0f, tt));
             path.push_back(c + u * h);
@@ -497,7 +514,7 @@ Group buildScalp(const Context& cx, Rng& rng) {
     return g;
 }
 
-Group buildPonytail(const Context& cx, Rng& rng) {
+Group buildPonytail(const Context& cx, Rng& rng, std::vector<glm::vec3>& centre) {
     const json& p = cx.P.at("ponytail");
     Group g = makeGroup(p, "ponytail");
     const uint32_t n = count(p, "guides", 1, 1 << 16);
@@ -592,6 +609,12 @@ Group buildPonytail(const Context& cx, Rng& rng) {
         return Slab{true, glm::mix(a.cx, z.cx, t), glm::mix(a.cz, z.cz, t), glm::mix(a.ax, z.ax, t), glm::mix(a.az, z.az, t)};
     };
     const float yRoot = cx.tieFrontY + inset;
+    centre.clear(); // the bundle's centre line, root to the longest tip (settle)
+    for (int k = 0; k <= 64; ++k) {
+        const float y = glm::mix(yRoot, yTip, float(k) / 64.0f);
+        if (y < y0) centre.emplace_back(cx.tieCentre.x, y, cx.tieCentre.z);
+        else { const Slab q = section(y); centre.emplace_back(q.cx, y, q.cz); }
+    }
     for (uint32_t i = 0; i < n; ++i) {
         const float rho = std::sqrt((float(i) + 0.5f) / float(n)) * (0.97f + 0.03f * rng.uniform());
         const float alpha = float(i) * 2.39996323f + 0.2f * (rng.uniform() - 0.5f);
@@ -857,6 +880,104 @@ LaraHairSource loadLaraHairSource(const cdc::BigfileSet& bf, const std::string& 
     return src;
 }
 
+namespace {
+// Moves every movable rest point of groups[group] out of the group's colliders (bind pose) to radius + collisionMargin +
+// 0.05: a point the solver finds inside is pushed out on its first step, which stretched the pinned root segment (scalp
+// +36 %, fly-aways +117 %) and made the root contact chaotic (HairTest2, RefSolver on the bind pose).
+void clearColliders(Groom& g, uint32_t group) {
+    Group& gr = g.groups[group];
+    const float margin = gr.sim.collisionMargin + 0.05f;
+    for (const Collider& c : g.colliders) {
+        if (!(c.groupMask >> group & 1u)) continue;
+        const float r = c.radius + margin;
+        const glm::vec3 ab = c.p1 - c.p0;
+        const float ab2 = glm::dot(ab, ab);
+        for (size_t i = 0; i < gr.restPositions.size(); ++i) {
+            glm::vec4& p = gr.restPositions[i];
+            if (p.w == 0.0f) continue; // pinned root
+            const glm::vec3 x(p);
+            const glm::vec3 q = ab2 > 1e-8f ? c.p0 + ab * std::clamp(glm::dot(x - c.p0, ab) / ab2, 0.0f, 1.0f) : c.p0;
+            const glm::vec3 d = x - q;
+            const float l = glm::length(d);
+            if (l < r) p = glm::vec4(q + (l > 1e-5f ? d / l : glm::vec3(0, 0, 1)) * r, p.w);
+        }
+    }
+}
+
+// Gravity settle of a bundle's centre line (bind pose: every bone at its bind, no wind or water): one strand of `pps`
+// points with the group's solver parameters but no global shape constraint, its collision margin the bundle's half thickness so the whole bundle rests on
+// the colliders, run `rounds` times for `seconds`, each run's end shape the next run's rest shape (the shape constraints
+// then hold the hanging shape, no further drop). Deterministic: fixed steps, fixed inputs.
+std::vector<glm::vec3> settleCurve(const Groom& g, uint32_t group, std::span<const glm::vec3> curve, uint32_t pps,
+                                   float margin, int rounds, float seconds) {
+    Groom one; // the solver reads groups[group] and the colliders' group bits only
+    one.skeletonBones = g.skeletonBones;
+    one.colliders = g.colliders;
+    one.groups.resize(group + 1);
+    Group& s = one.groups[group];
+    s.name = g.groups[group].name;
+    s.pointsPerStrand = pps;
+    s.sim = g.groups[group].sim;
+    s.sim.collisionMargin = margin;
+    s.sim.globalStiffness = 0; // drape: the runtime global constraint then holds the bundle at this shape
+    addStrand(s, std::vector<glm::vec3>(curve.begin(), curve.end()), uint16_t(g.groups[group].influenceBone.empty() ? 0 : g.groups[group].influenceBone[0]));
+    const std::vector<glm::mat4> bones(g.skeletonBones, glm::mat4(1.0f));
+    RefSolver::Options o;
+    o.simRate = 60;
+    const int frames = int(std::lround(seconds * 60.0f));
+    for (int r = 0; r < rounds; ++r) {
+        RefSolver solver;
+        if (!solver.init(one, group, o)) fail("settle: group " + s.name + " unusable");
+        for (int f = 0; f < frames; ++f) solver.step(1.0f / 60.0f, bones, {});
+        const auto pos = solver.positions();
+        for (size_t i = 0; i < s.restPositions.size(); ++i) s.restPositions[i] = glm::vec4(glm::vec3(pos[i]), s.restPositions[i].w);
+    }
+    std::vector<glm::vec3> out;
+    for (const auto& p : s.restPositions) out.emplace_back(p);
+    return out;
+}
+
+// Rotation (unit quaternion) turning unit a onto unit b along the shortest arc.
+glm::quat arc(const glm::vec3& a, const glm::vec3& b) {
+    const float d = glm::dot(a, b);
+    if (d < -0.9999f) { glm::vec3 x, y; basis(a, x, y); return glm::angleAxis(kPi, x); }
+    const glm::vec3 c = glm::cross(a, b);
+    return glm::normalize(glm::quat(1.0f + d, c.x, c.y, c.z));
+}
+
+// Moves the guides [first, first + count) of a group with their bundle: each point keeps its offset from the nearest point of
+// the centre line `from`, turned with the centre line's tangent onto the settled line `to` (same point count). Points past
+// either end follow the end segment. Roots (pinned) stay.
+void sweepBundle(Group& g, uint32_t first, uint32_t count, std::span<const glm::vec3> from, std::span<const glm::vec3> to) {
+    const size_t n = from.size();
+    std::vector<glm::vec3> tf(n), tt(n);
+    for (size_t i = 0; i < n; ++i) {
+        const size_t a = i ? i - 1 : 0, b = std::min(i + 1, n - 1);
+        tf[i] = safeNormalize(from[b] - from[a], {0, 1, 0}), tt[i] = safeNormalize(to[b] - to[a], tf[i]);
+    }
+    std::vector<glm::quat> rot(n);
+    for (size_t i = 0; i < n; ++i) rot[i] = arc(tf[i], tt[i]);
+    for (uint32_t s = first; s < first + count; ++s)
+        for (auto& p : g.strand(s)) {
+            if (p.w == 0.0f) continue;
+            const glm::vec3 x(p);
+            size_t seg = 0;
+            float bestD = 1e30f, f = 0;
+            for (size_t i = 0; i + 1 < n; ++i) {
+                const glm::vec3 e = from[i + 1] - from[i];
+                float t = glm::dot(x - from[i], e) / std::max(glm::dot(e, e), 1e-8f);
+                const float tc = std::clamp(t, i == 0 ? -1e9f : 0.0f, i + 2 == n ? 1e9f : 1.0f);
+                const float d = glm::length(x - (from[i] + e * std::clamp(t, 0.0f, 1.0f)));
+                if (d < bestD) bestD = d, seg = i, f = tc;
+            }
+            const glm::vec3 c0 = from[seg] + (from[seg + 1] - from[seg]) * f;
+            const glm::vec3 c1 = to[seg] + (to[seg + 1] - to[seg]) * f;
+            const glm::quat q = glm::slerp(rot[seg], rot[seg + 1], std::clamp(f, 0.0f, 1.0f));
+            p = glm::vec4(c1 + q * (x - c0), p.w);
+        }
+}
+} // namespace
+
 Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) {
     Context cx(src);
     try { cx.P = json::parse(paramsJson); } catch (const std::exception& e) { fail(std::string("parameters: ") + e.what()); }
@@ -869,14 +990,11 @@ Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) 
         const uint64_t seed = cx.P.at("seed").get<uint64_t>();
         Rng rScalp(seed ^ 0x5CA1ull), rPony(seed ^ 0x9071ull), rFront(seed ^ 0xF407ull), rFly(seed ^ 0xF1A7ull), rFollow(seed ^ 0xF011ull);
         g.groups.push_back(buildScalp(cx, rScalp));
-        g.groups.push_back(buildPonytail(cx, rPony));
+        std::vector<glm::vec3> ponyCentre;
+        g.groups.push_back(buildPonytail(cx, rPony, ponyCentre));
         g.groups.push_back(buildFrontLocks(cx, rFront));
         if (cx.P.contains("flyaways") && count(cx.P["flyaways"], "guides", 0, 1 << 16)) g.groups.push_back(buildFlyaways(cx, rFly));
-        const char* keys[] = {"scalp", "ponytail", "frontLocks", "flyaways"};
-        for (size_t i = 0; i < g.groups.size(); ++i) {
-            makeFollow(g.groups[i], num(cx.P.at(keys[i]), "followRootRadius"), rFollow);
-            shuffleForLod(g.groups[i], seed + i * 0x1000193ull);
-        }
+        g.skeletonBones = uint32_t(src.boneBind.size());
         for (const auto& jc : cx.P.at("colliders")) {
             Collider c;
             c.name = jc.value("name", "");
@@ -906,12 +1024,39 @@ Groom generateLaraGroom(const LaraHairSource& src, std::string_view paramsJson) 
             }
             g.colliders.push_back(std::move(c));
         }
+        const char* keys[] = {"scalp", "ponytail", "frontLocks", "flyaways"};
+        for (size_t i = 0; i < g.groups.size(); ++i) {
+            const json& jg = cx.P.at(keys[i]);
+            Group& gr = g.groups[i];
+            clearColliders(g, uint32_t(i));
+            if (jg.contains("settle") && (i == 1 || i == 2)) { // ponytail / front locks: each bundle hangs as one
+                const json& js = jg["settle"];
+                const int rounds = int(count(js, "rounds", 1, 16));
+                const float secs = num(js, "seconds"), margin = num(js, "margin");
+                const uint32_t bundles = i == 1 ? 1u : uint32_t(jg.at("locks").size());
+                const uint32_t per = gr.guideCount() / bundles;
+                for (uint32_t b = 0; b < bundles; ++b) {
+                    std::vector<glm::vec3> from;
+                    if (i == 1) from = resample(ponyCentre, gr.pointsPerStrand);
+                    else
+                        for (uint32_t k = 0; k < gr.pointsPerStrand; ++k) {
+                            glm::vec3 m(0);
+                            for (uint32_t s = b * per; s < (b + 1) * per; ++s) m += glm::vec3(gr.strand(s)[k]);
+                            from.push_back(m / float(per));
+                        }
+                    const auto to = settleCurve(g, uint32_t(i), from, gr.pointsPerStrand, margin, rounds, secs);
+                    sweepBundle(gr, b * per, per, from, to);
+                }
+                clearColliders(g, uint32_t(i));
+            }
+            makeFollow(g.groups[i], num(jg, "followRootRadius"), rFollow, i == 0 ? &cx.centre : nullptr);
+            shuffleForLod(g.groups[i], seed + i * 0x1000193ull);
+        }
         for (const auto& jp : cx.P.at("presets"))
             g.presets.push_back({jp.at("name").get<std::string>(), uint8_t(count(jp, "quality", 1, 5)), num(jp, "guideFraction"), count(jp, "followCount", 0, 255)});
     } catch (const nlohmann::json::exception& e) { fail(std::string("parameters: ") + e.what()); }
     g.name = "lara:" + src.outfit;
     g.boneBind = src.boneBind;
-    g.skeletonBones = uint32_t(src.boneBind.size());
     if (const auto e = validate(g); !e.empty()) fail("generated groom invalid: " + e.front());
     return g;
 }

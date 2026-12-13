@@ -66,6 +66,7 @@ struct alignas(16) DrawUniforms { // hair_strands.glsl HairDrawBlock (std140)
     glm::mat4 current{1}, previous{1};
     glm::vec4 colorRoot{0}, colorTip{0}, shape{0}, shade{0};
     glm::ivec4 counts{0};
+    glm::vec4 light[9]{}; // HairLook hook: View::light; light[0].w < 0 = none (generic light)
 };
 struct DrawPush { // hair_strands.glsl HairDrawPush
     glm::mat4 viewProj;
@@ -651,6 +652,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             // tile. [O] high 1920x1080: shadow 2.44 ms with every strand.
             rg.shadowStride = std::clamp(rg.drawStrands / kShadowStrands, 1u, 16u);
             d.counts = glm::ivec4(int(rg.pps), int(rg.drawStrands), int(rg.shadowStride), 0);
+            d.light[0].w = -1.0f; // HairLook hook: generic light until drawMain gets View::light
             std::memcpy(rg.drawUbo[frameIndex].map, &d, sizeof d);
             status_.guides += rg.guides;
             status_.strands += rg.drawStrands;
@@ -778,6 +780,12 @@ bool HairRenderer::drawPrepass(VkCommandBuffer cmd, const View& v) {
 
 bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
     if (!v.shadowSet) return false;
+    for (auto& res : live_) // HairLook hook: the original hair light joins this frame's draw uniforms (host-coherent)
+        if (res && res->lastUse == serial_) // HairLook hook
+            for (auto& rg : res->groups) { // HairLook hook
+                auto* d = static_cast<DrawUniforms*>(rg.drawUbo[frameIndex_].map); // HairLook hook
+                if (v.light) std::memcpy(d->light, v.light, sizeof d->light); else d->light[0].w = -1.0f; // HairLook hook
+            } // HairLook hook
     const bool drawn = draw(cmd, color_, v.viewProj, v.eye, kModeColor, v.size, v.shadowSet, false);
     status_.active = status_.active || drawn;
     return drawn;

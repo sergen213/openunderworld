@@ -71,8 +71,14 @@ TEST(HairShading, WhiteFurnaceConservesEnergy)
                 }
             }
     std::printf("lossless furnace: max %.4f, min (tau 1, theta_o <= 1, roughness <= 0.25) %.4f\n", hi, lo);
-    // Uniform ambient light on lossless hair is returned exactly, never more.
-    for (float thO : {0.0f, 0.8f, 1.5f}) EXPECT_NEAR(ouHairAmbient(kT, dir(thO, 0), glm::vec3(1), lossless(0.25f, -0.06f, 0), 1).x, 1.0f, 1e-3f);
+    // Uniform ambient light on lossless hair is returned but for the occluded part of the white sheen, never more.
+    for (float thO : {0.0f, 0.8f, 1.5f}) {
+        const HairShadingParams p = lossless(0.25f, -0.06f, 0);
+        const float a = ouHairAmbient(kT, dir(thO, 0), glm::vec3(1), p, 1).x;
+        EXPECT_LE(a, 1.0f + 1e-3f);
+        const float sheen = std::min(p.rWhite.x * ouHairMeanFresnel(std::cos(thO), p.eta) / ouHairMeanFresnel(1.0f, p.eta), 1.0f);
+        EXPECT_NEAR(a, 1.0f - (1.0f - kOuHairAmbientSheen) * sheen, 1e-3f);
+    }
     // Absorbing hair stays below the lossless bound in every channel.
     glm::vec3 e = furnace(lara(), dir(0.2f, 0.0f), 0.5f, 600, 180);
     EXPECT_LT(glm::max(e.x, glm::max(e.y, e.z)), 1.0f);
@@ -131,6 +137,38 @@ TEST(HairShading, MelaninAndWetnessDarken)
     EXPECT_GT(ouHairSingle(kT, V, Lm, lara(0.5f, 1.0f)).z, ouHairSingle(kT, V, Lm, lara(0.5f, 0.0f)).z);
 }
 
+// The key light's white highlight (ouHairSingleR) is exactly ouHairSingle's R lobe: an opaque fibre (TT / TRT / residual
+// absorbed) reflects the same, and a coloured one never less than its blue channel's share.
+TEST(HairShading, ReflectionLobeIsTheRPartOfSingleScattering)
+{
+    HairShadingParams opaque = ouHairParamsFromMaterial(glm::vec3(0.2f), -1, 0, 0, 0, 0.35f, -0.06f, 0, 0.5f, 0, 0.5f);
+    opaque.sigmaA = glm::vec3(1e3f);
+    opaque = ouHairFinishParams(opaque);
+    for (int k = 0; k < 32; ++k) {
+        const glm::vec3 V = dir(-1.2f + 0.08f * k, 0.3f * k), L = dir(1.0f - 0.07f * k, 2.1f + 0.4f * k);
+        const float r = ouHairSingleR(kT, V, L, opaque);
+        EXPECT_NEAR(r, ouHairSingle(kT, V, L, opaque).x, 1e-3f * r + 1e-6f) << k;
+        EXPECT_LE(r, ouHairSingle(kT, V, L, lara()).z + 1e-6f) << k;
+        EXPECT_GE(r, 0.0f);
+    }
+}
+
+// tru.exe's IrradianceState layout (PS lib 56): Red0/Green0/Blue0 . (xy, xz, yz, zz) + Red1/Green1/Blue1 . (x, y, z, x² - y²)
+// + Base, saturated to maxE.
+TEST(HairShading, IrradianceStateMatchesTheGameFormula)
+{
+    const glm::vec4 r0(0.1f, -0.2f, 0.3f, 0.05f), r1(0.2f, 0.1f, -0.1f, 0.07f), z(0), base(0.3f, 0.2f, 0.1f, 0);
+    for (glm::vec3 n : {glm::vec3(0, 0, 1), glm::normalize(glm::vec3(1, -2, 0.5f)), glm::vec3(-1, 0, 0)}) {
+        const float want = r0.x * n.x * n.y + r0.y * n.x * n.z + r0.z * n.y * n.z + r0.w * n.z * n.z +
+                           r1.x * n.x + r1.y * n.y + r1.z * n.z + r1.w * (n.x * n.x - n.y * n.y) + 0.3f;
+        const glm::vec3 e = ouHairIrradianceSH(n, r0, r1, z, z, z, z, base, 1.0f);
+        EXPECT_NEAR(e.x, std::clamp(want, 0.0f, 1.0f), 1e-5f);
+        EXPECT_NEAR(e.y, 0.2f, 1e-6f);
+        EXPECT_NEAR(e.z, 0.1f, 1e-6f);
+    }
+    EXPECT_NEAR(ouHairIrradianceSH(glm::vec3(0, 0, 1), z, z, z, z, z, z, glm::vec4(3.0f), 2.5f).x, 2.5f, 1e-6f); // maxE
+}
+
 TEST(HairShading, BacklitTransmissionIsVisibleAndColoured)
 {
     HairShadingParams p = lara();
@@ -147,9 +185,9 @@ TEST(HairShading, BacklitTransmissionIsVisibleAndColoured)
 TEST(HairShading, LaraBrownMatchesTexture)
 {
     const glm::vec3 target = glm::vec3(49, 34, 23) / 255.0f; // #312217, mean of the original hair texture 306
-    glm::vec3 lin = ouHairSrgbToLinear(target);
+    glm::vec3 lin = ouHairDisplayToLinear(target);
     auto report = [&](const char* what, const HairShadingParams& p) {
-        glm::vec3 alb = ouHairAlbedo(p), s = ouHairLinearToSrgb(alb) * 255.0f;
+        glm::vec3 alb = ouHairAlbedo(p), s = ouHairLinearToDisplay(alb) * 255.0f;
         float dE = ouHairDeltaE(alb, lin);
         std::printf("%s: albedo sRGB (%.1f, %.1f, %.1f), dE76 %.2f\n", what, s.x, s.y, s.z, dE);
         // Brown, not grey: red > green > blue, and still red-dominant under uniform light with the white sheen.
@@ -169,7 +207,7 @@ TEST(HairShading, LaraBrownMatchesTexture)
     // The colour inversion round-trips blonde, red, dark brown and black.
     for (glm::vec3 c : {glm::vec3(190, 150, 100), glm::vec3(130, 55, 25), target * 255.0f, glm::vec3(18, 14, 12)}) {
         glm::vec3 a = ouHairAlbedo(ouHairParamsFromMaterial(c / 255.0f, -1, 0, 0, 0, 0.25f, 0, 0, 0.5f, 0, 0.5f));
-        EXPECT_LT(ouHairDeltaE(a, ouHairSrgbToLinear(c / 255.0f)), 1.0f) << c.x << " " << c.y << " " << c.z;
+        EXPECT_LT(ouHairDeltaE(a, ouHairDisplayToLinear(c / 255.0f)), 1.0f) << c.x << " " << c.y << " " << c.z;
     }
 }
 
@@ -217,7 +255,7 @@ TEST(HairShading, Preview)
                                                                    m.tipLighten, m.roughnessR, m.shift, m.wetDarken,
                                                                    0.5f * (sx + 1), 0.0f, rnd);
                     glm::vec3 V(0, 1, 0);
-                    glm::vec3 lin = ouHairAmbient(T, V, ouHairSrgbToLinear(rigs[r].ambient), p, 0.6f + 0.4f * ny);
+                    glm::vec3 lin = ouHairAmbient(T, V, ouHairDisplayToLinear(rigs[r].ambient), p, 0.6f + 0.4f * ny);
                     for (const Light& l : rigs[r].l) {
                         // Chord from P toward the light through the cylinder (YZ cross-section).
                         glm::vec2 d2(l.d.y, l.d.z), p2(P.y, P.z);
@@ -233,7 +271,7 @@ TEST(HairShading, Preview)
                     c = lin;
                 }
                 c = c / (glm::vec3(1) + c); // Reinhard
-                glm::vec3 s = ouHairLinearToSrgb(c);
+                glm::vec3 s = ouHairLinearToDisplay(c);
                 unsigned char* o = &img[(size_t(y + row * H) * W * panels + r * W + x) * 3];
                 for (int k = 0; k < 3; ++k) o[k] = (unsigned char)(glm::clamp(s[k], 0.0f, 1.0f) * 255 + 0.5f);
             }

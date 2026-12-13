@@ -3,6 +3,7 @@
 #include "hair/Binding.hpp"
 #include "hair/Groom.hpp"
 #include "hair/LaraGroom.hpp"
+#include "hair/RefSolver.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
@@ -261,16 +262,50 @@ TEST(HairGroomLara, GeneratesValidDeterministicGroomForEveryOutfit) {
         EXPECT_EQ(g.groups[0].name, "scalp");
         EXPECT_EQ(g.groups[1].name, "ponytail");
         EXPECT_EQ(g.groups[2].guideCount(), 6u * 16u);
-        // Ponytail: tip reaches ~y 169 (41 cm behind the tie); its cross-section ~19 x 18 units.
-        // Most strands end where the original's alpha-tested silhouette ends (y ~150), the longest at the card tips.
-        float tip = -1e9f, xmin = 1e9f, xmax = -1e9f;
+        // Ponytail, pre-settled under gravity: it hangs from the tie down her back as one bundle (cross-section still
+        // ~19 units across, nothing splayed over the shoulders); the longest strand (~134 units from the tie, the card
+        // tips) ends well below the tie, the median strand (the alpha-tested silhouette, ~113) ends below the shoulders.
+        float tipZ = 1e9f, xmin = 1e9f, xmax = -1e9f;
         std::vector<float> tips;
-        for (const auto& p : g.groups[1].restPositions) tip = std::max(tip, p.y), xmin = std::min(xmin, p.x), xmax = std::max(xmax, p.x);
-        for (uint32_t s = 0; s < g.groups[1].guideCount(); ++s) tips.push_back(g.groups[1].strand(s).back().y);
+        for (const auto& p : g.groups[1].restPositions) tipZ = std::min(tipZ, p.z), xmin = std::min(xmin, p.x), xmax = std::max(xmax, p.x);
+        for (uint32_t s = 0; s < g.groups[1].guideCount(); ++s) tips.push_back(g.groups[1].strand(s).back().z);
         std::nth_element(tips.begin(), tips.begin() + tips.size() / 2, tips.end());
-        EXPECT_NEAR(tip, 168.9f, 4.0f);
-        EXPECT_NEAR(tips[tips.size() / 2], 148.0f, 8.0f);
-        EXPECT_NEAR(xmax - xmin, 19.0f, 4.0f);
+        const float tieZ = g.groups[1].strand(0)[0].z;
+        EXPECT_LT(tipZ, tieZ - 90.0f);
+        EXPECT_LT(tips[tips.size() / 2], tieZ - 60.0f);
+        EXPECT_NEAR(xmax - xmin, 19.0f, 6.0f);
+        // No movable rest point inside a collider of its group (the solver's first step would push it out, stretching the
+        // pinned root segment).
+        for (uint32_t gi = 0; gi < g.groups.size(); ++gi)
+            for (const auto& c : g.colliders) {
+                if (!(c.groupMask >> gi & 1u)) continue;
+                const glm::vec3 ab = c.p1 - c.p0;
+                for (const auto& p : g.groups[gi].restPositions) {
+                    if (p.w == 0.0f) continue;
+                    const float t = glm::dot(ab, ab) > 1e-8f ? std::clamp(glm::dot(glm::vec3(p) - c.p0, ab) / glm::dot(ab, ab), 0.0f, 1.0f) : 0.0f;
+                    EXPECT_GE(glm::length(glm::vec3(p) - (c.p0 + ab * t)), c.radius + g.groups[gi].sim.collisionMargin - 1e-3f)
+                        << g.groups[gi].name << " in " << c.name;
+                }
+            }
+        // The rest pose is at rest: 2 s of simulation from it in the bind pose (a reset) moves no ponytail / front-lock
+        // point far (the bind-pose ponytail used to fall ~90 units). 64-guide prefix (LOD order) of each group.
+        if (outfit == "lara")
+            for (uint32_t gi : {1u, 2u}) {
+                Groom part = g;
+                Group& gr = part.groups[gi];
+                const uint32_t keep = std::min(64u, gr.guideCount());
+                gr.restPositions.resize(size_t(keep) * gr.pointsPerStrand);
+                gr.influenceCount.resize(keep), gr.influenceBone.resize(keep * kMaxInfluences), gr.influenceWeight.resize(keep * kMaxInfluences);
+                gr.followPerGuide = 0, gr.followRootOffsets.clear();
+                RefSolver s;
+                ASSERT_TRUE(s.init(part, gi, {}));
+                const std::vector<glm::mat4> bones(part.skeletonBones, glm::mat4(1.0f));
+                for (int f = 0; f < 120; ++f) s.step(1.0f / 60.0f, bones, {});
+                float drop = 0;
+                for (size_t i = 0; i < gr.restPositions.size(); ++i) drop = std::max(drop, glm::length(glm::vec3(s.positions()[i]) - glm::vec3(gr.restPositions[i])));
+                std::printf("%s: max move from rest after 2 s at bind %.2f units\n", gr.name.c_str(), drop);
+                EXPECT_LT(drop, gi == 1 ? 12.0f : 6.0f) << gr.name;
+            }
         // Every root is pinned and rigid on the head bone.
         for (const auto& gr : g.groups)
             for (uint32_t s = 0; s < gr.guideCount(); ++s) {
