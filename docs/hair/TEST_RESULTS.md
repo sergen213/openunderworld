@@ -186,3 +186,18 @@ RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.2, Vulkan 1.4.363, Ryzen 9 9950X3D; De
   `resources.cleanup`, `memory.vram` (`Status.bytes` never > 0), `perf.budget` (no timed active frame).
 - Benchmark (`--frames 120`): original 23.4 ms mean, hair phase 23.4 ms (nothing drawn), exit 77 "strand hair not
   active".
+
+### 2026-12-13, agent/HairRt on agent/Hair 4b61dddb (deep opacity shadow, hair BLAS)
+
+RX 7900 XTX, radv Mesa 26.3.2. Details: `DEEP_SHADOWS.md`, `RAY_TRACING.md`; logs and shots in
+`hair-research/HairRt/shots/`.
+
+- Khronos validation (Debug, `OU_VK_VALIDATION=1`, l2_cliffclimb yacht + 030_med_yacht f251): medium / high /
+  cinematic `--rt full`, high `--rt off`, Lara in the sea with RT reflections: 0 errors; 10 warnings per run, the
+  existing tessellation SPIR-V-interface warnings (`--hair original` prints the same).
+- `--hair original` byte-identical to 4b61dddb (Release, l3_main_bedroom close camera, `--rt` default).
+- `ou_hair_tests` (Debug): 35 pass, 2 skip.
+- Hair RT cost, high, yacht close-up, Release, `--rt full`: RT trace +0.005 ms (1080p) / +0.02 ms (4K), scene
+  +0.05 / +0.21 ms, hair BLAS refit +0.03–0.05 ms. Deep map passes 0.16–0.35 ms.
+- Hair GPU total `--rt full` 1080p: low 0.59, medium 1.41, high 1.76, ultra 2.48, cinematic 3.12 ms; 4K high 2.09,
+  cinematic 3.57 ms.

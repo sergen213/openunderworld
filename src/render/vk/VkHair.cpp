@@ -731,9 +731,17 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
                   VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
 }
 
-bool HairRenderer::refitBlas(VkCommandBuffer cmd) {
-    (void)cmd; // shortcut: no hair BLAS yet (RT shadows / reflections do not see strands); Phase D
-    return false;
+// HairRt: what vkhair::HairRt / HairDeep build and draw from.
+void HairRenderer::drawGroups(std::vector<DrawGroup>& out) const {
+    out.clear();
+    if (!active_) return;
+    for (const auto& res : live_) {
+        if (!res || res->lastUse != serial_) continue;
+        for (const auto& rg : res->groups)
+            out.push_back({rg.draw[frameIndex_][1], rg.render[frameIndex_].buf, rg.pps, rg.drawStrands, rg.shadowStride,
+                           rg.material.thicknessRoot * frame_->thickness, rg.material.thicknessTip * frame_->thickness,
+                           rg.material.baseColorSrgb});
+    }
 }
 
 bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat4& viewProj, glm::vec3 eye, float mode,

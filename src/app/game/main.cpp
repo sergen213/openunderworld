@@ -2950,12 +2950,11 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ou-game: strand hair off, original hair: %s\n", (hairReported = hairCtl.reason()).c_str());
         return false;
     };
-    // The cards leave every pass once the strands cast the shadows (the sun map / PSSM; RT sun shadows trace the cards,
-    // not the strands: ShadowOnly keeps them there).
+    // The cards leave every pass once the strands cast the shadows (HairRt: the sun map / PSSM / deep shadow, which RT sun
+    // shadows take too; RT local-light rays and reflections see the strands' BLAS with hair_rt).
     auto hairLegacyMode = [&] {
         if (!hairAvailable()) return ou::hair::LegacyMode::Visible;
-        const bool rtShadows = opt.gfx.rt != 0 && renderer->rtStatus().supported;
-        return opt.gfx.hairShadows != 0 && !rtShadows ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
+        return opt.gfx.hairShadows != 0 ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
     };
     if (hairLegacyMode() != streamed.builtHairLegacy || (opt.gfx.hairStyle == 1) != streamed.builtHairBraid) { // HairBraid hook: style
         streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1;
