@@ -507,6 +507,9 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
 
     for (auto& w : v.renderer.upload(sc)) std::fprintf(stderr, "ou-game: cinematic upload: %s\n", w.c_str());
     std::vector<scene::Vertex> scratch;
+    std::vector<glm::mat4> hairPalette; // Lara's skin palette this frame (v.hair), empty without her
+    glm::mat4 hairToWorld{1};
+    glm::vec3 hairHead{0};
     auto collapse = [&](size_t i) {
         scratch = sc.meshes[i].vertices;
         if (scratch.empty()) return;
@@ -812,6 +815,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 std::fprintf(stderr, "ou-game: cinematic %s scene: Lara carries %s (weapon slots hidden 0x%x)\n", name.c_str(),
                              carried.empty() ? "no weapon" : carried.c_str(), hiddenSlots), loggedCarried = carried;
         };
+        hairPalette.clear();
         for (auto& a : actors) {
             const scene::Skeleton one{{scene::Bone{}}, 0, {}};
             auto bones = player.bones(*a.inst, a.skeleton ? *a.skeleton : one);
@@ -830,6 +834,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
                 v.fx->track(a.fxOwner, glm::mat4(1.0f), bones);
             }
             const auto palette = a.skeleton ? anim::skinPalette(*a.skeleton, bones) : std::vector<glm::mat4>{};
+            if (a.inst->intro == -1 && v.hair && bones.size() > hair::Controller::kHeadBone) // world-space bones: identity world matrix
+                hairPalette = palette, hairToWorld = glm::mat4(1), hairHead = glm::vec3(bones[hair::Controller::kHeadBone][3]);
             const auto rows = a.rows ? player.boneRows(*a.inst) : std::vector<glm::vec4>{};
             for (const size_t i : a.meshes) {
                 const auto& m = sc.meshes[i];
@@ -862,6 +868,8 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
             const auto state = v.world.interpolated(alpha);
             const glm::mat4 toWorld = v.world.player().modelMatrix(state.pos, state.yaw, state.pitch, state.roll);
             const auto palette = anim::skinPalette(v.world.anims().skeleton, model);
+            if (v.hair && model.size() > hair::Controller::kHeadBone)
+                hairPalette = palette, hairToWorld = toWorld, hairHead = glm::vec3((toWorld * model[hair::Controller::kHeadBone])[3]);
             const auto& wet = v.world.wetness().bone;
             for (const size_t i : v.laraMeshes) {
                 if (i >= sc.meshes.size()) continue;
@@ -1009,6 +1017,11 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         render::FrameOptions fo = v.frame;
         if (v.worldFrame) v.worldFrame(cam, worldTime * 60.0, fo); // the water, its waves and the clocks, as in play
+        if (v.hair && !hairPalette.empty()) { // Lara's strand hair on the stream's pose; play's resets plus the stream's cuts
+            hair::Inputs in{.palette = hairPalette, .toWorld = hairToWorld, .cineFrame = player.decodedFrame(),
+                            .cineCut = laraTrack ? player.clothResetFrame() : -1, .head = hairHead};
+            fo.hair = v.hair(in, fo);
+        }
         fo.overlay = overlay;
         fo.debugLines = inspectLines;
         fo.ui = canvas.vertices;

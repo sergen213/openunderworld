@@ -1,0 +1,70 @@
+#version 460
+//---------------------------------------------------------------------------------------
+// Strand hair: render positions (guides + follow strands) and tangents.
+//---------------------------------------------------------------------------------------
+// Copyright (c) 2019 Advanced Micro Devices, Inc. All rights reserved.
+// MIT licence: see the full notice in hair_common.glsl and third_party/tressfx/LICENSE.txt.
+//
+// Provenance: port of AMD TressFX 4.1 (third_party/tressfx, ba0bdacd) TressFXSimulation.hlsl `UpdateFollowHairVertices`
+// and the tangent part of `LengthConstriantsWindAndCollision`.
+// Modified for OpenUnderworld: writes a separate render buffer (simulation buffers stay guide-only); guides are
+// interpolated between the last two substeps in their root frame and carried by the render-time root frame (fixed-step
+// simulation at 60/120/240 Hz drawn smoothly at any frame rate); follow offsets are turned by the root frame (TressFX
+// added them unrotated); wetness narrows and clumps follow strands (OpenUnderworld addition, project spec §19).
+// The CPU mirror is RefSolver::renderPositions().
+//
+// One thread per guide vertex (64 per group, strand-contiguous as hair_sim.comp). push.frac = accumulator / h.
+layout(local_size_x = 64) in;
+#include "hair_common.glsl"
+
+layout(std140, set = 0, binding = 0) uniform HairSimBlock { HairSimUniforms u; };
+layout(std430, set = 0, binding = 4) readonly buffer Pos { vec4 pos[]; };
+layout(std430, set = 0, binding = 17) readonly buffer LastPos { vec4 lastPos[]; };
+layout(std430, set = 0, binding = 6) readonly buffer State { HairStrandState state[]; };
+layout(std430, set = 0, binding = 9) readonly buffer Follow { vec4 followOffsets[]; };
+layout(std430, set = 0, binding = 10) writeonly buffer RenderPos { vec4 renderPos[]; };
+layout(std430, set = 0, binding = 11) writeonly buffer RenderTangent { vec4 renderTangent[]; };
+layout(push_constant) uniform Push { HairPush pc; };
+
+shared vec4 sr[kHairGroupSize];
+
+void main()
+{
+    uint pps = uint(u.counts0.z);
+    uint local = gl_LocalInvocationIndex;
+    uint vi = local % pps;
+    uint strand = gl_WorkGroupID.x * (kHairGroupSize / pps) + local / pps;
+    bool valid = strand < uint(u.counts0.w);
+    uint gv = strand * pps + vi;
+    HairStrandState s;
+    vec3 p = vec3(0.0);
+    if (valid) {
+        s = state[strand];
+        p = hairRenderPos(vec3(pos[gv]), vec3(lastPos[gv]), s, pc.frac);
+    }
+    sr[local] = vec4(p, 1.0);
+    barrier();
+    if (!valid) return;
+    uint ti = vi + 1u < pps ? local : local - 1u;
+    vec4 tangent = vec4(hairSafeNormalize(vec3(sr[ti + 1u]) - vec3(sr[ti]), vec3(0.0, 0.0, -1.0)), 0.0);
+    // Follow-major: strand j * guides + g (j 0 = the guide), so any prefix is all guides, then a follow layer at a time
+    // (guides are a deterministic LOD shuffle): the continuous LOD draws a prefix (VkHair, hair_strands.vert).
+    uint fpg = uint(u.counts1.z), guides = uint(u.counts0.w);
+    renderPos[strand * pps + vi] = vec4(p, 1.0);
+    renderTangent[strand * pps + vi] = tangent;
+    float t01 = float(vi) / float(pps - 1u);
+    for (uint f = 0u; f < fpg; ++f) {
+        vec3 off = hairQuatRotate(s.qRender, vec3(followOffsets[strand * uint(u.counts2.x) + f]));
+        uint o = ((f + 1u) * guides + strand) * pps + vi;
+        renderPos[o] = vec4(hairFollowPos(p, off, t01, u), 1.0);
+        renderTangent[o] = tangent;
+        if (u.limits.y > 0.0) { // HairBraid hook: plait follow strands (hairBraidOffset)
+            vec3 dPdt;
+            vec3 bo = hairBraidOffset(vec3(tangent), hairQuatRotate(s.qRender, vec3(1.0, 0.0, 0.0)), followOffsets[strand * uint(u.counts2.x) + f],
+                                      t01, vec4(u.limits.yzw, u.env.y), dPdt);
+            renderPos[o] = vec4(p + bo, 1.0);
+            renderTangent[o] = vec4(hairSafeNormalize(vec3(tangent) * (length(vec3(sr[ti + 1u]) - vec3(sr[ti])) * float(pps - 1u)) + dPdt,
+                                                      vec3(tangent)), 0.0);
+        }
+    }
+}

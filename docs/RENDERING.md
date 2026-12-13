@@ -1462,6 +1462,63 @@ setting switches live; off, nothing calls `vkAntiLagUpdateAMD` after one OFF upd
   thread's next submits, so a driver frame can mix two renderer frames; the pacer averages them out.
 - The mode follows the previous `drawFrame`'s `FrameOptions::antiLag` (one frame behind a menu toggle). `maxFPS` = 0.
 
+## Strand hair (Vulkan only; `graphics.hair original|low|medium|high|ultra|cinematic|adaptive`, `--hair`, QUALITY > HAIR QUALITY)
+Simulated strand hair for Lara in the style of AMD TressFX. Start at `docs/hair/TRESSFX_5_INTEGRATION.md` (how to try
+it, settings, build and hardware needs, links to every hair document). Status per feature:
+`docs/hair/TRESSFX_5_FEATURE_PARITY.md`; open items: `docs/hair/KNOWN_ISSUES.md`. Design and naming:
+`docs/hair/ENGINE_ARCHITECTURE.md`; Lara's original hair: `docs/hair/LARA_GROOM.md`. Lara's groom is generated per outfit
+at the level load (`hair::Controller::useOutfit`, cached per outfit; `--hair-groom FILE` loads a groom file instead),
+simulated on the GPU every frame and drawn as camera-facing ribbons in play and in cutscenes.
+- **Default `original`**: the game's own hair cards and no hair work at all (`FrameOptions::hair == nullptr`). OpenGL,
+  a Vulkan device without support (`OU_VK_NO_HAIR=1` simulates one) or a runtime failure always fall back to it; F1 /
+  `Renderer::hairStatus()` give the reason.
+- **Hair style** (`graphics.hair_style ponytail|braid`, `--hair-style`, launcher "Hair style", in game pause > AUDIO/VISUAL >
+  APPEARANCE): the braid instead of the ponytail, as strands or, with `original`, the Doppelgänger's braid mesh on Lara
+  (`docs/hair/BRAID.md`). Outfit, hair style and hair quality switch live from APPEARANCE.
+- **Settings** (`graphics` keys, CLI flags, launcher Graphics page rows): `hair`; overrides of the preset
+  `hair_sim_rate` (60 / 120 / 240 Hz), `hair_iterations` (1–20), `hair_thickness` (0.25–4), `hair_collision`
+  (`capsules` / `sdf`), `hair_transparency` (`opaque` / `blended`), `hair_shadows` (`off` / `map` / `deep`),
+  `hair_wind`, `hair_wetness`, `hair_rt` (needs ray tracing on), `hair_budget_ms` (adaptive's GPU time target). 0 /
+  `auto` / unset = the preset's value (`config::resolve`).
+- **Per frame** (`hair::Controller`, `src/hair`): Lara's skin palette and world matrix of the frame being drawn (the
+  ones the CPU skinning uses, play and cutscenes), her head wetness, the water surface over her head, the unit wind,
+  and a reset on a level load, respawn, scene rebuild, outfit change, cutscene cut or a jump of more than 600 units.
+  Nothing feeds back into the simulation: saves, replays and `stateHash` are unchanged, the original hair chain keeps
+  running underneath.
+- **Original hair cards** (`hair::stripLegacyHair`): the alpha-blended card submeshes (material 2406 in every outfit,
+  found as the alpha materials skinned to the hair bones 113–152) leave the colour passes at the scene build while
+  strand hair is active (`SubMesh::shadowOnly`). They leave every pass, RT included (Hidden), whenever `hair_shadows` is
+  not `off`: the strands then cast the sun shadow themselves (cascades, PSSM tiles or the deep map, which RT sun shadows
+  use too) and RT local-light rays and reflections see the hair BLAS. Switching back rebuilds the scene with the cards.
+- **Vulkan passes** (`src/render/vk/VkHair.cpp`, `vkhair::HairRenderer`; `docs/hair/GPU_SIMULATION.md` §3): after the
+  CPU-skinned uploads, per substep `hair_skin` → `hair_sim`, then (collision `sdf`) the SDF of a closed capsule proxy
+  (`docs/hair/SDF_COLLISIONS.md` §3), then `hair_skin` render frames → `hair_follow`. The strands (guides + follow
+  strands) draw as camera-facing ribbons pulled from the render buffers (`hair_strands.vert`, one triangle strip per
+  strand). Each ribbon is at least one pixel wide with its coverage scaled down to match, decided once per strand (a
+  stable dither), and the tip fades out. The number of strands drawn per view follows the hair's size on screen
+  (`docs/hair/CONTINUOUS_LOD.md`); `adaptive` also scales it to `hair_budget_ms`. Passes: the sun cascades and PSSM
+  spot tiles (`hair_shadow.frag`; with the deep shadow only the PSSM tiles), the depth pre-pass (`hair_prepass.frag`),
+  the main pass and the planar reflection (`hair_strands.frag`: Marschner shading from `hair_shading.glsl` with the
+  game's light rig and irradiance probes, no screen-space AO on the hair), then a soft pass that blends the strands'
+  edges and tips over them without depth writes, and the FSR motion / reactive masks (`hair_motion.frag`). With
+  `hair_transparency blended` (auto on ultra / cinematic) the main view instead draws the fully covered core opaque and
+  the rest as an order-independent weighted blended fringe between two halves of the main pass (`docs/hair/OIT.md`).
+  `OU_HAIR_DEBUG=guides|roots|colliders|lod|tangents|sdf` draws debug views over the hair (`hair_debug.vert`).
+- **Deep opacity shadow** (`VkHairDeep`, `docs/hair/DEEP_SHADOWS.md`; `hair_shadows deep`, and `map` under RT sun
+  shadows): a sun-aligned map around the head with 4 depth slabs. It gives the hair its self-shadow and casts a soft,
+  semi-transparent hair shadow on Lara and the scene (`ouHairDeepT` in `sun.glsl`'s sun visibility), on the raster and
+  RT paths alike.
+- **Ray tracing** (`VkHairRt`, `docs/hair/RAY_TRACING.md`; `hair_rt`, on by default from high when RT is on): a
+  procedural BLAS of tubes over a fixed strand subset, TLAS mask 16. Local-light shadow rays and reflection rays see it.
+  Sun rays and RT AO / GI do not (the deep map covers the sun). The Enhanced ocean traces no reflection rays, so the sea
+  does not show the hair.
+- **GPU times**: VkHair times its own passes every frame (`hair::Status`, the adaptive preset's input);
+  `OU_VK_PRESENT_STATS=1` or `OU_HAIR_PROFILE=1` print per-pass means at shutdown (`docs/hair/PERFORMANCE.md`). Shaders
+  `src/render/vk/shaders/hair_*` (glslc, CMake `OU_VK_HAIR_SPV`).
+- **Tests**: `ou_hair_tests` (CPU solver, groom, shading), `ou_hair_gpu_parity` (GPU solver vs `hair::RefSolver`);
+  `ou-game --self-test-hair REPORT.json` / `--benchmark-hair REPORT.json` (ctest `game_hair_selftest`, label `hair`;
+  `game_hair_benchmark`, label `perf`; `docs/hair/TEST_RESULTS.md`).
+
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 
 tru.exe binds every stream portal (0x5CEC60 / 0x5CF070) as a `cdc::ScenePortal` of its unit's cell group, so a

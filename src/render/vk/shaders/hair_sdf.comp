@@ -1,0 +1,157 @@
+#version 460
+//---------------------------------------------------------------------------------------
+// Strand hair: signed distance field build from the skinned collision mesh, and hair vs SDF collision.
+//---------------------------------------------------------------------------------------
+// Copyright (c) 2019 Advanced Micro Devices, Inc. All rights reserved.
+// MIT licence: see the full notice in hair_common.glsl and third_party/tressfx/LICENSE.txt.
+//
+// Provenance: port of AMD TressFX 4.1 (third_party/tressfx, ba0bdacd) TressFXSDFCollision.hlsl kernels
+// `InitializeSignedDistanceField`, `ConstructSignedDistanceField`, `FinalizeSignedDistanceField`,
+// `CollideHairVerticesWithSdf` (mixed forward/backward difference gradient).
+// Modified for OpenUnderworld: the sign of a cell from the nearest triangle that faces it (hairSdfKeep); grid origin /
+// cell size from the GPU-computed bounds (sdfBounds, written by
+// hair_skin.comp mode 2; OpenUnderworld implementation of the GPU SDF AABB described in AMD TressFX 5.0 docs, no
+// AMD/UE 5.0 code) instead of a CPU constant; pinned points skipped through rest.w; contact response with margin and
+// friction shared with the capsules (TressFX zeroed the velocity).
+// The CPU mirror is RefSdf in src/hair/RefSolver.cpp.
+//
+// push.mode: 1 build (one thread per cell: TressFX's init + construct + finalize in one pass, see below),
+//            3 collide (one per guide strand, root to tip; after the frame's last substep).
+// TressFX's construct ran one thread per triangle, atomicMin over the cells of its banded box: ~800 long serial
+// threads (0.55-0.65 ms at 32³). Here each cell walks the triangles whose banded box holds it, in index order (staged
+// through shared memory 64 at a time; RefSdf::build visits them in the same order), keeping the nearest; equally near
+// triangles (a shared edge or vertex) are decided by facing, not rounding (hairSdfKeep). The mesh may be several closed
+// parts (collSkinned.w = part id, each part's triangles contiguous): a cell takes each part's signed distance and the
+// union's is their minimum, so a part's face inside another part never decides a sign. No atomics, no clear pass.
+// OpenUnderworld change.
+layout(local_size_x = 64) in;
+#include "hair_common.glsl"
+
+layout(std140, set = 0, binding = 0) uniform HairSimBlock { HairSimUniforms u; };
+layout(std430, set = 0, binding = 2) readonly buffer Rest { vec4 rest[]; };
+layout(std430, set = 0, binding = 4) buffer Pos { vec4 pos[]; };
+layout(std430, set = 0, binding = 5) buffer PrevPos { vec4 prevPos[]; };
+layout(std430, set = 0, binding = 8) readonly buffer Capsules { HairCapsule capsules[]; };
+layout(std430, set = 0, binding = 12) buffer Sdf { uint sdf[]; };
+layout(std430, set = 0, binding = 13) readonly buffer SdfBounds { uint sdfBounds[8]; };
+layout(std430, set = 0, binding = 15) readonly buffer CollSkinned { vec4 collSkinned[]; };
+layout(std430, set = 0, binding = 16) readonly buffer CollIndices { uint collIndices[]; };
+layout(push_constant) uniform Push { HairPush pc; };
+
+vec3 gOrigin;
+float gCell;
+shared vec3 sTri[64][3];
+shared float sPart[64];
+shared ivec3 sMin[64], sMax[64];
+
+int cellIndex(ivec3 g) { return (u.sdfDims.x * u.sdfDims.y) * g.z + u.sdfDims.x * g.y + g.x; }
+ivec3 cellCoords(vec3 p) { return ivec3((p - gOrigin) / gCell); }
+vec3 cellPosition(ivec3 g) { return vec3(g) * gCell + gOrigin; }
+
+// Pushes x out of the field to the margin (TressFX CollideHairVerticesWithSdf: trilinear distance, mixed forward /
+// backward difference gradient inside the cell), friction on the history. No data in any corner: no contact.
+void sdfPush(inout vec3 x, inout vec3 xp)
+{
+    ivec3 g = cellCoords(x);
+    if (any(lessThan(g, ivec3(0))) || any(greaterThanEqual(g, u.sdfDims.xyz - ivec3(2)))) return;
+    int i0 = cellIndex(g);
+    int sx = 1, sy = u.sdfDims.x, sz = u.sdfDims.x * u.sdfDims.y;
+    float d[8];
+    for (int j = 0; j < 8; ++j) {
+        float v = uintBitsToFloat(sdf[i0 + ((j & 1) != 0 ? sx : 0) + ((j & 2) != 0 ? sy : 0) + ((j & 4) != 0 ? sz : 0)]);
+        if (v == kHairSdfInitial) return;
+        d[j] = v;
+    }
+    vec3 f = (x - cellPosition(g)) / gCell;
+    float dist = hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z);
+    float margin = u.sdfParams.y;
+    if (dist >= margin) return;
+    float hstep = 0.1;
+    vec3 dir = vec3(f.x + hstep < 1.0 ? 1.0 : -1.0, f.y + hstep < 1.0 ? 1.0 : -1.0, f.z + hstep < 1.0 ? 1.0 : -1.0);
+    vec3 nd = vec3(hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x + hstep * dir.x, f.y, f.z),
+                   hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y + hstep * dir.y, f.z),
+                   hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z + hstep * dir.z));
+    vec3 n = hairSafeNormalize(dir * (nd - vec3(dist)), vec3(0.0, 0.0, 1.0));
+    hairContact(x, xp, n, margin - dist, u.shape2.x);
+}
+
+void main()
+{
+    uint id = gl_GlobalInvocationID.x;
+    int cells = u.sdfDims.x * u.sdfDims.y * u.sdfDims.z;
+    vec3 bmin = vec3(hairOrderedFloat(sdfBounds[0]), hairOrderedFloat(sdfBounds[1]), hairOrderedFloat(sdfBounds[2]));
+    vec3 bmax = vec3(hairOrderedFloat(sdfBounds[4]), hairOrderedFloat(sdfBounds[5]), hairOrderedFloat(sdfBounds[6]));
+    hairSdfFrame(bmin, bmax, u, gOrigin, gCell);
+
+    if (pc.mode == 1u) {
+        int c = int(id);
+        ivec3 g = ivec3(c % u.sdfDims.x, (c / u.sdfDims.x) % u.sdfDims.y, c / (u.sdfDims.x * u.sdfDims.y));
+        vec3 p = cellPosition(g);
+        vec2 best = vec2(kHairSdfInitial, -1.0); // this part's nearest triangle: distance, facing (hairSdfKeep)
+        float result = kHairSdfInitial, part = -1.0;
+        float tie = 1e-3 * gCell;
+        ivec3 dimsMax = u.sdfDims.xyz - ivec3(1);
+        ivec3 band = ivec3(max(int(u.sdfParams.z), 1));
+        uint tris = uint(u.sdfDims.w), local = gl_LocalInvocationIndex;
+        for (uint first = 0u; first < tris; first += 64u) { // every thread reaches the barriers
+            uint t = first + local;
+            if (t < tris) {
+                vec4 v0 = collSkinned[collIndices[t * 3u + 0u]];
+                vec3 t0 = vec3(v0);
+                vec3 t1 = vec3(collSkinned[collIndices[t * 3u + 1u]]);
+                vec3 t2 = vec3(collSkinned[collIndices[t * 3u + 2u]]);
+                sTri[local][0] = t0, sTri[local][1] = t1, sTri[local][2] = t2;
+                sPart[local] = v0.w;
+                sMin[local] = clamp(cellCoords(min(t0, min(t1, t2)) - vec3(gCell)) - band, ivec3(0), dimsMax);
+                sMax[local] = clamp(cellCoords(max(t0, max(t1, t2)) + vec3(gCell)) + band, ivec3(0), dimsMax);
+            }
+            barrier();
+            uint n = min(64u, tris - first);
+            for (uint j = 0u; j < n; ++j)
+                if (all(greaterThanEqual(g, sMin[j])) && all(lessThanEqual(g, sMax[j]))) {
+                    if (sPart[j] != part) { // next closed part: union of the parts = min of their signed distances
+                        result = min(result, best.x);
+                        best = vec2(kHairSdfInitial, -1.0);
+                        part = sPart[j];
+                    }
+                    hairSdfKeep(best, hairSdfTriangle(p, sTri[j][0], sTri[j][1], sTri[j][2]), tie);
+                }
+            barrier();
+        }
+        if (c < cells) sdf[id] = floatBitsToUint(min(result, best.x));
+        return;
+    }
+
+    // 3 collide: one thread per strand, root to tip. Each movable point is pushed out of the field to the margin, held
+    // within the strain limit of its (final) parent and collided with the group's capsules: run once per frame after
+    // the substeps, a push alone stretched the segments around it (the length passes are over)
+    // [O: HairSdf.WalkKeepsLengths].
+    uint pps = uint(u.counts0.z);
+    if (id >= uint(u.counts0.w)) return;
+    uint first = id * pps;
+    vec4 parent = pos[first];
+    for (uint j = 1u; j < pps; ++j) {
+        uint i = first + j;
+        vec4 child = pos[i];
+        if (rest[i].w > 0.0) {
+            vec3 x0 = vec3(child), x = x0, xp = vec3(prevPos[i]);
+            sdfPush(x, xp);
+            child = vec4(x, rest[i].w);
+            hairStrainLimit(parent, child, length(vec3(rest[i]) - vec3(rest[i - 1u])), u.limits.x);
+            // The group's capsules last, position only (as after hair_sim.comp's strain limit): the limit pulls toward
+            // the parent, which can be inside (a root the bind pose puts in a collider), and the field is a smoothed,
+            // circumscribed union that misses the group-only colliders. A second push out of the field instead
+            // stretched root segments 13 % (the circumscribed proxy is up to 0.8 units outside the capsules).
+            x = vec3(child);
+            vec3 keep = x;
+            for (int c = 0; c < u.counts1.y; ++c) hairCollideCapsule(x, keep, capsules[c], u.shape3.z, u.shape2.x);
+            child = vec4(x, rest[i].w);
+            // A position fix, not a velocity: the history moves with the point (as a velocity, the once-per-frame push
+            // kicked the strands by depth / h: loops at 240 Hz).
+            xp += vec3(child) - x0;
+            pos[i] = child;
+            prevPos[i] = vec4(xp, rest[i].w);
+        }
+        parent = child;
+    }
+}

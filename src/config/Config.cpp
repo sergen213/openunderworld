@@ -21,6 +21,60 @@ fs::path dataHome() { return xdg("XDG_DATA_HOME", ".local/share"); }
 fs::path stateHome() { return xdg("XDG_STATE_HOME", ".local/state"); }
 fs::path defaultConfigPath() { return configHome() / "openunderworld" / "config.json"; }
 
+namespace {
+// Strand hair presets (docs/hair/ENGINE_ARCHITECTURE.md §2.8; Phase F tunes them by measurement). Original keeps the
+// GraphicsSettings defaults: it runs no hair work. Adaptive = High's fields, its strand count scaled to hair_budget_ms.
+struct HairPreset { int simRate, iterations, collision, transparency, shadows; bool rt; };
+constexpr HairPreset kHairPresets[] = {
+    {120, 2, 0, 0, 1, false}, // original
+    {60, 1, 0, 0, 1, false},  // low
+    {120, 2, 1, 0, 1, false}, // medium
+    {120, 3, 1, 0, 2, true},  // high (transparency opaque: blended costs 0.4-2.2 ms more at 4K, docs/hair/OIT.md §5)
+    {120, 4, 1, 1, 2, true},  // ultra
+    {240, 5, 1, 1, 2, true},  // cinematic
+    {120, 3, 1, 0, 2, true},  // adaptive
+};
+static_assert(std::size(kHairPresets) == kHairQualities.size());
+
+int pick(std::string_view what, const std::string& value, std::initializer_list<std::string_view> names, int presetValue) {
+    if (value == "auto") return presetValue;
+    int i = 0;
+    for (const auto n : names) {
+        if (n == value) return i;
+        ++i;
+    }
+    std::string list;
+    for (const auto n : names) list += std::string(list.empty() ? "" : ", ") + std::string(n);
+    throw std::runtime_error(std::string(what) + " must be auto, " + list + ", got " + value);
+}
+
+void resolveHair(const GraphicsConfig& g, GraphicsSettings& s) {
+    const auto q = std::find(kHairQualities.begin(), kHairQualities.end(), g.hair);
+    if (q == kHairQualities.end()) throw std::runtime_error("hair must be original, low, medium, high, ultra, cinematic or adaptive, got " + g.hair);
+    s.hair = int(q - kHairQualities.begin());
+    const HairPreset& p = kHairPresets[s.hair];
+    if (g.hairSimRate != 0 && g.hairSimRate != 60 && g.hairSimRate != 120 && g.hairSimRate != 240)
+        throw std::runtime_error("hair sim rate must be 0, 60, 120 or 240, got " + std::to_string(g.hairSimRate));
+    s.hairSimRate = g.hairSimRate ? g.hairSimRate : p.simRate;
+    if (g.hairIterations < 0 || g.hairIterations > 20) throw std::runtime_error("hair iterations must be within 0..20");
+    s.hairIterations = g.hairIterations ? g.hairIterations : p.iterations;
+    if (!(g.hairThickness >= 0.25f && g.hairThickness <= 4.0f)) throw std::runtime_error("hair thickness must be within 0.25..4.0");
+    s.hairThickness = g.hairThickness;
+    s.hairCollision = pick("hair collision", g.hairCollision, {"capsules", "sdf"}, p.collision);
+    s.hairTransparency = pick("hair transparency", g.hairTransparency, {"opaque", "blended"}, p.transparency);
+    s.hairShadows = pick("hair shadows", g.hairShadows, {"off", "map", "deep"}, p.shadows);
+    s.hairWind = g.hairWind.value_or(true);
+    s.hairWetness = g.hairWetness.value_or(true);
+    s.hairRt = g.hairRt.value_or(p.rt) && s.rt > 0; // hair rays ride the scene's RT: off with it (ENGINE_ARCHITECTURE §2.7)
+    if (g.hairBudgetMs != 0 && !(g.hairBudgetMs >= 0.1f && g.hairBudgetMs <= 5.0f))
+        throw std::runtime_error("hair budget must be 0 or within 0.1..5.0 ms");
+    s.hairBudgetMs = g.hairBudgetMs ? g.hairBudgetMs : 0.8f;
+    const auto st = std::find(kHairStyles.begin(), kHairStyles.end(), g.hairStyle);
+    if (st == kHairStyles.end()) throw std::runtime_error("hair style must be ponytail or braid, got " + g.hairStyle);
+    s.hairStyle = int(st - kHairStyles.begin());
+}
+} // namespace
+
 GraphicsSettings resolve(const GraphicsConfig& g) {
     GraphicsSettings s;
     if (g.preset == "enhanced") s.msaa = 4, s.shadows = true;
@@ -110,6 +164,7 @@ GraphicsSettings resolve(const GraphicsConfig& g) {
     s.timeOfDay = int(tod - kTimesOfDay.begin());
     if (!(g.dayLength >= 1.0f && g.dayLength <= 240.0f)) throw std::runtime_error("day length must be within 1..240 minutes");
     s.dayLength = g.dayLength;
+    resolveHair(g, s);
     return s;
 }
 
@@ -153,6 +208,19 @@ bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_vie
         if (value != "on" && value != "off") throw std::runtime_error("--rt-gi wants on or off");
         g.rtGi = value == "on";
     }
+    else if (flag == "--hair-wind" || flag == "--hair-wetness" || flag == "--hair-rt") {
+        if (value != "on" && value != "off") throw std::runtime_error(std::string(flag) + " wants on or off");
+        (flag == "--hair-wind" ? g.hairWind : flag == "--hair-wetness" ? g.hairWetness : g.hairRt) = value == "on";
+    }
+    else if (flag == "--hair") g.hair = value;
+    else if (flag == "--hair-sim-rate") g.hairSimRate = std::atoi(std::string(value).c_str());
+    else if (flag == "--hair-iterations") g.hairIterations = std::atoi(std::string(value).c_str());
+    else if (flag == "--hair-thickness") g.hairThickness = std::strtof(std::string(value).c_str(), nullptr);
+    else if (flag == "--hair-collision") g.hairCollision = value;
+    else if (flag == "--hair-transparency") g.hairTransparency = value;
+    else if (flag == "--hair-shadows") g.hairShadows = value;
+    else if (flag == "--hair-budget") g.hairBudgetMs = std::strtof(std::string(value).c_str(), nullptr);
+    else if (flag == "--hair-style") g.hairStyle = value;
     else if (flag == "--ao") g.ao = value;
     else if (flag == "--ao-quality") g.aoQuality = value;
     else if (flag == "--time-of-day") g.timeOfDay = value;
@@ -277,6 +345,18 @@ Config fromJson(const nlohmann::json& j, const fs::path& where) {
             c.graphics.antiLag = g->value("anti_lag", c.graphics.antiLag);
             c.graphics.timeOfDay = g->value("time_of_day", c.graphics.timeOfDay);
             c.graphics.dayLength = g->value("day_length", c.graphics.dayLength);
+            c.graphics.hair = g->value("hair", c.graphics.hair);
+            c.graphics.hairSimRate = g->value("hair_sim_rate", c.graphics.hairSimRate);
+            c.graphics.hairIterations = g->value("hair_iterations", c.graphics.hairIterations);
+            c.graphics.hairThickness = g->value("hair_thickness", c.graphics.hairThickness);
+            c.graphics.hairCollision = g->value("hair_collision", c.graphics.hairCollision);
+            c.graphics.hairTransparency = g->value("hair_transparency", c.graphics.hairTransparency);
+            c.graphics.hairShadows = g->value("hair_shadows", c.graphics.hairShadows);
+            if (g->contains("hair_wind")) c.graphics.hairWind = g->at("hair_wind").get<bool>();
+            if (g->contains("hair_wetness")) c.graphics.hairWetness = g->at("hair_wetness").get<bool>();
+            if (g->contains("hair_rt")) c.graphics.hairRt = g->at("hair_rt").get<bool>();
+            c.graphics.hairBudgetMs = g->value("hair_budget_ms", c.graphics.hairBudgetMs);
+            c.graphics.hairStyle = g->value("hair_style", c.graphics.hairStyle);
         }
         if (auto in = j.find("controls"); in != j.end()) {
             c.controls.mouseSensitivity = in->value("mouse_sensitivity", c.controls.mouseSensitivity);
@@ -346,7 +426,12 @@ nlohmann::json toJson(const Config& c) {
                                {"upscaler", c.graphics.upscaler}, {"fsr_quality", c.graphics.fsrQuality},
                                {"sharpness", c.graphics.sharpness}, {"frame_generation", c.graphics.frameGeneration},
                                {"effects", c.graphics.effects}, {"anti_lag", c.graphics.antiLag},
-                               {"time_of_day", c.graphics.timeOfDay}, {"day_length", c.graphics.dayLength}};
+                               {"time_of_day", c.graphics.timeOfDay}, {"day_length", c.graphics.dayLength},
+                               {"hair", c.graphics.hair}, {"hair_sim_rate", c.graphics.hairSimRate},
+                               {"hair_iterations", c.graphics.hairIterations}, {"hair_thickness", c.graphics.hairThickness},
+                               {"hair_collision", c.graphics.hairCollision}, {"hair_transparency", c.graphics.hairTransparency},
+                               {"hair_shadows", c.graphics.hairShadows}, {"hair_budget_ms", c.graphics.hairBudgetMs},
+                               {"hair_style", c.graphics.hairStyle}};
     for (auto [key, field] : {std::pair{"shadows", &c.graphics.shadows}, std::pair{"fxaa", &c.graphics.fxaa}, std::pair{"hdr", &c.graphics.hdr}})
         if (*field) g[key] = **field;
     if (c.fov) j["fov"] = *c.fov; // unset: the preset's default (defaultFov)
@@ -357,6 +442,9 @@ nlohmann::json toJson(const Config& c) {
     if (c.graphics.snowAccumulation) g["snow_accumulation"] = *c.graphics.snowAccumulation;
     if (c.graphics.rtLights) g["rt_lights"] = *c.graphics.rtLights;
     if (c.graphics.rtReflections) g["rt_reflections"] = *c.graphics.rtReflections;
+    if (c.graphics.hairWind) g["hair_wind"] = *c.graphics.hairWind;
+    if (c.graphics.hairWetness) g["hair_wetness"] = *c.graphics.hairWetness;
+    if (c.graphics.hairRt) g["hair_rt"] = *c.graphics.hairRt;
     j["controls"] = {{"mouse_sensitivity", c.controls.mouseSensitivity}, {"invert_y", c.controls.invertY},
                      {"invert_x", c.controls.invertX}, {"vibration", c.controls.vibration}, {"move_stick", c.controls.moveStick},
                      {"look_stick", c.controls.lookStick}, {"bindings", c.controls.bindings}};

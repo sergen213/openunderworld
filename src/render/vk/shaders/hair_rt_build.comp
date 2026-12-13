@@ -1,0 +1,36 @@
+#version 460
+// HairRt: the traced strand subset of one hair group (vkhair::HairRt, docs/hair/RAY_TRACING.md): `strands` of the drawn
+// strands spread evenly, their render points as vec4 (world xyz, tube radius) and one AABB (VkAabbPositionsKHR) per
+// segment, the procedural BLAS's input. A tube is as wide as the drawn strands it stands for (the shadow LOD's rule: same
+// coverage; the caller scales the radii). OpenUnderworld code.
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer RenderPos { vec4 renderPos[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Points { vec4 points[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Aabbs { float aabbs[]; };
+
+layout(push_constant) uniform RtBuildPush {
+    uint pps, strands, drawStrands, pad2;   // points per strand, traced strands, drawn strands
+    vec4 radius;                            // x root, y tip (units)
+    uint pointBase, segBase, pad0, pad1;    // this group's first point / segment in the shared buffers
+} pc;
+
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.strands * pc.pps) return;
+    uint s = i / pc.pps, j = i % pc.pps;
+    uint src = min(s * pc.drawStrands / pc.strands, pc.drawStrands - 1u) * pc.pps + j;
+    float segs = float(pc.pps - 1u);
+    vec3 p = renderPos[src].xyz;
+    float t0 = float(j) / segs, t1 = float(j + 1u) / segs;
+    float r = mix(pc.radius.x, pc.radius.y, t0 * t0); // HairLook3: the raster ribbons' s^2 taper (hair_strands.vert)
+    points[pc.pointBase + i] = vec4(p, r);
+    if (j + 1u == pc.pps) return;
+    vec3 q = renderPos[src + 1u].xyz;
+    float rq = mix(pc.radius.x, pc.radius.y, t1 * t1);
+    vec3 lo = min(p - r, q - rq), hi = max(p + r, q + rq);
+    uint a = (pc.segBase + s * (pc.pps - 1u) + j) * 6u;
+    aabbs[a] = lo.x, aabbs[a + 1u] = lo.y, aabbs[a + 2u] = lo.z;
+    aabbs[a + 3u] = hi.x, aabbs[a + 4u] = hi.y, aabbs[a + 5u] = hi.z;
+}

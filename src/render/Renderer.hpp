@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "hair/HairTypes.hpp"
 #include "render/Camera.hpp"
 #include "scene/Assets.hpp"
 
@@ -365,6 +366,9 @@ struct FrameOptions {
     // Time of day in an outdoor unit (render/TimeOfDay.hpp): sun, light-map / light-probe scales, the backdrop pass after
     // the exterior terrain. nullptr = the game's own lighting.
     const Sky* sky = nullptr;
+    // Strand hair this frame (docs/RENDERING.md "Strand hair"; hair::Controller fills it). nullptr = the original hair
+    // cards, no hair work at all. Last field.
+    const hair::Frame* hair = nullptr;
 };
 
 // Ray-tracing state for diagnostics and tests.
@@ -429,6 +433,10 @@ public:
     virtual bool setVsync(bool enabled) = 0;
     virtual std::string description() const = 0;  // device / API version for diagnostics
     virtual RtStatus rtStatus() const { return {}; } // backends without ray tracing: unsupported
+    // Strand hair state (Vulkan: vkhair::HairRenderer). Backends without strand hair: unsupported, original hair.
+    virtual hair::Status hairStatus() const { return {.reason = "OpenGL: original hair"}; }
+    // Tests only (never in play): the last simulated strand positions, synchronously read back. false = none.
+    virtual bool hairReadback(std::vector<glm::vec4>& positions) { (void)positions; return false; }
     // One overlay line on upscaling: requested / active mode, resolutions, frame generation, or why not.
     virtual std::string upscalerSummary() const { return "FSR: Vulkan only"; }
     // FSR / frame generation can run on this device (after init; Vulkan only). Menus grey the upscaler rows otherwise.

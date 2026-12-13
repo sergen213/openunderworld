@@ -19,6 +19,10 @@ inline constexpr std::array<std::string_view, 8> kWaterColors{"auto",         "o
                                                                "pelagic_cobalt", "mineral_jade", "subpolar_slate", "clear"};
 // GraphicsConfig::timeOfDay spellings; the index is GraphicsSettings::timeOfDay (= render::TimeOfDay).
 inline constexpr std::array<std::string_view, 4> kTimesOfDay{"default", "day", "night", "cycle"};
+// GraphicsConfig::hair spellings; the index is GraphicsSettings::hair (= hair::Quality).
+inline constexpr std::array<std::string_view, 7> kHairQualities{"original", "low", "medium", "high", "ultra", "cinematic", "adaptive"};
+// GraphicsConfig::hairStyle spellings; the index is GraphicsSettings::hairStyle (docs/hair/BRAID.md).
+inline constexpr std::array<std::string_view, 2> kHairStyles{"ponytail", "braid"};
 
 // Graphics preset plus per-feature overrides. "enhanced" (default) = 4x MSAA + directional sun shadows + TRU's
 // translated shaders, plus ray-traced sun shadows where the Vulkan device supports ray queries (rt "auto");
@@ -75,6 +79,20 @@ struct GraphicsConfig {
     // Indoor units (Croft Manor, caves, tombs, ship interiors) always keep their own lighting.
     std::string timeOfDay = "default";
     float dayLength = 24.0f;                // real minutes per in-game day with "cycle", 1..240
+    // Strand hair for Lara (Vulkan; docs/RENDERING.md "Strand hair", docs/hair/ENGINE_ARCHITECTURE.md §2.8): "original"
+    // = the game's hair cards, no hair work; the others pick a preset whose fields the overrides below replace.
+    std::string hair = "original";          // kHairQualities
+    int hairSimRate = 0;                    // 0 = preset, else 60 | 120 | 240 Hz
+    int hairIterations = 0;                 // 0 = preset, else 1..20 local-shape iterations
+    float hairThickness = 1.0f;             // 0.25..4.0 strand width scale
+    std::string hairCollision = "auto";     // "auto" | "capsules" | "sdf"
+    std::string hairTransparency = "auto";  // "auto" | "opaque" | "blended"
+    std::string hairShadows = "auto";       // "auto" | "off" | "map" | "deep"
+    std::optional<bool> hairWind;           // unset = on
+    std::optional<bool> hairWetness;        // unset = on
+    std::optional<bool> hairRt;             // unset = preset; needs rt on (silently off without it)
+    float hairBudgetMs = 0;                 // 0 = preset, else 0.1..5.0 (adaptive's GPU time target)
+    std::string hairStyle = "ponytail";     // kHairStyles: Lara's Underworld ponytail or a classic braid (cosmetic only)
 };
 struct GraphicsSettings {
     int msaa = 1;
@@ -109,11 +127,22 @@ struct GraphicsSettings {
     float dayLength = 24; // real minutes per cycle day (render::TimeOfDay::Cycle); last, as above
     bool snowAccumulation = true; // Enhanced snow builds up (render::FrameOptions::snow, fx::SnowCoat); last, as above
     int rtProfile = 0;    // render::RtProfile: 0 quality, 1 balanced, 2 high refresh (render::FrameOptions::rtProfile); last, as above
+    // Strand hair (hair::Frame via app::applyGraphicsSettings); last, as above. Preset fields resolved, overrides applied.
+    int hair = 0;               // hair::Quality: 0 original 1 low 2 medium 3 high 4 ultra 5 cinematic 6 adaptive
+    int hairSimRate = 120;      // Hz
+    int hairIterations = 2;
+    float hairThickness = 1;
+    int hairCollision = 0;      // 0 capsules, 1 sdf
+    int hairTransparency = 0;   // 0 opaque, 1 blended
+    int hairShadows = 1;        // 0 off, 1 map, 2 deep
+    bool hairWind = true, hairWetness = true, hairRt = false;
+    float hairBudgetMs = 0.8f;
+    int hairStyle = 0;          // 0 ponytail 1 braid (kHairStyles; docs/hair/BRAID.md); last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
 // Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
 // timeOfDay value, explicit rt without the enhanced preset, frame generation without FSR, brightness outside [0.5, 2.0],
-// sharpness outside [0, 1] or dayLength outside [1, 240].
+// sharpness outside [0, 1] or dayLength outside [1, 240], and on an unknown hair value or an out-of-range hair number.
 GraphicsSettings resolve(const GraphicsConfig& g);
 // Play camera vertical field of view (degrees) when the player has not chosen one: the original preset uses tru.exe's
 // 45 [O] (camera DTP 0x14 +0x64), enhanced 60. Cutscene cameras carry their own FOV.
@@ -122,7 +151,9 @@ inline float defaultFov(std::string_view preset) { return preset == "original" ?
 // --rt, --rt-quality, --rt-profile quality|balanced|high_refresh, --rt-lights / --rt-reflections / --rt-gi on|off, --ao off|cortao|rt, --ao-quality low|medium|high|ultra,
 // --water original|enhanced, --water-detail, --water-color, --ocean fft|procedural,
 // --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
-// --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES. false = not a
+// --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
+// --hair-sim-rate N, --hair-iterations N, --hair-thickness X, --hair-collision / --hair-transparency / --hair-shadows V,
+// --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid. false = not a
 // graphics flag. Throws std::runtime_error on a bad value (on/off flags
 // only; the rest via resolve()).
 bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_view value);

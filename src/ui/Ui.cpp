@@ -325,7 +325,7 @@ void pdaBackground(Canvas& c) {
 bool radial(Screen s) { return s == Screen::Main || s == Screen::Pause; }
 bool slots(Screen s) { return s == Screen::Load || s == Screen::Save; }
 bool pdaList(Screen s) { return s == Screen::Revisit || s == Screen::RevisitWeapon || s == Screen::Journal; }
-bool gfx(Screen s) { return s >= Screen::GfxDisplay && s <= Screen::GfxUpscaling; }
+bool gfx(Screen s) { return (s >= Screen::GfxDisplay && s <= Screen::GfxUpscaling) || s == Screen::Appearance; }
 int choiceIndex(const Item& it) {
     return std::clamp((*it.choice - it.choiceMin) / it.choiceStep, 0, std::max(0, int(it.choices.size()) - 1));
 }
@@ -621,7 +621,16 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
                 {.stringId = 143, .value = &brightness},
                 {.stringId = 498, .opens = Screen::GfxDisplay}, // DISPLAY MODE SELECTION
                 {.stringId = 499, .opens = Screen::GfxSettings}, // DISPLAY SETTINGS
+                {.label = "APPEARANCE", .opens = Screen::Appearance},
                 {.stringId = 469}};
+    case Screen::Appearance: {
+        GraphicsOptions& g = graphics;
+        return {{.label = "OUTFIT", .opens = Screen::ExtrasCategory, .greyed = !rewards}, // EXTRAS OUTFITS' list and rules
+                {.label = "HAIR STYLE", .choice = &g.hairStyle, .choices = {"PONYTAIL", "BRAID"}}, // config::kHairStyles
+                {.label = "HAIR QUALITY", .greyed = !g.hairSupported, .choice = &g.hair,
+                 .choices = {"ORIGINAL", "LOW", "MEDIUM", "HIGH", "ULTRA", "CINEMATIC", "ADAPTIVE"}},
+                {.stringId = 469}};
+    }
     case Screen::Volume:
         return {{.stringId = 487, .value = &sfxVolume}, {.stringId = 488, .value = &musicVolume},
                 {.stringId = 489, .value = &cinematicVolume}, {.stringId = 469}};
@@ -657,6 +666,9 @@ std::vector<Item> Menus::itemsOf(Screen screen) {
                 {.label = "AMBIENT OCCLUSION", .choice = &g.ao, .choices = {"AUTO", "OFF", "CORTAO", "RAY TRACED"}},
                 {.label = "AO QUALITY", .greyed = g.ao == 1 || (g.ao == 0 && g.preset == 1), .choice = &g.aoQuality,
                  .choices = {"LOW", "MEDIUM", "HIGH", "ULTRA"}},
+                {.label = "HAIR QUALITY", .greyed = !g.hairSupported, .choice = &g.hair, // config::kHairQualities
+                 .choices = {"ORIGINAL", "LOW", "MEDIUM", "HIGH", "ULTRA", "CINEMATIC", "ADAPTIVE"}},
+                {.label = "HAIR STYLE", .choice = &g.hairStyle, .choices = {"PONYTAIL", "BRAID"}}, // config::kHairStyles
                 {.stringId = 469}};
     }
     case Screen::GfxRayTracing: {
@@ -934,6 +946,7 @@ Action Menus::activate(Item it) {
     if (it.opens != Screen::None) {
         if (it.opens == Screen::Message) message_ = it.message;
         if (it.opens == Screen::RevisitWeapon) revisit_ = cursor_ + 1;
+        if (it.opens == Screen::ExtrasCategory) extras_ = kExtrasOutfits; // APPEARANCE > OUTFIT
         open(it.opens);
         return Action::None;
     }
@@ -1135,6 +1148,7 @@ void Menus::drawList(Canvas& c, const locale::Strings& s) {
                                   : scr == Screen::GfxRayTracing ? "RAY TRACING"
                                   : scr == Screen::GfxWater      ? "WATER & SKY"
                                   : scr == Screen::GfxUpscaling  ? "UPSCALING"
+                                  : scr == Screen::Appearance    ? "APPEARANCE"
                                                                  : s.get(1016); // DISPLAY
     const std::string_view title2 = !g ? s.get(t2) : s.get(scr == Screen::GfxDisplay ? 1031 : 1017); // MODE SELECTION / SETTINGS
     c.sprite(icon, kListIconX, kListIconY, 64 * kTexel, 64 * kTexel, kWhite);

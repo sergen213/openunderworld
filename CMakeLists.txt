@@ -282,13 +282,35 @@ foreach(t 24x24x16x16_R16_UINT 24x24x16x32_R32_UINT)
 endforeach()
 # AMD FSR 3.1.6 upscaling + frame generation (FidelityFX SDK 2.4.0 ffx-api, third_party/fidelityfx-sdk; sets OU_HAS_FSR).
 add_subdirectory(third_party/fidelityfx-sdk)
-add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp ${OU_VK_SPV})
+# Strand hair shaders (docs/hair/ENGINE_ARCHITECTURE.md §3): src/render/vk/shaders/hair_*.{comp,vert,frag} -> <name>.inc,
+# included by VkHair.cpp. Empty while no slice has added one; hair_common.glsl is an include, not a stage.
+file(GLOB OU_VK_HAIR_SHADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.comp
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.vert ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.frag)
+file(GLOB OU_VK_HAIR_INCLUDES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_*.glsl)
+set(OU_VK_HAIR_SPV)
+foreach(src ${OU_VK_HAIR_SHADERS})
+  get_filename_component(s ${src} NAME)
+  add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
+                     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
+                     DEPENDS ${src} ${OU_VK_HAIR_INCLUDES} ${OU_SUN_GLSL_SRC}
+                     COMMENT "glslc ${s}")
+  list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/${s}.inc)
+endforeach()
+# HairOit hook: the blended fringe's accumulation pass is hair_strands.frag again with -DOU_HAIR_OIT (docs/hair/OIT.md).
+set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_strands.frag)
+add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc
+                   COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -DOU_HAIR_OIT -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc ${src}
+                   DEPENDS ${src} ${OU_VK_HAIR_INCLUDES} ${OU_SUN_GLSL_SRC}
+                   COMMENT "glslc hair_oit_accum.frag")
+list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc)
+add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp
+            src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
 target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}>)
 if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)
 endif()
 target_include_directories(ou_render_vk PRIVATE ${OU_VK_SPV_DIR})
-target_link_libraries(ou_render_vk PUBLIC ou_render_common PRIVATE Vulkan::Vulkan)
+target_link_libraries(ou_render_vk PUBLIC ou_render_common PRIVATE Vulkan::Vulkan ou_hair) # ou_hair: RefSolver packs the hair uniforms
 target_compile_options(ou_render_vk PRIVATE -Wno-missing-field-initializers) # Vk{sType} init idiom
 
 add_executable(ou-viewer src/app/viewer/main.cpp)
@@ -336,6 +358,17 @@ if(OU_BUILD_TESTS)
   add_executable(ou_shader_tests tests/test_shaders.cpp)
   target_link_libraries(ou_shader_tests PRIVATE ou_render_common GTest::gtest_main)
   gtest_discover_tests(ou_shader_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 1200) # every-shader sweep: ~570 s under ASan
+endif()
+
+# ---- strand hair GPU parity (docs/hair/GPU_SIMULATION.md); shaders come from the OU_VK_HAIR_SPV glob above ----
+if(OU_BUILD_TESTS)
+  # hair_sim.comp vs RefSolver on the GPU (compute only, no window); exits 77 without a Vulkan 1.3 device.
+  add_executable(ou_hair_gpu_parity tests/hair_gpu_parity.cpp ${OU_VK_HAIR_SPV})
+  target_include_directories(ou_hair_gpu_parity PRIVATE tests ${OU_VK_SPV_DIR})
+  target_link_libraries(ou_hair_gpu_parity PRIVATE ou_hair Vulkan::Vulkan)
+  target_compile_options(ou_hair_gpu_parity PRIVATE -Wno-missing-field-initializers)
+  add_test(NAME hair_gpu_parity COMMAND ou_hair_gpu_parity)
+  set_tests_properties(hair_gpu_parity PROPERTIES SKIP_RETURN_CODE 77 LABELS hair ENVIRONMENT "${OU_VK_TEST_ENV}")
 endif()
 
 # ---- ou_anim: skeletons, animation clips, pose sampling, CPU skinning (docs/formats/ANIMATION.md) ----
@@ -422,6 +455,24 @@ target_link_libraries(ou-chapter-data PRIVATE ou_audio ou_formats SDL3::SDL3)
 # Lara movement-voice audit (docs/formats/AUDIO.md §9.16): every Lara anim-event sound -> DTP -> Wave -> rate / channels / length, per outfit
 add_executable(ou-lara-voice tools/re/lara_voice_dump.cpp)
 target_link_libraries(ou-lara-voice PRIVATE ou_audio ou_fx ou_formats SDL3::SDL3)
+# Lara hair reference dump (docs/hair/LARA_GROOM.md): hair submeshes, skin influences, cloth chains, textures per outfit
+add_executable(ou-lara-hair tools/hair/lara_hair_dump.cpp)
+target_link_libraries(ou-lara-hair PRIVATE ou_formats ou_cine nlohmann_json::nlohmann_json)
+# ---- ou_hair (groom slice): hair::Groom asset, skeletal binding, Lara groom generator; ou-hair-groom CLI (docs/hair/ASSET_PIPELINE.md) ----
+# assets/hair/lara_groom.json (authored parameters, our own data) is embedded; copy-if-different keeps rebuilds incremental.
+file(READ ${CMAKE_SOURCE_DIR}/assets/hair/lara_groom.json OU_HAIR_PARAMS HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_PARAMS "${OU_HAIR_PARAMS}")
+file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp "${OU_HAIR_PARAMS}\n")
+configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_groom.json)
+# HairBraid hook: assets/hair/lara_braid.json (the braid hair style's authored parameters, docs/hair/BRAID.md), embedded the same way.
+file(READ ${CMAKE_SOURCE_DIR}/assets/hair/lara_braid.json OU_HAIR_BRAID_PARAMS HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_BRAID_PARAMS "${OU_HAIR_BRAID_PARAMS}")
+file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc.tmp "${OU_HAIR_BRAID_PARAMS}\n")
+configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_braid.json)
+add_executable(ou-hair-groom tools/hair/ou-hair-groom/main.cpp)
+target_link_libraries(ou-hair-groom PRIVATE ou_hair ZLIB::ZLIB)
 if(OU_BUILD_TESTS)
   add_executable(ou_audio_tests tests/test_audio.cpp)
   target_link_libraries(ou_audio_tests PRIVATE ou_audio SDL3::SDL3 GTest::gtest_main)
@@ -449,6 +500,22 @@ find_package(CURL REQUIRED)
 add_library(ou_config STATIC src/config/Config.cpp)
 target_include_directories(ou_config PUBLIC src)
 target_link_libraries(ou_config PUBLIC nlohmann_json::nlohmann_json)
+# ---- ou_hair: strand hair, CPU side (docs/hair/ENGINE_ARCHITECTURE.md §2.2): renderer contract, controller, legacy hair ----
+set(OU_HAIR_SOURCES src/hair/HairTypes.hpp src/hair/Controller.cpp src/hair/Legacy.cpp
+    src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp src/hair/RefSolver.cpp
+    src/hair/LaraBraid.cpp) # HairBraid hook
+add_library(ou_hair STATIC ${OU_HAIR_SOURCES})
+target_include_directories(ou_hair PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/gen third_party/tressfx)
+target_link_libraries(ou_hair PUBLIC ou_config ou_formats ou_anim glm::glm PRIVATE nlohmann_json::nlohmann_json)
+if(OU_BUILD_TESTS)
+  # tests/test_hair.cpp (config + legacy) and every slice's tests/test_hair_*.cpp (groom, solver); game-data tests skip
+  # without OU_GAME_DIR.
+  file(GLOB OU_HAIR_TESTS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/test_hair_*.cpp)
+  add_executable(ou_hair_tests tests/test_hair.cpp ${OU_HAIR_TESTS})
+  target_include_directories(ou_hair_tests PRIVATE tests)
+  target_link_libraries(ou_hair_tests PRIVATE ou_hair GTest::gtest_main)
+  gtest_discover_tests(ou_hair_tests DISCOVERY_TIMEOUT 30)
+endif()
 # ---- ou_input: control binding names <-> SDL3 devices, device state from events, recordings (ou-game, launcher) ----
 add_library(ou_input STATIC src/platform/Input.cpp)
 target_link_libraries(ou_input PUBLIC ou_config SDL3::SDL3)
@@ -559,8 +626,9 @@ add_library(ou_ui STATIC src/ui/Ui.cpp src/ui/Hud.cpp src/ui/Art.cpp src/ui/Pda.
 target_link_libraries(ou_ui PUBLIC ou_render_common ou_locale ou_formats)
 # ou-asset inspection subcommands (collision, script, cine, font; docs/formats/*.md "Tools").
 target_link_libraries(ou-asset PRIVATE ou_collision ou_cine ou_ui)
-add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp)
-target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx)
+add_executable(ou-game src/app/game/main.cpp src/app/game/Autopilot.cpp src/app/game/SelfTest.cpp src/app/game/Cinematic.cpp src/app/game/CineInspect.cpp src/app/game/Sound.cpp
+               src/app/game/HairTest.cpp)
+target_link_libraries(ou-game PRIVATE ou_game ou_save ou_ui ou_render_gl ou_render_vk ou_config ou_video ou_audio ou_fx ou_hair)
 if(OU_BUILD_TESTS)
   add_executable(ou_game_tests tests/test_game.cpp tests/test_combat.cpp tests/test_feedback.cpp tests/test_selftest.cpp tests/test_climb_traversal.cpp tests/test_climb_framerate.cpp tests/test_ledge_hang.cpp
                  src/app/game/SelfTest.cpp src/app/game/Autopilot.cpp)
@@ -663,6 +731,25 @@ if(OU_BUILD_TESTS)
     [ $code = 0 ] || grep -E 'self-test|error' "$2.log" | tail -n 40
     exit $code]=] $<TARGET_FILE:ou-game> ${CMAKE_SOURCE_DIR}/tests/selftests/engine.json ${CMAKE_BINARY_DIR}/selftest/engine.report.json)
   set_tests_properties(game_selftest_engine PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS engine)
+  # Strand hair (docs/hair/ENGINE_ARCHITECTURE.md §2.9): ou-game --self-test-hair / --benchmark-hair on Vulkan with their
+  # own XDG dirs. Run them in a private KWin per the GPU rules. 77 = skipped (no OU_GAME_DIR / display / Vulkan, or the
+  # runner not implemented yet). The benchmark carries only the perf label: `ctest -L perf` runs it.
+  foreach(kind selftest benchmark)
+    set(flag --self-test-hair)
+    if(kind STREQUAL benchmark)
+      set(flag --benchmark-hair)
+    endif()
+    add_test(NAME game_hair_${kind} COMMAND sh -c [=[
+      [ -n "$OU_GAME_DIR" ] && [ -n "$DISPLAY$WAYLAND_DISPLAY" ] || exit 77
+      rm -rf "$2.data" "$2.config" && mkdir -p "$2.data" "$2.config" || exit 1
+      SDL_AUDIO_DRIVER=dummy XDG_DATA_HOME="$2.data" XDG_CONFIG_HOME="$2.config" "$0" --game-dir "$OU_GAME_DIR" --renderer vulkan \
+        --hair high "$1" "$2" --no-movies --no-overlay 2>"$2.log"
+      code=$?
+      [ $code = 0 ] || [ $code = 77 ] || tail -n 40 "$2.log"
+      exit $code]=] $<TARGET_FILE:ou-game> ${flag} ${CMAKE_BINARY_DIR}/selftest/hair_${kind}.report.json)
+  endforeach()
+  set_tests_properties(game_hair_selftest PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS hair ENVIRONMENT "${OU_VK_TEST_ENV}")
+  set_tests_properties(game_hair_benchmark PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 LABELS perf ENVIRONMENT "${OU_VK_TEST_ENV}")
   # throne 5891: the weight bears its press plate into "in position" (-150..-90) -> seal 5701 vt 54
   ou_receptacle_replay(traprooms_throne_insert l4_traprooms 7400,-34900,4440,-135 900 5883,5891,5701
                        "portables held 0 inserted .*5883>5891" "calls .* 5701:54( |$)" "object 5891 .* joint -(1[0-4][0-9]|150|9[0-9])\\.[0-9] uber 2 ")
@@ -1221,5 +1308,12 @@ if(TARGET ou-launcher)
   install(TARGETS ou-launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 install(TARGETS ou-audio RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Vendored third-party licences (MIT/BSD notices must ship with the binaries; docs/hair/LICENSING.md checklist).
+# FidelityFX installs its own (third_party/fidelityfx-sdk/CMakeLists.txt).
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/openunderworld)
+foreach(dep abyssal-garden cortao jolt neuralspecocean opengl-water-simulation tressfx)
+  file(GLOB _lic ${CMAKE_CURRENT_SOURCE_DIR}/third_party/${dep}/LICENSE*)
+  install(FILES ${_lic} DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/openunderworld/${dep})
+endforeach()
 install(FILES packaging/openunderworld.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/openunderworld.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

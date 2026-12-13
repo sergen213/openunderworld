@@ -51,6 +51,11 @@ OU_GAME_DIR="/path/to/Tomb Raider Underworld" ctest --test-dir build -R game_sel
 Run it inside a private compositor, never on the desktop (the window is real):
 `dbus-run-session -- env -u DISPLAY kwin_wayland --virtual --socket ou-selftest --exit-with-session ./inner.sh`.
 
+Strand hair has its own runner, not a scenario: `ou-game --self-test-hair REPORT.json` (ctest `game_hair_selftest`, label
+`hair`) and `ou-game --benchmark-hair REPORT.json` (ctest `game_hair_benchmark`, label `perf`). Checks, tolerances, the
+report format and results: docs/hair/TEST_RESULTS.md. Exit `0` pass, `1` a check failed, `77` skipped or a check could
+not measure (a skip is never a pass).
+
 ## Scenario
 
 ```json
@@ -361,6 +366,7 @@ frame probes (`engine.water*`, `engine.ao*`, `engine.rt*`) are unavailable until
 | `engine.ao_as_requested` | drawn = asked, RT AO resolving to CORTAO while no rays are traced |
 | `engine.rt_requested`, `engine.rt_supported`, `engine.rt_active` | `FrameOptions::rt` (`off` / `shadows` / `full`); the device can trace; the frame traced rays |
 | `engine.rt_as_requested` | traced exactly when RT is asked for and supported |
+| `engine.hair_requested`, `engine.hair_active`, `engine.hair_reason`, `engine.hair_strands` | graphics `hair` of the frame (`original` … `adaptive`); the frame simulated and drew strand hair; why strand hair is unavailable (`""` = available); strands drawn (docs/RENDERING.md "Strand hair") |
 | `hud.frames` | frames that drew the HUD with a group showing |
 | `hud.health_alpha`, `hud.weapons_alpha`, `hud.gear_alpha` | the HUD groups' opacity 0..1 (`ui::Hud`: they appear on damage, a drawn weapon, a d-pad press, and fade) |
 | `hud.health`, `hud.bar`, `hud.bar_kind` | the health meter's fill 0..1; the green bar's fill and what it shows (`adrenaline` / `breath`) |
