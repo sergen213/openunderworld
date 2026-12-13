@@ -64,6 +64,31 @@ Run-to-run noise with other GPU sessions on the machine is up to ±15 %: a third
 The after column is commit e0f315d1; the later SDF fixes (sign rule, per-strand collide) add work only in the SDF
 build / collide stages (§3).
 
+### 4K on the merged tree (HairLook, HairRt, HairBraid; e63ab21a)
+
+Same views and flags, 3840 × 2160 Release, one run each, `--rt off` and `--rt full` back to back in one session. The sun
+shadow of the hair is now HairDeep's deep opacity map (DEEP_SHADOWS.md, the renderer's `shadow` mark; it replaces the
+hair's cascade draw), so the total here is VkHair's sim + pre-pass + main plus that map. Not in the table: the hair BLAS
+build of `--rt full` (HairRt; RAY_TRACING.md: +0.02 ms trace, +0.21 ms scene at the 4K close-up). [O] logs in
+hair-research/HairPerf/cap/<level>/m2{off,full}_*_3840_*.log.
+
+| view | preset | RT off: total | sim | deep shadow | pre-pass | main | RT full: total | sim | deep shadow | pre-pass | main |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| close-up | low | 0.30 | 0.04 | 0.01 | 0.15 | 0.10 | 0.46 | 0.03 | 0.18 | 0.14 | 0.10 |
+| close-up | medium | 0.84 | 0.18 | 0.03 | 0.40 | 0.24 | 1.06 | 0.18 | 0.26 | 0.39 | 0.23 |
+| close-up | high | 1.62 | 0.20 | 0.17 | 0.78 | 0.48 | 1.56 | 0.18 | 0.16 | 0.74 | 0.47 |
+| close-up | ultra | 2.67 | 0.22 | 0.21 | 1.37 | 0.86 | 2.57 | 0.21 | 0.20 | 1.31 | 0.85 |
+| close-up | cinematic | 3.72 | 0.43 | 0.22 | 1.89 | 1.17 | 3.68 | 0.43 | 0.23 | 1.85 | 1.17 |
+| yacht | low | 0.09 | 0.04 | 0.01 | 0.02 | 0.03 | 0.25 | 0.03 | 0.18 | 0.02 | 0.01 |
+| yacht | medium | 0.31 | 0.18 | 0.02 | 0.05 | 0.06 | 0.53 | 0.19 | 0.24 | 0.05 | 0.04 |
+| yacht | high | 0.55 | 0.20 | 0.14 | 0.10 | 0.10 | 0.57 | 0.21 | 0.16 | 0.11 | 0.09 |
+| yacht | ultra | 0.78 | 0.23 | 0.17 | 0.19 | 0.18 | 0.80 | 0.25 | 0.19 | 0.20 | 0.17 |
+| yacht | cinematic | 1.17 | 0.46 | 0.23 | 0.26 | 0.23 | 1.19 | 0.48 | 0.24 | 0.25 | 0.23 |
+
+The deep map runs from high up with RT off and at every preset with RT full (0.18–0.26 ms). Against the spec's 4K
+targets, the yacht is inside or below the band at every preset with RT off. With RT full, medium is 0.03 ms over
+(0.53 against 0.50) because of the deep map. The close-up is over the band from medium up, for the reason in §4.
+
 [O] Visual check (hair-research/HairPerf/shots): `crop_yacht_wide.png`, `crop_yacht_zoom.png` (yacht low / high /
 cinematic, before | after), `crop_close.png` (close-up high / cinematic): the same hair; the close-up draws every strand.
 
