@@ -41,7 +41,7 @@ public:
     static constexpr uint16_t kHeadBone = 17;            // docs/hair/LARA_GROOM.md: every root is rigid on it
     static constexpr float kTeleport = 600.0f;           // root jump per frame that resets (selftest::Measurements::kTeleport)
 
-    Controller();                                        // reads OU_HAIR_DEBUG (guides | roots | colliders | lod)
+    Controller();                                        // reads OU_HAIR_DEBUG (guides | roots | colliders | lod | tangents | sdf)
     // Resolved graphics settings (config::resolve); rt: the scene traces this frame (hair rays ride it).
     void configure(const config::GraphicsSettings& s, bool rt);
     // The groom of the current outfit (Groom slice); nullptr until one is loaded. A new version re-uploads.

@@ -43,7 +43,8 @@ TEST(HairConfig, PresetsAndOverrides) {
     EXPECT_EQ(high.hair, 3);
     EXPECT_EQ(high.hairIterations, 3);
     EXPECT_EQ(high.hairCollision, 1);
-    EXPECT_EQ(high.hairTransparency, 1);
+    EXPECT_EQ(high.hairTransparency, 0) << "auto: opaque up to high, blended from ultra (docs/hair/OIT.md)";
+    EXPECT_EQ(hairOf("ultra").hairTransparency, 1);
     EXPECT_EQ(high.hairShadows, 2);
     EXPECT_TRUE(high.hairRt) << "enhanced preset, rt auto -> shadows";
     EXPECT_FALSE(hairOf("high", "off").hairRt) << "hair rays need the scene's RT";

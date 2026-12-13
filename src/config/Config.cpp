@@ -29,10 +29,10 @@ constexpr HairPreset kHairPresets[] = {
     {120, 2, 0, 0, 1, false}, // original
     {60, 1, 0, 0, 1, false},  // low
     {120, 2, 1, 0, 1, false}, // medium
-    {120, 3, 1, 1, 2, true},  // high
+    {120, 3, 1, 0, 2, true},  // high (transparency opaque: blended costs 0.4-2.2 ms more at 4K, docs/hair/OIT.md §5)
     {120, 4, 1, 1, 2, true},  // ultra
     {240, 5, 1, 1, 2, true},  // cinematic
-    {120, 3, 1, 1, 2, true},  // adaptive
+    {120, 3, 1, 0, 2, true},  // adaptive
 };
 static_assert(std::size(kHairPresets) == kHairQualities.size());
 

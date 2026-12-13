@@ -35,7 +35,7 @@ struct Frame {
     bool wind = true, wetness = true, rt = false;
     float gameTime = 0;                 // FrameOptions::time (pause holds it): the sim clock
     std::span<const Instance> instances;
-    uint8_t debug = 0;                  // 0 off, 1 guides, 2 roots, 3 colliders, 4 LOD (editor / OU_HAIR_DEBUG)
+    uint8_t debug = 0;                  // 0 off, 1 guides, 2 roots, 3 colliders, 4 LOD, 5 tangents, 6 SDF slice (editor / OU_HAIR_DEBUG)
 };
 
 struct Status {

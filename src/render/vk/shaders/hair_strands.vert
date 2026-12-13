@@ -67,7 +67,7 @@ void main()
     vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
     float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
     float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;
-    float margin = pc.eye.w == kHairModeSoft && grow * px > 1e-6 ? 0.5 / px : 0.0; // +0.5 px in units of hw
+    float margin = (pc.eye.w == kHairModeSoft || pc.eye.w >= kHairModeCore) && grow * px > 1e-6 ? 0.5 / px : 0.0; // +0.5 px in units of hw; HairOit hook: blended modes
     vec3 offset = side * (hw * (grow + margin) * kAcross[corner]);
     vHalfPx = px * (grow + margin);
     vec3 world = p + offset;

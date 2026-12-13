@@ -42,4 +42,19 @@ float hairDither(vec2 fragCoord, uint strand)
 
 // Coverage of a fragment: the ribbon's real width over its drawn width, fading over the last 15 % to the tip.
 float hairCoverage(float coverage, float t01) { return coverage * clamp((1.0 - t01) / 0.15, 0.0, 1.0); }
+
+// HairOit hook: hair_transparency blended (docs/hair/OIT.md). The ribbon is drawn 0.5 px wider each side, as the soft
+// pass (hair_strands.vert), and a fragment's alpha is its real coverage, no dither: the strand's width over the drawn
+// width, the tip fade and the box-filtered edge. Mode 5 draws the fragments of alpha 1 opaque (the core: depth, pre-pass),
+// mode 6 the others into the order-independent buffers (hair_oit_accum), mode 7 their FSR motion vectors.
+const float kHairModeCore = 5.0, kHairModeFringe = 6.0, kHairModeMotionBlended = 7.0; // HairOit hook
+const float kHairCoreAlpha = 0.999; // HairOit hook
+// HairOit hook: a fringe fragment's blend weight falls by e every this many units behind the pixel's nearest fringe
+// fragment (hair_oit_depth), so the front layers dominate as they would sorted; below 1/256 a fragment adds only its
+// transmittance, unshaded (docs/hair/OIT.md "Weights").
+const float kHairOitDepthScale = 0.75;
+float hairBlendAlpha(float coverage, float t01, float across, float halfPx) // HairOit hook
+{
+    return hairCoverage(coverage, t01) * clamp(halfPx - abs(across) * halfPx, 0.0, 1.0);
+}
 #endif

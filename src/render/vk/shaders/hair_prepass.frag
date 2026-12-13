@@ -11,12 +11,14 @@ layout(location = 3) in float vAcross;
 layout(location = 4) in float vT;
 layout(location = 5) in float vCoverage;
 layout(location = 6) flat in uint vStrand;
+layout(location = 9) in float vHalfPx; // HairOit hook
 layout(location = 0) out vec2 oNormal;
 #include "sun.glsl"
 
 void main()
 {
-    if (hairCoverage(vCoverage, vT) <= hairDither(gl_FragCoord.xy, vStrand)) discard;
+    if (pc.eye.w == kHairModeCore ? hairBlendAlpha(vCoverage, vT, vAcross, vHalfPx) < kHairCoreAlpha // HairOit hook: blended: the core only
+                                  : hairCoverage(vCoverage, vT) <= hairDither(gl_FragCoord.xy, vStrand)) discard;
     vec3 T = normalize(vTangent);
     vec3 n = cross(vSide, T);
     n = dot(n, pc.eye.xyz - vWorld) < 0.0 ? -n : n;

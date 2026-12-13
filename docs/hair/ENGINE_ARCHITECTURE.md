@@ -176,7 +176,7 @@ struct Frame {
     bool wind = true, wetness = true, rt = false;
     float gameTime = 0;                            // FrameOptions::time (pause holds it): the sim clock
     std::span<const Instance> instances;
-    uint8_t debug = 0;                             // 0 off, 1 guides, 2 roots, 3 colliders, 4 LOD (editor / OU_HAIR_DEBUG)
+    uint8_t debug = 0;                             // 0 off, 1 guides, 2 roots, 3 colliders, 4 LOD, 5 tangents, 6 SDF slice (editor / OU_HAIR_DEBUG)
 };
 struct Status {
     bool supported = false, active = false;        // device can; last frame simulated + drew strands
@@ -275,8 +275,8 @@ Resolved by `config::resolve` into `GraphicsSettings`; copied to `hair::Frame` i
 
 Default `hair = "original"` until Phase G validation flips the enhanced default.
 
-As built (2026-12-13; `src/config/Config.cpp` `kHairPresets`): the table holds, except that **transparency is not used
-by the renderer**. Every preset draws opaque strands plus a soft blended edge pass (`KNOWN_ISSUES.md` L3, L4). Shadows
+As built (2026-12-13; `src/config/Config.cpp` `kHairPresets`): the table holds, except that transparency is `opaque`
+on high and adaptive too (blended costs 0.4–2.2 ms more at 4K: `OIT.md` §5); ultra and cinematic draw `blended`. Shadows
 `map` switch to the deep map under RT sun shadows (`DEEP_SHADOWS.md`). The resolved strand counts are in
 `TRESSFX_5_INTEGRATION.md`.
 
@@ -392,8 +392,8 @@ Not touched by design: `src/game/*` (World, saves, HairSim), `src/cine/ChainClot
 ## 5. Open items
 
 - [U] Exact legacy-hair submesh rule and per-outfit bone/pivot table (owner: `LARA_GROOM.md`).
-- [U] Whether blended (ShortCut) hair can run on the 4× MSAA target or needs MSAA off / per-sample resolve. Still
-  open: ShortCut was not built (`KNOWN_ISSUES.md` L3).
+- Settled: blended hair runs on the 4× MSAA target: core and fringe at the scene's samples, the composite averages a
+  pixel's samples (`OIT.md` §4).
 - Settled: the hair is its own TLAS mask 16, seen by local-light shadow rays and reflection rays, and left out of
   sun rays and RT AO / GI (`RAY_TRACING.md`).
 - [I] Gravity: `laraHair` uses 12 m/s² (×316.056 u/m), the game's `Tuning::gravity` is 5.72443 × 900 = 5 152 u/s² (`src/game/Game.hpp:278`); pick by look.

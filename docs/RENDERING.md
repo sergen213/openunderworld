@@ -1500,7 +1500,10 @@ simulated on the GPU every frame and drawn as camera-facing ribbons in play and 
   spot tiles (`hair_shadow.frag`; with the deep shadow only the PSSM tiles), the depth pre-pass (`hair_prepass.frag`),
   the main pass and the planar reflection (`hair_strands.frag`: Marschner shading from `hair_shading.glsl` with the
   game's light rig and irradiance probes, no screen-space AO on the hair), then a soft pass that blends the strands'
-  edges and tips over them without depth writes, and the FSR motion / reactive masks (`hair_motion.frag`).
+  edges and tips over them without depth writes, and the FSR motion / reactive masks (`hair_motion.frag`). With
+  `hair_transparency blended` (auto on ultra / cinematic) the main view instead draws the fully covered core opaque and
+  the rest as an order-independent weighted blended fringe between two halves of the main pass (`docs/hair/OIT.md`).
+  `OU_HAIR_DEBUG=guides|roots|colliders|lod|tangents|sdf` draws debug views over the hair (`hair_debug.vert`).
 - **Deep opacity shadow** (`VkHairDeep`, `docs/hair/DEEP_SHADOWS.md`; `hair_shadows deep`, and `map` under RT sun
   shadows): a sun-aligned map around the head with 4 depth slabs. It gives the hair its self-shadow and casts a soft,
   semi-transparent hair shadow on Lara and the scene (`ouHairDeepT` in `sun.glsl`'s sun visibility), on the raster and
