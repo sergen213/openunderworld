@@ -41,6 +41,10 @@ struct View {
     glm::vec2 size{1};     // the target's pixels (minimum strand width)
     VkDescriptorSet shadowSet = VK_NULL_HANDLE; // this frame's shadow set (colour draws: sun shadow, AO)
     const float* light = nullptr; // HairLook hook: 9 vec4 (hair_strands.glsl HairDrawBlock::light); nullptr = generic light
+    // HairOit: the main camera view's render pass (drawMain only; nullptr elsewhere, e.g. the planar reflection). The
+    // blended transparency ends it for its own passes and begins it again from this (load ops LOAD); the debug views
+    // draw only here. Its attachments must be stored (splitsMain).
+    const VkRenderingInfo* resume = nullptr;
 };
 // One shadow map tile: its pixels, depth bias (vkCmdSetDepthBias) and whether z stores the linear depth (PSSM spots).
 struct ShadowTile {
@@ -74,7 +78,12 @@ public:
     void simulate(VkCommandBuffer cmd);  // after the CPU-skinned meshes' uploads, before the TLAS update (vkhair::HairRt)
     bool drawShadow(VkCommandBuffer cmd, const glm::mat4& lightViewProj, const ShadowTile& tile); // one shadow map tile
     bool drawPrepass(VkCommandBuffer cmd, const View& v); // depth + normals for RT AO / GI and CORTAO
-    bool drawMain(VkCommandBuffer cmd, const View& v);    // before the blended scenery; also the planar reflection
+    // Before the blended scenery; also the planar reflection. With View::resume it may end and begin the render pass again
+    // (hair_transparency blended) and leaves the scissor at the whole render area.
+    bool drawMain(VkCommandBuffer cmd, const View& v);
+    // HairOit: this frame's main view draws blended transparency (after beginFrame): its render pass must store colour
+    // and depth (drawMain ends and resumes it).
+    bool splitsMain() const { return active_ && blended_; }
     // FSR motion vectors: v.viewProj jittered, current / previous the unjittered view-projections of this / last frame.
     bool drawMotion(VkCommandBuffer cmd, const View& v, const glm::mat4& current, const glm::mat4& previous);
 
@@ -102,6 +111,18 @@ public:
     struct Res; // per-instance GPU resources (VkHair.cpp)
 
 private:
+    // HairOit: blended transparency (docs/hair/OIT.md): the fringe's weighted blended targets at the scene's size and
+    // samples, made on first use and kept until the targets change.
+    struct OitImage {
+        VkImage image = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+        VkDeviceMemory mem = VK_NULL_HANDLE;
+    };
+    void makeOverlayPipelines(const Targets& t);
+    bool ensureOit(VkExtent2D extent);
+    void destroyOit();
+    bool drawBlended(VkCommandBuffer cmd, const View& v, bool prepassed);
+    void drawDebug(VkCommandBuffer cmd, const View& v);
     bool draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat4& viewProj, glm::vec3 eye, float mode, glm::vec2 size,
               VkDescriptorSet shadowSet, bool motion, bool depthWrite);
     void retireAll();
@@ -138,6 +159,21 @@ private:
     VkPipeline skin_ = VK_NULL_HANDLE, sim_ = VK_NULL_HANDLE, follow_ = VK_NULL_HANDLE, sdf_ = VK_NULL_HANDLE;
     VkPipeline color_ = VK_NULL_HANDLE, prepass_ = VK_NULL_HANDLE, shadow_ = VK_NULL_HANDLE, motion_ = VK_NULL_HANDLE;
     VkPipeline soft_ = VK_NULL_HANDLE; // HairLook hook: soft-edge pass (blended strand edges / tips after color_)
+    // HairOit: blended transparency (nearest fringe distance with the draw layout, accumulation with oitAccumLayout_ =
+    // draw layout + the nearest as set 2, composite colour / depth with oitLayout_) and the debug views (debugLayout_:
+    // overlay = no depth test, tested = depth tested behind the hair).
+    VkPipeline oitNearest_ = VK_NULL_HANDLE, oitAccum_ = VK_NULL_HANDLE, oitColor_ = VK_NULL_HANDLE, oitDepth_ = VK_NULL_HANDLE;
+    VkPipeline debugOverlay_ = VK_NULL_HANDLE, debugTested_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout oitSetLayout_ = VK_NULL_HANDLE, oitNearestSetLayout_ = VK_NULL_HANDLE, debugSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout oitLayout_ = VK_NULL_HANDLE, oitAccumLayout_ = VK_NULL_HANDLE, debugLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool oitPool_ = VK_NULL_HANDLE;
+    VkDescriptorSet oitSet_ = VK_NULL_HANDLE, oitNearestSet_ = VK_NULL_HANDLE;
+    VkSampler oitSampler_ = VK_NULL_HANDLE;
+    OitImage oitAccumImg_, oitRevealImg_, oitNearestImg_;
+    VkFormat oitNearestFormat_ = VK_FORMAT_UNDEFINED; // R32_SFLOAT where it blends, else R16 (single sample); UNDEFINED: none this run
+    VkExtent2D oitExtent_{};
+    uint64_t oitBytes_ = 0;
+    bool blended_ = false; // this frame: hair_transparency blended and its pipelines exist
     std::vector<std::unique_ptr<Res>> live_; // per hair::Frame instance
     std::vector<std::unique_ptr<Res>> retired_; // destroyed once no frame in flight can use them
 };

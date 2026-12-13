@@ -70,7 +70,7 @@ Every setting lives in `"graphics"` in `config.json`. Each has a command-line fl
 | `hair_wind` | `--hair-wind` | `on` `off` | the level's wind moves the hair |
 | `hair_wetness` | `--hair-wetness` | `on` `off` | wet and underwater response (`UNDERWATER_SIMULATION.md`) |
 | `hair_budget_ms` | `--hair-budget` | 0, 0.1..5.0 (default 0.8) | GPU time target of `adaptive` |
-| `hair_transparency` | `--hair-transparency` | `auto` `opaque` `blended` | parsed and saved, **no effect yet**: every preset draws opaque strands plus a soft blended edge pass (`KNOWN_ISSUES.md`) |
+| `hair_transparency` | `--hair-transparency` | `auto` `opaque` `blended` | `opaque`: opaque strands (per-strand dither) plus a soft blended edge pass; `blended`: every strand with its real coverage, order-independent (`OIT.md`). `auto`: blended on ultra and cinematic, opaque below |
 
 Developer switches (not in config):
 
@@ -165,8 +165,9 @@ ninja -C build-hair ou-game ou_hair_tests ou_hair_gpu_parity ou-hair-groom
   (`ENGINE_ARCHITECTURE.md` §2.1).
 - **A CPU mirror of every GPU phase** (`hair::RefSolver`) lets the tests compare the GPU result with a reference
   (`GPU_SIMULATION.md`, `TEST_RESULTS.md`).
-- **Opaque strands with dithered coverage plus a soft blended edge pass**, instead of TressFX's ShortCut / PPLL
-  order-independent transparency. The output is stable and needs no per-pixel lists (`MARSCHNER_SHADING.md` §5,
-  `KNOWN_ISSUES.md`).
+- **Opaque core plus a weighted blended fringe** instead of TressFX's ShortCut / PPLL lists (`hair_transparency
+  blended`, `OIT.md`): bounded memory, nothing to overflow, the front layers weighted by their distance behind the
+  pixel's nearest strand. Opaque strands with a stable per-strand dither and a soft edge pass remain the default up to
+  high (`MARSCHNER_SHADING.md` §5).
 - **The groom is generated, not authored.** It is rebuilt from the user's game data for each outfit
   (`LARA_GROOM.md`).

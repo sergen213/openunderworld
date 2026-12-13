@@ -1191,6 +1191,7 @@ public:
             depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         }
         depth.clearValue.depthStencil = {1.0f, 0};
+        if (hair_.splitsMain()) color.storeOp = depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE; // HairOit hook: blended hair ends and resumes the pass (VkHair drawMain)
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, extent_};
         ri.layerCount = 1;
@@ -1636,8 +1637,8 @@ public:
         auto drawHair = [&] {
             hairDrawn = true;
             hairMark(cmd, vkhair::HairRenderer::kDraw, 0);
-            if (hair_.drawMain(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}, shadowSets_[frameIndex_], hairLit ? &hairLight[0].x : nullptr})) // HairLook hook: light
-                hairRebind();
+            if (hair_.drawMain(cmd, {push.viewProj, camera.position, {float(extent_.width), float(extent_.height)}, shadowSets_[frameIndex_], hairLit ? &hairLight[0].x : nullptr, &ri})) // HairLook hook: light; HairOit hook: &ri (resume)
+                hairRebind(), scissorClip = -1; // HairOit hook: the scissor is the whole target again
             hairMark(cmd, vkhair::HairRenderer::kDraw, 1);
         };
         for (const DrawRef& d : inside) {

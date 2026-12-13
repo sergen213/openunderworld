@@ -296,6 +296,13 @@ foreach(src ${OU_VK_HAIR_SHADERS})
                      COMMENT "glslc ${s}")
   list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/${s}.inc)
 endforeach()
+# HairOit hook: the blended fringe's accumulation pass is hair_strands.frag again with -DOU_HAIR_OIT (docs/hair/OIT.md).
+set(src ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders/hair_strands.frag)
+add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc
+                   COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -DOU_HAIR_OIT -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc ${src}
+                   DEPENDS ${src} ${OU_VK_HAIR_INCLUDES} ${OU_SUN_GLSL_SRC}
+                   COMMENT "glslc hair_oit_accum.frag")
+list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/hair_oit_accum.frag.inc)
 add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp
             src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
 target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}>)

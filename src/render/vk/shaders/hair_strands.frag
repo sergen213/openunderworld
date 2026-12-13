@@ -13,6 +13,10 @@ layout(location = 5) in float vCoverage;
 layout(location = 6) flat in uint vStrand;
 layout(location = 9) in float vHalfPx;
 layout(location = 0) out vec4 oColor;
+#ifdef OU_HAIR_OIT // HairOit hook: compiled again as hair_oit_accum (blended fringe; docs/hair/OIT.md)
+layout(location = 1) out float oReveal; // HairOit hook
+layout(set = 2, binding = 0) uniform sampler2D uOitNearest; // HairOit hook: the pixel's nearest fringe distance (hair_oit_depth)
+#endif // HairOit hook
 #include "sun.glsl"
 
 #include "hair_shading.glsl"
@@ -31,7 +35,15 @@ void main()
         float edge = clamp(vHalfPx - abs(vAcross) * vHalfPx, 0.0, 1.0);          // core half + 0.5 - distance
         alpha = tip * edge;
         if (alpha >= 0.999 || alpha < 1.0 / 255.0) discard; // the core drew it / nothing to add
+    } else if (pc.eye.w >= kHairModeCore) { // HairOit hook: blended core (5: alpha 1) / fringe (6: the rest)
+        alpha = hairBlendAlpha(vCoverage, vT, vAcross, vHalfPx); // HairOit hook
+        if (pc.eye.w == kHairModeCore ? alpha < kHairCoreAlpha : alpha >= kHairCoreAlpha || alpha < 1.0 / 255.0) discard; // HairOit hook
     } else if (hairCoverage(vCoverage, vT) <= thr) discard;
+#ifdef OU_HAIR_OIT // HairOit hook: weight from the distance behind the pixel's nearest fringe fragment; too far behind to show: transmittance only, no shading
+    float behind = 1.0 / gl_FragCoord.w - texelFetch(uOitNearest, ivec2(gl_FragCoord.xy), 0).r; // HairOit hook: units
+    float w = exp(-max(behind, 0.0) / kHairOitDepthScale); // HairOit hook
+    if (w < 1.0 / 256.0) { oColor = vec4(0.0), oReveal = alpha; return; } // HairOit hook
+#endif // HairOit hook
     vec3 T = normalize(vTangent);
     vec3 V = normalize(pc.eye.xyz - vWorld);
     // Marschner hair (hair_shading.glsl; linear light) under the light Lara's original hair gets (PS lib 56, hd.light):
@@ -72,4 +84,8 @@ void main()
     vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), 3.14159265 * ouHairDisplayToLinear(sunE), p, self) +
                ouHairAmbient(T, V, ouHairDisplayToLinear(ambE), p, 1.0);
     oColor = vec4(ouHairLinearToDisplay(lin) + 1.5 * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), alpha);
+#ifdef OU_HAIR_OIT // HairOit hook: weighted blended sums (premultiplied) and transmittance
+    oColor = vec4(oColor.rgb * alpha * w, alpha * w); // HairOit hook
+    oReveal = alpha; // HairOit hook
+#endif // HairOit hook
 }

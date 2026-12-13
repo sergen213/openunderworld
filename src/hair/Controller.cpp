@@ -21,8 +21,8 @@ static_assert(std::size(kStrandsPerGuide) == size_t(Quality::Adaptive) + 1);
 
 Controller::Controller() {
     if (const char* d = std::getenv("OU_HAIR_DEBUG")) {
-        static constexpr const char* kViews[] = {"guides", "roots", "colliders", "lod"};
-        for (uint8_t i = 0; i < 4; ++i)
+        static constexpr const char* kViews[] = {"guides", "roots", "colliders", "lod", "tangents", "sdf"}; // hair::Frame::debug 1..6
+        for (uint8_t i = 0; i < std::size(kViews); ++i)
             if (std::strcmp(d, kViews[i]) == 0) debug_ = uint8_t(i + 1);
     }
 }
