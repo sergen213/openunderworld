@@ -57,5 +57,13 @@ void main()
         uint o = (first + 1u + f) * pps + vi;
         renderPos[o] = vec4(hairFollowPos(p, off, t01, u), 1.0);
         renderTangent[o] = tangent;
+        if (u.limits.y > 0.0) { // HairBraid hook: plait follow strands (hairBraidOffset)
+            vec3 dPdt;
+            vec3 bo = hairBraidOffset(vec3(tangent), hairQuatRotate(s.qRender, vec3(1.0, 0.0, 0.0)), followOffsets[strand * uint(u.counts2.x) + f],
+                                      t01, vec4(u.limits.yzw, u.env.y), dPdt);
+            renderPos[o] = vec4(p + bo, 1.0);
+            renderTangent[o] = vec4(hairSafeNormalize(vec3(tangent) * (length(vec3(sr[ti + 1u]) - vec3(sr[ti])) * float(pps - 1u)) + dPdt,
+                                                      vec3(tangent)), 0.0);
+        }
     }
 }

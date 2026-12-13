@@ -390,6 +390,32 @@ vec3 hairFollowPos(vec3 guide, vec3 offset, float t01, HAIR_IN(HairSimUniforms) 
     return guide + offset * factor;
 }
 
+// HairBraid hook (docs/hair/BRAID.md): a follow strand of a 3-strand plait around its guide (the braid's centre line).
+// Bundle centres trace the figure-of-eight (W sin th, D sin 2th), th = 2 pi (cycles t + offset.w); the three bundles sit a
+// third of a cycle apart (offset.w = k / 3 + jitter) and never meet. offset.xy = the strand's place in its bundle, both in
+// the plait frame: a = the root frame's lateral axis `side` made normal to the guide tangent T, b = T x a. braid = (cycles,
+// half-width W at the root, tie fraction, taper per unit t01). Toward the tie the plait gathers into the band, then the
+// strands fan into a tuft. Returns the offset from the guide point; dPdt = its derivative along t01 (strand tangent).
+const float kHairBraidDepth = 0.56f;    // D / W: Doppelgaenger braid thickness 8.0 / width 11.4 at its top (BRAID.md)
+const float kHairBraidGather = 0.06f;   // t01 span over which the plait gathers into the tie
+const float kHairBraidTieRadius = 2.0f;  // the gathered tail in the tie: the three bundles as one, x a bundle's radius
+const float kHairBraidTuftSpread = 3.5f; // the tuft's radius at the tip, x a bundle's radius
+vec3 hairBraidOffset(vec3 T, vec3 side, vec4 offset, float t01, vec4 braid, HAIR_OUT(vec3) dPdt)
+{
+    vec3 a = side - T * dot(side, T);
+    a = dot(a, a) > 1e-6f ? normalize(a) : hairSafeNormalize(cross(T, vec3(0.0f, 0.0f, 1.0f)), vec3(1.0f, 0.0f, 0.0f));
+    vec3 b = cross(T, a);
+    float gather = smoothstep(braid.z - kHairBraidGather, braid.z, t01);
+    float taper = 1.0f + braid.w * min(t01, braid.z);
+    float th = 6.2831853f * (braid.x * t01 + offset.w);
+    float w = braid.y * taper * (1.0f - gather);
+    float d = w * kHairBraidDepth;
+    float bundle = taper * mix(mix(1.0f, kHairBraidTieRadius, gather), kHairBraidTuftSpread, smoothstep(braid.z, 1.0f, t01));
+    float k = 6.2831853f * braid.x;
+    dPdt = a * (w * k * cos(th)) + b * (2.0f * d * k * cos(2.0f * th));
+    return a * (w * sin(th) + bundle * offset.x) + b * (d * sin(2.0f * th) + bundle * offset.y);
+}
+
 // Render point: the strand shape in its root frame, interpolated between the last two substeps, carried by the
 // render-time root frame (attached to this frame's body pose; at most one substep of shape latency).
 vec3 hairRenderPos(vec3 x, vec3 xLast, HAIR_IN(HairStrandState) s, float frac)

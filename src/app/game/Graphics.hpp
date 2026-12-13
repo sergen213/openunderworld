@@ -90,6 +90,7 @@ inline ui::GraphicsOptions graphicsMenu(const config::GraphicsConfig& g, const D
     m.frameGeneration = g.frameGeneration, m.effects = g.effects, m.antiLag = g.antiLag, m.tonemap = indexOf(kTonemap, g.tonemap);
     m.timeOfDay = indexOf(config::kTimesOfDay, g.timeOfDay), m.dayLength = dayLengthStep(g.dayLength);
     m.hair = indexOf(config::kHairQualities, g.hair);
+    m.hairStyle = indexOf(config::kHairStyles, g.hairStyle);
     return m;
 }
 
@@ -122,6 +123,7 @@ inline void applyGraphicsMenu(const ui::GraphicsOptions& m, config::GraphicsConf
     g.timeOfDay = at(config::kTimesOfDay, m.timeOfDay);
     if (m.dayLength != dayLengthStep(g.dayLength)) g.dayLength = float(at(kDayLengths, m.dayLength));
     g.hair = at(config::kHairQualities, m.hair); // the advanced hair keys stay (launcher / config only)
+    g.hairStyle = at(config::kHairStyles, m.hairStyle);
 }
 
 } // namespace ou::app

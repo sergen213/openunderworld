@@ -21,6 +21,8 @@ inline constexpr std::array<std::string_view, 8> kWaterColors{"auto",         "o
 inline constexpr std::array<std::string_view, 4> kTimesOfDay{"default", "day", "night", "cycle"};
 // GraphicsConfig::hair spellings; the index is GraphicsSettings::hair (= hair::Quality).
 inline constexpr std::array<std::string_view, 7> kHairQualities{"original", "low", "medium", "high", "ultra", "cinematic", "adaptive"};
+// GraphicsConfig::hairStyle spellings; the index is GraphicsSettings::hairStyle (docs/hair/BRAID.md).
+inline constexpr std::array<std::string_view, 2> kHairStyles{"ponytail", "braid"};
 
 // Graphics preset plus per-feature overrides. "enhanced" (default) = 4x MSAA + directional sun shadows + TRU's
 // translated shaders, plus ray-traced sun shadows where the Vulkan device supports ray queries (rt "auto");
@@ -90,6 +92,7 @@ struct GraphicsConfig {
     std::optional<bool> hairWetness;        // unset = on
     std::optional<bool> hairRt;             // unset = preset; needs rt on (silently off without it)
     float hairBudgetMs = 0;                 // 0 = preset, else 0.1..5.0 (adaptive's GPU time target)
+    std::string hairStyle = "ponytail";     // kHairStyles: Lara's Underworld ponytail or a classic braid (cosmetic only)
 };
 struct GraphicsSettings {
     int msaa = 1;
@@ -134,6 +137,7 @@ struct GraphicsSettings {
     int hairShadows = 1;        // 0 off, 1 map, 2 deep
     bool hairWind = true, hairWetness = true, hairRt = false;
     float hairBudgetMs = 0.8f;
+    int hairStyle = 0;          // 0 ponytail 1 braid (kHairStyles; docs/hair/BRAID.md); last, as above
     bool operator==(const GraphicsSettings&) const = default;
 };
 // Throws std::runtime_error on an unknown preset, msaa, rt, rtQuality, rtProfile, ao, aoQuality, upscaler, fsrQuality, tonemap or
@@ -149,7 +153,7 @@ inline float defaultFov(std::string_view preset) { return preset == "original" ?
 // --atmosphere, --shafts on|off, --weather, --brightness, --upscaler off|fsr, --fsr-quality, --sharpness, --frame-generation on|off, --fx on|off,
 // --anti-lag on|off, --tonemap original|agx, --time-of-day default|day|night|cycle, --day-length MINUTES, --hair QUALITY,
 // --hair-sim-rate N, --hair-iterations N, --hair-thickness X, --hair-collision / --hair-transparency / --hair-shadows V,
-// --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS. false = not a
+// --hair-wind / --hair-wetness / --hair-rt on|off, --hair-budget MS, --hair-style ponytail|braid. false = not a
 // graphics flag. Throws std::runtime_error on a bad value (on/off flags
 // only; the rest via resolve()).
 bool applyGraphicsFlag(GraphicsConfig& g, std::string_view flag, std::string_view value);

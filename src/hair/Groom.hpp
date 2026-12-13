@@ -83,6 +83,10 @@ struct Group {
     float followCurl = 0.0f;                       // curl amplitude (game units) around the guide, phase from w
     SimParams sim;
     Material material;
+    // HairBraid hook (docs/hair/BRAID.md): x > 0 = follow strands plait around the guide as a 3-strand braid with x plait
+    // cycles over the strand (followCurl = plait half-width at the root, followTipSpread = taper, followRootOffsets xy = place
+    // in the bundle, w = plait phase); y = fraction of the strand where the tie gathers the plait (a tuft after it).
+    glm::vec2 followBraid{0, 1};
 
     uint32_t guideCount() const { return pointsPerStrand ? uint32_t(restPositions.size() / pointsPerStrand) : 0; }
     std::span<const glm::vec4> strand(uint32_t g) const { return {restPositions.data() + size_t(g) * pointsPerStrand, pointsPerStrand}; }
@@ -142,7 +146,7 @@ std::vector<uint8_t> exportTfxBone(const Group& g, const std::vector<std::string
 float polylineLength(std::span<const glm::vec3> p);
 // Resample to `n` points evenly spaced by arc length (first and last points kept).
 std::vector<glm::vec3> resample(std::span<const glm::vec3> p, uint32_t n);
-// Bind-pose follow strand `f` of guide `guide` (CPU reference of the follow pass): point k = guide point k +
+// Bind-pose follow strand `f` of guide `guide` (CPU reference of the follow pass; braid groups: hair::braidOffset): point k = guide point k +
 // offset * (1 + followTipSpread * s) + followCurl * s * (a cos(phi + 6 pi s) + b sin(phi + 6 pi s)), s = k / (n - 1),
 // a = offset direction, b = tangent x a, phi = 2 pi * offset.w.
 void followStrand(const Group& g, uint32_t guide, uint32_t f, std::vector<glm::vec3>& out);

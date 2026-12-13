@@ -1,0 +1,28 @@
+{
+ "format": "ou-lara-braid-params",
+ "version": 1,
+ "comment": "Authored parameters of the braid hair style (docs/hair/BRAID.md). Our own data: numbers measured from the Doppelgaenger's braid (co_doppelganger.drm submesh m2_s4, material 7074) are written down here, no game geometry. Units: game units (316.056 per m), +Z up, Lara faces -Y. The braid replaces the ponytail group of the generated groom (assets/hair/lara_groom.json); scalp, front locks, fly-aways, colliders and presets stay.",
+ "seed": 20261213,
+ "braid": {
+  "guides": 192,
+  "pointsPerStrand": 64,
+  "minQuality": 1,
+  "followPerGuide": 31,
+  "length": 148.9,
+  "tie": 0.80,
+  "halfWidth": 3.87,
+  "bundleRadius": 1.75,
+  "taper": -0.65,
+  "period": 26.0,
+  "phaseJitter": 0.008,
+  "guideRootRadius": 0.4,
+  "rootInset": 2.5,
+  "exit": 4.0,
+  "drape": { "iterations": 400, "gravity": 0.6, "smooth": 0.15 },
+  "sim": { "damping": 0.15, "localStiffness": 0.75, "globalStiffness": 0.04, "globalRange": 0.3, "lengthStiffness": 1.0, "gravity": 12.0,
+           "vspCoeff": 0.6, "vspAccelThreshold": 1.208, "friction": 0.25, "drag": 0.03, "buoyancy": 0.85,
+           "localIterations": 3, "lengthIterations": 3, "windScale": 0.5, "wetScale": 1.0, "collisionMargin": 3.0 },
+  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.1, "tipLighten": 0.1,
+                "roughnessR": 0.26, "shift": -0.06, "thicknessRoot": 0.13, "thicknessTip": 0.05, "wetDarken": 0.35 }
+ }
+}
