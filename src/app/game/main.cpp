@@ -3792,6 +3792,7 @@ int main(int argc, char** argv) {
         v.language = int(language);
         v.renderHz = opt.renderHz;
         applyGraphicsSettings(v.frame);
+        v.frame.water = ou::render::WaterQuality(opt.gfx.water); // known at load: the yacht's panes (cine::actorScene)
         v.frame.lightShadowMaps = opt.gfx.pssm;
         v.overlay = !opt.noOverlay;
         v.inspect = opt.cineInspect, v.inspectAt = opt.cineInspectAt;

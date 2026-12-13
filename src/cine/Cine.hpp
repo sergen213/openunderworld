@@ -242,8 +242,9 @@ std::string introCinematic(const cdc::Drm& unit, uint32_t scriptId);
 // instance's render model): the skinned meshes of its render model 0, or of the render model whose skeleton has exactly
 // `bones` bones when model 0's has not, else every rigid mesh; an object without meshes keeps its skeletons (light
 // rigs), as does an effect proxy (oflags formats::kObjectNoInstanceDraw: co_fx_*, no meshes). Throws when the object
-// DRM is missing or broken.
-scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& object, uint32_t bones);
+// DRM is missing or broken. `panes` (not in tru.exe; the game passes it unless the Original water is chosen, as the Original preset does): co_yacht gets
+// the window glass of its gameplay twin ms_uo_yacht.
+scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& object, uint32_t bones, bool panes = false);
 
 // ---- actor chain cloth (docs/formats/CINEMATICS.md "Characters: every bone against tru.exe (Wine)") --------------------------------------------
 // 0x5BA810 INSTANCE_InitFromObject gives an instance a chain cloth (0x45D0D0 ChainCloth_Construct) when its object base +0x94 is set; 0x45C820

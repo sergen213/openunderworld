@@ -468,7 +468,7 @@ std::string introCinematic(const cdc::Drm& unit, uint32_t scriptId) {
     return {};
 }
 
-scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& object, uint32_t bones) {
+scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& object, uint32_t bones, bool panes) {
     const std::string path = "pc-w\\" + object + ".drm";
     auto s = formats::loadDrmScene(bigfile, path);
     uint32_t model = 0;
@@ -500,6 +500,54 @@ scene::SceneData actorScene(const cdc::BigfileSet& bigfile, const std::string& o
     std::erase_if(s.meshes, [&](const auto& m) {
         return skinned ? m.skeleton < 0 || s.skeletons[size_t(m.skeleton)].renderModelId != model : m.skeleton >= 0;
     });
+    // Not in tru.exe: the cutscene yacht (co_yacht) is the gameplay yacht (ms_uo_yacht) without its window panes, the same
+    // hull in the same model space. It takes the panes of the twin's part that matches one of its own (same bounds:
+    // the hull, not the flybridge windscreen the cutscene model replaces), skinned like that part.
+    if (panes && object == "co_yacht") {
+        auto bounds = [](const scene::MeshData& m) {
+            std::array<float, 6> b{FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
+            for (const auto& v : m.vertices)
+                for (size_t k = 0; k < 3; ++k) b[k] = std::min(b[k], v.position[k]), b[k + 3] = std::max(b[k + 3], v.position[k]);
+            return b;
+        };
+        std::set<uint32_t> own;
+        for (const auto& m : s.meshes)
+            for (const auto& sm : m.submeshes) own.insert(sm.materialId);
+        auto twin = formats::loadDrmScene(bigfile, "pc-w\\ms_uo_yacht.drm");
+        const size_t parts = s.meshes.size();
+        for (const auto& t : twin.meshes) {
+            if (t.lodNear > 0) continue; // a distance copy
+            const auto tb = bounds(t);
+            const auto part = std::find_if(s.meshes.begin(), s.meshes.begin() + std::ptrdiff_t(parts), [&](const auto& m) { return bounds(m) == tb; });
+            if (part == s.meshes.begin() + std::ptrdiff_t(parts) || (part->skin.empty() && !t.skin.empty())) continue;
+            scene::MeshData g;
+            std::memcpy(g.transform, part->transform, sizeof g.transform);
+            g.origin = t.origin + " (panes for co_yacht)", g.skeleton = part->skeleton, g.lightMask = part->lightMask;
+            std::vector<uint32_t> remap(t.vertices.size(), UINT32_MAX);
+            for (auto sm : t.submeshes) {
+                if (sm.blend != scene::Blend::Alpha || own.contains(sm.materialId)) continue;
+                const uint32_t first = uint32_t(g.indices.size());
+                for (uint32_t k = 0; k < sm.indexCount; ++k) {
+                    const uint32_t ix = t.indices[sm.firstIndex + k];
+                    if (remap[ix] == UINT32_MAX) {
+                        remap[ix] = uint32_t(g.vertices.size());
+                        g.vertices.push_back(t.vertices[ix]);
+                        // an unskinned twin part rides the hull's root bone
+                        if (!part->skin.empty()) g.skin.push_back(t.skin.empty() ? scene::SkinInfluence{{0, 0, 0, 0}, {255, 0, 0, 0}} : t.skin[ix]);
+                    }
+                    g.indices.push_back(remap[ix]);
+                }
+                sm.firstIndex = first;
+                g.submeshes.push_back(sm);
+            }
+            if (!g.submeshes.empty()) s.meshes.push_back(std::move(g));
+        }
+        if (s.meshes.size() > parts) {
+            s.textures.insert(s.textures.end(), twin.textures.begin(), twin.textures.end());
+            s.materials.insert(s.materials.end(), twin.materials.begin(), twin.materials.end());
+            s.shaders.insert(s.shaders.end(), twin.shaders.begin(), twin.shaders.end());
+        }
+    }
     return s;
 }
 

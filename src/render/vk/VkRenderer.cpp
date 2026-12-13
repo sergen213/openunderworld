@@ -480,6 +480,9 @@ struct GpuMesh {
     // Ray tracing (empty without RT support): one BLAS geometry per traced submesh (Opaque + Alpha
     // blends, as the shadow map). Skinned meshes are refitted, others rebuilt, on updateVertices.
     bool skinned = false, water = false;
+    // shortcut: a character = skinned to bone 16 or above (the cutscene yacht is skinned too, to 4 bones); use the
+    // object's kind if a prop with more bones carries glass.
+    bool character = false;
     bool irradiance = false; // a submesh's program reads IrradianceState (original::IrradianceSlots)
     std::vector<RtBlas> blases;
     bool rtStatic = false; // traced through a merged static BLAS (RtGroup; never moved by updateVertices, no batch LOD)
@@ -1219,8 +1222,9 @@ public:
             else if (b == scene::Blend::Opaque && prepassPipelines_ && !prepassDraw) vkCmdSetDepthWriteEnable(cmd, opaqueWrites);
         };
         // A submesh's draw with its cull mode; two-sided blended ones as a back-face then a front-face draw (drawSidesApart).
-        auto drawSides = [&](const scene::SubMesh& s, float op) {
-            if (drawSidesApart(s, op, options.cullBackFaces)) {
+        // `both`: a one-sided submesh from behind too (glass with RT reflections: a pane mirrors the room it closes).
+        auto drawSides = [&](const scene::SubMesh& s, float op, bool both = false) {
+            if (both || drawSidesApart(s, op, options.cullBackFaces)) {
                 vkCmdSetCullMode(cmd, VK_CULL_MODE_FRONT_BIT);
                 vkCmdDrawIndexed(cmd, s.indexCount, 1, s.firstIndex, 0, 0);
                 vkCmdSetCullMode(cmd, VK_CULL_MODE_BACK_BIT);
@@ -1260,7 +1264,11 @@ public:
             bindMesh(d.mesh);
             clipTo(d.mesh);
             depthWrites(s, opacityOf(d.mesh), prepassDraw);
-            drawSides(s, opacityOf(d.mesh));
+            // A character's blended parts (hair cards, lashes: no depth write in tru.exe, whose translucent pass comes
+            // last) write depth where later passes read it: the Enhanced water drew the sea over Lara's ponytail and the
+            // atmosphere hazed it as the sky behind (030_med_yacht frame 251). Their alpha test keeps the empty texels out.
+            if (needDepth && m.character && s.blend == scene::Blend::Alpha && opacityOf(d.mesh) >= 1) vkCmdSetDepthWriteEnable(cmd, VK_TRUE);
+            drawSides(s, opacityOf(d.mesh), od.glass && rtOn && options.rtReflections);
         };
         auto origDraw = [&](const DrawRef& d) -> const OrigDraw* {
             const OrigDraw* od = originals ? &origDraws_[d.mesh][d.sub] : nullptr;
@@ -1414,6 +1422,9 @@ public:
         vkCmdSetViewport(cmd, 0, 1, &flipped);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
         scissorClip = -1;
+        // Glass draws, after the Enhanced water: it writes no depth, so the sea behind a pane drew over it.
+        // shortcut: a pane below the surface seen from above is not refracted; split by the water plane if one shows.
+        std::vector<DrawRef> glassDraws;
         auto drawMain = [&](const DrawRef& d) {
             const GpuMesh& m = meshes_[d.mesh];
             const scene::SubMesh& s = m.submeshes[d.sub];
@@ -1429,7 +1440,12 @@ public:
                     screenDraws_.push_back(d);
                     return;
                 }
-                drawOriginal(d, *od, origPipeline(od->program, rays ? kOrigRays : shadowMap ? kOrigShadowMap : kOrigPlain, blend));
+                if (enhancedWater && od->glass && !s.exterior) {
+                    glassDraws.push_back(d);
+                    return;
+                }
+                const bool traces = rays || (rtOn && od->glass && options.rtReflections && !s.exterior);
+                drawOriginal(d, *od, origPipeline(od->program, traces ? kOrigRays : shadowMap ? kOrigShadowMap : kOrigPlain, blend));
                 return;
             }
             useGeneric();
@@ -1561,7 +1577,7 @@ public:
             for (const DrawRef& d : screenDraws_) {
                 const OrigDraw& od = origDraws_[d.mesh][d.sub];
                 const scene::Blend blend = drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh));
-                const bool rays = rtOn && blend == scene::Blend::Opaque;
+                const bool rays = rtOn && (blend == scene::Blend::Opaque || (od.glass && options.rtReflections));
                 drawOriginal(d, od, origPipeline(od.program, rays ? kOrigRays : shadowMap ? kOrigShadowMap : kOrigPlain, blend));
             }
             screenDraws_.clear();
@@ -1617,6 +1633,15 @@ public:
                 fluidMark(cmd, 2);
                 splashDrawn = true;
             }
+        }
+        if (!glassDraws.empty()) {
+            bound = VK_NULL_HANDLE, layout = Bound::None; // the water pass bound its own
+            for (const DrawRef& d : glassDraws) {
+                const OrigDraw& od = origDraws_[d.mesh][d.sub];
+                const scene::Blend blend = drawBlend(meshes_[d.mesh].submeshes[d.sub], opacityOf(d.mesh));
+                drawOriginal(d, od, origPipeline(od.program, rtOn && options.rtReflections ? kOrigRays : shadowMap ? kOrigShadowMap : kOrigPlain, blend));
+            }
+            clipTo(UINT32_MAX);
         }
         gpuMark(cmd, 7);
 
@@ -2219,6 +2244,8 @@ private:
         uint32_t screen = 0; // original::screenSamplers: low 16 back buffer, high 16 depth (drawn after the copies)
         uint32_t reflection = 0; // original::reflectionSamplers: read reflColor_, InstanceParams 0-2 = the reflection
         bool monitor = false;    // reads the monitor view (original::readsMonitorView, FrameOptions::monitorView)
+        bool glass = false;      // alpha-blended with an environment cube, not on a character (their eyes and hair are that
+                                 // too): mirrors the scene with RT reflections (sun.glsl ouEnvRefl)
     };
 
     VkPipeline origPipeline(int program, OrigVariant variant, scene::Blend blend) {
@@ -2266,7 +2293,7 @@ private:
                 const bool opaque = blend == scene::Blend::Opaque;
                 auto& n = needs[size_t(od.program)];
                 if (prepassPipelines_ && opaque && !od.screen) n.push_back({kOrigPrepass, blend});
-                const bool rays = rtOn && (opaque || (meshes_[mi].water && rtFull && !od.screen));
+                const bool rays = rtOn && (opaque || (rtFull && (od.glass || (meshes_[mi].water && !od.screen))));
                 n.push_back({rays ? kOrigRays : shadowMap ? kOrigShadowMap : kOrigPlain, blend});
             }
         std::atomic<size_t> next{0};
@@ -2389,6 +2416,8 @@ private:
                                                         prep.programs[size_t(d.program)].psGlsl.readsDepth);
                     d.reflection = original::reflectionSamplers(*prep.materials.at(s.materialId), s.instanceTextures);
                     d.monitor = original::readsMonitorView(*prep.materials.at(s.materialId), s.instanceTextures);
+                    d.glass = s.blend == scene::Blend::Alpha && !meshes_[mi].character &&
+                              std::ranges::contains(prep.programs[size_t(d.program)].psGlsl.samplerType, 3);
                     meshes_[mi].irradiance |= prep.programs[size_t(d.program)].psGlsl.readsIrradiance;
                 }
                 size_t k = SIZE_MAX;
@@ -5846,7 +5875,7 @@ private:
         std::vector<RtGeometry> records;
         std::vector<RtBlas*> pending; // built below
         VkDeviceSize maxScratch = 0, sumScratch = 0;
-        auto maskOf = [](const GpuMesh& m, const scene::SubMesh& s) -> uint32_t {
+        auto maskOf = [this](const GpuMesh& m, const scene::SubMesh& s) -> uint32_t {
             // Exterior terrain is a backdrop placed somewhere in the world (a 3072-unit cylinder round l2_junglehub's
             // start): rays would hit it in front of the scene it stands behind.
             if ((s.blend != scene::Blend::Opaque && s.blend != scene::Blend::Alpha) || s.indexCount < 3 || s.exterior) return 0;
@@ -5854,7 +5883,11 @@ private:
             // sea they start on (l2_cliffclimb's sea is not m.water; mask 1 made every ray hit it within ~2000 units).
             const size_t i = size_t(&s - m.submeshes.data());
             const bool water = m.water || (i < m.reflective.size() && m.reflective[i]);
-            return (s.shadowOnly ? 0u : water ? 2u : 1u) | (s.castsShadow ? 4u : 0u);
+            // Glass (OrigDraw::glass) is no solid either: a pane's reflection ray ended on the pane's other face, and a
+            // hit shows its texture as an opaque sheet.
+            const size_t mi = size_t(&m - meshes_.data());
+            const bool glass = mi < origDraws_.size() && i < origDraws_[mi].size() && origDraws_[mi][i].glass;
+            return (s.shadowOnly || glass ? 0u : water ? 2u : 1u) | (s.castsShadow ? 4u : 0u);
         };
         // Geometries of `mask` (GpuMesh::rtMasks) into `b`.
         auto geometries = [&](const GpuMesh& m, uint32_t mask, RtBlas& b, VkDeviceAddress transform) {
@@ -6347,6 +6380,10 @@ private:
         g.rtSerial = ++rtSerials_;
         g.model = glm::make_mat4(m.transform);
         g.skinned = !m.skin.empty();
+        g.character = std::ranges::any_of(m.skin, [](const scene::SkinInfluence& k) {
+            for (int i = 0; i < 4; ++i) if (k.weight[i] && k.bone[i] >= 16) return true;
+            return false;
+        });
         // [I] Water surfaces are objects named *watersurface* (l4_pool: ca_goo_pool_watersurface, the
         // surface intro of its watervolume, docs/GAMEPLAY.md "Water"); their meshes get RT reflections.
         g.water = isWaterSurface(m.origin);

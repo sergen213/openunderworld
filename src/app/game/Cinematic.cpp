@@ -318,7 +318,7 @@ CineResult playCinematic(const std::string& name, const CineView& v) {
         }
         scene::SceneData s;
         try {
-            s = cine::actorScene(v.bigfile, obj->second, inst.bones);
+            s = cine::actorScene(v.bigfile, obj->second, inst.bones, v.frame.water == render::WaterQuality::Enhanced);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "ou-game: cinematic %s: %s: %s\n", name.c_str(), obj->second.c_str(), e.what());
             continue;

@@ -539,7 +539,13 @@ float ouAoBegin() { return ouAo(); }
 // Environment cube lookup of a translated program (ShaderTranslate, Tex on a cube sampler) along r: with RT reflections
 // the scene a ray from the surface finds along r, shaded as the water's mirror image (ouRtHit / ouRtLit); the cube where
 // the ray leaves the scene (sky), without RT, and for lookups that are no reflection off this surface.
-// shortcut: a mirror (the programs sample their cube unblurred too).
+// Glass (the blended draws the backend gives this variant, VkRenderer OrigDraw::glass) mirrors the scene. The opaque
+// ones are rough gloss (paint, stone, metal), no mirrors, and their reflection weight is authored for their own cube
+// (a co_yacht material weighs it 24.5x; its walls mirrored the cabin's picture frames): they show no image, only
+// what close things block of the cube's light (the hit fades into the cube with its distance, kGloss, and is never
+// brighter than the cube).
+// shortcut: one roughness for all opaque materials; pass each material's fitted Phong exponent and jitter the ray in
+// its lobe if polished ones need a real image.
 #if defined(OU_RT) && !defined(OU_PREPASS)
 OU_DEFINE_LIGHT_AT(ouLightAt, ouFrame, ouAttenMap)
 OU_DEFINE_CACHE_AT(ouCacheAt, ouShadow.probes, ouProbeA, ouProbeB)
@@ -581,21 +587,28 @@ vec4 ouEnvRefl(vec4 cube, vec3 r) {
     vec3 d = normalize(r);
     if (ouShadow.lights.w == 12u) ouDbgCol = vec3(dot(d, reflect(normalize(ouP - ouShadow.eye.xyz), ouN)) * 0.5 + 0.5); // OU_RT_DEBUG 12
     if (dot(d, ouN) < 0.05) return cube; // into the surface (a bumped normal at a grazing view)
-    // Local reflections: surfaces within kReach of the eye mirror what lies within kReach of them, fading into the cube
-    // over the last quarter of both (these materials cover whole levels with a faint sheen: unbounded rays through
-    // foliage cost 10 ms in l4_temple for it).
+    // Contact reflections: surfaces within kReach of the eye show what lies within kRay of them, fading into the cube
+    // by exp(-t / kGloss) (these materials cover whole levels with a faint sheen: unbounded rays through foliage cost
+    // 10 ms in l4_temple for it).
     const float kReach = 2500.0;
-    float eyeDist = distance(ouP, ouShadow.eye.xyz);
+    // Mirror: blended and not additive (OriginalShading fillMaterial: fixedParams.w 8 opaque, 2 additive).
+    // OU_RT_DEBUG 13: the mirror image on every material, for A/B.
+    bool mirror = (int(ouMat.fixedParams.w) & 10) == 0 || ouShadow.lights.w == 13u;
+    float kRay = mirror ? kReach : 240.0, kGloss = mirror ? 1.0e9 : 60.0;
+    // Glass mirrors at any distance (few pixels; the yacht's windscreen switched its reflection on as Lara came near).
+    float dist = distance(ouP, ouShadow.eye.xyz), eyeDist = mirror ? 0.0 : dist;
     if (eyeDist >= kReach) return cube;
-    vec3 o = ouP + ouN * (2.0 + 2.0e-4 * eyeDist), col, hn;
-    ouRtReach = kReach;
+    vec3 o = ouP + ouN * (2.0 + 2.0e-4 * dist), col, hn;
+    ouRtReach = kRay;
+    ouRtRough = mirror ? 0.0 : 0.15;
     float t = ouRtHit(o, d, col, hn);
     ouRtReach = kOuTMax;
+    ouRtRough = 0.0;
     if (t < 0.0) return cube;
-    float near = (1.0 - smoothstep(0.75 * kReach, kReach, eyeDist)) * (1.0 - smoothstep(0.75 * kReach, kReach, t));
+    float near = (1.0 - smoothstep(0.75 * kReach, kReach, eyeDist)) * exp(-t / kGloss) * (1.0 - smoothstep(0.75 * kRay, kRay, t));
     // Without this frame's light table: the generic sun shading, x 2 (ouRtWater's gain under these programs).
     vec3 lit = ouShadow.lit.z != 0u ? ouRtLitTable(o + d * t, hn, col) : ouRtLit(o + d * t, hn, col) * 2.0;
-    return vec4(mix(cube.rgb, min(lit, vec3(1.0)), near), cube.a);
+    return vec4(mix(cube.rgb, min(lit, mirror ? vec3(1.0) : cube.rgb), near), cube.a);
 #else
     return cube;
 #endif
