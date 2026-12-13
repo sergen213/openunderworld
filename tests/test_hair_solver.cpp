@@ -308,9 +308,9 @@ TEST(HairSolver, RenderFollowsRootBetweenSubsteps)
     glm::mat4 m = pose(glm::vec3(5, -3, 1), 0.2f);
     frame(s, 1.0f / 240, m);
     std::vector<glm::vec4> r = s.renderPositions();
-    uint32_t n = s.pointsPerStrand(), stride = n * (uint32_t(s.uniforms().counts1.z) + 1);
+    uint32_t n = s.pointsPerStrand(); // follow-major render layout: guide g is strand g
     for (uint32_t g = 0; g < s.guides(); ++g)
-        EXPECT_LT(glm::length(glm::vec3(r[g * stride]) - glm::vec3(m * glm::vec4(glm::vec3(s.rest()[g * n]), 1))), 1e-3f);
+        EXPECT_LT(glm::length(glm::vec3(r[g * n]) - glm::vec3(m * glm::vec4(glm::vec3(s.rest()[g * n]), 1))), 1e-3f);
 }
 
 // Wet follow strands hug their guide.
@@ -322,11 +322,11 @@ TEST(HairSolver, WetFollowStrandsClump)
         env.wetness = wetness;
         frame(s, 1.0f / 60, glm::mat4(1), env);
         std::vector<glm::vec4> r = s.renderPositions();
-        uint32_t n = s.pointsPerStrand(), f = uint32_t(s.uniforms().counts1.z);
+        uint32_t n = s.pointsPerStrand(), f = uint32_t(s.uniforms().counts1.z), gs = s.guides();
         float d = 0;
-        for (uint32_t g = 0; g < s.guides(); ++g)
+        for (uint32_t g = 0; g < gs; ++g)
             for (uint32_t k = 1; k <= f; ++k)
-                d += glm::length(glm::vec3(r[(g * (f + 1) + k) * n + n - 1]) - glm::vec3(r[g * (f + 1) * n + n - 1]));
+                d += glm::length(glm::vec3(r[(k * gs + g) * n + n - 1]) - glm::vec3(r[g * n + n - 1]));
         return d;
     };
     EXPECT_LT(spread(1), 0.5f * spread(0));

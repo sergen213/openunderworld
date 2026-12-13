@@ -3,6 +3,7 @@
 // as vkfsr::Context does for FSR. A frame without hair::Frame (original hair) or without a groom records nothing.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -81,17 +82,35 @@ public:
     // Groom order (those drawn at this quality), each lodGuides x pointsPerStrand. False without hair.
     bool readback(std::vector<glm::vec4>& positions);
 
-    // The last timed frame's GPU milliseconds (OU_VK_PRESENT_STATS).
-    void setTimes(float simMs, float shadowMs, float drawMs);
+    // status() times come from VkHair's own timestamps around every hair call (each frame, read back kFrames later):
+    // the adaptive preset needs them without OU_VK_PRESENT_STATS. OU_HAIR_PROFILE=1 adds a mark after every compute
+    // stage; shutdown prints the per-pass means (with OU_VK_PRESENT_STATS or OU_HAIR_PROFILE).
     const hair::Status& status() const { return status_; }
 
     struct Res; // per-instance GPU resources (VkHair.cpp)
 
 private:
     bool draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat4& viewProj, glm::vec3 eye, float mode, glm::vec2 size,
-              VkDescriptorSet shadowSet, bool motion);
+              VkDescriptorSet shadowSet, bool motion, bool depthWrite);
     void retireAll();
     void collect(bool all);
+    void mark(VkCommandBuffer cmd, const char* label, uint32_t pass); // label nullptr: an interval begins here
+    void readTimes();
+    void printTimes();
+
+    static constexpr uint32_t kMaxMarks = 256;
+    struct Timer {
+        VkQueryPool pool = VK_NULL_HANDLE;
+        uint32_t used = 0;
+        std::array<const char*, kMaxMarks> label{};
+        std::array<uint8_t, kMaxMarks> pass{};
+    };
+    Timer timers_[kFrames];
+    double tickMs_ = 0;
+    bool profile_ = false, report_ = false;
+    uint64_t timedFrames_ = 0;
+    std::vector<std::pair<std::string, double>> profMs_; // label -> summed ms over timedFrames_ (first-use order)
+    std::vector<std::pair<std::string, uint64_t>> drawnStrands_; // label -> strands drawn, summed over the frames after 30
 
     Device dev_{};
     Targets targets_{};
@@ -99,13 +118,15 @@ private:
     const hair::Frame* frame_ = nullptr;
     uint32_t frameIndex_ = 0;
     uint64_t serial_ = 0; // beginFrame calls
+    uint64_t prepassSerial_ = 0; // the frame whose hair pre-pass drew, for the view prepassViewProj_
+    glm::mat4 prepassViewProj_{0};
     bool active_ = false;
     VkDescriptorSetLayout simSetLayout_ = VK_NULL_HANDLE, drawSetLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout simLayout_ = VK_NULL_HANDLE, drawLayout_ = VK_NULL_HANDLE;
     VkPipeline skin_ = VK_NULL_HANDLE, sim_ = VK_NULL_HANDLE, follow_ = VK_NULL_HANDLE, sdf_ = VK_NULL_HANDLE;
     VkPipeline color_ = VK_NULL_HANDLE, prepass_ = VK_NULL_HANDLE, shadow_ = VK_NULL_HANDLE, motion_ = VK_NULL_HANDLE;
-    std::vector<std::unique_ptr<Res>> live_;            // per hair::Frame instance
-    std::vector<std::unique_ptr<Res>> retired_;         // destroyed once no frame in flight can use them
+    std::vector<std::unique_ptr<Res>> live_; // per hair::Frame instance
+    std::vector<std::unique_ptr<Res>> retired_; // destroyed once no frame in flight can use them
 };
 
 } // namespace ou::render::vkhair

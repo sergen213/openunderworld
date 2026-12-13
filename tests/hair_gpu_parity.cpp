@@ -395,9 +395,7 @@ int main()
     vkCmdFillBuffer(cmd, b[13].buf, 16, 16, 0u);
     barrier(cmd);
     dispatch(skin, 2, 0, 1, 0, uint32_t(coll.size()));
-    dispatch(sdfPipe, 0, 0, 0, 0, cells);
-    dispatch(sdfPipe, 1, 0, 0, 0, uint32_t(collIdx.size() / 3));
-    dispatch(sdfPipe, 2, 0, 0, 0, cells);
+    dispatch(sdfPipe, 1, 0, 0, 0, cells); // one pass per cell (hair_sdf.comp)
     dispatch(sdfPipe, 3, 0, 0, 0, verts);
     submit();
     glm::mat4 m = cpu.bones()[cpu.bones().size() / 2]; // this frame's bone 0

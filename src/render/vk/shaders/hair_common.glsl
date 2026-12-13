@@ -46,7 +46,7 @@
 //   7  SSBO  HairCollider colliders[]    capsules / spheres in bind model space (already filtered by groupMask)
 //   8  SSBO  HairCapsule capsules[]      the colliders skinned to the current substep
 //   9  SSBO  vec4 followOffsets[]        guide g follow f at [g * followPerGuide + f]; xyz root offset (root frame)
-//  10  SSBO  vec4 renderPos[]            guides + follows for drawing: strand (g * (F + 1) + j) * pps + i, j 0 = guide
+//  10  SSBO  vec4 renderPos[]            guides + follows for drawing: strand (j * guides + g) * pps + i, j 0 = guide (follow-major)
 //  11  SSBO  vec4 renderTangent[]        same layout
 //  12  SSBO  uint sdf[]                  SDF cells (float bits; FloatFlip3 while building)
 //  13  SSBO  uint sdfBounds[8]           ordered-uint AABB of the skinned collision mesh: min xyz, -, max xyz, -

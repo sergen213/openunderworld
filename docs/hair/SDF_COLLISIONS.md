@@ -35,15 +35,16 @@ Per frame, after the frame's last substep:
 2. `hair_skin.comp` mode 2, one thread per collision-mesh vertex: linear blend skinning (4 influences) with this frame's
    palette into `collSkinned` (binding 15), and `atomicMin/atomicMax` of the order-preserving uint of x, y, z
    (`hairOrderedUint`) into `sdfBounds` — the GPU AABB, no CPU read-back.
-3. `hair_sdf.comp` mode 0 (per cell): cells = `FloatFlip3(1e10)`. Every SDF kernel derives the grid from the bounds with
-   `hairSdfFrame`: cubic cells, origin = min − `sdfParams.x` (padding), cell size so the padded box fits in
-   cells `[0, n − 3]` on every axis (TressFX samples only cells < n − 2).
-4. Mode 1 (per triangle): signed distance (`hairSignedDistancePointToTriangle`, sign from the triangle normal
-   (x1 − x0) × (x2 − x0), so the mesh must be closed with outward winding) to every cell in the triangle's AABB grown by
-   one cell plus `sdfParams.z` cells (the narrow band; TressFX: 1), `atomicMin` on `FloatFlip3` (smallest magnitude,
-   positive on ties).
-5. Mode 2 (per cell): back to float bits.
-6. Mode 3 (per guide vertex, movable only): trilinear distance in its cell (all 8 corners must hold data, else no
+3. `hair_sdf.comp` mode 1 (per cell): the SDF kernels derive the grid from the bounds with `hairSdfFrame`: cubic cells,
+   origin = min − `sdfParams.x` (padding), cell size so the padded box fits in cells `[0, n − 3]` on every axis
+   (TressFX samples only cells < n − 2). Each cell takes, over every triangle whose AABB grown by one cell plus
+   `sdfParams.z` cells (the narrow band; TressFX: 1) holds it, the signed distance (`hairSignedDistancePointToTriangle`,
+   sign from the triangle normal (x1 − x0) × (x2 − x0), so the mesh must be closed with outward winding) of smallest
+   `FloatFlip3` (smallest magnitude, positive on ties), starting from 1e10 (no data). Triangles are staged through
+   shared memory 64 at a time. This is TressFX's init / per-triangle `atomicMin` construct / finalize (three passes) as
+   one pass with the same values bit for bit: the per-triangle construct ran ~800 long serial threads and cost
+   0.13–0.31 ms per frame at 32³ on the RX 7900 XTX ([O] docs/hair/PERFORMANCE.md).
+4. Mode 3 (per guide vertex, movable only): trilinear distance in its cell (all 8 corners must hold data, else no
    collision), gradient by mixed forward/backward differences inside the cell (TressFX `CollideHairVerticesWithSdf`;
    our step is 0.1 cell in cell units — TressFX mixed world and cell units, which only rescaled the gradient), and the
    same `hairContact` response to `sdfParams.y` (margin) with `friction`, then shifts the history by the same push: the

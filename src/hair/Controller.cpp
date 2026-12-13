@@ -28,7 +28,7 @@ Controller::Controller() {
 
 void Controller::configure(const config::GraphicsSettings& s, bool rt) {
     const auto q = Quality(std::clamp(s.hair, 0, int(Quality::Adaptive)));
-    if (q != frame_.quality) resetPending_ = true, frame_.lodScale = 1;
+    if (q != frame_.quality) resetPending_ = true, frame_.lodScale = 1, smoothedMs_ = 0;
     frame_.quality = q;
     frame_.simRate = s.hairSimRate;
     frame_.iterations = s.hairIterations;
@@ -113,8 +113,15 @@ void Controller::feedback(const Status& s) {
     if (frame_.quality != Quality::Adaptive || !s.active || frame_.budgetMs <= 0) return;
     const float ms = s.simMs + s.drawMs + s.shadowMs;
     if (ms <= 0) return;
-    // A tenth of the way toward budget / measured each frame: no oscillation from one noisy timestamp.
-    frame_.lodScale = std::clamp(frame_.lodScale * (0.9f + 0.1f * frame_.budgetMs / ms), 0.1f, 1.0f);
+    // Hair GPU time (VkHair's timestamps, every frame), smoothed over ~10 frames; the strand fraction moves only outside
+    // a hold band of 85-100 % of the budget, at most 2 % down / 1 % up per frame: no hunting around the budget, and the
+    // renderer's LOD fade turns each step into a gradual change (docs/hair/CONTINUOUS_LOD.md "Adaptive").
+    smoothedMs_ = smoothedMs_ > 0 ? smoothedMs_ + 0.1f * (ms - smoothedMs_) : ms;
+    const float b = frame_.budgetMs;
+    float scale = frame_.lodScale;
+    if (smoothedMs_ > b) scale *= std::max(b / smoothedMs_, 0.98f);
+    else if (smoothedMs_ < 0.85f * b) scale *= std::min(0.92f * b / smoothedMs_, 1.01f);
+    frame_.lodScale = std::clamp(scale, 0.1f, 1.0f);
 }
 
 } // namespace ou::hair

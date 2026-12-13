@@ -7278,8 +7278,7 @@ private:
     static constexpr uint32_t kRtQuery = kAoQuery + kAoMarks;
     std::array<std::vector<double>, kRtPassCount> rtMs_;
     std::vector<std::array<float, vkhair::HairRenderer::kPassCount>> hairMs_; // OU_VK_PRESENT_STATS: strand hair passes per frame
-    // ... and the strand hair passes' (queries kHairQuery + 2 * pass + {0 begin, 1 end}: sim, shadow, draw, resolve), handed
-    // to hair_ per timed frame for hair::Status.
+    // ... and the strand hair passes' (queries kHairQuery + 2 * pass + {0 begin, 1 end}: sim, shadow, draw, resolve).
     static constexpr uint32_t kHairMarks = vkhair::HairRenderer::kPassCount, kHairQuery = kRtQuery + 2 * kRtPassCount;
     static constexpr uint32_t kGpuQueries = kHairQuery + 2 * kHairMarks;
     void hairMark(VkCommandBuffer cmd, uint32_t pass, uint32_t end) {
@@ -7328,9 +7327,7 @@ private:
                                                                        VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
                         ms[p] = float(double(ht[1] - ht[0]) * toMs);
                 }
-                hairMs_.push_back(std::to_array(ms));
-                hair_.setTimes(ms[vkhair::HairRenderer::kSim], ms[vkhair::HairRenderer::kShadow],
-                               ms[vkhair::HairRenderer::kDraw] + ms[vkhair::HairRenderer::kResolve]);
+                hairMs_.push_back(std::to_array(ms)); // hair::Status times: VkHair's own timestamps
             }
         }
         vkCmdResetQueryPool(cmd, f.gpuTimes, 0, kGpuQueries);

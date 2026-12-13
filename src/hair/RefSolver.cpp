@@ -328,16 +328,15 @@ std::vector<glm::vec4> RefSolver::renderPositions(std::vector<glm::vec4>* tangen
         const HairStrandState& s = state_[strand];
         for (uint32_t vi = 0; vi < pps; ++vi)
             sr[vi] = hairRenderPos(glm::vec3(pos_[strand * pps + vi]), glm::vec3(last_[strand * pps + vi]), s, frac_);
-        uint32_t first = strand * (fpg + 1u);
         for (uint32_t vi = 0; vi < pps; ++vi) {
             uint32_t ti = vi + 1u < pps ? vi : vi - 1u;
             glm::vec4 tangent = glm::vec4(hairSafeNormalize(sr[ti + 1u] - sr[ti], glm::vec3(0.0f, 0.0f, -1.0f)), 0.0f);
-            out[first * pps + vi] = glm::vec4(sr[vi], 1.0f);
-            if (tangents) (*tangents)[first * pps + vi] = tangent;
+            out[strand * pps + vi] = glm::vec4(sr[vi], 1.0f);
+            if (tangents) (*tangents)[strand * pps + vi] = tangent;
             float t01 = float(vi) / float(pps - 1u);
             for (uint32_t f = 0; f < fpg; ++f) {
                 glm::vec3 off = hairQuatRotate(s.qRender, glm::vec3(follow_[strand * uint32_t(u_.counts2.x) + f]));
-                uint32_t o = (first + 1u + f) * pps + vi;
+                uint32_t o = ((f + 1u) * guides_ + strand) * pps + vi;
                 out[o] = glm::vec4(hairFollowPos(sr[vi], off, t01, u_), 1.0f);
                 if (tangents) (*tangents)[o] = tangent;
             }
@@ -346,7 +345,7 @@ std::vector<glm::vec4> RefSolver::renderPositions(std::vector<glm::vec4>* tangen
     return out;
 }
 
-// hair_skin.comp mode 2 (bounds) + hair_sdf.comp modes 0-2
+// hair_skin.comp mode 2 (bounds) + hair_sdf.comp mode 1
 void RefSdf::build(std::span<const glm::vec3> vertices, std::span<const uint32_t> indices)
 {
     glm::vec3 bmin(3e38f), bmax(-3e38f);
