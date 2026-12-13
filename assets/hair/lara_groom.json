@@ -26,7 +26,7 @@
   "sim": { "damping": 0.3, "localStiffness": 0.9, "globalStiffness": 0.55, "globalRange": 0.9, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.04, "buoyancy": 0.3,
            "localIterations": 2, "lengthIterations": 2, "windScale": 0.4, "wetScale": 1.0, "collisionMargin": 0.25 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": 0.82, "redness": 0.35, "rootDarken": 0.3, "tipLighten": 0.06,
+  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.3, "tipLighten": 0.06,
                 "roughnessR": 0.24, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.04, "wetDarken": 0.35 }
  },
  "ponytail": {
@@ -48,7 +48,7 @@
   "sim": { "damping": 0.12, "localStiffness": 0.55, "globalStiffness": 0.02, "globalRange": 0.25, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.6, "vspAccelThreshold": 1.208, "friction": 0.2, "drag": 0.06, "buoyancy": 0.9,
            "localIterations": 3, "lengthIterations": 3, "windScale": 1.0, "wetScale": 1.0, "collisionMargin": 0.4 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": 0.82, "redness": 0.35, "rootDarken": 0.15, "tipLighten": 0.12,
+  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.15, "tipLighten": 0.12,
                 "roughnessR": 0.26, "shift": -0.06, "thicknessRoot": 0.12, "thicknessTip": 0.03, "wetDarken": 0.35 }
  },
  "frontLocks": {
@@ -78,7 +78,7 @@
   "sim": { "damping": 0.25, "localStiffness": 0.75, "globalStiffness": 0.15, "globalRange": 0.6, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.15, "drag": 0.05, "buoyancy": 0.6,
            "localIterations": 2, "lengthIterations": 2, "windScale": 1.0, "wetScale": 1.0, "collisionMargin": 0.25 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": 0.82, "redness": 0.35, "rootDarken": 0.25, "tipLighten": 0.1,
+  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.25, "tipLighten": 0.1,
                 "roughnessR": 0.25, "shift": -0.06, "thicknessRoot": 0.11, "thicknessTip": 0.03, "wetDarken": 0.35 }
  },
  "flyaways": {
@@ -96,7 +96,7 @@
   "sim": { "damping": 0.2, "localStiffness": 0.5, "globalStiffness": 0.1, "globalRange": 0.5, "lengthStiffness": 1.0, "gravity": 12.0,
            "vspCoeff": 0.758, "vspAccelThreshold": 1.208, "friction": 0.1, "drag": 0.1, "buoyancy": 0.8,
            "localIterations": 1, "lengthIterations": 1, "windScale": 1.5, "wetScale": 1.0, "collisionMargin": 0.15 },
-  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": 0.8, "redness": 0.35, "rootDarken": 0.1, "tipLighten": 0.15,
+  "material": { "baseColorSrgb": [0.1922, 0.1333, 0.0902], "melanin": -1, "redness": 0.35, "rootDarken": 0.1, "tipLighten": 0.15,
                 "roughnessR": 0.3, "shift": -0.06, "thicknessRoot": 0.06, "thicknessTip": 0.02, "wetDarken": 0.35 }
  },
  "colliders": [

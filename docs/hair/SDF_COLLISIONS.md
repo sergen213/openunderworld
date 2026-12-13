@@ -46,7 +46,9 @@ Per frame, after the frame's last substep:
 6. Mode 3 (per guide vertex, movable only): trilinear distance in its cell (all 8 corners must hold data, else no
    collision), gradient by mixed forward/backward differences inside the cell (TressFX `CollideHairVerticesWithSdf`;
    our step is 0.1 cell in cell units — TressFX mixed world and cell units, which only rescaled the gradient), and the
-   same `hairContact` response to `sdfParams.y` (margin) with `friction`.
+   same `hairContact` response to `sdfParams.y` (margin) with `friction`, then shifts the history by the same push: the
+   SDF runs once per frame, so a push carried into the next substeps as velocity (as the per-substep capsules do) would
+   kick the strands once per frame by depth / h.
 
 Parameters (`HairSimUniforms`): `sdfDims = cells x, y, z, triangle count`, `sdfParams = padding, margin, band, -`,
 `counts1.w` = collision vertex count. Default in tests: 48³ cells, padding 4, margin 1, band 2.
@@ -65,8 +67,21 @@ Limits:
 - Cost: mode 1 loops over (triangle AABB + band)³ cells per triangle; keep the collision mesh coarse (a few hundred to
   a few thousand triangles) [I, to measure in Phase F].
 
-## 3. Lara's collision mesh (wave 2)
+## 3. Lara's collision mesh in the game (wave 2)
 
-Built at runtime from the game's own skinned body (never committed), per `LARA_GROOM.md`: the skin of bones 14–17,
-52/53/77/78, 102–105 and the back gear (`body_points.json` lists them per bone), closed and decimated, with 4 bone
-influences per vertex (`HairCollVertex`). Jolt stays the gameplay physics; hair never feeds back.
+What runs [O, `src/render/vk/VkHair.cpp` `capsuleProxy`]: the SDF's closed mesh is built from the groom's colliders that
+every group collides with (`assets/hair/lara_groom.json` `"groups": ["all"]`: cranium, face, neck, chest), each
+tessellated as a closed capsule (12 segments around, 4 latitude rings per hemisphere; a sphere when it has one end), the
+`p0` half rigid on `bone`, the `p1` half on `bone1`, outward winding checked per triangle (the sign of the SDF). About
+400 vertices / 800 triangles for Lara; skinned each frame by `hair_skin` mode 2 at the frame-end pose, the SDF
+(48³ cells over its padded bounds) rebuilt each frame with at least one substep, then every group's points collide
+with it after the substeps (`hair_sdf` mode 3). The capsules themselves still collide every substep (`hair_skin` mode 0).
+So `collision = sdf` adds a smooth, closed union of the same proxies (no gaps between overlapping capsules, a contact
+normal from the field) rather than new body detail. One SDF serves every group, so the group-specific colliders (back,
+shoulders, arms for the ponytail) stay capsules only: with them in the shared SDF the scalp and front locks were pushed
+out of the ponytail's back proxies every frame and threw loops at 240 Hz [O, l3_main_bedroom `--hair cinematic`].
+
+Not done [I]: the original plan was the skin of the game's body (bones 14–17, 52/53/77/78, 102–105, the back gear),
+closed and decimated with 4 influences per vertex. The body submeshes are open (neck, arm and waist seams) and skinned
+on the CPU each frame; closing and decimating them per outfit is the follow-up. Jolt stays the gameplay physics; hair
+never feeds back.

@@ -1464,9 +1464,9 @@ setting switches live; off, nothing calls `vkAntiLagUpdateAMD` after one OFF upd
 
 ## Strand hair (Vulkan only; `graphics.hair original|low|medium|high|ultra|cinematic|adaptive`, `--hair`, QUALITY > HAIR QUALITY)
 Simulated strand hair for Lara in the style of AMD TressFX (design and naming: `docs/hair/ENGINE_ARCHITECTURE.md`; Lara's
-original hair: `docs/hair/LARA_GROOM.md`). Work in progress: the settings, the per-frame plumbing and the hiding of the
-original hair cards are in; the groom, the GPU simulation and the strand drawing are not, so a quality other than
-`original` currently shows Lara with the scalp cap and the tie but without hair.
+original hair: `docs/hair/LARA_GROOM.md`). Lara's groom is generated per outfit at the level load (`hair::Controller::useOutfit`,
+cached per outfit; `--hair-groom FILE` loads a groom file instead), simulated on the GPU every frame and drawn as
+camera-facing ribbons in play and in cutscenes.
 - **Default `original`**: the game's own hair cards and no hair work at all (`FrameOptions::hair == nullptr`). OpenGL,
   a Vulkan device without support (`OU_VK_NO_HAIR=1` simulates one) or a runtime failure always fall back to it; F1 /
   `Renderer::hairStatus()` give the reason.
@@ -1482,14 +1482,23 @@ original hair cards are in; the groom, the GPU simulation and the strand drawing
   running underneath.
 - **Original hair cards** (`hair::stripLegacyHair`): the alpha-blended card submeshes (material 2406 in every outfit,
   found as the alpha materials skinned to the hair bones 113–152) leave the colour passes at the scene build while
-  strand hair is active (`SubMesh::shadowOnly`); switching back rebuilds the scene with them.
-- **Vulkan passes** (`src/render/vk/VkHair.cpp`, `vkhair::HairRenderer`): simulation after the CPU-skinned uploads,
-  sun shadow tiles, depth pre-pass, main draw before the blended scenery, planar reflection, FSR motion; GPU times
-  with `OU_VK_PRESENT_STATS` (sim, shadow, draw, resolve). Shaders `src/render/vk/shaders/hair_*` (glslc, CMake
-  `OU_VK_HAIR_SPV`).
-- **Tests**: `ou_hair_tests` (CPU); `ou-game --self-test-hair REPORT.json` / `--benchmark-hair REPORT.json` (ctest
-  `game_hair_selftest`, label `hair`; `game_hair_benchmark`, label `perf`) write a "not implemented" report and skip
-  for now; self-test probes `engine.hair_requested`, `engine.hair_active`, `engine.hair_reason`, `engine.hair_strands`.
+  strand hair is active (`SubMesh::shadowOnly`); they leave the shadow passes too (Hidden) when the strands cast the
+  shadows themselves (`hair_shadows` on and ray tracing off: RT sun shadows trace the cards); switching back rebuilds
+  the scene with them.
+- **Vulkan passes** (`src/render/vk/VkHair.cpp`, `vkhair::HairRenderer`; `docs/hair/GPU_SIMULATION.md` §3): after the
+  CPU-skinned uploads, per substep `hair_skin` → `hair_sim`, then (collision `sdf`) the SDF of a closed capsule proxy
+  (`docs/hair/SDF_COLLISIONS.md` §3), then `hair_skin` render frames → `hair_follow`. The strands (guides + follow
+  strands of the preset's LOD prefix) draw as camera-facing ribbons pulled from the render buffers
+  (`hair_strands.vert`, 6 vertices per segment, at least one pixel wide with the coverage scaled down to match, the tip
+  fading over its last 15 %), opaque with a stable dither for the coverage: into the sun cascades and PSSM spot tiles
+  (`hair_shadow.frag`), the depth pre-pass (`hair_prepass.frag`), the main pass and the planar reflection
+  (`hair_strands.frag`: Marschner shading from `hair_shading.glsl`, sun shadowed by the cascades, ambient by the AO)
+  and the FSR motion / reactive masks (`hair_motion.frag`). No hair BLAS yet: RT shadows and reflections do not see
+  the strands. GPU times with `OU_VK_PRESENT_STATS` (line `ou: strand hair GPU ms per frame`: simulation, shadow,
+  main draw). Shaders `src/render/vk/shaders/hair_*` (glslc, CMake `OU_VK_HAIR_SPV`).
+- **Tests**: `ou_hair_tests` (CPU solver, groom, shading), `ou_hair_gpu_parity` (GPU solver vs `hair::RefSolver`);
+  `ou-game --self-test-hair REPORT.json` / `--benchmark-hair REPORT.json` (ctest `game_hair_selftest`, label `hair`;
+  `game_hair_benchmark`, label `perf`; `docs/hair/TEST_RESULTS.md`).
 
 ## Portal clipping (GL + Vulkan; `FrameOptions::unitClips`, RenderCommon `portalClips`)
 

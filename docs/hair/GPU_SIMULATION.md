@@ -1,4 +1,4 @@
-# Strand hair: GPU simulation (wave 1)
+# Strand hair: GPU simulation
 
 Status: compute shaders, CPU reference solver and tests done; not yet wired into the renderer (`VkHair`, wave 2).
 Tags: **[O]** observed (test output, code), **[I]** inferred.
@@ -76,7 +76,11 @@ Stiffness, damping and `vspCoeff` are fractions; `damping` (TressFX: velocity ×
 
 ## 3. One frame
 
-Host (`VkHair`, wave 2; `RefSolver::step` is the reference sequence):
+Host (`VkHair`, wave 2; `RefSolver::step` is the reference sequence; both plan substeps with `hair::SubstepClock`,
+`RefSolver.hpp`, so the GPU and the CPU reference take the same substeps for the same frame times). `VkHair` packs each
+drawn group through `RefSolver::init` on that group's LOD guide prefix (the uniforms and buffers are the reference's),
+frame time = the difference of `hair::Frame::gameTime` (clamped to 0.25 s), bones = `toWorld · palette` of this frame and the
+last:
 
 ```
 setFrame:   bones[0,n) = last frame's palette, bones[n,2n) = this frame's; env into the UBO

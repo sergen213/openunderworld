@@ -14,34 +14,21 @@ layout(location = 6) flat in uint vStrand;
 layout(location = 0) out vec4 oColor;
 #include "sun.glsl"
 
-// shortcut: placeholder Kajiya-Kay strand lighting until HairShade's hair_shading.glsl (ouHairShade) replaces this
-// function with its include. T unit tangent, N unit normal (round across the ribbon), L unit toward the sun, V unit
-// toward the eye; base = albedo; vis = sun visibility; ao = ambient visibility.
-vec3 hairShadePlaceholder(vec3 T, vec3 N, vec3 L, vec3 V, vec3 base, float vis, float ao)
-{
-    float tl = dot(T, L);
-    float diffuse = sqrt(max(1.0 - tl * tl, 0.0)) * clamp(0.5 + 0.5 * dot(N, L), 0.0, 1.0);
-    vec3 Ts = normalize(T + hd.shade.x * N); // cuticle tilt shifts the primary highlight along the strand
-    vec3 H = normalize(L + V);
-    float th = dot(Ts, H);
-    float exponent = mix(256.0, 16.0, clamp(hd.shape.w, 0.0, 1.0));
-    float spec = pow(sqrt(max(1.0 - th * th, 0.0)), exponent) * step(0.0, dot(N, L));
-    // 2.2: the cards' texture is ~2.2x the groom's base colour under the same sun / ambient split (scene.frag's 0.45 / 0.55).
-    return 2.2 * base * (0.45 * ao + 0.55 * diffuse * vis) + 0.25 * spec * vis * mix(vec3(1.0), base, 0.5);
-}
+#include "hair_shading.glsl"
 
 void main()
 {
     if (hairCoverage(vCoverage, vT) <= hairDither(gl_FragCoord.xy, vStrand)) discard;
     vec3 T = normalize(vTangent);
     vec3 V = normalize(pc.eye.xyz - vWorld);
-    vec3 n = cross(vSide, T);
-    n = dot(n, V) < 0.0 ? -n : n;
-    vec3 N = normalize(n * sqrt(max(1.0 - vAcross * vAcross, 0.0)) + vSide * vAcross);
-    // Root darkening to tip lightening, a little per-strand variation.
-    float var = 0.9 + 0.2 * fract(float(vStrand) * 0.61803398875);
-    vec3 base = mix(hd.colorRoot.rgb * (1.0 - hd.colorRoot.w), hd.colorTip.rgb, smoothstep(0.0, 0.6, vT)) * var;
-    base *= 1.0 - hd.colorTip.w; // wet hair is darker
+    // Marschner hair (hair_shading.glsl; linear light): the scene's white sun 0.55 n.l and ambient 0.45 (scene.frag),
+    // the sun shadowed by the cascades, the ambient by the AO; display-encoded out like the scene's colours.
+    float rnd = fract(float(vStrand) * 0.61803398875);
+    HairShadingParams p = ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y, hd.colorTip.z,
+                                                   hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd);
     float vis = ouShadow.sun.w > 0.5 ? ouShadowMapVisibility(vWorld) : 1.0;
-    oColor = vec4(hairShadePlaceholder(T, N, ouShadow.sun.xyz, V, base, vis, ouAo()), 1.0);
+    vec3 sun = 3.14159265 * ouHairSrgbToLinear(vec3(0.55));
+    vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), sun, p, 1.0) +
+               ouHairAmbient(T, V, ouHairSrgbToLinear(vec3(0.45)), p, ouAo());
+    oColor = vec4(ouHairLinearToSrgb(lin), 1.0);
 }

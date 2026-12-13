@@ -7277,6 +7277,7 @@ private:
         "shadow + AO + GI trace", "temporal + spatial filter"};
     static constexpr uint32_t kRtQuery = kAoQuery + kAoMarks;
     std::array<std::vector<double>, kRtPassCount> rtMs_;
+    std::vector<std::array<float, vkhair::HairRenderer::kPassCount>> hairMs_; // OU_VK_PRESENT_STATS: strand hair passes per frame
     // ... and the strand hair passes' (queries kHairQuery + 2 * pass + {0 begin, 1 end}: sim, shadow, draw, resolve), handed
     // to hair_ per timed frame for hair::Status.
     static constexpr uint32_t kHairMarks = vkhair::HairRenderer::kPassCount, kHairQuery = kRtQuery + 2 * kRtPassCount;
@@ -7327,6 +7328,7 @@ private:
                                                                        VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
                         ms[p] = float(double(ht[1] - ht[0]) * toMs);
                 }
+                hairMs_.push_back(std::to_array(ms));
                 hair_.setTimes(ms[vkhair::HairRenderer::kSim], ms[vkhair::HairRenderer::kShadow],
                                ms[vkhair::HairRenderer::kDraw] + ms[vkhair::HairRenderer::kResolve]);
             }
@@ -7405,6 +7407,15 @@ private:
             for (double x : v) mean += x / double(v.size());
             std::fprintf(stderr, "ou: RT pass GPU ms (last %zu frames): %s mean %.3f p95 %.3f max %.3f\n", v.size(), kRtPassNames[p], mean,
                          v[v.size() * 95 / 100], v.back());
+        }
+        if (!hairMs_.empty()) { // the last 500 frames with strand hair (VkHair passes; shadow = sun cascades + spot tiles)
+            const size_t n = std::min<size_t>(hairMs_.size(), 500);
+            std::array<double, vkhair::HairRenderer::kPassCount> m{};
+            for (size_t f = hairMs_.size() - n; f < hairMs_.size(); ++f)
+                for (size_t i = 0; i < m.size(); ++i) m[i] += hairMs_[f][i] / double(n);
+            std::fprintf(stderr, "ou: strand hair GPU ms per frame (last %zu): simulation %.3f, shadow %.3f, main draw %.3f, total %.3f\n", n,
+                         m[vkhair::HairRenderer::kSim], m[vkhair::HairRenderer::kShadow], m[vkhair::HairRenderer::kDraw],
+                         m[vkhair::HairRenderer::kSim] + m[vkhair::HairRenderer::kShadow] + m[vkhair::HairRenderer::kDraw] + m[vkhair::HairRenderer::kResolve]);
         }
         if (rtStatus_.active) {
             // Rays the screen pass and the probes sent last frame (upper bounds: a ray whose light cannot reach its

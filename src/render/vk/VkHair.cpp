@@ -54,6 +54,7 @@ using hair::gpu::HairSimUniforms;
 
 constexpr uint32_t kSimBindings = 18;          // hair_common.glsl set 0
 constexpr uint32_t kGroup = 64;                // hair compute workgroup (kHairGroupSize)
+constexpr uint32_t kShadowStrands = 4000;       // shadow LOD: about this many strands per group into each shadow tile
 constexpr float kMinStrandPixels = 1.0f;       // ribbons are at least this wide; thinner strands keep coverage by dither
 constexpr float kModeColor = 0, kModeShadow = 1, kModeLinear = 2, kModeMotion = 3; // hair_strands.glsl
 
@@ -81,12 +82,15 @@ struct Buffer {
 
 hair::Quality presetQuality(hair::Quality q) { return q == hair::Quality::Adaptive ? hair::Quality::High : q; }
 
-// A closed low-poly capsule (sphere when bone1 is unset and p0 = p1) per groom collider, bind space, each end skinned
-// rigidly to its bone: the SDF's collision mesh (docs/hair/SDF_COLLISIONS.md "Collision mesh in the game").
+// A closed low-poly capsule (sphere when bone1 is unset and p0 = p1) per groom collider every group collides with, bind
+// space, each end skinned rigidly to its bone: the SDF's collision mesh (docs/hair/SDF_COLLISIONS.md "Lara's collision
+// mesh in the game"). One SDF serves every group, so group-specific colliders (the back for the ponytail) stay capsules.
 void capsuleProxy(const hair::Groom& g, std::vector<HairCollVertex>& verts, std::vector<uint32_t>& idx) {
     constexpr int kSeg = 12, kRings = 4; // around the axis; latitude rings per hemisphere (pole excluded)
     constexpr float kPi = 3.14159265358979f;
+    const uint32_t all = g.groups.size() >= 32 ? ~0u : (1u << g.groups.size()) - 1u;
     for (const hair::Collider& c : g.colliders) {
+        if ((c.groupMask & all) != all) continue;
         const bool capsule = c.kind == hair::Collider::Kind::Capsule;
         const glm::vec3 a = c.p0, b = capsule ? c.p1 : c.p0;
         const uint32_t boneA = uint32_t(std::max(c.bone, 0)), boneB = capsule && c.bone1 >= 0 ? uint32_t(c.bone1) : boneA;
@@ -147,6 +151,7 @@ struct HairRenderer::Res {
         Buffer simUbo[kFrames], drawUbo[kFrames];
         VkDescriptorSet sim[kFrames]{}, draw[kFrames][2]{}; // draw[f][0]: previous = the other frame's render, [1]: own
         uint32_t drawStrands = 0;
+        uint32_t shadowStride = 1; // shadow LOD: every k-th strand (DrawUniforms counts.z)
     };
     VkDevice device = VK_NULL_HANDLE;
     const hair::Groom* groom = nullptr;
@@ -539,7 +544,8 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                 staticBuffer(*r, dev_.gpu, coll.data(), coll.size() * sizeof(HairCollVertex), &r->collRest);
                 staticBuffer(*r, dev_.gpu, collIdx.data(), collIdx.size() * sizeof(uint32_t), &r->collIdx);
                 r->collSkinned = makeBuffer(*r, dev_.gpu, coll.size() * 16, kSsbo, false);
-                const hair::RefSdf sdfShape;
+                hair::RefSdf sdfShape;
+                sdfShape.dims = glm::ivec3(32); // ~2-unit cells over the head / neck / chest proxy; 48³ cost 1.1 ms at medium [O]
                 r->sdf = makeBuffer(*r, dev_.gpu, size_t(sdfShape.dims.x) * sdfShape.dims.y * sdfShape.dims.z * 4, kSsbo, false);
                 r->sdfBounds = makeBuffer(*r, dev_.gpu, 32, kSsbo, false);
                 for (auto& rg : r->groups) { // pass sizes shared by every group's uniforms
@@ -636,11 +642,14 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             rg.drawStrands = std::clamp(uint32_t(std::lround(double(rg.strands) * std::clamp(frame_->lodScale, 0.0f, 1.0f))), 1u, rg.strands);
             DrawUniforms d;
             const hair::Material& m = rg.material;
-            d.colorRoot = glm::vec4(m.baseColorSrgb, m.rootDarken);
-            d.colorTip = glm::vec4(m.baseColorSrgb * (1.0f + m.tipLighten), m.wetDarken * (frame_->wetness ? in.wetness : 0.0f));
+            d.colorRoot = glm::vec4(m.baseColorSrgb, m.melanin);
+            d.colorTip = glm::vec4(m.redness, m.rootDarken, m.tipLighten, m.wetDarken);
             d.shape = glm::vec4(m.thicknessRoot, m.thicknessTip, frame_->thickness, m.roughnessR);
-            d.shade = glm::vec4(m.shift, 0, 0, 0);
-            d.counts = glm::ivec4(int(rg.pps), int(rg.drawStrands), 0, 0);
+            d.shade = glm::vec4(m.shift, frame_->wetness ? in.wetness : 0.0f, 0, 0);
+            // Shadow LOD: every k-th strand, k times as wide (same coverage), about 4k strands per group into each shadow
+            // tile. [O] high 1920x1080: shadow 2.44 ms with every strand.
+            rg.shadowStride = std::clamp(rg.drawStrands / kShadowStrands, 1u, 16u);
+            d.counts = glm::ivec4(int(rg.pps), int(rg.drawStrands), int(rg.shadowStride), 0);
             std::memcpy(rg.drawUbo[frameIndex].map, &d, sizeof d);
             status_.guides += rg.guides;
             status_.strands += rg.drawStrands;
@@ -741,7 +750,8 @@ bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat
         for (const auto& rg : res->groups) {
             const VkDescriptorSet set = rg.draw[f][motion && res->prevValid ? 0 : 1];
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, drawLayout_, 0, 1, &set, 0, nullptr);
-            vkCmdDraw(cmd, rg.drawStrands * (rg.pps - 1) * 6, 1, 0, 0);
+            const uint32_t strands = mode == kModeShadow || mode == kModeLinear ? (rg.drawStrands + rg.shadowStride - 1) / rg.shadowStride : rg.drawStrands;
+            vkCmdDraw(cmd, strands * (rg.pps - 1) * 6, 1, 0, 0);
         }
     }
     return true;

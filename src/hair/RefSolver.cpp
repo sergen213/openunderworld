@@ -412,6 +412,7 @@ bool RefSdf::collide(glm::vec3& x, glm::vec3& xp) const
                  hairTrilinear(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], f.x, f.y, f.z + hstep * dir.z));
     glm::vec3 n = hairSafeNormalize(dir * (nd - glm::vec3(dist)), glm::vec3(0.0f, 0.0f, 1.0f));
     hairContact(x, xp, n, margin - dist, friction);
+    xp += n * (margin - dist); // once per frame: a position fix, no velocity (hair_sdf.comp)
     return true;
 }
 } // namespace ou::hair

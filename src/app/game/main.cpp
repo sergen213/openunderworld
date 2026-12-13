@@ -4886,12 +4886,6 @@ int main(int argc, char** argv) {
         ++frame;
         if (opt.frames && frame >= opt.frames) {
             running = false;
-            if (std::vector<glm::vec4> hp; std::getenv("OU_HAIR_DUMP") && renderer->hairReadback(hp)) { // TEMP debug
-                glm::vec3 lo(1e30f), hi(-1e30f);
-                size_t bad = 0;
-                for (auto p : hp) { if (!std::isfinite(p.x)) { ++bad; continue; } lo = glm::min(lo, glm::vec3(p)); hi = glm::max(hi, glm::vec3(p)); }
-                std::fprintf(stderr, "HAIRDUMP n %zu bad %zu lo %.1f %.1f %.1f hi %.1f %.1f %.1f first %.1f %.1f %.1f\n", hp.size(), bad, lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, hp[0].x, hp[0].y, hp[0].z);
-            }
             const auto& fs = world->player().state(); // the simulated tick, not the interpolated frame: rate-independent
             std::fprintf(stderr, "ou-game: final tick %llu unit %s chapter %d checkpoint %d found %d/%d/%d state %s pos %.1f %.1f %.1f yaw %.1f clip %s sim %016llx fx %zu\n",
                          (unsigned long long)world->ticks(), world->currentUnit().data.name.c_str(), world->chapter,

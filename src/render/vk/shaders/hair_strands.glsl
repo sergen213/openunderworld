@@ -19,11 +19,11 @@ const float kHairModeMotion = 3.0;  // FSR motion vectors
 layout(std140, set = 0, binding = 3) uniform HairDrawBlock {
     mat4 current;    // unjittered view-projection of this frame (motion)
     mat4 previous;   // unjittered view-projection of the previous frame (motion)
-    vec4 colorRoot;  // rgb base colour, w rootDarken
-    vec4 colorTip;   // rgb base colour tint at the tip (tipLighten applied), w wetDarken * wetness
+    vec4 colorRoot;  // hair::Material: rgb baseColorSrgb, w melanin (< 0: colour mode)
+    vec4 colorTip;   // redness, rootDarken, tipLighten, wetDarken
     vec4 shape;      // thicknessRoot, thicknessTip (units), thickness setting, roughnessR
-    vec4 shade;      // cuticle shift (radians), -, -, -
-    ivec4 counts;    // pointsPerStrand, strands drawn, -, -
+    vec4 shade;      // cuticle shift (radians), wetness 0..1, -, -
+    ivec4 counts;    // pointsPerStrand, strands drawn, shadow LOD stride, -
 } hd;
 
 // 0..1 threshold of a fragment: interleaved gradient noise of the pixel, decorrelated per strand.

@@ -97,6 +97,9 @@ void main()
     vec3 n = hairSafeNormalize(dir * (nd - vec3(dist)), vec3(0.0, 0.0, 1.0));
     vec3 xp = vec3(prevPos[id]);
     hairContact(x, xp, n, margin - dist, u.shape2.x);
+    // The SDF runs once per frame (the capsules every substep): its push moves the history too, so it adds no velocity.
+    // As a PBD velocity (x only) it kicked the strands once per frame by depth / h: loops at 240 Hz.
+    xp += n * (margin - dist);
     pos[id] = vec4(x, rest[id].w);
     prevPos[id] = vec4(xp, rest[id].w);
 }

@@ -28,6 +28,9 @@ void main()
     uint segs = pps - 1u;
     uint quad = uint(gl_VertexIndex) / 6u, corner = uint(gl_VertexIndex) % 6u;
     uint strand = quad / segs;
+    bool shadow = pc.eye.w == 1.0 || pc.eye.w == 2.0; // modes 1 / 2: the shadow LOD draws every counts.z-th strand
+    uint stride = shadow ? uint(max(hd.counts.z, 1)) : 1u;
+    strand = min(strand * stride, uint(hd.counts.y) - 1u);
     uint i = quad % segs + kEnd[corner];
     uint v = strand * pps + i;
     vec3 p = renderPos[v].xyz;
@@ -45,7 +48,7 @@ void main()
     side = sl > 1e-12 ? side / sl : normalize(cross(t, abs(t.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
 
     // Half width in units, widened to half the minimum pixel width (the dither keeps the real coverage).
-    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s) * hd.shape.z;
+    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s) * hd.shape.z * float(stride); // k times as wide: same coverage
     vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
     float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
     float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;
