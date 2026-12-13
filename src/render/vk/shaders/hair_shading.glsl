@@ -57,6 +57,8 @@ struct HairShadingParams {
     vec3 aB;          //   backward (R + TRT + residual),
     vec3 rInf;        // reflectance of a semi-infinite hair volume (layer stack of aF / aB, kOuHairStrandOpacity)
     vec3 rWhite;      //   its white part: paths of R reflections and gaps only (the sheen; no fiber crossed)
+    float backlit;    // weight of the single-scattered TT lobe (1: an isolated fiber; ouHairStrandParams for a strand of a
+                      // dense groom, whose light from behind crossed the hair and head first)
 };
 
 // The engine's colours are display-encoded and its programs multiply them there (texture x (ambient + sun n.l), Lara's
@@ -177,7 +179,24 @@ HairShadingParams ouHairParamsFromMaterial(vec3 baseColorSrgb, float melanin, fl
     p.beta = vec3(bR, 0.5f * bR, 2.0f * bR);         // beta_TT = beta_R / 2, beta_TRT = 2 beta_R
     p.azimuthTT = (0.35f + 0.5f * max(roughnessR, 0.02f)) * (1.0f - 0.3f * wet);
     p.eta = kOuHairEta;
+    p.backlit = 1.0f;
     return ouHairFinishParams(p);
+}
+
+// A strand of a dense groom seen against the hair behind it: the single-fiber TT lobe (light from behind the strand,
+// through it toward the eye) is a narrow, strongly coloured beam (beta_TT = beta_R / 2, A_TT ~ 0.4 red): across a crown of
+// varied fibre directions it lit isolated gold streaks wherever a strand happened to align with the sun, on a head the
+// light from behind mostly reaches only through hair and skull (which the per-strand transmittance does not see: the
+// deep map counts hair toward the sun, not the skull or the hair behind the strand). The groom's strands keep a fraction
+// of it, spread over the TRT width: a soft rim glow on back-lit silhouettes instead of blotches (yacht deck crown, face
+// close-up in front sun: docs/hair/MARSCHNER_SHADING.md "Calibration"). The removed energy is not re-added: it is the
+// light the hair and head in front of the strand absorb.
+const float kOuHairStrandBacklit = 0.25f;
+HairShadingParams ouHairStrandParams(HairShadingParams p)
+{
+    p.backlit = kOuHairStrandBacklit;
+    p.beta.y = p.beta.z;
+    return p;
 }
 
 // Single scattering (R + TT + TRT + residual) of light from L seen from V, per unit lightRadiance, cosine included.
@@ -201,7 +220,7 @@ vec3 ouHairSingle(vec3 T, vec3 V, vec3 L, HairShadingParams p)
     float fR = ouHairFresnel(cosD * cosHalf, p.eta);
     float nTT = ouHairGauss(kOuHairPi - phi, p.azimuthTT);
     vec3 s = vec3(ouHairGauss(thH - p.alpha.x, p.beta.x) * fR * nR);
-    s += ouHairGauss(thH - p.alpha.y, p.beta.y) * nTT * a.tt;
+    s += ouHairGauss(thH - p.alpha.y, p.beta.y) * nTT * a.tt * p.backlit;
     s += ouHairGauss(thH - p.alpha.z, p.beta.z) * (nR * a.trt + a.res / (2.0f * kOuHairPi));
     return s * norm;
 }

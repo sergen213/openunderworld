@@ -17,6 +17,8 @@ layout(location = 0) out vec4 oColor;
 
 #include "hair_shading.glsl"
 
+const float kKeySheen = 0.9;
+
 void main()
 {
     // Opaque core (mode 0): the strands the per-strand dither draws, at least 1 px wide, cut where the tip coverage
@@ -42,8 +44,8 @@ void main()
     // depth dominated it (the volume went black in its gaps) and the original cards, drawn after the pre-pass, never got
     // it either. Display-encoded out like the scene.
     float rnd = fract(float(vStrand) * 0.61803398875);
-    HairShadingParams p = ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y, hd.colorTip.z,
-                                                   hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd);
+    HairShadingParams p = ouHairStrandParams(ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y,
+                                                                      hd.colorTip.z, hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd));
     float vis = ouShadow.sun.w > 0.5 ? ouShadowMapVisibility(vWorld) : 1.0;
     // HairRt: the strands in front toward the sun (deep opacity shadow; 1 without it, the strands then in the cascades).
     float self = ouShadow.sun.w > 0.5 ? ouHairDeepT(vWorld, 0.5) : 1.0;
@@ -55,7 +57,9 @@ void main()
         // gradient lit the yacht ponytail pink). Colour: the slot lights' sum, weakened when they cancel in the band
         // (lights all round); probes get no highlight, as in the game. Unshadowed. Added in display space, as the game
         // adds its highlight: added linearly it lifted the dark blue channel most and greyed the hair (yacht deck).
-        // x1.5: the cards' pow(R.V, 1) highlight is broader than the cuticle lobe (fitted to the cutscene / yacht crops).
+        // kKeySheen: the cards' pow(R.V, 1) highlight is broader than the cuticle lobe but masked to ~15 % of the card by
+        // the strand texture; fitted to the yacht deck (where the slot light dominates: 0.07 -> 0.11 Y with x1.5) and
+        // the cutscene / bedroom crops (MARSCHNER_SHADING.md "Calibration").
         vec3 l1 = 0.3 * hd.light[3].xyz + 0.6 * hd.light[5].xyz + 0.1 * hd.light[7].xyz;
         float sum = dot(hd.light[1].rgb, vec3(0.3, 0.6, 0.1));
         if (dot(l1, l1) > 1e-8 && sum > 1e-4) {
@@ -71,5 +75,5 @@ void main()
     }
     vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), 3.14159265 * ouHairDisplayToLinear(sunE), p, self) +
                ouHairAmbient(T, V, ouHairDisplayToLinear(ambE), p, 1.0);
-    oColor = vec4(ouHairLinearToDisplay(lin) + 1.5 * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), alpha);
+    oColor = vec4(ouHairLinearToDisplay(lin) + kKeySheen * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), alpha);
 }

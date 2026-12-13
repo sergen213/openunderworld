@@ -60,8 +60,10 @@ void main()
     float sl = length(side);
     side = sl > 1e-12 ? side / sl : normalize(cross(t, abs(t.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
 
-    // Half width in units, widened to half the minimum pixel width (the dither keeps the real coverage).
-    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s) * hd.shape.z * lodWidth; // HairPerf: LOD width (same coverage)
+    // Half width in units, widened to half the minimum pixel width (the dither keeps the real coverage). A fibre keeps its
+    // width and thins toward the tip (s^2: the same mean width as a linear taper from a thinner root, so finer roots at
+    // the hairline and parting and more coverage over the crown where the scalp strands' outer halves lie).
+    float hw = 0.5 * mix(hd.shape.x, hd.shape.y, s * s) * hd.shape.z * lodWidth; // HairPerf: LOD width (same coverage)
     vec4 cs = pc.viewProj * vec4(p + side * hw, 1.0);
     float px = length((cs.xy / cs.w - ndc) * 0.5 * pc.viewport.xy);
     float grow = c.w > 0.0 && cs.w > 0.0 && px > 1e-6 ? max(1.0, 0.5 * pc.viewport.z / px) : 1.0;

@@ -186,6 +186,35 @@ After merging the deep shadows, RT and LOD work (agent/Hair up to e310a093) with
 tolerance. The merge a9d13e2a without this pass's changes gives the yacht 1.29 / 5.6 already (captures `mb_*`), so
 the yacht shift came with the merged work, not with the soft pass or the groom; it needs recalibrating there.
 
+Close-up pass (2026-12-13, `hair-research/HairLook3`, captures `base_*` before / `fin3_*` after, `metrics.py`). Each
+change measured on its own (lobe ablations by recompiling the strand shader with one term zeroed):
+
+- **Gold blotches on the crown in front sun were the TT lobe.** A single fibre's transmission is a narrow (β_TT = β_R/2,
+  ~5°), strongly coloured beam (A_TT ≈ (0.40, 0.25, 0.14)); across a crown of varied fibre directions it lit isolated
+  gold streaks wherever a strand lined up with the sun, although light from behind a strand of a dense groom has crossed
+  hair and skull first (the deep map only counts hair toward the sun). `ouHairStrandParams` (used by the strand pass;
+  the physics tests keep the isolated fibre): TT × `kOuHairStrandBacklit` 0.25, spread over the TRT width. Face crown:
+  Y 1.94 → 1.17 of the cards, ΔE 14.2 → 3.6, chroma of the brightest 5 % 44 → 24 (cards 23).
+- **Yacht deck +31 % was the slot lights' key highlight**, not the sun: without it the crop is (84, 71, 47), Y 0.070
+  against the cards' 0.084; with ×1.5 0.110. `kKeySheen` 0.9 (bedroom and cutscene lose 1–4 %).
+- **R roughness 0.45** (β 13°, was 0.34–0.36) for scalp, ponytail and locks: a softer, wider, desaturated band instead
+  of narrow blonde streaks (face crown Y 1.28 → 1.13, ΔE 4.1 → 2.5).
+
+| scene | original | strands before | strands after | Y after / orig | ΔE76 after |
+|---|---|---|---|---|---|
+| l3_main_bedroom close (lights only) | (21.6, 16.1, 11.0) | (23.5, 17.8, 13.0) | (22.9, 17.3, 12.7) | 1.09 | 0.5 |
+| l2 yacht deck (sun + sky probe) | (85.1, 74.3, 50.7) | (100.7, 87.7, 64.1) | (93.6, 80.9, 57.0) | 1.08 | 3.1 |
+| 030_med_yacht f251 (rig lights) | (73.7, 62.0, 49.0) | (70.2, 59.7, 48.5) | (66.3, 56.2, 45.5) | 0.86 | 3.1 |
+| yacht deck face close-up, crown (front sun) | | Y 1.63, ΔE 10.3 | | 1.13 (FSR 1.11) | 2.5 (FSR 2.4) |
+
+The cutscene crown is 2 % under the ±12 % band: the denser groom (LARA_GROOM.md "follow-strand offsets": the bands
+now fill the layer under each guide, which removed the black gaps in sun) shows more inner strands there, which the
+cutscene's lights reach less (the old groom with the new shading: 0.92; follow radius 1.0 instead of 1.4: 0.88).
+
+Width profile (hair_strands.vert): `mix(thicknessRoot, thicknessTip, s²)` instead of linear in s, with the scalp and
+ponytail roots at 0.10 (was 0.12): the same mean width, finer at the hairline and parting, thicker over the crown where
+the scalp strands' outer halves lie. The traced tubes (hair_rt_build.comp) still taper linearly.
+
 Sub-pixel stability (hair_strands.glsl `hairDither`): strands thinner than a pixel are widened to one pixel and drawn
 with probability = their real coverage, decided once per strand (formerly per pixel, which sparkled). Yacht deck, Lara
 idle, 30 consecutive frames, crop inside crown + ponytail (`hair-research/HairLook/flickm.py`): frame-to-frame change
