@@ -298,3 +298,71 @@ For a signed-distance collider (TressFX SDF) the same region as a mesh: the skin
 - [U] What render model 2367 (113 bones) is.
 - [U] On-screen hair colour under the original lighting has not been compared with a tru.exe capture.
 - [U] The parting is read from previews, not measured.
+
+## Generated groom
+
+Lara's strand groom is **generated at runtime** from the outfit's own hair mesh plus authored parameters
+(`assets/hair/lara_groom.json`, our own data); no game geometry or anything derived from it is in the repository.
+Code: `src/hair/LaraGroom.{hpp,cpp}`; format and tools: `ASSET_PIPELINE.md`; binding: `SKELETAL_BINDING.md`.
+
+### Inputs read from the game
+
+`hair::loadLaraHairSource(bigfile, outfit)` reads `pc-w\<outfit>.drm` with `formats::loadDrmScene`, takes the skeleton
+with the chain bones (153 bones) and sorts that skeleton's skinned submeshes: hair materials are those touching a
+chain bone (113..152); among them alpha-blended = **cards**, two-sided opaque = **cap**, one-sided opaque = **tie**;
+opaque submeshes mostly skinned to 16..51 = **head** (previews only). It also decodes the cards' texture (306: colour,
+coverage alpha, V = 0 at the root) [O "Materials"].
+
+### How each group is built
+
+| group | built from | result (every outfit) |
+|---|---|---|
+| scalp, swept back | 2048 roots Poisson-disc sampled on the outer cap layer (0.6 under its surface), minus the tie disc; grown over the cap along the **card direction field** (the 3D gradient of texture V on each visible card triangle = the authored strand direction) and a parting push (x ≈ +4, LARA_GROOM "Scalp"), steered into the tie ring from 30 % to 80 % of the way; height between the cap and the alpha-tested card surface (the original volume, ≤ 7 units); each strand ends inside the band | 16 points, lengths 6–85 |
+| scalp, hanging | 384 seeds on visible card area hanging off the cap (fringe over the forehead, hair over the ears), traced up the field to a root on the scalp and down it until the cards end (no card within 2 units) | the fringe sweep from the parting across her right temple, side strands to the jaw |
+| ponytail | 1024 roots on a Vogel disc (r 7) inside the tie; centre line = the outfit's chain 116..122; cross-section per 5-unit slab = 85th percentile of the visible ponytail card vertices around it, smoothed, tapering after its thickest point; most strands end at the visible end (y ≈ 150), a thinning few at the card tips (y 168.9); slight twist and wave | 32 points, 99–117 units (31–37 cm) to the visible end, 19 × 16 cross-section |
+| front locks | six locks on the original chains (123/131/128/129/125, 124/…, 133/…, 138/…, 139/…, 148/…), rooted on the scalp 4 units up from each chain root; width / depth from the cards weighted to each lock (≤ 2.5 / 1.2), clumping to the tip | 8 points, 16 guides per lock, 27–38 units |
+| fly-aways | 256 short strands (5–16 units) along the hairline (boundary edges of the outer cap), lifted, curled; Cinematic only (`minQuality` 5) | 8 points |
+
+Then per group: follow-strand offsets (radius 1.5 scalp, 0.9 ponytail, 0.6 locks, 0.4 fly-aways), deterministic LOD
+shuffle, every root bound to bone 17 with one influence. Colliders come from the outfit's bone pivots (table below), so
+each outfit's groom fits its own skeleton.
+
+| collider | bones | radius | groups |
+|---|---|---|---|
+| cranium sphere | 17 + (0.2, −2.76, 33.59) → (0.2, 5.2, 481.7) | 24 | all |
+| face sphere | 17 + (0, −27.86, 18.09) → (0, −19.9, 466.2) | 15 | all |
+| neck capsule | 16 → 17 | 14 | all |
+| chest capsule | 104 → 102 | 34 | all |
+| shoulder capsule | 53 → 78 | 23 | ponytail, front locks |
+| upper-arm capsules | 78 → 79, 53 → 54 | 12 | ponytail |
+| back / pack spheres | 15 + (0, 25.6, 34.5), 15 + (0, 31.1, 56.8) | 33, 27 | ponytail |
+| lower-back capsule | 14 → 15 | 28 | ponytail |
+
+### Strand counts (generated, every outfit)
+
+| preset | quality | guides kept | follow / guide | guides | rendered strands | vertices |
+|---|---|---|---|---|---|---|
+| low | 1 | 15 % | 15 | 534 | 8 424 | 173 248 |
+| medium | 2 | 25 % | 23 | 888 | 20 928 | 431 616 |
+| high | 3 | 40 % | 31 | 1 422 | 44 568 | 920 512 |
+| ultra | 4 | 75 % | 31 | 2 664 | 83 520 | 1 724 928 |
+| cinematic | 5 | 100 % | 31 (+ fly-aways) | 3 808 | 112 384 | 2 308 096 |
+
+(front locks keep at most 7 follow strands, fly-aways 3; spec §27 targets 5–10 k / 15–25 k / 30–50 k / 60–100 k /
+100–150 k.) Groups are separate TressFX assets with their own simulation, material and collision masks: the scalp is
+stiff (global 0.55 over 90 % of the strand) so the tied look holds, the ponytail is loose (global 0.02, local 0.55) with
+higher buoyancy under water.
+
+### Silhouette check
+
+`ou-hair-groom preview <game> <outfit> - <dir>` renders the original (head, cap, tie, alpha-tested cards) and the
+groom (head, cap and tie kept as in game, High preset with follow strands) with the same framing, side by side
+(`compare_{front,side,back,top}.png`). Checked for lara, lara_casual and lara_wetsuit_warm [O, 2026-12-12]: dome,
+hairline, nape, the tied-back crown, the right-side fringe sweep, side strands over the ears, ponytail length and taper
+match; the generated hanging side strands are somewhat fuller than the original's few cards, and the front locks read
+as thin wisps. Timing: ~0.3 s per outfit in a Release build (DRM read included), ~4 s in Debug.
+
+### Open points
+
+- [U] The original colour under game lighting has not been compared in-engine (needs the Vulkan strand renderer).
+- [I] The ponytail rest shape is the bind pose (straight back); the simulation hangs it (low global stiffness).
