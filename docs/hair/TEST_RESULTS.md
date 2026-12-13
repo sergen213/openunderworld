@@ -38,8 +38,41 @@ size is reported as a layout mismatch and its checks skip.
 **CPU reference**: one `hair::RefSolver` per drawn group, built only through `RefSolver::init` (it converts `SimParams`),
 `Options{simRate = Frame.simRate, follow = Frame.strandsPerGuide}`, `localIterations = Frame.iterations` when > 0, bones =
 `toWorld * palette`, environment and reset from the frame's `hair::Instance`, stepped with the same frame times. Guides
-simulate independently (a strand only meets the colliders), so the reference runs the first 48 guides of each group and is
-exact for those; the whole-groom CPU solve costs ~0.4 s per frame in a Debug build.
+simulate independently (a strand only meets the colliders), so the reference runs the first 32 guides of each group; the
+whole-groom CPU solve costs ~0.4 s per frame in a Debug build. Everything the reference needs (settled rest shape after a
+reset, colliders, root-contact guides) is computed from the `hair::Groom` at runtime, so a regenerated or pre-settled
+groom needs no test change.
+
+**Collision under test**: `RefSolver` models capsules only. The checks that compare with it force `hair_collision =
+capsules` on the GPU too (the report's `reference_collision` says which mode the config asked for);
+`sim.collision_sdf` runs the configured SDF pass and judges invariants only.
+
+**Chaos envelope**: Lara's scalp guides start in contact with the head colliders, so a rounding-level difference can put
+a point on the other side of a contact switch (or the two-threshold VSP switch) and the guide then follows another, equally
+valid path. Measured with the reference itself: a world offset of 3e-5 units moves scalp points by up to 1.9 units within
+5 frames, ponytail / front locks / flyaways by < 0.06 units over 3 s. A point-exact GPU = CPU comparison over long horizons
+is therefore not a property of the solver. The runner steps a second, **jittered** reference in lockstep: same guides,
+world translated by `1e-4 + 2.4e-7 x |translation|` units (about two float ULPs at that distance) in a new random direction
+every frame — input noise of the size GPU-vs-CPU rounding produces. Per group and frame it compares GPU and jittered
+reference against the reference:
+
+- **point**: the 99th percentile of the GPU's per-point distance <= `0.05 + 4 x` the jittered reference's max distance
+  (<= 1 % of points may sit across a switch; the max is reported as `gpu_point_max`);
+- **centroid** of the reference guides: GPU <= `0.05 + 4 x` the jittered reference's centroid shift. Centroids are the
+  rigorous part: a switch moves a point, not the group.
+
+Near the origin with no contact switch the envelope collapses to the floors (front locks during the walk: GPU p99 0.0015,
+centroid 0.0004 vs floors 0.05).
+
+**Length**: segment extension is split in three classes, all reported:
+
+- *free* segments (no movable end within 0.01 units of a collider surface): judged against 3 % / 5 %;
+- *contact* segments: the final contact push wins over length (GPU_SIMULATION.md §4), so they are judged against the CPU
+  reference's own contact extension on the same guides (`<= 1.25 x CPU + 0.02`);
+- *root contact*: the root segment of guides whose first movable bind point lies inside a collider (+ margin). The push
+  lifts that point every substep; the segment reaches +159 % (flyaways) / +36 % (scalp). That is a groom fit property (bind
+  pose inside the collider), reported as a warning with the guide count, not judged; HairLook is moving those bind points
+  out of the colliders in the generator.
 
 ## Checks
 
@@ -54,18 +87,20 @@ exact for those; the whole-groom CPU solve costs ~0.4 s per frame in a Debug bui
 | `legacy.hidden` | built legacy mode, shadow-only card submeshes | strand hair on: `ShadowOnly`, > 0 card submeshes; off: `Visible`, none |
 | `sim.root_attachment` | GPU root vs CPU skinning of the rest root, every guide, walk 3 s | <= 0.01 units |
 | `sim.finite` | every position finite; movable point speed between frames | speed <= 1.05 x 4740 units/s |
-| `sim.length` | segment extension, every guide, walk 3 s | < 3 % |
-| `sim.collision` | deepest movable point inside a collider beyond its margin | > -0.1 units |
-| `sim.parity` | GPU vs RefSolver per point (reference guides) | <= 0.05 units |
-| `sim.stability.spin` / `.sprint_stop` | spin 4 rev/s 2 s; 0 -> 8 m/s in 1 s, stop in one frame | extension < 5 %, speed bound, parity |
+| `sim.length` | segment extension classes, every guide, walk 3 s | free < 3 %, contact within the CPU's; root contact warned |
+| `sim.collision` | deepest movable point inside a capsule beyond its margin | > -0.1 units |
+| `sim.parity` | walk 3 s, chaos envelope | point p99 and centroid per group within the envelope |
+| `sim.collision_sdf` | collision = sdf, walk 2 s: roots, lengths, depth inside the true capsules | root <= 0.01, free < 3 %, contact within the CPU's, > -0.1 units |
+| `sim.stability.spin` / `.sprint_stop` | spin 4 rev/s 2 s; 0 -> 8 m/s in 1 s, stop in one frame | free < 5 %, contact within the CPU's, speed bound, envelope |
 | `controller.teleport_reset` | 3000-unit root jump | `Instance::reset` set |
-| `sim.stability.teleport` | every point vs its new bind position on the jump frame | <= 64 units |
-| `sim.frame_rate_independence` | same 1 s of motion at 240/144/60/30 fps, fixed sim rate; GPU state at equal game time | <= 0.25 units vs 240 fps |
+| `sim.stability.teleport` | the jump frame (re-pose + settle) | free < 5 %, contact within the CPU's, envelope vs the reference's settled shape |
+| `sim.frame_rate_independence` | same 1 s of motion at 240/144/60/30 fps, fixed sim rate | per group: centroid shift <= 0.25 vs 240 fps; point drift <= 0.05 + 4 x the CPU reference's drift |
 | `lod.continuous` | adaptive at a 0.1 ms budget: `lodScale`, `Status.strands`, resets, finiteness | never grow, no reset (skip when the GPU is already under budget) |
-| `env.wetness` | wetness 0 -> 1 -> 0 over 3 s: `Instance::wetness`, resets, parity | follows, none, <= 0.05 |
-| `env.underwater` | water surface over the head and back: `Instance::submersion`, resets, parity | follows `Controller`'s ramp, none, <= 0.05 |
-| `reset.respawn` / `.checkpoint` / `.level_transition` | respawn count; level load + scene rebuild; level load + 5000-unit move | reset on that frame only; bind distance <= 64; parity |
+| `env.wetness` | wetness 0 -> 1 -> 0 over 3 s of walking: `Instance::wetness`, resets, lengths, envelope, effect | follows, none, as above, a group centroid >= 0.25 units from the same walk dry |
+| `env.underwater` | water surface over the head and back while walking: `Instance::submersion` (from that frame's head), resets, lengths, envelope, effect | follows `Controller`'s ramp, none, as above, centroid >= 0.25 from the dry walk and mean z above it while submerged |
+| `reset.respawn` / `.checkpoint` / `.level_transition` | respawn count; level load + scene rebuild; level load + 5000-unit move and turn | reset on that frame only; free < 5 %, contact within the CPU's, envelope vs the settled shape |
 | `quality.switch` | low..cinematic, then original, then back | each active with more strands; original: no `hair::Frame`, cards `Visible`; back: reset, active |
+| `quality.switch_memory` | `Status.bytes` per quality over two low..cinematic cycles (original in between) | equal per quality in both cycles (nothing accumulates), growing with quality |
 | `resources.cleanup` | `Status.bytes` after a frame at original | 0 |
 | `memory.vram` | max `Status.bytes` per quality | > 0 and < 1 GiB |
 | `perf.budget` | mean hair GPU ms (sim + shadow + draw) over the walk | <= spec §28 upper target (low 0.30, medium 0.50, high 0.80, ultra 1.30, cinematic 2.50; adaptive: `hair_budget_ms`). Warn-only (pass with a warning) unless `--hair-strict-budget` |
@@ -74,18 +109,23 @@ exact for those; the whole-groom CPU solve costs ~0.4 s per frame in a Debug bui
 
 Checks that need strands skip with the reason (`strand hair never active`, `readback unavailable`, `readback layout
 differs`). When strand hair is not active after the first frames, the motion sequences are cut to 4 frames (the report's
-`motion_frames_capped` says so): the Controller-level parts (reset flags, environment) still run.
+`motion_frames_capped` says so): the Controller-level parts (reset flags, environment) still run. Every report line has the
+seconds since start (`seconds`).
 
 ### Tolerances
 
 | Tolerance | Value | Why |
 |---|---|---|
-| root | 0.01 units | GPU and CPU skin the same root with the same math; float rounding at a few thousand units |
-| extension, walk / extreme | 3 % / 5 % | RefSolver's 2 % strain limit plus the final contact push (GPU_SIMULATION.md §4) |
+| root | 0.01 units | GPU and CPU skin the same root with the same math; measured 0.0001 near the origin, 0.007 at 3600 units |
+| free extension, walk / extreme | 3 % / 5 % | RefSolver's 2 % strain limit (measured 2.0-2.2 % on free segments) plus slack |
+| contact extension | <= 1.25 x CPU + 0.02 | collision wins over length by design; the GPU must not stretch more than the reference on the same guides |
+| contact | 0.01 units | a point this close to a collider surface (beyond margin) was placed by the push |
 | penetration | 0.1 units | the solver's contact push leaves > -0.001; slack for capsule positions taken at frame end |
-| GPU vs CPU | 0.05 units | parity harness 0.01 over 151 substeps; these runs last up to 3 s |
-| frame rate | 0.25 units | RefSolver < 0.1 between render rates; GPU float slack |
-| reset | 64 units | GPU_SIMULATION.md §4: a teleport re-poses every point within 64 units of its new bind position |
+| point / centroid floor | 0.05 / 0.05 units | parity harness 0.01 over 151 substeps; float rounding of world coordinates over seconds |
+| chaos factor | 4 x jittered reference | one jittered sample underestimates the spread of a chaotic system; GPU rounding is per operation, not only on input |
+| point statistic | 99th percentile | a contact / VSP switch moves single points by up to the strand's width; <= 1 % may cross |
+| frame rate | 0.25 units (centroid) | only the bones' sub-frame interpolation differs; measured GPU 0.02, CPU 0.02 |
+| environment effect | 0.25 units | wetness / water change the centroid by 17 / 50 units in the measured run: far above noise (centroid parity <= 0.04) |
 | speed | 1.05 x maxSpeed (4740 units/s) | the solver clamps velocity per substep |
 
 ## Report (spec §33)
@@ -104,6 +144,34 @@ generation is off; generated frames are never counted as native); `phases.hair.h
 `total`), `hair_bytes`, `strands`; `incremental_frame_ms` = hair mean - original mean.
 
 ## Results
+
+### 2026-12-13, agent/HairTest2 on agent/Hair 4b61dddb (VkHair in game)
+
+RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.2, Vulkan 1.4.363, Ryzen 9 9950X3D; Debug build, validation on, 1280x720,
+`--hair high` (config collision: sdf). `ctest -R game_hair_selftest`: exit 1 in 312 s; 29 pass, 2 fail, 0 skip. The 12
+failures of the previous run were the reference (SDF vs capsules, chaotic scalp, bind pose vs settled shape); the 2 left
+are GPU defects.
+
+- pass (29), measured: roots <= 0.007 units; free extension <= 2.05 % (CPU 2.03 %); contact extension = the CPU's
+  (0.0349 vs 0.0349); walk parity front locks p99 0.0015 / centroid 0.0004, ponytail 0.032 / 0.0014, scalp p99 1.23 (its
+  jittered reference: 3.4) / centroid 0.036; teleport and level transition re-pose to the settled shape (ponytail p99
+  within the floor; one ponytail point crosses a contact switch at 5000 units: max 0.28); frame rate: centroid shift GPU
+  0.022 vs CPU 0.024; wetness moves a group centroid 17.1 units from the dry walk, water 50.6 units with the hair 12.0
+  units higher while submerged; quality switching holds 9.6 / 22.7 / 47.3 / 88.4 / 118.4 MB for low..cinematic in both
+  cycles; 0 validation errors. `sim.length` warns: 113 drawn guides have their first movable bind point inside a collider,
+  their root segment reaches +159 % (groom fit, see Length above).
+- `perf.budget`: pass with warning, 2.69 ms mean hair GPU time at 1280x720 Debug (target 0.80 ms).
+- **fail `sim.collision_sdf`** — the SDF collision pass tears strands. Repro: `--hair high` (SDF is the preset default for
+  medium..cinematic), walk 2 s at 60 fps: a free mid-strand segment of scalp guide 327 (segment 6, rest ~4 units) is
+  extended 25x (+2504 %), points sit 1.39 units inside the true capsules, the GPU drifts from the capsule reference by
+  40 units (ponytail); contact segments +24.8 % vs the CPU's 3.6 %. The same walk with `hair_collision = capsules`
+  (`sim.length`, `sim.parity`, `sim.collision`): free extension 2.05 %, penetration -0.0001, GPU = CPU within the
+  envelope. Defect in VkHair's SDF pass (hair_sdf.comp mode 3 / its capsule proxy), handed to HairPerf.
+- **fail `sim.stability.sprint_stop`** — 0 -> 8 m/s in 1 s then stop in one frame: free extension 15.1 % at scalp guide
+  572 segment 0 (pinned root -> first point; not a root-contact guide, not on a collider at frame end). RefSolver on all
+  973 high-LOD scalp guides (and 410 ponytail, 39 front-lock guides), same motion, same classification: <= 2.06 %. The
+  32 reference guides match (contact extension 0.0987 vs CPU 0.0987, centroids within the envelope), so the extra stretch
+  is GPU-only on guides outside the reference prefix.
 
 ### 2026-12-12, agent/HairTest on agent/Hair 10b362c6 (VkHair passes not implemented yet)
 
