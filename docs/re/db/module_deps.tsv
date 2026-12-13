@@ -104,7 +104,7 @@ KERNEL32.DLL	HeapSize	1	lib:crt:1	00817181
 KERNEL32.DLL	InitializeCriticalSection	5	?:2;lib:crt:1;lib:fmod:1;re:1	0042fa00;004a2680;004a2710;007ce9ee;00827015
 KERNEL32.DLL	InterlockedDecrement	4	lib:crt:4	0081b687;0082257a;00822871;00822bef
 KERNEL32.DLL	InterlockedExchange	3	lib:fmod:3	007f1651;007f170e;007f1736
-KERNEL32.DLL	InterlockedExchangeAdd	4	?:2;formats:2	00548e30;00548ea0;0054bab0;0054d810
+KERNEL32.DLL	InterlockedExchangeAdd	4	?:2;formats:1;fx:1	00548e30;00548ea0;0054bab0;0054d810
 KERNEL32.DLL	InterlockedIncrement	4	lib:crt:4	0081b539;0082257a;00822871;00822b69
 KERNEL32.DLL	IsDebuggerPresent	2	lib:crt:2	0081d644;0081e2e7
 KERNEL32.DLL	IsValidCodePage	1	lib:crt:1	00822698
@@ -173,7 +173,7 @@ OLEAUT32.DLL	Ordinal_6	1	?:1	00481db0
 SHELL32.DLL	ShellExecuteW	1	?:1	00478890
 USER32.DLL	BeginPaint	1	re:1	00478bc0
 USER32.DLL	CharLowerBuffA	1	lib:fmod:1	0080e497
-USER32.DLL	CheckDlgButton	2	?:2	0051ebf0;0051f1c0
+USER32.DLL	CheckDlgButton	2	?:1;fx:1	0051ebf0;0051f1c0
 USER32.DLL	ClientToScreen	1	?:1	005077e0
 USER32.DLL	ClipCursor	5	re:3;?:2	00478550;00478bc0;004790a0;0047ac30;0047b4c0
 USER32.DLL	CreateWindowExW	1	re:1	004790a0
@@ -181,17 +181,17 @@ USER32.DLL	DefWindowProcW	1	re:1	00478bc0
 USER32.DLL	DestroyWindow	2	?:1;re:1	00478a10;00479c80
 USER32.DLL	DialogBoxParamW	2	?:1;re:1	0047b4c0;0051fbb0
 USER32.DLL	DispatchMessageW	1	re:1	0047ac30
-USER32.DLL	EnableWindow	3	?:3	0051d460;0051ebf0;0051f1c0
+USER32.DLL	EnableWindow	3	?:2;fx:1	0051d460;0051ebf0;0051f1c0
 USER32.DLL	EndDialog	0		
 USER32.DLL	EndPaint	1	re:1	00478bc0
-USER32.DLL	EnumDisplaySettingsW	1	?:1	0051ebf0
+USER32.DLL	EnumDisplaySettingsW	1	fx:1	0051ebf0
 USER32.DLL	EnumWindows	1	re:1	00479c80
 USER32.DLL	FillRect	1	re:1	00478bc0
 USER32.DLL	GetClassNameW	0		
 USER32.DLL	GetClientRect	2	?:1;re:1	00478bc0;005077e0
 USER32.DLL	GetCursorPos	1	re:1	0047ac30
 USER32.DLL	GetDesktopWindow	3	?:1;lib:fmod:1;re:1	005077e0;0051fbb0;007ff787
-USER32.DLL	GetDlgItem	3	?:3	0051d460;0051ebf0;0051f1c0
+USER32.DLL	GetDlgItem	3	?:2;fx:1	0051d460;0051ebf0;0051f1c0
 USER32.DLL	GetMessageW	1	re:1	0047ac30
 USER32.DLL	GetMonitorInfoW	1	?:1	00521f80
 USER32.DLL	GetSystemMetrics	2	?:1;re:1	00478890;00479c80
@@ -210,7 +210,7 @@ USER32.DLL	PeekMessageW	1	re:1	0047ac30
 USER32.DLL	PostQuitMessage	2	re:2	00478bc0;0047ac30
 USER32.DLL	RegisterClassW	1	re:1	004790a0
 USER32.DLL	SendDlgItemMessageA	3	?:3	0051d340;0051e030;0051f1c0
-USER32.DLL	SendDlgItemMessageW	6	?:6	0051d380;0051d660;0051e030;0051eab0;0051ebf0;0051f1c0
+USER32.DLL	SendDlgItemMessageW	6	?:5;fx:1	0051d380;0051d660;0051e030;0051eab0;0051ebf0;0051f1c0
 USER32.DLL	SendMessageA	0		
 USER32.DLL	SendMessageW	2	?:2	0051d6e0;0051d7b0
 USER32.DLL	SetCursor	2	?:2	0047b4c0;00521c30

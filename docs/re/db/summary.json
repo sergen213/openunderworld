@@ -23,20 +23,20 @@
   ]
  },
  "status": {
-  "Library": 2501,
-  "Named-only": 1120,
-  "Reimplemented-cited": 1955,
-  "Unknown": 13192
+  "Library": 2499,
+  "Named-only": 1104,
+  "Reimplemented-cited": 2051,
+  "Unknown": 13114
  },
  "status_bytes": {
-  "Library": 536971,
-  "Named-only": 308302,
-  "Reimplemented-cited": 876624,
-  "Unknown": 2283686
+  "Library": 536519,
+  "Named-only": 296953,
+  "Reimplemented-cited": 922129,
+  "Unknown": 2249982
  },
- "nonlib_bytes": 3468612,
- "cited_bytes": 876624,
- "cited_pct_of_nonlib_bytes": 25.27,
+ "nonlib_bytes": 3469064,
+ "cited_bytes": 922129,
+ "cited_pct_of_nonlib_bytes": 26.58,
  "library_families": {
   "bfx": 513,
   "crt": 579,
@@ -62,24 +62,28 @@
  },
  "by_subsystem": {
   "game": {
-   "functions": 1218,
-   "bytes": 570120
+   "functions": 1238,
+   "bytes": 577553
   },
   "fx": {
-   "functions": 104,
-   "bytes": 80884
+   "functions": 119,
+   "bytes": 88376
   },
   "formats": {
-   "functions": 127,
-   "bytes": 58742
+   "functions": 134,
+   "bytes": 62141
   },
   "script": {
-   "functions": 270,
-   "bytes": 49404
+   "functions": 266,
+   "bytes": 48373
   },
   "render": {
-   "functions": 47,
-   "bytes": 29267
+   "functions": 67,
+   "bytes": 37892
+  },
+  "cine": {
+   "functions": 51,
+   "bytes": 31695
   },
   "physics": {
    "functions": 25,
@@ -89,29 +93,25 @@
    "functions": 55,
    "bytes": 16774
   },
-  "cine": {
-   "functions": 16,
-   "bytes": 12751
-  },
-  "anim": {
-   "functions": 16,
-   "bytes": 11336
-  },
   "collision": {
    "functions": 24,
    "bytes": 10658
   },
+  "anim": {
+   "functions": 15,
+   "bytes": 9538
+  },
   "re": {
-   "functions": 25,
-   "bytes": 7379
+   "functions": 26,
+   "bytes": 9094
   },
   "ui": {
    "functions": 10,
    "bytes": 6229
   },
   "scene": {
-   "functions": 5,
-   "bytes": 2476
+   "functions": 8,
+   "bytes": 3202
   },
   "locale": {
    "functions": 8,
@@ -134,49 +134,52 @@
    "bytes": 28
   }
  },
- "citations": 13489,
- "citing_files": 313,
+ "citations": 14299,
+ "citing_files": 326,
  "citation_kinds": {
-  "data": 39,
-  "data_symbol": 892,
-  "func_entry": 12018,
-  "func_interior": 467,
+  "data": 73,
+  "data_symbol": 925,
+  "func_entry": 12667,
+  "func_interior": 559,
+  "string": 2,
   "vftable": 73
  },
  "distinct_addresses_by_kind": {
-  "data": 31,
+  "data": 51,
   "data_symbol": 333,
-  "func_entry": 3056,
-  "func_interior": 302,
+  "func_entry": 3132,
+  "func_interior": 343,
+  "string": 1,
   "vftable": 63
  },
  "citations_by_subsystem": {
-  "docs/re": 3430,
-  "game": 3152,
-  "docs/formats": 1708,
-  "docs/gameplay": 1301,
-  "docs/audit": 675,
-  "script": 520,
-  "tests": 389,
-  "fx": 304,
-  "formats": 229,
+  "docs/re": 3433,
+  "game": 3166,
+  "docs/formats": 2021,
+  "docs/gameplay": 1303,
+  "docs/audit": 695,
+  "script": 524,
+  "tests": 448,
+  "fx": 389,
+  "formats": 242,
+  "tools/wine-ref": 219,
   "docs/roadmap": 214,
-  "tools/wine-ref": 206,
+  "app/game": 188,
+  "render": 170,
+  "cine": 141,
   "audio": 128,
   "physics": 126,
   "docs/research": 125,
-  "app/game": 121,
-  "render": 117,
+  "docs/rendering": 110,
   "docs/reference_comparison": 110,
-  "docs/rendering": 93,
-  "tests/selftests": 87,
+  "tests/selftests": 88,
   "collision": 78,
   "docs/matrix": 52,
-  "cine": 48,
+  "scene": 47,
+  "anim": 46,
   "docs/progression": 46,
-  "anim": 45,
+  "docs/cutscene-diagnostic": 38,
   "changelog": 37,
-  "scene": 34,
   "ui": 23,
   "tools/re": 15,
   "locale": 14,
@@ -191,24 +194,25 @@
   "save": 2,
   "config": 1,
   "tools/ou-audio": 1,
-  "docs/checkpoints": 1
+  "docs/checkpoints": 1,
+  "docs/cutscene-matrix": 1
  },
- "roots": 1919,
- "reachable_uncited": 8043,
- "reachable_uncited_bytes": 1502811,
- "reachable_uncited_direct_only": 7966,
- "reachable_uncited_direct_only_bytes": 1492250,
+ "roots": 2014,
+ "reachable_uncited": 8149,
+ "reachable_uncited_bytes": 1523733,
+ "reachable_uncited_direct_only": 8072,
+ "reachable_uncited_direct_only_bytes": 1513172,
  "rtti_families": {
   "(global)": {
    "classes": 594,
    "slots": 2388,
-   "cited": 112,
+   "cited": 113,
    "named": 2376
   },
   "cdc": {
    "classes": 290,
    "slots": 1319,
-   "cited": 38,
+   "cited": 43,
    "named": 1310
   },
   "FMOD": {
@@ -429,9 +433,9 @@
   "float": 549
  },
  "confidence": {
-  "none": 7361,
-  "low": 7182,
-  "medium": 4203,
+  "none": 7255,
+  "low": 7207,
+  "medium": 4284,
   "high": 22
  },
  "with_switch": 464,

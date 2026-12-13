@@ -297,7 +297,7 @@ JobHarness_JobClothSimulate	00843ce8	1	0	0	cdc::JobHarness
 JobHarness_JobInflate	0084d754	1	0	0	cdc::JobHarness
 JobHarness_JobMemCopy	0084d788	1	0	0	cdc::JobHarness
 JobHarness_JobOcclTreeIntersections	0084da6c	1	0	0	cdc::JobHarness
-JobHarness_fxParticleDraw	0084c458	1	0	0	cdc::JobHarness
+JobHarness_fxParticleDraw	0084c458	1	1	0	cdc::JobHarness
 JobHarness_fxParticleUpdate	0084c4b0	1	0	0	cdc::JobHarness
 JumpState	0085e258	3	1	0	TopLevelPlayerState;BasePlayerState;StateObj
 LadderRungAlignAnimTarget	0085ec5c	2	1	0	cdc::AnimTarget
@@ -791,7 +791,7 @@ cdc::MediaStream	00843960	2	0	0
 cdc::MemBlockHeap	008518dc	3	0	0	cdc::Heap
 cdc::MemHeapAllocator	008518ec	27	0	0	cdc::GameHeapAllocator;cdc::HeapAllocator;cdc::Allocator
 cdc::ModelMarkerAnchor	00853f34	7	2	0	cdc::IAnchor
-cdc::MultiplexStreamImpl	0085094c	10	0	0	cdc::MultiplexStream;cdc::MediaStream
+cdc::MultiplexStreamImpl	0085094c	10	1	0	cdc::MultiplexStream;cdc::MediaStream
 cdc::NativeBuiltIn	0084e15c	2	0	0	
 cdc::NativeBuiltInImpl	0084e5d4	3	0	0	cdc::NativeBuiltIn
 cdc::NativeScriptType	0084e124	10	3	0	cdc::RCObject
@@ -813,7 +813,7 @@ cdc::PCDepthSurface	0084a5ec	1	0	0	cdc::PCSurface;cdc::PCInternalResource
 cdc::PCDeviceBaseTexture	0084a748	8	0	0	cdc::PCInternalResource
 cdc::PCDeviceCubeTexture	0084a788	12	0	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource
 cdc::PCDeviceCubeTexture::PCCubeMapSurface	0084a780	1	0	0	cdc::PCSurface
-cdc::PCDeviceManager	0084b54c	4	0	0	
+cdc::PCDeviceManager	0084b54c	4	1	0	
 cdc::PCDeviceTexture	0084b674	1	0	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
 cdc::PCDeviceTexture	0084b67c	14	1	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource;cdc::PCSurface
 cdc::PCDynamicTexture	0084b63c	13	1	0	cdc::PCDeviceBaseTexture;cdc::PCInternalResource
@@ -850,7 +850,7 @@ cdc::PCRenderDevice	008493e8	5	0	0	cdc::RenderDevice;cdc::PCInternalResource
 cdc::PCRenderEffect	00849c04	1	0	0	
 cdc::PCRenderImage	00849474	9	3	0	cdc::IRenderImage;cdc::RenderResource
 cdc::PCRenderLight	0084958c	1	0	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
-cdc::PCRenderLight	00849594	26	5	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
+cdc::PCRenderLight	00849594	26	8	0	cdc::IRenderLight;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderModel	008496fc	1	0	0	cdc::RenderMesh;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderModel	00849704	15	2	0	cdc::RenderMesh;cdc::RenderResource;cdc::PCExternalResource
 cdc::PCRenderModelInstance	00849764	27	4	0	cdc::CommonRenderModelInstance;cdc::RenderModelInstance;cdc::RenderResource;cdc::PCExternalResource
