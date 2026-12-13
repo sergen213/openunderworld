@@ -23,7 +23,8 @@ Tags: **[O]** observed, **[I]** inferred. Project spec §18–§19; code in `src
 - **Buoyancy**: gravity × (1 − `buoyancy` · sub). `buoyancy` < 1 keeps hair slightly heavier than water (no floating up,
   no zero-g look); Lara's value is tuned in Phase C.
 - **Drag toward the medium**: the point's velocity relaxes toward the medium's velocity (water flow under water, wind
-  in air) at rate k = mix(`airDrag` (default 1.5/s), `drag` (water, per group), sub), exactly integrated
+  in air) at rate k = mix(air drag (per group: −60·ln(1 − `drag`)), water drag (`RefSolver::Options::waterDrag`,
+  default 6/s), sub), exactly integrated
   (Δv = (1 − e^{−k h})·(flow − v)), with the component along the strand at 25 %. Swimming therefore drags the hair
   behind Lara by the water-relative velocity; strong water drag is the "increased damping" of the spec, stable at any
   substep length.

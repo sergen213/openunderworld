@@ -28,7 +28,7 @@ class RefSolver {
 public:
     struct Options {
         int simRate = 120;            // Hz (60, 120, 240)
-        float airDrag = 1.5f;         // 1/s toward the wind
+        float waterDrag = 6.0f;       // 1/s toward the water flow when submerged (air drag is per group: SimParams::drag)
         float maxSpeed = 4740.0f;     // units/s (15 m/s) velocity clamp
         float teleportDistance = 600.0f;
         float maxStretch = 0.02f;     // strain limit (fraction of rest length); >= 1e3 disables it

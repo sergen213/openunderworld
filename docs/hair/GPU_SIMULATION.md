@@ -15,7 +15,7 @@ Files:
 | `src/hair/RefSolver.{hpp,cpp}` | CPU mirror: includes `hair_common.glsl` as C++, loops the shader phases in the same order. |
 | `tests/test_hair_solver.cpp` | `ou_hair_solver_tests` (gtest, suites `HairSolver`, `HairSdf`), CPU only. |
 | `tests/hair_gpu_parity.cpp` | `hair_gpu_parity` ctest (label `hair`): the shaders on a headless compute queue vs `RefSolver`; exit 77 without a Vulkan 1.3 device. |
-| `tests/hair_groom_fixture.hpp` | Synthetic groom + a stand-in for `hair/Groom.hpp` until the Groom slice is merged (then only `makeTestGroom` stays). |
+| `tests/hair_groom_fixture.hpp` | `makeTestGroom`: a synthetic `hair::Groom` with its own explicit `SimParams` (the tolerances below were measured with them). |
 | `third_party/tressfx/` | AMD TressFX 4.1 HLSL the ports were made from (MIT, not compiled). |
 
 ## 1. Provenance
@@ -60,14 +60,19 @@ Workgroups: 64 threads; `hair_sim` / `hair_follow` put `64 / pointsPerStrand` st
 strand-contiguous (a 32- or 64-point strand is one wave on RDNA), so `pointsPerStrand` must be a power of two in 2..64.
 
 `HairSimUniforms` mapping from `hair::SimParams` (all per group): `shape0 = damping, localStiffness, globalStiffness,
-globalRange`; `shape1 = lengthStiffness, gravity, vspCoeff, vspAccelThreshold`; `shape2 = friction, drag, buoyancy, h`;
+globalRange`; `shape1 = lengthStiffness, gravity, vspCoeff, vspAccelThreshold`; `shape2 = friction, waterDrag, buoyancy, h`;
 `shape3 = windScale, wetScale, collisionMargin, maxSpeed`; `counts0 = localIterations, lengthIterations, pps, guides`;
 `counts1 = bones, colliders, active follow, collision vertices`; `wind = xyz, wetness`; `water = flow xyz, submersion`;
 `env = waterSurfaceZ, followTipSpread, airDrag, teleportDistance`; `limits.x = maxStretch`.
 
-Units: world units (316.056 per metre), Z up, seconds. `gravity` is units/s² (9.81 m/s² = 3100). Stiffness, damping
-and `vspCoeff` are fractions; `damping`, `globalStiffness` and `localStiffness` are defined per 1/60 s and converted
-per substep (`hairStepFraction`: 1 − (1 − s)^(60h)), so the same groom behaves the same at 60, 120 and 240 Hz.
+Units in the solver: world units (316.056 per metre), Z up, seconds. `RefSolver::init` (the one packing point; VkHair
+uploads its uniforms) converts from the `hair::SimParams` units: `gravity` m/s² × 316.056 → units/s² (9.81 m/s² = 3100);
+`vspAccelThreshold` is TressFX's pseudo-acceleration |x(n+1) − 2x(n) + x(n−1)| per 1/60 s step, × 3600 → units/s²
+(TressFX default 1.208 ≈ 4350 units/s² ≈ 1.4 g); `drag` (air) is the fraction of the velocity relative to the air removed
+per 1/60 s → `airDrag` = −60·ln(1 − drag) 1/s; `waterDrag` (1/s) is `RefSolver::Options::waterDrag` (default 6).
+Stiffness, damping and `vspCoeff` are fractions; `damping` (TressFX: velocity × (1 − damping) per step),
+`globalStiffness` and `localStiffness` are defined per 1/60 s and converted per substep (`hairStepFraction`:
+1 − (1 − s)^(60h)), so the same groom behaves the same at 60, 120 and 240 Hz.
 
 ## 3. One frame
 
@@ -88,7 +93,7 @@ Paused game: `frameDt = 0` → no substep; the render frame still follows the (u
 
 `hair_sim` phases per substep (TressFX order):
 
-1. **Integrate** (movable points): `x + exp(−damping·60h)·(x − x_prev) − g(1 − buoyancy·sub)·h²ẑ + Δv·h`, where
+1. **Integrate** (movable points): `x + (1 − damping)^(60h)·(x − x_prev) − g(1 − buoyancy·sub)·h²ẑ + Δv·h`, where
    `Δv = (1 − e^{−k h})·(flow − v)` with the axial part scaled by 0.25, `k`/`flow` = air drag/wind or water
    drag/water flow blended by the point's submersion (`UNDERWATER_SIMULATION.md`). Pinned points = skinned bind pose.
    **Global shape** for the first `globalRange·pps` points.
@@ -124,7 +129,7 @@ velocity; the host then runs `settleSteps` substeps at the frame-end pose.
 ## 4. Tolerances
 
 All on the synthetic groom (`tests/hair_groom_fixture.hpp`: 64 guides × 16 points, 4-unit segments, head sphere
-r 28 + body capsule r 22, roots weighted 0.7/0.3 to two bones; default `SimParams` of the fixture), 120 Hz unless
+r 28 + body capsule r 22, roots weighted 0.7/0.3 to two bones; the fixture's explicit `SimParams`), 120 Hz unless
 stated. Measured on 2026-12-12 [O]:
 
 | Check | Tolerance | Measured |

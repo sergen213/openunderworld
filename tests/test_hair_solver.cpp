@@ -282,6 +282,23 @@ TEST(HairSolver, VspReducesStretch)
     EXPECT_LT(trail[0], trail[1]);
 }
 
+// hair::SimParams defaults (Lara-like, m/s² gravity): horizontal strands drop well below their start within a second
+// (12 m/s² must reach the solver as ~3800 units/s²) and stay within the strain limit.
+TEST(HairSolver, GroomDefaultUnitsFall)
+{
+    Groom g = test::makeTestGroom(16, 0, true);
+    g.colliders.clear();
+    SimParams defaults;
+    RefSolver s = make(g, 120, &defaults);
+    float start = 0;
+    for (uint32_t i = 0; i < s.guides(); ++i) start += s.rest()[i * 16 + 15].z / float(s.guides());
+    float worst = 0;
+    run(s, kStill, 0, 1, 60, {}, [&](float) { worst = std::max(worst, maxStretch(s)); });
+    std::printf("[ hair ] groom defaults: tip z start %.1f, after 1 s %.1f, worst stretch %.4f\n", start, meanTipZ(s), worst);
+    EXPECT_LT(meanTipZ(s), start - 20.0f);
+    EXPECT_LT(worst, 0.03f);
+}
+
 // No substep this frame (240 fps on a 120 Hz sim): the drawn roots still sit on this frame's skinned roots.
 TEST(HairSolver, RenderFollowsRootBetweenSubsteps)
 {

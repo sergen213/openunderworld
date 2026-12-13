@@ -1,65 +1,36 @@
-// Header-only stand-in for src/hair/Groom.hpp (owned by the Groom slice) with the agreed field names, plus a synthetic
-// test groom. shortcut: only the fields the solver reads; delete the struct part once hair/Groom.hpp is merged and keep
-// makeTestGroom (it only uses contract fields).
+// Synthetic test groom for the solver tests and the GPU parity harness (docs/hair/GPU_SIMULATION.md "Tolerances").
 #pragma once
+#include "hair/Groom.hpp"
+
 #include <cmath>
 #include <cstdint>
-#include <string>
-#include <vector>
 #include <glm/glm.hpp>
 
-#if __has_include("hair/Groom.hpp")
-#include "hair/Groom.hpp"
-#else
-namespace ou::hair {
-inline constexpr uint32_t kMaxInfluences = 16;
-struct SimParams {
-    float damping = 0.06f, localStiffness = 0.9f, globalStiffness = 0.05f, globalRange = 0.3f, lengthStiffness = 1.0f,
-          gravity = 3100.0f, vspCoeff = 0.6f, vspAccelThreshold = 9500.0f, friction = 0.3f, drag = 6.0f, buoyancy = 0.9f;
-    int localIterations = 3, lengthIterations = 3;
-    float windScale = 1.0f, wetScale = 1.0f, collisionMargin = 1.0f;
-};
-struct Material {
-    glm::vec3 baseColorSrgb{0.2f, 0.12f, 0.07f};
-    float melanin = 0.8f, redness = 0.3f, rootDarken = 0.2f, tipLighten = 0.1f, roughnessR = 0.25f, shift = 0.05f,
-          thicknessRoot = 0.08f, thicknessTip = 0.02f, wetDarken = 0.4f;
-};
-struct Collider {
-    enum class Kind : uint8_t { Sphere, Capsule } kind = Kind::Capsule;
-    int32_t bone = 0;
-    int32_t bone1 = -1;
-    glm::vec3 p0{0}, p1{0};
-    float radius = 0;
-    uint32_t groupMask = ~0u;
-    std::string name;
-};
-struct Group {
-    std::string name;
-    uint32_t pointsPerStrand = 16;
-    uint32_t guideCount() const { return pointsPerStrand ? uint32_t(restPositions.size() / pointsPerStrand) : 0; }
-    std::vector<glm::vec4> restPositions;
-    std::vector<uint8_t> influenceCount;
-    std::vector<uint16_t> influenceBone;
-    std::vector<float> influenceWeight;
-    std::vector<int32_t> rootTriangle;
-    std::vector<glm::vec2> rootBarycentric;
-    uint32_t followPerGuide = 0;
-    std::vector<glm::vec4> followRootOffsets;
-    float followTipSpread = 0.5f, followCurl = 0;
-    SimParams sim;
-    Material material;
-};
-struct Groom {
-    uint32_t version = 1;
-    std::string name;
-    std::vector<Group> groups;
-    std::vector<Collider> colliders;
-    uint32_t skeletonBones = 0;
-};
-} // namespace ou::hair
-#endif
-
 namespace ou::hair::test {
+// The solver parameters the tolerances were measured with, in hair::SimParams units: light damping, stiff local shape,
+// a weak global pull, Earth gravity, VSP 0.6 above 3 g, air drag 1.5/s, strong buoyancy.
+inline SimParams testSimParams()
+{
+    SimParams p;
+    p.damping = 0.06f;
+    p.localStiffness = 0.9f;
+    p.globalStiffness = 0.05f;
+    p.globalRange = 0.3f;
+    p.lengthStiffness = 1.0f;
+    p.gravity = 9.81f;                    // m/s²
+    p.vspCoeff = 0.6f;
+    p.vspAccelThreshold = 9500.0f / 3600; // 9500 units/s² as a per-1/60 s pseudo-acceleration
+    p.friction = 0.3f;
+    p.drag = 1.0f - std::exp(-1.5f / 60); // 1.5/s toward the air
+    p.buoyancy = 0.9f;
+    p.localIterations = 3;
+    p.lengthIterations = 3;
+    p.windScale = 1.0f;
+    p.wetScale = 1.0f;
+    p.collisionMargin = 1.0f;
+    return p;
+}
+
 // Head (bone 1) sphere of radius 28 centred at (0, 0, 175); body capsule (bone 0) from z 100 to 140, radius 22.
 // `guides` strands of 16 points, 4 units per segment, rooted on the back of the head (y < 0) and hanging down behind
 // it, curving slightly outward; points 0 and 1 pinned. Each root is skinned to both bones (weights 0.7 / 0.3) so the
@@ -73,6 +44,8 @@ inline Groom makeTestGroom(uint32_t guides = 64, uint32_t follow = 4, bool horiz
     gr.name = "ponytail";
     gr.pointsPerStrand = 16;
     gr.followPerGuide = follow;
+    gr.followTipSpread = 0.5f;
+    gr.sim = testSimParams();
     const glm::vec3 head(0, 0, 175);
     for (uint32_t s = 0; s < guides; ++s) {
         float a = (float(s) + 0.5f) / float(guides) * 2.4f - 1.2f; // around the back of the head

@@ -5,16 +5,16 @@
 //   renderPositions            hair_follow.comp                RefSdf         hair_skin.comp mode 2 + hair_sdf.comp
 #include "hair/RefSolver.hpp"
 
+#include "hair/Groom.hpp"
+
 #include <algorithm>
 #include <cmath>
 
-#if __has_include("hair/Groom.hpp")
-#include "hair/Groom.hpp"
-#else
-#include "hair_groom_fixture.hpp" // shortcut: tests/ stand-in until the Groom slice is merged; drop with the include dir
-#endif
-
 namespace ou::hair {
+namespace {
+constexpr float kUnitsPerMeter = 316.056f; // game units per metre (docs/hair/ASSET_PIPELINE.md)
+} // namespace
+
 namespace gpu {
 #include "render/vk/shaders/hair_common.glsl"
 } // namespace gpu
@@ -65,15 +65,19 @@ bool RefSolver::init(const Groom& groom, uint32_t group, const Options& options)
         s.qPrev = s.qCur = s.qRender = glm::vec4(0, 0, 0, 1);
         s.rootVel = glm::vec4(0, 0, 0, 2);
     }
+    // hair::SimParams units -> solver units (docs/hair/GPU_SIMULATION.md §2): gravity m/s² -> units/s²; the VSP threshold
+    // is TressFX's pseudo-acceleration |x(n+1) - 2 x(n) + x(n-1)| per 1/60 s step -> units/s²; air drag is the fraction of
+    // the velocity relative to the air removed per 1/60 s -> exponential rate 1/s.
     const SimParams& p = g.sim;
+    const float airRate = -60.0f * std::log(1.0f - std::clamp(p.drag, 0.0f, 0.999f));
     u_ = HairSimUniforms{};
     u_.shape0 = glm::vec4(p.damping, p.localStiffness, p.globalStiffness, p.globalRange);
-    u_.shape1 = glm::vec4(p.lengthStiffness, p.gravity, p.vspCoeff, p.vspAccelThreshold);
-    u_.shape2 = glm::vec4(p.friction, p.drag, p.buoyancy, 1.0f / float(opt_.simRate));
+    u_.shape1 = glm::vec4(p.lengthStiffness, p.gravity * kUnitsPerMeter, p.vspCoeff, p.vspAccelThreshold * 3600.0f);
+    u_.shape2 = glm::vec4(p.friction, opt_.waterDrag, p.buoyancy, 1.0f / float(opt_.simRate));
     u_.shape3 = glm::vec4(p.windScale, p.wetScale, p.collisionMargin, opt_.maxSpeed);
     u_.counts0 = glm::ivec4(p.localIterations, p.lengthIterations, int(pps), int(guides));
     u_.counts1 = glm::ivec4(int(boneCount_), int(colliders_.size()), int(std::min(opt_.follow, g.followPerGuide)), 0);
-    u_.env = glm::vec4(-1e30f, g.followTipSpread, opt_.airDrag, opt_.teleportDistance);
+    u_.env = glm::vec4(-1e30f, g.followTipSpread, airRate, opt_.teleportDistance);
     u_.sdfParams = glm::vec4(4.0f, p.collisionMargin, 2.0f, 0.0f);
     u_.counts2 = glm::ivec4(int(g.followPerGuide), 0, 0, 0);
     u_.limits = glm::vec4(opt_.maxStretch, 0.0f, 0.0f, 0.0f);

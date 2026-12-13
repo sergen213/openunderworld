@@ -76,7 +76,7 @@
 struct HairSimUniforms {
     vec4 shape0;  // damping, localStiffness, globalStiffness, globalRange      (stiffness/damping per 1/60 s)
     vec4 shape1;  // lengthStiffness, gravity (units/s^2, along -Z), vspCoeff (per 1/60 s), vspAccelThreshold (units/s^2)
-    vec4 shape2;  // friction, drag (water, 1/s), buoyancy (fraction of gravity cancelled), h (substep, s)
+    vec4 shape2;  // friction, water drag (1/s), buoyancy (fraction of gravity cancelled), h (substep, s)
     vec4 shape3;  // windScale, wetScale, collisionMargin (units), maxSpeed (units/s)
     ivec4 counts0; // localIterations, lengthIterations, pointsPerStrand, guideCount
     ivec4 counts1; // boneCount, colliderCount, followPerGuide (active), collVertexCount
@@ -271,7 +271,7 @@ vec3 hairIntegrate(vec3 x, vec3 xp, vec3 tangent, float sub, HAIR_IN(HairSimUnif
 {
     float h = u.shape2.w;
     float damping = u.shape0.x + kHairWetDamping * u.wind.w * u.shape3.y;
-    float decay = exp(-damping * h * 60.0f);
+    float decay = 1.0f - hairStepFraction(damping, h); // TressFX: velocity x (1 - damping) per 1/60 s step
     float g = u.shape1.y * (1.0f - u.shape2.z * sub);
     vec3 vel = (x - xp) / h;
     vec3 flow = mix(vec3(u.wind) * u.shape3.x, vec3(u.water), sub);

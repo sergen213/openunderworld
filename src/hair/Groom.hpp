@@ -20,7 +20,9 @@ inline constexpr uint32_t kMaxPointsPerStrand = 64; // TressFX: one strand per <
 inline constexpr uint32_t kGroomVersion = 1;        // binary + JSON format version (bump with an upgrade path)
 
 // Per-group solver parameters (TressFX 4.1 TressFXSimulationSettings meaning). Units: gravity m/s² (x 316.056 = game
-// units/s²), drag / buoyancy are fractions per second, stiffnesses 0..1, ranges 0..1 of the strand.
+// units/s²), damping / drag / stiffnesses are fractions per 1/60 s step (drag: of the velocity relative to the air),
+// buoyancy the fraction of gravity cancelled under water, vspAccelThreshold TressFX's per-step pseudo-acceleration in
+// game units, ranges 0..1 of the strand (docs/hair/GPU_SIMULATION.md §2 converts them).
 struct SimParams {
     float damping = 0.35f;            // velocity damping per sim step
     float localStiffness = 0.8f;      // local shape constraint (bend relative to parent segment)
