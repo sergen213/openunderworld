@@ -51,6 +51,11 @@ OU_GAME_DIR="/path/to/Tomb Raider Underworld" ctest --test-dir build -R game_sel
 Run it inside a private compositor, never on the desktop (the window is real):
 `dbus-run-session -- env -u DISPLAY kwin_wayland --virtual --socket ou-selftest --exit-with-session ./inner.sh`.
 
+Strand hair has its own runner, not a scenario: `ou-game --self-test-hair REPORT.json` (ctest `game_hair_selftest`, label
+`hair`) and `ou-game --benchmark-hair REPORT.json` (ctest `game_hair_benchmark`, label `perf`). Checks, tolerances, the
+report format and results: docs/hair/TEST_RESULTS.md. Exit `0` pass, `1` a check failed, `77` skipped or a check could
+not measure (a skip is never a pass).
+
 ## Scenario
 
 ```json
