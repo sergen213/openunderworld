@@ -1470,6 +1470,9 @@ camera-facing ribbons in play and in cutscenes.
 - **Default `original`**: the game's own hair cards and no hair work at all (`FrameOptions::hair == nullptr`). OpenGL,
   a Vulkan device without support (`OU_VK_NO_HAIR=1` simulates one) or a runtime failure always fall back to it; F1 /
   `Renderer::hairStatus()` give the reason.
+- **Hair style** (`graphics.hair_style ponytail|braid`, `--hair-style`, launcher "Hair style", in game pause > AUDIO/VISUAL >
+  APPEARANCE): the braid instead of the ponytail, as strands or, with `original`, the Doppelgänger's braid mesh on Lara
+  (`docs/hair/BRAID.md`). Outfit, hair style and hair quality switch live from APPEARANCE.
 - **Settings** (`graphics` keys, CLI flags, launcher Graphics page rows): `hair`; overrides of the preset
   `hair_sim_rate` (60 / 120 / 240 Hz), `hair_iterations` (1–20), `hair_thickness` (0.25–4), `hair_collision`
   (`capsules` / `sdf`), `hair_transparency` (`opaque` / `blended`), `hair_shadows` (`off` / `map` / `deep`),

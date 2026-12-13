@@ -1060,6 +1060,11 @@ struct StreamedScene {
     uint32_t hiddenGroups = 0; // World::laraHiddenGroups() the scene was built with
     // Lara's original hair cards under strand hair (hair::stripLegacyHair): the mode the next build applies / the last one did.
     ou::hair::LegacyMode hairLegacy = ou::hair::LegacyMode::Visible, builtHairLegacy = ou::hair::LegacyMode::Visible;
+    // HairBraid hook: graphics.hair_style braid with the original hair: `lara` with the Doppelgaenger's braid in place of the
+    // ponytail cards (hair::addLegacyBraid), made once per outfit (braidedFor); the style the next build applies / the last did.
+    bool hairBraid = false, builtHairBraid = false;
+    ou::scene::SceneData braidedLara;
+    std::string braidedFor;
     uint64_t builds = 0; // build() calls (hair::Inputs::sceneBuilds: the strands reset with a rebuilt Lara)
     std::string laraOutfit; // pc-w\<laraOutfit>.drm is in `lara` and rigs the world's pose skeleton
 
@@ -1242,9 +1247,22 @@ struct StreamedScene {
         builtHairLegacy = hairLegacy, ++builds;
         const auto hairMaterials = hairLegacy == ou::hair::LegacyMode::Visible ? std::vector<uint32_t>{}
                                                                                 : ou::hair::legacyHairMaterials(lara.meshes);
+        builtHairBraid = hairBraid; // HairBraid hook: the strands draw the braid themselves; the cards path takes the mesh braid
+        if (hairBraid && hairLegacy == ou::hair::LegacyMode::Visible && braidedFor != laraOutfit) {
+            braidedLara = lara, braidedFor = laraOutfit;
+            try {
+                if (!ou::hair::addLegacyBraid(braidedLara, ou::formats::loadDrmScene(bf, "pc-w\\co_doppelganger.drm")))
+                    braidedLara = lara, warnings.push_back("hair style braid: no braid in co_doppelganger.drm, the ponytail stays");
+            } catch (const std::exception& e) {
+                braidedLara = lara, warnings.push_back(std::string("hair style braid: co_doppelganger.drm: ") + e.what());
+            }
+            ou::scene::assignKeys(braidedLara);
+            for (auto& m : braidedLara.meshes) m.key = 0; // as `lara` (dress): edited copies, never moved by key
+        }
+        const auto& laraScene = hairBraid && hairLegacy == ou::hair::LegacyMode::Visible ? braidedLara : lara;
         laraMeshes.meshIndices.clear();
         const size_t laraFirst = out.meshes.size();
-        append(lara, glm::vec3(0), nullptr);
+        append(laraScene, glm::vec3(0), nullptr);
         size_t kept = laraFirst;
         for (size_t i = laraFirst; i < out.meshes.size(); ++i) {
             if (!ou::scene::hideDrawGroups(out.meshes[i], hiddenGroups)) continue;
@@ -2807,6 +2825,7 @@ int main(int argc, char** argv) {
         effects.sync(bf, *world, warnings);
         streamed.fixtureLights = effects.fixtures();
         streamed.updateSky(bf, *world, warnings);
+        streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: the first build already wears the style (original hair)
         scene = streamed.build(bf, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
     } catch (const std::exception& e) {
         std::fprintf(stderr, "ou-game: %s\n", e.what());
@@ -2931,15 +2950,14 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "ou-game: strand hair off, original hair: %s\n", (hairReported = hairCtl.reason()).c_str());
         return false;
     };
-    // The cards leave every pass once the strands cast the shadows (the sun map / PSSM; RT sun shadows trace the cards,
-    // not the strands: ShadowOnly keeps them there).
+    // The cards leave every pass once the strands cast the shadows (HairRt: the sun map / PSSM / deep shadow, which RT sun
+    // shadows take too; RT local-light rays and reflections see the strands' BLAS with hair_rt).
     auto hairLegacyMode = [&] {
         if (!hairAvailable()) return ou::hair::LegacyMode::Visible;
-        const bool rtShadows = opt.gfx.rt != 0 && renderer->rtStatus().supported;
-        return opt.gfx.hairShadows != 0 && !rtShadows ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
+        return opt.gfx.hairShadows != 0 ? ou::hair::LegacyMode::Hidden : ou::hair::LegacyMode::ShadowOnly;
     };
-    if (hairLegacyMode() != streamed.builtHairLegacy) {
-        streamed.hairLegacy = hairLegacyMode();
+    if (hairLegacyMode() != streamed.builtHairLegacy || (opt.gfx.hairStyle == 1) != streamed.builtHairBraid) { // HairBraid hook: style
+        streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1;
         scene = streamed.build(*bigfile, *world, lara, enemyMeshes, warnings, std::move(scene), effects.textures());
     }
     for (auto& w : renderer->upload(scene)) warnings.push_back(std::move(w));
@@ -4481,9 +4499,9 @@ int main(int argc, char** argv) {
             world->terrainVersion() != streamed.terrainVersion ||
             world->bornVersion() != streamed.bornVersion ||
             world->laraHiddenGroups() != streamed.hiddenGroups || effects.fixtureKey() != streamed.fixtureKey ||
-            hairLegacyMode() != streamed.builtHairLegacy) {
+            hairLegacyMode() != streamed.builtHairLegacy || (opt.gfx.hairStyle == 1) != streamed.builtHairBraid) {
             // streamed in/out, loaded, respawned or enemies spawned: new render scene
-            streamed.hairLegacy = hairLegacyMode();
+            streamed.hairLegacy = hairLegacyMode(), streamed.hairBraid = opt.gfx.hairStyle == 1; // HairBraid hook: style
             try {
                 const uint64_t t0 = SDL_GetTicksNS();
                 effects.sync(*bigfile, *world, warnings);

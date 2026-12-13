@@ -19,6 +19,9 @@ using uint = unsigned;
 #undef OU_HAIR_TYPES_ONLY
 } // namespace gpu
 
+// HairBraid hook: hair_common.glsl hairBraidOffset (the follow pass's plait offset from the guide; docs/hair/BRAID.md).
+glm::vec3 braidOffset(glm::vec3 tangent, glm::vec3 side, glm::vec4 offset, float t01, glm::vec4 braid);
+
 struct SimEnv {                       // world units, units/s
     glm::vec3 wind{0}, waterFlow{0};
     float wetness = 0, submersion = 0;

@@ -224,8 +224,8 @@ GPU (VkHair):   palette → per-frame host-visible SSBO (frame in flight; ~10 KB
 | # | Hair call | Insert at | Notes |
 |---|---|---|---|
 | 1 | `hair_.simulate(cmd, frame)` | after `recordVertexUploads(cmd)` (`:947`), before the TLAS update (`:1034`) | compute; barrier to vertex/compute reads |
-| 2 | `hair_.refitBlas(cmd)` (Phase D) | same block, then set `tlasDirty_` | hair instance appended in `tlasInstances()` (`:6216`); mask **16** (`kOuMaskHair`, new) for transmittance rays, `skinned = 0` so hair shades the scalp despite `ouSelfSkip` |
-| 3 | `hair_.drawShadow(cmd, viewProj[c])` | inside `recordShadowPass` per cascade (`:2632-2655`) | alpha-tested like other Alpha casters; deep shadow map (Phase D) is its own pass right after |
+| 2 | `hairRt_.build(cmd, hair_, …)` (`VkHairRt.cpp`, wave 3) | same block; geometry records via `vkCmdUpdateBuffer`, `writeInstances` on instance change | procedural-AABB tube BLAS over a fixed strand subset, refit each frame (rebuild every 8); instance appended in `tlasInstances()` with mask **16** (`kOuMaskHair`); see `RAY_TRACING.md` |
+| 3 | `hair_.drawShadow(cmd, viewProj[c])` / `hairDeep_.record(cmd, …)` | inside `recordShadowPass` per cascade; the deep pass right after it | with `hair_shadows = deep` the strands leave the cascades and the deep opacity map (`VkHairDeep.cpp`, `DEEP_SHADOWS.md`) carries the hair's sun shadow |
 | 4 | `hair_.drawPrepass(cmd)` | after `prepass(inside)` (`:1533`), same rendering | depth + normal so RT AO/GI, the visibility map and CORTAO see hair |
 | 5 | `hair_.drawMain(cmd, camera)` | in the `inside` loop (`:1548`) at the first non-opaque draw | opaque-coverage strands (alpha-to-coverage with MSAA, dither + FSR otherwise) **before** blended scenery (yacht panes in front of Lara). Writes depth → water / atmosphere respect it (the 0.75.0 lesson, `:1267-1270`). Phase D ShortCut: end rendering here, run the K=3 passes, resume (the splash-fluid end/resume pattern, `:1590-1600`) |
 | 6 | `hair_.drawMain(cmd, mirroredCamera)` | planar reflection / monitor view pass (`:1348`) | else hair vanishes from mirrors once legacy hair is hidden |
@@ -244,7 +244,8 @@ GPU (VkHair):   palette → per-frame host-visible SSBO (frame in flight; ~10 KB
   function reorders that submesh's index range so hair triangles become a trailing submesh of their own (scalp kept).
   The modified mesh gets `key = 0` (sent each upload) so no stale GPU copy is reused.
 - `ShadowOnly` (Phase B–C, before hair shadows exist): `shadowOnly = true` → skipped by `drawOrder` in every colour pass,
-  still in the shadow atlas and RT mask 4. `Hidden` (once `hair_.drawShadow` + RT land): submesh removed.
+  still in the shadow atlas and RT mask 4. `Hidden`: submesh removed — chosen when hair shadows are on and either RT
+  shadows are off or the hair BLAS stands in for the cards (`main.cpp` `hairLegacyMode`).
 - Rebuild trigger: add `hairLegacyMode != streamed.hairLegacyMode` to the condition at `main.cpp:4390-4394`. The mode is
   `Visible` whenever `fo.hair == nullptr`, the renderer reports `!hairStatus().supported`, or `hairStatus().reason`
   becomes non-empty at runtime (OOM, pipeline failure) — the next frame rebuilds with the original hair: the game stays

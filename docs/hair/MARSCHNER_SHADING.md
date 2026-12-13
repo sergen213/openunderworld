@@ -34,7 +34,7 @@ vec3 ouHairAmbient(vec3 T, vec3 V, vec3 irradianceSH_or_env, HairShadingParams p
 vec3 ouHairAlbedo(HairShadingParams p);                       // the colour the hair shows as a material (linear)
 vec3 ouHairSingle(vec3 T, vec3 V, vec3 L, HairShadingParams p); // single scattering only, per unit light
 vec2 ouHairFitMelanin(vec3 targetSrgb, float roughnessR, float shift); // offline: (melanin, redness) for a colour
-vec3 ouHairSrgbToLinear(vec3), ouHairLinearToSrgb(vec3); vec3 ouHairLab(vec3 lin); float ouHairDeltaE(vec3, vec3);
+vec3 ouHairDisplayToLinear(vec3), ouHairLinearToDisplay(vec3); vec3 ouHairLab(vec3 lin); float ouHairDeltaE(vec3, vec3);
 ```
 
 `ouHairParamsFromMaterial` takes `hair::Material` fields (`src/hair/Groom.hpp`) in declaration order, plus `v` (0 root
@@ -48,19 +48,35 @@ swizzles beyond `.x/.y/.z/.w`.
 ## 2. Conventions (how it plugs into the engine's lighting)
 
 - **Linear light in, linear light out.** The scene shaders (`scene.frag`, translated TRU programs) work on
-  display-encoded colours: `texture × (0.45·ao ambient + 0.55·sun n.l·visibility)`, GI added as `max(ambient, gi)`.
-  The hair pass linearises light colours with `ouHairSrgbToLinear`, sums `ouHairShade` + `ouHairAmbient`, then encodes
-  with `ouHairLinearToSrgb` (or hands linear to a linear target).
+  display-encoded colours and multiply them there (`texture × light sum`). The hair pass converts colours and light with
+  `ouHairDisplayToLinear`, sums `ouHairShade` + `ouHairAmbient`, then encodes with `ouHairLinearToDisplay`. Both are a
+  pure power 2.2 (`kOuHairGamma`), not the sRGB curve: then `(a·E)^2.2 = a^2.2·E^2.2`, so a matte part of the hair
+  lands exactly on the game's display-space product (the sRGB toe made dim scenes 2× too dark: l3_main_bedroom, E ≈ 0.3).
 - `lightRadiance` = the light's **irradiance on a surface facing it**: a white Lambert surface shows
-  `lightRadiance / π`. The engine's sun term `0.55·sunColour` is `lightRadiance = π · ouHairSrgbToLinear(0.55·sunColour)`;
-  a local light from the `ouFrame.lights` table the same with its attenuated colour.
+  `lightRadiance / π`. A display-space light term `E` (the game's `sunColour · n.l`) is
+  `lightRadiance = π · ouHairDisplayToLinear(E)`.
+- **Which light** (hair_strands.frag): the light Lara's original hair gets (translated PS lib 56; VkRenderer passes it
+  through `vkhair::View::light`, 9 vec4 in `HairDrawBlock::light`): the frame's sun colour c212 when the sun reaches
+  Lara's mesh (b6 and her light set's sun byte); the IrradianceState c70-c76 of the character mesh nearest her head
+  with `g_Ambient` c15 added to its Base and her light slots 0-5 folded in. Each slot light (colour × falloff curve ×
+  cone at the scalp centre, as `sun.glsl` `ouLightAt`, unshadowed) is added to the SH as a clamped-cosine lobe
+  (`max(n·l, 0) ≈ 1/4 + n·l/2 + 5/32 (3 (n·l)² − 1)`); `light[1]` = their summed colour, w = the SH clamp
+  (1 + c15 + their sum: the game clamps only the probe part to 1). Ambient = `ouHairIrradianceSH(n)` with n the fibre
+  normal at that point across the ribbon. The lights' highlight: the state's first SH band gives one key direction;
+  its white R lobe (`ouHairSingleR`) in the lights' summed colour, weakened when they cancel in the band, added to the
+  display-encoded result ×1.5 (the game adds `pow(R·V, 1) × light × strand mask` per light in display space; probes
+  get none). Without `View::light` (no translated
+  materials) the generic `scene.frag` light: white sun 0.55, ambient 0.45.
+- **No screen-space AO on hair**: the strands' own pre-pass depth dominated it (the volume went black in its gaps), and
+  the original cards, drawn after the pre-pass, never got it.
 - Shadowing by the world (`ouSunVisibility`, `ouRtLight`, cascades) **multiplies** the result of `ouHairShade`.
 - `transmittance` = the hair's own self-shadowing toward that light: fraction of the light that passes the hair in front
   of this strand **unscattered** (deep shadow map / hair transmittance rays, mask 16). 1 = outermost strand. The hair
   shadow pass must count strand layers with `kOuHairStrandOpacity` (0.6): `transmittance = (1 − 0.6)^layers`.
-- `irradianceSH_or_env` = the ambient light colour as **radiance** (linear; the engine's ambient constant, or an SH /
-  probe evaluated by the caller toward the strand's normal plane). Hair takes ambient and RT GI like the scene: pass
-  `max(0.45·ambient, gi)` linearised, with `ao` = `ouAo()` / RT AO.
+- `irradianceSH_or_env` = the ambient light as **radiance** (linear), evaluated by the caller toward the strand. Its
+  white sheen is scaled by `kOuHairAmbientSheen` (0.15): R mirrors the environment about the fibre's normal plane, half
+  of which sees the head, the hair below and the body (hair-local specular occlusion; at 1 the yacht sky turned the hair
+  grey-blue).
 - `T` = unit strand tangent (the strand direction, `renderTangent`); `V`, `L` = unit vectors from the fragment to the
   eye and to the light.
 
@@ -139,13 +155,45 @@ available for other characters or user tweaks.
 
 Not grey under white light: the white sheen (rWhite ≈ 4 %) keeps r > g > b (checked in the test).
 
-## 6. Validation
+### Calibration in game (2026-12-13)
 
-[O] `ou_hair_tests --gtest_filter='HairShading.*'` (13 s Debug, all pass):
+The texture colour alone came out far too dark in game: Lara's original hair is `texture × (sun n.l + c15 + SH + lights)`
+**plus** a white `pow(R·V, 1) × light × 0.65 × strand mask (≈ 0.15)` per light, all in display space, never AO'd.
+What brought the strands onto it (each step measured): the game's light rig instead of the generic 0.45 / 0.55
+(§2), the pure-power transfer (bedroom 6 → 14 sRGB), no screen-space AO on hair, ambient sheen occlusion 0.15 (the sky
+turned the hair grey-blue), the slot lights' white R highlight, and the colour mode's base colour = texture mean × 1.22
+in display, hue kept (`assets/hair/lara_groom.json` `baseColorSrgb` (60, 42, 28)): the cards' broad white sheen averaged
+over a lit head, which a Marschner R lobe concentrates into its highlight instead. R roughness 0.34–0.40 (β 10–11.5°).
+
+Measured: mean sRGB of a crop inside the hair in the same frame, `--hair original` vs strands, 1280×720 Vulkan Debug,
+`hair-research/HairLook/measure.py` (boxes: bedroom close-up 560–720 × 470–560, yacht deck crown 628–652 × 282–300,
+030_med_yacht frame 251 crown 930–1040 × 190–250):
+
+| scene | original | strands high | Y high / orig | ΔE76 | strands low: Y / ΔE76 |
+|---|---|---|---|---|---|
+| l3_main_bedroom close (lights only) | (21.6, 16.1, 11.0) | (23.1, 17.4, 12.7) | 1.11 | 0.6 | 1.01 / 0.1 |
+| l2 yacht deck (sun + sky probe) | (85.1, 74.3, 50.7) | (86.7, 78.7, 60.5) | 1.06 | 4.2 | 1.05 / 3.4 |
+| 030_med_yacht f251 (rig lights) | (73.7, 62.0, 49.0) | (67.8, 57.6, 46.9) | 0.90 | 2.6 | 0.96 / 1.1 |
+
+Tolerance: luminance within ±12 %, ΔE76 ≤ 3 where the hair is lit by ambient and local lights, ≤ 5 under direct sun
+(the strands' cuticle highlight greys the crop a little, mostly b*). Before (start of this pass): yacht Y 0.70, cine
+0.88 and grey-blue, bedroom 0.09 (nearly black). The local lights' key highlight is added in display space like the
+game's (added linearly it lifted the dark blue channel most: yacht ΔE 7.5), ×1.5 for the cards' broader
+`pow(R·V, 1)` lobe.
+
+Sub-pixel stability (hair_strands.glsl `hairDither`): strands thinner than a pixel are widened to one pixel and drawn
+with probability = their real coverage, decided once per strand (formerly per pixel, which sparkled). Yacht deck, Lara
+idle, 30 consecutive frames, crop inside crown + ponytail (`hair-research/HairLook/flickm.py`): frame-to-frame change
+3.6 % of the hair's luminance without an upscaler (was 5.7 %), pixels jumping by more than 25 % 1.5 % (was 3.1 %);
+FSR balanced 1.7 % / 0.4 % (was 1.9 % / 0.4 %).
+
+## 6. Validation
 
 - **Furnace**: σa = 0, roughness 0.1/0.25/0.5, dry/wet, τ 1/0.3/0, θo 0/1/1.55, light integrated over the sphere
   (600 × 180): max 0.9995 (bound 1.002); min 0.927 for τ = 1, θo ≤ 1, roughness ≤ 0.25 (wide lobes lose more).
-  Ambient on lossless hair returns exactly 1.
+  Ambient on lossless hair returns 1 less the occluded sheen (`kOuHairAmbientSheen`).
+- **R lobe**: `ouHairSingleR` equals `ouHairSingle` of an opaque fibre (TT / TRT absorbed).
+- **IrradianceState**: `ouHairIrradianceSH` = tru.exe's formula (register order, saturation to maxE).
 - **Reciprocity**: single scattering f(L, V) = f(V, L) (64 random pairs, 1e-4).
 - **Degenerate inputs**: T ∥ V, T ∥ L, L = ±V = ±T, zero light (exactly 0), τ 0 / 1e-7, extreme materials: finite.
 - **Monotonic**: albedo and shaded value fall with melanin (0 … 1) and with wetness; root darker than tip; wet R peak
@@ -167,3 +215,5 @@ Not grey under white light: the white sheen (rWhite ≈ 4 %) keeps r > g > b (ch
   input decides how much light reaches the strand.
 - The MS approximation assumes the shadow pass counts layers with `kOuHairStrandOpacity`.
 - OpenGL keeps the original card hair (ENGINE_ARCHITECTURE.md), so this file is Vulkan-only in the game.
+- Slot lights reach the hair as SH lobes plus one key highlight: no per-light shadow, highlight direction from the SH band
+  (the probe's gradient mixes in); the sun is the only light with Marschner direct lighting and cascade shadows.

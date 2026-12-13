@@ -1,7 +1,7 @@
 // Strand hair drawing: what hair_strands.vert and the hair fragment shaders share (VkHair.cpp draws; docs/RENDERING.md
 // "Strand hair"). OpenUnderworld code (no TressFX source): camera-facing ribbons pulled from hair_follow.comp's render
 // buffer, at least `viewport.z` pixels wide; a ribbon widened to that minimum, and the strand tip, keep their real
-// coverage by a stable dither (no frame index: FSR / TAA accumulate the jittered samples into the coverage).
+// coverage as the fraction of such strands drawn (hairDither: one threshold per strand, nothing per pixel or frame).
 //
 // Draw set 0: 0 renderPos (this frame), 1 renderTangent, 2 renderPos of the previous drawn frame (motion; this frame's
 // when it has none), 3 HairDrawUniforms. Push constants: HairDrawPush (96 bytes).
@@ -23,16 +23,21 @@ layout(std140, set = 0, binding = 3) uniform HairDrawBlock {
     vec4 colorTip;   // redness, rootDarken, tipLighten, wetDarken
     vec4 shape;      // thicknessRoot, thicknessTip (units), thickness setting, roughnessR
     vec4 shade;      // cuticle shift (radians), wetness 0..1, -, -
-    ivec4 counts;    // pointsPerStrand, strands drawn, shadow LOD stride, -
+    ivec4 counts;    // pointsPerStrand, strands (all; the LOD draws a prefix, push viewport.w), -, -
+    vec4 light[9];   // colour pass: Lara's original hair light (vkhair::View::light), display-encoded: [0] sun colour c212,
+                     // w 1 on / 0 off / < 0 none (generic light); [1] her light slots' summed colour at the head, w the SH
+                     // clamp; [2..8] IrradianceState c70-c76 + g_Ambient c15 (Base) + the slot lights as SH lobes
 } hd;
 
-// 0..1 threshold of a fragment: interleaved gradient noise of the pixel, decorrelated per strand.
+// 0..1 coverage threshold of a fragment: one value per strand (a hash of its id), so a strand thinner than the minimum
+// ribbon is drawn whole or not at all (the fraction drawn is its coverage) and a narrowing / fading strand ends at one
+// place. Nothing depends on the pixel: moving or sub-pixel strands do not sparkle with or without TAA / FSR (a per-pixel
+// noise flipped as strands crossed pixels), and the shadow, pre-pass and main passes cut the same strands.
 float hairDither(vec2 fragCoord, uint strand)
 {
     uint h = strand * 747796405u + 2891336453u;
     h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-    vec2 o = vec2(float(h & 0xffffu), float(h >> 16u)) * (1.0 / 65536.0) * 64.0;
-    return fract(52.9829189 * fract(dot(fragCoord + o, vec2(0.06711056, 0.00583715))));
+    return float((h ^ (h >> 16u)) & 0xffffu) * (1.0 / 65536.0);
 }
 
 // Coverage of a fragment: the ribbon's real width over its drawn width, fading over the last 15 % to the tip.

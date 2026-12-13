@@ -48,7 +48,7 @@ public:
     void setGroom(const Groom* groom, uint64_t version);
     const Groom* groom() const { return instance_.groom; }
     // Lara's groom for `outfit` (the pc-w\<outfit>.drm her meshes come from): generated from the game files on first use
-    // (hair::generateLaraGroom), cached per outfit, set as the current groom. With a groom file (--hair-groom) that file
+    // (hair::generateLaraGroom; the braid style: hair::generateLaraBraidGroom), cached per outfit and style, set as the current groom. With a groom file (--hair-groom) that file
     // serves every outfit. False when it cannot be built (reason(); retried only for another outfit): original hair.
     bool useOutfit(const cdc::BigfileSet& bigfile, const std::string& outfit);
     void setGroomFile(std::filesystem::path path) { groomFile_ = std::move(path); }
@@ -75,6 +75,7 @@ private:
     std::map<std::string, std::unique_ptr<Groom>> grooms_; // by outfit ("" = the groom file); null = it failed
     std::string groomOutfit_, reason_;
     std::filesystem::path groomFile_;
+    int style_ = 0; // HairBraid hook: config::kHairStyles index the cached grooms are keyed by (0 ponytail, 1 braid)
 };
 
 } // namespace ou::hair

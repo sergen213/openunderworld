@@ -21,14 +21,42 @@ void main()
     if (hairCoverage(vCoverage, vT) <= hairDither(gl_FragCoord.xy, vStrand)) discard;
     vec3 T = normalize(vTangent);
     vec3 V = normalize(pc.eye.xyz - vWorld);
-    // Marschner hair (hair_shading.glsl; linear light): the scene's white sun 0.55 n.l and ambient 0.45 (scene.frag),
-    // the sun shadowed by the cascades, the ambient by the AO; display-encoded out like the scene's colours.
+    // Marschner hair (hair_shading.glsl; linear light) under the light Lara's original hair gets (PS lib 56, hd.light):
+    // sun colour c212 x n.l and g_Ambient c15 + IrradianceState(n) (the light slots folded in by VkRenderer), display-encoded irradiances the game multiplies its
+    // texture colour by, so linearised here (the material's albedo is that texture colour). n = the fibre normal at this
+    // point across the ribbon (as hair_prepass.frag). Without them (generic path) scene.frag's white sun 0.55 and
+    // ambient 0.45. The sun is shadowed by the cascades; the ambient takes no screen-space AO: the strands' own pre-pass
+    // depth dominated it (the volume went black in its gaps) and the original cards, drawn after the pre-pass, never got
+    // it either. Display-encoded out like the scene.
     float rnd = fract(float(vStrand) * 0.61803398875);
     HairShadingParams p = ouHairParamsFromMaterial(hd.colorRoot.rgb, hd.colorRoot.w, hd.colorTip.x, hd.colorTip.y, hd.colorTip.z,
                                                    hd.shape.w, hd.shade.x, hd.colorTip.w, vT, hd.shade.y, rnd);
     float vis = ouShadow.sun.w > 0.5 ? ouShadowMapVisibility(vWorld) : 1.0;
-    vec3 sun = 3.14159265 * ouHairSrgbToLinear(vec3(0.55));
-    vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), sun, p, 1.0) +
-               ouHairAmbient(T, V, ouHairSrgbToLinear(vec3(0.45)), p, ouAo());
-    oColor = vec4(ouHairLinearToSrgb(lin), 1.0);
+    // HairRt: the strands in front toward the sun (deep opacity shadow; 1 without it, the strands then in the cascades).
+    float self = ouShadow.sun.w > 0.5 ? ouHairDeepT(vWorld, 0.5) : 1.0;
+    vec3 sunE = vec3(0.55), ambE = vec3(0.45), keyE = vec3(0.0), keyL = vec3(0.0, 0.0, 1.0);
+    if (hd.light[0].w >= 0.0) {
+        // The local lights' highlight: the original adds a white pow(R.V, 1) x light x its strand mask per light; the
+        // folded state keeps one key direction, its first SH band (a light E along l adds E l / 2 there), whose white R
+        // lobe the strands add (TT / TRT and the body response are in the state already; with them the probe's sky
+        // gradient lit the yacht ponytail pink). Colour: the slot lights' sum, weakened when they cancel in the band
+        // (lights all round); probes get no highlight, as in the game. Unshadowed. Added in display space, as the game
+        // adds its highlight: added linearly it lifted the dark blue channel most and greyed the hair (yacht deck).
+        // x1.5: the cards' pow(R.V, 1) highlight is broader than the cuticle lobe (fitted to the cutscene / yacht crops).
+        vec3 l1 = 0.3 * hd.light[3].xyz + 0.6 * hd.light[5].xyz + 0.1 * hd.light[7].xyz;
+        float sum = dot(hd.light[1].rgb, vec3(0.3, 0.6, 0.1));
+        if (dot(l1, l1) > 1e-8 && sum > 1e-4) {
+            keyL = normalize(l1);
+            keyE = hd.light[1].rgb * min(2.0 * length(l1) / sum, 1.0);
+        }
+        vec3 n = cross(vSide, T);
+        n = dot(n, V) < 0.0 ? -n : n;
+        n = normalize(n * sqrt(max(1.0 - vAcross * vAcross, 0.0)) + vSide * vAcross);
+        sunE = hd.light[0].w > 0.5 ? hd.light[0].rgb : vec3(0.0);
+        ambE = ouHairIrradianceSH(n, hd.light[2], hd.light[3], hd.light[4], hd.light[5], hd.light[6], hd.light[7], hd.light[8],
+                                  hd.light[1].w);
+    }
+    vec3 lin = vis * ouHairShade(T, V, normalize(ouShadow.sun.xyz), 3.14159265 * ouHairDisplayToLinear(sunE), p, self) +
+               ouHairAmbient(T, V, ouHairDisplayToLinear(ambE), p, 1.0);
+    oColor = vec4(ouHairLinearToDisplay(lin) + 1.5 * 3.14159265 * keyE * ouHairSingleR(T, V, keyL, p), 1.0);
 }

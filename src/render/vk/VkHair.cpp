@@ -68,6 +68,7 @@ struct alignas(16) DrawUniforms { // hair_strands.glsl HairDrawBlock (std140)
     glm::mat4 current{1}, previous{1};
     glm::vec4 colorRoot{0}, colorTip{0}, shape{0}, shade{0};
     glm::ivec4 counts{0};
+    glm::vec4 light[9]{}; // HairLook hook: View::light; light[0].w < 0 = none (generic light)
 };
 struct DrawPush { // hair_strands.glsl HairDrawPush
     glm::mat4 viewProj;
@@ -505,6 +506,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
                     dst.followRootOffsets.assign(src.followRootOffsets.begin(),
                                                  src.followRootOffsets.begin() + size_t(keep) * src.followPerGuide);
                     dst.followTipSpread = src.followTipSpread, dst.followCurl = src.followCurl;
+                    dst.followBraid = src.followBraid; // HairBraid hook: plait follow strands (RefSolver packs limits.yzw)
                     dst.sim = src.sim;
                     if (frame_->iterations > 0) dst.sim.localIterations = frame_->iterations;
                     for (const hair::Collider& c : g.colliders)
@@ -680,6 +682,7 @@ void HairRenderer::beginFrame(const hair::Frame* frame, uint32_t frameIndex) {
             d.shape = glm::vec4(m.thicknessRoot, m.thicknessTip, frame_->thickness, m.roughnessR);
             d.shade = glm::vec4(m.shift, frame_->wetness ? in.wetness : 0.0f, 0, 0);
             d.counts = glm::ivec4(int(rg.pps), int(rg.strands), 0, 0);
+            d.light[0].w = -1.0f; // HairLook hook: generic light until drawMain gets View::light
             std::memcpy(rg.drawUbo[frameIndex].map, &d, sizeof d);
             status_.guides += rg.guides; // strands / vertices: the main view's LOD (drawMain)
         }
@@ -766,9 +769,19 @@ void HairRenderer::simulate(VkCommandBuffer cmd) {
     mark(cmd, profile_ ? "sim:follow" : "sim", 0);
 }
 
-bool HairRenderer::refitBlas(VkCommandBuffer cmd) {
-    (void)cmd; // shortcut: no hair BLAS yet (RT shadows / reflections do not see strands); Phase D
-    return false;
+// HairRt: what vkhair::HairRt / HairDeep build and draw from.
+void HairRenderer::drawGroups(std::vector<DrawGroup>& out) const {
+    out.clear();
+    if (!active_) return;
+    for (const auto& res : live_) {
+        if (!res || res->lastUse != serial_) continue;
+        for (const auto& rg : res->groups)
+            // HairPerf: every strand of the follow-major render layout (a prefix is a uniform subset); HairDeep's map
+            // draws every k-th fraction, about 4 k strands per group (hair_strands.vert continuous LOD, push viewport.w).
+            out.push_back({rg.draw[frameIndex_][1], rg.render[frameIndex_].buf, rg.pps, rg.strands, std::clamp(rg.strands / 4096u, 1u, 16u),
+                           rg.material.thicknessRoot * frame_->thickness, rg.material.thicknessTip * frame_->thickness,
+                           rg.material.baseColorSrgb});
+    }
 }
 
 bool HairRenderer::draw(VkCommandBuffer cmd, VkPipeline pipeline, const glm::mat4& viewProj, glm::vec3 eye, float mode,
@@ -837,6 +850,12 @@ bool HairRenderer::drawPrepass(VkCommandBuffer cmd, const View& v) {
 
 bool HairRenderer::drawMain(VkCommandBuffer cmd, const View& v) {
     if (!v.shadowSet) return false;
+    for (auto& res : live_) // HairLook hook: the original hair light joins this frame's draw uniforms (host-coherent)
+        if (res && res->lastUse == serial_) // HairLook hook
+            for (auto& rg : res->groups) { // HairLook hook
+                auto* d = static_cast<DrawUniforms*>(rg.drawUbo[frameIndex_].map); // HairLook hook
+                if (v.light) std::memcpy(d->light, v.light, sizeof d->light); else d->light[0].w = -1.0f; // HairLook hook
+            } // HairLook hook
     // After this view's hair pre-pass the depth is final: no writes, so the discarding shader still gets the early depth
     // test and only the front fragments are shaded ([O] high 1080p bedroom: main 2.53 ms with writes).
     const bool prepassed = prepassSerial_ == serial_ && prepassViewProj_ == v.viewProj;

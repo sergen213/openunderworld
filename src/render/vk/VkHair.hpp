@@ -40,6 +40,7 @@ struct View {
     glm::vec3 eye{0};
     glm::vec2 size{1};     // the target's pixels (minimum strand width)
     VkDescriptorSet shadowSet = VK_NULL_HANDLE; // this frame's shadow set (colour draws: sun shadow, AO)
+    const float* light = nullptr; // HairLook hook: 9 vec4 (hair_strands.glsl HairDrawBlock::light); nullptr = generic light
 };
 // One shadow map tile: its pixels, depth bias (vkCmdSetDepthBias) and whether z stores the linear depth (PSSM spots).
 struct ShadowTile {
@@ -70,8 +71,7 @@ public:
     void beginFrame(const hair::Frame* frame, uint32_t frameIndex);
     bool active() const { return active_; } // strands to simulate and draw this frame
 
-    void simulate(VkCommandBuffer cmd);  // after the CPU-skinned meshes' uploads, before the TLAS update
-    bool refitBlas(VkCommandBuffer cmd); // true: the hair BLAS moved, the TLAS needs its update
+    void simulate(VkCommandBuffer cmd);  // after the CPU-skinned meshes' uploads, before the TLAS update (vkhair::HairRt)
     bool drawShadow(VkCommandBuffer cmd, const glm::mat4& lightViewProj, const ShadowTile& tile); // one shadow map tile
     bool drawPrepass(VkCommandBuffer cmd, const View& v); // depth + normals for RT AO / GI and CORTAO
     bool drawMain(VkCommandBuffer cmd, const View& v);    // before the blended scenery; also the planar reflection
@@ -86,6 +86,18 @@ public:
     // the adaptive preset needs them without OU_VK_PRESENT_STATS. OU_HAIR_PROFILE=1 adds a mark after every compute
     // stage; shutdown prints the per-pass means (with OU_VK_PRESENT_STATS or OU_HAIR_PROFILE).
     const hair::Status& status() const { return status_; }
+
+    // HairRt: this frame's drawn groups, read by vkhair::HairRt (BLAS from the render buffer) and vkhair::HairDeep (deep
+    // shadow draws with `set` bound as set 0 of a layout whose set 0 is drawSetLayout()).
+    struct DrawGroup {
+        VkDescriptorSet set = VK_NULL_HANDLE; // this frame's draw set (render, tangent, uniforms)
+        VkBuffer render = VK_NULL_HANDLE;     // this frame's render positions (vec4 per point)
+        uint32_t pps = 0, strands = 0, shadowStride = 1;
+        float thicknessRoot = 0, thicknessTip = 0; // units, the thickness setting applied
+        glm::vec3 color{0};                         // sRGB base colour
+    };
+    void drawGroups(std::vector<DrawGroup>& out) const;
+    VkDescriptorSetLayout drawSetLayout() const { return drawSetLayout_; }
 
     struct Res; // per-instance GPU resources (VkHair.cpp)
 

@@ -292,11 +292,12 @@ foreach(src ${OU_VK_HAIR_SHADERS})
   get_filename_component(s ${src} NAME)
   add_custom_command(OUTPUT ${OU_VK_SPV_DIR}/${s}.inc
                      COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render/vk/shaders -I ${CMAKE_CURRENT_SOURCE_DIR}/src/render -o ${OU_VK_SPV_DIR}/${s}.inc ${src}
-                     DEPENDS ${src} ${OU_VK_HAIR_INCLUDES}
+                     DEPENDS ${src} ${OU_VK_HAIR_INCLUDES} ${OU_SUN_GLSL_SRC}
                      COMMENT "glslc ${s}")
   list(APPEND OU_VK_HAIR_SPV ${OU_VK_SPV_DIR}/${s}.inc)
 endforeach()
-add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
+add_library(ou_render_vk STATIC src/render/vk/VkRenderer.cpp src/render/vk/VkFsr.cpp src/render/vk/VkHair.cpp
+            src/render/vk/VkHairRt.cpp src/render/vk/VkHairDeep.cpp ${OU_VK_SPV} ${OU_VK_HAIR_SPV})
 target_compile_definitions(ou_render_vk PRIVATE OU_HAS_FSR=$<BOOL:${OU_HAS_FSR}>)
 if(OU_HAS_FSR)
   target_link_libraries(ou_render_vk PRIVATE ou_ffx)
@@ -457,6 +458,12 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_PARAMS "${OU_HAIR_PAR
 file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp "${OU_HAIR_PARAMS}\n")
 configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_groom_params.inc COPYONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_groom.json)
+# HairBraid hook: assets/hair/lara_braid.json (the braid hair style's authored parameters, docs/hair/BRAID.md), embedded the same way.
+file(READ ${CMAKE_SOURCE_DIR}/assets/hair/lara_braid.json OU_HAIR_BRAID_PARAMS HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OU_HAIR_BRAID_PARAMS "${OU_HAIR_BRAID_PARAMS}")
+file(WRITE ${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc.tmp "${OU_HAIR_BRAID_PARAMS}\n")
+configure_file(${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc.tmp ${CMAKE_BINARY_DIR}/gen/hair/lara_braid_params.inc COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS assets/hair/lara_braid.json)
 add_executable(ou-hair-groom tools/hair/ou-hair-groom/main.cpp)
 target_link_libraries(ou-hair-groom PRIVATE ou_hair ZLIB::ZLIB)
 if(OU_BUILD_TESTS)
@@ -488,7 +495,8 @@ target_include_directories(ou_config PUBLIC src)
 target_link_libraries(ou_config PUBLIC nlohmann_json::nlohmann_json)
 # ---- ou_hair: strand hair, CPU side (docs/hair/ENGINE_ARCHITECTURE.md §2.2): renderer contract, controller, legacy hair ----
 set(OU_HAIR_SOURCES src/hair/HairTypes.hpp src/hair/Controller.cpp src/hair/Legacy.cpp
-    src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp src/hair/RefSolver.cpp)
+    src/hair/Groom.cpp src/hair/Binding.cpp src/hair/LaraGroom.cpp src/hair/RefSolver.cpp
+    src/hair/LaraBraid.cpp) # HairBraid hook
 add_library(ou_hair STATIC ${OU_HAIR_SOURCES})
 target_include_directories(ou_hair PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/gen third_party/tressfx)
 target_link_libraries(ou_hair PUBLIC ou_config ou_formats ou_anim glm::glm PRIVATE nlohmann_json::nlohmann_json)

@@ -343,6 +343,7 @@ private:
     QComboBox* timeOfDay_; // config graphics.time_of_day (also ou-game's WATER & SKY > TIME OF DAY)
     // Strand hair (config graphics.hair*, docs/RENDERING.md "Strand hair"; also ou-game's QUALITY > HAIR QUALITY)
     QComboBox *hair_, *hairSimRate_, *hairCollision_, *hairTransparency_, *hairShadows_, *hairWind_, *hairWetness_, *hairRt_;
+    QComboBox* hairStyle_; // graphics.hair_style (docs/hair/BRAID.md)
     QSpinBox* hairIterations_;
     QDoubleSpinBox *hairThickness_, *hairBudget_;
     QDoubleSpinBox* dayLength_;
@@ -562,6 +563,9 @@ private:
         hair_ = choice({{"Original (the game's hair cards)", "original"}, {"Low", "low"}, {"Medium", "medium"}, {"High", "high"},
                         {"Ultra", "ultra"}, {"Cinematic", "cinematic"}, {"Adaptive (GPU time budget)", "adaptive"}}, g.hair);
         hair_->setToolTip("Simulated strand hair for Lara (Vulkan only; OpenGL keeps the original hair)");
+        hairStyle_ = choice({{"Ponytail (Underworld)", "ponytail"}, {"Braid (classic)", "braid"}}, g.hairStyle);
+        hairStyle_->setToolTip("Lara's hairstyle: her Underworld ponytail or a classic braid (cosmetic; also in-game under "
+                               "AUDIO/VISUAL > APPEARANCE)");
         hairSimRate_ = new QComboBox;
         for (const int hz : {0, 60, 120, 240}) hairSimRate_->addItem(hz ? QString("%1 Hz").arg(hz) : QString("Preset default"), hz);
         hairSimRate_->setCurrentIndex(std::max(0, hairSimRate_->findData(g.hairSimRate)));
@@ -671,6 +675,7 @@ private:
         f->addRow("Tone mapping", tonemap_);
         f->addRow("Brightness", brightness_);
         f->addRow("Hair quality", hair_);
+        f->addRow("Hair style", hairStyle_);
         f->addRow("Hair sim rate", hairSimRate_);
         f->addRow("Hair iterations", hairIterations_);
         f->addRow("Hair thickness", hairThickness_);
@@ -1119,6 +1124,7 @@ private:
         g.frameGeneration = g.upscaler == "fsr" && frameGeneration_->isChecked();
         g.antiLag = antiLag_->isChecked();
         g.hair = s(hair_->currentData().toString());
+        g.hairStyle = s(hairStyle_->currentData().toString());
         g.hairSimRate = hairSimRate_->currentData().toInt();
         g.hairIterations = hairIterations_->value();
         g.hairThickness = float(hairThickness_->value());
@@ -1212,6 +1218,7 @@ private:
             if (d.frameGeneration != o.frameGeneration) frameGeneration_->setChecked(d.frameGeneration);
             if (d.antiLag != o.antiLag) antiLag_->setChecked(d.antiLag);
             if (d.hair != o.hair) pick(hair_, q(d.hair));
+            if (d.hairStyle != o.hairStyle) pick(hairStyle_, q(d.hairStyle));
             if (d.hairSimRate != o.hairSimRate) pick(hairSimRate_, d.hairSimRate);
             if (d.hairIterations != o.hairIterations) hairIterations_->setValue(d.hairIterations);
             if (d.hairThickness != o.hairThickness) hairThickness_->setValue(d.hairThickness);

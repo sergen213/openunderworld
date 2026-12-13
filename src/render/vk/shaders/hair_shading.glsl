@@ -10,9 +10,9 @@
 //
 // Conventions (sun.glsl / scene.frag): world space Z up; everything here is LINEAR light. The engine's scene shaders work
 // on display-encoded colours (texture x (0.45 ambient + 0.55 sun n.l)); a caller linearises light colours with
-// ouHairSrgbToLinear and encodes the result with ouHairLinearToSrgb. `lightRadiance` is the light's irradiance on a
+// ouHairDisplayToLinear and encodes the result with ouHairLinearToDisplay. `lightRadiance` is the light's irradiance on a
 // surface facing it: a white Lambert surface would show lightRadiance / pi (so the game's 0.55 * sunColour sun term is
-// lightRadiance = pi * ouHairSrgbToLinear(0.55 * sunColour)). Shadowing (ouSunVisibility, ouRtLight) multiplies the
+// lightRadiance = pi * ouHairDisplayToLinear(0.55 * sunColour)). Shadowing (ouSunVisibility, ouRtLight) multiplies the
 // result; `transmittance` is the hair's own self-shadowing toward the light (deep shadow / hair transmittance rays:
 // fraction of the light passing the hair in front of this strand unscattered, 1 = outermost strand).
 //---------------------------------------------------------------------------------------
@@ -59,20 +59,13 @@ struct HairShadingParams {
     vec3 rWhite;      //   its white part: paths of R reflections and gaps only (the sheen; no fiber crossed)
 };
 
-vec3 ouHairSrgbToLinear(vec3 c)
-{
-    vec3 lo = c / 12.92f;
-    vec3 hi = pow((max(c, vec3(0.0f)) + 0.055f) / 1.055f, vec3(2.4f));
-    return vec3(c.x <= 0.04045f ? lo.x : hi.x, c.y <= 0.04045f ? lo.y : hi.y, c.z <= 0.04045f ? lo.z : hi.z);
-}
-
-vec3 ouHairLinearToSrgb(vec3 c)
-{
-    c = max(c, vec3(0.0f));
-    vec3 lo = c * 12.92f;
-    vec3 hi = 1.055f * pow(c, vec3(1.0f / 2.4f)) - 0.055f;
-    return vec3(c.x <= 0.0031308f ? lo.x : hi.x, c.y <= 0.0031308f ? lo.y : hi.y, c.z <= 0.0031308f ? lo.z : hi.z);
-}
+// The engine's colours are display-encoded and its programs multiply them there (texture x (ambient + sun n.l), Lara's
+// original hair: texture x light sum); a pure power transfer makes such a product exact in linear light, (a E)^2.2 =
+// a^2.2 E^2.2, so the hair's Lambert-like part lands on the original's value (the sRGB curve's toe made dark scenes 2x
+// too dark: l3_main_bedroom, E 0.3). Kept as the display transfer for every hair colour, light and result.
+const float kOuHairGamma = 2.2f;
+vec3 ouHairDisplayToLinear(vec3 c) { return pow(max(c, vec3(0.0f)), vec3(kOuHairGamma)); }
+vec3 ouHairLinearToDisplay(vec3 c) { return pow(max(c, vec3(0.0f)), vec3(1.0f / kOuHairGamma)); }
 
 // Unpolarised dielectric Fresnel reflectance, incidence cosine cosI, relative index eta.
 float ouHairFresnel(float cosI, float eta)
@@ -168,7 +161,7 @@ HairShadingParams ouHairParamsFromMaterial(vec3 baseColorSrgb, float melanin, fl
         float red = clamp(redness + 0.05f * jitter, 0.0f, 1.0f);
         p.sigmaA = c * ((1.0f - red) * kOuHairEumelanin + red * kOuHairPheomelanin);
     } else {
-        vec3 x = log(clamp(ouHairSrgbToLinear(baseColorSrgb), vec3(1e-3f), vec3(1.0f)));
+        vec3 x = log(clamp(ouHairDisplayToLinear(baseColorSrgb), vec3(1e-3f), vec3(1.0f)));
         vec4 k = kOuHairInvAlbedo;
         vec3 s = max(k.x + x * (k.y + x * (k.z + x * k.w)), vec3(0.0f));
         p.sigmaA = s * s;
@@ -213,6 +206,21 @@ vec3 ouHairSingle(vec3 T, vec3 V, vec3 L, HairShadingParams p)
     return s * norm;
 }
 
+// The R (surface reflection) lobe of ouHairSingle alone: white, the cuticle's highlight, for lights whose TT / TRT / body
+// response is already counted elsewhere (hair_strands.frag: the key light of the folded light state).
+float ouHairSingleR(vec3 T, vec3 V, vec3 L, HairShadingParams p)
+{
+    float sinI = clamp(dot(L, T), -1.0f, 1.0f), sinO = clamp(dot(V, T), -1.0f, 1.0f);
+    float thI = asin(sinI), thO = asin(sinO);
+    float cosI = sqrt(1.0f - sinI * sinI), cosO = sqrt(1.0f - sinO * sinO);
+    float thD = 0.5f * (thO - thI), cosD = cos(thD);
+    vec3 lp = L - T * sinI, vp = V - T * sinO;
+    float cosPhi = clamp(dot(lp, vp) * inversesqrt(max(dot(lp, lp) * dot(vp, vp), 1e-12f)), -1.0f, 1.0f);
+    float cosHalf = sqrt(0.5f + 0.5f * cosPhi);
+    float norm = cosI / (2.0f * max(cosD, 1e-2f) * max(max(cosI, cosO), 1e-2f));
+    return ouHairGauss(0.5f * (thI + thO) - p.alpha.x, p.beta.x) * ouHairFresnel(cosD * cosHalf, p.eta) * 0.25f * cosHalf * norm;
+}
+
 // Direct light on a hair fragment: single scattering of the unscattered light (transmittance) plus multiple scattering
 // of the light the hair in front scattered forward and the light the volume around the strand scatters back (Zinke
 // 2008 split; each part an azimuthal cosine kernel normalised over the sphere). The fragment stands for the hair volume
@@ -239,10 +247,16 @@ vec3 ouHairShade(vec3 T, vec3 V, vec3 L, vec3 lightRadiance, HairShadingParams p
     return lightRadiance * (tau * single + ms * (cosI / (kOuHairPi * kOuHairPi)));
 }
 
+// Fraction of the white sheen (R reflections) a uniform environment puts on the hair: R mirrors the environment about the
+// fibre's normal plane, a cone whose half on the head's side sees the head, the hair under this strand and the body, not
+// the sky (specular occlusion the screen AO cannot see: it is hair-local). Fitted so the strands' ambient-lit colour is
+// as warm as Lara's original hair under the same light (docs/hair/MARSCHNER_SHADING.md "Calibration"); 1 = no occlusion.
+const float kOuHairAmbientSheen = 0.15f;
+
 // Uniform ambient / sky / indirect light of radiance `irradianceSH_or_env` (the engine's ambient colour, linear; an SH
 // or probe is evaluated by the caller toward the strand's normal plane) with ambient occlusion ao: the hair volume's
 // reflectance, its white sheen view-dependent (Fresnel at theta_d = theta_o: uniform light mirrors about the normal
-// plane) and occluded like a specular (ao^2). Lossless hair, ao 1: exactly 1.
+// plane) and occluded like a specular (ao^2, kOuHairAmbientSheen). Lossless hair, ao 1: 1 minus the occluded sheen.
 vec3 ouHairAmbient(vec3 T, vec3 V, vec3 irradianceSH_or_env, HairShadingParams p, float ao)
 {
     float sinO = clamp(dot(V, T), -1.0f, 1.0f);
@@ -250,7 +264,18 @@ vec3 ouHairAmbient(vec3 T, vec3 V, vec3 irradianceSH_or_env, HairShadingParams p
     float sheen = min(p.rWhite.x * ouHairMeanFresnel(cosO, p.eta) / ouHairMeanFresnel(1.0f, p.eta), 1.0f);
     float a = clamp(ao, 0.0f, 1.0f);
     vec3 body = max(p.rInf - p.rWhite, vec3(0.0f)) * ((1.0f - sheen) / max(1.0f - p.rWhite.x, 1e-4f));
-    return irradianceSH_or_env * (a * a * sheen + a * body);
+    return irradianceSH_or_env * (a * a * kOuHairAmbientSheen * sheen + a * body);
+}
+
+// tru.exe's IrradianceState (PS c70-c76, original::irradianceState) toward unit normal n, exactly as Lara's original hair
+// pixel shader (lib 56) evaluates it: Red0/Green0/Blue0 . (xy, xz, yz, zz) + Red1/Green1/Blue1 . (x, y, z, x² - y²) + Base,
+// saturated (to maxE: 1 in the game; more when the caller folded local lights into the state). Display-encoded irradiance
+// (the game multiplies its texture colour by it).
+vec3 ouHairIrradianceSH(vec3 n, vec4 r0, vec4 r1, vec4 g0, vec4 g1, vec4 b0, vec4 b1, vec4 base, float maxE)
+{
+    vec4 q = vec4(n.y * n.x, n.z * n.x, n.z * n.y, n.z * n.z);
+    vec4 l = vec4(n.x, n.y, n.z, n.x * n.x - n.y * n.y);
+    return clamp(vec3(dot(q, r0) + dot(l, r1), dot(q, g0) + dot(l, g1), dot(q, b0) + dot(l, b1)) + vec3(base), vec3(0.0f), vec3(maxE));
 }
 
 // CIE L*a*b* (D65) of a linear sRGB colour; ouHairDeltaE = CIE76 distance.
@@ -270,7 +295,7 @@ float ouHairDeltaE(vec3 linA, vec3 linB) { return length(ouHairLab(linA) - ouHai
 // CIE76 to targetSrgb: coarse-to-fine grid search. Offline / CPU use (asset tools, tests): 243 parameter evaluations.
 vec2 ouHairFitMelanin(vec3 targetSrgb, float roughnessR, float shift)
 {
-    vec3 target = ouHairSrgbToLinear(targetSrgb);
+    vec3 target = ouHairDisplayToLinear(targetSrgb);
     vec2 best = vec2(0.5f, 0.5f);
     float span = 0.5f;
     for (int level = 0; level < 3; ++level) {

@@ -317,14 +317,32 @@ coverage alpha, V = 0 at the root) [O "Materials"].
 
 | group | built from | result (every outfit) |
 |---|---|---|
-| scalp, swept back | 2048 roots Poisson-disc sampled on the outer cap layer (0.6 under its surface), minus the tie disc; grown over the cap along the **card direction field** (the 3D gradient of texture V on each visible card triangle = the authored strand direction) and a parting push (x ≈ +4, LARA_GROOM "Scalp"), steered into the tie ring from 30 % to 80 % of the way; height between the cap and the alpha-tested card surface (the original volume, ≤ 7 units); each strand ends inside the band | 16 points, lengths 6–85 |
+| scalp, swept back | 2048 roots Poisson-disc sampled on the outer cap layer (0.6 under its surface), minus the tie disc; grown over the cap along the **card direction field** (the 3D gradient of texture V on each visible card triangle = the authored strand direction) and a parting push (x ≈ +4, LARA_GROOM "Scalp"), steered into the tie ring from 30 % to 80 % of the way; height between the cap and the alpha-tested card surface less `volumeInset` 2 (the original volume, ≤ 5 units; the inset leaves room for the follow strands and the ribbon width, which otherwise grew the silhouette ~1.5 units a side); each strand ends inside the band | 16 points, lengths 6–85 |
 | scalp, hanging | 384 seeds on visible card area hanging off the cap (fringe over the forehead, hair over the ears), traced up the field to a root on the scalp and down it until the cards end (no card within 2 units) | the fringe sweep from the parting across her right temple, side strands to the jaw |
 | ponytail | 1024 roots on a Vogel disc (r 7) inside the tie; centre line = the outfit's chain 116..122; cross-section per 5-unit slab = 85th percentile of the visible ponytail card vertices around it, smoothed, tapering after its thickest point; most strands end at the visible end (y ≈ 150), a thinning few at the card tips (y 168.9); slight twist and wave | 32 points, 99–117 units (31–37 cm) to the visible end, 19 × 16 cross-section |
 | front locks | six locks on the original chains (123/131/128/129/125, 124/…, 133/…, 138/…, 139/…, 148/…), rooted on the scalp 4 units up from each chain root; width / depth from the cards weighted to each lock (≤ 2.5 / 1.2), clumping to the tip | 8 points, 16 guides per lock, 27–38 units |
 | fly-aways | 256 short strands (5–16 units) along the hairline (boundary edges of the outer cap), lifted, curled; Cinematic only (`minQuality` 5) | 8 points |
 
-Then per group: follow-strand offsets (radius 1.5 scalp, 0.9 ponytail, 0.6 locks, 0.4 fly-aways), deterministic LOD
-shuffle, every root bound to bone 17 with one influence. Colliders come from the outfit's bone pivots (table below), so
+Then per group, in bind pose with the colliders below:
+
+1. **Collider clearance**: every movable point is moved out of each collider of its group to radius + `collisionMargin`
+   + 0.05 (roots stay). Points the solver found inside were pushed out on its first step, stretching the pinned root
+   segment (RefSolver at bind: scalp +36 %, fly-aways +117 %) and making the root contact chaotic.
+2. **Gravity settle** (ponytail, front locks; `settle` in the parameters): each bundle's centre line (the ponytail's slab
+   centres root → longest tip; per lock the mean of its guides) is simulated alone with RefSolver (the group's
+   parameters, no global shape constraint, collision margin = the bundle's half thickness: 6 ponytail, 1 locks; 3 runs of
+   3 s at 60 Hz, each run's end shape the next run's rest), then every strand of the bundle keeps its offset from the
+   nearest centre-line point, turned with the line's tangent onto the settled line (`sweepBundle`). The ponytail so hangs
+   from the tie down her back as one bundle and the runtime global constraint (ponytail 0.2 over 60 %) holds that hanging
+   shape: [O] `HairGroomLara` 2 s of simulation from the rest pose at bind moves no ponytail point more than 8.4 units
+   (was ~90: the authored bind shape stuck straight back) and no lock point more than 2.6. Settling the strands one by
+   one splayed the ponytail over the back spheres (51 units wide) and took 3 min per outfit in Debug; the bundle settle
+   costs ~1 s.
+3. Follow-strand offsets (radius 1.0 scalp, 0.9 ponytail, 0.6 locks, 0.4 fly-aways). Scalp followers sit in a band
+   across their guide on the scalp (the lateral axis scalp normal × root-to-tip, constant along a strand sweeping over
+   the head) with a little inward depth: disc offsets around the first segment turned radial along the arc and stood off
+   the head (the puffy crown).
+4. Deterministic LOD shuffle; every root bound to bone 17 with one influence. Colliders come from the outfit's bone pivots (table below), so
 each outfit's groom fits its own skeleton.
 
 | collider | bones | radius | groups |
@@ -350,8 +368,8 @@ each outfit's groom fits its own skeleton.
 
 (front locks keep at most 7 follow strands, fly-aways 3; spec §27 targets 5–10 k / 15–25 k / 30–50 k / 60–100 k /
 100–150 k.) Groups are separate TressFX assets with their own simulation, material and collision masks: the scalp is
-stiff (global 0.55 over 90 % of the strand) so the tied look holds, the ponytail is loose (global 0.02, local 0.55) with
-higher buoyancy under water.
+stiff (global 0.55 over 90 % of the strand) so the tied look holds, the ponytail holds its settled hanging shape loosely
+(global 0.2 over 60 %, local 0.55) with higher buoyancy under water.
 
 ### Silhouette check
 
@@ -360,9 +378,15 @@ groom (head, cap and tie kept as in game, High preset with follow strands) with 
 (`compare_{front,side,back,top}.png`). Checked for lara, lara_casual and lara_wetsuit_warm [O, 2026-12-12]: dome,
 hairline, nape, the tied-back crown, the right-side fringe sweep, side strands over the ears, ponytail length and taper
 match; the generated hanging side strands are somewhat fuller than the original's few cards, and the front locks read
-as thin wisps. Timing: ~0.3 s per outfit in a Release build (DRM read included), ~4 s in Debug.
+as thin wisps. Timing: ~0.3 s per outfit in a Release build (DRM read included), ~5 s in Debug (settle included).
+
+[O] 2026-12-13, lara, back view (900 px, ~9.5 px per unit), silhouette width per row original / groom: crown 242 / 273,
+dome 360 / 372 and 478 / 490, ears 533 / 551, below the ears 538 / 573 (the hanging side strands); before the shell
+follow offsets and the inset: 242 / 292, 360 / 394, 478 / 506. So the dome is within ~3 % of the original's, the sides
+by the ears ~6 % wider. The ponytail now hangs down the back (side view), as in game.
 
 ### Open points
 
-- [U] The original colour under game lighting has not been compared in-engine (needs the Vulkan strand renderer).
-- [I] The ponytail rest shape is the bind pose (straight back); the simulation hangs it (low global stiffness).
+- Colour under game lighting: compared in-engine, MARSCHNER_SHADING.md "Calibration in game".
+- Cutscene 030 frame 251 (side view): the front locks fan out in front of the ear and the side of the crown is still
+  a little fuller than the cards; the ponytail and its colour match.

@@ -82,6 +82,7 @@ bool RefSolver::init(const Groom& groom, uint32_t group, const Options& options)
     u_.sdfParams = glm::vec4(4.0f, p.collisionMargin, 2.0f, 0.0f);
     u_.counts2 = glm::ivec4(int(g.followPerGuide), 0, 0, 0);
     u_.limits = glm::vec4(opt_.maxStretch, 0.0f, 0.0f, 0.0f);
+    if (g.followBraid.x > 0) u_.limits = glm::vec4(opt_.maxStretch, g.followBraid.x, g.followCurl, g.followBraid.y); // HairBraid hook
     bones_.assign(boneCount_ * 2u, glm::mat4(1.0f));
     clock_ = SubstepClock{opt_.simRate, opt_.settleSteps};
     frac_ = 0;
@@ -470,10 +471,26 @@ std::vector<glm::vec4> RefSolver::renderPositions(std::vector<glm::vec4>* tangen
                 uint32_t o = ((f + 1u) * guides_ + strand) * pps + vi;
                 out[o] = glm::vec4(hairFollowPos(sr[vi], off, t01, u_), 1.0f);
                 if (tangents) (*tangents)[o] = tangent;
+                if (u_.limits.y > 0.0f) { // HairBraid hook: hair_follow.comp's plait branch
+                    glm::vec3 dPdt;
+                    glm::vec3 bo = hairBraidOffset(glm::vec3(tangent), hairQuatRotate(s.qRender, glm::vec3(1.0f, 0.0f, 0.0f)),
+                                                   follow_[strand * uint32_t(u_.counts2.x) + f], t01,
+                                                   glm::vec4(u_.limits.y, u_.limits.z, u_.limits.w, u_.env.y), dPdt);
+                    out[o] = glm::vec4(sr[vi] + bo, 1.0f);
+                    if (tangents)
+                        (*tangents)[o] = glm::vec4(hairSafeNormalize(glm::vec3(tangent) * (glm::length(sr[ti + 1u] - sr[ti]) * float(pps - 1u)) + dPdt,
+                                                                     glm::vec3(tangent)), 0.0f);
+                }
             }
         }
     }
     return out;
+}
+
+glm::vec3 braidOffset(glm::vec3 tangent, glm::vec3 side, glm::vec4 offset, float t01, glm::vec4 braid) // HairBraid hook
+{
+    glm::vec3 dPdt;
+    return hairBraidOffset(tangent, side, offset, t01, braid, dPdt);
 }
 
 // hair_skin.comp mode 2 (bounds) + hair_sdf.comp mode 1
